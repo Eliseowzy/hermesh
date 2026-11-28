@@ -14,6 +14,9 @@ final class SessionDetailUITests: XCTestCase {
 
     override func setUp() {
         continueAfterFailure = false
+        if name.contains("testSwitchingHeavySessionsNeverRendersBlank") {
+            return
+        }
         app.launchArguments = [
             "-AppleLanguages", "(en)",
             "-AppleLocale", "en_US",
@@ -360,6 +363,129 @@ final class SessionDetailUITests: XCTestCase {
             usleep(200_000)
         }
         return false
+    }
+
+    /// Switching between heavy coding sessions (cold, warm cached, and on iPhone Duo `.cover` / vertical tab bar)
+    /// must render visible conversation content immediately in the raw framebuffer without needing a manual swipe-up.
+    func testSwitchingHeavySessionsNeverRendersBlank() {
+        func sampleConversationPixelRatio(in image: UIImage) -> Double {
+            guard let cg = image.cgImage,
+                  let data = cg.dataProvider?.data,
+                  let ptr = CFDataGetBytePtr(data) else { return 0 }
+            let w = cg.width, h = cg.height
+            let bpr = cg.bytesPerRow, bpp = max(4, cg.bitsPerPixel / 8)
+            let x0 = Int(Double(w) * 0.10), x1 = Int(Double(w) * 0.86)
+            let y0 = Int(Double(h) * 0.22), y1 = Int(Double(h) * 0.78)
+            let refOff = y0 * bpr + Int(Double(w) * 0.02) * bpp
+            let r0 = Int(ptr[refOff]), g0 = Int(ptr[refOff + 1]), b0 = Int(ptr[refOff + 2])
+            var nonBg = 0, total = 0
+            for y in stride(from: y0, to: y1, by: 4) {
+                for x in stride(from: x0, to: x1, by: 4) {
+                    let off = y * bpr + x * bpp
+                    let dr = abs(Int(ptr[off]) - r0)
+                    let dg = abs(Int(ptr[off + 1]) - g0)
+                    let db = abs(Int(ptr[off + 2]) - b0)
+                    total += 1
+                    if dr + dg + db > 18 { nonBg += 1 }
+                }
+            }
+            return total > 0 ? Double(nonBg) / Double(total) : 0
+        }
+
+        func switchViaDrawerAndAssertVisible(title: String, landmark: String, phase: String, waitUs: useconds_t = 1_200_000) {
+            let menu = app.descendants(matching: .any)["menu"].firstMatch
+            if menu.waitForExistence(timeout: 3) && menu.isHittable {
+                menu.tap()
+            }
+            let drawer = app.descendants(matching: .any)["drawer"].firstMatch
+            XCTAssertTrue(drawer.waitForExistence(timeout: 8), "\(phase): drawer opened")
+            let row = drawer.descendants(matching: .any)["session-\(title)"].firstMatch
+            if !row.exists || !row.isHittable {
+                for _ in 0 ..< 3 where !row.exists || !row.isHittable {
+                    drawer.swipeDown()
+                }
+            }
+            XCTAssertTrue(row.waitForExistence(timeout: 8), "\(phase): drawer row \(title)")
+            row.tap()
+            // CRITICAL: Wait for drawer close + session load and capture the raw framebuffer BEFORE any AX query,
+            // because UIAccessibility tree walking forces UIHostingScrollView to materialize LazyVStack!
+            usleep(waitUs)
+            let beforeImage = XCUIScreen.main.screenshot().image
+            let beforeRatio = sampleConversationPixelRatio(in: beforeImage)
+            if beforeRatio <= 0.015 {
+                app.swipeUp()
+                usleep(600_000)
+                let afterImage = XCUIScreen.main.screenshot().image
+                let afterRatio = sampleConversationPixelRatio(in: afterImage)
+                let shotBefore = XCTAttachment(image: beforeImage)
+                shotBefore.name = "\(phase) BEFORE swipe (ratio=\(String(format: "%.4f", beforeRatio)))"
+                shotBefore.lifetime = .keepAlways
+                add(shotBefore)
+                let shotAfter = XCTAttachment(image: afterImage)
+                shotAfter.name = "\(phase) AFTER swipe (ratio=\(String(format: "%.4f", afterRatio)))"
+                shotAfter.lifetime = .keepAlways
+                add(shotAfter)
+                XCTFail("Blank session viewport on \(phase) -> '\(title)' before AX query! pixelRatio=\(String(format: "%.4f", beforeRatio)) -> after swipeUp=\(String(format: "%.4f", afterRatio))")
+                return
+            }
+            let target = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", landmark)).firstMatch
+            XCTAssertTrue(target.waitForExistence(timeout: 10), "\(phase): landmark '\(landmark)' exists")
+            XCTAssertTrue(isVisibleInViewport(target), "\(phase): landmark '\(landmark)' visible at bottom (frame=\(target.frame))")
+        }
+
+        // Phase A: Delayed multi-batch session switching (VStack 0 steps -> LazyVStack >12 steps after async delay)
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-DemoSessionDetailRegression"]
+        app.launch()
+        let tryDemo = app.buttons["try-demo"]
+        XCTAssertTrue(tryDemo.waitForExistence(timeout: 15), "try-demo")
+        tryDemo.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["menu"].firstMatch.waitForExistence(timeout: 15), "initial demo ready")
+
+        switchViaDrawerAndAssertVisible(title: "Long history session", landmark: "Long latest #24", phase: "DelayedRepro-Long")
+        switchViaDrawerAndAssertVisible(title: "Delayed history session", landmark: "Delayed latest #24", phase: "DelayedRepro-Long->Delayed", waitUs: 1_800_000)
+        // Scroll up in Delayed, then switch to Long and back to Delayed (cached warm switch)
+        app.swipeDown()
+        app.swipeDown()
+        usleep(400_000)
+        switchViaDrawerAndAssertVisible(title: "Long history session", landmark: "Long latest #24", phase: "DelayedRepro-Delayed->Long")
+        switchViaDrawerAndAssertVisible(title: "Delayed history session", landmark: "Delayed latest #24", phase: "DelayedRepro-Long->DelayedWarm")
+
+        // Phase B: Heavy Switch D -> Switch A in landscape (wide / split sidebar) AND portrait
+        app.terminate()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-DemoPerfSuite", "-DemoSwitchPerf"]
+        app.launch()
+        XCTAssertTrue(tryDemo.waitForExistence(timeout: 15), "try-demo perf")
+        tryDemo.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["her-reply"].firstMatch.waitForExistence(timeout: 15), "initial perf ready")
+
+        switchViaDrawerAndAssertVisible(title: "Switch D: Illustration Interrupt", landmark: "SWITCH_LANDMARK_D_READY", phase: "Perf-Portrait-D")
+        switchViaDrawerAndAssertVisible(title: "Switch A: Context Compression", landmark: "SWITCH_LANDMARK_A_READY", phase: "Perf-Portrait-D->A")
+        // Verify scrolling up progressively reveals earlier steps without blanking, and to-end returns to the bottom.
+        for _ in 0 ..< 4 {
+            app.swipeDown(velocity: .fast)
+        }
+        usleep(500_000)
+        XCTAssertGreaterThan(sampleConversationPixelRatio(in: XCUIScreen.main.screenshot().image), 0.015,
+                             "scrolling up in Switch A keeps conversation rendered")
+        let toEnd = app.buttons["to-end"]
+        XCTAssertTrue(toEnd.waitForExistence(timeout: 5), "to-end visible after scrolling up in Switch A")
+        toEnd.tap()
+        usleep(600_000)
+        XCTAssertGreaterThan(sampleConversationPixelRatio(in: XCUIScreen.main.screenshot().image), 0.015,
+                             "returning to bottom in Switch A keeps conversation rendered")
+
+        // Phase C: iPhone Duo `.cover` + vertical UITabBar (`-HermeshTestDuoTabs`) cold + warm switches
+        app.terminate()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-DemoPerfSuite", "-DemoSwitchPerf", "-HermeshTestDuoTabs"]
+        app.launch()
+        XCTAssertTrue(tryDemo.waitForExistence(timeout: 15), "try-demo duo")
+        tryDemo.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["her-reply"].firstMatch.waitForExistence(timeout: 15), "initial duo ready")
+
+        switchViaDrawerAndAssertVisible(title: "Switch D: Illustration Interrupt", landmark: "SWITCH_LANDMARK_D_READY", phase: "Duo-Cold-D")
+        switchViaDrawerAndAssertVisible(title: "Switch A: Context Compression", landmark: "SWITCH_LANDMARK_A_READY", phase: "Duo-Cold-D->A")
+        switchViaDrawerAndAssertVisible(title: "Switch B: Sidebar & New Session", landmark: "SWITCH_LANDMARK_B_READY", phase: "Duo-Cold-A->B")
+        switchViaDrawerAndAssertVisible(title: "Switch A: Context Compression", landmark: "SWITCH_LANDMARK_A_READY", phase: "Duo-Warm-B->A")
     }
 }
 

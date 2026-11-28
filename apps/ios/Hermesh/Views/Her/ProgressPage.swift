@@ -740,7 +740,7 @@ struct ProgressAgentPage: View {
             .background(ConversationScrollFinder(box: scrollBox))
         }
         .accessibilityIdentifier("progress-record")
-        .followsEnd(id: agent.id, ready: true, atEnd: $atEnd, position: $position, scrollBox: scrollBox) {
+        .followsEnd(id: agent.id, ready: true, contentVersion: "\(rows.count):\(rows.last?.id ?? "")", atEnd: $atEnd, position: $position, scrollBox: scrollBox) {
             // What it asks is answered here, as under Her's conversation.
             if let asking, mine {
                 HerApprovalPanel(chat: chat, approval: asking.approval, agent: asking.agent, waiting: asking.waiting).id(asking.approval.callID)

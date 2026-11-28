@@ -657,7 +657,7 @@ private struct MarkdownBlocks: View {
     var wipeTail = false
 
     var body: some View {
-        if lazy || (!draft && blocks.count > 18) {
+        if lazy {
             LazyVStack(alignment: .leading, spacing: style.gap) { rows }
         } else {
             VStack(alignment: .leading, spacing: style.gap) { rows }

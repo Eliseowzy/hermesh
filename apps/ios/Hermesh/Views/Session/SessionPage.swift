@@ -171,6 +171,10 @@ struct SessionPage: View {
     @State private var spoken = 0
     @State private var position = ScrollPosition(edge: .bottom)
     @State private var scrollBox = ConversationScrollBox()
+    /// Starting index of the eager tail window in `steps`; `nil` follows the tail until initial load settles or the user scrolls up.
+    @State private var windowStart: Int?
+    private static let initialStepWindow = 24
+    private static let earlierStepChunk = 24
     @State private var renaming = false
     @State private var deleting = false
     @State private var showingBackgroundTasks = false
@@ -238,7 +242,9 @@ struct SessionPage: View {
     private var who: NewSessionWho { isNew && selection.instanceID == herAgent && herAt != nil ? .her : .agent }
     private var listedSession: Session? { isNew ? nil : model.session(sessionID) }
     private var activeProjection: Hermesh_Session_V1_SessionProjection? {
-        projection?.session.sessionID == sessionID ? projection : nil
+        if let p = projection, p.session.sessionID == sessionID { return p }
+        guard !isNew else { return nil }
+        return model.conversations.peek(sessionID)
     }
     private var currentSession: Session? {
         if !isNew, let p = activeProjection {
@@ -292,7 +298,8 @@ struct SessionPage: View {
     }
 
     private func historyReady(_ s: Session) -> Bool {
-        guard initialized, let p = projection, p.session.sessionID == sessionID else { return false }
+        guard let p = activeProjection else { return false }
+        guard initialized || model.conversations.peek(sessionID) != nil else { return false }
         let targetSeq = listedSession?.progress.lastEventSeq ?? s.progress.lastEventSeq
         if p.session.progress.lastEventSeq >= targetSeq { return true }
         return !p.items.isEmpty && !reachable
@@ -757,15 +764,32 @@ struct SessionPage: View {
         let panel = model.wide != nil && files.panelOpen
         let wideBg = model.wide != nil && !panel && showingBackgroundTasks && !allBgTasks.isEmpty
         let trailingKind: WideTrailingPanelKind = panel ? .files : wideBg ? .background : .none
+        let ready = historyReady(s)
+        let visibleStart: Int = if let locked = windowStart {
+            min(max(0, locked), steps.count)
+        } else {
+            max(0, steps.count - Self.initialStepWindow)
+        }
+        let visibleSteps = Array(steps.enumerated())[visibleStart...]
+        let firstVisibleStepID = visibleSteps.first?.element.id
+        let lastVisibleStepID = visibleSteps.last?.element.id
+        let contentVersion = "\(steps.count):\(visibleStart):\(lastVisibleStepID ?? 0):\(queued.count)"
         // Enlarged, the panel covers the conversation, which keeps its width and place underneath. On iPhone Duo
         // (`sideBars`), the split aligns with the physical center fold (`screenWidth / 2`).
         return GeometryReader { geo in
         let panelWidth = sidePanelWidth(geo)
         ZStack(alignment: .trailing) {
         ScrollView {
-            ConversationStack(lazy: renderCache.useLazy(sessionID: s.sessionID, stepCount: steps.count)) {
+            VStack(alignment: .leading, spacing: 13) {
                 if s.status == .archived { ArchivedNote(session: s) }
-                ForEach(Array(steps.enumerated()), id: \.element.id) { i, step in
+                if visibleStart > 0 {
+                    Color.clear
+                        .frame(height: 1)
+                        .onScrollVisibilityChange(threshold: 0.1) { seen in
+                            if seen { revealEarlierSteps(from: visibleStart) }
+                        }
+                }
+                ForEach(visibleSteps, id: \.element.id) { i, step in
                     StepView(step: step, session: s, previousTurn: previousTurns[i], live: writing.contains(step.id))
                 }
                 .environment(\.sessionFiles, files)
@@ -833,9 +857,45 @@ struct SessionPage: View {
                     )
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 20)
             .padding(.top, 13).padding(.bottom, 21)
             .background(ConversationScrollFinder(box: scrollBox))
+        }
+        // Reveal earlier chunks smoothly two screen heights before the top (or while a short tail fills the viewport),
+        // keeping the current visual anchor fixed via direct UIScrollView offset adjustment (as in HerConversation).
+        .onScrollGeometryChange(for: SessionNearTop.self) { g in
+            let near = visibleStart > 0
+                && g.containerSize.height > 0 && g.contentSize.height > 0
+                && (!atEnd || g.contentSize.height <= 2.5 * g.containerSize.height)
+                && g.contentOffset.y + g.contentInsets.top < 2 * g.containerSize.height
+            return SessionNearTop(start: visibleStart, near: near)
+        } action: { _, state in
+            if state.near { revealEarlierSteps(from: state.start) }
+        }
+        .onScrollGeometryChange(for: SessionStepGrowth.self) { g in
+            SessionStepGrowth(first: firstVisibleStepID, height: g.contentSize.height)
+        } action: { was, now in
+            guard !atEnd,
+                  was.first != now.first,
+                  let prevFirst = was.first,
+                  visibleSteps.contains(where: { $0.element.id == prevFirst }),
+                  now.height > was.height,
+                  let sv = scrollBox.view else { return }
+            sv.contentOffset.y += now.height - was.height
+        }
+        .onChange(of: sessionID) { _, _ in
+            windowStart = nil
+        }
+        .onChange(of: atEnd) { _, isAtEnd in
+            if !isAtEnd, windowStart == nil, !steps.isEmpty {
+                windowStart = visibleStart
+            }
+        }
+        .onChange(of: ready, initial: true) { _, isReady in
+            if isReady, windowStart == nil, !steps.isEmpty {
+                windowStart = visibleStart
+            }
         }
         .keyboardAwayOnTap()
         .onChange(of: inlineTyping) { _, typingNow in
@@ -849,7 +909,7 @@ struct SessionPage: View {
         .onChange(of: hasInlinePrompt) { _, has in
             if !has && questionTyping { questionTyping = false }
         }
-        .followsEnd(id: sessionID, ready: historyReady(s), spoken: spoken,
+        .followsEnd(id: sessionID, ready: ready, contentVersion: contentVersion, spoken: spoken,
                     waitingAgent: hasInlinePrompt && !questionTyping ? s.agent : nil,
                     waitingPlan: hasInlinePlan,
                     todoSummary: todoEndSummary, queuedCount: queued.count, atEnd: $atEnd, position: $position, scrollBox: scrollBox) {
@@ -898,6 +958,14 @@ struct SessionPage: View {
             SessionImageLightbox(presentation: $0)
         }
         .onChange(of: files.sharing != nil || files.lightbox != nil) { _, on in if on { focused = false; hideKeyboard() } }
+    }
+
+    private func revealEarlierSteps(from currentStart: Int) {
+        guard currentStart > 0 else { return }
+        let next = max(0, currentStart - Self.earlierStepChunk)
+        if windowStart != next {
+            windowStart = next
+        }
     }
 
     private func sidePanelWidth(_ geo: GeometryProxy) -> CGFloat {
@@ -3588,17 +3656,14 @@ private struct ComposerScope<Content: View>: View {
     var body: some View { content() }
 }
 
-private struct ConversationStack<Content: View>: View {
-    let lazy: Bool
-    @ViewBuilder let content: () -> Content
+private struct SessionStepGrowth: Equatable {
+    let first: UInt64?
+    let height: CGFloat
+}
 
-    var body: some View {
-        if lazy {
-            LazyVStack(alignment: .leading, spacing: 13, content: content)
-        } else {
-            VStack(alignment: .leading, spacing: 13, content: content)
-        }
-    }
+private struct SessionNearTop: Equatable {
+    let start: Int
+    let near: Bool
 }
 
 /// Memoizes reduced transcript steps, O(N) `previousTurns` dates, live reply IDs, and todo steps across non-transcript UI updates.
@@ -3635,18 +3700,6 @@ private struct ConversationStack<Content: View>: View {
     private var previousTurns: [Date?] = []
     private var writing: Set<UInt64> = []
     private var todos: [TodoStepView] = []
-    private var latchedLazy: (sessionID: String, lazy: Bool)?
-
-    /// Latches `LazyVStack` vs `VStack` once a session's initial steps load so streaming growth never flips container identity mid-scroll.
-    func useLazy(sessionID: String, stepCount: Int) -> Bool {
-        if let latchedLazy, latchedLazy.sessionID == sessionID {
-            return latchedLazy.lazy
-        }
-        guard stepCount > 0 else { return false }
-        let lazy = stepCount > 12
-        latchedLazy = (sessionID, lazy)
-        return lazy
-    }
 
     func resolve(
         _ proj: Hermesh_Session_V1_SessionProjection?,

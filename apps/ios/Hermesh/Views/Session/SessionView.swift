@@ -1117,6 +1117,7 @@ struct LiveBar<Lead: View, Words: View>: View {
 /// The UIScrollView backing a conversation ScrollView, once mounted.
 final class ConversationScrollBox {
     weak var view: UIScrollView?
+    var onWindow: (() -> Void)?
 }
 
 /// Finds the UIScrollView hosting the conversation content.
@@ -1134,11 +1135,19 @@ struct ConversationScrollFinder: UIViewRepresentable {
             isUserInteractionEnabled = false
         }
         required init?(coder: NSCoder) { fatalError() }
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
+        private func attachScrollView() {
             var v = superview
             while let view = v, !(view is UIScrollView) { v = view.superview }
             box.view = v as? UIScrollView
+            if window != nil { box.onWindow?() }
+        }
+        override func didMoveToSuperview() {
+            super.didMoveToSuperview()
+            if superview != nil { attachScrollView() }
+        }
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            attachScrollView()
         }
     }
 }
@@ -1147,6 +1156,7 @@ extension View {
     func followsEnd<Bottom: View>(
         id: String,
         ready: Bool,
+        contentVersion: String = "",
         spoken: Int = 0,
         waitingAgent: String? = nil,
         waitingPlan: Bool = false,
@@ -1157,13 +1167,14 @@ extension View {
         scrollBox: ConversationScrollBox,
         @ViewBuilder bottom: @escaping () -> Bottom
     ) -> some View {
-        modifier(FollowsEnd(id: id, ready: ready, spoken: spoken, waitingAgent: waitingAgent, waitingPlan: waitingPlan, todoSummary: todoSummary, queuedCount: queuedCount, atEnd: atEnd, position: position, scrollBox: scrollBox, bottom: bottom))
+        modifier(FollowsEnd(id: id, ready: ready, contentVersion: contentVersion, spoken: spoken, waitingAgent: waitingAgent, waitingPlan: waitingPlan, todoSummary: todoSummary, queuedCount: queuedCount, atEnd: atEnd, position: position, scrollBox: scrollBox, bottom: bottom))
     }
 }
 
 private struct FollowsEnd<Bottom: View>: ViewModifier {
     let id: String
     let ready: Bool
+    let contentVersion: String
     let spoken: Int
     let waitingAgent: String?
     let waitingPlan: Bool
@@ -1175,6 +1186,7 @@ private struct FollowsEnd<Bottom: View>: ViewModifier {
     let bottom: () -> Bottom
     @State private var away = false
     @State private var scrolling = false
+    @State private var animating = false
     @State private var positioned = false
     @State private var alignTask: Task<Void, Never>?
     @Environment(\.accessibilityReduceMotion) private var still
@@ -1191,6 +1203,10 @@ private struct FollowsEnd<Bottom: View>: ViewModifier {
         content
             .scrollPosition($position)
             .defaultScrollAnchor(.bottom, for: .initialOffset)
+            .onAppear {
+                scrollBox.onWindow = { scheduleAlign(markPositioned: false) }
+                scheduleAlign(markPositioned: ready && !positioned)
+            }
             .onChange(of: id) { _, _ in
                 reset()
             }
@@ -1199,21 +1215,25 @@ private struct FollowsEnd<Bottom: View>: ViewModifier {
                     scheduleAlign(markPositioned: true)
                 }
             }
+            .onChange(of: contentVersion) { _, _ in
+                scheduleAlign(markPositioned: false)
+            }
             .onChange(of: spoken) {
                 if let sv = scrollBox.view, sv.isDecelerating {
                     sv.setContentOffset(sv.contentOffset, animated: false)
                 }
                 scrolling = false
+                animating = false
                 atEnd = true
                 away = false
                 positioned = true
-                position.scrollTo(edge: .bottom)
                 scheduleAlign(markPositioned: false)
             }
             .onScrollPhaseChange { oldPhase, newPhase, context in
                 let active = newPhase == .interacting || newPhase == .decelerating
                 let wasActive = oldPhase == .interacting || oldPhase == .decelerating
                 scrolling = active
+                animating = newPhase == .animating
                 guard active || wasActive else { return }
                 let gap = fromEnd(context.geometry)
                 if gap > endThreshold {
@@ -1231,17 +1251,17 @@ private struct FollowsEnd<Bottom: View>: ViewModifier {
                 }
             }
             .onScrollGeometryChange(for: [CGFloat].self) { g in
-                [g.contentSize.height, g.containerSize.height, g.contentInsets.bottom]
+                [g.contentSize.height, g.containerSize.height, g.contentInsets.top, g.contentInsets.bottom]
             } action: { _, next in
-                guard atEnd, !userInteracting else { return }
                 if next[0] > 0 {
-                    position.scrollTo(edge: .bottom)
+                    alignScroll()
                 }
             }
             .onScrollGeometryChange(for: Bool.self) { g in
                 fromEnd(g) > (waitingAgent != nil ? 140 : 240)
             } action: { _, far in away = far }
             .onDisappear {
+                scrollBox.onWindow = nil
                 alignTask?.cancel()
                 alignTask = nil
             }
@@ -1266,6 +1286,7 @@ private struct FollowsEnd<Bottom: View>: ViewModifier {
         atEnd = true
         away = false
         scrolling = false
+        animating = false
         positioned = false
         if ready { scheduleAlign(markPositioned: true) }
     }
@@ -1277,14 +1298,39 @@ private struct FollowsEnd<Bottom: View>: ViewModifier {
         alignTask = nil
     }
 
+    /// Ensures the underlying UIScrollView sits at `.bottom` while `atEnd` is true (or within valid content bounds
+    /// when scrolled up), even when SwiftUI drops a redundant `ScrollPosition(edge: .bottom)` or re-attaches the
+    /// scroll view across windows, tabs, or `SideMenuController` stand-ins.
+    private func alignScroll() {
+        guard !userInteracting else { return }
+        if atEnd {
+            position.scrollTo(edge: .bottom)
+        }
+        guard !animating, let sv = scrollBox.view, sv.window != nil, sv.bounds.height > 0, sv.contentSize.height > 0 else { return }
+        let minY = -sv.adjustedContentInset.top
+        let maxY = max(minY, sv.contentSize.height + sv.adjustedContentInset.bottom - sv.bounds.height)
+        if atEnd {
+            if abs(sv.contentOffset.y - maxY) > 1 {
+                UIView.performWithoutAnimation {
+                    sv.setContentOffset(CGPoint(x: sv.contentOffset.x, y: maxY), animated: false)
+                }
+            }
+        } else if sv.contentOffset.y > maxY + 1 || sv.contentOffset.y < minY - 1 {
+            let clamped = min(max(sv.contentOffset.y, minY), maxY)
+            UIView.performWithoutAnimation {
+                sv.setContentOffset(CGPoint(x: sv.contentOffset.x, y: clamped), animated: false)
+            }
+        }
+    }
+
     private func scheduleAlign(markPositioned: Bool) {
-        guard atEnd, !userInteracting else { return }
+        guard !userInteracting else { return }
         alignTask?.cancel()
-        position.scrollTo(edge: .bottom)
+        alignScroll()
         alignTask = Task { @MainActor in
             await Task.yield()
-            guard !Task.isCancelled, atEnd, !userInteracting else { return }
-            position.scrollTo(edge: .bottom)
+            guard !Task.isCancelled, !userInteracting else { return }
+            alignScroll()
             if markPositioned, ready {
                 positioned = true
             }

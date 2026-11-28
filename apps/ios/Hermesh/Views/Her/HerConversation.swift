@@ -277,12 +277,19 @@ private struct HerScrollFinder: UIViewRepresentable {
             isUserInteractionEnabled = false
         }
         required init?(coder: NSCoder) { fatalError() }
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
+        private func attachScrollView() {
             var v = superview
             while let view = v, !(view is UIScrollView) { v = view.superview }
             box.view = v as? UIScrollView
             if window != nil { onWindow() }
+        }
+        override func didMoveToSuperview() {
+            super.didMoveToSuperview()
+            if superview != nil { attachScrollView() }
+        }
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            attachScrollView()
         }
     }
 }

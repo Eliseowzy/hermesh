@@ -3,45 +3,125 @@ import { PairingKind } from "@hermesh/proto/identity";
 import { MachineSchema, PairingDetailsSchema } from "@hermesh/proto/local";
 import { HerLatestKind, HerLatestSchema, HerStatusSchema } from "@hermesh/proto/machine";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
-import { DiffStatSchema, FailureKind, FailureSchema, SessionSchema, SessionStatus } from "@hermesh/proto/session";
+import {
+  DiffStatSchema,
+  FailureKind,
+  FailureSchema,
+  PlanReviewPayloadSchema,
+  QuestionItemSchema,
+  RuntimeRequestKind,
+  RuntimeRequestSchema,
+  SecretInputPayloadSchema,
+  SessionSchema,
+  SessionStatus,
+  ToolApprovalPayloadSchema,
+} from "@hermesh/proto/session";
 import { describe, expect, test } from "vitest";
-import { filterNotices, herNotices, herSnapshots, noticeDiff, noticeSnapshot, noticeSnapshots, pairingNotice, type NoticeItem } from "./notices";
+import {
+  filterNotices,
+  herNotices,
+  herSnapshots,
+  noticeDiff,
+  noticeExcerpt,
+  noticeSnapshot,
+  noticeSnapshots,
+  pairingNotice,
+  requestNotice,
+  type NoticeItem,
+} from "./notices";
 import { ask, at, progressOf, session } from "./testing";
 
 const grant = () => "Grok Bot";
 
+describe("noticeExcerpt", () => {
+  test("strips leading blank lines and Markdown chrome so banners never render blank", () => {
+    expect(noticeExcerpt("\n\n   \t\n")).toBe("");
+    expect(noticeExcerpt("\n\n## 改动说明\n\n**已完成** [Canvas.tsx](file:///tmp/Canvas.tsx) 与 `gesture` 重构。\n\n```ts\nconst ok = true;\n```\n"))
+      .toBe("改动说明\n已完成 Canvas.tsx 与 gesture 重构。\nconst ok = true;");
+  });
+});
+
 describe("session notices", () => {
-  test("a new question is noticed once", () => {
-    const s = session("s", SessionStatus.WAITING_INPUT, { title: "修复登录" });
+  test("a new question is noticed once and names the asking agent, never 'you waiting for you'", () => {
+    const s = session("s", SessionStatus.WAITING_INPUT, { by: "owner", title: "修复登录" });
     ask(s);
-    const items = noticeDiff(new Map(), [s], grant);
-    expect(items).toEqual([{ kind: "question", sessionId: "s", title: "Grok Bot 在等你回答", body: "修复登录：跳到哪里？" }]);
-    expect(noticeDiff(new Map([["s", noticeSnapshot(s)]]), [s], grant)).toEqual([]);
+    s.progress!.pendingQuestion!.items.push(create(QuestionItemSchema, { id: "note", text: "Anything else", optional: true }));
+    const items = noticeDiff(new Map(), [s], () => "你");
+    expect(items).toEqual([
+      {
+        kind: "question",
+        sessionId: "s",
+        agent: "claude",
+        title: "Claude Code 等你拿主意",
+        subtitle: "修复登录",
+        body: "跳到哪里？",
+      },
+    ]);
+    expect(noticeDiff(new Map([["s", noticeSnapshot(s)]]), [s], () => "你")).toEqual([]);
   });
 
-  test("a pending approval without question items notifies once per request", () => {
-    const s = session("s", SessionStatus.WAITING_INPUT);
+  test("a pending approval formats specific command, plan, and secret details", () => {
+    const s = session("s", SessionStatus.WAITING_INPUT, { title: "修复登录" });
     s.pendingRequestId = "req-1";
-    expect(noticeDiff(new Map(), [s], grant)[0]).toMatchObject({ kind: "question", body: expect.stringContaining("查看并处理请求") });
+    expect(noticeDiff(new Map(), [s], grant)[0]).toMatchObject({
+      kind: "question",
+      pendingRequestId: "req-1",
+      title: "Claude Code 等你处理请求",
+      subtitle: "修复登录 · app",
+      body: expect.stringContaining("查看并处理请求"),
+    });
     const before = noticeSnapshots([s]);
     expect(noticeDiff(before, [s], grant)).toEqual([]);
     s.pendingRequestId = "req-2";
     expect(noticeDiff(before, [s], grant)).toHaveLength(1);
+
+    const cmdReq = create(RuntimeRequestSchema, {
+      kind: RuntimeRequestKind.TOOL_APPROVAL,
+      approval: create(ToolApprovalPayloadSchema, { command: "pnpm --filter desktop test" }),
+    });
+    expect(requestNotice("codex", "修复登录", "hermesh", cmdReq)).toEqual({
+      title: "Codex 申请运行命令",
+      subtitle: "修复登录 · hermesh",
+      body: "pnpm --filter desktop test",
+    });
+
+    const planReq = create(RuntimeRequestSchema, {
+      kind: RuntimeRequestKind.PLAN_REVIEW,
+      planReview: create(PlanReviewPayloadSchema, { title: "分两步重构登录鉴权" }),
+    });
+    expect(requestNotice("claude", "修复登录", "hermesh", planReq)).toEqual({
+      title: "Claude Code 请求确认计划",
+      subtitle: "修复登录 · hermesh",
+      body: "分两步重构登录鉴权",
+    });
+
+    const secretReq = create(RuntimeRequestSchema, {
+      kind: RuntimeRequestKind.SECRET_INPUT,
+      secretInput: create(SecretInputPayloadSchema, { label: "OPENAI_API_KEY" }),
+    });
+    expect(requestNotice("codex", "修复登录", "hermesh", secretReq)).toEqual({
+      title: "Codex 需要填写密钥",
+      subtitle: "修复登录 · hermesh",
+      body: "OPENAI_API_KEY",
+    });
   });
 
   test("a session created since the first look is new", () => {
-    // Created a minute ago (testing.session), and running already.
     const s = session("s", SessionStatus.RUNNING, { title: "修复登录", updated: 0 });
     expect(noticeDiff(new Map(), [s], grant, at(-61))).toEqual([
-      { kind: "started", sessionId: "s", title: "修复登录", body: "Grok Bot 发起 · app · Claude Code" },
+      {
+        kind: "started",
+        sessionId: "s",
+        agent: "claude",
+        fromHer: false,
+        title: "Grok Bot 给 Claude 派了个新活",
+        subtitle: "修复登录",
+        body: "Claude Code · app",
+      },
     ]);
-    // Seen before: no news again.
     expect(noticeDiff(noticeSnapshots([s]), [s], grant, at(-61))).toEqual([]);
-    // Before the first look (since unset), or created before it: from
-    // before, or a machine coming back.
     expect(noticeDiff(new Map(), [s], grant)).toEqual([]);
     expect(noticeDiff(new Map(), [s], grant, at(-59))).toEqual([]);
-    // One that asks at once tells both.
     s.status = SessionStatus.WAITING_INPUT;
     ask(s);
     expect(noticeDiff(new Map(), [s], grant, at(-61)).map((i) => i.kind)).toEqual(["started", "question"]);
@@ -60,17 +140,16 @@ describe("session notices", () => {
     progressOf(crashed).lastFailure = create(FailureSchema, { kind: FailureKind.CONTEXT_OVERFLOW });
     const f = noticeDiff(new Map([["s", noticeSnapshot(running)]]), [crashed], grant);
     expect(f.map((i) => i.kind)).toEqual(["failed"]);
-    expect(f[0].title).toContain("上下文已满");
-    // Already failed before: nothing new.
+    expect(f[0].title).toBe("Claude Code 的上下文已满");
+    expect(f[0].subtitle).toBe("s · app");
+    expect(f[0].body).toContain("新上下文中继续");
     expect(noticeDiff(new Map([["s", noticeSnapshot(crashed)]]), [crashed], grant)).toEqual([]);
-    // Resumed (still carrying lastFailure until the turn ends), then fails again: noticed again.
     const resumed = clone(SessionSchema, crashed);
     resumed.status = SessionStatus.RUNNING;
     expect(noticeDiff(noticeSnapshots([crashed]), [resumed], grant)).toEqual([]);
     const crashedAgain = clone(SessionSchema, resumed);
     crashedAgain.status = SessionStatus.CRASHED;
     expect(noticeDiff(noticeSnapshots([resumed]), [crashedAgain], grant).map((i) => i.kind)).toEqual(["failed"]);
-    // Failures of sessions seen for the first time are not news.
     expect(noticeDiff(new Map(), [crashed], grant)).toEqual([]);
 
     const done = clone(SessionSchema, running);
@@ -78,22 +157,43 @@ describe("session notices", () => {
     progressOf(done).turnCount = 1;
     progressOf(done).diffStat = create(DiffStatSchema, { filesChanged: 2, insertions: 5 });
     const d = noticeDiff(new Map([["s", noticeSnapshot(running)]]), [done], grant);
-    expect(d).toEqual([{ kind: "turnDone", sessionId: "s", title: "「s」第 1 轮完成", body: "2 个文件 +5 −0" }]);
+    expect(d).toEqual([
+      {
+        kind: "turnDone",
+        sessionId: "s",
+        agent: "claude",
+        title: "Claude Code · 第 1 轮完成",
+        subtitle: "s · +5 −0",
+        body: "2 个文件 +5 −0",
+      },
+    ]);
   });
 
-  test("a crash without a failure, and a turn without changes", () => {
+  test("a crash without a failure has a clean fallback body, and a turn without changes omits diff in subtitle", () => {
     const running = session("s", SessionStatus.RUNNING);
     const crashed = clone(SessionSchema, running);
     crashed.status = SessionStatus.CRASHED;
     const f = noticeDiff(noticeSnapshots([running]), [crashed], grant);
     expect(f).toEqual([
-      { kind: "failed", sessionId: "s", title: "「s」出错了：失败", body: "Grok Bot · Claude Code · app。" },
+      {
+        kind: "failed",
+        sessionId: "s",
+        agent: "claude",
+        title: "Claude Code 出错了",
+        subtitle: "s · app",
+        body: "打开会话查看错误详情。",
+      },
     ]);
 
     const done = clone(SessionSchema, running);
     done.status = SessionStatus.IDLE;
     progressOf(done).turnCount = 1;
-    expect(noticeDiff(noticeSnapshots([running]), [done], grant).map((i) => i.body)).toEqual(["没有改动文件"]);
+    const d = noticeDiff(noticeSnapshots([running]), [done], grant);
+    expect(d[0]).toMatchObject({
+      title: "Claude Code · 第 1 轮完成",
+      subtitle: "s",
+      body: "没有改动文件",
+    });
   });
 
   test("a turn the owner interrupted is no news", () => {
@@ -109,11 +209,12 @@ describe("session notices", () => {
     const items: NoticeItem[] = (["started", "question", "failed", "turnDone"] as const).map((kind) => ({
       kind,
       sessionId: "s",
+      agent: "claude",
       title: "",
+      subtitle: "",
       body: "",
     }));
     const kinds = (list: NoticeItem[]) => list.map((i) => i.kind);
-    // New profiles receive replies. An explicit opt-out is respected.
     expect(kinds(filterNotices(items, {}))).toEqual(["started", "question", "failed", "turnDone"]);
     expect(kinds(filterNotices(items, { notifyStarted: false, notifyQuestion: false, notifyResult: true }))).toEqual(["failed", "turnDone"]);
     expect(kinds(filterNotices(items, { notifyResult: false }))).toEqual(["started", "question"]);
@@ -121,19 +222,22 @@ describe("session notices", () => {
 });
 
 describe("pairing notices", () => {
-  test("each kind of request, with the code to check", () => {
-    const p = (kind: PairingKind, verificationCode = "4F7-2K9") => create(PairingDetailsSchema, { kind, label: "gpu-box", code: "ABCD-EFGH", verificationCode });
-    expect(pairingNotice(p(PairingKind.MACHINE))).toEqual({ title: "「gpu-box」想作为环境加入", body: "核对码 4F7-2K9。点击比对并批准，如不认识请拒绝。" });
+  test("each kind of request, with the code in subtitle", () => {
+    const p = (kind: PairingKind, verificationCode = "4F7-2K9") =>
+      create(PairingDetailsSchema, { kind, label: "gpu-box", code: "ABCD-EFGH", verificationCode });
+    expect(pairingNotice(p(PairingKind.MACHINE))).toEqual({
+      title: "「gpu-box」想作为环境加入",
+      subtitle: "核对码 4F7-2K9",
+      body: "与对方屏幕上的核对码一致再批准；如不认识请直接拒绝。",
+    });
     expect(pairingNotice(p(PairingKind.CLIENT)).title).toBe("「gpu-box」想连接");
     expect(pairingNotice(p(PairingKind.DEVICE)).title).toBe("「gpu-box」想成为你的可信设备");
-    // Without a verification code, the pairing code is what both sides show.
-    expect(pairingNotice(p(PairingKind.CLIENT, "")).body).toBe("核对码 ABCD-EFGH。点击比对并批准，如不认识请拒绝。");
+    expect(pairingNotice(p(PairingKind.CLIENT, "")).subtitle).toBe("核对码 ABCD-EFGH");
   });
 });
 
 describe("Her notices", () => {
   type Latest = { bot?: string; name?: string; text: string; seconds: number; kind?: HerLatestKind; muted?: boolean };
-  /** A machine running Her, with `unread` and its newest message. */
   const env = (id: string, name: string, unread: number, latest: Latest | null, enabled = true) =>
     create(MachineSchema, {
       machineId: id,
@@ -158,22 +262,27 @@ describe("Her notices", () => {
 
   test("a new message that grows the unread count is noticed once, named by its assistant", () => {
     const before = [env("m1", "Mac mini", 0, { text: "早", seconds: -600 })];
-    const after = [env("m1", "Mac mini", 1, { name: "研究员", bot: "b2", text: "查好了，见附件", seconds: 0 })];
-    expect(herNotices(herSnapshots(before), after)).toEqual([{ machineId: "m1", botId: "b2", kind: HerLatestKind.MESSAGE, title: "研究员", body: "查好了，见附件" }]);
-    // Looked at again: no news.
+    const after = [env("m1", "Mac mini", 1, { name: "研究员", bot: "b2", text: "\n\n查好了，**见附件**", seconds: 0 })];
+    expect(herNotices(herSnapshots(before), after)).toEqual([
+      { machineId: "m1", botId: "b2", botName: "研究员", kind: HerLatestKind.MESSAGE, title: "研究员", subtitle: "", body: "查好了，见附件" },
+    ]);
     expect(herNotices(herSnapshots(after), after)).toEqual([]);
   });
 
-  test("with two environments, the title names the environment too; an approval says it waits", () => {
+  test("with two environments, an approval puts the environment in subtitle and uses expressive title", () => {
     const before = [env("m1", "Mac mini", 0, null), env("m2", "cloud", 2, { text: "旧的", seconds: -60 })];
     const after = [env("m1", "Mac mini", 0, null), env("m2", "cloud", 3, { text: "重启 nginx", seconds: 0, kind: HerLatestKind.APPROVAL })];
-    expect(herNotices(herSnapshots(before), after)).toEqual([{ machineId: "m2", botId: "her", kind: HerLatestKind.APPROVAL, title: "Her · cloud", body: "等你批准：重启 nginx" }]);
+    expect(herNotices(herSnapshots(before), after)).toEqual([
+      { machineId: "m2", botId: "her", botName: "Her", kind: HerLatestKind.APPROVAL, title: "Her 等你点头", subtitle: "cloud", body: "重启 nginx" },
+    ]);
   });
 
-  test("a question says it waits for an answer", () => {
+  test("a question says Her waits for an answer", () => {
     const before = [env("m1", "Mac mini", 0, { text: "早", seconds: -600 })];
     const after = [env("m1", "Mac mini", 1, { text: "现在就发吗？", seconds: 0, kind: HerLatestKind.QUESTION })];
-    expect(herNotices(herSnapshots(before), after)).toEqual([{ machineId: "m1", botId: "her", kind: HerLatestKind.QUESTION, title: "Her", body: "等你回答：现在就发吗？" }]);
+    expect(herNotices(herSnapshots(before), after)).toEqual([
+      { machineId: "m1", botId: "her", botName: "Her", kind: HerLatestKind.QUESTION, title: "Her 等你回答", subtitle: "", body: "现在就发吗？" },
+    ]);
   });
 
   test("no news: an environment seen for the first time, a muted assistant, unread that fell or stayed, the same message, Her turned off", () => {

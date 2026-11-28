@@ -45,3 +45,17 @@ func TestWaitingNotices(t *testing.T) {
 		t.Fatal("the oldest threads did not give way to the newest")
 	}
 }
+
+func TestCleanNoticeTextAndSessionNotices(t *testing.T) {
+	if got := cleanNoticeText("\n\n  \t \n", 720); got != "" {
+		t.Fatalf("whitespace-only result must collapse to empty, got %q", got)
+	}
+	raw := "\n\n## 改动说明\n\n**已完成** [Canvas.tsx](file:///tmp/Canvas.tsx) 与 `gesture` 重构。\n\n```ts\nconst ok = true;\n```\n"
+	want := "改动说明\n已完成 Canvas.tsx 与 gesture 重构。\nconst ok = true;"
+	if got := cleanNoticeText(raw, 720); got != want {
+		t.Fatalf("cleanNoticeText:\ngot:  %q\nwant: %q", got, want)
+	}
+	if got := cleanNoticeText("synthetic final reply", 720); got != "synthetic final reply" {
+		t.Fatalf("plain text altered: %q", got)
+	}
+}

@@ -28,6 +28,10 @@
 	<string>Hermesh uses the local network for low-latency connections and screen control with your machines.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Hermesh saves session screenshots and pictures to your photo library when you ask it to.</string>
+	<key>NSUserActivityTypes</key>
+	<array>
+		<string>INSendMessageIntent</string>
+	</array>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>remote-notification</string>

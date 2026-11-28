@@ -11,7 +11,7 @@ type Item = { label: string; sublabel: string; enabled: boolean; checked: boolea
 type Hook = {
   mainWindow(): BrowserWindow | undefined;
   tray(): { view: TrayView; open: boolean; badge: boolean; toggle(): void };
-  notifications(): { id: string; title: string; body: string; click(): void }[];
+  notifications(): { id: string; title: string; subtitle: string; body: string; click(): void }[];
 };
 const menuItem = (app: ElectronApplication, id: string) =>
   app.evaluate(({ Menu }, id): Item | null => {
@@ -135,12 +135,12 @@ test("the menu bar panel counts what needs the owner and what runs; a count open
 test("a question notifies, and the notification opens its session", async () => {
   const { app, page } = await launch();
   const posted = () =>
-    app.evaluate(() => (globalThis as unknown as { hermeshTest: Hook }).hermeshTest.notifications().map((n) => ({ id: n.id, title: n.title, body: n.body })));
+    app.evaluate(() => (globalThis as unknown as { hermeshTest: Hook }).hermeshTest.notifications().map((n) => ({ id: n.id, title: n.title, subtitle: n.subtitle, body: n.body })));
   // The app has just started (as after a restart, which takes its old
   // notifications away): the question still waiting is notified again; the
   // sessions that failed before are no news.
   const waiting = fixture.sessions["选颜色"];
-  await expect.poll(posted).toEqual([{ id: `session-question-${waiting}`, title: "bot 在等你回答", body: "选颜色：选哪个颜色" }]);
+  await expect.poll(posted).toEqual([{ id: `session-question-${waiting}`, title: "Gemini CLI 等你拿主意", subtitle: "选颜色", body: "选哪个颜色" }]);
 
   // The agent asks something new. (In the archived session, brought back for
   // this and archived again after: a new session would change the counts
@@ -149,7 +149,7 @@ test("a question notifies, and the notification opens its session", async () => 
   await cli("session", "unarchive", id);
   try {
     await cli("session", "send", id, "--message", "ask 要继续吗|是,否");
-    await expect.poll(posted, { timeout: 30_000 }).toContainEqual({ id: `session-question-${id}`, title: "bot 在等你回答", body: "归档的：要继续吗" });
+    await expect.poll(posted, { timeout: 30_000 }).toContainEqual({ id: `session-question-${id}`, title: "Gemini CLI 等你拿主意", subtitle: "归档的", body: "要继续吗" });
     // Clicking it opens the session (the person clicks the banner).
     await app.evaluate((_e, id) => {
       const hook = (globalThis as unknown as { hermeshTest: Hook }).hermeshTest;
@@ -160,6 +160,8 @@ test("a question notifies, and the notification opens its session", async () => 
   } finally {
     await cli("session", "interrupt", id).catch(() => "");
     await expect.poll(() => cli("session", "archive", id).then(() => true, () => false)).toBe(true);
+    // Once interrupted/archived, its stale question notification is withdrawn automatically.
+    await expect.poll(async () => (await posted()).map((n) => n.id)).not.toContain(`session-question-${id}`);
   }
   await app.close();
 });
@@ -198,17 +200,17 @@ test("closing the window keeps Hermesh running without a renderer while keeping 
 test("a session an agent starts notifies, unless switched off", async () => {
   const { app, page } = await launch();
   const posted = () =>
-    app.evaluate(() => (globalThis as unknown as { hermeshTest: Hook }).hermeshTest.notifications().map((n) => ({ id: n.id, title: n.title, body: n.body })));
+    app.evaluate(() => (globalThis as unknown as { hermeshTest: Hook }).hermeshTest.notifications().map((n) => ({ id: n.id, title: n.title, subtitle: n.subtitle, body: n.body })));
   // The sessions from before the app started are no news.
-  await expect.poll(posted).toEqual([{ id: `session-question-${fixture.sessions["选颜色"]}`, title: "bot 在等你回答", body: "选颜色：选哪个颜色" }]);
+  await expect.poll(posted).toEqual([{ id: `session-question-${fixture.sessions["选颜色"]}`, title: "Gemini CLI 等你拿主意", subtitle: "选颜色", body: "选哪个颜色" }]);
 
   const start = async (title: string) => JSON.parse(await cli("session", "start", "--project", "demo", "--agent", "gemini", "--title", title, "--prompt", "say 好", "--wait", "-o", "json")).session.session_id as string;
   const started: string[] = [];
   try {
     const id = await start("新会话通知");
     started.push(id);
-    await expect.poll(posted).toContainEqual({ id: `session-started-${id}`, title: "新会话通知", body: "bot 发起 · demo · Gemini CLI" });
-    await expect.poll(posted).toContainEqual(expect.objectContaining({ id: `session-turnDone-${id}`, body: "好" }));
+    await expect.poll(posted).toContainEqual({ id: `session-started-${id}`, title: "bot 给 Gemini 派了个新活", subtitle: "新会话通知", body: "Gemini CLI · demo" });
+    await expect.poll(posted).toContainEqual(expect.objectContaining({ id: `session-turnDone-${id}`, title: "Gemini CLI · 第 1 轮完成", subtitle: "新会话通知", body: "好" }));
     // Clicking it opens the session.
     await app.evaluate((_e, id) => {
       const hook = (globalThis as unknown as { hermeshTest: Hook }).hermeshTest;

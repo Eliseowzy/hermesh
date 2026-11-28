@@ -168,8 +168,12 @@ func TestPushNotices(t *testing.T) {
 	if n := waitFor("turn_done"); n.Text != "synthetic final reply" {
 		t.Fatalf("completed reply: %+v", n)
 	}
+	w.startSession(time.Minute, "--agent", "gemini", "--prompt", "say \n\n## 改动说明\n\n**已完成**重构", "--wait")
+	if n := waitFor("turn_done"); strings.HasPrefix(n.Text, "\n") || strings.Contains(n.Text, "##") || strings.Contains(n.Text, "**") {
+		t.Fatalf("turn_done notice kept raw leading newlines or markdown: %q", n.Text)
+	}
 	pending, _ := w.startSession(time.Minute, "--agent", "gemini", "--runtime-mode", "auto_edits", "--prompt", "shell echo approved", "--wait")
-	if n := waitFor("session_request"); n.SessionId != pending.SessionID || n.Question != nil {
+	if n := waitFor("session_request"); n.SessionId != pending.SessionID || n.Question != nil || n.RequestKind != "tool_cmd" || !strings.Contains(n.Text, "echo approved") {
 		t.Fatalf("permission request: %+v", n)
 	}
 

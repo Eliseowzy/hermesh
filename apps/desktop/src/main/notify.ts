@@ -1,17 +1,35 @@
 import { createClient, type Client as RpcClient } from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-node";
-import { applyWatch, emptyWorld, filterNotices, herNotices, herSnapshots, noticeDiff, noticeSnapshots, pairingNotice, withKnownState, type HerSnapshot, type NoticeSnapshot } from "@hermesh/core";
+import {
+  applyWatch,
+  displayTitle,
+  emptyWorld,
+  filterNotices,
+  herNotices,
+  herSnapshots,
+  noticeDiff,
+  noticeExcerpt,
+  noticeSnapshots,
+  pairingNotice,
+  pendingQuestion,
+  requestNotice,
+  withKnownState,
+  type HerSnapshot,
+  type NoticeSnapshot,
+} from "@hermesh/core";
 import { LocalService, type Client, type GetStatusResponse, type Machine, type PairingDetails } from "@hermesh/proto/local";
 import { HerLatestKind } from "@hermesh/proto/machine";
 import { SessionService, SessionStatus, type Session } from "@hermesh/proto/session";
-import { app, BrowserWindow, nativeTheme, Notification } from "electron";
+import { app, BrowserWindow, nativeTheme, Notification, type NativeImage } from "electron";
 import fs from "node:fs";
 import path from "node:path";
 import { isAppearance, isDarkPalette, isLightPalette, resolvePalette, themeSourceOf, type Palette } from "../shared/appearance";
 import type { Command, Preferences } from "../shared/bridge";
 import { i18n, languages, type Language } from "../shared/i18n";
 import { command } from "./ipc";
+import { noticeIcon } from "./noticeIcon";
 import { socketPath } from "./paths";
+import { platform } from "./platform";
 import { viewingNoticeTarget, syncWindowsAppearance } from "./windows";
 
 // What reaches the owner while no window may be open: the main process
@@ -119,14 +137,31 @@ export const stayOnlineListeners = new Set<(on: boolean) => void>();
 
 // --- Notifications ---
 
-export type Posted = { id: string; title: string; body: string; click(): void };
+const mac = platform.token === "mac";
+
+export type Posted = { id: string; title: string; subtitle: string; body: string; click(): void };
 export const posted: Posted[] = [];
 const shown = new Map<string, Notification>();
 
-function post(id: string, title: string, body: string, open: Command, silent = false) {
+function post(
+  id: string,
+  title: string,
+  subtitle: string,
+  body: string,
+  open: Command,
+  opts: { silent?: boolean; icon?: NativeImage } = {},
+) {
   withdraw(id);
-  const n = new Notification({ id, title, body, silent });
-  const p: Posted = { id, title, body, click: () => command(open) };
+  const renderedBody = !mac && subtitle ? `${subtitle}\n${body}` : body;
+  const n = new Notification({
+    id,
+    title,
+    subtitle: mac && subtitle ? subtitle : undefined,
+    body: renderedBody,
+    icon: opts.icon,
+    silent: opts.silent ?? false,
+  });
+  const p: Posted = { id, title, subtitle, body, click: () => command(open) };
   n.on("click", p.click);
   shown.set(id, n);
   posted.push(p);
@@ -151,22 +186,55 @@ function noticeSessions(sessionApi: RpcClient<typeof SessionService>) {
   for (const n of filterNotices(noticeDiff(seen, world.sessions, grant, since), preferences())) {
     const target = `session:${n.sessionId}`;
     if (viewingNoticeTarget(target)) continue;
-    const show = (body: string) => post(`session-${n.kind}-${n.sessionId}`, n.title, body, `open:${n.sessionId}`, n.kind === "turnDone" || n.kind === "started");
+    const icon =
+      n.kind === "started"
+        ? noticeIcon({ kind: "handoff", agent: n.agent, fromHer: Boolean(n.fromHer) })
+        : noticeIcon({ kind: "agent", agent: n.agent });
+    const silent = n.kind === "turnDone" || n.kind === "started";
+    const show = (title: string, subtitle: string, body: string) =>
+      post(`session-${n.kind}-${n.sessionId}`, title, subtitle, body, `open:${n.sessionId}`, { silent, icon });
+
+    if (n.kind === "question" && n.pendingRequestId) {
+      const reqId = n.pendingRequestId;
+      void sessionApi.getSession({ sessionId: n.sessionId }, { timeoutMs: 3000 }).then(
+        ({ projection }) => projection?.requests.find((r) => r.requestId === reqId),
+        () => undefined,
+      ).then((req) => {
+        const current = world.sessions.find((s) => s.sessionId === n.sessionId);
+        if (current && current.pendingRequestId === reqId && preferences().notifyQuestion && !viewingNoticeTarget(target)) {
+          const formatted = requestNotice(n.agent, displayTitle(current), current.projectId, req);
+          show(formatted.title, formatted.subtitle, formatted.body);
+        }
+      });
+      continue;
+    }
+
     if (n.kind !== "turnDone") {
-      show(n.body);
+      show(n.title, n.subtitle, n.body);
       continue;
     }
     // BASIC watch snapshots omit reply text. Read the finished turn only when it will notify.
     const turn = world.sessions.find((s) => s.sessionId === n.sessionId)?.progress?.turnCount;
     void sessionApi.getSession({ sessionId: n.sessionId }, { timeoutMs: 3000 }).then(({ projection }) => {
       const s = projection?.session;
-      return s?.progress?.turnCount === turn ? s?.result.trim().slice(0, 240) : undefined;
+      return s?.progress?.turnCount === turn ? noticeExcerpt(s?.result ?? "", 240) : undefined;
     }, () => undefined).then((preview) => {
       const current = world.sessions.find((s) => s.sessionId === n.sessionId);
       if (current?.status === SessionStatus.IDLE && current.progress?.turnCount === turn &&
-          preferences().notifyResult && !viewingNoticeTarget(target)) show(preview || n.body);
+          preferences().notifyResult && !viewingNoticeTarget(target)) show(n.title, n.subtitle, preview || n.body);
     });
   }
+
+  // Withdraw lingering question/request banners once answered or archived on any device.
+  const waitingIds = new Set(
+    world.sessions
+      .filter((s) => s.status !== SessionStatus.ARCHIVED && Boolean(pendingQuestion(s)?.questionId || s.pendingRequestId))
+      .map((s) => `session-question-${s.sessionId}`),
+  );
+  for (const p of posted.filter((x) => x.id.startsWith("session-question-"))) {
+    if (!waitingIds.has(p.id)) withdraw(p.id);
+  }
+
   seen = noticeSnapshots(world.sessions);
   since ??= look;
 }
@@ -176,10 +244,13 @@ let herSeen: Map<string, HerSnapshot> | undefined;
 function noticeHer() {
   if (herSeen) {
     for (const n of herNotices(herSeen, world.machines)) {
-      const enabled = n.kind === HerLatestKind.QUESTION || n.kind === HerLatestKind.APPROVAL
-        ? preferences().notifyHerRequest : preferences().notifyHerReply;
+      const isRequest = n.kind === HerLatestKind.QUESTION || n.kind === HerLatestKind.APPROVAL;
+      const enabled = isRequest ? preferences().notifyHerRequest : preferences().notifyHerReply;
       if (!enabled || viewingNoticeTarget(`her:${n.machineId}:${n.botId}`)) continue;
-      post(`her-${n.machineId}-${n.botId}`, n.title, n.body, `her:${n.machineId}`);
+      const icon = !n.botName || n.botName === "Her"
+        ? noticeIcon({ kind: "her", mood: isRequest ? "paw" : "happy" })
+        : undefined;
+      post(`her-${n.machineId}-${n.botId}`, n.title, n.subtitle, n.body, `her:${n.machineId}`, { icon });
     }
     for (const m of world.machines) {
       if (m.her?.enabled && m.her.unread === 0) for (const p of posted.filter((x) => x.id.startsWith(`her-${m.machineId}-`))) withdraw(p.id);
@@ -196,7 +267,7 @@ function noticePairings() {
   for (const p of world.pairings) {
     if (notifiedPairings.has(p.code) || viewingNoticeTarget(`pairing:${p.code}`)) continue;
     const n = pairingNotice(p);
-    post(pairingId(p.code), n.title, n.body, `pairing:${p.code}`);
+    post(pairingId(p.code), n.title, n.subtitle, n.body, `pairing:${p.code}`, { icon: noticeIcon({ kind: "shield" }) });
   }
   for (const code of notifiedPairings) if (!now.has(code)) withdraw(pairingId(code));
   notifiedPairings = now;

@@ -25,6 +25,7 @@ let tray: Tray | undefined;
 let panel: BrowserWindow | undefined;
 let shownIcon = "";
 let shownDock = "";
+let shownDockBadge = "";
 let shownView = "";
 // Set while the panel's window is made (it is announced before panel is assigned).
 let makingPanel = false;
@@ -93,7 +94,8 @@ function update() {
   if (!tray) return;
   trayUpdates++;
   const v = view();
-  const badge = preferences().menuBadge && v.attention > 0;
+  const herUnread = world.machines.filter((m) => m.her?.enabled && m.her.unread > 0).length;
+  const badge = preferences().menuBadge && (v.attention > 0 || herUnread > 0);
   const key = `${badge ? "dot" : ""}${v.state === "ok" ? "" : "faded"}`;
   if (key !== shownIcon) {
     const t0 = performance.now();
@@ -103,6 +105,15 @@ function update() {
     shownIcon = key;
   }
   if (mac) {
+    const waitingCount =
+      world.sessions.filter((s) => live(s) && s.status === SessionStatus.WAITING_INPUT).length +
+      world.pairings.length +
+      herUnread;
+    const dockBadge = preferences().menuBadge && waitingCount > 0 ? String(waitingCount) : "";
+    if (dockBadge !== shownDockBadge) {
+      app.dock?.setBadge(dockBadge);
+      shownDockBadge = dockBadge;
+    }
     const dockKey = `${i18n.language}:${daemonControlAvailable() ? daemonState() : "off"}:${preferences().stayOnline ? 1 : 0}`;
     if (dockKey !== shownDock) {
       const t0 = performance.now();

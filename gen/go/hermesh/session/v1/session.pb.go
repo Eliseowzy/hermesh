@@ -2988,7 +2988,7 @@ func (x *Usage) GetCostUsd() float64 {
 // What a trusted device is told on its lock screen, sealed to its notice key.
 type Notice struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// "question", "failure", "turn_done", "session_started", "pairing" or "her".
+	// "question", "session_request", "failure", "turn_done", "session_started", "pairing" or "her".
 	Kind             string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
 	At               *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=at,proto3" json:"at,omitempty"`
 	SessionId        string                 `protobuf:"bytes,3,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
@@ -3011,8 +3011,10 @@ type Notice struct {
 	BotId            string                 `protobuf:"bytes,20,opt,name=bot_id,json=botId,proto3" json:"bot_id,omitempty"`
 	BotName          string                 `protobuf:"bytes,21,opt,name=bot_name,json=botName,proto3" json:"bot_name,omitempty"`
 	Text             string                 `protobuf:"bytes,22,opt,name=text,proto3" json:"text,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// For "session_request": "tool_cmd", "tool", "plan" or "secret".
+	RequestKind   string `protobuf:"bytes,23,opt,name=request_kind,json=requestKind,proto3" json:"request_kind,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Notice) Reset() {
@@ -3195,6 +3197,13 @@ func (x *Notice) GetBotName() string {
 func (x *Notice) GetText() string {
 	if x != nil {
 		return x.Text
+	}
+	return ""
+}
+
+func (x *Notice) GetRequestKind() string {
+	if x != nil {
+		return x.RequestKind
 	}
 	return ""
 }
@@ -10896,7 +10905,7 @@ const file_hermesh_session_v1_session_proto_rawDesc = "" +
 	"\x05Usage\x12!\n" +
 	"\finput_tokens\x18\x01 \x01(\x04R\vinputTokens\x12#\n" +
 	"\routput_tokens\x18\x02 \x01(\x04R\foutputTokens\x12\x19\n" +
-	"\bcost_usd\x18\x03 \x01(\x01R\acostUsd\"\x84\x06\n" +
+	"\bcost_usd\x18\x03 \x01(\x01R\acostUsd\"\xa7\x06\n" +
 	"\x06Notice\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12*\n" +
 	"\x02at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12\x1d\n" +
@@ -10922,7 +10931,8 @@ const file_hermesh_session_v1_session_proto_rawDesc = "" +
 	"machine_id\x18\x13 \x01(\tR\tmachineId\x12\x15\n" +
 	"\x06bot_id\x18\x14 \x01(\tR\x05botId\x12\x19\n" +
 	"\bbot_name\x18\x15 \x01(\tR\abotName\x12\x12\n" +
-	"\x04text\x18\x16 \x01(\tR\x04text\"\x9f\x02\n" +
+	"\x04text\x18\x16 \x01(\tR\x04text\x12!\n" +
+	"\frequest_kind\x18\x17 \x01(\tR\vrequestKind\"\x9f\x02\n" +
 	"\bQuestion\x12\x1f\n" +
 	"\vquestion_id\x18\x01 \x01(\tR\n" +
 	"questionId\x12\x12\n" +

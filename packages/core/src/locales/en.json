@@ -84,26 +84,34 @@
     "other": "{{agent}} ran into an error"
   },
   "notice": {
-    "startedBody": "Started by {{grant}} · {{project}} · {{agent}}",
-    "questionTitle": "{{grant}} is waiting for you",
+    "startedTitle": "{{grant}} started a task with {{agent}}",
+    "startedTitleAnon": "{{agent}} started a new task",
+    "questionTitle": "{{agent}} is waiting for your input",
+    "questionTitleAnon": "Waiting for your input",
+    "requestTitle": "{{agent}} needs your review",
+    "requestCommandTitle": "{{agent}} wants to run a command",
+    "requestToolTitle": "{{agent}} needs tool permission",
+    "requestPlanTitle": "{{agent}} wants you to review a plan",
+    "requestSecretTitle": "{{agent}} needs a secret",
     "requestBody": "Open the session to review the request.",
-    "questionBody": "{{title}}: {{text}}",
-    "failedTitle": "“{{title}}” failed: {{failure}}",
-    "failedBody": "{{grant}} · {{agent}} · {{project}}. {{advice}}",
-    "turnDoneTitle": "“{{title}}” finished turn {{turn}}",
+    "failedFallback": "Open the session for details.",
+    "turnDoneTitle": "{{agent}} · Turn {{turn}} done",
+    "turnDoneTitleAnon": "Turn {{turn}} done",
+    "turnDoneSubtitleDiff": "{{title}} · +{{insertions}} −{{deletions}}",
     "noChanges": "No files changed",
     "changes_one": "{{count}} file +{{insertions}} −{{deletions}}",
     "changes_other": "{{count}} files +{{insertions}} −{{deletions}}",
     "herName": "Her",
     "herTitle": "{{name}} · {{environment}}",
-    "herApproval": "Waiting for your approval: {{text}}",
-    "herQuestion": "Waiting for your answer: {{text}}"
+    "herApprovalTitle": "{{name}} is waiting for your approval",
+    "herQuestionTitle": "{{name}} is waiting for your answer"
   },
   "pairing": {
     "machine": "“{{label}}” wants to join as an environment",
     "device": "“{{label}}” wants to be your trusted device",
     "client": "“{{label}}” wants to connect",
-    "body": "Verification code {{code}}. Click to verify and approve, or deny if you don’t recognize it."
+    "subtitle": "Verification code {{code}}",
+    "body": "Approve if it matches the code on the other screen, or deny if you don’t recognize it."
   },
   "signin": {
     "badCenter": "Invalid server address: {{center}}",

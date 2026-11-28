@@ -48,16 +48,32 @@ describe("English", () => {
     progressOf(done).turnCount = 1;
     progressOf(done).diffStat = create(DiffStatSchema, { filesChanged: 1, insertions: 5, deletions: 2 });
     expect(noticeDiff(noticeSnapshots([running]), [done], () => "Grok Bot")).toEqual([
-      { kind: "turnDone", sessionId: "s", title: "“Fix sign-in” finished turn 1", body: "1 file +5 −2" },
+      {
+        kind: "turnDone",
+        sessionId: "s",
+        agent: "claude",
+        title: "Claude Code · Turn 1 done",
+        subtitle: "Fix sign-in · +5 −2",
+        body: "1 file +5 −2",
+      },
     ]);
     const crashed = clone(SessionSchema, running);
     crashed.status = SessionStatus.CRASHED;
     expect(noticeDiff(noticeSnapshots([running]), [crashed], () => "Grok Bot")[0]).toMatchObject({
-      title: "“Fix sign-in” failed: Failed",
-      body: "Grok Bot · Claude Code · app.",
+      title: "Claude Code ran into an error",
+      subtitle: "Fix sign-in · app",
+      body: "Open the session for details.",
     });
     expect(noticeDiff(new Map(), [running], () => "Grok Bot", at(-600))).toEqual([
-      { kind: "started", sessionId: "s", title: "Fix sign-in", body: "Started by Grok Bot · app · Claude Code" },
+      {
+        kind: "started",
+        sessionId: "s",
+        agent: "claude",
+        fromHer: false,
+        title: "Grok Bot started a task with Claude",
+        subtitle: "Fix sign-in",
+        body: "Claude Code · app",
+      },
     ]);
   });
 

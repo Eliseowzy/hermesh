@@ -5,7 +5,9 @@ import (
 	"cmp"
 	"context"
 	"maps"
+	"regexp"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -106,9 +108,9 @@ func (n *Machine) sessionNotice(sess *sessionv1.Session, ev *sessionv1.SessionEv
 	}
 	switch ev.Type {
 	case "session.created":
-		if sess.Status != sessionv1.SessionStatus_SESSION_STATUS_QUEUED &&
+		if createdBy == "owner" || (sess.Status != sessionv1.SessionStatus_SESSION_STATUS_QUEUED &&
 			sess.Status != sessionv1.SessionStatus_SESSION_STATUS_PREPARING &&
-			sess.Status != sessionv1.SessionStatus_SESSION_STATUS_RUNNING {
+			sess.Status != sessionv1.SessionStatus_SESSION_STATUS_RUNNING) {
 			return
 		}
 		nt.Kind = "session_started"
@@ -122,10 +124,26 @@ func (n *Machine) sessionNotice(sess *sessionv1.Session, ev *sessionv1.SessionEv
 			nt.Kind = "question"
 			nt.Turn = q.GetTurn()
 			nt.Question = trimQuestion(q)
-		case sessionv1.RuntimeRequestKind_RUNTIME_REQUEST_KIND_TOOL_APPROVAL,
-			sessionv1.RuntimeRequestKind_RUNTIME_REQUEST_KIND_PLAN_REVIEW,
-			sessionv1.RuntimeRequestKind_RUNTIME_REQUEST_KIND_SECRET_INPUT:
+		case sessionv1.RuntimeRequestKind_RUNTIME_REQUEST_KIND_TOOL_APPROVAL:
 			nt.Kind = "session_request"
+			ap := ev.GetRequest().GetApproval()
+			if cmd := cleanNoticeText(ap.GetCommand(), 240); cmd != "" {
+				nt.RequestKind = "tool_cmd"
+				nt.Text = cmd
+			} else {
+				nt.RequestKind = "tool"
+				nt.Text = cleanNoticeText(cmp.Or(ap.GetTargetPath(), ap.GetToolName(), ap.GetReason()), 240)
+			}
+		case sessionv1.RuntimeRequestKind_RUNTIME_REQUEST_KIND_PLAN_REVIEW:
+			nt.Kind = "session_request"
+			nt.RequestKind = "plan"
+			pr := ev.GetRequest().GetPlanReview()
+			nt.Text = cleanNoticeText(cmp.Or(strings.TrimSpace(pr.GetTitle()), pr.GetMarkdown()), 240)
+		case sessionv1.RuntimeRequestKind_RUNTIME_REQUEST_KIND_SECRET_INPUT:
+			nt.Kind = "session_request"
+			nt.RequestKind = "secret"
+			si := ev.GetRequest().GetSecretInput()
+			nt.Text = cleanNoticeText(cmp.Or(strings.TrimSpace(si.GetLabel()), si.GetReason()), 240)
 		default:
 			return
 		}
@@ -137,7 +155,7 @@ func (n *Machine) sessionNotice(sess *sessionv1.Session, ev *sessionv1.SessionEv
 		if sess.Status == sessionv1.SessionStatus_SESSION_STATUS_WAITING_INPUT {
 			return
 		}
-		nt.Text, _ = rt.Truncate(sess.Result, 720)
+		nt.Text = cleanNoticeText(sess.Result, 720)
 		nt.Kind = "turn_done"
 		nt.Turn = cmp.Or(ev.GetRun().GetOrdinal(), sess.GetProgress().GetTurnCount())
 		nt.DiffStat = sess.GetProgress().GetDiffStat()
@@ -149,7 +167,7 @@ func (n *Machine) sessionNotice(sess *sessionv1.Session, ev *sessionv1.SessionEv
 		nt.Kind = "failure"
 		nt.Turn = cmp.Or(ev.GetRun().GetOrdinal(), sess.GetProgress().GetTurnCount())
 		nt.Failure = f.GetKind()
-		nt.FailureMessage, _ = rt.Truncate(cmp.Or(f.GetMessage(), sess.GetError()), 300)
+		nt.FailureMessage = cleanNoticeText(cmp.Or(f.GetMessage(), sess.GetError()), 300)
 	case "session.recovered":
 		if sess.Status != sessionv1.SessionStatus_SESSION_STATUS_CRASHED {
 			return
@@ -158,7 +176,7 @@ func (n *Machine) sessionNotice(sess *sessionv1.Session, ev *sessionv1.SessionEv
 		nt.Kind = "failure"
 		nt.Turn = sess.GetProgress().GetTurnCount()
 		nt.Failure = f.GetKind()
-		nt.FailureMessage, _ = rt.Truncate(cmp.Or(f.GetMessage(), sess.GetError()), 300)
+		nt.FailureMessage = cleanNoticeText(cmp.Or(f.GetMessage(), sess.GetError()), 300)
 	default:
 		return
 	}
@@ -172,7 +190,7 @@ func (n *Machine) sessionNotice(sess *sessionv1.Session, ev *sessionv1.SessionEv
 // (herhost.Config.Notice): her reply, a question, or what waits for the
 // owner.
 func (n *Machine) herNotice(l *machinev1.HerLatest) {
-	nt := &sessionv1.Notice{Kind: "her", At: l.At, HerKind: "message", MachineId: n.MachineID(), BotId: l.BotId, BotName: l.BotName, Text: l.Text}
+	nt := &sessionv1.Notice{Kind: "her", At: l.At, HerKind: "message", MachineId: n.MachineID(), BotId: l.BotId, BotName: l.BotName, Text: cleanNoticeText(l.Text, 720)}
 	switch l.Kind {
 	case machinev1.HerLatestKind_HER_LATEST_KIND_QUESTION:
 		nt.HerKind = "question"
@@ -321,4 +339,44 @@ func trimQuestion(q *sessionv1.Question) *sessionv1.Question {
 		}
 	}
 	return q
+}
+
+var (
+	reNoticeFence    = regexp.MustCompile("(?m)^\\s*```[^\\n]*\\n?")
+	reNoticeHeading  = regexp.MustCompile(`(?m)^\s*#{1,6}\s+`)
+	reNoticeQuote    = regexp.MustCompile(`(?m)^\s*>\s?`)
+	reNoticeImgLink  = regexp.MustCompile(`!\[([^\]]*)\]\([^)]+\)`)
+	reNoticeLink     = regexp.MustCompile(`\[([^\]]+)\]\([^)]+\)`)
+	reNoticeBold     = regexp.MustCompile(`(\*\*|__)([^*_\n]+)(\*\*|__)`)
+	reNoticeCode     = regexp.MustCompile("`([^`\\n]+)`")
+	reNoticeBlankRun = regexp.MustCompile(`\n[ \t]*\n+`)
+)
+
+// cleanNoticeText strips leading/trailing blank lines and common Markdown
+// chrome so lock-screen banners never render empty leading lines or raw markup.
+func cleanNoticeText(s string, maxBytes int) string {
+	s = strings.ReplaceAll(s, "\x00", "")
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	s = reNoticeFence.ReplaceAllString(s, "")
+	s = reNoticeHeading.ReplaceAllString(s, "")
+	s = reNoticeQuote.ReplaceAllString(s, "")
+	s = reNoticeImgLink.ReplaceAllString(s, "$1")
+	s = reNoticeLink.ReplaceAllString(s, "$1")
+	s = reNoticeBold.ReplaceAllString(s, "$2")
+	s = reNoticeCode.ReplaceAllString(s, "$1")
+	lines := strings.Split(s, "\n")
+	for i, l := range lines {
+		lines[i] = strings.TrimRight(l, " \t")
+	}
+	s = reNoticeBlankRun.ReplaceAllString(strings.Join(lines, "\n"), "\n")
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return ""
+	}
+	cut, truncated := rt.Truncate(s, maxBytes)
+	cut = strings.TrimSpace(cut)
+	if truncated && cut != "" {
+		return cut + "…"
+	}
+	return cut
 }

@@ -5,6 +5,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./agents": "./src/agents.ts",
+    "./agent-logo-images": "./src/agent-logo-images.ts",
     "./brand.css": "./src/brand.css"
   },
   "scripts": {

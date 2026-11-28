@@ -2,15 +2,41 @@ import { create } from "@bufbuild/protobuf";
 import { PairingKind } from "@hermesh/proto/identity";
 import type { Machine, PairingDetails } from "@hermesh/proto/local";
 import { HerLatestKind, type HerLatest } from "@hermesh/proto/machine";
-import { FailureSchema, SessionStatus, type Session } from "@hermesh/proto/session";
-import { codingAgentTitle } from "./agents";
+import { FailureSchema, RuntimeRequestKind, SessionStatus, type RuntimeRequest, type Session } from "@hermesh/proto/session";
+import { codingAgentShort, codingAgentTitle } from "./agents";
 import { t } from "./i18n";
-import { dateOf, displayTitle, herChildren, isActive, isFailed, pendingQuestion } from "./sessions";
-import { failureAdvice, failureTitle } from "./text";
+import { dateOf, displayTitle, herChildren, herParentOf, isActive, isFailed, pendingQuestion } from "./sessions";
+import { failureAdvice, failureHeadline } from "./text";
 import { isInterruption } from "./transcript";
 
 // What a session's change reaches the owner as: a new session, a question,
 // a failure, a finished turn. Kept apart from the notification center so it can be checked.
+
+/**
+ * Strips leading/trailing blank lines and raw Markdown chrome so notification
+ * banners never render blank leading lines or raw markup tokens.
+ */
+export function noticeExcerpt(raw: string, maxChars = 240): string {
+  const cleaned = raw
+    .replace(/\x00/g, "")
+    .replace(/\r\n/g, "\n")
+    .replace(/^\s*```[^\n]*\n?/gm, "")
+    .replace(/^\s*#{1,6}\s+/gm, "")
+    .replace(/^\s*>\s?/gm, "")
+    .replace(/!\[([^\]]*)\]\([^)]+\)/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/(\*\*|__)([^*_\n]+)(\*\*|__)/g, "$2")
+    .replace(/`([^`\n]+)`/g, "$1")
+    .split("\n")
+    .map((line) => line.replace(/[ \t]+$/g, ""))
+    .join("\n")
+    .replace(/\n[ \t]*\n+/g, "\n")
+    .trim();
+  if (!cleaned) return "";
+  const runes = Array.from(cleaned);
+  if (runes.length <= maxChars) return cleaned;
+  return runes.slice(0, maxChars).join("").trimEnd() + "…";
+}
 
 /** A session as it was at the last look. */
 export interface NoticeSnapshot {
@@ -42,7 +68,68 @@ export interface NoticeItem {
   kind: NoticeKind;
   sessionId: string;
   title: string;
+  subtitle: string;
   body: string;
+  agent: string;
+  fromHer?: boolean;
+  pendingRequestId?: string;
+}
+
+function sessionAgentId(s: Session): string {
+  return s.agent || s.modelSelection?.instanceId || "";
+}
+
+function sessionSubtitle(s: Session): string {
+  return [displayTitle(s), s.projectId].filter(Boolean).join(" · ");
+}
+
+/** Formats a pending non-question runtime request (tool approval, plan review, secret input). */
+export function requestNotice(
+  agentId: string,
+  sessionTitle: string,
+  project: string,
+  req?: RuntimeRequest,
+): { title: string; subtitle: string; body: string } {
+  const agent = codingAgentTitle(agentId) || "Agent";
+  const subtitle = [sessionTitle, project].filter(Boolean).join(" · ");
+  if (!req) {
+    return { title: t("notice.requestTitle", { agent }), subtitle, body: t("notice.requestBody") };
+  }
+  switch (req.kind) {
+    case RuntimeRequestKind.TOOL_APPROVAL: {
+      const ap = req.approval;
+      const cmd = noticeExcerpt(ap?.command ?? "");
+      if (cmd) {
+        return { title: t("notice.requestCommandTitle", { agent }), subtitle, body: cmd };
+      }
+      const detail = noticeExcerpt(ap?.targetPath || ap?.toolName || ap?.reason || "");
+      return {
+        title: t("notice.requestToolTitle", { agent }),
+        subtitle,
+        body: detail || t("notice.requestBody"),
+      };
+    }
+    case RuntimeRequestKind.PLAN_REVIEW: {
+      const pr = req.planReview;
+      const detail = noticeExcerpt(pr?.title?.trim() || pr?.markdown || "");
+      return {
+        title: t("notice.requestPlanTitle", { agent }),
+        subtitle,
+        body: detail || t("notice.requestBody"),
+      };
+    }
+    case RuntimeRequestKind.SECRET_INPUT: {
+      const si = req.secretInput;
+      const detail = noticeExcerpt(si?.label?.trim() || si?.reason || "");
+      return {
+        title: t("notice.requestSecretTitle", { agent }),
+        subtitle,
+        body: detail || t("notice.requestBody"),
+      };
+    }
+    default:
+      return { title: t("notice.requestTitle", { agent }), subtitle, body: t("notice.requestBody") };
+  }
 }
 
 /**
@@ -63,25 +150,49 @@ export function noticeDiff(
     const before = previous.get(s.sessionId);
     const created = dateOf(s.createdAt);
     const newlyCreated = !before && since && created && created >= since;
+    const agentId = sessionAgentId(s);
+    const agentFull = codingAgentTitle(agentId);
+    const agentShort = codingAgentShort(agentId);
+    const titleText = displayTitle(s);
     // New work from an agent; the owner knows of a session they started themself.
     if (newlyCreated && s.createdBy !== "owner") {
+      const by = grant(s);
+      const fromHer = s.createdBy === "her" || Boolean(herParentOf(s)) || by === "Her";
       out.push({
         kind: "started",
         sessionId: s.sessionId,
-        title: displayTitle(s),
-        body: t("notice.startedBody", { grant: grant(s), project: s.projectId, agent: codingAgentTitle(s.agent) }),
+        agent: agentId,
+        fromHer,
+        title: by ? t("notice.startedTitle", { grant: by, agent: agentShort || "Agent" }) : t("notice.startedTitleAnon", { agent: agentFull || "Agent" }),
+        subtitle: titleText,
+        body: [agentFull, s.projectId].filter(Boolean).join(" · "),
       });
     }
     const q = pendingQuestion(s);
     const request = q?.questionId || s.pendingRequestId;
     if (request && request !== before?.question) {
-      const text = q?.items[0]?.text || t("notice.requestBody");
-      out.push({
-        kind: "question",
-        sessionId: s.sessionId,
-        title: t("notice.questionTitle", { grant: grant(s) }),
-        body: t("notice.questionBody", { title: displayTitle(s), text }),
-      });
+      if (q) {
+        const required = q.items.filter((i) => !i.optional);
+        const items = required.length > 0 ? required : q.items;
+        const text = noticeExcerpt(items.map((i) => i.text).join("\n")) || t("notice.requestBody");
+        out.push({
+          kind: "question",
+          sessionId: s.sessionId,
+          agent: agentId,
+          title: agentFull ? t("notice.questionTitle", { agent: agentFull }) : t("notice.questionTitleAnon"),
+          subtitle: titleText,
+          body: text,
+        });
+      } else {
+        const formatted = requestNotice(agentId, titleText, s.projectId);
+        out.push({
+          kind: "question",
+          sessionId: s.sessionId,
+          agent: agentId,
+          pendingRequestId: s.pendingRequestId,
+          ...formatted,
+        });
+      }
     }
     if (!before && !newlyCreated) continue;
     const turns = s.progress?.turnCount ?? 0;
@@ -90,8 +201,10 @@ export function noticeDiff(
       out.push({
         kind: "failed",
         sessionId: s.sessionId,
-        title: t("notice.failedTitle", { title: displayTitle(s), failure: failureTitle(f.kind) }),
-        body: t("notice.failedBody", { grant: grant(s), agent: codingAgentTitle(s.agent), project: s.projectId, advice: failureAdvice(f) }).trimEnd(),
+        agent: agentId,
+        title: failureHeadline(f.kind, agentFull || "Agent"),
+        subtitle: sessionSubtitle(s),
+        body: failureAdvice(f) || noticeExcerpt(f.message || s.error) || t("notice.failedFallback"),
       });
     } else if (
       s.status === SessionStatus.IDLE &&
@@ -106,7 +219,12 @@ export function noticeDiff(
       out.push({
         kind: "turnDone",
         sessionId: s.sessionId,
-        title: t("notice.turnDoneTitle", { title: displayTitle(s), turn: turns }),
+        agent: agentId,
+        title: agentFull ? t("notice.turnDoneTitle", { agent: agentFull, turn: turns }) : t("notice.turnDoneTitleAnon", { turn: turns }),
+        subtitle:
+          files > 0
+            ? t("notice.turnDoneSubtitleDiff", { title: titleText, insertions: d?.insertions ?? 0, deletions: d?.deletions ?? 0 })
+            : titleText,
         body:
           files === 0
             ? t("notice.noChanges")
@@ -160,8 +278,10 @@ export function herSnapshots(machines: Machine[]): Map<string, HerSnapshot> {
 export interface HerNotice {
   machineId: string;
   botId: string;
+  botName: string;
   kind: HerLatestKind;
   title: string;
+  subtitle: string;
   body: string;
 }
 
@@ -181,17 +301,27 @@ export function herNotices(previous: ReadonlyMap<string, HerSnapshot>, machines:
     const latest = her.latest;
     if (!before || !latest || latest.muted || her.unread <= before.unread || latestKey(latest) === before.latest) continue;
     const name = latest.botName || t("notice.herName");
+    const multiEnv = environments.length > 1;
+    const title =
+      latest.kind === HerLatestKind.APPROVAL
+        ? t("notice.herApprovalTitle", { name })
+        : latest.kind === HerLatestKind.QUESTION
+          ? t("notice.herQuestionTitle", { name })
+          : multiEnv
+            ? t("notice.herTitle", { name, environment: m.machineName })
+            : name;
+    const subtitle =
+      latest.kind === HerLatestKind.APPROVAL || latest.kind === HerLatestKind.QUESTION
+        ? (multiEnv ? m.machineName : "")
+        : "";
     out.push({
       machineId: m.machineId,
       botId: latest.botId,
+      botName: name,
       kind: latest.kind,
-      title: environments.length > 1 ? t("notice.herTitle", { name, environment: m.machineName }) : name,
-      body:
-        latest.kind === HerLatestKind.APPROVAL
-          ? t("notice.herApproval", { text: latest.text })
-          : latest.kind === HerLatestKind.QUESTION
-            ? t("notice.herQuestion", { text: latest.text })
-            : latest.text,
+      title,
+      subtitle,
+      body: noticeExcerpt(latest.text) || latest.text.trim(),
     });
   }
   return out;
@@ -215,6 +345,10 @@ export function pairingCheckCode(p: PairingDetails): string {
 }
 
 /** The notification of a pending pairing request. */
-export function pairingNotice(p: PairingDetails): { title: string; body: string } {
-  return { title: pairingTitle(p), body: t("pairing.body", { code: pairingCheckCode(p) }) };
+export function pairingNotice(p: PairingDetails): { title: string; subtitle: string; body: string } {
+  return {
+    title: pairingTitle(p),
+    subtitle: t("pairing.subtitle", { code: pairingCheckCode(p) }),
+    body: t("pairing.body"),
+  };
 }

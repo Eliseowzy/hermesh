@@ -84,25 +84,33 @@
     "other": "{{agent}} 出错了"
   },
   "notice": {
-    "startedBody": "{{grant}} 发起 · {{project}} · {{agent}}",
-    "questionTitle": "{{grant}} 在等你回答",
+    "startedTitle": "{{grant}} 给 {{agent}} 派了个新活",
+    "startedTitleAnon": "{{agent}} 开始了新任务",
+    "questionTitle": "{{agent}} 等你拿主意",
+    "questionTitleAnon": "等你拿主意",
+    "requestTitle": "{{agent}} 等你处理请求",
+    "requestCommandTitle": "{{agent}} 申请运行命令",
+    "requestToolTitle": "{{agent}} 申请操作权限",
+    "requestPlanTitle": "{{agent}} 请求确认计划",
+    "requestSecretTitle": "{{agent}} 需要填写密钥",
     "requestBody": "打开会话，查看并处理请求。",
-    "questionBody": "{{title}}：{{text}}",
-    "failedTitle": "「{{title}}」出错了：{{failure}}",
-    "failedBody": "{{grant}} · {{agent}} · {{project}}。{{advice}}",
-    "turnDoneTitle": "「{{title}}」第 {{turn}} 轮完成",
+    "failedFallback": "打开会话查看错误详情。",
+    "turnDoneTitle": "{{agent}} · 第 {{turn}} 轮完成",
+    "turnDoneTitleAnon": "第 {{turn}} 轮完成",
+    "turnDoneSubtitleDiff": "{{title}} · +{{insertions}} −{{deletions}}",
     "noChanges": "没有改动文件",
     "changes_other": "{{count}} 个文件 +{{insertions}} −{{deletions}}",
     "herName": "Her",
     "herTitle": "{{name}} · {{environment}}",
-    "herApproval": "等你批准：{{text}}",
-    "herQuestion": "等你回答：{{text}}"
+    "herApprovalTitle": "{{name}} 等你点头",
+    "herQuestionTitle": "{{name}} 等你回答"
   },
   "pairing": {
     "machine": "「{{label}}」想作为环境加入",
     "device": "「{{label}}」想成为你的可信设备",
     "client": "「{{label}}」想连接",
-    "body": "核对码 {{code}}。点击比对并批准，如不认识请拒绝。"
+    "subtitle": "核对码 {{code}}",
+    "body": "与对方屏幕上的核对码一致再批准；如不认识请直接拒绝。"
   },
   "signin": {
     "badCenter": "中心地址无效：{{center}}",

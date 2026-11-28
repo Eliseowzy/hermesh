@@ -339,7 +339,7 @@ message Usage {
 
 // What a trusted device is told on its lock screen, sealed to its notice key.
 message Notice {
-  // "question", "failure", "turn_done", "session_started", "pairing" or "her".
+  // "question", "session_request", "failure", "turn_done", "session_started", "pairing" or "her".
   string kind = 1;
   google.protobuf.Timestamp at = 2;
   string session_id = 3;
@@ -362,6 +362,8 @@ message Notice {
   string bot_id = 20;
   string bot_name = 21;
   string text = 22;
+  // For "session_request": "tool_cmd", "tool", "plan" or "secret".
+  string request_kind = 23;
 }
 
 message Question {

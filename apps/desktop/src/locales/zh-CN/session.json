@@ -96,6 +96,7 @@
     "title": "环境",
     "startedBy": "<b>{{grant}}</b> 发起",
     "runBy": "<b>{{agent}}</b> 执行",
+    "remoteDesktop": "远程桌面",
     "machineSettings": "环境设置",
     "projectMenu": "项目",
     "branchMenu": "分支",

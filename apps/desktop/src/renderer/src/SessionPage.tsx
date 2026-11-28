@@ -40,6 +40,7 @@ import {
   elapsedSeconds,
   findProviderInstance,
   groupSteps,
+  isArchivable,
   isSessionRunningOrWaiting,
   language,
   pendingRequestOf,
@@ -65,12 +66,15 @@ import {
 } from "@hermesh/core";
 import { Mark } from "@hermesh/ui";
 import { local, sessions as sessionApi } from "./api";
+import { PopMenu, type MenuEntry } from "./components";
 import { ConnectionLine, LiveThinking } from "./ConnectionCapsule";
 import { GlassBar } from "./glass";
 import { Icon } from "./icons";
 import { layoutOf, setCard } from "./layout";
 import { keys, ownKeys } from "./platform";
-import { TitleInput, grantLabel, unarchive } from "./Sidebar";
+import { openRemoteDesktop } from "./screen/ScreenPanel";
+import { canShowRemoteDesktopInMenu } from "./screenModel";
+import { TitleInput, archive, canArchive, confirmDelete, grantLabel, togglePin, unarchive } from "./Sidebar";
 import { errorText, useNow, useStore } from "./store";
 import { Background, BackgroundLine } from "./session/Background";
 import { ChatFrame, Failed, PromptNote, Row, Stale, Unread, UserBubble, rowHeights, rowsOf, type ChatRow } from "./session/Chat";
@@ -247,10 +251,12 @@ export function SessionPage() {
   const [editingRunId, setEditingRunId] = useState<string>("");
   const [editingText, setEditingText] = useState<string>("");
   const [managingRunId, setManagingRunId] = useState<string>("");
+  const [moreMenu, setMoreMenu] = useState<{ anchor: HTMLElement; keyboard: boolean } | null>(null);
   useEffect(() => {
     setEditingRunId("");
     setEditingText("");
     setStopRequestedRun("");
+    setMoreMenu(null);
   }, [activeSessionId]);
   // Top-bar session title inline rename state
   const [renamingSessionId, setRenamingSessionId] = useState<string | null>(null);
@@ -881,17 +887,19 @@ export function SessionPage() {
   }, [currentSession]);
   const background = st.background && allBgTasks.length > 0;
   const { card } = layoutOf(st);
-  // The side panel takes the session's right (docs/session-files.md §3.4): the cards step aside while it is
+  // The side panel or Remote Desktop takes the session's right: the cards step aside while it is
   // open, and the info card cannot be shown until it is put away.
   const filesOpen = usePanelOpen(activeSessionId ?? "");
+  const screenOpen = Boolean(st.screenMachineId);
+  const splitOpen = filesOpen || screenOpen;
   useEffect(() => {
     if (!activeSessionId) return;
     const id = setTimeout(preloadCodeView, 120);
     return () => clearTimeout(id);
   }, [activeSessionId]);
-  const info = card !== "hidden" && !background && !filesOpen;
+  const info = card !== "hidden" && !background && !splitOpen;
   // The background card keeps the conversation clear of it as the info card does, when there is room for one.
-  const dockBg = background && !filesOpen && layoutOf({ ...st, inspector: true, peek: null }).card === "docked";
+  const dockBg = background && !splitOpen && layoutOf({ ...st, inspector: true, peek: null }).card === "docked";
   const dock = (info && card === "docked") || dockBg;
 
   const runQueueOp = async (req: Parameters<typeof sessionApi.manageQueue>[0]): Promise<boolean> => {
@@ -1195,7 +1203,7 @@ export function SessionPage() {
           title={ts(info ? "page.hideInfo" : "page.showInfo", { keys: keys(ownKeys.toggleInspector) })}
           aria-label={ts("page.info")}
           aria-pressed={info}
-          disabled={filesOpen}
+          disabled={splitOpen}
           data-testid="toolbar-info-btn"
           onClick={() => setCard(st, !info)}
         >
@@ -1209,11 +1217,98 @@ export function SessionPage() {
           aria-label={ts("panel.title")}
           aria-pressed={false}
           data-testid="toolbar-panel-btn"
-          onClick={() => setPanelOpen(panelOf(activeSessionId), true)}
+          onClick={() => {
+            if (st.screenMachineId) st.set({ screenMachineId: null });
+            setPanelOpen(panelOf(activeSessionId), true);
+          }}
         >
           <Icon name="panelRight" />
         </button>
       )}
+      {activeSessionId && currentSession && (
+        <button
+          type="button"
+          className={`tb ${moreMenu ? "on" : ""}`}
+          title={t("sessionMenu.more", { ns: "common" })}
+          aria-label={t("sessionMenu.more", { ns: "common" })}
+          aria-haspopup="menu"
+          aria-expanded={Boolean(moreMenu)}
+          data-testid="toolbar-more-btn"
+          onClick={(e) => setMoreMenu(moreMenu ? null : { anchor: e.currentTarget, keyboard: e.detail === 0 })}
+        >
+          <Icon name="more" />
+        </button>
+      )}
+      {moreMenu && activeSessionId && currentSession && (() => {
+        const trustedDevice = Boolean(st.status?.initialized) && !st.status?.machineOnly;
+        const canRemote = canShowRemoteDesktopInMenu(targetMachine, trustedDevice);
+        const waits = !archived && isArchivable(currentSession) && !canArchive(st, currentSession);
+        const moreItems: (MenuEntry | null)[] = [
+          ...(canRemote && targetMachine
+            ? [
+                {
+                  id: "remoteDesktop",
+                  label: t("sessionMenu.remoteDesktop", { ns: "common" }),
+                  icon: "display",
+                  run: () => openRemoteDesktop(st, targetMachine.machineId),
+                },
+                null,
+              ]
+            : []),
+          ...(!archived
+            ? [
+                {
+                  id: currentSession.pinned ? "unpin" : "pin",
+                  label: t(currentSession.pinned ? "sessionMenu.unpin" : "sessionMenu.pin", { ns: "common" }),
+                  run: () => togglePin(st, currentSession),
+                },
+              ]
+            : []),
+          {
+            id: "rename",
+            label: t("sessionMenu.rename", { ns: "common" }),
+            run: () => setRenamingSessionId(currentSession.sessionId),
+          },
+          archived
+            ? {
+                id: "unarchive",
+                label: t("sessionMenu.unarchive", { ns: "common" }),
+                run: () => void unarchive(st, currentSession),
+              }
+            : {
+                id: "archive",
+                label: t("sessionMenu.archive", { ns: "common" }),
+                disabled: !canArchive(st, currentSession),
+                title: waits ? t("sessionMenu.stillRunning", { ns: "common" }) : undefined,
+                run: () => archive(st, currentSession),
+              },
+          {
+            id: "copyId",
+            label: t("sessionMenu.copyId", { ns: "common" }),
+            run: () => {
+              void navigator.clipboard.writeText(currentSession.sessionId);
+              st.show(ts("actions.copiedId"));
+            },
+          },
+          null,
+          {
+            id: "delete",
+            label: t("sessionMenu.delete", { ns: "common" }),
+            danger: true,
+            run: () => confirmDelete(st, currentSession),
+          },
+        ];
+        return (
+          <PopMenu
+            label={t("sessionMenu.more", { ns: "common" })}
+            items={moreItems}
+            anchor={moreMenu.anchor}
+            keyboard={moreMenu.keyboard}
+            align="right"
+            onClose={() => setMoreMenu(null)}
+          />
+        );
+      })()}
     </>
   );
 

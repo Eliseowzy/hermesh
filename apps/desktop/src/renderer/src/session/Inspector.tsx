@@ -9,6 +9,8 @@ import { local } from "../api";
 import { GrantAvatar, PopMenu, type MenuEntry } from "../components";
 import { Icon } from "../icons";
 import { copy } from "../settings/common";
+import { openRemoteDesktop } from "../screen/ScreenPanel";
+import { canShowRemoteDesktopInMenu } from "../screenModel";
 import { grantLabel, machineName } from "../Sidebar";
 import { useStore } from "../store";
 
@@ -34,8 +36,10 @@ export function Inspector({
   const grant = grantLabel(st, s);
   const m = st.machines.find((x) => x.machineId === s.machineId);
   const here = m?.local === true;
+  const trustedDevice = st.status?.initialized === true && st.status.machineOnly !== true;
   // A trusted device sets every machine; a machine only, its own.
-  const settings = here || (st.status?.initialized === true && st.status.machineOnly !== true);
+  const settings = here || trustedDevice;
+  const canRemote = canShowRemoteDesktopInMenu(m, trustedDevice);
   const machine = here ? t("thisMac") : machineName(st, s.machineId);
   const projectPath = st.projects.find((p) => p.machineId === s.machineId && p.projectId === s.projectId)?.path ?? "";
   const worktreePath = s.workspaceStrategy?.worktreePath ?? "";
@@ -74,6 +78,17 @@ export function Inspector({
           <li>
             <Icon name="laptop" />
             <span title={machine}>{machine}</span>
+            {canRemote && m && (
+              <button
+                className="tb insp-gear"
+                aria-label={t("inspector.remoteDesktop")}
+                title={t("inspector.remoteDesktop")}
+                data-testid="inspector-screen-btn"
+                onClick={() => openRemoteDesktop(st, m.machineId)}
+              >
+                <Icon name="display" />
+              </button>
+            )}
             {settings && (
               <button className="tb insp-gear" aria-label={t("inspector.machineSettings")} title={t("inspector.machineSettings")} onClick={() => window.hermesh?.openSettings(`env/${s.machineId}`)}>
                 <Icon name="gear" />

@@ -524,6 +524,13 @@ extension AppAPI {
         let _: Hermesh_Local_V1_SetWorkspacePolicyResponse = try await call("SetWorkspacePolicy", r)
     }
 
+    func setScreenPolicy(machine: String, enabled: Bool) async throws {
+        var r = Hermesh_Local_V1_SetScreenPolicyRequest()
+        r.machineID = machine
+        r.enabled = enabled
+        let _: Hermesh_Local_V1_SetScreenPolicyResponse = try await call("SetScreenPolicy", r)
+    }
+
     func addProject(_ r: Hermesh_Local_V1_AddProjectRequest) async throws {
         let _: Hermesh_Local_V1_AddProjectResponse = try await call("AddProject", r, timeout: signingTimeout)
     }

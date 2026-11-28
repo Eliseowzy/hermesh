@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"strings"
@@ -16,7 +17,9 @@ import (
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
+	identityv1 "github.com/hermeshai/hermesh/gen/go/hermesh/identity/v1"
 	localv1 "github.com/hermeshai/hermesh/gen/go/hermesh/local/v1"
 	relayv1 "github.com/hermeshai/hermesh/gen/go/hermesh/relay/v1"
 	"github.com/hermeshai/hermesh/gen/go/hermesh/relay/v1/relayv1connect"
@@ -24,6 +27,7 @@ import (
 	"github.com/hermeshai/hermesh/gen/go/hermesh/screen/v1/screenv1connect"
 	"github.com/hermeshai/hermesh/internal/peer"
 	"github.com/hermeshai/hermesh/internal/screen"
+	"github.com/hermeshai/hermesh/pkg/identity"
 	"github.com/hermeshai/hermesh/pkg/transport"
 )
 
@@ -235,17 +239,108 @@ func (o *Owner) screenServers(ctx context.Context) []*relayv1.IceServer {
 	return o.iceServers.Get(ctx, pc, o.fetchScreenServers(c))
 }
 
-// warmScreenServers asks for the relay's servers ahead of a session, on the
-// iPhone (the device Computer Control is served on) once it has connected.
+// warmScreenServers asks for the relay's servers ahead of a session once
+// connected, so opening Remote Desktop from the phone or desktop doesn't wait.
 func (o *Owner) warmScreenServers(pc *peer.Client) {
-	if !o.cfg.NoLocalMachine {
-		return
-	}
 	hc, err := pc.Control()
 	if err != nil {
 		return
 	}
 	o.iceServers.Warm(pc, o.fetchScreenServers(relayv1connect.NewOwnerControlServiceClient(hc, "http://relay", transport.ClientNoCompression)))
+}
+
+type screenTicket struct {
+	machineID string
+	expires   time.Time
+}
+
+const screenTicketTTL = 30 * time.Second
+
+// openScreenTicket confirms physical owner presence through the signer (Touch
+// ID / Windows Hello / polkit) and issues a single-use short-lived loopback
+// ticket for opening machineID's screen from the desktop app.
+func (d *Device) openScreenTicket(ctx context.Context, machineID string) (uint32, string, error) {
+	if machineID == "" || strings.Contains(machineID, "/") {
+		return 0, "", connect.NewError(connect.CodeInvalidArgument, errors.New("invalid machine id"))
+	}
+	o := d.owner()
+	if l := o.local(); l != nil && l.MachineID() == machineID {
+		return 0, "", connect.NewError(connect.CodeInvalidArgument, errors.New("cannot open Remote Desktop to this computer itself"))
+	}
+	o.mu.Lock()
+	ownerID := o.ownerID
+	hasRoot := o.rootPub != nil
+	o.mu.Unlock()
+	if !hasRoot || ownerID == "" {
+		return 0, "", connect.NewError(connect.CodeFailedPrecondition, errors.New("this computer is not set up as a trusted device"))
+	}
+	cmd := &identityv1.AdminCommand{
+		OwnerId:         ownerID,
+		CommandId:       identity.RandomCode(16),
+		TargetMachineId: machineID,
+		ExpiresAt:       timestamppb.New(time.Now().Add(time.Minute)),
+		Command:         &identityv1.AdminCommand_OpenScreen{OpenScreen: &identityv1.OpenScreen{}},
+	}
+	if _, err := o.signRoot(ctx, cmd); err != nil {
+		return 0, "", err
+	}
+
+	d.screenMu.Lock()
+	defer d.screenMu.Unlock()
+	if d.screenSrv == nil {
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			return 0, "", err
+		}
+		d.screenPort = uint32(ln.Addr().(*net.TCPAddr).Port)
+		d.screenTickets = map[string]screenTicket{}
+		srv := &http.Server{Handler: http.HandlerFunc(d.serveTicketedScreen), ReadHeaderTimeout: 10 * time.Second}
+		d.screenSrv = srv
+		go srv.Serve(ln)
+	}
+	now := time.Now()
+	for k, t := range d.screenTickets {
+		if now.After(t.expires) {
+			delete(d.screenTickets, k)
+		}
+	}
+	token := randomHex(32)
+	d.screenTickets[token] = screenTicket{machineID: machineID, expires: now.Add(screenTicketTTL)}
+	return d.screenPort, token, nil
+}
+
+func (d *Device) serveTicketedScreen(w http.ResponseWriter, r *http.Request) {
+	if !strings.HasPrefix(r.URL.Path, "/screen/") {
+		http.NotFound(w, r)
+		return
+	}
+	machineID := strings.TrimPrefix(r.URL.Path, "/screen/")
+	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !ok || token == "" {
+		token = r.URL.Query().Get("ticket")
+	}
+	d.screenMu.Lock()
+	t, exists := d.screenTickets[token]
+	if exists {
+		delete(d.screenTickets, token)
+	}
+	d.screenMu.Unlock()
+	if !exists || t.machineID != machineID || time.Now().After(t.expires) {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	d.serveScreen(w, r)
+}
+
+func (d *Device) closeScreenServer() {
+	d.screenMu.Lock()
+	srv := d.screenSrv
+	d.screenSrv = nil
+	d.screenTickets = nil
+	d.screenMu.Unlock()
+	if srv != nil {
+		srv.Close()
+	}
 }
 
 func (o *Owner) fetchScreenServers(c relayv1connect.OwnerControlServiceClient) func(context.Context) []*relayv1.IceServer {

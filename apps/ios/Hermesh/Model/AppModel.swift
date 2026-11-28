@@ -47,6 +47,7 @@ enum Route: Hashable {
     case projects(String) // machine id
     case project(String, String) // machine id, project id
     case environmentHer(String) // machine id
+    case remoteDesktop(String) // machine id
     case storage(String) // machine id
     case storageProject(String, String) // machine id, project id
     case account // the account and its devices, from Settings
@@ -208,6 +209,8 @@ final class AppModel {
     @ObservationIgnored private var awaitingCleanupTitles: [String: String] = [:]
     /// Set by Add a Project once it added one; the new-session page takes it.
     var addedProject: AddedProject?
+    /// Active Remote Desktop session opened from any session, Her or environment page.
+    var activeScreen: ScreenSession?
     var loadingOlder = false
     var noOlder = false
     var unreachable: [Unreachable] = [] {
@@ -1621,6 +1624,33 @@ final class AppModel {
     func setWorkspacePolicy(_ machine: String, autoRelease: Bool) async {
         guard let api else { return }
         do { try await api.setWorkspacePolicy(machine: machine, autoRelease: autoRelease) } catch { report(error) }
+    }
+
+    func setScreenPolicy(_ machine: String, enabled: Bool) async {
+        guard let api else { return }
+        do { try await api.setScreenPolicy(machine: machine, enabled: enabled) } catch { report(error) }
+    }
+
+    /// Opens Remote Desktop to `m` once Face ID confirms the owner holds the phone, or explains why `m` can't show its screen yet.
+    func openRemoteDesktop(_ m: Machine) {
+        guard !m.local, m.online else { return }
+        let s = m.status.screen
+        if s.off {
+            show(String(localized: "Remote Desktop is turned off on “\(m.machineName)”. Turn it on in Environment Settings."))
+            return
+        }
+        if s.error == "consent" {
+            show(String(localized: "“\(m.machineName)” is waiting for desktop permission at its screen (or run “hermeshd screen allow”)."))
+            return
+        }
+        if api?.live == nil {
+            activeScreen = ScreenSession(machineID: m.machineID, machineName: m.machineName, linux: m.status.platform.hasPrefix("linux/"), synthetic: true)
+            return
+        }
+        Task {
+            guard await Authentication.confirm(String(localized: "Control \(m.machineName)")) != nil else { return }
+            activeScreen = ScreenSession(machineID: m.machineID, machineName: m.machineName, linux: m.status.platform.hasPrefix("linux/"))
+        }
     }
 
     func rename(_ m: Machine, to name: String) async {

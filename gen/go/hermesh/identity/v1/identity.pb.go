@@ -1334,6 +1334,8 @@ type AdminCommand struct {
 	//	*AdminCommand_SetMaxRuntimeMode
 	//	*AdminCommand_SetWorkspacePolicy
 	//	*AdminCommand_MaintainProvider
+	//	*AdminCommand_SetScreenPolicy
+	//	*AdminCommand_OpenScreen
 	Command       isAdminCommand_Command `protobuf_oneof:"command"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1512,6 +1514,24 @@ func (x *AdminCommand) GetMaintainProvider() *MaintainProvider {
 	return nil
 }
 
+func (x *AdminCommand) GetSetScreenPolicy() *SetScreenPolicy {
+	if x != nil {
+		if x, ok := x.Command.(*AdminCommand_SetScreenPolicy); ok {
+			return x.SetScreenPolicy
+		}
+	}
+	return nil
+}
+
+func (x *AdminCommand) GetOpenScreen() *OpenScreen {
+	if x != nil {
+		if x, ok := x.Command.(*AdminCommand_OpenScreen); ok {
+			return x.OpenScreen
+		}
+	}
+	return nil
+}
+
 type isAdminCommand_Command interface {
 	isAdminCommand_Command()
 }
@@ -1564,6 +1584,14 @@ type AdminCommand_MaintainProvider struct {
 	MaintainProvider *MaintainProvider `protobuf:"bytes,22,opt,name=maintain_provider,json=maintainProvider,proto3,oneof"`
 }
 
+type AdminCommand_SetScreenPolicy struct {
+	SetScreenPolicy *SetScreenPolicy `protobuf:"bytes,23,opt,name=set_screen_policy,json=setScreenPolicy,proto3,oneof"`
+}
+
+type AdminCommand_OpenScreen struct {
+	OpenScreen *OpenScreen `protobuf:"bytes,24,opt,name=open_screen,json=openScreen,proto3,oneof"`
+}
+
 func (*AdminCommand_AddProject) isAdminCommand_Command() {}
 
 func (*AdminCommand_RemoveProject) isAdminCommand_Command() {}
@@ -1587,6 +1615,10 @@ func (*AdminCommand_SetMaxRuntimeMode) isAdminCommand_Command() {}
 func (*AdminCommand_SetWorkspacePolicy) isAdminCommand_Command() {}
 
 func (*AdminCommand_MaintainProvider) isAdminCommand_Command() {}
+
+func (*AdminCommand_SetScreenPolicy) isAdminCommand_Command() {}
+
+func (*AdminCommand_OpenScreen) isAdminCommand_Command() {}
 
 // Owner-signed request. The target chooses the package and executable.
 type MaintainProvider struct {
@@ -1938,6 +1970,90 @@ func (x *SetWorkspacePolicy) GetAutoRelease() bool {
 	return false
 }
 
+// SetScreenPolicy is a setting: whether the owner's devices may see and
+// operate this machine's screen.
+type SetScreenPolicy struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Enabled       bool                   `protobuf:"varint,1,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetScreenPolicy) Reset() {
+	*x = SetScreenPolicy{}
+	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetScreenPolicy) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetScreenPolicy) ProtoMessage() {}
+
+func (x *SetScreenPolicy) ProtoReflect() protoreflect.Message {
+	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetScreenPolicy.ProtoReflect.Descriptor instead.
+func (*SetScreenPolicy) Descriptor() ([]byte, []int) {
+	return file_hermesh_identity_v1_identity_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *SetScreenPolicy) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+// OpenScreen is signed locally on a trusted computer to confirm the owner is
+// opening a Remote Desktop session to target_machine_id.
+type OpenScreen struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OpenScreen) Reset() {
+	*x = OpenScreen{}
+	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OpenScreen) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OpenScreen) ProtoMessage() {}
+
+func (x *OpenScreen) ProtoReflect() protoreflect.Message {
+	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OpenScreen.ProtoReflect.Descriptor instead.
+func (*OpenScreen) Descriptor() ([]byte, []int) {
+	return file_hermesh_identity_v1_identity_proto_rawDescGZIP(), []int{19}
+}
+
 // SetHer turns Her on or off for the machine (docs/her-server.md §5.2): on, its
 // hermeshd keeps her running; off, it stops her and keeps her data, unless
 // erase (§5.6). Root-signed only, never a setting.
@@ -1953,7 +2069,7 @@ type SetHer struct {
 
 func (x *SetHer) Reset() {
 	*x = SetHer{}
-	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[18]
+	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1965,7 +2081,7 @@ func (x *SetHer) String() string {
 func (*SetHer) ProtoMessage() {}
 
 func (x *SetHer) ProtoReflect() protoreflect.Message {
-	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[18]
+	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1978,7 +2094,7 @@ func (x *SetHer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetHer.ProtoReflect.Descriptor instead.
 func (*SetHer) Descriptor() ([]byte, []int) {
-	return file_hermesh_identity_v1_identity_proto_rawDescGZIP(), []int{18}
+	return file_hermesh_identity_v1_identity_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *SetHer) GetEnabled() bool {
@@ -2009,7 +2125,7 @@ type SetHerAssistantMode struct {
 
 func (x *SetHerAssistantMode) Reset() {
 	*x = SetHerAssistantMode{}
-	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[19]
+	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2021,7 +2137,7 @@ func (x *SetHerAssistantMode) String() string {
 func (*SetHerAssistantMode) ProtoMessage() {}
 
 func (x *SetHerAssistantMode) ProtoReflect() protoreflect.Message {
-	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[19]
+	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2034,7 +2150,7 @@ func (x *SetHerAssistantMode) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetHerAssistantMode.ProtoReflect.Descriptor instead.
 func (*SetHerAssistantMode) Descriptor() ([]byte, []int) {
-	return file_hermesh_identity_v1_identity_proto_rawDescGZIP(), []int{19}
+	return file_hermesh_identity_v1_identity_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *SetHerAssistantMode) GetBotId() string {
@@ -2070,7 +2186,7 @@ type SetHerCommandConnector struct {
 
 func (x *SetHerCommandConnector) Reset() {
 	*x = SetHerCommandConnector{}
-	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[20]
+	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2082,7 +2198,7 @@ func (x *SetHerCommandConnector) String() string {
 func (*SetHerCommandConnector) ProtoMessage() {}
 
 func (x *SetHerCommandConnector) ProtoReflect() protoreflect.Message {
-	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[20]
+	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2095,7 +2211,7 @@ func (x *SetHerCommandConnector) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetHerCommandConnector.ProtoReflect.Descriptor instead.
 func (*SetHerCommandConnector) Descriptor() ([]byte, []int) {
-	return file_hermesh_identity_v1_identity_proto_rawDescGZIP(), []int{20}
+	return file_hermesh_identity_v1_identity_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *SetHerCommandConnector) GetName() string {
@@ -2152,7 +2268,7 @@ type AgentDefaults struct {
 
 func (x *AgentDefaults) Reset() {
 	*x = AgentDefaults{}
-	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[21]
+	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2164,7 +2280,7 @@ func (x *AgentDefaults) String() string {
 func (*AgentDefaults) ProtoMessage() {}
 
 func (x *AgentDefaults) ProtoReflect() protoreflect.Message {
-	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[21]
+	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2177,7 +2293,7 @@ func (x *AgentDefaults) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentDefaults.ProtoReflect.Descriptor instead.
 func (*AgentDefaults) Descriptor() ([]byte, []int) {
-	return file_hermesh_identity_v1_identity_proto_rawDescGZIP(), []int{21}
+	return file_hermesh_identity_v1_identity_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *AgentDefaults) GetAgent() string {
@@ -2223,7 +2339,7 @@ type RevocationList struct {
 
 func (x *RevocationList) Reset() {
 	*x = RevocationList{}
-	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[22]
+	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2235,7 +2351,7 @@ func (x *RevocationList) String() string {
 func (*RevocationList) ProtoMessage() {}
 
 func (x *RevocationList) ProtoReflect() protoreflect.Message {
-	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[22]
+	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2248,7 +2364,7 @@ func (x *RevocationList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevocationList.ProtoReflect.Descriptor instead.
 func (*RevocationList) Descriptor() ([]byte, []int) {
-	return file_hermesh_identity_v1_identity_proto_rawDescGZIP(), []int{22}
+	return file_hermesh_identity_v1_identity_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *RevocationList) GetOwnerId() string {
@@ -2300,7 +2416,7 @@ type Credentials struct {
 
 func (x *Credentials) Reset() {
 	*x = Credentials{}
-	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[23]
+	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2312,7 +2428,7 @@ func (x *Credentials) String() string {
 func (*Credentials) ProtoMessage() {}
 
 func (x *Credentials) ProtoReflect() protoreflect.Message {
-	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[23]
+	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2325,7 +2441,7 @@ func (x *Credentials) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Credentials.ProtoReflect.Descriptor instead.
 func (*Credentials) Descriptor() ([]byte, []int) {
-	return file_hermesh_identity_v1_identity_proto_rawDescGZIP(), []int{23}
+	return file_hermesh_identity_v1_identity_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *Credentials) GetRootChain() *RootChain {
@@ -2418,7 +2534,7 @@ type ContactCard struct {
 
 func (x *ContactCard) Reset() {
 	*x = ContactCard{}
-	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[24]
+	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2430,7 +2546,7 @@ func (x *ContactCard) String() string {
 func (*ContactCard) ProtoMessage() {}
 
 func (x *ContactCard) ProtoReflect() protoreflect.Message {
-	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[24]
+	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2443,7 +2559,7 @@ func (x *ContactCard) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContactCard.ProtoReflect.Descriptor instead.
 func (*ContactCard) Descriptor() ([]byte, []int) {
-	return file_hermesh_identity_v1_identity_proto_rawDescGZIP(), []int{24}
+	return file_hermesh_identity_v1_identity_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *ContactCard) GetOwnerId() string {
@@ -2509,7 +2625,7 @@ type InboxRegistration struct {
 
 func (x *InboxRegistration) Reset() {
 	*x = InboxRegistration{}
-	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[25]
+	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2521,7 +2637,7 @@ func (x *InboxRegistration) String() string {
 func (*InboxRegistration) ProtoMessage() {}
 
 func (x *InboxRegistration) ProtoReflect() protoreflect.Message {
-	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[25]
+	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2534,7 +2650,7 @@ func (x *InboxRegistration) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboxRegistration.ProtoReflect.Descriptor instead.
 func (*InboxRegistration) Descriptor() ([]byte, []int) {
-	return file_hermesh_identity_v1_identity_proto_rawDescGZIP(), []int{25}
+	return file_hermesh_identity_v1_identity_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *InboxRegistration) GetOwnerId() string {
@@ -2587,7 +2703,7 @@ type Contact struct {
 
 func (x *Contact) Reset() {
 	*x = Contact{}
-	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[26]
+	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2599,7 +2715,7 @@ func (x *Contact) String() string {
 func (*Contact) ProtoMessage() {}
 
 func (x *Contact) ProtoReflect() protoreflect.Message {
-	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[26]
+	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2612,7 +2728,7 @@ func (x *Contact) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Contact.ProtoReflect.Descriptor instead.
 func (*Contact) Descriptor() ([]byte, []int) {
-	return file_hermesh_identity_v1_identity_proto_rawDescGZIP(), []int{26}
+	return file_hermesh_identity_v1_identity_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *Contact) GetCard() *Signed {
@@ -2661,7 +2777,7 @@ type SyncRegistration struct {
 
 func (x *SyncRegistration) Reset() {
 	*x = SyncRegistration{}
-	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[27]
+	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2673,7 +2789,7 @@ func (x *SyncRegistration) String() string {
 func (*SyncRegistration) ProtoMessage() {}
 
 func (x *SyncRegistration) ProtoReflect() protoreflect.Message {
-	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[27]
+	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2686,7 +2802,7 @@ func (x *SyncRegistration) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncRegistration.ProtoReflect.Descriptor instead.
 func (*SyncRegistration) Descriptor() ([]byte, []int) {
-	return file_hermesh_identity_v1_identity_proto_rawDescGZIP(), []int{27}
+	return file_hermesh_identity_v1_identity_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *SyncRegistration) GetOwnerId() string {
@@ -2731,7 +2847,7 @@ type WrappedKey struct {
 
 func (x *WrappedKey) Reset() {
 	*x = WrappedKey{}
-	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[28]
+	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2743,7 +2859,7 @@ func (x *WrappedKey) String() string {
 func (*WrappedKey) ProtoMessage() {}
 
 func (x *WrappedKey) ProtoReflect() protoreflect.Message {
-	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[28]
+	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2756,7 +2872,7 @@ func (x *WrappedKey) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WrappedKey.ProtoReflect.Descriptor instead.
 func (*WrappedKey) Descriptor() ([]byte, []int) {
-	return file_hermesh_identity_v1_identity_proto_rawDescGZIP(), []int{28}
+	return file_hermesh_identity_v1_identity_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *WrappedKey) GetDeviceKeyId() string {
@@ -2798,7 +2914,7 @@ type DeltaEnvelope struct {
 
 func (x *DeltaEnvelope) Reset() {
 	*x = DeltaEnvelope{}
-	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[29]
+	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2810,7 +2926,7 @@ func (x *DeltaEnvelope) String() string {
 func (*DeltaEnvelope) ProtoMessage() {}
 
 func (x *DeltaEnvelope) ProtoReflect() protoreflect.Message {
-	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[29]
+	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2823,7 +2939,7 @@ func (x *DeltaEnvelope) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeltaEnvelope.ProtoReflect.Descriptor instead.
 func (*DeltaEnvelope) Descriptor() ([]byte, []int) {
-	return file_hermesh_identity_v1_identity_proto_rawDescGZIP(), []int{29}
+	return file_hermesh_identity_v1_identity_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *DeltaEnvelope) GetOwnerId() string {
@@ -2898,7 +3014,7 @@ type CreateFolder struct {
 
 func (x *CreateFolder) Reset() {
 	*x = CreateFolder{}
-	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[30]
+	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2910,7 +3026,7 @@ func (x *CreateFolder) String() string {
 func (*CreateFolder) ProtoMessage() {}
 
 func (x *CreateFolder) ProtoReflect() protoreflect.Message {
-	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[30]
+	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2923,7 +3039,7 @@ func (x *CreateFolder) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateFolder.ProtoReflect.Descriptor instead.
 func (*CreateFolder) Descriptor() ([]byte, []int) {
-	return file_hermesh_identity_v1_identity_proto_rawDescGZIP(), []int{30}
+	return file_hermesh_identity_v1_identity_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *CreateFolder) GetParent() string {
@@ -2958,7 +3074,7 @@ type SetMaxRuntimeMode struct {
 
 func (x *SetMaxRuntimeMode) Reset() {
 	*x = SetMaxRuntimeMode{}
-	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[31]
+	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2970,7 +3086,7 @@ func (x *SetMaxRuntimeMode) String() string {
 func (*SetMaxRuntimeMode) ProtoMessage() {}
 
 func (x *SetMaxRuntimeMode) ProtoReflect() protoreflect.Message {
-	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[31]
+	mi := &file_hermesh_identity_v1_identity_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2983,7 +3099,7 @@ func (x *SetMaxRuntimeMode) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetMaxRuntimeMode.ProtoReflect.Descriptor instead.
 func (*SetMaxRuntimeMode) Descriptor() ([]byte, []int) {
-	return file_hermesh_identity_v1_identity_proto_rawDescGZIP(), []int{31}
+	return file_hermesh_identity_v1_identity_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *SetMaxRuntimeMode) GetMode() RuntimeMode {
@@ -3083,7 +3199,8 @@ const file_hermesh_identity_v1_identity_proto_rawDesc = "" +
 	"public_key\x18\x02 \x01(\fR\tpublicKey\x12\x18\n" +
 	"\asubject\x18\x03 \x01(\tR\asubject\x12<\n" +
 	"\vdevice_cert\x18\x04 \x01(\v2\x1b.hermesh.identity.v1.SignedR\n" +
-	"deviceCert\"\x8c\t\n" +
+	"deviceCert\"\xa4\n" +
+	"\n" +
 	"\fAdminCommand\x12\x19\n" +
 	"\bowner_id\x18\x01 \x01(\tR\aownerId\x12\x1d\n" +
 	"\n" +
@@ -3105,7 +3222,10 @@ const file_hermesh_identity_v1_identity_proto_rawDesc = "" +
 	"\rcreate_folder\x18\x13 \x01(\v2!.hermesh.identity.v1.CreateFolderH\x00R\fcreateFolder\x12Y\n" +
 	"\x14set_max_runtime_mode\x18\x14 \x01(\v2&.hermesh.identity.v1.SetMaxRuntimeModeH\x00R\x11setMaxRuntimeMode\x12[\n" +
 	"\x14set_workspace_policy\x18\x15 \x01(\v2'.hermesh.identity.v1.SetWorkspacePolicyH\x00R\x12setWorkspacePolicy\x12T\n" +
-	"\x11maintain_provider\x18\x16 \x01(\v2%.hermesh.identity.v1.MaintainProviderH\x00R\x10maintainProviderB\t\n" +
+	"\x11maintain_provider\x18\x16 \x01(\v2%.hermesh.identity.v1.MaintainProviderH\x00R\x10maintainProvider\x12R\n" +
+	"\x11set_screen_policy\x18\x17 \x01(\v2$.hermesh.identity.v1.SetScreenPolicyH\x00R\x0fsetScreenPolicy\x12B\n" +
+	"\vopen_screen\x18\x18 \x01(\v2\x1f.hermesh.identity.v1.OpenScreenH\x00R\n" +
+	"openScreenB\t\n" +
 	"\acommandJ\x04\b\f\x10\rR\x0erename_machine\"\xb7\x01\n" +
 	"\x10MaintainProvider\x12\x1d\n" +
 	"\n" +
@@ -3131,7 +3251,11 @@ const file_hermesh_identity_v1_identity_proto_rawDesc = "" +
 	"\tSetPaused\x12\x16\n" +
 	"\x06paused\x18\x01 \x01(\bR\x06paused\"7\n" +
 	"\x12SetWorkspacePolicy\x12!\n" +
-	"\fauto_release\x18\x01 \x01(\bR\vautoRelease\"8\n" +
+	"\fauto_release\x18\x01 \x01(\bR\vautoRelease\"+\n" +
+	"\x0fSetScreenPolicy\x12\x18\n" +
+	"\aenabled\x18\x01 \x01(\bR\aenabled\"\f\n" +
+	"\n" +
+	"OpenScreen\"8\n" +
 	"\x06SetHer\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12\x14\n" +
 	"\x05erase\x18\x02 \x01(\bR\x05erase\"U\n" +
@@ -3259,7 +3383,7 @@ func file_hermesh_identity_v1_identity_proto_rawDescGZIP() []byte {
 }
 
 var file_hermesh_identity_v1_identity_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
-var file_hermesh_identity_v1_identity_proto_msgTypes = make([]protoimpl.MessageInfo, 34)
+var file_hermesh_identity_v1_identity_proto_msgTypes = make([]protoimpl.MessageInfo, 36)
 var file_hermesh_identity_v1_identity_proto_goTypes = []any{
 	(SignatureAlgorithm)(0),        // 0: hermesh.identity.v1.SignatureAlgorithm
 	(PairingKind)(0),               // 1: hermesh.identity.v1.PairingKind
@@ -3285,76 +3409,80 @@ var file_hermesh_identity_v1_identity_proto_goTypes = []any{
 	(*SetName)(nil),                // 21: hermesh.identity.v1.SetName
 	(*SetPaused)(nil),              // 22: hermesh.identity.v1.SetPaused
 	(*SetWorkspacePolicy)(nil),     // 23: hermesh.identity.v1.SetWorkspacePolicy
-	(*SetHer)(nil),                 // 24: hermesh.identity.v1.SetHer
-	(*SetHerAssistantMode)(nil),    // 25: hermesh.identity.v1.SetHerAssistantMode
-	(*SetHerCommandConnector)(nil), // 26: hermesh.identity.v1.SetHerCommandConnector
-	(*AgentDefaults)(nil),          // 27: hermesh.identity.v1.AgentDefaults
-	(*RevocationList)(nil),         // 28: hermesh.identity.v1.RevocationList
-	(*Credentials)(nil),            // 29: hermesh.identity.v1.Credentials
-	(*ContactCard)(nil),            // 30: hermesh.identity.v1.ContactCard
-	(*InboxRegistration)(nil),      // 31: hermesh.identity.v1.InboxRegistration
-	(*Contact)(nil),                // 32: hermesh.identity.v1.Contact
-	(*SyncRegistration)(nil),       // 33: hermesh.identity.v1.SyncRegistration
-	(*WrappedKey)(nil),             // 34: hermesh.identity.v1.WrappedKey
-	(*DeltaEnvelope)(nil),          // 35: hermesh.identity.v1.DeltaEnvelope
-	(*CreateFolder)(nil),           // 36: hermesh.identity.v1.CreateFolder
-	(*SetMaxRuntimeMode)(nil),      // 37: hermesh.identity.v1.SetMaxRuntimeMode
-	nil,                            // 38: hermesh.identity.v1.SetHerCommandConnector.EnvEntry
-	nil,                            // 39: hermesh.identity.v1.RevocationList.MinGrantVersionsEntry
-	(*timestamppb.Timestamp)(nil),  // 40: google.protobuf.Timestamp
+	(*SetScreenPolicy)(nil),        // 24: hermesh.identity.v1.SetScreenPolicy
+	(*OpenScreen)(nil),             // 25: hermesh.identity.v1.OpenScreen
+	(*SetHer)(nil),                 // 26: hermesh.identity.v1.SetHer
+	(*SetHerAssistantMode)(nil),    // 27: hermesh.identity.v1.SetHerAssistantMode
+	(*SetHerCommandConnector)(nil), // 28: hermesh.identity.v1.SetHerCommandConnector
+	(*AgentDefaults)(nil),          // 29: hermesh.identity.v1.AgentDefaults
+	(*RevocationList)(nil),         // 30: hermesh.identity.v1.RevocationList
+	(*Credentials)(nil),            // 31: hermesh.identity.v1.Credentials
+	(*ContactCard)(nil),            // 32: hermesh.identity.v1.ContactCard
+	(*InboxRegistration)(nil),      // 33: hermesh.identity.v1.InboxRegistration
+	(*Contact)(nil),                // 34: hermesh.identity.v1.Contact
+	(*SyncRegistration)(nil),       // 35: hermesh.identity.v1.SyncRegistration
+	(*WrappedKey)(nil),             // 36: hermesh.identity.v1.WrappedKey
+	(*DeltaEnvelope)(nil),          // 37: hermesh.identity.v1.DeltaEnvelope
+	(*CreateFolder)(nil),           // 38: hermesh.identity.v1.CreateFolder
+	(*SetMaxRuntimeMode)(nil),      // 39: hermesh.identity.v1.SetMaxRuntimeMode
+	nil,                            // 40: hermesh.identity.v1.SetHerCommandConnector.EnvEntry
+	nil,                            // 41: hermesh.identity.v1.RevocationList.MinGrantVersionsEntry
+	(*timestamppb.Timestamp)(nil),  // 42: google.protobuf.Timestamp
 }
 var file_hermesh_identity_v1_identity_proto_depIdxs = []int32{
 	0,  // 0: hermesh.identity.v1.Signed.alg:type_name -> hermesh.identity.v1.SignatureAlgorithm
 	7,  // 1: hermesh.identity.v1.RootCert.root_keys:type_name -> hermesh.identity.v1.RootKey
-	40, // 2: hermesh.identity.v1.RootCert.issued_at:type_name -> google.protobuf.Timestamp
+	42, // 2: hermesh.identity.v1.RootCert.issued_at:type_name -> google.protobuf.Timestamp
 	6,  // 3: hermesh.identity.v1.RootChain.certs:type_name -> hermesh.identity.v1.Signed
-	40, // 4: hermesh.identity.v1.OwnerDeviceCert.issued_at:type_name -> google.protobuf.Timestamp
-	40, // 5: hermesh.identity.v1.PushRegistration.issued_at:type_name -> google.protobuf.Timestamp
+	42, // 4: hermesh.identity.v1.OwnerDeviceCert.issued_at:type_name -> google.protobuf.Timestamp
+	42, // 5: hermesh.identity.v1.PushRegistration.issued_at:type_name -> google.protobuf.Timestamp
 	1,  // 6: hermesh.identity.v1.PairingRequest.kind:type_name -> hermesh.identity.v1.PairingKind
-	40, // 7: hermesh.identity.v1.PairingRequest.created_at:type_name -> google.protobuf.Timestamp
-	40, // 8: hermesh.identity.v1.MachineCert.issued_at:type_name -> google.protobuf.Timestamp
+	42, // 7: hermesh.identity.v1.PairingRequest.created_at:type_name -> google.protobuf.Timestamp
+	42, // 8: hermesh.identity.v1.MachineCert.issued_at:type_name -> google.protobuf.Timestamp
 	3,  // 9: hermesh.identity.v1.Grant.task_visibility:type_name -> hermesh.identity.v1.TaskVisibility
-	40, // 10: hermesh.identity.v1.Grant.not_before:type_name -> google.protobuf.Timestamp
-	40, // 11: hermesh.identity.v1.Grant.expires_at:type_name -> google.protobuf.Timestamp
+	42, // 10: hermesh.identity.v1.Grant.not_before:type_name -> google.protobuf.Timestamp
+	42, // 11: hermesh.identity.v1.Grant.expires_at:type_name -> google.protobuf.Timestamp
 	4,  // 12: hermesh.identity.v1.Grant.max_runtime_mode:type_name -> hermesh.identity.v1.RuntimeMode
-	40, // 13: hermesh.identity.v1.EraseOrder.issued_at:type_name -> google.protobuf.Timestamp
+	42, // 13: hermesh.identity.v1.EraseOrder.issued_at:type_name -> google.protobuf.Timestamp
 	6,  // 14: hermesh.identity.v1.EraseAck.device_cert:type_name -> hermesh.identity.v1.Signed
-	40, // 15: hermesh.identity.v1.AdminCommand.expires_at:type_name -> google.protobuf.Timestamp
+	42, // 15: hermesh.identity.v1.AdminCommand.expires_at:type_name -> google.protobuf.Timestamp
 	19, // 16: hermesh.identity.v1.AdminCommand.add_project:type_name -> hermesh.identity.v1.AddProject
 	20, // 17: hermesh.identity.v1.AdminCommand.remove_project:type_name -> hermesh.identity.v1.RemoveProject
 	22, // 18: hermesh.identity.v1.AdminCommand.set_paused:type_name -> hermesh.identity.v1.SetPaused
 	21, // 19: hermesh.identity.v1.AdminCommand.set_name:type_name -> hermesh.identity.v1.SetName
-	27, // 20: hermesh.identity.v1.AdminCommand.set_agent_defaults:type_name -> hermesh.identity.v1.AgentDefaults
-	24, // 21: hermesh.identity.v1.AdminCommand.set_her:type_name -> hermesh.identity.v1.SetHer
-	25, // 22: hermesh.identity.v1.AdminCommand.set_her_assistant_mode:type_name -> hermesh.identity.v1.SetHerAssistantMode
-	26, // 23: hermesh.identity.v1.AdminCommand.set_her_command_connector:type_name -> hermesh.identity.v1.SetHerCommandConnector
-	36, // 24: hermesh.identity.v1.AdminCommand.create_folder:type_name -> hermesh.identity.v1.CreateFolder
-	37, // 25: hermesh.identity.v1.AdminCommand.set_max_runtime_mode:type_name -> hermesh.identity.v1.SetMaxRuntimeMode
+	29, // 20: hermesh.identity.v1.AdminCommand.set_agent_defaults:type_name -> hermesh.identity.v1.AgentDefaults
+	26, // 21: hermesh.identity.v1.AdminCommand.set_her:type_name -> hermesh.identity.v1.SetHer
+	27, // 22: hermesh.identity.v1.AdminCommand.set_her_assistant_mode:type_name -> hermesh.identity.v1.SetHerAssistantMode
+	28, // 23: hermesh.identity.v1.AdminCommand.set_her_command_connector:type_name -> hermesh.identity.v1.SetHerCommandConnector
+	38, // 24: hermesh.identity.v1.AdminCommand.create_folder:type_name -> hermesh.identity.v1.CreateFolder
+	39, // 25: hermesh.identity.v1.AdminCommand.set_max_runtime_mode:type_name -> hermesh.identity.v1.SetMaxRuntimeMode
 	23, // 26: hermesh.identity.v1.AdminCommand.set_workspace_policy:type_name -> hermesh.identity.v1.SetWorkspacePolicy
 	18, // 27: hermesh.identity.v1.AdminCommand.maintain_provider:type_name -> hermesh.identity.v1.MaintainProvider
-	2,  // 28: hermesh.identity.v1.AddProject.workspace:type_name -> hermesh.identity.v1.Workspace
-	38, // 29: hermesh.identity.v1.SetHerCommandConnector.env:type_name -> hermesh.identity.v1.SetHerCommandConnector.EnvEntry
-	5,  // 30: hermesh.identity.v1.AgentDefaults.speed:type_name -> hermesh.identity.v1.AgentSpeed
-	39, // 31: hermesh.identity.v1.RevocationList.min_grant_versions:type_name -> hermesh.identity.v1.RevocationList.MinGrantVersionsEntry
-	9,  // 32: hermesh.identity.v1.Credentials.root_chain:type_name -> hermesh.identity.v1.RootChain
-	6,  // 33: hermesh.identity.v1.Credentials.machine_cert:type_name -> hermesh.identity.v1.Signed
-	6,  // 34: hermesh.identity.v1.Credentials.grant:type_name -> hermesh.identity.v1.Signed
-	6,  // 35: hermesh.identity.v1.Credentials.device_cert:type_name -> hermesh.identity.v1.Signed
-	40, // 36: hermesh.identity.v1.ContactCard.issued_at:type_name -> google.protobuf.Timestamp
-	40, // 37: hermesh.identity.v1.InboxRegistration.issued_at:type_name -> google.protobuf.Timestamp
-	6,  // 38: hermesh.identity.v1.Contact.card:type_name -> hermesh.identity.v1.Signed
-	6,  // 39: hermesh.identity.v1.Contact.device_cert:type_name -> hermesh.identity.v1.Signed
-	6,  // 40: hermesh.identity.v1.Contact.machine_cert:type_name -> hermesh.identity.v1.Signed
-	6,  // 41: hermesh.identity.v1.Contact.registration:type_name -> hermesh.identity.v1.Signed
-	40, // 42: hermesh.identity.v1.SyncRegistration.issued_at:type_name -> google.protobuf.Timestamp
-	34, // 43: hermesh.identity.v1.DeltaEnvelope.keys:type_name -> hermesh.identity.v1.WrappedKey
-	40, // 44: hermesh.identity.v1.DeltaEnvelope.created_at:type_name -> google.protobuf.Timestamp
-	4,  // 45: hermesh.identity.v1.SetMaxRuntimeMode.mode:type_name -> hermesh.identity.v1.RuntimeMode
-	46, // [46:46] is the sub-list for method output_type
-	46, // [46:46] is the sub-list for method input_type
-	46, // [46:46] is the sub-list for extension type_name
-	46, // [46:46] is the sub-list for extension extendee
-	0,  // [0:46] is the sub-list for field type_name
+	24, // 28: hermesh.identity.v1.AdminCommand.set_screen_policy:type_name -> hermesh.identity.v1.SetScreenPolicy
+	25, // 29: hermesh.identity.v1.AdminCommand.open_screen:type_name -> hermesh.identity.v1.OpenScreen
+	2,  // 30: hermesh.identity.v1.AddProject.workspace:type_name -> hermesh.identity.v1.Workspace
+	40, // 31: hermesh.identity.v1.SetHerCommandConnector.env:type_name -> hermesh.identity.v1.SetHerCommandConnector.EnvEntry
+	5,  // 32: hermesh.identity.v1.AgentDefaults.speed:type_name -> hermesh.identity.v1.AgentSpeed
+	41, // 33: hermesh.identity.v1.RevocationList.min_grant_versions:type_name -> hermesh.identity.v1.RevocationList.MinGrantVersionsEntry
+	9,  // 34: hermesh.identity.v1.Credentials.root_chain:type_name -> hermesh.identity.v1.RootChain
+	6,  // 35: hermesh.identity.v1.Credentials.machine_cert:type_name -> hermesh.identity.v1.Signed
+	6,  // 36: hermesh.identity.v1.Credentials.grant:type_name -> hermesh.identity.v1.Signed
+	6,  // 37: hermesh.identity.v1.Credentials.device_cert:type_name -> hermesh.identity.v1.Signed
+	42, // 38: hermesh.identity.v1.ContactCard.issued_at:type_name -> google.protobuf.Timestamp
+	42, // 39: hermesh.identity.v1.InboxRegistration.issued_at:type_name -> google.protobuf.Timestamp
+	6,  // 40: hermesh.identity.v1.Contact.card:type_name -> hermesh.identity.v1.Signed
+	6,  // 41: hermesh.identity.v1.Contact.device_cert:type_name -> hermesh.identity.v1.Signed
+	6,  // 42: hermesh.identity.v1.Contact.machine_cert:type_name -> hermesh.identity.v1.Signed
+	6,  // 43: hermesh.identity.v1.Contact.registration:type_name -> hermesh.identity.v1.Signed
+	42, // 44: hermesh.identity.v1.SyncRegistration.issued_at:type_name -> google.protobuf.Timestamp
+	36, // 45: hermesh.identity.v1.DeltaEnvelope.keys:type_name -> hermesh.identity.v1.WrappedKey
+	42, // 46: hermesh.identity.v1.DeltaEnvelope.created_at:type_name -> google.protobuf.Timestamp
+	4,  // 47: hermesh.identity.v1.SetMaxRuntimeMode.mode:type_name -> hermesh.identity.v1.RuntimeMode
+	48, // [48:48] is the sub-list for method output_type
+	48, // [48:48] is the sub-list for method input_type
+	48, // [48:48] is the sub-list for extension type_name
+	48, // [48:48] is the sub-list for extension extendee
+	0,  // [0:48] is the sub-list for field type_name
 }
 
 func init() { file_hermesh_identity_v1_identity_proto_init() }
@@ -3375,8 +3503,10 @@ func file_hermesh_identity_v1_identity_proto_init() {
 		(*AdminCommand_SetMaxRuntimeMode)(nil),
 		(*AdminCommand_SetWorkspacePolicy)(nil),
 		(*AdminCommand_MaintainProvider)(nil),
+		(*AdminCommand_SetScreenPolicy)(nil),
+		(*AdminCommand_OpenScreen)(nil),
 	}
-	file_hermesh_identity_v1_identity_proto_msgTypes[23].OneofWrappers = []any{
+	file_hermesh_identity_v1_identity_proto_msgTypes[25].OneofWrappers = []any{
 		(*Credentials_MachineCert)(nil),
 		(*Credentials_Grant)(nil),
 		(*Credentials_DeviceCert)(nil),
@@ -3387,7 +3517,7 @@ func file_hermesh_identity_v1_identity_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hermesh_identity_v1_identity_proto_rawDesc), len(file_hermesh_identity_v1_identity_proto_rawDesc)),
 			NumEnums:      6,
-			NumMessages:   34,
+			NumMessages:   36,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

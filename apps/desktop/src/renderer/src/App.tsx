@@ -6,6 +6,7 @@ import { FirstRun, useFirstRunMarks, useFirstRunPending } from "./FirstRun";
 import { Mark } from "@hermesh/ui";
 import { Join } from "./firstrun/SignIn";
 import { MainWindow } from "./MainWindow";
+import { ScreenWindow } from "./screen/ScreenPanel";
 import { SettingsWindow } from "./Settings";
 import { HermeshProvider, useStore } from "./store";
 import { TrayPanel } from "./TrayPanel";
@@ -16,6 +17,14 @@ export function App() {
   if (location.hash === "#updates") return <UpdatesWindow />;
   if (location.hash === "#about") return <AboutWindow />;
   if (location.hash === "#whats-new") return <WhatsNewWindow />;
+  if (location.hash.startsWith("#screen/")) {
+    const machineId = decodeURIComponent(location.hash.slice("#screen/".length));
+    return (
+      <HermeshProvider>
+        <ScreenWindow machineId={machineId} />
+      </HermeshProvider>
+    );
+  }
   const settings = location.hash.startsWith("#settings");
   return <HermeshProvider>{settings ? <SettingsWindow /> : <Root />}</HermeshProvider>;
 }

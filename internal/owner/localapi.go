@@ -151,7 +151,7 @@ func (d *Device) kickAfterWrites(next connect.UnaryFunc) connect.UnaryFunc {
 func writes(procedure string) bool {
 	name := procedure[strings.LastIndex(procedure, "/")+1:]
 	switch name {
-	case "HerCall", "HerSend", "HerUpload", "HerDownload", "DeleteHerWaiting":
+	case "HerCall", "HerSend", "HerUpload", "HerDownload", "DeleteHerWaiting", "OpenScreenTicket":
 		return false
 	}
 	return !strings.HasPrefix(name, "Get") && !strings.HasPrefix(name, "List") && !strings.HasPrefix(name, "Lookup")
@@ -477,6 +477,43 @@ func (l *localService) SetWorkspacePolicy(ctx context.Context, req *localv1.SetW
 		return &localv1.SetWorkspacePolicyResponse{}, err
 	}
 	return &localv1.SetWorkspacePolicyResponse{}, l.o().SetWorkspacePolicy(ctx, req.MachineId, req.AutoRelease)
+}
+
+func (l *localService) SetScreenPolicy(ctx context.Context, req *localv1.SetScreenPolicyRequest) (*localv1.SetScreenPolicyResponse, error) {
+	policy := &identityv1.SetScreenPolicy{Enabled: req.Enabled}
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err == nil {
+			err = onlyMachineSettings(ctx, m, req.MachineId, func(c *identityv1.AdminCommand) {
+				c.Command = &identityv1.AdminCommand_SetScreenPolicy{SetScreenPolicy: policy}
+			})
+		}
+		return &localv1.SetScreenPolicyResponse{}, err
+	}
+	return &localv1.SetScreenPolicyResponse{}, l.o().SetScreenPolicy(ctx, req.MachineId, req.Enabled)
+}
+
+func (l *localService) PromptScreenPermission(ctx context.Context, req *localv1.PromptScreenPermissionRequest) (*localv1.PromptScreenPermissionResponse, error) {
+	o := l.o()
+	m, _, _ := o.onlyMachine()
+	if m == nil {
+		m = o.local()
+	}
+	if m == nil {
+		return &localv1.PromptScreenPermissionResponse{}, nil
+	}
+	if req.Kind == "" || req.Kind == "refresh" {
+		m.RefreshScreen()
+		return &localv1.PromptScreenPermissionResponse{}, nil
+	}
+	return &localv1.PromptScreenPermissionResponse{}, m.PromptScreenPermission(ctx, req.Kind)
+}
+
+func (l *localService) OpenScreenTicket(ctx context.Context, req *localv1.OpenScreenTicketRequest) (*localv1.OpenScreenTicketResponse, error) {
+	port, token, err := l.d.openScreenTicket(ctx, req.MachineId)
+	if err != nil {
+		return nil, err
+	}
+	return &localv1.OpenScreenTicketResponse{Port: port, Token: token}, nil
 }
 
 // GetDiagnostics describes this Mac: what it is to its owner, then its

@@ -49,6 +49,11 @@ type Device struct {
 	moved        chan struct{}
 	movedForced  bool
 	cellularOnly bool
+
+	screenMu      sync.Mutex
+	screenSrv     *http.Server
+	screenPort    uint32
+	screenTickets map[string]screenTicket
 }
 
 // Open opens the device's profiles under cfg.DataDir, and an empty one to
@@ -248,6 +253,7 @@ func (d *Device) stop() {
 // Close lets go of the data directory: the profiles' databases and the
 // locks. hermeshd exits instead; tests and the iPhone's core close.
 func (d *Device) Close() {
+	d.closeScreenServer()
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	for _, o := range d.profiles {

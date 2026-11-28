@@ -244,7 +244,8 @@ func (n *Machine) ApplyAdminCommand(ctx context.Context, signed *identityv1.Sign
 func (n *Machine) ApplySettings(ctx context.Context, cmd *identityv1.AdminCommand) (string, error) {
 	switch cmd.Command.(type) {
 	case *identityv1.AdminCommand_AddProject, *identityv1.AdminCommand_RemoveProject, *identityv1.AdminCommand_SetPaused, *identityv1.AdminCommand_SetName,
-		*identityv1.AdminCommand_SetAgentDefaults, *identityv1.AdminCommand_CreateFolder, *identityv1.AdminCommand_SetMaxRuntimeMode, *identityv1.AdminCommand_SetWorkspacePolicy:
+		*identityv1.AdminCommand_SetAgentDefaults, *identityv1.AdminCommand_CreateFolder, *identityv1.AdminCommand_SetMaxRuntimeMode, *identityv1.AdminCommand_SetWorkspacePolicy,
+		*identityv1.AdminCommand_SetScreenPolicy:
 	default:
 		n.audit.Log(AuditRecord{Kind: "admin", Decision: "deny", Reason: "unsigned command that is not a setting"})
 		return "", connect.NewError(connect.CodePermissionDenied, errors.New("only settings (projects, pausing, the name, agent defaults, storage) may be sent without a signature"))
@@ -384,6 +385,11 @@ func (n *Machine) execAdmin(ctx context.Context, cmd *identityv1.AdminCommand) (
 			return "", err
 		}
 		return fmt.Sprintf("auto-release=%t", c.SetWorkspacePolicy.AutoRelease), nil
+	case *identityv1.AdminCommand_SetScreenPolicy:
+		if err := n.setScreenPolicy(c.SetScreenPolicy.Enabled); err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("screen=%t", c.SetScreenPolicy.Enabled), nil
 	case *identityv1.AdminCommand_SetHer:
 		return n.setHer(c.SetHer.Enabled, c.SetHer.Erase)
 	case *identityv1.AdminCommand_SetHerAssistantMode, *identityv1.AdminCommand_SetHerCommandConnector:

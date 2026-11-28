@@ -381,6 +381,49 @@ final class DemoUITests: XCTestCase {
         tap("exit-demo")
     }
 
+    func testRemoteDesktopMenuAndEnvironmentSettings() {
+        enterWorkDemo()
+        let surface = app.descendants(matching: .any)["screen-surface"].firstMatch
+
+        // 1. Coding Agent Session ⋯ menu (Scheme B: no standalone top-bar icon; first item in ⋯, on a non-Her Linux environment).
+        reach("session-Add a welcome page"); tap("session-Add a welcome page")
+        XCTAssertTrue(app.buttons["session-more"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.navigationBars.buttons["Remote Desktop"].exists, "no standalone top-bar Remote Desktop icon")
+        tap("session-more")
+        tap("session-remote-desktop")
+        XCTAssertTrue(surface.waitForExistence(timeout: 10), "Remote Desktop opened from Session ⋯ menu")
+        XCTAssertEqual(surface.value as? String, "live")
+        tap("screen-close")
+        XCTAssertTrue(surface.waitForNonExistence(timeout: 10))
+
+        // 2. Her ⋯ menu entry.
+        backToOverview()
+        tap("menu"); tap("her-place")
+        XCTAssertTrue(app.descendants(matching: .any)["her-composer"].firstMatch.waitForExistence(timeout: 10))
+        tap("her-more")
+        tap("her-more-remote-desktop")
+        XCTAssertTrue(surface.waitForExistence(timeout: 10), "Remote Desktop opened from Her ⋯ menu")
+        tap("screen-close")
+        XCTAssertTrue(surface.waitForNonExistence(timeout: 10))
+
+        // 3. Settings › Environments › Mac mini › Remote Desktop policy & connect.
+        place("Machines"); tap("machine-Mac mini")
+        reach("env-screen"); tap("env-screen")
+        let policy = app.switches["env-screen-allow"]
+        XCTAssertTrue(policy.waitForExistence(timeout: 5))
+        let openBtn = app.buttons["env-screen-open"]
+        XCTAssertTrue(openBtn.waitForExistence(timeout: 5))
+        (policy.switches.firstMatch.exists ? policy.switches.firstMatch : policy).tap()
+        XCTAssertTrue(openBtn.waitForNonExistence(timeout: 5), "Open Remote Desktop hidden while policy is off")
+        (policy.switches.firstMatch.exists ? policy.switches.firstMatch : policy).tap()
+        XCTAssertTrue(openBtn.waitForExistence(timeout: 5), "Open Remote Desktop restored when policy is on")
+        openBtn.tap()
+        XCTAssertTrue(surface.waitForExistence(timeout: 10), "Remote Desktop opened from Environment Settings")
+        tap("screen-close")
+        XCTAssertTrue(surface.waitForNonExistence(timeout: 10))
+        back(); back(); tap("close"); tap("exit-demo")
+    }
+
     func testReviewFreeAnswerAndInterrupt() {
         let holdTask = "-HermeshHoldDemoWorkTask"
         app.terminate()

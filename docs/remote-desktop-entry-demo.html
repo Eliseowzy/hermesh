@@ -1,0 +1,1025 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>会话内远程桌面入口 · Mac &amp; iPhone 交互原型</title>
+<style>
+@font-face{font-family:"Google Sans Flex";src:url("../apps/desktop/src/renderer/src/assets/fonts/google-sans-flex.ttf") format("truetype");font-style:oblique 0deg 10deg;font-weight:100 1000}
+@font-face{font-family:"Google Sans Code";src:url("../apps/desktop/src/renderer/src/assets/fonts/google-sans-code.ttf") format("truetype");font-weight:300 800}
+:root{
+  --mac-font:"Google Sans Flex","Google Sans",system-ui,-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
+  --ios-font:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",system-ui,sans-serif;
+  --mono:"Google Sans Code",ui-monospace,"SF Mono",Menlo,Monaco,monospace;
+  --ease:cubic-bezier(.2,0,0,1);
+  --spring:cubic-bezier(.34,1.38,.64,1);
+}
+[data-theme=light]{
+  --page:#e8eaf0;--page-fg:#1b1c22;--page-fg2:#5f6270;--page-bd:rgba(0,0,0,.09);--page-btn:rgba(20,24,40,.065);--page-bar:rgba(244,245,248,.90);
+  --win:#ffffff;--win-side:#f3f4f7;--win2:#f5f6f9;--win3:#ebedf2;
+  --ios-bg:#fbfbfd;--ios-card:#ffffff;
+  --l1:rgba(0,0,0,.88);--l2:rgba(0,0,0,.56);--l3:rgba(0,0,0,.35);--l4:rgba(0,0,0,.13);
+  --sep:rgba(0,0,0,.08);--fill:rgba(0,0,0,.048);--fill2:rgba(0,0,0,.08);--fill3:rgba(0,0,0,.13);
+  --accent:#3d5bff;--accent-t:#2d4ae6;--accent-bg:rgba(61,91,255,.11);
+  --ok:#16a34a;--ok-bg:rgba(22,163,74,.12);
+  --warn:#d97706;--warn-bg:rgba(217,119,6,.13);
+  --danger:#dc2626;
+  --pill:#ffffff;--pill-bd:rgba(0,0,0,.10);
+  --menu-bg:rgba(252,252,254,.95);--menu-sh:0 0 0 .5px rgba(0,0,0,.11),0 14px 36px rgba(10,20,50,.16),0 2px 6px rgba(10,20,50,.06);
+  --glass:rgba(250,250,253,.82);--glass-sh:0 0 0 .5px rgba(0,0,0,.09),0 8px 24px rgba(20,24,40,.09);
+  --slice-sh:0 0 0 .5px rgba(0,0,0,.13),0 16px 40px rgba(10,20,50,.10);
+  --bubble-me:#3d5bff;--bubble-her:#f1f2f6;
+}
+[data-theme=dark]{
+  --page:#0d0e12;--page-fg:#ececf1;--page-fg2:#9699a8;--page-bd:rgba(255,255,255,.09);--page-btn:rgba(255,255,255,.075);--page-bar:rgba(18,19,24,.90);
+  --win:#1c1c20;--win-side:#16161a;--win2:#25252a;--win3:#303037;
+  --ios-bg:#000000;--ios-card:#1c1c1f;
+  --l1:rgba(255,255,255,.91);--l2:rgba(255,255,255,.57);--l3:rgba(255,255,255,.35);--l4:rgba(255,255,255,.14);
+  --sep:rgba(255,255,255,.085);--fill:rgba(255,255,255,.055);--fill2:rgba(255,255,255,.095);--fill3:rgba(255,255,255,.15);
+  --accent:#4f6bff;--accent-t:#93a6ff;--accent-bg:rgba(79,107,255,.18);
+  --ok:#22c55e;--ok-bg:rgba(34,197,94,.16);
+  --warn:#f59e0b;--warn-bg:rgba(245,158,11,.16);
+  --danger:#ef4444;
+  --pill:#25252a;--pill-bd:rgba(255,255,255,.11);
+  --menu-bg:rgba(34,34,39,.95);--menu-sh:0 0 0 .5px rgba(255,255,255,.13),0 16px 40px rgba(0,0,0,.58),0 2px 8px rgba(0,0,0,.35);
+  --glass:rgba(32,32,37,.80);--glass-sh:0 0 0 .5px rgba(255,255,255,.12),0 10px 28px rgba(0,0,0,.50);
+  --slice-sh:0 0 0 .5px rgba(255,255,255,.12),0 18px 44px rgba(0,0,0,.48);
+  --bubble-me:#4a66ff;--bubble-her:#232329;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--page);color:var(--page-fg);font:13.5px/1.55 var(--mac-font);-webkit-font-smoothing:antialiased;padding-bottom:64px}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+svg{display:block;flex:none}
+.ic{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+
+/* ---------- Header & Sticky Controls ---------- */
+.top{max-width:1380px;margin:0 auto;padding:24px 24px 14px}
+.top h1{font-size:21px;font-weight:650;margin:0 0 6px;letter-spacing:-.01em}
+.top p{margin:0;color:var(--page-fg2);font-size:13.5px;line-height:1.68;max-width:94ch}
+.top p b{color:var(--page-fg);font-weight:600}
+
+.bar-wrap{position:sticky;top:0;z-index:60;background:var(--page-bar);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-top:1px solid var(--page-bd);border-bottom:1px solid var(--page-bd)}
+.bar{max-width:1380px;margin:0 auto;padding:10px 24px;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center}
+.cg{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.cg-lbl{font-size:11.5px;color:var(--page-fg2);font-weight:550;margin-right:2px}
+.seg{display:inline-flex;padding:2.5px;border-radius:8px;background:var(--page-btn);gap:2px}
+.seg button{padding:4px 9px;border-radius:6px;font-size:12px;color:var(--page-fg2);transition:all .14s;display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.seg button:hover{color:var(--page-fg)}
+.seg button.on{background:var(--win);color:var(--page-fg);font-weight:580;box-shadow:0 1px 3px rgba(0,0,0,.16)}
+.dot{width:6.5px;height:6.5px;border-radius:50%;display:inline-block}
+.dot.ok{background:var(--ok)}.dot.loc{background:var(--l3)}.dot.warn{background:var(--warn)}.dot.off{border:1.5px solid var(--l3)}
+
+/* ---------- Rule Banner ---------- */
+.rule-strip{max-width:1380px;margin:14px auto 0;padding:0 24px}
+.rule-box{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:10px 14px;border-radius:11px;background:var(--win);border:1px solid var(--page-bd);font-size:12.5px}
+.rule-l{display:flex;align-items:center;gap:10px;min-width:0;flex-wrap:wrap}
+.pill-tag{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:6px;font:600 11.5px/18px var(--mono)}
+.pill-tag.show{background:var(--ok-bg);color:var(--ok)}
+.pill-tag.hide{background:var(--fill2);color:var(--l2)}
+.pill-tag.warn{background:var(--warn-bg);color:var(--warn)}
+.rule-code{font:500 11.5px var(--mono);color:var(--page-fg2);background:var(--fill);padding:2px 7px;border-radius:5px}
+
+/* ---------- Main Stage ---------- */
+.stage{max-width:1380px;margin:16px auto 0;padding:0 24px;display:grid;grid-template-columns:minmax(0,1fr) 392px;gap:22px;align-items:start}
+body[data-dev=mac] .stage{grid-template-columns:minmax(0,980px)}
+body[data-dev=mac] .col-ios{display:none}
+body[data-dev=ios] .stage{grid-template-columns:392px;justify-content:center}
+body[data-dev=ios] .col-mac{display:none}
+@media (max-width:1120px){.stage{grid-template-columns:1fr}.col-ios{justify-self:center;width:100%;max-width:392px}}
+
+.dev-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;padding:0 2px;font-size:12px;color:var(--page-fg2)}
+.dev-head b{color:var(--page-fg);font-weight:600}
+
+/* ---------- Mac Window ---------- */
+.mac-win{position:relative;height:620px;background:var(--win);border-radius:14px;box-shadow:var(--slice-sh);display:grid;grid-template-columns:218px minmax(0,1fr);overflow:hidden;color:var(--l1);user-select:none}
+.mac-side{background:var(--win-side);border-right:1px solid var(--sep);display:flex;flex-direction:column;padding:12px 8px 10px;gap:2px}
+.tl{display:flex;gap:7px;padding:2px 6px 12px}
+.tl i{width:11px;height:11px;border-radius:50%;background:var(--fill3)}
+.tl i:nth-child(1){background:#ff5f57}.tl i:nth-child(2){background:#febc2e}.tl i:nth-child(3){background:#28c840}
+.sb-her{display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:8px;margin-bottom:6px;transition:background .12s}
+.sb-her:hover{background:var(--fill)}
+.sb-her.on{background:var(--fill2);font-weight:580}
+.her-orb{width:24px;height:24px;border-radius:50%;background:radial-gradient(circle at 30% 28%,#ffb6d9,#8b7dff 58%,#4c9fff);box-shadow:0 2px 8px rgba(139,125,255,.35);position:relative;flex:none}
+.her-orb.lg{width:46px;height:46px}
+.her-orb.ios{width:62px;height:62px}
+.sb-sec{font-size:11px;font-weight:600;color:var(--l3);padding:8px 9px 4px;display:flex;justify-content:space-between}
+.sb-row{display:flex;align-items:center;gap:7px;padding:6px 8px;border-radius:7px;text-align:left;font-size:12.5px;color:var(--l2);position:relative;transition:background .12s,color .12s}
+.sb-row:hover{background:var(--fill);color:var(--l1)}
+.sb-row.on{background:var(--fill2);color:var(--l1);font-weight:550}
+.sb-row .tit{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sb-row .env-mini{font:500 10.5px var(--mono);color:var(--l3);padding:1px 5px;border-radius:4px;background:var(--fill)}
+.sb-row .row-more{opacity:0;width:20px;height:20px;border-radius:5px;display:flex;align-items:center;justify-content:center;color:var(--l2)}
+.sb-row:hover .row-more,.sb-row.menu-open .row-more{opacity:1}
+.sb-row .row-more:hover{background:var(--fill2);color:var(--l1)}
+.sb-foot{margin-top:auto;padding:8px 8px 2px;border-top:1px solid var(--sep);display:flex;align-items:center;justify-content:space-between;font-size:11.5px;color:var(--l2)}
+
+/* Mac Main Pane & Split */
+.mac-body{display:flex;min-width:0;height:100%;position:relative}
+.mac-chat-col{flex:1;min-width:0;display:flex;flex-direction:column;height:100%;position:relative}
+.ctool{height:48px;padding:0 12px 0 16px;border-bottom:1px solid var(--sep);display:flex;align-items:center;gap:6px;flex:none;background:var(--win)}
+.ctool.her-bar{height:64px;justify-content:space-between;position:relative}
+.th-head{display:flex;align-items:baseline;gap:8px;min-width:0;flex:1}
+.th-head h2{margin:0;font-size:13.5px;font-weight:620;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.th-where{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--l2);white-space:nowrap;flex:none}
+.th-where .ic{width:13px;height:13px;color:var(--l3)}
+
+/* Her Center Identity */
+.her-center{position:absolute;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;top:6px}
+.her-cap{margin-top:-10px;z-index:2;height:24px;padding:0 10px;border-radius:999px;background:var(--glass);box-shadow:var(--glass-sh);backdrop-filter:blur(16px);display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:580}
+.her-cap span.sub{color:var(--l2);font-weight:450}
+
+/* Toolbar Buttons */
+.tb{position:relative;height:28px;min-width:28px;padding:0 6px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;gap:5px;color:var(--l2);font-size:12px;transition:all .13s}
+.tb:hover{background:var(--fill);color:var(--l1)}
+.tb.on{background:var(--accent-bg);color:var(--accent-t)}
+.tb.rd-highlight{box-shadow:0 0 0 1.5px var(--accent);background:var(--accent-bg);color:var(--accent-t);animation:pulseRing 2.2s infinite}
+@keyframes pulseRing{0%,100%{box-shadow:0 0 0 1.5px rgba(79,107,255,.55)}50%{box-shadow:0 0 0 4px rgba(79,107,255,.15)}}
+.tb.warn-state{color:var(--warn)}
+.tb .live-dot{position:absolute;top:4px;right:4px;width:6px;height:6px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 1.5px var(--win)}
+.tb .lbl{font-size:12px;font-weight:540;padding-right:2px}
+
+/* Conversation Feed */
+.feed{flex:1;overflow-y:auto;padding:18px 20px 12px;display:flex;flex-direction:column;gap:13px}
+.msg-me{align-self:flex-end;max-width:78%;padding:9px 13px;border-radius:15px 15px 4px 15px;background:var(--bubble-me);color:#fff;font-size:13px;line-height:1.5}
+.msg-ai{align-self:flex-start;max-width:88%;font-size:13px;line-height:1.58;color:var(--l1);display:flex;flex-direction:column;gap:8px}
+.msg-her{background:var(--bubble-her);padding:10px 14px;border-radius:15px 15px 15px 4px}
+.tool-line{display:inline-flex;align-items:center;gap:6px;font:11.5px var(--mono);color:var(--l2);padding:4px 9px;border-radius:6px;background:var(--fill)}
+.wait-card{padding:11px 13px;border-radius:11px;background:var(--win2);border:1px solid var(--sep);display:flex;align-items:center;justify-content:space-between;gap:10px}
+.wait-card.done{border-color:rgba(34,197,94,.35);background:var(--ok-bg)}
+.wait-card .wt-l{display:flex;align-items:center;gap:9px;min-width:0}
+.wait-card b{display:block;font-size:12.5px;font-weight:600}
+.wait-card span{display:block;font-size:11.5px;color:var(--l2)}
+.btn-sm{padding:5px 10px;border-radius:7px;font-size:12px;font-weight:560;background:var(--accent);color:#fff;white-space:nowrap;display:inline-flex;align-items:center;gap:5px;transition:transform .1s,opacity .14s}
+.btn-sm:hover{opacity:.92}.btn-sm:active{transform:scale(.97)}
+.btn-sm.ghost{background:var(--fill2);color:var(--l1)}
+
+/* Composer Footer */
+.cmp-foot{padding:8px 16px 14px;flex:none}
+.cmp-box{border-radius:15px;background:var(--pill);border:1px solid var(--pill-bd);padding:9px 11px;display:flex;align-items:center;gap:8px;color:var(--l3);font-size:13px}
+.cmp-box .send{margin-left:auto;width:25px;height:25px;border-radius:50%;background:var(--fill2);display:flex;align-items:center;justify-content:center;color:var(--l2)}
+
+/* Inspector Floating Card */
+.insp-pop{position:absolute;top:54px;right:12px;width:248px;z-index:25;padding:12px;border-radius:12px;background:var(--menu-bg);backdrop-filter:blur(24px);box-shadow:var(--menu-sh);animation:popIn .15s var(--spring)}
+.insp-pop h4{margin:0 0 8px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--l3)}
+.insp-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:7px;font-size:12.5px}
+.insp-list li{display:flex;align-items:center;gap:7px;color:var(--l2)}
+.insp-list li b{color:var(--l1);font-weight:560}
+.insp-act{margin-left:auto;padding:2px 7px;border-radius:5px;background:var(--accent-bg);color:var(--accent-t);font-size:11px;font-weight:580;display:inline-flex;align-items:center;gap:4px}
+.insp-act:hover{opacity:.88}
+
+/* Dropdown Menu (⋯) */
+.scrim{position:absolute;inset:0;z-index:28}
+.vmenu{position:absolute;top:44px;right:10px;z-index:30;min-width:214px;padding:5px;border-radius:11px;background:var(--menu-bg);backdrop-filter:blur(24px);box-shadow:var(--menu-sh);animation:popIn .14s var(--spring)}
+.vmenu.her-pos{top:52px}
+.vmenu.sb-pos{top:138px;left:54px;right:auto}
+@keyframes popIn{from{opacity:0;transform:scale(.92) translateY(-4px)}to{opacity:1;transform:none}}
+.mi{width:100%;padding:6.5px 9px;border-radius:7px;display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--l1);text-align:left;transition:background .1s}
+.mi:hover{background:var(--accent);color:#fff}
+.mi:hover .mi-sub,.mi:hover .ic{color:#fff}
+.mi .ic{width:14.5px;height:14.5px;color:var(--l2)}
+.mi-sub{margin-left:auto;font:500 11px var(--mono);color:var(--l3)}
+.mi.warn-item .mi-sub{color:var(--warn)}
+.mi.danger{color:var(--danger)}.mi.danger:hover{background:var(--danger);color:#fff}
+.msep{height:1px;background:var(--sep);margin:4px 6px}
+
+/* ---------- Mac Remote Desktop: Split Panel OR Floating Window ---------- */
+.rd-split{width:356px;border-left:1px solid var(--sep);background:#0f1014;color:#ececf1;display:flex;flex-direction:column;animation:slideLeft .22s var(--ease);flex:none}
+@keyframes slideLeft{from{opacity:0;transform:translateX(20px)}to{opacity:1;transform:none}}
+.rd-float{position:absolute;right:16px;bottom:16px;width:430px;height:336px;z-index:35;background:#0f1014;color:#ececf1;border-radius:12px;box-shadow:0 20px 56px rgba(0,0,0,.65),0 0 0 1px rgba(255,255,255,.15);display:flex;flex-direction:column;overflow:hidden;animation:popIn .2s var(--spring)}
+.rd-top{height:36px;padding:0 10px;background:#181920;border-bottom:1px solid rgba(255,255,255,.09);display:flex;align-items:center;gap:7px;font-size:11.5px;flex:none}
+.rd-pill{display:inline-flex;align-items:center;gap:4px;padding:1.5px 7px;border-radius:999px;background:rgba(34,197,94,.16);color:#4ade80;font:500 10.5px var(--mono)}
+.rd-top .rd-ib{width:24px;height:24px;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;color:rgba(255,255,255,.68)}
+.rd-top .rd-ib:hover{background:rgba(255,255,255,.1);color:#fff}
+.rd-screen{flex:1;position:relative;background:linear-gradient(135deg,#1a2238 0%,#2b1e3d 52%,#162a2c 100%);display:flex;flex-direction:column;overflow:hidden}
+.rd-menubar{height:20px;padding:0 9px;background:rgba(0,0,0,.42);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:space-between;font-size:10px;color:rgba(255,255,255,.82)}
+.rd-rec{display:inline-flex;align-items:center;gap:4px;color:#c084fc;font-weight:550}
+.rd-rec i{width:6px;height:6px;border-radius:50%;background:#a855f7}
+.rd-desk{flex:1;display:flex;align-items:center;justify-content:center;padding:14px;position:relative}
+.oauth-win{width:100%;max-width:288px;background:#ffffff;color:#18181b;border-radius:10px;box-shadow:0 14px 32px rgba(0,0,0,.45);overflow:hidden;font-size:11.5px}
+.oauth-bar{height:22px;background:#f4f4f5;border-bottom:1px solid #e4e4e7;padding:0 8px;display:flex;align-items:center;gap:5px;font:10px var(--mono);color:#71717a}
+.oauth-bar i{width:7px;height:7px;border-radius:50%;background:#d4d4d8}
+.oauth-body{padding:13px 14px;text-align:center}
+.oauth-body h5{margin:0 0 4px;font-size:13px;color:#111827}
+.oauth-body p{margin:0 0 11px;color:#52525b;font-size:11px;line-height:1.45}
+.oauth-btn{width:100%;padding:7px 0;border-radius:7px;background:#16a34a;color:#fff;font-weight:600;font-size:12px;transition:transform .1s,background .14s}
+.oauth-btn:hover{background:#15803d}.oauth-btn:active{transform:scale(.98)}
+.oauth-ok{padding:8px 10px;border-radius:7px;background:#dcfce7;color:#166534;font-weight:600;font-size:11.5px}
+.rd-dock{height:24px;margin:0 auto 6px;padding:0 10px;border-radius:8px;background:rgba(255,255,255,.14);backdrop-filter:blur(10px);display:flex;align-items:center;gap:7px}
+.rd-dock span{width:13px;height:13px;border-radius:3.5px;background:rgba(255,255,255,.65)}
+.rd-dock span:nth-child(2){background:#60a5fa}.rd-dock span:nth-child(3){background:#34d399}.rd-dock span:nth-child(4){background:#f472b6}
+
+/* Auth / Permission Modal Overlay */
+.modal-mask{position:absolute;inset:0;z-index:45;background:rgba(0,0,0,.38);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:20px;animation:fadeIn .14s ease}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+.modal-card{width:100%;max-width:308px;padding:18px;border-radius:16px;background:var(--menu-bg);box-shadow:var(--menu-sh);text-align:center;color:var(--l1);animation:popIn .18s var(--spring)}
+.modal-ic{width:44px;height:44px;margin:0 auto 10px;border-radius:12px;background:var(--accent-bg);color:var(--accent-t);display:flex;align-items:center;justify-content:center}
+.modal-ic.warn{background:var(--warn-bg);color:var(--warn)}
+.modal-ic .ic{width:22px;height:22px}
+.modal-card h4{margin:0 0 5px;font-size:15px;font-weight:640}
+.modal-card p{margin:0 0 14px;font-size:12.5px;color:var(--l2);line-height:1.55}
+.modal-acts{display:flex;gap:8px}
+.modal-acts button{flex:1;padding:8px 10px;border-radius:9px;font-size:12.5px;font-weight:580}
+.modal-acts .pri{background:var(--accent);color:#fff}
+.modal-acts .sec{background:var(--fill2);color:var(--l1)}
+
+/* ---------- iPhone Frame ---------- */
+.ios-win{position:relative;width:100%;max-width:392px;height:620px;background:var(--ios-bg);border-radius:42px;box-shadow:0 0 0 6px #1e1e23,0 0 0 7px rgba(255,255,255,.12),var(--slice-sh);overflow:hidden;font:15px/1.4 var(--ios-font);color:var(--l1);display:flex;flex-direction:column;user-select:none}
+.ios-status{height:38px;padding:10px 24px 0;display:flex;align-items:center;justify-content:space-between;font-size:12.5px;font-weight:600;flex:none;z-index:5}
+.island{width:92px;height:24px;border-radius:999px;background:#000}
+.ios-top{padding:4px 14px 8px;display:flex;align-items:center;gap:8px;flex:none;position:relative;z-index:5}
+.ios-top.her-top{align-items:flex-start;justify-content:space-between;padding-bottom:6px}
+.g-circ{width:38px;height:38px;border-radius:50%;background:var(--glass);box-shadow:var(--glass-sh);backdrop-filter:blur(18px);display:inline-flex;align-items:center;justify-content:center;color:var(--l1);position:relative;flex:none;transition:transform .12s}
+.g-circ:active{transform:scale(.93)}
+.g-circ.rd-highlight{box-shadow:0 0 0 2px var(--accent),var(--glass-sh);color:var(--accent-t)}
+.g-circ.warn-state{color:var(--warn)}
+.ios-tit{flex:1;min-width:0;text-align:center;padding:0 4px}
+.ios-tit b{display:block;font-size:14.5px;font-weight:640;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ios-tit span{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:var(--l2)}
+.ios-her-mid{display:flex;flex-direction:column;align-items:center;margin-top:2px}
+.ios-her-tag{margin-top:-12px;height:30px;padding:0 12px;border-radius:999px;background:var(--glass);box-shadow:var(--glass-sh);backdrop-filter:blur(18px);display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600}
+.ios-right-grp{display:flex;align-items:center;gap:6px}
+
+.ios-feed{flex:1;overflow-y:auto;padding:12px 16px;display:flex;flex-direction:column;gap:12px}
+.ios-dock{padding:6px 12px 20px;flex:none}
+.ios-cmp{height:44px;padding:0 6px 0 12px;border-radius:22px;background:var(--glass);box-shadow:var(--glass-sh);backdrop-filter:blur(20px);display:flex;align-items:center;gap:8px;font-size:14.5px;color:var(--l3)}
+.ios-send{margin-left:auto;width:32px;height:32px;border-radius:50%;background:var(--accent);color:#fff;opacity:.45;display:flex;align-items:center;justify-content:center}
+.ios-home{position:absolute;bottom:7px;left:50%;transform:translateX(-50%);width:118px;height:4.5px;border-radius:3px;background:var(--l3);opacity:.55;z-index:50}
+
+/* iOS Menu */
+.ios-menu{position:absolute;top:82px;right:14px;width:236px;z-index:32;border-radius:16px;background:var(--menu-bg);backdrop-filter:blur(28px);box-shadow:var(--menu-sh);overflow:hidden;animation:popIn .15s var(--spring)}
+.ios-mi{width:100%;padding:11px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;color:var(--l1);border-bottom:0.5px solid var(--sep)}
+.ios-mi:last-child{border-bottom:0}
+.ios-mi:active{background:var(--fill2)}
+.ios-mi.accent{color:var(--accent-t);font-weight:560}
+.ios-mi.warn{color:var(--warn)}
+.ios-mi.danger{color:var(--danger)}
+.ios-mi small{display:block;font-size:11.5px;color:var(--l2);font-weight:400}
+
+/* iOS Fullscreen Remote Desktop Cover */
+.ios-rd-cover{position:absolute;inset:0;z-index:40;background:#090a0f;color:#fff;display:flex;flex-direction:column;animation:coverUp .24s var(--spring)}
+@keyframes coverUp{from{transform:translateY(100%)}to{transform:none}}
+.ios-rd-canvas{flex:1;display:flex;flex-direction:column;justify-content:center;padding:44px 14px 60px;background:radial-gradient(circle at 50% 35%,#1f2947,#0b0d14 78%);position:relative}
+.ios-rd-frame{border-radius:10px;overflow:hidden;box-shadow:0 12px 36px rgba(0,0,0,.65),0 0 0 1px rgba(255,255,255,.12);background:linear-gradient(135deg,#1a2238 0%,#2b1e3d 52%,#162a2c 100%);padding:18px 12px}
+/* ScreenBar floating capsule (docs/computer-control.md §6.3) */
+.ios-screen-bar{position:absolute;bottom:24px;left:50%;transform:translateX(-50%);height:40px;padding:0 8px;border-radius:999px;background:rgba(28,28,34,.86);backdrop-filter:blur(20px);box-shadow:0 8px 24px rgba(0,0,0,.55),0 0 0 .5px rgba(255,255,255,.16);display:flex;align-items:center;gap:4px;z-index:45}
+.sb-qual{display:inline-flex;align-items:center;gap:5px;padding:0 8px;font:500 11.5px var(--mono);color:#4ade80;border-right:1px solid rgba(255,255,255,.12)}
+.sb-qual i{width:6.5px;height:6.5px;border-radius:50%;background:#22c55e}
+.sb-btn{height:30px;padding:0 8px;border-radius:999px;display:inline-flex;align-items:center;gap:4px;font-size:12px;color:rgba(255,255,255,.88)}
+.sb-btn.on{background:rgba(255,255,255,.16);color:#fff;font-weight:600}
+.sb-btn.close{color:#fca5a5}
+
+/* ---------- Summary Comparison Cards ---------- */
+.notes{max-width:1380px;margin:22px auto 0;padding:0 24px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+@media (max-width:900px){.notes{grid-template-columns:1fr}}
+.ncard{padding:14px 16px;border-radius:12px;background:var(--win);border:1px solid var(--page-bd)}
+.ncard h3{margin:0 0 6px;font-size:13.5px;font-weight:630;display:flex;align-items:center;gap:6px}
+.ncard p{margin:0;font-size:12.5px;color:var(--page-fg2);line-height:1.62}
+.ncard code{font:500 11.5px var(--mono);background:var(--fill);padding:1px 5px;border-radius:4px;color:var(--page-fg)}
+</style>
+</head>
+<body data-dev="both">
+
+<header class="top">
+  <h1>会话与 Her 窗口的「远程桌面」常驻入口 · 交互原型</h1>
+  <p>
+    核心思路：<b>远程桌面跟着「会话所在的机器」走</b>，而不是藏在深层设置页里。只要当前会话（无论是 <b>Her</b> 还是任意 <b>Coding Agent 会话</b>）所在的环境<b>不是本机（<code>!m.local</code>）且支持桌面</b>，就在当前窗口顶栏或 <code>⋯</code> 菜单提供一键连接入口——遇到扫码、OAuth 授权、GUI 弹窗验证时，就地接管远端桌面，完事直接回到对话。
+  </p>
+</header>
+
+<div class="bar-wrap">
+  <div class="bar">
+    <div class="cg">
+      <span class="cg-lbl">当前窗口</span>
+      <div class="seg" data-ctl="scene">
+        <button data-v="session" class="on">Agent 会话窗口</button>
+        <button data-v="her">Her 会话窗口</button>
+      </div>
+    </div>
+    <div class="cg">
+      <span class="cg-lbl">会话所在机器</span>
+      <div class="seg" data-ctl="env">
+        <button data-v="mini" class="on"><i class="dot ok"></i>mac-mini（远端就绪）</button>
+        <button data-v="local"><i class="dot loc"></i>这台 Mac（本机）</button>
+        <button data-v="ubuntu"><i class="dot warn"></i>ubuntu-gui（缺权限）</button>
+        <button data-v="vps"><i class="dot off"></i>vps-prod（无桌面）</button>
+      </div>
+    </div>
+    <div class="cg">
+      <span class="cg-lbl">入口摆放方案</span>
+      <div class="seg" data-ctl="scheme">
+        <button data-v="hybrid" class="on">方案 A（推荐）：Mac 外露 + 手机 ⋯ 收纳</button>
+        <button data-v="menu">方案 B：普通会话统一收进 ⋯</button>
+        <button data-v="direct">方案 C：双端全部顶栏铺开</button>
+      </div>
+    </div>
+    <div class="cg">
+      <span class="cg-lbl">Mac 打开方式</span>
+      <div class="seg" data-ctl="macMode">
+        <button data-v="split" class="on">右侧同屏分栏</button>
+        <button data-v="float">独立悬浮窗口</button>
+      </div>
+    </div>
+    <div class="cg" style="margin-left:auto">
+      <div class="seg" data-ctl="dev">
+        <button data-v="both" class="on">双端</button>
+        <button data-v="mac">Mac</button>
+        <button data-v="ios">iPhone</button>
+      </div>
+      <div class="seg" data-ctl="theme">
+        <button data-v="dark" class="on">深色</button>
+        <button data-v="light">浅色</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="rule-strip" id="ruleStrip"></div>
+
+<main class="stage">
+  <section class="col-mac">
+    <div class="dev-head">
+      <b>Hermesh 桌面端（macOS）</b>
+      <span>可点击左侧会话、顶栏🖥按钮、ⓘ 信息卡、⋯ 菜单，并在远端桌面里点按钮完成授权</span>
+    </div>
+    <div class="mac-win" id="macWin"></div>
+  </section>
+
+  <section class="col-ios">
+    <div class="dev-head">
+      <b>Hermesh iPhone 端</b>
+      <span>iPhone 本身不是环境，所有远端桌面环境均可连</span>
+    </div>
+    <div class="ios-win" id="iosWin"></div>
+  </section>
+</main>
+
+<section class="notes">
+  <div class="ncard">
+    <h3>1. 显隐规则极简且自解释</h3>
+    <p>
+      Mac 端判定 <code>!m.local &amp;&amp; m.screen.hasDesktop</code>（本机 <code>这台 Mac</code> 与纯 CLI 服务器 <code>vps-prod</code> 自动隐藏，完全不占顶栏一像素）；iPhone 端没有“本机”，所有带桌面的环境均显示。若远端是桌面系统但未开录屏权限（如 <code>ubuntu-gui</code>），保留入口并给出一步开启引导，避免“找不到按钮以为坏了”。
+    </p>
+  </div>
+  <div class="ncard">
+    <h3>2. 为什么推荐「方案 A」因地制宜？</h3>
+    <p>
+      <b>Her 窗口</b>双端顶栏右侧原本只有 1～2 个按钮，直接铺开 <code>🖥</code> 最顺手；<b>Mac 普通会话</b>顶栏空间宽裕，直接放 <code>🖥</code>（配合 <code>ⓘ</code> 和 <code>⋯</code> 兜底）可一键直达；而 <b>iPhone 普通会话</b>窄屏顶栏连「项目文件」都收在 <code>⋯</code> 首行，把「远程桌面」并列放进 <code>⋯</code> 顶部不会挤扁会话标题（切到方案 C 可直观对比挤压感）。
+    </p>
+  </div>
+  <div class="ncard">
+    <h3>3. 桌面端独有红利：右侧分栏边聊边控</h3>
+    <p>
+      既然入口放在了会话窗口里，Mac 端除了弹出独立窗口，还可以复用现有的 <code>SidePanel</code> 分栏机制：点一下 <code>🖥</code> 在右侧直接滑出远端屏幕，看着左边 Agent 的提示顺手在右边扫码或点掉系统弹窗，体验非常连贯。
+    </p>
+  </div>
+</section>
+
+<script>
+const ICONS = {
+  display: '<svg class="ic" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="13" rx="2.2"/><path d="M8.5 20h7M12 17v3"/></svg>',
+  laptop: '<svg class="ic" viewBox="0 0 24 24"><path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9H4V6Z"/><path d="M2 18h20"/></svg>',
+  server: '<svg class="ic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="1.8"/><rect x="3" y="14" width="18" height="6" rx="1.8"/><circle cx="7" cy="7" r="1" fill="currentColor"/><circle cx="7" cy="17" r="1" fill="currentColor"/></svg>',
+  info: '<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>',
+  panel: '<svg class="ic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.2"/><path d="M15 4v16"/></svg>',
+  more: '<svg class="ic" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="18.5" cy="12" r="1.4" fill="currentColor"/></svg>',
+  pulse: '<svg class="ic" viewBox="0 0 24 24"><path d="M3 12h4l2.6-6 4.8 12 2.6-6H21"/></svg>',
+  layers: '<svg class="ic" viewBox="0 0 24 24"><path d="m12 3 9 4.5-9 4.5-9-4.5L12 3Z"/><path d="m3 12 9 4.5 9-4.5M3 16.5 12 21l9-4.5"/></svg>',
+  folder: '<svg class="ic" viewBox="0 0 24 24"><path d="M3 6.5A2 2 0 0 1 5 4.5h4.2l2 2.2H19a2 2 0 0 1 2 2v8.8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6.5Z"/></svg>',
+  branch: '<svg class="ic" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M6 8.5v7M18 10.5c0 4-12 2-12 5"/></svg>',
+  lock: '<svg class="ic" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
+  warn: '<svg class="ic" viewBox="0 0 24 24"><path d="M12 4 2.8 20h18.4L12 4Z"/><path d="M12 10v4.5M12 17.5h.01"/></svg>',
+  check: '<svg class="ic" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
+  close: '<svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  expand: '<svg class="ic" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>',
+  menu: '<svg class="ic" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
+  up: '<svg class="ic" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
+  pointer: '<svg class="ic" viewBox="0 0 24 24"><path d="m5 3 14 8.5-6.2 1.6L9.5 19 5 3Z"/></svg>',
+  kbd: '<svg class="ic" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>',
+  copy: '<svg class="ic" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+  trash: '<svg class="ic" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13"/></svg>'
+};
+
+const ENVS = {
+  mini: {
+    id: "mini",
+    name: "mac-mini",
+    os: "macOS 15.4",
+    localOnMac: false,
+    hasDesktop: true,
+    ready: true,
+    sessionTitle: "修复 GitHub OAuth 登录回调与集成测试",
+    project: "hermesh-cloud",
+    branch: "fix/oauth-callback",
+    agent: "Claude Code",
+    prompt: "帮我在 mac-mini 上跑一遍真实浏览器的 GitHub OAuth 登录集成测试，确认回调 token 落盘正常。"
+  },
+  local: {
+    id: "local",
+    name: "这台 Mac",
+    iosName: "macbook-pro",
+    os: "macOS 15.4",
+    localOnMac: true, // On Mac this IS local -> hide Remote Desktop! On iPhone it's remote -> show!
+    hasDesktop: true,
+    ready: true,
+    sessionTitle: "重构本地会话存储索引与缓存淘汰",
+    project: "hermesh",
+    branch: "feat/store-index",
+    agent: "Codex",
+    prompt: "检查 internal/machine/store.go 里的索引查询，跑一下本地基准测试对比耗时。"
+  },
+  ubuntu: {
+    id: "ubuntu",
+    name: "ubuntu-gui",
+    os: "Ubuntu 26.04 · Plasma",
+    localOnMac: false,
+    hasDesktop: true,
+    ready: false,
+    missingReason: "需要在 ubuntu-gui 桌面点击一次 Portal 授权弹窗，或在终端执行 hermeshd screen allow。",
+    sessionTitle: "调试 Wayland 剪贴板同步与快捷键",
+    project: "hermesh",
+    branch: "fix/wayland-clip",
+    agent: "Claude Code",
+    prompt: "在 ubuntu-gui 的图形会话下验证终端粘贴快捷键 Ctrl+Shift+V。"
+  },
+  vps: {
+    id: "vps",
+    name: "vps-prod",
+    os: "Debian 13 · Headless",
+    localOnMac: false,
+    hasDesktop: false,
+    ready: false,
+    sessionTitle: "压测中继 TURN 端口转发吞吐量",
+    project: "hermesh-relay",
+    branch: "perf/turn-udp",
+    agent: "Codex",
+    prompt: "压测 49160-49200 UDP 端口段在并发 200 连接下的包转发延迟。"
+  }
+};
+
+const STATE = {
+  scene: "session",   // "session" | "her"
+  env: "mini",        // "mini" | "local" | "ubuntu" | "vps"
+  scheme: "hybrid",   // "hybrid" | "menu" | "direct"
+  macMode: "split",   // "split" | "float"
+  dev: "both",
+  theme: "dark",
+
+  // Interactive runtime states
+  macMenu: null,      // null | "top" | "sb"
+  macInfo: false,
+  macAuthModal: null, // null | "auth" | "perm"
+  macRdOpen: false,
+
+  iosMenu: false,
+  iosAuthModal: null, // null | "auth" | "perm"
+  iosRdOpen: false,
+  iosTrackpad: false,
+
+  oauthApproved: false
+};
+
+function canShowRD(plat, envObj) {
+  if (!envObj.hasDesktop) return { visible: false, why: "纯命令行无桌面环境（no_display），双端均自动隐藏" };
+  if (plat === "mac" && envObj.localOnMac) return { visible: false, why: "属于本机（m.local === true），在 Mac 端自动隐藏" };
+  if (!envObj.ready) return { visible: true, warn: true, why: "远端有桌面但缺授权，保留入口并提示如何开启" };
+  return { visible: true, warn: false, why: "远端桌面就绪，可一键发起 WebRTC 直连" };
+}
+
+function showDirectBtn(plat, scene) {
+  if (scene === "her") return true; // Her 右侧按钮极少，双端均直接铺开
+  if (STATE.scheme === "direct") return true;
+  if (STATE.scheme === "menu") return false;
+  // hybrid (recommended): Mac 顶栏宽裕直接外露，iPhone 窄屏普通会话收进 ⋯
+  return plat === "mac";
+}
+
+function renderRuleStrip() {
+  const e = ENVS[STATE.env];
+  const mac = canShowRD("mac", e);
+  const ios = canShowRD("ios", e);
+  const badge = (label, r) => r.visible
+    ? `<span class="pill-tag ${r.warn ? "warn" : "show"}">${label}：${r.warn ? "显示（未授权引导）" : "✓ 显示远程桌面入口"}</span>`
+    : `<span class="pill-tag hide">${label}：已自动隐藏</span>`;
+
+  document.getElementById("ruleStrip").innerHTML = `
+    <div class="rule-box">
+      <div class="rule-l">
+        ${badge("Mac 桌面端", mac)}
+        ${badge("iPhone 端", ios)}
+        <span style="color:var(--page-fg2)">${STATE.env === "local" ? "注意：同一台 MacBook 在本机上看是「这台 Mac」（隐藏），但从你的 iPhone 上看它是远端电脑（可连接）！" : mac.why}</span>
+      </div>
+      <span class="rule-code">条件: !machine.local &amp;&amp; screen.hasDesktop</span>
+    </div>
+  `;
+}
+
+function renderOauthChatCard(plat, envObj) {
+  if (envObj.id === "mini") {
+    if (STATE.oauthApproved) {
+      return `
+        <div class="wait-card done">
+          <div class="wt-l">
+            <span style="color:var(--ok)">${ICONS.check}</span>
+            <div>
+              <b>已收到浏览器 OAuth 回调 Token</b>
+              <span>你在远程桌面点击了 Authorize，集成测试继续运行中（14/14 通过）</span>
+            </div>
+          </div>
+          <button class="btn-sm ghost" data-act="reset-oauth">重置演示</button>
+        </div>
+      `;
+    }
+    return `
+      <div class="wait-card">
+        <div class="wt-l">
+          <span style="color:var(--accent-t)">${ICONS.display}</span>
+          <div>
+            <b>等待在 ${envObj.name} 的浏览器点击授权确认</b>
+            <span>点右上角「远程桌面」连上去点一下绿色的 Authorize 按钮即可继续</span>
+          </div>
+        </div>
+        <button class="btn-sm" data-act="${plat}-open-rd">${ICONS.display} 打开桌面</button>
+      </div>
+    `;
+  }
+  if (envObj.id === "local") {
+    return plat === "mac"
+      ? `<div class="tool-line">${ICONS.check} go test ./internal/machine -bench=BenchmarkStoreIndex · 0.42s（本机任务，Mac 顶栏自动隐藏远程桌面入口）</div>`
+      : `<div class="tool-line">${ICONS.check} go test ./internal/machine · 0.42s（在 iPhone 上看 macbook-pro 属于远端环境，仍可随时远程控屏）</div>`;
+  }
+  if (envObj.id === "ubuntu") {
+    return envObj.ready
+      ? `<div class="tool-line" style="color:var(--ok)">${ICONS.check} ubuntu-gui 已完成桌面授权，已打开实时远程桌面</div>`
+      : `<div class="tool-line" style="color:var(--warn)">${ICONS.warn} 远端有桌面但尚未授权：点击右上角远程桌面入口可查看开启引导</div>`;
+  }
+  return `<div class="tool-line">${ICONS.pulse} benchmark: 200 TURN allocations · p99 = 1.8 ms（无桌面 Linux 服务器，顶栏保持纯净）</div>`;
+}
+
+function renderRemoteDesktopInner(plat) {
+  const e = ENVS[STATE.env];
+  const envName = plat === "ios" && e.iosName ? e.iosName : e.name;
+  return `
+    <div class="rd-menubar">
+      <span> &nbsp;<b>Safari</b> &nbsp;File &nbsp;Edit &nbsp;View</span>
+      <span class="rd-rec"><i></i>你正在远程控制 ${envName}</span>
+    </div>
+    <div class="rd-desk">
+      <div class="oauth-win">
+        <div class="oauth-bar"><i></i><i></i><i></i><span style="margin-left:4px">github.com/login/oauth/authorize</span></div>
+        <div class="oauth-body">
+          <h5>Authorize Hermesh E2E Runner</h5>
+          <p>${envName} 上的浏览器正在请求访问测试仓库权限以完成会话中的集成测试。</p>
+          ${STATE.oauthApproved
+            ? `<div class="oauth-ok">✓ 已授权！已自动回调 localhost:54321</div>`
+            : `<button class="oauth-btn" data-act="approve-oauth">Authorize（点我试试！）</button>`
+          }
+        </div>
+      </div>
+    </div>
+    <div class="rd-dock"><span></span><span></span><span></span><span></span></div>
+  `;
+}
+
+function renderMac() {
+  const e = ENVS[STATE.env];
+  const rd = canShowRD("mac", e);
+  const direct = showDirectBtn("mac", STATE.scene);
+  const isHer = STATE.scene === "her";
+
+  const sidebarRows = Object.values(ENVS).map((item) => {
+    const active = !isHer && STATE.env === item.id;
+    return `
+      <div class="sb-row ${active ? "on" : ""}" data-act="pick-session" data-env="${item.id}">
+        <span style="color:var(--l3)">${item.localOnMac ? ICONS.laptop : ICONS.server}</span>
+        <span class="tit">${item.sessionTitle}</span>
+        <span class="env-mini">${item.localOnMac ? "本机" : item.name}</span>
+      </div>
+    `;
+  }).join("");
+
+  // Toolbar right buttons
+  let rightBtns = "";
+  if (isHer) {
+    rightBtns = `
+      ${rd.visible ? `
+        <button class="tb ${STATE.macRdOpen ? "on" : !STATE.oauthApproved && !rd.warn ? "rd-highlight" : ""} ${rd.warn ? "warn-state" : ""}"
+                title="远程桌面 · ${e.name}" data-act="mac-open-rd">
+          ${ICONS.display}
+          <span class="lbl">远程桌面</span>
+          ${STATE.macRdOpen ? '<i class="live-dot"></i>' : ""}
+        </button>
+      ` : ""}
+      <button class="tb" title="进展">${ICONS.pulse}</button>
+      <button class="tb ${STATE.macMenu === "top" ? "on" : ""}" title="更多" data-act="mac-toggle-menu">${ICONS.more}</button>
+    `;
+  } else {
+    rightBtns = `
+      <button class="tb" title="后台任务">${ICONS.layers}</button>
+      ${rd.visible && direct ? `
+        <button class="tb ${STATE.macRdOpen ? "on" : !STATE.oauthApproved && !rd.warn ? "rd-highlight" : ""} ${rd.warn ? "warn-state" : ""}"
+                title="连接远程桌面 (${e.name})" data-act="mac-open-rd">
+          ${ICONS.display}
+          ${STATE.macRdOpen ? '<i class="live-dot"></i>' : ""}
+        </button>
+      ` : ""}
+      <button class="tb ${STATE.macInfo ? "on" : ""}" title="会话信息 (⌥⌘0)" data-act="mac-toggle-info">${ICONS.info}</button>
+      <button class="tb" title="打开项目文件侧栏">${ICONS.panel}</button>
+      <button class="tb ${STATE.macMenu === "top" ? "on" : !direct && rd.visible ? "rd-highlight" : ""}" title="更多操作" data-act="mac-toggle-menu">${ICONS.more}</button>
+    `;
+  }
+
+  const topBar = isHer ? `
+    <div class="ctool her-bar">
+      <div style="width:90px;font-size:11.5px;color:var(--l3)">${e.localOnMac ? "运行在这台 Mac" : `运行在 ${e.name}`}</div>
+      <div class="her-center">
+        <div class="her-orb lg"></div>
+        <div class="her-cap"><span>Her</span><span class="sub">· ${e.name}</span></div>
+      </div>
+      <div style="display:flex;align-items:center;gap:4px">${rightBtns}</div>
+    </div>
+  ` : `
+    <div class="ctool">
+      <div class="th-head">
+        <h2>${e.sessionTitle}</h2>
+        <span class="th-where">${e.localOnMac ? ICONS.laptop : ICONS.server}${e.name} · ${e.project}</span>
+      </div>
+      ${rightBtns}
+    </div>
+  `;
+
+  const dropdownMenu = STATE.macMenu ? `
+    <div class="scrim" data-act="mac-close-pop"></div>
+    <div class="vmenu ${isHer ? "her-pos" : ""}">
+      ${rd.visible ? `
+        <button class="mi ${rd.warn ? "warn-item" : ""}" data-act="mac-open-rd">
+          ${ICONS.display}
+          <span>${STATE.macRdOpen ? "关闭远程桌面" : "远程桌面"}</span>
+          <span class="mi-sub">${rd.warn ? "需授权" : e.name}</span>
+        </button>
+        <div class="msep"></div>
+      ` : ""}
+      ${isHer ? `
+        <button class="mi" data-act="mac-close-pop"><span>管理 ${e.name} 环境…</span></button>
+        <button class="mi" data-act="mac-close-pop"><span>切换 Her 所在环境…</span></button>
+      ` : `
+        <button class="mi" data-act="mac-close-pop">${ICONS.folder}<span>打开文件侧栏</span></button>
+        <button class="mi" data-act="mac-close-pop">${ICONS.copy}<span>复制会话 ID</span></button>
+        <div class="msep"></div>
+        <button class="mi danger" data-act="mac-close-pop">${ICONS.trash}<span>删除会话…</span></button>
+      `}
+    </div>
+  ` : "";
+
+  const inspectorPop = STATE.macInfo && !isHer ? `
+    <div class="scrim" data-act="mac-close-pop"></div>
+    <div class="insp-pop">
+      <h4>会话环境</h4>
+      <ul class="insp-list">
+        <li>${ICONS.pulse}<span>由 <b>${e.agent}</b> 执行</span></li>
+        <li>
+          ${e.localOnMac ? ICONS.laptop : ICONS.server}
+          <span><b>${e.name}</b></span>
+          ${rd.visible ? `<button class="insp-act" data-act="mac-open-rd">${ICONS.display} 远程桌面</button>` : ""}
+        </li>
+        <li>${ICONS.folder}<span>${e.project}</span></li>
+        <li>${ICONS.branch}<span style="font-family:var(--mono);font-size:11.5px">${e.branch}</span></li>
+      </ul>
+    </div>
+  ` : "";
+
+  const rdSplitOrFloat = STATE.macRdOpen ? `
+    <div class="${STATE.macMode === "split" ? "rd-split" : "rd-float"}">
+      <div class="rd-top">
+        ${ICONS.display}
+        <b>${e.name}</b>
+        <span class="rd-pill">8 ms · 直连</span>
+        <span style="margin-left:auto"></span>
+        <button class="rd-ib" title="${STATE.macMode === "split" ? "弹为独立悬浮窗" : "嵌入右侧分栏"}" data-act="mac-switch-rd-mode">${ICONS.expand}</button>
+        <button class="rd-ib" title="结束远程桌面" data-act="mac-close-rd">${ICONS.close}</button>
+      </div>
+      <div class="rd-screen">${renderRemoteDesktopInner("mac")}</div>
+    </div>
+  ` : "";
+
+  const modal = STATE.macAuthModal === "auth" ? `
+    <div class="modal-mask">
+      <div class="modal-card">
+        <div class="modal-ic">${ICONS.lock}</div>
+        <h4>通过 Touch ID 连接「${e.name}」</h4>
+        <p>验证你是设备主人后，将通过端到端加密的 WebRTC 通道直连 <b>${e.name}</b> 的实时桌面。</p>
+        <div class="modal-acts">
+          <button class="sec" data-act="mac-cancel-modal">取消</button>
+          <button class="pri" data-act="mac-confirm-auth">Touch ID 验证通过</button>
+        </div>
+      </div>
+    </div>
+  ` : STATE.macAuthModal === "perm" ? `
+    <div class="modal-mask">
+      <div class="modal-card">
+        <div class="modal-ic warn">${ICONS.warn}</div>
+        <h4>${e.name} 尚未完成桌面授权</h4>
+        <p>${e.missingReason}</p>
+        <div class="modal-acts">
+          <button class="sec" data-act="mac-cancel-modal">知道了</button>
+          <button class="pri" data-act="mac-grant-demo">模拟在远端已完成授权</button>
+        </div>
+      </div>
+    </div>
+  ` : "";
+
+  document.getElementById("macWin").innerHTML = `
+    <aside class="mac-side">
+      <div class="tl"><i></i><i></i><i></i></div>
+      <button class="sb-her ${isHer ? "on" : ""}" data-act="pick-her">
+        <div class="her-orb"></div>
+        <div style="text-align:left;min-width:0;flex:1">
+          <div style="font-size:13px">Her</div>
+          <div style="font-size:11px;color:var(--l3)">${e.name} · 在线</div>
+        </div>
+      </button>
+      <div class="sb-sec"><span>会话</span><span>＋</span></div>
+      ${sidebarRows}
+      <div class="sb-foot">
+        <span>4 个接入环境在线</span>
+        <span>设置</span>
+      </div>
+    </aside>
+    <div class="mac-body">
+      <div class="mac-chat-col">
+        ${topBar}
+        <div class="feed">
+          <div class="msg-me">${isHer ? `帮我登录一下 ${e.name} 上的后台系统，把今天的构建状态拉下来。` : e.prompt}</div>
+          <div class="msg-ai ${isHer ? "msg-her" : ""}">
+            <div>${isHer
+              ? `我已经打开了 <b>${e.name}</b> 上的浏览器并跳转到登录页：`
+              : `已在 <code>${e.name}:${e.project}</code> (${e.branch}) 启动测试环境：`}</div>
+            ${renderOauthChatCard("mac", e)}
+          </div>
+        </div>
+        <div class="cmp-foot">
+          <div class="cmp-box">
+            <span>${isHer ? "给 Her 发消息…" : `继续在 ${e.name} 上交代任务…`}</span>
+            <span class="send">${ICONS.up}</span>
+          </div>
+        </div>
+        ${dropdownMenu}
+        ${inspectorPop}
+      </div>
+      ${STATE.macMode === "split" ? rdSplitOrFloat : ""}
+      ${STATE.macMode === "float" ? rdSplitOrFloat : ""}
+      ${modal}
+    </div>
+  `;
+}
+
+function renderIos() {
+  const e = ENVS[STATE.env];
+  const envName = e.iosName || e.name;
+  const rd = canShowRD("ios", e);
+  const direct = showDirectBtn("ios", STATE.scene);
+  const isHer = STATE.scene === "her";
+
+  const topBar = isHer ? `
+    <div class="ios-top her-top">
+      <button class="g-circ">${ICONS.menu}</button>
+      <div class="ios-her-mid">
+        <div class="her-orb ios"></div>
+        <div class="ios-her-tag"><span>Her</span><span style="color:var(--l2);font-weight:450">· ${envName}</span></div>
+      </div>
+      <div class="ios-right-grp">
+        ${rd.visible ? `
+          <button class="g-circ ${!STATE.oauthApproved && !rd.warn ? "rd-highlight" : ""} ${rd.warn ? "warn-state" : ""}"
+                  title="远程桌面" data-act="ios-open-rd">${ICONS.display}</button>
+        ` : ""}
+        <button class="g-circ">${ICONS.pulse}</button>
+      </div>
+    </div>
+  ` : `
+    <div class="ios-top">
+      <button class="g-circ">${ICONS.menu}</button>
+      <div class="ios-tit">
+        <b>${e.sessionTitle}</b>
+        <span>${ICONS.server} ${envName} · ${e.project}</span>
+      </div>
+      <div class="ios-right-grp">
+        ${rd.visible && direct ? `
+          <button class="g-circ ${!STATE.oauthApproved && !rd.warn ? "rd-highlight" : ""} ${rd.warn ? "warn-state" : ""}"
+                  data-act="ios-open-rd">${ICONS.display}</button>
+        ` : ""}
+        <button class="g-circ ${!direct && rd.visible && !STATE.oauthApproved ? "rd-highlight" : ""}"
+                data-act="ios-toggle-menu">${ICONS.more}</button>
+      </div>
+    </div>
+  `;
+
+  const moreMenu = STATE.iosMenu ? `
+    <div class="scrim" data-act="ios-close-pop"></div>
+    <div class="ios-menu">
+      ${rd.visible ? `
+        <button class="ios-mi ${rd.warn ? "warn" : "accent"}" data-act="ios-open-rd">
+          <div>
+            远程桌面
+            <small>${rd.warn ? `${envName} · 需开启权限` : `连接 ${envName} 的屏幕`}</small>
+          </div>
+          ${ICONS.display}
+        </button>
+      ` : ""}
+      <button class="ios-mi" data-act="ios-close-pop"><span>项目文件</span>${ICONS.folder}</button>
+      <button class="ios-mi" data-act="ios-close-pop"><span>后台任务</span>${ICONS.layers}</button>
+      <button class="ios-mi" data-act="ios-close-pop"><span>复制会话 ID</span>${ICONS.copy}</button>
+      <button class="ios-mi danger" data-act="ios-close-pop"><span>删除会话…</span>${ICONS.trash}</button>
+    </div>
+  ` : "";
+
+  const modal = STATE.iosAuthModal === "auth" ? `
+    <div class="modal-mask">
+      <div class="modal-card">
+        <div class="modal-ic">${ICONS.lock}</div>
+        <h4>面容 ID · 控制「${envName}」</h4>
+        <p>确认是本人手持手机后，立即建立到 <b>${envName}</b> 的低延迟直连画面。</p>
+        <div class="modal-acts">
+          <button class="sec" data-act="ios-cancel-modal">取消</button>
+          <button class="pri" data-act="ios-confirm-auth">面容 ID 通过</button>
+        </div>
+      </div>
+    </div>
+  ` : STATE.iosAuthModal === "perm" ? `
+    <div class="modal-mask">
+      <div class="modal-card">
+        <div class="modal-ic warn">${ICONS.warn}</div>
+        <h4>${envName} 需要一次桌面授权</h4>
+        <p>${e.missingReason}</p>
+        <div class="modal-acts">
+          <button class="sec" data-act="ios-cancel-modal">关闭</button>
+          <button class="pri" data-act="ios-grant-demo">模拟已在电脑允许</button>
+        </div>
+      </div>
+    </div>
+  ` : "";
+
+  const rdCover = STATE.iosRdOpen ? `
+    <div class="ios-rd-cover">
+      <div class="ios-status" style="color:#fff"><span>9:41</span><div class="island"></div><span>5G · 100%</span></div>
+      <div class="ios-rd-canvas">
+        <div style="text-align:center;margin-bottom:10px;font-size:12px;color:rgba(255,255,255,.62)">
+          ${envName} · ${STATE.iosTrackpad ? "触控板模式（单指移动指针）" : "直接触控模式（点哪里点哪里）"}
+        </div>
+        <div class="ios-rd-frame">${renderRemoteDesktopInner("ios")}</div>
+        <div class="ios-screen-bar">
+          <span class="sb-qual"><i></i>9 ms</span>
+          <button class="sb-btn ${STATE.iosTrackpad ? "on" : ""}" data-act="ios-toggle-mode">${ICONS.pointer}${STATE.iosTrackpad ? "触控板" : "触控"}</button>
+          <button class="sb-btn">${ICONS.kbd}</button>
+          <button class="sb-btn close" data-act="ios-close-rd">${ICONS.close}返回会话</button>
+        </div>
+      </div>
+    </div>
+  ` : "";
+
+  document.getElementById("iosWin").innerHTML = `
+    <div class="ios-status"><span>9:41</span><div class="island"></div><span>Wi-Fi · 98%</span></div>
+    ${topBar}
+    <div class="ios-feed">
+      <div class="msg-me">${isHer ? `帮我登录一下 ${envName} 上的后台系统，把今天的构建状态拉下来。` : e.prompt}</div>
+      <div class="msg-ai ${isHer ? "msg-her" : ""}">
+        <div>${isHer ? `已在 <b>${envName}</b> 打开登录页面：` : `正在 <code>${envName}/${e.project}</code> 执行：`}</div>
+        ${renderOauthChatCard("ios", e)}
+      </div>
+    </div>
+    <div class="ios-dock">
+      <div class="ios-cmp">
+        <span>${isHer ? "发消息给 Her…" : "发消息…"}</span>
+        <span class="ios-send">${ICONS.up}</span>
+      </div>
+    </div>
+    ${moreMenu}
+    ${modal}
+    ${rdCover}
+    <div class="ios-home"></div>
+  `;
+}
+
+function syncControls() {
+  document.querySelectorAll("[data-ctl]").forEach((grp) => {
+    const k = grp.dataset.ctl;
+    grp.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.v === STATE[k]));
+  });
+  document.documentElement.dataset.theme = STATE.theme;
+  document.body.dataset.dev = STATE.dev;
+}
+
+function renderAll() {
+  syncControls();
+  renderRuleStrip();
+  renderMac();
+  renderIos();
+}
+
+document.addEventListener("click", (ev) => {
+  const ctlBtn = ev.target.closest("[data-ctl] button");
+  if (ctlBtn) {
+    const k = ctlBtn.parentElement.dataset.ctl;
+    STATE[k] = ctlBtn.dataset.v;
+    if (k === "env" || k === "scene") {
+      STATE.macMenu = null; STATE.macInfo = false; STATE.macAuthModal = null; STATE.macRdOpen = false;
+      STATE.iosMenu = false; STATE.iosAuthModal = null; STATE.iosRdOpen = false;
+    }
+    renderAll();
+    return;
+  }
+
+  const actEl = ev.target.closest("[data-act]");
+  if (!actEl) return;
+  const act = actEl.dataset.act;
+  const e = ENVS[STATE.env];
+
+  switch (act) {
+    case "pick-her":
+      STATE.scene = "her";
+      STATE.macMenu = null; STATE.macInfo = false;
+      break;
+    case "pick-session":
+      STATE.scene = "session";
+      STATE.env = actEl.dataset.env;
+      STATE.macMenu = null; STATE.macInfo = false; STATE.macRdOpen = false; STATE.iosRdOpen = false;
+      break;
+    case "mac-toggle-menu":
+      STATE.macInfo = false;
+      STATE.macMenu = STATE.macMenu ? null : "top";
+      break;
+    case "mac-toggle-info":
+      STATE.macMenu = null;
+      STATE.macInfo = !STATE.macInfo;
+      break;
+    case "mac-close-pop":
+      STATE.macMenu = null; STATE.macInfo = false;
+      break;
+    case "mac-open-rd":
+      STATE.macMenu = null; STATE.macInfo = false;
+      if (STATE.macRdOpen) { STATE.macRdOpen = false; break; }
+      if (!e.ready) { STATE.macAuthModal = "perm"; break; }
+      STATE.macAuthModal = "auth";
+      break;
+    case "mac-confirm-auth":
+      STATE.macAuthModal = null;
+      STATE.macRdOpen = true;
+      break;
+    case "mac-grant-demo":
+      e.ready = true;
+      STATE.macAuthModal = null;
+      STATE.macRdOpen = true;
+      break;
+    case "mac-cancel-modal":
+      STATE.macAuthModal = null;
+      break;
+    case "mac-close-rd":
+      STATE.macRdOpen = false;
+      break;
+    case "mac-switch-rd-mode":
+      STATE.macMode = STATE.macMode === "split" ? "float" : "split";
+      break;
+
+    case "ios-toggle-menu":
+      STATE.iosMenu = !STATE.iosMenu;
+      break;
+    case "ios-close-pop":
+      STATE.iosMenu = false;
+      break;
+    case "ios-open-rd":
+      STATE.iosMenu = false;
+      if (!e.ready) { STATE.iosAuthModal = "perm"; break; }
+      STATE.iosAuthModal = "auth";
+      break;
+    case "ios-confirm-auth":
+      STATE.iosAuthModal = null;
+      STATE.iosRdOpen = true;
+      break;
+    case "ios-grant-demo":
+      e.ready = true;
+      STATE.iosAuthModal = null;
+      STATE.iosRdOpen = true;
+      break;
+    case "ios-cancel-modal":
+      STATE.iosAuthModal = null;
+      break;
+    case "ios-close-rd":
+      STATE.iosRdOpen = false;
+      break;
+    case "ios-toggle-mode":
+      STATE.iosTrackpad = !STATE.iosTrackpad;
+      break;
+
+    case "approve-oauth":
+      STATE.oauthApproved = true;
+      break;
+    case "reset-oauth":
+      STATE.oauthApproved = false;
+      break;
+  }
+  renderAll();
+});
+
+renderAll();
+</script>
+</body>
+</html>

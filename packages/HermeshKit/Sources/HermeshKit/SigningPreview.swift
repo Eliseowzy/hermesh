@@ -462,6 +462,15 @@ public enum SigningPreview {
                        why: String(localized: "Once approved, tasks’ worktrees idle for 7 days with no local changes are deleted there; their branches stay.", bundle: .hermeshKit))
                 : Card(type: type, title: String(localized: "Stop releasing idle worktrees on \(target)", bundle: .hermeshKit), who: who, lines: [],
                        why: String(localized: "Once approved, worktrees stay until released by hand.", bundle: .hermeshKit))
+        case .setScreenPolicy(let p):
+            return p.enabled
+                ? Card(type: type, title: String(localized: "Turn on Remote Desktop for \(target)", bundle: .hermeshKit), who: who, lines: [],
+                       why: String(localized: "Your trusted devices can see and operate its screen.", bundle: .hermeshKit))
+                : Card(type: type, title: String(localized: "Turn off Remote Desktop for \(target)", bundle: .hermeshKit), who: who, lines: [],
+                       why: String(localized: "No device can see or operate its screen until you turn it on again.", bundle: .hermeshKit))
+        case .openScreen:
+            return Card(type: type, title: String(localized: "Control \(target) with Remote Desktop", bundle: .hermeshKit), who: who, lines: [],
+                        why: String(localized: "Opens a live view of its screen on this computer and lets you operate it.", bundle: .hermeshKit))
         case .setName(let n):
             return Card(type: type, title: String(localized: "Rename \(target) to “\(n.name)”", bundle: .hermeshKit), who: who, lines: [],
                         why: String(localized: "The machine takes the new name; its projects and access stay the same.", bundle: .hermeshKit))

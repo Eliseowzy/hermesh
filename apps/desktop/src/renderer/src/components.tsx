@@ -104,25 +104,40 @@ export function AgentName({ agent, full }: { agent: string; full?: boolean }) {
   );
 }
 
-export type MenuEntry = { id: string; label: string; run: () => void };
+export type MenuEntry = { id: string; label: string; icon?: string; disabled?: boolean; danger?: boolean; title?: string; run: () => void };
 
 /**
  * A menu drawn over the page (opaque), under the element it opened from and
- * aligned to its left edge (above it when there is no room below). Arrows
- * move, Esc or a press outside closes; opened by the keyboard, its first
+ * aligned to its left or right edge (above it when there is no room below).
+ * Arrows move, Esc or a press outside closes; opened by the keyboard, its first
  * item has the focus. It is drawn on the page itself: inside a card with a
  * backdrop filter, fixed would place it by the card.
  */
-export function PopMenu({ label, items, anchor, keyboard, onClose }: { label: string; items: MenuEntry[]; anchor: HTMLElement; keyboard: boolean; onClose: () => void }) {
+export function PopMenu({
+  label,
+  items,
+  anchor,
+  keyboard,
+  align = "left",
+  onClose,
+}: {
+  label: string;
+  items: (MenuEntry | null)[];
+  anchor: HTMLElement;
+  keyboard: boolean;
+  align?: "left" | "right";
+  onClose: () => void;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: -9999, top: 0 });
   useLayoutEffect(() => {
     const el = ref.current!;
     const r = anchor.getBoundingClientRect();
     const top = r.bottom + 4 + el.offsetHeight > innerHeight - 8 ? r.top - 4 - el.offsetHeight : r.bottom + 4;
-    setPos({ left: Math.max(8, Math.min(r.left, innerWidth - 8 - el.offsetWidth)), top });
-    (keyboard ? el.querySelector<HTMLElement>("[role=menuitem]") : el)?.focus();
-  }, [anchor, keyboard]);
+    const rawLeft = align === "right" ? r.right - el.offsetWidth : r.left;
+    setPos({ left: Math.max(8, Math.min(rawLeft, innerWidth - 8 - el.offsetWidth)), top });
+    (keyboard ? el.querySelector<HTMLElement>("[role=menuitem]:not(:disabled)") : el)?.focus();
+  }, [anchor, keyboard, align]);
   useEffect(() => {
     // Its own anchor toggles it (on click), so a press there isn't outside.
     const outside = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && !anchor.contains(e.target as Node) && onClose();
@@ -135,7 +150,7 @@ export function PopMenu({ label, items, anchor, keyboard, onClose }: { label: st
   }, [anchor, onClose]);
   const onKeyDown = (e: ReactKeyboardEvent) => {
     e.stopPropagation();
-    const all = [...(ref.current?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? [])];
+    const all = [...(ref.current?.querySelectorAll<HTMLElement>("[role=menuitem]:not(:disabled)") ?? [])];
     const i = all.indexOf(document.activeElement as HTMLElement);
     const go = { ArrowDown: (i + 1) % all.length, ArrowUp: i <= 0 ? all.length - 1 : i - 1 }[e.key];
     if (go !== undefined) {
@@ -149,11 +164,25 @@ export function PopMenu({ label, items, anchor, keyboard, onClose }: { label: st
   };
   return createPortal(
     <div className="vmenu" role="menu" aria-label={label} tabIndex={-1} ref={ref} style={pos} onKeyDown={onKeyDown}>
-      {items.map((it) => (
-        <button key={it.id} className="mi" role="menuitem" tabIndex={-1} onMouseMove={(e) => e.currentTarget.focus()} onClick={() => (onClose(), it.run())}>
-          {it.label}
-        </button>
-      ))}
+      {items.map((it, idx) =>
+        it ? (
+          <button
+            key={it.id}
+            className={`mi ${it.danger ? "danger" : ""}`}
+            role="menuitem"
+            tabIndex={-1}
+            disabled={it.disabled}
+            title={it.title}
+            onMouseMove={(e) => e.currentTarget.focus()}
+            onClick={() => (onClose(), it.run())}
+          >
+            {it.icon && <Icon name={it.icon} />}
+            <span>{it.label}</span>
+          </button>
+        ) : (
+          <div key={`sep-${idx}`} className="msep" role="separator" />
+        ),
+      )}
     </div>,
     document.body,
   );

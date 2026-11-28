@@ -192,3 +192,9 @@
 "Disable automatic updates for %@ on %@" = "关闭 %1$@ 的自动更新（%2$@）";
 "Cancel maintenance of %@ on %@" = "取消 %1$@ 的维护任务（%2$@）";
 "Hermesh runs this operation as the machine’s user." = "Hermesh 将以目标环境上的用户身份执行此操作。";
+"Turn on Remote Desktop for %@" = "开启%@的远程桌面";
+"Your trusted devices can see and operate its screen." = "你的可信设备可以查看并操作它的屏幕。";
+"Turn off Remote Desktop for %@" = "关闭%@的远程桌面";
+"No device can see or operate its screen until you turn it on again." = "重新开启前，任何设备都不能查看或操作它的屏幕。";
+"Control %@ with Remote Desktop" = "通过远程桌面控制%@";
+"Opens a live view of its screen on this computer and lets you operate it." = "在这台电脑上打开它的实时画面并进行操作。";

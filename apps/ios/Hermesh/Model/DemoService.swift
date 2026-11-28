@@ -216,6 +216,11 @@ final class DemoService {
             $0.machineID = id; $0.machineName = name; $0.online = true; $0.version = "Demo"
             $0.status = .with {
                 $0.name = name; $0.platform = platform; $0.maxSessions = 4
+                $0.screen = .with {
+                    $0.available = true
+                    $0.way = platform.hasPrefix("darwin") ? "darwin" : "x11"
+                    $0.canControl = true
+                }
                 $0.agents = ["claude", "codex"].map { name in .with {
                     $0.name = name; $0.available = true; $0.loggedIn = true; $0.version = "Demo"
                     $0.models = [.with { $0.id = "demo-model"; $0.name = "Demo Model"; $0.efforts = ["low", "high"] }]
@@ -1083,6 +1088,13 @@ final class DemoService {
                 }
             })
         case "SetWorkspacePolicy": autoRelease[string("machineId")] = r["autoRelease"] as? Bool ?? false
+        case "SetScreenPolicy":
+            let request = try Hermesh_Local_V1_SetScreenPolicyRequest(jsonUTF8Data: data, options: dec)
+            if let i = world.machines.firstIndex(where: { $0.machineID == request.machineID }) {
+                world.machines[i].status.screen.off = !request.enabled
+                world.machines[i].status.screen.available = request.enabled
+                publish()
+            }
         case "RemoveProject": world.projects.removeAll { $0.machineID == string("machineId") && $0.projectID == string("projectId") }; publish()
         case "ListMachineRepos": return try object(["repos": [["path": "~/Projects/hello-world", "branch": "main"], ["path": "~/Projects/playground", "branch": "main"]]])
         case "ListMachineFolders":

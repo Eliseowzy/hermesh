@@ -11,6 +11,8 @@ import { Avatar, BotAvatar } from "./Avatar";
 import { useHer } from "./context";
 import { reachable } from "./environments";
 import { menuKeys } from "./menus";
+import { openRemoteDesktop } from "../screen/ScreenPanel";
+import { canShowRemoteDesktopInMenu } from "../screenModel";
 import { TagWords, TeamPanel, useTeam } from "../team";
 import { useNow, useStore } from "../store";
 
@@ -147,16 +149,25 @@ function MoreMenu({ task }: { task?: Session }) {
   const her = useHer();
   const menu = useMenu("right");
   const m = her.machine;
+  const canRemote = canShowRemoteDesktopInMenu(m, Boolean(st.status?.initialized) && !st.status?.machineOnly);
   const archived = task?.status === SessionStatus.ARCHIVED;
   const archivable = task ? archived || canArchive(st, task) : false;
   const waits = task ? !archived && isArchivable(task) && !canArchive(st, task) : false;
   return (
     <>
-      <button ref={menu.btn} className={`tb ${menu.open ? "on" : ""}`} title={t("her:page.more")} aria-label={t("her:page.more")} aria-haspopup="menu" aria-expanded={!!menu.open} onClick={menu.toggle}>
+      <button ref={menu.btn} className={`tb ${menu.open ? "on" : ""}`} title={t("her:page.more")} aria-label={t("her:page.more")} aria-haspopup="menu" aria-expanded={!!menu.open} data-testid="her-more-btn" onClick={menu.toggle}>
         <Icon name="more" />
       </button>
       {menu.open && (
         <div {...menu.props(t("her:page.more"))}>
+          {canRemote && (
+            <>
+              <Item icon="display" onClick={() => (menu.close(), openRemoteDesktop(st, m.machineId))}>
+                {t("common:sessionMenu.remoteDesktop")}
+              </Item>
+              <div className="msep" role="separator" />
+            </>
+          )}
           {task && (
             <>
               {!archived && (

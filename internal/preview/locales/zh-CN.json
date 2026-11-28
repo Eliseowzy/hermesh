@@ -126,5 +126,11 @@
   "Limit what threads may do on %s": "限制%s上会话的权限",
   "At most: %s": "最多：%s",
   "Whoever starts them, its threads ask before anything beyond this.": "无论谁发起，超出这个范围的操作都要先问。",
-  "an unknown permission mode": "未知的权限模式"
+  "an unknown permission mode": "未知的权限模式",
+  "Turn on Remote Desktop for %s": "开启%s的远程桌面",
+  "Your trusted devices can see and operate its screen.": "你的可信设备可以查看并操作它的屏幕。",
+  "Turn off Remote Desktop for %s": "关闭%s的远程桌面",
+  "No device can see or operate its screen until you turn it on again.": "重新开启前，任何设备都不能查看或操作它的屏幕。",
+  "Control %s with Remote Desktop": "通过远程桌面控制%s",
+  "Opens a live view of its screen on this computer and lets you operate it.": "在这台电脑上打开它的实时画面并进行操作。"
 }

@@ -453,3 +453,17 @@ func (n *Machine) DemoteToLocal() (string, error) {
 
 // StopScreen ends the Computer Control session under way, if any.
 func (l *Local) StopScreen() { l.n.screen.Stop() }
+
+// RefreshScreen clears cached desktop permission state on this machine.
+func (l *Local) RefreshScreen() {
+	l.n.screen.Refresh()
+	l.n.kickStatus()
+}
+
+// PromptScreenPermission prompts the OS on this machine to register hermeshd
+// for a desktop permission ("screen" or "accessibility").
+func (l *Local) PromptScreenPermission(ctx context.Context, kind string) error {
+	err := l.n.screen.PromptPermission(ctx, kind)
+	l.n.kickStatus()
+	return err
+}

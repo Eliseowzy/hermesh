@@ -674,13 +674,15 @@ public nonisolated struct Hermesh_Machine_V1_MachineStatus: @unchecked Sendable 
 }
 
 /// ScreenStatus is whether the owner's devices can see and operate this
-/// machine's screen (hermesh.screen.v1.ScreenService).
+/// machine's screen (hermesh.screen.v1.ScreenService). Nil on a machine
+/// without the screen helper or with no desktop (such as a headless server).
 public nonisolated struct Hermesh_Machine_V1_ScreenStatus: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  /// The machine is a Mac and has the helper that captures its screen.
+  /// The machine can open a screen session now (it has a desktop and is not
+  /// turned off).
   public var available: Bool = false
 
   /// The device in control now, as it named itself; empty when none is.
@@ -689,6 +691,22 @@ public nonisolated struct Hermesh_Machine_V1_ScreenStatus: Sendable {
   /// The machine takes a viewer's candidates after its offer
   /// (ScreenService.Candidates): the offer need not wait for them.
   public var candidatesLater: Bool = false
+
+  /// Remote Desktop is turned off on this machine (SetScreenPolicy or
+  /// `hermeshd screen off`).
+  public var off: Bool = false
+
+  /// How the helper reaches the desktop ("darwin", "x11", "gnome", "portal",
+  /// "wlroots", "test").
+  public var way: String = String()
+
+  /// Why the picture cannot come yet ("screen_recording", "locked",
+  /// "consent"), or empty.
+  public var error: String = String()
+
+  /// Whether the helper can post keyboard and mouse input (Accessibility on
+  /// macOS).
+  public var canControl: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -2385,7 +2403,7 @@ nonisolated extension Hermesh_Machine_V1_MachineStatus: SwiftProtobuf.Message, S
 
 nonisolated extension Hermesh_Machine_V1_ScreenStatus: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ScreenStatus"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}available\0\u{1}viewer\0\u{3}candidates_later\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}available\0\u{1}viewer\0\u{3}candidates_later\0\u{1}off\0\u{1}way\0\u{1}error\0\u{3}can_control\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2396,6 +2414,10 @@ nonisolated extension Hermesh_Machine_V1_ScreenStatus: SwiftProtobuf.Message, Sw
       case 1: try { try decoder.decodeSingularBoolField(value: &self.available) }()
       case 2: try { try decoder.decodeSingularStringField(value: &self.viewer) }()
       case 3: try { try decoder.decodeSingularBoolField(value: &self.candidatesLater) }()
+      case 4: try { try decoder.decodeSingularBoolField(value: &self.off) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.way) }()
+      case 6: try { try decoder.decodeSingularStringField(value: &self.error) }()
+      case 7: try { try decoder.decodeSingularBoolField(value: &self.canControl) }()
       default: break
       }
     }
@@ -2411,6 +2433,18 @@ nonisolated extension Hermesh_Machine_V1_ScreenStatus: SwiftProtobuf.Message, Sw
     if self.candidatesLater != false {
       try visitor.visitSingularBoolField(value: self.candidatesLater, fieldNumber: 3)
     }
+    if self.off != false {
+      try visitor.visitSingularBoolField(value: self.off, fieldNumber: 4)
+    }
+    if !self.way.isEmpty {
+      try visitor.visitSingularStringField(value: self.way, fieldNumber: 5)
+    }
+    if !self.error.isEmpty {
+      try visitor.visitSingularStringField(value: self.error, fieldNumber: 6)
+    }
+    if self.canControl != false {
+      try visitor.visitSingularBoolField(value: self.canControl, fieldNumber: 7)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -2418,6 +2452,10 @@ nonisolated extension Hermesh_Machine_V1_ScreenStatus: SwiftProtobuf.Message, Sw
     if lhs.available != rhs.available {return false}
     if lhs.viewer != rhs.viewer {return false}
     if lhs.candidatesLater != rhs.candidatesLater {return false}
+    if lhs.off != rhs.off {return false}
+    if lhs.way != rhs.way {return false}
+    if lhs.error != rhs.error {return false}
+    if lhs.canControl != rhs.canControl {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

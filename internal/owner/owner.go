@@ -2829,7 +2829,8 @@ func (o *Owner) admin(ctx context.Context, machineID string, build func(*identit
 	req := &machinev1.ApplyAdminCommandRequest{}
 	switch cmd.Command.(type) {
 	case *identityv1.AdminCommand_AddProject, *identityv1.AdminCommand_RemoveProject, *identityv1.AdminCommand_SetPaused, *identityv1.AdminCommand_SetName,
-		*identityv1.AdminCommand_SetAgentDefaults, *identityv1.AdminCommand_CreateFolder, *identityv1.AdminCommand_SetMaxRuntimeMode, *identityv1.AdminCommand_SetWorkspacePolicy:
+		*identityv1.AdminCommand_SetAgentDefaults, *identityv1.AdminCommand_CreateFolder, *identityv1.AdminCommand_SetMaxRuntimeMode, *identityv1.AdminCommand_SetWorkspacePolicy,
+		*identityv1.AdminCommand_SetScreenPolicy:
 		if l := o.local(); l != nil && l.MachineID() == machineID {
 			return l.ApplySettings(ctx, build) // this device's own machine, in process
 		}
@@ -2955,6 +2956,14 @@ func (o *Owner) ReleaseMachineWorkspaces(ctx context.Context, machineID string, 
 func (o *Owner) SetWorkspacePolicy(ctx context.Context, machineID string, autoRelease bool) error {
 	_, err := o.admin(ctx, machineID, func(c *identityv1.AdminCommand) {
 		c.Command = &identityv1.AdminCommand_SetWorkspacePolicy{SetWorkspacePolicy: &identityv1.SetWorkspacePolicy{AutoRelease: autoRelease}}
+	})
+	return err
+}
+
+// SetScreenPolicy turns Remote Desktop on or off for a machine: a setting.
+func (o *Owner) SetScreenPolicy(ctx context.Context, machineID string, enabled bool) error {
+	_, err := o.admin(ctx, machineID, func(c *identityv1.AdminCommand) {
+		c.Command = &identityv1.AdminCommand_SetScreenPolicy{SetScreenPolicy: &identityv1.SetScreenPolicy{Enabled: enabled}}
 	})
 	return err
 }

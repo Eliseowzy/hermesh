@@ -799,6 +799,14 @@ private struct SessionMore: View {
     let backgroundTasks: SessionBar.BackgroundTasks?
 
     var body: some View {
+        let machine = model.machines.first { $0.machineID == session.machineID }
+        if let machine, machine.canShowRemoteDesktopInMenu {
+            Button("Remote Desktop", systemImage: "display") {
+                model.openRemoteDesktop(machine)
+            }
+            .accessibilityIdentifier("session-remote-desktop")
+            Divider()
+        }
         // The session's folder (docs/session-files.md §4, §15): a level at a time on a narrow screen; on a wide one,
         // pulls up the bottom tree drawer over an open file tab or starts 项目文件 in the side panel.
         Button("Project Files", systemImage: "folder") {

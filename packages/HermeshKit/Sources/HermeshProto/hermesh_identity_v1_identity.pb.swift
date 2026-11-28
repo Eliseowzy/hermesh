@@ -845,6 +845,22 @@ public nonisolated struct Hermesh_Identity_V1_AdminCommand: Sendable {
     set {command = .maintainProvider(newValue)}
   }
 
+  public var setScreenPolicy: Hermesh_Identity_V1_SetScreenPolicy {
+    get {
+      if case .setScreenPolicy(let v)? = command {return v}
+      return Hermesh_Identity_V1_SetScreenPolicy()
+    }
+    set {command = .setScreenPolicy(newValue)}
+  }
+
+  public var openScreen: Hermesh_Identity_V1_OpenScreen {
+    get {
+      if case .openScreen(let v)? = command {return v}
+      return Hermesh_Identity_V1_OpenScreen()
+    }
+    set {command = .openScreen(newValue)}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public nonisolated enum OneOf_Command: Equatable, Sendable {
@@ -860,6 +876,8 @@ public nonisolated struct Hermesh_Identity_V1_AdminCommand: Sendable {
     case setMaxRuntimeMode(Hermesh_Identity_V1_SetMaxRuntimeMode)
     case setWorkspacePolicy(Hermesh_Identity_V1_SetWorkspacePolicy)
     case maintainProvider(Hermesh_Identity_V1_MaintainProvider)
+    case setScreenPolicy(Hermesh_Identity_V1_SetScreenPolicy)
+    case openScreen(Hermesh_Identity_V1_OpenScreen)
 
   }
 
@@ -966,6 +984,32 @@ public nonisolated struct Hermesh_Identity_V1_SetWorkspacePolicy: Sendable {
   // methods supported on all messages.
 
   public var autoRelease: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// SetScreenPolicy is a setting: whether the owner's devices may see and
+/// operate this machine's screen.
+public nonisolated struct Hermesh_Identity_V1_SetScreenPolicy: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var enabled: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// OpenScreen is signed locally on a trusted computer to confirm the owner is
+/// opening a Remote Desktop session to target_machine_id.
+public nonisolated struct Hermesh_Identity_V1_OpenScreen: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -2119,7 +2163,7 @@ nonisolated extension Hermesh_Identity_V1_EraseAck: SwiftProtobuf.Message, Swift
 
 nonisolated extension Hermesh_Identity_V1_AdminCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".AdminCommand"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}owner_id\0\u{3}command_id\0\u{3}target_machine_id\0\u{3}expires_at\0\u{4}\u{6}add_project\0\u{3}remove_project\0\u{4}\u{2}set_paused\0\u{3}set_name\0\u{3}set_agent_defaults\0\u{3}set_her\0\u{3}set_her_assistant_mode\0\u{3}set_her_command_connector\0\u{3}create_folder\0\u{3}set_max_runtime_mode\0\u{3}set_workspace_policy\0\u{3}maintain_provider\0\u{b}rename_machine\0\u{c}\u{c}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}owner_id\0\u{3}command_id\0\u{3}target_machine_id\0\u{3}expires_at\0\u{4}\u{6}add_project\0\u{3}remove_project\0\u{4}\u{2}set_paused\0\u{3}set_name\0\u{3}set_agent_defaults\0\u{3}set_her\0\u{3}set_her_assistant_mode\0\u{3}set_her_command_connector\0\u{3}create_folder\0\u{3}set_max_runtime_mode\0\u{3}set_workspace_policy\0\u{3}maintain_provider\0\u{3}set_screen_policy\0\u{3}open_screen\0\u{b}rename_machine\0\u{c}\u{c}\u{1}")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2287,6 +2331,32 @@ nonisolated extension Hermesh_Identity_V1_AdminCommand: SwiftProtobuf.Message, S
           self.command = .maintainProvider(v)
         }
       }()
+      case 23: try {
+        var v: Hermesh_Identity_V1_SetScreenPolicy?
+        var hadOneofValue = false
+        if let current = self.command {
+          hadOneofValue = true
+          if case .setScreenPolicy(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.command = .setScreenPolicy(v)
+        }
+      }()
+      case 24: try {
+        var v: Hermesh_Identity_V1_OpenScreen?
+        var hadOneofValue = false
+        if let current = self.command {
+          hadOneofValue = true
+          if case .openScreen(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.command = .openScreen(v)
+        }
+      }()
       default: break
       }
     }
@@ -2357,6 +2427,14 @@ nonisolated extension Hermesh_Identity_V1_AdminCommand: SwiftProtobuf.Message, S
     case .maintainProvider?: try {
       guard case .maintainProvider(let v)? = self.command else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 22)
+    }()
+    case .setScreenPolicy?: try {
+      guard case .setScreenPolicy(let v)? = self.command else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 23)
+    }()
+    case .openScreen?: try {
+      guard case .openScreen(let v)? = self.command else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 24)
     }()
     case nil: break
     }
@@ -2594,6 +2672,55 @@ nonisolated extension Hermesh_Identity_V1_SetWorkspacePolicy: SwiftProtobuf.Mess
 
   public static func ==(lhs: Hermesh_Identity_V1_SetWorkspacePolicy, rhs: Hermesh_Identity_V1_SetWorkspacePolicy) -> Bool {
     if lhs.autoRelease != rhs.autoRelease {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Identity_V1_SetScreenPolicy: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SetScreenPolicy"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}enabled\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBoolField(value: &self.enabled) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.enabled != false {
+      try visitor.visitSingularBoolField(value: self.enabled, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Identity_V1_SetScreenPolicy, rhs: Hermesh_Identity_V1_SetScreenPolicy) -> Bool {
+    if lhs.enabled != rhs.enabled {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Identity_V1_OpenScreen: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".OpenScreen"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Identity_V1_OpenScreen, rhs: Hermesh_Identity_V1_OpenScreen) -> Bool {
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

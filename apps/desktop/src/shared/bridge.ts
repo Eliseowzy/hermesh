@@ -21,7 +21,15 @@ export type Command =
   | `open:${string}` | `pairing:${string}`
   | `searchGrant:${string}` | `searchMachine:${string}` | "undo" | "upgrade"
   /** The Her entry at an environment: `her:<machine id>` (a notification's). */
-  | `her:${string}`;
+  | `her:${string}`
+  /** Opens Remote Desktop for an environment in the main window: `screen:<machine id>`. */
+  | `screen:${string}`;
+
+export type ScreenStreamEvent =
+  | { sessionKey: string; kind: "video"; key: boolean; data: Uint8Array }
+  | { sessionKey: string; kind: "state"; data: Uint8Array }
+  | { sessionKey: string; kind: "status"; data: string }
+  | { sessionKey: string; kind: "closed"; reason: string };
 
 /**
  * What the menu bar panel shows (main/tray.ts): whether this Mac reaches the
@@ -90,6 +98,18 @@ export type Bridge = {
   macos: number;
   /** Opens the pane of System Settings where the owner allows a computer use permission (main/computer.ts). */
   openComputerPermission(kind: ComputerPermission): void;
+  /** Opens Remote Desktop for an environment in the main window (from Settings). */
+  openRemoteDesktop(machineId: string): void;
+  /** Opens or focuses a standalone Remote Desktop window (#screen/<machineId>). */
+  openScreenWindow(machineId: string, title: string): void;
+  /** Starts a Remote Desktop stream after confirming OpenScreen in the signer. */
+  startScreenStream(machineId: string, viewerName: string): Promise<string>;
+  /** Sends an input/move/keyframe frame on an active Remote Desktop stream. */
+  sendScreenMessage(sessionKey: string, kind: number, payload: Uint8Array): void;
+  /** Ends an active Remote Desktop stream. */
+  stopScreenStream(sessionKey: string): void;
+  /** Receives frames and status updates from active Remote Desktop streams in this window. */
+  onScreenStream(cb: (ev: ScreenStreamEvent) => void): () => void;
   /** The settings window, on a tab ("grants"), optionally with an item in it selected ("env/<machine id>", "grants/<grant id>"; settingsRoute.ts). */
   openSettings(tab?: string): void;
   /** In the settings window: another tab was asked for while it is open ("grants", "env/<id>"). */

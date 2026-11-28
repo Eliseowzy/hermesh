@@ -43,7 +43,11 @@ func screenEnv(t *testing.T) (env []string, inputLog string) {
 	if os.Getenv("HERMESH_SCREEN_REAL") != "" {
 		return env, ""
 	}
-	dir := t.TempDir()
+	dir, err := os.MkdirTemp(shortTemp, "hmscr-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
 	inputLog = filepath.Join(dir, "screen-input.jsonl")
 	clipboard := filepath.Join(dir, "screen-clipboard.txt")
 	return append(env, "HERMESH_SCREEN_ARGS=--test-source --input-log "+inputLog+" --test-clipboard "+clipboard), inputLog

@@ -17,8 +17,29 @@ while let a = args.next() {
     switch a {
     case "--status":
         // As hermeshd's child, this answers for hermeshd: macOS holds it responsible.
-        let status: [String: Bool] = ["screen_recording": CGPreflightScreenCaptureAccess(), "accessibility": Input.canControl]
+        let rec = CGPreflightScreenCaptureAccess()
+        let acc = Input.canControl
+        let status: [String: Any] = [
+            "available": true,
+            "way": "darwin",
+            "error": rec ? "" : "screen_recording",
+            "detail": "",
+            "can_control": acc,
+            "screen_recording": rec,
+            "accessibility": acc,
+        ]
         FileHandle.standardOutput.write(try! JSONSerialization.data(withJSONObject: status))
+        exit(0)
+    case "--prompt":
+        switch args.next() {
+        case "screen":
+            _ = CGRequestScreenCaptureAccess()
+        case "accessibility":
+            _ = CGRequestPostEventAccess()
+        default:
+            FileHandle.standardError.write(Data("hermesh-screen: --prompt expects screen or accessibility\n".utf8))
+            exit(2)
+        }
         exit(0)
     case "--test-source": testSource = true
     case "--input-log": inputLog = args.next()

@@ -34,6 +34,7 @@ export type Fixture = {
    */
   beforeHer?: string;
   beforeHerDaemon?: string;
+  screenLog?: string;
 };
 
 /** Loaded first in every launch: the app's windows open without taking focus. */

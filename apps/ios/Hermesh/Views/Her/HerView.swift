@@ -91,6 +91,15 @@ private struct HerPage: View {
             if sideBars && !menuCoversPage {
                 MenuToolbarItem()
                 if chat.bot != nil { ToolbarItem(placement: .topBarTrailing) { HerProgressButton(marks: herProgressMarks(chat), inBar: true) } }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        herMoreMenuItems
+                    } label: {
+                        Image(systemName: "ellipsis")
+                    }
+                    .accessibilityLabel("More")
+                    .accessibilityIdentifier("her-more")
+                }
             }
         }
         .safeAreaBar(edge: .top) { header(chat, state: state) }
@@ -118,6 +127,16 @@ private struct HerPage: View {
                 Spacer()
                 // Progress, looked at often: a button of its own, not a card of her page (docs/her-team.md §15).
                 if chat.bot != nil, !sideBars { HerProgressButton(marks: herProgressMarks(chat)) }
+                if !sideBars {
+                    Menu {
+                        herMoreMenuItems
+                    } label: {
+                        BarIcon(systemImage: "ellipsis")
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("More")
+                    .accessibilityIdentifier("her-more")
+                }
             }
             VStack(spacing: -16) {
                 avatar(chat, size: 72).zIndex(1)
@@ -179,6 +198,36 @@ private struct HerPage: View {
     private func showTeam(_ on: Bool) {
         if on { hideKeyboard() }
         withAnimation(still ? .easeOut(duration: 0.15) : .snappy(duration: 0.36, extraBounce: 0.08)) { team = on }
+    }
+
+    @ViewBuilder private var herMoreMenuItems: some View {
+        let envs = herEnvironments(model.machines)
+        if machine.canShowRemoteDesktopInMenu {
+            Button("Remote Desktop", systemImage: "display") {
+                model.openRemoteDesktop(machine)
+            }
+            .accessibilityIdentifier("her-more-remote-desktop")
+            Divider()
+        }
+        if envs.count > 1 {
+            Section("Environment") {
+                ForEach(envs, id: \.machineID) { e in
+                    Button {
+                        model.her.machine = e.machineID
+                    } label: {
+                        Label {
+                            Text(e.machineName)
+                        } icon: {
+                            if e.machineID == machine.machineID { Image(systemName: "checkmark") }
+                        }
+                    }
+                }
+            }
+        }
+        Button("Her’s Settings", systemImage: "gearshape") {
+            model.path.append(.herSettings)
+        }
+        .accessibilityIdentifier("her-more-settings")
     }
 }
 
@@ -612,6 +661,13 @@ struct HerConversationPage: View {
     }
 
     @ViewBuilder private func moreItems(session: Session, machine: HerMachine) -> some View {
+        if machine.canShowRemoteDesktopInMenu {
+            Button("Remote Desktop", systemImage: "display") {
+                model.openRemoteDesktop(machine)
+            }
+            .accessibilityIdentifier("session-remote-desktop")
+            Divider()
+        }
         Button("Copy Session ID", systemImage: "doc.on.doc") {
             UIPasteboard.general.string = session.sessionID
             model.show(String(localized: "Copied the session ID"))

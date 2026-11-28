@@ -1298,18 +1298,32 @@ func (x *MachineStatus) GetProviderOperations() []*ProviderOperation {
 }
 
 // ScreenStatus is whether the owner's devices can see and operate this
-// machine's screen (hermesh.screen.v1.ScreenService).
+// machine's screen (hermesh.screen.v1.ScreenService). Nil on a machine
+// without the screen helper or with no desktop (such as a headless server).
 type ScreenStatus struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The machine is a Mac and has the helper that captures its screen.
+	// The machine can open a screen session now (it has a desktop and is not
+	// turned off).
 	Available bool `protobuf:"varint,1,opt,name=available,proto3" json:"available,omitempty"`
 	// The device in control now, as it named itself; empty when none is.
 	Viewer string `protobuf:"bytes,2,opt,name=viewer,proto3" json:"viewer,omitempty"`
 	// The machine takes a viewer's candidates after its offer
 	// (ScreenService.Candidates): the offer need not wait for them.
 	CandidatesLater bool `protobuf:"varint,3,opt,name=candidates_later,json=candidatesLater,proto3" json:"candidates_later,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Remote Desktop is turned off on this machine (SetScreenPolicy or
+	// `hermeshd screen off`).
+	Off bool `protobuf:"varint,4,opt,name=off,proto3" json:"off,omitempty"`
+	// How the helper reaches the desktop ("darwin", "x11", "gnome", "portal",
+	// "wlroots", "test").
+	Way string `protobuf:"bytes,5,opt,name=way,proto3" json:"way,omitempty"`
+	// Why the picture cannot come yet ("screen_recording", "locked",
+	// "consent"), or empty.
+	Error string `protobuf:"bytes,6,opt,name=error,proto3" json:"error,omitempty"`
+	// Whether the helper can post keyboard and mouse input (Accessibility on
+	// macOS).
+	CanControl    bool `protobuf:"varint,7,opt,name=can_control,json=canControl,proto3" json:"can_control,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ScreenStatus) Reset() {
@@ -1359,6 +1373,34 @@ func (x *ScreenStatus) GetViewer() string {
 func (x *ScreenStatus) GetCandidatesLater() bool {
 	if x != nil {
 		return x.CandidatesLater
+	}
+	return false
+}
+
+func (x *ScreenStatus) GetOff() bool {
+	if x != nil {
+		return x.Off
+	}
+	return false
+}
+
+func (x *ScreenStatus) GetWay() string {
+	if x != nil {
+		return x.Way
+	}
+	return ""
+}
+
+func (x *ScreenStatus) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *ScreenStatus) GetCanControl() bool {
+	if x != nil {
+		return x.CanControl
 	}
 	return false
 }
@@ -3889,11 +3931,16 @@ const file_hermesh_machine_v1_machine_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\rR\x05value:\x028\x01J\x04\b\b\x10\tJ\x04\b\n" +
 	"\x10\vJ\x04\b\v\x10\fJ\x04\b\x12\x10\x13R\x04hostR\x0fagent_processesR\n" +
-	"started_atR\athreads\"o\n" +
+	"started_atR\athreads\"\xca\x01\n" +
 	"\fScreenStatus\x12\x1c\n" +
 	"\tavailable\x18\x01 \x01(\bR\tavailable\x12\x16\n" +
 	"\x06viewer\x18\x02 \x01(\tR\x06viewer\x12)\n" +
-	"\x10candidates_later\x18\x03 \x01(\bR\x0fcandidatesLater\"\xef\x02\n" +
+	"\x10candidates_later\x18\x03 \x01(\bR\x0fcandidatesLater\x12\x10\n" +
+	"\x03off\x18\x04 \x01(\bR\x03off\x12\x10\n" +
+	"\x03way\x18\x05 \x01(\tR\x03way\x12\x14\n" +
+	"\x05error\x18\x06 \x01(\tR\x05error\x12\x1f\n" +
+	"\vcan_control\x18\a \x01(\bR\n" +
+	"canControl\"\xef\x02\n" +
 	"\tHerStatus\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12\x18\n" +
 	"\arunning\x18\x02 \x01(\bR\arunning\x12\x18\n" +

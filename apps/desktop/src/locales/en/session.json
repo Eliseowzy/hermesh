@@ -96,6 +96,7 @@
     "title": "Environment",
     "startedBy": "Started by <b>{{grant}}</b>",
     "runBy": "Run by <b>{{agent}}</b>",
+    "remoteDesktop": "Remote Desktop",
     "machineSettings": "Environment Settings",
     "projectMenu": "Project",
     "branchMenu": "Branch",

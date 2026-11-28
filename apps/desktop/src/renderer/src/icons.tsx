@@ -41,6 +41,7 @@ const paths: Record<string, string> = {
   info: "<circle cx=\"8\" cy=\"8\" r=\"6\"/><path d=\"M8 7.3v3.9M8 5v.1\"/>",
   alert: "<circle cx=\"8\" cy=\"8\" r=\"6\"/><path d=\"M8 4.9v3.9M8 11v.1\"/>",
   laptop: "<rect x=\"3\" y=\"3.3\" width=\"10\" height=\"7\" rx=\"1.2\"/><path d=\"M1.4 12.7h13.2\"/>",
+  display: "<rect x=\"1.8\" y=\"2.6\" width=\"12.4\" height=\"8.4\" rx=\"1.5\"/><path d=\"M5.4 13.6h5.2M8 11v2.6\"/>",
   phone: "<rect x=\"4.6\" y=\"1.8\" width=\"6.8\" height=\"12.4\" rx=\"1.7\"/><path d=\"M7.2 12h1.6\"/>",
   robot: "<rect x=\"3.2\" y=\"5.2\" width=\"9.6\" height=\"7.6\" rx=\"2\"/><path d=\"M8 5.2V2.6M6.3 9h.1M9.6 9h.1M1.6 8.4v1.6M14.4 8.4v1.6\"/>",
   card: "<rect x=\"2.4\" y=\"3.3\" width=\"11.2\" height=\"9.4\" rx=\"1.4\"/><path d=\"M2.4 6.6h11.2M5 10h2.2\"/>",

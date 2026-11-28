@@ -378,6 +378,13 @@ func admin(c *identityv1.AdminCommand, h Hints, typ string, w words) (Card, erro
 			return Card{Title: w.f("Release idle worktrees on %s automatically", target), Why: w.f("Tasks’ worktrees idle for 7 days with no local changes are deleted there; their branches stay.")}, nil
 		}
 		return Card{Title: w.f("Stop releasing idle worktrees on %s", target), Why: w.f("Worktrees stay until released by hand.")}, nil
+	case *identityv1.AdminCommand_SetScreenPolicy:
+		if x.SetScreenPolicy.Enabled {
+			return Card{Title: w.f("Turn on Remote Desktop for %s", target), Why: w.f("Your trusted devices can see and operate its screen.")}, nil
+		}
+		return Card{Title: w.f("Turn off Remote Desktop for %s", target), Why: w.f("No device can see or operate its screen until you turn it on again.")}, nil
+	case *identityv1.AdminCommand_OpenScreen:
+		return Card{Title: w.f("Control %s with Remote Desktop", target), Why: w.f("Opens a live view of its screen on this computer and lets you operate it.")}, nil
 	case *identityv1.AdminCommand_MaintainProvider:
 		op := x.MaintainProvider
 		var title string

@@ -29,11 +29,37 @@ func TestScreenIsTheOwnersOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer n.Close()
-	if st := n.statusFor(&Principal{Kind: PrincipalOwner}).Screen; st == nil || !st.Available || st.Viewer != "" {
+	if st := n.statusFor(&Principal{Kind: PrincipalOwner}).Screen; st == nil || !st.Available || st.Off || st.Way != "test" || !st.CanControl || st.Viewer != "" {
 		t.Fatalf("the owner's view: %v", st)
+	}
+	if err := n.setScreenPolicy(false); err != nil {
+		t.Fatal(err)
+	}
+	if st := n.statusFor(&Principal{Kind: PrincipalOwner}).Screen; st == nil || st.Available || !st.Off || st.Way != "test" {
+		t.Fatalf("after turning off: %v", st)
+	}
+	if err := n.setScreenPolicy(true); err != nil {
+		t.Fatal(err)
+	}
+	if st := n.statusFor(&Principal{Kind: PrincipalOwner}).Screen; st == nil || !st.Available || st.Off {
+		t.Fatalf("after turning back on: %v", st)
 	}
 	if st := n.statusFor(&Principal{Kind: PrincipalClient}).Screen; st != nil {
 		t.Fatalf("an agent's view: %v", st)
+	}
+
+	// Missing macOS permissions are surfaced without turning Her on.
+	missingHelper := filepath.Join(t.TempDir(), "hermesh-screen")
+	if err := os.WriteFile(missingHelper, []byte("#!/bin/sh\necho '{\"available\":true,\"way\":\"darwin\",\"error\":\"screen_recording\",\"can_control\":false}'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ungranted, err := Open(Config{DataDir: t.TempDir(), ScreenBin: missingHelper, Discoverers: map[string]AgentDiscoverer{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ungranted.Close()
+	if st := ungranted.statusFor(&Principal{Kind: PrincipalOwner}).Screen; st == nil || !st.Available || st.Way != "darwin" || st.Error != "screen_recording" || st.CanControl {
+		t.Fatalf("missing permissions view: %v", st)
 	}
 
 	without, err := Open(Config{DataDir: t.TempDir(), Discoverers: map[string]AgentDiscoverer{}})

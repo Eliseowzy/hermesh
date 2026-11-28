@@ -247,6 +247,8 @@ message AdminCommand {
     SetMaxRuntimeMode set_max_runtime_mode = 20;
     SetWorkspacePolicy set_workspace_policy = 21;
     MaintainProvider maintain_provider = 22;
+    SetScreenPolicy set_screen_policy = 23;
+    OpenScreen open_screen = 24;
   }
   reserved 12;
   reserved "rename_machine";
@@ -295,6 +297,16 @@ message SetPaused {
 message SetWorkspacePolicy {
   bool auto_release = 1;
 }
+
+// SetScreenPolicy is a setting: whether the owner's devices may see and
+// operate this machine's screen.
+message SetScreenPolicy {
+  bool enabled = 1;
+}
+
+// OpenScreen is signed locally on a trusted computer to confirm the owner is
+// opening a Remote Desktop session to target_machine_id.
+message OpenScreen {}
 
 // SetHer turns Her on or off for the machine (docs/her-server.md §5.2): on, its
 // hermeshd keeps her running; off, it stops her and keeps her data, unless

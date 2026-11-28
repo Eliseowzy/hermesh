@@ -117,10 +117,45 @@ func (n *Machine) fetchScreenServers(conn *transport.RelayConn) func(context.Con
 	}
 }
 
-// screenStatus is nil on a machine that can't show its screen.
+// screenStatus is nil on a machine that can't show its screen (no helper or no
+// desktop). When a desktop exists, it reports permissions and whether Remote
+// Desktop is turned off.
 func (n *Machine) screenStatus() *machinev1.ScreenStatus {
-	if !n.screen.Available() {
+	if n.cfg.ScreenBin == "" {
 		return nil
 	}
-	return &machinev1.ScreenStatus{Available: true, Viewer: n.screen.Viewer(), CandidatesLater: true}
+	d := n.screen.Desktop()
+	if !d.Available {
+		return nil
+	}
+	off := n.screen.IsOff()
+	return &machinev1.ScreenStatus{
+		Available:       !off,
+		Viewer:          n.screen.Viewer(),
+		CandidatesLater: true,
+		Off:             off,
+		Way:             d.Way,
+		Error:           d.Error,
+		CanControl:      d.CanControl,
+	}
+}
+
+func (n *Machine) setScreenPolicy(enabled bool) error {
+	f := ScreenOffPath(n.cfg.DataDir)
+	if enabled {
+		if err := os.Remove(f); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	} else {
+		if err := os.MkdirAll(filepath.Dir(f), 0o700); err != nil {
+			return err
+		}
+		if err := os.WriteFile(f, nil, 0o600); err != nil {
+			return err
+		}
+		n.screen.Stop()
+	}
+	n.screen.Refresh()
+	n.kickStatus()
+	return nil
 }

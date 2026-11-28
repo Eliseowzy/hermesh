@@ -160,6 +160,14 @@ service LocalService {
   // one is under way (docs/computer-control.md §4.3): the Mac's menu bar
   // names the device in control and offers this.
   rpc StopScreen(StopScreenRequest) returns (StopScreenResponse);
+  // Turns Remote Desktop on or off for a machine (SetScreenPolicy).
+  rpc SetScreenPolicy(SetScreenPolicyRequest) returns (SetScreenPolicyResponse);
+  // Prompts the OS on this machine to register hermeshd for a desktop
+  // permission ("screen" or "accessibility" on macOS).
+  rpc PromptScreenPermission(PromptScreenPermissionRequest) returns (PromptScreenPermissionResponse);
+  // Issues a short-lived single-use loopback ticket for opening a remote
+  // machine's screen from the desktop app.
+  rpc OpenScreenTicket(OpenScreenTicketRequest) returns (OpenScreenTicketResponse);
 
   // Projects.
   rpc ListProjects(ListProjectsRequest) returns (ListProjectsResponse);
@@ -1378,3 +1386,25 @@ message SetWorkspacePolicyRequest {
 }
 
 message SetWorkspacePolicyResponse {}
+
+message SetScreenPolicyRequest {
+  string machine_id = 1;
+  bool enabled = 2;
+}
+
+message SetScreenPolicyResponse {}
+
+message PromptScreenPermissionRequest {
+  string kind = 1;
+}
+
+message PromptScreenPermissionResponse {}
+
+message OpenScreenTicketRequest {
+  string machine_id = 1;
+}
+
+message OpenScreenTicketResponse {
+  uint32 port = 1;
+  string token = 2;
+}

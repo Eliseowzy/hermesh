@@ -3,15 +3,18 @@ import { useTranslation } from "react-i18next";
 import type { Machine } from "@hermesh/proto/local";
 import { i18n } from "../../../shared/i18n";
 import { local } from "../api";
-import { ComputerUse } from "../her-computer/ComputerUse";
 import { herDataKept } from "../her/environments";
 import { GrantLine } from "../her/GrantLine";
+import { Icon } from "../icons";
+import { screenState } from "../screenModel";
 import { useStore } from "../store";
 import { SRow, Switch } from "./common";
 
-/** An environment's Her: running her there, her data when she is off, her grant, and what macOS lets her do here. */
-export function EnvHer({ m }: { m: Machine }) {
+/** An environment's Her: running her there, her data when she is off, her grant, and a link to desktop permissions. */
+export function EnvHer({ m, go }: { m: Machine; go?: (sub: string) => void }) {
+  const { t } = useTranslation("settings");
   const st = useStore();
+  const sc = screenState(m);
   return (
     <div className="form">
       <div>
@@ -20,8 +23,22 @@ export function EnvHer({ m }: { m: Machine }) {
         </div>
         <GrantLine m={m} />
       </div>
-      {/* What macOS lets Her's desktop tools do here: the Mac's permissions (macOS checks hermeshd), not an assistant's. */}
-      {m.local && m.her?.enabled && !st.status?.machineOnly && <ComputerUse machineId={m.machineId} />}
+      {m.local && m.her?.enabled && !st.status?.machineOnly && window.hermesh?.platform === "darwin" && go && (
+        <div>
+          <div className="fgroup">
+            <button className="frow go" onClick={() => go("screen")}>
+              <div className="ft">
+                <div className="fn">{t("screen.permissions")}</div>
+                <div className="fdesc">{t("screen.sharedWithHer")}</div>
+              </div>
+              <span className="fv-side">
+                {sc.kind === "permission" || sc.kind === "watchOnly" ? <span className="warn">{t("screen.needsPermShort")}</span> : t("screen.readyShort")}
+              </span>
+              <Icon name="chevR" className="sm chev" />
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

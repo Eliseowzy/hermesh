@@ -327,6 +327,16 @@
         }
       }
     },
+    "%@ is controlling this screen": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 正在控制屏幕"
+          }
+        }
+      }
+    },
     "%@ is locked": {
       "localizations": {
         "zh-Hans": {
@@ -794,7 +804,6 @@
       }
     },
     "%@ · %@": {
-      "shouldTranslate": false,
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
@@ -802,7 +811,8 @@
             "value": "%1$@ · %2$@"
           }
         }
-      }
+      },
+      "shouldTranslate": false
     },
     "%@ · %@ · %@": {
       "shouldTranslate": false
@@ -2900,6 +2910,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "这次允许"
+          }
+        }
+      }
+    },
+    "Allow Remote Desktop": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允许远程桌面连接"
           }
         }
       }
@@ -7638,6 +7658,16 @@
         }
       }
     },
+    "Grant Screen Recording on “%@” to view and control its screen.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先在「%@」上开启屏幕录制权限，即可查看和操作它的屏幕。"
+          }
+        }
+      }
+    },
     "Grants": {
       "localizations": {
         "zh-Hans": {
@@ -9864,6 +9894,16 @@
         }
       }
     },
+    "Let your trusted devices see and operate this environment’s screen over an end-to-end encrypted connection.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允许你的可信设备通过端到端加密连接查看并操作这个环境的屏幕。"
+          }
+        }
+      }
+    },
     "Light": {
       "localizations": {
         "zh-Hans": {
@@ -9969,6 +10009,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "位置"
+          }
+        }
+      }
+    },
+    "Locked": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已锁屏"
           }
         }
       }
@@ -10564,6 +10614,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "还差命令行工具"
+          }
+        }
+      }
+    },
+    "Needs Permission": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需授权"
           }
         }
       }
@@ -12100,6 +12160,16 @@
         }
       }
     },
+    "Open Remote Desktop": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开远程桌面"
+          }
+        }
+      }
+    },
     "Open Settings": {
       "localizations": {
         "zh-Hans": {
@@ -13514,6 +13584,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "远程桌面"
+          }
+        }
+      }
+    },
+    "Remote Desktop is turned off on “%@”. Turn it on in Environment Settings.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」已关闭远程桌面，可在环境设置中重新开启。"
           }
         }
       }
@@ -20623,16 +20703,16 @@
     },
     "notificationSettings.sessions": {
       "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "会话"
-          }
-        },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Sessions"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会话"
           }
         }
       }
@@ -20837,6 +20917,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "「%1$@」也给 %2$@ 用了"
+          }
+        }
+      }
+    },
+    "“%@” is waiting for desktop permission at its screen (or run “hermeshd screen allow”).": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」正在电脑屏幕前等待确认桌面授权（也可执行「hermeshd screen allow」）。"
           }
         }
       }

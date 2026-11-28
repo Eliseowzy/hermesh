@@ -83,6 +83,8 @@ type UI = {
   frontRequest: string | null;
   upgrading: boolean;
   herAgents: { waits: number; running: number } | null;
+  /** Environment shown in the right-side Remote Desktop split panel, or null. */
+  screenMachineId: string | null;
 };
 
 export type Store = Data &
@@ -98,7 +100,7 @@ export type Store = Data &
     select: (id: string) => void;
     refresh: () => Promise<void>;
     run: (action: () => Promise<unknown>, done?: string) => Promise<boolean>;
-    show: (text: string, undo?: () => void) => void;
+    show: (text: string, undo?: () => void, failed?: boolean) => void;
     setPendingArchived: (ids: readonly string[], archived: boolean | null) => void;
     noteArchiveCleanup: (id: string, title: string | null) => void;
   };
@@ -157,7 +159,7 @@ function parseSectionOrder(raw: unknown): Record<string, string[]> | undefined {
   return out;
 }
 function savedView(): Partial<SavedView> {
-  if (location.hash.startsWith("#settings")) return {};
+  if (location.hash.startsWith("#settings") || location.hash.startsWith("#screen/")) return {};
   try {
     const v = JSON.parse(localStorage.getItem("main-view") ?? "{}") as Omit<Partial<SavedView>, "selection"> & {
       selection?: { kind?: string; id?: string; machineId?: string; projectId?: string; machine?: string; task?: ProgressTaskRef };
@@ -237,6 +239,7 @@ export function HermeshProvider({ children }: { children: ReactNode }) {
     frontRequest: null,
     upgrading: false,
     herAgents: null,
+    screenMachineId: null,
     ...Object.fromEntries(Object.entries(savedView()).filter(([, v]) => v !== undefined)),
   }));
   const opened = useRef(ui.selection);
@@ -247,7 +250,7 @@ export function HermeshProvider({ children }: { children: ReactNode }) {
   const firstRun = progress !== null || !firstRunDone;
   useEffect(() => {
     const s = world.status;
-    if (started.current || location.hash.startsWith("#settings") || !world.loaded || !s || !(s.initialized || s.machineOnly || s.localMachineEnabled)) return;
+    if (started.current || location.hash.startsWith("#settings") || location.hash.startsWith("#screen/") || !world.loaded || !s || !(s.initialized || s.machineOnly || s.localMachineEnabled)) return;
     if (firstRun && !s.initialized && !s.machineOnly) return;
     started.current = true;
     const kind = startPage({ machines: world.machines, machineOnly: s.machineOnly, notNow: notNow(), onSession: opened.current.kind === "session" });
@@ -257,7 +260,7 @@ export function HermeshProvider({ children }: { children: ReactNode }) {
     if (world.machines.some((m) => m.her?.enabled)) setNotNow(false);
   }, [world.machines]);
   useEffect(() => {
-    if (location.hash.startsWith("#settings")) return;
+    if (location.hash.startsWith("#settings") || location.hash.startsWith("#screen/")) return;
     try {
       localStorage.setItem(
         "main-view",

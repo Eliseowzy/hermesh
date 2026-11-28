@@ -185,6 +185,15 @@ const (
 	LocalServiceGetHerConsoleProcedure = "/hermesh.local.v1.LocalService/GetHerConsole"
 	// LocalServiceStopScreenProcedure is the fully-qualified name of the LocalService's StopScreen RPC.
 	LocalServiceStopScreenProcedure = "/hermesh.local.v1.LocalService/StopScreen"
+	// LocalServiceSetScreenPolicyProcedure is the fully-qualified name of the LocalService's
+	// SetScreenPolicy RPC.
+	LocalServiceSetScreenPolicyProcedure = "/hermesh.local.v1.LocalService/SetScreenPolicy"
+	// LocalServicePromptScreenPermissionProcedure is the fully-qualified name of the LocalService's
+	// PromptScreenPermission RPC.
+	LocalServicePromptScreenPermissionProcedure = "/hermesh.local.v1.LocalService/PromptScreenPermission"
+	// LocalServiceOpenScreenTicketProcedure is the fully-qualified name of the LocalService's
+	// OpenScreenTicket RPC.
+	LocalServiceOpenScreenTicketProcedure = "/hermesh.local.v1.LocalService/OpenScreenTicket"
 	// LocalServiceListProjectsProcedure is the fully-qualified name of the LocalService's ListProjects
 	// RPC.
 	LocalServiceListProjectsProcedure = "/hermesh.local.v1.LocalService/ListProjects"
@@ -369,6 +378,14 @@ type LocalServiceClient interface {
 	// one is under way (docs/computer-control.md §4.3): the Mac's menu bar
 	// names the device in control and offers this.
 	StopScreen(context.Context, *v1.StopScreenRequest) (*v1.StopScreenResponse, error)
+	// Turns Remote Desktop on or off for a machine (SetScreenPolicy).
+	SetScreenPolicy(context.Context, *v1.SetScreenPolicyRequest) (*v1.SetScreenPolicyResponse, error)
+	// Prompts the OS on this machine to register hermeshd for a desktop
+	// permission ("screen" or "accessibility" on macOS).
+	PromptScreenPermission(context.Context, *v1.PromptScreenPermissionRequest) (*v1.PromptScreenPermissionResponse, error)
+	// Issues a short-lived single-use loopback ticket for opening a remote
+	// machine's screen from the desktop app.
+	OpenScreenTicket(context.Context, *v1.OpenScreenTicketRequest) (*v1.OpenScreenTicketResponse, error)
 	// Projects.
 	ListProjects(context.Context, *v1.ListProjectsRequest) (*v1.ListProjectsResponse, error)
 	AddProject(context.Context, *v1.AddProjectRequest) (*v1.AddProjectResponse, error)
@@ -742,6 +759,24 @@ func NewLocalServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(localServiceMethods.ByName("StopScreen")),
 			connect.WithClientOptions(opts...),
 		),
+		setScreenPolicy: connect.NewClient[v1.SetScreenPolicyRequest, v1.SetScreenPolicyResponse](
+			httpClient,
+			baseURL+LocalServiceSetScreenPolicyProcedure,
+			connect.WithSchema(localServiceMethods.ByName("SetScreenPolicy")),
+			connect.WithClientOptions(opts...),
+		),
+		promptScreenPermission: connect.NewClient[v1.PromptScreenPermissionRequest, v1.PromptScreenPermissionResponse](
+			httpClient,
+			baseURL+LocalServicePromptScreenPermissionProcedure,
+			connect.WithSchema(localServiceMethods.ByName("PromptScreenPermission")),
+			connect.WithClientOptions(opts...),
+		),
+		openScreenTicket: connect.NewClient[v1.OpenScreenTicketRequest, v1.OpenScreenTicketResponse](
+			httpClient,
+			baseURL+LocalServiceOpenScreenTicketProcedure,
+			connect.WithSchema(localServiceMethods.ByName("OpenScreenTicket")),
+			connect.WithClientOptions(opts...),
+		),
 		listProjects: connect.NewClient[v1.ListProjectsRequest, v1.ListProjectsResponse](
 			httpClient,
 			baseURL+LocalServiceListProjectsProcedure,
@@ -898,6 +933,9 @@ type localServiceClient struct {
 	herDownload              *connect.Client[v1.HerDownloadRequest, v1.HerDownloadResponse]
 	getHerConsole            *connect.Client[v1.GetHerConsoleRequest, v1.GetHerConsoleResponse]
 	stopScreen               *connect.Client[v1.StopScreenRequest, v1.StopScreenResponse]
+	setScreenPolicy          *connect.Client[v1.SetScreenPolicyRequest, v1.SetScreenPolicyResponse]
+	promptScreenPermission   *connect.Client[v1.PromptScreenPermissionRequest, v1.PromptScreenPermissionResponse]
+	openScreenTicket         *connect.Client[v1.OpenScreenTicketRequest, v1.OpenScreenTicketResponse]
 	listProjects             *connect.Client[v1.ListProjectsRequest, v1.ListProjectsResponse]
 	addProject               *connect.Client[v1.AddProjectRequest, v1.AddProjectResponse]
 	removeProject            *connect.Client[v1.RemoveProjectRequest, v1.RemoveProjectResponse]
@@ -1399,6 +1437,33 @@ func (c *localServiceClient) StopScreen(ctx context.Context, req *v1.StopScreenR
 	return nil, err
 }
 
+// SetScreenPolicy calls hermesh.local.v1.LocalService.SetScreenPolicy.
+func (c *localServiceClient) SetScreenPolicy(ctx context.Context, req *v1.SetScreenPolicyRequest) (*v1.SetScreenPolicyResponse, error) {
+	response, err := c.setScreenPolicy.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// PromptScreenPermission calls hermesh.local.v1.LocalService.PromptScreenPermission.
+func (c *localServiceClient) PromptScreenPermission(ctx context.Context, req *v1.PromptScreenPermissionRequest) (*v1.PromptScreenPermissionResponse, error) {
+	response, err := c.promptScreenPermission.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// OpenScreenTicket calls hermesh.local.v1.LocalService.OpenScreenTicket.
+func (c *localServiceClient) OpenScreenTicket(ctx context.Context, req *v1.OpenScreenTicketRequest) (*v1.OpenScreenTicketResponse, error) {
+	response, err := c.openScreenTicket.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // ListProjects calls hermesh.local.v1.LocalService.ListProjects.
 func (c *localServiceClient) ListProjects(ctx context.Context, req *v1.ListProjectsRequest) (*v1.ListProjectsResponse, error) {
 	response, err := c.listProjects.CallUnary(ctx, connect.NewRequest(req))
@@ -1679,6 +1744,14 @@ type LocalServiceHandler interface {
 	// one is under way (docs/computer-control.md §4.3): the Mac's menu bar
 	// names the device in control and offers this.
 	StopScreen(context.Context, *v1.StopScreenRequest) (*v1.StopScreenResponse, error)
+	// Turns Remote Desktop on or off for a machine (SetScreenPolicy).
+	SetScreenPolicy(context.Context, *v1.SetScreenPolicyRequest) (*v1.SetScreenPolicyResponse, error)
+	// Prompts the OS on this machine to register hermeshd for a desktop
+	// permission ("screen" or "accessibility" on macOS).
+	PromptScreenPermission(context.Context, *v1.PromptScreenPermissionRequest) (*v1.PromptScreenPermissionResponse, error)
+	// Issues a short-lived single-use loopback ticket for opening a remote
+	// machine's screen from the desktop app.
+	OpenScreenTicket(context.Context, *v1.OpenScreenTicketRequest) (*v1.OpenScreenTicketResponse, error)
 	// Projects.
 	ListProjects(context.Context, *v1.ListProjectsRequest) (*v1.ListProjectsResponse, error)
 	AddProject(context.Context, *v1.AddProjectRequest) (*v1.AddProjectResponse, error)
@@ -2048,6 +2121,24 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(localServiceMethods.ByName("StopScreen")),
 		connect.WithHandlerOptions(opts...),
 	)
+	localServiceSetScreenPolicyHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceSetScreenPolicyProcedure,
+		svc.SetScreenPolicy,
+		connect.WithSchema(localServiceMethods.ByName("SetScreenPolicy")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServicePromptScreenPermissionHandler := connect.NewUnaryHandlerSimple(
+		LocalServicePromptScreenPermissionProcedure,
+		svc.PromptScreenPermission,
+		connect.WithSchema(localServiceMethods.ByName("PromptScreenPermission")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceOpenScreenTicketHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceOpenScreenTicketProcedure,
+		svc.OpenScreenTicket,
+		connect.WithSchema(localServiceMethods.ByName("OpenScreenTicket")),
+		connect.WithHandlerOptions(opts...),
+	)
 	localServiceListProjectsHandler := connect.NewUnaryHandlerSimple(
 		LocalServiceListProjectsProcedure,
 		svc.ListProjects,
@@ -2256,6 +2347,12 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 			localServiceGetHerConsoleHandler.ServeHTTP(w, r)
 		case LocalServiceStopScreenProcedure:
 			localServiceStopScreenHandler.ServeHTTP(w, r)
+		case LocalServiceSetScreenPolicyProcedure:
+			localServiceSetScreenPolicyHandler.ServeHTTP(w, r)
+		case LocalServicePromptScreenPermissionProcedure:
+			localServicePromptScreenPermissionHandler.ServeHTTP(w, r)
+		case LocalServiceOpenScreenTicketProcedure:
+			localServiceOpenScreenTicketHandler.ServeHTTP(w, r)
 		case LocalServiceListProjectsProcedure:
 			localServiceListProjectsHandler.ServeHTTP(w, r)
 		case LocalServiceAddProjectProcedure:
@@ -2515,6 +2612,18 @@ func (UnimplementedLocalServiceHandler) GetHerConsole(context.Context, *v1.GetHe
 
 func (UnimplementedLocalServiceHandler) StopScreen(context.Context, *v1.StopScreenRequest) (*v1.StopScreenResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.local.v1.LocalService.StopScreen is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) SetScreenPolicy(context.Context, *v1.SetScreenPolicyRequest) (*v1.SetScreenPolicyResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.local.v1.LocalService.SetScreenPolicy is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) PromptScreenPermission(context.Context, *v1.PromptScreenPermissionRequest) (*v1.PromptScreenPermissionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.local.v1.LocalService.PromptScreenPermission is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) OpenScreenTicket(context.Context, *v1.OpenScreenTicketRequest) (*v1.OpenScreenTicketResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.local.v1.LocalService.OpenScreenTicket is not implemented"))
 }
 
 func (UnimplementedLocalServiceHandler) ListProjects(context.Context, *v1.ListProjectsRequest) (*v1.ListProjectsResponse, error) {

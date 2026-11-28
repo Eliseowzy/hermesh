@@ -72,10 +72,11 @@ type Host struct {
 // Desktop is what the helper says of this machine's desktop: the way it
 // would reach it, or why it can't.
 type Desktop struct {
-	Available bool   `json:"available"`
-	Way       string `json:"way"`
-	Error     string `json:"error"`
-	Detail    string `json:"detail"`
+	Available  bool   `json:"available"`
+	Way        string `json:"way"`
+	Error      string `json:"error"`
+	Detail     string `json:"detail"`
+	CanControl bool   `json:"can_control"`
 }
 
 func NewHost(cfg HostConfig) *Host {
@@ -90,11 +91,11 @@ func (h *Host) Available() bool {
 	if h.cfg.Bin == "" || h.isOff() {
 		return false
 	}
-	if runtime.GOOS != "linux" {
-		return true
-	}
 	return h.Desktop().Available
 }
+
+// IsOff reports whether Computer Control is turned off on this machine.
+func (h *Host) IsOff() bool { return h.isOff() }
 
 func (h *Host) isOff() bool {
 	if h.cfg.Off == "" {
@@ -110,19 +111,16 @@ const ErrLocked = "the screen is locked"
 // probeEvery is how long the helper's word on the desktop is kept.
 const probeEvery = 30 * time.Second
 
-// Desktop is what the helper said of this machine's desktop. On Linux it
-// asks the helper (--status), keeps the answer for a while and asks again
-// off to the side, the first time while the caller waits; while a session
-// lasts the answer stands. Elsewhere the helper always can.
+// Desktop is what the helper said of this machine's desktop. It asks the
+// helper (--status), keeps the answer for a while and asks again off to the
+// side, the first time while the caller waits; while a session lasts the
+// answer stands.
 func (h *Host) Desktop() Desktop {
 	if h.cfg.Bin == "" {
 		return Desktop{Error: "no_helper"}
 	}
 	if slices.Contains(h.cfg.Args, "--test-source") {
-		return Desktop{Available: true, Way: "test"}
-	}
-	if runtime.GOOS != "linux" {
-		return Desktop{Available: true, Way: runtime.GOOS}
+		return Desktop{Available: true, Way: "test", CanControl: true}
 	}
 	h.pmu.Lock()
 	first := h.probed.IsZero()
@@ -140,13 +138,68 @@ func (h *Host) Desktop() Desktop {
 	return h.desktop
 }
 
+// Refresh clears the cached desktop status so the next Desktop() probes
+// immediately.
+func (h *Host) Refresh() {
+	h.pmu.Lock()
+	h.probed = time.Time{}
+	h.pmu.Unlock()
+}
+
+// PromptPermission asks the helper to register hermeshd for a desktop
+// permission ("screen" or "accessibility") and clears the cached status.
+func (h *Host) PromptPermission(ctx context.Context, kind string) error {
+	if h.cfg.Bin == "" {
+		return errors.New("screen helper is not installed")
+	}
+	if kind != "screen" && kind != "accessibility" {
+		return fmt.Errorf("unknown permission kind %q", kind)
+	}
+	cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	err := exec.CommandContext(cctx, h.cfg.Bin, "--prompt", kind).Run()
+	h.Refresh()
+	return err
+}
+
 func (h *Host) probe() {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	var raw struct {
+		Available  bool   `json:"available"`
+		Way        string `json:"way"`
+		Error      string `json:"error"`
+		Detail     string `json:"detail"`
+		CanControl *bool  `json:"can_control"`
+	}
 	var d Desktop
 	out, err := exec.CommandContext(ctx, h.cfg.Bin, "--status").Output()
-	if err != nil || json.Unmarshal(out, &d) != nil {
-		d = Desktop{Error: "helper", Detail: fmt.Sprint(err)}
+	if err != nil || json.Unmarshal(out, &raw) != nil {
+		if runtime.GOOS == "darwin" {
+			// Fallback for an older macOS helper whose --status only emitted booleans.
+			var legacy struct {
+				ScreenRecording *bool `json:"screen_recording"`
+				Accessibility   *bool `json:"accessibility"`
+			}
+			if err == nil && json.Unmarshal(out, &legacy) == nil && legacy.ScreenRecording != nil {
+				errCode := ""
+				if !*legacy.ScreenRecording {
+					errCode = "screen_recording"
+				}
+				acc := legacy.Accessibility != nil && *legacy.Accessibility
+				d = Desktop{Available: true, Way: "darwin", Error: errCode, CanControl: acc}
+			} else {
+				d = Desktop{Error: "helper", Detail: fmt.Sprint(err)}
+			}
+		} else {
+			d = Desktop{Error: "helper", Detail: fmt.Sprint(err)}
+		}
+	} else {
+		can := true
+		if raw.CanControl != nil {
+			can = *raw.CanControl
+		}
+		d = Desktop{Available: raw.Available, Way: raw.Way, Error: raw.Error, Detail: raw.Detail, CanControl: can}
 	}
 	h.pmu.Lock()
 	h.desktop, h.probed, h.probing = d, time.Now(), false

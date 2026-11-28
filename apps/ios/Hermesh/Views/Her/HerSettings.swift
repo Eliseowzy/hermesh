@@ -96,10 +96,10 @@ private struct HerPageBody: View {
         .background(Color(.systemGroupedBackground))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if machine.status.screen.available, model.api?.live != nil {
+            if machine.hasRemoteDesktop, !machine.status.screen.off, model.api?.live != nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { openControl() } label: { Label("Remote Desktop", systemImage: "display").labelStyle(.titleAndIcon) }
-                        .disabled(!herReachable(machine))
+                        .disabled(!machine.online)
                         .accessibilityIdentifier("her-computer-control")
                 }
             }

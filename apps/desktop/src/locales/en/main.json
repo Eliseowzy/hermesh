@@ -95,6 +95,7 @@
     "notYours": "Hermesh’s signer can’t watch this Hermesh: its socket isn’t yours."
   },
   "herConsole": "Her Console — {{name}}",
+  "screenWindow": "Remote Desktop — {{name}}",
   "herConsoleBad": "The console’s address isn’t one Hermesh opens.",
   "daemon": {
     "status": {

@@ -30,10 +30,16 @@ struct MainView: View {
             .sheet(item: Binding(get: { model.accountPresented ? nil : model.sheet }, set: { model.sheet = $0 })) { sheet in
                 SheetHost(kind: sheet).environment(model)
             }
+            .fullScreenCover(item: Binding(get: { model.accountPresented ? nil : model.activeScreen }, set: { model.activeScreen = $0 })) { control in
+                ScreenControlView(session: control).environment(model)
+            }
             .sheet(isPresented: $model.accountPresented) {
                 SheetHost(kind: .account).environment(model)
                     .sheet(item: $model.sheet) { sheet in
                         SheetHost(kind: sheet).environment(model)
+                    }
+                    .fullScreenCover(item: $model.activeScreen) { control in
+                        ScreenControlView(session: control).environment(model)
                     }
             }
     }
@@ -100,6 +106,7 @@ struct SessionOrHerPage: View {
     case .projects(let id): ProjectsView(id: id)
     case .project(let machine, let project): ProjectView(machineID: machine, projectID: project)
     case .environmentHer(let id): EnvironmentHerView(id: id)
+    case .remoteDesktop(let id): EnvironmentScreenView(id: id)
     case .storage(let id): StorageView(id: id)
     case .storageProject(let machine, let project): StorageProjectView(machineID: machine, projectID: project)
     case .account: AccountView()

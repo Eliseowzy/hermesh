@@ -198,15 +198,29 @@ message MachineStatus {
 }
 
 // ScreenStatus is whether the owner's devices can see and operate this
-// machine's screen (hermesh.screen.v1.ScreenService).
+// machine's screen (hermesh.screen.v1.ScreenService). Nil on a machine
+// without the screen helper or with no desktop (such as a headless server).
 message ScreenStatus {
-  // The machine is a Mac and has the helper that captures its screen.
+  // The machine can open a screen session now (it has a desktop and is not
+  // turned off).
   bool available = 1;
   // The device in control now, as it named itself; empty when none is.
   string viewer = 2;
   // The machine takes a viewer's candidates after its offer
   // (ScreenService.Candidates): the offer need not wait for them.
   bool candidates_later = 3;
+  // Remote Desktop is turned off on this machine (SetScreenPolicy or
+  // `hermeshd screen off`).
+  bool off = 4;
+  // How the helper reaches the desktop ("darwin", "x11", "gnome", "portal",
+  // "wlroots", "test").
+  string way = 5;
+  // Why the picture cannot come yet ("screen_recording", "locked",
+  // "consent"), or empty.
+  string error = 6;
+  // Whether the helper can post keyboard and mouse input (Accessibility on
+  // macOS).
+  bool can_control = 7;
 }
 
 // HerStatus is Her on a machine, as its hermeshd last saw her.

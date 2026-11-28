@@ -18,6 +18,8 @@ import { TitleShine } from "./runningMotion";
 import { unreadCount } from "./her/environments";
 import { expiringClients } from "./overview/Attention";
 import { keys, ownKeys } from "./platform";
+import { openRemoteDesktop } from "./screen/ScreenPanel";
+import { canShowRemoteDesktopInMenu } from "./screenModel";
 import { useNow, useStore, type Store } from "./store";
 import { forgetSessionDraft } from "./session/draftMemory";
 import { accountFootModel, type AccountFootModel } from "./accountFoot";
@@ -1239,12 +1241,15 @@ export const SessionRow = memo(function SessionRow({ s, sel, sender, meta, renam
   );
 });
 
-/** The session's context menu (native): open, pin, rename, archive, copy its id, delete. */
+/** The session's context menu (native): open, Remote Desktop (when remote), pin, rename, archive, copy its id, delete. */
 async function sessionMenu(st: Store, s: Session) {
   const archived = s.status === SessionStatus.ARCHIVED;
   const child = !!st.view.nest && [...childrenOf(st.sessions, st.view).values()].some((kids) => kids.includes(s));
+  const m = st.machines.find((x) => x.machineId === s.machineId);
+  const canRemote = canShowRemoteDesktopInMenu(m, Boolean(st.status?.initialized) && !st.status?.machineOnly);
   const id = await window.hermesh?.popupMenu([
     { id: "open", label: i18n.t("common:sessionMenu.open") },
+    ...(canRemote ? [{ id: "remoteDesktop", label: i18n.t("common:sessionMenu.remoteDesktop") }] : []),
     { separator: true },
     ...(!archived && !child ? [{ id: s.pinned ? "unpin" : "pin", label: i18n.t(s.pinned ? "common:sessionMenu.unpin" : "common:sessionMenu.pin") }] : []),
     { id: "rename", label: i18n.t("common:sessionMenu.rename") },
@@ -1257,6 +1262,8 @@ async function sessionMenu(st: Store, s: Session) {
   switch (id) {
     case "open":
       return st.select(s.sessionId);
+    case "remoteDesktop":
+      return openRemoteDesktop(st, s.machineId);
     case "pin":
     case "unpin":
       return togglePin(st, s);
@@ -1287,7 +1294,10 @@ function RowMenu({ s, at, store, onClose }: { s: Session; at: { x: number; y: nu
   const child = !!st.view.nest && [...childrenOf(st.sessions, st.view).values()].some((kids) => kids.includes(s));
   // A conversation with Her waits for what it sent to stop (D14).
   const waits = !archived && isArchivable(s) && !canArchive(st, s);
-  const items: ({ id: string; label: string; run: () => void; disabled?: boolean; danger?: boolean; title?: string } | null)[] = [
+  const m = st.machines.find((x) => x.machineId === s.machineId);
+  const canRemote = canShowRemoteDesktopInMenu(m, Boolean(st.status?.initialized) && !st.status?.machineOnly);
+  const items: ({ id: string; label: string; icon?: string; run: () => void; disabled?: boolean; danger?: boolean; title?: string } | null)[] = [
+    ...(canRemote ? [{ id: "remoteDesktop", label: t("sessionMenu.remoteDesktop"), icon: "display", run: () => openRemoteDesktop(store.current, s.machineId) }, null] : []),
     ...(!archived && !child ? [{ id: s.pinned ? "unpin" : "pin", label: t(s.pinned ? "sessionMenu.unpin" : "sessionMenu.pin"), run: () => togglePin(store.current, s) }] : []),
     { id: "rename", label: t("sessionMenu.rename"), run: () => store.current.set({ renaming: s.sessionId }) },
     archived
@@ -1339,7 +1349,8 @@ function RowMenu({ s, at, store, onClose }: { s: Session; at: { x: number; y: nu
             onMouseMove={(e) => e.currentTarget.focus()}
             onClick={() => (onClose(), it.run())}
           >
-            {it.label}
+            {it.icon && <Icon name={it.icon} />}
+            <span>{it.label}</span>
           </button>
         ) : (
           <div key={i} className="msep" role="separator" />

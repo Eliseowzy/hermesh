@@ -99,6 +99,7 @@
   },
   "sessionMenu": {
     "open": "Open",
+    "remoteDesktop": "Remote Desktop",
     "pin": "Pin",
     "unpin": "Unpin",
     "rename": "Rename",

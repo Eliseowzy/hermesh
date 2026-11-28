@@ -6,6 +6,7 @@ import { local } from "./api";
 import { useSidebarVibrant } from "./appearance";
 import { Overview } from "./Overview";
 import { RequestCards } from "./RequestCards";
+import { ScreenPanel, openRemoteDesktop } from "./screen/ScreenPanel";
 import { SearchPalette } from "./Search";
 import { SessionPage } from "./SessionPage";
 import { ImageLightboxHost } from "./session/files/ImageLightbox";
@@ -27,11 +28,14 @@ export function MainWindow() {
   useCommands();
   useSidebarVibrant();
   const { set } = st;
+  const stRef = useRef(st);
+  stRef.current = st;
   useEffect(
     () =>
       window.hermesh?.onCommand((c) => {
         if (c.startsWith("searchGrant:")) set({ searching: true, searchFor: { grant: c.slice("searchGrant:".length) } });
         if (c.startsWith("searchMachine:")) set({ searching: true, searchFor: { machine: c.slice("searchMachine:".length) } });
+        if (c.startsWith("screen:")) openRemoteDesktop(stRef.current, c.slice("screen:".length));
       }),
     [set],
   );
@@ -76,24 +80,36 @@ export function MainWindow() {
   // A conversation with Her opens her chat (docs/her-conversations.md §3.2).
   const herTask = st.selection.kind === "session" ? st.sessions.find((x) => st.selection.kind === "session" && x.sessionId === st.selection.id && isHerConversation(x)) : undefined;
   const search = useLeaving(st.searching ? JSON.stringify(st.searchFor) : null);
+  const mainContent = (
+    <>
+      {herTask && !st.status?.machineOnly ? (
+        <Suspense fallback={<div className="ctool drag" />}>
+          <HerConversationPage session={herTask} />
+        </Suspense>
+      ) : st.selection.kind === "newSession" || st.selection.kind === "session" ? (
+        <SessionPage />
+      ) : (st.selection.kind === "her" || st.selection.kind === "progress") && !st.status?.machineOnly ? (
+        <Suspense fallback={<div className="ctool drag" />}>
+          <HerPage />
+        </Suspense>
+      ) : (
+        <Overview />
+      )}
+      <RequestCards />
+    </>
+  );
   return (
     <div className={`mainwrap ${sidebar === "docked" ? "" : "noside"} ${sidebar === "over" ? "peek" : ""}`}>
       {sidebar === "docked" && <Sidebar />}
-      <section className="content">
-        {herTask && !st.status?.machineOnly ? (
-          <Suspense fallback={<div className="ctool drag" />}>
-            <HerConversationPage session={herTask} />
-          </Suspense>
-        ) : st.selection.kind === "newSession" || st.selection.kind === "session" ? (
-          <SessionPage />
-        ) : (st.selection.kind === "her" || st.selection.kind === "progress") && !st.status?.machineOnly ? (
-          <Suspense fallback={<div className="ctool drag" />}>
-            <HerPage />
-          </Suspense>
+      <section className={`content ${st.screenMachineId ? "has-screen" : ""}`}>
+        {st.screenMachineId ? (
+          <>
+            <div className="content-col">{mainContent}</div>
+            <ScreenPanel key={st.screenMachineId} machineId={st.screenMachineId} onClose={() => set({ screenMachineId: null })} />
+          </>
         ) : (
-          <Overview />
+          mainContent
         )}
-        <RequestCards />
       </section>
       {/* Overlays come after .content in the DOM: Chromium evaluates -webkit-app-region in DOM order, not z-index, so their no-drag controls must follow .ctool.drag. */}
       {sidebar === "hidden" && <SidebarToggle />}

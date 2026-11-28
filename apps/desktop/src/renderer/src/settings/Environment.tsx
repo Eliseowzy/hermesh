@@ -18,10 +18,12 @@ import { useNow, useStore, type Store } from "../store";
 import { EnvHer } from "./EnvHer";
 import { Projects } from "./Projects";
 import { ProviderHistory } from "./ProviderMaintenance";
-import { Provider, Providers } from "./Providers";
+import { Providers, Provider } from "./Providers";
+import { RemoteDesktop } from "./RemoteDesktop";
 import { StayOnline } from "./StayOnline";
 import { Storage, useWorkspaces } from "./Storage";
 import { SRow } from "./common";
+import { screenState } from "../screenModel";
 
 // An environment's page and what opens from it (docs/settings-environments.md §5.3): a machine
 // of the owner's, or this Mac, which may not be one.
@@ -43,6 +45,7 @@ export function envItemTitle(t: TFunction<"settings">, item: string, m?: Machine
   if (sub === "providers") return x ? codingAgentTitle(x) : t("env.providers");
   if (sub === "projects") return t("env.projects");
   if (sub === "her") return t("env.her");
+  if (sub === "screen") return t("env.screen");
   if (sub === "storage") return t("env.storage");
   return envTitle(t, m);
 }
@@ -94,7 +97,8 @@ export function Environment({ item, go }: { item: string; go: (item: string) => 
   if (sub === "providers" && x) return <Provider key={m.machineId + x} m={m} agent={x} />;
   if (sub === "providers") return <Providers m={m} open={(a) => go(`${id}/providers/${a}`)} />;
   if (sub === "projects") return <Projects m={m} />;
-  if (sub === "her") return <EnvHer m={m} />;
+  if (sub === "her") return <EnvHer m={m} go={(s) => go(`${id}/${s}`)} />;
+  if (sub === "screen") return <RemoteDesktop m={m} onOpenScreen={(mid) => window.hermesh?.openRemoteDesktop?.(mid)} />;
   if (sub === "storage") return <Storage m={m} />;
   return <EnvironmentPage m={m} go={(s) => go(`${id}/${s}`)} />;
 }
@@ -185,6 +189,19 @@ function EnvironmentPage({ m, go }: { m: Machine; go: (sub: string) => void }) {
       },
     });
   const storageValue = !live ? "—" : storage === false ? t("env.needsUpdate") : ws.res ? formatSize(ws.res.workspaces.reduce((n, w) => n + Number(w.sizeBytes), 0)) : "";
+  const sc = screenState(m);
+  const showScreenRow = sc.kind !== "none" || (m.local && window.hermesh?.platform === "darwin");
+  const screenValue = !live
+    ? "—"
+    : sc.kind === "off"
+      ? t("env.herOff")
+      : sc.kind === "permission" || sc.kind === "watchOnly"
+        ? <span className="warn">{t("screen.needsPermShort")}</span>
+        : sc.kind === "locked"
+          ? t("screen.lockedShort")
+          : sc.kind === "ready" && sc.viewer
+            ? sc.viewer
+            : t("env.herOn");
 
   return (
     <div className="form set-env">
@@ -220,6 +237,7 @@ function EnvironmentPage({ m, go }: { m: Machine; go: (sub: string) => void }) {
           value={!live ? "—" : <>{t("env.available", { count: ready })}{unsigned > 0 && <span className="warn"> · {t("env.notSignedIn", { count: unsigned })}</span>}</>} />
         <EntryRow icon="folder" tone="sage" title={t("env.projects")} off={!live} value={live ? String(projects) : "—"} onClick={() => go("projects")} />
         {!st.status?.machineOnly && <EntryRow icon="her" tone="plum" title={t("env.her")} value={m.her?.enabled ? t("env.herOn") : t("env.herOff")} onClick={() => go("her")} />}
+        {showScreenRow && <EntryRow icon="display" tone="blue" title={t("env.screen")} off={!live} value={screenValue} onClick={() => go("screen")} />}
         <EntryRow icon="disk" tone="sand" title={t("env.storage")} off={!live} value={storageValue} onClick={() => go("storage")} />
       </div>
       <div className="set-acts set-env-acts">

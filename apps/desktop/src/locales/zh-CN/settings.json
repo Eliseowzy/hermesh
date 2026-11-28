@@ -273,6 +273,7 @@
     "her": "Her",
     "herOn": "开启",
     "herOff": "关闭",
+    "screen": "远程桌面",
     "storage": "储存空间",
     "needsUpdate": "需更新",
     "disable": "停用这台 Mac…",
@@ -300,6 +301,24 @@
     "notEnvDesc_linux": "加为环境后，你的 agent 可以在这台电脑的项目里工作。Hermesh 像你一样在命令行调用 Agent 提供方，不读取 API Key 和 Token；需要系统密码。",
     "addThisButton": "加为环境…",
     "removeMessage": "这个环境会立即断开，正在运行的任务会停止。之后需要重新配对才能加入。"
+  },
+  "screen": {
+    "allow": "允许远程桌面连接",
+    "allowDesc": "允许你的可信设备通过端到端加密连接查看并操作这个环境的屏幕",
+    "permissions": "桌面系统权限",
+    "permScreenDesc": "连接远程桌面时采集画面所需。请打开 Hermesh 的开关。",
+    "permAccessDesc": "向这台 Mac 发送鼠标点击与键盘输入所需。请打开 hermeshd 的开关。",
+    "permNote": "远程桌面与 Her 的电脑操控共用这两项系统权限。",
+    "sharedWithHer": "在当前环境的「远程桌面」设置中统一管理",
+    "needsPermShort": "需授权",
+    "lockedShort": "已锁屏",
+    "readyShort": "已允许",
+    "inControl": "{{viewer}} 正在控制屏幕",
+    "inControlDesc": "你可以随时结束当前连接。",
+    "stop": "结束连接",
+    "connect": "打开远程桌面（{{name}}）…",
+    "remotePermissionNote": "请先在 {{name}} 上开启屏幕录制权限（Plasma 桌面可执行「hermeshd screen allow」），即可远程查看和操作它的屏幕。",
+    "remoteLockedNote": "{{name}} 当前处于锁屏状态，请先在电脑前解锁后再连接。"
   },
   "maintenance": {
     "headingManaged": "安装与更新",

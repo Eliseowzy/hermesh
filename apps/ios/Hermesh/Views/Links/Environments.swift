@@ -8,6 +8,17 @@ import SwiftUI
 // environment, as Settings shows a device, and its pages: name, agent providers, projects, Her
 // and storage. The same structure as the Mac's settings; this iPhone is not one of them.
 
+/// Whether this machine advertises a desktop screen (ready, missing permission, locked, or turned off).
+extension Hermesh_Local_V1_Machine {
+    var hasRemoteDesktop: Bool {
+        hasStatus && status.hasScreen && (status.screen.available || !status.screen.way.isEmpty || status.screen.off)
+    }
+
+    var canShowRemoteDesktopInMenu: Bool {
+        !local && online && hasRemoteDesktop
+    }
+}
+
 /// A size as Files counts it.
 func byteText<T: BinaryInteger>(_ n: T) -> String {
     ByteCountFormatter.string(fromByteCount: Int64(n), countStyle: .file)
@@ -136,6 +147,23 @@ struct EnvironmentView: View {
                 }
                 entry("Her", symbol: "heart.fill", color: .purple, route: .environmentHer(m.machineID), id: "env-her", off: false) {
                     Text(m.her.enabled ? "On" : "Off")
+                }
+                if m.hasRemoteDesktop {
+                    entry("Remote Desktop", symbol: "display", color: .blue, route: .remoteDesktop(m.machineID), id: "env-screen", off: !m.online) {
+                        if !m.online {
+                            Text(verbatim: "—")
+                        } else if m.status.screen.off {
+                            Text("Off")
+                        } else if m.status.screen.error == "screen_recording" || m.status.screen.error == "consent" || (m.status.screen.way == "darwin" && !m.status.screen.canControl) {
+                            Text("Needs Permission").foregroundStyle(.orange)
+                        } else if m.status.screen.error == "locked" {
+                            Text("Locked")
+                        } else if !m.status.screen.viewer.isEmpty {
+                            Text(verbatim: m.status.screen.viewer)
+                        } else {
+                            Text("On")
+                        }
+                    }
                 }
                 entry("Storage", symbol: "externaldrive.fill", color: .brown, route: .storage(m.machineID), id: "env-storage", off: !m.online) {
                     if !m.online { Text(verbatim: "—") } else if answers == false { Text("Needs Update") } else if let storage { Text(byteText(storage.workspaces.reduce(0) { $0 + $1.sizeBytes })) } else { Text(verbatim: "") }
@@ -652,6 +680,56 @@ struct EnvironmentHerView: View {
         } message: {
             Text("Her’s assistants, conversations, memory, routines, files, connectors and model logins on \(m?.machineName ?? "") are deleted. This can’t be undone.")
         }
+    }
+}
+
+/// An environment's Remote Desktop: whether trusted devices may see and operate its screen, permission status, and connecting.
+struct EnvironmentScreenView: View {
+    @Environment(AppModel.self) private var model
+    let id: String
+
+    var body: some View {
+        let m = model.machines.first { $0.machineID == id }
+        List {
+            if let m {
+                let s = m.status.screen
+                let enabled = !s.off
+                if !s.viewer.isEmpty {
+                    Section {
+                        Label("\(s.viewer) is controlling this screen", systemImage: "display")
+                    }
+                }
+                Section {
+                    Toggle("Allow Remote Desktop", isOn: Binding(
+                        get: { enabled },
+                        set: { next in Task { await model.setScreenPolicy(m.machineID, enabled: next) } }
+                    ))
+                    .disabled(!m.online)
+                    .accessibilityIdentifier("env-screen-allow")
+                } footer: {
+                    Text("Let your trusted devices see and operate this environment’s screen over an end-to-end encrypted connection.")
+                }
+                if enabled {
+                    Section {
+                        Button {
+                            model.openRemoteDesktop(m)
+                        } label: {
+                            Label("Open Remote Desktop", systemImage: "display")
+                        }
+                        .disabled(!m.online)
+                        .accessibilityIdentifier("env-screen-open")
+                    } footer: {
+                        if s.error == "screen_recording" {
+                            Text("Grant Screen Recording on “\(m.machineName)” to view and control its screen.")
+                        } else if s.error == "consent" {
+                            Text("“\(m.machineName)” is waiting for desktop permission at its screen (or run “hermeshd screen allow”).")
+                        }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Remote Desktop")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

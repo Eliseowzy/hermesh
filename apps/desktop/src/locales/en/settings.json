@@ -279,6 +279,7 @@
     "her": "Her",
     "herOn": "On",
     "herOff": "Off",
+    "screen": "Remote Desktop",
     "storage": "Storage",
     "needsUpdate": "Needs update",
     "disable": "Stop Using This Mac…",
@@ -306,6 +307,24 @@
     "notEnvDesc_linux": "As an environment, your agents can work in this computer’s projects. Hermesh runs agent providers on the command line as you do, never reading API keys or tokens; requires your system password.",
     "addThisButton": "Add as Environment…",
     "removeMessage": "This environment disconnects at once and its running tasks stop. It must be paired again to rejoin."
+  },
+  "screen": {
+    "allow": "Allow Remote Desktop",
+    "allowDesc": "Let your trusted devices see and operate this environment’s screen over an end-to-end encrypted connection",
+    "permissions": "Desktop Permissions",
+    "permScreenDesc": "Captures this Mac’s screen when you connect. Switch on Hermesh.",
+    "permAccessDesc": "Sends your pointer clicks and typing to apps on this Mac. Switch on hermeshd.",
+    "permNote": "Remote Desktop and Her’s computer use share these system permissions.",
+    "sharedWithHer": "Managed in this environment’s Remote Desktop settings",
+    "needsPermShort": "Needs permission",
+    "lockedShort": "Locked",
+    "readyShort": "Allowed",
+    "inControl": "{{viewer}} is controlling this screen",
+    "inControlDesc": "You can end the session at any time.",
+    "stop": "End Session",
+    "connect": "Open Remote Desktop ({{name}})…",
+    "remotePermissionNote": "Grant Screen Recording on {{name}} (or run “hermeshd screen allow” on Plasma) to view and control its screen.",
+    "remoteLockedNote": "{{name}}’s screen is locked. Unlock it at the computer to connect."
   },
   "maintenance": {
     "headingManaged": "Installation & Updates",

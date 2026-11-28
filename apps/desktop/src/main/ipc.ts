@@ -6,11 +6,12 @@ import { openComputerPermission } from "./computer";
 import { daemonInfo, quitForRelaunch, startBackgroundService, stopBackgroundService } from "./daemon";
 import { cancelHerChatGpt, cancelHerConnector, herConsoleURL, herFilesKept, reopenHerChatGpt, reopenHerConnector, readHerFile, saveHerFile, signInHerChatGpt, signInHerConnector } from "./her";
 import { preferences, setPreferences, world } from "./notify";
+import { sendScreenMessage, startScreenStream, stopScreenStream } from "./screen";
 import { closeSessionPage, openCheckedFolder, openSessionFolder, openSessionPage, openSessionPageInBrowser, placeSessionPage, quickLookSessionFile, refOf, revealSessionFile, saveSessionFile } from "./sessionFiles";
 import { platform } from "./platform";
 import { cancelSignIn, completeResume, completeSignIn, connectURL, errorMessage, signIn, signInPending, takeLinks } from "./signin";
 import { catchUp, check, download, install, openUpdates, returnToApproval, setAutoDownload, snooze, updateInfo } from "./updater";
-import { mainWindow, ours, setMode, setNoticeTarget, showHerConsole, showMain, showSettings, showWhatsNew, sizeUpdates } from "./windows";
+import { mainWindow, ours, setMode, setNoticeTarget, showHerConsole, showMain, showScreenWindow, showSettings, showWhatsNew, sizeUpdates } from "./windows";
 
 // The page's requests to the main process (see shared/bridge.ts). Each
 // handler checks the request comes from one of our own pages.
@@ -296,8 +297,35 @@ export function registerIPC() {
   ipcMain.handle("stop-daemon", (e) => (trusted(e) ? stopBackgroundService({ confirm: true }) : false));
   ipcMain.on("open-login-items", (e) => trusted(e) && platform.openLoginItems());
   ipcMain.on("open-activity-monitor", (e) => trusted(e) && platform.openProcessMonitor());
-  // Her's computer use: a permission's pane of System Settings (main/computer.ts).
+  // Her's computer use & Remote Desktop: System Settings panes, standalone window, and loopback stream.
   ipcMain.on("open-computer-permission", (e, kind: unknown) => trusted(e) && void openComputerPermission(kind));
+  ipcMain.on("open-remote-desktop", (e, machineId: unknown) => {
+    const m = id(machineId);
+    if (trusted(e) && m) command(`screen:${m}`);
+  });
+  ipcMain.on("open-screen-window", (e, machineId: unknown, title: unknown) => {
+    const m = id(machineId);
+    if (!trusted(e) || !m) return;
+    const name = world.machines.find((x) => x.machineId === m)?.machineName ?? m;
+    showScreenWindow(m, typeof title === "string" && title ? title : i18n.t("main:screenWindow", { name }));
+  });
+  ipcMain.handle("screen-start", async (e, machineId: unknown, viewerName: unknown) => {
+    if (!trusted(e)) return { error: "not allowed" };
+    const m = id(machineId);
+    if (!m) return { error: "no machine" };
+    try {
+      return { value: await startScreenStream(e.sender, m, typeof viewerName === "string" ? viewerName : "") };
+    } catch (err) {
+      return { error: errorMessage(err) };
+    }
+  });
+  ipcMain.on("screen-send", (e, sessionKey: unknown, kind: unknown, payload: unknown) => {
+    if (!trusted(e) || typeof sessionKey !== "string" || typeof kind !== "number" || !(payload instanceof Uint8Array)) return;
+    sendScreenMessage(e.sender, sessionKey, kind, payload);
+  });
+  ipcMain.on("screen-stop", (e, sessionKey: unknown) => {
+    if (trusted(e) && typeof sessionKey === "string") stopScreenStream(e.sender, sessionKey);
+  });
   // A folder only, opened by the system's file browser or a terminal there: never a file or an app run.
   ipcMain.on("open-folder", (e, dir: unknown, to: unknown) => {
     if (trusted(e) && (to === "files" || to === "terminal") && typeof dir === "string" && path.isAbsolute(dir)) void openCheckedFolder(dir, to);

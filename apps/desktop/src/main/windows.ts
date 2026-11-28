@@ -16,6 +16,7 @@ let main: BrowserWindow | undefined;
 const noticeTargets = new WeakMap<WebContents, string>();
 let settings: BrowserWindow | undefined;
 const auxiliary = new Map<string, BrowserWindow>();
+const screens = new Map<string, BrowserWindow>();
 // The window opens at the size it had last time (the main window's on a
 // first start, as most starts are), its page loading in the middle, so it
 // seldom changes size.
@@ -107,7 +108,7 @@ function applyWindowMaterial(w: BrowserWindow) {
 
 export function syncWindowsAppearance() {
   const bg = windowBackgroundOf(activePalette());
-  for (const w of [main, settings]) if (w && !w.isDestroyed()) applyWindowMaterial(w);
+  for (const w of [main, settings, ...screens.values()]) if (w && !w.isDestroyed()) applyWindowMaterial(w);
   for (const w of auxiliary.values()) if (!w.isDestroyed()) w.setBackgroundColor(bg);
 }
 
@@ -253,6 +254,32 @@ function showAuxiliary(route: "updates" | "about" | "whats-new", title: string) 
 export const showUpdates = () => showAuxiliary("updates", i18n.t("updates:title"));
 export const showAbout = () => showAuxiliary("about", i18n.t("main:menu.app.about"));
 export const showWhatsNew = () => showAuxiliary("whats-new", i18n.t("updates:whatsNew"));
+
+export function showScreenWindow(machineId: string, title: string) {
+  const existing = screens.get(machineId);
+  if (existing && !existing.isDestroyed()) {
+    existing.setTitle(title);
+    existing.show();
+    existing.focus();
+    return;
+  }
+  const win = new BrowserWindow({
+    width: 1120,
+    height: 740,
+    minWidth: 640,
+    minHeight: 440,
+    show: false,
+    title,
+    ...platform.frame("auxiliary"),
+    webPreferences: webPreferences(),
+  });
+  applyWindowMaterial(win);
+  screens.set(machineId, win);
+  secure(win);
+  win.once("ready-to-show", () => win.show());
+  win.on("closed", () => screens.delete(machineId));
+  win.loadURL(page(`#screen/${encodeURIComponent(machineId)}`));
+}
 
 const consoles = new Map<string, BrowserWindow>();
 

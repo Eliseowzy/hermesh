@@ -96,6 +96,7 @@
   },
   "sessionMenu": {
     "open": "打开",
+    "remoteDesktop": "远程桌面",
     "pin": "置顶",
     "unpin": "取消置顶",
     "rename": "重命名",

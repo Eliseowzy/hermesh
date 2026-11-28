@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer, webFrame, webUtils } from "electron";
 import type { DaemonInfo } from "../shared/daemon";
 import type { Language } from "../shared/i18n";
-import type { Appearance, Bridge, Command, ComputerPermission, DarkPalette, LightPalette, MenuItem, MenuState, Preferences, TerminalCommand, TrayAction, TrayView } from "../shared/bridge";
+import type { Appearance, Bridge, Command, ComputerPermission, DarkPalette, LightPalette, MenuItem, MenuState, Preferences, ScreenStreamEvent, TerminalCommand, TrayAction, TrayView } from "../shared/bridge";
 import type { UpdateInfo } from "../shared/update";
 
 // The only things the page gets from outside its sandbox. Data comes from
@@ -34,6 +34,12 @@ const bridge: Bridge = {
   preferredDark: (arg("preferred-dark") || "dark") as DarkPalette,
   macos: process.platform === "darwin" ? Number.parseInt(process.getSystemVersion(), 10) : 0,
   openComputerPermission: (kind: ComputerPermission) => ipcRenderer.send("open-computer-permission", kind),
+  openRemoteDesktop: (machineId: string) => ipcRenderer.send("open-remote-desktop", machineId),
+  openScreenWindow: (machineId: string, title: string) => ipcRenderer.send("open-screen-window", machineId, title),
+  startScreenStream: (machineId: string, viewerName: string) => ask("screen-start", machineId, viewerName),
+  sendScreenMessage: (sessionKey: string, kind: number, payload: Uint8Array) => ipcRenderer.send("screen-send", sessionKey, kind, payload),
+  stopScreenStream: (sessionKey: string) => ipcRenderer.send("screen-stop", sessionKey),
+  onScreenStream: (cb: (ev: ScreenStreamEvent) => void) => listen("screen-stream", cb),
   openSettings: (tab?: string) => ipcRenderer.send("open-settings", tab),
   onSettingsTab: (cb: (tab: string) => void) => listen("settings-tab", cb),
   onWindowFocus: (cb: (focused: boolean) => void) => listen("window-focus", cb),

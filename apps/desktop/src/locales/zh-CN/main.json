@@ -95,6 +95,7 @@
     "notYours": "Hermesh 签名服务不能接管这个 Hermesh：它的接口不属于你。"
   },
   "herConsole": "Her 控制台 — {{name}}",
+  "screenWindow": "远程桌面 — {{name}}",
   "herConsoleBad": "控制台的地址不是 Hermesh 会打开的地址。",
   "daemon": {
     "status": {

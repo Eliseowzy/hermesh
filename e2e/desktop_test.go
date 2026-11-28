@@ -61,7 +61,9 @@ type desktopFixture struct {
 	// line, for the spec to stop it so that it starts again as it is now.
 	BeforeHer       string `json:"beforeHer,omitempty"`
 	BeforeHerDaemon string `json:"beforeHerDaemon,omitempty"`
-	owner           *ownerMac
+	// ScreenLog is the JSONL file work-mac's hermesh-screen writes viewer input to (TestDesktopRemoteDesktop).
+	ScreenLog string `json:"screenLog,omitempty"`
+	owner     *ownerMac
 }
 
 // freshOwner is an owner daemon not set up yet: its socket, a relay of its
@@ -138,7 +140,7 @@ func TestDesktop(t *testing.T) {
 		if name == "provider-maintenance" { // Uses the separately paired TestProviderMaintenanceReal target.
 			continue
 		}
-		if name == "packaged" || name == "update" || name == "her" || name == "her-notifications" || name == "her-chatgpt" || name == "her-older" || name == "her-before" || name == "her-reply" || name == "progress" || name == "her-deliveries" || name == "her-page" || name == "her-conversations" || name == "her-long" || name == "coldstart" { // TestDesktopPackaged, TestDesktopUpdate, TestDesktopHer, TestDesktopHerChatGPT, TestDesktopHerOlder, TestDesktopHerBeforeHer, TestDesktopHerReply, TestDesktopHerProgress, TestDesktopHerDeliveries, TestDesktopHerPage, TestDesktopHerLong, TestDesktopColdStart
+		if name == "packaged" || name == "update" || name == "her" || name == "her-notifications" || name == "her-chatgpt" || name == "her-older" || name == "her-before" || name == "her-reply" || name == "progress" || name == "her-deliveries" || name == "her-page" || name == "her-conversations" || name == "her-long" || name == "coldstart" || name == "remote-desktop" { // TestDesktopPackaged, TestDesktopUpdate, TestDesktopHer, TestDesktopHerChatGPT, TestDesktopHerOlder, TestDesktopHerBeforeHer, TestDesktopHerReply, TestDesktopHerProgress, TestDesktopHerDeliveries, TestDesktopHerPage, TestDesktopHerLong, TestDesktopColdStart, TestDesktopRemoteDesktop
 			continue
 		}
 		// Windows runs its own spec and those ported to it (docs/windows.md §11).
@@ -410,6 +412,61 @@ func TestDesktopHerBeforeHer(t *testing.T) {
 	w.joinTyped(localClient(t, sock), home, "old-box")
 	herSpec(t, desktopFixture{Socket: w.sock, Sessions: map[string]string{}, CLI: filepath.Join(w.bin, "hermesh"), CLIEnv: w.cliEnv,
 		BeforeHer: flag, BeforeHerDaemon: bin + " run --owner --data-dir " + data, owner: w}, "her-before.spec.ts")
+}
+
+// TestDesktopRemoteDesktop exercises environment-level Remote Desktop end to
+// end without Her enabled: a remote Mac (work-mac) runs hermesh-screen with its
+// 640×400 H.264 test source, and Playwright verifies Scheme B ⋯ menu visibility,
+// Signer-confirmed split-panel WebCodecs playback, mouse & keyboard input
+// delivery, pop-out standalone window, and Environment › Remote Desktop policy.
+func TestDesktopRemoteDesktop(t *testing.T) {
+	if testing.Short() || runtime.GOOS != "darwin" {
+		t.Skip("e2e on macOS")
+	}
+	if _, err := exec.LookPath("pnpm"); err != nil {
+		t.Skip("pnpm not installed")
+	}
+	f := desktopWorld(t, false, false, false, false)
+	w := f.owner
+	ctx := context.Background()
+	home, err := w.app.client.GetStatus(ctx, &localv1.GetStatusRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	scrEnv, scrLog := screenEnv(t)
+	workEnv := append([]string{
+		"HERMESH_GEMINI_BIN=" + filepath.Join(binaries(t), "fakeacp"),
+		"FAKE_ACP_STATE=" + filepath.Join(t.TempDir(), "fakeacp"),
+	}, scrEnv...)
+	work, _ := w.otherMac("work-mac", workEnv)
+	st := w.joinTyped(work, home, "work-mac")
+	if _, err := work.AddProject(ctx, &localv1.AddProjectRequest{
+		MachineId: st.LocalMachineId,
+		ProjectId: "billing",
+		Path:      gitRepo(t, map[string]string{"README.md": "# billing\n"}),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var s sessionJSON
+	eventually(t, time.Minute, "a session on work-mac with screen ready", func() bool {
+		s = firstSession(w.cli(2*time.Minute, "session", "start", "--project", "work-mac/billing", "-o", "json", "--agent", "gemini", "--title", "远端任务", "--prompt", "say 远端好了", "--wait").stdout)
+		if s.SessionID == "" {
+			return false
+		}
+		res, err := w.app.client.ListMachines(ctx, &localv1.ListMachinesRequest{})
+		if err != nil {
+			return false
+		}
+		for _, m := range res.Machines {
+			if m.MachineName == "work-mac" && m.Status.GetScreen().GetAvailable() {
+				return true
+			}
+		}
+		return false
+	})
+	f.Sessions["远端任务"] = s.SessionID
+	f.ScreenLog = scrLog
+	herSpec(t, f, "remote-desktop.spec.ts")
 }
 
 // herSpec builds the app and runs one of the Her entry's specs against f.

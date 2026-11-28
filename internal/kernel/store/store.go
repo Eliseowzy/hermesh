@@ -217,6 +217,20 @@ type SessionSummary struct {
 	ActiveByProject map[string]uint32
 }
 
+// RunItemActivity holds the lightweight fields deriveSessionActivityTx and
+// PutTurnItem need per TurnItem in an active run, avoiding O(N^2) SQLite scans
+// and full Protobuf unmarshaling on every streamed delta.
+type RunItemActivity struct {
+	ItemID    string
+	Seq       uint64
+	CreatedAt *timestamppb.Timestamp
+	Kind      sessionv1.TurnItemKind
+	Status    string
+	Streaming bool
+	Label     string
+	HasText   bool
+}
+
 type Store struct {
 	path     string
 	blobsDir string
@@ -236,6 +250,10 @@ type Store struct {
 	turnItemsGen   uint64
 	turnItemsCache map[string][]*sessionv1.TurnItem
 	turnItemsOrder []string
+
+	runActMu    sync.Mutex
+	runActCache map[string][]RunItemActivity
+	runActOrder []string
 }
 
 // Steps is what the moves into this store did when it opened: those done
@@ -287,6 +305,7 @@ func Open(dbPath string) (*Store, error) {
 	st.summaryGen.Store(1)
 	st.turnItemsGen = 1
 	st.turnItemsCache = make(map[string][]*sessionv1.TurnItem, maxCachedTurnItemSessions)
+	st.runActCache = make(map[string][]RunItemActivity, maxCachedRunActivities)
 	return st, nil
 }
 
@@ -415,10 +434,18 @@ func (s *Store) Close() error {
 
 // Tx wraps an atomic SQLite write transaction plus staged SessionEvents.
 type Tx struct {
-	tx             *sql.Tx
-	events         []*sessionv1.SessionEvent
-	summaryDirty   bool
-	turnItemsDirty map[string]struct{}
+	st                 *Store
+	tx                 *sql.Tx
+	events             []*sessionv1.SessionEvent
+	summaryDirty       bool
+	turnItemsDirty     map[string]struct{}
+	runActStaged       map[string]stagedRunActivities
+	deletedSessionsAct map[string]struct{}
+}
+
+type stagedRunActivities struct {
+	evict bool
+	items []RunItemActivity
 }
 
 func (tx *Tx) markTurnItemsDirty(sessionID string) {
@@ -439,7 +466,7 @@ func (s *Store) Mutate(fn func(tx *Tx) error) ([]*sessionv1.SessionEvent, error)
 	if err != nil {
 		return nil, err
 	}
-	tx := &Tx{tx: sqlTx}
+	tx := &Tx{st: s, tx: sqlTx}
 	if err := fn(tx); err != nil {
 		_ = sqlTx.Rollback()
 		return nil, err
@@ -452,6 +479,9 @@ func (s *Store) Mutate(fn func(tx *Tx) error) ([]*sessionv1.SessionEvent, error)
 	}
 	if len(tx.turnItemsDirty) > 0 {
 		s.invalidateTurnItems(tx.turnItemsDirty)
+	}
+	if len(tx.deletedSessionsAct) > 0 || len(tx.runActStaged) > 0 {
+		s.commitRunActivities(tx.deletedSessionsAct, tx.runActStaged)
 	}
 	return tx.events, nil
 }
@@ -704,6 +734,7 @@ func (tx *Tx) DeleteSession(sessionID string) error {
 	if err == nil {
 		tx.summaryDirty = true
 		tx.markTurnItemsDirty(sessionID)
+		tx.markSessionActivitiesDeleted(sessionID)
 	}
 	return err
 }
@@ -1066,19 +1097,41 @@ func (tx *Tx) GetTurnItem(sessionID, itemID string) (*sessionv1.TurnItem, error)
 }
 
 func (tx *Tx) PutTurnItem(it *sessionv1.TurnItem) error {
-	var existingSeq uint64
-	var existingPayload []byte
-	if err := tx.tx.QueryRow(
-		`SELECT seq, payload FROM turn_items WHERE session_id = ? AND item_id = ?`,
-		it.SessionId, it.ItemId,
-	).Scan(&existingSeq, &existingPayload); err == nil {
-		if it.Seq == 0 && existingSeq > 0 {
-			it.Seq = existingSeq
+	resolvedExisting := false
+	var prevRunID string
+	if it.RunId != "" {
+		if acts, ok := tx.peekCachedRunActivities(it.SessionId, it.RunId); ok {
+			for i := range acts {
+				if acts[i].ItemID == it.ItemId {
+					if it.Seq == 0 && acts[i].Seq > 0 {
+						it.Seq = acts[i].Seq
+					}
+					if it.CreatedAt == nil && acts[i].CreatedAt != nil {
+						it.CreatedAt = acts[i].CreatedAt
+					}
+					resolvedExisting = true
+					break
+				}
+			}
 		}
-		if it.CreatedAt == nil && len(existingPayload) > 0 {
-			prev := &sessionv1.TurnItem{}
-			if proto.Unmarshal(existingPayload, prev) == nil && prev.CreatedAt != nil {
-				it.CreatedAt = prev.CreatedAt
+	}
+	if !resolvedExisting {
+		var existingSeq uint64
+		var existingRunID string
+		var existingPayload []byte
+		if err := tx.tx.QueryRow(
+			`SELECT seq, run_id, payload FROM turn_items WHERE session_id = ? AND item_id = ?`,
+			it.SessionId, it.ItemId,
+		).Scan(&existingSeq, &existingRunID, &existingPayload); err == nil {
+			prevRunID = existingRunID
+			if it.Seq == 0 && existingSeq > 0 {
+				it.Seq = existingSeq
+			}
+			if it.CreatedAt == nil && len(existingPayload) > 0 {
+				prev := &sessionv1.TurnItem{}
+				if proto.Unmarshal(existingPayload, prev) == nil && prev.CreatedAt != nil {
+					it.CreatedAt = prev.CreatedAt
+				}
 			}
 		}
 	}
@@ -1109,6 +1162,12 @@ func (tx *Tx) PutTurnItem(it *sessionv1.TurnItem) error {
 	)
 	if err == nil {
 		tx.markTurnItemsDirty(it.SessionId)
+		if prevRunID != "" && prevRunID != it.RunId {
+			tx.evictRunActivity(it.SessionId, prevRunID)
+		}
+		if it.RunId != "" {
+			tx.upsertRunActivity(it.SessionId, it.RunId, summarizeRunItemActivity(it))
+		}
 	}
 	return err
 }
@@ -1223,6 +1282,25 @@ func (tx *Tx) RunTurnItems(sessionID, runID string) ([]*sessionv1.TurnItem, erro
 	return out, rows.Err()
 }
 
+func (tx *Tx) RunItemActivities(sessionID, runID string) ([]RunItemActivity, error) {
+	if sessionID == "" || runID == "" {
+		return nil, nil
+	}
+	if acts, ok := tx.peekCachedRunActivities(sessionID, runID); ok {
+		return acts, nil
+	}
+	items, err := tx.RunTurnItems(sessionID, runID)
+	if err != nil {
+		return nil, err
+	}
+	acts := make([]RunItemActivity, len(items))
+	for i, it := range items {
+		acts[i] = summarizeRunItemActivity(it)
+	}
+	tx.stageRunActivities(sessionID, runID, acts)
+	return acts, nil
+}
+
 func (tx *Tx) DeleteTurnItemsAfterRunIds(sessionID string, removedRunIDs map[string]bool) error {
 	for runID := range removedRunIDs {
 		if _, err := tx.tx.Exec(`DELETE FROM turn_items WHERE session_id = ? AND run_id = ?`, sessionID, runID); err != nil {
@@ -1231,11 +1309,203 @@ func (tx *Tx) DeleteTurnItemsAfterRunIds(sessionID string, removedRunIDs map[str
 		if _, err := tx.tx.Exec(`DELETE FROM background_tasks WHERE session_id = ? AND run_id = ?`, sessionID, runID); err != nil {
 			return err
 		}
+		tx.evictRunActivity(sessionID, runID)
 	}
 	if len(removedRunIDs) > 0 {
 		tx.markTurnItemsDirty(sessionID)
 	}
 	return nil
+}
+
+const maxCachedRunActivities = 32
+
+func runActivityKey(sessionID, runID string) string {
+	return sessionID + "\x00" + runID
+}
+
+func firstNonEmptyTrimmed(vals ...string) string {
+	for _, v := range vals {
+		if t := strings.TrimSpace(v); t != "" {
+			return t
+		}
+	}
+	return ""
+}
+
+func summarizeRunItemActivity(it *sessionv1.TurnItem) RunItemActivity {
+	act := RunItemActivity{
+		ItemID:    it.GetItemId(),
+		Seq:       it.GetSeq(),
+		CreatedAt: it.GetCreatedAt(),
+		Kind:      it.GetKind(),
+		Status:    it.GetStatus(),
+		Streaming: it.GetStreaming(),
+	}
+	switch it.GetKind() {
+	case sessionv1.TurnItemKind_TURN_ITEM_KIND_TOOL_CALL,
+		sessionv1.TurnItemKind_TURN_ITEM_KIND_COMMAND_EXECUTION:
+		act.Label = firstNonEmptyTrimmed(it.GetText(), it.GetToolName(), it.GetCommand())
+	case sessionv1.TurnItemKind_TURN_ITEM_KIND_ASSISTANT_MESSAGE:
+		act.HasText = strings.TrimSpace(it.GetText()) != ""
+	case sessionv1.TurnItemKind_TURN_ITEM_KIND_TODO_LIST:
+		steps := it.GetTodoSteps()
+		if len(steps) == 0 {
+			act.Label = strings.TrimSpace(it.GetText())
+		} else {
+			var inProg string
+			for _, st := range steps {
+				if st.GetStatus() == "in_progress" {
+					inProg = strings.TrimSpace(st.GetText())
+					break
+				}
+			}
+			if inProg != "" {
+				act.Label = firstNonEmptyTrimmed(it.GetText(), inProg)
+			}
+		}
+	}
+	return act
+}
+
+func (tx *Tx) peekCachedRunActivities(sessionID, runID string) ([]RunItemActivity, bool) {
+	if sessionID == "" || runID == "" {
+		return nil, false
+	}
+	k := runActivityKey(sessionID, runID)
+	if tx.runActStaged != nil {
+		if st, ok := tx.runActStaged[k]; ok {
+			if st.evict {
+				return nil, false
+			}
+			return st.items, true
+		}
+	}
+	if tx.deletedSessionsAct != nil {
+		if _, deleted := tx.deletedSessionsAct[sessionID]; deleted {
+			return nil, false
+		}
+	}
+	if tx.st == nil {
+		return nil, false
+	}
+	tx.st.runActMu.Lock()
+	cached, ok := tx.st.runActCache[k]
+	var cp []RunItemActivity
+	if ok {
+		tx.st.touchRunActOrderLocked(k)
+		cp = slices.Clone(cached)
+	}
+	tx.st.runActMu.Unlock()
+	if !ok {
+		return nil, false
+	}
+	tx.stageRunActivities(sessionID, runID, cp)
+	return cp, true
+}
+
+func (tx *Tx) stageRunActivities(sessionID, runID string, acts []RunItemActivity) {
+	if tx.runActStaged == nil {
+		tx.runActStaged = map[string]stagedRunActivities{}
+	}
+	tx.runActStaged[runActivityKey(sessionID, runID)] = stagedRunActivities{items: acts}
+}
+
+func (tx *Tx) upsertRunActivity(sessionID, runID string, act RunItemActivity) {
+	acts, ok := tx.peekCachedRunActivities(sessionID, runID)
+	if !ok {
+		return
+	}
+	for i := range acts {
+		if acts[i].ItemID == act.ItemID {
+			acts[i] = act
+			tx.stageRunActivities(sessionID, runID, acts)
+			return
+		}
+	}
+	insertAt := len(acts)
+	for i := len(acts) - 1; i >= 0; i-- {
+		if acts[i].Seq <= act.Seq {
+			break
+		}
+		insertAt = i
+	}
+	acts = slices.Insert(acts, insertAt, act)
+	tx.stageRunActivities(sessionID, runID, acts)
+}
+
+func (tx *Tx) evictRunActivity(sessionID, runID string) {
+	if sessionID == "" || runID == "" {
+		return
+	}
+	if tx.runActStaged == nil {
+		tx.runActStaged = map[string]stagedRunActivities{}
+	}
+	tx.runActStaged[runActivityKey(sessionID, runID)] = stagedRunActivities{evict: true}
+}
+
+func (tx *Tx) markSessionActivitiesDeleted(sessionID string) {
+	if sessionID == "" {
+		return
+	}
+	if tx.deletedSessionsAct == nil {
+		tx.deletedSessionsAct = map[string]struct{}{}
+	}
+	tx.deletedSessionsAct[sessionID] = struct{}{}
+	prefix := sessionID + "\x00"
+	for k := range tx.runActStaged {
+		if strings.HasPrefix(k, prefix) {
+			delete(tx.runActStaged, k)
+		}
+	}
+}
+
+func (s *Store) touchRunActOrderLocked(key string) {
+	if idx := slices.Index(s.runActOrder, key); idx >= 0 {
+		if idx == len(s.runActOrder)-1 {
+			return
+		}
+		s.runActOrder = slices.Delete(s.runActOrder, idx, idx+1)
+	}
+	s.runActOrder = append(s.runActOrder, key)
+}
+
+func (s *Store) deleteRunActLocked(key string) {
+	if _, ok := s.runActCache[key]; !ok {
+		return
+	}
+	delete(s.runActCache, key)
+	if idx := slices.Index(s.runActOrder, key); idx >= 0 {
+		s.runActOrder = slices.Delete(s.runActOrder, idx, idx+1)
+	}
+}
+
+func (s *Store) commitRunActivities(deletedSessions map[string]struct{}, staged map[string]stagedRunActivities) {
+	s.runActMu.Lock()
+	defer s.runActMu.Unlock()
+	if s.runActCache == nil {
+		return
+	}
+	for sid := range deletedSessions {
+		prefix := sid + "\x00"
+		for k := range s.runActCache {
+			if strings.HasPrefix(k, prefix) {
+				s.deleteRunActLocked(k)
+			}
+		}
+	}
+	for k, st := range staged {
+		if st.evict {
+			s.deleteRunActLocked(k)
+			continue
+		}
+		if _, exists := s.runActCache[k]; !exists && len(s.runActOrder) >= maxCachedRunActivities {
+			evict := s.runActOrder[0]
+			s.runActOrder = s.runActOrder[1:]
+			delete(s.runActCache, evict)
+		}
+		s.runActCache[k] = slices.Clone(st.items)
+		s.touchRunActOrderLocked(k)
+	}
 }
 
 func (tx *Tx) GetBackgroundTask(sessionID, taskID string) (*sessionv1.BackgroundTask, error) {

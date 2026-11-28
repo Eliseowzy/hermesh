@@ -241,3 +241,173 @@ func TestTurnItemsCacheInvalidationAndEviction(t *testing.T) {
 		t.Fatalf("expected 0 items after DeleteSession, got %d (%v)", len(items6), err)
 	}
 }
+
+func TestRunItemActivitiesCacheRollbackAndDeltaAllocs(t *testing.T) {
+	st, err := Open(filepath.Join(t.TempDir(), "machine.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	if _, err := st.Mutate(func(tx *Tx) error {
+		return tx.PutSession(&sessionv1.Session{
+			SessionId: "s_act",
+			ProjectId: "p1",
+			Status:    sessionv1.SessionStatus_SESSION_STATUS_RUNNING,
+		})
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	bigOutput := string(bytes.Repeat([]byte("z"), 32*1024))
+	if _, err := st.Mutate(func(tx *Tx) error {
+		for i := 0; i < 20; i++ {
+			if err := tx.PutTurnItem(&sessionv1.TurnItem{
+				SessionId: "s_act",
+				ItemId:    fmt.Sprintf("tool_%d", i),
+				RunId:     "r1",
+				Kind:      sessionv1.TurnItemKind_TURN_ITEM_KIND_COMMAND_EXECUTION,
+				Status:    "completed",
+				Command:   fmt.Sprintf("cmd-%d", i),
+				Output:    bigOutput,
+			}); err != nil {
+				return err
+			}
+		}
+		if err := tx.PutTurnItem(&sessionv1.TurnItem{
+			SessionId: "s_act",
+			ItemId:    "todo_1",
+			RunId:     "r1",
+			Kind:      sessionv1.TurnItemKind_TURN_ITEM_KIND_TODO_LIST,
+			Status:    "completed",
+			TodoSteps: []*sessionv1.TodoStep{
+				{Text: "done step", Status: "done"},
+				{Text: "active step", Status: "in_progress"},
+			},
+		}); err != nil {
+			return err
+		}
+		if err := tx.PutTurnItem(&sessionv1.TurnItem{
+			SessionId: "s_act",
+			ItemId:    "msg_1",
+			RunId:     "r1",
+			Kind:      sessionv1.TurnItemKind_TURN_ITEM_KIND_ASSISTANT_MESSAGE,
+			Status:    "running",
+			Text:      "hello",
+			Streaming: true,
+		}); err != nil {
+			return err
+		}
+		acts, err := tx.RunItemActivities("s_act", "r1")
+		if err != nil || len(acts) != 22 {
+			t.Fatalf("expected 22 activities, got %d (%v)", len(acts), err)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	origItems, err := st.TurnItems("s_act")
+	if err != nil || len(origItems) != 22 {
+		t.Fatalf("expected 22 items, got %d (%v)", len(origItems), err)
+	}
+	origMsg := origItems[21]
+
+	// Rolled-back transaction must NOT pollute cached RunItemActivity state.
+	_, err = st.Mutate(func(tx *Tx) error {
+		if err := tx.PutTurnItem(&sessionv1.TurnItem{
+			SessionId: "s_act",
+			ItemId:    "msg_1",
+			RunId:     "r1",
+			Kind:      sessionv1.TurnItemKind_TURN_ITEM_KIND_ASSISTANT_MESSAGE,
+			Status:    "completed",
+			Text:      "rolled back",
+			Streaming: false,
+		}); err != nil {
+			return err
+		}
+		return fmt.Errorf("abort")
+	})
+	if err == nil {
+		t.Fatal("expected rollback error")
+	}
+
+	var actsAfterRollback []RunItemActivity
+	if _, err := st.Mutate(func(tx *Tx) error {
+		var rErr error
+		actsAfterRollback, rErr = tx.RunItemActivities("s_act", "r1")
+		return rErr
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(actsAfterRollback) != 22 || !actsAfterRollback[21].Streaming || actsAfterRollback[21].Status != "running" || actsAfterRollback[20].Label != "active step" {
+		t.Fatalf("unexpected activities after rollback: todo=%+v msg=%+v", actsAfterRollback[20], actsAfterRollback[21])
+	}
+
+	// Streaming delta updates preserve Seq and CreatedAt from cache and avoid O(N) RunTurnItems unmarshaling.
+	warmAllocs := testing.AllocsPerRun(20, func() {
+		if _, err := st.Mutate(func(tx *Tx) error {
+			if err := tx.PutTurnItem(&sessionv1.TurnItem{
+				SessionId: "s_act",
+				ItemId:    "msg_1",
+				RunId:     "r1",
+				Kind:      sessionv1.TurnItemKind_TURN_ITEM_KIND_ASSISTANT_MESSAGE,
+				Status:    "running",
+				Text:      "hello world",
+				Streaming: true,
+			}); err != nil {
+				return err
+			}
+			acts, err := tx.RunItemActivities("s_act", "r1")
+			if err != nil || len(acts) != 22 {
+				t.Fatalf("RunItemActivities: %v (%d)", err, len(acts))
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	})
+	coldUnmarshals := testing.AllocsPerRun(5, func() {
+		if _, err := st.Mutate(func(tx *Tx) error {
+			items, err := tx.RunTurnItems("s_act", "r1")
+			if err != nil || len(items) != 22 {
+				t.Fatalf("RunTurnItems: %v (%d)", err, len(items))
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if warmAllocs >= coldUnmarshals {
+		t.Fatalf("expected warm delta+RunItemActivities allocs (%.1f) < cold RunTurnItems allocs (%.1f)", warmAllocs, coldUnmarshals)
+	}
+
+	updatedMsg, err := st.TurnItem("s_act", "msg_1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updatedMsg.Seq != origMsg.Seq || !updatedMsg.CreatedAt.AsTime().Equal(origMsg.CreatedAt.AsTime()) {
+		t.Fatalf("expected Seq/CreatedAt preserved (%d/%v), got (%d/%v)", origMsg.Seq, origMsg.CreatedAt, updatedMsg.Seq, updatedMsg.CreatedAt)
+	}
+
+	// SettleRunItems and DeleteTurnItemsAfterRunIds keep RunItemActivities coherent.
+	if _, err := st.Mutate(func(tx *Tx) error {
+		if _, err := tx.SettleRunItems("s_act", "r1", "completed"); err != nil {
+			return err
+		}
+		acts, err := tx.RunItemActivities("s_act", "r1")
+		if err != nil || acts[21].Streaming || acts[21].Status != "completed" {
+			t.Fatalf("expected settled activity, got %+v (%v)", acts[21], err)
+		}
+		if err := tx.DeleteTurnItemsAfterRunIds("s_act", map[string]bool{"r1": true}); err != nil {
+			return err
+		}
+		actsAfterDel, err := tx.RunItemActivities("s_act", "r1")
+		if err != nil || len(actsAfterDel) != 0 {
+			t.Fatalf("expected 0 activities after DeleteTurnItemsAfterRunIds, got %d (%v)", len(actsAfterDel), err)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}

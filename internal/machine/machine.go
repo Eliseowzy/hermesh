@@ -113,6 +113,9 @@ type Machine struct {
 	pending     map[string]bool    // the agents the check under way has not finished yet
 	defaults    map[string]*identityv1.AgentDefaults
 	limits      map[string]*machinev1.AgentLimits
+	maxMode     identityv1.RuntimeMode
+	maxModeSet  bool
+	modelCache  map[string]cachedAgentModels
 	moveFailed  []string // the moves of earlier data that failed at this start (sessions.go); read only after Open
 	tunnels     map[*tunnel]struct{}
 	connected   bool
@@ -369,13 +372,33 @@ func CleanName(s string) string {
 // the old name, and the agent refuse the machine under its new one.
 // maxRuntimeMode is the broadest permission mode the machine's threads may
 // run in (SetMaxRuntimeMode); UNSPECIFIED: no limit of its own.
-func (n *Machine) maxRuntimeMode() identityv1.RuntimeMode {
+func (n *Machine) readMaxRuntimeMode() identityv1.RuntimeMode {
 	b, _ := n.st.Get(kMaxMode)
 	if len(b) == 0 {
 		return identityv1.RuntimeMode_RUNTIME_MODE_UNSPECIFIED
 	}
 	v, _ := strconv.Atoi(string(b))
 	return identityv1.RuntimeMode(v)
+}
+
+func (n *Machine) maxRuntimeMode() identityv1.RuntimeMode {
+	n.mu.Lock()
+	if n.maxModeSet {
+		m := n.maxMode
+		n.mu.Unlock()
+		return m
+	}
+	n.mu.Unlock()
+	m := n.readMaxRuntimeMode()
+	n.mu.Lock()
+	if !n.maxModeSet {
+		n.maxMode = m
+		n.maxModeSet = true
+	} else {
+		m = n.maxMode
+	}
+	n.mu.Unlock()
+	return m
 }
 
 // setMaxRuntimeMode keeps the machine's ceiling and applies it to the threads
@@ -387,6 +410,10 @@ func (n *Machine) setMaxRuntimeMode(m identityv1.RuntimeMode) error {
 	if err := n.st.Set(kMaxMode, []byte(strconv.Itoa(int(m)))); err != nil {
 		return err
 	}
+	n.mu.Lock()
+	n.maxMode = m
+	n.maxModeSet = true
+	n.mu.Unlock()
 	if n.sessions != nil {
 		n.sessions.SetMachineMaxMode(m)
 	}
@@ -602,10 +629,11 @@ func (n *Machine) Discover(ctx context.Context) map[string]rt.Info {
 
 func (n *Machine) Status() *machinev1.MachineStatus {
 	n.freshHealth()
+	maxMode := n.maxRuntimeMode()
 	n.mu.Lock()
 	st := &machinev1.MachineStatus{Name: n.machineName, ProtocolVersion: transport.ProtocolVersion, Platform: runtime.GOOS + "/" + runtime.GOARCH,
 		MaxSessions: uint32(n.cfg.Limits.MaxConcurrent), Paused: n.paused, Version: Version,
-		MaxRuntimeMode: n.maxRuntimeMode()}
+		MaxRuntimeMode: maxMode}
 	for _, name := range append(AgentNames(), "fake") {
 		// Claude Code and Codex are always listed; other agents when found
 		// (working or not), when their app lacks the CLI, or while their

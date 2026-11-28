@@ -106,16 +106,24 @@ export function useVirtualRows({ scroller, list, rows, initial }: {
     if (n === 0) return;
     const view = scroller.clientHeight;
     const g = kept.gap;
+    const sr = scroller.getBoundingClientRect();
     // What is in sight, in the list's own terms.
-    const top = scroller.getBoundingClientRect().top + scroller.clientTop - list.getBoundingClientRect().top;
+    const top = sr.top + scroller.clientTop - list.getBoundingClientRect().top;
     const bottom = top + view;
     // Rows drawn are on the page at their own size already, as drawn since the observer last reported or grown
     // since (a diagram drawn in place of its note). A scroll right after (the browser keeping the place as they
     // replace a space, or the view following the end) comes before the observer does: the sizes it reported last
     // would put what is in sight rows away, the window would land off it, and drawn again they would grow again.
     for (const [key, el] of kept.elements) {
-      const height = el.getBoundingClientRect().height;
-      if (kept.measured.get(key) !== height) measured(key, height);
+      const r = el.getBoundingClientRect();
+      if (kept.measured.get(key) !== r.height) measured(key, r.height);
+      if (sr.height > 0) {
+        const off = r.height > 0 && (r.bottom < sr.top - 160 || r.top > sr.bottom + 160);
+        if (off !== el.hasAttribute("data-offscreen")) {
+          if (off) el.setAttribute("data-offscreen", "1");
+          else el.removeAttribute("data-offscreen");
+        }
+      }
     }
     const P = positions(rows.map(heightOf), g);
     const [df, de] = kept.drawn;
@@ -234,6 +242,7 @@ export function useVirtualRows({ scroller, list, rows, initial }: {
           observer.observe(el);
           return () => {
             observer.unobserve(el);
+            if (el.hasAttribute("data-offscreen")) el.removeAttribute("data-offscreen");
             if (kept.elements.get(key) === el) kept.elements.delete(key);
           };
         };

@@ -216,6 +216,18 @@ echo "waiting for the keychain, api_key=abcd1234efgh5678" >&2; echo ready; wait`
 		if !d.HasCPU || d.CPUTicks == 0 {
 			t.Fatalf("expected positive CPU ticks, got HasCPU=%v CPUTicks=%d", d.HasCPU, d.CPUTicks)
 		}
+		// Repeated Diagnose calls while children are quiescent reuse cached redacted stderr
+		// and avoid rescanning the OS process table on nanosecond-exact platforms.
+		scansBefore := mProcTableScans.Value()
+		for range 5 {
+			d2 := p.Diagnose()
+			if d2.Stderr != d.Stderr || strings.Join(d2.Running, "\n") != strings.Join(want, "\n") {
+				t.Fatalf("unexpected cached diagnosis: %+v", d2)
+			}
+		}
+		if procCPUNanosecondExact && mProcTableScans.Value() != scansBefore {
+			t.Fatalf("expected 0 proc table scans on quiescent Diagnose, got %d -> %d", scansBefore, mProcTableScans.Value())
+		}
 	})
 	many := Diagnosis{Running: []string{"a", "b", "c", "d", "e", "f", "g"}, Stderr: strings.Repeat("x", 1000)}
 	if s := many.String(); !strings.HasPrefix(s, "running: a, b, c, d, e and 2 more; stderr: …x") || len(s) > 400 {

@@ -100,6 +100,16 @@ import Testing
     let rotate = try #require(HerCard(rotateRaw))
     #expect(rotate.connect?.isKeyRotate == true && rotate.connect?.url == "https://docs.example.test/mcp")
 
+    // Local stdio command connector card & key rotation.
+    let stdioRaw: JSON = ["id": "card_stdio", "kind": "connect", "title": "Connect Deploy", "asked_by": "owner", "expires_at": "2026-11-09T12:00:00Z",
+                          "ops": [["method": "credentials/set", "params": ["name": "mcp-stdio.deploy.deploy_api_key", "value": "<value:f1>"]]],
+                          "body": ["name": "deploy", "url": "", "command": "npx", "args": ["-y", "@acme/mcp-deploy"], "env": ["DEPLOY_API_KEY": "${credential:mcp-stdio.deploy.deploy_api_key}"], "reconnect": false, "sign_in": "none", "fields": [["id": "f1", "label": "DEPLOY_API_KEY", "secret": true]]]]
+    let stdioCard = try #require(HerCard(stdioRaw))
+    #expect(stdioCard.connect?.isCommand == true && stdioCard.connect?.isPackageRunner == true && stdioCard.connect?.commandLine == "npx -y @acme/mcp-deploy")
+    #expect(stdioCard.connect?.isKeyRotate == false)
+    let emptyConnect: JSON = ["id": "card_empty", "kind": "connect", "title": "Bad", "asked_by": "owner", "expires_at": "2026-11-09T12:00:00Z", "ops": [], "body": ["name": "bad", "url": "", "reconnect": false, "sign_in": "none", "fields": []]]
+    #expect(HerCard(emptyConnect)?.connect == nil)
+
     // Site login card: parsed from real origin & DOM-inspected fields, answered with fill (no ops).
     let siteRaw: JSON = ["id": "card_site", "kind": "site_login", "title": "Sign in to 127.0.0.1:4100", "asked_by": "her", "expires_at": "2026-11-09T12:05:00Z",
                          "ops": [],

@@ -240,7 +240,8 @@ fn launch(launch: Launch) -> (Kernel, Arc<Session>) {
     let embedded = pool.as_ref().is_some_and(|p| p.has_host());
     let role = launch.role;
     let connectors = launch.deps.connectors.is_some();
-    let mesh = launch.deps.mesh.clone().map(|host| Arc::new(MeshLink::new(host)));
+    let routine_run = launch.sub_agent && role == AgentRole::None;
+    let mesh = launch.deps.mesh.clone().map(|host| Arc::new(MeshLink::new(host, routine_run)));
     let mut starting = crate::deferred::Deferred::of(&settings, pool.is_some(), embedded, launch.deps.docs.is_some(), role, connectors);
     starting.groups.extend(mesh.as_ref().and_then(|mesh| mesh.group()));
     let deferred: crate::deferred::DeferredCell = Arc::new(Mutex::new(Arc::new(starting)));
@@ -402,6 +403,7 @@ fn agent_tree(
         docs: deps.docs.clone(),
         decks: deps.decks.clone(),
         words: deps.words.clone(),
+        mesh: deps.mesh.clone(),
     });
     deps.tools = if bot { extended(&deps.tools, "bot-agents", agents::bot_agent_tools) } else { with_agent_tools(&deps.tools) };
     Some(tree)
@@ -598,7 +600,7 @@ struct BuiltPrompt {
 fn starting_deferred(deps: &KernelDeps, system: &SystemCell, tree: bool) -> crate::deferred::Deferred {
     let embedded = deps.browser_pool.as_ref().is_some_and(|p| p.has_host());
     let mut deferred = crate::deferred::Deferred::of(&system.get(), deps.browser_pool.is_some(), embedded, deps.docs.is_some(), main_role(tree), deps.connectors.is_some());
-    deferred.groups.extend(deps.mesh.clone().and_then(|host| MeshLink::new(host).group()));
+    deferred.groups.extend(deps.mesh.clone().and_then(|host| MeshLink::new(host, false).group()));
     deferred
 }
 

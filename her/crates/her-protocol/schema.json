@@ -4494,6 +4494,27 @@
     "ConnectBody": {
       "description": "A `connect` card's body.",
       "properties": {
+        "args": {
+          "description": "Arguments passed to `command`.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "command": {
+          "description": "Executable started on the machine for a local stdio command connector.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "env": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Environment variables passed to `command` (secrets hold `${credential:mcp-stdio.*}` references).",
+          "type": "object"
+        },
         "fields": {
           "description": "Values the owner types.",
           "items": {
@@ -4502,15 +4523,18 @@
           "type": "array"
         },
         "host": {
-          "description": "The URL's host, which the card shows large.",
-          "type": "string"
+          "description": "The URL's host for a remote connector, which the card shows large; absent for a command connector.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "name": {
           "description": "The connector's name.",
           "type": "string"
         },
         "reconnect": {
-          "description": "An existing connector signs in again; `ops` is empty then.",
+          "description": "An existing connector signs in again or updates its stored key; `ops` only carries key updates then.",
           "type": "boolean"
         },
         "server_name": {
@@ -4524,16 +4548,16 @@
           "$ref": "#/definitions/SignIn"
         },
         "url": {
+          "default": "",
+          "description": "Remote server address; empty for a command connector.",
           "type": "string"
         }
       },
       "required": [
         "fields",
-        "host",
         "name",
         "reconnect",
-        "sign_in",
-        "url"
+        "sign_in"
       ],
       "type": "object"
     },
@@ -15056,6 +15080,13 @@
     "MeshHostParams": {
       "description": "Parameters of `mesh/host`: the `mesh` group as the host gives it.",
       "properties": {
+        "environment": {
+          "description": "Stable environment facts about what the group reaches, shown in the system prompt while the group is offered.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "guidelines": {
           "default": [],
           "description": "What the model reads with the group's definitions, a line each.",

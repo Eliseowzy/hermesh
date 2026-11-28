@@ -13,18 +13,19 @@ import (
 
 // Summary is the group's line in her catalog: always in her context, so it
 // says which work goes there. The catalog keeps 250 characters of it.
-const Summary = "Coding agents (Claude Code, Codex and others) in the user's projects on their own computers. " +
-	"Work in one of their projects goes to a coding session here, not to spawn_agent. " +
-	"Also what their sessions are doing and what they changed"
+const Summary = "Coding agents (Claude Code, Codex, Gemini, Kiro and others) in the user's projects on their computers. " +
+	"Project coding, repo checks, session status/diff and agent work summaries go here, not to spawn_agent or bash"
 
 // Guidelines come with the tools' definitions when she first looks for them.
 var Guidelines = []string{
 	"A coding session is a coding agent at work in one project on one of the user's computers, with full access to that computer. Work in a project of the user's goes to a session. Everything else goes to spawn_agent as before. Never do a project's work yourself with bash, and never hand it to an agent of yours.",
-	"To start one: project_list, unless this conversation already gave you the project's address. Name an agent, a model or an effort only when the user did.",
+	"To start one: if a worktree project's machine/project address is already listed in the mesh environment or this conversation, call session_start directly without calling project_list first; otherwise call project_list. Name an agent, a model or an effort only when the user did.",
 	"The prompt is all the coding agent knows. Give it the goal, what you already know, what counts as done and what to report, in the user's language. Never put a key or a password in it.",
+	"When the user attaches screenshots, images, logs or reference files for a project task or follow-up (listed under `Attached files:`), always pass their paths in `files` on session_start or session_send so the coding agent receives the original files directly — even when you can already see an image in your own input.",
 	"After session_start, tell the user in one line that it has started, then end your turn. Never wait for a session or check on it: a <session_news> message wakes you when its turn ends, asks a question or fails.",
-	"One job, one session. A follow-up, a correction or a retry of that job goes to the same session with session_send. A separate job gets a session of its own.",
-	"When a session asks a question, answer it with session_answer if what the user asked for already settles it. Otherwise ask the user and pass their answer on. The question waits only until the time its news says.",
+	"In a scheduled routine (where you cannot wait for <session_news>): read-only checks (session_list, session_get, work_summary) return at once — report what matters or NOTHING_TO_REPORT. When a routine starts or messages a coding session (session_start or session_send), put any reporting condition (such as 'only alert on failures') into the session's prompt, do not write local state files or run bash, and as soon as session_start/session_send succeeds start your reply with NOTHING_TO_REPORT (for example `NOTHING_TO_REPORT: started session s_…; <session_news> will deliver the result`) so the bot is woken only when <session_news> arrives.",
+	"One job, one session. A follow-up, a correction or a retry of that job goes to the same session with session_send. A separate job gets a session of its own — except in an in_place project, which edits the directory directly without branch isolation: always check project_list or session_list before starting work in an in_place project, and never start a second session there while another session is active (tell the user what is running there and wait for their word, or use session_send only if it continues the same job).",
+	"When a session asks a question, answer it with session_answer only if what the user asked for or codebase facts already settle it; never guess business rules, thresholds or preferences only the user knows — ask the user and pass their answer on. The question waits only until the time its news says.",
 	"Say where the work is: a session in a worktree project leaves it on its own branch. When <session_news> already gives the branch and changed files in <changes>, tell the user directly without calling session_diff; look at session_diff (start with stat) when <changes> has no file list or when the user asks to review the changes.",
 	"A request to stop covers the sessions you started for that work: session_interrupt each, besides stop_agents. Say a session stopped only once the result shows it.",
 	"Before you say a session is still working, look at session_get. Archive a session only when the user asks.",
@@ -107,15 +108,22 @@ func group() *herhost.MeshGroup {
 	return g
 }
 
+const filesDesc = "Optional paths of user-attached screenshots, images or files in your folder (such as paths under `Attached files:`) to attach directly to the session on an online computer"
+
 // schema is a tool's parameters as JSON Schema.
 func schema(t tool, c cli.Tool) map[string]any {
+	filesProp := map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": filesDesc}
 	if t.name == "session_send" {
 		return map[string]any{"type": "object", "additionalProperties": false, "required": []string{"session_id", "message"}, "properties": map[string]any{
 			"session_id": map[string]any{"type": "string", "description": "The session to write to"},
 			"message":    map[string]any{"type": "string", "description": "Required: what to tell it"},
+			"files":      filesProp,
 		}}
 	}
 	props := map[string]any{}
+	if t.name == "session_start" {
+		props["files"] = filesProp
+	}
 	required := []string{}
 	param := func(p cli.ToolParam) map[string]any {
 		desc := params[p.Name]

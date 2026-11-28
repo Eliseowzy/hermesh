@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -43,6 +44,30 @@ type session struct {
 	Conversation string `json:"conversation,omitempty"`
 }
 
+// maxEnvProjects bounds how many projects per machine are listed inline in
+// Her's system-prompt mesh environment before folding the rest with a pointer to project_list.
+const maxEnvProjects = 15
+
+// topology is Her's last known static view of the owner's machines, their
+// ready coding agents, and their projects (without transient online/session counts).
+type topology struct {
+	Machines []topoMachine `json:"machines,omitempty"`
+}
+
+type topoMachine struct {
+	ID       string        `json:"id,omitempty"`
+	Name     string        `json:"name"`
+	Platform string        `json:"platform,omitempty"`
+	Local    bool          `json:"local,omitempty"`
+	Agents   []string      `json:"agents,omitempty"`
+	Projects []topoProject `json:"projects,omitempty"`
+}
+
+type topoProject struct {
+	Address   string `json:"address"`
+	Workspace string `json:"workspace,omitempty"`
+}
+
 // state is what the link keeps on disk.
 type state struct {
 	// Registered is how the post office was last told her inbox takes
@@ -53,6 +78,12 @@ type state struct {
 	// Names are the names her assistants run commands as, by name: their ids.
 	Names    map[string]string  `json:"names,omitempty"`
 	Sessions map[string]session `json:"sessions,omitempty"`
+	// Projects maps a project address (or unique project id) last seen in
+	// project_list to its default (first available) coding agent.
+	Projects map[string]string `json:"projects,omitempty"`
+	// Topology caches the owner's machines, ready coding agents and projects
+	// for Her's <environment_update>.
+	Topology topology `json:"topology,omitempty"`
 }
 
 // Link is a machine's HerLink.
@@ -67,7 +98,7 @@ type Link struct {
 
 // New is machine.Config.NewHerLink.
 func New(cfg machine.HerLinkConfig) machine.HerLink {
-	l := &Link{cfg: cfg, cmds: commands(), st: state{Names: map[string]string{}, Sessions: map[string]session{}}}
+	l := &Link{cfg: cfg, cmds: commands(), st: state{Names: map[string]string{}, Sessions: map[string]session{}, Projects: map[string]string{}}}
 	if b, err := os.ReadFile(l.path()); err == nil {
 		json.Unmarshal(b, &l.st)
 		if l.st.Names == nil {
@@ -75,6 +106,9 @@ func New(cfg machine.HerLinkConfig) machine.HerLink {
 		}
 		if l.st.Sessions == nil {
 			l.st.Sessions = map[string]session{}
+		}
+		if l.st.Projects == nil {
+			l.st.Projects = map[string]string{}
 		}
 	}
 	return l
@@ -91,7 +125,131 @@ func (l *Link) saveLocked() {
 	}
 }
 
-func (l *Link) Group() *herhost.MeshGroup { return group() }
+func (l *Link) Group() *herhost.MeshGroup {
+	g := group()
+	g.Environment = l.environment()
+	return g
+}
+
+func osLabel(platform string) string {
+	osName, _, _ := strings.Cut(platform, "/")
+	switch osName {
+	case "darwin":
+		return "macos"
+	case "":
+		return ""
+	default:
+		return osName
+	}
+}
+
+func (l *Link) mergedTopology() topology {
+	var local *machine.HerLocalTopology
+	if l.cfg.LocalTopology != nil {
+		local = l.cfg.LocalTopology()
+	}
+	l.mu.Lock()
+	cached := l.st.Topology.Machines
+	var machines []topoMachine
+	for _, m := range cached {
+		cp := m
+		cp.Agents = slices.Clone(m.Agents)
+		cp.Projects = slices.Clone(m.Projects)
+		machines = append(machines, cp)
+	}
+	l.mu.Unlock()
+
+	if local != nil && local.Name != "" {
+		var lp []topoProject
+		for _, p := range local.Projects {
+			lp = append(lp, topoProject{Address: p.Address, Workspace: p.Workspace})
+		}
+		lm := topoMachine{
+			ID:       local.ID,
+			Name:     local.Name,
+			Platform: local.Platform,
+			Local:    true,
+			Agents:   slices.Clone(local.Agents),
+			Projects: lp,
+		}
+		replaced := false
+		for i := range machines {
+			if (local.ID != "" && machines[i].ID == local.ID) || machines[i].Name == local.Name || machines[i].Local {
+				machines[i] = lm
+				replaced = true
+				break
+			}
+		}
+		if !replaced {
+			machines = append([]topoMachine{lm}, machines...)
+		}
+	}
+	return topology{Machines: machines}
+}
+
+func formatEnvironment(top topology) string {
+	if len(top.Machines) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("mesh (the user's computers, ready coding agents and registered projects):\n")
+	for _, m := range top.Machines {
+		if m.Name == "" {
+			continue
+		}
+		var meta []string
+		if os := osLabel(m.Platform); os != "" {
+			meta = append(meta, os)
+		}
+		if m.Local {
+			meta = append(meta, "this computer")
+		}
+		b.WriteString("- ")
+		b.WriteString(m.Name)
+		if len(meta) > 0 {
+			b.WriteString(" (")
+			b.WriteString(strings.Join(meta, ", "))
+			b.WriteString(")")
+		}
+		b.WriteString(": agents [")
+		if len(m.Agents) > 0 {
+			b.WriteString(strings.Join(m.Agents, ", "))
+		} else {
+			b.WriteString("none")
+		}
+		b.WriteString("]; projects [")
+		if len(m.Projects) == 0 {
+			b.WriteString("none")
+		} else {
+			limit := min(len(m.Projects), maxEnvProjects)
+			var ps []string
+			for _, p := range m.Projects[:limit] {
+				if p.Workspace != "" {
+					ps = append(ps, p.Address+" ("+p.Workspace+")")
+				} else {
+					ps = append(ps, p.Address)
+				}
+			}
+			if len(m.Projects) > limit {
+				ps = append(ps, fmt.Sprintf("+%d more via project_list", len(m.Projects)-limit))
+			}
+			b.WriteString(strings.Join(ps, ", "))
+		}
+		b.WriteString("]\n")
+	}
+	b.WriteString("Work in any of these projects or on these computers — coding, debugging, repo checks, active sessions, diffs, or multi-day agent work/token summaries — goes to the `mesh` tools (`tool_search` query \"mesh\"), never to `spawn_agent` or local `bash`. (In routines, `session_start` is async: its `<session_news>` wakes you when done.)")
+	return b.String()
+}
+
+func (l *Link) environment() string {
+	return formatEnvironment(l.mergedTopology())
+}
+
+func (l *Link) notifyChanged() {
+	if l.cfg.Changed != nil {
+		l.cfg.Changed()
+	}
+}
 
 // SetLocale updates the client UI locale used for sessions Her starts.
 func (l *Link) SetLocale(locale string) {
@@ -186,6 +344,19 @@ func (l *Link) arguments(t tool, bot, conversation, callID string, raw json.RawM
 	for _, h := range hidden {
 		delete(values, h)
 	}
+	var fileFlags []string
+	if t.name == "session_start" || t.name == "session_send" {
+		if rawFiles, ok := values["files"]; ok && rawFiles != nil {
+			resolved, err := l.resolveFiles(bot, rawFiles)
+			if err != nil {
+				return nil, err
+			}
+			for _, f := range resolved {
+				fileFlags = append(fileFlags, "--file="+f)
+			}
+		}
+		delete(values, "files")
+	}
 	if t.name == "session_send" {
 		to, _ := values["session_id"].(string)
 		if !isSession(to) {
@@ -216,7 +387,42 @@ func (l *Link) arguments(t tool, bot, conversation, callID string, raw json.RawM
 	if as := l.asName(bot); as != "" {
 		values["as"] = as
 	}
-	return l.cmds[t.cmd].Args(values)
+	args, err := l.cmds[t.cmd].Args(values)
+	if err != nil || len(fileFlags) == 0 {
+		return args, err
+	}
+	at := slices.Index(args, "--")
+	if at < 0 {
+		at = len(args)
+	}
+	return slices.Insert(args, at, fileFlags...), nil
+}
+
+func (l *Link) resolveFiles(bot string, rawFiles any) ([]string, error) {
+	list, ok := rawFiles.([]any)
+	if !ok {
+		return nil, fmt.Errorf("files: a list of file paths")
+	}
+	var out []string
+	for _, item := range list {
+		s, ok := item.(string)
+		if !ok {
+			return nil, fmt.Errorf("files: a list of file paths")
+		}
+		p := strings.TrimPrefix(strings.TrimSpace(s), "file://")
+		if p == "" {
+			return nil, fmt.Errorf("files: empty file path")
+		}
+		if l.cfg.ResolveFile != nil {
+			resolved, err := l.cfg.ResolveFile(bot, p)
+			if err != nil {
+				return nil, fmt.Errorf("files: %w", err)
+			}
+			p = resolved
+		}
+		out = append(out, p)
+	}
+	return out, nil
 }
 
 // isSession reports whether to names a session: s_… or m_…/s_….
@@ -246,6 +452,15 @@ func (l *Link) Call(ctx context.Context, bot, conversation, callID, name string,
 	doc, code := cli.Exec(ctx, opts, args)
 	if code == 0 {
 		switch t.name {
+		case "project_list":
+			l.rememberProjects(doc)
+			if l.rememberProjectTopology(doc) {
+				l.notifyChanged()
+			}
+		case "coding_agent_list":
+			if l.rememberAgentTopology(doc) {
+				l.notifyChanged()
+			}
 		case "session_start":
 			l.remember(raw, doc, conversation)
 		case "session_send", "session_answer":
@@ -301,6 +516,295 @@ func errorKind(doc []byte) string {
 	}
 	json.Unmarshal(doc, &d)
 	return d.Error.Kind
+}
+
+// rememberProjects caches each listed project's first available coding agent
+// so Describe can name the real default agent when session_start omits agent.
+func (l *Link) rememberProjects(doc []byte) {
+	var d struct {
+		Projects []struct {
+			Project   string `json:"project"`
+			ProjectID string `json:"project_id"`
+			Agents    []struct {
+				Name string `json:"name"`
+			} `json:"agents"`
+		} `json:"projects"`
+	}
+	if json.Unmarshal(doc, &d) != nil || len(d.Projects) == 0 {
+		return
+	}
+	counts := map[string]int{}
+	for _, p := range d.Projects {
+		if p.ProjectID != "" {
+			counts[p.ProjectID]++
+		}
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.st.Projects == nil {
+		l.st.Projects = map[string]string{}
+	}
+	changed := false
+	for _, p := range d.Projects {
+		ag := ""
+		if len(p.Agents) > 0 {
+			ag = p.Agents[0].Name
+		}
+		if p.Project != "" && l.st.Projects[p.Project] != ag {
+			l.st.Projects[p.Project] = ag
+			changed = true
+		}
+		if p.ProjectID != "" {
+			if counts[p.ProjectID] == 1 {
+				if l.st.Projects[p.ProjectID] != ag {
+					l.st.Projects[p.ProjectID] = ag
+					changed = true
+				}
+			} else if _, had := l.st.Projects[p.ProjectID]; had {
+				delete(l.st.Projects, p.ProjectID)
+				changed = true
+			}
+		}
+	}
+	if changed {
+		l.saveLocked()
+	}
+}
+
+func (l *Link) projectAgent(project string) string {
+	l.mu.Lock()
+	ag := l.st.Projects[project]
+	if ag == "" {
+		for _, m := range l.st.Topology.Machines {
+			for _, p := range m.Projects {
+				pid := p.Address
+				if _, after, ok := strings.Cut(p.Address, "/"); ok {
+					pid = after
+				}
+				if (project == p.Address || project == pid) && len(m.Agents) > 0 {
+					ag = m.Agents[0]
+					break
+				}
+			}
+			if ag != "" {
+				break
+			}
+		}
+	}
+	l.mu.Unlock()
+	if ag == "" && l.cfg.LocalTopology != nil {
+		if lt := l.cfg.LocalTopology(); lt != nil && len(lt.Agents) > 0 {
+			for _, p := range lt.Projects {
+				pid := p.Address
+				if _, after, ok := strings.Cut(p.Address, "/"); ok {
+					pid = after
+				}
+				if project == p.Address || project == pid {
+					return lt.Agents[0]
+				}
+			}
+		}
+	}
+	return ag
+}
+
+func (l *Link) rememberProjectTopology(doc []byte) bool {
+	var d struct {
+		Projects []struct {
+			Project   string `json:"project"`
+			Machine   string `json:"machine"`
+			MachineID string `json:"machine_id"`
+			Workspace string `json:"workspace"`
+			Platform  string `json:"platform"`
+			Agents    []struct {
+				Name string `json:"name"`
+			} `json:"agents"`
+		} `json:"projects"`
+		Offline []struct {
+			Machine   string `json:"machine"`
+			MachineID string `json:"machine_id"`
+		} `json:"offline"`
+	}
+	if json.Unmarshal(doc, &d) != nil {
+		return false
+	}
+	var localID string
+	if l.cfg.LocalTopology != nil {
+		if lt := l.cfg.LocalTopology(); lt != nil {
+			localID = lt.ID
+		}
+	}
+	l.mu.Lock()
+	before, _ := json.Marshal(l.st.Topology)
+	byKey := map[string]*topoMachine{}
+	var order []string
+	keyOf := func(id, name string) string {
+		if id != "" {
+			return id
+		}
+		return name
+	}
+	for _, old := range l.st.Topology.Machines {
+		k := keyOf(old.ID, old.Name)
+		cp := old
+		byKey[k] = &cp
+	}
+	seenOnline := map[string]bool{}
+	for _, p := range d.Projects {
+		k := keyOf(p.MachineID, p.Machine)
+		if k == "" {
+			continue
+		}
+		m := byKey[k]
+		if !seenOnline[k] {
+			seenOnline[k] = true
+			order = append(order, k)
+			var prevAgents []string
+			if m != nil {
+				prevAgents = m.Agents
+			}
+			m = &topoMachine{
+				ID:       p.MachineID,
+				Name:     p.Machine,
+				Platform: p.Platform,
+				Local:    localID != "" && p.MachineID == localID,
+				Agents:   prevAgents,
+			}
+			byKey[k] = m
+		}
+		for _, ag := range p.Agents {
+			if ag.Name != "" && !slices.Contains(m.Agents, ag.Name) {
+				m.Agents = append(m.Agents, ag.Name)
+			}
+		}
+		m.Projects = append(m.Projects, topoProject{Address: p.Project, Workspace: p.Workspace})
+	}
+	// Preserve cached projects/agents of offline machines without causing churn.
+	for _, off := range d.Offline {
+		k := keyOf(off.MachineID, off.Machine)
+		if k == "" || seenOnline[k] {
+			continue
+		}
+		seenOnline[k] = true
+		order = append(order, k)
+		if byKey[k] == nil {
+			byKey[k] = &topoMachine{ID: off.MachineID, Name: off.Machine}
+		} else if off.Machine != "" {
+			byKey[k].Name = off.Machine
+		}
+	}
+	// Keep any previously known machine that had agents but zero projects if not replaced.
+	for _, old := range l.st.Topology.Machines {
+		k := keyOf(old.ID, old.Name)
+		if !seenOnline[k] && len(d.Projects) == 0 && len(d.Offline) == 0 {
+			continue
+		}
+		if !seenOnline[k] && len(old.Projects) == 0 && len(old.Agents) > 0 {
+			order = append(order, k)
+			seenOnline[k] = true
+		}
+	}
+	var next []topoMachine
+	for _, k := range order {
+		if m := byKey[k]; m != nil {
+			next = append(next, *m)
+		}
+	}
+	l.st.Topology.Machines = next
+	after, _ := json.Marshal(l.st.Topology)
+	changed := string(before) != string(after)
+	if changed {
+		l.saveLocked()
+	}
+	l.mu.Unlock()
+	return changed
+}
+
+func (l *Link) rememberAgentTopology(doc []byte) bool {
+	var d struct {
+		Agents []struct {
+			Agent     string `json:"agent"`
+			Machine   string `json:"machine"`
+			MachineID string `json:"machine_id"`
+		} `json:"agents"`
+	}
+	if json.Unmarshal(doc, &d) != nil || len(d.Agents) == 0 {
+		return false
+	}
+	var localID string
+	if l.cfg.LocalTopology != nil {
+		if lt := l.cfg.LocalTopology(); lt != nil {
+			localID = lt.ID
+		}
+	}
+	byMachine := map[string][]string{}
+	names := map[string]string{}
+	ids := map[string]string{}
+	var order []string
+	for _, a := range d.Agents {
+		k := a.MachineID
+		if k == "" {
+			k = a.Machine
+		}
+		if k == "" || a.Agent == "" {
+			continue
+		}
+		if _, seen := names[k]; !seen {
+			order = append(order, k)
+			names[k] = a.Machine
+			ids[k] = a.MachineID
+		}
+		if !slices.Contains(byMachine[k], a.Agent) {
+			byMachine[k] = append(byMachine[k], a.Agent)
+		}
+	}
+	l.mu.Lock()
+	before, _ := json.Marshal(l.st.Topology)
+	for _, k := range order {
+		idx := slices.IndexFunc(l.st.Topology.Machines, func(m topoMachine) bool {
+			return (ids[k] != "" && m.ID == ids[k]) || m.Name == names[k]
+		})
+		if idx >= 0 {
+			l.st.Topology.Machines[idx].Agents = byMachine[k]
+			if names[k] != "" {
+				l.st.Topology.Machines[idx].Name = names[k]
+			}
+		} else {
+			l.st.Topology.Machines = append(l.st.Topology.Machines, topoMachine{
+				ID:     ids[k],
+				Name:   names[k],
+				Local:  localID != "" && ids[k] == localID,
+				Agents: byMachine[k],
+			})
+		}
+	}
+	after, _ := json.Marshal(l.st.Topology)
+	changed := string(before) != string(after)
+	if changed {
+		l.saveLocked()
+	}
+	l.mu.Unlock()
+	return changed
+}
+
+func (l *Link) refreshRemoteTopology(ctx context.Context) {
+	opts, ok := l.options()
+	if !ok || opts.Identity.RelayURL == "" {
+		return
+	}
+	cctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	changed := false
+	if doc, code := cli.Exec(cctx, opts, []string{"project", "list"}); code == 0 {
+		l.rememberProjects(doc)
+		changed = l.rememberProjectTopology(doc) || changed
+	}
+	if doc, code := cli.Exec(cctx, opts, []string{"agent", "list"}); code == 0 {
+		changed = l.rememberAgentTopology(doc) || changed
+	}
+	if changed {
+		l.notifyChanged()
+	}
 }
 
 // remember keeps the session a session_start made, and the conversation
@@ -370,14 +874,34 @@ func (l *Link) Describe(_ context.Context, _, name string, raw json.RawMessage) 
 		Agent     string   `json:"agent"`
 		SessionID string   `json:"session_id"`
 		Message   string   `json:"message"`
+		Files     []string `json:"files"`
 		Choose    []string `json:"choose"`
 		Text      string   `json:"text"`
 		Item      []string `json:"item"`
 		Decline   bool     `json:"decline"`
 	}
 	json.Unmarshal(raw, &a)
+	attached := ""
+	if len(a.Files) > 0 {
+		var names []string
+		for _, f := range a.Files {
+			if b := filepath.Base(strings.TrimSpace(f)); b != "" && b != "." {
+				names = append(names, b)
+			}
+		}
+		if len(names) > 0 {
+			attached = "\n\nFiles: " + strings.Join(names, ", ")
+		}
+	}
 	if name == "session_start" {
-		return fmt.Sprintf("Start %s in %s\n\n%s", agentName(a.Agent), a.Project, a.Prompt), rule(a.Project)
+		ag := a.Agent
+		if ag == "" {
+			ag = l.projectAgent(a.Project)
+		}
+		if ag == "" {
+			return fmt.Sprintf("Start a coding agent in %s\n\n%s%s", a.Project, a.Prompt, attached), rule(a.Project)
+		}
+		return fmt.Sprintf("Start %s in %s\n\n%s%s", agentName(ag), a.Project, a.Prompt, attached), rule(a.Project)
 	}
 	l.mu.Lock()
 	s, known := l.st.Sessions[bareSession(a.SessionID)]
@@ -389,7 +913,7 @@ func (l *Link) Describe(_ context.Context, _, name string, raw json.RawMessage) 
 		words = rule(s.Project)
 	}
 	if name == "session_send" {
-		return fmt.Sprintf("Write to %s\n\n%s", where, a.Message), words
+		return fmt.Sprintf("Write to %s\n\n%s%s", where, a.Message, attached), words
 	}
 	answer := strings.Join(append(append(a.Choose, a.Item...), a.Text), "\n")
 	if a.Decline {
@@ -441,6 +965,7 @@ func (l *Link) Run(ctx context.Context) {
 			<-ctx.Done()
 			return
 		}
+		go l.refreshRemoteTopology(ctx)
 		start := time.Now()
 		err := cli.Follow(ctx, opts, func(m *inboxv1.Message, from *identity.ContactInfo) string {
 			if from.Kind != "machine" || m.GetSessionNews() == nil {

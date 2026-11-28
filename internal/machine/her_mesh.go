@@ -58,6 +58,21 @@ type HerCredentials struct {
 	LocalMachineDial func(ctx context.Context, machineID string) (net.Conn, string, bool)
 }
 
+// HerLocalProject is a project registered on this machine.
+type HerLocalProject struct {
+	Address   string
+	Workspace string
+}
+
+// HerLocalTopology is this machine's own static mesh view (agents and projects).
+type HerLocalTopology struct {
+	ID       string
+	Name     string
+	Platform string
+	Agents   []string
+	Projects []HerLocalProject
+}
+
 // HerLinkConfig is what a HerLink is made with.
 type HerLinkConfig struct {
 	DataDir    string
@@ -65,6 +80,10 @@ type HerLinkConfig struct {
 	Logger     *slog.Logger
 	// Credentials are Her's now; nil while she has no grant.
 	Credentials func() *HerCredentials
+	// LocalTopology returns this machine's own ready coding agents and projects.
+	LocalTopology func() *HerLocalTopology
+	// Changed notifies hermeshd when Her's mesh group or environment changed.
+	Changed func()
 	// Adopted is told of a grant or root chain the relay had newer.
 	Adopted func(*identityv1.RootChain, *identityv1.Signed)
 	// Revoked is told that the owner revoked her grant.
@@ -74,6 +93,8 @@ type HerLinkConfig struct {
 	// HerTask is the session that is a conversation of Her's (docs/her-conversations.md), by her
 	// session id; "" for her main conversation or one that is no session.
 	HerTask func(conversation string) string
+	// ResolveFile resolves an assistant's file path inside its own folder or sent copies.
+	ResolveFile func(bot, path string) (string, error)
 }
 
 // HerLink is Her as an agent: the tools her is offered and what runs them,
@@ -141,8 +162,17 @@ func (n *Machine) openHerMesh() {
 	n.mesh.key, n.mesh.inbox = key, inbox
 	if n.cfg.NewHerLink != nil {
 		n.mesh.link = n.cfg.NewHerLink(HerLinkConfig{DataDir: n.cfg.DataDir, HTTPClient: n.cfg.HTTPClient, Logger: n.log,
-			Credentials: n.herCredentials, Adopted: n.herAdopted, Revoked: func() { n.dropHerGrant("the owner revoked it") }, News: n.takeHerNews,
-			HerTask: n.herTask})
+			Credentials: n.herCredentials, LocalTopology: n.herLocalTopology, Changed: func() {
+				if n.her != nil {
+					n.her.MeshChanged()
+				}
+			}, Adopted: n.herAdopted, Revoked: func() { n.dropHerGrant("the owner revoked it") }, News: n.takeHerNews,
+			HerTask: n.herTask, ResolveFile: func(bot, path string) (string, error) {
+				if n.her == nil {
+					return "", errors.New("Her is off")
+				}
+				return n.her.ResolveFile(bot, path)
+			}})
 	}
 }
 
@@ -410,6 +440,47 @@ func (n *Machine) setHerLocale(locale string) {
 	n.mu.Unlock()
 	if link != nil {
 		link.SetLocale(locale)
+	}
+}
+
+func (n *Machine) herLocalTopology() *HerLocalTopology {
+	n.mu.Lock()
+	g := n.mesh.grant
+	name := n.machineName
+	n.mu.Unlock()
+	if g == nil {
+		return nil
+	}
+	myID := n.MachineID()
+	if name == "" {
+		name = myID
+	}
+	st := n.Status()
+	var agents []string
+	for _, ag := range st.GetAgents() {
+		if ag.Available && ag.LoggedIn && identity.Allows(g.Agents, ag.Name) {
+			agents = append(agents, ag.Name)
+		}
+	}
+	var projects []HerLocalProject
+	if list, err := n.st.Projects(); err == nil {
+		for _, p := range list {
+			if !identity.Allows(g.ProjectIds, p.ID) {
+				continue
+			}
+			ws := "worktree"
+			if p.Workspace == identityv1.Workspace_WORKSPACE_IN_PLACE {
+				ws = "in_place"
+			}
+			projects = append(projects, HerLocalProject{Address: name + "/" + p.ID, Workspace: ws})
+		}
+	}
+	return &HerLocalTopology{
+		ID:       myID,
+		Name:     name,
+		Platform: st.GetPlatform(),
+		Agents:   agents,
+		Projects: projects,
 	}
 }
 

@@ -1170,10 +1170,25 @@ fn plan(shared: &Shared, messages: &[Value], name: &str, arg: &str, prompt: &str
         // Her asks the owner for a connector on a secure card (docs/her-secure-cards.md §6).
         "connect" => match step {
             0 => {
-                let (name, url) = arg.split_once('|').unwrap_or((arg, ""));
+                let parts: Vec<&str> = arg.split('|').collect();
+                let name = parts.first().copied().unwrap_or(arg);
+                let target = parts.get(1).copied().unwrap_or("");
                 let mut arguments = json!({ "name": name });
-                if !url.is_empty() {
-                    arguments["url"] = json!(url);
+                if let Some(cmd_line) = target.strip_prefix("cmd:") {
+                    let mut words = cmd_line.split_whitespace();
+                    if let Some(cmd) = words.next() {
+                        arguments["command"] = json!(cmd);
+                        let args: Vec<&str> = words.collect();
+                        if !args.is_empty() {
+                            arguments["args"] = json!(args);
+                        }
+                    }
+                    if let Some(secrets) = parts.get(2).copied().filter(|s| !s.is_empty()) {
+                        let list: Vec<&str> = secrets.split(',').collect();
+                        arguments["secret_env"] = json!(list);
+                    }
+                } else if !target.is_empty() {
+                    arguments["url"] = json!(target);
                 }
                 Plan::Step(Step::calls(vec![("call_tool", json!({ "name": "connector_connect", "arguments": arguments }))]))
             }

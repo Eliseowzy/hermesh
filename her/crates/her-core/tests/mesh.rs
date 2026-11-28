@@ -79,6 +79,7 @@ fn group() -> MeshHostParams {
     };
     MeshHostParams {
         summary: SUMMARY.into(),
+        environment: None,
         guidelines: vec![GUIDELINE.into()],
         tools: vec![tool("look", "See what a workshop holds.", false), tool("start", "Start work in a workshop.", true), tool("broken", "Never works.", false)],
     }
@@ -463,4 +464,116 @@ async fn news_waits_while_her_work_is_stopped_and_comes_once_with_the_next_messa
     assert!(!events.iter().any(|e| matches!(e.msg, EventMsg::TaskStarted { .. })), "no task of its own");
     assert!(h.api.requests().last().unwrap().messages.iter().any(|m| text_of(m) == later));
     assert!(heard.try_recv().is_ok());
+}
+
+#[tokio::test]
+async fn environment_lives_in_her_system_prompt_and_stays_out_of_sub_agents() {
+    let mut h = her(PermissionMode::BypassPermissions, false).await;
+    let mut g1 = group();
+    g1.environment = Some("mesh:\n- studio (macos): agents [codex]; projects [studio/pay (worktree)]".into());
+    h.host.offer(Some(g1.clone()));
+
+    // Turn 1: environment is in Her's system prompt, prompt_date still reads the base `<environment>`,
+    // and sub-agents do not inherit Her's mesh environment.
+    h.api.respond_with(spawning);
+    h.kernel.run(prompt("spawn")).await.unwrap();
+    until(&mut h.kernel, |m| matches!(m, EventMsg::Idle)).await;
+    let requests = h.api.requests();
+    let (agents, own): (Vec<&Context>, Vec<&Context>) =
+        requests.iter().partition(|r| r.messages.first().is_some_and(|m| text_of(m).contains("Find it.")));
+    assert!(!own.is_empty() && own.iter().all(|r| r.system.contains("<environment group=\"mesh\">\nmesh:\n- studio")));
+    assert!(own.iter().all(|r| her_core::prompt::prompt_date(&r.system).is_some()));
+    assert!(!agents.is_empty() && agents.iter().all(|r| !r.system.contains("group=\"mesh\"")));
+
+    // Turn 2: tool_search loads `mesh`, then an environment-only update updates the system prompt
+    // without forgetting already-discovered mesh tools (`look` remains directly callable).
+    h.api.push(Script::tool_call("c1", "tool_search", json!({ "server": "mesh" })));
+    h.api.push(send_last("c2", "searched"));
+    h.kernel.run(prompt("search")).await.unwrap();
+
+    let mut g2 = g1;
+    g2.environment = Some("mesh:\n- studio (macos): agents [codex]; projects [studio/pay (worktree)]\n- gpu-box (linux): agents [codex]; projects [gpu-box/train (worktree)]".into());
+    h.host.offer(Some(g2));
+    h.api.push(Script::tool_call("c3", "look", json!({ "workshop": "gpu-box" })));
+    h.api.push(send_last("c4", "done"));
+    let res = h.kernel.run(prompt("check gpu-box")).await.unwrap();
+    assert_eq!(result_of(&res.events, "c3"), ("look done".to_string(), false));
+    let req = h.api.requests().pop().unwrap();
+    assert!(req.system.contains("gpu-box/train (worktree)"));
+
+    // Turn 3: host leaves -> `<environment group="mesh">` disappears cleanly from the system prompt.
+    h.host.offer(None);
+    h.api.push(send_last("c5", "gone"));
+    h.kernel.run(prompt("status")).await.unwrap();
+    let req_gone = h.api.requests().pop().unwrap();
+    assert!(!req_gone.system.contains("group=\"mesh\""));
+}
+
+#[tokio::test]
+async fn routine_runs_have_mesh_and_start_unattended_while_sub_agents_do_not() {
+    use her_core::routine::RoutineRun;
+    use her_protocol::bot::RoutineOutcome;
+
+    let mut h = her(PermissionMode::Manual, false).await;
+    let mut g = group();
+    g.environment = Some("mesh:\n- studio (macos): agents [codex]; projects [studio/pay (worktree)]".into());
+    h.host.offer(Some(g));
+
+    // 1. In Manual mode, Her's interactive conversation STILL prompts for approval on mutating `start`.
+    let (asked, res) = start(&mut h, "c_main", "attic", ApprovalDecision::Approve).await;
+    assert_eq!(asked, Some(("Start work in attic".to_string(), Some(vec!["mesh".into(), "attic".into()]))));
+    assert_eq!(res, ("start done".to_string(), false));
+
+    // 2. A routine run (unattended, even in Manual mode!) sees `<environment group="mesh">` and `- mesh:`
+    //    in its system prompt, runs mutating `start` WITHOUT interactive approval refusal or describe
+    //    round-trips, and finishes Quiet (`NOTHING_TO_REPORT`).
+    h.host.described.lock().clear();
+    h.host.called.lock().clear();
+    h.api.push(Script::tool_call("r1", "tool_search", json!({ "server": "mesh" })));
+    h.api.push(call("r2", "start", json!({ "workshop": "studio/pay" })));
+    h.api.push(Script::text("NOTHING_TO_REPORT: started session in studio/pay; <session_news> will report."));
+
+    let rx = h
+        .kernel
+        .start_run(RoutineRun {
+            id: "run_1".into(),
+            routine_id: "rt_1".into(),
+            name: "Daily regression".into(),
+            prompt: "Run daily regression in studio/pay via mesh.".into(),
+            scheduled: "Sun 2026-11-29 09:00".into(),
+            now: "Sun 2026-11-29 09:00".into(),
+            late: false,
+            report_failure: true,
+        })
+        .unwrap();
+    let out = tokio::time::timeout(Duration::from_secs(10), rx).await.unwrap().unwrap();
+    assert_eq!(out.outcome, RoutineOutcome::Quiet, "routine run outcome: {out:?}");
+    assert_eq!(
+        *h.host.called.lock(),
+        [("r2".to_string(), "start".to_string(), json!({ "workshop": "studio/pay" }))]
+    );
+    assert!(h.host.described.lock().is_empty(), "unattended routine run bypasses interactive describe");
+
+    let run_reqs: Vec<Context> = h
+        .api
+        .requests()
+        .into_iter()
+        .filter(|r| r.messages.first().is_some_and(|m| text_of(m).contains("Routine: \"Daily regression\"")))
+        .collect();
+    assert!(!run_reqs.is_empty());
+    assert!(run_reqs.iter().all(|r| r.system.contains("<environment group=\"mesh\">\nmesh:\n- studio")));
+    assert!(run_reqs.iter().all(|r| in_catalog(r)));
+
+    // 3. Ordinary `spawn_agent` sub-agents STILL do NOT get `mesh`.
+    h.api.respond_with(spawning);
+    h.kernel.run(prompt("spawn")).await.unwrap();
+    until(&mut h.kernel, |m| matches!(m, EventMsg::Idle)).await;
+    let sub_reqs: Vec<Context> = h
+        .api
+        .requests()
+        .into_iter()
+        .filter(|r| r.messages.first().is_some_and(|m| text_of(m).contains("Find it.")))
+        .collect();
+    assert!(!sub_reqs.is_empty());
+    assert!(sub_reqs.iter().all(|r| !r.system.contains("- mesh") && !r.system.contains("group=\"mesh\"")));
 }

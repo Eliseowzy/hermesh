@@ -376,7 +376,7 @@ func (a *app) startCmd() *cobra.Command {
 	}
 	f := cmd.Flags()
 	f.StringVar(&project, "project", "", "where to work: machine/project as hermesh project list shows it, or the project alone when only one machine has it")
-	f.StringVar(&agent, "agent", "claude", "coding agent to run: claude, codex, or an ACP agent (gemini, cursor, copilot, ...); hermesh project list shows those available")
+	f.StringVar(&agent, "agent", "", "coding agent to run: claude, codex, or an ACP agent (gemini, cursor, copilot, ...); hermesh project list shows those available")
 	f.StringVar(&base, "base", "", "base git ref of the session's worktree (worktree projects only; default: the project's); fetched from the project's remote when the machine lacks it")
 	f.StringVar(&model, "model", "", "model to run, one hermesh agent list shows for the agent (default: the one the owner set for the agent on that machine, else the agent's own)")
 	f.StringVar(&effort, "effort", "", "reasoning effort, one hermesh agent list shows for the model (default: the one the owner set for the agent on that machine, else the agent's own)")
@@ -1204,14 +1204,24 @@ func projectionEvents(proj *sessionv1.SessionProjection) []synthEvent {
 				}
 			}
 		case sessionv1.TurnItemKind_TURN_ITEM_KIND_MESSAGE_RECEIVED:
+			atts := []object{}
+			var attLines strings.Builder
+			for _, f := range it.Attachments {
+				atts = append(atts, object{{"name", f.Name}, {"media_type", f.MimeType}, {"size", f.SizeBytes}, {"sha256", f.BlobSha256}})
+				fmt.Fprintf(&attLines, "  attached: %s (%s, %d bytes)\n", f.Name, f.MimeType, f.SizeBytes)
+			}
 			all = append(all, rawEv{
 				at: t, ord: 1,
 				obj: func(seq uint64) object {
-					return object{{"seq", seq}, {"ts", tsJSON(it.CreatedAt)}, {"turn", turn}, {"type", "message_received"},
+					ev := object{{"seq", seq}, {"ts", tsJSON(it.CreatedAt)}, {"turn", turn}, {"type", "message_received"},
 						{"message_id", it.MailMessageId}, {"from", it.MailAddress}, {"from_name", it.MailName}, {"text", it.Text},
 						{"in_reply_to", it.MailInReplyTo}, {"delivered", it.MailDelivered}}
+					if len(atts) > 0 {
+						ev = append(ev, field{"attachments", atts})
+					}
+					return ev
 				},
-				txt: fmt.Sprintf("✉ from %s (%s): %s\n", firstNonEmpty(it.MailName, it.MailAddress), it.MailMessageId, oneLine(it.Text, 200)),
+				txt: fmt.Sprintf("✉ from %s (%s): %s\n%s", firstNonEmpty(it.MailName, it.MailAddress), it.MailMessageId, oneLine(it.Text, 200), attLines.String()),
 			})
 		case sessionv1.TurnItemKind_TURN_ITEM_KIND_MESSAGE_SENT:
 			all = append(all, rawEv{

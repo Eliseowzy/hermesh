@@ -156,6 +156,8 @@
     "reconnect": "Her needs to sign in to {{name}} again",
     "rotate": "Update key for {{name}}",
     "what": "Once connected, Her can use its tools and sends them what they need. Only connect services you trust.",
+    "whatCommand": "Authorizes Her to run this command on {{machine}} as your user (signed by your root key). Any secrets go straight to {{machine}}'s credential store and are never shown to the AI model.",
+    "whatPackageRunner": "Authorizes Her to download and run this package command on {{machine}} as your user (signed by your root key). Any secrets go straight to {{machine}}'s credential store and are never shown to the AI model.",
     "secretBoundary": "Sent directly to {{machine}}'s credential store and never shown to the AI model. Only connect services you trust.",
     "siteLogin": "Website Sign-In",
     "siteVerify": "Security Verification",

@@ -204,3 +204,24 @@ func TestDownload(t *testing.T) {
 		}
 	}
 }
+
+func TestResolveFile(t *testing.T) {
+	noHerHere(t)
+	home := herHomeWithBot(t)
+	h := onAt(t, home)
+	shot, err := upload(h, "b1", "shot.png", 4, "png!")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, raw := range []string{shot, "file://" + shot, "uploads/shot.png"} {
+		got, err := h.ResolveFile("b1", raw)
+		if err != nil || got != shot {
+			t.Fatalf("ResolveFile(%q) = %q, %v (want %q)", raw, got, err, shot)
+		}
+	}
+	for _, bad := range []string{"../bot.json", filepath.Join(home, "config.toml"), "uploads", ""} {
+		if _, err := h.ResolveFile("b1", bad); err == nil {
+			t.Errorf("ResolveFile(%q) unexpectedly succeeded", bad)
+		}
+	}
+}

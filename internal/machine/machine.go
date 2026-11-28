@@ -543,6 +543,9 @@ func (n *Machine) CheckAgents(force bool, maxAge time.Duration) <-chan struct{} 
 		if short {
 			n.refreshHealth()
 		}
+		if n.her != nil {
+			n.her.MeshChanged()
+		}
 	}()
 	return done
 }

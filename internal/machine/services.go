@@ -330,6 +330,9 @@ func (n *Machine) execAdmin(ctx context.Context, cmd *identityv1.AdminCommand) (
 		if n.sessions != nil {
 			_ = n.sessions.SyncWorkspace(p.ProjectId, path, base, mode, strings.TrimSpace(p.Description), nil)
 		}
+		if n.her != nil {
+			n.her.MeshChanged()
+		}
 		if mode == identityv1.Workspace_WORKSPACE_IN_PLACE {
 			return "project " + p.ProjectId + " added (sessions work in place)", nil
 		}
@@ -339,12 +342,19 @@ func (n *Machine) execAdmin(ctx context.Context, cmd *identityv1.AdminCommand) (
 		if n.sessions != nil && c.RemoveProject.ProjectId != kernel.ScratchProjectID {
 			_ = n.sessions.RemoveWorkspace(c.RemoveProject.ProjectId)
 		}
-		return "project removed", n.st.DeleteProject(c.RemoveProject.ProjectId)
+		err := n.st.DeleteProject(c.RemoveProject.ProjectId)
+		if err == nil && n.her != nil {
+			n.her.MeshChanged()
+		}
+		return "project removed", err
 	case *identityv1.AdminCommand_SetName:
 		if err := n.SetName(c.SetName.Name); err != nil {
 			return "", err
 		}
 		n.kickStatus()
+		if n.her != nil {
+			n.her.MeshChanged()
+		}
 		return "renamed to " + n.Name(), nil
 	case *identityv1.AdminCommand_CreateFolder:
 		path, err := CreateFolder(ctx, c.CreateFolder)

@@ -1018,6 +1018,30 @@ final class HerChat {
 
     // MARK: Secure cards
 
+    /// Approves a `connect` card: signs `SetHerCommandConnector` first when adding a new local command connector,
+    /// then sends `cards/answer` with the filled ops.
+    func approveConnect(_ card: HerCard, _ typed: [String: String], retrying: Bool) async {
+        guard convUp, conv != nil, live?.sessionID != nil else { return report(notConnected) }
+        if let connect = card.connect, let command = connect.command, !connect.reconnect, !retrying {
+            guard let api else { return report(notConnected) }
+            if card.askedBy == "owner" {
+                model?.signer.expect(.types([SigningPreview.adminCommand]))
+            }
+            var r = Hermesh_Local_V1_SetHerCommandConnectorRequest()
+            r.machineID = machineID
+            r.connector.name = connect.name
+            r.connector.command = command
+            r.connector.args = connect.args
+            r.connector.env = connect.env
+            do {
+                let _: Hermesh_Local_V1_SetHerCommandConnectorResponse = try await api.call("SetHerCommandConnector", r, timeout: 90)
+            } catch {
+                return report(error)
+            }
+        }
+        await answer(card, card.approve(typed))
+    }
+
     /// The owner's answer to a card (cards/answer); strictly live, never queued offline.
     func answer(_ card: HerCard, _ answer: JSON) async {
         guard convUp, let conv, let id = live?.sessionID else { return report(notConnected) }

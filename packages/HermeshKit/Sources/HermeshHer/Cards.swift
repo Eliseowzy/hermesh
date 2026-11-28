@@ -22,13 +22,28 @@ public struct HerCard: Equatable, Sendable {
         public var name: String
         public var url: String
         public var host: String
+        public var command: String?
+        public var args: [String]
+        public var env: [String: String]
         /// Signing in again or updating a stored key.
         public var reconnect: Bool
         public var signIn: String
-        /// A header's value for each, masked.
+        /// A header's or secret env's value for each, masked.
         public var fields: [Field]
 
         public var isKeyRotate: Bool { reconnect && signIn == "none" && !fields.isEmpty }
+        public var isCommand: Bool { command != nil }
+        public var commandLine: String? {
+            guard let command, !command.isEmpty else { return nil }
+            return ([command] + args).map { part in
+                part.isEmpty || part.contains(where: { $0.isWhitespace || $0 == "\"" || $0 == "'" || $0 == "\\" }) ? String(reflecting: part) : part
+            }.joined(separator: " ")
+        }
+        public var isPackageRunner: Bool {
+            guard let command else { return false }
+            let base = command.split(whereSeparator: { $0 == "/" || $0 == "\\" }).last?.lowercased() ?? command.lowercased()
+            return ["npx", "uvx", "pnpx", "bunx"].contains(base)
+        }
     }
 
     public struct SiteLogin: Equatable, Sendable {
@@ -65,10 +80,16 @@ public struct HerCard: Equatable, Sendable {
         expiresAt = c["expires_at"].string.flatMap(rfc3339)
         ops = c["ops"]
         let b = c["body"]
-        if kind == "connect", let name = b["name"].string, let host = b["host"].string, let fields = b["fields"].array {
-            connect = Connect(name: name, url: b["url"].string ?? "", host: host, reconnect: b["reconnect"].bool ?? false,
-                              signIn: b["sign_in"].string ?? "none",
-                              fields: fields.compactMap { f in f["id"].string.map { Field(id: $0, label: f["label"].string ?? $0) } })
+        if kind == "connect", let name = b["name"].string, let fields = b["fields"].array {
+            let host = b["host"].string ?? ""
+            let cmd = b["command"].string.flatMap { $0.isEmpty ? nil : $0 }
+            if !host.isEmpty || cmd != nil {
+                let args = (b["args"].array ?? []).compactMap(\.string)
+                let env = (b["env"].object ?? [:]).compactMapValues(\.string)
+                connect = Connect(name: name, url: b["url"].string ?? "", host: host, command: cmd, args: args, env: env,
+                                  reconnect: b["reconnect"].bool ?? false, signIn: b["sign_in"].string ?? "none",
+                                  fields: fields.compactMap { f in f["id"].string.map { Field(id: $0, label: f["label"].string ?? $0) } })
+            }
         } else if kind == "site_login", let origin = b["origin"].string, let host = b["host"].string {
             let mode = b["mode"].string ?? "fill"
             if mode == "chrome_takeover" {

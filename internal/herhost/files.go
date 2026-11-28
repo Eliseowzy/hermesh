@@ -64,30 +64,49 @@ func (h *Host) Upload(ctx context.Context, start *herv1.UploadStart, r io.Reader
 	return &herv1.UploadResponse{Path: path}, nil
 }
 
-// Download sends a file of the assistant's folder, or a copy of one it
-// sent: `start`, then its bytes.
-func (h *Host) Download(ctx context.Context, req *herv1.DownloadRequest, send func(*herv1.DownloadResponse) error) error {
-	folder, err := h.folder(req.GetBotId())
+// ResolveFile resolves rawPath (absolute, file://, or relative to bots/<botID>/files)
+// to a regular file inside bots/<botID>/files or bots/<botID>/sent, with symlinks resolved.
+func (h *Host) ResolveFile(botID, rawPath string) (string, error) {
+	folder, err := h.folder(botID)
 	if err != nil {
-		return err
+		return "", err
 	}
-	p := req.GetPath()
+	p := strings.TrimPrefix(strings.TrimSpace(rawPath), "file://")
 	if p == "" {
-		return connect.NewError(connect.CodeInvalidArgument, errors.New("no path"))
+		return "", connect.NewError(connect.CodeInvalidArgument, errors.New("no path"))
 	}
 	if !filepath.IsAbs(p) {
 		p = filepath.Join(folder, p)
 	}
 	q, err := inside(folder, p)
 	if connect.CodeOf(err) == connect.CodePermissionDenied {
-		if kept, kerr := h.sentCopy(req.GetBotId(), p); kerr == nil {
+		if kept, kerr := h.sentCopy(botID, p); kerr == nil {
 			q, err = kept, nil
 		}
 	}
 	if err != nil {
+		return "", err
+	}
+	st, err := os.Stat(q)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return "", connect.NewError(connect.CodeNotFound, err)
+		}
+		return "", err
+	}
+	if !st.Mode().IsRegular() {
+		return "", connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("%s is not a file", rawPath))
+	}
+	return q, nil
+}
+
+// Download sends a file of the assistant's folder, or a copy of one it
+// sent: `start`, then its bytes.
+func (h *Host) Download(ctx context.Context, req *herv1.DownloadRequest, send func(*herv1.DownloadResponse) error) error {
+	p, err := h.ResolveFile(req.GetBotId(), req.GetPath())
+	if err != nil {
 		return err
 	}
-	p = q
 	f, err := os.Open(p)
 	if err != nil {
 		return err

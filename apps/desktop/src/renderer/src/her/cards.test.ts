@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { applyEvents, botChat, fromSnapshot } from "@hermesh/her-client";
 import type { Event, SessionSnapshot } from "@hermesh/her-protocol";
-import { cardNow, cardOf, cardShown, connectBody, filled, isAppFill, isChromeTakeover, isKeyRotate, isVerifyOnly, siteLoginBody, toolCount, type Card, type ConnectBody } from "./cards.ts";
+import { cardNow, cardOf, cardShown, commandLine, connectBody, filled, isAppFill, isChromeTakeover, isKeyRotate, isPackageRunner, isVerifyOnly, siteLoginBody, toolCount, type Card, type ConnectBody } from "./cards.ts";
 
 const usage = { input: 1, output: 1, cache_read: 0, cache_write: 0, cost: { currency: "USD", input: 0, output: 0, cache_read: 0, cache_write: 0, total: 0 } };
 
@@ -116,6 +116,32 @@ test("a card is read from what send_to_user's result carries; one that isn't a c
   assert.equal(toolCount("Tracker connected: 1 tool (echo)"), 1);
   assert.equal(toolCount("Notion connected"), undefined);
   assert.equal(toolCount(undefined), undefined);
+
+  const stdioCard: Card = {
+    id: "c_stdio00001",
+    kind: "connect",
+    title: "Connect Eval-deploy",
+    asked_by: "owner",
+    expires_at: "2026-11-10T09:00:00Z",
+    ops: [{ method: "credentials/set", params: { name: "mcp-stdio.eval-deploy.deploy_api_key", value: "<value:f1>" } }],
+    body: {
+      name: "eval-deploy",
+      url: "",
+      command: "npx",
+      args: ["-y", "@acme/mcp-deploy", "--label", "team vault"],
+      env: { DEPLOY_REGION: "ap-east-1", DEPLOY_API_KEY: "${credential:mcp-stdio.eval-deploy.deploy_api_key}" },
+      reconnect: false,
+      sign_in: "none",
+      fields: [{ id: "f1", label: "DEPLOY_API_KEY", secret: true }],
+    },
+  };
+  const parsedStdio = connectBody(stdioCard);
+  assert.ok(parsedStdio);
+  assert.equal(commandLine(parsedStdio), 'npx -y @acme/mcp-deploy --label "team vault"');
+  assert.equal(isPackageRunner(parsedStdio), true);
+  assert.equal(isKeyRotate(parsedStdio), false);
+  assert.equal(isKeyRotate({ ...parsedStdio, reconnect: true }), true);
+  assert.equal(connectBody({ ...stdioCard, body: { name: "empty", url: "", reconnect: false, sign_in: "none", fields: [] } as unknown as ConnectBody }), null);
 });
 
 /** Her's conversation with the card shown, as a snapshot gives it, with `later` after it in its history. */

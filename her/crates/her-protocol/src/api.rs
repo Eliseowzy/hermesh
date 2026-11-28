@@ -456,6 +456,10 @@ pub struct DocxSerializeResult {
 pub struct MeshHostParams {
     /// The group's line in the catalog of deferred tools.
     pub summary: String,
+    /// Stable environment facts about what the group reaches, shown in the system prompt while the
+    /// group is offered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub environment: Option<String>,
     /// What the model reads with the group's definitions, a line each.
     #[serde(default)]
     pub guidelines: Vec<String>,

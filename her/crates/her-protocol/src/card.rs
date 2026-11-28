@@ -6,6 +6,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde::Serialize;
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::collections::HashMap;
 
 /// A card as the apps draw it.
@@ -88,10 +89,22 @@ pub struct CardOp {
 pub struct ConnectBody {
     /// The connector's name.
     pub name: String,
+    /// Remote server address; empty for a command connector.
+    #[serde(default)]
     pub url: String,
-    /// The URL's host, which the card shows large.
-    pub host: String,
-    /// An existing connector signs in again; `ops` is empty then.
+    /// The URL's host for a remote connector, which the card shows large; absent for a command connector.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    /// Executable started on the machine for a local stdio command connector.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+    /// Arguments passed to `command`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub args: Vec<String>,
+    /// Environment variables passed to `command` (secrets hold `${credential:mcp-stdio.*}` references).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub env: BTreeMap<String, String>,
+    /// An existing connector signs in again or updates its stored key; `ops` only carries key updates then.
     pub reconnect: bool,
     pub sign_in: SignIn,
     /// What the server calls itself, when the check found out.

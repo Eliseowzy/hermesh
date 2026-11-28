@@ -148,15 +148,21 @@ struct HerSecureCard: View {
                 }
             }
             .font(.caption).foregroundStyle(.secondary)
-            // Who wants to connect to what, then the address, large: where what Her sends goes.
+            // Who wants to connect to what, then the address or command, large: where what Her sends goes.
             VStack(alignment: .leading, spacing: 2) {
                 Text(titleText).font(.subheadline).foregroundStyle(.secondary)
-                Text(connect.host).font(.headline).textSelection(.enabled).accessibilityIdentifier("her-card-target")
+                Text(connect.commandLine ?? connect.host).font(.headline).textSelection(.enabled).accessibilityIdentifier("her-card-target")
                 if !connect.url.isEmpty {
                     Text(connect.url).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                 }
             }
-            if connect.fields.isEmpty {
+            if connect.isCommand && !connect.reconnect {
+                if connect.isPackageRunner {
+                    Text("Authorizes Her to download and run this package command on \(machine.machineName). Secrets go straight to \(machine.machineName)’s credential store and are never shown to the AI model.").font(.subheadline).foregroundStyle(.secondary)
+                } else {
+                    Text("Authorizes Her to run this command on \(machine.machineName) as your user. Secrets go straight to \(machine.machineName)’s credential store and are never shown to the AI model.").font(.subheadline).foregroundStyle(.secondary)
+                }
+            } else if connect.fields.isEmpty {
                 Text("Once connected, Her can use its tools and sends them what they need. Only connect services you trust.").font(.subheadline).foregroundStyle(.secondary)
             } else {
                 Text("Encrypted in transit to \(machine.machineName)’s credential store and never shown to the AI model. Only connect services you trust.").font(.subheadline).foregroundStyle(.secondary)
@@ -190,9 +196,14 @@ struct HerSecureCard: View {
                         .accessibilityIdentifier("her-card-deny")
                     Button {
                         let typed = Dictionary(uniqueKeysWithValues: connect.fields.map { ($0.id, (values[$0.id] ?? "").trimmingCharacters(in: .whitespaces)) })
+                        let retrying: Bool = if case .form(.some, _) = shown { true } else { false }
                         values = [:]
                         chat.signInStarted.remove(card.id)
-                        answer(card, card.approve(typed))
+                        sending = true
+                        Task {
+                            await chat.approveConnect(card, typed, retrying: retrying)
+                            sending = false
+                        }
                     } label: {
                         Text(busy ? String(localized: "Connecting…") : connect.isKeyRotate ? String(localized: "Update Key") : connect.reconnect ? String(localized: "Sign In Again") : String(localized: "Authorize")).frame(maxWidth: .infinity)
                     }

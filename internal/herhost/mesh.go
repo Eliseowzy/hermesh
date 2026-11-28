@@ -30,9 +30,10 @@ type Mesh interface {
 
 // MeshGroup is the params of `mesh/host`.
 type MeshGroup struct {
-	Summary    string     `json:"summary"`
-	Guidelines []string   `json:"guidelines"`
-	Tools      []MeshTool `json:"tools"`
+	Summary     string     `json:"summary"`
+	Environment string     `json:"environment,omitempty"`
+	Guidelines  []string   `json:"guidelines"`
+	Tools       []MeshTool `json:"tools"`
 }
 
 type MeshTool struct {
@@ -52,6 +53,20 @@ func (h *Host) mesh() Mesh {
 // offerMesh tells her on c which mesh group there is now: the Mesh's, or
 // none.
 func (h *Host) offerMesh(ctx context.Context, c *conn) error {
+	params := h.meshParams()
+	res, err := c.call(ctx, "mesh/host", params)
+	if err := answered("mesh/host", res, err); err != nil {
+		return err
+	}
+	h.mu.Lock()
+	if h.mon == c {
+		h.meshConn, h.meshJSON = c, string(params)
+	}
+	h.mu.Unlock()
+	return nil
+}
+
+func (h *Host) meshParams() []byte {
 	g := &MeshGroup{Guidelines: []string{}, Tools: []MeshTool{}}
 	if m := h.mesh(); m != nil {
 		if mg := m.Group(); mg != nil {
@@ -59,25 +74,33 @@ func (h *Host) offerMesh(ctx context.Context, c *conn) error {
 		}
 	}
 	params, _ := json.Marshal(g)
-	res, err := c.call(ctx, "mesh/host", params)
-	return answered("mesh/host", res, err)
+	return params
 }
 
 // MeshChanged offers her the mesh group again, after Her got or lost her
-// grant. Nothing to do while her is not running: she is offered it when
-// she starts.
+// grant or her mesh environment changed. Nothing to do while her is not
+// running or when the marshaled group is unchanged.
 func (h *Host) MeshChanged() {
+	params := h.meshParams()
 	h.mu.Lock()
 	mon := h.mon
+	same := mon != nil && h.meshConn == mon && h.meshJSON == string(params)
 	h.mu.Unlock()
-	if mon == nil {
+	if mon == nil || same {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), dialWait)
 	defer cancel()
-	if err := h.offerMesh(ctx, mon); err != nil {
+	res, err := mon.call(ctx, "mesh/host", params)
+	if err := answered("mesh/host", res, err); err != nil {
 		h.log.Warn("offering her the mesh group", "err", err)
+		return
 	}
+	h.mu.Lock()
+	if h.mon == mon {
+		h.meshConn, h.meshJSON = mon, string(params)
+	}
+	h.mu.Unlock()
 }
 
 // News puts news into an assistant's conversation and wakes her

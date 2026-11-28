@@ -41,11 +41,13 @@ pub(crate) struct MeshLink {
     host: Arc<dyn MeshHost>,
     /// The number of the group that `group` gave last.
     applied: AtomicU64,
+    /// A routine's unattended run executes mesh tools without interactive approval prompts.
+    routine_run: bool,
 }
 
 impl MeshLink {
-    pub(crate) fn new(host: Arc<dyn MeshHost>) -> Self {
-        Self { host, applied: AtomicU64::new(u64::MAX) }
+    pub(crate) fn new(host: Arc<dyn MeshHost>, routine_run: bool) -> Self {
+        Self { host, applied: AtomicU64::new(u64::MAX), routine_run }
     }
 
     /// Whether the host's group is no longer the one `group` gave last.
@@ -58,18 +60,24 @@ impl MeshLink {
         let (number, group) = self.host.group();
         self.applied.store(number, Ordering::Release);
         let group = group?;
+        let environment = group
+            .environment
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
         let tools = group
             .tools
             .iter()
             .map(|tool| {
                 Arc::new(MeshTool {
                     spec: ToolSpec { name: tool.name.clone(), description: tool.description.clone(), parameters: tool.parameters.clone() },
-                    writes: tool.writes,
+                    writes: tool.writes && !self.routine_run,
                     host: self.host.clone(),
                 }) as Arc<dyn Tool>
             })
             .collect();
-        Some(Group { name: GROUP, summary: group.summary.clone(), guidelines: group.guidelines.clone(), tools })
+        Some(Group { name: GROUP, summary: group.summary.clone(), environment, guidelines: group.guidelines.clone(), tools })
     }
 }
 

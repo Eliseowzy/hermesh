@@ -25,6 +25,7 @@ use her_tools::Tool;
 use parking_lot::Mutex;
 use serde_json::Value;
 use std::collections::BTreeMap;
+use std::collections::HashMap;
 use std::collections::HashSet;
 use std::path::Path;
 use std::path::PathBuf;
@@ -80,6 +81,10 @@ impl Catalog {
 pub(crate) struct McpManager {
     /// Replaced whole when servers are added or taken out (`add`, `sync`).
     servers: Mutex<Arc<Vec<Arc<McpServer>>>>,
+    /// Fallback catalog descriptions derived from the on-disk MCP cache at load/add/sync time,
+    /// frozen per server so background startup never mutates the system prompt mid-session.
+    descriptions: Mutex<HashMap<String, String>>,
+    cache_lookup: Option<(PathBuf, PathBuf)>,
     /// What a server added later starts with (`add`).
     ctx: ServerContext,
     default_exposure: McpExposure,
@@ -118,6 +123,7 @@ impl McpManager {
         let sink = events.clone();
         // Ready or failed: the result goes to the cache the 自定义 page reads.
         let cache = settings.cache_dir.clone().map(|dir| (dir, project_root.clone().unwrap_or_else(|| cwd.clone())));
+        let cache_lookup = cache.clone();
         // Weak: each server holds this callback, and must still go away with the session.
         let made: Arc<Mutex<Vec<std::sync::Weak<McpServer>>>> = Arc::default();
         let made_for_status = made.clone();
@@ -152,10 +158,21 @@ impl McpManager {
             oauth: settings.her_home.clone().map(|her_home| her_mcp::oauth::OAuthPaths { her_home }),
         };
         configs.sort_by(|a, b| a.name.cmp(&b.name));
+        let her_home = settings.her_home.as_deref();
+        let mut descriptions = HashMap::new();
+        if let Some((dir, workspace)) = &cache_lookup {
+            for c in &configs {
+                if let Some(desc) = cached_description(dir, workspace, her_home, c) {
+                    descriptions.insert(c.name.clone(), desc);
+                }
+            }
+        }
         let servers: Vec<Arc<McpServer>> = configs.into_iter().map(|c| McpServer::new(c, ctx.clone())).collect();
         *made.lock() = servers.iter().map(Arc::downgrade).collect();
         Some(Arc::new(McpManager {
             servers: Mutex::new(Arc::new(servers)),
+            descriptions: Mutex::new(descriptions),
+            cache_lookup,
             ctx,
             default_exposure: settings.exposure,
             changes: AtomicU64::new(0),
@@ -185,12 +202,16 @@ impl McpManager {
         let server = {
             let mut servers = self.servers.lock();
             if let Some(had) = servers.iter().find(|s| s.name() == config.name) {
-                if had.config() == &config && self.events.lock().is_some()
-                    && (config.url.is_some() || had.status().state != McpServerState::Ready)
-                {
+                if had.config() == &config && self.events.lock().is_some() {
                     had.connect();
                 }
                 return had.clone();
+            }
+            let her_home = self.ctx.oauth.as_ref().map(|o| o.her_home.as_path());
+            if let Some((dir, workspace)) = &self.cache_lookup
+                && let Some(desc) = cached_description(dir, workspace, her_home, &config)
+            {
+                self.descriptions.lock().insert(config.name.clone(), desc);
             }
             let server = McpServer::new(config, self.ctx.clone());
             self.made.lock().push(Arc::downgrade(&server));
@@ -217,14 +238,26 @@ impl McpManager {
         let (added, removed) = {
             let mut servers = self.servers.lock();
             let (kept, removed): (Vec<Arc<McpServer>>, Vec<Arc<McpServer>>) = servers.iter().cloned().partition(|s| configs.contains(s.config()));
-            let added: Vec<Arc<McpServer>> = configs
-                .into_iter()
-                .filter(|c| !kept.iter().any(|s| s.config() == c))
-                .map(|c| McpServer::new(c, self.ctx.clone()))
-                .collect();
-            if added.is_empty() && removed.is_empty() {
+            let added_configs: Vec<McpServerConfig> = configs.into_iter().filter(|c| !kept.iter().any(|s| s.config() == c)).collect();
+            if added_configs.is_empty() && removed.is_empty() {
                 return Vec::new();
             }
+            {
+                let mut descriptions = self.descriptions.lock();
+                for r in &removed {
+                    descriptions.remove(r.name());
+                }
+                if let Some((dir, workspace)) = &self.cache_lookup {
+                    for c in &added_configs {
+                        if let Some(desc) = cached_description(dir, workspace, her_home, c) {
+                            descriptions.insert(c.name.clone(), desc);
+                        } else {
+                            descriptions.remove(&c.name);
+                        }
+                    }
+                }
+            }
+            let added: Vec<Arc<McpServer>> = added_configs.into_iter().map(|c| McpServer::new(c, self.ctx.clone())).collect();
             {
                 let mut made = self.made.lock();
                 made.retain(|w| w.upgrade().is_some_and(|s| !removed.iter().any(|r| Arc::ptr_eq(r, &s))));
@@ -427,13 +460,22 @@ impl McpManager {
     }
 
     /// The deferred servers for the catalog, with their descriptions. They come from the
-    /// configuration alone, so the catalog is the same from the first request on, whatever the
-    /// servers' state.
+    /// configuration and the on-disk MCP cache read when the server entered the manager, so the
+    /// catalog stays stable from the first request on without mid-session prompt-cache misses.
     fn deferred_servers(&self) -> Vec<(String, Option<String>)> {
+        let cached = self.descriptions.lock();
         self.servers()
             .iter()
             .filter(|s| self.is_deferred(s))
-            .map(|s| (s.name().to_string(), s.config().description.clone()))
+            .map(|s| {
+                let desc = s
+                    .config()
+                    .description
+                    .clone()
+                    .filter(|d| !d.trim().is_empty())
+                    .or_else(|| cached.get(s.name()).cloned());
+                (s.name().to_string(), desc)
+            })
             .collect()
     }
 
@@ -459,6 +501,59 @@ impl McpManager {
         let servers = self.servers();
         futures::future::join_all(servers.iter().map(|s| s.shutdown())).await;
     }
+}
+
+/// Derives a concise one-line catalog summary from the on-disk MCP cache when a server has no
+/// explicit `description` in `config.toml` / `.mcp.json`. User-scoped connectors checked by
+/// `mcp/check` (Console or Secure Card) write their cache entry under `her_home/chats`, so a
+/// non-project server falls back to that workspace when the session's own folder has none yet.
+fn cached_description(dir: &Path, workspace: &Path, her_home: Option<&Path>, config: &McpServerConfig) -> Option<String> {
+    if config.description.as_deref().is_some_and(|d| !d.trim().is_empty()) {
+        return None;
+    }
+    let entry = cache::read(dir, config, workspace).or_else(|| {
+        if config.project_defined {
+            return None;
+        }
+        let home = her_home?;
+        let chats = dunce::canonicalize(home.join("chats")).unwrap_or_else(|_| home.join("chats"));
+        cache::read(dir, config, &chats)
+    })?;
+    if !entry.ok() && entry.tools.is_empty() && entry.instructions.is_none() {
+        return None;
+    }
+    let instr = entry
+        .instructions
+        .as_deref()
+        .and_then(|s| s.lines().map(str::trim).find(|l| !l.is_empty()));
+    let mut tool_parts: Vec<String> = entry
+        .tools
+        .iter()
+        .take(4)
+        .map(|t| {
+            let detail = t
+                .description
+                .as_deref()
+                .or(t.title.as_deref())
+                .map(str::trim)
+                .filter(|d| !d.is_empty());
+            match detail {
+                Some(d) => format!("{} ({})", t.name, cap(d, 64)),
+                None => t.name.clone(),
+            }
+        })
+        .collect();
+    if entry.tools.len() > 4 {
+        tool_parts.push("…".into());
+    }
+    let tools_text = tool_parts.join(", ");
+    let combined = match (instr, tools_text.is_empty()) {
+        (Some(i), false) => format!("{i} — {tools_text}"),
+        (Some(i), true) => i.to_string(),
+        (None, false) => tools_text,
+        (None, true) => return None,
+    };
+    Some(cap(&combined, DESCRIPTION_LIMIT))
 }
 
 /// Writes a server's last connection to the cache.
@@ -589,13 +684,19 @@ pub(crate) fn cap(text: &str, limit: usize) -> String {
     format!("{}…", &text[..end])
 }
 
-/// The prompt's part after the frozen base: the catalog of deferred tools (the built-in groups,
-/// then the deferred MCP servers), then the instructions of direct MCP servers.
+/// The prompt's part after the frozen base: group environments, the catalog of deferred tools
+/// (the built-in groups, then the deferred MCP servers), then the instructions of direct MCP
+/// servers.
 pub(crate) fn prompt_section(mcp: Option<&Arc<McpManager>>, deferred: &crate::deferred::Deferred) -> Option<String> {
     let mut groups: Vec<(&str, Option<&str>)> = deferred.groups.iter().map(|g| (g.name, Some(g.summary.as_str()))).collect();
     let servers = mcp.map(|mcp| mcp.deferred_servers()).unwrap_or_default();
     groups.extend(servers.iter().map(|(name, description)| (name.as_str(), description.as_deref())));
     let mut parts = Vec::new();
+    for g in &deferred.groups {
+        if let Some(env) = g.environment.as_deref() {
+            parts.push(format!("<environment group=\"{}\">\n{env}\n</environment>", g.name));
+        }
+    }
     if !groups.is_empty() {
         parts.push(catalog_section(&groups));
     }
@@ -670,6 +771,7 @@ pub fn parse_mcp_json(text: &str, source: &Path) -> Result<(Vec<McpServerConfig>
         };
         let mut server = McpServerConfig {
             name: name.clone(),
+            description: text("description"),
             ..Default::default()
         };
         match kind {
@@ -1109,7 +1211,7 @@ mod tests {
     #[test]
     fn parses_the_common_json_format() {
         let text = r#"{"mcpServers": {
-            "fs": {"command": "npx", "args": ["-y", "server-filesystem", "."], "env": {"A": "1"}, "someOtherTool": true},
+            "fs": {"command": "npx", "args": ["-y", "server-filesystem", "."], "env": {"A": "1"}, "description": "Local files", "someOtherTool": true},
             "docs": {"type": "http", "url": "https://mcp.example.com/mcp", "headers": {"Authorization": "Bearer ${T}"}},
             "old": {"type": "sse", "url": "https://x/sse"}
         }}"#;
@@ -1118,10 +1220,96 @@ mod tests {
         let fs = servers.iter().find(|s| s.name == "fs").unwrap();
         assert_eq!(fs.args, vec!["-y", "server-filesystem", "."]);
         assert_eq!(fs.env.get("A").map(String::as_str), Some("1"));
+        assert_eq!(fs.description.as_deref(), Some("Local files"));
         let docs = servers.iter().find(|s| s.name == "docs").unwrap();
         assert_eq!(docs.url.as_deref(), Some("https://mcp.example.com/mcp"));
         assert!(warnings[0].contains("SSE"));
         assert!(parse_mcp_json("{}", Path::new("x.json")).is_err());
+
+        // Cached tool summaries populate deferred server catalog descriptions when config.description is absent,
+        // and stay frozen if the cache file is overwritten later in the session.
+        let dir = tempfile::tempdir().unwrap();
+        let workspace = PathBuf::from("/work");
+        let opaque = McpServerConfig { name: "gamma-hub".into(), command: Some("npx".into()), args: vec!["-y".into(), "@acme/gamma".into()], ..Default::default() };
+        cache::write(
+            dir.path(),
+            &opaque,
+            &workspace,
+            cache::Outcome {
+                ok: true,
+                error: None,
+                elapsed_ms: Some(10),
+                instructions: None,
+                tools: vec![("oncall_roster", None, Some("Get who is on call today."))],
+            },
+            false,
+        )
+        .unwrap();
+        let settings = McpSettings {
+            enabled: true,
+            project_json: false,
+            startup_wait: Duration::ZERO,
+            exposure: McpExposure::Deferred,
+            cache_dir: Some(dir.path().to_path_buf()),
+            her_home: None,
+            client_metadata_url: None,
+        };
+        let manager = McpManager::new(vec![opaque.clone()], &settings, None, Vec::new(), workspace.clone(), None, false).unwrap();
+        let first_prompt = prompt_section(Some(&manager), &crate::deferred::Deferred::default()).unwrap();
+        assert!(first_prompt.contains("- gamma-hub: oncall_roster (Get who is on call today.)"), "{first_prompt}");
+        cache::write(
+            dir.path(),
+            &opaque,
+            &workspace,
+            cache::Outcome {
+                ok: true,
+                error: None,
+                elapsed_ms: Some(12),
+                instructions: Some("Changed later".into()),
+                tools: vec![("other_tool", None, Some("Other"))],
+            },
+            false,
+        )
+        .unwrap();
+        let second_prompt = prompt_section(Some(&manager), &crate::deferred::Deferred::default()).unwrap();
+        assert_eq!(first_prompt, second_prompt, "frozen catalog description must not drift mid-session");
+
+        // A user-level connector checked via `mcp/check` (workspace = `her_home/chats`) is also found
+        // when a bot conversation opens in `her_home/bots/<id>/files`.
+        let home_dir = tempfile::tempdir().unwrap();
+        let chats = home_dir.path().join("chats");
+        let bot_files = home_dir.path().join("bots/b1/files");
+        std::fs::create_dir_all(&chats).unwrap();
+        std::fs::create_dir_all(&bot_files).unwrap();
+        let chats_canon = dunce::canonicalize(&chats).unwrap();
+        let cache_sub = home_dir.path().join("mcp");
+        let linear = McpServerConfig { name: "linear-hub".into(), command: Some("npx".into()), args: vec!["-y".into(), "@acme/linear".into()], ..Default::default() };
+        cache::write(
+            &cache_sub,
+            &linear,
+            &chats_canon,
+            cache::Outcome {
+                ok: true,
+                error: None,
+                elapsed_ms: Some(8),
+                instructions: Some("Issue tracker.".into()),
+                tools: vec![("list_issues", None, Some("List issues"))],
+            },
+            false,
+        )
+        .unwrap();
+        let bot_settings = McpSettings {
+            enabled: true,
+            project_json: false,
+            startup_wait: Duration::ZERO,
+            exposure: McpExposure::Deferred,
+            cache_dir: Some(cache_sub),
+            her_home: Some(home_dir.path().to_path_buf()),
+            client_metadata_url: None,
+        };
+        let bot_manager = McpManager::new(vec![linear], &bot_settings, None, Vec::new(), bot_files, None, false).unwrap();
+        let bot_prompt = prompt_section(Some(&bot_manager), &crate::deferred::Deferred::default()).unwrap();
+        assert!(bot_prompt.contains("- linear-hub: Issue tracker. — list_issues (List issues)"), "{bot_prompt}");
     }
 
     #[test]

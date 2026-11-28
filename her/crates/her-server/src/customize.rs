@@ -846,16 +846,20 @@ impl Server {
         self.mcp_check_target(params, None).await
     }
 
-    /// A card's check must use its approved address and the result of this connection attempt.
-    pub(crate) async fn mcp_check_target(&self, params: McpServerParams, approved_url: Option<&str>) -> Result<McpCheckResult, RpcError> {
+    /// A card's check must use its approved target and the result of this connection attempt.
+    pub(crate) async fn mcp_check_target(
+        &self,
+        params: McpServerParams,
+        approved: Option<crate::cards::ApprovedConnector<'_>>,
+    ) -> Result<McpCheckResult, RpcError> {
         let server = self.clone();
         let cwd = params.cwd.clone();
         let ws = tokio::task::spawn_blocking(move || server.workspace(cwd.as_deref())).await.map_err(blocking_error)??;
         let config = views::for_check(&ws, &params.name).ok_or_else(|| RpcError::invalid_params(format!("no MCP server named {}", params.name)))?;
-        if let Some(url) = approved_url
-            && (config.url.as_deref() != Some(url) || config.transport() != Ok(her_protocol::mcp::McpTransportKind::Http))
+        if let Some(target) = approved
+            && !target.matches(&config)
         {
-            return Err(RpcError::invalid_params("The connector's address changed. Ask for a new card."));
+            return Err(RpcError::invalid_params("The connector's target changed. Ask for a new card."));
         }
         let dir = views::workspace_dir(&ws);
         let key = format!("{}\u{0}{}", dir.display(), params.name);
@@ -891,7 +895,7 @@ impl Server {
                 }
             });
         }
-        let card_check = approved_url.is_some();
+        let card_check = approved.is_some();
         let fresh_status = check.as_ref().map(|check| McpServerStatusView {
             state: match check.state {
                 McpServerState::Ready => McpStatusState::Ok,

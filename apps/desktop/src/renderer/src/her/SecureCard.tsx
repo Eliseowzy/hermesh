@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { RpcClient, SessionView } from "@hermesh/her-client";
+import { local } from "../api";
 import { Icon } from "../icons";
 import { errorText, useNow, useStore } from "../store";
-import { cardNow, cardShown, connectBody, filled, isAppFill, isChromeTakeover, isKeyRotate, isVerifyOnly, siteLoginBody, type Card, type CardAnswer, type CardStatus, type ConnectBody, type SiteLoginBody } from "./cards";
+import { cardNow, cardShown, commandLine, connectBody, filled, isAppFill, isChromeTakeover, isKeyRotate, isPackageRunner, isVerifyOnly, siteLoginBody, type Card, type CardAnswer, type CardStatus, type ConnectBody, type SiteLoginBody } from "./cards";
 import { useHer } from "./context";
 import { SecretInput } from "./ModelOnboarding";
 
@@ -37,7 +38,8 @@ export function SecureCard({ card, view, rpc, session }: { card: Card; view: Ses
   const [values, setValues] = useState<Record<string, string>>({});
   const connect = connectBody(card);
   const siteLogin = siteLoginBody(card);
-  const shown = cardShown(cardNow(card, view, mine, now), mine !== undefined);
+  const stateNow = cardNow(card, view, mine, now);
+  const shown = cardShown(stateNow, mine !== undefined);
   const name = connect ? named(connect.name) : "";
   const online = rpc !== null && session !== null;
 
@@ -192,7 +194,34 @@ export function SecureCard({ card, view, rpc, session }: { card: Card; view: Ses
       onApprove={(typed) => {
         setValues({});
         signing.delete(key);
-        void answer({ decision: "approve", ops: filled(card.ops, typed) });
+        const c = connect as ConnectBody;
+        if (!c.command || c.reconnect || stateNow.state === "retry") {
+          void answer({ decision: "approve", ops: filled(card.ops, typed) });
+          return;
+        }
+        if (!rpc || !session) {
+          return st.show(t("card.offlineNoQueue", { name: machineName }));
+        }
+        setSending(true);
+        void (async () => {
+          try {
+            await local.setHerCommandConnector({
+              machineId,
+              connector: { name: c.name, command: c.command, args: c.args ?? [], env: c.env ?? {} },
+            });
+            const r = await (rpc as unknown as Answering).request("cards/answer", {
+              session_id: session,
+              card_id: card.id,
+              answer: { decision: "approve", ops: filled(card.ops, typed) },
+            });
+            answered.set(key, r);
+            setMine(r);
+          } catch (e) {
+            st.show(errorText(e));
+          } finally {
+            setSending(false);
+          }
+        })();
       }}
       onCancel={(signingIn) => {
         setValues({});
@@ -258,10 +287,16 @@ function ConnectForm({
       </div>
       <div className="sc-t">
         <span>{rotate ? t("card.rotate", { name }) : body.reconnect ? t("card.reconnect", { name }) : t("card.connect", { name })}</span>
-        <b className="sel-text">{body.host}</b>
+        <b className="sel-text">{commandLine(body) ?? body.host}</b>
         {body.url && <span className="sc-url sel-text">{body.url}</span>}
       </div>
-      <p className="sc-what">{body.fields.length > 0 ? t("card.secretBoundary", { machine: machineName }) : t("card.what")}</p>
+      <p className="sc-what">
+        {body.command && !body.reconnect
+          ? t(isPackageRunner(body) ? "card.whatPackageRunner" : "card.whatCommand", { machine: machineName })
+          : body.fields.length > 0
+            ? t("card.secretBoundary", { machine: machineName })
+            : t("card.what")}
+      </p>
       {shown.kind === "signIn" ? (
         <>
           <div className="sc-wait" role="status">

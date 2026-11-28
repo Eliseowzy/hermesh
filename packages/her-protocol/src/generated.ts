@@ -936,17 +936,24 @@ export type ConfigWriteStatus = "ok" | "overridden";
 
 /** A `connect` card's body. */
 export type ConnectBody = {
+  /** Arguments passed to `command`. */
+  args?: string[];
+  /** Executable started on the machine for a local stdio command connector. */
+  command?: string | null;
+  /** Environment variables passed to `command` (secrets hold `${credential:mcp-stdio.*}` references). */
+  env?: { [key: string]: string };
   /** Values the owner types. */
   fields: CardField[];
-  /** The URL's host, which the card shows large. */
-  host: string;
+  /** The URL's host for a remote connector, which the card shows large; absent for a command connector. */
+  host?: string | null;
   /** The connector's name. */
   name: string;
-  /** An existing connector signs in again; `ops` is empty then. */
+  /** An existing connector signs in again or updates its stored key; `ops` only carries key updates then. */
   reconnect: boolean;
   /** What the server calls itself, when the check found out. */
   server_name?: string | null;
   sign_in: SignIn;
+  /** Remote server address; empty for a command connector. */
   url: string;
 };
 
@@ -3438,6 +3445,8 @@ export type MeshDescribeResult = {
 
 /** Parameters of `mesh/host`: the `mesh` group as the host gives it. */
 export type MeshHostParams = {
+  /** Stable environment facts about what the group reaches, shown in the system prompt while the group is offered. */
+  environment?: string | null;
   /** What the model reads with the group's definitions, a line each. */
   guidelines?: string[];
   /** The group's line in the catalog of deferred tools. */

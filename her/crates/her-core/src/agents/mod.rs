@@ -114,6 +114,7 @@ pub(crate) struct ChildDeps {
     pub(crate) docs: Option<Arc<her_docs::DocStore>>,
     pub(crate) decks: Option<Arc<her_docs::deck::DeckStore>>,
     pub(crate) words: Option<Arc<her_docs::word::WordStore>>,
+    pub(crate) mesh: Option<Arc<dyn crate::mesh::MeshHost>>,
 }
 
 /// How a sub-agent's tools find the tree and who is calling. Weak: the tree owns its agents.
@@ -590,6 +591,7 @@ impl AgentTree {
     /// What a new session of the tree starts from: the main session's current settings. A bot's
     /// start from a session's prompt, not the bot's (bot-design §2.3).
     fn child_launch(&self, root: &Arc<Session>, header: SessionHeader, interactive_approvals: bool) -> ChildLaunch {
+        let is_routine = header.agent.as_ref().is_some_and(|agent| agent.routine.is_some());
         let state = root.state.lock();
         let (system_prompt, base_prompt) = match &state.sub_agent_prompt {
             Some(prompt) => (crate::mcp::compose(prompt, state.mcp_section.as_deref()).into(), prompt.clone()),
@@ -621,7 +623,7 @@ impl AgentTree {
                 words: self.deps.words.clone(),
                 routines: None,
                 connectors: None,
-                mesh: None,
+                mesh: is_routine.then(|| self.deps.mesh.clone()).flatten(),
             },
             home: self.deps.home.clone(),
             config: self.deps.config.clone(),

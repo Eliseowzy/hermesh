@@ -63,9 +63,11 @@ type Host struct {
 	stop  context.CancelFunc // set while Her is on
 	done  chan struct{}      // closed when the supervisor has stopped her
 	home  string             // her's home, once her was started
-	snap  *snapshot          // while her answers
-	mon   *conn              // the monitor's connection, while her answers
-	err   string             // why her is not running although Her is on
+	snap     *snapshot          // while her answers
+	mon      *conn              // the monitor's connection, while her answers
+	meshConn *conn              // connection that last received mesh/host
+	meshJSON string             // last marshaled MeshGroup sent on meshConn
+	err      string             // why her is not running although Her is on
 	off   bool               // turned off (Off), so what her was doing ends with errOff
 	conns map[string]*conn   // the connections Open streams and console event streams hold
 }

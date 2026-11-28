@@ -562,3 +562,128 @@ async fn a_token_connector_rotates_its_key_and_preserves_working_key_on_refusal_
         }
     }
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_stdio_command_connector_connects_rotates_its_key_and_never_leaks_secrets() {
+    const INITIAL_SECRET: &str = "stdio-sec-initial-8812";
+    const ROTATED_SECRET: &str = "stdio-sec-rotated-9941";
+
+    let exe = std::env::current_exe().unwrap();
+    let profile_dir = exe.parent().unwrap().parent().unwrap().to_path_buf();
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+    let mut build = std::process::Command::new(cargo);
+    build.args(["build", "-q", "-p", "her-mock", "--bin", "her-mcp-server"]);
+    if profile_dir.ends_with("release") {
+        build.arg("--release");
+    }
+    assert!(build.status().expect("cargo build her-mcp-server").success());
+    let mcp_bin = profile_dir.join("her-mcp-server");
+    let mcp_bin_str = mcp_bin.display().to_string();
+    assert!(!mcp_bin_str.contains(char::is_whitespace), "test binary path has whitespace: {mcp_bin_str}");
+
+    let env = TestEnv::new("manual", "").await;
+    let schema = SchemaCheck::new(&["Card", "CardsAnswerResult"]);
+    let mut her = her(&env).await;
+
+    // 1. Her prepares a stdio command card with a masked secret_env field and zero command ops in card.ops.
+    her.say(&format!("[[mock:connect:vault|cmd:{mcp_bin_str} --name vault|VAULT_API_KEY]] Connect local vault.")).await;
+    let events = until(&mut her.wire, ended).await;
+    let card = events
+        .iter()
+        .find(|e| e["type"] == "tool_completed" && e["result"]["tool_name"] == "send_to_user" && e["result"]["is_error"] == false)
+        .map(|e| e["result"]["details"]["card"].clone())
+        .expect("stdio card");
+    schema.check("Card", &card);
+    assert_eq!(card["body"]["command"], mcp_bin_str);
+    assert_eq!(card["body"]["args"], json!(["--name", "vault"]));
+    assert!(card["body"].get("host").is_none(), "stdio card omits host so older clients require update: {card}");
+    assert_eq!(
+        card["body"]["env"],
+        json!({"VAULT_API_KEY": "${credential:mcp-stdio.vault.vault_api_key}"})
+    );
+    assert_eq!(card["body"]["fields"], json!([{"id": "f1", "label": "VAULT_API_KEY", "secret": true}]));
+    assert_eq!(
+        card["ops"],
+        json!([{"method": "credentials/set", "params": {"name": "mcp-stdio.vault.vault_api_key", "value": "<value:f1>"}}])
+    );
+
+    // 2. Answering BEFORE Root-Key SetHerCommandConnector wrote mcp_servers.vault fails safely without saving the secret.
+    let unauth = her.answer(&card, json!({"decision": "approve", "ops": Her::filled(&card, INITIAL_SECRET)})).await.unwrap();
+    assert_eq!(unauth["state"], "failed", "{unauth}");
+    until(&mut her.wire, changed_to(card["id"].as_str().unwrap(), "failed")).await;
+    let _ = until(&mut her.wire, ended).await;
+    assert!(
+        !std::fs::read_to_string(env.home.path().join("credentials.toml")).unwrap_or_default().contains(INITIAL_SECRET),
+        "failed unauthenticated approve must not persist secret"
+    );
+
+    // 3. Prepare a fresh card, simulate SetHerCommandConnector writing mcp_servers.vault, then approve the card.
+    her.say(&format!("[[mock:connect:vault|cmd:{mcp_bin_str} --name vault|VAULT_API_KEY]] Connect local vault again.")).await;
+    let events = until(&mut her.wire, ended).await;
+    let card2 = events
+        .iter()
+        .find(|e| e["type"] == "tool_completed" && e["result"]["tool_name"] == "send_to_user" && e["result"]["is_error"] == false)
+        .map(|e| e["result"]["details"]["card"].clone())
+        .expect("second stdio card");
+    her.client
+        .request(
+            "config/write",
+            json!({
+                "layer": "user",
+                "edits": [{
+                    "key_path": "mcp_servers.vault",
+                    "merge": "upsert",
+                    "value": {
+                        "command": mcp_bin_str,
+                        "args": ["--name", "vault"],
+                        "env": {"VAULT_API_KEY": "${credential:mcp-stdio.vault.vault_api_key}"}
+                    }
+                }]
+            }),
+        )
+        .await
+        .unwrap();
+    let approved = her.answer(&card2, json!({"decision": "approve", "ops": Her::filled(&card2, INITIAL_SECRET)})).await.unwrap();
+    schema.check("CardsAnswerResult", &approved);
+    assert_eq!(approved["state"], "done", "{approved}");
+    let done_events = until(&mut her.wire, changed_to(card2["id"].as_str().unwrap(), "done")).await;
+    let note = done_events.last().unwrap()["note"].as_str().unwrap().to_string();
+    assert!(note.starts_with("Vault connected: "), "{note}");
+    let woke = her.approving().await;
+    assert_eq!(sent(&woke), [format!("转告：{note}\necho: 接上了")]);
+
+    // Verify the secret env var is actually passed to the stdio MCP process.
+    her.say("[[mock:mcp_env:vault:VAULT_API_KEY]] check env").await;
+    let env_reply = sent(&her.approving().await).join("\n");
+    assert!(env_reply.contains(INITIAL_SECRET), "stdio process should receive expanded secret env: {env_reply}");
+
+    // 4. Rotate the stdio connector's stored key by calling connector_connect with `name` alone.
+    her.say("[[mock:connect:vault]] Rotate vault key.").await;
+    let events = until(&mut her.wire, ended).await;
+    let rotate = events
+        .iter()
+        .find(|e| e["type"] == "tool_completed" && e["result"]["tool_name"] == "send_to_user" && e["result"]["is_error"] == false)
+        .map(|e| e["result"]["details"]["card"].clone())
+        .expect("stdio rotation card");
+    assert_eq!(rotate["body"]["reconnect"], true);
+    assert_eq!(rotate["body"]["command"], mcp_bin_str);
+    assert_eq!(rotate["ops"], json!([{"method": "credentials/set", "params": {"name": "mcp-stdio.vault.vault_api_key", "value": "<value:f1>"}}]));
+    let rotated = her.answer(&rotate, json!({"decision": "approve", "ops": Her::filled(&rotate, ROTATED_SECRET)})).await.unwrap();
+    assert_eq!(rotated["state"], "done", "{rotated}");
+    let rot_events = until(&mut her.wire, changed_to(rotate["id"].as_str().unwrap(), "done")).await;
+    let rot_note = rot_events.last().unwrap()["note"].as_str().unwrap().to_string();
+    assert!(rot_note.starts_with("Vault key updated: "), "{rot_note}");
+    let _ = her.approving().await;
+
+    // Verify the rotated key took effect immediately on the running session's stdio server!
+    her.say("[[mock:mcp_env:vault:VAULT_API_KEY]] check rotated env").await;
+    let env_reply2 = sent(&her.approving().await).join("\n");
+    assert!(env_reply2.contains(ROTATED_SECRET), "rotated stdio secret must take effect immediately: {env_reply2}");
+
+    let creds = std::fs::read_to_string(env.home.path().join("credentials.toml")).unwrap();
+    assert!(creds.contains(ROTATED_SECRET) && !creds.contains(INITIAL_SECRET));
+    let cfg = user_config(&env);
+    assert!(!cfg.contains(INITIAL_SECRET) && !cfg.contains(ROTATED_SECRET), "{cfg}");
+    let stderr = her.stop().await;
+    assert!(!stderr.contains(INITIAL_SECRET) && !stderr.contains(ROTATED_SECRET));
+}

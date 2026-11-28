@@ -176,6 +176,8 @@ func (n *Machine) openSessions() error {
 		QuestionTimeout:       30 * time.Minute,
 		MachineMaxMode:        n.maxRuntimeMode(),
 		IsPaused:              n.isPaused,
+		DefaultAgent:          n.defaultAgent,
+		AgentReady:            n.agentReady,
 		MCPServers:            n.mcpServers,
 		AgentModels:           n.agentModelList,
 		PrimaryTitleGenerator: n.her,
@@ -270,6 +272,41 @@ func toKernelPrincipal(p *Principal) *kernel.Principal {
 		return kernel.GrantPrincipal(p.Grant)
 	}
 	return nil
+}
+
+func (n *Machine) defaultAgent(projectID string) string {
+	if len(n.cfg.Discoverers) == 0 {
+		return ""
+	}
+	<-n.CheckAgents(false, AgentsOnce)
+	var allowed []string
+	if n.sessions != nil && projectID != "" {
+		if ws, err := n.sessions.Store().Workspace(projectID); err == nil {
+			allowed = ws.Agents
+		}
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	for _, name := range append(AgentNames(), "fake") {
+		if len(allowed) > 0 && !slices.Contains(allowed, name) {
+			continue
+		}
+		if i, ok := n.infos[name]; ok && i.Available && i.LoggedIn {
+			return name
+		}
+	}
+	return ""
+}
+
+func (n *Machine) agentReady(instanceID string) bool {
+	if len(n.cfg.Discoverers) == 0 {
+		return true
+	}
+	<-n.CheckAgents(false, AgentsOnce)
+	n.mu.Lock()
+	i, ok := n.infos[instanceID]
+	n.mu.Unlock()
+	return ok && i.Available && i.LoggedIn
 }
 
 func (n *Machine) agentModelList(agent string) ([]rt.Model, rt.Settings, bool) {

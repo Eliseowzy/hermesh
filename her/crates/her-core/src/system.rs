@@ -101,8 +101,15 @@ impl crate::session::Session {
         let connectors = self.tool_state.get::<crate::connect::ConnectorLink>().is_some();
         let mut deferred = crate::deferred::Deferred::of(&settings, self.browser_pool.is_some(), embedded, docs, self.agent_role, connectors);
         if let Some(group) = mesh.and_then(|mesh| mesh.group()) {
-            // What a search showed of the group before may no longer hold.
-            if mesh_changed {
+            // Forget shown tool specs only when the group's summary, guidelines or tools changed,
+            // not when only its `<environment_update>` snapshot changed.
+            let specs_changed = self.deferred.lock().group(crate::mesh::GROUP).is_none_or(|prev| {
+                prev.summary != group.summary
+                    || prev.guidelines != group.guidelines
+                    || prev.tools.len() != group.tools.len()
+                    || prev.tools.iter().zip(&group.tools).any(|(a, b)| a.spec() != b.spec())
+            });
+            if mesh_changed && specs_changed {
                 self.mcp_shown.lock().forget(&group);
             }
             deferred.groups.push(group);

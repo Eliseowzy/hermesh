@@ -2,6 +2,8 @@ package herlink
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -70,6 +72,22 @@ func TestToolsAreTheCLIs(t *testing.T) {
 	if req := start["required"].([]string); !slices.Contains(req, "project") || !slices.Contains(req, "prompt") {
 		t.Errorf("session_start requires %v", req)
 	}
+	agentProp := start["properties"].(map[string]any)["agent"].(map[string]any)
+	if desc, _ := agentProp["description"].(string); strings.Contains(desc, "default claude") {
+		t.Errorf("session_start agent description still hardcodes default claude: %q", desc)
+	}
+	if start["properties"].(map[string]any)["files"] == nil {
+		t.Error("session_start lacks files property")
+	}
+	sendProps := g.Tools[3].Parameters["properties"].(map[string]any)
+	if sendProps["files"] == nil {
+		t.Error("session_send lacks files property")
+	}
+	if slices.ContainsFunc(cli.Tools(), func(tl cli.Tool) bool {
+		return slices.ContainsFunc(tl.Params, func(p cli.ToolParam) bool { return p.Name == "file" || p.Name == "files" })
+	}) {
+		t.Error("MCP gateway tools unexpectedly expose local file flags")
+	}
 }
 
 func TestArguments(t *testing.T) {
@@ -127,6 +145,31 @@ func TestArguments(t *testing.T) {
 			t.Errorf("session_send to %q", to)
 		}
 	}
+
+	// Multimodal/file attachments resolve via ResolveFile and pass --file=...
+	l.cfg.ResolveFile = func(bot, p string) (string, error) {
+		if strings.Contains(p, "..") {
+			return "", os.ErrPermission
+		}
+		return "/her/bots/" + bot + "/files/" + filepath.Base(p), nil
+	}
+	args, err = l.arguments(start, "b1", "", "c_f1", json.RawMessage(`{"project":"mini/app","prompt":"fix overlap","files":["file:///tmp/shot1.png","uploads/trace.json"]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(args, " "); !strings.Contains(got, "--file=/her/bots/b1/files/shot1.png") || !strings.Contains(got, "--file=/her/bots/b1/files/trace.json") {
+		t.Errorf("session_start files flags: %q", got)
+	}
+	args, err = l.arguments(send, "b1", "", "c_f2", json.RawMessage(`{"session_id":"s_abc","message":"dark mode shot","files":["uploads/shot2.png"]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(args, " "); !strings.Contains(got, "--file=/her/bots/b1/files/shot2.png") {
+		t.Errorf("session_send files flag: %q", got)
+	}
+	if _, err := l.arguments(start, "b1", "", "c_bad", json.RawMessage(`{"project":"mini/app","prompt":"x","files":["../bot.json"]}`)); err == nil {
+		t.Error("expected outside-sandbox file to be rejected")
+	}
 	// The name an assistant runs as leads back to it.
 	bot, _, _, _, ok := l.Render(&inboxv1.Message{To: &inboxv1.Address{Session: "bot-1"}, SessionNews: &inboxv1.SessionNews{Kind: "turn_done"}})
 	if !ok || bot != "Bot 1" {
@@ -172,6 +215,17 @@ func TestDescribe(t *testing.T) {
 	if summary != "Start Codex in mini/app\n\nfix the test" || !slices.Equal(rule, []string{"mesh", "mini/app"}) {
 		t.Errorf("start: %q %v", summary, rule)
 	}
+	// When agent is omitted and project_list has not run, Describe does not falsely claim Claude Code.
+	summary, rule = l.Describe(nil, "b", "session_start", json.RawMessage(`{"project":"mini/app","prompt":"fix the test"}`))
+	if summary != "Start a coding agent in mini/app\n\nfix the test" || !slices.Equal(rule, []string{"mesh", "mini/app"}) {
+		t.Errorf("start without agent: %q %v", summary, rule)
+	}
+	// Once project_list reported the project's available agents, Describe names the project's default agent.
+	l.rememberProjects([]byte(`{"ok":true,"projects":[{"project":"mini/app","project_id":"app","agents":[{"name":"codex"}]}]}`))
+	summary, _ = l.Describe(nil, "b", "session_start", json.RawMessage(`{"project":"mini/app","prompt":"fix the test"}`))
+	if summary != "Start Codex in mini/app\n\nfix the test" {
+		t.Errorf("start with cached project agent: %q", summary)
+	}
 	// A session she did not start: no rule, so it is asked each time.
 	summary, rule = l.Describe(nil, "b", "session_send", json.RawMessage(`{"session_id":"s_other","message":"hello"}`))
 	if summary != "Write to session s_other\n\nhello" || rule != nil {
@@ -181,6 +235,14 @@ func TestDescribe(t *testing.T) {
 	summary, rule = l.Describe(nil, "b", "session_send", json.RawMessage(`{"session_id":"s_mine","message":"hello"}`))
 	if summary != "Write to \"Fix the test\" (Codex, mini/app)\n\nhello" || !slices.Equal(rule, []string{"mesh", "mini/app"}) {
 		t.Errorf("her session: %q %v", summary, rule)
+	}
+	summary, _ = l.Describe(nil, "b", "session_start", json.RawMessage(`{"project":"mini/app","prompt":"fix overlap","files":["/her/bots/b/files/uploads/shot.png"]}`))
+	if summary != "Start Codex in mini/app\n\nfix overlap\n\nFiles: shot.png" {
+		t.Errorf("start with files: %q", summary)
+	}
+	summary, _ = l.Describe(nil, "b", "session_send", json.RawMessage(`{"session_id":"s_mine","message":"more","files":["/x/a.png","/x/b.log"]}`))
+	if summary != "Write to \"Fix the test\" (Codex, mini/app)\n\nmore\n\nFiles: a.png, b.log" {
+		t.Errorf("send with files: %q", summary)
 	}
 	summary, _ = l.Describe(nil, "b", "session_answer", json.RawMessage(`{"session_id":"s_mine","choose":["main"]}`))
 	if summary != "Answer the question in \"Fix the test\" (Codex, mini/app)\n\nmain" {
@@ -290,5 +352,94 @@ func TestDetails(t *testing.T) {
 	b, _ = json.Marshal(details("work_summary", []byte(`{"ok":true,"work":{"sessions":3,"by_agent":[]},"offline":[]}`)))
 	if string(b) != `{"work":{"sessions":3,"by_agent":[]}}` {
 		t.Fatalf("work_summary: %s", b)
+	}
+}
+
+// TestDumpEvalGroup writes the live MeshGroup JSON for accept_mesh.py when
+// HER_EVAL_OUT_FILE is set, so real-model evaluations always test Go's exact
+// Group() output without duplicating strings or schemas in Python.
+func TestDumpEvalGroup(t *testing.T) {
+	outFile := os.Getenv("HER_EVAL_OUT_FILE")
+	if outFile == "" {
+		return
+	}
+	dir := t.TempDir()
+	if stateFile := os.Getenv("HER_EVAL_STATE_FILE"); stateFile != "" {
+		b, err := os.ReadFile(stateFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "her-link.json"), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	g := New(machine.HerLinkConfig{DataDir: dir}).Group()
+	b, err := json.Marshal(g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(outFile, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestEnvironmentFormattingAndOfflinePreservation(t *testing.T) {
+	dir := t.TempDir()
+	var changed int
+	l := New(machine.HerLinkConfig{
+		DataDir: dir,
+		LocalTopology: func() *machine.HerLocalTopology {
+			return &machine.HerLocalTopology{
+				ID:       "m_local",
+				Name:     "studio-m3",
+				Platform: "darwin/arm64",
+				Agents:   []string{"codex", "antigravity"},
+				Projects: []machine.HerLocalProject{
+					{Address: "studio-m3/nebula-pay", Workspace: "worktree"},
+					{Address: "studio-m3/ops-playbook", Workspace: "in_place"},
+				},
+			}
+		},
+		Changed: func() { changed++ },
+	}).(*Link)
+
+	env0 := l.Group().Environment
+	for _, want := range []string{
+		"- studio-m3 (macos, this computer): agents [codex, antigravity]; projects [studio-m3/nebula-pay (worktree), studio-m3/ops-playbook (in_place)]",
+		"`mesh` tools",
+	} {
+		if !strings.Contains(env0, want) {
+			t.Fatalf("local environment lacks %q:\n%s", want, env0)
+		}
+	}
+
+	// Seeing a remote machine via project_list adds it and persists across restarts.
+	projDoc := []byte(`{"ok":true,"projects":[
+		{"project":"studio-m3/nebula-pay","machine":"studio-m3","machine_id":"m_local","workspace":"worktree","platform":"darwin/arm64","agents":[{"name":"codex"}]},
+		{"project":"ubuntu-nas/media-indexer","machine":"ubuntu-nas","machine_id":"m_nas","workspace":"worktree","platform":"linux/amd64","agents":[{"name":"kiro"},{"name":"gemini"}]}
+	],"offline":[]}`)
+	if !l.rememberProjectTopology(projDoc) {
+		t.Fatal("expected first remote topology update to report changed")
+	}
+	if l.rememberProjectTopology(projDoc) {
+		t.Fatal("identical project_list should not report topology change")
+	}
+
+	// When ubuntu-nas temporarily appears in `offline`, its cached agents and projects stay intact without churn!
+	offlineDoc := []byte(`{"ok":true,"projects":[
+		{"project":"studio-m3/nebula-pay","machine":"studio-m3","machine_id":"m_local","workspace":"worktree","platform":"darwin/arm64","agents":[{"name":"codex"}]}
+	],"offline":[{"machine":"ubuntu-nas","machine_id":"m_nas"}]}`)
+	if l.rememberProjectTopology(offlineDoc) {
+		t.Fatal("transient offline state should preserve cached remote projects/agents without churn")
+	}
+	env1 := l.Group().Environment
+	if !strings.Contains(env1, "- ubuntu-nas (linux): agents [kiro, gemini]; projects [ubuntu-nas/media-indexer (worktree)]") {
+		t.Fatalf("offline preservation lost ubuntu-nas details:\n%s", env1)
+	}
+
+	// Reloading from disk keeps the remote topology.
+	reloaded := New(machine.HerLinkConfig{DataDir: dir}).(*Link)
+	if !strings.Contains(reloaded.Group().Environment, "ubuntu-nas/media-indexer (worktree)") {
+		t.Fatalf("reloaded environment lost remote machine:\n%s", reloaded.Group().Environment)
 	}
 }

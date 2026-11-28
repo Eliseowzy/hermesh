@@ -169,3 +169,74 @@ func TestModelAndEffort(t *testing.T) {
 		}
 	}
 }
+
+type missingAgent struct{}
+
+func (missingAgent) Discover(context.Context) rt.Info {
+	return rt.Info{Problem: rt.ProblemNotFound}
+}
+
+func TestStartSessionPicksAvailableAgentWhenOmitted(t *testing.T) {
+	codex := newRecorder("codex")
+	gemini := newRecorder("gemini")
+	n, err := Open(Config{
+		DataDir: t.TempDir(),
+		Drivers: map[string]rt.Driver{
+			"claude": newRecorder("claude"),
+			"codex":  codex,
+			"acp":    gemini,
+		},
+		Discoverers: map[string]AgentDiscoverer{
+			"claude": missingAgent{},
+			"codex":  codex,
+			"gemini": gemini,
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = n.Close() })
+	<-n.CheckAgents(true, 0)
+	repo := testRepo(t)
+	if err := n.st.PutProject(Project{ID: "demo", Path: repo, DefaultBaseRef: "HEAD", Workspace: identityv1.Workspace_WORKSPACE_WORKTREE}); err != nil {
+		t.Fatal(err)
+	}
+	if err := n.sessions.SyncWorkspace("demo", repo, "HEAD", identityv1.Workspace_WORKSPACE_WORKTREE, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+
+	// Omitting agent when Claude Code is unavailable picks Codex rather than failing on claude.
+	pAll := toKernelPrincipal(&Principal{
+		Kind:     PrincipalClient,
+		ClientID: "c_all",
+		Grant:    &identityv1.Grant{GrantId: "g_all", ClientId: "c_all", MachineIds: []string{"*"}, ProjectIds: []string{"*"}, Agents: []string{"*"}},
+	})
+	res, err := n.sessions.StartSession(ctx, pAll, &sessionv1.StartSessionRequest{
+		ProjectId:     "demo",
+		InitialPrompt: "say one",
+	})
+	if err != nil {
+		t.Fatalf("StartSession with omitted agent: %v", err)
+	}
+	if got := res.Session.GetModelSelection().GetInstanceId(); got != "codex" {
+		t.Fatalf("picked instance %q, want codex", got)
+	}
+
+	// When a grant permits only gemini, omitting agent picks gemini instead of failing on codex/claude.
+	pGemini := toKernelPrincipal(&Principal{
+		Kind:     PrincipalClient,
+		ClientID: "c_gem",
+		Grant:    &identityv1.Grant{GrantId: "g_gem", ClientId: "c_gem", MachineIds: []string{"*"}, ProjectIds: []string{"*"}, Agents: []string{"gemini"}},
+	})
+	res2, err := n.sessions.StartSession(ctx, pGemini, &sessionv1.StartSessionRequest{
+		ProjectId:     "demo",
+		InitialPrompt: "say two",
+	})
+	if err != nil {
+		t.Fatalf("StartSession with gemini-only grant: %v", err)
+	}
+	if got := res2.Session.GetModelSelection().GetInstanceId(); got != "gemini" {
+		t.Fatalf("picked instance %q, want gemini", got)
+	}
+}

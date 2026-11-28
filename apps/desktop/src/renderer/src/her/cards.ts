@@ -11,8 +11,19 @@ export type CardOp = { method: string; params: unknown };
 /** A value the owner types into a connect card: a header's, for a connector. */
 export type CardField = { id: string; label: string; secret: boolean };
 
-/** A `connect` card's: a connector added by its address, signed in to again, or having its key updated. */
-export type ConnectBody = { name: string; url: string; host: string; reconnect: boolean; sign_in: "oauth" | "none"; server_name?: string; fields: CardField[] };
+/** A `connect` card's: a connector added by its address or local command, signed in to again, or having its key updated. */
+export type ConnectBody = {
+  name: string;
+  url: string;
+  host?: string;
+  command?: string;
+  args?: string[];
+  env?: Record<string, string>;
+  reconnect: boolean;
+  sign_in: "oauth" | "none";
+  server_name?: string;
+  fields: CardField[];
+};
 
 export type SiteLoginFieldKind = "email" | "username" | "password" | "one_time_code";
 
@@ -67,10 +78,29 @@ export function cardOf(raw: unknown): Card | null {
   return c && typeof c.id === "string" && typeof c.kind === "string" && typeof c.expires_at === "string" && Array.isArray(c.ops) && typeof c.body === "object" && c.body !== null ? (c as Card) : null;
 }
 
-/** A `connect` card's body, when it has what the card draws. */
+/** A `connect` card's body, when it has what the card draws (either a remote host or a local command). */
 export function connectBody(card: Card): ConnectBody | null {
   const b = card.body as Partial<ConnectBody>;
-  return card.kind === "connect" && typeof b.name === "string" && typeof b.host === "string" && Array.isArray(b.fields) ? (b as ConnectBody) : null;
+  if (card.kind !== "connect" || typeof b.name !== "string" || !Array.isArray(b.fields)) return null;
+  const hasRemote = typeof b.host === "string" && b.host.length > 0;
+  const hasCommand = typeof b.command === "string" && b.command.length > 0;
+  return hasRemote || hasCommand ? (b as ConnectBody) : null;
+}
+
+function quoteShellPart(part: string): string {
+  return part === "" || /[\s"'\\]/.test(part) ? JSON.stringify(part) : part;
+}
+
+/** Formatted command line for a local stdio `connect` card, or null for a remote URL card. */
+export function commandLine(body: ConnectBody): string | null {
+  if (typeof body.command !== "string" || body.command.length === 0) return null;
+  return [body.command, ...(Array.isArray(body.args) ? body.args : [])].map(quoteShellPart).join(" ");
+}
+
+/** Whether a local stdio `connect` card launches a package runner (`npx`, `uvx`, `pnpx`, `bunx`) that may download code. */
+export function isPackageRunner(body: ConnectBody): boolean {
+  const base = body.command?.split(/[\\/]/).pop()?.toLowerCase() ?? "";
+  return base === "npx" || base === "uvx" || base === "pnpx" || base === "bunx";
 }
 
 /** Whether a `site_login` card uses isolated local Chrome user takeover. */

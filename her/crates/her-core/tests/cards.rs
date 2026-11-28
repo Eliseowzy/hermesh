@@ -60,9 +60,12 @@ impl ConnectorHost for Host {
         Ok(vec![ConnectorInfo {
             name: "drive".into(),
             url: Some("https://drive.example.com/mcp".into()),
+            command: None,
+            args: Vec::new(),
             enabled: true,
             oauth: true,
             credential_header: None,
+            credential_envs: Vec::new(),
             state: McpStatusState::NeedsLogin,
             tools: None,
         }])
@@ -225,13 +228,13 @@ async fn a_card_is_prepared_shown_and_its_end_wakes_her() {
     let card: her_protocol::card::Card = serde_json::from_value(details["card"].clone()).unwrap();
     let body = card.connect_body().expect("connect body");
     assert_eq!(details["text"], "I need it for this.");
-    assert_eq!((card.title.as_str(), card.asked_by, body.url.as_str(), body.host.as_str()), ("Connect Notion", AskedBy::Owner, URL, "mcp.notion.com"));
+    assert_eq!((card.title.as_str(), card.asked_by, body.url.as_str(), body.host.as_deref()), ("Connect Notion", AskedBy::Owner, URL, Some("mcp.notion.com")));
     assert_eq!(changes(&result.events), [(card.id.clone(), CardState::Open)]);
     // Showing it ended the task: no request after it.
     assert_eq!(h.api.requests().len(), 2);
     // The group is in the catalog, and the result tells the model how to show the card.
     let first = &h.api.requests()[0];
-    assert!(first.system.contains("connectors: add a connector (an MCP server) by its address, when the owner asks to install or connect one or the task needs an app or service; or sign in to one again. You do it yourself; the owner approves on a card"), "{}", first.system);
+    assert!(first.system.contains("connectors: list, add, sign in to, or rotate keys for MCP connectors"), "{}", first.system);
     let prepared = text_of(&h.api.requests()[1].messages.last().unwrap().clone());
     assert!(prepared.starts_with(&format!("Nothing changed yet. Card {} asks the owner to connect notion ({URL}) and sign in.", card.id)), "{prepared}");
 

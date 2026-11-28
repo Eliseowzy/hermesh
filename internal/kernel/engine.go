@@ -173,6 +173,7 @@ type Config struct {
 	MachineMaxMode   identityv1.RuntimeMode
 	IsPaused         func() bool
 	DefaultAgent     func(projectID string) string
+	AgentReady       func(instanceID string) bool
 	MCPServers       func(sessionID string) []runtime.MCPServer
 	ReadDirs         func(projectID string) []string
 	ExtraEnv         func(sessionID string) map[string]string
@@ -1739,28 +1740,32 @@ func (e *Engine) resolveInstanceConfig(p *Principal, projectID, instanceID strin
 			}
 		}
 		preferred = append(preferred, "scripted", "fake", "claude", "codex", "gemini", "antigravity", "cursor", "opencode")
-		for _, want := range preferred {
-			for _, c := range cfgs {
-				if c.InstanceId == want && c.Enabled && e.cat.Driver(c.Driver) != nil &&
-					(p == nil || p.allowsAgent(c.InstanceId, c.Driver, c.AcpFlavor)) &&
-					e.projectAllowsInstance(projectID, c.InstanceId) == nil {
-					chosen = c
-					break
-				}
-			}
-			if chosen != nil {
-				break
-			}
+		usable := func(c *sessionv1.ProviderInstanceConfig) bool {
+			return c.Enabled && e.cat.Driver(c.Driver) != nil &&
+				(p == nil || p.allowsAgent(c.InstanceId, c.Driver, c.AcpFlavor)) &&
+				e.projectAllowsInstance(projectID, c.InstanceId) == nil
 		}
-		if chosen == nil {
-			for _, c := range cfgs {
-				if c.Enabled && e.cat.Driver(c.Driver) != nil &&
-					(p == nil || p.allowsAgent(c.InstanceId, c.Driver, c.AcpFlavor)) &&
-					e.projectAllowsInstance(projectID, c.InstanceId) == nil {
-					chosen = c
-					break
+		ready := func(id string) bool {
+			return e.cfg.AgentReady == nil || e.cfg.AgentReady(id)
+		}
+		pick := func(requireReady bool) *sessionv1.ProviderInstanceConfig {
+			for _, want := range preferred {
+				for _, c := range cfgs {
+					if c.InstanceId == want && usable(c) && (!requireReady || ready(c.InstanceId)) {
+						return c
+					}
 				}
 			}
+			for _, c := range cfgs {
+				if usable(c) && (!requireReady || ready(c.InstanceId)) {
+					return c
+				}
+			}
+			return nil
+		}
+		chosen = pick(true)
+		if chosen == nil && e.cfg.AgentReady != nil {
+			chosen = pick(false)
 		}
 	}
 	if chosen == nil {

@@ -90,9 +90,12 @@ impl ConnectorHost for Connectors {
                     ConnectorInfo {
                         name: config.name.clone(),
                         url: config.url.clone(),
+                        command: config.command.clone(),
+                        args: config.args.clone(),
                         enabled: view.enabled,
                         oauth: config.uses_oauth(),
                         credential_header: credential_header(config),
+                        credential_envs: credential_envs(config),
                         state: view.status.state,
                         tools: view.status.tools,
                     }
@@ -120,6 +123,60 @@ fn credential_header(config: &McpServerConfig) -> Option<(String, String)> {
             .find(|name| name.starts_with("mcp."))
             .map(|name| (name, header.clone()))
     })
+}
+
+fn credential_envs(config: &McpServerConfig) -> Vec<(String, String)> {
+    if config.transport() != Ok(McpTransportKind::Stdio) {
+        return Vec::new();
+    }
+    config
+        .env
+        .iter()
+        .filter_map(|(key, value)| {
+            her_core::config_edit::credential_refs(value)
+                .into_iter()
+                .find(|name| name.starts_with("mcp-stdio.") || name.starts_with("mcp."))
+                .map(|name| (name, key.clone()))
+        })
+        .collect()
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum ApprovedConnector<'a> {
+    Remote(&'a str),
+    Stdio {
+        command: &'a str,
+        args: &'a [String],
+        env: &'a std::collections::BTreeMap<String, String>,
+    },
+    StdioReconnect,
+}
+
+impl ApprovedConnector<'_> {
+    pub(crate) fn matches(self, config: &McpServerConfig) -> bool {
+        match self {
+            ApprovedConnector::Remote(url) => config.url.as_deref() == Some(url) && config.transport() == Ok(McpTransportKind::Http),
+            ApprovedConnector::Stdio { command, args, env } => {
+                config.transport() == Ok(McpTransportKind::Stdio)
+                    && config.command.as_deref() == Some(command)
+                    && config.args == args
+                    && &config.env == env
+            }
+            ApprovedConnector::StdioReconnect => config.transport() == Ok(McpTransportKind::Stdio),
+        }
+    }
+}
+
+fn approved_target(body: &her_protocol::card::ConnectBody) -> Option<ApprovedConnector<'_>> {
+    if let Some(command) = body.command.as_deref() {
+        if body.reconnect {
+            Some(ApprovedConnector::StdioReconnect)
+        } else {
+            Some(ApprovedConnector::Stdio { command, args: &body.args, env: &body.env })
+        }
+    } else {
+        Some(ApprovedConnector::Remote(&body.url))
+    }
 }
 
 fn card_ended(id: &str, state: CardState) -> RpcError {
@@ -348,7 +405,7 @@ impl Server {
                         if to == CardState::Done
                             && let Some(body) = card.connect_body().filter(|body| body.reconnect && !body.fields.is_empty())
                         {
-                            self.add_to_conversation(&p.session_id, &body.name, Some(&body.url)).await;
+                            self.add_to_conversation(&p.session_id, &body.name, approved_target(body)).await;
                         }
                         let now = now.ok_or_else(|| no_card(id))?;
                         Ok(CardsAnswerResult { state: now, note: None })
@@ -699,15 +756,60 @@ impl Server {
         };
         let name = her_core::connect::display_name(&body.name);
         let secrets: Vec<&str> = values.values().map(|value| value.trim()).collect();
-        if body.reconnect && let Some(field) = body.fields.first() {
-            let credential = card.ops.first().and_then(|op| op.params.get("name")).and_then(Value::as_str);
+        if body.reconnect && !body.fields.is_empty() {
             let current = self.connectors().connectors().await.ok();
-            let still_matches = current.as_ref().is_some_and(|connectors| connectors.iter().any(|existing| {
-                existing.name == body.name && existing.url.as_deref() == Some(body.url.as_str()) && !existing.oauth
-                    && existing.credential_header.as_ref().is_some_and(|(name, header)| Some(name.as_str()) == credential && header == &field.label)
-            }));
+            let still_matches = if body.command.is_some() {
+                current.as_ref().is_some_and(|connectors| {
+                    connectors.iter().any(|existing| {
+                        existing.name == body.name
+                            && existing.url.is_none()
+                            && existing.command.is_some()
+                            && card.ops.len() == body.fields.len()
+                            && card.ops.iter().zip(&body.fields).all(|(op, field)| {
+                                op.method == "credentials/set"
+                                    && op
+                                        .params
+                                        .get("name")
+                                        .and_then(Value::as_str)
+                                        .is_some_and(|cred| existing.credential_envs.iter().any(|(c, env_k)| c == cred && env_k == &field.label))
+                            })
+                    })
+                })
+            } else if let Some(field) = body.fields.first() {
+                let credential = card.ops.first().and_then(|op| op.params.get("name")).and_then(Value::as_str);
+                current.as_ref().is_some_and(|connectors| {
+                    connectors.iter().any(|existing| {
+                        existing.name == body.name
+                            && existing.url.as_deref() == Some(body.url.as_str())
+                            && !existing.oauth
+                            && existing.credential_header.as_ref().is_some_and(|(name, header)| Some(name.as_str()) == credential && header == &field.label)
+                    })
+                })
+            } else {
+                false
+            };
             if !still_matches {
                 return (CardState::Failed, Some("The connector changed. Ask for a new card.".into()));
+            }
+        } else if !body.reconnect
+            && let Some(command) = body.command.as_deref()
+        {
+            let target = ApprovedConnector::Stdio { command, args: &body.args, env: &body.env };
+            let server = self.clone();
+            let connector_name = body.name.clone();
+            let authorized = tokio::task::spawn_blocking(move || {
+                let ws = server.workspace(None).ok()?;
+                ws.mcp_servers.iter().find(|s| s.name == connector_name).cloned()
+            })
+            .await
+            .ok()
+            .flatten()
+            .is_some_and(|cfg| target.matches(&cfg));
+            if !authorized {
+                return (
+                    CardState::Failed,
+                    Some(format!("{name} has not been authorized on this machine yet. Approve the command first.")),
+                );
             }
         }
         // Keep the previous credential until the card has committed its outcome.
@@ -782,9 +884,10 @@ impl Server {
             return (CardState::Failed, Some("Invalid card body.".into()));
         };
         let name = her_core::connect::display_name(&body.name);
-        match self.mcp_check_target(McpServerParams { name: body.name.clone(), cwd: None }, Some(&body.url)).await {
+        let approved = approved_target(body);
+        match self.mcp_check_target(McpServerParams { name: body.name.clone(), cwd: None }, approved).await {
             Ok(checked) if checked.server.status.state == McpStatusState::Ok => {
-                self.add_to_conversation(session, &body.name, Some(&body.url)).await;
+                self.add_to_conversation(session, &body.name, approved).await;
                 let mut named: Vec<&str> = checked.tools.iter().take(NAMED_TOOLS).map(|tool| tool.name.as_str()).collect();
                 if checked.tools.len() > NAMED_TOOLS {
                     named.push("…");
@@ -804,7 +907,7 @@ impl Server {
     /// Her's conversation takes up the connector as the configuration has it now, and connects
     /// it, so that the turn the card's end wakes knows its tools: one it does not know yet would
     /// wait for the owner's approval.
-    pub(crate) async fn add_to_conversation(&self, session: &str, connector: &str, approved_url: Option<&str>) {
+    pub(crate) async fn add_to_conversation(&self, session: &str, connector: &str, approved: Option<ApprovedConnector<'_>>) {
         let Some(hub) = self.hub(session) else {
             return;
         };
@@ -818,7 +921,7 @@ impl Server {
         .ok()
         .flatten();
         if let Some(config) = config
-            && approved_url.is_none_or(|url| config.url.as_deref() == Some(url))
+            && approved.is_none_or(|target| target.matches(&config))
         {
             let (reply, added) = oneshot::channel();
             if hub.send(HubCmd::AddMcpServer { server: Box::new(config), reply }).await.is_ok()

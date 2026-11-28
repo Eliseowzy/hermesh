@@ -34,10 +34,18 @@ func attr(s string) string {
 // agentName is a coding agent's name as people say it.
 func agentName(agent string) string {
 	switch agent {
-	case "", "claude":
+	case "":
+		return "coding agent"
+	case "claude":
 		return "Claude Code"
 	case "codex":
 		return "Codex"
+	case "gemini":
+		return "Gemini CLI"
+	case "copilot":
+		return "GitHub Copilot"
+	case "opencode":
+		return "OpenCode"
 	}
 	return strings.ToUpper(agent[:1]) + agent[1:]
 }

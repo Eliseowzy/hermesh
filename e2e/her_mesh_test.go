@@ -3,6 +3,8 @@ package e2e
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -460,5 +462,119 @@ func TestHerMeshNewsToItsConversation(t *testing.T) {
 	main.Close()
 	if strings.Contains(string(opened.Responses[0].Result), coding) {
 		t.Fatalf("the main conversation heard of %s: %s", coding, opened.Responses[0].Result)
+	}
+}
+
+// TestHerMeshFilesAndRoutine verifies:
+//  1. Multimodal/file attachments uploaded into Her's folder travel through
+//     session_start and session_send (`files`) to a coding session on another
+//     machine, while paths outside the assistant's folder are rejected.
+//  2. A scheduled routine triggered unattended while Her is in Manual mode
+//     can run mesh session_start without blocking on interactive approval,
+//     and the resulting <session_news> wakes Her's main conversation.
+func TestHerMeshFilesAndRoutine(t *testing.T) {
+	env := newHerEnvironment(t)
+	c, ctx := env.c, context.Background()
+	eventually(t, time.Minute, "Her on the mesh", func() bool {
+		return herClient(t, env) != nil && listedMachine(t, c, env.machine).GetHer().GetMesh()
+	})
+
+	// 1. Upload two screenshots to Her's folder and verify sandbox enforcement + forwarding.
+	tmp := t.TempDir()
+	shot1Local := filepath.Join(tmp, "checkout.png")
+	shot2Local := filepath.Join(tmp, "followup.png")
+	if err := os.WriteFile(shot1Local, makeE2EPNG(t, 24, 24, 220, 60, 60), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(shot2Local, makeE2EPNG(t, 24, 24, 40, 50, 70), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	up1, err := c.HerUpload(ctx, &localv1.HerUploadRequest{MachineId: env.machine, BotId: env.bot.ID, LocalPath: shot1Local})
+	if err != nil {
+		t.Fatalf("HerUpload shot1: %v", err)
+	}
+	up2, err := c.HerUpload(ctx, &localv1.HerUploadRequest{MachineId: env.machine, BotId: env.bot.ID, LocalPath: shot2Local})
+	if err != nil {
+		t.Fatalf("HerUpload shot2: %v", err)
+	}
+
+	// Path traversal outside bots/<id>/{files,sent} is rejected.
+	if _, said := tellHer(t, env, meshCall("session_start", map[string]any{
+		"project": "owner-mac/demo",
+		"prompt":  "say nope",
+		"files":   []string{"../bot.json"},
+	}), "approve", "mesh "); !strings.HasPrefix(said, "mesh failed") || !strings.Contains(said, "outside the assistant's folder") {
+		t.Fatalf("outside-folder file was not rejected: %s", said)
+	}
+
+	// Valid uploaded image on session_start shows in approval summary and lands on owner-mac.
+	asked, said := tellHer(t, env, meshCall("session_start", map[string]any{
+		"project": "owner-mac/demo",
+		"prompt":  "sleep 3s\nsay got checkout screenshot",
+		"files":   []string{up1.Path},
+	}), "approve", "mesh done")
+	if len(asked) != 1 || !strings.Contains(asked[0].Summary, "Files: checkout.png") {
+		t.Fatalf("approval summary missing attached file name: %+v", asked)
+	}
+	sid := sessionID.FindString(said)
+	herSaid(t, env, "news of screenshot session", `kind="turn_done"`, sid)
+
+	// Follow-up image on session_send also lands on owner-mac.
+	askedSend, _ := tellHer(t, env, meshCall("session_send", map[string]any{
+		"session_id": sid,
+		"message":    "sleep 3s\nsay got followup screenshot",
+		"files":      []string{up2.Path},
+	}), "approve", "mesh done")
+	if len(askedSend) != 1 || !strings.Contains(askedSend[0].Summary, "Files: followup.png") {
+		t.Fatalf("session_send approval summary missing followup file: %+v", askedSend)
+	}
+	herSaid(t, env, "news of followup turn", `kind="turn_done"`, sid, "got followup screenshot")
+
+	_, evOut := tellHer(t, env, meshCall("session_events", map[string]any{"session_id": sid}), "approve", "mesh done")
+	if !strings.Contains(evOut, "checkout.png") || !strings.Contains(evOut, "followup.png") {
+		t.Fatalf("expected checkout.png and followup.png in remote session %s events, got:\n%s", sid, evOut)
+	}
+
+	// 2. Unattended routine in Manual mode starts a coding session on owner-mac/demo without
+	//    approval refusal, and its <session_news> wakes Her's main conversation.
+	routineDirective := `[[mock:routine:DailyMesh|0 9 * * *|mesh:session_start:{"project":"owner-mac/demo","prompt":"sleep 4s\nsay routine regression passed"}]] schedule it`
+	askedRoutine, saidRoutine := tellHer(t, env, routineDirective, "approve", "Saved routine")
+	if len(askedRoutine) != 1 {
+		t.Fatalf("creating routine in Manual mode should ask once: %+v (%s)", askedRoutine, saidRoutine)
+	}
+	routineID := regexp.MustCompile(`r_[a-z0-9]+`).FindString(saidRoutine)
+	if routineID == "" {
+		t.Fatalf("no routine id in %q", saidRoutine)
+	}
+
+	rctx, rcancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer rcancel()
+	stream, op, _ := openAssistant(t, rctx, env)
+	defer stream.Close()
+	herCall(t, env, op.ConnectionId, "bots/routine_run_now", map[string]any{"bot_id": env.bot.ID, "routine_id": routineID})
+
+	// Do NOT approve anything during the routine run! Wait for <session_news> of the routine-started
+	// coding session ("routine regression passed") to wake Her's main conversation.
+	var sawNews bool
+	for stream.Receive() {
+		n := stream.Msg().GetNotification()
+		if n.GetMethod() != "session/event" {
+			continue
+		}
+		var p struct {
+			Event meshEvent `json:"event"`
+		}
+		if json.Unmarshal(n.Params, &p) != nil {
+			continue
+		}
+		if p.Event.Type == "tool_started" && p.Event.Name == "send_to_user" &&
+			strings.Contains(p.Event.Args.Text, `<session_news`) &&
+			strings.Contains(p.Event.Args.Text, "routine regression passed") {
+			sawNews = true
+			break
+		}
+	}
+	if !sawNews {
+		t.Fatalf("Her's main conversation never received <session_news> from the routine-started coding session: %v", stream.Err())
 	}
 }

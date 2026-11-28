@@ -202,8 +202,15 @@ final class AppModel {
     }
     /// Optimistic archive/unarchive overrides while the RPC is in flight.
     private var pendingArchived: [String: PendingArchiveState] = [:] {
-        didSet { sessionsCacheRev &+= 1 }
+        didSet {
+            sessionsCacheRev &+= 1
+            reconcileReadState()
+        }
     }
+    /// Local read watermark for freshly completed sessions, persisted per device.
+    @ObservationIgnored private var readState: SessionReadState?
+    /// Sessions that cleanly completed a turn since the owner last viewed them.
+    private(set) var unreadSessionIDs: Set<String> = []
     @ObservationIgnored private var archiveOps: [String: UInt64] = [:]
     @ObservationIgnored private var archiveChain: Task<Void, Never>?
     @ObservationIgnored private var awaitingCleanupTitles: [String: String] = [:]
@@ -300,12 +307,19 @@ final class AppModel {
 
     // Navigation
     /// Her's page first (docs/her-team.md §4.1); Work once the owner put her first run off.
-    var root: Root = .overview
+    var root: Root = .overview {
+        didSet { if root != oldValue { reconcileReadState() } }
+    }
     @ObservationIgnored private var startSettled = false
     /// "Not Now" on Her's first run: Work is the first page until a machine runs her. Kept on this iPhone.
     var herLater = false { didSet { save(herLater, "herLater") } }
     var path: [Route] = [] {
-        didSet { if path != oldValue { hideKeyboard() } }
+        didSet {
+            if path != oldValue {
+                hideKeyboard()
+                reconcileReadState()
+            }
+        }
     }
     /// The root page scrolled far enough that its title is small.
     var rootTitleSmall = false
@@ -322,6 +336,7 @@ final class AppModel {
             } else if !drawerOpen {
                 drawerGitRefreshTask?.cancel()
                 drawerGitRefreshTask = nil
+                if oldValue { reconcileReadState() }
             }
         }
     }
@@ -347,6 +362,12 @@ final class AppModel {
     var chosenSession: String? {
         guard path.isEmpty else { return nil }
         if case .session(let id) = root { return id }
+        return nil
+    }
+    /// The session currently visible to the owner, whether opened from the sidebar or pushed onto the navigation stack.
+    var visibleSessionID: String? {
+        if case .session(let id) = path.last { return id }
+        if path.isEmpty, case .session(let id) = root { return id }
         return nil
     }
     var accountPresented = false {
@@ -394,7 +415,7 @@ final class AppModel {
         conversations = Conversations(persistent: demo == nil || switchPerfDir != nil, directoryOverride: switchPerfDir)
         drafts = ComposerDraftStore(persistent: demo == nil)
         her = HerPlace(persistent: demo == nil)
-        if let demo { api = AppAPI(demo: demo); root = .her; return }
+        if let demo { active = true; api = AppAPI(demo: demo); root = .her; return }
         listView = Self.saved("listView") ?? SessionListLayout()
         showArchived = Self.saved("showArchived") ?? false
         collapsed = Self.saved("collapsed") ?? []
@@ -404,7 +425,29 @@ final class AppModel {
         menuRail = Self.saved("menuRail") ?? false
         menuWidth = Self.saved("menuWidth") ?? 322
         herLater = Self.saved("herLater") ?? false
+        readState = Self.saved("readState")
         root = herLater ? .overview : .her
+    }
+
+    private func reconcileReadState(deletedIDs: [String] = [], explicitViewedID: String? = nil) {
+        guard hasWorld else { return }
+        let viewed = explicitViewedID ?? ((!drawerOpen || menuBeside) ? visibleSessionID : nil)
+        let result = reconcileSessionReadState(
+            readState,
+            sessions: sessions,
+            now: Date(),
+            viewedSessionID: viewed,
+            foreground: explicitViewedID != nil || active,
+            deletedIDs: deletedIDs
+        )
+        if result.changed {
+            readState = result.state
+            save(result.state, "readState")
+        }
+        let nextUnread = unreadCompletedSessionIDs(sessions, state: readState)
+        if nextUnread != unreadSessionIDs {
+            unreadSessionIDs = nextUnread
+        }
     }
 
     private func save(_ v: some Encodable, _ key: String) {
@@ -487,6 +530,7 @@ final class AppModel {
     /// The app came to the front: keep everything current.
     func foreground() {
         active = true
+        reconcileReadState()
         foregroundAt = Date()
         loggedFirstReset = false
         let hadPendingGrace = pauseGraceTask != nil
@@ -752,6 +796,9 @@ final class AppModel {
         try? FileManager.default.removeItem(at: worldFile)
         UserDefaults.standard.removeObject(forKey: Guide.key) // the guide is the owner's
         UserDefaults.standard.removeObject(forKey: Guide.stepKey)
+        UserDefaults.standard.removeObject(forKey: "sessions.readState")
+        readState = nil
+        unreadSessionIDs = []
         conversations.forgetAll()
         drafts.forgetAll()
         sessionFiles.forgetAll()
@@ -1033,12 +1080,14 @@ final class AppModel {
             let readNow = Set(machines.filter { $0.online && $0.unreachable.isEmpty && !$0.syncing }.map(\.machineID))
             heldSessions = mergeSessions(resetSessions(heldSessions, r.sessions, next: r.hasNext ? r.next : nil, readNow: readNow), [], deleted: r.deletedSessionIds)
             reconcileArchiveUpdates(r.sessions)
+            reconcileReadState(deletedIDs: r.deletedSessionIds)
             if active {
                 Task { await refreshGitStatus(force: true) }
             }
         } else if !r.sessions.isEmpty || !r.deletedSessionIds.isEmpty {
             heldSessions = mergeSessions(heldSessions, r.sessions, deleted: r.deletedSessionIds)
             reconcileArchiveUpdates(r.sessions)
+            reconcileReadState(deletedIDs: r.deletedSessionIds)
         }
         if r.workVersion != 0 && r.workVersion != workVersion {
             workVersion = r.workVersion
@@ -1069,6 +1118,7 @@ final class AppModel {
         defer { loadingOlder = false }
         if let page = try? await api.listSessions(before: cursor) {
             heldSessions = mergeSessions(heldSessions, page.sessions)
+            reconcileReadState()
             if page.hasNext { self.cursor = page.next } else { noOlder = true }
         } else {
             try? await Task.sleep(for: .seconds(2))
@@ -1193,17 +1243,25 @@ final class AppModel {
     func open(_ r: Root) {
         hideKeyboard()
         accountPresented = false
+        drawerOpen = false
         root = r
         path = []
-        drawerOpen = false
+        if case .session(let id) = r { reconcileReadState(explicitViewedID: id) }
     }
 
     func openSession(_ id: String) {
         hideKeyboard()
         accountPresented = false
-        if case .session(let cur) = root, cur == id, path.isEmpty { return }
-        if path.last == .session(id) { return }
+        if case .session(let cur) = root, cur == id, path.isEmpty {
+            reconcileReadState(explicitViewedID: id)
+            return
+        }
+        if path.last == .session(id) {
+            reconcileReadState(explicitViewedID: id)
+            return
+        }
         path.append(.session(id))
+        reconcileReadState(explicitViewedID: id)
     }
 
     func show(_ text: String, undo: (@MainActor () -> Void)? = nil) {
@@ -1246,6 +1304,7 @@ final class AppModel {
     private func replace(_ s: Session) {
         heldSessions = mergeSessions(heldSessions, [s])
         reconcileArchiveUpdates([s])
+        reconcileReadState()
         conversations.updateSession(s)
         if s.status == .waitingInput {
             syncBadge()

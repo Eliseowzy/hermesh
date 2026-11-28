@@ -24,7 +24,8 @@
     "crashed": "已崩溃",
     "preparing": "准备中",
     "queued": "排队中",
-    "running": "运行中"
+    "running": "运行中",
+    "unreadCompleted": "刚完成，未查看"
   },
   "codeTiles": {
     "label": "核对码"

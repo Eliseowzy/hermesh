@@ -302,12 +302,20 @@ export function treeUpdated(s: Session, children: readonly Session[] = []): Date
 
 /**
  * The mark a collapsed conversation's row shows: the most pressing of its own and its work's (an
- * orange dot while any waits for the owner, a red one when any failed), else its own.
+ * orange dot while any waits for the owner, a red one when any failed, a brand-blue one when
+ * settled with an unread completion), else undefined.
  */
-export function treeMark(s: Session, children: readonly Session[]): "waiting" | "failed" | undefined {
+export function treeMark(
+  s: Session,
+  children: readonly Session[],
+  unreadIds?: ReadonlySet<string>,
+): "waiting" | "failed" | "unread" | undefined {
   const tree = [s, ...children];
   if (tree.some((x) => x.status === SessionStatus.WAITING_INPUT)) return "waiting";
   if (tree.some(isFailed)) return "failed";
+  if (unreadIds && unreadIds.size > 0 && !tree.some(isActive) && tree.some((x) => unreadIds.has(x.sessionId))) {
+    return "unread";
+  }
   return undefined;
 }
 

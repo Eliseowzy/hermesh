@@ -3,10 +3,10 @@ import HermeshSessions
 import SwiftUI
 
 /// A session in the menu (docs/her-team.md §16): the coding agent's logo (with a brand-blue orbit while it runs),
-/// the title, one mark (an orange dot while it waits for the owner, a red one when it failed, or a muted Git mark
-/// when pushed or merged); with the metadata, who sent the work to which agent, the project and the time. A tap opens
-/// it; long-press shows the read-only Git delivery preview card alongside Rename, Archive and Delete. No swipe: in the
-/// menu a swipe left is the menu's own, to close it.
+/// the title, one mark (an orange dot while it waits for the owner, a red one when it failed, a brand-blue dot when
+/// freshly completed and unread, or a muted Git mark when pushed or merged); with the metadata, who sent the work to
+/// which agent, the project and the time. A tap opens it; long-press shows the read-only Git delivery preview card
+/// alongside Rename, Archive and Delete. No swipe: in the menu a swipe left is the menu's own, to close it.
 struct SessionListRow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var colorScheme
@@ -152,14 +152,25 @@ struct MenuSessionRow: View {
         .accessibilityIdentifier("session-\(session.displayTitle)")
     }
 
-    /// One mark: a shut tree shows its most urgent mark (D12); else orange while waiting, red when failed, muted Git glyph when pushed or merged, nothing while running or otherwise done.
+    private var isUnreadCompleted: Bool {
+        model.unreadSessionIDs.contains(session.sessionID)
+    }
+
+    /// One mark: a shut tree shows its most urgent mark (D12); else orange while waiting, red when failed, brand-blue when freshly completed unread, muted Git glyph when pushed or merged, nothing while running or otherwise done.
     @ViewBuilder private var mark: some View {
         if let collapsedMark {
-            Circle().fill(collapsedMark == .waiting ? .orange : .red).frame(width: 9, height: 9).accessibilityHidden(true)
+            let color: Color = switch collapsedMark {
+            case .waiting: .orange
+            case .failed: .red
+            case .unread: .accentColor
+            }
+            Circle().fill(color).frame(width: 9, height: 9).accessibilityHidden(true)
         } else if session.status == .waitingInput || session.isFailed {
             Circle().fill(session.status == .waitingInput ? .orange : .red).frame(width: 9, height: 9).accessibilityHidden(true)
         } else if session.status == .unspecified {
             Text(statusTitle(session.status)).font(.footnote).foregroundStyle(.secondary) // its machine cannot be read now
+        } else if isUnreadCompleted {
+            Circle().fill(Color.accentColor).frame(width: 9, height: 9).transition(.opacity).accessibilityHidden(true)
         } else if let gitMark = session.gitMark {
             let color = gitMark == .pushed ? GitPalette.pushed(colorScheme) : GitPalette.merged(colorScheme)
             let opacity = session.status == .archived ? 0.52 : selected ? 0.88 : 0.74
@@ -179,13 +190,18 @@ struct MenuSessionRow: View {
     /// The mark in words, for VoiceOver.
     private var state: String? {
         if let collapsedMark {
-            return collapsedMark == .waiting ? statusTitle(.waitingInput) : String(localized: "Failed")
+            return switch collapsedMark {
+            case .waiting: statusTitle(.waitingInput)
+            case .failed: String(localized: "Failed")
+            case .unread: String(localized: "Completed, unread")
+            }
         }
         if session.isFailed && session.status != .crashed && session.status != .waitingInput { return String(localized: "Failed") }
         switch session.status {
         case .waitingInput, .crashed, .preparing, .queued, .running: return statusTitle(session.status)
         default:
             if isRowRunning { return statusTitle(.running) }
+            if isUnreadCompleted { return String(localized: "Completed, unread") }
             if let gitMark = session.gitMark {
                 return gitMark == .pushed ? String(localized: "Pushed") : String(localized: "Merged")
             }

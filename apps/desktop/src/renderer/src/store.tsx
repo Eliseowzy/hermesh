@@ -4,7 +4,17 @@ import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { ConnectError } from "@connectrpc/connect";
 import type { Client, Device, GetStatusResponse, Machine, PairingDetails, Project, Unreachable, Wake } from "@hermesh/proto/local";
 import { SessionSchema, SessionStatus, type Session } from "@hermesh/proto/session";
-import { sessionView, unreachableMachines, withKnownState, type SessionFilter, type SessionView } from "@hermesh/core";
+import {
+  parseSessionReadState,
+  reconcileSessionReadState,
+  sessionView,
+  unreadCompletedSessionIds,
+  unreachableMachines,
+  withKnownState,
+  type SessionFilter,
+  type SessionReadState,
+  type SessionView,
+} from "@hermesh/core";
 import type { Peek } from "./layout";
 import { useFirstRunDone, useProgress } from "./firstrun/progress";
 import { notNow, setNotNow, startPage } from "./start";
@@ -91,6 +101,7 @@ export type Store = Data &
   UI & {
     width: number;
     sessions: Session[];
+    unreadSessions: ReadonlySet<string>;
     workVersion: number;
     sessionsUnreachable: Unreachable[];
     sessionsLoaded: boolean;
@@ -179,6 +190,16 @@ function savedView(): Partial<SavedView> {
     };
   } catch {
     return {};
+  }
+}
+
+function savedReadState(): SessionReadState | null {
+  if (location.hash.startsWith("#settings") || location.hash.startsWith("#screen/")) return null;
+  try {
+    const raw = localStorage.getItem("session-read-state");
+    return raw ? parseSessionReadState(JSON.parse(raw)) : null;
+  } catch {
+    return null;
   }
 }
 
@@ -372,15 +393,75 @@ export function HermeshProvider({ children }: { children: ReactNode }) {
     [refresh, show],
   );
 
-  const select = useCallback((id: string) => setUI((u) => ({ ...u, selection: { kind: "session", id } })), []);
+  const [readState, setReadState] = useState<SessionReadState | null>(() => savedReadState());
+  const [windowForeground, setWindowForeground] = useState(() =>
+    typeof document !== "undefined" ? !document.documentElement.classList.contains("blurred") && document.visibilityState === "visible" : true,
+  );
+  useEffect(() => {
+    const syncVisibility = () => {
+      setWindowForeground(!document.documentElement.classList.contains("blurred") && document.visibilityState === "visible");
+    };
+    const offFocus = window.hermesh?.onWindowFocus((focused) => {
+      setWindowForeground(focused && document.visibilityState === "visible");
+    });
+    document.addEventListener("visibilitychange", syncVisibility);
+    return () => {
+      offFocus?.();
+      document.removeEventListener("visibilitychange", syncVisibility);
+    };
+  }, []);
+  const sessionsLoaded = world.loaded && world.status !== undefined && (world.status.initialized || world.status.machineOnly || world.status.localMachineEnabled);
+  const isAuxiliaryWindow = location.hash.startsWith("#settings") || location.hash.startsWith("#screen/");
+  const viewedSessionId = ui.selection.kind === "session" ? ui.selection.id : null;
+  const readBootstrapNowRef = useRef<number | null>(null);
+  const reconciledRead = useMemo(() => {
+    if (!sessionsLoaded || isAuxiliaryWindow) return { state: readState, changed: false };
+    if (readBootstrapNowRef.current === null) readBootstrapNowRef.current = Date.now();
+    return reconcileSessionReadState(readState, sessions, {
+      nowMs: readBootstrapNowRef.current,
+      viewedSessionId,
+      foreground: windowForeground,
+    });
+  }, [sessionsLoaded, isAuxiliaryWindow, readState, sessions, viewedSessionId, windowForeground]);
+  const effectiveReadState = reconciledRead.state;
+  useEffect(() => {
+    if (!reconciledRead.changed || !reconciledRead.state) return;
+    setReadState(reconciledRead.state);
+    try {
+      localStorage.setItem("session-read-state", JSON.stringify(reconciledRead.state));
+    } catch { /* Read watermarks are optional when storage is unavailable. */ }
+  }, [reconciledRead]);
+  const unreadSessions = useMemo(
+    () => (isAuxiliaryWindow ? new Set<string>() : unreadCompletedSessionIds(sessions, effectiveReadState)),
+    [isAuxiliaryWindow, sessions, effectiveReadState],
+  );
+  const sessionsRef = useRef(sessions);
+  sessionsRef.current = sessions;
+
+  const select = useCallback((id: string) => {
+    setUI((u) => ({ ...u, selection: { kind: "session", id } }));
+    const target = sessionsRef.current.find((s) => s.sessionId === id);
+    if (!target) return;
+    const turns = target.progress?.turnCount ?? 0;
+    setReadState((prev) => {
+      if (!prev) return prev;
+      if ((prev.seenTurns[id] ?? -1) >= turns) return prev;
+      const next: SessionReadState = { baselineMs: prev.baselineMs, seenTurns: { ...prev.seenTurns, [id]: turns } };
+      try {
+        localStorage.setItem("session-read-state", JSON.stringify(next));
+      } catch { /* ignore */ }
+      return next;
+    });
+  }, []);
 
   const store = useMemo<Store>(
     () => ({
       ...data,
       pairings: data.pairings.filter((p) => !ui.dismissed.includes(p.code)),
       sessions,
+      unreadSessions,
       sessionsUnreachable: data.projectsUnreachable,
-      sessionsLoaded: world.loaded && world.status !== undefined && (world.status.initialized || world.status.machineOnly || world.status.localMachineEnabled),
+      sessionsLoaded,
       moreSessions: world.next !== undefined,
       loadOlderSessions: world.loadOlder,
       workVersion: world.workVersion,
@@ -394,7 +475,7 @@ export function HermeshProvider({ children }: { children: ReactNode }) {
       setPendingArchived,
       noteArchiveCleanup,
     }),
-    [data, sessions, world.loaded, world.status, world.next, world.loadOlder, world.workVersion, ui, width, set, select, refresh, run, show, setPendingArchived, noteArchiveCleanup],
+    [data, sessions, unreadSessions, sessionsLoaded, world.next, world.loadOlder, world.workVersion, ui, width, set, select, refresh, run, show, setPendingArchived, noteArchiveCleanup],
   );
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }

@@ -71,10 +71,17 @@ test("a session started by an agent shows up at once, and so do its changes", as
   await cli("session", "start", "--project", "demo", "--agent", "gemini", "--title", "新来的", "--prompt", "shell sleep 3\nsay 好了");
   const row = list.getByRole("listitem").filter({ hasText: "新来的" });
   await expect(row).toBeVisible({ timeout: 1500 });
-  // In progress with a ring while it runs (docs/her-team.md §16), then done, with no mark, once it finishes.
+  // In progress with a ring while it runs (docs/her-team.md §16), then done with a brand-blue unread dot until opened.
   await expect(list.getByRole("group", { name: "进行中" })).toContainText("新来的");
   await expect(row.getByRole("img", { name: "运行中" })).toBeVisible();
   await expect(list.getByRole("group", { name: "已结束" })).toContainText("新来的", { timeout: 30_000 });
+  await expect(row.locator(".smeta .dot-u")).toBeVisible();
+  await expect(row.getByRole("img", { name: "刚完成，未查看" })).toBeVisible();
+  // Hovering previews the row without clearing unread; clicking opens it and clears the blue dot.
+  await row.hover();
+  await page.locator(".side-h").hover();
+  await expect(row.locator(".smeta .dot-u")).toBeVisible();
+  await row.click();
   await expect(row.locator(".smeta [role=img]")).toHaveCount(0);
   await app.close();
 });
@@ -98,6 +105,8 @@ test("a failed or crashed session resumed leaves the error state as soon as it r
     await expect(row.getByRole("img", { name: errMark })).toHaveCount(0);
 
     await expect(done).toContainText(title, { timeout: 30_000 });
+    await expect(row.locator(".smeta .dot-u")).toBeVisible();
+    await row.click();
     await expect(row.locator(".smeta [role=img]")).toHaveCount(0);
   }
   await app.close();
@@ -214,8 +223,8 @@ test("only pushed or merged sessions show a sidebar git mark, and hovering shows
 
   const row = list.getByRole("listitem").filter({ hasText: "实现分支感知" });
   await expect(row).toBeVisible();
-  // Dirty worktree: no sidebar row icon, hover card shows uncommitted status and has zero action buttons.
-  await expect(row.locator(".smeta [role=img]")).toHaveCount(0);
+  // Freshly completed session starts with the brand-blue unread dot until opened; hover card does not clear it.
+  await expect(row.locator(".smeta .dot-u")).toBeVisible();
   await row.hover();
   await expect(card).toBeVisible();
   await expect(card).toContainText("实现分支感知");
@@ -224,8 +233,11 @@ test("only pushed or merged sessions show a sidebar git mark, and hovering shows
   await expect(card.locator("button")).toHaveCount(0);
   await page.locator(".side-h").hover();
   await expect(card).toHaveCount(0);
+  await row.click();
+  // Dirty worktree once viewed: no sidebar row icon.
+  await expect(row.locator(".smeta [role=img]")).toHaveCount(0);
 
-  // Local commit (unpushed): sidebar row stays unmarked, hover card shows ahead commit summary.
+  // Local commit (unpushed) while viewing this session: stays read and unmarked; hover card shows ahead commit summary.
   await cli("session", "send", started.session_id, "--message", "shell git -c user.name=t -c user.email=t@t add -A && git -c user.name=t -c user.email=t@t commit -m 'feat: add status perception'\nsay 已提交", "--wait");
   await row.hover();
   await expect(card).toContainText("1 个本地提交待推送");

@@ -371,7 +371,7 @@ public let childrenInitialLimit = 5
 
 /// The mark a collapsed conversation's row shows: the most pressing of its own and its work's.
 public enum TreeMark: String, Equatable, Sendable {
-    case waiting, failed
+    case waiting, failed, unread
 }
 
 /// All non-archived work sent from each non-archived conversation with Her in `sessions`, newest
@@ -412,11 +412,15 @@ public func treeUpdated(_ s: Session, children: [Session] = []) -> Date {
 }
 
 /// The mark a collapsed conversation's row shows: the most pressing of its own and its work's (an
-/// orange dot while any waits for the owner, a red one when any failed), else nil.
-public func treeMark(_ s: Session, children: [Session]) -> TreeMark? {
+/// orange dot while any waits for the owner, a red one when any failed, a brand-blue one when
+/// settled with an unread completion), else nil.
+public func treeMark(_ s: Session, children: [Session], unreadIDs: Set<String> = []) -> TreeMark? {
     let tree = [s] + children
     if tree.contains(where: { $0.status == .waitingInput }) { return .waiting }
     if tree.contains(where: \.isFailed) { return .failed }
+    if !unreadIDs.isEmpty && !tree.contains(where: \.isActive) && tree.contains(where: { unreadIDs.contains($0.sessionID) }) {
+        return .unread
+    }
     return nil
 }
 

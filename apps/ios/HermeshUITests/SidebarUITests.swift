@@ -86,6 +86,60 @@ final class SidebarUITests: XCTestCase {
         app.buttons["close"].tap()
     }
 
+    /// A session that cleanly completes while the owner is viewing another page lights up with the brand-blue
+    /// unread dot (taking priority over the Git pushed icon) in both the standalone Sessions Hub and the sidebar
+    /// drawer, then clears immediately once opened to reveal the underlying Git mark.
+    func testFreshlyCompletedSessionShowsUnreadBlueDotUntilOpened() {
+        launchDemo(["-HermeshTestDuoTabs", "YES"])
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 10))
+
+        // Open the standalone All Sessions hub: pre-existing settled sessions never start with an unread dot.
+        tabBar.buttons["sessions-place"].tap()
+        let hub = app.descendants(matching: .any)["sessions-hub"].firstMatch
+        XCTAssertTrue(hub.waitForExistence(timeout: 10))
+        let oldDone = hub.buttons["session-Add a welcome page"]
+        XCTAssertTrue(oldDone.waitForExistence(timeout: 10))
+        XCTAssertNotEqual(oldDone.value as? String, "Completed, unread")
+
+        // Answer "Choose a greeting" and immediately return to the All Sessions hub before its 8s run completes.
+        let taskRow = hub.buttons["session-Choose a greeting"]
+        XCTAssertTrue(taskRow.waitForExistence(timeout: 10))
+        taskRow.tap()
+        let choice = app.buttons["Welcome aboard!"]
+        XCTAssertTrue(choice.waitForExistence(timeout: 10))
+        choice.tap()
+        let answer = app.buttons["answer"]
+        XCTAssertTrue(answer.waitForExistence(timeout: 10))
+        answer.tap()
+
+        // Re-tap Sessions </> tab to return immediately to SessionsHubView while the turn is running.
+        tabBar.buttons["sessions-place"].tap()
+        XCTAssertTrue(hub.waitForExistence(timeout: 10))
+
+        // Once the turn finishes while away, the row shows the unread completion state in SessionsHubView.
+        let unreadPred = NSPredicate(format: "value == %@", "Completed, unread")
+        let hubUnread = XCTNSPredicateExpectation(predicate: unreadPred, object: taskRow)
+        XCTAssertEqual(XCTWaiter.wait(for: [hubUnread], timeout: 20), .completed,
+                       "freshly completed session should show unread dot in All Sessions hub (got \(String(describing: taskRow.value)))")
+
+        // Open the sidebar drawer: the same session row also shows the unread blue dot there.
+        openDrawer()
+        let drawer = app.descendants(matching: .any)["drawer"].firstMatch
+        let drawerRow = drawer.buttons["session-Choose a greeting"]
+        XCTAssertTrue(drawerRow.waitForExistence(timeout: 10))
+        XCTAssertEqual(drawerRow.value as? String, "Completed, unread",
+                       "freshly completed session should show unread dot in sidebar drawer")
+
+        // Tapping the row opens the session and clears the unread dot, revealing the underlying Pushed mark.
+        drawerRow.tap()
+        XCTAssertTrue(app.buttons["session-info"].waitForExistence(timeout: 10))
+        openDrawer()
+        XCTAssertTrue(drawerRow.waitForExistence(timeout: 10))
+        XCTAssertEqual(drawerRow.value as? String, "Pushed",
+                       "viewing the completed session clears the unread dot and reveals Pushed")
+    }
+
     /// Exercises Duo's decoupled two-state vertical bar when closed (`[ Conversations -> New Session | Sessions </> | Her | Overview ]`
     /// in `UITabBar` while a page is in view, locking `Sessions </>` while viewing any session so a single thumb tap returns
     /// to `SessionsHubView` and `Conversations 💬` jumps straight to New Session; hiding `UITabBar` and all page toolbar items

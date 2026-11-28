@@ -24,7 +24,8 @@
     "crashed": "Crashed",
     "preparing": "Preparing",
     "queued": "Queued",
-    "running": "Running"
+    "running": "Running",
+    "unreadCompleted": "Completed, unread"
   },
   "codeTiles": {
     "label": "Verification code"

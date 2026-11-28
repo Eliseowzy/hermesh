@@ -349,6 +349,7 @@ function Sessions({ now }: { now: Date }) {
         key={s.sessionId}
         s={s}
         sel={sel.kind === "session" && sel.id === s.sessionId}
+        unread={st.unreadSessions.has(s.sessionId)}
         sender={senderName(st, s.createdBy)}
         meta={view.metadata}
         renaming={st.renaming === s.sessionId}
@@ -357,7 +358,7 @@ function Sessions({ now }: { now: Date }) {
         child={child}
         twist={tree ? (tree.shut ? "shut" : "open") : undefined}
         treeRunning={kids?.length ? treeStatus(s, kids) === "active" : undefined}
-        treeMark={(!tree || tree.shut) && kids?.length ? treeMark(s, kids) : undefined}
+        treeMark={(!tree || tree.shut) && kids?.length ? treeMark(s, kids, tree?.shut ? st.unreadSessions : undefined) : undefined}
         onTwist={tree ? toggleTree : undefined}
       />
     );
@@ -1095,17 +1096,18 @@ function sideListTrackerFor(scroller: Element): SideListRunTracker {
 /**
  * A session in the sidebar (docs/her-team.md §16): the coding agent's logo (with a brand-blue orbit while it runs),
  * the title (shimmering while it runs), and one mark (an orange dot while it waits for the owner, a red one when it
- * failed, or a delivered Git icon when pushed/merged); with metadata, who sent the work
- * to which agent, the project and the time. Quick archive/unarchive (when applicable) and ⋯ in the mark's place on hover; right-click for the native menu.
+ * failed, a brand-blue dot when freshly completed and unread, or a delivered Git icon when pushed/merged); with
+ * metadata, who sent the work to which agent, the project and the time. Quick archive/unarchive (when applicable)
+ * and ⋯ in the mark's place on hover; right-click for the native menu.
  */
-export const SessionRow = memo(function SessionRow({ s, sel, sender, meta, renaming, store, hover, child, twist, treeRunning, treeMark, onTwist }: {
-  s: Session; sel: boolean; sender: string; meta: boolean; renaming: boolean; store: RefObject<Store>; hover?: RefObject<RowHoverController>;
+export const SessionRow = memo(function SessionRow({ s, sel, unread, sender, meta, renaming, store, hover, child, twist, treeRunning, treeMark, onTwist }: {
+  s: Session; sel: boolean; unread?: boolean; sender: string; meta: boolean; renaming: boolean; store: RefObject<Store>; hover?: RefObject<RowHoverController>;
   /** Work under a conversation with Her: no pin of its own, and it goes where the conversation goes. */
   child?: boolean;
   /** A conversation with work under it: open or shut, with the tree's most urgent mark while shut (D12). */
   twist?: "open" | "shut";
   treeRunning?: boolean;
-  treeMark?: "waiting" | "failed";
+  treeMark?: "waiting" | "failed" | "unread";
   onTwist?: (id: string) => void;
 }) {
   const { t } = useTranslation("common");
@@ -1189,7 +1191,7 @@ export const SessionRow = memo(function SessionRow({ s, sel, sender, meta, renam
           ) : (
             <RowTitle s={s} title={shownTitle} running={running} />
           )}
-          {!renaming && <span className="smeta">{treeMark ? <TreeMark mark={treeMark} /> : <RowMark s={s} />}</span>}
+          {!renaming && <span className="smeta">{treeMark ? <TreeMark mark={treeMark} /> : <RowMark s={s} unread={unread} />}</span>}
           {!renaming && (
             <span className="rowacts">
               {(archived || canArchive(store.current, s)) && (
@@ -1422,19 +1424,22 @@ export function TitleInput({
   );
 }
 
-/** A shut tree's most urgent mark: something in it waits for the owner, or failed. */
-function TreeMark({ mark }: { mark: "waiting" | "failed" }) {
+/** A shut tree's most urgent mark: something in it waits for the owner, failed, or cleanly completed unread. */
+function TreeMark({ mark }: { mark: "waiting" | "failed" | "unread" }) {
   const { t } = useTranslation("common");
-  return mark === "waiting" ? <span className="dot-w" role="img" aria-label={t("status.waiting")} /> : <span className="dot-r" role="img" aria-label={t("status.failed")} />;
+  if (mark === "waiting") return <span className="dot-w" role="img" aria-label={t("status.waiting")} />;
+  if (mark === "failed") return <span className="dot-r" role="img" aria-label={t("status.failed")} />;
+  return <span className="dot-u" role="img" aria-label={t("status.unreadCompleted")} />;
 }
 
-/** A row's one mark, its state in words for screen readers; settled pushed/merged sessions show their Git mark. */
-function RowMark({ s }: { s: Session }) {
+/** A row's one mark, its state in words for screen readers; priority: waiting > failed > unread completed > Git mark. */
+function RowMark({ s, unread }: { s: Session; unread?: boolean }) {
   const { t } = useTranslation("common");
   if (s.status === SessionStatus.WAITING_INPUT) return <span className="dot-w" role="img" aria-label={t("status.waiting")} />;
   if (isFailed(s)) return <span className="dot-r" role="img" aria-label={t(s.status === SessionStatus.CRASHED ? "status.crashed" : "status.failed")} />;
   // Its machine cannot be read now: say so, there is no mark for it.
   if (s.status === SessionStatus.UNSPECIFIED) return <>{statusTitle(s.status)}</>;
+  if (unread) return <span className="dot-u" role="img" aria-label={t("status.unreadCompleted")} />;
   const gitMark = sessionGitMark(s);
   if (gitMark === "pushed") return <span className="gmark pushed" role="img" aria-label={t("git.pushed")}><Icon name="gitPushed" /></span>;
   if (gitMark === "merged") return <span className="gmark merged" role="img" aria-label={t("git.merged")}><Icon name="gitMerged" /></span>;

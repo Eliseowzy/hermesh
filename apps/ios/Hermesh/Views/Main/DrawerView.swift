@@ -558,7 +558,7 @@ struct MenuSessions: View {
                 continue
             }
             let shut = model.collapsedTrees.contains(s.sessionID)
-            let mark = shut ? treeMark(s, children: kids) : nil
+            let mark = shut ? treeMark(s, children: kids, unreadIDs: model.unreadSessionIDs) : nil
             out.append(.session(s, twistShut: shut, mark: mark))
             guard !shut else { continue }
             let shown = sliceChildren(kids, expanded: expandedTrees.contains(s.sessionID), selectedID: model.chosenSession)

@@ -4752,6 +4752,16 @@
         }
       }
     },
+    "Completed, unread": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刚完成，未查看"
+          }
+        }
+      }
+    },
     "Computer": {
       "localizations": {
         "zh-Hans": {

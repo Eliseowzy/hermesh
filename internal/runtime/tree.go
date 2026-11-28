@@ -39,16 +39,42 @@ func (s *procSnap) startOf(pid int) (int64, bool) {
 	return s.procs[i].start, true
 }
 
+var recentProcSnap struct {
+	mu   sync.Mutex
+	snap *procSnap
+	at   time.Time
+}
+
 func scanProcs() *procSnap {
 	procs := listProcs()
 	slices.SortFunc(procs, func(a, b procInfo) int { return cmp.Compare(a.pid, b.pid) })
-	return &procSnap{procs: procs}
+	snap := &procSnap{procs: procs}
+	recentProcSnap.mu.Lock()
+	recentProcSnap.snap = snap
+	recentProcSnap.at = time.Now()
+	recentProcSnap.mu.Unlock()
+	return snap
+}
+
+func scanProcsSince(minAt time.Time, maxAge time.Duration) *procSnap {
+	now := time.Now()
+	recentProcSnap.mu.Lock()
+	if recentProcSnap.snap != nil && !recentProcSnap.at.Before(minAt) && now.Sub(recentProcSnap.at) < maxAge {
+		snap := recentProcSnap.snap
+		recentProcSnap.mu.Unlock()
+		return snap
+	}
+	recentProcSnap.mu.Unlock()
+	mProcTableScans.Inc()
+	return scanProcs()
 }
 
 type tracked struct {
 	root       procInfo
+	createdAt  time.Time
 	known      map[int]int64 // pid → start time
 	baseline   map[int]int64 // pid → start time of long-lived sidecars/daemons
+	argsCache  map[procInfo][]string
 	seeded     bool
 	lastAllCPU uint64
 }
@@ -63,7 +89,7 @@ const trackEvery = 3 * time.Second
 
 // track starts remembering pid's descendants.
 func track(pid int) *tracked {
-	t := &tracked{root: procInfo{pid: pid}, known: map[int]int64{}}
+	t := &tracked{root: procInfo{pid: pid}, createdAt: time.Now(), known: map[int]int64{}}
 	for _, p := range listProcs() {
 		if p.pid == pid {
 			t.root = p
@@ -175,6 +201,7 @@ func (t *tracked) update(snap *procSnap) bool {
 			queue = append(queue, pid)
 		} else {
 			delete(t.known, pid)
+			delete(t.argsCache, procInfo{pid: pid, start: st})
 			changed = true
 		}
 	}
@@ -198,20 +225,69 @@ func (t *tracked) update(snap *procSnap) bool {
 // running returns the arguments of the non-baseline descendants alive now,
 // the newest first.
 func (t *tracked) running() [][]string {
-	snap := scanProcs()
-	t.update(snap)
+	cpu, cpuOK := t.allCPUTicks()
+	tracker.mu.Lock()
+	quiescent := procCPUNanosecondExact && cpuOK && t.seeded && cpu == t.lastAllCPU
+	createdAt := t.createdAt
+	tracker.mu.Unlock()
+
+	var snap *procSnap
+	if !quiescent {
+		if procCPUNanosecondExact {
+			mProcTableScans.Inc()
+			snap = scanProcs()
+		} else {
+			snap = scanProcsSince(createdAt, 250*time.Millisecond)
+		}
+		t.update(snap)
+		if procCPUNanosecondExact {
+			postCPU, postOK := t.allCPUTicks()
+			tracker.mu.Lock()
+			if postOK {
+				t.lastAllCPU = postCPU
+				t.seeded = true
+			} else {
+				t.seeded = false
+			}
+			tracker.mu.Unlock()
+		}
+	}
+
 	var live []procInfo
 	tracker.mu.Lock()
 	for pid, st := range t.known {
-		if cur, ok := snap.startOf(pid); ok && cur == st && t.baseline[pid] != st {
-			live = append(live, procInfo{pid: pid, start: st})
+		if t.baseline[pid] == st {
+			continue
 		}
+		if snap != nil {
+			if cur, ok := snap.startOf(pid); !ok || cur != st {
+				continue
+			}
+		}
+		live = append(live, procInfo{pid: pid, start: st})
 	}
 	tracker.mu.Unlock()
 	slices.SortFunc(live, func(a, b procInfo) int { return cmp.Or(cmp.Compare(b.start, a.start), cmp.Compare(b.pid, a.pid)) })
 	var cmds [][]string
 	for _, p := range live {
-		if args := procArgs(p.pid); len(args) > 0 {
+		var args []string
+		if quiescent {
+			tracker.mu.Lock()
+			args = t.argsCache[p]
+			tracker.mu.Unlock()
+		}
+		if len(args) == 0 {
+			args = procArgs(p.pid)
+			if len(args) > 0 && procCPUNanosecondExact {
+				tracker.mu.Lock()
+				if t.argsCache == nil {
+					t.argsCache = map[procInfo][]string{}
+				}
+				t.argsCache[p] = args
+				tracker.mu.Unlock()
+			}
+		}
+		if len(args) > 0 {
 			cmds = append(cmds, args)
 		}
 	}

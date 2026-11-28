@@ -13,6 +13,17 @@ import (
 	rt "github.com/hermeshai/hermesh/internal/runtime"
 )
 
+type cachedAgentModels struct {
+	models      []rt.Model
+	own         rt.Settings
+	protoModels []*machinev1.AgentModel
+	protoOwn    *identityv1.AgentDefaults
+}
+
+func sameRTModel(a, b rt.Model) bool {
+	return a.ID == b.ID && a.Name == b.Name && slices.Equal(a.Efforts, b.Efforts)
+}
+
 // A coding agent's defaults on this machine are what its sessions run with
 // when the client starting one names no model: a setting from the owner's
 // devices (AdminCommand.set_agent_defaults). They are passed per session;
@@ -115,13 +126,33 @@ func takesEffort(i rt.Info, model, effort string) bool {
 // agentModels fills in what a's status says of models: the ones it offers,
 // this machine's defaults and the agent's own configuration. n.mu is held.
 func (n *Machine) agentModels(a *machinev1.AgentStatus, i rt.Info) {
-	for _, m := range i.Models {
-		a.Models = append(a.Models, &machinev1.AgentModel{Id: m.ID, Name: m.Name, Efforts: m.Efforts})
+	c, ok := n.modelCache[a.Name]
+	if !ok || c.own != i.Own || !slices.EqualFunc(c.models, i.Models, sameRTModel) {
+		var pm []*machinev1.AgentModel
+		if len(i.Models) > 0 {
+			pm = make([]*machinev1.AgentModel, len(i.Models))
+			for idx, m := range i.Models {
+				pm[idx] = &machinev1.AgentModel{Id: m.ID, Name: m.Name, Efforts: slices.Clone(m.Efforts)}
+			}
+		}
+		var own *identityv1.AgentDefaults
+		if i.Own != (rt.Settings{}) {
+			own = &identityv1.AgentDefaults{Agent: a.Name, Model: i.Own.Model, Effort: i.Own.Effort, Speed: i.Own.Speed}
+		}
+		c = cachedAgentModels{
+			models:      slices.Clone(i.Models),
+			own:         i.Own,
+			protoModels: pm,
+			protoOwn:    own,
+		}
+		if n.modelCache == nil {
+			n.modelCache = map[string]cachedAgentModels{}
+		}
+		n.modelCache[a.Name] = c
 	}
+	a.Models = c.protoModels
 	a.Defaults = n.defaults[a.Name]
-	if i.Own != (rt.Settings{}) {
-		a.Own = &identityv1.AgentDefaults{Agent: a.Name, Model: i.Own.Model, Effort: i.Own.Effort, Speed: i.Own.Speed}
-	}
+	a.Own = c.protoOwn
 	a.ModelsState = i.ModelsState
 	if !i.ModelsAt.IsZero() {
 		a.ModelsObservedAtUnixMs = i.ModelsAt.UnixMilli()

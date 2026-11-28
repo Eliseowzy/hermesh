@@ -689,7 +689,7 @@ func deriveSessionActivityTx(tx *store.Tx, s *sessionv1.Session) {
 		}
 	}
 
-	items, _ := tx.RunTurnItems(s.SessionId, s.ActiveRunId)
+	items, _ := tx.RunItemActivities(s.SessionId, s.ActiveRunId)
 	var (
 		fgToolLabel           string
 		hasStreamingReply     bool
@@ -705,16 +705,16 @@ func deriveSessionActivityTx(tx *store.Tx, s *sessionv1.Session) {
 			if it.Seq > lastWorkSeq {
 				lastWorkSeq = it.Seq
 			}
-			if it.Status == "running" && bgByItemID[it.ItemId] == nil {
-				if lbl := firstNonEmptyTrimmed(it.Text, it.ToolName, it.Command); lbl != "" {
-					fgToolLabel = lbl
+			if it.Status == "running" && bgByItemID[it.ItemID] == nil {
+				if it.Label != "" {
+					fgToolLabel = it.Label
 				}
 			}
 		case sessionv1.TurnItemKind_TURN_ITEM_KIND_ASSISTANT_MESSAGE:
 			if it.Streaming || it.Status == "running" {
 				hasStreamingReply = true
 			}
-			if strings.TrimSpace(it.Text) != "" && it.Seq > lastReplySeq {
+			if it.HasText && it.Seq > lastReplySeq {
 				lastReplySeq = it.Seq
 			}
 		case sessionv1.TurnItemKind_TURN_ITEM_KIND_REASONING:
@@ -728,22 +728,7 @@ func deriveSessionActivityTx(tx *store.Tx, s *sessionv1.Session) {
 			if it.Seq > lastWorkSeq {
 				lastWorkSeq = it.Seq
 			}
-			if len(it.TodoSteps) == 0 {
-				todoFocus = strings.TrimSpace(it.Text)
-			} else {
-				var inProg string
-				for _, st := range it.TodoSteps {
-					if st.GetStatus() == "in_progress" {
-						inProg = strings.TrimSpace(st.GetText())
-						break
-					}
-				}
-				if inProg != "" {
-					todoFocus = firstNonEmptyTrimmed(it.Text, inProg)
-				} else {
-					todoFocus = ""
-				}
-			}
+			todoFocus = it.Label
 		}
 	}
 
@@ -789,6 +774,16 @@ func putSessionSynced(tx *store.Tx, s *sessionv1.Session) error {
 	syncSessionSummary(s)
 	deriveSessionActivityTx(tx, s)
 	return tx.PutSession(s)
+}
+
+func putSessionSyncedIfChanged(tx *store.Tx, s *sessionv1.Session) (bool, error) {
+	before := proto.Clone(s).(*sessionv1.Session)
+	syncSessionSummary(s)
+	deriveSessionActivityTx(tx, s)
+	if proto.Equal(before, s) {
+		return false, nil
+	}
+	return true, tx.PutSession(s)
 }
 
 // recoverOrphans reconciles sessions interrupted by a daemon crash or power loss:
@@ -1570,10 +1565,14 @@ func (e *Engine) publish(events []*sessionv1.SessionEvent, deletedSessionIDs []s
 		e.mu.Unlock()
 
 		var sess *sessionv1.Session
+		skipSessionWake := ev.Session == nil && (ev.Type == "item.delta" ||
+			(ev.Type == "item.updated" && ev.Run == nil && ev.Item.GetKind() == sessionv1.TurnItemKind_TURN_ITEM_KIND_REASONING && ev.Item.GetStreaming()))
 		if ev.Session != nil {
 			sess = ev.Session
-		} else if s, err := e.st.Session(ev.SessionId); err == nil {
-			sess = s
+		} else if !skipSessionWake {
+			if s, err := e.st.Session(ev.SessionId); err == nil {
+				sess = s
+			}
 		}
 		if sess != nil && !seenSession[ev.SessionId] {
 			seenSession[ev.SessionId] = true
@@ -4816,8 +4815,9 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 				}
 				var sNow *sessionv1.Session
 				if s, sErr := tx.GetSession(sessionID); sErr == nil {
-					sNow = s
-					_ = putSessionSynced(tx, sNow)
+					if changed, _ := putSessionSyncedIfChanged(tx, s); changed {
+						sNow = s
+					}
 				}
 				return tx.AppendEvent(&sessionv1.SessionEvent{
 					SessionId:    sessionID,

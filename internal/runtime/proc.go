@@ -43,6 +43,11 @@ type Proc struct {
 	lastOut   atomic.Int64  // unix nanos of the last stdout line
 	scanMu    sync.Mutex
 	scanErr   error // why Lines stopped early (overrides the exit error)
+
+	diagMu     sync.Mutex
+	diagErrSeq uint64
+	diagErrSet bool
+	diagStderr string
 }
 
 // useSpawn selects posix_spawn where supported (tests force os/exec, the
@@ -375,10 +380,34 @@ func (p *Proc) Diagnose() Diagnosis {
 			d.Running = append(d.Running, clip(Redact(cmd), 200))
 		}
 	}
-	d.Stderr = Redact(lastLines(strings.TrimSpace(p.stderr.String()), 10))
+	d.Stderr = p.redactedStderr()
 	d.LastOutput = p.LastOutput()
 	d.CPUTicks, d.HasCPU = p.tree.cpuTicks(p.pid)
 	return d
+}
+
+func (p *Proc) redactedStderr() string {
+	if p.stderr == nil {
+		return ""
+	}
+	seq := p.stderr.seq.Load()
+	p.diagMu.Lock()
+	if p.diagErrSet && p.diagErrSeq == seq {
+		cached := p.diagStderr
+		p.diagMu.Unlock()
+		return cached
+	}
+	p.diagMu.Unlock()
+
+	raw, seqNow := p.stderr.snapshot()
+	redacted := Redact(lastLines(strings.TrimSpace(raw), 10))
+
+	p.diagMu.Lock()
+	p.diagErrSeq = seqNow
+	p.diagErrSet = true
+	p.diagStderr = redacted
+	p.diagMu.Unlock()
+	return redacted
 }
 
 // SampleLiveness reads the process's last output timestamp and cumulative CPU
@@ -500,6 +529,7 @@ type ring struct {
 	mu  sync.Mutex
 	buf []byte
 	max int
+	seq atomic.Uint64
 }
 
 func newRing(max int) *ring { return &ring{max: max} }
@@ -507,9 +537,12 @@ func newRing(max int) *ring { return &ring{max: max} }
 func (r *ring) Write(b []byte) (int, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.buf = append(r.buf, b...)
-	if len(r.buf) > r.max {
-		r.buf = r.buf[len(r.buf)-r.max:]
+	if len(b) > 0 {
+		r.buf = append(r.buf, b...)
+		if len(r.buf) > r.max {
+			r.buf = r.buf[len(r.buf)-r.max:]
+		}
+		r.seq.Add(1)
 	}
 	return len(b), nil
 }
@@ -518,6 +551,12 @@ func (r *ring) String() string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return string(bytes.ToValidUTF8(r.buf, nil))
+}
+
+func (r *ring) snapshot() (string, uint64) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return string(bytes.ToValidUTF8(r.buf, nil)), r.seq.Load()
 }
 
 func lastLines(s string, n int) string {

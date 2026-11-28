@@ -2851,7 +2851,11 @@ type WatchSigningRequestsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// This signer brings its open approval forward when asked (ShowSigner):
 	// its watch also gets requests that carry only show.
-	Show          bool `protobuf:"varint,1,opt,name=show,proto3" json:"show,omitempty"`
+	Show bool `protobuf:"varint,1,opt,name=show,proto3" json:"show,omitempty"`
+	// This signer dismisses a batch when hermeshd drops it (its caller
+	// cancelled or timed out): its watch also gets requests that carry only
+	// batch_id and cancel.
+	Cancel        bool `protobuf:"varint,2,opt,name=cancel,proto3" json:"cancel,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2889,6 +2893,13 @@ func (*WatchSigningRequestsRequest) Descriptor() ([]byte, []int) {
 func (x *WatchSigningRequestsRequest) GetShow() bool {
 	if x != nil {
 		return x.Show
+	}
+	return false
+}
+
+func (x *WatchSigningRequestsRequest) GetCancel() bool {
+	if x != nil {
+		return x.Cancel
 	}
 	return false
 }
@@ -3054,7 +3065,11 @@ type SigningRequest struct {
 	DeleteRootKey bool `protobuf:"varint,11,opt,name=delete_root_key,json=deleteRootKey,proto3" json:"delete_root_key,omitempty"`
 	// Set alone, to a watch that asked for it: bring the open approval
 	// forward (ShowSigner). Nothing to complete.
-	Show          bool `protobuf:"varint,12,opt,name=show,proto3" json:"show,omitempty"`
+	Show bool `protobuf:"varint,12,opt,name=show,proto3" json:"show,omitempty"`
+	// Set with batch_id alone, to a watch that asked for it: hermeshd dropped
+	// the batch (its caller cancelled or timed out), so dismiss it. Nothing
+	// to complete.
+	Cancel        bool `protobuf:"varint,13,opt,name=cancel,proto3" json:"cancel,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3169,6 +3184,13 @@ func (x *SigningRequest) GetDeleteRootKey() bool {
 func (x *SigningRequest) GetShow() bool {
 	if x != nil {
 		return x.Show
+	}
+	return false
+}
+
+func (x *SigningRequest) GetCancel() bool {
+	if x != nil {
+		return x.Cancel
 	}
 	return false
 }
@@ -10132,14 +10154,15 @@ const file_hermesh_local_v1_local_proto_rawDesc = "" +
 	"\x02at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12\x18\n" +
 	"\apending\x18\x03 \x03(\tR\apending\x12%\n" +
 	"\x0ekept_worktrees\x18\x04 \x03(\tR\rkeptWorktrees\x12\x0e\n" +
-	"\x02by\x18\x05 \x01(\tR\x02by\"1\n" +
+	"\x02by\x18\x05 \x01(\tR\x02by\"I\n" +
 	"\x1bWatchSigningRequestsRequest\x12\x12\n" +
-	"\x04show\x18\x01 \x01(\bR\x04show\"\x13\n" +
+	"\x04show\x18\x01 \x01(\bR\x04show\x12\x16\n" +
+	"\x06cancel\x18\x02 \x01(\bR\x06cancel\"\x13\n" +
 	"\x11ShowSignerRequest\"\x14\n" +
 	"\x12ShowSignerResponse\"?\n" +
 	"\vSignerState\x12\x1c\n" +
 	"\tconnected\x18\x01 \x01(\bR\tconnected\x12\x12\n" +
-	"\x04busy\x18\x02 \x01(\bR\x04busy\"\xff\x02\n" +
+	"\x04busy\x18\x02 \x01(\bR\x04busy\"\x97\x03\n" +
 	"\x0eSigningRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x12\n" +
@@ -10155,7 +10178,8 @@ const file_hermesh_local_v1_local_proto_rawDesc = "" +
 	"\vroot_key_id\x18\n" +
 	" \x01(\tR\trootKeyId\x12&\n" +
 	"\x0fdelete_root_key\x18\v \x01(\bR\rdeleteRootKey\x12\x12\n" +
-	"\x04show\x18\f \x01(\bR\x04show\":\n" +
+	"\x04show\x18\f \x01(\bR\x04show\x12\x16\n" +
+	"\x06cancel\x18\r \x01(\bR\x06cancel\":\n" +
 	"\x06Caller\x12\x10\n" +
 	"\x03pid\x18\x01 \x01(\x05R\x03pid\x12\x1e\n" +
 	"\n" +

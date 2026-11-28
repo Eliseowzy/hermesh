@@ -91,6 +91,7 @@ final class Signer {
     @ObservationIgnored private var order: [String] = []
     @ObservationIgnored private var settling: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var answered: Set<String> = []
+    @ObservationIgnored private var cancelled: Set<String> = []
     @ObservationIgnored private var busy = false
     @ObservationIgnored private var watching: Task<Void, Never>?
 
@@ -117,7 +118,9 @@ final class Signer {
         while !Task.isCancelled {
             if let api {
                 do {
-                    for try await r in api.stream("WatchSigningRequests", Hermesh_Local_V1_WatchSigningRequestsRequest(), as: SigningRequest.self) {
+                    var watchReq = Hermesh_Local_V1_WatchSigningRequestsRequest()
+                    watchReq.cancel = true
+                    for try await r in api.stream("WatchSigningRequests", watchReq, as: SigningRequest.self) {
                         receive(r)
                     }
                 } catch {}
@@ -127,6 +130,10 @@ final class Signer {
     }
 
     private func receive(_ r: SigningRequest) {
+        if r.cancel {
+            cancelBatch(r.batchID)
+            return
+        }
         guard !answered.contains(r.requestID) else { return }
         if r.createRootKey {
             answered.insert(r.requestID)
@@ -159,7 +166,11 @@ final class Signer {
         order.removeAll { $0 == id }
         busy = true
         Task {
-            let c = Confirmation(batch: id, requests: reqs, hints: await hints())
+            let h = await hints()
+            if self.cancelled.remove(id) != nil {
+                return self.finish()
+            }
+            let c = Confirmation(batch: id, requests: reqs, hints: h)
             if !c.refusals.isEmpty {
                 reject(c)
                 failure = String(localized: "Denied: Hermesh can’t show this request in full. \(c.refusals.map(\.text).joined(separator: " "))")
@@ -186,6 +197,25 @@ final class Signer {
         reject(c)
         shown = nil
         finish()
+    }
+
+    private func cancelBatch(_ id: String) {
+        guard !id.isEmpty else { return }
+        settling.removeValue(forKey: id)?.cancel()
+        queued.removeValue(forKey: id)
+        order.removeAll { $0 == id }
+        if let c = shown, c.id == id {
+            if working {
+                if cancelled.count > 64 { cancelled.removeAll() }
+                cancelled.insert(id)
+            } else {
+                shown = nil
+                finish()
+            }
+        } else if busy, shown == nil {
+            if cancelled.count > 64 { cancelled.removeAll() }
+            cancelled.insert(id)
+        }
     }
 
     /// quiet: a cancelled Face ID denies the batch instead of showing the
@@ -217,6 +247,10 @@ final class Signer {
             shown = nil
             if let m = c.match, !inlineMatch { match = m }
         } catch {
+            if cancelled.remove(c.id) != nil {
+                shown = nil
+                return finish()
+            }
             reject(c)
             shown = nil
             failure = String(localized: "Nothing was signed: \(error.localizedDescription)")

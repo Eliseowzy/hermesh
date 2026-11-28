@@ -25,13 +25,15 @@ import (
 // it completes.
 type daemon struct {
 	localv1connect.UnimplementedLocalServiceHandler
-	reqs      chan *localv1.SigningRequest
-	completed chan *localv1.CompleteSigningRequestRequest
-	asksShow  atomic.Bool
+	reqs       chan *localv1.SigningRequest
+	completed  chan *localv1.CompleteSigningRequestRequest
+	asksShow   atomic.Bool
+	asksCancel atomic.Bool
 }
 
 func (d *daemon) WatchSigningRequests(ctx context.Context, req *localv1.WatchSigningRequestsRequest, stream *connect.ServerStream[localv1.SigningRequest]) error {
 	d.asksShow.Store(req.Show)
+	d.asksCancel.Store(req.Cancel)
 	for {
 		select {
 		case <-ctx.Done():
@@ -94,17 +96,23 @@ func (k *softKeys) Sign(_ context.Context, keyID string, messages [][]byte) ([][
 	return sigs, nil
 }
 
-// owner approves while approve is set, and tells what it was asked.
+// owner approves while approve is set, blocks until ctx ends while wait is
+// set, and tells what it was asked.
 type owner struct {
 	approve  atomic.Bool
+	wait     atomic.Bool
 	asked    chan []preview.Card
 	failures chan error
 	shown    chan struct{}
 	matched  chan preview.Match
 }
 
-func (o *owner) Approve(_ context.Context, cards []preview.Card) (bool, error) {
+func (o *owner) Approve(ctx context.Context, cards []preview.Card) (bool, error) {
 	o.asked <- cards
+	if o.wait.Load() {
+		<-ctx.Done()
+		return false, ctx.Err()
+	}
 	return o.approve.Load(), nil
 }
 func (o *owner) Failed(err error)        { o.failures <- err }
@@ -162,8 +170,8 @@ func TestRun(t *testing.T) {
 		t.Fatalf("created %v: %v", created, err)
 	}
 	keyID := identity.KeyID(pub)
-	if !d.asksShow.Load() {
-		t.Fatal("its watch didn't ask for show requests")
+	if !d.asksShow.Load() || !d.asksCancel.Load() {
+		t.Fatal("its watch didn't ask for show and cancel requests")
 	}
 
 	one, two := grantRequest(t, "bot", keyID, "b1"), grantRequest(t, "other bot", keyID, "b1")
@@ -221,5 +229,30 @@ func TestRun(t *testing.T) {
 	}
 	if got := <-keys.deleted; got != keyID {
 		t.Fatalf("deleted %s", got)
+	}
+
+	// A batch cancelled by hermeshd while open dismisses silently (no Failed
+	// dialog and no CompleteSigningRequest), and the next batch proceeds.
+	created2Key, _ := identity.GenerateKey()
+	keyID2 := identity.KeyID(created2Key.Public())
+	keys.keys[keyID2] = created2Key
+	o.wait.Store(true)
+	withdrawn := grantRequest(t, "stale-bot", keyID2, "b-cancel")
+	d.reqs <- withdrawn
+	<-o.asked
+	d.reqs <- &localv1.SigningRequest{BatchId: "b-cancel", Cancel: true}
+
+	o.wait.Store(false)
+	o.approve.Store(true)
+	after := grantRequest(t, "fresh-bot", keyID2, "b-after")
+	d.reqs <- after
+	if c := next(); c.RequestId != after.RequestId || c.Rejected {
+		t.Fatalf("after cancel: %v", c)
+	}
+	<-o.asked
+	select {
+	case err := <-o.failures:
+		t.Fatalf("cancelled batch reported failure: %v", err)
+	default:
 	}
 }

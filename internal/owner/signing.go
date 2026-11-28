@@ -23,14 +23,25 @@ import (
 var (
 	ErrSigningRejected   = errors.New("the owner declined to sign")
 	ErrSignerUnavailable = errors.New("the signer exited unexpectedly before confirming")
+	ErrSigningTimedOut   = errors.New("timed out waiting for the owner to confirm")
+	ErrSignerKeyTimedOut = errors.New("timed out waiting for the signer to create a root key")
+)
+
+var (
+	signConfirmTimeout = 3 * time.Minute
+	signKeyTimeout     = 3 * time.Minute
 )
 
 const maxSignerDrops = 3
 
+type watchOpts struct {
+	show, cancel bool
+}
+
 type signHub struct {
 	mu sync.Mutex
-	// Each signer's requests, and whether it takes show requests (ShowSigner).
-	watchers map[chan *localv1.SigningRequest]bool
+	// Each signer's requests, and whether it takes show/cancel notices.
+	watchers map[chan *localv1.SigningRequest]watchOpts
 	pending  map[string]*pendingSign
 }
 
@@ -43,13 +54,14 @@ type pendingSign struct {
 }
 
 func newSignHub() *signHub {
-	return &signHub{watchers: map[chan *localv1.SigningRequest]bool{}, pending: map[string]*pendingSign{}}
+	return &signHub{watchers: map[chan *localv1.SigningRequest]watchOpts{}, pending: map[string]*pendingSign{}}
 }
 
-func (h *signHub) watch(show bool) (chan *localv1.SigningRequest, func()) {
+func (h *signHub) watch(show bool, cancel ...bool) (chan *localv1.SigningRequest, func()) {
 	ch := make(chan *localv1.SigningRequest, 32)
+	opts := watchOpts{show: show, cancel: len(cancel) > 0 && cancel[0]}
 	h.mu.Lock()
-	h.watchers[ch] = show
+	h.watchers[ch] = opts
 	for _, p := range h.pending {
 		select {
 		case ch <- p.req:
@@ -129,8 +141,8 @@ func (h *signHub) state() *localv1.SignerState {
 func (h *signHub) show() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	for ch, show := range h.watchers {
-		if show {
+	for ch, opts := range h.watchers {
+		if opts.show {
 			select {
 			case ch <- &localv1.SigningRequest{Show: true}:
 			default:
@@ -169,9 +181,9 @@ func (h *signHub) createKey(ctx context.Context) (*ecdsa.PublicKey, []byte, erro
 			return nil, nil, fmt.Errorf("the signer returned an invalid root key: %w", err)
 		}
 		return pub, der, nil
-	case <-time.After(3 * time.Minute):
+	case <-time.After(signKeyTimeout):
 		h.drop(req.BatchId)
-		return nil, nil, errors.New("timed out waiting for the signer to create a root key")
+		return nil, nil, ErrSignerKeyTimedOut
 	case <-ctx.Done():
 		h.drop(req.BatchId)
 		return nil, nil, ctx.Err()
@@ -229,7 +241,7 @@ func (h *signHub) signBatch(ctx context.Context, root *ecdsa.PublicKey, msgs []p
 	// Requests stay pending until the signer connects (watch replays them) or
 	// the timeout passes.
 	out := make([]*identityv1.Signed, len(items))
-	timeout := time.After(3 * time.Minute)
+	timeout := time.After(signConfirmTimeout)
 	for i, it := range items {
 		select {
 		case sig, ok := <-it.p.done:
@@ -245,7 +257,7 @@ func (h *signHub) signBatch(ctx context.Context, root *ecdsa.PublicKey, msgs []p
 				Alg: identityv1.SignatureAlgorithm_SIGNATURE_ALGORITHM_ECDSA_P256_SHA256, Signature: sig}
 		case <-timeout:
 			h.drop(batch)
-			return nil, errors.New("timed out waiting for the owner to confirm")
+			return nil, ErrSigningTimedOut
 		case <-ctx.Done():
 			h.drop(batch)
 			return nil, ctx.Err()
@@ -284,9 +296,24 @@ func confirmed(ctx context.Context) bool {
 func (h *signHub) drop(batch string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	notify := false
 	for id, p := range h.pending {
 		if p.req.BatchId == batch {
+			if p.req.Type != "" {
+				notify = true
+			}
 			delete(h.pending, id)
+		}
+	}
+	if !notify || batch == "" {
+		return
+	}
+	for ch, opts := range h.watchers {
+		if opts.cancel {
+			select {
+			case ch <- &localv1.SigningRequest{BatchId: batch, Cancel: true}:
+			default:
+			}
 		}
 	}
 }

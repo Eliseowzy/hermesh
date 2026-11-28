@@ -10,7 +10,7 @@ import { useFirstRunDone, useProgress } from "./firstrun/progress";
 import { notNow, setNotNow, startPage } from "./start";
 import { useWorld } from "./useWorld";
 import { i18n } from "../../shared/i18n";
-import { needsUpdate, workspaceKeptError } from "./skew";
+import { needsUpdate, signingErrorKey, workspaceKeptError } from "./skew";
 import { noteRelay } from "./connection";
 
 // What the window knows: the owner's world as hermeshd pushes it
@@ -115,21 +115,12 @@ export function useStore(): Store {
 
 export function errorText(e: unknown): string {
   if (needsUpdate(e)) return i18n.t("common:needsUpdate.text");
-  if (declinedToSign(e)) return i18n.t("common:signing.declined");
-  if (signerUnavailable(e)) return i18n.t("common:signing.unavailable");
+  const signKey = signingErrorKey(e);
+  if (signKey) return i18n.t(`common:signing.${signKey}`);
   const raw = e instanceof ConnectError ? e.rawMessage : e instanceof Error ? e.message : String(e);
   const kept = workspaceKeptError(raw);
   if (kept) return kept.path ? i18n.t("common:workspaceKept.textPath", { path: kept.path }) : i18n.t("common:workspaceKept.text");
   return raw;
-}
-
-function declinedToSign(e: unknown): boolean {
-  return (e instanceof ConnectError ? e.rawMessage : e instanceof Error ? e.message : String(e)).includes("the owner declined to sign");
-}
-
-/** hermeshd's ErrSignerUnavailable: the signer kept exiting before the request could be confirmed. */
-function signerUnavailable(e: unknown): boolean {
-  return (e instanceof ConnectError ? e.rawMessage : e instanceof Error ? e.message : String(e)).includes("the signer exited unexpectedly before confirming");
 }
 
 function saved(key: string, fallback: boolean): boolean {
@@ -360,7 +351,7 @@ export function HermeshProvider({ children }: { children: ReactNode }) {
         await refresh();
         return true;
       } catch (e) {
-        const signer = declinedToSign(e) ? await window.hermesh?.signerUpdate().catch(() => undefined) : undefined;
+        const signer = signingErrorKey(e) === "declined" ? await window.hermesh?.signerUpdate().catch(() => undefined) : undefined;
         if (signer) {
           setUI((u) => ({
             ...u,

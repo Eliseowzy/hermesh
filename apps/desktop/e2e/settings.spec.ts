@@ -722,11 +722,12 @@ test("通用's 外观 follows the system (remembering the chosen light and dark 
 });
 
 test("nothing signed: a signer older than the app offers its update, else the failure says nothing was signed", async () => {
-  // hermeshd as it answers when its signer didn't sign a rename: as an older signer does with a request it can't show.
+  // hermeshd as it answers when its signer didn't sign a rename: as an older signer does with a request it can't show, or when confirmation timed out.
+  let failure = "the owner declined to sign";
   const proxy = http.createServer((req, res) => {
     if (req.url?.endsWith("/RenameMachine")) {
       res.writeHead(500, { "content-type": "application/json" });
-      res.end(JSON.stringify({ code: "unknown", message: "the owner declined to sign" }));
+      res.end(JSON.stringify({ code: "unknown", message: failure }));
       return;
     }
     const up = http.request({ socketPath: daemonEndpoint(), path: req.url, method: req.method, headers: req.headers }, (r) => {
@@ -775,6 +776,12 @@ test("nothing signed: a signer older than the app offers its update, else the fa
     await expect(settings.getByRole("dialog")).toHaveCount(0);
     await expect(panel.locator(".set-hero b")).toHaveText("owner-mac");
     // What failed to save goes back to the name it has.
+    await expect(panel.getByRole("textbox", { name: "名称" })).toHaveValue("owner-mac");
+
+    failure = "timed out waiting for the owner to confirm";
+    await rename();
+    await expect(toast).toContainText("没有签名：等待确认超时了，准备好后再试一次。");
+    await expect(toast).not.toContainText("timed out");
     await expect(panel.getByRole("textbox", { name: "名称" })).toHaveValue("owner-mac");
   } finally {
     await app.close();

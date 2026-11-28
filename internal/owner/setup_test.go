@@ -213,3 +213,89 @@ func (h *signHub) hasPending() bool {
 	defer h.mu.Unlock()
 	return len(h.pending) > 0
 }
+
+// Dropping a signing batch (caller cancellation or confirmation timeout)
+// clears Busy and sends a cancel notice only to watchers that asked for it.
+func TestSignBatchCancelAndTimeout(t *testing.T) {
+	root, err := identity.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("caller cancel notifies cancel-aware signers only", func(t *testing.T) {
+		h := newSignHub()
+		legacy, stopLegacy := h.watch(true)
+		defer stopLegacy()
+		modern, stopModern := h.watch(false, true)
+		defer stopModern()
+
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan error, 1)
+		go func() {
+			_, err := h.signBatch(ctx, root.Public(), []proto.Message{&identityv1.Grant{GrantId: "g1"}})
+			done <- err
+		}()
+		req := <-modern
+		<-legacy
+		if st := h.state(); !st.Busy {
+			t.Fatalf("expected busy while waiting, got %v", st)
+		}
+
+		cancel()
+		if err := <-done; !errors.Is(err, context.Canceled) {
+			t.Fatalf("got %v, want context.Canceled", err)
+		}
+		if st := h.state(); st.Busy {
+			t.Fatalf("expected not busy after cancel, got %v", st)
+		}
+		select {
+		case c := <-modern:
+			if !c.Cancel || c.BatchId != req.BatchId {
+				t.Fatalf("got %+v, want cancel for batch %s", c, req.BatchId)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("cancel-aware watcher did not receive cancel")
+		}
+		select {
+		case c := <-legacy:
+			t.Fatalf("legacy watcher received unexpected %+v", c)
+		default:
+		}
+	})
+
+	t.Run("timeout returns ErrSigningTimedOut and cancels batch", func(t *testing.T) {
+		prev := signConfirmTimeout
+		signConfirmTimeout = 30 * time.Millisecond
+		defer func() { signConfirmTimeout = prev }()
+
+		h := newSignHub()
+		modern, stopModern := h.watch(false, true)
+		defer stopModern()
+
+		done := make(chan error, 1)
+		go func() {
+			_, err := h.signBatch(context.Background(), root.Public(), []proto.Message{&identityv1.Grant{GrantId: "g2"}})
+			done <- err
+		}()
+		req := <-modern
+		select {
+		case err := <-done:
+			if !errors.Is(err, ErrSigningTimedOut) {
+				t.Fatalf("got %v, want %v", err, ErrSigningTimedOut)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("signBatch did not time out")
+		}
+		if st := h.state(); st.Busy {
+			t.Fatalf("expected not busy after timeout, got %v", st)
+		}
+		select {
+		case c := <-modern:
+			if !c.Cancel || c.BatchId != req.BatchId {
+				t.Fatalf("got %+v, want cancel for batch %s", c, req.BatchId)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("watcher did not receive cancel after timeout")
+		}
+	})
+}

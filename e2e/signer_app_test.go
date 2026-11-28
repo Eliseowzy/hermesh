@@ -258,11 +258,41 @@ func TestSignerApp(t *testing.T) {
 		t.Fatalf("rejection reported as %+v", r)
 	}
 
+	// When the caller cancels or times out while the panel is open, hermeshd
+	// cancels the batch and Hermesh Signer.app dismisses its panel and clears
+	// its busy state.
+	rejecting.kill()
+	waiting := start(t, "signer waiting", nil, bin, "--socket", w.sock, "--parent-pid", strconv.Itoa(parent.Process.Pid),
+		"--test-key", keyFile, "--test-report", report, "-AppleLanguages", "(zh-Hans)")
+	w.logs = append(w.logs, waiting)
+	login4 := start(t, "login bot4", []string{"HERMESH_HOME=" + filepath.Join(w.tmp, "bot4")}, hermesh, "auth", "login", w.addr, "--name", "bot4")
+	code4 := login4.pairingCode(t)
+	approveCtx, cancelApprove := context.WithCancel(ctx)
+	approveDone := make(chan error, 1)
+	go func() {
+		_, err := w.app.client.ApproveClientPairing(approveCtx, &localv1.ApproveClientPairingRequest{Code: code4, Spec: &localv1.GrantSpec{Label: "bot4"}})
+		approveDone <- err
+	}()
+	eventually(t, 10*time.Second, "the signer becomes busy with the open panel", func() bool {
+		return strings.HasSuffix(strings.TrimSpace(waiting.output()), "HERMESH_SIGNER_BUSY=1")
+	})
+	time.Sleep(300 * time.Millisecond) // past the 150 ms batch settle so the panel is presented
+	cancelApprove()
+	if err := <-approveDone; err == nil {
+		t.Fatal("expected cancelled approval to fail")
+	}
+	eventually(t, 10*time.Second, "the signer dismisses the cancelled panel and clears busy", func() bool {
+		return strings.HasSuffix(strings.TrimSpace(waiting.output()), "HERMESH_SIGNER_BUSY=0")
+	})
+	if r := lastSignerReport(t, report); r.Decision != "cancel" || r.titles()[0] != "批准「bot4」连接你的电脑" {
+		t.Fatalf("cancelled batch reported as %+v", r)
+	}
+
 	// The signer exits with the app that started it.
 	parent.Process.Kill()
 	parent.Wait()
 	select {
-	case <-rejecting.done:
+	case <-waiting.done:
 	case <-time.After(10 * time.Second):
 		t.Fatal("the signer outlived its parent")
 	}

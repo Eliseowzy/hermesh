@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Code, ConnectError } from "@connectrpc/connect";
 import type { Machine } from "@hermesh/proto/local";
-import { herAnswers, machineAnswers, needsUpdate, workspaceKeptError } from "./skew.ts";
+import { herAnswers, machineAnswers, needsUpdate, signingErrorKey, workspaceKeptError } from "./skew.ts";
+import enCommon from "../../locales/en/common.json" with { type: "json" };
+import zhCommon from "../../locales/zh-CN/common.json" with { type: "json" };
 
 // A machine older than this app (docs/version-skew.md §6.1, §6.3).
 
@@ -37,4 +39,18 @@ test("older hermeshd workspace kept errors extract clean relative paths without 
   assert.deepEqual(workspaceKeptError("workspace kept: save or move local changes before releasing it (src/app.ts)"), { path: "src/app.ts" });
   assert.deepEqual(workspaceKeptError("workspace kept: cannot verify this session's checkout"), { path: "" });
   assert.equal(workspaceKeptError("permission denied"), undefined);
+});
+
+test("signing failures map to localized messages including confirmation and key creation timeouts", () => {
+  assert.equal(signingErrorKey(new ConnectError("the owner declined to sign", Code.Unknown)), "declined");
+  assert.equal(signingErrorKey(new ConnectError("the signer exited unexpectedly before confirming", Code.Unknown)), "unavailable");
+  assert.equal(signingErrorKey(new ConnectError("timed out waiting for the owner to confirm", Code.Unknown)), "timedOut");
+  assert.equal(signingErrorKey(new ConnectError("timed out waiting for the signer to create a root key", Code.Unknown)), "keyTimedOut");
+  assert.equal(signingErrorKey(new Error("relay unreachable (x): 403")), undefined);
+
+  const timedOut = signingErrorKey(new Error("timed out waiting for the owner to confirm"))!;
+  const keyTimedOut = signingErrorKey(new Error("timed out waiting for the signer to create a root key"))!;
+  assert.equal(zhCommon.signing[timedOut], "没有签名：等待确认超时了，准备好后再试一次。");
+  assert.equal(zhCommon.signing[keyTimedOut], "Hermesh 签名器没有及时响应以创建管理密钥，请重试。");
+  assert.equal(enCommon.signing[timedOut], "Nothing was signed: confirmation timed out. Try again when you’re ready.");
 });

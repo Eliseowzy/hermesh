@@ -31,6 +31,7 @@ final class Signer {
     private var signing = false
     private var creatingKeys = 0
     private var followUp = false
+    private var cancelled: Set<String> = []
     /// Bumped when authentication restarts or stops; a superseded one is
     /// ignored.
     private var generation = 0
@@ -70,7 +71,9 @@ final class Signer {
         var failing = false
         while true {
             do {
-                for try await r in api.stream("WatchSigningRequests", Hermesh_Local_V1_WatchSigningRequestsRequest(), as: SigningRequest.self) {
+                var watchReq = Hermesh_Local_V1_WatchSigningRequestsRequest()
+                watchReq.cancel = true
+                for try await r in api.stream("WatchSigningRequests", watchReq, as: SigningRequest.self) {
                     failing = false
                     receive(r)
                 }
@@ -83,6 +86,10 @@ final class Signer {
     }
 
     private func receive(_ r: SigningRequest) {
+        if r.cancel {
+            cancelBatch(r.batchID)
+            return
+        }
         guard !answered.contains(r.requestID) else { return }
         if r.createRootKey {
             creatingKeys += 1
@@ -129,7 +136,11 @@ final class Signer {
             self.order.removeAll { $0 == id }
             self.settled.remove(id)
             self.settling.removeValue(forKey: id)?.cancel()
-            guard let reqs = self.queued.removeValue(forKey: id) else { return self.showNext() }
+            guard let reqs = self.queued.removeValue(forKey: id) else {
+                self.showNext()
+                self.reportBusy()
+                return
+            }
             self.hints = h
             self.present(Confirmation(batchID: id, requests: reqs, hints: h, signerBundle: self.signerBundle))
         }
@@ -221,6 +232,10 @@ final class Signer {
             }
             done(then: c.match.map { .match($0) })
         } catch {
+            if cancelled.remove(c.batchID) != nil {
+                done(then: nil)
+                return
+            }
             log("signing batch \(c.batchID): \(error.localizedDescription)")
             answer(c.requests.filter { !answered.contains($0.requestID) })
             done(then: .notice(title: String(localized: "Nothing Was Signed", bundle: .signer),
@@ -233,6 +248,25 @@ final class Signer {
         report(c, "reject")
         answer(c.requests)
         done(then: nil)
+    }
+
+    private func cancelBatch(_ id: String) {
+        guard !id.isEmpty else { return }
+        settling.removeValue(forKey: id)?.cancel()
+        settled.remove(id)
+        order.removeAll { $0 == id }
+        let wasQueued = queued.removeValue(forKey: id) != nil
+        if let c = shown, c.batchID == id {
+            report(c, "cancel")
+            if signing {
+                if cancelled.count > 64 { cancelled.removeAll() }
+                cancelled.insert(id)
+            } else {
+                done(then: nil)
+            }
+            return
+        }
+        if wasQueued { reportBusy() }
     }
 
     /// The batch on screen is answered: show what follows it (in tests,

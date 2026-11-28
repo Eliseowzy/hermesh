@@ -11,8 +11,25 @@ import { platform } from "./platform";
 
 let busy = false;
 let signer: ChildProcess | undefined;
+let wake: (() => void) | undefined;
 export const signerListeners = new Set<() => void>();
 export const signerBusy = () => busy;
+/** Starts the Mac child signer immediately if it exited and is waiting on its restart backoff. */
+export const wakeSigner = () => wake?.();
+
+/** Whether a signer watches hermeshd's requests, within wait ms. */
+export async function signerWatching(wait: number): Promise<boolean> {
+  const local = createClient(LocalService, createConnectTransport({ baseUrl: "http://hermeshd", httpVersion: "1.1", useBinaryFormat: true, nodeOptions: { socketPath: socketPath() } }));
+  for (const end = Date.now() + wait; ; ) {
+    try {
+      if ((await local.getStatus({})).signer?.connected) return true;
+    } catch {
+      // hermeshd not answering yet
+    }
+    if (Date.now() > end) return false;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+}
 function setBusy(value: boolean) {
   if (busy === value) return;
   busy = value;
@@ -52,6 +69,7 @@ export function keepSignerRunning(socket: string): () => void {
   // Test runs pass extra flags (a software key, a scripted decision).
   const extra = !app.isPackaged && process.env.HERMESH_SIGNER_ARGS ? process.env.HERMESH_SIGNER_ARGS.split(" ").filter(Boolean) : [];
   let child: ChildProcess | undefined;
+  let retry: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
   let delay = 1000;
   const start = () => {
@@ -80,13 +98,26 @@ export function keepSignerRunning(socket: string): () => void {
       if (stopped) return;
       if (Date.now() - began > 60_000) delay = 1000;
       console.warn(`signer exited (${code ?? signal}); restarting in ${delay} ms`);
-      setTimeout(start, delay);
+      retry = setTimeout(() => {
+        retry = undefined;
+        start();
+      }, delay);
       delay = Math.min(delay * 2, 30_000);
     });
+  };
+  wake = () => {
+    if (!retry || stopped) return;
+    clearTimeout(retry);
+    retry = undefined;
+    delay = 1000;
+    start();
   };
   start();
   return () => {
     stopped = true;
+    wake = undefined;
+    if (retry) clearTimeout(retry);
+    retry = undefined;
     child?.kill();
   };
 }

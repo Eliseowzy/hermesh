@@ -258,7 +258,7 @@ func (l *localService) FinishErase(ctx context.Context, _ *localv1.FinishEraseRe
 }
 
 func (l *localService) WatchSigningRequests(ctx context.Context, req *localv1.WatchSigningRequestsRequest, stream *connect.ServerStream[localv1.SigningRequest]) error {
-	ch, stop := l.d.hub.watch(req.Show)
+	ch, stop := l.d.hub.watch(req.Show, req.Cancel)
 	defer stop()
 	for {
 		select {

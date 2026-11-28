@@ -566,6 +566,10 @@ message WatchSigningRequestsRequest {
   // This signer brings its open approval forward when asked (ShowSigner):
   // its watch also gets requests that carry only show.
   bool show = 1;
+  // This signer dismisses a batch when hermeshd drops it (its caller
+  // cancelled or timed out): its watch also gets requests that carry only
+  // batch_id and cancel.
+  bool cancel = 2;
 }
 
 message ShowSignerRequest {}
@@ -613,6 +617,10 @@ message SigningRequest {
   // Set alone, to a watch that asked for it: bring the open approval
   // forward (ShowSigner). Nothing to complete.
   bool show = 12;
+  // Set with batch_id alone, to a watch that asked for it: hermeshd dropped
+  // the batch (its caller cancelled or timed out), so dismiss it. Nothing
+  // to complete.
+  bool cancel = 13;
 }
 
 message Caller {

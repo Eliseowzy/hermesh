@@ -303,6 +303,8 @@
   "signing": {
     "declined": "Nothing was signed: the request was declined, or not confirmed, in the signer.",
     "unavailable": "Nothing was signed: the signer stopped unexpectedly before the request could be confirmed.",
+    "timedOut": "Nothing was signed: confirmation timed out. Try again when you’re ready.",
+    "keyTimedOut": "Hermesh’s signer didn’t respond in time to create your owner key. Please try again.",
     "title": "Update Hermesh Signer",
     "body": "Nothing was signed: this PC’s signer ({{version}}) is older than Hermesh and can’t show this request. Update it, then try again. Windows will ask for permission once.",
     "button": "Update Signer",

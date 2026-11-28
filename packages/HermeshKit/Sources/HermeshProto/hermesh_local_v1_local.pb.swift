@@ -1091,6 +1091,11 @@ public nonisolated struct Hermesh_Local_V1_WatchSigningRequestsRequest: Sendable
   /// its watch also gets requests that carry only show.
   public var show: Bool = false
 
+  /// This signer dismisses a batch when hermeshd drops it (its caller
+  /// cancelled or timed out): its watch also gets requests that carry only
+  /// batch_id and cancel.
+  public var cancel: Bool = false
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1189,6 +1194,11 @@ public nonisolated struct Hermesh_Local_V1_SigningRequest: Sendable {
   /// Set alone, to a watch that asked for it: bring the open approval
   /// forward (ShowSigner). Nothing to complete.
   public var show: Bool = false
+
+  /// Set with batch_id alone, to a watch that asked for it: hermeshd dropped
+  /// the batch (its caller cancelled or timed out), so dismiss it. Nothing
+  /// to complete.
+  public var cancel: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -5278,7 +5288,7 @@ nonisolated extension Hermesh_Local_V1_Erased: SwiftProtobuf.Message, SwiftProto
 
 nonisolated extension Hermesh_Local_V1_WatchSigningRequestsRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".WatchSigningRequestsRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}show\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}show\0\u{1}cancel\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -5287,6 +5297,7 @@ nonisolated extension Hermesh_Local_V1_WatchSigningRequestsRequest: SwiftProtobu
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularBoolField(value: &self.show) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.cancel) }()
       default: break
       }
     }
@@ -5296,11 +5307,15 @@ nonisolated extension Hermesh_Local_V1_WatchSigningRequestsRequest: SwiftProtobu
     if self.show != false {
       try visitor.visitSingularBoolField(value: self.show, fieldNumber: 1)
     }
+    if self.cancel != false {
+      try visitor.visitSingularBoolField(value: self.cancel, fieldNumber: 2)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Hermesh_Local_V1_WatchSigningRequestsRequest, rhs: Hermesh_Local_V1_WatchSigningRequestsRequest) -> Bool {
     if lhs.show != rhs.show {return false}
+    if lhs.cancel != rhs.cancel {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -5381,7 +5396,7 @@ nonisolated extension Hermesh_Local_V1_SignerState: SwiftProtobuf.Message, Swift
 
 nonisolated extension Hermesh_Local_V1_SigningRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".SigningRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{1}type\0\u{1}body\0\u{1}message\0\u{3}batch_id\0\u{3}create_root_key\0\u{1}caller\0\u{3}show_match\0\u{1}confirmed\0\u{3}root_key_id\0\u{3}delete_root_key\0\u{1}show\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{1}type\0\u{1}body\0\u{1}message\0\u{3}batch_id\0\u{3}create_root_key\0\u{1}caller\0\u{3}show_match\0\u{1}confirmed\0\u{3}root_key_id\0\u{3}delete_root_key\0\u{1}show\0\u{1}cancel\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -5401,6 +5416,7 @@ nonisolated extension Hermesh_Local_V1_SigningRequest: SwiftProtobuf.Message, Sw
       case 10: try { try decoder.decodeSingularStringField(value: &self.rootKeyID) }()
       case 11: try { try decoder.decodeSingularBoolField(value: &self.deleteRootKey) }()
       case 12: try { try decoder.decodeSingularBoolField(value: &self.show) }()
+      case 13: try { try decoder.decodeSingularBoolField(value: &self.cancel) }()
       default: break
       }
     }
@@ -5447,6 +5463,9 @@ nonisolated extension Hermesh_Local_V1_SigningRequest: SwiftProtobuf.Message, Sw
     if self.show != false {
       try visitor.visitSingularBoolField(value: self.show, fieldNumber: 12)
     }
+    if self.cancel != false {
+      try visitor.visitSingularBoolField(value: self.cancel, fieldNumber: 13)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -5463,6 +5482,7 @@ nonisolated extension Hermesh_Local_V1_SigningRequest: SwiftProtobuf.Message, Sw
     if lhs.rootKeyID != rhs.rootKeyID {return false}
     if lhs.deleteRootKey != rhs.deleteRootKey {return false}
     if lhs.show != rhs.show {return false}
+    if lhs.cancel != rhs.cancel {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

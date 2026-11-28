@@ -10,6 +10,7 @@ import (
 	"context"
 	"crypto/ecdsa"
 	"errors"
+	"sync"
 	"time"
 
 	localv1 "github.com/hermeshai/hermesh/gen/go/hermesh/local/v1"
@@ -46,13 +47,58 @@ type Owner interface {
 	Show()
 }
 
+type activeBatch struct {
+	mu        sync.Mutex
+	id        string
+	cancel    context.CancelFunc
+	cancelled map[string]bool
+}
+
+func (a *activeBatch) drop(id string) {
+	if id == "" {
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.id == id && a.cancel != nil {
+		a.cancel()
+		return
+	}
+	if len(a.cancelled) > 64 {
+		clear(a.cancelled)
+	}
+	a.cancelled[id] = true
+}
+
+func (a *activeBatch) begin(parent context.Context, id string) (context.Context, func()) {
+	ctx, cancel := context.WithCancel(parent)
+	a.mu.Lock()
+	if id != "" && a.cancelled[id] {
+		delete(a.cancelled, id)
+		a.mu.Unlock()
+		cancel()
+		return ctx, cancel
+	}
+	a.id, a.cancel = id, cancel
+	a.mu.Unlock()
+	return ctx, func() {
+		cancel()
+		a.mu.Lock()
+		if a.id == id {
+			a.id, a.cancel = "", nil
+		}
+		a.mu.Unlock()
+	}
+}
+
 // Run answers c's signing requests until ctx ends, a batch at a time.
 func Run(ctx context.Context, c localv1connect.LocalServiceClient, keys Keys, owner Owner) {
 	reqs := make(chan *localv1.SigningRequest, 16)
+	active := &activeBatch{cancelled: map[string]bool{}}
 	go func() {
 		defer close(reqs)
 		for ctx.Err() == nil {
-			stream, err := c.WatchSigningRequests(ctx, &localv1.WatchSigningRequestsRequest{Show: true})
+			stream, err := c.WatchSigningRequests(ctx, &localv1.WatchSigningRequestsRequest{Show: true, Cancel: true})
 			if err != nil {
 				time.Sleep(200 * time.Millisecond)
 				continue
@@ -60,6 +106,10 @@ func Run(ctx context.Context, c localv1connect.LocalServiceClient, keys Keys, ow
 			for stream.Receive() {
 				if stream.Msg().Show {
 					owner.Show()
+					continue
+				}
+				if stream.Msg().Cancel {
+					active.drop(stream.Msg().BatchId)
 					continue
 				}
 				reqs <- stream.Msg()
@@ -93,7 +143,15 @@ func Run(ctx context.Context, c localv1connect.LocalServiceClient, keys Keys, ow
 				break gather
 			}
 		}
-		if err := handle(ctx, c, keys, owner, batch); err != nil {
+		bctx, stop := active.begin(ctx, r.BatchId)
+		if bctx.Err() != nil {
+			stop()
+			continue
+		}
+		err := handle(bctx, c, keys, owner, batch)
+		withdrawn := bctx.Err() != nil && ctx.Err() == nil
+		stop()
+		if err != nil && !withdrawn {
 			owner.Failed(err)
 			for _, r := range batch {
 				c.CompleteSigningRequest(ctx, &localv1.CompleteSigningRequestRequest{RequestId: r.RequestId, Rejected: true})

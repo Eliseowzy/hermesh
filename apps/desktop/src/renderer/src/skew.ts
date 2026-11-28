@@ -41,3 +41,16 @@ export function workspaceKeptError(raw: string): { path: string } | undefined {
   const m = raw.match(/\((?:!!\s+|\?\?\s+)?([^()]+)\)\s*$/);
   return { path: m?.[1]?.trim() ?? "" };
 }
+
+/**
+ * Maps hermeshd's signing errors (internal/owner/signing.go) to their localized key under
+ * `common:signing.*`, or undefined when `e` is not a signing failure.
+ */
+export function signingErrorKey(e: unknown): "declined" | "unavailable" | "timedOut" | "keyTimedOut" | undefined {
+  const raw = e instanceof ConnectError ? e.rawMessage : e instanceof Error ? e.message : String(e);
+  if (raw.includes("the owner declined to sign")) return "declined";
+  if (raw.includes("the signer exited unexpectedly before confirming")) return "unavailable";
+  if (raw.includes("timed out waiting for the owner to confirm")) return "timedOut";
+  if (raw.includes("timed out waiting for the signer to create a root key")) return "keyTimedOut";
+  return undefined;
+}

@@ -7,9 +7,11 @@ import { promisify } from "node:util";
 import type { TerminalCommand } from "../../shared/bridge";
 import { windowBackgroundOf } from "../../shared/appearance";
 import { chooseMacTerminal, parseRunningBundleIds } from "../../shared/terminal";
+import { i18n } from "../../shared/i18n";
 import { settleInApplications } from "../install";
 import { activePalette } from "../notify";
 import { testDataDir } from "../paths";
+import { signerWatching, wakeSigner } from "../signer";
 import type { Platform, WindowKind } from "./types";
 
 // The installed app runs hermeshd as a LaunchAgent (its plist in
@@ -154,8 +156,14 @@ export const mac: Platform = {
     return bin ? { bin, args: ["-AppleLanguages", `(${names[language] ?? "en"})`] } : undefined;
   },
 
-  // The signer is the app's child (signer.ts).
-  async readySigner() {},
+  // The signer is the app's child (signer.ts), or an external/test one already watching hermeshd.
+  async readySigner() {
+    if (await signerWatching(200)) return;
+    wakeSigner();
+    const bin = mac.signer("en")?.bin;
+    const wait = bin && fs.existsSync(bin) ? 10_000 : 1_000;
+    if (!(await signerWatching(wait))) throw new Error(i18n.t("main:signer.notRunning"));
+  },
 
   // The signer comes and goes with the app.
   async signerUpdate() {

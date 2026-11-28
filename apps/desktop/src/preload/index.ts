@@ -23,6 +23,13 @@ async function ask<T>(channel: string, ...args: unknown[]): Promise<T> {
   return r?.value as T;
 }
 
+const linkListeners = new Set<(url: string) => void>();
+const deliverLinks = () => {
+  if (linkListeners.size === 0) return;
+  void ask<string[]>("take-links").then((urls) => urls.forEach((u) => [...linkListeners].forEach((cb) => cb(u))));
+};
+ipcRenderer.on("link", deliverLinks);
+
 const bridge: Bridge = {
   platform: process.platform,
   material: arg("material") === "1",
@@ -95,10 +102,12 @@ const bridge: Bridge = {
   elevatesSilently: () => ask("elevates-silently"),
   openElevationSettings: () => ipcRenderer.send("open-elevation-settings"),
   onLink: (cb: (url: string) => void) => {
-    // Links wait in the main process until taken: the page may load after one arrived.
-    const take = () => ask<string[]>("take-links").then((urls) => urls.forEach(cb));
-    take();
-    return listen("link", take);
+    // Links wait in the main process until taken; fan out to every listener in this window.
+    linkListeners.add(cb);
+    void deliverLinks();
+    return () => {
+      linkListeners.delete(cb);
+    };
   },
   getPreferences: () => ipcRenderer.invoke("preferences"),
   setPreferences: (p: Partial<Preferences>) => ipcRenderer.invoke("set-preferences", p),

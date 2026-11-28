@@ -55,6 +55,9 @@ let ambient = false;
 let raf = 0;
 let last = 0;
 let timers: ReturnType<typeof setTimeout>[] = [];
+let assembleHost: Element | null = null;
+let assembleX = 0;
+let assembleY = 0;
 
 const still = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 const css = (v: string) => (root ? getComputedStyle(root).getPropertyValue(v).trim() : "");
@@ -125,6 +128,26 @@ function tick(t: number) {
         p.x = rnd(0, w);
       }
       draw({ x: p.x, y: p.y, z: p.z, c, s: "dot" }, p.a * (0.55 + 0.45 * Math.sin(p.t)));
+    }
+  }
+  if (assembleHost && root) {
+    if (!assembleHost.isConnected) {
+      assembleHost = null;
+    } else {
+      const [hx, hy] = at(assembleHost);
+      const dx = hx - assembleX;
+      const dy = hy - assembleY;
+      if (dx || dy) {
+        for (const p of ps) {
+          if (p.tx === undefined || p.ty === undefined) continue;
+          p.x += dx;
+          p.y += dy;
+          p.tx += dx;
+          p.ty += dy;
+        }
+        assembleX = hx;
+        assembleY = hy;
+      }
     }
   }
   const born: P[] = [];
@@ -226,6 +249,7 @@ export const fx = {
     timers.forEach(clearTimeout);
     timers = [];
     ps = [];
+    assembleHost = null;
   },
   /** 34 white lights that rise slowly behind the first run (§5.2). */
   ambient(on: boolean) {
@@ -245,6 +269,9 @@ export const fx = {
     const svg = mark instanceof SVGSVGElement ? mark : host.querySelector("svg");
     const beams = [...host.querySelectorAll<SVGPathElement>("path.hm-beam:not(.hm-glint)")];
     const [cx, cy] = at(host);
+    assembleHost = host;
+    assembleX = cx;
+    assembleY = cy;
     const box = host.getBoundingClientRect();
     const b = root.getBoundingClientRect();
     const m = svg?.getScreenCTM() ?? null;

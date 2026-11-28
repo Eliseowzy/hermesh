@@ -222,7 +222,7 @@
   },
   "intro": {
     "title": "Welcome to Hermesh",
-    "lede": "Her is a personal assistant who lives on your computer,<br/>with a team of agents across your machines.",
+    "lede": "A dedicated assistant and a securely connected agent team —<br/>at your command when you’re here, moving work forward when you’re not.",
     "start": "Get Started"
   },
   "team": {
@@ -231,22 +231,18 @@
     "found_other": "Found {{count}} agent providers",
     "none": "No agent provider yet",
     "noneBody": "Install and sign in to Claude Code or Codex, and Hermesh finds it by itself.",
-    "sub": "Her hands coding work to them.",
+    "sub": "Let your personal assistant coordinate them, or talk to them directly from anywhere.",
     "agents": "Agent providers",
     "signedIn": "Signed in",
     "notSignedIn": "Not signed in",
     "notInstalled": "Not installed",
     "runInTerminal": "Run in Terminal",
-    "projects": "Projects",
-    "noProjects": "No projects yet",
-    "needProject": "Add a project to continue: Her gives agents their work in a project.",
-    "addProject": "Add a Project…",
     "later": "Set Up Later",
     "next": "Continue"
   },
   "herStep": {
-    "title": "Her works for you with a team of agents",
-    "sub": "Coding goes to Claude Code and Codex on your computers; Her follows it through and reports back.",
+    "title": "Meet Her, your dedicated personal assistant",
+    "sub": "Handles routine checks on its own, coordinates agents across your machines, and comes back with results.",
     "sample": "Example",
     "acts": {
       "patrol": "Watches",
@@ -316,7 +312,7 @@
     "herSub": "This Mac",
     "you": "You",
     "youSub": "On iPhone",
-    "team": "Her's team · your computers",
+    "team": "Your agent team · your machines",
     "e2e": "End-to-end encrypted",
     "toCodex": "Codex",
     "toYou": "You",

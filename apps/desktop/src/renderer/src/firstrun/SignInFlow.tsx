@@ -30,13 +30,18 @@ type Page =
 
 const bridge = () => window.hermesh!;
 
-export function SignInFlow({ way, close, done }: { way: Way; close: () => void; done: (kind: "official" | "own") => void }) {
+export function SignInFlow({ way, link, close, done }: { way: Way; link?: string; close: () => void; done: (kind: "official" | "own") => void }) {
   const { t } = useTranslation("firstrun");
   const st = useStore();
   const s = st.status;
   const again = !!s?.initialized && !!s.signedOut;
-  const [page, setPage] = useState<Page>(() => (way === "own" ? { kind: "own" } : way === "join" ? { kind: "address" } : again && !s?.hosted ? { kind: "resuming" } : { kind: "browser" }));
   const [center] = useState(savedCenter);
+  const initial = link ? parseAppLink(link) : null;
+  const [page, setPage] = useState<Page>(() => {
+    if (initial?.kind === "join") return { kind: "auth", join: { owner: initial.owner, center } };
+    if (initial?.kind === "link" && !again) return { kind: "auth" };
+    return way === "own" ? { kind: "own" } : way === "join" ? { kind: "address" } : again && !s?.hosted ? { kind: "resuming" } : { kind: "browser" };
+  });
   const [relay, setRelay] = useState("");
   const [claim, setClaim] = useState("");
   const [address, setAddress] = useState("");
@@ -49,28 +54,41 @@ export function SignInFlow({ way, close, done }: { way: Way; close: () => void; 
   const kindOf = (): "official" | "own" => (way === "official" && (s?.hosted ?? true) ? "official" : "own");
   const fail = (e: unknown, title: string) => setTrouble(troubleOf(t, e, title));
 
-  // The browser: opened as the page shows, its link taken as it comes back.
+  const handleLink = (url: string) => {
+    const l = parseAppLink(url);
+    if (!l || l.kind === "wake") return;
+    setError("");
+    setTrouble(null);
+    if (l.kind === "link") {
+      if (!again) return setPage({ kind: "auth" });
+      setBusy(true);
+      bridge()
+        .completeResume()
+        .then(() => st.refresh())
+        .then(() => done("official"))
+        // The link was just made for this browser's account: it is not the one this Mac belongs to.
+        .catch(() => (setBusy(false), setError(t("signin.wrongAccount"))));
+    }
+    if (l.kind === "join") setPage({ kind: "auth", join: { owner: l.owner, center } });
+  };
+
+  // The browser: opened as the page shows (unless opened from an arriving link), its link taken as it comes back.
+  const handledInitial = useRef(false);
   useEffect(() => {
+    if (link && !handledInitial.current) {
+      handledInitial.current = true;
+      handleLink(link);
+      return;
+    }
     if (page.kind !== "browser") return;
     bridge()
       .signIn(center, again ? s?.ownerId : undefined)
       .catch((e: unknown) => fail(e, t("signin.failed")));
-    const stop = bridge().onLink((url) => {
-      const l = parseAppLink(url);
-      if (l?.kind === "link") {
-        if (!again) return setPage({ kind: "auth" });
-        setBusy(true);
-        bridge()
-          .completeResume()
-          .then(() => st.refresh())
-          .then(() => done("official"))
-          // The link was just made for this browser's account: it is not the one this Mac belongs to.
-          .catch(() => (setBusy(false), setError(t("signin.wrongAccount"))));
-      }
-      if (l?.kind === "join") setPage({ kind: "auth", join: { owner: l.owner, center } });
-    });
-    return () => stop();
   }, [page.kind]);
+  useEffect(() => {
+    if (busy || page.kind === "resuming" || page.kind === "wait" || page.kind === "digits") return;
+    return bridge().onLink(handleLink);
+  }, [busy, page.kind]);
   // A server of one's own: signing in again only checks it.
   useEffect(() => {
     if (page.kind !== "resuming") return;

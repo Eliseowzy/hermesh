@@ -5,11 +5,11 @@ import { expect, test, type ElectronApplication, type Page } from "@playwright/t
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fixture, gitRepo, launch, pickAnswers, snap, sys } from "./app";
+import { fixture, launch, snap, sys } from "./app";
 
 // The first run on a computer that can run Her and belongs to no one (docs/cold-start-prd.md §5,
-// TestDesktopColdStart): welcome, this Mac's agent providers and a project, Her turned on with no
-// Touch ID and given a model by its key, the example she plays, the sign-in step skipped, done, and
+// TestDesktopColdStart): welcome, this Mac's agent providers, Her turned on with no Touch ID and
+// given a model by its key, the example she plays, the sign-in step skipped, done, and
 // the main window without an account, Her ready there. Then the same window, opened again, goes
 // straight to the main window; and with reduced motion nothing moves.
 
@@ -29,7 +29,7 @@ const colouredParticles = (page: Page) =>
 /** Whether a part of the page is drawn moving (its animation runs). */
 const moving = (page: Page, selector: string) => page.locator(selector).first().evaluate((el) => getComputedStyle(el).animationName !== "none");
 
-test("without an account: agents, a project, Her and her model, the sign-in left for later, the main window", async () => {
+test("without an account: agents, Her and her model, the sign-in left for later, the main window", async () => {
   const { app, page } = await launch(fixture.fresh[0].socket, { profile, start: true });
   // A first start shows the window at the first run's size, never the main window's first (no jump).
   const shown: number[] = [];
@@ -44,7 +44,7 @@ test("without an account: agents, a project, Her and her model, the sign-in left
 
   // 1 Welcome: one line, one button; nothing about accounts or servers.
   await expect(page.getByRole("heading", { name: "欢迎使用 Hermesh" })).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText("Her 是住在你电脑上的私人助理，带着一支跨机 Agent 团队。")).toBeVisible();
+  await expect(page.getByText("专属的个人助理，与安全互通的 Agent 团队——你在时随手调遣，不在时替你推进到底。")).toBeVisible();
   await expect(page.getByText("登录")).toHaveCount(0);
   await expect(page.getByText("服务器")).toHaveCount(0);
   await expect.poll(() => width(app)).toBe(720);
@@ -56,10 +56,13 @@ test("without an account: agents, a project, Her and her model, the sign-in left
   await snap(page, "cold-01-welcome");
   await start.click();
 
-  // 2 Agent providers: looked for, then the installed ones, and a project.
+  // 2 Agent providers: looked for, then the installed ones; one is signed in, so Continue is ready.
   await expect(page.getByRole("heading", { name: "正在查找 Agent 提供方…" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: /^已找到 \d+ 个 Agent 提供方$/ })).toBeVisible({ timeout: 30_000 });
+  const found = page.getByRole("heading", { name: /^已找到 \d+ 个 Agent 提供方$/ });
+  await expect(found).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("由个人助理帮你调度，或随处直接与它们对话。")).toBeVisible();
   const agents = page.getByRole("list", { name: "Agent 提供方" });
+  await expect(found).toHaveText(`已找到 ${await agents.getByRole("listitem").count()} 个 Agent 提供方`);
   await expect(agents.getByRole("listitem", { name: "Claude Code" })).toContainText("已登录");
   // Each provider one row across the list: its logo, name and state side by side (not an icon's box).
   const row = (await agents.getByRole("listitem", { name: "Claude Code" }).boundingBox())!;
@@ -68,16 +71,14 @@ test("without an account: agents, a project, Her and her model, the sign-in left
   expect(row.height).toBeLessThan(70);
   await expect(agents.getByRole("listitem", { name: "Codex" })).toContainText("还没登录");
   await expect(agents.getByRole("listitem", { name: "Codex" }).getByRole("button", { name: "在终端运行" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "继续" })).toBeDisabled(); // no project yet, and it says so
-  await expect(page.getByRole("list", { name: "项目" })).toContainText("添加一个项目后即可继续，Her 会在项目里给 Agent 派活。");
-  await pickAnswers(app, gitRepo("cold-app"));
-  await page.getByRole("button", { name: "添加项目…" }).click();
-  await expect(page.getByRole("list", { name: "项目" }).getByRole("listitem", { name: "cold-app" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "项目" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "稍后设置" })).toHaveCount(0);
   await snap(page, "cold-02-team");
   await page.getByRole("button", { name: "继续" }).click();
 
   // 3 Her: on at once, with no Touch ID; her example plays.
-  await expect(page.getByRole("heading", { name: "Her 带着一支 Agent 团队为你工作" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "认识 Her，你的专属个人助理" })).toBeVisible();
+  await expect(page.getByText("主动替你巡检与处理日常，并调度各处 Agent 接力把事办妥，有结果再来找你。")).toBeVisible();
   await expect.poll(async () => (await daemon.getStatus({})).initialized).toBe(false);
   const show = page.getByLabel("示例").first();
   await expect(show).toBeVisible();
@@ -117,6 +118,7 @@ test("without an account: agents, a project, Her and her model, the sign-in left
 
   // 4 Sign in: the network at work, and later is fine.
   await expect(page.getByRole("heading", { name: "登录，接入 Hermesh 网络" })).toBeVisible();
+  await expect(page.getByText("你的 Agent 团队 · 各台设备")).toBeVisible();
   await expect(page.locator(".fr-bubble.up")).toBeVisible({ timeout: 10_000 });
   await expect(page.getByText("两两互通", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "使用自己的服务器…" })).toBeVisible();
@@ -132,6 +134,7 @@ test("without an account: agents, a project, Her and her model, the sign-in left
   await page.getByRole("button", { name: "进入 Hermesh" }).click();
   await expect.poll(() => width(app)).toBeGreaterThan(900);
   await expect(page.locator(".side-nav")).toBeVisible();
+  await expect(page.locator(".side-empty")).toContainText("你发起的对话和 Her 派出的任务，都会显示在这里。");
   // No account: said under the name; Her answers on this Mac.
   await expect(page.locator(".side-foot")).toContainText("未登录");
   await expect(page.getByText(/好了，我会用 .+ 和你聊，想换可以去助手设置。有什么要我做的？/)).toBeVisible({ timeout: 30_000 });

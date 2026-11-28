@@ -1,18 +1,15 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
-import { codingAgentIds, codingAgentTitle, projectIdFromFolder } from "@hermesh/core";
-import { Workspace } from "@hermesh/proto/identity";
+import { codingAgentIds, codingAgentTitle } from "@hermesh/core";
 import type { Machine } from "@hermesh/proto/local";
 import { AgentLogo, Mark } from "@hermesh/ui";
-import { local } from "../api";
 import { logins, ready, sortAgents, useMissingAgentList } from "../AgentList";
 import { useCheckAgents, useRecheckAgents } from "../agents";
 import { Icon } from "../icons";
-import { useStore } from "../store";
 import { rise } from "./Stage";
 
 // 2 Agent providers (docs/cold-start-prd.md §5.4): this Mac's, looked for (at least 2.2s, the
-// sweep once and a little), then listed: the installed ones, signed in or not, and the projects.
+// sweep once and a little), then listed: the installed ones, signed in or not.
 
 /** Long enough for the sweep to be seen once, whatever the check takes. */
 const SEARCH_MS = 2200;
@@ -54,33 +51,20 @@ export function Searching() {
 
 export function Team({ m, next }: { m: Machine; next: () => void }) {
   const { t } = useTranslation("firstrun");
-  const st = useStore();
   const agents = sortAgents(m.status?.agents);
   const missingList = useMissingAgentList(agents);
-  const projects = st.projects.filter((p) => p.machineId === m.machineId).sort((a, b) => a.projectId.localeCompare(b.projectId));
   const readyCount = agents.installed.filter(ready).length;
   const [ran, setRan] = useState(false);
   useRecheckAgents(ran && agents.installed.some((a) => !a.loggedIn));
-  const canGo = readyCount > 0 && projects.length > 0;
-
-  const add = async () => {
-    const path = await window.hermesh?.pickDirectory();
-    if (!path || projects.some((p) => p.path === path)) return;
-    const projectId = projectIdFromFolder(path.split(/[\\/]/).filter(Boolean).pop() ?? "", new Set(projects.map((x) => x.projectId)));
-    await st.run(() => local.addProject({ machineId: m.machineId, projectId, path }));
-  };
-  const addButton = (
-    <button className="btn" onClick={() => void add()}>
-      {t("team.addProject")}
-    </button>
-  );
+  const canGo = readyCount > 0;
   const none = agents.installed.length === 0;
+  const tall = none || agents.installed.length > 5;
 
   return (
     <>
-      <div className="fr-main" style={{ paddingTop: 26 }}>
+      <div className={tall ? "fr-main" : "fr-main mid"} style={tall ? { paddingTop: 26 } : undefined}>
         <h2 className="fr-title in" style={rise(0)}>
-          {none ? t("team.none") : t("team.found", { count: readyCount })}
+          {none ? t("team.none") : t("team.found", { count: agents.installed.length })}
         </h2>
         <p className="fr-text in" style={rise(1)}>
           {none ? t("team.noneBody") : t("team.sub")}
@@ -116,46 +100,17 @@ export function Team({ m, next }: { m: Machine; next: () => void }) {
           ))}
         </div>
         {none && missingList.toggle}
-        <div className="fr-group in" style={rise(5)}>
-          {t("team.projects")}
-        </div>
-        <div className="fr-grp in" style={rise(6)} role="list" aria-label={t("team.projects")}>
-          {projects.length === 0 && (
-            <div className="fr-row lead" role="listitem">
-              <span className="fr-tile" style={{ background: "var(--t-sage)" }}>
-                <Icon name="folder" />
-              </span>
-              <div className="t">
-                <div className="n">{t("team.noProjects")}</div>
-                {/* What 继续 waits for, once an agent provider can work. */}
-                {readyCount > 0 && <div className="d">{t("team.needProject")}</div>}
-              </div>
-              {addButton}
-            </div>
-          )}
-          {projects.map((p, i) => (
-            <div key={p.projectId} className="fr-row lead" role="listitem" aria-label={p.projectId}>
-              <span className="fr-tile" style={{ background: "var(--t-sage)" }}>
-                <Icon name="folder" />
-              </span>
-              <div className="t">
-                <div className="n">{p.projectId}</div>
-                <div className="d mono" title={p.path}>{p.path}</div>
-              </div>
-              <span className="v">{p.workspace === Workspace.IN_PLACE ? t("prepare.inPlace") : t("prepare.worktree")}</span>
-              {i === projects.length - 1 && addButton}
-            </div>
-          ))}
-        </div>
       </div>
-      <div className="fr-end in" style={rise(7)}>
+      <div className="fr-end in" style={rise(5)}>
         <p className="fr-note">
           <Icon name="shield" />
           {t("prepare.promise")}
         </p>
-        <button className="link" onClick={next}>
-          {t("team.later")}
-        </button>
+        {!canGo && (
+          <button className="link" onClick={next}>
+            {t("team.later")}
+          </button>
+        )}
         <button className="btn primary md" disabled={!canGo} onClick={next}>
           {t("team.next")}
         </button>

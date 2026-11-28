@@ -41,16 +41,27 @@ export function MainWindow() {
   );
   const clients = useRef(st.clients);
   clients.current = st.clients;
+  const status = useRef(st.status);
+  status.current = st.status;
+  const sheetKind = useRef(st.sheet?.kind);
+  sheetKind.current = st.sheet?.kind;
   const { show } = st;
   useEffect(
     () =>
       window.hermesh?.onLink((url) => {
         const l = parseAppLink(url);
-        if (l?.kind !== "wake") return;
-        local.openWakeLink({ code: l.code }).then((o) => {
-          const c = clients.current.find((x) => x.clientId === o.clientId);
-          set({ sheet: { kind: "wake", clientId: o.clientId, agent: c ? agentName(c.label) : o.clientId, code: l.code, name: o.name } });
-        }, (e) => show(errorText(e)));
+        if (!l) return;
+        if (l.kind === "wake") {
+          local.openWakeLink({ code: l.code }).then((o) => {
+            const c = clients.current.find((x) => x.clientId === o.clientId);
+            set({ sheet: { kind: "wake", clientId: o.clientId, agent: c ? agentName(c.label) : o.clientId, code: l.code, name: o.name } });
+          }, (e) => show(errorText(e)));
+          return;
+        }
+        const s = status.current;
+        if (sheetKind.current !== "signIn" && !s?.machineOnly && (!s?.initialized || s.signedOut)) {
+          set({ sheet: { kind: "signIn", way: "official", link: url } });
+        }
       }),
     [set, show],
   );

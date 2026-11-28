@@ -50,7 +50,7 @@
     "sessions": "任务",
     "noneNow": "暂时没有",
     "emptyTitle": "还没有任务",
-    "emptyBody": "交给 Her 一件事，它派给 Agent 的任务会显示在这里。",
+    "emptyBody": "你发起的对话和 Her 派出的任务，都会显示在这里。",
     "emptyMachine": "Agent 连接后，发起的任务会显示在这里。",
     "loadingOlder": "正在读取更早的任务…",
     "loadOlder": "读取更早的任务",

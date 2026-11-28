@@ -208,6 +208,7 @@ export function trayPanel(): BrowserWindow {
   return win;
 }
 
+export const settingsWindow = () => settings;
 export const settingsVisible = () => !!settings && !settings.isDestroyed() && settings.isVisible();
 
 export function showSettings(tab?: string) {

@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { parseAppLink } from "@hermesh/core";
 import { herChoices } from "./her/environments";
 import { Done } from "./firstrun/Done";
 import { HerAwake, HerChoose, awake } from "./firstrun/HerStep";
@@ -30,13 +31,24 @@ function ColdStart() {
   const step: Step = progress?.step ?? "welcome";
   const m = st.machines.find((x) => x.local);
   const go = (next: Step) => setProgress({ step: next });
-  const [way, setWay] = useState<Way | null>(null);
+  const [way, setWay] = useState<{ way: Way; link?: string } | null>(null);
   const searching = useSearching(m, step === "team");
   // Her runs here, or can: this Mac is one she can run on (docs/cold-start-prd.md §5.5).
   const choice = m && herChoices([m])[0];
   const herHere = !!m && (!!m.her?.enabled || choice?.why === null);
   const woke = awake(m);
   const signedIn = !!s?.initialized && !s.signedOut;
+  const openState = useRef({ open: false, signedIn: false });
+  openState.current = { open: !!way, signedIn };
+  useEffect(
+    () =>
+      window.hermesh?.onLink((url) => {
+        const l = parseAppLink(url);
+        if (!l || l.kind === "wake" || openState.current.open || openState.current.signedIn) return;
+        setWay({ way: "official", link: url });
+      }),
+    [],
+  );
 
   const enter = () => {
     // What "Remind me" did on the authorization page before (§5.8): open at login, and notify.
@@ -70,7 +82,7 @@ function ColdStart() {
     case "far":
       aura = signedIn ? "linked" : "far";
       page = signedIn ? "far:in" : "far:out";
-      body = <Network signedIn={signedIn} signIn={() => setWay("official")} own={() => setWay("own")} next={() => go("done")} />;
+      body = <Network signedIn={signedIn} signIn={() => setWay({ way: "official" })} own={() => setWay({ way: "own" })} next={() => go("done")} />;
       break;
     case "done":
       aura = "done";
@@ -79,7 +91,7 @@ function ColdStart() {
       break;
   }
   return (
-    <Stage aura={aura} page={page} sheet={way && <SignInFlow way={way} close={() => setWay(null)} done={() => setWay(null)} />}>
+    <Stage aura={aura} page={page} sheet={way && <SignInFlow way={way.way} link={way.link} close={() => setWay(null)} done={() => setWay(null)} />}>
       {body}
     </Stage>
   );

@@ -11,7 +11,7 @@ import { closeSessionPage, openCheckedFolder, openSessionFolder, openSessionPage
 import { platform } from "./platform";
 import { cancelSignIn, completeResume, completeSignIn, connectURL, errorMessage, signIn, signInPending, takeLinks } from "./signin";
 import { catchUp, check, download, install, openUpdates, returnToApproval, setAutoDownload, snooze, updateInfo } from "./updater";
-import { mainWindow, ours, setMode, setNoticeTarget, showHerConsole, showMain, showScreenWindow, showSettings, showWhatsNew, sizeUpdates } from "./windows";
+import { mainWindow, ours, setMode, setNoticeTarget, settingsWindow, showHerConsole, showMain, showScreenWindow, showSettings, showWhatsNew, sizeUpdates } from "./windows";
 
 // The page's requests to the main process (see shared/bridge.ts). Each
 // handler checks the request comes from one of our own pages.
@@ -168,7 +168,13 @@ export function registerIPC() {
         return { error: errorMessage(err) };
       }
     };
-  ipcMain.handle("sign-in", answer((center: unknown, owner: unknown) => signIn(String(center), typeof owner === "string" && owner ? owner : undefined)));
+  ipcMain.handle("sign-in", (e, center: unknown, owner: unknown) => {
+    if (!trusted(e)) return { error: "not allowed" };
+    return signIn(String(center), typeof owner === "string" && owner ? owner : undefined, e.sender).then(
+      (value) => ({ value }),
+      (err: unknown) => ({ error: errorMessage(err) }),
+    );
+  });
   ipcMain.handle("complete-resume", answer(completeResume));
   ipcMain.handle("sign-in-pending", answer(signInPending));
   ipcMain.handle("cancel-sign-in", answer(cancelSignIn));
@@ -180,7 +186,12 @@ export function registerIPC() {
   ipcMain.handle("update-signer", answer(platform.updateSigner));
   ipcMain.handle("elevates-silently", answer(platform.elevatesSilently));
   ipcMain.on("open-elevation-settings", (e) => trusted(e) && platform.openElevationSettings());
-  ipcMain.handle("take-links", answer(takeLinks));
+  ipcMain.handle("take-links", (e) => {
+    if (!trusted(e)) return { error: "not allowed" };
+    const win = BrowserWindow.fromWebContents(e.sender);
+    if (!win || (win !== mainWindow() && win !== settingsWindow())) return { value: [] };
+    return { value: takeLinks(win === settingsWindow()) };
+  });
 
   // A coding session's files (main/sessionFiles.ts): a page over the window, Quick Look, Downloads, Finder.
   const pageRect = (v: unknown) => {

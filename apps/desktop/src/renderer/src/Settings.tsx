@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Machine } from "@hermesh/proto/local";
-import { dateOf } from "@hermesh/core";
+import { dateOf, parseAppLink } from "@hermesh/core";
 import { useSidebarVibrant } from "./appearance";
 import { Icon } from "./icons";
 import { ToastView } from "./MainWindow";
@@ -63,6 +63,18 @@ export function SettingsWindow() {
   const latest = useRef(st);
   latest.current = st;
   useEffect(() => window.hermesh?.onCommand((c) => c.startsWith("pairing:") && openPairing(latest.current, c.slice("pairing:".length))), []);
+  useEffect(() => {
+    if (!st.status) return;
+    return window.hermesh?.onLink((url) => {
+      const l = parseAppLink(url);
+      if (!l || l.kind === "wake") return;
+      const cur = latest.current;
+      const s = cur.status;
+      if (cur.sheet?.kind !== "signIn" && !s?.machineOnly && (!s?.initialized || s.signedOut)) {
+        cur.set({ sheet: { kind: "signIn", way: "official", link: url } });
+      }
+    });
+  }, [!!st.status]);
   useEffect(() => window.hermesh?.onSettingsTab((s) => {
     const r = settingsRoute(s);
     open(r.page, r.item);

@@ -221,7 +221,7 @@
   },
   "intro": {
     "title": "欢迎使用 Hermesh",
-    "lede": "Her 是住在你电脑上的私人助理，<br/>带着一支跨机 Agent 团队。",
+    "lede": "专属的个人助理，与安全互通的 Agent 团队——<br/>你在时随手调遣，不在时替你推进到底。",
     "start": "开始设置"
   },
   "team": {
@@ -229,22 +229,18 @@
     "found_other": "已找到 {{count}} 个 Agent 提供方",
     "none": "还没有可用的 Agent 提供方",
     "noneBody": "安装并登录 Claude Code 或 Codex 后，Hermesh 会自己发现。",
-    "sub": "Her 会把编码任务交给它们。",
+    "sub": "由个人助理帮你调度，或随处直接与它们对话。",
     "agents": "Agent 提供方",
     "signedIn": "已登录",
     "notSignedIn": "还没登录",
     "notInstalled": "没有安装",
     "runInTerminal": "在终端运行",
-    "projects": "项目",
-    "noProjects": "还没有项目",
-    "needProject": "添加一个项目后即可继续，Her 会在项目里给 Agent 派活。",
-    "addProject": "添加项目…",
     "later": "稍后设置",
     "next": "继续"
   },
   "herStep": {
-    "title": "Her 带着一支 Agent 团队为你工作",
-    "sub": "写代码的活派给各台电脑上的 Claude Code、Codex，跟到结果再回来汇报。",
+    "title": "认识 Her，你的专属个人助理",
+    "sub": "主动替你巡检与处理日常，并调度各处 Agent 接力把事办妥，有结果再来找你。",
     "sample": "示例",
     "acts": {
       "patrol": "主动巡检",
@@ -314,7 +310,7 @@
     "herSub": "这台 Mac",
     "you": "你",
     "youSub": "iPhone 上",
-    "team": "Her 的团队 · 你的电脑",
+    "team": "你的 Agent 团队 · 各台设备",
     "e2e": "全部端到端加密",
     "toCodex": "Codex",
     "toYou": "你",

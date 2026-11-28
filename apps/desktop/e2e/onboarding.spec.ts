@@ -9,7 +9,7 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { fixture, gitRepo, launch, pickAnswers, snap, sys } from "./app";
+import { fixture, launch, snap, sys } from "./app";
 
 // The first run against owner daemons nobody has set up (the fixture's fresh ones; each can be
 // set up once), as docs/cold-start-prd.md has it: no account needed, signing in on its fourth
@@ -27,11 +27,11 @@ async function expectMainWindow(app: ElectronApplication, page: Page) {
   await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.getBounds().width ?? 0)).toBeGreaterThan(900);
 }
 
-/** From the welcome to the sign-in step: no project (later), Her's step passed by on these computers. */
+/** From the welcome to the sign-in step: Her's step passed by on these computers. */
 async function toSignIn(page: Page) {
   await page.getByRole("button", { name: "开始设置" }).click();
   await expect(page.getByRole("heading", { name: /^(已找到 \d+ 个 Agent 提供方|还没有可用的 Agent 提供方)$/ })).toBeVisible({ timeout: 30_000 });
-  await page.getByRole("button", { name: "稍后设置" }).click();
+  await page.getByRole("button", { name: /^(继续|稍后设置)$/ }).click();
   await expect(page.getByRole("heading", { name: "登录，接入 Hermesh 网络" })).toBeVisible();
 }
 
@@ -78,7 +78,7 @@ test("the window opens at its last size, loading in the middle until hermeshd an
   await again.app.close();
 });
 
-test("without an account: the agents looked for, a project, the sign-in step left for later, the main window", async () => {
+test("without an account: the agents looked for, the sign-in step left for later, the main window", async () => {
   const fresh = fixture.fresh[0];
   const { app, page } = await launch(fresh.socket);
   await expect(page.getByRole("heading", { name: "欢迎使用 Hermesh" })).toBeVisible();
@@ -91,23 +91,20 @@ test("without an account: the agents looked for, a project, the sign-in step lef
   await expect(page.locator(".fr-sweep > span")).toHaveCount(15);
   await snap(page, "first-02-searching");
   for (const a of ["claude", "codex", "gemini", "antigravity"]) release(a);
-  // The installed ones, signed in or not; how many can work now.
-  await expect(page.getByRole("heading", { name: "已找到 3 个 Agent 提供方" })).toBeVisible({ timeout: 30_000 });
+  // The installed ones, signed in or not; one or more signed in lets Continue proceed right away.
+  const found = page.getByRole("heading", { name: /^已找到 \d+ 个 Agent 提供方$/ });
+  await expect(found).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("由个人助理帮你调度，或随处直接与它们对话。")).toBeVisible();
   const agents = page.getByRole("list", { name: "Agent 提供方" });
+  await expect(found).toHaveText(`已找到 ${await agents.getByRole("listitem").count()} 个 Agent 提供方`);
   await expect(agents.getByRole("listitem", { name: "Claude Code" })).toContainText("2.1.4");
   await expect(agents.getByRole("listitem", { name: "Claude Code" })).toContainText("已登录");
   await expect(agents.getByRole("listitem", { name: "Gemini CLI" })).toContainText("已登录");
   await expect(agents.getByRole("listitem", { name: "Codex" })).toContainText("还没登录");
   await expect(agents.getByRole("listitem", { name: "Cursor" })).toHaveCount(0); // not installed: not listed
   await expect(page.getByText("绝不获取 Agent 的任何令牌和密钥，只像你自己在命令行里一样使用它们。")).toBeVisible();
-  // A project before 继续 (稍后设置 goes on without).
-  await expect(page.getByRole("button", { name: "继续" })).toBeDisabled();
-  const repo = gitRepo("my-app");
-  await pickAnswers(app, repo);
-  await page.getByRole("button", { name: "添加项目…" }).click();
-  const project = page.getByRole("list", { name: "项目" }).getByRole("listitem", { name: "my-app" });
-  await expect(project).toContainText(repo);
-  await expect(project).toContainText("独立 worktree");
+  await expect(page.getByRole("list", { name: "项目" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "稍后设置" })).toHaveCount(0);
   await snap(page, "first-03-team");
   await page.getByRole("button", { name: "继续" }).click();
 
@@ -448,6 +445,84 @@ test("a trusted device's environment says so, and removing it removes the device
   await expect.poll(async () => (await first.listDevices({})).devices.map((d) => d.label), { timeout: 30_000 }).toEqual(["first-mac"]);
   await expect.poll(async () => (await pc.getStatus({})).removed, { timeout: 30_000 }).toBe(true);
   await app.close();
+});
+
+test("after cold start without signing in: hermesh://join from the browser works in the main window, in Settings, and when no sheet was open", async () => {
+  // Existing owner account (as on hermesh.io when the account already has trusted devices).
+  const existing = daemon(fixture.fresh[5].socket);
+  await existing.setup({ relayUrl: fixture.fresh[5].relayURL, claimCode: fixture.fresh[5].claimCode, rootLabel: "home-mac" });
+  const { ownerId } = await existing.getStatus({});
+
+  const center = http.createServer((req, res) => {
+    if (req.url !== "/.well-known/hermesh.json") return res.writeHead(404).end();
+    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ connect_url: fixture.fresh[5].relayURL }));
+  });
+  await new Promise<void>((r) => center.listen(0, "127.0.0.1", r));
+  const centerURL = `http://127.0.0.1:${(center.address() as AddressInfo).port}`;
+
+  // Finish cold start without signing in, entering the main window.
+  const { app, page } = await launch(fixture.fresh[12].socket);
+  await app.evaluate(({ shell }) => {
+    shell.openExternal = async () => {};
+  });
+  await page.evaluate((u) => localStorage.setItem("centerURL", u), centerURL);
+  await toSignIn(page);
+  await page.getByRole("button", { name: "暂不登录" }).click();
+  await expect(page.getByRole("heading", { name: "设置完成" })).toBeVisible();
+  await page.getByRole("button", { name: "进入 Hermesh" }).click();
+  await expectMainWindow(app, page);
+  await expect(page.locator(".side-foot")).toContainText("未登录");
+
+  const link = (url: string) => app.evaluate(({ app }, u) => app.emit("open-url", { preventDefault() {} }, u), url);
+  const joinURL = `hermesh://join?owner=${ownerId}`;
+
+  // 1. Signing in from the main window ("需要登录" -> "登录"): MainWindow's wake listener must not steal the link.
+  await page.locator(".side-foot").click();
+  await page.getByRole("menuitem", { name: "添加环境…" }).click();
+  await page.getByRole("dialog", { name: "添加环境需要登录" }).getByRole("button", { name: "登录" }).click();
+  await expect(page.getByRole("heading", { name: "请在浏览器里完成登录" })).toBeVisible();
+  await link(joinURL);
+  await expect(page.getByText(sys("让这台 Mac 加入你的 Hermesh？"))).toBeVisible();
+  await page.getByRole("button", { name: "取消" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // 2. Arriving when no sheet is open (even after the main window was closed to the menu bar): opens the window and the join confirmation directly.
+  await page.evaluate(() => window.close());
+  await expect.poll(() => app.windows().length).toBe(0);
+  const reopened = app.waitForEvent("window");
+  await link(`hermesh://join?owner=${"o_" + "b".repeat(24)}`);
+  const mainPage = await reopened;
+  await expect(mainPage.getByText(sys("让这台 Mac 加入你的 Hermesh？"))).toBeVisible({ timeout: 30_000 });
+  await mainPage.getByRole("button", { name: "取消" }).click();
+  await expect(mainPage.getByRole("dialog")).toHaveCount(0);
+
+  // 3. Signing in from Settings › 账号与设备 (a separate window while the main window is also open):
+  // routes the join link to Settings, allows switching accounts (a second join link while on auth), and completes join.
+  const { settings, main } = await accountPage(app, mainPage);
+  await main.getByRole("button", { name: "登录", exact: true }).click();
+  await expect(settings.getByRole("heading", { name: "请在浏览器里完成登录" })).toBeVisible();
+  await link(`hermesh://join?owner=${"o_" + "c".repeat(24)}`);
+  await expect(settings.getByText(sys("让这台 Mac 加入你的 Hermesh？"))).toBeVisible();
+  // Switching account in the browser ("使用其他账号") and clicking Join again updates the target owner on the spot.
+  await link(joinURL);
+  await expect(settings.getByText(sys("让这台 Mac 加入你的 Hermesh？"))).toBeVisible();
+  await settings.getByRole("button", { name: "继续" }).click();
+
+  const code = settings.getByLabel("核对码");
+  await expect(code).toBeVisible({ timeout: 30_000 });
+  const deviceRequest = async () => (await existing.listPairingRequests({})).pairings.find((p) => p.kind === PairingKind.DEVICE);
+  await expect.poll(deviceRequest).toBeTruthy();
+  const request = (await deviceRequest())!;
+  await expect(code).toHaveAttribute("data-code", request.verificationCode);
+  const { matchCode } = await existing.approveDevicePairing({ code: request.code });
+  await expect(settings.getByText("输入已有设备上的两位数字")).toBeVisible({ timeout: 30_000 });
+  await settings.getByLabel("两位数字").fill(matchCode);
+  await settings.getByRole("button", { name: "加入" }).click();
+
+  await expect(main).toContainText("已连接", { timeout: 30_000 });
+  await expect(mainPage.locator(".side-foot")).toHaveAttribute("data-signed-in", "true");
+  await app.close();
+  center.close();
 });
 
 /** hermeshd's local API on socket, as another of the owner's devices uses it. */

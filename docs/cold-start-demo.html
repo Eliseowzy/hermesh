@@ -415,7 +415,7 @@ a{color:var(--accent-t);text-decoration:none}
     <tr><th>步骤</th><th>标题</th><th>仪式感</th></tr>
     <tr><td>1 欢迎</td><td>欢迎使用 Hermesh</td><td>粒子从四周汇聚成标志，标志随后一笔一笔画实</td></tr>
     <tr><td>2 Agent 提供方</td><td>已找到 2 个 Agent 提供方</td><td>逐个点亮查找，结果一行行落下，对勾弹出</td></tr>
-    <tr><td>3 Her</td><td>Her 带着一支 Agent 团队为你工作</td><td>循环播放 Her 调度三台电脑的示例；接上模型后 Her 醒来，粒子散开</td></tr>
+    <tr><td>3 Her</td><td>认识 Her，你的专属个人助理</td><td>循环播放 Her 调度三台电脑的示例；接上模型后 Her 醒来，粒子散开</td></tr>
     <tr><td>4 登录</td><td>登录，接入 Hermesh 网络</td><td>连接图循环播放；登录后每个节点溅出光点</td></tr>
     <tr><td>5 完成</td><td>设置完成</td><td>撒花</td></tr>
     <tr><td>6 主窗口</td><td></td><td>小窗口展开成主窗口</td></tr>
@@ -590,7 +590,7 @@ function obWelcome(){
   return `${lights}<div class="ob-body"><div class="center" style="padding-bottom:30px">
     ${mark('late')}
     <h1 class="big-h in" style="--d:1900ms;margin-top:34px">欢迎使用 Hermesh</h1>
-    <p class="lede in" style="--d:2300ms">Her 是住在你电脑上的私人助理，<br>带着一支跨机 Agent 团队。</p>
+    <p class="lede in" style="--d:2300ms">专属的个人助理，与安全互通的 Agent 团队——<br>你在时随手调遣，不在时替你推进到底。</p>
     <button class="btn primary lg in" style="--d:2800ms;margin-top:36px" data-act="start">开始设置</button>
   </div></div>`;
 }
@@ -601,15 +601,13 @@ function obTeam(){
     <div class="sweep in" style="--i:1">${SUPPORTED.map((a,i)=>`<span class="tile" style="background:${a[1]};--i:${i}">${a[0]}</span>`).join('')}</div>
   </div></div>`;
   const ready = PROV.filter(a=>a.in).length;
-  return `${lights}<div class="ob-body" style="padding-top:26px">
-    <h2 class="ob-h in">已找到 ${ready} 个 Agent 提供方</h2>
-    <p class="ob-p in" style="--i:1">Her 会把编码任务交给它们。</p>
+  return `${lights}<div class="ob-body mid">
+    <h2 class="ob-h in">已找到 ${PROV.length} 个 Agent 提供方</h2>
+    <p class="ob-p in" style="--i:1">由个人助理帮你调度，或随处直接与它们对话。</p>
     <div class="grp team">${PROV.map((a,i)=>`<div class="row ic in" style="--i:${i+2}"><span class="tile" style="background:${a.c}">${a.name[0]}</span><div class="t"><div class="n">${a.name}</div><div class="d mono">${a.ver}</div></div>${a.in?`<span class="v ok"><span class="okc" style="--i:${i+2}">${ic('check')}</span>已登录</span>`:'<span class="v warn">还没登录</span><button class="btn" data-act="toast" data-msg="示意：在终端运行登录命令，和现在一样">在终端运行</button>'}</div>`).join('')}</div>
-    <div class="ag-group in" style="--i:5">项目</div>
-    <div class="grp in" style="--i:6;width:100%">${row('hermesh','<span class="mono">~/CodeSpace/hermesh</span>','<span class="v">独立 worktree</span><button class="btn" data-act="toast" data-msg="选择文件夹…">添加项目…</button>',tile('folder','--t-sage'))}</div>
   </div>
-  <div class="ob-foot in" style="--i:7"><p class="promise">${ic('shield')}绝不获取 Agent 的任何令牌和密钥，只像你自己在命令行里一样使用它们。</p>
-    <button class="link" data-act="team-done">稍后设置</button><button class="btn primary md" data-act="team-done">继续</button></div>`;
+  <div class="ob-foot in" style="--i:5"><p class="promise">${ic('shield')}绝不获取 Agent 的任何令牌和密钥，只像你自己在命令行里一样使用它们。</p>
+    ${ready?'':'<button class="link" data-act="team-done">稍后设置</button>'}<button class="btn primary md" ${ready?'':'disabled'} data-act="team-done">继续</button></div>`;
 }
 function obHer(){
   if (S.model===2) return `${lights}<div class="ob-body mid">
@@ -621,8 +619,8 @@ function obHer(){
   const ways = [['way-chatgpt','chat','用 ChatGPT 登录'],['toast','plan','接入 Token Plan'],['toast','key','填写 API Key']];
   const tcard = (id, a, where) => `<div class="tcard idle" id="t-${id}"><div class="th"><span class="tile" style="background:${a.c}">${a.name[0]}</span><span><b>${a.name}</b><small>${where}</small></span></div><div class="task">待命</div><div class="st"></div></div>`;
   return `${lights}<div class="ob-body mid" style="padding:0 44px 0">
-    <h2 class="ob-h in">Her 带着一支 Agent 团队为你工作</h2>
-    <p class="ob-p in" style="--i:1;max-width:600px">写代码的活派给各台电脑上的 Claude Code、Codex，跟到结果再回来汇报。</p>
+    <h2 class="ob-h in">认识 Her，你的专属个人助理</h2>
+    <p class="ob-p in" style="--i:1;max-width:600px">主动替你巡检与处理日常，并调度各处 Agent 接力把事办妥，有结果再来找你。</p>
     <div class="show in" id="show" data-ask="0" data-out="0" style="--i:2;margin-top:18px">
       <span class="tag">示例</span>
       <svg class="wires" width="632" height="232" viewBox="0 0 632 232"><path id="sw-cc" d="M300 58C280 84 150 82 110 110"/><path id="sw-cx" d="M316 58L316 110"/><path id="sw-gm" d="M332 58C352 84 482 82 522 110"/></svg>
@@ -668,7 +666,7 @@ function obFar(){
       ${node('cloud', 96, 10, `<span class="dot">${ic('agent')}</span>`, '云端助手', 'ChatGPT · Grok Bot')}
       ${node('her', 316, 4, cat(), 'Her', '这台 Mac')}
       ${node('you', 536, 10, `<span class="dot round">${ic('user')}</span>`, '你', 'iPhone 上')}
-      <div class="mteam"><span>Her 的团队 · 你的电脑</span><em>${ic('shield')}全部端到端加密</em></div>
+      <div class="mteam"><span>你的 Agent 团队 · 各台设备</span><em>${ic('shield')}全部端到端加密</em></div>
       ${chip('cc', 116, PROV[0], '这台 Mac')}${chip('cx', 316, PROV[1], 'Windows 电脑')}${chip('gm', 516, {name:'Gemini', c:'#5a7cb8'}, 'Linux 服务器')}
       <div class="mbub" id="mbub"></div>
     </div>
@@ -720,7 +718,7 @@ function mainWin(){
   return `<aside class="side">${lights}
       <nav class="mnav">${ni(ic('pencil'),'新会话')}${ni(cat('',true),'Her','sel')}${ni(ic('grid'),'概览')}</nav>
       <div class="side-h">任务</div>
-      <div class="side-empty"><b>还没有任务</b>交给 Her 一件事，它派给 Agent 的任务会显示在这里。</div>
+      <div class="side-empty"><b>还没有任务</b>你发起的对话和 Her 派出的任务，都会显示在这里。</div>
       ${menu}
       <button class="acct ${S.menu?'open':''}" data-act="menu"><span class="avatar">U</span><span><b>user</b><small>${S.conn?'已登录':'未登录'}</small></span></button>
     </aside>

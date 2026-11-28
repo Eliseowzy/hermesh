@@ -51,7 +51,7 @@
     "sessions": "Tasks",
     "noneNow": "None right now",
     "emptyTitle": "No tasks yet",
-    "emptyBody": "Give Her something to do. The tasks she sends to agents show up here.",
+    "emptyBody": "Conversations you start and tasks Her sends to agents show up here.",
     "emptyMachine": "When your agents connect, their tasks show up here.",
     "loadingOlder": "Loading earlier tasks…",
     "loadOlder": "Load earlier tasks",

@@ -2,14 +2,14 @@ import { createClient, ConnectError } from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-node";
 import { appLoginURL, centerBase, connectURLFrom, discoveryURL, parseAppLink, pkceChallenge, rootPlatform } from "@hermesh/core";
 import { LocalService } from "@hermesh/proto/local";
-import { app, net, shell } from "electron";
+import { app, BrowserWindow, net, shell, type WebContents } from "electron";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { i18n } from "../shared/i18n";
 import { socketPath } from "./paths";
 import { platform } from "./platform";
-import { mainWindow, showMain } from "./windows";
+import { settingsWindow, showMain } from "./windows";
 
 // The browser sign-in (docs/desktop-app.md §5.3). The app keeps a random
 // verifier and gives the browser only its SHA-256; the link code that comes
@@ -24,6 +24,8 @@ type Pending = { center: string; verifier: string; startedAt: number; code?: str
 // still works when the browser has to start the app again.
 const lifetime = 15 * 60_000;
 let pending: Pending | undefined;
+let signingIn: WebContents | undefined;
+const watchedSenders = new WeakSet<WebContents>();
 
 const file = () => path.join(app.getPath("userData"), "sign-in.json");
 
@@ -53,7 +55,16 @@ function current(): Pending | undefined {
  * Starts the browser sign-in at center, or opens the browser again for the one under way. owner:
  * the owner this device signed out of, to sign in to again.
  */
-export async function signIn(center: string, owner?: string): Promise<void> {
+export async function signIn(center: string, owner?: string, sender?: WebContents): Promise<void> {
+  if (sender) {
+    if (!watchedSenders.has(sender)) {
+      watchedSenders.add(sender);
+      const gone = () => signingIn === sender && (signingIn = undefined);
+      sender.on("destroyed", gone);
+      sender.on("did-start-loading", gone);
+    }
+    signingIn = sender;
+  }
   let p = current();
   if (!p || p.center !== centerBase(center) || p.code || p.owner !== owner) {
     p = { center: centerBase(center), verifier: randomBytes(32).toString("base64url"), startedAt: Date.now(), ...(owner ? { owner } : {}) };
@@ -69,12 +80,16 @@ export function signInPending(): boolean {
 
 export function cancelSignIn() {
   pending = undefined;
+  signingIn = undefined;
   fs.rmSync(file(), { force: true });
 }
 
-// hermesh:// links for the page, kept until it takes them (it may not be
-// loaded yet when the browser starts the app with one).
-const links: string[] = [];
+// hermesh:// links for the page, kept per target window until taken (a window
+// may still be loading when the browser opens the app with a link, and one
+// window must never drain links meant for the other).
+type QueuedLink = { url: string; to: "main" | "settings" };
+const links: QueuedLink[] = [];
+let watchedSettings: BrowserWindow | undefined;
 
 /** A hermesh:// link the app was opened with: a link code (only while signing in), an owner to join or a wake link. */
 export function receiveLink(url: string) {
@@ -87,15 +102,49 @@ export function receiveLink(url: string) {
     p.code = l.code;
     save(p);
   }
-  links.push(url);
+  const settings = settingsWindow();
+  const target =
+    app.isReady() && l.kind !== "wake"
+      ? signingIn && !signingIn.isDestroyed()
+        ? BrowserWindow.fromWebContents(signingIn)
+        : settings && !settings.isDestroyed() && settings.isVisible()
+          ? settings
+          : null
+      : null;
+  const toSettings = !!target && !target.isDestroyed() && target === settings;
+  links.push({ url, to: toSettings ? "settings" : "main" });
   if (!app.isReady()) return; // the window opens once ready, and takes it
-  const win = mainWindow();
-  showMain();
-  win?.webContents.send("link");
+  if (toSettings && settings) {
+    if (watchedSettings !== settings) {
+      watchedSettings = settings;
+      settings.once("closed", () => {
+        watchedSettings = undefined;
+        let moved = false;
+        for (const q of links) {
+          if (q.to === "settings") {
+            q.to = "main";
+            moved = true;
+          }
+        }
+        if (moved && app.isReady()) showMain().webContents.send("link");
+      });
+    }
+    settings.show();
+    settings.focus();
+    settings.webContents.send("link");
+    return;
+  }
+  const win = showMain();
+  win.webContents.send("link");
 }
 
-export function takeLinks(): string[] {
-  return links.splice(0);
+export function takeLinks(fromSettings = false): string[] {
+  const want = fromSettings ? "settings" : "main";
+  const out: string[] = [];
+  for (let i = links.length - 1; i >= 0; i--) {
+    if (links[i].to === want) out.unshift(links.splice(i, 1)[0].url);
+  }
+  return out;
 }
 
 /** Where center's devices connect (its .well-known/hermesh.json; a center without one is its own). */

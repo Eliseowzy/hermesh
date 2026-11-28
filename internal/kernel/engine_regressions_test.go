@@ -3,11 +3,13 @@ package kernel
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -1335,5 +1337,168 @@ func TestCompactProjectionAndTurnItemBlobs(t *testing.T) {
 	unauthSvc := NewService(eng, func(context.Context) *Principal { return testGrant(identityv1.RuntimeMode_RUNTIME_MODE_AUTO_EDITS) })
 	if _, err := unauthSvc.DownloadBlob(ctx, &sessionv1.DownloadBlobRequest{SessionId: sid, BlobSha256: byID["call:colon:1"].OutputBlobSha256}); connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Fatalf("expected PermissionDenied for unauthorized grant on turnitem blob, got %v", err)
+	}
+}
+
+type probeTrackingDriver struct {
+	*scripted.Driver
+	delay     time.Duration
+	probes    atomic.Int32
+	active    atomic.Int32
+	maxActive atomic.Int32
+}
+
+func (d *probeTrackingDriver) Probe(ctx context.Context, cfg *sessionv1.ProviderInstanceConfig, workdir string) runtime.ProbeResult {
+	d.probes.Add(1)
+	cur := d.active.Add(1)
+	for {
+		prev := d.maxActive.Load()
+		if cur <= prev || d.maxActive.CompareAndSwap(prev, cur) {
+			break
+		}
+	}
+	defer d.active.Add(-1)
+	if d.delay > 0 {
+		select {
+		case <-time.After(d.delay):
+		case <-ctx.Done():
+		}
+	}
+	res := d.Driver.Probe(ctx, cfg, workdir)
+	res.Models = []*sessionv1.ModelCatalogEntry{
+		{Slug: cfg.GetInstanceId() + "-default", Name: cfg.GetDisplayName(), IsDefault: true},
+	}
+	return res
+}
+
+func TestStartSessionSkipsRedundantProbe(t *testing.T) {
+	ctx := context.Background()
+	owner := OwnerPrincipal("dev_owner", "Owner")
+
+	t.Run("with_resolve_selection", func(t *testing.T) {
+		drv := &probeTrackingDriver{Driver: scripted.NewDriver(), delay: 120 * time.Millisecond}
+		eng, err := Open(Config{
+			DataDir:         t.TempDir(),
+			MachineID:       "m_test",
+			Drivers:         map[string]runtime.Driver{"scripted": drv},
+			IncludeScripted: true,
+			IdleTTL:         time.Minute,
+			ResolveSelection: func(instanceID string, sel *sessionv1.ModelSelection) (*sessionv1.ModelSelection, error) {
+				return &sessionv1.ModelSelection{InstanceId: instanceID, Model: "resolved-model"}, nil
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer eng.Close()
+		repo := initGitProject(t)
+		if err := eng.SyncWorkspace("repo", repo, "main", identityv1.Workspace_WORKSPACE_WORKTREE, "", nil); err != nil {
+			t.Fatal(err)
+		}
+		res, err := eng.StartSession(ctx, owner, &sessionv1.StartSessionRequest{ProjectId: "repo"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := drv.probes.Load(); got != 0 {
+			t.Fatalf("StartSession probed driver %d times with ResolveSelection set, want 0", got)
+		}
+		if got := res.GetSession().GetModelSelection().GetModel(); got != "resolved-model" {
+			t.Fatalf("model = %q, want resolved-model", got)
+		}
+	})
+
+	t.Run("without_resolve_selection", func(t *testing.T) {
+		drv := &probeTrackingDriver{Driver: scripted.NewDriver()}
+		eng, err := Open(Config{
+			DataDir:         t.TempDir(),
+			MachineID:       "m_test",
+			Drivers:         map[string]runtime.Driver{"scripted": drv},
+			IncludeScripted: true,
+			IdleTTL:         time.Minute,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer eng.Close()
+		repo := initGitProject(t)
+		if err := eng.SyncWorkspace("repo", repo, "main", identityv1.Workspace_WORKSPACE_IN_PLACE, "", nil); err != nil {
+			t.Fatal(err)
+		}
+		// Explicit model does not need a catalog probe.
+		if _, err := eng.StartSession(ctx, owner, &sessionv1.StartSessionRequest{
+			ProjectId:      "repo",
+			ModelSelection: &sessionv1.ModelSelection{InstanceId: "scripted", Model: "explicit-model"},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if got := drv.probes.Load(); got != 0 {
+			t.Fatalf("StartSession with explicit model probed %d times, want 0", got)
+		}
+		// Empty model without ResolveSelection falls back to probing default model.
+		res, err := eng.StartSession(ctx, owner, &sessionv1.StartSessionRequest{ProjectId: "repo"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := drv.probes.Load(); got != 1 {
+			t.Fatalf("StartSession fallback probed %d times, want 1", got)
+		}
+		if got := res.GetSession().GetModelSelection().GetModel(); got != "scripted-pro" {
+			t.Fatalf("fallback model = %q, want scripted-pro", got)
+		}
+	})
+}
+
+func TestListProvidersProbesConcurrentlyPreservingOrder(t *testing.T) {
+	ctx := context.Background()
+	owner := OwnerPrincipal("dev_owner", "Owner")
+	drv := &probeTrackingDriver{Driver: scripted.NewDriver(), delay: 150 * time.Millisecond}
+	eng, err := Open(Config{
+		DataDir:         t.TempDir(),
+		MachineID:       "m_test",
+		Drivers:         map[string]runtime.Driver{"scripted": drv},
+		IncludeScripted: false,
+		IdleTTL:         time.Minute,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer eng.Close()
+
+	wantIDs := []string{"p0", "p1", "p2", "p3"}
+	for _, id := range wantIDs {
+		if _, err := eng.UpsertProviderInstance(ctx, owner, &sessionv1.ProviderInstanceConfig{
+			InstanceId:  id,
+			Driver:      "scripted",
+			DisplayName: fmt.Sprintf("Provider %s", id),
+			Enabled:     true,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	drv.probes.Store(0)
+	drv.maxActive.Store(0)
+
+	start := time.Now()
+	res, err := eng.ListProviders(ctx, owner, "", true)
+	elapsed := time.Since(start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Providers) != len(wantIDs) {
+		t.Fatalf("len(Providers) = %d, want %d", len(res.Providers), len(wantIDs))
+	}
+	for i, want := range wantIDs {
+		if got := res.Providers[i].GetInstanceId(); got != want {
+			t.Fatalf("Providers[%d] = %q, want %q", i, got, want)
+		}
+	}
+	if got := drv.probes.Load(); got != int32(len(wantIDs)) {
+		t.Fatalf("probes = %d, want %d", got, len(wantIDs))
+	}
+	if maxConc := drv.maxActive.Load(); maxConc < 2 {
+		t.Fatalf("max concurrent probes = %d, want >= 2", maxConc)
+	}
+	if elapsed >= 450*time.Millisecond {
+		t.Fatalf("ListProviders took %v, expected concurrent execution well under serial 600ms", elapsed)
 	}
 }

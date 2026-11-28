@@ -468,13 +468,18 @@ func runMockClaude() {
 
 func runMockCodex() {
 	sc := bufio.NewScanner(os.Stdin)
+	var outMu sync.Mutex
+	var titlesMu sync.Mutex
 	write := func(v any) {
 		b, _ := json.Marshal(v)
-		os.Stdout.Write(append(b, '\n'))
+		outMu.Lock()
+		_, _ = os.Stdout.Write(append(b, '\n'))
+		outMu.Unlock()
 	}
 	var waitingApproval bool
 	var curTurnModel string
 	var curEffort string
+	firstNameSet := true
 	for sc.Scan() {
 		var m struct {
 			ID     *int64          `json:"id"`
@@ -537,8 +542,37 @@ func runMockCodex() {
 			write(map[string]any{"id": *m.ID, "result": map[string]any{}})
 		case "thread/fork":
 			write(map[string]any{"id": *m.ID, "result": map[string]any{"thread": map[string]any{"id": "cx_th_forked"}}})
-		case "thread/unarchive", "thread/name/set":
+		case "thread/unarchive":
 			write(map[string]any{"id": *m.ID, "result": map[string]any{}})
+		case "thread/name/set":
+			var p struct {
+				Name string `json:"name"`
+			}
+			_ = json.Unmarshal(m.Params, &p)
+			id := *m.ID
+			delayMS, _ := strconv.Atoi(os.Getenv("MOCK_CODEX_NAME_SET_DELAY_MS"))
+			recFile := os.Getenv("MOCK_CODEX_TITLES_FILE")
+			finish := func() {
+				if recFile != "" {
+					titlesMu.Lock()
+					if f, err := os.OpenFile(recFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
+						_, _ = fmt.Fprintln(f, p.Name)
+						_ = f.Close()
+					}
+					titlesMu.Unlock()
+				}
+				write(map[string]any{"id": id, "result": map[string]any{}})
+			}
+			if delayMS > 0 && firstNameSet {
+				firstNameSet = false
+				delay := time.Duration(delayMS) * time.Millisecond
+				go func() {
+					time.Sleep(delay)
+					finish()
+				}()
+				continue
+			}
+			finish()
 		case "turn/start":
 			var p struct {
 				Model  string `json:"model"`
@@ -3872,4 +3906,99 @@ func TestSelectionEffortAndFastModeAliases(t *testing.T) {
 			t.Fatalf("claude.BuildArgs(%s) missing effort/fastMode: %v", key, args)
 		}
 	}
+}
+
+func TestCodexStartSessionPipelinesInitialTitleAndSerializesRename(t *testing.T) {
+	ctx := context.Background()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("does_not_block_start_session_or_first_turn", func(t *testing.T) {
+		titlesFile := filepath.Join(t.TempDir(), "titles.txt")
+		drv := codex.NewDriver("")
+		start := time.Now()
+		sess, err := drv.StartSession(ctx, runtime.StartSpec{
+			SessionID: "s_cx_pipe_1",
+			Title:     "Seed Title",
+			Workdir:   t.TempDir(),
+			Instance: &sessionv1.ProviderInstanceConfig{
+				InstanceId: "codex",
+				Driver:     "codex",
+				BinaryPath: exe,
+				LaunchArgs: []string{"-test.run=TestHelperMockCLI", "--", "app-server"},
+				Env: map[string]string{
+					"HERMESH_MOCK_DRIVER":         "codex",
+					"MOCK_CODEX_NAME_SET_DELAY_MS": "350",
+					"MOCK_CODEX_TITLES_FILE":      titlesFile,
+				},
+			},
+			Selection: &sessionv1.ModelSelection{InstanceId: "codex", Model: "gpt-5.4"},
+		})
+		elapsed := time.Since(start)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer sess.Close()
+		if elapsed >= 280*time.Millisecond {
+			t.Fatalf("StartSession blocked on slow thread/name/set (%v >= 280ms)", elapsed)
+		}
+		if err := sess.StartTurn(ctx, runtime.TurnInput{RunID: "r_fast", Prompt: "think_then_reply"}); err != nil {
+			t.Fatal(err)
+		}
+		timeout := time.After(5 * time.Second)
+		for done := false; !done; {
+			select {
+			case <-timeout:
+				t.Fatal("timed out waiting for first turn")
+			case ev := <-sess.Events():
+				if ev.Kind == runtime.EventTurnCompleted {
+					done = true
+				} else if ev.Kind == runtime.EventTurnFailed {
+					t.Fatalf("turn failed: %s", ev.ErrorMessage)
+				}
+			}
+		}
+	})
+
+	t.Run("serializes_immediate_rename_after_pipelined_initial_title", func(t *testing.T) {
+		titlesFile := filepath.Join(t.TempDir(), "titles.txt")
+		drv := codex.NewDriver("")
+		sess, err := drv.StartSession(ctx, runtime.StartSpec{
+			SessionID: "s_cx_pipe_2",
+			Title:     "Seed Title",
+			Workdir:   t.TempDir(),
+			Instance: &sessionv1.ProviderInstanceConfig{
+				InstanceId: "codex",
+				Driver:     "codex",
+				BinaryPath: exe,
+				LaunchArgs: []string{"-test.run=TestHelperMockCLI", "--", "app-server"},
+				Env: map[string]string{
+					"HERMESH_MOCK_DRIVER":         "codex",
+					"MOCK_CODEX_NAME_SET_DELAY_MS": "300",
+					"MOCK_CODEX_TITLES_FILE":      titlesFile,
+				},
+			},
+			Selection: &sessionv1.ModelSelection{InstanceId: "codex", Model: "gpt-5.4"},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer sess.Close()
+		titler, ok := sess.(runtime.Titler)
+		if !ok {
+			t.Fatal("codex session does not implement runtime.Titler")
+		}
+		if err := titler.SetTitle(ctx, "Final Title"); err != nil {
+			t.Fatal(err)
+		}
+		got, err := os.ReadFile(titlesFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != "Seed Title\nFinal Title\n" {
+			t.Fatalf("titles applied in wrong order: %q, want %q", string(got), "Seed Title\nFinal Title\n")
+		}
+	})
 }

@@ -432,7 +432,7 @@ func (d *Driver) StartSession(ctx context.Context, spec runtime.StartSpec) (runt
 	}
 	s.codexThreadID = tr.Thread.ID
 	if spec.Title != "" {
-		_, _ = s.call(ctx, "thread/name/set", map[string]any{"threadId": s.codexThreadID, "name": spec.Title})
+		s.pipelineInitialTitle(spec.Title)
 	}
 	s.emit(runtime.Event{
 		Kind:         runtime.EventNativeSession,
@@ -546,6 +546,9 @@ type session struct {
 	emitMu       sync.RWMutex
 	eventsClosed bool
 
+	titleMu       sync.Mutex
+	initTitleDone chan struct{}
+
 	mu              sync.Mutex
 	pending         map[int64]chan rpcRes
 	sessionCtx      context.Context
@@ -588,9 +591,53 @@ func (s *session) PendingWakeup() bool {
 	return inTurn
 }
 
+func (s *session) pipelineInitialTitle(title string) {
+	id := s.nextID.Add(1)
+	ch := make(chan rpcRes, 1)
+	done := make(chan struct{})
+	s.mu.Lock()
+	s.pending[id] = ch
+	s.mu.Unlock()
+	if err := s.writeJSON(map[string]any{
+		"id":     id,
+		"method": "thread/name/set",
+		"params": map[string]any{"threadId": s.codexThreadID, "name": title},
+	}); err != nil {
+		s.mu.Lock()
+		delete(s.pending, id)
+		s.mu.Unlock()
+		close(done)
+		s.initTitleDone = done
+		return
+	}
+	s.initTitleDone = done
+	go func() {
+		defer close(done)
+		select {
+		case <-ch:
+		case <-s.sessionCtx.Done():
+			s.mu.Lock()
+			delete(s.pending, id)
+			s.mu.Unlock()
+		case <-s.proc.Done():
+		}
+	}()
+}
+
 func (s *session) SetTitle(ctx context.Context, title string) error {
 	if s.codexThreadID == "" || title == "" {
 		return nil
+	}
+	s.titleMu.Lock()
+	defer s.titleMu.Unlock()
+	if s.initTitleDone != nil {
+		select {
+		case <-s.initTitleDone:
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-s.proc.Done():
+			return fmt.Errorf("codex exited: %v", s.proc.Err())
+		}
 	}
 	_, err := s.call(ctx, "thread/name/set", map[string]any{"threadId": s.codexThreadID, "name": title})
 	return err

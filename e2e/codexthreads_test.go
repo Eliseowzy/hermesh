@@ -27,12 +27,13 @@ func TestCodexThreads(t *testing.T) {
 	}
 	dir := t.TempDir()
 	threads := filepath.Join(dir, "threads")
+	probes := filepath.Join(dir, "probes")
 	os.Mkdir(threads, 0o755)
 	codex := filepath.Join(dir, "codex")
 	os.WriteFile(codex, []byte(`#!/bin/sh
 case "$1" in
---version) echo "codex-cli 0.167.0";;
-login) echo "Logged in using ChatGPT";;
+--version) echo "$1" >> `+probes+`; echo "codex-cli 0.167.0";;
+login) echo "$1" >> `+probes+`; echo "Logged in using ChatGPT";;
 *) FAKE_CODEX_THREADS=`+threads+` exec `+filepath.Join(binaries(t), "fakecodex")+` "$@";;
 esac
 `), 0o755)
@@ -40,10 +41,15 @@ esac
 	calls := func() string { b, _ := os.ReadFile(filepath.Join(threads, "calls")); return string(b) }
 	name := func(ref string) string { b, _ := os.ReadFile(filepath.Join(threads, ref+".name")); return string(b) }
 	archived := func(ref string) bool { _, err := os.Stat(filepath.Join(threads, ref+".archived")); return err == nil }
+	probeCalls := func() string { b, _ := os.ReadFile(probes); return string(b) }
 
+	probesBeforeStart := probeCalls()
 	s, r := w.startSession(60*time.Second, "--agent", "codex", "--wait", "--prompt", "PR 1251 review: Feishu QR sign-in\nRead the diff and list what breaks.")
 	if r.code != 0 || s.Status != "idle" || s.Ref == "" {
 		t.Fatalf("start: %d %s %s", r.code, r.stdout, r.stderr)
+	}
+	if after := probeCalls(); after != probesBeforeStart {
+		t.Fatalf("StartSession spawned redundant codex probe subprocesses:\nbefore:\n%safter:\n%s", probesBeforeStart, after)
 	}
 	ref := s.Ref
 	if got := name(ref); got != "PR 1251 review: Feishu QR sign-in" || s.Title != got {

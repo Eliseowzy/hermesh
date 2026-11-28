@@ -1642,7 +1642,7 @@ func (e *Engine) ListProviders(ctx context.Context, p *Principal, projectID stri
 	if err != nil {
 		return nil, err
 	}
-	var out []*sessionv1.ProviderInstance
+	var allowed []*sessionv1.ProviderInstanceConfig
 	for _, cfg := range cfgs {
 		if !p.allowsAgent(cfg.InstanceId, cfg.Driver, cfg.AcpFlavor) {
 			continue
@@ -1650,7 +1650,23 @@ func (e *Engine) ListProviders(ctx context.Context, p *Principal, projectID stri
 		if cfg.Driver == "her" && p.Actor.GetKind() != sessionv1.ActorKind_ACTOR_KIND_OWNER {
 			continue
 		}
-		out = append(out, e.cat.ResolveInstance(ctx, cfg, workdir, refresh))
+		allowed = append(allowed, cfg)
+	}
+	out := make([]*sessionv1.ProviderInstance, len(allowed))
+	if len(allowed) == 1 {
+		out[0] = e.cat.ResolveInstance(ctx, allowed[0], workdir, refresh)
+	} else if len(allowed) > 1 {
+		sem := make(chan struct{}, 6)
+		var wg sync.WaitGroup
+		for i, cfg := range allowed {
+			i, cfg := i, cfg
+			wg.Go(func() {
+				sem <- struct{}{}
+				defer func() { <-sem }()
+				out[i] = e.cat.ResolveInstance(ctx, cfg, workdir, refresh)
+			})
+		}
+		wg.Wait()
 	}
 	return &sessionv1.ListProvidersResponse{
 		Providers:      out,
@@ -1859,7 +1875,6 @@ func (e *Engine) StartSession(ctx context.Context, p *Principal, req *sessionv1.
 	if err := e.projectAllowsInstance(projectID, instCfg.InstanceId); err != nil {
 		return nil, err
 	}
-	resolvedInst := e.cat.ResolveInstance(ctx, instCfg, ws.Path, false)
 	if sel.InstanceId == "" {
 		sel.InstanceId = instCfg.InstanceId
 	}
@@ -1870,6 +1885,7 @@ func (e *Engine) StartSession(ctx context.Context, p *Principal, req *sessionv1.
 			return nil, sErr
 		}
 	} else if sel.Model == "" {
+		resolvedInst := e.cat.ResolveInstance(ctx, instCfg, ws.Path, false)
 		def := catalog.DefaultSelection(resolvedInst)
 		sel.Model = def.Model
 		if len(sel.Options) == 0 {

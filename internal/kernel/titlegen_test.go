@@ -495,3 +495,139 @@ func TestPrimaryHerGeneratorPriorityCurrentCLIFallbackAndTimeoutRecovery(t *test
 		t.Fatalf("expected 0 calls to unrelated CLI driver, got %d", otherCalls.Load())
 	}
 }
+
+func TestTitleGenDeicticImageAttachmentAndExploratoryTurn2Refine(t *testing.T) {
+	var (
+		mu             sync.Mutex
+		capturedReqs   []runtime.TitleGenRequest
+		refineCallCnt  atomic.Int32
+		initialCallCnt atomic.Int32
+	)
+	drv := scripted.NewDriver()
+	drv.EnableTitleGen = true
+	drv.TitleFunc = func(_ context.Context, req runtime.TitleGenRequest) (runtime.TitleGenResult, error) {
+		mu.Lock()
+		capturedReqs = append(capturedReqs, req)
+		mu.Unlock()
+		if strings.Contains(req.Prompt, "Mode: initial") {
+			initialCallCnt.Add(1)
+			if len(req.Images) > 0 {
+				return runtime.TitleGenResult{Title: "桌面端账户卡两行改单行", Provisional: false}, nil
+			}
+			return runtime.TitleGenResult{Title: "思考中会话能否接收思维链输出", Provisional: false}, nil
+		}
+		refineCallCnt.Add(1)
+		return runtime.TitleGenResult{Title: "桌面iOS思考中可折叠思维链", Provisional: false}, nil
+	}
+
+	repo := initTestRepo(t)
+	eng, err := kernel.Open(kernel.Config{
+		DataDir:         t.TempDir(),
+		Drivers:         map[string]runtime.Driver{"scripted": drv},
+		IncludeScripted: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer eng.Close()
+	if err := eng.SyncWorkspace("demo", repo, "main", identityv1.Workspace_WORKSPACE_IN_PLACE, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	owner := kernel.OwnerPrincipal("owner", "Owner")
+
+	// 1. Deictic screenshot prompt >28 runes MUST include the attached image in Pass 1!
+	pngData := []byte("\x89PNG\r\n\x1a\nfake-account-card")
+	att, err := eng.Store().PutBlob("account.png", "image/png", pngData)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sImg, err := eng.StartSession(context.Background(), owner, &sessionv1.StartSessionRequest{
+		CommandId:      "cmd_deictic_img",
+		ProjectId:      "demo",
+		ModelSelection: &sessionv1.ModelSelection{InstanceId: "scripted"},
+		InitialPrompt:  "say 优化一下这个区域样式，完全没必要两行，就一行，简约就行，你觉得呢？",
+		Attachments:    []*sessionv1.AttachmentRef{att},
+		Locale:         "zh-CN",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotImg := waitForSessionPred(t, eng, owner, sImg.Session.SessionId, func(s *sessionv1.Session) bool {
+		return s.Status == sessionv1.SessionStatus_SESSION_STATUS_IDLE && !s.TitleGenerating && s.Title == "桌面端账户卡两行改单行"
+	})
+	if gotImg.TitleState != sessionv1.TitleState_TITLE_STATE_FINAL {
+		t.Fatalf("expected FINAL state for image-assisted title, got %+v", gotImg)
+	}
+
+	// 2. Exploratory Turn 1 followed by substantive Turn 2 refines once on Turn 2,
+	// ignores Turn 3 commit chatter, and filters chatter out of RegenerateTitle!
+	sExp, err := eng.StartSession(context.Background(), owner, &sessionv1.StartSessionRequest{
+		CommandId:      "cmd_exp_t1",
+		ProjectId:      "demo",
+		ModelSelection: &sessionv1.ModelSelection{InstanceId: "scripted"},
+		InitialPrompt:  "say 现在会话在思考中状态时，可以收到思考输出的思维链内容吗？",
+		Locale:         "zh-CN",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitForSessionPred(t, eng, owner, sExp.Session.SessionId, func(s *sessionv1.Session) bool {
+		return s.Status == sessionv1.SessionStatus_SESSION_STATUS_IDLE && !s.TitleGenerating && s.Title == "思考中会话能否接收思维链输出"
+	})
+	if refineCallCnt.Load() != 0 {
+		t.Fatalf("expected 0 refine calls after non-provisional Turn 1, got %d", refineCallCnt.Load())
+	}
+
+	_, err = eng.DispatchMessage(context.Background(), owner, &sessionv1.DispatchMessageRequest{
+		CommandId: "cmd_exp_t2",
+		SessionId: sExp.Session.SessionId,
+		Text:      "say 把 FinxWork 的思维链展示抄到桌面和 iOS 端，结束就消失",
+		Locale:    "zh-CN",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotRefined := waitForSessionPred(t, eng, owner, sExp.Session.SessionId, func(s *sessionv1.Session) bool {
+		return s.Status == sessionv1.SessionStatus_SESSION_STATUS_IDLE && !s.TitleGenerating && s.Title == "桌面iOS思考中可折叠思维链"
+	})
+	if gotRefined.TitleState != sessionv1.TitleState_TITLE_STATE_FINAL || refineCallCnt.Load() != 1 {
+		t.Fatalf("expected one-shot Turn 2 refine, state=%+v refineCalls=%d", gotRefined, refineCallCnt.Load())
+	}
+
+	// Turn 3 workflow chatter MUST NOT trigger another refine.
+	_, err = eng.DispatchMessage(context.Background(), owner, &sessionv1.DispatchMessageRequest{
+		CommandId: "cmd_exp_t3_chatter",
+		SessionId: sExp.Session.SessionId,
+		Text:      "say 把代码提交推送，合并到远程主干。",
+		Locale:    "zh-CN",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitForSessionPred(t, eng, owner, sExp.Session.SessionId, func(s *sessionv1.Session) bool {
+		return s.Status == sessionv1.SessionStatus_SESSION_STATUS_IDLE && !s.TitleGenerating
+	})
+	if refineCallCnt.Load() != 1 {
+		t.Fatalf("expected Turn 3 chatter not to trigger refine, got %d", refineCallCnt.Load())
+	}
+
+	// RegenerateTitle must drop the Turn 3 commit chatter and retain substantive Turn 2.
+	_, err = eng.UpdateSession(context.Background(), owner, &sessionv1.UpdateSessionRequest{
+		CommandId:       "cmd_exp_regen",
+		SessionId:       sExp.Session.SessionId,
+		RegenerateTitle: true,
+		Locale:          "zh-CN",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitForSessionPred(t, eng, owner, sExp.Session.SessionId, func(s *sessionv1.Session) bool {
+		return !s.TitleGenerating && refineCallCnt.Load() == 2
+	})
+	mu.Lock()
+	lastReq := capturedReqs[len(capturedReqs)-1]
+	mu.Unlock()
+	if !strings.Contains(lastReq.Prompt, "USER (later): say 把 FinxWork") || strings.Contains(lastReq.Prompt, "USER (later): say 把代码提交推送") {
+		t.Fatalf("expected regenerate prompt to keep substantive Turn 2 and skip commit chatter:\n%s", lastReq.Prompt)
+	}
+}

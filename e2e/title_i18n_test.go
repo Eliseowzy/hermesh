@@ -112,7 +112,30 @@ func TestInternationalizedSessionTitles(t *testing.T) {
 		t.Fatalf("expected Pass 2 FINAL state, got %+v", s4)
 	}
 
-	// 5. CLI `--regenerate-title --locale en` switches the title into English and persists across restart!
+	// 5. Exploratory Turn 1 followed by substantive Turn 2 automatically refines
+	// the title once using the Turn 2 concrete target (e.g. Q&A -> feature build).
+	expRes, err := w.app.sessions.StartSession(ctx, &sessionv1.StartSessionRequest{
+		ProjectId:     "demo",
+		InitialPrompt: "say 现在思考状态可以收到思维链输出吗？",
+		Locale:        "zh-CN",
+	})
+	if err != nil {
+		t.Fatalf("start exploratory turn 1: %v", err)
+	}
+	waitSettled(expRes.Session.SessionId, "更新项目逻辑")
+	if _, err := w.app.sessions.DispatchMessage(ctx, &sessionv1.DispatchMessageRequest{
+		SessionId: expRes.Session.SessionId,
+		Text:      "say 把 thinking_chain.swift 的三行折叠思维链移植到桌面和 iOS",
+		Locale:    "zh-CN",
+	}); err != nil {
+		t.Fatalf("dispatch exploratory turn 2: %v", err)
+	}
+	sExp := waitSettled(expRes.Session.SessionId, "修复 thinking_chain.swift 问题")
+	if sExp.TitleState != sessionv1.TitleState_TITLE_STATE_FINAL {
+		t.Fatalf("expected Turn 2 refined FINAL state, got %+v", sExp)
+	}
+
+	// 6. CLI `--regenerate-title --locale en` switches the title into English and persists across restart!
 	cfgOut := run(t, nil, 30*time.Second, w.bin+"/hermesh", "session", "config", twoPassRes.Session.SessionId, "--socket", w.sock, "--regenerate-title", "--locale", "en", "-o", "json")
 	if cfgOut.code != 0 {
 		t.Fatalf("cli regenerate-title failed: %+v", cfgOut)
@@ -142,6 +165,7 @@ func TestInternationalizedSessionTitles(t *testing.T) {
 		zhPromptToEN.Session.SessionId: "Fix payment_gateway.go issue",
 		shortRes.Session.SessionId:     "修复登录按钮样式",
 		twoPassRes.Session.SessionId:   "Fix token_refresh.go issue",
+		expRes.Session.SessionId:       "修复 thinking_chain.swift 问题",
 	} {
 		if byID[id] != want {
 			t.Fatalf("after restart, session %s title = %q, want %q", id, byID[id], want)

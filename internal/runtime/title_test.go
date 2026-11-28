@@ -147,7 +147,43 @@ func TestPickSmallModelIDAndNeedsAttachment(t *testing.T) {
 	if !NeedsAttachmentForTitle("") || !NeedsAttachmentForTitle("修一下这个报错") || !NeedsAttachmentForTitle("看看这个截图") || !NeedsAttachmentForTitle("Fix this error") {
 		t.Fatalf("expected vague/empty prompts to require image attachment")
 	}
+	for _, deictic := range []string{
+		"优化一下这个区域样式，完全没必要两行，就一行，简约就行，你觉得呢？",
+		"我刚才在另一台机器更新cli程序，报这个错误，什么原因",
+		"你仔细看现在手机上的这个截图，有些文字显示不完整，还是被折叠起来了",
+		"这个地方既然只有一个选项，我觉得可以不做下拉选项，点一下切换比较好",
+		"Please inspect this area in the attached screenshot and make it a single line",
+	} {
+		if !NeedsAttachmentForTitle(deictic) {
+			t.Fatalf("expected deictic screenshot prompt to include attachment: %q", deictic)
+		}
+	}
 	if NeedsAttachmentForTitle("如果现在进行中有很多个会话，你是怎么控制排序的，我现在看到的现象是他们之间经常快速跳动，是因为都在活跃并更新吗？") {
 		t.Fatalf("expected clear descriptive prompt to skip image attachment")
+	}
+}
+
+func TestExploratoryAndWorkflowChatterHelpers(t *testing.T) {
+	if !IsExploratoryTitlePrompt("现在会话在思考中状态时，可以收到思考输出的思维链内容吗。") {
+		t.Fatalf("expected exploratory Chinese question to return true")
+	}
+	if !IsExploratoryTitlePrompt("Does the sidebar cache session titles across reconnects?") {
+		t.Fatalf("expected English question to return true")
+	}
+	if IsExploratoryTitlePrompt("Mac 侧边栏展开时把收起按钮移到最右侧") {
+		t.Fatalf("expected direct directive not to be flagged exploratory")
+	}
+
+	later := []string{
+		"进展如何",
+		"把 FinxWork 的思维链展示抄到桌面和 iOS 端，结束就消失",
+		"好的，继续",
+		"桌面和 iOS 保持一致，折叠最多显示三行",
+		"Approved. Proceed.",
+		"把代码提交推送，合并到远程主干。",
+	}
+	got := SelectSubstantiveLaterPrompts(later)
+	if len(got) != 2 || !strings.Contains(got[0], "FinxWork") || !strings.Contains(got[1], "折叠最多显示三行") {
+		t.Fatalf("SelectSubstantiveLaterPrompts filtered unexpectedly: %#v", got)
 	}
 }

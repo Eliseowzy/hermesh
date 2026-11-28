@@ -119,21 +119,35 @@ func (e *Engine) spawnTitleGen(sessionID string, seq uint64, mode titleGenMode, 
 }
 
 // maybeRefineTitleBeforeTurnEnd aligns Pass 1 / Pass 2 title generation with
-// Turn 1 completion so lock-screen push notices and <session_news> carry the
-// refined title whenever generation finishes within titleNoticeAlignWait.
+// Turn 1 completion (or a one-shot Turn 2 refinement when an exploratory Turn 1
+// question pivots into concrete implementation) so lock-screen push notices and
+// <session_news> carry the refined title whenever generation finishes within
+// titleNoticeAlignWait.
 func (e *Engine) maybeRefineTitleBeforeTurnEnd(sessionID, runID string, cp *sessionv1.Checkpoint, resultText string) {
 	r, err := e.st.Run(runID)
-	if err != nil || r.Ordinal != 1 {
+	if err != nil || (r.Ordinal != 1 && r.Ordinal != 2) {
 		return
 	}
-	// If Pass 1 is still in flight on Turn 1, give it a brief window first.
-	e.waitTitleGen(sessionID, titleNoticeAlignWait)
+	if r.Ordinal == 1 {
+		// If Pass 1 is still in flight on Turn 1, give it a brief window first.
+		e.waitTitleGen(sessionID, titleNoticeAlignWait)
+	}
 
 	sess, err := e.st.Session(sessionID)
-	if err != nil || sess.TitleRenamed || sess.TitleState != sessionv1.TitleState_TITLE_STATE_PROVISIONAL {
+	if err != nil || sess.TitleRenamed || sess.TitleState == sessionv1.TitleState_TITLE_STATE_LOCKED {
 		return
 	}
-	if !e.hasTitleGenerator() {
+	wantRefine := false
+	if r.Ordinal == 1 {
+		wantRefine = sess.TitleState == sessionv1.TitleState_TITLE_STATE_PROVISIONAL
+	} else if r.Ordinal == 2 && sess.GetLineage().GetRelationship() != "fork" && !sess.TitleGenerating {
+		if !runtime.IsWorkflowChatterPrompt(r.Prompt) {
+			if runs, rErr := e.st.Runs(sessionID); rErr == nil && len(runs) >= 2 && runtime.IsExploratoryTitlePrompt(runs[0].Prompt) {
+				wantRefine = true
+			}
+		}
+	}
+	if !wantRefine || !e.hasTitleGenerator() {
 		return
 	}
 
@@ -144,7 +158,14 @@ func (e *Engine) maybeRefineTitleBeforeTurnEnd(sessionID, runID string, cp *sess
 		if err != nil {
 			return err
 		}
-		if sNow.TitleRenamed || sNow.TitleState != sessionv1.TitleState_TITLE_STATE_PROVISIONAL {
+		if sNow.TitleRenamed || sNow.TitleState == sessionv1.TitleState_TITLE_STATE_LOCKED {
+			return nil
+		}
+		if r.Ordinal == 1 {
+			if sNow.TitleState != sessionv1.TitleState_TITLE_STATE_PROVISIONAL {
+				return nil
+			}
+		} else if sNow.TitleGenerating {
 			return nil
 		}
 		sNow.TitleSeq++
@@ -421,6 +442,7 @@ func (e *Engine) buildTitleGenRequest(sessionID string, expectedSeq uint64, mode
 	items, _ := e.st.TurnItems(sessionID)
 	var userMsgs []string
 	var firstAtts []*sessionv1.AttachmentRef
+	var turn1Assistant string
 	var lastAssistant string
 	var itemChangedFiles []string
 
@@ -457,6 +479,9 @@ func (e *Engine) buildTitleGenRequest(sessionID string, expectedSeq uint64, mode
 			}
 		case sessionv1.TurnItemKind_TURN_ITEM_KIND_ASSISTANT_MESSAGE:
 			if t := strings.TrimSpace(it.Text); t != "" {
+				if turn1Assistant == "" {
+					turn1Assistant = t
+				}
 				lastAssistant = t
 			}
 		case sessionv1.TurnItemKind_TURN_ITEM_KIND_FILE_CHANGE:
@@ -467,6 +492,9 @@ func (e *Engine) buildTitleGenRequest(sessionID string, expectedSeq uint64, mode
 	}
 	if snap != nil && strings.TrimSpace(snap.resultText) != "" {
 		lastAssistant = strings.TrimSpace(snap.resultText)
+		if turn1Assistant == "" {
+			turn1Assistant = lastAssistant
+		}
 	}
 	if len(userMsgs) == 0 && len(firstAtts) == 0 {
 		if runs, rErr := e.st.Runs(sessionID); rErr == nil {
@@ -530,15 +558,20 @@ func (e *Engine) buildTitleGenRequest(sessionID string, expectedSeq uint64, mode
 		}
 	}
 
-	var b strings.Builder
-	b.WriteString("Task title for sidebar. JSON only: {\"title\":string,\"provisional\":boolean}\n")
-	fmt.Fprintf(&b, "Target locale: %s\nMode: %s\n", locale, mode)
-	fmt.Fprintf(&b, "Rules: Strictly %s (%s), %s, no quotes/trailing punctuation, keep code/file/CLI identifiers intact; name subject+outcome, skip workflow chatter.", langName, locale, lengthRule)
-	if mode == titleGenModeInitial {
-		b.WriteString(" provisional=true ONLY when subject is unknown (e.g. \"fix this\" + screenshot/URL); else false.\n")
-	} else {
-		b.WriteString(" provisional=false.\n")
+	needImage := mode == titleGenModeInitial && len(firstAtts) > 0 && (len(userMsgs) == 0 || runtime.NeedsAttachmentForTitle(userMsgs[0]))
+	var images []runtime.TurnAttachment
+	if needImage {
+		for _, a := range e.loadTurnAttachments(firstAtts) {
+			if strings.HasPrefix(strings.ToLower(a.MimeType), "image/") {
+				images = append(images, a)
+				break
+			}
+		}
 	}
+	hasImage := len(images) > 0
+
+	var b strings.Builder
+	writeTitlePromptHeader(&b, locale, langName, lengthRule, mode, hasImage)
 	if parentTitle != "" {
 		fmt.Fprintf(&b, "Forked from: %q (reflect new direction; omit \"fork\"/\"分支\").\n", parentTitle)
 	}
@@ -559,26 +592,31 @@ func (e *Engine) buildTitleGenRequest(sessionID string, expectedSeq uint64, mode
 	if mode == titleGenModeInitial {
 		msg := ""
 		if len(userMsgs) > 0 {
-			msg = runtime.SliceHeadTail(userMsgs[0], 360)
+			msg = runtime.SliceHeadTail(userMsgs[0], 700)
 		}
 		b.WriteString("\nUser message:\n" + msg + "\n")
 	} else {
 		b.WriteString("\nConversation:\n")
 		if len(userMsgs) > 0 {
 			b.WriteString("USER (initial): " + runtime.SliceHeadTail(userMsgs[0], 300) + "\n")
-			start := max(1, len(userMsgs)-2)
-			for i := start; i < len(userMsgs); i++ {
-				b.WriteString("USER (later): " + runtime.SliceHeadTail(userMsgs[i], 200) + "\n")
+			for _, lp := range runtime.SelectSubstantiveLaterPrompts(userMsgs[1:]) {
+				b.WriteString("USER (later): " + runtime.SliceHeadTail(lp, 240) + "\n")
 			}
 		}
-		if lastAssistant != "" {
-			b.WriteString("ASSISTANT (latest): " + runtime.SliceHeadTail(lastAssistant, 240) + "\n")
+		if turn1Assistant != "" {
+			b.WriteString("ASSISTANT (turn1): " + runtime.SliceHeadTail(turn1Assistant, 260) + "\n")
+		}
+		if lastAssistant != "" && lastAssistant != turn1Assistant {
+			b.WriteString("ASSISTANT (latest): " + runtime.SliceHeadTail(lastAssistant, 260) + "\n")
 		}
 	}
 
-	needImage := mode == titleGenModeInitial && len(firstAtts) > 0 && (len(userMsgs) == 0 || runtime.NeedsAttachmentForTitle(userMsgs[0]))
-	if len(firstAtts) > 0 && (len(userMsgs) == 0 || needImage) {
-		b.WriteString("\nAttachments:\n")
+	if len(firstAtts) > 0 && mode == titleGenModeInitial {
+		if hasImage {
+			b.WriteString("\nAttachments:\n")
+		} else {
+			b.WriteString("\nAttachments (image omitted):\n")
+		}
 		for i, a := range firstAtts {
 			if i >= 2 {
 				break
@@ -587,18 +625,48 @@ func (e *Engine) buildTitleGenRequest(sessionID string, expectedSeq uint64, mode
 		}
 	}
 
-	var images []runtime.TurnAttachment
-	if needImage {
-		for _, a := range e.loadTurnAttachments(firstAtts) {
-			if strings.HasPrefix(strings.ToLower(a.MimeType), "image/") {
-				images = append(images, a)
-				break
-			}
-		}
-	}
-
 	return runtime.TitleGenRequest{
 		Prompt: b.String(),
 		Images: images,
 	}, proto.Clone(sess).(*sessionv1.Session), true
+}
+
+func writeTitlePromptHeader(b *strings.Builder, locale, langName, lengthRule string, mode titleGenMode, hasImage bool) {
+	if locale == "zh-CN" || locale == "zh-TW" {
+		b.WriteString("为桌面侧边栏与手机端会话列表生成一条单行会话标题，让用户几周后扫一眼就能认出在哪个端、动了什么具体对象、做了什么改动或解决什么现象。仅返回 JSON：{\"title\":string,\"provisional\":boolean}\n")
+		fmt.Fprintf(b, "Target locale: %s\nMode: %s\n", locale, mode)
+		fmt.Fprintf(b, "规则：\n1. 语言与长度：严格使用 %s (%s)，%s；单句凝练，禁用逗号/冒号分两句，无引号、无句末标点。\n", langName, locale, lengthRule)
+		b.WriteString("2. 三槽饱满+关键词前置：按「端/模块 + 具体页面或对象 + 具体现象或改法」组织，优先保留两个关键记忆点（如“现象+改法”），避免干巴巴的 7-9 字缩写。\n")
+		b.WriteString("3. 忠实保留锚点、严禁脑补：输入或附图明确出现端名（Mac/iPhone/Duo/iOS/Her/CLI/Linux）、具体控件、代码标识符或错误码时务必保留；未提及端名或组件名时绝不猜测。\n")
+		b.WriteString("4. 语境纠偏：结合编程与 AI Agent 对话语境纠正明显语音同音错字，英文技术词按开发含义意译（勿直译 live→直播）。\n")
+		b.WriteString("5. 跳过流程词（demo/提交/合并/合入 main/补测试），并与 Nearby active titles 保持区分。\n")
+		b.WriteString("好示例：\"Mac 窗口拖拽掉帧卡顿排查\"、\"iOS 设置页暗黑卡片配色修正\"、\"CLI 离线鉴权 401 错因与免登\"、\"WebSocket 弱网重连重复订阅修复\"。\n")
+		if mode == titleGenModeInitial {
+			if hasImage {
+				b.WriteString("6. 结合附图识别具体页面/控件/报错写入标题；仅当首句纯属试探性提问尚未明确改动时设 provisional=true，否则 false。\n")
+			} else {
+				b.WriteString("6. provisional 判断：若首句含指代词且无附图（如“这个区域/这个地方/这个报错”）导致对象不明，或首句仅为试探性发问尚未明确改动，如实保留中性表述并设 provisional=true；否则 false。\n")
+			}
+		} else {
+			b.WriteString("6. 精修模式：provisional=false。以对话中实际推进或落地的核心功能/修复命名，严禁带入合入/测试等流程词；Touched files 仅作辅助佐证，若与对话主题不符则以对话为准。\n")
+		}
+		return
+	}
+
+	b.WriteString("Generate a single-line session title for desktop sidebar and mobile list so the user instantly recognizes the task weeks later (where + concrete subject + specific symptom/change). Return JSON only: {\"title\":string,\"provisional\":boolean}\n")
+	fmt.Fprintf(b, "Target locale: %s\nMode: %s\n", locale, mode)
+	fmt.Fprintf(b, "Rules:\n1. Language & length: Strictly %s (%s), %s. Single cohesive phrase, no colons, no quotes, no trailing punctuation.\n", langName, locale, lengthRule)
+	b.WriteString("2. Front-load concrete anchors: [Platform/Scope if mentioned] + [Specific UI/Feature/Error] + [Concrete change or symptom]. Avoid generic verb openings (Optimize/Fix/Check/Investigate/Review/Update/Improve) and vague filler tails (style/UI/UX/layout/logic/issue/behavior).\n")
+	b.WriteString("3. Faithful anchors, zero hallucination: keep platform names (Mac/iPhone/Duo/iOS/Her/CLI/Linux), code/file/CLI identifiers, and error codes when present; NEVER invent a platform or UI component not in the input or image.\n")
+	b.WriteString("4. Correct obvious speech-to-text homophone typos in coding/AI-agent context; skip workflow chatter (demo, commit, merge to main, run tests) and differentiate from Nearby active titles.\n")
+	b.WriteString("Good examples: \"Mac window drag frame drop investigation\", \"iOS settings dark card contrast adjustment\", \"CLI offline auth 401 and guest update\", \"WebSocket reconnect duplicate sub bug\".\n")
+	if mode == titleGenModeInitial {
+		if hasImage {
+			b.WriteString("5. Read the attached image to name the exact UI/error; set provisional=true ONLY if the prompt is purely exploratory with no clear change yet, else false.\n")
+		} else {
+			b.WriteString("5. Set provisional=true when the prompt relies on an unseen attachment/deictic reference (e.g. \"this area/error\" + screenshot) OR is purely exploratory with no clear change yet; else false.\n")
+		}
+	} else {
+		b.WriteString("5. Refine mode: provisional=false. Name the actual feature/fix landed across the conversation (omit commit/merge/test/demo chatter); treat Touched files as a secondary hint only and prioritize Conversation if unrelated.\n")
+	}
 }

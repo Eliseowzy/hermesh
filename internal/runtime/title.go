@@ -105,23 +105,23 @@ func LocalePromptSpec(locale string) (langName string, lengthRule string) {
 	loc := NormalizeLocale(locale)
 	switch loc {
 	case "zh-CN":
-		return "Simplified Chinese (简体中文)", "6-16 Chinese characters (紧凑动宾或名词短语，禁用“关于/进行/问题/帮忙/请”等冗余词)"
+		return "Simplified Chinese (简体中文)", "13-17 个汉字宽度（中英混排 ≤ 21 字符，端/对象前置，写出具体现象或改法，禁用“优化/修复/排查/查看/梳理/分析/调整/统一/精简”等泛动词开头及空泛“样式/效果/体验/布局/逻辑/问题/原因/方案”尾词）"
 	case "zh-TW":
-		return "Traditional Chinese (繁體中文)", "6-16 Chinese characters (緊湊動賓或名詞短語，禁用冗餘套話)"
+		return "Traditional Chinese (繁體中文)", "13-17 個漢字寬度（中英混排 ≤ 21 字元，端/對象前置，寫出具體現象或改法，禁用泛動詞開頭及空泛尾詞）"
 	case "ja":
-		return "Japanese (日本語)", "8-20 characters (簡潔な体言止めまたは動詞句)"
+		return "Japanese (日本語)", "12-22 characters (プラットフォーム・対象を前置し、具体的な変更や現象を明記)"
 	case "ko":
-		return "Korean (한국어)", "2-5 words, at most 18 characters (간결한 명사구)"
+		return "Korean (한국어)", "3-6 words, 14-24 characters (플랫폼·대상 우선, 구체적 변경/증상 명시)"
 	case "fr":
-		return "French (français)", "3-7 words, fewer than 42 characters"
+		return "French (français)", "5-8 words, 28-46 characters (front-load platform/subject + concrete change)"
 	case "de":
-		return "German (Deutsch)", "3-6 words, fewer than 42 characters"
+		return "German (Deutsch)", "4-7 words, 28-46 characters (front-load platform/subject + concrete change)"
 	case "es":
-		return "Spanish (español)", "3-7 words, fewer than 42 characters"
+		return "Spanish (español)", "5-8 words, 28-46 characters (front-load platform/subject + concrete change)"
 	case "en", "":
-		return "English", "3-7 words, fewer than 38 characters"
+		return "English", "5-8 words, 28-44 characters (hard max 46 chars, sentence case, front-load platform/subject + concrete change)"
 	default:
-		return fmt.Sprintf("the language of locale %q", loc), "3-7 words, fewer than 40 characters"
+		return fmt.Sprintf("the language of locale %q", loc), "5-8 words, 28-46 characters (front-load platform/subject + concrete change)"
 	}
 }
 
@@ -365,11 +365,34 @@ func canShortCircuitTitle(seed, rawPrompt string, attachments []*sessionv1.Attac
 	}
 }
 
+var (
+	attachmentDeicticZH = []string{
+		"截图", "如图", "图里", "图中", "图片", "第一张", "第二张", "前两张", "前面两张", "右图", "左图",
+		"这个区域", "这个地方", "这个位置", "这个报错", "报这个错", "这个错误", "这个页面", "这两个",
+		"这个按钮", "这个选项", "这个卡片", "这个样式", "这个弹窗", "这个图标", "这个条", "这里显示", "这处",
+	}
+	attachmentDeicticEN = []string{
+		"screenshot", "attached", "in the image", "this image", "see image",
+		"this error", "this bug", "this area", "this section", "this button",
+		"this page", "this card", "this dialog", "this popup", "as shown", "look at this",
+	}
+	exploratoryPromptRE = regexp.MustCompile(`(?i)(吗[？?。.]*$|什么原因|什么规则|怎么定义|来源|为什么|能否|是否支持|可以收到|会不会|how does|why is|why does|does it support|what is the rule|can it\b)`)
+	workflowChatterRE   = regexp.MustCompile(`(?i)^(继续|好的|可以|行|同意|确认|没什么问题|进展|提交|推送|合并|approved\b|ok\b|okay\b|done\b|continue\b|push\b|commit\b|merge\b|lgtm\b)`)
+	workflowChatterSub  = []string{
+		"提交推送", "合并到主干", "合并到远程", "推入远程", "推到远程", "推主干",
+		"刚才重启", "刚才硬盘满", "进展怎么样", "进展如何", "合入 main", "合并 main",
+	}
+)
+
 // NeedsAttachmentForTitle reports whether prompt text alone lacks a concrete
-// subject (empty, very short, or deictic screenshot references), so an image
-// attachment should be included in Pass 1 title generation.
+// subject (empty, very short, or deictic/visual screenshot references), so an
+// image attachment should be included in Pass 1 title generation.
 func NeedsAttachmentForTitle(prompt string) bool {
-	seed := compactPromptForSeed(prompt)
+	trimmed := strings.TrimSpace(prompt)
+	if trimmed == "" {
+		return true
+	}
+	seed := compactPromptForSeed(trimmed)
 	if seed == "" {
 		return true
 	}
@@ -377,15 +400,87 @@ func NeedsAttachmentForTitle(prompt string) bool {
 	if runes < 10 || vagueZHRE.MatchString(seed) || vagueENRE.MatchString(seed) {
 		return true
 	}
-	if runes < 28 {
-		low := strings.ToLower(seed)
-		for _, kw := range []string{"截图", "如图", "图里", "图片", "报错", "screenshot", "image", "attached", "this error", "this bug"} {
-			if strings.Contains(low, kw) {
+	// Inspect up to the first 240 runes of the raw prompt (not the 40-rune
+	// truncated seed) so natural spoken prompts like "优化一下这个区域样式..."
+	// or "你仔细看现在手机上的这个截图..." still attach the screenshot.
+	head := SliceHeadTail(trimmed, 240)
+	low := strings.ToLower(head)
+	for _, kw := range attachmentDeicticZH {
+		if strings.Contains(head, kw) {
+			return true
+		}
+	}
+	for _, kw := range attachmentDeicticEN {
+		if strings.Contains(low, kw) {
+			return true
+		}
+	}
+	if runes < 28 && strings.Contains(head, "报错") {
+		return true
+	}
+	return false
+}
+
+// IsExploratoryTitlePrompt reports whether a session's opening message looks
+// like an exploratory question or symptom lookup (which often turns into a
+// concrete implementation on Turn 2).
+func IsExploratoryTitlePrompt(prompt string) bool {
+	trimmed := strings.TrimSpace(prompt)
+	if trimmed == "" {
+		return false
+	}
+	if strings.ContainsAny(trimmed, "？?") {
+		return true
+	}
+	return exploratoryPromptRE.MatchString(trimmed)
+}
+
+// IsWorkflowChatterPrompt reports whether a follow-up message is pure workflow
+// chatter (commit/push/merge/continue/progress check) rather than substantive
+// task direction.
+func IsWorkflowChatterPrompt(prompt string) bool {
+	t := strings.TrimSpace(prompt)
+	if t == "" {
+		return true
+	}
+	runes := utf8.RuneCountInString(t)
+	if runes < 10 {
+		return true
+	}
+	if runes < 36 && workflowChatterRE.MatchString(t) {
+		return true
+	}
+	if runes < 44 {
+		for _, sub := range workflowChatterSub {
+			if strings.Contains(t, sub) {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+// SelectSubstantiveLaterPrompts filters out workflow chatter turns and returns
+// up to 3 representative follow-up user messages (covering mid-session pivots).
+func SelectSubstantiveLaterPrompts(later []string) []string {
+	var subs []string
+	for _, p := range later {
+		t := strings.TrimSpace(p)
+		if t == "" || IsWorkflowChatterPrompt(t) {
+			continue
+		}
+		subs = append(subs, t)
+	}
+	if len(subs) == 0 {
+		if len(later) <= 2 {
+			return later
+		}
+		return later[len(later)-2:]
+	}
+	if len(subs) <= 3 {
+		return subs
+	}
+	return []string{subs[0], subs[len(subs)/2], subs[len(subs)-1]}
 }
 
 // PickLowestEffort chooses the lightest non-thinking / minimal-thinking level

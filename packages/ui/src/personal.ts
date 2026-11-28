@@ -18,7 +18,10 @@ export const personalAgents: PersonalAgentKind[] = [
 
 // Apps that connect over MCP without being offered in the picker, drawn and
 // named the same way: Grok Bot signs in as Cursor.
-const hostedApps: PersonalAgentKind[] = [{ id: "cursor", name: "Cursor", color: "#1c1c1f", logo: "cursor", domains: ["cursor.com"] }];
+const hostedApps: PersonalAgentKind[] = [
+  { id: "cursor", name: "Cursor", color: "#1c1c1f", logo: "cursor", domains: ["cursor.com"] },
+  { id: "xiaodou", name: "小豆", color: "#3d8bff", logo: "xiaodou" },
+];
 
 /**
  * A personal agent kind by the name its grant was given (not 其他). A hosted

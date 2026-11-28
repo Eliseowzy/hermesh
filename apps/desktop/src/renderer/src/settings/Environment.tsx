@@ -88,7 +88,7 @@ export function cleanName(s: string): string {
  * The environment page, or what opens from it: item is "<machine id>[/providers[/<agent>] |
  * /projects | /her | /storage]"; "this" while this Mac is not an environment.
  */
-export function Environment({ item, go }: { item: string; go: (item: string) => void }) {
+export function Environment({ item, go, openGrants }: { item: string; go: (item: string) => void; openGrants?: () => void }) {
   const st = useStore();
   const [id, sub, x] = item.split("/");
   const m = st.machines.find((y) => y.machineId === id);
@@ -96,7 +96,7 @@ export function Environment({ item, go }: { item: string; go: (item: string) => 
   if (sub === "providers" && x === "history") return <ProviderHistory m={m} />;
   if (sub === "providers" && x) return <Provider key={m.machineId + x} m={m} agent={x} />;
   if (sub === "providers") return <Providers m={m} open={(a) => go(`${id}/providers/${a}`)} />;
-  if (sub === "projects") return <Projects m={m} />;
+  if (sub === "projects") return <Projects m={m} openGrants={openGrants} />;
   if (sub === "her") return <EnvHer m={m} go={(s) => go(`${id}/${s}`)} />;
   if (sub === "screen") return <RemoteDesktop m={m} onOpenScreen={(mid) => window.hermesh?.openRemoteDesktop?.(mid)} />;
   if (sub === "storage") return <Storage m={m} />;
@@ -235,7 +235,14 @@ function EnvironmentPage({ m, go }: { m: Machine; go: (sub: string) => void }) {
       <div className="fgroup" role="list" aria-label={m.machineName}>
         <EntryRow icon="code" tone="slate" title={t("env.providers")} off={!live} onClick={() => go("providers")}
           value={!live ? "—" : <>{t("env.available", { count: ready })}{unsigned > 0 && <span className="warn"> · {t("env.notSignedIn", { count: unsigned })}</span>}</>} />
-        <EntryRow icon="folder" tone="sage" title={t("env.projects")} off={!live} value={live ? String(projects) : "—"} onClick={() => go("projects")} />
+        <EntryRow
+          icon="folder"
+          tone="sage"
+          title={t("env.projects")}
+          off={!live}
+          value={!live ? "—" : projects > 0 ? String(projects) : <span className="set-link-val">{t("projects.entryAdd")}</span>}
+          onClick={() => go("projects")}
+        />
         {!st.status?.machineOnly && <EntryRow icon="her" tone="plum" title={t("env.her")} value={m.her?.enabled ? t("env.herOn") : t("env.herOff")} onClick={() => go("her")} />}
         {showScreenRow && <EntryRow icon="display" tone="blue" title={t("env.screen")} off={!live} value={screenValue} onClick={() => go("screen")} />}
         <EntryRow icon="disk" tone="sand" title={t("env.storage")} off={!live} value={storageValue} onClick={() => go("storage")} />

@@ -5,6 +5,7 @@ import { agentName, kindNamed } from "./personal.ts";
 test("a grant named for an app is that app", () => {
   assert.equal(kindNamed("Muse")?.id, "muse");
   assert.equal(kindNamed("Grok Bot")?.id, "grok");
+  assert.equal(kindNamed("小豆")?.logo, "xiaodou");
   assert.equal(kindNamed("其他 Agent"), undefined);
   assert.equal(kindNamed("Jarvis"), undefined);
 });

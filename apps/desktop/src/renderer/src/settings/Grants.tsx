@@ -1,15 +1,17 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import type { Client } from "@hermesh/proto/local";
 import { agoText, dateOf, monthDay, sameDay, updatedDate } from "@hermesh/core";
-import { agentName } from "@hermesh/ui";
+import { AgentTile, agentName } from "@hermesh/ui";
 import { i18n } from "../../../shared/i18n";
 import { local } from "../api";
 import { AgentName, GrantAvatar } from "../components";
+import { Icon } from "../icons";
 import { hostOf } from "../sheets/Pairing";
 import { machineName } from "../Sidebar";
 import { useNow, useStore, type Store } from "../store";
-import { GoRow, More, Row } from "./common";
+import { GoRow, More, Row, useDismiss } from "./common";
 import { LookSheet } from "./LookSheet";
 import { Wakes } from "./Wakes";
 
@@ -19,17 +21,31 @@ function daysLeft(c: Client, now: Date): number {
   return d ? Math.max(0, Math.ceil((d.getTime() - now.getTime()) / 86_400_000)) : 0;
 }
 
-/** "30 days left", or, in the last week, "Expires in 4 days" in orange; Her's grant is whole and has no end (docs/her-mesh.md §3.6). */
-function Left({ c, now }: { c: Client; now: Date }) {
+/** "30 days left", or, in the last week, "Expires in 4 days" in a soft orange pill; Her's grant has no end (docs/her-mesh.md §3.6). */
+function Left({ c, now, plain }: { c: Client; now: Date; plain?: boolean }) {
   const { t } = useTranslation("settings");
   if (c.herMachineId) return <span>{t("grants.her")}</span>;
   const days = daysLeft(c, now);
-  return days <= 7 ? <span className="warn">{t("grants.expiresIn", { count: days })}</span> : <span>{t("grants.daysLeft", { count: days })}</span>;
+  if (days <= 7) {
+    return <span className={plain ? "" : "grant-exp-pill"}>{t("grants.expiresIn", { count: days })}</span>;
+  }
+  return <span>{t("grants.daysLeft", { count: days })}</span>;
 }
 
 /** Names as a list ("a, b"). */
 function list(names: string[]): string {
   return names.join(i18n.t("settings:listSeparator"));
+}
+
+/** Short project scope summary for a grant row ("全部项目", "仅 hermesh", "2 个项目"). */
+function scopeShort(t: TFunction<"settings">, c: Client): string {
+  if (c.herMachineId) return "";
+  const raw = c.spec?.projectIds ?? [];
+  if (raw.includes("*")) return t("grants.scopeAll");
+  const ps = raw.filter(Boolean);
+  if (ps.length === 1) return t("grants.scopeOne", { name: ps[0] });
+  if (ps.length > 1) return t("grants.scopeCount", { count: ps.length });
+  return "";
 }
 
 /**
@@ -48,6 +64,51 @@ function usedText(st: Store, c: Client, now: Date): string {
   return names.length ? i18n.t("settings:grants.usedBy", { names: list(names), ago }) : i18n.t("settings:grants.usedAgo", { ago });
 }
 
+/** The ? button in the Access title bar: a personal-assistant flow badge and three short points. */
+export function GrantsHelp() {
+  const { t } = useTranslation("settings");
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLSpanElement>(null);
+  useDismiss(open, wrap, () => setOpen(false));
+  return (
+    <span className="proj-help-wrap no-drag" ref={wrap}>
+      <button
+        type="button"
+        className={`proj-qbtn ${open ? "on" : ""}`}
+        aria-label={t("grants.helpLabel")}
+        aria-expanded={open}
+        title={t("grants.helpLabel")}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <Icon name="q" />
+      </button>
+      {open && (
+        <div className="proj-pop p-help grant-help-pop" role="dialog" aria-label={t("grants.helpLabel")}>
+          <div className="proj-help-mock" aria-hidden="true">
+            <span className="grant-ftag">{t("grants.helpFrom")}</span>
+            <span>⟶</span>
+            <span className="grant-ftag">{t("grants.helpTo")}</span>
+          </div>
+          <div className="proj-plist">
+            <div>
+              <b>{t("grants.helpLocalTitle")}</b>
+              <span>{t("grants.helpLocalDesc")}</span>
+            </div>
+            <div>
+              <b>{t("grants.helpScopeTitle")}</b>
+              <span>{t("grants.helpScopeDesc")}</span>
+            </div>
+            <div>
+              <b>{t("grants.helpRevokeTitle")}</b>
+              <span>{t("grants.helpRevokeDesc")}</span>
+            </div>
+          </div>
+        </div>
+      )}
+    </span>
+  );
+}
+
 /** Access: the grants, each opening what it may use and changing or ending it. */
 export function Grants({ open, select }: { open: string; select: (id: string) => void }) {
   const { t } = useTranslation("settings");
@@ -57,27 +118,47 @@ export function Grants({ open, select }: { open: string; select: (id: string) =>
   const c = clients.find((x) => x.grantId === open);
   const connect = () => st.set({ sheet: { kind: "newGrant" } });
   if (c) return <GrantDetail c={c} />;
+
+  if (clients.length === 0) {
+    return (
+      <div className="form">
+        <div className="grant-empty" data-testid="grants-empty">
+          <div className="grant-cluster" aria-hidden="true">
+            <span><AgentTile agent="grokbot" size={34} /></span>
+            <span><AgentTile agent="muse" size={34} /></span>
+            <span><AgentTile agent="xiaodou" size={34} /></span>
+          </div>
+          <b>{t("grants.emptyTitle")}</b>
+          <span className="grant-empty-sub">{t("grants.emptySub")}</span>
+          <button className="btn primary" onClick={connect}>{t("grants.connect")}</button>
+          <span className="grant-empty-foot">{t("grants.emptyFoot")}</span>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="form">
-      {clients.length > 0 ? (
-        <div className="fgroup" role="list" aria-label={t("pages.grants")}>
-          {clients.map((x) => (
-            <GoRow key={x.grantId} icon={<GrantAvatar c={x} size="md" />} title={agentName(x.label)} sub={usedText(st, x, now)} onClick={() => select(x.grantId)}>
+      <div className="fgroup" role="list" aria-label={t("pages.grants")}>
+        {clients.map((x) => {
+          const scope = scopeShort(t, x);
+          const used = usedText(st, x, now);
+          return (
+            <GoRow key={x.grantId} icon={<GrantAvatar c={x} size="md" />} title={agentName(x.label)} sub={scope ? `${scope} · ${used}` : used} onClick={() => select(x.grantId)}>
               <span className="fv-side">
                 <Left c={x} now={now} />
               </span>
             </GoRow>
-          ))}
-        </div>
-      ) : (
-        <div className="fgroup">
-          <div className="frow muted">{t("grants.none")}</div>
-        </div>
-      )}
-      <div className="set-acts">
-        <button className="btn" onClick={connect}>{t("grants.connect")}</button>
+          );
+        })}
       </div>
-      <p className="set-note">{t("grants.note")}</p>
+      <div className="grant-foot-bar">
+        <span>{t("grants.listHint")}</span>
+        <button className="btn" onClick={connect}>
+          <Icon name="plus" />
+          {t("grants.connect")}
+        </button>
+      </div>
     </div>
   );
 }
@@ -94,6 +175,7 @@ function GrantDetail({ c }: { c: Client }) {
   const projects = (c.spec?.projectIds ?? []).filter((p) => p !== "*");
   const machines = (c.spec?.machineIds ?? []).filter((m) => m !== "*");
   const name = agentName(c.label);
+  const warn = !c.herMachineId && daysLeft(c, now) <= 7;
   const [editing, setEditing] = useState(false);
   const scope = (renew: boolean) => st.set({ sheet: { kind: "scope", clientId: c.clientId, renew } });
   const rename = () => setEditing(true);
@@ -113,20 +195,27 @@ function GrantDetail({ c }: { c: Client }) {
     });
   return (
     <div className="form">
-      <div className="dhero">
-        <button className="dhero-av" aria-label={t("grants.renameTitle")} onClick={rename}>
+      <div className="set-hero dhero">
+        <button className="dhero-av" aria-label={t("grants.renameTitle")} title={t("grants.renameTitle")} onClick={rename}>
           <GrantAvatar c={c} size="xl" />
         </button>
-        <div>
-          <b>{name}</b>
-          <span>
-            {!c.herMachineId && <>{t("grants.validUntil", { date: expires ? monthDay(expires) : "—" })} · </>}
-            <Left c={c} now={now} />
-          </span>
-        </div>
+        <b>{name}</b>
+        {!c.herMachineId && <span className="sub">{t("grants.validUntil", { date: expires ? monthDay(expires) : "—" })}</span>}
+        <span className={`set-pill ${warn ? "warn" : "on"}`}>
+          <i />
+          <Left c={c} now={now} plain />
+        </span>
       </div>
       <div>
-        <div className="fhead">{t("grants.canUse")}</div>
+        <div className="grant-sec-h">
+          <div className="fhead">{t("grants.canUse")}</div>
+          {/* Her's grant has no scope or expiry to change (UpdateClient refuses it). */}
+          {!c.herMachineId && (
+            <button type="button" className="link" onClick={() => scope(false)}>
+              {t("grants.changeScope")}
+            </button>
+          )}
+        </div>
         <div className="fgroup">
           <Row k={t("grants.projects")}>{projects.length ? list(projects) : t("grants.allProjectsLater")}</Row>
           <Row k={t("grants.machines")}>{machines.length ? list(machines.map((id) => machineName(st, id))) : t("grants.allMachinesLater")}</Row>
@@ -135,11 +224,14 @@ function GrantDetail({ c }: { c: Client }) {
         </div>
       </div>
       <div className="set-acts">
+        <button className="btn danger" onClick={revoke}>{t("grants.disconnect")}</button>
+        <span className="push" />
         <button className="btn" onClick={rename}>{t("grants.rename")}</button>
-        {/* Her's grant has no scope or expiry to change (UpdateClient refuses it). */}
-        {!c.herMachineId && <button className="btn" onClick={() => scope(false)}>{t("grants.changeScope")}</button>}
-        {!c.herMachineId && <button className="btn" onClick={() => scope(true)}>{t("grants.renew")}</button>}
-        <button className="btn danger push" onClick={revoke}>{t("grants.disconnect")}</button>
+        {!c.herMachineId && (
+          <button className={`btn ${warn ? "primary" : ""}`} onClick={() => scope(true)}>
+            {t("grants.renew")}
+          </button>
+        )}
       </div>
       <Wakes c={c} />
       {editing && <LookSheet c={c} st={st} close={() => setEditing(false)} />}

@@ -1,0 +1,604 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>项目设置 · 极简引导 Demo</title>
+<style>
+:root{
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",system-ui,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,monospace;
+}
+[data-theme=light]{
+  --page:#eceef2;--page-fg:#1c1d22;--page-fg2:#666975;--page-bd:rgba(0,0,0,.08);
+  --win:#ffffff;--side:#ecebef;--grp:#f5f5f7;--grp-bd:rgba(0,0,0,.06);
+  --l1:rgba(0,0,0,.86);--l2:rgba(0,0,0,.52);--l3:rgba(0,0,0,.34);--l4:rgba(0,0,0,.14);
+  --sep:rgba(0,0,0,.075);--fill:rgba(0,0,0,.038);--fill2:rgba(0,0,0,.07);
+  --side-sel:rgba(0,0,0,.085);
+  --accent:#3d5bff;--accent-t:#2d4ae6;--accent-bg:rgba(61,91,255,.09);--accent-bd:rgba(61,91,255,.22);
+  --green:#17924f;--orange:#c46a0a;--orange-bg:rgba(230,126,10,.10);
+  --btn:#fff;--btn-sh:0 0 0 .5px rgba(0,0,0,.15),0 1px 1px rgba(0,0,0,.05);
+  --sel-row:rgba(61,91,255,.11);
+  --pop-bg:rgba(255,255,255,.97);--pop-bd:rgba(0,0,0,.11);
+  --pop-sh:0 0 0 .5px rgba(0,0,0,.08),0 14px 36px rgba(15,23,42,.15),0 3px 10px rgba(15,23,42,.06);
+  --scrim:rgba(15,20,35,.18);
+  --shadow-win:0 0 0 .5px rgba(0,0,0,.16),0 22px 64px rgba(10,20,50,.18),0 6px 18px rgba(10,20,50,.08);
+  --t-blue:#647aa6;--t-slate:#788290;--t-sage:#6c8b78;--t-sand:#9e896e;--t-plum:#867294;
+}
+[data-theme=dark]{
+  --page:#0f1116;--page-fg:#ececf1;--page-fg2:#9497a4;--page-bd:rgba(255,255,255,.08);
+  --win:#1e1e22;--side:#252529;--grp:#2a2a2e;--grp-bd:rgba(255,255,255,.055);
+  --l1:rgba(255,255,255,.88);--l2:rgba(255,255,255,.54);--l3:rgba(255,255,255,.34);--l4:rgba(255,255,255,.15);
+  --sep:rgba(255,255,255,.08);--fill:rgba(255,255,255,.045);--fill2:rgba(255,255,255,.085);
+  --side-sel:rgba(255,255,255,.10);
+  --accent:#526dff;--accent-t:#96a8ff;--accent-bg:rgba(82,109,255,.16);--accent-bd:rgba(115,138,255,.30);
+  --green:#3fcf86;--orange:#f0a64a;--orange-bg:rgba(255,171,61,.13);
+  --btn:rgba(255,255,255,.12);--btn-sh:0 0 0 .5px rgba(255,255,255,.08);
+  --sel-row:rgba(82,109,255,.24);
+  --pop-bg:rgba(38,39,45,.98);--pop-bd:rgba(255,255,255,.13);
+  --pop-sh:0 0 0 .5px rgba(255,255,255,.10),0 16px 40px rgba(0,0,0,.52);
+  --scrim:rgba(0,0,0,.42);
+  --shadow-win:0 0 0 .5px rgba(255,255,255,.13),0 22px 64px rgba(0,0,0,.58);
+  --t-blue:#556585;--t-slate:#5c6470;--t-sage:#587061;--t-sand:#7d6d58;--t-plum:#6d5c78;
+}
+
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--page);color:var(--page-fg);font:13px/1.46 var(--font);-webkit-font-smoothing:antialiased;padding-bottom:72px}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+button:disabled{cursor:default}
+svg{display:block;flex:none}
+p,h1,h2,ul{margin:0;padding:0}
+code{font-family:var(--mono);font-size:11.5px}
+
+/* Demo Bar */
+.top{max-width:880px;margin:0 auto;padding:22px 0 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.scenes{display:inline-flex;background:var(--fill2);padding:3px;border-radius:9px;gap:2px}
+.sbtn{height:26px;padding:0 11px;border-radius:6px;font-size:12px;color:var(--page-fg2)}
+.sbtn:hover{color:var(--page-fg)}
+.sbtn.on{background:var(--win);color:var(--page-fg);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.seg{display:inline-flex;background:var(--fill2);border-radius:999px;padding:2px}
+.seg button{height:24px;padding:0 11px;border-radius:999px;font-size:12px;color:var(--page-fg2)}
+.seg button.on{background:var(--win);color:var(--page-fg);font-weight:500;box-shadow:0 1px 2px rgba(0,0,0,.1)}
+
+.stage{display:flex;justify-content:center;padding:4px 20px}
+
+/* Window */
+.win{width:880px;height:560px;border-radius:12px;overflow:hidden;box-shadow:var(--shadow-win);display:grid;grid-template-columns:208px minmax(0,1fr);background:var(--win);position:relative;color:var(--l1)}
+.side{background:var(--side);border-right:.5px solid var(--sep);display:flex;flex-direction:column}
+.lights{height:44px;display:flex;gap:8px;align-items:center;padding:0 16px}
+.lights i{width:12px;height:12px;border-radius:50%}
+.lights i:nth-child(1){background:#ff5f57}.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+.nav{padding:0 10px;display:flex;flex-direction:column;gap:1px}
+.me{display:flex;gap:10px;align-items:center;padding:8px;border-radius:8px;width:100%;text-align:left;margin-bottom:8px}
+.avatar{width:32px;height:32px;border-radius:50%;background:var(--fill2);color:var(--l2);display:flex;align-items:center;justify-content:center}
+.avatar svg{width:17px;height:17px}
+.me b{display:block;font-size:13px;font-weight:600}.me small{display:block;font-size:11px;color:var(--l2)}
+.ni{display:flex;align-items:center;gap:8px;height:29px;padding:0 8px;border-radius:7px;width:100%;text-align:left;color:var(--l1)}
+.ni:hover{background:var(--fill)}
+.ni.sel{background:var(--side-sel);font-weight:500}
+.ni .nm{flex:1}
+.ni .st{font-size:11px;color:var(--l3)}
+.tile{width:22px;height:22px;border-radius:6px;display:flex;align-items:center;justify-content:center;color:#fff;flex:none}
+.tile svg{width:13.5px;height:13.5px}
+.tile.plain{background:none;color:var(--l2)}.tile.plain svg{width:15.5px;height:15.5px}
+.nav-h{font-size:11px;font-weight:600;color:var(--l3);padding:12px 8px 4px;display:flex;justify-content:space-between}
+
+.main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relative}
+.bar-top{height:44px;flex:none;display:flex;align-items:center;gap:2px;padding:0 16px}
+.nb{width:26px;height:26px;border-radius:6px;color:var(--l2);display:flex;align-items:center;justify-content:center}
+.nb:hover:not(:disabled){background:var(--fill2)}.nb:disabled{opacity:.3}
+.nb svg{width:15px;height:15px}
+.bar-top h2{font-size:13.5px;font-weight:650;margin-left:6px}
+.qbtn{width:18px;height:18px;border-radius:50%;color:var(--l3);display:inline-flex;align-items:center;justify-content:center;margin-left:5px}
+.qbtn:hover,.qbtn.on{color:var(--accent-t);background:var(--accent-bg)}
+.qbtn svg{width:14px;height:14px}
+
+.body{flex:1;overflow-y:auto;padding:8px 28px 120px}
+.pane{display:flex;flex-direction:column;gap:16px;max-width:548px;margin:0 auto}
+
+/* Group & Rows */
+.grp{background:var(--grp);border-radius:10px;border:.5px solid var(--grp-bd)}
+.row{display:flex;align-items:center;gap:10px;min-height:40px;padding:7px 12px;position:relative}
+.row+.row::before{content:"";position:absolute;top:0;left:12px;right:12px;border-top:.5px solid var(--sep)}
+.row.ic+.row.ic::before{left:44px}
+.row .t{flex:1;min-width:0}
+.row .n{font-weight:500;display:flex;align-items:center;gap:6px}
+.row .d{font-size:11.5px;color:var(--l2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .v{color:var(--l2);font-size:12.5px;white-space:nowrap}
+.row.go{width:100%;text-align:left}
+.row.go:hover{background:var(--fill)}
+.chev{width:13px;height:13px;color:var(--l3)}
+.mono{font-family:var(--mono);font-size:11.5px}
+
+.btn{height:24px;padding:0 10px;border-radius:6px;background:var(--btn);box-shadow:var(--btn-sh);display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:500}
+.btn:hover:not(:disabled){filter:brightness(.98)}
+.btn.primary{background:var(--accent);color:#fff;box-shadow:none}
+.link{color:var(--accent-t);font-size:11.5px;display:inline-flex;align-items:center;gap:3px}
+.link:hover{text-decoration:underline}
+
+/* Table */
+.tbl .row.sel{background:var(--sel-row)}
+.tbl .row.sel::before,.tbl .row.sel+.row::before{border-color:transparent}
+.pm{display:flex;align-items:center;border-top:.5px solid var(--sep);height:26px}
+.pm button{width:28px;height:100%;display:flex;align-items:center;justify-content:center;color:var(--l2);border-right:.5px solid var(--sep)}
+.pm button:hover:not(:disabled){background:var(--fill)}.pm button:disabled{opacity:.32}
+.pm svg{width:12px;height:12px}
+.pop-sel{height:22px;border-radius:5px;border:0;box-shadow:var(--btn-sh);background:var(--btn);color:var(--l1);font:inherit;font-size:12px;padding:0 5px}
+
+/* Minimal Empty Box — airy centered vertical layout */
+.empty-box{
+  background:var(--grp);border:1px dashed var(--l4);border-radius:11px;
+  padding:30px 24px 26px;display:flex;flex-direction:column;align-items:center;text-align:center;
+  transition:border-color .15s,background .15s;
+}
+.empty-box.drag{border-color:var(--accent);background:var(--accent-bg)}
+.eb-icon{
+  width:38px;height:38px;border-radius:10px;background:var(--t-sage);color:#fff;
+  display:flex;align-items:center;justify-content:center;margin-bottom:10px;
+}
+.eb-icon svg{width:20px;height:20px}
+.empty-box b{font-size:13.5px;font-weight:600;color:var(--l1)}
+.empty-box .eb-sub{font-size:12px;color:var(--l2);margin:4px 0 14px}
+.eb-chip{display:inline-flex;align-items:center;gap:4px;padding:1.5px 7px;border-radius:5px;background:var(--accent-bg);color:var(--accent-t);font-weight:600}
+.eb-chip svg{width:11px;height:11px}
+.help-mock{
+  background:var(--fill);border:.5px solid var(--sep);border-radius:7px;
+  padding:8px 10px;margin-bottom:10px;font-size:11.5px;color:var(--l2);
+  display:flex;align-items:center;justify-content:center;gap:5px;
+}
+
+.sec-lbl{font-size:11.5px;font-weight:600;color:var(--l3);margin:2px 4px -9px}
+.btag{font-size:10.5px;color:var(--l2);background:var(--fill2);padding:0 5px;border-radius:4px;font-family:var(--mono);font-weight:400}
+
+/* Subtle Footer Line */
+.foot-line{display:flex;align-items:center;gap:10px;font-size:11.5px;color:var(--l2);padding:0 4px;margin-top:-6px;position:relative;flex-wrap:wrap}
+.dot-sep{color:var(--l3)}
+
+/* Minimal Coach Nudge (1 line!) */
+.nudge{
+  position:relative;background:var(--accent-bg);border:.5px solid var(--accent-bd);
+  border-radius:8px;padding:8px 12px;font-size:12px;color:var(--l1);
+  display:flex;align-items:center;gap:8px;margin-top:-4px;
+  animation:pop .15s ease-out;
+}
+.nudge::before{
+  content:"";position:absolute;top:-5px;left:22px;width:8px;height:8px;
+  background:var(--win);border-left:.5px solid var(--accent-bd);border-top:.5px solid var(--accent-bd);
+  background-image:linear-gradient(var(--accent-bg),var(--accent-bg));
+  transform:rotate(45deg);
+}
+.nudge .sp{flex:1}
+.nudge .x{color:var(--l2);padding:0 4px;font-size:14px}
+.nudge .x:hover{color:var(--l1)}
+
+/* Clean Frosted Popovers */
+@keyframes pop{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:translateY(0)}}
+.pop{
+  position:absolute;z-index:20;background:var(--pop-bg);
+  backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  border:.5px solid var(--pop-bd);border-radius:10px;box-shadow:var(--pop-sh);
+  padding:12px 14px;color:var(--l1);animation:pop .14s ease-out;
+}
+.pop::before{
+  content:"";position:absolute;width:9px;height:9px;background:var(--pop-bg);
+  border-left:.5px solid var(--pop-bd);border-top:.5px solid var(--pop-bd);transform:rotate(45deg);
+}
+.pop.p-help{top:38px;left:75px;width:300px}
+.pop.p-help::before{top:-5px;left:40px}
+.pop-wrap{position:relative;display:inline-flex}
+.pop.p-mode{left:50%;margin-left:-162px;top:calc(100% + 9px);width:324px}
+.pop.p-mode::before{top:-5px;left:calc(50% - 4.5px)}
+.pop.p-access{left:50%;margin-left:-144px;top:calc(100% + 9px);width:288px}
+.pop.p-access::before{top:-5px;left:calc(50% - 4.5px)}
+
+.plist{display:flex;flex-direction:column;gap:8px;font-size:12px}
+.plist div b{font-weight:600;margin-right:4px}
+.plist div span{color:var(--l2)}
+
+.mcmp{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mbox{background:var(--fill);border:.5px solid var(--sep);border-radius:7px;padding:8px 9px}
+.mbox.on{background:var(--accent-bg);border-color:var(--accent-bd)}
+.mbox b{display:block;font-size:12px;font-weight:600;margin-bottom:5px}
+.mbox svg{width:100%;height:32px;margin-bottom:5px}
+.mbox p{font-size:11px;color:var(--l2);line-height:1.4}
+
+/* Minimal Preview Sheet */
+.scrim{position:absolute;inset:0;background:var(--scrim);display:flex;align-items:center;justify-content:center;z-index:30}
+.pmodal{width:420px;background:var(--win);border-radius:11px;box-shadow:var(--pop-sh);border:.5px solid var(--pop-bd);padding:18px;text-align:center}
+.pm-mock{background:var(--grp);border:.5px solid var(--sep);border-radius:9px;padding:20px 14px;margin:10px 0 12px}
+.pm-ask{font-size:15px;font-weight:650;display:inline-flex;align-items:center;gap:6px}
+.pm-sub{font-size:11.5px;color:var(--l2);margin-top:6px}
+
+/* Parent Env Hero */
+.hero{display:flex;flex-direction:column;align-items:center;padding:8px 0 2px}
+.hero .big{width:54px;height:54px;border-radius:13px;display:flex;align-items:center;justify-content:center;color:#fff;margin-bottom:7px}
+.hero .big svg{width:28px;height:28px}
+.hero b{font-size:17px;font-weight:650}
+.hero span{font-size:12px;color:var(--l2);margin-top:1px}
+.tag-add{color:var(--accent-t);font-size:12px;font-weight:500}
+
+.toast{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:rgba(28,30,38,.92);color:#fff;border-radius:8px;padding:6px 12px;font-size:12px;z-index:40}
+
+/* Compact Notes Below */
+.notes{max-width:880px;margin:20px auto 0;padding:0 4px;display:grid;grid-template-columns:1fr 1fr;gap:14px;font-size:12.5px;color:var(--page-fg2)}
+.ncard{background:var(--win);border:.5px solid var(--page-bd);border-radius:10px;padding:13px 15px}
+.ncard b{display:block;color:var(--page-fg);font-size:13px;margin-bottom:6px}
+.ncard ul{padding-left:16px;line-height:1.65}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="scenes" id="scenes">
+    <button class="sbtn on" data-scene="empty">1. 首次空状态</button>
+    <button class="sbtn" data-scene="first">2. 刚加第 1 个</button>
+    <button class="sbtn" data-scene="many">3. 日常管理</button>
+    <button class="sbtn" data-scene="old">原版对比</button>
+  </div>
+  <div class="seg" id="themes">
+    <button data-theme="light" class="on">浅色</button>
+    <button data-theme="dark">深色</button>
+  </div>
+</header>
+
+<div class="stage"><div class="win" id="win"></div></div>
+
+<section class="notes">
+  <div class="ncard">
+    <b>精简了什么</b>
+    <ul>
+      <li><b>空状态合一</b>：去掉多层卡片与说教文案，只留「提问框小缩影 + 选择/拖入文件夹」和「本机发现目录」一键添加。</li>
+      <li><b>首次添加微提示</b>：只用一行浅色内联条点明去向，点 <code>×</code> 即收起。</li>
+      <li><b>说明全收进气泡</b>：标题旁 <code>?</code> 看项目用途，底部 <code>图示对比</code> 看分支区别，界面平时保持极简。</li>
+    </ul>
+  </div>
+  <div class="ncard">
+    <b>文案与真实权限边界对齐</b>
+    <ul>
+      <li><b>本机与新会话同步</b>：新会话里加过的项目会直接出现在这里，反之亦然。</li>
+      <li><b>诚实描述权限</b>：只写“外部授权可在允许的项目里开任务”，不夸大成操作系统级文件隔离沙箱。</li>
+      <li><b>关联影响</b>：新建任务选目录、worktree 隔离、储存空间按项目清理、侧栏分组、外部授权范围。</li>
+    </ul>
+  </div>
+</section>
+
+<script>
+const P = {
+  user:'<circle cx="12" cy="8.5" r="3.5"/><path d="M5.5 19.5c1.6-3 4-4.5 6.5-4.5s4.9 1.5 6.5 4.5"/>',
+  gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2.5v2.5M12 19v2.5M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M2.5 12H5M19 12h2.5M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/>',
+  bell:'<path d="M6 16v-5a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 21h4"/>',
+  key:'<circle cx="8" cy="15" r="3.8"/><path d="M10.7 12.3 19.5 3.5M16.5 6.5l3 3"/>',
+  laptop:'<rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/>',
+  chev:'<path d="m9 6 6 6-6 6"/>', back:'<path d="m15 6-6 6 6 6"/>',
+  folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>', minus:'<path d="M5 12h14"/>',
+  help:'<circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.4 2.4 0 1 1 3.5 2.1c-.7.4-1.1.9-1.1 1.6M12 16.5h.01"/>',
+  code:'<path d="m8 8-4 4 4 4M16 8l4 4-4 4"/>',
+  disk:'<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
+  her:'<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>'
+};
+const ic = (n, c='') => `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${P[n]||''}</svg>`;
+const tile = (n, bg) => `<span class="tile" style="background:var(${bg})">${ic(n)}</span>`;
+
+const REPOS = [
+  { id:'hermesh', path:'~/CodeSpace/hermesh', branch:'main', wt:true },
+  { id:'web-console', path:'~/CodeSpace/web-console', branch:'feat/ui', wt:true },
+  { id:'notes', path:'~/Documents/notes', branch:'', wt:false }
+];
+
+const S = {
+  scene: 'empty',
+  page: 'projects', // 'env' | 'projects' | 'grants'
+  back: ['env'],
+  fwd: [],
+  list: [],
+  sel: null,
+  pop: null,        // 'help' | 'mode' | 'access'
+  nudge: false,
+  preview: false,
+  drag: false,
+  toast: ''
+};
+
+function setScene(sc) {
+  S.scene = sc; S.page = 'projects'; S.back = ['env']; S.fwd = [];
+  S.sel = null; S.pop = null; S.preview = false;
+  if (sc === 'empty' || sc === 'old') { S.list = []; S.nudge = false; }
+  else if (sc === 'first') { S.list = [{ ...REPOS[0] }]; S.nudge = true; }
+  else { S.list = REPOS.map(r => ({ ...r })); S.nudge = false; }
+  document.querySelectorAll('#scenes .sbtn').forEach(b => b.classList.toggle('on', b.dataset.scene === sc));
+  render();
+}
+
+function go(p) {
+  if (p === S.page) return;
+  S.back.push(S.page); S.fwd = []; S.page = p; S.pop = null; render();
+}
+
+function msg(t) {
+  S.toast = t; render();
+  clearTimeout(msg.t); msg.t = setTimeout(() => { S.toast = ''; render(); }, 1800);
+}
+
+function addOne(r) {
+  const first = S.list.length === 0;
+  if (S.list.some(x => x.id === r.id)) return;
+  S.list.push({ ...r });
+  S.sel = S.list.length - 1;
+  if (first && S.scene !== 'old') S.nudge = true;
+  else msg(`已添加「${r.id}」`);
+  render();
+}
+
+/* Popovers */
+const popHelp = () => `<div class="pop p-help" data-stop="1">
+  <div class="help-mock"><span>在</span><span class="eb-chip">${ic('folder')} my-app ▾</span><span>里做什么？</span></div>
+  <div class="plist">
+    <div><b>快捷选目录</b><span>新建任务时直接选用，不用每次找路径。</span></div>
+    <div><b>默认切分支</b><span>Git 仓库可自动切独立 worktree，不改乱原目录。</span></div>
+    <div><b>外部授权范围</b><span>外部接入的 Agent 只能在允许的项目里开任务。</span></div>
+  </div>
+</div>`;
+
+const popMode = () => `<div class="pop p-mode" data-stop="1">
+  <div class="mcmp">
+    <div class="mbox on">
+      <b>独立 worktree</b>
+      <svg viewBox="0 0 120 30" fill="none">
+        <line x1="8" y1="23" x2="112" y2="23" stroke="currentColor" stroke-opacity=".3" stroke-width="2" stroke-linecap="round"/>
+        <path d="M28 23 C40 23,42 8,56 8 L104 8" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"/>
+        <circle cx="28" cy="23" r="3" fill="currentColor" fill-opacity=".45"/>
+        <circle cx="80" cy="8" r="3" fill="var(--accent)"/>
+      </svg>
+      <p>每个任务切独立分支，多任务并行互不覆盖。</p>
+    </div>
+    <div class="mbox">
+      <b>原地</b>
+      <svg viewBox="0 0 120 30" fill="none">
+        <rect x="20" y="6" width="80" height="18" rx="4" stroke="currentColor" stroke-opacity=".35" stroke-width="1.6"/>
+        <circle cx="36" cy="15" r="3" fill="var(--orange)"/>
+        <line x1="46" y1="15" x2="86" y2="15" stroke="currentColor" stroke-opacity=".4" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <p>直接修改这个文件夹，适合笔记或非 Git 目录。</p>
+    </div>
+  </div>
+</div>`;
+
+const popAccess = () => `<div class="pop p-access" data-stop="1">
+  <div style="font-size:12px;color:var(--l2);line-height:1.5">
+    本机已登录的 Agent 提供方均可使用这些项目。<br>
+    外部授权中，<b style="color:var(--l1)">Cursor、OpenClaw</b> 当前设为「全部项目」。
+  </div>
+  <div style="margin-top:8px;text-align:right">
+    <button class="link" data-nav="grants">去「授权」调整范围 →</button>
+  </div>
+</div>`;
+
+/* Panes */
+function projectsOld() {
+  return `<div class="pane">
+    <div>
+      <div class="grp tbl">
+        <div class="row"><span style="color:var(--l2)">还没有项目</span></div>
+        <div class="pm"><button data-act="pick">${ic('plus')}</button><button disabled>${ic('minus')}</button></div>
+      </div>
+      <p style="font-size:11.5px;color:var(--l2);margin:8px 4px 0;line-height:1.55">
+        独立 worktree：每个任务在自己的分支里。原地：直接改这个目录。<br>
+        已登录的 Agent 提供方都能在这些项目里工作；要限制某个 agent，到「授权」里调整它的范围。
+      </p>
+    </div>
+  </div>`;
+}
+
+function projectsNew() {
+  const rest = REPOS.filter(r => !S.list.some(x => x.id === r.id));
+
+  if (S.list.length === 0) {
+    return `<div class="pane">
+      <div class="empty-box ${S.drag ? 'drag' : ''}" id="dz">
+        <span class="eb-icon">${ic('folder')}</span>
+        <b>添加工作文件夹</b>
+        <span class="eb-sub">新建任务时可直接选用，也可把文件夹拖到这里</span>
+        <button class="btn primary" data-act="pick">选择文件夹…</button>
+      </div>
+
+      ${rest.length ? `
+        <div class="sec-lbl">在这台 Mac 上发现</div>
+        <div class="grp">
+          ${rest.map(r => `
+            <div class="row ic">
+              ${tile('folder','--t-sage')}
+              <div class="t">
+                <div class="n">${r.id}${r.branch ? `<span class="btag">${r.branch}</span>` : ''}</div>
+                <div class="d mono">${r.path}</div>
+              </div>
+              <button class="btn" data-add="${r.id}">添加</button>
+            </div>
+          `).join('')}
+        </div>
+      ` : ''}
+    </div>`;
+  }
+
+  return `<div class="pane">
+    <div class="grp tbl">
+      ${S.list.map((p, i) => `
+        <div class="row ic ${S.sel === i ? 'sel' : ''}" data-row="${i}">
+          ${tile('folder','--t-sage')}
+          <div class="t">
+            <div class="n">${p.id}</div>
+            <div class="d mono">${p.path}</div>
+          </div>
+          <select class="pop-sel" data-mode="${i}">
+            <option value="wt" ${p.wt ? 'selected' : ''}>独立 worktree</option>
+            <option value="in" ${!p.wt ? 'selected' : ''}>原地</option>
+          </select>
+        </div>
+      `).join('')}
+      <div class="pm">
+        <button data-act="pick" title="添加文件夹…">${ic('plus')}</button>
+        <button data-act="rm" ${S.sel === null ? 'disabled' : ''} title="移除">${ic('minus')}</button>
+      </div>
+    </div>
+
+    ${S.nudge ? `
+      <div class="nudge">
+        <span class="sp">已可在新建任务时直接选 <b>${S.list[0].id}</b>，默认每个任务切独立分支。</span>
+        <button class="link" data-act="preview">预览 ↗</button>
+        <button class="x" data-act="hide-nudge" title="关闭">×</button>
+      </div>
+    ` : ''}
+
+    <div class="foot-line">
+      <span>决定新任务的工作目录与分支方式</span>
+      <span class="dot-sep">·</span>
+      <span class="pop-wrap"><button class="link" data-pop="mode">图示对比</button>${S.pop === 'mode' ? popMode() : ''}</span>
+      <span class="dot-sep">·</span>
+      <span class="pop-wrap"><button class="link" data-pop="access">授权范围</button>${S.pop === 'access' ? popAccess() : ''}</span>
+    </div>
+  </div>`;
+}
+
+function envPane() {
+  const n = S.list.length;
+  return `<div class="pane">
+    <div class="hero">
+      <span class="big" style="background:var(--t-blue)">${ic('laptop')}</span>
+      <b>macbook-pro</b>
+      <span>这台 Mac · Hermesh 0.1.9</span>
+    </div>
+    <div class="grp">
+      <div class="row ic">${tile('code','--t-slate')}<div class="t"><div class="n">Agent 提供方</div></div><span class="v" style="color:var(--green)">2 个可用</span></div>
+      <button class="row go ic" data-nav="projects">
+        ${tile('folder','--t-sage')}
+        <div class="t"><div class="n">项目</div></div>
+        <span class="v">${n === 0 ? '<span class="tag-add">添加文件夹</span>' : n}</span>
+        ${ic('chev','chev')}
+      </button>
+      <div class="row ic">${tile('her','--t-plum')}<div class="t"><div class="n">Her</div></div><span class="v">开启</span></div>
+      <div class="row ic">${tile('disk','--t-sand')}<div class="t"><div class="n">储存空间</div></div><span class="v">${n ? (n * 1.3).toFixed(1) + ' GB' : '—'}</span></div>
+    </div>
+  </div>`;
+}
+
+function grantsPane() {
+  const names = S.list.length ? S.list.map(x => x.id).join('、') : '暂无项目';
+  return `<div class="pane">
+    <div class="grp">
+      <div class="row ic"><span class="tile" style="background:#525866;font-weight:600">C</span><div class="t"><div class="n">Cursor</div><div class="d">全部项目（当前：${names}）</div></div><span class="v">还剩 21 天</span></div>
+      <div class="row ic"><span class="tile" style="background:#a6634b;font-weight:600">O</span><div class="t"><div class="n">OpenClaw</div><div class="d">全部项目（当前：${names}）</div></div><span class="v">还剩 4 天</span></div>
+    </div>
+    <div><button class="link" data-nav="projects">← 返回「项目」</button></div>
+  </div>`;
+}
+
+function render() {
+  const titles = { env:'这台 Mac', projects:'项目', grants:'授权' };
+  const isEnv = S.page !== 'grants';
+  const body = S.page === 'env' ? envPane() : S.page === 'grants' ? grantsPane() : (S.scene === 'old' ? projectsOld() : projectsNew());
+
+  document.getElementById('win').innerHTML = `
+    <aside class="side">
+      <div class="lights"><i></i><i></i><i></i></div>
+      <nav class="nav">
+        <div class="me"><span class="avatar">${ic('user')}</span><span><b>未登录</b><small>账号与设备</small></span></div>
+        <button class="ni"><span class="tile plain">${ic('gear')}</span><span class="nm">通用</span></button>
+        <button class="ni"><span class="tile plain">${ic('bell')}</span><span class="nm">通知</span></button>
+        <button class="ni ${S.page==='grants'?'sel':''}" data-nav="grants"><span class="tile plain">${ic('key')}</span><span class="nm">授权</span><span class="st">2</span></button>
+        <div class="nav-h"><span>环境</span><span>+</span></div>
+        <button class="ni ${isEnv?'sel':''}" data-nav="env"><span class="tile plain">${ic('laptop')}</span><span class="nm">这台 Mac</span></button>
+      </nav>
+    </aside>
+    <main class="main">
+      <div class="bar-top">
+        <button class="nb" data-act="back" ${S.back.length?'':'disabled'}>${ic('back')}</button>
+        <button class="nb" data-act="fwd" ${S.fwd.length?'':'disabled'}>${ic('chev')}</button>
+        <h2>${titles[S.page]}</h2>
+        ${S.page === 'projects' && S.scene !== 'old' ? `<button class="qbtn ${S.pop==='help'?'on':''}" data-pop="help" title="关于项目">${ic('help')}</button>` : ''}
+      </div>
+      ${S.pop === 'help' ? popHelp() : ''}
+      <div class="body">${body}</div>
+      ${S.preview ? `
+        <div class="scrim" data-act="close-preview">
+          <div class="pmodal" data-stop="1">
+            <div style="font-size:12.5px;font-weight:600">主窗口新建任务效果</div>
+            <div class="pm-mock">
+              <div class="pm-ask"><span>在</span><span class="eb-chip" style="font-size:14px;padding:2px 9px">${ic('folder')} ${(S.list[0]||REPOS[0]).id} ▾</span><span>里做什么？</span></div>
+              <div class="pm-sub">macbook-pro · ${(S.list[0]||REPOS[0]).wt ? '独立 worktree' : '原地'}</div>
+            </div>
+            <button class="btn primary" data-act="close-preview">知道了</button>
+          </div>
+        </div>
+      ` : ''}
+      ${S.toast ? `<div class="toast">${S.toast}</div>` : ''}
+    </main>
+  `;
+
+  const dz = document.getElementById('dz');
+  if (dz) {
+    dz.ondragover = e => { e.preventDefault(); dz.classList.add('drag'); };
+    dz.ondragleave = () => dz.classList.remove('drag');
+    dz.ondrop = e => { e.preventDefault(); S.drag = false; addOne(REPOS[0]); };
+  }
+}
+
+document.addEventListener('change', e => {
+  if (e.target.dataset.mode !== undefined) {
+    const p = S.list[+e.target.dataset.mode];
+    p.wt = e.target.value === 'wt';
+    msg(`「${p.id}」已改为${p.wt ? '独立 worktree' : '原地'}`);
+  }
+});
+
+document.addEventListener('click', e => {
+  if (e.target.closest('select')) return;
+  const th = e.target.closest('#themes [data-theme]');
+  if (th) {
+    document.documentElement.dataset.theme = th.dataset.theme;
+    document.querySelectorAll('#themes button').forEach(b => b.classList.toggle('on', b === th));
+    return;
+  }
+  const sc = e.target.closest('[data-scene]');
+  if (sc) return setScene(sc.dataset.scene);
+
+  const pop = e.target.closest('[data-pop]');
+  if (pop) { S.pop = S.pop === pop.dataset.pop ? null : pop.dataset.pop; return render(); }
+  if (S.pop && !e.target.closest('[data-stop]')) S.pop = null;
+
+  const nav = e.target.closest('[data-nav]');
+  if (nav) return go(nav.dataset.nav);
+
+  const add = e.target.closest('[data-add]');
+  if (add) return addOne(REPOS.find(r => r.id === add.dataset.add));
+
+  const row = e.target.closest('[data-row]');
+  if (row) { const i = +row.dataset.row; S.sel = S.sel === i ? null : i; return render(); }
+
+  const act = e.target.closest('[data-act]');
+  if (act) {
+    const a = act.dataset.act;
+    if (a === 'pick') {
+      const next = REPOS.find(r => !S.list.some(x => x.id === r.id)) || { id:'demo-' + (S.list.length+1), path:'~/CodeSpace/demo-' + (S.list.length+1), wt:true };
+      return addOne(next);
+    }
+    if (a === 'rm' && S.sel !== null) {
+      const rm = S.list.splice(S.sel, 1)[0]; S.sel = null;
+      if (!S.list.length) S.nudge = false;
+      return msg(`已移除「${rm.id}」`);
+    }
+    if (a === 'hide-nudge') S.nudge = false;
+    else if (a === 'preview') S.preview = true;
+    else if (a === 'close-preview') S.preview = false;
+    else if (a === 'back' && S.back.length) { S.fwd.unshift(S.page); S.page = S.back.pop(); S.pop = null; }
+    else if (a === 'fwd' && S.fwd.length) { S.back.push(S.page); S.page = S.fwd.shift(); S.pop = null; }
+    return render();
+  }
+
+  if (S.pop && !e.target.closest('[data-stop]')) { S.pop = null; render(); }
+});
+
+render();
+</script>
+</body>
+</html>

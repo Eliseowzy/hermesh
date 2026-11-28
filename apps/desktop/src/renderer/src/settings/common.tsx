@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../../../shared/i18n";
 import { Icon } from "../icons";
@@ -63,4 +63,24 @@ export function Row({ k, children }: { k: string; children: ReactNode }) {
 
 export function copy(st: Store, text: string) {
   navigator.clipboard.writeText(text).then(() => st.show(i18n.t("settings:copied")));
+}
+
+/** Closes an open popover or preview on Escape (before SettingsWindow closes itself) or outside click. */
+export function useDismiss(open: boolean, wrap: RefObject<HTMLElement | null>, close: () => void) {
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => !wrap.current?.contains(e.target as Node) && close();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey, true);
+    };
+  }, [open, wrap, close]);
 }

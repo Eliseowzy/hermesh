@@ -12,8 +12,9 @@ import { useNow, useStore, type Store } from "./store";
 import { Account } from "./settings/Account";
 import { Environment, addEnvironmentMenu, envItemTitle, envTitle, machineIcon, useDaemon } from "./settings/Environment";
 import { General } from "./settings/General";
-import { Grants } from "./settings/Grants";
+import { Grants, GrantsHelp } from "./settings/Grants";
 import { Notifications } from "./settings/Notifications";
+import { ProjectsHelp } from "./settings/Projects";
 import "./settings/settings.css";
 
 /** The environments in the sidebar: this Mac first (whether or not it is one), then by name. */
@@ -149,13 +150,15 @@ export function SettingsWindow() {
             <Icon name="chevR" />
           </button>
           <h1>{label}</h1>
+          {shown === "env" && resolved.split("/")[1] === "projects" && <ProjectsHelp />}
+          {shown === "grants" && !item && <GrantsHelp />}
         </div>
         <div className="set-body">
           {shown === "general" && <General />}
           {shown === "notifications" && <Notifications />}
           {shown === "grants" && <Grants open={item} select={go} />}
           {shown === "account" && <Account />}
-          {shown === "env" && <Environment key={envId} item={resolved} go={go} />}
+          {shown === "env" && <Environment key={envId} item={resolved} go={go} openGrants={only ? undefined : () => open("grants")} />}
         </div>
       </main>
       <SheetHost />

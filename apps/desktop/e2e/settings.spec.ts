@@ -79,9 +79,15 @@ test("settings opens on 通用; 授权 lists the grants, one opens its scope, an
 
   await nav(settings, "授权").click();
   await expect(settings).toHaveTitle("授权");
+  await settings.getByRole("button", { name: "关于授权" }).click();
+  await expect(settings.getByRole("dialog", { name: "关于授权" })).toContainText("GrokBot / Muse / 小豆");
+  await expect(settings.getByRole("dialog", { name: "关于授权" })).toContainText("本机自用无需配置");
+  await settings.keyboard.press("Escape"); // closes the popover, not the settings window
+  await expect(settings.getByRole("dialog", { name: "关于授权" })).toHaveCount(0);
   const grants = page_(settings, "授权");
   const bot = grants.getByRole("list", { name: "授权" }).getByRole("button", { name: /bot/ });
-  // A row says when it was last used, which tells grants apart (the bot started the fixture's sessions).
+  // A row says its project scope and when it was last used, which tells grants apart.
+  await expect(bot).toContainText("全部项目");
   await expect(bot).toContainText(/(刚刚|分钟前|小时前)用过/);
   await expect(bot).toContainText("还剩 30 天");
   await snap(settings, "settings-grants");
@@ -436,15 +442,46 @@ test("settings 环境: this Mac's page names it, keeps it online, opens its prov
   await settings.getByRole("button", { name: `返回${thisComputer}` }).click();
   await expect(entries).toBeVisible();
 
-  // Projects: for every provider. + adds a picked folder, its way of working a pop-up, − removes it, asking first.
+  // Projects: for every provider. ? and footer popovers explain without prose; empty state guides adding the first folder.
   await entries.getByRole("listitem", { name: "项目" }).click();
-  const list = page_(settings, "项目").getByRole("listbox", { name: "项目" });
-  await expect(list.getByRole("option", { name: "demo" })).toBeVisible();
+  const projPage = page_(settings, "项目");
+  await settings.getByRole("button", { name: "关于项目" }).click();
+  await expect(settings.getByRole("dialog", { name: "关于项目" })).toContainText("快捷选目录");
+  await settings.keyboard.press("Escape"); // closes the popover, not the settings window
+  await expect(settings.getByRole("dialog", { name: "关于项目" })).toHaveCount(0);
+  await projPage.getByRole("button", { name: "图示对比" }).click();
+  await expect(projPage.getByRole("dialog", { name: "图示对比" })).toContainText("每个任务切独立分支");
+  await projPage.getByRole("button", { name: "授权范围" }).click();
+  await expect(projPage.getByRole("dialog", { name: "授权范围" })).toContainText("bot");
+  await settings.keyboard.press("Escape");
+  await expect(projPage.getByRole("dialog")).toHaveCount(0);
+
+  const list = projPage.getByRole("listbox", { name: "项目" });
+  const demoOption = list.getByRole("option", { name: "demo" });
+  await expect(demoOption).toBeVisible();
+  const demoPath = (await api<{ projects?: { projectId: string; path: string }[] }>(settings, "ListProjects")).projects!.find((p) => p.projectId === "demo")!.path;
+  // Removing the only project reveals the empty dropzone and "添加文件夹" on the environment entry; adding from empty shows the nudge.
+  await demoOption.click();
+  await projPage.getByRole("button", { name: "移除", exact: true }).click();
+  await settings.getByRole("dialog", { name: "移除项目「demo」？" }).getByRole("button", { name: "移除" }).click();
+  await expect(projPage.getByTestId("projects-empty")).toContainText("添加工作文件夹");
+  await settings.getByRole("button", { name: `返回${thisComputer}` }).click();
+  await expect(entries.getByRole("listitem", { name: "项目" })).toContainText("添加文件夹");
+  await entries.getByRole("listitem", { name: "项目" }).click();
+
   const repo = gitRepo(`app-${process.pid}`);
   await pickAnswers(app, repo);
-  await page_(settings, "项目").getByRole("button", { name: "添加项目…" }).click();
+  await projPage.getByRole("button", { name: "选择文件夹…" }).click();
   const added = list.getByRole("option", { name: `app-${process.pid}` });
   await expect(added).toContainText(repo);
+  await expect(projPage.locator(".proj-nudge")).toContainText(`已可在新建任务时直接选「app-${process.pid}」`);
+  await projPage.locator(".proj-nudge").getByRole("button", { name: "预览 ↗" }).click();
+  await expect(settings.getByRole("dialog", { name: "主窗口新建任务效果" })).toContainText(`app-${process.pid}`);
+  await settings.keyboard.press("Escape");
+  await expect(settings.getByRole("dialog", { name: "主窗口新建任务效果" })).toHaveCount(0);
+
+  await api(settings, "AddProject", { machineId: localId, projectId: "demo", path: demoPath });
+  await expect(list.getByRole("option", { name: "demo" })).toBeVisible();
   await expect(added.getByRole("combobox")).toHaveValue("worktree");
   expect((await projects(settings)).find((p) => p.path === repo)?.agents ?? []).toEqual([]);
   await added.getByRole("combobox").selectOption("inPlace");
@@ -452,7 +489,7 @@ test("settings 环境: this Mac's page names it, keeps it online, opens its prov
   await snap(settings, "settings-projects");
   // Added, it is the one selected, as in Login Items.
   await expect(added).toHaveAttribute("aria-selected", "true");
-  await page_(settings, "项目").getByRole("button", { name: "移除", exact: true }).click();
+  await projPage.getByRole("button", { name: "移除", exact: true }).click();
   const removing = settings.getByRole("dialog", { name: `移除项目「app-${process.pid}」？` });
   await expect(removing).toContainText("目录本身不会被删除");
   await removing.getByRole("button", { name: "移除" }).click();

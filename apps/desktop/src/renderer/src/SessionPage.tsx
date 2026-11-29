@@ -74,7 +74,7 @@ import { layoutOf, setCard } from "./layout";
 import { keys, ownKeys } from "./platform";
 import { openRemoteDesktop } from "./screen/ScreenPanel";
 import { canShowRemoteDesktopInMenu } from "./screenModel";
-import { TitleInput, archive, canArchive, confirmDelete, grantLabel, togglePin, unarchive } from "./Sidebar";
+import { TitleInput, archive, archiveMenuLabel, canArchive, confirmDelete, grantLabel, togglePin, unarchive } from "./Sidebar";
 import { errorText, useNow, useStore } from "./store";
 import { Background, BackgroundLine } from "./session/Background";
 import { ChatFrame, Failed, PromptNote, Row, Stale, Unread, UserBubble, rowHeights, rowsOf, type ChatRow } from "./session/Chat";
@@ -1277,7 +1277,7 @@ export function SessionPage() {
               }
             : {
                 id: "archive",
-                label: t("sessionMenu.archive", { ns: "common" }),
+                label: archiveMenuLabel(st, currentSession),
                 disabled: !canArchive(st, currentSession),
                 title: waits ? t("sessionMenu.stillRunning", { ns: "common" }) : undefined,
                 run: () => archive(st, currentSession),

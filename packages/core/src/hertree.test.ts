@@ -5,6 +5,7 @@ import {
   childrenOf,
   CHILDREN_INITIAL_LIMIT,
   HER_SECTION,
+  herChildren,
   herParentOf,
   isHerConversation,
   isTreeArchivable,
@@ -134,8 +135,13 @@ describe("Her's conversations", () => {
 
   test("a conversation is archived with its work, so only once all of it has stopped", () => {
     const h = her("h", SessionStatus.IDLE);
-    expect(isTreeArchivable(h, [sent("a", "h", SessionStatus.IDLE)])).toBe(true);
-    expect(isTreeArchivable(h, [sent("a", "h", SessionStatus.RUNNING)])).toBe(false);
+    const done = sent("a", "h", SessionStatus.IDLE);
+    const alreadyArchived = sent("b", "h", SessionStatus.ARCHIVED);
+    expect(isTreeArchivable(h, [done])).toBe(true);
+    expect(isTreeArchivable(h, [done, alreadyArchived])).toBe(true);
+    expect(isTreeArchivable(h, [sent("r", "h", SessionStatus.RUNNING)])).toBe(false);
+    // Only non-archived children are counted as part of the tree to archive together.
+    expect(ids(herChildren([h, done, alreadyArchived]).get("h") ?? [])).toEqual(["a"]);
   });
 
   test("with running or waiting child cards or sub-agents, a conversation never reads as Done in flat view, overview, search, stats or notices", () => {

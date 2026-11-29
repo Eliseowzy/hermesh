@@ -165,12 +165,24 @@ extension HermeshUITests {
         XCTAssertTrue(news.waitForExistence(timeout: 120), "child's news arrived in the Her conversation that started it")
         herShot("Her conversations: news back in the conversation")
 
-        // Once the whole tree has stopped: Archive is enabled and Delete warns that sent tasks are kept (D14); child row has no Pin button (D13).
+        // Once the whole tree has stopped: Archive confirms before archiving the child too (D14), and Delete warns that sent tasks are kept; child row has no Pin button (D13).
         sleep(2)
         tap("session-more")
         let readyArchive = app.buttons["session-archive"]
         XCTAssertTrue(readyArchive.waitForExistence(timeout: 15), "Archive ready once whole tree stopped")
         XCTAssertTrue(readyArchive.isEnabled, "parent can archive once child has stopped")
+        readyArchive.tap()
+        let archiveConfirm = app.buttons["archive-confirm"]
+        XCTAssertTrue(archiveConfirm.waitForExistence(timeout: 5), "archive dialog asks to confirm archiving children too")
+        XCTAssertTrue(text("将同时归档它派出的 1 个子任务，释放工作目录（改动仍保留在分支上）。归档后随时可取消归档。").waitForExistence(timeout: 5), "archive dialog explains child tasks will be archived")
+        if app.buttons["取消"].exists {
+            app.buttons["取消"].firstMatch.tap()
+        } else {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+        }
+        XCTAssertTrue(archiveConfirm.waitForNonExistence(timeout: 5))
+
+        tap("session-more")
         app.buttons["删除…"].firstMatch.tap()
         XCTAssertTrue(text("它派出的任务会保留。").waitForExistence(timeout: 5), "delete dialog notes child tasks are kept")
         if app.buttons["取消"].exists {

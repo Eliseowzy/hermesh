@@ -1,13 +1,13 @@
 import { useEffect, useRef } from "react";
 import { SessionStatus, type Session } from "@hermesh/proto/session";
-import { displayTitle, isActive, isArchivable, isInterruptible, needsAttention, pendingQuestion } from "@hermesh/core";
+import { displayTitle, isActive, isInterruptible, needsAttention, pendingQuestion } from "@hermesh/core";
 import type { Command, MenuState } from "../../shared/bridge";
 import { i18n } from "../../shared/i18n";
 import { layoutOf, setCard, setSidebar } from "./layout";
 import { copySessionId, focusAnswer, interrupt } from "./session/actions";
 import { frontRequest } from "./RequestCards";
 import { panelOf } from "./session/files/panel";
-import { archive, grantLabel, listSections, unarchive } from "./Sidebar";
+import { archive, canArchive, grantLabel, listSections, unarchive } from "./Sidebar";
 import { useStore, type Store } from "./store";
 
 // The app menu's and the menu bar's commands (main/menu.ts, main/tray.ts,
@@ -27,7 +27,7 @@ export function useCommands() {
       ? {
           interruptible: isInterruptible(s),
           answerable: pendingQuestion(s) !== undefined,
-          archivable: isArchivable(s),
+          archivable: canArchive(st, s),
           archived: s.status === SessionStatus.ARCHIVED,
           inspector: layoutOf(st).card !== "hidden" && !st.background,
           grant: s.createdBy,
@@ -77,7 +77,7 @@ function run(st: Store, c: Command) {
     case "interrupt":
       return s && isInterruptible(s) && interrupt(st, s);
     case "archive":
-      return s && isArchivable(s) && archive(st, s);
+      return s && canArchive(st, s) && archive(st, s);
     case "unarchive":
       return s?.status === SessionStatus.ARCHIVED && unarchive(st, s, i18n.t("common:sidebar.unarchived", { title: displayTitle(s) }));
     case "copySessionId":

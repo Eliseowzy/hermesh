@@ -224,6 +224,39 @@ test("Her conversations: given to Her from a new session, the work she sends nes
   await convRow.click();
   await expect(page.getByTestId("her-avatar").locator(".cat.greet")).toBeVisible();
   await expect(log.locator(".bm").filter({ hasText: "turn_done" })).toBeVisible({ timeout: 120_000 });
+
+  // Once the whole tree has stopped: archiving a Her conversation with children asks for confirmation first,
+  // archives both parent and child together with a tree toast, and Undo restores the whole tree (D14).
+  await expect(list.getByRole("group", { name: "已结束" }).locator(`[data-session-id="${conv}"]`)).toBeVisible({ timeout: 60_000 });
+  await convRow.hover();
+  const quickArchive = convRow.getByRole("button", { name: "归档…" });
+  await expect(quickArchive).toBeVisible();
+  await expect(quickArchive).toHaveAttribute("title", "归档（含 1 个子任务）…");
+  await quickArchive.click();
+  const confirm = page.getByRole("dialog");
+  await expect(confirm).toBeVisible();
+  await expect(confirm.getByRole("heading")).toContainText("及 1 个子任务？");
+  await expect(confirm).toContainText("将同时归档它派出的 1 个子任务");
+  await confirm.getByRole("button", { name: "取消" }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(convRow).toBeVisible();
+  await expect(childRow).toBeVisible();
+
+  await convRow.hover();
+  await convRow.getByRole("button", { name: "更多" }).click();
+  const readyMenu = page.getByRole("menu", { name: "更多" });
+  await expect(readyMenu.getByRole("menuitem", { name: "归档…" })).toBeEnabled();
+  await readyMenu.getByRole("menuitem", { name: "归档…" }).click();
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole("button", { name: "全部归档" }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(page.getByText(/及 1 个子任务/)).toBeVisible();
+  await expect(convRow).toHaveCount(0);
+  await expect(childRow).toHaveCount(0);
+  await page.getByRole("button", { name: "撤销" }).click();
+  await expect(convRow).toBeVisible({ timeout: 15_000 });
+  await expect(childRow).toBeVisible({ timeout: 15_000 });
+
   await navTo(page, /^Her/);
   await expect(page.getByTestId("her-avatar").locator(".cat.greet")).toBeVisible();
   await expect(page.getByText(/^你好，我是 .+，在 .+ 上为你做事/)).toBeVisible();

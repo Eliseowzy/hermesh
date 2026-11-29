@@ -530,6 +530,7 @@ private struct SearchSessionRow: View {
     let query: String
     let onOpen: () -> Void
     @State private var renaming = false
+    @State private var archiving = false
     @State private var deleting = false
 
     private var running: Bool {
@@ -552,13 +553,13 @@ private struct SearchSessionRow: View {
         .contextMenu {
             Button("Open", systemImage: "arrow.up.right", action: onOpen)
             Divider()
-            SessionActions(session: session, renaming: $renaming, deleting: $deleting)
+            SessionActions(session: session, renaming: $renaming, archiving: $archiving, deleting: $deleting)
         } preview: {
             SessionGitPreviewCard(session: session, senderLine: sender, now: now, showExcerpt: true)
                 .environment(\.colorScheme, colorScheme)
                 .preferredColorScheme(colorScheme)
         }
-        .sessionDialogs(session, renaming: $renaming, deleting: $deleting)
+        .sessionDialogs(session, renaming: $renaming, archiving: $archiving, deleting: $deleting)
     }
 
     private var rowBody: some View {

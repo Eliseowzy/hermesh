@@ -1392,6 +1392,7 @@ final class AppModel {
             }
         }
         let rootID = tree[0].sessionID
+        let childCount = tree.count - 1
         if archived {
             awaitingCleanupTitles[rootID] = title
         } else {
@@ -1403,9 +1404,18 @@ final class AppModel {
                 Task { await self?.setTreeArchived(tree, !archived, title: title, undoable: false) }
             }
         }
-        let immediateText = archived
-            ? String(localized: "Archived “\(title)”")
-            : String(localized: "Unarchived “\(title)”")
+        let immediateText: String
+        if archived {
+            if childCount == 1 {
+                immediateText = String(localized: "Archived “\(title)” and \(childCount) task")
+            } else if childCount > 1 {
+                immediateText = String(localized: "Archived “\(title)” and \(childCount) tasks")
+            } else {
+                immediateText = String(localized: "Archived “\(title)”")
+            }
+        } else {
+            immediateText = String(localized: "Unarchived “\(title)”")
+        }
         show(immediateText, undo: undo)
 
         let prev = archiveChain
@@ -1430,10 +1440,18 @@ final class AppModel {
                         self.pendingArchived.removeValue(forKey: item.sessionID)
                     }
                 }
-                if archived, responses.first?.transitionApplied == "workspace_kept",
+                if archived, responses.contains(where: { $0.transitionApplied == "workspace_kept" }),
                    self.archiveOps[rootID] == ops[rootID] {
                     self.awaitingCleanupTitles.removeValue(forKey: rootID)
-                    self.show(String(localized: "Archived “\(title)” (worktree kept for local files)"), undo: undo)
+                    let keptText: String
+                    if childCount == 1 {
+                        keptText = String(localized: "Archived “\(title)” and \(childCount) task (worktree kept for local files)")
+                    } else if childCount > 1 {
+                        keptText = String(localized: "Archived “\(title)” and \(childCount) tasks (worktree kept for local files)")
+                    } else {
+                        keptText = String(localized: "Archived “\(title)” (worktree kept for local files)")
+                    }
+                    self.show(keptText, undo: undo)
                 }
             } catch {
                 withAnimation(.snappy) {

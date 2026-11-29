@@ -6,7 +6,7 @@ import { isArchivable } from "@hermesh/core";
 import { Icon } from "../icons";
 import { setSidebar } from "../layout";
 import { TitleShine } from "../runningMotion";
-import { archive, canArchive, confirmDelete, togglePin, unarchive } from "../Sidebar";
+import { archive, archiveMenuLabel, canArchive, confirmDelete, togglePin, unarchive } from "../Sidebar";
 import { Avatar, BotAvatar } from "./Avatar";
 import { useHer } from "./context";
 import { reachable } from "./environments";
@@ -183,7 +183,7 @@ function MoreMenu({ task }: { task?: Session }) {
                 title={waits ? t("common:sessionMenu.stillRunning") : undefined}
                 onClick={() => (menu.close(), archived ? void unarchive(st, task) : archive(st, task))}
               >
-                {t(archived ? "common:sessionMenu.unarchive" : "common:sessionMenu.archive")}
+                {archived ? t("common:sessionMenu.unarchive") : archiveMenuLabel(st, task)}
               </Item>
               <Item danger onClick={() => (menu.close(), confirmDelete(st, task))}>
                 {t("common:sessionMenu.delete")}

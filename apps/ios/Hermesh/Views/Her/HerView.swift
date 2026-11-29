@@ -438,6 +438,7 @@ struct HerConversationPage: View {
     @State private var statusBar: CGFloat = 0
     @State private var barHeight: CGFloat = 0
     @State private var renaming = false
+    @State private var archiving = false
     @State private var deleting = false
     @State private var offlinePrompt: (text: String, sent: Date?, attachments: [Hermesh_Session_V1_AttachmentRef])?
 
@@ -475,7 +476,8 @@ struct HerConversationPage: View {
             }
             .herConnections(chat, machine: machine)
             .herAISharingAlert(chat)
-            .sessionDialogs(session, renaming: $renaming, deleting: $deleting)
+            .sessionDialogs(session, renaming: $renaming, archiving: $archiving, deleting: $deleting)
+            .onChange(of: archiving) { _, on in if on { hideKeyboard() } }
             .onChange(of: deleting) { _, on in if on { hideKeyboard() } }
             .task(id: "\(sessionID)/\(session.offlineQueued)") {
                 await loadOfflinePrompt(session: session, convID: convID)
@@ -672,7 +674,7 @@ struct HerConversationPage: View {
             .accessibilityIdentifier("session-remote-desktop")
             Divider()
         }
-        SessionActions(session: session, renaming: $renaming, deleting: $deleting)
+        SessionActions(session: session, renaming: $renaming, archiving: $archiving, deleting: $deleting)
         Divider()
         Button("Her’s Settings", systemImage: "gearshape") {
             model.her.machine = machine.machineID

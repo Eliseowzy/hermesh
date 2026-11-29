@@ -80,6 +80,16 @@ function sentFrom(st: Pick<Store, "sessions">, s: Session): Session[] {
   return isHerConversation(s) ? (herChildren(st.sessions).get(s.sessionId) ?? []) : [];
 }
 
+/** How many non-archived child sessions would be archived together with this session. */
+export function archiveChildCount(st: Pick<Store, "sessions">, s: Session): number {
+  return sentFrom(st, s).length;
+}
+
+/** Menu label for Archive: adds an ellipsis when archiving a Her conversation will confirm archiving its child tasks too. */
+export function archiveMenuLabel(st: Pick<Store, "sessions">, s: Session): string {
+  return i18n.t(archiveChildCount(st, s) > 0 ? "common:sessionMenu.archiveWithChildren" : "common:sessionMenu.archive");
+}
+
 /** Whether a session can be archived now: a conversation with Her only once all it sent has stopped too. */
 export function canArchive(st: Pick<Store, "sessions">, s: Session): boolean {
   return isTreeArchivable(s, sentFrom(st, s));
@@ -96,6 +106,7 @@ function runTreeArchive(st: Store, tree: Session[], archived: boolean, toastText
   }
   const root = tree[0]!;
   const title = displayTitle(root);
+  const childCount = tree.length - 1;
   st.setPendingArchived(ids, archived);
   st.noteArchiveCleanup(root.sessionId, archived ? title : null);
   if (toastText) st.show(toastText, undo);
@@ -105,7 +116,7 @@ function runTreeArchive(st: Store, tree: Session[], archived: boolean, toastText
     let kept = false;
     const ok = await st.run(async () => {
       const res = await Promise.all(tree.map((x) => setSessionArchived(x.sessionId, archived, grace)));
-      kept = res[0]?.transitionApplied === "workspace_kept";
+      kept = res.some((r) => r?.transitionApplied === "workspace_kept");
     });
     if (!ok) {
       const rollbackIds = ids.filter((id) => archiveOps.get(id) === ops.get(id));
@@ -117,7 +128,10 @@ function runTreeArchive(st: Store, tree: Session[], archived: boolean, toastText
     }
     if (archived && kept && archiveOps.get(root.sessionId) === ops.get(root.sessionId)) {
       st.noteArchiveCleanup(root.sessionId, null);
-      st.show(i18n.t("common:sidebar.archivedKept", { title }), undo);
+      const keptText = childCount > 0
+        ? i18n.t("common:sidebar.archivedTreeKept", { title, count: childCount })
+        : i18n.t("common:sidebar.archivedKept", { title });
+      st.show(keptText, undo);
     }
     return true;
   });
@@ -125,13 +139,38 @@ function runTreeArchive(st: Store, tree: Session[], archived: boolean, toastText
   return runNext;
 }
 
-export function archive(st: Store, s: Session) {
-  const tree = [s, ...sentFrom(st, s)];
+function archiveTreeNow(st: Store, s: Session, children: Session[]) {
+  const tree = [s, ...children];
   const title = displayTitle(s);
+  const toastText = children.length > 0
+    ? i18n.t("common:sidebar.archivedTree", { title, count: children.length })
+    : i18n.t("common:sidebar.archived", { title });
   noteStarArchive();
-  void runTreeArchive(st, tree, true, i18n.t("common:sidebar.archived", { title }), () => {
+  void runTreeArchive(st, tree, true, toastText, () => {
     clearStarArchive();
     void unarchiveAll(st, tree);
+  });
+}
+
+export function archive(st: Store, s: Session) {
+  const children = sentFrom(st, s);
+  if (children.length === 0) {
+    archiveTreeNow(st, s, []);
+    return;
+  }
+  const title = displayTitle(s);
+  const count = children.length;
+  st.set({
+    sheet: {
+      kind: "confirm",
+      title: i18n.t("common:sessionMenu.archiveTreeTitle", { title, count }),
+      message: i18n.t("common:sessionMenu.archiveTreeMessage", { count }),
+      button: i18n.t("common:sessionMenu.archiveTreeButton"),
+      safe: true,
+      run: async () => {
+        archiveTreeNow(st, s, children);
+      },
+    },
   });
 }
 
@@ -1197,22 +1236,35 @@ export const SessionRow = memo(function SessionRow({ s, sel, unread, sender, met
           {!renaming && <span className="smeta">{treeMark ? <TreeMark mark={treeMark} /> : <RowMark s={s} unread={unread} />}</span>}
           {!renaming && (
             <span className="rowacts">
-              {(archived || canArchive(store.current, s)) && (
-                <button
-                  className="rowact"
-                  title={t(archived ? "sessionMenu.unarchive" : "sessionMenu.archive")}
-                  aria-label={t(archived ? "sessionMenu.unarchive" : "sessionMenu.archive")}
-                  onDoubleClick={(e) => e.stopPropagation()}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    hover?.current.dismiss();
-                    if (archived) void unarchive(store.current, s);
-                    else archive(store.current, s);
-                  }}
-                >
-                  <Icon name={archived ? "unarchive" : "archive"} />
-                </button>
-              )}
+              {(archived || canArchive(store.current, s)) && (() => {
+                const kidsCount = archived ? 0 : archiveChildCount(store.current, s);
+                const label = archived
+                  ? t("sessionMenu.unarchive")
+                  : kidsCount > 0
+                    ? t("sessionMenu.archiveWithChildren")
+                    : t("sessionMenu.archive");
+                const tip = archived
+                  ? t("sessionMenu.unarchive")
+                  : kidsCount > 0
+                    ? t("sessionMenu.archiveWithChildrenHint", { count: kidsCount })
+                    : t("sessionMenu.archive");
+                return (
+                  <button
+                    className="rowact"
+                    title={tip}
+                    aria-label={label}
+                    onDoubleClick={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      hover?.current.dismiss();
+                      if (archived) void unarchive(store.current, s);
+                      else archive(store.current, s);
+                    }}
+                  >
+                    <Icon name={archived ? "unarchive" : "archive"} />
+                  </button>
+                );
+              })()}
               <button
                 className="rowact"
                 title={t("sessionMenu.more")}
@@ -1258,7 +1310,7 @@ async function sessionMenu(st: Store, s: Session) {
     { separator: true },
     ...(!archived && !child ? [{ id: s.pinned ? "unpin" : "pin", label: i18n.t(s.pinned ? "common:sessionMenu.unpin" : "common:sessionMenu.pin") }] : []),
     { id: "rename", label: i18n.t("common:sessionMenu.rename") },
-    { id: archived ? "unarchive" : "archive", label: i18n.t(archived ? "common:sessionMenu.unarchive" : "common:sessionMenu.archive"), enabled: archived || canArchive(st, s) },
+    { id: archived ? "unarchive" : "archive", label: archived ? i18n.t("common:sessionMenu.unarchive") : archiveMenuLabel(st, s), enabled: archived || canArchive(st, s) },
     { separator: true },
     { id: "copy", label: i18n.t("common:sessionMenu.copyId") },
     { separator: true },
@@ -1307,7 +1359,7 @@ function RowMenu({ s, at, store, onClose }: { s: Session; at: { x: number; y: nu
     { id: "rename", label: t("sessionMenu.rename"), run: () => store.current.set({ renaming: s.sessionId }) },
     archived
       ? { id: "unarchive", label: t("sessionMenu.unarchive"), run: () => unarchive(store.current, s) }
-      : { id: "archive", label: t("sessionMenu.archive"), run: () => archive(store.current, s), disabled: !canArchive(st, s), title: waits ? t("sessionMenu.stillRunning") : undefined },
+      : { id: "archive", label: archiveMenuLabel(st, s), run: () => archive(store.current, s), disabled: !canArchive(st, s), title: waits ? t("sessionMenu.stillRunning") : undefined },
     null,
     { id: "delete", label: t("sessionMenu.delete"), run: () => confirmDelete(store.current, s), danger: true },
   ];

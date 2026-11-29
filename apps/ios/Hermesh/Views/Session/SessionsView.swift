@@ -20,6 +20,7 @@ struct SessionListRow: View {
     var onOpen: (() -> Void)? = nil
     var onTwist: (() -> Void)?
     @State private var renaming = false
+    @State private var archiving = false
     @State private var deleting = false
 
     var body: some View {
@@ -53,7 +54,7 @@ struct SessionListRow: View {
             .contentShape(.contextMenuPreview, .capsule)
             .accessibilityAddTraits(selected ? .isSelected : [])
             .contextMenu {
-                SessionActions(session: session, isChild: isChild, renaming: $renaming, deleting: $deleting)
+                SessionActions(session: session, isChild: isChild, renaming: $renaming, archiving: $archiving, deleting: $deleting)
             } preview: {
                 SessionGitPreviewCard(session: session, senderLine: sender, now: now)
                     .environment(\.colorScheme, colorScheme)
@@ -71,7 +72,7 @@ struct SessionListRow: View {
                     .padding(.bottom, childLast ? 6 : 0)
             }
         }
-        .sessionDialogs(session, renaming: $renaming, deleting: $deleting)
+        .sessionDialogs(session, renaming: $renaming, archiving: $archiving, deleting: $deleting)
 
         Group {
             if twistShut != nil {
@@ -664,6 +665,7 @@ struct SessionActions: View {
     let session: Session
     var isChild = false
     @Binding var renaming: Bool
+    var archiving: Binding<Bool>? = nil
     @Binding var deleting: Bool
 
     var body: some View {
@@ -676,21 +678,27 @@ struct SessionActions: View {
         if session.status == .archived {
             Button("Unarchive", systemImage: "tray.and.arrow.up") { Task { await model.setArchived(session, false) } }
         } else {
+            let childCount = model.sentFrom(session).count
+            let archiveLabel = childCount > 0 ? String(localized: "Archive…") : String(localized: "Archive")
             let archivable = model.canArchive(session)
             let treeBusy = session.isArchivable && !archivable
             if treeBusy {
                 Button {
                     Task { await model.setArchived(session, true) }
                 } label: {
-                    Text("Archive")
+                    Text(archiveLabel)
                     Text("Tasks are still running")
                     Image(systemName: "archivebox")
                 }
                 .disabled(true)
                 .accessibilityIdentifier("archive-still-running")
             } else {
-                Button("Archive", systemImage: "archivebox") {
-                    Task { await model.setArchived(session, true) }
+                Button(archiveLabel, systemImage: "archivebox") {
+                    if childCount > 0, let archiving {
+                        archiving.wrappedValue = true
+                    } else {
+                        Task { await model.setArchived(session, true) }
+                    }
                 }
                 .disabled(!archivable)
                 .accessibilityIdentifier("session-archive")
@@ -702,9 +710,9 @@ struct SessionActions: View {
 }
 
 extension View {
-    /// The rename field and the delete confirmation SessionActions asks for.
-    func sessionDialogs(_ s: Session, renaming: Binding<Bool>, deleting: Binding<Bool>) -> some View {
-        modifier(SessionDialogs(session: s, renaming: renaming, deleting: deleting))
+    /// The rename field and the archive/delete confirmations SessionActions asks for.
+    func sessionDialogs(_ s: Session, renaming: Binding<Bool>, archiving: Binding<Bool>? = nil, deleting: Binding<Bool>) -> some View {
+        modifier(SessionDialogs(session: s, renaming: renaming, archiving: archiving, deleting: deleting))
     }
 }
 
@@ -712,8 +720,33 @@ private struct SessionDialogs: ViewModifier {
     @Environment(AppModel.self) private var model
     let session: Session
     @Binding var renaming: Bool
+    var archiving: Binding<Bool>?
     @Binding var deleting: Bool
     @State private var title = ""
+
+    private var archivingBinding: Binding<Bool> {
+        archiving ?? .constant(false)
+    }
+
+    private var archiveChildCount: Int {
+        model.sentFrom(session).count
+    }
+
+    private var archiveTitle: String {
+        let count = archiveChildCount
+        if count == 1 {
+            return String(localized: "Archive “\(session.displayTitle)” and \(count) task?")
+        }
+        return String(localized: "Archive “\(session.displayTitle)” and \(count) tasks?")
+    }
+
+    private var archiveMessage: String {
+        let count = archiveChildCount
+        if count == 1 {
+            return String(localized: "The \(count) task it sent will be archived too, releasing its worktree while keeping changes on its branch. You can unarchive them later.")
+        }
+        return String(localized: "The \(count) tasks it sent will be archived too, releasing their worktrees while keeping changes on their branches. You can unarchive them later.")
+    }
 
     func body(content: Content) -> some View {
         content
@@ -725,6 +758,12 @@ private struct SessionDialogs: ViewModifier {
                     .accessibilityIdentifier("rename-confirm")
             }
             .onChange(of: renaming) { _, on in if on { title = session.displayTitle } }
+            .confirmationDialog(Text(archiveTitle), isPresented: archivingBinding, titleVisibility: .visible) {
+                Button("Archive All") { Task { await model.setArchived(session, true) } }
+                    .accessibilityIdentifier("archive-confirm")
+            } message: {
+                Text(archiveMessage)
+            }
             .confirmationDialog(Text("Delete “\(session.displayTitle)”?"), isPresented: $deleting, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) { Task { await model.delete(session) } }
                     .accessibilityIdentifier("delete-confirm")

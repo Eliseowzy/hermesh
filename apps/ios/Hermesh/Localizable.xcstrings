@@ -3254,6 +3254,46 @@
         }
       }
     },
+    "Archive All": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部归档"
+          }
+        }
+      }
+    },
+    "Archive “%@” and %lld task?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "归档「%1$@」及 %2$lld 个子任务？"
+          }
+        }
+      }
+    },
+    "Archive “%@” and %lld tasks?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "归档「%1$@」及 %2$lld 个子任务？"
+          }
+        }
+      }
+    },
+    "Archive…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "归档…"
+          }
+        }
+      }
+    },
     "Archived “%@”": {
       "localizations": {
         "zh-Hans": {
@@ -3270,6 +3310,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "已归档「%@」（含本地文件，工作目录已保留）"
+          }
+        }
+      }
+    },
+    "Archived “%@” and %lld task": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已归档「%1$@」及 %2$lld 个子任务"
+          }
+        }
+      }
+    },
+    "Archived “%@” and %lld task (worktree kept for local files)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已归档「%1$@」及 %2$lld 个子任务（含本地文件，工作目录已保留）"
+          }
+        }
+      }
+    },
+    "Archived “%@” and %lld tasks": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已归档「%1$@」及 %2$lld 个子任务"
+          }
+        }
+      }
+    },
+    "Archived “%@” and %lld tasks (worktree kept for local files)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已归档「%1$@」及 %2$lld 个子任务（含本地文件，工作目录已保留）"
           }
         }
       }
@@ -17388,6 +17468,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "子智能体正在工作"
+          }
+        }
+      }
+    },
+    "The %lld task it sent will be archived too, releasing its worktree while keeping changes on its branch. You can unarchive them later.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将同时归档它派出的 %lld 个子任务，释放工作目录（改动仍保留在分支上）。归档后随时可取消归档。"
+          }
+        }
+      }
+    },
+    "The %lld tasks it sent will be archived too, releasing their worktrees while keeping changes on their branches. You can unarchive them later.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将同时归档它派出的 %lld 个子任务，释放工作目录（改动仍保留在分支上）。归档后随时可取消归档。"
           }
         }
       }

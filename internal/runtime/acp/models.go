@@ -173,6 +173,12 @@ func (p *Provider) models(key string) (modelList, bool) {
 	return *p.list, time.Since(p.list.at) < modelsFresh
 }
 
+func (p *Provider) clearModels() {
+	p.modelsMu.Lock()
+	p.list = nil
+	p.modelsMu.Unlock()
+}
+
 func (p *Provider) learn(key string, o sessionOptions, initial bool) {
 	models, own, ok := o.list()
 	if !ok || len(models) == 0 {

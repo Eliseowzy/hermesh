@@ -212,6 +212,16 @@ func (p *Provider) clearChosen() {
 	p.acpMu.Unlock()
 }
 
+func (p *Provider) invalidateAuth() {
+	if p == nil {
+		return
+	}
+	if p.Name() == "antigravity" {
+		p.clearChosen()
+	}
+	p.clearModels()
+}
+
 func antigravityCandidatesStamp(candidates []launch, env []string) string {
 	var parts []string
 	for _, c := range candidates {

@@ -502,3 +502,81 @@ func TestAntigravityACPMidTurnSteer(t *testing.T) {
 		})
 	}
 }
+
+// TestAntigravityQuotaAccountSwitch reproduces switching accounts in `agy`
+// after (and before) an Antigravity session hits `⚠ Individual quota reached…`,
+// verifying that the live Hermesh session recycles the old `agy acp` subprocess
+// and resumes seamlessly under the new account without restarting hermeshd.
+func TestAntigravityQuotaAccountSwitch(t *testing.T) {
+	if testing.Short() {
+		t.Skip("e2e")
+	}
+	gemini := t.TempDir()
+	os.Mkdir(filepath.Join(gemini, "antigravity-cli"), 0o700)
+	os.WriteFile(filepath.Join(gemini, "antigravity-cli", "settings.json"), []byte(`{"agentMode":"auto"}`), 0o600)
+
+	agyDir := t.TempDir()
+	src, err := os.ReadFile(filepath.Join(binaries(t), "fakeacp"+exe))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(agyDir, "agy"+exe), src, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	setAgy := func(name, val string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(agyDir, name), []byte(val), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setAgy("fakeacp.mode", "acp")
+	setAgy("fakeacp.version", "agy 1.5.20")
+	setAgy("fakeacp.account", "acct-a")
+	setAgy("fakeacp.exhausted_account", "")
+
+	home := t.TempDir()
+	env := []string{
+		"HOME=" + home,
+		"USERPROFILE=" + home,
+		"GEMINI_HOME=" + gemini,
+		"PATH=" + agyDir + string(os.PathListSeparator) + os.Getenv("PATH"),
+		"SHELL=/bin/sh",
+		"FAKE_ACP_STATE=" + t.TempDir(),
+		"FAKE_ACP_RESUME=resume",
+		"FAKE_ACP_REQUIRE_MODE=1",
+	}
+	w := newOwnerMac(t, env, &localv1.GrantSpec{Agents: []string{"antigravity"}})
+
+	// 1. Start session under acct-a, then exhaust acct-a: streamed `⚠ Individual quota reached…`
+	// must fail as `quota` and detach the warm `agy acp` subprocess.
+	s1, r := w.startSession(time.Minute, "--agent", "antigravity", "--title", "Mac/iPhone Her 环境胶囊快捷切换", "--wait",
+		"--prompt", "write capsule.txt v1\nsay capsule ready")
+	if r.code != 0 || s1.Status != "idle" || s1.Ref == "" {
+		t.Fatalf("initial turn: %+v", r)
+	}
+
+	setAgy("fakeacp.exhausted_account", "acct-a")
+	failed, r := w.send(time.Minute, s1.SessionID, "say blocked")
+	if r.code != 5 || failed.LastFailure == nil || failed.LastFailure.Kind != "quota" ||
+		!strings.Contains(failed.LastFailure.Message, "Individual quota reached") {
+		t.Fatalf("expected quota failure on exhausted account, got s=%+v r=%+v", failed, r)
+	}
+
+	// Switch `agy` account on disk to acct-b (without restarting hermeshd or waiting for IdleTTL):
+	// continuing the exact same session spawns a new `agy acp` process and resumes native history.
+	setAgy("fakeacp.account", "acct-b")
+	resumed, r := w.send(time.Minute, s1.SessionID, "history")
+	if r.code != 0 || resumed.LastFailure != nil || resumed.Ref != s1.Ref || resumed.Result != "history: 2 turns" {
+		t.Fatalf("expected resumed session on acct-b, got s=%+v r=%+v", resumed, r)
+	}
+
+	// 2. While s1's warm `agy acp` process (acct-b) is still sitting idle in hermeshd,
+	// acct-b runs out of quota AND the user has already switched `agy` to acct-c:
+	// the very next message in s1 must transparently recycle the stale warm process and succeed.
+	setAgy("fakeacp.exhausted_account", "acct-b")
+	setAgy("fakeacp.account", "acct-c")
+	resumed2, r := w.send(time.Minute, s1.SessionID, "history")
+	if r.code != 0 || resumed2.LastFailure != nil || resumed2.Ref != s1.Ref || resumed2.Result != "history: 3 turns" {
+		t.Fatalf("expected transparent warm-lease refresh to acct-c, got s=%+v r=%+v", resumed2, r)
+	}
+}

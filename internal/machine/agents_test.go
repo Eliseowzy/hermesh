@@ -9,6 +9,7 @@ import (
 
 	machinev1 "github.com/hermeshai/hermesh/gen/go/hermesh/machine/v1"
 	rt "github.com/hermeshai/hermesh/internal/runtime"
+	rtacp "github.com/hermeshai/hermesh/internal/runtime/acp"
 )
 
 // probe is a coding agent whose check counts how often it ran, and waits
@@ -228,5 +229,29 @@ func TestCheckLimitsOnlyWhenAsked(t *testing.T) {
 	}
 	if a := agent(n.Status(), "antigravity"); a == nil || a.Limits == nil || a.Limits.Windows[0].UsedPercent != 29 {
 		t.Fatalf("limits after concurrent CheckLimits: %+v", a)
+	}
+}
+
+func TestMachineSharesACPProviderBetweenDiscoveryAndSessions(t *testing.T) {
+	n, err := Open(Config{DataDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { n.Close() })
+
+	disc, ok := n.cfg.Discoverers["antigravity"].(*rtacp.Provider)
+	if !ok || disc == nil {
+		t.Fatalf("missing *rtacp.Provider discoverer for antigravity: %T", n.cfg.Discoverers["antigravity"])
+	}
+	_, drv, err := n.Sessions().ResolveDriver("antigravity")
+	if err != nil {
+		t.Fatal(err)
+	}
+	acpDrv, ok := drv.(*rtacp.Driver)
+	if !ok {
+		t.Fatalf("expected *rtacp.Driver, got %T", drv)
+	}
+	if got := acpDrv.ProviderFor("antigravity", ""); got != disc {
+		t.Fatal("session ACP driver did not reuse Machine's antigravity Provider")
 	}
 }

@@ -220,9 +220,11 @@ extension HermeshUITests {
         XCTAssertTrue(qBox.waitForExistence(timeout: 10))
         qBox.tap()
         qBox.typeText("say after_the_stop")
-        let queueBtn = app.buttons["thread-queue"]
-        XCTAssertTrue(waitUntil { queueBtn.exists && queueBtn.isEnabled }, "Queue button beside live Steer")
-        press(queueBtn)
+        XCTAssertFalse(app.buttons["thread-queue"].exists, "no inline Queue pill while running")
+        let sendBtn = app.buttons["thread-send"]
+        XCTAssertTrue(waitUntil { sendBtn.exists && sendBtn.isEnabled }, "Send button ready while running")
+        sendBtn.press(forDuration: 1.0)
+        menuItem("排到下一轮").tap()
         XCTAssertTrue(app.descendants(matching: .any)["thread-queued-0"].waitForExistence(timeout: 15), "waiting for the next turn")
         shot("composer-queued")
         tap("thread-stop")
@@ -369,42 +371,71 @@ extension HermeshUITests {
         _ = try control("machine?up=1", method: "POST")
     }
 
-    /// Steer Now on an ACP provider (Gemini / Antigravity, where MidTurnSteer == true) on iPhone:
-    /// queuing two items and tapping "立即插入引导" on the 2nd injects it live into the running turn without interrupting it.
+    /// On an ACP provider, tapping Send or promoting a queued message steers the active turn.
     ///
     ///     HERMESH_IPHONE_E2E=1 HERMESH_IPHONE_GREP=testSteerNowOnACP go test ./e2e -run TestIPhone -v -timeout 20m
     @objc func testSteerNowOnACP() throws {
         try join()
 
-        openMenu()
-        tap("new-session-place")
-        XCTAssertTrue(app.descendants(matching: .any)["new-session-title"].waitForExistence(timeout: 10))
-        pickMachine("owner-mac")
-        openBox()
-        tap("thread-model")
-        tap("model-small")
+        _ = try control("start?title=ACP%20steer", method: "POST")
+        openSession("ACP steer")
 
-        send("read README.md\nsleep 5s\nsay acp_initial_done")
-        XCTAssertTrue(app.buttons["thread-stop"].waitForExistence(timeout: 30), "Stop while ACP turn runs")
-        XCTAssertTrue(app.descendants(matching: .any)["tool-steps-summary"].firstMatch.waitForExistence(timeout: 15), "ACP turn actively running")
+        send("say acp_ready\nsleep 45s\nsay acp_initial_done")
+        XCTAssertTrue(reply("acp_ready").waitForExistence(timeout: 20), "ACP provider has started the turn")
+        XCTAssertTrue(app.buttons["thread-stop"].exists, "Stop while ACP turn runs")
 
-        let field = app.descendants(matching: .any)["thread-composer-input"].firstMatch
+        send("say acp_direct_steered")
+        XCTAssertTrue(text("say acp_direct_steered").waitForExistence(timeout: 10), "plain Send steers into the live conversation")
+        XCTAssertFalse(app.descendants(matching: .any)["thread-queued-0"].exists)
+
+        let field = app.descendants(matching: .any)["thread-composer"].firstMatch
+        let sendBtn = app.buttons["thread-send"]
         field.tap()
         field.typeText("say acp_queued_second")
-        tap("thread-queue")
+        sendBtn.press(forDuration: 1.0)
+        menuItem("排到下一轮").tap()
         field.tap()
         field.typeText("say acp_steered_first")
-        tap("thread-queue")
+        sendBtn.press(forDuration: 1.0)
+        menuItem("排到下一轮").tap()
         XCTAssertTrue(app.descendants(matching: .any)["thread-queued-0"].waitForExistence(timeout: 15))
         XCTAssertTrue(app.descendants(matching: .any)["thread-queued-1"].waitForExistence(timeout: 15))
 
         tap("thread-queue-promote-1")
-        XCTAssertTrue(reply("acp_initial_done").waitForExistence(timeout: 30), "initial ACP turn completes without interruption")
+        XCTAssertTrue(reply("acp_initial_done").waitForExistence(timeout: 60), "initial ACP turn completes without interruption")
+        XCTAssertTrue(reply("acp_direct_steered").waitForExistence(timeout: 30), "plain Send joins the active turn")
         XCTAssertTrue(reply("acp_steered_first").waitForExistence(timeout: 30), "promoted ACP message joins active turn")
         XCTAssertTrue(reply("acp_queued_second").waitForExistence(timeout: 30), "remaining queued message follows")
         XCTAssertFalse(app.staticTexts["这一轮被打断了"].exists, "turn must not be interrupted")
         XCTAssertTrue(app.descendants(matching: .any)["thread-queued-0"].waitForNonExistence(timeout: 15), "queue drained")
         XCTAssertTrue(app.buttons["thread-stop"].waitForNonExistence(timeout: 15), "settled idle")
+    }
+
+    @objc func testQuotaContinuation() throws {
+        try join()
+        openSession("单 Agent 通知示例")
+        XCTAssertTrue(text("Gemini CLI 的额度已用完").waitForExistence(timeout: 15))
+        XCTAssertFalse(app.buttons["quota-continue"].exists)
+        shot("iphone-05-single")
+        openSession("通知单行摘要")
+        XCTAssertTrue(text("Gemini CLI 的额度已用完").waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["换个 Agent 再试"].waitForExistence(timeout: 30))
+        shot("iphone-01-session")
+        tap("failure-details")
+        shot("iphone-02-details")
+        tap("failure-details")
+        tap("quota-continue", timeout: 30)
+        XCTAssertFalse(app.buttons["model-gemini-3-pro"].exists)
+        shot("iphone-03-picker")
+        tap("model-gemini-4-carbon")
+        let confirm = app.buttons["用 Antigravity 继续"].firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 10))
+        shot("iphone-04-confirm")
+        press(confirm)
+        XCTAssertTrue(text("继续刚才中断的任务。").waitForExistence(timeout: 30))
+        XCTAssertTrue(app.buttons["quota-continue"].waitForNonExistence(timeout: 15))
+        XCTAssertTrue(text("我会接着补齐通知示例，已经修改的文件继续保留。").waitForExistence(timeout: 30))
+        shot("iphone-06-resumed")
     }
 
     /// Drags the thinking track's glass from where it is to a place along it (0 the start, 1 the end), as a finger does.

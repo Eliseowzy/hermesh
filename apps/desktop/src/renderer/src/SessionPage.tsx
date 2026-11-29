@@ -1,13 +1,14 @@
 import { useNoticeTarget } from "./useNoticeTarget";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { clone, create, type MessageInitShape } from "@bufbuild/protobuf";
+import { clone, create, equals, type MessageInitShape } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { RuntimeMode, Workspace } from "@hermesh/proto/identity";
 import type { Project } from "@hermesh/proto/local";
 import {
   AttachmentRefSchema,
   DispatchIntent,
+  FailureKind,
   InteractionMode,
   ModelSelectionSchema,
   QueueOperation,
@@ -386,27 +387,28 @@ export function SessionPage() {
 
   // Load providers for target machine & project
   const isNewSession = !activeSessionId;
+  const providerProjectId = effectiveProjectId === SCRATCH_PROJECT ? "" : effectiveProjectId;
+  const providerKey = `${effectiveMachineId}\0${providerProjectId}`;
   const providerFetchRef = useRef<{ key: string; at: number }>({ key: "", at: 0 });
   useEffect(() => {
     if (!effectiveMachineId) return;
-    const proj = effectiveProjectId === SCRATCH_PROJECT ? "" : effectiveProjectId;
-    const key = `${effectiveMachineId}\0${proj}`;
-    if (!isNewSession && providers.length > 0 && !providersStale && providerFetchRef.current.key === key && Date.now() - providerFetchRef.current.at < 30_000) {
+    if (!isNewSession && providers.length > 0 && !providersStale && providerFetchRef.current.key === providerKey && Date.now() - providerFetchRef.current.at < 30_000) {
       return;
     }
     let cancelled = false;
     sessionApi
-      .listProviders({ machineId: effectiveMachineId, projectId: proj })
+      .listProviders({ machineId: effectiveMachineId, projectId: providerProjectId })
       .then((res) => {
         if (cancelled) return;
-        providerFetchRef.current = { key, at: Date.now() };
+        providerFetchRef.current = { key: providerKey, at: Date.now() };
         keepProviders(effectiveMachineId, res);
         setProvidersStale(false);
         return res;
       })
       .catch(() => {
+        if (cancelled) return;
         providerFetchRef.current = { key: "", at: 0 };
-        const last = cancelled ? undefined : lastProviders(effectiveMachineId);
+        const last = lastProviders(effectiveMachineId);
         if (last) setProvidersStale(true);
         return last;
       })
@@ -522,11 +524,13 @@ export function SessionPage() {
     isSessionRunningOrWaiting(currentSession) &&
     (currentSession?.status !== SessionStatus.WAITING_INPUT || currentSession.activeRunId !== "");
   const waitingInput = currentSession?.status === SessionStatus.WAITING_INPUT;
+  const activeRun = activeProjection?.runs.find((r) => r.runId === currentSession?.activeRunId);
+  const runningSelection = activeRun?.modelSelection ?? currentSession?.modelSelection;
   const canLiveSteer = Boolean(
     currentSession?.status === SessionStatus.RUNNING &&
       !currentSession.pendingRequestId &&
       activeInst?.capabilities?.midTurnSteer &&
-      (!modelSel.instanceId || !currentSession.modelSelection?.instanceId || modelSel.instanceId === currentSession.modelSelection.instanceId),
+      (!runningSelection?.instanceId || equals(ModelSelectionSchema, modelSel, runningSelection)),
   );
 
   // Shift+Cmd/Ctrl+E cycles how hard it thinks.
@@ -595,13 +599,10 @@ export function SessionPage() {
       clearDraft(targetKey);
       setSlashOpenKey(null);
       setSpoken((n) => n + 1);
-      const defaultIntent = !machineOnline
+      // AUTO tries live steering on the machine and queues if the active provider cannot accept it.
+      const defaultIntent = !machineOnline || (running && !waitingInput && !canLiveSteer)
         ? DispatchIntent.QUEUE
-        : waitingInput
-          ? DispatchIntent.AUTO
-          : running
-            ? (canLiveSteer ? DispatchIntent.STEER : DispatchIntent.QUEUE)
-            : DispatchIntent.AUTO;
+        : DispatchIntent.AUTO;
       const req = {
         sessionId: targetSessionId,
         text,
@@ -1047,7 +1048,40 @@ export function SessionPage() {
   const todoSteps = useMemo(() => activeTodoSteps(activeProjection), [activeProjection]);
   const ends = useMemo(() => replyEnds(steps, running), [steps, running]);
   const failure = sessionFailure(currentSession);
-  const activeRun = activeProjection?.runs.find((r) => r.runId === currentSession?.activeRunId);
+  const quotaRun = failure?.kind === FailureKind.QUOTA
+    ? activeProjection?.runs.findLast((r) => r.failure?.kind === FailureKind.QUOTA && r.failure.message === failure.message)
+    : undefined;
+  const quotaProvider = quotaRun?.modelSelection?.instanceId;
+  const configuredAgents = quotaProvider && providerFetchRef.current.key === providerKey && machineOnline && reachable && !providersStale && currentSession?.status === SessionStatus.IDLE && !queuedRuns.length
+    ? providersForRole(providers, false).filter((p) => p.models.length && !providerUnusable(p, project?.agents ?? []))
+    : [];
+  const recoveryProviders = configuredAgents.length > 1 ? configuredAgents.filter((p) => p.instanceId !== quotaProvider) : [];
+  const resetDate = dateOf(quotaRun?.completedAt);
+  const resetAt = resetDate && failure?.retryAfterSeconds
+    ? new Date(resetDate.getTime() + failure.retryAfterSeconds * 1000).toLocaleString(language(), { dateStyle: "medium", timeStyle: "short" })
+    : undefined;
+  const recovery = quotaRun && recoveryProviders.length > 0 && (
+    <ModelButtons providers={recoveryProviders} sel={quotaRun.modelSelection!} projectAgents={project?.agents ?? []}
+      machineName={effectiveMachineId} label={t("picker.continueElsewhere")} onNotice={st.show}
+      onModel={(next) => {
+        const to = findProviderInstance(providers, next.instanceId)?.displayName || next.instanceId;
+        const from = providers.find((p) => p.instanceId === quotaProvider)?.displayName || quotaProvider;
+        st.set({ sheet: {
+          kind: "confirm", safe: true, title: t("picker.switchProviderTitle", { to }),
+          message: [t("picker.continueSummary", { to }), activeBgTasks.length ? t("picker.continueBackground", { from }) : ""].filter(Boolean).join(" "),
+          button: t("picker.continueWith", { to }),
+          run: async () => {
+            const res = await sessionApi.dispatchMessage({
+              commandId: `continue-quota-${quotaRun.runId}`, sessionId: quotaRun.sessionId, text: t("picker.continueTask"),
+              intent: DispatchIntent.AUTO, modelSelection: next, runtimeMode: clampedMode, interactionMode, locale: language(),
+            });
+            setModelSel(res.run?.modelSelection ?? next);
+            setSpoken((n) => n + 1);
+          },
+        } });
+      }}
+    />
+  );
   const work =
     currentSession?.status === SessionStatus.PREPARING ? { text: t("work.starting") }
     : currentSession?.status === SessionStatus.QUEUED && !currentSession.offlineQueued && !currentSession.queueHeld ? { text: statusTitle(SessionStatus.QUEUED) }
@@ -1437,7 +1471,7 @@ export function SessionPage() {
                         <ConnectionLine machine={targetMachine} linkUp={archived || (following && reachable)} work={todoSteps.length > 0 ? undefined : work} />
                         <BackgroundLine tasks={activeBgTasks} />
                         <Stale s={session} behind={behind} />
-                        {failure && <Failed s={session} failure={failure} grant={grant} />}
+                        {failure && <Failed s={session} failure={failure} grant={grant} recovery={recovery} resetAt={resetAt} agent={quotaProvider} />}
                       </>
                     )
                   }

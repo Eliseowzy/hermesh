@@ -842,21 +842,27 @@ final class QueueSteerFlowUITests: XCTestCase {
         XCTAssertTrue(bubble0.exists && bubble0.label.contains("returning flashes blank"), "full text shown: \(bubble0.label)")
         XCTAssertTrue(app.staticTexts["Next turn"].exists, "single item status")
 
-        // 2. Queue two additional follow-ups via the composer's Queue button; scroll stays pinned to the bottom.
+        // 2. Queue two additional follow-ups via long-press on Send (no inline Queue pill); scroll stays pinned to the bottom.
         let composer = app.descendants(matching: .any)["thread-composer"].firstMatch
         XCTAssertTrue(composer.waitForExistence(timeout: 5))
         composer.tap()
         composer.typeText("Run favorite unit tests")
-        let queueBtn = app.buttons["thread-queue"]
-        XCTAssertTrue(queueBtn.waitForExistence(timeout: 5) && queueBtn.isEnabled, "Queue pill while running")
-        queueBtn.tap()
+        XCTAssertFalse(app.buttons["thread-queue"].exists, "no inline Queue pill while running")
+        let sendBtn = app.buttons["thread-send"]
+        XCTAssertTrue(sendBtn.waitForExistence(timeout: 5) && sendBtn.isEnabled, "Send button ready")
+        sendBtn.press(forDuration: 1.0)
+        let queueMenu = app.buttons["Queue for Next Turn"]
+        XCTAssertTrue(queueMenu.waitForExistence(timeout: 5), "Send context menu shows Queue for Next Turn")
+        queueMenu.tap()
 
         XCTAssertTrue(app.descendants(matching: .any)["thread-queued-1"].waitForExistence(timeout: 5), "2nd queued bubble")
 
         composer.tap()
         composer.typeText("Verify light mode contrast")
-        XCTAssertTrue(queueBtn.wait(for: \.isEnabled, toEqual: true, timeout: 5))
-        queueBtn.tap()
+        XCTAssertTrue(sendBtn.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        sendBtn.press(forDuration: 1.0)
+        XCTAssertTrue(queueMenu.waitForExistence(timeout: 5), "Send context menu shows Queue for Next Turn again")
+        queueMenu.tap()
 
         XCTAssertTrue(app.descendants(matching: .any)["thread-queued-2"].waitForExistence(timeout: 5), "3rd queued bubble")
         XCTAssertTrue(app.staticTexts["Next #1"].exists && app.staticTexts["Next #2"].exists && app.staticTexts["Next #3"].exists)
@@ -946,13 +952,17 @@ final class QueueSteerFlowUITests: XCTestCase {
         XCTAssertEqual(app.buttons["thread-queue-edit-0"].label, "编辑")
         XCTAssertEqual(app.buttons["thread-queue-cancel-0"].label, "撤回")
 
-        // Queue a 2nd message in Chinese and verify 排队 pill + multi-bubble Chinese batch labels
+        // Queue a 2nd message in Chinese via long-press on Send (no inline Queue pill) and verify multi-bubble Chinese batch labels
         let composer = app.descendants(matching: .any)["thread-composer"].firstMatch
         composer.tap()
         composer.typeText("顺便跑一下收藏单测")
-        let queueBtn = app.buttons["thread-queue"]
-        XCTAssertTrue(queueBtn.waitForExistence(timeout: 5) && queueBtn.label == "排队", "排队 pill: \(queueBtn.label)")
-        queueBtn.tap()
+        XCTAssertFalse(app.buttons["thread-queue"].exists, "no inline Queue pill in Chinese")
+        let sendBtn = app.buttons["thread-send"]
+        XCTAssertTrue(sendBtn.waitForExistence(timeout: 5) && sendBtn.isEnabled)
+        sendBtn.press(forDuration: 1.0)
+        let queueMenu = app.buttons["排到下一轮"]
+        XCTAssertTrue(queueMenu.waitForExistence(timeout: 5), "长按发送键弹出「排到下一轮」")
+        queueMenu.tap()
 
         XCTAssertTrue(app.staticTexts["下一轮 #1"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["下一轮 #2"].exists)
@@ -964,5 +974,11 @@ final class QueueSteerFlowUITests: XCTestCase {
         // Steer #2 into active turn and verify 已并入当前轮 note
         app.buttons["thread-queue-promote-1"].tap()
         XCTAssertTrue(app.staticTexts["已并入当前轮"].waitForExistence(timeout: 5), "已并入当前轮 note")
+
+        composer.tap()
+        composer.typeText("Keep focus on this turn")
+        sendBtn.tap()
+        XCTAssertTrue(app.staticTexts["Keep focus on this turn"].waitForExistence(timeout: 5), "plain Send steers into this turn")
+        XCTAssertFalse(app.descendants(matching: .any)["thread-queued-1"].exists, "plain Send leaves the remaining queue alone")
     }
 }

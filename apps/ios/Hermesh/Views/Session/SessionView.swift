@@ -1354,10 +1354,25 @@ struct FailedView: View {
     let failure: Failure?
     let grant: String
 
+    var quotaRun: Hermesh_Session_V1_Run?
+    var chooseProvider: (() -> Void)?
+
+    private var quotaReset: String {
+        guard let run = quotaRun, run.hasCompletedAt, run.failure.retryAfterSeconds > 0 else { return "" }
+        let reset = run.completedAt.date.addingTimeInterval(TimeInterval(run.failure.retryAfterSeconds))
+        return String(localized: "Expected quota reset: \(reset.formatted(date: .abbreviated, time: .shortened)).")
+    }
+
     var body: some View {
-        FailedCard(headline: failureHeadline(failure?.kind ?? .unspecified, agent: agentTitle(session.agent), failure: failure),
-                   hints: [advice, String(localized: "When \(AgentLogo.name(grant)) sends another message, it picks up from here; the earlier changes are all still there.")],
+        FailedCard(headline: failureHeadline(failure?.kind ?? .unspecified, agent: agentTitle(quotaRun?.modelSelection.instanceID ?? session.agent), failure: failure),
+                   hints: failure?.kind == .quota
+                       ? [String(localized: "Your changes are saved. You can continue here once the quota resets."), quotaReset]
+                       : [advice, String(localized: "When \(AgentLogo.name(grant)) sends another message, it picks up from here; the earlier changes are all still there.")],
                    message: failure?.message ?? session.error) {
+            if let chooseProvider {
+                Button("Try another Agent", action: chooseProvider)
+                    .accessibilityIdentifier("quota-continue")
+            }
             if session.isArchivable {
                 Button("Archive") { Task { await model.setArchived(session, true) } }
             }

@@ -145,29 +145,36 @@ test("while a turn runs, messages queue; one can steer the turn now, be edited o
     await page.getByTestId("nav-new-thread").click();
     await pickDemoAndScripted(page);
 
-    // Launch a long-running turn (20s, ended by Interrupt below) in Auto Edits mode (2) so steer + queue edit + cancel + interrupt all execute deterministically.
+    // Launch a long-running turn in Auto Edits mode (2), then interrupt it below.
     await pickMode(page, "runtime-mode-2");
     await expect.poll(async () => (await trayView(app)).state).toBe("ok");
     const runningBefore = (await trayView(app)).running;
-    await page.getByTestId("thread-composer-input").fill("sleep 20s\nsay slow_turn_done");
+    const input = page.getByTestId("thread-composer-input");
+    await input.fill("say ready_to_steer\nsleep 30s\nsay slow_turn_done");
     await page.getByTestId("composer-submit-btn").click();
 
     // While running, Stop sits beside Send; the menu bar counts it as running.
     await expect(page.getByTestId("composer-stop-btn")).toBeVisible({ timeout: 10_000 });
     await expect.poll(async () => (await trayView(app)).running).toBe(runningBefore + 1);
+    await expect(replies(page).first()).toContainText("ready_to_steer");
 
     // On a live-steer provider (MidTurnSteer = true), Enter / primary submit steers directly into the live timeline;
-    // the explicit Queue button enqueues follow-ups for the next turn.
-    await page.getByTestId("thread-composer-input").fill("Focus on test coverage");
-    await page.getByTestId("composer-submit-btn").click();
+    // the composer keeps only Stop + Send, while Alt+Enter (or Send right-click menu) enqueues follow-ups for the next turn.
+    await input.fill("Focus on test coverage");
+    await expect(page.getByTestId("composer-queue-btn")).toHaveCount(0);
+    const submit = page.getByTestId("composer-submit-btn");
+    await expect(submit).toHaveAccessibleName("中途引导");
+    await submit.click();
+    await expect(input).toHaveValue("");
+    await expect(page.getByTestId("composer-send-menu")).toHaveCount(0);
 
     // Steered message appears immediately in the live timeline without sitting in the queue.
     await expect(conversation(page)).toContainText("Focus on test coverage");
     await expect(page.getByTestId("queued-runs-strip")).toHaveCount(0);
 
-    // Enqueue a follow-up turn via the explicit Queue button while the active turn is still running, edit it, and cancel it!
+    // Enqueue a follow-up turn via Alt+Enter while the active turn is still running, edit it, and cancel it!
     await page.getByTestId("thread-composer-input").fill("Draft follow-up 1");
-    await page.getByTestId("composer-queue-btn").click();
+    await page.getByTestId("thread-composer-input").press("Alt+Enter");
 
     const strip = page.getByTestId("queued-runs-strip");
     await expect(strip).toBeVisible();
@@ -178,6 +185,16 @@ test("while a turn runs, messages queue; one can steer the turn now, be edited o
     await page.getByTestId("queue-edit-save").click();
     await expect(page.getByTestId("queued-run-0")).toContainText("Edited follow-up 1");
 
+    await page.getByTestId("queue-cancel-0").click();
+    await expect(strip).toHaveCount(0);
+
+    // A different model cannot steer the turn already running on Scripted Pro.
+    await pickFrom(page.getByRole("button", { name: "模型" }), page.getByTestId("picker-provider-scripted").getByTestId("picker-model-scripted-fast"));
+    await input.fill("Run with Scripted Fast");
+    await input.press("Enter");
+    await expect(page.getByTestId("queued-run-0")).toContainText("Run with Scripted Fast");
+    await expect(page.getByTestId("composer-stop-btn")).toBeVisible();
+    await expect(conversation(page)).not.toContainText("Run with Scripted Fast");
     await page.getByTestId("queue-cancel-0").click();
     await expect(strip).toHaveCount(0);
 
@@ -206,7 +223,7 @@ test("on an ACP provider, mid-turn submit and Steer Now inject into the running 
     "--title",
     "ACP 引导测试",
     "--prompt",
-    "read README.md\nsleep 4s\nsay acp_initial_done",
+    "read README.md\nsleep 8s\nsay acp_initial_done",
   );
   const { app, page } = await launch();
   try {
@@ -214,11 +231,12 @@ test("on an ACP provider, mid-turn submit and Steer Now inject into the running 
     await expect(page.getByTestId("composer-stop-btn")).toBeVisible({ timeout: 10_000 });
     await expect(conversation(page).locator(".tgroup, .tool").first()).toBeVisible({ timeout: 10_000 });
 
-    // Explicit Queue places follow-ups in the next-turn strip, and Steer Now promotes one into the running turn without interrupting!
+    // Alt+Enter and Send context menu place follow-ups in the next-turn strip, and Steer Now promotes one into the running turn without interrupting!
     await page.getByTestId("thread-composer-input").fill("say acp_queued_second");
-    await page.getByTestId("composer-queue-btn").click();
+    await page.getByTestId("thread-composer-input").press("Alt+Enter");
     await page.getByTestId("thread-composer-input").fill("say acp_steered_first");
-    await page.getByTestId("composer-queue-btn").click();
+    await page.getByTestId("composer-submit-btn").click({ button: "right" });
+    await page.getByTestId("composer-send-queue").click();
 
     await expect(page.getByTestId("queued-run-0")).toContainText("acp_queued_second");
     await expect(page.getByTestId("queued-run-1")).toContainText("acp_steered_first");
@@ -238,7 +256,7 @@ test("on an ACP provider, mid-turn submit and Steer Now inject into the running 
     await expect(page.getByTestId("composer-stop-btn")).toBeVisible({ timeout: 10_000 });
 
     await page.getByTestId("thread-composer-input").fill("say acp_direct_steered");
-    await page.getByTestId("composer-submit-btn").click();
+    await page.getByTestId("thread-composer-input").press("Enter");
     await expect(conversation(page)).toContainText("acp_turn2_done", { timeout: 15_000 });
     await expect(conversation(page)).toContainText("acp_direct_steered", { timeout: 15_000 });
     await expect(conversation(page)).not.toContainText("这一轮被打断了");
@@ -590,9 +608,9 @@ test("a held queue shows Queue paused without a live Queued spinner, counts as n
 
     // Queue two follow-up messages while Turn 1 is hung.
     await page.getByTestId("thread-composer-input").fill("say held_followup_1");
-    await page.getByTestId("composer-queue-btn").click();
+    await page.getByTestId("thread-composer-input").press("Alt+Enter");
     await page.getByTestId("thread-composer-input").fill("say held_followup_2");
-    await page.getByTestId("composer-queue-btn").click();
+    await page.getByTestId("thread-composer-input").press("Alt+Enter");
     await expect(page.getByTestId("queued-run-0")).toContainText("held_followup_1");
     await expect(page.getByTestId("queued-run-1")).toContainText("held_followup_2");
 

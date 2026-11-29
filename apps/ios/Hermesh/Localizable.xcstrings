@@ -5292,6 +5292,56 @@
         }
       }
     },
+    "Continue the interrupted task.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "继续刚才中断的任务。"
+          }
+        }
+      }
+    },
+    "Continue with %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 %@ 继续"
+          }
+        }
+      }
+    },
+    "The workspace keeps your file changes. %@ will use a summary of this conversation to continue the task.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件改动已保留。%@ 会根据本次对话的摘要继续任务。"
+          }
+        }
+      }
+    },
+    "Background tasks in %@ will stop.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 中运行的后台任务会停止。"
+          }
+        }
+      }
+    },
+    "Try another Agent": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "换个 Agent 再试"
+          }
+        }
+      }
+    },
     "Control %@": {
       "localizations": {
         "zh-Hans": {
@@ -7032,6 +7082,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "已展开"
+          }
+        }
+      }
+    },
+    "Expected quota reset: %@.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预计 %@ 恢复额度。"
           }
         }
       }
@@ -9104,6 +9164,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "打断"
+          }
+        }
+      }
+    },
+    "Interrupt & Send Now": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打断并立即发送"
           }
         }
       }
@@ -13086,6 +13156,16 @@
         }
       }
     },
+    "Queue for Next Turn": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排到下一轮"
+          }
+        }
+      }
+    },
     "Queue paused": {
       "localizations": {
         "zh-Hans": {
@@ -14950,12 +15030,12 @@
         }
       }
     },
-    "Search models or providers": {
+    "Search models or Agents": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "搜索模型或供应商"
+            "value": "搜索模型或 Agent"
           }
         }
       }
@@ -20555,6 +20635,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "你的回答（保密：只交给 agent，不记录）"
+          }
+        }
+      }
+    },
+    "Your changes are saved. You can continue here once the quota resets.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保留工作区改动。额度恢复后，可以在这里继续。"
           }
         }
       }

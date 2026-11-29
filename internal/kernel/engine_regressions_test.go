@@ -1508,6 +1508,169 @@ func TestListProvidersProbesConcurrentlyPreservingOrder(t *testing.T) {
 	}
 }
 
+func TestWarmLeaseRecycledOnQuotaAndAccountSwitch(t *testing.T) {
+	ctx := context.Background()
+	owner := OwnerPrincipal("dev_owner", "Owner")
+
+	var activeAccount atomic.Value
+	var exhaustedAccount atomic.Value
+	activeAccount.Store("acct-a")
+	exhaustedAccount.Store("")
+
+	var starts atomic.Int32
+	drv := &customTestDriver{
+		kind: "acp",
+		caps: &sessionv1.ProviderCapabilities{
+			InSessionModelSwitch: true,
+			NativeResume:         true,
+		},
+		onStart: func(_ context.Context, spec runtime.StartSpec) (runtime.Session, error) {
+			n := starts.Add(1)
+			boundAccount := activeAccount.Load().(string)
+			nativeID := spec.ResumeCursor
+			if nativeID == "" {
+				nativeID = fmt.Sprintf("native_%d", n)
+			}
+			var closed atomic.Bool
+			sess := &customTestSession{events: make(chan runtime.Event, 32)}
+			sess.events <- runtime.Event{Kind: runtime.EventNativeSession, NativeID: nativeID, ResumeCursor: nativeID}
+			sess.onTurn = func(_ context.Context, in runtime.TurnInput, ch chan<- runtime.Event) {
+				if closed.Load() {
+					return
+				}
+				if exhaustedAccount.Load().(string) == boundAccount {
+					msg := "⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 97h29m39s."
+					ch <- runtime.Event{
+						Kind:         runtime.EventTurnFailed,
+						ErrorCode:    "acp_error",
+						ErrorMessage: msg,
+						Failure:      &runtime.Failure{Kind: sessionv1.FailureKind_FAILURE_KIND_QUOTA, Message: msg},
+					}
+					return
+				}
+				reply := fmt.Sprintf("%s:%s:%s", boundAccount, nativeID, in.Prompt)
+				ch <- runtime.Event{Kind: runtime.EventAssistantDelta, ItemID: "m1", Text: reply}
+				ch <- runtime.Event{Kind: runtime.EventAssistantMessage, ItemID: "m1", Text: reply}
+				ch <- runtime.Event{Kind: runtime.EventTurnCompleted}
+			}
+			return sess, nil
+		},
+	}
+
+	eng, err := Open(Config{
+		DataDir:   t.TempDir(),
+		MachineID: "m_quota",
+		Drivers:   map[string]runtime.Driver{"acp": drv},
+		IdleTTL:   10 * time.Minute,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer eng.Close()
+
+	if _, err := eng.UpsertProviderInstance(ctx, owner, &sessionv1.ProviderInstanceConfig{
+		InstanceId:  "antigravity",
+		Driver:      "acp",
+		AcpFlavor:   "antigravity",
+		DisplayName: "Antigravity",
+		Enabled:     true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Session A: Turn 1 succeeds on acct-a; Turn 2 hits quota -> warm lease detached immediately;
+	// switching CLI account to acct-b makes Turn 3 spawn a new process and resume the native session.
+	createdA, err := eng.StartSession(ctx, owner, &sessionv1.StartSessionRequest{
+		Title:          "Mac/iPhone Her 环境胶囊快捷切换",
+		ModelSelection: &sessionv1.ModelSelection{InstanceId: "antigravity", Model: "gemini-4-neon"},
+		InitialPrompt:  "turn1",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sidA := createdA.Session.SessionId
+	proj1 := waitForSessionStatus(t, eng, owner, sidA, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+	origRef := proj1.Session.ProviderSessionRef
+	if origRef == "" || eng.Supervisor().Get(proj1.Session.ActiveProviderSessionId) == nil {
+		t.Fatalf("expected warm lease after turn 1, ref=%q", origRef)
+	}
+
+	exhaustedAccount.Store("acct-a")
+	if _, err := eng.DispatchMessage(ctx, owner, &sessionv1.DispatchMessageRequest{SessionId: sidA, Text: "turn2"}); err != nil {
+		t.Fatal(err)
+	}
+	proj2 := waitForSessionStatus(t, eng, owner, sidA, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+	if proj2.Session.GetProgress().GetLastFailure().GetKind() != sessionv1.FailureKind_FAILURE_KIND_QUOTA {
+		t.Fatalf("expected FAILURE_KIND_QUOTA on turn 2, got %+v", proj2.Session.GetProgress().GetLastFailure())
+	}
+	if eng.Supervisor().Get(proj2.Session.ActiveProviderSessionId) != nil {
+		t.Fatal("stale warm lease must be detached after FAILURE_KIND_QUOTA")
+	}
+
+	activeAccount.Store("acct-b")
+	if _, err := eng.DispatchMessage(ctx, owner, &sessionv1.DispatchMessageRequest{SessionId: sidA, Text: "turn3"}); err != nil {
+		t.Fatal(err)
+	}
+	proj3 := waitForSessionStatus(t, eng, owner, sidA, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+	if proj3.Session.GetProgress().GetLastFailure() != nil {
+		t.Fatalf("expected LastFailure cleared after account switch, got %+v", proj3.Session.GetProgress().GetLastFailure())
+	}
+	if got := proj3.Session.Result; got != "acct-b:"+origRef+":turn3" {
+		t.Fatalf("turn 3 result = %q, want resumed session on acct-b", got)
+	}
+
+	// 2. Session B: Warm lease is sitting idle from acct-b when acct-b runs out of quota AND user has
+	// ALREADY switched CLI account to acct-c before sending Turn 2 -> transparent warm-lease respawn!
+	createdB, err := eng.StartSession(ctx, owner, &sessionv1.StartSessionRequest{
+		ModelSelection: &sessionv1.ModelSelection{InstanceId: "antigravity", Model: "gemini-4-neon"},
+		InitialPrompt:  "b1",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sidB := createdB.Session.SessionId
+	projB1 := waitForSessionStatus(t, eng, owner, sidB, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+	refB := projB1.Session.ProviderSessionRef
+
+	exhaustedAccount.Store("acct-b")
+	activeAccount.Store("acct-c")
+	if _, err := eng.DispatchMessage(ctx, owner, &sessionv1.DispatchMessageRequest{SessionId: sidB, Text: "b2"}); err != nil {
+		t.Fatal(err)
+	}
+	projB2 := waitForSessionStatus(t, eng, owner, sidB, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+	if projB2.Session.GetProgress().GetLastFailure() != nil {
+		t.Fatalf("expected transparent respawn on switched account without surfacing quota error, got %+v", projB2.Session.GetProgress().GetLastFailure())
+	}
+	if got := projB2.Session.Result; got != "acct-c:"+refB+":b2" {
+		t.Fatalf("session B turn 2 result = %q, want %q", got, "acct-c:"+refB+":b2")
+	}
+}
+
+func TestLegacyAntigravityQuotaAfterFileEdits(t *testing.T) {
+	const notice = runtime.AntigravityQuotaNotice + " Resets in 97h47m55s."
+	for _, continued := range []bool{false, true} {
+		run := &sessionv1.Run{RunId: "quota-turn", Status: sessionv1.RunStatus_RUN_STATUS_COMPLETED,
+			ModelSelection: &sessionv1.ModelSelection{InstanceId: "antigravity"}}
+		proj := &sessionv1.SessionProjection{
+			Session: &sessionv1.Session{Status: sessionv1.SessionStatus_SESSION_STATUS_IDLE, Progress: &sessionv1.SessionProgress{}},
+			Runs:    []*sessionv1.Run{run},
+			Items: []*sessionv1.TurnItem{
+				{RunId: run.RunId, Kind: sessionv1.TurnItemKind_TURN_ITEM_KIND_FILE_CHANGE},
+				{RunId: run.RunId, Kind: sessionv1.TurnItemKind_TURN_ITEM_KIND_ASSISTANT_MESSAGE, Text: notice + "\n"},
+				{RunId: run.RunId, Kind: sessionv1.TurnItemKind_TURN_ITEM_KIND_CHECKPOINT},
+			},
+		}
+		if continued {
+			proj.Runs = append(proj.Runs, &sessionv1.Run{RunId: "next", ModelSelection: &sessionv1.ModelSelection{InstanceId: "codex"}})
+		}
+		normalizeLegacyQuotaItems(proj)
+		if run.GetFailure().GetKind() != sessionv1.FailureKind_FAILURE_KIND_QUOTA || run.Failure.RetryAfterSeconds != 97*3600+47*60+55 ||
+			proj.Items[1].Kind != sessionv1.TurnItemKind_TURN_ITEM_KIND_ERROR || (proj.Session.Progress.LastFailure == nil) != continued {
+			t.Fatalf("continued=%v: %v", continued, proj)
+		}
+	}
+}
+
 type slowDeleteDriver struct {
 	runtime.Driver
 	delay     time.Duration

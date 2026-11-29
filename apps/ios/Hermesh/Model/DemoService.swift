@@ -789,7 +789,7 @@ final class DemoService {
                 publish()
                 return try encoded(Hermesh_Session_V1_DispatchMessageResponse.with { $0.session = world.sessions[i]; $0.run = qRun })
             }
-            if req.intent == .steer, world.sessions[i].status == .running, !world.sessions[i].activeRunID.isEmpty {
+            if req.intent == .steer || req.intent == .auto, world.sessions[i].status == .running, !world.sessions[i].activeRunID.isEmpty {
                 let activeRunID = world.sessions[i].activeRunID
                 let item = appendItem(req.sessionID, runID: activeRunID, kind: .userMessage) {
                     $0.status = "steered"

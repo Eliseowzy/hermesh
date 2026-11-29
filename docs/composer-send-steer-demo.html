@@ -1,0 +1,1444 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>输入框发送与插队交互原型</title>
+<style>
+:root {
+  --font: "Google Sans Flex", "Google Sans", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", system-ui, sans-serif;
+  --mono: "Google Sans Code", ui-monospace, "SF Mono", Menlo, Monaco, monospace;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --spring: cubic-bezier(0.34, 1.45, 0.64, 1);
+}
+
+[data-theme="dark"] {
+  --page: #0d0e12;
+  --page-fg: #ececf1;
+  --page-fg2: #9497a6;
+  --page-card: #16171d;
+  --page-bd: rgba(255, 255, 255, 0.085);
+
+  --win: #1b1b1f;
+  --pill: #28282d;
+  --pill-bd: rgba(255, 255, 255, 0.11);
+  --hi: rgba(255, 255, 255, 0.075);
+  --lift: 0 0.5px 1px rgba(0, 0, 0, 0.32), 0 3px 10px rgba(0, 0, 0, 0.22);
+  --lift-f: 0 0.5px 1px rgba(0, 0, 0, 0.38), 0 6px 18px rgba(0, 0, 0, 0.30);
+
+  --l1: rgba(255, 255, 255, 0.90);
+  --l2: rgba(255, 255, 255, 0.56);
+  --l3: rgba(255, 255, 255, 0.34);
+  --l4: rgba(255, 255, 255, 0.14);
+  --sep: rgba(255, 255, 255, 0.085);
+  --fill: rgba(255, 255, 255, 0.055);
+  --fill2: rgba(255, 255, 255, 0.095);
+  --fill3: rgba(255, 255, 255, 0.14);
+
+  --accent: #4a66ff;
+  --accent-t: #8fa2ff;
+  --accent-bg: rgba(74, 102, 255, 0.16);
+  --amber: #f5a623;
+  --amber-bg: rgba(245, 166, 35, 0.15);
+  --green: #4ecdc4;
+  --red: #f2646d;
+
+  --menu-bg: rgba(42, 42, 48, 0.94);
+  --menu-sh: 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 14px 36px rgba(0, 0, 0, 0.55);
+  --win-sh: 0 0 0 0.5px rgba(255, 255, 255, 0.11), 0 18px 48px rgba(0, 0, 0, 0.5);
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --page: #ebedf2;
+  --page-fg: #181920;
+  --page-fg2: #606472;
+  --page-card: #ffffff;
+  --page-bd: rgba(0, 0, 0, 0.085);
+
+  --win: #f9f9fb;
+  --pill: #ffffff;
+  --pill-bd: rgba(0, 0, 0, 0.10);
+  --hi: rgba(255, 255, 255, 0.9);
+  --lift: 0 0.5px 1px rgba(0, 0, 0, 0.05), 0 2px 8px rgba(15, 20, 40, 0.06);
+  --lift-f: 0 0.5px 1px rgba(0, 0, 0, 0.07), 0 4px 14px rgba(15, 20, 40, 0.10);
+
+  --l1: rgba(0, 0, 0, 0.88);
+  --l2: rgba(0, 0, 0, 0.55);
+  --l3: rgba(0, 0, 0, 0.34);
+  --l4: rgba(0, 0, 0, 0.14);
+  --sep: rgba(0, 0, 0, 0.08);
+  --fill: rgba(0, 0, 0, 0.045);
+  --fill2: rgba(0, 0, 0, 0.08);
+  --fill3: rgba(0, 0, 0, 0.13);
+
+  --accent: #3d5bff;
+  --accent-t: #2d4ae6;
+  --accent-bg: rgba(61, 91, 255, 0.10);
+  --amber: #c97a0a;
+  --amber-bg: rgba(201, 122, 10, 0.12);
+  --green: #18806b;
+  --red: #d93843;
+
+  --menu-bg: rgba(255, 255, 255, 0.96);
+  --menu-sh: 0 0 0 0.5px rgba(0, 0, 0, 0.11), 0 12px 32px rgba(15, 20, 40, 0.16);
+  --win-sh: 0 0 0 0.5px rgba(0, 0, 0, 0.12), 0 14px 40px rgba(15, 20, 40, 0.10);
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: var(--page);
+  color: var(--page-fg);
+  font: 13.5px/1.5 var(--font);
+  -webkit-font-smoothing: antialiased;
+  padding: 18px 16px 84px;
+}
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+textarea, input { font: inherit; color: inherit; }
+svg { display: block; flex: none; }
+[hidden] { display: none !important; }
+
+.wrap {
+  max-width: 820px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Header & Mode Tabs */
+.hdr {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.hdr-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.hdr h1 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 640;
+  letter-spacing: -0.01em;
+}
+.hdr-sub {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--page-fg2);
+}
+
+.tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  background: var(--page-card);
+  border: 1px solid var(--page-bd);
+  border-radius: 12px;
+}
+@media (max-width: 620px) {
+  .tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.tabs button {
+  padding: 7px 8px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 520;
+  color: var(--page-fg2);
+  text-align: center;
+  transition: background 0.15s, color 0.15s;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tabs button:hover { color: var(--page-fg); }
+.tabs button.on {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+.tabs button .rec {
+  display: inline-block;
+  font-size: 10px;
+  padding: 0 4px;
+  border-radius: 4px;
+  margin-left: 4px;
+  background: rgba(255, 255, 255, 0.22);
+  vertical-align: 1px;
+}
+.tabs button:not(.on) .rec {
+  background: var(--accent-bg);
+  color: var(--accent-t);
+}
+
+/* Simulated Window */
+.win {
+  position: relative;
+  background: var(--win);
+  border-radius: 16px;
+  box-shadow: var(--win-sh);
+  display: flex;
+  flex-direction: column;
+  min-height: 450px;
+  max-height: 560px;
+  overflow: hidden;
+}
+
+.win-bar {
+  height: 40px;
+  padding: 0 16px;
+  border-bottom: 0.5px solid var(--sep);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex: none;
+  font-size: 12.5px;
+}
+.win-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.win-title b {
+  font-weight: 600;
+  color: var(--l1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.win-title span {
+  color: var(--l3);
+  white-space: nowrap;
+}
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  background: var(--fill);
+  color: var(--l2);
+  flex: none;
+}
+.status-pill .dot {
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 50%;
+  background: var(--accent-t);
+  animation: pulse 1.6s ease-in-out infinite;
+}
+.status-pill.idle .dot {
+  background: var(--l3);
+  animation: none;
+}
+@keyframes pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(0.85); }
+}
+
+/* Toast */
+.toast {
+  position: absolute;
+  top: 50px;
+  left: 50%;
+  transform: translateX(-50%) translateY(-8px);
+  padding: 6px 13px;
+  border-radius: 999px;
+  background: var(--menu-bg);
+  box-shadow: var(--menu-sh);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  font-size: 12px;
+  color: var(--l1);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s, transform 0.18s var(--ease);
+  z-index: 30;
+  white-space: nowrap;
+}
+.toast.on {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+  pointer-events: auto;
+}
+.toast button {
+  color: var(--accent-t);
+  font-weight: 560;
+}
+
+/* Conversation Stream */
+.chat {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 18px 20px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.chat-col {
+  max-width: 720px;
+  width: 100%;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: auto;
+}
+
+.um {
+  align-self: flex-end;
+  max-width: 82%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  animation: msgIn 0.22s var(--ease);
+}
+@keyframes msgIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.um .bub {
+  background: var(--accent);
+  color: #fff;
+  border-radius: 14px;
+  padding: 8px 14px;
+  font-size: 14px;
+  line-height: 1.55;
+  word-break: break-word;
+}
+.um.steered .bub {
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.22), 0 4px 14px rgba(74, 102, 255, 0.35);
+}
+.um-meta {
+  font-size: 11.5px;
+  color: var(--accent-t);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 3px;
+}
+
+/* Pending Bubble in Chat Stream (Scheme A & B fallback) */
+.um.pending {
+  opacity: 0.96;
+}
+.um.pending .bub {
+  background: var(--fill2);
+  color: var(--l1);
+  box-shadow: inset 0 0 0 0.5px var(--l4);
+  cursor: pointer;
+  transition: background 0.15s, box-shadow 0.15s;
+}
+.um.pending .bub:hover {
+  background: var(--fill3);
+}
+.pending-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--l3);
+  padding: 0 3px;
+}
+.pending-bar .act {
+  color: var(--l2);
+  padding: 1px 4px;
+  border-radius: 5px;
+  transition: color 0.12s, background 0.12s;
+}
+.pending-bar .act:hover {
+  color: var(--l1);
+  background: var(--fill);
+}
+.pending-bar .act.jump {
+  color: var(--accent-t);
+  font-weight: 560;
+}
+.pending-bar .act.jump:hover {
+  background: var(--accent-bg);
+}
+.pending-bar .sep-dot { opacity: 0.5; }
+
+.inline-edit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--pill);
+  box-shadow: 0 0 0 1px var(--accent);
+  border-radius: 12px;
+  padding: 5px 6px 5px 11px;
+  min-width: 240px;
+}
+.inline-edit input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  font-size: 13.5px;
+}
+.inline-edit button {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 7px;
+  font-size: 12px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 550;
+}
+
+.am {
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--l1);
+}
+.am code {
+  font: 12.5px var(--mono);
+  background: var(--fill2);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+.step-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--l2);
+}
+.step-row .ic { width: 14px; height: 14px; color: var(--l3); }
+
+/* Live Working Line */
+.work-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0 2px;
+  font-size: 13px;
+  color: var(--l2);
+}
+.spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1.6px solid var(--l4);
+  border-top-color: var(--accent-t);
+  animation: spin 0.9s linear infinite;
+  flex: none;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.work-txt {
+  background: linear-gradient(90deg, var(--l2) 0%, var(--l1) 50%, var(--l2) 100%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer 2.4s linear infinite;
+}
+@keyframes shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+.work-time {
+  color: var(--l3);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+
+/* Composer Zone */
+.zone {
+  padding: 6px 20px 18px;
+  flex: none;
+}
+.zcol {
+  max-width: 720px;
+  margin: 0 auto;
+  position: relative;
+}
+
+/* Scheme C: Integrated Top Lip inside Composer Card */
+.cmp {
+  position: relative;
+  background: var(--pill);
+  border-radius: 18px;
+  box-shadow: inset 0 0.5px 0 var(--hi), 0 0 0 0.5px var(--pill-bd), var(--lift);
+  display: flex;
+  flex-direction: column;
+  transition: box-shadow 0.2s var(--ease);
+}
+.cmp:focus-within {
+  box-shadow: inset 0 0.5px 0 var(--hi), 0 0 0 0.5px var(--l4), var(--lift-f);
+}
+
+.cmp-lip {
+  border-bottom: 0.5px solid var(--sep);
+  padding: 7px 12px 7px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.lip-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  min-width: 0;
+  animation: msgIn 0.18s var(--ease);
+}
+.lip-badge {
+  font-size: 11px;
+  color: var(--l3);
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.lip-text {
+  flex: 1;
+  min-width: 0;
+  color: var(--l1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.lip-text:hover { text-decoration: underline; text-decoration-color: var(--l4); text-underline-offset: 3px; }
+.lip-jump {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--accent-bg);
+  color: var(--accent-t);
+  font-size: 11.5px;
+  font-weight: 560;
+  flex: none;
+  transition: transform 0.1s, background 0.15s;
+}
+.lip-jump:hover { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+.lip-jump:active { transform: scale(0.94); }
+.lip-rm {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  color: var(--l3);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.lip-rm:hover { background: var(--fill2); color: var(--l1); }
+
+/* Textarea & Bottom Bar (Exact Screenshot Layout) */
+.cmp-in {
+  width: 100%;
+  min-height: 58px;
+  max-height: 150px;
+  padding: 14px 17px 6px;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: none;
+  font-size: 15px;
+  line-height: 21px;
+  color: var(--l1);
+  caret-color: var(--accent);
+}
+.cmp-in::placeholder { color: var(--l3); }
+
+.cmp-bar {
+  display: flex;
+  align-items: center;
+  padding: 0 9px 9px 10px;
+  gap: 2px;
+}
+.ib {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: var(--l3);
+  display: grid;
+  place-items: center;
+  transition: background 0.15s, color 0.15s, transform 0.1s;
+}
+.ib:hover { background: var(--fill); color: var(--l1); }
+.ib:active { transform: scale(0.92); }
+
+.model-pick {
+  height: 28px;
+  padding: 0 8px 0 6px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  transition: background 0.15s;
+}
+.model-pick:hover { background: var(--fill); }
+.agy-logo {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  background: #fff;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.12);
+}
+.model-nm { color: var(--l1); font-weight: 480; }
+.model-lv { color: var(--l3); }
+.model-chev { width: 11px; height: 11px; color: var(--l3); }
+
+.grow { flex: 1; }
+
+/* Subtle Keyboard Hint inside bar when ready */
+.kb-hint {
+  font-size: 11.5px;
+  color: var(--l3);
+  margin-right: 8px;
+  user-select: none;
+  opacity: 0;
+  transition: opacity 0.18s;
+  white-space: nowrap;
+}
+.cmp:focus-within .kb-hint.show, .cmp:hover .kb-hint.show {
+  opacity: 1;
+}
+@media (max-width: 520px) {
+  .kb-hint { display: none; }
+}
+
+/* Legacy Ugly Queue Button (Only in 'legacy' tab) */
+.legacy-qbtn {
+  height: 30px;
+  padding: 0 12px;
+  margin-right: 5px;
+  border-radius: 999px;
+  background: var(--fill2);
+  color: var(--l2);
+  font-size: 12.5px;
+  font-weight: 500;
+  transition: background 0.15s, color 0.15s;
+}
+.legacy-qbtn:hover { background: var(--fill3); color: var(--l1); }
+
+/* Stop & Send Buttons */
+.stop-btn {
+  width: 30px;
+  height: 30px;
+  margin-right: 5px;
+  border-radius: 50%;
+  color: var(--l1);
+  box-shadow: inset 0 0 0 1.5px var(--l4);
+  display: grid;
+  place-items: center;
+  transition: box-shadow 0.15s, transform 0.1s;
+}
+.stop-btn:hover { box-shadow: inset 0 0 0 1.5px var(--l2); }
+.stop-btn:active { transform: scale(0.92); }
+
+.send-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.send-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  color: var(--l3);
+  display: grid;
+  place-items: center;
+  transition: background 0.16s, color 0.16s, transform 0.14s var(--spring), box-shadow 0.16s;
+  user-select: none;
+}
+.send-btn.ready {
+  background: var(--accent);
+  color: #fff;
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.28), 0 1px 4px rgba(40, 60, 200, 0.42);
+}
+.send-btn.ready:active, .send-btn.holding {
+  transform: scale(0.90);
+}
+
+/* Long-press / Right-click Popover on Send Button */
+.send-pop {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 9px);
+  background: var(--menu-bg);
+  box-shadow: var(--menu-sh);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border-radius: 12px;
+  padding: 5px;
+  min-width: 196px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 40;
+  transform-origin: bottom right;
+  animation: popMenu 0.16s var(--spring);
+}
+@keyframes popMenu {
+  from { opacity: 0; transform: scale(0.88) translateY(4px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+.pop-mi {
+  padding: 7px 10px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12.5px;
+  color: var(--l1);
+  text-align: left;
+}
+.pop-mi:hover { background: var(--fill2); }
+.pop-mi.pri { color: var(--accent-t); font-weight: 560; }
+.pop-mi kbd {
+  font: 11px var(--mono);
+  color: var(--l3);
+}
+
+/* Explanation Card under Window */
+.explain {
+  background: var(--page-card);
+  border: 1px solid var(--page-bd);
+  border-radius: 14px;
+  padding: 14px 18px;
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 14px 24px;
+  font-size: 12.8px;
+  line-height: 1.62;
+}
+@media (max-width: 640px) {
+  .explain { grid-template-columns: 1fr; }
+}
+.explain h3 {
+  margin: 0 0 5px;
+  font-size: 13.5px;
+  font-weight: 630;
+  color: var(--page-fg);
+}
+.explain p { margin: 0; color: var(--page-fg2); }
+.explain ul { margin: 4px 0 0; padding-left: 17px; color: var(--page-fg2); }
+.explain li { margin: 3px 0; }
+.explain b { color: var(--page-fg); font-weight: 580; }
+.explain code {
+  font: 11.5px var(--mono);
+  background: var(--fill2);
+  padding: 1px 5px;
+  border-radius: 4px;
+  color: var(--page-fg);
+}
+
+/* Bottom Interactive Action Bar */
+.dock-ctl {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--page-card) 86%, transparent);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-top: 1px solid var(--page-bd);
+  padding: 9px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 10px;
+  z-index: 60;
+}
+.ctl-btn {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 8px;
+  background: var(--fill2);
+  color: var(--page-fg);
+  font-size: 12px;
+  font-weight: 500;
+  transition: background 0.14s, transform 0.1s;
+}
+.ctl-btn:hover { background: var(--fill3); }
+.ctl-btn:active { transform: scale(0.96); }
+.ctl-sep { width: 1px; height: 16px; background: var(--page-bd); margin: 0 2px; }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="hdr">
+    <div class="hdr-top">
+      <h1>去掉「加入队列」按钮：默认直发 + 插队交互原型</h1>
+      <p class="hdr-sub">直接打字按 <b>Enter</b> 发送 · 试试点气泡旁<b>「插队」</b>、按 <b>⌘↩</b>、或<b>长按 / 右键蓝色 ↑</b></p>
+    </div>
+    <div class="tabs" id="modeTabs">
+      <button data-mode="a" class="on">方案 A · 发后点「插队」<span class="rec">推荐</span></button>
+      <button data-mode="c">方案 C · 框顶薄条「插队」</button>
+      <button data-mode="b">方案 B · 默认即插当前轮</button>
+      <button data-mode="legacy">现状对照（带胶囊按钮）</button>
+    </div>
+  </header>
+
+  <section class="win">
+    <div class="win-bar">
+      <div class="win-title">
+        <b>优化会话输入框交互</b>
+        <span>MacBook Pro · hermesh</span>
+      </div>
+      <div class="status-pill" id="statusPill">
+        <span class="dot"></span>
+        <span id="statusTxt">运行中</span>
+      </div>
+    </div>
+
+    <div class="toast" id="toast">
+      <span id="toastMsg"></span>
+      <button id="toastAct" hidden>撤销</button>
+    </div>
+
+    <div class="chat" id="chatScroll">
+      <div class="chat-col" id="chatCol"></div>
+    </div>
+
+    <div class="zone">
+      <div class="zcol">
+        <div class="cmp" id="cmpCard">
+          <!-- Scheme C Lip Mount -->
+          <div class="cmp-lip" id="lipBox" hidden></div>
+
+          <textarea class="cmp-in" id="inputTa" rows="1" placeholder="继续说…">测试测试</textarea>
+
+          <div class="cmp-bar">
+            <button class="ib" title="添加附件与权限模式" aria-label="添加">
+              <svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>
+            </button>
+
+            <button class="model-pick" type="button">
+              <span class="agy-logo" aria-hidden="true">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
+                  <path d="M12 3.2C8.6 3.2 5.4 9.8 4.2 18.8c-.2 1.3 1.1 2 2.1 1.1 2.1-1.9 3.7-4.5 5.7-4.5s3.6 2.6 5.7 4.5c1 .9 2.3.2 2.1-1.1C18.6 9.8 15.4 3.2 12 3.2Z" fill="url(#ag)"/>
+                  <defs>
+                    <linearGradient id="ag" x1="4" y1="19" x2="20" y2="5" gradientUnits="userSpaceOnUse">
+                      <stop stop-color="#3B82F6"/>
+                      <stop offset="0.5" stop-color="#8B5CF6"/>
+                      <stop offset="1" stop-color="#EF4444"/>
+                    </linearGradient>
+                  </defs>
+                </svg>
+              </span>
+              <span class="model-nm">Gemini 4 Carbon</span>
+              <span class="model-lv">· 高</span>
+              <svg class="model-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 6.3L8 9.8l3.5-3.5"/></svg>
+            </button>
+
+            <span class="grow"></span>
+
+            <span class="kb-hint" id="kbHint"></span>
+
+            <button class="legacy-qbtn" id="legacyQueueBtn" hidden>加入队列</button>
+
+            <button class="stop-btn" id="stopBtn" title="停止当前轮">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><rect x="4.2" y="4.2" width="7.6" height="7.6" rx="1.6"/></svg>
+            </button>
+
+            <div class="send-wrap">
+              <div class="send-pop" id="sendPop" hidden></div>
+              <button class="send-btn ready" id="sendBtn" aria-label="发送">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V3M4.2 6.8L8 3l3.8 3.8"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="explain" id="explainBox"></section>
+</div>
+
+<div class="dock-ctl">
+  <button class="ctl-btn" id="fillCorrection">填入「中途纠偏」示例</button>
+  <button class="ctl-btn" id="fillFollowup">填入「顺延任务」示例</button>
+  <span class="ctl-sep"></span>
+  <button class="ctl-btn" id="simFinishTurn">模拟当前轮跑完</button>
+  <button class="ctl-btn" id="simReset">重置场景</button>
+  <span class="ctl-sep"></span>
+  <button class="ctl-btn" id="toggleTheme">切换浅色 / 深色</button>
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+
+  const EXPLAINS = {
+    a: {
+      leftTitle: "为什么方案 A 最顺手？（先发出去，再决定要不要插队）",
+      leftBody: "彻底删掉「加入队列」按钮，右下角永远只有 <code>■</code> 和 <code>↑</code>。运行中按回车直接发出、清空输入框，消息以<b>半透明待发气泡</b>落在对话流末尾——没有任何厚卡片挡视线，也不用发前犹豫。",
+      rightTitle: "两种「插队」姿势（新手直觉 + 熟手肌肉记忆）",
+      bullets: [
+        "<b>发后顺手点「插队」：</b>消息上屏后，下方紧跟极简小字 <code>本轮后继续 · 插队 · 撤回</code>。点一下<b>「插队」</b>，半透明气泡立刻点亮变蓝、无损塞进当前轮。",
+        "<b>发前一步直通：</b>按 <code>⌘↩</code>，或在 <code>↑</code> 上<b>长按 0.25s / 右键</b>（同 Telegram 定时发送手势，iPhone 通用），一步直接插队发出。"
+      ]
+    },
+    c: {
+      leftTitle: "方案 C：框顶一体薄条 + 一键「插队」",
+      leftBody: "与方案 A 逻辑完全一致（平时点 <code>↑</code> 顺延待发，需要时点<b>「插队」</b>或按 <code>⌘↩</code>），区别仅在于待发消息不进滚动流，而是贴在输入框顶沿合成一整块卡片。",
+      rightTitle: "适用权衡",
+      bullets: [
+        "<b>优点：</b>当你往上翻看很长的历史代码改动时，底部框顶依然能一眼看到自己挂着哪几句话，随时点右侧<b>「插队」</b>。",
+        "<b>取舍：</b>文字超过一行时会单行省略（点文字可原位改）；多条时输入框会略微增高。"
+      ]
+    },
+    b: {
+      leftTitle: "方案 B：默认直接插进当前轮（长按 ↑ / ⌥↩ 才排队）",
+      leftBody: "运行中按 <code>Enter</code> / 点 <code>↑</code> 直接作为实心蓝气泡注入当前轮（Agent 在下一个工具间隙立刻读到）。只有你想刻意攒下一轮独立任务时，才长按 <code>↑</code> 或按 <code>⌥↩</code> 排入下一轮。",
+      rightTitle: "需要注意的隐患（为什么不如方案 A 稳）",
+      bullets: [
+        "<b>发错没后悔药：</b>一旦按回车就直接进了当前轮上下文，没法像待发气泡那样撤回或修改。",
+        "<b>跨模型不一致：</b>遇到不支持无损中途引导的 Agent 时，回车没法直插，只能退回排队或变成危险的「打断重跑」。"
+      ]
+    },
+    legacy: {
+      leftTitle: "原图现状（对照）",
+      leftBody: "只要敲下第一个字，右下角就突然蹦出灰色的<code>加入队列</code>文字胶囊，与 <code>■</code>、<code>↑</code> 三个按钮挤在一起。",
+      rightTitle: "体验痛点",
+      bullets: [
+        "看到左边写着「加入队列」，用户反而不敢点蓝色的 <code>↑</code>（担心会直接掐断当前正在跑的任务）。",
+        "每次按发送前都被迫先做一道「这是插话还是排队」的选择题。"
+      ]
+    }
+  };
+
+  const INIT_MESSAGES = () => [
+    { id: "m1", kind: "user", text: "帮我检查一下 SessionPage 里草稿持久化和快捷键的处理逻辑" },
+    { id: "m2", kind: "step", text: "已读取 SessionPage.tsx、Composer.tsx 等 3 个文件" },
+    { id: "m3", kind: "assistant", text: "我已经定位到 `ThreadComposer` 的键盘事件分发逻辑，正在核对运行态下的消息派发与队列状态同步。" }
+  ];
+
+  const state = {
+    mode: "a", // 'a' | 'c' | 'b' | 'legacy'
+    running: true,
+    workText: "正在分析 Composer.tsx 并运行类型检查…",
+    elapsed: 14,
+    messages: INIT_MESSAGES(),
+    queued: [],
+    editingId: null,
+    editingVal: "",
+    popOpen: false
+  };
+
+  let seq = 100;
+  const nextId = () => `id_${++seq}`;
+
+  let toastTimer = null;
+  function showToast(msg) {
+    clearTimeout(toastTimer);
+    $("toastMsg").textContent = msg;
+    $("toast").classList.add("on");
+    toastTimer = setTimeout(() => $("toast").classList.remove("on"), 2200);
+  }
+
+  setInterval(() => {
+    if (!state.running) return;
+    state.elapsed += 1;
+    const el = document.querySelector(".work-time");
+    if (el) {
+      const m = Math.floor(state.elapsed / 60);
+      const s = String(state.elapsed % 60).padStart(2, "0");
+      el.textContent = `· ${m}:${s}`;
+    }
+  }, 1000);
+
+  function autoResize() {
+    const ta = $("inputTa");
+    ta.style.height = "auto";
+    ta.style.height = `${Math.min(150, Math.max(58, ta.scrollHeight))}px`;
+  }
+
+  function hasDraft() {
+    return $("inputTa").value.trim().length > 0;
+  }
+
+  function submitDraft(intent) {
+    // intent: 'default' | 'steer' | 'queue'
+    const ta = $("inputTa");
+    const text = ta.value.trim();
+    if (!text) return;
+    ta.value = "";
+    autoResize();
+    closePop();
+
+    if (!state.running) {
+      state.messages.push({ id: nextId(), kind: "user", text });
+      state.running = true;
+      state.elapsed = 1;
+      state.workText = "正在根据新指令处理中…";
+      render();
+      scrollToBottom();
+      return;
+    }
+
+    let resolved = intent;
+    if (resolved === "default") {
+      if (state.mode === "b" || state.mode === "legacy") {
+        resolved = "steer";
+      } else {
+        resolved = "queue";
+      }
+    }
+
+    if (resolved === "steer") {
+      state.messages.push({ id: nextId(), kind: "user", text, steered: true });
+      state.workText = "已收到插队指令，正在当前轮一并处理…";
+      showToast("⚡ 已插队注入当前轮（未打断已有进度）");
+    } else {
+      state.queued.push({ id: nextId(), text });
+    }
+    render();
+    scrollToBottom();
+  }
+
+  function promoteQueued(id) {
+    const idx = state.queued.findIndex((q) => q.id === id);
+    if (idx < 0) return;
+    const [item] = state.queued.splice(idx, 1);
+    if (state.running) {
+      state.messages.push({ id: item.id, kind: "user", text: item.text, steered: true });
+      state.workText = "已收到插队指令，正在当前轮一并处理…";
+      showToast("⚡ 已插队到当前轮");
+    } else {
+      state.messages.push({ id: item.id, kind: "user", text: item.text });
+      state.running = true;
+      state.elapsed = 1;
+    }
+    render();
+    scrollToBottom();
+  }
+
+  function moveUpQueued(id) {
+    const idx = state.queued.findIndex((q) => q.id === id);
+    if (idx <= 0) return;
+    const tmp = state.queued[idx - 1];
+    state.queued[idx - 1] = state.queued[idx];
+    state.queued[idx] = tmp;
+    showToast("已提前到队列第 1 位");
+    render();
+  }
+
+  function removeQueued(id) {
+    const idx = state.queued.findIndex((q) => q.id === id);
+    if (idx < 0) return;
+    const [removed] = state.queued.splice(idx, 1);
+    if (!$("inputTa").value.trim()) {
+      $("inputTa").value = removed.text;
+      autoResize();
+      showToast("已撤回至输入框");
+    } else {
+      showToast("已撤回待发消息");
+    }
+    render();
+  }
+
+  function scrollToBottom() {
+    const sc = $("chatScroll");
+    requestAnimationFrame(() => {
+      sc.scrollTop = sc.scrollHeight;
+    });
+  }
+
+  function closePop() {
+    state.popOpen = false;
+    $("sendPop").hidden = true;
+  }
+
+  function openPop() {
+    if (!state.running || !hasDraft()) return;
+    state.popOpen = true;
+    const pop = $("sendPop");
+    if (state.mode === "b") {
+      pop.innerHTML = `
+        <button class="pop-mi pri" data-act="steer"><span>插入当前轮（默认）</span><kbd>↩</kbd></button>
+        <button class="pop-mi" data-act="queue"><span>排到下一轮</span><kbd>⌥↩</kbd></button>
+      `;
+    } else {
+      pop.innerHTML = `
+        <button class="pop-mi pri" data-act="steer"><span>⚡ 立即插队发送</span><kbd>⌘↩</kbd></button>
+        <button class="pop-mi" data-act="queue"><span>顺延至下一轮（默认）</span><kbd>↩</kbd></button>
+      `;
+    }
+    pop.hidden = false;
+    pop.querySelectorAll("button").forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        submitDraft(btn.dataset.act);
+      };
+    });
+  }
+
+  function render() {
+    const ready = hasDraft();
+
+    // Tabs
+    document.querySelectorAll("#modeTabs button").forEach((b) => {
+      b.classList.toggle("on", b.dataset.mode === state.mode);
+    });
+
+    // Window status
+    $("statusPill").classList.toggle("idle", !state.running);
+    $("statusTxt").textContent = state.running ? "运行中" : "空闲";
+    $("stopBtn").hidden = !state.running;
+
+    // Placeholder & subtle shortcut hint
+    const ta = $("inputTa");
+    const hint = $("kbHint");
+    if (!state.running) {
+      ta.placeholder = "继续聊…";
+      hint.textContent = "";
+      hint.classList.remove("show");
+    } else if (state.mode === "a" || state.mode === "c") {
+      ta.placeholder = "继续说…（长按 ↑ 或按 ⌘↩ 直接插队）";
+      hint.textContent = "⌘↩ 插队";
+      hint.classList.toggle("show", ready);
+    } else if (state.mode === "b") {
+      ta.placeholder = "继续说，直接插入当前轮…（⌥↩ 排下一轮）";
+      hint.textContent = "⌥↩ 下一轮";
+      hint.classList.toggle("show", ready);
+    } else {
+      ta.placeholder = "继续说，会直接插入当前轮…";
+      hint.textContent = "";
+      hint.classList.remove("show");
+    }
+
+    // Legacy ugly button only in legacy mode
+    $("legacyQueueBtn").hidden = !(state.mode === "legacy" && state.running && ready);
+
+    // Send button state
+    const sendBtn = $("sendBtn");
+    sendBtn.classList.toggle("ready", ready);
+    sendBtn.title = !state.running
+      ? "发送"
+      : state.mode === "b" || state.mode === "legacy"
+        ? "插入当前轮（右键 / 长按更多选项）"
+        : "发送（右键 / 长按可立即插队）";
+
+    // Render Conversation
+    const col = $("chatCol");
+    col.innerHTML = "";
+    for (const m of state.messages) {
+      if (m.kind === "user") {
+        const div = document.createElement("div");
+        div.className = `um ${m.steered ? "steered" : ""}`;
+        div.innerHTML = `
+          <div class="bub"></div>
+          ${m.steered ? `<div class="um-meta">⚡ 已插队进入当前轮</div>` : ""}
+        `;
+        div.querySelector(".bub").textContent = m.text;
+        col.appendChild(div);
+      } else if (m.kind === "step") {
+        const div = document.createElement("div");
+        div.className = "step-row";
+        div.innerHTML = `
+          <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 8.5l3.2 3.2L13.5 4"/></svg>
+          <span></span>
+        `;
+        div.querySelector("span").textContent = m.text;
+        col.appendChild(div);
+      } else {
+        const div = document.createElement("div");
+        div.className = "am";
+        div.innerHTML = m.text.replace(/`([^`]+)`/g, "<code>$1</code>");
+        col.appendChild(div);
+      }
+    }
+
+    // Working indicator
+    if (state.running) {
+      const m = Math.floor(state.elapsed / 60);
+      const s = String(state.elapsed % 60).padStart(2, "0");
+      const w = document.createElement("div");
+      w.className = "work-line";
+      w.innerHTML = `
+        <span class="spinner"></span>
+        <span class="work-txt"></span>
+        <span class="work-time">· ${m}:${s}</span>
+      `;
+      w.querySelector(".work-txt").textContent = state.workText;
+      col.appendChild(w);
+    }
+
+    // Queued items: either in Lip (mode === 'c') or Stream Pending Bubbles (mode === 'a' | 'b' | 'legacy')
+    const lip = $("lipBox");
+    if (state.mode === "c" && state.queued.length > 0) {
+      lip.hidden = false;
+      lip.innerHTML = "";
+      state.queued.forEach((q, idx) => {
+        const row = document.createElement("div");
+        row.className = "lip-item";
+        if (state.editingId === q.id) {
+          row.innerHTML = `
+            <div class="inline-edit" style="width:100%">
+              <input type="text" id="editIn" />
+              <button type="button" id="editSave">保存</button>
+            </div>
+          `;
+          lip.appendChild(row);
+          const inp = row.querySelector("#editIn");
+          inp.value = state.editingVal;
+          setTimeout(() => inp.focus(), 0);
+          const save = () => {
+            if (inp.value.trim()) q.text = inp.value.trim();
+            state.editingId = null;
+            render();
+          };
+          row.querySelector("#editSave").onclick = save;
+          inp.onkeydown = (e) => {
+            if (e.key === "Enter") save();
+            if (e.key === "Escape") { state.editingId = null; render(); }
+          };
+        } else {
+          row.innerHTML = `
+            <span class="lip-badge">${state.queued.length > 1 ? `排队 ${idx + 1}` : "本轮后"}</span>
+            <span class="lip-text" title="点击修改文字"></span>
+            ${idx > 0 ? `<button class="act" style="font-size:11.5px;color:var(--l2)" data-up="${q.id}">提前</button>` : ""}
+            <button class="lip-jump" data-jump="${q.id}">⚡ 插队</button>
+            <button class="lip-rm" data-rm="${q.id}" title="撤回">×</button>
+          `;
+          const txtEl = row.querySelector(".lip-text");
+          txtEl.textContent = q.text;
+          txtEl.onclick = () => { state.editingId = q.id; state.editingVal = q.text; render(); };
+          row.querySelector(`[data-jump="${q.id}"]`).onclick = () => promoteQueued(q.id);
+          row.querySelector(`[data-rm="${q.id}"]`).onclick = () => removeQueued(q.id);
+          const upBtn = row.querySelector(`[data-up="${q.id}"]`);
+          if (upBtn) upBtn.onclick = () => moveUpQueued(q.id);
+          lip.appendChild(row);
+        }
+      });
+    } else {
+      lip.hidden = true;
+      state.queued.forEach((q, idx) => {
+        const wrap = document.createElement("div");
+        wrap.className = "um pending";
+        if (state.editingId === q.id) {
+          wrap.innerHTML = `
+            <div class="inline-edit">
+              <input type="text" id="editIn" />
+              <button type="button" id="editSave">保存</button>
+            </div>
+          `;
+          col.appendChild(wrap);
+          const inp = wrap.querySelector("#editIn");
+          inp.value = state.editingVal;
+          setTimeout(() => inp.focus(), 0);
+          const save = () => {
+            if (inp.value.trim()) q.text = inp.value.trim();
+            state.editingId = null;
+            render();
+          };
+          wrap.querySelector("#editSave").onclick = save;
+          inp.onkeydown = (e) => {
+            if (e.key === "Enter") save();
+            if (e.key === "Escape") { state.editingId = null; render(); }
+          };
+        } else {
+          wrap.innerHTML = `
+            <div class="bub" title="点击直接编辑"></div>
+            <div class="pending-bar">
+              <span>${state.queued.length > 1 ? `排队 #${idx + 1} · 本轮后继续` : "本轮后继续"}</span>
+              <span class="sep-dot">·</span>
+              <button class="act jump" data-jump="${q.id}">插队</button>
+              ${idx > 0 ? `<span class="sep-dot">·</span><button class="act" data-up="${q.id}">移到最前</button>` : ""}
+              <span class="sep-dot">·</span>
+              <button class="act" data-edit="${q.id}">编辑</button>
+              <span class="sep-dot">·</span>
+              <button class="act" data-rm="${q.id}">撤回</button>
+            </div>
+          `;
+          const bub = wrap.querySelector(".bub");
+          bub.textContent = q.text;
+          bub.onclick = () => { state.editingId = q.id; state.editingVal = q.text; render(); };
+          wrap.querySelector(`[data-jump="${q.id}"]`).onclick = () => promoteQueued(q.id);
+          wrap.querySelector(`[data-edit="${q.id}"]`).onclick = () => { state.editingId = q.id; state.editingVal = q.text; render(); };
+          wrap.querySelector(`[data-rm="${q.id}"]`).onclick = () => removeQueued(q.id);
+          const upBtn = wrap.querySelector(`[data-up="${q.id}"]`);
+          if (upBtn) upBtn.onclick = () => moveUpQueued(q.id);
+          col.appendChild(wrap);
+        }
+      });
+    }
+
+    // Explanation panel
+    const ex = EXPLAINS[state.mode];
+    $("explainBox").innerHTML = `
+      <div>
+        <h3>${ex.leftTitle}</h3>
+        <p>${ex.leftBody}</p>
+      </div>
+      <div>
+        <h3>${ex.rightTitle}</h3>
+        <ul>${ex.bullets.map((b) => `<li>${b}</li>`).join("")}</ul>
+      </div>
+    `;
+  }
+
+  // Events
+  $("modeTabs").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-mode]");
+    if (!btn) return;
+    state.mode = btn.dataset.mode;
+    closePop();
+    render();
+  });
+
+  const ta = $("inputTa");
+  ta.addEventListener("input", () => {
+    autoResize();
+    render();
+  });
+
+  ta.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+    if ((e.metaKey || e.ctrlKey) && !e.altKey) {
+      e.preventDefault();
+      submitDraft("steer");
+      return;
+    }
+    if (e.altKey && !e.metaKey && !e.ctrlKey) {
+      e.preventDefault();
+      submitDraft("queue");
+      return;
+    }
+    e.preventDefault();
+    submitDraft("default");
+  });
+
+  $("legacyQueueBtn").addEventListener("click", () => submitDraft("queue"));
+
+  // Send button click vs long-press / right-click
+  let holdTimer = null;
+  let heldTriggered = false;
+  const sendBtn = $("sendBtn");
+
+  sendBtn.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || !hasDraft() || !state.running) return;
+    heldTriggered = false;
+    sendBtn.classList.add("holding");
+    holdTimer = setTimeout(() => {
+      heldTriggered = true;
+      sendBtn.classList.remove("holding");
+      openPop();
+    }, 260);
+  });
+
+  const cancelHold = () => {
+    clearTimeout(holdTimer);
+    sendBtn.classList.remove("holding");
+  };
+  sendBtn.addEventListener("pointerup", cancelHold);
+  sendBtn.addEventListener("pointerleave", cancelHold);
+  sendBtn.addEventListener("pointercancel", cancelHold);
+
+  sendBtn.addEventListener("click", (e) => {
+    if (heldTriggered) {
+      e.preventDefault();
+      heldTriggered = false;
+      return;
+    }
+    if (state.popOpen) {
+      closePop();
+      return;
+    }
+    submitDraft("default");
+  });
+
+  sendBtn.addEventListener("contextmenu", (e) => {
+    if (!hasDraft() || !state.running) return;
+    e.preventDefault();
+    openPop();
+  });
+
+  document.addEventListener("click", (e) => {
+    if (state.popOpen && !e.target.closest(".send-wrap")) {
+      closePop();
+    }
+  });
+
+  $("stopBtn").addEventListener("click", () => {
+    state.running = false;
+    showToast("已停止当前轮");
+    render();
+  });
+
+  // Bottom quick controls
+  $("fillCorrection").onclick = () => {
+    ta.value = "不对，先别改协议字段，只改前端 Composer 组件就行";
+    autoResize();
+    ta.focus();
+    render();
+  };
+  $("fillFollowup").onclick = () => {
+    ta.value = "改完之后顺便跑一遍桌面端和 iOS 的输入框测试";
+    autoResize();
+    ta.focus();
+    render();
+  };
+  $("simFinishTurn").onclick = () => {
+    if (!state.running && state.queued.length === 0) {
+      showToast("当前没有运行中的任务");
+      return;
+    }
+    state.messages.push({
+      id: nextId(),
+      kind: "assistant",
+      text: "这一轮处理完毕，输入框样式与事件逻辑已更新并通过检查。"
+    });
+    if (state.queued.length > 0) {
+      const next = state.queued.shift();
+      state.messages.push({ id: next.id, kind: "user", text: next.text });
+      state.running = true;
+      state.elapsed = 1;
+      state.workText = "已自动接续队列中的下一条消息…";
+      showToast("本轮完成，自动开始下一条待发消息");
+    } else {
+      state.running = false;
+      showToast("本轮已完成");
+    }
+    render();
+    scrollToBottom();
+  };
+  $("simReset").onclick = () => {
+    state.running = true;
+    state.elapsed = 14;
+    state.workText = "正在分析 Composer.tsx 并运行类型检查…";
+    state.messages = INIT_MESSAGES();
+    state.queued = [];
+    state.editingId = null;
+    ta.value = "测试测试";
+    autoResize();
+    closePop();
+    render();
+    scrollToBottom();
+  };
+  $("toggleTheme").onclick = () => {
+    const html = document.documentElement;
+    html.dataset.theme = html.dataset.theme === "dark" ? "light" : "dark";
+  };
+
+  autoResize();
+  render();
+})();
+</script>
+</body>
+</html>

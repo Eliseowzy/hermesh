@@ -2271,6 +2271,7 @@ func (e *Engine) DispatchMessage(ctx context.Context, p *Principal, req *session
 		if canLiveSteer {
 			atts := e.loadTurnAttachments(req.Attachments)
 			if sErr := lease.Session.Steer(ctx, req.Text, atts); sErr == nil {
+				e.notePumpActivity(lease.ProviderSessionID)
 				var res *sessionv1.DispatchMessageResponse
 				events, mErr := e.st.Mutate(func(tx *store.Tx) error {
 					sNow, err := tx.GetSession(sess.SessionId)
@@ -2674,6 +2675,7 @@ func (e *Engine) DeliverInboundMail(ctx context.Context, p *Principal, sessionID
 		if sameAsker {
 			if lease := e.sup.Get(sess.ActiveProviderSessionId); lease != nil {
 				if sErr := lease.Session.Steer(ctx, promptText, e.loadTurnAttachments(attachments)); sErr == nil {
+					e.notePumpActivity(lease.ProviderSessionID)
 					var updated *sessionv1.Session
 					events, mErr := e.st.Mutate(func(tx *store.Tx) error {
 						sNow, err := tx.GetSession(sessionID)
@@ -3257,288 +3259,302 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 	}
 	caps := drv.Capabilities(instCfg.AcpFlavor)
 
-	var currentPS *sessionv1.ProviderSession
-	if sess.ActiveProviderSessionId != "" {
-		pss, _ := e.st.ProviderSessions(sessionID)
-		for _, ps := range pss {
-			if ps.ProviderSessionId == sess.ActiveProviderSessionId {
-				currentPS = ps
-				break
+	for allowWarmLease := true; ; allowWarmLease = false {
+		var currentPS *sessionv1.ProviderSession
+		if sLatest, sErr := e.st.Session(sessionID); sErr == nil {
+			sess = sLatest
+		}
+		if sess.ActiveProviderSessionId != "" {
+			pss, _ := e.st.ProviderSessions(sessionID)
+			for _, ps := range pss {
+				if ps.ProviderSessionId == sess.ActiveProviderSessionId {
+					currentPS = ps
+					break
+				}
 			}
 		}
-	}
-	var liveLease *runtime.LeaseEntry
-	if currentPS != nil {
-		liveLease = e.sup.Get(currentPS.ProviderSessionId)
-	}
-
-	plan := DecideTransition(TransitionInput{
-		CurrentBinding:      currentPS,
-		LiveLease:           liveLease,
-		NextSelection:       curRun.ModelSelection,
-		NextEffectiveMode:   curRun.RuntimeMode,
-		NextInteractionMode: curRun.InteractionMode,
-		FreshContext:        freshContext,
-		Capabilities:        caps,
-	})
-
-	var handoffPrefix string
-	var activeLease *runtime.LeaseEntry
-	var activePS *sessionv1.ProviderSession
-
-	switch plan.Action {
-	case TransitionReuseInPlace:
-		activeLease = liveLease
-		activePS = currentPS
-
-	case TransitionSwitchInSession:
-		prevSel := proto.Clone(liveLease.Selection).(*sessionv1.ModelSelection)
-		if plan.ModelChanged || plan.OptionsChanged {
-			if err := liveLease.Session.SetSelection(runCtx, curRun.ModelSelection); err != nil {
-				e.sup.Detach(currentPS.ProviderSessionId, false)
-				liveLease = nil
-			} else {
-				liveLease.Selection = proto.Clone(curRun.ModelSelection).(*sessionv1.ModelSelection)
-			}
+		var liveLease *runtime.LeaseEntry
+		if allowWarmLease && currentPS != nil {
+			liveLease = e.sup.Get(currentPS.ProviderSessionId)
 		}
-		if liveLease != nil && plan.ModeChanged {
-			if err := liveLease.Session.SetModes(runCtx, curRun.RuntimeMode, curRun.InteractionMode); err != nil {
-				e.stopLeasePump(currentPS.ProviderSessionId, liveLease)
-				e.sup.Detach(currentPS.ProviderSessionId, false)
-				e.settleSessionBackgroundTasks(sessionID, currentPS.ProviderSessionId, "provider session replaced")
-				liveLease = nil
-			} else {
-				liveLease.RuntimeMode = curRun.RuntimeMode
-				liveLease.InteractionMode = curRun.InteractionMode
-			}
-		}
-		if liveLease != nil {
+
+		plan := DecideTransition(TransitionInput{
+			CurrentBinding:      currentPS,
+			LiveLease:           liveLease,
+			NextSelection:       curRun.ModelSelection,
+			NextEffectiveMode:   curRun.RuntimeMode,
+			NextInteractionMode: curRun.InteractionMode,
+			FreshContext:        freshContext,
+			Capabilities:        caps,
+		})
+
+		var handoffPrefix string
+		var activeLease *runtime.LeaseEntry
+		var activePS *sessionv1.ProviderSession
+
+		switch plan.Action {
+		case TransitionReuseInPlace:
 			activeLease = liveLease
 			activePS = currentPS
+
+		case TransitionSwitchInSession:
+			prevSel := proto.Clone(liveLease.Selection).(*sessionv1.ModelSelection)
 			if plan.ModelChanged || plan.OptionsChanged {
-				e.recordSwitchItem(sessionID, runID, prevSel, curRun.ModelSelection, "", "")
-			}
-		}
-	}
-
-	if activeLease == nil {
-		if runCtx.Err() != nil {
-			if e.bgCtx.Err() == nil {
-				e.finishRunInterrupted(sessionID, runID, "interrupted", nil, nil)
-			}
-			return
-		}
-		if currentPS != nil {
-			e.stopLeasePump(currentPS.ProviderSessionId, nil)
-			e.sup.Detach(currentPS.ProviderSessionId, false)
-		}
-		e.settleSessionBackgroundTasks(sessionID, "", "provider session replaced")
-		buildHandoff := func() string {
-			if freshContext {
-				return ""
-			}
-			priorItems, _ := e.st.TurnItems(sessionID)
-			var historyItems []*sessionv1.TurnItem
-			for _, it := range priorItems {
-				if it.RunId != runID {
-					historyItems = append(historyItems, it)
+				if err := liveLease.Session.SetSelection(runCtx, curRun.ModelSelection); err != nil {
+					e.sup.Detach(currentPS.ProviderSessionId, false)
+					liveLease = nil
+				} else {
+					liveLease.Selection = proto.Clone(curRun.ModelSelection).(*sessionv1.ModelSelection)
 				}
 			}
-			priorReqs, _ := e.st.RuntimeRequests(sessionID)
-			return BuildContextHandoffWithDetails(historyItems, existingCkpts, priorReqs, e.st.BlobPath, defaultHandoffBudgetChars)
-		}
-
-		isPriorUnstarted := func(pr *sessionv1.Run) bool {
-			if pr.RunId == runID || pr.ProviderSessionId != "" || strings.TrimSpace(pr.Prompt) == "" {
-				return false
+			if liveLease != nil && plan.ModeChanged {
+				if err := liveLease.Session.SetModes(runCtx, curRun.RuntimeMode, curRun.InteractionMode); err != nil {
+					e.stopLeasePump(currentPS.ProviderSessionId, liveLease)
+					e.sup.Detach(currentPS.ProviderSessionId, false)
+					e.settleSessionBackgroundTasks(sessionID, currentPS.ProviderSessionId, "provider session replaced")
+					liveLease = nil
+				} else {
+					liveLease.RuntimeMode = curRun.RuntimeMode
+					liveLease.InteractionMode = curRun.InteractionMode
+				}
 			}
-			if pr.Ordinal == 0 || pr.Ordinal >= curRun.Ordinal {
-				return false
-			}
-			if pr.Status == sessionv1.RunStatus_RUN_STATUS_FAILED {
-				return true
-			}
-			return pr.Status == sessionv1.RunStatus_RUN_STATUS_INTERRUPTED && !strings.HasPrefix(pr.ErrorMessage, "steered by ")
-		}
-
-		resumeCursor := ""
-		var unstartedPrompts []string
-		if currentPS == nil && !freshContext {
-			for _, pr := range runs {
-				if isPriorUnstarted(pr) {
-					unstartedPrompts = append(unstartedPrompts, pr.Prompt)
+			if liveLease != nil {
+				activeLease = liveLease
+				activePS = currentPS
+				if plan.ModelChanged || plan.OptionsChanged {
+					e.recordSwitchItem(sessionID, runID, prevSel, curRun.ModelSelection, "", "")
 				}
 			}
 		}
-		if plan.Action == TransitionSpawnAndResume && currentPS != nil {
-			resumeCursor = currentPS.ResumeCursor
-			activePS = currentPS
-		} else {
-			if len(unstartedPrompts) == 0 {
-				handoffPrefix = buildHandoff()
-			}
-			activePS = &sessionv1.ProviderSession{
-				ProviderSessionId: newID("ps"),
-				SessionId:         sessionID,
-				InstanceId:        instCfg.InstanceId,
-				Driver:            instCfg.Driver,
-				ProcessAlive:      true,
-			}
-		}
 
-		drvSess, startErr := drv.StartSession(e.bgCtx, e.buildStartSpec(runCtx, sess, workdir, instCfg, curRun, resumeCursor))
-		if startErr != nil && resumeCursor != "" && runCtx.Err() == nil && e.bgCtx.Err() == nil {
-			// Native session cursor expired or cannot be resumed; self-heal by spawning a
-			// fresh ProviderSession carrying the Hermesh transcript handoff.
-			if currentPS != nil {
-				_, _ = e.st.Mutate(func(tx *store.Tx) error {
-					if ps, err := tx.GetProviderSession(currentPS.ProviderSessionId); err == nil {
-						ps.ProcessAlive = false
-						_ = tx.PutProviderSession(ps)
-					}
-					return nil
-				})
-			}
-			handoffPrefix = buildHandoff()
-			plan.HandoffStrategy = "transcript_pack"
-			activePS = &sessionv1.ProviderSession{
-				ProviderSessionId: newID("ps"),
-				SessionId:         sessionID,
-				InstanceId:        instCfg.InstanceId,
-				Driver:            instCfg.Driver,
-				ProcessAlive:      true,
-			}
-			drvSess, startErr = drv.StartSession(e.bgCtx, e.buildStartSpec(runCtx, sess, workdir, instCfg, curRun, ""))
-		}
-		if startErr != nil {
+		reusedWarmLease := activeLease != nil && isSubprocessCredentialDriver(activeLease.DriverKind)
+
+		if activeLease == nil {
 			if runCtx.Err() != nil {
 				if e.bgCtx.Err() == nil {
 					e.finishRunInterrupted(sessionID, runID, "interrupted", nil, nil)
 				}
 				return
 			}
-			e.finishRunFailed(sessionID, runID, "session_start_failed", startErr.Error(), runtime.FailureOf(startErr, sessionv1.FailureKind_FAILURE_KIND_START_FAILED))
-			return
-		}
-		if runCtx.Err() != nil {
-			_ = drvSess.ForceStop()
-			if e.bgCtx.Err() == nil {
-				e.finishRunInterrupted(sessionID, runID, "interrupted", nil, nil)
+			if currentPS != nil {
+				e.stopLeasePump(currentPS.ProviderSessionId, nil)
+				e.sup.Detach(currentPS.ProviderSessionId, false)
 			}
-			return
-		}
-		activePS.ProcessAlive = true
-		events, _ := e.st.Mutate(func(tx *store.Tx) error {
-			sNow, err := tx.GetSession(sessionID)
-			if err != nil {
-				return err
+			e.settleSessionBackgroundTasks(sessionID, "", "provider session replaced")
+			buildHandoff := func() string {
+				if freshContext {
+					return ""
+				}
+				priorItems, _ := e.st.TurnItems(sessionID)
+				var historyItems []*sessionv1.TurnItem
+				for _, it := range priorItems {
+					if it.RunId != runID {
+						historyItems = append(historyItems, it)
+					}
+				}
+				priorReqs, _ := e.st.RuntimeRequests(sessionID)
+				return BuildContextHandoffWithDetails(historyItems, existingCkpts, priorReqs, e.st.BlobPath, defaultHandoffBudgetChars)
 			}
-			sNow.ActiveProviderSessionId = activePS.ProviderSessionId
-			if err := tx.PutProviderSession(activePS); err != nil {
-				return err
-			}
-			return putSessionSynced(tx, sNow)
-		})
-		e.publish(events, nil)
 
-		if handoffPrefix != "" || (currentPS != nil && currentPS.ProviderSessionId != activePS.ProviderSessionId) {
-			var fromSel *sessionv1.ModelSelection
-			if liveLease != nil {
-				fromSel = liveLease.Selection
-			} else {
-				for i := len(runs) - 1; i >= 0; i-- {
-					if runs[i].RunId != runID && runs[i].ModelSelection != nil {
-						fromSel = runs[i].ModelSelection
-						break
+			isPriorUnstarted := func(pr *sessionv1.Run) bool {
+				if pr.RunId == runID || pr.ProviderSessionId != "" || strings.TrimSpace(pr.Prompt) == "" {
+					return false
+				}
+				if pr.Ordinal == 0 || pr.Ordinal >= curRun.Ordinal {
+					return false
+				}
+				if pr.Status == sessionv1.RunStatus_RUN_STATUS_FAILED {
+					return true
+				}
+				return pr.Status == sessionv1.RunStatus_RUN_STATUS_INTERRUPTED && !strings.HasPrefix(pr.ErrorMessage, "steered by ")
+			}
+
+			resumeCursor := ""
+			var unstartedPrompts []string
+			if currentPS == nil && !freshContext {
+				for _, pr := range runs {
+					if isPriorUnstarted(pr) {
+						unstartedPrompts = append(unstartedPrompts, pr.Prompt)
 					}
 				}
 			}
-			if (fromSel != nil && !SelectionsEqual(fromSel, curRun.ModelSelection)) || plan.HandoffStrategy != "" || (currentPS != nil && currentPS.ProviderSessionId != activePS.ProviderSessionId) {
-				e.recordSwitchItem(sessionID, runID, fromSel, curRun.ModelSelection, plan.HandoffStrategy, handoffPrefix)
+			if plan.Action == TransitionSpawnAndResume && currentPS != nil {
+				resumeCursor = currentPS.ResumeCursor
+				activePS = currentPS
+			} else {
+				if len(unstartedPrompts) == 0 {
+					handoffPrefix = buildHandoff()
+				}
+				activePS = &sessionv1.ProviderSession{
+					ProviderSessionId: newID("ps"),
+					SessionId:         sessionID,
+					InstanceId:        instCfg.InstanceId,
+					Driver:            instCfg.Driver,
+					ProcessAlive:      true,
+				}
+			}
+
+			drvSess, startErr := drv.StartSession(e.bgCtx, e.buildStartSpec(runCtx, sess, workdir, instCfg, curRun, resumeCursor))
+			if startErr != nil && resumeCursor != "" && runCtx.Err() == nil && e.bgCtx.Err() == nil {
+				// Native session cursor expired or cannot be resumed; self-heal by spawning a
+				// fresh ProviderSession carrying the Hermesh transcript handoff.
+				if currentPS != nil {
+					_, _ = e.st.Mutate(func(tx *store.Tx) error {
+						if ps, err := tx.GetProviderSession(currentPS.ProviderSessionId); err == nil {
+							ps.ProcessAlive = false
+							_ = tx.PutProviderSession(ps)
+						}
+						return nil
+					})
+				}
+				handoffPrefix = buildHandoff()
+				plan.HandoffStrategy = "transcript_pack"
+				activePS = &sessionv1.ProviderSession{
+					ProviderSessionId: newID("ps"),
+					SessionId:         sessionID,
+					InstanceId:        instCfg.InstanceId,
+					Driver:            instCfg.Driver,
+					ProcessAlive:      true,
+				}
+				drvSess, startErr = drv.StartSession(e.bgCtx, e.buildStartSpec(runCtx, sess, workdir, instCfg, curRun, ""))
+			}
+			if startErr != nil {
+				if runCtx.Err() != nil {
+					if e.bgCtx.Err() == nil {
+						e.finishRunInterrupted(sessionID, runID, "interrupted", nil, nil)
+					}
+					return
+				}
+				e.finishRunFailed(sessionID, runID, "session_start_failed", startErr.Error(), runtime.FailureOf(startErr, sessionv1.FailureKind_FAILURE_KIND_START_FAILED))
+				return
+			}
+			if runCtx.Err() != nil {
+				_ = drvSess.ForceStop()
+				if e.bgCtx.Err() == nil {
+					e.finishRunInterrupted(sessionID, runID, "interrupted", nil, nil)
+				}
+				return
+			}
+			activePS.ProcessAlive = true
+			events, _ := e.st.Mutate(func(tx *store.Tx) error {
+				sNow, err := tx.GetSession(sessionID)
+				if err != nil {
+					return err
+				}
+				sNow.ActiveProviderSessionId = activePS.ProviderSessionId
+				if err := tx.PutProviderSession(activePS); err != nil {
+					return err
+				}
+				return putSessionSynced(tx, sNow)
+			})
+			e.publish(events, nil)
+
+			if handoffPrefix != "" || (currentPS != nil && currentPS.ProviderSessionId != activePS.ProviderSessionId) {
+				var fromSel *sessionv1.ModelSelection
+				if liveLease != nil {
+					fromSel = liveLease.Selection
+				} else {
+					for i := len(runs) - 1; i >= 0; i-- {
+						if runs[i].RunId != runID && runs[i].ModelSelection != nil {
+							fromSel = runs[i].ModelSelection
+							break
+						}
+					}
+				}
+				if (fromSel != nil && !SelectionsEqual(fromSel, curRun.ModelSelection)) || plan.HandoffStrategy != "" || (currentPS != nil && currentPS.ProviderSessionId != activePS.ProviderSessionId) {
+					e.recordSwitchItem(sessionID, runID, fromSel, curRun.ModelSelection, plan.HandoffStrategy, handoffPrefix)
+				}
+			}
+
+			activeLease = &runtime.LeaseEntry{
+				ProviderSessionID: activePS.ProviderSessionId,
+				SessionID:         sessionID,
+				InstanceID:        instCfg.InstanceId,
+				DriverKind:        instCfg.Driver,
+				Selection:         proto.Clone(curRun.ModelSelection).(*sessionv1.ModelSelection),
+				RuntimeMode:       curRun.RuntimeMode,
+				InteractionMode:   curRun.InteractionMode,
+				Session:           drvSess,
+			}
+			<-baseline // registered, an idle lease may be reaped: only once the turn can attach
+			e.sup.Register(activeLease)
+			e.startLeasePump(activeLease, workdir)
+		}
+
+		<-baseline
+		pump := e.ensureLeasePump(activeLease, workdir)
+		turn := pump.attachTurn(runID, curRun.Ordinal, workdir, prevTreeOID, reusedWarmLease)
+		activeLease.SetInTurn(true)
+
+		_, _ = e.st.Mutate(func(tx *store.Tx) error {
+			rNow, err := tx.GetRun(runID)
+			if err != nil {
+				return err
+			}
+			rNow.ProviderSessionId = activePS.ProviderSessionId
+			rNow.HandoffSummary = handoffPrefix
+			return tx.PutRun(rNow)
+		})
+
+		promptToSend := runPrompt
+		if currentPS == nil && !freshContext {
+			var priorUnexecuted []string
+			for _, pr := range runs {
+				if pr.RunId != runID && pr.ProviderSessionId == "" && strings.TrimSpace(pr.Prompt) != "" &&
+					pr.Ordinal > 0 && pr.Ordinal < curRun.Ordinal &&
+					(pr.Status == sessionv1.RunStatus_RUN_STATUS_FAILED ||
+						(pr.Status == sessionv1.RunStatus_RUN_STATUS_INTERRUPTED && !strings.HasPrefix(pr.ErrorMessage, "steered by "))) {
+					priorUnexecuted = append(priorUnexecuted, pr.Prompt)
+				}
+			}
+			if len(priorUnexecuted) > 0 {
+				promptToSend = strings.Join(append(priorUnexecuted, runPrompt), "\n")
 			}
 		}
-
-		activeLease = &runtime.LeaseEntry{
-			ProviderSessionID: activePS.ProviderSessionId,
-			SessionID:         sessionID,
-			InstanceID:        instCfg.InstanceId,
-			DriverKind:        instCfg.Driver,
-			Selection:         proto.Clone(curRun.ModelSelection).(*sessionv1.ModelSelection),
-			RuntimeMode:       curRun.RuntimeMode,
-			InteractionMode:   curRun.InteractionMode,
-			Session:           drvSess,
+		if handoffPrefix != "" {
+			promptToSend = handoffPrefix + "\n\n" + runPrompt
 		}
-		<-baseline // registered, an idle lease may be reaped: only once the turn can attach
-		e.sup.Register(activeLease)
-		e.startLeasePump(activeLease, workdir)
-	}
 
-	<-baseline
-	pump := e.ensureLeasePump(activeLease, workdir)
-	turn := pump.attachTurn(runID, curRun.Ordinal, workdir, prevTreeOID)
-	activeLease.SetInTurn(true)
-
-	_, _ = e.st.Mutate(func(tx *store.Tx) error {
-		rNow, err := tx.GetRun(runID)
-		if err != nil {
-			return err
-		}
-		rNow.ProviderSessionId = activePS.ProviderSessionId
-		rNow.HandoffSummary = handoffPrefix
-		return tx.PutRun(rNow)
-	})
-
-	promptToSend := runPrompt
-	if currentPS == nil && !freshContext {
-		var priorUnexecuted []string
-		for _, pr := range runs {
-			if pr.RunId != runID && pr.ProviderSessionId == "" && strings.TrimSpace(pr.Prompt) != "" &&
-				pr.Ordinal > 0 && pr.Ordinal < curRun.Ordinal &&
-				(pr.Status == sessionv1.RunStatus_RUN_STATUS_FAILED ||
-					(pr.Status == sessionv1.RunStatus_RUN_STATUS_INTERRUPTED && !strings.HasPrefix(pr.ErrorMessage, "steered by "))) {
-				priorUnexecuted = append(priorUnexecuted, pr.Prompt)
+		if err := activeLease.Session.StartTurn(runCtx, runtime.TurnInput{
+			RunID:           runID,
+			Prompt:          promptToSend,
+			HandoffPrefix:   handoffPrefix,
+			Attachments:     e.loadTurnAttachments(curRun.Attachments),
+			Selection:       curRun.ModelSelection,
+			EffectiveMode:   curRun.RuntimeMode,
+			InteractionMode: curRun.InteractionMode,
+		}); err != nil {
+			pump.clearActiveIf(runID)
+			activeLease.SetInTurn(false)
+			e.stopLeasePump(activePS.ProviderSessionId, activeLease)
+			e.sup.DetachSession(activePS.ProviderSessionId, activeLease.Session, false)
+			e.settleSessionBackgroundTasks(sessionID, activePS.ProviderSessionId, "turn failed to start")
+			f := runtime.FailureOf(err, sessionv1.FailureKind_FAILURE_KIND_UNKNOWN)
+			if reusedWarmLease && allowWarmLease && runCtx.Err() == nil && e.bgCtx.Err() == nil && isCredentialFailureKind(f.GetKind()) {
+				continue
 			}
-		}
-		if len(priorUnexecuted) > 0 {
-			promptToSend = strings.Join(append(priorUnexecuted, runPrompt), "\n")
-		}
-	}
-	if handoffPrefix != "" {
-		promptToSend = handoffPrefix + "\n\n" + runPrompt
-	}
-
-	if err := activeLease.Session.StartTurn(runCtx, runtime.TurnInput{
-		RunID:           runID,
-		Prompt:          promptToSend,
-		HandoffPrefix:   handoffPrefix,
-		Attachments:     e.loadTurnAttachments(curRun.Attachments),
-		Selection:       curRun.ModelSelection,
-		EffectiveMode:   curRun.RuntimeMode,
-		InteractionMode: curRun.InteractionMode,
-	}); err != nil {
-		pump.clearActiveIf(runID)
-		activeLease.SetInTurn(false)
-		e.stopLeasePump(activePS.ProviderSessionId, activeLease)
-		e.sup.DetachSession(activePS.ProviderSessionId, activeLease.Session, false)
-		e.settleSessionBackgroundTasks(sessionID, activePS.ProviderSessionId, "turn failed to start")
-		e.finishRunFailed(sessionID, runID, "turn_start_failed", err.Error(), runtime.FailureOf(err, sessionv1.FailureKind_FAILURE_KIND_UNKNOWN))
-		return
-	}
-	e.drainPendingSteerRuns(runCtx, sessionID, runID, activeLease)
-
-	select {
-	case <-turn.doneCh:
-		return
-	case <-runCtx.Done():
-		if e.bgCtx.Err() != nil {
+			e.finishRunFailed(sessionID, runID, "turn_start_failed", err.Error(), f)
 			return
 		}
-		if pump.clearActiveIf(runID) {
-			activeLease.SetInTurn(false)
-			cp, cumStat := e.captureTurnCheckpoint(sessionID, runID, curRun.Ordinal, workdir, prevTreeOID)
-			e.finishRunInterrupted(sessionID, runID, "interrupted", cp, cumStat)
+		e.drainPendingSteerRuns(runCtx, sessionID, runID, activeLease)
+
+		select {
+		case <-turn.doneCh:
+			if turn.retryFreshLease.Load() && allowWarmLease && runCtx.Err() == nil && e.bgCtx.Err() == nil {
+				continue
+			}
+			return
+		case <-runCtx.Done():
+			if e.bgCtx.Err() != nil {
+				return
+			}
+			if pump.clearActiveIf(runID) {
+				activeLease.SetInTurn(false)
+				cp, cumStat := e.captureTurnCheckpoint(sessionID, runID, curRun.Ordinal, workdir, prevTreeOID)
+				e.finishRunInterrupted(sessionID, runID, "interrupted", cp, cumStat)
+			}
+			return
 		}
-		return
 	}
 }
 
@@ -3576,6 +3592,7 @@ func (e *Engine) drainPendingSteerRuns(ctx context.Context, sessionID, activeRun
 			unlock()
 			return
 		}
+		e.notePumpActivity(lease.ProviderSessionID)
 		events, mErr := e.st.Mutate(func(tx *store.Tx) error {
 			sNow, gErr := tx.GetSession(sessionID)
 			if gErr != nil {
@@ -3644,18 +3661,34 @@ func (e *Engine) captureTurnCheckpoint(sessionID, runID string, ordinal uint32, 
 	return cp, cumStat
 }
 
+func isSubprocessCredentialDriver(driverKind string) bool {
+	switch driverKind {
+	case "", "her", "scripted", "fake":
+		return false
+	default:
+		return true
+	}
+}
+
+func isCredentialFailureKind(k sessionv1.FailureKind) bool {
+	return k == sessionv1.FailureKind_FAILURE_KIND_QUOTA || k == sessionv1.FailureKind_FAILURE_KIND_AUTH
+}
+
 type activeTurnHandle struct {
-	runID          string
-	ordinal        uint32
-	workdir        string
-	prevTreeOID    string
-	segmentSeq     uint32
-	awaitingWakeup bool
-	lastResultText string
-	heldPlan       *sessionv1.PlanReviewPayload
-	heldQuestion   *sessionv1.UserInputPayload
-	doneCh         chan struct{}
-	doneOnce       sync.Once
+	runID           string
+	ordinal         uint32
+	workdir         string
+	prevTreeOID     string
+	segmentSeq      uint32
+	awaitingWakeup  bool
+	reusedWarmLease bool
+	hadActivity     atomic.Bool
+	retryFreshLease atomic.Bool
+	lastResultText  string
+	heldPlan        *sessionv1.PlanReviewPayload
+	heldQuestion    *sessionv1.UserInputPayload
+	doneCh          chan struct{}
+	doneOnce        sync.Once
 }
 
 func (h *activeTurnHandle) closeDone() {
@@ -3767,7 +3800,7 @@ func (p *leasePump) takeAwaitingIf(runID string) *activeTurnHandle {
 	return nil
 }
 
-func (p *leasePump) attachTurn(runID string, ordinal uint32, workdir, prevTreeOID string) *activeTurnHandle {
+func (p *leasePump) attachTurn(runID string, ordinal uint32, workdir, prevTreeOID string, reusedWarmLease bool) *activeTurnHandle {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if workdir != "" {
@@ -3776,17 +3809,21 @@ func (p *leasePump) attachTurn(runID string, ordinal uint32, workdir, prevTreeOI
 	if p.active != nil && p.active.runID == runID {
 		p.active.ordinal = ordinal
 		p.active.prevTreeOID = prevTreeOID
+		if reusedWarmLease {
+			p.active.reusedWarmLease = true
+		}
 		if workdir != "" {
 			p.active.workdir = workdir
 		}
 		return p.active
 	}
 	h := &activeTurnHandle{
-		runID:       runID,
-		ordinal:     ordinal,
-		workdir:     p.workdir,
-		prevTreeOID: prevTreeOID,
-		doneCh:      make(chan struct{}),
+		runID:           runID,
+		ordinal:         ordinal,
+		workdir:         p.workdir,
+		prevTreeOID:     prevTreeOID,
+		reusedWarmLease: reusedWarmLease,
+		doneCh:          make(chan struct{}),
 	}
 	p.active = h
 	return h
@@ -3899,6 +3936,14 @@ func (e *Engine) getLeasePump(psID string) *leasePump {
 	return e.pumps[psID]
 }
 
+func (e *Engine) notePumpActivity(psID string) {
+	if p := e.getLeasePump(psID); p != nil {
+		if cur := p.getActive(); cur != nil {
+			cur.hadActivity.Store(true)
+		}
+	}
+}
+
 // ensureContinuationTurn attaches to an already-active run on pump's session or
 // spawns a system-authored Continuation Run when out-of-turn agent work arrives
 // on an already-idle session.
@@ -3941,7 +3986,7 @@ func (e *Engine) ensureContinuationTurn(pump *leasePump) *activeTurnHandle {
 		if rErr == nil {
 			ord = r.Ordinal
 		}
-		h := pump.attachTurn(sess.ActiveRunId, ord, workdir, prevTreeOID)
+		h := pump.attachTurn(sess.ActiveRunId, ord, workdir, prevTreeOID, false)
 		pump.lease.SetInTurn(true)
 		unlock()
 		return h
@@ -4017,7 +4062,7 @@ func (e *Engine) ensureContinuationTurn(pump *leasePump) *activeTurnHandle {
 	e.runDoneChs[runID] = contCtx.Done()
 	e.mu.Unlock()
 
-	h := pump.attachTurn(runID, contRun.Ordinal, workdir, prevTreeOID)
+	h := pump.attachTurn(runID, contRun.Ordinal, workdir, prevTreeOID, false)
 	pump.lease.SetInTurn(true)
 	unlock()
 
@@ -4562,6 +4607,14 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 		case runtime.EventAssistantDelta, runtime.EventAssistantMessage, runtime.EventNativeSession, runtime.EventUsage, runtime.EventNotice, runtime.EventBackgroundTask:
 		default:
 			settleAssistant("")
+		}
+
+		switch ev.Kind {
+		case runtime.EventNativeSession, runtime.EventUsage, runtime.EventNotice, runtime.EventTurnCompleted, runtime.EventTurnInterrupted, runtime.EventTurnFailed:
+		default:
+			if cur := pump.getActive(); cur != nil {
+				cur.hadActivity.Store(true)
+			}
 		}
 
 		switch ev.Kind {
@@ -5335,6 +5388,28 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 		case runtime.EventTurnFailed:
 			cur := pump.takeActive()
 			resetTurnBuffers()
+			if isCredentialFailureKind(ev.Failure.GetKind()) && pump.lease.DriverKind != "her" {
+				pump.lease.SetInTurn(false)
+				stopWatchdog()
+				e.mu.Lock()
+				if e.pumps[psID] == pump {
+					delete(e.pumps, psID)
+				}
+				e.mu.Unlock()
+				e.sup.DetachSession(psID, pumpSess, false)
+				e.settleSessionBackgroundTasks(sessionID, psID, "provider session closed")
+				if cur != nil && cur.reusedWarmLease && !cur.hadActivity.Load() && e.bgCtx.Err() == nil {
+					cur.retryFreshLease.Store(true)
+					cur.closeDone()
+					return
+				}
+				if cur != nil {
+					cp, cumStat := e.captureTurnCheckpoint(sessionID, cur.runID, cur.ordinal, cur.workdir, cur.prevTreeOID)
+					e.finishRunFailedWithCheckpoint(sessionID, cur.runID, ev.ErrorCode, ev.ErrorMessage, ev.Failure, cp, cumStat)
+					cur.closeDone()
+				}
+				return
+			}
 			if cur != nil {
 				cp, cumStat := e.captureTurnCheckpoint(sessionID, cur.runID, cur.ordinal, cur.workdir, cur.prevTreeOID)
 				e.finishRunFailedWithCheckpoint(sessionID, cur.runID, ev.ErrorCode, ev.ErrorMessage, ev.Failure, cp, cumStat)
@@ -8464,10 +8539,49 @@ func (e *Engine) GetSession(_ context.Context, p *Principal, sessionID string) (
 	if !p.canViewSession(proj.Session) {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("permission denied"))
 	}
+	normalizeLegacyQuotaItems(proj)
 	for _, ps := range proj.ProviderSessions {
 		ps.ProcessAlive = e.sup.Get(ps.ProviderSessionId) != nil
 	}
 	return proj, nil
+}
+
+// Older daemons recorded Antigravity's terminal quota notice as a successful
+// assistant reply. Adapt the read projection without rewriting session history.
+func normalizeLegacyQuotaItems(proj *sessionv1.SessionProjection) {
+	for i, item := range proj.Items {
+		if item.Kind != sessionv1.TurnItemKind_TURN_ITEM_KIND_ASSISTANT_MESSAGE {
+			continue
+		}
+		failure := runtime.AntigravityQuotaFailure(item.Text)
+		if failure == nil {
+			continue
+		}
+		next := i + 1
+		for next < len(proj.Items) && proj.Items[next].Kind == sessionv1.TurnItemKind_TURN_ITEM_KIND_CHECKPOINT {
+			next++
+		}
+		if next < len(proj.Items) && proj.Items[next].RunId == item.RunId {
+			continue
+		}
+		for j, run := range proj.Runs {
+			if run.RunId != item.RunId || run.GetModelSelection().GetInstanceId() != "antigravity" ||
+				run.Status != sessionv1.RunStatus_RUN_STATUS_COMPLETED {
+				continue
+			}
+			item.Kind = sessionv1.TurnItemKind_TURN_ITEM_KIND_ERROR
+			item.Failure = failure.Proto()
+			item.Status = "failed"
+			run.Status = sessionv1.RunStatus_RUN_STATUS_FAILED
+			run.Failure = item.Failure
+			run.ErrorCode = "quota"
+			run.ErrorMessage = item.Failure.Message
+			if j == len(proj.Runs)-1 && proj.Session.Status == sessionv1.SessionStatus_SESSION_STATUS_IDLE && proj.Session.Progress != nil {
+				proj.Session.Progress.LastFailure = item.Failure
+			}
+			break
+		}
+	}
 }
 
 const turnItemBlobPrefix = "turnitem:"

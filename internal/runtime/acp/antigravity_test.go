@@ -1103,3 +1103,325 @@ func TestAntigravityLogRetryNoticeCheckpointsAcrossSteps(t *testing.T) {
 		t.Fatalf("expected empty notice after event checkpoint, got %q", got)
 	}
 }
+
+func TestDaemonWithoutLaunchAckSettlesOnRealExit(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	s := &session{
+		drv:           NewDriver(""),
+		prov:          &Provider{Agent: antigravityAgent("darwin")},
+		events:        make(chan runtime.Event, 64),
+		tools:         map[string]*acpToolState{},
+		bgTasks:       map[string]*acpBgTask{},
+		terminals:     map[string]*managedTerm{},
+		agentTerms:    map[string]*acpAgentTerm{},
+		sessionCtx:    ctx,
+		sessionCancel: cancel,
+		turnCtx:       ctx,
+		inPrompt:      true,
+		turnSeq:       4,
+	}
+	s.alive.Store(true)
+
+	// 1. Cross-turn daemon (exact wire sequence of `agy acp` IsDaemon:true without launch ack):
+	sendUpdate := func(u map[string]any) {
+		t.Helper()
+		raw, err := json.Marshal(map[string]any{"update": u})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.handleSessionUpdate(raw)
+	}
+
+	sendUpdate(map[string]any{
+		"sessionUpdate": "tool_call",
+		"toolCallId":    "call_electron_preview",
+		"title":         "run_command",
+		"kind":          "execute",
+		"status":        "in_progress",
+		"rawInput": map[string]any{
+			"CommandLine":       "HERMESH_USER_DATA=/tmp/preview ./apps/desktop/node_modules/.bin/electron ./apps/desktop",
+			"IsDaemon":          true,
+			"WaitMsBeforeAsync": 3000,
+			"toolSummary":       "Launch Desktop preview Electron process",
+		},
+	})
+
+	// Turn 4 ends; daemon later exits in wakeup / Turn 5 with status:"completed" and exit code 0:
+	s.mu.Lock()
+	s.inPrompt = false
+	s.turnSeq = 5
+	s.mu.Unlock()
+
+	sendUpdate(map[string]any{
+		"sessionUpdate": "tool_call_update",
+		"toolCallId":    "call_electron_preview",
+		"status":        "completed",
+		"content": []any{
+			map[string]any{
+				"type": "content",
+				"content": map[string]any{
+					"type": "text",
+					"text": "Command exited with code 0.\n\nCommand output:\nsandbox_extension_issue_file failed: Operation not permitted\n",
+				},
+			},
+		},
+	})
+
+	// 2. Same-turn fast failure after an initial in_progress chunk (non-zero exit code):
+	s.mu.Lock()
+	s.inPrompt = true
+	s.turnSeq = 6
+	s.mu.Unlock()
+
+	sendUpdate(map[string]any{
+		"sessionUpdate": "tool_call",
+		"toolCallId":    "call_fast_fail_daemon",
+		"title":         "run_command",
+		"kind":          "execute",
+		"status":        "in_progress",
+		"rawInput": map[string]any{
+			"CommandLine": "electron ./missing",
+			"IsDaemon":    true,
+			"toolSummary": "Broken preview launch",
+		},
+	})
+	sendUpdate(map[string]any{
+		"sessionUpdate": "tool_call_update",
+		"toolCallId":    "call_fast_fail_daemon",
+		"status":        "completed",
+		"content": []any{
+			map[string]any{
+				"type": "content",
+				"content": map[string]any{
+					"type": "text",
+					"text": "Created At: 2026-11-29T22:17:00+08:00\nCompleted At: 2026-11-29T22:17:01+08:00\nCommand exited with code 2.\n\nCommand output:\nfatal error\n",
+				},
+			},
+		},
+	})
+
+	close(s.events)
+	bgFinal := map[string]runtime.Event{}
+	toolDone := map[string]runtime.Event{}
+	for ev := range s.events {
+		switch ev.Kind {
+		case runtime.EventBackgroundTask:
+			bgFinal[ev.TaskID] = ev
+		case runtime.EventToolCompleted:
+			toolDone[ev.ItemID] = ev
+		}
+	}
+
+	ev1, ok := bgFinal["call_electron_preview"]
+	if !ok || ev1.BackgroundStatus != sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED || !ev1.HasExitCode || ev1.ExitCode != 0 {
+		t.Fatalf("expected call_electron_preview to settle COMPLETED (exit 0), got %+v", ev1)
+	}
+	if td1, ok := toolDone["call_electron_preview"]; !ok || td1.ExitCode != 0 {
+		t.Fatalf("expected EventToolCompleted (exit 0) for call_electron_preview, got %+v", td1)
+	}
+
+	ev2, ok := bgFinal["call_fast_fail_daemon"]
+	if !ok || ev2.BackgroundStatus != sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_FAILED || !ev2.HasExitCode || ev2.ExitCode != 2 {
+		t.Fatalf("expected call_fast_fail_daemon to settle FAILED (exit 2), got %+v", ev2)
+	}
+	if td2, ok := toolDone["call_fast_fail_daemon"]; !ok || td2.ExitCode != 2 {
+		t.Fatalf("expected EventToolCompleted (exit 2) for call_fast_fail_daemon, got %+v", td2)
+	}
+}
+
+func TestNonBackgroundToolsAndGrepOutputNeverBecomeZombieTasks(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	s := &session{
+		drv:           NewDriver(""),
+		prov:          &Provider{Agent: antigravityAgent("darwin")},
+		events:        make(chan runtime.Event, 64),
+		tools:         map[string]*acpToolState{},
+		bgTasks:       map[string]*acpBgTask{},
+		terminals:     map[string]*managedTerm{},
+		agentTerms:    map[string]*acpAgentTerm{},
+		sessionCtx:    ctx,
+		sessionCancel: cancel,
+		turnCtx:       ctx,
+		inPrompt:      true,
+		turnSeq:       1,
+	}
+	s.alive.Store(true)
+
+	sendUpdate := func(u map[string]any) {
+		t.Helper()
+		raw, _ := json.Marshal(map[string]any{"update": u})
+		s.handleSessionUpdate(raw)
+	}
+
+	// 1. read_file reading test source containing background-task ack strings & "agents.go" in title:
+	sendUpdate(map[string]any{
+		"sessionUpdate": "tool_call",
+		"toolCallId":    "call_read_conf",
+		"title":         "File internal/runtime/acp/agents.go",
+		"kind":          "read",
+		"status":        "in_progress",
+		"rawInput":      map[string]any{"Path": "/repo/internal/runtime/acp/agents.go"},
+	})
+	if promoted, _ := s.promoteOpenBackgroundWork(); len(promoted) != 0 {
+		t.Fatalf("read tool must never promote to background task: %+v", promoted)
+	}
+	sendUpdate(map[string]any{
+		"sessionUpdate": "tool_call_update",
+		"toolCallId":    "call_read_conf",
+		"status":        "completed",
+		"rawOutput":     "Showing lines 1-20 of 20\nTool is running as a background task with task id: conv_55/task-xcode\nCommand running in background with ID: gem_pty_dev\n",
+	})
+
+	// 2. Synchronous git grep / tail whose stdout contains launch-ack strings:
+	sendUpdate(map[string]any{
+		"sessionUpdate": "tool_call",
+		"toolCallId":    "call_grep_bg",
+		"title":         "run_command",
+		"kind":          "execute",
+		"status":        "in_progress",
+		"rawInput":      map[string]any{"CommandLine": "git grep 'Tool is running as a background task'", "toolSummary": "Search ack strings"},
+	})
+	sendUpdate(map[string]any{
+		"sessionUpdate": "tool_call_update",
+		"toolCallId":    "call_grep_bg",
+		"status":        "completed",
+		"rawOutput":     "Created At: 2026-11-29T22:34:04+08:00\nCompleted At: 2026-11-29T22:34:05+08:00\nCommand exited with code 0.\n\nCommand output:\nTool is running as a background task with task id: conv_99/task-10\nCommand running in background with ID: term_cargo_1\n",
+	})
+
+	close(s.events)
+	var toolCompleted int
+	for ev := range s.events {
+		if ev.Kind == runtime.EventBackgroundTask {
+			t.Fatalf("unexpected false-positive EventBackgroundTask: %+v", ev)
+		}
+		if ev.Kind == runtime.EventToolCompleted {
+			toolCompleted++
+		}
+	}
+	if toolCompleted != 2 {
+		t.Fatalf("expected 2 EventToolCompleted events, got %d", toolCompleted)
+	}
+}
+
+func TestAntigravityDefaultBrainMessagesDirSettlesDaemonAndManageTaskList(t *testing.T) {
+	_, gemini, _ := isolateAntigravityEnv(t)
+	convID := "conv-brain-auto-1"
+	brainDir := filepath.Join(gemini, "antigravity-cli", "brain", convID)
+	msgsDir := filepath.Join(brainDir, ".system_generated", "messages")
+	tasksDir := filepath.Join(brainDir, ".system_generated", "tasks")
+	if err := os.MkdirAll(msgsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(tasksDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Pre-existing message before session resume must not replay onto new tasks:
+	staleMsg := filepath.Join(msgsDir, "stale.json")
+	if err := os.WriteFile(staleMsg, []byte(`{"sender":"conv-brain-auto-1/task-old","content":"Task id \"conv-brain-auto-1/task-old\" finished with result:\nCommand exited with code 1.\n","sourceMetadata":{"tool":{"toolCall":{"id":"call_daemon_msg"}}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	drv := NewDriver("")
+	drv.TaskLogPollInterval = 15 * time.Millisecond
+	s := &session{
+		drv:           drv,
+		prov:          &Provider{Agent: antigravityAgent("darwin")},
+		sessionID:     convID,
+		env:           os.Environ(),
+		events:        make(chan runtime.Event, 64),
+		tools:         map[string]*acpToolState{},
+		bgTasks:       map[string]*acpBgTask{},
+		terminals:     map[string]*managedTerm{},
+		agentTerms:    map[string]*acpAgentTerm{},
+		sessionCtx:    ctx,
+		sessionCancel: cancel,
+		turnCtx:       ctx,
+		inPrompt:      true,
+		turnSeq:       1,
+	}
+	s.alive.Store(true)
+	s.initAntigravitySession(true)
+
+	sendUpdate := func(u map[string]any) {
+		t.Helper()
+		raw, _ := json.Marshal(map[string]any{"update": u})
+		s.handleSessionUpdate(raw)
+	}
+
+	// Register two daemons with NO task-*.log URI sent over ACP:
+	sendUpdate(map[string]any{
+		"sessionUpdate": "tool_call",
+		"toolCallId":    "call_daemon_msg",
+		"title":         "run_command",
+		"kind":          "execute",
+		"status":        "in_progress",
+		"rawInput":      map[string]any{"CommandLine": "electron ./app1", "IsDaemon": true, "toolSummary": "App 1"},
+	})
+	sendUpdate(map[string]any{
+		"sessionUpdate": "tool_call",
+		"toolCallId":    "call_daemon_list",
+		"title":         "run_command",
+		"kind":          "execute",
+		"status":        "in_progress",
+		"rawInput":      map[string]any{"CommandLine": "electron ./app2", "IsDaemon": true, "toolSummary": "App 2"},
+	})
+
+	// Write final task log + completion message for call_daemon_msg (matched via sourceMetadata.tool.toolCall.id + Log: URI):
+	taskLog := filepath.Join(tasksDir, "task-240.log")
+	if err := os.WriteFile(taskLog, []byte("clean electron log output\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	logURI := "file://" + filepath.ToSlash(taskLog)
+	freshMsg := filepath.Join(msgsDir, "done_240.json")
+	msgBody := fmt.Sprintf(`{"sender":"%s/task-240","content":"Task id \"%s/task-240\" finished with result:\nCommand exited with code 0.\nLog: %s","sourceMetadata":{"tool":{"toolCall":{"id":"call_daemon_msg"}}}}`, convID, convID, logURI)
+	if err := os.WriteFile(freshMsg, []byte(msgBody), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Wait for poller to settle call_daemon_msg from default brain messages dir:
+	deadline := time.After(2 * time.Second)
+	sawMsgSettled := false
+	for !sawMsgSettled {
+		select {
+		case ev := <-s.events:
+			if ev.Kind == runtime.EventBackgroundTask && ev.TaskID == "call_daemon_msg" &&
+				ev.BackgroundStatus == sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED {
+				if !strings.Contains(ev.Output, "clean electron log output") {
+					t.Fatalf("expected Log: URI tail from task-240.log, got %q", ev.Output)
+				}
+				sawMsgSettled = true
+			}
+		case <-deadline:
+			t.Fatal("timed out waiting for auto-derived brain messages dir to settle call_daemon_msg")
+		}
+	}
+
+	// Now reconcile call_daemon_list via authoritative manage_task(list) -> "No background tasks are currently running.":
+	sendUpdate(map[string]any{
+		"sessionUpdate": "tool_call",
+		"toolCallId":    "call_mt_list",
+		"title":         "manage_task",
+		"kind":          "other",
+		"status":        "completed",
+		"rawInput":      map[string]any{"Action": "list"},
+		"rawOutput":     "No background tasks are currently running.",
+	})
+
+	sawListSettled := false
+	deadline = time.After(2 * time.Second)
+	for !sawListSettled {
+		select {
+		case ev := <-s.events:
+			if ev.Kind == runtime.EventBackgroundTask && ev.TaskID == "call_daemon_list" &&
+				ev.BackgroundStatus == sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED {
+				sawListSettled = true
+			}
+		case <-deadline:
+			t.Fatal("timed out waiting for manage_task(list) to settle call_daemon_list")
+		}
+	}
+}

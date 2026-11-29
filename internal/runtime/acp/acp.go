@@ -829,6 +829,7 @@ func (p *Provider) startRuntimeSessionAttempt(leaseCtx, attemptCtx context.Conte
 		s.sessionID = sid
 		spec.Timeline.Mark("session_new")
 	}
+	s.initAntigravitySession(spec.ResumeCursor != "")
 	opts := s.parseSessionConfigOptions(sessRes)
 	if p != nil && spec.ResumeCursor == "" {
 		p.learn(modelContext(cmd.bin, env), opts, true)
@@ -1151,26 +1152,26 @@ type session struct {
 	emitMu       sync.RWMutex
 	eventsClosed bool
 
-	mu              sync.Mutex
-	pending         map[int64]func(rpcRes)
-	openPrompts     map[int64]*acpOpenPrompt
-	steerRejected   bool
-	terminals       map[string]*managedTerm
-	agentTerms      map[string]*acpAgentTerm
-	tools           map[string]*acpToolState
-	bgTasks         map[string]*acpBgTask
-	agyMessagesDir  string
-	agyLogMu        sync.Mutex
-	agyLogPath      string
-	agyLogOffset    atomic.Int64
-	seenTaskMsgs    map[string]bool
-	turnSeq         uint64
-	turnCtx         context.Context
-	inPrompt        bool
-	awaitingMerge   bool
-	mergeTimer      *time.Timer
-	wakeSteps       runtime.TurnStepTracker
-	outOfTurnTimer  *time.Timer
+	mu             sync.Mutex
+	pending        map[int64]func(rpcRes)
+	openPrompts    map[int64]*acpOpenPrompt
+	steerRejected  bool
+	terminals      map[string]*managedTerm
+	agentTerms     map[string]*acpAgentTerm
+	tools          map[string]*acpToolState
+	bgTasks        map[string]*acpBgTask
+	agyMessagesDir string
+	agyLogMu       sync.Mutex
+	agyLogPath     string
+	agyLogOffset   atomic.Int64
+	seenTaskMsgs   map[string]bool
+	turnSeq        uint64
+	turnCtx        context.Context
+	inPrompt       bool
+	awaitingMerge  bool
+	mergeTimer     *time.Timer
+	wakeSteps      runtime.TurnStepTracker
+	outOfTurnTimer *time.Timer
 	agyInitialMsgs map[string]bool
 	openServerReqs int
 	heldBanner     bool
@@ -1238,10 +1239,20 @@ func (s *session) recordAgyMessagesDirLocked(dir string) {
 	s.agyInitialMsgs = snapshotExistingMsgs(dir)
 }
 
+func (s *session) ensureAgyMessagesDirLocked() {
+	if s.agyMessagesDir != "" {
+		return
+	}
+	if d := s.defaultAntigravityMessagesDir(); d != "" {
+		s.recordAgyMessagesDirLocked(d)
+	}
+}
+
 // hasUnreadAntigravityWakeMsgsLocked checks Antigravity's read.json (when
 // present) to detect newly-delivered wakeup messages in .system_generated/messages
 // that the agent process has not yet consumed into an ACP wakeup turn.
 func (s *session) hasUnreadAntigravityWakeMsgsLocked() bool {
+	s.ensureAgyMessagesDirLocked()
 	dir := s.agyMessagesDir
 	if dir == "" {
 		return false
@@ -1811,12 +1822,12 @@ func (s *session) handlePromptResponse(id int64, op *acpOpenPrompt, turnCtx cont
 }
 
 var (
-	agyBgTaskIDRE          = regexp.MustCompile(`(?m)^Tool is running as a background task with task id:\s*(\S+)`)
-	agyBgLogURIRE          = regexp.MustCompile(`(?m)^Task logs are available at:\s*(file://[^\r\n]+)`)
+	agyBgTaskIDRE          = regexp.MustCompile(`^(?:Created At: [^\r\n]+\r?\n)?Tool is running as a background task with task id:\s*(\S+)`)
+	agyBgLogURIRE          = regexp.MustCompile(`(?m)^(?:Task logs are available at:|Log:)\s*(file://[^\r\n]+)`)
 	agyTaskDescRE          = regexp.MustCompile(`(?m)^Task Description:\s*([^\r\n]+)`)
 	agyTaskCanceledOutRE   = regexp.MustCompile(`(?im)\bTask\s+"?([^\s"]+)"?\s+(?:was\s+)?cancell?ed\b`)
 	agyTaskNotRunningOutRE = regexp.MustCompile(`(?im)\btask\s+"([^"]+)"(?::\s*task)?(?:\s+is)?\s+(?:not running|not found)(?:\s*\(status:\s*([A-Z_]+)\))?`)
-	claudeBgIDRE           = regexp.MustCompile(`(?i)Command running in background with ID:\s*([A-Za-z0-9_./:-]+)`)
+	claudeBgIDRE           = regexp.MustCompile(`(?i)^Command running in background with ID:\s*([A-Za-z0-9_./:-]+)`)
 	agyExitCodeRE          = regexp.MustCompile(`(?m)^Command exited with code (-?\d+)\.`)
 	subagentConvRE         = regexp.MustCompile(`"conversationId"\s*:\s*"([^"]+)"|(?m)^conversationId:\s*(\S+)`)
 )
@@ -2008,22 +2019,44 @@ func stripAntigravityAsyncWrapper(out string) string {
 	return strings.TrimSpace(cleaned)
 }
 
-func detectACPAsyncLaunch(rawInput, meta json.RawMessage, outText string) (isAsync bool, agentID string, logPath string, taskDesc string, cleanedOut string) {
+func isACPSyncCompletedOutput(out string) bool {
+	trimmed := strings.TrimSpace(out)
+	return strings.Contains(out, "Command exited with code ") ||
+		strings.Contains(out, "\nCompleted At: ") ||
+		strings.HasPrefix(trimmed, "Completed At: ")
+}
+
+func isNonBackgroundACPTool(kind, title string) bool {
+	switch strings.ToLower(strings.TrimSpace(kind)) {
+	case "read", "edit", "write", "delete", "move", "search", "fetch", "think", "switch_mode":
+		return true
+	}
+	switch normalizeACPBackgroundToolName(title) {
+	case "read", "read_file", "view_file", "edit", "edit_file", "write", "write_file",
+		"grep", "grep_search", "glob", "find_by_name", "list_dir", "list_resources", "read_resource",
+		"search_web", "web_search", "web_fetch", "manage_task", "manage_subagents",
+		"send_message", "ask_question", "update_steps", "todowrite":
+		return true
+	}
+	return false
+}
+
+func detectACPAsyncLaunch(toolKind, toolTitle string, rawInput, meta json.RawMessage, outText string) (isAsync bool, agentID string, logPath string, taskDesc string, cleanedOut string) {
 	cleanedOut = outText
-	syncCompleted := strings.Contains(outText, "Command exited with code ") || strings.Contains(outText, "\nCompleted At: ")
+	if isNonBackgroundACPTool(toolKind, toolTitle) || isACPSyncCompletedOutput(outText) {
+		return false, "", "", "", outText
+	}
 	if m := parseACPInputFields(rawInput); len(m) > 0 {
 		if bg, ok := acpFieldBool(m, "run_in_background", "runInBackground", "background"); ok && bg {
 			isAsync = true
 		}
-		if !syncCompleted {
-			isDaemon, _ := acpFieldBool(m, "IsDaemon", "is_daemon", "persistent")
-			durSec, _ := acpFieldInt64(m, "DurationSeconds", "duration_seconds")
-			cronExpr := strings.TrimSpace(acpFieldString(m, "CronExpression", "cron_expression"))
-			typeName := strings.TrimSpace(acpFieldString(m, "TypeName", "type_name"))
-			role := strings.TrimSpace(acpFieldString(m, "Role", "role"))
-			if isDaemon || cronExpr != "" || durSec > 0 || (typeName != "" && role != "") {
-				isAsync = true
-			}
+		isDaemon, _ := acpFieldBool(m, "IsDaemon", "is_daemon", "persistent")
+		durSec, _ := acpFieldInt64(m, "DurationSeconds", "duration_seconds")
+		cronExpr := strings.TrimSpace(acpFieldString(m, "CronExpression", "cron_expression"))
+		typeName := strings.TrimSpace(acpFieldString(m, "TypeName", "type_name"))
+		role := strings.TrimSpace(acpFieldString(m, "Role", "role"))
+		if isDaemon || cronExpr != "" || durSec > 0 || (typeName != "" && role != "") {
+			isAsync = true
 		}
 	}
 	if len(meta) > 0 {
@@ -2052,7 +2085,8 @@ func detectACPAsyncLaunch(rawInput, meta json.RawMessage, outText string) (isAsy
 			}
 		}
 	}
-	if m := agyBgTaskIDRE.FindStringSubmatch(outText); len(m) == 2 {
+	trimmedOut := strings.TrimLeft(outText, " \t\r\n")
+	if m := agyBgTaskIDRE.FindStringSubmatch(trimmedOut); len(m) == 2 {
 		isAsync = true
 		if agentID == "" {
 			agentID = strings.TrimSpace(m[1])
@@ -2064,7 +2098,7 @@ func detectACPAsyncLaunch(rawInput, meta json.RawMessage, outText string) (isAsy
 			taskDesc = strings.TrimSpace(dm[1])
 		}
 		cleanedOut = stripAntigravityAsyncWrapper(outText)
-	} else if m := claudeBgIDRE.FindStringSubmatch(outText); len(m) == 2 {
+	} else if m := claudeBgIDRE.FindStringSubmatch(trimmedOut); len(m) == 2 {
 		isAsync = true
 		if agentID == "" {
 			agentID = strings.TrimSpace(m[1])
@@ -2204,6 +2238,7 @@ func snapshotExistingMsgs(dir string) map[string]bool {
 // syncAntigravityCompletionsLocked inspects unread .system_generated/messages/*.json files
 // once each and settles any matching running acpBgTask with its real exit code and final log tail.
 func (s *session) syncAntigravityCompletionsLocked() []runtime.Event {
+	s.ensureAgyMessagesDirLocked()
 	dirs := map[string]bool{}
 	if s.agyMessagesDir != "" {
 		dirs[s.agyMessagesDir] = true
@@ -2378,6 +2413,11 @@ func (s *session) syncAntigravityCompletionsLocked() []runtime.Event {
 			continue
 		}
 		bg.running = false
+		if bg.logPath == "" && comp.content != "" {
+			if lm := agyBgLogURIRE.FindStringSubmatch(comp.content); len(lm) == 2 {
+				bg.logPath = validAntigravityTaskLogPath(lm[1])
+			}
+		}
 		if bg.logPath != "" {
 			if tail, _, _, err := readFileTailUTF8(bg.logPath, 16384); err == nil && tail != "" {
 				bg.output = tail
@@ -2536,7 +2576,7 @@ func isGenericACPBackgroundTitle(t string) bool {
 }
 
 func classifyACPBackgroundTool(st *acpToolState) (kind sessionv1.BackgroundTaskKind, title string, cmd string, awaited bool, ok bool) {
-	if st == nil || (!st.asyncLaunch && st.status != "in_progress" && st.status != "pending") {
+	if st == nil || (!st.asyncLaunch && st.status != "in_progress" && st.status != "pending") || isNonBackgroundACPTool(st.kind, st.title) {
 		return 0, "", "", false, false
 	}
 	m := parseACPInputFields(st.rawInput)
@@ -2614,10 +2654,11 @@ func (s *session) isAntigravityManagedTaskLocked(cand *acpBgTask) bool {
 	if cand == nil || cand.kind == sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_SUBAGENT {
 		return false
 	}
-	if s.terminals[cand.taskID] != nil {
+	if s.terminals[cand.taskID] != nil || s.agentTerms[cand.taskID] != nil {
 		return false
 	}
-	return cand.logPath != "" || strings.Contains(cand.agentID, "/task-") || (s.agyMessagesDir != "" && cand.asyncLaunch)
+	s.ensureAgyMessagesDirLocked()
+	return cand.logPath != "" || strings.Contains(cand.agentID, "/task-") || ((s.agyMessagesDir != "" || s.isAntigravitySession()) && cand.asyncLaunch)
 }
 
 func (s *session) settleACPBackgroundTaskLocked(cand *acpBgTask, settledStatus sessionv1.BackgroundTaskStatus, summaryText string, hasExit bool, exitCode int32) []runtime.Event {
@@ -2795,6 +2836,7 @@ func (s *session) reconcileACPTaskControlLocked(rawInput json.RawMessage, status
 
 func (s *session) promoteOpenBackgroundWork() (newEvents []runtime.Event, hasAwaited bool) {
 	s.mu.Lock()
+	s.ensureAgyMessagesDirLocked()
 	var pollers [][2]string
 
 	for id, st := range s.tools {
@@ -2802,6 +2844,7 @@ func (s *session) promoteOpenBackgroundWork() (newEvents []runtime.Event, hasAwa
 		if !ok {
 			continue
 		}
+		st.asyncLaunch = true
 		bg := s.bgTasks[id]
 		if bg == nil {
 			maxTrig, timerCond, schedDur := parseACPScheduleMeta(st.rawInput, st.asyncTaskDesc)
@@ -2819,7 +2862,8 @@ func (s *session) promoteOpenBackgroundWork() (newEvents []runtime.Event, hasAwa
 				command:        cmd,
 				output:         tailUTF8(st.output, 16384),
 				awaited:        awaited,
-				asyncLaunch:    st.asyncLaunch,
+				asyncLaunch:    true,
+				launchAcked:    true,
 				launchedTurn:   s.turnSeq,
 				maxTriggers:    maxTrig,
 				timerCondition: timerCond,
@@ -3055,6 +3099,9 @@ func (s *session) onPromptResult(r rpcRes) {
 		for _, bg := range s.bgTasks {
 			if bg.running {
 				bg.running = false
+				if tst := s.tools[bg.itemID]; tst != nil {
+					tst.status = "completed"
+				}
 				stopped = append(stopped, runtime.Event{
 					Kind:                runtime.EventBackgroundTask,
 					TaskID:              bg.taskID,
@@ -3316,6 +3363,9 @@ func (s *session) StopBackgroundTask(ctx context.Context, taskID string) error {
 			bg := s.bgTasks[taskID]
 			if bg != nil {
 				bg.running = false
+				if tst := s.tools[bg.itemID]; tst != nil {
+					tst.status = "completed"
+				}
 			}
 			s.mu.Unlock()
 			if mt.cmd != nil && mt.cmd.Process != nil {
@@ -3349,6 +3399,9 @@ func (s *session) StopBackgroundTask(ctx context.Context, taskID string) error {
 	for _, bg := range s.bgTasks {
 		if bg.running {
 			bg.running = false
+			if tst := s.tools[bg.itemID]; tst != nil {
+				tst.status = "completed"
+			}
 			stopped = append(stopped, runtime.Event{
 				Kind:                runtime.EventBackgroundTask,
 				TaskID:              bg.taskID,
@@ -3777,14 +3830,6 @@ func (s *session) handleSessionUpdate(params json.RawMessage) {
 		if candOut == "" {
 			candOut = rawOut
 		}
-		isAsyncIn, asyncAgentID, asyncLogPath, asyncTaskDesc, cleanedCandOut := detectACPAsyncLaunch(u.RawInput, u.Meta, candOut)
-		if isAsyncIn && candOut != "" {
-			if contentOut != "" {
-				contentOut = cleanedCandOut
-			} else {
-				rawOut = cleanedCandOut
-			}
-		}
 
 		s.mu.Lock()
 		st := s.tools[id]
@@ -3813,8 +3858,29 @@ func (s *session) handleSessionUpdate(params json.RawMessage) {
 				at.toolID = id
 			}
 		}
+		if len(u.Locations) > 0 && u.Locations[0].Path != "" {
+			st.filePath = u.Locations[0].Path
+		} else if diffPath != "" && st.filePath == "" {
+			st.filePath = diffPath
+		} else if inPath != "" && st.filePath == "" {
+			st.filePath = inPath
+		}
+		if diffNewText != "" {
+			st.diffNewText = diffNewText
+		}
+		if trimmedIn := bytes.TrimSpace(u.RawInput); len(trimmedIn) > 0 && string(trimmedIn) != "null" && string(trimmedIn) != "{}" {
+			st.rawInput = append(st.rawInput[:0], trimmedIn...)
+		}
+		isAsyncIn, asyncAgentID, asyncLogPath, asyncTaskDesc, cleanedCandOut := detectACPAsyncLaunch(st.kind, st.title, st.rawInput, u.Meta, candOut)
 		if isAsyncIn {
 			st.asyncLaunch = true
+			if candOut != "" {
+				if contentOut != "" {
+					contentOut = cleanedCandOut
+				} else {
+					rawOut = cleanedCandOut
+				}
+			}
 		}
 		if asyncAgentID != "" {
 			st.asyncAgentID = asyncAgentID
@@ -3825,13 +3891,6 @@ func (s *session) handleSessionUpdate(params json.RawMessage) {
 		if asyncTaskDesc != "" {
 			st.asyncTaskDesc = asyncTaskDesc
 		}
-		if len(u.Locations) > 0 && u.Locations[0].Path != "" {
-			st.filePath = u.Locations[0].Path
-		} else if diffPath != "" && st.filePath == "" {
-			st.filePath = diffPath
-		} else if inPath != "" && st.filePath == "" {
-			st.filePath = inPath
-		}
 		if contentOut != "" || (isAsyncIn && candOut != "") {
 			st.output = contentOut
 			if st.output == "" && rawOut != "" {
@@ -3839,30 +3898,6 @@ func (s *session) handleSessionUpdate(params json.RawMessage) {
 			}
 		} else if rawOut != "" {
 			st.output = rawOut
-		}
-		if diffNewText != "" {
-			st.diffNewText = diffNewText
-		}
-		if trimmedIn := bytes.TrimSpace(u.RawInput); len(trimmedIn) > 0 && string(trimmedIn) != "null" && string(trimmedIn) != "{}" {
-			st.rawInput = append(st.rawInput[:0], trimmedIn...)
-		}
-		// Re-evaluate async launch with accumulated st.rawInput + st.output when rawInput arrived in an earlier chunk.
-		if !st.asyncLaunch && len(st.rawInput) > 0 {
-			if combAsync, combAgent, combLog, combDesc, combOut := detectACPAsyncLaunch(st.rawInput, u.Meta, candOut); combAsync {
-				st.asyncLaunch = true
-				if combAgent != "" && st.asyncAgentID == "" {
-					st.asyncAgentID = combAgent
-				}
-				if combLog != "" && st.asyncLogPath == "" {
-					st.asyncLogPath = combLog
-				}
-				if combDesc != "" && st.asyncTaskDesc == "" {
-					st.asyncTaskDesc = combDesc
-				}
-				if candOut != "" {
-					st.output = combOut
-				}
-			}
 		}
 		toolName, cmd, filePath := mapACPToolFields(st, s.spec.Workdir)
 		inText := formatACPToolInput(st, cmd, filePath)
@@ -3879,12 +3914,15 @@ func (s *session) handleSessionUpdate(params json.RawMessage) {
 		var bgEv *runtime.Event
 		var killedEvs []runtime.Event
 		var startPoller [2]string
+		var bgSettled bool
+		var settledExitCode int32
 		// When an async-launch tool (`run_in_background: true`, `_meta...isAsync: true`,
 		// or Antigravity's `Tool is running as a background task with task id: ...`)
-		// reports `status: "completed"` right away, that event is only the launch ack:
-		// keep its transcript item running. Also register and poll immediately if an
-		// `in_progress` / `pending` update already carries async-launch metadata or log URI.
-		isLaunchAck := st.asyncLaunch && status == "completed" && (bg == nil || !bg.launchAcked)
+		// reports `status: "completed"` right away in the launch turn without exit markers,
+		// that event is only the launch ack: keep its transcript item running.
+		syncDone := isACPSyncCompletedOutput(candOut)
+		sameLaunchTurn := bg == nil || bg.launchedTurn == s.turnSeq
+		isLaunchAck := st.asyncLaunch && status == "completed" && !syncDone && sameLaunchTurn && (bg == nil || !bg.launchAcked)
 		registerAsyncNow := bg == nil && st.asyncLaunch && (isLaunchAck || status == "in_progress" || status == "pending")
 		if registerAsyncNow {
 			if isLaunchAck {
@@ -3892,6 +3930,7 @@ func (s *session) handleSessionUpdate(params json.RawMessage) {
 				status = "in_progress"
 			}
 			if kind, bgTitle, bgCmd, awaited, ok := classifyACPBackgroundTool(st); ok {
+				s.ensureAgyMessagesDirLocked()
 				if st.asyncLogPath != "" {
 					if tail, _, _, err := readFileTailUTF8(st.asyncLogPath, 16384); err == nil && tail != "" {
 						outText = tail
@@ -3974,12 +4013,22 @@ func (s *session) handleSessionUpdate(params json.RawMessage) {
 			}
 			if !isLaunchAck && (status == "completed" || status == "failed") {
 				bg.running = false
+				bgSettled = true
 				bgStatus := sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED
 				exitCode := int32(0)
 				if status == "failed" {
-					bgStatus = sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_FAILED
 					exitCode = 1
+				} else if m := agyExitCodeRE.FindStringSubmatch(candOut); len(m) == 2 {
+					if n, pErr := strconv.Atoi(m[1]); pErr == nil {
+						exitCode = int32(n)
+					}
 				}
+				if exitCode != 0 {
+					bgStatus = sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_FAILED
+					st.status = "failed"
+					status = "failed"
+				}
+				settledExitCode = exitCode
 				bgEv = &runtime.Event{
 					Kind:                runtime.EventBackgroundTask,
 					TaskID:              bg.taskID,
@@ -4050,7 +4099,9 @@ func (s *session) handleSessionUpdate(params json.RawMessage) {
 		}
 		if status == "completed" || status == "failed" {
 			exit := int32(0)
-			if status == "failed" {
+			if bgSettled {
+				exit = settledExitCode
+			} else if status == "failed" {
 				exit = 1
 			}
 			kept, _ := runtime.KeepOutput(outText)

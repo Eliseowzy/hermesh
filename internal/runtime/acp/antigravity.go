@@ -337,6 +337,68 @@ func antigravityStandaloneConfigured(env []string) bool {
 	return json.Unmarshal(b, &settings) == nil && settings.Auth.Type != ""
 }
 
+func (s *session) isAntigravitySession() bool {
+	return (s.prov != nil && s.prov.Name() == "antigravity") || isAgyBinary(s.bin)
+}
+
+func (s *session) antigravityAppDataRoot() string {
+	if !s.isAntigravitySession() {
+		return ""
+	}
+	appDir := "antigravity-cli"
+	for i := 0; i < len(s.args); i++ {
+		a := s.args[i]
+		for _, flag := range []string{"--app-data-dir", "--app_data_dir"} {
+			if a == flag && i+1 < len(s.args) && strings.TrimSpace(s.args[i+1]) != "" {
+				appDir = strings.TrimSpace(s.args[i+1])
+			} else if v, ok := strings.CutPrefix(a, flag+"="); ok && strings.TrimSpace(v) != "" {
+				appDir = strings.TrimSpace(v)
+			}
+		}
+	}
+	if filepath.IsAbs(appDir) {
+		return filepath.Clean(appDir)
+	}
+	home := geminiHome(s.env)
+	if home == "" {
+		return ""
+	}
+	return filepath.Join(home, appDir)
+}
+
+func (s *session) defaultAntigravityMessagesDir() string {
+	sid := strings.TrimSpace(s.sessionID)
+	if sid == "" || sid == "." || sid == ".." || strings.ContainsAny(sid, `/\`) {
+		return ""
+	}
+	root := s.antigravityAppDataRoot()
+	if root == "" {
+		return ""
+	}
+	brainDir := filepath.Join(root, "brain", sid)
+	if st, err := os.Stat(brainDir); err != nil || !st.IsDir() {
+		return ""
+	}
+	return filepath.Join(brainDir, ".system_generated", "messages")
+}
+
+func (s *session) initAntigravitySession(isResume bool) {
+	if !s.isAntigravitySession() {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.ensureAgyMessagesDirLocked()
+	if isResume && s.agyMessagesDir != "" && len(s.agyInitialMsgs) > 0 {
+		if s.seenTaskMsgs == nil {
+			s.seenTaskMsgs = make(map[string]bool, len(s.agyInitialMsgs))
+		}
+		for k, v := range s.agyInitialMsgs {
+			s.seenTaskMsgs[k] = v
+		}
+	}
+}
+
 func (s *session) resolveAgyLogPath() string {
 	s.agyLogMu.Lock()
 	defer s.agyLogMu.Unlock()
@@ -360,25 +422,11 @@ func (s *session) resolveAgyLogPath() string {
 			}
 		}
 	}
-	isAgy := (s.prov != nil && s.prov.Name() == "antigravity") || isAgyBinary(s.bin)
-	if !isAgy || s.proc == nil || s.proc.Pgid() <= 0 {
+	root := s.antigravityAppDataRoot()
+	if root == "" || s.proc == nil || s.proc.Pgid() <= 0 {
 		return ""
 	}
-	appDir := "antigravity-cli"
-	for i := 0; i < len(s.args); i++ {
-		a := s.args[i]
-		for _, flag := range []string{"--app-data-dir", "--app_data_dir"} {
-			if a == flag && i+1 < len(s.args) && strings.TrimSpace(s.args[i+1]) != "" {
-				appDir = strings.TrimSpace(s.args[i+1])
-			} else if v, ok := strings.CutPrefix(a, flag+"="); ok && strings.TrimSpace(v) != "" {
-				appDir = strings.TrimSpace(v)
-			}
-		}
-	}
-	logDir := filepath.Join(geminiHome(s.env), appDir, "log")
-	if filepath.IsAbs(appDir) {
-		logDir = filepath.Join(appDir, "log")
-	}
+	logDir := filepath.Join(root, "log")
 	suffix := fmt.Sprintf("-%d.log", s.proc.Pgid())
 	entries, err := os.ReadDir(logDir)
 	if err != nil {

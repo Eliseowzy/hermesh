@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -375,9 +376,12 @@ func TestHelperKernelMockACP(t *testing.T) {
 	if os.Getenv("HERMESH_KERNEL_MOCK_ACP") != "1" {
 		return
 	}
+	var outMu sync.Mutex
 	write := func(v any) {
 		b, _ := json.Marshal(v)
+		outMu.Lock()
 		_, _ = os.Stdout.Write(append(b, '\n'))
+		outMu.Unlock()
 	}
 	toFileURI := func(path string) string {
 		sl := filepath.ToSlash(path)
@@ -412,6 +416,156 @@ func TestHelperKernelMockACP(t *testing.T) {
 			write(map[string]any{"jsonrpc": "2.0", "id": *m.ID, "result": map[string]any{}})
 		case "session/prompt":
 			promptID := *m.ID
+			var pm struct {
+				Params struct {
+					Prompt []struct {
+						Text string `json:"text"`
+					} `json:"prompt"`
+				} `json:"params"`
+			}
+			_ = json.Unmarshal(sc.Bytes(), &pm)
+			promptText := ""
+			if len(pm.Params.Prompt) > 0 {
+				promptText = pm.Params.Prompt[0].Text
+			}
+			if strings.Contains(promptText, "daemon_without_launch_ack_and_grep") {
+				// 1. read_file containing launch-ack strings in content:
+				write(map[string]any{
+					"jsonrpc": "2.0",
+					"method":  "session/update",
+					"params": map[string]any{
+						"update": map[string]any{
+							"sessionUpdate": "tool_call",
+							"toolCallId":    "call_read_agents",
+							"title":         "File internal/runtime/acp/agents.go",
+							"kind":          "read",
+							"status":        "in_progress",
+							"rawInput":      map[string]any{"Path": "/repo/internal/runtime/acp/agents.go"},
+						},
+					},
+				})
+				write(map[string]any{
+					"jsonrpc": "2.0",
+					"method":  "session/update",
+					"params": map[string]any{
+						"update": map[string]any{
+							"sessionUpdate": "tool_call_update",
+							"toolCallId":    "call_read_agents",
+							"status":        "completed",
+							"rawOutput":     "Showing lines 1-10\nTool is running as a background task with task id: conv_x/task-fake\nCommand running in background with ID: fake_pty\n",
+						},
+					},
+				})
+				// 2. Synchronous git grep printing background task strings:
+				write(map[string]any{
+					"jsonrpc": "2.0",
+					"method":  "session/update",
+					"params": map[string]any{
+						"update": map[string]any{
+							"sessionUpdate": "tool_call",
+							"toolCallId":    "call_grep_sync",
+							"title":         "run_command",
+							"kind":          "execute",
+							"status":        "in_progress",
+							"rawInput":      map[string]any{"CommandLine": "git grep 'Command running in background'", "toolSummary": "Search codebase"},
+						},
+					},
+				})
+				write(map[string]any{
+					"jsonrpc": "2.0",
+					"method":  "session/update",
+					"params": map[string]any{
+						"update": map[string]any{
+							"sessionUpdate": "tool_call_update",
+							"toolCallId":    "call_grep_sync",
+							"status":        "completed",
+							"rawOutput":     "Created At: 2026-11-29T22:34:04+08:00\nCompleted At: 2026-11-29T22:34:05+08:00\nCommand exited with code 0.\n\nCommand output:\nCommand running in background with ID: term_cargo_1\n",
+						},
+					},
+				})
+				// 3. Real `agy acp` IsDaemon:true tool call that stays in_progress without a launch ack:
+				write(map[string]any{
+					"jsonrpc": "2.0",
+					"method":  "session/update",
+					"params": map[string]any{
+						"update": map[string]any{
+							"sessionUpdate": "tool_call",
+							"toolCallId":    "call_electron_preview",
+							"title":         "run_command",
+							"kind":          "execute",
+							"status":        "in_progress",
+							"rawInput": map[string]any{
+								"CommandLine":       "HERMESH_USER_DATA=/tmp/preview electron ./apps/desktop",
+								"IsDaemon":          true,
+								"WaitMsBeforeAsync": 3000,
+								"toolSummary":       "Launch Desktop preview Electron process",
+							},
+						},
+					},
+				})
+				write(map[string]any{
+					"jsonrpc": "2.0",
+					"method":  "session/update",
+					"params": map[string]any{
+						"update": map[string]any{
+							"sessionUpdate": "agent_message_chunk",
+							"content":       map[string]any{"type": "text", "text": "Preview Electron window launched."},
+						},
+					},
+				})
+				write(map[string]any{"jsonrpc": "2.0", "id": promptID, "result": map[string]any{"stopReason": "end_turn"}})
+
+				go func() {
+					p := filepath.Join(brainDir, "gate_daemon_exit")
+					for i := 0; i < 400; i++ {
+						if _, err := os.Stat(p); err == nil {
+							break
+						}
+						time.Sleep(15 * time.Millisecond)
+					}
+					if _, err := os.Stat(p); err != nil {
+						return
+					}
+					write(map[string]any{
+						"jsonrpc": "2.0",
+						"method":  "session/update",
+						"params": map[string]any{
+							"update": map[string]any{
+								"sessionUpdate": "tool_call_update",
+								"toolCallId":    "call_electron_preview",
+								"status":        "completed",
+								"content": []any{
+									map[string]any{
+										"type": "content",
+										"content": map[string]any{
+											"type": "text",
+											"text": "Command exited with code 0.\n\nCommand output:\nsandbox_extension_issue_file failed: 1 (Operation not permitted)\n",
+										},
+									},
+								},
+							},
+						},
+					})
+					write(map[string]any{
+						"jsonrpc": "2.0",
+						"method":  "session/update",
+						"params": map[string]any{
+							"update": map[string]any{
+								"sessionUpdate": "agent_message_chunk",
+								"content":       map[string]any{"type": "text", "text": "预览进程已退出。"},
+							},
+						},
+					})
+					write(map[string]any{
+						"jsonrpc": "2.0",
+						"method":  "session/update",
+						"params": map[string]any{
+							"update": map[string]any{"sessionUpdate": "usage_update", "used": 600, "size": 200000},
+						},
+					})
+				}()
+				continue
+			}
 			_ = os.WriteFile(log1, []byte("booting e2e runner...\n"), 0o644)
 			write(map[string]any{
 				"jsonrpc": "2.0",
@@ -1045,4 +1199,234 @@ func TestForceInterruptAndProviderSwitchSettleBackgroundTasks(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestAntigravityACPDaemonWithoutLaunchAckAndGrepThroughEngine(t *testing.T) {
+	ctx := context.Background()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	brainDir := t.TempDir()
+
+	acpDrv := acp.NewDriver("")
+	acpDrv.PostPromptMergeWindow = 40 * time.Millisecond
+	acpDrv.OutOfTurnDebounce = 40 * time.Millisecond
+	acpDrv.TaskLogPollInterval = 20 * time.Millisecond
+
+	eng, err := Open(Config{
+		DataDir:   t.TempDir(),
+		MachineID: "m_agy_daemon_e2e",
+		Drivers:   map[string]runtime.Driver{"acp": acpDrv},
+		IdleTTL:   time.Minute,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer eng.Close()
+
+	owner := OwnerPrincipal("dev_owner", "Owner")
+	_, err = eng.UpsertProviderInstance(ctx, owner, &sessionv1.ProviderInstanceConfig{
+		InstanceId:  "antigravity",
+		Driver:      "acp",
+		AcpFlavor:   "antigravity",
+		DisplayName: "Antigravity",
+		Enabled:     true,
+		BinaryPath:  exe,
+		LaunchArgs:  []string{"-test.run=TestHelperKernelMockACP", "--", "acp"},
+		Env: map[string]string{
+			"HERMESH_KERNEL_MOCK_ACP": "1",
+			"MOCK_KERNEL_AGY_BRAIN":   brainDir,
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	launched, err := eng.StartSession(ctx, owner, &sessionv1.StartSessionRequest{
+		ModelSelection: &sessionv1.ModelSelection{InstanceId: "antigravity"},
+		InitialPrompt:  "daemon_without_launch_ack_and_grep",
+	})
+	if err != nil {
+		t.Fatalf("StartSession: %v", err)
+	}
+	sid := launched.Session.SessionId
+
+	// 1. Wait for Run #1 to finish: session must be IDLE with ONLY call_electron_preview as a running DAEMON
+	// (read_file and git grep must NOT leak as false-positive background tasks).
+	var afterTurn1 *sessionv1.SessionProjection
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		cur, gErr := eng.GetSession(ctx, owner, sid)
+		if gErr == nil && len(cur.Runs) == 1 && cur.Runs[0].Status == sessionv1.RunStatus_RUN_STATUS_COMPLETED {
+			afterTurn1 = cur
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if afterTurn1 == nil {
+		t.Fatal("timed out waiting for Run #1 completion")
+	}
+	if afterTurn1.Session.Status != sessionv1.SessionStatus_SESSION_STATUS_IDLE ||
+		afterTurn1.Session.ActiveBackgroundCount != 0 ||
+		afterTurn1.Session.ActiveDaemonCount != 1 {
+		t.Fatalf("expected IDLE session with ActiveBackgroundCount=0 ActiveDaemonCount=1, got %+v", afterTurn1.Session)
+	}
+	if len(afterTurn1.BackgroundTasks) != 1 ||
+		afterTurn1.BackgroundTasks[0].TaskId != "call_electron_preview" ||
+		afterTurn1.BackgroundTasks[0].Kind != sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_DAEMON ||
+		afterTurn1.BackgroundTasks[0].Status != sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_RUNNING {
+		t.Fatalf("expected exactly 1 RUNNING daemon task (call_electron_preview), got %+v", afterTurn1.BackgroundTasks)
+	}
+
+	// 2. Trigger out-of-turn daemon exit (`Command exited with code 0.` without prior launch ack):
+	if err := os.WriteFile(filepath.Join(brainDir, "gate_daemon_exit"), []byte("1"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var afterExit *sessionv1.SessionProjection
+	deadline = time.Now().Add(6 * time.Second)
+	for time.Now().Before(deadline) {
+		cur, gErr := eng.GetSession(ctx, owner, sid)
+		if gErr == nil && len(cur.Runs) == 2 &&
+			cur.Runs[1].Status == sessionv1.RunStatus_RUN_STATUS_COMPLETED &&
+			cur.Session.ActiveDaemonCount == 0 {
+			afterExit = cur
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if afterExit == nil {
+		cur, _ := eng.GetSession(ctx, owner, sid)
+		t.Fatalf("timed out waiting for daemon exit to settle ActiveDaemonCount=0; session=%+v tasks=%+v", cur.GetSession(), cur.GetBackgroundTasks())
+	}
+	if len(afterExit.BackgroundTasks) != 1 ||
+		afterExit.BackgroundTasks[0].Status != sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED ||
+		afterExit.BackgroundTasks[0].GetExitCode() != 0 {
+		t.Fatalf("expected call_electron_preview COMPLETED with exit 0, got %+v", afterExit.BackgroundTasks)
+	}
+	var previewItem *sessionv1.TurnItem
+	for _, it := range afterExit.Items {
+		if strings.HasSuffix(it.ItemId, ":call_electron_preview") {
+			previewItem = it
+		}
+		if it.Status == "running" {
+			t.Fatalf("expected zero running TurnItems after daemon exited, found %+v", it)
+		}
+	}
+	if previewItem == nil || previewItem.Status != "completed" {
+		t.Fatalf("expected preview TurnItem settled to completed, got %+v", previewItem)
+	}
+}
+
+type bgControllerSession struct {
+	*customTestSession
+	onStopBg func(taskID string) error
+}
+
+func (b *bgControllerSession) StopBackgroundTask(_ context.Context, taskID string) error {
+	if b.onStopBg != nil {
+		return b.onStopBg(taskID)
+	}
+	return nil
+}
+
+func TestTerminalBackgroundEventSettlesTurnItemAndStopRace(t *testing.T) {
+	ctx := context.Background()
+	var emitCh chan runtime.Event
+	drv := &customTestDriver{
+		kind: "bg_race",
+		caps: &sessionv1.ProviderCapabilities{NativeResume: true},
+		onStart: func(_ context.Context, _ runtime.StartSpec) (runtime.Session, error) {
+			ch := make(chan runtime.Event, 32)
+			emitCh = ch
+			base := &customTestSession{
+				events: ch,
+				onTurn: func(_ context.Context, _ runtime.TurnInput, out chan<- runtime.Event) {
+					out <- runtime.Event{Kind: runtime.EventToolStarted, ItemID: "d_1", ToolName: "Bash", Command: "vite --port 5173"}
+					out <- runtime.Event{
+						Kind:                runtime.EventBackgroundTask,
+						TaskID:              "d_1",
+						ItemID:              "d_1",
+						ToolName:            "Vite server",
+						Command:             "vite --port 5173",
+						BackgroundKind:      sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_DAEMON,
+						BackgroundStatus:    sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_RUNNING,
+						BackgroundStopScope: sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SINGLE,
+						BackgroundAwaited:   false,
+					}
+					out <- runtime.Event{Kind: runtime.EventAssistantMessage, ItemID: "m1", Text: "Server up."}
+					out <- runtime.Event{Kind: runtime.EventTurnCompleted}
+				},
+			}
+			return &bgControllerSession{
+				customTestSession: base,
+				onStopBg: func(taskID string) error {
+					// Emit STOPPED without EventToolCompleted and wait briefly so pump processes it
+					// BEFORE Engine.StopBackgroundTask enters its Mutate block!
+					emitCh <- runtime.Event{
+						Kind:                runtime.EventBackgroundTask,
+						TaskID:              "d_1",
+						ItemID:              "d_1",
+						ToolName:            "Vite server",
+						Command:             "vite --port 5173",
+						Output:              "shutting down",
+						Text:                "stopped by user",
+						BackgroundKind:      sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_DAEMON,
+						BackgroundStatus:    sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_STOPPED,
+						BackgroundStopScope: sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SINGLE,
+						BackgroundAwaited:   false,
+					}
+					time.Sleep(35 * time.Millisecond)
+					return nil
+				},
+			}, nil
+		},
+	}
+
+	eng, err := Open(Config{
+		DataDir:   t.TempDir(),
+		MachineID: "m_bg_race",
+		Drivers:   map[string]runtime.Driver{"bg_race": drv},
+		IdleTTL:   time.Minute,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer eng.Close()
+
+	owner := OwnerPrincipal("dev_owner", "Owner")
+	_, _ = eng.UpsertProviderInstance(ctx, owner, &sessionv1.ProviderInstanceConfig{
+		InstanceId: "race-agent", Driver: "bg_race", DisplayName: "Race", Enabled: true,
+	})
+	started, err := eng.StartSession(ctx, owner, &sessionv1.StartSessionRequest{
+		ModelSelection: &sessionv1.ModelSelection{InstanceId: "race-agent", Model: "m1"},
+		InitialPrompt:  "start vite",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid := started.Session.SessionId
+	waitForSessionStatus(t, eng, owner, sid, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+
+	stopRes, err := eng.StopBackgroundTask(ctx, owner, &sessionv1.StopBackgroundTaskRequest{
+		CommandId: "cmd_stop_race",
+		SessionId: sid,
+		TaskId:    "d_1",
+	})
+	if err != nil {
+		t.Fatalf("StopBackgroundTask: %v", err)
+	}
+	if len(stopRes.StoppedTasks) != 1 || stopRes.StoppedTasks[0].TaskId != "d_1" || stopRes.Session.ActiveDaemonCount != 0 {
+		t.Fatalf("expected StoppedTasks=[d_1] even when pump settles task first, got %+v", stopRes)
+	}
+
+	proj, err := eng.GetSession(ctx, owner, sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range proj.Items {
+		if strings.HasSuffix(it.ItemId, ":d_1") && it.Status != "interrupted" {
+			t.Fatalf("expected linked TurnItem settled to 'interrupted' without EventToolCompleted, got %+v", it)
+		}
+	}
 }

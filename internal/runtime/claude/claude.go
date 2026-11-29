@@ -1291,6 +1291,34 @@ func (s *session) readLoop() {
 						exit := int32(0)
 						if c.IsError {
 							exit = 1
+							if hasRunningBg {
+								var failedBg []runtime.Event
+								s.mu.Lock()
+								for _, bg := range s.bgTasks {
+									if bg.itemID == c.ToolUseID && bg.running {
+										bg.running = false
+										bg.stopTail()
+										failedBg = append(failedBg, runtime.Event{
+											Kind:                runtime.EventBackgroundTask,
+											TaskID:              bg.taskID,
+											ItemID:              bg.itemID,
+											ToolName:            bg.title,
+											Command:             bg.command,
+											Output:              kept,
+											ExitCode:            1,
+											HasExitCode:         true,
+											BackgroundKind:      bg.kind,
+											BackgroundStatus:    sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_FAILED,
+											BackgroundStopScope: sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SINGLE,
+											BackgroundAwaited:   bg.awaited,
+										})
+									}
+								}
+								s.mu.Unlock()
+								for _, ev := range failedBg {
+									s.emit(ev)
+								}
+							}
 						}
 						s.emit(runtime.Event{
 							Kind:     runtime.EventToolCompleted,

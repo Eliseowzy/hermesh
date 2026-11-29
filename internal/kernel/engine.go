@@ -5359,9 +5359,48 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 				if err := tx.PutBackgroundTask(bt); err != nil {
 					return err
 				}
+				var settledItem *sessionv1.TurnItem
+				if bt.Status != sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_RUNNING &&
+					bt.Status != sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_UNSPECIFIED &&
+					bt.ItemId != "" {
+					if it, iErr := tx.GetTurnItem(sessionID, bt.ItemId); iErr == nil && it.Status == "running" {
+						it.Streaming = false
+						switch bt.Status {
+						case sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_FAILED:
+							it.Status = "failed"
+						case sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_STOPPED:
+							it.Status = "interrupted"
+						default:
+							it.Status = "completed"
+						}
+						if bt.ExitCode != nil {
+							it.ExitCode = *bt.ExitCode
+						}
+						if it.Output == "" && bt.OutputTail != "" {
+							out, trunc := truncateTurnOutput(bt.OutputTail)
+							it.Output = out
+							it.OutputTruncated = trunc
+							it.OutputSize = uint64(len(bt.OutputTail))
+						}
+						if err := tx.PutTurnItem(it); err != nil {
+							return err
+						}
+						settledItem = it
+					}
+				}
 				awaitedCnt, daemonCnt, _ = tx.RefreshSessionBackgroundCounts(sNow)
 				if err := putSessionSynced(tx, sNow); err != nil {
 					return err
+				}
+				if settledItem != nil {
+					if err := tx.AppendEvent(&sessionv1.SessionEvent{
+						SessionId: sessionID,
+						Type:      "item.updated",
+						Session:   sNow,
+						Item:      settledItem,
+					}); err != nil {
+						return err
+					}
 				}
 				return tx.AppendEvent(&sessionv1.SessionEvent{
 					SessionId:      sessionID,
@@ -7671,6 +7710,13 @@ func (e *Engine) StopBackgroundTask(ctx context.Context, p *Principal, req *sess
 			}
 		}
 	}
+	var targetTaskIDs []string
+	for _, bt := range existingTasks {
+		if bt.Status == sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_RUNNING &&
+			(effectiveTaskID == "" || bt.TaskId == effectiveTaskID) {
+			targetTaskIDs = append(targetTaskIDs, bt.TaskId)
+		}
+	}
 	psID := sess.ActiveProviderSessionId
 	unlock()
 
@@ -7693,6 +7739,22 @@ func (e *Engine) StopBackgroundTask(ctx context.Context, p *Principal, req *sess
 		stopped, items, err := tx.StopRunningBackgroundTasks(req.SessionId, effectiveTaskID, "stopped by user")
 		if err != nil {
 			return err
+		}
+		resStopped := stopped
+		if len(resStopped) < len(targetTaskIDs) {
+			seen := make(map[string]bool, len(resStopped))
+			for _, bt := range resStopped {
+				seen[bt.TaskId] = true
+			}
+			for _, tid := range targetTaskIDs {
+				if seen[tid] {
+					continue
+				}
+				if bt, gErr := tx.GetBackgroundTask(req.SessionId, tid); gErr == nil &&
+					bt.Status != sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_RUNNING {
+					resStopped = append(resStopped, bt)
+				}
+			}
 		}
 		awaitedCnt, daemonCnt, _ = tx.RefreshSessionBackgroundCounts(sNow)
 		if err := putSessionSynced(tx, sNow); err != nil {
@@ -7720,7 +7782,7 @@ func (e *Engine) StopBackgroundTask(ctx context.Context, p *Principal, req *sess
 		}
 		res = &sessionv1.StopBackgroundTaskResponse{
 			Session:      proto.Clone(sNow).(*sessionv1.Session),
-			StoppedTasks: stopped,
+			StoppedTasks: resStopped,
 		}
 		return tx.PutReceipt(req.CommandId, "StopBackgroundTask", res)
 	})
@@ -8290,6 +8352,8 @@ func (e *Engine) UpdateSession(ctx context.Context, p *Principal, req *sessionv1
 
 	var res *sessionv1.UpdateSessionResponse
 	var regenTitleSeq uint64
+	var archiveAwaitedCnt, archiveDaemonCnt uint32
+	var refreshedArchiveBg bool
 	events, err := e.st.Mutate(func(tx *store.Tx) error {
 		sNow, err := tx.GetSession(req.SessionId)
 		if err != nil {
@@ -8342,7 +8406,8 @@ func (e *Engine) UpdateSession(ctx context.Context, p *Principal, req *sessionv1
 			if err != nil {
 				return err
 			}
-			_, _, _ = tx.RefreshSessionBackgroundCounts(sNow)
+			archiveAwaitedCnt, archiveDaemonCnt, _ = tx.RefreshSessionBackgroundCounts(sNow)
+			refreshedArchiveBg = true
 		}
 		if req.HasArchived {
 			if req.Archived {
@@ -8417,6 +8482,9 @@ func (e *Engine) UpdateSession(ctx context.Context, p *Principal, req *sessionv1
 	})
 	if err != nil {
 		return nil, err
+	}
+	if refreshedArchiveBg && lease != nil {
+		lease.SetBackgroundCounts(int(archiveAwaitedCnt), int(archiveDaemonCnt))
 	}
 	nativeRef := currentPS.GetNativeSessionId()
 	if deferCleanup {
@@ -8597,6 +8665,8 @@ func (e *Engine) runArchiveCleanup(sessionID string) {
 		}
 	}
 	kept := e.execArchiveSideEffects(e.bgCtx, sess, sess, drv, currentPS.GetNativeSessionId())
+	var deferredAwaitedCnt, deferredDaemonCnt uint32
+	var refreshedDeferredBg bool
 	events, err := e.st.Mutate(func(tx *store.Tx) error {
 		sNow, err := tx.GetSession(sessionID)
 		if err != nil {
@@ -8612,7 +8682,8 @@ func (e *Engine) runArchiveCleanup(sessionID string) {
 			if err != nil {
 				return err
 			}
-			_, _, _ = tx.RefreshSessionBackgroundCounts(sNow)
+			deferredAwaitedCnt, deferredDaemonCnt, _ = tx.RefreshSessionBackgroundCounts(sNow)
+			refreshedDeferredBg = true
 		}
 		if sNow.WorkspaceStrategy == nil {
 			sNow.WorkspaceStrategy = &sessionv1.WorkspaceStrategy{}
@@ -8649,6 +8720,9 @@ func (e *Engine) runArchiveCleanup(sessionID string) {
 			Session:   sNow,
 		})
 	})
+	if err == nil && refreshedDeferredBg && lease != nil {
+		lease.SetBackgroundCounts(int(deferredAwaitedCnt), int(deferredDaemonCnt))
+	}
 	if err == nil && len(events) > 0 {
 		e.publish(events, nil)
 	}

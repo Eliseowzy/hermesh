@@ -142,6 +142,63 @@ test("long titles are cut, each row is the agent's logo, its title and one mark,
   expect(await running.locator(".stitle .shine > i").first().evaluate((e) => getComputedStyle(e).animationName)).toBe("stitle-run");
   await expect(running.locator(".stitle")).toHaveText((await running.locator(".stitle").getAttribute("title"))!);
   await expect(list.getByRole("listitem").filter({ hasText: "写 hello" }).locator(".stitle .shine")).toHaveCount(0);
+  // Running titles flex their trailing shine chunk so long titles fill the full .stitle width with native ellipsis
+  // instead of dropping the overflowing tail chunk early, and unmarked rows reclaim the empty .smeta gap.
+  const runGeom = await running.evaluate((row) => {
+    const sl1 = row.querySelector(".sl1")!.getBoundingClientRect();
+    const title = row.querySelector(".stitle")!.getBoundingClientRect();
+    const shine = row.querySelector(".stitle .shine")!;
+    const chunks = [...shine.querySelectorAll("i")];
+    const last = chunks[chunks.length - 1]!;
+    const lastRect = last.getBoundingClientRect();
+    return {
+      sl1Right: sl1.right,
+      titleRight: title.right,
+      shineDisplay: getComputedStyle(shine).display,
+      chunkCount: chunks.length,
+      lastWidth: lastRect.width,
+      lastRight: lastRect.right,
+      lastScrollW: last.scrollWidth,
+      lastClientW: last.clientWidth,
+      lastOverflow: getComputedStyle(last).textOverflow,
+    };
+  });
+  expect(runGeom.shineDisplay).toBe("flex");
+  expect(runGeom.chunkCount).toBeLessThanOrEqual(5);
+  expect(Math.abs(runGeom.titleRight - runGeom.sl1Right)).toBeLessThanOrEqual(1);
+  expect(runGeom.lastWidth).toBeGreaterThan(40);
+  expect(Math.abs(runGeom.lastRight - runGeom.titleRight)).toBeLessThanOrEqual(1.5);
+  expect(runGeom.lastScrollW).toBeGreaterThan(runGeom.lastClientW);
+  expect(runGeom.lastOverflow).toBe("ellipsis");
+  // Marked rows still keep breathing room between the title and the mark.
+  const waitingRow = list.getByRole("listitem").filter({ hasText: "选颜色" });
+  expect((await box(waitingRow.locator(".smeta"))).x - ((await box(waitingRow.locator(".stitle"))).x + (await box(waitingRow.locator(".stitle"))).width)).toBeGreaterThanOrEqual(5);
+  // Hovering a long running row shrinks the title cleanly for ⋯ while keeping the trailing shine chunk ellipsized to the edge.
+  await running.hover();
+  await expect(running.locator(".rowact")).toBeVisible();
+  const runHover = await running.evaluate((row) => {
+    const r = row.getBoundingClientRect();
+    const title = row.querySelector(".stitle")!.getBoundingClientRect();
+    const act = row.querySelector(".rowacts")!.getBoundingClientRect();
+    const last = row.querySelector(".stitle .shine > i:last-child")!;
+    const lastRect = last.getBoundingClientRect();
+    return {
+      titleRight: title.right,
+      actLeft: act.left,
+      actRight: act.right,
+      rowRight: r.right,
+      lastRight: lastRect.right,
+      lastWidth: lastRect.width,
+      lastScrollW: last.scrollWidth,
+      lastClientW: last.clientWidth,
+    };
+  });
+  expect(runHover.actRight).toBeLessThanOrEqual(runHover.rowRight + 1);
+  expect(runHover.actLeft - runHover.titleRight).toBeGreaterThanOrEqual(5);
+  expect(runHover.lastWidth).toBeGreaterThan(20);
+  expect(Math.abs(runHover.lastRight - runHover.titleRight)).toBeLessThanOrEqual(1.5);
+  expect(runHover.lastScrollW).toBeGreaterThan(runHover.lastClientW);
+  await page.mouse.move(0, 0);
   // The overview does not turn while sessions run (each row shows its own work); its one mark is the waiting dot.
   const overview = page.getByRole("button", { name: /^概览/ });
   await expect(overview.locator(".dot-w")).toBeVisible();

@@ -335,7 +335,7 @@ html.vibrant .grp-hrow{position:static;background:transparent}
 .kids .srow{padding-top:4px;padding-bottom:4px}
 .kids .stitle{font-size:13.5px}
 .kids .grp-more{padding-left:33px}
-.rowacts{display:none;align-items:center;gap:2px;flex:none;margin:-2px -5px -2px 0}
+.rowacts{display:none;align-items:center;gap:2px;flex:none;margin:-2px -5px -2px 6px}
 .rowact{display:inline-flex;border:0;background:none;width:24px;height:24px;border-radius:var(--r-sm);align-items:center;justify-content:center;color:var(--l2);padding:0;flex:none}
 .rowact .ic{stroke-width:1.35}
 .rowact:hover{background:var(--fill2);color:var(--l1)}
@@ -362,19 +362,22 @@ body.is-dragging .srow.has-act:hover .smeta{display:inline-flex}
 .anote{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--l2);background:var(--fill);border-radius:var(--r-box);padding:8px 12px;margin-bottom:16px}
 .anote .link{margin-left:auto}
 .smain{min-width:0;flex:1}
-.sl1{display:flex;gap:8px;align-items:center;line-height:20px}
+.sl1{display:flex;align-items:center;line-height:20px}
 .stitle{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* Running: a fainter band crosses the title left to right in ~3s, then rests, as the iPhone's shimmer does. The
    title itself is transparent (it keeps the row's layout and its words); grapheme chunks in .shine fade with pure
-   compositor opacity (no CSS mask, so macOS CoreAnimation promotes every layer directly). */
+   compositor opacity (no CSS mask, so macOS CoreAnimation promotes every layer directly). Flexing the trailing
+   chunk keeps native character-level ellipsis instead of dropping the whole overflowing inline-block. */
 .stitle.run{position:relative;color:transparent}
-.stitle .shine{position:absolute;inset:0;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--side-fg);contain:layout style paint}
+.stitle .shine{position:absolute;inset:0;display:flex;pointer-events:none;overflow:hidden;color:var(--side-fg);contain:layout style paint}
 .srow.sel .stitle .shine{color:var(--side-sel-fg)}
-.stitle .shine>i{display:inline-block;font-style:normal;white-space:pre;will-change:opacity;animation:stitle-run 3.2s ease-in-out calc((var(--i) - 1) * 1.1s) infinite}
+.stitle .shine>i{flex:none;font-style:normal;white-space:pre;will-change:opacity;animation:stitle-run 3.2s ease-in-out calc((var(--i) - 1) * 1.1s) infinite}
+.stitle .shine>i:last-child{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .stitle .shine>i::before{content:attr(data-t)}
 @keyframes stitle-run{0%,56%,100%{opacity:1}26%{opacity:.36}}
 @media (prefers-reduced-motion:reduce){.stitle.run{color:inherit}.stitle .shine{display:none}}
 .smeta{display:inline-flex;align-items:center;gap:5px;font-size:12px;line-height:16px;color:var(--l2);flex:none;font-variant-numeric:tabular-nums}
+.smeta:not(:empty){margin-left:6px}
 .gmark{display:inline-flex;align-items:center;justify-content:center;flex:none;opacity:.74}
 .gmark .ic{width:13.5px;height:13.5px;stroke-width:1.35}
 .gmark.pushed{color:var(--gh-push)}

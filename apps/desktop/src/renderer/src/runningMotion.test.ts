@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { pointOnRoundedSquare } from "./orbitPath.ts";
+import { MAX_SHINE_CHUNKS, splitShineChunks } from "./shineChunks.ts";
 
 describe("pointOnRoundedSquare", () => {
   it("stays on the concentric rounded-square perimeter across wrap-around", () => {
@@ -29,5 +30,26 @@ describe("pointOnRoundedSquare", () => {
       assert.ok(step > 0.45 && step < 0.65, `expected uniform perimeter step, got ${step}`);
       prev = cur;
     }
+  });
+});
+
+describe("splitShineChunks", () => {
+  it("caps chunks at MAX_SHINE_CHUNKS and keeps the tail intact for flex ellipsis", () => {
+    assert.deepEqual(splitShineChunks(""), []);
+
+    const mixed = "Mac 新设备加入 Hermesh 局域网发现";
+    const chunks = splitShineChunks(mixed);
+    assert.equal(chunks.length, MAX_SHINE_CHUNKS);
+    assert.equal(chunks.join(""), mixed);
+    assert.deepEqual(chunks.slice(0, 4), ["Mac ", "新设", "备加", "入 H"]);
+    assert.equal(chunks[4], "ermesh 局域网发现");
+  });
+
+  it("normalizes whitespace and preserves grapheme clusters", () => {
+    const emojiTitle = "修复\n👨‍👩‍👧‍👦 侧边栏标题缩略宽度验证测试";
+    const chunks = splitShineChunks(emojiTitle);
+    assert.equal(chunks.length, MAX_SHINE_CHUNKS);
+    assert.equal(chunks.join(""), emojiTitle.replace(/\s+/g, " "));
+    assert.ok(chunks.some((c) => c.includes("👨‍👩‍👧‍👦")));
   });
 });

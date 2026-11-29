@@ -79,6 +79,10 @@ func TestToolsAreTheCLIs(t *testing.T) {
 	if start["properties"].(map[string]any)["files"] == nil {
 		t.Error("session_start lacks files property")
 	}
+	wsProp, _ := start["properties"].(map[string]any)["workspace"].(map[string]any)
+	if wsProp == nil || !slices.Equal(wsProp["enum"].([]string), []string{"worktree", "in_place"}) {
+		t.Errorf("session_start workspace property: %+v", wsProp)
+	}
 	sendProps := g.Tools[3].Parameters["properties"].(map[string]any)
 	if sendProps["files"] == nil {
 		t.Error("session_send lacks files property")
@@ -93,12 +97,12 @@ func TestToolsAreTheCLIs(t *testing.T) {
 func TestArguments(t *testing.T) {
 	l := testLink(t)
 	start, _ := find("session_start")
-	args, err := l.arguments(start, "Bot 1", "", "call_7", json.RawMessage(`{"project":"mini/app","prompt":"fix it","agent":"codex","wait":true,"timeout":"1h","as":"someone"}`))
+	args, err := l.arguments(start, "Bot 1", "", "call_7", json.RawMessage(`{"project":"mini/app","prompt":"fix it","agent":"codex","workspace":"worktree","wait":true,"timeout":"1h","as":"someone"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	got := strings.Join(args, " ")
-	for _, want := range []string{"session start", "--project=mini/app", "--prompt=fix it", "--agent=codex", "--idempotency-key=call_7", "--as=bot-1"} {
+	for _, want := range []string{"session start", "--project=mini/app", "--prompt=fix it", "--agent=codex", "--workspace=worktree", "--idempotency-key=call_7", "--as=bot-1"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("session_start: %q lacks %q", got, want)
 		}
@@ -395,8 +399,9 @@ func TestEnvironmentFormattingAndOfflinePreservation(t *testing.T) {
 				Platform: "darwin/arm64",
 				Agents:   []string{"codex", "antigravity"},
 				Projects: []machine.HerLocalProject{
-					{Address: "studio-m3/nebula-pay", Workspace: "worktree"},
-					{Address: "studio-m3/ops-playbook", Workspace: "in_place"},
+					{Address: "studio-m3/nebula-pay", Workspace: "worktree", Repo: true},
+					{Address: "studio-m3/homebook", Workspace: "in_place", Repo: true},
+					{Address: "studio-m3/ops-playbook", Workspace: "in_place", Repo: false},
 				},
 			}
 		},
@@ -405,7 +410,7 @@ func TestEnvironmentFormattingAndOfflinePreservation(t *testing.T) {
 
 	env0 := l.Group().Environment
 	for _, want := range []string{
-		"- studio-m3 (macos, this computer): agents [codex, antigravity]; projects [studio-m3/nebula-pay (worktree), studio-m3/ops-playbook (in_place)]",
+		"- studio-m3 (macos, this computer): agents [codex, antigravity]; projects [studio-m3/nebula-pay (worktree), studio-m3/homebook (in_place, git), studio-m3/ops-playbook (in_place)]",
 		"`mesh` tools",
 	} {
 		if !strings.Contains(env0, want) {
@@ -415,8 +420,9 @@ func TestEnvironmentFormattingAndOfflinePreservation(t *testing.T) {
 
 	// Seeing a remote machine via project_list adds it and persists across restarts.
 	projDoc := []byte(`{"ok":true,"projects":[
-		{"project":"studio-m3/nebula-pay","machine":"studio-m3","machine_id":"m_local","workspace":"worktree","platform":"darwin/arm64","agents":[{"name":"codex"}]},
-		{"project":"ubuntu-nas/media-indexer","machine":"ubuntu-nas","machine_id":"m_nas","workspace":"worktree","platform":"linux/amd64","agents":[{"name":"kiro"},{"name":"gemini"}]}
+		{"project":"studio-m3/nebula-pay","machine":"studio-m3","machine_id":"m_local","workspace":"worktree","repo":true,"platform":"darwin/arm64","agents":[{"name":"codex"}]},
+		{"project":"ubuntu-nas/media-indexer","machine":"ubuntu-nas","machine_id":"m_nas","workspace":"worktree","repo":true,"platform":"linux/amd64","agents":[{"name":"kiro"},{"name":"gemini"}]},
+		{"project":"ubuntu-nas/home-repo","machine":"ubuntu-nas","machine_id":"m_nas","workspace":"in_place","repo":true,"platform":"linux/amd64","agents":[{"name":"kiro"}]}
 	],"offline":[]}`)
 	if !l.rememberProjectTopology(projDoc) {
 		t.Fatal("expected first remote topology update to report changed")
@@ -427,19 +433,19 @@ func TestEnvironmentFormattingAndOfflinePreservation(t *testing.T) {
 
 	// When ubuntu-nas temporarily appears in `offline`, its cached agents and projects stay intact without churn!
 	offlineDoc := []byte(`{"ok":true,"projects":[
-		{"project":"studio-m3/nebula-pay","machine":"studio-m3","machine_id":"m_local","workspace":"worktree","platform":"darwin/arm64","agents":[{"name":"codex"}]}
+		{"project":"studio-m3/nebula-pay","machine":"studio-m3","machine_id":"m_local","workspace":"worktree","repo":true,"platform":"darwin/arm64","agents":[{"name":"codex"}]}
 	],"offline":[{"machine":"ubuntu-nas","machine_id":"m_nas"}]}`)
 	if l.rememberProjectTopology(offlineDoc) {
 		t.Fatal("transient offline state should preserve cached remote projects/agents without churn")
 	}
 	env1 := l.Group().Environment
-	if !strings.Contains(env1, "- ubuntu-nas (linux): agents [kiro, gemini]; projects [ubuntu-nas/media-indexer (worktree)]") {
+	if !strings.Contains(env1, "- ubuntu-nas (linux): agents [kiro, gemini]; projects [ubuntu-nas/media-indexer (worktree), ubuntu-nas/home-repo (in_place, git)]") {
 		t.Fatalf("offline preservation lost ubuntu-nas details:\n%s", env1)
 	}
 
 	// Reloading from disk keeps the remote topology.
 	reloaded := New(machine.HerLinkConfig{DataDir: dir}).(*Link)
-	if !strings.Contains(reloaded.Group().Environment, "ubuntu-nas/media-indexer (worktree)") {
+	if !strings.Contains(reloaded.Group().Environment, "ubuntu-nas/home-repo (in_place, git)") {
 		t.Fatalf("reloaded environment lost remote machine:\n%s", reloaded.Group().Environment)
 	}
 }

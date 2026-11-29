@@ -55,6 +55,9 @@ func TestToolsAreTheCommands(t *testing.T) {
 	if p := param(start, "question_timeout"); p == nil || p.Type != "duration" || p.Flag != "question-timeout" {
 		t.Errorf("question_timeout: %+v", p)
 	}
+	if p := param(start, "workspace"); p == nil || p.Required || p.Type != "string" || p.Flag != "workspace" {
+		t.Errorf("workspace: %+v", p)
+	}
 	for _, local := range []string{"file", "prompt_file", "output"} {
 		if param(start, local) != nil {
 			t.Errorf("%s reads this computer's files", local)
@@ -125,6 +128,10 @@ func TestExecWithoutGrant(t *testing.T) {
 	doc, code = Exec(context.Background(), ExecOptions{}, []string{"session", "get"})
 	if json.Unmarshal(doc, &d) != nil || d.OK || code != exitUsage {
 		t.Fatalf("usage: %s %d", doc, code)
+	}
+	doc, code = Exec(context.Background(), ExecOptions{}, []string{"session", "start", "--project=mac/app", "--prompt=hi", "--workspace=invalid"})
+	if json.Unmarshal(doc, &d) != nil || d.OK || d.Error.Kind != "usage" || code != exitUsage {
+		t.Fatalf("invalid workspace usage: %s %d", doc, code)
 	}
 }
 

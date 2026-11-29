@@ -25,9 +25,11 @@ type place struct {
 	ProjectID   string `json:"project_id"`
 	Description string `json:"description"`
 	Path        string `json:"path"`
-	// worktree (a worktree per session, from base) or in_place.
+	// Default workspace mode: worktree (a worktree per session, from base) or in_place.
 	Workspace string `json:"workspace"`
-	Base      string `json:"base"`
+	// Whether the project folder is a git repository root (so a session may choose workspace=worktree even when the project defaults to in_place).
+	Repo bool   `json:"repo"`
+	Base string `json:"base"`
 	// Sessions with a turn in progress in this project.
 	ActiveSessions uint32       `json:"active_sessions"`
 	Platform       string       `json:"platform"`
@@ -158,7 +160,7 @@ func (a *app) listPlaces(ctx context.Context, c *peer.Client, machines []machine
 		for _, p := range res[m.ID] {
 			agents := a.usableAgents(st, p)
 			pl := place{Project: m.Name + "/" + p.ProjectId, Machine: m.Name, MachineID: m.ID, ProjectID: p.ProjectId,
-				Description: p.Description, Path: p.Path, Workspace: workspaceName(p.Workspace), Base: p.Base,
+				Description: p.Description, Path: p.Path, Workspace: workspaceName(p.Workspace), Repo: p.Repo, Base: p.Base,
 				ActiveSessions: p.ActiveSessions, Platform: st.GetPlatform(), Agents: agents,
 				running: st.GetRunningSessions(), max: st.GetMaxSessions()}
 			switch {

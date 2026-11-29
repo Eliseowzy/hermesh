@@ -66,6 +66,7 @@ type topoMachine struct {
 type topoProject struct {
 	Address   string `json:"address"`
 	Workspace string `json:"workspace,omitempty"`
+	Repo      bool   `json:"repo,omitempty"`
 }
 
 // state is what the link keeps on disk.
@@ -162,7 +163,7 @@ func (l *Link) mergedTopology() topology {
 	if local != nil && local.Name != "" {
 		var lp []topoProject
 		for _, p := range local.Projects {
-			lp = append(lp, topoProject{Address: p.Address, Workspace: p.Workspace})
+			lp = append(lp, topoProject{Address: p.Address, Workspace: p.Workspace, Repo: p.Repo})
 		}
 		lm := topoMachine{
 			ID:       local.ID,
@@ -224,9 +225,12 @@ func formatEnvironment(top topology) string {
 			limit := min(len(m.Projects), maxEnvProjects)
 			var ps []string
 			for _, p := range m.Projects[:limit] {
-				if p.Workspace != "" {
+				switch {
+				case p.Workspace == "in_place" && p.Repo:
+					ps = append(ps, p.Address+" (in_place, git)")
+				case p.Workspace != "":
 					ps = append(ps, p.Address+" ("+p.Workspace+")")
-				} else {
+				default:
 					ps = append(ps, p.Address)
 				}
 			}
@@ -615,6 +619,7 @@ func (l *Link) rememberProjectTopology(doc []byte) bool {
 			Machine   string `json:"machine"`
 			MachineID string `json:"machine_id"`
 			Workspace string `json:"workspace"`
+			Repo      bool   `json:"repo"`
 			Platform  string `json:"platform"`
 			Agents    []struct {
 				Name string `json:"name"`
@@ -677,7 +682,7 @@ func (l *Link) rememberProjectTopology(doc []byte) bool {
 				m.Agents = append(m.Agents, ag.Name)
 			}
 		}
-		m.Projects = append(m.Projects, topoProject{Address: p.Project, Workspace: p.Workspace})
+		m.Projects = append(m.Projects, topoProject{Address: p.Project, Workspace: p.Workspace, Repo: p.Repo})
 	}
 	// Preserve cached projects/agents of offline machines without causing churn.
 	for _, off := range d.Offline {

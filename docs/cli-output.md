@@ -109,7 +109,7 @@ Note the two kinds of failure: `session get` itself succeeds (`ok: true`) but th
 
 ### Project
 
-`project` (address), `machine`, `machine_id`, `project_id`, `description`, `path`, `workspace`, `base` (the base branch of a worktree project, `""` for an in-place project), `active_sessions`, `platform`, `agents` (each `name`, `version`: the coding agents this agent may run in the project, installed and logged in there and set up for the project), `state` (`ready`, `paused`, `full` (only on a machine run with `--max-sessions`), `no_agent`, `unknown`).
+`project` (address), `machine`, `machine_id`, `project_id`, `description`, `path`, `workspace` (the project's default mode: `worktree` or `in_place`), `repo` (boolean: whether the project folder is a Git repository root, allowing `session start --workspace=worktree` even when `workspace` defaults to `in_place`), `base` (the base branch of a worktree project, `""` for an in-place project), `active_sessions`, `platform`, `agents` (each `name`, `version`: the coding agents this agent may run in the project, installed and logged in there and set up for the project), `state` (`ready`, `paused`, `full` (only on a machine run with `--max-sessions`), `no_agent`, `unknown`).
 
 ### Agent
 

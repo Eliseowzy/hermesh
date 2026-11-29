@@ -1959,17 +1959,24 @@ func (e *Engine) StartSession(ctx context.Context, p *Principal, req *sessionv1.
 		wsStrategy = &sessionv1.WorkspaceStrategy{}
 	}
 	if wsStrategy.Mode == identityv1.Workspace_WORKSPACE_UNSPECIFIED {
-		wsStrategy.Mode = identityv1.Workspace(ws.WorkspaceMode)
-		if wsStrategy.Mode == identityv1.Workspace_WORKSPACE_UNSPECIFIED {
-			if vcs.IsGitRepo(ctx, ws.Path) {
-				wsStrategy.Mode = identityv1.Workspace_WORKSPACE_WORKTREE
-			} else {
-				wsStrategy.Mode = identityv1.Workspace_WORKSPACE_IN_PLACE
+		if wsStrategy.BaseRef != "" && vcs.IsGitRepo(ctx, ws.Path) {
+			wsStrategy.Mode = identityv1.Workspace_WORKSPACE_WORKTREE
+		} else {
+			wsStrategy.Mode = identityv1.Workspace(ws.WorkspaceMode)
+			if wsStrategy.Mode == identityv1.Workspace_WORKSPACE_UNSPECIFIED {
+				if vcs.IsGitRepo(ctx, ws.Path) {
+					wsStrategy.Mode = identityv1.Workspace_WORKSPACE_WORKTREE
+				} else {
+					wsStrategy.Mode = identityv1.Workspace_WORKSPACE_IN_PLACE
+				}
 			}
 		}
 	}
+	if wsStrategy.Mode == identityv1.Workspace_WORKSPACE_WORKTREE && !vcs.IsGitRepo(ctx, ws.Path) {
+		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("project %q is not a git repository; it works in_place only", projectID))
+	}
 	if wsStrategy.Mode == identityv1.Workspace_WORKSPACE_IN_PLACE && req.GetWorkspace().GetBaseRef() != "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("an in-place project takes no base_ref"))
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("an in-place session takes no base_ref"))
 	}
 	if wsStrategy.Mode == identityv1.Workspace_WORKSPACE_WORKTREE && wsStrategy.BaseRef == "" {
 		wsStrategy.BaseRef = ws.DefaultBaseRef

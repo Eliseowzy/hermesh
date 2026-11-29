@@ -62,6 +62,7 @@ type HerCredentials struct {
 type HerLocalProject struct {
 	Address   string
 	Workspace string
+	Repo      bool
 }
 
 // HerLocalTopology is this machine's own static mesh view (agents and projects).
@@ -472,7 +473,7 @@ func (n *Machine) herLocalTopology() *HerLocalTopology {
 			if p.Workspace == identityv1.Workspace_WORKSPACE_IN_PLACE {
 				ws = "in_place"
 			}
-			projects = append(projects, HerLocalProject{Address: name + "/" + p.ID, Workspace: ws})
+			projects = append(projects, HerLocalProject{Address: name + "/" + p.ID, Workspace: ws, Repo: isRepoTop(p.Path)})
 		}
 	}
 	return &HerLocalTopology{

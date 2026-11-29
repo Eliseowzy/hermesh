@@ -289,11 +289,14 @@ func (a *app) startCmd() *cobra.Command {
 			var ws *sessionv1.WorkspaceStrategy
 			if base != "" || branch != "" || workspaceMode != "" {
 				ws = &sessionv1.WorkspaceStrategy{BaseRef: base, Branch: branch}
-				switch strings.ToLower(workspaceMode) {
+				switch strings.ToLower(strings.TrimSpace(workspaceMode)) {
+				case "":
 				case "in_place", "in-place", "inplace":
 					ws.Mode = identityv1.Workspace_WORKSPACE_IN_PLACE
 				case "worktree":
 					ws.Mode = identityv1.Workspace_WORKSPACE_WORKTREE
+				default:
+					return fail(exitUsage, "--workspace must be worktree or in_place, got %q", workspaceMode)
 				}
 			}
 
@@ -377,7 +380,7 @@ func (a *app) startCmd() *cobra.Command {
 	f := cmd.Flags()
 	f.StringVar(&project, "project", "", "where to work: machine/project as hermesh project list shows it, or the project alone when only one machine has it")
 	f.StringVar(&agent, "agent", "", "coding agent to run: claude, codex, or an ACP agent (gemini, cursor, copilot, ...); hermesh project list shows those available")
-	f.StringVar(&base, "base", "", "base git ref of the session's worktree (worktree projects only; default: the project's); fetched from the project's remote when the machine lacks it")
+	f.StringVar(&base, "base", "", "base git ref of the session's worktree (for worktree sessions; default: the project's base, or HEAD); fetched from the project's remote when the machine lacks it")
 	f.StringVar(&model, "model", "", "model to run, one hermesh agent list shows for the agent (default: the one the owner set for the agent on that machine, else the agent's own)")
 	f.StringVar(&effort, "effort", "", "reasoning effort, one hermesh agent list shows for the model (default: the one the owner set for the agent on that machine, else the agent's own)")
 	f.StringVar(&prompt, "prompt", "", "prompt text")
@@ -389,15 +392,15 @@ func (a *app) startCmd() *cobra.Command {
 	f.StringVar(&idem, "idempotency-key", "", "retrying with the same key returns the same session")
 	f.BoolVar(&wait, "wait", false, waitHelp)
 	f.DurationVar(&timeout, "timeout", 0, timeoutHelp)
+	f.StringVar(&workspaceMode, "workspace", "", "how this session uses the project directory: worktree (isolated git worktree and branch; requires repo=true) or in_place (edit the project directory directly); default: the project's workspace mode")
 	// Owner / local-socket flags hidden from embedded MCP/Her tool schemas:
 	f.StringVar(&socket, "socket", "", "local owner API socket")
 	f.StringVar(&runtimeMode, "runtime-mode", "", "runtime permission mode (plan_readonly, supervised, auto, full_access)")
 	f.StringVar(&interactionMode, "mode", "", "interaction mode (default, plan)")
-	f.StringVar(&workspaceMode, "workspace", "", "workspace mode (worktree, in_place)")
 	f.StringVar(&branch, "branch", "", "custom worktree branch")
 	f.StringVar(&herConversation, "her-conversation", "", "the session of the owner's conversation with Her this work is sent from (set by hermeshd for Her)")
 	f.StringArrayVar(&options, "option", nil, "provider option key=val")
-	for _, hidden := range []string{"socket", "runtime-mode", "mode", "workspace", "branch", "option"} {
+	for _, hidden := range []string{"socket", "runtime-mode", "mode", "branch", "option"} {
 		_ = f.MarkHidden(hidden)
 	}
 	cmd.MarkFlagRequired("project")

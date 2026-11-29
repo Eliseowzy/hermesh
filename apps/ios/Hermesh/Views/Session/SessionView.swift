@@ -42,8 +42,14 @@ func previousTurn(_ steps: [Step], before i: Int) -> Date? {
     return nil
 }
 
+struct PromptTurnActions {
+    var rewind: (Int, String, [Hermesh_Session_V1_AttachmentRef]) -> Void
+    var fork: (Int, String, [Hermesh_Session_V1_AttachmentRef]) -> Void
+}
+
 extension EnvironmentValues {
     @Entry var openBackgroundTasks: ((String) -> Void)?
+    @Entry var promptTurnActions: PromptTurnActions?
 }
 
 /// One row of the conversation, as on the Mac: the owner on the right in a
@@ -52,6 +58,7 @@ extension EnvironmentValues {
 struct StepView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openBackgroundTasks) private var openBackgroundTasks
+    @Environment(\.promptTurnActions) private var promptTurnActions
     let step: Step
     let session: Session
     let previousTurn: Date?
@@ -97,7 +104,7 @@ struct StepView: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("thread-wake-line")
             }
-        case .user(_, let text, let at, let asker, let attachments, let steered):
+        case .user(_, let text, let at, let asker, let attachments, let steered, _, let turn):
             // Who asked for the turn speaks on the right: the owner in the blue bubble, with nothing over it; another
             // of the owner's agents (Her, a granted one) in a quiet bubble with its face on the corner. Each turn says
             // its own: a session Her started can hold the owner's words too.
@@ -111,10 +118,13 @@ struct StepView: View {
             } else {
                 nil
             }
+            let turnActions: PromptTurnActions? = (!steered && turn > 0 && !session.offlineQueued && session.status != .archived && !session.isHerConversation)
+                ? promptTurnActions
+                : nil
             PromptBubble(text: text, sent: at, from: sender(asker.isEmpty ? session.createdBy : asker),
                          attachments: attachments, sessionID: session.sessionID, machineID: session.machineID,
                          faded: session.offlineQueued,
-                         note: note) { EmptyView() }
+                         note: note, turn: turn, turnActions: turnActions) { EmptyView() }
         case .workspace(let row):
             WorkspaceLine(row: row)
         case .agent(_, let text, let runID):
@@ -438,10 +448,31 @@ struct PromptBubble<Sender: View>: View {
     var faded = false
     /// Under it, where it is while it is not in the conversation, or why it was not sent.
     var note: PromptNote?
+    var turn = 0
+    var turnActions: PromptTurnActions?
     @ViewBuilder let sender: () -> Sender
     @State private var preview: URL?
     @State private var opening: String?
     @State private var lightbox: SessionLightboxPresentation?
+
+    @ViewBuilder private var bubbleMenu: some View {
+        CopyMenu(text: text, sent: sent, from: from?.name)
+        if let actions = turnActions, turn > 0 {
+            Divider()
+            Button {
+                actions.rewind(turn, text, attachments)
+            } label: {
+                Label("Rewind to Here…", systemImage: "arrow.uturn.backward")
+            }
+            .accessibilityIdentifier("message-rewind")
+            Button {
+                actions.fork(turn, text, attachments)
+            } label: {
+                Label("Fork from Here", systemImage: "arrow.triangle.branch")
+            }
+            .accessibilityIdentifier("message-fork")
+        }
+    }
 
     var body: some View {
         let store = SessionAttachmentStore.shared
@@ -455,6 +486,7 @@ struct PromptBubble<Sender: View>: View {
                             attachmentView(att, store: store)
                         }
                     }
+                    .contextMenu { if !hasText { bubbleMenu } }
                     .overlay(alignment: .topLeading) { if !hasText, let from { badge(from).offset(x: -10, y: -10) } }
                 }
                 if hasText {
@@ -464,7 +496,7 @@ struct PromptBubble<Sender: View>: View {
                         .padding(.horizontal, 14).padding(.vertical, 9)
                         .background(from == nil ? Palette.bubble : Palette.fill2, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        .contextMenu { CopyMenu(text: text, sent: sent, from: from?.name) }
+                        .contextMenu { bubbleMenu }
                         .overlay(alignment: .topLeading) { if let from { badge(from).offset(x: -10, y: -10) } }
                 }
             }
@@ -812,7 +844,30 @@ private struct SessionMore: View {
             }
             .accessibilityIdentifier("session-background-tasks")
         }
+        if !session.isHerConversation && session.progress.turnCount > 0 {
+            Button("Fork Session", systemImage: "arrow.triangle.branch") {
+                Task { await forkWholeSession(session, model: model) }
+            }
+            .disabled(!(machine.map { $0.online || $0.local } ?? true))
+            .accessibilityIdentifier("session-fork")
+        }
         SessionActions(session: session, renaming: $renaming, deleting: $deleting)
+    }
+}
+
+@MainActor
+private func forkWholeSession(_ session: Session, model: AppModel) async {
+    guard let api = model.api else { return }
+    do {
+        var req = Hermesh_Session_V1_ForkSessionRequest()
+        req.sourceSessionID = session.sessionID
+        let res = try await api.forkSession(req)
+        if res.hasSession {
+            model.noteStarted(res.session)
+            model.open(.session(res.session.sessionID))
+        }
+    } catch {
+        model.report(error)
     }
 }
 

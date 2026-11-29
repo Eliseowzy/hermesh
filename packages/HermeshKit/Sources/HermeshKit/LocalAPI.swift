@@ -343,19 +343,28 @@ public final class LocalAPI: @unchecked Sendable {
         return try await callSession("ListCheckpoints", r)
     }
 
+    public func rollbackCheckpoint(_ req: Hermesh_Session_V1_RollbackCheckpointRequest) async throws -> Hermesh_Session_V1_RollbackCheckpointResponse {
+        try await callSession("RollbackCheckpoint", req)
+    }
+
     public func rollbackCheckpoint(sessionID: String, checkpointID: String, restoreFiles: Bool) async throws -> Hermesh_Session_V1_RollbackCheckpointResponse {
         var r = Hermesh_Session_V1_RollbackCheckpointRequest()
         r.sessionID = sessionID
         r.checkpointID = checkpointID
         r.restoreFiles = restoreFiles
-        return try await callSession("RollbackCheckpoint", r)
+        return try await rollbackCheckpoint(r)
     }
 
-    public func getSessionDiff(sessionID: String, checkpointID: String = "", machineID: String = "") async throws -> Hermesh_Session_V1_GetDiffResponse {
+    public func forkSession(_ req: Hermesh_Session_V1_ForkSessionRequest) async throws -> Hermesh_Session_V1_ForkSessionResponse {
+        try await callSession("ForkSession", req)
+    }
+
+    public func getSessionDiff(sessionID: String, checkpointID: String = "", machineID: String = "", statOnly: Bool = false) async throws -> Hermesh_Session_V1_GetDiffResponse {
         var r = Hermesh_Session_V1_GetDiffRequest()
         r.machineID = machineID
         r.sessionID = sessionID
         r.checkpointID = checkpointID
+        r.statOnly = statOnly
         return try await callSession("GetDiff", r)
     }
 

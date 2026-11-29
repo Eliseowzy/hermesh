@@ -185,6 +185,7 @@ struct SessionPage: View {
     @State private var deleting = false
     @State private var showingBackgroundTasks = false
     @State private var bgPanelState = BackgroundTasksPanelState()
+    @State private var rewindTarget: RewindSheetTarget?
     @State private var askHeight: CGFloat = 0
     @State private var askSpace: CGFloat = 0
     /// Messages to a session go out one after another, in the order sent.
@@ -443,6 +444,13 @@ struct SessionPage: View {
             BackgroundTasksPanel(state: bgPanelState)
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
+        }
+        .sheet(item: $rewindTarget) { target in
+            RewindSessionSheet(target: target) { mode, chosenText, chosenAtts in
+                handleRewindCompleted(mode: mode, text: chosenText, attachments: chosenAtts)
+            }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
         }
         .alert("Share data with third-party AI?", isPresented: Binding(
             get: { aiConsentPrompt != nil },
@@ -831,6 +839,12 @@ struct SessionPage: View {
                 .environment(\.sessionFiles, files)
                 .environment(\.sessionCodeActions, codeActions)
                 .environment(\.openBackgroundTasks) { reason in presentBackgroundTasks(focus: reason) }
+                .environment(\.promptTurnActions, (!s.isHerConversation && s.status != .archived && !s.offlineQueued && online)
+                    ? PromptTurnActions(
+                        rewind: { turn, text, atts in openRewindSheet(turn: turn, text: text, attachments: atts) },
+                        fork: { turn, text, atts in forkFromTurn(turn: turn, text: text, attachments: atts) }
+                    )
+                    : nil)
                 .environment(\.openURL, OpenURLAction { url in
                     guard let route = FileRefLink.route(url, session: s.sessionID) else { return .systemAction }
                     if case .sessionFile(_, let r, let p, let line, _) = route, isSessionImage(p, line: line > 0 ? line : nil) {
@@ -2034,6 +2048,17 @@ struct SessionPage: View {
             }
             return
         }
+        if text == "/rewind", files.isEmpty,
+           let cur = currentSession, !cur.isHerConversation, cur.status != .archived, !cur.offlineQueued, online {
+            let choices = rewindTurnChoices()
+            if let latest = choices.first {
+                model.drafts.clear(draftKey)
+                draft = ""
+                focused = false
+                openRewindSheet(turn: latest.turn, text: latest.text, attachments: latest.attachments, turns: choices)
+                return
+            }
+        }
         let targetKey = draftKey
         let modelDrafts = model.drafts
         modelDrafts.clear(targetKey)
@@ -2217,6 +2242,96 @@ struct SessionPage: View {
 
     private func stop() {
         Task { _ = try? await model.api?.interrupt(sessionID) }
+    }
+
+    private func checkpointBeforeTurn(_ turn: Int) -> Hermesh_Session_V1_Checkpoint? {
+        let maxOrd = UInt32(max(0, turn - 1))
+        var best: Hermesh_Session_V1_Checkpoint?
+        for cp in activeProjection?.checkpoints ?? [] where cp.runOrdinal <= maxOrd {
+            if best == nil || cp.runOrdinal >= best!.runOrdinal {
+                best = cp
+            }
+        }
+        return best
+    }
+
+    private func rewindTurnChoices() -> [RewindTurnOption] {
+        let steps = renderCache.resolve(activeProjection, sessionID: sessionID).steps
+        var list: [RewindTurnOption] = []
+        for step in steps {
+            if case .item(.user(_, let text, _, _, let atts, let steered, _, let turn)) = step,
+               !steered, turn > 0 {
+                let cp = checkpointBeforeTurn(turn)
+                list.append(RewindTurnOption(
+                    turn: turn,
+                    text: text,
+                    attachments: atts,
+                    checkpointID: cp?.checkpointID ?? "",
+                    hasGitCheckpoint: cp != nil
+                ))
+            }
+        }
+        return list.reversed()
+    }
+
+    private func openRewindSheet(turn: Int, text: String, attachments: [Hermesh_Session_V1_AttachmentRef], turns: [RewindTurnOption] = []) {
+        guard !sessionID.isEmpty, let s = currentSession else { return }
+        focused = false
+        let cp = checkpointBeforeTurn(turn)
+        let curDraft = model.drafts.draft(for: ComposerDraftStore.key(sessionID: sessionID))
+        let hasDraft = !curDraft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !curDraft.attachments.isEmpty
+        rewindTarget = RewindSheetTarget(
+            sessionID: sessionID,
+            machineID: s.machineID,
+            turn: turn,
+            turns: turns,
+            text: text,
+            attachments: attachments,
+            checkpointID: cp?.checkpointID ?? "",
+            hasGitCheckpoint: cp != nil,
+            activeBgCount: activeBgTasks.count,
+            running: running,
+            hasDraft: hasDraft
+        )
+    }
+
+    private func handleRewindCompleted(mode: Hermesh_Session_V1_RewindMode, text: String, attachments: [Hermesh_Session_V1_AttachmentRef]) {
+        let sid = sessionID
+        let mid = effectiveMachineID
+        Task {
+            if let api = model.api, let res = try? await api.getSession(sid, machineID: mid, itemLimit: Self.pageItemLimit) {
+                projection = res.projection
+                model.conversations.keep(sid, res.projection)
+            }
+        }
+        guard mode != .codeOnly else { return }
+        let key = ComposerDraftStore.key(sessionID: sid)
+        model.drafts.save(ComposerDraft(text: text, attachments: attachments), for: key)
+        loadedDraftKey = nil
+        loadDraftIfNeeded(for: key)
+        focused = true
+    }
+
+    private func forkFromTurn(turn: Int, text: String, attachments: [Hermesh_Session_V1_AttachmentRef]) {
+        guard !sessionID.isEmpty, let api = model.api else { return }
+        let sid = sessionID
+        focused = false
+        Task {
+            do {
+                var req = Hermesh_Session_V1_ForkSessionRequest()
+                req.sourceSessionID = sid
+                req.beforeRunOrdinal = UInt32(turn)
+                let res = try await api.forkSession(req)
+                if res.hasSession {
+                    let newID = res.session.sessionID
+                    model.drafts.save(ComposerDraft(text: text, attachments: attachments), for: ComposerDraftStore.key(sessionID: newID))
+                    model.noteStarted(res.session)
+                    model.open(.session(newID))
+                }
+            } catch {
+                model.report(error)
+            }
+        }
     }
 
     private func stopBackgroundTask(_ taskID: String = "") {
@@ -4013,5 +4128,233 @@ private struct SessionNearTop: Equatable {
             }
         }
         return (builtSteps, builtPrev, builtWriting, builtTodos)
+    }
+}
+
+struct RewindTurnOption: Identifiable {
+    var id: Int { turn }
+    let turn: Int
+    let text: String
+    let attachments: [Hermesh_Session_V1_AttachmentRef]
+    let checkpointID: String
+    let hasGitCheckpoint: Bool
+}
+
+struct RewindSheetTarget: Identifiable {
+    let id = UUID()
+    let sessionID: String
+    let machineID: String
+    let turn: Int
+    let turns: [RewindTurnOption]
+    let text: String
+    let attachments: [Hermesh_Session_V1_AttachmentRef]
+    let checkpointID: String
+    let hasGitCheckpoint: Bool
+    let activeBgCount: Int
+    let running: Bool
+    let hasDraft: Bool
+}
+
+private struct RewindSessionSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let target: RewindSheetTarget
+    let onDone: (Hermesh_Session_V1_RewindMode, String, [Hermesh_Session_V1_AttachmentRef]) -> Void
+
+    @State private var selectedTurn: Int
+    @State private var mode: Hermesh_Session_V1_RewindMode
+    @State private var diffLoaded = false
+    @State private var diffFailed = false
+    @State private var diffStat: Hermesh_Session_V1_DiffStat?
+    @State private var busy = false
+
+    init(target: RewindSheetTarget, onDone: @escaping (Hermesh_Session_V1_RewindMode, String, [Hermesh_Session_V1_AttachmentRef]) -> Void) {
+        self.target = target
+        self.onDone = onDone
+        _selectedTurn = State(initialValue: target.turn)
+        _mode = State(initialValue: target.hasGitCheckpoint ? .conversationAndCode : .conversationOnly)
+    }
+
+    private var activeOption: RewindTurnOption {
+        target.turns.first { $0.turn == selectedTurn } ?? RewindTurnOption(
+            turn: target.turn,
+            text: target.text,
+            attachments: target.attachments,
+            checkpointID: target.checkpointID,
+            hasGitCheckpoint: target.hasGitCheckpoint
+        )
+    }
+
+    private var filesChanged: Int { Int(diffStat?.filesChanged ?? 0) }
+    private var hasCodeChanges: Bool {
+        activeOption.hasGitCheckpoint && (!diffLoaded || diffFailed || filesChanged > 0)
+    }
+    private var effectiveMode: Hermesh_Session_V1_RewindMode {
+        hasCodeChanges ? mode : .conversationOnly
+    }
+
+    private var previewText: String {
+        let trimmed = activeOption.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { return trimmed }
+        return activeOption.attachments.map(\.name).filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if target.turns.count > 1 {
+                    Section("Choose Message") {
+                        ForEach(target.turns) { opt in
+                            let label = opt.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                ? opt.attachments.map(\.name).joined(separator: ", ")
+                                : opt.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                            Button {
+                                selectedTurn = opt.turn
+                                if !opt.hasGitCheckpoint { mode = .conversationOnly }
+                            } label: {
+                                HStack {
+                                    Text("#\(opt.turn)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                    Text(verbatim: label).lineLimit(1).foregroundStyle(.primary)
+                                    Spacer()
+                                    if opt.turn == activeOption.turn {
+                                        Image(systemName: "checkmark").foregroundStyle(.tint)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else if !previewText.isEmpty {
+                    Section("Selected Message") {
+                        Text(verbatim: previewText)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
+                }
+
+                if !activeOption.hasGitCheckpoint {
+                    Section {
+                        Text("This folder has no Git checkpoints. Messages from here onward will be rewound and this prompt will return to the composer.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                } else if diffLoaded && !diffFailed && filesChanged == 0 {
+                    Section {
+                        Text("No workspace files changed after this point. Messages from here onward will be rewound and this prompt will return to the composer.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                } else {
+                    Section {
+                        modeRow(.conversationAndCode,
+                                title: String(localized: "Code and Conversation"),
+                                subtitle: String(localized: "Restore workspace files to before this message and rewind later turns."))
+                        modeRow(.conversationOnly,
+                                title: String(localized: "Conversation Only"),
+                                subtitle: String(localized: "Keep current workspace files untouched and rewind later turns."))
+                        modeRow(.codeOnly,
+                                title: String(localized: "Code Only"),
+                                subtitle: String(localized: "Restore workspace files to before this message while keeping the conversation."))
+                    } header: {
+                        Text("Restore")
+                    } footer: {
+                        if diffLoaded && !diffFailed && filesChanged > 0 {
+                            Text("\(filesChanged) file(s) changed since before this message (+\(Int(diffStat?.insertions ?? 0)) −\(Int(diffStat?.deletions ?? 0))).")
+                        }
+                    }
+                }
+
+                if target.running || (target.activeBgCount > 0 && effectiveMode != .codeOnly) || (target.hasDraft && effectiveMode != .codeOnly) {
+                    Section {
+                        if target.running {
+                            Label("The active turn will be interrupted first.", systemImage: "stop.circle")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                        if target.activeBgCount > 0 && effectiveMode != .codeOnly {
+                            Label("Running background tasks in this session will stop.", systemImage: "terminal")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                        if target.hasDraft && effectiveMode != .codeOnly {
+                            Label("Your unsent draft in the composer will be replaced by this message.", systemImage: "square.and.pencil")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            .navigationTitle(String(localized: "Rewind to Here?"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                        .disabled(busy)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(effectiveMode == .codeOnly ? String(localized: "Restore Code") : String(localized: "Rewind"), role: .destructive) {
+                        confirm()
+                    }
+                    .disabled(busy)
+                    .accessibilityIdentifier("rewind-confirm")
+                }
+            }
+            .task(id: "\(activeOption.turn):\(activeOption.checkpointID)") {
+                guard activeOption.hasGitCheckpoint, let api = model.api else {
+                    diffLoaded = true
+                    diffFailed = false
+                    diffStat = nil
+                    return
+                }
+                diffLoaded = false
+                diffFailed = false
+                do {
+                    let res = try await api.getSessionDiff(target.sessionID, checkpointID: activeOption.checkpointID, machineID: target.machineID, statOnly: true)
+                    diffStat = res.stat
+                    diffLoaded = true
+                } catch {
+                    diffFailed = true
+                    diffLoaded = true
+                }
+            }
+        }
+    }
+
+    private func modeRow(_ value: Hermesh_Session_V1_RewindMode, title: String, subtitle: String) -> some View {
+        Button {
+            mode = value
+        } label: {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: effectiveMode == value ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(effectiveMode == value ? Color.accentColor : .secondary)
+                    .padding(.top, 2)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: title).font(.subheadline.weight(.medium)).foregroundStyle(.primary)
+                    Text(verbatim: subtitle).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .disabled(busy)
+    }
+
+    private func confirm() {
+        guard let api = model.api else { return }
+        busy = true
+        let chosen = activeOption
+        let chosenMode = effectiveMode
+        Task {
+            defer { busy = false }
+            do {
+                var req = Hermesh_Session_V1_RollbackCheckpointRequest()
+                req.sessionID = target.sessionID
+                req.checkpointID = chosen.checkpointID
+                req.beforeRunOrdinal = UInt32(chosen.turn)
+                req.mode = chosenMode
+                req.restoreFiles = chosenMode != .conversationOnly
+                req.interruptActive = true
+                _ = try await api.rollbackCheckpoint(req)
+                dismiss()
+                onDone(chosenMode, chosen.text, chosen.attachments)
+            } catch {
+                model.report(error)
+            }
+        }
     }
 }

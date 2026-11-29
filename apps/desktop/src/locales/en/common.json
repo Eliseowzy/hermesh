@@ -108,6 +108,7 @@
     "remoteDesktop": "Remote Desktop",
     "pin": "Pin",
     "unpin": "Unpin",
+    "fork": "Fork Session",
     "rename": "Rename",
     "archive": "Archive",
     "archiveWithChildren": "Archive…",

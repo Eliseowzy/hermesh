@@ -43,7 +43,16 @@ type Driver struct {
 	mu         sync.Mutex
 	startSpecs []runtime.StartSpec
 	setTitles  []string
+	histories  map[string][]scriptedTurnRecord
+	rewinds    int
 	sessionSeq atomic.Uint64
+}
+
+type scriptedTurnRecord struct {
+	userItemID string
+	lastItemID string
+	prompt     string
+	reply      string
 }
 
 func NewDriver() *Driver { return &Driver{DriverName: "scripted"} }
@@ -109,16 +118,40 @@ func (d *Driver) StartCount() int {
 	return len(d.startSpecs)
 }
 
+func (d *Driver) RewindCount() int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.rewinds
+}
+
 func (d *Driver) StartSession(ctx context.Context, spec runtime.StartSpec) (runtime.Session, error) {
+	id := d.sessionSeq.Add(1)
 	d.mu.Lock()
 	d.startSpecs = append(d.startSpecs, spec)
-	d.mu.Unlock()
-
-	id := d.sessionSeq.Add(1)
+	if d.histories == nil {
+		d.histories = map[string][]scriptedTurnRecord{}
+	}
+	var initHist []scriptedTurnRecord
 	nativeID := spec.ResumeCursor
-	if nativeID == "" {
+	if spec.ResumeCursor != "" {
+		initHist = slices.Clone(d.histories[spec.ResumeCursor])
+		if spec.ResumeAtItemID != "" {
+			if idx := slices.IndexFunc(initHist, func(r scriptedTurnRecord) bool {
+				return r.lastItemID == spec.ResumeAtItemID || r.userItemID == spec.ResumeAtItemID
+			}); idx >= 0 {
+				initHist = slices.Clone(initHist[:idx+1])
+			}
+		}
+		if spec.ForkOnResume {
+			nativeID = fmt.Sprintf("scr_%s_%d", spec.SessionID, id)
+		}
+	} else {
 		nativeID = fmt.Sprintf("scr_%s_%d", spec.SessionID, id)
 	}
+	d.histories[nativeID] = initHist
+	histLen := len(initHist)
+	d.mu.Unlock()
+
 	s := &session{
 		drv:             d,
 		spec:            spec,
@@ -131,6 +164,7 @@ func (d *Driver) StartSession(ctx context.Context, spec runtime.StartSpec) (runt
 		interruptCh:     make(chan struct{}, 1),
 		forceCh:         make(chan struct{}),
 		closedCh:        make(chan struct{}),
+		historyCount:    histLen,
 		bgCancels:       map[string]chan struct{}{},
 	}
 	s.alive.Store(true)
@@ -267,6 +301,27 @@ func (s *session) Interrupt(context.Context) error {
 	return nil
 }
 
+func (s *session) RewindConversation(_ context.Context, targetUserItemID, _ string) (bool, error) {
+	if !s.Alive() || strings.TrimSpace(targetUserItemID) == "" {
+		return false, nil
+	}
+	s.drv.mu.Lock()
+	hist := s.drv.histories[s.nativeID]
+	idx := slices.IndexFunc(hist, func(r scriptedTurnRecord) bool { return r.userItemID == targetUserItemID })
+	if idx < 0 {
+		s.drv.mu.Unlock()
+		return false, nil
+	}
+	s.drv.histories[s.nativeID] = slices.Clone(hist[:idx])
+	s.drv.rewinds++
+	s.drv.mu.Unlock()
+
+	s.mu.Lock()
+	s.historyCount = idx
+	s.mu.Unlock()
+	return true, nil
+}
+
 func (s *session) ForceStop() error {
 	s.alive.Store(false)
 	s.forceOnce.Do(func() { close(s.forceCh) })
@@ -392,6 +447,23 @@ func (s *session) executeTurn(ctx context.Context, in runtime.TurnInput) {
 
 	var replyParts []string
 	msgItemID := fmt.Sprintf("msg_%d", s.itemSeq.Add(1))
+	userAnchor := fmt.Sprintf("usr_%s_%d", s.nativeID, s.itemSeq.Add(1))
+	s.drv.mu.Lock()
+	if s.drv.histories == nil {
+		s.drv.histories = map[string][]scriptedTurnRecord{}
+	}
+	s.drv.histories[s.nativeID] = append(s.drv.histories[s.nativeID], scriptedTurnRecord{
+		userItemID: userAnchor,
+		lastItemID: userAnchor,
+		prompt:     strings.TrimSpace(in.Prompt),
+	})
+	histIdx := len(s.drv.histories[s.nativeID]) - 1
+	s.drv.mu.Unlock()
+	s.emit(runtime.Event{
+		Kind:             runtime.EventTurnAnchor,
+		NativeUserItemID: userAnchor,
+		NativeLastItemID: userAnchor,
+	})
 
 	runLines := func(scriptLines []string) (done bool) {
 		for _, rawLine := range scriptLines {
@@ -1008,6 +1080,18 @@ func (s *session) executeTurn(ctx context.Context, in runtime.TurnInput) {
 				replyParts = append(replyParts, txt)
 				s.emit(runtime.Event{Kind: runtime.EventAssistantDelta, ItemID: msgItemID, Text: txt})
 
+			case "history":
+				s.drv.mu.Lock()
+				var prompts []string
+				for _, rec := range s.drv.histories[s.nativeID] {
+					first, _, _ := strings.Cut(rec.prompt, "\n")
+					prompts = append(prompts, strings.TrimSpace(first))
+				}
+				s.drv.mu.Unlock()
+				txt := "history: " + strings.Join(prompts, " | ")
+				replyParts = append(replyParts, txt)
+				s.emit(runtime.Event{Kind: runtime.EventAssistantDelta, ItemID: msgItemID, Text: txt})
+
 			case "images":
 				s.mu.Lock()
 				var names []string
@@ -1108,6 +1192,14 @@ func (s *session) executeTurn(ctx context.Context, in runtime.TurnInput) {
 			Text:   strings.Join(replyParts, "\n"),
 		})
 	}
+	lastAnchor := fmt.Sprintf("ast_%s_%d", s.nativeID, s.itemSeq.Add(1))
+	s.drv.mu.Lock()
+	if hist := s.drv.histories[s.nativeID]; histIdx >= 0 && histIdx < len(hist) && hist[histIdx].userItemID == userAnchor {
+		hist[histIdx].lastItemID = lastAnchor
+		hist[histIdx].reply = lastReply
+	}
+	s.drv.mu.Unlock()
+	s.emit(runtime.Event{Kind: runtime.EventTurnAnchor, NativeLastItemID: lastAnchor})
 	s.emit(runtime.Event{Kind: runtime.EventUsage, Usage: usage})
 	s.emit(runtime.Event{Kind: runtime.EventTurnCompleted, Text: lastReply})
 }
@@ -1146,7 +1238,7 @@ func isDirective(line string) bool {
 	case "Reply", "say", "stream", "draft", "warn", "think", "sleep", "chatter", "tool-sleep", "output",
 		"hang", "crash", "overflow", "refuse-resume", "resume-start-reject", "retry-forever", "fail-times",
 		"fail", "message", "write", "shell", "run", "bg-shell", "bg-daemon", "ask", "propose-plan", "propose-artifact", "ask-secret",
-		"tokens", "notice", "resumed", "images", "env", "inspect":
+		"tokens", "notice", "resumed", "history", "images", "env", "inspect":
 		return true
 	}
 	return false

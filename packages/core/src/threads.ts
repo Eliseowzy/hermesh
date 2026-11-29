@@ -300,7 +300,9 @@ export function applySessionEvent(
   if (ev.type === "session.rolled_back" && ev.checkpoint) {
     const maxOrd = ev.checkpoint.runOrdinal;
     const removedRunIds = new Set(
-      runs.filter((r) => r.ordinal > maxOrd && r.status !== RunStatus.QUEUED).map((r) => r.runId),
+      runs
+        .filter((r) => r.ordinal > maxOrd && r.status !== RunStatus.QUEUED && r.status !== RunStatus.CANCELLED)
+        .map((r) => r.runId),
     );
     runs = runs.map((r) => (removedRunIds.has(r.runId) ? { ...r, status: RunStatus.ROLLED_BACK } : r));
     items = items.filter((it) => !removedRunIds.has(it.runId));
@@ -311,7 +313,11 @@ export function applySessionEvent(
     requests = upsertBy(requests, ev.request, (r) => r.requestId);
   }
   let checkpoints = base.checkpoints;
-  if (ev.checkpoint) {
+  if (ev.type === "session.rolled_back" && ev.checkpoint) {
+    const maxOrd = ev.checkpoint.runOrdinal;
+    checkpoints = checkpoints.filter((c) => c.runOrdinal <= maxOrd);
+  }
+  if (ev.checkpoint && ev.checkpoint.checkpointId !== "") {
     checkpoints = upsertBy(checkpoints, ev.checkpoint, (c) => c.checkpointId);
   }
 

@@ -103,6 +103,7 @@
     "remoteDesktop": "远程桌面",
     "pin": "置顶",
     "unpin": "取消置顶",
+    "fork": "分叉当前会话",
     "rename": "重命名",
     "archive": "归档",
     "archiveWithChildren": "归档…",

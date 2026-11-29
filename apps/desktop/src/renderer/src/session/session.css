@@ -6,6 +6,7 @@
 .um .bub{position:relative}
 .um.waiting .um-att{opacity:.72}
 .um .um-att:last-child,.um .um-att:has(+ .msg-act),.um .um-att:has(+ .um-wait){margin-bottom:0}
+.um .msg-act.open{opacity:1}
 
 /* The coding agent working: its own logo, breathing. */
 .live-logo{display:inline-flex;will-change:opacity;animation:live-breathe 2.4s ease-in-out infinite}

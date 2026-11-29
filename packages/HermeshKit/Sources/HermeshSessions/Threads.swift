@@ -193,7 +193,7 @@ public func applySessionEvent(
         let maxOrd = event.checkpoint.runOrdinal
         let removedRunIDs = Set(
             next.runs
-                .filter { $0.ordinal > maxOrd && $0.status != .queued }
+                .filter { $0.ordinal > maxOrd && $0.status != .queued && $0.status != .cancelled }
                 .map(\.runID)
         )
         for i in next.runs.indices where removedRunIDs.contains(next.runs[i].runID) {
@@ -215,7 +215,7 @@ public func applySessionEvent(
         }
     }
 
-    if event.hasCheckpoint {
+    if event.hasCheckpoint && !event.checkpoint.checkpointID.isEmpty {
         if let idx = next.checkpoints.firstIndex(where: { $0.checkpointID == event.checkpoint.checkpointID }) {
             next.checkpoints[idx] = event.checkpoint
         } else {

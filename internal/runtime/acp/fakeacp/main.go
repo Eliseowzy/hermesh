@@ -68,19 +68,19 @@ type msg struct {
 }
 
 var (
-	outMu     sync.Mutex
-	out       = bufio.NewWriter(os.Stdout)
-	stateDir  = os.Getenv("FAKE_ACP_STATE")
+	outMu       sync.Mutex
+	out         = bufio.NewWriter(os.Stdout)
+	stateDir    = os.Getenv("FAKE_ACP_STATE")
 	resume      = os.Getenv("FAKE_ACP_RESUME")
 	authID      = os.Getenv("FAKE_ACP_AUTH")
 	procAccount string
 	authed      = false
-	mode      string
-	nextID    = 1000
-	waiting   = map[string]chan msg{}
-	waitMu    sync.Mutex
-	cancelled = make(chan struct{}, 1)
-	cwd       string
+	mode        string
+	nextID      = 1000
+	waiting     = map[string]chan msg{}
+	waitMu      sync.Mutex
+	cancelled   = make(chan struct{}, 1)
+	cwd         string
 	// The session's selected model and thought level.
 	curModel, curEffort string
 

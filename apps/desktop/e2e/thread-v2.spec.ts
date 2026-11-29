@@ -649,3 +649,66 @@ test("a held queue shows Queue paused without a live Queued spinner, counts as n
     await app.close();
   }
 });
+
+test("rewinds from an earlier user message with diff precheck, prefills the composer, supports /rewind, and forks from a message", async () => {
+  const { app, page } = await launch();
+  try {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.getByTestId("nav-new-thread").click();
+    await pickDemoAndScripted(page);
+    await pickMode(page, "runtime-mode-2");
+
+    const input = page.getByTestId("thread-composer-input");
+    await input.fill("write rw_one.txt|one\nsay rw_turn1_done");
+    await page.getByTestId("composer-submit-btn").click();
+    await expect(replies(page).last()).toContainText("rw_turn1_done", { timeout: 15_000 });
+
+    const turn2Prompt = "write rw_two.txt|two\nsay rw_turn2_done";
+    await input.fill(turn2Prompt);
+    await page.getByTestId("composer-submit-btn").click();
+    await expect(replies(page).last()).toContainText("rw_turn2_done", { timeout: 15_000 });
+
+    // Hover the 2nd user message and click Rewind to here.
+    const secondBubble = conversation(page).locator(".um").nth(1);
+    await secondBubble.hover();
+    await secondBubble.getByTestId("message-rewind-btn").click();
+
+    const sheet = page.getByTestId("rewind-sheet");
+    await expect(sheet).toBeVisible();
+    await expect(page.getByTestId("rewind-diff-summary")).toContainText("1 个文件发生改动", { timeout: 10_000 });
+    await expect(page.getByTestId("rewind-mode-1")).toHaveAttribute("aria-checked", "true");
+    await page.getByTestId("rewind-confirm-btn").click();
+    await expect(sheet).toHaveCount(0);
+
+    // Turn 2 is removed, Turn 1 remains, and Turn 2's prompt is prefilled back into the bottom composer.
+    await expect(conversation(page)).not.toContainText("rw_turn2_done");
+    await expect(replies(page).last()).toContainText("rw_turn1_done");
+    await expect(input).toHaveValue(turn2Prompt);
+
+    // Edit the prefilled prompt and resend: native provider history retains Turn 1 without Turn 2.
+    await input.fill("history");
+    await page.getByTestId("composer-submit-btn").click();
+    await expect(replies(page).last()).toContainText("history: write rw_one.txt|one", { timeout: 15_000 });
+    await expect(conversation(page)).not.toContainText("rw_two.txt");
+
+    // /rewind slash command opens the multi-turn rewind sheet.
+    await input.fill("/rewind");
+    await input.press("Enter");
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByRole("listbox")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+
+    // Fork from here on User Message #2 opens a new forked session at Turn 1 and prefills Message #2 in the composer.
+    const latestSecondBubble = conversation(page).locator(".um").nth(1);
+    await latestSecondBubble.hover();
+    await latestSecondBubble.getByTestId("message-more-btn").click();
+    await page.getByRole("menuitem", { name: "从此处分叉" }).click();
+
+    await expect(input).toHaveValue("history", { timeout: 15_000 });
+    await expect(replies(page).last()).toContainText("rw_turn1_done");
+    await expect(conversation(page)).not.toContainText("history: write rw_one.txt|one");
+  } finally {
+    await app.close();
+  }
+});

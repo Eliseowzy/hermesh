@@ -9,7 +9,7 @@ import {
 } from "@hermesh/core";
 import { Mark, agentName } from "@hermesh/ui";
 import { sessions as sessionApi } from "../api";
-import { GrantAvatar } from "../components";
+import { GrantAvatar, PopMenu, type MenuEntry } from "../components";
 import { Tile } from "../her/Composer";
 import { Icon } from "../icons";
 import { HEAVY_ROWS, releaseAfterLeaving } from "../memory";
@@ -375,6 +375,8 @@ type RowProps = {
   starter: string;
   previous: Date | undefined;
   onOpenWakeTask?: (reason: string) => void;
+  onRewindTurn?: (turn: number, text: string, attachments: AttachmentRef[]) => void;
+  onForkTurn?: (turn: number, text: string, attachments: AttachmentRef[]) => void;
 };
 
 /**
@@ -387,7 +389,8 @@ export const Row = memo(
   (a, b) =>
     sameStep(a.it, b.it) && a.rowKey === b.rowKey && a.end === b.end && a.live === b.live && a.sessionId === b.sessionId &&
     a.machineId === b.machineId && a.clients === b.clients && a.starter === b.starter &&
-    a.previous?.getTime() === b.previous?.getTime() && a.onOpenWakeTask === b.onOpenWakeTask,
+    a.previous?.getTime() === b.previous?.getTime() && a.onOpenWakeTask === b.onOpenWakeTask &&
+    a.onRewindTurn === b.onRewindTurn && a.onForkTurn === b.onForkTurn,
 );
 
 function sameStep(a: Step, b: Step): boolean {
@@ -399,7 +402,7 @@ function sameStep(a: Step, b: Step): boolean {
       const u = b as typeof a;
       const aa = a.attachments ?? [];
       const ba = u.attachments ?? [];
-      return a.text === u.text && a.asker === u.asker && aa.length === ba.length && aa.every((x, i) => x.blobSha256 === ba[i]?.blobSha256);
+      return a.text === u.text && a.asker === u.asker && a.turn === u.turn && aa.length === ba.length && aa.every((x, i) => x.blobSha256 === ba[i]?.blobSha256);
     }
     case "agent":
       return a.text === (b as typeof a).text;
@@ -416,7 +419,7 @@ function sameStep(a: Step, b: Step): boolean {
   }
 }
 
-function RowView({ it, rowKey, end, live, sessionId, machineId, clients, starter, previous, onOpenWakeTask }: RowProps) {
+function RowView({ it, rowKey, end, live, sessionId, machineId, clients, starter, previous, onOpenWakeTask, onRewindTurn, onForkTurn }: RowProps) {
   const { t } = useTranslation("session");
   switch (it.kind) {
     case "turn":
@@ -432,7 +435,19 @@ function RowView({ it, rowKey, end, live, sessionId, machineId, clients, starter
       // session Her started can hold the owner's words too.
       const by = it.asker || starter;
       const from = by === "owner" ? undefined : { name: senderName({ clients }, by), client: clients.find((c) => c.clientId === by) };
-      return <UserBubble text={it.text} attachments={it.attachments} sessionId={sessionId} machineId={machineId} at={it.at} from={from} />;
+      const turn = it.turn && it.turn > 0 ? it.turn : undefined;
+      return (
+        <UserBubble
+          text={it.text}
+          attachments={it.attachments}
+          sessionId={sessionId}
+          machineId={machineId}
+          at={it.at}
+          from={from}
+          onRewind={turn && onRewindTurn ? () => onRewindTurn(turn, it.text, it.attachments ?? []) : undefined}
+          onFork={turn && onForkTurn ? () => onForkTurn(turn, it.text, it.attachments ?? []) : undefined}
+        />
+      );
     }
     case "agent":
       // A turn's reply is one, however many times it writes: when it is over, its last words say when and Copy.
@@ -578,7 +593,7 @@ function UserAttachments({ attachments, sessionId, machineId }: { attachments: A
  * owner's agents sent (`from`) is a quiet one with that agent's face on its corner. On hover, who sent it (not the
  * owner), when, and Copy.
  */
-export function UserBubble({ text, at, from, attachments, sessionId, machineId, waiting = false, note }: {
+export function UserBubble({ text, at, from, attachments, sessionId, machineId, waiting = false, note, onRewind, onFork }: {
   text: string;
   at?: Date;
   from?: PromptSender;
@@ -587,6 +602,8 @@ export function UserBubble({ text, at, from, attachments, sessionId, machineId, 
   machineId?: string;
   waiting?: boolean;
   note?: ReactNode;
+  onRewind?: () => void;
+  onFork?: () => void;
 }) {
   const { t } = useTranslation("session");
   const hasAtt = !!attachments && attachments.length > 0;
@@ -607,7 +624,7 @@ export function UserBubble({ text, at, from, attachments, sessionId, machineId, 
         </div>
       )}
       {note}
-      {!note && <Copy text={text} at={at} from={from?.name} />}
+      {!note && <Copy text={text} at={at} from={from?.name} onRewind={onRewind} onFork={onFork} />}
     </div>
   );
 }
@@ -728,14 +745,31 @@ function WakeLine({ reason, onOpen }: { reason: string; onOpen?: (reason: string
 
 /** Under a message on hover: when it was sent, and Copy. */
 /** On hover under a message: who sent it (`from`, when it isn't the owner), when, and Copy. */
-function Copy({ text, at, from }: { text: string; at?: Date; from?: string }) {
+function Copy({ text, at, from, onRewind, onFork }: { text: string; at?: Date; from?: string; onRewind?: () => void; onFork?: () => void }) {
   const { t } = useTranslation("session");
   const [done, setDone] = useState(false);
-  if (text === "" && !at && !from) return null;
+  const [menu, setMenu] = useState<{ anchor: HTMLElement; keyboard: boolean } | null>(null);
+  if (text === "" && !at && !from && !onRewind && !onFork) return null;
+  const menuItems: MenuEntry[] = [
+    ...(onRewind ? [{ id: "rewind", label: t("chat.rewindHereMenu"), icon: "undo", run: onRewind }] : []),
+    ...(onFork ? [{ id: "fork", label: t("chat.forkHereMenu"), icon: "branch", run: onFork }] : []),
+  ];
   return (
-    <div className="msg-act">
+    <div className={`msg-act ${menu ? "open" : ""}`}>
       {from && <span className="msg-time">{at ? t("chat.sentByAt", { name: from }) : t("chat.sentBy", { name: from })}</span>}
       {at && <SentAt at={at} />}
+      {onRewind && (
+        <button
+          type="button"
+          className="tb"
+          data-testid="message-rewind-btn"
+          aria-label={t("chat.rewindHere")}
+          title={t("chat.rewindHere")}
+          onClick={onRewind}
+        >
+          <Icon name="undo" className="sm" />
+        </button>
+      )}
       {text !== "" && (
         <button
           className="tb"
@@ -745,6 +779,30 @@ function Copy({ text, at, from }: { text: string; at?: Date; from?: string }) {
         >
           <Icon name={done ? "check" : "copy"} className="sm" />
         </button>
+      )}
+      {menuItems.length > 0 && (
+        <button
+          type="button"
+          className={`tb ${menu ? "on" : ""}`}
+          data-testid="message-more-btn"
+          aria-label={t("chat.messageActions")}
+          title={t("chat.messageActions")}
+          aria-haspopup="menu"
+          aria-expanded={Boolean(menu)}
+          onClick={(e) => setMenu(menu ? null : { anchor: e.currentTarget, keyboard: e.detail === 0 })}
+        >
+          <Icon name="more" className="sm" />
+        </button>
+      )}
+      {menu && (
+        <PopMenu
+          label={t("chat.messageActions")}
+          items={menuItems}
+          anchor={menu.anchor}
+          keyboard={menu.keyboard}
+          align="right"
+          onClose={() => setMenu(null)}
+        />
       )}
     </div>
   );

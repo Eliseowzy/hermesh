@@ -52,7 +52,7 @@ export type TranscriptItem =
   /** asker: who asked for the turn (a client id, "owner", or ""). wakeReason: when woken by a background task. */
   | { kind: "turn"; seq: bigint; turn: number; at: Date | undefined; asker: string; wakeReason?: string }
   /** asker: who asked for its turn (a client id, or "owner"; "" when the machine didn't say). */
-  | { kind: "user"; seq: bigint; text: string; at: Date | undefined; asker: string; attachments?: AttachmentRef[] }
+  | { kind: "user"; seq: bigint; text: string; at: Date | undefined; asker: string; attachments?: AttachmentRef[]; runId?: string; turn?: number }
   /** runId: the turn it belongs to, whose files its links open as that turn left them (docs/session-files.md §6.2). */
   | { kind: "agent"; seq: bigint; text: string; at: Date | undefined; runId?: string }
   | { kind: "tool"; seq: bigint; call: ToolCall; result: ToolResult | undefined; resultSeq?: bigint; running: boolean }
@@ -269,6 +269,7 @@ export function sessionTranscript(proj: SessionProjection | null | undefined): T
   }
   const activeBgItems = activeBackgroundItemIdsOf(proj);
   const setupFailed = workspaceFailedRun(proj);
+  const seenUserRuns = new Set<string>();
   const out: TranscriptItem[] = [];
   const items = proj.items;
   items.forEach((it, i) => {
@@ -287,7 +288,15 @@ export function sessionTranscript(proj: SessionProjection | null | undefined): T
     }
     const at = dateOf(it.createdAt);
     switch (it.kind) {
-      case TurnItemKind.USER_MESSAGE:
+      case TurnItemKind.USER_MESSAGE: {
+        const isRootTurnPrompt = Boolean(
+          run &&
+            run.ordinal > 0 &&
+            !seenUserRuns.has(run.runId) &&
+            it.status !== "steered" &&
+            it.status !== "promoted_to_steer",
+        );
+        if (isRootTurnPrompt && run) seenUserRuns.add(run.runId);
         out.push({
           kind: "user",
           seq,
@@ -295,8 +304,10 @@ export function sessionTranscript(proj: SessionProjection | null | undefined): T
           at,
           asker: it.actor ? actorClientId(it.actor) : run ? actorClientId(run.author) : "",
           attachments: it.attachments,
+          ...(isRootTurnPrompt && run ? { runId: run.runId, turn: run.ordinal } : {}),
         });
         break;
+      }
       case TurnItemKind.ASSISTANT_MESSAGE:
         out.push({ kind: "agent", seq, text: it.text, at, runId: it.runId });
         break;

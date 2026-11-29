@@ -97,12 +97,17 @@ const (
 	// EventQuestionAsked: the agent asked the owner something (Question) and ends its turn on it.
 	// When the turn completes, the session waits on the question; the answer starts the next turn.
 	EventQuestionAsked
+	// EventTurnAnchor reports provider-native turn/message IDs on the active turn
+	// so conversation rewind and fork can truncate at exact turn boundaries.
+	EventTurnAnchor
 )
 
 type Event struct {
 	Kind                EventKind
 	NativeID            string
 	ResumeCursor        string
+	NativeUserItemID    string
+	NativeLastItemID    string
 	Model               string
 	Effort              string
 	TaskID              string
@@ -189,6 +194,8 @@ type StartSpec struct {
 	EffectiveMode   identityv1.RuntimeMode
 	InteractionMode sessionv1.InteractionMode
 	ResumeCursor    string
+	ResumeAtItemID  string
+	ForkOnResume    bool
 	ExtraEnv        map[string]string
 	Gate            GateFunc
 	// StartCtx, when non-nil, bounds only process startup and session handshake
@@ -286,6 +293,13 @@ type Deleter interface {
 // running background task (either individually or session-wide).
 type BackgroundController interface {
 	StopBackgroundTask(ctx context.Context, taskID string) error
+}
+
+// ConversationRewinder is optionally implemented by live Sessions that can
+// truncate their in-memory conversation state before targetUserItemID without
+// restarting the provider process.
+type ConversationRewinder interface {
+	RewindConversation(ctx context.Context, targetUserItemID, lastSeenUserItemID string) (bool, error)
 }
 
 // WakeupProbe is optionally implemented by Sessions that can inspect

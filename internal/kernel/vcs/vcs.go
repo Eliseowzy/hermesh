@@ -398,6 +398,48 @@ func (m *Manager) CaptureCheckpoint(ctx context.Context, workdir, checkpointID, 
 	}, nil
 }
 
+// ResetWorktreeHeadIfUnpushed moves a dedicated worktree branch's HEAD (and index)
+// back to targetHeadOID when commits exist past targetHeadOID and none of them
+// have been pushed to origin/<branch> or upstream.
+func (m *Manager) ResetWorktreeHeadIfUnpushed(ctx context.Context, workdir, branch, targetHeadOID string) error {
+	targetHeadOID = strings.TrimSpace(targetHeadOID)
+	if !IsGitRepo(ctx, workdir) || targetHeadOID == "" {
+		return nil
+	}
+	curOut, err := runGit(ctx, workdir, nil, "rev-parse", "--verify", "HEAD")
+	if err != nil {
+		return nil
+	}
+	curHead := strings.TrimSpace(curOut)
+	if curHead == "" || curHead == targetHeadOID {
+		return nil
+	}
+	if _, err := runGit(ctx, workdir, nil, "merge-base", "--is-ancestor", targetHeadOID, curHead); err != nil {
+		return nil
+	}
+	var remoteRefs []string
+	if b := strings.TrimSpace(branch); b != "" {
+		remoteRefs = append(remoteRefs, "refs/remotes/origin/"+b)
+	}
+	remoteRefs = append(remoteRefs, "@{u}")
+	for _, ref := range remoteRefs {
+		rOut, rErr := runGit(ctx, workdir, nil, "rev-parse", "--verify", ref)
+		if rErr != nil {
+			continue
+		}
+		remoteOID := strings.TrimSpace(rOut)
+		if remoteOID == "" || remoteOID == targetHeadOID {
+			continue
+		}
+		if _, aErr := runGit(ctx, workdir, nil, "merge-base", "--is-ancestor", targetHeadOID, remoteOID); aErr == nil {
+			// Commits past targetHeadOID are already on remote; leave HEAD intact.
+			return nil
+		}
+	}
+	_, err = runGit(ctx, workdir, nil, "reset", targetHeadOID)
+	return err
+}
+
 // RestoreTree resets tracked and untracked files in workdir to match treeOID.
 func (m *Manager) RestoreTree(ctx context.Context, workdir, treeOID string) error {
 	if !IsGitRepo(ctx, workdir) || treeOID == "" {

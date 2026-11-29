@@ -236,6 +236,15 @@ func TestThreadV2EndToEnd(t *testing.T) {
 		t.Fatalf("expected only vps_hello.txt after file rollback, got %+v (err=%v)", diffAfter.GetFiles(), err)
 	}
 
+	// Verify BeforeRunOrdinal=1 ForkSession on remote VPS produces a clean 0-turn baseline fork!
+	forkBefore1, err := sc.ForkSession(ctx, &sessionv1.ForkSessionRequest{
+		SourceSessionId:  vpsSessionID,
+		BeforeRunOrdinal: 1,
+	})
+	if err != nil || forkBefore1.GetSession().GetProgress().GetTurnCount() != 0 {
+		t.Fatalf("expected 0-turn baseline fork on remote VPS, got %+v (err=%v)", forkBefore1.GetSession(), err)
+	}
+
 	// 3. Pair External CLI Client with Grant Ceiling `AUTO_EDITS` and verify cryptographic enforcement + cross-actor continuity!
 	botHome := filepath.Join(tmp, "bot-cli")
 	botEnv := []string{"HERMESH_HOME=" + botHome, "HERMESH_LINK=off"}

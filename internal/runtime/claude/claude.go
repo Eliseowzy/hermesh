@@ -48,6 +48,7 @@ func (d *Driver) Capabilities(_ string) *sessionv1.ProviderCapabilities {
 		LiveUserInput:         true,
 		NativeResume:          true,
 		NativeFork:            true,
+		ConversationRollback:  true,
 		SupportsImages:        true,
 		SupportsFiles:         true,
 		ReportsContextWindow:  true,
@@ -366,6 +367,12 @@ func BuildArgs(spec runtime.StartSpec) []string {
 	}
 	if spec.ResumeCursor != "" {
 		args = append(args, "--resume", spec.ResumeCursor)
+		if spec.ResumeAtItemID != "" {
+			args = append(args, "--resume-session-at", spec.ResumeAtItemID)
+		}
+		if spec.ForkOnResume {
+			args = append(args, "--fork-session")
+		}
 	}
 	if spec.Selection != nil {
 		if m := strings.TrimSpace(spec.Selection.Model); m != "" && m != "default" {
@@ -412,6 +419,7 @@ func (d *Driver) StartSession(ctx context.Context, spec runtime.StartSpec) (runt
 		skipToolResult:  map[string]bool{},
 		asyncToolInputs: map[string]claudeAsyncInput{},
 		bgTasks:         map[string]*claudeBgTask{},
+		pendingControl:  map[string]chan controlReply{},
 		sessionCtx:      sessCtx,
 		sessionCancel:   sessCancel,
 		turnCtx:         sessCtx,
@@ -468,6 +476,13 @@ type claudeTodoTask struct {
 	status     string
 }
 
+type controlReply struct {
+	Subtype   string          `json:"subtype"`
+	RequestID string          `json:"request_id"`
+	Error     string          `json:"error"`
+	Response  json.RawMessage `json:"response"`
+}
+
 type session struct {
 	proc      *runtime.Proc
 	spec      runtime.StartSpec
@@ -500,6 +515,7 @@ type session struct {
 	pendingTodoOrder   []string
 	lastTodoSig        string
 	pendingWakeup      bool
+	pendingControl     map[string]chan controlReply
 }
 
 func (s *session) hasRunningAwaitedBgLocked() bool {
@@ -665,6 +681,58 @@ func (s *session) Interrupt(context.Context) error {
 	})
 }
 
+func (s *session) RewindConversation(ctx context.Context, targetUserItemID, lastSeenUserItemID string) (bool, error) {
+	if !s.Alive() || strings.TrimSpace(targetUserItemID) == "" {
+		return false, nil
+	}
+	id := fmt.Sprintf("hermesh-rewind-%d", s.reqSeq.Add(1))
+	ch := make(chan controlReply, 1)
+	s.mu.Lock()
+	s.pendingControl[id] = ch
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		delete(s.pendingControl, id)
+		s.mu.Unlock()
+	}()
+	req := map[string]any{
+		"subtype":             "rewind_conversation",
+		"target_message_uuid": targetUserItemID,
+	}
+	if lastSeenUserItemID != "" {
+		req["last_seen_user_message_uuid"] = lastSeenUserItemID
+	}
+	if err := s.writeJSON(map[string]any{
+		"type":       "control_request",
+		"request_id": id,
+		"request":    req,
+	}); err != nil {
+		return false, err
+	}
+	rctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	select {
+	case rep := <-ch:
+		if rep.Subtype != "success" {
+			if rep.Error != "" {
+				return false, errors.New(rep.Error)
+			}
+			return false, nil
+		}
+		var rr struct {
+			Rewound bool `json:"rewound"`
+		}
+		if len(rep.Response) > 0 && json.Unmarshal(rep.Response, &rr) == nil {
+			return rr.Rewound, nil
+		}
+		return false, nil
+	case <-rctx.Done():
+		return false, rctx.Err()
+	case <-s.proc.Done():
+		return false, runtime.ErrSessionClosed
+	}
+}
+
 func (s *session) StopBackgroundTask(ctx context.Context, taskID string) error {
 	taskID = strings.TrimSpace(taskID)
 	s.mu.Lock()
@@ -826,8 +894,10 @@ type wireLine struct {
 		Status string `json:"status"`
 	} `json:"statuses"`
 	Message        json.RawMessage `json:"message"`
+	UUID           string          `json:"uuid"`
 	RequestID      string          `json:"request_id"`
 	Request        json.RawMessage `json:"request"`
+	Response       json.RawMessage `json:"response"`
 	Result         string          `json:"result"`
 	IsError        bool            `json:"is_error"`
 	IsReplay       bool            `json:"isReplay"`
@@ -944,6 +1014,9 @@ func (s *session) readLoop() {
 		case "assistant":
 			if l.ParentToolID != "" {
 				return
+			}
+			if l.UUID != "" {
+				s.emit(runtime.Event{Kind: runtime.EventTurnAnchor, NativeLastItemID: l.UUID})
 			}
 			s.mu.Lock()
 			s.pendingWakeup = false
@@ -1079,10 +1152,20 @@ func (s *session) readLoop() {
 				s.seen++
 				s.mu.Unlock()
 				heldResult = nil
+				if l.UUID != "" {
+					s.emit(runtime.Event{
+						Kind:             runtime.EventTurnAnchor,
+						NativeUserItemID: l.UUID,
+						NativeLastItemID: l.UUID,
+					})
+				}
 				return
 			}
 			if l.ParentToolID != "" {
 				return
+			}
+			if l.UUID != "" {
+				s.emit(runtime.Event{Kind: runtime.EventTurnAnchor, NativeLastItemID: l.UUID})
 			}
 			var m struct {
 				Content []struct {
@@ -1204,6 +1287,20 @@ func (s *session) readLoop() {
 
 		case "control_request":
 			go s.handleControlRequest(l.RequestID, l.Request)
+
+		case "control_response":
+			var rep controlReply
+			if len(l.Response) > 0 && json.Unmarshal(l.Response, &rep) == nil && rep.RequestID != "" {
+				s.mu.Lock()
+				ch := s.pendingControl[rep.RequestID]
+				s.mu.Unlock()
+				if ch != nil {
+					select {
+					case ch <- rep:
+					default:
+					}
+				}
+			}
 		}
 	})
 }

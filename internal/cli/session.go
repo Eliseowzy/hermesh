@@ -2168,18 +2168,41 @@ func (a *app) checkpointsCmd() *cobra.Command {
 }
 
 func (a *app) rollbackCmd() *cobra.Command {
-	var socket string
-	var restoreFiles bool
+	var socket, modeFlag string
+	var restoreFiles, interruptActive bool
+	var beforeTurn uint32
 	cmd := &cobra.Command{
-		Use:   "rollback <session id> <checkpoint id>",
-		Short: "Roll back a session's workspace to an earlier checkpoint",
-		Args:  cobra.ExactArgs(2),
+		Use:   "rollback <session id> [checkpoint id]",
+		Short: "Roll back a session's conversation and/or workspace to an earlier turn or checkpoint",
+		Args:  cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			var ckptID string
+			if len(args) > 1 {
+				ckptID = args[1]
+			}
+			if ckptID == "" && beforeTurn == 0 {
+				return fail(exitUsage, "give a <checkpoint id> or --before-turn <ordinal>")
+			}
+			var mode sessionv1.RewindMode
+			switch strings.ToLower(strings.TrimSpace(modeFlag)) {
+			case "":
+			case "both", "conversation_and_code", "code_and_conversation":
+				mode = sessionv1.RewindMode_REWIND_MODE_CONVERSATION_AND_CODE
+			case "conversation", "conversation_only":
+				mode = sessionv1.RewindMode_REWIND_MODE_CONVERSATION_ONLY
+			case "code", "code_only":
+				mode = sessionv1.RewindMode_REWIND_MODE_CODE_ONLY
+			default:
+				return fail(exitUsage, "--mode must be both, conversation, or code; got %q", modeFlag)
+			}
 			return a.withSessionClient(cmd.Context(), socket, args[0], func(sc sessionv1connect.SessionServiceClient, machineName string) error {
 				res, err := sc.RollbackCheckpoint(cmd.Context(), &sessionv1.RollbackCheckpointRequest{
-					SessionId:    args[0],
-					CheckpointId: args[1],
-					RestoreFiles: restoreFiles,
+					SessionId:        args[0],
+					CheckpointId:     ckptID,
+					RestoreFiles:     restoreFiles,
+					BeforeRunOrdinal: beforeTurn,
+					Mode:             mode,
+					InterruptActive:  interruptActive,
 				})
 				if err != nil {
 					return err
@@ -2189,13 +2212,16 @@ func (a *app) rollbackCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&restoreFiles, "restore-files", true, "restore workspace files to checkpoint tree")
+	cmd.Flags().Uint32Var(&beforeTurn, "before-turn", 0, "rewind before this 1-based user turn ordinal")
+	cmd.Flags().StringVar(&modeFlag, "mode", "", "rewind mode: both, conversation, or code")
+	cmd.Flags().BoolVar(&interruptActive, "interrupt", false, "interrupt active run before rewinding")
 	cmd.Flags().StringVar(&socket, "socket", "", "local owner API socket")
 	return cmd
 }
 
 func (a *app) forkCmd() *cobra.Command {
 	var socket, title, locale, agent, model, effort string
-	var upToTurn uint32
+	var upToTurn, beforeTurn uint32
 	cmd := &cobra.Command{
 		Use:   "fork <session id>",
 		Short: "Fork a session (and its Git checkpoint tree) into a new independent session",
@@ -2206,10 +2232,11 @@ func (a *app) forkCmd() *cobra.Command {
 				effLocale = runtime.DefaultLocaleFromEnv()
 			}
 			req := &sessionv1.ForkSessionRequest{
-				SourceSessionId: args[0],
-				UpToRunOrdinal:  upToTurn,
-				Title:           title,
-				Locale:          effLocale,
+				SourceSessionId:  args[0],
+				UpToRunOrdinal:   upToTurn,
+				BeforeRunOrdinal: beforeTurn,
+				Title:            title,
+				Locale:           effLocale,
 			}
 			if agent != "" || model != "" || effort != "" {
 				req.ModelSelection = buildModelSelection(agent, model, effort, nil)
@@ -2224,6 +2251,7 @@ func (a *app) forkCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().Uint32Var(&upToTurn, "turn", 0, "fork up to this run ordinal (0: latest)")
+	cmd.Flags().Uint32Var(&beforeTurn, "before-turn", 0, "fork before this 1-based user turn ordinal (1: empty baseline)")
 	cmd.Flags().StringVar(&title, "title", "", "title for forked session")
 	cmd.Flags().StringVar(&locale, "locale", "", "BCP 47 language tag for forked session title (e.g. zh-CN, en)")
 	cmd.Flags().StringVar(&agent, "agent", "", "provider instance id")

@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { AddDeviceSheet, AddMachineSheet, AddProjectSheet } from "./sheets/Add";
 import { ConfirmSheet } from "./sheets/Confirm";
+import { RewindSheet } from "./sheets/Rewind";
 import { NeedSignInSheet } from "./sheets/NeedSignIn";
 import { SignInFlow } from "./firstrun/SignInFlow";
 import { EraseSheet } from "./sheets/Erase";
@@ -19,7 +20,7 @@ import "./sheets/sheets.css";
 // pairing approval, scope, an agent's wake, confirm, erase everything, turning Her off. One at a time, in st.sheet (the app
 // menu's commands open them through commands.ts).
 
-const widths: Record<Sheet["kind"], number> = { newGrant: 620, addMachine: 560, addProject: 540, addDevice: 520, enterCode: 420, pairing: 500, scope: 560, wake: 480, confirm: 440, installProvider: 440, erase: 520, herOff: 460, needSignIn: 300, signIn: 480 };
+const widths: Record<Sheet["kind"], number> = { newGrant: 620, addMachine: 560, addProject: 540, addDevice: 520, enterCode: 420, pairing: 500, scope: 560, wake: 480, confirm: 440, rewind: 480, installProvider: 440, erase: 520, herOff: 460, needSignIn: 300, signIn: 480 };
 
 /** Whether this computer belongs to an owner and is signed in. */
 export function signedIn(st: Store): boolean {
@@ -79,6 +80,8 @@ function Body({ sheet }: { sheet: Sheet }) {
       return <WakeSheet sheet={sheet} />;
     case "confirm":
       return <ConfirmSheet sheet={sheet} />;
+    case "rewind":
+      return <RewindSheet sheet={sheet} />;
     case "installProvider":
       return <InstallProviderSheet machineId={sheet.machineId} agent={sheet.agent} />;
     case "erase":

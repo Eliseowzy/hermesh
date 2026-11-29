@@ -3,7 +3,7 @@ import { clone } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { ConnectError } from "@connectrpc/connect";
 import type { Client, Device, GetStatusResponse, Machine, PairingDetails, Project, Unreachable, Wake } from "@hermesh/proto/local";
-import { SessionSchema, SessionStatus, type Session } from "@hermesh/proto/session";
+import { RewindMode, SessionSchema, SessionStatus, type AttachmentRef, type Session } from "@hermesh/proto/session";
 import {
   parseSessionReadState,
   reconcileSessionReadState,
@@ -47,6 +47,14 @@ export type Selection =
 
 export type ProgressTaskRef = { agent: string; fromHer?: boolean };
 
+export type RewindTurnChoice = {
+  turn: number;
+  text: string;
+  attachments: AttachmentRef[];
+  checkpointId?: string;
+  hasGitCheckpoint: boolean;
+};
+
 export type Sheet =
   | { kind: "newGrant" }
   | { kind: "addMachine" }
@@ -57,6 +65,21 @@ export type Sheet =
   | { kind: "scope"; clientId: string; renew: boolean }
   | { kind: "wake"; clientId: string; agent: string; wake?: Wake; code?: string; name?: string }
   | { kind: "confirm"; title: string; message: string; button: string; run: (eraseHer: boolean) => Promise<unknown>; done?: string; herData?: { name: string; offline: boolean }; safe?: boolean }
+  | {
+      kind: "rewind";
+      sessionId: string;
+      machineId?: string;
+      turn: number;
+      turns?: RewindTurnChoice[];
+      promptText: string;
+      attachments: AttachmentRef[];
+      checkpointId?: string;
+      hasGitCheckpoint: boolean;
+      activeBgCount: number;
+      running: boolean;
+      hasDraft: boolean;
+      onDone?: (mode: RewindMode, chosen: { turn: number; text: string; attachments: AttachmentRef[] }) => void;
+    }
   | { kind: "installProvider"; machineId: string; agent: string }
   | { kind: "erase" }
   | { kind: "herOff"; machineId: string; machineName: string }

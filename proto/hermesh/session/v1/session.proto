@@ -532,6 +532,9 @@ message ProviderSession {
   bool process_alive = 8;
   google.protobuf.Timestamp created_at = 9;
   google.protobuf.Timestamp updated_at = 10;
+  string resume_at_item_id = 11;
+  bool fork_on_resume = 12;
+  string post_rewind_notice = 13;
 }
 
 enum DispatchIntent {
@@ -589,6 +592,8 @@ message Run {
   google.protobuf.Timestamp started_at = 23;
   google.protobuf.Timestamp completed_at = 24;
   string wake_reason = 25;
+  string native_user_item_id = 26;
+  string native_last_item_id = 27;
 }
 
 enum RuntimeRequestKind {
@@ -1175,12 +1180,22 @@ message ListCheckpointsResponse {
   repeated Checkpoint checkpoints = 1;
 }
 
+enum RewindMode {
+  REWIND_MODE_UNSPECIFIED = 0;
+  REWIND_MODE_CONVERSATION_AND_CODE = 1;
+  REWIND_MODE_CONVERSATION_ONLY = 2;
+  REWIND_MODE_CODE_ONLY = 3;
+}
+
 message RollbackCheckpointRequest {
   string command_id = 1;
   string machine_id = 2;
   string session_id = 3;
   string checkpoint_id = 4;
   bool restore_files = 5;
+  uint32 before_run_ordinal = 6;
+  RewindMode mode = 7;
+  bool interrupt_active = 8;
 }
 
 message RollbackCheckpointResponse {
@@ -1216,6 +1231,7 @@ message ForkSessionRequest {
   WorkspaceStrategy workspace = 6;
   ModelSelection model_selection = 7;
   string locale = 8;
+  uint32 before_run_ordinal = 9;
 }
 
 message ForkSessionResponse {

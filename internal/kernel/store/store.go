@@ -1950,6 +1950,14 @@ func (s *Store) Checkpoints(sessionID string) ([]*sessionv1.Checkpoint, error) {
 	return out, rows.Err()
 }
 
+func (tx *Tx) DeleteCheckpointsAfterOrdinal(sessionID string, maxOrdinal uint32) error {
+	_, err := tx.tx.Exec(
+		`DELETE FROM checkpoints WHERE session_id = ? AND run_ordinal > ?`,
+		sessionID, maxOrdinal,
+	)
+	return err
+}
+
 func (tx *Tx) AddAllowRule(sessionID, ruleKey string) error {
 	if ruleKey == "" {
 		return nil

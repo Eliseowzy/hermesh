@@ -387,9 +387,16 @@ func (d *Driver) StartSession(ctx context.Context, spec runtime.StartSpec) (runt
 
 	method := "thread/start"
 	if spec.ResumeCursor != "" {
-		method = "thread/resume"
 		params["threadId"] = spec.ResumeCursor
 		_, _ = s.call(startCtx, "thread/unarchive", map[string]any{"threadId": spec.ResumeCursor})
+		if spec.ForkOnResume {
+			method = "thread/fork"
+			if spec.ResumeAtItemID != "" {
+				params["lastTurnId"] = spec.ResumeAtItemID
+			}
+		} else {
+			method = "thread/resume"
+		}
 	}
 	forked := false
 	raw, err := s.call(startCtx, method, params)
@@ -741,6 +748,11 @@ func (s *session) StartTurn(ctx context.Context, in runtime.TurnInput) error {
 			s.turnID = tr.Turn.ID
 		}
 		s.mu.Unlock()
+		s.emit(runtime.Event{
+			Kind:             runtime.EventTurnAnchor,
+			NativeUserItemID: tr.Turn.ID,
+			NativeLastItemID: tr.Turn.ID,
+		})
 	}
 	return nil
 }
@@ -786,6 +798,22 @@ func (s *session) Interrupt(ctx context.Context) error {
 	defer cancel()
 	_, err := s.call(cctx, "turn/interrupt", map[string]any{"threadId": s.codexThreadID, "turnId": tid})
 	return err
+}
+
+func (s *session) RewindConversation(ctx context.Context, targetUserItemID, _ string) (bool, error) {
+	if !s.Alive() || s.codexThreadID == "" || strings.TrimSpace(targetUserItemID) == "" {
+		return false, nil
+	}
+	cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	_, err := s.call(cctx, "thread/revert", map[string]any{
+		"threadId":     s.codexThreadID,
+		"beforeTurnId": targetUserItemID,
+	})
+	if err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 func (s *session) syncResumedBackgroundTerminals(ctx context.Context) {

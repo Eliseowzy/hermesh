@@ -209,5 +209,28 @@ describe("unified session domain helpers & event reducer", () => {
     );
     expect(activeBackgroundTasksOf(withBg).map((t) => t.taskId)).toEqual(["bg_cmd", "bg_daemon"]);
     expect(backgroundTasksOf(withBg).map((t) => t.taskId)).toEqual(["bg_cmd", "bg_daemon"]);
+
+    // Scratch / non-Git rollback event with synthetic empty checkpointId prunes runs without polluting checkpoints[].
+    const nonGitRolledBack = applySessionEvent(
+      create(SessionProjectionSchema, {
+        session: create(SessionSchema, { sessionId: "s_scratch", status: SessionStatus.IDLE }),
+        runs: [
+          create(RunSchema, { runId: "r1", ordinal: 1, status: RunStatus.COMPLETED }),
+          create(RunSchema, { runId: "r2", ordinal: 2, status: RunStatus.COMPLETED }),
+        ],
+        items: [
+          create(TurnItemSchema, { itemId: "u1", runId: "r1", seq: 1n, kind: TurnItemKind.USER_MESSAGE, text: "one" }),
+          create(TurnItemSchema, { itemId: "u2", runId: "r2", seq: 2n, kind: TurnItemKind.USER_MESSAGE, text: "two" }),
+        ],
+      }),
+      create(SessionEventSchema, {
+        sessionId: "s_scratch",
+        seq: 3n,
+        type: "session.rolled_back",
+        checkpoint: create(CheckpointSchema, { checkpointId: "", runOrdinal: 1 }),
+      }),
+    );
+    expect(nonGitRolledBack.items.map((i) => i.itemId)).toEqual(["u1"]);
+    expect(nonGitRolledBack.checkpoints).toHaveLength(0);
   });
 });

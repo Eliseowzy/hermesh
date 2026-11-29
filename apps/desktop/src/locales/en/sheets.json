@@ -312,5 +312,30 @@
     "starring": "Starring…",
     "thanksTitle": "Starred — thank you!",
     "thanksBody": "Your support helps Hermesh grow."
+  },
+  "rewind": {
+    "title": "Rewind to here?",
+    "slashDesc": "Rewind conversation and/or code to an earlier message",
+    "pickTurn": "Choose a message to rewind to",
+    "restoreLabel": "What to restore",
+    "checkingDiff": "Checking workspace file changes…",
+    "diffUnavailable": "Workspace file changes since this message:",
+    "filesChanged_one": "{{count}} file changed since before this message",
+    "filesChanged_other": "{{count}} files changed since before this message",
+    "noCodeChanges": "No workspace files changed after this point. Messages from here onward will be rewound and this prompt will return to the composer.",
+    "noGitSub": "This folder has no Git checkpoints. Messages from here onward will be rewound and this prompt will return to the composer.",
+    "modeBoth": "Code and conversation",
+    "modeBothDesc": "Restore workspace files to before this message, rewind later turns, and place this message back in the composer.",
+    "modeConversation": "Conversation only",
+    "modeConversationDesc": "Keep current workspace files untouched, rewind later turns, and place this message back in the composer.",
+    "modeCode": "Code only",
+    "modeCodeDesc": "Restore workspace files to before this message while keeping the conversation history.",
+    "interruptNote": "The active turn will be interrupted first.",
+    "bgNote": "Running background tasks in this session will stop.",
+    "draftNote": "Your unsent draft in the composer will be replaced by this message.",
+    "button": "Rewind",
+    "buttonCodeOnly": "Restore Code",
+    "done": "Rewound conversation",
+    "doneCodeOnly": "Restored workspace files"
   }
 }

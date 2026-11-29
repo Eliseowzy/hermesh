@@ -26,6 +26,10 @@
     "sentByAt": "Sent by {{name}} ·",
     "turnFailed": "Turn {{turn}} failed: {{title}}",
     "copy": "Copy",
+    "rewindHere": "Rewind to here",
+    "rewindHereMenu": "Rewind to here…",
+    "forkHereMenu": "Fork from here",
+    "messageActions": "Message actions",
     "toolInput": "Input",
     "toolOutput": "Output",
     "inProgress": "In progress",
@@ -67,7 +71,8 @@
   },
   "actions": {
     "interrupted": "Interrupted “{{title}}”",
-    "copiedId": "Copied task ID"
+    "copiedId": "Copied task ID",
+    "forked": "Forked into a new session"
   },
   "question": {
     "label": "Question",

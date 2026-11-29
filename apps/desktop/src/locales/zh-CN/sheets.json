@@ -309,5 +309,29 @@
     "starring": "正在点亮…",
     "thanksTitle": "已点亮 Star，感谢支持！",
     "thanksBody": "你的支持会让 Hermesh 走得更远。"
+  },
+  "rewind": {
+    "title": "从此处重新开始？",
+    "slashDesc": "将对话或代码回退到之前的某条消息",
+    "pickTurn": "选择要回退到的消息",
+    "restoreLabel": "选择回退范围",
+    "checkingDiff": "正在检查工作区文件改动…",
+    "diffUnavailable": "此消息之后的工作区改动：",
+    "filesChanged_other": "此消息之前至今共有 {{count}} 个文件发生改动",
+    "noCodeChanges": "此消息之后工作区文件没有变化。从此处起的对话将被回退，该消息会回填到底部输入框供编辑重发。",
+    "noGitSub": "当前目录没有 Git 检查点。从此处起的对话将被回退，该消息会回填到底部输入框供编辑重发。",
+    "modeBoth": "代码和对话",
+    "modeBothDesc": "将工作区文件还原到此消息之前的状态，回退后续对话，并将该消息回填到底部输入框。",
+    "modeConversation": "仅回退对话",
+    "modeConversationDesc": "保留当前工作区文件不变，仅回退后续对话，并将该消息回填到底部输入框。",
+    "modeCode": "仅还原代码",
+    "modeCodeDesc": "将工作区文件还原到此消息之前的状态，同时完整保留对话记录。",
+    "interruptNote": "当前正在运行的轮次会先被打断。",
+    "bgNote": "当前会话中正在运行的后台任务将会停止。",
+    "draftNote": "底部输入框中尚未发送的草稿将被该消息替换。",
+    "button": "重新开始",
+    "buttonCodeOnly": "还原代码",
+    "done": "已回退到此消息处",
+    "doneCodeOnly": "已还原工作区代码"
   }
 }

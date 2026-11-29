@@ -105,7 +105,10 @@ func DecideTransition(in TransitionInput) TransitionPlan {
 		}
 	}
 
-	if in.LiveLease != nil && in.LiveLease.Session != nil && in.LiveLease.Session.Alive() {
+	canNativeResume := (caps.NativeResume || (in.CurrentBinding.ForkOnResume && caps.NativeFork)) && in.CurrentBinding.ResumeCursor != ""
+	needsColdTruncate := in.CurrentBinding.ResumeAtItemId != "" || in.CurrentBinding.ForkOnResume
+
+	if !needsColdTruncate && in.LiveLease != nil && in.LiveLease.Session != nil && in.LiveLease.Session.Alive() {
 		prevSel := in.LiveLease.Selection
 		modelChanged := prevSel != nil && prevSel.Model != in.NextSelection.GetModel()
 		optsChanged := prevSel != nil && !OptionsEqual(prevSel.Options, in.NextSelection.GetOptions())
@@ -126,7 +129,7 @@ func DecideTransition(in TransitionInput) TransitionPlan {
 				ModeChanged:    modeChanged,
 			}
 		}
-		if caps.NativeResume && in.CurrentBinding.ResumeCursor != "" {
+		if canNativeResume {
 			return TransitionPlan{
 				Action:         TransitionSpawnAndResume,
 				ModelChanged:   modelChanged,
@@ -143,7 +146,7 @@ func DecideTransition(in TransitionInput) TransitionPlan {
 		}
 	}
 
-	if caps.NativeResume && in.CurrentBinding.ResumeCursor != "" {
+	if canNativeResume {
 		return TransitionPlan{Action: TransitionSpawnAndResume}
 	}
 	return TransitionPlan{

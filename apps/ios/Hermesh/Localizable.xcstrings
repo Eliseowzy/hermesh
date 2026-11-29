@@ -21295,6 +21295,196 @@
     },
     "−%lld": {
       "shouldTranslate": false
+    },
+    "Choose Message": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择消息"
+          }
+        }
+      }
+    },
+    "Code Only": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅还原代码"
+          }
+        }
+      }
+    },
+    "Code and Conversation": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "代码和对话"
+          }
+        }
+      }
+    },
+    "Conversation Only": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅回退对话"
+          }
+        }
+      }
+    },
+    "Fork Session": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分叉当前会话"
+          }
+        }
+      }
+    },
+    "Fork from Here": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从此处分叉"
+          }
+        }
+      }
+    },
+    "Keep current workspace files untouched and rewind later turns.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留当前工作区文件不变，仅回退后续对话。"
+          }
+        }
+      }
+    },
+    "No workspace files changed after this point. Messages from here onward will be rewound and this prompt will return to the composer.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此消息之后工作区文件没有变化。从此处起的对话将被回退，该消息会回填到底部输入框。"
+          }
+        }
+      }
+    },
+    "Restore Code": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还原代码"
+          }
+        }
+      }
+    },
+    "Restore workspace files to before this message and rewind later turns.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将工作区文件还原到此消息之前的状态，并回退后续对话。"
+          }
+        }
+      }
+    },
+    "Restore workspace files to before this message while keeping the conversation.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将工作区文件还原到此消息之前的状态，同时完整保留对话记录。"
+          }
+        }
+      }
+    },
+    "Rewind": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新开始"
+          }
+        }
+      }
+    },
+    "Rewind to Here?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从此处重新开始？"
+          }
+        }
+      }
+    },
+    "Rewind to Here…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从此处重新开始…"
+          }
+        }
+      }
+    },
+    "Running background tasks in this session will stop.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前会话中正在运行的后台任务将会停止。"
+          }
+        }
+      }
+    },
+    "Selected Message": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所选消息"
+          }
+        }
+      }
+    },
+    "The active turn will be interrupted first.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前正在运行的轮次会先被打断。"
+          }
+        }
+      }
+    },
+    "This folder has no Git checkpoints. Messages from here onward will be rewound and this prompt will return to the composer.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前目录没有 Git 检查点。从此处起的对话将被回退，该消息会回填到底部输入框。"
+          }
+        }
+      }
+    },
+    "Your unsent draft in the composer will be replaced by this message.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "底部输入框中尚未发送的草稿将被该消息替换。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

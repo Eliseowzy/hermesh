@@ -342,11 +342,17 @@ test("the workspace step is a row of its own", () => {
           text: "",
           attachments: [{ blobSha256: "a".repeat(64), name: "shot.png", mimeType: "image/png", sizeBytes: 512n }],
         }),
+        item(2, "r1", TurnItemKind.USER_MESSAGE, {
+          text: "mid-turn steer",
+          status: "steered",
+        }),
       ],
     }),
   );
-  const user = rows.find((r) => r.kind === "user");
-  expect(user?.kind === "user" ? user.attachments?.map((a) => a.name) : []).toEqual(["shot.png"]);
+  const users = rows.filter((r) => r.kind === "user");
+  expect(users[0]?.kind === "user" ? users[0].attachments?.map((a) => a.name) : []).toEqual(["shot.png"]);
+  expect(users[0]?.kind === "user" ? { runId: users[0].runId, turn: users[0].turn } : {}).toEqual({ runId: "r1", turn: 1 });
+  expect(users[1]?.kind === "user" ? users[1].turn : undefined).toBeUndefined();
 });
 
 test("activeTodoSteps and sessionFocusText track live turns, background continuations, and auto-collapse", () => {

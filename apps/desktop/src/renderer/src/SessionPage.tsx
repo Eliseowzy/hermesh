@@ -12,6 +12,7 @@ import {
   InteractionMode,
   ModelSelectionSchema,
   QueueOperation,
+  RewindMode,
   RunStatus,
   SessionProjectionSchema,
   SessionSchema,
@@ -76,7 +77,7 @@ import { keys, ownKeys } from "./platform";
 import { openRemoteDesktop } from "./screen/ScreenPanel";
 import { canShowRemoteDesktopInMenu } from "./screenModel";
 import { TitleInput, archive, archiveMenuLabel, canArchive, confirmDelete, grantLabel, togglePin, unarchive } from "./Sidebar";
-import { errorText, useNow, useStore } from "./store";
+import { errorText, useNow, useStore, type RewindTurnChoice } from "./store";
 import { Background, BackgroundLine } from "./session/Background";
 import { ChatFrame, Failed, PromptNote, Row, Stale, Unread, UserBubble, rowHeights, rowsOf, type ChatRow } from "./session/Chat";
 import { keepAttachmentBlob } from "./session/attachments";
@@ -85,10 +86,12 @@ import {
   addDraftAttachment,
   clearDraft,
   forgetSessionDraft,
+  isDraftEmpty,
   moveDraft,
   readDraft,
   removeDraftAttachment,
   restoreDraft,
+  saveDraft,
   sessionDraftKey,
   setDraftText,
   subscribeDrafts,
@@ -593,6 +596,13 @@ export function SessionPage() {
     const text = prompt.trim();
     if (!text && attachments.length === 0) return;
     if (activeSessionId) {
+      if (text === "/rewind" && attachments.length === 0 && canRewindOrFork && rewindTurnChoices.length > 0) {
+        clearDraft(sessionDraftKey(activeSessionId));
+        setSlashOpenKey(null);
+        const latest = rewindTurnChoices[0]!;
+        openRewindSheet(latest.turn, latest.text, latest.attachments, rewindTurnChoices);
+        return;
+      }
       const targetSessionId = activeSessionId;
       const targetKey = sessionDraftKey(targetSessionId);
       const sent = attachments;
@@ -765,32 +775,6 @@ export function SessionPage() {
       }
     }
   };
-
-  const slashSuggestions = useMemo(() => {
-    if (!slashOpen) return [];
-    const q = prompt.startsWith("/") ? prompt.slice(1).toLowerCase() : "";
-    const cmds = (activeInst?.slashCommands ?? []).map((c) => ({ label: c.name, desc: c.description }));
-    const skills = (activeInst?.skills ?? []).map((s) => ({ label: `/${s.name}`, desc: s.description || s.path }));
-    return [...cmds, ...skills].filter((x) => x.label.toLowerCase().includes(q));
-  }, [slashOpen, prompt, activeInst]);
-
-  const slashRow = slashSuggestions.length > 0 && (
-    <div className="th-slash">
-      {slashSuggestions.slice(0, 6).map((x) => (
-        <button
-          key={x.label}
-          type="button"
-          className="btn"
-          onClick={() => {
-            setDraftText(draftKey, x.label + " ");
-            setSlashOpenKey(null);
-          }}
-        >
-          {x.label}
-        </button>
-      ))}
-    </div>
-  );
 
   // What runs where and with what (Composer.tsx): the model and how hard it thinks in the box; a new session's
   // working copy and branch over it (for a repository).
@@ -1126,6 +1110,165 @@ export function SessionPage() {
     });
   };
   const archived = currentSession?.status === SessionStatus.ARCHIVED;
+  const isHerSession =
+    currentSession?.agent === HER || currentSession?.modelSelection?.instanceId === HER;
+  const canRewindOrFork = Boolean(
+    activeSessionId &&
+      currentSession &&
+      !isHerSession &&
+      !archived &&
+      !currentSession.offlineQueued &&
+      machineOnline,
+  );
+  const checkpointBeforeTurn = useCallback(
+    (turn: number) => {
+      const maxOrd = Math.max(0, turn - 1);
+      let best = undefined as NonNullable<SessionProjection["checkpoints"]>[number] | undefined;
+      for (const cp of activeProjection?.checkpoints ?? []) {
+        if (cp.runOrdinal <= maxOrd && (!best || cp.runOrdinal >= best.runOrdinal)) {
+          best = cp;
+        }
+      }
+      return best;
+    },
+    [activeProjection?.checkpoints],
+  );
+  const rewindTurnChoices = useMemo<RewindTurnChoice[]>(() => {
+    const list: RewindTurnChoice[] = [];
+    for (const s of steps) {
+      if (s.kind === "user" && s.turn && s.turn > 0) {
+        const cp = checkpointBeforeTurn(s.turn);
+        list.push({
+          turn: s.turn,
+          text: s.text,
+          attachments: s.attachments ?? [],
+          checkpointId: cp?.checkpointId,
+          hasGitCheckpoint: Boolean(cp),
+        });
+      }
+    }
+    list.reverse();
+    return list;
+  }, [steps, checkpointBeforeTurn]);
+
+  const openRewindSheet = useCallback(
+    (turn: number, text: string, atts: AttachmentRef[], turns?: RewindTurnChoice[]) => {
+      if (!activeSessionId || !currentSession) return;
+      const sid = activeSessionId;
+      const cp = checkpointBeforeTurn(turn);
+      st.set({
+        sheet: {
+          kind: "rewind",
+          sessionId: sid,
+          machineId: currentSession.machineId,
+          turn,
+          turns,
+          promptText: text,
+          attachments: atts,
+          checkpointId: cp?.checkpointId,
+          hasGitCheckpoint: Boolean(cp),
+          activeBgCount: activeBgTasks.length,
+          running,
+          hasDraft: !isDraftEmpty(readDraft(sessionDraftKey(sid))),
+          onDone: (mode, chosen) => {
+            sessionApi
+              .getSession({ sessionId: sid })
+              .then((res) => {
+                if (res.projection) {
+                  rememberProjection(sid, res.projection);
+                  setProjection((cur) => (cur?.session?.sessionId === sid ? res.projection! : cur));
+                }
+              })
+              .catch(() => {});
+            if (mode !== RewindMode.CODE_ONLY) {
+              saveDraft(sessionDraftKey(sid), { text: chosen.text, attachments: chosen.attachments });
+              requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>("textarea.cmp-in")?.focus());
+            }
+          },
+        },
+      });
+    },
+    [activeSessionId, currentSession, checkpointBeforeTurn, activeBgTasks.length, running, st],
+  );
+
+  const handleRewindTurn = useCallback(
+    (turn: number, text: string, atts: AttachmentRef[]) => openRewindSheet(turn, text, atts),
+    [openRewindSheet],
+  );
+
+  const handleForkTurn = useCallback(
+    (turn: number, text: string, atts: AttachmentRef[]) => {
+      if (!activeSessionId) return;
+      const sid = activeSessionId;
+      void st.run(async () => {
+        const res = await sessionApi.forkSession({
+          commandId: crypto.randomUUID(),
+          sourceSessionId: sid,
+          beforeRunOrdinal: turn,
+          locale: language(),
+        });
+        if (res.session) {
+          saveDraft(sessionDraftKey(res.session.sessionId), { text, attachments: atts });
+          st.select(res.session.sessionId);
+          requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>("textarea.cmp-in")?.focus());
+        }
+      }, ts("actions.forked"));
+    },
+    [activeSessionId, st, ts],
+  );
+
+  const handleForkSession = useCallback(() => {
+    if (!activeSessionId) return;
+    const sid = activeSessionId;
+    void st.run(async () => {
+      const res = await sessionApi.forkSession({
+        commandId: crypto.randomUUID(),
+        sourceSessionId: sid,
+        locale: language(),
+      });
+      if (res.session) {
+        st.select(res.session.sessionId);
+        requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>("textarea.cmp-in")?.focus());
+      }
+    }, ts("actions.forked"));
+  }, [activeSessionId, st, ts]);
+
+  const slashSuggestions = useMemo(() => {
+    if (!slashOpen) return [];
+    const q = prompt.startsWith("/") ? prompt.slice(1).toLowerCase() : "";
+    const builtins =
+      canRewindOrFork && rewindTurnChoices.length > 0
+        ? [{ label: "/rewind", desc: t("rewind.slashDesc", { ns: "sheets" }), builtin: "rewind" as const }]
+        : [];
+    const cmds = (activeInst?.slashCommands ?? []).map((c) => ({ label: c.name, desc: c.description, builtin: undefined }));
+    const skills = (activeInst?.skills ?? []).map((s) => ({ label: `/${s.name}`, desc: s.description || s.path, builtin: undefined }));
+    return [...builtins, ...cmds, ...skills].filter((x) => x.label.toLowerCase().includes(q));
+  }, [slashOpen, prompt, activeInst, canRewindOrFork, rewindTurnChoices.length, t]);
+
+  const slashRow = slashSuggestions.length > 0 && (
+    <div className="th-slash">
+      {slashSuggestions.slice(0, 6).map((x) => (
+        <button
+          key={x.label}
+          type="button"
+          className="btn"
+          onClick={() => {
+            if (x.builtin === "rewind" && rewindTurnChoices.length > 0) {
+              clearDraft(draftKey);
+              setSlashOpenKey(null);
+              const latest = rewindTurnChoices[0]!;
+              openRewindSheet(latest.turn, latest.text, latest.attachments, rewindTurnChoices);
+              return;
+            }
+            setDraftText(draftKey, x.label + " ");
+            setSlashOpenKey(null);
+          }}
+        >
+          {x.label}
+        </button>
+      ))}
+    </div>
+  );
   const sendOutputToChat = (command: string, exitCode: number, output: string, stopped = false) => {
     if (!activeSessionId || archived) return;
     const cleanOut = stripTerminalEscapes(output).trim();
@@ -1303,6 +1446,17 @@ export function SessionPage() {
             label: t("sessionMenu.rename", { ns: "common" }),
             run: () => setRenamingSessionId(currentSession.sessionId),
           },
+          ...(!isHerSession && (currentSession.progress?.turnCount ?? 0) > 0
+            ? [
+                {
+                  id: "fork",
+                  label: t("sessionMenu.fork", { ns: "common" }),
+                  icon: "branch",
+                  disabled: !machineOnline,
+                  run: handleForkSession,
+                },
+              ]
+            : []),
           archived
             ? {
                 id: "unarchive",
@@ -1450,7 +1604,7 @@ export function SessionPage() {
                         note={<PromptNote kind="waiting" machine={targetMachine?.machineName ?? currentSession.machineId} onDiscard={discardOffline} />}
                       />
                     ) : (
-                      <Row it={r.it} rowKey={r.key} end={r.end} live={r.live} sessionId={activeSessionId!} machineId={currentSession?.machineId} clients={st.clients} starter={session?.createdBy ?? "owner"} previous={r.previous} onOpenWakeTask={handleOpenWakeTask} />
+                      <Row it={r.it} rowKey={r.key} end={r.end} live={r.live} sessionId={activeSessionId!} machineId={currentSession?.machineId} clients={st.clients} starter={session?.createdBy ?? "owner"} previous={r.previous} onOpenWakeTask={handleOpenWakeTask} onRewindTurn={canRewindOrFork ? handleRewindTurn : undefined} onForkTurn={canRewindOrFork ? handleForkTurn : undefined} />
                     )
                   }
                   head={

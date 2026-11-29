@@ -3146,7 +3146,7 @@ func (e *Engine) loadTurnAttachments(refs []*sessionv1.AttachmentRef) []runtime.
 	return out
 }
 
-func (e *Engine) buildStartSpec(runCtx context.Context, sess *sessionv1.Session, workdir string, instCfg *sessionv1.ProviderInstanceConfig, curRun *sessionv1.Run, resumeCursor string) runtime.StartSpec {
+func (e *Engine) buildStartSpec(runCtx context.Context, sess *sessionv1.Session, workdir string, instCfg *sessionv1.ProviderInstanceConfig, curRun *sessionv1.Run, resumeCursor, resumeAtItemID string, forkOnResume bool) runtime.StartSpec {
 	spec := runtime.StartSpec{
 		SessionID:       sess.SessionId,
 		Workdir:         workdir,
@@ -3156,6 +3156,8 @@ func (e *Engine) buildStartSpec(runCtx context.Context, sess *sessionv1.Session,
 		EffectiveMode:   curRun.RuntimeMode,
 		InteractionMode: curRun.InteractionMode,
 		ResumeCursor:    resumeCursor,
+		ResumeAtItemID:  resumeAtItemID,
+		ForkOnResume:    forkOnResume,
 		Gate:            e.makeGate(sess.SessionId, workdir),
 		StartCtx:        runCtx,
 	}
@@ -3370,6 +3372,8 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 			}
 
 			resumeCursor := ""
+			resumeAtItemID := ""
+			forkOnResume := false
 			var unstartedPrompts []string
 			if currentPS == nil && !freshContext {
 				for _, pr := range runs {
@@ -3380,6 +3384,8 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 			}
 			if plan.Action == TransitionSpawnAndResume && currentPS != nil {
 				resumeCursor = currentPS.ResumeCursor
+				resumeAtItemID = currentPS.ResumeAtItemId
+				forkOnResume = currentPS.ForkOnResume
 				activePS = currentPS
 			} else {
 				if len(unstartedPrompts) == 0 {
@@ -3394,7 +3400,7 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 				}
 			}
 
-			drvSess, startErr := drv.StartSession(e.bgCtx, e.buildStartSpec(runCtx, sess, workdir, instCfg, curRun, resumeCursor))
+			drvSess, startErr := drv.StartSession(e.bgCtx, e.buildStartSpec(runCtx, sess, workdir, instCfg, curRun, resumeCursor, resumeAtItemID, forkOnResume))
 			if startErr != nil && resumeCursor != "" && runCtx.Err() == nil && e.bgCtx.Err() == nil {
 				// Native session cursor expired or cannot be resumed; self-heal by spawning a
 				// fresh ProviderSession carrying the Hermesh transcript handoff.
@@ -3402,6 +3408,8 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 					_, _ = e.st.Mutate(func(tx *store.Tx) error {
 						if ps, err := tx.GetProviderSession(currentPS.ProviderSessionId); err == nil {
 							ps.ProcessAlive = false
+							ps.ResumeAtItemId = ""
+							ps.ForkOnResume = false
 							_ = tx.PutProviderSession(ps)
 						}
 						return nil
@@ -3416,7 +3424,7 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 					Driver:            instCfg.Driver,
 					ProcessAlive:      true,
 				}
-				drvSess, startErr = drv.StartSession(e.bgCtx, e.buildStartSpec(runCtx, sess, workdir, instCfg, curRun, ""))
+				drvSess, startErr = drv.StartSession(e.bgCtx, e.buildStartSpec(runCtx, sess, workdir, instCfg, curRun, "", "", false))
 			}
 			if startErr != nil {
 				if runCtx.Err() != nil {
@@ -3486,7 +3494,13 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 		turn := pump.attachTurn(runID, curRun.Ordinal, workdir, prevTreeOID, reusedWarmLease)
 		activeLease.SetInTurn(true)
 
+		var postRewindNotice string
 		_, _ = e.st.Mutate(func(tx *store.Tx) error {
+			if ps, psErr := tx.GetProviderSession(activePS.ProviderSessionId); psErr == nil && ps.PostRewindNotice != "" {
+				postRewindNotice = ps.PostRewindNotice
+				ps.PostRewindNotice = ""
+				_ = tx.PutProviderSession(ps)
+			}
 			rNow, err := tx.GetRun(runID)
 			if err != nil {
 				return err
@@ -3511,8 +3525,11 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 				promptToSend = strings.Join(append(priorUnexecuted, runPrompt), "\n")
 			}
 		}
+		if postRewindNotice != "" {
+			promptToSend = postRewindNotice + "\n\n" + promptToSend
+		}
 		if handoffPrefix != "" {
-			promptToSend = handoffPrefix + "\n\n" + runPrompt
+			promptToSend = handoffPrefix + "\n\n" + promptToSend
 		}
 
 		if err := activeLease.Session.StartTurn(runCtx, runtime.TurnInput{
@@ -4599,18 +4616,18 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 
 		// Any next step of the model ends its thinking; reasoning ends its own other reasoning.
 		switch ev.Kind {
-		case runtime.EventReasoningDelta, runtime.EventNativeSession, runtime.EventUsage, runtime.EventNotice, runtime.EventBackgroundTask:
+		case runtime.EventReasoningDelta, runtime.EventNativeSession, runtime.EventTurnAnchor, runtime.EventUsage, runtime.EventNotice, runtime.EventBackgroundTask:
 		default:
 			settleReasoning("")
 		}
 		switch ev.Kind {
-		case runtime.EventAssistantDelta, runtime.EventAssistantMessage, runtime.EventNativeSession, runtime.EventUsage, runtime.EventNotice, runtime.EventBackgroundTask:
+		case runtime.EventAssistantDelta, runtime.EventAssistantMessage, runtime.EventNativeSession, runtime.EventTurnAnchor, runtime.EventUsage, runtime.EventNotice, runtime.EventBackgroundTask:
 		default:
 			settleAssistant("")
 		}
 
 		switch ev.Kind {
-		case runtime.EventNativeSession, runtime.EventUsage, runtime.EventNotice, runtime.EventTurnCompleted, runtime.EventTurnInterrupted, runtime.EventTurnFailed:
+		case runtime.EventNativeSession, runtime.EventTurnAnchor, runtime.EventUsage, runtime.EventNotice, runtime.EventTurnCompleted, runtime.EventTurnInterrupted, runtime.EventTurnFailed:
 		default:
 			if cur := pump.getActive(); cur != nil {
 				cur.hadActivity.Store(true)
@@ -4630,6 +4647,8 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 				if ev.ResumeCursor != "" {
 					ps.ResumeCursor = ev.ResumeCursor
 				}
+				ps.ResumeAtItemId = ""
+				ps.ForkOnResume = false
 				if err := tx.PutProviderSession(ps); err != nil {
 					return err
 				}
@@ -4657,6 +4676,23 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 				return nil
 			})
 			e.publish(events, nil)
+
+		case runtime.EventTurnAnchor:
+			if cur := pump.getActive(); cur != nil && (ev.NativeUserItemID != "" || ev.NativeLastItemID != "") {
+				_, _ = e.st.Mutate(func(tx *store.Tx) error {
+					rNow, err := tx.GetRun(cur.runID)
+					if err != nil {
+						return err
+					}
+					if ev.NativeUserItemID != "" && rNow.NativeUserItemId == "" {
+						rNow.NativeUserItemId = ev.NativeUserItemID
+					}
+					if ev.NativeLastItemID != "" {
+						rNow.NativeLastItemId = ev.NativeLastItemID
+					}
+					return tx.PutRun(rNow)
+				})
+			}
 
 		case runtime.EventBackgroundTask:
 			taskID := ev.TaskID
@@ -8103,6 +8139,53 @@ func (e *Engine) RollbackCheckpoint(ctx context.Context, p *Principal, req *sess
 		return &cached, nil
 	}
 
+	preSess, err := e.st.Session(req.SessionId)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("session not found"))
+	}
+	if !p.canViewSession(preSess) {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("permission denied"))
+	}
+	if isHerConversation(preSess) {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("conversation rewind is not supported for Her"))
+	}
+	if preSess.Status == sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("cannot rollback an archived session"))
+	}
+
+	if req.InterruptActive && (preSess.ActiveRunId != "" || preSess.PendingRequestId != "" || preSess.ActiveBackgroundCount > 0) {
+		_, _ = e.InterruptSession(ctx, p, &sessionv1.InterruptSessionRequest{
+			SessionId: req.SessionId,
+			HoldQueue: true,
+			Reason:    "rewinding session",
+		})
+		deadline := time.Now().Add(3 * time.Second)
+		forced := false
+		for time.Now().Before(deadline) {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			cur, sErr := e.st.Session(req.SessionId)
+			if sErr != nil || cur.ActiveRunId == "" {
+				break
+			}
+			if !forced && time.Until(deadline) <= 1500*time.Millisecond {
+				forced = true
+				_, _ = e.InterruptSession(ctx, p, &sessionv1.InterruptSessionRequest{
+					SessionId: req.SessionId,
+					HoldQueue: true,
+					Force:     true,
+					Reason:    "rewinding session",
+				})
+			}
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(20 * time.Millisecond):
+			}
+		}
+	}
+
 	unlock := e.lockSession(req.SessionId)
 	defer unlock()
 
@@ -8113,42 +8196,243 @@ func (e *Engine) RollbackCheckpoint(ctx context.Context, p *Principal, req *sess
 	if !p.canViewSession(sess) {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("permission denied"))
 	}
+	if isHerConversation(sess) {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("conversation rewind is not supported for Her"))
+	}
 	if sess.ActiveRunId != "" {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("cannot rollback while a run is active; stop it first"))
 	}
 
-	ckpts, _ := e.st.Checkpoints(req.SessionId)
-	var target *sessionv1.Checkpoint
-	for _, c := range ckpts {
-		if c.CheckpointId == req.CheckpointId {
-			target = c
-			break
+	mode := req.Mode
+	if mode == sessionv1.RewindMode_REWIND_MODE_UNSPECIFIED {
+		if req.RestoreFiles {
+			mode = sessionv1.RewindMode_REWIND_MODE_CONVERSATION_AND_CODE
+		} else {
+			mode = sessionv1.RewindMode_REWIND_MODE_CONVERSATION_ONLY
 		}
 	}
-	if target == nil {
-		return nil, connect.NewError(connect.CodeNotFound, errors.New("checkpoint not found"))
+	restoreCode := mode == sessionv1.RewindMode_REWIND_MODE_CONVERSATION_AND_CODE || mode == sessionv1.RewindMode_REWIND_MODE_CODE_ONLY
+	rewindConv := mode == sessionv1.RewindMode_REWIND_MODE_CONVERSATION_AND_CODE || mode == sessionv1.RewindMode_REWIND_MODE_CONVERSATION_ONLY
+
+	runs, _ := e.st.Runs(req.SessionId)
+	ckpts, _ := e.st.Checkpoints(req.SessionId)
+	var target *sessionv1.Checkpoint
+	var maxOrdinal uint32
+
+	if req.BeforeRunOrdinal > 0 {
+		hasTargetTurn := false
+		for _, r := range runs {
+			if r.Ordinal >= req.BeforeRunOrdinal &&
+				r.Status != sessionv1.RunStatus_RUN_STATUS_ROLLED_BACK &&
+				r.Status != sessionv1.RunStatus_RUN_STATUS_CANCELLED {
+				hasTargetTurn = true
+				break
+			}
+		}
+		if !hasTargetTurn {
+			return nil, connect.NewError(connect.CodeNotFound, errors.New("turn not found"))
+		}
+		maxOrdinal = req.BeforeRunOrdinal - 1
+		if req.CheckpointId != "" {
+			for _, c := range ckpts {
+				if c.CheckpointId == req.CheckpointId {
+					target = c
+					break
+				}
+			}
+		} else {
+			for _, c := range ckpts {
+				if c.RunOrdinal <= maxOrdinal && (target == nil || c.RunOrdinal >= target.RunOrdinal) {
+					target = c
+				}
+			}
+		}
+	} else {
+		for _, c := range ckpts {
+			if c.CheckpointId == req.CheckpointId {
+				target = c
+				break
+			}
+		}
+		if target == nil {
+			return nil, connect.NewError(connect.CodeNotFound, errors.New("checkpoint not found"))
+		}
+		maxOrdinal = target.RunOrdinal
 	}
 
-	if req.RestoreFiles {
+	var restoredCumStat *sessionv1.DiffStat
+	if restoreCode {
+		if target == nil || target.GitTreeOid == "" {
+			return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("no git checkpoint available to restore files"))
+		}
 		workdir, err := e.resolveWorkdir(sess)
 		if err != nil {
 			return nil, connect.NewError(connect.CodeFailedPrecondition, err)
 		}
+		if sess.GetWorkspaceStrategy().GetMode() == identityv1.Workspace_WORKSPACE_WORKTREE && target.HeadOid != "" {
+			_ = e.vcs.ResetWorktreeHeadIfUnpushed(ctx, workdir, sess.GetWorkspaceStrategy().GetBranch(), target.HeadOid)
+		}
 		if err := e.vcs.RestoreTree(ctx, workdir, target.GitTreeOid); err != nil {
 			return nil, connect.NewError(connect.CodeInternal, err)
 		}
+		if len(ckpts) > 0 && ckpts[0].RunOrdinal == 0 {
+			if target.GitTreeOid == ckpts[0].GitTreeOid {
+				restoredCumStat = &sessionv1.DiffStat{}
+			} else if _, files, dErr := e.vcs.DiffTrees(ctx, workdir, ckpts[0].GitTreeOid, target.GitTreeOid); dErr == nil {
+				restoredCumStat = summarizeDiffFiles(files)
+			}
+		}
 	}
 
+	if !rewindConv {
+		gitStatus := e.inspectSessionGitStatus(ctx, sess, target, restoredCumStat)
+		var res *sessionv1.RollbackCheckpointResponse
+		events, err := e.st.Mutate(func(tx *store.Tx) error {
+			sNow, err := tx.GetSession(req.SessionId)
+			if err != nil {
+				return err
+			}
+			if sNow.Progress == nil {
+				sNow.Progress = &sessionv1.SessionProgress{}
+			}
+			if restoredCumStat != nil {
+				sNow.Progress.DiffStat = restoredCumStat
+			}
+			sNow.GitStatus = gitStatus
+			if sNow.ActiveProviderSessionId != "" {
+				if ps, psErr := tx.GetProviderSession(sNow.ActiveProviderSessionId); psErr == nil {
+					ps.PostRewindNotice = fmt.Sprintf("[Hermesh] Note: the user restored workspace files to the checkpoint before turn #%d while keeping the conversation history.", maxOrdinal+1)
+					_ = tx.PutProviderSession(ps)
+				}
+			}
+			noticeText := fmt.Sprintf("Restored workspace files to before turn #%d (conversation kept)", maxOrdinal+1)
+			if maxOrdinal == 0 {
+				noticeText = "Restored workspace files to initial state (conversation kept)"
+			}
+			notice := &sessionv1.TurnItem{
+				ItemId:       newID("rb"),
+				SessionId:    req.SessionId,
+				Kind:         sessionv1.TurnItemKind_TURN_ITEM_KIND_SYSTEM_NOTICE,
+				Status:       "completed",
+				CheckpointId: target.GetCheckpointId(),
+				Text:         noticeText,
+			}
+			if err := tx.PutTurnItem(notice); err != nil {
+				return err
+			}
+			if err := putSessionSynced(tx, sNow); err != nil {
+				return err
+			}
+			if err := tx.AppendEvent(&sessionv1.SessionEvent{
+				SessionId: req.SessionId,
+				Type:      "item.started",
+				Session:   sNow,
+				Item:      notice,
+			}); err != nil {
+				return err
+			}
+			if err := tx.AppendEvent(&sessionv1.SessionEvent{
+				SessionId: req.SessionId,
+				Type:      "session.updated",
+				Session:   sNow,
+			}); err != nil {
+				return err
+			}
+			res = &sessionv1.RollbackCheckpointResponse{
+				Session:    proto.Clone(sNow).(*sessionv1.Session),
+				Checkpoint: target,
+			}
+			return tx.PutReceipt(req.CommandId, "RollbackCheckpoint", res)
+		})
+		if err != nil {
+			return nil, err
+		}
+		e.publish(events, nil)
+		return res, nil
+	}
+
+	// Conversation rewind (CONVERSATION_AND_CODE or CONVERSATION_ONLY):
 	if sess.ActiveProviderSessionId != "" {
+		if lease := e.sup.Get(sess.ActiveProviderSessionId); lease != nil {
+			if bc, ok := lease.Session.(runtime.BackgroundController); ok {
+				_ = bc.StopBackgroundTask(ctx, "")
+			}
+		}
+	}
+
+	var keptRun, targetRun, tipRun *sessionv1.Run
+	for _, r := range runs {
+		if r.Ordinal == 0 || r.Status == sessionv1.RunStatus_RUN_STATUS_ROLLED_BACK || r.Status == sessionv1.RunStatus_RUN_STATUS_CANCELLED || r.Status == sessionv1.RunStatus_RUN_STATUS_QUEUED {
+			continue
+		}
+		if r.Ordinal <= maxOrdinal {
+			keptRun = r
+		} else if targetRun == nil {
+			targetRun = r
+		}
+		if r.NativeUserItemId != "" {
+			tipRun = r
+		}
+	}
+
+	pss, _ := e.st.ProviderSessions(req.SessionId)
+	psByID := map[string]*sessionv1.ProviderSession{}
+	for _, ps := range pss {
+		psByID[ps.ProviderSessionId] = ps
+	}
+
+	nextActivePSID := ""
+	var updatedColdPS *sessionv1.ProviderSession
+	hotRewound := false
+
+	if maxOrdinal > 0 && keptRun != nil && keptRun.ProviderSessionId != "" {
+		if keptPS := psByID[keptRun.ProviderSessionId]; keptPS != nil {
+			if keptPS.ProviderSessionId == sess.ActiveProviderSessionId &&
+				targetRun != nil && targetRun.ProviderSessionId == keptPS.ProviderSessionId &&
+				targetRun.NativeUserItemId != "" {
+				if liveLease := e.sup.Get(keptPS.ProviderSessionId); liveLease != nil && liveLease.Session != nil && liveLease.Session.Alive() {
+					if rewinder, ok := liveLease.Session.(runtime.ConversationRewinder); ok {
+						tipUUID := ""
+						if tipRun != nil && tipRun.ProviderSessionId == keptPS.ProviderSessionId {
+							tipUUID = tipRun.NativeUserItemId
+						}
+						if okRew, rErr := rewinder.RewindConversation(ctx, targetRun.NativeUserItemId, tipUUID); rErr == nil && okRew {
+							hotRewound = true
+							nextActivePSID = keptPS.ProviderSessionId
+						}
+					}
+				}
+			}
+			if !hotRewound {
+				instCfg, drv, _ := e.resolveInstanceConfig(nil, sess.ProjectId, keptPS.InstanceId)
+				var caps *sessionv1.ProviderCapabilities
+				if drv != nil {
+					caps = drv.Capabilities(instCfg.GetAcpFlavor())
+				}
+				if keptPS.ResumeCursor != "" && keptRun.NativeLastItemId != "" && (caps.GetConversationRollback() || caps.GetNativeFork()) {
+					cpPS := proto.Clone(keptPS).(*sessionv1.ProviderSession)
+					cpPS.ProcessAlive = false
+					cpPS.ResumeAtItemId = keptRun.NativeLastItemId
+					cpPS.ForkOnResume = true
+					cpPS.PostRewindNotice = ""
+					updatedColdPS = cpPS
+					nextActivePSID = cpPS.ProviderSessionId
+				}
+			}
+		}
+	}
+
+	if !hotRewound && sess.ActiveProviderSessionId != "" {
+		e.stopLeasePump(sess.ActiveProviderSessionId, nil)
 		e.sup.Detach(sess.ActiveProviderSessionId, false)
 	}
+
 	var rbCp *sessionv1.Checkpoint
-	if req.RestoreFiles {
+	if restoreCode {
 		rbCp = target
 	}
-	gitStatus := e.inspectSessionGitStatus(ctx, sess, rbCp, nil)
+	gitStatus := e.inspectSessionGitStatus(ctx, sess, rbCp, restoredCumStat)
 
-	runs, _ := e.st.Runs(req.SessionId)
 	var res *sessionv1.RollbackCheckpointResponse
 	events, err := e.st.Mutate(func(tx *store.Tx) error {
 		sNow, err := tx.GetSession(req.SessionId)
@@ -8158,9 +8442,21 @@ func (e *Engine) RollbackCheckpoint(ctx context.Context, p *Principal, req *sess
 		if sNow.Progress == nil {
 			sNow.Progress = &sessionv1.SessionProgress{}
 		}
+		_, _, _ = dismissPendingRequestTx(tx, sNow, p.Actor)
 		removedRuns := map[string]bool{}
+		var cancelledQueued []*sessionv1.Run
+		now := timestamppb.Now()
 		for _, r := range runs {
-			if r.Ordinal > target.RunOrdinal && r.Status != sessionv1.RunStatus_RUN_STATUS_QUEUED {
+			if r.Status == sessionv1.RunStatus_RUN_STATUS_QUEUED {
+				if req.BeforeRunOrdinal > 0 {
+					r.Status = sessionv1.RunStatus_RUN_STATUS_CANCELLED
+					r.CompletedAt = now
+					_ = tx.PutRun(r)
+					cancelledQueued = append(cancelledQueued, r)
+				}
+				continue
+			}
+			if r.Ordinal > maxOrdinal && r.Status != sessionv1.RunStatus_RUN_STATUS_ROLLED_BACK && r.Status != sessionv1.RunStatus_RUN_STATUS_CANCELLED {
 				r.Status = sessionv1.RunStatus_RUN_STATUS_ROLLED_BACK
 				_ = tx.PutRun(r)
 				removedRuns[r.RunId] = true
@@ -8169,31 +8465,99 @@ func (e *Engine) RollbackCheckpoint(ctx context.Context, p *Principal, req *sess
 		if err := tx.DeleteTurnItemsAfterRunIds(req.SessionId, removedRuns); err != nil {
 			return err
 		}
-		_, _, _ = tx.StopRunningBackgroundTasks(req.SessionId, "", "rewound to earlier checkpoint")
+		if err := tx.DeleteCheckpointsAfterOrdinal(req.SessionId, maxOrdinal); err != nil {
+			return err
+		}
+		_, _, _ = tx.StopRunningBackgroundTasks(req.SessionId, "", "rewound to earlier turn")
 		_, _, _ = tx.RefreshSessionBackgroundCounts(sNow)
-		sNow.Progress.TurnCount = target.RunOrdinal
+
+		if !hotRewound && sNow.ActiveProviderSessionId != "" && (updatedColdPS == nil || updatedColdPS.ProviderSessionId != sNow.ActiveProviderSessionId) {
+			if prevPS, psErr := tx.GetProviderSession(sNow.ActiveProviderSessionId); psErr == nil {
+				prevPS.ProcessAlive = false
+				prevPS.PostRewindNotice = ""
+				_ = tx.PutProviderSession(prevPS)
+			}
+		}
+		if updatedColdPS != nil {
+			if err := tx.PutProviderSession(updatedColdPS); err != nil {
+				return err
+			}
+		} else if hotRewound && nextActivePSID != "" {
+			if hotPS, psErr := tx.GetProviderSession(nextActivePSID); psErr == nil && hotPS.PostRewindNotice != "" {
+				hotPS.PostRewindNotice = ""
+				_ = tx.PutProviderSession(hotPS)
+			}
+		}
+
+		sNow.Progress.TurnCount = maxOrdinal
 		sNow.Progress.LastFailure = nil
-		sNow.ActiveProviderSessionId = ""
+		sNow.Progress.PendingQuestion = nil
+		if restoredCumStat != nil {
+			sNow.Progress.DiffStat = restoredCumStat
+		}
+		if maxOrdinal == 0 {
+			sNow.Result = ""
+			sNow.Progress.LastMessageExcerpt = ""
+			sNow.ContextUsage = nil
+			sNow.ProviderSessionRef = ""
+		}
+		remQueued, _ := tx.QueuedRuns(req.SessionId)
+		sNow.ActiveProviderSessionId = nextActivePSID
+		sNow.ActiveRunId = ""
+		sNow.PendingRequestId = ""
+		sNow.QueuedRunCount = uint32(len(remQueued))
+		if len(remQueued) == 0 {
+			sNow.QueueHeld = false
+		}
 		sNow.Error = ""
 		sNow.Status = sessionv1.SessionStatus_SESSION_STATUS_IDLE
 		sNow.GitStatus = gitStatus
-		notice := &sessionv1.TurnItem{
-			ItemId:       newID("rb"),
-			SessionId:    req.SessionId,
-			Kind:         sessionv1.TurnItemKind_TURN_ITEM_KIND_SYSTEM_NOTICE,
-			Status:       "completed",
-			CheckpointId: target.CheckpointId,
-			Text:         fmt.Sprintf("Rewound session to checkpoint #%d (restore_files=%v)", target.RunOrdinal, req.RestoreFiles),
+
+		noticeText := fmt.Sprintf("Rewound session to checkpoint #%d (restore_files=%v)", maxOrdinal, restoreCode)
+		if req.BeforeRunOrdinal > 0 {
+			if maxOrdinal == 0 {
+				noticeText = fmt.Sprintf("Rewound session to start (restore_files=%v)", restoreCode)
+			} else {
+				noticeText = fmt.Sprintf("Rewound session before turn #%d (restore_files=%v)", req.BeforeRunOrdinal, restoreCode)
+			}
 		}
-		_ = tx.PutTurnItem(notice)
+		var notice *sessionv1.TurnItem
+		if maxOrdinal > 0 || req.BeforeRunOrdinal == 0 {
+			notice = &sessionv1.TurnItem{
+				ItemId:       newID("rb"),
+				SessionId:    req.SessionId,
+				Kind:         sessionv1.TurnItemKind_TURN_ITEM_KIND_SYSTEM_NOTICE,
+				Status:       "completed",
+				CheckpointId: target.GetCheckpointId(),
+				Text:         noticeText,
+			}
+			_ = tx.PutTurnItem(notice)
+		}
 		if err := putSessionSynced(tx, sNow); err != nil {
 			return err
+		}
+		for _, cr := range cancelledQueued {
+			if err := tx.AppendEvent(&sessionv1.SessionEvent{
+				SessionId: req.SessionId,
+				Type:      "run.updated",
+				Session:   sNow,
+				Run:       cr,
+			}); err != nil {
+				return err
+			}
+		}
+		evCp := target
+		if evCp == nil {
+			evCp = &sessionv1.Checkpoint{
+				SessionId:  req.SessionId,
+				RunOrdinal: maxOrdinal,
+			}
 		}
 		if err := tx.AppendEvent(&sessionv1.SessionEvent{
 			SessionId:  req.SessionId,
 			Type:       "session.rolled_back",
 			Session:    sNow,
-			Checkpoint: target,
+			Checkpoint: evCp,
 			Item:       notice,
 		}); err != nil {
 			return err
@@ -8230,15 +8594,23 @@ func (e *Engine) ForkSession(ctx context.Context, p *Principal, req *sessionv1.F
 	if !p.canViewSession(srcProj.Session) {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("permission denied"))
 	}
+	if isHerConversation(srcProj.Session) {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("conversation fork is not supported for Her"))
+	}
 
 	upTo := req.UpToRunOrdinal
-	if upTo == 0 {
+	if req.BeforeRunOrdinal > 0 {
+		upTo = req.BeforeRunOrdinal - 1
+	} else if upTo == 0 {
 		upTo = srcProj.Session.GetProgress().GetTurnCount()
 	}
 	includedRuns := map[string]bool{}
 	var copiedRuns []*sessionv1.Run
 	for _, r := range srcProj.Runs {
-		if r.Ordinal > 0 && r.Ordinal <= upTo && r.Status != sessionv1.RunStatus_RUN_STATUS_ROLLED_BACK {
+		if r.Ordinal > 0 && r.Ordinal <= upTo &&
+			r.Status != sessionv1.RunStatus_RUN_STATUS_ROLLED_BACK &&
+			r.Status != sessionv1.RunStatus_RUN_STATUS_CANCELLED &&
+			r.Status != sessionv1.RunStatus_RUN_STATUS_QUEUED {
 			includedRuns[r.RunId] = true
 			copiedRuns = append(copiedRuns, r)
 		}
@@ -8334,8 +8706,56 @@ func (e *Engine) ForkSession(ctx context.Context, p *Principal, req *sessionv1.F
 		},
 	}
 
+	var forkPS *sessionv1.ProviderSession
+	if len(copiedRuns) > 0 {
+		lastCopied := copiedRuns[len(copiedRuns)-1]
+		if lastCopied.ProviderSessionId != "" {
+			var srcPS *sessionv1.ProviderSession
+			for _, ps := range srcProj.ProviderSessions {
+				if ps.ProviderSessionId == lastCopied.ProviderSessionId {
+					srcPS = ps
+					break
+				}
+			}
+			if srcPS != nil && srcPS.ResumeCursor != "" && srcPS.InstanceId == sel.GetInstanceId() {
+				instCfg, drv, _ := e.resolveInstanceConfig(nil, srcProj.Session.ProjectId, sel.GetInstanceId())
+				if drv != nil && drv.Capabilities(instCfg.GetAcpFlavor()).GetNativeFork() {
+					// Truncated forks require a turn anchor so later turns on the source session are excluded.
+					hasLaterSourceRuns := false
+					for _, r := range srcProj.Runs {
+						if r.Ordinal > lastCopied.Ordinal && r.ProviderSessionId == srcPS.ProviderSessionId &&
+							r.Status != sessionv1.RunStatus_RUN_STATUS_ROLLED_BACK &&
+							r.Status != sessionv1.RunStatus_RUN_STATUS_CANCELLED &&
+							r.Status != sessionv1.RunStatus_RUN_STATUS_QUEUED {
+							hasLaterSourceRuns = true
+							break
+						}
+					}
+					if !hasLaterSourceRuns || lastCopied.NativeLastItemId != "" {
+						forkPS = &sessionv1.ProviderSession{
+							ProviderSessionId: newID("ps"),
+							SessionId:         newSessionID,
+							InstanceId:        srcPS.InstanceId,
+							Driver:            srcPS.Driver,
+							ResumeCursor:      srcPS.ResumeCursor,
+							ResumeAtItemId:    lastCopied.NativeLastItemId,
+							ForkOnResume:      true,
+							ProcessAlive:      false,
+						}
+						forked.ActiveProviderSessionId = forkPS.ProviderSessionId
+					}
+				}
+			}
+		}
+	}
+
 	var res *sessionv1.ForkSessionResponse
 	events, err := e.st.Mutate(func(tx *store.Tx) error {
+		if forkPS != nil {
+			if err := tx.PutProviderSession(forkPS); err != nil {
+				return err
+			}
+		}
 		if err := putSessionSynced(tx, forked); err != nil {
 			return err
 		}
@@ -8344,7 +8764,11 @@ func (e *Engine) ForkSession(ctx context.Context, p *Principal, req *sessionv1.F
 			cp := proto.Clone(r).(*sessionv1.Run)
 			cp.RunId = newID("run")
 			cp.SessionId = newSessionID
-			cp.ProviderSessionId = ""
+			if forkPS != nil && r.ProviderSessionId != "" {
+				cp.ProviderSessionId = forkPS.ProviderSessionId
+			} else {
+				cp.ProviderSessionId = ""
+			}
 			runIDMap[r.RunId] = cp.RunId
 			if err := tx.PutRun(cp); err != nil {
 				return err

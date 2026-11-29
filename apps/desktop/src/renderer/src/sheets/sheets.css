@@ -50,3 +50,28 @@
 .sheet .add-step{gap:10px}
 .sheet .add-num{width:22px;height:22px;border-radius:50%;background:var(--fill2);color:var(--l2);font-size:11.5px;font-weight:600;display:flex;align-items:center;justify-content:center;flex:none}
 .sheet .add-wait{font-size:12px;color:var(--l3)}
+/* Rewind from a user message (sheets/Rewind.tsx). */
+.sheet .rw-quote{margin:8px 0 12px;padding:8px 11px;border-radius:10px;background:var(--win2);border-left:2.5px solid var(--accent);font-size:12.5px;line-height:1.45;color:var(--l2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.sheet .rw-turns{display:flex;flex-direction:column;gap:4px;margin:8px 0 12px;max-height:152px;overflow-y:auto;padding:3px;border-radius:10px;background:var(--win2)}
+.sheet .rw-turn{display:flex;align-items:center;gap:8px;width:100%;padding:6px 9px;border:0;border-radius:7px;background:transparent;color:var(--l2);font:inherit;font-size:12.5px;text-align:left;cursor:pointer}
+.sheet .rw-turn:hover{background:var(--fill)}
+.sheet .rw-turn.on{background:var(--fill2);color:var(--l1);font-weight:500}
+.sheet .rw-turn-n{font-size:11px;color:var(--l3);font-variant-numeric:tabular-nums;flex:none}
+.sheet .rw-turn-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sheet .rw-diff{display:flex;align-items:center;gap:7px;margin:4px 0 10px;font-size:12px;color:var(--l2)}
+.sheet .rw-diff .ic{color:var(--l3)}
+.sheet .rw-stat{display:inline-flex;gap:5px;margin-left:auto;font-family:var(--mono);font-size:11.5px}
+.sheet .rw-stat .add{color:var(--green);font-weight:500}
+.sheet .rw-stat .del{color:var(--red);font-weight:500}
+.sheet .rw-modes{display:flex;flex-direction:column;gap:6px;margin-bottom:4px}
+.sheet .rw-mode{display:flex;align-items:flex-start;gap:10px;width:100%;padding:9px 11px;border:.5px solid var(--sep);border-radius:10px;background:var(--win2);color:var(--l1);font:inherit;text-align:left;cursor:pointer;transition:border-color .12s,background .12s}
+.sheet .rw-mode:hover{background:var(--fill)}
+.sheet .rw-mode.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--win2))}
+.sheet .rw-dot{width:14px;height:14px;margin-top:2px;border-radius:50%;border:1.5px solid var(--l3);flex:none;position:relative}
+.sheet .rw-dot.on{border-color:var(--accent)}
+.sheet .rw-dot.on::after{content:"";position:absolute;inset:2.5px;border-radius:50%;background:var(--accent)}
+.sheet .rw-mode-body{display:flex;flex-direction:column;gap:2px;min-width:0}
+.sheet .rw-mode-body b{font-size:12.5px;font-weight:550;color:var(--l1)}
+.sheet .rw-mode-body span{font-size:11.5px;line-height:1.4;color:var(--l2)}
+.sheet .rw-notes{margin-top:8px}
+.sheet .rw-notes .sheet-note{color:var(--l2);margin-top:6px}

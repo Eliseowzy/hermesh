@@ -317,7 +317,7 @@ private func kind(_ it: TranscriptItem) -> String {
         .message(seq: 12, incoming: false, name: "c_bot", text: "halfway", queued: false),
     ])
     let askers = rows.compactMap { row -> String? in
-        if case .user(_, _, _, let asker, _, _) = row { return asker } else { return nil }
+        if case .user(_, _, _, let asker, _, _, _, _) = row { return asker } else { return nil }
     }
     #expect(askers == ["c_grok", "c_her"])
 
@@ -336,10 +336,14 @@ private func kind(_ it: TranscriptItem) -> String {
         ]
     })
     let steeredFlags = withAttachments.compactMap { row -> Bool? in
-        if case .user(_, _, _, _, _, let steered) = row { return steered } else { return nil }
+        if case .user(_, _, _, _, _, let steered, _, _) = row { return steered } else { return nil }
     }
     #expect(steeredFlags == [false, true, true])
-    guard case .user(_, let text, _, _, let gotAtts, let isSteered) = withAttachments.last else {
+    let userTurns = withAttachments.compactMap { row -> Int? in
+        if case .user(_, _, _, _, _, _, _, let turn) = row { return turn } else { return nil }
+    }
+    #expect(userTurns == [1, 0, 0])
+    guard case .user(_, let text, _, _, let gotAtts, let isSteered, _, _) = withAttachments.last else {
         Issue.record("expected user row with attachments")
         return
     }

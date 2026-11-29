@@ -26,6 +26,10 @@
     "sentByAt": "{{name}} 派的活 ·",
     "turnFailed": "第 {{turn}} 轮出错：{{title}}",
     "copy": "拷贝",
+    "rewindHere": "从此处重新开始",
+    "rewindHereMenu": "从此处重新开始…",
+    "forkHereMenu": "从此处分叉",
+    "messageActions": "消息操作",
     "toolInput": "输入",
     "toolOutput": "输出",
     "inProgress": "进行中",
@@ -67,7 +71,8 @@
   },
   "actions": {
     "interrupted": "已打断「{{title}}」",
-    "copiedId": "已拷贝任务 ID"
+    "copiedId": "已拷贝任务 ID",
+    "forked": "已分叉为新会话"
   },
   "question": {
     "label": "问题",

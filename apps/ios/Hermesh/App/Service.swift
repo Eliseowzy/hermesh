@@ -259,6 +259,28 @@ extension AppAPI {
         return try await call("\(sessionSvc)/StopBackgroundTask", r, timeout: 15)
     }
 
+    func rollbackCheckpoint(_ r: Hermesh_Session_V1_RollbackCheckpointRequest) async throws -> Hermesh_Session_V1_RollbackCheckpointResponse {
+        var req = r
+        if req.commandID.isEmpty { req.commandID = UUID().uuidString }
+        return try await call("\(sessionSvc)/RollbackCheckpoint", req, timeout: 30)
+    }
+
+    func forkSession(_ r: Hermesh_Session_V1_ForkSessionRequest) async throws -> Hermesh_Session_V1_ForkSessionResponse {
+        var req = r
+        if req.commandID.isEmpty { req.commandID = UUID().uuidString }
+        if req.locale.isEmpty { req.locale = AppLocale.current }
+        return try await call("\(sessionSvc)/ForkSession", req, timeout: 30)
+    }
+
+    func getSessionDiff(_ sessionID: String, checkpointID: String = "", machineID: String = "", statOnly: Bool = false) async throws -> Hermesh_Session_V1_GetDiffResponse {
+        var r = Hermesh_Session_V1_GetDiffRequest()
+        r.machineID = machineID
+        r.sessionID = sessionID
+        r.checkpointID = checkpointID
+        r.statOnly = statOnly
+        return try await call("\(sessionSvc)/GetDiff", r, timeout: 15)
+    }
+
     func manageQueue(_ r: Hermesh_Session_V1_ManageQueueRequest) async throws -> Hermesh_Session_V1_ManageQueueResponse {
         try await call("\(sessionSvc)/ManageQueue", r, timeout: 15)
     }

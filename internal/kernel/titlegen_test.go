@@ -611,7 +611,9 @@ func TestTitleGenDeicticImageAttachmentAndExploratoryTurn2Refine(t *testing.T) {
 		t.Fatalf("expected Turn 3 chatter not to trigger refine, got %d", refineCallCnt.Load())
 	}
 
-	// RegenerateTitle must drop the Turn 3 commit chatter and retain substantive Turn 2.
+	// RegenerateTitle must drop the Turn 3 commit chatter and retain substantive Turn 2,
+	// omit any stale Previous title, isolate <unrelated_titles> from <input>, and never
+	// include UI-container prompt words ("桌面侧边栏" / "手机端会话列表" / "desktop sidebar").
 	_, err = eng.UpdateSession(context.Background(), owner, &sessionv1.UpdateSessionRequest{
 		CommandId:       "cmd_exp_regen",
 		SessionId:       sExp.Session.SessionId,
@@ -629,5 +631,15 @@ func TestTitleGenDeicticImageAttachmentAndExploratoryTurn2Refine(t *testing.T) {
 	mu.Unlock()
 	if !strings.Contains(lastReq.Prompt, "USER (later): say 把 FinxWork") || strings.Contains(lastReq.Prompt, "USER (later): say 把代码提交推送") {
 		t.Fatalf("expected regenerate prompt to keep substantive Turn 2 and skip commit chatter:\n%s", lastReq.Prompt)
+	}
+	for _, forbidden := range []string{"桌面侧边栏", "手机端会话列表", "desktop sidebar", "mobile list", "Previous title:"} {
+		if strings.Contains(lastReq.Prompt, forbidden) {
+			t.Fatalf("prompt must not contain contaminating phrase %q:\n%s", forbidden, lastReq.Prompt)
+		}
+	}
+	for _, required := range []string{`"intent":string`, "<unrelated_titles", "<input>\nConversation:", "</input>"} {
+		if !strings.Contains(lastReq.Prompt, required) {
+			t.Fatalf("prompt missing structural guard %q:\n%s", required, lastReq.Prompt)
+		}
 	}
 }

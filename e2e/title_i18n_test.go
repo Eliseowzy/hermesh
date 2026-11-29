@@ -6,8 +6,10 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -255,7 +257,7 @@ func TestHerSmallestModelSessionTitleGeneration(t *testing.T) {
 		CommandId:      "cmd_e2e_her_title",
 		ProjectId:      "demo",
 		ModelSelection: &sessionv1.ModelSelection{InstanceId: "claude"},
-		InitialPrompt:  "say [[mock:say:{\"title\":\"Her 极速小模型标题\",\"provisional\":false}]] Investigate why long ongoing sessions stayed untitled",
+		InitialPrompt:  "say [[mock:say:{\"intent\":\"排查长会话无标题问题\",\"title\":\"Her 极速小模型标题\",\"provisional\":false}]] Investigate why long ongoing sessions stayed untitled",
 		Locale:         "zh-CN",
 	})
 	if err != nil {
@@ -269,4 +271,80 @@ func TestHerSmallestModelSessionTitleGeneration(t *testing.T) {
 		s := res.GetProjection().GetSession()
 		return !s.TitleGenerating && s.Title == "Her 极速小模型标题" && s.TitleState == sessionv1.TitleState_TITLE_STATE_FINAL
 	})
+}
+
+// TestRealSmallModelTitleGeneralization exercises end-to-end session title
+// generation through real hermeshd + real Claude Haiku (HERMESH_REAL_CLI=1),
+// verifying zero prompt-container leakage on concise global tasks and accurate
+// outer-intent extraction on nested meta-prompts with quoted examples.
+func TestRealSmallModelTitleGeneralization(t *testing.T) {
+	realAgents(t)
+	w := newOwnerMac(t, []string{"PATH=" + os.Getenv("PATH")}, &localv1.GrantSpec{})
+	ctx := context.Background()
+
+	// Seed an unrelated session with UI-heavy wording to ensure <unrelated_titles>
+	// never leaks into subsequent sessions' generated titles.
+	if _, err := w.app.sessions.StartSession(ctx, &sessionv1.StartSessionRequest{
+		ProjectId:      "demo",
+		Title:          "桌面侧边栏运行中标题截断修复",
+		ModelSelection: &sessionv1.ModelSelection{InstanceId: "claude", Model: "haiku"},
+		Locale:         "zh-CN",
+	}); err != nil {
+		t.Fatalf("seed nearby session: %v", err)
+	}
+
+	awaitTitle := func(prompt string) string {
+		t.Helper()
+		started, err := w.app.sessions.StartSession(ctx, &sessionv1.StartSessionRequest{
+			ProjectId:      "demo",
+			ModelSelection: &sessionv1.ModelSelection{InstanceId: "claude", Model: "haiku"},
+			InitialPrompt:  prompt,
+			Locale:         "zh-CN",
+		})
+		if err != nil {
+			t.Fatalf("StartSession(%q): %v", prompt, err)
+		}
+		id := started.GetSession().GetSessionId()
+		var got string
+		eventually(t, 30*time.Second, "real title settled for "+id, func() bool {
+			res, gErr := w.app.sessions.GetSession(ctx, &sessionv1.GetSessionRequest{SessionId: id})
+			if gErr != nil || res.GetProjection().GetSession() == nil {
+				return false
+			}
+			s := res.GetProjection().GetSession()
+			if s.TitleGenerating || s.TitleState == sessionv1.TitleState_TITLE_STATE_SEED {
+				return false
+			}
+			got = s.Title
+			return true
+		})
+		_, _ = w.app.sessions.InterruptSession(ctx, &sessionv1.InterruptSessionRequest{SessionId: id})
+		return got
+	}
+
+	// 1. Concise project-level release prompt: must summarize cleanly without
+	// borrowing "桌面侧边栏" / "手机端会话列表" or padding to 17 chars.
+	releaseTitle := awaitTitle("当前版本已经接近稳定，现在需要帮我对外发布一个新版了。")
+	for _, bad := range []string{"侧边栏", "手机", "会话列表"} {
+		if strings.Contains(releaseTitle, bad) {
+			t.Fatalf("release title leaked unrelated UI noun %q: got %q", bad, releaseTitle)
+		}
+	}
+	if !strings.Contains(releaseTitle, "发布") || !strings.Contains(releaseTitle, "版") || utf8.RuneCountInString(releaseTitle) > 14 {
+		t.Fatalf("expected concise release title (<=14 runes), got %q", releaseTitle)
+	}
+
+	// 2. Meta-investigation prompt quoting both the release prompt and the bad
+	// title: must capture the outer title-generation investigation intent rather
+	// than re-summarizing the quoted release request or echoing the broken sample.
+	metaTitle := awaitTitle("发送 “当前版本已经接近稳定，现在需要帮我对外发布一个新版了。” ，结果解析出标题 桌面侧边栏与手机端会话列表发布新版，这个感觉多少有点不对劲，你研究看看。")
+	for _, bad := range []string{"侧边栏", "手机端", "会话列表", "对外发布"} {
+		if strings.Contains(metaTitle, bad) {
+			t.Fatalf("meta-investigation title latched onto quoted payload %q: got %q", bad, metaTitle)
+		}
+	}
+	if !strings.Contains(metaTitle, "标题") {
+		t.Fatalf("expected meta-investigation title to mention 标题, got %q", metaTitle)
+	}
+	t.Logf("real model titles: release=%q meta=%q", releaseTitle, metaTitle)
 }

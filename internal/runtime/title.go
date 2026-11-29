@@ -15,14 +15,16 @@ import (
 	sessionv1 "github.com/hermeshai/hermesh/gen/go/hermesh/session/v1"
 )
 
-const TitleGenSchema = `{"type":"object","properties":{"title":{"type":"string"},"provisional":{"type":"boolean"}},"required":["title","provisional"],"additionalProperties":false}`
+const TitleGenSchema = `{"type":"object","properties":{"intent":{"type":"string"},"title":{"type":"string"},"provisional":{"type":"boolean"}},"required":["intent","title","provisional"],"additionalProperties":false}`
 
 var (
-	rawURLRE     = regexp.MustCompile(`https?://[^\s<>()"'\[\]` + "`" + `]+`)
-	absPathRE    = regexp.MustCompile(`(?:^|[\s("'` + "`" + `])(/(?:Users|home|var|tmp|opt|etc|private|Volumes)/[^\s)"'` + "`" + `]+|[A-Za-z]:\\[^\s)"'` + "`" + `]+)`)
-	stackTraceRE = regexp.MustCompile(`(?i)(^panic:|^traceback\b|exception:|^\s*at\s+\S+\s*\(|goroutine\s+\d+\s*\[|error\[\w+\]:|exit status \d+)`)
-	vagueZHRE    = regexp.MustCompile(`^(修一下|改一下|看一下|看看|帮我看看|处理一下|解决一下)?(这个|那个|这里|那里|它|这|那)(问题|报错|错误|bug|测试|单测|情况|页面|样式)?[？?！!。.]*$`)
-	vagueENRE    = regexp.MustCompile(`(?i)^(please\s+)?(fix|check|look at|debug|investigate|resolve|update|help with)\s+(this|that|it|these|those|here)(\s+(bug|error|issue|problem|test|failing test|crash|page|thing))?[?!.]*$`)
+	rawURLRE           = regexp.MustCompile(`https?://[^\s<>()"'\[\]` + "`" + `]+`)
+	absPathRE          = regexp.MustCompile(`(?:^|[\s("'` + "`" + `])(/(?:Users|home|var|tmp|opt|etc|private|Volumes)/[^\s)"'` + "`" + `]+|[A-Za-z]:\\[^\s)"'` + "`" + `]+)`)
+	stackTraceRE       = regexp.MustCompile(`(?i)(^panic:|^traceback\b|exception:|^\s*at\s+\S+\s*\(|goroutine\s+\d+\s*\[|error\[\w+\]:|exit status \d+)`)
+	vagueZHRE          = regexp.MustCompile(`^(修一下|改一下|看一下|看看|帮我看看|处理一下|解决一下)?(这个|那个|这里|那里|它|这|那)(问题|报错|错误|bug|测试|单测|情况|页面|样式)?[？?！!。.]*$`)
+	vagueENRE          = regexp.MustCompile(`(?i)^(please\s+)?(fix|check|look at|debug|investigate|resolve|update|help with)\s+(this|that|it|these|those|here)(\s+(bug|error|issue|problem|test|failing test|crash|page|thing))?[?!.]*$`)
+	conversationalZHRE = regexp.MustCompile(`(帮我|请你|麻烦你?|需要你|你看看|研究看看|看看吧|怎么回事|不对劲|你觉得)`)
+	conversationalENRE = regexp.MustCompile(`(?i)\b(please|can you|could you|help me|take a look|look into|what do you think)\b`)
 )
 
 // NormalizeLocale canonicalizes a BCP 47 or POSIX locale string (such as
@@ -105,23 +107,23 @@ func LocalePromptSpec(locale string) (langName string, lengthRule string) {
 	loc := NormalizeLocale(locale)
 	switch loc {
 	case "zh-CN":
-		return "Simplified Chinese (简体中文)", "13-17 个汉字宽度（中英混排 ≤ 21 字符，端/对象前置，写出具体现象或改法，禁用“优化/修复/排查/查看/梳理/分析/调整/统一/精简”等泛动词开头及空泛“样式/效果/体验/布局/逻辑/问题/原因/方案”尾词）"
+		return "Simplified Chinese (简体中文)", "6-16 个汉字（中英混排 ≤ 22 字符；简单或宏观任务 6-10 字即可，含具体端/模块/现象时写 10-16 字）"
 	case "zh-TW":
-		return "Traditional Chinese (繁體中文)", "13-17 個漢字寬度（中英混排 ≤ 21 字元，端/對象前置，寫出具體現象或改法，禁用泛動詞開頭及空泛尾詞）"
+		return "Traditional Chinese (繁體中文)", "6-16 個漢字（中英混排 ≤ 22 字元；簡單或宏觀任務 6-10 字即可，含具體端/模組/現象時寫 10-16 字）"
 	case "ja":
-		return "Japanese (日本語)", "12-22 characters (プラットフォーム・対象を前置し、具体的な変更や現象を明記)"
+		return "Japanese (日本語)", "8-20 characters (簡潔なタスクは短く、具体的な対象・現象がある場合は明記)"
 	case "ko":
-		return "Korean (한국어)", "3-6 words, 14-24 characters (플랫폼·대상 우선, 구체적 변경/증상 명시)"
+		return "Korean (한국어)", "2-6 words, 8-22 characters (단순 작업은 간결하게, 구체적 대상·증상이 있으면 명시)"
 	case "fr":
-		return "French (français)", "5-8 words, 28-46 characters (front-load platform/subject + concrete change)"
+		return "French (français)", "3-8 words, max 46 characters"
 	case "de":
-		return "German (Deutsch)", "4-7 words, 28-46 characters (front-load platform/subject + concrete change)"
+		return "German (Deutsch)", "3-7 words, max 46 characters"
 	case "es":
-		return "Spanish (español)", "5-8 words, 28-46 characters (front-load platform/subject + concrete change)"
+		return "Spanish (español)", "3-8 words, max 46 characters"
 	case "en", "":
-		return "English", "5-8 words, 28-44 characters (hard max 46 chars, sentence case, front-load platform/subject + concrete change)"
+		return "English", "3-8 words, max 44 characters (sentence case)"
 	default:
-		return fmt.Sprintf("the language of locale %q", loc), "5-8 words, 28-46 characters (front-load platform/subject + concrete change)"
+		return fmt.Sprintf("the language of locale %q", loc), "3-8 words, max 44 characters"
 	}
 }
 
@@ -320,7 +322,7 @@ func canShortCircuitTitle(seed, rawPrompt string, attachments []*sessionv1.Attac
 	if strings.Contains(trimmed, "\n") || rawURLRE.MatchString(trimmed) || stackTraceRE.MatchString(trimmed) {
 		return false
 	}
-	if strings.ContainsAny(seed, "？?") {
+	if strings.ContainsAny(seed, "？?，,；;！!") {
 		return false
 	}
 	var hanCount, kanaHangulCount, nonASCIILetterCount, asciiLetterCount int
@@ -339,10 +341,10 @@ func canShortCircuitTitle(seed, rawPrompt string, attachments []*sessionv1.Attac
 	runes := utf8.RuneCountInString(seed)
 	switch locale {
 	case "zh-CN", "zh-TW":
-		if hanCount < 2 || hanCount > 18 || runes < 4 || runes > 24 || kanaHangulCount > 0 || nonASCIILetterCount > 0 {
+		if hanCount < 2 || hanCount > 16 || runes < 4 || runes > 22 || kanaHangulCount > 0 || nonASCIILetterCount > 0 {
 			return false
 		}
-		if vagueZHRE.MatchString(seed) {
+		if vagueZHRE.MatchString(seed) || conversationalZHRE.MatchString(seed) {
 			return false
 		}
 		return true
@@ -354,7 +356,7 @@ func canShortCircuitTitle(seed, rawPrompt string, attachments []*sessionv1.Attac
 		if len(words) < 2 || len(words) > 6 || runes < 6 || runes > 38 {
 			return false
 		}
-		if vagueENRE.MatchString(seed) {
+		if vagueENRE.MatchString(seed) || conversationalENRE.MatchString(seed) {
 			return false
 		}
 		return true
@@ -590,7 +592,7 @@ func SanitizeGeneratedTitle(raw string) (string, error) {
 		if t == "" {
 			continue
 		}
-		if strings.EqualFold(t, "title") || IsPlaceholderSeedTitle(t) {
+		if isMetaOrPlaceholderTitle(t) {
 			return "", errors.New("model returned placeholder title")
 		}
 		if r := []rune(t); len(r) > 60 {
@@ -599,6 +601,17 @@ func SanitizeGeneratedTitle(raw string) (string, error) {
 		return t, nil
 	}
 	return "", errors.New("empty generated title")
+}
+
+func isMetaOrPlaceholderTitle(t string) bool {
+	if IsPlaceholderSeedTitle(t) {
+		return true
+	}
+	switch strings.ToLower(strings.TrimSpace(t)) {
+	case "title", "session title", "task title", "会话标题", "任务标题", "单行标题", "單行標題":
+		return true
+	}
+	return false
 }
 
 // ParseTitleGenOutput extracts and validates a TitleGenResult JSON object from
@@ -621,6 +634,7 @@ func ParseTitleGenOutput(raw string) (TitleGenResult, error) {
 			return TitleGenResult{}, err
 		}
 		return TitleGenResult{
+			Intent:      strings.TrimSpace(parsed.Intent),
 			Title:       clean,
 			Provisional: parsed.Provisional,
 		}, nil
@@ -723,6 +737,9 @@ func extractPromptSection(prompt, header string) string {
 		return ""
 	}
 	rest := strings.TrimSpace(prompt[idx+len(header):])
+	if cut := strings.Index(rest, "</input>"); cut >= 0 {
+		rest = strings.TrimSpace(rest[:cut])
+	}
 	if cut := strings.Index(rest, "\n\n"); cut >= 0 {
 		return strings.TrimSpace(rest[:cut])
 	}

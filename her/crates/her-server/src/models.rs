@@ -226,7 +226,7 @@ impl Server {
             .find(|&lvl| model.offers(lvl))
             .unwrap_or(her_llm::ThinkingLevel::Default);
             let max_out = if thinking == her_llm::ThinkingLevel::Off || !model.reasoning {
-                Some(96)
+                Some(160)
             } else {
                 Some(512)
             };

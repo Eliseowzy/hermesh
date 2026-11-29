@@ -81,12 +81,29 @@ func TestDeriveSeedTitleLocaleShortCircuit(t *testing.T) {
 		t.Fatalf("en clean prompt: got (%q, %v), want (\"Fix tray icon flicker\", true)", title, final)
 	}
 
-	// 5. Vague deictic prompts never short-circuit.
-	if _, final := DeriveSeedTitle("修一下这个报错", nil, "zh-CN"); final {
-		t.Fatalf("vague zh-CN prompt should not short-circuit")
+	// 5. Vague deictic or conversational/multi-clause prompts never short-circuit.
+	for _, nonFinalZH := range []string{
+		"修一下这个报错",
+		"帮我对外发布一个新版了。",
+		"当前版本稳定了，对外发布新版",
+		"标题不对劲，你研究看看",
+	} {
+		if _, final := DeriveSeedTitle(nonFinalZH, nil, "zh-CN"); final {
+			t.Fatalf("conversational/vague zh-CN prompt %q should not short-circuit", nonFinalZH)
+		}
 	}
-	if _, final := DeriveSeedTitle("Fix this failing test", nil, "en"); final {
-		t.Fatalf("vague en prompt should not short-circuit")
+	for _, nonFinalEN := range []string{
+		"Fix this failing test",
+		"Please cut a new stable release",
+		"Build is stable, cut a new release",
+	} {
+		if _, final := DeriveSeedTitle(nonFinalEN, nil, "en"); final {
+			t.Fatalf("conversational/vague en prompt %q should not short-circuit", nonFinalEN)
+		}
+	}
+	// Crisp direct phrases without conversational filler still short-circuit at T0.
+	if title, final := DeriveSeedTitle("对外发布稳定新版本", nil, "zh-CN"); title != "对外发布稳定新版本" || !final {
+		t.Fatalf("expected clean short zh-CN title to short-circuit, got (%q, %v)", title, final)
 	}
 
 	// 6. URL & path compaction + attachment localized fallbacks.
@@ -114,6 +131,21 @@ func TestParseTitleGenOutput(t *testing.T) {
 	}
 	if _, err := ParseTitleGenOutput(`{"title": "title", "provisional": false}`); err == nil {
 		t.Fatalf("expected placeholder 'title' to be rejected")
+	}
+	for _, meta := range []string{"会话标题", "任务标题", "单行标题", "Session title", "Task Title"} {
+		if _, err := ParseTitleGenOutput(`{"intent":"x","title":"` + meta + `","provisional":false}`); err == nil {
+			t.Fatalf("expected meta placeholder %q to be rejected", meta)
+		}
+	}
+	withIntent, err := ParseTitleGenOutput(`{"intent":"排查会话标题与原文不符的原因","title":"标题生成异常分析","provisional":false}`)
+	if err != nil || withIntent.Title != "标题生成异常分析" || withIntent.Intent == "" || withIntent.Provisional {
+		t.Fatalf("expected intent-first JSON output to parse cleanly, got (%+v, %v)", withIntent, err)
+	}
+	fakeWrapped := FakeGenerateTitle(TitleGenRequest{
+		Prompt: "Target locale: zh-CN\nMode: initial\n\n<input>\nUser message:\n当前版本已经接近稳定，现在需要帮我对外发布一个新版了。\n</input>\n",
+	})
+	if strings.Contains(fakeWrapped.Title, "input") {
+		t.Fatalf("FakeGenerateTitle leaked </input> tag into title: %q", fakeWrapped.Title)
 	}
 	plain, err := ParseTitleGenOutput("  \"移植液态玻璃标题栏。\" ")
 	if err != nil || plain.Title != "移植液态玻璃标题栏" || plain.Provisional {

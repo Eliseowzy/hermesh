@@ -253,6 +253,7 @@ type TitleGenRequest struct {
 }
 
 type TitleGenResult struct {
+	Intent      string `json:"intent,omitempty"`
 	Title       string `json:"title"`
 	Provisional bool   `json:"provisional"`
 }

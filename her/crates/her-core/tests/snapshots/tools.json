@@ -2464,6 +2464,43 @@
     }
   },
   {
+    "description": "Run JavaScript in a sandboxed QuickJS REPL to automate multi-step browser workflows (loops, pagination, conditionals, bulk extraction) with Playwright-style locators. Globals: `page` (current tab), `tabs` (`list/open/select/close/current`), `state` (persists across calls), `output` (`write(val)`, `image(shot)`), `sleep(ms)`. Page & Locator API: `page.goto(url)`, `page.snapshot()`, `page.screenshot()`, `page.wait(...)`, `page.frame(ref)`, `page.locator(css)`, `page.getByRole(role, {name, exact})`, `page.getByLabel(text)`, `page.getByText(text)`, `.filter({hasText, role, name})`, `.first()/.last()/.nth(i)`, `.click/.fill/.type/.press/.check/.uncheck/.selectOption/.scroll/.upload` (accept `{settle: 'full'|'fast'|'none', timeout}`), `.count()/.isVisible()/.textContent()/.allTextContents()/.waitFor()/.ref()`. Every browser action checks site permissions dynamically; if an unapproved site is hit, the script stops and reports the missing approval so you can approve it via a single-step browser tool.",
+    "group": "browser",
+    "kind": "mutating",
+    "loaded": false,
+    "name": "browser_js",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "description": "JavaScript code to run in the persistent QuickJS browser REPL. Top-level `await` is supported; store cross-call values on `state` (e.g. `state.items = []`).",
+          "type": "string"
+        },
+        "timeout_ms": {
+          "description": "Optional execution timeout in milliseconds (capped by `browser.repl_timeout_secs`, max 120000).",
+          "minimum": 0.0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "description": "Reset the QuickJS browser REPL worker and clear all variables stored in `state`.",
+    "group": "browser",
+    "kind": "mutating",
+    "loaded": false,
+    "name": "browser_js_reset",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object"
+    }
+  },
+  {
     "description": "List the running desktop apps, by display name and bundle id. Use one of these as `app` in the other desktop tools: names are in the system's language (\"访达\" for Finder on a Chinese system), so the bundle id is the surer choice. Start an app that is not running with cua_launch.",
     "group": "cua",
     "kind": "read_only",

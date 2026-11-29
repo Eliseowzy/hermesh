@@ -9,6 +9,7 @@ pub mod bot;
 pub mod bot_memory;
 mod browser;
 pub mod browser_install;
+mod browser_repl;
 mod budget;
 pub mod cards;
 pub mod commands;

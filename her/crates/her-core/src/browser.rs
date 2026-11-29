@@ -120,7 +120,7 @@ impl Which {
         if id.starts_with(YOURS) { Self::Yours } else { Self::Builtin }
     }
 
-    fn own(self) -> bool {
+    pub(crate) fn own(self) -> bool {
         self == Self::Yours
     }
 
@@ -166,6 +166,13 @@ pub(crate) fn two_browsers() -> Vec<Arc<dyn Tool>> {
 
 pub(crate) fn two_browsers_with_scripts() -> Vec<Arc<dyn Tool>> {
     tools(true, true)
+}
+
+pub(crate) fn repl_tools(both: bool) -> Vec<Arc<dyn Tool>> {
+    vec![
+        Arc::new(Typed::new(crate::browser_repl::BrowserJs { both })),
+        Arc::new(Typed::new(crate::browser_repl::BrowserJsReset)),
+    ]
 }
 
 /// The tools a batch may run.
@@ -289,6 +296,9 @@ pub(crate) struct BrowserHandle {
     root_sensitive: Arc<RootSensitive>,
     /// Set by the kernel once the session exists.
     judge: std::sync::OnceLock<Judge>,
+    /// Persistent QuickJS browser REPL worker for this session (lazy-started).
+    repl: Mutex<Option<Arc<her_browser_repl::ReplClient>>>,
+    repl_launcher: Mutex<her_browser_repl::Launcher>,
 }
 
 /// The browsers a session may use, and the one of its current tab.
@@ -356,11 +366,42 @@ impl BrowserHandle {
             label,
             yours_numbers: Mutex::new(None),
             judge: std::sync::OnceLock::new(),
+            repl: Mutex::new(None),
+            repl_launcher: Mutex::new(her_browser_repl::Launcher::this_program()),
         }
     }
 
     pub(crate) fn set_judge(&self, judge: Judge) {
         let _ = self.judge.set(judge);
+    }
+
+    pub(crate) fn judge_fn(&self) -> Option<Judge> {
+        self.judge.get().cloned()
+    }
+
+    pub(crate) fn repl_timeout(&self) -> Duration {
+        self.state.lock().settings.repl_timeout
+    }
+
+    pub(crate) fn repl_client(&self) -> Arc<her_browser_repl::ReplClient> {
+        let mut slot = self.repl.lock();
+        if let Some(client) = slot.as_ref() {
+            return client.clone();
+        }
+        let launcher = self.repl_launcher.lock().clone();
+        let client = Arc::new(her_browser_repl::ReplClient::new(launcher));
+        *slot = Some(client.clone());
+        client
+    }
+
+    pub(crate) fn existing_repl_client(&self) -> Option<Arc<her_browser_repl::ReplClient>> {
+        self.repl.lock().clone()
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn set_repl_launcher(&self, launcher: her_browser_repl::Launcher) {
+        *self.repl_launcher.lock() = launcher;
+        self.repl.lock().take();
     }
 
     pub(crate) fn set_grants(&self, grants: Vec<SiteGrant>) {
@@ -619,14 +660,14 @@ async fn failed_or_probe(session: &BrowserSession, err: BrowserError) -> ToolErr
     failed(err)
 }
 
-fn handle(ctx: &ToolCtx) -> Result<Arc<BrowserHandle>, ToolError> {
+pub(crate) fn handle(ctx: &ToolCtx) -> Result<Arc<BrowserHandle>, ToolError> {
     ctx.session_state
         .get::<BrowserHandle>()
         .ok_or_else(|| ToolError::Failed("the browser tools are not enabled in this session".into()))
 }
 
 /// A browser's session in this her session, as it is.
-fn session_of(ctx: &ToolCtx, which: Which) -> Option<Arc<BrowserSession>> {
+pub(crate) fn session_of(ctx: &ToolCtx, which: Which) -> Option<Arc<BrowserSession>> {
     match which {
         Which::Builtin => ctx.session_state.get::<BrowserSession>(),
         Which::Yours => ctx.session_state.get::<YoursSession>().map(|s| s.0.clone()),
@@ -635,7 +676,7 @@ fn session_of(ctx: &ToolCtx, which: Which) -> Option<Arc<BrowserSession>> {
 
 /// The browser a call means: the one it asks for, else the one of the tab or ref it names,
 /// else the current tab's. Errs when that browser is off, or the two disagree.
-fn pick(ctx: &ToolCtx, asked: Option<Which>, id: Option<&str>) -> Result<Which, ToolError> {
+pub(crate) fn pick(ctx: &ToolCtx, asked: Option<Which>, id: Option<&str>) -> Result<Which, ToolError> {
     let handle = handle(ctx)?;
     let state = handle.state.lock();
     let named = id.map(Which::of);
@@ -667,7 +708,7 @@ fn pick(ctx: &ToolCtx, asked: Option<Which>, id: Option<&str>) -> Result<Which, 
 
 /// The browser a page opens in: the one asked for, else the one of the tab named, else the
 /// user's default (`browser.default`, browser-design §10.1).
-fn pick_new(ctx: &ToolCtx, asked: Option<Which>, tab: Option<&str>) -> Result<Which, ToolError> {
+pub(crate) fn pick_new(ctx: &ToolCtx, asked: Option<Which>, tab: Option<&str>) -> Result<Which, ToolError> {
     let handle = handle(ctx)?;
     let fallback = handle.state.lock().default(handle.pool.has_extension());
     pick(ctx, asked.or(tab.map(Which::of)).or(Some(fallback)), tab)
@@ -690,7 +731,7 @@ fn existing(ctx: &ToolCtx, which: Which) -> Result<Arc<BrowserSession>, ToolErro
 
 /// A browser's session, as it is; in the user's own browser, the session finds the tabs it let go
 /// when its last task ended, or when the connection dropped, waiting for the connection first.
-async fn ensure(ctx: &ToolCtx, which: Which) -> Result<Arc<BrowserSession>, ToolError> {
+pub(crate) async fn ensure(ctx: &ToolCtx, which: Which) -> Result<Arc<BrowserSession>, ToolError> {
     if which == Which::Yours {
         let handle = handle(ctx)?;
         if handle.is_chrome_takeover_active() {
@@ -707,7 +748,7 @@ async fn ensure(ctx: &ToolCtx, which: Which) -> Result<Arc<BrowserSession>, Tool
 }
 
 /// A browser's session for a call that runs: its tab becomes the current one.
-async fn in_use(ctx: &ToolCtx, which: Which) -> Result<Arc<BrowserSession>, ToolError> {
+pub(crate) async fn in_use(ctx: &ToolCtx, which: Which) -> Result<Arc<BrowserSession>, ToolError> {
     let session = ensure(ctx, which).await?;
     handle(ctx)?.touch(which);
     Ok(session)
@@ -715,7 +756,7 @@ async fn in_use(ctx: &ToolCtx, which: Which) -> Result<Arc<BrowserSession>, Tool
 
 /// A browser's session, started on first use or again after it stopped; with a note to pass
 /// on when it was restarted.
-async fn start(ctx: &ToolCtx, which: Which) -> Result<(Arc<BrowserSession>, Option<&'static str>), ToolError> {
+pub(crate) async fn start(ctx: &ToolCtx, which: Which) -> Result<(Arc<BrowserSession>, Option<&'static str>), ToolError> {
     let handle = handle(ctx)?;
     if which == Which::Yours && handle.is_chrome_takeover_active() {
         return Err(ToolError::Failed(YOURS_TAKEOVER_PAUSED.into()));
@@ -862,7 +903,7 @@ fn approved(ctx: &ToolCtx) -> Option<(her_browser::session::PageTarget, Which)> 
     })
 }
 
-fn page_target(page: &her_browser::session::PageTarget) -> PageTarget {
+pub(crate) fn page_target(page: &her_browser::session::PageTarget) -> PageTarget {
     PageTarget {
         tab: page.tab.clone(),
         frame: page.frame.clone(),

@@ -22,6 +22,7 @@ flate2.workspace = true
 tar.workspace = true
 tempfile.workspace = true
 her-browser.workspace = true
+her-browser-repl.workspace = true
 her-desktop.workspace = true
 her-docs.workspace = true
 her-word.workspace = true

@@ -13,6 +13,7 @@ members = [
     "crates/her-mock",
     "crates/her-mcp",
     "crates/her-browser",
+    "crates/her-browser-repl",
     "crates/her-desktop",
     "crates/her-docs",
     "crates/her-sheet",
@@ -40,6 +41,7 @@ her-acp = { path = "crates/her-acp" }
 her-mock = { path = "crates/her-mock" }
 her-mcp = { path = "crates/her-mcp" }
 her-browser = { path = "crates/her-browser" }
+her-browser-repl = { path = "crates/her-browser-repl" }
 her-desktop = { path = "crates/her-desktop" }
 her-docs = { path = "crates/her-docs" }
 her-sheet = { path = "crates/her-sheet" }
@@ -88,6 +90,7 @@ png = "0.18"
 quick-xml = "0.42"
 rand = "0.9"
 ring = "0.17"
+rquickjs = { version = "0.15", features = ["futures", "parallel"] }
 reqwest = { version = "0.12", default-features = false, features = [
     "charset",
     "gzip",

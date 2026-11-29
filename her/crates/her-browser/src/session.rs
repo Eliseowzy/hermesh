@@ -93,6 +93,44 @@ pub struct ElementTarget {
     pub label: String,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SettleMode {
+    #[default]
+    Full,
+    Fast,
+    None,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct AxFilter {
+    pub role: Option<String>,
+    pub name: Option<String>,
+    pub text: Option<String>,
+    pub exact: bool,
+    pub root_ref: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+pub struct LocatedElement {
+    pub reference: String,
+    pub page: PageTarget,
+    pub backend: i64,
+    pub role: String,
+    pub name: String,
+    pub value: Option<String>,
+    pub text: String,
+    pub label: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct TabSummary {
+    pub tab: String,
+    pub url: String,
+    pub title: String,
+    pub new_errors: usize,
+    pub notes: Vec<String>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
     Click,
@@ -1679,6 +1717,25 @@ impl BrowserSession {
     /// Waits for what an action set off: a navigation to load, requests to finish.
     /// `since`: when the action began; requests the page had open before do not count.
     async fn settle(&self, tab: &Arc<Tab>, loader_before: Option<String>, since: Instant) {
+        self.settle_with_mode(tab, loader_before, since, SettleMode::Full).await;
+    }
+
+    async fn settle_with_mode(&self, tab: &Arc<Tab>, loader_before: Option<String>, since: Instant, mode: SettleMode) {
+        match mode {
+            SettleMode::None => return,
+            SettleMode::Fast => {
+                let navigating = {
+                    let state = tab.state.lock();
+                    state.loading || state.main().map(|f| f.loader.clone()) != loader_before
+                };
+                if navigating {
+                    self.wait_for(tab, self.options.navigation_timeout, |state| !state.loading)
+                        .await;
+                }
+                return;
+            }
+            SettleMode::Full => {}
+        }
         tokio::time::sleep(Duration::from_millis(150)).await;
         let navigating = {
             let state = tab.state.lock();
@@ -1955,6 +2012,15 @@ impl BrowserSession {
     }
 
     fn give_ref(&self, tab: &str, frame: &str, loader: &str, backend: i64, item: &Item) -> String {
+        let label = if item.name.is_empty() {
+            item.role.clone()
+        } else {
+            format!("{} \"{}\"", item.role, item.name)
+        };
+        self.give_ref_raw(tab, frame, loader, backend, label)
+    }
+
+    fn give_ref_raw(&self, tab: &str, frame: &str, loader: &str, backend: i64, label: String) -> String {
         let mut refs = self.refs.lock();
         let key = (tab.to_string(), frame.to_string(), loader.to_string(), backend);
         if let Some(existing) = refs.by_node.get(&key) {
@@ -1962,11 +2028,6 @@ impl BrowserSession {
         }
         refs.next += 1;
         let reference = format!("{}e{}", self.options.prefix, refs.next);
-        let label = if item.name.is_empty() {
-            item.role.clone()
-        } else {
-            format!("{} \"{}\"", item.role, item.name)
-        };
         refs.by_node.insert(key, reference.clone());
         refs.by_ref.insert(
             reference.clone(),
@@ -2111,6 +2172,16 @@ impl BrowserSession {
     /// Performs `action` at `place`, after checking that the page is the approved one, and
     /// reports what changed (D-188).
     pub async fn act(&self, action: &Action, place: &Place, cancel: &CancellationToken) -> Result<Report, BrowserError> {
+        self.act_with_settle(action, place, cancel, SettleMode::Full).await
+    }
+
+    pub async fn act_with_settle(
+        &self,
+        action: &Action,
+        place: &Place,
+        cancel: &CancellationToken,
+        settle: SettleMode,
+    ) -> Result<Report, BrowserError> {
         let (tab, _) = self.verify(place.page())?;
         let _busy = tab.busy.lock().await;
         let (tab, frame) = self.verify(place.page())?;
@@ -2121,14 +2192,18 @@ impl BrowserSession {
         }
         self.activate(&tab).await;
         let frame_id = place.page().frame.clone();
-        // The state to diff against: the last snapshot of this document, else one now.
-        let cached = match self.last.lock().get(&(tab.id.clone(), frame_id.clone())) {
-            Some((loader, lines)) if *loader == frame.loader => Some(lines.clone()),
-            _ => None,
-        };
-        let before = match cached {
-            Some(lines) => lines,
-            None => self.fresh_tree(&tab, &frame_id, &frame).await,
+        // Skip pre-action snapshot fetch when brief() is active: brief reports omit diffs.
+        let before = if is_brief() {
+            Vec::new()
+        } else {
+            let cached = match self.last.lock().get(&(tab.id.clone(), frame_id.clone())) {
+                Some((loader, lines)) if *loader == frame.loader => Some(lines.clone()),
+                _ => None,
+            };
+            match cached {
+                Some(lines) => lines,
+                None => self.fresh_tree(&tab, &frame_id, &frame).await,
+            }
         };
         let main_before = self.main_loader(&tab);
         let since = Instant::now();
@@ -2152,18 +2227,307 @@ impl BrowserSession {
                 }));
             }
         };
-        self.settle(&tab, main_before.clone(), since).await;
+        self.settle_with_mode(&tab, main_before.clone(), since, settle).await;
         if guarded {
             self.hold_file_chooser(&tab, false).await;
         }
         drop(_busy);
         let navigated = self.main_loader(&tab) != main_before;
-        let changes = if navigated {
+        let changes = if navigated || is_brief() {
             None
         } else {
             Some((frame_id, frame, before))
         };
         self.report(&tab, changes, &summary).await
+    }
+
+    pub async fn tab_summary(&self, tab: Option<&str>) -> Result<TabSummary, BrowserError> {
+        let tab = self.resolve_tab(tab)?;
+        let mut state = tab.state.lock();
+        let new_errors = state.take_new_errors();
+        let notes = std::mem::take(&mut state.notes);
+        let url = state.url.clone();
+        let title = state.title.clone();
+        Ok(TabSummary {
+            tab: tab.id.clone(),
+            url,
+            title,
+            new_errors,
+            notes,
+        })
+    }
+
+    pub async fn query_ax(
+        &self,
+        tab: Option<&str>,
+        frame_ref: Option<&str>,
+        filter: &AxFilter,
+    ) -> Result<Vec<LocatedElement>, BrowserError> {
+        let (tab, frame_id, frame, root_backend) = self.resolve_query_scope(tab, frame_ref, filter.root_ref.as_deref()).await?;
+        let _busy = tab.busy.lock().await;
+        if self.sensitive_active(&tab).is_some() || self.has_active_sensitive() {
+            return Err(BrowserError::failed(
+                "Observing the page is blocked during a sensitive sign-in step.",
+            ));
+        }
+        let s = Some(frame.session.as_str());
+        let (tree, dom) = futures::join!(
+            self.conn().send(s, "Accessibility.getFullAXTree", json!({ "frameId": frame_id })),
+            self.conn()
+                .send(s, "DOMSnapshot.captureSnapshot", json!({ "computedStyles": snapshot::COMPUTED_STYLES })),
+        );
+        let tree = tree?;
+        let attrs = dom.map(|d| snapshot::attrs_from_dom_snapshot(&d)).unwrap_or_default();
+        let mut out = Vec::new();
+        self.collect_ax_matches(&tab, &frame_id, &frame, &tree, &attrs, root_backend, 0, filter, &mut out)
+            .await?;
+        Ok(out)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn collect_ax_matches(
+        &self,
+        tab: &Tab,
+        frame_id: &str,
+        frame: &Frame,
+        tree: &Value,
+        attrs: &HashMap<i64, snapshot::Attrs>,
+        root: Option<i64>,
+        nesting: usize,
+        filter: &AxFilter,
+        out: &mut Vec<LocatedElement>,
+    ) -> Result<(), BrowserError> {
+        self.prune(&tab.id, frame_id, &frame.loader);
+        let nodes = tree["nodes"].as_array().map(Vec::as_slice).unwrap_or_default();
+        let redacted = self.sensitive_active(tab).unwrap_or_default();
+        let items = snapshot::build_with_redacted(nodes, attrs, root, &redacted);
+        let iframes: Vec<i64> = items.iter().filter(|i| i.iframe).filter_map(|i| i.backend).collect();
+        let found = futures::future::join_all(iframes.iter().map(|b| self.child_frame(tab, &frame.session, *b))).await;
+        let mut children: HashMap<i64, (String, Frame)> = iframes
+            .into_iter()
+            .zip(found)
+            .filter_map(|(backend, child)| child.map(|c| (backend, c)))
+            .collect();
+        let page = target_of(&tab.id, frame_id, frame);
+        for item in items {
+            if let Some(backend) = item.backend
+                && matches_ax_filter(&item, filter)
+            {
+                let reference = self.give_ref(&tab.id, frame_id, &frame.loader, backend, &item);
+                let label = if item.name.is_empty() {
+                    item.role.clone()
+                } else {
+                    format!("{} \"{}\"", item.role, item.name)
+                };
+                let text = if !item.name.is_empty() {
+                    item.name.clone()
+                } else {
+                    item.value.clone().unwrap_or_default()
+                };
+                out.push(LocatedElement {
+                    reference,
+                    page: page.clone(),
+                    backend,
+                    role: item.role.clone(),
+                    name: item.name.clone(),
+                    value: item.value.clone(),
+                    text,
+                    label,
+                });
+            }
+            if item.iframe
+                && let Some(backend) = item.backend
+                && let Some((child_id, child)) = children.remove(&backend)
+                && child.session == frame.session
+                && url_origin(&child.url) == url_origin(&frame.url)
+                && nesting < FRAME_DEPTH
+            {
+                let s = Some(frame.session.as_str());
+                let tree = self
+                    .conn()
+                    .send(s, "Accessibility.getFullAXTree", json!({ "frameId": child_id }))
+                    .await?;
+                Box::pin(self.collect_ax_matches(tab, &child_id, &child, &tree, attrs, None, nesting + 1, filter, out)).await?;
+            }
+        }
+        Ok(())
+    }
+
+    pub async fn query_css(
+        &self,
+        tab: Option<&str>,
+        frame_ref: Option<&str>,
+        root_ref: Option<&str>,
+        selector: &str,
+    ) -> Result<Vec<LocatedElement>, BrowserError> {
+        validate_css_selector(selector)?;
+        let (tab, frame_id, frame, root_backend) = self.resolve_query_scope(tab, frame_ref, root_ref).await?;
+        let _busy = tab.busy.lock().await;
+        if self.sensitive_active(&tab).is_some() || self.has_active_sensitive() {
+            return Err(BrowserError::failed(
+                "Observing the page is blocked during a sensitive sign-in step.",
+            ));
+        }
+        let world = self.world(&frame_id, &frame).await?;
+        let s = Some(frame.session.as_str());
+        let list_obj = if let Some(backend) = root_backend {
+            let resolved = self
+                .conn()
+                .send(s, "DOM.resolveNode", json!({ "backendNodeId": backend, "executionContextId": world }))
+                .await
+                .map_err(|_| BrowserError::StaleRef("The parent element is gone from the page.".into()))?;
+            let root_obj = str_of(&resolved["object"], "objectId").to_string();
+            let res = self
+                .conn()
+                .send(
+                    s,
+                    "Runtime.callFunctionOn",
+                    json!({
+                        "objectId": root_obj,
+                        "functionDeclaration": CSS_QUERY_FN,
+                        "arguments": [{ "value": selector }],
+                        "returnByValue": false,
+                    }),
+                )
+                .await;
+            let _ = self.conn().send(s, "Runtime.releaseObject", json!({ "objectId": root_obj })).await;
+            res?
+        } else {
+            let sel_json = serde_json::to_string(selector).map_err(|e| BrowserError::failed(e.to_string()))?;
+            let expr = format!("({CSS_QUERY_FN}).call(document, {sel_json})");
+            self.conn()
+                .send(
+                    s,
+                    "Runtime.evaluate",
+                    json!({
+                        "expression": expr,
+                        "contextId": world,
+                        "returnByValue": false,
+                    }),
+                )
+                .await?
+        };
+        if let Some(details) = list_obj.get("exceptionDetails") {
+            return Err(BrowserError::failed(format!(
+                "invalid selector or query failed: {}",
+                details["exception"]["description"].as_str().unwrap_or("query error")
+            )));
+        }
+        let array_id = str_of(&list_obj["result"], "objectId").to_string();
+        if array_id.is_empty() {
+            return Ok(Vec::new());
+        }
+        let props = self
+            .conn()
+            .send(s, "Runtime.getProperties", json!({ "objectId": array_id, "ownProperties": true }))
+            .await;
+        let _ = self.conn().send(s, "Runtime.releaseObject", json!({ "objectId": array_id })).await;
+        let props = props?;
+        let mut obj_ids: Vec<(usize, String)> = Vec::new();
+        if let Some(entries) = props["result"].as_array() {
+            for entry in entries {
+                let Some(idx) = entry.get("name").and_then(Value::as_str).and_then(|n| n.parse::<usize>().ok()) else {
+                    continue;
+                };
+                if let Some(oid) = entry["value"].get("objectId").and_then(Value::as_str) {
+                    obj_ids.push((idx, oid.to_string()));
+                }
+            }
+        }
+        obj_ids.sort_by_key(|(idx, _)| *idx);
+        let redacted = self.sensitive_active(&tab).unwrap_or_default();
+        let page = target_of(&tab.id, &frame_id, &frame);
+        let mut out = Vec::with_capacity(obj_ids.len());
+        for (_, oid) in obj_ids {
+            let desc = self.conn().send(s, "DOM.describeNode", json!({ "objectId": oid })).await;
+            let meta = self
+                .conn()
+                .send(
+                    s,
+                    "Runtime.callFunctionOn",
+                    json!({
+                        "objectId": oid,
+                        "functionDeclaration": CSS_META_FN,
+                        "returnByValue": true,
+                    }),
+                )
+                .await;
+            let _ = self.conn().send(s, "Runtime.releaseObject", json!({ "objectId": oid })).await;
+            let (Ok(desc), Ok(meta)) = (desc, meta) else {
+                continue;
+            };
+            let Some(backend) = desc["node"].get("backendNodeId").and_then(Value::as_i64) else {
+                continue;
+            };
+            let info = &meta["result"]["value"];
+            let sensitive = redacted.contains(&backend) || info["sensitive"].as_bool().unwrap_or(false);
+            let role = str_of(info, "role").to_string();
+            let name = str_of(info, "name").to_string();
+            let text = if sensitive {
+                snapshot::HIDDEN.to_string()
+            } else {
+                str_of(info, "text").to_string()
+            };
+            let value = if sensitive {
+                Some(snapshot::HIDDEN.to_string())
+            } else {
+                info.get("value").and_then(Value::as_str).map(str::to_string)
+            };
+            let label = if name.is_empty() {
+                role.clone()
+            } else {
+                format!("{role} \"{name}\"")
+            };
+            let reference = self.give_ref_raw(&tab.id, &frame_id, &frame.loader, backend, label.clone());
+            out.push(LocatedElement {
+                reference,
+                page: page.clone(),
+                backend,
+                role,
+                name,
+                value,
+                text,
+                label,
+            });
+        }
+        Ok(out)
+    }
+
+    pub async fn element_text(&self, target: &ElementTarget) -> Result<String, BrowserError> {
+        let (tab, _) = self.verify(&target.page)?;
+        let _busy = tab.busy.lock().await;
+        let (tab, frame) = self.verify(&target.page)?;
+        if self.sensitive_active(&tab).is_some() || self.has_active_sensitive() {
+            return Err(BrowserError::failed(
+                "Observing the page is blocked during a sensitive sign-in step.",
+            ));
+        }
+        let redacted = self.sensitive_active(&tab).unwrap_or_default();
+        if redacted.contains(&target.backend) {
+            return Ok(snapshot::HIDDEN.to_string());
+        }
+        let val = self.call_on(&target.page.frame, &frame, target.backend, CSS_TEXT_FN, Vec::new()).await?;
+        Ok(val.as_str().unwrap_or("").to_string())
+    }
+
+    async fn resolve_query_scope(
+        &self,
+        tab: Option<&str>,
+        frame_ref: Option<&str>,
+        root_ref: Option<&str>,
+    ) -> Result<(Arc<Tab>, String, Frame, Option<i64>), BrowserError> {
+        if let Some(root) = root_ref {
+            let el = self.element(root).await?;
+            let (tab, frame) = self.verify(&el.page)?;
+            return Ok((tab, el.page.frame, frame, Some(el.backend)));
+        }
+        if let Some(fref) = frame_ref {
+            let (tab, frame_id, frame) = self.iframe_content(fref).await?;
+            return Ok((tab, frame_id, frame, None));
+        }
+        let tab = self.resolve_tab(tab)?;
+        let (frame_id, frame) = self.main_frame(&tab)?;
+        Ok((tab, frame_id, frame, None))
     }
 
     /// Runs a script in the page's own world, on the page the call was approved for (§7.6),
@@ -3584,13 +3948,170 @@ const TEXT_SCRIPT: &str = r#"(() => {
   return { text, links };
 })()"#;
 
+const MAX_CSS_SELECTOR_LEN: usize = 1024;
+const CSS_QUERY_FN: &str = r#"function(sel) {
+  const root = this && typeof this.querySelectorAll === 'function' ? this : document;
+  const list = root.querySelectorAll(sel);
+  const out = [];
+  const cap = Math.min(list.length, 200);
+  for (let i = 0; i < cap; i++) out.push(list[i]);
+  return out;
+}"#;
+
+const CSS_META_FN: &str = r#"function() {
+  const el = this;
+  const tag = (el.tagName || '').toLowerCase();
+  const type = (el.getAttribute && (el.getAttribute('type') || '')).toLowerCase();
+  const ac = (el.getAttribute && (el.getAttribute('autocomplete') || '')).toLowerCase();
+  const acTokens = ac.split(/\s+/);
+  const sensitive =
+    type === 'password' ||
+    type === 'hidden' ||
+    acTokens.some(t => t === 'current-password' || t === 'new-password' || t === 'one-time-code' || t.startsWith('cc-'));
+  const role = (el.getAttribute && el.getAttribute('role')) || tag || 'generic';
+  const name = (
+    (el.getAttribute && (el.getAttribute('aria-label') || el.getAttribute('title') || el.getAttribute('placeholder'))) ||
+    (el.innerText || el.textContent || '')
+  ).trim().slice(0, 200);
+  const text = sensitive ? '<hidden>' : (el.innerText || el.textContent || '').trim().slice(0, 4000);
+  let value = null;
+  if ('value' in el && typeof el.value === 'string') {
+    value = sensitive ? '<hidden>' : el.value.slice(0, 200);
+  }
+  return { role, name, text, value, sensitive };
+}"#;
+
+const CSS_TEXT_FN: &str = r#"function() {
+  const el = this;
+  const type = (el.getAttribute && (el.getAttribute('type') || '')).toLowerCase();
+  const ac = (el.getAttribute && (el.getAttribute('autocomplete') || '')).toLowerCase();
+  const acTokens = ac.split(/\s+/);
+  const sensitive =
+    type === 'password' ||
+    type === 'hidden' ||
+    acTokens.some(t => t === 'current-password' || t === 'new-password' || t === 'one-time-code' || t.startsWith('cc-'));
+  if (sensitive) return '<hidden>';
+  return (el.innerText || el.textContent || '').trim().slice(0, 8000);
+}"#;
+
+pub fn validate_css_selector(selector: &str) -> Result<(), BrowserError> {
+    let trimmed = selector.trim();
+    if trimmed.is_empty() {
+        return Err(BrowserError::failed("CSS selector must not be empty"));
+    }
+    if trimmed.len() > MAX_CSS_SELECTOR_LEN {
+        return Err(BrowserError::failed("CSS selector is too long"));
+    }
+    let bytes = trimmed.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'[' {
+            let mut j = i + 1;
+            while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+                j += 1;
+            }
+            let start = j;
+            while j < bytes.len() && !matches!(bytes[j], b']' | b'=' | b'~' | b'|' | b'^' | b'$' | b'*') && !bytes[j].is_ascii_whitespace() {
+                if bytes[j] == b'\\' {
+                    return Err(BrowserError::failed(
+                        "CSS attribute selectors with backslash escapes are not allowed",
+                    ));
+                }
+                j += 1;
+            }
+            let attr = &trimmed[start..j];
+            if attr.eq_ignore_ascii_case("value") {
+                return Err(BrowserError::failed(
+                    "CSS attribute selectors on [value] are blocked to protect sensitive fields",
+                ));
+            }
+        }
+        i += 1;
+    }
+    Ok(())
+}
+
+fn matches_ax_filter(item: &Item, filter: &AxFilter) -> bool {
+    if let Some(role) = &filter.role
+        && !item.role.eq_ignore_ascii_case(role)
+    {
+        return false;
+    }
+    if let Some(name) = &filter.name {
+        let matched = if filter.exact {
+            item.name == *name
+        } else {
+            item.name.to_ascii_lowercase().contains(&name.to_ascii_lowercase())
+        };
+        if !matched {
+            return false;
+        }
+    }
+    if let Some(text) = &filter.text {
+        let hay = if !item.name.is_empty() {
+            item.name.as_str()
+        } else {
+            item.value.as_deref().unwrap_or("")
+        };
+        let matched = if filter.exact {
+            hay == *text
+        } else {
+            hay.to_ascii_lowercase().contains(&text.to_ascii_lowercase())
+        };
+        if !matched {
+            return false;
+        }
+    }
+    true
+}
+
 #[cfg(test)]
 mod tests {
+    use super::AxFilter;
     use super::is_allowed_login_url;
     use super::is_same_site_login_url;
+    use super::matches_ax_filter;
     use super::same_spa_route;
+    use super::validate_css_selector;
     use super::verify_login_frame_chain_in_state;
     use crate::router::{Frame, TabState};
+    use crate::snapshot::Item;
+
+    #[test]
+    fn css_selector_blocks_value_oracle_and_escapes() {
+        assert!(validate_css_selector("button.primary").is_ok());
+        assert!(validate_css_selector("input[type='text'][name='q']").is_ok());
+        assert!(validate_css_selector("").is_err());
+        assert!(validate_css_selector("input[value^='a']").is_err());
+        assert!(validate_css_selector("input[ VALUE = 'secret' ]").is_err());
+        assert!(validate_css_selector(r"input[\76 alue^='a']").is_err());
+    }
+
+    #[test]
+    fn ax_filter_matches_role_name_and_text() {
+        let item = Item {
+            depth: 0,
+            role: "button".into(),
+            name: "Submit Order".into(),
+            props: vec![],
+            value: None,
+            backend: Some(1),
+            interactive: true,
+            iframe: false,
+        };
+        assert!(matches_ax_filter(
+            &item,
+            &AxFilter { role: Some("BUTTON".into()), name: Some("submit".into()), exact: false, ..Default::default() }
+        ));
+        assert!(!matches_ax_filter(
+            &item,
+            &AxFilter { role: Some("button".into()), name: Some("submit".into()), exact: true, ..Default::default() }
+        ));
+        assert!(matches_ax_filter(
+            &item,
+            &AxFilter { text: Some("Order".into()), exact: false, ..Default::default() }
+        ));
+    }
 
     #[test]
     fn allowed_login_urls_require_https_or_loopback_fixture() {

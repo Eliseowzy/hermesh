@@ -89,12 +89,16 @@ impl Deferred {
         let builtin = settings.browser.builtin_on(app);
         let yours = settings.browser.yours_on(app);
         if pool && (builtin || yours) {
-            let tools = match (builtin && yours, settings.browser.policy.script_enabled) {
+            let both = builtin && yours;
+            let mut tools = match (both, settings.browser.policy.script_enabled) {
                 (false, false) => crate::browser::one_browser(),
                 (false, true) => crate::browser::one_browser_with_scripts(),
                 (true, false) => crate::browser::two_browsers(),
                 (true, true) => crate::browser::two_browsers_with_scripts(),
             };
+            if settings.browser.repl_enabled {
+                tools.extend(crate::browser::repl_tools(both));
+            }
             // While both are on, the line says which one a page opens in by default.
             let default = match (builtin && yours, settings.browser.default) {
                 (false, _) => "",

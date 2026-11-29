@@ -410,6 +410,9 @@ enum BrowserCommand {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// The QuickJS browser REPL worker process
+    #[command(hide = true)]
+    ReplWorker,
 }
 
 #[derive(Subcommand)]
@@ -942,6 +945,12 @@ async fn run(overrides: &[String], command: Command) -> anyhow::Result<u8> {
             command: BrowserCommand::NativeHost { socket, .. },
         } => cmd_browser::native_host(socket).await,
         Command::Browser {
+            command: BrowserCommand::ReplWorker,
+        } => {
+            her_browser_repl::run_stdio_worker().await?;
+            Ok(0)
+        }
+        Command::Browser {
             command: BrowserCommand::Extension { command },
         } => match command {
             ExtensionCommand::Install { extension_ids, user_data_dir, socket, folder } => cmd_browser::install(&extension_ids, user_data_dir, socket, folder),
@@ -1222,7 +1231,13 @@ fn main() -> ExitCode {
     // cost that connection an error, not the process. Linux raises SIGPIPE for a socket; macOS's
     // sockets don't, which hid it. The native host also handles Chrome closing its pipes.
     #[cfg(unix)]
-    if matches!(command, Command::Serve { listen: Some(_), .. } | Command::Browser { command: BrowserCommand::NativeHost { .. } }) {
+    if matches!(
+        command,
+        Command::Serve { listen: Some(_), .. }
+            | Command::Browser {
+                command: BrowserCommand::NativeHost { .. } | BrowserCommand::ReplWorker
+            }
+    ) {
         // SAFETY: still before any thread is started.
         unsafe {
             libc::signal(libc::SIGPIPE, libc::SIG_IGN);

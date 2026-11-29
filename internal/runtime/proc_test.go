@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -238,6 +239,42 @@ echo "waiting for the keychain, api_key=abcd1234efgh5678" >&2; echo ready; wait`
 	}
 	if got := TransientNoticeFromStderr("all good | completed step"); got != "" {
 		t.Fatalf("expected empty notice for benign stderr, got %q", got)
+	}
+}
+
+func TestDiagnoseConcurrentSessionsShareProcScan(t *testing.T) {
+	var procs []*Proc
+	for _, sleepArg := range []string{"71", "72", "73"} {
+		p := startSh(t, `/bin/sleep `+sleepArg+` & echo ready; wait`)
+		defer p.Stop(time.Second)
+		ready := make(chan struct{})
+		go p.Lines(func(b []byte) {
+			if string(b) == "ready" {
+				close(ready)
+			}
+		})
+		select {
+		case <-ready:
+		case <-time.After(10 * time.Second):
+			t.Fatalf("proc %s not ready", sleepArg)
+		}
+		procs = append(procs, p)
+	}
+
+	// All 3 unseeded processes are ready; diagnosing all 3 back-to-back must
+	// coalesce into at most 1 fresh OS process-table scan while still reporting
+	// each process's own descendant accurately.
+	scansBefore := mProcTableScans.Value()
+	wants := []string{"sleep 71", "sleep 72", "sleep 73"}
+	for i, p := range procs {
+		d := p.Diagnose()
+		if !slices.Contains(d.Running, wants[i]) {
+			t.Fatalf("proc %d Running=%v, want %q", i, d.Running, wants[i])
+		}
+	}
+	// Allow +1 from scanProcsSince plus at most +1 if background trackLoop ticked concurrently.
+	if delta := mProcTableScans.Value() - scansBefore; delta > 2 {
+		t.Fatalf("expected concurrent Diagnose calls to coalesce proc scans (delta <= 2), got %d", delta)
 	}
 }
 

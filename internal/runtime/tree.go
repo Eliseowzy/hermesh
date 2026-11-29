@@ -224,21 +224,19 @@ func (t *tracked) update(snap *procSnap) bool {
 
 // running returns the arguments of the non-baseline descendants alive now,
 // the newest first.
-func (t *tracked) running() [][]string {
+func (t *tracked) running(lastOut time.Time) [][]string {
 	cpu, cpuOK := t.allCPUTicks()
 	tracker.mu.Lock()
 	quiescent := procCPUNanosecondExact && cpuOK && t.seeded && cpu == t.lastAllCPU
-	createdAt := t.createdAt
+	minAt := t.createdAt
 	tracker.mu.Unlock()
+	if lastOut.After(minAt) {
+		minAt = lastOut
+	}
 
 	var snap *procSnap
 	if !quiescent {
-		if procCPUNanosecondExact {
-			mProcTableScans.Inc()
-			snap = scanProcs()
-		} else {
-			snap = scanProcsSince(createdAt, 250*time.Millisecond)
-		}
+		snap = scanProcsSince(minAt, 1200*time.Millisecond)
 		t.update(snap)
 		if procCPUNanosecondExact {
 			postCPU, postOK := t.allCPUTicks()

@@ -374,14 +374,14 @@ func (p *Proc) Diagnose() Diagnosis {
 		return Diagnosis{}
 	}
 	var d Diagnosis
+	d.LastOutput = p.LastOutput()
 	if p.tree != nil {
-		for _, args := range p.tree.running() {
+		for _, args := range p.tree.running(d.LastOutput) {
 			cmd := strings.Join(append([]string{filepath.Base(args[0])}, args[1:]...), " ")
 			d.Running = append(d.Running, clip(Redact(cmd), 200))
 		}
 	}
 	d.Stderr = p.redactedStderr()
-	d.LastOutput = p.LastOutput()
 	d.CPUTicks, d.HasCPU = p.tree.cpuTicks(p.pid)
 	return d
 }

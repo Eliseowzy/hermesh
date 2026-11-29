@@ -1257,9 +1257,11 @@ final class DemoService {
         }
         if rpc == "SubscribeSession" {
             let request = try Hermesh_Session_V1_SubscribeSessionRequest(jsonUTF8Data: data, options: dec)
+            #if targetEnvironment(simulator)
             if request.sessionID == "demo-midstream" {
                 triggerBackgroundCatchupAdvance()
             }
+            #endif
             return AsyncThrowingStream { c in
                 followers[token] = (request.sessionID, c)
                 #if targetEnvironment(simulator)

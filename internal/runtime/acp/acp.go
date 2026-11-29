@@ -1499,6 +1499,14 @@ func (s *session) applyInitialSelection(ctx context.Context, sel *sessionv1.Mode
 	return s.SetSelection(ctx, sel)
 }
 
+// Buffer only a possible provider notice. Once the response diverges, release
+// the held prefix in the same delta as the first ordinary text.
+func possibleQuotaNotice(text string) bool {
+	text = strings.TrimSpace(text)
+	return strings.HasPrefix(runtime.AntigravityQuotaNotice, text) ||
+		(len(text) < 256 && strings.HasPrefix(text, runtime.AntigravityQuotaNotice))
+}
+
 func (s *session) flushAssistantSegment() {
 	s.mu.Lock()
 	if s.msgBuf.Len() == 0 {
@@ -2924,6 +2932,29 @@ func (s *session) emitPromptUsage(raw json.RawMessage) string {
 }
 
 func (s *session) onPromptResult(r rpcRes) {
+	if r.err == nil && s.prov != nil && s.prov.Name() == "antigravity" {
+		s.mu.Lock()
+		var quota *runtime.Failure
+		if text := s.msgBuf.String(); possibleQuotaNotice(text) {
+			quota = runtime.AntigravityQuotaFailure(text)
+		}
+		if quota != nil {
+			var res struct {
+				StopReason string `json:"stopReason"`
+			}
+			_ = json.Unmarshal(r.result, &res)
+			if res.StopReason == "end_turn" {
+				s.msgBuf.Reset()
+				s.inPrompt = false
+				s.stopTimersLocked()
+				s.mu.Unlock()
+				s.emitPromptUsage(r.result)
+				s.emit(runtime.Event{Kind: runtime.EventTurnFailed, ErrorCode: "quota", ErrorMessage: quota.Message, Failure: quota})
+				return
+			}
+		}
+		s.mu.Unlock()
+	}
 	s.flushAssistantSegment()
 	if r.err != nil {
 		s.mu.Lock()
@@ -3448,7 +3479,16 @@ func (s *session) handleSessionUpdate(params json.RawMessage) {
 			}
 			s.noteWakeReplyLocked()
 			msgID := s.msgItemID
+			held := s.prov != nil && s.prov.Name() == "antigravity" && possibleQuotaNotice(s.msgBuf.String())
 			s.msgBuf.WriteString(text)
+			if held {
+				full := s.msgBuf.String()
+				if possibleQuotaNotice(full) {
+					s.mu.Unlock()
+					return
+				}
+				text = full
+			}
 			s.mu.Unlock()
 			s.emit(runtime.Event{Kind: runtime.EventAssistantDelta, ItemID: msgID, Text: text})
 		}

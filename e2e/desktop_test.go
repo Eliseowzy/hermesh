@@ -658,6 +658,25 @@ func desktopHerWorld(t *testing.T) desktopFixture {
 	return desktopFixture{Socket: w.sock, Sessions: map[string]string{}, CLI: filepath.Join(w.bin, "hermesh"), CLIEnv: w.cliEnv, OtherMac: daemon.cmd.Process.Pid, Connector: connector, HerHome: macHome, ModelService: mock.base, owner: w}
 }
 
+// Natural conversation text for the quota recovery screenshots on both clients.
+func quotaScripts(t *testing.T) string {
+	t.Helper()
+	scripts := map[string]string{
+		"把 Mac 和 iPhone 的通知正文改成单行摘要。": "write partial.txt kept\nsay 已整理通知正文的展示位置，接下来补齐各类通知的示例。",
+		"把每一种通知做成示例，我逐条审核。":           "write examples.txt draft\nfail Individual quota reached.",
+		"继续刚才中断的任务。":                  "say 我会接着补齐通知示例，已经修改的文件继续保留。",
+	}
+	b, err := json.Marshal(scripts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "quota-scripts.json")
+	if err := os.WriteFile(file, b, 0600); err != nil {
+		t.Fatal(err)
+	}
+	return "HERMESH_FAKE_SCRIPTS=" + file
+}
+
 // desktopWorld is an owner Mac with a session in every state the app
 // shows, and (fresh) owner daemons nobody has set up yet for the first run.
 // limited: its hermeshd may start only 80 more processes than the user runs
@@ -671,7 +690,7 @@ func desktopWorld(t *testing.T, fresh, limited, wake bool, titleGen ...bool) des
 	codex := filepath.Join(t.TempDir(), "codex")
 	os.WriteFile(codex, []byte(fmt.Sprintf("#!/bin/sh\ncase \"$1\" in --version) echo \"codex-cli 0.48.0\";; login) echo \"Not logged in\"; exit 1;; app-server) exec %q;; esac\n",
 		filepath.Join(binaries(t), "fakecodex"))), 0o755)
-	env := []string{"HERMESH_GEMINI_BIN=" + fake, "FAKE_ACP_STATE=" + filepath.Join(t.TempDir(), "fakeacp"), "FAKE_ACP_MODELS=gemini-3-pro", "HERMESH_INCLUDE_SCRIPTED=1"}
+	env := []string{"HERMESH_GEMINI_BIN=" + fake, "FAKE_ACP_STATE=" + filepath.Join(t.TempDir(), "fakeacp"), "FAKE_ACP_MODELS=gemini-3-pro", "HERMESH_INCLUDE_SCRIPTED=1", quotaScripts(t)}
 	if len(titleGen) > 0 && titleGen[0] {
 		env = append(env, "HERMESH_FAKE_TITLE_GEN=1")
 	}
@@ -816,7 +835,15 @@ func otherMacSession(t *testing.T, f desktopFixture) int {
 	if err != nil {
 		t.Fatal(err)
 	}
-	work, _ := w.otherMac("work-mac", []string{"HERMESH_GEMINI_BIN=" + filepath.Join(binaries(t), "fakeacp"), "FAKE_ACP_STATE=" + filepath.Join(t.TempDir(), "fakeacp")})
+	// Only Gemini is configured on this machine, even when the host has other CLIs.
+	missing := filepath.Join(t.TempDir(), "not-installed")
+	env := []string{"HERMESH_GEMINI_BIN=" + filepath.Join(binaries(t), "fakeacp"), "FAKE_ACP_STATE=" + filepath.Join(t.TempDir(), "fakeacp"), "HERMESH_CODEX_BIN=" + missing, "HERMESH_CLAUDE_BIN=" + missing, quotaScripts(t)}
+	for _, a := range acp.Agents {
+		if a.Name != "gemini" {
+			env = append(env, "HERMESH_"+strings.ToUpper(a.Name)+"_BIN="+missing)
+		}
+	}
+	work, _ := w.otherMac("work-mac", env)
 	daemon := w.logs[len(w.logs)-1] // the one otherMac started
 	st := w.joinTyped(work, home, "work-mac")
 	if _, err := work.AddProject(ctx, &localv1.AddProjectRequest{MachineId: st.LocalMachineId, ProjectId: "billing", Path: gitRepo(t, map[string]string{"README.md": "# billing\n"})}); err != nil {

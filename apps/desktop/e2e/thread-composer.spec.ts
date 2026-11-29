@@ -107,7 +107,7 @@ test("a session on another machine: its folder added as a project, the model pic
     await bar.getByRole("button", { name: "模型" }).click();
     const panel = page.getByTestId("model-traits-popover");
     await expect(panel.getByTestId("picker-provider-scripted")).toContainText("Scripted Agent");
-    await panel.getByPlaceholder("搜索模型或服务商").fill("fast");
+    await panel.getByPlaceholder("搜索模型或 Agent").fill("fast");
     await expect(panel.getByTestId("picker-model-scripted-pro")).toHaveCount(0);
     await expect(panel.getByTestId("picker-model-scripted-fast")).toBeVisible();
     await snap(page, "composer-model");
@@ -122,7 +122,7 @@ test("a session on another machine: its folder added as a project, the model pic
     const effort = panel.getByRole("radiogroup", { name: "推理强度" });
     await expect(effort.getByRole("radio")).toHaveText(["低", "中", "高"]);
     const effortBox = (await effort.boundingBox())!;
-    expect(effortBox.y).toBeLessThan((await panel.getByPlaceholder("搜索模型或服务商").boundingBox())!.y);
+    expect(effortBox.y).toBeLessThan((await panel.getByPlaceholder("搜索模型或 Agent").boundingBox())!.y);
     await page.getByTestId("picker-level-low").click();
     await expect(page.getByTestId("picker-level-low")).toHaveAttribute("aria-checked", "true");
     await expect(page.getByTestId("thinking-trigger")).toHaveText("低");
@@ -132,9 +132,9 @@ test("a session on another machine: its folder added as a project, the model pic
     await page.mouse.move(effortBox.x + effortBox.width - 4, effortBox.y + effortBox.height / 2, { steps: 8 });
     await page.mouse.up();
     await expect(page.getByTestId("picker-level-high")).toHaveAttribute("aria-checked", "true");
-    await panel.getByPlaceholder("搜索模型或服务商").press("ArrowLeft");
+    await panel.getByPlaceholder("搜索模型或 Agent").press("ArrowLeft");
     await expect(page.getByTestId("picker-level-medium")).toHaveAttribute("aria-checked", "true");
-    await panel.getByPlaceholder("搜索模型或服务商").press("ArrowRight");
+    await panel.getByPlaceholder("搜索模型或 Agent").press("ArrowRight");
     await expect(page.getByTestId("picker-level-high")).toHaveAttribute("aria-checked", "true");
     await snap(page, "composer-effort");
     await page.keyboard.press("Escape");

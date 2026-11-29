@@ -1031,7 +1031,7 @@ function sameFailure(a: Failure | undefined, b: Failure | undefined): boolean {
  * is the owner's to fix, and that the agent driving the session goes on
  * from here; then Details (the agent's own words, folded) and Archive.
  */
-export function Failed({ s, failure, grant }: { s: Session; failure: Failure | undefined; grant: string }) {
+export function Failed({ s, failure, grant, recovery, resetAt, agent = s.agent }: { s: Session; failure: Failure | undefined; grant: string; recovery?: ReactNode; resetAt?: string; agent?: string }) {
   const { t } = useTranslation("session");
   const st = useStore();
   const message = failure?.message ?? s.error;
@@ -1039,10 +1039,12 @@ export function Failed({ s, failure, grant }: { s: Session; failure: Failure | u
   const advice = failure && !adviceResumes.has(kind) ? failureAdvice(failure) : "";
   return (
     <FailCard
-      headline={failureHeadline(kind, codingAgentTitle(s.agent), failure)}
-      hints={[advice, t("chat.resume", { grant: agentName(grant) })]}
+      headline={failureHeadline(kind, codingAgentTitle(agent), failure)}
+      hints={kind === FailureKind.QUOTA
+        ? [t("chat.quotaPaused"), resetAt ? t("chat.quotaReset", { time: resetAt }) : ""]
+        : [advice, t("chat.resume", { grant: agentName(grant) })]}
       message={message}
-      actions={isArchivable(s) && <button className="link" onClick={() => archive(st, s)}>{t("chat.archive")}</button>}
+      actions={<>{recovery}{isArchivable(s) && <button className="link" onClick={() => archive(st, s)}>{t("chat.archive")}</button>}</>}
     />
   );
 }

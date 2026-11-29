@@ -1507,3 +1507,28 @@ func TestListProvidersProbesConcurrentlyPreservingOrder(t *testing.T) {
 		t.Fatalf("ListProviders took %v, expected concurrent execution well under serial 600ms", elapsed)
 	}
 }
+
+func TestLegacyAntigravityQuotaAfterFileEdits(t *testing.T) {
+	const notice = runtime.AntigravityQuotaNotice + " Resets in 97h47m55s."
+	for _, continued := range []bool{false, true} {
+		run := &sessionv1.Run{RunId: "quota-turn", Status: sessionv1.RunStatus_RUN_STATUS_COMPLETED,
+			ModelSelection: &sessionv1.ModelSelection{InstanceId: "antigravity"}}
+		proj := &sessionv1.SessionProjection{
+			Session: &sessionv1.Session{Status: sessionv1.SessionStatus_SESSION_STATUS_IDLE, Progress: &sessionv1.SessionProgress{}},
+			Runs:    []*sessionv1.Run{run},
+			Items: []*sessionv1.TurnItem{
+				{RunId: run.RunId, Kind: sessionv1.TurnItemKind_TURN_ITEM_KIND_FILE_CHANGE},
+				{RunId: run.RunId, Kind: sessionv1.TurnItemKind_TURN_ITEM_KIND_ASSISTANT_MESSAGE, Text: notice + "\n"},
+				{RunId: run.RunId, Kind: sessionv1.TurnItemKind_TURN_ITEM_KIND_CHECKPOINT},
+			},
+		}
+		if continued {
+			proj.Runs = append(proj.Runs, &sessionv1.Run{RunId: "next", ModelSelection: &sessionv1.ModelSelection{InstanceId: "codex"}})
+		}
+		normalizeLegacyQuotaItems(proj)
+		if run.GetFailure().GetKind() != sessionv1.FailureKind_FAILURE_KIND_QUOTA || run.Failure.RetryAfterSeconds != 97*3600+47*60+55 ||
+			proj.Items[1].Kind != sessionv1.TurnItemKind_TURN_ITEM_KIND_ERROR || (proj.Session.Progress.LastFailure == nil) != continued {
+			t.Fatalf("continued=%v: %v", continued, proj)
+		}
+	}
+}

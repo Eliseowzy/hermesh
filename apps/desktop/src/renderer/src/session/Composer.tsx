@@ -631,7 +631,8 @@ export function ComposerPlace({ place, branches, onPlace }: { place: Place; bran
  * In the box's bottom row: the model, its provider's logo and name, and how hard it thinks after it in grey, when it
  * has levels. One panel holds both: the level at its top, the models under it.
  */
-export function ModelButtons({ providers, sel, stale, machineName, projectAgents, onModel, onNotice }: {
+export function ModelButtons({ providers, sel, stale, machineName, projectAgents, onModel, onNotice, label }: {
+  label?: string;
   providers: ProviderInstance[];
   sel: ModelSelection;
   stale?: boolean;
@@ -646,9 +647,9 @@ export function ModelButtons({ providers, sel, stale, machineName, projectAgents
   const entry = inst?.models.find((m) => m.slug === sel.model);
   return (
     <MenuButton
-      className="mb th-pickbtn"
-      title={t("picker.model")}
-      label={
+      className={label ? "link" : "mb th-pickbtn"}
+      title={label ?? t("picker.model")}
+      label={label ??
         <>
           {inst && <AgentLogo agent={inst.instanceId} size={14} />}
           <span className="lbl strong" data-testid="model-picker-trigger">{entry ? entry.shortName || entry.name : inst ? selectionTitle(providers, sel) : t("picker.model")}</span>
@@ -769,7 +770,7 @@ function ModelPanel({ providers, sel, stale, machineName, projectAgents, onSel, 
   useEffect(() => find.current?.focus(), []);
   const usable = providers.filter((p) => ["", "signedOut"].includes(providerUnusable(p, projectAgents)));
   const groups = query.trim() ? findModels(usable, query).map((g) => ({ inst: g.inst, models: g.models })) : usable.map((inst) => ({ inst, models: inst.models }));
-  const reasoning = reasoningOf(providers, sel);
+  const reasoning = providers.some((p) => p.instanceId === sel.instanceId) ? reasoningOf(providers, sel) : undefined;
   const keys = (e: KeyboardEvent) => {
     if (e.key === "Escape" && query) {
       e.stopPropagation();

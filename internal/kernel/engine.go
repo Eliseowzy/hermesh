@@ -8424,10 +8424,49 @@ func (e *Engine) GetSession(_ context.Context, p *Principal, sessionID string) (
 	if !p.canViewSession(proj.Session) {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("permission denied"))
 	}
+	normalizeLegacyQuotaItems(proj)
 	for _, ps := range proj.ProviderSessions {
 		ps.ProcessAlive = e.sup.Get(ps.ProviderSessionId) != nil
 	}
 	return proj, nil
+}
+
+// Older daemons recorded Antigravity's terminal quota notice as a successful
+// assistant reply. Adapt the read projection without rewriting session history.
+func normalizeLegacyQuotaItems(proj *sessionv1.SessionProjection) {
+	for i, item := range proj.Items {
+		if item.Kind != sessionv1.TurnItemKind_TURN_ITEM_KIND_ASSISTANT_MESSAGE {
+			continue
+		}
+		failure := runtime.AntigravityQuotaFailure(item.Text)
+		if failure == nil {
+			continue
+		}
+		next := i + 1
+		for next < len(proj.Items) && proj.Items[next].Kind == sessionv1.TurnItemKind_TURN_ITEM_KIND_CHECKPOINT {
+			next++
+		}
+		if next < len(proj.Items) && proj.Items[next].RunId == item.RunId {
+			continue
+		}
+		for j, run := range proj.Runs {
+			if run.RunId != item.RunId || run.GetModelSelection().GetInstanceId() != "antigravity" ||
+				run.Status != sessionv1.RunStatus_RUN_STATUS_COMPLETED {
+				continue
+			}
+			item.Kind = sessionv1.TurnItemKind_TURN_ITEM_KIND_ERROR
+			item.Failure = failure.Proto()
+			item.Status = "failed"
+			run.Status = sessionv1.RunStatus_RUN_STATUS_FAILED
+			run.Failure = item.Failure
+			run.ErrorCode = "quota"
+			run.ErrorMessage = item.Failure.Message
+			if j == len(proj.Runs)-1 && proj.Session.Status == sessionv1.SessionStatus_SESSION_STATUS_IDLE && proj.Session.Progress != nil {
+				proj.Session.Progress.LastFailure = item.Failure
+			}
+			break
+		}
+	}
 }
 
 const turnItemBlobPrefix = "turnitem:"

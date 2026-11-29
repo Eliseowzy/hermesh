@@ -1382,7 +1382,11 @@ struct FailedView: View {
     let failure: Failure?
     let grant: String
 
+    var agentID: String?
     var quotaRun: Hermesh_Session_V1_Run?
+    var retry: (() -> Void)?
+    var retrying = false
+    var chooseProviderLabel: LocalizedStringKey = "Try another Agent"
     var chooseProvider: (() -> Void)?
 
     private var quotaReset: String {
@@ -1392,13 +1396,26 @@ struct FailedView: View {
     }
 
     var body: some View {
-        FailedCard(headline: failureHeadline(failure?.kind ?? .unspecified, agent: agentTitle(quotaRun?.modelSelection.instanceID ?? session.agent), failure: failure),
+        let effectiveAgent = agentID ?? quotaRun?.modelSelection.instanceID ?? session.agent
+        FailedCard(headline: failureHeadline(failure?.kind ?? .unspecified, agent: agentTitle(effectiveAgent), failure: failure),
                    hints: failure?.kind == .quota
                        ? [String(localized: "Your changes are saved. You can continue here once the quota resets."), quotaReset]
                        : [advice, String(localized: "When \(AgentLogo.name(grant)) sends another message, it picks up from here; the earlier changes are all still there.")],
                    message: failure?.message ?? session.error) {
+            if let retry {
+                Button(action: retry) {
+                    HStack(spacing: 3) {
+                        Image(systemName: "arrow.clockwise").font(.caption2.weight(.semibold)).accessibilityHidden(true)
+                        Text("Retry")
+                    }
+                }
+                .foregroundStyle(Color.accentColor)
+                .fontWeight(.medium)
+                .disabled(retrying)
+                .accessibilityIdentifier("failure-retry")
+            }
             if let chooseProvider {
-                Button("Try another Agent", action: chooseProvider)
+                Button(chooseProviderLabel, action: chooseProvider)
                     .accessibilityIdentifier("quota-continue")
             }
             if session.isArchivable {
@@ -1429,7 +1446,7 @@ struct FailedCard<Actions: View>: View {
                     .font(.subheadline.weight(.semibold))
                 ForEach(hints.filter { !$0.isEmpty }, id: \.self) { Text($0) }
                     .font(.footnote).foregroundStyle(.secondary)
-                HStack(spacing: 14) {
+                HerWrap(spacing: 14) {
                     if !message.isEmpty {
                         Button { withAnimation(.snappy(duration: 0.25)) { open.toggle() } } label: {
                             HStack(spacing: 3) {

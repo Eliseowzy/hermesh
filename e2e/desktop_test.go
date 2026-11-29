@@ -664,6 +664,7 @@ func quotaScripts(t *testing.T) string {
 	scripts := map[string]string{
 		"把 Mac 和 iPhone 的通知正文改成单行摘要。": "write partial.txt kept\nsay 已整理通知正文的展示位置，接下来补齐各类通知的示例。",
 		"把每一种通知做成示例，我逐条审核。":           "write examples.txt draft\nfail Individual quota reached.",
+		"整理设置页存储空间统计并生成新版示例。":         "write storage-demo.html <h1>ok</h1>\nstream ⚠ There was a network issue connecting to the server, please try again.\\n",
 		"继续刚才中断的任务。":                  "say 我会接着补齐通知示例，已经修改的文件继续保留。",
 	}
 	b, err := json.Marshal(scripts)

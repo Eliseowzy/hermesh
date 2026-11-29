@@ -60,17 +60,19 @@ func TestIPhone(t *testing.T) {
 	// Qwen Code offers models, each with its reasoning efforts, for the
 	// defaults picked on its page (testAgentModelDefaults).
 	qwen := filepath.Join(t.TempDir(), "qwen")
-	os.WriteFile(qwen, []byte("#!/bin/sh\nFAKE_ACP_CONFIG=1 FAKE_ACP_MODELS=small,large FAKE_ACP_EFFORTS='small=low,high;large=low,high,xhigh' exec "+fake+" \"$@\"\n"), 0o755)
+	os.WriteFile(qwen, []byte(fmt.Sprintf("#!/bin/sh\nFAKE_ACP_CONFIG=1 FAKE_ACP_MODELS=small,large FAKE_ACP_EFFORTS='small=low,high;large=low,high,xhigh' exec %q \"$@\"\n", fake)), 0o755)
 	only := os.Getenv("HERMESH_IPHONE_GREP")
 	models := "gemini-3-pro"
+	grantAgents := []string{"gemini"}
 	if only == "testQuotaContinuation" {
 		models += ",gemini-4-carbon"
+		grantAgents = append(grantAgents, "qwen")
 	}
 	her := iphoneHerEnv(t)
 	screen, _ := screenEnv(t) // the Mac's screen for testComputerControl: the helper's test picture
 	w := newOwnerMac(t, append(append([]string{"HERMESH_GEMINI_BIN=" + fake, "FAKE_ACP_STATE=" + filepath.Join(t.TempDir(), "fakeacp"), "FAKE_ACP_MODELS=" + models,
 		quotaScripts(t), "HERMESH_ANTIGRAVITY_BIN=" + fake, "HERMESH_QWEN_BIN=" + qwen, "GEMINI_HOME=" + t.TempDir()}, her...), screen...),
-		&localv1.GrantSpec{Agents: []string{"gemini"}}, "--retry-delay", "0") // its rate limit fails at once
+		&localv1.GrantSpec{Agents: grantAgents}, "--retry-delay", "0") // its rate limit fails at once
 	if her != nil {
 		t.Cleanup(func() { w.owner.stop() }) // stopped as a service is, so that it stops her (the daemon of the moment)
 	}
@@ -86,6 +88,10 @@ func TestIPhone(t *testing.T) {
 			if s.LastFailure == nil || s.LastFailure.Kind != "quota" {
 				t.Fatalf("expected a quota failure: %+v", r)
 			}
+		}
+		netSess, netRes := w.startSession(time.Minute, "--project", "demo", "--agent", "qwen", "--model", "small", "--title", "存储空间统计重构", "--prompt", "整理设置页存储空间统计并生成新版示例。", "--wait")
+		if netSess.SessionID == "" || netSess.LastFailure == nil || netSess.LastFailure.Kind != "network" {
+			t.Fatalf("expected a streamed network failure: sess=%+v res=%+v", netSess, netRes)
 		}
 	}
 	if only == "" {

@@ -1510,6 +1510,7 @@ for (const language of ["zh-Hans", "en"]) {
       const card = page.getByRole("alert");
       await expect(card).toContainText(en ? "out of quota" : "额度已用完");
       await expect(card).not.toContainText("Individual quota reached.");
+      await expect(card.getByTestId("failure-retry-btn")).toHaveCount(0);
       const input = page.getByTestId("thread-composer-input");
       const action = card.getByRole("button", { name: en ? "Try another Agent" : "换个 Agent 再试" });
       const alternative = page.getByTestId("picker-model-scripted-fast");
@@ -1543,6 +1544,66 @@ for (const language of ["zh-Hans", "en"]) {
       expect(resumed.result).toContain(en ? "Acknowledged:" : "接着补齐通知示例");
       expect(await cli("session", "diff", id, "--turn", "1")).toContain("+kept");
       if (!en) await snap(page, "mac-06-resumed");
+    } finally {
+      await app.close();
+    }
+  });
+
+  test(`network failure banner localizes and supports in-place retry and same-provider model switch (${language})`, async () => {
+    const en = language === "en";
+    const netTitle = en ? "Storage redesign retry" : "存储空间统计重试";
+    const started = JSON.parse(await cli("session", "start", "--project", "demo", "--agent", "gemini", "--model", "gemini-3-pro", "--title", netTitle, "--prompt", "整理设置页存储空间统计并生成新版示例。", "-o", "json"));
+    const netId = started.session.session_id;
+    await expect.poll(async () => JSON.parse(await cli("session", "get", netId, "-o", "json")).session.last_failure?.kind).toBe("network");
+
+    const { app, page } = await launch(fixture.socket, { systemLanguages: [language] });
+    try {
+      await open(page, netTitle);
+      const log = page.getByRole("log");
+      await expect(log).not.toContainText("There was a network issue connecting to the server");
+      const card = page.getByRole("alert");
+      await expect(card).toContainText(en ? "Gemini CLI lost network connection" : "Gemini CLI 无法连接网络");
+      await card.getByRole("button", { name: en ? "Details" : "详情" }).click();
+      await expect(card).toContainText("There was a network issue connecting to the server");
+      await card.getByRole("button", { name: en ? "Details" : "详情" }).click();
+
+      const retryBtn = card.getByTestId("failure-retry-btn");
+      await expect(retryBtn).toHaveText(en ? "Retry" : "重试");
+      const tryModelBtn = card.getByRole("button", { name: en ? "Try another model" : "换个模型再试" });
+      await expect(tryModelBtn).toBeVisible();
+      await tryModelBtn.click();
+      await expect(page.getByTestId("picker-model-gemini-3-pro")).toHaveCount(0);
+      await expect(page.getByTestId("picker-model-scripted-fast")).toBeVisible();
+      await page.keyboard.press("Escape");
+
+      const input = page.getByTestId("thread-composer-input");
+      await input.fill("保留当前草稿");
+      await retryBtn.click();
+      await expect(card).toHaveCount(0);
+      await expect(log).toContainText(en ? "Continue the interrupted task." : "继续刚才中断的任务。");
+      await expect(input).toHaveValue("保留当前草稿");
+      await expect.poll(async () => JSON.parse(await cli("session", "get", netId, "-o", "json")).session.status).toBe("idle");
+      const resumedNet = JSON.parse(await cli("session", "get", netId, "-o", "json")).session;
+      expect(resumedNet.last_failure).toBeFalsy();
+      expect(await cli("session", "diff", netId, "--turn", "1")).toContain("+<h1>ok</h1>");
+
+      await page.getByTestId("nav-new-thread").click();
+      const panel = page.getByTestId("model-traits-popover");
+      await pickFrom(page.getByTestId("model-picker-trigger"), panel.getByTestId("picker-model-scripted-pro"));
+      await input.fill("write kept.txt 1\nfail dial tcp: i/o timeout");
+      await input.press("Enter");
+      const swCard = page.getByRole("alert");
+      await expect(swCard).toContainText(en ? "scripted lost network connection" : "scripted 无法连接网络", { timeout: 15_000 });
+      const swTryModel = swCard.getByRole("button", { name: en ? "Try another model" : "换个模型再试" });
+      await swTryModel.click();
+      await expect(page.getByTestId("picker-model-scripted-pro")).toHaveCount(0);
+      const fastModel = page.getByTestId("picker-model-scripted-fast");
+      await expect(fastModel).toBeVisible();
+      await fastModel.click();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(swCard).toHaveCount(0);
+      await expect(page.getByTestId("model-picker-trigger")).toHaveText("Scripted Fast");
+      await expect(page.getByRole("log")).toContainText(en ? "Continue the interrupted task." : "继续刚才中断的任务。");
     } finally {
       await app.close();
     }

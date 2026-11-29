@@ -109,6 +109,7 @@
     },
     "lastKnown": "{{machine}} is offline: these are the models last read there",
     "continueElsewhere": "Try another Agent",
+    "tryAnotherModel": "Try another model",
     "continueWith": "Continue with {{to}}",
     "continueSummary": "The workspace keeps your file changes. {{to}} will use a summary of this conversation to continue the task.",
     "continueBackground": "Background tasks in {{from}} will stop.",

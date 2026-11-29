@@ -1016,6 +1016,43 @@ func TestAntigravityStreamedQuotaBannerAndAuthInvalidation(t *testing.T) {
 			t.Fatalf("got assistant text %q, want %q", text, want)
 		}
 	}
+
+	// Mid-turn streamed failure banners (after tools already ran in the turn) must emit
+	// EventTurnFailed with the classified FailureKind while keeping earlier tool calls intact
+	// and never leaking the ⚠ error banner as an assistant message.
+	for _, tc := range []struct {
+		banner string
+		want   sessionv1.FailureKind
+	}{
+		{"⚠ There was a network issue connecting to the server, please try again.", sessionv1.FailureKind_FAILURE_KIND_NETWORK},
+		{"⚠️ There was a network issue connecting to the server, please try again.", sessionv1.FailureKind_FAILURE_KIND_NETWORK},
+		{"⚠ Our servers are experiencing high traffic right now, please try again in a minute.", sessionv1.FailureKind_FAILURE_KIND_RATE_LIMIT},
+	} {
+		work := t.TempDir()
+		evsMid, err := runRuntimeTurn(t, p, runtime.StartSpec{Workdir: work}, "write demo.html <h1>ok</h1>\nstream "+tc.banner)
+		if err != nil {
+			t.Fatalf("mid-turn banner %q: %v", tc.banner, err)
+		}
+		var sawTool bool
+		var fail *runtime.Failure
+		for _, ev := range evsMid {
+			if ev.Kind == runtime.EventToolStarted || ev.Kind == runtime.EventToolCompleted || ev.Kind == runtime.EventFileChanged {
+				sawTool = true
+			}
+			if ev.Kind == runtime.EventAssistantDelta || ev.Kind == runtime.EventAssistantMessage {
+				t.Fatalf("error banner %q leaked as assistant text: %+v", tc.banner, ev)
+			}
+			if ev.Kind == runtime.EventTurnFailed {
+				fail = ev.Failure
+			}
+		}
+		if !sawTool {
+			t.Fatalf("expected tool activity before mid-turn failure on %q, got %+v", tc.banner, evsMid)
+		}
+		if fail == nil || fail.Kind != tc.want {
+			t.Fatalf("banner %q: got failure %+v, want kind %v", tc.banner, fail, tc.want)
+		}
+	}
 }
 
 func TestAntigravityLogRetryNoticeCheckpointsAcrossSteps(t *testing.T) {

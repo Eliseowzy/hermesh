@@ -1143,13 +1143,11 @@ type session struct {
 	mergeTimer      *time.Timer
 	wakeSteps       runtime.TurnStepTracker
 	outOfTurnTimer  *time.Timer
-	agyInitialMsgs  map[string]bool
-	openServerReqs  int
-	turnHadTools    bool
-	turnFlushedMsgs int
-	heldBanner      bool
-	msgItemID       string
-	msgBuf          strings.Builder
+	agyInitialMsgs map[string]bool
+	openServerReqs int
+	heldBanner     bool
+	msgItemID      string
+	msgBuf         strings.Builder
 }
 
 func tailUTF8(s string, maxBytes int) string {
@@ -1533,14 +1531,6 @@ func (s *session) applyInitialSelection(ctx context.Context, sel *sessionv1.Mode
 	return s.SetSelection(ctx, sel)
 }
 
-// Buffer only a possible provider notice. Once the response diverges, release
-// the held prefix in the same delta as the first ordinary text.
-func possibleQuotaNotice(text string) bool {
-	text = strings.TrimSpace(text)
-	return strings.HasPrefix(runtime.AntigravityQuotaNotice, text) ||
-		(len(text) < 256 && strings.HasPrefix(text, runtime.AntigravityQuotaNotice))
-}
-
 func (s *session) flushAssistantSegment() {
 	s.mu.Lock()
 	if s.msgBuf.Len() == 0 {
@@ -1552,7 +1542,6 @@ func (s *session) flushAssistantSegment() {
 	full := s.msgBuf.String()
 	s.msgBuf.Reset()
 	s.heldBanner = false
-	s.turnFlushedMsgs++
 	s.msgItemID = fmt.Sprintf("msg_%d", s.itemSeq.Add(1))
 	s.mu.Unlock()
 
@@ -1655,8 +1644,6 @@ func (s *session) StartTurn(ctx context.Context, in runtime.TurnInput) error {
 	s.awaitingMerge = false
 	s.wakeSteps.Reset()
 	s.turnCtx = ctx
-	s.turnHadTools = false
-	s.turnFlushedMsgs = 0
 	s.heldBanner = false
 	s.msgItemID = fmt.Sprintf("msg_%d", s.itemSeq.Add(1))
 	s.msgBuf.Reset()
@@ -2972,24 +2959,22 @@ func (s *session) emitPromptUsage(raw json.RawMessage) string {
 	return res.StopReason
 }
 
-var agyStreamedQuotaRE = regexp.MustCompile(`(?i)^\s*⚠\s*(?:individual |team |organization |weekly |daily |five[- ]hour |5[- ]hour |model |usage )?quota (?:reached|exceeded)[.!][^\r\n]*$`)
+var agyStreamedQuotaRE = regexp.MustCompile(`(?i)^\s*⚠\x{fe0f}?\s*(?:individual |team |organization |weekly |daily |five[- ]hour |5[- ]hour |model |usage )?quota (?:reached|exceeded)[.!][^\r\n]*$`)
 
 func (s *session) onPromptResult(r rpcRes) {
 	if r.err == nil {
+		var res struct {
+			StopReason string `json:"stopReason"`
+		}
+		_ = json.Unmarshal(r.result, &res)
 		s.mu.Lock()
 		banner := strings.TrimSpace(s.msgBuf.String())
-		if s.prov != nil && s.prov.Name() == "antigravity" && strings.HasPrefix(banner, runtime.AntigravityQuotaNotice) {
-			if quota := runtime.AntigravityQuotaFailure(banner); quota != nil {
-				var res struct {
-					StopReason string `json:"stopReason"`
-				}
-				_ = json.Unmarshal(r.result, &res)
-				if res.StopReason == "end_turn" {
-					r.err = &runtime.FailureError{Failure: *quota}
-				}
+		if res.StopReason == "end_turn" || res.StopReason == "" {
+			if f := runtime.AntigravityStreamedFailure(banner); f != nil {
+				r.err = &runtime.FailureError{Failure: *f}
+			} else if agyStreamedQuotaRE.MatchString(banner) {
+				r.err = runtime.Fail(sessionv1.FailureKind_FAILURE_KIND_QUOTA, banner)
 			}
-		} else if !s.turnHadTools && s.turnFlushedMsgs == 0 && agyStreamedQuotaRE.MatchString(banner) {
-			r.err = runtime.Fail(sessionv1.FailureKind_FAILURE_KIND_QUOTA, banner)
 		}
 		if r.err != nil {
 			s.msgBuf.Reset()
@@ -3552,9 +3537,8 @@ func (s *session) handleSessionUpdate(params json.RawMessage) {
 			msgID := s.msgItemID
 			s.msgBuf.WriteString(text)
 			trimmed := strings.TrimSpace(s.msgBuf.String())
-			initialWarning := !s.turnHadTools && s.turnFlushedMsgs == 0 && strings.HasPrefix(trimmed, "⚠") && !strings.ContainsAny(trimmed, "\r\n")
-			quotaNotice := s.prov != nil && s.prov.Name() == "antigravity" && possibleQuotaNotice(trimmed)
-			if s.inPrompt && (initialWarning || quotaNotice) {
+			singleLineWarning := strings.HasPrefix(trimmed, "⚠") && !strings.ContainsAny(trimmed, "\r\n") && len(trimmed) < 256
+			if s.inPrompt && singleLineWarning {
 				s.heldBanner = true
 				s.mu.Unlock()
 				return
@@ -3775,7 +3759,6 @@ func (s *session) handleSessionUpdate(params json.RawMessage) {
 		}
 
 		s.mu.Lock()
-		s.turnHadTools = true
 		st := s.tools[id]
 		if st == nil {
 			st = &acpToolState{id: id}

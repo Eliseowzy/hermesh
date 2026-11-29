@@ -5342,6 +5342,16 @@
         }
       }
     },
+    "Try another model": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "换个模型再试"
+          }
+        }
+      }
+    },
     "Control %@": {
       "localizations": {
         "zh-Hans": {

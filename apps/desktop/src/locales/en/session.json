@@ -38,6 +38,7 @@
     "quotaPaused": "Your changes are saved. You can continue here once the quota resets.",
     "quotaReset": "Expected quota reset: {{time}}.",
     "resume": "When {{grant}} sends another message, it will resume from here with all earlier changes preserved.",
+    "retry": "Retry",
     "details": "Details",
     "archive": "Archive",
     "messageFrom": "Message from {{name}}",

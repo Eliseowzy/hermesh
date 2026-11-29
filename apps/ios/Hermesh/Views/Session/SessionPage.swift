@@ -214,6 +214,7 @@ struct SessionPage: View {
     @State private var trailingSettled = false
     @State private var questionTyping = false
     @State private var queueTyping = false
+    @State private var retryingTurn = false
     @State private var boxOpen = false
     @State private var boxFocused = false
     @ScaledMetric(relativeTo: .body) private var composerLineHeight: CGFloat = 20.5
@@ -266,20 +267,65 @@ struct SessionPage: View {
         }
         return listedSession
     }
+    private var failedRun: Hermesh_Session_V1_Run? {
+        guard sessionFailure(currentSession) != nil else { return nil }
+        return activeProjection?.runs.last { $0.status != .queued && $0.status != .rolledBack && ($0.status == .failed || !$0.errorMessage.isEmpty) }
+            ?? activeProjection?.runs.last { $0.status != .queued && $0.status != .rolledBack }
+    }
+
     private var quotaRun: Hermesh_Session_V1_Run? {
         guard let failure = sessionFailure(currentSession), failure.kind == .quota else { return nil }
         return activeProjection?.runs.last { $0.failure.kind == .quota && $0.failure.message == failure.message }
     }
 
+    private var failedSelection: Hermesh_Session_V1_ModelSelection {
+        let raw = (quotaRun ?? failedRun)?.modelSelection ?? currentSession?.modelSelection ?? Hermesh_Session_V1_ModelSelection()
+        let instID = !raw.instanceID.isEmpty ? raw.instanceID : (currentSession?.agent ?? "")
+        if !raw.instanceID.isEmpty && !raw.model.isEmpty { return raw }
+        let inst = providers.first { $0.instanceID == instID }
+        let slug = !raw.model.isEmpty ? raw.model : (inst?.models.first(where: \.isDefault)?.slug ?? inst?.models.first?.slug ?? "")
+        var resolved = raw
+        resolved.instanceID = instID
+        resolved.model = slug
+        return resolved
+    }
+
+    private var canRecoverHere: Bool {
+        guard sessionFailure(currentSession) != nil, !isNew, online, reachable,
+              let status = currentSession?.status, status == .idle || status == .crashed,
+              queuedRuns(of: activeProjection).isEmpty else { return false }
+        return true
+    }
+
+    private var canRetryFailure: Bool {
+        guard canRecoverHere, let failure = sessionFailure(currentSession) else { return false }
+        let failedSel = failedSelection
+        let changed = !failedSel.instanceID.isEmpty && !selection.instanceID.isEmpty && selection != failedSel
+        let nonRetryableSame: Set<FailureKind> = [.quota, .modelUnavailable, .invalidRequest, .refused]
+        if !nonRetryableSame.contains(failure.kind) { return true }
+        return changed && (failure.kind != .quota || selection.instanceID != failedSel.instanceID)
+    }
+
     private var recoveryProviders: [Hermesh_Session_V1_ProviderInstance] {
-        guard let run = quotaRun, online, reachable, !providersStale, providersMachineID == effectiveMachineID, currentSession?.status == .idle,
-              queuedRuns(of: activeProjection).isEmpty else { return [] }
+        guard canRecoverHere, let failure = sessionFailure(currentSession), !providersStale, providersMachineID == effectiveMachineID else { return [] }
+        let failedSel = failedSelection
+        guard !failedSel.instanceID.isEmpty else { return [] }
         let agents = findProject(machine: effectiveMachineID, project: effectiveProjectID)?.agents ?? []
         let configuredAgents = providersForRole(providers, forHer: false).filter {
             !$0.models.isEmpty && providerUnusable($0, projectAgents: agents) == nil
         }
-        guard configuredAgents.count > 1 else { return [] }
-        return configuredAgents.filter { $0.instanceID != run.modelSelection.instanceID }
+        if failure.kind == .quota {
+            guard quotaRun != nil, configuredAgents.count > 1 else { return [] }
+            return configuredAgents.filter { $0.instanceID != failedSel.instanceID }
+        }
+        let modelSwitchKinds: Set<FailureKind> = [.network, .rateLimit, .providerError, .timeout, .stalled, .modelUnavailable, .contextOverflow]
+        guard modelSwitchKinds.contains(failure.kind) else { return [] }
+        return configuredAgents.compactMap { p in
+            guard p.instanceID == failedSel.instanceID else { return p }
+            var copy = p
+            copy.models = p.models.filter { $0.slug != failedSel.model }
+            return copy.models.isEmpty ? nil : copy
+        }
     }
 
     private var activeBgTasks: [Hermesh_Session_V1_BackgroundTask] { activeBackgroundTasks(of: activeProjection) }
@@ -399,10 +445,10 @@ struct SessionPage: View {
         .sheet(isPresented: $pickingModel, onDismiss: { pickingContinuation = false }) {
             ModelSheet(providers: pickingContinuation ? recoveryProviders : providersForRole(providers, forHer: who == .her),
                        selection: Binding(
-                get: { pickingContinuation ? (quotaRun?.modelSelection ?? selection) : selection },
+                get: { pickingContinuation ? failedSelection : selection },
                 set: { next in
                     if pickingContinuation {
-                        if let run = quotaRun { continueTask(run, with: next) }
+                        continueFailedTurn(with: next)
                         return
                     }
                     selection = next
@@ -890,7 +936,13 @@ struct SessionPage: View {
                 ConnectionLine(machine: machine, linkUp: s.status == .archived || (following && reachable), work: lineWork)
                     .padding(.leading, todoWindow == nil ? 0 : -1)
                 if let f = sessionFailure(currentSession) {
-                    FailedView(session: s, failure: f, grant: grant, quotaRun: quotaRun,
+                    let fSel = failedSelection
+                    FailedView(session: s, failure: f, grant: grant,
+                               agentID: quotaRun?.modelSelection.instanceID ?? (!fSel.instanceID.isEmpty ? fSel.instanceID : nil),
+                               quotaRun: quotaRun,
+                               retry: canRetryFailure ? { continueFailedTurn() } : nil,
+                               retrying: retryingTurn,
+                               chooseProviderLabel: f.kind == .quota ? "Try another Agent" : "Try another model",
                                chooseProvider: recoveryProviders.isEmpty ? nil : {
                                    focused = false
                                    pickingContinuation = true
@@ -971,6 +1023,7 @@ struct SessionPage: View {
             loadingEarlierItems = false
             earlierBlockedOffline = false
             closeBackgroundTasks()
+            retryingTurn = false
         }
         .onChange(of: atEnd) { _, isAtEnd in
             if !isAtEnd, windowStart == nil, !steps.isEmpty {
@@ -2027,24 +2080,54 @@ struct SessionPage: View {
         }
     }
 
-    private func continueTask(_ run: Hermesh_Session_V1_Run, with next: Hermesh_Session_V1_ModelSelection) {
-        guard let api = model.api, recoveryProviders.contains(where: { $0.instanceID == next.instanceID }) else { return }
+    private func continueFailedTurn(with next: Hermesh_Session_V1_ModelSelection? = nil) {
+        guard !isNew, !retryingTurn, let api = model.api else { return }
+        if let next, !recoveryProviders.contains(where: { $0.instanceID == next.instanceID }) { return }
+        let prevSelection = selection
+        if let next { selection = next }
+        let chosen: Hermesh_Session_V1_ModelSelection? = next ?? (!prevSelection.instanceID.isEmpty ? prevSelection : nil)
+        let failure = sessionFailure(currentSession)
+        let fRun = failedRun
+        let qRun = quotaRun
+        let refRunID = (qRun ?? fRun)?.runID ?? ""
+        let runTag = !refRunID.isEmpty ? refRunID : "\(currentSession?.progress.lastEventSeq ?? 0)"
+        let targetSessionID = sessionID
         var r = Hermesh_Session_V1_DispatchMessageRequest()
-        r.commandID = "continue-quota-\(run.runID)"
-        r.sessionID = run.sessionID
+        if next != nil, failure?.kind == .quota, let qRun {
+            r.commandID = "continue-quota-\(qRun.runID)"
+        } else {
+            r.commandID = "retry-\(runTag)-\(chosen?.instanceID ?? "")-\(chosen?.model ?? "")"
+        }
+        r.sessionID = targetSessionID
         r.text = String(localized: "Continue the interrupted task.")
         r.locale = AppLocale.current
+        if next == nil, let fRun, fRun.providerSessionID.isEmpty {
+            r.attachments = fRun.attachments
+        }
         r.intent = .auto
-        r.modelSelection = next
+        if let chosen, !chosen.instanceID.isEmpty {
+            r.modelSelection = chosen
+        }
         r.runtimeMode = clamped
         r.interactionMode = plan ? .plan : .code
+        retryingTurn = true
         Task {
+            defer { if sessionID == targetSessionID { retryingTurn = false } }
             do {
                 let res = try await api.dispatchMessage(r)
-                guard sessionID == r.sessionID else { return }
-                selection = res.run.hasModelSelection ? res.run.modelSelection : next
+                guard sessionID == targetSessionID else { return }
+                if res.hasRun, res.run.hasModelSelection {
+                    selection = res.run.modelSelection
+                } else if let next {
+                    selection = next
+                }
                 spoken += 1
-            } catch { model.report(error) }
+            } catch {
+                if sessionID == targetSessionID, next != nil {
+                    selection = prevSelection
+                }
+                model.report(error)
+            }
         }
     }
 
@@ -3018,7 +3101,10 @@ private struct ModelSheet: View {
     private func row(_ p: Hermesh_Session_V1_ProviderInstance, _ m: Hermesh_Session_V1_ModelCatalogEntry) -> some View {
         Button {
             let r = selectModel(providers, from: selection, instanceID: p.instanceID, slug: m.slug)
-            if let fromID = continuing ? selection.instanceID : crossProviderSwitchFrom(projection, current: selection, next: r.selection) {
+            let crossFrom: String? = continuing
+                ? (p.instanceID != selection.instanceID && !selection.instanceID.isEmpty ? selection.instanceID : nil)
+                : crossProviderSwitchFrom(projection, current: selection, next: r.selection)
+            if let fromID = crossFrom {
                 let fromName = providers.first { $0.instanceID == fromID }.map { $0.displayName.isEmpty ? fromID : $0.displayName } ?? agentTitle(fromID)
                 let toName = p.displayName.isEmpty ? p.instanceID : p.displayName
                 pendingSwitch = PendingProviderSwitch(fromName: fromName, toName: toName, selection: r.selection, changed: r.changed)

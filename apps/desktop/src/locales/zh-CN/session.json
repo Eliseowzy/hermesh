@@ -38,6 +38,7 @@
     "quotaPaused": "已保留工作区改动。额度恢复后，可以在这里继续。",
     "quotaReset": "预计 {{time}} 恢复额度。",
     "resume": "{{grant}} 再发消息就会从这里接着做，之前的改动都还在。",
+    "retry": "重试",
     "details": "详情",
     "archive": "归档",
     "messageFrom": "来自 {{name}} 的消息",

@@ -192,14 +192,15 @@ func Classify(text string) sessionv1.FailureKind {
 		"insufficient_balance", "credit balance", "out of credits", "quota", "billing", "you've hit your limit", "you’ve hit your limit"):
 		return sessionv1.FailureKind_FAILURE_KIND_QUOTA
 	case codeCapacity.MatchString(lower) || containsAny(lower, "rate limit", "rate_limit", "ratelimitexceeded", "too many requests",
-		"overloaded", "serveroverloaded", "no capacity", "at capacity", "capacity exceeded", "resource_exhausted", "resource exhausted"):
+		"overloaded", "serveroverloaded", "no capacity", "at capacity", "capacity exceeded", "resource_exhausted", "resource exhausted",
+		"experiencing high traffic"):
 		return sessionv1.FailureKind_FAILURE_KIND_RATE_LIMIT
 	case code5xx.MatchString(lower) || containsAny(lower, "internal server error", "internalservererror", "server had an error",
 		"service unavailable", "bad gateway", "gateway timeout"):
 		return sessionv1.FailureKind_FAILURE_KIND_PROVIDER_ERROR
 	case containsAny(lower, "stream disconnected", "connection closed", "connection reset", "connection refused", "connection error",
-		"mid-response", "error sending request", "unable to connect", "dial tcp", "no such host", "dns", "i/o timeout",
-		"network error", "network is unreachable", "econnreset", "econnrefused", "etimedout", "socket hang up", "fetch failed", "request timed out", "tls handshake"):
+		"connecting to the server", "mid-response", "error sending request", "unable to connect", "dial tcp", "no such host", "dns", "i/o timeout",
+		"network error", "network issue", "network is unreachable", "econnreset", "econnrefused", "etimedout", "socket hang up", "fetch failed", "request timed out", "tls handshake"):
 		return sessionv1.FailureKind_FAILURE_KIND_NETWORK
 	case strings.Contains(lower, "model") && containsAny(lower, "not found", "not exist", "unknown", "unrecognized", "not available",
 		"not supported", "issue with the selected model", "may not exist", "no access"):

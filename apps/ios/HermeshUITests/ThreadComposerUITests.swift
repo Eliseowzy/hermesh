@@ -415,10 +415,12 @@ extension HermeshUITests {
         try join()
         openSession("单 Agent 通知示例")
         XCTAssertTrue(text("Gemini CLI 的额度已用完").waitForExistence(timeout: 15))
+        XCTAssertFalse(app.buttons["failure-retry"].exists)
         XCTAssertFalse(app.buttons["quota-continue"].exists)
         shot("iphone-05-single")
         openSession("通知单行摘要")
         XCTAssertTrue(text("Gemini CLI 的额度已用完").waitForExistence(timeout: 15))
+        XCTAssertFalse(app.buttons["failure-retry"].exists)
         XCTAssertTrue(app.buttons["换个 Agent 再试"].waitForExistence(timeout: 30))
         shot("iphone-01-session")
         tap("failure-details")
@@ -436,6 +438,29 @@ extension HermeshUITests {
         XCTAssertTrue(app.buttons["quota-continue"].waitForNonExistence(timeout: 15))
         XCTAssertTrue(text("我会接着补齐通知示例，已经修改的文件继续保留。").waitForExistence(timeout: 30))
         shot("iphone-06-resumed")
+
+        openSession("存储空间统计重构")
+        XCTAssertTrue(text("Qwen Code 无法连接网络").waitForExistence(timeout: 15))
+        XCTAssertFalse(text("There was a network issue connecting to the server").exists, "English streamed banner is folded, not shown as chat text")
+        XCTAssertTrue(app.buttons["failure-retry"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["换个模型再试"].waitForExistence(timeout: 30))
+        tap("failure-details")
+        XCTAssertTrue(text("There was a network issue connecting to the server").waitForExistence(timeout: 5))
+        tap("failure-details")
+
+        tap("quota-continue", timeout: 15)
+        XCTAssertFalse(app.buttons["model-small"].exists, "failing model slug is excluded")
+        XCTAssertTrue(app.buttons["model-large"].waitForExistence(timeout: 10), "same-provider alternative model is offered")
+        tap("model-large")
+        XCTAssertFalse(app.buttons["用 Qwen Code 继续"].exists, "same-provider model switch needs no confirmation")
+        XCTAssertTrue(text("继续刚才中断的任务。").waitForExistence(timeout: 30))
+        XCTAssertTrue(app.buttons["failure-retry"].waitForNonExistence(timeout: 15))
+        XCTAssertTrue(text("我会接着补齐通知示例，已经修改的文件继续保留。").waitForExistence(timeout: 30))
+
+        send("整理设置页存储空间统计并生成新版示例。")
+        XCTAssertTrue(app.buttons["failure-retry"].waitForExistence(timeout: 30))
+        tap("failure-retry")
+        XCTAssertTrue(app.buttons["failure-retry"].waitForNonExistence(timeout: 15))
     }
 
     /// Drags the thinking track's glass from where it is to a place along it (0 the start, 1 the end), as a finger does.

@@ -253,11 +253,13 @@ export function SessionPage() {
   const [editingRunId, setEditingRunId] = useState<string>("");
   const [editingText, setEditingText] = useState<string>("");
   const [managingRunId, setManagingRunId] = useState<string>("");
+  const [retryingTurn, setRetryingTurn] = useState<boolean>(false);
   const [moreMenu, setMoreMenu] = useState<{ anchor: HTMLElement; keyboard: boolean } | null>(null);
   useEffect(() => {
     setEditingRunId("");
     setEditingText("");
     setStopRequestedRun("");
+    setRetryingTurn(false);
     setMoreMenu(null);
   }, [activeSessionId]);
   // Top-bar session title inline rename state
@@ -1032,36 +1034,111 @@ export function SessionPage() {
   const todoSteps = useMemo(() => activeTodoSteps(activeProjection), [activeProjection]);
   const ends = useMemo(() => replyEnds(steps, running), [steps, running]);
   const failure = sessionFailure(currentSession);
+  const failedRun = failure
+    ? activeProjection?.runs.findLast((r) => r.status !== RunStatus.QUEUED && r.status !== RunStatus.ROLLED_BACK && (r.status === RunStatus.FAILED || r.errorMessage !== ""))
+      ?? activeProjection?.runs.findLast((r) => r.status !== RunStatus.QUEUED && r.status !== RunStatus.ROLLED_BACK)
+    : undefined;
   const quotaRun = failure?.kind === FailureKind.QUOTA
     ? activeProjection?.runs.findLast((r) => r.failure?.kind === FailureKind.QUOTA && r.failure.message === failure.message)
     : undefined;
   const quotaProvider = quotaRun?.modelSelection?.instanceId;
-  const configuredAgents = quotaProvider && providerFetchRef.current.key === providerKey && machineOnline && reachable && !providersStale && currentSession?.status === SessionStatus.IDLE && !queuedRuns.length
+  const failedSel = (quotaRun ?? failedRun)?.modelSelection ?? currentSession?.modelSelection;
+  const failedProvider = failedSel?.instanceId || currentSession?.agent || "";
+  const failedInst = findProviderInstance(providers, failedProvider);
+  const failedModel = failedSel?.model || failedInst?.models.find((m) => m.isDefault)?.slug || failedInst?.models[0]?.slug || "";
+  const effectiveFailedSel = failedSel?.instanceId
+    ? failedSel
+    : create(ModelSelectionSchema, { instanceId: failedProvider, model: failedModel, options: {} });
+  const sessionSettled = currentSession?.status === SessionStatus.IDLE || currentSession?.status === SessionStatus.CRASHED;
+  const canRecoverHere = Boolean(
+    failure &&
+    activeSessionId &&
+    sessionSettled &&
+    !queuedRuns.length &&
+    machineOnline &&
+    reachable,
+  );
+  const configuredAgents = canRecoverHere && failedProvider && providerFetchRef.current.key === providerKey && !providersStale
     ? providersForRole(providers, false).filter((p) => p.models.length && !providerUnusable(p, project?.agents ?? []))
     : [];
-  const recoveryProviders = configuredAgents.length > 1 ? configuredAgents.filter((p) => p.instanceId !== quotaProvider) : [];
+  const modelSwitchKinds = new Set([
+    FailureKind.NETWORK,
+    FailureKind.RATE_LIMIT,
+    FailureKind.PROVIDER_ERROR,
+    FailureKind.TIMEOUT,
+    FailureKind.STALLED,
+    FailureKind.MODEL_UNAVAILABLE,
+    FailureKind.CONTEXT_OVERFLOW,
+  ]);
+  const recoveryProviders = failure?.kind === FailureKind.QUOTA
+    ? (quotaRun && configuredAgents.length > 1 ? configuredAgents.filter((p) => p.instanceId !== failedProvider) : [])
+    : failure && modelSwitchKinds.has(failure.kind)
+      ? configuredAgents
+          .map((p) => (p.instanceId === failedProvider ? { ...p, models: p.models.filter((m) => m.slug !== failedModel) } : p))
+          .filter((p) => p.models.length > 0)
+      : [];
   const resetDate = dateOf(quotaRun?.completedAt);
   const resetAt = resetDate && failure?.retryAfterSeconds
     ? new Date(resetDate.getTime() + failure.retryAfterSeconds * 1000).toLocaleString(language(), { dateStyle: "medium", timeStyle: "short" })
     : undefined;
-  const recovery = quotaRun && recoveryProviders.length > 0 && (
-    <ModelButtons providers={recoveryProviders} sel={quotaRun.modelSelection!} projectAgents={project?.agents ?? []}
-      machineName={effectiveMachineId} label={t("picker.continueElsewhere")} onNotice={st.show}
+  const selectionChangedSinceFailure = Boolean(
+    effectiveFailedSel.instanceId &&
+    modelSel.instanceId &&
+    !equals(ModelSelectionSchema, modelSel, effectiveFailedSel),
+  );
+  const nonRetryableSameSelection =
+    failure?.kind === FailureKind.QUOTA ||
+    failure?.kind === FailureKind.MODEL_UNAVAILABLE ||
+    failure?.kind === FailureKind.INVALID_REQUEST ||
+    failure?.kind === FailureKind.REFUSED;
+  const canRetryFailure = Boolean(
+    canRecoverHere &&
+    (!nonRetryableSameSelection || (selectionChangedSinceFailure && (failure?.kind !== FailureKind.QUOTA || modelSel.instanceId !== failedProvider))),
+  );
+  const continueFailedTurn = async (next?: ModelSelection) => {
+    if (!activeSessionId || retryingTurn) return;
+    const chosen = next ?? (modelSel.instanceId ? modelSel : undefined);
+    const runTag = (quotaRun ?? failedRun)?.runId || String(currentSession?.progress?.lastEventSeq ?? 0n);
+    const commandId = next && failure?.kind === FailureKind.QUOTA && quotaRun
+      ? `continue-quota-${quotaRun.runId}`
+      : `retry-${runTag}-${chosen?.instanceId ?? ""}-${chosen?.model ?? ""}`;
+    setRetryingTurn(true);
+    try {
+      const res = await sessionApi.dispatchMessage({
+        commandId,
+        sessionId: activeSessionId,
+        text: t("picker.continueTask"),
+        attachments: !next && failedRun && !failedRun.providerSessionId ? failedRun.attachments : [],
+        intent: DispatchIntent.AUTO,
+        modelSelection: chosen,
+        runtimeMode: clampedMode,
+        interactionMode,
+        locale: language(),
+      });
+      if (res.run?.modelSelection) setModelSel(res.run.modelSelection);
+      else if (next) setModelSel(next);
+      setSpoken((n) => n + 1);
+    } catch (e) {
+      st.show(errorText(e));
+    } finally {
+      setRetryingTurn(false);
+    }
+  };
+  const recovery = recoveryProviders.length > 0 && effectiveFailedSel.instanceId !== "" && (
+    <ModelButtons providers={recoveryProviders} sel={effectiveFailedSel} projectAgents={project?.agents ?? []}
+      machineName={effectiveMachineId} label={t(failure?.kind === FailureKind.QUOTA ? "picker.continueElsewhere" : "picker.tryAnotherModel")} onNotice={st.show}
       onModel={(next) => {
+        if (next.instanceId === failedProvider) {
+          void continueFailedTurn(next);
+          return;
+        }
         const to = findProviderInstance(providers, next.instanceId)?.displayName || next.instanceId;
-        const from = providers.find((p) => p.instanceId === quotaProvider)?.displayName || quotaProvider;
+        const from = providers.find((p) => p.instanceId === failedProvider)?.displayName || failedProvider;
         st.set({ sheet: {
           kind: "confirm", safe: true, title: t("picker.switchProviderTitle", { to }),
           message: [t("picker.continueSummary", { to }), activeBgTasks.length ? t("picker.continueBackground", { from }) : ""].filter(Boolean).join(" "),
           button: t("picker.continueWith", { to }),
-          run: async () => {
-            const res = await sessionApi.dispatchMessage({
-              commandId: `continue-quota-${quotaRun.runId}`, sessionId: quotaRun.sessionId, text: t("picker.continueTask"),
-              intent: DispatchIntent.AUTO, modelSelection: next, runtimeMode: clampedMode, interactionMode, locale: language(),
-            });
-            setModelSel(res.run?.modelSelection ?? next);
-            setSpoken((n) => n + 1);
-          },
+          run: () => continueFailedTurn(next),
         } });
       }}
     />
@@ -1648,7 +1725,18 @@ export function SessionPage() {
                         <ConnectionLine machine={targetMachine} linkUp={archived || (following && reachable)} work={work && todoWin && !todoWin.subFocus ? { ...work, text: t("work.working") } : work} />
                         <BackgroundLine tasks={activeBgTasks} />
                         <Stale s={session} behind={behind} />
-                        {failure && <Failed s={session} failure={failure} grant={grant} recovery={recovery} resetAt={resetAt} agent={quotaProvider} />}
+                        {failure && (
+                          <Failed
+                            s={session}
+                            failure={failure}
+                            grant={grant}
+                            onRetry={canRetryFailure ? () => void continueFailedTurn() : undefined}
+                            retrying={retryingTurn}
+                            recovery={recovery}
+                            resetAt={resetAt}
+                            agent={quotaProvider || failedProvider || undefined}
+                          />
+                        )}
                       </>
                     )
                   }

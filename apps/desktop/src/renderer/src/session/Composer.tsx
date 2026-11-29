@@ -667,6 +667,7 @@ export function ModelButtons({ providers, sel, stale, machineName, projectAgents
           providers={providers}
           sel={sel}
           stale={stale}
+          hideEffort={Boolean(label)}
           machineName={machineName}
           projectAgents={projectAgents}
           onLevel={(id) => reasoning && onModel(withReasoning(sel, reasoning.id, id))}
@@ -755,10 +756,11 @@ function Effort({ reasoning, onLevel }: { reasoning: Reasoning; onLevel: (id: st
  * The model: one column (§16). A search over every provider; the providers that can be used one under another, a
  * model a row; those not installed, turned off or not for this project left out. Choosing closes it.
  */
-function ModelPanel({ providers, sel, stale, machineName, projectAgents, onSel, onLevel }: {
+function ModelPanel({ providers, sel, stale, hideEffort = false, machineName, projectAgents, onSel, onLevel }: {
   providers: ProviderInstance[];
   sel: ModelSelection;
   stale?: boolean;
+  hideEffort?: boolean;
   machineName: string;
   projectAgents: string[];
   onSel: (sel: ModelSelection, changed?: { from: string; to: string }) => void;
@@ -777,7 +779,7 @@ function ModelPanel({ providers, sel, stale, machineName, projectAgents, onSel, 
       setQuery("");
     }
     // With nothing searched, ← and → set how hard it thinks.
-    if (!query && reasoning && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+    if (!hideEffort && !query && reasoning && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
       e.preventDefault();
       const i = Math.max(0, reasoning.choices.findIndex((c) => c.id === reasoning.value)) + (e.key === "ArrowRight" ? 1 : -1);
       if (i >= 0 && i < reasoning.choices.length) onLevel(reasoning.choices[i].id);
@@ -785,7 +787,7 @@ function ModelPanel({ providers, sel, stale, machineName, projectAgents, onSel, 
   };
   return (
     <div className="th-mpanel" data-testid="model-traits-popover">
-      {reasoning && reasoning.choices.length > 1 && <Effort reasoning={reasoning} onLevel={onLevel} />}
+      {!hideEffort && reasoning && reasoning.choices.length > 1 && <Effort reasoning={reasoning} onLevel={onLevel} />}
       <label className="th-mfind">
         <Icon name="search" className="sm" />
         <input ref={find} value={query} placeholder={t("picker.find")} spellCheck={false} onChange={(e) => setQuery(e.target.value)} onKeyDown={keys} />

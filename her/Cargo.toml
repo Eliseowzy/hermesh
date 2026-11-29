@@ -178,11 +178,11 @@ opt-level = 3
 lto = "thin"
 codegen-units = 4
 
-# Builds for distribution: `cargo build --profile dist`. About 25% smaller than `release`, at
-# roughly twice the build time; start-up time is the same within measurement noise.
+# Builds for distribution: `cargo build --profile dist`. Uses thin LTO with a single codegen unit
+# so cross-crate optimization stays strong without exhausting memory on arm64 CI runners.
 [profile.dist]
 inherits = "release"
-lto = "fat"
+lto = "thin"
 codegen-units = 1
 
 [patch.crates-io]

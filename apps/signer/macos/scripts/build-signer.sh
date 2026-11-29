@@ -33,8 +33,8 @@ esac
 scratch=()
 if [ -n "${HERMESH_SIGNER_SCRATCH:-}" ]; then scratch=(--scratch-path "$HERMESH_SIGNER_SCRATCH"); fi
 echo "› building HermeshSigner ($arch)"
-swift build -c release "${archs[@]}" "${scratch[@]}"
-BIN_DIR="$(swift build -c release "${archs[@]}" "${scratch[@]}" --show-bin-path)"
+swift build -c release "${archs[@]}" ${scratch[@]+"${scratch[@]}"}
+BIN_DIR="$(swift build -c release "${archs[@]}" ${scratch[@]+"${scratch[@]}"} --show-bin-path)"
 BIN="$BIN_DIR/HermeshSigner"
 
 echo "› assembling $APP"

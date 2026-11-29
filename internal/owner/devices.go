@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"crypto/ecdsa"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"time"
 
@@ -126,15 +128,18 @@ func (o *Owner) RequestJoin(ctx context.Context, req *localv1.RequestJoinRequest
 	if err != nil {
 		return nil, err
 	}
-	o.mu.Lock()
-	o.join = &pendingJoin{code: res.Code, relayURL: relayURL, ownerID: req.OwnerId, account: req.Account, rootPub: req.RootPublicKey, device: device, deviceCert: signed[1]}
+	j := &pendingJoin{code: res.Code, relayURL: relayURL, ownerID: req.OwnerId, account: req.Account, rootPub: req.RootPublicKey, device: device, deviceCert: signed[1]}
 	if len(signed) > 2 {
-		o.join.machineCert, o.join.machineName, o.join.rebind = signed[2], req.LocalMachineName, running != nil
+		j.machineCert, j.machineName, j.rebind = signed[2], req.LocalMachineName, running != nil
 	}
 	if herGrant > 0 {
-		o.join.herGrant = signed[herGrant]
+		j.herGrant = signed[herGrant]
 	}
+	o.mu.Lock()
+	o.join = j
+	snap := *j
 	o.mu.Unlock()
+	o.persistJoin(snap)
 	return &localv1.RequestJoinResponse{Code: res.Code, ExpiresAt: res.ExpiresAt,
 		VerificationCode: identity.VerificationCode(identityv1.PairingKind_PAIRING_KIND_DEVICE, req.RootPublicKey, req.OwnerId)}, nil
 }
@@ -173,10 +178,153 @@ func (o *Owner) requestOpenJoin(ctx context.Context, req *localv1.RequestJoinReq
 	if err != nil {
 		return nil, err
 	}
+	j := &pendingJoin{code: res.Code, relayURL: relayURL, account: req.Account, rootPub: spki, device: device, label: req.RootLabel, platform: req.RootPlatform}
 	o.mu.Lock()
-	o.join = &pendingJoin{code: res.Code, relayURL: relayURL, account: req.Account, rootPub: spki, device: device, label: req.RootLabel, platform: req.RootPlatform}
+	o.join = j
+	snap := *j
 	o.mu.Unlock()
+	o.persistJoin(snap)
 	return &localv1.RequestJoinResponse{Code: res.Code, ExpiresAt: res.ExpiresAt, PairingLink: machine.PairingLink(info.ConsoleUrl, res.Code)}, nil
+}
+
+const (
+	kPendingJoin   = "pending_join"
+	pendingJoinTTL = 20 * time.Minute
+)
+
+type persistedJoin struct {
+	SavedAt     int64  `json:"saved_at"`
+	Code        string `json:"code"`
+	RelayURL    string `json:"relay_url"`
+	OwnerID     string `json:"owner_id,omitempty"`
+	Account     string `json:"account,omitempty"`
+	RootPub     []byte `json:"root_pub,omitempty"`
+	DeviceCert  []byte `json:"device_cert,omitempty"`
+	MachineCert []byte `json:"machine_cert,omitempty"`
+	MachineName string `json:"machine_name,omitempty"`
+	HerGrant    []byte `json:"her_grant,omitempty"`
+	Label       string `json:"label,omitempty"`
+	Platform    string `json:"platform,omitempty"`
+	Chain       []byte `json:"chain,omitempty"`
+	Wrong       int    `json:"wrong,omitempty"`
+	MachineOnly bool   `json:"machine_only,omitempty"`
+	Match       bool   `json:"match,omitempty"`
+	Rebind      bool   `json:"rebind,omitempty"`
+}
+
+func (o *Owner) pendingJoinKeyPath() string {
+	return filepath.Join(o.cfg.DataDir, "keys", "pending_join.key")
+}
+
+func (o *Owner) clearPendingJoin() {
+	_ = os.Remove(o.pendingJoinKeyPath())
+	_ = o.st.set(kPendingJoin, []byte{})
+}
+
+func (o *Owner) persistJoin(j pendingJoin) {
+	if j.device != nil {
+		if err := identity.SaveKey(o.pendingJoinKeyPath(), j.device); err != nil {
+			o.log.Warn("keeping pending join device key", "err", err)
+			return
+		}
+	} else {
+		_ = os.Remove(o.pendingJoinKeyPath())
+	}
+	marshal := func(m proto.Message) []byte {
+		if m == nil {
+			return nil
+		}
+		b, _ := proto.Marshal(m)
+		return b
+	}
+	p := persistedJoin{
+		SavedAt:     time.Now().Unix(),
+		Code:        j.code,
+		RelayURL:    j.relayURL,
+		OwnerID:     j.ownerID,
+		Account:     j.account,
+		RootPub:     j.rootPub,
+		MachineName: j.machineName,
+		Label:       j.label,
+		Platform:    j.platform,
+		Wrong:       j.wrong,
+		MachineOnly: j.machineOnly,
+		Match:       j.match,
+		Rebind:      j.rebind,
+	}
+	if j.deviceCert != nil {
+		p.DeviceCert = marshal(j.deviceCert)
+	}
+	if j.machineCert != nil {
+		p.MachineCert = marshal(j.machineCert)
+	}
+	if j.herGrant != nil {
+		p.HerGrant = marshal(j.herGrant)
+	}
+	if j.chain != nil {
+		p.Chain = marshal(j.chain)
+	}
+	b, err := json.Marshal(p)
+	if err == nil {
+		_ = o.st.set(kPendingJoin, b)
+	}
+}
+
+func (o *Owner) loadPendingJoin() {
+	b, _ := o.st.get(kPendingJoin)
+	if len(b) == 0 {
+		return
+	}
+	var p persistedJoin
+	if json.Unmarshal(b, &p) != nil || p.Code == "" || time.Since(time.Unix(p.SavedAt, 0)) > pendingJoinTTL {
+		o.clearPendingJoin()
+		return
+	}
+	j := &pendingJoin{
+		code:        p.Code,
+		relayURL:    p.RelayURL,
+		ownerID:     p.OwnerID,
+		account:     p.Account,
+		rootPub:     p.RootPub,
+		machineName: p.MachineName,
+		label:       p.Label,
+		platform:    p.Platform,
+		wrong:       p.Wrong,
+		machineOnly: p.MachineOnly,
+		match:       p.Match,
+		rebind:      p.Rebind,
+	}
+	if !p.MachineOnly {
+		dev, err := identity.LoadKey(o.pendingJoinKeyPath())
+		if err != nil {
+			o.clearPendingJoin()
+			return
+		}
+		j.device = dev
+		if len(p.RootPub) > 0 {
+			o.rootPub = mustParse(p.RootPub)
+		}
+	}
+	unmarshalSigned := func(raw []byte) *identityv1.Signed {
+		if len(raw) == 0 {
+			return nil
+		}
+		s := &identityv1.Signed{}
+		if proto.Unmarshal(raw, s) != nil {
+			return nil
+		}
+		return s
+	}
+	j.deviceCert = unmarshalSigned(p.DeviceCert)
+	j.machineCert = unmarshalSigned(p.MachineCert)
+	j.herGrant = unmarshalSigned(p.HerGrant)
+	if len(p.Chain) > 0 {
+		rc := &identityv1.RootChain{}
+		if proto.Unmarshal(p.Chain, rc) == nil {
+			j.chain = rc
+		}
+	}
+	o.join = j
 }
 
 func mustParse(spki []byte) *ecdsa.PublicKey {
@@ -203,9 +351,22 @@ func (o *Owner) WaitJoin(ctx context.Context, code string) (*localv1.WaitJoinRes
 	}
 	w, err := o.publicClient(j.relayURL).WaitPairing(ctx, &relayv1.WaitPairingRequest{Code: j.code, KnownOwnerId: j.ownerID})
 	if err != nil {
+		if ctx.Err() == nil {
+			switch connect.CodeOf(err) {
+			case connect.CodeInvalidArgument, connect.CodeNotFound, connect.CodePermissionDenied, connect.CodeUnauthenticated:
+			default:
+				return nil, connect.NewError(connect.CodeUnavailable, err)
+			}
+		}
 		return nil, err
 	}
 	if w.Expired {
+		o.mu.Lock()
+		if o.join == j {
+			o.join = nil
+		}
+		o.mu.Unlock()
+		o.clearPendingJoin()
 		return &localv1.WaitJoinResponse{Expired: true}, nil
 	}
 	if w.Claimed && j.ownerID == "" {
@@ -216,7 +377,9 @@ func (o *Owner) WaitJoin(ctx context.Context, code string) (*localv1.WaitJoinRes
 		}
 		o.mu.Lock()
 		j.ownerID = w.OwnerId
+		snap := *j
 		o.mu.Unlock()
+		o.persistJoin(snap)
 		return &localv1.WaitJoinResponse{Claimed: true, ClaimedBy: w.AccountHint}, nil
 	}
 	if !w.Done {
@@ -253,7 +416,9 @@ func (o *Owner) WaitJoin(ctx context.Context, code string) (*localv1.WaitJoinRes
 	}
 	o.mu.Lock()
 	j.chain = chain
+	snap := *j
 	o.mu.Unlock()
+	o.persistJoin(snap)
 	last := chain.Certs[len(chain.Certs)-1]
 	res := &localv1.WaitJoinResponse{Done: true, MatchRequired: true}
 	for _, rk := range trust.Root().RootKeys {
@@ -279,6 +444,7 @@ func (o *Owner) ConfirmJoin(ctx context.Context, code string, accept bool, match
 		o.mu.Lock()
 		o.join = nil
 		o.mu.Unlock()
+		o.clearPendingJoin()
 		return &localv1.ConfirmJoinResponse{}, nil
 	}
 	if j.chain == nil {
@@ -291,13 +457,19 @@ func (o *Owner) ConfirmJoin(ctx context.Context, code string, accept bool, match
 	if (j.match || !j.machineOnly) && match != identity.JoinMatchCode(admitted.GetBody()) {
 		o.mu.Lock()
 		j.wrong++
-		if j.wrong >= 3 {
+		cleared := j.wrong >= 3
+		var snap pendingJoin
+		if cleared {
 			o.join = nil
+		} else {
+			snap = *j
 		}
 		o.mu.Unlock()
-		if j.wrong >= 3 {
+		if cleared {
+			o.clearPendingJoin()
 			return nil, connect.NewError(connect.CodePermissionDenied, errors.New("the number did not match three times; ask to join again"))
 		}
+		o.persistJoin(snap)
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("the number does not match the one your other device shows"))
 	}
 	if j.machineOnly {
@@ -309,6 +481,7 @@ func (o *Owner) ConfirmJoin(ctx context.Context, code string, accept bool, match
 	o.mu.Lock()
 	o.join = nil
 	o.mu.Unlock()
+	o.clearPendingJoin()
 	wasMachineOnly := o.machineOnly()
 	if wasMachineOnly {
 		// It was only a machine of this owner: its machine runs on, now this

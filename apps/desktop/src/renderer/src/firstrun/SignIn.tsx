@@ -10,6 +10,7 @@ import { Icon } from "../icons";
 import { errorText, useStore } from "../store";
 import { i18n } from "../../../shared/i18n";
 import { Frame } from "./Frame";
+import { waitForJoinApproval } from "./joinPoll";
 import { setFirstRunDone, setProgress } from "./progress";
 
 // What the first run (SignInFlow.tsx) and the main window share of signing in: the center, the
@@ -139,12 +140,9 @@ export function Join(p: { owner: string; center: string; relay?: string; machine
           { signal },
         );
         setState({ s: "waiting", code: res.code, verification: res.verificationCode });
-        for (;;) {
-          const w = await local.waitJoin({ code: res.code }, { signal });
-          if (w.done && !w.matchRequired) return await finish(res.code, "");
-          if (w.done) return setState({ s: "approved", code: res.code, by: w.approvedBy });
-          if (w.expired) throw new Error(t("join.expired"));
-        }
+        const w = await waitForJoinApproval((req, opt) => local.waitJoin(req, opt), res.code, signal, t("join.expired"));
+        if (!w.matchRequired) return await finish(res.code, "");
+        return setState({ s: "approved", code: res.code, by: w.approvedBy });
       } catch (e) {
         if (!signal.aborted) setState({ s: "failed", trouble: troubleOf(t, e, t("join.failed")), shown: true });
       }

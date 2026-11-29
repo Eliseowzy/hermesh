@@ -10,10 +10,12 @@ import enNotes from "../locales/en/releases.json";
 import zhNotes from "../locales/zh-CN/releases.json";
 import { feedNotes, nextCheckDelay, nextUpdate, releaseCatalog, squirrelFailure, type ReleaseNote, type Update, type UpdateEvent, type UpdateInfo } from "../shared/update";
 import { prepareUpdateQuit } from "./daemon";
+import { joinInFlight } from "./gateway";
 import { command } from "./ipc";
 import { world, worldListeners } from "./notify";
 import { platform } from "./platform";
 import { showSigner, signerBusy, signerListeners } from "./signer";
+import { signInPending } from "./signin";
 import { showUpdates } from "./windows";
 
 // Squirrel.Mac verifies the Developer ID signature and installs on quit. The
@@ -95,11 +97,13 @@ export function snooze() {
   changed();
 }
 
+const approvalBusy = () => signerBusy() || world.pairings.length > 0 || signInPending() || joinInFlight();
+
 export function updateInfo(): UpdateInfo {
   const p = prefs();
   return { version: app.getVersion(), autoDownload: p.autoDownload, checkedAt: p.checkedAt,
     attemptedAt: p.attemptedAt, snoozedVersion: p.snoozedVersion, snoozedUntil: p.snoozedUntil,
-    approvalPending: signerBusy() || world.pairings.length > 0, notes, update };
+    approvalPending: approvalBusy(), notes, update };
 }
 function apply(e: UpdateEvent): Update {
   update = nextUpdate(update, e);
@@ -320,7 +324,7 @@ export function install() {
 let daemonRestart: "no" | "soon" | "cooldown" = "no";
 
 function staleDaemon(): string | undefined {
-  if (signerBusy() || world.pairings.length > 0) return undefined;
+  if (approvalBusy()) return undefined;
   const st = world.status;
   if (!st?.version || st.version === app.getVersion()) return undefined;
   const busy = world.sessions.some(

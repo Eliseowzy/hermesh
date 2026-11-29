@@ -10,13 +10,17 @@ const services = new Set([
   "hermesh.session.v1.SessionService",
 ]);
 const blocked = new Set(["WatchSigningRequests", "CompleteSigningRequest"]);
+const joinMethods = new Set(["Setup", "RequestJoin", "WaitJoin", "ConfirmJoin"]);
 const forwardedHeaders = ["content-type", "connect-protocol-version", "connect-timeout-ms", "connect-content-encoding", "connect-accept-encoding"];
 
 let open = 0;
+let openJoin = 0;
 let paused = false;
 const active = new Set<() => void>();
 /** Upstream requests in flight (for tests: a cancelled stream must not leak). */
 export const openUpstream = () => open;
+/** Whether a setup or device-join RPC is currently in flight through the gateway. */
+export const joinInFlight = () => openJoin > 0;
 
 /** Pauses forwarding and drops open streams while the user has stopped hermeshd. */
 export function setGatewayPaused(on: boolean) {
@@ -64,7 +68,9 @@ export async function forward(req: Request, apiPath: string, socket: string, cor
     if (v) headers[h] = v;
   }
   return new Promise<Response>((resolve) => {
+    const joining = joinMethods.has(method);
     open++;
+    if (joining) openJoin++;
     let done = false;
     let up: http.ClientRequest | undefined;
     let down: http.IncomingMessage | undefined;
@@ -79,9 +85,10 @@ export async function forward(req: Request, apiPath: string, socket: string, cor
       if (!done) {
         done = true;
         open--;
+        if (joining) openJoin--;
       }
     };
-    up = http.request({ socketPath: socket, path: apiPath, method: "POST", headers }, (res) => {
+    up = http.request({ socketPath: socket, path: apiPath, method: "POST", headers, agent: false }, (res) => {
       down = res;
       const sock = res.socket;
       const startRead = sock?.bytesRead ?? 0;

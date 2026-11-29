@@ -6,7 +6,7 @@ import { expect, test, type ElectronApplication, type Page } from "@playwright/t
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
-import type { AddressInfo } from "node:net";
+import net, { type AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fixture, launch, snap, sys } from "./app";
@@ -460,8 +460,51 @@ test("after cold start without signing in: hermesh://join from the browser works
   await new Promise<void>((r) => center.listen(0, "127.0.0.1", r));
   const centerURL = `http://127.0.0.1:${(center.address() as AddressInfo).port}`;
 
+  // Proxy fresh[12]'s socket so we can inject both a terminal WaitJoin failure (verifying
+  // TroubleSheet returns to the auth step instead of leaving a dead waiting screen) and a genuine
+  // mid-WaitJoin "socket hang up" (verifying SignInFlow rides through daemon restarts seamlessly).
+  let waitJoinMode: "pass" | "fail-not-found" | "hangup-once" = "pass";
+  let hungUp = false;
+  const proxySocket = path.join(path.dirname(fixture.fresh[12].socket), "proxy.sock");
+  const proxy = net.createServer((client) => {
+    let decided = false;
+    const chunks: Buffer[] = [];
+    let upstream: net.Socket | undefined;
+    client.on("data", (chunk) => {
+      if (decided) {
+        upstream?.write(chunk);
+        return;
+      }
+      chunks.push(chunk);
+      const head = Buffer.concat(chunks);
+      const end = head.indexOf("\r\n\r\n");
+      if (end < 0) return;
+      decided = true;
+      const firstLine = head.subarray(0, head.indexOf("\r\n")).toString("utf8");
+      if (firstLine.includes("/WaitJoin")) {
+        if (waitJoinMode === "fail-not-found") {
+          const body = JSON.stringify({ code: "not_found", message: "no such join request; ask again" });
+          client.end(`HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`);
+          return;
+        }
+        if (waitJoinMode === "hangup-once") {
+          waitJoinMode = "pass";
+          hungUp = true;
+          client.destroy();
+          return;
+        }
+      }
+      upstream = net.connect(fixture.fresh[12].socket);
+      upstream.write(head);
+      upstream.pipe(client);
+      client.on("error", () => upstream?.destroy());
+      upstream.on("error", () => client.destroy());
+    });
+  });
+  await new Promise<void>((r) => proxy.listen(proxySocket, r));
+
   // Finish cold start without signing in, entering the main window.
-  const { app, page } = await launch(fixture.fresh[12].socket);
+  const { app, page } = await launch(proxySocket);
   await app.evaluate(({ shell }) => {
     shell.openExternal = async () => {};
   });
@@ -497,7 +540,9 @@ test("after cold start without signing in: hermesh://join from the browser works
   await expect(mainPage.getByRole("dialog")).toHaveCount(0);
 
   // 3. Signing in from Settings › 账号与设备 (a separate window while the main window is also open):
-  // routes the join link to Settings, allows switching accounts (a second join link while on auth), and completes join.
+  // routes the join link to Settings, allows switching accounts (a second join link while on auth),
+  // recovers to the Continue step after a terminal WaitJoin failure, and rides through a mid-WaitJoin
+  // "hermeshd: socket hang up" without showing an error or losing the pending join.
   const { settings, main } = await accountPage(app, mainPage);
   await main.getByRole("button", { name: "登录", exact: true }).click();
   await expect(settings.getByRole("heading", { name: "请在浏览器里完成登录" })).toBeVisible();
@@ -506,14 +551,34 @@ test("after cold start without signing in: hermesh://join from the browser works
   // Switching account in the browser ("使用其他账号") and clicking Join again updates the target owner on the spot.
   await link(joinURL);
   await expect(settings.getByText(sys("让这台 Mac 加入你的 Hermesh？"))).toBeVisible();
+
+  // 3a. Terminal WaitJoin error: dismissing TroubleSheet returns to auth with an active Continue button (not a dead wait screen).
+  waitJoinMode = "fail-not-found";
+  await settings.getByRole("button", { name: "继续" }).click();
+  const trouble = settings.getByRole("alertdialog", { name: "没能加入你的 Hermesh" });
+  await expect(trouble).toBeVisible({ timeout: 30_000 });
+  await trouble.getByRole("button", { name: "好" }).click();
+  await expect(trouble).toBeHidden();
+  await expect(settings.getByText(sys("让这台 Mac 加入你的 Hermesh？"))).toBeVisible();
+
+  // 3b. Real mid-WaitJoin "hermeshd: socket hang up": retried silently, then completes once approved on the other device.
+  type CallsHook = { hermeshTest: { forwardedCalls(): Record<string, number> } };
+  const waitCallsBefore = await app.evaluate(() => (globalThis as unknown as CallsHook).hermeshTest.forwardedCalls().WaitJoin ?? 0);
+  waitJoinMode = "hangup-once";
   await settings.getByRole("button", { name: "继续" }).click();
 
   const code = settings.getByLabel("核对码");
   await expect(code).toBeVisible({ timeout: 30_000 });
-  const deviceRequest = async () => (await existing.listPairingRequests({})).pairings.find((p) => p.kind === PairingKind.DEVICE);
+  const shownCode = await code.getAttribute("data-code");
+  expect(shownCode).toBeTruthy();
+  await expect.poll(() => hungUp).toBe(true);
+  await expect.poll(() => app.evaluate(() => (globalThis as unknown as CallsHook).hermeshTest.forwardedCalls().WaitJoin ?? 0)).toBeGreaterThanOrEqual(waitCallsBefore + 2);
+  await expect(trouble).toHaveCount(0);
+
+  const deviceRequest = async () =>
+    (await existing.listPairingRequests({})).pairings.find((p) => p.kind === PairingKind.DEVICE && p.verificationCode === shownCode);
   await expect.poll(deviceRequest).toBeTruthy();
   const request = (await deviceRequest())!;
-  await expect(code).toHaveAttribute("data-code", request.verificationCode);
   const { matchCode } = await existing.approveDevicePairing({ code: request.code });
   await expect(settings.getByText("输入已有设备上的两位数字")).toBeVisible({ timeout: 30_000 });
   await settings.getByLabel("两位数字").fill(matchCode);
@@ -522,6 +587,7 @@ test("after cold start without signing in: hermesh://join from the browser works
   await expect(main).toContainText("已连接", { timeout: 30_000 });
   await expect(mainPage.locator(".side-foot")).toHaveAttribute("data-signed-in", "true");
   await app.close();
+  proxy.close();
   center.close();
 });
 

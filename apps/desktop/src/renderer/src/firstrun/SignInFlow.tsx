@@ -7,6 +7,7 @@ import { local } from "../api";
 import { CodeTiles } from "../components";
 import { useStore } from "../store";
 import { Icon } from "../icons";
+import { isTerminalConfirmJoinError, waitForJoinApproval } from "./joinPoll";
 import { plainHTTP, savedCenter, TroubleSheet, troubleOf, type Trouble } from "./SignIn";
 import "./signin.css";
 
@@ -50,7 +51,7 @@ export function SignInFlow({ way, link, close, done }: { way: Way; link?: string
   const [error, setError] = useState("");
   // A failure that stops a step: the same sheet as before, its raw cause behind Details.
   const [trouble, setTrouble] = useState<Trouble | null>(null);
-  const join = useRef<{ code: string; abort: AbortController } | null>(null);
+  const join = useRef<{ code: string; abort: AbortController; target: { owner: string; center: string; relay?: string } } | null>(null);
   const kindOf = (): "official" | "own" => (way === "official" && (s?.hosted ?? true) ? "official" : "own");
   const fail = (e: unknown, title: string) => setTrouble(troubleOf(t, e, title));
 
@@ -134,21 +135,22 @@ export function SignInFlow({ way, link, close, done }: { way: Way; link?: string
     const relayUrl = to.relay || (await bridge().connectURL(to.center));
     await bridge().readySigner();
     const res = await local.requestJoin({ relayUrl, ownerId: to.owner, rootLabel: name, rootPlatform: platform, localMachineName: name }, { signal: abort.signal });
-    join.current = { code: res.code, abort };
+    join.current = { code: res.code, abort, target: to };
     setBusy(false);
     setPage({ kind: "wait", verification: res.verificationCode });
     try {
-      for (;;) {
-        const w = await local.waitJoin({ code: res.code }, { signal: abort.signal });
-        if (w.done && !w.matchRequired) return await finishJoin(res.code, "");
-        if (w.done) return setPage({ kind: "digits" });
-        if (w.expired) throw new Error(t("join.expired"));
-      }
+      const w = await waitForJoinApproval((req, opt) => local.waitJoin(req, opt), res.code, abort.signal, t("join.expired"));
+      if (!w.matchRequired) return await finishJoin(res.code, "", true);
+      setPage({ kind: "digits" });
     } catch (e) {
-      if (!abort.signal.aborted) fail(e, t("join.failed"));
+      if (!abort.signal.aborted) {
+        join.current = null;
+        setPage({ kind: "auth", join: to });
+        fail(e, t("join.failed"));
+      }
     }
   };
-  const finishJoin = async (code: string, matchCode: string) => {
+  const finishJoin = async (code: string, matchCode: string, fromWait = false) => {
     setBusy(true);
     setError("");
     try {
@@ -159,7 +161,15 @@ export function SignInFlow({ way, link, close, done }: { way: Way; link?: string
     } catch (e) {
       setBusy(false);
       if (e instanceof ConnectError && e.code === Code.InvalidArgument) setError(t("join.wrongDigits"));
-      else fail(e, t("join.failed"));
+      else {
+        if (fromWait || isTerminalConfirmJoinError(e)) {
+          const to = join.current?.target;
+          join.current = null;
+          setDigits("");
+          if (to) setPage({ kind: "auth", join: to });
+        }
+        fail(e, t("join.failed"));
+      }
     }
   };
 

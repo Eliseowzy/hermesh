@@ -114,10 +114,13 @@ func (o *Owner) requestMachineJoin(ctx context.Context, req *localv1.RequestJoin
 	if err != nil {
 		return nil, err
 	}
-	o.mu.Lock()
-	o.join = &pendingJoin{code: res.Code, relayURL: relayURL, ownerID: req.OwnerId, account: req.Account, rootPub: spki, machineName: label,
+	j := &pendingJoin{code: res.Code, relayURL: relayURL, ownerID: req.OwnerId, account: req.Account, rootPub: spki, machineName: label,
 		machineOnly: true, match: !req.OwnerTyped}
+	o.mu.Lock()
+	o.join = j
+	snap := *j
 	o.mu.Unlock()
+	o.persistJoin(snap)
 	return &localv1.RequestJoinResponse{Code: res.Code, ExpiresAt: res.ExpiresAt,
 		VerificationCode: identity.VerificationCode(identityv1.PairingKind_PAIRING_KIND_MACHINE, spki, req.OwnerId)}, nil
 }
@@ -139,7 +142,9 @@ func (o *Owner) waitMachineJoin(j *pendingJoin, creds *identityv1.Credentials) (
 	}
 	o.mu.Lock()
 	j.chain, j.machineCert = creds.GetRootChain(), cert
+	snap := *j
 	o.mu.Unlock()
+	o.persistJoin(snap)
 	res := &localv1.WaitJoinResponse{Done: true, MatchRequired: j.match}
 	for _, rk := range trust.Root().RootKeys {
 		pub, _ := identity.ParsePublicKey(rk.PublicKey)
@@ -191,6 +196,7 @@ func (o *Owner) confirmMachineJoin(ctx context.Context, j *pendingJoin) (*localv
 	o.mu.Lock()
 	o.join, o.account = nil, j.account
 	o.mu.Unlock()
+	o.clearPendingJoin()
 	o.rep.kick()
 	return &localv1.ConfirmJoinResponse{OwnerId: j.ownerID, ConnectAddress: connaddr.Format(j.relayURL, j.ownerID)}, nil
 }

@@ -1,11 +1,16 @@
 package owner
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -14,7 +19,10 @@ import (
 
 	identityv1 "github.com/hermeshai/hermesh/gen/go/hermesh/identity/v1"
 	localv1 "github.com/hermeshai/hermesh/gen/go/hermesh/local/v1"
+	"github.com/hermeshai/hermesh/gen/go/hermesh/local/v1/localv1connect"
+	"github.com/hermeshai/hermesh/internal/localipc"
 	"github.com/hermeshai/hermesh/pkg/identity"
+	"github.com/hermeshai/hermesh/pkg/relay"
 )
 
 // A network that blocks the relay (here: a proxy answering 403, to every
@@ -298,4 +306,233 @@ func TestSignBatchCancelAndTimeout(t *testing.T) {
 			t.Fatal("watcher did not receive cancel after timeout")
 		}
 	})
+}
+
+// TestJoinSurvivesDaemonRestartAndTransientRelayFailure verifies that a pending
+// device join (its signed certificates, device key, approval chain, and wrong
+// match-code counter) survives hermeshd restarts across RequestJoin, WaitJoin,
+// and ConfirmJoin without asking for another Touch ID, and that transient relay
+// failures during WaitJoin surface as CodeUnavailable.
+func TestJoinSurvivesDaemonRestartAndTransientRelayFailure(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	dir := t.TempDir()
+	rs, err := relay.New(relay.Config{DataDir: filepath.Join(dir, "relay")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = rs.Close() })
+
+	var dropWaitPairing atomic.Bool
+	relaySrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/WaitPairing") && dropWaitPairing.Load() {
+			if hj, ok := w.(http.Hijacker); ok {
+				if conn, _, hErr := hj.Hijack(); hErr == nil {
+					_ = conn.Close()
+					return
+				}
+			}
+		}
+		rs.Handler().ServeHTTP(w, r)
+	}))
+	t.Cleanup(relaySrv.Close)
+
+	claim, err := rs.ClaimCode()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	autoSign := func(d *Device, key *identity.SoftwareKey, batches *int) func() {
+		ch, stop := d.hub.watch(false)
+		go func() {
+			lastBatch := ""
+			for req := range ch {
+				if req.CreateRootKey {
+					_ = d.hub.complete(&localv1.CompleteSigningRequestRequest{
+						RequestId: req.RequestId,
+						PublicKey: identity.MarshalPublicKey(key.Public()),
+					})
+					continue
+				}
+				if req.DeleteRootKey || req.Cancel || req.Show {
+					continue
+				}
+				if !bytes.Equal(req.Message, identity.SigningInput(req.Type, req.Body)) {
+					_ = d.hub.complete(&localv1.CompleteSigningRequestRequest{RequestId: req.RequestId, Rejected: true})
+					continue
+				}
+				if req.BatchId != lastBatch {
+					lastBatch = req.BatchId
+					if batches != nil {
+						*batches++
+					}
+				}
+				sig, _ := key.SignMessage(req.Message)
+				_ = d.hub.complete(&localv1.CompleteSigningRequestRequest{RequestId: req.RequestId, Signature: sig})
+			}
+		}()
+		return stop
+	}
+
+	// 1. Set up the existing trusted device ("home-mac").
+	homeDev, err := Open(Config{DataDir: filepath.Join(dir, "home"), NoLocalMachine: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(homeDev.Close)
+	homeRoot, err := identity.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stopHomeSign := autoSign(homeDev, homeRoot, nil)
+	defer stopHomeSign()
+	setupRes, err := homeDev.owner().Setup(ctx, &localv1.SetupRequest{
+		RelayUrl:      relaySrv.URL,
+		ClaimCode:     claim,
+		RootLabel:     "home-mac",
+		RootPlatform:  "macos",
+	})
+	if err != nil {
+		t.Fatalf("home Setup: %v", err)
+	}
+
+	// Helper that opens and serves the joining Mac's hermeshd over a real Unix socket.
+	sockDir, err := os.MkdirTemp("/tmp", "hmjoin-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(sockDir) })
+	sock := filepath.Join(sockDir, "hermeshd.sock")
+	joinDataDir := filepath.Join(dir, "joiner")
+	joinRoot, err := identity.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	signBatches := 0
+
+	startJoinDaemon := func() (*Device, localv1connect.LocalServiceClient, func()) {
+		d, err := Open(Config{
+			DataDir:       joinDataDir,
+			MachineConfig: Config{}.MachineConfig,
+		})
+		if err != nil {
+			t.Fatalf("Open join daemon: %v", err)
+		}
+		stopSign := autoSign(d, joinRoot, &signBatches)
+		dCtx, dCancel := context.WithCancel(ctx)
+		serveDone := make(chan struct{})
+		go d.Run(dCtx)
+		go func() {
+			defer close(serveDone)
+			_ = d.ServeLocal(dCtx, sock)
+		}()
+		hc := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return localipc.Dial(ctx, sock)
+		}}}
+		lc := localv1connect.NewLocalServiceClient(hc, "http://hermeshd")
+		for {
+			if _, err := lc.GetStatus(ctx, &localv1.GetStatusRequest{}); err == nil {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		stopAll := func() {
+			stopSign()
+			dCancel()
+			<-serveDone
+			d.Close()
+		}
+		return d, lc, stopAll
+	}
+
+	// 2. New Mac calls RequestJoin and starts WaitJoin; then hermeshd restarts mid-WaitJoin.
+	_, lc1, stop1 := startJoinDaemon()
+	joinRes, err := lc1.RequestJoin(ctx, &localv1.RequestJoinRequest{
+		RelayUrl:         relaySrv.URL,
+		OwnerId:          setupRes.OwnerId,
+		RootLabel:        "new-mac",
+		RootPlatform:     "macos",
+		LocalMachineName: "new-mac",
+	})
+	if err != nil {
+		t.Fatalf("RequestJoin: %v", err)
+	}
+	if signBatches != 1 {
+		t.Fatalf("RequestJoin used %d signing batches, want 1", signBatches)
+	}
+
+	waitErrCh := make(chan error, 1)
+	go func() {
+		_, wErr := lc1.WaitJoin(ctx, &localv1.WaitJoinRequest{Code: joinRes.Code})
+		waitErrCh <- wErr
+	}()
+	time.Sleep(100 * time.Millisecond)
+	stop1() // Closes ServeLocal mid-WaitJoin -> socket hang up on lc1.
+	if wErr := <-waitErrCh; wErr == nil {
+		t.Fatal("expected in-flight WaitJoin to fail when daemon stopped")
+	}
+
+	// 3. Restart hermeshd: pending join is restored from disk without re-signing.
+	_, lc2, stop2 := startJoinDaemon()
+	defer func() {
+		if stop2 != nil {
+			stop2()
+		}
+	}()
+
+	// Transient relay drop during WaitPairing surfaces as CodeUnavailable.
+	dropWaitPairing.Store(true)
+	_, err = lc2.WaitJoin(ctx, &localv1.WaitJoinRequest{Code: joinRes.Code})
+	if connect.CodeOf(err) != connect.CodeUnavailable {
+		t.Fatalf("transient relay drop code = %v (%v), want CodeUnavailable", connect.CodeOf(err), err)
+	}
+	dropWaitPairing.Store(false)
+
+	// Home Mac approves the original pairing notification.
+	matchCode := ""
+	_, matchCode, err = homeDev.owner().ApproveDevicePairing(ctx, joinRes.Code)
+	if err != nil {
+		t.Fatalf("ApproveDevicePairing: %v", err)
+	}
+
+	wRes, err := lc2.WaitJoin(ctx, &localv1.WaitJoinRequest{Code: joinRes.Code})
+	if err != nil {
+		t.Fatalf("WaitJoin after restart: %v", err)
+	}
+	if !wRes.Done || !wRes.MatchRequired || wRes.ApprovedBy != "home-mac" {
+		t.Fatalf("unexpected WaitJoin response: %+v", wRes)
+	}
+
+	// 4. Restart hermeshd again while the user is typing the 2-digit match code.
+	stop2()
+	stop2 = nil
+	d3, lc3, stop3 := startJoinDaemon()
+	defer stop3()
+
+	wrong := "00"
+	if wrong == matchCode {
+		wrong = "99"
+	}
+	_, err = lc3.ConfirmJoin(ctx, &localv1.ConfirmJoinRequest{Code: joinRes.Code, Accept: true, MatchCode: wrong})
+	if connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("wrong match code = %v, want CodeInvalidArgument", err)
+	}
+
+	if _, err := lc3.ConfirmJoin(ctx, &localv1.ConfirmJoinRequest{Code: joinRes.Code, Accept: true, MatchCode: matchCode}); err != nil {
+		t.Fatalf("ConfirmJoin after restart: %v", err)
+	}
+	if signBatches != 1 {
+		t.Fatalf("total signing batches = %d, want 1", signBatches)
+	}
+	st, err := lc3.GetStatus(ctx, &localv1.GetStatusRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !st.Initialized || st.OwnerId != setupRes.OwnerId || !st.LocalMachineEnabled {
+		t.Fatalf("status after ConfirmJoin = %+v", st)
+	}
+	if _, err := os.Stat(d3.owner().pendingJoinKeyPath()); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("pending_join.key still present after ConfirmJoin: %v", err)
+	}
 }

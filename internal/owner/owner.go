@@ -266,6 +266,7 @@ func (o *Owner) load() error {
 	}
 	id, _ := o.st.get(kOwnerID)
 	if len(id) == 0 {
+		o.loadPendingJoin()
 		return nil
 	}
 	signedOut, _ := o.st.get(kSignedOut)
@@ -1258,6 +1259,10 @@ func (o *Owner) Setup(ctx context.Context, req *localv1.SetupRequest) (*localv1.
 	if err := o.saveIdentity(ownerID, relayURL, req.RootPublicKey, chain, device, signed[1], req.Account); err != nil {
 		return nil, err
 	}
+	o.mu.Lock()
+	o.join = nil
+	o.mu.Unlock()
+	o.clearPendingJoin()
 	if len(signed) > 2 {
 		var signedHerGrant *identityv1.Signed
 		if len(signed) > 3 {

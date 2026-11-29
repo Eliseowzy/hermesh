@@ -301,8 +301,9 @@ func TestEmptyModelCatalogNotCached(t *testing.T) {
 	}
 
 	// A later empty config option must not wipe out already learned models.
-	p.learn(modelContext(fakeBin, os.Environ()), optionsOf(json.RawMessage(`{"configOptions":[{"id":"model","category":"model","type":"select","currentValue":"auto","options":[]}]}`)), false)
-	if l, fresh := p.models(modelContext(fakeBin, os.Environ())); !fresh || modelsText(l.models) != "auto(Auto) qwen3(Qwen3)" {
+	probeEnv := runtime.ProbeEnv(p.PathEnv)
+	p.learn(modelContext(fakeBin, probeEnv), optionsOf(json.RawMessage(`{"configOptions":[{"id":"model","category":"model","type":"select","currentValue":"auto","options":[]}]}`)), false)
+	if l, fresh := p.models(modelContext(fakeBin, probeEnv)); !fresh || modelsText(l.models) != "auto(Auto) qwen3(Qwen3)" {
 		t.Fatalf("empty learn wiped cache: fresh=%v list=%+v", fresh, l)
 	}
 }

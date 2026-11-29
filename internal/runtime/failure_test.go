@@ -38,6 +38,8 @@ func TestClassify(t *testing.T) {
 		{"stream disconnected before completion: error sending request", sessionv1.FailureKind_FAILURE_KIND_NETWORK},
 		{"dial tcp: lookup api.anthropic.com: no such host", sessionv1.FailureKind_FAILURE_KIND_NETWORK},
 		{"Request timed out.", sessionv1.FailureKind_FAILURE_KIND_NETWORK},
+		{`request failed: Post "https://daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent?alt=sse": EOF`, sessionv1.FailureKind_FAILURE_KIND_NETWORK},
+		{"unexpected EOF", sessionv1.FailureKind_FAILURE_KIND_NETWORK},
 		{"⚠ There was a network issue connecting to the server, please try again.", sessionv1.FailureKind_FAILURE_KIND_NETWORK},
 		{"⚠ Our servers are experiencing high traffic right now, please try again in a minute.", sessionv1.FailureKind_FAILURE_KIND_RATE_LIMIT},
 		{"API Error: 400 invalid_request_error: messages.3: empty content", sessionv1.FailureKind_FAILURE_KIND_INVALID_REQUEST},

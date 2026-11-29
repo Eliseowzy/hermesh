@@ -1443,6 +1443,10 @@ func projectionEvents(proj *sessionv1.SessionProjection, compact bool) []synthEv
 				txt: fmt.Sprintf("ℹ %s\n", strings.TrimSpace(txt)),
 			})
 		case sessionv1.TurnItemKind_TURN_ITEM_KIND_ERROR:
+			if it.Status == "failed" {
+				// Terminal run failures are already emitted via the run's turn_completed(is_error:true) event.
+				continue
+			}
 			txt := it.Text
 			fail := it.Failure
 			all = append(all, rawEv{

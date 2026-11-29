@@ -485,3 +485,62 @@ func TestSubThresholdCPUNoiseStallsWhileAdvancingRetriesExtendWatchdog(t *testin
 			settledRetry.GetSession().GetResult(), settledRetry.GetSession().GetProgress().GetLastFailure())
 	}
 }
+
+// 6. Transient network and rate-limit failures automatically retry in the same turn when RetryDelay > 0,
+// and silent foreground tool calls honor ToolTimeout rather than stalling on IdleTimeout (StallTimeout).
+func TestTransientNetworkAutoRetryAndForegroundToolTimeoutWindow(t *testing.T) {
+	ctx := context.Background()
+	drv := scripted.NewDriver()
+	eng, owner, _ := openLivenessTestEngine(t, Config{
+		Drivers:          map[string]runtime.Driver{"scripted": drv},
+		IncludeScripted:  true,
+		RetryDelay:       20 * time.Millisecond,
+		QuietThreshold:   30 * time.Millisecond,
+		StallTimeout:     120 * time.Millisecond,
+		ToolTimeout:      2 * time.Second,
+		WatchdogInterval: 15 * time.Millisecond,
+	})
+	defer eng.Close()
+
+	// 6a. Transient network EOF twice, then recovers automatically in the same Run (#1) with 2 retry error notes.
+	res, err := eng.StartSession(ctx, owner, &sessionv1.StartSessionRequest{
+		ProjectId:     "repo",
+		RuntimeMode:   identityv1.RuntimeMode_RUNTIME_MODE_FULL_ACCESS,
+		InitialPrompt: "fail-times 2 request failed: Post \"https://daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent?alt=sse\": EOF\nsay network_recovered_ok",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid := res.Session.SessionId
+	settled := waitForSessionStatus(t, eng, owner, sid, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+	if settled.GetSession().GetResult() != "network_recovered_ok" {
+		t.Fatalf("expected automatic network retry to recover in same turn, got result=%q failure=%+v",
+			settled.GetSession().GetResult(), settled.GetSession().GetProgress().GetLastFailure())
+	}
+	if len(settled.GetRuns()) != 1 || settled.GetRuns()[0].GetStatus() != sessionv1.RunStatus_RUN_STATUS_COMPLETED {
+		t.Fatalf("expected single completed Run, got %+v", settled.GetRuns())
+	}
+	var errNotes int
+	for _, it := range settled.GetItems() {
+		if it.Kind == sessionv1.TurnItemKind_TURN_ITEM_KIND_ERROR && it.Status == "retrying" {
+			errNotes++
+		}
+	}
+	if errNotes != 2 {
+		t.Fatalf("expected 2 intermediate retry error notes, got %d", errNotes)
+	}
+
+	// 6b. Silent foreground tool exceeding StallTimeout (120ms) stays alive under ToolTimeout (2s).
+	if _, err := eng.DispatchMessage(ctx, owner, &sessionv1.DispatchMessageRequest{
+		SessionId: sid,
+		Text:      "tool-sleep 320ms\nsay silent_tool_completed",
+		Intent:    sessionv1.DispatchIntent_DISPATCH_INTENT_AUTO,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	settledTool := waitForSessionStatus(t, eng, owner, sid, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+	if settledTool.GetSession().GetResult() != "silent_tool_completed" {
+		t.Fatalf("expected silent foreground tool to complete under ToolTimeout, got result=%q failure=%+v",
+			settledTool.GetSession().GetResult(), settledTool.GetSession().GetProgress().GetLastFailure())
+	}
+}

@@ -37,6 +37,7 @@ func TestMain(m *testing.M) {
 		os.RemoveAll(dir)
 		os.Exit(1)
 	}
+	_ = runtime.ProbeEnv("")
 	code := m.Run()
 	os.RemoveAll(dir)
 	os.Exit(code)
@@ -1017,9 +1018,8 @@ func TestAntigravityStreamedQuotaBannerAndAuthInvalidation(t *testing.T) {
 		}
 	}
 
-	// Mid-turn streamed failure banners (after tools already ran in the turn) must emit
-	// EventTurnFailed with the classified FailureKind while keeping earlier tool calls intact
-	// and never leaking the ⚠ error banner as an assistant message.
+	// Clean-turn and mid-turn (after tool execution) streamed failure banners must emit
+	// EventTurnFailed with the classified FailureKind without leaking as assistant text.
 	for _, tc := range []struct {
 		banner string
 		want   sessionv1.FailureKind
@@ -1049,8 +1049,8 @@ func TestAntigravityStreamedQuotaBannerAndAuthInvalidation(t *testing.T) {
 		if !sawTool {
 			t.Fatalf("expected tool activity before mid-turn failure on %q, got %+v", tc.banner, evsMid)
 		}
-		if fail == nil || fail.Kind != tc.want {
-			t.Fatalf("banner %q: got failure %+v, want kind %v", tc.banner, fail, tc.want)
+		if fail == nil || fail.Kind != tc.want || !runtime.Retryable(fail.Kind) {
+			t.Fatalf("banner %q: got failure %+v, want retryable kind %v", tc.banner, fail, tc.want)
 		}
 	}
 }

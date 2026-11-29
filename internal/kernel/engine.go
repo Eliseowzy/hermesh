@@ -210,14 +210,31 @@ type Config struct {
 	// before liveness introspection updates SessionProgress.QuietSince; zero uses 15s.
 	QuietThreshold time.Duration
 	// StallTimeout is how long an active RUNNING turn with zero events, zero
-	// awaited background tasks, zero child processes, and no meaningful CPU or
+	// awaited background tasks, zero foreground tools, and no meaningful CPU or
 	// retry progress may sit before failing with FAILURE_KIND_STALLED; zero
 	// uses 10m (<0 disables).
 	StallTimeout time.Duration
+	// ToolTimeout bounds how long an active foreground tool call may sit with
+	// zero output or CPU progress before failing with FAILURE_KIND_STALLED;
+	// zero uses 2h (<0 disables).
+	ToolTimeout time.Duration
+	// TurnTimeout bounds the total wall-clock duration of a single turn attempt
+	// even while making progress; <=0 disables.
+	TurnTimeout time.Duration
+	// RetryDelay enables automatic in-turn backoff retries (1x, 4x, 10x) when a
+	// turn fails due to transient rate-limit or network errors; <=0 disables.
+	RetryDelay time.Duration
 	// WatchdogInterval sets the active-turn liveness check cadence; zero uses
 	// min(StreamIdleSettle/2, 2s).
 	WatchdogInterval time.Duration
 }
+
+var turnRetryFactors = []time.Duration{1, 4, 10}
+
+const (
+	rateLimitRetryNote = "[Hermesh] Your last reply was stopped by a rate limit or capacity error from the model provider. This is an automatic retry: continue from where you stopped."
+	networkRetryNote   = "[Hermesh] Your last reply was interrupted by a transient network error. This is an automatic retry: continue from where you stopped."
+)
 
 func (e *Engine) streamIdleSettle() time.Duration {
 	if e.cfg.StreamIdleSettle > 0 {
@@ -267,11 +284,40 @@ func (e *Engine) stallTimeout() time.Duration {
 	return 10 * time.Minute
 }
 
+func (e *Engine) toolTimeout() time.Duration {
+	if e.cfg.ToolTimeout < 0 {
+		return 0
+	}
+	if e.cfg.ToolTimeout > 0 {
+		return e.cfg.ToolTimeout
+	}
+	return 2 * time.Hour
+}
+
+func (e *Engine) turnTimeout() time.Duration {
+	if e.cfg.TurnTimeout > 0 {
+		return e.cfg.TurnTimeout
+	}
+	return 0
+}
+
+func (e *Engine) retryDelay() time.Duration {
+	if e.cfg.RetryDelay > 0 {
+		return e.cfg.RetryDelay
+	}
+	return 0
+}
+
 func (e *Engine) watchdogInterval() time.Duration {
 	if e.cfg.WatchdogInterval > 0 {
 		return e.cfg.WatchdogInterval
 	}
 	d := min(e.streamIdleSettle()/2, 2*time.Second)
+	for _, lim := range []time.Duration{e.stallTimeout(), e.toolTimeout(), e.turnTimeout()} {
+		if lim > 0 && lim/4 < d {
+			d = lim / 4
+		}
+	}
 	if d < 10*time.Millisecond {
 		d = 10 * time.Millisecond
 	}
@@ -310,6 +356,7 @@ type Engine struct {
 	runCancels       map[string]context.CancelFunc                                  // run_id -> cancel
 	runDoneChs       map[string]<-chan struct{}                                     // run_id -> runCtx.Done()
 	runInterruptedBy map[string]string                                              // run_id -> "interrupted by <actor>"
+	retryWakes       map[string]chan struct{}                                       // session_id -> early retry wakeup
 	pumps            map[string]*leasePump                                          // provider_session_id -> pump
 	titleSem         chan struct{}                                                  // bounds concurrent title generations
 	titleCancels     map[string]context.CancelFunc                                  // session_id -> cancel
@@ -360,6 +407,7 @@ func Open(cfg Config) (*Engine, error) {
 		runCancels:       map[string]context.CancelFunc{},
 		runDoneChs:       map[string]<-chan struct{}{},
 		runInterruptedBy: map[string]string{},
+		retryWakes:       map[string]chan struct{}{},
 		pumps:            map[string]*leasePump{},
 		titleSem:         make(chan struct{}, maxConcurrentTitleGens),
 		titleCancels:     map[string]context.CancelFunc{},
@@ -2473,6 +2521,9 @@ func (e *Engine) DispatchMessage(ctx context.Context, p *Principal, req *session
 				Session: proto.Clone(sNow).(*sessionv1.Session),
 				Run:     proto.Clone(qRun).(*sessionv1.Run),
 			}
+			if !steerInterrupt && intent == sessionv1.DispatchIntent_DISPATCH_INTENT_STEER {
+				e.wakeRetryWait(sNow.SessionId)
+			}
 			return tx.PutReceipt(req.CommandId, "DispatchMessage", res)
 		}
 
@@ -3285,7 +3336,10 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 		return
 	}
 	caps := drv.Capabilities(instCfg.AcpFlavor)
+	defer e.clearRetryWake(sessionID)
 
+	retryCount := 0
+	var retryPromptOverride string
 	for allowWarmLease := true; ; allowWarmLease = false {
 		var currentPS *sessionv1.ProviderSession
 		if sLatest, sErr := e.st.Session(sessionID); sErr == nil {
@@ -3318,6 +3372,7 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 		var handoffPrefix string
 		var activeLease *runtime.LeaseEntry
 		var activePS *sessionv1.ProviderSession
+		var resumeCursor string
 
 		switch plan.Action {
 		case TransitionReuseInPlace:
@@ -3396,7 +3451,6 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 				return pr.Status == sessionv1.RunStatus_RUN_STATUS_INTERRUPTED && !strings.HasPrefix(pr.ErrorMessage, "steered by ")
 			}
 
-			resumeCursor := ""
 			resumeAtItemID := ""
 			forkOnResume := false
 			var unstartedPrompts []string
@@ -3425,31 +3479,37 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 				}
 			}
 
+			startAt := time.Now()
 			drvSess, startErr := drv.StartSession(e.bgCtx, e.buildStartSpec(runCtx, sess, workdir, instCfg, curRun, resumeCursor, resumeAtItemID, forkOnResume))
 			if startErr != nil && resumeCursor != "" && runCtx.Err() == nil && e.bgCtx.Err() == nil {
-				// Native session cursor expired or cannot be resumed; self-heal by spawning a
-				// fresh ProviderSession carrying the Hermesh transcript handoff.
-				if currentPS != nil {
-					_, _ = e.st.Mutate(func(tx *store.Tx) error {
-						if ps, err := tx.GetProviderSession(currentPS.ProviderSessionId); err == nil {
-							ps.ProcessAlive = false
-							ps.ResumeAtItemId = ""
-							ps.ForkOnResume = false
-							_ = tx.PutProviderSession(ps)
-						}
-						return nil
-					})
+				startFail := runtime.FailureOf(startErr, sessionv1.FailureKind_FAILURE_KIND_START_FAILED)
+				if !isPreservedResumeFailureKind(startFail.Kind) {
+					// Native session cursor expired or cannot be resumed; self-heal by spawning a
+					// fresh ProviderSession carrying the Hermesh transcript handoff.
+					if currentPS != nil {
+						_, _ = e.st.Mutate(func(tx *store.Tx) error {
+							if ps, err := tx.GetProviderSession(currentPS.ProviderSessionId); err == nil {
+								ps.ProcessAlive = false
+								ps.ResumeAtItemId = ""
+								ps.ForkOnResume = false
+								_ = tx.PutProviderSession(ps)
+							}
+							return nil
+						})
+					}
+					handoffPrefix = buildHandoff()
+					plan.HandoffStrategy = "transcript_pack"
+					resumeCursor = ""
+					activePS = &sessionv1.ProviderSession{
+						ProviderSessionId: newID("ps"),
+						SessionId:         sessionID,
+						InstanceId:        instCfg.InstanceId,
+						Driver:            instCfg.Driver,
+						ProcessAlive:      true,
+					}
+					startAt = time.Now()
+					drvSess, startErr = drv.StartSession(e.bgCtx, e.buildStartSpec(runCtx, sess, workdir, instCfg, curRun, "", "", false))
 				}
-				handoffPrefix = buildHandoff()
-				plan.HandoffStrategy = "transcript_pack"
-				activePS = &sessionv1.ProviderSession{
-					ProviderSessionId: newID("ps"),
-					SessionId:         sessionID,
-					InstanceId:        instCfg.InstanceId,
-					Driver:            instCfg.Driver,
-					ProcessAlive:      true,
-				}
-				drvSess, startErr = drv.StartSession(e.bgCtx, e.buildStartSpec(runCtx, sess, workdir, instCfg, curRun, "", "", false))
 			}
 			if startErr != nil {
 				if runCtx.Err() != nil {
@@ -3458,7 +3518,19 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 					}
 					return
 				}
-				e.finishRunFailed(sessionID, runID, "session_start_failed", startErr.Error(), runtime.FailureOf(startErr, sessionv1.FailureKind_FAILURE_KIND_START_FAILED))
+				startFail := runtime.FailureOf(startErr, sessionv1.FailureKind_FAILURE_KIND_START_FAILED)
+				if maxAtt := e.turnRetryMaxAttempts(startFail.Kind, time.Since(startAt)); maxAtt > 0 && retryCount < maxAtt {
+					nextNote, ok := e.waitTurnAutoRetry(runCtx, sessionID, runID, curRun.Ordinal, workdir, prevTreeOID, startFail, startErr.Error(), retryCount, maxAtt)
+					if !ok {
+						return
+					}
+					retryCount++
+					if resumeCursor != "" {
+						retryPromptOverride = nextNote
+					}
+					continue
+				}
+				e.finishRunFailed(sessionID, runID, "session_start_failed", startErr.Error(), startFail)
 				return
 			}
 			if runCtx.Err() != nil {
@@ -3468,6 +3540,7 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 				}
 				return
 			}
+			e.log.Info("agent started", "session", sessionID, "agent", instCfg.InstanceId, "resumed", resumeCursor != "", "took", time.Since(startAt).Round(time.Millisecond))
 			activePS.ProcessAlive = true
 			events, _ := e.st.Mutate(func(tx *store.Tx) error {
 				sNow, err := tx.GetSession(sessionID)
@@ -3517,6 +3590,11 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 		<-baseline
 		pump := e.ensureLeasePump(activeLease, workdir)
 		turn := pump.attachTurn(runID, curRun.Ordinal, workdir, prevTreeOID, reusedWarmLease)
+		pump.mu.Lock()
+		turn.canAutoRetry = true
+		turn.retryCount = retryCount
+		turn.attemptStartedAt = time.Now()
+		pump.mu.Unlock()
 		activeLease.SetInTurn(true)
 
 		var postRewindNotice string
@@ -3536,25 +3614,29 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 		})
 
 		promptToSend := runPrompt
-		if currentPS == nil && !freshContext {
-			var priorUnexecuted []string
-			for _, pr := range runs {
-				if pr.RunId != runID && pr.ProviderSessionId == "" && strings.TrimSpace(pr.Prompt) != "" &&
-					pr.Ordinal > 0 && pr.Ordinal < curRun.Ordinal &&
-					(pr.Status == sessionv1.RunStatus_RUN_STATUS_FAILED ||
-						(pr.Status == sessionv1.RunStatus_RUN_STATUS_INTERRUPTED && !strings.HasPrefix(pr.ErrorMessage, "steered by "))) {
-					priorUnexecuted = append(priorUnexecuted, pr.Prompt)
+		if retryPromptOverride != "" && plan.Action == TransitionSpawnAndResume && resumeCursor != "" {
+			promptToSend = retryPromptOverride
+		} else {
+			if currentPS == nil && !freshContext {
+				var priorUnexecuted []string
+				for _, pr := range runs {
+					if pr.RunId != runID && pr.ProviderSessionId == "" && strings.TrimSpace(pr.Prompt) != "" &&
+						pr.Ordinal > 0 && pr.Ordinal < curRun.Ordinal &&
+						(pr.Status == sessionv1.RunStatus_RUN_STATUS_FAILED ||
+							(pr.Status == sessionv1.RunStatus_RUN_STATUS_INTERRUPTED && !strings.HasPrefix(pr.ErrorMessage, "steered by "))) {
+						priorUnexecuted = append(priorUnexecuted, pr.Prompt)
+					}
+				}
+				if len(priorUnexecuted) > 0 {
+					promptToSend = strings.Join(append(priorUnexecuted, runPrompt), "\n")
 				}
 			}
-			if len(priorUnexecuted) > 0 {
-				promptToSend = strings.Join(append(priorUnexecuted, runPrompt), "\n")
+			if postRewindNotice != "" {
+				promptToSend = postRewindNotice + "\n\n" + promptToSend
 			}
-		}
-		if postRewindNotice != "" {
-			promptToSend = postRewindNotice + "\n\n" + promptToSend
-		}
-		if handoffPrefix != "" {
-			promptToSend = handoffPrefix + "\n\n" + promptToSend
+			if handoffPrefix != "" {
+				promptToSend = handoffPrefix + "\n\n" + promptToSend
+			}
 		}
 
 		if err := activeLease.Session.StartTurn(runCtx, runtime.TurnInput{
@@ -3572,7 +3654,16 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 			e.sup.DetachSession(activePS.ProviderSessionId, activeLease.Session, false)
 			e.settleSessionBackgroundTasks(sessionID, activePS.ProviderSessionId, "turn failed to start")
 			f := runtime.FailureOf(err, sessionv1.FailureKind_FAILURE_KIND_UNKNOWN)
-			if reusedWarmLease && allowWarmLease && runCtx.Err() == nil && e.bgCtx.Err() == nil && isCredentialFailureKind(f.GetKind()) {
+			if reusedWarmLease && allowWarmLease && runCtx.Err() == nil && e.bgCtx.Err() == nil && (isCredentialFailureKind(f.GetKind()) || f.GetKind() == sessionv1.FailureKind_FAILURE_KIND_NETWORK) {
+				continue
+			}
+			if maxAtt := e.turnRetryMaxAttempts(f.GetKind(), 0); maxAtt > 0 && retryCount < maxAtt && runCtx.Err() == nil && e.bgCtx.Err() == nil {
+				nextNote, ok := e.waitTurnAutoRetry(runCtx, sessionID, runID, curRun.Ordinal, workdir, prevTreeOID, f, err.Error(), retryCount, maxAtt)
+				if !ok {
+					return
+				}
+				retryCount++
+				retryPromptOverride = nextNote
 				continue
 			}
 			e.finishRunFailed(sessionID, runID, "turn_start_failed", err.Error(), f)
@@ -3583,6 +3674,20 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 		select {
 		case <-turn.doneCh:
 			if turn.retryFreshLease.Load() && allowWarmLease && runCtx.Err() == nil && e.bgCtx.Err() == nil {
+				continue
+			}
+			if turn.retryAuto.Load() && runCtx.Err() == nil && e.bgCtx.Err() == nil {
+				f := turn.retryFailure
+				if f == nil {
+					f = runtime.FailureOf(errors.New(turn.retryErrorMsg), sessionv1.FailureKind_FAILURE_KIND_UNKNOWN)
+				}
+				maxAtt := max(1, e.turnRetryMaxAttempts(f.GetKind(), time.Since(turn.attemptStartedAt)))
+				nextNote, ok := e.waitTurnAutoRetry(runCtx, sessionID, runID, curRun.Ordinal, workdir, prevTreeOID, f, turn.retryErrorMsg, retryCount, maxAtt)
+				if !ok {
+					return
+				}
+				retryCount++
+				retryPromptOverride = nextNote
 				continue
 			}
 			return
@@ -3716,21 +3821,218 @@ func isCredentialFailureKind(k sessionv1.FailureKind) bool {
 	return k == sessionv1.FailureKind_FAILURE_KIND_QUOTA || k == sessionv1.FailureKind_FAILURE_KIND_AUTH
 }
 
+func isAutoRetryableTurnFailure(k sessionv1.FailureKind) bool {
+	return k == sessionv1.FailureKind_FAILURE_KIND_RATE_LIMIT || k == sessionv1.FailureKind_FAILURE_KIND_NETWORK
+}
+
+func isPreservedResumeFailureKind(k sessionv1.FailureKind) bool {
+	switch k {
+	case sessionv1.FailureKind_FAILURE_KIND_AUTH,
+		sessionv1.FailureKind_FAILURE_KIND_QUOTA,
+		sessionv1.FailureKind_FAILURE_KIND_RATE_LIMIT,
+		sessionv1.FailureKind_FAILURE_KIND_NETWORK,
+		sessionv1.FailureKind_FAILURE_KIND_PROVIDER_ERROR:
+		return true
+	default:
+		return false
+	}
+}
+
+func shouldRecycleLeaseOnFailure(k sessionv1.FailureKind) bool {
+	switch k {
+	case sessionv1.FailureKind_FAILURE_KIND_NETWORK,
+		sessionv1.FailureKind_FAILURE_KIND_AGENT_CRASHED,
+		sessionv1.FailureKind_FAILURE_KIND_RESUME_REJECTED:
+		return true
+	default:
+		return false
+	}
+}
+
+func (e *Engine) turnRetryMaxAttempts(k sessionv1.FailureKind, attemptElapsed time.Duration) int {
+	if e.retryDelay() <= 0 || !isAutoRetryableTurnFailure(k) {
+		return 0
+	}
+	if k == sessionv1.FailureKind_FAILURE_KIND_NETWORK && attemptElapsed >= 2*time.Minute {
+		return 1
+	}
+	return len(turnRetryFactors)
+}
+
+func (e *Engine) turnRetryWait(k sessionv1.FailureKind, attempt int) time.Duration {
+	base := e.retryDelay()
+	if base <= 0 || attempt < 0 || attempt >= len(turnRetryFactors) {
+		return 0
+	}
+	if k == sessionv1.FailureKind_FAILURE_KIND_NETWORK && base > 5*time.Second {
+		base = 5 * time.Second
+	}
+	return base * turnRetryFactors[attempt]
+}
+
+func (e *Engine) shouldAutoRetryTurn(cur *activeTurnHandle, f *runtime.Failure) bool {
+	if cur == nil || f == nil || e.bgCtx.Err() != nil {
+		return false
+	}
+	if !cur.canAutoRetry {
+		return false
+	}
+	maxAtt := e.turnRetryMaxAttempts(f.Kind, time.Since(cur.attemptStartedAt))
+	return maxAtt > 0 && cur.retryCount < maxAtt
+}
+
+func (e *Engine) retryWakeCh(sessionID string) chan struct{} {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	ch := e.retryWakes[sessionID]
+	if ch == nil {
+		ch = make(chan struct{}, 1)
+		e.retryWakes[sessionID] = ch
+	}
+	return ch
+}
+
+func (e *Engine) wakeRetryWait(sessionID string) {
+	e.mu.Lock()
+	ch := e.retryWakes[sessionID]
+	e.mu.Unlock()
+	if ch != nil {
+		select {
+		case ch <- struct{}{}:
+		default:
+		}
+	}
+}
+
+func (e *Engine) clearRetryWake(sessionID string) {
+	e.mu.Lock()
+	delete(e.retryWakes, sessionID)
+	e.mu.Unlock()
+}
+
+func (e *Engine) waitTurnAutoRetry(runCtx context.Context, sessionID, runID string, ordinal uint32, workdir, prevTreeOID string, f *runtime.Failure, fallbackMsg string, retryCount, maxRetries int) (string, bool) {
+	wait := e.turnRetryWait(f.Kind, retryCount)
+	in := strings.TrimSuffix(wait.String(), "m0s")
+	if in != wait.String() {
+		in += "m"
+	}
+	baseMsg := strings.TrimSpace(cmp.Or(f.Message, fallbackMsg))
+	msg := fmt.Sprintf("%s (retrying in %s, %d of %d)", baseMsg, in, retryCount+1, maxRetries)
+	pf := f.Proto()
+	pf.Hint = "the machine retries the turn by itself; wait for the turn to end instead of sending the message again"
+	statusHint := fmt.Sprintf("retrying in %s (%d of %d)", in, retryCount+1, maxRetries)
+
+	evs, _ := e.st.Mutate(func(tx *store.Tx) error {
+		sNow, err := tx.GetSession(sessionID)
+		if err != nil {
+			return err
+		}
+		if sNow.Progress == nil {
+			sNow.Progress = &sessionv1.SessionProgress{}
+		}
+		now := timestamppb.Now()
+		errItem := &sessionv1.TurnItem{
+			ItemId:    newID("err"),
+			SessionId: sessionID,
+			RunId:     runID,
+			Kind:      sessionv1.TurnItemKind_TURN_ITEM_KIND_ERROR,
+			Status:    "retrying",
+			Text:      msg,
+			Failure:   pf,
+			CreatedAt: now,
+		}
+		if err := tx.PutTurnItem(errItem); err != nil {
+			return err
+		}
+		if sNow.Progress.QuietSince == nil {
+			sNow.Progress.QuietSince = now
+		}
+		sNow.Progress.CurrentTool = statusHint
+		if err := putSessionSynced(tx, sNow); err != nil {
+			return err
+		}
+		return tx.AppendEvent(&sessionv1.SessionEvent{
+			SessionId: sessionID,
+			Type:      "item.created",
+			Session:   sNow,
+			Item:      errItem,
+		})
+	})
+	e.publish(evs, nil)
+
+	wakeCh := e.retryWakeCh(sessionID)
+	timer := time.NewTimer(wait)
+	select {
+	case <-timer.C:
+	case <-wakeCh:
+		timer.Stop()
+	case <-e.bgCtx.Done():
+		timer.Stop()
+		return "", false
+	case <-runCtx.Done():
+		timer.Stop()
+		if e.bgCtx.Err() == nil {
+			cp, cumStat := e.captureTurnCheckpoint(sessionID, runID, ordinal, workdir, prevTreeOID)
+			e.finishRunInterrupted(sessionID, runID, "interrupted", cp, cumStat)
+		}
+		return "", false
+	}
+
+	clearEvs, _ := e.st.Mutate(func(tx *store.Tx) error {
+		sNow, err := tx.GetSession(sessionID)
+		if err != nil || sNow.Progress == nil {
+			return nil
+		}
+		changed := false
+		if sNow.Progress.QuietSince != nil {
+			sNow.Progress.QuietSince = nil
+			changed = true
+		}
+		if sNow.Progress.CurrentTool == statusHint {
+			sNow.Progress.CurrentTool = ""
+			changed = true
+		}
+		if !changed {
+			return nil
+		}
+		if err := putSessionSynced(tx, sNow); err != nil {
+			return err
+		}
+		return tx.AppendEvent(&sessionv1.SessionEvent{
+			SessionId: sessionID,
+			Type:      "session.updated",
+			Session:   sNow,
+		})
+	})
+	e.publish(clearEvs, nil)
+
+	if f.Kind == sessionv1.FailureKind_FAILURE_KIND_RATE_LIMIT {
+		return rateLimitRetryNote, true
+	}
+	return networkRetryNote, true
+}
+
 type activeTurnHandle struct {
-	runID           string
-	ordinal         uint32
-	workdir         string
-	prevTreeOID     string
-	segmentSeq      uint32
-	awaitingWakeup  bool
-	reusedWarmLease bool
-	hadActivity     atomic.Bool
-	retryFreshLease atomic.Bool
-	lastResultText  string
-	heldPlan        *sessionv1.PlanReviewPayload
-	heldQuestion    *sessionv1.UserInputPayload
-	doneCh          chan struct{}
-	doneOnce        sync.Once
+	runID            string
+	ordinal          uint32
+	workdir          string
+	prevTreeOID      string
+	segmentSeq       uint32
+	awaitingWakeup   bool
+	reusedWarmLease  bool
+	canAutoRetry     bool
+	retryCount       int
+	attemptStartedAt time.Time
+	hadActivity      atomic.Bool
+	retryFreshLease  atomic.Bool
+	retryAuto        atomic.Bool
+	retryFailure     *runtime.Failure
+	retryErrorMsg    string
+	lastResultText   string
+	heldPlan         *sessionv1.PlanReviewPayload
+	heldQuestion     *sessionv1.UserInputPayload
+	doneCh           chan struct{}
+	doneOnce         sync.Once
 }
 
 func (h *activeTurnHandle) closeDone() {
@@ -4153,18 +4455,24 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 	rsnBufs := map[string]*strings.Builder{}
 	liveMsg := map[string]liveStreamState{}
 	liveRsn := map[string]liveStreamState{}
+	activeTools := map[string]string{}
 	var lastAssistantText string
 	var pendingPlan *sessionv1.PlanReviewPayload
 	var pendingQuestion *sessionv1.UserInputPayload
+	var lastNoticeFailure *runtime.Failure
+	var lastNoticeAt time.Time
 
 	resetTurnBuffers := func() {
 		clear(msgBufs)
 		clear(rsnBufs)
 		clear(liveMsg)
 		clear(liveRsn)
+		clear(activeTools)
 		lastAssistantText = ""
 		pendingPlan = nil
 		pendingQuestion = nil
+		lastNoticeFailure = nil
+		lastNoticeAt = time.Time{}
 	}
 
 	// Reasoning still streaming (item -> run): shown as thinking until it ends or goes idle.
@@ -4251,6 +4559,8 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 	idleSettle := e.streamIdleSettle()
 	quietThresh := e.quietThreshold()
 	stallLimit := e.stallTimeout()
+	toolLimit := e.toolTimeout()
+	turnLimit := e.turnTimeout()
 	wdInterval := e.watchdogInterval()
 
 	const minActiveCPUTicks = 5 // 50ms of cumulative CPU time (in 10ms ticks)
@@ -4259,6 +4569,7 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 		wdTicker      *time.Ticker
 		wdCh          <-chan time.Time
 		watchedRunID  string
+		turnStartedAt time.Time
 		lastEventAt   time.Time
 		lastAliveAt   time.Time
 		prevLastOut   time.Time
@@ -4277,6 +4588,7 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 			wdCh = nil
 		}
 		watchedRunID = ""
+		turnStartedAt = time.Time{}
 		quietMarked = false
 		diagTool = ""
 		lastDiagErr = ""
@@ -4296,6 +4608,7 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 		}
 		if watchedRunID != runID {
 			watchedRunID = runID
+			turnStartedAt = now
 			lastEventAt = now
 			lastAliveAt = now
 			quietMarked = false
@@ -4321,6 +4634,8 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 
 	clearQuietProgress := func() {
 		lastRetryHint = ""
+		lastNoticeFailure = nil
+		lastNoticeAt = time.Time{}
 		if !quietMarked && diagTool == "" && lastDiagErr == "" {
 			return
 		}
@@ -4522,16 +4837,16 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 				if retryAdvanced {
 					lastRetryHint = retryHint
 				}
-				if childActive || bgActive || outAdvanced || cpuAdvanced || retryAdvanced {
+				if bgActive || outAdvanced || cpuAdvanced || retryAdvanced {
 					lastAliveAt = now
 				}
 			} else if bgActive {
 				lastAliveAt = now
 			}
 
-			if stallLimit > 0 && now.Sub(lastAliveAt) >= stallLimit {
-				stalledTurn := pump.takeActive()
-				if stalledTurn == nil {
+			if turnLimit > 0 && !turnStartedAt.IsZero() && now.Sub(turnStartedAt) >= turnLimit {
+				timedOutTurn := pump.takeActive()
+				if timedOutTurn == nil {
 					continue
 				}
 				settleReasoning("")
@@ -4546,17 +4861,76 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 				}
 				e.mu.Unlock()
 				e.sup.DetachSession(psID, pumpSess, true)
-				e.settleSessionBackgroundTasks(sessionID, psID, "provider session stalled")
+				e.settleSessionBackgroundTasks(sessionID, psID, "provider turn timed out")
 
-				stallMsg := fmt.Sprintf("agent made no progress for %s and was stopped", stallLimit.Round(time.Millisecond))
-				if detail := diag.String(); detail != "" {
-					stallMsg += " (" + detail + ")"
+				timeoutMsg := fmt.Sprintf("the turn exceeded the %s limit", turnLimit.Round(time.Millisecond))
+				cp, cumStat := e.captureTurnCheckpoint(sessionID, timedOutTurn.runID, timedOutTurn.ordinal, timedOutTurn.workdir, timedOutTurn.prevTreeOID)
+				e.finishRunFailedWithCheckpoint(sessionID, timedOutTurn.runID, "turn_timeout", timeoutMsg, &runtime.Failure{
+					Kind:    sessionv1.FailureKind_FAILURE_KIND_TIMEOUT,
+					Message: timeoutMsg,
+				}, cp, cumStat)
+				timedOutTurn.closeDone()
+				return
+			}
+
+			var activeTool string
+			for _, tn := range activeTools {
+				activeTool = tn
+				break
+			}
+			activeLimit := stallLimit
+			if activeTool != "" {
+				activeLimit = toolLimit
+			}
+
+			if activeLimit > 0 && now.Sub(lastAliveAt) >= activeLimit {
+				stalledTurn := pump.takeActive()
+				if stalledTurn == nil {
+					continue
 				}
-				cp, cumStat := e.captureTurnCheckpoint(sessionID, stalledTurn.runID, stalledTurn.ordinal, stalledTurn.workdir, stalledTurn.prevTreeOID)
-				e.finishRunFailedWithCheckpoint(sessionID, stalledTurn.runID, "turn_stalled", stallMsg, &runtime.Failure{
+				if !haveDiag {
+					if dg, ok := pumpSess.(runtime.Diagnoser); ok {
+						diag = dg.Diagnose()
+					}
+				}
+				reason := fmt.Sprintf("no output from the agent for %s", activeLimit.Round(time.Millisecond))
+				if activeTool != "" {
+					clipped, _ := runtime.Truncate(activeTool, 200)
+					reason = fmt.Sprintf("no output for %s while running %s", activeLimit.Round(time.Millisecond), clipped)
+				}
+				stallMsg := reason
+				if detail := diag.String(); detail != "" {
+					stallMsg += "; " + detail
+				}
+				stallFail := &runtime.Failure{
 					Kind:    sessionv1.FailureKind_FAILURE_KIND_STALLED,
 					Message: stallMsg,
-				}, cp, cumStat)
+				}
+				if lastNoticeFailure != nil && lastNoticeAt.After(lastEventAt) && lastNoticeFailure.Kind != sessionv1.FailureKind_FAILURE_KIND_UNKNOWN {
+					stallFail = &runtime.Failure{
+						Kind:       lastNoticeFailure.Kind,
+						Message:    stallMsg + "; last error: " + lastNoticeFailure.Message,
+						HTTPStatus: lastNoticeFailure.HTTPStatus,
+					}
+				}
+				e.log.Warn("stopping a stalled turn", "session", sessionID, "reason", reason, "running", strings.Join(diag.Running, ", "), "stderr", diag.Stderr)
+
+				settleReasoning("")
+				settleAssistant("")
+				resetTurnBuffers()
+				pump.lease.SetInTurn(false)
+				stopWatchdog()
+
+				e.mu.Lock()
+				if e.pumps[psID] == pump {
+					delete(e.pumps, psID)
+				}
+				e.mu.Unlock()
+				e.sup.DetachSession(psID, pumpSess, true)
+				e.settleSessionBackgroundTasks(sessionID, psID, "provider session stalled")
+
+				cp, cumStat := e.captureTurnCheckpoint(sessionID, stalledTurn.runID, stalledTurn.ordinal, stalledTurn.workdir, stalledTurn.prevTreeOID)
+				e.finishRunFailedWithCheckpoint(sessionID, stalledTurn.runID, "turn_stalled", stallFail.Message, stallFail, cp, cumStat)
 				stalledTurn.closeDone()
 				return
 			}
@@ -4773,6 +5147,9 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 				continue
 			}
 			scopedItemID := pump.lookupScopedItem(ev.ItemID)
+			if scopedItemID != "" {
+				delete(activeTools, scopedItemID)
+			}
 			cur := pump.getActive()
 			runID := ""
 			if cur != nil {
@@ -4940,6 +5317,11 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 				} else {
 					itemID = newID("tool")
 				}
+			}
+			if ev.Kind == runtime.EventToolStarted {
+				activeTools[itemID] = cmp.Or(strings.TrimSpace(ev.Command), strings.TrimSpace(ev.ToolName), "tool")
+			} else {
+				delete(activeTools, itemID)
 			}
 			evs, _ := e.st.Mutate(func(tx *store.Tx) error {
 				prev, _ := tx.GetTurnItem(sessionID, itemID)
@@ -5323,6 +5705,10 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 			e.publish(evs, nil)
 
 		case runtime.EventNotice:
+			if ev.Failure != nil {
+				lastNoticeFailure = ev.Failure
+				lastNoticeAt = evNow
+			}
 			text := ev.Text
 			if text == "" && ev.Notice != nil {
 				text = ev.Notice.Text
@@ -5509,6 +5895,39 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 					cur.closeDone()
 					return
 				}
+				if cur != nil {
+					cp, cumStat := e.captureTurnCheckpoint(sessionID, cur.runID, cur.ordinal, cur.workdir, cur.prevTreeOID)
+					e.finishRunFailedWithCheckpoint(sessionID, cur.runID, ev.ErrorCode, ev.ErrorMessage, ev.Failure, cp, cumStat)
+					cur.closeDone()
+				}
+				return
+			}
+			if e.shouldAutoRetryTurn(cur, ev.Failure) && pump.lease.DriverKind != "her" {
+				pump.lease.SetInTurn(false)
+				stopWatchdog()
+				e.mu.Lock()
+				if e.pumps[psID] == pump {
+					delete(e.pumps, psID)
+				}
+				e.mu.Unlock()
+				e.sup.DetachSession(psID, pumpSess, false)
+				e.settleSessionBackgroundTasks(sessionID, psID, "provider session retrying")
+				cur.retryFailure = ev.Failure
+				cur.retryErrorMsg = ev.ErrorMessage
+				cur.retryAuto.Store(true)
+				cur.closeDone()
+				return
+			}
+			if isSubprocessCredentialDriver(pump.lease.DriverKind) && shouldRecycleLeaseOnFailure(ev.Failure.GetKind()) {
+				pump.lease.SetInTurn(false)
+				stopWatchdog()
+				e.mu.Lock()
+				if e.pumps[psID] == pump {
+					delete(e.pumps, psID)
+				}
+				e.mu.Unlock()
+				e.sup.DetachSession(psID, pumpSess, false)
+				e.settleSessionBackgroundTasks(sessionID, psID, "provider session recycled")
 				if cur != nil {
 					cp, cumStat := e.captureTurnCheckpoint(sessionID, cur.runID, cur.ordinal, cur.workdir, cur.prevTreeOID)
 					e.finishRunFailedWithCheckpoint(sessionID, cur.runID, ev.ErrorCode, ev.ErrorMessage, ev.Failure, cp, cumStat)
@@ -6087,7 +6506,8 @@ func (e *Engine) finishRunFailed(sessionID, runID, code, msg string, f *runtime.
 }
 
 func (e *Engine) finishRunFailedWithCheckpoint(sessionID, runID, code, msg string, f *runtime.Failure, cp *sessionv1.Checkpoint, cumStat *sessionv1.DiffStat) {
-	e.maybeRefineTitleBeforeTurnEnd(sessionID, runID, cp, msg)
+	e.cancelTitleGen(sessionID)
+	e.waitTitleGen(sessionID, 2*time.Second)
 	unlock := e.lockSession(sessionID)
 	preSess, _ := e.st.Session(sessionID)
 	gitStatus := e.inspectSessionGitStatus(e.bgCtx, preSess, cp, cumStat)
@@ -6102,6 +6522,7 @@ func (e *Engine) finishRunFailedWithCheckpoint(sessionID, runID, code, msg strin
 	}
 	var nextQueued *sessionv1.Run
 	var nextItem *sessionv1.TurnItem
+	var failedTurnOrd uint32
 	events, err := e.st.Mutate(func(tx *store.Tx) error {
 		sess, err := tx.GetSession(sessionID)
 		if err != nil {
@@ -6110,6 +6531,12 @@ func (e *Engine) finishRunFailedWithCheckpoint(sessionID, runID, code, msg strin
 		if sess.Progress == nil {
 			sess.Progress = &sessionv1.SessionProgress{}
 		}
+		if sess.TitleGenerating {
+			sess.TitleGenerating = false
+			if sess.TitleState == sessionv1.TitleState_TITLE_STATE_SEED {
+				sess.TitleState = sessionv1.TitleState_TITLE_STATE_PROVISIONAL
+			}
+		}
 		r, err := tx.GetRun(runID)
 		if err != nil {
 			return err
@@ -6117,6 +6544,7 @@ func (e *Engine) finishRunFailedWithCheckpoint(sessionID, runID, code, msg strin
 		if r.Status != sessionv1.RunStatus_RUN_STATUS_RUNNING && r.Status != sessionv1.RunStatus_RUN_STATUS_WAITING_REQUEST {
 			return nil
 		}
+		failedTurnOrd = r.Ordinal
 		settled, _ := tx.SettleRunItems(sessionID, runID, "failed")
 		for _, sit := range settled {
 			if err := tx.AppendEvent(&sessionv1.SessionEvent{
@@ -6222,6 +6650,9 @@ func (e *Engine) finishRunFailedWithCheckpoint(sessionID, runID, code, msg strin
 	})
 	unlock()
 	if err == nil {
+		if failedTurnOrd > 0 && protoFail.GetKind() != sessionv1.FailureKind_FAILURE_KIND_INTERRUPTED {
+			e.log.Warn("turn failed", "session", sessionID, "turn", failedTurnOrd, "kind", protoFail.GetKind().String(), "message", protoFail.GetMessage())
+		}
 		e.publish(events, nil)
 		if nextQueued != nil {
 			e.spawnRun(sessionID, nextQueued.RunId, nextQueued.Intent == sessionv1.DispatchIntent_DISPATCH_INTENT_FRESH_CONTEXT)

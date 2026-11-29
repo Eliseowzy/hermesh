@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"regexp"
 	"strings"
 	"time"
 
@@ -14,6 +15,8 @@ const (
 	AntigravityTrafficNotice    = "⚠ Our servers are experiencing high traffic right now, please try again in a minute."
 	AntigravityImageQuotaNotice = "⚠ Your image generation quota has been exceeded. Please try again later."
 )
+
+var antigravityErrorBannerRE = regexp.MustCompile(`(?i)^⚠\s*(?:there was a (?:network|server|connection) (?:issue|error)[^\r\n]*|(?:rate limit|server overloaded|service unavailable)[^\r\n]*please try again\.?)$`)
 
 func normalizeWarningPrefix(s string) string {
 	if rest, ok := strings.CutPrefix(s, "⚠\ufe0f"); ok {
@@ -47,17 +50,28 @@ func AntigravityQuotaFailure(text string) *Failure {
 // AntigravityStreamedFailure recognizes single-line ⚠ error banners that
 // Antigravity streams as assistant text before completing a turn with end_turn.
 func AntigravityStreamedFailure(text string) *Failure {
-	if f := AntigravityQuotaFailure(text); f != nil {
+	msg := strings.TrimSpace(text)
+	if msg == "" || strings.ContainsAny(msg, "\r\n") {
+		return nil
+	}
+	if f := AntigravityQuotaFailure(msg); f != nil {
 		return f
 	}
-	msg := strings.TrimSpace(text)
-	switch normalizeWarningPrefix(msg) {
+	norm := normalizeWarningPrefix(msg)
+	switch norm {
 	case AntigravityNetworkNotice:
 		return &Failure{Kind: sessionv1.FailureKind_FAILURE_KIND_NETWORK, Message: msg}
 	case AntigravityTrafficNotice:
 		return &Failure{Kind: sessionv1.FailureKind_FAILURE_KIND_RATE_LIMIT, Message: msg, RetryAfter: time.Minute}
 	case AntigravityImageQuotaNotice:
 		return &Failure{Kind: sessionv1.FailureKind_FAILURE_KIND_QUOTA, Message: msg}
+	}
+	if antigravityErrorBannerRE.MatchString(norm) {
+		k := Classify(norm)
+		if k == sessionv1.FailureKind_FAILURE_KIND_UNKNOWN {
+			k = sessionv1.FailureKind_FAILURE_KIND_PROVIDER_ERROR
+		}
+		return &Failure{Kind: k, Message: msg}
 	}
 	return nil
 }

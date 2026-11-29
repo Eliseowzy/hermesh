@@ -545,7 +545,7 @@ func (s *session) executeTurn(ctx context.Context, in runtime.TurnInput) {
 					Text:   strings.ReplaceAll(rest, `\n`, "\n"),
 				})
 
-			case "sleep", "chatter":
+			case "sleep":
 				dur, err := time.ParseDuration(rest)
 				if err != nil {
 					dur = 200 * time.Millisecond
@@ -562,6 +562,35 @@ func (s *session) executeTurn(ctx context.Context, in runtime.TurnInput) {
 				case <-s.forceCh:
 					s.emit(runtime.Event{Kind: runtime.EventTurnInterrupted})
 					return true
+				}
+
+			case "chatter":
+				dur, err := time.ParseDuration(rest)
+				if err != nil {
+					dur = 200 * time.Millisecond
+				}
+				rsnID := fmt.Sprintf("rsn_%d", s.itemSeq.Add(1))
+				deadline := time.Now().Add(dur)
+				for {
+					s.emit(runtime.Event{Kind: runtime.EventReasoningDelta, ItemID: rsnID, Text: "."})
+					rem := time.Until(deadline)
+					if rem <= 0 {
+						break
+					}
+					step := min(rem, 200*time.Millisecond)
+					select {
+					case <-time.After(step):
+					case <-turnCtx.Done():
+						return true
+					case <-s.closedCh:
+						return true
+					case <-s.interruptCh:
+						s.emit(runtime.Event{Kind: runtime.EventTurnInterrupted})
+						return true
+					case <-s.forceCh:
+						s.emit(runtime.Event{Kind: runtime.EventTurnInterrupted})
+						return true
+					}
 				}
 			case "tool-sleep":
 				dur, _ := time.ParseDuration(rest)

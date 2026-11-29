@@ -28,7 +28,7 @@ func TestRateLimitRetry(t *testing.T) {
 case "$1" in
 --version) echo "codex-cli 0.164.0";;
 login) echo "Logged in using ChatGPT";;
-*) FAKE_CODEX_OVERLOADED=`+busy+` FAKE_CODEX_LOG=`+threads+` exec `+filepath.Join(binaries(t), "fakecodex")+` "$@";;
+*) FAKE_CODEX_OVERLOADED="`+busy+`" FAKE_CODEX_LOG="`+threads+`" exec "`+filepath.Join(binaries(t), "fakecodex")+`" "$@";;
 esac
 `), 0o755)
 	w := newOwnerMac(t, []string{"HERMESH_CODEX_BIN=" + codex}, &localv1.GrantSpec{Agents: []string{"codex"}}, "--retry-delay", "300ms")

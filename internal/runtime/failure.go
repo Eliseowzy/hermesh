@@ -198,9 +198,10 @@ func Classify(text string) sessionv1.FailureKind {
 	case code5xx.MatchString(lower) || containsAny(lower, "internal server error", "internalservererror", "server had an error",
 		"service unavailable", "bad gateway", "gateway timeout"):
 		return sessionv1.FailureKind_FAILURE_KIND_PROVIDER_ERROR
-	case containsAny(lower, "stream disconnected", "connection closed", "connection reset", "connection refused", "connection error",
+	case lower == "eof" || strings.HasSuffix(lower, ": eof") || containsAny(lower, "stream disconnected", "connection closed", "connection reset", "connection refused", "connection error",
 		"connecting to the server", "mid-response", "error sending request", "unable to connect", "dial tcp", "no such host", "dns", "i/o timeout",
-		"network error", "network issue", "network is unreachable", "econnreset", "econnrefused", "etimedout", "socket hang up", "fetch failed", "request timed out", "tls handshake"):
+		"network error", "network issue", "network is unreachable", "unexpected eof", "broken pipe",
+		"econnreset", "econnrefused", "etimedout", "socket hang up", "fetch failed", "request timed out", "tls handshake"):
 		return sessionv1.FailureKind_FAILURE_KIND_NETWORK
 	case strings.Contains(lower, "model") && containsAny(lower, "not found", "not exist", "unknown", "unrecognized", "not available",
 		"not supported", "issue with the selected model", "may not exist", "no access"):

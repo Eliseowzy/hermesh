@@ -81,17 +81,11 @@ func (d *Driver) GenerateTitle(ctx context.Context, cfg *sessionv1.ProviderInsta
 		args = append(args, imageArgs...)
 		args = append(args, "-")
 
-		cmd := runtime.Command(ctx, bin, args...)
-		cmd.Dir = tmpDir
-		cmd.Env = env
-		cmd.Stdin = strings.NewReader(req.Prompt)
-		var stdout, stderr bytes.Buffer
-		cmd.Stdout = &stdout
-		cmd.Stderr = &stderr
-		if err := cmd.Run(); err != nil {
-			detail := strings.TrimSpace(stderr.String())
+		stdout, stderr, err := runtime.RunCommandInput(ctx, bin, args, tmpDir, env, req.Prompt)
+		if err != nil {
+			detail := strings.TrimSpace(string(stderr))
 			if detail == "" {
-				detail = strings.TrimSpace(stdout.String())
+				detail = strings.TrimSpace(string(stdout))
 			}
 			if detail != "" {
 				return nil, fmt.Errorf("codex title exec: %s", detail)
@@ -100,7 +94,7 @@ func (d *Driver) GenerateTitle(ctx context.Context, cfg *sessionv1.ProviderInsta
 		}
 		rawBytes, err := os.ReadFile(outPath)
 		if err != nil || len(bytes.TrimSpace(rawBytes)) == 0 {
-			rawBytes = stdout.Bytes()
+			rawBytes = stdout
 		}
 		return rawBytes, nil
 	}

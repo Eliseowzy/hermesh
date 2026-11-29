@@ -116,24 +116,18 @@ func runClaudeTitleAttempt(ctx context.Context, bin, dir string, env []string, m
 		stdinText = imageStdin
 	}
 
-	cmd := runtime.Command(ctx, bin, args...)
-	cmd.Dir = dir
-	cmd.Env = env
-	cmd.Stdin = strings.NewReader(stdinText)
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		detail := strings.TrimSpace(stderr.String())
+	stdout, stderr, err := runtime.RunCommandInput(ctx, bin, args, dir, env, stdinText)
+	if err != nil {
+		detail := strings.TrimSpace(string(stderr))
 		if detail == "" {
-			detail = strings.TrimSpace(stdout.String())
+			detail = strings.TrimSpace(string(stdout))
 		}
 		if detail != "" {
 			return nil, fmt.Errorf("claude title: %s", detail)
 		}
 		return nil, err
 	}
-	raw := bytes.TrimSpace(stdout.Bytes())
+	raw := bytes.TrimSpace(stdout)
 	if streamJSON {
 		lines := bytes.Split(raw, []byte("\n"))
 		raw = bytes.TrimSpace(lines[len(lines)-1])

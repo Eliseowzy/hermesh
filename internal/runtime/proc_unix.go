@@ -140,43 +140,71 @@ func startSpawn(bin string, args []string, dir string, env []string) (*Proc, err
 	return p, nil
 }
 
-// runSpawned is RunCommand through the spawn helpers.
-func runSpawned(ctx context.Context, bin string, args []string, dir string, env []string) (stdout, stderr []byte, err error) {
+// runSpawned is RunCommandInput through the spawn helpers.
+func runSpawned(ctx context.Context, bin string, args []string, dir string, env []string, stdin string) (stdout, stderr []byte, err error) {
 	if !strings.Contains(bin, "/") {
 		if bin, err = exec.LookPath(bin); err != nil {
 			return nil, nil, err
 		}
 	}
-	null, err := os.Open(os.DevNull)
-	if err != nil {
-		return nil, nil, err
+	var inR, inW *os.File
+	if stdin == "" {
+		inR, err = os.Open(os.DevNull)
+		if err != nil {
+			return nil, nil, err
+		}
+		defer inR.Close()
+	} else {
+		inW, inR, err = spawn.Pipe(false)
+		if err != nil {
+			return nil, nil, err
+		}
 	}
-	defer null.Close()
 	outR, outW, err := spawn.Pipe(true)
 	if err != nil {
+		if inW != nil {
+			inR.Close()
+			inW.Close()
+		}
 		return nil, nil, err
 	}
 	errR, errW, err := spawn.Pipe(true)
 	if err != nil {
+		if inW != nil {
+			inR.Close()
+			inW.Close()
+		}
 		outR.Close()
 		outW.Close()
 		return nil, nil, err
 	}
 	pid, exited, err := 0, (<-chan syscall.WaitStatus)(nil), spawn.ErrHelperGone
 	if h, release := acquireSpawnHelper(); h != nil {
-		pid, exited, err = h.Start(bin, append([]string{bin}, args...), env, dir, null, outW, errW)
+		pid, exited, err = h.Start(bin, append([]string{bin}, args...), env, dir, inR, outW, errW)
 		release(errors.Is(err, spawn.ErrHelperGone))
 	}
 	if errors.Is(err, spawn.ErrHelperGone) {
-		pid, err = spawn.Start(bin, append([]string{bin}, args...), env, dir, null, outW, errW)
+		pid, err = spawn.Start(bin, append([]string{bin}, args...), env, dir, inR, outW, errW)
 		exited = waitPid(pid)
+	}
+	if inW != nil {
+		inR.Close()
 	}
 	outW.Close()
 	errW.Close()
 	if err != nil {
+		if inW != nil {
+			inW.Close()
+		}
 		outR.Close()
 		errR.Close()
 		return nil, nil, err
+	}
+	if inW != nil {
+		go func() {
+			_, _ = io.WriteString(inW, stdin)
+			_ = inW.Close()
+		}()
 	}
 	stop := context.AfterFunc(ctx, func() { syscall.Kill(-pid, syscall.SIGKILL) })
 	defer stop()

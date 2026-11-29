@@ -120,18 +120,26 @@ func startProc(bin string, args []string, dir string, env []string) (*Proc, erro
 // through the spawn helpers when they are in use (a fork of this large
 // process costs milliseconds of CPU each). stdin is empty; ctx kills it.
 func RunCommand(ctx context.Context, bin string, args []string, dir string, env []string) (stdout, stderr []byte, err error) {
+	return RunCommandInput(ctx, bin, args, dir, env, "")
+}
+
+// RunCommandInput is RunCommand with stdin fed to the child process.
+func RunCommandInput(ctx context.Context, bin string, args []string, dir string, env []string, stdin string) (stdout, stderr []byte, err error) {
 	bin, args, err = startable(bin, args)
 	if err != nil {
 		return nil, nil, err
 	}
 	if hs := spawnHelpers.Load(); hs != nil && len(*hs) > 0 {
-		return runSpawned(ctx, bin, args, dir, env)
+		return runSpawned(ctx, bin, args, dir, env, stdin)
 	}
 	if hasSpawnPool() {
-		return runSpawned(ctx, bin, args, dir, env)
+		return runSpawned(ctx, bin, args, dir, env, stdin)
 	}
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Dir, cmd.Env = dir, env
+	if stdin != "" {
+		cmd.Stdin = strings.NewReader(stdin)
+	}
 	// Kill the whole group on ctx: a child of bin (sh -c "sleep 30")
 	// would otherwise keep the output pipes, and Run, open.
 	setGroup(cmd)

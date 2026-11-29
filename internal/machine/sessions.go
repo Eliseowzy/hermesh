@@ -178,6 +178,14 @@ func (n *Machine) openSessions() error {
 	if idleTTL <= 0 {
 		idleTTL = 10 * time.Minute
 	}
+	stallTimeout := n.cfg.Limits.IdleTimeout
+	if stallTimeout <= 0 {
+		stallTimeout = -1
+	}
+	toolTimeout := n.cfg.Limits.ToolTimeout
+	if toolTimeout <= 0 {
+		toolTimeout = -1
+	}
 	eng, err := kernel.Open(kernel.Config{
 		DataDir:               n.cfg.DataDir,
 		MachineID:             n.machineID,
@@ -185,6 +193,10 @@ func (n *Machine) openSessions() error {
 		Drivers:               drivers,
 		IncludeScripted:       includeScripted,
 		IdleTTL:               idleTTL,
+		StallTimeout:          stallTimeout,
+		ToolTimeout:           toolTimeout,
+		TurnTimeout:           n.cfg.Limits.TurnTimeout,
+		RetryDelay:            n.cfg.Limits.RetryDelay,
 		QuestionTimeout:       30 * time.Minute,
 		MachineMaxMode:        n.maxRuntimeMode(),
 		IsPaused:              n.isPaused,

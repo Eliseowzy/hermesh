@@ -86,6 +86,6 @@ func startSpawn(bin string, args []string, dir string, env []string) (*Proc, err
 	return nil, errors.ErrUnsupported
 }
 
-func runSpawned(ctx context.Context, bin string, args []string, dir string, env []string) (stdout, stderr []byte, err error) {
+func runSpawned(ctx context.Context, bin string, args []string, dir string, env []string, stdin string) (stdout, stderr []byte, err error) {
 	return nil, nil, errors.ErrUnsupported
 }

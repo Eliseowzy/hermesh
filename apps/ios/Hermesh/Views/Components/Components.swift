@@ -199,6 +199,7 @@ private struct OrbitRingView: UIViewRepresentable {
             backgroundColor = .clear
             trackLayer.fillColor = UIColor.clear.cgColor
             maskLayer.fillColor = UIColor.clear.cgColor
+            maskLayer.strokeColor = UIColor.white.cgColor
             conicLayer.type = .conic
             conicLayer.startPoint = CGPoint(x: 0.5, y: 0.5)
             conicLayer.endPoint = CGPoint(x: 1.0, y: 0.5)
@@ -246,7 +247,7 @@ private struct OrbitRingView: UIViewRepresentable {
             self.paused = paused
             if styleChanged {
                 let trait = UITraitCollection(userInterfaceStyle: isDark ? .dark : .light)
-                let accent = UIColor.tintColor.resolvedColor(with: trait)
+                let accent = (UIColor(named: "AccentColor") ?? .tintColor).resolvedColor(with: trait)
                 let crest = isDark
                     ? UIColor(red: 0.72, green: 0.78, blue: 1.0, alpha: 1)
                     : UIColor(red: 0.01, green: 0.52, blue: 0.78, alpha: 1)

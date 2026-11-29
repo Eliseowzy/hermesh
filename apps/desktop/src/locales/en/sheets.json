@@ -300,5 +300,17 @@
     "body_win": "Sign in to a Hermesh account so other devices and agents can reach this PC.",
     "body_linux": "Sign in to a Hermesh account so other devices and agents can reach this computer.",
     "signIn": "Sign In…"
+  },
+  "star": {
+    "label": "Star Hermesh on GitHub",
+    "title": "Enjoying Hermesh?",
+    "bodyCli": "Light up a star on GitHub in one click with your local GitHub CLI.",
+    "bodyWeb": "Give us a star on GitHub to help more people find Hermesh.",
+    "dismiss": "Not Now",
+    "starCli": "Star in One Click",
+    "starWeb": "Star on GitHub",
+    "starring": "Starring…",
+    "thanksTitle": "Starred — thank you!",
+    "thanksBody": "Your support helps Hermesh grow."
   }
 }

@@ -297,5 +297,17 @@
     "body_win": "登录 Hermesh 账号后，其他设备和 agent 才能连接这台电脑。",
     "body_linux": "登录 Hermesh 账号后，其他设备和 agent 才能连接这台电脑。",
     "signIn": "登录…"
+  },
+  "star": {
+    "label": "在 GitHub 上点亮 Star",
+    "title": "觉得 Hermesh 好用吗？",
+    "bodyCli": "点一下即可通过本机 GitHub CLI 为我们点亮 Star。",
+    "bodyWeb": "去 GitHub 点颗 Star，让更多人发现 Hermesh。",
+    "dismiss": "不再提示",
+    "starCli": "一键点亮 Star",
+    "starWeb": "去 GitHub 点 Star",
+    "starring": "正在点亮…",
+    "thanksTitle": "已点亮 Star，感谢支持！",
+    "thanksBody": "你的支持会让 Hermesh 走得更远。"
   }
 }

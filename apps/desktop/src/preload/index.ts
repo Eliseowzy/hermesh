@@ -140,6 +140,8 @@ const bridge: Bridge = {
   onTrayView: (cb: (v: TrayView) => void) => listen("tray-view", cb),
   trayAction: (a: TrayAction) => ipcRenderer.send("tray-action", a),
   traySize: (height: number) => ipcRenderer.send("tray-size", height),
+  checkGitHubStar: () => ipcRenderer.invoke("github-star-check"),
+  starGitHubRepo: (preferWeb = false) => ipcRenderer.invoke("github-star-put", preferWeb === true),
 };
 
 window.addEventListener("online", () => ipcRenderer.send("updates-online"));

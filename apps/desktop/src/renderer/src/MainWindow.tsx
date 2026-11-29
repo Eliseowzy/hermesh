@@ -6,6 +6,7 @@ import { local } from "./api";
 import { useSidebarVibrant } from "./appearance";
 import { Overview } from "./Overview";
 import { RequestCards } from "./RequestCards";
+import { StarPromptCard } from "./StarPrompt";
 import { ScreenPanel, openRemoteDesktop } from "./screen/ScreenPanel";
 import { SearchPalette } from "./Search";
 import { SessionPage } from "./SessionPage";
@@ -107,6 +108,7 @@ export function MainWindow() {
         <Overview />
       )}
       <RequestCards />
+      <StarPromptCard />
     </>
   );
   return (

@@ -10,6 +10,7 @@ import { sendScreenMessage, startScreenStream, stopScreenStream } from "./screen
 import { closeSessionPage, openCheckedFolder, openSessionFolder, openSessionPage, openSessionPageInBrowser, placeSessionPage, quickLookSessionFile, refOf, revealSessionFile, saveSessionFile } from "./sessionFiles";
 import { platform } from "./platform";
 import { cancelSignIn, completeResume, completeSignIn, connectURL, errorMessage, signIn, signInPending, takeLinks } from "./signin";
+import { checkGitHubStar, starGitHubRepo } from "./star";
 import { catchUp, check, download, install, openUpdates, returnToApproval, setAutoDownload, snooze, updateInfo } from "./updater";
 import { mainWindow, ours, setMode, setNoticeTarget, settingsWindow, showHerConsole, showMain, showScreenWindow, showSettings, showWhatsNew, sizeUpdates } from "./windows";
 
@@ -362,4 +363,6 @@ export function registerIPC() {
   ipcMain.on("download-update", (e) => trusted(e) && download());
   ipcMain.on("install-update", (e) => trusted(e) && install());
   ipcMain.handle("set-auto-download", (e, on: unknown) => (trusted(e) && typeof on === "boolean" ? setAutoDownload(on) : null));
+  ipcMain.handle("github-star-check", (e) => (trusted(e) ? checkGitHubStar() : "offline"));
+  ipcMain.handle("github-star-put", (e, preferWeb: unknown) => (trusted(e) ? starGitHubRepo(preferWeb === true) : "opened"));
 }

@@ -23,6 +23,7 @@ import { canShowRemoteDesktopInMenu } from "./screenModel";
 import { useNow, useStore, type Store } from "./store";
 import { forgetSessionDraft } from "./session/draftMemory";
 import { accountFootModel, type AccountFootModel } from "./accountFoot";
+import { clearStarArchive, noteStarArchive } from "./starModel";
 
 export function grantLabel(st: Store, s: Session): string {
   // A session the owner started here (a v2 thread's): "You".
@@ -127,7 +128,9 @@ function runTreeArchive(st: Store, tree: Session[], archived: boolean, toastText
 export function archive(st: Store, s: Session) {
   const tree = [s, ...sentFrom(st, s)];
   const title = displayTitle(s);
+  noteStarArchive();
   void runTreeArchive(st, tree, true, i18n.t("common:sidebar.archived", { title }), () => {
+    clearStarArchive();
     void unarchiveAll(st, tree);
   });
 }

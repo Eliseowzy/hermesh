@@ -81,6 +81,8 @@ export type SessionFileRef = {
 export type PageRect = { x: number; y: number; width: number; height: number };
 /** What a page shown tells or asks of the app: a web address to open, or the page's document title. */
 export type SessionPageEvent = { kind: "link"; url: string } | { kind: "title"; title: string };
+export type StarCheck = "starred" | "canStar" | "openWeb" | "offline";
+export type StarResult = "starred" | "opened";
 
 export type Bridge = {
   platform: string;
@@ -251,6 +253,10 @@ export type Bridge = {
   trayAction(a: TrayAction): void;
   /** The panel's content height, which the window takes. */
   traySize(height: number): void;
+  /** Checks whether Hermesh is already starred on GitHub or can be starred in one click via local `gh`. */
+  checkGitHubStar(): Promise<StarCheck>;
+  /** Stars Hermesh in one click via local `gh`, or opens the GitHub repository in the default browser. */
+  starGitHubRepo(preferWeb?: boolean): Promise<StarResult>;
 };
 
 export type Preferences = {

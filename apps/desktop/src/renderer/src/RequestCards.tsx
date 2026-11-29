@@ -66,7 +66,7 @@ export function frontRequest(st: Store, code: string) {
 }
 
 /** How far up the cards sit: over a session's bar at the bottom, or the Her entry's composer, when one shows. */
-function useAboveBottomBar(): number {
+export function useAboveBottomBar(): number {
   const [bottom, setBottom] = useState(20);
   useEffect(() => {
     const content = document.querySelector(".content");

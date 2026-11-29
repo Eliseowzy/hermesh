@@ -2,12 +2,13 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Machine } from "@hermesh/proto/local";
 import { AgentProblem } from "@hermesh/proto/machine";
-import { codingAgentTitle } from "@hermesh/core";
+import { codingAgentTitle, hasProviderUpdate } from "@hermesh/core";
 import { AgentLogo, AgentTile, Mark } from "@hermesh/ui";
 import { BrokenState, Defaults, broken, installUrls, logins, sortAgents, useMissingAgentList, whyBroken } from "../AgentList";
 import { useCheckAgents, useRecheckAgents } from "../agents";
 import { local } from "../api";
 import { ProviderMaintenance, providerActive, providerPhaseKey, useProviderOperationRunner } from "./ProviderMaintenance";
+import { SRow } from "./common";
 import { Icon } from "../icons";
 import { useStore } from "../store";
 
@@ -64,7 +65,7 @@ export function Providers({ m, open }: { m: Machine; open: (agent: string) => vo
             const cap = capOf(a.name);
             const latest = latestOf(a.name);
             const active = providerActive(latest?.phase);
-            const upd = !!(cap?.managedVersion && cap.targetVersion && cap.managedVersion !== cap.targetVersion);
+            const upd = hasProviderUpdate(cap?.managedVersion, cap?.targetVersion);
             const sub = active
               ? <>{a.version && <span className="mono">{a.version} · </span>}{m.online ? t(`maintenance.${providerPhaseKey(latest?.phase)}`) : t("maintenance.offline")}</>
               : upd
@@ -171,7 +172,16 @@ export function Provider({ m, agent }: { m: Machine; agent: string }) {
   const latest = m.status?.providerOperations.findLast((j) => j.request?.provider === agent);
   const active = providerActive(latest?.phase);
   const [ran, setRan] = useState(false);
+  const [rechecking, setRechecking] = useState(false);
   useRecheckAgents(ran && !a?.loggedIn);
+  const recheck = async () => {
+    setRechecking(true);
+    try {
+      await local.checkAgents({ machineId: m.machineId }).catch(() => {});
+    } finally {
+      setRechecking(false);
+    }
+  };
   const title = codingAgentTitle(agent);
   // Logging in runs in this Mac's Terminal: another machine's agent is logged in there.
   const login = m.local ? logins[agent] : undefined;
@@ -249,10 +259,25 @@ export function Provider({ m, agent }: { m: Machine; agent: string }) {
         </div>
       )}
       {a && a.models.length > 0 && <Defaults a={a} m={m} />}
-      {a && a.models.length === 0 && a.loggedIn && (a.modelsState === "unsupported" || a.modelsState === "error") && (
+      {a && a.models.length === 0 && a.loggedIn && (a.modelsState === "known" || a.modelsState === "error") && (
         <section aria-label={f("prepare.defaultsHead")}>
           <div className="fhead">{f("prepare.defaultsHead")}</div>
-          <p className="set-foot">{f(`prepare.models.${a.modelsState}`, { agent: title })}</p>
+          <div className="fgroup">
+            <SRow
+              title={<span className={a.modelsState === "known" ? "warn" : undefined}>{f(`prepare.models.${a.modelsState === "known" ? "emptyTitle" : "errorTitle"}`)}</span>}
+              desc={f(`prepare.models.${a.modelsState === "known" ? "empty" : "error"}`, { agent: title })}
+            >
+              <button type="button" className="btn" disabled={(!m.online && !m.local) || rechecking || a.checking} onClick={() => void recheck()}>
+                {t("providers.recheck")}
+              </button>
+            </SRow>
+          </div>
+        </section>
+      )}
+      {a && a.models.length === 0 && a.loggedIn && a.modelsState === "unsupported" && (
+        <section aria-label={f("prepare.defaultsHead")}>
+          <div className="fhead">{f("prepare.defaultsHead")}</div>
+          <p className="set-foot">{f("prepare.models.unsupported", { agent: title })}</p>
         </section>
       )}
       <ProviderMaintenance machine={m} agent={agent} />

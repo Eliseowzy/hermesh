@@ -49,11 +49,11 @@ func (l *Local) Info() *machinev1.GetInfoResponse {
 }
 
 // CheckAgents checks the coding agents again, in the background.
-func (l *Local) CheckAgents() { l.n.CheckAgents(true, 0) }
+func (l *Local) CheckAgents() <-chan struct{} { return l.n.CheckAgents(true, 0) }
 
 // CheckLimits checks the coding agents and refreshes out-of-band rate limits,
 // in the background.
-func (l *Local) CheckLimits() { l.n.CheckLimits() }
+func (l *Local) CheckLimits() <-chan struct{} { return l.n.CheckLimits() }
 
 // TestAgent runs Test on this device's own machine.
 func (l *Local) TestAgent(ctx context.Context, agent string) (*machinev1.TestAgentResponse, error) {

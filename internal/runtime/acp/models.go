@@ -121,6 +121,7 @@ func optionsOf(result json.RawMessage) sessionOptions {
 		}
 	}
 	if o.model == nil && r.Models != nil {
+		o.legacy = []runtime.Model{}
 		for _, m := range r.Models.AvailableModels {
 			if m.ModelID != "" {
 				o.legacy = append(o.legacy, runtime.Model{ID: m.ModelID, Name: m.Name})
@@ -174,7 +175,7 @@ func (p *Provider) models(key string) (modelList, bool) {
 
 func (p *Provider) learn(key string, o sessionOptions, initial bool) {
 	models, own, ok := o.list()
-	if !ok {
+	if !ok || len(models) == 0 {
 		return
 	}
 	p.modelsMu.Lock()
@@ -269,8 +270,12 @@ func (p *Provider) readModels(ctx context.Context, key string, cmd launch, env [
 			return failed(err)
 		}
 		o := optionsOf(res)
-		if _, _, ok := o.list(); !ok {
+		models, _, ok := o.list()
+		if !ok {
 			return runtime.ModelsUnsupported
+		}
+		if len(models) == 0 {
+			return runtime.ModelsKnown
 		}
 		p.learn(key, o, true)
 		return ""
@@ -284,8 +289,15 @@ func (p *Provider) readModels(ctx context.Context, key string, cmd launch, env [
 	}
 	json.Unmarshal(res, &r)
 	o := optionsOf(res)
-	if _, _, ok := o.list(); !ok {
+	models, _, ok := o.list()
+	if !ok {
 		return runtime.ModelsUnsupported
+	}
+	if len(models) == 0 {
+		if offered(caps.Close) {
+			s.call(ctx, "session/close", map[string]any{"sessionId": r.SessionID})
+		}
+		return runtime.ModelsKnown
 	}
 	p.learn(key, o, true)
 	if o.model != nil && o.thought != nil {

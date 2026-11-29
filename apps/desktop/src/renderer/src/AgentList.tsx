@@ -269,10 +269,12 @@ export function AgentPage({ m, agent }: { m: Machine; agent: string }) {
         </div>
       )}
       {a && a.models.length > 0 && <Defaults a={a} m={m} />}
-      {a && a.models.length === 0 && a.loggedIn && (a.modelsState === "unsupported" || a.modelsState === "error") && (
+      {a && a.models.length === 0 && a.loggedIn && (a.modelsState === "known" || a.modelsState === "unsupported" || a.modelsState === "error") && (
         <section aria-label={t("prepare.defaultsHead")}>
           <div className="ag-group">{t("prepare.defaultsHead")}</div>
-          <p className="ag-note">{t(`prepare.models.${a.modelsState}`, { agent: title })}</p>
+          <p className="ag-note">
+            {t(`prepare.models.${a.modelsState === "known" ? "empty" : a.modelsState}`, { agent: title })}
+          </p>
         </section>
       )}
     </div>

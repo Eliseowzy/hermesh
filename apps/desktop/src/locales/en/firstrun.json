@@ -180,7 +180,10 @@
     "defaultsHead": "Default Model",
     "defaultsNote": "Used when an agent starts a task here without specifying a model. {{agent}}’s own settings remain unchanged.",
     "models": {
+      "emptyTitle": "No available models for this account",
+      "empty": "Check your plan or credits, or configure an available model in {{agent}}, then check again.",
       "unsupported": "{{agent}} offers no choice of model; its sessions use its own settings.",
+      "errorTitle": "Couldn’t read available models",
       "error": "Couldn’t read the models {{agent}} offers; the next check tries again. Its sessions use its own settings."
     },
     "sameAs": "Same as {{agent}}",

@@ -138,12 +138,24 @@ struct MachineAgentView: View {
             if a.available {
                 if !a.models.isEmpty {
                     defaults(m, a, title: title).disabled(!editable)
-                } else if a.loggedIn && (a.modelsState == "unsupported" || a.modelsState == "error") {
+                } else if a.loggedIn && (a.modelsState == "known" || a.modelsState == "unsupported" || a.modelsState == "error") {
                     Section {
-                        Text(a.modelsState == "unsupported"
-                            ? String(localized: "\(title) offers no choice of model; its sessions use its own settings.")
-                            : String(localized: "Couldn’t read the models \(title) offers; the next check tries again. Its sessions use its own settings."))
-                            .font(.subheadline).foregroundStyle(.secondary)
+                        if a.modelsState == "known" {
+                            Label("No available models for this account", systemImage: "exclamationmark.triangle")
+                                .foregroundStyle(.orange)
+                            Text("Check your plan or credits, or configure an available model in \(title), then check again.")
+                                .font(.subheadline).foregroundStyle(.secondary)
+                            Button("Check Again") { Task { await model.recheck(machine: machineID) } }
+                                .disabled(!editable)
+                        } else if a.modelsState == "error" {
+                            Text("Couldn’t read the models \(title) offers; the next check tries again. Its sessions use its own settings.")
+                                .font(.subheadline).foregroundStyle(.secondary)
+                            Button("Check Again") { Task { await model.recheck(machine: machineID) } }
+                                .disabled(!editable)
+                        } else {
+                            Text("\(title) offers no choice of model; its sessions use its own settings.")
+                                .font(.subheadline).foregroundStyle(.secondary)
+                        }
                     } header: {
                         Text("Default Model")
                     }

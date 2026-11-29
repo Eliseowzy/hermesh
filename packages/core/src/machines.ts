@@ -64,3 +64,24 @@ export function formatBytes(bytes: number | bigint, platform: string): string {
   }
   return `${u < 3 ? Math.round(v) : v.toFixed(1)} ${units[u]}`;
 }
+
+const stableSemver = /^(0|[1-9]\d*)(?:\.(0|[1-9]\d*)(?:\.(0|[1-9]\d*))?)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
+
+function compareDecimal(a: string, b: string): number {
+  if (a.length !== b.length) return a.length - b.length;
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/**
+ * Whether target is an approved semver upgrade over current on the same major
+ * release line (matches newerProviderVersion in internal/machine/provider_maintenance.go).
+ */
+export function hasProviderUpdate(current?: string, target?: string): boolean {
+  if (!current || !target) return false;
+  const a = stableSemver.exec(current);
+  const b = stableSemver.exec(target);
+  if (!a || !b || a[1] !== b[1]) return false;
+  const minor = compareDecimal(b[2] ?? "0", a[2] ?? "0");
+  if (minor !== 0) return minor > 0;
+  return compareDecimal(b[3] ?? "0", a[3] ?? "0") > 0;
+}

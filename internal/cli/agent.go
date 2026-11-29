@@ -120,7 +120,9 @@ agents cannot be listed until it is back. Being offline is not an error.`,
 					ids = append(ids, m.ID)
 				}
 				models := cmp.Or(strings.Join(ids, ", "), "-")
-				if ag.ModelsState != "" && ag.ModelsState != "known" {
+				if len(ids) == 0 && ag.ModelsState == "known" {
+					models = "- (no available models)"
+				} else if ag.ModelsState != "" && ag.ModelsState != "known" {
 					models += " (" + strings.ReplaceAll(ag.ModelsState, "_", " ") + ")"
 				}
 				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", ag.Agent, ag.Machine, cmp.Or(strings.TrimSpace(ag.DefaultModel+" "+ag.DefaultEffort), "-"), models)

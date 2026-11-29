@@ -425,7 +425,9 @@ func (l *localService) SetAgentDefaults(ctx context.Context, req *localv1.SetAge
 // to end, waiting for it; this device's own in the background.
 func (l *localService) CheckAgents(ctx context.Context, req *localv1.CheckAgentsRequest) (*localv1.CheckAgentsResponse, error) {
 	if req.MachineId != "" && (l.o().local() == nil || l.o().local().MachineID() != req.MachineId) {
-		return &localv1.CheckAgentsResponse{}, l.o().RecheckAgents(ctx, req.MachineId, req.Limits)
+		err := l.o().RecheckAgents(ctx, req.MachineId, req.Limits)
+		l.o().wrote(ctx, err, false, req.MachineId)
+		return &localv1.CheckAgentsResponse{}, err
 	}
 	m, ok, err := l.o().onlyMachine()
 	if !ok {
@@ -437,11 +439,16 @@ func (l *localService) CheckAgents(ctx context.Context, req *localv1.CheckAgents
 	if err != nil {
 		return nil, err
 	}
+	var done <-chan struct{}
 	if req.Limits {
-		m.CheckLimits()
+		done = m.CheckLimits()
 	} else {
-		m.CheckAgents()
+		done = m.CheckAgents()
 	}
+	go func() {
+		<-done
+		l.o().wrote(context.Background(), nil, false)
+	}()
 	return &localv1.CheckAgentsResponse{}, nil
 }
 

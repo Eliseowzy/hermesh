@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Machine } from "@hermesh/proto/local";
 import type { ProviderOperation } from "@hermesh/proto/machine";
-import { codingAgentTitle, platformTitle } from "@hermesh/core";
+import { codingAgentTitle, hasProviderUpdate, platformTitle } from "@hermesh/core";
 import { AgentTile, Mark } from "@hermesh/ui";
 import { local } from "../api";
 import { useStore } from "../store";
@@ -97,7 +97,7 @@ export function ProviderMaintenance({ machine, agent }: { machine: Machine; agen
   const activeOp = providerActive(latest?.phase);
   const disabled = !machine.online || sending || activeOp;
   const managed = !!cap?.managedVersion;
-  const hasUpdate = !!(cap?.managedVersion && cap.targetVersion && cap.managedVersion !== cap.targetVersion);
+  const hasUpdate = hasProviderUpdate(cap?.managedVersion, cap?.targetVersion);
   const busySessions = runningOn(st, machine.machineId) > 0;
   const phaseLabel = latest ? t(`maintenance.${providerPhaseKey(latest.phase)}`) : "";
 
@@ -139,7 +139,7 @@ export function ProviderMaintenance({ machine, agent }: { machine: Machine; agen
     } else if (latest?.phase === "interrupted") {
       versionDesc = <span className="warn">{[phaseLabel, latest.detail].filter(Boolean).join(" · ")}</span>;
       versionControl = <button type="button" className="btn" disabled={disabled} onClick={() => trigger("verify")}>{t("maintenance.reverify")}</button>;
-    } else if (latest?.phase === "failed" && latest.request?.action === "update") {
+    } else if (hasUpdate && latest?.phase === "failed" && latest.request?.action === "update") {
       versionDesc = <span className="warn">{latest.detail || phaseLabel}</span>;
       versionControl = <button type="button" className="btn" disabled={disabled} onClick={() => trigger("update")}>{t("maintenance.retry")}</button>;
     } else {

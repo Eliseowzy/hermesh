@@ -130,7 +130,7 @@ struct ProviderMaintenanceSection: View {
         let latest = machine.status.providerOperations.last { $0.request.provider == agent }
         let active = providerOperationActive(latest?.phase ?? "")
         let managed = !(cap?.managedVersion.isEmpty ?? true)
-        let hasUpdate = managed && !(cap?.targetVersion.isEmpty ?? true) && cap?.managedVersion != cap?.targetVersion
+        let hasUpdate = managed && hasProviderUpdate(current: cap?.managedVersion, target: cap?.targetVersion)
         let disabled = !machine.online || sending || active
         let title = agentTitle(agent)
 
@@ -169,7 +169,7 @@ struct ProviderMaintenanceSection: View {
                         Text("\(info.version) · npm (\(cap.package))").font(.caption.monospaced()).foregroundStyle(.secondary)
                         if hasUpdate {
                             Text("Update \(cap.targetVersion) available").font(.caption).foregroundStyle(.tint)
-                        } else if latest?.phase == "failed", let detail = latest?.detail, !detail.isEmpty {
+                        } else if latest?.phase == "failed", latest?.request.action != "update", let detail = latest?.detail, !detail.isEmpty {
                             Text(detail).font(.caption).foregroundStyle(.orange)
                         }
                     }

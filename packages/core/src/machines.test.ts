@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { AgentStatusSchema } from "@hermesh/proto/machine";
 import { describe, expect, test } from "vitest";
-import { agentTiles, folderName, formatBytes, isAbsolutePath, modelTitle, platformTitle } from "./machines";
+import { agentTiles, folderName, formatBytes, hasProviderUpdate, isAbsolutePath, modelTitle, platformTitle } from "./machines";
 
 describe("machines", () => {
   test("models read as their agent names them, Claude's IDs as people call them", () => {
@@ -60,5 +60,33 @@ describe("formatBytes", () => {
     expect(formatBytes(1536, "darwin")).toBe("2 KB");
     expect(formatBytes(1024 ** 3, "win32")).toBe("1.0 GB");
     expect(formatBytes(1024 ** 3, "darwin")).toBe("1.1 GB");
+  });
+});
+
+describe("hasProviderUpdate", () => {
+  test("matches backend newerProviderVersion semver rules", () => {
+    expect(hasProviderUpdate("1.1.99", "1.1.100")).toBe(true);
+    expect(hasProviderUpdate("0.171.0", "0.172.0")).toBe(true);
+    expect(hasProviderUpdate("1.1", "1.1.1")).toBe(true);
+    expect(hasProviderUpdate("1.1.99+build.1", "1.1.100+build.2")).toBe(true);
+
+    // Same version or installed version newer than recipe target: never downgrade.
+    expect(hasProviderUpdate("1.1.100", "1.1.100")).toBe(false);
+    expect(hasProviderUpdate("1.1.101", "1.1.100")).toBe(false);
+    expect(hasProviderUpdate("1.2.0", "1.1.100")).toBe(false);
+    expect(hasProviderUpdate("1.1.100+build.1", "1.1.100+build.2")).toBe(false);
+
+    // Cross-major, prerelease, or invalid strings are rejected.
+    expect(hasProviderUpdate("1.9.9", "2.0.0")).toBe(false);
+    expect(hasProviderUpdate("2.0.0", "1.1.100")).toBe(false);
+    expect(hasProviderUpdate("1.1.99-beta.1", "1.1.100")).toBe(false);
+    expect(hasProviderUpdate("1.1.99", "1.1.100-rc.1")).toBe(false);
+    expect(hasProviderUpdate("01.1.99", "1.1.100")).toBe(false);
+    expect(hasProviderUpdate("v1.1.99", "1.1.100")).toBe(false);
+    expect(hasProviderUpdate("1.1.99+", "1.1.100")).toBe(false);
+    expect(hasProviderUpdate("1.1.99+a..b", "1.1.100")).toBe(false);
+    expect(hasProviderUpdate("", "1.1.100")).toBe(false);
+    expect(hasProviderUpdate("1.1.99", "")).toBe(false);
+    expect(hasProviderUpdate(undefined, "1.1.100")).toBe(false);
   });
 });

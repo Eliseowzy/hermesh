@@ -17,6 +17,7 @@ import (
 	identityv1 "github.com/hermeshai/hermesh/gen/go/hermesh/identity/v1"
 	localv1 "github.com/hermeshai/hermesh/gen/go/hermesh/local/v1"
 	sessionv1 "github.com/hermeshai/hermesh/gen/go/hermesh/session/v1"
+	"github.com/hermeshai/hermesh/internal/machine"
 	"github.com/hermeshai/hermesh/internal/paths"
 	"github.com/hermeshai/hermesh/internal/runtime/acp"
 	"github.com/hermeshai/hermesh/internal/shellenv"
@@ -137,7 +138,7 @@ func TestDesktop(t *testing.T) {
 	specs, _ := filepath.Glob(filepath.Join(dir, "e2e", "*.spec.ts"))
 	for _, spec := range specs {
 		name := strings.TrimSuffix(filepath.Base(spec), ".spec.ts")
-		if name == "provider-maintenance" { // Uses the separately paired TestProviderMaintenanceReal target.
+		if name == "provider-maintenance" || name == "provider-versions" { // Uses dedicated provider maintenance fixtures.
 			continue
 		}
 		if name == "packaged" || name == "update" || name == "her" || name == "her-notifications" || name == "her-chatgpt" || name == "her-older" || name == "her-before" || name == "her-reply" || name == "progress" || name == "her-deliveries" || name == "her-page" || name == "her-conversations" || name == "her-long" || name == "coldstart" || name == "remote-desktop" { // TestDesktopPackaged, TestDesktopUpdate, TestDesktopHer, TestDesktopHerChatGPT, TestDesktopHerOlder, TestDesktopHerBeforeHer, TestDesktopHerReply, TestDesktopHerProgress, TestDesktopHerDeliveries, TestDesktopHerPage, TestDesktopHerLong, TestDesktopColdStart, TestDesktopRemoteDesktop
@@ -467,6 +468,105 @@ func TestDesktopRemoteDesktop(t *testing.T) {
 	f.Sessions["远端任务"] = s.SessionID
 	f.ScreenLog = scrLog
 	herSpec(t, f, "remote-desktop.spec.ts")
+}
+
+// Managed npm providers whose installed version is already ahead of the
+// approved recipe target must not advertise a downgrade or show an Update
+// button in Settings, while genuinely older versions still offer updates.
+func TestDesktopProviderVersions(t *testing.T) {
+	if testing.Short() || runtime.GOOS == "windows" {
+		t.Skip("e2e on macOS/Linux")
+	}
+	if runtime.GOOS == "darwin" && runtime.GOARCH != "arm64" {
+		t.Skip("provider maintenance requires arm64 on macOS")
+	}
+	if _, err := exec.LookPath("pnpm"); err != nil {
+		t.Skip("pnpm not installed")
+	}
+	prefix := t.TempDir()
+	qoderReady := filepath.Join(prefix, "qoder-models-ready")
+	t.Setenv("HERMESH_E2E_QODER_READY", qoderReady)
+	installFakeNpmCLI := func(pkg, binName, ver, acpBody string) {
+		t.Helper()
+		entry := filepath.Join(prefix, "lib", "node_modules", filepath.FromSlash(pkg), "bin", binName+".js")
+		if err := os.MkdirAll(filepath.Dir(entry), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		script := fmt.Sprintf("#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo %s; exit 0; fi\n%s\nexit 1\n", ver, acpBody)
+		if err := os.WriteFile(entry, []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		binDir := filepath.Join(prefix, "bin")
+		if err := os.MkdirAll(binDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(entry, filepath.Join(binDir, binName)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	qoderACP := fmt.Sprintf(`if [ "$1" = "--acp" ]; then
+  while IFS= read -r line; do
+    case "$line" in
+      *'"initialize"'*)
+        printf '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentCapabilities":{"sessionCapabilities":{"close":{}}}}}\n'
+        ;;
+      *'"session/new"'*)
+        if [ -f %q ]; then
+          printf '{"jsonrpc":"2.0","id":2,"result":{"sessionId":"q1","configOptions":[{"type":"select","id":"model","category":"model","currentValue":"auto","options":[{"value":"auto","name":"Auto"},{"value":"qwen3","name":"Qwen3 Coder"}]}]}}\n'
+        else
+          printf '{"jsonrpc":"2.0","id":2,"result":{"sessionId":"q1","configOptions":[{"type":"select","id":"model","category":"model","currentValue":"auto","options":[]}]}}\n'
+        fi
+        ;;
+      *'"session/close"'*)
+        printf '{"jsonrpc":"2.0","id":3,"result":{}}\n'
+        ;;
+    esac
+  done
+  exit 0
+fi`, qoderReady)
+	installFakeNpmCLI("@qoder-ai/qodercli", "qodercli", "1.1.101", qoderACP)
+	installFakeNpmCLI("@opencode/cli", "opencode", "2.4.1", "")
+
+	missing := filepath.Join(t.TempDir(), "not-installed")
+	env := []string{"NPM_CONFIG_PREFIX=" + prefix}
+	for _, id := range machine.AgentNames() {
+		k := "HERMESH_" + strings.ToUpper(id) + "_BIN="
+		if id == "qoder" || id == "opencode" {
+			env = append(env, k)
+		} else {
+			env = append(env, k+missing)
+		}
+	}
+	w := newOwnerMac(t, env, &localv1.GrantSpec{})
+	ctx := context.Background()
+	eventually(t, 45*time.Second, "fake npm providers discovered", func() bool {
+		res, err := w.app.client.ListMachines(ctx, &localv1.ListMachinesRequest{})
+		if err != nil {
+			return false
+		}
+		for _, m := range res.Machines {
+			if !m.Local {
+				continue
+			}
+			for _, a := range m.Status.GetAgents() {
+				if a.Checking {
+					return false
+				}
+			}
+			var qoderOK, opencodeOK bool
+			for _, c := range m.Status.GetProviderMaintenance() {
+				if c.Provider == "qoder" && c.ManagedVersion == "1.1.101" && c.TargetVersion == "1.1.100" {
+					qoderOK = true
+				}
+				if c.Provider == "opencode" && c.ManagedVersion == "2.4.1" && c.TargetVersion == "2.4.2" {
+					opencodeOK = true
+				}
+			}
+			return qoderOK && opencodeOK
+		}
+		return false
+	})
+	herSpec(t, desktopFixture{Socket: w.sock, Sessions: map[string]string{}, CLI: filepath.Join(w.bin, "hermesh"), CLIEnv: w.cliEnv}, "provider-versions.spec.ts")
 }
 
 // herSpec builds the app and runs one of the Her entry's specs against f.

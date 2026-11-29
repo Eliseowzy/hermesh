@@ -371,7 +371,7 @@ struct ProvidersView: View {
                     let cap = capOf(a.name)
                     let latest = latestOf(a.name)
                     let active = providerOperationActive(latest?.phase ?? "")
-                    let hasUpdate = !(cap?.managedVersion.isEmpty ?? true) && !(cap?.targetVersion.isEmpty ?? true) && cap?.managedVersion != cap?.targetVersion
+                    let hasUpdate = hasProviderUpdate(current: cap?.managedVersion, target: cap?.targetVersion)
                     NavigationLink(value: Route.machineAgent(id, a.name)) {
                         LabeledContent {
                             if active && m?.online == true {

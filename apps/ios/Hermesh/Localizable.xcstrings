@@ -4286,6 +4286,16 @@
         }
       }
     },
+    "Check your plan or credits, or configure an available model in %@, then check again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在 %@ 中确认账号套餐与额度，或配置可用模型后重新检查。"
+          }
+        }
+      }
+    },
     "Check Wi-Fi or cellular settings": {
       "localizations": {
         "zh-Hans": {
@@ -11080,6 +11090,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "这里没有找到 Agent 提供方。"
+          }
+        }
+      }
+    },
+    "No available models for this account": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前账号下没有可用模型"
           }
         }
       }

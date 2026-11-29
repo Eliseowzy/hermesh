@@ -121,6 +121,7 @@ func TestAntigravityNotSignedIn(t *testing.T) {
 
 func TestSessionModelAndEffort(t *testing.T) {
 	t.Setenv("FAKE_ACP_STATE", t.TempDir())
+	t.Setenv("FAKE_ACP_OPTIONS", "")
 	t.Setenv("FAKE_ACP_CONFIG", "1")
 	t.Setenv("FAKE_ACP_MODELS", "small,large")
 	t.Setenv("FAKE_ACP_EFFORTS", "small=low,high;large=low,high,xhigh")
@@ -251,6 +252,7 @@ func TestOptionsOf(t *testing.T) {
 		{`{"configOptions":[{"id":"other","type":"boolean","currentValue":true},{"id":"llm","category":"model","type":"select","currentValue":"x","options":[{"group":"g","options":[{"value":"x","name":"X"},{"value":"x"},{"value":"y"}]}]},{"id":"t","category":"thought_level","type":"select","currentValue":"low","options":[{"value":"low"},{"value":"max"}]}]}`,
 			"x(X)low/max y()", "x low", true},
 		{`{"models":{"availableModels":[{"modelId":"m","name":"M"}],"currentModelId":"m"}}`, "m(M)", "m ", true},
+		{`{"models":{"availableModels":[],"currentModelId":""}}`, "", " ", true},
 	} {
 		models, own, ok := optionsOf(json.RawMessage(tc.data)).list()
 		if ok != tc.ok || modelsText(models) != tc.models || own.Model+" "+own.Effort != tc.own {
@@ -259,5 +261,48 @@ func TestOptionsOf(t *testing.T) {
 	}
 	if strings.Contains(modelContext(fakeBin, []string{"GEMINI_HOME=/private/path"}), "/private/path") {
 		t.Fatal("context exposes configuration path")
+	}
+}
+
+func TestEmptyModelCatalogNotCached(t *testing.T) {
+	cfgFile := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(cfgFile, []byte(`[{"id":"model","category":"model","type":"select","currentValue":"auto","options":[]}]`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FAKE_ACP_STATE", t.TempDir())
+	t.Setenv("FAKE_ACP_OPTIONS", "")
+	t.Setenv("FAKE_ACP_CONFIG", "1")
+	t.Setenv("FAKE_ACP_CLOSE", "1")
+	t.Setenv("FAKE_ACP_CONFIG_FILE", cfgFile)
+	log := filepath.Join(t.TempDir(), "methods")
+	t.Setenv("FAKE_ACP_LOG", log)
+	p := &Provider{Agent: Agent{Name: "qoder", Command: "fakeacp"}, Binary: fakeBin}
+
+	// First check sees an empty catalog (e.g. account with no enabled models):
+	// state is known with 0 models, and session/close still runs.
+	i := p.Discover(context.Background())
+	if !i.Available || !i.LoggedIn || i.ModelsState != runtime.ModelsKnown || len(i.Models) != 0 || i.AllModels {
+		t.Fatalf("empty discovery: %+v", i)
+	}
+	b, _ := os.ReadFile(log)
+	if got := strings.Join(strings.Fields(string(b)), " "); got != "initialize session/new session/close" {
+		t.Fatalf("methods %q, want initialize session/new session/close", got)
+	}
+
+	// Once models become available for the account, the next check must re-probe
+	// immediately instead of serving a 24-hour cached empty list.
+	if err := os.WriteFile(cfgFile, []byte(`[{"id":"model","category":"model","type":"select","currentValue":"auto","options":[{"value":"auto","name":"Auto"},{"value":"qwen3","name":"Qwen3"}]}]`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	recovered := p.Discover(context.Background())
+	if !recovered.Available || !recovered.LoggedIn || recovered.ModelsState != runtime.ModelsKnown ||
+		modelsText(recovered.Models) != "auto(Auto) qwen3(Qwen3)" || recovered.Own.Model != "auto" || !recovered.AllModels {
+		t.Fatalf("recovered discovery: %+v", recovered)
+	}
+
+	// A later empty config option must not wipe out already learned models.
+	p.learn(modelContext(fakeBin, os.Environ()), optionsOf(json.RawMessage(`{"configOptions":[{"id":"model","category":"model","type":"select","currentValue":"auto","options":[]}]}`)), false)
+	if l, fresh := p.models(modelContext(fakeBin, os.Environ())); !fresh || modelsText(l.models) != "auto(Auto) qwen3(Qwen3)" {
+		t.Fatalf("empty learn wiped cache: fresh=%v list=%+v", fresh, l)
 	}
 }

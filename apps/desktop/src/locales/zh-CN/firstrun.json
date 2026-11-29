@@ -179,7 +179,10 @@
     "defaultsHead": "默认模型",
     "defaultsNote": "Agent 在这里开任务、没指定模型时用这些；不改 {{agent}} 自己的配置。",
     "models": {
+      "emptyTitle": "当前账号下没有可用模型",
+      "empty": "请在 {{agent}} 中确认账号套餐与额度，或配置可用模型后重新检测。",
       "unsupported": "{{agent}} 不提供模型选择，会话用它自己的设置。",
+      "errorTitle": "暂时读不到可用模型",
       "error": "这次没读到 {{agent}} 提供的模型，下次检查会再试；会话仍用它自己的设置。"
     },
     "sameAs": "跟随 {{agent}}",

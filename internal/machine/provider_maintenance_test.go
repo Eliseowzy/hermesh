@@ -226,3 +226,34 @@ func TestResolveInstallPrefixAndNpmOwnership(t *testing.T) {
 		}
 	}
 }
+
+func TestNewerProviderVersion(t *testing.T) {
+	cases := []struct {
+		current, target string
+		want            bool
+	}{
+		{"1.1.99", "1.1.100", true},
+		{"0.171.0", "0.172.0", true},
+		{"1.1", "1.1.1", true},
+		{"1.1.99+build.1", "1.1.100+build.2", true},
+		{"1.1.100", "1.1.100", false},
+		{"1.1.101", "1.1.100", false},
+		{"1.2.0", "1.1.100", false},
+		{"1.1.100+build.1", "1.1.100+build.2", false},
+		{"1.9.9", "2.0.0", false},
+		{"2.0.0", "1.1.100", false},
+		{"1.1.99-beta.1", "1.1.100", false},
+		{"1.1.99", "1.1.100-rc.1", false},
+		{"01.1.99", "1.1.100", false},
+		{"v1.1.99", "1.1.100", false},
+		{"1.1.99+", "1.1.100", false},
+		{"1.1.99+a..b", "1.1.100", false},
+		{"", "1.1.100", false},
+		{"1.1.99", "", false},
+	}
+	for _, tc := range cases {
+		if got := newerProviderVersion(tc.current, tc.target); got != tc.want {
+			t.Errorf("newerProviderVersion(%q, %q) = %v, want %v", tc.current, tc.target, got, tc.want)
+		}
+	}
+}

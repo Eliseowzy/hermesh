@@ -31,6 +31,26 @@ struct SessionsHubView: View {
         return model.machines.first { $0.machineID == id }
     }
 
+    private enum SelectedMachineNoticeKind: Equatable {
+        case offline
+        case unresponsive
+    }
+
+    private var selectedMachineNotice: (machine: Machine, kind: SelectedMachineNoticeKind)? {
+        guard let m = selectedMachine,
+              !m.local,
+              model.networkKind != "offline",
+              model.watched,
+              model.status.relayConnected else { return nil }
+        if !m.online {
+            return (m, .offline)
+        }
+        if !m.unreachable.isEmpty || (m.hasTunnel && m.tunnel.phase == "unreachable") {
+            return (m, .unresponsive)
+        }
+        return nil
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             if isRoot || connectionBannerState != nil {
@@ -42,12 +62,10 @@ struct SessionsHubView: View {
                         .padding(.top, !isRoot && connectionBannerState == nil ? 8 : 0)
                         .plainRow()
                 }
-                if !model.unreachableMachines.isEmpty {
-                    UnreachableNotice()
-                        .padding(.vertical, 6)
-                        .plainRow()
-                } else if let m = selectedMachine, model.status.relayConnected, !m.online, !m.local {
-                    offlineMachineBanner(m)
+                if let notice = selectedMachineNotice {
+                    selectedMachineNoticeBanner(notice)
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 8)
                         .plainRow()
                 }
                 MenuSessions(machineFilter: selectedMachineID, metadataOverride: hubMetadata) { session in
@@ -300,19 +318,20 @@ struct SessionsHubView: View {
     private func machinePill(_ m: Machine) -> some View {
         let selected = selectedMachineID == m.machineID
         let st = pillState(for: m)
-        let isMuted: Bool = if case .offline = st { true } else { false }
+        let isOffline: Bool = if case .offline = st { true } else { false }
+        let isMuted = isOffline && !selected
         let isConnecting: Bool = if case .connecting = st { true } else { false }
         let statusTag: (text: String, color: Color)? = switch st {
         case .online(_, let running):
             running > 0 ? ("· \(running)", .secondary) : nil
         case .connecting(let reconnecting):
-            (String(localized: reconnecting ? "Reconnecting" : "Connecting…"), .orange)
+            ("· \(String(localized: reconnecting ? "Reconnecting" : "Connecting…"))", .orange)
         case .paused:
-            (String(localized: "Paused"), .orange)
+            ("· \(String(localized: "Paused"))", .orange)
         case .unreachable:
-            (String(localized: "Unreachable"), .red)
+            ("· \(String(localized: "Unreachable"))", .red)
         case .offline:
-            (String(localized: "Offline"), .secondary)
+            ("· \(String(localized: "Offline"))", .secondary)
         }
         let a11yState: String = switch st {
         case .online: String(localized: "Online")
@@ -321,6 +340,15 @@ struct SessionsHubView: View {
         case .unreachable: String(localized: "Unreachable")
         case .offline: String(localized: "Offline")
         }
+        let pillFill: Color = if selected {
+            Color(.secondarySystemFill)
+        } else if isOffline {
+            Color(.tertiarySystemFill).opacity(0.35)
+        } else {
+            .clear
+        }
+        let strokeColor: Color = selected ? Color.accentColor.opacity(0.55) : Color(.separator)
+        let strokeStyle = isOffline ? StrokeStyle(lineWidth: 1, dash: [3.5, 3.5]) : StrokeStyle(lineWidth: 1)
 
         return Button {
             withAnimation(.snappy) {
@@ -348,10 +376,11 @@ struct SessionsHubView: View {
             }
             .padding(.horizontal, 14)
             .frame(height: 36)
-            .background(selected ? Color(.secondarySystemFill) : Color.clear, in: .capsule)
+            .background(pillFill, in: .capsule)
             .overlay {
-                Capsule().strokeBorder(selected ? Color.accentColor.opacity(0.55) : Color(.separator), lineWidth: 1)
+                Capsule().strokeBorder(strokeColor, style: strokeStyle)
             }
+            .opacity(isMuted ? 0.72 : 1)
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)
@@ -372,10 +401,12 @@ struct SessionsHubView: View {
     @ViewBuilder private func pillIndicator(_ st: PillConnectionState) -> some View {
         switch st {
         case .online(let highLatency, _):
+            let color: Color = highLatency ? .orange : .green
             Circle()
-                .fill(highLatency ? Color.orange : Color.green)
+                .fill(color)
                 .frame(width: 7, height: 7)
                 .overlay { Circle().strokeBorder(Color(.systemBackground), lineWidth: 1.4) }
+                .shadow(color: color.opacity(0.45), radius: 2.5)
         case .connecting:
             PulsingMachineDot(color: .orange, paused: animPaused)
         case .paused:
@@ -396,30 +427,56 @@ struct SessionsHubView: View {
         }
     }
 
-    private func offlineMachineBanner(_ m: Machine) -> some View {
-        let seen = m.hasLastSeen ? agoText(m.lastSeen.date, now: model.now) : String(localized: "a long time ago")
+    private func selectedMachineNoticeBanner(_ notice: (machine: Machine, kind: SelectedMachineNoticeKind)) -> some View {
+        let m = notice.machine
+        let isOffline = notice.kind == .offline
+        let title = isOffline ? String(localized: "Offline") : String(localized: "Not responding")
+        let detail: String = if isOffline {
+            String(localized: "Last online \(m.hasLastSeen ? agoText(m.lastSeen.date, now: model.now) : String(localized: "a long time ago"))")
+        } else {
+            String(localized: "Retrying")
+        }
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         return Button {
             diagnosticsMachine = m
             diagnosticsPresented = true
         } label: {
             HStack(spacing: 10) {
-                Circle()
-                    .strokeBorder(Color.secondary, lineWidth: 1.5)
-                    .frame(width: 8, height: 8)
-                Text("\(m.machineName) · \(String(localized: "Last online \(seen)"))")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                Image(systemName: isOffline ? "wifi.slash" : "arrow.clockwise")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(isOffline ? Color.secondary : Color.orange)
+                    .frame(width: 24, height: 24)
+                    .background(isOffline ? Color(.tertiarySystemFill) : Color.orange.opacity(0.14), in: .circle)
+                HStack(spacing: 5) {
+                    Text(verbatim: title)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(.primary)
+                    Text(verbatim: "· \(detail)")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: 3) {
+                    Text("Diagnostics")
+                        .font(.caption2.weight(.medium))
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9, weight: .semibold))
+                }
+                .foregroundStyle(.secondary)
+                .padding(.leading, 8)
+                .padding(.trailing, 7)
+                .padding(.vertical, 4)
+                .background(Color(.tertiarySystemFill), in: .capsule)
             }
-            .padding(.horizontal, 26)
-            .padding(.vertical, 6)
-            .contentShape(.rect)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .glassEffect(.regular.interactive(), in: shape)
+            .contentShape(shape)
         }
         .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(Text("Opens connection diagnostics"))
         .accessibilityIdentifier("hub-machine-offline-banner")
     }
 }

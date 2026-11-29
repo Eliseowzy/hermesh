@@ -145,6 +145,14 @@ final class DemoService {
             appendItem("demo-running", runID: "r1", kind: .toolCall) { $0.toolName = "Read"; $0.filePath = "package.json"; $0.output = "{}" }
             appendItem("demo-running", runID: "r1", kind: .commandExecution) { $0.command = "npm test"; $0.status = "running" }
         }
+        if UserDefaults.standard.bool(forKey: "DemoOfflineMachine") {
+            if let idx = world.machines.firstIndex(where: { $0.machineID == "demo-linux" }) {
+                world.machines[idx].online = false
+                world.machines[idx].unreachable = "offline"
+                world.machines[idx].lastSeen = .init(date: .now.addingTimeInterval(-7200))
+                world.machines[idx].tunnel = .with { $0.phase = "offline" }
+            }
+        }
         if UserDefaults.standard.bool(forKey: "DemoMultiProject") {
             world.projects.append(.with {
                 $0.machineID = "demo-mac"; $0.projectID = "alpha"; $0.path = "/Demo/Projects/alpha"

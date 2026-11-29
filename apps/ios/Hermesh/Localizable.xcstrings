@@ -6194,6 +6194,16 @@
         }
       }
     },
+    "Diagnostics": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "诊断"
+          }
+        }
+      }
+    },
     "Did the work": {
       "localizations": {
         "zh-Hans": {
@@ -11720,6 +11730,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "还没有读到，用订阅账号登录后显示"
+          }
+        }
+      }
+    },
+    "Not responding": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂无响应"
           }
         }
       }

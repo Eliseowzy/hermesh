@@ -1,0 +1,1287 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hermesh · 任务页离线环境轻量化呈现</title>
+<style>
+:root {
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Monaco, monospace;
+  --spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+[data-theme="dark"] {
+  --page: #07080b;
+  --page-glow: radial-gradient(60% 45% at 50% 0%, rgba(76, 108, 255, 0.10) 0%, rgba(7, 8, 11, 0) 70%);
+  --page-fg: #f5f5f7;
+  --page-sub: #8e8e93;
+  --page-dim: #5c5c63;
+  --panel: #13141a;
+  --panel-bd: rgba(255, 255, 255, 0.08);
+
+  --phone: #000000;
+  --phone-ring: rgba(255, 255, 255, 0.14);
+  --phone-inner: rgba(255, 255, 255, 0.06);
+  --phone-shadow: 0 32px 80px rgba(0, 0, 0, 0.72), 0 8px 24px rgba(0, 0, 0, 0.45);
+
+  --fg: #f5f5f7;
+  --fg2: #8e8e93;
+  --fg3: #56565c;
+  --sep: rgba(255, 255, 255, 0.14);
+  --sep-soft: rgba(255, 255, 255, 0.09);
+  --sep-dash: rgba(255, 255, 255, 0.16);
+  --surface: rgba(255, 255, 255, 0.048);
+  --surface-hover: rgba(255, 255, 255, 0.075);
+  --surface-recessed: rgba(255, 255, 255, 0.026);
+  --glass-hi: inset 0 0.5px 0 rgba(255, 255, 255, 0.16);
+
+  --accent: #5e7bff;
+  --accent-soft: rgba(94, 123, 255, 0.15);
+  --accent-bd: rgba(94, 123, 255, 0.52);
+  --green: #32d74b;
+  --green-glow: 0 0 7px rgba(50, 215, 75, 0.52);
+  --amber: #ff9f0a;
+  --amber-soft: rgba(255, 159, 10, 0.13);
+  --blue-dot: #5472ff;
+
+  --ctl-bg: rgba(255, 255, 255, 0.055);
+  --ctl-on: rgba(255, 255, 255, 0.13);
+  --sheet-bg: #16171d;
+  --code-bg: rgba(255, 255, 255, 0.06);
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --page: #f2f3f7;
+  --page-glow: radial-gradient(60% 45% at 50% 0%, rgba(76, 108, 255, 0.07) 0%, rgba(242, 243, 247, 0) 70%);
+  --page-fg: #14151a;
+  --page-sub: #6c6c70;
+  --page-dim: #9a9aa0;
+  --panel: #ffffff;
+  --panel-bd: rgba(0, 0, 0, 0.075);
+
+  --phone: #ffffff;
+  --phone-ring: rgba(0, 0, 0, 0.09);
+  --phone-inner: rgba(0, 0, 0, 0.04);
+  --phone-shadow: 0 28px 70px rgba(15, 23, 42, 0.12), 0 6px 18px rgba(15, 23, 42, 0.06);
+
+  --fg: #14151a;
+  --fg2: #6e6e73;
+  --fg3: #a1a1a6;
+  --sep: rgba(0, 0, 0, 0.11);
+  --sep-soft: rgba(0, 0, 0, 0.065);
+  --sep-dash: rgba(0, 0, 0, 0.15);
+  --surface: rgba(0, 0, 0, 0.038);
+  --surface-hover: rgba(0, 0, 0, 0.062);
+  --surface-recessed: rgba(0, 0, 0, 0.022);
+  --glass-hi: inset 0 0.5px 0 rgba(255, 255, 255, 0.85);
+
+  --accent: #3d5bff;
+  --accent-soft: rgba(61, 91, 255, 0.09);
+  --accent-bd: rgba(61, 91, 255, 0.44);
+  --green: #28cd41;
+  --green-glow: 0 0 6px rgba(40, 205, 65, 0.36);
+  --amber: #d97706;
+  --amber-soft: rgba(217, 119, 6, 0.10);
+  --blue-dot: #3d5bff;
+
+  --ctl-bg: rgba(0, 0, 0, 0.045);
+  --ctl-on: #ffffff;
+  --sheet-bg: #ffffff;
+  --code-bg: rgba(0, 0, 0, 0.045);
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: var(--font);
+  background: var(--page-glow), var(--page);
+  color: var(--page-fg);
+  min-height: 100vh;
+  padding: 36px 20px 56px;
+  -webkit-font-smoothing: antialiased;
+}
+
+.wrap {
+  max-width: 860px;
+  margin: 0 auto;
+}
+
+/* Editorial Top Header */
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 22px;
+}
+
+.eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 6px;
+}
+
+.top h1 {
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+
+.top p {
+  font-size: 13.5px;
+  color: var(--page-sub);
+  margin-top: 6px;
+}
+
+/* Segmented Controls */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 28px;
+}
+
+.toolbar-left {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.seg {
+  display: inline-flex;
+  align-items: center;
+  background: var(--ctl-bg);
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid var(--panel-bd);
+}
+
+.seg button {
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--page-sub);
+  background: transparent;
+  border: 0;
+  padding: 5.5px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.18s var(--ease), color 0.18s var(--ease), box-shadow 0.18s var(--ease);
+}
+
+.seg button.on {
+  background: var(--ctl-on);
+  color: var(--page-fg);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+
+/* Comparison Grid */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 28px;
+  align-items: start;
+}
+
+@media (max-width: 780px) {
+  .grid { grid-template-columns: 1fr; justify-items: center; }
+}
+
+.col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.col-head {
+  width: 100%;
+  max-width: 378px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 0 6px;
+}
+
+.col-title {
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  letter-spacing: -0.01em;
+}
+
+.tag {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--ctl-bg);
+  color: var(--page-sub);
+}
+
+.tag.new {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.col-note {
+  font-size: 12px;
+  color: var(--page-sub);
+}
+
+/* iPhone Frame */
+.phone {
+  width: 100%;
+  max-width: 378px;
+  min-height: 644px;
+  background: var(--phone);
+  border-radius: 44px;
+  border: 1px solid var(--phone-ring);
+  box-shadow: var(--phone-shadow), inset 0 0 0 1px var(--phone-inner);
+  padding: 14px 0 24px;
+  overflow: hidden;
+  position: relative;
+  user-select: none;
+}
+
+/* Status Bar */
+.status-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 26px 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--fg);
+  opacity: 0.9;
+}
+
+.status-icons {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--fg);
+}
+
+.battery {
+  width: 21px;
+  height: 10.5px;
+  border: 1.2px solid currentColor;
+  border-radius: 3px;
+  padding: 1.5px;
+  position: relative;
+  opacity: 0.9;
+}
+.battery::after {
+  content: "";
+  position: absolute;
+  right: -3px;
+  top: 2.5px;
+  width: 1.5px;
+  height: 3.5px;
+  border-radius: 0 1px 1px 0;
+  background: currentColor;
+  opacity: 0.5;
+}
+.battery-fill {
+  height: 100%;
+  width: 78%;
+  background: currentColor;
+  border-radius: 1.2px;
+}
+
+/* Header */
+.phone-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 20px 14px 22px;
+}
+
+.phone-title {
+  font-size: 29px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: var(--fg);
+}
+
+.hdr-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.glass-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 0.5px solid var(--sep-soft);
+  background: var(--surface);
+  box-shadow: var(--glass-hi);
+  color: var(--fg);
+  display: grid;
+  place-items: center;
+}
+
+/* Environments Strip */
+.env-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 22px 8px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--fg2);
+}
+
+.env-plus {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  color: var(--fg2);
+  border-radius: 50%;
+}
+
+.pills-wrap {
+  position: relative;
+}
+
+.pills {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 22px 12px;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 18px, #000 calc(100% - 22px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 18px, #000 calc(100% - 22px), transparent 100%);
+}
+.pills::-webkit-scrollbar { display: none; }
+
+.pill {
+  flex: 0 0 auto;
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid var(--sep);
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  display: inline-flex;
+  align-items: center;
+  gap: 6.5px;
+  cursor: pointer;
+  transition:
+    background 0.22s var(--spring),
+    border-color 0.22s var(--spring),
+    color 0.22s var(--spring),
+    opacity 0.22s var(--spring),
+    transform 0.14s var(--ease);
+}
+
+.pill:active { transform: scale(0.96); }
+
+.pill.selected {
+  background: var(--surface-hover);
+  border-color: var(--accent-bd);
+  box-shadow: var(--glass-hi);
+}
+
+.pill .meta {
+  font-size: 12px;
+  color: var(--fg2);
+  font-weight: 450;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Before offline pill */
+.pill.before-off {
+  color: var(--fg2);
+  border-color: var(--sep-soft);
+}
+
+/* After refined offline / unreachable pills */
+.pill.dormant {
+  color: var(--fg2);
+  border: 1px dashed var(--sep-dash);
+  background: var(--surface-recessed);
+  opacity: 0.72;
+}
+
+.pill.dormant .meta {
+  color: var(--fg3);
+  font-size: 11.5px;
+}
+
+.pill.dormant:hover {
+  opacity: 0.88;
+}
+
+.pill.dormant.selected {
+  opacity: 1;
+  color: var(--fg);
+  border: 1px dashed var(--accent-bd);
+  background: var(--surface-hover);
+  box-shadow: var(--glass-hi);
+}
+
+.pill.dormant.selected .meta {
+  color: var(--fg2);
+}
+
+/* Unresponsive / retrying state pill */
+.pill.retrying {
+  border-color: rgba(255, 159, 10, 0.35);
+  background: var(--amber-soft);
+}
+.pill.retrying .meta {
+  color: var(--amber);
+  font-size: 11.5px;
+}
+
+/* Icon & Status Dot */
+.mac-ico {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 14px;
+}
+
+.dot {
+  position: absolute;
+  top: -2.5px;
+  left: -3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1.5px solid var(--phone);
+}
+
+.dot.online {
+  background: var(--green);
+  box-shadow: var(--green-glow);
+}
+
+.dot.offline {
+  background: var(--phone);
+  border: 1.5px solid var(--fg2);
+}
+
+.dot.amber {
+  background: var(--amber);
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.86); }
+}
+
+/* Heavy notice (Before) */
+.heavy-notice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 20px 14px;
+}
+
+.heavy-notice .t1 {
+  font-size: 13.5px;
+  line-height: 1.38;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.heavy-notice .t2 {
+  font-size: 12px;
+  color: var(--fg2);
+  margin-top: 2px;
+}
+
+.heavy-notice .chev {
+  margin-left: auto;
+  color: var(--fg3);
+  flex: none;
+}
+
+/* After: Contextual Whisper Card (smooth collapse/expand) */
+.context-slot {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transform: translateY(-4px);
+  transition:
+    grid-template-rows 0.28s var(--spring),
+    opacity 0.22s var(--ease),
+    transform 0.28s var(--spring);
+}
+
+.context-slot.show {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.context-slot > div {
+  overflow: hidden;
+}
+
+.context-pad {
+  padding: 0 20px 12px;
+}
+
+/* Style 1: Glass Whisper Card (recommended) */
+.whisper-card {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 14px;
+  border: 0.5px solid var(--sep-soft);
+  background: var(--surface);
+  box-shadow: var(--glass-hi);
+  color: var(--fg2);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.16s var(--ease), border-color 0.16s var(--ease), transform 0.14s var(--ease);
+}
+
+.whisper-card:hover {
+  background: var(--surface-hover);
+  border-color: var(--sep);
+}
+
+.whisper-card:active {
+  transform: scale(0.988);
+}
+
+.whisper-ico {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--surface-hover);
+  color: var(--fg2);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.whisper-ico.amber {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.whisper-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.whisper-text strong {
+  color: var(--fg);
+  font-weight: 550;
+}
+
+.whisper-text .sub {
+  color: var(--fg2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.whisper-action {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--fg2);
+  padding: 3px 7px 3px 8px;
+  border-radius: 999px;
+  background: var(--surface);
+}
+
+/* Style 2: Minimal Hairline Strip */
+.whisper-strip {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--fg2);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.16s var(--ease);
+}
+
+.whisper-strip:hover { color: var(--fg); }
+
+.whisper-strip .ring {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1.5px solid var(--fg2);
+  flex: none;
+}
+
+.whisper-strip .ring.amber {
+  border-color: var(--amber);
+  background: var(--amber);
+}
+
+.whisper-strip .chev {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11.5px;
+  color: var(--fg3);
+}
+
+/* Task List */
+.list {
+  padding-top: 2px;
+}
+
+.sec-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 10px 22px 5px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--fg2);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9.5px 22px;
+  transition: opacity 0.2s var(--ease);
+}
+
+.row.cached {
+  opacity: 0.56;
+}
+
+.agent-ico {
+  width: 24px;
+  height: 24px;
+  border-radius: 6.5px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  position: relative;
+}
+
+.agent-ico.ag {
+  background: linear-gradient(145deg, #ffffff 0%, #eef2ff 100%);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+}
+
+.agent-ico.gpt {
+  background: rgba(255, 255, 255, 0.10);
+  color: var(--fg);
+}
+
+[data-theme="light"] .agent-ico.ag {
+  border: 0.5px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+[data-theme="light"] .agent-ico.gpt {
+  background: rgba(0, 0, 0, 0.065);
+}
+
+.row-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.row-title {
+  font-size: 15px;
+  font-weight: 450;
+  letter-spacing: -0.01em;
+  color: var(--fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.row-sub {
+  font-size: 11.5px;
+  color: var(--fg3);
+  margin-top: 1.5px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.unread {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--blue-dot);
+  box-shadow: 0 0 6px rgba(84, 114, 255, 0.55);
+  flex: none;
+}
+
+.git-ico {
+  color: var(--fg3);
+  flex: none;
+}
+
+/* Interactive Diagnostics Sheet */
+.sheet-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.54);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  display: flex;
+  align-items: flex-end;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s var(--ease);
+}
+
+.sheet-backdrop.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.sheet {
+  width: 100%;
+  background: var(--sheet-bg);
+  border-top: 0.5px solid var(--sep-soft);
+  border-radius: 26px 26px 0 0;
+  padding: 10px 20px 24px;
+  transform: translateY(24px);
+  transition: transform 0.28s var(--spring);
+}
+
+.sheet-backdrop.open .sheet { transform: translateY(0); }
+
+.grabber {
+  width: 34px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--sep);
+  margin: 0 auto 14px;
+}
+
+.sheet-hero {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.sheet-badge {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--surface-hover);
+  color: var(--fg2);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.sheet-badge.amber {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.sheet h3 {
+  font-size: 15.5px;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.sheet .meta-line {
+  font-size: 12.5px;
+  color: var(--fg2);
+  margin-top: 2px;
+}
+
+.sheet-desc {
+  font-size: 12.5px;
+  color: var(--fg2);
+  line-height: 1.5;
+  margin-bottom: 12px;
+}
+
+.cmd-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 12px;
+  border-radius: 11px;
+  background: var(--code-bg);
+  border: 0.5px solid var(--sep-soft);
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--fg);
+  margin-bottom: 14px;
+}
+
+.cmd-box span.copy {
+  font-family: var(--font);
+  font-size: 11.5px;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.sheet-close {
+  width: 100%;
+  height: 40px;
+  border-radius: 12px;
+  border: 0.5px solid var(--sep-soft);
+  background: var(--surface-hover);
+  color: var(--fg);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+/* Bottom Footer Note */
+.foot {
+  margin-top: 26px;
+  padding: 14px 18px;
+  border-radius: 16px;
+  background: var(--panel);
+  border: 1px solid var(--panel-bd);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 720px) {
+  .foot { grid-template-columns: 1fr; }
+}
+
+.foot h4 {
+  font-size: 12.5px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.foot p {
+  font-size: 12px;
+  color: var(--page-sub);
+  line-height: 1.5;
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <div class="eyebrow">Sessions Hub · Offline Design</div>
+      <h1>把「离线」还给胶囊，只在点选时轻声提示</h1>
+      <p>默认浏览「全部」或在线环境时零干扰；点击 <strong>yi-mac-mini</strong> 胶囊查看上下文轻提示与诊断抽屉</p>
+    </div>
+    <div class="seg" id="theme-seg">
+      <button data-theme="dark" class="on">深色</button>
+      <button data-theme="light">浅色</button>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <div class="toolbar-left">
+      <div class="seg" id="hint-style-seg">
+        <button data-hint="card" class="on">轻提示：玻璃胶囊条</button>
+        <button data-hint="strip">轻提示：极简文字行</button>
+      </div>
+      <div class="seg" id="env-state-seg">
+        <button data-env="offline" class="on">状态：已离线</button>
+        <button data-env="retrying">状态：无响应/重试中</button>
+      </div>
+    </div>
+    <div class="seg" id="quick-pick-seg">
+      <button data-quick="" class="on">全部</button>
+      <button data-quick="homebook">yee-homebook</button>
+      <button data-quick="macmini">yi-mac-mini</button>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="col">
+      <div class="col-head">
+        <div class="col-title">现状 <span class="tag">Before</span></div>
+        <span class="col-note">任意环境离线都常驻两行重横幅</span>
+      </div>
+      <div class="phone" id="phone-before"></div>
+    </div>
+
+    <div class="col">
+      <div class="col-head">
+        <div class="col-title">优化方案 <span class="tag new">After</span></div>
+        <span class="col-note" id="after-note">顶部零横幅，离线胶囊自然退后</span>
+      </div>
+      <div class="phone" id="phone-after"></div>
+    </div>
+  </div>
+
+  <div class="foot">
+    <div>
+      <h4>1. 胶囊自身表达状态</h4>
+      <p>在线胶囊为实线 + 柔光绿点 + 运行数；离线胶囊退为虚线轮廓 + 弱化文字 + 空心圆点 + 「· 离线」，即便被右边缘渐隐截断也能一眼区分。</p>
+    </div>
+    <div>
+      <h4>2. 默认视野零打扰</h4>
+      <p>看「全部」或在线环境时，不再把离线机器的警告塞在置顶任务上方，首屏多出两行有效任务空间。</p>
+    </div>
+    <div>
+      <h4>3. 按需展开上下文轻提示</h4>
+      <p>只有主动点选离线（或无响应）胶囊时，才在胶囊下方平滑展开一行轻提示，点击可进连接诊断或查看重连命令。</p>
+    </div>
+  </div>
+</div>
+
+<script>
+const SESSIONS = [
+  { group: "置顶", title: "稳定版发布", machine: "homebook", agent: "ag", meta: "Antigravity · hermesh" },
+  { group: "置顶", title: "Her 环境胶囊快捷切换", machine: "homebook", agent: "ag", meta: "Antigravity · hermesh" },
+  { group: "置顶", title: "优化 Her 能力", machine: "homebook", agent: "ag", meta: "Antigravity · hermesh" },
+  { group: "进行中", title: "手机大屏会话详情卡死与终端按钮迁移", machine: "homebook", agent: "ag", meta: "Antigravity · hermesh" },
+  { group: "进行中", title: "手机端删除会话超时误报", machine: "homebook", agent: "ag", meta: "Antigravity · hermesh" },
+  { group: "已结束", title: "agent 失败转移", machine: "homebook", agent: "gpt", unread: true, meta: "Codex · hermesh" },
+  { group: "已结束", title: "输入插队交互优化", machine: "homebook", agent: "gpt", git: true, meta: "Codex · hermesh" },
+  { group: "已结束", title: "桌面侧边栏与手机端会话列表优化", machine: "homebook", agent: "ag", git: true, meta: "Antigravity · hermesh" },
+  { group: "已结束", title: "Mac mini 夜间构建脚本整理", machine: "macmini", agent: "gpt", cached: true, meta: "Codex · 上次同步 2 小时前" },
+  { group: "已结束", title: "本地索引缓存清理", machine: "macmini", agent: "ag", cached: true, meta: "Antigravity · 上次同步 3 小时前" },
+];
+
+const state = {
+  selected: null,     // null | "homebook" | "macmini"
+  hintStyle: "card",  // "card" | "strip"
+  envState: "offline",// "offline" | "retrying"
+  diagOpen: false,
+  copied: false,
+};
+
+const SVG = {
+  wifi: `<svg width="13" height="10" viewBox="0 0 16 12" fill="currentColor"><path d="M8 9.6a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8Zm-3.1-2a4.6 4.6 0 0 1 6.2 0 .75.75 0 1 1-1.02 1.1 3.1 3.1 0 0 0-4.16 0A.75.75 0 1 1 4.9 7.6Zm-2.6-2.7a8.3 8.3 0 0 1 11.4 0 .75.75 0 0 1-1.03 1.09 6.8 6.8 0 0 0-9.34 0A.75.75 0 1 1 2.3 4.9ZM.2 2.2a11.4 11.4 0 0 1 15.6 0 .75.75 0 0 1-1.04 1.08 9.9 9.9 0 0 0-13.52 0A.75.75 0 1 1 .2 2.2Z"/></svg>`,
+  search: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.8"/><path d="m20 20-3.6-3.6"/></svg>`,
+  sort: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6v12m0 0-2.8-2.8M8 18l2.8-2.8M16 18V6m0 0-2.8 2.8M16 6l2.8 2.8"/></svg>`,
+  plus: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`,
+  mac: `<svg width="14.5" height="12.5" viewBox="0 0 24 20" fill="currentColor"><rect x="2" y="2" width="20" height="13" rx="2.4"/><path d="M8.5 18.2h7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`,
+  wifiOff: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2 22 22"/><path d="M8.5 16.5a5 5 0 0 1 7 0"/><path d="M5 12.86a10 10 0 0 1 5.17-2.69"/><path d="M19 12.86a10 10 0 0 0-2.01-1.52"/><path d="M2 8.82a15 15 0 0 1 4.18-2.64"/><path d="M22 8.82a15 15 0 0 0-11.29-3.76"/><circle cx="12" cy="20" r="1" fill="currentColor"/></svg>`,
+  retry: `<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>`,
+  chevR: `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>`,
+  chevD: `<svg width="10.5" height="10.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`,
+  git: `<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="6" cy="6" r="2.1"/><circle cx="18" cy="6" r="2.1"/><circle cx="6" cy="18" r="2.1"/><path d="M6 8.1v7.8M18 8.1c0 4-3 4.8-12 5.2"/></svg>`,
+  agMark: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M12 3.5 4.8 20h3.6l1.7-4.1h3.8L15.6 20h3.6L12 3.5Zm-.9 9.5 1.9-4.7 1.9 4.7h-3.8Z" fill="#3a60f5"/></svg>`,
+  gptMark: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="7.5"/><path d="M12 4.5v15M5.5 8.2l13 7.6M18.5 8.2l-13 7.6" opacity=".75"/></svg>`,
+};
+
+function getMachines() {
+  const isRetrying = state.envState === "retrying";
+  return [
+    { id: "homebook", name: "yee-homebook", status: "online", running: 4 },
+    {
+      id: "macmini",
+      name: "yi-mac-mini",
+      status: isRetrying ? "retrying" : "offline",
+      lastOnline: "2 小时前",
+    },
+  ];
+}
+
+function renderPhone(kind) {
+  const isAfter = kind === "after";
+  const machines = getMachines();
+  const selM = machines.find(m => m.id === state.selected) || null;
+  const macMini = machines[1];
+  const isRetrying = macMini.status === "retrying";
+
+  const pillsHtml = `
+    <button class="pill ${state.selected === null ? "selected" : ""}" data-pick="">全部</button>
+    ${machines.map(m => {
+      const sel = state.selected === m.id ? "selected" : "";
+      let cls = "";
+      let dotCls = "online";
+      let meta = m.running ? `<span class="meta">· ${m.running}</span>` : "";
+
+      if (m.status === "offline") {
+        cls = isAfter ? "dormant" : "before-off";
+        dotCls = "offline";
+        meta = `<span class="meta">${isAfter ? "· 离线" : "离线"}</span>`;
+      } else if (m.status === "retrying") {
+        cls = isAfter ? "retrying" : "";
+        dotCls = "amber";
+        meta = `<span class="meta">· 重试中</span>`;
+      }
+
+      return `
+        <button class="pill ${sel} ${cls}" data-pick="${m.id}">
+          <span class="mac-ico">
+            ${SVG.mac}
+            <span class="dot ${dotCls}"></span>
+          </span>
+          <span>${m.name}</span>
+          ${meta}
+        </button>`;
+    }).join("")}
+  `;
+
+  let noticeHtml = "";
+  if (!isAfter) {
+    noticeHtml = `
+      <div class="heavy-notice">
+        <span style="color:var(--fg2);flex:none">${SVG.wifiOff}</span>
+        <div>
+          <div class="t1">${macMini.name} ${isRetrying ? "暂无响应，该环境里的任务可能未完全显示" : "当前离线，该环境里的任务暂时无法显示"}</div>
+          <div class="t2">${isRetrying ? "正在重试连接" : `${macMini.lastOnline}还在线 · 连上后会自动补上`}</div>
+        </div>
+        <span class="chev">${SVG.chevR}</span>
+      </div>`;
+  } else {
+    const showHint = selM && selM.status !== "online";
+    const inner = state.hintStyle === "card"
+      ? `
+        <button class="whisper-card" data-diag="1">
+          <span class="whisper-ico ${isRetrying ? "amber" : ""}">${isRetrying ? SVG.retry : SVG.wifiOff}</span>
+          <span class="whisper-text">
+            <strong>${isRetrying ? "暂无响应" : "已离线"}</strong>
+            <span class="sub">· ${isRetrying ? "正在重试连接" : `${macMini.lastOnline}在线`}</span>
+          </span>
+          <span class="whisper-action">诊断 ${SVG.chevR}</span>
+        </button>`
+      : `
+        <button class="whisper-strip" data-diag="1">
+          <span class="ring ${isRetrying ? "amber" : ""}"></span>
+          <span>${isRetrying ? "暂无响应 · 正在重试连接" : `${macMini.lastOnline}还在线 · 展示上次同步记录`}</span>
+          <span class="chev">诊断 ${SVG.chevR}</span>
+        </button>`;
+
+    noticeHtml = `
+      <div class="context-slot ${showHint ? "show" : ""}">
+        <div><div class="context-pad">${inner}</div></div>
+      </div>`;
+  }
+
+  const visible = SESSIONS.filter(s => !state.selected || s.machine === state.selected);
+  const groups = ["置顶", "进行中", "已结束"];
+  let listHtml = "";
+  for (const g of groups) {
+    const items = visible.filter(s => s.group === g);
+    if (!items.length) continue;
+    listHtml += `<div class="sec-head"><span>${g}</span>${SVG.chevD}</div>`;
+    for (const s of items) {
+      const mark = s.unread
+        ? `<span class="unread"></span>`
+        : (s.git ? `<span class="git-ico">${SVG.git}</span>` : "");
+      const showSub = s.cached && state.selected === "macmini" && isAfter;
+      listHtml += `
+        <div class="row ${s.cached ? "cached" : ""}">
+          <span class="agent-ico ${s.agent}">${s.agent === "ag" ? SVG.agMark : SVG.gptMark}</span>
+          <div class="row-main">
+            <div class="row-title">${s.title}</div>
+            ${showSub ? `<div class="row-sub">${s.meta}</div>` : ""}
+          </div>
+          ${mark}
+        </div>`;
+    }
+  }
+
+  const sheetHtml = isAfter ? `
+    <div class="sheet-backdrop ${state.diagOpen ? "open" : ""}" data-close-diag="1">
+      <div class="sheet" onclick="event.stopPropagation()">
+        <div class="grabber"></div>
+        <div class="sheet-hero">
+          <div class="sheet-badge ${isRetrying ? "amber" : ""}">${isRetrying ? SVG.retry : SVG.wifiOff}</div>
+          <div>
+            <h3>${macMini.name} ${isRetrying ? "暂无响应" : "已离线"}</h3>
+            <div class="meta-line">${isRetrying ? "中继在线，端到端隧道正在重连" : `上次在线：${macMini.lastOnline}`}</div>
+          </div>
+        </div>
+        <div class="sheet-desc">
+          ${isRetrying
+            ? "环境在线但暂时未回应状态请求，通常在网络切换或休眠唤醒后几秒内自动恢复。"
+            : "当前显示的是上次同步的记录。确认这台电脑已开机联网后，可在终端检查服务状态："}
+        </div>
+        ${!isRetrying ? `
+          <div class="cmd-box">
+            <span>hermeshd status</span>
+            <span class="copy" data-copy="1">${state.copied ? "已复制" : "复制"}</span>
+          </div>` : ""}
+        <button class="sheet-close" data-close-diag="1">完成</button>
+      </div>
+    </div>` : "";
+
+  return `
+    <div class="status-bar">
+      <span>14:48</span>
+      <div class="status-icons">
+        ${SVG.wifi}
+        <span class="battery"><span class="battery-fill"></span></span>
+      </div>
+    </div>
+    <div class="phone-header">
+      <div class="phone-title">任务</div>
+      <div class="hdr-actions">
+        <span class="glass-btn">${SVG.search}</span>
+        <span class="glass-btn">${SVG.sort}</span>
+      </div>
+    </div>
+    <div class="env-head">
+      <span>环境</span>
+      <span class="env-plus">${SVG.plus}</span>
+    </div>
+    <div class="pills-wrap">
+      <div class="pills">${pillsHtml}</div>
+    </div>
+    ${noticeHtml}
+    <div class="list">${listHtml}</div>
+    ${sheetHtml}
+  `;
+}
+
+function syncQuickPick() {
+  document.querySelectorAll("#quick-pick-seg button").forEach(b => {
+    const val = b.dataset.quick || null;
+    b.classList.toggle("on", val === state.selected);
+  });
+}
+
+let prevShowHint = false;
+let prevDiagOpen = false;
+
+function render() {
+  const selM = getMachines().find(m => m.id === state.selected) || null;
+  const showHint = !!(selM && selM.status !== "online");
+  const hintOpening = showHint && !prevShowHint;
+  const diagOpening = state.diagOpen && !prevDiagOpen;
+
+  document.getElementById("phone-before").innerHTML = renderPhone("before");
+  const afterEl = document.getElementById("phone-after");
+  afterEl.innerHTML = renderPhone("after");
+
+  if (hintOpening) {
+    const slot = afterEl.querySelector(".context-slot");
+    if (slot) {
+      slot.classList.remove("show");
+      requestAnimationFrame(() => requestAnimationFrame(() => slot.classList.add("show")));
+    }
+  }
+  if (diagOpening) {
+    const bd = afterEl.querySelector(".sheet-backdrop");
+    if (bd) {
+      bd.classList.remove("open");
+      requestAnimationFrame(() => requestAnimationFrame(() => bd.classList.add("open")));
+    }
+  }
+
+  prevShowHint = showHint;
+  prevDiagOpen = state.diagOpen;
+  syncQuickPick();
+
+  const note = document.getElementById("after-note");
+  if (state.selected === "macmini") {
+    note.textContent = state.hintStyle === "card"
+      ? "点选后平滑展开轻量玻璃提示条"
+      : "点选后平滑展开极简单行提示";
+  } else {
+    note.textContent = "顶部零横幅，离线胶囊自然退后";
+  }
+}
+
+document.addEventListener("click", e => {
+  const pick = e.target.closest("[data-pick]");
+  if (pick) {
+    const id = pick.dataset.pick || null;
+    state.selected = (state.selected === id && id !== null) ? null : id;
+    state.diagOpen = false;
+    render();
+    return;
+  }
+  const quick = e.target.closest("[data-quick]");
+  if (quick) {
+    state.selected = quick.dataset.quick || null;
+    state.diagOpen = false;
+    render();
+    return;
+  }
+  if (e.target.closest("[data-diag]")) {
+    state.diagOpen = true;
+    state.copied = false;
+    render();
+    return;
+  }
+  if (e.target.closest("[data-copy]")) {
+    navigator.clipboard?.writeText("hermeshd status").catch(() => {});
+    state.copied = true;
+    render();
+    return;
+  }
+  if (e.target.closest("[data-close-diag]")) {
+    state.diagOpen = false;
+    render();
+    return;
+  }
+});
+
+document.getElementById("theme-seg").addEventListener("click", e => {
+  const btn = e.target.closest("button[data-theme]");
+  if (!btn) return;
+  document.documentElement.dataset.theme = btn.dataset.theme;
+  document.querySelectorAll("#theme-seg button").forEach(b => b.classList.toggle("on", b === btn));
+});
+
+document.getElementById("hint-style-seg").addEventListener("click", e => {
+  const btn = e.target.closest("button[data-hint]");
+  if (!btn) return;
+  state.hintStyle = btn.dataset.hint;
+  document.querySelectorAll("#hint-style-seg button").forEach(b => b.classList.toggle("on", b === btn));
+  render();
+});
+
+document.getElementById("env-state-seg").addEventListener("click", e => {
+  const btn = e.target.closest("button[data-env]");
+  if (!btn) return;
+  state.envState = btn.dataset.env;
+  document.querySelectorAll("#env-state-seg button").forEach(b => b.classList.toggle("on", b === btn));
+  render();
+});
+
+render();
+</script>
+</body>
+</html>

@@ -425,6 +425,53 @@ final class SidebarUITests: XCTestCase {
         XCTAssertTrue(reconnect.waitForExistence(timeout: 5), "Reconnect Now available in ConnectionDiagnosticsSheet")
     }
 
+    /// Verifies that an offline environment in `SessionsHubView` stays quiet on All / online filters (expressed only
+    /// via the offline environment capsule) and reveals the contextual glass notice banner only when selected.
+    func testDuoSessionsHubOfflineCapsuleAndContextualNotice() {
+        launchDemo(["-HermeshTestDuoTabs", "YES", "-DemoOfflineMachine", "YES"])
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 10))
+        tabBar.buttons["sessions-place"].tap()
+
+        let hub = app.descendants(matching: .any)["sessions-hub"].firstMatch
+        XCTAssertTrue(hub.waitForExistence(timeout: 10), "SessionsHubView opened")
+
+        let linuxPill = app.buttons["hub-env-Linux Studio"]
+        let macPill = app.buttons["hub-env-Mac mini"]
+        let allPill = app.buttons["hub-env-all"]
+        XCTAssertTrue(linuxPill.waitForExistence(timeout: 5), "offline environment pill shown")
+        XCTAssertTrue(macPill.exists, "online environment pill shown")
+        XCTAssertEqual(linuxPill.value as? String, "Offline", "offline pill reports Offline state")
+        XCTAssertEqual(macPill.value as? String, "Online", "online pill reports Online state")
+
+        let heavyBanner = app.descendants(matching: .any)["unreachable"].firstMatch
+        let contextualBanner = app.buttons["hub-machine-offline-banner"]
+        XCTAssertFalse(heavyBanner.exists, "heavy UnreachableNotice must not appear on All filter")
+        XCTAssertFalse(contextualBanner.exists, "contextual offline banner stays hidden on All filter")
+
+        // Selecting an online environment keeps the top clean.
+        macPill.tap()
+        XCTAssertFalse(heavyBanner.exists, "heavy UnreachableNotice must not appear on online environment filter")
+        XCTAssertFalse(contextualBanner.exists, "contextual offline banner stays hidden on online environment filter")
+
+        // Selecting the offline environment reveals the contextual glass notice banner.
+        linuxPill.tap()
+        XCTAssertTrue(contextualBanner.waitForExistence(timeout: 5), "contextual offline banner appears when offline pill is selected")
+        XCTAssertFalse(heavyBanner.exists, "heavy UnreachableNotice remains absent")
+
+        // Tapping the contextual banner opens Connection Diagnostics for that offline environment.
+        contextualBanner.tap()
+        XCTAssertTrue(app.navigationBars["Connection Diagnostics"].waitForExistence(timeout: 5),
+                      "tapping contextual offline banner opens Connection Diagnostics")
+        let done = app.buttons["Done"].firstMatch
+        if done.waitForExistence(timeout: 3) { done.tap() } else { app.swipeDown() }
+
+        // Returning to All hides the contextual banner again.
+        XCTAssertTrue(allPill.waitForExistence(timeout: 5))
+        allPill.tap()
+        XCTAssertTrue(contextualBanner.waitForNonExistence(timeout: 5), "contextual offline banner hides when returning to All")
+    }
+
     func testOverviewHidesTaskSpinnerAndKeepsConnectionNotice() {
         launchDemo(["-DemoSidebarActivity", "YES"])
         openDrawer()

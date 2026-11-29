@@ -57,7 +57,7 @@
   --btn:#ffffff;--btn-sh:inset 0 1px 0 rgba(255,255,255,.8),0 0 0 .5px rgba(32,33,39,.12),0 1px 2px rgba(32,33,39,.05);
   --seg-on:#ffffff;--field:#ffffff;--field-bd:rgba(32,33,39,.14);
   --menu:rgba(250,250,251,.80);--menu-solid:#fafafb;--menu-bd:rgba(32,33,39,.09);
-  --bub:#e7ebf2;--bub-fg:var(--l1);--bot-reply:#fcfcfd;--bot-user:#e7edf7;--msg:var(--l1);
+  --bub:linear-gradient(160deg,#dbe6f8,#d8e1f5);--bub-fg:#1b2334;--bot-reply:#ffffff;--bot-user:linear-gradient(145deg,#3966d0,#485ac4);--bot-user-fg:#fcfdff;--msg:var(--l1);
   --glass:rgba(255,255,255,.72);--glass-sh:inset 0 1px 0 rgba(255,255,255,.8),0 0 0 .5px rgba(32,33,39,.09),0 8px 24px -8px rgba(32,33,39,.10);
   --bar-tint:rgba(244,245,247,.72);
   --cmp-hi:rgba(255,255,255,.8);--cmp-lift:0 0 0 1px rgba(32,33,39,.10),0 6px 18px -8px rgba(32,33,39,.10);--cmp-lift-f:0 0 0 1px rgba(47,111,214,.32),0 6px 18px -8px rgba(32,33,39,.14);
@@ -112,7 +112,7 @@ html[data-light-style="soft"] :is(.srename,.crename){background:var(--field)}}
   --btn:#24252a;--btn-sh:inset 0 1px 0 rgba(255,255,255,.08),0 0 0 .5px rgba(255,255,255,.08);
   --seg-on:#24252a;--field:#111115;--field-bd:rgba(255,255,255,.13);
   --menu:rgba(19,19,23,.94);--menu-solid:#131317;--menu-bd:rgba(255,255,255,.085);
-  --bub:#1f1f24;--bub-fg:var(--l1);--bot-reply:var(--win2);--bot-user:#1f1f24;--msg:#fafafa;
+  --bub:linear-gradient(160deg,#172038,#141a2e);--bub-fg:#f0f3fc;--bot-reply:#121318;--bot-user:linear-gradient(145deg,#283b96,#323186);--bot-user-fg:#f5f7ff;--msg:#fafafa;
   --glass:rgba(19,19,23,.92);--glass-sh:inset 0 1px 0 rgba(255,255,255,.085),0 0 0 .5px rgba(255,255,255,.085),0 20px 44px -12px rgba(0,0,0,.375);
   --bar-tint:rgba(7,7,9,.78);
   --cmp-hi:rgba(255,255,255,.035);--cmp-lift:0 0 0 1px rgba(255,255,255,.09),0 8px 24px -8px rgba(0,0,0,.32);--cmp-lift-f:0 0 0 1px rgba(255,255,255,.16),0 8px 24px -8px rgba(0,0,0,.36);
@@ -511,10 +511,12 @@ html.blurred .ctitle h2,html.blurred .set-top h1,html.blurred .update-title{colo
 .arow .at span{font-size:12px;color:var(--l2);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .work{padding:4px 0}
 .ok{color:var(--green)}.warn{color:var(--orange)}
-/* session detail & conversation reading surface (finxwork typography & palette) */
+/* session detail & conversation reading surface (per-theme Nebula Indigo bubble palette) */
 .dwrap,.her,.pf-src{
-  --bub:#e7ebf2;--bub-fg:#202127;
-  --bot-reply:#f4f5f7;--bot-user:#e7edf7;
+  --bub:linear-gradient(160deg,#e7edff,#e4e8ff);--bub-fg:#182038;--bub-sh:inset 0 1px 0 rgba(255,255,255,.78),inset 0 0 0 .5px rgba(67,94,247,.18);
+  --bot-reply:#f3f4f8;--bot-reply-sh:inset 0 0 0 .5px rgba(24,28,48,.075);
+  --bot-user:linear-gradient(145deg,#435ef7,#574df2);--bot-user-fg:#ffffff;--bot-user-sh:inset 0 .5px 0 rgba(255,255,255,.30),0 1px 2.5px rgba(58,72,224,.20);
+  --bot-rq-bg:rgba(255,255,255,.16);--bot-rq-hover:rgba(255,255,255,.24);--bot-rq-bar:rgba(255,255,255,.92);--bot-rq-who:#ffffff;--bot-rq-txt:rgba(255,255,255,.84);
 }
 :is(.dwrap .cscroll,.md-dialog,.pf-src,.rtn-prompt.md,.bproc,.mem-doc){
   --accent:#2f6fd6;--accent-fg:#285fb8;--accent-t:var(--accent-fg);--accent-bg:rgba(47,111,214,.09);
@@ -532,13 +534,20 @@ html.blurred .ctitle h2,html.blurred .set-top h1,html.blurred .update-title{colo
   font-size:14px;line-height:20px;color:var(--l1);
 }
 @media (prefers-color-scheme:light){
-  :root[data-light-style="soft"] :is(.dwrap,.her,.pf-src){--bot-reply:#fcfcfd}
+  :root[data-light-style="soft"] :is(.dwrap,.her,.pf-src){
+    --bub:linear-gradient(160deg,#dbe6f8,#d8e1f5);--bub-fg:#1b2334;--bub-sh:inset 0 1px 0 rgba(255,255,255,.68),inset 0 0 0 .5px rgba(47,102,208,.20);
+    --bot-reply:#ffffff;--bot-reply-sh:inset 0 0 0 .5px rgba(32,33,39,.075),0 1px 2px rgba(32,33,39,.025);
+    --bot-user:linear-gradient(145deg,#3966d0,#485ac4);--bot-user-fg:#fcfdff;--bot-user-sh:inset 0 .5px 0 rgba(255,255,255,.25),0 1px 2px rgba(36,62,145,.16);
+    --bot-rq-bg:rgba(255,255,255,.15);--bot-rq-hover:rgba(255,255,255,.23);--bot-rq-bar:rgba(255,255,255,.90);--bot-rq-who:#ffffff;--bot-rq-txt:rgba(255,255,255,.84);
+  }
   :root[data-light-style="soft"] :is(.dwrap .cscroll,.md-dialog,.pf-src,.rtn-prompt.md,.bproc,.mem-doc){--win2:#ebedf2}
 }
 @media (prefers-color-scheme:dark){
   .dwrap,.her,.pf-src{
-    --bub:#303030;--bub-fg:#f0f0ed;
-    --bot-reply:var(--win2);--bot-user:#303030;
+    --bub:linear-gradient(160deg,#27304d,#242a43);--bub-fg:#eef1fa;--bub-sh:inset 0 .5px 0 rgba(255,255,255,.11),inset 0 0 0 .5px rgba(122,146,255,.22);
+    --bot-reply:#27282e;--bot-reply-sh:inset 0 0 0 .5px rgba(255,255,255,.085);
+    --bot-user:linear-gradient(145deg,#394fc4,#4642b3);--bot-user-fg:#f7f8ff;--bot-user-sh:inset 0 .5px 0 rgba(255,255,255,.20),inset 0 0 0 .5px rgba(140,156,255,.22),0 1px 3px rgba(0,0,0,.24);
+    --bot-rq-bg:rgba(10,12,32,.24);--bot-rq-hover:rgba(10,12,32,.34);--bot-rq-bar:rgba(255,255,255,.88);--bot-rq-who:#ffffff;--bot-rq-txt:rgba(244,246,255,.80);
   }
   :is(.dwrap .cscroll,.md-dialog,.pf-src,.rtn-prompt.md,.bproc,.mem-doc){
     --accent:#2f71e3;--accent-fg:#8ab4f8;--accent-t:var(--accent-fg);--accent-bg:rgba(47,113,227,.14);
@@ -555,7 +564,10 @@ html.blurred .ctitle h2,html.blurred .set-top h1,html.blurred .update-title{colo
     --md-fg:var(--msg);--md-muted:var(--l2);--md-link:var(--accent-fg);
   }
   :root[data-dark-style="black"] :is(.dwrap,.her,.pf-src){
-    --bub:#1f1f24;--bub-fg:#f5f5f7;--bot-user:#1f1f24;
+    --bub:linear-gradient(160deg,#172038,#141a2e);--bub-fg:#f0f3fc;--bub-sh:inset 0 .5px 0 rgba(255,255,255,.08),inset 0 0 0 .5px rgba(104,136,255,.22);
+    --bot-reply:#121318;--bot-reply-sh:inset 0 0 0 .5px rgba(255,255,255,.075);
+    --bot-user:linear-gradient(145deg,#283b96,#323186);--bot-user-fg:#f5f7ff;--bot-user-sh:inset 0 .5px 0 rgba(255,255,255,.16),inset 0 0 0 .5px rgba(128,148,255,.26);
+    --bot-rq-bg:rgba(5,7,20,.30);--bot-rq-hover:rgba(5,7,20,.42);--bot-rq-bar:#b0c2ff;--bot-rq-who:#e4ebff;--bot-rq-txt:rgba(240,244,255,.78);
   }
   :root[data-dark-style="black"] :is(.dwrap .cscroll,.md-dialog,.pf-src,.rtn-prompt.md,.bproc,.mem-doc){
     --l1:#f5f5f7;--l2:#bcbdc6;--l3:#87888f;--msg:#fafafa;
@@ -679,10 +691,10 @@ html.blurred .ctitle h2,html.blurred .set-top h1,html.blurred .update-title{colo
 .tdiv.earlier{display:flex;align-items:center;justify-content:center;height:16px}
 /* The one who started the session speaks in a quiet raised bubble on the right; the agent writes plain text across the page. */
 .um{position:relative;align-self:flex-end;max-width:80%;margin-top:var(--sp-1)}
-.um .bub{background:var(--bub);color:var(--bub-fg);border-radius:var(--r-xl);padding:9px 15px;font-size:var(--chat-size);line-height:1.625;white-space:pre-wrap;overflow-wrap:anywhere}
+.um .bub{background:var(--bub);color:var(--bub-fg);box-shadow:var(--bub-sh,none);border-radius:var(--r-xl);padding:9px 15px;font-size:var(--chat-size);line-height:1.625;white-space:pre-wrap;overflow-wrap:anywhere}
 /* Work another of the owner's agents sent in (Her, a granted one): a quiet bubble, its sender's face on the corner, ringed by the page. */
 .um.from{margin-top:calc(var(--sp-1) + 8px)}
-.um.from .bub{background:var(--fill2);color:var(--msg)}
+.um.from .bub{background:var(--fill2);color:var(--msg);box-shadow:none}
 /* Not in the conversation yet (on its way, or waiting for its machine): faded, as Her's are (her.css). */
 .um.waiting .bub{opacity:.72}
 .um-badge{position:absolute;left:-11px;top:-11px;z-index:1;padding:2px;border-radius:50%;background:var(--win);display:flex}

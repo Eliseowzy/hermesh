@@ -161,11 +161,31 @@ test("Her: the first run, a chat, a secure card, the console, a second environme
   await expect(modelsPage).not.toContainText("查看第三方 AI 共享授权");
   await modelsPage.getByRole("button", { name: "关闭" }).click();
   await expect(modelsPage).toBeHidden();
-  // The owner's bubble is a soft blue-tinted grey with graphite text; Her's reply sits on a soft cool surface.
-  await expect(log.locator(".um .bub").first()).toHaveCSS("background-color", "rgb(231, 237, 247)");
-  await expect(log.locator(".um .bub").first()).toHaveCSS("color", "rgb(32, 33, 39)");
-  await expect(log.locator(".bbub").first()).toHaveCSS("background-color", "rgb(244, 245, 247)");
-  await expect(log.locator(".bbub").first()).toHaveCSS("color", "rgb(32, 33, 39)");
+  // The owner's bubble uses the per-theme Nebula Indigo gradient with crisp light words; Her's reply sits on a clean neutral surface.
+  const ownerBubble = log.locator(".um .bub").first();
+  const replyBubble = log.locator(".bbub").first();
+  await expect(ownerBubble).toHaveCSS("background-image", "linear-gradient(145deg, rgb(67, 94, 247), rgb(87, 77, 242))");
+  await expect(ownerBubble).toHaveCSS("color", "rgb(255, 255, 255)");
+  await expect(replyBubble).toHaveCSS("background-color", "rgb(243, 244, 248)");
+  await expect(replyBubble).toHaveCSS("color", "rgb(32, 33, 39)");
+  await page.evaluate(() => { document.documentElement.dataset.lightStyle = "soft"; });
+  await expect(ownerBubble).toHaveCSS("background-image", "linear-gradient(145deg, rgb(57, 102, 208), rgb(72, 90, 196))");
+  await expect(ownerBubble).toHaveCSS("color", "rgb(252, 253, 255)");
+  await expect(replyBubble).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.evaluate(() => { document.documentElement.dataset.darkStyle = "dark"; });
+  await expect(ownerBubble).toHaveCSS("background-image", "linear-gradient(145deg, rgb(57, 79, 196), rgb(70, 66, 179))");
+  await expect(ownerBubble).toHaveCSS("color", "rgb(247, 248, 255)");
+  await expect(replyBubble).toHaveCSS("background-color", "rgb(39, 40, 46)");
+  await page.evaluate(() => { document.documentElement.dataset.darkStyle = "black"; });
+  await expect(ownerBubble).toHaveCSS("background-image", "linear-gradient(145deg, rgb(40, 59, 150), rgb(50, 49, 134))");
+  await expect(ownerBubble).toHaveCSS("color", "rgb(245, 247, 255)");
+  await expect(replyBubble).toHaveCSS("background-color", "rgb(18, 19, 24)");
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.evaluate(() => {
+    document.documentElement.dataset.lightStyle = "light";
+    document.documentElement.dataset.darkStyle = "dark";
+  });
   // Her's box is one line; Send is only an arrow, with no plate under it, until there is something to send.
   const sendButton = page.getByRole("button", { name: "发送 ↩" });
   expect((await page.locator(".her .cmp").boundingBox())!.height).toBeLessThan(50);

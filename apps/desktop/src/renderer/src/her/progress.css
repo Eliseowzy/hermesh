@@ -49,11 +49,12 @@ button.pf-well:hover{background:var(--fill2)}
 .pf-src-h>div{flex:1;min-width:0}
 .pf-src-h h2{margin:0;font-size:17px;font-weight:var(--font-weight-bold)}
 .pf-src-h span{font-size:12px;color:var(--l2)}
-.pf-me{align-self:flex-end;max-width:86%;margin:0;padding:9px 15px;border-radius:var(--r-xl);background:var(--bot-user);color:var(--bub-fg);font-size:var(--chat-size);line-height:1.625;white-space:pre-wrap;overflow-wrap:anywhere}
+.pf-me{align-self:flex-end;max-width:86%;margin:0;padding:9px 15px;border-radius:var(--r-xl);background:var(--bot-user);color:var(--bot-user-fg,var(--bub-fg));box-shadow:var(--bot-user-sh,none);font-size:var(--chat-size);line-height:1.625;white-space:pre-wrap;overflow-wrap:anywhere}
+.pf-me::selection,.pf-me *::selection{background:rgba(255,255,255,.28);color:#fff}
 .pf-her{display:flex;align-items:flex-end;gap:8px;max-width:90%}
 .pf-her-cat{width:24px;height:24px;flex:none;display:flex}
 .pf-her-cat>svg{width:100%;height:100%}
-.pf-her p{margin:0;padding:9px 15px;border-radius:var(--r-xl);background:var(--bot-reply);box-shadow:inset 0 0 0 .5px var(--sep);color:var(--msg);font-size:var(--chat-size);line-height:1.625;white-space:pre-wrap;overflow-wrap:anywhere}
+.pf-her p{margin:0;padding:9px 15px;border-radius:var(--r-xl);background:var(--bot-reply);box-shadow:var(--bot-reply-sh,inset 0 0 0 .5px var(--sep));color:var(--msg);font-size:var(--chat-size);line-height:1.625;white-space:pre-wrap;overflow-wrap:anywhere}
 .pf-src h3{margin:0;padding:4px 4px;font-size:12px;font-weight:var(--font-weight-normal);color:var(--l2)}
 .pf-sib{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:6px 10px;border:0;border-radius:10px;background:none;font:inherit;color:var(--l1);text-align:left}
 .pf-sib:hover:not(:disabled){background:var(--fill)}

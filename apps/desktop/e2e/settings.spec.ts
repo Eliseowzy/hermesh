@@ -656,6 +656,20 @@ test("通用's 外观 follows the system (remembering the chosen light and dark 
   await expect(appearance().getByRole("button")).toHaveText(["跟随系统", "浅色", "柔白", "深色", "暗黑"]);
   await expect(appearance().getByRole("button", { name: "跟随系统" })).toHaveAttribute("aria-pressed", "true");
   expect(await source()).toBe("system");
+  // Each appearance card's miniature preview reflects its per-theme Nebula Indigo bubble gradient.
+  await expect(settings.locator(".mini-win.m-light .mw-bub")).toHaveCSS("background-image", "linear-gradient(145deg, rgb(67, 94, 247), rgb(87, 77, 242))");
+  await expect(settings.locator(".mini-win.m-soft .mw-bub")).toHaveCSS("background-image", "linear-gradient(145deg, rgb(57, 102, 208), rgb(72, 90, 196))");
+  await expect(settings.locator(".mini-win.m-dark .mw-bub")).toHaveCSS("background-image", "linear-gradient(145deg, rgb(57, 79, 196), rgb(70, 66, 179))");
+  await expect(settings.locator(".mini-win.m-black .mw-bub")).toHaveCSS("background-image", "linear-gradient(145deg, rgb(40, 59, 150), rgb(50, 49, 134))");
+
+  // Start an owner session on the main window so its user bubble can be verified across all four themes.
+  await page.getByTestId("nav-new-thread").click();
+  await page.getByTestId("thread-composer-input").fill("say 气泡配色检查");
+  await page.getByTestId("composer-submit-btn").click();
+  const ownerBubble = (p: Page) => p.locator(".dwrap .um:not(.from) .bub").first();
+  await expect(ownerBubble(page)).toBeVisible();
+  const sessionId = await page.locator(".side .srow.sel").getAttribute("data-session-id");
+  expect(sessionId).toBeTruthy();
 
   // Hovering a card never triggers an expensive live theme switch across windows; only clicking commits.
   await appearance().getByRole("button", { name: "暗黑" }).hover();
@@ -670,6 +684,8 @@ test("通用's 外观 follows the system (remembering the chosen light and dark 
   await expect.poll(() => darkStyle(page)).toBe("dark");
   await expect.poll(() => vibrant(page)).toBe(hasMaterial);
   await expect(settings.locator(".set-main")).toHaveCSS("background-color", "rgb(30, 30, 33)");
+  await expect(ownerBubble(page)).toHaveCSS("background-image", "linear-gradient(160deg, rgb(39, 48, 77), rgb(36, 42, 67))");
+  await expect(ownerBubble(page)).toHaveCSS("color", "rgb(238, 241, 250)");
   await snap(settings, "settings-appearance-dark");
 
   await appearance().getByRole("button", { name: "暗黑" }).click();
@@ -681,6 +697,8 @@ test("通用's 外观 follows the system (remembering the chosen light and dark 
   await expect.poll(() => vibrant(settings)).toBe(false);
   await expect(settings.locator(".set-main")).toHaveCSS("background-color", "rgb(7, 7, 9)");
   await expect(page.locator(".side")).toHaveCSS("background-color", "rgb(17, 17, 20)");
+  await expect(ownerBubble(page)).toHaveCSS("background-image", "linear-gradient(160deg, rgb(23, 32, 56), rgb(20, 26, 46))");
+  await expect(ownerBubble(page)).toHaveCSS("color", "rgb(240, 243, 252)");
 
   // Kept for next time, from the very first frame (including 暗黑 with solid sidebar).
   // Even when starting in a solid palette, platform.frame() must seed the transparent
@@ -710,6 +728,7 @@ test("通用's 外观 follows the system (remembering the chosen light and dark 
   await expect(settings.locator(".set-main")).toHaveCSS("background-color", "rgb(7, 7, 9)");
 
   // FinxWork soft paper light ("柔白"): opaque #eef0f4 sidebar, #f4f5f7 ground, persisted across restarts.
+  await page.locator(`.side .srow[data-session-id="${sessionId}"]`).click();
   await appearance().getByRole("button", { name: "柔白" }).click();
   await expect(appearance().getByRole("button", { name: "柔白" })).toHaveAttribute("aria-pressed", "true");
   await expect.poll(() => dark(page)).toBe(false);
@@ -720,6 +739,8 @@ test("通用's 外观 follows the system (remembering the chosen light and dark 
   expect(await winBg(settings)).toBe("#f4f5f7");
   await expect(settings.locator(".set-main")).toHaveCSS("background-color", "rgb(244, 245, 247)");
   await expect(page.locator(".side")).toHaveCSS("background-color", "rgb(238, 240, 244)");
+  await expect(ownerBubble(page)).toHaveCSS("background-image", "linear-gradient(160deg, rgb(219, 230, 248), rgb(216, 225, 245))");
+  await expect(ownerBubble(page)).toHaveCSS("color", "rgb(27, 35, 52)");
 
   await app.close();
   ({ app, page } = await launch(undefined, { profile, systemColors: true }));
@@ -741,6 +762,7 @@ test("通用's 外观 follows the system (remembering the chosen light and dark 
   await expect(settings.locator(".set-main")).toHaveCSS("background-color", "rgb(244, 245, 247)");
 
   // Crisp light ("浅色") restores sidebar vibrancy, and "跟随系统" remembers the chosen pair.
+  await page.locator(`.side .srow[data-session-id="${sessionId}"]`).click();
   await appearance().getByRole("button", { name: "浅色" }).click();
   await expect.poll(() => lightStyle(page)).toBe("light");
   await expect.poll(() => vibrant(page)).toBe(hasMaterial);
@@ -749,6 +771,8 @@ test("通用's 外观 follows the system (remembering the chosen light and dark 
     expect(await winBg(settings)).toMatch(/^#0{6}(00)?$/);
   }
   await expect(settings.locator(".set-main")).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(ownerBubble(page)).toHaveCSS("background-image", "linear-gradient(160deg, rgb(231, 237, 255), rgb(228, 232, 255))");
+  await expect(ownerBubble(page)).toHaveCSS("color", "rgb(24, 32, 56)");
 
   await appearance().getByRole("button", { name: "柔白" }).click();
   await appearance().getByRole("button", { name: "跟随系统" }).click();

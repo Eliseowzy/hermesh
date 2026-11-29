@@ -90,12 +90,35 @@ test("launches a supervised v2 thread, handles live tool approval, and shows it 
     await edit.click();
     await expect(edit).toHaveAttribute("aria-expanded", "true");
     await expect(edit.locator("..").locator(".out")).toContainText("+hello_from_v2_ui");
-    // The owner sent it: a soft cool-grey bubble with graphite words, nothing on its corner. A turn that went well ends without a line of its own.
+    // The owner sent it: a tinted glass bubble across all four palettes, nothing on its corner. A turn that went well ends without a line of its own.
     await expect(conversation(page).locator(".um").first()).not.toHaveClass(/\bfrom\b/);
-    expect(await conversation(page).locator(".um .bub").first().evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color])).toEqual([
-      "rgb(231, 235, 242)",
-      "rgb(32, 33, 39)",
+    const ownerBub = conversation(page).locator(".um .bub").first();
+    const bubStyle = () => ownerBub.evaluate((el) => [getComputedStyle(el).backgroundImage, getComputedStyle(el).color]);
+    expect(await bubStyle()).toEqual([
+      "linear-gradient(160deg, rgb(231, 237, 255), rgb(228, 232, 255))",
+      "rgb(24, 32, 56)",
     ]);
+    await page.evaluate(() => { document.documentElement.dataset.lightStyle = "soft"; });
+    expect(await bubStyle()).toEqual([
+      "linear-gradient(160deg, rgb(219, 230, 248), rgb(216, 225, 245))",
+      "rgb(27, 35, 52)",
+    ]);
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.evaluate(() => { document.documentElement.dataset.darkStyle = "dark"; });
+    expect(await bubStyle()).toEqual([
+      "linear-gradient(160deg, rgb(39, 48, 77), rgb(36, 42, 67))",
+      "rgb(238, 241, 250)",
+    ]);
+    await page.evaluate(() => { document.documentElement.dataset.darkStyle = "black"; });
+    expect(await bubStyle()).toEqual([
+      "linear-gradient(160deg, rgb(23, 32, 56), rgb(20, 26, 46))",
+      "rgb(240, 243, 252)",
+    ]);
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.evaluate(() => {
+      document.documentElement.dataset.lightStyle = "light";
+      document.documentElement.dataset.darkStyle = "dark";
+    });
     await expect(conversation(page).getByTestId("prompt-sender")).toHaveCount(0);
     await expect(page.getByText("这一轮做完了", { exact: false })).toHaveCount(0);
 

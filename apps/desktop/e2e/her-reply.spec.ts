@@ -55,6 +55,10 @@ test("Her: a reply from a message's buttons, from words selected in it, and what
   expect(await hers.locator(".bbub").evaluate((el) => getComputedStyle(el).cursor)).toBe("text");
   expect(await replied.locator(".bub-t").evaluate((el) => getComputedStyle(el).cursor)).toBe("text");
   expect(await replied.getByTestId("her-quote").evaluate((el) => getComputedStyle(el).cursor)).toBe("default");
+  // Inside the owner's indigo bubble, the quote card uses a translucent light plate and crisp white ink.
+  await expect(replied.getByTestId("her-quote")).toHaveCSS("background-color", "rgba(255, 255, 255, 0.16)");
+  await expect(replied.getByTestId("her-quote").locator(".rq-t b")).toHaveCSS("color", "rgb(255, 255, 255)");
+  await expect(replied.getByTestId("her-quote").locator(".rq-t span")).toHaveCSS("color", "rgba(255, 255, 255, 0.84)");
   const heard = log.locator(".bm").filter({ hasText: "哪家近" });
   await expect(heard).toContainText("Replying to this earlier message of yours, quoted in full:", { timeout: 60_000 });
   await expect(heard.locator("blockquote")).toHaveText("酒店有两家：园区旁的，西湖边的。");

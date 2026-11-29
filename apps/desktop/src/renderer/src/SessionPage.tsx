@@ -80,7 +80,7 @@ import { openRemoteDesktop } from "./screen/ScreenPanel";
 import { canShowRemoteDesktopInMenu } from "./screenModel";
 import { TitleInput, archive, archiveMenuLabel, canArchive, confirmDelete, grantLabel, togglePin, unarchive } from "./Sidebar";
 import { errorText, useNow, useStore, type RewindTurnChoice } from "./store";
-import { Background, BackgroundLine } from "./session/Background";
+import { Background, BackgroundLine, openBackground } from "./session/Background";
 import { ChatFrame, Failed, PromptNote, Row, Stale, Unread, UserBubble, rowHeights, rowsOf, type ChatRow } from "./session/Chat";
 import { keepAttachmentBlob } from "./session/attachments";
 import {
@@ -874,20 +874,22 @@ export function SessionPage() {
   }, [currentSession]);
   const background = st.background && allBgTasks.length > 0;
   const { card } = layoutOf(st);
-  // The side panel or Remote Desktop takes the session's right: the cards step aside while it is
-  // open, and the info card cannot be shown until it is put away.
+  // The side panel, Remote Desktop, or the background tasks take the session's right, one at a time:
+  // the info card steps aside while one is open and cannot be shown until it is put away.
   const filesOpen = usePanelOpen(activeSessionId ?? "");
   const screenOpen = Boolean(st.screenMachineId);
   const splitOpen = filesOpen || screenOpen;
+  // The side panel or Remote Desktop opening (a reply's file, the toolbar, a machine's screen) puts the background tasks away.
+  useEffect(() => {
+    if (splitOpen && st.background) st.set({ background: false, bgTask: null });
+  }, [splitOpen]);
   useEffect(() => {
     if (!activeSessionId) return;
     const id = setTimeout(preloadCodeView, 120);
     return () => clearTimeout(id);
   }, [activeSessionId]);
   const info = card !== "hidden" && !background && !splitOpen;
-  // The background card keeps the conversation clear of it as the info card does, when there is room for one.
-  const dockBg = background && !splitOpen && layoutOf({ ...st, inspector: true, peek: null }).card === "docked";
-  const dock = (info && card === "docked") || dockBg;
+  const dock = info && card === "docked";
 
   const runQueueOp = async (req: Parameters<typeof sessionApi.manageQueue>[0]): Promise<boolean> => {
     const busyKey = req.runId || "resume";
@@ -1108,13 +1110,9 @@ export function SessionPage() {
   const handleOpenWakeTask = useCallback(
     (reason: string) => {
       const matched = allBgTasks.find((bt) => bt.title === reason || bt.command === reason);
-      if (activeSessionId) {
-        const fp = panelOf(activeSessionId);
-        if (fp.open) setPanelOpen(fp, false);
-      }
-      st.set({ background: true, bgTask: matched?.taskId ?? null });
+      openBackground(st, matched?.taskId ?? null);
     },
-    [activeSessionId, allBgTasks, st],
+    [allBgTasks, st],
   );
   const writing = useMemo(() => sessionLiveReplies(activeProjection), [activeProjection]);
   // Whose files the replies' links are (docs/session-files.md §3): the session's machine, this Mac or another.
@@ -1389,15 +1387,15 @@ export function SessionPage() {
           </span>
         )}
       </div>
-      {activeSessionId && allBgTasks.length > 0 && (
+      {activeSessionId && allBgTasks.length > 0 && !background && (
         <button
           type="button"
-          className={`tb ${background ? "on" : ""}`}
+          className="tb"
           title={t("background.title")}
           aria-label={t("background.title")}
-          aria-pressed={background}
+          aria-pressed={false}
           data-testid="toolbar-background-btn"
-          onClick={() => st.set({ background: !background, bgTask: null })}
+          onClick={() => openBackground(st)}
         >
           <Icon name="layers" />
           {activeBgTasks.length > 0 && <span className="tb-badge" data-testid="toolbar-background-badge">{activeBgTasks.length}</span>}
@@ -1409,7 +1407,7 @@ export function SessionPage() {
           title={ts(info ? "page.hideInfo" : "page.showInfo", { keys: keys(ownKeys.toggleInspector) })}
           aria-label={ts("page.info")}
           aria-pressed={info}
-          disabled={splitOpen}
+          disabled={splitOpen || background}
           data-testid="toolbar-info-btn"
           onClick={() => setCard(st, !info)}
         >
@@ -1558,7 +1556,7 @@ export function SessionPage() {
   }
 
   return (
-    <div className={`spage ${filesOpen ? "bgopen" : ""}`}>
+    <div className={`spage ${filesOpen || background ? "bgopen" : ""}`}>
       <div className="scol">
         <GlassBar className="ctool drag" flat={!activeSessionId || !underBar}>{header}</GlassBar>
         {!activeSessionId && starting ? (
@@ -1606,7 +1604,7 @@ export function SessionPage() {
             </div>
           </div>
         ) : (
-          <div className={`dwrap th ${dock ? "dock" : ""} ${dockBg ? "dock-bg" : ""}`} data-testid="thread-page">
+          <div className={`dwrap th ${dock ? "dock" : ""}`} data-testid="thread-page">
             <div className="dmain">
               <ContentScope value={activeSessionId!}>
                 <SessionRunContext.Provider value={codeActions}>
@@ -1692,10 +1690,10 @@ export function SessionPage() {
               </ContentScope>
             </div>
             {info && session && <Inspector s={session} providers={providers} />}
-            {background && !filesOpen && <Background tasks={allBgTasks} onStop={handleStopBackgroundTask} />}
           </div>
         )}
       </div>
+      {activeSessionId && background && !splitOpen && <Background tasks={allBgTasks} onStop={handleStopBackgroundTask} />}
       {activeSessionId && filesHome && <SidePanel key={activeSessionId} home={filesHome} running={running} />}
     </div>
   );

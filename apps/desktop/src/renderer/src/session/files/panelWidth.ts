@@ -2,13 +2,11 @@ import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerE
 
 // The width of the file panel on the window's right (FinxWork's panelWidth.ts), dragged by its
 // left edge or moved by the arrow keys there, and kept for next time. The conversation keeps
-// `room` beside it at least.
+// `room` beside it at least; the panel keeps `min` (360 unless it says).
 
-const minWidth = 360;
-
-function savedWidth(key: string): number | null {
+function savedWidth(key: string, min: number): number | null {
   const n = Number(localStorage.getItem(key));
-  return Number.isFinite(n) && n >= minWidth ? n : null;
+  return Number.isFinite(n) && n >= min ? n : null;
 }
 
 export type PanelWidth = {
@@ -28,9 +26,9 @@ export type PanelWidth = {
  */
 const fit = (room: number): CSSProperties => ({ maxWidth: `calc(100% - ${room}px)` });
 
-export function usePanelWidth(key: string, room: () => number): PanelWidth {
+export function usePanelWidth(key: string, room: () => number, minWidth = 360): PanelWidth {
   const panel = useRef<HTMLElement>(null);
-  const [width, setWidth] = useState<number | null>(() => savedWidth(key));
+  const [width, setWidth] = useState<number | null>(() => savedWidth(key, minWidth));
   const [resizing, setResizing] = useState(false);
 
   /** The widest the panel may be: the conversation keeps its room. */

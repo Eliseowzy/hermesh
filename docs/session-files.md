@@ -145,8 +145,18 @@ FinxWork's `FilePanel` (file-panel-design §3), on the session's right:
   page at first (420 to 960), the conversation keeping 160 beside it; ⤢
   takes the window but the side bar. A 文件 button (folder) joins the
   session's toolbar left of the info button; while the panel is open it
-  sits at the strip's right end and closes it. The info and background
-  cards float over the conversation as today.
+  sits at the strip's right end and closes it. The info card floats over
+  the conversation as today, a glance.
+- **Background tasks (2026-11-29):** a panel of their own on the session's
+  right, made as this one is: full height, dragged by its left edge, its
+  width kept apart from this one's (252 at first and at least, the info
+  card's width). The toolbar's layers button opens it and, while it is
+  open, sits at its top right and closes it. Under the title, the counts
+  and 全部停止; then the Running and Completed rows, flat, each opening in
+  place. The right holds one panel at a time: this one, Remote Desktop or
+  the background tasks; opening one puts the other away (this one keeps
+  its tabs), and the info button is disabled while one is open. Prototype:
+  `docs/background-tasks-panel-mac-demo.html`.
 - **Tabs:** one per file, kind icon, name, close; the strip scrolls. Open
   tabs stay when the panel closes and when another session is shown.
 - **The file:** CodeMirror 6, loaded when first needed, language by name:

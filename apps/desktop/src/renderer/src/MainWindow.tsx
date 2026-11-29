@@ -70,14 +70,13 @@ export function MainWindow() {
   useEffect(() => {
     set({ peek: null, bgTask: null });
   }, [st.selection, set]);
-  const cardFits = layoutOf({ ...st, inspector: true, peek: null }).card === "docked";
-  const peeking = st.peek !== null || (st.background && !cardFits);
+  const peeking = st.peek !== null;
   useEffect(() => {
     if (!peeking) return;
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && set({ peek: null, ...(cardFits ? {} : { background: false }) });
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && set({ peek: null });
     document.addEventListener("keydown", esc);
     return () => document.removeEventListener("keydown", esc);
-  }, [peeking, cardFits, set]);
+  }, [peeking, set]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "n") {

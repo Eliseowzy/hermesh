@@ -16,6 +16,7 @@ import { HEAVY_ROWS, releaseAfterLeaving } from "../memory";
 import { archive, machineName, senderName } from "../Sidebar";
 import { useNow, useStore } from "../store";
 import { attachmentSnapshot, isImageAttachment, loadAttachmentBlob, opensInApp, subscribeAttachments } from "./attachments";
+import { openBackground } from "./Background";
 import { openAttachmentLightbox } from "./files/ImageLightbox";
 import { openAttachment } from "./files/panel";
 import { Code } from "./Code";
@@ -735,7 +736,7 @@ function WakeLine({ reason, onOpen }: { reason: string; onOpen?: (reason: string
       className="tg-h wake-h"
       data-testid="thread-wake-line"
       title={label}
-      onClick={() => (onOpen ? onOpen(reason) : st.set({ background: true }))}
+      onClick={() => (onOpen ? onOpen(reason) : openBackground(st))}
     >
       <span className="wake-t">{label}</span>
       <Icon name="caret" className="chev" />

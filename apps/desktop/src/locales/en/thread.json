@@ -190,6 +190,7 @@
     "title": "Background tasks",
     "back": "All background tasks",
     "close": "Close background tasks",
+    "resize": "Resize background tasks",
     "copy": "Copy",
     "sectionRunning": "Running",
     "sectionDone": "Completed",

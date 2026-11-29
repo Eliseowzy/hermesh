@@ -305,8 +305,9 @@ test("tracks post-turn background tasks without premature completion, streams au
     await page.getByTestId("composer-submit-btn").click();
 
     // 1. Foreground reply finishes with no floating strip above the composer: instead, the toolbar layers
-    //    button shows the running badge and the conversation's end shows a link that opens the independent
-    //    right-side background panel in place of the info cards.
+    //    button shows the running badge and the conversation's end shows a link that opens the background
+    //    tasks panel on the session's right, as the side panel opens: full height, 252 wide at first, the
+    //    toolbar button moved to its top right, the info cards put away and their button disabled.
     await expect(replies(page)).toContainText("Foreground reply done, running pytest in background", { timeout: 10_000 });
     await expect(page.getByTestId("background-tasks-strip")).toHaveCount(0);
     await expect(page.getByTestId("toolbar-background-badge")).toHaveText("1");
@@ -320,6 +321,43 @@ test("tracks post-turn background tasks without premature completion, streams au
     const bgPanel = page.getByTestId("background-panel");
     await expect(bgPanel).toBeVisible();
     await expect(page.getByRole("complementary", { name: "任务信息" })).toHaveCount(0);
+    await expect(page.getByTestId("toolbar-info-btn")).toBeDisabled();
+    const bgButton = page.getByTestId("toolbar-background-btn");
+    await expect(bgButton).toHaveCount(1);
+    await expect(bgPanel.getByTestId("toolbar-background-btn")).toHaveAttribute("aria-pressed", "true");
+    await expect(bgPanel.getByTestId("toolbar-background-badge")).toHaveText("1");
+    const viewport = page.viewportSize()!;
+    const panelBox = (await bgPanel.boundingBox())!;
+    expect(Math.round(panelBox.width)).toBe(252);
+    expect(Math.round(panelBox.y)).toBe(0);
+    expect(Math.round(panelBox.y + panelBox.height)).toBe(viewport.height);
+    expect(Math.round(panelBox.x + panelBox.width)).toBe(viewport.width);
+    const toggleBox = (await bgButton.boundingBox())!;
+    expect(toggleBox.y + toggleBox.height).toBeLessThanOrEqual(44);
+    expect(toggleBox.x).toBeGreaterThan(panelBox.x + panelBox.width - 60);
+
+    // Dragging its left edge widens it, and the width is kept the next time it opens.
+    const grip = bgPanel.getByRole("separator", { name: "调整后台任务宽度" });
+    const gripBox = (await grip.boundingBox())!;
+    await page.mouse.move(gripBox.x + gripBox.width / 2, gripBox.y + 200);
+    await page.mouse.down();
+    await page.mouse.move(gripBox.x + gripBox.width / 2 - 100, gripBox.y + 200, { steps: 5 });
+    await page.mouse.up();
+    await expect.poll(async () => Math.round((await bgPanel.boundingBox())!.width)).toBe(352);
+    await bgButton.click();
+    await expect(bgPanel).toHaveCount(0);
+    await expect(page.locator(".ctool").getByTestId("toolbar-background-btn")).toBeVisible();
+    await expect(page.getByRole("complementary", { name: "任务信息" })).toBeVisible();
+    await page.getByTestId("toolbar-background-btn").click();
+    await expect.poll(async () => Math.round((await bgPanel.boundingBox())!.width)).toBe(352);
+
+    // One panel on the right at a time: the side panel puts the background tasks away, and back.
+    await page.getByTestId("toolbar-panel-btn").click();
+    await expect(page.getByTestId("side-panel")).toBeVisible();
+    await expect(bgPanel).toHaveCount(0);
+    await page.getByTestId("toolbar-background-btn").click();
+    await expect(bgPanel).toBeVisible();
+    await expect(page.getByTestId("side-panel")).toBeHidden();
     await expect(bgPanel).toContainText("1 个执行中");
     await expect(bgPanel).toContainText("pytest -q");
     const stopAnimTargets = await bgPanel.locator(".bgc-stop-ring").evaluate((btn) =>
@@ -338,8 +376,8 @@ test("tracks post-turn background tasks without premature completion, streams au
     await expect(page.getByText("这一轮做完了", { exact: false })).toHaveCount(0);
     await expect(bgPanel).toContainText("全部完成");
 
-    // Clicking the finished task card expands its execution detail inline; clicking again collapses it;
-    // section headers fold/unfold cleanly; clicking the info toolbar button switches back to info cards.
+    // Clicking the finished task row expands its execution detail inline; clicking again collapses it;
+    // section headers fold/unfold cleanly; the panel's own button puts it away and the info cards return.
     const pytestCard = bgPanel.locator(".srow", { hasText: "pytest -q" });
     await pytestCard.locator(".bgc-card-main").click();
     await expect(bgPanel).toContainText("12 passed in 3s");
@@ -350,11 +388,11 @@ test("tracks post-turn background tasks without premature completion, streams au
     await expect(pytestCard).toHaveCount(0);
     await page.getByTestId("background-sec-done").click();
     await expect(pytestCard).toBeVisible();
-    await page.getByRole("button", { name: "信息面板" }).click();
+    await bgButton.click();
     await expect(bgPanel).toHaveCount(0);
     await expect(page.getByRole("complementary", { name: "任务信息" })).toBeVisible();
 
-    // 3. Long-lived daemon (`IsDaemon=true` / `bg-daemon`): opens in the independent right panel,
+    // 3. Long-lived daemon (`IsDaemon=true` / `bg-daemon`): opens in the background tasks panel,
     //    expands inline to show live output, and stops cleanly from its circular stop ring button!
     await page
       .getByTestId("thread-composer-input")

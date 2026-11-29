@@ -9,7 +9,9 @@ import {
 import { dateOf } from "@hermesh/core";
 import { i18n } from "../../../shared/i18n";
 import { Icon } from "../icons";
-import { useNow, useStore } from "../store";
+import { useNow, useStore, type Store } from "../store";
+import { panelOf, setOpen as setPanelOpen } from "./files/panel";
+import { usePanelWidth } from "./files/panelWidth";
 import { formatTaskTiming, latestOutputLine, stripAnsi, taskLabel, type TimeTranslate } from "./backgroundModel";
 import { Markdown } from "./Markdown";
 import { TerminalOutput } from "./TerminalOutput";
@@ -39,9 +41,23 @@ function kindIconName(kind: BackgroundTaskKind): string {
   }
 }
 
+/** What the conversation keeps beside the panel at least. */
+const conversationRoom = () => 160;
+
 /**
- * Right-side single-column background tasks panel on Mac: collapsible Running / Completed sections
- * and individual rounded cards that expand vertically in place to inspect commands, live output, and summaries.
+ * Opens the background tasks panel, at a task if given. It takes the session's right as the side
+ * panel and Remote Desktop do, one of them at a time: they step aside (the side panel keeps its tabs).
+ */
+export function openBackground(st: Store, taskId: string | null = null) {
+  if (st.selection.kind === "session") setPanelOpen(panelOf(st.selection.id), false);
+  st.set({ background: true, bgTask: taskId, screenMachineId: null });
+}
+
+/**
+ * The background tasks panel on the session's right, as the side panel is: full height, dragged wider
+ * by its left edge (252, the info card's width, at first and at least), and its toolbar button at its
+ * top right while open. Collapsible Running / Completed sections of flat rows that expand in place to
+ * show commands, live output, and summaries.
  */
 export function Background({
   tasks,
@@ -52,6 +68,7 @@ export function Background({
 }) {
   const { t } = useTranslation("thread");
   const st = useStore();
+  const { panel, width, resizing, style, grip } = usePanelWidth("hermesh.backgroundPanelWidth", conversationRoom, 252);
   const runningTasks = tasks.filter((x) => x.status === BackgroundTaskStatus.RUNNING);
   const finishedTasks = tasks.filter((x) => x.status !== BackgroundTaskStatus.RUNNING);
   const running = runningTasks.length;
@@ -122,102 +139,110 @@ export function Background({
   };
 
   return (
-    <div className="insp-col bgc-stack" role="complementary" aria-label={t("background.title")} data-testid="background-panel">
-      <section className="insp bgc">
-        <div className="bgc-h">
-          <h3>{t("background.title")}</h3>
-          {running > 0 && (
-            <button
-              type="button"
-              className={`bgc-stopall ${confirmStopAll ? "confirm" : ""}`}
-              data-testid="background-stop-all"
-              onClick={handleStopAll}
-            >
-              {confirmStopAll ? t("background.confirmStopAll", { count: running }) : t("background.stopAll")}
-            </button>
-          )}
+    <aside
+      ref={panel}
+      className={`bgc ${width !== null ? "sized" : ""} ${resizing ? "resizing" : ""}`}
+      style={style(false)}
+      aria-label={t("background.title")}
+      data-testid="background-panel"
+    >
+      <div className="bgc-h drag">
+        <h3>{t("background.title")}</h3>
+        <button
+          type="button"
+          className="tb on"
+          title={t("background.close")}
+          aria-label={t("background.title")}
+          aria-pressed
+          data-testid="toolbar-background-btn"
+          onClick={() => st.set({ background: false, bgTask: null })}
+        >
+          <Icon name="layers" />
+          {running > 0 && <span className="tb-badge" data-testid="toolbar-background-badge">{running}</span>}
+        </button>
+      </div>
+
+      <div className="bgc-sub">
+        <span title={sub}>{sub}</span>
+        {running > 0 && (
           <button
             type="button"
-            className="bgc-close"
-            aria-label={t("background.close")}
-            title={t("background.close")}
-            onClick={() => st.set({ background: false, bgTask: null })}
+            className={`bgc-stopall ${confirmStopAll ? "confirm" : ""}`}
+            data-testid="background-stop-all"
+            onClick={handleStopAll}
           >
-            <Icon name="x" />
+            {confirmStopAll ? t("background.confirmStopAll", { count: running }) : t("background.stopAll")}
           </button>
-        </div>
+        )}
+      </div>
 
-        <div className="bgc-sub">
-          <span>{sub}</span>
-        </div>
+      <div className="bgc-list">
+        {runningTasks.length > 0 && (
+          <div className="bgc-sec">
+            <button
+              type="button"
+              className={`bgc-sec-h ${foldRunning ? "folded" : ""}`}
+              aria-expanded={!foldRunning}
+              data-testid="background-sec-running"
+              onClick={() => setFoldRunning((v) => !v)}
+            >
+              <span>{t("background.sectionRunning")}</span>
+              <span className="bgc-sec-cnt">{runningTasks.length}</span>
+              <Icon name="chevD" className="chev" />
+            </button>
+            {!foldRunning && (
+              <div className="bgc-cards">
+                {runningTasks.map((bt) => (
+                  <TaskCard
+                    key={bt.taskId}
+                    bt={bt}
+                    now={now}
+                    expanded={expandedIds.has(bt.taskId)}
+                    onToggle={() => toggleCard(bt.taskId)}
+                    onStop={onStop}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
-        <div className="bgc-list">
-          {runningTasks.length > 0 && (
-            <div className="bgc-sec">
-              <button
-                type="button"
-                className={`bgc-sec-h ${foldRunning ? "folded" : ""}`}
-                aria-expanded={!foldRunning}
-                data-testid="background-sec-running"
-                onClick={() => setFoldRunning((v) => !v)}
-              >
-                <span>{t("background.sectionRunning")}</span>
-                <span className="bgc-sec-cnt">{runningTasks.length}</span>
-                <Icon name="chevD" className="chev" />
-              </button>
-              {!foldRunning && (
-                <div className="bgc-cards">
-                  {runningTasks.map((bt) => (
-                    <TaskCard
-                      key={bt.taskId}
-                      bt={bt}
-                      now={now}
-                      expanded={expandedIds.has(bt.taskId)}
-                      onToggle={() => toggleCard(bt.taskId)}
-                      onStop={onStop}
-                    />
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
-          {finishedTasks.length > 0 && (
-            <div className="bgc-sec">
-              <button
-                type="button"
-                className={`bgc-sec-h ${foldDone ? "folded" : ""}`}
-                aria-expanded={!foldDone}
-                data-testid="background-sec-done"
-                onClick={() => setFoldDone((v) => !v)}
-              >
-                <span>{t("background.sectionDone")}</span>
-                <span className="bgc-sec-cnt">{finishedTasks.length}</span>
-                <Icon name="chevD" className="chev" />
-              </button>
-              {!foldDone && (
-                <div className="bgc-cards">
-                  {finishedTasks.map((bt) => (
-                    <TaskCard
-                      key={bt.taskId}
-                      bt={bt}
-                      now={now}
-                      expanded={expandedIds.has(bt.taskId)}
-                      onToggle={() => toggleCard(bt.taskId)}
-                      onStop={onStop}
-                    />
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      </section>
-    </div>
+        {finishedTasks.length > 0 && (
+          <div className="bgc-sec">
+            <button
+              type="button"
+              className={`bgc-sec-h ${foldDone ? "folded" : ""}`}
+              aria-expanded={!foldDone}
+              data-testid="background-sec-done"
+              onClick={() => setFoldDone((v) => !v)}
+            >
+              <span>{t("background.sectionDone")}</span>
+              <span className="bgc-sec-cnt">{finishedTasks.length}</span>
+              <Icon name="chevD" className="chev" />
+            </button>
+            {!foldDone && (
+              <div className="bgc-cards">
+                {finishedTasks.map((bt) => (
+                  <TaskCard
+                    key={bt.taskId}
+                    bt={bt}
+                    now={now}
+                    expanded={expandedIds.has(bt.taskId)}
+                    onToggle={() => toggleCard(bt.taskId)}
+                    onStop={onStop}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+      <div className="sfp-grip" role="separator" aria-orientation="vertical" aria-label={t("background.resize")} tabIndex={0} {...grip} />
+    </aside>
   );
 }
 
-/** At the conversation's end, under the working line: how many background tasks still work; opens the panel. */
+/** At the conversation's end, under the working line: how many background tasks still work; opens or closes the panel. */
 export function BackgroundLine({ tasks }: { tasks: readonly BackgroundTask[] }) {
   const { t } = useTranslation("thread");
   const st = useStore();
@@ -229,7 +254,7 @@ export function BackgroundLine({ tasks }: { tasks: readonly BackgroundTask[] }) 
       className={`bgind ${on}`}
       aria-expanded={st.background}
       data-testid="chat-background-line"
-      onClick={() => st.set({ background: !st.background, bgTask: null })}
+      onClick={() => (st.background ? st.set({ background: false, bgTask: null }) : openBackground(st))}
     >
       <span>{t("background.runningLine", { count: tasks.length })}</span>
       <Icon name="chevR" />

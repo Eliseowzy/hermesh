@@ -190,6 +190,7 @@
     "title": "后台任务",
     "back": "全部后台任务",
     "close": "收起后台任务",
+    "resize": "调整后台任务宽度",
     "copy": "复制",
     "sectionRunning": "运行中",
     "sectionDone": "已完成",

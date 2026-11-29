@@ -812,6 +812,9 @@ func (e *Engine) recoverOrphans() error {
 			if err != nil {
 				return nil
 			}
+			if sess.Progress == nil {
+				sess.Progress = &sessionv1.SessionProgress{}
+			}
 			for _, ps := range pss {
 				if ps.ProcessAlive {
 					ps.ProcessAlive = false
@@ -849,15 +852,39 @@ func (e *Engine) recoverOrphans() error {
 					}
 				}
 			}
+			var crashedRun *sessionv1.Run
 			for _, r := range runs {
 				if r.Status == sessionv1.RunStatus_RUN_STATUS_RUNNING ||
 					r.Status == sessionv1.RunStatus_RUN_STATUS_PREPARING ||
 					r.Status == sessionv1.RunStatus_RUN_STATUS_WAITING_REQUEST {
-					r.Status = sessionv1.RunStatus_RUN_STATUS_INTERRUPTED
-					r.ErrorMessage = "hermeshd restarted while turn was active"
+					if hasPendingResumeReq && r.Status == sessionv1.RunStatus_RUN_STATUS_WAITING_REQUEST {
+						r.Status = sessionv1.RunStatus_RUN_STATUS_INTERRUPTED
+						r.ErrorMessage = "hermeshd restarted while turn was active"
+						r.CompletedAt = timestamppb.Now()
+						_ = tx.PutRun(r)
+						settled, _ := tx.SettleRunItems(sess.SessionId, r.RunId, "interrupted")
+						for _, sit := range settled {
+							_ = tx.AppendEvent(&sessionv1.SessionEvent{
+								SessionId: sess.SessionId,
+								Type:      "item.updated",
+								Item:      sit,
+							})
+						}
+						continue
+					}
+					crashFail := &sessionv1.Failure{
+						Kind:      sessionv1.FailureKind_FAILURE_KIND_AGENT_CRASHED,
+						Retryable: true,
+						Message:   "hermeshd restarted while turn was active",
+						Hint:      "The next message resumes the session.",
+					}
+					r.Status = sessionv1.RunStatus_RUN_STATUS_FAILED
+					r.Failure = crashFail
+					r.ErrorCode = "daemon_restarted"
+					r.ErrorMessage = crashFail.Message
 					r.CompletedAt = timestamppb.Now()
 					_ = tx.PutRun(r)
-					settled, _ := tx.SettleRunItems(sess.SessionId, r.RunId, "interrupted")
+					settled, _ := tx.SettleRunItems(sess.SessionId, r.RunId, "failed")
 					for _, sit := range settled {
 						_ = tx.AppendEvent(&sessionv1.SessionEvent{
 							SessionId: sess.SessionId,
@@ -865,6 +892,22 @@ func (e *Engine) recoverOrphans() error {
 							Item:      sit,
 						})
 					}
+					errItem := &sessionv1.TurnItem{
+						ItemId:    newID("err"),
+						SessionId: sess.SessionId,
+						RunId:     r.RunId,
+						Kind:      sessionv1.TurnItemKind_TURN_ITEM_KIND_ERROR,
+						Status:    "failed",
+						Text:      crashFail.Message,
+						Failure:   crashFail,
+					}
+					_ = tx.PutTurnItem(errItem)
+					_ = tx.AppendEvent(&sessionv1.SessionEvent{
+						SessionId: sess.SessionId,
+						Type:      "item.created",
+						Item:      errItem,
+					})
+					crashedRun = r
 				}
 			}
 			queued, _ := tx.QueuedRuns(sess.SessionId)
@@ -873,23 +916,27 @@ func (e *Engine) recoverOrphans() error {
 			sess.TitleGenerating = false
 			if sess.Status == sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED {
 				sess.PendingRequestId = ""
-				if sess.Progress != nil {
-					sess.Progress.PendingQuestion = nil
-				}
+				sess.Progress.PendingQuestion = nil
 			} else if hasPendingResumeReq {
 				sess.Status = sessionv1.SessionStatus_SESSION_STATUS_WAITING_INPUT
-			} else if len(queued) > 0 {
-				sess.QueueHeld = true // Hold queue after unexpected crash so user can inspect or resume.
-				sess.Status = sessionv1.SessionStatus_SESSION_STATUS_QUEUED
-				sess.PendingRequestId = ""
-				if sess.Progress != nil {
-					sess.Progress.PendingQuestion = nil
+			} else if crashedRun != nil {
+				sess.Progress.LastFailure = crashedRun.Failure
+				sess.Error = crashedRun.ErrorMessage
+				if len(queued) > 0 {
+					sess.QueueHeld = true // Hold queue after unexpected crash so user can inspect or resume.
 				}
-			} else {
-				sess.Status = sessionv1.SessionStatus_SESSION_STATUS_IDLE
+				sess.Status = sessionv1.SessionStatus_SESSION_STATUS_CRASHED
 				sess.PendingRequestId = ""
-				if sess.Progress != nil {
-					sess.Progress.PendingQuestion = nil
+				sess.Progress.PendingQuestion = nil
+			} else {
+				sess.PendingRequestId = ""
+				sess.Progress.PendingQuestion = nil
+				if sess.Status != sessionv1.SessionStatus_SESSION_STATUS_CRASHED {
+					if len(queued) > 0 {
+						sess.Status = sessionv1.SessionStatus_SESSION_STATUS_QUEUED
+					} else {
+						sess.Status = sessionv1.SessionStatus_SESSION_STATUS_IDLE
+					}
 				}
 			}
 			if err := putSessionSynced(tx, sess); err != nil {
@@ -899,6 +946,7 @@ func (e *Engine) recoverOrphans() error {
 				SessionId: sess.SessionId,
 				Type:      "session.recovered",
 				Session:   sess,
+				Run:       crashedRun,
 			})
 		})
 		if err == nil {
@@ -1580,7 +1628,7 @@ func (e *Engine) publish(events []*sessionv1.SessionEvent, deletedSessionIDs []s
 			updatedSessions = append(updatedSessions, sess)
 		}
 		if sess != nil {
-			if e.cfg.OnNotice != nil && (ev.Type == "session.created" || ev.Type == "request.created" || ev.Type == "request.resolved" || ev.Type == "run.failed" || ev.Type == "run.completed") {
+			if e.cfg.OnNotice != nil && (ev.Type == "session.created" || ev.Type == "request.created" || ev.Type == "request.resolved" || ev.Type == "run.failed" || ev.Type == "run.completed" || ev.Type == "session.recovered") {
 				e.cfg.OnNotice(sess, ev)
 			}
 			if e.cfg.OnWork != nil && (ev.Type == "session.created" || ev.Type == "run.started" || ((ev.Type == "item.updated" || ev.Type == "queue.updated") && ev.Run != nil) || ev.Type == "request.created" || ev.Type == "request.resolved" || ev.Type == "run.failed" || ev.Type == "run.completed" || ev.Type == "run.interrupted" || ev.Type == "session.updated" || ev.Type == "session.recovered") {
@@ -7195,8 +7243,11 @@ func (e *Engine) ManageQueue(ctx context.Context, p *Principal, req *sessionv1.M
 			return err
 		}
 		sNow.QueuedRunCount = uint32(len(rem))
-		if sNow.ActiveRunId == "" && len(rem) == 0 && sNow.Status == sessionv1.SessionStatus_SESSION_STATUS_QUEUED {
-			sNow.Status = sessionv1.SessionStatus_SESSION_STATUS_IDLE
+		if sNow.ActiveRunId == "" && len(rem) == 0 {
+			sNow.QueueHeld = false
+			if sNow.Status == sessionv1.SessionStatus_SESSION_STATUS_QUEUED {
+				sNow.Status = sessionv1.SessionStatus_SESSION_STATUS_IDLE
+			}
 		}
 		if err := putSessionSynced(tx, sNow); err != nil {
 			return err

@@ -89,13 +89,15 @@ test("assessDaemonImpact counts only local non-archived active tasks and capture
 });
 
 test("idle initialized Mac has no active work but still reports offline impact", () => {
+  const heldQueue = { ...session("s-held", "m-local", S.QUEUED, "已暂停队列"), queueHeld: true } as Session;
   const world: DaemonWorld = {
     status: status(),
     machines: [machine("m-local", true)],
-    sessions: [session("s1", "m-local", S.IDLE, "写 hello")],
+    sessions: [session("s1", "m-local", S.IDLE, "写 hello"), heldQueue],
     pairings: [],
   };
   const impact = assessDaemonImpact(world, false);
+  assert.equal(impact.runningTasks, 0);
   assert.equal(hasActiveWork(impact), false);
   const lines = impactLines(impact, makeT(zhMain));
   assert.equal(lines.length, 1);

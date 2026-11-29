@@ -165,8 +165,8 @@ struct MenuSessionRow: View {
             case .unread: .accentColor
             }
             Circle().fill(color).frame(width: 9, height: 9).accessibilityHidden(true)
-        } else if session.status == .waitingInput || session.isFailed {
-            Circle().fill(session.status == .waitingInput ? .orange : .red).frame(width: 9, height: 9).accessibilityHidden(true)
+        } else if session.status == .waitingInput || session.isQueuePaused || session.isFailed {
+            Circle().fill((session.status == .waitingInput || session.isQueuePaused) ? .orange : .red).frame(width: 9, height: 9).accessibilityHidden(true)
         } else if session.status == .unspecified {
             Text(statusTitle(session.status)).font(.footnote).foregroundStyle(.secondary) // its machine cannot be read now
         } else if isUnreadCompleted {
@@ -196,6 +196,7 @@ struct MenuSessionRow: View {
             case .unread: String(localized: "Completed, unread")
             }
         }
+        if session.isQueuePaused { return String(localized: "Queue paused") }
         if session.isFailed && session.status != .crashed && session.status != .waitingInput { return String(localized: "Failed") }
         switch session.status {
         case .waitingInput, .crashed, .preparing, .queued, .running: return statusTitle(session.status)

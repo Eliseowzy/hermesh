@@ -51,6 +51,9 @@
 "Preparing" = "准备中";
 "Preparing the worktree…" = "正在准备 worktree…";
 "Queued" = "排队中";
+"Queue paused" = "队列已暂停";
+"Hermesh restarted" = "Hermesh 后台服务已重启";
+"Hermesh restarted during this turn" = "Hermesh 后台服务重启，本轮已中断";
 "Ran" = "已运行";
 "Ran %lld commands" = "运行了 %lld 条命令";
 "Ran 1 command" = "运行了 1 条命令";

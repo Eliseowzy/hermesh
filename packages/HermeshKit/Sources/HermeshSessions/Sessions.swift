@@ -33,20 +33,25 @@ public extension Session {
     /// The title, or the project for a session from an older machine.
     var displayTitle: String { title.isEmpty ? projectID : title }
 
+    /// Queued follow-up turns held until the owner resumes, edits or withdraws them.
+    var isQueuePaused: Bool { status == .queued && queueHeld }
+
     /// Waiting on the owner, or stopped by a failure.
-    var needsAttention: Bool { status == .waitingInput || isFailed }
+    var needsAttention: Bool { status == .waitingInput || isFailed || isQueuePaused }
 
     /// Crashed, or its last turn failed (a turn stopped on purpose did not fail).
     var isFailed: Bool {
         status == .crashed || (status == .idle && progress.hasLastFailure && progress.lastFailure.kind != .interrupted)
     }
 
-    var isActive: Bool { status == .queued || status == .preparing || status == .running || (status == .idle && activeBackgroundCount > 0) }
+    var isActive: Bool {
+        (status == .queued && !queueHeld) || status == .preparing || status == .running || (status == .idle && activeBackgroundCount > 0)
+    }
 
     /// A turn that the owner can interrupt.
     var isInterruptible: Bool { isActive || status == .waitingInput }
 
-    var isArchivable: Bool { (status == .idle && activeBackgroundCount == 0) || status == .crashed }
+    var isArchivable: Bool { (status == .idle && activeBackgroundCount == 0) || status == .crashed || isQueuePaused }
 
     var updatedDate: Date { dateOf(updatedAt, set: hasUpdatedAt) ?? distantPast }
 
@@ -416,7 +421,7 @@ public func treeUpdated(_ s: Session, children: [Session] = []) -> Date {
 /// settled with an unread completion), else nil.
 public func treeMark(_ s: Session, children: [Session], unreadIDs: Set<String> = []) -> TreeMark? {
     let tree = [s] + children
-    if tree.contains(where: { $0.status == .waitingInput }) { return .waiting }
+    if tree.contains(where: { $0.status == .waitingInput || $0.isQueuePaused }) { return .waiting }
     if tree.contains(where: \.isFailed) { return .failed }
     if !unreadIDs.isEmpty && !tree.contains(where: \.isActive) && tree.contains(where: { unreadIDs.contains($0.sessionID) }) {
         return .unread

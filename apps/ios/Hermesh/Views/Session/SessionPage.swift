@@ -1234,7 +1234,7 @@ struct SessionPage: View {
         switch currentSession?.status {
         case .preparing:
             return SessionWorkStatus(text: String(localized: "Starting…"))
-        case .queued where currentSession?.offlineQueued != true:
+        case .queued where currentSession?.offlineQueued != true && currentSession?.queueHeld != true:
             return SessionWorkStatus(text: statusTitle(.queued))
         case .running:
             let run = activeProj?.runs.first { $0.runID == currentSession?.activeRunID }

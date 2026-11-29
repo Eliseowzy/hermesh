@@ -22,9 +22,14 @@ export function displayTitle(s: Session): string {
   return s.title === "" ? s.projectId : s.title;
 }
 
+/** Queued follow-up turns held until the owner resumes, edits or withdraws them. */
+export function isQueuePaused(s: Session): boolean {
+  return s.status === SessionStatus.QUEUED && s.queueHeld;
+}
+
 /** Waiting on the owner, or stopped by a failure. */
 export function needsAttention(s: Session): boolean {
-  return s.status === SessionStatus.WAITING_INPUT || isFailed(s);
+  return s.status === SessionStatus.WAITING_INPUT || isFailed(s) || isQueuePaused(s);
 }
 
 /** Crashed, or its last turn failed (a turn stopped on purpose did not fail). */
@@ -39,7 +44,7 @@ export function isFailed(s: Session): boolean {
 
 export function isActive(s: Session): boolean {
   return (
-    s.status === SessionStatus.QUEUED ||
+    (s.status === SessionStatus.QUEUED && !s.queueHeld) ||
     s.status === SessionStatus.PREPARING ||
     s.status === SessionStatus.RUNNING ||
     (s.status === SessionStatus.IDLE && s.activeBackgroundCount > 0)
@@ -141,7 +146,7 @@ export function sessionsNeedingGitRefresh(sessions: readonly Session[], selected
 }
 
 export function isArchivable(s: Session): boolean {
-  return (s.status === SessionStatus.IDLE && s.activeBackgroundCount === 0) || s.status === SessionStatus.CRASHED;
+  return (s.status === SessionStatus.IDLE && s.activeBackgroundCount === 0) || s.status === SessionStatus.CRASHED || isQueuePaused(s);
 }
 
 export function updatedDate(s: Session): Date {
@@ -311,7 +316,7 @@ export function treeMark(
   unreadIds?: ReadonlySet<string>,
 ): "waiting" | "failed" | "unread" | undefined {
   const tree = [s, ...children];
-  if (tree.some((x) => x.status === SessionStatus.WAITING_INPUT)) return "waiting";
+  if (tree.some((x) => x.status === SessionStatus.WAITING_INPUT || isQueuePaused(x))) return "waiting";
   if (tree.some(isFailed)) return "failed";
   if (unreadIds && unreadIds.size > 0 && !tree.some(isActive) && tree.some((x) => unreadIds.has(x.sessionId))) {
     return "unread";

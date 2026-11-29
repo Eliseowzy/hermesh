@@ -558,3 +558,32 @@ func ask(_ s: inout Session) {
     refreshed.gitStatus.state = .pushed
     #expect(mergeSessions([before], [refreshed]).first?.gitMark == .pushed)
 }
+
+@Test func pausedQueueAndDaemonRestartFailureSemantics() {
+    var held = session("hq", .queued, updated: -10, agent: "antigravity")
+    held.queueHeld = true
+    held.queuedRunCount = 1
+    #expect(!held.isActive)
+    #expect(!held.isInterruptible)
+    #expect(!held.isFailed)
+    #expect(held.needsAttention)
+    #expect(held.isArchivable)
+    #expect(statusOf(held) == .attention)
+    #expect(treeMark(held, children: []) == .waiting)
+    #expect(phaseText(held) == "Queue paused")
+    let team = teamState([held], requests: 0)
+    #expect(team.running.isEmpty)
+    #expect(team.finished.isEmpty)
+
+    var restartFailure = Failure()
+    restartFailure.kind = .agentCrashed
+    restartFailure.message = "hermeshd restarted while turn was active"
+    restartFailure.retryable = true
+    #expect(failureHeadline(restartFailure.kind, agent: "Antigravity", failure: restartFailure) == "Hermesh restarted during this turn")
+    #expect(failureTitle(restartFailure.kind, failure: restartFailure) == "Hermesh restarted")
+
+    var regularCrash = Failure()
+    regularCrash.kind = .agentCrashed
+    regularCrash.message = "signal: killed"
+    #expect(failureHeadline(regularCrash.kind, agent: "Antigravity", failure: regularCrash) == "Antigravity quit unexpectedly")
+}

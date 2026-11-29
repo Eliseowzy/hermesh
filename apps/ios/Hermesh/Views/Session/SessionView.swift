@@ -150,13 +150,13 @@ struct StepView: View {
             if end.isError, isInterruption(end.hasFailure ? end.failure : nil) {
                 interruptNote(end.failure)
             } else if end.isError, !(session.isFailed && sameFailure(session.progress.lastFailure, end.failure)) {
-                FailLine(title: String(localized: "Turn \(end.turn) failed: \(failureTitle(end.failure.kind))"), message: end.failure.message)
+                FailLine(title: String(localized: "Turn \(end.turn) failed: \(failureTitle(end.failure.kind, failure: end.failure))"), message: end.failure.message)
             }
         case .error(_, let e):
             if e.hasFailure, isInterruption(e.failure) {
                 interruptNote(e.failure)
             } else if !(session.isFailed && e.hasFailure && sameFailure(session.progress.lastFailure, e.failure)) {
-                FailLine(title: e.hasFailure ? String(localized: "Failed: \(failureTitle(e.failure.kind))") : String(localized: "Failed"), message: e.message)
+                FailLine(title: e.hasFailure ? String(localized: "Failed: \(failureTitle(e.failure.kind, failure: e.failure))") : String(localized: "Failed"), message: e.message)
             }
         case .tool:
             EmptyView()
@@ -1352,7 +1352,7 @@ struct FailedView: View {
     let grant: String
 
     var body: some View {
-        FailedCard(headline: failureHeadline(failure?.kind ?? .unspecified, agent: agentTitle(session.agent)),
+        FailedCard(headline: failureHeadline(failure?.kind ?? .unspecified, agent: agentTitle(session.agent), failure: failure),
                    hints: [advice, String(localized: "When \(AgentLogo.name(grant)) sends another message, it picks up from here; the earlier changes are all still there.")],
                    message: failure?.message ?? session.error) {
             if session.isArchivable {

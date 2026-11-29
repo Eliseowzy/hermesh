@@ -202,7 +202,7 @@ export function noticeDiff(
         kind: "failed",
         sessionId: s.sessionId,
         agent: agentId,
-        title: failureHeadline(f.kind, agentFull || "Agent"),
+        title: failureHeadline(f.kind, agentFull || "Agent", f),
         subtitle: sessionSubtitle(s),
         body: failureAdvice(f) || noticeExcerpt(f.message || s.error) || t("notice.failedFallback"),
       });

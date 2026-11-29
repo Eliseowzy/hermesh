@@ -20,6 +20,7 @@
   },
   "status": {
     "queued": "Queued",
+    "queuePaused": "Queue paused",
     "preparing": "Preparing",
     "running": "Running",
     "idle": "Idle",
@@ -47,6 +48,7 @@
     "limitReached": "Step limit reached",
     "resumeRejected": "Can’t resume task",
     "agentCrashed": "Agent process quit unexpectedly",
+    "daemonRestarted": "Hermesh restarted",
     "stalled": "No progress for a long time",
     "timeout": "Time limit exceeded",
     "startFailed": "Can’t start agent",
@@ -77,6 +79,7 @@
     "limitReached": "{{agent}} reached its step limit",
     "resumeRejected": "{{agent}} couldn’t resume the conversation",
     "agentCrashed": "{{agent}} quit unexpectedly",
+    "daemonRestarted": "Hermesh restarted during this turn",
     "stalled": "{{agent}} made no progress for a long time",
     "timeout": "This turn ran past its time limit",
     "startFailed": "{{agent}} couldn’t start",

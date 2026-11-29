@@ -326,6 +326,7 @@ function staleDaemon(): string | undefined {
   const busy = world.sessions.some(
     (s) =>
       s.machineId === st.localMachineId &&
+      !(s.status === SessionStatus.QUEUED && s.queueHeld) &&
       [SessionStatus.QUEUED, SessionStatus.PREPARING, SessionStatus.RUNNING, SessionStatus.WAITING_INPUT].includes(s.status),
   );
   return busy ? undefined : st.version;

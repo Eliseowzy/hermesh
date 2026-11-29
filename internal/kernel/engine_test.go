@@ -13,6 +13,7 @@ import (
 
 	identityv1 "github.com/hermeshai/hermesh/gen/go/hermesh/identity/v1"
 	sessionv1 "github.com/hermeshai/hermesh/gen/go/hermesh/session/v1"
+	"github.com/hermeshai/hermesh/internal/kernel/store"
 	"github.com/hermeshai/hermesh/internal/runtime"
 	"github.com/hermeshai/hermesh/internal/runtime/scripted"
 )
@@ -844,7 +845,7 @@ func TestCrossProviderHandoffUTF8MultibyteQACommandAndStateReset(t *testing.T) {
 	}
 	// Long multibyte Chinese prompt (> 2500 UTF-8 bytes) + question + failing command + long Chinese reply (> 3000 bytes).
 	longZhPrompt := strings.Repeat("请检查跨模型切换时的多字节中文字符截断边界是否安全。", 40) // > 3000 bytes
-	longZhReply := strings.Repeat("已完成第一阶段架构梳理，所有编码边界均需保持合法。", 45)    // > 3200 bytes
+	longZhReply := strings.Repeat("已完成第一阶段架构梳理，所有编码边界均需保持合法。", 45)   // > 3200 bytes
 
 	launched, err := eng.StartSession(ctx, owner, &sessionv1.StartSessionRequest{
 		ProjectId:      "repo",
@@ -935,5 +936,195 @@ func TestCrossProviderHandoffUTF8MultibyteQACommandAndStateReset(t *testing.T) {
 		if !strings.Contains(handoffItem.Text, want) {
 			t.Fatalf("handoff summary missing %q:\n%s", want, handoffItem.Text)
 		}
+	}
+}
+
+func TestDaemonRestartActiveTurnAndHeldQueueRecovery(t *testing.T) {
+	ctx := context.Background()
+	dataDir := t.TempDir()
+	eng1, _, _ := openTestEngine(t, dataDir, time.Minute)
+	owner := OwnerPrincipal("dev_owner", "Owner")
+
+	// 1. Session A: active RUNNING turn with NO queued follow-ups.
+	sA, err := eng1.StartSession(ctx, owner, &sessionv1.StartSessionRequest{
+		InitialPrompt: "say before_crash_a\nhang",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sidA := sA.Session.SessionId
+	waitForSessionStatus(t, eng1, owner, sidA, sessionv1.SessionStatus_SESSION_STATUS_RUNNING)
+
+	// 2. Session B (exact screenshot scenario): active RUNNING turn + steered message + 1 QUEUED follow-up.
+	sB, err := eng1.StartSession(ctx, owner, &sessionv1.StartSessionRequest{
+		InitialPrompt: "say before_crash_b\nhang",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sidB := sB.Session.SessionId
+	waitForSessionStatus(t, eng1, owner, sidB, sessionv1.SessionStatus_SESSION_STATUS_RUNNING)
+
+	if _, err := eng1.DispatchMessage(ctx, owner, &sessionv1.DispatchMessageRequest{
+		SessionId: sidB,
+		Text:      "say steered_into_active",
+		Intent:    sessionv1.DispatchIntent_DISPATCH_INTENT_STEER,
+	}); err != nil {
+		t.Fatalf("steer into B: %v", err)
+	}
+	qB, err := eng1.DispatchMessage(ctx, owner, &sessionv1.DispatchMessageRequest{
+		SessionId: sidB,
+		Text:      "say queued_after_crash",
+		Intent:    sessionv1.DispatchIntent_DISPATCH_INTENT_QUEUE,
+	})
+	if err != nil {
+		t.Fatalf("queue behind B: %v", err)
+	}
+
+	// 3. Session C: already IDLE with TitleGenerating=true and no crashed turn (must NOT mark CRASHED or hold queue).
+	sC, err := eng1.StartSession(ctx, owner, &sessionv1.StartSessionRequest{
+		InitialPrompt: "say done_c",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sidC := sC.Session.SessionId
+	waitForSessionStatus(t, eng1, owner, sidC, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+	_, _ = eng1.st.Mutate(func(tx *store.Tx) error {
+		sc, err := tx.GetSession(sidC)
+		if err != nil {
+			return err
+		}
+		sc.TitleGenerating = true
+		return tx.PutSession(sc)
+	})
+
+	// Simulate abrupt daemon restart while A and B are active!
+	_ = eng1.Close()
+
+	var noticedRecovered []string
+	drv := scripted.NewDriver()
+	eng2, err := Open(Config{
+		DataDir:         dataDir,
+		MachineID:       "m_test",
+		Drivers:         map[string]runtime.Driver{"scripted": drv},
+		IncludeScripted: true,
+		IdleTTL:         time.Minute,
+		OnNotice: func(sess *sessionv1.Session, ev *sessionv1.SessionEvent) {
+			if ev.Type == "session.recovered" && sess.Status == sessionv1.SessionStatus_SESSION_STATUS_CRASHED {
+				noticedRecovered = append(noticedRecovered, sess.SessionId)
+			}
+		},
+	})
+	if err != nil {
+		t.Fatalf("Reopen engine: %v", err)
+	}
+	defer eng2.Close()
+
+	if len(noticedRecovered) != 2 {
+		t.Fatalf("expected OnNotice(session.recovered) for both crashed active sessions, got %v", noticedRecovered)
+	}
+
+	// Verify Session A: CRASHED with AGENT_CRASHED failure ("hermeshd restarted while turn was active"), NOT silent IDLE!
+	projA, err := eng2.GetSession(ctx, owner, sidA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if projA.Session.Status != sessionv1.SessionStatus_SESSION_STATUS_CRASHED {
+		t.Fatalf("Session A: expected CRASHED, got %v", projA.Session.Status)
+	}
+	lfA := projA.Session.GetProgress().GetLastFailure()
+	if lfA == nil || lfA.Kind != sessionv1.FailureKind_FAILURE_KIND_AGENT_CRASHED || !lfA.Retryable || !strings.Contains(lfA.Message, "hermeshd restarted") {
+		t.Fatalf("Session A: expected retryable AGENT_CRASHED failure with restart message, got %+v", lfA)
+	}
+	if len(projA.Runs) != 1 || projA.Runs[0].Status != sessionv1.RunStatus_RUN_STATUS_FAILED || projA.Runs[0].ErrorCode != "daemon_restarted" {
+		t.Fatalf("Session A: expected Run 1 FAILED with daemon_restarted, got %+v", projA.Runs)
+	}
+
+	// Verify Session B: CRASHED + QueueHeld=true + QueuedRunCount=1 + LastFailure set, and ERROR item recorded on Run 1!
+	projB, err := eng2.GetSession(ctx, owner, sidB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if projB.Session.Status != sessionv1.SessionStatus_SESSION_STATUS_CRASHED || !projB.Session.QueueHeld || projB.Session.QueuedRunCount != 1 {
+		t.Fatalf("Session B: expected CRASHED with held queue (count=1), got status=%v held=%v count=%d",
+			projB.Session.Status, projB.Session.QueueHeld, projB.Session.QueuedRunCount)
+	}
+	lfB := projB.Session.GetProgress().GetLastFailure()
+	if lfB == nil || lfB.Kind != sessionv1.FailureKind_FAILURE_KIND_AGENT_CRASHED || !strings.Contains(lfB.Message, "hermeshd restarted") {
+		t.Fatalf("Session B: expected AGENT_CRASHED LastFailure, got %+v", lfB)
+	}
+	var hasErrItem bool
+	for _, it := range projB.Items {
+		if it.RunId == sB.Session.ActiveRunId && it.Kind == sessionv1.TurnItemKind_TURN_ITEM_KIND_ERROR && strings.Contains(it.Text, "hermeshd restarted") {
+			hasErrItem = true
+		}
+	}
+	if !hasErrItem {
+		t.Fatalf("Session B: expected persisted ERROR TurnItem on crashed run, items=%+v", projB.Items)
+	}
+
+	// Verify Session C: TitleGenerating cleared without marking CRASHED or holding queue!
+	projC, err := eng2.GetSession(ctx, owner, sidC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if projC.Session.Status != sessionv1.SessionStatus_SESSION_STATUS_IDLE || projC.Session.TitleGenerating || projC.Session.QueueHeld {
+		t.Fatalf("Session C: expected clean IDLE, got status=%v titleGen=%v held=%v",
+			projC.Session.Status, projC.Session.TitleGenerating, projC.Session.QueueHeld)
+	}
+
+	// Resuming Session B's held queue clears CRASHED/LastFailure/QueueHeld and runs the queued turn to IDLE!
+	if _, err := eng2.ManageQueue(ctx, owner, &sessionv1.ManageQueueRequest{
+		SessionId: sidB,
+		Operation: sessionv1.QueueOperation_QUEUE_OPERATION_PROMOTE_TO_STEER,
+		RunId:     qB.Run.RunId,
+	}); err != nil {
+		t.Fatalf("Resume Session B held queue: %v", err)
+	}
+	resumedB := waitForSessionStatus(t, eng2, owner, sidB, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+	if resumedB.Session.QueueHeld || resumedB.Session.QueuedRunCount != 0 || resumedB.Session.GetProgress().GetLastFailure() != nil {
+		t.Fatalf("Session B after resume: held=%v count=%d failure=%+v",
+			resumedB.Session.QueueHeld, resumedB.Session.QueuedRunCount, resumedB.Session.GetProgress().GetLastFailure())
+	}
+
+	// Also verify withdrawing the last queued run on a held queue clears QueueHeld=false!
+	if _, err := eng2.DispatchMessage(ctx, owner, &sessionv1.DispatchMessageRequest{
+		SessionId: sidA,
+		Text:      "hang",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	waitForSessionStatus(t, eng2, owner, sidA, sessionv1.SessionStatus_SESSION_STATUS_RUNNING)
+	qA, err := eng2.DispatchMessage(ctx, owner, &sessionv1.DispatchMessageRequest{
+		SessionId: sidA,
+		Text:      "say withdraw_me",
+		Intent:    sessionv1.DispatchIntent_DISPATCH_INTENT_QUEUE,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := eng2.InterruptSession(ctx, owner, &sessionv1.InterruptSessionRequest{
+		SessionId: sidA,
+		Force:     true,
+		HoldQueue: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	heldA := waitForSessionStatus(t, eng2, owner, sidA, sessionv1.SessionStatus_SESSION_STATUS_QUEUED)
+	if !heldA.Session.QueueHeld {
+		t.Fatal("expected QueueHeld=true after InterruptSession(HoldQueue=true)")
+	}
+	afterCancel, err := eng2.ManageQueue(ctx, owner, &sessionv1.ManageQueueRequest{
+		SessionId: sidA,
+		Operation: sessionv1.QueueOperation_QUEUE_OPERATION_CANCEL,
+		RunId:     qA.Run.RunId,
+	})
+	if err != nil {
+		t.Fatalf("Cancel last queued run: %v", err)
+	}
+	if afterCancel.Session.QueueHeld || afterCancel.Session.Status != sessionv1.SessionStatus_SESSION_STATUS_IDLE {
+		t.Fatalf("expected QueueHeld=false and Status=IDLE after cancelling last queued run, got held=%v status=%v",
+			afterCancel.Session.QueueHeld, afterCancel.Session.Status)
 	}
 }

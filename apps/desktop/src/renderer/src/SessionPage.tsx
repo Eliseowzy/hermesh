@@ -949,7 +949,7 @@ export function SessionPage() {
   const requestCard = activeSessionId && session && pendingReq && (
     <SessionRequest key={pendingReq.requestId} s={session} req={pendingReq} onResponded={() => setSpoken((n) => n + 1)} />
   );
-  const queueCard = activeSessionId && (queuedRuns.length > 0 || currentSession?.queueHeld) && (
+  const queueCard = activeSessionId && queuedRuns.length > 0 && (
     <div className="knote" data-testid="queued-runs-strip">
       <div className="knote-h">
         <Icon name="clock" className="knote-i" />
@@ -1050,7 +1050,7 @@ export function SessionPage() {
   const activeRun = activeProjection?.runs.find((r) => r.runId === currentSession?.activeRunId);
   const work =
     currentSession?.status === SessionStatus.PREPARING ? { text: t("work.starting") }
-    : currentSession?.status === SessionStatus.QUEUED && !currentSession.offlineQueued ? { text: statusTitle(SessionStatus.QUEUED) }
+    : currentSession?.status === SessionStatus.QUEUED && !currentSession.offlineQueued && !currentSession.queueHeld ? { text: statusTitle(SessionStatus.QUEUED) }
     : currentSession?.status === SessionStatus.RUNNING
       ? {
           text: sessionFocusText(activeProjection) ?? t(`work.${sessionWork(activeProjection)}`),

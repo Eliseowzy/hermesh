@@ -898,6 +898,12 @@ final class DemoService {
                 let cancelled = p.runs[rIdx]
                 let rem = sortedQueued(p)
                 world.sessions[i].queuedRunCount = UInt32(rem.count)
+                if world.sessions[i].activeRunID.isEmpty && rem.isEmpty {
+                    world.sessions[i].queueHeld = false
+                    if world.sessions[i].status == .queued {
+                        world.sessions[i].status = .idle
+                    }
+                }
                 world.sessions[i].updatedAt = .init(date: .now)
                 p.session = world.sessions[i]
                 projections[req.sessionID] = p

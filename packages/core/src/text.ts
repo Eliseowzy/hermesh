@@ -81,7 +81,12 @@ export function statusTitle(s: SessionStatus): string {
   }
 }
 
-export function failureTitle(k: FailureKind): string {
+export function isDaemonRestartFailure(f: Failure | undefined): boolean {
+  return f?.kind === FailureKind.AGENT_CRASHED && f.message.startsWith("hermeshd restarted");
+}
+
+export function failureTitle(k: FailureKind, f?: Failure): string {
+  if (isDaemonRestartFailure(f)) return t("failure.daemonRestarted");
   switch (k) {
     case FailureKind.AUTH:
       return t("failure.auth");
@@ -143,7 +148,8 @@ const headlines: Partial<Record<FailureKind, Headline>> = {
 };
 
 /** A failure told of the coding agent, in a sentence ("Codex couldn’t start"): the title of the card a failed session ends with. */
-export function failureHeadline(k: FailureKind, agent: string): string {
+export function failureHeadline(k: FailureKind, agent: string, f?: Failure): string {
+  if (isDaemonRestartFailure(f)) return t("headline.daemonRestarted");
   return t(`headline.${headlines[k] ?? "other"}`, { agent });
 }
 
@@ -198,7 +204,7 @@ export function toolSummary(s: string, sessionId: string): string {
 export function phaseText(s: Session): string {
   switch (s.status) {
     case SessionStatus.QUEUED:
-      return t("status.queued");
+      return t(s.queueHeld ? "status.queuePaused" : "status.queued");
     case SessionStatus.PREPARING:
       return t("phase.preparing");
     case SessionStatus.WAITING_INPUT:

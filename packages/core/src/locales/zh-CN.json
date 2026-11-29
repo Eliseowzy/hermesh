@@ -20,6 +20,7 @@
   },
   "status": {
     "queued": "排队中",
+    "queuePaused": "队列已暂停",
     "preparing": "准备中",
     "running": "运行中",
     "idle": "空闲",
@@ -47,6 +48,7 @@
     "limitReached": "达到步数上限",
     "resumeRejected": "无法恢复任务",
     "agentCrashed": "agent 进程意外退出",
+    "daemonRestarted": "Hermesh 后台服务已重启",
     "stalled": "长时间无进展",
     "timeout": "超过时长上限",
     "startFailed": "无法启动 agent",
@@ -77,6 +79,7 @@
     "limitReached": "{{agent}} 已达步数上限",
     "resumeRejected": "{{agent}} 无法恢复此前的对话",
     "agentCrashed": "{{agent}} 意外退出了",
+    "daemonRestarted": "Hermesh 后台服务重启，本轮已中断",
     "stalled": "{{agent}} 长时间没有进展",
     "timeout": "本轮执行已超时",
     "startFailed": "{{agent}} 未能启动",

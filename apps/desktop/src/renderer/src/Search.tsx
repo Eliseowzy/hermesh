@@ -17,6 +17,7 @@ import {
   isActive,
   isFailed,
   isHerConversation,
+  isQueuePaused,
   needsGitRefresh,
   SCRATCH_PROJECT,
   searchSessions,
@@ -478,6 +479,7 @@ export function SearchPalette({ leaving = false }: { leaving?: boolean }) {
 
 function statusPill(s: Session, t: TFunction<"common">): { cls: string; label: string } | null {
   if (s.status === SessionStatus.WAITING_INPUT) return { cls: "waiting", label: t("status.waiting") };
+  if (isQueuePaused(s)) return { cls: "waiting", label: t("status.queuePaused") };
   if (isFailed(s)) return { cls: "failed", label: t(s.status === SessionStatus.CRASHED ? "status.crashed" : "status.failed") };
   if (s.status === SessionStatus.RUNNING) return { cls: "running", label: t("status.running") };
   if (isActive(s)) return { cls: "running", label: t(s.status === SessionStatus.QUEUED ? "status.queued" : "status.preparing") };
@@ -486,7 +488,7 @@ function statusPill(s: Session, t: TFunction<"common">): { cls: string; label: s
 }
 
 function statusDotClass(s: Session): string | null {
-  if (s.status === SessionStatus.WAITING_INPUT) return "waiting";
+  if (s.status === SessionStatus.WAITING_INPUT || isQueuePaused(s)) return "waiting";
   if (isFailed(s)) return "failed";
   if (isActive(s)) return "running";
   if (s.status === SessionStatus.ARCHIVED) return "archived";

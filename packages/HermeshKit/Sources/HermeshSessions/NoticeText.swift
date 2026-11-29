@@ -84,11 +84,11 @@ public enum NoticeText {
             c.body = summary.isEmpty ? String(localized: "Open the session to review the request.", bundle: .module) : summary
             c.interruptionLevel = .timeSensitive
         case "failure":
-            c.title = failureHeadline(n.failure, agent: agentName)
-            c.subtitle = [n.title, n.project].filter { !$0.isEmpty }.joined(separator: " · ")
             var f = Failure()
             f.kind = n.failure
             f.message = n.failureMessage
+            c.title = failureHeadline(n.failure, agent: agentName, failure: f)
+            c.subtitle = [n.title, n.project].filter { !$0.isEmpty }.joined(separator: " · ")
             let advice = failureAdvice(f)
             let msg = noticeExcerpt(n.failureMessage, maxChars: 240)
             c.body = !advice.isEmpty ? advice : (!msg.isEmpty ? msg : String(localized: "Open the session for details.", bundle: .module))

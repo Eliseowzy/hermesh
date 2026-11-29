@@ -68,6 +68,20 @@ describe("text", () => {
     progressOf(s).phase = "running_shell";
     expect(phaseText(s)).toBe("执行 go test ./...");
     expect(phaseText(session("q", SessionStatus.QUEUED))).toBe("排队中");
+    const held = session("hq", SessionStatus.QUEUED);
+    held.queueHeld = true;
+    expect(phaseText(held)).toBe("队列已暂停");
+  });
+
+  test("daemon restart failure says Hermesh restarted instead of blaming the coding agent", () => {
+    const restart = create(FailureSchema, {
+      kind: FailureKind.AGENT_CRASHED,
+      message: "hermeshd restarted while turn was active",
+      retryable: true,
+    });
+    expect(failureHeadline(restart.kind, "Antigravity", restart)).toBe("Hermesh 后台服务重启，本轮已中断");
+    const regularCrash = create(FailureSchema, { kind: FailureKind.AGENT_CRASHED, message: "signal: segmentation fault" });
+    expect(failureHeadline(regularCrash.kind, "Antigravity", regularCrash)).toBe("Antigravity 意外退出了");
   });
 
   test("a tool with nothing after its name", () => {

@@ -9,7 +9,10 @@ import {
   dayOf,
   diffBarBlocks,
   hasGitDeliveryBox,
+  isActive,
+  isArchivable,
   isFailed,
+  isInterruptible,
   mergeSessions,
   naturalSectionKey,
   needsAttention,
@@ -28,6 +31,7 @@ import {
   sliceSectionSessions,
   statusOf,
   todayStats,
+  treeMark,
   updatedDate,
 } from "./sessions";
 import { ask, now, progressOf, session } from "./testing";
@@ -257,6 +261,19 @@ describe("session list", () => {
     progressOf(s).lastFailure = create(FailureSchema, { kind: FailureKind.INTERRUPTED, message: "interrupted by owner" });
     expect(isFailed(s) || needsAttention(s)).toBe(false);
     expect(statusOf(s)).toBe("done");
+  });
+
+  test("a paused queue waits on the owner instead of pretending to run", () => {
+    const held = session("hq", SessionStatus.QUEUED);
+    held.queueHeld = true;
+    held.queuedRunCount = 1;
+    expect(isActive(held)).toBe(false);
+    expect(isInterruptible(held)).toBe(false);
+    expect(isFailed(held)).toBe(false);
+    expect(needsAttention(held)).toBe(true);
+    expect(isArchivable(held)).toBe(true);
+    expect(statusOf(held)).toBe("attention");
+    expect(treeMark(held, [])).toBe("waiting");
   });
 
   test("search matches text and ranks what needs the owner", () => {

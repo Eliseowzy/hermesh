@@ -1,5 +1,5 @@
 import { SessionStatus, type Session } from "@hermesh/proto/session";
-import { codingAgentShort, codingAgentTitle, isActive, isFailed, statusTitle } from "@hermesh/core";
+import { codingAgentShort, codingAgentTitle, isActive, isFailed, isQueuePaused, statusTitle } from "@hermesh/core";
 import { AgentLogo, AgentTile, grantColor, grantLogo, grantPicture, type GrantLook, type PersonalAgentKind } from "@hermesh/ui";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -30,13 +30,18 @@ export function useLeaving<T>(value: T | null | undefined): { shown: T | null; l
 export function StatusDot({ s }: { s: Session }) {
   const { t } = useTranslation("common");
   const c =
-    s.status === SessionStatus.WAITING_INPUT ? "w"
+    s.status === SessionStatus.WAITING_INPUT || isQueuePaused(s) ? "w"
     : isFailed(s) ? "c"
     : s.status === SessionStatus.RUNNING ? "r"
     : isActive(s) ? "p"
     : s.status === SessionStatus.ARCHIVED ? "a"
     : "i";
-  return <span className={`sdot ${c}`} role="img" aria-label={isFailed(s) && s.status !== SessionStatus.CRASHED ? t("status.failed") : statusTitle(s.status)} />;
+  const label = isQueuePaused(s)
+    ? t("status.queuePaused")
+    : isFailed(s) && s.status !== SessionStatus.CRASHED
+      ? t("status.failed")
+      : statusTitle(s.status);
+  return <span className={`sdot ${c}`} role="img" aria-label={label} />;
 }
 
 /** A grant's picture or app logo, when it has one (null: draw its initial). Her's own grant has her cat until the owner picks another. */

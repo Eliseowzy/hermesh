@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { GitState, SessionStatus, type Session } from "@hermesh/proto/session";
 import {
-  bucketTitle, childrenOf, clockText, HER_SECTION, herChildren, isHerConversation, isTreeArchivable, sliceChildren, treeMark, treeStatus, elapsedSeconds, codingAgentShort, codingAgentTitle, createdDate, dateOf, diffBarBlocks, displayTitle, hasGitDeliveryBox, isActive, isArchivable, isFailed, listTime, naturalSectionKey, needsAttention, needsGitRefresh,
+  bucketTitle, childrenOf, clockText, HER_SECTION, herChildren, isHerConversation, isQueuePaused, isTreeArchivable, sliceChildren, treeMark, treeStatus, elapsedSeconds, codingAgentShort, codingAgentTitle, createdDate, dateOf, diffBarBlocks, displayTitle, hasGitDeliveryBox, isActive, isArchivable, isFailed, listTime, naturalSectionKey, needsAttention, needsGitRefresh,
   SECTION_EXPAND_STEP, SECTION_INITIAL_LIMIT, sessionGitMark, sessionSections, sessionsNeedingGitRefresh, sliceSectionSessions, statusTitle, teamState, updatedDate, type SessionBucket, type SessionSection, type SessionView,
   SCRATCH_PROJECT,
 } from "@hermesh/core";
@@ -1435,7 +1435,7 @@ function TreeMark({ mark }: { mark: "waiting" | "failed" | "unread" }) {
 /** A row's one mark, its state in words for screen readers; priority: waiting > failed > unread completed > Git mark. */
 function RowMark({ s, unread }: { s: Session; unread?: boolean }) {
   const { t } = useTranslation("common");
-  if (s.status === SessionStatus.WAITING_INPUT) return <span className="dot-w" role="img" aria-label={t("status.waiting")} />;
+  if (s.status === SessionStatus.WAITING_INPUT || isQueuePaused(s)) return <span className="dot-w" role="img" aria-label={t(isQueuePaused(s) ? "status.queuePaused" : "status.waiting")} />;
   if (isFailed(s)) return <span className="dot-r" role="img" aria-label={t(s.status === SessionStatus.CRASHED ? "status.crashed" : "status.failed")} />;
   // Its machine cannot be read now: say so, there is no mark for it.
   if (s.status === SessionStatus.UNSPECIFIED) return <>{statusTitle(s.status)}</>;

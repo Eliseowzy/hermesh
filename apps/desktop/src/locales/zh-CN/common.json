@@ -24,6 +24,7 @@
     "crashed": "已崩溃",
     "preparing": "准备中",
     "queued": "排队中",
+    "queuePaused": "队列已暂停",
     "running": "运行中",
     "unreadCompleted": "刚完成，未查看"
   },

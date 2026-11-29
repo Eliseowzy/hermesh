@@ -91,8 +91,16 @@ public func statusTitle(_ s: SessionStatus) -> String {
     }
 }
 
-public func failureTitle(_ k: FailureKind) -> String {
-    switch k {
+public func isDaemonRestartFailure(_ f: Failure?) -> Bool {
+    guard let f else { return false }
+    return f.kind == .agentCrashed && f.message.hasPrefix("hermeshd restarted")
+}
+
+public func failureTitle(_ k: FailureKind, failure: Failure? = nil) -> String {
+    if isDaemonRestartFailure(failure) {
+        return String(localized: "Hermesh restarted", bundle: .module)
+    }
+    return switch k {
     case .auth: String(localized: "Not signed in", bundle: .module)
     case .quota: String(localized: "Out of quota", bundle: .module)
     case .rateLimit: String(localized: "Rate limited", bundle: .module)
@@ -115,8 +123,11 @@ public func failureTitle(_ k: FailureKind) -> String {
 
 /// A failure told of the coding agent, in a sentence ("Codex couldn’t
 /// start"): the title of the card a failed session ends with.
-public func failureHeadline(_ k: FailureKind, agent: String) -> String {
-    switch k {
+public func failureHeadline(_ k: FailureKind, agent: String, failure: Failure? = nil) -> String {
+    if isDaemonRestartFailure(failure) {
+        return String(localized: "Hermesh restarted during this turn", bundle: .module)
+    }
+    return switch k {
     case .auth: String(localized: "\(agent) isn’t signed in", bundle: .module)
     case .quota: String(localized: "\(agent) is out of quota", bundle: .module)
     case .rateLimit: String(localized: "\(agent) was rate limited", bundle: .module)
@@ -171,7 +182,10 @@ public func toolSummary(_ s: String, sessionID: String) -> String {
 /// "Running go test ./...", or its state.
 public func phaseText(_ s: Session) -> String {
     switch s.status {
-    case .queued: return String(localized: "Queued", bundle: .module)
+    case .queued:
+        return s.queueHeld
+            ? String(localized: "Queue paused", bundle: .module)
+            : String(localized: "Queued", bundle: .module)
     case .preparing: return String(localized: "Preparing the worktree…", bundle: .module)
     case .waitingInput: return String(localized: "Waiting for you", bundle: .module)
     case .running: break

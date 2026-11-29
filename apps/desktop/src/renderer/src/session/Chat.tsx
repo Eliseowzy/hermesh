@@ -496,7 +496,7 @@ function RowView({ it, rowKey, end, live, sessionId, machineId, clients, starter
       const end = it.end;
       if (end.isError && isInterruption(end.failure)) return <InterruptNote failure={end.failure} clients={clients} />;
       // The session's current failure is told once, at the end (rowsOf leaves it out); an earlier one (a later turn went on) in one quiet line.
-      if (end.isError) return <FailLine id={rowKey} title={t("chat.turnFailed", { turn: end.turn, title: failureTitle(end.failure?.kind ?? 0) })} message={end.failure?.message ?? ""} />;
+      if (end.isError) return <FailLine id={rowKey} title={t("chat.turnFailed", { turn: end.turn, title: failureTitle(end.failure?.kind ?? 0, end.failure) })} message={end.failure?.message ?? ""} />;
       // A turn that went well needs no line: the next message shows it went on.
       return null;
     }
@@ -518,7 +518,7 @@ function RowView({ it, rowKey, end, live, sessionId, machineId, clients, starter
       const e = it.error;
       // Stopped before its turn began (queued or starting): an interruption, not a failure.
       if (isInterruption(e.failure)) return <InterruptNote failure={e.failure} clients={clients} />;
-      return <FailLine id={rowKey} title={e.failure ? t("chat.failedWith", { title: failureTitle(e.failure.kind) }) : t("chat.failed")} message={e.message} />;
+      return <FailLine id={rowKey} title={e.failure ? t("chat.failedWith", { title: failureTitle(e.failure.kind, e.failure) }) : t("chat.failed")} message={e.message} />;
     }
   }
 }
@@ -1039,7 +1039,7 @@ export function Failed({ s, failure, grant }: { s: Session; failure: Failure | u
   const advice = failure && !adviceResumes.has(kind) ? failureAdvice(failure) : "";
   return (
     <FailCard
-      headline={failureHeadline(kind, codingAgentTitle(s.agent))}
+      headline={failureHeadline(kind, codingAgentTitle(s.agent), failure)}
       hints={[advice, t("chat.resume", { grant: agentName(grant) })]}
       message={message}
       actions={isArchivable(s) && <button className="link" onClick={() => archive(st, s)}>{t("chat.archive")}</button>}

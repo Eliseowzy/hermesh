@@ -24,6 +24,7 @@
     "crashed": "Crashed",
     "preparing": "Preparing",
     "queued": "Queued",
+    "queuePaused": "Queue paused",
     "running": "Running",
     "unreadCompleted": "Completed, unread"
   },

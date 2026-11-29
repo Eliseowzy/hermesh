@@ -49,7 +49,7 @@ export function assessDaemonImpact(world: DaemonWorld, signerBusy: boolean): Dae
   const localMachine = world.machines.find((m) => m.local);
   const localId = st?.localMachineId || localMachine?.machineId || "";
   const localSessions = localId ? world.sessions.filter((s) => s.machineId === localId && s.status !== STATUS_ARCHIVED) : [];
-  const running = localSessions.filter((s) => activeTurn.has(s.status));
+  const running = localSessions.filter((s) => activeTurn.has(s.status) && !(s.status === STATUS_QUEUED && s.queueHeld));
   const waiting = localSessions.filter((s) => s.status === STATUS_WAITING_INPUT);
   const taskTitles = [...running, ...waiting]
     .map((s) => s.title.trim())

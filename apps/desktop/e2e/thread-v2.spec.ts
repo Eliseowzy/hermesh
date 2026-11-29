@@ -576,3 +576,58 @@ test("remembers unsent composer text and attachments independently across new se
     await app.close();
   }
 });
+
+test("a held queue shows Queue paused without a live Queued spinner, counts as needing attention, and disappears cleanly when withdrawn", async () => {
+  const { app, page } = await launch();
+  try {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.getByTestId("nav-new-thread").click();
+    await pickDemoAndScripted(page);
+
+    await page.getByTestId("thread-composer-input").fill("say held_turn1\nhang");
+    await page.getByTestId("composer-submit-btn").click();
+    await expect(page.getByTestId("composer-stop-btn")).toBeVisible({ timeout: 10_000 });
+
+    // Queue two follow-up messages while Turn 1 is hung.
+    await page.getByTestId("thread-composer-input").fill("say held_followup_1");
+    await page.getByTestId("composer-queue-btn").click();
+    await page.getByTestId("thread-composer-input").fill("say held_followup_2");
+    await page.getByTestId("composer-queue-btn").click();
+    await expect(page.getByTestId("queued-run-0")).toContainText("held_followup_1");
+    await expect(page.getByTestId("queued-run-1")).toContainText("held_followup_2");
+
+    // Force-interrupt Turn 1 with holdQueue=true via the window's session RPC, matching force-stop / crash hold.
+    await page.evaluate(async () => {
+      const res = await fetch("app://hermesh/api/hermesh.session.v1.SessionService/ListSessions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      const data = (await res.json()) as { sessions?: { sessionId: string; title: string; status: string }[] };
+      const target = data.sessions?.find((s) => s.title.includes("held_turn1") || s.status === "SESSION_STATUS_RUNNING");
+      if (!target) throw new Error("target session not found");
+      await fetch("app://hermesh/api/hermesh.session.v1.SessionService/InterruptSession", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ sessionId: target.sessionId, force: true, holdQueue: true }),
+      });
+    });
+
+    // Queue strip must show "队列已暂停" with Resume, NO Stop button, NO live "排队中" spinner in ConnectionLine, and tray attention >= 1 (running == 0 in this session).
+    await expect(page.getByTestId("queued-runs-strip")).toContainText("队列已暂停", { timeout: 10_000 });
+    await expect(page.getByTestId("queue-resume-btn")).toBeVisible();
+    await expect(page.getByTestId("composer-stop-btn")).toHaveCount(0);
+    await expect(conversation(page)).not.toContainText("排队中");
+    await expect.poll(async () => (await trayView(app)).attention).toBeGreaterThanOrEqual(1);
+
+    // Withdrawing one queued message leaves the held strip with 1 item; withdrawing the last one removes the strip completely (no stuck 0-item "队列已暂停" card).
+    await page.getByTestId("queue-cancel-1").click();
+    await expect(page.getByTestId("queued-run-1")).toHaveCount(0);
+    await expect(page.getByTestId("queued-run-0")).toContainText("held_followup_1");
+
+    await page.getByTestId("queue-cancel-0").click();
+    await expect(page.getByTestId("queued-runs-strip")).toHaveCount(0, { timeout: 10_000 });
+  } finally {
+    await app.close();
+  }
+});

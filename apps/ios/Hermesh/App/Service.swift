@@ -111,12 +111,14 @@ extension AppAPI {
         return try await call("\(sessionSvc)/StartSession", req, timeout: 30)
     }
 
-    func getSession(_ sessionID: String, machineID: String = "", cachedOnly: Bool = false, compact: Bool = false) async throws -> Hermesh_Session_V1_GetSessionResponse {
+    func getSession(_ sessionID: String, machineID: String = "", cachedOnly: Bool = false, compact: Bool = false, itemLimit: UInt32 = 0, beforeItemSeq: UInt64 = 0) async throws -> Hermesh_Session_V1_GetSessionResponse {
         var r = Hermesh_Session_V1_GetSessionRequest()
         r.machineID = machineID
         r.sessionID = sessionID
         r.cachedOnly = cachedOnly
         r.compact = compact
+        r.itemLimit = itemLimit
+        r.beforeItemSeq = beforeItemSeq
         return try await call("\(sessionSvc)/GetSession", r, timeout: 15)
     }
 
@@ -126,6 +128,13 @@ extension AppAPI {
         r.sessionID = sessionID
         r.afterSeq = afterSeq
         return stream("\(sessionSvc)/SubscribeSession", r)
+    }
+
+    func subscribeSessionBatched(_ sessionID: String, machineID: String = "", afterSeq: UInt64 = 0) -> CoalescedEventStream<Hermesh_Session_V1_SessionEvent> {
+        if let live {
+            return live.subscribeSessionBatched(sessionID: sessionID, machineID: machineID, afterSeq: afterSeq)
+        }
+        return CoalescedEventStream(wrapping: subscribeSession(sessionID, machineID: machineID, afterSeq: afterSeq))
     }
 
     func runCommand(_ sessionID: String, command: String, machineID: String = "") -> AsyncThrowingStream<Hermesh_Session_V1_RunCommandEvent, Error> {

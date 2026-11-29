@@ -251,3 +251,140 @@ func TestOfflineQueueManageEditReorderCancelAndSteerError(t *testing.T) {
 		t.Fatalf("unexpected outbox entries after offline edit/cancel/reorder: %+v", outbox.Entries)
 	}
 }
+
+func TestGetSessionPaginationAndContiguousCacheMerge(t *testing.T) {
+	ctx := context.Background()
+	d, err := Open(Config{DataDir: filepath.Join(t.TempDir(), "owner"), NoLocalMachine: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+
+	sid := "s_remote_paginated"
+	var fullItems []*sessionv1.TurnItem
+	var runs []*sessionv1.Run
+	var seq uint64
+	for turn := 1; turn <= 10; turn++ {
+		rid := "run_" + string(rune('a'+turn-1))
+		runs = append(runs, &sessionv1.Run{
+			RunId:     rid,
+			SessionId: sid,
+			Ordinal:   uint32(turn),
+			Status:    sessionv1.RunStatus_RUN_STATUS_COMPLETED,
+		})
+		for k := 0; k < 4; k++ {
+			seq++
+			kind := sessionv1.TurnItemKind_TURN_ITEM_KIND_TOOL_CALL
+			if k == 0 {
+				kind = sessionv1.TurnItemKind_TURN_ITEM_KIND_USER_MESSAGE
+			} else if k == 3 {
+				kind = sessionv1.TurnItemKind_TURN_ITEM_KIND_ASSISTANT_MESSAGE
+			}
+			fullItems = append(fullItems, &sessionv1.TurnItem{
+				ItemId:    rid + "_it_" + string(rune('0'+k)),
+				SessionId: sid,
+				RunId:     rid,
+				Seq:       seq,
+				Kind:      kind,
+				Status:    "completed",
+				Text:      "item",
+			})
+		}
+	}
+	sess := &sessionv1.Session{
+		SessionId: sid,
+		MachineId: "m_remote_offline",
+		ProjectId: "hermesh",
+		Status:    sessionv1.SessionStatus_SESSION_STATUS_IDLE,
+		Progress:  &sessionv1.SessionProgress{LastEventSeq: seq, TurnCount: 10},
+	}
+	fullProj := &sessionv1.SessionProjection{Session: sess, Runs: runs, Items: fullItems}
+	d.owner().cacheSession(sess, fullProj)
+
+	svc := &ownerSessionService{d: d}
+
+	// 1. Tail page with ItemLimit=10 snaps backward to complete run boundaries (3 full turns = 12 items: seq 29..40).
+	tailRes, err := svc.GetSession(ctx, &sessionv1.GetSessionRequest{
+		SessionId:  sid,
+		CachedOnly: true,
+		Compact:    true,
+		ItemLimit:  10,
+	})
+	if err != nil {
+		t.Fatalf("tail GetSession: %v", err)
+	}
+	if !tailRes.HasEarlierItems || !tailRes.Projection.GetHasEarlierItems() {
+		t.Fatalf("expected HasEarlierItems=true on tail page")
+	}
+	if got := len(tailRes.Projection.GetItems()); got != 12 || tailRes.Projection.Items[0].Seq != 29 || tailRes.Projection.Items[got-1].Seq != 40 {
+		t.Fatalf("unexpected tail slice: len=%d first=%d last=%d", got, tailRes.Projection.Items[0].Seq, tailRes.Projection.Items[got-1].Seq)
+	}
+
+	// 2. Walk backward with BeforeItemSeq until reaching seq=1 with zero gaps or duplicates.
+	var collected []uint64
+	for _, it := range tailRes.Projection.GetItems() {
+		collected = append(collected, it.Seq)
+	}
+	cursor := tailRes.Projection.Items[0].Seq
+	hasEarlier := tailRes.HasEarlierItems
+	pages := 1
+	for hasEarlier {
+		pages++
+		pageRes, pErr := svc.GetSession(ctx, &sessionv1.GetSessionRequest{
+			SessionId:     sid,
+			Compact:       true,
+			ItemLimit:     10,
+			BeforeItemSeq: cursor,
+		})
+		if pErr != nil {
+			t.Fatalf("earlier GetSession(before=%d): %v", cursor, pErr)
+		}
+		var pageSeqs []uint64
+		for _, it := range pageRes.Projection.GetItems() {
+			pageSeqs = append(pageSeqs, it.Seq)
+		}
+		collected = append(pageSeqs, collected...)
+		hasEarlier = pageRes.HasEarlierItems
+		if len(pageRes.Projection.GetItems()) == 0 {
+			break
+		}
+		cursor = pageRes.Projection.Items[0].Seq
+	}
+	if len(collected) != 40 || collected[0] != 1 || collected[39] != 40 || pages < 3 {
+		t.Fatalf("expected 40 contiguous items across >=3 pages, got len=%d pages=%d seqs=%v", len(collected), pages, collected)
+	}
+	for i, s := range collected {
+		if s != uint64(i+1) {
+			t.Fatalf("non-contiguous seq at index %d: got %d", i, s)
+		}
+	}
+
+	// 3. Disjoint tail merge replaces stale cache cleanly without creating a middle sequence hole,
+	//    while overlapping tail merge preserves earlier cached items.
+	stale := &sessionv1.SessionProjection{
+		Session: sess,
+		Runs:    runs[:2],
+		Items:   fullItems[:8], // seq 1..8
+	}
+	disjointTail := &sessionv1.SessionProjection{
+		Session:         sess,
+		Runs:            runs,
+		Items:           fullItems[28:], // seq 29..40
+		HasEarlierItems: true,
+	}
+	mergedDisjoint := mergeCachedProjectionPage(stale, disjointTail, 0)
+	if len(mergedDisjoint.Items) != 12 || mergedDisjoint.Items[0].Seq != 29 || !mergedDisjoint.HasEarlierItems {
+		t.Fatalf("disjoint tail merge must not create hole: len=%d first=%d hasEarlier=%v", len(mergedDisjoint.Items), mergedDisjoint.Items[0].Seq, mergedDisjoint.HasEarlierItems)
+	}
+
+	overlappingBase := &sessionv1.SessionProjection{
+		Session:         sess,
+		Runs:            runs[:8],
+		Items:           fullItems[:32], // seq 1..32, complete from start
+		HasEarlierItems: false,
+	}
+	mergedOverlap := mergeCachedProjectionPage(overlappingBase, disjointTail, 0)
+	if len(mergedOverlap.Items) != 40 || mergedOverlap.Items[0].Seq != 1 || mergedOverlap.Items[39].Seq != 40 || mergedOverlap.HasEarlierItems {
+		t.Fatalf("overlapping tail merge should keep full 1..40 suffix: len=%d hasEarlier=%v", len(mergedOverlap.Items), mergedOverlap.HasEarlierItems)
+	}
+}

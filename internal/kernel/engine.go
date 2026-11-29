@@ -8466,7 +8466,73 @@ func CompactProjection(proj *sessionv1.SessionProjection) *sessionv1.SessionProj
 		Checkpoints:      proj.Checkpoints,
 		ProviderSessions: proj.ProviderSessions,
 		BackgroundTasks:  proj.BackgroundTasks,
+		HasEarlierItems:  proj.HasEarlierItems,
 	}
+}
+
+// PaginateProjection returns a shallow copy of proj sliced to at most itemLimit
+// TurnItems (either the latest tail when beforeItemSeq == 0, or the page strictly
+// before beforeItemSeq), snapping page starts to run boundaries when reasonable
+// so turn headers stay stable across upward pagination.
+func PaginateProjection(proj *sessionv1.SessionProjection, itemLimit uint32, beforeItemSeq uint64) (*sessionv1.SessionProjection, bool) {
+	if proj == nil || itemLimit == 0 {
+		return proj, proj.GetHasEarlierItems()
+	}
+	items := proj.GetItems()
+	limit := int(itemLimit)
+	if beforeItemSeq > 0 {
+		end, _ := slices.BinarySearchFunc(items, beforeItemSeq, func(it *sessionv1.TurnItem, target uint64) int {
+			return cmp.Compare(it.GetSeq(), target)
+		})
+		start := max(0, end-limit)
+		if start > 0 && start < end {
+			rid := items[start].GetRunId()
+			for start > 0 && items[start-1].GetRunId() == rid && end-start < limit*2 {
+				start--
+			}
+		}
+		hasEarlier := start > 0 || proj.GetHasEarlierItems()
+		return &sessionv1.SessionProjection{
+			Session:          proj.Session,
+			Runs:             proj.Runs,
+			Items:            slices.Clone(items[start:end]),
+			Requests:         proj.Requests,
+			Checkpoints:      proj.Checkpoints,
+			ProviderSessions: proj.ProviderSessions,
+			BackgroundTasks:  proj.BackgroundTasks,
+			HasEarlierItems:  hasEarlier,
+		}, hasEarlier
+	}
+	if len(items) <= limit {
+		return proj, proj.GetHasEarlierItems()
+	}
+	start := len(items) - limit
+	if activeID := proj.GetSession().GetActiveRunId(); activeID != "" {
+		for i := start - 1; i >= 0 && start-i < 256; i-- {
+			if items[i].GetRunId() == activeID {
+				start = i
+			}
+		}
+	}
+	if start > 0 {
+		rid := items[start].GetRunId()
+		for start > 0 && items[start-1].GetRunId() == rid && len(items)-start < limit*2 {
+			start--
+		}
+	}
+	if start == 0 {
+		return proj, proj.GetHasEarlierItems()
+	}
+	return &sessionv1.SessionProjection{
+		Session:          proj.Session,
+		Runs:             proj.Runs,
+		Items:            slices.Clone(items[start:]),
+		Requests:         proj.Requests,
+		Checkpoints:      proj.Checkpoints,
+		ProviderSessions: proj.ProviderSessions,
+		BackgroundTasks:  proj.BackgroundTasks,
+		HasEarlierItems:  true,
+	}, true
 }
 
 // ParseTurnItemBlobKey parses "turnitem:<session_id>:<item_id>:(in|out|diff)".

@@ -6504,8 +6504,10 @@ type SessionProjection struct {
 	Checkpoints      []*Checkpoint          `protobuf:"bytes,5,rep,name=checkpoints,proto3" json:"checkpoints,omitempty"`
 	ProviderSessions []*ProviderSession     `protobuf:"bytes,6,rep,name=provider_sessions,json=providerSessions,proto3" json:"provider_sessions,omitempty"`
 	BackgroundTasks  []*BackgroundTask      `protobuf:"bytes,7,rep,name=background_tasks,json=backgroundTasks,proto3" json:"background_tasks,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// True when earlier TurnItems exist on the session before items[0].seq.
+	HasEarlierItems bool `protobuf:"varint,8,opt,name=has_earlier_items,json=hasEarlierItems,proto3" json:"has_earlier_items,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *SessionProjection) Reset() {
@@ -6585,6 +6587,13 @@ func (x *SessionProjection) GetBackgroundTasks() []*BackgroundTask {
 		return x.BackgroundTasks
 	}
 	return nil
+}
+
+func (x *SessionProjection) GetHasEarlierItems() bool {
+	if x != nil {
+		return x.HasEarlierItems
+	}
+	return false
 }
 
 type ListProvidersRequest struct {
@@ -7109,7 +7118,11 @@ type GetSessionRequest struct {
 	CachedOnly bool `protobuf:"varint,3,opt,name=cached_only,json=cachedOnly,proto3" json:"cached_only,omitempty"`
 	// Omit settled reasoning text and folded tool input/output/diff bodies from
 	// the projection; tool details are fetched on demand via DownloadBlob.
-	Compact       bool `protobuf:"varint,4,opt,name=compact,proto3" json:"compact,omitempty"`
+	Compact bool `protobuf:"varint,4,opt,name=compact,proto3" json:"compact,omitempty"`
+	// Optional page size for projection.items (0 returns all items).
+	ItemLimit uint32 `protobuf:"varint,5,opt,name=item_limit,json=itemLimit,proto3" json:"item_limit,omitempty"`
+	// Exclusive upper TurnItem.seq cursor when paging earlier items (0 reads the latest tail).
+	BeforeItemSeq uint64 `protobuf:"varint,6,opt,name=before_item_seq,json=beforeItemSeq,proto3" json:"before_item_seq,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7172,13 +7185,29 @@ func (x *GetSessionRequest) GetCompact() bool {
 	return false
 }
 
+func (x *GetSessionRequest) GetItemLimit() uint32 {
+	if x != nil {
+		return x.ItemLimit
+	}
+	return 0
+}
+
+func (x *GetSessionRequest) GetBeforeItemSeq() uint64 {
+	if x != nil {
+		return x.BeforeItemSeq
+	}
+	return 0
+}
+
 type GetSessionResponse struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	Projection *SessionProjection     `protobuf:"bytes,1,opt,name=projection,proto3" json:"projection,omitempty"`
 	// True when projection was served from local SQLite cache rather than live machine state.
-	FromCache     bool `protobuf:"varint,2,opt,name=from_cache,json=fromCache,proto3" json:"from_cache,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	FromCache bool `protobuf:"varint,2,opt,name=from_cache,json=fromCache,proto3" json:"from_cache,omitempty"`
+	// True when earlier TurnItems exist before the returned projection.items[0].seq.
+	HasEarlierItems bool `protobuf:"varint,3,opt,name=has_earlier_items,json=hasEarlierItems,proto3" json:"has_earlier_items,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *GetSessionResponse) Reset() {
@@ -7221,6 +7250,13 @@ func (x *GetSessionResponse) GetProjection() *SessionProjection {
 func (x *GetSessionResponse) GetFromCache() bool {
 	if x != nil {
 		return x.FromCache
+	}
+	return false
+}
+
+func (x *GetSessionResponse) GetHasEarlierItems() bool {
+	if x != nil {
+		return x.HasEarlierItems
 	}
 	return false
 }
@@ -11328,7 +11364,7 @@ const file_hermesh_session_v1_session_proto_rawDesc = "" +
 	" \x01(\tR\ftargetItemId\x12;\n" +
 	"\voccurred_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"occurredAt\x12K\n" +
-	"\x0fbackground_task\x18\f \x01(\v2\".hermesh.session.v1.BackgroundTaskR\x0ebackgroundTask\"\xce\x03\n" +
+	"\x0fbackground_task\x18\f \x01(\v2\".hermesh.session.v1.BackgroundTaskR\x0ebackgroundTask\"\xfa\x03\n" +
 	"\x11SessionProjection\x125\n" +
 	"\asession\x18\x01 \x01(\v2\x1b.hermesh.session.v1.SessionR\asession\x12+\n" +
 	"\x04runs\x18\x02 \x03(\v2\x17.hermesh.session.v1.RunR\x04runs\x122\n" +
@@ -11336,7 +11372,8 @@ const file_hermesh_session_v1_session_proto_rawDesc = "" +
 	"\brequests\x18\x04 \x03(\v2\".hermesh.session.v1.RuntimeRequestR\brequests\x12@\n" +
 	"\vcheckpoints\x18\x05 \x03(\v2\x1e.hermesh.session.v1.CheckpointR\vcheckpoints\x12P\n" +
 	"\x11provider_sessions\x18\x06 \x03(\v2#.hermesh.session.v1.ProviderSessionR\x10providerSessions\x12M\n" +
-	"\x10background_tasks\x18\a \x03(\v2\".hermesh.session.v1.BackgroundTaskR\x0fbackgroundTasks\"n\n" +
+	"\x10background_tasks\x18\a \x03(\v2\".hermesh.session.v1.BackgroundTaskR\x0fbackgroundTasks\x12*\n" +
+	"\x11has_earlier_items\x18\b \x01(\bR\x0fhasEarlierItems\"n\n" +
 	"\x14ListProvidersRequest\x12\x1d\n" +
 	"\n" +
 	"machine_id\x18\x01 \x01(\tR\tmachineId\x12\x1d\n" +
@@ -11383,7 +11420,7 @@ const file_hermesh_session_v1_session_proto_rawDesc = "" +
 	"\asession\x18\x01 \x01(\v2\x1b.hermesh.session.v1.SessionR\asession\x128\n" +
 	"\vinitial_run\x18\x02 \x01(\v2\x17.hermesh.session.v1.RunR\n" +
 	"initialRun\x12%\n" +
-	"\x0equeued_offline\x18\x03 \x01(\bR\rqueuedOffline\"\x8c\x01\n" +
+	"\x0equeued_offline\x18\x03 \x01(\bR\rqueuedOffline\"\xd3\x01\n" +
 	"\x11GetSessionRequest\x12\x1d\n" +
 	"\n" +
 	"machine_id\x18\x01 \x01(\tR\tmachineId\x12\x1d\n" +
@@ -11391,13 +11428,17 @@ const file_hermesh_session_v1_session_proto_rawDesc = "" +
 	"session_id\x18\x02 \x01(\tR\tsessionId\x12\x1f\n" +
 	"\vcached_only\x18\x03 \x01(\bR\n" +
 	"cachedOnly\x12\x18\n" +
-	"\acompact\x18\x04 \x01(\bR\acompact\"z\n" +
+	"\acompact\x18\x04 \x01(\bR\acompact\x12\x1d\n" +
+	"\n" +
+	"item_limit\x18\x05 \x01(\rR\titemLimit\x12&\n" +
+	"\x0fbefore_item_seq\x18\x06 \x01(\x04R\rbeforeItemSeq\"\xa6\x01\n" +
 	"\x12GetSessionResponse\x12E\n" +
 	"\n" +
 	"projection\x18\x01 \x01(\v2%.hermesh.session.v1.SessionProjectionR\n" +
 	"projection\x12\x1d\n" +
 	"\n" +
-	"from_cache\x18\x02 \x01(\bR\tfromCache\"\xf1\x02\n" +
+	"from_cache\x18\x02 \x01(\bR\tfromCache\x12*\n" +
+	"\x11has_earlier_items\x18\x03 \x01(\bR\x0fhasEarlierItems\"\xf1\x02\n" +
 	"\x13ListSessionsRequest\x12\x1d\n" +
 	"\n" +
 	"machine_id\x18\x01 \x01(\tR\tmachineId\x12\x1d\n" +

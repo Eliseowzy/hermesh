@@ -553,7 +553,6 @@ final class AppModel {
             appConnLog.info("app.foreground instant_grace=true")
             return
         }
-        isBackgroundPaused = false
         // Back from a full pause, a new Watch begins: what shows is not
         // current until its first message.
         if watchTask == nil {
@@ -570,7 +569,9 @@ final class AppModel {
         Core.resume { [self] in // the core listens again
             let resumeMs = Int(Date().timeIntervalSince(fgAt) * 1000)
             appConnLog.info("app.foreground core_ready_ms=\(resumeMs)")
-            guard active, phase == .ready else { return }
+            guard active else { return }
+            isBackgroundPaused = false
+            guard phase == .ready else { return }
             flushNetworkChange()
             begin()
             her.resume()

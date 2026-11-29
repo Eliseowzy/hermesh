@@ -3618,6 +3618,9 @@ public nonisolated struct Hermesh_Session_V1_SessionProjection: Sendable {
 
   public var backgroundTasks: [Hermesh_Session_V1_BackgroundTask] = []
 
+  /// True when earlier TurnItems exist on the session before items[0].seq.
+  public var hasEarlierItems_p: Bool = false
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -3873,6 +3876,12 @@ public nonisolated struct Hermesh_Session_V1_GetSessionRequest: Sendable {
   /// the projection; tool details are fetched on demand via DownloadBlob.
   public var compact: Bool = false
 
+  /// Optional page size for projection.items (0 returns all items).
+  public var itemLimit: UInt32 = 0
+
+  /// Exclusive upper TurnItem.seq cursor when paging earlier items (0 reads the latest tail).
+  public var beforeItemSeq: UInt64 = 0
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -3894,6 +3903,9 @@ public nonisolated struct Hermesh_Session_V1_GetSessionResponse: Sendable {
 
   /// True when projection was served from local SQLite cache rather than live machine state.
   public var fromCache: Bool = false
+
+  /// True when earlier TurnItems exist before the returned projection.items[0].seq.
+  public var hasEarlierItems_p: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -9185,7 +9197,7 @@ nonisolated extension Hermesh_Session_V1_SessionEvent: SwiftProtobuf.Message, Sw
 
 nonisolated extension Hermesh_Session_V1_SessionProjection: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".SessionProjection"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}session\0\u{1}runs\0\u{1}items\0\u{1}requests\0\u{1}checkpoints\0\u{3}provider_sessions\0\u{3}background_tasks\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}session\0\u{1}runs\0\u{1}items\0\u{1}requests\0\u{1}checkpoints\0\u{3}provider_sessions\0\u{3}background_tasks\0\u{3}has_earlier_items\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -9200,6 +9212,7 @@ nonisolated extension Hermesh_Session_V1_SessionProjection: SwiftProtobuf.Messag
       case 5: try { try decoder.decodeRepeatedMessageField(value: &self.checkpoints) }()
       case 6: try { try decoder.decodeRepeatedMessageField(value: &self.providerSessions) }()
       case 7: try { try decoder.decodeRepeatedMessageField(value: &self.backgroundTasks) }()
+      case 8: try { try decoder.decodeSingularBoolField(value: &self.hasEarlierItems_p) }()
       default: break
       }
     }
@@ -9231,6 +9244,9 @@ nonisolated extension Hermesh_Session_V1_SessionProjection: SwiftProtobuf.Messag
     if !self.backgroundTasks.isEmpty {
       try visitor.visitRepeatedMessageField(value: self.backgroundTasks, fieldNumber: 7)
     }
+    if self.hasEarlierItems_p != false {
+      try visitor.visitSingularBoolField(value: self.hasEarlierItems_p, fieldNumber: 8)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -9242,6 +9258,7 @@ nonisolated extension Hermesh_Session_V1_SessionProjection: SwiftProtobuf.Messag
     if lhs.checkpoints != rhs.checkpoints {return false}
     if lhs.providerSessions != rhs.providerSessions {return false}
     if lhs.backgroundTasks != rhs.backgroundTasks {return false}
+    if lhs.hasEarlierItems_p != rhs.hasEarlierItems_p {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -9663,7 +9680,7 @@ nonisolated extension Hermesh_Session_V1_StartSessionResponse: SwiftProtobuf.Mes
 
 nonisolated extension Hermesh_Session_V1_GetSessionRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".GetSessionRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}machine_id\0\u{3}session_id\0\u{3}cached_only\0\u{1}compact\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}machine_id\0\u{3}session_id\0\u{3}cached_only\0\u{1}compact\0\u{3}item_limit\0\u{3}before_item_seq\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -9675,6 +9692,8 @@ nonisolated extension Hermesh_Session_V1_GetSessionRequest: SwiftProtobuf.Messag
       case 2: try { try decoder.decodeSingularStringField(value: &self.sessionID) }()
       case 3: try { try decoder.decodeSingularBoolField(value: &self.cachedOnly) }()
       case 4: try { try decoder.decodeSingularBoolField(value: &self.compact) }()
+      case 5: try { try decoder.decodeSingularUInt32Field(value: &self.itemLimit) }()
+      case 6: try { try decoder.decodeSingularUInt64Field(value: &self.beforeItemSeq) }()
       default: break
       }
     }
@@ -9693,6 +9712,12 @@ nonisolated extension Hermesh_Session_V1_GetSessionRequest: SwiftProtobuf.Messag
     if self.compact != false {
       try visitor.visitSingularBoolField(value: self.compact, fieldNumber: 4)
     }
+    if self.itemLimit != 0 {
+      try visitor.visitSingularUInt32Field(value: self.itemLimit, fieldNumber: 5)
+    }
+    if self.beforeItemSeq != 0 {
+      try visitor.visitSingularUInt64Field(value: self.beforeItemSeq, fieldNumber: 6)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -9701,6 +9726,8 @@ nonisolated extension Hermesh_Session_V1_GetSessionRequest: SwiftProtobuf.Messag
     if lhs.sessionID != rhs.sessionID {return false}
     if lhs.cachedOnly != rhs.cachedOnly {return false}
     if lhs.compact != rhs.compact {return false}
+    if lhs.itemLimit != rhs.itemLimit {return false}
+    if lhs.beforeItemSeq != rhs.beforeItemSeq {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -9708,7 +9735,7 @@ nonisolated extension Hermesh_Session_V1_GetSessionRequest: SwiftProtobuf.Messag
 
 nonisolated extension Hermesh_Session_V1_GetSessionResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".GetSessionResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}projection\0\u{3}from_cache\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}projection\0\u{3}from_cache\0\u{3}has_earlier_items\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -9718,6 +9745,7 @@ nonisolated extension Hermesh_Session_V1_GetSessionResponse: SwiftProtobuf.Messa
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularMessageField(value: &self._projection) }()
       case 2: try { try decoder.decodeSingularBoolField(value: &self.fromCache) }()
+      case 3: try { try decoder.decodeSingularBoolField(value: &self.hasEarlierItems_p) }()
       default: break
       }
     }
@@ -9734,12 +9762,16 @@ nonisolated extension Hermesh_Session_V1_GetSessionResponse: SwiftProtobuf.Messa
     if self.fromCache != false {
       try visitor.visitSingularBoolField(value: self.fromCache, fieldNumber: 2)
     }
+    if self.hasEarlierItems_p != false {
+      try visitor.visitSingularBoolField(value: self.hasEarlierItems_p, fieldNumber: 3)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Hermesh_Session_V1_GetSessionResponse, rhs: Hermesh_Session_V1_GetSessionResponse) -> Bool {
     if lhs._projection != rhs._projection {return false}
     if lhs.fromCache != rhs.fromCache {return false}
+    if lhs.hasEarlierItems_p != rhs.hasEarlierItems_p {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

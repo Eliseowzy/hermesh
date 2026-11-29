@@ -48,10 +48,16 @@ func (s *Service) GetSession(ctx context.Context, req *sessionv1.GetSessionReque
 	if err != nil {
 		return nil, err
 	}
+	var hasEarlier bool
+	if req.GetItemLimit() > 0 {
+		proj, hasEarlier = PaginateProjection(proj, req.GetItemLimit(), req.GetBeforeItemSeq())
+	} else {
+		hasEarlier = proj.GetHasEarlierItems()
+	}
 	if req.GetCompact() {
 		proj = CompactProjection(proj)
 	}
-	return &sessionv1.GetSessionResponse{Projection: proj}, nil
+	return &sessionv1.GetSessionResponse{Projection: proj, HasEarlierItems: hasEarlier}, nil
 }
 
 func (s *Service) ListSessions(ctx context.Context, req *sessionv1.ListSessionsRequest) (*sessionv1.ListSessionsResponse, error) {

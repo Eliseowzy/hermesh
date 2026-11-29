@@ -173,6 +173,9 @@ struct SessionPage: View {
     @State private var scrollBox = ConversationScrollBox()
     /// Starting index of the eager tail window in `steps`; `nil` follows the tail until initial load settles or the user scrolls up.
     @State private var windowStart: Int?
+    @State private var loadingEarlierItems = false
+    @State private var earlierBlockedOffline = false
+    private static let pageItemLimit: UInt32 = 80
     private static let initialStepWindow = 24
     private static let earlierStepChunk = 24
     @State private var renaming = false
@@ -336,6 +339,7 @@ struct SessionPage: View {
             if !isNew && !model.isBackgroundPaused { await followSession() }
         }
         .onChange(of: reachable) {
+            if reachable { earlierBlockedOffline = false }
             if reachable && !following { wakeRetry() }
         }
         .task(id: "\(effectiveMachineID)/\(effectiveProjectID)") { await loadProviders() }
@@ -782,12 +786,11 @@ struct SessionPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 13) {
                 if s.status == .archived { ArchivedNote(session: s) }
-                if visibleStart > 0 {
-                    Color.clear
-                        .frame(height: 1)
-                        .onScrollVisibilityChange(threshold: 0.1) { seen in
-                            if seen { revealEarlierSteps(from: visibleStart) }
-                        }
+                if visibleStart == 0 && activeProj?.hasEarlierItems == true && loadingEarlierItems {
+                    ProgressView()
+                        .controlSize(.small)
+                        .frame(maxWidth: .infinity)
+                        .padding(.bottom, 4)
                 }
                 ForEach(visibleSteps, id: \.element.id) { i, step in
                     StepView(step: step, session: s, previousTurn: previousTurns[i], live: writing.contains(step.id))
@@ -862,30 +865,54 @@ struct SessionPage: View {
             .padding(.top, 13).padding(.bottom, 21)
             .background(ConversationScrollFinder(box: scrollBox))
         }
-        // Reveal earlier chunks smoothly two screen heights before the top (or while a short tail fills the viewport),
-        // keeping the current visual anchor fixed via direct UIScrollView offset adjustment (as in HerConversation).
+        // Reveal earlier chunks smoothly two screen heights before the top when the user scrolls up, or top up once
+        // if the initial tail does not yet fill a single viewport, keeping the current visual anchor fixed via direct
+        // UIScrollView offset adjustment (as in HerConversation).
         .onScrollGeometryChange(for: SessionNearTop.self) { g in
-            let near = visibleStart > 0
-                && g.containerSize.height > 0 && g.contentSize.height > 0
-                && (!atEnd || g.contentSize.height <= 2.5 * g.containerSize.height)
-                && g.contentOffset.y + g.contentInsets.top < 2 * g.containerSize.height
-            return SessionNearTop(start: visibleStart, near: near)
+            let valid = g.containerSize.height > 0 && g.contentSize.height > 0
+            let shortViewport = valid && atEnd && ready && g.contentSize.height <= g.containerSize.height + 48
+            let scrolledNearTop = valid && !atEnd && g.contentOffset.y + g.contentInsets.top < 2 * g.containerSize.height
+            let hasLocalEarlier = visibleStart > 0
+            let hasRemoteEarlier = activeProj?.hasEarlierItems == true && !earlierBlockedOffline
+            let wantReveal = hasLocalEarlier && (scrolledNearTop || shortViewport)
+            let wantFetch = hasRemoteEarlier && (
+                (scrolledNearTop && visibleStart <= Self.earlierStepChunk) ||
+                (shortViewport && visibleStart == 0)
+            )
+            return SessionNearTop(
+                start: visibleStart,
+                earliestSeq: activeProj?.items.first?.seq ?? 0,
+                reveal: wantReveal,
+                fetch: wantFetch
+            )
         } action: { _, state in
-            if state.near { revealEarlierSteps(from: state.start) }
+            if state.reveal { revealEarlierSteps(from: state.start) }
+            if state.fetch { Task { await loadEarlierItems() } }
         }
         .onScrollGeometryChange(for: SessionStepGrowth.self) { g in
             SessionStepGrowth(first: firstVisibleStepID, height: g.contentSize.height)
         } action: { was, now in
-            guard !atEnd,
-                  was.first != now.first,
+            guard was.first != now.first,
                   let prevFirst = was.first,
                   visibleSteps.contains(where: { $0.element.id == prevFirst }),
                   now.height > was.height,
                   let sv = scrollBox.view else { return }
-            sv.contentOffset.y += now.height - was.height
+            if atEnd {
+                let minY = -sv.adjustedContentInset.top
+                let maxY = max(minY, now.height + sv.adjustedContentInset.bottom - sv.bounds.height)
+                if abs(sv.contentOffset.y - maxY) > 1 {
+                    UIView.performWithoutAnimation {
+                        sv.setContentOffset(CGPoint(x: sv.contentOffset.x, y: maxY), animated: false)
+                    }
+                }
+            } else {
+                sv.contentOffset.y += now.height - was.height
+            }
         }
         .onChange(of: sessionID) { _, _ in
             windowStart = nil
+            loadingEarlierItems = false
+            earlierBlockedOffline = false
         }
         .onChange(of: atEnd) { _, isAtEnd in
             if !isAtEnd, windowStart == nil, !steps.isEmpty {
@@ -965,6 +992,49 @@ struct SessionPage: View {
         let next = max(0, currentStart - Self.earlierStepChunk)
         if windowStart != next {
             windowStart = next
+        }
+    }
+
+    private func loadEarlierItems() async {
+        guard !loadingEarlierItems, !earlierBlockedOffline,
+              let api = model.api,
+              let cur = projection ?? model.conversations.peek(sessionID),
+              cur.session.sessionID == sessionID,
+              cur.hasEarlierItems,
+              let firstSeq = cur.items.first?.seq,
+              firstSeq > 0 else { return }
+        let targetSessionID = sessionID
+        loadingEarlierItems = true
+        defer { if sessionID == targetSessionID { loadingEarlierItems = false } }
+        do {
+            let res = try await api.getSession(targetSessionID, compact: true, itemLimit: Self.pageItemLimit, beforeItemSeq: firstSeq)
+            guard sessionID == targetSessionID else { return }
+            let latest = projection ?? cur
+            guard latest.session.sessionID == targetSessionID else { return }
+            if res.fromCache && res.projection.items.isEmpty {
+                earlierBlockedOffline = true
+                return
+            }
+            let oldStepsCount = renderCache.resolve(latest, sessionID: targetSessionID).steps.count
+            let oldStart = windowStart ?? max(0, oldStepsCount - Self.initialStepWindow)
+            let merged = mergeSessionProjectionPage(existing: latest, incoming: res.projection, beforeItemSeq: firstSeq).projection
+            let newStepsCount = renderCache.resolve(merged, sessionID: targetSessionID).steps.count
+            let addedSteps = max(0, newStepsCount - oldStepsCount)
+            if addedSteps > 0 {
+                if !atEnd && oldStart == 0 {
+                    windowStart = max(0, addedSteps - Self.earlierStepChunk)
+                } else if !atEnd {
+                    windowStart = oldStart + addedSteps
+                } else {
+                    windowStart = max(0, oldStart + addedSteps - Self.earlierStepChunk)
+                }
+            }
+            projection = merged
+            model.conversations.keep(targetSessionID, merged)
+        } catch {
+            if sessionID == targetSessionID, !reachable {
+                earlierBlockedOffline = true
+            }
         }
     }
 
@@ -1716,8 +1786,8 @@ struct SessionPage: View {
     }
 
     /// A session's projection, then its events as they come, until the page goes: renders local SQLite cache in 0 ms
-    /// when available, then subscribes incrementally from `lastEventSeq` (confirming `following` in 1 RTT with no
-    /// artificial 1 s sleep). Retries in 1..30 s on disconnect, waking immediately when `reachable` becomes true.
+    /// when available, refreshes the latest tail page via `GetSession` whenever local state may lag so completed work
+    /// never replays event-by-event, and subscribes incrementally from `lastEventSeq` with burst coalescing.
     private func followSession() async {
         guard let api = model.api else { return }
         var applied = projection != nil
@@ -1725,7 +1795,7 @@ struct SessionPage: View {
         var seeded = model.seededSessions.remove(sessionID) != nil
             || (projection?.items.contains(where: { $0.itemID == "starting" }) == true)
         if projection == nil,
-           let cached = try? await api.getSession(sessionID, cachedOnly: true, compact: true),
+           let cached = try? await api.getSession(sessionID, cachedOnly: true, compact: true, itemLimit: Self.pageItemLimit),
            cached.hasProjection, cached.projection.hasSession {
             applied = true
             apply(cached.projection.session)
@@ -1734,33 +1804,65 @@ struct SessionPage: View {
         var failures = 0
         while !Task.isCancelled {
             do {
-                if projection == nil || failures > 0 || seeded {
-                    let first = try await api.getSession(sessionID, compact: true)
+                let curSeq = projection?.session.progress.lastEventSeq ?? 0
+                let targetSeq = listedSession?.progress.lastEventSeq ?? 0
+                let hasStaleStream = projection?.items.contains(where: \.streaming) == true
+                let worldCurrent = model.isDemo || (model.watched && model.status.relayConnected)
+                let needsSnapshot = projection == nil
+                    || (projection?.items.isEmpty == true)
+                    || failures > 0
+                    || seeded
+                    || !worldCurrent
+                    || targetSeq > curSeq
+                    || hasStaleStream
+                if needsSnapshot {
+                    let first = try await api.getSession(sessionID, compact: true, itemLimit: Self.pageItemLimit)
                     if !applied && first.projection.hasSession {
                         applied = true
                         apply(first.projection.session)
                     }
                     if !first.fromCache {
                         seeded = false
-                        projection = first.projection
+                        let merged = mergeSessionProjectionPage(existing: projection, incoming: first.projection, beforeItemSeq: 0)
+                        let nextProj = merged.projection
+                        let changed = projection == nil
+                            || curSeq != nextProj.session.progress.lastEventSeq
+                            || hasStaleStream
+                            || projection?.items.count != nextProj.items.count
+                            || projection?.hasEarlierItems != nextProj.hasEarlierItems
+                            || projection?.session != nextProj.session
+                        if merged.replacedDisjointTail && atEnd {
+                            windowStart = nil
+                        }
+                        if changed {
+                            projection = nextProj
+                        }
+                        if !nextProj.items.isEmpty || nextProj.hasSession {
+                            model.conversations.keep(sessionID, nextProj)
+                        }
                         following = true
                         failures = 0
-                    } else if projection == nil || (projection?.items.isEmpty == true && !first.projection.items.isEmpty) {
-                        projection = first.projection
+                    } else {
+                        if projection == nil || (projection?.items.isEmpty == true && !first.projection.items.isEmpty) {
+                            projection = first.projection
+                        }
+                        // GetSession fell back to local cache because the machine could not be reached:
+                        // retry GetSession once reachable instead of subscribing from a stale or zero seq.
+                        throw APIError(code: "unavailable", message: "waiting for session from machine")
                     }
                 }
                 if seeded {
-                    // GetSession fell back to local cache: keep the seeded message visible and retry
-                    // GetSession until the machine answers instead of subscribing from a stale seq.
                     throw APIError(code: "unavailable", message: "waiting for session from machine")
                 }
                 let afterSeq = (projection?.items.isEmpty == true) ? 0 : (projection?.session.progress.lastEventSeq ?? 0)
-                for try await ev in api.subscribeSession(sessionID, afterSeq: afterSeq) {
+                let eventStream = api.subscribeSessionBatched(sessionID, afterSeq: afterSeq)
+                defer { eventStream.cancel() }
+                for try await batch in eventStream {
                     following = true
                     failures = 0
-                    projection = applySessionEvent(ev, to: projection)
-                    if ev.hasSession && ev.session.interactionMode != .unspecified {
-                        plan = ev.session.interactionMode == .plan
+                    projection = applySessionEventBatch(batch, to: projection)
+                    if let lastModeEv = batch.last(where: { $0.hasSession && $0.session.interactionMode != .unspecified }) {
+                        plan = lastModeEv.session.interactionMode == .plan
                     }
                 }
             } catch let e as APIError where e.code == "not_found" {
@@ -3663,7 +3765,9 @@ private struct SessionStepGrowth: Equatable {
 
 private struct SessionNearTop: Equatable {
     let start: Int
-    let near: Bool
+    let earliestSeq: UInt64
+    let reveal: Bool
+    let fetch: Bool
 }
 
 /// Memoizes reduced transcript steps, O(N) `previousTurns` dates, live reply IDs, and todo steps across non-transcript UI updates.
@@ -3671,6 +3775,8 @@ private struct SessionNearTop: Equatable {
     struct Key: Equatable {
         let sessionID: String
         let lastEventSeq: UInt64
+        let firstItemSeq: UInt64
+        let hasEarlier: Bool
         let itemCount: Int
         let lastItemID: String
         let lastTextLen: Int
@@ -3711,6 +3817,8 @@ private struct SessionNearTop: Equatable {
         let nextKey = Key(
             sessionID: sessionID,
             lastEventSeq: proj?.session.progress.lastEventSeq ?? 0,
+            firstItemSeq: items.first?.seq ?? 0,
+            hasEarlier: proj?.hasEarlierItems ?? false,
             itemCount: items.count,
             lastItemID: last?.itemID ?? "",
             lastTextLen: last?.text.utf8.count ?? 0,

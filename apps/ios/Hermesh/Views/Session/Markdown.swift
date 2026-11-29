@@ -95,9 +95,19 @@ struct StreamingMarkdownText: View {
                     guard !initialized else { return }
                     initialized = true
                     if streaming && !still {
-                        shownCount = firstRowCount(of: text)
-                        startBlock = 0
-                        animating = true
+                        let first = firstRowCount(of: text)
+                        if first > 0 && first < text.count {
+                            // Re-entering or switching into an already-streaming multi-row reply:
+                            // show all text received so far at once without replaying from row 1,
+                            // and wipe only rows appended after this mount.
+                            shownCount = text.count
+                            startBlock = .max
+                            animating = true
+                        } else {
+                            shownCount = first
+                            startBlock = 0
+                            animating = true
+                        }
                     } else {
                         shownCount = text.count
                     }
@@ -128,7 +138,13 @@ struct StreamingMarkdownText: View {
                         let curIdx = latest.index(latest.startIndex, offsetBy: min(shownCount, latest.count))
                         if let cut = nextStreamRowEnd(latest, from: curIdx, flushTail: ready == nil) {
                             let nextCount = latest.distance(from: latest.startIndex, to: cut)
-                            if nextCount > shownCount { shownCount = nextCount }
+                            if nextCount > shownCount {
+                                if startBlock == .max {
+                                    let prior = String(latest.prefix(min(shownCount, latest.count)))
+                                    startBlock = max(0, splitBlocks(prior).count - 1)
+                                }
+                                shownCount = nextCount
+                            }
                         }
                     }
                 }

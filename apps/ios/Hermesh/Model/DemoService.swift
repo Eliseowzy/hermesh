@@ -163,6 +163,9 @@ final class DemoService {
         if Self.sessionDetailRegression {
             seedSessionDetailRegression()
         }
+        if ProcessInfo.processInfo.arguments.contains("-DemoReplayPaginationRegression") {
+            seedReplayPaginationRegression()
+        }
         if Self.manyTools {
             seedManyTools()
         }
@@ -718,10 +721,18 @@ final class DemoService {
             #endif
             var p = projections[id] ?? .init()
             p.session = s
+            var hasEarlier = p.hasEarlierItems
+            if req.itemLimit > 0 {
+                (p, hasEarlier) = paginateSessionProjection(p, itemLimit: req.itemLimit, beforeItemSeq: req.beforeItemSeq)
+            }
             if req.compact {
                 p = Self.compactProjection(p)
+                p.hasEarlierItems = hasEarlier
             }
-            return try encoded(Hermesh_Session_V1_GetSessionResponse.with { $0.projection = p })
+            return try encoded(Hermesh_Session_V1_GetSessionResponse.with {
+                $0.projection = p
+                $0.hasEarlierItems = hasEarlier
+            })
         case "DownloadBlob":
             let req = (try? Hermesh_Session_V1_DownloadBlobRequest(jsonUTF8Data: data, options: dec)) ?? .init()
             if let (sid, itemID, field) = Self.parseTurnItemBlobKey(req.blobSha256),
@@ -1240,6 +1251,9 @@ final class DemoService {
         }
         if rpc == "SubscribeSession" {
             let request = try Hermesh_Session_V1_SubscribeSessionRequest(jsonUTF8Data: data, options: dec)
+            if request.sessionID == "demo-midstream" {
+                triggerBackgroundCatchupAdvance()
+            }
             return AsyncThrowingStream { c in
                 followers[token] = (request.sessionID, c)
                 #if targetEnvironment(simulator)
@@ -1478,6 +1492,130 @@ final class DemoService {
         addHistory(id: "demo-delayed-history", title: "Delayed history session", prefix: "Delayed", turns: 24, status: .idle, updatedOffset: 10)
         addHistory(id: "demo-streaming-session", title: "Streaming session", prefix: "Stream", turns: 20, status: .running, updatedOffset: 30)
         seedQueueSteerFlow()
+    }
+
+    private var didAdvanceBackgroundCatchup = false
+
+    private func seedReplayPaginationRegression() {
+        let now = Date.now
+        let pagedID = "demo-paged-60"
+        var ps = session(pagedID, title: "Paginated 60-turn session", machine: "demo-mac", status: .idle)
+        ps.agent = "codex"
+        ps.createdBy = "owner"
+        ps.updatedAt = .init(date: now.addingTimeInterval(40))
+        ps.progress.turnCount = 60
+        world.sessions.insert(ps, at: 0)
+
+        for t in 1 ... 60 {
+            let rid = "pr\(t)"
+            beginRun(pagedID, runID: rid, ordinal: UInt32(t), asker: "owner", status: .completed, startedAt: now.addingTimeInterval(Double(-180 + t)))
+            appendItem(pagedID, runID: rid, kind: .userMessage) {
+                $0.actor = .with { $0.kind = .owner; $0.id = "owner" }
+                $0.text = "Paged prompt #\(t): check module \(t)."
+            }
+            let marker = t == 1 ? "Paged start #1" : (t == 60 ? "Paged latest #60" : "Paged item #\(t)")
+            appendItem(pagedID, runID: rid, kind: .assistantMessage) {
+                $0.text = "\(marker): verified module \(t) diagnostics and layout metrics across multi-page session history."
+            }
+        }
+
+        let midID = "demo-midstream"
+        var ms = session(midID, title: "Mid-stream entry session", machine: "demo-mac", status: .running)
+        ms.agent = "claude"
+        ms.createdBy = "owner"
+        ms.activeRunID = "mr2"
+        ms.updatedAt = .init(date: now.addingTimeInterval(35))
+        ms.progress.turnCount = 1
+        ms.progress.turnStartedAt = .init(date: now)
+        world.sessions.insert(ms, at: 0)
+
+        beginRun(midID, runID: "mr1", ordinal: 1, asker: "owner", status: .completed, startedAt: now.addingTimeInterval(-30))
+        appendItem(midID, runID: "mr1", kind: .userMessage) {
+            $0.actor = .with { $0.kind = .owner; $0.id = "owner" }
+            $0.text = "Summarize architecture."
+        }
+        appendItem(midID, runID: "mr1", kind: .assistantMessage) {
+            $0.text = "Completed turn 1 summary."
+        }
+        beginRun(midID, runID: "mr2", ordinal: 2, asker: "owner", status: .running, startedAt: now)
+        appendItem(midID, runID: "mr2", kind: .userMessage) {
+            $0.actor = .with { $0.kind = .owner; $0.id = "owner" }
+            $0.text = "Stream detailed 12-line trace."
+        }
+        let existingLines = (1 ... 12).map { i in
+            i == 12
+                ? "MIDSTREAM_EXISTING_LINE_12_VISIBLE_AT_ONCE: already generated before entering session."
+                : "Mid-stream line \(i): diagnostic trace output already written before page mount."
+        }.joined(separator: "\n\n")
+        appendItem(midID, runID: "mr2", kind: .assistantMessage) {
+            $0.status = "running"
+            $0.streaming = true
+            $0.text = existingLines
+        }
+    }
+
+    private func triggerBackgroundCatchupAdvance() {
+        guard ProcessInfo.processInfo.arguments.contains("-DemoReplayPaginationRegression"),
+              !didAdvanceBackgroundCatchup else { return }
+        didAdvanceBackgroundCatchup = true
+        let id = "demo-paged-60"
+        beginRun(id, runID: "pr61", ordinal: 61, asker: "owner", status: .running, startedAt: .now)
+        appendItem(id, runID: "pr61", kind: .userMessage) {
+            $0.actor = .with { $0.kind = .owner; $0.id = "owner" }
+            $0.text = "Run background turn #61 while owner views another session."
+        }
+        var p = projections[id, default: .init()]
+        let itemSeq = UInt64((p.items.last?.seq ?? 0) + 1)
+        let replyID = "it-\(id)-\(itemSeq)"
+        // Append 80 obsolete intermediate streaming deltas into events[id]: if SessionPage ever replayed
+        // SubscribeSession(afterSeq) instead of fetching the settled tail snapshot, the sentinel text would flash!
+        for chunk in 1 ... 80 {
+            var streamingItem = Hermesh_Session_V1_TurnItem()
+            streamingItem.itemID = replyID
+            streamingItem.sessionID = id
+            streamingItem.runID = "pr61"
+            streamingItem.seq = itemSeq
+            streamingItem.kind = .assistantMessage
+            streamingItem.status = "running"
+            streamingItem.streaming = true
+            streamingItem.text = (1 ... chunk).map { "OBSOLETE_REPLAY_DELTA_\($0)" }.joined(separator: "\n")
+            emitEvent(id) {
+                $0.type = "item.delta"
+                $0.item = streamingItem
+                $0.targetItemID = replyID
+                $0.textDelta = "OBSOLETE_REPLAY_DELTA_\(chunk)\n"
+            }
+        }
+        var finalItem = Hermesh_Session_V1_TurnItem()
+        finalItem.itemID = replyID
+        finalItem.sessionID = id
+        finalItem.runID = "pr61"
+        finalItem.seq = itemSeq
+        finalItem.kind = .assistantMessage
+        finalItem.status = "completed"
+        finalItem.streaming = false
+        finalItem.createdAt = .init(date: .now)
+        finalItem.updatedAt = .init(date: .now)
+        finalItem.text = "Paged settled turn #61: instant snapshot without replay."
+        p = projections[id, default: .init()]
+        p.items.append(finalItem)
+        if let rIdx = p.runs.firstIndex(where: { $0.runID == "pr61" }) {
+            p.runs[rIdx].status = .completed
+        }
+        projections[id] = p
+        if let sIdx = world.sessions.firstIndex(where: { $0.sessionID == id }) {
+            world.sessions[sIdx].status = .idle
+            world.sessions[sIdx].activeRunID = ""
+            world.sessions[sIdx].progress.turnCount = 61
+            world.sessions[sIdx].updatedAt = .init(date: .now.addingTimeInterval(60))
+        }
+        emitEvent(id) { $0.type = "item.updated"; $0.item = finalItem }
+        if let s = world.sessions.first(where: { $0.sessionID == id }) {
+            let update = Hermesh_Local_V1_WatchResponse.with { $0.sessions = [s] }
+            if let encoded = try? update.jsonUTF8Data() {
+                for (_, c) in watchers { c.yield(encoded) }
+            }
+        }
     }
 
     private func seedQueueSteerFlow() {

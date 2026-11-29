@@ -1039,29 +1039,141 @@ func (s *ownerSessionService) StartSession(ctx context.Context, req *sessionv1.S
 	}, nil
 }
 
+func mergeCachedProjectionPage(existing, incoming *sessionv1.SessionProjection, beforeItemSeq uint64) *sessionv1.SessionProjection {
+	if incoming == nil {
+		return existing
+	}
+	if existing == nil || len(existing.Items) == 0 {
+		return incoming
+	}
+	mergeItems := func(older, newer []*sessionv1.TurnItem, runs []*sessionv1.Run) []*sessionv1.TurnItem {
+		rolledBack := map[string]bool{}
+		for _, r := range runs {
+			if r.GetStatus() == sessionv1.RunStatus_RUN_STATUS_ROLLED_BACK {
+				rolledBack[r.GetRunId()] = true
+			}
+		}
+		byID := make(map[string]*sessionv1.TurnItem, len(older)+len(newer))
+		for _, it := range older {
+			if it != nil && !rolledBack[it.GetRunId()] {
+				byID[it.GetItemId()] = it
+			}
+		}
+		for _, it := range newer {
+			if it != nil && !rolledBack[it.GetRunId()] {
+				byID[it.GetItemId()] = it
+			}
+		}
+		out := make([]*sessionv1.TurnItem, 0, len(byID))
+		for _, it := range byID {
+			out = append(out, it)
+		}
+		slices.SortFunc(out, func(a, b *sessionv1.TurnItem) int {
+			return cmp.Compare(a.GetSeq(), b.GetSeq())
+		})
+		return out
+	}
+
+	if beforeItemSeq > 0 {
+		if len(incoming.Items) == 0 {
+			cp := proto.CloneOf(existing)
+			cp.HasEarlierItems = incoming.GetHasEarlierItems()
+			return cp
+		}
+		minExSeq := existing.Items[0].GetSeq()
+		if beforeItemSeq < minExSeq {
+			return existing
+		}
+		meta := existing
+		if incoming.GetSession().GetProgress().GetLastEventSeq() > existing.GetSession().GetProgress().GetLastEventSeq() {
+			meta = incoming
+		}
+		return &sessionv1.SessionProjection{
+			Session:          meta.Session,
+			Runs:             meta.Runs,
+			Items:            mergeItems(incoming.Items, existing.Items, meta.Runs),
+			Requests:         meta.Requests,
+			Checkpoints:      meta.Checkpoints,
+			ProviderSessions: meta.ProviderSessions,
+			BackgroundTasks:  meta.BackgroundTasks,
+			HasEarlierItems:  incoming.GetHasEarlierItems(),
+		}
+	}
+
+	if !incoming.GetHasEarlierItems() || len(incoming.Items) == 0 {
+		return incoming
+	}
+	maxExSeq := existing.Items[len(existing.Items)-1].GetSeq()
+	minInSeq := incoming.Items[0].GetSeq()
+	if maxExSeq < minInSeq {
+		return incoming
+	}
+	return &sessionv1.SessionProjection{
+		Session:          incoming.Session,
+		Runs:             incoming.Runs,
+		Items:            mergeItems(existing.Items, incoming.Items, incoming.Runs),
+		Requests:         incoming.Requests,
+		Checkpoints:      incoming.Checkpoints,
+		ProviderSessions: incoming.ProviderSessions,
+		BackgroundTasks:  incoming.BackgroundTasks,
+		HasEarlierItems:  existing.GetHasEarlierItems(),
+	}
+}
+
 func (s *ownerSessionService) GetSession(ctx context.Context, req *sessionv1.GetSessionRequest) (*sessionv1.GetSessionResponse, error) {
 	o := s.o()
-	maybeCompact := func(proj *sessionv1.SessionProjection) *sessionv1.SessionProjection {
-		if req.GetCompact() {
-			return kernel.CompactProjection(proj)
+	shape := func(proj *sessionv1.SessionProjection) (*sessionv1.SessionProjection, bool) {
+		if proj == nil {
+			return nil, false
 		}
-		return proj
+		var hasEarlier bool
+		if req.GetItemLimit() > 0 {
+			proj, hasEarlier = kernel.PaginateProjection(proj, req.GetItemLimit(), req.GetBeforeItemSeq())
+		} else {
+			hasEarlier = proj.GetHasEarlierItems()
+		}
+		if req.GetCompact() {
+			proj = kernel.CompactProjection(proj)
+		}
+		return proj, hasEarlier
 	}
 	if req.CachedOnly {
 		if eng, _ := o.localEngineFor(""); eng != nil {
 			if proj, err := eng.GetSession(ctx, o.ownerPrincipal(), req.SessionId); err == nil {
-				return &sessionv1.GetSessionResponse{Projection: maybeCompact(proj)}, nil
+				shaped, hasEarlier := shape(proj)
+				return &sessionv1.GetSessionResponse{Projection: shaped, HasEarlierItems: hasEarlier}, nil
 			}
 		}
 		if cached := o.cachedProjectionOnly(req.SessionId); cached != nil {
-			return &sessionv1.GetSessionResponse{Projection: maybeCompact(cached), FromCache: true}, nil
+			shaped, hasEarlier := shape(cached)
+			return &sessionv1.GetSessionResponse{Projection: shaped, FromCache: true, HasEarlierItems: hasEarlier}, nil
 		}
 		return &sessionv1.GetSessionResponse{}, nil
+	}
+	if req.GetBeforeItemSeq() > 0 && req.GetItemLimit() > 0 {
+		if existing := o.cachedProjectionOnly(req.SessionId); existing != nil && len(existing.Items) > 0 {
+			minExSeq := existing.Items[0].GetSeq()
+			if !existing.GetHasEarlierItems() {
+				shaped, hasEarlier := shape(existing)
+				return &sessionv1.GetSessionResponse{Projection: shaped, HasEarlierItems: hasEarlier}, nil
+			}
+			end := slices.IndexFunc(existing.Items, func(it *sessionv1.TurnItem) bool {
+				return it.GetSeq() >= req.GetBeforeItemSeq()
+			})
+			if end < 0 {
+				end = len(existing.Items)
+			}
+			if minExSeq < req.GetBeforeItemSeq() && end >= int(req.GetItemLimit()) {
+				shaped, hasEarlier := shape(existing)
+				return &sessionv1.GetSessionResponse{Projection: shaped, HasEarlierItems: hasEarlier}, nil
+			}
+		}
 	}
 	eng, machineID, err := o.resolveMachineForSession(ctx, req.SessionId)
 	if err != nil {
 		if cached := o.cachedProjection(req.SessionId); cached != nil {
-			return &sessionv1.GetSessionResponse{Projection: maybeCompact(cached), FromCache: true}, nil
+			shaped, hasEarlier := shape(cached)
+			return &sessionv1.GetSessionResponse{Projection: shaped, FromCache: true, HasEarlierItems: hasEarlier}, nil
 		}
 		return nil, err
 	}
@@ -1070,24 +1182,42 @@ func (s *ownerSessionService) GetSession(ctx context.Context, req *sessionv1.Get
 		if err != nil {
 			return nil, err
 		}
-		return &sessionv1.GetSessionResponse{Projection: maybeCompact(proj)}, nil
+		shaped, hasEarlier := shape(proj)
+		return &sessionv1.GetSessionResponse{Projection: shaped, HasEarlierItems: hasEarlier}, nil
 	}
 	if pm, dErr := o.dialRemoteSessionMachine(ctx, machineID); dErr == nil {
 		if res, gErr := pm.Session.GetSession(ctx, req); gErr == nil {
+			var hasEarlier bool
+			if req.GetItemLimit() > 0 {
+				// Also paginate locally in case the remote hermeshd is an older version that returned all items.
+				res.Projection, hasEarlier = kernel.PaginateProjection(res.Projection, req.GetItemLimit(), req.GetBeforeItemSeq())
+				if res.GetHasEarlierItems() {
+					hasEarlier = true
+					if res.Projection != nil {
+						res.Projection.HasEarlierItems = true
+					}
+				}
+				res.HasEarlierItems = hasEarlier
+			} else if res.GetHasEarlierItems() && res.Projection != nil {
+				res.Projection.HasEarlierItems = true
+			}
 			if req.GetCompact() {
 				res.Projection = kernel.CompactProjection(res.Projection)
 			}
-			o.cacheSessionAsync(res.Projection.GetSession(), res.Projection)
+			toCache := mergeCachedProjectionPage(o.cachedProjectionOnly(req.SessionId), res.Projection, req.GetBeforeItemSeq())
+			o.cacheSessionAsync(toCache.GetSession(), toCache)
 			return res, nil
 		} else if !isOfflineErr(gErr) {
 			if cached := o.cachedProjection(req.SessionId); connect.CodeOf(gErr) == connect.CodeNotFound && cached.GetSession().GetOfflineQueued() {
-				return &sessionv1.GetSessionResponse{Projection: maybeCompact(cached), FromCache: true}, nil
+				shaped, hasEarlier := shape(cached)
+				return &sessionv1.GetSessionResponse{Projection: shaped, FromCache: true, HasEarlierItems: hasEarlier}, nil
 			}
 			return nil, gErr
 		}
 	}
 	if cached := o.cachedProjection(req.SessionId); cached != nil {
-		return &sessionv1.GetSessionResponse{Projection: maybeCompact(cached), FromCache: true}, nil
+		shaped, hasEarlier := shape(cached)
+		return &sessionv1.GetSessionResponse{Projection: shaped, FromCache: true, HasEarlierItems: hasEarlier}, nil
 	}
 	return nil, connect.NewError(connect.CodeUnavailable, errors.New("machine is offline and session is not cached locally"))
 }

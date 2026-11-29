@@ -1,6 +1,20 @@
 import Foundation
 import HermeshProto
 
+public extension Hermesh_Session_V1_SessionProjection {
+    var hasEarlierItems: Bool {
+        get { hasEarlierItems_p }
+        set { hasEarlierItems_p = newValue }
+    }
+}
+
+public extension Hermesh_Session_V1_GetSessionResponse {
+    var hasEarlierItems: Bool {
+        get { hasEarlierItems_p }
+        set { hasEarlierItems_p = newValue }
+    }
+}
+
 /// Ordered runtime autonomy modes from strictest to broadest.
 public let orderedRuntimeModes: [Hermesh_Identity_V1_RuntimeMode] = [
     .supervised,
@@ -188,6 +202,9 @@ public func applySessionEvent(
         next.items.removeAll { removedRunIDs.contains($0.runID) }
         next.backgroundTasks.removeAll { removedRunIDs.contains($0.runID) }
         next.checkpoints.removeAll { $0.runOrdinal > maxOrd }
+        if maxOrd == 0 {
+            next.hasEarlierItems = false
+        }
     }
 
     if event.hasRequest {
@@ -207,6 +224,123 @@ public func applySessionEvent(
     }
 
     return next
+}
+
+/// Folds a batch of ordered `SessionEvent` frames into `current` in a single pass.
+public func applySessionEventBatch(
+    _ events: [Hermesh_Session_V1_SessionEvent],
+    to current: Hermesh_Session_V1_SessionProjection?
+) -> Hermesh_Session_V1_SessionProjection {
+    var next = current ?? Hermesh_Session_V1_SessionProjection()
+    for ev in events {
+        next = applySessionEvent(ev, to: next)
+    }
+    return next
+}
+
+/// Slices `proj.items` to a tail or earlier page of at most `itemLimit` items, snapping page
+/// starts to run boundaries when reasonable so turn headers stay stable across upward pagination.
+public func paginateSessionProjection(
+    _ proj: Hermesh_Session_V1_SessionProjection,
+    itemLimit: UInt32,
+    beforeItemSeq: UInt64 = 0
+) -> (projection: Hermesh_Session_V1_SessionProjection, hasEarlier: Bool) {
+    guard itemLimit > 0 else { return (proj, proj.hasEarlierItems) }
+    let items = proj.items
+    let limit = Int(itemLimit)
+    if beforeItemSeq > 0 {
+        let end = items.firstIndex { $0.seq >= beforeItemSeq } ?? items.count
+        var start = max(0, end - limit)
+        if start > 0 && start < end {
+            let rid = items[start].runID
+            while start > 0 && items[start - 1].runID == rid && end - start < limit * 2 {
+                start -= 1
+            }
+        }
+        let hasEarlier = start > 0 || proj.hasEarlierItems
+        var out = proj
+        out.items = Array(items[start..<end])
+        out.hasEarlierItems = hasEarlier
+        return (out, hasEarlier)
+    }
+    if items.count <= limit {
+        return (proj, proj.hasEarlierItems)
+    }
+    var start = items.count - limit
+    let activeID = proj.session.activeRunID
+    if !activeID.isEmpty {
+        var i = start - 1
+        while i >= 0 && start - i < 256 {
+            if items[i].runID == activeID { start = i }
+            i -= 1
+        }
+    }
+    if start > 0 {
+        let rid = items[start].runID
+        while start > 0 && items[start - 1].runID == rid && items.count - start < limit * 2 {
+            start -= 1
+        }
+    }
+    if start == 0 {
+        return (proj, proj.hasEarlierItems)
+    }
+    var out = proj
+    out.items = Array(items[start...])
+    out.hasEarlierItems = true
+    return (out, true)
+}
+
+/// Merges a fetched tail or earlier `GetSession` page into `existing`, maintaining a strictly
+/// contiguous suffix of `TurnItem`s with no sequence holes.
+public func mergeSessionProjectionPage(
+    existing: Hermesh_Session_V1_SessionProjection?,
+    incoming: Hermesh_Session_V1_SessionProjection,
+    beforeItemSeq: UInt64 = 0
+) -> (projection: Hermesh_Session_V1_SessionProjection, replacedDisjointTail: Bool) {
+    guard let existing, !existing.items.isEmpty else {
+        return (incoming, false)
+    }
+    func mergeItems(
+        older: [Hermesh_Session_V1_TurnItem],
+        newer: [Hermesh_Session_V1_TurnItem],
+        runs: [Hermesh_Session_V1_Run]
+    ) -> [Hermesh_Session_V1_TurnItem] {
+        let rolledBack = Set(runs.filter { $0.status == .rolledBack }.map(\.runID))
+        var byID: [String: Hermesh_Session_V1_TurnItem] = [:]
+        byID.reserveCapacity(older.count + newer.count)
+        for it in older where !rolledBack.contains(it.runID) { byID[it.itemID] = it }
+        for it in newer where !rolledBack.contains(it.runID) { byID[it.itemID] = it }
+        return byID.values.sorted { $0.seq < $1.seq }
+    }
+
+    if beforeItemSeq > 0 {
+        if incoming.items.isEmpty {
+            var copy = existing
+            copy.hasEarlierItems = incoming.hasEarlierItems
+            return (copy, false)
+        }
+        let minExSeq = existing.items[0].seq
+        if beforeItemSeq < minExSeq {
+            return (existing, false)
+        }
+        var out = incoming.session.progress.lastEventSeq > existing.session.progress.lastEventSeq ? incoming : existing
+        out.items = mergeItems(older: incoming.items, newer: existing.items, runs: out.runs)
+        out.hasEarlierItems = incoming.hasEarlierItems
+        return (out, false)
+    }
+
+    if !incoming.hasEarlierItems || incoming.items.isEmpty {
+        return (incoming, false)
+    }
+    let maxExSeq = existing.items[existing.items.count - 1].seq
+    let minInSeq = incoming.items[0].seq
+    if maxExSeq < minInSeq {
+        return (incoming, true)
+    }
+    var out = incoming
+    out.items = mergeItems(older: existing.items, newer: incoming.items, runs: incoming.runs)
+    out.hasEarlierItems = existing.hasEarlierItems
+    return (out, false)
 }
 
 /// Runs waiting for a turn, in their order. One whose message is in the conversation already (a session kept on this

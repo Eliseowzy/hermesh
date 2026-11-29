@@ -230,3 +230,90 @@ import Testing
         #expect(projectWorktree(nil, remembered: true) == false)
     }
 }
+
+@Test func projectionPaginationMergeAndBatchSettling() {
+    var full = Hermesh_Session_V1_SessionProjection()
+    var seq: UInt64 = 0
+    for turn in 1...10 {
+        let rid = "run_\(turn)"
+        full.runs.append(.with {
+            $0.runID = rid
+            $0.ordinal = UInt32(turn)
+            $0.status = .completed
+        })
+        for k in 0..<4 {
+            seq += 1
+            full.items.append(.with {
+                $0.itemID = "\(rid)_\(k)"
+                $0.runID = rid
+                $0.seq = seq
+                $0.kind = k == 0 ? .userMessage : (k == 3 ? .assistantMessage : .toolCall)
+                $0.status = "completed"
+                $0.text = "Turn \(turn) part \(k)"
+            })
+        }
+    }
+    full.session = .with {
+        $0.sessionID = "s_paged"
+        $0.status = .idle
+        $0.progress.lastEventSeq = seq
+    }
+
+    // 1. Tail pagination snaps to complete run boundaries and reports hasEarlier.
+    let (tail, hasEarlier) = paginateSessionProjection(full, itemLimit: 10)
+    #expect(hasEarlier)
+    #expect(tail.hasEarlierItems)
+    #expect(tail.items.count == 12)
+    #expect(tail.items.first?.seq == 29)
+    #expect(tail.items.last?.seq == 40)
+
+    // 2. Upward pagination merges contiguously all the way to seq 1 without gaps.
+    var cursor = tail.items[0].seq
+    var current = tail
+    while current.hasEarlierItems {
+        let (older, _) = paginateSessionProjection(full, itemLimit: 10, beforeItemSeq: cursor)
+        current = mergeSessionProjectionPage(existing: current, incoming: older, beforeItemSeq: cursor).projection
+        cursor = current.items[0].seq
+    }
+    #expect(current.items.count == 40)
+    #expect(current.items.map(\.seq) == Array(1...40).map(UInt64.init))
+
+    // 3. Disjoint tail replaces stale cached prefix cleanly instead of creating a middle hole.
+    var stale = full
+    stale.items = Array(full.items.prefix(8))
+    stale.hasEarlierItems = false
+    let disjoint = mergeSessionProjectionPage(existing: stale, incoming: tail, beforeItemSeq: 0)
+    #expect(disjoint.replacedDisjointTail)
+    #expect(disjoint.projection.items.map(\.seq) == Array(29...40).map(UInt64.init))
+    #expect(disjoint.projection.hasEarlierItems)
+
+    // 4. Batch event folding settles intermediate streaming deltas in a single pass.
+    var ev1 = Hermesh_Session_V1_SessionEvent()
+    ev1.seq = 41
+    ev1.type = "item.delta"
+    ev1.item = .with {
+        $0.itemID = "live_1"
+        $0.runID = "run_11"
+        $0.seq = 41
+        $0.kind = .assistantMessage
+        $0.status = "running"
+        $0.streaming = true
+        $0.text = "Part 1 "
+    }
+    var ev2 = Hermesh_Session_V1_SessionEvent()
+    ev2.seq = 42
+    ev2.type = "item.updated"
+    ev2.item = .with {
+        $0.itemID = "live_1"
+        $0.runID = "run_11"
+        $0.seq = 41
+        $0.kind = .assistantMessage
+        $0.status = "completed"
+        $0.streaming = false
+        $0.text = "Part 1 done."
+    }
+    let settled = applySessionEventBatch([ev1, ev2], to: tail)
+    #expect(settled.items.last?.text == "Part 1 done.")
+    #expect(settled.items.last?.streaming == false)
+    #expect(sessionLiveReplies(settled).isEmpty)
+}

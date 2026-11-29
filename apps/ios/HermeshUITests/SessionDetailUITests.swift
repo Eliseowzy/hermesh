@@ -14,7 +14,8 @@ final class SessionDetailUITests: XCTestCase {
 
     override func setUp() {
         continueAfterFailure = false
-        if name.contains("testSwitchingHeavySessionsNeverRendersBlank") {
+        if name.contains("testSwitchingHeavySessionsNeverRendersBlank")
+            || name.contains("testPaginationAndNoCompletedReplayOnSwitchAndReentry") {
             return
         }
         app.launchArguments = [
@@ -486,6 +487,53 @@ final class SessionDetailUITests: XCTestCase {
         switchViaDrawerAndAssertVisible(title: "Switch A: Context Compression", landmark: "SWITCH_LANDMARK_A_READY", phase: "Duo-Cold-D->A")
         switchViaDrawerAndAssertVisible(title: "Switch B: Sidebar & New Session", landmark: "SWITCH_LANDMARK_B_READY", phase: "Duo-Cold-A->B")
         switchViaDrawerAndAssertVisible(title: "Switch A: Context Compression", landmark: "SWITCH_LANDMARK_A_READY", phase: "Duo-Warm-B->A")
+    }
+
+    /// Verifies end-to-end:
+    /// 1. Opening a 60-turn (120-item) session loads only the latest tail page at the bottom without cascading earlier pages.
+    /// 2. Entering an already-streaming 12-line reply renders all 12 already-generated lines immediately (no row-1 rewind).
+    /// 3. Switching back to a session that completed a turn with 80 streaming deltas while away jumps straight to the settled
+    ///    turn via paginated GetSession without replaying obsolete streaming deltas.
+    /// 4. Scrolling up progressively fetches earlier pages via beforeItemSeq all the way to turn #1.
+    func testPaginationAndNoCompletedReplayOnSwitchAndReentry() {
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-DemoReplayPaginationRegression"]
+        app.launch()
+        let tryDemo = app.buttons["try-demo"]
+        XCTAssertTrue(tryDemo.waitForExistence(timeout: 15), "try-demo")
+        tryDemo.tap()
+        openOverview()
+
+        // 1. Open 60-turn paginated session: lands at turn #60 immediately; turn #1 is not even fetched yet.
+        openSessionFromDrawer("Paginated 60-turn session")
+        let latest60 = text(beginningWith: "Paged latest #60")
+        let start1 = text(beginningWith: "Paged start #1")
+        XCTAssertTrue(waitUntil(timeout: 8) { latest60.exists && self.isVisibleInViewport(latest60) },
+                      "60-turn session should open at latest turn #60")
+        XCTAssertFalse(start1.exists, "turn #1 must not be eagerly mounted on initial tail-paginated open")
+        XCTAssertFalse(app.buttons["to-end"].exists, "positioned cleanly at bottom")
+
+        // 2. Switch to Mid-stream entry session: 12th already-generated line must be visible immediately without 1.5s row-by-row replay!
+        openSessionFromDrawer("Mid-stream entry session")
+        let line12 = text(beginningWith: "MIDSTREAM_EXISTING_LINE_12_VISIBLE_AT_ONCE")
+        XCTAssertTrue(line12.waitForExistence(timeout: 0.8),
+                      "12th line of an already-streaming reply must render immediately on entry without replaying from row 1")
+
+        // 3. While viewing Mid-stream, Paginated 60-turn session completed turn #61 (with 80 intermediate streaming deltas).
+        //    Switch back: settled turn #61 renders immediately and OBSOLETE_REPLAY_DELTA never appears!
+        openSessionFromDrawer("Paginated 60-turn session")
+        let obsoleteDelta = text(beginningWith: "OBSOLETE_REPLAY_DELTA_")
+        XCTAssertFalse(obsoleteDelta.exists, "completed turn's intermediate streaming deltas must never replay on switch back")
+        let settled61 = text(beginningWith: "Paged settled turn #61:")
+        XCTAssertTrue(waitUntil(timeout: 8) { settled61.exists && self.isVisibleInViewport(settled61) },
+                      "settled turn #61 should render at bottom immediately via tail snapshot")
+        XCTAssertFalse(obsoleteDelta.exists, "obsolete streaming delta never flashed")
+
+        // 4. Scroll up across multiple pages to verify upward pagination (beforeItemSeq + windowStart) reaches turn #1.
+        for _ in 0 ..< 18 {
+            if start1.exists && isVisibleInViewport(start1) { break }
+            app.swipeDown(velocity: .fast)
+        }
+        XCTAssertTrue(waitUntil(timeout: 8) { start1.exists }, "scrolling up should fetch earlier pages back to Paged start #1")
     }
 }
 

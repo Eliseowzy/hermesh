@@ -209,12 +209,14 @@ public final class LocalAPI: @unchecked Sendable {
         try await callSession("ListSessions", req)
     }
 
-    public func getSession(sessionID: String, machineID: String = "", cachedOnly: Bool = false, compact: Bool = false) async throws -> Hermesh_Session_V1_GetSessionResponse {
+    public func getSession(sessionID: String, machineID: String = "", cachedOnly: Bool = false, compact: Bool = false, itemLimit: UInt32 = 0, beforeItemSeq: UInt64 = 0) async throws -> Hermesh_Session_V1_GetSessionResponse {
         var r = Hermesh_Session_V1_GetSessionRequest()
         r.machineID = machineID
         r.sessionID = sessionID
         r.cachedOnly = cachedOnly
         r.compact = compact
+        r.itemLimit = itemLimit
+        r.beforeItemSeq = beforeItemSeq
         return try await callSession("GetSession", r)
     }
 
@@ -231,6 +233,51 @@ public final class LocalAPI: @unchecked Sendable {
         r.sessionID = sessionID
         r.afterSeq = afterSeq
         return streamSession("SubscribeSession", r)
+    }
+
+    public func subscribeSessionBatched(sessionID: String, machineID: String = "", afterSeq: UInt64 = 0) -> CoalescedEventStream<Hermesh_Session_V1_SessionEvent> {
+        var req = Hermesh_Session_V1_SubscribeSessionRequest()
+        req.machineID = machineID
+        req.sessionID = sessionID
+        req.afterSeq = afterSeq
+        let method = "/\(sessionService)/SubscribeSession"
+        if let ffi {
+            return CoalescedEventStream { push, finish, onCancel in
+                let state = FFIStreamCancelState()
+                onCancel {
+                    if let sid = state.cancel() {
+                        ffi.closeStream(streamID: sid)
+                    }
+                }
+                Thread.detachNewThread {
+                    do {
+                        let body = try req.serializedData()
+                        let sid = ffi.openStream(method: method, requestData: body)
+                        guard sid > 0 else {
+                            throw APIError(code: "unavailable", message: "Hermesh core is not running")
+                        }
+                        if !state.attach(sid) {
+                            ffi.closeStream(streamID: sid)
+                            finish(nil)
+                            return
+                        }
+                        defer {
+                            if state.markClosed() {
+                                ffi.closeStream(streamID: sid)
+                            }
+                        }
+                        while let frame = try ffi.nextFrame(streamID: sid) {
+                            push(try Hermesh_Session_V1_SessionEvent(serializedBytes: frame))
+                        }
+                        finish(nil)
+                    } catch {
+                        finish(error)
+                    }
+                }
+            }
+        }
+        let base = streamSession("SubscribeSession", req, as: Hermesh_Session_V1_SessionEvent.self)
+        return CoalescedEventStream(wrapping: base)
     }
 
     public func runCommand(sessionID: String, command: String, machineID: String = "") -> AsyncThrowingStream<Hermesh_Session_V1_RunCommandEvent, Error> {
@@ -342,6 +389,164 @@ public final class LocalAPI: @unchecked Sendable {
         }
         return APIError(code: "http_\(status)", message: String(data: data, encoding: .utf8) ?? "")
     }
+}
+
+/// Pull-driven async stream that drains all buffered frames accumulated before the consumer's
+/// turn wakes up into a single `[Element]` batch with zero timer delay.
+public final class CoalescedEventStream<Element: Sendable>: AsyncSequence, AsyncIteratorProtocol, @unchecked Sendable {
+    public typealias AsyncIterator = CoalescedEventStream<Element>
+
+    private let lock = NSLock()
+    private var buffer: [Element] = []
+    private var finished = false
+    private var failure: Error?
+    private var cancelled = false
+    private var waiter: CheckedContinuation<Void, Never>?
+    private var onCancelHandler: (@Sendable () -> Void)?
+
+    public init(
+        _ start: (
+            @escaping @Sendable (Element) -> Void,
+            @escaping @Sendable (Error?) -> Void,
+            @escaping @Sendable (@escaping @Sendable () -> Void) -> Void
+        ) -> Void
+    ) {
+        start(
+            { [weak self] item in self?.push(item) },
+            { [weak self] err in self?.finish(err) },
+            { [weak self] handler in self?.setCancel(handler) }
+        )
+    }
+
+    public convenience init(wrapping stream: AsyncThrowingStream<Element, Error>) {
+        let box = UncheckedStreamBox(stream)
+        self.init { push, finish, onCancel in
+            let task = Task.detached {
+                do {
+                    for try await item in box.stream {
+                        push(item)
+                    }
+                    finish(nil)
+                } catch {
+                    finish(error)
+                }
+            }
+            onCancel { task.cancel() }
+        }
+    }
+
+    deinit {
+        cancel()
+    }
+
+    public func makeAsyncIterator() -> CoalescedEventStream<Element> { self }
+
+    private func setCancel(_ handler: @escaping @Sendable () -> Void) {
+        var runNow = false
+        lock.lock()
+        if cancelled {
+            runNow = true
+        } else {
+            onCancelHandler = handler
+        }
+        lock.unlock()
+        if runNow { handler() }
+    }
+
+    private func push(_ item: Element) {
+        var w: CheckedContinuation<Void, Never>?
+        lock.lock()
+        if !finished && !cancelled {
+            buffer.append(item)
+            w = waiter
+            waiter = nil
+        }
+        lock.unlock()
+        w?.resume()
+    }
+
+    private func finish(_ err: Error?) {
+        var w: CheckedContinuation<Void, Never>?
+        lock.lock()
+        if !finished {
+            finished = true
+            failure = err
+            w = waiter
+            waiter = nil
+        }
+        lock.unlock()
+        w?.resume()
+    }
+
+    public func cancel() {
+        var w: CheckedContinuation<Void, Never>?
+        var h: (@Sendable () -> Void)?
+        lock.lock()
+        if !cancelled {
+            cancelled = true
+            h = onCancelHandler
+            onCancelHandler = nil
+            w = waiter
+            waiter = nil
+        }
+        lock.unlock()
+        h?()
+        w?.resume()
+    }
+
+    public func next() async throws -> [Element]? {
+        while true {
+            var immediate: [Element]?
+            var done = false
+            var err: Error?
+            var isCancelled = false
+
+            lock.withLock {
+                if cancelled {
+                    isCancelled = true
+                } else if !buffer.isEmpty {
+                    immediate = buffer
+                    buffer.removeAll(keepingCapacity: true)
+                } else if finished {
+                    done = true
+                    err = failure
+                }
+            }
+
+            if isCancelled || Task.isCancelled {
+                cancel()
+                return nil
+            }
+            if let immediate {
+                return immediate
+            }
+            if done {
+                if let err { throw err }
+                return nil
+            }
+
+            await withTaskCancellationHandler {
+                await withCheckedContinuation { (k: CheckedContinuation<Void, Never>) in
+                    var resumeNow = false
+                    lock.lock()
+                    if cancelled || !buffer.isEmpty || finished {
+                        resumeNow = true
+                    } else {
+                        waiter = k
+                    }
+                    lock.unlock()
+                    if resumeNow { k.resume() }
+                }
+            } onCancel: {
+                self.cancel()
+            }
+        }
+    }
+}
+
+private struct UncheckedStreamBox<Element>: @unchecked Sendable {
+    let stream: AsyncThrowingStream<Element, Error>
+    init(_ stream: AsyncThrowingStream<Element, Error>) { self.stream = stream }
 }
 
 private final class FFIStreamCancelState: @unchecked Sendable {

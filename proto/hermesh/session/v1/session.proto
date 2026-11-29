@@ -891,6 +891,8 @@ message SessionProjection {
   repeated Checkpoint checkpoints = 5;
   repeated ProviderSession provider_sessions = 6;
   repeated BackgroundTask background_tasks = 7;
+  // True when earlier TurnItems exist on the session before items[0].seq.
+  bool has_earlier_items = 8;
 }
 
 // ---------------------------------------------------------------------------
@@ -957,12 +959,18 @@ message GetSessionRequest {
   // Omit settled reasoning text and folded tool input/output/diff bodies from
   // the projection; tool details are fetched on demand via DownloadBlob.
   bool compact = 4;
+  // Optional page size for projection.items (0 returns all items).
+  uint32 item_limit = 5;
+  // Exclusive upper TurnItem.seq cursor when paging earlier items (0 reads the latest tail).
+  uint64 before_item_seq = 6;
 }
 
 message GetSessionResponse {
   SessionProjection projection = 1;
   // True when projection was served from local SQLite cache rather than live machine state.
   bool from_cache = 2;
+  // True when earlier TurnItems exist before the returned projection.items[0].seq.
+  bool has_earlier_items = 3;
 }
 
 message ListSessionsRequest {

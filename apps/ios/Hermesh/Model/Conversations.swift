@@ -88,6 +88,8 @@ final class Conversations {
            kept.session.progress.lastEventSeq == proj.session.progress.lastEventSeq,
            kept.session.status == proj.session.status,
            kept.session.title == proj.session.title,
+           kept.hasEarlierItems == proj.hasEarlierItems,
+           kept.items.last?.streaming == proj.items.last?.streaming,
            kept.items.count == proj.items.count { return }
         held[id] = proj
         persist(id, proj)

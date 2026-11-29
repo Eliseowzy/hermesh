@@ -36,6 +36,7 @@ func (a *app) sessionCmd() *cobra.Command {
 		a.startCmd(),
 		a.getCmd(),
 		a.listCmd(),
+		a.searchCmd(),
 		a.eventsCmd(),
 		a.sendCmd(),
 		a.answerCmd(),
@@ -877,15 +878,35 @@ func (a *app) getCmd() *cobra.Command {
 	return cmd
 }
 
+func splitMachineProject(machineFlag, projectFlag string) (effMachine, projectID string, err error) {
+	projectFlag = strings.TrimSpace(projectFlag)
+	machineFlag = strings.TrimSpace(machineFlag)
+	if pm, pid, ok := strings.Cut(projectFlag, "/"); ok {
+		if pm == "" || pid == "" {
+			return "", "", fail(exitUsage, "invalid --project %q (expected machine/project or project)", projectFlag)
+		}
+		if machineFlag != "" && !strings.EqualFold(machineFlag, pm) {
+			return "", "", fail(exitUsage, "--machine %q conflicts with --project %q", machineFlag, projectFlag)
+		}
+		return pm, pid, nil
+	}
+	return machineFlag, projectFlag, nil
+}
+
 func (a *app) listCmd() *cobra.Command {
-	var machineFlag, status, socket string
+	var machineFlag, projectFlag, status, socket string
 	var since time.Duration
-	var archived bool
+	var archived, includeArchived bool
+	var limit uint32
 	cmd := &cobra.Command{
 		Use:   "list",
-		Short: "List this client's sessions on all reachable machines (not the archived ones unless --archived)",
+		Short: "List this client's sessions on all reachable machines (not the archived ones unless --archived or --include-archived)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			effMachine, projectID, err := splitMachineProject(machineFlag, projectFlag)
+			if err != nil {
+				return err
+			}
 			var st sessionv1.SessionStatus
 			if archived {
 				status = "archived"
@@ -897,6 +918,7 @@ func (a *app) listCmd() *cobra.Command {
 				}
 				st = sessionv1.SessionStatus(v)
 			}
+			incArch := includeArchived || archived || st == sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED
 			var sinceTS *time.Time
 			if since > 0 {
 				t := time.Now().Add(-since)
@@ -904,9 +926,11 @@ func (a *app) listCmd() *cobra.Command {
 			}
 			if sc := localSocketSessionClient(socket); sc != nil {
 				req := &sessionv1.ListSessionsRequest{
-					MachineId:       machineFlag,
+					MachineId:       effMachine,
+					ProjectId:       projectID,
 					Status:          st,
-					IncludeArchived: archived || st == sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED,
+					IncludeArchived: incArch,
+					Limit:           limit,
 				}
 				if sinceTS != nil {
 					req.Since = timestampOf(*sinceTS)
@@ -927,19 +951,22 @@ func (a *app) listCmd() *cobra.Command {
 				}
 				return nil
 			}
-			return a.listSessions(cmd, machineFlag, st, sinceTS)
+			return a.listSessions(cmd, effMachine, projectID, st, incArch, sinceTS, limit)
 		},
 	}
 	cmd.Flags().StringVar(&machineFlag, "machine", "", "machine name or id")
+	cmd.Flags().StringVar(&projectFlag, "project", "", "only sessions in this project (machine/project, or project name)")
 	cmd.Flags().BoolVar(&archived, "archived", false, "list the archived sessions instead")
+	cmd.Flags().BoolVar(&includeArchived, "include-archived", false, "include archived sessions alongside active and idle ones")
 	cmd.Flags().StringVar(&status, "status", "", "filter by status (queued, running, waiting_input, idle, crashed, archived)")
 	cmd.Flags().DurationVar(&since, "since", 0, "only sessions updated within this duration")
+	cmd.Flags().Uint32Var(&limit, "limit", 0, "at most this many sessions, newest first (0: all)")
 	cmd.Flags().StringVar(&socket, "socket", "", "local owner API socket")
 	_ = cmd.Flags().MarkHidden("socket")
 	return cmd
 }
 
-func (a *app) listSessions(cmd *cobra.Command, machineFlag string, status sessionv1.SessionStatus, since *time.Time) error {
+func (a *app) listSessions(cmd *cobra.Command, machineFlag, projectID string, status sessionv1.SessionStatus, includeArchived bool, since *time.Time, limit uint32) error {
 	ctx := cmd.Context()
 	c, machines, err := a.connect(ctx, warmTargets(machineFlag))
 	if err != nil {
@@ -958,8 +985,10 @@ func (a *app) listSessions(cmd *cobra.Command, machineFlag string, status sessio
 	var mu sync.Mutex
 	errs := c.FanOut(ctx, ids(machines), func(ctx context.Context, n *peer.Machine) error {
 		req := &sessionv1.ListSessionsRequest{
+			ProjectId:       projectID,
 			Status:          status,
-			IncludeArchived: status == sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED,
+			IncludeArchived: includeArchived,
+			Limit:           limit,
 		}
 		if since != nil {
 			req.Since = timestampOf(*since)
@@ -976,10 +1005,21 @@ func (a *app) listSessions(cmd *cobra.Command, machineFlag string, status sessio
 	out := &sessionv1.ListSessionsResponse{}
 	for _, n := range machines {
 		for _, s := range got[n.ID] {
-			if status == 0 && s.Status == sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED {
+			if !includeArchived && status == 0 && s.Status == sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED {
 				continue
 			}
 			out.Sessions = append(out.Sessions, s)
+		}
+	}
+	if limit > 0 && len(out.Sessions) > 0 {
+		slices.SortFunc(out.Sessions, func(x, y *sessionv1.Session) int {
+			if c := y.GetUpdatedAt().AsTime().Compare(x.GetUpdatedAt().AsTime()); c != 0 {
+				return c
+			}
+			return strings.Compare(y.GetSessionId(), x.GetSessionId())
+		})
+		if len(out.Sessions) > int(limit) {
+			out.Sessions = out.Sessions[:limit]
 		}
 	}
 	w := cmd.OutOrStdout()
@@ -1008,13 +1048,227 @@ func (a *app) listSessions(cmd *cobra.Command, machineFlag string, status sessio
 	return nil
 }
 
+type searchMatchJSON struct {
+	Turn    uint32 `json:"turn"`
+	Kind    string `json:"kind"`
+	Snippet string `json:"snippet"`
+}
+
+type searchHitJSON struct {
+	SessionID string            `json:"session_id"`
+	Title     string            `json:"title"`
+	Project   string            `json:"project"`
+	Machine   string            `json:"machine"`
+	MachineID string            `json:"machine_id"`
+	ProjectID string            `json:"project_id"`
+	Agent     string            `json:"agent"`
+	Status    string            `json:"status"`
+	Turns     uint32            `json:"turns"`
+	CreatedBy string            `json:"created_by"`
+	CreatedAt *string           `json:"created_at"`
+	UpdatedAt *string           `json:"updated_at"`
+	Matches   []searchMatchJSON `json:"matches"`
+}
+
+func searchHitView(h *sessionv1.SessionSearchHit, machine string) searchHitJSON {
+	s := h.GetSession()
+	v := sessionView(s, machine)
+	matches := make([]searchMatchJSON, 0, len(h.GetMatches()))
+	for _, m := range h.GetMatches() {
+		matches = append(matches, searchMatchJSON{
+			Turn:    m.GetTurn(),
+			Kind:    m.GetKind(),
+			Snippet: m.GetSnippet(),
+		})
+	}
+	return searchHitJSON{
+		SessionID: v.SessionID,
+		Title:     v.Title,
+		Project:   v.Project,
+		Machine:   v.Machine,
+		MachineID: v.MachineID,
+		ProjectID: v.ProjectID,
+		Agent:     v.Agent,
+		Status:    v.Status,
+		Turns:     v.Turns,
+		CreatedBy: v.CreatedBy,
+		CreatedAt: v.CreatedAt,
+		UpdatedAt: v.UpdatedAt,
+		Matches:   matches,
+	}
+}
+
+func (a *app) searchCmd() *cobra.Command {
+	var query, machineFlag, projectFlag, socket string
+	var since time.Duration
+	var includeArchived bool
+	var limit uint32
+	cmd := &cobra.Command{
+		Use:   "search",
+		Short: "Full-text search across coding sessions' titles, messages, questions, and errors",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			q := strings.TrimSpace(query)
+			if q == "" {
+				return fail(exitUsage, "--query is required")
+			}
+			effMachine, projectID, err := splitMachineProject(machineFlag, projectFlag)
+			if err != nil {
+				return err
+			}
+			effLimit := limit
+			if effLimit == 0 {
+				effLimit = 20
+			} else if effLimit > 50 {
+				effLimit = 50
+			}
+			var sinceTS *time.Time
+			if since > 0 {
+				t := time.Now().Add(-since)
+				sinceTS = &t
+			}
+			if sc := localSocketSessionClient(socket); sc != nil {
+				req := &sessionv1.SearchSessionsRequest{
+					MachineId:       effMachine,
+					ProjectId:       projectID,
+					Query:           q,
+					IncludeArchived: includeArchived,
+					Limit:           effLimit,
+				}
+				if sinceTS != nil {
+					req.Since = timestampOf(*sinceTS)
+				}
+				res, err := sc.SearchSessions(cmd.Context(), req)
+				if err != nil {
+					return err
+				}
+				hits := make([]searchHitJSON, 0, len(res.GetHits()))
+				for _, h := range res.GetHits() {
+					hits = append(hits, searchHitView(h, cmp.Or(h.GetSession().GetMachineId(), "local")))
+				}
+				if a.output == "json" {
+					return a.report(cmd.OutOrStdout(), nil, field{"hits", hits}, field{"offline", []offlineMachine{}})
+				}
+				writeSearchHits(cmd.OutOrStdout(), hits, nil)
+				return nil
+			}
+			return a.searchSessions(cmd, effMachine, projectID, q, includeArchived, sinceTS, effLimit)
+		},
+	}
+	f := cmd.Flags()
+	f.StringVar(&query, "query", "", "search string (space-separated terms must all match, case-insensitive)")
+	f.StringVar(&machineFlag, "machine", "", "machine name or id")
+	f.StringVar(&projectFlag, "project", "", "only sessions in this project (machine/project, or project name)")
+	f.DurationVar(&since, "since", 0, "only sessions updated within this duration")
+	f.BoolVar(&includeArchived, "include-archived", true, "include archived sessions")
+	f.Uint32Var(&limit, "limit", 20, "at most this many matching sessions (at most 50)")
+	f.StringVar(&socket, "socket", "", "local owner API socket")
+	_ = f.MarkHidden("socket")
+	_ = cmd.MarkFlagRequired("query")
+	return cmd
+}
+
+func (a *app) searchSessions(cmd *cobra.Command, machineFlag, projectID, query string, includeArchived bool, since *time.Time, limit uint32) error {
+	ctx := cmd.Context()
+	c, machines, err := a.connect(ctx, warmTargets(machineFlag))
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	machines, err = targetMachines(machines, machineFlag)
+	if err != nil {
+		return err
+	}
+	names := map[string]string{}
+	for _, n := range machines {
+		names[n.ID] = n.Name
+	}
+	type machineHit struct {
+		machineID string
+		hit       *sessionv1.SessionSearchHit
+	}
+	var rawHits []machineHit
+	var mu sync.Mutex
+	errs := c.FanOut(ctx, ids(machines), func(ctx context.Context, n *peer.Machine) error {
+		req := &sessionv1.SearchSessionsRequest{
+			ProjectId:       projectID,
+			Query:           query,
+			IncludeArchived: includeArchived,
+			Limit:           limit,
+		}
+		if since != nil {
+			req.Since = timestampOf(*since)
+		}
+		r, err := n.Session.SearchSessions(ctx, req)
+		if err == nil {
+			mu.Lock()
+			names[n.MachineID] = n.Name
+			for _, h := range r.GetHits() {
+				rawHits = append(rawHits, machineHit{machineID: n.MachineID, hit: h})
+			}
+			mu.Unlock()
+		}
+		return err
+	})
+	slices.SortFunc(rawHits, func(x, y machineHit) int {
+		sx, sy := x.hit.GetSession(), y.hit.GetSession()
+		if c := sy.GetUpdatedAt().AsTime().Compare(sx.GetUpdatedAt().AsTime()); c != 0 {
+			return c
+		}
+		return strings.Compare(sy.GetSessionId(), sx.GetSessionId())
+	})
+	if len(rawHits) > int(limit) {
+		rawHits = rawHits[:limit]
+	}
+	hits := make([]searchHitJSON, 0, len(rawHits))
+	for _, mh := range rawHits {
+		mid := cmp.Or(mh.hit.GetSession().GetMachineId(), mh.machineID)
+		hits = append(hits, searchHitView(mh.hit, names[mid]))
+	}
+	offline := offlineOf(machines, errs)
+	w := cmd.OutOrStdout()
+	if a.output == "json" {
+		return a.report(w, nil, field{"hits", hits}, field{"offline", offline})
+	}
+	writeSearchHits(w, hits, offline)
+	return nil
+}
+
+func writeSearchHits(w io.Writer, hits []searchHitJSON, offline []offlineMachine) {
+	if len(hits) == 0 {
+		fmt.Fprintln(w, "no matching sessions")
+	} else {
+		for _, h := range hits {
+			fmt.Fprintf(w, "%s  %s  %s  %s  %s\n", h.SessionID, h.Status, h.Project, h.Agent, oneLine(h.Title, 50))
+			for _, m := range h.Matches {
+				loc := m.Kind
+				if m.Turn > 0 {
+					loc = fmt.Sprintf("turn %d · %s", m.Turn, m.Kind)
+				}
+				fmt.Fprintf(w, "  [%s] %s\n", loc, m.Snippet)
+			}
+		}
+	}
+	for _, m := range offline {
+		fmt.Fprintf(w, "offline: %s (%s); its sessions were not searched\n", m.Machine, offlineText(m))
+	}
+}
+
 type synthEvent struct {
 	seq uint64
 	obj object
 	txt string
 }
 
-func projectionEvents(proj *sessionv1.SessionProjection) []synthEvent {
+func clipRunes(s string, maxRunes int) (string, bool) {
+	r := []rune(s)
+	if len(r) <= maxRunes {
+		return s, false
+	}
+	return string(r[:maxRunes]) + "…", true
+}
+
+func projectionEvents(proj *sessionv1.SessionProjection, compact bool) []synthEvent {
 	if proj == nil {
 		return nil
 	}
@@ -1026,6 +1280,29 @@ func projectionEvents(proj *sessionv1.SessionProjection) []synthEvent {
 	for _, rq := range proj.Requests {
 		reqByID[rq.RequestId] = rq
 	}
+
+	lastReplyByRun := map[string]string{}
+	toolCallsByRun := map[string]int{}
+	filesEditedByRun := map[string][]string{}
+	for _, it := range proj.Items {
+		if it == nil {
+			continue
+		}
+		switch it.Kind {
+		case sessionv1.TurnItemKind_TURN_ITEM_KIND_ASSISTANT_MESSAGE:
+			if strings.TrimSpace(it.Text) != "" {
+				lastReplyByRun[it.RunId] = it.Text
+			}
+		case sessionv1.TurnItemKind_TURN_ITEM_KIND_FILE_CHANGE:
+			toolCallsByRun[it.RunId]++
+			if it.FilePath != "" && !slices.Contains(filesEditedByRun[it.RunId], it.FilePath) && len(filesEditedByRun[it.RunId]) < 15 {
+				filesEditedByRun[it.RunId] = append(filesEditedByRun[it.RunId], it.FilePath)
+			}
+		case sessionv1.TurnItemKind_TURN_ITEM_KIND_COMMAND_EXECUTION, sessionv1.TurnItemKind_TURN_ITEM_KIND_TOOL_CALL:
+			toolCallsByRun[it.RunId]++
+		}
+	}
+
 	type rawEv struct {
 		at  time.Time
 		ord int
@@ -1055,28 +1332,48 @@ func projectionEvents(proj *sessionv1.SessionProjection) []synthEvent {
 			if isErr {
 				fail = cmp.Or(r.Failure, proj.GetSession().GetProgress().GetLastFailure())
 			}
-			resText := ""
-			if r.Ordinal == proj.GetSession().GetProgress().GetTurnCount() {
+			resText := lastReplyByRun[r.RunId]
+			if r.Ordinal == proj.GetSession().GetProgress().GetTurnCount() && proj.GetSession().GetResult() != "" {
 				resText = proj.GetSession().GetResult()
+			}
+			if compact {
+				if lastReplyByRun[r.RunId] != "" && strings.TrimSpace(resText) == strings.TrimSpace(lastReplyByRun[r.RunId]) {
+					// Avoid repeating the exact reply already emitted by the turn's agent_message item.
+					resText = ""
+				} else {
+					resText, _ = clipRunes(resText, 2000)
+				}
 			}
 			u := &sessionv1.Usage{
 				InputTokens:  r.GetUsage().GetInputTokens(),
 				OutputTokens: r.GetUsage().GetOutputTokens(),
 			}
+			tCalls := toolCallsByRun[r.RunId]
+			edited := filesEditedByRun[r.RunId]
 			all = append(all, rawEv{
 				at:  r.CompletedAt.AsTime(),
 				ord: 3,
 				obj: func(seq uint64) object {
-					return object{
+					ev := object{
 						{"seq", seq}, {"ts", tsJSON(r.CompletedAt)}, {"turn", int(r.Ordinal)},
 						{"type", "turn_completed"}, {"result", resText}, {"is_error", isErr},
 						{"failure", failureView(fail)}, {"diff_stat", diffStatView(proj.GetSession().GetProgress().GetDiffStat())},
 						{"usage", usageView(u)}, {"commit", ""},
 					}
+					if compact {
+						ev = append(ev, field{"tool_calls", tCalls})
+						if len(edited) > 0 {
+							ev = append(ev, field{"files_edited", edited})
+						}
+					}
+					return ev
 				},
 				txt: func() string {
 					if isErr {
 						return fmt.Sprintf("✗ turn %d failed: %s\n", r.Ordinal, r.ErrorMessage)
+					}
+					if compact && tCalls > 0 {
+						return fmt.Sprintf("✓ turn %d done (%d tool calls)\n", r.Ordinal, tCalls)
 					}
 					return fmt.Sprintf("✓ turn %d done\n", r.Ordinal)
 				}(),
@@ -1097,6 +1394,10 @@ func projectionEvents(proj *sessionv1.SessionProjection) []synthEvent {
 				atts = append(atts, object{{"name", f.Name}, {"media_type", f.MimeType}, {"size", f.SizeBytes}, {"sha256", f.BlobSha256}})
 			}
 			txt := it.Text
+			var truncated bool
+			if compact {
+				txt, truncated = clipRunes(txt, 2000)
+			}
 			var attLines strings.Builder
 			for _, f := range it.Attachments {
 				fmt.Fprintf(&attLines, "  attached: %s (%s, %d bytes)\n", f.Name, f.MimeType, f.SizeBytes)
@@ -1104,16 +1405,31 @@ func projectionEvents(proj *sessionv1.SessionProjection) []synthEvent {
 			all = append(all, rawEv{
 				at: t, ord: 1,
 				obj: func(seq uint64) object {
-					return object{{"seq", seq}, {"ts", tsJSON(it.CreatedAt)}, {"turn", turn}, {"type", "user_message"}, {"text", txt}, {"attachments", atts}}
+					ev := object{{"seq", seq}, {"ts", tsJSON(it.CreatedAt)}, {"turn", turn}, {"type", "user_message"}, {"text", txt}, {"attachments", atts}}
+					if compact && truncated {
+						ev = append(ev, field{"truncated", true})
+					}
+					return ev
 				},
 				txt: fmt.Sprintf("> %s\n%s", oneLine(txt, 200), attLines.String()),
 			})
-		case sessionv1.TurnItemKind_TURN_ITEM_KIND_ASSISTANT_MESSAGE:
+		case sessionv1.TurnItemKind_TURN_ITEM_KIND_ASSISTANT_MESSAGE, sessionv1.TurnItemKind_TURN_ITEM_KIND_PROPOSED_PLAN:
+			if it.Kind == sessionv1.TurnItemKind_TURN_ITEM_KIND_PROPOSED_PLAN && !compact {
+				continue
+			}
 			txt := it.Text
+			var truncated bool
+			if compact {
+				txt, truncated = clipRunes(txt, 2000)
+			}
 			all = append(all, rawEv{
 				at: t, ord: 2,
 				obj: func(seq uint64) object {
-					return object{{"seq", seq}, {"ts", tsJSON(it.CreatedAt)}, {"turn", turn}, {"type", "agent_message"}, {"text", txt}}
+					ev := object{{"seq", seq}, {"ts", tsJSON(it.CreatedAt)}, {"turn", turn}, {"type", "agent_message"}, {"text", txt}}
+					if compact && truncated {
+						ev = append(ev, field{"truncated", true})
+					}
+					return ev
 				},
 				txt: strings.TrimSpace(txt) + "\n",
 			})
@@ -1126,7 +1442,20 @@ func projectionEvents(proj *sessionv1.SessionProjection) []synthEvent {
 				},
 				txt: fmt.Sprintf("ℹ %s\n", strings.TrimSpace(txt)),
 			})
+		case sessionv1.TurnItemKind_TURN_ITEM_KIND_ERROR:
+			txt := it.Text
+			fail := it.Failure
+			all = append(all, rawEv{
+				at: t, ord: 2,
+				obj: func(seq uint64) object {
+					return object{{"seq", seq}, {"ts", tsJSON(it.CreatedAt)}, {"turn", turn}, {"type", "error"}, {"message", txt}, {"failure", failureView(fail)}}
+				},
+				txt: fmt.Sprintf("✗ %s\n", oneLine(firstNonEmpty(txt, fail.GetMessage()), 200)),
+			})
 		case sessionv1.TurnItemKind_TURN_ITEM_KIND_FILE_CHANGE:
+			if compact {
+				continue
+			}
 			summary := "Write " + it.FilePath
 			all = append(all, rawEv{
 				at: t, ord: 2,
@@ -1137,9 +1466,16 @@ func projectionEvents(proj *sessionv1.SessionProjection) []synthEvent {
 				txt: fmt.Sprintf("• %s\n", summary),
 			})
 		case sessionv1.TurnItemKind_TURN_ITEM_KIND_COMMAND_EXECUTION, sessionv1.TurnItemKind_TURN_ITEM_KIND_TOOL_CALL:
+			isErr := it.Status == "failed" || it.ExitCode != 0
+			if compact && !isErr {
+				continue
+			}
 			summary := firstNonEmpty(it.Command, it.FilePath, it.Text)
 			if it.ToolName != "" && it.FilePath != "" && it.Command == "" {
 				summary = it.ToolName + " " + it.FilePath
+			}
+			if compact {
+				summary, _ = clipRunes(summary, 300)
 			}
 			all = append(all, rawEv{
 				at: t, ord: 2,
@@ -1151,11 +1487,17 @@ func projectionEvents(proj *sessionv1.SessionProjection) []synthEvent {
 			})
 			if it.Status != "running" && it.Output != "" {
 				outTxt := it.Output
+				trunc := it.OutputTruncated
+				if compact {
+					var clipped bool
+					outTxt, clipped = clipRunes(outTxt, 600)
+					trunc = trunc || clipped
+				}
 				all = append(all, rawEv{
 					at: t, ord: 2,
 					obj: func(seq uint64) object {
 						return object{{"seq", seq}, {"ts", tsJSON(cmp.Or(it.UpdatedAt, it.CreatedAt))}, {"turn", turn}, {"type", "tool_result"},
-							{"call_id", it.ItemId}, {"summary", outTxt}, {"is_error", it.Status == "failed" || it.ExitCode != 0}, {"truncated", it.OutputTruncated}}
+							{"call_id", it.ItemId}, {"summary", outTxt}, {"is_error", isErr}, {"truncated", trunc}}
 					},
 					txt: fmt.Sprintf("  %s\n", oneLine(outTxt, 200)),
 				})
@@ -1164,7 +1506,22 @@ func projectionEvents(proj *sessionv1.SessionProjection) []synthEvent {
 			if rq := reqByID[it.RequestId]; rq != nil && rq.Kind == sessionv1.RuntimeRequestKind_RUNTIME_REQUEST_KIND_USER_INPUT {
 				qText := ""
 				if qs := rq.GetUserInput().GetQuestions(); len(qs) > 0 {
-					qText = qs[0].GetText()
+					var parts []string
+					for _, q := range qs {
+						if compact && len(q.Options) > 0 {
+							var opts []string
+							for _, o := range q.Options {
+								opts = append(opts, o.Label)
+							}
+							parts = append(parts, fmt.Sprintf("%s [%s]", q.GetText(), strings.Join(opts, " / ")))
+						} else if q.GetText() != "" {
+							parts = append(parts, q.GetText())
+						}
+					}
+					qText = strings.Join(parts, "; ")
+					if !compact {
+						qText = qs[0].GetText()
+					}
 				}
 				all = append(all, rawEv{
 					at: t, ord: 2,
@@ -1196,11 +1553,16 @@ func projectionEvents(proj *sessionv1.SessionProjection) []synthEvent {
 					if rq.ResolvedAt != nil {
 						rt = rq.ResolvedAt.AsTime()
 					}
+					ansText := strings.Join(vals, ", ")
 					all = append(all, rawEv{
 						at: rt, ord: 2,
 						obj: func(seq uint64) object {
-							return object{{"seq", seq}, {"ts", tsJSON(cmp.Or(rq.ResolvedAt, rq.CreatedAt))}, {"turn", turn}, {"type", "question_resolved"},
+							ev := object{{"seq", seq}, {"ts", tsJSON(cmp.Or(rq.ResolvedAt, rq.CreatedAt))}, {"turn", turn}, {"type", "question_resolved"},
 								{"question_id", rq.RequestId}, {"resolution", strings.ToLower(strings.TrimPrefix(rq.QuestionResolution.String(), "QUESTION_RESOLUTION_"))}, {"by", by}}
+							if compact && ansText != "" {
+								ev = append(ev, field{"answer", ansText})
+							}
+							return ev
 						},
 						txt: line,
 					})
@@ -1211,29 +1573,39 @@ func projectionEvents(proj *sessionv1.SessionProjection) []synthEvent {
 			var attLines strings.Builder
 			for _, f := range it.Attachments {
 				atts = append(atts, object{{"name", f.Name}, {"media_type", f.MimeType}, {"size", f.SizeBytes}, {"sha256", f.BlobSha256}})
+			}
+			for _, f := range it.Attachments {
 				fmt.Fprintf(&attLines, "  attached: %s (%s, %d bytes)\n", f.Name, f.MimeType, f.SizeBytes)
+			}
+			txt := it.Text
+			if compact {
+				txt, _ = clipRunes(txt, 2000)
 			}
 			all = append(all, rawEv{
 				at: t, ord: 1,
 				obj: func(seq uint64) object {
 					ev := object{{"seq", seq}, {"ts", tsJSON(it.CreatedAt)}, {"turn", turn}, {"type", "message_received"},
-						{"message_id", it.MailMessageId}, {"from", it.MailAddress}, {"from_name", it.MailName}, {"text", it.Text},
+						{"message_id", it.MailMessageId}, {"from", it.MailAddress}, {"from_name", it.MailName}, {"text", txt},
 						{"in_reply_to", it.MailInReplyTo}, {"delivered", it.MailDelivered}}
 					if len(atts) > 0 {
 						ev = append(ev, field{"attachments", atts})
 					}
 					return ev
 				},
-				txt: fmt.Sprintf("✉ from %s (%s): %s\n%s", firstNonEmpty(it.MailName, it.MailAddress), it.MailMessageId, oneLine(it.Text, 200), attLines.String()),
+				txt: fmt.Sprintf("✉ from %s (%s): %s\n%s", firstNonEmpty(it.MailName, it.MailAddress), it.MailMessageId, oneLine(txt, 200), attLines.String()),
 			})
 		case sessionv1.TurnItemKind_TURN_ITEM_KIND_MESSAGE_SENT:
+			txt := it.Text
+			if compact {
+				txt, _ = clipRunes(txt, 2000)
+			}
 			all = append(all, rawEv{
 				at: t, ord: 2,
 				obj: func(seq uint64) object {
 					return object{{"seq", seq}, {"ts", tsJSON(it.CreatedAt)}, {"turn", turn}, {"type", "message_sent"},
-						{"message_id", it.MailMessageId}, {"to", it.MailAddress}, {"to_name", it.MailName}, {"text", it.Text}, {"in_reply_to", it.MailInReplyTo}}
+						{"message_id", it.MailMessageId}, {"to", it.MailAddress}, {"to_name", it.MailName}, {"text", txt}, {"in_reply_to", it.MailInReplyTo}}
 				},
-				txt: fmt.Sprintf("✉ to %s (%s): %s\n", firstNonEmpty(it.MailName, it.MailAddress), it.MailMessageId, oneLine(it.Text, 200)),
+				txt: fmt.Sprintf("✉ to %s (%s): %s\n", firstNonEmpty(it.MailName, it.MailAddress), it.MailMessageId, oneLine(txt, 200)),
 			})
 		}
 	}
@@ -1254,12 +1626,16 @@ func projectionEvents(proj *sessionv1.SessionProjection) []synthEvent {
 func (a *app) eventsCmd() *cobra.Command {
 	var after, before uint64
 	var limit uint32
+	var compact bool
+	var socket string
 	cmd := &cobra.Command{
 		Use:   "events <session id>",
 		Short: "Show a session's events (messages, tool calls, turns, questions), a page at a time: the latest by default",
 		Long: `Show a session's events, oldest first, a page at a time. Each event has a
 seq; without a cursor the page is the latest --limit events.
 
+  --compact     conversation view: user messages, questions, errors and
+                assistant replies only (routine tool outputs folded)
   --after SEQ   the events right after SEQ: what happened since you last
                 looked (pass the last seq you saw, or the session's
                 last_event_seq from session get)
@@ -1273,12 +1649,12 @@ new, events is empty and last_seq is still SEQ.`,
 			if after > 0 && before > 0 {
 				return fail(exitUsage, "give --after or --before, not both")
 			}
-			return a.withMachine(cmd.Context(), args[0], func(c *peer.Client, n *peer.Machine, ref machineRef) error {
-				res, err := n.Session.GetSession(cmd.Context(), &sessionv1.GetSessionRequest{SessionId: args[0]})
+			renderEvents := func(sc sessionv1connect.SessionServiceClient) error {
+				res, err := sc.GetSession(cmd.Context(), &sessionv1.GetSessionRequest{SessionId: args[0]})
 				if err != nil {
 					return err
 				}
-				all := projectionEvents(res.GetProjection())
+				all := projectionEvents(res.GetProjection(), compact)
 				lim := int(limit)
 				if lim <= 0 {
 					lim = 50
@@ -1354,6 +1730,12 @@ new, events is empty and last_seq is still SEQ.`,
 				}
 				fmt.Fprintln(cmd.ErrOrStderr(), note)
 				return nil
+			}
+			if sc := localSocketSessionClient(socket); sc != nil {
+				return renderEvents(sc)
+			}
+			return a.withMachine(cmd.Context(), args[0], func(_ *peer.Client, n *peer.Machine, _ machineRef) error {
+				return renderEvents(n.Session)
 			})
 		},
 	}
@@ -1361,6 +1743,9 @@ new, events is empty and last_seq is still SEQ.`,
 	f.Uint32Var(&limit, "limit", 50, "events per page (at most 1000)")
 	f.Uint64Var(&after, "after", 0, "the events right after this seq")
 	f.Uint64Var(&before, "before", 0, "the events right before this seq")
+	f.BoolVar(&compact, "compact", false, "conversation view: user messages, questions, errors and assistant replies only (omits routine tool outputs)")
+	f.StringVar(&socket, "socket", "", "local owner API socket")
+	_ = f.MarkHidden("socket")
 	return cmd
 }
 

@@ -29,6 +29,9 @@ service SessionService {
   rpc ListSessions(ListSessionsRequest) returns (ListSessionsResponse) {
     option (hermesh.options.v1.access) = ACCESS_READ;
   }
+  rpc SearchSessions(SearchSessionsRequest) returns (SearchSessionsResponse) {
+    option (hermesh.options.v1.access) = ACCESS_READ;
+  }
   rpc WatchSessions(WatchSessionsRequest) returns (stream WatchSessionsResponse) {
     option (hermesh.options.v1.access) = ACCESS_READ;
   }
@@ -987,6 +990,31 @@ message ListSessionsRequest {
 message ListSessionsResponse {
   repeated Session sessions = 1;
   SessionCursor next = 2;
+}
+
+message SessionSearchMatch {
+  uint32 turn = 1;
+  // "title", "user", "assistant", "question", or "error".
+  string kind = 2;
+  string snippet = 3;
+}
+
+message SessionSearchHit {
+  Session session = 1;
+  repeated SessionSearchMatch matches = 2;
+}
+
+message SearchSessionsRequest {
+  string machine_id = 1;
+  string project_id = 2;
+  string query = 3;
+  google.protobuf.Timestamp since = 4;
+  bool include_archived = 5;
+  uint32 limit = 6;
+}
+
+message SearchSessionsResponse {
+  repeated SessionSearchHit hits = 1;
 }
 
 message WatchSessionsRequest {

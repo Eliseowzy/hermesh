@@ -51,6 +51,9 @@ const (
 	// SessionServiceListSessionsProcedure is the fully-qualified name of the SessionService's
 	// ListSessions RPC.
 	SessionServiceListSessionsProcedure = "/hermesh.session.v1.SessionService/ListSessions"
+	// SessionServiceSearchSessionsProcedure is the fully-qualified name of the SessionService's
+	// SearchSessions RPC.
+	SessionServiceSearchSessionsProcedure = "/hermesh.session.v1.SessionService/SearchSessions"
 	// SessionServiceWatchSessionsProcedure is the fully-qualified name of the SessionService's
 	// WatchSessions RPC.
 	SessionServiceWatchSessionsProcedure = "/hermesh.session.v1.SessionService/WatchSessions"
@@ -128,6 +131,7 @@ type SessionServiceClient interface {
 	StartSession(context.Context, *v1.StartSessionRequest) (*v1.StartSessionResponse, error)
 	GetSession(context.Context, *v1.GetSessionRequest) (*v1.GetSessionResponse, error)
 	ListSessions(context.Context, *v1.ListSessionsRequest) (*v1.ListSessionsResponse, error)
+	SearchSessions(context.Context, *v1.SearchSessionsRequest) (*v1.SearchSessionsResponse, error)
 	WatchSessions(context.Context, *v1.WatchSessionsRequest) (*connect.ServerStreamForClient[v1.WatchSessionsResponse], error)
 	SubscribeSession(context.Context, *v1.SubscribeSessionRequest) (*connect.ServerStreamForClient[v1.SessionEvent], error)
 	DispatchMessage(context.Context, *v1.DispatchMessageRequest) (*v1.DispatchMessageResponse, error)
@@ -205,6 +209,12 @@ func NewSessionServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			httpClient,
 			baseURL+SessionServiceListSessionsProcedure,
 			connect.WithSchema(sessionServiceMethods.ByName("ListSessions")),
+			connect.WithClientOptions(opts...),
+		),
+		searchSessions: connect.NewClient[v1.SearchSessionsRequest, v1.SearchSessionsResponse](
+			httpClient,
+			baseURL+SessionServiceSearchSessionsProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("SearchSessions")),
 			connect.WithClientOptions(opts...),
 		),
 		watchSessions: connect.NewClient[v1.WatchSessionsRequest, v1.WatchSessionsResponse](
@@ -356,6 +366,7 @@ type sessionServiceClient struct {
 	startSession           *connect.Client[v1.StartSessionRequest, v1.StartSessionResponse]
 	getSession             *connect.Client[v1.GetSessionRequest, v1.GetSessionResponse]
 	listSessions           *connect.Client[v1.ListSessionsRequest, v1.ListSessionsResponse]
+	searchSessions         *connect.Client[v1.SearchSessionsRequest, v1.SearchSessionsResponse]
 	watchSessions          *connect.Client[v1.WatchSessionsRequest, v1.WatchSessionsResponse]
 	subscribeSession       *connect.Client[v1.SubscribeSessionRequest, v1.SessionEvent]
 	dispatchMessage        *connect.Client[v1.DispatchMessageRequest, v1.DispatchMessageResponse]
@@ -429,6 +440,15 @@ func (c *sessionServiceClient) GetSession(ctx context.Context, req *v1.GetSessio
 // ListSessions calls hermesh.session.v1.SessionService.ListSessions.
 func (c *sessionServiceClient) ListSessions(ctx context.Context, req *v1.ListSessionsRequest) (*v1.ListSessionsResponse, error) {
 	response, err := c.listSessions.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// SearchSessions calls hermesh.session.v1.SessionService.SearchSessions.
+func (c *sessionServiceClient) SearchSessions(ctx context.Context, req *v1.SearchSessionsRequest) (*v1.SearchSessionsResponse, error) {
+	response, err := c.searchSessions.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -638,6 +658,7 @@ type SessionServiceHandler interface {
 	StartSession(context.Context, *v1.StartSessionRequest) (*v1.StartSessionResponse, error)
 	GetSession(context.Context, *v1.GetSessionRequest) (*v1.GetSessionResponse, error)
 	ListSessions(context.Context, *v1.ListSessionsRequest) (*v1.ListSessionsResponse, error)
+	SearchSessions(context.Context, *v1.SearchSessionsRequest) (*v1.SearchSessionsResponse, error)
 	WatchSessions(context.Context, *v1.WatchSessionsRequest, *connect.ServerStream[v1.WatchSessionsResponse]) error
 	SubscribeSession(context.Context, *v1.SubscribeSessionRequest, *connect.ServerStream[v1.SessionEvent]) error
 	DispatchMessage(context.Context, *v1.DispatchMessageRequest) (*v1.DispatchMessageResponse, error)
@@ -711,6 +732,12 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 		SessionServiceListSessionsProcedure,
 		svc.ListSessions,
 		connect.WithSchema(sessionServiceMethods.ByName("ListSessions")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sessionServiceSearchSessionsHandler := connect.NewUnaryHandlerSimple(
+		SessionServiceSearchSessionsProcedure,
+		svc.SearchSessions,
+		connect.WithSchema(sessionServiceMethods.ByName("SearchSessions")),
 		connect.WithHandlerOptions(opts...),
 	)
 	sessionServiceWatchSessionsHandler := connect.NewServerStreamHandlerSimple(
@@ -865,6 +892,8 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 			sessionServiceGetSessionHandler.ServeHTTP(w, r)
 		case SessionServiceListSessionsProcedure:
 			sessionServiceListSessionsHandler.ServeHTTP(w, r)
+		case SessionServiceSearchSessionsProcedure:
+			sessionServiceSearchSessionsHandler.ServeHTTP(w, r)
 		case SessionServiceWatchSessionsProcedure:
 			sessionServiceWatchSessionsHandler.ServeHTTP(w, r)
 		case SessionServiceSubscribeSessionProcedure:
@@ -942,6 +971,10 @@ func (UnimplementedSessionServiceHandler) GetSession(context.Context, *v1.GetSes
 
 func (UnimplementedSessionServiceHandler) ListSessions(context.Context, *v1.ListSessionsRequest) (*v1.ListSessionsResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.session.v1.SessionService.ListSessions is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) SearchSessions(context.Context, *v1.SearchSessionsRequest) (*v1.SearchSessionsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.session.v1.SessionService.SearchSessions is not implemented"))
 }
 
 func (UnimplementedSessionServiceHandler) WatchSessions(context.Context, *v1.WatchSessionsRequest, *connect.ServerStream[v1.WatchSessionsResponse]) error {

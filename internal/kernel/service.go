@@ -64,6 +64,10 @@ func (s *Service) ListSessions(ctx context.Context, req *sessionv1.ListSessionsR
 	return s.engine.ListSessions(ctx, s.principal(ctx), req)
 }
 
+func (s *Service) SearchSessions(ctx context.Context, req *sessionv1.SearchSessionsRequest) (*sessionv1.SearchSessionsResponse, error) {
+	return s.engine.SearchSessions(ctx, s.principal(ctx), req)
+}
+
 func (s *Service) WatchSessions(ctx context.Context, req *sessionv1.WatchSessionsRequest, stream *connect.ServerStream[sessionv1.WatchSessionsResponse]) error {
 	return s.engine.WatchSessions(ctx, s.principal(ctx), req.IncludeArchived, stream.Send)
 }

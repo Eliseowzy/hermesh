@@ -258,7 +258,7 @@ var localFlags = map[string]bool{"file": true, "prompt-file": true, "message-fil
 
 // herCommands are Her's beside toolCommands (docs/her-team.md §6.3): the MCP
 // gateway's agents don't get them yet.
-var herCommands = [][]string{{"work"}}
+var herCommands = [][]string{{"work"}, {"session", "search"}}
 
 // Tools lists the CLI commands an agent can run through Exec, as tools.
 func Tools() []Tool { return tools(toolCommands) }

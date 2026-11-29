@@ -241,7 +241,7 @@ func formatEnvironment(top topology) string {
 		}
 		b.WriteString("]\n")
 	}
-	b.WriteString("Work in any of these projects or on these computers — coding, debugging, repo checks, active sessions, diffs, or multi-day agent work/token summaries — goes to the `mesh` tools (`tool_search` query \"mesh\"), never to `spawn_agent` or local `bash`. (In routines, `session_start` is async: its `<session_news>` wakes you when done.)")
+	b.WriteString("Work in any of these projects or on these computers — coding, debugging, repo checks, active or past sessions, session search/history reviews, diffs, or multi-day agent work/token summaries — goes to the `mesh` tools (`tool_search` query \"mesh\"), never to `spawn_agent` or local `bash`. (In routines, `session_start` is async: its `<session_news>` wakes you when done.)")
 	return b.String()
 }
 
@@ -361,6 +361,18 @@ func (l *Link) arguments(t tool, bot, conversation, callID string, raw json.RawM
 		}
 		delete(values, "files")
 	}
+	if t.name == "session_list" {
+		switch v := values["limit"].(type) {
+		case nil:
+			values["limit"] = float64(50)
+		case float64:
+			if v <= 0 {
+				values["limit"] = float64(50)
+			} else if v > 200 {
+				values["limit"] = float64(200)
+			}
+		}
+	}
 	if t.name == "session_send" {
 		to, _ := values["session_id"].(string)
 		if !isSession(to) {
@@ -469,6 +481,8 @@ func (l *Link) Call(ctx context.Context, bot, conversation, callID, name string,
 			l.remember(raw, doc, conversation)
 		case "session_send", "session_answer":
 			l.gaveWork(raw, conversation)
+		case "session_list":
+			doc = truncateSessionListResults(doc, sessionListResultPreviewRunes)
 		}
 	}
 	if code != 0 && errorKind(doc) == "revoked" {
@@ -478,6 +492,46 @@ func (l *Link) Call(ctx context.Context, bot, conversation, callID, name string,
 		return string(doc), nil, true
 	}
 	return string(doc), details(t.name, doc), false
+}
+
+const sessionListResultPreviewRunes = 300
+
+func truncateSessionListResults(doc []byte, maxRunes int) []byte {
+	var raw map[string]any
+	if json.Unmarshal(doc, &raw) != nil {
+		return doc
+	}
+	sessions, ok := raw["sessions"].([]any)
+	if !ok || len(sessions) == 0 {
+		return doc
+	}
+	changed := false
+	for _, item := range sessions {
+		m, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		res, ok := m["result"].(string)
+		if !ok || res == "" {
+			continue
+		}
+		runes := []rune(res)
+		if len(runes) > maxRunes {
+			m["result"] = strings.TrimSpace(string(runes[:maxRunes])) + "… (truncated; call session_get for full result)"
+			changed = true
+		}
+	}
+	if !changed {
+		return doc
+	}
+	var b strings.Builder
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	if enc.Encode(raw) != nil {
+		return doc
+	}
+	return []byte(b.String())
 }
 
 // details are what the apps read of a call's document: the session a

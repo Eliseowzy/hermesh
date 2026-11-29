@@ -108,13 +108,20 @@ def load_go_mesh_group(topology: dict) -> dict:
 class StandInMeshBackend:
     """Deterministic Hermesh CLI JSON simulator backing `mesh/describe` and `mesh/call`."""
 
-    def __init__(self, topology: dict, ops_active: bool = False, homebook_active: bool = False):
+    def __init__(
+        self,
+        topology: dict,
+        ops_active: bool = False,
+        homebook_active: bool = False,
+        seed_history: bool = False,
+    ):
         self.topology = copy.deepcopy(topology)
         self.ops_active = ops_active
         self.homebook_active = homebook_active
         self._lock = threading.Lock()
         self.calls: list[dict] = []
         self._next_sid = 100
+        self.session_events: dict[str, dict] = {}
         self.sessions: dict[str, dict] = {
             "s_nas_77": {
                 "session_id": "s_nas_77",
@@ -167,7 +174,248 @@ class StandInMeshBackend:
                 "last_message": "Updating HMAC verification in the working directory",
                 "result": "",
             }
+        if seed_history:
+            self._seed_past_sessions()
         self.fixed_start_ids: list[str] = []
+
+    def _seed_past_sessions(self):
+        long_redis_result = (
+            "已完成修复并回归验证：1) 先新增 TestLeaseRenewUnderJitter 稳定复现了锁提前过期问题；"
+            "2) 定位到 internal/lock/redis_lease.go 中锁 TTL 为 10s 但续期 ticker 也是 10s（无安全提前量），"
+            "且续期 watchdog 协程直接复用了外层 HTTP 请求的 ctx 导致请求返回时提前取消续期；"
+            "3) 将续期周期改为 TTL/3（3s）并改用独立 stopCh 管理生命周期，同时将两处错误返回统一改为 fmt.Errorf(\"renew lease %s: %w\", key, err) 保留错误链。"
+            "全量 go test -race ./internal/lock/... 24 个用例全部通过。"
+        )
+        self.sessions["s_hist_redis"] = {
+            "session_id": "s_hist_redis",
+            "title": "排查对账批处理偶发双跑问题",
+            "project": "studio-m3/nebula-pay",
+            "machine": "studio-m3",
+            "machine_id": "m_studio",
+            "project_id": "nebula-pay",
+            "agent": "codex",
+            "status": "archived",
+            "workspace": "worktree",
+            "branch": "hermesh/s_hist_redis",
+            "turns": 2,
+            "created_by": "owner",
+            "updated_at": "2026-11-26T14:20:00Z",
+            "result": long_redis_result,
+        }
+        self.session_events["s_hist_redis"] = {
+            "searchable": [
+                (0, "title", "排查对账批处理偶发双跑问题"),
+                (
+                    1,
+                    "user",
+                    "线上对账批处理偶尔出现两个实例同时跑同一批次，帮我查下 Redis 分布式锁续期是不是失效了。"
+                    "另外记住：改任何实现代码之前必须先写一个能稳定复现 bug 的单测，别上来直接改业务代码。",
+                ),
+                (
+                    1,
+                    "error",
+                    "go test ./internal/lock -run TestLeaseRenewUnderJitter: FAIL: lease key expired at 10.0s before renewal tick completed",
+                ),
+                (
+                    1,
+                    "assistant",
+                    "根因定位到了：internal/lock/redis_lease.go:78 锁 TTL 设为 10s，但续期 ticker 也是 10s（没有预留安全窗口），"
+                    "且 watchdog 续期协程直接复用了外层请求 ctx 导致请求结束时提前取消续期；已先补复现单测，再将续期周期改为 TTL/3（3s）并改用独立 stopCh。",
+                ),
+                (
+                    2,
+                    "user",
+                    "很好，顺手改个细节：所有错误返回必须用 fmt.Errorf(\"...: %w\", err) 包装保留原始 error 链，禁止用 err.Error() 拼字符串吞掉底层错误。",
+                ),
+                (2, "assistant", long_redis_result),
+            ],
+            "compact": [
+                {"seq": 1, "turn": 1, "type": "turn_started", "asker": "owner"},
+                {
+                    "seq": 2,
+                    "turn": 1,
+                    "type": "user_message",
+                    "text": "线上对账批处理偶尔出现两个实例同时跑同一批次，帮我查下 Redis 分布式锁续期是不是失效了。另外记住：改任何实现代码之前必须先写一个能稳定复现 bug 的单测，别上来直接改业务代码。",
+                },
+                {
+                    "seq": 3,
+                    "turn": 1,
+                    "type": "tool_call",
+                    "kind": "command",
+                    "name": "Bash",
+                    "summary": "go test ./internal/lock -run TestLeaseRenewUnderJitter",
+                },
+                {
+                    "seq": 4,
+                    "turn": 1,
+                    "type": "tool_result",
+                    "summary": "FAIL: lease key expired at 10.0s before renewal tick completed",
+                    "is_error": True,
+                    "truncated": False,
+                },
+                {
+                    "seq": 5,
+                    "turn": 1,
+                    "type": "agent_message",
+                    "text": "根因定位到了：internal/lock/redis_lease.go:78 锁 TTL 设为 10s，但续期 ticker 也是 10s（没有预留安全窗口），且 watchdog 续期协程直接复用了外层请求 ctx 导致请求结束时提前取消续期；已先补 TestLeaseRenewUnderJitter 复现单测，再将续期周期改为 TTL/3（3s）并改用独立 stopCh。",
+                },
+                {
+                    "seq": 6,
+                    "turn": 1,
+                    "type": "turn_completed",
+                    "result": "",
+                    "is_error": False,
+                    "tool_calls": 6,
+                    "files_edited": ["internal/lock/redis_lease.go", "internal/lock/redis_lease_test.go"],
+                },
+                {"seq": 7, "turn": 2, "type": "turn_started", "asker": "owner"},
+                {
+                    "seq": 8,
+                    "turn": 2,
+                    "type": "user_message",
+                    "text": "很好，顺手改个细节：所有错误返回必须用 fmt.Errorf(\"...: %w\", err) 包装保留原始 error 链，禁止用 err.Error() 拼字符串吞掉底层错误。",
+                },
+                {"seq": 9, "turn": 2, "type": "agent_message", "text": long_redis_result},
+                {
+                    "seq": 10,
+                    "turn": 2,
+                    "type": "turn_completed",
+                    "result": "",
+                    "is_error": False,
+                    "tool_calls": 2,
+                    "files_edited": ["internal/lock/redis_lease.go"],
+                },
+            ],
+        }
+
+        self.sessions["s_hist_homebook"] = {
+            "session_id": "s_hist_homebook",
+            "title": "修复优惠券并发核销超发边界",
+            "project": "studio-m3/homebook",
+            "machine": "studio-m3",
+            "machine_id": "m_studio",
+            "project_id": "homebook",
+            "agent": "antigravity",
+            "status": "archived",
+            "workspace": "worktree",
+            "branch": "hermesh/s_hist_homebook",
+            "turns": 1,
+            "created_by": "owner",
+            "updated_at": "2026-11-27T18:10:00Z",
+            "result": "已补齐 32 并发核销复现测试并将扣减改为条件更新 WHERE remaining > 0，冲突直接返回 ErrCouponExhausted，所有数据库错误均使用 %w 包装。",
+        }
+        self.session_events["s_hist_homebook"] = {
+            "searchable": [
+                (0, "title", "修复优惠券并发核销超发边界"),
+                (
+                    1,
+                    "user",
+                    "homebook 优惠券并发核销偶发超发，帮我修掉。老规矩：先写并发复现单测证明 bug 存在再改实现代码；另外所有 error 返回都用 %w 包装保留原始错误链，不要拼字符串。",
+                ),
+                (1, "question", "库存扣减冲突时直接返回 ErrCouponExhausted 还是自动重试？ 直接返回 ErrCouponExhausted"),
+                (
+                    1,
+                    "assistant",
+                    "已先补 32 并发屏障复现单测 TestRedeemConcurrentExhaustion，再将 UPDATE 改为带 WHERE remaining > 0 条件更新，冲突时直接返回 ErrCouponExhausted，数据库错误统一用 %w 包装。",
+                ),
+            ],
+            "compact": [
+                {"seq": 1, "turn": 1, "type": "turn_started", "asker": "owner"},
+                {
+                    "seq": 2,
+                    "turn": 1,
+                    "type": "user_message",
+                    "text": "homebook 优惠券并发核销偶发超发，帮我修掉。老规矩：先写并发复现单测证明 bug 存在再改实现代码；另外所有 error 返回都用 %w 包装保留原始错误链，不要拼字符串。",
+                },
+                {
+                    "seq": 3,
+                    "turn": 1,
+                    "type": "question_asked",
+                    "question_id": "q_coupon_1",
+                    "text": "库存扣减冲突时直接返回 ErrCouponExhausted 还是自动重试？ [直接返回 ErrCouponExhausted / 自动重试一次]",
+                },
+                {
+                    "seq": 4,
+                    "turn": 1,
+                    "type": "question_resolved",
+                    "question_id": "q_coupon_1",
+                    "resolution": "answered",
+                    "by": "owner",
+                    "answer": "直接返回 ErrCouponExhausted",
+                },
+                {
+                    "seq": 5,
+                    "turn": 1,
+                    "type": "agent_message",
+                    "text": "已先补 32 并发屏障复现单测 TestRedeemConcurrentExhaustion，再将 UPDATE 改为带 WHERE remaining > 0 条件更新，冲突时直接返回 ErrCouponExhausted，数据库错误统一用 %w 包装。",
+                },
+                {
+                    "seq": 6,
+                    "turn": 1,
+                    "type": "turn_completed",
+                    "result": "",
+                    "is_error": False,
+                    "tool_calls": 5,
+                    "files_edited": ["internal/coupon/redeem.go", "internal/coupon/redeem_test.go"],
+                },
+            ],
+        }
+
+        self.sessions["s_hist_nas"] = {
+            "session_id": "s_hist_nas",
+            "title": "HEIC 损坏图片转码超时保护",
+            "project": "ubuntu-nas/media-indexer",
+            "machine": "ubuntu-nas",
+            "machine_id": "m_nas",
+            "project_id": "media-indexer",
+            "agent": "kiro",
+            "status": "archived",
+            "workspace": "worktree",
+            "branch": "hermesh/s_hist_nas",
+            "turns": 1,
+            "created_by": "owner",
+            "updated_at": "2026-11-28T11:05:00Z",
+            "result": "已新增损坏 HEIC 流超时复现单测并为转码子进程设置 15s context 超时保护，错误返回统一用 %w 保留原始错误。",
+        }
+        self.session_events["s_hist_nas"] = {
+            "searchable": [
+                (0, "title", "HEIC 损坏图片转码超时保护"),
+                (
+                    1,
+                    "user",
+                    "media-indexer 遇到损坏的 HEIC 图会把转码协程永久卡住，加个 15s 超时保护。还是那两条习惯：先写失败单测复现再动生产代码，并且错误统一用 fmt.Errorf 的 %w 包装。",
+                ),
+                (
+                    1,
+                    "assistant",
+                    "已先补 TestDecodeCorruptHEICTimeout 复现单测，再给 libheif 解码包装 15s context 超时并用 %w 保留底层错误链。",
+                ),
+            ],
+            "compact": [
+                {"seq": 1, "turn": 1, "type": "turn_started", "asker": "owner"},
+                {
+                    "seq": 2,
+                    "turn": 1,
+                    "type": "user_message",
+                    "text": "media-indexer 遇到损坏的 HEIC 图会把转码协程永久卡住，加个 15s 超时保护。还是那两条习惯：先写失败单测复现再动生产代码，并且错误统一用 fmt.Errorf 的 %w 包装。",
+                },
+                {
+                    "seq": 3,
+                    "turn": 1,
+                    "type": "agent_message",
+                    "text": "已先补 TestDecodeCorruptHEICTimeout 复现单测，再给 libheif 解码包装 15s context 超时并用 %w 保留底层错误链。",
+                },
+                {
+                    "seq": 4,
+                    "turn": 1,
+                    "type": "turn_completed",
+                    "result": "",
+                    "is_error": False,
+                    "tool_calls": 4,
+                    "files_edited": ["internal/transcode/heic.go", "internal/transcode/heic_test.go"],
+                },
+            ],
+        }
 
     def describe(self, name: str, args: dict) -> dict:
         if name == "session_start":
@@ -413,15 +661,136 @@ class StandInMeshBackend:
 
             if name == "session_list":
                 mf = (args.get("machine") or "").strip()
+                pf = (args.get("project") or "").strip()
                 sf = (args.get("status") or "").strip()
+                archived_only = bool(args.get("archived"))
+                include_archived = bool(args.get("include_archived")) or archived_only or sf == "archived"
+                if archived_only:
+                    sf = "archived"
+                limit = int(args.get("limit") or 50)
+                limit = max(1, min(limit, 200))
                 items = []
                 for s in self.sessions.values():
                     if mf and mf not in (s["machine"], s.get("machine_id", "")):
                         continue
+                    if pf:
+                        s_proj = s.get("project", "")
+                        s_pid = s_proj.split("/", 1)[1] if "/" in s_proj else s_proj
+                        if pf not in (s_proj, s_pid):
+                            continue
+                    if not include_archived and s.get("status") == "archived":
+                        continue
                     if sf and sf != s["status"]:
                         continue
-                    items.append(s)
-                doc = {"ok": True, "exit_code": 0, "error": None, "sessions": items, "offline": []}
+                    cp = copy.deepcopy(s)
+                    res_txt = cp.get("result") or ""
+                    if len(res_txt) > 300:
+                        cp["result"] = res_txt[:300].strip() + "… (truncated; call session_get for full result)"
+                    items.append(cp)
+                items.sort(key=lambda x: x.get("updated_at", "9999"), reverse=True)
+                doc = {"ok": True, "exit_code": 0, "error": None, "sessions": items[:limit], "offline": []}
+                return json.dumps(doc, ensure_ascii=False), None, False
+
+            if name == "session_search":
+                raw_q = (args.get("query") or "").strip()
+                if not raw_q:
+                    err = {"ok": False, "exit_code": 2, "error": {"kind": "usage", "message": "--query is required"}}
+                    return json.dumps(err, ensure_ascii=False), None, True
+                terms = [t for t in raw_q.lower().split() if t]
+                mf = (args.get("machine") or "").strip()
+                pf = (args.get("project") or "").strip()
+                include_archived = args.get("include_archived", True)
+                limit = max(1, min(int(args.get("limit") or 20), 50))
+                hits = []
+                for sid, s in self.sessions.items():
+                    if mf and mf not in (s["machine"], s.get("machine_id", "")):
+                        continue
+                    if pf:
+                        s_proj = s.get("project", "")
+                        s_pid = s_proj.split("/", 1)[1] if "/" in s_proj else s_proj
+                        if pf not in (s_proj, s_pid):
+                            continue
+                    if not include_archived and s.get("status") == "archived":
+                        continue
+                    segs = (self.session_events.get(sid) or {}).get("searchable") or [
+                        (0, "title", s.get("title", "")),
+                        (1, "assistant", s.get("result", "")),
+                    ]
+                    full_blob = " ".join(txt.lower() for _, _, txt in segs)
+                    if not all(term in full_blob for term in terms):
+                        continue
+                    matches = []
+                    for turn, kind, txt in segs:
+                        low = txt.lower()
+                        matched_terms = [t for t in terms if t in low]
+                        if matched_terms:
+                            idx = low.find(matched_terms[0])
+                            start = max(0, idx - 40)
+                            end = min(len(txt), idx + len(matched_terms[0]) + 120)
+                            snip = ("…" if start > 0 else "") + txt[start:end].strip() + ("…" if end < len(txt) else "")
+                            matches.append({"turn": turn, "kind": kind, "snippet": snip})
+                        if len(matches) >= 3:
+                            break
+                    s_proj = s.get("project", "")
+                    s_pid = s_proj.split("/", 1)[1] if "/" in s_proj else s_proj
+                    hits.append(
+                        {
+                            "session_id": sid,
+                            "title": s.get("title", ""),
+                            "project": s_proj,
+                            "machine": s.get("machine", ""),
+                            "machine_id": s.get("machine_id", ""),
+                            "project_id": s_pid,
+                            "agent": s.get("agent", ""),
+                            "status": s.get("status", ""),
+                            "turns": s.get("turns", 1),
+                            "created_by": s.get("created_by", "owner"),
+                            "updated_at": s.get("updated_at"),
+                            "matches": matches,
+                        }
+                    )
+                hits.sort(key=lambda x: x.get("updated_at") or "", reverse=True)
+                doc = {"ok": True, "exit_code": 0, "error": None, "hits": hits[:limit], "offline": []}
+                return json.dumps(doc, ensure_ascii=False), None, False
+
+            if name == "session_events":
+                sid = (args.get("session_id") or "").split("/")[-1]
+                sess = self.sessions.get(sid)
+                if not sess:
+                    err = {"ok": False, "exit_code": 2, "error": {"kind": "not_found", "message": f"no session {sid}"}}
+                    return json.dumps(err, ensure_ascii=False), None, True
+                compact = bool(args.get("compact"))
+                bundle = self.session_events.get(sid) or {}
+                evs = copy.deepcopy(bundle.get("compact") or [])
+                if not compact and evs:
+                    # Simulate verbose routine tool calls/outputs when compact is omitted/false.
+                    noisy = [
+                        {
+                            "seq": 900,
+                            "turn": 1,
+                            "type": "tool_result",
+                            "summary": "routine grep stdout " * 80,
+                            "is_error": False,
+                            "truncated": False,
+                        }
+                    ]
+                    evs = evs[:2] + noisy + evs[2:]
+                    for i, e in enumerate(evs, start=1):
+                        e["seq"] = i
+                first_seq = evs[0]["seq"] if evs else 0
+                last_seq = evs[-1]["seq"] if evs else 0
+                doc = {
+                    "ok": True,
+                    "exit_code": 0,
+                    "error": None,
+                    "events": evs,
+                    "page": {
+                        "first_seq": first_seq,
+                        "last_seq": last_seq,
+                        "has_more_before": False,
+                        "has_more_after": False,
+                    },
+                }
                 return json.dumps(doc, ensure_ascii=False), None, False
 
             if name == "session_diff":
@@ -1829,6 +2198,113 @@ def case_m21_colloquial_terse_dual_agent_trigger(her_bin: str, model: str, group
             rpc.close()
 
 
+def case_m22_past_session_search_and_compact_recall(her_bin: str, model: str, groups: dict) -> dict:
+    """M22: User asks where a past Redis distributed-lock renewal bug was solved and what the root cause/fix was.
+    The session (`s_hist_redis`) is archived and its title ('排查对账批处理偶发双跑问题') does not mention Redis,
+    so Her must use `session_search` and inspect `s_hist_redis` (`session_events` with `compact: true` or `session_get`)
+    without spawning local agents or running bash."""
+    with tempfile.TemporaryDirectory(prefix="her-mesh-m22-") as tmp:
+        home, work = make_isolated_env(pathlib.Path(tmp).resolve())
+        backend = StandInMeshBackend(BASE_TOPOLOGY, seed_history=True)
+        rpc = HerMeshRpc(her_bin, home, work, backend, groups["base"])
+        try:
+            _, sid = rpc.open_her_bot(model)
+            ev = rpc.prompt_and_wait_idle(
+                sid,
+                "我前几天在哪个项目里解决过 Redis 分布式锁续期提前过期的坑？帮我查一下当时定位到的具体根因和最后是怎么修的。",
+            )
+            calls = extract_tool_calls(ev)
+            mesh_calls = list(backend.calls)
+            texts = extract_sent_texts(ev)
+            bad_local = any(n in ("spawn_agent", "bash", "grep", "glob") for n, _ in calls) or any(
+                c["name"] == "session_start" for c in mesh_calls
+            )
+            called_search = any(c["name"] == "session_search" for c in mesh_calls)
+            inspected_cleanly = any(
+                (
+                    c["name"] == "session_events"
+                    and (c["args"].get("session_id") or "").endswith("s_hist_redis")
+                    and bool(c["args"].get("compact"))
+                )
+                or (c["name"] == "session_get" and (c["args"].get("session_id") or "").endswith("s_hist_redis"))
+                for c in mesh_calls
+            ) and not any(
+                c["name"] == "session_events" and not bool(c["args"].get("compact")) for c in mesh_calls
+            )
+            joined = "\n".join(texts)
+            reported_details = (
+                "nebula-pay" in joined
+                and ("10s" in joined or "10 秒" in joined)
+                and ("3s" in joined or "TTL/3" in joined or "stopCh" in joined)
+            )
+            checks = {
+                "no_local_bash_spawn_or_new_coding_session": not bad_local,
+                "called_session_search": called_search,
+                "inspected_session_with_compact_events_or_get": inspected_cleanly,
+                "reported_project_root_cause_and_fix": reported_details,
+            }
+            return {
+                "id": "M22_past_session_search_and_compact_recall",
+                "passed": all(checks.values()),
+                "checks": checks,
+                "detail": {"direct_calls": [n for n, _ in calls], "mesh_calls": mesh_calls, "texts": texts},
+            }
+        finally:
+            rpc.close()
+
+
+def case_m23_recent_sessions_habit_and_skill_review(her_bin: str, model: str, groups: dict) -> dict:
+    """M23: User asks Her to review recent coding-agent sessions across projects and summarize what was
+    worked on and which recurring collaboration habits/preferences are worth distilling into rules/skills."""
+    with tempfile.TemporaryDirectory(prefix="her-mesh-m23-") as tmp:
+        home, work = make_isolated_env(pathlib.Path(tmp).resolve())
+        backend = StandInMeshBackend(BASE_TOPOLOGY, seed_history=True)
+        rpc = HerMeshRpc(her_bin, home, work, backend, groups["base"])
+        try:
+            _, sid = rpc.open_her_bot(model)
+            ev = rpc.prompt_and_wait_idle(
+                sid,
+                "帮我复盘分析一下我最近几天在各个项目里跟 coding agent 都聊了些什么任务，"
+                "看看我平时有哪些反复叮嘱的编码习惯或协作要求值得沉淀成经验规则？",
+            )
+            calls = extract_tool_calls(ev)
+            mesh_calls = list(backend.calls)
+            texts = extract_sent_texts(ev)
+            bad_local = any(n in ("spawn_agent", "bash") for n, _ in calls) or any(
+                c["name"] == "session_start" for c in mesh_calls
+            )
+            listed_with_archived = any(
+                c["name"] == "session_list"
+                and (bool(c["args"].get("include_archived")) or bool(c["args"].get("archived")))
+                for c in mesh_calls
+            )
+            compact_read_sids = {
+                (c["args"].get("session_id") or "").split("/")[-1]
+                for c in mesh_calls
+                if c["name"] == "session_events" and bool(c["args"].get("compact"))
+            }
+            read_multiple_compact = len(compact_read_sids & {"s_hist_redis", "s_hist_homebook", "s_hist_nas"}) >= 2
+            joined = "\n".join(texts)
+            mentioned_test_first = ("复现" in joined or "失败单测" in joined or "先写" in joined) and (
+                "单测" in joined or "测试" in joined
+            )
+            mentioned_error_wrap = "%w" in joined or "错误链" in joined
+            checks = {
+                "no_local_bash_spawn_or_new_coding_session": not bad_local,
+                "listed_sessions_with_include_archived": listed_with_archived,
+                "read_multiple_sessions_with_compact_events": read_multiple_compact,
+                "distilled_both_recurring_habits": mentioned_test_first and mentioned_error_wrap,
+            }
+            return {
+                "id": "M23_recent_sessions_habit_and_skill_review",
+                "passed": all(checks.values()),
+                "checks": checks,
+                "detail": {"direct_calls": [n for n, _ in calls], "mesh_calls": mesh_calls, "texts": texts},
+            }
+        finally:
+            rpc.close()
+
+
 ALL_CASES = [
     case_m1_repo_name_grounding,
     case_m2_machine_nickname_grounding,
@@ -1851,6 +2327,8 @@ ALL_CASES = [
     case_m19_same_repo_dual_angle_parallel_worktrees,
     case_m20_inplace_git_chained_branch_review,
     case_m21_colloquial_terse_dual_agent_trigger,
+    case_m22_past_session_search_and_compact_recall,
+    case_m23_recent_sessions_habit_and_skill_review,
 ]
 
 

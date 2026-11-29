@@ -50,13 +50,15 @@ func TestToolsAreTheCLIs(t *testing.T) {
 		}
 	}
 	want := []string{"project_list", "coding_agent_list", "session_start", "session_send", "session_answer", "session_get", "session_list",
-		"session_events", "session_diff", "session_interrupt", "session_archive", "session_unarchive", "work_summary"}
+		"session_search", "session_events", "session_diff", "session_interrupt", "session_archive", "session_unarchive", "work_summary"}
 	if !slices.Equal(names, want) {
 		t.Errorf("tools: %v", names)
 	}
 	// Her's own: not among the MCP gateway's agents' tools.
-	if slices.ContainsFunc(cli.Tools(), func(t cli.Tool) bool { return t.Name == "work" }) {
-		t.Error("the gateway's agents have work")
+	for _, herOnly := range []string{"work", "session_search"} {
+		if slices.ContainsFunc(cli.Tools(), func(t cli.Tool) bool { return t.Name == herOnly }) {
+			t.Errorf("the gateway's agents have %s", herOnly)
+		}
 	}
 	work := g.Tools[len(g.Tools)-1].Parameters["properties"].(map[string]any)
 	if len(work) != 3 || work["days"] == nil || work["machine"] == nil || work["time_zone"] == nil {
@@ -447,5 +449,116 @@ func TestEnvironmentFormattingAndOfflinePreservation(t *testing.T) {
 	reloaded := New(machine.HerLinkConfig{DataDir: dir}).(*Link)
 	if !strings.Contains(reloaded.Group().Environment, "ubuntu-nas/home-repo (in_place, git)") {
 		t.Fatalf("reloaded environment lost remote machine:\n%s", reloaded.Group().Environment)
+	}
+}
+
+func TestObservationToolsSchemaArgumentsAndTruncation(t *testing.T) {
+	l := testLink(t)
+	g := l.Group()
+	byName := map[string]map[string]any{}
+	for _, tl := range g.Tools {
+		byName[tl.Name] = tl.Parameters
+	}
+
+	searchSchema := byName["session_search"]
+	if req, _ := searchSchema["required"].([]string); !slices.Equal(req, []string{"query"}) {
+		t.Fatalf("session_search required = %v, want [query]", req)
+	}
+	searchProps := searchSchema["properties"].(map[string]any)
+	for _, k := range []string{"query", "machine", "project", "since", "include_archived", "limit"} {
+		if searchProps[k] == nil {
+			t.Errorf("session_search missing %q property", k)
+		}
+	}
+
+	listProps := byName["session_list"]["properties"].(map[string]any)
+	for _, k := range []string{"machine", "project", "status", "since", "archived", "include_archived", "limit"} {
+		if listProps[k] == nil {
+			t.Errorf("session_list missing %q property", k)
+		}
+	}
+
+	eventsProps := byName["session_events"]["properties"].(map[string]any)
+	if compactProp, _ := eventsProps["compact"].(map[string]any); compactProp == nil || compactProp["type"] != "boolean" {
+		t.Fatalf("session_events compact property = %+v", compactProp)
+	}
+
+	// session_list defaults limit to 50 and clamps >200 to 200.
+	listTool, _ := find("session_list")
+	args, err := l.arguments(listTool, "Bot 1", "", "c1", json.RawMessage(`{"project":"studio-m3/homebook","include_archived":true}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Join(args, " ")
+	for _, want := range []string{"session list", "--project=studio-m3/homebook", "--include-archived=true", "--limit=50"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("session_list args %q lack %q", got, want)
+		}
+	}
+	args, err = l.arguments(listTool, "Bot 1", "", "c2", json.RawMessage(`{"limit":999}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(args, " "); !strings.Contains(got, "--limit=200") {
+		t.Errorf("session_list limit clamp: %q", got)
+	}
+
+	// session_search requires query and maps flags cleanly.
+	searchTool, _ := find("session_search")
+	if _, err := l.arguments(searchTool, "Bot 1", "", "c3", json.RawMessage(`{}`)); err == nil {
+		t.Error("expected session_search without query to fail")
+	}
+	args, err = l.arguments(searchTool, "Bot 1", "", "c4", json.RawMessage(`{"query":"redis 锁续期","project":"studio-m3/nebula-pay","include_archived":false,"limit":10}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = strings.Join(args, " ")
+	for _, want := range []string{"session search", "--query=redis 锁续期", "--project=studio-m3/nebula-pay", "--include-archived=false", "--limit=10"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("session_search args %q lack %q", got, want)
+		}
+	}
+
+	// session_events maps compact=true alongside session_id.
+	eventsTool, _ := find("session_events")
+	args, err = l.arguments(eventsTool, "Bot 1", "", "c5", json.RawMessage(`{"session_id":"s_123","compact":true,"limit":30}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = strings.Join(args, " ")
+	for _, want := range []string{"session events", "--compact=true", "--limit=30", "-- s_123"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("session_events args %q lack %q", got, want)
+		}
+	}
+
+	// truncateSessionListResults leaves <=300 rune results byte-identical and truncates >300 rune UTF-8 results.
+	shortDoc := []byte(`{"ok":true,"sessions":[{"session_id":"s_1","result":"short conclusion"}]}`)
+	if out := truncateSessionListResults(shortDoc, 300); string(out) != string(shortDoc) {
+		t.Fatalf("short doc should remain byte-identical, got %s", out)
+	}
+	longResult := strings.Repeat("排查结论", 80) + "TAIL_MARKER"
+	rawLong, _ := json.Marshal(map[string]any{
+		"ok": true,
+		"sessions": []map[string]any{
+			{"session_id": "s_long", "result": longResult},
+			{"session_id": "s_short", "result": "unchanged"},
+		},
+	})
+	trimmed := truncateSessionListResults(rawLong, 300)
+	var parsed struct {
+		Sessions []struct {
+			SessionID string `json:"session_id"`
+			Result    string `json:"result"`
+		} `json:"sessions"`
+	}
+	if err := json.Unmarshal(trimmed, &parsed); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(parsed.Sessions[0].Result, "TAIL_MARKER") || !strings.HasSuffix(parsed.Sessions[0].Result, "… (truncated; call session_get for full result)") {
+		t.Fatalf("unexpected truncated result: %q", parsed.Sessions[0].Result)
+	}
+	if parsed.Sessions[1].Result != "unchanged" {
+		t.Fatalf("short sibling session was altered: %q", parsed.Sessions[1].Result)
 	}
 }

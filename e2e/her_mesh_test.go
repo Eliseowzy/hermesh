@@ -578,3 +578,93 @@ func TestHerMeshFilesAndRoutine(t *testing.T) {
 		t.Fatalf("Her's main conversation never received <session_news> from the routine-started coding session: %v", stream.Err())
 	}
 }
+
+// TestHerMeshSearchListAndCompactEvents verifies Her's read-only session
+// observation primitives across machines over the real relay:
+//   - session_search finds archived remote sessions across user/assistant/error
+//     text without indexing routine successful tool stdout;
+//   - session_list filters by project + include_archived and truncates >300-rune
+//     results while session_get returns the full result;
+//   - session_events with compact=true folds routine tool outputs into
+//     tool_calls counts while preserving conversation turns, and none of these
+//     read-only calls ask for interactive approval in Manual mode.
+func TestHerMeshSearchListAndCompactEvents(t *testing.T) {
+	env := newHerEnvironment(t)
+	w, c := env.w, env.c
+	eventually(t, time.Minute, "Her on the mesh", func() bool {
+		return herClient(t, env) != nil && listedMachine(t, c, env.machine).GetHer().GetMesh()
+	})
+
+	longTail := strings.Repeat(" Verified under 32-writer contention with zero SQLITE_BUSY errors.", 6) + " FINAL_UNTRUNCATED_TAIL_MARKER"
+	archivedSid := startedBy(t, w, strings.Join([]string{
+		"output 200",
+		"say Root cause: sqlite busy_timeout(5000) lacked retry jitter." + longTail,
+	}, "\n"))
+	eventually(t, time.Minute, "first session idle", func() bool { return cliStatus(t, w, archivedSid) == "idle" })
+	if r := w.cli(30*time.Second, "session", "archive", archivedSid, "-o", "json"); r.code != 0 {
+		t.Fatalf("archive %s: %d %s %s", archivedSid, r.code, r.stdout, r.stderr)
+	}
+	eventually(t, time.Minute, "first session archived", func() bool { return cliStatus(t, w, archivedSid) == "archived" })
+
+	activeSid := startedBy(t, w, "say Unrelated healthcheck endpoint passes")
+	eventually(t, time.Minute, "second session idle", func() bool { return cliStatus(t, w, activeSid) == "idle" })
+
+	// 1. session_search finds the archived session on owner-mac/demo without approval,
+	//    and does not match routine successful tool stdout.
+	asked, searchOut := tellHer(t, env, meshCall("session_search", map[string]any{
+		"query":   "busy_timeout jitter",
+		"project": "owner-mac/demo",
+	}), "approve", "mesh done")
+	if len(asked) != 0 {
+		t.Fatalf("read-only session_search should not request approval: %+v", asked)
+	}
+	if !strings.Contains(searchOut, archivedSid) || strings.Contains(searchOut, activeSid) || !strings.Contains(searchOut, "busy_timeout(5000)") {
+		t.Fatalf("unexpected session_search output:\n%s", searchOut)
+	}
+
+	_, noiseSearchOut := tellHer(t, env, meshCall("session_search", map[string]any{
+		"query": "line 0000001",
+	}), "approve", "mesh done")
+	if strings.Contains(noiseSearchOut, archivedSid) {
+		t.Fatalf("routine tool stdout should not match session_search:\n%s", noiseSearchOut)
+	}
+
+	// 2. session_list with include_archived=true returns both sessions, truncating >300-rune result;
+	//    session_get still returns the full untruncated result.
+	asked, listOut := tellHer(t, env, meshCall("session_list", map[string]any{
+		"project":          "owner-mac/demo",
+		"include_archived": true,
+	}), "approve", "mesh done")
+	if len(asked) != 0 {
+		t.Fatalf("read-only session_list should not request approval: %+v", asked)
+	}
+	if !strings.Contains(listOut, archivedSid) || !strings.Contains(listOut, activeSid) {
+		t.Fatalf("session_list(include_archived=true) missing sessions:\n%s", listOut)
+	}
+	if strings.Contains(listOut, "FINAL_UNTRUNCATED_TAIL_MARKER") || !strings.Contains(listOut, "truncated; call session_get for full result") {
+		t.Fatalf("session_list did not truncate >300-rune result:\n%s", listOut)
+	}
+
+	_, getOut := tellHer(t, env, meshCall("session_get", map[string]any{"session_id": archivedSid}), "approve", "mesh done")
+	if !strings.Contains(getOut, "FINAL_UNTRUNCATED_TAIL_MARKER") {
+		t.Fatalf("session_get should preserve full result:\n%s", getOut)
+	}
+
+	// 3. session_events with compact=true folds routine tool stdout into tool_calls count,
+	//    while compact=false preserves the raw tool output.
+	asked, compactEvOut := tellHer(t, env, meshCall("session_events", map[string]any{
+		"session_id": archivedSid,
+		"compact":    true,
+	}), "approve", "mesh done")
+	if len(asked) != 0 {
+		t.Fatalf("read-only session_events should not request approval: %+v", asked)
+	}
+	if strings.Contains(compactEvOut, "line 0000001 of the output") || !strings.Contains(compactEvOut, `"tool_calls": 1`) || !strings.Contains(compactEvOut, "busy_timeout(5000)") {
+		t.Fatalf("unexpected session_events(compact=true) output:\n%s", compactEvOut)
+	}
+
+	_, fullEvOut := tellHer(t, env, meshCall("session_events", map[string]any{"session_id": archivedSid}), "approve", "mesh done")
+	if !strings.Contains(fullEvOut, "line 0000001 of the output") {
+		t.Fatalf("session_events(compact=false) should retain raw tool output:\n%s", fullEvOut)
+	}
+}

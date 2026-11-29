@@ -8874,9 +8874,9 @@ func (e *Engine) ListSessions(_ context.Context, p *Principal, req *sessionv1.Li
 	if req.Since != nil {
 		since = req.Since.AsTime()
 	}
-	fetchLimit := req.Limit
-	if fetchLimit > 0 {
-		fetchLimit++
+	var fetchLimit uint32
+	if req.Limit > 0 && p.Actor.GetKind() == sessionv1.ActorKind_ACTOR_KIND_OWNER {
+		fetchLimit = req.Limit + 1
 	}
 	all, err := e.st.QuerySessions(store.SessionFilter{
 		ProjectID:       req.ProjectId,
@@ -8903,6 +8903,13 @@ func (e *Engine) ListSessions(_ context.Context, p *Principal, req *sessionv1.Li
 			UpdatedAt: last.UpdatedAt,
 			SessionId: last.SessionId,
 		}
+	}
+	if req.View == sessionv1.SessionView_SESSION_VIEW_BASIC {
+		slim := make([]*sessionv1.Session, len(out))
+		for i, s := range out {
+			slim[i] = basicSessionCopy(s)
+		}
+		out = slim
 	}
 	return &sessionv1.ListSessionsResponse{Sessions: out, Next: next}, nil
 }

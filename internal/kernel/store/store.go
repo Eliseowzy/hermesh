@@ -1763,6 +1763,71 @@ func (s *Store) TurnItems(sessionID string) ([]*sessionv1.TurnItem, error) {
 	return out, nil
 }
 
+func isSearchableTurnItem(it *sessionv1.TurnItem) bool {
+	if it == nil {
+		return false
+	}
+	switch it.GetKind() {
+	case sessionv1.TurnItemKind_TURN_ITEM_KIND_USER_MESSAGE,
+		sessionv1.TurnItemKind_TURN_ITEM_KIND_ASSISTANT_MESSAGE,
+		sessionv1.TurnItemKind_TURN_ITEM_KIND_PROPOSED_PLAN,
+		sessionv1.TurnItemKind_TURN_ITEM_KIND_RUNTIME_REQUEST,
+		sessionv1.TurnItemKind_TURN_ITEM_KIND_ERROR,
+		sessionv1.TurnItemKind_TURN_ITEM_KIND_MESSAGE_RECEIVED,
+		sessionv1.TurnItemKind_TURN_ITEM_KIND_MESSAGE_SENT:
+		return true
+	case sessionv1.TurnItemKind_TURN_ITEM_KIND_TOOL_CALL,
+		sessionv1.TurnItemKind_TURN_ITEM_KIND_COMMAND_EXECUTION:
+		return it.GetStatus() == "failed" || it.GetExitCode() != 0
+	default:
+		return false
+	}
+}
+
+// SearchableTurnItems loads only conversation, question, plan, and failed/error
+// TurnItems for full-text search, skipping routine tool stdout/diff blobs.
+func (s *Store) SearchableTurnItems(sessionID string) ([]*sessionv1.TurnItem, error) {
+	s.turnItemsMu.Lock()
+	if cached, ok := s.turnItemsCache[sessionID]; ok {
+		s.touchTurnItemsOrderLocked(sessionID)
+		var out []*sessionv1.TurnItem
+		for _, it := range cached {
+			if isSearchableTurnItem(it) {
+				out = append(out, it)
+			}
+		}
+		s.turnItemsMu.Unlock()
+		return out, nil
+	}
+	s.turnItemsMu.Unlock()
+
+	rows, err := s.reader.Query(
+		`SELECT payload FROM turn_items
+		 WHERE session_id = ? AND (kind IN (1, 2, 7, 9, 14, 15, 16) OR status = 'failed')
+		 ORDER BY seq ASC`,
+		sessionID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*sessionv1.TurnItem
+	for rows.Next() {
+		var b []byte
+		if err := rows.Scan(&b); err != nil {
+			return nil, err
+		}
+		it := &sessionv1.TurnItem{}
+		if err := proto.Unmarshal(b, it); err != nil {
+			return nil, err
+		}
+		if isSearchableTurnItem(it) {
+			out = append(out, it)
+		}
+	}
+	return out, rows.Err()
+}
+
 func (s *Store) TurnItem(sessionID, itemID string) (*sessionv1.TurnItem, error) {
 	if sessionID == "" || itemID == "" {
 		return nil, ErrNotFound

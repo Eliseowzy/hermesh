@@ -1341,6 +1341,67 @@ func (s *ownerSessionService) ListSessions(ctx context.Context, req *sessionv1.L
 	return &sessionv1.ListSessionsResponse{Sessions: out, Next: next}, nil
 }
 
+func (s *ownerSessionService) SearchSessions(ctx context.Context, req *sessionv1.SearchSessionsRequest) (*sessionv1.SearchSessionsResponse, error) {
+	o := s.o()
+	byID := map[string]*sessionv1.SessionSearchHit{}
+	if eng, localID := o.localEngineFor(""); eng != nil && (req.MachineId == "" || req.MachineId == localID) {
+		res, err := eng.SearchSessions(ctx, o.ownerPrincipal(), req)
+		if err != nil && req.MachineId == localID {
+			return nil, err
+		}
+		if err == nil {
+			for _, h := range res.GetHits() {
+				if sid := h.GetSession().GetSessionId(); sid != "" {
+					byID[sid] = h
+				}
+			}
+		}
+	}
+	machines, _ := o.ListMachines(ctx)
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	for _, m := range machines {
+		if _, isLocal := o.localEngineFor(m.MachineId); isLocal != "" || !m.Online {
+			continue
+		}
+		if req.MachineId != "" && req.MachineId != m.MachineId {
+			continue
+		}
+		mid := m.MachineId
+		wg.Go(func() {
+			if pm, err := o.dialRemoteSessionMachine(ctx, mid); err == nil {
+				if rRes, sErr := pm.Session.SearchSessions(ctx, req); sErr == nil {
+					mu.Lock()
+					for _, h := range rRes.GetHits() {
+						if sid := h.GetSession().GetSessionId(); sid != "" {
+							byID[sid] = h
+						}
+					}
+					mu.Unlock()
+				}
+			}
+		})
+	}
+	wg.Wait()
+	hits := make([]*sessionv1.SessionSearchHit, 0, len(byID))
+	for _, h := range byID {
+		hits = append(hits, h)
+	}
+	slices.SortFunc(hits, func(a, b *sessionv1.SessionSearchHit) int {
+		return machine.NewestFirst(a.GetSession(), b.GetSession())
+	})
+	limit := int(req.GetLimit())
+	if limit <= 0 {
+		limit = 20
+	} else if limit > 50 {
+		limit = 50
+	}
+	if len(hits) > limit {
+		hits = hits[:limit]
+	}
+	return &sessionv1.SearchSessionsResponse{Hits: hits}, nil
+}
+
 func (s *ownerSessionService) WatchSessions(ctx context.Context, req *sessionv1.WatchSessionsRequest, stream *connect.ServerStream[sessionv1.WatchSessionsResponse]) error {
 	o := s.o()
 	ch := make(chan *sessionv1.WatchSessionsResponse, 64)

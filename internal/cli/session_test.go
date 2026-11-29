@@ -1,7 +1,13 @@
 package cli
 
 import (
+	"encoding/json"
+	"slices"
+	"strings"
 	"testing"
+	"time"
+
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	sessionv1 "github.com/hermeshai/hermesh/gen/go/hermesh/session/v1"
 )
@@ -17,5 +23,194 @@ func TestNamesFromANewerMachine(t *testing.T) {
 	}
 	if got := statusName(sessionv1.SessionStatus(999)); got != "unknown" {
 		t.Fatalf("newer status: %q", got)
+	}
+}
+
+func TestSplitMachineProject(t *testing.T) {
+	if m, p, err := splitMachineProject("", "studio/nebula-pay"); err != nil || m != "studio" || p != "nebula-pay" {
+		t.Fatalf("got (%q, %q, %v)", m, p, err)
+	}
+	if m, p, err := splitMachineProject("studio", "studio/nebula-pay"); err != nil || m != "studio" || p != "nebula-pay" {
+		t.Fatalf("matching machine+project: (%q, %q, %v)", m, p, err)
+	}
+	if m, p, err := splitMachineProject("studio", "nebula-pay"); err != nil || m != "studio" || p != "nebula-pay" {
+		t.Fatalf("separate machine+project: (%q, %q, %v)", m, p, err)
+	}
+	if _, _, err := splitMachineProject("nas", "studio/nebula-pay"); err == nil {
+		t.Fatal("expected conflicting --machine and --project to fail")
+	}
+	if _, _, err := splitMachineProject("", "/nebula-pay"); err == nil {
+		t.Fatal("expected malformed --project to fail")
+	}
+}
+
+func TestHerToolsExposeSearchAndObservationFlags(t *testing.T) {
+	herTools := map[string]Tool{}
+	for _, tl := range HerTools() {
+		herTools[tl.Name] = tl
+	}
+	if _, ok := herTools["session_search"]; !ok {
+		t.Fatal("HerTools missing session_search")
+	}
+	for _, tl := range Tools() {
+		if tl.Name == "session_search" {
+			t.Fatal("MCP gateway Tools() must not expose session_search")
+		}
+	}
+	hasParam := func(tl Tool, name string) bool {
+		return slices.ContainsFunc(tl.Params, func(p ToolParam) bool { return p.Name == name })
+	}
+	if !hasParam(herTools["session_list"], "project") || !hasParam(herTools["session_list"], "include_archived") || !hasParam(herTools["session_list"], "limit") {
+		t.Fatalf("session_list params incomplete: %+v", herTools["session_list"].Params)
+	}
+	if !hasParam(herTools["session_events"], "compact") {
+		t.Fatalf("session_events missing compact param: %+v", herTools["session_events"].Params)
+	}
+}
+
+func TestProjectionEventsCompactVsFull(t *testing.T) {
+	t0 := time.Date(2026, 11, 29, 6, 0, 0, 0, time.UTC)
+	ts := func(sec int) *timestamppb.Timestamp {
+		return timestamppb.New(t0.Add(time.Duration(sec) * time.Second))
+	}
+	longErr := "FAIL TestLockRenewal: " + strings.Repeat("stacktrace line ", 50)
+	finalReply := "Fixed lock renewal race in internal/lock/redis.go and added regression test."
+
+	proj := &sessionv1.SessionProjection{
+		Session: &sessionv1.Session{
+			SessionId: "s_proj_1",
+			Result:    finalReply,
+			Progress:  &sessionv1.SessionProgress{TurnCount: 1},
+		},
+		Runs: []*sessionv1.Run{
+			{
+				RunId:       "run_1",
+				Ordinal:     1,
+				Status:      sessionv1.RunStatus_RUN_STATUS_COMPLETED,
+				Author:      &sessionv1.Actor{Kind: sessionv1.ActorKind_ACTOR_KIND_OWNER, Id: "owner"},
+				StartedAt:   ts(1),
+				CompletedAt: ts(20),
+				Usage:       &sessionv1.ContextWindowUsage{InputTokens: 1200, OutputTokens: 340},
+			},
+		},
+		Requests: []*sessionv1.RuntimeRequest{
+			{
+				RequestId:          "req_q1",
+				RunId:              "run_1",
+				Kind:               sessionv1.RuntimeRequestKind_RUNTIME_REQUEST_KIND_USER_INPUT,
+				Status:             sessionv1.RuntimeRequestStatus_RUNTIME_REQUEST_STATUS_RESOLVED,
+				QuestionResolution: sessionv1.QuestionResolution_QUESTION_RESOLUTION_ANSWERED,
+				CreatedAt:          ts(8),
+				ResolvedAt:         ts(10),
+				ResolvedBy:         &sessionv1.Actor{Kind: sessionv1.ActorKind_ACTOR_KIND_OWNER, Id: "owner"},
+				UserInput: &sessionv1.UserInputPayload{
+					Questions: []*sessionv1.QuestionItem{
+						{
+							Id:   "q_ttl",
+							Text: "Use watchdog or fixed TTL?",
+							Options: []*sessionv1.QuestionOption{
+								{Label: "Watchdog"},
+								{Label: "Fixed TTL"},
+							},
+						},
+					},
+				},
+				ResolvedAnswers: map[string]*sessionv1.QuestionAnswer{
+					"q_ttl": {SelectedOptions: []string{"Watchdog"}},
+				},
+			},
+		},
+		Items: []*sessionv1.TurnItem{
+			{
+				ItemId:    "it_user",
+				RunId:     "run_1",
+				Kind:      sessionv1.TurnItemKind_TURN_ITEM_KIND_USER_MESSAGE,
+				Text:      "Fix the Redis lock renewal timeout bug",
+				CreatedAt: ts(2),
+			},
+			{
+				ItemId:    "it_cmd_ok",
+				RunId:     "run_1",
+				Kind:      sessionv1.TurnItemKind_TURN_ITEM_KIND_COMMAND_EXECUTION,
+				ToolName:  "Bash",
+				Command:   "rg Renew internal/lock",
+				Status:    "completed",
+				ExitCode:  0,
+				Output:    "ROUTINE_GREP_STDOUT_SHOULD_FOLD",
+				CreatedAt: ts(4),
+			},
+			{
+				ItemId:    "it_cmd_fail",
+				RunId:     "run_1",
+				Kind:      sessionv1.TurnItemKind_TURN_ITEM_KIND_COMMAND_EXECUTION,
+				ToolName:  "Bash",
+				Command:   "go test ./internal/lock/...",
+				Status:    "failed",
+				ExitCode:  1,
+				Output:    longErr,
+				CreatedAt: ts(6),
+			},
+			{
+				ItemId:    "it_q",
+				RunId:     "run_1",
+				Kind:      sessionv1.TurnItemKind_TURN_ITEM_KIND_RUNTIME_REQUEST,
+				RequestId: "req_q1",
+				CreatedAt: ts(8),
+			},
+			{
+				ItemId:    "it_edit",
+				RunId:     "run_1",
+				Kind:      sessionv1.TurnItemKind_TURN_ITEM_KIND_FILE_CHANGE,
+				FilePath:  "internal/lock/redis.go",
+				CreatedAt: ts(12),
+			},
+			{
+				ItemId:    "it_reply",
+				RunId:     "run_1",
+				Kind:      sessionv1.TurnItemKind_TURN_ITEM_KIND_ASSISTANT_MESSAGE,
+				Text:      finalReply,
+				CreatedAt: ts(16),
+			},
+		},
+	}
+
+	encodeEvents := func(evs []synthEvent) string {
+		objs := make([]object, len(evs))
+		for i, e := range evs {
+			objs[i] = e.obj
+		}
+		b, err := json.Marshal(objs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+
+	fullJSON := encodeEvents(projectionEvents(proj, false))
+	if !strings.Contains(fullJSON, "ROUTINE_GREP_STDOUT_SHOULD_FOLD") || !strings.Contains(fullJSON, "Write internal/lock/redis.go") {
+		t.Fatalf("full events lost routine tool call/output:\n%s", fullJSON)
+	}
+
+	compactJSON := encodeEvents(projectionEvents(proj, true))
+	if strings.Contains(compactJSON, "ROUTINE_GREP_STDOUT_SHOULD_FOLD") || strings.Contains(compactJSON, "Write internal/lock/redis.go") {
+		t.Fatalf("compact events failed to fold routine tool call/edit:\n%s", compactJSON)
+	}
+	for _, want := range []string{
+		"Fix the Redis lock renewal timeout bug",
+		"go test ./internal/lock/...",
+		"FAIL TestLockRenewal:",
+		"Use watchdog or fixed TTL? [Watchdog / Fixed TTL]",
+		`"answer":"Watchdog"`,
+		finalReply,
+		`"tool_calls":3`,
+		`"files_edited":["internal/lock/redis.go"]`,
+	} {
+		if !strings.Contains(compactJSON, want) {
+			t.Errorf("compact events missing %q:\n%s", want, compactJSON)
+		}
+	}
+	// Reply text should appear once (in agent_message), not duplicated in turn_completed.result.
+	if c := strings.Count(compactJSON, finalReply); c != 1 {
+		t.Errorf("expected finalReply once in compact JSON, appeared %d times:\n%s", c, compactJSON)
 	}
 }

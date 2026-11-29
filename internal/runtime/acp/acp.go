@@ -650,6 +650,7 @@ func (p *Provider) startRuntimeSessionAttempt(leaseCtx, attemptCtx context.Conte
 		proc:          proc,
 		prov:          p,
 		bin:           cmd.bin,
+		args:          cmd.acpArgs(),
 		env:           env,
 		spec:          spec,
 		events:        make(chan runtime.Event, 256),
@@ -1101,6 +1102,7 @@ type session struct {
 	proc                *runtime.Proc
 	prov                *Provider
 	bin                 string
+	args                []string
 	env                 []string
 	spec                runtime.StartSpec
 	sessionID           string
@@ -1130,6 +1132,9 @@ type session struct {
 	tools           map[string]*acpToolState
 	bgTasks         map[string]*acpBgTask
 	agyMessagesDir  string
+	agyLogMu        sync.Mutex
+	agyLogPath      string
+	agyLogOffset    atomic.Int64
 	seenTaskMsgs    map[string]bool
 	turnSeq         uint64
 	turnCtx         context.Context
@@ -1640,6 +1645,7 @@ func (s *session) StartTurn(ctx context.Context, in runtime.TurnInput) error {
 	if !s.Alive() {
 		return runtime.ErrSessionClosed
 	}
+	s.checkpointAgyLog()
 	s.mu.Lock()
 	s.stopTimersLocked()
 	settledBeforeTurn := s.syncAntigravityCompletionsLocked()
@@ -3100,6 +3106,7 @@ func (s *session) Steer(ctx context.Context, text string, atts []runtime.TurnAtt
 	if !s.Alive() {
 		return runtime.ErrSessionClosed
 	}
+	s.checkpointAgyLog()
 	s.mu.Lock()
 	active := s.inPrompt || s.awaitingMerge || s.wakeSteps.Active() || s.hasRunningAwaitedBgLocked()
 	if !active {
@@ -3365,7 +3372,17 @@ func (s *session) ForceStop() error {
 }
 
 func (s *session) Diagnose() runtime.Diagnosis {
-	return s.proc.Diagnose()
+	d := s.proc.Diagnose()
+	if runtime.TransientNoticeFromStderr(d.Stderr) == "" {
+		if notice := s.recentAgyRetryNotice(); notice != "" {
+			if d.Stderr != "" {
+				d.Stderr += "\n" + notice
+			} else {
+				d.Stderr = notice
+			}
+		}
+	}
+	return d
 }
 
 func (s *session) SampleLiveness() (time.Time, uint64, bool) {
@@ -3401,6 +3418,11 @@ func (s *session) killTerminals() {
 }
 
 func (s *session) emit(ev runtime.Event) {
+	switch ev.Kind {
+	case runtime.EventNativeSession, runtime.EventUsage, runtime.EventNotice:
+	default:
+		s.checkpointAgyLog()
+	}
 	s.emitMu.RLock()
 	defer s.emitMu.RUnlock()
 	if s.eventsClosed {

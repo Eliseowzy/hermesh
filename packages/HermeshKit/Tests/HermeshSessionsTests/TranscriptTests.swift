@@ -558,3 +558,30 @@ private func kind(_ it: TranscriptItem) -> String {
     #expect(long.active.map(\.index) == [3, 4])
     #expect(long.subFocus == "Running Playwright and Simulator suites")
 }
+
+@Test func parseTransientRetryAndStepWaitDisambiguation() {
+    #expect(parseTransientRetry(nil) == nil)
+    #expect(parseTransientRetry("cargo build --workspace") == nil)
+    #expect(parseTransientRetry("Analyzing network connection pool") == nil)
+
+    #expect(
+        parseTransientRetry(#"attempt 2 failed (Post "https://daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent?alt=sse": EOF), retrying in 6.8s"#)
+            == TransientRetryInfo(kind: .network, attempt: 2)
+    )
+    #expect(parseTransientRetry("Reconnecting... 3/5") == TransientRetryInfo(kind: .network, attempt: 3))
+    #expect(
+        parseTransientRetry("attempt 1 failed (HTTP 429 Too Many Requests), retrying in 5.0s")
+            == TransientRetryInfo(kind: .rateLimit, attempt: 1)
+    )
+    #expect(parseTransientRetry("HTTP 503 Service Unavailable, retrying in 4s") == TransientRetryInfo(kind: .server))
+    #expect(parseTransientRetry("API error, retrying in 2s") == TransientRetryInfo(kind: .generic))
+
+    let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+    // First-step wait (<15s after turn start) does not show duplicate step timer:
+    #expect(shouldShowStepWait(turnSince: t0, quietSince: t0.addingTimeInterval(10), now: t0.addingTimeInterval(60)) == nil)
+    // Multi-step turn (<30s quiet wait) stays plain:
+    let quiet = t0.addingTimeInterval(120)
+    #expect(shouldShowStepWait(turnSince: t0, quietSince: quiet, now: quiet.addingTimeInterval(20)) == nil)
+    // Multi-step turn (>=30s quiet wait) returns step wait seconds:
+    #expect(shouldShowStepWait(turnSince: t0, quietSince: quiet, now: quiet.addingTimeInterval(45)) == 45)
+}

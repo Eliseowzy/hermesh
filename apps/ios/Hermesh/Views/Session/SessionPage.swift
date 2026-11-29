@@ -881,7 +881,7 @@ struct SessionPage: View {
                     .id(q.questionID)
                 }
                 if let todoWindow {
-                    SessionTodoSpine(window: todoWindow, since: workStatus?.since, hasWork: workStatus != nil, thinkingText: workStatus?.thinkingText)
+                    SessionTodoSpine(window: todoWindow, since: workStatus?.since, quietSince: workStatus?.quietSince, hasWork: workStatus != nil, thinkingText: workStatus?.thinkingText)
                 }
                 ConnectionLine(machine: machine, linkUp: s.status == .archived || (following && reachable), work: todoWindow == nil ? workStatus : nil)
                 if let f = sessionFailure(currentSession) {
@@ -1286,7 +1286,32 @@ struct SessionPage: View {
             return SessionWorkStatus(text: statusTitle(.queued))
         case .running:
             let run = activeProj?.runs.first { $0.runID == currentSession?.activeRunID }
-            let defaultText = switch sessionWork(activeProj) {
+            let kind = sessionWork(activeProj)
+            let rawFocus = sessionFocusText(activeProj)
+            let since = run.flatMap { dateOf($0.startedAt, set: $0.hasStartedAt) }
+            let thinking = liveReasoningText(activeProj)
+            if kind == .waiting {
+                if let retry = parseTransientRetry(rawFocus) {
+                    return SessionWorkStatus(
+                        text: Self.localizedRetryStatus(retry),
+                        since: since,
+                        thinkingText: thinking
+                    )
+                }
+                if let rawFocus {
+                    return SessionWorkStatus(text: rawFocus, since: since, thinkingText: thinking)
+                }
+                let quietSince = currentSession.flatMap { s in
+                    dateOf(s.progress.quietSince, set: s.progress.hasQuietSince)
+                }
+                return SessionWorkStatus(
+                    text: String(localized: "Waiting for model response…"),
+                    since: since,
+                    quietSince: quietSince,
+                    thinkingText: thinking
+                )
+            }
+            let defaultText = switch kind {
             case .tool: String(localized: "Running tools…")
             case .thinking: String(localized: "Thinking…")
             case .replying: String(localized: "Replying…")
@@ -1294,9 +1319,9 @@ struct SessionPage: View {
             case .working: String(localized: "Working…")
             }
             return SessionWorkStatus(
-                text: sessionFocusText(activeProj) ?? defaultText,
-                since: run.flatMap { dateOf($0.startedAt, set: $0.hasStartedAt) },
-                thinkingText: liveReasoningText(activeProj)
+                text: rawFocus ?? defaultText,
+                since: since,
+                thinkingText: thinking
             )
         case .idle where sessionFailure(currentSession) == nil:
             guard let last = steps.last else { return nil }
@@ -1310,6 +1335,27 @@ struct SessionPage: View {
             )
         default:
             return nil
+        }
+    }
+
+    private static func localizedRetryStatus(_ retry: TransientRetryInfo) -> String {
+        switch (retry.kind, retry.attempt) {
+        case (.network, let attempt?):
+            String(localized: "Connection interrupted, retrying (attempt \(attempt))…")
+        case (.network, nil):
+            String(localized: "Connection interrupted, retrying…")
+        case (.rateLimit, let attempt?):
+            String(localized: "Rate limited, retrying (attempt \(attempt))…")
+        case (.rateLimit, nil):
+            String(localized: "Rate limited, retrying…")
+        case (.server, let attempt?):
+            String(localized: "Service busy, retrying (attempt \(attempt))…")
+        case (.server, nil):
+            String(localized: "Service busy, retrying…")
+        case (.generic, let attempt?):
+            String(localized: "Request interrupted, retrying (attempt \(attempt))…")
+        case (.generic, nil):
+            String(localized: "Request interrupted, retrying…")
         }
     }
 
@@ -3766,6 +3812,7 @@ private struct SessionTodoSpine: View {
     @Environment(\.scenePhase) private var phase
     let window: TodoSpineWindow
     let since: Date?
+    var quietSince: Date? = nil
     let hasWork: Bool
     var thinkingText: String? = nil
 
@@ -3840,7 +3887,7 @@ private struct SessionTodoSpine: View {
 
                 if showSub, let subFocus = window.subFocus {
                     let subHeader = HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(verbatim: subFocus.replacingOccurrences(of: "/", with: "/\u{200B}"))
+                        subFocusLabel(subFocus)
                             .font(.footnote)
                             .foregroundStyle(window.hasFailed ? .red : .secondary)
                             .lineLimit(2)
@@ -3874,6 +3921,25 @@ private struct SessionTodoSpine: View {
         .background { spineLine(segment(for: step), active: true) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("thread-todo-step-\(step.index)")
+    }
+
+    @ViewBuilder private func subFocusLabel(_ subFocus: String) -> some View {
+        let broken = subFocus.replacingOccurrences(of: "/", with: "/\u{200B}")
+        if let quietSince, since == nil || quietSince.timeIntervalSince(since!) >= stepWaitTurnGap {
+            TimelineView(.periodic(from: .now, by: 1)) { tl in
+                if let secs = shouldShowStepWait(turnSince: since, quietSince: quietSince, now: tl.date) {
+                    let s = max(0, Int(secs))
+                    let clock = s >= 3600
+                        ? String(format: "%d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60)
+                        : String(format: "%d:%02d", s / 60, s % 60)
+                    Text("Waiting for model response (\(clock))…")
+                } else {
+                    Text(verbatim: broken)
+                }
+            }
+        } else {
+            Text(verbatim: broken)
+        }
     }
 
     @ViewBuilder private func passiveNode(_ step: IndexedTodoStep) -> some View {

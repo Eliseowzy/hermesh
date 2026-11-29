@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { clockText, elapsedSeconds } from "@hermesh/core";
+import { clockText, elapsedSeconds, shouldShowStepWait } from "@hermesh/core";
 import type { Machine } from "@hermesh/proto/local";
 import { Mark } from "@hermesh/ui";
 import { connectionNotice, connectionWaits, relayDownFor, retrying, type ConnectionNotice } from "./connection";
@@ -156,11 +156,18 @@ export function ConnectionLine({
 }: {
   machine: Machine | undefined;
   linkUp: boolean;
-  work?: { text: string; since?: Date; thinking?: string };
+  work?: { text: string; since?: Date; quietSince?: Date; thinking?: string };
   delayWork?: boolean;
 }) {
+  const { t } = useTranslation("thread");
   const notice = useConnectionNotice(machine, linkUp);
   const now = useNow(work?.since && !notice ? 1000 : 60_000);
+  const stepWait = work ? shouldShowStepWait(work.since, work.quietSince, now) : undefined;
+  const workText = work
+    ? stepWait !== undefined
+      ? t("work.waitingStep", { elapsed: clockText(stepWait) })
+      : work.text
+    : "";
 
   if (notice) {
     if (work) {
@@ -170,7 +177,7 @@ export function ConnectionLine({
           <span className="conn-t">
             {retrying(notice) ? (
               <span className="shimmer">
-                {stripTrailingEllipsis(work.text)} ·{" "}
+                {stripTrailingEllipsis(workText)} ·{" "}
                 <span data-testid="connection-line" role="status">
                   <ConnectionWords notice={notice} machine={machine} />
                 </span>
@@ -197,7 +204,7 @@ export function ConnectionLine({
   if (work) {
     const line = (
       <>
-        <span className="th-work-t shimmer" title={work.text}>{work.text}</span>
+        <span className="th-work-t shimmer" title={workText}>{workText}</span>
         {work.since && <span className="el">· {clockText(elapsedSeconds(work.since, now))}</span>}
       </>
     );

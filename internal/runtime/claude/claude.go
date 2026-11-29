@@ -516,6 +516,7 @@ type session struct {
 	lastTodoSig        string
 	pendingWakeup      bool
 	pendingControl     map[string]chan controlReply
+	retryNotice        atomic.Value // string
 }
 
 func (s *session) hasRunningAwaitedBgLocked() bool {
@@ -543,9 +544,21 @@ func (s *session) gateCtx() context.Context {
 	return s.sessionCtx
 }
 
-func (s *session) Events() <-chan runtime.Event              { return s.events }
-func (s *session) Alive() bool                               { return s.alive.Load() }
-func (s *session) Diagnose() runtime.Diagnosis               { return s.proc.Diagnose() }
+func (s *session) Events() <-chan runtime.Event { return s.events }
+func (s *session) Alive() bool                  { return s.alive.Load() }
+func (s *session) Diagnose() runtime.Diagnosis {
+	d := s.proc.Diagnose()
+	notice, _ := s.retryNotice.Load().(string)
+	if notice != "" && runtime.TransientNoticeFromStderr(d.Stderr) == "" {
+		notice = runtime.Redact(notice)
+		if d.Stderr != "" {
+			d.Stderr += "\n" + notice
+		} else {
+			d.Stderr = notice
+		}
+	}
+	return d
+}
 func (s *session) SampleLiveness() (time.Time, uint64, bool) { return s.proc.SampleLiveness() }
 
 func (s *session) writeJSON(v any) error {
@@ -564,6 +577,7 @@ func (s *session) StartTurn(ctx context.Context, in runtime.TurnInput) error {
 	s.turnCtx = ctx
 	s.inTurn = true
 	s.pendingWakeup = false
+	s.retryNotice.Store("")
 	s.sent++
 	s.msgItemID = fmt.Sprintf("msg_%d", s.itemSeq.Add(1))
 	s.msgUsed = false
@@ -827,6 +841,11 @@ func (s *session) Close() error {
 }
 
 func (s *session) emit(ev runtime.Event) {
+	switch ev.Kind {
+	case runtime.EventNativeSession, runtime.EventUsage, runtime.EventNotice:
+	default:
+		s.retryNotice.Store("")
+	}
 	s.emitMu.RLock()
 	defer s.emitMu.RUnlock()
 	if s.eventsClosed {
@@ -957,6 +976,29 @@ func (s *session) readLoop() {
 			case "task_list_statuses":
 				if ev, ok := s.applyClaudeTaskStatuses(l.Statuses); ok {
 					s.emit(ev)
+				}
+			case "api_retry":
+				var r struct {
+					Attempt      int    `json:"attempt"`
+					RetryDelayMs int    `json:"retry_delay_ms"`
+					ErrorStatus  int    `json:"error_status"`
+					Error        string `json:"error"`
+				}
+				if json.Unmarshal(raw, &r) == nil {
+					reason := strings.TrimSpace(r.Error)
+					if r.ErrorStatus > 0 && reason != "" {
+						reason = fmt.Sprintf("HTTP %d %s", r.ErrorStatus, reason)
+					} else if r.ErrorStatus > 0 {
+						reason = fmt.Sprintf("HTTP %d", r.ErrorStatus)
+					}
+					if reason == "" {
+						reason = "API error"
+					}
+					msg := fmt.Sprintf("attempt %d failed (%s), retrying", max(1, r.Attempt), reason)
+					if r.RetryDelayMs > 0 {
+						msg += fmt.Sprintf(" in %.1fs", float64(r.RetryDelayMs)/1000)
+					}
+					s.retryNotice.Store(msg)
 				}
 			}
 

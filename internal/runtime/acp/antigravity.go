@@ -336,3 +336,118 @@ func antigravityStandaloneConfigured(env []string) bool {
 	}
 	return json.Unmarshal(b, &settings) == nil && settings.Auth.Type != ""
 }
+
+func (s *session) resolveAgyLogPath() string {
+	s.agyLogMu.Lock()
+	defer s.agyLogMu.Unlock()
+	if s.agyLogPath != "" {
+		return s.agyLogPath
+	}
+	for i := 0; i < len(s.args); i++ {
+		a := s.args[i]
+		for _, flag := range []string{"--log-file", "--cli_log_file"} {
+			if a == flag && i+1 < len(s.args) {
+				if p := strings.TrimSpace(s.args[i+1]); p != "" {
+					s.agyLogPath = p
+					return p
+				}
+			}
+			if v, ok := strings.CutPrefix(a, flag+"="); ok {
+				if p := strings.TrimSpace(v); p != "" {
+					s.agyLogPath = p
+					return p
+				}
+			}
+		}
+	}
+	isAgy := (s.prov != nil && s.prov.Name() == "antigravity") || isAgyBinary(s.bin)
+	if !isAgy || s.proc == nil || s.proc.Pgid() <= 0 {
+		return ""
+	}
+	appDir := "antigravity-cli"
+	for i := 0; i < len(s.args); i++ {
+		a := s.args[i]
+		for _, flag := range []string{"--app-data-dir", "--app_data_dir"} {
+			if a == flag && i+1 < len(s.args) && strings.TrimSpace(s.args[i+1]) != "" {
+				appDir = strings.TrimSpace(s.args[i+1])
+			} else if v, ok := strings.CutPrefix(a, flag+"="); ok && strings.TrimSpace(v) != "" {
+				appDir = strings.TrimSpace(v)
+			}
+		}
+	}
+	logDir := filepath.Join(geminiHome(s.env), appDir, "log")
+	if filepath.IsAbs(appDir) {
+		logDir = filepath.Join(appDir, "log")
+	}
+	suffix := fmt.Sprintf("-%d.log", s.proc.Pgid())
+	entries, err := os.ReadDir(logDir)
+	if err != nil {
+		return ""
+	}
+	var best string
+	for _, ent := range entries {
+		if !ent.IsDir() && strings.HasSuffix(ent.Name(), suffix) {
+			best = filepath.Join(logDir, ent.Name())
+		}
+	}
+	if best != "" {
+		s.agyLogPath = best
+	}
+	return best
+}
+
+func (s *session) checkpointAgyLog() {
+	p := s.resolveAgyLogPath()
+	if p == "" {
+		return
+	}
+	if st, err := os.Stat(p); err == nil {
+		s.agyLogOffset.Store(st.Size())
+	}
+}
+
+func (s *session) recentAgyRetryNotice() string {
+	p := s.resolveAgyLogPath()
+	if p == "" {
+		return ""
+	}
+	f, err := os.Open(p)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return ""
+	}
+	size := st.Size()
+	start := s.agyLogOffset.Load()
+	if size <= start {
+		return ""
+	}
+	const maxTail = 16 << 10
+	if size-start > maxTail {
+		start = size - maxTail
+	}
+	buf := make([]byte, size-start)
+	n, _ := f.ReadAt(buf, start)
+	if n <= 0 {
+		return ""
+	}
+	lines := strings.Split(string(buf[:n]), "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		line := strings.TrimSpace(lines[i])
+		if line == "" {
+			continue
+		}
+		// Once a subsequent model stream or tool step succeeds, earlier retry lines are obsolete.
+		if (strings.Contains(line, "streamGenerateContent") && strings.Contains(line, "ResponseID:")) ||
+			strings.Contains(line, "Tool confirmation for conversation") {
+			return ""
+		}
+		if notice := runtime.TransientNoticeFromStderr(line); notice != "" {
+			return notice
+		}
+	}
+	return ""
+}

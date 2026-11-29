@@ -60,7 +60,8 @@ func LastProblem() string {
 
 // Environ is a new terminal's environment: this process's, then the login
 // shell's variables it lacks (CLAUDE_CONFIG_DIR, ANTHROPIC_BASE_URL, a
-// proxy), with the resolved PATH.
+// proxy), then active OS proxy variables when none are configured in the
+// shell, with the resolved PATH.
 func Environ() []string {
 	p := Path()
 	mu.Lock()
@@ -68,13 +69,29 @@ func Environ() []string {
 	mu.Unlock()
 	env := Without(os.Environ(), "PATH")
 	have := map[string]bool{}
+	haveUpper := map[string]bool{}
 	for _, kv := range env {
 		name, _, _ := strings.Cut(kv, "=")
 		have[name] = true
+		haveUpper[strings.ToUpper(name)] = true
 	}
 	for _, kv := range extra {
 		if name, _, _ := strings.Cut(kv, "="); !have[name] {
 			env = append(env, kv)
+			have[name] = true
+			haveUpper[strings.ToUpper(name)] = true
+		}
+	}
+	if !haveUpper["HTTP_PROXY"] && !haveUpper["HTTPS_PROXY"] && !haveUpper["ALL_PROXY"] && !haveUpper["HERMESH_DISABLE_SYSTEM_PROXY"] {
+		for _, kv := range systemProxyVars() {
+			name, _, _ := strings.Cut(kv, "=")
+			if strings.EqualFold(name, "NO_PROXY") && haveUpper["NO_PROXY"] {
+				continue
+			}
+			if !have[name] {
+				env = append(env, kv)
+				have[name] = true
+			}
 		}
 	}
 	return append(env, "PATH="+p)

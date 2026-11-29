@@ -917,6 +917,32 @@ test("a running session shows what it does, and 停止 stops the turn", async ()
   await app.close();
 });
 
+test("a silent model retry surfaces localized retry copy without raw log noise, then recovers", async () => {
+  const title = "静默重试透传";
+  const prompt = [
+    "steps 梳理上下文=done|分析重试链路=in_progress",
+    'stderr E1129 15:42:58.123 46116 run.go:308] Run: attempt 2 failed (Post "https://daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent?alt=sse": EOF), retrying in 6.798192s',
+    "sleep 22s",
+    "steps 梳理上下文=done|分析重试链路=done",
+    "say 重试后恢复正常",
+  ].join("\n");
+  const id = JSON.parse(
+    await cli("session", "start", "--project", "demo", "--agent", "gemini", "--title", title, "--prompt", prompt, "-o", "json"),
+  ).session.session_id as string;
+  const { app, page } = await launch();
+  try {
+    await open(page, title);
+    const working = page.getByTestId("thread-working");
+    await expect(working).toContainText("连接中断，正在第 2 次重试…", { timeout: 25_000 });
+    await expect(working).not.toContainText("googleapis.com");
+    await expect(working).not.toContainText("run.go");
+    await expect(page.getByRole("log", { name: "对话" }).locator(".am").last()).toContainText("重试后恢复正常", { timeout: 20_000 });
+    await expect.poll(async () => JSON.parse(await cli("session", "get", id, "-o", "json")).session.status).toBe("idle");
+  } finally {
+    await app.close();
+  }
+});
+
 test("a permission mode chosen while a turn runs holds for that turn's next step", async () => {
   const id = JSON.parse(await cli("session", "start", "--project", "demo", "--agent", "gemini", "--title", "中途改权限", "--prompt", "sleep 30s\nwrite mid_mode.txt 改了\nsay 写好了", "-o", "json")).session.session_id as string;
   const { app, page } = await launch();

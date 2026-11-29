@@ -41,6 +41,7 @@ import {
 } from "@hermesh/proto/session";
 import { t } from "./i18n";
 import { dateOf } from "./sessions";
+import { elapsedSeconds } from "./text";
 import { activeBackgroundItemIdsOf, activeBackgroundTasksOf } from "./threads";
 
 // A unified session's conversation as the window shows it: its messages, tool
@@ -694,6 +695,71 @@ export function sessionFocusText(proj: SessionProjection | null | undefined): st
 
   const inProgressStep = activeTodoSteps(proj).find((st) => st.status === "in_progress");
   return inProgressStep?.text;
+}
+
+export type TransientRetryKind = "network" | "rate_limit" | "server" | "generic";
+
+export interface TransientRetryInfo {
+  kind: TransientRetryKind;
+  attempt?: number;
+}
+
+const TRANSIENT_RETRY_RE =
+  /\b(retrying|retry in|reconnecting|overloaded|rate[ _]limit|too many requests|429|503|529|temporarily unavailable|service is currently unavailable)\b/i;
+const ATTEMPT_NUM_RE = /\battempt\s+(\d+)\b/i;
+const RECONNECT_NUM_RE = /\breconnecting\.*\s*(\d+)\s*\/\s*\d+/i;
+
+/**
+ * Classifies a raw transient stderr/log retry hint into a structured cause + attempt number
+ * so Desktop and iOS can render concise, locale-aware status copy instead of raw log lines.
+ */
+export function parseTransientRetry(text: string | null | undefined): TransientRetryInfo | null {
+  const s = text?.trim() ?? "";
+  if (!s || !TRANSIENT_RETRY_RE.test(s)) return null;
+
+  let attempt: number | undefined;
+  const mAttempt = ATTEMPT_NUM_RE.exec(s) ?? RECONNECT_NUM_RE.exec(s);
+  if (mAttempt?.[1]) {
+    const n = Number.parseInt(mAttempt[1], 10);
+    if (Number.isFinite(n) && n > 0) attempt = n;
+  }
+
+  const lower = s.toLowerCase();
+  let kind: TransientRetryKind = "generic";
+  if (/\b429\b|rate[ _]limit|too many requests|capacity|quota/.test(lower)) {
+    kind = "rate_limit";
+  } else if (/\b(500|502|503|504|529)\b|overloaded|unavailable|bad gateway|gateway timeout|server error/.test(lower)) {
+    kind = "server";
+  } else if (
+    /\beof\b|connection|disconnect|reconnecting|reset|refused|timeout|timed out|network|tls|dns|stream|sending request|fetch failed|socket|post\s+"?https?:/.test(
+      lower,
+    )
+  ) {
+    kind = "network";
+  }
+
+  return attempt !== undefined ? { kind, attempt } : { kind };
+}
+
+export const STEP_WAIT_TURN_GAP_MS = 15_000;
+export const STEP_WAIT_MIN_SECONDS = 30;
+
+/**
+ * Returns the current step's quiet wait duration (in seconds) when a multi-step turn has
+ * already spent >=15s on earlier work and the current step itself has waited >=30s, so the UI
+ * can disambiguate single-step waiting from cumulative turn elapsed time.
+ */
+export function shouldShowStepWait(
+  turnSince: Date | undefined,
+  quietSince: Date | undefined,
+  now: Date,
+): number | undefined {
+  if (!quietSince) return undefined;
+  if (turnSince && quietSince.getTime() - turnSince.getTime() < STEP_WAIT_TURN_GAP_MS) {
+    return undefined;
+  }
+  const secs = elapsedSeconds(quietSince, now);
+  return secs >= STEP_WAIT_MIN_SECONDS ? secs : undefined;
 }
 
 export function sessionLiveReplies(proj: SessionProjection | null | undefined): Set<bigint> {

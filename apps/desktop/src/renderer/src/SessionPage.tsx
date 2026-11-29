@@ -45,6 +45,7 @@ import {
   isArchivable,
   isSessionRunningOrWaiting,
   language,
+  parseTransientRetry,
   pendingRequestOf,
   projectOnMachine,
   projectWorktree,
@@ -57,6 +58,7 @@ import {
   sessionFocusText,
   sessionLiveReplies,
   sessionWork,
+  shouldShowStepWait,
   liveReasoningText,
   sessionTranscript,
   statusTitle,
@@ -1066,16 +1068,43 @@ export function SessionPage() {
       }}
     />
   );
-  const work =
-    currentSession?.status === SessionStatus.PREPARING ? { text: t("work.starting") }
-    : currentSession?.status === SessionStatus.QUEUED && !currentSession.offlineQueued && !currentSession.queueHeld ? { text: statusTitle(SessionStatus.QUEUED) }
-    : currentSession?.status === SessionStatus.RUNNING
-      ? {
-          text: sessionFocusText(activeProjection) ?? t(`work.${sessionWork(activeProjection)}`),
-          since: dateOf(activeRun?.startedAt),
-          thinking: liveReasoningText(activeProjection),
-        }
-    : undefined;
+  const work = useMemo(() => {
+    if (currentSession?.status === SessionStatus.PREPARING) return { text: t("work.starting") };
+    if (currentSession?.status === SessionStatus.QUEUED && !currentSession.offlineQueued && !currentSession.queueHeld) {
+      return { text: statusTitle(SessionStatus.QUEUED) };
+    }
+    if (currentSession?.status !== SessionStatus.RUNNING) return undefined;
+    const kind = sessionWork(activeProjection);
+    const rawFocus = sessionFocusText(activeProjection);
+    const since = dateOf(activeRun?.startedAt);
+    const thinking = liveReasoningText(activeProjection);
+    if (kind === "waiting") {
+      const retry = parseTransientRetry(rawFocus);
+      if (retry) {
+        const text =
+          retry.kind === "network"
+            ? retry.attempt ? t("work.retryNetworkAttempt", { attempt: retry.attempt }) : t("work.retryNetwork")
+            : retry.kind === "rate_limit"
+              ? retry.attempt ? t("work.retryRateLimitAttempt", { attempt: retry.attempt }) : t("work.retryRateLimit")
+              : retry.kind === "server"
+                ? retry.attempt ? t("work.retryServerAttempt", { attempt: retry.attempt }) : t("work.retryServer")
+                : retry.attempt ? t("work.retryGenericAttempt", { attempt: retry.attempt }) : t("work.retryGeneric");
+        return { text, since, thinking };
+      }
+      if (rawFocus) return { text: rawFocus, since, thinking };
+      return {
+        text: t("work.waiting"),
+        since,
+        quietSince: dateOf(currentSession.progress?.quietSince),
+        thinking,
+      };
+    }
+    return {
+      text: rawFocus ?? t(`work.${kind}`),
+      since,
+      thinking,
+    };
+  }, [activeProjection, activeRun?.startedAt, currentSession, t]);
   const handleOpenWakeTask = useCallback(
     (reason: string) => {
       const matched = allBgTasks.find((bt) => bt.title === reason || bt.command === reason);
@@ -1733,12 +1762,14 @@ function TodoSpine({
   work,
 }: {
   steps: TodoStepView[];
-  work?: { text: string; since?: Date; thinking?: string };
+  work?: { text: string; since?: Date; quietSince?: Date; thinking?: string };
 }) {
   const { t } = useTranslation("thread");
   const now = useNow(work?.since ? 1000 : 60_000);
   const elapsed = work?.since ? clockText(elapsedSeconds(work.since, now)) : undefined;
-  const win = useMemo(() => windowTodoSteps(steps, work?.text), [steps, work?.text]);
+  const stepWait = work ? shouldShowStepWait(work.since, work.quietSince, now) : undefined;
+  const workText = stepWait !== undefined ? t("work.waitingStep", { elapsed: clockText(stepWait) }) : work?.text;
+  const win = useMemo(() => windowTodoSteps(steps, workText), [steps, workText]);
   if (!win) return null;
 
   const activeOrderByIndex = new Map(win.active.map((a, idx) => [a.index, idx]));

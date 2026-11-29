@@ -32,7 +32,11 @@ func (t *tracked) cpuTicks(rootPid int) (uint64, bool) {
 	}
 	k := uint64(kernel.HighDateTime)<<32 | uint64(kernel.LowDateTime)
 	u := uint64(user.HighDateTime)<<32 | uint64(user.LowDateTime)
-	return k + u, true
+	raw := k + u
+	if raw > 0 && raw < 100_000 {
+		return 1, true
+	}
+	return raw / 100_000, true // normalize 100ns intervals to 10ms ticks (matching Linux USER_HZ)
 }
 
 // KillTree has nothing to do: when a daemon exits, its jobs end their

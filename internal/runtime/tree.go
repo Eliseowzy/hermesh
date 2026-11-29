@@ -358,6 +358,13 @@ func (t *tracked) cpuTicks(rootPid int) (uint64, bool) {
 			anyOK = true
 		}
 	}
+	if procCPUNanosecondExact {
+		if total > 0 && total < 10_000_000 {
+			total = 1
+		} else {
+			total /= 10_000_000 // normalize nanoseconds to 10ms ticks (matching Linux USER_HZ)
+		}
+	}
 	return total, anyOK
 }
 

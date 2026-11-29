@@ -30,6 +30,7 @@ import {
 } from "@hermesh/proto/session";
 import { Workspace } from "@hermesh/proto/identity";
 import { groupSteps, replyEnds, stepSummary } from "./steps";
+import { parseTransientRetry, shouldShowStepWait } from "./transcript";
 import {
   activeTodoSteps,
   windowTodoSteps,
@@ -570,4 +571,43 @@ test("sessionWork and sessionFocusText distinguish quiet model waits, retry hint
   });
   expect(sessionWork(childCmd)).toBe("working");
   expect(sessionFocusText(childCmd)).toBe("cargo build --workspace");
+});
+
+test("parseTransientRetry classifies network, rate_limit, server, and generic retry hints", () => {
+  expect(parseTransientRetry(undefined)).toBeNull();
+  expect(parseTransientRetry("cargo build --workspace")).toBeNull();
+  expect(parseTransientRetry("Analyzing network connection pool")).toBeNull();
+
+  expect(
+    parseTransientRetry(
+      'attempt 2 failed (Post "https://daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent?alt=sse": EOF), retrying in 6.8s',
+    ),
+  ).toEqual({ kind: "network", attempt: 2 });
+
+  expect(parseTransientRetry("Reconnecting... 3/5")).toEqual({ kind: "network", attempt: 3 });
+  expect(parseTransientRetry("attempt 1 failed (HTTP 429 Too Many Requests), retrying in 5.0s")).toEqual({
+    kind: "rate_limit",
+    attempt: 1,
+  });
+  expect(parseTransientRetry("HTTP 503 Service Unavailable, retrying in 4s")).toEqual({
+    kind: "server",
+  });
+  expect(parseTransientRetry("API error, retrying in 2s")).toEqual({
+    kind: "generic",
+  });
+});
+
+test("shouldShowStepWait only activates on multi-step turns after >=15s prior work and >=30s quiet wait", () => {
+  const t0 = new Date("2026-11-29T08:00:00Z");
+  // Single-step turn right at start (quietSince - turnSince < 15s): no duplicate timer.
+  expect(
+    shouldShowStepWait(t0, new Date("2026-11-29T08:00:10Z"), new Date("2026-11-29T08:01:00Z")),
+  ).toBeUndefined();
+
+  // Multi-step turn (prior work 120s), but current quiet wait is only 20s (< 30s): undefined.
+  const quiet = new Date("2026-11-29T08:02:00Z");
+  expect(shouldShowStepWait(t0, quiet, new Date("2026-11-29T08:02:20Z"))).toBeUndefined();
+
+  // Multi-step turn (prior work 120s) and current quiet wait is 45s (>= 30s): returns 45s.
+  expect(shouldShowStepWait(t0, quiet, new Date("2026-11-29T08:02:45Z"))).toBe(45);
 });

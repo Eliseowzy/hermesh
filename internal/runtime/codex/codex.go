@@ -566,6 +566,7 @@ type session struct {
 	msgItemID       string
 	msgUsed         bool
 	lastTurnErr     string
+	retryNotice     atomic.Value                   // string
 	runningCmds     map[string]*codexCmdState      // itemId -> running command state
 	bgCmds          map[string]*codexCmdState      // taskId (itemId or processId) -> background terminal state
 	bgSubagents     map[string]*codexSubagentState // child threadId -> background subagent state
@@ -586,9 +587,21 @@ func (s *session) gateCtx() context.Context {
 	return context.Background()
 }
 
-func (s *session) Events() <-chan runtime.Event              { return s.events }
-func (s *session) Alive() bool                               { return s.alive.Load() }
-func (s *session) Diagnose() runtime.Diagnosis               { return s.proc.Diagnose() }
+func (s *session) Events() <-chan runtime.Event { return s.events }
+func (s *session) Alive() bool                  { return s.alive.Load() }
+func (s *session) Diagnose() runtime.Diagnosis {
+	d := s.proc.Diagnose()
+	notice, _ := s.retryNotice.Load().(string)
+	if notice != "" && runtime.TransientNoticeFromStderr(d.Stderr) == "" {
+		notice = runtime.Redact(notice)
+		if d.Stderr != "" {
+			d.Stderr += "\n" + notice
+		} else {
+			d.Stderr = notice
+		}
+	}
+	return d
+}
 func (s *session) SampleLiveness() (time.Time, uint64, bool) { return s.proc.SampleLiveness() }
 
 func (s *session) PendingWakeup() bool {
@@ -706,6 +719,7 @@ func (s *session) StartTurn(ctx context.Context, in runtime.TurnInput) error {
 	}
 	s.mu.Lock()
 	s.turnCtx = ctx
+	s.retryNotice.Store("")
 	if in.Selection != nil {
 		s.selection = proto.Clone(in.Selection).(*sessionv1.ModelSelection)
 	}
@@ -955,6 +969,11 @@ func (s *session) Close() error {
 }
 
 func (s *session) emit(ev runtime.Event) {
+	switch ev.Kind {
+	case runtime.EventNativeSession, runtime.EventUsage, runtime.EventNotice:
+	default:
+		s.retryNotice.Store("")
+	}
 	s.emitMu.RLock()
 	defer s.emitMu.RUnlock()
 	if s.eventsClosed {
@@ -1646,10 +1665,14 @@ func (s *session) handleNotification(method string, params json.RawMessage) {
 				Message string `json:"message"`
 			} `json:"error"`
 		}
-		if json.Unmarshal(params, &p) == nil && !p.WillRetry && p.Error.Message != "" {
-			s.mu.Lock()
-			s.lastTurnErr = p.Error.Message
-			s.mu.Unlock()
+		if json.Unmarshal(params, &p) == nil && p.Error.Message != "" {
+			if p.WillRetry {
+				s.retryNotice.Store(p.Error.Message)
+			} else {
+				s.mu.Lock()
+				s.lastTurnErr = p.Error.Message
+				s.mu.Unlock()
+			}
 		}
 
 	case "thread/tokenUsage/updated":

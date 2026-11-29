@@ -1,5 +1,6 @@
 import HermeshHer
 import HermeshKit
+import HermeshSessions
 import SwiftUI
 
 /// Follows the connection a page uses while it is down (docs/connection-status-v2-demo.html): a short wait never
@@ -77,6 +78,7 @@ struct FollowingConnection<Content: View>: View {
 struct SessionWorkStatus: Equatable {
     var text: String
     var since: Date?
+    var quietSince: Date? = nil
     var thinkingText: String? = nil
 }
 
@@ -227,7 +229,7 @@ struct ConnectionLine: View {
                 } else {
                     HStack(alignment: .top, spacing: 8) {
                         MovingMark(size: 18, motion: .seq)
-                        Text(verbatim: work.text)
+                        workingLabel(work)
                             .foregroundStyle(.secondary)
                             .lineLimit(2)
                             .multilineTextAlignment(centered ? .center : .leading)
@@ -246,6 +248,32 @@ struct ConnectionLine: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder private func workingLabel(_ work: SessionWorkStatus) -> some View {
+        if let quietSince = work.quietSince,
+           work.since == nil || quietSince.timeIntervalSince(work.since!) >= stepWaitTurnGap {
+            TimelineView(.periodic(from: .now, by: 1)) { tl in
+                if let secs = shouldShowStepWait(turnSince: work.since, quietSince: quietSince, now: tl.date) {
+                    Text("Waiting for model response (\(Self.stepClockText(Int(secs))))…")
+                } else {
+                    Text(verbatim: work.text)
+                }
+            }
+        } else {
+            Text(verbatim: work.text)
+        }
+    }
+
+    private static func stepClockText(_ totalSeconds: Int) -> String {
+        let s = max(0, totalSeconds)
+        let h = s / 3600
+        let m = (s % 3600) / 60
+        let sec = s % 60
+        if h > 0 {
+            return String(format: "%d:%02d:%02d", h, m, sec)
+        }
+        return String(format: "%d:%02d", m, sec)
     }
 
     private func noticeButton(_ notice: ConnectionNotice, workText: String?, openDiagnostics: @escaping () -> Void) -> some View {

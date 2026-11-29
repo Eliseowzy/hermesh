@@ -210,8 +210,9 @@ type Config struct {
 	// before liveness introspection updates SessionProgress.QuietSince; zero uses 15s.
 	QuietThreshold time.Duration
 	// StallTimeout is how long an active RUNNING turn with zero events, zero
-	// awaited background tasks, zero child processes, and zero CPU progress may
-	// sit before failing with FAILURE_KIND_STALLED; zero uses 5m (<0 disables).
+	// awaited background tasks, zero child processes, and no meaningful CPU or
+	// retry progress may sit before failing with FAILURE_KIND_STALLED; zero
+	// uses 10m (<0 disables).
 	StallTimeout time.Duration
 	// WatchdogInterval sets the active-turn liveness check cadence; zero uses
 	// min(StreamIdleSettle/2, 2s).
@@ -232,6 +233,30 @@ func (e *Engine) quietThreshold() time.Duration {
 	return 15 * time.Second
 }
 
+func freshDiagnosticStderr(cur, settled string) string {
+	if cur == "" || settled == "" {
+		return cur
+	}
+	if cur == settled {
+		return ""
+	}
+	if idx := strings.Index(cur, settled); idx >= 0 {
+		return cur[idx+len(settled):]
+	}
+	// Proc.Diagnose keeps a 10-line sliding window ("a | b | c"), so older lines
+	// in settled may roll off the front of cur while the settled tail remains.
+	lastSeg := settled
+	if i := strings.LastIndex(settled, " | "); i >= 0 {
+		lastSeg = settled[i+3:]
+	}
+	if lastSeg != "" {
+		if idx := strings.Index(cur, lastSeg); idx >= 0 {
+			return cur[idx+len(lastSeg):]
+		}
+	}
+	return cur
+}
+
 func (e *Engine) stallTimeout() time.Duration {
 	if e.cfg.StallTimeout < 0 {
 		return 0
@@ -239,7 +264,7 @@ func (e *Engine) stallTimeout() time.Duration {
 	if e.cfg.StallTimeout > 0 {
 		return e.cfg.StallTimeout
 	}
-	return 5 * time.Minute
+	return 10 * time.Minute
 }
 
 func (e *Engine) watchdogInterval() time.Duration {
@@ -3717,6 +3742,7 @@ func (h *activeTurnHandle) closeDone() {
 type leasePump struct {
 	lease            *runtime.LeaseEntry
 	stopCh           chan struct{}
+	wakeCh           chan struct{}
 	stopOnce         sync.Once
 	mu               sync.Mutex
 	workdir          string
@@ -3843,6 +3869,12 @@ func (p *leasePump) attachTurn(runID string, ordinal uint32, workdir, prevTreeOI
 		doneCh:          make(chan struct{}),
 	}
 	p.active = h
+	if p.wakeCh != nil {
+		select {
+		case p.wakeCh <- struct{}{}:
+		default:
+		}
+	}
 	return h
 }
 
@@ -3909,6 +3941,7 @@ func (e *Engine) startLeasePump(lease *runtime.LeaseEntry, workdir string) *leas
 	pump := &leasePump{
 		lease:      lease,
 		stopCh:     make(chan struct{}),
+		wakeCh:     make(chan struct{}, 1),
 		workdir:    workdir,
 		itemScopes: map[string]string{},
 	}
@@ -4220,17 +4253,22 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 	stallLimit := e.stallTimeout()
 	wdInterval := e.watchdogInterval()
 
+	const minActiveCPUTicks = 5 // 50ms of cumulative CPU time (in 10ms ticks)
+
 	var (
-		wdTicker     *time.Ticker
-		wdCh         <-chan time.Time
-		watchedRunID string
-		lastEventAt  time.Time
-		lastAliveAt  time.Time
-		prevLastOut  time.Time
-		prevCPUTicks uint64
-		prevHasCPU   bool
-		quietMarked  bool
-		diagTool     string
+		wdTicker      *time.Ticker
+		wdCh          <-chan time.Time
+		watchedRunID  string
+		lastEventAt   time.Time
+		lastAliveAt   time.Time
+		prevLastOut   time.Time
+		prevCPUTicks  uint64
+		prevHasCPU    bool
+		quietMarked   bool
+		diagTool      string
+		lastDiagErr   string
+		settledStderr string
+		lastRetryHint string
 	)
 	stopWatchdog := func() {
 		if wdTicker != nil {
@@ -4241,6 +4279,9 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 		watchedRunID = ""
 		quietMarked = false
 		diagTool = ""
+		lastDiagErr = ""
+		settledStderr = ""
+		lastRetryHint = ""
 	}
 	defer stopWatchdog()
 
@@ -4259,13 +4300,17 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 			lastAliveAt = now
 			quietMarked = false
 			diagTool = ""
-			if ls, ok := pumpSess.(runtime.LivenessSampler); ok {
-				prevLastOut, prevCPUTicks, prevHasCPU = ls.SampleLiveness()
-			} else if dg, ok := pumpSess.(runtime.Diagnoser); ok {
+			lastDiagErr = ""
+			settledStderr = ""
+			lastRetryHint = ""
+			if dg, ok := pumpSess.(runtime.Diagnoser); ok {
 				d := dg.Diagnose()
 				prevLastOut = d.LastOutput
 				prevCPUTicks = d.CPUTicks
 				prevHasCPU = d.HasCPU
+				settledStderr = d.Stderr
+			} else if ls, ok := pumpSess.(runtime.LivenessSampler); ok {
+				prevLastOut, prevCPUTicks, prevHasCPU = ls.SampleLiveness()
 			} else {
 				prevLastOut = time.Time{}
 				prevCPUTicks = 0
@@ -4275,6 +4320,16 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 	}
 
 	clearQuietProgress := func() {
+		lastRetryHint = ""
+		if !quietMarked && diagTool == "" && lastDiagErr == "" {
+			return
+		}
+		if dg, ok := pumpSess.(runtime.Diagnoser); ok {
+			settledStderr = dg.Diagnose().Stderr
+		} else if lastDiagErr != "" {
+			settledStderr = lastDiagErr
+		}
+		lastDiagErr = ""
 		if !quietMarked && diagTool == "" {
 			return
 		}
@@ -4325,6 +4380,8 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 			return
 		case <-pump.stopCh:
 			return
+		case <-pump.wakeCh:
+			continue
 		case now := <-wdCh:
 			for itemID, st := range liveRsn {
 				if now.Sub(st.lastAt) >= idleSettle {
@@ -4418,18 +4475,21 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 				haveDiag    bool
 				childActive bool
 			)
+			baseCPUTicks := prevCPUTicks
+			baseHasCPU := prevHasCPU
+			var retryHint string
 			if !isQuiet {
 				if ls, ok := pumpSess.(runtime.LivenessSampler); ok {
 					lastOut, cpuTicks, hasCPU := ls.SampleLiveness()
 					outAdv := !lastOut.IsZero() && lastOut.After(prevLastOut)
-					cpuAdv := hasCPU && prevHasCPU && cpuTicks > prevCPUTicks
+					cpuAdv := hasCPU && baseHasCPU && cpuTicks >= baseCPUTicks+minActiveCPUTicks
+					if hasCPU {
+						prevCPUTicks = cpuTicks
+						prevHasCPU = true
+					}
 					if bgActive || outAdv || cpuAdv {
 						if !lastOut.IsZero() {
 							prevLastOut = lastOut
-						}
-						if hasCPU {
-							prevCPUTicks = cpuTicks
-							prevHasCPU = true
 						}
 						lastAliveAt = now
 					} else if dg, hasDiag := pumpSess.(runtime.Diagnoser); hasDiag {
@@ -4447,7 +4507,7 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 			if haveDiag {
 				childActive = len(diag.Running) > 0
 				outAdvanced := !diag.LastOutput.IsZero() && diag.LastOutput.After(prevLastOut)
-				cpuAdvanced := diag.HasCPU && prevHasCPU && diag.CPUTicks > prevCPUTicks
+				cpuAdvanced := diag.HasCPU && baseHasCPU && diag.CPUTicks >= baseCPUTicks+minActiveCPUTicks
 				if !diag.LastOutput.IsZero() {
 					prevLastOut = diag.LastOutput
 				}
@@ -4455,7 +4515,14 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 					prevCPUTicks = diag.CPUTicks
 					prevHasCPU = true
 				}
-				if childActive || bgActive || outAdvanced || cpuAdvanced {
+				lastDiagErr = diag.Stderr
+				freshErr := freshDiagnosticStderr(diag.Stderr, settledStderr)
+				retryHint = runtime.TransientNoticeFromStderr(freshErr)
+				retryAdvanced := retryHint != "" && retryHint != lastRetryHint
+				if retryAdvanced {
+					lastRetryHint = retryHint
+				}
+				if childActive || bgActive || outAdvanced || cpuAdvanced || retryAdvanced {
 					lastAliveAt = now
 				}
 			} else if bgActive {
@@ -4528,7 +4595,6 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 						e.publish(evs, nil)
 					}
 				} else if !bgActive {
-					retryHint := runtime.TransientNoticeFromStderr(diag.Stderr)
 					curTool := sess.GetProgress().GetCurrentTool()
 					needQuiet := sess.GetProgress().GetQuietSince() == nil
 					needHint := curTool != retryHint
@@ -4609,9 +4675,13 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 		}
 
 		evNow := time.Now()
-		lastEventAt = evNow
-		lastAliveAt = evNow
-		clearQuietProgress()
+		switch ev.Kind {
+		case runtime.EventNativeSession, runtime.EventUsage, runtime.EventNotice:
+		default:
+			lastEventAt = evNow
+			lastAliveAt = evNow
+			clearQuietProgress()
+		}
 		pump.lease.Touch()
 
 		// Any next step of the model ends its thinking; reasoning ends its own other reasoning.

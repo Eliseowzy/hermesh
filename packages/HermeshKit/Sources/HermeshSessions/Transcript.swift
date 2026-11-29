@@ -617,6 +617,73 @@ public func sessionFocusText(_ proj: Hermesh_Session_V1_SessionProjection?) -> S
     return activeTodoSteps(proj).first(where: { $0.status == .inProgress })?.text
 }
 
+public enum TransientRetryKind: String, Equatable, Sendable {
+    case network
+    case rateLimit = "rate_limit"
+    case server
+    case generic
+}
+
+public struct TransientRetryInfo: Equatable, Sendable {
+    public let kind: TransientRetryKind
+    public let attempt: Int?
+
+    public init(kind: TransientRetryKind, attempt: Int? = nil) {
+        self.kind = kind
+        self.attempt = attempt
+    }
+}
+
+public let stepWaitTurnGap: TimeInterval = 15
+public let stepWaitMinSeconds: TimeInterval = 30
+
+/// Classifies a raw transient stderr/log retry hint into a structured cause and attempt count
+/// so Desktop and iOS can render concise, locale-aware status copy instead of raw log lines.
+public func parseTransientRetry(_ text: String?) -> TransientRetryInfo? {
+    guard let raw = text?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+        return nil
+    }
+    let transientPattern = #"\b(retrying|retry in|reconnecting|overloaded|rate[ _]limit|too many requests|429|503|529|temporarily unavailable|service is currently unavailable)\b"#
+    guard raw.range(of: transientPattern, options: [.regularExpression, .caseInsensitive]) != nil else {
+        return nil
+    }
+
+    var attempt: Int? = nil
+    for pat in [#"\battempt\s+(\d+)\b"#, #"\breconnecting\.*\s*(\d+)\s*/\s*\d+"#] {
+        if let rx = try? NSRegularExpression(pattern: pat, options: [.caseInsensitive]),
+           let m = rx.firstMatch(in: raw, range: NSRange(raw.startIndex..., in: raw)),
+           let r = Range(m.range(at: 1), in: raw),
+           let n = Int(raw[r]), n > 0 {
+            attempt = n
+            break
+        }
+    }
+
+    let lower = raw.lowercased()
+    let kind: TransientRetryKind
+    if lower.range(of: #"\b429\b|rate[ _]limit|too many requests|capacity|quota"#, options: .regularExpression) != nil {
+        kind = .rateLimit
+    } else if lower.range(of: #"\b(500|502|503|504|529)\b|overloaded|unavailable|bad gateway|gateway timeout|server error"#, options: .regularExpression) != nil {
+        kind = .server
+    } else if lower.range(of: #"\beof\b|connection|disconnect|reconnecting|reset|refused|timeout|timed out|network|tls|dns|stream|sending request|fetch failed|socket|post\s+"?https?:"#, options: .regularExpression) != nil {
+        kind = .network
+    } else {
+        kind = .generic
+    }
+    return TransientRetryInfo(kind: kind, attempt: attempt)
+}
+
+/// Returns the current step's quiet wait duration (in seconds) when a multi-step turn has
+/// already spent >=15s on earlier work and the current step itself has waited >=30s.
+public func shouldShowStepWait(turnSince: Date?, quietSince: Date?, now: Date) -> TimeInterval? {
+    guard let quietSince else { return nil }
+    if let turnSince, quietSince.timeIntervalSince(turnSince) < stepWaitTurnGap {
+        return nil
+    }
+    let secs = now.timeIntervalSince(quietSince)
+    return secs >= stepWaitMinSeconds ? secs : nil
+}
+
 /// Why the session stopped, or why the machine rejected what was sent, until the next run starts.
 public func sessionFailure(_ s: Session?) -> Failure? {
     guard let s else { return nil }

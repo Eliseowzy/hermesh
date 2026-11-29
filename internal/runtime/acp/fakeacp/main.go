@@ -524,7 +524,7 @@ var canElicit bool
 func isFakeDirective(line string) bool {
 	cmd, _, _ := strings.Cut(strings.TrimSpace(line), " ")
 	switch cmd {
-	case "settings", "model-options", "say", "stream", "images", "ask", "ask3", "history", "write", "read", "shell", "focus", "steps", "run-summary", "think", "sleep", "crash", "fail", "fail-code":
+	case "settings", "model-options", "say", "stream", "images", "ask", "ask3", "history", "write", "read", "shell", "focus", "steps", "run-summary", "think", "stderr", "sleep", "crash", "fail", "fail-code":
 		return true
 	}
 	return false
@@ -795,6 +795,8 @@ func runPromptLines(sid, text string, images []string) bool {
 				"content": []any{map[string]any{"type": "content", "content": map[string]any{"type": "text", "text": outTxt}}}})
 		case "think":
 			update(sid, map[string]any{"sessionUpdate": "agent_thought_chunk", "content": map[string]any{"type": "text", "text": strings.ReplaceAll(arg, `\n`, "\n")}})
+		case "stderr":
+			fmt.Fprintln(os.Stderr, strings.ReplaceAll(arg, `\n`, "\n"))
 		case "sleep":
 			d, _ := time.ParseDuration(arg)
 			select {

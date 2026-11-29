@@ -50,6 +50,15 @@
     "replying": "Replying…",
     "tool": "Running tools…",
     "waiting": "Waiting for model response…",
+    "waitingStep": "Waiting for model response ({{elapsed}})…",
+    "retryNetwork": "Connection interrupted, retrying…",
+    "retryNetworkAttempt": "Connection interrupted, retrying (attempt {{attempt}})…",
+    "retryRateLimit": "Rate limited, retrying…",
+    "retryRateLimitAttempt": "Rate limited, retrying (attempt {{attempt}})…",
+    "retryServer": "Service busy, retrying…",
+    "retryServerAttempt": "Service busy, retrying (attempt {{attempt}})…",
+    "retryGeneric": "Request interrupted, retrying…",
+    "retryGenericAttempt": "Request interrupted, retrying (attempt {{attempt}})…",
     "working": "Working…"
   },
   "todo": {

@@ -21293,6 +21293,106 @@
         }
       }
     },
+    "Connection interrupted, retrying (attempt %lld)…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接中断，正在第 %lld 次重试…"
+          }
+        }
+      }
+    },
+    "Connection interrupted, retrying…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接中断，正在重试…"
+          }
+        }
+      }
+    },
+    "Rate limited, retrying (attempt %lld)…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "触发限流，正在第 %lld 次重试…"
+          }
+        }
+      }
+    },
+    "Rate limited, retrying…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "触发限流，正在重试…"
+          }
+        }
+      }
+    },
+    "Request interrupted, retrying (attempt %lld)…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请求受阻，正在第 %lld 次重试…"
+          }
+        }
+      }
+    },
+    "Request interrupted, retrying…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请求受阻，正在重试…"
+          }
+        }
+      }
+    },
+    "Service busy, retrying (attempt %lld)…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务繁忙，正在第 %lld 次重试…"
+          }
+        }
+      }
+    },
+    "Service busy, retrying…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务繁忙，正在重试…"
+          }
+        }
+      }
+    },
+    "Waiting for model response (%@)…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待模型响应（当前已等 %@）"
+          }
+        }
+      }
+    },
+    "Waiting for model response…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待模型响应"
+          }
+        }
+      }
+    },
     "−%lld": {
       "shouldTranslate": false
     },

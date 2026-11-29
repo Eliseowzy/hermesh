@@ -50,6 +50,15 @@
     "replying": "回复中",
     "tool": "处理中",
     "waiting": "等待模型响应",
+    "waitingStep": "等待模型响应（当前已等 {{elapsed}}）",
+    "retryNetwork": "连接中断，正在重试…",
+    "retryNetworkAttempt": "连接中断，正在第 {{attempt}} 次重试…",
+    "retryRateLimit": "触发限流，正在重试…",
+    "retryRateLimitAttempt": "触发限流，正在第 {{attempt}} 次重试…",
+    "retryServer": "服务繁忙，正在重试…",
+    "retryServerAttempt": "服务繁忙，正在第 {{attempt}} 次重试…",
+    "retryGeneric": "请求受阻，正在重试…",
+    "retryGenericAttempt": "请求受阻，正在第 {{attempt}} 次重试…",
     "working": "工作中"
   },
   "todo": {

@@ -1017,3 +1017,52 @@ func TestAntigravityStreamedQuotaBannerAndAuthInvalidation(t *testing.T) {
 		}
 	}
 }
+
+func TestAntigravityLogRetryNoticeCheckpointsAcrossSteps(t *testing.T) {
+	logPath := filepath.Join(t.TempDir(), "acp-server-test.log")
+	if err := os.WriteFile(logPath, []byte("E1129 15:00:00.000 100 run.go:308] Run: attempt 1 failed (EOF), retrying in 2.345s\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := &session{
+		args: []string{"acp", "--log-file=" + logPath},
+	}
+	// Checkpoint at turn start ignores pre-existing historical retries.
+	s.checkpointAgyLog()
+	if got := s.recentAgyRetryNotice(); got != "" {
+		t.Fatalf("expected empty retry notice right after checkpoint, got %q", got)
+	}
+
+	appendLog := func(line string) {
+		t.Helper()
+		f, err := os.OpenFile(logPath, os.O_WRONLY|os.O_APPEND, 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if _, err := f.WriteString(line + "\n"); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	appendLog(`E1129 15:42:58.123 100 run.go:308] Run: attempt 2 failed (Post "https://daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent?alt=sse": EOF), retrying in 6.798192s`)
+	got := s.recentAgyRetryNotice()
+	if !strings.Contains(got, "attempt 2 failed") || !strings.Contains(got, "6.7s") || strings.Contains(got, "E1129") {
+		t.Fatalf("unexpected retry notice %q", got)
+	}
+
+	// Once streamGenerateContent logs a ResponseID, the earlier retry is obsolete even before checkpointAgyLog.
+	appendLog(`I1129 15:43:05.000 100 client.go:210] streamGenerateContent succeeded ResponseID: resp_abc`)
+	if got := s.recentAgyRetryNotice(); got != "" {
+		t.Fatalf("expected retry notice to clear after ResponseID log line, got %q", got)
+	}
+
+	// Another retry followed by checkpointAgyLog (simulating emitted event) also clears cleanly.
+	appendLog(`E1129 15:44:00.000 100 run.go:308] Run: attempt 1 failed (HTTP 429 rate limit), retrying in 4.123s`)
+	if got := s.recentAgyRetryNotice(); !strings.Contains(got, "429") {
+		t.Fatalf("expected 429 retry notice, got %q", got)
+	}
+	s.checkpointAgyLog()
+	if got := s.recentAgyRetryNotice(); got != "" {
+		t.Fatalf("expected empty notice after event checkpoint, got %q", got)
+	}
+}

@@ -343,3 +343,17 @@ func TestLazySpawnHelperPool(t *testing.T) {
 		t.Fatalf("sequential spawns started %d helpers; want 1", got)
 	}
 }
+
+func TestTransientNoticeFromStderrCleansGlogAndRedactsSecrets(t *testing.T) {
+	raw := "I1129 15:42:00.000 46116 init.go:12] booted\nE1129 15:42:58.123456 46116 run.go:308] Run: attempt 2 failed (Post \"https://daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent?alt=sse\": EOF, api_key=abcd1234efgh5678), retrying in 6.798192579s"
+	got := TransientNoticeFromStderr(raw)
+	if strings.HasPrefix(got, "E1129") || strings.Contains(got, "6.798192") || strings.Contains(got, "abcd1234efgh5678") {
+		t.Fatalf("expected cleaned and redacted notice, got %q", got)
+	}
+	if !strings.Contains(got, "attempt 2 failed") || !strings.Contains(got, "6.7s") {
+		t.Fatalf("expected attempt and rounded seconds in %q", got)
+	}
+	if r := TransientNoticeFromStderr("info | Reconnecting... 3/5"); r != "Reconnecting... 3/5" {
+		t.Fatalf("expected reconnecting notice, got %q", r)
+	}
+}

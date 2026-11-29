@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -449,6 +450,11 @@ func (p *Proc) HasActiveDescendants() bool {
 	return p.tree.hasActiveDescendants()
 }
 
+var (
+	glogPrefixRe   = regexp.MustCompile(`^[IWEF]\d{4}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+\d+\s+[^\]]+\]\s*(?:Run:\s*)?`)
+	uglyFloatSecRe = regexp.MustCompile(`(\d+\.\d)\d+s\b`)
+)
+
 // TransientNoticeFromStderr extracts a concise single-line retry or rate-limit
 // status hint from a provider's recent stderr lines when present.
 func TransientNoticeFromStderr(stderr string) string {
@@ -456,27 +462,43 @@ func TransientNoticeFromStderr(stderr string) string {
 	if stderr == "" {
 		return ""
 	}
-	parts := strings.Split(stderr, "|")
-	for i := len(parts) - 1; i >= 0; i-- {
-		line := strings.TrimSpace(parts[i])
-		if line == "" {
-			continue
-		}
-		lower := strings.ToLower(line)
-		isRetry := strings.Contains(lower, "retrying") ||
-			strings.Contains(lower, "retry in") ||
-			strings.Contains(lower, "overloaded") ||
-			strings.Contains(lower, "rate limit") ||
-			strings.Contains(lower, "rate_limit") ||
-			strings.Contains(lower, "503") ||
-			strings.Contains(lower, "529") ||
-			strings.Contains(lower, "temporarily unavailable") ||
-			strings.Contains(lower, "service is currently unavailable")
-		if isRetry {
-			return clip(Redact(line), 160)
+	rawLines := strings.Split(stderr, "\n")
+	for i := len(rawLines) - 1; i >= 0; i-- {
+		parts := strings.Split(rawLines[i], "|")
+		for j := len(parts) - 1; j >= 0; j-- {
+			line := cleanTransientLine(parts[j])
+			if line == "" {
+				continue
+			}
+			lower := strings.ToLower(line)
+			isRetry := strings.Contains(lower, "retrying") ||
+				strings.Contains(lower, "retry in") ||
+				strings.Contains(lower, "reconnecting") ||
+				strings.Contains(lower, "overloaded") ||
+				strings.Contains(lower, "rate limit") ||
+				strings.Contains(lower, "rate_limit") ||
+				strings.Contains(lower, "too many requests") ||
+				strings.Contains(lower, "429") ||
+				strings.Contains(lower, "503") ||
+				strings.Contains(lower, "529") ||
+				strings.Contains(lower, "temporarily unavailable") ||
+				strings.Contains(lower, "service is currently unavailable")
+			if isRetry {
+				return clip(Redact(line), 160)
+			}
 		}
 	}
 	return ""
+}
+
+func cleanTransientLine(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return ""
+	}
+	s = glogPrefixRe.ReplaceAllString(s, "")
+	s = uglyFloatSecRe.ReplaceAllString(s, "${1}s")
+	return strings.TrimSpace(s)
 }
 
 // String is d on one line for a failure message: the newest programs and

@@ -628,6 +628,7 @@ private struct SearchSessionRow: View {
             Text(session.displayTitle)
                 .font(.body)
                 .foregroundStyle(baseColor)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .shimmer(true, paused: false)
         } else {
             Text(highlighted(session.displayTitle, secondary: session.status == .archived))

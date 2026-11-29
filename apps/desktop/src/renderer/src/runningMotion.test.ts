@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { pointOnRoundedSquare } from "./orbitPath.ts";
-import { MAX_SHINE_CHUNKS, splitShineChunks } from "./shineChunks.ts";
+import { syncRunningAnimations, type SyncableAnimation } from "./runningSync.ts";
 
 describe("pointOnRoundedSquare", () => {
   it("stays on the concentric rounded-square perimeter across wrap-around", () => {
@@ -33,23 +33,32 @@ describe("pointOnRoundedSquare", () => {
   });
 });
 
-describe("splitShineChunks", () => {
-  it("caps chunks at MAX_SHINE_CHUNKS and keeps the tail intact for flex ellipsis", () => {
-    assert.deepEqual(splitShineChunks(""), []);
-
-    const mixed = "Mac 新设备加入 Hermesh 局域网发现";
-    const chunks = splitShineChunks(mixed);
-    assert.equal(chunks.length, MAX_SHINE_CHUNKS);
-    assert.equal(chunks.join(""), mixed);
-    assert.deepEqual(chunks.slice(0, 4), ["Mac ", "新设", "备加", "入 H"]);
-    assert.equal(chunks[4], "ermesh 局域网发现");
-  });
-
-  it("normalizes whitespace and preserves grapheme clusters", () => {
-    const emojiTitle = "修复\n👨‍👩‍👧‍👦 侧边栏标题缩略宽度验证测试";
-    const chunks = splitShineChunks(emojiTitle);
-    assert.equal(chunks.length, MAX_SHINE_CHUNKS);
-    assert.equal(chunks.join(""), emojiTitle.replace(/\s+/g, " "));
-    assert.ok(chunks.some((c) => c.includes("👨‍👩‍👧‍👦")));
+describe("syncRunningAnimations", () => {
+  it("anchors running glint and orbit animations to shared origin 0 while skipping paused and unrelated ones", () => {
+    const timeline = { currentTime: 4200 };
+    const anims: SyncableAnimation[] = [
+      { animationName: "stitle-glint-go", playState: "running", timeline, startTime: 1350 },
+      { animationName: "stitle-glint-back", playState: "running", timeline, startTime: 1350 },
+      { animationName: "slogo-orbit", playState: "running", timeline, startTime: 2900 },
+      { animationName: "stitle-glint-go", playState: "paused", timeline, startTime: 800 },
+      { animationName: "slogo-orbit", playState: "running", timeline: null, startTime: 900 },
+      { animationName: "fadein", playState: "running", timeline, startTime: 1100 },
+    ];
+    let seenOpts: { subtree?: boolean } | undefined;
+    const count = syncRunningAnimations({
+      getAnimations(opts) {
+        seenOpts = opts;
+        return anims;
+      },
+    });
+    assert.deepEqual(seenOpts, { subtree: true });
+    assert.equal(count, 3);
+    assert.equal(anims[0].startTime, 0);
+    assert.equal(anims[1].startTime, 0);
+    assert.equal(anims[2].startTime, 0);
+    assert.equal(anims[3].startTime, 800);
+    assert.equal(anims[4].startTime, 900);
+    assert.equal(anims[5].startTime, 1100);
+    assert.equal(syncRunningAnimations(null), 0);
   });
 });

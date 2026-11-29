@@ -1,6 +1,9 @@
-import { useMemo, type CSSProperties } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { pointOnRoundedSquare } from "./orbitPath";
-import { splitShineChunks } from "./shineChunks";
+import { syncRunningAnimations } from "./runningSync";
+import { onWindowHiddenChange } from "./visibility";
+
+export { syncRunningAnimations };
 
 const ORBIT_FRAMES = 60;
 const ORBIT_SIZE = 20;
@@ -147,6 +150,9 @@ export function initRunningMotion(): void {
   refresh();
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", refresh);
   window.addEventListener("resize", refresh, { passive: true });
+  onWindowHiddenChange((hidden) => {
+    if (!hidden) syncRunningAnimations();
+  });
   if (typeof MutationObserver !== "undefined") {
     new MutationObserver(refresh).observe(document.documentElement, {
       attributes: true,
@@ -156,19 +162,23 @@ export function initRunningMotion(): void {
 }
 
 /**
- * Sweeps a fainter opacity wave across a running title using pure `CALayer`
- * opacity on grapheme-safe pseudo-element chunks (`::before` keeps `.stitle`'s
- * `textContent` intact, while `.shine` flexes the trailing chunk to keep
- * native character-level `text-overflow: ellipsis` without masks).
+ * Sweeps a synchronized specular highlight band across a running title using
+ * a sliding feathered window whose inner pseudo-element text counter-translates
+ * by the exact inverse transform (`::before` keeps `.stitle`'s `textContent`
+ * intact, `100cqi` tracks `.stitle`'s live width for native ellipsis, and
+ * `syncRunningAnimations` locks every row to `document.timeline` origin 0).
  */
 export function TitleShine({ text }: { text: string }) {
-  const chunks = useMemo(() => splitShineChunks(text), [text]);
-  const span = Math.max(chunks.length, 6);
+  const ref = useRef<HTMLSpanElement | null>(null);
+  const normalized = text.replace(/\s+/g, " ");
+  useLayoutEffect(() => {
+    if (ref.current) syncRunningAnimations(ref.current);
+  }, [normalized]);
   return (
-    <span className="shine" aria-hidden="true">
-      {chunks.map((c, i) => (
-        <i key={i} data-t={c} style={{ "--i": (i / span).toFixed(3) } as CSSProperties} />
-      ))}
+    <span ref={ref} className="shine" aria-hidden="true">
+      <i className="shine-win">
+        <i className="shine-txt" data-t={normalized} />
+      </i>
     </span>
   );
 }

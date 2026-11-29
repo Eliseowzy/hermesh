@@ -216,6 +216,15 @@ test("offscreen sidebar rows pause running animations and same-project session s
     });
     await expect(runningRow).not.toHaveAttribute("data-offscreen");
     expect(await runningRow.locator(".slogo-orbit").evaluate((el) => getComputedStyle(el, "::before").animationPlayState)).toBe("running");
+    // Resuming from offscreen pause re-anchors running animations to document.timeline origin 0 so phases stay aligned.
+    const resumedStarts = await runningRow.evaluate((row) =>
+      row
+        .getAnimations({ subtree: true })
+        .filter((a): a is CSSAnimation => a instanceof CSSAnimation && ["stitle-glint-go", "stitle-glint-back", "slogo-orbit"].includes(a.animationName))
+        .map((a) => ({ name: a.animationName, startTime: a.startTime })),
+    );
+    expect(resumedStarts.map((a) => a.name).sort()).toEqual(["slogo-orbit", "stitle-glint-back", "stitle-glint-go"]);
+    for (const a of resumedStarts) expect(a.startTime).toBe(0);
 
     // Switching between two sessions in the same project reuses loaded providers without redundant ListProviders RPCs,
     // while opening New Session refreshes providers immediately.

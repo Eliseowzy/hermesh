@@ -130,8 +130,8 @@ struct MenuSessionRow: View {
                         .font(isChild ? .subheadline : .body)
                         .foregroundStyle(session.status == .archived ? .secondary : .primary)
                         .lineLimit(1)
-                        .shimmer(running || session.titleGenerating, paused: paused)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .shimmer(running || session.titleGenerating, paused: paused)
                     mark
                 }
                 if metadata {

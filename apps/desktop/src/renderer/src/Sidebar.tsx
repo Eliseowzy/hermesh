@@ -14,7 +14,7 @@ import { sessions as sessionApi } from "./api";
 import { AppMenuButton } from "./MainWindow";
 import { Icon } from "./icons";
 import { setSidebar } from "./layout";
-import { TitleShine } from "./runningMotion";
+import { syncRunningAnimations, TitleShine } from "./runningMotion";
 import { unreadCount } from "./her/environments";
 import { expiringClients } from "./overview/Attention";
 import { keys, ownKeys } from "./platform";
@@ -1108,7 +1108,10 @@ function sideListTrackerFor(scroller: Element): SideListRunTracker {
       const off = r.height > 0 && (r.bottom < sr.top - 120 || r.top > sr.bottom + 120);
       if (off !== el.hasAttribute("data-offscreen")) {
         if (off) el.setAttribute("data-offscreen", "1");
-        else el.removeAttribute("data-offscreen");
+        else {
+          el.removeAttribute("data-offscreen");
+          syncRunningAnimations(el);
+        }
       }
     };
     const syncAll = () => {
@@ -1157,6 +1160,9 @@ export const SessionRow = memo(function SessionRow({ s, sel, unread, sender, met
   const running = (treeRunning ?? (isActive(s) && !needsAttention(s))) && !treeMark;
   const runLabel = running ? t(s.status === SessionStatus.QUEUED ? "status.queued" : s.status === SessionStatus.PREPARING ? "status.preparing" : "status.running") : undefined;
   const rowElRef = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    if (running && rowElRef.current) syncRunningAnimations(rowElRef.current);
+  }, [running]);
   useEffect(() => {
     const el = rowElRef.current;
     if (!running || !el) return;

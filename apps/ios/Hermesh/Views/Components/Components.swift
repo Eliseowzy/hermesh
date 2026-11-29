@@ -155,18 +155,29 @@ struct ShimmerText: View {
     }
 
     var body: some View {
-        Text(title).foregroundStyle(Color(.label)).shimmer(paused: paused)
+        Text(title)
+            .foregroundStyle(Color(.label))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .shimmer(paused: paused)
     }
 }
 
 extension View {
-    /// Something at work, as the Mac's sidebar has a running title (app.css .stitle.run): a fainter band crosses it
-    /// from left to right in 3 s, and after a breath (0.2 s) crosses it again; it is the one mark of work in
-    /// progress, on a title, a step's words or an icon. Off (`on` false) it is the view as it is; while no one sees it
-    /// (`paused`) it does not draw; with Reduce Motion it stays still.
+    /// Something at work, as the Mac's sidebar has a running title (app.css .stitle.run): a synchronized specular
+    /// highlight band crosses a calm recessed base from left to right in 1.9 s, and after a 0.6 s rest crosses again
+    /// (2.5 s global cycle). Off (`on` false) it is the view as it is; while no one sees it (`paused`) it does not
+    /// draw; with Reduce Motion it stays still.
     func shimmer(_ on: Bool = true, paused: Bool = false) -> some View {
         modifier(Shimmer(on: on, paused: paused))
     }
+}
+
+/// Anchors a repeating CoreAnimation to the most recent global multiple of `period`
+/// in the layer's time space so independently mounted or recycled rows share one phase.
+private func syncedBeginTime(for layer: CALayer, period: CFTimeInterval) -> CFTimeInterval {
+    let now = layer.convertTime(CACurrentMediaTime(), from: nil)
+    let aligned = floor(now / period) * period
+    return aligned > 0 ? aligned : 1e-6
 }
 
 private struct OrbitRingView: UIViewRepresentable {
@@ -278,6 +289,7 @@ private struct OrbitRingView: UIViewRepresentable {
                 rot.fromValue = 0
                 rot.toValue = Double.pi * 2
                 rot.duration = 1.65
+                rot.beginTime = syncedBeginTime(for: conicLayer, period: 1.65)
                 rot.repeatCount = .infinity
                 rot.isRemovedOnCompletion = false
                 conicLayer.add(rot, forKey: "orbit")
@@ -313,21 +325,29 @@ private struct ShimmerMaskView: UIViewRepresentable {
     func updateUIView(_ uiView: ShimmerMaskUIView, context: Context) {}
 
     final class ShimmerMaskUIView: UIView {
+        private static let cycleDuration: CFTimeInterval = 2.5
+        private static let sweepDuration: CFTimeInterval = 1.9
+        private static let targetBeamPoints: CGFloat = 96
+
         override class var layerClass: AnyClass { CAGradientLayer.self }
         private var grad: CAGradientLayer { layer as! CAGradientLayer }
+        private var animatedWidth: CGFloat = 0
 
         override init(frame: CGRect) {
             super.init(frame: frame)
             isUserInteractionEnabled = false
             backgroundColor = .clear
+            // Plan A specular highlight: calm recessed base (~45%) swept by a crisp 100% foreground glint.
             grad.colors = [
+                UIColor.black.withAlphaComponent(0.45).cgColor,
+                UIColor.black.withAlphaComponent(0.66).cgColor,
                 UIColor.black.cgColor,
-                UIColor.black.withAlphaComponent(0.3).cgColor,
-                UIColor.black.cgColor,
+                UIColor.black.withAlphaComponent(0.66).cgColor,
+                UIColor.black.withAlphaComponent(0.45).cgColor,
             ]
-            grad.locations = [0, 0.5, 1]
-            grad.startPoint = CGPoint(x: -0.86, y: 0.5)
-            grad.endPoint = CGPoint(x: -0.14, y: 0.5)
+            grad.locations = [0, 0.24, 0.5, 0.76, 1]
+            grad.startPoint = CGPoint(x: -0.42, y: 0.5)
+            grad.endPoint = CGPoint(x: -0.06, y: 0.5)
         }
 
         required init?(coder: NSCoder) { fatalError() }
@@ -343,27 +363,49 @@ private struct ShimmerMaskView: UIViewRepresentable {
         }
 
         private func syncAnimation() {
-            if window != nil && bounds.width > 0 {
-                guard grad.animation(forKey: "shimmer") == nil else { return }
+            let width = bounds.width
+            if window != nil && width > 0 {
+                if grad.animation(forKey: "shimmer") != nil, abs(width - animatedWidth) <= 1 {
+                    return
+                }
+                animatedWidth = width
+                let beam = Double(min(0.60, max(0.32, Self.targetBeamPoints / width)))
+                let pad = 0.06
+                let fromStart = -beam - pad
+                let fromEnd = -pad
+                let toStart = 1.0 + pad
+                let toEnd = 1.0 + pad + beam
+                let timing = CAMediaTimingFunction(controlPoints: 0.42, 0.0, 0.24, 1.0)
+
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                grad.startPoint = CGPoint(x: fromStart, y: 0.5)
+                grad.endPoint = CGPoint(x: fromEnd, y: 0.5)
+                CATransaction.commit()
+
                 let s = CABasicAnimation(keyPath: "startPoint.x")
-                s.fromValue = -0.86
-                s.toValue = 1.14
-                s.duration = 3.0
-                s.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                s.fromValue = fromStart
+                s.toValue = toStart
+                s.duration = Self.sweepDuration
+                s.timingFunction = timing
+                s.fillMode = .forwards
 
                 let e = CABasicAnimation(keyPath: "endPoint.x")
-                e.fromValue = -0.14
-                e.toValue = 1.86
-                e.duration = 3.0
-                e.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                e.fromValue = fromEnd
+                e.toValue = toEnd
+                e.duration = Self.sweepDuration
+                e.timingFunction = timing
+                e.fillMode = .forwards
 
                 let group = CAAnimationGroup()
                 group.animations = [s, e]
-                group.duration = 3.2
+                group.duration = Self.cycleDuration
+                group.beginTime = syncedBeginTime(for: grad, period: Self.cycleDuration)
                 group.repeatCount = .infinity
                 group.isRemovedOnCompletion = false
                 grad.add(group, forKey: "shimmer")
             } else {
+                animatedWidth = 0
                 grad.removeAnimation(forKey: "shimmer")
             }
         }

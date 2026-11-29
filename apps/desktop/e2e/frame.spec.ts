@@ -136,68 +136,76 @@ test("long titles are cut, each row is the agent's logo, its title and one mark,
   await expect(list.getByRole("listitem").filter({ hasText: "写 hello" }).locator(".slogo-orbit")).toHaveCount(0);
   await expect(list.getByRole("listitem").filter({ hasText: "选颜色" }).locator(".slogo")).not.toHaveClass(/\brun\b/);
   await expect(mark("写 hello")).toHaveCount(0);
-  // The running title shimmers, as on the iPhone: a moving fainter wave over it, which screen readers skip; the title still reads as written.
+  // The running title shimmers, as on the iPhone: a synchronized specular highlight sweeps left to right over a
+  // recessed base, which screen readers skip; the title still reads as written.
   await expect(running.locator(".stitle")).toHaveClass(/\brun\b/);
   await expect(running.locator(".stitle .shine[aria-hidden=true]")).toHaveCount(1);
-  expect(await running.locator(".stitle .shine > i").first().evaluate((e) => getComputedStyle(e).animationName)).toBe("stitle-run");
+  expect(await running.locator(".stitle .shine-win").evaluate((e) => getComputedStyle(e).animationName)).toBe("stitle-glint-go");
+  expect(await running.locator(".stitle .shine-txt").evaluate((e) => getComputedStyle(e).animationName)).toBe("stitle-glint-back");
+  const syncedStarts = await running.evaluate((row) =>
+    row
+      .getAnimations({ subtree: true })
+      .filter((a): a is CSSAnimation => a instanceof CSSAnimation && ["stitle-glint-go", "stitle-glint-back", "slogo-orbit"].includes(a.animationName))
+      .map((a) => ({
+        name: a.animationName,
+        startTime: a.startTime,
+        props: [...new Set((a.effect as KeyframeEffect).getKeyframes().flatMap((k) => Object.keys(k)))].filter(
+          (p) => !["offset", "computedOffset", "easing", "composite"].includes(p),
+        ),
+      })),
+  );
+  expect(syncedStarts.map((a) => a.name).sort()).toEqual(["slogo-orbit", "stitle-glint-back", "stitle-glint-go"]);
+  for (const a of syncedStarts) {
+    expect(a.startTime).toBe(0);
+    expect(a.props).toEqual(["transform"]);
+  }
   await expect(running.locator(".stitle")).toHaveText((await running.locator(".stitle").getAttribute("title"))!);
   await expect(list.getByRole("listitem").filter({ hasText: "写 hello" }).locator(".stitle .shine")).toHaveCount(0);
-  // Running titles flex their trailing shine chunk so long titles fill the full .stitle width with native ellipsis
-  // instead of dropping the overflowing tail chunk early, and unmarked rows reclaim the empty .smeta gap.
+  // Running titles size the highlight text via 100cqi so long titles fill the full .stitle width with native
+  // ellipsis and unmarked rows reclaim the empty .smeta gap.
   const runGeom = await running.evaluate((row) => {
     const sl1 = row.querySelector(".sl1")!.getBoundingClientRect();
     const title = row.querySelector(".stitle")!.getBoundingClientRect();
-    const shine = row.querySelector(".stitle .shine")!;
-    const chunks = [...shine.querySelectorAll("i")];
-    const last = chunks[chunks.length - 1]!;
-    const lastRect = last.getBoundingClientRect();
+    const txt = row.querySelector(".stitle .shine-txt")!;
     return {
       sl1Right: sl1.right,
+      titleWidth: title.width,
       titleRight: title.right,
-      shineDisplay: getComputedStyle(shine).display,
-      chunkCount: chunks.length,
-      lastWidth: lastRect.width,
-      lastRight: lastRect.right,
-      lastScrollW: last.scrollWidth,
-      lastClientW: last.clientWidth,
-      lastOverflow: getComputedStyle(last).textOverflow,
+      txtClientW: txt.clientWidth,
+      txtScrollW: txt.scrollWidth,
+      txtOverflow: getComputedStyle(txt).textOverflow,
     };
   });
-  expect(runGeom.shineDisplay).toBe("flex");
-  expect(runGeom.chunkCount).toBeLessThanOrEqual(5);
   expect(Math.abs(runGeom.titleRight - runGeom.sl1Right)).toBeLessThanOrEqual(1);
-  expect(runGeom.lastWidth).toBeGreaterThan(40);
-  expect(Math.abs(runGeom.lastRight - runGeom.titleRight)).toBeLessThanOrEqual(1.5);
-  expect(runGeom.lastScrollW).toBeGreaterThan(runGeom.lastClientW);
-  expect(runGeom.lastOverflow).toBe("ellipsis");
+  expect(Math.abs(runGeom.txtClientW - runGeom.titleWidth)).toBeLessThanOrEqual(1.5);
+  expect(runGeom.txtScrollW).toBeGreaterThan(runGeom.txtClientW);
+  expect(runGeom.txtOverflow).toBe("ellipsis");
   // Marked rows still keep breathing room between the title and the mark.
   const waitingRow = list.getByRole("listitem").filter({ hasText: "选颜色" });
   expect((await box(waitingRow.locator(".smeta"))).x - ((await box(waitingRow.locator(".stitle"))).x + (await box(waitingRow.locator(".stitle"))).width)).toBeGreaterThanOrEqual(5);
-  // Hovering a long running row shrinks the title cleanly for ⋯ while keeping the trailing shine chunk ellipsized to the edge.
+  // Hovering a long running row shrinks the title cleanly for ⋯ while keeping the highlight text matched to its width.
   await running.hover();
   await expect(running.locator(".rowact")).toBeVisible();
   const runHover = await running.evaluate((row) => {
     const r = row.getBoundingClientRect();
     const title = row.querySelector(".stitle")!.getBoundingClientRect();
     const act = row.querySelector(".rowacts")!.getBoundingClientRect();
-    const last = row.querySelector(".stitle .shine > i:last-child")!;
-    const lastRect = last.getBoundingClientRect();
+    const txt = row.querySelector(".stitle .shine-txt")!;
     return {
+      titleWidth: title.width,
       titleRight: title.right,
       actLeft: act.left,
       actRight: act.right,
       rowRight: r.right,
-      lastRight: lastRect.right,
-      lastWidth: lastRect.width,
-      lastScrollW: last.scrollWidth,
-      lastClientW: last.clientWidth,
+      txtClientW: txt.clientWidth,
+      txtScrollW: txt.scrollWidth,
     };
   });
   expect(runHover.actRight).toBeLessThanOrEqual(runHover.rowRight + 1);
   expect(runHover.actLeft - runHover.titleRight).toBeGreaterThanOrEqual(5);
-  expect(runHover.lastWidth).toBeGreaterThan(20);
-  expect(Math.abs(runHover.lastRight - runHover.titleRight)).toBeLessThanOrEqual(1.5);
-  expect(runHover.lastScrollW).toBeGreaterThan(runHover.lastClientW);
+  expect(runHover.txtClientW).toBeGreaterThan(20);
+  expect(Math.abs(runHover.txtClientW - runHover.titleWidth)).toBeLessThanOrEqual(1.5);
+  expect(runHover.txtScrollW).toBeGreaterThan(runHover.txtClientW);
   await page.mouse.move(0, 0);
   // The overview does not turn while sessions run (each row shows its own work); its one mark is the waiting dot.
   const overview = page.getByRole("button", { name: /^概览/ });

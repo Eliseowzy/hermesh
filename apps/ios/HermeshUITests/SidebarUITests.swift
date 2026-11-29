@@ -729,6 +729,78 @@ final class SidebarUITests: XCTestCase {
                           "final row (maxY=\(lastRow.frame.maxY)) should scroll above account button (minY=\(account.frame.minY)) in \(mode) mode")
     }
 
+    /// Reproduces iPhone Duo's swipe-back transition where SwiftUI clears `@Environment(\.toolbarVerticalEdge)` on
+    /// non-top `NavigationStack` pages: `SessionsHubView` must keep its buttons (`menu`, `search`, `view-options`) in
+    /// the system navigation bar rather than rendering inline header buttons at the top and jumping them to the side
+    /// bar once the pop settles, and root vs pushed `SessionPage` must keep stable leading items across child pushes.
+    func testDuoSessionsHubSwipeBackKeepsButtonsInSystemBar() {
+        launchDemo(["-HermeshTestDuoTabs", "YES", "-HermeshTestPhysicalVerticalBar", "YES"])
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 10))
+
+        // 1. Standalone SessionsHubView (`</>`): even with `toolbarVerticalEdge == nil`, buttons live exclusively in
+        //    `UINavigationBar` (never in the inline header beside `sessions-hub-title`), and the header keeps Duo's
+        //    24pt top/leading insets.
+        tabBar.buttons["sessions-place"].tap()
+        let hub = app.descendants(matching: .any)["sessions-hub"].firstMatch
+        let hubTitle = app.staticTexts["sessions-hub-title"]
+        XCTAssertTrue(hub.waitForExistence(timeout: 10))
+        XCTAssertTrue(hubTitle.waitForExistence(timeout: 5))
+        let navBar = app.navigationBars.firstMatch
+        for id in ["menu", "search", "view-options"] {
+            XCTAssertTrue(navBar.buttons[id].exists, "\(id) belongs in system navigation bar on Duo")
+            XCTAssertFalse(hub.buttons[id].exists, "\(id) must never render inline at the top of SessionsHubView on Duo")
+        }
+        let restMinX = hubTitle.frame.minX
+        let restMinY = hubTitle.frame.minY
+        XCTAssertEqual(restMinX, 24, accuracy: 2.5, "SessionsHubView title sits at 24pt leading without inline GlassMenuButton")
+        XCTAssertEqual(restMinY, 29.2, accuracy: 2.5, "SessionsHubView title ignores top safe area (24pt + centered in 44pt header) on physical Duo bar")
+
+        // 2. Push a session from SessionsHubView: pushed `SessionPage` shows back (not `menu`) and `session-more` in
+        //    the system navigation bar, with zero inline top-bar buttons.
+        app.buttons["session-Add a welcome page"].tap()
+        XCTAssertTrue(app.buttons["session-info"].waitForExistence(timeout: 10))
+        XCTAssertTrue(navBar.buttons["session-more"].waitForExistence(timeout: 5))
+        XCTAssertTrue(navBar.buttons["BackButton"].exists, "pushed SessionPage shows system bar back button on Duo")
+        XCTAssertEqual(app.buttons.matching(identifier: "BackButton").count, 1, "only the system navigation bar BackButton exists, no duplicate inline BackButton")
+        XCTAssertEqual(app.buttons.matching(identifier: "session-more").count, 1, "only the system navigation bar session-more exists")
+        XCTAssertFalse(navBar.buttons["menu"].exists, "pushed SessionPage must not show root menu button")
+
+        // 3. Cancelled partial swipe-back followed by full interactive swipe-back to SessionsHubView:
+        //    no inline header buttons appear, system bar items return cleanly, and title position never jumps.
+        let edgeStart = app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5))
+        let partialEnd = app.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.5))
+        edgeStart.press(forDuration: 0.05, thenDragTo: partialEnd, withVelocity: .slow, thenHoldForDuration: 0.15)
+        XCTAssertTrue(app.buttons["session-info"].waitForExistence(timeout: 5), "cancelled swipe stays on SessionPage")
+        XCTAssertFalse(navBar.buttons["menu"].exists, "pushed SessionPage still has no root menu button after cancelled swipe")
+
+        let fullEnd = app.coordinate(withNormalizedOffset: CGVector(dx: 0.82, dy: 0.5))
+        edgeStart.press(forDuration: 0.05, thenDragTo: fullEnd, withVelocity: .fast, thenHoldForDuration: 0)
+        XCTAssertTrue(hub.waitForExistence(timeout: 10), "interactive swipe-back returns to SessionsHubView")
+        for id in ["menu", "search", "view-options"] {
+            XCTAssertTrue(navBar.buttons[id].exists, "\(id) remains in system navigation bar after swipe-back")
+            XCTAssertFalse(hub.buttons[id].exists, "\(id) must not appear inline in SessionsHubView header")
+        }
+        XCTAssertEqual(hubTitle.frame.minX, restMinX, accuracy: 0.5, "title X does not jump after swipe-back")
+        XCTAssertEqual(hubTitle.frame.minY, restMinY, accuracy: 0.5, "title Y does not jump after swipe-back")
+
+        // 4. Root SessionPage (opened from sidebar drawer) -> push Project Files -> swipe back:
+        //    root `menu` button returns in system bar and inline `BackButton` never appears.
+        openDrawer()
+        app.buttons["session-Add a welcome page"].tap()
+        XCTAssertTrue(app.buttons["session-info"].waitForExistence(timeout: 10))
+        XCTAssertTrue(navBar.buttons["menu"].exists, "root SessionPage shows menu button in system bar")
+        navBar.buttons["session-more"].tap()
+        let filesBtn = app.buttons["session-files"]
+        XCTAssertTrue(filesBtn.waitForExistence(timeout: 5))
+        filesBtn.tap()
+        XCTAssertFalse(navBar.buttons["menu"].exists, "pushed Project Files page shows back instead of menu")
+        edgeStart.press(forDuration: 0.05, thenDragTo: fullEnd, withVelocity: .fast, thenHoldForDuration: 0)
+        XCTAssertTrue(app.buttons["session-info"].waitForExistence(timeout: 10), "swiped back from Project Files to root SessionPage")
+        XCTAssertTrue(navBar.buttons["menu"].waitForExistence(timeout: 5), "root SessionPage keeps menu button in system bar after swipe-back")
+        XCTAssertFalse(app.buttons["BackButton"].exists, "root SessionPage never renders inline BackButton")
+    }
+
     private func openDrawer() {
         let menu = app.buttons["menu"]
         XCTAssertTrue(menu.waitForExistence(timeout: 20), "menu button")

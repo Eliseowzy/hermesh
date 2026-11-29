@@ -619,6 +619,7 @@ struct SessionBar: View {
     @Environment(\.barsOnTheSide) private var sideBars
     /// None while the session is read: the way out of the page only.
     let session: Session?
+    var isRoot = true
     /// The sync line in place of where it runs while what shows is not current (a page with no box to say it over).
     var sync = false
     @Binding var renaming: Bool
@@ -653,7 +654,7 @@ struct SessionBar: View {
         HStack(spacing: 8) {
             HStack(spacing: 8) {
                 if sideBars {
-                } else if !model.path.isEmpty {
+                } else if !isRoot {
                     Button { model.path.removeLast() } label: { BarIcon(systemImage: "chevron.backward") }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Back")
@@ -831,12 +832,13 @@ private struct SessionMore: View {
 private struct SessionSideItems: ToolbarContent {
     @Environment(AppModel.self) private var model
     let session: Session?
+    let isRoot: Bool
     @Binding var renaming: Bool
     @Binding var deleting: Bool
     let backgroundTasks: SessionBar.BackgroundTasks?
 
     var body: some ToolbarContent {
-        if model.path.isEmpty { MenuToolbarItem() }
+        if isRoot { MenuToolbarItem() }
         if let session {
             if #available(iOS 27.1, *), model.wide != nil {
                 SessionDuoWideItems(session: session, files: model.sessionFiles.model(session.sessionID, api: model.api),
@@ -973,9 +975,9 @@ private struct SessionDuoWideItems: ToolbarContent {
 
 extension View {
     /// A session page's top: its own bar (SessionBar) over what scrolls in this view, the system's bar hidden.
-    func sessionBar(_ session: Session?, renaming: Binding<Bool>, deleting: Binding<Bool>, backgroundTasks: SessionBar.BackgroundTasks? = nil,
+    func sessionBar(_ session: Session?, isRoot: Bool = true, renaming: Binding<Bool>, deleting: Binding<Bool>, backgroundTasks: SessionBar.BackgroundTasks? = nil,
                     starting: SessionBar.Starting? = nil) -> some View {
-        modifier(SessionBarTop(session: session, renaming: renaming, deleting: deleting, backgroundTasks: backgroundTasks, starting: starting))
+        modifier(SessionBarTop(session: session, isRoot: isRoot, renaming: renaming, deleting: deleting, backgroundTasks: backgroundTasks, starting: starting))
     }
 }
 
@@ -983,6 +985,7 @@ private struct SessionBarTop: ViewModifier {
     @Environment(\.barsOnTheSide) private var sideBars
     @Environment(\.menuCoversPage) private var menuCoversPage
     let session: Session?
+    let isRoot: Bool
     @Binding var renaming: Bool
     @Binding var deleting: Bool
     let backgroundTasks: SessionBar.BackgroundTasks?
@@ -995,12 +998,12 @@ private struct SessionBarTop: ViewModifier {
             // choose, iOS 27 draws a bar of its own the hard one (a band with a line under it); iOS 26 the soft.
             .scrollEdgeEffectStyle(.soft, for: .top)
             .safeAreaBar(edge: .top) {
-                SessionBar(session: session, renaming: $renaming, deleting: $deleting, backgroundTasks: backgroundTasks, starting: starting)
+                SessionBar(session: session, isRoot: isRoot, renaming: $renaming, deleting: $deleting, backgroundTasks: backgroundTasks, starting: starting)
             }
             .toolbar(ownsVerticalBar ? .visible : .hidden, for: .navigationBar)
             .background { if !sideBars { SwipesBack() } }
             .toolbar {
-                if ownsVerticalBar { SessionSideItems(session: session, renaming: $renaming, deleting: $deleting, backgroundTasks: backgroundTasks) }
+                if ownsVerticalBar { SessionSideItems(session: session, isRoot: isRoot, renaming: $renaming, deleting: $deleting, backgroundTasks: backgroundTasks) }
             }
     }
 }

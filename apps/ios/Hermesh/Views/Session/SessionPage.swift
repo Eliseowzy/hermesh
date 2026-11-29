@@ -135,6 +135,7 @@ struct SessionPage: View {
     @Environment(\.screenWidth) private var screenWidth
     /// The session shown; empty on a new one.
     let sessionID: String
+    let isRoot: Bool
     private let askedMachine: String
     private let askedProject: String
 
@@ -217,12 +218,14 @@ struct SessionPage: View {
 
     init(machineID: String, projectID: String) {
         sessionID = ""
+        isRoot = true
         askedMachine = machineID
         askedProject = projectID
     }
 
-    init(sessionID: String) {
+    init(sessionID: String, isRoot: Bool = true) {
         self.sessionID = sessionID
+        self.isRoot = isRoot
         askedMachine = ""
         askedProject = ""
     }
@@ -315,7 +318,7 @@ struct SessionPage: View {
             } else if isNew {
                 newSession.navigationTitle(String(localized: "New Session")).rootToolbar(sync: false)
             } else if let s = displaySession, s.isHerConversation {
-                HerConversationPage(sessionID: s.sessionID)
+                HerConversationPage(sessionID: s.sessionID, isRoot: isRoot)
             } else if let s = displaySession {
                 session(s)
                     .onChange(of: s.pendingQuestion?.questionID) { _, asked in if asked != nil { Haptic.asks.play() } }
@@ -326,7 +329,7 @@ struct SessionPage: View {
                         if cur.isFailed { Haptic.error.play() } else if !cur.progress.hasLastFailure { Haptic.success.play() }
                     }
             } else {
-                PageLoader(text: "Reading the session…", bare: true).sessionBar(nil, renaming: $renaming, deleting: $deleting)
+                PageLoader(text: "Reading the session…", bare: true).sessionBar(nil, isRoot: isRoot, renaming: $renaming, deleting: $deleting)
             }
         }
         .navigationBarTitleDisplayMode(.inline)
@@ -723,7 +726,7 @@ struct SessionPage: View {
         .safeAreaBar(edge: .bottom) {
             box.padding(.bottom, 4)
         }
-        .sessionBar(nil, renaming: $renaming, deleting: $deleting,
+        .sessionBar(nil, isRoot: isRoot, renaming: $renaming, deleting: $deleting,
                     starting: .init(title: firstLine(text),
                                     place: st.request.modelSelection.instanceID == herAgent ? "Her · \(machine?.machineName ?? "")" : "\(machine?.machineName ?? "")/\(projectID)"))
         .accessibilityIdentifier("session-starting")
@@ -955,7 +958,7 @@ struct SessionPage: View {
             }
         }
         .scrollDismissesKeyboard(.interactively)
-        .sessionBar(s, renaming: $renaming, deleting: $deleting,
+        .sessionBar(s, isRoot: isRoot, renaming: $renaming, deleting: $deleting,
                     backgroundTasks: allBgTasks.isEmpty ? nil : .init(runningCount: activeBgTasks.count, isOpen: showingBackgroundTasks) {
                         toggleBackgroundTasks(files: files)
                     })

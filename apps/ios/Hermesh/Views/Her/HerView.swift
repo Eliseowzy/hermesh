@@ -433,6 +433,7 @@ struct HerConversationPage: View {
     @Environment(\.barsOnTheSide) private var sideBars
     @Environment(\.menuCoversPage) private var menuCoversPage
     let sessionID: String
+    var isRoot = true
     @State private var team = false
     @State private var statusBar: CGFloat = 0
     @State private var barHeight: CGFloat = 0
@@ -533,7 +534,7 @@ struct HerConversationPage: View {
     @ToolbarContentBuilder
     private func sideBarItems(session: Session, machine: HerMachine, chat: HerChat, convID: String) -> some ToolbarContent {
         if sideBars && !menuCoversPage {
-            if model.path.isEmpty { MenuToolbarItem() }
+            if isRoot { MenuToolbarItem() }
             if chat.bot != nil && !convID.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) { HerProgressButton(marks: herProgressMarks(chat), inBar: true) }
             }
@@ -563,7 +564,7 @@ struct HerConversationPage: View {
             .safeAreaBar(edge: .top) {
                 HStack {
                     if !sideBars {
-                        if !model.path.isEmpty {
+                        if !isRoot {
                             Button { model.path.removeLast() } label: { BarIcon(systemImage: "chevron.backward") }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel("Back")
@@ -577,6 +578,9 @@ struct HerConversationPage: View {
                 .padding(.horizontal, 16).padding(.bottom, 4)
             }
             .toolbar(sideBars && !menuCoversPage ? .visible : .hidden, for: .navigationBar)
+            .toolbar {
+                if sideBars && !menuCoversPage, isRoot { MenuToolbarItem() }
+            }
     }
 
     private func header(session: Session, machine: HerMachine, chat: HerChat, convID: String) -> some View {
@@ -584,7 +588,7 @@ struct HerConversationPage: View {
         return ZStack(alignment: .top) {
             HStack(spacing: 8) {
                 if !sideBars {
-                    if !model.path.isEmpty {
+                    if !isRoot {
                         Button { model.path.removeLast() } label: { BarIcon(systemImage: "chevron.backward") }
                             .buttonStyle(.plain)
                             .accessibilityLabel("Back")

@@ -73,7 +73,7 @@ private struct PageView: View {
         case .grants: GrantsView()
         case .machines: EnvironmentsView()
         case .newSession(let machine, let project): SessionPage(machineID: machine, projectID: project).id("new/\(machine)/\(project)")
-        case .session(let id): SessionOrHerPage(sessionID: id).id(id)
+        case .session(let id): SessionOrHerPage(sessionID: id, isRoot: true).id(id)
         }
     }
 }
@@ -82,12 +82,13 @@ private struct PageView: View {
 struct SessionOrHerPage: View {
     @Environment(AppModel.self) private var model
     let sessionID: String
+    var isRoot = true
 
     var body: some View {
         if model.session(sessionID)?.isHerConversation == true {
-            HerConversationPage(sessionID: sessionID)
+            HerConversationPage(sessionID: sessionID, isRoot: isRoot)
         } else {
-            SessionPage(sessionID: sessionID)
+            SessionPage(sessionID: sessionID, isRoot: isRoot)
         }
     }
 }
@@ -97,7 +98,7 @@ struct SessionOrHerPage: View {
     case .machines: EnvironmentsView(isRoot: false)
     case .sessions: SessionsHubView(isRoot: false)
     case .grants: GrantsView(isRoot: false)
-    case .session(let id): SessionOrHerPage(sessionID: id).id(id)
+    case .session(let id): SessionOrHerPage(sessionID: id, isRoot: false).id(id)
     case .grant(let id): GrantView(id: id).syncSubtitle()
     case .machine(let id): EnvironmentView(id: id).syncSubtitle()
     case .machineAgent(let machine, let agent): MachineAgentView(machineID: machine, agent: agent).syncSubtitle()
@@ -138,6 +139,29 @@ struct SessionOrHerPage: View {
     }
 }
 
+private struct SideMenuRoot<Content: View>: View {
+    let model: AppModel
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        content
+            .environment(model)
+            .environment(\.containerVerticalBars, model.verticalBars)
+            .environment(\.physicalVerticalBars, model.physicalVerticalBars)
+    }
+}
+
+@MainActor private func windowHasPhysicalVerticalBar() -> Bool {
+    if #available(iOS 27.1, *) {
+        for scene in UIApplication.shared.connectedScenes {
+            guard let ws = scene as? UIWindowScene else { continue }
+            if ws.traitCollection.verticalBarEdge != .unspecified { return true }
+            if ws.windows.contains(where: { $0.traitCollection.verticalBarEdge != .unspecified }) { return true }
+        }
+    }
+    return false
+}
+
 /// The menu and the page in a UIKit container. The page moves as one view,
 /// navigation bar and all, on a spring timed to the system's push and pop.
 /// (A SwiftUI offset moved the navigation bar's frame, and the bar laid its
@@ -148,18 +172,24 @@ private struct SideMenu: UIViewControllerRepresentable {
     let panAnywhere: Bool
 
     func makeUIViewController(context: Context) -> DuoTabController {
-        DuoTabController(sideMenu: SideMenuController(
-            menu: UIHostingController(rootView: DrawerView().environment(model)),
-            rail: UIHostingController(rootView: RailView().environment(model)),
-            page: UIHostingController(rootView: PageView().environment(model)),
-            width: 322))
+        let physical = DuoTabController.testPhysicalVerticalBar || windowHasPhysicalVerticalBar()
+        let bars = DuoTabController.testDuoTabs || physical
+        if model.physicalVerticalBars != physical { model.physicalVerticalBars = physical }
+        if model.verticalBars != bars { model.verticalBars = bars }
+        let sideMenu = SideMenuController(
+            menu: UIHostingController(rootView: SideMenuRoot(model: model) { DrawerView() }),
+            rail: UIHostingController(rootView: SideMenuRoot(model: model) { RailView() }),
+            page: UIHostingController(rootView: SideMenuRoot(model: model) { PageView() }),
+            width: 322)
+        sideMenu.onLayout = { model.wide = $0; model.verticalBars = $1; model.physicalVerticalBars = $2 }
+        return DuoTabController(sideMenu: sideMenu)
     }
 
     func updateUIViewController(_ tbc: DuoTabController, context: Context) {
         let c = tbc.sideMenu
         c.panAnywhere = panAnywhere
         c.onChange = { open = $0 }
-        c.onLayout = { model.wide = $0; model.verticalBars = $1 }
+        c.onLayout = { model.wide = $0; model.verticalBars = $1; model.physicalVerticalBars = $2 }
         c.onRail = { model.menuRail = $0 }
         c.onWidth = { model.menuWidth = $0 }
         c.set(width: model.menuWidth)
@@ -204,6 +234,7 @@ private struct SideMenu: UIViewControllerRepresentable {
 /// stays locked while viewing any active or historical session so a single thumb tap returns to the session list.
 final class DuoTabController: UITabBarController, UITabBarControllerDelegate {
     static let testDuoTabs = ProcessInfo.processInfo.arguments.contains("-HermeshTestDuoTabs")
+    static let testPhysicalVerticalBar = ProcessInfo.processInfo.arguments.contains("-HermeshTestPhysicalVerticalBar")
 
     let sideMenu: SideMenuController
     var onPick: (String) -> Void = { _ in }
@@ -289,7 +320,7 @@ final class DuoTabController: UITabBarController, UITabBarControllerDelegate {
     }
 
     private var hasVerticalBar: Bool {
-        if Self.testDuoTabs { return true }
+        if Self.testDuoTabs || Self.testPhysicalVerticalBar { return true }
         if #available(iOS 27.1, *) { return traitCollection.verticalBarEdge != .unspecified }
         return false
     }
@@ -389,7 +420,7 @@ final class SideMenuController: UIViewController, UIGestureRecognizerDelegate {
     var panAnywhere = true
     var onChange: (Bool) -> Void = { _ in }
     /// Told how the wide screen is shared and whether the system stands its bars on the side, as they change.
-    var onLayout: (WideLayout?, Bool) -> Void = { _, _ in }
+    var onLayout: (WideLayout?, Bool, Bool) -> Void = { _, _, _ in }
     /// Told when the owner expands the menu beside the page or shrinks it to its rail, and the width they dragged it to.
     var onRail: (Bool) -> Void = { _ in }
     var onWidth: (Double) -> Void = { _ in }
@@ -413,6 +444,7 @@ final class SideMenuController: UIViewController, UIGestureRecognizerDelegate {
     private var railChosen = false
     private var layout: WideLayout?
     private var verticalBars = false
+    private var physicalVerticalBars = false
     /// The menu shows over the page, from the rail, where there is no room for it beside the page.
     private var peek = false
     /// The menu moves between expanded and its rail: it stays in view until it rests.
@@ -524,17 +556,41 @@ final class SideMenuController: UIViewController, UIGestureRecognizerDelegate {
         let pan = UIPanGestureRecognizer(target: self, action: #selector(pan(_:)))
         pan.delegate = self
         view.addGestureRecognizer(pan)
-        var traits: [UITrait] = [UITraitHorizontalSizeClass.self]
-        if #available(iOS 27.1, *) { traits += UITraitCollection.systemTraitsAffectingVerticalBarEdge }
-        registerForTraitChanges(traits) { (self: Self, _) in self.view.setNeedsLayout() }
+        registerForTraitChanges([UITraitHorizontalSizeClass.self]) { (self: Self, _) in self.view.setNeedsLayout() }
+        if #available(iOS 27.1, *) {
+            registerForTraitChanges(UITraitCollection.systemTraitsAffectingVerticalBarEdge) { (self: Self, _) in
+                self.syncVerticalBars()
+                self.view.setNeedsLayout()
+            }
+        }
         settle()
         apply(0)
+    }
+
+    override func viewIsAppearing(_ animated: Bool) {
+        super.viewIsAppearing(animated)
+        syncVerticalBars()
+    }
+
+    private var currentPhysicalVerticalBars: Bool {
+        if DuoTabController.testPhysicalVerticalBar { return true }
+        if #available(iOS 27.1, *) { return traitCollection.verticalBarEdge != .unspecified }
+        return false
+    }
+
+    private func syncVerticalBars() {
+        let physical = currentPhysicalVerticalBars
+        let bars = DuoTabController.testDuoTabs || physical
+        guard bars != verticalBars || physical != physicalVerticalBars else { return }
+        verticalBars = bars
+        physicalVerticalBars = physical
+        onLayout(layout, bars, physical)
     }
 
     /// The arrangement that fits the screen as it is.
     private var fitting: Arrangement {
         if traitCollection.horizontalSizeClass == .regular && view.bounds.width > view.bounds.height { return .beside }
-        if DuoTabController.testDuoTabs { return .cover }
+        if DuoTabController.testDuoTabs || DuoTabController.testPhysicalVerticalBar { return .cover }
         if #available(iOS 27.1, *), traitCollection.verticalBarEdge != .unspecified { return .cover }
         return .drawer
     }
@@ -592,12 +648,14 @@ final class SideMenuController: UIViewController, UIGestureRecognizerDelegate {
         } else {
             menu.view.isHidden = !isOpen && moving == nil
         }
-        let bars: Bool = if DuoTabController.testDuoTabs { true } else if #available(iOS 27.1, *) { traitCollection.verticalBarEdge != .unspecified } else { false }
-        if wide != layout || bars != verticalBars {
+        let physical = currentPhysicalVerticalBars
+        let bars = DuoTabController.testDuoTabs || physical
+        if wide != layout || bars != verticalBars || physical != physicalVerticalBars {
             layout = wide
             verticalBars = bars
+            physicalVerticalBars = physical
             // After the layout pass: this writes the app's state, which lays views out again.
-            DispatchQueue.main.async { [self] in onLayout(wide, bars) }
+            DispatchQueue.main.async { [self] in onLayout(wide, bars, physical) }
         }
         guard before != (arrangement, travel) else { return }
         // Another arrangement (the device opened or closed, or turned): at rest in it, the menu closed.
@@ -962,10 +1020,19 @@ struct MenuButton: View {
 }
 
 extension EnvironmentValues {
+    /// True when the hosting container (`SideMenuController`) stands system bars vertically on the side.
+    /// Propagated from above `NavigationStack` so pages underneath a pushed destination keep their vertical-bar
+    /// layout and toolbar items throughout interactive swipe-back gestures (where SwiftUI transiently clears
+    /// `toolbarVerticalEdge` on non-top stack entries until the pop completes).
+    @Entry var containerVerticalBars = false
+    /// True when `SideMenuController` has a physical vertical bar (`traitCollection.verticalBarEdge != .unspecified`),
+    /// distinct from `-HermeshTestDuoTabs` on slab simulators whose `UINavigationBar` still sits at the top.
+    @Entry var physicalVerticalBars = false
+
     /// Whether the system stands this view's bars on the side, not along the top (iPhone Duo closed, or open and
     /// on its side): what a view that draws its own top reads, to leave its buttons to the system's bar.
     var barsOnTheSide: Bool {
-        if DuoTabController.testDuoTabs { return true }
+        if containerVerticalBars { return true }
         if #available(iOS 27.1, *) { return toolbarVerticalEdge != nil }
         return false
     }

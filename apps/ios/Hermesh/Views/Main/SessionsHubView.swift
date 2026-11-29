@@ -12,18 +12,14 @@ struct SessionsHubView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var phase
     @Environment(\.barsOnTheSide) private var sideBars
+    @Environment(\.physicalVerticalBars) private var physicalVerticalBars
     @Environment(\.menuCoversPage) private var menuCoversPage
-    @Environment(\.self) private var env
     @AppStorage("sessionsHubMetadata") private var hubMetadata = true
     @State private var selectedMachineID: String?
     @State private var diagnosticsMachine: Machine?
     @State private var diagnosticsPresented = false
 
-    private var duoClosedPhysicalBar: Bool {
-        guard isRoot, !model.menuBeside else { return false }
-        if #available(iOS 27.1, *) { return env.toolbarVerticalEdge != nil }
-        return false
-    }
+    private var duoClosedPhysicalBar: Bool { isRoot && !model.menuBeside && physicalVerticalBars }
     private var showsNavBar: Bool { !menuCoversPage && (!isRoot || sideBars) }
     private var isTopmost: Bool {
         isRoot ? (model.root == .sessions && model.path.isEmpty) : (model.path.last == .sessions)

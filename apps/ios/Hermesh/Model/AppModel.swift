@@ -345,6 +345,8 @@ final class AppModel {
     var wide: WideLayout?
     /// Whether the system stands its bars on the side of the screen (iPhone Duo closed, or open and on its side).
     var verticalBars = false
+    /// Whether the root container has a physical system vertical bar (`traitCollection.verticalBarEdge != .unspecified`).
+    var physicalVerticalBars = false
     /// The menu stands beside the page, or its rail does: no menu button then.
     var menuBeside: Bool { wide != nil }
     /// The owner shrank the menu that stands beside the page to its rail, and how wide they dragged it; kept

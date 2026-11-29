@@ -131,6 +131,7 @@ test("Her's page: its tabs, and the pages its cards and rows open beside the con
   await herPage.getByTestId("her-environment").click();
   const env = page.getByTestId("her-environment-page");
   await expect(env).toContainText("运行在");
+  await expect(env.getByTestId("her-console")).toHaveText("管理当前配置");
   await expect(env.getByTestId("her-turn-off")).toBeVisible();
   await env.getByTestId("her-storage").click();
   const storage = page.getByTestId("her-storage-page");
@@ -168,6 +169,12 @@ test("Her's page: its tabs, and the pages its cards and rows open beside the con
     await expect(enModels).not.toContainText("Revoke Third-Party AI Sharing");
     await expect(enModels).not.toContainText("撤回第三方 AI 共享授权");
     await expect(enModels).not.toContainText("Review Third-Party AI Sharing");
+    await enModels.getByRole("button", { name: "Back" }).click();
+    await enHerPage.getByTestId("her-environment").click();
+    await expect(enPage.getByTestId("her-environment-page").getByTestId("her-console")).toHaveText("Manage Configuration");
+    await enPage.getByRole("button", { name: "More", exact: true }).click();
+    await expect(enPage.getByRole("menuitem", { name: "Manage Configuration", exact: true })).toBeVisible();
+    await enPage.keyboard.press("Escape");
   } finally {
     await en.app.close();
   }

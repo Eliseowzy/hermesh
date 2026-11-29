@@ -10272,22 +10272,22 @@
         }
       }
     },
+    "Manage Configuration": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理当前配置"
+          }
+        }
+      }
+    },
     "Manage Connectors": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "管理连接器"
-          }
-        }
-      }
-    },
-    "Manage “%@”…": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "管理「%@」…"
           }
         }
       }

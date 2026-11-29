@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Machine } from "@hermesh/proto/local";
-import { environments, envState, herChoices, herDataKept, lacksGrant, newServer, pickEnvironment, unreadCount } from "./environments.ts";
+import { environments, envState, herChoices, herDataKept, lacksGrant, newServer, otherUnreadCount, pickEnvironment, unreadCount } from "./environments.ts";
 
 type Her = NonNullable<Machine["her"]>;
 
@@ -44,7 +44,11 @@ test("the remembered environment is shown while it is one; else the first", () =
 });
 
 test("the sidebar's count is every environment's unread, as Watch brings it", () => {
-  assert.equal(unreadCount([machine("m1", "a", { her: { ...ready, unread: 2 } }), machine("m2", "b", { her: { ...ready, unread: 3 } }), machine("m3", "c", { her: { enabled: false, unread: 9 } })]), 5);
+  const list = [machine("m1", "a", { her: { ...ready, unread: 2 } }), machine("m2", "b", { her: { ...ready, unread: 3 } }), machine("m3", "c", { her: { enabled: false, unread: 9 } })];
+  assert.equal(unreadCount(list), 5);
+  assert.equal(otherUnreadCount(list, "m1"), 3);
+  assert.equal(otherUnreadCount(list, "m2"), 2);
+  assert.equal(otherUnreadCount(list, "m9"), 5);
 });
 
 test("an environment's state: offline with when it was seen, starting, failed, no model, ready; this Mac is never offline", () => {

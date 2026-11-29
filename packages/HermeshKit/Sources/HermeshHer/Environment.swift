@@ -178,6 +178,11 @@ public func herUnread(_ machines: [HerMachine]) -> Int {
     machines.reduce(0) { $0 + ($1.her.enabled ? Int($1.her.unread) : 0) }
 }
 
+/// Unread messages and approvals on other environments (for the ⋯ menu badge).
+public func herOtherUnread(_ machines: [HerMachine], excluding currentID: String) -> Int {
+    machines.reduce(0) { $0 + ($1.her.enabled && $1.machineID != currentID ? Int($1.her.unread) : 0) }
+}
+
 /// What an environment's Her is doing.
 public enum HerEnvState: Equatable, Sendable {
     /// Offline, with when it was last seen.

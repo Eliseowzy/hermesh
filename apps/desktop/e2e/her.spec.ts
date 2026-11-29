@@ -445,7 +445,7 @@ test("Her: the first run, a chat, a secure card, the console, a second environme
   // The console, from ⋯: a window of its own at this Mac's hermeshd, which is none of the app's pages.
   const opened = app.waitForEvent("window");
   await page.getByRole("button", { name: "更多", exact: true }).click();
-  await page.getByRole("menuitem", { name: /^管理「.+」…$/ }).click();
+  await page.getByRole("menuitem", { name: "管理当前配置", exact: true }).click();
   const consolePage = await opened;
   await consolePage.waitForLoadState("domcontentloaded");
   expect(consolePage.url()).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/her\//);
@@ -582,6 +582,32 @@ test("Her: the first run, a chat, a secure card, the console, a second environme
   await composer.click();
   expect(await composer.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("none");
   await snap(page, "her-two-environments");
+
+  // Another environment receiving a message while away marks ⋯ with a quiet dot and shows its unread count;
+  // switching back reads it and clears the dot. Drive window focus since the E2E runner keeps windows in the background.
+  await app.evaluate(() => {
+    const win = (globalThis as unknown as { hermeshTest: { mainWindow(): { isFocused: () => boolean; webContents: { send(ch: string, v: boolean): void } } } }).hermeshTest.mainWindow();
+    win.isFocused = () => true;
+    win.webContents.send("window-focus", true);
+  });
+  await (await environments(page)).filter({ hasNotText: "work-mac" }).click();
+  await readGreeting(30_000);
+  await expect(page.getByTestId("her-more-unread")).toHaveCount(0, { timeout: 30_000 });
+  await (await environments(page)).filter({ hasText: "work-mac" }).click();
+  await expect(log).toContainText("来自 work-mac", { timeout: 30_000 });
+  await expect(page.getByTestId("her-more-unread")).toHaveCount(0, { timeout: 30_000 });
+  await send("[[mock:routine:跨环境提醒|in 4s|say:跨环境未读测试]] hi");
+  await expect(approval).toContainText("跨环境提醒", { timeout: 60_000 });
+  await approval.getByRole("button", { name: /^允许/ }).click();
+  await expect(log.getByRole("button", { name: /已创建定时任务「跨环境提醒」/ })).toBeVisible({ timeout: 60_000 });
+  await (await environments(page)).filter({ hasNotText: "work-mac" }).click();
+  await readGreeting(30_000);
+  await expect(page.getByTestId("her-more-unread")).toBeVisible({ timeout: 60_000 });
+  const workMacUnread = (await environments(page)).filter({ hasText: "work-mac" });
+  await expect(workMacUnread.locator(".bbadge")).toHaveText(/^[1-9]\d*$/);
+  await workMacUnread.click();
+  await expect(log).toContainText("跨环境未读测试", { timeout: 30_000 });
+  await expect(page.getByTestId("her-more-unread")).toHaveCount(0, { timeout: 30_000 });
 
   // work-mac goes offline: what was read stays, and the bubble at the foot of the conversation says so, and what a message does meanwhile.
   process.kill(-fixture.otherMac, "SIGTERM");

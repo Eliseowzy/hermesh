@@ -595,7 +595,7 @@ private struct HerEnvironmentList: View {
                 .disabled(herAnswers(machine.her, "storage/usage") == false)
                 .accessibilityIdentifier("her-storage")
                 NavigationLink(value: Route.herConsole) {
-                    Text("Manage “\(machine.machineName)”…")
+                    Text("Manage Configuration")
                 }
                 .disabled(!herReachable(machine))
                 .accessibilityIdentifier("her-console")

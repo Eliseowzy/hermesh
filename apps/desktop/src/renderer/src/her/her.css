@@ -451,6 +451,7 @@ button.wb-h:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .her-menu .mi .two>span{font-size:11.5px;color:var(--l2)}
 /* An environment's unread messages and approvals, in its row. */
 .her-menu .mi .bbadge{flex:none;margin-left:auto;min-width:16px;height:16px;padding:0 5px;border-radius:var(--r-sm);background:var(--accent);color:#fff;font-size:10.5px;font-weight:600;line-height:16px;text-align:center;font-variant-numeric:tabular-nums}
+.her-menu .mi .mi-trail{margin-left:auto;width:13px;height:13px;color:var(--l3);flex:none}
 .her-menu .mmodels{display:contents}
 .her-menu .mlist{max-height:min(348px,55vh);overflow-y:auto;margin:0 -5px;padding:0 5px}
 .her-menu .mgh{position:sticky;top:0;z-index:1;display:flex;align-items:center;width:100%;padding:6px 9px 3px;background:var(--menu-solid);font-size:11.5px;color:var(--l3);white-space:nowrap}

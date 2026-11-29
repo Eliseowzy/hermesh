@@ -38,6 +38,8 @@ private struct HerPage: View {
     let machine: HerMachine
     /// The team panel shows.
     @State private var team = false
+    /// The add-environment sheet shows from ⋯.
+    @State private var addingEnvironment = false
     /// How tall the status bar is, where the conversation fades out.
     @State private var statusBar: CGFloat = 0
     /// How tall the bar under it is (the buttons, her mark and the tag), where the conversation fades out.
@@ -96,6 +98,11 @@ private struct HerPage: View {
                         herMoreMenuItems
                     } label: {
                         Image(systemName: "ellipsis")
+                            .overlay(alignment: .topTrailing) {
+                                if otherUnread {
+                                    Circle().fill(Color.accentColor).frame(width: 8, height: 8).offset(x: 5, y: -4).accessibilityHidden(true)
+                                }
+                            }
                     }
                     .accessibilityLabel("More")
                     .accessibilityIdentifier("her-more")
@@ -118,7 +125,10 @@ private struct HerPage: View {
         // Nothing is unread while the owner looks.
         .task(id: [chat.bot?.unread ?? 0, chat.envUp ? 1 : 0, phase == .active ? 1 : 0]) { if phase == .active { await chat.markRead() } }
         .herAISharingAlert(chat)
+        .sheet(isPresented: $addingEnvironment) { HerAddSheet().environment(model) }
     }
+
+    private var otherUnread: Bool { herOtherUnread(model.machines, excluding: machine.machineID) > 0 }
 
     private func header(_ chat: HerChat, state: HerEnvState) -> some View {
         ZStack(alignment: .top) {
@@ -132,6 +142,11 @@ private struct HerPage: View {
                         herMoreMenuItems
                     } label: {
                         BarIcon(systemImage: "ellipsis")
+                            .overlay(alignment: .topTrailing) {
+                                if otherUnread {
+                                    Circle().fill(Color.accentColor).frame(width: 8, height: 8).offset(x: -9, y: 11).accessibilityHidden(true)
+                                }
+                            }
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("More")
@@ -215,19 +230,30 @@ private struct HerPage: View {
                     Button {
                         model.her.machine = e.machineID
                     } label: {
-                        Label {
-                            Text(e.machineName)
-                        } icon: {
-                            if e.machineID == machine.machineID { Image(systemName: "checkmark") }
-                        }
+                        let reach = herReachable(e) ? String(localized: "Online") : String(localized: "Offline")
+                        let detail = e.her.unread > 0 ? String(localized: "\(reach) · \(e.her.unread) unread") : reach
+                        Text(e.machineName)
+                        Text(detail)
+                        if e.machineID == machine.machineID { Image(systemName: "checkmark") }
                     }
                 }
             }
         }
-        Button("Her’s Settings", systemImage: "gearshape") {
-            model.path.append(.herSettings)
+        Section {
+            Button("Manage Configuration", systemImage: "arrow.up.right.square") {
+                model.path.append(.herConsole)
+            }
+            .disabled(!herReachable(machine))
+            .accessibilityIdentifier("her-more-console")
+            Button("Add Environment…", systemImage: "plus") {
+                addingEnvironment = true
+            }
+            .accessibilityIdentifier("her-more-add-environment")
+            Button("Her’s Settings", systemImage: "gearshape") {
+                model.path.append(.herSettings)
+            }
+            .accessibilityIdentifier("her-more-settings")
         }
-        .accessibilityIdentifier("her-more-settings")
     }
 }
 

@@ -36,6 +36,10 @@ type Driver struct {
 func NewDriver(pathEnv string) *Driver { return &Driver{PathEnv: pathEnv} }
 
 func (d *Driver) Kind() string { return "codex" }
+
+// StartsEarly: app-server is told of a folder by thread/start (cwd), not by where it runs.
+func (d *Driver) StartsEarly(*sessionv1.ProviderInstanceConfig) bool { return true }
+
 func (d *Driver) Name() string { return "codex" }
 
 func (d *Driver) Capabilities(_ string) *sessionv1.ProviderCapabilities {
@@ -345,10 +349,12 @@ func (d *Driver) StartSession(ctx context.Context, spec runtime.StartSpec) (runt
 		}
 	}
 	env := runtime.BuildEnv(d.PathEnv, instEnv, spec.ExtraEnv)
+	spec.Timeline.Mark("resolve")
 	proc, err := runtime.StartProc(ctx, bin, args, spec.Workdir, env)
 	if err != nil {
 		return nil, err
 	}
+	spec.Timeline.Mark("spawn")
 	sessCtx, sessCancel := context.WithCancel(ctx)
 	s := &session{
 		proc:            proc,
@@ -376,6 +382,14 @@ func (d *Driver) StartSession(ctx context.Context, spec runtime.StartSpec) (runt
 		return nil, fmt.Errorf("codex initialize: %w", err)
 	}
 	_ = s.notify("initialized", nil)
+	spec.Timeline.Mark("initialize")
+	if spec.WorkdirReady != nil {
+		if err := spec.WorkdirReady(startCtx); err != nil {
+			proc.Stop(time.Second)
+			return nil, err
+		}
+		spec.Timeline.Mark("workspace_wait")
+	}
 
 	sandbox, approval := mapSandboxAndPolicy(spec.EffectiveMode, spec.InteractionMode)
 	params := map[string]any{
@@ -438,6 +452,11 @@ func (d *Driver) StartSession(ctx context.Context, spec runtime.StartSpec) (runt
 		return nil, errors.New("codex returned empty thread id")
 	}
 	s.codexThreadID = tr.Thread.ID
+	if spec.ResumeCursor != "" {
+		spec.Timeline.Mark("session_resume")
+	} else {
+		spec.Timeline.Mark("session_new")
+	}
 	if spec.Title != "" {
 		s.pipelineInitialTitle(spec.Title)
 	}
@@ -458,6 +477,7 @@ func (d *Driver) StartSession(ctx context.Context, spec runtime.StartSpec) (runt
 		s.syncResumedBackgroundTerminals(ctx)
 	}
 	s.proc.SnapshotBaseline()
+	spec.Timeline.Mark("proc_baseline")
 	return s, nil
 }
 
@@ -1215,6 +1235,7 @@ func (s *session) handleNotification(method string, params json.RawMessage) {
 		}
 
 	case "turn/started":
+		s.spec.Timeline.Event("turn_accepted")
 		var p struct {
 			Turn struct {
 				ID string `json:"id"`
@@ -1377,6 +1398,9 @@ func (s *session) handleNotification(method string, params json.RawMessage) {
 			return
 		}
 		done := method == "item/completed"
+		if p.Item.Type != "userMessage" {
+			s.spec.Timeline.Event("model_stream")
+		}
 		switch p.Item.Type {
 		case "reasoning":
 			// When the model thinks, even when it gives no summary of it.

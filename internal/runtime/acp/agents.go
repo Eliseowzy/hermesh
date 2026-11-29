@@ -45,6 +45,7 @@ func antigravityAgent(goos string) Agent {
 		Command:     "agy",
 		Args:        []string{"acp"},
 		DesktopApps: []string{"Antigravity.app"},
+		EarlyStart:  true,
 		fallback: &fallbackAgent{
 			command: standalone,
 			args:    standaloneArgs,

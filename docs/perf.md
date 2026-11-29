@@ -145,3 +145,104 @@ The p99 of 2.2s comes from the startup storm of starting 5000 sessions within th
 - **Other**:
   - the codex adapter decodes JSON in two passes, currently about 10% of hermeshd CPU; the gain is limited, so it is left alone for now;
   - if git mode needs to be even faster, the snapshot (`add -A` + `commit`) could be merged into one process, or `gitSem` could be tuned for git-heavy scenarios.
+
+## 6. Starting a new session: phase by phase (baseline, 2026-11-29)
+
+Sections 1–5 are about many sessions at once. This one is about one: what the owner waits for between Send and the agent's first output, and which part of it is Hermesh's.
+
+### Instrumentation
+
+Every run has a start timeline (`runtime.Timeline`): the kernel and the drivers mark each phase as it ends, from the `StartSession` call to the agent's first output. It is one log line per run, `run start timeline`, with `start=new|resume|warm`, and the histograms `hermesh_run_start_seconds{agent,start,phase}`.
+
+| Phase | What it is |
+|---|---|
+| `validate`, `commit` | `StartSession`: checks, then the session and its run written |
+| `dispatch`, `workspace` | The run's goroutine starts; the folder is set up (the worktree made). Beside an agent that starts early, `workspace` is a span |
+| `plan`, `resolve`, `start_slot` | The agent chosen, its program found, a start slot taken (ACP: 3 at once per agent) |
+| `spawn` | The agent's process created |
+| `initialize`, `authenticate` | The agent's handshake |
+| `workspace_wait` | An agent started early waits for its folder |
+| `session_new` / `session_resume` | Its own session: Codex `thread/start`, ACP `session/new` |
+| `set_options`, `set_mode`, `proc_baseline` | The model and mode set; its child processes noted |
+| `bind`, `baseline_wait`, `attach` | The agent written to the session; the wait for the baseline checkpoint (span `baseline_checkpoint`, taken beside the start) |
+| `turn_send` | The message handed to the agent |
+| `first_output` | Until its first text, thinking or tool |
+
+Moments an agent tells of on the way are kept too, counted from the call (`at.…`): Claude's `cli_ready` (its `initialize` answered, which the start does not wait for), `turn_accepted` (Claude's `system/init`, Codex's `turn/started`), `model_stream` (the model's first event).
+
+### Method
+
+`hermeshd bench-start` (hidden) runs a machine of its own in a temporary folder, with the agents installed here and their real sign-ins, and starts sessions one after another: each a new agent process and one short turn ("Reply with the single word: ok"). It prints the median, minimum and maximum of every phase.
+
+```bash
+go build -o /tmp/hermeshd ./cmd/hermeshd && /tmp/hermeshd bench-start --repo . --models codex=gpt-6-luna --runs 5
+```
+
+`--repo` is cloned, so the worktrees are of a repository this size (2 813 files); `--in-place` and `--titles` (an agent titling each session beside its start, as the apps do) are the other cases. Codex's model is named because the one in `~/.codex/config.toml` is refused for this account.
+
+### Baseline
+
+Same machine as above; codex-cli 0.171.0, Claude Code 2.1.330 (`claude-opus-5-5`), agy; 5 new sessions each, a worktree per session; medians, in ms.
+
+| | Codex | Claude | Antigravity |
+|---|---|---|---|
+| `StartSession` (`validate` + `commit`) | 16 | 15 | 15 |
+| Worktree (`workspace`) | 579 | 569 | 533 |
+| `spawn` | 3 | 3 | 1.5 |
+| `initialize` | 149 (54–267) | not waited for; ready 0.63 s after `spawn` | 66 |
+| `session_new` | 389 (208–833) | — | **2 148** (2 015–3 271) |
+| `baseline_wait` | 210 (0–612) | **642** | 0 |
+| `baseline_checkpoint`, beside the start | 659 | 648 | 436 |
+| `turn_send` | 8 (7–294) | 0 | 2 |
+| **The message is with the agent after** | **≈ 1.36 s** | **≈ 1.23 s** | **≈ 2.77 s** |
+| `first_output`, after that | 6 373 | 8 854 | 3 377 |
+| **Send to first output** | **8.1 s** | **10.1 s** | **6.6 s** |
+
+Everything else (`dispatch`, `plan`, `resolve`, `bind`, `attach`, `proc_baseline`, `set_*`) is under 2 ms. The hermeshd installed here logged, from 3 to 23 November, the driver's part alone (`spawn` to its session): Antigravity p50 4.8 s, p90 8.7 s (62 starts); Codex p50 0.36–1.5 s.
+
+### What the time is
+
+- **Most of it is the agent waiting for its model.** Claude's CLI is ready 0.63 s after `spawn` and has the message at once, and the API's first event comes 8.6 s later; with `haiku` it is 5.5 s, so it is not the model thinking. Codex takes 6.7 s from `turn/started` to the model's first item. None of this is Hermesh's; whether it is the network path from this Mac or the services themselves was not looked into.
+- **An agent's first session costs, a second in the same process does not.** Measured outside Hermesh: agy's first `session/new` 2.0–3.2 s, its second (another folder) 10 ms; waiting 5 s before the first does not make it faster. Codex's first `thread/start` 0.2–1.1 s, its second 10–20 ms. Hermesh starts one process per session, so every new session pays the first.
+- **The baseline checkpoint hashes the whole worktree it was just made from.** `git add -A` right after `git worktree add` re-reads every file (the index is as new as the files, so git trusts none of its stat data): 450 ms here, against 52 ms a second later. The tree it writes is `HEAD^{tree}`, which one `rev-parse` gives in 6 ms. Claude's turn waits for it (`baseline_wait`); Codex's does when `thread/start` is quick.
+- **The worktree is made before the agent is started**, 0.5 s of checkout here, though Codex's and ACP's handshakes need no folder (it is a parameter of `thread/start` and `session/new`).
+- **`internal/kernel/vcs` lost what section 3 gained** in `internal/machine/workspace.go`: it runs `/usr/bin/git` (the xcrun shim, 11.8 ms a call against 5.9 ms for git itself) from hermeshd instead of the spawn helpers, about 15 calls per start; `PrepareWorktree` holds a lock per repository (finding 1) and runs `git worktree prune` and `add`, which read every worktree (finding 9; the owner's repository has 99).
+
+### First round (the same day)
+
+Everything under "What the time is" but the agent kept ready:
+
+- **The baseline checkpoint of a worktree made just now is its commit's tree** (`vcs.CaptureNewWorktreeCheckpoint`): one `rev-parse`, and the same ref kept. A worktree that was there already, and a session in the folder itself, are hashed as before.
+- **`kernel/vcs` runs git itself, through the spawn helpers**, as `machine/workspace.go` does. `git worktree prune` runs only when an add failed. The lock per repository is a lock per worktree: a session's folder is asked for from several places at once (a test of the machine's found each clearing what the other was making), and different sessions' worktrees are made side by side, a try that lost one of git's own locks made again.
+- **`checkout.workers=2`** for `git worktree add`. Measured with git on this repository, medians of three, in seconds:
+
+  | Worktrees at once | 1 worker | 2 workers | 4 workers | One after another (the lock, before) |
+  |---|---|---|---|---|
+  | 1 | 0.58 | 0.43 | 0.45 | 0.58 |
+  | 4 | 1.00 | 1.00 | 1.16 | 3.05 |
+  | 8 | 2.94 | 2.25 | 4.52 | 6.05 |
+
+  Eight at once are not eight times as fast as one: APFS again (section 5).
+- **Codex and Antigravity start beside their worktree** (`runtime.EarlyStarter`): the kernel makes the worktree's folder, empty, and the agent's process starts in it and is greeted while git checks the files out into that same folder; the driver waits (`StartSpec.WorkdirReady`) before `thread/start` or `session/new`. Checked with both: a session started so answers with the codeword of the worktree's `AGENTS.md` and with the worktree as its folder. Other ACP agents start as before until each is checked (`acp.Agent.EarlyStart`): one that reads its folder as its process starts would find it empty. Claude takes its folder and its message as it starts, so it cannot.
+- Not done: writing a worktree's metadata directly, as `machine/workspace.go` does. `git worktree add` reads every worktree, 15 ms with none and 58 ms with 145 (`--no-checkout`), which is not worth a second layout of git's files here.
+
+The build before and the build after, one right after the other (5 new sessions each; the Mac was busy, load 17–29, so both are slower than the baseline above); medians, in ms:
+
+| | Codex | Claude | Antigravity |
+|---|---|---|---|
+| `validate` | 15 → 7 | 14 → 6 | 14 → 6 |
+| Worktree | 520 → 379 | 513 → 369 | 528 → 379 |
+| `baseline_checkpoint` | 648 → 20 | 635 → 20 | 654 → 20 |
+| `baseline_wait` | 0 → 0 | 631 → 17 | 0 → 0 |
+| `initialize`, now beside the worktree | 131 → 57 | — | 68 → 71 |
+| **Hermesh's own, to the message handed over** | **688 → 387 (−44%)** | **1 176 → 396 (−66%)** | **618 → 389 (−37%)** |
+| with the agent's `session_new` and `turn_send` | 1 392 → 1 179 | 1 176 → 396 | 3 380 → 2 553 |
+| `turn_accepted`, from the call | 1 394 → 1 181 | 1 857 → 1 022 | — |
+
+Against what was expected: the checkpoint and the worktree gave more (0.63 s and 0.15 s a session; four sessions' worktrees at once 3.05 s → 1.0 s). Starting beside the worktree gave less, 0.06–0.13 s and not 0.2–0.5 s: the handshake is short, and what is long, the agent's first session, needs the folder. What is left is the worktree's checkout (0.37 s) and the agent's own `session_new`; Send to first output did not move beyond its noise, as the model's wait is 4–9 s of it.
+
+### Next
+
+1. An agent process kept ready per agent (spawned, `initialize`d, its first session made in a spare folder), handed to the next new session: Antigravity −2.2 s, Codex −0.5 s. To settle first: a session's own environment (`TMPDIR`, `ExtraEnv`), a sign-in that changed meanwhile, what a spare costs idle.
+2. The other ACP agents checked for `EarlyStart`.
+3. A worktree made before it is asked for, for the 0.37 s of checkout (copying one with `cp -c -R` took as long as checking it out, 0.46 s).

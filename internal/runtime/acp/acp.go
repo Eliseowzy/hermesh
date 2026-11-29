@@ -5,6 +5,7 @@ package acp
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -40,7 +41,10 @@ type Agent struct {
 	Apps        []App
 	DesktopApps []string
 	Auth        []string
-	fallback    *fallbackAgent
+	// EarlyStart: checked to read nothing of its folder before session/new, so its process
+	// may start while the folder is still being set up (runtime.EarlyStarter).
+	EarlyStart bool
+	fallback   *fallbackAgent
 }
 
 type fallbackAgent struct {
@@ -437,6 +441,11 @@ func NewDriver(pathEnv string) *Driver {
 
 func (d *Driver) Kind() string { return "acp" }
 
+func (d *Driver) StartsEarly(cfg *sessionv1.ProviderInstanceConfig) bool {
+	a, _ := AgentByName(cmp.Or(cfg.GetAcpFlavor(), cfg.GetInstanceId()))
+	return a.EarlyStart
+}
+
 func (d *Driver) ProviderFor(flavor, binary string) *Provider {
 	if flavor == "" {
 		flavor = "gemini"
@@ -578,6 +587,7 @@ func (d *Driver) StartSession(ctx context.Context, spec runtime.StartSpec) (runt
 	}
 	env := runtime.BuildEnv(d.PathEnv, instEnv, spec.ExtraEnv)
 	prov, cmd := d.resolveLaunch(ctx, spec.Instance, env)
+	spec.Timeline.Mark("resolve")
 	return prov.startRuntimeSession(ctx, cmd, env, spec)
 }
 
@@ -611,12 +621,16 @@ func (p *Provider) startRuntimeSession(ctx context.Context, cmd launch, baseEnv 
 		if slotErr != nil {
 			return nil, slotErr
 		}
+		spec.Timeline.Mark("start_slot")
 		attemptCtx, cancel := context.WithTimeout(startCtx, p.drv.sessionStartTimeout())
 		sess, method, stderrTail, err := p.startRuntimeSessionAttempt(ctx, attemptCtx, cmd, baseEnv, spec)
 		cancel()
 		releaseSlot()
 		if err == nil {
 			return sess, nil
+		}
+		if method == "workspace" { // the folder's failure, not the agent's
+			return nil, err
 		}
 		if startCtx.Err() != nil {
 			return nil, startCtx.Err()
@@ -644,6 +658,7 @@ func (p *Provider) startRuntimeSessionAttempt(leaseCtx, attemptCtx context.Conte
 	if err != nil {
 		return nil, "start", "", err
 	}
+	spec.Timeline.Mark("spawn")
 	sessCtx, sessCancel := context.WithCancel(leaseCtx)
 	s := &session{
 		drv:           p.drv,
@@ -697,6 +712,7 @@ func (p *Provider) startRuntimeSessionAttempt(leaseCtx, attemptCtx context.Conte
 	if err != nil {
 		return abort("initialize", err)
 	}
+	spec.Timeline.Mark("initialize")
 	var caps struct {
 		AuthMethods []struct {
 			ID string `json:"id"`
@@ -728,6 +744,13 @@ func (p *Provider) startRuntimeSessionAttempt(leaseCtx, attemptCtx context.Conte
 		if _, authErr := s.call(attemptCtx, "authenticate", map[string]any{"methodId": authID}); authErr != nil {
 			return abort("authenticate", runtime.Fail(sessionv1.FailureKind_FAILURE_KIND_AUTH, authErr.Error()))
 		}
+		spec.Timeline.Mark("authenticate")
+	}
+	if spec.WorkdirReady != nil {
+		if err := spec.WorkdirReady(attemptCtx); err != nil {
+			return abort("workspace", err)
+		}
+		spec.Timeline.Mark("workspace_wait")
 	}
 
 	canResume := len(caps.AgentCapabilities.SessionCapabilities.Resume) > 0 &&
@@ -771,6 +794,7 @@ func (p *Provider) startRuntimeSessionAttempt(leaseCtx, attemptCtx context.Conte
 			return abort("session/resume", resumeErr)
 		}
 		s.sessionID = spec.ResumeCursor
+		spec.Timeline.Mark("session_resume")
 	} else {
 		callSessionNew := func() (json.RawMessage, string, error) {
 			res, nErr := s.call(attemptCtx, "session/new", params)
@@ -803,6 +827,7 @@ func (p *Provider) startRuntimeSessionAttempt(leaseCtx, attemptCtx context.Conte
 			return abort("session/new", newErr)
 		}
 		s.sessionID = sid
+		spec.Timeline.Mark("session_new")
 	}
 	opts := s.parseSessionConfigOptions(sessRes)
 	if p != nil && spec.ResumeCursor == "" {
@@ -813,6 +838,7 @@ func (p *Provider) startRuntimeSessionAttempt(leaseCtx, attemptCtx context.Conte
 			return abort("session/set_config_option", err)
 		}
 	}
+	spec.Timeline.Mark("set_options")
 	_, curOwn, _ := s.curOptions.list()
 	s.emit(runtime.Event{
 		Kind:         runtime.EventNativeSession,
@@ -822,7 +848,9 @@ func (p *Provider) startRuntimeSessionAttempt(leaseCtx, attemptCtx context.Conte
 		Effort:       curOwn.Effort,
 	})
 	_ = s.SetModes(attemptCtx, spec.EffectiveMode, spec.InteractionMode)
+	spec.Timeline.Mark("set_mode")
 	s.proc.SnapshotBaseline()
+	spec.Timeline.Mark("proc_baseline")
 	return s, "", "", nil
 }
 

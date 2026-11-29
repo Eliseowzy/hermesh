@@ -4,7 +4,6 @@
 package vcs
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -21,6 +20,7 @@ import (
 	"time"
 
 	sessionv1 "github.com/hermeshai/hermesh/gen/go/hermesh/session/v1"
+	rt "github.com/hermeshai/hermesh/internal/runtime"
 	"github.com/hermeshai/hermesh/internal/shellenv"
 )
 
@@ -28,12 +28,42 @@ type Manager struct {
 	worktreesRoot string
 	mu            sync.Mutex
 	repoLocks     map[string]*sync.Mutex
+	worktreeLocks map[string]*worktreeLock
+}
+
+type worktreeLock struct {
+	sync.Mutex
+	waiting int
 }
 
 func NewManager(worktreesRoot string) *Manager {
 	return &Manager{
 		worktreesRoot: worktreesRoot,
 		repoLocks:     map[string]*sync.Mutex{},
+		worktreeLocks: map[string]*worktreeLock{},
+	}
+}
+
+// lockWorktree lets one PrepareWorktree at a time work on a worktree: a session's folder is
+// asked for from several places at once, and each would clear what the other is making.
+// Worktrees of different sessions are made side by side, in one repository too.
+func (m *Manager) lockWorktree(path string) func() {
+	m.mu.Lock()
+	lk := m.worktreeLocks[path]
+	if lk == nil {
+		lk = &worktreeLock{}
+		m.worktreeLocks[path] = lk
+	}
+	lk.waiting++
+	m.mu.Unlock()
+	lk.Lock()
+	return func() {
+		lk.Unlock()
+		m.mu.Lock()
+		if lk.waiting--; lk.waiting == 0 {
+			delete(m.worktreeLocks, path)
+		}
+		m.mu.Unlock()
 	}
 }
 
@@ -97,18 +127,23 @@ func FetchBase(ctx context.Context, dir, base string) (string, error) {
 	return "origin/" + base, nil
 }
 
-// PrepareWorktree creates or restores an isolated git worktree for sessionID.
-func (m *Manager) PrepareWorktree(ctx context.Context, repoPath, sessionID, baseRef, branch string) (worktreePath, resolvedBranch string, err error) {
-	if !IsGitRepo(ctx, repoPath) {
-		return "", "", fmt.Errorf("project directory %q is not a git repository", repoPath)
-	}
-	unlock := m.lockRepo(repoPath)
-	defer unlock()
+// WorktreePath is where sessionID's worktree is, or will be.
+func (m *Manager) WorktreePath(sessionID string) string {
+	return filepath.Join(m.worktreesRoot, sessionID)
+}
 
-	if err := os.MkdirAll(m.worktreesRoot, 0o755); err != nil {
-		return "", "", err
+// PrepareWorktree creates or restores an isolated git worktree for sessionID. created: git
+// checked it out just now, so it holds its commit's files and nothing else. A folder that is
+// there and empty is used as it is (an agent's process may be starting in it).
+func (m *Manager) PrepareWorktree(ctx context.Context, repoPath, sessionID, baseRef, branch string) (worktreePath, resolvedBranch string, created bool, err error) {
+	if !IsGitRepo(ctx, repoPath) {
+		return "", "", false, fmt.Errorf("project directory %q is not a git repository", repoPath)
 	}
-	wtPath := filepath.Join(m.worktreesRoot, sessionID)
+	if err := os.MkdirAll(m.worktreesRoot, 0o755); err != nil {
+		return "", "", false, err
+	}
+	wtPath := m.WorktreePath(sessionID)
+	defer m.lockWorktree(wtPath)()
 	if branch == "" {
 		branch = "hermesh/" + sessionID
 	}
@@ -117,29 +152,68 @@ func (m *Manager) PrepareWorktree(ctx context.Context, repoPath, sessionID, base
 	}
 
 	if st, statErr := os.Stat(wtPath); statErr == nil && st.IsDir() && IsGitRepo(ctx, wtPath) {
-		return wtPath, branch, nil
+		return wtPath, branch, false, nil
+	}
+	if !emptyDir(wtPath) {
+		_ = os.RemoveAll(wtPath)
 	}
 
-	_, _ = runGit(ctx, repoPath, nil, "worktree", "prune")
-	_ = os.RemoveAll(wtPath)
-
-	branchExists := false
 	if _, bErr := runGit(ctx, repoPath, nil, "rev-parse", "--verify", "refs/heads/"+branch); bErr == nil {
-		branchExists = true
-	}
-	if branchExists {
-		if _, err := runGit(ctx, repoPath, nil, "worktree", "add", wtPath, branch); err != nil {
-			return "", "", fmt.Errorf("restore worktree on branch %s: %w", branch, err)
+		if err := addWorktree(ctx, repoPath, wtPath, branch, ""); err != nil {
+			return "", "", false, fmt.Errorf("restore worktree on branch %s: %w", branch, err)
 		}
-		return wtPath, branch, nil
+		return wtPath, branch, true, nil
 	}
 	if _, err := runGit(ctx, repoPath, nil, "rev-parse", "--verify", "--quiet", "--end-of-options", baseRef+"^{commit}"); err != nil {
-		return "", "", &BaseRefError{Ref: baseRef}
+		return "", "", false, &BaseRefError{Ref: baseRef}
 	}
-	if _, err := runGit(ctx, repoPath, nil, "worktree", "add", "-b", branch, wtPath, baseRef); err != nil {
-		return "", "", fmt.Errorf("create worktree from %s: %w", baseRef, err)
+	if err := addWorktree(ctx, repoPath, wtPath, branch, baseRef); err != nil {
+		return "", "", false, fmt.Errorf("create worktree from %s: %w", baseRef, err)
 	}
-	return wtPath, branch, nil
+	return wtPath, branch, true, nil
+}
+
+func emptyDir(path string) bool {
+	entries, err := os.ReadDir(path)
+	return err == nil && len(entries) == 0
+}
+
+// addWorktree runs git worktree add at wtPath: of a new branch off baseRef, or of the branch
+// there is when baseRef is "". Sessions that start together add worktrees to one repository
+// with no lock of ours, so a try that lost the race for one of git's lock files is made
+// again; and what a worktree deleted behind git's back left registered is pruned, once, when
+// a try fails otherwise. Files are checked out by two workers: a quarter faster for one
+// worktree, and no slower for eight made at once, as four are (docs/perf.md §6).
+func addWorktree(ctx context.Context, repoPath, wtPath, branch, baseRef string) error {
+	newBranch, pruned := baseRef != "", false
+	for attempt := 0; ; attempt++ {
+		args := []string{"-c", "checkout.workers=2", "worktree", "add", wtPath, branch}
+		if newBranch {
+			args = []string{"-c", "checkout.workers=2", "worktree", "add", "-b", branch, wtPath, baseRef}
+		}
+		_, err := runGit(ctx, repoPath, nil, args...)
+		if err == nil || ctx.Err() != nil {
+			return err
+		}
+		msg := err.Error()
+		switch {
+		case attempt < 4 && (strings.Contains(msg, ".lock") || strings.Contains(msg, "could not lock") || strings.Contains(msg, "failed to read .git/worktrees")):
+			time.Sleep(time.Duration(20*(attempt+1)) * time.Millisecond)
+		case !pruned:
+			pruned = true
+			_, _ = runGit(ctx, repoPath, nil, "worktree", "prune")
+		default:
+			return err
+		}
+		// The try that failed may have made the branch, and left files.
+		if newBranch {
+			_, bErr := runGit(ctx, repoPath, nil, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch)
+			newBranch = bErr != nil
+		}
+		if !emptyDir(wtPath) {
+			_ = os.RemoveAll(wtPath)
+		}
+	}
 }
 
 type BaseRefError struct {
@@ -289,16 +363,12 @@ func (m *Manager) FetchRef(ctx context.Context, repo, baseRef string) (local, re
 }
 
 // RemoveWorktree detaches and deletes a session's isolated worktree while leaving its branch intact.
-// Directory removal runs outside repoLocks so deleting a large worktree never stalls
-// concurrent git operations on the repository; repoLocks is only held for worktree prune.
 func (m *Manager) RemoveWorktree(ctx context.Context, repoPath, worktreePath string) error {
 	if worktreePath == "" {
 		return nil
 	}
 	rmErr := removeAllForce(worktreePath)
 	if repoPath != "" {
-		unlock := m.lockRepo(repoPath)
-		defer unlock()
 		_, _ = runGit(ctx, repoPath, nil, "worktree", "prune")
 	}
 	return rmErr
@@ -371,10 +441,7 @@ func (m *Manager) CaptureCheckpoint(ctx context.Context, workdir, checkpointID, 
 		return nil, err
 	}
 
-	refName := fmt.Sprintf("refs/hermesh/checkpoints/%s/%d", sanitizeRefSegment(sessionID), runOrdinal)
-	if commitOut, cErr := runGit(ctx, workdir, nil, "commit-tree", treeOID, "-m", "hermesh checkpoint"); cErr == nil {
-		_, _ = runGit(ctx, workdir, nil, "update-ref", refName, strings.TrimSpace(commitOut))
-	}
+	pinCheckpoint(ctx, workdir, sessionID, runOrdinal, treeOID)
 
 	compareBase := prevTreeOID
 	if compareBase == "" && headOID != "" {
@@ -396,6 +463,35 @@ func (m *Manager) CaptureCheckpoint(ctx context.Context, workdir, checkpointID, 
 		HeadOid:      headOID,
 		Files:        files,
 	}, nil
+}
+
+// CaptureNewWorktreeCheckpoint is the baseline checkpoint (ordinal 0) of a worktree git has
+// just checked out and nothing has written to yet (PrepareWorktree's created): its tree is
+// its commit's, so no file is read. CaptureCheckpoint would hash every one of them: right
+// after a checkout, git add trusts no file's stat data (450 ms against 6 ms for a worktree
+// of this repository).
+func (m *Manager) CaptureNewWorktreeCheckpoint(ctx context.Context, workdir, checkpointID, sessionID string) (*sessionv1.Checkpoint, error) {
+	out, err := runGit(ctx, workdir, nil, "rev-parse", "HEAD", "HEAD^{tree}")
+	oids := strings.Fields(out)
+	if err != nil || len(oids) != 2 {
+		return m.CaptureCheckpoint(ctx, workdir, checkpointID, sessionID, "", 0, "")
+	}
+	pinCheckpoint(ctx, workdir, sessionID, 0, oids[1])
+	return &sessionv1.Checkpoint{
+		CheckpointId: checkpointID,
+		SessionId:    sessionID,
+		GitTreeOid:   oids[1],
+		HeadOid:      oids[0],
+	}, nil
+}
+
+// pinCheckpoint keeps a checkpoint's tree from git's garbage collection, under
+// refs/hermesh/checkpoints/<sessionID>/<ordinal>.
+func pinCheckpoint(ctx context.Context, workdir, sessionID string, runOrdinal uint32, treeOID string) {
+	refName := fmt.Sprintf("refs/hermesh/checkpoints/%s/%d", sanitizeRefSegment(sessionID), runOrdinal)
+	if commitOut, cErr := runGit(ctx, workdir, nil, "commit-tree", treeOID, "-m", "hermesh checkpoint"); cErr == nil {
+		_, _ = runGit(ctx, workdir, nil, "update-ref", refName, strings.TrimSpace(commitOut))
+	}
 }
 
 // ResetWorktreeHeadIfUnpushed moves a dedicated worktree branch's HEAD (and index)
@@ -589,18 +685,26 @@ func runGitWithStdin(ctx context.Context, dir string, extraEnv []string, stdin s
 		"-c", "gc.auto=0",
 		"-c", "maintenance.auto=false",
 	}, args...)
-	cmd := exec.CommandContext(cctx, "git", fullArgs...)
-	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0")
-	cmd.Env = append(cmd.Env, extraEnv...)
-	if stdin != "" {
-		cmd.Stdin = strings.NewReader(stdin)
+	env := append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0")
+	env = append(env, extraEnv...)
+	stdout, stderr, err := rt.RunCommandInput(cctx, gitBin(), fullArgs, dir, env, stdin)
+	if err != nil {
+		return string(stdout), fmt.Errorf("git %s: %w (%s)", strings.Join(args, " "), err, strings.TrimSpace(string(stderr)))
 	}
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		return stdout.String(), fmt.Errorf("git %s: %w (%s)", strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
-	}
-	return stdout.String(), nil
+	return string(stdout), nil
 }
+
+// gitBin is the git binary itself: on macOS /usr/bin/git is an xcrun shim
+// that execs the real one, which doubles the cost of every git command
+// (11.8 ms against 5.9 ms here).
+var gitBin = sync.OnceValue(func() string {
+	out, err := exec.Command("git", "--exec-path").Output()
+	if err != nil {
+		return "git"
+	}
+	p := filepath.Join(strings.TrimSpace(string(out)), "git")
+	if st, err := os.Stat(p); err == nil && !st.IsDir() && st.Mode()&0o111 != 0 {
+		return p
+	}
+	return "git"
+})

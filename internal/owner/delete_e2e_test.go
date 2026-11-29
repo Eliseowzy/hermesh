@@ -136,7 +136,7 @@ func TestRemoteMobileDeleteSessionWithWorktreeCheckpointsAndBlobs(t *testing.T) 
 	defer cancel()
 
 	sid := "s_" + kernel.SessionPrefix(machID) + "_01jtestmobiledelete000001"
-	wtPath, branch, err := eng.VCS().PrepareWorktree(ctx, repo, sid, "main", "")
+	wtPath, branch, _, err := eng.VCS().PrepareWorktree(ctx, repo, sid, "main", "")
 	if err != nil {
 		t.Fatal(err)
 	}

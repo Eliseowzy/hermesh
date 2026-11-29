@@ -29,6 +29,7 @@ import (
 	"github.com/hermeshai/hermesh/internal/kernel/vcs"
 	"github.com/hermeshai/hermesh/internal/runtime"
 	"github.com/hermeshai/hermesh/pkg/identity"
+	"github.com/hermeshai/hermesh/pkg/metrics"
 )
 
 // ScratchProjectID is the workspace the kernel makes on every machine for
@@ -355,6 +356,7 @@ type Engine struct {
 	deliverers       map[string]func(context.Context, runtime.ToolGateResult) error // request_id -> synchronous provider delivery
 	runCancels       map[string]context.CancelFunc                                  // run_id -> cancel
 	runDoneChs       map[string]<-chan struct{}                                     // run_id -> runCtx.Done()
+	runTimelines     sync.Map                                                       // run_id -> *runtime.Timeline, from StartSession to the run
 	runInterruptedBy map[string]string                                              // run_id -> "interrupted by <actor>"
 	retryWakes       map[string]chan struct{}                                       // session_id -> early retry wakeup
 	pumps            map[string]*leasePump                                          // provider_session_id -> pump
@@ -1957,6 +1959,7 @@ func (e *Engine) StartSession(ctx context.Context, p *Principal, req *sessionv1.
 	if e.cfg.IsPaused != nil && e.cfg.IsPaused() {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("machine is paused"))
 	}
+	tl := runtime.NewTimeline(time.Now())
 	var cached sessionv1.StartSessionResponse
 	defer e.lockCommand(req.CommandId)()
 	if ok, err := e.st.GetReceipt(req.CommandId, "StartSession", &cached); err != nil {
@@ -2160,6 +2163,7 @@ func (e *Engine) StartSession(ctx context.Context, p *Principal, req *sessionv1.
 
 	var initRun *sessionv1.Run
 	var res *sessionv1.StartSessionResponse
+	tl.Mark("validate")
 	events, err := e.st.Mutate(func(tx *store.Tx) error {
 		if err := putSessionSynced(tx, sess); err != nil {
 			return err
@@ -2239,6 +2243,8 @@ func (e *Engine) StartSession(ctx context.Context, p *Principal, req *sessionv1.
 		e.spawnTitleGen(sessionID, titleSeq, titleGenModeInitial, nil)
 	}
 	if initRun != nil {
+		tl.Mark("commit")
+		e.runTimelines.Store(initRun.RunId, tl)
 		e.spawnRun(sessionID, initRun.RunId, false)
 	}
 	return res, nil
@@ -3024,13 +3030,13 @@ func (e *Engine) resolveWorkdirCtx(ctx context.Context, sess *sessionv1.Session)
 		needsRestore := os.IsNotExist(statErr) || !vcs.IsGitRepo(ctx, targetWTDir)
 
 		baseRef := sess.GetWorkspaceStrategy().GetBaseRef()
-		restored, branch, err := e.vcs.PrepareWorktree(ctx, ws.Path, sess.SessionId, baseRef, sess.GetWorkspaceStrategy().GetBranch())
+		restored, branch, _, err := e.vcs.PrepareWorktree(ctx, ws.Path, sess.SessionId, baseRef, sess.GetWorkspaceStrategy().GetBranch())
 		var baseErr *vcs.BaseRefError
 		if errors.As(err, &baseErr) && !sess.GetWorkspaceStrategy().GetFromRemote() {
 			fetchStart := time.Now()
 			if localRef, remote, fErr := e.vcs.FetchRef(ctx, ws.Path, baseRef); fErr == nil {
 				e.log.Info("fetched the base ref", "session", sess.SessionId, "ref", baseRef, "remote", remote, "took", time.Since(fetchStart).Round(time.Millisecond))
-				restored, branch, err = e.vcs.PrepareWorktree(ctx, ws.Path, sess.SessionId, localRef, sess.GetWorkspaceStrategy().GetBranch())
+				restored, branch, _, err = e.vcs.PrepareWorktree(ctx, ws.Path, sess.SessionId, localRef, sess.GetWorkspaceStrategy().GetBranch())
 			} else {
 				err = fErr
 			}
@@ -3071,8 +3077,9 @@ const workspaceErrorCode = "workspace_error"
 
 // workdirForRun is the folder a run works in. A session's first turn sets it up and says so
 // in the conversation (prepareWorkspace), as does the turn after one whose setup failed; a
-// later turn finds it (resolveWorkdir), a released worktree restored.
-func (e *Engine) workdirForRun(ctx context.Context, sess *sessionv1.Session, run *sessionv1.Run, runs []*sessionv1.Run) (string, error) {
+// later turn finds it (resolveWorkdir), a released worktree restored. newWorktree: it is a
+// worktree checked out just now.
+func (e *Engine) workdirForRun(ctx context.Context, sess *sessionv1.Session, run *sessionv1.Run, runs []*sessionv1.Run) (workdir string, newWorktree bool, err error) {
 	first := run.Ordinal == 1
 	for _, r := range runs {
 		if r.Ordinal+1 == run.Ordinal && r.ErrorCode == workspaceErrorCode {
@@ -3080,7 +3087,8 @@ func (e *Engine) workdirForRun(ctx context.Context, sess *sessionv1.Session, run
 		}
 	}
 	if !first {
-		return e.resolveWorkdir(sess)
+		workdir, err = e.resolveWorkdir(sess)
+		return workdir, false, err
 	}
 	return e.prepareWorkspace(ctx, sess, run.RunId)
 }
@@ -3090,15 +3098,15 @@ func (e *Engine) workdirForRun(ctx context.Context, sess *sessionv1.Session, run
 // the folder kept as it is. It is one WORKSPACE item of the run, running while a step takes,
 // then completed or failed; a run stopped meanwhile leaves it running, to be settled with
 // the run. A folder that is not a git repository is used as it is, with no item.
-func (e *Engine) prepareWorkspace(ctx context.Context, sess *sessionv1.Session, runID string) (string, error) {
+func (e *Engine) prepareWorkspace(ctx context.Context, sess *sessionv1.Session, runID string) (workdir string, newWorktree bool, err error) {
 	ws, err := e.st.Workspace(sess.ProjectId)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	strat := sess.GetWorkspaceStrategy()
 	worktree := strat.GetMode() == identityv1.Workspace_WORKSPACE_WORKTREE
 	if !worktree && !vcs.IsGitRepo(ctx, ws.Path) {
-		return ws.Path, nil
+		return ws.Path, false, nil
 	}
 	step := &sessionv1.WorkspaceStep{Mode: strat.GetMode(), Branch: strat.GetBranch(), BaseRef: strat.GetBaseRef(), Path: ws.Path}
 	item := &sessionv1.TurnItem{
@@ -3118,15 +3126,15 @@ func (e *Engine) prepareWorkspace(ctx context.Context, sess *sessionv1.Session, 
 		})
 		e.publish(evs, nil)
 	}
-	fail := func(err error) (string, error) {
+	fail := func(err error) (string, bool, error) {
 		if ctx.Err() != nil {
-			return "", ctx.Err()
+			return "", false, ctx.Err()
 		}
 		f := runtime.FailureOf(err, sessionv1.FailureKind_FAILURE_KIND_START_FAILED)
 		item.Failure = f.Proto()
 		item.Text = item.Failure.Message // redacted, as it goes to every device
 		put("failed")
-		return "", runtime.Fail(f.Kind, f.Message)
+		return "", false, runtime.Fail(f.Kind, f.Message)
 	}
 
 	if !worktree {
@@ -3135,7 +3143,7 @@ func (e *Engine) prepareWorkspace(ctx context.Context, sess *sessionv1.Session, 
 			step.Action = sessionv1.WorkspaceAction_WORKSPACE_ACTION_KEEP
 			step.Branch = cur
 			put("completed")
-			return ws.Path, nil
+			return ws.Path, false, nil
 		}
 		step.Action = sessionv1.WorkspaceAction_WORKSPACE_ACTION_SWITCH
 		step.PreviousBranch = cur
@@ -3147,7 +3155,7 @@ func (e *Engine) prepareWorkspace(ctx context.Context, sess *sessionv1.Session, 
 			return fail(err)
 		}
 		put("completed")
-		return ws.Path, nil
+		return ws.Path, false, nil
 	}
 
 	base := strat.GetBaseRef()
@@ -3163,13 +3171,13 @@ func (e *Engine) prepareWorkspace(ctx context.Context, sess *sessionv1.Session, 
 	}
 	step.Action = sessionv1.WorkspaceAction_WORKSPACE_ACTION_CREATE
 	put("running")
-	wtPath, branch, err := e.vcs.PrepareWorktree(ctx, ws.Path, sess.SessionId, base, strat.GetBranch())
+	wtPath, branch, created, err := e.vcs.PrepareWorktree(ctx, ws.Path, sess.SessionId, base, strat.GetBranch())
 	var baseErr *vcs.BaseRefError
 	if errors.As(err, &baseErr) && !strat.GetFromRemote() {
 		fetchStart := time.Now()
 		if localRef, remote, fErr := e.vcs.FetchRef(ctx, ws.Path, base); fErr == nil {
 			e.log.Info("fetched the base ref", "session", sess.SessionId, "ref", base, "remote", remote, "took", time.Since(fetchStart).Round(time.Millisecond))
-			wtPath, branch, err = e.vcs.PrepareWorktree(ctx, ws.Path, sess.SessionId, localRef, strat.GetBranch())
+			wtPath, branch, created, err = e.vcs.PrepareWorktree(ctx, ws.Path, sess.SessionId, localRef, strat.GetBranch())
 		} else {
 			err = fErr
 		}
@@ -3196,7 +3204,7 @@ func (e *Engine) prepareWorkspace(ctx context.Context, sess *sessionv1.Session, 
 		return putSessionSynced(tx, sNow)
 	})
 	put("completed")
-	return wtPath, nil
+	return wtPath, created, nil
 }
 
 func (e *Engine) loadTurnAttachments(refs []*sessionv1.AttachmentRef) []runtime.TurnAttachment {
@@ -3265,6 +3273,13 @@ func (e *Engine) buildStartSpec(runCtx context.Context, sess *sessionv1.Session,
 }
 
 func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, freshContext bool) {
+	tl := runtime.NewTimeline(time.Now())
+	if v, ok := e.runTimelines.LoadAndDelete(runID); ok {
+		tl = v.(*runtime.Timeline)
+	}
+	var agent string
+	startKind := "warm"
+	defer func() { e.logStartTimeline(tl, sessionID, runID, agent, startKind, false) }()
 	if runCtx.Err() != nil {
 		e.finishRunInterrupted(sessionID, runID, "interrupted", nil, nil)
 		return
@@ -3286,15 +3301,52 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 		return
 	}
 
-	workdir, err := e.workdirForRun(runCtx, sess, curRun, runs)
-	if err != nil {
+	tl.Mark("dispatch")
+	// The folder is set up before the agent is started. Or beside it: a new session's worktree,
+	// when its agent can be started in the folder while it is still empty (startsEarly).
+	// wsDone: the folder is set up, or could not be (wsErr).
+	var (
+		workdir     string
+		newWorktree bool // checked out just now
+		wsErr       error
+		wsReplaced  bool // git made the folder anew: an agent started in the old one is in none
+		wsDone      = make(chan struct{})
+	)
+	early := e.startsEarly(sess, curRun)
+	if early {
+		workdir = e.vcs.WorktreePath(sessionID)
+		before, _ := os.Stat(workdir)
+		go func() {
+			defer close(wsDone)
+			at := time.Now()
+			_, newWorktree, wsErr = e.prepareWorkspace(runCtx, sess, runID)
+			if after, err := os.Stat(workdir); wsErr == nil && (err != nil || !os.SameFile(before, after)) {
+				wsReplaced = true
+			}
+			tl.Span("workspace", time.Since(at))
+		}()
+		defer func() { <-wsDone }()
+	} else {
+		workdir, newWorktree, wsErr = e.workdirForRun(runCtx, sess, curRun, runs)
+		close(wsDone)
+		tl.Mark("workspace")
+	}
+	// workspaceFailed waits for the folder, and ends the run when it could not be set up.
+	workspaceFailed := func() bool {
+		<-wsDone
+		if wsErr == nil {
+			return false
+		}
 		if runCtx.Err() != nil {
 			if e.bgCtx.Err() == nil {
 				e.finishRunInterrupted(sessionID, runID, "interrupted", nil, nil)
 			}
-			return
+			return true
 		}
-		e.finishRunFailed(sessionID, runID, workspaceErrorCode, err.Error(), runtime.FailureOf(err, sessionv1.FailureKind_FAILURE_KIND_START_FAILED))
+		e.finishRunFailed(sessionID, runID, workspaceErrorCode, wsErr.Error(), runtime.FailureOf(wsErr, sessionv1.FailureKind_FAILURE_KIND_START_FAILED))
+		return true
+	}
+	if !early && workspaceFailed() {
 		return
 	}
 
@@ -3306,10 +3358,21 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 	if len(existingCkpts) == 0 {
 		go func() {
 			defer close(baseline)
-			if baseCp, cpErr := e.vcs.CaptureCheckpoint(runCtx, workdir, newID("ckpt"), sessionID, "", 0, ""); cpErr == nil && baseCp != nil {
+			if <-wsDone; wsErr != nil {
+				return
+			}
+			ckptAt := time.Now()
+			capture := func() (*sessionv1.Checkpoint, error) {
+				if newWorktree { // nothing has written to it yet: no file needs reading
+					return e.vcs.CaptureNewWorktreeCheckpoint(runCtx, workdir, newID("ckpt"), sessionID)
+				}
+				return e.vcs.CaptureCheckpoint(runCtx, workdir, newID("ckpt"), sessionID, "", 0, "")
+			}
+			if baseCp, cpErr := capture(); cpErr == nil && baseCp != nil {
 				prevTreeOID = baseCp.GitTreeOid
 				_, _ = e.st.Mutate(func(tx *store.Tx) error { return tx.PutCheckpoint(baseCp) })
 			}
+			tl.Span("baseline_checkpoint", time.Since(ckptAt))
 		}()
 		defer func() { <-baseline }() // a run that ends early still waits for it, so nothing outlives the run
 	} else {
@@ -3335,6 +3398,7 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 		})
 		return
 	}
+	agent = instCfg.InstanceId
 	caps := drv.Capabilities(instCfg.AcpFlavor)
 	defer e.clearRetryWake(sessionID)
 
@@ -3479,8 +3543,43 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 				}
 			}
 
+			startKind = "new"
+			if resumeCursor != "" {
+				startKind = "resume"
+			}
+			tl.Mark("plan")
 			startAt := time.Now()
-			drvSess, startErr := drv.StartSession(e.bgCtx, e.buildStartSpec(runCtx, sess, workdir, instCfg, curRun, resumeCursor, resumeAtItemID, forkOnResume))
+			spec := e.buildStartSpec(runCtx, sess, workdir, instCfg, curRun, resumeCursor, resumeAtItemID, forkOnResume)
+			spec.Timeline = tl
+			if early {
+				spec.WorkdirReady = func(ctx context.Context) error {
+					select {
+					case <-wsDone:
+						if wsErr == nil && wsReplaced {
+							return errors.New("the session's folder was made anew")
+						}
+						return wsErr
+					case <-ctx.Done():
+						return ctx.Err()
+					}
+				}
+			}
+			drvSess, startErr := drv.StartSession(e.bgCtx, spec)
+			if early {
+				early = false // a start tried again finds the folder set up
+				failed := workspaceFailed()
+				if (failed || wsReplaced) && drvSess != nil {
+					_ = drvSess.ForceStop()
+				}
+				if failed {
+					return
+				}
+				if wsReplaced {
+					spec.WorkdirReady = nil
+					startAt = time.Now()
+					drvSess, startErr = drv.StartSession(e.bgCtx, spec)
+				}
+			}
 			if startErr != nil && resumeCursor != "" && runCtx.Err() == nil && e.bgCtx.Err() == nil {
 				startFail := runtime.FailureOf(startErr, sessionv1.FailureKind_FAILURE_KIND_START_FAILED)
 				if !isPreservedResumeFailureKind(startFail.Kind) {
@@ -3507,8 +3606,11 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 						Driver:            instCfg.Driver,
 						ProcessAlive:      true,
 					}
+					startKind = "new"
 					startAt = time.Now()
-					drvSess, startErr = drv.StartSession(e.bgCtx, e.buildStartSpec(runCtx, sess, workdir, instCfg, curRun, "", "", false))
+					spec = e.buildStartSpec(runCtx, sess, workdir, instCfg, curRun, "", "", false)
+					spec.Timeline = tl
+					drvSess, startErr = drv.StartSession(e.bgCtx, spec)
 				}
 			}
 			if startErr != nil {
@@ -3554,6 +3656,7 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 				return putSessionSynced(tx, sNow)
 			})
 			e.publish(events, nil)
+			tl.Mark("bind")
 
 			if handoffPrefix != "" || (currentPS != nil && currentPS.ProviderSessionId != activePS.ProviderSessionId) {
 				var fromSel *sessionv1.ModelSelection
@@ -3588,13 +3691,16 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 		}
 
 		<-baseline
+		tl.Mark("baseline_wait")
 		pump := e.ensureLeasePump(activeLease, workdir)
 		turn := pump.attachTurn(runID, curRun.Ordinal, workdir, prevTreeOID, reusedWarmLease)
 		pump.mu.Lock()
 		turn.canAutoRetry = true
 		turn.retryCount = retryCount
 		turn.attemptStartedAt = time.Now()
+		turn.startKind = startKind
 		pump.mu.Unlock()
+		turn.timeline.Store(tl)
 		activeLease.SetInTurn(true)
 
 		var postRewindNotice string
@@ -3612,6 +3718,7 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 			rNow.HandoffSummary = handoffPrefix
 			return tx.PutRun(rNow)
 		})
+		tl.Mark("attach")
 
 		promptToSend := runPrompt
 		if retryPromptOverride != "" && plan.Action == TransitionSpawnAndResume && resumeCursor != "" {
@@ -3669,6 +3776,7 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 			e.finishRunFailed(sessionID, runID, "turn_start_failed", err.Error(), f)
 			return
 		}
+		tl.Mark("turn_send")
 		e.drainPendingSteerRuns(runCtx, sessionID, runID, activeLease)
 
 		select {
@@ -3703,6 +3811,56 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 			return
 		}
 	}
+}
+
+// startsEarly: the run is a new session's first, in a worktree still to be made, by an agent
+// whose process can be started before its folder is set up (runtime.EarlyStarter). The
+// worktree's folder is made here, empty: only then is it known to be the session's own.
+func (e *Engine) startsEarly(sess *sessionv1.Session, run *sessionv1.Run) bool {
+	if run.Ordinal != 1 || sess.ActiveProviderSessionId != "" || sess.GetWorkspaceStrategy().GetMode() != identityv1.Workspace_WORKSPACE_WORKTREE {
+		return false
+	}
+	if _, isShell := ParseShellShortcut(run.GetAuthor(), run.Prompt); isShell {
+		return false
+	}
+	instCfg, drv, err := e.resolveInstanceConfig(nil, sess.ProjectId, run.ModelSelection.GetInstanceId())
+	if err != nil {
+		return false
+	}
+	if es, ok := drv.(runtime.EarlyStarter); !ok || !es.StartsEarly(instCfg) {
+		return false
+	}
+	if err := os.MkdirAll(e.vcs.WorktreesRoot(), 0o755); err != nil {
+		return false
+	}
+	return os.Mkdir(e.vcs.WorktreePath(sess.SessionId), 0o755) == nil
+}
+
+// logStartTimeline says, once, how long each phase of starting a run took: in the log, and in
+// hermesh_run_start_seconds. output: the agent's first output came (the total is to it).
+func (e *Engine) logStartTimeline(tl *runtime.Timeline, sessionID, runID, agent, kind string, output bool) {
+	phases, spans, events, total, ok := tl.Finish()
+	if !ok || agent == "" {
+		return
+	}
+	observe := func(phase string, took time.Duration) {
+		metrics.Default.Histogram(`hermesh_run_start_seconds{agent="` + agent + `",start="` + kind + `",phase="` + phase + `"}`).Observe(took)
+	}
+	group := func(ps []runtime.TimelinePhase, observed bool) []any {
+		var attrs []any
+		for _, p := range ps {
+			if observed {
+				observe(p.Name, p.Took)
+			}
+			attrs = append(attrs, slog.Duration(p.Name, p.Took.Round(100*time.Microsecond)))
+		}
+		return attrs
+	}
+	if output {
+		observe("total", total)
+	}
+	e.log.Info("run start timeline", "session", sessionID, "run", runID, "agent", agent, "start", kind, "output", output,
+		"total", total.Round(time.Millisecond), slog.Group("phases", group(phases, true)...), slog.Group("spans", group(spans, true)...), slog.Group("at", group(events, false)...))
 }
 
 // drainPendingSteerRuns injects any same-selection steering prompts that arrived while the
@@ -4023,6 +4181,8 @@ type activeTurnHandle struct {
 	canAutoRetry     bool
 	retryCount       int
 	attemptStartedAt time.Time
+	startKind        string                           // how the run's agent was started: new, resume, warm
+	timeline         atomic.Pointer[runtime.Timeline] // until the turn's first output
 	hadActivity      atomic.Bool
 	retryFreshLease  atomic.Bool
 	retryAuto        atomic.Bool
@@ -5075,6 +5235,10 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 		default:
 			if cur := pump.getActive(); cur != nil {
 				cur.hadActivity.Store(true)
+				if tl := cur.timeline.Swap(nil); tl != nil {
+					tl.Mark("first_output")
+					e.logStartTimeline(tl, sessionID, cur.runID, pump.lease.InstanceID, cur.startKind, true)
+				}
 			}
 		}
 
@@ -9134,7 +9298,7 @@ func (e *Engine) ForkSession(ctx context.Context, p *Principal, req *sessionv1.F
 		if baseRef == "" {
 			baseRef = ws.DefaultBaseRef
 		}
-		wtPath, branch, wtErr := e.vcs.PrepareWorktree(ctx, ws.Path, newSessionID, baseRef, wsStrategy.Branch)
+		wtPath, branch, _, wtErr := e.vcs.PrepareWorktree(ctx, ws.Path, newSessionID, baseRef, wsStrategy.Branch)
 		if wtErr != nil {
 			return nil, connect.NewError(connect.CodeFailedPrecondition, wtErr)
 		}

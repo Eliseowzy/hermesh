@@ -205,6 +205,20 @@ type StartSpec struct {
 	// Limits is told what the agent says of its account's rate limits, when
 	// it does (limits.go).
 	Limits func(Limits)
+	// Timeline, when non-nil, is told each phase of the start as it ends.
+	Timeline *Timeline
+	// WorkdirReady, when non-nil: Workdir is there but empty, still being set up (a new
+	// session's worktree). An EarlyStarter starts the agent's process in it and greets it
+	// meanwhile, and calls WorkdirReady before it tells the agent of the folder; an error
+	// from it ends the start.
+	WorkdirReady func(ctx context.Context) error
+}
+
+// EarlyStarter is a Driver that takes StartSpec.WorkdirReady for the agents StartsEarly
+// names: those that learn of the session's folder only when their session is made, and read
+// nothing of it as their process starts.
+type EarlyStarter interface {
+	StartsEarly(cfg *sessionv1.ProviderInstanceConfig) bool
 }
 
 type TurnAttachment struct {

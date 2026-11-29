@@ -406,10 +406,12 @@ func (d *Driver) StartSession(ctx context.Context, spec runtime.StartSpec) (runt
 		instEnv = spec.Instance.Env
 	}
 	env := runtime.BuildEnv(d.PathEnv, instEnv, spec.ExtraEnv)
+	spec.Timeline.Mark("resolve")
 	proc, err := runtime.StartProc(ctx, bin, BuildArgs(spec), spec.Workdir, env)
 	if err != nil {
 		return nil, err
 	}
+	spec.Timeline.Mark("spawn")
 	sessCtx, sessCancel := context.WithCancel(ctx)
 	s := &session{
 		proc:            proc,
@@ -960,6 +962,7 @@ func (s *session) readLoop() {
 		case "system":
 			switch l.Subtype {
 			case "init":
+				s.spec.Timeline.Event("turn_accepted")
 				s.proc.SnapshotBaseline()
 				if l.SessionID != "" {
 					s.emit(runtime.Event{
@@ -1003,6 +1006,7 @@ func (s *session) readLoop() {
 			}
 
 		case "stream_event":
+			s.spec.Timeline.Event("model_stream")
 			if l.ParentToolID != "" {
 				return
 			}
@@ -1333,6 +1337,10 @@ func (s *session) readLoop() {
 		case "control_response":
 			var rep controlReply
 			if len(l.Response) > 0 && json.Unmarshal(l.Response, &rep) == nil && rep.RequestID != "" {
+				if rep.RequestID == "hermesh-init" {
+					// StartSession does not wait for this answer: the turn is sent while the CLI starts.
+					s.spec.Timeline.Event("cli_ready")
+				}
 				s.mu.Lock()
 				ch := s.pendingControl[rep.RequestID]
 				s.mu.Unlock()

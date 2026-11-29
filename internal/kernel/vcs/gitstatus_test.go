@@ -32,7 +32,7 @@ func TestInspectGitStatusStates(t *testing.T) {
 	initialHead := runGitTest(t, repo, "rev-parse", "HEAD")
 
 	mgr := NewManager(filepath.Join(t.TempDir(), "worktrees"))
-	wtPath, branch, err := mgr.PrepareWorktree(ctx, repo, "s_01", "main", "")
+	wtPath, branch, _, err := mgr.PrepareWorktree(ctx, repo, "s_01", "main", "")
 	if err != nil {
 		t.Fatalf("PrepareWorktree: %v", err)
 	}
@@ -164,7 +164,7 @@ func TestInspectGitStatusCherryPickMerged(t *testing.T) {
 	initialHead := runGitTest(t, repo, "rev-parse", "HEAD")
 
 	mgr := NewManager(filepath.Join(t.TempDir(), "worktrees"))
-	wtPath, branch, err := mgr.PrepareWorktree(ctx, repo, "s_cp", "main", "")
+	wtPath, branch, _, err := mgr.PrepareWorktree(ctx, repo, "s_cp", "main", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -269,7 +269,7 @@ func TestInspectGitStatusSquashMergeBaselineDirtyAndRemoteSync(t *testing.T) {
 	runGitTest(t, repo, "checkout", "main")
 
 	// 2. Multi-commit worktree branch squash-merged on remote (GitHub-style) + SyncRemoteTargetBranch:
-	wtPath, wtBranch, err := mgr.PrepareWorktree(ctx, repo, "s_squash", "main", "")
+	wtPath, wtBranch, _, err := mgr.PrepareWorktree(ctx, repo, "s_squash", "main", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -286,7 +286,7 @@ func TestInspectGitStatusSquashMergeBaselineDirtyAndRemoteSync(t *testing.T) {
 	runGitTest(t, wtPath, "push", "origin", wtBranch)
 
 	// No-op branch (reverted back to initial tree) must NOT falsely report MERGED via merge-tree:
-	wtNoop, noopBranch, err := mgr.PrepareWorktree(ctx, repo, "s_noop", "main", "")
+	wtNoop, noopBranch, _, err := mgr.PrepareWorktree(ctx, repo, "s_noop", "main", "")
 	if err != nil {
 		t.Fatal(err)
 	}

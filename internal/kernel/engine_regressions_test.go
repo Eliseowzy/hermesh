@@ -1723,7 +1723,7 @@ func TestDeleteSessionDecouplesSlowCleanupAndDoesNotTimeout(t *testing.T) {
 	}
 
 	sid := "s_test_slow_delete"
-	wtPath, branch, err := eng.VCS().PrepareWorktree(ctx, repo, sid, "main", "")
+	wtPath, branch, _, err := eng.VCS().PrepareWorktree(ctx, repo, sid, "main", "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -40,11 +40,11 @@ func TestWorktreeLifecycleAndStaleRecovery(t *testing.T) {
 	mgr := NewManager(filepath.Join(t.TempDir(), "worktrees"))
 
 	// Missing base ref returns clear error.
-	if _, _, err := mgr.PrepareWorktree(ctx, repo, "th_bad", "nonexistent-branch", ""); err == nil {
+	if _, _, _, err := mgr.PrepareWorktree(ctx, repo, "th_bad", "nonexistent-branch", ""); err == nil {
 		t.Fatalf("expected error for missing base ref")
 	}
 
-	wtPath, branch, err := mgr.PrepareWorktree(ctx, repo, "th_01", "main", "")
+	wtPath, branch, _, err := mgr.PrepareWorktree(ctx, repo, "th_01", "main", "")
 	if err != nil {
 		t.Fatalf("PrepareWorktree: %v", err)
 	}
@@ -59,7 +59,7 @@ func TestWorktreeLifecycleAndStaleRecovery(t *testing.T) {
 	if err := os.RemoveAll(wtPath); err != nil {
 		t.Fatal(err)
 	}
-	wtPath2, branch2, err := mgr.PrepareWorktree(ctx, repo, "th_01", "main", branch)
+	wtPath2, branch2, _, err := mgr.PrepareWorktree(ctx, repo, "th_01", "main", branch)
 	if err != nil {
 		t.Fatalf("PrepareWorktree recovery: %v", err)
 	}
@@ -184,7 +184,7 @@ func TestRemoveWorktreeReadOnlyAndBatchRemoveCheckpoints(t *testing.T) {
 	repo := initTestRepo(t)
 	mgr := NewManager(filepath.Join(t.TempDir(), "worktrees"))
 
-	wtPath, _, err := mgr.PrepareWorktree(ctx, repo, "th_ro", "main", "")
+	wtPath, _, _, err := mgr.PrepareWorktree(ctx, repo, "th_ro", "main", "")
 	if err != nil {
 		t.Fatalf("PrepareWorktree: %v", err)
 	}

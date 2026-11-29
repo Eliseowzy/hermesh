@@ -1027,6 +1027,7 @@ struct HerPill: ButtonStyle {
 struct HerTyping: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.scenePhase) private var phase
     var her = true
     var agents: [HerBusyBubble.Agent] = []
     /// The list of who is at work is open, and the turn the names stay at while it is; where it was left for.
@@ -1034,8 +1035,8 @@ struct HerTyping: View {
     @State private var held: Int?
     @State private var going: Route?
 
-    /// How long the light takes to sweep the line, as on the Mac.
-    private static let sweep = 2.4
+    /// Matches the unified shimmer cycle (2.5 s) so sub-agent names rotate once per sweep.
+    private static let sweep = 2.5
 
     var body: some View {
         let typing = String(localized: "Typing…")
@@ -1120,14 +1121,16 @@ struct HerTyping: View {
         listing = false
     }
 
-    /// The bubble: the dots and the words under the moving light, then what ends the line.
+    /// The bubble: the dots and the words under the unified specular shimmer, then what ends the line.
     private func line(@ViewBuilder end: () -> some View) -> some View {
         HStack(spacing: 10) {
-            TimelineView(.animation(paused: still)) { t in
-                let swept = t.date.timeIntervalSinceReferenceDate / Self.sweep
-                let phase = swept - swept.rounded(.down)
-                words(turn: still ? 0 : held ?? Int(swept))
-                    .mask { if still { Rectangle() } else { light(at: phase) } }
+            if agents.count > 1 && !still {
+                TimelineView(.periodic(from: .now, by: Self.sweep)) { t in
+                    let turn = held ?? Int(t.date.timeIntervalSinceReferenceDate / Self.sweep)
+                    words(turn: turn).shimmer(paused: phase != .active)
+                }
+            } else {
+                words(turn: 0).shimmer(paused: phase != .active)
             }
             end()
         }
@@ -1143,7 +1146,7 @@ struct HerTyping: View {
     private func words(turn: Int) -> some View {
         HStack(spacing: 8) {
             HStack(spacing: 3) {
-                ForEach(0 ..< 3, id: \.self) { _ in Circle().fill(.secondary).frame(width: 5, height: 5) }
+                ForEach(0 ..< 3, id: \.self) { _ in Circle().fill(still ? Color(.secondaryLabel) : Color(.label)).frame(width: 5, height: 5) }
             }
             if !agents.isEmpty {
                 HStack(spacing: 6) {
@@ -1158,19 +1161,8 @@ struct HerTyping: View {
                         .animation(still ? nil : .easeOut(duration: 0.4), value: shown)
                     }
                 }
-                .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                .font(.subheadline).foregroundStyle(still ? Color(.secondaryLabel) : Color(.label)).lineLimit(1)
             }
-        }
-    }
-
-    /// A mask whose band, fainter, crosses the line from left to right once a sweep (`phase` 0 to 1).
-    private func light(at phase: Double) -> some View {
-        GeometryReader { g in
-            let w = g.size.width
-            LinearGradient(stops: [.init(color: .black, location: 0.38), .init(color: .black.opacity(0.28), location: 0.5), .init(color: .black, location: 0.62)],
-                           startPoint: .leading, endPoint: .trailing)
-                .frame(width: w * 3)
-                .offset(x: -2 * w + 2 * w * phase)
         }
     }
 }

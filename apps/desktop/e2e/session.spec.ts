@@ -903,6 +903,22 @@ test("a running session shows what it does, and 停止 stops the turn", async ()
   const runningStep = page.getByRole("log", { name: "对话" }).getByRole("button", { name: /sleep 1800/ });
   await expect(runningStep).toHaveAttribute("aria-busy", "true");
   await expect(runningStep).toHaveClass(/\bshimmer\b/);
+  const unifiedShimmer = await runningStep.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    const anim = el.getAnimations().find((a): a is CSSAnimation => a instanceof CSSAnimation && a.animationName === "shimmer-sweep");
+    return {
+      name: cs.animationName,
+      duration: cs.animationDuration,
+      timing: cs.animationTimingFunction,
+      startTime: anim?.startTime,
+    };
+  });
+  expect(unifiedShimmer).toEqual({
+    name: "shimmer-sweep",
+    duration: "2.5s",
+    timing: "cubic-bezier(0.42, 0, 0.24, 1)",
+    startTime: 0,
+  });
   await snap(page, "session-running");
 
   await page.getByTestId("composer-stop-btn").click();

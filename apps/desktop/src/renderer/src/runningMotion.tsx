@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import { pointOnRoundedSquare } from "./orbitPath";
-import { syncRunningAnimations } from "./runningSync";
+import { SYNCED_RUNNING_ANIMATIONS, syncRunningAnimations } from "./runningSync";
 import { onWindowHiddenChange } from "./visibility";
 
 export { syncRunningAnimations };
@@ -66,26 +66,26 @@ export function syncOrbitStrip(): void {
 
   const accentRgb = parseHexOrRgb(accent);
   const crestRgb: [number, number, number] = dark
-    ? lerpRgb(accentRgb, [255, 255, 255], 0.46)
-    : [2, 132, 199];
-  const track = dark ? "rgba(255, 255, 255, 0.065)" : "rgba(0, 0, 0, 0.05)";
+    ? lerpRgb(accentRgb, [255, 255, 255], 0.60)
+    : [0, 122, 255];
+  const track = rgbaStr(accentRgb, dark ? 0.24 : 0.18);
 
-  // V2 zero-gap concentric bezel around the unscaled 16×16 provider tile
+  // Concentric bezel around the unscaled 16×16 provider tile (fits cleanly inside 20×20 with AA headroom).
   const cx = ORBIT_SIZE / 2;
   const cy = ORBIT_SIZE / 2;
   const iconSize = 16;
   const iconR = iconSize * 0.255;
-  const gap = -0.08;
-  const sw = 1.15;
+  const gap = 0.05;
+  const sw = 1.55;
   const centerSpan = iconSize + 2 * gap + sw;
   const rCenter = iconR + gap + sw / 2;
-  const arcFrac = 0.36;
+  const arcFrac = 0.50;
   const steps = 64;
 
   const colorAt = (t: number): [number, number, number] => {
-    if (t < 0.68) return accentRgb;
-    if (t < 0.90) return lerpRgb(accentRgb, crestRgb, (t - 0.68) / 0.22);
-    return lerpRgb(crestRgb, accentRgb, ((t - 0.90) / 0.10) * 0.4);
+    if (t < 0.72) return accentRgb;
+    if (t < 0.92) return lerpRgb(accentRgb, crestRgb, (t - 0.72) / 0.20);
+    return lerpRgb(crestRgb, accentRgb, ((t - 0.92) / 0.08) * 0.35);
   };
 
   for (let f = 0; f < ORBIT_FRAMES; f++) {
@@ -120,7 +120,7 @@ export function syncOrbitStrip(): void {
     for (let s = 1; s <= samples; s++) {
       const t = s / samples;
       const pos = span * t;
-      if (pos <= 1) cg.addColorStop(pos, rgbaStr(colorAt(t), Math.pow(t, 1.55)));
+      if (pos <= 1) cg.addColorStop(pos, rgbaStr(colorAt(t), Math.pow(t, 1.15)));
     }
     const capPad = Math.min(0.032, (1 - span) * 0.45);
     if (span + capPad <= 1) cg.addColorStop(span + capPad, rgbaStr(colorAt(0.94), 1));
@@ -137,6 +137,12 @@ export function syncOrbitStrip(): void {
     ctx.strokeStyle = track;
     ctx.lineWidth = sw;
     ctx.stroke();
+    // Subtle halo under the comet head so the orbit reads crisply on both light and dark sidebars.
+    ctx.save();
+    ctx.shadowColor = rgbaStr(accentRgb, dark ? 0.55 : 0.35);
+    ctx.shadowBlur = 1.6;
+    ctx.drawImage(scratch, 0, 0, ORBIT_SIZE, ORBIT_SIZE);
+    ctx.restore();
     ctx.drawImage(scratch, 0, 0, ORBIT_SIZE, ORBIT_SIZE);
     ctx.restore();
   }
@@ -153,6 +159,15 @@ export function initRunningMotion(): void {
   onWindowHiddenChange((hidden) => {
     if (!hidden) syncRunningAnimations();
   });
+  document.addEventListener(
+    "animationstart",
+    (e) => {
+      if (SYNCED_RUNNING_ANIMATIONS.has(e.animationName) && e.target instanceof Element) {
+        syncRunningAnimations(e.target);
+      }
+    },
+    { capture: true, passive: true },
+  );
   if (typeof MutationObserver !== "undefined") {
     new MutationObserver(refresh).observe(document.documentElement, {
       attributes: true,

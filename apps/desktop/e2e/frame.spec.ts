@@ -163,6 +163,11 @@ test("long titles are cut, each row is the agent's logo, its title and one mark,
     expect(a.startTime).toBe(0);
     expect(a.props).toEqual(["transform"]);
   }
+  const titleBaseAlpha = await running.locator(".stitle").evaluate((el) => {
+    const m = getComputedStyle(el).color.match(/rgba?\([^,]+,[^,]+,[^,]+(?:,\s*([\d.]+))?\)/);
+    return m ? (m[1] === undefined ? 1 : Number(m[1])) : 0;
+  });
+  expect(titleBaseAlpha).toBeGreaterThanOrEqual(0.6);
   await expect(running.locator(".stitle")).toHaveText((await running.locator(".stitle").getAttribute("title"))!);
   await expect(list.getByRole("listitem").filter({ hasText: "写 hello" }).locator(".stitle .shine")).toHaveCount(0);
   // Running titles size the highlight text via 100cqi so long titles fill the full .stitle width with native

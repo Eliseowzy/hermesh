@@ -266,13 +266,9 @@ html.blurred .her-id-n{color:var(--l2)}
 button.wb-h{cursor:pointer}
 button.wb-h:hover{background:var(--fill)}
 button.wb-h:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-.wb-sweep{display:inline-flex;align-items:center;gap:8px;min-width:0;will-change:opacity;animation:wb-sweep 2.4s linear infinite}
-@keyframes wb-sweep{from{opacity:.999}to{opacity:1}}
-.wb-sweep>.dots>i{will-change:opacity;animation:wb-wave 2.4s ease-in-out infinite}
-.wb-sweep>.dots>i:nth-child(2){animation-delay:.18s}
-.wb-sweep>.dots>i:nth-child(3){animation-delay:.36s}
-.wb-sweep>.wb-w>*{will-change:opacity;animation:wb-wave 2.4s ease-in-out .56s infinite}
-@keyframes wb-wave{0%,56%,100%{opacity:1}26%{opacity:.32}}
+.wb-sweep{display:inline-flex;align-items:center;gap:8px;min-width:0;-webkit-mask-image:linear-gradient(90deg,rgba(0,0,0,.64) 0%,rgba(0,0,0,.64) 38%,rgba(0,0,0,.80) 44%,#000 50%,rgba(0,0,0,.80) 56%,rgba(0,0,0,.64) 62%,rgba(0,0,0,.64) 100%);mask-image:linear-gradient(90deg,rgba(0,0,0,.64) 0%,rgba(0,0,0,.64) 38%,rgba(0,0,0,.80) 44%,#000 50%,rgba(0,0,0,.80) 56%,rgba(0,0,0,.64) 62%,rgba(0,0,0,.64) 100%);-webkit-mask-size:280% 100%;mask-size:280% 100%;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;animation:shimmer-sweep var(--shimmer-dur) var(--shimmer-ease) infinite}
+.wb-sweep .dots i{background:var(--l1)}
+.wb-sweep .wb-t{color:var(--l1)}
 .dots{display:inline-flex;align-items:center;gap:3px;height:21px;flex:none}
 .dots i{width:5px;height:5px;border-radius:50%;background:var(--l2)}
 .wb-w{display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden;interpolate-size:allow-keywords;animation:wb-open .24s var(--ease-out)}
@@ -291,7 +287,7 @@ button.wb-h:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .wb-pop.open .ic{transform:none}
 .wb-mi .wb-nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wb-mi:focus .dots i{background:currentColor}
-@media (prefers-reduced-motion:reduce){.wb-sweep,.wb-sweep>.dots>i,.wb-sweep>.wb-w>*{animation:none}.wb-w,.wb-rot>.wb-t.cur{animation:none}.wb-pop .ic{transition:none}}
+@media (prefers-reduced-motion:reduce){.wb-sweep{-webkit-mask-image:none;mask-image:none;animation:none}.wb-sweep .dots i{background:var(--l2)}.wb-sweep .wb-t{color:var(--l2)}.wb-w,.wb-rot>.wb-t.cur{animation:none}.wb-pop .ic{transition:none}}
 
 /* The onboarding while no model works (ModelOnboarding.tsx): Her's bubbles as the app writes them, quiet pills under the
    last one, and a key's field. Once a model answers, one line stays, over Her's first words. */

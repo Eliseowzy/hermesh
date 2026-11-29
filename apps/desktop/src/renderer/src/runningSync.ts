@@ -1,4 +1,4 @@
-export const SYNCED_RUNNING_ANIMATIONS = new Set(["stitle-glint-go", "stitle-glint-back", "slogo-orbit"]);
+export const SYNCED_RUNNING_ANIMATIONS = new Set(["stitle-glint-go", "stitle-glint-back", "shimmer-sweep", "shimmer-box", "slogo-orbit"]);
 
 export type SyncableAnimation = {
   animationName?: string;

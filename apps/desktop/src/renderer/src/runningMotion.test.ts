@@ -39,6 +39,8 @@ describe("syncRunningAnimations", () => {
     const anims: SyncableAnimation[] = [
       { animationName: "stitle-glint-go", playState: "running", timeline, startTime: 1350 },
       { animationName: "stitle-glint-back", playState: "running", timeline, startTime: 1350 },
+      { animationName: "shimmer-sweep", playState: "running", timeline, startTime: 1700 },
+      { animationName: "shimmer-box", playState: "running", timeline, startTime: 2100 },
       { animationName: "slogo-orbit", playState: "running", timeline, startTime: 2900 },
       { animationName: "stitle-glint-go", playState: "paused", timeline, startTime: 800 },
       { animationName: "slogo-orbit", playState: "running", timeline: null, startTime: 900 },
@@ -52,13 +54,15 @@ describe("syncRunningAnimations", () => {
       },
     });
     assert.deepEqual(seenOpts, { subtree: true });
-    assert.equal(count, 3);
+    assert.equal(count, 5);
     assert.equal(anims[0].startTime, 0);
     assert.equal(anims[1].startTime, 0);
     assert.equal(anims[2].startTime, 0);
-    assert.equal(anims[3].startTime, 800);
-    assert.equal(anims[4].startTime, 900);
-    assert.equal(anims[5].startTime, 1100);
+    assert.equal(anims[3].startTime, 0);
+    assert.equal(anims[4].startTime, 0);
+    assert.equal(anims[5].startTime, 800);
+    assert.equal(anims[6].startTime, 900);
+    assert.equal(anims[7].startTime, 1100);
     assert.equal(syncRunningAnimations(null), 0);
   });
 });

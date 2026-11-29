@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import type { Machine } from "@hermesh/proto/local";
@@ -11,6 +11,7 @@ import { machineAnswers, needsUpdate } from "../skew";
 import { errorText, useNow, useStore, type Store } from "../store";
 import { SRow, Switch } from "./common";
 import { envTitle, formatSize } from "./Environment";
+import { releaseWorkspacesWithProgress, type ReleaseProgress } from "./storageRelease";
 
 // An environment's storage (docs/settings-environments.md §5.7): minimal summary card with
 // one Clean Up sheet + native auto-release switch, and an integrated sortable/filterable
@@ -52,6 +53,14 @@ function updateSlot(machineId: string, patch: Partial<MachineStorageSlot>) {
   const cur = slots.get(machineId) ?? { loading: false, refreshing: false };
   slots.set(machineId, { ...cur, ...patch });
   emit();
+}
+
+function removeWorkspaceFromSlot(machineId: string, sessionId: string) {
+  const cur = slots.get(machineId);
+  if (!cur?.res) return;
+  const workspaces = cur.res.workspaces.filter((w) => w.sessionId !== sessionId);
+  if (workspaces.length === cur.res.workspaces.length) return;
+  updateSlot(machineId, { res: { ...cur.res, workspaces } });
 }
 
 export function loadMachineWorkspaces(machineId: string, fresh: boolean, signal?: AbortSignal): Promise<void> {
@@ -161,22 +170,46 @@ export function blockText(t: TFunction<"settings">, w: Workspace): string {
   }
 }
 
-async function release(st: Store, t: TFunction<"settings">, m: Machine, ws: Workspace[], force: boolean) {
-  try {
-    const res = await local.releaseWorkspaces({
-      machineId: m.machineId,
-      sessionIds: ws.map((w) => w.sessionId),
-      force,
-    });
-    const done = res.results.filter((r) => r.released).length;
-    const kept = res.results.length - done;
-    if (done === 1 && ws.length === 1) st.show(t("storage.releasedOne", { title: ws[0].title || ws[0].sessionId }));
-    else if (done > 0) st.show(t("storage.released", { count: done }));
-    if (kept > 0) st.show(t("storage.keptSome", { count: kept }));
-  } catch (e) {
-    st.show(errorText(e));
+async function releaseWithProgress(
+  st: Store,
+  t: TFunction<"settings">,
+  m: Machine,
+  ws: Workspace[],
+  force: boolean,
+  onProgress: (p: ReleaseProgress<Workspace>) => void,
+  shouldStop: () => boolean,
+): Promise<string[]> {
+  const summary = await releaseWorkspacesWithProgress({
+    targets: ws,
+    force,
+    releaseOne: async (target, f) => {
+      const res = await local.releaseWorkspaces({
+        machineId: m.machineId,
+        sessionIds: [target.sessionId],
+        force: f,
+      });
+      const r = res.results[0];
+      return { released: !!r?.released, error: r?.error || undefined };
+    },
+    onProgress,
+    onReleased: (target) => removeWorkspaceFromSlot(m.machineId, target.sessionId),
+    shouldStop,
+    formatError: errorText,
+  });
+
+  if (summary.stopped) {
+    if (summary.releasedCount > 0) st.show(t("storage.releasedStopped", { count: summary.releasedCount }));
+    else st.show(t("storage.releasedStoppedNone"));
+  } else if (summary.releasedCount === 1 && ws.length === 1) {
+    st.show(t("storage.releasedOne", { title: ws[0].title || ws[0].sessionId }));
+  } else if (summary.releasedCount > 0) {
+    st.show(t("storage.released", { count: summary.releasedCount }));
   }
+  if (summary.keptCount > 0) st.show(t("storage.keptSome", { count: summary.keptCount }));
+  if (summary.firstError) st.show(summary.firstError);
+
   await loadMachineWorkspaces(m.machineId, false);
+  return summary.releasedIds;
 }
 
 type FilterKind = "all" | "safe" | "review";
@@ -195,13 +228,19 @@ export function Storage({ m }: { m: Machine }) {
   const [sort, setSort] = useState<SortKind>("size");
   const [picked, setPicked] = useState<string[]>([]);
   const [modal, setModal] = useState<ModalState>(null);
-  const [busyAction, setBusyAction] = useState(false);
+  const [releaseProgress, setReleaseProgress] = useState<ReleaseProgress<Workspace> | null>(null);
+  const stopReleaseRef = useRef(false);
+  const busyAction = releaseProgress !== null;
 
   const ws = res?.workspaces ?? [];
   const safeList = useMemo(() => ws.filter(isSafe), [ws]);
   const reviewList = useMemo(() => ws.filter(isReview), [ws]);
   const idleAll = useMemo(() => ws.filter(canSelect), [ws]);
   const busyCount = useMemo(() => ws.filter((w) => w.block === WorkspaceBlock.BUSY).length, [ws]);
+
+  useEffect(() => () => {
+    stopReleaseRef.current = true;
+  }, []);
 
   useEffect(() => {
     if (filter === "review" && reviewList.length === 0) setFilter("all");
@@ -221,11 +260,11 @@ export function Storage({ m }: { m: Machine }) {
       if (e.key !== "Escape") return;
       e.preventDefault();
       e.stopPropagation();
-      setModal(null);
+      if (!busyAction) setModal(null);
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [modal]);
+  }, [modal, busyAction]);
 
   if (answers === false || (error && needsUpdate(error))) {
     return (
@@ -307,16 +346,44 @@ export function Storage({ m }: { m: Machine }) {
     setPicked(pickedSet.has(w.sessionId) ? picked.filter((id) => id !== w.sessionId) : [...picked, w.sessionId]);
   };
 
+  const requestStopRelease = () => {
+    stopReleaseRef.current = true;
+    setReleaseProgress((prev) => (prev ? { ...prev, stopping: true } : prev));
+  };
+
   const runRelease = async (targets: Workspace[], force: boolean) => {
     if (busyAction || targets.length === 0) return;
-    setBusyAction(true);
+    stopReleaseRef.current = false;
+    setReleaseProgress({
+      total: targets.length,
+      completed: 0,
+      releasedCount: 0,
+      keptCount: 0,
+      failedCount: 0,
+      freedBytes: 0,
+      totalBytes: sum(targets),
+      current: targets[0],
+      stopping: false,
+      force,
+    });
     try {
-      await release(st, t, m, targets, force);
-      const removed = new Set(targets.map((w) => w.sessionId));
-      setPicked((prev) => prev.filter((id) => !removed.has(id)));
+      const releasedIds = await releaseWithProgress(
+        st,
+        t,
+        m,
+        targets,
+        force,
+        (next) => setReleaseProgress(next),
+        () => stopReleaseRef.current,
+      );
+      if (releasedIds.length > 0) {
+        const removed = new Set(releasedIds);
+        setPicked((prev) => prev.filter((id) => !removed.has(id)));
+      }
       setModal(null);
     } finally {
-      setBusyAction(false);
+      stopReleaseRef.current = false;
+      setReleaseProgress(null);
     }
   };
 
@@ -489,10 +556,11 @@ export function Storage({ m }: { m: Machine }) {
           idleAll={idleAll}
           busyCount={busyCount}
           selAll={selAll}
-          busy={busyAction}
+          progress={releaseProgress}
           setChoice={(choice) => setModal({ kind: "clean", choice })}
           close={() => !busyAction && setModal(null)}
           confirm={(targets, force) => void runRelease(targets, force)}
+          onStop={requestStopRelease}
         />
       )}
     </div>
@@ -506,10 +574,11 @@ function CleanupDialog({
   idleAll,
   busyCount,
   selAll,
-  busy,
+  progress,
   setChoice,
   close,
   confirm,
+  onStop,
 }: {
   modal: Exclude<ModalState, null>;
   safeList: Workspace[];
@@ -517,12 +586,81 @@ function CleanupDialog({
   idleAll: Workspace[];
   busyCount: number;
   selAll: Workspace[];
-  busy: boolean;
+  progress: ReleaseProgress<Workspace> | null;
   setChoice: (c: "safe" | "all") => void;
   close: () => void;
   confirm: (targets: Workspace[], force: boolean) => void;
+  onStop: () => void;
 }) {
   const { t } = useTranslation("settings");
+  const busy = progress !== null;
+
+  if (progress) {
+    const title = progress.stopping ? t("storage.stoppingTitle") : t("storage.releasingTitle");
+    const indeterminate = progress.total <= 1 || progress.completed === 0;
+    const pct = progress.total > 0 ? Math.min(100, Math.round((progress.completed / progress.total) * 100)) : 0;
+    const curName = progress.current ? progress.current.title || progress.current.sessionId : "";
+    const curBytes = progress.current && !progress.current.sizeError ? Number(progress.current.sizeBytes) : 0;
+    const canStop = progress.total > 1;
+    const stopDisabled = progress.stopping || progress.completed >= progress.total;
+
+    return (
+      <>
+        <div className="sheet-scrim" />
+        <div className="sheet st-dialog" role="dialog" aria-modal="true" aria-label={title}>
+          <div className="st-prog-head">
+            <span className="st-spin" aria-hidden="true" />
+            <h3>{title}</h3>
+          </div>
+          <div className="st-prog-meta" aria-live="polite">
+            <span>
+              {progress.total > 1
+                ? t("storage.releasingProgress", { count: progress.total, done: progress.completed, total: progress.total })
+                : t("storage.releasingOne")}
+            </span>
+            {progress.totalBytes > 0 && (
+              <span>
+                {progress.total > 1
+                  ? t("storage.freedProgress", {
+                      freed: formatSize(progress.freedBytes),
+                      total: formatSize(progress.totalBytes),
+                    })
+                  : formatSize(progress.totalBytes)}
+              </span>
+            )}
+          </div>
+          <div
+            className="st-prog-bar"
+            role="progressbar"
+            aria-label={title}
+            aria-valuemin={0}
+            aria-valuemax={progress.total}
+            {...(indeterminate ? {} : { "aria-valuenow": progress.completed })}
+          >
+            <div className={`st-prog-fill ${indeterminate ? "indet" : ""}`} style={indeterminate ? undefined : { width: `${pct}%` }} />
+          </div>
+          <div className="st-prog-cur">
+            <span className="st-prog-cur-name">
+              {progress.current ? t("storage.releasingCurrent", { title: curName }) : t("storage.updating")}
+            </span>
+            {curBytes > 0 && <span className="st-prog-cur-size">{formatSize(curBytes)}</span>}
+          </div>
+          <div className={`st-dialog-acts ${canStop && progress.stopping ? "between" : ""}`}>
+            {canStop && progress.stopping && <span className="st-prog-hint">{t("storage.stoppingHint")}</span>}
+            {canStop ? (
+              <button className="btn" disabled={stopDisabled} onClick={onStop}>
+                {progress.stopping ? t("storage.stoppingButton") : t("storage.stopButton")}
+              </button>
+            ) : (
+              <button className="btn primary" disabled>
+                {t("storage.releasingButton")}
+              </button>
+            )}
+          </div>
+        </div>
+      </>
+    );
+  }
 
   if (modal.kind === "clean") {
     const hasSafe = safeList.length > 0;

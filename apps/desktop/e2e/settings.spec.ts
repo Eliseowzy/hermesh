@@ -924,3 +924,107 @@ test("storage: cached summary, refresh detects local changes, clean release + ta
     await app.close();
   }
 });
+
+test("storage: clean up shows live progress, blocks Escape while running, and supports stopping mid-batch", async () => {
+  const { app, page } = await launch();
+  try {
+    const titles = ["进度清理一", "进度清理二", "进度清理三"];
+    const sessionIds: string[] = [];
+    for (const title of titles) {
+      const s = JSON.parse(await cli("session", "start", "--project", "demo", "--agent", "gemini", "--title", title, "--prompt", "say ok", "--wait", "-o", "json")).session;
+      sessionIds.push(s.session_id);
+    }
+    const { localMachineId } = await api<{ localMachineId: string }>(page, "GetStatus");
+    const { workspaces } = await api<{ workspaces: { sessionId: string; path: string; block?: string | number }[] }>(page, "ListWorkspaces", { machineId: localMachineId });
+    const safeWorkspaces = workspaces.filter((w) => !w.block || w.block === "WORKSPACE_BLOCK_UNSPECIFIED");
+    const totalClean = safeWorkspaces.length;
+    expect(totalClean).toBeGreaterThanOrEqual(3);
+    const dirById = new Map(safeWorkspaces.map((w) => [w.sessionId, w.path]));
+    for (const id of sessionIds) expect(fs.existsSync(dirById.get(id)!)).toBe(true);
+
+    const settings = await openSettings(app, page, `env/${localMachineId}/storage`);
+    const panel = page_(settings, "储存空间");
+    await settings.getByRole("button", { name: "重新统计" }).click();
+    for (const title of titles) {
+      await expect(panel.getByRole("option", { name: title })).toBeVisible();
+    }
+
+    // Pause each ReleaseWorkspaces request briefly so we can assert live progress and Stop behavior
+    // while still forwarding every call to the real hermeshd backend.
+    await settings.evaluate(() => {
+      const orig = window.fetch.bind(window);
+      const gates: (() => void)[] = [];
+      let inFlight = 0;
+      (window as unknown as Record<string, unknown>).__releaseCtrl = {
+        inFlight: () => inFlight,
+        next: () => gates.shift()?.(),
+        restore: () => {
+          window.fetch = orig;
+          while (gates.length) gates.shift()?.();
+        },
+      };
+      window.fetch = async (input, init) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith("/ReleaseWorkspaces")) {
+          inFlight++;
+          await new Promise<void>((resolve) => gates.push(resolve));
+          try {
+            return await orig(input, init);
+          } finally {
+            inFlight--;
+          }
+        }
+        return orig(input, init);
+      };
+    });
+
+    await panel.getByRole("button", { name: "清理…" }).click();
+    const cleanSheet = settings.getByRole("dialog", { name: "清理空闲工作目录" });
+    await cleanSheet.getByRole("button", { name: /^释放 \d/ }).click();
+
+    // Dialog transitions immediately into the progress state with spinner, progressbar, and Stop button.
+    const progressSheet = settings.getByRole("dialog", { name: "正在清理工作目录" });
+    await expect(progressSheet).toBeVisible();
+    await expect(progressSheet.locator(".st-spin")).toBeVisible();
+    const bar = progressSheet.getByRole("progressbar", { name: "正在清理工作目录" });
+    await expect(bar).toBeVisible();
+    await expect(progressSheet).toContainText(`已完成 0 / ${totalClean} 个目录`);
+    await expect(progressSheet).toContainText(/正在释放「.+」/);
+    await snap(settings, "settings-storage-progress");
+
+    // Pressing Escape while releasing does not dismiss the progress dialog.
+    await settings.keyboard.press("Escape");
+    await expect(progressSheet).toBeVisible();
+
+    // Let the first real ReleaseWorkspaces call complete; progress advances to 1 / totalClean.
+    await settings.evaluate(() => (window as unknown as { __releaseCtrl: { next(): void } }).__releaseCtrl.next());
+    await expect(progressSheet).toContainText(`已完成 1 / ${totalClean} 个目录`);
+    await expect(bar).toHaveAttribute("aria-valuenow", "1");
+
+    // Request Stop while item #2 is in flight; dialog enters stopping state and skips the rest.
+    await progressSheet.getByRole("button", { name: "停止" }).click();
+    const stoppingSheet = settings.getByRole("dialog", { name: "正在停止清理…" });
+    await expect(stoppingSheet).toBeVisible();
+    await expect(stoppingSheet.getByRole("button", { name: "正在停止…" })).toBeDisabled();
+    await expect(stoppingSheet).toContainText("等待当前目录完成后停止");
+
+    // Allow item #2 to finish; dialog closes and reports 2 released while the rest stay on disk.
+    await settings.evaluate(() => (window as unknown as { __releaseCtrl: { next(): void } }).__releaseCtrl.next());
+    await expect(stoppingSheet).toBeHidden();
+    await expect(settings.getByRole("status").filter({ hasText: "已停止，已释放 2 个工作目录" })).toBeVisible();
+
+    const remainingDirs = safeWorkspaces.filter((w) => fs.existsSync(w.path));
+    expect(remainingDirs).toHaveLength(totalClean - 2);
+
+    // Restore normal fetch and clean up the remaining idle worktrees cleanly.
+    await settings.evaluate(() => (window as unknown as { __releaseCtrl: { restore(): void } }).__releaseCtrl.restore());
+    await panel.getByRole("button", { name: "清理…" }).click();
+    const finalSheet = settings.getByRole("dialog", { name: "清理空闲工作目录" });
+    await finalSheet.getByRole("button", { name: /^释放 \d/ }).click();
+    await expect(finalSheet).toBeHidden();
+    await expect(settings.getByRole("status").filter({ hasText: `已释放 ${totalClean - 2} 个工作目录` })).toBeVisible();
+    for (const w of safeWorkspaces) expect(fs.existsSync(w.path)).toBe(false);
+  } finally {
+    await app.close();
+  }
+});

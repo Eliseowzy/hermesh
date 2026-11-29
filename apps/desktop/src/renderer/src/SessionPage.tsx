@@ -33,13 +33,11 @@ import {
   applySessionEvent,
   backgroundTasksOf,
   clampRuntimeMode,
-  clockText,
   crossProviderSwitchFrom,
   cycleReasoningSelection,
   dateOf,
   defaultModelSelectionFor,
   displayTitle,
-  elapsedSeconds,
   findProviderInstance,
   groupSteps,
   isArchivable,
@@ -58,7 +56,6 @@ import {
   sessionFocusText,
   sessionLiveReplies,
   sessionWork,
-  shouldShowStepWait,
   liveReasoningText,
   sessionTranscript,
   statusTitle,
@@ -66,12 +63,11 @@ import {
   windowTodoSteps,
   type IndexedTodoStep,
   type TodoStepStatus,
-  type TodoStepView,
+  type TodoSpineWindow,
 } from "@hermesh/core";
-import { Mark } from "@hermesh/ui";
 import { local, sessions as sessionApi } from "./api";
 import { PopMenu, type MenuEntry } from "./components";
-import { ConnectionLine, LiveThinking } from "./ConnectionCapsule";
+import { ConnectionLine } from "./ConnectionCapsule";
 import { GlassBar } from "./glass";
 import { Icon } from "./icons";
 import { layoutOf, setCard } from "./layout";
@@ -79,7 +75,7 @@ import { keys, ownKeys } from "./platform";
 import { openRemoteDesktop } from "./screen/ScreenPanel";
 import { canShowRemoteDesktopInMenu } from "./screenModel";
 import { TitleInput, archive, archiveMenuLabel, canArchive, confirmDelete, grantLabel, togglePin, unarchive } from "./Sidebar";
-import { errorText, useNow, useStore, type RewindTurnChoice } from "./store";
+import { errorText, useStore, type RewindTurnChoice } from "./store";
 import { Background, BackgroundLine, openBackground } from "./session/Background";
 import { ChatFrame, Failed, PromptNote, Row, Stale, Unread, UserBubble, rowHeights, rowsOf, type ChatRow } from "./session/Chat";
 import { keepAttachmentBlob } from "./session/attachments";
@@ -1107,6 +1103,7 @@ export function SessionPage() {
       thinking,
     };
   }, [activeProjection, activeRun?.startedAt, currentSession, t]);
+  const todoWin = useMemo(() => windowTodoSteps(todoSteps, work?.text), [todoSteps, work?.text]);
   const handleOpenWakeTask = useCallback(
     (reason: string) => {
       const matched = allBgTasks.find((bt) => bt.title === reason || bt.command === reason);
@@ -1646,10 +1643,9 @@ export function SessionPage() {
                   foot={
                     session && (
                       <>
-                        {todoSteps.length > 0 && (
-                          <TodoSpine steps={todoSteps} work={work} />
-                        )}
-                        <ConnectionLine machine={targetMachine} linkUp={archived || (following && reachable)} work={todoSteps.length > 0 ? undefined : work} />
+                        {todoWin && <TodoSpine win={todoWin} />}
+                        {/* Words that only repeat a step of the checklist say nothing new: the plain word for working instead. */}
+                        <ConnectionLine machine={targetMachine} linkUp={archived || (following && reachable)} work={work && todoWin && !todoWin.subFocus ? { ...work, text: t("work.working") } : work} />
                         <BackgroundLine tasks={activeBgTasks} />
                         <Stale s={session} behind={behind} />
                         {failure && <Failed s={session} failure={failure} grant={grant} recovery={recovery} resetAt={resetAt} agent={quotaProvider} />}
@@ -1739,7 +1735,7 @@ function renderStepText(text: string): ReactNode {
 function TodoStepGlyph({ status }: { status: TodoStepStatus }) {
   switch (status) {
     case "in_progress":
-      return <Mark size={16} variant="seq" />;
+      return <span className="th-todo-run" aria-hidden="true" />;
     case "completed":
       return <Icon name="check" className="th-todo-ic" />;
     case "skipped":
@@ -1755,22 +1751,13 @@ function TodoStepGlyph({ status }: { status: TodoStepStatus }) {
   }
 }
 
-function TodoSpine({
-  steps,
-  work,
-}: {
-  steps: TodoStepView[];
-  work?: { text: string; since?: Date; quietSince?: Date; thinking?: string };
-}) {
+/**
+ * The checklist of a session at work: the plan, and where it stands. What the session does this moment, for how long
+ * and what it thinks are the working line's, under it (ConnectionLine).
+ */
+function TodoSpine({ win }: { win: TodoSpineWindow }) {
   const { t } = useTranslation("thread");
-  const now = useNow(work?.since ? 1000 : 60_000);
-  const elapsed = work?.since ? clockText(elapsedSeconds(work.since, now)) : undefined;
-  const stepWait = work ? shouldShowStepWait(work.since, work.quietSince, now) : undefined;
-  const workText = stepWait !== undefined ? t("work.waitingStep", { elapsed: clockText(stepWait) }) : work?.text;
-  const win = useMemo(() => windowTodoSteps(steps, workText), [steps, workText]);
-  if (!win) return null;
-
-  const activeOrderByIndex = new Map(win.active.map((a, idx) => [a.index, idx]));
+  const active = new Set(win.active.map((a) => a.index));
   const firstActiveIdx = win.active[0]?.index ?? 0;
   const lastActiveIdx = win.active[win.active.length - 1]?.index ?? 0;
 
@@ -1779,60 +1766,32 @@ function TodoSpine({
     if (step.index >= lastActiveIdx) return "future-seg";
     return "";
   };
+  // Steps that run together share a rail (composer.css .par); the step before it ends its line at the rail.
+  const railClassFor = (step: IndexedTodoStep) =>
+    step.rail ? `par par-${step.rail}` : win.all[step.index + 1]?.rail === "first" ? "to-par" : "";
 
-  const renderActiveNode = (step: IndexedTodoStep, activeOrder: number) => {
-    const isLastActive = step.index === lastActiveIdx;
-    const showSub = isLastActive && !!win.subFocus;
-    const deduplicatedWork = isLastActive && !win.subFocus && !!work;
-    return (
-      <div
-        key={`${step.index}:${step.text}`}
-        className={`th-todo-node active ${step.status} ${segClassFor(step)}`}
-        data-status={step.status}
-        data-testid={`thread-todo-step-${step.index}`}
-      >
-        <span className="th-todo-g">
-          <TodoStepGlyph status={step.status} />
-        </span>
-        <div style={{ minWidth: 0 }}>
-          <div className="th-todo-main" data-testid={deduplicatedWork ? "thread-working" : undefined}>
-            <span className={deduplicatedWork ? "th-work-t" : undefined}>{renderStepText(step.text)}</span>
-            <span className="th-todo-meta">
-              {activeOrder === 0 ? (
-                `${win.stepNumber}/${win.total}${!win.subFocus && elapsed ? ` · ${elapsed}` : ""}`
-              ) : (
-                <span className="th-todo-chip run">{t("todo.parallel")}</span>
-              )}
-            </span>
-          </div>
-          {showSub && (
-            work?.thinking ? (
-              <div className="th-todo-sub tk-sub" data-testid="thread-working">
-                <LiveThinking text={work.thinking}>
-                  <span className="th-work-t shimmer" title={win.subFocus}>
-                    {withSlashBreaks(win.subFocus!)}
-                  </span>
-                  {elapsed && <span className="el">· {elapsed}</span>}
-                </LiveThinking>
-              </div>
-            ) : (
-              <div className="th-todo-sub" data-testid="thread-working">
-                <span className="th-work-t shimmer" title={win.subFocus}>
-                  {withSlashBreaks(win.subFocus!)}
-                </span>
-                {elapsed && <span className="el">· {elapsed}</span>}
-              </div>
-            )
-          )}
-        </div>
+  const renderActiveNode = (step: IndexedTodoStep) => (
+    <div
+      key={`${step.index}:${step.text}`}
+      className={`th-todo-node active ${step.status} ${segClassFor(step)} ${railClassFor(step)}`}
+      data-status={step.status}
+      data-testid={`thread-todo-step-${step.index}`}
+      title={step.rail ? t("todo.parallel") : undefined}
+    >
+      <span className="th-todo-g">
+        <TodoStepGlyph status={step.status} />
+      </span>
+      <div className="th-todo-main">
+        {renderStepText(step.text)}
+        {step.status !== "failed" && <span className="th-todo-meta">{`${step.index + 1}/${win.total}`}</span>}
       </div>
-    );
-  };
+    </div>
+  );
 
   const renderPassiveNode = (step: IndexedTodoStep) => (
     <div
       key={`${step.index}:${step.text}`}
-      className={`th-todo-node ${step.status} ${segClassFor(step)}`}
+      className={`th-todo-node ${step.status} ${segClassFor(step)} ${railClassFor(step)}`}
       data-status={step.status}
       data-testid={`thread-todo-step-${step.index}`}
     >
@@ -1848,10 +1807,7 @@ function TodoSpine({
 
   return (
     <div className="th-todo" role="region" aria-label={t("todo.label")} data-testid="thread-todo-card">
-      {win.all.map((step) => {
-        const activeOrder = activeOrderByIndex.get(step.index);
-        return activeOrder !== undefined ? renderActiveNode(step, activeOrder) : renderPassiveNode(step);
-      })}
+      {win.all.map((step) => (active.has(step.index) ? renderActiveNode(step) : renderPassiveNode(step)))}
     </div>
   );
 }

@@ -524,14 +524,21 @@ public func activeTodoSteps(_ proj: Hermesh_Session_V1_SessionProjection?) -> [T
     return steps
 }
 
+/// Where a step sits on the rail that steps running together share.
+public enum TodoRailPosition: Equatable, Sendable {
+    case first, middle, last
+}
+
 public struct IndexedTodoStep: Equatable, Sendable {
     public var index: Int
     public var text: String
     public var status: TodoStepStatus
-    public init(index: Int, text: String, status: TodoStepStatus) {
+    public var rail: TodoRailPosition?
+    public init(index: Int, text: String, status: TodoStepStatus, rail: TodoRailPosition? = nil) {
         self.index = index
         self.text = text
         self.status = status
+        self.rail = rail
     }
 }
 
@@ -547,10 +554,20 @@ public struct TodoSpineWindow: Equatable, Sendable {
 /// Computes the inline editorial spine view over an active checklist:
 /// - Shows all steps in order without folding so completed progress stays visible.
 /// - Highlights active (`in_progress` / `failed`, or fallback first `pending`) step(s).
+/// - Puts two or more neighbouring `in_progress` steps on one rail: they run together.
 /// - Deduplicates `workText` when it repeats an active step's title verbatim.
 public func windowTodoSteps(_ steps: [TodoStepView], workText: String? = nil) -> TodoSpineWindow? {
     guard !steps.isEmpty else { return nil }
-    let all = steps.enumerated().map { IndexedTodoStep(index: $0.offset, text: $0.element.text, status: $0.element.status) }
+    var all = steps.enumerated().map { IndexedTodoStep(index: $0.offset, text: $0.element.text, status: $0.element.status) }
+    var i = 0
+    while i < all.count {
+        var j = i
+        while j < all.count, all[j].status == .inProgress { j += 1 }
+        if j - i >= 2 {
+            for k in i ..< j { all[k].rail = k == i ? .first : k == j - 1 ? .last : .middle }
+        }
+        i = max(j, i + 1)
+    }
     var active = all.filter { $0.status == .inProgress || $0.status == .failed }
     if active.isEmpty, let fallback = all.first(where: { $0.status == .pending }) ?? all.last {
         active = [fallback]

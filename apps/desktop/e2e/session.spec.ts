@@ -1415,6 +1415,88 @@ test("a live ACP session shows its inline step checklist and focus while running
   }
 });
 
+test("steps that run together share a rail in the checklist, and what the session does, for how long and what it thinks stay on the working line under it", async () => {
+  const { app, page } = await launch();
+  try {
+    const prompt = [
+      "steps 检查原会话工作区=done|补齐内核单元测试=in_progress|补齐桌面端到端测试=in_progress|执行全链路验证=pending",
+      "think 第一行：两步互不依赖。\\n第二行：分头补测试。",
+      "sleep 6s",
+      "focus 补齐桌面端到端测试",
+      "sleep 4s",
+      "steps 检查原会话工作区=done|补齐内核单元测试=failed|补齐桌面端到端测试=in_progress|执行全链路验证=pending",
+      "sleep 4s",
+      "steps 检查原会话工作区=done|补齐内核单元测试=done|补齐桌面端到端测试=done|执行全链路验证=done",
+      "say 并行清单完成",
+    ].join("\n");
+    await cli("session", "start", "--project", "demo", "--agent", "gemini", "--title", "并行清单", "--prompt", prompt);
+    await open(page, "并行清单");
+
+    const log = page.getByRole("log", { name: "对话" });
+    const todoCard = page.getByTestId("thread-todo-card");
+    const step = (i: number) => page.getByTestId(`thread-todo-step-${i}`);
+    const working = page.getByTestId("thread-working");
+    await expect(todoCard).toBeVisible({ timeout: 10_000 });
+
+    // The two steps in progress are drawn alike, each with its own number, joined by one rail and no line between them.
+    await expect(step(1)).toHaveAttribute("data-status", "in_progress");
+    await expect(step(2)).toHaveAttribute("data-status", "in_progress");
+    await expect(step(0)).toHaveClass(/\bto-par\b/);
+    await expect(step(1)).toHaveClass(/\bpar-first\b/);
+    await expect(step(2)).toHaveClass(/\bpar-last\b/);
+    await expect(step(3)).not.toHaveClass(/\bpar\b/);
+    await expect(step(1)).toContainText("2/4");
+    await expect(step(2)).toContainText("3/4");
+    await expect(step(1)).toHaveAttribute("title", "并行");
+    await expect(todoCard).not.toContainText("并行");
+    await expect(todoCard.locator(".th-todo-run")).toHaveCount(2);
+    const rail = await todoCard.evaluate((el) => {
+      const [a, b] = [...el.querySelectorAll<HTMLElement>(".th-todo-node.par")];
+      const band = (n: HTMLElement) => {
+        const cs = getComputedStyle(n, "::before");
+        const top = n.getBoundingClientRect().top + parseFloat(cs.top);
+        return { top, bottom: top + parseFloat(cs.height), color: cs.backgroundColor };
+      };
+      return { a: band(a!), b: band(b!), line: getComputedStyle(a!, "::after").display };
+    });
+    expect(rail.a.color).not.toBe("rgba(0, 0, 0, 0)");
+    expect(rail.b.color).toBe(rail.a.color);
+    expect(Math.abs(rail.a.bottom - rail.b.top)).toBeLessThan(0.6);
+    expect(rail.line).toBe("none");
+
+    // The working line is the session's own, under the checklist: its words start where the steps start theirs.
+    await expect(working).toHaveCount(1);
+    await expect(todoCard.getByTestId("thread-working")).toHaveCount(0);
+    const toggle = working.getByTestId("live-thinking-toggle");
+    await expect(toggle).toContainText("思考中");
+    await expect(working.getByTestId("live-thinking-body")).toContainText("分头补测试");
+    const [cardBox, workBox] = [(await todoCard.boundingBox())!, (await working.boundingBox())!];
+    expect(workBox.y).toBeGreaterThanOrEqual(cardBox.y + cardBox.height);
+    const [stepText, workText] = [(await step(1).locator(".th-todo-main").boundingBox())!, (await toggle.boundingBox())!];
+    expect(Math.abs(stepText.x - workText.x)).toBeLessThan(0.6);
+    await snap(page, "session-todo-parallel");
+
+    // Words that only repeat a step of the checklist: the plain word for working.
+    await expect(working).toContainText("工作中");
+    await expect(working).not.toContainText("补齐桌面端到端测试");
+    await expect(step(2)).toHaveClass(/\bpar-last\b/);
+
+    // A failed step and the step after it do not run together: no rail, and the failed one has no number.
+    await expect(step(1)).toHaveAttribute("data-status", "failed");
+    await expect(step(2)).toHaveAttribute("data-status", "in_progress");
+    await expect(todoCard.locator(".th-todo-node.par, .th-todo-node.to-par")).toHaveCount(0);
+    await expect(step(1)).not.toHaveAttribute("title", "并行");
+    await expect(step(1).locator(".th-todo-meta")).toHaveCount(0);
+    await expect(step(2)).toContainText("3/4");
+    await snap(page, "session-todo-failed");
+
+    await expect(log).toContainText("并行清单完成", { timeout: 15_000 });
+    await expect(todoCard).toHaveCount(0);
+  } finally {
+    await app.close();
+  }
+});
+
 for (const language of ["zh-Hans", "en"]) {
   test(`quota recovery continues the same session with the selected provider (${language})`, async () => {
     const en = language === "en";

@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>步骤清单 · 并行与思考展示方案</title>
+<style>
+@font-face {
+  font-family: "Google Sans Flex";
+  src: url("../apps/desktop/src/renderer/src/assets/fonts/google-sans-flex.ttf") format("truetype");
+  font-style: oblique 0deg 10deg;
+  font-weight: 100 1000;
+}
+@font-face {
+  font-family: "Google Sans Code";
+  src: url("../apps/desktop/src/renderer/src/assets/fonts/google-sans-code.ttf") format("truetype");
+  font-weight: 300 800;
+}
+
+/* Desktop tokens, dark "black" style (apps/desktop/src/renderer/src/styles/app.css). */
+:root {
+  --font: "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", sans-serif;
+  --mono: "Google Sans Code", ui-monospace, "SF Mono", Menlo, Monaco, monospace;
+  --font-weight-normal: 400; --font-weight-medium: 450; --font-weight-semibold: 550;
+  --page: #050507; --page-fg: #f5f5f7; --page-fg2: #87888f; --page-btn: rgba(255,255,255,.075);
+  --win: #070709; --win2: #131317; --win3: #1f1f24;
+  --l1: #f5f5f7; --l2: #bcbdc6; --l3: #87888f; --l4: rgba(255,255,255,.16);
+  --sep: rgba(255,255,255,.06); --fill: rgba(255,255,255,.042); --fill2: rgba(255,255,255,.075); --fill3: rgba(255,255,255,.12);
+  --accent: #2f71e3; --accent-t: #8ab4f8; --accent-bg: rgba(47,113,227,.14);
+  --green: #7aae66; --red: #de5555; --msg: #fafafa;
+  --r-xs: 4px; --sp-2: 8px;
+  --aurora-g0: #22e1c9; --aurora-g1: #00d0de; --aurora-g2: #00b9f1; --aurora-g3: #009cfe; --aurora-g4: #3e7bff;
+  --aurora-g5: #5175ff; --aurora-g6: #616eff; --aurora-g7: #6e68ff; --aurora-g8: #7b61ff;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--page); color: var(--page-fg); font-family: var(--font); font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+svg { display: block; flex: none; }
+
+/* ---------- Page ---------- */
+.page { max-width: 1480px; margin: 0 auto; padding: 36px 28px 64px; }
+.page h1 { margin: 0; font-size: 22px; line-height: 1.3; font-weight: var(--font-weight-semibold); letter-spacing: -.01em; }
+.page .lead { margin: 6px 0 0; max-width: 760px; color: var(--page-fg2); font-size: 14px; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; margin: 24px 0 20px; }
+.ctl { display: flex; align-items: center; gap: 9px; }
+.ctl-l { color: var(--page-fg2); font-size: 12.5px; }
+.seg { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--page-btn); }
+.seg button { height: 26px; padding: 0 11px; border-radius: 6px; font-size: 12.5px; color: var(--l2); white-space: nowrap; }
+.seg button:hover { color: var(--l1); }
+.seg button[aria-pressed="true"] { background: #24252a; color: var(--l1); box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 0 0 .5px rgba(255,255,255,.08); }
+.play { height: 30px; padding: 0 12px; border-radius: 8px; background: var(--page-btn); font-size: 12.5px; color: var(--l2); display: inline-flex; align-items: center; gap: 7px; }
+.play:hover { color: var(--l1); }
+.play[aria-pressed="true"] { color: var(--accent-t); background: var(--accent-bg); }
+.play i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: .55; }
+.play[aria-pressed="true"] i { opacity: 1; animation: blink 1.2s ease-in-out infinite; }
+@keyframes blink { 50% { opacity: .3; } }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(390px, 1fr)); gap: 16px; align-items: start; }
+.card { min-width: 0; border-radius: 14px; background: var(--win); box-shadow: 0 0 0 1px rgba(255,255,255,.085); overflow: hidden; }
+.card-h { padding: 16px 20px 14px; border-bottom: 1px solid var(--sep); }
+.card-h .k { display: flex; align-items: center; gap: 8px; }
+.card-h h2 { margin: 0; font-size: 15px; font-weight: var(--font-weight-semibold); }
+.tag { font-size: 11px; line-height: 17px; padding: 0 6px; border-radius: 4px; background: var(--fill2); color: var(--l2); }
+.tag.rec { background: var(--accent-bg); color: var(--accent-t); }
+.card-h p { margin: 4px 0 0; font-size: 12.5px; color: var(--page-fg2); }
+/* The foot of a conversation: it scrolls pinned to its end, so whatever grows pushes what is above it up. */
+.slice { height: 392px; padding: 0 24px 22px; display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; }
+.conv { min-width: 0; }
+.notes { margin: 0; padding: 14px 20px 18px 20px; border-top: 1px solid var(--sep); list-style: none; display: flex; flex-direction: column; gap: 7px; font-size: 12.5px; line-height: 1.55; color: var(--l2); }
+.notes li { display: grid; grid-template-columns: 14px minmax(0,1fr); column-gap: 6px; }
+.notes li::before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: var(--l3); margin: 8px 0 0 3px; }
+.notes.bad li::before { background: var(--red); }
+.notes.good li::before { background: var(--green); }
+.notes b { font-weight: var(--font-weight-medium); color: var(--l1); }
+.foot { margin: 22px 0 0; font-size: 12.5px; color: var(--page-fg2); max-width: 860px; }
+.foot code { font-family: var(--mono); font-size: .92em; background: var(--fill2); padding: 1px 5px; border-radius: 4px; }
+
+/* ---------- The mark (packages/ui/src/mark.tsx) ---------- */
+.hm-mark { flex: none; display: inline-block; }
+.hm-seq .hm-beam { opacity: .26; animation: hm-seq 1.25s linear infinite; }
+.hm-seq .hm-b1 { animation-delay: .41s; }
+.hm-seq .hm-b2 { animation-delay: .82s; }
+@keyframes hm-seq { 0%, 62%, 100% { opacity: .26; } 30% { opacity: 1; } }
+
+/* ---------- Shimmer (app.css) ---------- */
+.shimmer { position: relative; overflow: clip; contain: paint; }
+span.shimmer { display: inline-block; max-width: 100%; vertical-align: bottom; }
+.shimmer::after { content: ""; position: absolute; top: 0; bottom: 0; left: -100%; width: 300%; pointer-events: none; background: linear-gradient(90deg, transparent 38%, color-mix(in srgb, var(--win) 64%, transparent) 50%, transparent 62%); animation: shimmer 2.4s linear infinite; }
+@keyframes shimmer { from { transform: translateX(-28.6667%); } to { transform: translateX(28.6667%); } }
+
+/* ---------- The row above: what the tools did, folded ---------- */
+.sum-row { display: flex; align-items: center; gap: 6px; padding: 0 0 10px; font-size: 14px; line-height: 20px; color: var(--l3); white-space: nowrap; overflow: hidden; }
+.sum-row svg { width: 9px; height: 9px; opacity: .8; }
+
+/* ---------- Checklist spine, as shipped (session/composer.css) ---------- */
+.th-todo { position: relative; display: flex; flex-direction: column; padding: var(--sp-2) 0 0; }
+.th-todo-node { position: relative; display: grid; grid-template-columns: 16px minmax(0,1fr); column-gap: 9px; align-items: start; padding: 4.5px 0; min-width: 0; }
+.th-todo-node.active { padding: 6.5px 0; }
+.th-todo-node:not(:last-child)::after { content: ""; position: absolute; left: 7.5px; top: 22.5px; bottom: -6.5px; border-left: 1px solid var(--sep); pointer-events: none; }
+.th-todo-node.active:not(:last-child)::after { top: 25px; }
+.th-todo-node.traversed:not(:last-child)::after { border-left-color: color-mix(in srgb, var(--green) 34%, transparent); }
+.th-todo-node.future-seg:not(:last-child)::after { border-left: 1px dashed var(--l4); }
+.th-todo-g { width: 16px; height: 20px; display: flex; align-items: center; justify-content: center; position: relative; z-index: 1; color: var(--l3); flex: none; }
+.th-todo-ic { width: 12.5px; height: 12.5px; flex: none; color: var(--l3); }
+.th-todo-node.completed .th-todo-ic { color: var(--green); opacity: .82; }
+.th-todo-node.failed .th-todo-ic { color: var(--red); }
+.th-todo-main { min-width: 0; font-size: 14px; line-height: 20px; color: var(--msg); font-weight: var(--font-weight-medium); font-variant-numeric: tabular-nums; overflow-wrap: break-word; }
+.th-todo-node.failed .th-todo-main { color: var(--red); }
+.th-todo-meta { display: inline-flex; align-items: center; gap: 5px; margin-left: 7px; font-family: var(--font); font-size: 12.5px; font-weight: var(--font-weight-normal); color: var(--l3); font-variant-numeric: tabular-nums; white-space: nowrap; vertical-align: baseline; }
+.th-todo-chip { display: inline-block; font-family: var(--font); font-size: 11px; line-height: 16px; padding: 0 5.5px; border-radius: 4px; font-weight: var(--font-weight-medium); }
+.th-todo-chip.run { background: var(--accent-bg); color: var(--accent-t); }
+.th-todo-chip.skip { background: var(--fill2); color: var(--l3); margin-left: 6px; }
+.th-todo-sub { margin-top: 3px; display: flex; align-items: flex-start; gap: 5px; min-width: 0; font-size: 13px; line-height: 19px; color: var(--l2); font-variant-numeric: tabular-nums; }
+.th-todo-sub.tk-sub { flex-direction: column; align-items: stretch; gap: 0; }
+.th-todo-sub .th-work-t { flex: 0 1 auto; min-width: 0; }
+.th-todo-sub .el { flex: none; white-space: nowrap; font-family: var(--font); font-size: 12.5px; line-height: 19px; color: var(--l3); font-variant-numeric: tabular-nums; }
+.th-todo-row-txt { min-width: 0; font-size: 14px; line-height: 20px; font-weight: var(--font-weight-normal); color: var(--l3); font-variant-numeric: tabular-nums; overflow-wrap: break-word; }
+.th-todo-node.pending .th-todo-row-txt { color: var(--l2); opacity: .88; }
+.th-todo-code { font-family: var(--mono); font-size: .88em; background: var(--fill2); padding: 1px 5px; border-radius: var(--r-xs); }
+
+/* ---------- The working line, as shipped ---------- */
+.th-work { display: flex; align-items: flex-start; gap: 8px; min-width: 0; font-size: 14px; line-height: 19px; color: var(--l2); padding: var(--sp-2) 0 0; }
+.th-work > .hm-mark { flex: none; margin-top: .5px; }
+.th-work-t { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.th-work .el { flex: none; white-space: nowrap; font-size: 12.5px; line-height: 19px; color: var(--l3); font-variant-numeric: tabular-nums; }
+.wk-now { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.wk-line { display: flex; align-items: baseline; gap: 5px; min-width: 0; line-height: 19px; }
+.wk-line.tk-h { border: 0; background: none; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; width: max-content; max-width: 100%; }
+.wk-line.tk-h:hover { color: var(--l1); }
+.wk-line.tk-h .chev { width: 14px; height: 14px; margin-left: -2px; align-self: center; color: var(--l3); flex: none; transform: rotate(-90deg); transition: transform .15s; }
+.wk-line.tk-h[aria-expanded="true"] .chev { transform: none; }
+.tk-peek { margin-top: 3px; max-height: 60px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; font-size: 13px; line-height: 20px; color: var(--l2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.tk-peek.over { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 24px); mask-image: linear-gradient(to bottom, transparent, #000 24px); }
+.tk-peek.open { display: block; max-height: 280px; overflow-y: auto; -webkit-mask-image: none; mask-image: none; padding-right: 4px; }
+.th-todo-sub.tk-sub .wk-line { line-height: 19px; }
+.th-todo-sub.tk-sub .tk-peek { max-height: 57px; font-size: 13px; line-height: 19px; }
+.th-todo-sub.tk-sub .tk-peek.open { max-height: 240px; }
+
+/* ---------- Proposed: the parallel rail ---------- */
+/* Steps running side by side share one tinted rail behind their glyphs; the spine does not draw them as a sequence. */
+.th-todo { --rail: color-mix(in srgb, var(--accent-t) 55%, transparent); }
+.th-todo-now { width: 14px; height: 14px; color: var(--accent-t); }
+/* Glyphs for a running step. The ring is the app's own (app.css .cb-ring); the breathing dot is new. */
+.g-spin { width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid var(--accent-t); border-right-color: transparent; animation: spin .75s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.g-pulse { position: relative; width: 6px; height: 6px; border-radius: 50%; background: var(--accent-t); }
+.g-pulse::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 1px solid var(--accent-t); animation: g-pulse 1.6s ease-out infinite; }
+@keyframes g-pulse { from { transform: scale(.55); opacity: .9; } to { transform: scale(1.1); opacity: 0; } }
+/* 色带: a tinted band behind the glyphs. */
+.rail-band .th-todo-node.par::before { content: ""; position: absolute; left: -3px; width: 22px; top: 0; bottom: 0; background: var(--accent-bg); pointer-events: none; }
+.rail-band .th-todo-node.par-first::before { top: 3.5px; border-radius: 11px 11px 0 0; }
+.rail-band .th-todo-node.par-last::before { bottom: auto; height: 29.5px; border-radius: 0 0 11px 11px; }
+.rail-band .th-todo-node.par:not(.par-last)::after { display: none; }
+.rail-band .th-todo-node.par-last:not(:last-child)::after { top: 31.5px; }
+.rail-band .th-todo-node.to-par:not(:last-child)::after { bottom: -1.5px; }
+/* 拉长节点: the ring of a running step, stretched over the steps that run together, a dot for each. */
+.rail-node .th-todo-node.par::before { content: ""; position: absolute; left: 2.4px; width: 11.2px; top: 0; bottom: 0; border: 1.35px solid var(--accent-t); border-top: 0; border-bottom: 0; pointer-events: none; }
+.rail-node .th-todo-node.par-first::before { top: 10.9px; border-top: 1.35px solid var(--accent-t); border-radius: 5.6px 5.6px 0 0; }
+.rail-node .th-todo-node.par-last::before { bottom: auto; height: 22.1px; border-bottom: 1.35px solid var(--accent-t); border-radius: 0 0 5.6px 5.6px; }
+.rail-node .th-todo-node.par:not(.par-last)::after { display: none; }
+.rail-node .th-todo-node.to-par:not(:last-child)::after { bottom: -7.9px; }
+/* 分支线: the spine runs on, and each step that runs together branches off it. */
+.rail-branch .th-todo-node.par { padding-left: 20px; }
+.rail-branch .th-todo-node.par::before { content: ""; position: absolute; left: 7.5px; top: 0; width: 11px; height: 17px; border-left: 1px solid var(--rail); border-bottom: 1px solid var(--rail); border-bottom-left-radius: 8px; pointer-events: none; }
+.rail-branch .th-todo-node.par:not(:last-child)::after { top: 9px; bottom: 0; border-left: 1px solid var(--rail); }
+.rail-branch .th-todo-node.par-last:not(:last-child)::after { bottom: -6.5px; border-left: 1px dashed var(--l4); }
+.rail-branch .th-todo-node.to-par:not(:last-child)::after { bottom: 0; }
+/* 双线: two lines between the steps that run together, where a sequence has one. */
+.rail-double .th-todo-node.par:not(.par-last)::after { left: 5.5px; width: 5px; border-left: 1px solid var(--rail); border-right: 1px solid var(--rail); }
+.slice.short { height: 344px; }
+/* Proposed A: the working line under the checklist starts its words where the steps start theirs. */
+.th-work.under { padding-top: 10px; gap: 8px; }
+.th-work.under > .hm-mark { margin-left: -1px; }
+/* Proposed B: the line under the running step is always one line; what the model thinks opens on a click. */
+.th-todo-sub.one .wk-line { max-width: 100%; }
+.th-todo-sub.one .th-work-t { display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.th-todo-sub.one .tk-peek { display: none; }
+.th-todo-sub.one .tk-peek.open { display: block; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>步骤清单：并行与思考展示</h1>
+  <p class="lead">对话底部的实时步骤清单。“方案 A 的并行样式”比较同一方案下并行的几种画法，“方案对比”比较线上现状与两个改法。数据只用现有字段：步骤文字与状态、当前动作文字、本轮运行时长、实时思考内容。</p>
+
+  <div class="bar">
+    <div class="ctl"><span class="ctl-l">查看</span><div class="seg" id="seg-view"></div></div>
+    <div class="ctl"><span class="ctl-l">步骤状态</span><div class="seg" id="seg-scenario"></div></div>
+    <div class="ctl"><span class="ctl-l">当前动作</span><div class="seg" id="seg-action"></div></div>
+    <div class="ctl"><span class="ctl-l">进行中图标</span><div class="seg" id="seg-icon"></div></div>
+    <button class="play" id="play" aria-pressed="false"><i></i>播放实时效果</button>
+  </div>
+
+  <div class="grid" id="grid"></div>
+
+  <p class="foot">点击“思考中”一行可以展开或收起思考内容。“仅步骤”指智能体上报的当前动作文字与某个进行中步骤的标题相同，这时线上不再单独显示动作行。</p>
+</div>
+
+<script>
+const T = { thinking: "思考中", working: "工作中", parallel: "并行", skipped: "跳过", label: "步骤进展" };
+
+const SCENARIOS = {
+  single: { name: "单步进行", base: 930, steps: [
+    ["定位原会话工作区并梳理进展", "completed"],
+    ["核对原会话需求、设计与未完改动", "completed"],
+    ["将原工作区变基到最新 main 并清理临时预览文件", "in_progress"],
+    ["审查并完善四套主题气泡样式细节", "pending"],
+    ["更新并补充桌面端外观与气泡端到端测试", "pending"],
+    ["构建桌面端并执行单元与端到端验证", "pending"],
+  ] },
+  two: { name: "两步并行", base: 1389, steps: [
+    ["检查原会话工作区与已有改动", "completed"],
+    ["补齐内核与运行时单元测试", "in_progress"],
+    ["补齐共享层与桌面端到端测试", "in_progress"],
+    ["执行全链路编译与测试验证", "pending"],
+  ] },
+  three: { name: "三步并行", base: 412, steps: [
+    ["阅读三个模块的源码", "completed"],
+    ["为 `mathutil` 补单元测试", "in_progress"],
+    ["为 `textutil` 补单元测试", "in_progress"],
+    ["为 `listutil` 补单元测试", "in_progress"],
+    ["运行全部测试并汇总结果", "pending"],
+  ] },
+  failed: { name: "失败后继续", base: 1389, steps: [
+    ["检查原会话工作区与已有改动", "completed"],
+    ["补齐内核与运行时单元测试", "failed"],
+    ["补齐共享层与桌面端到端测试", "in_progress"],
+    ["执行全链路编译与测试验证", "pending"],
+  ] },
+};
+const ACTIONS = { thinking: "思考中", tool: "执行命令", same: "仅步骤" };
+const THINKING = "Inspecting specificity rules reveals that `.um.from .bub` correctly overrides baseline declarations to preserve intended bubble styling. However, vivid blue message bubbles wash out under default selection styling, requiring explicit white-alpha selection backgrounds for contrast.";
+const TOOL_TEXT = "go test ./internal/kernel/... -count=1";
+
+const VIEWS = { rails: "方案 A 的并行样式", compare: "方案对比" };
+const RUN_ICONS = { pulse: "呼吸圆点", spin: "转动圆环", mark: "品牌图标", half: "半满圆", dot: "圆点" };
+const state = { view: "rails", icon: "pulse", scenario: "two", action: "thinking", playing: false, open: { cur: false, a: false, b: false }, tick: 0, shown: THINKING.length };
+
+/* ---------- Pieces ---------- */
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+let markSeq = 0;
+function mark(size) {
+  const uid = "hm-" + (++markSeq);
+  const beams = [0, 1, 2].map((i) => {
+    const a = (i * Math.PI) / 3, dx = Math.cos(a), dy = Math.sin(a), mx = -dy * 10, my = dx * 10;
+    return { x1: (mx - dx * 37).toFixed(2), y1: (my - dy * 37).toFixed(2), x2: (mx + dx * 37).toFixed(2), y2: (my + dy * 37).toFixed(2), i };
+  });
+  const stops = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((k) => `<stop offset="${(k / 8).toFixed(3)}" style="stop-color:var(--aurora-g${k})"/>`).join("");
+  return `<svg class="hm-mark hm-seq" width="${size}" height="${size}" viewBox="-49 -48 92 94" aria-hidden="true"><defs>${beams.map((b) => `<linearGradient id="${uid}-${b.i}" gradientUnits="userSpaceOnUse" x1="${b.x1}" y1="${b.y1}" x2="${b.x2}" y2="${b.y2}">${stops}</linearGradient>`).join("")}</defs>${beams.map((b) => `<path d="M${b.x1} ${b.y1}L${b.x2} ${b.y2}" class="hm-beam hm-b${b.i}" stroke="url(#${uid}-${b.i})" stroke-width="13" stroke-linecap="round" fill="none"/>`).join("")}</svg>`;
+}
+const ICON = {
+  check: `<svg class="th-todo-ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 8.4l3.1 3.1 6.5-6.8"/></svg>`,
+  minus: `<svg class="th-todo-ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3.8 8h8.4"/></svg>`,
+  x: `<svg class="th-todo-ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4.2 4.2l7.6 7.6M11.8 4.2l-7.6 7.6"/></svg>`,
+  pending: `<svg width="12" height="12" viewBox="0 0 14 14" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="4.6" stroke="var(--l4)" stroke-width="1.35"/></svg>`,
+  now: `<svg class="th-todo-now" viewBox="0 0 14 14" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="4.6" stroke="currentColor" stroke-width="1.35"/><circle cx="7" cy="7" r="2" fill="currentColor"/></svg>`,
+  dot: `<svg class="th-todo-now" viewBox="0 0 14 14" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="2" fill="currentColor"/></svg>`,
+  half: `<svg class="th-todo-now" viewBox="0 0 14 14" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="4.6" stroke="currentColor" stroke-width="1.35"/><path d="M7 4.2a2.8 2.8 0 0 1 0 5.6z" fill="currentColor"/></svg>`,
+  spin: `<span class="g-spin" aria-hidden="true"></span>`,
+  pulse: `<span class="g-pulse" aria-hidden="true"></span>`,
+  chev: `<svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 6.3L8 9.8l3.5-3.5"/></svg>`,
+  tri: `<svg viewBox="0 0 10 10" fill="currentColor"><path d="M3 1.5l4.5 3.5L3 8.5z"/></svg>`,
+};
+const STEP_TOKEN_RE = /`([^`]+)`|(\b[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_./-]+|\b[a-zA-Z0-9_-]+\.(?:swift|tsx?|jsx?|go|rs|py|css|html|md|json|ya?ml|sql|db|app)\b)/g;
+function stepText(text) {
+  let out = "", last = 0;
+  for (const m of text.matchAll(STEP_TOKEN_RE)) {
+    out += esc(text.slice(last, m.index)) + `<code class="th-todo-code">${esc(m[1] ?? m[2] ?? m[0])}</code>`;
+    last = m.index + m[0].length;
+  }
+  return out + esc(text.slice(last));
+}
+const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+const elapsed = () => clock(SCENARIOS[state.scenario].base + state.tick);
+
+/* What the page is given, as SessionPage.tsx builds it: the steps, and the session's work (words, since, thinking). */
+function inputs() {
+  const steps = SCENARIOS[state.scenario].steps.map(([text, status], index) => ({ text, status, index }));
+  const running = steps.filter((s) => s.status === "in_progress");
+  const work =
+    state.action === "thinking" ? { text: T.thinking, thinking: THINKING.slice(0, state.shown) }
+    : state.action === "tool" ? { text: TOOL_TEXT, thinking: "" }
+    : { text: running[running.length - 1].text, thinking: "" };
+  return { steps, work };
+}
+/* windowTodoSteps (packages/core/src/transcript.ts), unchanged. */
+function windowOf(steps, workText) {
+  let active = steps.filter((s) => s.status === "in_progress" || s.status === "failed");
+  if (active.length === 0) active = [steps.find((s) => s.status === "pending") ?? steps[steps.length - 1]];
+  const subFocus = workText && !active.some((a) => a.text === workText) ? workText : undefined;
+  return { total: steps.length, stepNumber: active[0].index + 1, active, subFocus, first: active[0].index, last: active[active.length - 1].index };
+}
+function segClass(step, win) {
+  if (step.index < win.first && (step.status === "completed" || step.status === "skipped")) return "traversed";
+  if (step.index >= win.last) return "future-seg";
+  return "";
+}
+function passiveNode(step, win, extra = "") {
+  const g = step.status === "completed" ? ICON.check : step.status === "skipped" ? ICON.minus : step.status === "failed" ? ICON.x : ICON.pending;
+  return `<div class="th-todo-node ${step.status} ${segClass(step, win)} ${extra}"><span class="th-todo-g">${g}</span><div class="th-todo-row-txt">${stepText(step.text)}${step.status === "skipped" ? `<span class="th-todo-chip skip">${T.skipped}</span>` : ""}</div></div>`;
+}
+/* LiveThinking (ConnectionCapsule.tsx): the line is a button once there is thinking to show. */
+function liveThinking(key, line, thinking) {
+  const open = state.open[key];
+  const body = thinking.trim();
+  return `<button type="button" class="wk-line tk-h" data-toggle="${key}" ${body ? `aria-expanded="${open}"` : ""}>${line}${body ? ICON.chev : ""}</button>` +
+    (body ? `<div class="tk-peek ${open ? "open" : ""}" data-peek><div data-tk>${esc(body)}</div></div>` : "");
+}
+const workLine = (text, cls = "") => `<span class="th-work-t shimmer ${cls}" title="${esc(text)}">${esc(text)}</span><span class="el">· <span data-el>${elapsed()}</span></span>`;
+
+/* ---------- 现状: TodoSpine in SessionPage.tsx, as shipped ---------- */
+function renderCurrent() {
+  const { steps, work } = inputs();
+  const win = windowOf(steps, work.text);
+  const order = new Map(win.active.map((a, i) => [a.index, i]));
+  const nodes = steps.map((step) => {
+    if (!order.has(step.index)) return passiveNode(step, win);
+    const isLast = step.index === win.last;
+    const showSub = isLast && !!win.subFocus;
+    const dedup = isLast && !win.subFocus;
+    const meta = order.get(step.index) === 0
+      ? `${win.stepNumber}/${win.total}${!win.subFocus ? ` · <span data-el>${elapsed()}</span>` : ""}`
+      : `<span class="th-todo-chip run">${T.parallel}</span>`;
+    const sub = !showSub ? ""
+      : work.thinking ? `<div class="th-todo-sub tk-sub">${liveThinking("cur", workLine(win.subFocus), work.thinking)}</div>`
+      : `<div class="th-todo-sub">${workLine(win.subFocus)}</div>`;
+    return `<div class="th-todo-node active ${step.status} ${segClass(step, win)}"><span class="th-todo-g">${step.status === "failed" ? ICON.x : mark(16)}</span><div style="min-width:0"><div class="th-todo-main"><span class="${dedup ? "th-work-t" : ""}">${stepText(step.text)}</span><span class="th-todo-meta">${meta}</span></div>${sub}</div></div>`;
+  });
+  return `<div class="th-todo" role="region" aria-label="${T.label}">${nodes.join("")}</div>`;
+}
+
+/* ---------- Proposed ---------- */
+/* Which steps share a rail: runs of two or more neighbouring steps in progress. A failed step is never part of one. */
+function railOf(steps) {
+  const cls = new Map();
+  let i = 0;
+  while (i < steps.length) {
+    let j = i;
+    while (j < steps.length && steps[j].status === "in_progress") j++;
+    if (j - i >= 2) {
+      for (let k = i; k < j; k++) cls.set(k, "par" + (k === i ? " par-first" : "") + (k === j - 1 ? " par-last" : ""));
+      if (i > 0) cls.set(i - 1, (cls.get(i - 1) ?? "") + " to-par");
+    }
+    i = Math.max(j, i + 1);
+  }
+  return cls;
+}
+function renderProposed(kind, style = "band") {
+  const { steps, work } = inputs();
+  const win = windowOf(steps, work.text);
+  const rail = railOf(steps);
+  const activeIdx = new Set(win.active.map((a) => a.index));
+  const running = steps.filter((s) => s.status === "in_progress");
+  const lastRunning = running.length ? running[running.length - 1].index : win.last;
+  /* The session's words: when they only repeat a step's title, the plain word for working stands in. */
+  const text = win.subFocus ?? T.working;
+  const nodes = steps.map((step) => {
+    const railCls = rail.get(step.index) ?? "";
+    if (!activeIdx.has(step.index)) return passiveNode(step, win, railCls);
+    const failed = step.status === "failed";
+    const running = state.icon === "mark" ? mark(16) : state.icon === "dot" ? ICON.now : ICON[state.icon];
+    const glyph = failed ? ICON.x : kind === "b" ? mark(16) : style === "node" && railCls.includes("par") ? ICON.dot : running;
+    const meta = failed ? "" : `<span class="th-todo-meta">${step.index + 1}/${win.total}</span>`;
+    const sub = kind === "b" && step.index === lastRunning
+      ? `<div class="th-todo-sub tk-sub one">${liveThinking("b", workLine(text), work.thinking)}</div>`
+      : "";
+    return `<div class="th-todo-node active ${step.status} ${segClass(step, win)} ${railCls}"${railCls.includes("par") ? ` title="${T.parallel}"` : ""}><span class="th-todo-g">${glyph}</span><div style="min-width:0"><div class="th-todo-main"><span>${stepText(step.text)}</span>${meta}</div>${sub}</div></div>`;
+  });
+  const list = `<div class="th-todo rail-${style}" role="region" aria-label="${T.label}">${nodes.join("")}</div>`;
+  if (kind === "b") return list;
+  /* A: the working line of a session without a checklist (ConnectionLine), under the checklist. */
+  const line = workLine(text);
+  const under = work.thinking
+    ? `<div class="th-work under">${mark(18)}<div class="wk-now">${liveThinking("a", line, work.thinking)}</div></div>`
+    : `<div class="th-work under">${mark(18)}${line}</div>`;
+  return list + under;
+}
+
+/* ---------- Page ---------- */
+const CARDS = [
+  { key: "cur", tag: "现状", title: "线上实现", sub: "动作行与思考内容挂在最后一个进行中的步骤下面。", render: renderCurrent, cls: "bad", notes: [
+    "<b>并行的步骤待遇不同。</b>第一步显示序号和计时，其余只有“并行”标签，竖线仍把它们画成先后关系。",
+    "<b>计时放错了位置。</b>它是整轮运行的时长，却贴在某一步后面，看起来像这一步的耗时。",
+    "<b>思考内容把清单切成两段。</b>它是整个会话的状态，并行时固定挂在最后一步下面，归属是猜的。",
+    "<b>失败后继续会误标“并行”。</b>失败的步骤也算活动步骤，下一步因此被标成并行。",
+  ] },
+  { key: "a", tag: "方案 A", rec: true, title: "清单只表达计划，动作行回到底部", sub: "动作行与没有清单的会话是同一个组件、同一个位置。", render: () => renderProposed("a"), cls: "good", notes: [
+    "<b>并行轨。</b>同时进行的步骤由一条浅色轨道圈在一起，各自显示自己的序号，不再有“并行”标签。",
+    "<b>清单保持连续。</b>当前动作、计时、思考内容都在清单下方，不再插进步骤之间。",
+    "<b>图标分工。</b>品牌图标留给底部动作行；进行中步骤的图标可在上方切换比较。",
+    "<b>失败的步骤不进轨道。</b>只有两个以上相邻的进行中步骤才算并行。",
+  ] },
+  { key: "b", tag: "方案 B", title: "动作行留在步骤下，固定一行", sub: "改动最小：保留现在的位置，去掉会伸缩的思考预览。", render: () => renderProposed("b"), cls: "", notes: [
+    "<b>并行轨</b>与方案 A 相同。",
+    "<b>高度不变。</b>步骤下的动作行始终一行，思考内容默认收起，点击后才展开。",
+    "<b>代价：</b>看不到滚动的思考预览；并行时动作行仍只能挂在最后一步下面。",
+  ] },
+];
+
+/* The ways proposal A can draw steps that run together; the rest of A is the same in each. */
+const RAILS = [
+  { key: "band", tag: "样式 1", title: "色带", sub: "进行中的步骤图标后面铺一条浅色带。", render: () => renderProposed("a", "band"), cls: "", notes: [
+    "<b>优点：</b>最醒目，图标换成能表达运行中的样式后不再像单选按钮。",
+    "<b>代价：</b>颜色面积比其他画法大。",
+  ] },
+  { key: "node", tag: "样式 2", title: "拉长节点", sub: "单步用所选图标；并行时把圆环拉长，每步一个点，不受图标选择影响。", render: () => renderProposed("a", "node"), cls: "", notes: [
+    "<b>优点：</b>和单步的图标是同一个形状，颜色面积最小，标题保持左对齐。",
+    "<b>代价：</b>表达比较含蓄，靠“几步在同一个节点里”来读出并行。",
+  ] },
+  { key: "branch", tag: "样式 3", title: "分支线", sub: "主线不断，并行的步骤各自从主线分出去。", render: () => renderProposed("a", "branch"), cls: "", notes: [
+    "<b>优点：</b>最直白，熟悉版本分支图的人一眼能懂。",
+    "<b>代价：</b>并行步骤向右缩进，可能被读成上一步的子步骤。",
+  ] },
+  { key: "double", tag: "样式 4", title: "双线", sub: "先后关系用单线连接，并行关系用双线连接。", render: () => renderProposed("a", "double"), cls: "", notes: [
+    "<b>优点：</b>改动最小，清单的节奏和单步时完全一样。",
+    "<b>代价：</b>差别很细，不留意就看不出来。",
+  ] },
+];
+
+function segmented(el, options, key) {
+  el.innerHTML = Object.entries(options).map(([k, v]) => `<button data-v="${k}" aria-pressed="${state[key] === k}">${typeof v === "string" ? v : v.name}</button>`).join("");
+  el.onclick = (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    state[key] = b.dataset.v;
+    if (key === "action") state.shown = THINKING.length;
+    if (key === "scenario") state.tick = 0;
+    stopPlay();
+    draw();
+  };
+}
+function draw() {
+  segmented(document.getElementById("seg-scenario"), SCENARIOS, "scenario");
+  segmented(document.getElementById("seg-action"), ACTIONS, "action");
+  document.getElementById("play").setAttribute("aria-pressed", String(state.playing));
+  segmented(document.getElementById("seg-view"), VIEWS, "view");
+  segmented(document.getElementById("seg-icon"), RUN_ICONS, "icon");
+  const rails = state.view === "rails";
+  document.getElementById("grid").innerHTML = (rails ? RAILS : CARDS).map((c) => `
+    <section class="card" data-card="${c.key}">
+      <div class="card-h"><div class="k"><span class="tag ${c.rec ? "rec" : ""}">${c.tag}${c.rec ? " · 推荐" : ""}</span><h2>${c.title}</h2></div><p>${c.sub}</p></div>
+      <div class="slice ${rails ? "short" : ""}"><div class="conv">
+        <div class="sum-row">读取了 38 个文件、运行了 18 条命令、编辑了 9 个文件 ${ICON.tri}</div>
+        ${c.render()}
+      </div></div>
+      <ul class="notes ${c.cls}">${c.notes.map((n) => `<li><span>${n}</span></li>`).join("")}</ul>
+    </section>`).join("");
+  fitPeeks();
+}
+/* The preview shows the end of the thinking; it fades at the top once it holds more than it shows. */
+function fitPeeks() {
+  for (const el of document.querySelectorAll("[data-peek]")) {
+    if (el.classList.contains("open")) { el.scrollTop = el.scrollHeight; continue; }
+    el.classList.toggle("over", el.firstElementChild.offsetHeight > el.clientHeight + 1);
+  }
+}
+document.getElementById("grid").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-toggle]");
+  if (!b || !b.hasAttribute("aria-expanded")) return;
+  state.open[b.dataset.toggle] = !state.open[b.dataset.toggle];
+  draw();
+});
+
+/* The clock runs on; playing alternates thinking (its words arriving) and a command. */
+setInterval(() => {
+  state.tick++;
+  for (const el of document.querySelectorAll("[data-el]")) el.textContent = elapsed();
+}, 1000);
+let playTimer = 0, phaseAt = 0;
+function stopPlay() { state.playing = false; clearInterval(playTimer); }
+document.getElementById("play").onclick = () => {
+  if (state.playing) { stopPlay(); state.shown = THINKING.length; draw(); return; }
+  state.playing = true; state.action = "thinking"; state.shown = 0; phaseAt = Date.now(); draw();
+  playTimer = setInterval(() => {
+    const t = Date.now() - phaseAt;
+    if (state.action === "thinking") {
+      if (state.shown < THINKING.length) {
+        const had = state.shown > 0;
+        const next = THINKING.indexOf(" ", state.shown + 6);
+        state.shown = next < 0 ? THINKING.length : next;
+        if (!had) { draw(); return; }
+        for (const el of document.querySelectorAll("[data-tk]")) el.textContent = THINKING.slice(0, state.shown);
+        fitPeeks();
+      } else if (t > 9000) { state.action = "tool"; phaseAt = Date.now(); draw(); }
+    } else if (t > 3500) { state.action = "thinking"; state.shown = 0; phaseAt = Date.now(); draw(); }
+  }, 110);
+};
+draw();
+</script>
+</body>
+</html>

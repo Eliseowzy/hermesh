@@ -514,6 +514,21 @@ test("windowTodoSteps exposes all steps in order, handles parallel active steps,
   expect(long.stepNumber).toBe(4);
   expect(long.active.map((a) => a.index)).toEqual([3, 4]);
   expect(long.subFocus).toBe("Running Playwright and Simulator suites");
+  // Neighbouring in_progress steps share one rail; every other step is off it:
+  expect(long.all.map((s) => s.rail)).toEqual([undefined, undefined, undefined, "first", "last", undefined, undefined]);
+  expect(short.all.map((s) => s.rail)).toEqual([undefined, undefined, undefined]);
+
+  // Three together have a middle; a failed step is active but never on a rail, nor is a lone in_progress step:
+  const mixed = windowTodoSteps([
+    { text: "A", status: "in_progress" },
+    { text: "B", status: "in_progress" },
+    { text: "C", status: "in_progress" },
+    { text: "D", status: "failed" },
+    { text: "E", status: "in_progress" },
+    { text: "F", status: "pending" },
+  ])!;
+  expect(mixed.all.map((s) => s.rail)).toEqual(["first", "middle", "last", undefined, undefined, undefined]);
+  expect(mixed.active.map((a) => a.index)).toEqual([0, 1, 2, 3, 4]);
 });
 
 test("sessionWork and sessionFocusText distinguish quiet model waits, retry hints, and live OS child commands", () => {

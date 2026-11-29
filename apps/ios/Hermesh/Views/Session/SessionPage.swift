@@ -802,6 +802,9 @@ struct SessionPage: View {
         let todos = memo.todos
         let workStatus = sessionWorkStatus(activeProj, steps: steps)
         let todoWindow = windowTodoSteps(todos, workText: workStatus?.text)
+        // Words that only repeat a step of the checklist say nothing new: the plain word for working instead.
+        var lineWork = workStatus
+        if todoWindow != nil, todoWindow?.subFocus == nil { lineWork?.text = String(localized: "Working…") }
         let todoEndSummary: TodoEndSummary? = todoWindow.flatMap { w in
             w.active.first.map { TodoEndSummary(stepNumber: w.stepNumber, total: w.total, text: $0.text, failed: w.hasFailed) }
         }
@@ -881,9 +884,11 @@ struct SessionPage: View {
                     .id(q.questionID)
                 }
                 if let todoWindow {
-                    SessionTodoSpine(window: todoWindow, since: workStatus?.since, quietSince: workStatus?.quietSince, hasWork: workStatus != nil, thinkingText: workStatus?.thinkingText)
+                    SessionTodoSpine(window: todoWindow)
                 }
-                ConnectionLine(machine: machine, linkUp: s.status == .archived || (following && reachable), work: todoWindow == nil ? workStatus : nil)
+                // Under a checklist, the line's words start where the steps start theirs.
+                ConnectionLine(machine: machine, linkUp: s.status == .archived || (following && reachable), work: lineWork)
+                    .padding(.leading, todoWindow == nil ? 0 : -1)
                 if let f = sessionFailure(currentSession) {
                     FailedView(session: s, failure: f, grant: grant, quotaRun: quotaRun,
                                chooseProvider: recoveryProviders.isEmpty ? nil : {
@@ -3800,7 +3805,9 @@ private struct BackgroundTaskDetailView: View {
 }
 
 /// Inline live checklist spine at the foot of the conversation: 18pt icon column aligned with `ConnectionLine`,
-/// per-node spine segments (traversed sage solid, future 1pt dashed, zero tail after last step), and deduplicated live sub-focus + timer.
+/// per-node spine segments (traversed sage solid, future 1pt dashed, zero tail after last step), and one tinted rail
+/// behind the glyphs of steps that run together. What the session does this moment, for how long and what it thinks
+/// are the working line's, under it (`ConnectionLine`).
 private struct SessionTodoSpine: View {
     private enum SpineSegment {
         case none
@@ -3809,23 +3816,17 @@ private struct SessionTodoSpine: View {
         case future
     }
 
-    @Environment(\.scenePhase) private var phase
     let window: TodoSpineWindow
-    let since: Date?
-    var quietSince: Date? = nil
-    let hasWork: Bool
-    var thinkingText: String? = nil
 
     private static let tokenRegex = /`([^`]+)`|(\b[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.\/-]+|\b[a-zA-Z0-9_-]+\.(?:swift|tsx?|jsx?|go|rs|py|css|html|md|json|ya?ml|sql|db|app)\b)/
 
-    private var activeOrderByIndex: [Int: Int] {
-        Dictionary(uniqueKeysWithValues: window.active.enumerated().map { ($0.element.index, $0.offset) })
-    }
     private var firstActiveIndex: Int { window.active.first?.index ?? 0 }
     private var lastActiveIndex: Int { window.active.last?.index ?? 0 }
 
     private func segment(for step: IndexedTodoStep) -> SpineSegment {
         guard step.index < window.total - 1 else { return .none }
+        // On a rail, the rail joins the steps: only its last step has a line, to what comes after.
+        if let rail = step.rail, rail != .last { return .none }
         if step.index < firstActiveIndex, step.status == .completed || step.status == .skipped {
             return .traversed
         }
@@ -3836,11 +3837,11 @@ private struct SessionTodoSpine: View {
     }
 
     var body: some View {
-        let activeOrder = activeOrderByIndex
+        let active = Set(window.active.map(\.index))
         VStack(alignment: .leading, spacing: 0) {
             ForEach(window.all, id: \.index) { step in
-                if let order = activeOrder[step.index] {
-                    activeNode(step, order: order)
+                if active.contains(step.index) {
+                    activeNode(step)
                 } else {
                     passiveNode(step)
                 }
@@ -3852,95 +3853,23 @@ private struct SessionTodoSpine: View {
         .accessibilityIdentifier("thread-todo-card")
     }
 
-    @ViewBuilder private func activeNode(_ step: IndexedTodoStep, order: Int) -> some View {
-        let isLast = step.index == lastActiveIndex
-        let showSub = isLast && window.subFocus != nil
-        let deduplicatedWork = isLast && window.subFocus == nil && hasWork
+    @ViewBuilder private func activeNode(_ step: IndexedTodoStep) -> some View {
         HStack(alignment: .top, spacing: 9) {
             glyphBox(active: true) { stepGlyph(step.status) }
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(Self.styledStepText(step.text, meta: order == 0 ? "\(window.stepNumber)/\(window.total)" : nil))
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(step.status == .failed ? .red : .primary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if order > 0 {
-                        Text("Parallel")
-                            .font(.caption2.weight(.medium))
-                            .foregroundStyle(Color.accentColor)
-                            .padding(.horizontal, 5.5).padding(.vertical, 1.5)
-                            .background(Color.accentColor.opacity(0.15), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-                            .fixedSize()
-                    } else if !showSub, let since {
-                        HStack(spacing: 3) {
-                            Text("·")
-                            Text(since, style: .timer).monospacedDigit()
-                        }
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
-                        .lineLimit(1)
-                        .fixedSize()
-                    }
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier(deduplicatedWork ? "thread-working" : "thread-todo-active-\(step.index)")
-
-                if showSub, let subFocus = window.subFocus {
-                    let subHeader = HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        subFocusLabel(subFocus)
-                            .font(.footnote)
-                            .foregroundStyle(window.hasFailed ? .red : .secondary)
-                            .lineLimit(2)
-                            .shimmer(!window.hasFailed, paused: phase != .active)
-                        if let since {
-                            HStack(spacing: 3) {
-                                Text("·")
-                                Text(since, style: .timer).monospacedDigit()
-                            }
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
-                            .lineLimit(1)
-                            .fixedSize()
-                        }
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("thread-working")
-
-                    if let thinkingText, !thinkingText.isEmpty {
-                        LiveThinkingView(text: thinkingText) {
-                            subHeader
-                        }
-                    } else {
-                        subHeader
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            Text(Self.styledStepText(step.text, meta: step.status == .failed ? nil : "\(step.index + 1)/\(window.total)"))
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(step.status == .failed ? .red : .primary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.vertical, 6.5)
-        .background { spineLine(segment(for: step), active: true) }
-        .accessibilityElement(children: .contain)
+        .background { spineLine(step, active: true) }
+        .background { railBand(step.rail) }
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(step.rail == nil ? "" : String(localized: "Parallel"))
         .accessibilityIdentifier("thread-todo-step-\(step.index)")
     }
 
-    @ViewBuilder private func subFocusLabel(_ subFocus: String) -> some View {
-        let broken = subFocus.replacingOccurrences(of: "/", with: "/\u{200B}")
-        if let quietSince, since == nil || quietSince.timeIntervalSince(since!) >= stepWaitTurnGap {
-            TimelineView(.periodic(from: .now, by: 1)) { tl in
-                if let secs = shouldShowStepWait(turnSince: since, quietSince: quietSince, now: tl.date) {
-                    let s = max(0, Int(secs))
-                    let clock = s >= 3600
-                        ? String(format: "%d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60)
-                        : String(format: "%d:%02d", s / 60, s % 60)
-                    Text("Waiting for model response (\(clock))…")
-                } else {
-                    Text(verbatim: broken)
-                }
-            }
-        } else {
-            Text(verbatim: broken)
-        }
-    }
 
     @ViewBuilder private func passiveNode(_ step: IndexedTodoStep) -> some View {
         HStack(alignment: .top, spacing: 9) {
@@ -3963,16 +3892,19 @@ private struct SessionTodoSpine: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.vertical, 4.5)
-        .background { spineLine(segment(for: step), active: false) }
+        .background { spineLine(step, active: false) }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("thread-todo-step-\(step.index)")
     }
 
-    @ViewBuilder private func spineLine(_ seg: SpineSegment, active: Bool) -> some View {
+    @ViewBuilder private func spineLine(_ step: IndexedTodoStep, active: Bool) -> some View {
+        let seg = segment(for: step)
         if seg != .none {
+            // Below a rail's end, and up to a rail's start: the line stops at the rail.
+            let toRail = step.index + 1 < window.all.count && window.all[step.index + 1].rail == .first
             GeometryReader { geo in
-                let startY: CGFloat = active ? 25 : 22.5
-                let endY: CGFloat = geo.size.height + 6.5
+                let startY: CGFloat = step.rail == .last ? 31.5 : active ? 25 : 22.5
+                let endY: CGFloat = geo.size.height + (toRail ? 1.5 : 6.5)
                 if endY > startY {
                     Path { p in
                         p.move(to: CGPoint(x: 8, y: startY))
@@ -3987,6 +3919,24 @@ private struct SessionTodoSpine: View {
         }
     }
 
+    /// The part of the rail behind one step's glyph: rounded where the rail starts and ends, running the step's whole
+    /// height in between so the parts meet.
+    @ViewBuilder private func railBand(_ rail: TodoRailPosition?) -> some View {
+        if let rail {
+            GeometryReader { geo in
+                let top: CGFloat = rail == .first ? 3.5 : 0
+                let bottom: CGFloat = rail == .last ? 29.5 : geo.size.height
+                UnevenRoundedRectangle(
+                    topLeadingRadius: rail == .first ? 11 : 0, bottomLeadingRadius: rail == .last ? 11 : 0,
+                    bottomTrailingRadius: rail == .last ? 11 : 0, topTrailingRadius: rail == .first ? 11 : 0
+                )
+                .fill(Color.accentColor.opacity(0.15))
+                .frame(width: 22, height: max(0, bottom - top))
+                .offset(x: -3, y: top)
+            }
+        }
+    }
+
     private func glyphBox<Content: View>(active: Bool, @ViewBuilder _ content: () -> Content) -> some View {
         content()
             .frame(width: 16, height: 20)
@@ -3995,7 +3945,7 @@ private struct SessionTodoSpine: View {
     @ViewBuilder private func stepGlyph(_ status: TodoStepStatus) -> some View {
         switch status {
         case .inProgress:
-            MovingMark(size: 16, motion: .seq)
+            TodoRunningDot()
         case .completed:
             Image(systemName: "checkmark")
                 .font(.system(size: 10.5, weight: .semibold))
@@ -4040,6 +3990,29 @@ private struct SessionTodoSpine: View {
             out.append(metaPart)
         }
         return out
+    }
+}
+
+/// A step in progress: a dot, breathing (still, with Reduce Motion on).
+private struct TodoRunningDot: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var out = false
+
+    var body: some View {
+        Circle()
+            .fill(Color.accentColor)
+            .frame(width: 6, height: 6)
+            .overlay {
+                Circle()
+                    .strokeBorder(Color.accentColor, lineWidth: 1)
+                    .frame(width: 14, height: 14)
+                    .scaleEffect(reduceMotion ? 1 : out ? 1.1 : 0.55)
+                    .opacity(reduceMotion ? 0.4 : out ? 0 : 0.9)
+            }
+            .onAppear {
+                guard !reduceMotion else { return }
+                withAnimation(.easeOut(duration: 1.6).repeatForever(autoreverses: false)) { out = true }
+            }
     }
 }
 

@@ -613,7 +613,10 @@ export function activeTodoSteps(proj: SessionProjection | null | undefined): Tod
   return steps;
 }
 
-export type IndexedTodoStep = TodoStepView & { index: number };
+/** Where a step sits on the rail that steps running together share. */
+export type TodoRailPosition = "first" | "middle" | "last";
+
+export type IndexedTodoStep = TodoStepView & { index: number; rail?: TodoRailPosition };
 
 export type TodoSpineWindow = {
   total: number;
@@ -628,11 +631,18 @@ export type TodoSpineWindow = {
  * Computes the inline editorial spine view over an active checklist:
  * - Shows all steps in order without folding so completed progress stays visible.
  * - Highlights active (`in_progress` / `failed`, or fallback first `pending`) step(s).
+ * - Puts two or more neighbouring `in_progress` steps on one rail: they run together.
  * - Deduplicates `workText` when it repeats an active step's title verbatim.
  */
 export function windowTodoSteps(steps: readonly TodoStepView[], workText?: string): TodoSpineWindow | undefined {
   if (steps.length === 0) return undefined;
   const all: IndexedTodoStep[] = steps.map((s, index) => ({ index, text: s.text, status: s.status }));
+  for (let i = 0; i < all.length; ) {
+    let j = i;
+    while (j < all.length && all[j]!.status === "in_progress") j++;
+    if (j - i >= 2) for (let k = i; k < j; k++) all[k]!.rail = k === i ? "first" : k === j - 1 ? "last" : "middle";
+    i = Math.max(j, i + 1);
+  }
   let active = all.filter((s) => s.status === "in_progress" || s.status === "failed");
   if (active.length === 0) {
     const fallback = all.find((s) => s.status === "pending") ?? all[all.length - 1]!;

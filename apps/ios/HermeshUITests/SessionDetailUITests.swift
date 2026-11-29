@@ -581,10 +581,22 @@ final class LiveProgressUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Rewrite CALayer halo")).firstMatch.exists)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Verify GPU usage")).firstMatch.exists)
 
+        // Steps 3 and 4 run together: drawn alike, each with its own number, and said to be parallel. A step alone is not.
+        let stepC = app.descendants(matching: .any)["thread-todo-step-2"].firstMatch
+        let stepD = app.descendants(matching: .any)["thread-todo-step-3"].firstMatch
+        XCTAssertTrue(stepC.label.contains("3/5"), "step 3 label: \(stepC.label)")
+        XCTAssertTrue(stepD.label.contains("4/5"), "step 4 label: \(stepD.label)")
+        XCTAssertEqual(stepC.value as? String, "Parallel")
+        XCTAssertEqual(stepD.value as? String, "Parallel")
+        XCTAssertNotEqual(app.descendants(matching: .any)["thread-todo-step-4"].firstMatch.value as? String, "Parallel")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label == %@", "Parallel")).firstMatch.exists, "no parallel label on screen")
+
         // 2. Long live focus phrase wraps up to two lines on iPhone without single-line truncation, and legacy Run update_steps never leaks:
         let working = app.descendants(matching: .any)["thread-working"].firstMatch
         XCTAssertTrue(working.waitForExistence(timeout: 5), "live working sub-focus")
         XCTAssertTrue(working.label.contains("Run HermeshKit tests and iOS Simulator UI tests"), "untruncated focus label: \(working.label)")
+        // The working line is the session's own, under the checklist rather than inside a step:
+        XCTAssertGreaterThanOrEqual(working.frame.minY, todoCard.frame.maxY - 1, "working line under the checklist")
         XCTAssertFalse(app.staticTexts["Run update_steps"].exists, "Run update_steps must not leak into chat log")
 
         // 3. Background continuation wake line "<task> finished" is visible and tappable:

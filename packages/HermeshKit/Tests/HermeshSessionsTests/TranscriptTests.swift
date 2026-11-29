@@ -557,6 +557,21 @@ private func kind(_ it: TranscriptItem) -> String {
     #expect(long.stepNumber == 4)
     #expect(long.active.map(\.index) == [3, 4])
     #expect(long.subFocus == "Running Playwright and Simulator suites")
+    // Neighbouring in-progress steps share one rail; every other step is off it:
+    #expect(long.all.map(\.rail) == [nil, nil, nil, .first, .last, nil, nil])
+    #expect(short.all.map(\.rail) == [nil, nil, nil])
+
+    // Three together have a middle; a failed step is active but never on a rail, nor is a lone in-progress step:
+    let mixed = windowTodoSteps([
+        TodoStepView(text: "A", status: .inProgress),
+        TodoStepView(text: "B", status: .inProgress),
+        TodoStepView(text: "C", status: .inProgress),
+        TodoStepView(text: "D", status: .failed),
+        TodoStepView(text: "E", status: .inProgress),
+        TodoStepView(text: "F", status: .pending),
+    ])!
+    #expect(mixed.all.map(\.rail) == [.first, .middle, .last, nil, nil, nil])
+    #expect(mixed.active.map(\.index) == [0, 1, 2, 3, 4])
 }
 
 @Test func parseTransientRetryAndStepWaitDisambiguation() {

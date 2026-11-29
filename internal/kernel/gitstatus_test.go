@@ -2,6 +2,7 @@ package kernel
 
 import (
 	"context"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -137,7 +138,10 @@ func TestEngineGitStatusTurnSettleAndRefreshPreservesOrder(t *testing.T) {
 	}
 
 	// 4. Shared IN_PLACE isolation + pre-existing dirty file + on-demand remote squash-merge sync:
-	if err := exec.Command("sh", "-c", "mkdir -p "+filepath.Join(repo, "skills")+" && printf pre > "+filepath.Join(repo, "skills", "SKILL.md")).Run(); err != nil {
+	if err := os.MkdirAll(filepath.Join(repo, "skills"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "skills", "SKILL.md"), []byte("pre"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	eng.cfg.GitRemoteSyncCooldown = 10 * time.Millisecond
@@ -176,7 +180,7 @@ func TestEngineGitStatusTurnSettleAndRefreshPreservesOrder(t *testing.T) {
 	sqBranch := sqSess.GetWorkspaceStrategy().GetBranch()
 	git(sqWT, "-c", "user.name=T", "-c", "user.email=t@h.local", "add", "sq1.txt")
 	git(sqWT, "-c", "user.name=T", "-c", "user.email=t@h.local", "commit", "-m", "feat: sq commit 1")
-	if err := exec.Command("sh", "-c", "printf two > "+filepath.Join(sqWT, "sq2.txt")).Run(); err != nil {
+	if err := os.WriteFile(filepath.Join(sqWT, "sq2.txt"), []byte("two"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	git(sqWT, "-c", "user.name=T", "-c", "user.email=t@h.local", "add", "sq2.txt")

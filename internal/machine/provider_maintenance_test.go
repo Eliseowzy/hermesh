@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -88,6 +89,9 @@ func TestProviderMaintenanceCancellation(t *testing.T) {
 }
 
 func TestProviderInterruptedActivation(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("managed npm provider installation is Unix-only")
+	}
 	for _, written := range []bool{false, true} {
 		t.Run(map[bool]string{false: "before-write", true: "after-write"}[written], func(t *testing.T) {
 			cfg := Config{DataDir: t.TempDir(), Discoverers: map[string]AgentDiscoverer{}}
@@ -133,6 +137,9 @@ func TestProviderInterruptedActivation(t *testing.T) {
 }
 
 func TestProviderInterruptedActivationCustomCommand(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("managed npm provider installation is Unix-only")
+	}
 	cfg := Config{DataDir: t.TempDir(), Discoverers: map[string]AgentDiscoverer{}}
 	n, err := Open(cfg)
 	if err != nil {
@@ -168,6 +175,9 @@ func TestProviderInterruptedActivationCustomCommand(t *testing.T) {
 }
 
 func TestResolveInstallPrefixAndNpmOwnership(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("managed npm provider installation is Unix-only")
+	}
 	ctx := context.Background()
 	home := t.TempDir()
 	t.Setenv("HOME", home)

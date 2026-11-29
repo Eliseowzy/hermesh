@@ -130,14 +130,46 @@ func (e *Engine) filesScope(ctx context.Context, p *Principal, sessionID, runID 
 	return s, nil
 }
 
+func isASCIIAlpha(b byte) bool {
+	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
+}
+
+// parseFileURI extracts a local filesystem path from a file: URI, handling
+// standard 3-slash URIs as well as Windows 2-slash (file://C:/...) and
+// backslash (file://C:\...) forms while rejecting remote UNC/SMB hosts.
+func parseFileURI(raw string) (string, bool) {
+	norm := raw
+	if filepath.Separator == '\\' {
+		norm = strings.ReplaceAll(norm, `\`, "/")
+	}
+	u, err := url.Parse(norm)
+	if err != nil || !strings.EqualFold(u.Scheme, "file") {
+		return "", false
+	}
+	p := u.Path
+	if filepath.Separator == '\\' && len(u.Host) == 2 && isASCIIAlpha(u.Host[0]) && u.Host[1] == ':' {
+		p = u.Host + p
+	} else if u.Host != "" && !strings.EqualFold(u.Host, "localhost") {
+		return "", false
+	} else if filepath.Separator == '\\' && len(p) >= 3 && p[0] == '/' && isASCIIAlpha(p[1]) && p[2] == ':' {
+		p = p[1:]
+	}
+	if p == "" {
+		return "", false
+	}
+	return filepath.FromSlash(p), true
+}
+
 // rel is a path as a reply wrote it, within the folder ("" for the folder itself);
 // outside it, ok is false and abs is where it points.
 func (s *filesScope) rel(asked string) (rel, abs string, ok bool) {
 	asked = strings.TrimSpace(asked)
-	if strings.HasPrefix(asked, "file://") {
-		if u, err := url.Parse(asked); err == nil {
-			asked = u.Path
+	if strings.HasPrefix(strings.ToLower(asked), "file:") {
+		p, valid := parseFileURI(asked)
+		if !valid {
+			return "", asked, false
 		}
+		asked = p
 	}
 	if asked == "~" || strings.HasPrefix(asked, "~/") {
 		if home, err := os.UserHomeDir(); err == nil {
@@ -146,6 +178,12 @@ func (s *filesScope) rel(asked string) (rel, abs string, ok bool) {
 	}
 	abs = asked
 	if !filepath.IsAbs(abs) {
+		// On Windows, a rooted POSIX path such as "/etc/hosts" has no drive
+		// volume so filepath.IsAbs is false, yet it names an outside path,
+		// never a relative entry inside the session's folder.
+		if filepath.Separator == '\\' && (strings.HasPrefix(abs, "/") || strings.HasPrefix(abs, `\`)) {
+			return "", path.Clean(filepath.ToSlash(abs)), false
+		}
 		abs = filepath.Join(s.folder, asked)
 	}
 	abs = filepath.Clean(abs)
@@ -767,12 +805,11 @@ func replyImageCandidates(text string) []string {
 			return
 		}
 		if strings.HasPrefix(lower, "file:") {
-			if u, err := url.Parse(t); err == nil {
-				if u.Host != "" && !strings.EqualFold(u.Host, "localhost") {
-					return
-				}
-				t = u.Path
+			p, ok := parseFileURI(t)
+			if !ok {
+				return
 			}
+			t = p
 		} else if u, err := url.PathUnescape(t); err == nil {
 			t = u
 		}

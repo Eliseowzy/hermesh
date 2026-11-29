@@ -330,7 +330,12 @@ func TestWorkCounted(t *testing.T) {
 		t.Fatalf("one done, one at work: %+v", got)
 	}
 	h.wait(b, idle)
-	if got = countWork(t, h.n.st, "UTC", today, 1, false); got.sessions != 2 || got.done != 2 || got.turns != 2 {
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if got = countWork(t, h.n.st, "UTC", today, 1, false); (got.sessions == 2 && got.done == 2 && got.turns == 2) || time.Now().After(deadline) {
+			break
+		}
+	}
+	if got.sessions != 2 || got.done != 2 || got.turns != 2 {
 		t.Fatalf("both done: %+v", got)
 	}
 	if w := h.firstWatch(&machinev1.WatchRequest{}); w.WorkSeq == 0 || int64(w.WorkSeq) != h.n.st.WorkSeq() {
@@ -354,7 +359,12 @@ func TestRebuildWork(t *testing.T) {
 		h.wait(h.start(p), idle)
 	}
 	today := time.Now().UTC().Format(time.DateOnly)
-	live := countWork(t, h.n.st, "UTC", today, 1, true)
+	var live totals
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if live = countWork(t, h.n.st, "UTC", today, 1, true); (live.sessions == 2 && live.done == 2 && live.turns == 2) || time.Now().After(deadline) {
+			break
+		}
+	}
 	store := h.n.st.workStore
 	if err := h.n.st.RebuildWork(h.e); err != nil {
 		t.Fatal(err)

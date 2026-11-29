@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -12,6 +13,22 @@ import (
 	"github.com/hermeshai/hermesh/gen/go/hermesh/screen/v1/screenv1connect"
 )
 
+func writeTestScreenHelper(t *testing.T, statusJSON string) string {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		p := filepath.Join(t.TempDir(), "hermesh-screen.cmd")
+		if err := os.WriteFile(p, []byte("@echo "+statusJSON+"\r\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	p := filepath.Join(t.TempDir(), "hermesh-screen")
+	if err := os.WriteFile(p, []byte("#!/bin/sh\necho '"+statusJSON+"'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
 // Computer Control is the owner's devices' alone: agents are refused its
 // service as they are the admin calls, and their view of the machine's
 // status says nothing of it. A machine without the helper offers no screen.
@@ -19,11 +36,8 @@ func TestScreenIsTheOwnersOnly(t *testing.T) {
 	if !isAdminProcedure(screenv1connect.ScreenServiceConnectProcedure) {
 		t.Fatal("agents may call ScreenService")
 	}
-	helper := filepath.Join(t.TempDir(), "hermesh-screen")
 	// On Linux the machine asks the helper whether a desktop is there (--status).
-	if err := os.WriteFile(helper, []byte("#!/bin/sh\necho '{\"available\":true,\"way\":\"test\"}'\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	helper := writeTestScreenHelper(t, `{"available":true,"way":"test"}`)
 	n, err := Open(Config{DataDir: t.TempDir(), ScreenBin: helper, Discoverers: map[string]AgentDiscoverer{}})
 	if err != nil {
 		t.Fatal(err)
@@ -49,10 +63,7 @@ func TestScreenIsTheOwnersOnly(t *testing.T) {
 	}
 
 	// Missing macOS permissions are surfaced without turning Her on.
-	missingHelper := filepath.Join(t.TempDir(), "hermesh-screen")
-	if err := os.WriteFile(missingHelper, []byte("#!/bin/sh\necho '{\"available\":true,\"way\":\"darwin\",\"error\":\"screen_recording\",\"can_control\":false}'\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	missingHelper := writeTestScreenHelper(t, `{"available":true,"way":"darwin","error":"screen_recording","can_control":false}`)
 	ungranted, err := Open(Config{DataDir: t.TempDir(), ScreenBin: missingHelper, Discoverers: map[string]AgentDiscoverer{}})
 	if err != nil {
 		t.Fatal(err)

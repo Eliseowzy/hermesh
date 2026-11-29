@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	goruntime "runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -1063,7 +1064,11 @@ func TestPromoteToSteerFallsBackToInterruptAndFrontWhenSteerUnsupported(t *testi
 func TestPromoteToSteerRealACPDriver(t *testing.T) {
 	ctx := context.Background()
 	tmp := t.TempDir()
-	fakeBin := filepath.Join(tmp, "fakeacp")
+	fakeName := "fakeacp"
+	if goruntime.GOOS == "windows" {
+		fakeName = "fakeacp.exe"
+	}
+	fakeBin := filepath.Join(tmp, fakeName)
 	build := exec.Command("go", "build", "-o", fakeBin, "../runtime/acp/fakeacp")
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build fakeacp: %v\n%s", err, out)

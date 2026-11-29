@@ -37,18 +37,29 @@ func TestPerfSnapshotEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	go dev.Run(ctx)
+	doneRun := make(chan struct{})
+	go func() {
+		defer close(doneRun)
+		dev.Run(ctx)
+	}()
 
 	sock := paths.LocalAPI(dataDir)
 	doneServe := make(chan error, 1)
 	go func() {
 		doneServe <- dev.ServeLocal(ctx, sock)
 	}()
+	defer func() {
+		cancel()
+		<-doneServe
+		<-doneRun
+		dev.Close()
+	}()
 
 	// Wait for ServeLocal to accept connections and exercise an RPC + Watch stream.
 	hc := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return localipc.Dial(ctx, sock)
 	}}}
+	defer hc.CloseIdleConnections()
 	lc := localv1connect.NewLocalServiceClient(hc, "http://local")
 	deadline := time.Now().Add(5 * time.Second)
 	for {

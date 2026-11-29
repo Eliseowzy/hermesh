@@ -213,10 +213,18 @@ func (s *session) StartTurn(_ context.Context, in runtime.TurnInput) error {
 	if !s.Alive() {
 		return runtime.ErrSessionClosed
 	}
+	s.mu.Lock()
+	s.inTurn = true
+	s.steered = nil
+	s.attachments = slices.Clone(in.Attachments)
+	s.mu.Unlock()
 	select {
 	case s.turns <- in:
 		return nil
 	case <-s.closedCh:
+		s.mu.Lock()
+		s.inTurn = false
+		s.mu.Unlock()
 		return runtime.ErrSessionClosed
 	}
 }
@@ -321,8 +329,6 @@ func (s *session) executeTurn(ctx context.Context, in runtime.TurnInput) {
 
 	s.mu.Lock()
 	s.inTurn = true
-	s.steered = nil
-	s.attachments = slices.Clone(in.Attachments)
 	if in.Selection != nil {
 		s.selection = proto.Clone(in.Selection).(*sessionv1.ModelSelection)
 	}

@@ -135,6 +135,7 @@
     "HER_TEST_WITHOUT": { "job": "test", "stability": "internal" },
     "HER_TEST_NO_SUCH_TOKEN": { "job": "test", "stability": "internal" },
     "HER_TEST_SURELY_UNSET_KEY": { "job": "test", "stability": "internal" },
+    "HER_TEST_MISSING_KEY_SMALLEST": { "job": "test", "stability": "internal" },
     "HER_TEST_UNSIGNED_BROWSER": { "job": "test", "stability": "internal" },
     "HER_CORPUS_SEED": { "job": "test", "stability": "internal", "legacy": true },
     "HER_DESKTOP_E2E": { "job": "test", "stability": "internal", "legacy": true },

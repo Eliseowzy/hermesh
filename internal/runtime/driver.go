@@ -51,6 +51,9 @@ type ToolGateRequest struct {
 	UserInput  *sessionv1.UserInputPayload
 	Plan       *sessionv1.PlanReviewPayload
 	Secret     *sessionv1.SecretInputPayload
+	// Deliver optionally delivers the resolved answer to the live provider before the
+	// request is persisted as resolved; returning an error leaves the request pending.
+	Deliver func(ctx context.Context, res ToolGateResult) error
 }
 
 // ToolGateResult is returned to the blocked provider session once policy or the

@@ -10,11 +10,11 @@ import (
 
 type tracked struct{}
 
-func track(pid int) *tracked                         { return &tracked{} }
-func (t *tracked) stop() int                         { return 0 }
-func (t *tracked) running(time.Time) [][]string      { return nil }
-func (t *tracked) snapshotBaseline()                 {}
-func (t *tracked) hasActiveDescendants() bool        { return false }
+func track(pid int) *tracked                    { return &tracked{} }
+func (t *tracked) stop() int                    { return 0 }
+func (t *tracked) running(time.Time) [][]string { return nil }
+func (t *tracked) snapshotBaseline()            {}
+func (t *tracked) hasActiveDescendants() bool   { return false }
 
 func (t *tracked) cpuTicks(rootPid int) (uint64, bool) {
 	if rootPid <= 0 {

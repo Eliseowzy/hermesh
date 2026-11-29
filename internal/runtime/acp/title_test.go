@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	goruntime "runtime"
 	"strings"
 	"testing"
 
@@ -13,12 +14,13 @@ import (
 
 func TestGenerateTitleSwitchesToSmallestModelAndLowestEffort(t *testing.T) {
 	dir := t.TempDir()
-	// Symlink fakeBin under a non-"fakeacp" name so GenerateTitle exercises the
+	// Copy fakeBin under a non-"fakeacp" name so GenerateTitle exercises the
 	// real ACP stdio JSON-RPC path instead of the fakeacp shortcut.
-	agentBin := filepath.Join(dir, "mock-agy")
-	if err := os.Symlink(fakeBin, agentBin); err != nil {
-		t.Skipf("symlink unavailable: %v", err)
+	mockName := "mock-agy"
+	if goruntime.GOOS == "windows" {
+		mockName = "mock-agy.exe"
 	}
+	agentBin := installFakeBinary(t, dir, mockName, "", "")
 	logFile := filepath.Join(dir, "methods.log")
 
 	drv := NewDriver(os.Getenv("PATH"))

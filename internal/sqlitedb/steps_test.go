@@ -236,6 +236,7 @@ ALTER TABLE users_broken RENAME TO users;
 	if err != nil {
 		t.Fatalf("re-open at V4 after rolled-back V5: %v", err)
 	}
+	defer db.Close()
 	var name string
 	if err := db.QueryRow(`SELECT display_name FROM users WHERE id = 'u1'`).Scan(&name); err != nil || name != "ALICE" {
 		t.Fatalf("expected u1 intact after rollback, got %q (%v)", name, err)

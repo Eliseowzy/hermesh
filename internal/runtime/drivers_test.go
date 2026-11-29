@@ -3929,9 +3929,9 @@ func TestCodexStartSessionPipelinesInitialTitleAndSerializesRename(t *testing.T)
 				BinaryPath: exe,
 				LaunchArgs: []string{"-test.run=TestHelperMockCLI", "--", "app-server"},
 				Env: map[string]string{
-					"HERMESH_MOCK_DRIVER":         "codex",
+					"HERMESH_MOCK_DRIVER":          "codex",
 					"MOCK_CODEX_NAME_SET_DELAY_MS": "350",
-					"MOCK_CODEX_TITLES_FILE":      titlesFile,
+					"MOCK_CODEX_TITLES_FILE":       titlesFile,
 				},
 			},
 			Selection: &sessionv1.ModelSelection{InstanceId: "codex", Model: "gpt-5.4"},
@@ -3975,9 +3975,9 @@ func TestCodexStartSessionPipelinesInitialTitleAndSerializesRename(t *testing.T)
 				BinaryPath: exe,
 				LaunchArgs: []string{"-test.run=TestHelperMockCLI", "--", "app-server"},
 				Env: map[string]string{
-					"HERMESH_MOCK_DRIVER":         "codex",
+					"HERMESH_MOCK_DRIVER":          "codex",
 					"MOCK_CODEX_NAME_SET_DELAY_MS": "300",
-					"MOCK_CODEX_TITLES_FILE":      titlesFile,
+					"MOCK_CODEX_TITLES_FILE":       titlesFile,
 				},
 			},
 			Selection: &sessionv1.ModelSelection{InstanceId: "codex", Model: "gpt-5.4"},

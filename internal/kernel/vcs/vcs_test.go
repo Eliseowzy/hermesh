@@ -149,7 +149,8 @@ func TestShadowCheckpointDiffAndExactFileRestore(t *testing.T) {
 		t.Fatalf("RestoreTree(cp1): %v", err)
 	}
 	gotFeature, err := os.ReadFile(filepath.Join(repo, "src", "feature.go"))
-	if err != nil || string(gotFeature) != "package src\n" {
+	// As git checks it out: Windows' git (core.autocrlf) writes CRLF.
+	if err != nil || strings.ReplaceAll(string(gotFeature), "\r\n", "\n") != "package src\n" {
 		t.Fatalf("src/feature.go after restore = %q, err=%v", string(gotFeature), err)
 	}
 	if _, err := os.Stat(filepath.Join(repo, "legacy.txt")); !os.IsNotExist(err) {
@@ -167,7 +168,7 @@ func TestShadowCheckpointDiffAndExactFileRestore(t *testing.T) {
 		t.Fatalf("RestoreTree(cp0): %v", err)
 	}
 	gotReadme, _ := os.ReadFile(filepath.Join(repo, "README.md"))
-	if string(gotReadme) != "# Hello\n" {
+	if strings.ReplaceAll(string(gotReadme), "\r\n", "\n") != "# Hello\n" {
 		t.Fatalf("README.md at cp0 = %q", string(gotReadme))
 	}
 	if _, err := os.Stat(filepath.Join(repo, "legacy.txt")); err != nil {

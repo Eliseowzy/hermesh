@@ -579,10 +579,10 @@ func (s *session) gateCtx() context.Context {
 	return context.Background()
 }
 
-func (s *session) Events() <-chan runtime.Event                { return s.events }
-func (s *session) Alive() bool                                 { return s.alive.Load() }
-func (s *session) Diagnose() runtime.Diagnosis                 { return s.proc.Diagnose() }
-func (s *session) SampleLiveness() (time.Time, uint64, bool)   { return s.proc.SampleLiveness() }
+func (s *session) Events() <-chan runtime.Event              { return s.events }
+func (s *session) Alive() bool                               { return s.alive.Load() }
+func (s *session) Diagnose() runtime.Diagnosis               { return s.proc.Diagnose() }
+func (s *session) SampleLiveness() (time.Time, uint64, bool) { return s.proc.SampleLiveness() }
 
 func (s *session) PendingWakeup() bool {
 	s.mu.Lock()
@@ -1319,6 +1319,11 @@ func (s *session) handleNotification(method string, params json.RawMessage) {
 					Path string `json:"path"`
 					Diff string `json:"diff"`
 				} `json:"changes"`
+				Delivery  string `json:"delivery"`
+				Questions []struct {
+					Title   string   `json:"title"`
+					Options []string `json:"options"`
+				} `json:"questions"`
 			} `json:"item"`
 		}
 		if json.Unmarshal(params, &p) != nil {
@@ -1346,6 +1351,56 @@ func (s *session) handleNotification(method string, params json.RawMessage) {
 				s.msgUsed = false
 				s.mu.Unlock()
 				s.emit(runtime.Event{Kind: runtime.EventAssistantMessage, ItemID: msgID, Text: p.Item.Text})
+			}
+			if done && p.Item.Delivery == "async" && len(p.Item.Questions) > 0 && s.spec.Gate != nil {
+				var qItems []*sessionv1.QuestionItem
+				var titles []string
+				for i, q := range p.Item.Questions {
+					var opts []*sessionv1.QuestionOption
+					for _, o := range q.Options {
+						opts = append(opts, &sessionv1.QuestionOption{Id: o, Label: o})
+					}
+					qItems = append(qItems, &sessionv1.QuestionItem{
+						Id:         fmt.Sprint(i + 1),
+						Text:       q.Title,
+						Options:    opts,
+						AllowOther: true,
+					})
+					titles = append(titles, q.Title)
+				}
+				tctx := s.gateCtx()
+				go func() {
+					_, _ = s.spec.Gate(tctx, runtime.ToolGateRequest{
+						Kind:      sessionv1.RuntimeRequestKind_RUNTIME_REQUEST_KIND_USER_INPUT,
+						UserInput: &sessionv1.UserInputPayload{Questions: qItems},
+						Deliver: func(ctx context.Context, res runtime.ToolGateResult) error {
+							if res.CancelTurn {
+								return nil
+							}
+							if !res.Allowed {
+								_ = s.Steer(ctx, res.Feedback, nil)
+								return nil
+							}
+							var lines []string
+							for i, title := range titles {
+								var vals []string
+								if ans := res.Answers[fmt.Sprint(i+1)]; ans != nil {
+									vals = append(vals, ans.SelectedOptions...)
+									if strings.TrimSpace(ans.CustomText) != "" {
+										vals = append(vals, strings.TrimSpace(ans.CustomText))
+									}
+								}
+								val := strings.Join(vals, ", ")
+								if len(titles) == 1 {
+									lines = append(lines, val)
+								} else {
+									lines = append(lines, title+": "+val)
+								}
+							}
+							return s.Steer(ctx, strings.Join(lines, "\n"), nil)
+						},
+					})
+				}()
 			}
 		case "commandExecution":
 			s.advanceFallbackMsgID()

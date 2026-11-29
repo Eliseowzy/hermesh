@@ -481,7 +481,7 @@ func TestSteerQueueReorderEditCancelPromoteAndForceStop(t *testing.T) {
 
 func TestTransitionsIdleReapCrossProviderHandoffRollbackAndFork(t *testing.T) {
 	ctx := context.Background()
-	eng, drv1, _ := openTestEngine(t, t.TempDir(), 40*time.Millisecond)
+	eng, drv1, _ := openTestEngine(t, t.TempDir(), 2*time.Second)
 	defer eng.Close()
 
 	repo := initGitProject(t)
@@ -540,8 +540,7 @@ func TestTransitionsIdleReapCrossProviderHandoffRollbackAndFork(t *testing.T) {
 	}
 
 	// 2. Wait for IdleTTL reaper to close idle session -> next run seamlessly does SpawnAndResume!
-	time.Sleep(100 * time.Millisecond)
-	eng.Supervisor().ReapIdle(time.Now().Add(time.Second))
+	eng.Supervisor().ReapIdle(time.Now().Add(5 * time.Second))
 	if eng.Supervisor().ActiveCount() != 0 {
 		t.Fatalf("expected idle session to be reaped")
 	}
@@ -945,6 +944,21 @@ func TestDaemonRestartActiveTurnAndHeldQueueRecovery(t *testing.T) {
 	eng1, _, _ := openTestEngine(t, dataDir, time.Minute)
 	owner := OwnerPrincipal("dev_owner", "Owner")
 
+	waitForTurnAssistant := func(sid, want string) {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) {
+			gp, _ := eng1.GetSession(ctx, owner, sid)
+			for _, it := range gp.GetItems() {
+				if it.Kind == sessionv1.TurnItemKind_TURN_ITEM_KIND_ASSISTANT_MESSAGE && strings.Contains(it.Text, want) {
+					return
+				}
+			}
+			time.Sleep(15 * time.Millisecond)
+		}
+		t.Fatalf("timed out waiting for %q in %s", want, sid)
+	}
+
 	// 1. Session A: active RUNNING turn with NO queued follow-ups.
 	sA, err := eng1.StartSession(ctx, owner, &sessionv1.StartSessionRequest{
 		InitialPrompt: "say before_crash_a\nhang",
@@ -953,7 +967,7 @@ func TestDaemonRestartActiveTurnAndHeldQueueRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	sidA := sA.Session.SessionId
-	waitForSessionStatus(t, eng1, owner, sidA, sessionv1.SessionStatus_SESSION_STATUS_RUNNING)
+	waitForTurnAssistant(sidA, "before_crash_a")
 
 	// 2. Session B (exact screenshot scenario): active RUNNING turn + steered message + 1 QUEUED follow-up.
 	sB, err := eng1.StartSession(ctx, owner, &sessionv1.StartSessionRequest{
@@ -963,7 +977,7 @@ func TestDaemonRestartActiveTurnAndHeldQueueRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	sidB := sB.Session.SessionId
-	waitForSessionStatus(t, eng1, owner, sidB, sessionv1.SessionStatus_SESSION_STATUS_RUNNING)
+	waitForTurnAssistant(sidB, "before_crash_b")
 
 	if _, err := eng1.DispatchMessage(ctx, owner, &sessionv1.DispatchMessageRequest{
 		SessionId: sidB,

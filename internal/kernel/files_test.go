@@ -139,7 +139,9 @@ func TestSessionFilesByTurnAndNow(t *testing.T) {
 	}
 
 	// Never outside the folder: a link out, .git, a path that climbs.
-	_ = os.Symlink("/etc/hosts", filepath.Join(wt, "leak"))
+	outsideFile := filepath.Join(t.TempDir(), "outside")
+	_ = os.WriteFile(outsideFile, []byte("x"), 0o600)
+	_ = os.Symlink(outsideFile, filepath.Join(wt, "leak"))
 	for _, p := range []string{"leak", ".git/config", "../" + filepath.Base(wt) + "-other/x", "/etc/hosts"} {
 		if _, err := read(owner, "", p); connect.CodeOf(err) != connect.CodePermissionDenied {
 			t.Fatalf("read %q: %v, want permission denied", p, err)
@@ -457,7 +459,7 @@ func TestProposedPlanImagesPinnedAndOutsideArtifactMarkdown(t *testing.T) {
 	}
 
 	prompt := strings.Join([]string{
-		"propose-artifact Walkthrough|false|# Walkthrough\\n\\n````carousel\\n![Dark](" + slide1 + ")\\n<!-- slide -->\\n![Light](" + slide2 + ")\\n````",
+		"propose-artifact Walkthrough|false|# Walkthrough\\n\\n````carousel\\n![Dark](" + filepath.ToSlash(slide1) + ")\\n<!-- slide -->\\n![Light](" + filepath.ToSlash(slide2) + ")\\n````",
 		"say Report: [walkthrough.md](file://" + filepath.ToSlash(walkPath) + ")",
 	}, "\n")
 	started, err := eng.StartSession(ctx, owner, &sessionv1.StartSessionRequest{

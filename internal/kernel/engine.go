@@ -279,16 +279,17 @@ type Engine struct {
 	mu               sync.Mutex
 	wg               sync.WaitGroup
 	sessionLocks     map[string]*sync.Mutex
-	cmdLocks         map[string]*refLock                    // command_id -> in-flight idempotent command
-	waiters          map[string]chan runtime.ToolGateResult // request_id -> waiter
-	runCancels       map[string]context.CancelFunc          // run_id -> cancel
-	runDoneChs       map[string]<-chan struct{}             // run_id -> runCtx.Done()
-	runInterruptedBy map[string]string                      // run_id -> "interrupted by <actor>"
-	pumps            map[string]*leasePump                  // provider_session_id -> pump
-	titleSem         chan struct{}                          // bounds concurrent title generations
-	titleCancels     map[string]context.CancelFunc          // session_id -> cancel
-	titleDoneChs     map[string]chan struct{}               // session_id -> closed on completion
-	archiveTimers    map[string]*time.Timer                 // session_id -> deferred archive cleanup
+	cmdLocks         map[string]*refLock                                            // command_id -> in-flight idempotent command
+	waiters          map[string]chan runtime.ToolGateResult                         // request_id -> waiter
+	deliverers       map[string]func(context.Context, runtime.ToolGateResult) error // request_id -> synchronous provider delivery
+	runCancels       map[string]context.CancelFunc                                  // run_id -> cancel
+	runDoneChs       map[string]<-chan struct{}                                     // run_id -> runCtx.Done()
+	runInterruptedBy map[string]string                                              // run_id -> "interrupted by <actor>"
+	pumps            map[string]*leasePump                                          // provider_session_id -> pump
+	titleSem         chan struct{}                                                  // bounds concurrent title generations
+	titleCancels     map[string]context.CancelFunc                                  // session_id -> cancel
+	titleDoneChs     map[string]chan struct{}                                       // session_id -> closed on completion
+	archiveTimers    map[string]*time.Timer                                         // session_id -> deferred archive cleanup
 	sessionSubs      map[string]map[*sessionSub]struct{}
 	shellSubs        map[*shellSub]struct{}
 	gitSyncMu        sync.Mutex
@@ -330,6 +331,7 @@ func Open(cfg Config) (*Engine, error) {
 		sessionLocks:     map[string]*sync.Mutex{},
 		cmdLocks:         map[string]*refLock{},
 		waiters:          map[string]chan runtime.ToolGateResult{},
+		deliverers:       map[string]func(context.Context, runtime.ToolGateResult) error{},
 		runCancels:       map[string]context.CancelFunc{},
 		runDoneChs:       map[string]<-chan struct{}{},
 		runInterruptedBy: map[string]string{},
@@ -5861,6 +5863,7 @@ func (e *Engine) finishRunInterrupted(sessionID, runID, reason string, cp *sessi
 				sess.Status = sessionv1.SessionStatus_SESSION_STATUS_IDLE
 			}
 		}
+		_, _, _ = dismissPendingRequestTx(tx, sess, nil)
 		sess.PendingRequestId = ""
 		sess.Progress.PendingQuestion = nil
 		if err := putSessionSynced(tx, sess); err != nil {
@@ -6131,10 +6134,14 @@ func (e *Engine) makeGate(sessionID, workdir string) runtime.GateFunc {
 		waitCh := make(chan runtime.ToolGateResult, 1)
 		e.mu.Lock()
 		e.waiters[reqID] = waitCh
+		if req.Deliver != nil {
+			e.deliverers[reqID] = req.Deliver
+		}
 		e.mu.Unlock()
 		defer func() {
 			e.mu.Lock()
 			delete(e.waiters, reqID)
+			delete(e.deliverers, reqID)
 			e.mu.Unlock()
 		}()
 
@@ -6258,6 +6265,9 @@ func (e *Engine) makeGate(sessionID, workdir string) runtime.GateFunc {
 
 		select {
 		case res := <-waitCh:
+			if res.CancelTurn {
+				expirePending()
+			}
 			return res, nil
 		case <-timerC:
 			expEvs, _ := e.st.Mutate(func(tx *store.Tx) error {
@@ -6451,6 +6461,7 @@ func (e *Engine) RespondRuntimeRequest(ctx context.Context, p *Principal, req *s
 
 	e.mu.Lock()
 	waitCh := e.waiters[target.RequestId]
+	deliver := e.deliverers[target.RequestId]
 	e.mu.Unlock()
 
 	var gateRes runtime.ToolGateResult
@@ -6521,6 +6532,16 @@ func (e *Engine) RespondRuntimeRequest(ctx context.Context, p *Principal, req *s
 		// NEVER persist req.SecretValue onto target!
 		target.ResolvedDecision = sessionv1.ApprovalDecision_APPROVAL_DECISION_ACCEPT_ONCE
 		gateRes = runtime.ToolGateResult{Allowed: true, SecretValue: req.SecretValue}
+	}
+
+	if deliver != nil {
+		dctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		dErr := deliver(dctx, gateRes)
+		cancel()
+		if dErr != nil {
+			unlock()
+			return nil, fmt.Errorf("could not answer the agent's question: %w", dErr)
+		}
 	}
 
 	target.Status = sessionv1.RuntimeRequestStatus_RUNTIME_REQUEST_STATUS_RESOLVED

@@ -1910,8 +1910,12 @@ func validAntigravityTaskLogPath(rawURI string) string {
 		return ""
 	}
 	p := u.Path
-	if goruntime.GOOS == "windows" && len(p) >= 3 && p[0] == '/' && p[2] == ':' {
-		p = p[1:]
+	if goruntime.GOOS == "windows" {
+		if len(u.Host) == 2 && ((u.Host[0] >= 'a' && u.Host[0] <= 'z') || (u.Host[0] >= 'A' && u.Host[0] <= 'Z')) && u.Host[1] == ':' {
+			p = u.Host + p
+		} else if len(p) >= 3 && p[0] == '/' && p[2] == ':' {
+			p = p[1:]
+		}
 	}
 	clean := filepath.Clean(p)
 	slashed := filepath.ToSlash(clean)

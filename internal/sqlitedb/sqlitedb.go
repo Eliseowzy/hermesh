@@ -159,10 +159,16 @@ func Open(path string, migrations []Migration) (*sql.DB, error) {
 	if err != nil {
 		return nil, err
 	}
+	ok := false
+	defer func() {
+		if !ok {
+			_ = db.Close()
+		}
+	}()
 	if err := migrate(context.Background(), db, path, migrations); err != nil {
-		db.Close()
 		return nil, err
 	}
+	ok = true
 	return db, nil
 }
 

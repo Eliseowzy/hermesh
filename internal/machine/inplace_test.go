@@ -231,7 +231,7 @@ func TestSessionWorkspaceOverridesAndParallelWorktrees(t *testing.T) {
 	if sessChain.Workspace != identityv1.Workspace_WORKSPACE_WORKTREE || !h.worktreeExists(sChain) {
 		t.Fatalf("chained base_ref did not infer worktree: %v", sessChain)
 	}
-	if b, rErr := os.ReadFile(filepath.Join(h.n.cfg.DataDir, "worktrees", sChain, "audit_codex.txt")); rErr != nil || string(b) != "finding-1\n" {
+	if b, rErr := os.ReadFile(filepath.Join(h.n.cfg.DataDir, "worktrees", sChain, "audit_codex.txt")); rErr != nil || strings.ReplaceAll(string(b), "\r\n", "\n") != "finding-1\n" {
 		t.Fatalf("chained worktree did not inherit %s commit: %q (%v)", sess1.Branch, b, rErr)
 	}
 

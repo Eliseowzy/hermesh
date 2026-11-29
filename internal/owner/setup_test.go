@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -388,17 +389,21 @@ func TestJoinSurvivesDaemonRestartAndTransientRelayFailure(t *testing.T) {
 	stopHomeSign := autoSign(homeDev, homeRoot, nil)
 	defer stopHomeSign()
 	setupRes, err := homeDev.owner().Setup(ctx, &localv1.SetupRequest{
-		RelayUrl:      relaySrv.URL,
-		ClaimCode:     claim,
-		RootLabel:     "home-mac",
-		RootPlatform:  "macos",
+		RelayUrl:     relaySrv.URL,
+		ClaimCode:    claim,
+		RootLabel:    "home-mac",
+		RootPlatform: "macos",
 	})
 	if err != nil {
 		t.Fatalf("home Setup: %v", err)
 	}
 
-	// Helper that opens and serves the joining Mac's hermeshd over a real Unix socket.
-	sockDir, err := os.MkdirTemp("/tmp", "hmjoin-")
+	// Helper that opens and serves the joining Mac's hermeshd over a real local IPC endpoint.
+	tempRoot := ""
+	if runtime.GOOS != "windows" && len(os.TempDir()) > 60 {
+		tempRoot = "/tmp"
+	}
+	sockDir, err := os.MkdirTemp(tempRoot, "hmjoin-")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -421,8 +426,12 @@ func TestJoinSurvivesDaemonRestartAndTransientRelayFailure(t *testing.T) {
 		}
 		stopSign := autoSign(d, joinRoot, &signBatches)
 		dCtx, dCancel := context.WithCancel(ctx)
+		runDone := make(chan struct{})
 		serveDone := make(chan struct{})
-		go d.Run(dCtx)
+		go func() {
+			defer close(runDone)
+			d.Run(dCtx)
+		}()
 		go func() {
 			defer close(serveDone)
 			_ = d.ServeLocal(dCtx, sock)
@@ -439,8 +448,10 @@ func TestJoinSurvivesDaemonRestartAndTransientRelayFailure(t *testing.T) {
 		}
 		stopAll := func() {
 			stopSign()
+			hc.CloseIdleConnections()
 			dCancel()
 			<-serveDone
+			<-runDone
 			d.Close()
 		}
 		return d, lc, stopAll

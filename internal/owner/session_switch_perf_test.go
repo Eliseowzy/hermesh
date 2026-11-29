@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -97,26 +98,51 @@ func TestSessionSwitchE2EPerf(t *testing.T) {
 	dir := t.TempDir()
 
 	// Install a transparent git wrapper on PATH to count exact git subprocesses spawned by hermeshd.
-	realGitBytes, err := exec.Command("which", "git").Output()
+	realGit, err := exec.LookPath("git")
 	if err != nil {
 		t.Fatal(err)
 	}
-	realGit := strings.TrimSpace(string(realGitBytes))
-	gitLog := filepath.Join(dir, "git-invocations.log")
+	gitLogDir := filepath.Join(dir, "git-invocations")
 	gitBinDir := filepath.Join(dir, "bin")
+	if err := os.MkdirAll(gitLogDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.MkdirAll(gitBinDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	wrapper := fmt.Sprintf("#!/bin/sh\necho x >> %q\nexec %q \"$@\"\n", gitLog, realGit)
-	if err := os.WriteFile(filepath.Join(gitBinDir, "git"), []byte(wrapper), 0o755); err != nil {
-		t.Fatal(err)
+	if runtime.GOOS == "windows" {
+		wrapSrc := filepath.Join(dir, "gitwrap.go")
+		code := fmt.Sprintf(`package main
+import ("errors"; "os"; "os/exec")
+func main() {
+	if f, err := os.CreateTemp(%q, "g"); err == nil { f.Close() }
+	cmd := exec.Command(%q, os.Args[1:]...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	if err := cmd.Run(); err != nil {
+		var ee *exec.ExitError
+		if errors.As(err, &ee) { os.Exit(ee.ExitCode()) }
+		os.Exit(1)
+	}
+}
+`, gitLogDir, realGit)
+		if err := os.WriteFile(wrapSrc, []byte(code), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := exec.Command("go", "build", "-o", filepath.Join(gitBinDir, "git.exe"), wrapSrc).CombinedOutput(); err != nil {
+			t.Fatalf("build git wrapper: %v\n%s", err, out)
+		}
+	} else {
+		wrapper := fmt.Sprintf("#!/bin/sh\nmktemp %q/g.XXXXXX >/dev/null 2>&1 || true\nexec %q \"$@\"\n", gitLogDir, realGit)
+		if err := os.WriteFile(filepath.Join(gitBinDir, "git"), []byte(wrapper), 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 	countGitCalls := func() int {
-		b, err := os.ReadFile(gitLog)
+		entries, err := os.ReadDir(gitLogDir)
 		if err != nil {
 			return 0
 		}
-		return strings.Count(string(b), "\n")
+		return len(entries)
 	}
 
 	// Build a realistic git repository before installing the PATH wrapper so setup git calls aren't counted.
@@ -420,7 +446,8 @@ func TestSessionSwitchE2EPerf(t *testing.T) {
 	_ = subStream1.Close()
 
 	// --- Scenario 2: 14 Concurrent ResolveFiles RPCs with inline-code candidates (as MarkdownText fires on open) ---
-	_ = os.Remove(gitLog)
+	_ = os.RemoveAll(gitLogDir)
+	_ = os.MkdirAll(gitLogDir, 0o755)
 	rxBytes.Store(0)
 	var candidatePaths []string
 	candidatePaths = append(candidatePaths, "internal/kernel/files.go", "internal/owner", "docs/Architecture.md", "/etc/hosts")

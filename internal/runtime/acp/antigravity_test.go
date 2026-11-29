@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	sessionv1 "github.com/hermeshai/hermesh/gen/go/hermesh/session/v1"
 	"github.com/hermeshai/hermesh/internal/runtime"
 )
 
@@ -925,5 +926,90 @@ func TestAntigravityReadLimitsDisabled(t *testing.T) {
 	}
 	if n := countUsageCalls(); n != 0 {
 		t.Fatalf("`agy -p /usage` invoked %d times, want 0", n)
+	}
+}
+
+func TestAntigravityStreamedQuotaBannerAndAuthInvalidation(t *testing.T) {
+	home, gemini, _ := isolateAntigravityEnv(t)
+	agyDir := t.TempDir()
+	agyBin := installFakeBinary(t, agyDir, agyExeName(), "acp", "1.5.20")
+	setFakeFile(t, agyDir, "fakeacp.auth", "oauth-personal")
+
+	standaloneDir := filepath.Join(home, ".local", "share", "antigravity-acp")
+	standalone := installFakeBinary(t, standaloneDir, standaloneExeName(), "", "1.4.5")
+	setFakeFile(t, standaloneDir, "fakeacp.account", "acct-old")
+	setFakeFile(t, standaloneDir, "fakeacp.exhausted_account", "acct-old")
+	writeAntigravitySettings(t, gemini, antigravityACPDir, `{"auth":{"type":"oauth-personal"}}`)
+	t.Setenv("FAKE_ACP_STATE", t.TempDir())
+
+	p := &Provider{Agent: antigravityAgent(goruntime.GOOS), PathEnv: agyDir}
+	if i := p.Discover(context.Background()); i.Binary != standalone {
+		t.Fatalf("expected initial fallback to standalone, got %+v", i)
+	}
+
+	// Standalone streams `⚠ Individual quota reached...` and finishes with end_turn:
+	// must emit EventTurnFailed (FAILURE_KIND_QUOTA) with zero assistant message items,
+	// and invalidate chosenLaunch so signing into `agy` switches immediately on next start.
+	evs, err := runRuntimeTurn(t, p, runtime.StartSpec{Workdir: t.TempDir()}, "say should-not-run")
+	if err != nil {
+		t.Fatalf("StartSession failed unexpectedly: %v", err)
+	}
+	var gotFail *runtime.Failure
+	for _, ev := range evs {
+		if ev.Kind == runtime.EventAssistantDelta || ev.Kind == runtime.EventAssistantMessage {
+			t.Fatalf("quota banner leaked as assistant text: %+v", ev)
+		}
+		if ev.Kind == runtime.EventTurnFailed {
+			gotFail = ev.Failure
+		}
+	}
+	if gotFail == nil || gotFail.Kind != sessionv1.FailureKind_FAILURE_KIND_QUOTA || !strings.Contains(gotFail.Message, "Individual quota reached") {
+		t.Fatalf("expected FAILURE_KIND_QUOTA, got %+v (evs=%+v)", gotFail, evs)
+	}
+
+	// User signs into `agy` with a fresh account: next session must use `agy` without waiting for Discover().
+	setFakeFile(t, agyDir, "fakeacp.auth", "")
+	setFakeFile(t, agyDir, "fakeacp.account", "acct-new")
+	argsLog := filepath.Join(t.TempDir(), "args.log")
+	t.Setenv("FAKE_ACP_ARGS_LOG", argsLog)
+	evs2, err := runRuntimeTurn(t, p, runtime.StartSpec{Workdir: t.TempDir()}, "say switched ok")
+	if err != nil {
+		t.Fatalf("turn after account switch: %v", err)
+	}
+	var reply string
+	for _, ev := range evs2 {
+		if ev.Kind == runtime.EventAssistantMessage {
+			reply = ev.Text
+		}
+	}
+	if reply != "switched ok" {
+		t.Fatalf("reply = %q, want %q", reply, "switched ok")
+	}
+	if !slices.ContainsFunc(readArgsLog(t, argsLog), func(a []string) bool { return slices.Equal(a, []string{"acp"}) }) {
+		t.Fatalf("expected session start to switch to agy acp (%s), got args %v", agyBin, readArgsLog(t, argsLog))
+	}
+
+	// Ordinary warnings or multi-line explanations mentioning the banner must remain assistant messages.
+	for _, msg := range []string{
+		"⚠ Heads up: port 8080 is already in use.",
+		"⚠ Individual quota reached. Please upgrade your subscription to increase your limits.\\nReason: old account.",
+	} {
+		evsMsg, err := runRuntimeTurn(t, p, runtime.StartSpec{Workdir: t.TempDir()}, "stream "+msg)
+		if err != nil {
+			t.Fatalf("stream %q: %v", msg, err)
+		}
+		var text string
+		for _, ev := range evsMsg {
+			if ev.Kind == runtime.EventTurnFailed {
+				t.Fatalf("false-positive quota failure on %q: %+v", msg, ev)
+			}
+			if ev.Kind == runtime.EventAssistantMessage {
+				text = ev.Text
+			}
+		}
+		want := strings.ReplaceAll(msg, `\n`, "\n")
+		if text != want {
+			t.Fatalf("got assistant text %q, want %q", text, want)
+		}
 	}
 }

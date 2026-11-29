@@ -71,9 +71,10 @@ var (
 	outMu     sync.Mutex
 	out       = bufio.NewWriter(os.Stdout)
 	stateDir  = os.Getenv("FAKE_ACP_STATE")
-	resume    = os.Getenv("FAKE_ACP_RESUME")
-	authID    = os.Getenv("FAKE_ACP_AUTH")
-	authed    = false
+	resume      = os.Getenv("FAKE_ACP_RESUME")
+	authID      = os.Getenv("FAKE_ACP_AUTH")
+	procAccount string
+	authed      = false
 	mode      string
 	nextID    = 1000
 	waiting   = map[string]chan msg{}
@@ -164,6 +165,7 @@ func fakeSetting(envKey, fileName string) string {
 
 func main() {
 	authID = fakeSetting("FAKE_ACP_AUTH", "fakeacp.auth")
+	procAccount = fakeSetting("FAKE_ACP_ACCOUNT", "fakeacp.account")
 	if path := os.Getenv("FAKE_ACP_ARGS_LOG"); path != "" {
 		if f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600); err == nil {
 			b, _ := json.Marshal(os.Args[1:])
@@ -549,6 +551,19 @@ func prompt(sid, text string, images []string) {
 	h, err := load(sid)
 	if err != nil {
 		finishActivePrompt(nil, -32002, "unknown session")
+		return
+	}
+	if procAccount != "" && fakeSetting("FAKE_ACP_EXHAUSTED_ACCOUNT", "fakeacp.exhausted_account") == procAccount {
+		quotaMsg := cmp.Or(
+			fakeSetting("FAKE_ACP_QUOTA_MESSAGE", "fakeacp.quota_message"),
+			"⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 97h29m39s.",
+		)
+		if fakeSetting("FAKE_ACP_QUOTA_MODE", "fakeacp.quota_mode") == "rpc" {
+			finishActivePrompt(nil, -32603, quotaMsg)
+			return
+		}
+		update(sid, map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": quotaMsg}})
+		finishActivePrompt(map[string]any{"stopReason": "end_turn"}, 0, "")
 		return
 	}
 	h.Turns = append(h.Turns, text)

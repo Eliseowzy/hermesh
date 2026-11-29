@@ -456,6 +456,21 @@ func (d *Driver) ProviderFor(flavor, binary string) *Provider {
 	return p
 }
 
+func (d *Driver) RegisterProvider(p *Provider) {
+	if d == nil || p == nil || p.Name() == "" {
+		return
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.providers == nil {
+		d.providers = map[string]*Provider{}
+	}
+	if p.drv == nil {
+		p.drv = d
+	}
+	d.providers[p.Name()+"\x00"+p.Binary] = p
+}
+
 func (d *Driver) Capabilities(_ string) *sessionv1.ProviderCapabilities {
 	return &sessionv1.ProviderCapabilities{
 		InSessionModelSwitch:  true,
@@ -882,16 +897,24 @@ func tailStderrSnippet(raw string) string {
 	return runtime.Redact(strings.Join(kept, "; "))
 }
 
+func shouldInvalidateACPAuth(k sessionv1.FailureKind) bool {
+	return k == sessionv1.FailureKind_FAILURE_KIND_AUTH || k == sessionv1.FailureKind_FAILURE_KIND_QUOTA
+}
+
 func classifyACPStartFailure(p *Provider, method string, err error, stderr string, isResume bool) error {
 	if err == nil {
 		return nil
 	}
 	var fe *runtime.FailureError
 	if errors.As(err, &fe) {
+		if shouldInvalidateACPAuth(fe.Kind) {
+			p.invalidateAuth()
+		}
 		return err
 	}
 	var rpc *rpcError
 	if errors.As(err, &rpc) && rpc.Code == codeAuthRequired {
+		p.invalidateAuth()
 		msg := err.Error()
 		if p != nil && p.Name() == "antigravity" {
 			msg += "; run `hermesh agent login antigravity`"
@@ -912,6 +935,9 @@ func classifyACPStartFailure(p *Provider, method string, err error, stderr strin
 		return runtime.Fail(sessionv1.FailureKind_FAILURE_KIND_RESUME_REJECTED, msg)
 	}
 	if k := runtime.Classify(err.Error()); k != sessionv1.FailureKind_FAILURE_KIND_UNKNOWN {
+		if shouldInvalidateACPAuth(k) {
+			p.invalidateAuth()
+		}
 		return runtime.Fail(k, msg)
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
@@ -1113,9 +1139,12 @@ type session struct {
 	wakeSteps      runtime.TurnStepTracker
 	outOfTurnTimer *time.Timer
 	agyInitialMsgs map[string]bool
-	openServerReqs int
-	msgItemID      string
-	msgBuf         strings.Builder
+	openServerReqs  int
+	turnHadTools    bool
+	turnFlushedMsgs int
+	heldBanner      bool
+	msgItemID       string
+	msgBuf          strings.Builder
 }
 
 func tailUTF8(s string, maxBytes int) string {
@@ -1502,12 +1531,15 @@ func (s *session) applyInitialSelection(ctx context.Context, sel *sessionv1.Mode
 func (s *session) flushAssistantSegment() {
 	s.mu.Lock()
 	if s.msgBuf.Len() == 0 {
+		s.heldBanner = false
 		s.mu.Unlock()
 		return
 	}
 	msgID := s.msgItemID
 	full := s.msgBuf.String()
 	s.msgBuf.Reset()
+	s.heldBanner = false
+	s.turnFlushedMsgs++
 	s.msgItemID = fmt.Sprintf("msg_%d", s.itemSeq.Add(1))
 	s.mu.Unlock()
 
@@ -1609,6 +1641,9 @@ func (s *session) StartTurn(ctx context.Context, in runtime.TurnInput) error {
 	s.awaitingMerge = false
 	s.wakeSteps.Reset()
 	s.turnCtx = ctx
+	s.turnHadTools = false
+	s.turnFlushedMsgs = 0
+	s.heldBanner = false
 	s.msgItemID = fmt.Sprintf("msg_%d", s.itemSeq.Add(1))
 	s.msgBuf.Reset()
 	keptTools := map[string]*acpToolState{}
@@ -2923,17 +2958,36 @@ func (s *session) emitPromptUsage(raw json.RawMessage) string {
 	return res.StopReason
 }
 
+var agyStreamedQuotaRE = regexp.MustCompile(`(?i)^\s*⚠\s*(?:individual |team |organization |weekly |daily |five[- ]hour |5[- ]hour |model |usage )?quota (?:reached|exceeded)[.!][^\r\n]*$`)
+
 func (s *session) onPromptResult(r rpcRes) {
+	if r.err == nil {
+		s.mu.Lock()
+		if !s.turnHadTools && s.turnFlushedMsgs == 0 {
+			if banner := strings.TrimSpace(s.msgBuf.String()); agyStreamedQuotaRE.MatchString(banner) {
+				s.msgBuf.Reset()
+				s.heldBanner = false
+				r.err = runtime.Fail(sessionv1.FailureKind_FAILURE_KIND_QUOTA, banner)
+			}
+		}
+		s.mu.Unlock()
+	}
 	s.flushAssistantSegment()
 	if r.err != nil {
 		s.mu.Lock()
 		s.inPrompt = false
 		s.stopTimersLocked()
 		s.mu.Unlock()
+		var fe *runtime.FailureError
 		var rpc *rpcError
 		kind := runtime.Classify(r.err.Error())
-		if errors.As(r.err, &rpc) && rpc.Code == codeAuthRequired {
+		if errors.As(r.err, &fe) && fe.Kind != sessionv1.FailureKind_FAILURE_KIND_UNSPECIFIED {
+			kind = fe.Kind
+		} else if errors.As(r.err, &rpc) && rpc.Code == codeAuthRequired {
 			kind = sessionv1.FailureKind_FAILURE_KIND_AUTH
+		}
+		if shouldInvalidateACPAuth(kind) && s.prov != nil {
+			s.prov.invalidateAuth()
 		}
 		if kind == sessionv1.FailureKind_FAILURE_KIND_UNKNOWN {
 			kind = sessionv1.FailureKind_FAILURE_KIND_PROVIDER_ERROR
@@ -3449,8 +3503,19 @@ func (s *session) handleSessionUpdate(params json.RawMessage) {
 			s.noteWakeReplyLocked()
 			msgID := s.msgItemID
 			s.msgBuf.WriteString(text)
+			trimmed := strings.TrimSpace(s.msgBuf.String())
+			if s.inPrompt && !s.turnHadTools && s.turnFlushedMsgs == 0 && strings.HasPrefix(trimmed, "⚠") && !strings.ContainsAny(trimmed, "\r\n") {
+				s.heldBanner = true
+				s.mu.Unlock()
+				return
+			}
+			delta := text
+			if s.heldBanner {
+				delta = s.msgBuf.String()
+				s.heldBanner = false
+			}
 			s.mu.Unlock()
-			s.emit(runtime.Event{Kind: runtime.EventAssistantDelta, ItemID: msgID, Text: text})
+			s.emit(runtime.Event{Kind: runtime.EventAssistantDelta, ItemID: msgID, Text: delta})
 		}
 	case "agent_thought_chunk":
 		var cb struct {
@@ -3660,6 +3725,7 @@ func (s *session) handleSessionUpdate(params json.RawMessage) {
 		}
 
 		s.mu.Lock()
+		s.turnHadTools = true
 		st := s.tools[id]
 		if st == nil {
 			st = &acpToolState{id: id}

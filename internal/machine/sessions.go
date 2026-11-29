@@ -136,18 +136,30 @@ func buildRuntimeDrivers(cfg Config) (map[string]rt.Driver, bool) {
 		return d, true
 	}
 	pathEnv := providerPath(cfg.DataDir)
-	cl := rtclaude.NewDriver(pathEnv)
-	if b := os.Getenv("HERMESH_CLAUDE_BIN"); b != "" {
-		cl.Binary = b
+	cl, _ := cfg.Discoverers["claude"].(*rtclaude.Driver)
+	if cl == nil {
+		cl = rtclaude.NewDriver(pathEnv)
+		if b := os.Getenv("HERMESH_CLAUDE_BIN"); b != "" {
+			cl.Binary = b
+		}
 	}
-	cx := rtcodex.NewDriver(pathEnv)
-	if b := os.Getenv("HERMESH_CODEX_BIN"); b != "" {
-		cx.Binary = b
+	cx, _ := cfg.Discoverers["codex"].(*rtcodex.Driver)
+	if cx == nil {
+		cx = rtcodex.NewDriver(pathEnv)
+		if b := os.Getenv("HERMESH_CODEX_BIN"); b != "" {
+			cx.Binary = b
+		}
+	}
+	acpDrv := rtacp.NewDriver(pathEnv)
+	for _, d := range cfg.Discoverers {
+		if p, ok := d.(*rtacp.Provider); ok {
+			acpDrv.RegisterProvider(p)
+		}
 	}
 	drivers := map[string]rt.Driver{
 		"claude": cl,
 		"codex":  cx,
-		"acp":    rtacp.NewDriver(pathEnv),
+		"acp":    acpDrv,
 	}
 	includeScripted := os.Getenv("HERMESH_INCLUDE_SCRIPTED") == "1"
 	if includeScripted {

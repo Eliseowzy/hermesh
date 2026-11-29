@@ -71,14 +71,18 @@ test("the sidebar keeps one rhythm, one heading per group and a quiet foot", asy
   await expect(foot).not.toContainText("已登录");
   await expect(foot).not.toContainText("未登录");
   await expect(foot.locator(".dotc, .av-warn")).toHaveCount(0);
-  // Hovering the account foot reveals server & connection details in a quiet card; opening the menu hides it.
+  // No hover card: the connection is read in the menu's head, a line under the name.
   await foot.hover();
-  const hoverCard = page.getByTestId("account-hover-card");
-  await expect(hoverCard).toBeVisible();
-  await expect(hoverCard).toContainText("已连接");
+  await page.waitForTimeout(400);
+  await expect(page.getByTestId("account-hover-card")).toHaveCount(0);
   await foot.click();
-  await expect(hoverCard).toBeHidden();
   await expect(page.getByRole("menu", { name: "账号与设置" })).toBeVisible();
+  const link = page.getByTestId("account-link");
+  await expect(link).toContainText("已连接");
+  // A long server address is cut with an ellipsis on one line; the whole of it is in the tooltip.
+  const host = link.locator(".mono");
+  expect(await host.evaluate((el) => [getComputedStyle(el).textOverflow, getComputedStyle(el).whiteSpace])).toEqual(["ellipsis", "nowrap"]);
+  await expect(host).toHaveAttribute("title", /^\S+$/);
   await page.keyboard.press("Escape");
   await page.mouse.move(0, 0);
   await page.emulateMedia({ colorScheme: "dark" });
@@ -278,9 +282,11 @@ test("the avatar opens the account menu above it, opaque, by mouse and keyboard"
   const item = (name: string) => menu.getByRole("menuitem", { name: new RegExp(`^${name}`) });
   await avatar.click();
   await expect(avatar).toHaveAttribute("aria-expanded", "true");
+  // The account and its link at the head, then only what is used most.
   await expect(menu.getByRole("menuitem")).toHaveText(
-    onMac ? ["连接 agent…⇧⌘N", "添加环境…", "输入配对码…⇧⌘P", "设置…⌘,", "账号…"] : ["连接 agent…Ctrl+Shift+N", "添加环境…", "输入配对码…Ctrl+Shift+P", "设置…Ctrl+,", "账号…"],
+    onMac ? [/已连接/, "连接 agent…⇧⌘N", "设置…⌘,"] : [/已连接/, "连接 agent…Ctrl+Shift+N", "设置…Ctrl+,"],
   );
+  await expect(menu.locator(".acct-head")).toHaveAttribute("data-link", "connected");
   await menu.evaluate((el) => Promise.all(el.getAnimations().map((x) => x.finished))); // it rises into place
   const a = (await avatar.boundingBox())!;
   const m = (await menu.boundingBox())!;
@@ -308,11 +314,14 @@ test("the avatar opens the account menu above it, opaque, by mouse and keyboard"
   await expect(menu).toHaveCount(0);
   await expect(avatar).toBeFocused();
 
-  // From the keyboard: the first item is chosen at once, the arrows go round, ↩ picks.
+  // From the keyboard: the first item, the account, is chosen at once, the arrows go round, ↩ picks.
+  const head = menu.locator(".acct-head");
   await page.keyboard.press("Enter");
-  await expect(item("连接 agent")).toBeFocused();
+  await expect(head).toBeFocused();
   await page.keyboard.press("ArrowUp");
-  await expect(item("账号")).toBeFocused();
+  await expect(item("设置")).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(head).toBeFocused();
   // Waiting from before the key: the window may open before the menu is checked.
   const opened = app.waitForEvent("window", (w) => w.url().includes("#settings"));
   await page.keyboard.press("Enter");

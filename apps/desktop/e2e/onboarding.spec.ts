@@ -521,8 +521,8 @@ test("after cold start without signing in: hermesh://join from the browser works
 
   // 1. Signing in from the main window ("需要登录" -> "登录"): MainWindow's wake listener must not steal the link.
   await page.locator(".side-foot").click();
-  await page.getByRole("menuitem", { name: "添加环境…" }).click();
-  await page.getByRole("dialog", { name: "添加环境需要登录" }).getByRole("button", { name: "登录" }).click();
+  await page.getByRole("menuitem", { name: "连接 agent…" }).click();
+  await page.getByRole("dialog", { name: "连接 agent需要登录" }).getByRole("button", { name: "登录" }).click();
   await expect(page.getByRole("heading", { name: "请在浏览器里完成登录" })).toBeVisible();
   await link(joinURL);
   await expect(page.getByText(sys("让这台 Mac 加入你的 Hermesh？"))).toBeVisible();

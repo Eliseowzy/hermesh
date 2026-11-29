@@ -1,4 +1,4 @@
-// Pure view-model for the sidebar's single-line account footer and its hover card.
+// Pure view-model for the sidebar's single-line account footer and the head of its account menu.
 
 export type AccountFootStatus = {
   initialized?: boolean;

@@ -9108,6 +9108,16 @@
         }
       }
     },
+    "Interrupt & Send Now": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打断并立即发送"
+          }
+        }
+      }
+    },
     "Interrupt this turn?": {
       "localizations": {
         "zh-Hans": {
@@ -13082,6 +13092,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "离线入队"
+          }
+        }
+      }
+    },
+    "Queue for Next Turn": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排到下一轮"
           }
         }
       }

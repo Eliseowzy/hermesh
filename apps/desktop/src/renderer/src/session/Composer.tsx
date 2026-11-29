@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Trans, useTranslation } from "react-i18next";
 import { RuntimeMode } from "@hermesh/proto/identity";
 import type { Machine, Project } from "@hermesh/proto/local";
@@ -20,7 +21,7 @@ import { AgentLogo } from "@hermesh/ui";
 import { i18n } from "../../../shared/i18n";
 import { sessions as sessionApi } from "../api";
 import { Icon } from "../icons";
-import { MenuButton } from "../her/menus";
+import { MenuButton, menuKeys } from "../her/menus";
 import { Tile, useFileDrop } from "../her/Composer";
 import { pastedFiles } from "../her/attachments";
 import { attachmentSnapshot, attachmentUrl, isImageAttachment, loadAttachmentBlob, subscribeAttachments } from "./attachments";
@@ -44,7 +45,7 @@ export function ThreadComposer({ value, onChange, onSend, onSteer, onQueue, onSt
   onQueue?: () => void;
   onStop?: () => void;
   running: boolean;
-  /** Running turn supports non-destructive mid-turn steer (Enter = Steer, secondary button = Queue). */
+  /** Running turn supports steering directly, with Queue available in the Send menu. */
   liveSteer?: boolean;
   /** Session is paused on a question or plan; Enter sends immediately while Queue remains available. */
   waitingInput?: boolean;
@@ -102,11 +103,52 @@ export function ThreadComposer({ value, onChange, onSend, onSteer, onQueue, onSt
     window.addEventListener("keydown", type, true);
     return () => window.removeEventListener("keydown", type, true);
   }, []);
-  const sendTitle = offline
+  const sendLabel = offline
     ? t("composer.queueOffline")
-    : running && !waitingInput
-      ? (liveSteer && !shellShortcut ? t("composer.steer") : t("composer.queue"))
+    : running && !waitingInput && !shellShortcut
+      ? (liveSteer ? t("composer.steer") : t("composer.queue"))
       : t("composer.send");
+  const alternateSend = liveSteer ? onQueue : onSteer;
+  const canAltSend = ready && !offline && !shellShortcut && running && !waitingInput && Boolean(alternateSend);
+  const sendTitle = canAltSend
+    ? (liveSteer ? t("composer.sendSteerTitle", { keys: queueKeys }) : t("composer.sendQueueTitle", { keys: steerKeys }))
+    : sendLabel;
+  const [sendMenuAt, setSendMenuAt] = useState<{ x: number; y: number } | null>(null);
+  const sendBtn = useRef<HTMLButtonElement>(null);
+  const sendMenu = useRef<HTMLDivElement>(null);
+  const holdTimer = useRef<number | null>(null);
+  const heldOpen = useRef(false);
+  const cancelHold = () => {
+    if (holdTimer.current !== null) window.clearTimeout(holdTimer.current);
+    holdTimer.current = null;
+  };
+  const openSendMenu = () => {
+    const r = sendBtn.current?.getBoundingClientRect();
+    if (!r || !canAltSend) return;
+    setSendMenuAt({ x: innerWidth - r.right, y: innerHeight - r.top + 6 });
+  };
+  useEffect(() => {
+    if (!canAltSend) setSendMenuAt(null);
+    return cancelHold;
+  }, [canAltSend]);
+  useLayoutEffect(() => {
+    if (!sendMenuAt || !sendMenu.current) return;
+    const m = sendMenu.current;
+    const r = m.getBoundingClientRect();
+    if (r.left < 8) m.style.right = `${Math.max(8, innerWidth - 8 - r.width)}px`;
+    m.focus();
+  }, [sendMenuAt]);
+  useEffect(() => {
+    if (!sendMenuAt) return;
+    const closeSendMenu = () => setSendMenuAt(null);
+    const outside = (e: PointerEvent) => ![sendBtn, sendMenu].some((r) => r.current?.contains(e.target as Node)) && closeSendMenu();
+    document.addEventListener("pointerdown", outside);
+    window.addEventListener("blur", closeSendMenu);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      window.removeEventListener("blur", closeSendMenu);
+    };
+  }, [sendMenuAt]);
   const plus = (
     <MenuButton
       className="cmp-plus"
@@ -218,40 +260,88 @@ export function ThreadComposer({ value, onChange, onSend, onSteer, onQueue, onSt
           </span>
         )}
         <span className="th-grow" />
-        {ready && !offline && !shellShortcut && running && !waitingInput && (
-          liveSteer && onQueue ? (
-            <button
-              type="button"
-              className="th-act"
-              title={t("composer.queueHint", { keys: queueKeys })}
-              aria-label={t("composer.queue")}
-              data-testid="composer-queue-btn"
-              onClick={onQueue}
-            >
-              <span>{t("composer.queue")}</span>
-            </button>
-          ) : !liveSteer && onSteer ? (
-            <button
-              type="button"
-              className="th-act steer"
-              title={t("composer.steerHint", { keys: steerKeys })}
-              aria-label={t("composer.steerNow")}
-              data-testid="composer-steer-btn"
-              onClick={onSteer}
-            >
-              <Icon name="bolt" />
-              <span>{t("composer.steerNow")}</span>
-            </button>
-          ) : null
-        )}
         {running && onStop && (
           <button className="th-stop" title={t("composer.stop")} aria-label={t("composer.stop")} data-testid="composer-stop-btn" onClick={onStop}>
             <Icon name="stop" />
           </button>
         )}
-        <button className="send" disabled={!ready} title={sendTitle} aria-label={sendTitle} data-testid="composer-submit-btn" onClick={onSend}>
+        <button
+          ref={sendBtn}
+          type="button"
+          className="send"
+          disabled={!ready}
+          title={sendTitle}
+          aria-label={sendLabel}
+          aria-haspopup={canAltSend ? "menu" : undefined}
+          aria-expanded={canAltSend ? !!sendMenuAt : undefined}
+          data-testid="composer-submit-btn"
+          onPointerDown={(e) => {
+            if (e.button !== 0) return;
+            heldOpen.current = false;
+            if (!canAltSend || sendMenuAt) return;
+            cancelHold();
+            holdTimer.current = window.setTimeout(() => {
+              holdTimer.current = null;
+              heldOpen.current = true;
+              openSendMenu();
+            }, 280);
+          }}
+          onPointerUp={cancelHold}
+          onPointerLeave={cancelHold}
+          onPointerCancel={cancelHold}
+          onKeyDown={(e) => {
+            if (!canAltSend || (e.key !== "ContextMenu" && !(e.shiftKey && e.key === "F10"))) return;
+            e.preventDefault();
+            openSendMenu();
+          }}
+          onContextMenu={(e) => {
+            if (!canAltSend) return;
+            e.preventDefault();
+            openSendMenu();
+          }}
+          onClick={(e) => {
+            if (e.detail > 0 && heldOpen.current) {
+              heldOpen.current = false;
+              return;
+            }
+            if (sendMenuAt) {
+              setSendMenuAt(null);
+              return;
+            }
+            onSend();
+          }}
+        >
           <Icon name="arrowUp" />
         </button>
+        {canAltSend && sendMenuAt &&
+          createPortal(
+            <div
+              className="vmenu her-menu"
+              role="menu"
+              aria-label={sendLabel}
+              data-testid="composer-send-menu"
+              tabIndex={-1}
+              ref={sendMenu}
+              style={{ right: sendMenuAt.x, bottom: sendMenuAt.y, maxHeight: innerHeight - sendMenuAt.y - 8 }}
+              onKeyDown={(e) => menuKeys(e, sendMenu.current, () => (setSendMenuAt(null), sendBtn.current?.focus()))}
+            >
+              <Item
+                icon={<Icon name={liveSteer ? "arrowUp" : "clock"} />}
+                label={t(liveSteer ? "composer.steerThisTurn" : "composer.queueNext")}
+                value="↩"
+                testId={liveSteer ? "composer-send-steer" : "composer-send-queue"}
+                onClick={() => (setSendMenuAt(null), onSend())}
+              />
+              <Item
+                icon={<Icon name={liveSteer ? "clock" : "bolt"} />}
+                label={t(liveSteer ? "composer.queueNext" : "composer.steerNow")}
+                value={liveSteer ? queueKeys : steerKeys}
+                testId={liveSteer ? "composer-send-queue" : "composer-send-steer"}
+                onClick={() => (setSendMenuAt(null), alternateSend?.())}
+              />
+            </div>,
+            document.body,
+          )}
       </div>
     </div>
   );

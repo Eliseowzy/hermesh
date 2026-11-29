@@ -1,7 +1,7 @@
 import { useNoticeTarget } from "./useNoticeTarget";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { clone, create, type MessageInitShape } from "@bufbuild/protobuf";
+import { clone, create, equals, type MessageInitShape } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { RuntimeMode, Workspace } from "@hermesh/proto/identity";
 import type { Project } from "@hermesh/proto/local";
@@ -522,11 +522,13 @@ export function SessionPage() {
     isSessionRunningOrWaiting(currentSession) &&
     (currentSession?.status !== SessionStatus.WAITING_INPUT || currentSession.activeRunId !== "");
   const waitingInput = currentSession?.status === SessionStatus.WAITING_INPUT;
+  const activeRun = activeProjection?.runs.find((r) => r.runId === currentSession?.activeRunId);
+  const runningSelection = activeRun?.modelSelection ?? currentSession?.modelSelection;
   const canLiveSteer = Boolean(
     currentSession?.status === SessionStatus.RUNNING &&
       !currentSession.pendingRequestId &&
       activeInst?.capabilities?.midTurnSteer &&
-      (!modelSel.instanceId || !currentSession.modelSelection?.instanceId || modelSel.instanceId === currentSession.modelSelection.instanceId),
+      (!runningSelection?.instanceId || equals(ModelSelectionSchema, modelSel, runningSelection)),
   );
 
   // Shift+Cmd/Ctrl+E cycles how hard it thinks.
@@ -595,13 +597,10 @@ export function SessionPage() {
       clearDraft(targetKey);
       setSlashOpenKey(null);
       setSpoken((n) => n + 1);
-      const defaultIntent = !machineOnline
+      // AUTO tries live steering on the machine and queues if the active provider cannot accept it.
+      const defaultIntent = !machineOnline || (running && !waitingInput && !canLiveSteer)
         ? DispatchIntent.QUEUE
-        : waitingInput
-          ? DispatchIntent.AUTO
-          : running
-            ? (canLiveSteer ? DispatchIntent.STEER : DispatchIntent.QUEUE)
-            : DispatchIntent.AUTO;
+        : DispatchIntent.AUTO;
       const req = {
         sessionId: targetSessionId,
         text,
@@ -1047,7 +1046,6 @@ export function SessionPage() {
   const todoSteps = useMemo(() => activeTodoSteps(activeProjection), [activeProjection]);
   const ends = useMemo(() => replyEnds(steps, running), [steps, running]);
   const failure = sessionFailure(currentSession);
-  const activeRun = activeProjection?.runs.find((r) => r.runId === currentSession?.activeRunId);
   const work =
     currentSession?.status === SessionStatus.PREPARING ? { text: t("work.starting") }
     : currentSession?.status === SessionStatus.QUEUED && !currentSession.offlineQueued && !currentSession.queueHeld ? { text: statusTitle(SessionStatus.QUEUED) }

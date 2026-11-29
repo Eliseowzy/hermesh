@@ -196,7 +196,19 @@ test("a session on another machine: its folder added as a project, the model pic
     expect(line.y + line.height).toBeLessThan((await input.boundingBox())!.y);
     await snap(page, "composer-working");
     await input.fill("say after_the_stop");
-    await page.getByTestId("composer-queue-btn").click();
+    await expect(page.getByTestId("composer-queue-btn")).toHaveCount(0);
+    await expect(page.getByTestId("composer-steer-btn")).toHaveCount(0);
+    const menu = page.getByTestId("composer-send-menu");
+    await submit.press("Shift+F10");
+    await expect(menu).toBeVisible();
+    await menu.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await expect(submit).toBeFocused();
+
+    await submit.click({ delay: 400 });
+    await expect(menu).toBeVisible();
+    await expect(input).toHaveValue("say after_the_stop");
+    await page.getByTestId("composer-send-queue").click();
     await expect(page.getByTestId("queued-run-0")).toContainText("say after_the_stop");
     await page.getByTestId("composer-stop-btn").click();
     await expect(page.getByRole("log").locator(".am").last()).toContainText("after_the_stop", { timeout: 30_000 });

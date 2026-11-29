@@ -1289,7 +1289,9 @@ struct SessionPage: View {
         let targetID = selection.instanceID.isEmpty ? cur.modelSelection.instanceID : selection.instanceID
         let inst = providers.first { $0.instanceID == targetID }
         guard inst?.capabilities.midTurnSteer == true else { return false }
-        return selection.instanceID.isEmpty || cur.modelSelection.instanceID.isEmpty || selection.instanceID == cur.modelSelection.instanceID
+        let run = activeProjection?.runs.first { $0.runID == cur.activeRunID && $0.hasModelSelection }
+        let runningSelection = run?.modelSelection ?? cur.modelSelection
+        return selection.instanceID.isEmpty || runningSelection.instanceID.isEmpty || selection == runningSelection
     }
 
     private var box: some View {
@@ -1303,30 +1305,8 @@ struct SessionPage: View {
         let store = SessionAttachmentStore.shared
         let waitingInput = currentSession?.status == .waitingInput
         let liveSteer = canLiveSteer
+        let canAltSend = ready && online && !shellDraft && running && !waitingInput
         let ends = HStack(spacing: 8) {
-            if ready && online && !shellDraft && running && !waitingInput {
-                if liveSteer {
-                    Button { send(explicitIntent: .queue) } label: {
-                        Text("Queue")
-                            .font(.footnote.weight(.medium))
-                            .padding(.horizontal, 11).frame(height: 36)
-                            .background(Palette.fill2, in: Capsule())
-                    }
-                    .tint(.primary)
-                    .accessibilityIdentifier("thread-queue")
-                } else {
-                    Button { send(explicitIntent: .steer) } label: {
-                        Label("Steer", systemImage: "bolt.fill")
-                            .labelStyle(.iconOnly)
-                            .font(.footnote.weight(.semibold))
-                            .frame(width: 36, height: 36)
-                            .foregroundStyle(Color("AccentColor"))
-                            .background(Color("AccentColor").opacity(0.15), in: .circle)
-                    }
-                    .accessibilityLabel(Text("Steer Now"))
-                    .accessibilityIdentifier("thread-steer")
-                }
-            }
             if running {
                 Button { stop() } label: {
                     Image(systemName: "stop.fill").font(.footnote).frame(width: 36, height: 36).background(Palette.fill2, in: .circle)
@@ -1340,8 +1320,22 @@ struct SessionPage: View {
                     .foregroundStyle(.white)
                     .background(Color("AccentColor").opacity(ready ? 1 : 0.4), in: .circle)
             }
+            .contentShape(.circle)
             .disabled(!ready)
-            .accessibilityLabel(Text(online ? (running && !waitingInput ? (liveSteer && !shellDraft ? "Steer" : "Queue") : "Send") : "Queue Until It’s Online"))
+            .contextMenu {
+                if canAltSend {
+                    if liveSteer {
+                        Button { send(explicitIntent: .queue) } label: {
+                            Label("Queue for Next Turn", systemImage: "text.append")
+                        }
+                    } else {
+                        Button { send(explicitIntent: .steer) } label: {
+                            Label("Interrupt & Send Now", systemImage: "bolt.fill")
+                        }
+                    }
+                }
+            }
+            .accessibilityLabel(Text(online ? (running && !waitingInput && !shellDraft ? (liveSteer ? "Steer" : "Queue") : "Send") : "Queue Until It’s Online"))
             .accessibilityIdentifier("thread-send")
         }
         let boxShape = RoundedRectangle(cornerRadius: 24, style: .continuous)
@@ -1991,15 +1985,9 @@ struct SessionPage: View {
         draft = ""
         attached = []
         spoken += 1
-        let defaultIntent: Hermesh_Session_V1_DispatchIntent = if !online {
-            .queue
-        } else if currentSession?.status == .waitingInput {
-            .auto
-        } else if running {
-            canLiveSteer ? .steer : .queue
-        } else {
-            .auto
-        }
+        // AUTO tries live steering on the machine and queues if the active provider cannot accept it.
+        let queueByDefault = !online || (running && currentSession?.status != .waitingInput && !canLiveSteer)
+        let defaultIntent: Hermesh_Session_V1_DispatchIntent = queueByDefault ? .queue : .auto
         var r = Hermesh_Session_V1_DispatchMessageRequest()
         r.commandID = UUID().uuidString
         r.sessionID = sessionID

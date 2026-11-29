@@ -1,12 +1,28 @@
 {
   "unreleased": {
-    "improvements": [
-      "Settings are organized around environments: your account at the top of the sidebar, then General, Notifications and Access, then one item per environment. An environment’s page gathers its name, agent providers, projects, Her and storage; pausing and stopping are buttons at the foot of the page. The iPhone’s settings follow the same layout.",
-      "Coding agents are now called agent providers. Projects are no longer limited to some providers: every signed-in provider in an environment can work in its projects, and Access decides which providers an agent may use. Updating clears the provider limits existing projects had.",
-      "New Storage page: see what each environment’s task worktrees take, release several idle ones at once, or turn on releasing worktrees idle for 7 days. Regenerable folders such as node_modules no longer block a release; files such as .env are kept, with the reason shown. It works from the iPhone and for other environments too.",
-      "Open at login and keep the service running after quitting are one switch, Stay Online. With it off, quitting Hermesh asks only while tasks are running."
-    ],
+    "improvements": [],
     "fixes": []
+  },
+  "0.2.0": {
+    "improvements": [
+      "Settings are organized around environments on Mac and iPhone: your account sits at the top, followed by General, Notifications and Access, then one page per environment with its name, agent providers, projects, Her and storage. Open at login and keeping the background service running are now one Stay Online switch.",
+      "Coding agents are now called agent providers and can be installed, updated and verified remotely from Mac and iPhone. Projects are no longer restricted to specific providers; every signed-in provider in an environment can work in its projects, while Access controls which providers an agent may use (existing project restrictions are cleared on update).",
+      "New Storage page on Mac and iPhone: inspect disk usage for each environment’s task worktrees, release multiple idle worktrees at once, or automatically release worktrees idle for 7 days. Regenerable folders such as node_modules no longer block a release, while local files such as .env are kept with the reason shown.",
+      "Use Hermesh locally without signing in first: set up local agent providers and Her right away, and sign in later in place whenever you want to connect your iPhone or other computers.",
+      "Redesigned session composer on Mac and iPhone with environment, project, working-copy toggle, branch picker, model and draggable reasoning-effort controls right inside the box, plus draft persistence, file paste/drop (and photos/files on iPhone), and live mid-turn steering or queueing.",
+      "Rewind or fork any session from an earlier user message. Conversations now display inline live step checklists (including parallel steps), collapsible live thinking, step-by-step question decisions, inline plan review on iPhone, inline code-block execution with a terminal output drawer, session file browsing, and a unified image viewer.",
+      "Overview adds dedicated Usage and Limits views on Mac and iPhone, showing provider quotas and grouped usage bars. Search is redesigned with a split-pane palette on Mac and live search on iPhone; the sidebar adds pinned sessions, drag reordering, Git status badges, unread completion dots, and new Soft Light and Deep Black themes on Mac.",
+      "Start multiple conversations with Her beyond her main thread on Mac and iPhone, with cross-environment unread badges and smarter context compaction. Remote Desktop is now a standalone environment capability reachable from Session and Her menus, and background tasks move to a right-side panel on Mac and an inline bar on iPhone.",
+      "Notifications on Mac and iPhone use clearer state-first titles with progress summaries and synced badges. Sessions generate sharper titles, auto-retry transient network and rate-limit errors, and offer one-click retry, model switching, or handing off to another agent provider when quota runs out."
+    ],
+    "fixes": [
+      "Hardened session reliability across providers: daemon restarts recover mid-turn runs accurately, stale warm leases and auth errors are recycled cleanly, Codex async questions and macOS proxy settings are forwarded properly, and archiving preserves dirty worktrees while deleting sessions no longer times out on iPhone.",
+      "Significantly reduced CPU and UI overhead across daemon, desktop and iPhone: faster foreground reconnection and session switching, coalesced status and Git refreshes, paused offscreen animations, and fixed blank viewports or completed-turn replays when switching sessions on iPhone.",
+      "On iPhone, fixed duplicate side-panel controls and detail freezes on wide screens, stabilized Duo toolbar buttons during swipe-back, dismissed the keyboard cleanly on navigation, and replaced the global offline banner with a quieter offline pill.",
+      "Pending device joins survive app restarts and recover from interrupted socket connections. On Mac, the signer resolves bundled resources reliably, dismisses cancelled or timed-out prompts cleanly, and reports readiness clearly.",
+      "Escaped angle-bracket placeholders so Mermaid diagrams render instead of failing, fixed sidebar translucency accumulation and truncated running titles on Mac, and unified running shimmer and contrast across Mac and iPhone.",
+      "Hardened Linux installation and daemon lifecycle management, including clearer provider diagnostics and cleaner service stops."
+    ]
   },
   "0.1.9": {
     "improvements": [

@@ -231,6 +231,7 @@ struct ConnectionLine: View {
                         MovingMark(size: 18, motion: .seq)
                         workingLabel(work)
                             .foregroundStyle(.secondary)
+                            .shimmer(true, paused: phase != .active)
                             .lineLimit(2)
                             .multilineTextAlignment(centered ? .center : .leading)
                         if let since = work.since {

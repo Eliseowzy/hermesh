@@ -318,6 +318,8 @@ private struct Shimmer: ViewModifier {
 
 /// CoreAnimation RenderServer-driven shimmer mask (`0%` main-thread CPU while animating).
 private struct ShimmerMaskView: UIViewRepresentable {
+    static let cycleDuration: CFTimeInterval = 2.5
+
     func makeUIView(context: Context) -> ShimmerMaskUIView {
         ShimmerMaskUIView()
     }
@@ -325,7 +327,7 @@ private struct ShimmerMaskView: UIViewRepresentable {
     func updateUIView(_ uiView: ShimmerMaskUIView, context: Context) {}
 
     final class ShimmerMaskUIView: UIView {
-        private static let cycleDuration: CFTimeInterval = 2.5
+        private static let cycleDuration: CFTimeInterval = ShimmerMaskView.cycleDuration
         private static let sweepDuration: CFTimeInterval = 1.9
         private static let targetBeamPoints: CGFloat = 96
 
@@ -337,13 +339,13 @@ private struct ShimmerMaskView: UIViewRepresentable {
             super.init(frame: frame)
             isUserInteractionEnabled = false
             backgroundColor = .clear
-            // Plan A specular highlight: calm recessed base (~45%) swept by a crisp 100% foreground glint.
+            // Unified specular highlight: readable base (~66%) swept by a crisp 100% foreground glint.
             grad.colors = [
-                UIColor.black.withAlphaComponent(0.45).cgColor,
                 UIColor.black.withAlphaComponent(0.66).cgColor,
+                UIColor.black.withAlphaComponent(0.80).cgColor,
                 UIColor.black.cgColor,
+                UIColor.black.withAlphaComponent(0.80).cgColor,
                 UIColor.black.withAlphaComponent(0.66).cgColor,
-                UIColor.black.withAlphaComponent(0.45).cgColor,
             ]
             grad.locations = [0, 0.24, 0.5, 0.76, 1]
             grad.startPoint = CGPoint(x: -0.42, y: 0.5)

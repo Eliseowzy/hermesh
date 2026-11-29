@@ -268,8 +268,6 @@ private struct HerTag: View {
     /// Nothing turns while the app is not in front.
     let paused: Bool
 
-    private static let sweep = 2.4
-
     var body: some View {
         TimelineView(.periodic(from: .now, by: session?.live?.retryAt != nil ? 1 : 60)) { tick in
             let status = session.flatMap { herStatus($0, now: tick.date.timeIntervalSince1970 * 1000) }
@@ -284,14 +282,10 @@ private struct HerTag: View {
         HStack(spacing: 7) {
             HStack(spacing: 5) {
                 if let statusText {
-                    TimelineView(.animation(paused: paused || still)) { t in
-                        let swept = t.date.timeIntervalSinceReferenceDate / Self.sweep
-                        let phase = swept - swept.rounded(.down)
-                        Text(verbatim: statusText)
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.secondary)
-                            .mask { if paused || still { Rectangle() } else { light(at: phase) } }
-                    }
+                    Text(verbatim: statusText)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Color(.label))
+                        .shimmer(paused: paused)
                 } else {
                     Text(name).font(.headline)
                 }
@@ -334,16 +328,6 @@ private struct HerTag: View {
         case .typing: String(localized: "Typing…")
         case .compacting: String(localized: "Compacting…")
         case .retrying: String(localized: "Retrying…")
-        }
-    }
-
-    private func light(at phase: Double) -> some View {
-        GeometryReader { g in
-            let w = g.size.width
-            LinearGradient(stops: [.init(color: .black, location: 0.38), .init(color: .black.opacity(0.28), location: 0.5), .init(color: .black, location: 0.62)],
-                           startPoint: .leading, endPoint: .trailing)
-                .frame(width: w * 3)
-                .offset(x: -2 * w + 2 * w * phase)
         }
     }
 

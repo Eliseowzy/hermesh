@@ -817,3 +817,151 @@ func TestArchiveGraceUndoAndDeferredCleanup(t *testing.T) {
 		t.Fatal("expected WorktreeKept cleared after manual ReleaseWorkspaces")
 	}
 }
+
+func TestWorkspaceCacheDirTagAndIncrementalRefresh(t *testing.T) {
+	h := newHarness(t, DefaultLimits())
+	ctx := context.Background()
+	h.exclude("her/target/\napps/ios/build/\n.env\n")
+
+	id := h.start("say ready")
+	h.wait(id, idle)
+	wt := h.worktreePath(id)
+
+	base, err := h.n.ListWorkspaces(ctx, false)
+	if err != nil || len(base.Workspaces) != 1 {
+		t.Fatalf("initial scan: %v %v", base, err)
+	}
+	if base.DiskTotalBytes == 0 || base.DiskFreeBytes == 0 {
+		t.Fatalf("expected non-zero disk space stats: free=%d total=%d", base.DiskFreeBytes, base.DiskTotalBytes)
+	}
+	initialSize := base.Workspaces[0].SizeBytes
+
+	// 1. An ignored her/target/ WITHOUT CACHEDIR.TAG is protected as LOCAL_FILES, and external size growth is detected on refresh.
+	targetBin := filepath.Join(wt, "her/target/debug/her-bin")
+	if err := os.MkdirAll(filepath.Dir(targetBin), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	payload := make([]byte, 2<<20) // 2 MiB
+	for i := range payload {
+		payload[i] = byte(i)
+	}
+	if err := os.WriteFile(targetBin, payload, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	w := h.listed(id)
+	if w == nil || w.Block != machinev1.WorkspaceBlock_WORKSPACE_BLOCK_LOCAL_FILES || w.BlockPath != "her/target/" {
+		t.Fatalf("untagged target/ should block as LOCAL_FILES: %+v", w)
+	}
+	if w.SizeBytes < initialSize+(1<<20) {
+		t.Fatalf("incremental refresh missed external 2 MiB build output: got %d, initial %d", w.SizeBytes, initialSize)
+	}
+
+	// 2. Adding a standard CACHEDIR.TAG makes her/target/ releasable without losing accuracy.
+	tag := "Signature: 8a477f597d28d172789f06886806bc55\n# Created by cargo.\n"
+	if err := os.WriteFile(filepath.Join(wt, "her/target/CACHEDIR.TAG"), []byte(tag), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if w = h.listed(id); w == nil || w.Block != machinev1.WorkspaceBlock_WORKSPACE_BLOCK_UNSPECIFIED {
+		t.Fatalf("CACHEDIR.TAG target/ should be releasable: %+v", w)
+	}
+
+	// 3. Adding an untagged apps/ios/build/ artifact blocks again; deleting it externally in Finder and refreshing clears the block and shrinks size.
+	iosArtifact := filepath.Join(wt, "apps/ios/build/App.bin")
+	if err := os.MkdirAll(filepath.Dir(iosArtifact), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(iosArtifact, payload, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	wWithIOS := h.listed(id)
+	if wWithIOS == nil || wWithIOS.Block != machinev1.WorkspaceBlock_WORKSPACE_BLOCK_LOCAL_FILES || wWithIOS.BlockPath != "apps/ios/build/" {
+		t.Fatalf("expected apps/ios/build/ block: %+v", wWithIOS)
+	}
+	if err := os.RemoveAll(filepath.Join(wt, "apps")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(filepath.Join(wt, "her")); err != nil {
+		t.Fatal(err)
+	}
+	wCleaned := h.listed(id)
+	if wCleaned == nil || wCleaned.Block != machinev1.WorkspaceBlock_WORKSPACE_BLOCK_UNSPECIFIED || wCleaned.SizeBytes >= wWithIOS.SizeBytes-(1<<20) {
+		t.Fatalf("expected cleaned worktree to drop size and unblock: before=%d after=%+v", wWithIOS.SizeBytes, wCleaned)
+	}
+}
+
+func TestWorkspaceForceReleaseAndPersistentCache(t *testing.T) {
+	h := newHarness(t, DefaultLimits())
+	ctx := context.Background()
+	h.exclude(".env\n")
+
+	dirtyID := h.start("write base.txt committed")
+	h.wait(dirtyID, idle)
+	if err := os.WriteFile(filepath.Join(h.worktreePath(dirtyID), "unsaved.txt"), []byte("drop me"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	envID := h.start("say env")
+	h.wait(envID, idle)
+	if err := os.WriteFile(filepath.Join(h.worktreePath(envID), ".env"), []byte("TOKEN=1"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	otherBranchID := h.start("say branch")
+	h.wait(otherBranchID, idle)
+	gitOut(t, h.worktreePath(otherBranchID), "switch", "-c", "manual-branch")
+
+	busyID := h.start("sleep 60s")
+	h.wait(busyID, sessionv1.SessionStatus_SESSION_STATUS_RUNNING)
+	for deadline := time.Now().Add(5 * time.Second); h.listed(busyID) == nil && time.Now().Before(deadline); {
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	// Scan and verify persisted KV cache is written.
+	scanned, err := h.n.ListWorkspaces(ctx, false)
+	if err != nil || len(scanned.Workspaces) != 4 {
+		t.Fatalf("scan 4 workspaces: %v %v", scanned, err)
+	}
+	if raw, gErr := h.n.st.Get(kScanCache); gErr != nil || len(raw) == 0 {
+		t.Fatalf("expected persisted workspace scan cache in KV: %v len=%d", gErr, len(raw))
+	}
+
+	// Simulate cold in-memory cache (as after daemon restart) and verify cached=true loads from KV immediately.
+	h.n.wsCache.mu.Lock()
+	h.n.wsCache.loaded = false
+	h.n.wsCache.rows = nil
+	h.n.wsCache.entries = nil
+	h.n.wsCache.at = time.Time{}
+	h.n.wsCache.mu.Unlock()
+
+	warmed, err := h.n.ListWorkspaces(ctx, true)
+	if err != nil || len(warmed.Workspaces) != 4 || warmed.ScannedAt == nil {
+		t.Fatalf("expected warm load from persisted KV cache: %v %v", warmed, err)
+	}
+
+	// Safe release keeps all 4 (CHANGES, LOCAL_FILES, UNVERIFIED, BUSY).
+	safeRes := h.n.ReleaseWorkspacesForce(ctx, []string{dirtyID, envID, otherBranchID, busyID}, false)
+	for _, r := range safeRes.Results {
+		if r.Released {
+			t.Fatalf("safe release unexpectedly deleted %s: %+v", r.SessionId, r)
+		}
+	}
+
+	// Force release removes CHANGES and LOCAL_FILES, while still protecting UNVERIFIED and BUSY!
+	forceRes := h.n.ReleaseWorkspacesForce(ctx, []string{dirtyID, envID, otherBranchID, busyID}, true)
+	if len(forceRes.Results) != 4 || !forceRes.Results[0].Released || !forceRes.Results[1].Released {
+		t.Fatalf("force release should remove dirty and local-files worktrees: %+v", forceRes.Results)
+	}
+	if forceRes.Results[2].Released || forceRes.Results[2].Block != machinev1.WorkspaceBlock_WORKSPACE_BLOCK_UNVERIFIED {
+		t.Fatalf("force release must still protect UNVERIFIED worktree: %+v", forceRes.Results[2])
+	}
+	if forceRes.Results[3].Released || forceRes.Results[3].Block != machinev1.WorkspaceBlock_WORKSPACE_BLOCK_BUSY {
+		t.Fatalf("force release must still protect BUSY worktree: %+v", forceRes.Results[3])
+	}
+
+	// Force-released session still resumes cleanly from its saved checkpoint/branch on the next message!
+	h.send(dirtyID, "write after-force.txt ok")
+	h.wait(dirtyID, idle)
+	if b, rErr := os.ReadFile(filepath.Join(h.worktreePath(dirtyID), "base.txt")); rErr != nil || !strings.Contains(string(b), "committed") {
+		t.Fatalf("checkpointed base.txt not restored after force release: %q %v", b, rErr)
+	}
+}

@@ -216,6 +216,8 @@ final class AppModel {
     @ObservationIgnored private var awaitingCleanupTitles: [String: String] = [:]
     /// Set by Add a Project once it added one; the new-session page takes it.
     var addedProject: AddedProject?
+    /// Last-seen workspace storage snapshot per machine for instant Storage rendering.
+    var workspaceSnapshots: [String: Hermesh_Machine_V1_ListWorkspacesResponse] = [:]
     /// Active Remote Desktop session opened from any session, Her or environment page.
     var activeScreen: ScreenSession?
     var loadingOlder = false
@@ -1685,14 +1687,16 @@ final class AppModel {
     /// A machine's tasks' worktrees (docs/settings-environments.md §5.7); cached, its last scan.
     func workspaces(_ machine: String, cached: Bool) async throws -> Hermesh_Machine_V1_ListWorkspacesResponse {
         guard let api else { throw CancellationError() }
-        return try await api.workspaces(machine: machine, cached: cached)
+        let res = try await api.workspaces(machine: machine, cached: cached)
+        workspaceSnapshots[machine] = res
+        return res
     }
 
     /// Releases worktrees, saying how it went: one by its task's name, more by their number, and those kept.
-    func releaseWorkspaces(_ machine: String, _ ws: [Hermesh_Machine_V1_Workspace]) async {
+    func releaseWorkspaces(_ machine: String, _ ws: [Hermesh_Machine_V1_Workspace], force: Bool = false) async {
         guard let api else { return }
         do {
-            let res = try await api.releaseWorkspaces(machine: machine, sessions: ws.map(\.sessionID))
+            let res = try await api.releaseWorkspaces(machine: machine, sessions: ws.map(\.sessionID), force: force)
             let done = res.results.filter(\.released).count
             let kept = res.results.count - done
             if done == 1, ws.count == 1 { show(String(localized: "Released the local worktree of “\(ws[0].title)”.")) }

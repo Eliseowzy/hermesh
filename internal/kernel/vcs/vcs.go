@@ -672,6 +672,20 @@ func sanitizeRefSegment(s string) string {
 	return b.String()
 }
 
+// gitBinary resolves the underlying git executable once so macOS calls bypass
+// /usr/bin/git's xcrun shim (~4ms saved per subprocess).
+var gitBinary = sync.OnceValue(func() string {
+	out, err := exec.Command("git", "--exec-path").Output()
+	if err != nil {
+		return "git"
+	}
+	p := filepath.Join(strings.TrimSpace(string(out)), "git")
+	if st, err := os.Stat(p); err == nil && !st.IsDir() && st.Mode()&0o111 != 0 {
+		return p
+	}
+	return "git"
+})
+
 func runGit(ctx context.Context, dir string, extraEnv []string, args ...string) (string, error) {
 	return runGitWithStdin(ctx, dir, extraEnv, "", args...)
 }
@@ -687,24 +701,9 @@ func runGitWithStdin(ctx context.Context, dir string, extraEnv []string, stdin s
 	}, args...)
 	env := append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0")
 	env = append(env, extraEnv...)
-	stdout, stderr, err := rt.RunCommandInput(cctx, gitBin(), fullArgs, dir, env, stdin)
+	stdout, stderr, err := rt.RunCommandInput(cctx, gitBinary(), fullArgs, dir, env, stdin)
 	if err != nil {
 		return string(stdout), fmt.Errorf("git %s: %w (%s)", strings.Join(args, " "), err, strings.TrimSpace(string(stderr)))
 	}
 	return string(stdout), nil
 }
-
-// gitBin is the git binary itself: on macOS /usr/bin/git is an xcrun shim
-// that execs the real one, which doubles the cost of every git command
-// (11.8 ms against 5.9 ms here).
-var gitBin = sync.OnceValue(func() string {
-	out, err := exec.Command("git", "--exec-path").Output()
-	if err != nil {
-		return "git"
-	}
-	p := filepath.Join(strings.TrimSpace(string(out)), "git")
-	if st, err := os.Stat(p); err == nil && !st.IsDir() && st.Mode()&0o111 != 0 {
-		return p
-	}
-	return "git"
-})

@@ -793,6 +793,16 @@
         }
       }
     },
+    "%@ will be freed. Conversations and Git branches stay; restored on the next message.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将腾出 %@ 空间。对话与 Git 分支保留，下次发消息自动恢复。"
+          }
+        }
+      }
+    },
     "%@ works · %lld results · %@ s": {
       "localizations": {
         "zh-Hans": {
@@ -1505,6 +1515,16 @@
         }
       }
     },
+    "%lld task worktrees · %@ available": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld 个会话工作目录 · 可用 %2$@"
+          }
+        }
+      }
+    },
     "%lld tasks are idle: %@ can be released.": {
       "localizations": {
         "zh-Hans": {
@@ -2124,6 +2144,16 @@
         }
       }
     },
+    "All (%lld)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部（%lld）"
+          }
+        }
+      }
+    },
     "API Key": {
       "localizations": {
         "zh-Hans": {
@@ -2140,6 +2170,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "API 与自定义服务"
+          }
+        }
+      }
+    },
+    "Automatically clean up worktrees idle for 7 days with no local changes": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空闲满 7 天且无本地改动时自动清理"
           }
         }
       }
@@ -4524,6 +4564,36 @@
         }
       }
     },
+    "Clean (%lld)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无改动（%lld）"
+          }
+        }
+      }
+    },
+    "Clean Up Idle Worktrees": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理空闲工作目录"
+          }
+        }
+      }
+    },
+    "Clean Up…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理…"
+          }
+        }
+      }
+    },
     "Clear": {
       "localizations": {
         "zh-Hans": {
@@ -5326,6 +5396,136 @@
           "stringUnit": {
             "state": "translated",
             "value": "用 %@ 继续"
+          }
+        }
+      }
+    },
+    "Filter": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "筛选"
+          }
+        }
+      }
+    },
+    "Force Release": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "强制释放"
+          }
+        }
+      }
+    },
+    "Force Release (%@)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "强制释放（%@）"
+          }
+        }
+      }
+    },
+    "Force Release All Idle (%@)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "强制释放全部空闲目录（%@）"
+          }
+        }
+      }
+    },
+    "Force release “%@”?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "强制释放“%@”？"
+          }
+        }
+      }
+    },
+    "Force Release…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "强制释放…"
+          }
+        }
+      }
+    },
+    "Force-releases %lld worktrees (%@). Ignored local files or uncommitted changes inside them can’t be recovered; conversations and Git branches stay.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将强制释放 %1$lld 个工作目录（%2$@）。其中的本地忽略文件或未提交改动无法恢复；对话与 Git 分支保留。"
+          }
+        }
+      }
+    },
+    "Local Changes (%lld)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "含本地改动（%lld）"
+          }
+        }
+      }
+    },
+    "Local files · %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地文件 · %@"
+          }
+        }
+      }
+    },
+    "Measure Again": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新统计"
+          }
+        }
+      }
+    },
+    "No worktrees match this filter.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前筛选下没有工作目录。"
+          }
+        }
+      }
+    },
+    "Release Unmodified (%@)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅释放无改动目录（%@）"
+          }
+        }
+      }
+    },
+    "Swipe left on an idle worktree to release it.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "向左轻扫空闲的工作目录即可释放。"
           }
         }
       }
@@ -18938,6 +19138,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在输入…"
+          }
+        }
+      }
+    },
+    "Uncommitted changes or local ignored files inside this worktree can’t be recovered. Conversation and Git branch stay.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此工作目录中的未提交改动或本地忽略文件无法恢复。对话与 Git 分支保留。"
+          }
+        }
+      }
+    },
+    "Uncommitted changes · %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有未提交的改动 · %@"
+          }
+        }
+      }
+    },
+    "Unmodified worktrees restore from their branches on the next message. Force-releasing all idle worktrees also removes %lld with local files or uncommitted changes that can’t be recovered.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无改动目录会在下次发消息时从分支自动恢复。强制释放全部空闲目录还会一并删除 %lld 个含本地文件或未提交改动的目录，这部分本地内容无法恢复。"
           }
         }
       }

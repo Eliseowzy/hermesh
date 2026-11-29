@@ -20,7 +20,8 @@
   --sep:rgba(0,0,0,.075);--fill:rgba(0,0,0,.045);--fill2:rgba(0,0,0,.075);--fill3:rgba(0,0,0,.12);
   --tq-ans:rgba(255,255,255,.92);--tq-ans-sh:inset 0 0 0 .5px rgba(0,0,0,.085),0 1px 2px rgba(0,0,0,.028);
   --sel:rgba(61,91,255,.12);--sel-fg:#2a45d8;--side-sel:rgba(0,0,0,.075);--side-fg:rgba(0,0,0,.76);--side-sel-fg:rgba(0,0,0,.95);
-  --shine-base:rgba(0,0,0,.44);--shine-base-sel:rgba(0,0,0,.54);--shine-peak:rgba(0,0,0,.96);
+  --shimmer-dur:2.5s;--shimmer-ease:cubic-bezier(.42,0,.24,1);
+  --shine-base:rgba(0,0,0,.64);--shine-base-sel:rgba(0,0,0,.74);--shine-peak:rgba(0,0,0,.98);--shimmer-sheen:rgba(255,255,255,.55);
   --accent-t:var(--accent-fg);--accent-bg:rgba(61,91,255,.10);
   --green:var(--ok);--green-bg:rgba(23,146,79,.11);--orange:var(--warn);--orange-bg:rgba(230,126,10,.12);--red:var(--danger);--red-bg:rgba(215,51,63,.10);
   --btn:#ffffff;--btn-sh:0 0 0 .5px rgba(0,0,0,.14),0 1px 1.5px rgba(0,0,0,.08);
@@ -53,7 +54,7 @@
   --tq-ans:rgba(255,255,255,.94);--tq-ans-sh:inset 0 0 0 .5px rgba(32,33,39,.08),0 1px 2px rgba(32,33,39,.03);
   --sel:rgba(47,111,214,.12);--sel-fg:#285fb8;
   --side-sel:#e7edf7;--side-fg:#202127;--side-sel-fg:#202127;--side-sel-sh:inset 0 0 0 .5px rgba(47,111,214,.28);
-  --shine-base:rgba(32,33,39,.46);--shine-base-sel:rgba(32,33,39,.56);--shine-peak:#202127;
+  --shine-base:rgba(32,33,39,.66);--shine-base-sel:rgba(32,33,39,.76);--shine-peak:#14151a;--shimmer-sheen:rgba(255,255,255,.58);
   --btn:#ffffff;--btn-sh:inset 0 1px 0 rgba(255,255,255,.8),0 0 0 .5px rgba(32,33,39,.12),0 1px 2px rgba(32,33,39,.05);
   --seg-on:#ffffff;--field:#ffffff;--field-bd:rgba(32,33,39,.14);
   --menu:rgba(250,250,251,.80);--menu-solid:#fafafb;--menu-bd:rgba(32,33,39,.09);
@@ -76,7 +77,7 @@ html[data-light-style="soft"] :is(.srename,.crename){background:var(--field)}}
   --sep:rgba(255,255,255,.09);--fill:rgba(255,255,255,.05);--fill2:rgba(255,255,255,.085);--fill3:rgba(255,255,255,.14);
   --tq-ans:rgba(255,255,255,.055);--tq-ans-sh:inset 0 0 0 .5px rgba(255,255,255,.085);
   --sel:rgba(91,121,255,.24);--sel-fg:#a9b7ff;--side-sel:rgba(255,255,255,.1);--side-fg:rgba(255,255,255,.78);--side-sel-fg:#fff;
-  --shine-base:rgba(215,220,235,.44);--shine-base-sel:rgba(255,255,255,.54);--shine-peak:#fff;
+  --shine-base:rgba(235,238,248,.66);--shine-base-sel:rgba(255,255,255,.76);--shine-peak:#fff;--shimmer-sheen:rgba(255,255,255,.11);
   --accent-bg:rgba(91,121,255,.16);
   --green-bg:rgba(63,207,134,.14);--orange-bg:rgba(255,171,61,.14);--red-bg:rgba(255,102,112,.13);
   --btn:rgba(255,255,255,.12);--btn-sh:0 0 0 .5px rgba(255,255,255,.08);
@@ -108,7 +109,7 @@ html[data-light-style="soft"] :is(.srename,.crename){background:var(--field)}}
   --sep:rgba(255,255,255,.06);--fill:rgba(255,255,255,.042);--fill2:rgba(255,255,255,.075);--fill3:rgba(255,255,255,.12);
   --sel:rgba(47,113,227,.26);--sel-fg:#a8c8ff;
   --side-sel:linear-gradient(180deg,#202025,#1c1c21);--side-fg:#bcbdc6;--side-sel-fg:#f5f5f7;--side-sel-sh:inset 0 0 0 .5px rgba(255,255,255,.045);
-  --shine-base:rgba(210,214,228,.42);--shine-base-sel:rgba(245,245,247,.54);--shine-peak:#fff;
+  --shine-base:rgba(220,223,234,.64);--shine-base-sel:rgba(245,245,247,.76);--shine-peak:#fff;--shimmer-sheen:rgba(255,255,255,.10);
   --btn:#24252a;--btn-sh:inset 0 1px 0 rgba(255,255,255,.08),0 0 0 .5px rgba(255,255,255,.08);
   --seg-on:#24252a;--field:#111115;--field-bd:rgba(255,255,255,.13);
   --menu:rgba(19,19,23,.94);--menu-solid:#131317;--menu-bd:rgba(255,255,255,.085);
@@ -155,15 +156,21 @@ input,textarea,.sel-text{user-select:text;-webkit-user-select:text}
 @keyframes fadein{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 html.win-hidden *,html.win-hidden *::before,html.win-hidden *::after,
 html .srow[data-offscreen] *,html .srow[data-offscreen] *::before,html .srow[data-offscreen] *::after,
-html .vrow[data-offscreen] .shimmer::after,html .vrow[data-offscreen] .cb-ring{animation-play-state:paused!important}
+html .vrow[data-offscreen] .shimmer,html .vrow[data-offscreen] .shimmer-box::after,html .vrow[data-offscreen] .cb-ring{animation-play-state:paused!important}
 .fadein{animation:fadein .35s cubic-bezier(.2,0,0,1)}
-/* A soft band sweeping left to right over anything in progress in the conversation (a step, the working line),
-   driven on the compositor by transform only. */
-.shimmer{position:relative;overflow:clip;contain:paint}
+/* Unified specular highlight sweep across in-progress text/controls (working line, tool steps, notices, Her busy line),
+   matching .stitle.run and the iPhone ShimmerMaskView: readable base (~64%) swept left-to-right to full ink in 1.9s
+   with a 0.6s rest (2.5s global cycle). Color lifts to --l1 so resting contrast stays at --l2 while the glint peaks crisply. */
+.shimmer,.tool .th.shimmer,.tg-h.shimmer{color:var(--l1)}
+.shimmer{-webkit-mask-image:linear-gradient(90deg,rgba(0,0,0,.64) 0%,rgba(0,0,0,.64) 38%,rgba(0,0,0,.80) 44%,#000 50%,rgba(0,0,0,.80) 56%,rgba(0,0,0,.64) 62%,rgba(0,0,0,.64) 100%);mask-image:linear-gradient(90deg,rgba(0,0,0,.64) 0%,rgba(0,0,0,.64) 38%,rgba(0,0,0,.80) 44%,#000 50%,rgba(0,0,0,.80) 56%,rgba(0,0,0,.64) 62%,rgba(0,0,0,.64) 100%);-webkit-mask-size:280% 100%;mask-size:280% 100%;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;animation:shimmer-sweep var(--shimmer-dur) var(--shimmer-ease) infinite}
 span.shimmer{display:inline-block;max-width:100%;vertical-align:bottom}
-.shimmer::after{content:"";position:absolute;top:0;bottom:0;left:-100%;width:300%;pointer-events:none;background:linear-gradient(90deg,transparent 38%,color-mix(in srgb,var(--shimmer-on,var(--win)) 64%,transparent) 50%,transparent 62%);will-change:transform;animation:shimmer 2.4s linear infinite}
-@keyframes shimmer{from{transform:translateX(-28.6667%)}to{transform:translateX(28.6667%)}}
-@media (prefers-reduced-motion:reduce){.shimmer::after{display:none;animation:none}}
+@keyframes shimmer-sweep{0%{-webkit-mask-position:100% 0;mask-position:100% 0}76%,100%{-webkit-mask-position:0% 0;mask-position:0% 0}}
+/* Rectangular surface skeleton shimmer (image placeholders), sharing the exact same 2.5s cycle and easing via transform. */
+:where(.shimmer-box){position:relative}
+.shimmer-box{overflow:clip;contain:paint}
+.shimmer-box::after{content:"";position:absolute;top:0;bottom:0;left:-100%;width:300%;pointer-events:none;background:linear-gradient(90deg,transparent 38%,var(--shimmer-sheen) 50%,transparent 62%);will-change:transform;animation:shimmer-box var(--shimmer-dur) var(--shimmer-ease) infinite}
+@keyframes shimmer-box{0%{transform:translate3d(-28.6667%,0,0)}76%,100%{transform:translate3d(28.6667%,0,0)}}
+@media (prefers-reduced-motion:reduce){.shimmer,.tool .th.shimmer,.tg-h.shimmer{color:var(--l2);-webkit-mask-image:none;mask-image:none;animation:none}.shimmer-box::after{display:none;animation:none}}
 /* window chrome: the title bar areas drag the window; controls in them don't */
 .drag{-webkit-app-region:drag}
 .drag button,.drag input,.drag select,.drag a,.drag .no-drag{-webkit-app-region:no-drag}
@@ -322,7 +329,7 @@ html.vibrant .grp-hrow{position:static;background:transparent}
 .slogo-orbit{position:absolute;inset:-2px;pointer-events:none;overflow:hidden;contain:strict}
 .slogo-orbit::before{content:"";position:absolute;top:0;left:0;width:1200px;height:20px;background:var(--slogo-orbit-strip) 0 0/1200px 20px no-repeat;will-change:transform;animation:slogo-orbit 1.65s steps(60,end) infinite}
 @keyframes slogo-orbit{to{transform:translate3d(-1200px,0,0)}}
-@media (prefers-reduced-motion:reduce){.slogo-orbit{inset:-1.1px;border-radius:5.1px;box-shadow:inset 0 0 0 1.15px var(--accent)}.slogo-orbit::before{display:none;animation:none}}
+@media (prefers-reduced-motion:reduce){.slogo-orbit{inset:-1.55px;border-radius:5.6px;box-shadow:inset 0 0 0 1.55px var(--accent)}.slogo-orbit::before{display:none;animation:none}}
 .srow:hover{background:var(--fill)}
 .srow.sel{background:var(--side-sel);color:var(--side-sel-fg);font-weight:500}
 .srow.arch .stitle{color:var(--l2)}
@@ -375,8 +382,8 @@ body.is-dragging .srow.has-act:hover .smeta{display:inline-flex}
 .stitle.run{position:relative;color:var(--shine-base)}
 .srow.sel .stitle.run{color:var(--shine-base-sel)}
 .stitle .shine{position:absolute;inset:0;pointer-events:none;overflow:hidden;container-type:inline-size;contain:paint}
-.stitle .shine-win{position:absolute;top:0;bottom:0;left:0;width:var(--shine-beam,96px);overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.35) 22%,#000 48%,#000 54%,rgba(0,0,0,.35) 78%,transparent 100%);mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.35) 22%,#000 48%,#000 54%,rgba(0,0,0,.35) 78%,transparent 100%);will-change:transform;animation:stitle-glint-go 2.5s cubic-bezier(.42,0,.24,1) infinite}
-.stitle .shine-txt{position:absolute;top:0;left:0;width:100cqi;font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--shine-peak);will-change:transform;animation:stitle-glint-back 2.5s cubic-bezier(.42,0,.24,1) infinite}
+.stitle .shine-win{position:absolute;top:0;bottom:0;left:0;width:var(--shine-beam,96px);overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.35) 22%,#000 48%,#000 54%,rgba(0,0,0,.35) 78%,transparent 100%);mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.35) 22%,#000 48%,#000 54%,rgba(0,0,0,.35) 78%,transparent 100%);will-change:transform;animation:stitle-glint-go var(--shimmer-dur) var(--shimmer-ease) infinite}
+.stitle .shine-txt{position:absolute;top:0;left:0;width:100cqi;font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--shine-peak);will-change:transform;animation:stitle-glint-back var(--shimmer-dur) var(--shimmer-ease) infinite}
 .stitle .shine-txt::before{content:attr(data-t)}
 .kids .stitle{--shine-x:17px}
 @keyframes stitle-glint-go{0%{transform:translate3d(calc(-106px - var(--shine-x,0px)),0,0)}76%,100%{transform:translate3d(calc(var(--shine-track,240px) - var(--shine-x,0px)),0,0)}}

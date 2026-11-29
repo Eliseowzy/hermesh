@@ -1,0 +1,809 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>储存空间极简重设计 Demo · Hermesh</title>
+<style>
+:root {
+  --font: "Google Sans Flex", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", system-ui, sans-serif;
+  --mono: "Google Sans Code", ui-monospace, "SF Mono", Menlo, monospace;
+}
+[data-theme=light] {
+  --page: #e8eaf0; --page-fg: #1b1c22; --page-fg2: #62646f; --page-bd: rgba(0,0,0,.08);
+  --win: #ffffff; --side: #ecebef; --grp: #f5f5f7; --grp-bd: rgba(0,0,0,.06);
+  --l1: rgba(0,0,0,.87); --l2: rgba(0,0,0,.52); --l3: rgba(0,0,0,.34); --l4: rgba(0,0,0,.12);
+  --sep: rgba(0,0,0,.075); --fill: rgba(0,0,0,.036); --fill2: rgba(0,0,0,.072); --fill3: rgba(0,0,0,.13);
+  --side-sel: rgba(0,0,0,.085);
+  --accent: #3d5bff; --accent-t: #2d4ae6; --accent-bg: rgba(61,91,255,.09); --accent-bd: rgba(61,91,255,.28);
+  --warn: #b8621b; --danger: #d7333f; --danger-bg: rgba(215,51,63,.08);
+  --bar-wt: #3d5bff; --bar-other: rgba(0,0,0,.15);
+  --btn: #ffffff; --btn-sh: 0 0 0 .5px rgba(0,0,0,.16), 0 1px 1.5px rgba(0,0,0,.06);
+  --sel-row: rgba(61,91,255,.11);
+  --menu: #f9f9fb; --menu-bd: rgba(0,0,0,.11);
+  --scrim: rgba(12,16,28,.22);
+  --shadow-win: 0 0 0 .5px rgba(0,0,0,.18), 0 24px 68px rgba(10,20,50,.22), 0 8px 20px rgba(10,20,50,.09);
+}
+[data-theme=dark] {
+  --page: #0d0e12; --page-fg: #ececf1; --page-fg2: #9698a6; --page-bd: rgba(255,255,255,.08);
+  --win: #1e1e21; --side: #252529; --grp: #2a2a2e; --grp-bd: rgba(255,255,255,.055);
+  --l1: rgba(255,255,255,.88); --l2: rgba(255,255,255,.52); --l3: rgba(255,255,255,.33); --l4: rgba(255,255,255,.14);
+  --sep: rgba(255,255,255,.075); --fill: rgba(255,255,255,.042); --fill2: rgba(255,255,255,.085); --fill3: rgba(255,255,255,.16);
+  --side-sel: rgba(255,255,255,.10);
+  --accent: #4a66ff; --accent-t: #8fa2ff; --accent-bg: rgba(74,102,255,.16); --accent-bd: rgba(74,102,255,.38);
+  --warn: #e5a55d; --danger: #e04852; --danger-bg: rgba(224,72,82,.13);
+  --bar-wt: #5e78ff; --bar-other: rgba(255,255,255,.16);
+  --btn: rgba(255,255,255,.12); --btn-sh: 0 0 0 .5px rgba(255,255,255,.07);
+  --sel-row: rgba(74,102,255,.24);
+  --menu: #2b2b30; --menu-bd: rgba(255,255,255,.13);
+  --scrim: rgba(0,0,0,.46);
+  --shadow-win: 0 0 0 .5px rgba(255,255,255,.13), 0 24px 70px rgba(0,0,0,.62), 0 8px 22px rgba(0,0,0,.35);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--page);
+  color: var(--page-fg);
+  font: 13px/1.45 var(--font);
+  -webkit-font-smoothing: antialiased;
+  padding-bottom: 56px;
+}
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+button:disabled { cursor: default; opacity: .38; }
+svg { display: block; flex: none; }
+p, h1, h2, h3, ul { margin: 0; padding: 0; }
+code { font-family: var(--mono); font-size: 11px; }
+
+/* Demo Controls */
+.demo-top {
+  max-width: 890px;
+  margin: 0 auto;
+  padding: 18px 16px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.demo-row1 { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.demo-row1 h1 { font-size: 17px; font-weight: 650; }
+.demo-row1 p { font-size: 12px; color: var(--page-fg2); margin-top: 2px; }
+.demo-row2 { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.scenes { display: inline-flex; background: var(--fill2); padding: 2.5px; border-radius: 8px; gap: 2px; flex-wrap: wrap; }
+.sbtn { height: 25px; padding: 0 10px; border-radius: 6px; font-size: 12px; color: var(--page-fg2); }
+.sbtn:hover { color: var(--page-fg); }
+.sbtn.on { background: var(--win); color: var(--page-fg); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.14); }
+.seg { display: inline-flex; background: var(--fill2); border-radius: 999px; padding: 2px; }
+.seg button { height: 23px; padding: 0 11px; border-radius: 999px; font-size: 12px; color: var(--page-fg2); }
+.seg button.on { background: var(--win); color: var(--page-fg); font-weight: 500; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+
+/* Settings Window */
+.stage { display: flex; justify-content: center; padding: 2px 16px 10px; }
+.win {
+  width: 890px;
+  height: 620px;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: var(--shadow-win);
+  display: grid;
+  grid-template-columns: 208px minmax(0, 1fr);
+  background: var(--win);
+  position: relative;
+  color: var(--l1);
+}
+
+/* Sidebar */
+.side { background: var(--side); border-right: .5px solid var(--sep); display: flex; flex-direction: column; }
+.lights { height: 44px; display: flex; gap: 8px; align-items: center; padding: 0 16px; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; }
+.lights i:nth-child(1) { background: #ff5f57; }
+.lights i:nth-child(2) { background: #febc2e; }
+.lights i:nth-child(3) { background: #28c840; }
+.nav { padding: 0 10px; display: flex; flex-direction: column; gap: 1px; }
+.me { display: flex; gap: 10px; align-items: center; padding: 8px 7px; border-radius: 9px; margin-bottom: 10px; }
+.avatar {
+  width: 34px; height: 34px; border-radius: 50%;
+  background: linear-gradient(135deg, #5670ff, #7c5cff);
+  color: #fff; font-weight: 600; display: flex; align-items: center; justify-content: center;
+}
+.me b { display: block; font-size: 13px; font-weight: 600; }
+.me small { display: block; font-size: 11px; color: var(--l2); }
+.ni {
+  display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px;
+  border-radius: 7px; width: 100%; text-align: left; color: var(--l1);
+}
+.ni:hover { background: var(--fill); }
+.ni.sel { background: var(--side-sel); font-weight: 500; }
+.ni .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ni .st { font-size: 11px; color: var(--l3); }
+.nav-h { font-size: 11px; font-weight: 600; color: var(--l3); padding: 14px 8px 4px; display: flex; justify-content: space-between; }
+.ic-nav { width: 16px; height: 16px; color: var(--l2); }
+
+/* Main Content */
+.main { display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; background: var(--win); }
+.bar-top { height: 44px; flex: none; display: flex; align-items: center; gap: 2px; padding: 0 16px; }
+.nb { width: 26px; height: 26px; border-radius: 6px; color: var(--l2); display: flex; align-items: center; justify-content: center; }
+.nb:hover:not(:disabled) { background: var(--fill2); }
+.nb svg { width: 15px; height: 15px; }
+.bar-top h2 { font-size: 13.5px; font-weight: 600; margin-left: 6px; }
+.bar-right { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--l3); }
+.icon-btn { width: 26px; height: 26px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; color: var(--l2); }
+.icon-btn:hover:not(:disabled) { background: var(--fill2); color: var(--l1); }
+.icon-btn svg { width: 13.5px; height: 13.5px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.spin svg { animation: spin .9s linear infinite; color: var(--accent-t); }
+
+.body { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 28px 20px; }
+.pane { display: flex; flex-direction: column; gap: 16px; max-width: 560px; margin: 0 auto; }
+
+/* Apple Grouped Card */
+.grp { background: var(--grp); border-radius: 10px; border: .5px solid var(--grp-bd); }
+.row { display: flex; align-items: center; gap: 14px; min-height: 46px; padding: 10px 15px; position: relative; }
+.row + .row::before { content: ""; position: absolute; top: 0; left: 15px; right: 15px; border-top: .5px solid var(--sep); }
+.row .ft { flex: 1; min-width: 0; }
+.row .fn { font-size: 13px; font-weight: 450; color: var(--l1); }
+.row .fdesc { font-size: 11.5px; color: var(--l2); margin-top: 1.5px; }
+
+/* Ultra-clean Summary Row */
+.sum-row { padding: 13px 15px; display: flex; flex-direction: column; gap: 10px; }
+.sum-main { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sum-num { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -0.3px; color: var(--l1); }
+.sum-sub { font-size: 12px; color: var(--l2); margin-top: 1px; font-variant-numeric: tabular-nums; }
+
+/* Optional Layout B: Minimal single-tone disk proportion bar (no noisy multi-dot legend) */
+.disk-meter { display: flex; flex-direction: column; gap: 5px; }
+.disk-track { height: 7px; border-radius: 999px; background: var(--fill2); overflow: hidden; display: flex; gap: 1px; }
+.disk-track .seg-wt { background: var(--bar-wt); height: 100%; border-radius: 999px 0 0 999px; transition: width .3s ease; }
+.disk-track .seg-other { background: var(--bar-other); height: 100%; }
+.disk-cap { display: flex; justify-content: space-between; font-size: 11px; color: var(--l3); font-variant-numeric: tabular-nums; }
+
+/* Switch & Buttons */
+.sw {
+  width: 32px; height: 19px; border-radius: 999px; background: var(--fill3);
+  position: relative; flex: none; transition: background .18s;
+}
+.sw::after {
+  content: ""; position: absolute; top: 2px; left: 2px;
+  width: 15px; height: 15px; border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 2px rgba(0,0,0,.3); transition: transform .18s;
+}
+.sw.on { background: var(--accent); }
+.sw.on::after { transform: translateX(13px); }
+
+.btn {
+  height: 25px; padding: 0 12px; border-radius: 6px;
+  background: var(--btn); box-shadow: var(--btn-sh);
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 12px; font-weight: 450; white-space: nowrap;
+}
+.btn svg { width: 13px; height: 13px; }
+.btn:hover:not(:disabled) { filter: brightness(1.06); }
+.btn.primary { background: var(--accent); color: #fff; box-shadow: none; font-weight: 500; }
+.btn.danger { background: var(--danger); color: #fff; box-shadow: none; font-weight: 500; }
+
+/* Clean Worktrees Card (Integrated header, clickable column sort — zero floating clutter!) */
+.wt-card { overflow: hidden; display: flex; flex-direction: column; }
+.wt-top {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 7px 14px; border-bottom: .5px solid var(--sep);
+}
+.tabs { display: inline-flex; gap: 2px; }
+.tab {
+  height: 22px; padding: 0 8px; border-radius: 5px;
+  font-size: 11.5px; color: var(--l2);
+}
+.tab:hover { color: var(--l1); }
+.tab.on { background: var(--fill2); color: var(--l1); font-weight: 550; }
+.proj-sel {
+  height: 22px; border-radius: 5px; border: .5px solid var(--sep);
+  background: transparent; color: var(--l2); font: inherit; font-size: 11.5px; padding: 0 5px;
+}
+
+.wt-th {
+  display: flex; align-items: center; gap: 10px;
+  padding: 5px 14px; font-size: 11px; color: var(--l3);
+  border-bottom: .5px solid var(--sep);
+}
+.sort-col {
+  display: inline-flex; align-items: center; justify-content: flex-end; gap: 3px;
+  color: var(--l3); font-size: 11px;
+}
+.sort-col:hover { color: var(--l1); }
+.sort-col.on { color: var(--l1); font-weight: 550; }
+
+.wt-scroll { height: 268px; overflow-y: auto; }
+.wt-scroll.compact { height: 244px; }
+.wt-row {
+  display: flex; align-items: center; gap: 10px;
+  min-height: 37px; padding: 6px 14px; position: relative; user-select: none;
+}
+.wt-row + .wt-row::before {
+  content: ""; position: absolute; top: 0; left: 38px; right: 14px; border-top: .5px solid var(--sep);
+}
+.wt-row:not(.busy):hover { background: var(--fill); }
+.wt-row.sel { background: var(--sel-row); }
+.wt-row.sel::before, .wt-row.sel + .wt-row::before { border-color: transparent; }
+.wt-row.busy { opacity: .48; cursor: default; }
+
+.chk {
+  width: 14px; height: 14px; border-radius: 3.5px; border: 1.2px solid var(--l3);
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+}
+.wt-row.sel .chk, .chk.all, .chk.some { background: var(--accent); border-color: var(--accent); color: #fff; }
+.chk svg { width: 9.5px; height: 9.5px; }
+
+.wt-info { flex: 1; min-width: 0; }
+.wt-line1 { display: flex; align-items: center; gap: 6px; }
+.wt-name { font-size: 12.5px; color: var(--l1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ptag { font-size: 10px; color: var(--l2); background: var(--fill2); padding: 0 5px; border-radius: 4px; font-family: var(--mono); flex: none; }
+.wt-note { font-size: 11px; color: var(--l3); margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wt-note.warn { color: var(--warn); }
+
+.c-age { width: 72px; text-align: right; font-size: 11.5px; color: var(--l2); flex: none; font-variant-numeric: tabular-nums; }
+.c-sz { width: 66px; text-align: right; font-size: 12px; color: var(--l1); flex: none; font-variant-numeric: tabular-nums; }
+
+.wt-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 7px 14px; border-top: .5px solid var(--sep); font-size: 11.5px; color: var(--l2);
+}
+.wt-foot-l { display: flex; align-items: center; gap: 8px; }
+.foot-link { color: var(--l2); display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; }
+.foot-link:hover { color: var(--l1); }
+.foot-link svg { width: 13px; height: 13px; }
+
+.foot-note { font-size: 11.5px; color: var(--l3); padding: 0 4px; margin-top: -6px; }
+.empty-box { height: 220px; display: flex; align-items: center; justify-content: center; color: var(--l2); font-size: 12.5px; }
+
+/* Clean 2-Option Cleanup Sheet */
+.scrim {
+  position: absolute; inset: 0; background: var(--scrim);
+  display: flex; align-items: center; justify-content: center; z-index: 20; backdrop-filter: blur(1.5px);
+}
+.dialog {
+  width: 400px; background: var(--menu); border: .5px solid var(--menu-bd);
+  border-radius: 12px; box-shadow: var(--shadow-win); padding: 18px 20px 16px;
+  display: flex; flex-direction: column; gap: 12px;
+}
+.dialog h3 { font-size: 14px; font-weight: 650; color: var(--l1); }
+.dialog-p { font-size: 12px; color: var(--l2); line-height: 1.5; margin-top: -4px; }
+
+.opt-list { display: flex; flex-direction: column; gap: 8px; }
+.opt-card {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 11px 12px; border-radius: 9px;
+  background: var(--win); border: 1px solid var(--sep);
+  text-align: left; cursor: pointer; transition: border-color .14s, background .14s;
+}
+.opt-card:hover { border-color: var(--l3); }
+.opt-card.sel { border-color: var(--accent); background: var(--accent-bg); }
+.opt-card.sel.warn-sel { border-color: var(--danger); background: var(--danger-bg); }
+
+.radio {
+  width: 15px; height: 15px; border-radius: 50%; border: 1.4px solid var(--l3);
+  margin-top: 1.5px; flex: none; position: relative;
+}
+.opt-card.sel .radio { border-color: var(--accent); background: var(--accent); }
+.opt-card.sel.warn-sel .radio { border-color: var(--danger); background: var(--danger); }
+.opt-card.sel .radio::after {
+  content: ""; position: absolute; inset: 3.5px; border-radius: 50%; background: #fff;
+}
+
+.opt-body { flex: 1; min-width: 0; }
+.opt-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.opt-head b { font-size: 12.5px; font-weight: 600; color: var(--l1); }
+.opt-head span { font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--l1); }
+.opt-desc { font-size: 11.5px; color: var(--l2); margin-top: 3px; line-height: 1.45; }
+
+.d-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 2px; }
+
+.toast {
+  position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%);
+  background: var(--menu); border: .5px solid var(--menu-bd); border-radius: 9px;
+  padding: 7px 14px; box-shadow: 0 8px 28px rgba(0,0,0,.32); font-size: 12px; z-index: 30; white-space: nowrap;
+}
+</style>
+</head>
+<body>
+
+<header class="demo-top">
+  <div class="demo-row1">
+    <div>
+      <h1>储存空间 · 极简版 Demo</h1>
+      <p>砍掉花哨状态条、图例与双按钮：顶部只留「总占用 + 清理… + 自动释放开关」，释放范围收进「清理…」弹窗。</p>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <div class="seg" id="layout-seg">
+        <button data-lay="a" class="on">布局 A：纯数字（最克制）</button>
+        <button data-lay="b">布局 B：单条磁盘占比</button>
+      </div>
+      <div class="seg" id="theme-seg">
+        <button data-theme-val="light">浅色</button>
+        <button data-theme-val="dark" class="on">深色</button>
+      </div>
+    </div>
+  </div>
+  <div class="demo-row2">
+    <div class="scenes" id="scene-seg">
+      <button class="sbtn on" data-scene="real">场景 1：单项目 82 目录（181.9 GB）</button>
+      <button class="sbtn" data-scene="multi">场景 2：多项目环境</button>
+      <button class="sbtn" data-scene="scan">场景 3：秒开缓存 + 后台刷新</button>
+      <button class="sbtn" data-scene="empty">场景 4：已清空</button>
+    </div>
+  </div>
+</header>
+
+<div class="stage">
+  <div class="win" id="app"></div>
+</div>
+
+<script>
+const IC = {
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
+  bell: '<path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 21h4"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3M17 6l3 3M15 8l2 2"/>',
+  laptop: '<rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/>',
+  mini: '<rect x="3" y="8" width="18" height="8" rx="2"/><path d="M7 12h.01"/>',
+  back: '<path d="m15 6-6 6 6 6"/>',
+  fwd: '<path d="m9 6 6 6-6 6"/>',
+  refresh: '<path d="M20 11a8 8 0 1 0 2 5.3"/><path d="M20 4v7h-7"/>',
+  check: '<path d="m4.5 12.5 5 5 10-10"/>',
+  minus: '<path d="M5 12h14"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+};
+const svg = (n, c = '') => `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${IC[n]}</svg>`;
+const fmt = (gb) => gb <= 0.001 ? '0 B' : gb < 1 ? `${Math.round(gb * 1000)} MB` : `${gb.toFixed(1)} GB`;
+
+function makeItems(multi = false) {
+  const projs = multi ? ['hermesh', 'her-core', 'web-site'] : ['hermesh'];
+  const items = [
+    { id: 'b1', project: 'hermesh', title: '优化储存空间扫描与页面重设计', kind: 'busy', gb: 2.4, age: '运行中', ageMin: 0, note: '' },
+    { id: 'b2', project: projs[1 % projs.length], title: '修复多端同步重连抖动问题', kind: 'busy', gb: 1.8, age: '等待确认', ageMin: 0, note: '' },
+
+    { id: 'd1', project: 'hermesh', title: '调试远程桌面音频转发延迟', kind: 'dirty', gb: 1.9, age: '3 小时前', ageMin: 180, note: '未提交改动 · Audio.swift' },
+    { id: 'd2', project: projs[2 % projs.length], title: '重写首页定价卡片响应式布局', kind: 'dirty', gb: 1.3, age: '昨天', ageMin: 1440, note: '未提交改动 · pricing.tsx' },
+    { id: 'd3', project: 'hermesh', title: '实验性 SQLite WAL 写入压测', kind: 'dirty', gb: 0.9, age: '4 天前', ageMin: 5760, note: '未提交改动 · wal_bench_test.go' },
+
+    { id: 'l1', project: 'hermesh', title: 'iOS 18 通知角标与推送过滤联调', kind: 'local', gb: 4.2, age: '6 天前', ageMin: 8640, note: '本地文件 · .env、apps/ios/build/', hasEnv: true },
+    { id: 'l2', project: projs[1 % projs.length], title: '桌面端打包签名脚本验证', kind: 'local', gb: 3.4, age: '8 天前', ageMin: 11520, note: '本地文件 · dist/、bin/' },
+  ];
+
+  // Remaining 75 safe items (including recognized Cargo target/ & test-results/) = 166.0 GB
+  const titles = [
+    'Her Rust 表格引擎公式求值支持', '集成 Chromium PDF 导出渲染管线',
+    '幻灯片 PPT 语料基准对比工具', '完善 Session 归档撤销宽限期',
+    '优化 Git 状态批量缓存探测', '支持飞书与 Slack 连接器配置',
+    '升级 Electron 35 与原生模块编译', '重构会话列表分组与置顶交互',
+    '整理多语言文案与术语对照表', '补充存储协议注释与错误码映射'
+  ];
+  const big = [6.8, 5.9, 4.6, 3.8, 3.2];
+  let rem = 166.0;
+  for (let i = 0; i < 75; i++) {
+    const gb = i < 5 ? big[i] : i === 74 ? +rem.toFixed(2) : 2.02;
+    rem -= gb;
+    items.push({
+      id: `s_${i}`,
+      project: projs[i % projs.length],
+      title: i < 10 ? titles[i] : `${titles[i % titles.length]} #${i + 1}`,
+      kind: 'safe',
+      gb: Math.max(0.4, gb),
+      age: `${2 + Math.floor(i / 4)} 天前`,
+      ageMin: (2 + Math.floor(i / 4)) * 1440,
+      note: '',
+    });
+  }
+  return items;
+}
+
+const params = new URLSearchParams(location.search);
+let state = {
+  layout: params.get('layout') === 'b' ? 'b' : 'a',
+  scene: 'real',
+  autoRelease: true,
+  diskTotalGB: 500,
+  diskOtherGB: 275.8,
+  diskFreeGB: 42.3,
+  scanning: false,
+  scanText: '',
+  filter: 'all', // all | safe | review
+  project: 'all',
+  sort: 'size', // size | recent
+  selected: new Set(),
+  modal: null, // { kind: 'clean' | 'selected', choice: 'safe' | 'all', items }
+  toast: '',
+  items: makeItems(false),
+};
+
+if (params.get('layout') === 'b') {
+  document.querySelectorAll('#layout-seg button').forEach(b => b.classList.toggle('on', b.getAttribute('data-lay') === 'b'));
+}
+if (params.get('theme') === 'light') {
+  document.documentElement.setAttribute('data-theme', 'light');
+  document.querySelectorAll('#theme-seg button').forEach(b => b.classList.toggle('on', b.getAttribute('data-theme-val') === 'light'));
+}
+
+let scanTimer = null, toastTimer = null;
+
+function toast(msg) {
+  state.toast = msg;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { state.toast = ''; render(); }, 2500);
+  render();
+}
+
+function stats(list) {
+  const sum = a => a.reduce((n, x) => n + x.gb, 0);
+  const safe = list.filter(x => x.kind === 'safe');
+  const review = list.filter(x => x.kind === 'local' || x.kind === 'dirty');
+  const busy = list.filter(x => x.kind === 'busy');
+  const idle = list.filter(x => x.kind !== 'busy');
+  return {
+    totalGB: sum(list),
+    safe, safeGB: sum(safe),
+    review, reviewGB: sum(review),
+    busy, busyGB: sum(busy),
+    idle, idleGB: sum(idle),
+  };
+}
+
+if (params.get('modal') === 'clean') {
+  state.modal = { kind: 'clean', choice: 'all' };
+}
+
+function startScan() {
+  clearInterval(scanTimer);
+  state.scanning = true;
+  let n = 0, total = Math.max(1, state.items.length);
+  state.scanText = `正在更新…`;
+  render();
+  scanTimer = setInterval(() => {
+    n += 28;
+    if (n >= total) {
+      clearInterval(scanTimer);
+      state.scanning = false;
+      state.scanText = '';
+      toast('已完成更新');
+    }
+    render();
+  }, 240);
+}
+
+function setScene(sc) {
+  clearInterval(scanTimer);
+  state.scene = sc;
+  state.filter = 'all';
+  state.project = 'all';
+  state.selected = new Set();
+  state.modal = null;
+  state.scanning = false;
+  state.scanText = '';
+  if (sc === 'real') state.items = makeItems(false);
+  else if (sc === 'multi') state.items = makeItems(true);
+  else if (sc === 'empty') state.items = [];
+  else if (sc === 'scan') { state.items = makeItems(false); startScan(); }
+  render();
+}
+
+function render() {
+  const st = stats(state.items);
+  const projects = [...new Set(state.items.map(x => x.project))];
+
+  let rows = state.items.filter(x => {
+    if (state.project !== 'all' && x.project !== state.project) return false;
+    if (state.filter === 'safe') return x.kind === 'safe';
+    if (state.filter === 'review') return x.kind === 'local' || x.kind === 'dirty';
+    return true;
+  });
+  rows = [...rows].sort((a, b) => state.sort === 'size' ? b.gb - a.gb : a.ageMin - b.ageMin);
+
+  const canRows = rows.filter(x => x.kind !== 'busy');
+  const selVis = canRows.filter(x => state.selected.has(x.id));
+  const allSel = canRows.length > 0 && selVis.length === canRows.length;
+  const someSel = selVis.length > 0 && !allSel;
+
+  const selAll = state.items.filter(x => state.selected.has(x.id) && x.kind !== 'busy');
+  const selGB = selAll.reduce((n, x) => n + x.gb, 0);
+  const selForce = selAll.some(x => x.kind !== 'safe');
+
+  const wtPct = Math.min(85, (st.totalGB / state.diskTotalGB) * 100);
+  const otherPct = Math.min(95 - wtPct, (state.diskOtherGB / state.diskTotalGB) * 100);
+
+  document.getElementById('app').innerHTML = `
+    <aside class="side">
+      <div class="lights"><i></i><i></i><i></i></div>
+      <div class="nav">
+        <div class="me">
+          <div class="avatar">Y</div>
+          <div><b>yipengfei</b><small>账号与设备</small></div>
+        </div>
+        <button class="ni"><span class="ic-nav">${svg('gear')}</span><span class="nm">通用</span></button>
+        <button class="ni"><span class="ic-nav">${svg('bell')}</span><span class="nm">通知</span></button>
+        <button class="ni"><span class="ic-nav">${svg('key')}</span><span class="nm">授权</span></button>
+        <div class="nav-h"><span>环境</span><span>+</span></div>
+        <button class="ni sel"><span class="ic-nav">${svg('laptop')}</span><span class="nm">这台 Mac</span></button>
+        <button class="ni"><span class="ic-nav">${svg('mini')}</span><span class="nm">yi-mac-mini</span><span class="st">离线</span></button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="bar-top">
+        <button class="nb" title="返回">${svg('back')}</button>
+        <button class="nb" disabled>${svg('fwd')}</button>
+        <h2>储存空间</h2>
+        <div class="bar-right">
+          ${state.scanning ? `<span>${state.scanText}</span>` : ''}
+          <button class="icon-btn ${state.scanning ? 'spin' : ''}" id="btn-refresh" title="重新统计">${svg('refresh')}</button>
+        </div>
+      </div>
+
+      <div class="body">
+        <div class="pane">
+          <!-- Minimal Top Card: ONLY Usage + [清理…] + Auto-Release Switch -->
+          <div class="grp">
+            <div class="sum-row">
+              <div class="sum-main">
+                <div>
+                  <div class="sum-num">${fmt(st.totalGB)}</div>
+                  <div class="sum-sub">${state.items.length} 个会话工作目录 · 本机可用 ${fmt(state.diskFreeGB)}</div>
+                </div>
+                <button class="btn" id="btn-clean" ${st.idle.length === 0 ? 'disabled' : ''}>清理…</button>
+              </div>
+              ${state.layout === 'b' ? `
+                <div class="disk-meter">
+                  <div class="disk-track">
+                    ${st.totalGB > 0 ? `<div class="seg-wt" style="width:${wtPct}%"></div>` : ''}
+                    <div class="seg-other" style="width:${otherPct}%"></div>
+                  </div>
+                  <div class="disk-cap">
+                    <span>工作目录 ${fmt(st.totalGB)}</span>
+                    <span>总容量 ${state.diskTotalGB} GB</span>
+                  </div>
+                </div>
+              ` : ''}
+            </div>
+
+            <div class="row">
+              <div class="ft">
+                <div class="fn">自动释放空闲目录</div>
+                <div class="fdesc">空闲满 7 天且无本地改动时自动清理</div>
+              </div>
+              <button class="sw ${state.autoRelease ? 'on' : ''}" id="sw-auto" role="switch" aria-checked="${state.autoRelease}" aria-label="自动释放空闲目录"></button>
+            </div>
+          </div>
+
+          <!-- Clean Integrated Worktrees Table -->
+          <div class="grp wt-card">
+            <div class="wt-top">
+              <div class="tabs">
+                <button class="tab ${state.filter === 'all' ? 'on' : ''}" data-f="all">全部 ${state.items.length}</button>
+                <button class="tab ${state.filter === 'safe' ? 'on' : ''}" data-f="safe">无改动 ${st.safe.length}</button>
+                ${st.review.length > 0 ? `<button class="tab ${state.filter === 'review' ? 'on' : ''}" data-f="review">含本地改动 ${st.review.length}</button>` : ''}
+              </div>
+              ${projects.length > 1 ? `
+                <select class="proj-sel" id="sel-proj">
+                  <option value="all" ${state.project === 'all' ? 'selected' : ''}>全部项目</option>
+                  ${projects.map(p => `<option value="${p}" ${state.project === p ? 'selected' : ''}>${p}</option>`).join('')}
+                </select>
+              ` : ''}
+            </div>
+
+            ${rows.length === 0 ? `
+              <div class="empty-box">${state.items.length === 0 ? '没有占用磁盘的会话工作目录' : '当前筛选下没有目录'}</div>
+            ` : `
+              <div class="wt-th">
+                <button class="chk ${allSel ? 'all' : someSel ? 'some' : ''}" id="chk-all" ${canRows.length === 0 ? 'disabled' : ''}>
+                  ${allSel ? svg('check') : someSel ? svg('minus') : ''}
+                </button>
+                <span style="flex:1">任务</span>
+                <button class="sort-col c-age ${state.sort === 'recent' ? 'on' : ''}" data-sort="recent">
+                  活跃${state.sort === 'recent' ? ' ↓' : ''}
+                </button>
+                <button class="sort-col c-sz ${state.sort === 'size' ? 'on' : ''}" data-sort="size">
+                  大小${state.sort === 'size' ? ' ↓' : ''}
+                </button>
+              </div>
+
+              <div class="wt-scroll ${state.layout === 'b' ? 'compact' : ''}">
+                ${rows.map(w => {
+                  const sel = state.selected.has(w.id);
+                  const busy = w.kind === 'busy';
+                  return `
+                    <div class="wt-row ${sel ? 'sel' : ''} ${busy ? 'busy' : ''}" data-row="${w.id}">
+                      <span class="chk">${sel ? svg('check') : ''}</span>
+                      <div class="wt-info">
+                        <div class="wt-line1">
+                          <span class="wt-name">${w.title}</span>
+                          ${projects.length > 1 ? `<span class="ptag">${w.project}</span>` : ''}
+                        </div>
+                        ${w.note ? `<div class="wt-note ${w.kind === 'dirty' || w.hasEnv ? 'warn' : ''}">${w.note}</div>` : ''}
+                      </div>
+                      <span class="c-age">${w.age}</span>
+                      <span class="c-sz">${fmt(w.gb)}</span>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+
+              <div class="wt-foot">
+                <div class="wt-foot-l">
+                  <button class="foot-link" id="btn-finder">${svg('folder')} 在访达中显示</button>
+                </div>
+                ${selAll.length > 0 ? `
+                  <div style="display:flex;align-items:center;gap:8px">
+                    <span>已选 ${selAll.length} 项</span>
+                    <button class="btn ${selForce ? 'danger' : 'primary'}" id="btn-sel">
+                      ${selForce ? '强制释放' : '释放'} ${fmt(selGB)}…
+                    </button>
+                  </div>
+                ` : `<span>点选可单独释放</span>`}
+              </div>
+            `}
+          </div>
+
+          <p class="foot-note">释放只删除本机工作目录，对话与 Git 分支保留，下次发消息自动恢复。</p>
+        </div>
+      </div>
+
+      ${state.modal ? renderModal(state.modal, st, selAll) : ''}
+      ${state.toast ? `<div class="toast">${state.toast}</div>` : ''}
+    </main>
+  `;
+
+  bind(canRows, allSel, selAll, st);
+}
+
+function renderModal(m, st, selAll) {
+  if (m.kind === 'clean') {
+    const hasSafe = st.safe.length > 0;
+    const hasReview = st.review.length > 0;
+    const choice = !hasSafe ? 'all' : !hasReview ? 'safe' : m.choice;
+    const target = choice === 'safe' ? st.safe : st.idle;
+    const targetGB = choice === 'safe' ? st.safeGB : st.idleGB;
+    const isForce = choice === 'all' && hasReview;
+
+    return `
+      <div class="scrim" id="scrim">
+        <div class="dialog" role="dialog" aria-modal="true">
+          <h3>清理空闲工作目录</h3>
+          ${hasSafe && hasReview ? `
+            <p class="dialog-p">选择要释放的范围。正在运行的 ${st.busy.length} 个任务会自动跳过。</p>
+            <div class="opt-list">
+              <button class="opt-card ${choice === 'safe' ? 'sel' : ''}" data-choice="safe">
+                <span class="radio"></span>
+                <div class="opt-body">
+                  <div class="opt-head"><b>仅无改动目录（推荐）</b><span>${fmt(st.safeGB)}</span></div>
+                  <div class="opt-desc">${st.safe.length} 个目录。内容已保存在分支中，下次发消息原样恢复。</div>
+                </div>
+              </button>
+              <button class="opt-card ${choice === 'all' ? 'sel warn-sel' : ''}" data-choice="all">
+                <span class="radio"></span>
+                <div class="opt-body">
+                  <div class="opt-head"><b>全部空闲目录</b><span>${fmt(st.idleGB)}</span></div>
+                  <div class="opt-desc">${st.idle.length} 个目录。额外包含 ${st.review.length} 个含本地文件（如 <code>.env</code>、<code>dist/</code>）或未提交改动的目录，清理后这部分本地改动无法恢复。</div>
+                </div>
+              </button>
+            </div>
+          ` : `
+            <p class="dialog-p">
+              ${isForce
+                ? `将强制释放 ${target.length} 个目录（${fmt(targetGB)}），其中的本地忽略文件或未提交改动无法恢复。任务对话与分支保留。`
+                : `将释放 ${target.length} 个无改动目录（${fmt(targetGB)}）。任务对话与分支保留，下次发消息自动恢复。`}
+            </p>
+          `}
+          <div class="d-acts">
+            <button class="btn" id="m-cancel">取消</button>
+            <button class="btn ${isForce ? 'danger' : 'primary'}" id="m-confirm" data-mode="${choice}">
+              ${isForce ? `强制释放 ${fmt(targetGB)}` : `释放 ${fmt(targetGB)}`}
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  // Selected rows confirmation
+  const sub = stats(selAll);
+  const isForce = sub.review.length > 0;
+  return `
+    <div class="scrim" id="scrim">
+      <div class="dialog" role="dialog" aria-modal="true">
+        <h3>释放所选的 ${selAll.length} 个目录？</h3>
+        <p class="dialog-p">
+          ${isForce
+            ? `其中 ${sub.review.length} 个目录含有未提交改动或本地忽略文件（如 <code>.env</code>），删除后无法恢复；其余内容保留在 Git 分支中。`
+            : `将腾出 ${fmt(sub.totalGB)} 空间。对话与 Git 分支保留，下次发消息自动恢复。`}
+        </p>
+        <div class="d-acts">
+          <button class="btn" id="m-cancel">取消</button>
+          <button class="btn ${isForce ? 'danger' : 'primary'}" id="m-confirm-sel">
+            ${isForce ? `强制释放 ${fmt(sub.totalGB)}` : `释放 ${fmt(sub.totalGB)}`}
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function releaseList(list) {
+  const ids = new Set(list.map(x => x.id));
+  const freed = list.reduce((n, x) => n + x.gb, 0);
+  state.items = state.items.filter(x => !ids.has(x.id));
+  state.diskFreeGB = +(state.diskFreeGB + freed).toFixed(1);
+  ids.forEach(id => state.selected.delete(id));
+  state.modal = null;
+  toast(`已释放 ${ids.size} 个目录（${fmt(freed)}）`);
+}
+
+function bind(canRows, allSel, selAll, st) {
+  document.getElementById('btn-refresh')?.addEventListener('click', startScan);
+  document.getElementById('sw-auto')?.addEventListener('click', () => { state.autoRelease = !state.autoRelease; render(); });
+  document.getElementById('btn-clean')?.addEventListener('click', () => {
+    state.modal = { kind: 'clean', choice: st.safe.length > 0 ? 'safe' : 'all' };
+    render();
+  });
+
+  document.querySelectorAll('[data-f]').forEach(el => {
+    el.addEventListener('click', () => { state.filter = el.getAttribute('data-f'); render(); });
+  });
+  document.querySelectorAll('[data-sort]').forEach(el => {
+    el.addEventListener('click', () => { state.sort = el.getAttribute('data-sort'); render(); });
+  });
+  document.getElementById('sel-proj')?.addEventListener('change', e => { state.project = e.target.value; render(); });
+
+  document.getElementById('chk-all')?.addEventListener('click', () => {
+    canRows.forEach(x => allSel ? state.selected.delete(x.id) : state.selected.add(x.id));
+    render();
+  });
+  document.querySelectorAll('[data-row]').forEach(el => {
+    el.addEventListener('click', () => {
+      const id = el.getAttribute('data-row');
+      const it = state.items.find(x => x.id === id);
+      if (!it || it.kind === 'busy') return;
+      state.selected.has(id) ? state.selected.delete(id) : state.selected.add(id);
+      render();
+    });
+  });
+
+  document.getElementById('btn-finder')?.addEventListener('click', () => toast('已在访达中打开工作目录'));
+  document.getElementById('btn-sel')?.addEventListener('click', () => {
+    state.modal = { kind: 'selected' };
+    render();
+  });
+
+  document.getElementById('scrim')?.addEventListener('click', e => { if (e.target.id === 'scrim') { state.modal = null; render(); } });
+  document.getElementById('m-cancel')?.addEventListener('click', () => { state.modal = null; render(); });
+  document.querySelectorAll('[data-choice]').forEach(el => {
+    el.addEventListener('click', () => { state.modal.choice = el.getAttribute('data-choice'); render(); });
+  });
+  document.getElementById('m-confirm')?.addEventListener('click', e => {
+    const mode = e.currentTarget.getAttribute('data-mode');
+    releaseList(mode === 'safe' ? st.safe : st.idle);
+  });
+  document.getElementById('m-confirm-sel')?.addEventListener('click', () => releaseList(selAll));
+}
+
+document.querySelectorAll('#layout-seg button').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('#layout-seg button').forEach(x => x.classList.remove('on'));
+    b.classList.add('on');
+    state.layout = b.getAttribute('data-lay');
+    render();
+  });
+});
+document.querySelectorAll('#theme-seg button').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('#theme-seg button').forEach(x => x.classList.remove('on'));
+    b.classList.add('on');
+    document.documentElement.setAttribute('data-theme', b.getAttribute('data-theme-val'));
+  });
+});
+document.querySelectorAll('#scene-seg button').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('#scene-seg button').forEach(x => x.classList.remove('on'));
+    b.classList.add('on');
+    setScene(b.getAttribute('data-scene'));
+  });
+});
+
+render();
+</script>
+</body>
+</html>

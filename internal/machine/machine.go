@@ -294,6 +294,7 @@ func (n *Machine) loadState() error {
 }
 
 func (n *Machine) Close() error {
+	n.stopWorkspaceCache()
 	n.stopProviderManager()
 	n.screen.Stop()
 	n.stopHerLink()

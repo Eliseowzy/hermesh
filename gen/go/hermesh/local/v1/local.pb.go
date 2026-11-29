@@ -9555,6 +9555,7 @@ type ReleaseWorkspacesRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	MachineId     string                 `protobuf:"bytes,1,opt,name=machine_id,json=machineId,proto3" json:"machine_id,omitempty"`
 	SessionIds    []string               `protobuf:"bytes,2,rep,name=session_ids,json=sessionIds,proto3" json:"session_ids,omitempty"`
+	Force         bool                   `protobuf:"varint,3,opt,name=force,proto3" json:"force,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -9601,6 +9602,13 @@ func (x *ReleaseWorkspacesRequest) GetSessionIds() []string {
 		return x.SessionIds
 	}
 	return nil
+}
+
+func (x *ReleaseWorkspacesRequest) GetForce() bool {
+	if x != nil {
+		return x.Force
+	}
+	return false
 }
 
 type SetWorkspacePolicyRequest struct {
@@ -10644,12 +10652,13 @@ const file_hermesh_local_v1_local_proto_rawDesc = "" +
 	"\x15ListWorkspacesRequest\x12\x1d\n" +
 	"\n" +
 	"machine_id\x18\x01 \x01(\tR\tmachineId\x12\x16\n" +
-	"\x06cached\x18\x02 \x01(\bR\x06cached\"Z\n" +
+	"\x06cached\x18\x02 \x01(\bR\x06cached\"p\n" +
 	"\x18ReleaseWorkspacesRequest\x12\x1d\n" +
 	"\n" +
 	"machine_id\x18\x01 \x01(\tR\tmachineId\x12\x1f\n" +
 	"\vsession_ids\x18\x02 \x03(\tR\n" +
-	"sessionIds\"]\n" +
+	"sessionIds\x12\x14\n" +
+	"\x05force\x18\x03 \x01(\bR\x05force\"]\n" +
 	"\x19SetWorkspacePolicyRequest\x12\x1d\n" +
 	"\n" +
 	"machine_id\x18\x01 \x01(\tR\tmachineId\x12!\n" +

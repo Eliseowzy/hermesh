@@ -1100,6 +1100,8 @@ final class DemoService {
                 $0.workspaces = demoWorkspaces(mid)
                 $0.scannedAt = .init(date: Date())
                 $0.autoRelease = autoRelease[mid] ?? false
+                $0.diskFreeBytes = 42_300_000_000
+                $0.diskTotalBytes = 500_000_000_000
             })
         case "ReleaseWorkspaces":
             let request = try Hermesh_Local_V1_ReleaseWorkspacesRequest(jsonUTF8Data: data, options: dec)
@@ -1107,7 +1109,7 @@ final class DemoService {
             return try encoded(Hermesh_Machine_V1_ReleaseWorkspacesResponse.with {
                 $0.results = request.sessionIds.map { id in
                     let w = rows.first { $0.sessionID == id }
-                    let ok = w != nil && w!.block == .unspecified
+                    let ok = w != nil && (w!.block == .unspecified || (request.force && (w!.block == .changes || w!.block == .localFiles)))
                     if ok { released.insert(id) }
                     return .with { $0.sessionID = id; $0.released = ok; $0.block = w?.block ?? .unverified; $0.blockPath = w?.blockPath ?? "" }
                 }

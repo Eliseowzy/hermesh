@@ -85,7 +85,7 @@ function SessionImageGroup({ items, fromLinks }: { items: ReplyImageItem[]; from
 
   if (draft) {
     if (fromLinks) return null;
-    return <div className="simg-draft shimmer" aria-hidden="true" />;
+    return <div className="simg-draft shimmer-box" aria-hidden="true" />;
   }
 
   const gallery = replyImages?.gallery && replyImages.gallery.length > 0 ? replyImages.gallery : items;
@@ -367,7 +367,7 @@ function SessionImageStage({
         </div>
       ) : (
         <div
-          className={`simg-stage-main ${stageLoading ? "shimmer" : ""}`}
+          className={`simg-stage-main ${stageLoading ? "shimmer-box" : ""}`}
           style={stageRatio ? ({ "--stage-ratio": String(stageRatio) } as CSSProperties) : undefined}
         >
           <button
@@ -574,7 +574,7 @@ function SessionStripCard({
 
   return (
     <div
-      className={`simg-strip-card ${selected ? "on" : ""} ${ultraLong ? "ultra-long" : ""} ${state?.status === "ready" ? "ready" : "loading shimmer"}`}
+      className={`simg-strip-card ${selected ? "on" : ""} ${ultraLong ? "ultra-long" : ""} ${state?.status === "ready" ? "ready" : "loading shimmer-box"}`}
       data-strip-idx={idx}
       style={!ultraLong && ready ? ({ "--card-ratio": String(ratio) } as CSSProperties) : undefined}
     >
@@ -628,7 +628,7 @@ function SessionIndexLoupe({
   }
   return (
     <div
-      className={`simg-loupe ${state?.status === "ready" ? "ready" : "shimmer"}`}
+      className={`simg-loupe ${state?.status === "ready" ? "ready" : "shimmer-box"}`}
       style={{ left, bottom }}
       aria-hidden="true"
     >
@@ -713,7 +713,7 @@ function SessionImageCard({
 
   return (
     <figure
-      className={`simg-card ${multi ? "in-row" : "single"} ${compact ? "compact" : ""} ${ultraLong ? "ultra-long" : ""} ${state?.status === "ready" ? "ready" : "loading shimmer"}`}
+      className={`simg-card ${multi ? "in-row" : "single"} ${compact ? "compact" : ""} ${ultraLong ? "ultra-long" : ""} ${state?.status === "ready" ? "ready" : "loading shimmer-box"}`}
       style={
         multi && ratio && !compact && !ultraLong
           ? ({ flexGrow: Math.max(0.55, Math.min(2.0, ratio)), flexBasis: 0, "--img-ratio": String(ratio) } as CSSProperties)

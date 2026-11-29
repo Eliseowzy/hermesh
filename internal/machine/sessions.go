@@ -220,6 +220,7 @@ func (n *Machine) openSessions() error {
 			n.st.recordKernelWork(sess, run, ev)
 		},
 		OnSessionChanged: func(sess *sessionv1.Session) {
+			n.onWorkspaceSessionChanged(sess)
 			n.changes().session(sess.SessionId)
 		},
 		OnSessionDeleted: func(sessionID string) {

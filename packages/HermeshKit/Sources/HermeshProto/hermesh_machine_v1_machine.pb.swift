@@ -1290,6 +1290,11 @@ public nonisolated struct Hermesh_Machine_V1_ListWorkspacesResponse: Sendable {
   /// Idle checkouts are released by themselves after a week.
   public var autoRelease: Bool = false
 
+  /// Free and total bytes on the disk holding the worktrees (0 when unknown).
+  public var diskFreeBytes: UInt64 = 0
+
+  public var diskTotalBytes: UInt64 = 0
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1303,6 +1308,10 @@ public nonisolated struct Hermesh_Machine_V1_ReleaseWorkspacesRequest: Sendable 
   // methods supported on all messages.
 
   public var sessionIds: [String] = []
+
+  /// Also release idle checkouts with uncommitted changes or local ignored
+  /// files (CHANGES or LOCAL_FILES); BUSY and UNVERIFIED checkouts stay.
+  public var force: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -3422,7 +3431,7 @@ nonisolated extension Hermesh_Machine_V1_ListWorkspacesRequest: SwiftProtobuf.Me
 
 nonisolated extension Hermesh_Machine_V1_ListWorkspacesResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ListWorkspacesResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}workspaces\0\u{3}scanned_at\0\u{3}auto_release\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}workspaces\0\u{3}scanned_at\0\u{3}auto_release\0\u{3}disk_free_bytes\0\u{3}disk_total_bytes\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -3433,6 +3442,8 @@ nonisolated extension Hermesh_Machine_V1_ListWorkspacesResponse: SwiftProtobuf.M
       case 1: try { try decoder.decodeRepeatedMessageField(value: &self.workspaces) }()
       case 2: try { try decoder.decodeSingularMessageField(value: &self._scannedAt) }()
       case 3: try { try decoder.decodeSingularBoolField(value: &self.autoRelease) }()
+      case 4: try { try decoder.decodeSingularUInt64Field(value: &self.diskFreeBytes) }()
+      case 5: try { try decoder.decodeSingularUInt64Field(value: &self.diskTotalBytes) }()
       default: break
       }
     }
@@ -3452,6 +3463,12 @@ nonisolated extension Hermesh_Machine_V1_ListWorkspacesResponse: SwiftProtobuf.M
     if self.autoRelease != false {
       try visitor.visitSingularBoolField(value: self.autoRelease, fieldNumber: 3)
     }
+    if self.diskFreeBytes != 0 {
+      try visitor.visitSingularUInt64Field(value: self.diskFreeBytes, fieldNumber: 4)
+    }
+    if self.diskTotalBytes != 0 {
+      try visitor.visitSingularUInt64Field(value: self.diskTotalBytes, fieldNumber: 5)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -3459,6 +3476,8 @@ nonisolated extension Hermesh_Machine_V1_ListWorkspacesResponse: SwiftProtobuf.M
     if lhs.workspaces != rhs.workspaces {return false}
     if lhs._scannedAt != rhs._scannedAt {return false}
     if lhs.autoRelease != rhs.autoRelease {return false}
+    if lhs.diskFreeBytes != rhs.diskFreeBytes {return false}
+    if lhs.diskTotalBytes != rhs.diskTotalBytes {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -3466,7 +3485,7 @@ nonisolated extension Hermesh_Machine_V1_ListWorkspacesResponse: SwiftProtobuf.M
 
 nonisolated extension Hermesh_Machine_V1_ReleaseWorkspacesRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ReleaseWorkspacesRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_ids\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_ids\0\u{1}force\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -3475,6 +3494,7 @@ nonisolated extension Hermesh_Machine_V1_ReleaseWorkspacesRequest: SwiftProtobuf
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
       case 1: try { try decoder.decodeRepeatedStringField(value: &self.sessionIds) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.force) }()
       default: break
       }
     }
@@ -3484,11 +3504,15 @@ nonisolated extension Hermesh_Machine_V1_ReleaseWorkspacesRequest: SwiftProtobuf
     if !self.sessionIds.isEmpty {
       try visitor.visitRepeatedStringField(value: self.sessionIds, fieldNumber: 1)
     }
+    if self.force != false {
+      try visitor.visitSingularBoolField(value: self.force, fieldNumber: 2)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Hermesh_Machine_V1_ReleaseWorkspacesRequest, rhs: Hermesh_Machine_V1_ReleaseWorkspacesRequest) -> Bool {
     if lhs.sessionIds != rhs.sessionIds {return false}
+    if lhs.force != rhs.force {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

@@ -403,6 +403,20 @@ test("tracks post-turn background tasks without premature completion, streams au
     await expect(page.getByTestId("toolbar-background-badge")).toHaveText("1");
     await expect(bgLine).toContainText("有 1 条后台任务正在执行");
 
+    // The link is one more row at the conversation's foot: its words 13px (--sp-2) under the line above, as rows
+    // are apart; its box (tinted while the panel is open) 9px under it. Under the last row and under the working line.
+    const above = () =>
+      bgLine.evaluate((el) => {
+        const prev = el.previousElementSibling!;
+        return { by: prev.getAttribute("data-testid") ?? prev.className, gap: Math.round(el.getBoundingClientRect().top - prev.getBoundingClientRect().bottom) };
+      });
+    expect(await above()).toEqual({ by: "tr", gap: 9 });
+    await page.getByTestId("thread-composer-input").fill("sleep 3s\nsay Still serving");
+    await page.getByTestId("composer-submit-btn").click();
+    await expect(page.getByTestId("thread-working")).toBeVisible();
+    expect(await above()).toEqual({ by: "thread-working", gap: 9 });
+    await expect(replies(page).last()).toContainText("Still serving", { timeout: 10_000 });
+
     await page.getByTestId("toolbar-background-btn").click();
     await expect(bgPanel).toContainText("1 个执行中 · 1 个已完成");
     const devCard = bgPanel.locator(".srow", { hasText: "npm run dev" });

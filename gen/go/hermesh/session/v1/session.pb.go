@@ -3012,7 +3012,9 @@ type Notice struct {
 	BotName          string                 `protobuf:"bytes,21,opt,name=bot_name,json=botName,proto3" json:"bot_name,omitempty"`
 	Text             string                 `protobuf:"bytes,22,opt,name=text,proto3" json:"text,omitempty"`
 	// For "session_request": "tool_cmd", "tool", "plan" or "secret".
-	RequestKind   string `protobuf:"bytes,23,opt,name=request_kind,json=requestKind,proto3" json:"request_kind,omitempty"`
+	RequestKind string `protobuf:"bytes,23,opt,name=request_kind,json=requestKind,proto3" json:"request_kind,omitempty"`
+	// For "turn_done": what the owner sent for this turn (empty when someone else sent it).
+	Prompt        string `protobuf:"bytes,24,opt,name=prompt,proto3" json:"prompt,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3204,6 +3206,13 @@ func (x *Notice) GetText() string {
 func (x *Notice) GetRequestKind() string {
 	if x != nil {
 		return x.RequestKind
+	}
+	return ""
+}
+
+func (x *Notice) GetPrompt() string {
+	if x != nil {
+		return x.Prompt
 	}
 	return ""
 }
@@ -11182,7 +11191,7 @@ const file_hermesh_session_v1_session_proto_rawDesc = "" +
 	"\x05Usage\x12!\n" +
 	"\finput_tokens\x18\x01 \x01(\x04R\vinputTokens\x12#\n" +
 	"\routput_tokens\x18\x02 \x01(\x04R\foutputTokens\x12\x19\n" +
-	"\bcost_usd\x18\x03 \x01(\x01R\acostUsd\"\xa7\x06\n" +
+	"\bcost_usd\x18\x03 \x01(\x01R\acostUsd\"\xbf\x06\n" +
 	"\x06Notice\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12*\n" +
 	"\x02at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12\x1d\n" +
@@ -11209,7 +11218,8 @@ const file_hermesh_session_v1_session_proto_rawDesc = "" +
 	"\x06bot_id\x18\x14 \x01(\tR\x05botId\x12\x19\n" +
 	"\bbot_name\x18\x15 \x01(\tR\abotName\x12\x12\n" +
 	"\x04text\x18\x16 \x01(\tR\x04text\x12!\n" +
-	"\frequest_kind\x18\x17 \x01(\tR\vrequestKind\"\x9f\x02\n" +
+	"\frequest_kind\x18\x17 \x01(\tR\vrequestKind\x12\x16\n" +
+	"\x06prompt\x18\x18 \x01(\tR\x06prompt\"\x9f\x02\n" +
 	"\bQuestion\x12\x1f\n" +
 	"\vquestion_id\x18\x01 \x01(\tR\n" +
 	"questionId\x12\x12\n" +

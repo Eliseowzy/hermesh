@@ -52,16 +52,16 @@ describe("English", () => {
         kind: "turnDone",
         sessionId: "s",
         agent: "claude",
-        title: "Claude Code · Turn 1 done",
-        subtitle: "Fix sign-in · +5 −2",
-        body: "1 file +5 −2",
+        title: "Done · +5 −2",
+        subtitle: "Fix sign-in",
+        body: "",
       },
     ]);
     const crashed = clone(SessionSchema, running);
     crashed.status = SessionStatus.CRASHED;
     expect(noticeDiff(noticeSnapshots([running]), [crashed], () => "Grok Bot")[0]).toMatchObject({
-      title: "Claude Code ran into an error",
-      subtitle: "Fix sign-in · app",
+      title: "Failed",
+      subtitle: "Fix sign-in",
       body: "Open the session for details.",
     });
     expect(noticeDiff(new Map(), [running], () => "Grok Bot", at(-600))).toEqual([
@@ -70,9 +70,9 @@ describe("English", () => {
         sessionId: "s",
         agent: "claude",
         fromHer: false,
-        title: "Grok Bot started a task with Claude",
+        title: "New task · started by Grok Bot",
         subtitle: "Fix sign-in",
-        body: "Claude Code · app",
+        body: "",
       },
     ]);
   });

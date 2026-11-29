@@ -159,6 +159,9 @@ func (n *Machine) sessionNotice(sess *sessionv1.Session, ev *sessionv1.SessionEv
 		nt.Kind = "turn_done"
 		nt.Turn = cmp.Or(ev.GetRun().GetOrdinal(), sess.GetProgress().GetTurnCount())
 		nt.DiffStat = sess.GetProgress().GetDiffStat()
+		if ev.GetRun().GetAuthor().GetKind() == sessionv1.ActorKind_ACTOR_KIND_OWNER {
+			nt.Prompt = cleanNoticeText(ev.GetRun().GetPrompt(), 240)
+		}
 	case "run.failed":
 		f := sess.GetProgress().GetLastFailure()
 		if f != nil && f.Kind == sessionv1.FailureKind_FAILURE_KIND_INTERRUPTED {

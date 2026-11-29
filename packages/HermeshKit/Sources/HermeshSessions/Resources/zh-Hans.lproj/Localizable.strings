@@ -100,29 +100,25 @@
 "just now" = "刚刚";
 /* A command being run (the status “Running” is another word in some languages) */
 "verb.running" = "正在运行";
-"%@ is waiting for your input" = "%@ 等你拿主意";
-"Waiting for your input" = "等你拿主意";
-"%@ wants to run a command" = "%@ 申请运行命令";
-"%@ needs tool permission" = "%@ 申请操作权限";
-"%@ wants you to review a plan" = "%@ 请求确认计划";
-"%@ needs a secret" = "%@ 需要填写密钥";
-"%@ needs your review" = "%@ 等你处理请求";
-"%@ started a task with %@" = "%1$@ 给 %2$@ 派了个新活";
-"%@ started a new task" = "%@ 开始了新任务";
-"%@ · Turn %lld done" = "%1$@ · 第 %2$lld 轮完成";
-"Turn %lld done" = "第 %lld 轮完成";
-"1 file +%lld −%lld" = "1 个文件 +%1$lld −%2$lld";
-"%lld files +%lld −%lld" = "%1$lld 个文件 +%2$lld −%3$lld";
+"Waiting for your answer" = "等你回答";
+"Waiting for your approval" = "等你批准";
+"Wants to run a command" = "申请运行命令";
+"Needs tool permission" = "申请操作权限";
+"Plan ready for review" = "请求确认计划";
+"Needs a secret" = "需要填写密钥";
+"Needs your review" = "等你处理请求";
+"New task" = "新任务";
+"New task · started by %@" = "新任务 · %@ 发起";
+/* A finished turn (the session status “Done” is another word in some languages) */
+"notice.done" = "已完成";
+"You: %@" = "你：%@";
 "Open the session to review the request." = "打开会话，查看并处理请求。";
 "Open the session for details." = "打开会话查看错误详情。";
-"No file changes" = "没有改动文件";
-"%@ is waiting for your answer" = "%@ 等你回答";
-"%@ is waiting for your approval" = "%@ 等你点头";
-"Verification code %@" = "核对码 %@";
-"Approve if it matches the code on the other screen, or deny if you don’t recognize it." = "与对方屏幕上的核对码一致再批准；如不认识请直接拒绝。";
-"“%@” wants to join as an environment" = "「%@」想作为环境加入";
-"“%@” wants to become your trusted device" = "「%@」想成为你的可信设备";
-"“%@” wants to connect" = "「%@」想连接";
+"%@ · Code %@" = "%1$@ · 核对码 %2$@";
+"Approve only if the code matches; deny if you don’t recognize it." = "核对码一致再批准，不认识就拒绝。";
+"Wants to join as an environment" = "请求作为环境加入";
+"Wants to become a trusted device" = "请求成为可信设备";
+"Wants to connect" = "请求连接";
 /* A failed session's card: what happened to the coding agent (%@) */
 "%@ isn’t signed in" = "%@ 未登录";
 "%@ is out of quota" = "%@ 的额度已用完";

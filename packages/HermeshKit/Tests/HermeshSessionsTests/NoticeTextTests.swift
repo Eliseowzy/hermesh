@@ -11,6 +11,13 @@ import UserNotifications
     #expect(noticeExcerpt(raw) == "改动说明\n已完成 Canvas.tsx 与 gesture 重构。\nconst ok = true;")
 }
 
+@Test func noticeBriefIsOneLineOfAboutTwoBannerLines() {
+    #expect(noticeBrief("\n\n## Done\n\n**Finished** the draft.") == "Done Finished the draft.")
+    #expect(noticeBrief(String(repeating: "好", count: 40)) == String(repeating: "好", count: 40))
+    #expect(noticeBrief(String(repeating: "好", count: 41)) == String(repeating: "好", count: 40) + "…")
+    #expect(noticeBrief(String(repeating: "a", count: 81)) == String(repeating: "a", count: 80) + "…")
+}
+
 @Test func aQuestionNoticeReadsAsTheAppSaysIt() {
     var n = Notice()
     n.kind = "question"
@@ -31,7 +38,7 @@ import UserNotifications
     n.question.items = [item, note]
     let c = UNMutableNotificationContent()
     NoticeText.fill(c, with: n)
-    #expect(c.title == "Claude Code is waiting for your input" && c.subtitle == "选颜色" && c.body == "Which color?")
+    #expect(c.title == "Waiting for your answer" && c.subtitle == "选颜色" && c.body == "Which color?")
     #expect(c.threadIdentifier == "s1" && c.categoryIdentifier == "question" && c.interruptionLevel == .timeSensitive)
     #expect(c.userInfo["session"] as? String == "s1" && c.userInfo["question"] as? String == "q1" && c.userInfo["item"] as? String == "choice")
     #expect(c.userInfo["options"] as? [String] == ["Red"])
@@ -40,7 +47,7 @@ import UserNotifications
     #expect(!NoticeText.quickAnswerable(n.question))
 }
 
-@Test func otherNoticesUseThreeTierHierarchyAndCleanFallbacks() {
+@Test func otherNoticesSayTheStateThenTheSessionThenTheProgress() {
     func filled(_ edit: (inout Notice) -> Void) -> UNMutableNotificationContent {
         var n = Notice()
         n.title = "deploy"
@@ -51,30 +58,34 @@ import UserNotifications
         return c
     }
     let f = filled { $0.kind = "failure"; $0.failure = .rateLimit; $0.grant = "bot"; $0.project = "app" }
-    #expect(f.title == "Claude Code was rate limited" && f.subtitle == "deploy · app" && f.body.contains("temporary problem"))
+    #expect(f.title == "Failed · Rate limited" && f.subtitle == "deploy" && f.body.contains("temporary problem"))
+    let unknown = filled { $0.kind = "failure" }
+    #expect(unknown.title == "Failed" && unknown.body == "Open the session for details.")
 
     let d = filled { $0.kind = "turn_done"; $0.turn = 2; $0.diffStat.filesChanged = 3; $0.diffStat.insertions = 10; $0.diffStat.deletions = 1 }
-    #expect(d.title == "Claude Code · Turn 2 done" && d.subtitle == "deploy · +10 −1" && d.body == "3 files +10 −1")
+    #expect(d.title == "Done · +10 −1" && d.subtitle == "deploy" && d.body == "")
 
     let whitespaceReply = filled { $0.kind = "turn_done"; $0.turn = 4; $0.text = "\n\n   \n"; $0.diffStat.filesChanged = 0 }
-    #expect(whitespaceReply.body == "No file changes")
+    #expect(whitespaceReply.title == "Done" && whitespaceReply.body == "")
 
-    let reply = filled { $0.kind = "turn_done"; $0.turn = 4; $0.text = "\n\n## Done\n\n**Finished** the draft." }
-    #expect(reply.body == "Done\nFinished the draft.")
+    let reply = filled { $0.kind = "turn_done"; $0.turn = 4; $0.text = "\n\n## Done\n\n**Finished** the draft."; $0.prompt = "iPad 横屏点开会话详情就卡死，帮我查一下原因并修掉" }
+    #expect(reply.body == "Done Finished the draft.\nYou: iPad 横屏点开会话详情就卡死，帮我…")
+    let long = filled { $0.kind = "turn_done"; $0.text = String(repeating: "长", count: 60) }
+    #expect(long.body == String(repeating: "长", count: 40) + "…")
 
     let cmdReq = filled { $0.kind = "session_request"; $0.sessionID = "s1"; $0.project = "app"; $0.requestKind = "tool_cmd"; $0.text = "pnpm test" }
-    #expect(cmdReq.title == "Claude Code wants to run a command" && cmdReq.subtitle == "deploy · app" && cmdReq.body == "pnpm test" && cmdReq.interruptionLevel == .timeSensitive)
+    #expect(cmdReq.title == "Wants to run a command" && cmdReq.subtitle == "deploy" && cmdReq.body == "pnpm test" && cmdReq.interruptionLevel == .timeSensitive)
     #expect(cmdReq.userInfo["session"] as? String == "s1" && cmdReq.userInfo["question"] == nil)
 
     let fallbackReq = filled { $0.kind = "session_request"; $0.sessionID = "s1" }
-    #expect(fallbackReq.title == "Claude Code needs your review" && fallbackReq.body == "Open the session to review the request.")
+    #expect(fallbackReq.title == "Needs your review" && fallbackReq.body == "Open the session to review the request.")
 
     let s = filled { $0.kind = "session_started"; $0.sessionID = "s2"; $0.grant = "Her"; $0.machine = "MacBook Pro"; $0.project = "app"; $0.agent = "claude" }
-    #expect(s.title == "Her started a task with Claude" && s.subtitle == "deploy" && s.body == "Claude Code · app · MacBook Pro")
+    #expect(s.title == "New task · started by Her" && s.subtitle == "deploy" && s.body == "")
     #expect(s.threadIdentifier == "s2" && s.interruptionLevel == .passive && s.sound == nil)
 
     let p = filled { $0.kind = "pairing"; $0.pairingKind = .client; $0.pairingLabel = "Cursor"; $0.verificationCode = "AAAA-BBBB-CCCC"; $0.pairingCode = "X" }
-    #expect(p.title == "“Cursor” wants to connect" && p.subtitle == "Verification code AAAA-BBBB-CCCC" && p.userInfo["pairing"] as? String == "X")
+    #expect(p.title == "Wants to connect" && p.subtitle == "Cursor · Code AAAA-BBBB-CCCC" && p.userInfo["pairing"] as? String == "X")
 }
 
 @Test func herNoticesNameTheAssistantAndUpgradeRequestsToTimeSensitive() {
@@ -93,9 +104,11 @@ import UserNotifications
     let m = filled { $0.herKind = "message"; $0.text = "\n\nDraft **ready**." }
     #expect(m.title == "Writer" && m.subtitle == "" && m.body == "Draft ready." && m.threadIdentifier == "her:m_1:b1" && m.userInfo["her"] as? String == "m_1")
     let q = filled(environments: 2) { $0.herKind = "question"; $0.text = "Send it now?" }
-    #expect(q.title == "Writer is waiting for your answer" && q.subtitle == "Mac mini" && q.body == "Send it now?" && q.interruptionLevel == .timeSensitive)
+    #expect(q.title == "Writer · Waiting for your answer" && q.subtitle == "Mac mini" && q.body == "Send it now?" && q.interruptionLevel == .timeSensitive)
     let a = filled { $0.herKind = "approval"; $0.text = "touch sent.txt"; $0.botName = "" }
-    #expect(a.title == "Her is waiting for your approval" && a.subtitle == "" && a.body == "touch sent.txt" && a.interruptionLevel == .timeSensitive)
+    #expect(a.title == "Her · Waiting for your approval" && a.subtitle == "" && a.body == "touch sent.txt" && a.interruptionLevel == .timeSensitive)
+    let longReply = filled { $0.herKind = "message"; $0.text = String(repeating: "长", count: 60) }
+    #expect(longReply.body == String(repeating: "长", count: 40) + "…")
 }
 
 @Test func noticeAvatarsRenderCrispSquarePNGsForEveryRole() {

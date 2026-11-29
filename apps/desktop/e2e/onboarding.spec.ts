@@ -364,7 +364,7 @@ test("adding a device in settings: its join request opens there, also from its n
 
   // Its notification, clicked: it stays in settings; the main window opens nothing.
   type Hook = { hermeshTest: { notifications(): { title: string; click(): void }[] } };
-  const notice = "「second-mac」想成为你的可信设备";
+  const notice = "请求成为可信设备";
   await expect.poll(() => app.evaluate(() => (globalThis as unknown as Hook).hermeshTest.notifications().map((n) => n.title))).toContain(notice);
   await app.evaluate((_, t) => (globalThis as unknown as Hook).hermeshTest.notifications().find((n) => n.title === t)?.click(), notice);
   await expect(title).toBeVisible();

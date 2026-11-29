@@ -39,6 +39,20 @@ public func noticeExcerpt(_ raw: String, maxChars: Int = 360) -> String {
     return String(s[..<end]).trimmingCharacters(in: .whitespacesAndNewlines) + "…"
 }
 
+/// A notice's progress in about two banner lines: the excerpt on one line, cut
+/// at `units` half-width characters (a CJK or other full-width character counts two).
+public func noticeBrief(_ raw: String, units: Int = 80) -> String {
+    let line = noticeExcerpt(raw, maxChars: .max).replacingOccurrences(of: #"\s*\n\s*"#, with: " ", options: .regularExpression)
+    var width = 0
+    var out = ""
+    for ch in line {
+        width += (ch.unicodeScalars.first?.value ?? 0) >= 0x2E80 ? 2 : 1
+        if width > units { return out.trimmingCharacters(in: .whitespaces) + "…" }
+        out.append(ch)
+    }
+    return line
+}
+
 /// A notice's words on the lock screen, as the app says them. The relay
 /// and Apple carry only the notice's ciphertext; the notification extension
 /// opens it and fills the notification with this. herEnvironments: how many
@@ -49,13 +63,9 @@ public enum NoticeText {
         var info = c.userInfo
         info["session"] = n.sessionID
         c.threadIdentifier = n.kind == "pairing" ? "pairing" : n.sessionID
-        let agentFull = agentTitle(n.agent)
-        let agentName = agentFull.isEmpty ? "Agent" : agentFull
         switch n.kind {
         case "question":
-            c.title = agentFull.isEmpty
-                ? String(localized: "Waiting for your input", bundle: .module)
-                : String(localized: "\(agentFull) is waiting for your input", bundle: .module)
+            c.title = String(localized: "Waiting for your answer", bundle: .module)
             c.subtitle = n.title
             let required = n.question.items.filter { !$0.optional }
             let shownItems = required.isEmpty ? n.question.items : required
@@ -69,17 +79,17 @@ public enum NoticeText {
         case "session_request":
             switch n.requestKind {
             case "tool_cmd":
-                c.title = String(localized: "\(agentName) wants to run a command", bundle: .module)
+                c.title = String(localized: "Wants to run a command", bundle: .module)
             case "tool":
-                c.title = String(localized: "\(agentName) needs tool permission", bundle: .module)
+                c.title = String(localized: "Needs tool permission", bundle: .module)
             case "plan":
-                c.title = String(localized: "\(agentName) wants you to review a plan", bundle: .module)
+                c.title = String(localized: "Plan ready for review", bundle: .module)
             case "secret":
-                c.title = String(localized: "\(agentName) needs a secret", bundle: .module)
+                c.title = String(localized: "Needs a secret", bundle: .module)
             default:
-                c.title = String(localized: "\(agentName) needs your review", bundle: .module)
+                c.title = String(localized: "Needs your review", bundle: .module)
             }
-            c.subtitle = [n.title, n.project].filter { !$0.isEmpty }.joined(separator: " · ")
+            c.subtitle = n.title
             let summary = noticeExcerpt(n.text, maxChars: 240)
             c.body = summary.isEmpty ? String(localized: "Open the session to review the request.", bundle: .module) : summary
             c.interruptionLevel = .timeSensitive
@@ -87,53 +97,39 @@ public enum NoticeText {
             var f = Failure()
             f.kind = n.failure
             f.message = n.failureMessage
-            c.title = failureHeadline(n.failure, agent: agentName, failure: f)
-            c.subtitle = [n.title, n.project].filter { !$0.isEmpty }.joined(separator: " · ")
+            let failed = String(localized: "Failed", bundle: .module)
+            let reason = failureTitle(n.failure, failure: f)
+            c.title = reason == failed ? failed : "\(failed) · \(reason)"
+            c.subtitle = n.title
             let advice = failureAdvice(f)
             let msg = noticeExcerpt(n.failureMessage, maxChars: 240)
             c.body = !advice.isEmpty ? advice : (!msg.isEmpty ? msg : String(localized: "Open the session for details.", bundle: .module))
         case "turn_done":
-            c.title = agentFull.isEmpty
-                ? String(localized: "Turn \(Int(n.turn)) done", bundle: .module)
-                : String(localized: "\(agentFull) · Turn \(Int(n.turn)) done", bundle: .module)
-            let files = Int(n.diffStat.filesChanged)
-            let ins = Int(n.diffStat.insertions)
-            let del = Int(n.diffStat.deletions)
-            c.subtitle = files > 0 ? "\(n.title) · +\(ins) −\(del)" : n.title
-            let excerpt = noticeExcerpt(n.text)
-            if !excerpt.isEmpty {
-                c.body = excerpt
-                break
-            }
-            if files == 0 {
-                c.body = String(localized: "No file changes", bundle: .module)
-            } else if files == 1 {
-                c.body = String(localized: "1 file +\(Int(n.diffStat.insertions)) −\(Int(n.diffStat.deletions))", bundle: .module)
-            } else {
-                c.body = String(localized: "\(Int(n.diffStat.filesChanged)) files +\(Int(n.diffStat.insertions)) −\(Int(n.diffStat.deletions))", bundle: .module)
-            }
-        case "session_started":
-            let short = agentShortTitle(n.agent)
-            let shortName = short.isEmpty ? "Agent" : short
-            c.title = !n.grant.isEmpty
-                ? String(localized: "\(n.grant) started a task with \(shortName)", bundle: .module)
-                : String(localized: "\(agentName) started a new task", bundle: .module)
+            let done = String(localized: "notice.done", defaultValue: "Done", bundle: .module, comment: "A finished turn (the session status “Done” is another word in some languages)")
+            c.title = n.diffStat.filesChanged > 0 ? "\(done) · +\(n.diffStat.insertions) −\(n.diffStat.deletions)" : done
             c.subtitle = n.title
-            c.body = [agentFull, n.project, n.machine].filter { !$0.isEmpty }.joined(separator: " · ")
+            let said = noticeBrief(n.prompt, units: 34)
+            c.body = [noticeBrief(n.text), said.isEmpty ? "" : String(localized: "You: \(said)", bundle: .module)]
+                .filter { !$0.isEmpty }.joined(separator: "\n")
+        case "session_started":
+            c.title = n.grant.isEmpty
+                ? String(localized: "New task", bundle: .module)
+                : String(localized: "New task · started by \(n.grant)", bundle: .module)
+            c.subtitle = n.title
             c.interruptionLevel = .passive
             c.sound = nil
         case "pairing":
             switch n.pairingKind {
             case .device:
-                c.title = String(localized: "“\(n.pairingLabel)” wants to become your trusted device", bundle: .module)
+                c.title = String(localized: "Wants to become a trusted device", bundle: .module)
             case .machine:
-                c.title = String(localized: "“\(n.pairingLabel)” wants to join as an environment", bundle: .module)
+                c.title = String(localized: "Wants to join as an environment", bundle: .module)
             default:
-                c.title = String(localized: "“\(n.pairingLabel)” wants to connect", bundle: .module)
+                c.title = String(localized: "Wants to connect", bundle: .module)
             }
             let code = n.verificationCode.isEmpty ? n.pairingCode : n.verificationCode
-            c.subtitle = String(localized: "Verification code \(code)", bundle: .module)
-            c.body = String(localized: "Approve if it matches the code on the other screen, or deny if you don’t recognize it.", bundle: .module)
+            c.subtitle = String(localized: "\(n.pairingLabel) · Code \(code)", bundle: .module)
+            c.body = String(localized: "Approve only if the code matches; deny if you don’t recognize it.", bundle: .module)
             c.interruptionLevel = .timeSensitive
             info["pairing"] = n.pairingCode
         case "her":
@@ -141,18 +137,18 @@ public enum NoticeText {
             let multi = herEnvironments > 1 && !n.machine.isEmpty
             switch n.herKind {
             case "approval":
-                c.title = String(localized: "\(name) is waiting for your approval", bundle: .module)
+                c.title = "\(name) · \(String(localized: "Waiting for your approval", bundle: .module))"
                 c.subtitle = multi ? n.machine : ""
                 c.interruptionLevel = .timeSensitive
             case "question":
-                c.title = String(localized: "\(name) is waiting for your answer", bundle: .module)
+                c.title = "\(name) · \(String(localized: "Waiting for your answer", bundle: .module))"
                 c.subtitle = multi ? n.machine : ""
                 c.interruptionLevel = .timeSensitive
             default:
                 c.title = multi ? "\(name) · \(n.machine)" : name
                 c.subtitle = ""
             }
-            let cleaned = noticeExcerpt(n.text)
+            let cleaned = n.herKind == "approval" || n.herKind == "question" ? noticeExcerpt(n.text) : noticeBrief(n.text)
             c.body = cleaned.isEmpty ? n.text.trimmingCharacters(in: .whitespacesAndNewlines) : cleaned
             c.threadIdentifier = "her:\(n.machineID):\(n.botID)"
             info["her"] = n.machineID

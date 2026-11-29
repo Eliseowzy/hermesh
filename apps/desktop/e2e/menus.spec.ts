@@ -140,7 +140,7 @@ test("a question notifies, and the notification opens its session", async () => 
   // notifications away): the question still waiting is notified again; the
   // sessions that failed before are no news.
   const waiting = fixture.sessions["选颜色"];
-  await expect.poll(posted).toEqual([{ id: `session-question-${waiting}`, title: "Gemini CLI 等你拿主意", subtitle: "选颜色", body: "选哪个颜色" }]);
+  await expect.poll(posted).toEqual([{ id: `session-question-${waiting}`, title: "等你回答", subtitle: "选颜色", body: "选哪个颜色" }]);
 
   // The agent asks something new. (In the archived session, brought back for
   // this and archived again after: a new session would change the counts
@@ -149,7 +149,7 @@ test("a question notifies, and the notification opens its session", async () => 
   await cli("session", "unarchive", id);
   try {
     await cli("session", "send", id, "--message", "ask 要继续吗|是,否");
-    await expect.poll(posted, { timeout: 30_000 }).toContainEqual({ id: `session-question-${id}`, title: "Gemini CLI 等你拿主意", subtitle: "归档的", body: "要继续吗" });
+    await expect.poll(posted, { timeout: 30_000 }).toContainEqual({ id: `session-question-${id}`, title: "等你回答", subtitle: "归档的", body: "要继续吗" });
     // Clicking it opens the session (the person clicks the banner).
     await app.evaluate((_e, id) => {
       const hook = (globalThis as unknown as { hermeshTest: Hook }).hermeshTest;
@@ -202,15 +202,15 @@ test("a session an agent starts notifies, unless switched off", async () => {
   const posted = () =>
     app.evaluate(() => (globalThis as unknown as { hermeshTest: Hook }).hermeshTest.notifications().map((n) => ({ id: n.id, title: n.title, subtitle: n.subtitle, body: n.body })));
   // The sessions from before the app started are no news.
-  await expect.poll(posted).toEqual([{ id: `session-question-${fixture.sessions["选颜色"]}`, title: "Gemini CLI 等你拿主意", subtitle: "选颜色", body: "选哪个颜色" }]);
+  await expect.poll(posted).toEqual([{ id: `session-question-${fixture.sessions["选颜色"]}`, title: "等你回答", subtitle: "选颜色", body: "选哪个颜色" }]);
 
   const start = async (title: string) => JSON.parse(await cli("session", "start", "--project", "demo", "--agent", "gemini", "--title", title, "--prompt", "say 好", "--wait", "-o", "json")).session.session_id as string;
   const started: string[] = [];
   try {
     const id = await start("新会话通知");
     started.push(id);
-    await expect.poll(posted).toContainEqual({ id: `session-started-${id}`, title: "bot 给 Gemini 派了个新活", subtitle: "新会话通知", body: "Gemini CLI · demo" });
-    await expect.poll(posted).toContainEqual(expect.objectContaining({ id: `session-turnDone-${id}`, title: "Gemini CLI · 第 1 轮完成", subtitle: "新会话通知", body: "好" }));
+    await expect.poll(posted).toContainEqual({ id: `session-started-${id}`, title: "新任务 · bot 发起", subtitle: "新会话通知", body: "" });
+    await expect.poll(posted).toContainEqual(expect.objectContaining({ id: `session-turnDone-${id}`, title: "已完成", subtitle: "新会话通知", body: "好" }));
     // Clicking it opens the session.
     await app.evaluate((_e, id) => {
       const hook = (globalThis as unknown as { hermeshTest: Hook }).hermeshTest;
@@ -223,6 +223,13 @@ test("a session an agent starts notifies, unless switched off", async () => {
     await cli("session", "send", id, "--message", "say 已经看到的回复", "--wait");
     await expect(page.getByText("已经看到的回复", { exact: true }).last()).toBeVisible();
     expect((await posted()).find((n) => n.id === `session-turnDone-${id}`)?.body).toBe("好");
+
+    // A turn the owner sent, finished while they look elsewhere: the reply, then what they sent.
+    const input = page.getByTestId("thread-composer-input");
+    await input.fill("sleep 3s\nsay 收到了");
+    await input.press("Enter");
+    await app.evaluate(() => { (globalThis as unknown as { hermeshTest: Hook }).hermeshTest.mainWindow()!.isFocused = () => false; });
+    await expect.poll(posted, { timeout: 30_000 }).toContainEqual({ id: `session-turnDone-${id}`, title: "已完成", subtitle: "新会话通知", body: "收到了\n你：sleep 3s say 收到了" });
 
     // 通用's switch turns them off: the next one only shows in the list.
     await page.evaluate(() => window.hermesh?.setPreferences({ notifyStarted: false }));

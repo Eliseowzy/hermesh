@@ -3,10 +3,9 @@ import { PairingKind } from "@hermesh/proto/identity";
 import type { Machine, PairingDetails } from "@hermesh/proto/local";
 import { HerLatestKind, type HerLatest } from "@hermesh/proto/machine";
 import { FailureSchema, RuntimeRequestKind, SessionStatus, type RuntimeRequest, type Session } from "@hermesh/proto/session";
-import { codingAgentShort, codingAgentTitle } from "./agents";
 import { t } from "./i18n";
 import { dateOf, displayTitle, herChildren, herParentOf, isActive, isFailed, pendingQuestion } from "./sessions";
-import { failureAdvice, failureHeadline } from "./text";
+import { failureAdvice, failureTitle } from "./text";
 import { isInterruption } from "./transcript";
 
 // What a session's change reaches the owner as: a new session, a question,
@@ -36,6 +35,28 @@ export function noticeExcerpt(raw: string, maxChars = 240): string {
   const runes = Array.from(cleaned);
   if (runes.length <= maxChars) return cleaned;
   return runes.slice(0, maxChars).join("").trimEnd() + "…";
+}
+
+/**
+ * A notice's progress in about two banner lines: the excerpt on one line, cut
+ * at units half-width characters (a CJK or other full-width character counts two).
+ */
+export function noticeBrief(raw: string, units = 80): string {
+  const line = noticeExcerpt(raw, Infinity).replace(/\s*\n\s*/g, " ");
+  let width = 0;
+  let out = "";
+  for (const ch of line) {
+    width += (ch.codePointAt(0) ?? 0) >= 0x2e80 ? 2 : 1;
+    if (width > units) return out.trimEnd() + "…";
+    out += ch;
+  }
+  return line;
+}
+
+/** A finished turn's body: the reply in brief, then what the owner sent for that turn. */
+export function turnDoneBody(result: string, prompt: string): string {
+  const said = noticeBrief(prompt, 34);
+  return [noticeBrief(result), said && t("notice.youSaid", { text: said })].filter(Boolean).join("\n");
 }
 
 /** A session as it was at the last look. */
@@ -79,32 +100,21 @@ function sessionAgentId(s: Session): string {
   return s.agent || s.modelSelection?.instanceId || "";
 }
 
-function sessionSubtitle(s: Session): string {
-  return [displayTitle(s), s.projectId].filter(Boolean).join(" · ");
-}
-
 /** Formats a pending non-question runtime request (tool approval, plan review, secret input). */
-export function requestNotice(
-  agentId: string,
-  sessionTitle: string,
-  project: string,
-  req?: RuntimeRequest,
-): { title: string; subtitle: string; body: string } {
-  const agent = codingAgentTitle(agentId) || "Agent";
-  const subtitle = [sessionTitle, project].filter(Boolean).join(" · ");
+export function requestNotice(subtitle: string, req?: RuntimeRequest): { title: string; subtitle: string; body: string } {
   if (!req) {
-    return { title: t("notice.requestTitle", { agent }), subtitle, body: t("notice.requestBody") };
+    return { title: t("notice.requestTitle"), subtitle, body: t("notice.requestBody") };
   }
   switch (req.kind) {
     case RuntimeRequestKind.TOOL_APPROVAL: {
       const ap = req.approval;
       const cmd = noticeExcerpt(ap?.command ?? "");
       if (cmd) {
-        return { title: t("notice.requestCommandTitle", { agent }), subtitle, body: cmd };
+        return { title: t("notice.requestCommandTitle"), subtitle, body: cmd };
       }
       const detail = noticeExcerpt(ap?.targetPath || ap?.toolName || ap?.reason || "");
       return {
-        title: t("notice.requestToolTitle", { agent }),
+        title: t("notice.requestToolTitle"),
         subtitle,
         body: detail || t("notice.requestBody"),
       };
@@ -113,7 +123,7 @@ export function requestNotice(
       const pr = req.planReview;
       const detail = noticeExcerpt(pr?.title?.trim() || pr?.markdown || "");
       return {
-        title: t("notice.requestPlanTitle", { agent }),
+        title: t("notice.requestPlanTitle"),
         subtitle,
         body: detail || t("notice.requestBody"),
       };
@@ -122,13 +132,13 @@ export function requestNotice(
       const si = req.secretInput;
       const detail = noticeExcerpt(si?.label?.trim() || si?.reason || "");
       return {
-        title: t("notice.requestSecretTitle", { agent }),
+        title: t("notice.requestSecretTitle"),
         subtitle,
         body: detail || t("notice.requestBody"),
       };
     }
     default:
-      return { title: t("notice.requestTitle", { agent }), subtitle, body: t("notice.requestBody") };
+      return { title: t("notice.requestTitle"), subtitle, body: t("notice.requestBody") };
   }
 }
 
@@ -151,8 +161,6 @@ export function noticeDiff(
     const created = dateOf(s.createdAt);
     const newlyCreated = !before && since && created && created >= since;
     const agentId = sessionAgentId(s);
-    const agentFull = codingAgentTitle(agentId);
-    const agentShort = codingAgentShort(agentId);
     const titleText = displayTitle(s);
     // New work from an agent; the owner knows of a session they started themself.
     if (newlyCreated && s.createdBy !== "owner") {
@@ -163,9 +171,9 @@ export function noticeDiff(
         sessionId: s.sessionId,
         agent: agentId,
         fromHer,
-        title: by ? t("notice.startedTitle", { grant: by, agent: agentShort || "Agent" }) : t("notice.startedTitleAnon", { agent: agentFull || "Agent" }),
+        title: by ? t("notice.startedTitle", { grant: by }) : t("notice.startedTitleAnon"),
         subtitle: titleText,
-        body: [agentFull, s.projectId].filter(Boolean).join(" · "),
+        body: "",
       });
     }
     const q = pendingQuestion(s);
@@ -179,12 +187,12 @@ export function noticeDiff(
           kind: "question",
           sessionId: s.sessionId,
           agent: agentId,
-          title: agentFull ? t("notice.questionTitle", { agent: agentFull }) : t("notice.questionTitleAnon"),
+          title: t("notice.questionTitle"),
           subtitle: titleText,
           body: text,
         });
       } else {
-        const formatted = requestNotice(agentId, titleText, s.projectId);
+        const formatted = requestNotice(titleText);
         out.push({
           kind: "question",
           sessionId: s.sessionId,
@@ -198,12 +206,13 @@ export function noticeDiff(
     const turns = s.progress?.turnCount ?? 0;
     if (isFailed(s) && !before?.failed) {
       const f = s.progress?.lastFailure ?? create(FailureSchema);
+      const reason = failureTitle(f.kind, f);
       out.push({
         kind: "failed",
         sessionId: s.sessionId,
         agent: agentId,
-        title: failureHeadline(f.kind, agentFull || "Agent", f),
-        subtitle: sessionSubtitle(s),
+        title: reason === t("failure.other") ? reason : t("notice.failedTitle", { reason }),
+        subtitle: titleText,
         body: failureAdvice(f) || noticeExcerpt(f.message || s.error) || t("notice.failedFallback"),
       });
     } else if (
@@ -215,20 +224,16 @@ export function noticeDiff(
       turns > 0 && (!before || turns > before.turns || before.status === SessionStatus.RUNNING || before.status === SessionStatus.WAITING_INPUT)
     ) {
       const d = s.progress?.diffStat;
-      const files = d?.filesChanged ?? 0;
       out.push({
         kind: "turnDone",
         sessionId: s.sessionId,
         agent: agentId,
-        title: agentFull ? t("notice.turnDoneTitle", { agent: agentFull, turn: turns }) : t("notice.turnDoneTitleAnon", { turn: turns }),
-        subtitle:
-          files > 0
-            ? t("notice.turnDoneSubtitleDiff", { title: titleText, insertions: d?.insertions ?? 0, deletions: d?.deletions ?? 0 })
-            : titleText,
-        body:
-          files === 0
-            ? t("notice.noChanges")
-            : t("notice.changes", { count: files, insertions: d?.insertions ?? 0, deletions: d?.deletions ?? 0 }),
+        title:
+          (d?.filesChanged ?? 0) > 0
+            ? t("notice.turnDoneTitleDiff", { insertions: d?.insertions ?? 0, deletions: d?.deletions ?? 0 })
+            : t("notice.turnDoneTitle"),
+        subtitle: titleText,
+        body: "",
       });
     }
   }
@@ -321,7 +326,7 @@ export function herNotices(previous: ReadonlyMap<string, HerSnapshot>, machines:
       kind: latest.kind,
       title,
       subtitle,
-      body: noticeExcerpt(latest.text) || latest.text.trim(),
+      body: (latest.kind === HerLatestKind.MESSAGE ? noticeBrief(latest.text) : noticeExcerpt(latest.text)) || latest.text.trim(),
     });
   }
   return out;
@@ -344,11 +349,12 @@ export function pairingCheckCode(p: PairingDetails): string {
   return p.verificationCode || p.code;
 }
 
-/** The notification of a pending pairing request. */
+/** The notification of a pending pairing request: what is asked, then who asks and the code to compare. */
 export function pairingNotice(p: PairingDetails): { title: string; subtitle: string; body: string } {
+  const title = p.kind === PairingKind.MACHINE ? "notice.pairingMachine" : p.kind === PairingKind.DEVICE ? "notice.pairingDevice" : "notice.pairingClient";
   return {
-    title: pairingTitle(p),
-    subtitle: t("pairing.subtitle", { code: pairingCheckCode(p) }),
-    body: t("pairing.body"),
+    title: t(title),
+    subtitle: t("notice.pairingSubtitle", { label: p.label, code: pairingCheckCode(p) }),
+    body: t("notice.pairingBody"),
   };
 }

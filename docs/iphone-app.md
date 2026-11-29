@@ -237,15 +237,20 @@ The relay knows when something happened, never what (center-data rules).
    ciphertext to the relay (`Notify`). A new session's notice
    says its title (the starter's, else the prompt's first line, cut at 40
    characters), who started it (the agent's name), the machine, the
-   project and the coding agent; the relay seals a request to connect
-   itself. A notice the relay does not take (the machine is not connected
+   project and the coding agent; a finished turn's carries the reply and,
+   when the owner sent that turn, what they sent; the relay seals a request
+   to connect itself. A notice the relay does not take (the machine is not connected
    to it, or the call fails) waits on the machine, the newest of each
    session, for up to an hour, and goes out once the machine is connected
    again; a question answered meanwhile is not announced.
 4. The relay sends APNs a generic alert ("Something needs you", a localized
    key) with the ciphertext; urgent notices are time-sensitive.
 5. On the phone, the notification service extension opens the notice and
-   fills in its title and text (`NoticeText` in HermeshSessions). A question
+   fills in its title and text (`NoticeText` in HermeshSessions): the avatar
+   says who it is from, the title the state (with one fact at most: the
+   lines changed, why it failed), the subtitle the session's title, the text
+   the progress in about two lines, then "You: …" for a turn the owner
+   sent. The Mac's notifications read the same (`@hermesh/core`). A question
    whose first item has options gets them as actions, answerable from the
    lock screen after unlocking. If the extension did not run, the app opens
    the notice when the notification is tapped.

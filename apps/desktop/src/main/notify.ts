@@ -2,24 +2,25 @@ import { createClient, type Client as RpcClient } from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-node";
 import {
   applyWatch,
+  codingAgentTitle,
   displayTitle,
   emptyWorld,
   filterNotices,
   herNotices,
   herSnapshots,
   noticeDiff,
-  noticeExcerpt,
   noticeSnapshots,
   pairingNotice,
   pendingQuestion,
   requestNotice,
+  turnDoneBody,
   withKnownState,
   type HerSnapshot,
   type NoticeSnapshot,
 } from "@hermesh/core";
 import { LocalService, type Client, type GetStatusResponse, type Machine, type PairingDetails } from "@hermesh/proto/local";
 import { HerLatestKind } from "@hermesh/proto/machine";
-import { SessionService, SessionStatus, type Session } from "@hermesh/proto/session";
+import { ActorKind, SessionService, SessionStatus, type Session } from "@hermesh/proto/session";
 import { app, BrowserWindow, nativeTheme, Notification, type NativeImage } from "electron";
 import fs from "node:fs";
 import path from "node:path";
@@ -191,8 +192,9 @@ function noticeSessions(sessionApi: RpcClient<typeof SessionService>) {
         ? noticeIcon({ kind: "handoff", agent: n.agent, fromHer: Boolean(n.fromHer) })
         : noticeIcon({ kind: "agent", agent: n.agent });
     const silent = n.kind === "turnDone" || n.kind === "started";
+    // The avatar says which agent; one without an avatar is named in the title.
     const show = (title: string, subtitle: string, body: string) =>
-      post(`session-${n.kind}-${n.sessionId}`, title, subtitle, body, `open:${n.sessionId}`, { silent, icon });
+      post(`session-${n.kind}-${n.sessionId}`, icon ? title : [codingAgentTitle(n.agent), title].filter(Boolean).join(" · "), subtitle, body, `open:${n.sessionId}`, { silent, icon });
 
     if (n.kind === "question" && n.pendingRequestId) {
       const reqId = n.pendingRequestId;
@@ -202,7 +204,7 @@ function noticeSessions(sessionApi: RpcClient<typeof SessionService>) {
       ).then((req) => {
         const current = world.sessions.find((s) => s.sessionId === n.sessionId);
         if (current && current.pendingRequestId === reqId && preferences().notifyQuestion && !viewingNoticeTarget(target)) {
-          const formatted = requestNotice(n.agent, displayTitle(current), current.projectId, req);
+          const formatted = requestNotice(displayTitle(current), req);
           show(formatted.title, formatted.subtitle, formatted.body);
         }
       });
@@ -213,11 +215,13 @@ function noticeSessions(sessionApi: RpcClient<typeof SessionService>) {
       show(n.title, n.subtitle, n.body);
       continue;
     }
-    // BASIC watch snapshots omit reply text. Read the finished turn only when it will notify.
+    // BASIC watch snapshots omit reply text and runs. Read the finished turn only when it will notify.
     const turn = world.sessions.find((s) => s.sessionId === n.sessionId)?.progress?.turnCount;
     void sessionApi.getSession({ sessionId: n.sessionId }, { timeoutMs: 3000 }).then(({ projection }) => {
       const s = projection?.session;
-      return s?.progress?.turnCount === turn ? noticeExcerpt(s?.result ?? "", 240) : undefined;
+      if (s?.progress?.turnCount !== turn) return undefined;
+      const run = projection?.runs.find((r) => r.ordinal === turn);
+      return turnDoneBody(s?.result ?? "", run?.author?.kind === ActorKind.OWNER ? run.prompt : "");
     }, () => undefined).then((preview) => {
       const current = world.sessions.find((s) => s.sessionId === n.sessionId);
       if (current?.status === SessionStatus.IDLE && current.progress?.turnCount === turn &&

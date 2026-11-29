@@ -165,8 +165,17 @@ func TestPushNotices(t *testing.T) {
 	register("turn_done", "session_request")
 	time.Sleep(time.Second)
 	w.startSession(time.Minute, "--agent", "gemini", "--prompt", "say synthetic final reply", "--wait")
-	if n := waitFor("turn_done"); n.Text != "synthetic final reply" {
+	// An agent's turn carries no prompt of the owner's.
+	if n := waitFor("turn_done"); n.Text != "synthetic final reply" || n.Prompt != "" {
 		t.Fatalf("completed reply: %+v", n)
+	}
+	// The owner's own turn carries what they sent, cleaned like the reply.
+	if _, err := w.app.sessions.StartSession(ctx, &sessionv1.StartSessionRequest{ProjectId: "demo",
+		ModelSelection: &sessionv1.ModelSelection{InstanceId: "gemini"}, InitialPrompt: "say **owner** asked"}); err != nil {
+		t.Fatal(err)
+	}
+	if n := waitFor("turn_done"); n.Prompt != "say owner asked" {
+		t.Fatalf("the owner's prompt: %+v", n)
 	}
 	w.startSession(time.Minute, "--agent", "gemini", "--prompt", "say \n\n## 改动说明\n\n**已完成**重构", "--wait")
 	if n := waitFor("turn_done"); strings.HasPrefix(n.Text, "\n") || strings.Contains(n.Text, "##") || strings.Contains(n.Text, "**") {

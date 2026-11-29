@@ -184,7 +184,7 @@ struct SessionPage: View {
     @State private var renaming = false
     @State private var deleting = false
     @State private var showingBackgroundTasks = false
-    @State private var selectedBgTaskID: String?
+    @State private var bgPanelState = BackgroundTasksPanelState()
     @State private var askHeight: CGFloat = 0
     @State private var askSpace: CGFloat = 0
     /// Messages to a session go out one after another, in the order sent.
@@ -351,8 +351,19 @@ struct SessionPage: View {
             }
         }
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { loadDraftIfNeeded(for: draftKey) }
+        .onAppear {
+            loadDraftIfNeeded(for: draftKey)
+            bgPanelState.onClose = closeBackgroundTasks
+            bgPanelState.onStop = stopBackgroundTask
+        }
         .onChange(of: draftKey) { _, key in loadDraftIfNeeded(for: key) }
+        .onChange(of: allBgTasks, initial: true) { _, next in
+            bgPanelState.tasks = next
+            if next.isEmpty && showingBackgroundTasks { closeBackgroundTasks() }
+        }
+        .onChange(of: showingBackgroundTasks && !allBgTasks.isEmpty, initial: true) { _, visible in
+            bgPanelState.isVisible = visible
+        }
         .fullScreenCover(item: $boxLightbox) { SessionImageLightbox(presentation: $0) }
         .task(id: sessionID) { await start() }
         // Keep following while not background-paused; quick app switches (< 15 s) stay live with zero reconnect.
@@ -418,23 +429,20 @@ struct SessionPage: View {
             if let branches { BranchSheet(place: $place, branches: branches) }
         }
         .sheet(isPresented: Binding(
-            get: { showingBackgroundTasks && model.wide == nil },
-            set: {
-                showingBackgroundTasks = $0
-                if !$0 { selectedBgTaskID = nil }
+            get: { showingBackgroundTasks && model.wide == nil && !allBgTasks.isEmpty },
+            set: { next in
+                // Only clear state when the user dismisses the sheet in narrow mode,
+                // not when SwiftUI closes the sheet because the screen rotated to wide.
+                if !next && model.wide == nil {
+                    closeBackgroundTasks()
+                } else if next {
+                    showingBackgroundTasks = true
+                }
             }
         )) {
-            BackgroundTasksPanel(
-                tasks: allBgTasks,
-                selectedTaskID: $selectedBgTaskID,
-                onClose: {
-                    showingBackgroundTasks = false
-                    selectedBgTaskID = nil
-                },
-                onStop: stopBackgroundTask
-            )
-            .presentationDetents([.medium, .large])
-            .presentationDragIndicator(.visible)
+            BackgroundTasksPanel(state: bgPanelState)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
         }
         .alert("Share data with third-party AI?", isPresented: Binding(
             get: { aiConsentPrompt != nil },
@@ -943,6 +951,7 @@ struct SessionPage: View {
             windowStart = nil
             loadingEarlierItems = false
             earlierBlockedOffline = false
+            closeBackgroundTasks()
         }
         .onChange(of: atEnd) { _, isAtEnd in
             if !isAtEnd, windowStart == nil, !steps.isEmpty {
@@ -986,15 +995,15 @@ struct SessionPage: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .sessionBar(s, isRoot: isRoot, renaming: $renaming, deleting: $deleting,
-                    backgroundTasks: allBgTasks.isEmpty ? nil : .init(runningCount: activeBgTasks.count, isOpen: showingBackgroundTasks) {
-                        toggleBackgroundTasks(files: files)
+                    backgroundTasks: allBgTasks.isEmpty ? nil : .init(runningCount: activeBgTasks.count) {
+                        presentBackgroundTasks()
                     })
         .sessionDialogs(s, renaming: $renaming, deleting: $deleting)
         .padding(.trailing, (panel || wideBg) && trailingSettled ? panelWidth : 0)
         .animation(nil, value: trailingSettled)
         .accessibilityHidden(panel && files.panelMax)
         .onChange(of: files.panelOpen) { _, on in
-            if on && showingBackgroundTasks { showingBackgroundTasks = false }
+            if on && showingBackgroundTasks { closeBackgroundTasks() }
         }
         .onChange(of: trailingKind) { _, next in
             if next == .none, trailingSettled {
@@ -1083,6 +1092,7 @@ struct SessionPage: View {
             isMax: files.panelMax,
             reduceMotion: still,
             filesKey: ObjectIdentifier(files),
+            bgKey: ObjectIdentifier(bgPanelState),
             sideBars: sideBars,
             makeFiles: { wideFilesRoot(for: s, files: files) },
             makeBackground: { wideBackgroundRoot() },
@@ -1098,8 +1108,7 @@ struct SessionPage: View {
                 files.panelDrawer = false
             },
             onCloseBackground: {
-                showingBackgroundTasks = false
-                selectedBgTaskID = nil
+                closeBackgroundTasks()
             }
         )
     }
@@ -1127,24 +1136,23 @@ struct SessionPage: View {
     }
 
     private func wideBackgroundRoot() -> some View {
-        BackgroundTasksPanel(
-            tasks: allBgTasks,
-            selectedTaskID: $selectedBgTaskID,
-            onClose: {
-                showingBackgroundTasks = false
-                selectedBgTaskID = nil
-            },
-            onStop: stopBackgroundTask
-        )
-        .environment(model)
+        BackgroundTasksPanel(state: bgPanelState)
+            .environment(model)
     }
 
     private func presentBackgroundTasks(focus reason: String = "") {
+        guard !allBgTasks.isEmpty else { return }
+        bgPanelState.tasks = allBgTasks
+        bgPanelState.onClose = closeBackgroundTasks
+        bgPanelState.onStop = stopBackgroundTask
+        bgPanelState.isVisible = true
         if !reason.isEmpty {
-            let matched = allBgTasks.first { $0.taskID == reason || $0.title == reason || $0.command == reason }
-            selectedBgTaskID = matched?.taskID
+            let matched = allBgTasks.first {
+                $0.taskID == reason || $0.title == reason || $0.command == reason || BackgroundTaskFormat.label(of: $0) == reason
+            }
+            bgPanelState.selectedTaskID = matched?.taskID
         } else {
-            selectedBgTaskID = nil
+            bgPanelState.selectedTaskID = nil
         }
         if model.wide != nil {
             let files = model.sessionFiles.model(sessionID, api: model.api)
@@ -1158,19 +1166,15 @@ struct SessionPage: View {
         }
     }
 
-    private func toggleBackgroundTasks(files: SessionFilesModel) {
-        if showingBackgroundTasks {
-            if model.wide != nil {
-                showingBackgroundTasks = false
-                selectedBgTaskID = nil
-            } else {
-                withAnimation(.snappy(duration: 0.24)) {
-                    showingBackgroundTasks = false
-                    selectedBgTaskID = nil
-                }
-            }
+    private func closeBackgroundTasks() {
+        bgPanelState.isVisible = false
+        bgPanelState.selectedTaskID = nil
+        if model.wide != nil {
+            showingBackgroundTasks = false
         } else {
-            presentBackgroundTasks()
+            withAnimation(.snappy(duration: 0.24)) {
+                showingBackgroundTasks = false
+            }
         }
     }
 
@@ -1211,7 +1215,7 @@ struct SessionPage: View {
                 let subline = [BackgroundTaskFormat.kindTitle(primary.kind), elapsed].filter { !$0.isEmpty }.joined(separator: " · ")
                 Button {
                     if model.wide != nil && showingBackgroundTasks {
-                        showingBackgroundTasks = false
+                        closeBackgroundTasks()
                     } else {
                         presentBackgroundTasks()
                     }
@@ -2219,7 +2223,7 @@ struct SessionPage: View {
         Task {
             do {
                 guard let res = try await model.api?.stopBackgroundTask(sessionID, taskID: taskID) else { return }
-                if var cur = projection {
+                if var cur = activeProjection {
                     var stoppedByID = Dictionary(uniqueKeysWithValues: res.stoppedTasks.map { ($0.taskID, $0) })
                     let stoppedItems = Set(res.stoppedTasks.map(\.itemID).filter { !$0.isEmpty })
                     for idx in cur.backgroundTasks.indices {
@@ -2238,6 +2242,8 @@ struct SessionPage: View {
                     }
                     if res.hasSession { cur.session = res.session }
                     projection = cur
+                    bgPanelState.tasks = backgroundTasks(of: cur)
+                    model.conversations.keep(sessionID, cur)
                 }
             } catch { model.report(error) }
         }
@@ -3027,24 +3033,37 @@ private enum BackgroundTaskFormat {
     }
 }
 
-/// Interactive background tasks panel used both as a sheet on slab iPhones and as a side column on wide screens.
-private struct BackgroundTasksPanel: View {
-    let tasks: [Hermesh_Session_V1_BackgroundTask]
-    @Binding var selectedTaskID: String?
-    let onClose: () -> Void
-    let onStop: (String) -> Void
+@Observable @MainActor
+private final class BackgroundTasksPanelState {
+    var tasks: [Hermesh_Session_V1_BackgroundTask] = []
+    var selectedTaskID: String?
+    var isVisible = false
+    var onClose: () -> Void = {}
+    var onStop: (String) -> Void = { _ in }
+}
 
-    @State private var path: [String] = []
+/// Interactive background tasks panel used both as a sheet on slab iPhones and as a side column on wide screens.
+/// Switches between the task list and detail view directly via `state.selectedTaskID` rather than nesting a second
+/// `NavigationStack` inside `WideSidePanelController` (which corrupts parent navigation / Duo vertical bars).
+private struct BackgroundTasksPanel: View {
+    @Bindable var state: BackgroundTasksPanelState
+    @Environment(\.accessibilityReduceMotion) private var still
+
     @State private var foldRunning = false
     @State private var foldCompleted = false
     @State private var confirmStopAll = false
 
     private var runningTasks: [Hermesh_Session_V1_BackgroundTask] {
-        tasks.filter { $0.status == .running }
+        state.tasks.filter { $0.status == .running }
     }
 
     private var recentTasks: [Hermesh_Session_V1_BackgroundTask] {
-        tasks.filter { $0.status != .running }
+        state.tasks.filter { $0.status != .running }
+    }
+
+    private var selectedTask: Hermesh_Session_V1_BackgroundTask? {
+        guard let id = state.selectedTaskID else { return nil }
+        return state.tasks.first { $0.taskID == id }
     }
 
     private static let cardFill = Color(UIColor {
@@ -3060,79 +3079,92 @@ private struct BackgroundTasksPanel: View {
     })
 
     var body: some View {
-        NavigationStack(path: $path) {
-            VStack(spacing: 0) {
-                headerBar
-                TimelineView(.periodic(from: .now, by: runningTasks.isEmpty ? 30 : 1)) { ctx in
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 10) {
-                            if !runningTasks.isEmpty {
-                                sectionHeader(
-                                    title: String(localized: "Running"),
-                                    count: runningTasks.count,
-                                    folded: foldRunning
-                                ) {
-                                    withAnimation(.snappy(duration: 0.22)) { foldRunning.toggle() }
-                                }
-                                if !foldRunning {
-                                    ForEach(runningTasks, id: \.taskID) { bt in
-                                        taskCard(bt, now: ctx.date)
-                                    }
-                                }
-                            }
-                            if !recentTasks.isEmpty {
-                                sectionHeader(
-                                    title: String(localized: "Completed"),
-                                    count: recentTasks.count,
-                                    folded: foldCompleted,
-                                    trailingNote: recentTasks.contains { $0.status == .failed } ? String(localized: "Failed") : nil
-                                ) {
-                                    withAnimation(.snappy(duration: 0.22)) { foldCompleted.toggle() }
-                                }
-                                .padding(.top, runningTasks.isEmpty ? 0 : 6)
-                                if !foldCompleted {
-                                    ForEach(recentTasks, id: \.taskID) { bt in
-                                        taskCard(bt, now: ctx.date)
-                                    }
-                                }
-                            }
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.top, 4)
-                        .padding(.bottom, 28)
-                    }
-                }
-            }
-            .background(Self.panelFill.ignoresSafeArea())
-            .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(for: String.self) { taskID in
+        ZStack {
+            listView
+                .allowsHitTesting(selectedTask == nil)
+                .accessibilityHidden(selectedTask != nil)
+                .zIndex(0)
+
+            if let bt = selectedTask {
                 BackgroundTaskDetailView(
-                    tasks: tasks,
-                    taskID: taskID,
+                    task: bt,
+                    isVisible: state.isVisible,
                     panelFill: Self.panelFill,
                     cardFill: Self.cardFill,
-                    onBack: { if !path.isEmpty { path.removeLast() } },
-                    onClose: onClose,
-                    onStop: onStop
+                    onBack: {
+                        if still {
+                            state.selectedTaskID = nil
+                        } else {
+                            withAnimation(.snappy(duration: 0.24)) { state.selectedTaskID = nil }
+                        }
+                    },
+                    onClose: state.onClose,
+                    onStop: state.onStop
                 )
-                .toolbar(.hidden, for: .navigationBar)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .id(bt.taskID)
+                .transition(still ? .opacity : .asymmetric(
+                    insertion: .move(edge: .trailing),
+                    removal: .move(edge: .trailing)
+                ))
+                .zIndex(1)
             }
         }
-        .onAppear {
-            syncSelectedTask()
-        }
-        .onChange(of: selectedTaskID) { _, _ in
-            syncSelectedTask()
-        }
+        .clipped()
+        .background(Self.panelFill.ignoresSafeArea())
         .onChange(of: runningTasks.count) { _, cnt in
             if cnt <= 1 { confirmStopAll = false }
         }
+        .onChange(of: state.isVisible) { _, visible in
+            if !visible { confirmStopAll = false }
+        }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("background-tasks-panel")
     }
 
-    private func syncSelectedTask() {
-        guard let id = selectedTaskID, tasks.contains(where: { $0.taskID == id }) else { return }
-        if path.last != id { path = [id] }
+    private var listView: some View {
+        VStack(spacing: 0) {
+            headerBar
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    if !runningTasks.isEmpty {
+                        sectionHeader(
+                            title: String(localized: "Running"),
+                            count: runningTasks.count,
+                            folded: foldRunning
+                        ) {
+                            withAnimation(.snappy(duration: 0.22)) { foldRunning.toggle() }
+                        }
+                        if !foldRunning {
+                            ForEach(runningTasks, id: \.taskID) { bt in
+                                taskCard(bt)
+                                    .id("running-\(bt.taskID)-\(bt.status.rawValue)")
+                            }
+                        }
+                    }
+                    if !recentTasks.isEmpty {
+                        sectionHeader(
+                            title: String(localized: "Completed"),
+                            count: recentTasks.count,
+                            folded: foldCompleted,
+                            trailingNote: recentTasks.contains { $0.status == .failed } ? String(localized: "Failed") : nil
+                        ) {
+                            withAnimation(.snappy(duration: 0.22)) { foldCompleted.toggle() }
+                        }
+                        .padding(.top, runningTasks.isEmpty ? 0 : 6)
+                        if !foldCompleted {
+                            ForEach(recentTasks, id: \.taskID) { bt in
+                                taskCard(bt)
+                                    .id("recent-\(bt.taskID)-\(bt.status.rawValue)")
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 4)
+                .padding(.bottom, 28)
+            }
+        }
     }
 
     private var headerBar: some View {
@@ -3145,7 +3177,7 @@ private struct BackgroundTasksPanel: View {
                 Button {
                     if confirmStopAll {
                         confirmStopAll = false
-                        onStop("")
+                        state.onStop("")
                     } else {
                         withAnimation(.snappy(duration: 0.18)) { confirmStopAll = true }
                     }
@@ -3159,20 +3191,23 @@ private struct BackgroundTasksPanel: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("thread-background-stop")
             }
-            Button(action: onClose) {
+            Button(action: state.onClose) {
                 Image(systemName: "xmark")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.secondary)
                     .frame(width: 32, height: 32)
                     .background(Palette.fill2, in: Circle())
+                    .frame(width: 40, height: 40)
+                    .contentShape(.circle)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(String(localized: "Close"))
             .accessibilityIdentifier("background-tasks-close")
         }
-        .padding(.horizontal, 18)
-        .padding(.top, 14)
-        .padding(.bottom, 8)
+        .padding(.leading, 18)
+        .padding(.trailing, 14)
+        .padding(.top, 10)
+        .padding(.bottom, 6)
     }
 
     private func sectionHeader(title: String, count: Int, folded: Bool, trailingNote: String? = nil, action: @escaping () -> Void) -> some View {
@@ -3202,61 +3237,71 @@ private struct BackgroundTasksPanel: View {
         .buttonStyle(.plain)
     }
 
-    private func taskCard(_ bt: Hermesh_Session_V1_BackgroundTask, now: Date) -> some View {
+    private func taskCard(_ bt: Hermesh_Session_V1_BackgroundTask) -> some View {
         let isRunning = bt.status == .running
         let title = BackgroundTaskFormat.label(of: bt)
         let peek = isRunning ? BackgroundTaskFormat.latestOutputLine(bt.outputTail) : ""
-        let status = BackgroundTaskFormat.statusLine(of: bt, now: now)
 
-        return HStack(alignment: .top, spacing: 11) {
-            Image(systemName: BackgroundTaskFormat.iconName(bt.kind))
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(isRunning ? .primary : .secondary)
-                .frame(width: 20, height: 20)
-                .padding(.top, 1)
-
-            VStack(alignment: .leading, spacing: 5) {
-                Text(verbatim: title)
-                    .font(.subheadline)
-                    .foregroundStyle(isRunning ? Color.primary.opacity(0.76) : Color.primary)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-
-                if !peek.isEmpty {
-                    Text(verbatim: peek)
-                        .font(.system(size: 11.5, design: .monospaced))
-                        .foregroundStyle(.tertiary)
-                        .lineLimit(1)
+        return HStack(alignment: .top, spacing: 6) {
+            Button {
+                confirmStopAll = false
+                if still {
+                    state.selectedTaskID = bt.taskID
+                } else {
+                    withAnimation(.snappy(duration: 0.24)) { state.selectedTaskID = bt.taskID }
                 }
+            } label: {
+                HStack(alignment: .top, spacing: 11) {
+                    Image(systemName: BackgroundTaskFormat.iconName(bt.kind))
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(isRunning ? .primary : .secondary)
+                        .frame(width: 20, height: 20)
+                        .padding(.top, 1)
 
-                HStack(spacing: 8) {
-                    Text(verbatim: BackgroundTaskFormat.kindTitle(bt.kind))
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.primary)
-                    if !status.text.isEmpty {
-                        Text(verbatim: status.text)
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(status.tint ?? .secondary)
-                            .lineLimit(1)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(verbatim: title)
+                            .font(.subheadline)
+                            .foregroundStyle(isRunning ? Color.primary.opacity(0.76) : Color.primary)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+
+                        if !peek.isEmpty {
+                            Text(verbatim: peek)
+                                .font(.system(size: 11.5, design: .monospaced))
+                                .foregroundStyle(.tertiary)
+                                .lineLimit(1)
+                        }
+
+                        HStack(spacing: 8) {
+                            Text(verbatim: BackgroundTaskFormat.kindTitle(bt.kind))
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(.primary)
+                            BackgroundTaskStatusText(task: bt, isVisible: state.isVisible, includeRunningPrefix: false)
+                        }
+                        .padding(.top, 1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    if !isRunning {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.tertiary)
+                            .frame(width: 20, height: 22)
+                            .padding(.top, 1)
                     }
                 }
-                .padding(.top, 1)
+                .contentShape(.rect)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("bg-task-\(bt.taskID)")
 
             if isRunning {
                 BackgroundStopRingButton {
                     confirmStopAll = false
-                    onStop(bt.taskID)
+                    state.onStop(bt.taskID)
                 }
                 .accessibilityLabel(String(localized: "Stop"))
                 .accessibilityIdentifier("bg-task-stop-\(bt.taskID)")
-            } else {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.tertiary)
-                    .frame(width: 20, height: 22)
-                    .padding(.top, 1)
             }
         }
         .padding(.horizontal, 15)
@@ -3269,14 +3314,43 @@ private struct BackgroundTasksPanel: View {
                         .strokeBorder(Palette.settledAnswerBorder, lineWidth: 0.5)
                 )
         )
-        .contentShape(.rect)
-        .onTapGesture {
-            confirmStopAll = false
-            selectedTaskID = bt.taskID
-            path.append(bt.taskID)
+    }
+}
+
+/// Live-updating status/duration label that scopes its 1-second `TimelineView` strictly to the text itself and only
+/// while a task is actively running and visible, avoiding full `ScrollView` re-renders.
+private struct BackgroundTaskStatusText: View {
+    let task: Hermesh_Session_V1_BackgroundTask
+    let isVisible: Bool
+    let includeRunningPrefix: Bool
+    var badgeColor: Color? = nil
+
+    var body: some View {
+        if task.status == .running && isVisible {
+            TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                rendered(now: ctx.date)
+            }
+        } else {
+            rendered(now: .now)
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("bg-task-\(bt.taskID)")
+    }
+
+    @ViewBuilder
+    private func rendered(now: Date) -> some View {
+        let status = BackgroundTaskFormat.statusLine(of: task, now: now)
+        if includeRunningPrefix {
+            let text = status.text.isEmpty
+                ? BackgroundTaskFormat.kindTitle(task.kind)
+                : (task.status == .running ? "\(String(localized: "Running")) · \(status.text)" : status.text)
+            Text(verbatim: text)
+                .font(.caption.weight(.semibold).monospacedDigit())
+                .foregroundStyle(badgeColor ?? .secondary)
+        } else if !status.text.isEmpty {
+            Text(verbatim: status.text)
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(status.tint ?? .secondary)
+                .lineLimit(1)
+        }
     }
 }
 
@@ -3301,7 +3375,7 @@ private struct BackgroundStopRingButton: View {
                     .fill(Color.primary)
                     .frame(width: 7.5, height: 7.5)
             }
-            .frame(width: 30, height: 30)
+            .frame(width: 36, height: 36)
             .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -3309,10 +3383,10 @@ private struct BackgroundStopRingButton: View {
     }
 }
 
-/// Pushed execution detail view for any running or finished background task.
+/// Execution detail view for any running or finished background task.
 private struct BackgroundTaskDetailView: View {
-    let tasks: [Hermesh_Session_V1_BackgroundTask]
-    let taskID: String
+    let task: Hermesh_Session_V1_BackgroundTask
+    let isVisible: Bool
     let panelFill: Color
     let cardFill: Color
     let onBack: () -> Void
@@ -3322,23 +3396,14 @@ private struct BackgroundTaskDetailView: View {
     @State private var commandFolded = false
     @State private var copied = false
 
-    private var task: Hermesh_Session_V1_BackgroundTask? {
-        tasks.first { $0.taskID == taskID }
-    }
-
     var body: some View {
         VStack(spacing: 0) {
             topBar
             Divider()
-            if let bt = task {
-                TimelineView(.periodic(from: .now, by: bt.status == .running ? 1 : 30)) { ctx in
-                    detailContent(bt, now: ctx.date)
-                }
-            } else {
-                Spacer()
-            }
+            detailContent(task)
         }
         .background(panelFill.ignoresSafeArea())
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("background-task-detail")
     }
 
@@ -3352,8 +3417,8 @@ private struct BackgroundTaskDetailView: View {
                         .font(.subheadline.weight(.medium))
                 }
                 .foregroundStyle(.primary)
-                .padding(.vertical, 6)
-                .padding(.trailing, 8)
+                .frame(minHeight: 38)
+                .padding(.trailing, 10)
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
@@ -3361,9 +3426,9 @@ private struct BackgroundTaskDetailView: View {
 
             Spacer(minLength: 4)
 
-            if let bt = task, bt.status == .running {
+            if task.status == .running {
                 Button {
-                    onStop(bt.taskID)
+                    onStop(task.taskID)
                 } label: {
                     Text("Stop")
                         .font(.footnote.weight(.medium))
@@ -3372,7 +3437,7 @@ private struct BackgroundTaskDetailView: View {
                         .background(Color.red.opacity(0.14), in: Capsule())
                 }
                 .buttonStyle(.plain)
-                .accessibilityIdentifier("bg-detail-stop-\(bt.taskID)")
+                .accessibilityIdentifier("bg-detail-stop-\(task.taskID)")
             }
 
             Button(action: onClose) {
@@ -3381,16 +3446,20 @@ private struct BackgroundTaskDetailView: View {
                     .foregroundStyle(.secondary)
                     .frame(width: 32, height: 32)
                     .background(Palette.fill2, in: Circle())
+                    .frame(width: 40, height: 40)
+                    .contentShape(.circle)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(String(localized: "Close"))
+            .accessibilityIdentifier("background-tasks-close")
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 12)
-        .padding(.bottom, 10)
+        .padding(.leading, 16)
+        .padding(.trailing, 12)
+        .padding(.top, 8)
+        .padding(.bottom, 6)
     }
 
-    private func detailContent(_ bt: Hermesh_Session_V1_BackgroundTask, now: Date) -> some View {
+    private func detailContent(_ bt: Hermesh_Session_V1_BackgroundTask) -> some View {
         let isRunning = bt.status == .running
         let title = BackgroundTaskFormat.label(of: bt)
         let brief = bt.kind == .subagent
@@ -3399,7 +3468,6 @@ private struct BackgroundTaskDetailView: View {
         let cleanOutput = BackgroundTaskFormat.stripANSI(bt.outputTail)
         let summaryTrimmed = bt.summary.trimmingCharacters(in: .whitespacesAndNewlines)
         let shownSummary = summaryTrimmed != "stopped by user" ? summaryTrimmed : ""
-        let status = BackgroundTaskFormat.statusLine(of: bt, now: now)
         let badgeColor: Color = switch bt.status {
         case .running: .accentColor
         case .completed: .green
@@ -3412,9 +3480,7 @@ private struct BackgroundTaskDetailView: View {
                 // 1. Hero status & title card
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 7) {
-                        Text(verbatim: status.text.isEmpty ? BackgroundTaskFormat.kindTitle(bt.kind) : (isRunning ? "\(String(localized: "Running")) · \(status.text)" : status.text))
-                            .font(.caption.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(badgeColor)
+                        BackgroundTaskStatusText(task: bt, isVisible: isVisible, includeRunningPrefix: true, badgeColor: badgeColor)
                             .padding(.horizontal, 9).padding(.vertical, 3.5)
                             .background(badgeColor.opacity(0.14), in: Capsule())
 
@@ -3450,8 +3516,11 @@ private struct BackgroundTaskDetailView: View {
                                         .foregroundStyle(.tertiary)
                                         .rotationEffect(.degrees(commandFolded ? -90 : 0))
                                 }
+                                .padding(.vertical, 4)
+                                .contentShape(.rect)
                             }
                             .buttonStyle(.plain)
+                            .accessibilityIdentifier("bg-detail-brief-toggle")
 
                             Spacer()
 
@@ -3473,6 +3542,7 @@ private struct BackgroundTaskDetailView: View {
                                 .background(Palette.fill2, in: Capsule())
                             }
                             .buttonStyle(.plain)
+                            .accessibilityIdentifier("bg-detail-brief-copy")
                         }
 
                         if !commandFolded {
@@ -3517,6 +3587,7 @@ private struct BackgroundTaskDetailView: View {
                                 }
                                 .padding(13)
                             }
+                            .scrollBounceBehavior(.basedOnSize)
                             .frame(maxHeight: 280)
                             .onAppear { proxy.scrollTo("bg-log-bottom", anchor: .bottom) }
                             .onChange(of: cleanOutput) { _, _ in

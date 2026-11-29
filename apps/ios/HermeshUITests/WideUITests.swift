@@ -225,6 +225,108 @@ final class WideUITests: XCTestCase {
         }
     }
 
+    /// Background Tasks sits inside the More (`…`) menu rather than cluttering the top/vertical toolbar,
+    /// and its detail view supports back navigation, close, brief interactions, stopping tasks, and
+    /// portrait <-> wide rotation without freezing or leaving stale state.
+    func testBackgroundTasksInMoreMenuAndWideDetailNavigation() throws {
+        XCUIDevice.shared.orientation = .portrait
+        app.launchArguments = [
+            "-HermeshTestTurns", "YES",
+            "-HermeshTestDuoTabs", "YES",
+            "-DemoPerfSuite",
+            "-AppleLanguages", "(en)",
+            "-AppleLocale", "en_US",
+        ]
+        app.launch()
+        tap("try-demo")
+        // Open Mega 80-Turn Architecture in portrait first (where the drawer has full vertical room),
+        // then test wide landscape (Duo unfolded) and portrait <-> wide rotation end to end.
+        tap("menu")
+        let megaRow = app.buttons["session-Mega 80-Turn Architecture"].firstMatch
+        XCTAssertTrue(megaRow.waitForExistence(timeout: 15), "mega session with background tasks")
+        megaRow.tap()
+        XCTAssertTrue(app.buttons["session-info"].waitForExistence(timeout: 15), "mega session opened")
+
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(2)
+        let drawer = element("drawer")
+        guard drawer.waitForExistence(timeout: 5) else { throw XCTSkip("no regular width on its side here") }
+        XCTAssertTrue(app.buttons["session-info"].waitForExistence(timeout: 10))
+
+        // 1. No standalone toolbar button; Background Tasks lives inside the More (`…`) menu.
+        XCTAssertFalse(app.buttons["thread-background-tasks"].exists,
+                       "background tasks button must live in the More menu rather than the toolbar")
+        tap("session-more")
+        let menuEntry = app.buttons["session-background-tasks"].firstMatch
+        XCTAssertTrue(menuEntry.waitForExistence(timeout: 5), "Background Tasks entry in More menu")
+        menuEntry.tap()
+
+        let panel = element("background-tasks-panel")
+        XCTAssertTrue(panel.waitForExistence(timeout: 5), "wide background tasks panel opens from More menu")
+
+        // 2. Open a sub-agent task detail, interact with brief/copy, and go back cleanly (no freeze).
+        let profilerRow = app.buttons["bg-task-bg-profiler"].firstMatch
+        XCTAssertTrue(profilerRow.waitForExistence(timeout: 5))
+        profilerRow.tap()
+
+        let detail = element("background-task-detail")
+        XCTAssertTrue(detail.waitForExistence(timeout: 5), "sub-agent detail opens")
+        let briefToggle = app.buttons["bg-detail-brief-toggle"].firstMatch
+        XCTAssertTrue(briefToggle.waitForExistence(timeout: 5) && briefToggle.isHittable)
+        briefToggle.tap()
+        briefToggle.tap()
+        tap("bg-detail-brief-copy")
+
+        let backBtn = app.buttons["background-detail-back"].firstMatch
+        XCTAssertTrue(backBtn.waitForExistence(timeout: 5) && backBtn.isHittable)
+        backBtn.tap()
+        XCTAssertTrue(detail.waitForNonExistence(timeout: 5), "Back returns from detail to list")
+        XCTAssertTrue(profilerRow.waitForExistence(timeout: 5), "list is responsive again after Back")
+
+        // 3. Open a completed task detail and close the panel directly from detail view.
+        let unitRow = app.buttons["bg-task-bg-unit-1"].firstMatch
+        XCTAssertTrue(unitRow.waitForExistence(timeout: 5))
+        unitRow.tap()
+        XCTAssertTrue(detail.waitForExistence(timeout: 5), "completed task detail opens")
+
+        let closeBtn = app.buttons["background-tasks-close"].firstMatch
+        XCTAssertTrue(closeBtn.waitForExistence(timeout: 5) && closeBtn.isHittable)
+        closeBtn.tap()
+        XCTAssertTrue(panel.waitForNonExistence(timeout: 5), "Close button dismisses panel directly from detail")
+
+        // 4. Reopening via the live bottom bar starts cleanly on the list (no stale detail), and stopping a task works.
+        tap("thread-background-bar")
+        XCTAssertTrue(panel.waitForExistence(timeout: 5), "reopened from live bottom bar")
+        XCTAssertFalse(detail.exists, "reopening starts on the task list, not a stale detail view")
+
+        let stopDev = app.buttons["bg-task-stop-bg-dev-server"].firstMatch
+        XCTAssertTrue(stopDev.waitForExistence(timeout: 5) && stopDev.isHittable)
+        stopDev.tap()
+        XCTAssertTrue(stopDev.waitForNonExistence(timeout: 5), "stopped running task leaves Running section")
+
+        // 5. Enter detail in wide mode, rotate to portrait, and verify Back + Close + More menu work in portrait too.
+        XCTAssertTrue(profilerRow.waitForExistence(timeout: 5))
+        profilerRow.tap()
+        XCTAssertTrue(detail.waitForExistence(timeout: 5))
+
+        XCUIDevice.shared.orientation = .portrait
+        sleep(2)
+        XCTAssertTrue(detail.waitForExistence(timeout: 5), "detail remains open across wide -> portrait rotation")
+        XCTAssertTrue(backBtn.waitForExistence(timeout: 5) && backBtn.isHittable)
+        backBtn.tap()
+        XCTAssertTrue(detail.waitForNonExistence(timeout: 5), "Back works in portrait sheet")
+        XCTAssertTrue(closeBtn.waitForExistence(timeout: 5) && closeBtn.isHittable)
+        closeBtn.tap()
+        XCTAssertTrue(panel.waitForNonExistence(timeout: 5), "Close dismisses portrait sheet")
+
+        XCTAssertFalse(app.buttons["thread-background-tasks"].exists,
+                       "no standalone toolbar button in portrait either")
+        tap("session-more")
+        XCTAssertTrue(menuEntry.waitForExistence(timeout: 5), "Background Tasks remains accessible in portrait More menu")
+        menuEntry.tap()
+        XCTAssertTrue(panel.waitForExistence(timeout: 5), "portrait sheet opens from More menu")
+    }
+
     /// A session row the list shows whole (it scrolls under the menu's top band, and keeps where it was left).
     private func visibleRow(_ rows: XCUIElementQuery) -> XCUIElement {
         let band = element("search").frame.maxY + 16

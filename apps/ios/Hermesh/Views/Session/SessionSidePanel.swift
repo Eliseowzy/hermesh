@@ -696,6 +696,7 @@ struct WideSidePanelHost<FilesContent: View, BackgroundContent: View>: UIViewCon
     let isMax: Bool
     let reduceMotion: Bool
     let filesKey: ObjectIdentifier
+    let bgKey: ObjectIdentifier
     let sideBars: Bool
     let makeFiles: () -> FilesContent
     let makeBackground: () -> BackgroundContent
@@ -714,6 +715,7 @@ struct WideSidePanelHost<FilesContent: View, BackgroundContent: View>: UIViewCon
             isMax: isMax,
             reduceMotion: reduceMotion,
             filesKey: filesKey,
+            bgKey: bgKey,
             sideBars: sideBars,
             makeFiles: makeFiles,
             makeBackground: makeBackground,
@@ -737,6 +739,7 @@ final class WideSidePanelController<FilesContent: View, BackgroundContent: View>
     private var filesHost: UIHostingController<FilesContent>?
     private var bgHost: UIHostingController<BackgroundContent>?
     private var filesKey: ObjectIdentifier?
+    private var bgKey: ObjectIdentifier?
     private var sideBars = false
 
     private var currentKind: WideTrailingPanelKind = .none
@@ -832,9 +835,12 @@ final class WideSidePanelController<FilesContent: View, BackgroundContent: View>
         divider.frame = CGRect(x: 0, y: 0, width: hairline, height: h)
         let fullBleed = shownKind == .files && isMax
         divider.isHidden = fullBleed
-        grip.frame = CGRect(x: 0, y: 0, width: 18, height: h)
+        // Keep the edge-swipe strip below the top header bar so leading header buttons (like `< Background Tasks`) stay fully tappable.
+        let gripTop: CGFloat = 56
+        let gripHeight = max(0, h - gripTop)
+        grip.frame = CGRect(x: 0, y: gripTop, width: 18, height: gripHeight)
         grip.isHidden = fullBleed || currentKind == .none
-        pill.frame = CGRect(x: (18 - 3.5) / 2, y: (h - 36) / 2, width: 3.5, height: 36)
+        pill.frame = CGRect(x: (18 - 3.5) / 2, y: max(0, (gripHeight - 36) / 2), width: 3.5, height: 36)
         card.bringSubviewToFront(divider)
         card.bringSubviewToFront(grip)
     }
@@ -870,6 +876,7 @@ final class WideSidePanelController<FilesContent: View, BackgroundContent: View>
         isMax: Bool,
         reduceMotion: Bool,
         filesKey: ObjectIdentifier,
+        bgKey: ObjectIdentifier,
         sideBars: Bool,
         makeFiles: () -> FilesContent,
         makeBackground: () -> BackgroundContent,
@@ -903,7 +910,10 @@ final class WideSidePanelController<FilesContent: View, BackgroundContent: View>
             }
         case .background:
             if let host = bgHost {
-                host.rootView = makeBackground()
+                if self.bgKey != bgKey {
+                    host.rootView = makeBackground()
+                    self.bgKey = bgKey
+                }
             } else {
                 let host = UIHostingController(rootView: makeBackground())
                 host.sizingOptions = []
@@ -912,6 +922,7 @@ final class WideSidePanelController<FilesContent: View, BackgroundContent: View>
                 clip.addSubview(host.view)
                 host.didMove(toParent: self)
                 bgHost = host
+                self.bgKey = bgKey
             }
         case .none:
             break

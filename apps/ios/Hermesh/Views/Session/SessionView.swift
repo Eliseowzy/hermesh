@@ -624,14 +624,13 @@ struct SessionBar: View {
     var sync = false
     @Binding var renaming: Bool
     @Binding var deleting: Bool
-    /// A thread's background tasks, when it has any: a button beside ⋯ while one runs, and always an entry in ⋯.
+    /// A thread's background tasks, when it has any: always an entry in ⋯.
     var backgroundTasks: BackgroundTasks?
     /// A session being started, before its machine has answered: its title and where it runs, in the same capsule.
     var starting: Starting?
 
     struct BackgroundTasks {
         let runningCount: Int
-        var isOpen = false
         let open: () -> Void
         var running: Bool { runningCount > 0 }
     }
@@ -645,11 +644,9 @@ struct SessionBar: View {
     static let titleWidth: CGFloat = 220
 
     var body: some View {
-        let running = backgroundTasks.flatMap { $0.running ? $0 : nil }
         let wide = model.wide != nil && session != nil
-        let shownBg = backgroundTasks.flatMap { ($0.running || (wide && $0.isOpen) || wide) ? $0 : nil }
         // As wide on the left as on the right, so the title is in the middle.
-        let buttons = 1 + (shownBg == nil ? 0 : 1) + (wide ? 1 : 0)
+        let buttons = 1 + (wide ? 1 : 0)
         let side: CGFloat = sideBars ? 0 : CGFloat(buttons) * 44 + CGFloat(buttons - 1) * 8
         HStack(spacing: 8) {
             HStack(spacing: 8) {
@@ -669,25 +666,6 @@ struct SessionBar: View {
             Spacer(minLength: 0)
             HStack(spacing: 8) {
                 if let session, !sideBars {
-                    if let shownBg {
-                        Button(action: shownBg.open) {
-                            BarIcon(systemImage: "terminal")
-                                .overlay(alignment: .topTrailing) {
-                                    if shownBg.runningCount > 0 {
-                                        Text(verbatim: "\(shownBg.runningCount)")
-                                            .font(.system(size: 10, weight: .bold).monospacedDigit())
-                                            .foregroundStyle(.white)
-                                            .padding(.horizontal, 4.5)
-                                            .frame(minWidth: 16, minHeight: 16)
-                                            .background(Color.accentColor, in: Capsule())
-                                            .offset(x: 3, y: -3)
-                                    }
-                                }
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Background Tasks")
-                        .accessibilityIdentifier("thread-background-tasks")
-                    }
                     if wide { SidePanelButton(sessionID: session.sessionID) }
                     Menu {
                         SessionMore(session: session, renaming: $renaming, deleting: $deleting, backgroundTasks: backgroundTasks)
@@ -820,7 +798,19 @@ private struct SessionMore: View {
         }
         .accessibilityIdentifier("session-files")
         if let tasks = backgroundTasks {
-            Button("Background Tasks", systemImage: "terminal", action: tasks.open)
+            Button(action: tasks.open) {
+                if tasks.running {
+                    Label {
+                        Text("Background Tasks")
+                        Text("\(tasks.runningCount) running")
+                    } icon: {
+                        Image(systemName: "square.stack.3d.up")
+                    }
+                } else {
+                    Label("Background Tasks", systemImage: "square.stack.3d.up")
+                }
+            }
+            .accessibilityIdentifier("session-background-tasks")
         }
         SessionActions(session: session, renaming: $renaming, deleting: $deleting)
     }
@@ -844,12 +834,6 @@ private struct SessionSideItems: ToolbarContent {
                 SessionDuoWideItems(session: session, files: model.sessionFiles.model(session.sessionID, api: model.api),
                                     renaming: $renaming, deleting: $deleting, backgroundTasks: backgroundTasks)
             } else {
-                if let tasks = backgroundTasks, tasks.running {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Background Tasks", systemImage: "terminal", action: tasks.open)
-                            .accessibilityIdentifier("thread-background-tasks")
-                    }
-                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         SessionMore(session: session, renaming: $renaming, deleting: $deleting, backgroundTasks: backgroundTasks)
@@ -922,17 +906,6 @@ private struct SessionDuoWideItems: ToolbarContent {
             .axisBehavior(.verticalPreferred)
         }
         ToolbarSpacer(.fixed, placement: .topBarTrailing)
-        if let tasks = backgroundTasks {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button(action: tasks.open) {
-                    Image(systemName: tasks.isOpen ? "terminal.fill" : "terminal")
-                }
-                .tint(tasks.isOpen || tasks.running ? Color.accentColor : nil)
-                .accessibilityLabel("Background Tasks")
-                .accessibilityIdentifier("thread-background-tasks")
-            }
-            .axisBehavior(.verticalPreferred)
-        }
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
                 if files.panelOpen, let tab = activeTab {

@@ -37,7 +37,7 @@ struct AddedProject: Equatable {
 /// Pages pushed onto the main or account navigation stack.
 enum Route: Hashable {
     case machines, grants
-    case tasks // every session by day, from the overview's See All
+    case sessions // full Sessions Hub pushed from the overview's See All
     case session(String)
     case grant(String) // grant id
     case machine(String) // machine id: its environment page (docs/settings-environments.md §5.9)

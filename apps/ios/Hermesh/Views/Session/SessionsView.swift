@@ -117,7 +117,7 @@ struct MenuSessionRow: View {
     var body: some View {
         let running = isRowRunning
         let visibleInDrawer = !menuCoversPage && (model.drawerOpen || model.menuInView)
-        let visibleInHub = !menuCoversPage && model.root == .sessions && model.path.isEmpty
+        let visibleInHub = !menuCoversPage && ((model.root == .sessions && model.path.isEmpty) || model.path.last == .sessions)
         let paused = phase != .active || !(visibleInDrawer || visibleInHub)
         let logoSize: CGFloat = isChild ? 19 : 22
         HStack(alignment: .top, spacing: isChild ? 10 : 12) {

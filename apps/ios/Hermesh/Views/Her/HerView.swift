@@ -668,10 +668,6 @@ struct HerConversationPage: View {
             .accessibilityIdentifier("session-remote-desktop")
             Divider()
         }
-        Button("Copy Session ID", systemImage: "doc.on.doc") {
-            UIPasteboard.general.string = session.sessionID
-            model.show(String(localized: "Copied the session ID"))
-        }
         SessionActions(session: session, renaming: $renaming, deleting: $deleting)
         Divider()
         Button("Her’s Settings", systemImage: "gearshape") {

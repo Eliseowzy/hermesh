@@ -185,9 +185,6 @@ function MoreMenu({ task }: { task?: Session }) {
               >
                 {t(archived ? "common:sessionMenu.unarchive" : "common:sessionMenu.archive")}
               </Item>
-              <Item onClick={() => (menu.close(), void navigator.clipboard.writeText(task.sessionId))}>
-                {t("common:sessionMenu.copyId")}
-              </Item>
               <Item danger onClick={() => (menu.close(), confirmDelete(st, task))}>
                 {t("common:sessionMenu.delete")}
               </Item>

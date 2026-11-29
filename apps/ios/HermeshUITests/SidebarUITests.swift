@@ -155,11 +155,21 @@ final class SidebarUITests: XCTestCase {
             XCTAssertFalse(app.buttons[forbiddenWhenClosed].exists, "\(forbiddenWhenClosed) must not appear while sidebar is closed on Her")
         }
 
-        // Overview tab opens Overview without any + button on Duo closed; Conversations bubble opens New Session.
+        // Overview tab opens Overview without any + button on Duo closed; tapping See All switches straight to the
+        // Sessions </> tab (full SessionsHubView) instead of pushing a stale list.
         tabBar.buttons["overview-place"].tap()
         XCTAssertTrue(app.navigationBars["Overview"].waitForExistence(timeout: 10))
         XCTAssertTrue(tabBar.buttons["overview-place"].isSelected)
         XCTAssertFalse(app.buttons["new"].exists, "no + button on Overview when Duo sidebar is closed")
+        let seeAll = app.buttons["see-all"]
+        for _ in 0 ..< 5 where !seeAll.isHittable { app.swipeUp() }
+        XCTAssertTrue(seeAll.waitForExistence(timeout: 5) && seeAll.isHittable, "See All under Recently Finished on Overview")
+        seeAll.tap()
+        let hubFromOverview = app.descendants(matching: .any)["sessions-hub"].firstMatch
+        XCTAssertTrue(hubFromOverview.waitForExistence(timeout: 10), "See All on Duo closed opens SessionsHubView")
+        XCTAssertTrue(tabBar.buttons["sessions-place"].isSelected, "See All switches vertical tab bar to Sessions </>")
+        XCTAssertFalse(tabBar.buttons["overview-place"].isSelected)
+        XCTAssertEqual(app.staticTexts["sessions-hub-title"].label, "Tasks", "unified Tasks title on SessionsHubView")
 
         tabBar.buttons["conversations-place"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["new-session-title"].firstMatch.waitForExistence(timeout: 10),

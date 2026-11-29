@@ -821,11 +821,6 @@ private struct SessionMore: View {
         if let tasks = backgroundTasks {
             Button("Background Tasks", systemImage: "terminal", action: tasks.open)
         }
-
-        Button("Copy Session ID", systemImage: "doc.on.doc") {
-            UIPasteboard.general.string = session.sessionID
-            model.show(String(localized: "Copied the session ID"))
-        }
         SessionActions(session: session, renaming: $renaming, deleting: $deleting)
     }
 }

@@ -345,9 +345,8 @@ final class DemoUITests: XCTestCase {
         enterWorkDemo(); reach("session-Add a welcome page"); tap("session-Add a welcome page")
         tap("session-more")
         XCTAssertFalse(app.buttons["Regenerate Title"].exists)
-        tap("Copy Task ID")
-        XCTAssertTrue(contains("Copied the task ID").waitForExistence(timeout: 5))
-        tap("session-more"); tap("Pin")
+        XCTAssertFalse(app.buttons["Copy Task ID"].exists)
+        tap("Pin")
         place("All Sessions")
         XCTAssertTrue(app.buttons["group-Pinned"].waitForExistence(timeout: 5))
         tap("session-Add a welcome page")
@@ -561,10 +560,19 @@ final class DemoUITests: XCTestCase {
         XCTAssertTrue(wait { !front.exists || (Int(front.label.split(separator: " ").last ?? "") ?? 0) == before - 1 }, "the answered card left the deck")
         checkpoint("overview-answered")
 
-        // Every session, one tap from what finished.
+        // Every session, one tap from what finished: pushes the full Sessions Hub (Tasks) instead of the old list.
         reach("see-all"); tap("see-all")
-        XCTAssertTrue(any["tasks"].firstMatch.waitForExistence(timeout: 5), "every session")
+        let hub = any["sessions-hub"].firstMatch
+        XCTAssertTrue(hub.waitForExistence(timeout: 5), "full sessions hub pushed from overview See All")
+        XCTAssertFalse(any["tasks"].firstMatch.exists, "old TasksView is removed")
+        XCTAssertTrue(app.navigationBars["Tasks"].exists, "pushed hub uses unified Tasks title")
+        XCTAssertTrue(app.buttons["hub-env-all"].exists, "environment filter strip shown")
+        XCTAssertTrue(app.buttons["search"].exists && app.buttons["view-options"].exists, "search and view options shown")
         checkpoint("overview-tasks")
+        tap("session-Add a welcome page")
+        XCTAssertTrue(app.buttons["session-info"].waitForExistence(timeout: 10), "opens session from pushed hub")
+        back()
+        XCTAssertTrue(hub.waitForExistence(timeout: 5), "back from session returns to pushed hub")
         back()
 
         // The numbers are the overview's other views, picked at its top; the menu has no place of its own for them.
@@ -799,13 +807,10 @@ final class DemoUITests: XCTestCase {
         XCTAssertTrue((output.value as? String ?? output.label).contains("Updated the sample welcome page."))
         tap("session-more")
         XCTAssertFalse(app.buttons["Regenerate Title"].exists)
-        tap("Copy Task ID")
+        XCTAssertFalse(app.buttons["Copy Task ID"].exists)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.2)).tap()
         place("Overview"); tap("run-demo-task")
-        let answer = app.textFields["answer-text"]
-        answer.press(forDuration: 1.2)
-        tap("Paste")
-        XCTAssertEqual(answer.value as? String, "demo-finished-session")
-        tap("answer")
+        answerWithText("demo-finished-session")
         let reply = contains("The sample page now says “demo-finished-session”")
         XCTAssertTrue(reply.waitForExistence(timeout: 15))
         reply.press(forDuration: 1.2)
@@ -815,6 +820,9 @@ final class DemoUITests: XCTestCase {
         XCTAssertTrue(copy.waitForNonExistence(timeout: 5))
         place("Overview"); tap("run-demo-task")
         let pasted = app.textFields["answer-text"]
+        XCTAssertTrue(pasted.waitForExistence(timeout: 10))
+        pasted.tap()
+        _ = app.keyboards.firstMatch.waitForExistence(timeout: 5)
         pasted.press(forDuration: 1.2); tap("Paste")
         XCTAssertTrue((pasted.value as? String ?? "").contains("The sample page now says “demo-finished-session”"))
         tap("exit-demo")

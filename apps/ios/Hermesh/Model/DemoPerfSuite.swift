@@ -127,7 +127,7 @@ extension DemoService {
             }
         }
 
-        // 5. Seed 220 historical + failed + archived sessions (total ~260 sessions) for Sidebar, TasksView & SearchSheet stress.
+        // 5. Seed 220 historical + failed + archived sessions (total ~260 sessions) for Sidebar, SessionsHubView & SearchSheet stress.
         let topics = [
             "Fix iPhone Duo side panel spring animation",
             "Add incremental SQLite WAL snapshot compaction",

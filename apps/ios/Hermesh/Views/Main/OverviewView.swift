@@ -202,7 +202,13 @@ struct OverviewView: View {
                         Button { model.openSession(s.sessionID) } label: { SessionRow(session: s) }.buttonStyle(.plain)
                     }
                     Divider()
-                    Button { model.path.append(.tasks) } label: {
+                    Button {
+                        if sideBars && !model.menuBeside {
+                            model.open(.sessions)
+                        } else {
+                            model.path.append(.sessions)
+                        }
+                    } label: {
                         HStack {
                             Text("See All").foregroundStyle(.tint)
                             Spacer()
@@ -381,44 +387,4 @@ extension Color {
 
 extension UIColor {
     static let live = UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.655, green: 0.694, blue: 0.78, alpha: 1) : UIColor(red: 0.373, green: 0.42, blue: 0.522, alpha: 1) }
-}
-
-/// Every session, the newest day first: where See All under Recently
-/// Finished leads. A second view of the menu's list, not a second store:
-/// older ones load as its end comes into view.
-struct TasksView: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        let sections = sessionSections(model.sessions, view: SessionListLayout(group: .date), archived: false, now: model.now, pinnedOrder: model.pinnedOrder, activeOrder: model.activeOrder)
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 8) {
-                ForEach(sections) { section in
-                    OverviewHeading(title: Text(verbatim: SessionBucket(rawValue: section.key)?.title ?? section.key)).padding(.top, 14)
-                    OverviewCard {
-                        ForEach(Array(section.sessions.enumerated()), id: \.element.sessionID) { i, s in
-                            if i > 0 { Divider().padding(.leading, 16) }
-                            Button { model.openSession(s.sessionID) } label: { SessionRow(session: s, doing: true) }.buttonStyle(.plain)
-                        }
-                    }
-                }
-                Group {
-                    if !model.hasWorld {
-                        InlineLoader(text: "Reading your sessions…")
-                    } else if !model.noOlder {
-                        InlineLoader(text: "Loading earlier sessions…").task(id: model.olderKey) { await model.loadOlder() }
-                    } else if sections.isEmpty {
-                        Text("No sessions yet").foregroundStyle(.secondary)
-                    }
-                }
-                .font(.subheadline).frame(maxWidth: .infinity).padding(.top, 16)
-            }
-            .padding(.horizontal, 16).padding(.bottom, 40)
-        }
-        .background(Color(.systemGroupedBackground))
-        .navigationTitle("Sessions")
-        .navigationBarTitleDisplayMode(.inline)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("tasks")
-    }
 }

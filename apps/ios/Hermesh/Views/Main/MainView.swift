@@ -95,7 +95,7 @@ struct SessionOrHerPage: View {
 @ViewBuilder func routePage(_ route: Route) -> some View {
     switch route {
     case .machines: EnvironmentsView(isRoot: false)
-    case .tasks: TasksView()
+    case .sessions: SessionsHubView(isRoot: false)
     case .grants: GrantsView(isRoot: false)
     case .session(let id): SessionOrHerPage(sessionID: id).id(id)
     case .grant(let id): GrantView(id: id).syncSubtitle()
@@ -187,7 +187,7 @@ private struct SideMenu: UIViewControllerRepresentable {
         let herLabel = off ? String(localized: "Her, not on") : unread > 0 ? String(localized: "Her, \(unread) unread") : String(localized: "Her")
         let team = teamState(model.sessions, requests: model.pairings.count)
         let waits = team.waiting.count + team.requests
-        let sessionsLabel = [String(localized: "notificationSettings.sessions"),
+        let sessionsLabel = [String(localized: "Sessions"),
                              team.waiting.isEmpty ? "" : String(localized: "\(team.waiting.count) need you"),
                              team.running.isEmpty ? "" : String(localized: "\(team.running.count) working")].filter { !$0.isEmpty }.joined(separator: ", ")
         let overviewLabel = [String(localized: "Overview"), waits > 0 ? String(localized: "\(waits) need you") : "",
@@ -229,7 +229,7 @@ final class DuoTabController: UITabBarController, UITabBarControllerDelegate {
         let overviewSlot = self.overviewSlot
         conversationsTab = UITab(title: String(localized: "Conversations"), image: conversationsTabUIImage, identifier: "conversations") { _ in conversationsSlot }
         conversationsTab.accessibilityIdentifier = "conversations-place"
-        sessionsTab = UITab(title: String(localized: "notificationSettings.sessions"), image: sessionsHubTabUIImage, identifier: "sessions") { _ in sessionsSlot }
+        sessionsTab = UITab(title: String(localized: "Sessions"), image: sessionsHubTabUIImage, identifier: "sessions") { _ in sessionsSlot }
         sessionsTab.accessibilityIdentifier = "sessions-place"
         herTab = UITab(title: String(localized: "Her"), image: herCatUIImage, identifier: "her") { _ in herSlot }
         herTab.accessibilityIdentifier = "her-place"

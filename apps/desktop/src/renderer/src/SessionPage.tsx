@@ -1282,14 +1282,6 @@ export function SessionPage() {
                 title: waits ? t("sessionMenu.stillRunning", { ns: "common" }) : undefined,
                 run: () => archive(st, currentSession),
               },
-          {
-            id: "copyId",
-            label: t("sessionMenu.copyId", { ns: "common" }),
-            run: () => {
-              void navigator.clipboard.writeText(currentSession.sessionId);
-              st.show(ts("actions.copiedId"));
-            },
-          },
           null,
           {
             id: "delete",

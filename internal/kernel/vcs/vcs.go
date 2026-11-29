@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -288,17 +289,37 @@ func (m *Manager) FetchRef(ctx context.Context, repo, baseRef string) (local, re
 }
 
 // RemoveWorktree detaches and deletes a session's isolated worktree while leaving its branch intact.
+// Directory removal runs outside repoLocks so deleting a large worktree never stalls
+// concurrent git operations on the repository; repoLocks is only held for worktree prune.
 func (m *Manager) RemoveWorktree(ctx context.Context, repoPath, worktreePath string) error {
 	if worktreePath == "" {
 		return nil
 	}
+	rmErr := removeAllForce(worktreePath)
 	if repoPath != "" {
 		unlock := m.lockRepo(repoPath)
 		defer unlock()
-		_, _ = runGit(ctx, repoPath, nil, "worktree", "remove", "--force", worktreePath)
 		_, _ = runGit(ctx, repoPath, nil, "worktree", "prune")
 	}
-	return os.RemoveAll(worktreePath)
+	return rmErr
+}
+
+func removeAllForce(path string) error {
+	if err := os.RemoveAll(path); err == nil {
+		return nil
+	}
+	_ = filepath.WalkDir(path, func(p string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil || d.Type()&fs.ModeSymlink != 0 {
+			return nil
+		}
+		if d.IsDir() {
+			_ = os.Chmod(p, 0o700)
+		} else {
+			_ = os.Chmod(p, 0o600)
+		}
+		return nil
+	})
+	return os.RemoveAll(path)
 }
 
 // SnapshotWorkingTree computes the git tree OID of workdir's current files (tracked + untracked,
@@ -514,6 +535,10 @@ func sanitizeRefSegment(s string) string {
 }
 
 func runGit(ctx context.Context, dir string, extraEnv []string, args ...string) (string, error) {
+	return runGitWithStdin(ctx, dir, extraEnv, "", args...)
+}
+
+func runGitWithStdin(ctx context.Context, dir string, extraEnv []string, stdin string, args ...string) (string, error) {
 	cctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 	fullArgs := append([]string{
@@ -526,6 +551,9 @@ func runGit(ctx context.Context, dir string, extraEnv []string, args ...string) 
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0")
 	cmd.Env = append(cmd.Env, extraEnv...)
+	if stdin != "" {
+		cmd.Stdin = strings.NewReader(stdin)
+	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

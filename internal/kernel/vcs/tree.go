@@ -161,16 +161,14 @@ func isOID(s string) bool {
 // RemoveCheckpoints drops a session's checkpoint refs (refs/hermesh/checkpoints/<session>/*)
 // from the repository at dir: its turns' files go with the session (docs/session-files.md §6.2).
 func (m *Manager) RemoveCheckpoints(ctx context.Context, dir, sessionID string) error {
-	out, err := runGit(ctx, dir, nil, "for-each-ref", "--format=%(refname)", "refs/hermesh/checkpoints/"+sanitizeRefSegment(sessionID)+"/")
+	out, err := runGit(ctx, dir, nil, "for-each-ref", "--format=delete %(refname)", "refs/hermesh/checkpoints/"+sanitizeRefSegment(sessionID)+"/")
 	if err != nil {
 		return err
 	}
-	for ref := range strings.SplitSeq(strings.TrimSpace(out), "\n") {
-		if ref != "" {
-			if _, err := runGit(ctx, dir, nil, "update-ref", "-d", ref); err != nil {
-				return err
-			}
-		}
+	cmds := strings.TrimSpace(out)
+	if cmds == "" {
+		return nil
 	}
-	return nil
+	_, err = runGitWithStdin(ctx, dir, nil, cmds+"\n", "update-ref", "--stdin")
+	return err
 }

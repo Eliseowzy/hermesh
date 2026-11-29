@@ -178,3 +178,67 @@ func TestShadowCheckpointDiffAndExactFileRestore(t *testing.T) {
 		t.Fatalf("src/feature.go must be removed at cp0")
 	}
 }
+
+func TestRemoveWorktreeReadOnlyAndBatchRemoveCheckpoints(t *testing.T) {
+	ctx := context.Background()
+	repo := initTestRepo(t)
+	mgr := NewManager(filepath.Join(t.TempDir(), "worktrees"))
+
+	wtPath, _, err := mgr.PrepareWorktree(ctx, repo, "th_ro", "main", "")
+	if err != nil {
+		t.Fatalf("PrepareWorktree: %v", err)
+	}
+	roDir := filepath.Join(wtPath, "ro_cache")
+	if err := os.MkdirAll(roDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	roFile := filepath.Join(roDir, "mod.go")
+	if err := os.WriteFile(roFile, []byte("package mod\n"), 0o444); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(roDir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := mgr.RemoveWorktree(ctx, repo, wtPath); err != nil {
+		t.Fatalf("RemoveWorktree with read-only cache dir: %v", err)
+	}
+	if _, err := os.Stat(wtPath); !os.IsNotExist(err) {
+		t.Fatalf("expected worktree %s removed, stat err=%v", wtPath, err)
+	}
+	wtList, err := runGit(ctx, repo, nil, "worktree", "list", "--porcelain")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(wtList, wtPath) {
+		t.Fatalf("expected pruned worktree list without %s, got:\n%s", wtPath, wtList)
+	}
+
+	// Capture multiple checkpoints for two sessions and verify batch RemoveCheckpoints
+	// removes all refs of the target session while leaving the other session intact.
+	for i := uint32(1); i <= 5; i++ {
+		if _, err := mgr.CaptureCheckpoint(ctx, repo, "cp_a", "sess_a", "run_a", i, ""); err != nil {
+			t.Fatalf("CaptureCheckpoint sess_a #%d: %v", i, err)
+		}
+	}
+	if _, err := mgr.CaptureCheckpoint(ctx, repo, "cp_b", "sess_b", "run_b", 1, ""); err != nil {
+		t.Fatalf("CaptureCheckpoint sess_b: %v", err)
+	}
+	if err := mgr.RemoveCheckpoints(ctx, repo, "sess_a"); err != nil {
+		t.Fatalf("RemoveCheckpoints(sess_a): %v", err)
+	}
+	outA, err := runGit(ctx, repo, nil, "for-each-ref", "refs/hermesh/checkpoints/sess_a/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(outA) != "" {
+		t.Fatalf("expected sess_a checkpoint refs removed, got:\n%s", outA)
+	}
+	outB, err := runGit(ctx, repo, nil, "for-each-ref", "refs/hermesh/checkpoints/sess_b/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(outB) == "" {
+		t.Fatalf("expected sess_b checkpoint ref preserved")
+	}
+}

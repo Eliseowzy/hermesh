@@ -1507,3 +1507,163 @@ func TestListProvidersProbesConcurrentlyPreservingOrder(t *testing.T) {
 		t.Fatalf("ListProviders took %v, expected concurrent execution well under serial 600ms", elapsed)
 	}
 }
+
+type slowDeleteDriver struct {
+	runtime.Driver
+	delay     time.Duration
+	deletedCh chan string
+}
+
+func (d *slowDeleteDriver) Delete(ctx context.Context, ref string) error {
+	select {
+	case <-time.After(d.delay):
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	d.deletedCh <- ref
+	return nil
+}
+
+func TestDeleteSessionDecouplesSlowCleanupAndDoesNotTimeout(t *testing.T) {
+	ctx := context.Background()
+	owner := OwnerPrincipal("dev_owner", "Owner")
+	deletedCh := make(chan string, 2)
+	drv := &slowDeleteDriver{
+		Driver:    scripted.NewDriver(),
+		delay:     500 * time.Millisecond,
+		deletedCh: deletedCh,
+	}
+	dataDir := t.TempDir()
+	eng, err := Open(Config{
+		DataDir:         dataDir,
+		MachineID:       "m_test",
+		Drivers:         map[string]runtime.Driver{"scripted": drv},
+		IncludeScripted: false,
+		IdleTTL:         time.Minute,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer eng.Close()
+
+	repo := initGitProject(t)
+	if err := eng.SyncWorkspace("proj", repo, "main", identityv1.Workspace_WORKSPACE_WORKTREE, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := eng.UpsertProviderInstance(ctx, owner, &sessionv1.ProviderInstanceConfig{
+		InstanceId:  "inst_slow",
+		Driver:      "scripted",
+		DisplayName: "Slow",
+		Enabled:     true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	sid := "s_test_slow_delete"
+	wtPath, branch, err := eng.VCS().PrepareWorktree(ctx, repo, sid, "main", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cp, err := eng.VCS().CaptureCheckpoint(ctx, wtPath, "cp_1", sid, "r_1", 1, "")
+	if err != nil || cp == nil {
+		t.Fatalf("CaptureCheckpoint: %v %+v", err, cp)
+	}
+	blobRef, err := eng.Store().PutBlob("big.txt", "text/plain", []byte("orphan payload"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessDir := filepath.Join(dataDir, "sessions", sid)
+	if err := os.MkdirAll(sessDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sessDir, "tmp.txt"), []byte("scratch"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := eng.Store().Mutate(func(tx *store.Tx) error {
+		if err := tx.PutSession(&sessionv1.Session{
+			SessionId: sid,
+			ProjectId: "proj",
+			CreatedBy: "dev_owner",
+			Status:    sessionv1.SessionStatus_SESSION_STATUS_IDLE,
+			ModelSelection: &sessionv1.ModelSelection{
+				InstanceId: "inst_slow",
+			},
+			WorkspaceStrategy: &sessionv1.WorkspaceStrategy{
+				Mode:         identityv1.Workspace_WORKSPACE_WORKTREE,
+				WorktreePath: wtPath,
+				Branch:       branch,
+			},
+		}); err != nil {
+			return err
+		}
+		if err := tx.PutProviderSession(&sessionv1.ProviderSession{
+			ProviderSessionId: "ps_1",
+			SessionId:         sid,
+			InstanceId:        "inst_slow",
+			NativeSessionId:   "native_ref_1",
+		}); err != nil {
+			return err
+		}
+		if err := tx.PutCheckpoint(cp); err != nil {
+			return err
+		}
+		return tx.PutTurnItem(&sessionv1.TurnItem{
+			SessionId:        sid,
+			ItemId:           "it_1",
+			RunId:            "r_1",
+			Seq:              1,
+			OutputBlobSha256: blobRef.BlobSha256,
+		})
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Caller deadline is shorter than the slow provider Deleter delay (500ms):
+	// DeleteSession must commit and return promptly without deadline exceeded,
+	// while still pruning checkpoints/blobs immediately and finishing async cleanup.
+	shortCtx, cancel := context.WithTimeout(ctx, 250*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	if err := eng.DeleteSession(shortCtx, owner, sid); err != nil {
+		t.Fatalf("DeleteSession failed under tight deadline: %v", err)
+	}
+	if elapsed := time.Since(start); elapsed >= 250*time.Millisecond {
+		t.Fatalf("DeleteSession blocked for %v, expected prompt return before 250ms", elapsed)
+	}
+	if _, err := eng.Store().Session(sid); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("expected session deleted from store, err=%v", err)
+	}
+	if _, _, _, err := eng.Store().GetBlob(blobRef.BlobSha256); err == nil {
+		t.Fatalf("expected blob pruned synchronously on DeleteSession")
+	}
+	refsOut, err := exec.Command("git", "-C", repo, "for-each-ref", "refs/hermesh/checkpoints/"+sid+"/").CombinedOutput()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(string(refsOut)) != "" {
+		t.Fatalf("expected checkpoint refs pruned synchronously, got %q", string(refsOut))
+	}
+
+	// Background cleanup finishes provider deletion, worktree removal, and session dir removal.
+	select {
+	case ref := <-deletedCh:
+		if ref != "native_ref_1" {
+			t.Fatalf("deleted native ref = %q, want native_ref_1", ref)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for async provider deletion")
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		_, wtErr := os.Stat(wtPath)
+		_, dirErr := os.Stat(sessDir)
+		if os.IsNotExist(wtErr) && os.IsNotExist(dirErr) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("async filesystem cleanup incomplete: wtErr=%v dirErr=%v", wtErr, dirErr)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}

@@ -330,7 +330,7 @@ public final class LocalAPI: @unchecked Sendable {
         var r = Hermesh_Session_V1_DeleteSessionRequest()
         r.machineID = machineID
         r.sessionID = sessionID
-        return try await callSession("DeleteSession", r)
+        return try await callSession("DeleteSession", r, timeout: 60)
     }
 
     public func respondRuntimeRequest(_ req: Hermesh_Session_V1_RespondRuntimeRequestRequest) async throws -> Hermesh_Session_V1_RespondRuntimeRequestResponse {

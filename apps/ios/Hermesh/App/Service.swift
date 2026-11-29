@@ -283,7 +283,7 @@ extension AppAPI {
         var r = Hermesh_Session_V1_DeleteSessionRequest()
         r.commandID = UUID().uuidString
         r.sessionID = sessionID
-        let _: Hermesh_Session_V1_DeleteSessionResponse = try await call("\(sessionSvc)/DeleteSession", r, timeout: 15)
+        let _: Hermesh_Session_V1_DeleteSessionResponse = try await call("\(sessionSvc)/DeleteSession", r, timeout: 60)
     }
 
     func rename(_ sessionID: String, to title: String) async throws -> Hermesh_Session_V1_Session {

@@ -8347,28 +8347,29 @@ func (e *Engine) DeleteSession(ctx context.Context, p *Principal, sessionID stri
 	if sess.ActiveProviderSessionId != "" {
 		e.sup.Detach(sess.ActiveProviderSessionId, true)
 	}
-	// A provider that keeps the conversation itself (Her) deletes it there too.
+	// Snapshot cleanup targets before removing the session's DB rows.
+	var deleter runtime.Deleter
+	var nativeRefs []string
 	if _, drv, _ := e.resolveInstanceConfig(p, sess.ProjectId, sess.GetModelSelection().GetInstanceId()); drv != nil {
 		if del, ok := drv.(runtime.Deleter); ok {
+			deleter = del
 			pss, _ := e.st.ProviderSessions(sessionID)
 			for _, ps := range pss {
 				if ref := ps.GetNativeSessionId(); ref != "" {
-					_ = del.Delete(ctx, ref)
+					nativeRefs = append(nativeRefs, ref)
 				}
 			}
 		}
 	}
-	if sess.GetWorkspaceStrategy().GetMode() == identityv1.Workspace_WORKSPACE_WORKTREE && sess.GetWorkspaceStrategy().GetWorktreePath() != "" {
-		if ws, wErr := e.st.Workspace(sess.ProjectId); wErr == nil {
-			_ = e.vcs.RemoveWorktree(ctx, ws.Path, sess.GetWorkspaceStrategy().GetWorktreePath())
-		}
+	var wsPath, worktreePath, sessionDir string
+	if ws, wErr := e.st.Workspace(sess.ProjectId); wErr == nil {
+		wsPath = ws.Path
 	}
-	// Its turns' files (the checkpoints' refs in the project's repository) go with it.
-	if ws, wErr := e.st.Workspace(sess.ProjectId); wErr == nil && vcs.IsGitRepo(ctx, ws.Path) {
-		_ = e.vcs.RemoveCheckpoints(ctx, ws.Path, sessionID)
+	if sess.GetWorkspaceStrategy().GetMode() == identityv1.Workspace_WORKSPACE_WORKTREE && sess.GetWorkspaceStrategy().GetWorktreePath() != "" {
+		worktreePath = sess.GetWorkspaceStrategy().GetWorktreePath()
 	}
 	if e.cfg.DataDir != "" {
-		_ = os.RemoveAll(filepath.Join(e.cfg.DataDir, "sessions", sessionID))
+		sessionDir = filepath.Join(e.cfg.DataDir, "sessions", sessionID)
 	}
 	var candidateBlobs []string
 	if items, iErr := e.st.TurnItems(sessionID); iErr == nil {
@@ -8400,11 +8401,50 @@ func (e *Engine) DeleteSession(ctx context.Context, p *Principal, sessionID stri
 		return tx.DeleteSession(sessionID)
 	})
 	unlock()
-	if err == nil {
-		e.st.PruneBlobs(candidateBlobs)
-		e.publish(nil, []string{sessionID})
+	if err != nil {
+		return err
 	}
-	return err
+	// Fast metadata cleanup runs synchronously with a context detached from caller
+	// cancellation so an expired client deadline never leaks checkpoint refs or blobs.
+	if wsPath != "" {
+		refCtx, cancelRefs := context.WithTimeout(e.bgCtx, 30*time.Second)
+		if vcs.IsGitRepo(refCtx, wsPath) {
+			_ = e.vcs.RemoveCheckpoints(refCtx, wsPath, sessionID)
+		}
+		cancelRefs()
+	}
+	e.st.PruneBlobs(candidateBlobs)
+	e.publish(nil, []string{sessionID})
+
+	// Potentially slow filesystem and provider-side cleanup (removing large worktrees,
+	// session directories, or external provider conversations) runs asynchronously so
+	// DeleteSession returns promptly instead of timing out the caller.
+	if (deleter != nil && len(nativeRefs) > 0) || worktreePath != "" || sessionDir != "" {
+		e.mu.Lock()
+		if e.bgCtx.Err() == nil {
+			e.wg.Add(1)
+			e.mu.Unlock()
+			go func() {
+				defer e.wg.Done()
+				cleanupCtx, cancel := context.WithTimeout(e.bgCtx, 2*time.Minute)
+				defer cancel()
+				if deleter != nil {
+					for _, ref := range nativeRefs {
+						_ = deleter.Delete(cleanupCtx, ref)
+					}
+				}
+				if worktreePath != "" {
+					_ = e.vcs.RemoveWorktree(cleanupCtx, wsPath, worktreePath)
+				}
+				if sessionDir != "" {
+					_ = os.RemoveAll(sessionDir)
+				}
+			}()
+		} else {
+			e.mu.Unlock()
+		}
+	}
+	return nil
 }
 
 // ---------------------------------------------------------------------------

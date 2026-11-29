@@ -2187,7 +2187,14 @@ func (s *ownerSessionService) DeleteSession(ctx context.Context, req *sessionv1.
 	}
 	if pm, dErr := o.dialRemoteSessionMachine(ctx, machineID); dErr == nil {
 		if _, err := pm.Session.DeleteSession(ctx, req); err != nil {
-			return nil, err
+			if connect.CodeOf(err) == connect.CodeUnavailable && ctx.Err() == nil {
+				if pm2, dErr2 := o.dialRemoteSessionMachine(ctx, machineID); dErr2 == nil && pm2 != pm {
+					_, err = pm2.Session.DeleteSession(ctx, req)
+				}
+			}
+			if err != nil {
+				return nil, err
+			}
 		}
 	}
 	_, _ = o.st.db.Exec(`DELETE FROM sessions_outbox WHERE session_id = ?`, req.SessionId)

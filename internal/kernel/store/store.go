@@ -4,6 +4,7 @@
 package store
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
@@ -2124,46 +2125,153 @@ func (s *Store) SessionTurnImageDigests(sessionID string) []string {
 	return out
 }
 
+func isLowerHex64(s string) bool {
+	if len(s) != 64 {
+		return false
+	}
+	for i := 0; i < 64; i++ {
+		b := s[i]
+		if !((b >= '0' && b <= '9') || (b >= 'a' && b <= 'f')) {
+			return false
+		}
+	}
+	return true
+}
+
 // PruneBlobs deletes candidate blob digests that are no longer referenced by
 // any remaining turn_items, runs, runtime_requests, or turn_image_blobs.
 func (s *Store) PruneBlobs(candidates []string) {
 	if len(candidates) == 0 {
 		return
 	}
-	seen := map[string]bool{}
-	var unique []string
+	remainingHex := map[string]struct{}{}
+	var remainingOther [][]byte
+	seenOther := map[string]struct{}{}
 	for _, d := range candidates {
-		if len(d) == 64 && !seen[d] {
-			seen[d] = true
-			unique = append(unique, d)
+		if len(d) != 64 {
+			continue
+		}
+		if isLowerHex64(d) {
+			remainingHex[d] = struct{}{}
+		} else if _, ok := seenOther[d]; !ok {
+			seenOther[d] = struct{}{}
+			remainingOther = append(remainingOther, []byte(d))
 		}
 	}
-	if len(unique) == 0 {
+	if len(remainingHex) == 0 && len(remainingOther) == 0 {
 		return
 	}
 	var removed []string
-	_, _ = s.Mutate(func(tx *Tx) error {
-		for _, d := range unique {
-			raw := []byte(d)
-			var inUse int
-			err := tx.tx.QueryRow(`
-				SELECT EXISTS(
-					SELECT 1 FROM turn_items WHERE instr(payload, ?) > 0
-					UNION ALL
-					SELECT 1 FROM runs WHERE instr(payload, ?) > 0
-					UNION ALL
-					SELECT 1 FROM runtime_requests WHERE instr(payload, ?) > 0
-					UNION ALL
-					SELECT 1 FROM turn_image_blobs WHERE blob_sha256 = ?
-				)`, raw, raw, raw, d).Scan(&inUse)
-			if err == nil && inUse == 0 {
-				if _, dErr := tx.tx.Exec(`DELETE FROM blobs WHERE sha256 = ?`, d); dErr == nil {
-					removed = append(removed, d)
+	_, err := s.Mutate(func(tx *Tx) error {
+		all := make([]string, 0, len(remainingHex)+len(remainingOther))
+		for d := range remainingHex {
+			all = append(all, d)
+		}
+		for _, raw := range remainingOther {
+			all = append(all, string(raw))
+		}
+		const chunkSize = 500
+		for start := 0; start < len(all); start += chunkSize {
+			chunk := all[start:min(start+chunkSize, len(all))]
+			args := make([]any, len(chunk))
+			var ph strings.Builder
+			for i, d := range chunk {
+				if i > 0 {
+					ph.WriteByte(',')
 				}
+				ph.WriteByte('?')
+				args[i] = d
+			}
+			rows, err := tx.tx.Query(`SELECT DISTINCT blob_sha256 FROM turn_image_blobs WHERE blob_sha256 IN (`+ph.String()+`)`, args...)
+			if err != nil {
+				return err
+			}
+			for rows.Next() {
+				var d string
+				if err := rows.Scan(&d); err != nil {
+					_ = rows.Close()
+					return err
+				}
+				delete(remainingHex, d)
+				if len(remainingOther) > 0 {
+					remainingOther = slices.DeleteFunc(remainingOther, func(b []byte) bool { return string(b) == d })
+				}
+			}
+			if err := rows.Err(); err != nil {
+				_ = rows.Close()
+				return err
+			}
+			if err := rows.Close(); err != nil {
+				return err
+			}
+		}
+
+		for _, tbl := range []string{"turn_items", "runs", "runtime_requests"} {
+			if len(remainingHex) == 0 && len(remainingOther) == 0 {
+				break
+			}
+			rows, err := tx.tx.Query(`SELECT payload FROM ` + tbl + ` WHERE length(payload) >= 64`)
+			if err != nil {
+				return err
+			}
+			var payload []byte
+			for rows.Next() {
+				if err := rows.Scan(&payload); err != nil {
+					_ = rows.Close()
+					return err
+				}
+				if len(remainingHex) > 0 {
+					hexRun := 0
+					for i, b := range payload {
+						if (b >= '0' && b <= '9') || (b >= 'a' && b <= 'f') {
+							hexRun++
+							if hexRun >= 64 {
+								if _, ok := remainingHex[string(payload[i-63:i+1])]; ok {
+									delete(remainingHex, string(payload[i-63:i+1]))
+									if len(remainingHex) == 0 {
+										break
+									}
+								}
+							}
+						} else {
+							hexRun = 0
+						}
+					}
+				}
+				if len(remainingOther) > 0 {
+					remainingOther = slices.DeleteFunc(remainingOther, func(raw []byte) bool {
+						return bytes.Contains(payload, raw)
+					})
+				}
+				if len(remainingHex) == 0 && len(remainingOther) == 0 {
+					break
+				}
+			}
+			if err := rows.Err(); err != nil {
+				_ = rows.Close()
+				return err
+			}
+			if err := rows.Close(); err != nil {
+				return err
+			}
+		}
+
+		for d := range remainingHex {
+			if _, dErr := tx.tx.Exec(`DELETE FROM blobs WHERE sha256 = ?`, d); dErr == nil {
+				removed = append(removed, d)
+			}
+		}
+		for _, raw := range remainingOther {
+			d := string(raw)
+			if _, dErr := tx.tx.Exec(`DELETE FROM blobs WHERE sha256 = ?`, d); dErr == nil {
+				removed = append(removed, d)
 			}
 		}
 		return nil
 	})
+	if err != nil {
+		return
+	}
 	for _, d := range removed {
 		_ = os.Remove(filepath.Join(s.blobsDir, d))
 	}

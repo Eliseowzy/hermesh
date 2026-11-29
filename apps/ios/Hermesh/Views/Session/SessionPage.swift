@@ -867,7 +867,7 @@ struct SessionPage: View {
         let visibleSteps = Array(steps.enumerated())[visibleStart...]
         let firstVisibleStepID = visibleSteps.first?.element.id
         let lastVisibleStepID = visibleSteps.last?.element.id
-        let contentVersion = "\(steps.count):\(visibleStart):\(lastVisibleStepID ?? 0):\(queued.count)"
+        let contentVersion = "\(steps.count):\(visibleStart):\(lastVisibleStepID ?? 0):\(queued.count):\(activeBgTasks.count)"
         // Enlarged, the panel covers the conversation, which keeps its width and place underneath. On iPhone Duo
         // (`sideBars`), the split aligns with the physical center fold (`screenWidth / 2`).
         return GeometryReader { geo in
@@ -935,6 +935,7 @@ struct SessionPage: View {
                 // Under a checklist, the line's words start where the steps start theirs.
                 ConnectionLine(machine: machine, linkUp: s.status == .archived || (following && reachable), work: lineWork)
                     .padding(.leading, todoWindow == nil ? 0 : -1)
+                backgroundLine
                 if let f = sessionFailure(currentSession) {
                     let fSel = failedSelection
                     FailedView(session: s, failure: f, grant: grant,
@@ -1057,7 +1058,6 @@ struct SessionPage: View {
                         SessionRequestPanel(session: s, request: req) { build in await respondNow(req, build) }
                             .id(req.requestID)
                     }
-                    backgroundBar
                     if !inlineTyping {
                         box
                     }
@@ -1265,74 +1265,38 @@ struct SessionPage: View {
         .id(req.requestID)
     }
 
-    /// Active background tasks or long-lived daemons running after or alongside turns.
-    @ViewBuilder private var backgroundBar: some View {
+    /// At the conversation's end, under the working line: how many background tasks still work; opens or closes the panel.
+    @ViewBuilder private var backgroundLine: some View {
         let active = activeBgTasks
         if !active.isEmpty {
-            let awaited = active.filter(\.awaited)
-            let primary = awaited.first ?? active[0]
-            let leadLabel = BackgroundTaskFormat.label(of: primary)
-            let finishedCount = allBgTasks.count - active.count
-            let headline: String = if awaited.count == 1 {
-                leadLabel
-            } else if awaited.count > 1 {
-                String(localized: "\(awaited.count) background tasks running")
-            } else if active.count == 1 {
-                leadLabel
-            } else {
-                String(localized: "\(active.count) background services running")
-            }
-            TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                let elapsed = BackgroundTaskFormat.timing(of: primary, now: ctx.date)
-                let subline = [BackgroundTaskFormat.kindTitle(primary.kind), elapsed].filter { !$0.isEmpty }.joined(separator: " · ")
-                Button {
-                    if model.wide != nil && showingBackgroundTasks {
-                        closeBackgroundTasks()
-                    } else {
-                        presentBackgroundTasks()
-                    }
-                } label: {
-                    HStack(spacing: 10) {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(Color.accentColor.opacity(0.15))
-                                .frame(width: 28, height: 28)
-                            Image(systemName: BackgroundTaskFormat.iconName(primary.kind))
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(Color.accentColor)
-                        }
-                        VStack(alignment: .leading, spacing: 1.5) {
-                            Text(verbatim: headline)
-                                .font(.subheadline.weight(.medium))
-                                .lineLimit(1)
-                                .foregroundStyle(.primary)
-                            if !subline.isEmpty {
-                                Text(verbatim: subline)
-                                    .font(.caption.monospacedDigit())
-                                    .lineLimit(1)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        Spacer(minLength: 4)
-                        if finishedCount > 0 {
-                            Text(String(localized: "Completed \(finishedCount)"))
-                                .font(.caption2.weight(.medium).monospacedDigit())
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, 7).padding(.vertical, 3)
-                                .background(Palette.fill2, in: Capsule())
-                        }
-                        Image(systemName: "chevron.right")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.tertiary)
-                    }
-                    .padding(.horizontal, 12).padding(.vertical, 9)
-                    .contentShape(.rect)
+            let open = showingBackgroundTasks && !allBgTasks.isEmpty
+            Button {
+                if model.wide != nil && showingBackgroundTasks {
+                    closeBackgroundTasks()
+                } else {
+                    presentBackgroundTasks()
                 }
-                .buttonStyle(.plain)
-                .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .padding(.horizontal, 20)
-                .accessibilityIdentifier("thread-background-bar")
+            } label: {
+                HStack(spacing: 4) {
+                    Text(String(localized: "\(active.count) background tasks running"))
+                        .monospacedDigit()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .semibold))
+                }
+                .font(.footnote)
+                .foregroundStyle(Palette.accentText)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 6)
+                .background(
+                    open ? Palette.accentFillActive : Palette.accentFill,
+                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                )
+                .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
+            .buttonStyle(.plain)
+            .padding(.leading, -8)
+            .accessibilityAddTraits(open ? .isSelected : [])
+            .accessibilityIdentifier("thread-background-bar")
         }
     }
 

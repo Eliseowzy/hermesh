@@ -651,6 +651,16 @@ enum Palette {
     /// The owner's messages, on the right: the brand's blue (the app's accent), set apart from what answers them.
     static let bubble = Color.accentColor
     static let bubbleText = Color.white
+    /// Brand accent for inline links and subtle tinted pills (the Mac's --accent-fg / --accent-bg).
+    static let accentText = Color(UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(red: 0x8f / 255, green: 0xa2 / 255, blue: 0xff / 255, alpha: 1)
+        : UIColor(red: 0x2d / 255, green: 0x4a / 255, blue: 0xe6 / 255, alpha: 1) })
+    static let accentFill = Color(UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(red: 0x5b / 255, green: 0x79 / 255, blue: 0xff / 255, alpha: 0.16)
+        : UIColor(red: 0x3d / 255, green: 0x5b / 255, blue: 0xff / 255, alpha: 0.10) })
+    static let accentFillActive = Color(UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(red: 0x5b / 255, green: 0x79 / 255, blue: 0xff / 255, alpha: 0.24)
+        : UIColor(red: 0x3d / 255, green: 0x5b / 255, blue: 0xff / 255, alpha: 0.16) })
     /// Her's messages, on the left: a shade off the page (the Mac's --bot-reply), with a hairline.
     static let reply = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.06)
         : UIColor(red: 0xf4 / 255, green: 0xf4 / 255, blue: 0xf7 / 255, alpha: 1) })

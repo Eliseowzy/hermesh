@@ -294,15 +294,27 @@ final class WideUITests: XCTestCase {
         closeBtn.tap()
         XCTAssertTrue(panel.waitForNonExistence(timeout: 5), "Close button dismisses panel directly from detail")
 
-        // 4. Reopening via the live bottom bar starts cleanly on the list (no stale detail), and stopping a task works.
-        tap("thread-background-bar")
-        XCTAssertTrue(panel.waitForExistence(timeout: 5), "reopened from live bottom bar")
+        // 4. Reopening via the inline background line starts cleanly on the list (no stale detail), and stopping a task updates the count.
+        let bgLine = app.buttons["thread-background-bar"].firstMatch
+        XCTAssertTrue(bgLine.waitForExistence(timeout: 5), "inline background line visible at conversation end")
+        XCTAssertTrue(bgLine.label.contains("2 background tasks running"), "inline line shows running count, got: \(bgLine.label)")
+        // In short landscape viewports with queued messages below, ensure the inline line is clear of the top session bar before tapping.
+        let topBarMaxY = app.buttons["session-info"].firstMatch.frame.maxY
+        if bgLine.frame.minY < topBarMaxY + 8 {
+            let scroll = app.scrollViews.allElementsBoundByIndex.max(by: { $0.frame.width < $1.frame.width })
+            let from = scroll?.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+            let to = scroll?.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.80))
+            from?.press(forDuration: 0.02, thenDragTo: to!)
+        }
+        bgLine.tap()
+        XCTAssertTrue(panel.waitForExistence(timeout: 5), "reopened from inline background line")
         XCTAssertFalse(detail.exists, "reopening starts on the task list, not a stale detail view")
 
         let stopDev = app.buttons["bg-task-stop-bg-dev-server"].firstMatch
         XCTAssertTrue(stopDev.waitForExistence(timeout: 5) && stopDev.isHittable)
         stopDev.tap()
         XCTAssertTrue(stopDev.waitForNonExistence(timeout: 5), "stopped running task leaves Running section")
+        XCTAssertTrue(bgLine.label.contains("1 background task running"), "inline line updates to singular count, got: \(bgLine.label)")
 
         // 5. Enter detail in wide mode, rotate to portrait, and verify Back + Close + More menu work in portrait too.
         XCTAssertTrue(profilerRow.waitForExistence(timeout: 5))

@@ -1,7 +1,7 @@
 {
   "page": {
     "more": "More",
-    "manage": "Manage “{{name}}”…",
+    "manage": "Manage Configuration",
     "addEnvironment": "Add Environment…"
   },
   "env": {

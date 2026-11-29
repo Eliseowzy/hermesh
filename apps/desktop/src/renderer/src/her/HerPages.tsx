@@ -382,7 +382,7 @@ export function EnvironmentPage({ onBack, onClose }: { onBack: () => void; onClo
               </span>
             </button>
             <button className="frow bpn-go" data-testid="her-console" onClick={() => her.openConsole()}>
-              <span className="fl">{t("page.manage", { name: m.machineName })}</span>
+              <span className="fl">{t("page.manage")}</span>
               <span className="fv">
                 <Icon name="ext" />
               </span>

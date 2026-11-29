@@ -1,0 +1,894 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Her 多环境切换 · 最终极简定稿（仅 ⋯ 菜单内切换）</title>
+<style>
+:root{
+  --font-ios:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",system-ui,sans-serif;
+  --font-mac:"Google Sans Flex","Google Sans",system-ui,-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
+  --mono:"Google Sans Code",ui-monospace,"SF Mono",Menlo,monospace;
+  --orange:#f09418;--red:#e5484d;
+  --ease:cubic-bezier(.2,.8,.2,1);
+}
+[data-theme=light]{
+  --page:#e8eaf0;--page-fg:#1b1c22;--page-fg2:#60636f;--page-card:#ffffff;--page-bd:rgba(0,0,0,.08);
+  --win:#ffffff;--win2:#f4f4f7;--side:#f3f4f7;--side-sel:#e5ecf7;--side-fg:#202127;--side-sel-fg:#14161c;
+  --l1:rgba(0,0,0,.88);--l2:rgba(0,0,0,.54);--l3:rgba(0,0,0,.34);--l4:rgba(0,0,0,.13);
+  --sep:rgba(0,0,0,.08);--fill:rgba(0,0,0,.045);--fill2:rgba(0,0,0,.08);--fill3:rgba(0,0,0,.13);
+  --menu:rgba(252,252,253,.96);--menu-bd:rgba(0,0,0,.10);--menu-sh:0 0 0 .5px rgba(0,0,0,.10),0 14px 36px rgba(15,20,40,.16),0 3px 10px rgba(15,20,40,.07);
+  --accent:#3d5bff;--accent-t:#314ee8;--accent-bg:rgba(61,91,255,.10);
+  --shadow-win:0 0 0 .5px rgba(0,0,0,.18),0 24px 68px rgba(10,20,50,.22),0 8px 22px rgba(10,20,50,.10);
+  --i-bg:#fbfbfc;--i-sheet:#f3f4f8;--i-glass:rgba(255,255,255,.86);--i-glass-bd:rgba(0,0,0,.08);--i-reply:#f1f2f6;
+  --bezel:#191a1f;--scrim:rgba(0,0,0,.22);
+}
+[data-theme=dark]{
+  --page:#0d0e12;--page-fg:#ececf1;--page-fg2:#989aa8;--page-card:#18191f;--page-bd:rgba(255,255,255,.085);
+  --win:#1e1e21;--win2:#29292d;--side:#232328;--side-sel:rgba(255,255,255,.10);--side-fg:rgba(255,255,255,.80);--side-sel-fg:#ffffff;
+  --l1:rgba(255,255,255,.90);--l2:rgba(255,255,255,.55);--l3:rgba(255,255,255,.32);--l4:rgba(255,255,255,.14);
+  --sep:rgba(255,255,255,.085);--fill:rgba(255,255,255,.05);--fill2:rgba(255,255,255,.088);--fill3:rgba(255,255,255,.15);
+  --menu:rgba(40,40,46,.96);--menu-bd:rgba(255,255,255,.12);--menu-sh:0 0 0 .5px rgba(255,255,255,.12),0 18px 42px rgba(0,0,0,.56),0 4px 12px rgba(0,0,0,.34);
+  --accent:#4a66ff;--accent-t:#8fa2ff;--accent-bg:rgba(74,102,255,.20);
+  --shadow-win:0 0 0 .5px rgba(255,255,255,.13),0 26px 72px rgba(0,0,0,.62),0 8px 22px rgba(0,0,0,.36);
+  --i-bg:#0c0c0e;--i-sheet:#16161a;--i-glass:rgba(44,44,50,.86);--i-glass-bd:rgba(255,255,255,.11);--i-reply:#1c1c20;
+  --bezel:#282930;--scrim:rgba(0,0,0,.46);
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--page);color:var(--page-fg);font:13.5px/1.5 var(--font-mac);min-height:100vh;padding-bottom:136px;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+input{font:inherit;color:inherit}
+svg{display:block;flex:none}
+h1,h2,h3,h4,p,ul{margin:0;padding:0}
+ul{list-style:none}
+
+/* ---------- Page Header & Scene Tabs ---------- */
+.hdr{max-width:1540px;margin:0 auto;padding:18px 24px 10px;display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.hdr h1{font-size:19px;font-weight:650;letter-spacing:-.01em;display:flex;align-items:center;gap:9px}
+.hdr h1 .final-badge{font-size:11.5px;padding:2px 9px;border-radius:99px;background:var(--accent);color:#fff;font-weight:600}
+.hdr p{color:var(--page-fg2);font-size:13px;max-width:960px;margin-top:4px}
+
+.vbar{position:sticky;top:0;z-index:80;background:color-mix(in srgb,var(--page) 88%,transparent);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-top:1px solid var(--page-bd);border-bottom:1px solid var(--page-bd);padding:8px 24px}
+.vbar-in{max-width:1540px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.vtabs{display:flex;gap:6px;flex-wrap:wrap}
+.vtab{height:32px;padding:0 13px;border-radius:9px;background:var(--fill);color:var(--page-fg2);font-size:12.5px;font-weight:500;display:inline-flex;align-items:center;gap:6px;transition:all .15s}
+.vtab:hover{background:var(--fill2);color:var(--page-fg)}
+.vtab.on{background:var(--accent);color:#fff;font-weight:600;box-shadow:0 2px 10px rgba(74,102,255,.32)}
+
+.sim-btns{display:flex;gap:6px;flex-wrap:wrap}
+.sim-btn{height:30px;padding:0 11px;border-radius:8px;background:var(--page-card);border:1px solid var(--page-bd);font-size:12px;color:var(--page-fg);display:inline-flex;align-items:center;gap:6px;transition:all .14s}
+.sim-btn:hover{border-color:var(--accent);color:var(--accent-t)}
+
+.wrap{max-width:1540px;margin:0 auto;padding:18px 24px;display:flex;gap:22px;align-items:flex-start;justify-content:center;flex-wrap:wrap}
+#stage{display:flex;gap:22px;align-items:flex-start;justify-content:center;flex-wrap:wrap;min-width:0;max-width:100%}
+
+/* ---------- Marks & Animations ---------- */
+.dot-u,.dot-w{width:7px;height:7px;border-radius:50%;display:inline-block;flex:none}
+.dot-u{background:var(--accent)}
+.dot-w{background:var(--orange)}
+.bbadge{min-width:16px;height:16px;padding:0 5px;border-radius:99px;background:var(--accent);color:#fff;font:600 10.5px/16px var(--font-mac);text-align:center;flex:none}
+.busy-ring{width:10px;height:10px;border-radius:50%;border:1.5px solid var(--l4);border-top-color:var(--l2);display:inline-block;flex:none;animation:spin .95s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.shimmer{
+  background:linear-gradient(90deg,var(--l2) 25%,var(--l1) 50%,var(--l2) 75%);
+  background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;
+  animation:sweep 2.2s linear infinite;
+}
+@keyframes sweep{from{background-position:150% 0}to{background-position:-50% 0}}
+
+/* ---------- Mac Window ---------- */
+.mac{width:810px;max-width:100%;height:610px;border-radius:13px;background:var(--win);color:var(--l1);box-shadow:var(--shadow-win);display:flex;overflow:hidden;font:13.5px/1.48 var(--font-mac);position:relative;flex:none}
+.mside{width:220px;flex:none;background:var(--side);border-right:.5px solid var(--sep);display:flex;flex-direction:column;user-select:none}
+.side-top{height:44px;display:flex;align-items:center;padding:0 8px 0 14px;gap:6px;flex:none}
+.lights{display:flex;gap:7px;margin-right:8px}
+.lights i{width:11.5px;height:11.5px;border-radius:50%;background:#ff5f57}
+.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+.tb{height:28px;min-width:28px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;color:var(--l2);padding:0 6px;gap:5px;position:relative}
+.tb:hover,.tb.on{background:var(--fill2);color:var(--l1)}
+.tb .corner-dot{position:absolute;top:5px;right:5px;width:6.5px;height:6.5px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 1.5px var(--win)}
+.tb .corner-dot.warn{background:var(--orange)}
+.side-search{margin-left:auto}
+
+/* Pure Unmodified Sidebar! Her is strictly `[ 🐱 Her ]`! */
+.side-nav{padding:10px 8px 8px;display:flex;flex-direction:column;gap:4px;flex:none}
+.nav-i{position:relative;display:flex;align-items:center;gap:8px;height:32px;padding:0 9px;border-radius:8px;font-size:13.5px;color:var(--side-fg);width:100%;text-align:left;transition:background .12s}
+.nav-i:hover{background:var(--fill)}
+.nav-i.sel{background:var(--side-sel);color:var(--side-sel-fg);font-weight:500}
+.nav-i .lbl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nav-i .kbd{margin-left:auto;font-size:11.5px;color:var(--l3);opacity:0;transition:opacity .12s}
+.nav-i:hover .kbd{opacity:1}
+
+.side-h{display:flex;align-items:center;justify-content:space-between;padding:12px 12px 4px 17px;font-size:12px;color:var(--l3)}
+.slist{flex:1;padding:0 8px;overflow-y:auto}
+.srow{display:flex;align-items:flex-start;gap:8px;padding:7px 9px;border-radius:8px;font-size:13px;color:var(--side-fg);width:100%;text-align:left}
+.srow:hover{background:var(--fill)}
+.srow b{display:block;font-weight:450;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.srow small{display:block;font-size:11.5px;color:var(--l3);margin-top:1px}
+.side-foot{padding:9px 12px;border-top:.5px solid var(--sep);display:flex;align-items:center;gap:9px;font-size:12.5px;color:var(--l2)}
+.side-foot .uav{width:24px;height:24px;border-radius:50%;background:linear-gradient(135deg,#667eea,#764ba2);color:#fff;display:grid;place-items:center;font-weight:600;font-size:11px}
+
+/* Main Her Column */
+.mmain{flex:1;min-width:0;display:flex;flex-direction:column;position:relative;background:var(--win)}
+.mhead{flex:none;height:86px;display:flex;align-items:flex-start;gap:4px;padding:9px 12px;position:relative;z-index:10}
+.mhead .sp{flex:1}
+.mid{position:absolute;left:76px;right:76px;top:7px;display:flex;flex-direction:column;align-items:center;pointer-events:none}
+.mid>*{pointer-events:auto}
+.mcap{margin-top:-11px;height:28px;padding:0 13px;border-radius:14px;background:var(--win2);box-shadow:0 0 0 .5px var(--menu-bd),0 3px 10px rgba(0,0,0,.16);display:inline-flex;align-items:center;gap:6px;font-size:12.5px;white-space:nowrap}
+[data-theme=light] .mcap{background:rgba(255,255,255,.92)}
+.mcap:hover{background:var(--fill2)}
+.cat-hop{animation:hop .36s cubic-bezier(.28,1.28,.45,1)}
+@keyframes hop{0%{transform:scale(.9) translateY(3px)}55%{transform:scale(1.05) translateY(-3px)}100%{transform:none}}
+
+.off-bar{flex:none;height:28px;display:flex;align-items:center;justify-content:center;gap:6px;font-size:12px;color:var(--l2);background:var(--fill);border-top:.5px solid var(--sep);border-bottom:.5px solid var(--sep)}
+.chat{flex:1;min-height:0;overflow-y:auto;padding:10px 24px 14px;display:flex;flex-direction:column;gap:10px}
+.chat-spacer{flex:1}
+.bub{max-width:84%;padding:10px 14px;border-radius:15px;font-size:13.5px;line-height:1.58}
+.bub.her{align-self:flex-start;background:var(--win2);box-shadow:inset 0 0 0 .5px var(--sep);color:var(--l1)}
+.bub.me{align-self:flex-end;background:var(--accent);color:#fff;max-width:74%}
+.bub p+p{margin-top:7px}
+
+.cmp-wrap{flex:none;padding:4px 20px 15px}
+.cmp{height:42px;border-radius:14px;background:var(--win2);border:.5px solid var(--sep);display:flex;align-items:center;gap:7px;padding:0 7px}
+.cmp:focus-within{border-color:color-mix(in srgb,var(--accent) 55%,transparent)}
+.cmp-plus{width:28px;height:28px;border-radius:50%;background:var(--fill2);color:var(--l1);display:grid;place-items:center;flex:none}
+.cmp-in{flex:1;min-width:0;border:0;outline:0;background:none;font-size:13px;color:var(--l1)}
+.cmp-in::placeholder{color:var(--l3)}
+.cmp-send{width:28px;height:28px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;flex:none;opacity:.4}
+.cmp-send.ready{opacity:1}
+
+/* Right-side `< 环境` Subpage (Matching Screenshot!) */
+.mpanel{width:274px;flex:none;border-left:.5px solid var(--sep);background:var(--win);display:flex;flex-direction:column;animation:slideIn .16s var(--ease)}
+@keyframes slideIn{from{opacity:0;transform:translateX(10px)}to{opacity:1;transform:none}}
+.mp-top{height:42px;display:flex;align-items:center;padding:0 10px;gap:6px;flex:none}
+.mp-top h4{flex:1;font-size:13.5px;font-weight:600}
+.mp-body{flex:1;overflow-y:auto;padding:4px 13px 18px}
+.fhead{font-size:11.5px;color:var(--l2);font-weight:500;margin:8px 4px 5px}
+.fgrp{background:var(--win2);border-radius:11px;overflow:hidden;border:.5px solid var(--sep)}
+.frow{width:100%;min-height:38px;padding:7px 12px;display:flex;align-items:center;gap:8px;text-align:left;font-size:13px;color:var(--l1);position:relative}
+.frow+.frow::before{content:"";position:absolute;left:12px;right:0;top:0;height:.5px;background:var(--sep)}
+.frow:hover{background:var(--fill)}
+.frow .fl{flex:1;min-width:0}
+.frow .fl small{display:block;font-size:11.5px;color:var(--l2)}
+.frow .fv{color:var(--l2);font-size:12px;display:flex;align-items:center;gap:5px;flex:none}
+.frow.danger{color:var(--red)}
+.fnote{font-size:11.5px;color:var(--l2);margin:7px 4px 12px;line-height:1.48}
+
+/* The `⋯` Dropdown Menu (.vmenu.her-menu) */
+.pop{position:absolute;z-index:55;width:210px;padding:5px;border-radius:10px;background:var(--menu);box-shadow:var(--menu-sh);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);animation:popIn .13s var(--ease)}
+@keyframes popIn{from{opacity:0;transform:scale(.96) translateY(-3px)}to{opacity:1;transform:none}}
+.pop.more-pop{right:12px;top:41px}
+.pop.sub-pop{right:218px;top:41px;width:198px}
+.pop.team-pop{left:50%;top:72px;transform:translateX(-50%);width:288px;max-width:calc(100% - 24px);padding:11px}
+.pmi{width:100%;min-height:34px;padding:4px 9px;border-radius:6px;display:flex;align-items:center;gap:8px;text-align:left;font-size:13px;color:var(--l1)}
+.pmi:hover,.pmi.on{background:var(--fill2)}
+.pmi.act-row{min-height:30px}
+.pmi .ck{width:14px;color:var(--accent-t);display:grid;place-items:center;flex:none}
+.pmi .ic-slot{width:15px;color:var(--l2);display:grid;place-items:center;flex:none}
+.pmi .p-main{flex:1;min-width:0}
+.pmi .p-main b{display:block;font-weight:470;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pmi .p-main small{display:block;font-size:11px;color:var(--l2);margin-top:-1px}
+.pmi .trail{color:var(--l2);font-size:12px;display:inline-flex;align-items:center;gap:4px;flex:none;max-width:86px}
+.pmi .trail span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.psep{height:.5px;background:var(--sep);margin:4px 5px}
+
+/* ---------- iPhone Frame ---------- */
+.phone{width:358px;height:610px;border-radius:48px;background:var(--bezel);padding:8px;box-shadow:0 20px 52px rgba(0,0,0,.38);flex:none;font-family:var(--font-ios)}
+.scr{position:relative;width:100%;height:100%;border-radius:40px;overflow:hidden;background:var(--i-bg);color:var(--l1);display:flex;flex-direction:column}
+.sbar{height:38px;flex:none;display:flex;align-items:flex-end;justify-content:space-between;padding:0 26px 4px;font-weight:600;font-size:14px}
+.sbar i{width:22px;height:10px;border-radius:3px;border:1.2px solid var(--l2);position:relative;margin-bottom:3px}
+.sbar i::after{content:"";position:absolute;inset:1.3px;right:4px;background:var(--l1);border-radius:1px}
+.ihead{position:relative;flex:none;height:88px;padding:0 12px;z-index:10}
+.ibtns{display:flex;gap:7px;align-items:center;position:relative;z-index:3;pointer-events:none}
+.ibtns>button{pointer-events:auto}
+.ibtns .sp{flex:1}
+.gb{position:relative;width:38px;height:38px;border-radius:50%;background:var(--i-glass);border:.5px solid var(--i-glass-bd);display:grid;place-items:center;color:var(--l1)}
+.gb .corner-dot{position:absolute;top:7px;right:7px;width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--i-bg)}
+.gb .corner-dot.warn{background:var(--orange)}
+.iid{position:absolute;left:12px;right:12px;top:-2px;display:flex;flex-direction:column;align-items:center;pointer-events:none}
+.iid>*{pointer-events:auto}
+.itag{margin-top:-11px;height:32px;padding:0 13px;border-radius:16px;background:var(--i-glass);border:.5px solid var(--i-glass-bd);box-shadow:0 3px 12px rgba(0,0,0,.15);display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:500;white-space:nowrap;backdrop-filter:blur(18px)}
+.ichat{flex:1;min-height:0;overflow-y:auto;padding:8px 13px 10px;display:flex;flex-direction:column;gap:9px}
+.ibub{max-width:84%;padding:9px 13px;border-radius:18px;font-size:14px;line-height:1.48}
+.ibub.her{align-self:flex-start;background:var(--i-reply)}
+.ibub.me{align-self:flex-end;background:var(--accent);color:#fff}
+.icmp-wrap{flex:none;padding:4px 11px 18px}
+.icmp{height:44px;border-radius:22px;background:var(--i-glass);border:.5px solid var(--i-glass-bd);display:flex;align-items:center;gap:6px;padding:0 6px}
+.icmp .cmp-in{font-size:14px}
+
+/* iPhone Native Menu Style inside `⋯` */
+.ios-menu{position:absolute;right:12px;top:46px;z-index:55;width:222px;border-radius:16px;background:var(--menu);box-shadow:var(--menu-sh);backdrop-filter:blur(26px);-webkit-backdrop-filter:blur(26px);overflow:hidden;animation:popIn .14s var(--ease)}
+.ios-sec-hd{padding:8px 14px 4px;font-size:11.5px;color:var(--l2);font-weight:500}
+.ios-mi{width:100%;min-height:42px;padding:6px 14px;display:flex;align-items:center;gap:10px;text-align:left;font-size:14px;color:var(--l1);position:relative}
+.ios-mi+.ios-mi::before{content:"";position:absolute;left:14px;right:0;top:0;height:.5px;background:var(--sep)}
+.ios-mi:hover{background:var(--fill2)}
+.ios-mi .p-main{flex:1;min-width:0}
+.ios-mi .p-main b{display:block;font-weight:450;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ios-mi .p-main small{display:block;font-size:11.5px;color:var(--l2)}
+.ios-div{height:6px;background:var(--fill);border-top:.5px solid var(--sep);border-bottom:.5px solid var(--sep)}
+
+/* iPhone Drawer (Pure Unmodified Single Row!) */
+.idrawer-scrim{position:absolute;inset:0;z-index:50;background:var(--scrim);display:flex}
+.idrawer{width:264px;height:100%;background:var(--i-sheet);padding:44px 10px 20px;display:flex;flex-direction:column;gap:4px;box-shadow:8px 0 28px rgba(0,0,0,.35);animation:drawerIn .18s var(--ease)}
+@keyframes drawerIn{from{transform:translateX(-100%)}to{transform:none}}
+.idrawer .nav-i{height:44px;border-radius:12px;font-size:15px}
+
+/* ---------- Spec Notes Card ---------- */
+.notes{width:348px;max-width:100%;flex:none;background:var(--page-card);border:1px solid var(--page-bd);border-radius:14px;padding:16px 18px;font-size:13px;line-height:1.64;position:sticky;top:60px}
+@media (max-width:1180px){.notes{position:static;width:100%;max-width:810px}}
+.notes h3{font-size:14.5px;font-weight:650;margin-bottom:8px;display:flex;align-items:center;justify-content:space-between}
+.notes .badge{font-size:11px;padding:2px 8px;border-radius:99px;background:var(--accent-bg);color:var(--accent-t)}
+.notes ul{padding-left:17px;list-style:disc;color:var(--page-fg2)}
+.notes li{margin:6px 0}
+.notes li b{color:var(--page-fg);font-weight:600}
+.notes .blk{margin-top:13px;padding-top:12px;border-top:1px solid var(--page-bd)}
+.copy-diff{margin-top:8px;border-radius:9px;background:var(--fill);border:.5px solid var(--sep);padding:9px 11px;font-size:12px}
+.copy-diff del{color:var(--l3);display:block;margin-bottom:4px}
+.copy-diff ins{text-decoration:none;color:var(--accent-t);font-weight:600;display:block}
+
+/* Bottom Controls */
+.ctl{position:fixed;left:0;right:0;bottom:0;background:color-mix(in srgb,var(--page-card) 94%,transparent);backdrop-filter:blur(16px);border-top:1px solid var(--page-bd);padding:8px 18px;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;justify-content:center;font-size:12.5px;z-index:90}
+.ctl .g{display:flex;gap:4px;align-items:center}
+.ctl .g b{color:var(--page-fg2);font-weight:500;margin-right:2px}
+.ctl button{padding:4px 10px;border-radius:7px;background:var(--fill2);color:var(--page-fg)}
+.ctl button.on{background:var(--accent);color:#fff;font-weight:550}
+
+.toast{position:fixed;bottom:60px;left:50%;transform:translateX(-50%) translateY(12px);background:#111216;color:#fff;border:1px solid rgba(255,255,255,.14);padding:7px 15px;border-radius:99px;font-size:12.5px;box-shadow:0 10px 28px rgba(0,0,0,.38);opacity:0;pointer-events:none;transition:all .2s var(--ease);z-index:120}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+
+<header class="hdr">
+  <div>
+    <h1>Her 多环境切换 <span class="final-badge">极简最终定稿</span></h1>
+    <p>左侧栏保持纯粹的 <code>[ 🐱 Her ]</code>（去掉一切多余胶囊和树），顶栏右上角保持纯粹的 <code>[ ⋯ ]</code>，<b>只在 <code>⋯</code> 菜单内完成切换</b>，并将管理文案统一精简为 <b>「管理当前配置 ↗」</b>。</p>
+  </div>
+</header>
+
+<nav class="vbar">
+  <div class="vbar-in">
+    <div class="vtabs" id="vtabs">
+      <button class="vtab on" data-scene="menu-flat">定稿视图 1 · <code>⋯</code> 内直接平铺切换（2 步即切 · 最推荐）</button>
+      <button class="vtab" data-scene="menu-fold">可选对比 · <code>⋯</code> 内收起为二级项（子对话或多机时）</button>
+      <button class="vtab" data-scene="envpage">定稿视图 2 · 对照「环境」页（看 6 字新文案不折行）</button>
+    </div>
+    <div class="sim-btns">
+      <button class="sim-btn" id="openMoreBtn">⋯ 展开右上角菜单</button>
+      <button class="sim-btn" id="simUnreadBtn">📩 模拟另一台环境来未读</button>
+    </div>
+  </div>
+</nav>
+
+<main class="wrap">
+  <div id="stage"></div>
+  <aside class="notes" id="notes"></aside>
+</main>
+
+<div class="ctl" id="ctl">
+  <div class="g" data-k="envs">
+    <b>环境数量</b>
+    <button data-v="2" class="on">2 台（截图场景）</button>
+    <button data-v="3">3 台（含超长机器名）</button>
+    <button data-v="1">1 台</button>
+  </div>
+  <div class="g" data-k="busy">
+    <b>头像底状态</b>
+    <button data-v="1" class="on">正在输入 + Agent 在忙</button>
+    <button data-v="0">空闲安静</button>
+  </div>
+  <div class="g" data-k="plat">
+    <b>设备</b>
+    <button data-v="both" class="on">Mac + iPhone</button>
+    <button data-v="mac">仅 Mac</button>
+    <button data-v="ios">仅 iPhone</button>
+  </div>
+  <div class="g" data-k="theme">
+    <b>主题</b>
+    <button data-v="dark" class="on">深色</button>
+    <button data-v="light">浅色</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const P = {
+  sidebar: "M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM9 5v14",
+  search: "M11 4.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 0 0 0-13zM16 16l4 4",
+  plus: "M12 5v14M5 12h14",
+  grid: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
+  chevL: "M15 6l-6 6 6 6",
+  chevR: "M9 6l6 6-6 6",
+  check: "M5 12.5l4.5 4.5L19 7.5",
+  pulse: "M3 12h4l2.5-6 4 12 2.5-6H21",
+  up: "M12 19V5M6 11l6-6 6 6",
+  x: "M6 6l12 12M18 6L6 18",
+  menu: "M4 7h16M4 12h16M4 17h16",
+  laptop: "M4 6h16v10H4zM2 18.5h20",
+  ext: "M14 4h6v6M20 4l-8.5 8.5M11 6H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5",
+  gear: "M12 8.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 0 0 0-7zM12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8",
+  wifiOff: "M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 12.5a10 10 0 0 1 5.2-2.7M14.8 9.8A10 10 0 0 1 19 12.5M12 20h.01"
+};
+const ic = (n, s = 16, w = 1.7) => n === "more"
+  ? `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="currentColor"><circle cx="5.5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18.5" cy="12" r="1.7"/></svg>`
+  : `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"><path d="${P[n]}"/></svg>`;
+
+let catSeq = 0;
+function cat(size, hop = false) {
+  const id = "cg" + (catSeq++);
+  const small = size <= 24;
+  const ear = `<path d="M30 53L26 25L50 37Z" fill="#cbd3fb" stroke="#cbd3fb" stroke-width="8" stroke-linejoin="round"/>`;
+  const apart = small ? 12.5 : 11.5;
+  const eye = (x) => `<ellipse cx="${x}" cy="64" rx="${small ? 5.2 : 4.1}" ry="${small ? 5.9 : 4.7}" fill="#3c2f3a"/>${small ? "" : `<circle cx="${x + 1.3}" cy="62.4" r="1.25" fill="#fff"/>`}`;
+  return `<svg class="${hop ? "cat-hop" : ""}" width="${size}" height="${size}" viewBox="8 16 104 104">
+    <defs><radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="44" cy="50" r="72"><stop offset="0" stop-color="#f1f3ff"/><stop offset=".55" stop-color="#d7ddff"/><stop offset="1" stop-color="#b3bcf2"/></radialGradient></defs>
+    ${ear}<g transform="translate(120 0) scale(-1 1)">${ear}</g>
+    <path d="M60 30C84 30 100 48 103 72C106 96 92 110 60 110C28 110 14 96 17 72C20 48 36 30 60 30Z" fill="url(#${id})"/>
+    <path d="M46 47H74C86 47 92 55 92 65.5C92 80 82 88 60 88C38 88 28 80 28 65.5C28 55 34 47 46 47Z" fill="#fafbff"/>
+    ${small ? "" : `<ellipse cx="37" cy="73" rx="6.5" ry="4.4" fill="#ffa3be" opacity=".5"/><ellipse cx="83" cy="73" rx="6.5" ry="4.4" fill="#ffa3be" opacity=".5"/>`}
+    ${eye(60 - apart)}${eye(60 + apart)}
+    ${small ? "" : `<path d="M55.2 71.2q2.4 3.3 4.8 0q2.4 3.3 4.8 0" fill="none" stroke="#3c2f3a" stroke-width="2.1" stroke-linecap="round"/>`}
+  </svg>`;
+}
+
+const S = {
+  scene: "menu-flat",   // menu-flat | menu-fold | envpage
+  foldInMenu: false,
+  subOpen: false,
+  envPanelOpen: false,
+  envCount: 2,
+  activeEnv: "homebook",
+  page: "her",
+  busy: true,
+  plat: "both",
+  theme: "dark",
+  draft: "",
+  pop: "both-more",     // null | "mac-more" | "ios-more" | "both-more" | "team-mac" | "team-ios" | "idrawer"
+  justSwitched: false,
+  envs: [
+    {
+      id: "homebook",
+      name: "yee-homebook",
+      online: true,
+      storage: "400 MB",
+      unread: 0,
+      msgs: [
+        { who: "me", text: "帮我看下昨晚到现在有哪些需要马上处理的通知和账单" },
+        { who: "her", html: `<p><b>先处理两件事：辉立账户冻结通知，以及核对昨晚的登录与授权。</b></p><p>Gmail 已查完，信用卡本期剩余应还 ¥21,956.50，最后还款日是 12 月 13 日。</p>` }
+      ]
+    },
+    {
+      id: "mini",
+      name: "yi-mac-mini",
+      online: true,
+      storage: "1.8 GB",
+      unread: 2,
+      msgs: [
+        { who: "me", text: "巡检一下家里 Mac mini 上的 Docker 服务和备份空间" },
+        { who: "her", html: `<p><b>家里 yi-mac-mini 一切正常，Time Machine 剩余 1.4 TB：</b></p><p>6 个容器全部健康，晨间相册增量同步已完成。</p>` }
+      ]
+    },
+    {
+      id: "devbox",
+      name: "yipengfei-ubuntu-gpu-server",
+      online: false,
+      storage: "920 MB",
+      unread: 0,
+      msgs: [
+        { who: "me", text: "把昨天压测的火焰图归档留在这台开发机上" },
+        { who: "her", html: `<p>已归档在 <code>~/bench/flame-1129.svg</code>，连接池握手占 34% CPU。</p>` }
+      ]
+    }
+  ]
+};
+
+function visibleEnvs() { return S.envs.slice(0, S.envCount); }
+function curEnv() {
+  const list = visibleEnvs();
+  let f = list.find((e) => e.id === S.activeEnv);
+  if (!f) { S.activeEnv = list[0].id; f = list[0]; }
+  return f;
+}
+function totalUnread() {
+  return visibleEnvs().reduce((n, e) => n + e.unread, 0);
+}
+function otherUnread() {
+  return visibleEnvs().filter((e) => e.id !== S.activeEnv).reduce((n, e) => n + e.unread, 0);
+}
+function esc(s) {
+  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.remove("show"), 2300);
+}
+
+function setScene(sc) {
+  S.scene = sc;
+  if (sc === "menu-flat") {
+    S.foldInMenu = false;
+    S.subOpen = false;
+    S.envPanelOpen = false;
+    S.pop = "both-more";
+  } else if (sc === "menu-fold") {
+    S.foldInMenu = true;
+    S.subOpen = true;
+    S.envPanelOpen = false;
+    S.pop = "both-more";
+  } else if (sc === "envpage") {
+    S.envPanelOpen = true;
+    S.pop = null;
+  }
+  render();
+}
+
+function switchEnv(id) {
+  const prev = curEnv();
+  const next = visibleEnvs().find((e) => e.id === id);
+  if (!next) return;
+  next.unread = 0;
+  S.activeEnv = next.id;
+  S.page = "her";
+  S.pop = null;
+  S.subOpen = false;
+  if (prev.id !== next.id) {
+    S.justSwitched = true;
+    toast(`已切到「${next.name}」`);
+  } else {
+    toast(`当前已在「${next.name}」`);
+  }
+  render();
+  S.justSwitched = false;
+}
+
+/* ---------- Mac `⋯` Dropdown Menu ---------- */
+function renderMacMoreMenu() {
+  const list = visibleEnvs();
+  const active = curEnv();
+  const multi = list.length > 1;
+  const oUnread = otherUnread();
+
+  const envSection = !multi ? "" : S.foldInMenu ? `
+    <button class="pmi ${S.subOpen ? "on" : ""}" data-act="toggle-sub">
+      <span class="ic-slot">${ic("laptop", 14)}</span>
+      <span class="p-main"><b>环境</b></span>
+      <span class="trail">
+        <span>${active.name}</span>
+        ${oUnread > 0 ? `<i class="dot-u"></i>` : ""}
+        ${ic("chevR", 12, 2.2)}
+      </span>
+    </button>
+    <div class="psep"></div>
+  ` : `
+    ${list.map((e) => `
+      <button class="pmi" data-pick-env="${e.id}">
+        <span class="ck">${e.id === active.id ? ic("check", 14, 2.4) : ""}</span>
+        <span class="p-main">
+          <b>${e.name}</b>
+          <small>${e.online ? "在线" : "离线"}</small>
+        </span>
+        ${e.unread > 0 ? `<span class="bbadge">${e.unread}</span>` : ""}
+      </button>
+    `).join("")}
+    <div class="psep"></div>
+  `;
+
+  const subMenu = multi && S.foldInMenu && S.subOpen ? `
+    <div class="pop sub-pop" data-stop="1">
+      ${list.map((e) => `
+        <button class="pmi" data-pick-env="${e.id}">
+          <span class="ck">${e.id === active.id ? ic("check", 14, 2.4) : ""}</span>
+          <span class="p-main">
+            <b>${e.name}</b>
+            <small>${e.online ? "在线" : "离线"}</small>
+          </span>
+          ${e.unread > 0 ? `<span class="bbadge">${e.unread}</span>` : ""}
+        </button>
+      `).join("")}
+    </div>
+  ` : "";
+
+  return `
+    <div class="pop more-pop" data-stop="1">
+      ${envSection}
+      <button class="pmi act-row" data-act="console">
+        <span class="ic-slot">${ic("gear", 14)}</span>
+        <span class="p-main"><b>管理当前配置</b></span>
+        <span class="trail">${ic("ext", 13)}</span>
+      </button>
+      <button class="pmi act-row" data-act="add-env">
+        <span class="ic-slot">${ic("plus", 14)}</span>
+        <span class="p-main"><b>添加环境…</b></span>
+      </button>
+    </div>
+    ${subMenu}
+  `;
+}
+
+/* ---------- iPhone `⋯` Native Menu ---------- */
+function renderIosMoreMenu() {
+  const list = visibleEnvs();
+  const active = curEnv();
+  return `<div class="ios-menu" data-stop="1">
+    ${list.length > 1 ? `
+      <div class="ios-sec-hd">环境</div>
+      ${list.map((e) => `
+        <button class="ios-mi" data-pick-env="${e.id}">
+          <span class="p-main">
+            <b>${e.name}</b>
+            <small>${e.online ? "在线" : "离线"}${e.unread > 0 ? ` · ${e.unread} 未读` : ""}</small>
+          </span>
+          <span style="color:var(--accent-t)">${e.id === active.id ? ic("check", 16, 2.3) : ""}</span>
+        </button>
+      `).join("")}
+      <div class="ios-div"></div>
+    ` : ""}
+    <button class="ios-mi" data-act="console">
+      <span class="p-main"><b>管理当前配置</b></span>
+      <span style="color:var(--l2)">${ic("ext", 15)}</span>
+    </button>
+    <button class="ios-mi" data-act="add-env">
+      <span class="p-main"><b>添加环境…</b></span>
+      <span style="color:var(--l2)">${ic("plus", 16)}</span>
+    </button>
+    <button class="ios-mi" data-act="avatar">
+      <span class="p-main"><b>助手设置</b></span>
+      <span style="color:var(--l2)">${ic("gear", 16)}</span>
+    </button>
+  </div>`;
+}
+
+function renderTeamMenu() {
+  return `<div class="pop team-pop" data-stop="1">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:7px"><b style="font-size:13px">团队动态</b><span style="font-size:11.5px;color:var(--accent-t)">今日 4 个任务</span></div>
+    ${S.busy ? `
+      <button class="pmi" data-go-overview="1"><i class="dot-w"></i><span class="p-main"><b>修复登录页重定向循环</b><small>Her → Claude · 等你批准</small></span></button>
+      <button class="pmi" data-go-overview="1"><i class="busy-ring"></i><span class="p-main"><b>整理竞品定价对比表</b><small>Her → Codex · 运行中</small></span></button>
+    ` : `<div style="padding:8px 4px;font-size:12.5px;color:var(--l2);text-align:center">当前没有进行中的编码任务</div>`}
+  </div>`;
+}
+
+/* ---------- Right-Side `< 环境` Subpage ---------- */
+function renderEnvSubpage() {
+  const list = visibleEnvs();
+  const active = curEnv();
+  return `<aside class="mpanel">
+    <div class="mp-top">
+      <button class="tb" data-act="close-envpage" title="返回">${ic("chevL", 16, 2)}</button>
+      <h4>环境</h4>
+      <button class="tb" data-act="close-envpage" title="关闭">${ic("x", 15)}</button>
+    </div>
+    <div class="mp-body">
+      <div class="fhead">运行在</div>
+      <div class="fgrp">
+        ${list.map((e) => `
+          <button class="frow" data-pick-env="${e.id}">
+            <span class="fl">${e.name}<small>${e.online ? "在线" : "离线"}${e.unread > 0 ? ` · ${e.unread} 未读` : ""}</small></span>
+            <span class="fv">${e.id === active.id ? `<span style="color:var(--accent-t)">${ic("check", 15, 2.3)}</span>` : ""}</span>
+          </button>
+        `).join("")}
+        <button class="frow" data-act="add-env"><span class="fl" style="color:var(--accent-t)">添加环境…</span></button>
+      </div>
+      <div class="fgrp" style="margin-top:14px">
+        <button class="frow" data-act="storage"><span class="fl">存储</span><span class="fv">${active.storage} ${ic("chevR", 14)}</span></button>
+        <button class="frow" data-act="console" style="outline:1.5px solid var(--accent);outline-offset:-1.5px;border-radius:0 0 11px 11px">
+          <span class="fl">管理当前配置</span>
+          <span class="fv">${ic("ext", 14)}</span>
+        </button>
+      </div>
+      <p class="fnote">控制台是管理 ${active.name} 的窗口：模型、连接器、技能、联网搜索、浏览器和存储。</p>
+      <div class="fgrp">
+        <button class="frow danger" data-act="turn-off">在 ${active.name} 上关闭 Her…</button>
+      </div>
+    </div>
+  </aside>`;
+}
+
+/* ---------- Mac Frame ---------- */
+function renderMac() {
+  const env = curEnv();
+  const macMenuOpen = S.pop === "mac-more" || S.pop === "both-more";
+  const oUnread = otherUnread();
+
+  const statusCap = S.busy
+    ? `<span class="shimmer">正在输入…</span><span style="color:var(--l3)">·</span><i class="dot-w"></i><span style="color:var(--orange);font-weight:500">Claude Code 在等你</span><i class="busy-ring"></i>`
+    : `<b style="font-weight:600;font-size:13px">Her</b>`;
+
+  return `<div class="mac">
+    <aside class="mside">
+      <div class="side-top">
+        <div class="lights"><i></i><i></i><i></i></div>
+        <button class="tb" data-act="sidebar-tip" title="侧边栏">${ic("sidebar", 16)}</button>
+        <button class="tb side-search" data-act="search" title="搜索 (⌘K)">${ic("search", 15)}</button>
+      </div>
+      <nav class="side-nav">
+        <button class="nav-i" data-act="new-sess">${ic("plus", 16)}<span class="lbl">新建会话</span><span class="kbd">⌘N</span></button>
+        <!-- Pure Unmodified Her Item: NO inline pill, NO tree! -->
+        <button class="nav-i ${S.page === "her" ? "sel" : ""}" data-go-her="1">
+          ${cat(18)}<span class="lbl">Her</span>
+          ${totalUnread() > 0 ? `<i class="dot-u"></i>` : ""}
+        </button>
+        <button class="nav-i ${S.page === "overview" ? "sel" : ""}" data-go-overview="1">${ic("grid", 16)}<span class="lbl">概览</span>${S.busy ? `<i class="dot-w"></i>` : `<span class="kbd">⌘1</span>`}</button>
+      </nav>
+      <div class="side-h"><span>会话</span></div>
+      <div class="slist">
+        <button class="srow" data-go-overview="1">
+          <i class="dot-w" style="margin-top:6px"></i>
+          <div style="min-width:0;flex:1"><b>修复登录页重定向循环</b><small>Her → Claude · auth</small></div>
+        </button>
+        <button class="srow" data-go-overview="1">
+          <i class="busy-ring" style="margin-top:5px"></i>
+          <div style="min-width:0;flex:1"><b>整理竞品定价对比表</b><small>Her → Codex · research</small></div>
+        </button>
+      </div>
+      <div class="side-foot"><span class="uav">Y</span><span>yipengfei</span></div>
+    </aside>
+    <div class="mmain">
+      <div class="mhead">
+        <span class="sp"></span>
+        <button class="tb" data-act="progress" title="进展">${ic("pulse", 17)}${S.busy ? `<i class="corner-dot warn"></i>` : ""}</button>
+        <button class="tb ${macMenuOpen ? "on" : ""}" data-pop="mac-more" title="更多">
+          ${ic("more", 17)}
+          ${oUnread > 0 ? `<i class="corner-dot" title="其他环境有未读消息"></i>` : ""}
+        </button>
+        <div class="mid">
+          <button data-act="toggle-envpage" title="打开右侧环境子页">${cat(54, S.justSwitched)}</button>
+          <button class="mcap" data-pop="team-mac" title="查看团队面板">${statusCap}</button>
+        </div>
+        ${macMenuOpen ? renderMacMoreMenu() : ""}
+        ${S.pop === "team-mac" ? renderTeamMenu() : ""}
+      </div>
+      ${!env.online ? `<div class="off-bar">${ic("wifiOff", 13)}<span>${env.name} 离线 · 18 分钟前在线</span></div>` : ""}
+      <div class="chat">
+        <div class="chat-spacer"></div>
+        ${env.msgs.map((m) => m.who === "me" ? `<div class="bub me">${esc(m.text)}</div>` : `<div class="bub her">${m.html}</div>`).join("")}
+      </div>
+      <div class="cmp-wrap">
+        <div class="cmp">
+          <button class="cmp-plus" data-act="attach" title="添加附件">${ic("plus", 15, 2)}</button>
+          <input id="mac-in" class="cmp-in" value="${esc(S.draft)}" placeholder="发消息给 Her" autocomplete="off" />
+          <button class="cmp-send ${S.draft.trim() ? "ready" : ""}" data-send="mac-in">${ic("up", 15, 2.3)}</button>
+        </div>
+      </div>
+    </div>
+    ${S.envPanelOpen ? renderEnvSubpage() : ""}
+  </div>`;
+}
+
+/* ---------- iPhone Frame ---------- */
+function renderPhone() {
+  const env = curEnv();
+  const iosMenuOpen = S.pop === "ios-more" || S.pop === "both-more";
+  const oUnread = otherUnread();
+
+  const statusCap = S.busy
+    ? `<span class="shimmer">正在输入…</span><span style="color:var(--l3)">|</span><i class="dot-w"></i><span style="color:var(--orange)">Claude 在等你</span>`
+    : `<b>Her</b>`;
+
+  const drawer = S.pop === "idrawer" ? `
+    <div class="idrawer-scrim" data-close-pop="1">
+      <div class="idrawer" data-stop="1">
+        <div style="font-size:13px;font-weight:600;color:var(--l2);padding:0 10px 8px">Hermesh</div>
+        <!-- Pure Unmodified Her Row in iPhone Drawer too! -->
+        <button class="nav-i sel" data-close-pop="1">
+          ${cat(22)}<span class="lbl">Her</span>
+          ${totalUnread() > 0 ? `<i class="dot-u"></i>` : ""}
+        </button>
+        <button class="nav-i" data-close-pop="1">${ic("grid", 18)}<span class="lbl">概览</span>${S.busy ? `<i class="dot-w"></i>` : ""}</button>
+      </div>
+    </div>
+  ` : "";
+
+  return `<div class="phone">
+    <div class="scr">
+      <div class="sbar"><span>13:50</span><i></i></div>
+      <div class="ihead">
+        <div class="ibtns">
+          <button class="gb" data-pop="idrawer" title="打开侧边抽屉">${ic("menu", 18)}</button>
+          <span class="sp"></span>
+          <button class="gb" data-act="progress" title="进展">${ic("pulse", 18)}${S.busy ? `<i class="corner-dot warn"></i>` : ""}</button>
+          <button class="gb" data-pop="ios-more" title="更多">
+            ${ic("more", 18)}
+            ${oUnread > 0 ? `<i class="corner-dot"></i>` : ""}
+          </button>
+        </div>
+        <div class="iid">
+          <button data-act="avatar" title="Her 设置">${cat(62, S.justSwitched)}</button>
+          <button class="itag" data-pop="team-ios" title="团队状态">${statusCap}</button>
+        </div>
+        ${iosMenuOpen ? renderIosMoreMenu() : ""}
+        ${S.pop === "team-ios" ? renderTeamMenu() : ""}
+      </div>
+      ${!env.online ? `<div class="off-bar">${ic("wifiOff", 13)}<span>${env.name} 离线 · 显示缓存记录</span></div>` : ""}
+      <div class="ichat">
+        <div class="chat-spacer"></div>
+        ${env.msgs.map((m) => m.who === "me" ? `<div class="ibub me">${esc(m.text)}</div>` : `<div class="ibub her">${m.html}</div>`).join("")}
+      </div>
+      <div class="icmp-wrap">
+        <div class="icmp">
+          <button class="cmp-plus" data-act="attach" title="添加附件">${ic("plus", 16, 2)}</button>
+          <input id="ios-in" class="cmp-in" value="${esc(S.draft)}" placeholder="发消息给 Her" autocomplete="off" />
+          <button class="cmp-send ${S.draft.trim() ? "ready" : ""}" data-send="ios-in">${ic("up", 15, 2.3)}</button>
+        </div>
+      </div>
+      ${drawer}
+    </div>
+  </div>`;
+}
+
+/* ---------- Final Spec Notes ---------- */
+function renderNotes() {
+  return `
+    <h3><span>最终极简定稿说明</span><span class="badge">改动最小最干净</span></h3>
+    <ul>
+      <li><b>1. 左侧栏与顶栏外观 100% 不加东西：</b>完全去掉侧栏 <code>Her</code> 行里的环境胶囊与树，保持纯粹的 <code>[ 🐱 Her ]</code>；顶栏右上角也只保留原本的三个点 <code>[ ⋯ ]</code>。</li>
+      <li><b>2. 只在 <code>⋯</code> 内实现切换（双端对齐）：</b>
+        <br>• 点开右上角 <code>⋯</code> 直接选机器切换（当另一台环境有未读消息时，<code>⋯</code> 右上角亮一枚与左侧「进展」同规格的小蓝点提示）；
+        <br>• 补齐 iPhone 端 <code>⋯</code> 菜单里的在线状态、未读提示与「管理当前配置 / 添加环境…」。
+      </li>
+      <li><b>3. 缩短过长的管理文案（菜单 + 环境页同步）：</b></li>
+    </ul>
+    <div class="copy-diff">
+      <del>旧：管理「yee-homebook」… ↗（机器名长必撑宽菜单、在环境页折两行）</del>
+      <ins>新：管理当前配置 ↗（固定 6 字 + 外链箭头，干净一行）</ins>
+    </div>
+    <div class="blk">
+      <h3 style="font-size:13px;margin-bottom:5px">实际要改的代码文件（极轻量）</h3>
+      <ul>
+        <li><code>locales/{zh-CN,en}/her.json</code>：<code>page.manage</code> 改为「管理当前配置」/ <code>Manage Configuration</code></li>
+        <li><code>TopBar.tsx</code>：<code>⋯</code> 按钮补充其他环境未读蓝点，管理项右侧对齐外链图标</li>
+        <li><code>HerView.swift</code> & <code>HerPages.swift</code>：iOS <code>⋯</code> 菜单补齐在线/未读副标题与「管理当前配置」，环境页同步新文案</li>
+      </ul>
+    </div>
+  `;
+}
+
+function render() {
+  document.documentElement.dataset.theme = S.theme;
+  document.querySelectorAll("#vtabs .vtab").forEach((b) => b.classList.toggle("on", b.dataset.scene === S.scene));
+  const map = { envs: String(S.envCount), busy: S.busy ? "1" : "0", plat: S.plat, theme: S.theme };
+  document.querySelectorAll("#ctl .g[data-k]").forEach((g) => {
+    const k = g.dataset.k;
+    g.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.v === map[k]));
+  });
+
+  document.getElementById("stage").innerHTML = `${S.plat !== "ios" ? renderMac() : ""}${S.plat !== "mac" ? renderPhone() : ""}`;
+  document.getElementById("notes").innerHTML = renderNotes();
+
+  ["mac-in", "ios-in"].forEach((id) => {
+    const inp = document.getElementById(id);
+    if (!inp) return;
+    inp.addEventListener("input", (e) => {
+      S.draft = e.target.value;
+      const other = document.getElementById(id === "mac-in" ? "ios-in" : "mac-in");
+      if (other) other.value = S.draft;
+      document.querySelectorAll(".cmp-send").forEach((b) => b.classList.toggle("ready", !!S.draft.trim()));
+    });
+    inp.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey && S.draft.trim()) {
+        e.preventDefault();
+        curEnv().msgs.push({ who: "me", text: S.draft.trim() });
+        S.draft = "";
+        render();
+      }
+    });
+  });
+}
+
+document.addEventListener("click", (e) => {
+  const tgt = e.target instanceof Element ? e.target : e.target?.parentElement;
+  if (!tgt) return;
+
+  const scBtn = tgt.closest("[data-scene]");
+  if (scBtn) { setScene(scBtn.dataset.scene); return; }
+
+  if (tgt.closest("#openMoreBtn")) {
+    S.pop = "both-more";
+    if (S.foldInMenu) S.subOpen = true;
+    render();
+    return;
+  }
+
+  if (tgt.closest("#simUnreadBtn")) {
+    if (S.envCount < 2) S.envCount = 2;
+    const other = visibleEnvs().find((x) => x.id !== S.activeEnv);
+    if (other) {
+      other.unread = (other.unread || 0) + 1;
+      toast(`📩 「${other.name}」来新消息：注意右上角 ⋯ 的小蓝点提示`);
+      render();
+    }
+    return;
+  }
+
+  const cbtn = tgt.closest("#ctl .g[data-k] button");
+  if (cbtn) {
+    const k = cbtn.closest(".g").dataset.k;
+    const v = cbtn.dataset.v;
+    if (k === "envs") S.envCount = Number(v);
+    if (k === "busy") S.busy = v === "1";
+    if (k === "plat") S.plat = v;
+    if (k === "theme") S.theme = v;
+    render();
+    return;
+  }
+
+  const pick = tgt.closest("[data-pick-env]");
+  if (pick) { switchEnv(pick.dataset.pickEnv); return; }
+
+  const sendBtn = tgt.closest("[data-send]");
+  if (sendBtn && S.draft.trim()) {
+    curEnv().msgs.push({ who: "me", text: S.draft.trim() });
+    S.draft = "";
+    render();
+    return;
+  }
+
+  if (tgt.closest("[data-go-her]")) { S.page = "her"; S.pop = null; render(); return; }
+  if (tgt.closest("[data-go-overview]")) { S.page = "overview"; S.pop = null; render(); return; }
+
+  const popBtn = tgt.closest("[data-pop]");
+  if (popBtn) {
+    const t = popBtn.dataset.pop;
+    if (t === "mac-more") S.pop = (S.pop === "mac-more" || S.pop === "both-more") ? null : "mac-more";
+    else if (t === "ios-more") S.pop = (S.pop === "ios-more" || S.pop === "both-more") ? null : "ios-more";
+    else S.pop = S.pop === t ? null : t;
+    render();
+    return;
+  }
+
+  const act = tgt.closest("[data-act]");
+  if (act) {
+    const a = act.dataset.act;
+    if (a === "toggle-sub") {
+      e.stopPropagation();
+      S.subOpen = !S.subOpen;
+      render();
+      return;
+    }
+    if (a === "toggle-envpage") {
+      S.envPanelOpen = !S.envPanelOpen;
+      S.scene = S.envPanelOpen ? "envpage" : (S.foldInMenu ? "menu-fold" : "menu-flat");
+      S.pop = null;
+      render();
+      return;
+    }
+    if (a === "close-envpage") {
+      S.envPanelOpen = false;
+      S.scene = S.foldInMenu ? "menu-fold" : "menu-flat";
+      render();
+      return;
+    }
+    if (a === "console") toast(`↗ 已打开当前环境（${curEnv().name}）的控制台`);
+    if (a === "add-env") {
+      S.envCount = 3;
+      toast("已模拟添加超长机器名环境：yipengfei-ubuntu-gpu-server");
+    }
+    if (a === "storage") toast(`存储占用：${curEnv().storage}`);
+    if (a === "turn-off") toast(`确认弹窗：是否在 ${curEnv().name} 上关闭 Her？`);
+    if (a === "progress") toast(`打开「进展」：查看 ${curEnv().name} 上派出的子任务`);
+    if (a === "avatar") toast("打开 Her 设置面板");
+    if (a === "sidebar-tip") toast("收起 / 展开侧边栏 (⌘B)");
+    if (a === "new-sess") toast("新建编码会话 (⌘N)");
+    if (a === "search") toast("打开全局搜索 (⌘K)");
+    if (a === "attach") toast("选择要发给 Her 的文件或图片…");
+    S.pop = null;
+    render();
+    return;
+  }
+
+  if (tgt.closest("[data-close-pop]")) { S.pop = null; render(); return; }
+  if (!tgt.closest("[data-stop]") && S.pop) { S.pop = null; render(); }
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && (S.pop || S.envPanelOpen)) { S.pop = null; S.envPanelOpen = false; render(); }
+});
+
+render();
+</script>
+</body>
+</html>

@@ -247,6 +247,8 @@ import Testing
                     .with { $0.machineID = "m12"; $0.machineName = "unread"; $0.online = true }]
     #expect(herEnvironments(machines).map(\.machineName) == ["cloud", "studio"])
     #expect(herUnread(machines) == 3)
+    #expect(herOtherUnread(machines, excluding: "m1") == 1 && herOtherUnread(machines, excluding: "m2") == 2)
+    #expect(herOtherUnread([on, machine("m13", "disabled", her: { var h = $0; h.unread = 5; return h })], excluding: "m1") == 0)
     // Her's grant (docs/her-mesh.md §3.4): missing only while she is on and her machine keeps a key for her.
     let keyed = machine("m7", "mini", her: { var h = $0; h.enabled = true; h.clientPublicKey = Data([1, 2, 3]); return h })
     let held = machine("m8", "held", her: { var h = $0; h.enabled = true; h.clientPublicKey = Data([1, 2, 3]); h.mesh = true; return h })

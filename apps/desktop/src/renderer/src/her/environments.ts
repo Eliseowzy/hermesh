@@ -25,6 +25,11 @@ export function unreadCount(envs: Pick<Machine, "her">[]): number {
   return envs.reduce((n, m) => n + (m.her?.enabled ? m.her.unread : 0), 0);
 }
 
+/** Unread messages and approvals on Her environments other than `currentId`, for the ⋯ dot. */
+export function otherUnreadCount(envs: Pick<Machine, "machineId" | "her">[], currentId: string): number {
+  return envs.reduce((n, m) => n + (m.machineId !== currentId && m.her?.enabled ? m.her.unread : 0), 0);
+}
+
 /**
  * Her on without her grant (docs/her-mesh.md §3.4): her machine keeps a key for her (its software knows
  * the mesh), and the owner has not let her use the computers yet, or revoked it.

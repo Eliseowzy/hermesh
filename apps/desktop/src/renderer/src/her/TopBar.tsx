@@ -9,7 +9,7 @@ import { TitleShine } from "../runningMotion";
 import { archive, archiveMenuLabel, canArchive, confirmDelete, togglePin, unarchive } from "../Sidebar";
 import { Avatar, BotAvatar } from "./Avatar";
 import { useHer } from "./context";
-import { reachable } from "./environments";
+import { otherUnreadCount, reachable } from "./environments";
 import { menuKeys } from "./menus";
 import { openRemoteDesktop } from "../screen/ScreenPanel";
 import { canShowRemoteDesktopInMenu } from "../screenModel";
@@ -130,11 +130,12 @@ function useMenu(edge: "left" | "right") {
   return { open, btn, toggle, close, props };
 }
 
-function Item({ icon, children, disabled, title, danger, onClick }: { icon?: string; children: ReactNode; disabled?: boolean; title?: string; danger?: boolean; onClick: () => void }) {
+function Item({ icon, trailing, children, disabled, title, danger, onClick }: { icon?: string; trailing?: string; children: ReactNode; disabled?: boolean; title?: string; danger?: boolean; onClick: () => void }) {
   return (
     <button className={`mi ${danger ? "danger" : ""}`} role="menuitem" tabIndex={-1} disabled={disabled} title={title} onMouseMove={(e) => e.currentTarget.focus()} onClick={onClick}>
       {icon && <Icon name={icon} />}
       <span>{children}</span>
+      {trailing && <Icon name={trailing} className="mi-trail" />}
     </button>
   );
 }
@@ -150,13 +151,15 @@ function MoreMenu({ task }: { task?: Session }) {
   const menu = useMenu("right");
   const m = her.machine;
   const canRemote = canShowRemoteDesktopInMenu(m, Boolean(st.status?.initialized) && !st.status?.machineOnly);
+  const otherUnread = !her.conversation && otherUnreadCount(her.envs, m.machineId) > 0;
   const archived = task?.status === SessionStatus.ARCHIVED;
   const archivable = task ? archived || canArchive(st, task) : false;
   const waits = task ? !archived && isArchivable(task) && !canArchive(st, task) : false;
   return (
     <>
-      <button ref={menu.btn} className={`tb ${menu.open ? "on" : ""}`} title={t("her:page.more")} aria-label={t("her:page.more")} aria-haspopup="menu" aria-expanded={!!menu.open} data-testid="her-more-btn" onClick={menu.toggle}>
+      <button ref={menu.btn} className={`tb rtn-btn ${menu.open ? "on" : ""}`} title={t("her:page.more")} aria-label={t("her:page.more")} aria-haspopup="menu" aria-expanded={!!menu.open} data-testid="her-more-btn" onClick={menu.toggle}>
         <Icon name="more" />
+        {otherUnread && <i className="rtn-dot run" aria-hidden="true" data-testid="her-more-unread" />}
       </button>
       {menu.open && (
         <div {...menu.props(t("her:page.more"))}>
@@ -206,8 +209,8 @@ function MoreMenu({ task }: { task?: Session }) {
               <div className="msep" role="separator" />
             </>
           )}
-          <Item icon="gear" onClick={() => (menu.close(), her.openConsole())}>
-            {t("her:page.manage", { name: m.machineName })}
+          <Item icon="gear" trailing="ext" onClick={() => (menu.close(), her.openConsole())}>
+            {t("her:page.manage")}
           </Item>
           {!her.conversation && (
             <Item icon="plus" onClick={() => (menu.close(), her.setSheet({ kind: "add" }))}>

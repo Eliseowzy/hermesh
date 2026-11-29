@@ -144,8 +144,8 @@ test("without an account: agents, Her and her model, the sign-in left for later,
   expect(status.relayHealth?.phase).toBe("local");
   // What needs an account says so, and offers to sign in.
   await page.locator(".side-foot").click();
-  await page.getByRole("menuitem", { name: "添加环境…" }).click();
-  const need = page.getByRole("dialog", { name: "添加环境需要登录" });
+  await page.getByRole("menuitem", { name: "连接 agent…" }).click();
+  const need = page.getByRole("dialog", { name: "连接 agent需要登录" });
   await expect(need).toBeVisible();
   await expect(need).toContainText(sys("登录 Hermesh 账号后，其他设备和 agent 才能连接这台 Mac。"));
   await snap(page, "cold-07-needs-account");

@@ -84,8 +84,6 @@
     "signedIn": "Signed in",
     "signedOut": "Not signed in",
     "signedOutHint": "Local only — sign in to connect devices",
-    "officialService": "Hermesh official service",
-    "selfHostedServer": "Self-hosted server",
     "linkConnected": "Connected",
     "linkReconnecting": "Reconnecting…",
     "linkOffline": "Not connected",
@@ -98,10 +96,7 @@
   },
   "accountMenu": {
     "settings": "Settings…",
-    "newGrant": "Connect Agent…",
-    "addMachine": "Add Environment…",
-    "enterCode": "Enter Pairing Code…",
-    "account": "Account…"
+    "newGrant": "Connect Agent…"
   },
   "sessionMenu": {
     "open": "Open",

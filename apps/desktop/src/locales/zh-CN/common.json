@@ -79,8 +79,6 @@
     "signedIn": "已登录",
     "signedOut": "未登录",
     "signedOutHint": "仅本地可用，登录后可跨设备连接",
-    "officialService": "Hermesh 官方服务",
-    "selfHostedServer": "自建服务器",
     "linkConnected": "已连接",
     "linkReconnecting": "正在重新连接…",
     "linkOffline": "未连接",
@@ -93,10 +91,7 @@
   },
   "accountMenu": {
     "settings": "设置…",
-    "newGrant": "连接 agent…",
-    "addMachine": "添加环境…",
-    "enterCode": "输入配对码…",
-    "account": "账号…"
+    "newGrant": "连接 agent…"
   },
   "sessionMenu": {
     "open": "打开",

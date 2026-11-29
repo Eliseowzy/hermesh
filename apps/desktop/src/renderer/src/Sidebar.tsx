@@ -869,62 +869,30 @@ function Sessions({ now }: { now: Date }) {
   );
 }
 
-type AccountItem = { id: "settings" | "account" | "newGrant" | "addMachine" | "enterCode"; icon: string; shortcut?: string } | null;
+type AccountItem = { id: "settings" | "newGrant"; icon: string; shortcut?: string };
 
 /**
- * The account menu, from the avatar at the sidebar's foot: it opens upward, as wide as the foot, with what adds
- * something and the settings.
+ * The account menu, from the avatar at the sidebar's foot: it opens upward, as wide as the foot. Its head is the
+ * account and its link to the server (a ring around the avatar, one line under the name) and opens the account's
+ * settings; under it, only what is used most. Environments and pairing codes are in the File menu, the palette and
+ * the overview.
  */
 export function AccountMenu() {
   const st = useStore();
   const { t } = useTranslation("common");
   // "key": opened from the keyboard, so the first item is chosen at once, as in a native menu.
   const [open, setOpen] = useState<false | "mouse" | "key">(false);
-  const [hoverAnchor, setHoverAnchor] = useState<{ left: number; bottom: number } | null>(null);
   const [brokenAvatar, setBrokenAvatar] = useState("");
-  const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const foot = useRef<HTMLButtonElement>(null);
   const model = useMemo(() => accountFootModel(st.status, window.hermesh?.userName), [st.status]);
   const avatarBroken = !!model.avatarUrl && brokenAvatar === model.avatarUrl;
-  const clearHover = () => {
-    if (hoverTimer.current) {
-      clearTimeout(hoverTimer.current);
-      hoverTimer.current = null;
-    }
-    setHoverAnchor(null);
-  };
-  useEffect(() => clearHover, []);
-  useEffect(() => {
-    if (open) clearHover();
-  }, [open]);
-  const onFootEnter = () => {
-    if (open) return;
-    if (hoverTimer.current) clearTimeout(hoverTimer.current);
-    hoverTimer.current = setTimeout(() => {
-      hoverTimer.current = null;
-      const el = foot.current;
-      if (!el) return;
-      const sideRect = el.closest(".side")?.getBoundingClientRect() ?? el.getBoundingClientRect();
-      const footRect = el.getBoundingClientRect();
-      setHoverAnchor({ left: sideRect.right + 8, bottom: window.innerHeight - footRect.bottom });
-    }, 180);
-  };
-  // A machine only adds nothing to the owner's (null: a separator).
-  const items: AccountItem[] = st.status?.machineOnly
-    ? [
-        { id: "settings", icon: "gear", shortcut: keys("CmdOrCtrl+,") },
-        { id: "account", icon: "user" },
-      ]
-    : [
-        { id: "newGrant", icon: "key", shortcut: keys("Shift+CmdOrCtrl+N") },
-        { id: "addMachine", icon: "laptop" },
-        { id: "enterCode", icon: "link", shortcut: keys("Shift+CmdOrCtrl+P") },
-        null,
-        { id: "settings", icon: "gear", shortcut: keys("CmdOrCtrl+,") },
-        { id: "account", icon: "user" },
-      ];
+  // A machine only adds nothing to the owner's.
+  const items: AccountItem[] = [
+    ...(st.status?.machineOnly ? [] : [{ id: "newGrant" as const, icon: "key", shortcut: keys("Shift+CmdOrCtrl+N") }]),
+    { id: "settings", icon: "gear", shortcut: keys("CmdOrCtrl+,") },
+  ];
   useEffect(() => {
     if (!open) return;
     (open === "key" ? menu.current?.querySelector<HTMLElement>("[role=menuitem]") : menu.current)?.focus();
@@ -937,7 +905,7 @@ export function AccountMenu() {
       window.removeEventListener("blur", blur);
     };
   }, [open]);
-  const choose = (id: NonNullable<AccountItem>["id"]) => {
+  const choose = (id: AccountItem["id"] | "account") => {
     setOpen(false);
     if (id === "settings") window.hermesh?.openSettings();
     else if (id === "account") window.hermesh?.openSettings("account");
@@ -958,21 +926,49 @@ export function AccountMenu() {
       foot.current?.focus();
     }
   };
+  const linkText = {
+    connected: t("sidebar.linkConnected"),
+    reconnecting: t("sidebar.linkReconnecting"),
+    offline: t("sidebar.linkOffline"),
+    local: t("sidebar.localMode"),
+  }[model.linkState];
   return (
     <div className="acct" ref={ref}>
       {open && (
         <div className="acct-menu" role="menu" aria-label={t("sidebar.account")} tabIndex={-1} ref={menu} onKeyDown={onKeyDown} onMouseLeave={() => menu.current?.focus()}>
-          {items.map((it, i) =>
-            it ? (
-              <button key={it.id} className="mi" role="menuitem" tabIndex={-1} onMouseEnter={(e) => e.currentTarget.focus()} onClick={() => choose(it.id)}>
-                <Icon name={it.icon} />
-                <span>{t(`accountMenu.${it.id}`)}</span>
-                {it.shortcut && <span className="kbd">{it.shortcut}</span>}
-              </button>
-            ) : (
-              <div key={i} className="msep" role="separator" />
-            ),
-          )}
+          <button
+            className="mi acct-head"
+            role="menuitem"
+            tabIndex={-1}
+            data-link={model.signedIn ? model.linkState : "local"}
+            onMouseEnter={(e) => e.currentTarget.focus()}
+            onClick={() => choose("account")}
+          >
+            <AccountAvatar model={model} broken={avatarBroken} onError={() => setBrokenAvatar(model.avatarUrl)} />
+            <span className="acct-meta">
+              <span className="acct-name">{model.signedIn ? model.displayName : t("sidebar.signedOut")}</span>
+              <span className="acct-link" data-testid="account-link">
+                {model.signedIn ? (
+                  <>
+                    <i className="dotc" />
+                    <span>{linkText}</span>
+                    {model.serverHost && <span className="mono" title={model.serverHost}>· {model.serverHost}</span>}
+                  </>
+                ) : (
+                  <span>{t("sidebar.signedOutHint")}</span>
+                )}
+              </span>
+            </span>
+            <Icon name="chevR" className="sm" />
+          </button>
+          <div className="msep" role="separator" />
+          {items.map((it) => (
+            <button key={it.id} className="mi" role="menuitem" tabIndex={-1} onMouseEnter={(e) => e.currentTarget.focus()} onClick={() => choose(it.id)}>
+              <Icon name={it.icon} />
+              <span>{t(`accountMenu.${it.id}`)}</span>
+              {it.shortcut && <span className="kbd">{it.shortcut}</span>}
+            </button>
+          ))}
         </div>
       )}
       <button
@@ -982,12 +978,7 @@ export function AccountMenu() {
         aria-haspopup="menu"
         aria-expanded={!!open}
         data-signed-in={model.signedIn ? "true" : "false"}
-        onMouseEnter={onFootEnter}
-        onMouseLeave={clearHover}
-        onClick={(e) => {
-          clearHover();
-          setOpen(open ? false : e.detail ? "mouse" : "key");
-        }}
+        onClick={(e) => setOpen(open ? false : e.detail ? "mouse" : "key")}
       >
         <span className="av-wrap" aria-hidden="true">
           <AccountAvatar model={model} broken={avatarBroken} onError={() => setBrokenAvatar(model.avatarUrl)} />
@@ -998,14 +989,6 @@ export function AccountMenu() {
         </span>
         <Icon name="chevD" className="sm chev" />
       </button>
-      {hoverAnchor && !open && (
-        <AccountHoverCard
-          model={model}
-          brokenAvatar={avatarBroken}
-          onAvatarError={() => setBrokenAvatar(model.avatarUrl)}
-          anchor={hoverAnchor}
-        />
-      )}
     </div>
   );
 }
@@ -1019,70 +1002,6 @@ function AccountAvatar({ model, broken, onError }: { model: AccountFootModel; br
     return <span className="av hosted" aria-hidden="true">{model.initial}</span>;
   }
   return <span className="av server" aria-hidden="true"><Icon name="server" /></span>;
-}
-
-/** Read-only hover card anchored beside the sidebar's account foot: full account, server host, and connection state. */
-function AccountHoverCard({ model, brokenAvatar, onAvatarError, anchor }: {
-  model: AccountFootModel;
-  brokenAvatar: boolean;
-  onAvatarError: () => void;
-  anchor: { left: number; bottom: number };
-}) {
-  const { t } = useTranslation("common");
-  const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState({ left: anchor.left, bottom: anchor.bottom });
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const w = el.offsetWidth;
-    const h = el.offsetHeight;
-    setPos({
-      left: Math.max(8, Math.min(anchor.left, innerWidth - w - 8)),
-      bottom: Math.max(8, Math.min(anchor.bottom, innerHeight - h - 8)),
-    });
-  }, [anchor.left, anchor.bottom, model]);
-
-  const title = model.signedIn ? model.displayName : t("sidebar.signedOut");
-  const subtitle = !model.signedIn
-    ? t("sidebar.signedOutHint")
-    : model.hosted
-      ? model.email || t("sidebar.officialService")
-      : t("sidebar.selfHostedServer");
-  const dotTone = model.linkState === "connected" ? "on" : model.linkState === "local" ? "" : "warn";
-  const linkText = model.linkState === "connected"
-    ? t("sidebar.linkConnected")
-    : model.linkState === "reconnecting"
-      ? t("sidebar.linkReconnecting")
-      : model.linkState === "offline"
-        ? t("sidebar.linkOffline")
-        : t("sidebar.localMode");
-  const statusLine = model.hosted && model.email ? `${linkText} · ${t("sidebar.officialService")}` : linkText;
-
-  return createPortal(
-    <div className="ahover-card" data-testid="account-hover-card" ref={ref} style={pos} role="tooltip">
-      <div className="ahover-head">
-        <AccountAvatar model={model} broken={brokenAvatar} onError={onAvatarError} />
-        <div className="ahover-meta">
-          <div className="ahover-title">{title}</div>
-          <div className="ahover-sub">{subtitle}</div>
-        </div>
-      </div>
-      <div className="ahover-sep" />
-      <div className="ahover-rows">
-        {model.signedIn && model.serverHost && (
-          <div className="ahover-row">
-            <Icon name="web" />
-            <span className="val mono">{model.serverHost}</span>
-          </div>
-        )}
-        <div className="ahover-row">
-          <i className={`dotc ${dotTone}`} />
-          <span>{statusLine}</span>
-        </div>
-      </div>
-    </div>,
-    document.body,
-  );
 }
 
 type RowHoverController = {

@@ -850,7 +850,7 @@ test("nothing signed: a signer older than the app offers its update, else the fa
   }
 });
 
-test("storage: a project's worktrees in a table, one with local changes kept saying why, an idle one released and its task resumed; auto-release on", async () => {
+test("storage: cached summary, refresh detects local changes, clean release + task resume, force release, and auto-release switch", async () => {
   const { app, page } = await launch();
   try {
     const title = "工作区恢复验证";
@@ -866,41 +866,60 @@ test("storage: a project's worktrees in a table, one with local changes kept say
 
     const settings = await openSettings(app, page, `env/${localMachineId}/storage`);
     const panel = page_(settings, "储存空间");
-    await expect(panel).toContainText(/已使用 \d+(\.\d)? (B|KB|MB|GB)/);
-    await expect(panel.getByRole("listitem", { name: "demo" })).toContainText(/\d+ 个工作目录/);
-    await expect(panel).toContainText("释放空闲的工作目录");
+    await expect(panel.locator(".st-num")).toHaveText(/^\d+(\.\d)? (B|KB|MB|GB)$/);
+    await expect(panel.locator(".st-sub")).toContainText(/\d+ 个会话工作目录 · 本机可用 \d+(\.\d)? (B|KB|MB|GB)/);
+
+    // Explicit refresh re-scans on demand and picks up unsaved.txt written outside Hermesh.
+    await settings.getByRole("button", { name: "重新统计" }).click();
+    const keptRow = panel.getByRole("option", { name: kept });
+    await expect(keptRow).toContainText("有未提交的改动 · unsaved.txt");
+    await expect(panel.getByRole("tab", { name: /^含本地改动 \d+/ })).toBeVisible();
     await snap(settings, "settings-storage");
 
-    await panel.getByRole("listitem", { name: "demo" }).getByRole("button", { name: "显示详细信息" }).click();
-    const sheet = settings.getByRole("dialog", { name: "demo" });
-    const keptRow = sheet.getByRole("option", { name: kept });
-    await expect(keptRow).toHaveAttribute("aria-disabled", "true");
-    await expect(keptRow).toContainText("有未提交的改动");
-    const row = sheet.getByRole("option", { name: title });
+    // Clean Up dialog offers both safe-only (default) and force-all scopes when dirty idle worktrees exist.
+    await panel.getByRole("button", { name: "清理…" }).click();
+    const cleanSheet = settings.getByRole("dialog", { name: "清理空闲工作目录" });
+    await expect(cleanSheet).toContainText("仅无改动目录（推荐）");
+    await expect(cleanSheet).toContainText("全部空闲目录");
+    await snap(settings, "settings-storage-sheet");
+    await cleanSheet.getByRole("button", { name: "取消" }).click();
+    await expect(cleanSheet).toBeHidden();
+
+    // Select a clean worktree in the table and release it; dirty worktree stays untouched.
+    const row = panel.getByRole("option", { name: title });
     await row.click();
     await expect(row).toHaveAttribute("aria-selected", "true");
-    await snap(settings, "settings-storage-sheet");
-    await sheet.getByRole("button", { name: /^释放 \d/ }).click();
-    const confirm = settings.getByRole("dialog", { name: "要释放 1 个工作目录吗？" });
-    await confirm.getByRole("button", { name: "释放" }).click();
+    await panel.getByRole("button", { name: /^释放 \d/ }).click();
+    const confirm = settings.getByRole("dialog", { name: "释放所选的 1 个目录？" });
+    await confirm.getByRole("button", { name: /^释放 \d/ }).click();
     await expect(settings.getByRole("status").filter({ hasText: `已释放「${title}」的本地工作区。` })).toBeVisible();
     await expect(row).toHaveCount(0);
     expect(fs.existsSync(dir)).toBe(false);
     expect(fs.readFileSync(draft, "utf8")).toBe("keep me");
-    await sheet.getByRole("button", { name: "完成" }).click();
 
-    // Auto-release, a setting of this environment.
-    await panel.getByRole("button", { name: "开启…" }).click();
-    await settings.getByRole("dialog", { name: "要自动释放空闲的工作目录吗？" }).getByRole("button", { name: "开启" }).click();
-    await expect(panel.getByLabel("自动释放空闲的工作目录")).toContainText("已开启");
+    // Auto-release uses a direct native switch on this environment.
+    const autoSwitch = panel.getByRole("switch", { name: "自动释放空闲目录" });
+    await expect(autoSwitch).toHaveAttribute("aria-checked", "false");
+    await autoSwitch.click();
+    await expect(autoSwitch).toHaveAttribute("aria-checked", "true");
     expect((await api<{ autoRelease?: boolean }>(page, "ListWorkspaces", { machineId: localMachineId, cached: true })).autoRelease).toBe(true);
-    await panel.getByLabel("自动释放空闲的工作目录").getByRole("button", { name: "关闭" }).click();
-    await expect(panel.getByRole("button", { name: "开启…" })).toBeVisible();
+    await autoSwitch.click();
+    await expect(autoSwitch).toHaveAttribute("aria-checked", "false");
 
-    // The released task goes on where it was.
+    // The released task goes on where it was: next message restores its worktree and prior files.
     await cli("session", "send", started.session_id, "--message", "write resumed.txt second turn", "--wait");
     expect(fs.readFileSync(path.join(dir, "saved.txt"), "utf8")).toContain("first turn");
     expect(fs.readFileSync(path.join(dir, "resumed.txt"), "utf8")).toContain("second turn");
+
+    // Force-releasing a dirty worktree warns explicitly and removes it from disk.
+    await keptRow.click();
+    await expect(keptRow).toHaveAttribute("aria-selected", "true");
+    await panel.getByRole("button", { name: /^强制释放 \d/ }).click();
+    const forceConfirm = settings.getByRole("dialog", { name: "释放所选的 1 个目录？" });
+    await expect(forceConfirm).toContainText("含有未提交改动或本地忽略文件");
+    await forceConfirm.getByRole("button", { name: /^强制释放 \d/ }).click();
+    await expect(keptRow).toHaveCount(0);
+    expect(fs.existsSync(otherDir)).toBe(false);
   } finally {
     await app.close();
   }

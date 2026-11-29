@@ -2741,9 +2741,12 @@ type ListWorkspacesResponse struct {
 	Workspaces []*Workspace           `protobuf:"bytes,1,rep,name=workspaces,proto3" json:"workspaces,omitempty"`
 	ScannedAt  *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=scanned_at,json=scannedAt,proto3" json:"scanned_at,omitempty"`
 	// Idle checkouts are released by themselves after a week.
-	AutoRelease   bool `protobuf:"varint,3,opt,name=auto_release,json=autoRelease,proto3" json:"auto_release,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	AutoRelease bool `protobuf:"varint,3,opt,name=auto_release,json=autoRelease,proto3" json:"auto_release,omitempty"`
+	// Free and total bytes on the disk holding the worktrees (0 when unknown).
+	DiskFreeBytes  uint64 `protobuf:"varint,4,opt,name=disk_free_bytes,json=diskFreeBytes,proto3" json:"disk_free_bytes,omitempty"`
+	DiskTotalBytes uint64 `protobuf:"varint,5,opt,name=disk_total_bytes,json=diskTotalBytes,proto3" json:"disk_total_bytes,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ListWorkspacesResponse) Reset() {
@@ -2797,9 +2800,26 @@ func (x *ListWorkspacesResponse) GetAutoRelease() bool {
 	return false
 }
 
+func (x *ListWorkspacesResponse) GetDiskFreeBytes() uint64 {
+	if x != nil {
+		return x.DiskFreeBytes
+	}
+	return 0
+}
+
+func (x *ListWorkspacesResponse) GetDiskTotalBytes() uint64 {
+	if x != nil {
+		return x.DiskTotalBytes
+	}
+	return 0
+}
+
 type ReleaseWorkspacesRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	SessionIds    []string               `protobuf:"bytes,1,rep,name=session_ids,json=sessionIds,proto3" json:"session_ids,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	SessionIds []string               `protobuf:"bytes,1,rep,name=session_ids,json=sessionIds,proto3" json:"session_ids,omitempty"`
+	// Also release idle checkouts with uncommitted changes or local ignored
+	// files (CHANGES or LOCAL_FILES); BUSY and UNVERIFIED checkouts stay.
+	Force         bool `protobuf:"varint,2,opt,name=force,proto3" json:"force,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2839,6 +2859,13 @@ func (x *ReleaseWorkspacesRequest) GetSessionIds() []string {
 		return x.SessionIds
 	}
 	return nil
+}
+
+func (x *ReleaseWorkspacesRequest) GetForce() bool {
+	if x != nil {
+		return x.Force
+	}
+	return false
 }
 
 type WorkspaceRelease struct {
@@ -4057,17 +4084,20 @@ const file_hermesh_machine_v1_machine_proto_rawDesc = "" +
 	"block_path\x18\n" +
 	" \x01(\tR\tblockPath\"/\n" +
 	"\x15ListWorkspacesRequest\x12\x16\n" +
-	"\x06cached\x18\x01 \x01(\bR\x06cached\"\xb5\x01\n" +
+	"\x06cached\x18\x01 \x01(\bR\x06cached\"\x87\x02\n" +
 	"\x16ListWorkspacesResponse\x12=\n" +
 	"\n" +
 	"workspaces\x18\x01 \x03(\v2\x1d.hermesh.machine.v1.WorkspaceR\n" +
 	"workspaces\x129\n" +
 	"\n" +
 	"scanned_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\tscannedAt\x12!\n" +
-	"\fauto_release\x18\x03 \x01(\bR\vautoRelease\";\n" +
+	"\fauto_release\x18\x03 \x01(\bR\vautoRelease\x12&\n" +
+	"\x0fdisk_free_bytes\x18\x04 \x01(\x04R\rdiskFreeBytes\x12(\n" +
+	"\x10disk_total_bytes\x18\x05 \x01(\x04R\x0ediskTotalBytes\"Q\n" +
 	"\x18ReleaseWorkspacesRequest\x12\x1f\n" +
 	"\vsession_ids\x18\x01 \x03(\tR\n" +
-	"sessionIds\"\xbc\x01\n" +
+	"sessionIds\x12\x14\n" +
+	"\x05force\x18\x02 \x01(\bR\x05force\"\xbc\x01\n" +
 	"\x10WorkspaceRelease\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x1a\n" +

@@ -547,10 +547,16 @@ message ListWorkspacesResponse {
   google.protobuf.Timestamp scanned_at = 2;
   // Idle checkouts are released by themselves after a week.
   bool auto_release = 3;
+  // Free and total bytes on the disk holding the worktrees (0 when unknown).
+  uint64 disk_free_bytes = 4;
+  uint64 disk_total_bytes = 5;
 }
 
 message ReleaseWorkspacesRequest {
   repeated string session_ids = 1;
+  // Also release idle checkouts with uncommitted changes or local ignored
+  // files (CHANGES or LOCAL_FILES); BUSY and UNVERIFIED checkouts stay.
+  bool force = 2;
 }
 
 message WorkspaceRelease {

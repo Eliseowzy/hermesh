@@ -1,13 +1,20 @@
 package machine
 
 import (
+	"bytes"
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -32,9 +39,14 @@ import (
 const (
 	autoReleaseAfter = 7 * 24 * time.Hour
 	autoRetryAfter   = 24 * time.Hour
-	scanWorkers      = 4
 	kAutoRelease     = "workspace_auto_release"
+	kScanCache       = "workspace_scan_cache_v1"
+	cacheDirTagSig   = "Signature: 8a477f597d28d172789f06886806bc55"
 )
+
+func storageScanWorkers() int {
+	return min(12, max(4, runtime.NumCPU()))
+}
 
 var regenerable = map[string]bool{
 	"node_modules": true, ".pnpm-store": true, "bower_components": true,
@@ -59,6 +71,55 @@ func regenerablePath(path string) bool {
 	return regenerable[last] || (!strings.HasSuffix(path, "/") && regenerableFile(last))
 }
 
+// regenerableInWorktree checks static cache directory names first, then honours
+// the standard Cache Directory Tagging Specification (CACHEDIR.TAG, used by
+// Cargo target/, uv, zig-cache, sccache, etc.) while refusing symlinks.
+func regenerableInWorktree(worktreeRoot, rel string) bool {
+	if regenerablePath(rel) {
+		return true
+	}
+	trimmed := strings.TrimSuffix(rel, "/")
+	if trimmed == "" {
+		return false
+	}
+	parts := strings.Split(trimmed, "/")
+	dirParts := parts
+	if !strings.HasSuffix(rel, "/") {
+		dirParts = parts[:len(parts)-1]
+	}
+	cur := worktreeRoot
+	for _, seg := range dirParts {
+		if seg == "" || seg == "." || seg == ".." {
+			return false
+		}
+		cur = filepath.Join(cur, seg)
+		st, err := os.Lstat(cur)
+		if err != nil || !st.IsDir() {
+			return false
+		}
+		if hasCacheDirTag(cur) {
+			return true
+		}
+	}
+	return false
+}
+
+func hasCacheDirTag(dir string) bool {
+	tagPath := filepath.Join(dir, "CACHEDIR.TAG")
+	st, err := os.Lstat(tagPath)
+	if err != nil || !st.Mode().IsRegular() || st.Size() < int64(len(cacheDirTagSig)) {
+		return false
+	}
+	f, err := os.Open(tagPath)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	var buf [len(cacheDirTagSig)]byte
+	_, err = io.ReadFull(f, buf[:])
+	return err == nil && string(buf[:]) == cacheDirTagSig
+}
+
 type keptError struct {
 	block machinev1.WorkspaceBlock
 	path  string
@@ -71,14 +132,49 @@ func kept(code connect.Code, block machinev1.WorkspaceBlock, path, format string
 	return connect.NewError(code, &keptError{block: block, path: path, msg: fmt.Sprintf(format, a...)})
 }
 
+type cachedWorkspaceEntry struct {
+	SessionID   string                   `json:"sid"`
+	ProjectID   string                   `json:"pid"`
+	Path        string                   `json:"path"`
+	SizeBytes   uint64                   `json:"size"`
+	SizeError   string                   `json:"size_err,omitempty"`
+	Block       machinev1.WorkspaceBlock `json:"block"`
+	BlockPath   string                   `json:"block_path,omitempty"`
+	Fingerprint string                   `json:"fp"`
+	UpdatedAtNs int64                    `json:"updated_ns"`
+}
+
+type persistedWorkspaceScan struct {
+	Version     int                             `json:"v"`
+	ScannedAtNs int64                           `json:"scanned_at_ns"`
+	Entries     map[string]cachedWorkspaceEntry `json:"entries"`
+}
+
+type inflightScan struct {
+	done    chan struct{}
+	waiters int
+	cancel  context.CancelFunc
+	rows    []*machinev1.Workspace
+	at      time.Time
+	err     error
+}
+
 type workspaceCache struct {
 	mu          sync.Mutex
+	loaded      bool
+	stopped     bool
 	rows        []*machinev1.Workspace
+	entries     map[string]cachedWorkspaceEntry
 	at          time.Time
+	inflight    *inflightScan
 	autoKept    map[string]time.Time
 	autoLast    time.Time
 	autoRunning bool
 	releasing   map[string]bool
+	refreshing  map[string]bool
+	bgCtx       context.Context
+	bgCancel    context.CancelFunc
+	bgWG        sync.WaitGroup
 }
 
 func (c *workspaceCache) autoDue(now time.Time, every time.Duration) bool {
@@ -95,6 +191,93 @@ func (c *workspaceCache) autoDue(now time.Time, every time.Duration) bool {
 		c.autoKept = map[string]time.Time{}
 	}
 	return true
+}
+
+func (n *Machine) stopWorkspaceCache() {
+	c := &n.wsCache
+	c.mu.Lock()
+	c.stopped = true
+	if c.bgCancel != nil {
+		c.bgCancel()
+	}
+	if c.inflight != nil && c.inflight.cancel != nil {
+		c.inflight.cancel()
+	}
+	c.mu.Unlock()
+	c.bgWG.Wait()
+}
+
+func (n *Machine) ensureWorkspaceCacheLoadedLocked() {
+	c := &n.wsCache
+	if c.loaded {
+		return
+	}
+	c.loaded = true
+	if c.entries == nil {
+		c.entries = map[string]cachedWorkspaceEntry{}
+	}
+	if !c.stopped && c.bgCtx == nil {
+		c.bgCtx, c.bgCancel = context.WithCancel(context.Background())
+	}
+	if n.st == nil {
+		return
+	}
+	raw, err := n.st.Get(kScanCache)
+	if err != nil || len(raw) == 0 {
+		return
+	}
+	var saved persistedWorkspaceScan
+	if json.Unmarshal(raw, &saved) != nil || saved.Version != 1 || saved.ScannedAtNs <= 0 {
+		return
+	}
+	for k, v := range saved.Entries {
+		c.entries[k] = v
+	}
+	c.at = time.Unix(0, saved.ScannedAtNs)
+}
+
+func (n *Machine) persistWorkspaceCacheLocked() {
+	c := &n.wsCache
+	if n.st == nil || c.at.IsZero() {
+		return
+	}
+	snap := persistedWorkspaceScan{
+		Version:     1,
+		ScannedAtNs: c.at.UnixNano(),
+		Entries:     make(map[string]cachedWorkspaceEntry, len(c.entries)),
+	}
+	for k, v := range c.entries {
+		snap.Entries[k] = v
+	}
+	raw, err := json.Marshal(snap)
+	if err != nil {
+		return
+	}
+	_ = n.st.Set(kScanCache, raw)
+}
+
+func (n *Machine) storageDiskSpace() (free, total uint64) {
+	if f, sz, ok := diskSpace(n.worktreeRoot()); ok {
+		return f, sz
+	}
+	if n.cfg.DataDir != "" {
+		if f, sz, ok := diskSpace(n.cfg.DataDir); ok {
+			return f, sz
+		}
+	}
+	return 0, 0
+}
+
+func sortWorkspacesLargestFirst(rows []*machinev1.Workspace) {
+	slices.SortStableFunc(rows, func(a, b *machinev1.Workspace) int {
+		if a.SizeBytes != b.SizeBytes {
+			if a.SizeBytes > b.SizeBytes {
+				return -1
+			}
+			return 1
+		}
+		return strings.Compare(a.SessionId, b.SessionId)
+	})
 }
 
 func (n *Machine) worktreeRoot() string {
@@ -118,26 +301,289 @@ func (n *Machine) repoPathForProject(projectID string) string {
 }
 
 // ListWorkspaces lists the sessions' checkouts, largest first: the last scan
-// when cached and there is one, otherwise a new one.
+// overlaid with live session state when cached and there is one, otherwise a
+// coalesced incremental scan.
 func (n *Machine) ListWorkspaces(ctx context.Context, cached bool) (*machinev1.ListWorkspacesResponse, error) {
 	c := &n.wsCache
 	auto := n.AutoRelease()
+	freeBytes, totalBytes := n.storageDiskSpace()
+
 	c.mu.Lock()
-	if cached && !c.at.IsZero() {
-		res := &machinev1.ListWorkspacesResponse{Workspaces: slices.Clone(c.rows), ScannedAt: timestamppb.New(c.at), AutoRelease: auto}
-		c.mu.Unlock()
-		return res, nil
-	}
+	n.ensureWorkspaceCacheLoadedLocked()
+	hasCache := !c.at.IsZero()
+	scannedAt := c.at
 	c.mu.Unlock()
-	rows, err := n.scanWorkspaces(ctx)
+
+	if cached && hasCache {
+		rows, ok := n.overlayCachedWorkspaces(ctx)
+		if ok {
+			return &machinev1.ListWorkspacesResponse{
+				Workspaces:     rows,
+				ScannedAt:      timestamppb.New(scannedAt),
+				AutoRelease:    auto,
+				DiskFreeBytes:  freeBytes,
+				DiskTotalBytes: totalBytes,
+			}, nil
+		}
+	}
+
+	rows, now, err := n.coalescedScanWorkspaces(ctx)
 	if err != nil {
 		return nil, err
 	}
-	now := time.Now()
+	freeBytes, totalBytes = n.storageDiskSpace()
+	return &machinev1.ListWorkspacesResponse{
+		Workspaces:     slices.Clone(rows),
+		ScannedAt:      timestamppb.New(now),
+		AutoRelease:    auto,
+		DiskFreeBytes:  freeBytes,
+		DiskTotalBytes: totalBytes,
+	}, nil
+}
+
+// overlayCachedWorkspaces projects persisted/in-memory cached entries onto the
+// current live session table so titles, busy states, and deleted directories
+// are always up to date in < 2ms. Any newly settled or uncached worktree is
+// inspected individually without re-walking unchanged checkouts.
+func (n *Machine) overlayCachedWorkspaces(ctx context.Context) ([]*machinev1.Workspace, bool) {
+	if n.sessions == nil {
+		return nil, true
+	}
+	sessions, err := n.sessions.ListAllSessions(true)
+	if err != nil {
+		return nil, false
+	}
+
+	c := &n.wsCache
 	c.mu.Lock()
-	c.rows, c.at = rows, now
+	entriesSnap := make(map[string]cachedWorkspaceEntry, len(c.entries))
+	for k, v := range c.entries {
+		entriesSnap[k] = v
+	}
+	releasingSnap := make(map[string]bool, len(c.releasing))
+	for k, v := range c.releasing {
+		releasingSnap[k] = v
+	}
 	c.mu.Unlock()
-	return &machinev1.ListWorkspacesResponse{Workspaces: slices.Clone(rows), ScannedAt: timestamppb.New(now), AutoRelease: auto}, nil
+
+	var out []*machinev1.Workspace
+	var updatedEntries []cachedWorkspaceEntry
+	var removedIDs []string
+	seenLive := map[string]bool{}
+	var batch *repoScanBatch
+
+	for _, s := range sessions {
+		path, ok := sessionUsesWorktree(s)
+		if !ok || path != n.expectedWorktreePath(s.SessionId) {
+			continue
+		}
+		if st, sErr := os.Lstat(path); sErr != nil || !st.IsDir() {
+			if _, had := entriesSnap[s.SessionId]; had {
+				removedIDs = append(removedIDs, s.SessionId)
+			}
+			continue
+		}
+		seenLive[s.SessionId] = true
+		busy := releasingSnap[s.SessionId] || sessionBusyForRelease(s)
+		ce, hasEntry := entriesSnap[s.SessionId]
+
+		// If a session was never cached, or was previously cached while BUSY and has
+		// now settled, or ran a new turn since its entry was recorded, inspect just
+		// this single worktree so cached reads never report stale BUSY/clean states.
+		sessUpdatedNs := s.GetUpdatedAt().AsTime().UnixNano()
+		needsSingleInspect := !hasEntry ||
+			(!busy && ce.Block == machinev1.WorkspaceBlock_WORKSPACE_BLOCK_BUSY) ||
+			(!busy && ce.UpdatedAtNs != 0 && sessUpdatedNs != ce.UpdatedAtNs)
+
+		if needsSingleInspect {
+			if batch == nil {
+				batch = newRepoScanBatch()
+			}
+			repo := batch.repoFor(n, s.ProjectId)
+			w, newCE := n.inspectWorkspaceIncremental(ctx, s, repo, batch, ce, hasEntry)
+			if w == nil {
+				continue
+			}
+			updatedEntries = append(updatedEntries, newCE)
+			out = append(out, w)
+			continue
+		}
+
+		block, blockPath := ce.Block, ce.BlockPath
+		if busy {
+			block, blockPath = machinev1.WorkspaceBlock_WORKSPACE_BLOCK_BUSY, ""
+		}
+		out = append(out, &machinev1.Workspace{
+			SessionId:  s.SessionId,
+			ProjectId:  s.ProjectId,
+			Title:      s.Title,
+			Path:       path,
+			SizeBytes:  ce.SizeBytes,
+			SizeError:  ce.SizeError,
+			Status:     s.Status,
+			LastActive: s.UpdatedAt,
+			Block:      block,
+			BlockPath:  blockPath,
+		})
+	}
+
+	for id := range entriesSnap {
+		if !seenLive[id] {
+			removedIDs = append(removedIDs, id)
+		}
+	}
+
+	sortWorkspacesLargestFirst(out)
+
+	if len(updatedEntries) > 0 || len(removedIDs) > 0 {
+		c.mu.Lock()
+		for _, id := range removedIDs {
+			delete(c.entries, id)
+		}
+		for _, ce := range updatedEntries {
+			if c.releasing[ce.SessionID] {
+				continue
+			}
+			c.entries[ce.SessionID] = ce
+		}
+		c.rows = slices.Clone(out)
+		n.persistWorkspaceCacheLocked()
+		c.mu.Unlock()
+	}
+	return out, true
+}
+
+// coalescedScanWorkspaces merges concurrent ListWorkspaces(cached: false) calls
+// into a single scan whose context stays alive as long as at least one caller
+// is still waiting.
+func (n *Machine) coalescedScanWorkspaces(ctx context.Context) ([]*machinev1.Workspace, time.Time, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, time.Time{}, err
+	}
+	c := &n.wsCache
+	c.mu.Lock()
+	n.ensureWorkspaceCacheLoadedLocked()
+	if c.stopped {
+		c.mu.Unlock()
+		return nil, time.Time{}, context.Canceled
+	}
+	call := c.inflight
+	if call == nil {
+		scanCtx, cancel := context.WithCancel(c.bgCtx)
+		call = &inflightScan{
+			done:    make(chan struct{}),
+			waiters: 1,
+			cancel:  cancel,
+		}
+		c.inflight = call
+		c.mu.Unlock()
+
+		go func() {
+			rows, at, err := n.runIncrementalScan(scanCtx)
+			cancel()
+			c.mu.Lock()
+			call.rows, call.at, call.err = rows, at, err
+			if c.inflight == call {
+				c.inflight = nil
+			}
+			close(call.done)
+			c.mu.Unlock()
+		}()
+	} else {
+		call.waiters++
+		c.mu.Unlock()
+	}
+
+	select {
+	case <-call.done:
+		return call.rows, call.at, call.err
+	case <-ctx.Done():
+		c.mu.Lock()
+		call.waiters--
+		if call.waiters <= 0 && call.cancel != nil {
+			call.cancel()
+		}
+		c.mu.Unlock()
+		return nil, time.Time{}, ctx.Err()
+	}
+}
+
+// onWorkspaceSessionChanged schedules a lightweight background single-worktree
+// refresh when a session settles after a turn so cached storage numbers stay
+// warm before the owner even opens Settings.
+func (n *Machine) onWorkspaceSessionChanged(sess *sessionv1.Session) {
+	if sess == nil || sessionBusyForRelease(sess) {
+		return
+	}
+	path, ok := sessionUsesWorktree(sess)
+	if !ok || path != n.expectedWorktreePath(sess.SessionId) {
+		return
+	}
+	c := &n.wsCache
+	c.mu.Lock()
+	if !c.loaded || c.at.IsZero() || c.stopped || c.bgCtx == nil {
+		c.mu.Unlock()
+		return
+	}
+	if c.refreshing == nil {
+		c.refreshing = map[string]bool{}
+	}
+	id := sess.SessionId
+	if c.refreshing[id] || c.releasing[id] {
+		c.mu.Unlock()
+		return
+	}
+	c.refreshing[id] = true
+	bgCtx := c.bgCtx
+	c.bgWG.Add(1)
+	c.mu.Unlock()
+
+	go func() {
+		defer c.bgWG.Done()
+		defer func() {
+			c.mu.Lock()
+			delete(c.refreshing, id)
+			c.mu.Unlock()
+		}()
+		if bgCtx.Err() != nil || n.sessions == nil {
+			return
+		}
+		fresh, err := n.sessions.Store().Session(id)
+		if err != nil || fresh == nil || sessionBusyForRelease(fresh) {
+			return
+		}
+		wt, ok := sessionUsesWorktree(fresh)
+		if !ok || wt != n.expectedWorktreePath(id) {
+			return
+		}
+		if st, sErr := os.Lstat(wt); sErr != nil || !st.IsDir() {
+			n.forgetWorkspace(id)
+			return
+		}
+		c.mu.Lock()
+		prev, hasPrev := c.entries[id]
+		c.mu.Unlock()
+
+		batch := newRepoScanBatch()
+		repo := batch.repoFor(n, fresh.ProjectId)
+		w, newCE := n.inspectWorkspaceIncremental(bgCtx, fresh, repo, batch, prev, hasPrev)
+		if bgCtx.Err() != nil || w == nil {
+			return
+		}
+		c.mu.Lock()
+		if !c.stopped && !c.releasing[id] {
+			c.entries[id] = newCE
+			idx := slices.IndexFunc(c.rows, func(x *machinev1.Workspace) bool { return x.SessionId == id })
+			if idx >= 0 {
+				c.rows[idx] = w
+			} else {
+				c.rows = append(c.rows, w)
+			}
+			sortWorkspacesLargestFirst(c.rows)
+			n.persistWorkspaceCacheLocked()
+		}
+		c.mu.Unlock()
+	}()
 }
 
 func sessionUsesWorktree(s *sessionv1.Session) (string, bool) {
@@ -169,61 +615,192 @@ func sessionBusyForRelease(s *sessionv1.Session) bool {
 	}
 }
 
-func (n *Machine) scanWorkspaces(ctx context.Context) ([]*machinev1.Workspace, error) {
+type refCommitTree struct {
+	commit string
+	tree   string
+}
+
+type repoRefSnapshot struct {
+	commonDirInfo os.FileInfo
+	refs          map[string]refCommitTree
+}
+
+type repoScanBatch struct {
+	mu    sync.Mutex
+	repos map[string]string
+	snaps map[string]*repoRefSnapshot
+}
+
+func newRepoScanBatch() *repoScanBatch {
+	return &repoScanBatch{
+		repos: map[string]string{},
+		snaps: map[string]*repoRefSnapshot{},
+	}
+}
+
+func (b *repoScanBatch) repoFor(n *Machine, projectID string) string {
+	b.mu.Lock()
+	if p, ok := b.repos[projectID]; ok {
+		b.mu.Unlock()
+		return p
+	}
+	b.mu.Unlock()
+	p := n.repoPathForProject(projectID)
+	b.mu.Lock()
+	b.repos[projectID] = p
+	b.mu.Unlock()
+	return p
+}
+
+func (b *repoScanBatch) snapshot(ctx context.Context, repo string) *repoRefSnapshot {
+	if b == nil || repo == "" {
+		return nil
+	}
+	b.mu.Lock()
+	if s, ok := b.snaps[repo]; ok {
+		b.mu.Unlock()
+		return s
+	}
+	b.mu.Unlock()
+
+	snap := &repoRefSnapshot{refs: map[string]refCommitTree{}}
+	if fi, err := os.Stat(filepath.Join(repo, ".git")); err == nil && fi.IsDir() {
+		snap.commonDirInfo = fi
+	}
+	if out, err := git(ctx, repo, "for-each-ref", "--format=%(refname)%00%(objectname)%00%(tree)", "refs/heads/"); err == nil {
+		for line := range strings.SplitSeq(strings.TrimRight(out, "\r\n"), "\n") {
+			if line == "" {
+				continue
+			}
+			parts := strings.Split(line, "\x00")
+			if len(parts) == 3 && parts[0] != "" && parts[1] != "" {
+				snap.refs[parts[0]] = refCommitTree{commit: parts[1], tree: parts[2]}
+			}
+		}
+	}
+
+	b.mu.Lock()
+	b.snaps[repo] = snap
+	b.mu.Unlock()
+	return snap
+}
+
+func (n *Machine) runIncrementalScan(ctx context.Context) ([]*machinev1.Workspace, time.Time, error) {
 	if n.sessions == nil {
-		return nil, nil
+		now := time.Now()
+		return nil, now, nil
 	}
 	rows, err := n.sessions.ListAllSessions(true)
 	if err != nil {
-		return nil, err
+		return nil, time.Time{}, err
 	}
-	repos := map[string]string{}
+
+	c := &n.wsCache
+	c.mu.Lock()
+	prevEntries := make(map[string]cachedWorkspaceEntry, len(c.entries))
+	for k, v := range c.entries {
+		prevEntries[k] = v
+	}
+	c.mu.Unlock()
+
+	batch := newRepoScanBatch()
 	var todo []*sessionv1.Session
 	for _, s := range rows {
 		path, ok := sessionUsesWorktree(s)
 		if !ok || path != n.expectedWorktreePath(s.SessionId) {
 			continue
 		}
-		if st, err := os.Lstat(path); err != nil || !st.IsDir() {
+		if st, sErr := os.Lstat(path); sErr != nil || !st.IsDir() {
 			continue
 		}
-		if _, seen := repos[s.ProjectId]; !seen {
-			repos[s.ProjectId] = n.repoPathForProject(s.ProjectId)
-		}
+		_ = batch.repoFor(n, s.ProjectId)
 		todo = append(todo, s)
 	}
-	out := make([]*machinev1.Workspace, len(todo))
-	work := make(chan int)
-	var wg sync.WaitGroup
-	for range min(scanWorkers, len(todo)) {
-		wg.Go(func() {
-			for i := range work {
-				out[i] = n.inspectWorkspace(ctx, todo[i], repos[todo[i].ProjectId])
-			}
-		})
+	// Preload each repository's branch commit+tree table once before fanning out.
+	for _, repo := range batch.repos {
+		if ctx.Err() != nil {
+			return nil, time.Time{}, ctx.Err()
+		}
+		if repo != "" {
+			batch.snapshot(ctx, repo)
+		}
 	}
+
+	out := make([]*machinev1.Workspace, len(todo))
+	nextEntries := make([]cachedWorkspaceEntry, len(todo))
+	hasEntry := make([]bool, len(todo))
+
+	work := make(chan int, len(todo))
 	for i := range todo {
 		work <- i
 	}
 	close(work)
+
+	var wg sync.WaitGroup
+	for range min(storageScanWorkers(), len(todo)) {
+		wg.Go(func() {
+			for i := range work {
+				if ctx.Err() != nil {
+					return
+				}
+				s := todo[i]
+				prev, ok := prevEntries[s.SessionId]
+				w, ce := n.inspectWorkspaceIncremental(ctx, s, batch.repoFor(n, s.ProjectId), batch, prev, ok)
+				if w != nil {
+					out[i] = w
+					nextEntries[i] = ce
+					hasEntry[i] = true
+				}
+			}
+		})
+	}
 	wg.Wait()
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return nil, time.Time{}, err
 	}
-	out = slices.DeleteFunc(out, func(w *machinev1.Workspace) bool { return w == nil })
-	slices.SortStableFunc(out, func(a, b *machinev1.Workspace) int {
-		if a.SizeBytes != b.SizeBytes {
-			if a.SizeBytes > b.SizeBytes {
-				return -1
-			}
-			return 1
+
+	var valid []*machinev1.Workspace
+	newMap := make(map[string]cachedWorkspaceEntry, len(todo))
+	for i, w := range out {
+		if w != nil && hasEntry[i] {
+			valid = append(valid, w)
+			newMap[w.SessionId] = nextEntries[i]
 		}
-		return strings.Compare(a.SessionId, b.SessionId)
-	})
-	return out, nil
+	}
+	sortWorkspacesLargestFirst(valid)
+
+	now := time.Now()
+	c.mu.Lock()
+	// Filter out any worktrees concurrently released while the scan was in flight.
+	filtered := valid[:0]
+	for _, w := range valid {
+		if c.releasing[w.SessionId] {
+			delete(newMap, w.SessionId)
+			continue
+		}
+		if _, sErr := os.Lstat(w.Path); os.IsNotExist(sErr) {
+			delete(newMap, w.SessionId)
+			continue
+		}
+		filtered = append(filtered, w)
+	}
+	c.rows = slices.Clone(filtered)
+	c.entries = newMap
+	c.at = now
+	n.persistWorkspaceCacheLocked()
+	c.mu.Unlock()
+
+	return filtered, now, nil
 }
 
-func (n *Machine) inspectWorkspace(ctx context.Context, sess *sessionv1.Session, repo string) *machinev1.Workspace {
+func (n *Machine) inspectWorkspaceIncremental(
+	ctx context.Context,
+	sess *sessionv1.Session,
+	repo string,
+	batch *repoScanBatch,
+	prev cachedWorkspaceEntry,
+	hasPrev bool,
+) (*machinev1.Workspace, cachedWorkspaceEntry) {
 	path, _ := sessionUsesWorktree(sess)
 	if fresh, err := n.sessions.Store().Session(sess.SessionId); err == nil && fresh != nil {
 		sess = fresh
@@ -232,6 +809,7 @@ func (n *Machine) inspectWorkspace(ctx context.Context, sess *sessionv1.Session,
 	releasing := n.wsCache.releasing[sess.SessionId]
 	n.wsCache.mu.Unlock()
 	busy := releasing || sessionBusyForRelease(sess)
+
 	w := &machinev1.Workspace{
 		SessionId:  sess.SessionId,
 		ProjectId:  sess.ProjectId,
@@ -240,26 +818,51 @@ func (n *Machine) inspectWorkspace(ctx context.Context, sess *sessionv1.Session,
 		Status:     sess.Status,
 		LastActive: sess.UpdatedAt,
 	}
-	size, err := workspaceBytes(ctx, path)
-	if err != nil {
-		if _, statErr := os.Lstat(path); os.IsNotExist(statErr) {
-			return nil
-		}
-		w.SizeError = err.Error()
-	}
-	w.SizeBytes = size
+
 	branch := cmp.Or(sess.Branch, sess.GetWorkspaceStrategy().GetBranch())
+	var fp string
 	switch {
 	case busy:
 		w.Block = machinev1.WorkspaceBlock_WORKSPACE_BLOCK_BUSY
 	case repo == "" || branch == "":
 		w.Block = machinev1.WorkspaceBlock_WORKSPACE_BLOCK_UNVERIFIED
 	default:
-		if err := checkSessionCheckout(ctx, n.sessions, sess, repo, path); err != nil {
-			w.Block, w.BlockPath = blockOf(err)
+		chkErr, sizeFP := checkSessionCheckoutFast(ctx, n.sessions, sess, repo, path, batch)
+		fp = sizeFP
+		if chkErr != nil {
+			w.Block, w.BlockPath = blockOf(chkErr)
 		}
 	}
-	return w
+
+	var size uint64
+	var sizeErr string
+	if !busy && hasPrev && fp != "" && prev.Fingerprint == fp && prev.Path == path && prev.SizeError == "" && prev.SizeBytes > 0 {
+		size = prev.SizeBytes
+	} else {
+		sz, err := workspaceBytes(ctx, path)
+		if err != nil {
+			if _, statErr := os.Lstat(path); os.IsNotExist(statErr) {
+				return nil, cachedWorkspaceEntry{}
+			}
+			sizeErr = err.Error()
+		}
+		size = sz
+	}
+	w.SizeBytes = size
+	w.SizeError = sizeErr
+
+	ce := cachedWorkspaceEntry{
+		SessionID:   sess.SessionId,
+		ProjectID:   sess.ProjectId,
+		Path:        path,
+		SizeBytes:   size,
+		SizeError:   sizeErr,
+		Block:       w.Block,
+		BlockPath:   w.BlockPath,
+		Fingerprint: fp,
+		UpdatedAtNs: sess.GetUpdatedAt().AsTime().UnixNano(),
+	}
+	return w, ce
 }
 
 func blockOf(err error) (machinev1.WorkspaceBlock, string) {
@@ -271,10 +874,10 @@ func blockOf(err error) (machinev1.WorkspaceBlock, string) {
 }
 
 // removeVerifiedWorktree removes a worktree directory that checkSessionCheckout
-// has already verified holds no unsaved changes or non-regenerable local files.
-// Read-only cache subdirectories (e.g. Go modcache 0o555 dirs) can cause git
-// worktree remove to fail mid-delete; making entries user-writable and pruning
-// prevents leaving a half-deleted corrupt directory behind.
+// (or verifyWorktreeOwnership under force release) has validated. Read-only
+// cache subdirectories (e.g. Go modcache 0o555 dirs) can cause git worktree
+// remove to fail mid-delete; making entries user-writable and pruning prevents
+// leaving a half-deleted corrupt directory behind.
 func removeVerifiedWorktree(ctx context.Context, repo, path string) error {
 	if _, err := gitUnlimited(ctx, repo, "worktree", "remove", "--force", "--", filepath.ToSlash(path)); err == nil {
 		return nil
@@ -364,13 +967,20 @@ func (n *Machine) releaseOnArchive(ctx context.Context, sess *sessionv1.Session)
 	return false
 }
 
-// ReleaseWorkspaces releases each session's checkout it can; the others
-// stay and say why.
+// ReleaseWorkspaces releases each session's checkout that holds no unsaved
+// local changes or files; the others stay and say why.
 func (n *Machine) ReleaseWorkspaces(ctx context.Context, ids []string) *machinev1.ReleaseWorkspacesResponse {
+	return n.ReleaseWorkspacesForce(ctx, ids, false)
+}
+
+// ReleaseWorkspacesForce releases each session's checkout; when force is true,
+// idle checkouts with uncommitted changes or local ignored files (CHANGES /
+// LOCAL_FILES) are also released, while BUSY and UNVERIFIED checkouts stay.
+func (n *Machine) ReleaseWorkspacesForce(ctx context.Context, ids []string, force bool) *machinev1.ReleaseWorkspacesResponse {
 	res := &machinev1.ReleaseWorkspacesResponse{}
 	for _, id := range ids {
 		r := &machinev1.WorkspaceRelease{SessionId: id}
-		if err := n.releaseWorkspace(ctx, id); err != nil {
+		if err := n.releaseWorkspaceOpts(ctx, id, force); err != nil {
 			var k *keptError
 			if errors.As(err, &k) {
 				r.Block, r.BlockPath = k.block, k.path
@@ -386,6 +996,10 @@ func (n *Machine) ReleaseWorkspaces(ctx context.Context, ids []string) *machinev
 }
 
 func (n *Machine) releaseWorkspace(ctx context.Context, id string) error {
+	return n.releaseWorkspaceOpts(ctx, id, false)
+}
+
+func (n *Machine) releaseWorkspaceOpts(ctx context.Context, id string, force bool) error {
 	if n.sessions == nil {
 		return cerr(connect.CodeNotFound, "session not found")
 	}
@@ -434,8 +1048,14 @@ func (n *Machine) releaseWorkspace(ctx context.Context, id string) error {
 			if repo == "" {
 				return kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_UNVERIFIED, "", "cannot open project %q", sess.ProjectId)
 			}
-			if err := checkSessionCheckout(ctx, n.sessions, sess, repo, path); err != nil {
-				return err
+			if force {
+				if _, _, _, err := verifyWorktreeOwnership(ctx, repo, path, branch, nil); err != nil {
+					return err
+				}
+			} else {
+				if err := checkSessionCheckout(ctx, n.sessions, sess, repo, path); err != nil {
+					return err
+				}
 			}
 		}
 
@@ -448,9 +1068,15 @@ func (n *Machine) releaseWorkspace(ctx context.Context, id string) error {
 			return nil
 		}
 		if hadLiveProc {
-			// Re-check in case the provider flushed files while shutting down.
-			if err := checkSessionCheckout(ctx, n.sessions, sess, repo, path); err != nil {
-				return err
+			if force {
+				if _, _, _, err := verifyWorktreeOwnership(ctx, repo, path, branch, nil); err != nil {
+					return err
+				}
+			} else {
+				// Re-check in case the provider flushed files while shutting down.
+				if err := checkSessionCheckout(ctx, n.sessions, sess, repo, path); err != nil {
+					return err
+				}
 			}
 		}
 		if err := ctx.Err(); err != nil {
@@ -461,7 +1087,7 @@ func (n *Machine) releaseWorkspace(ctx context.Context, id string) error {
 		}
 		n.sessions.ClearWorktreeKeptLocked(id)
 		n.forgetWorkspace(id)
-		n.log.Info("workspace released", "session", id)
+		n.log.Info("workspace released", "session", id, "force", force)
 		return nil
 	})
 }
@@ -469,7 +1095,14 @@ func (n *Machine) releaseWorkspace(ctx context.Context, id string) error {
 func (n *Machine) forgetWorkspace(id string) {
 	c := &n.wsCache
 	c.mu.Lock()
+	n.ensureWorkspaceCacheLoadedLocked()
 	c.rows = slices.DeleteFunc(slices.Clone(c.rows), func(w *machinev1.Workspace) bool { return w.SessionId == id })
+	if c.entries != nil {
+		if _, had := c.entries[id]; had {
+			delete(c.entries, id)
+			n.persistWorkspaceCacheLocked()
+		}
+	}
 	c.mu.Unlock()
 }
 
@@ -539,104 +1172,373 @@ func (n *Machine) autoRelease(ctx context.Context, now time.Time) {
 	}
 }
 
+// verifyWorktreeOwnership checks that path is a genuine linked Git worktree of
+// repo checked out on refs/heads/<branch>, returning gitdir, headCommitOID, and
+// headTreeOID. Direct file checks avoid spawning 4 git subprocesses in the
+// standard case while falling back to git rev-parse for unusual repo layouts.
+func verifyWorktreeOwnership(ctx context.Context, repo, path, branch string, batch *repoScanBatch) (gitdir, headOID, headTree string, err error) {
+	unverified := func(format string, a ...any) error {
+		return kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_UNVERIFIED, "", format, a...)
+	}
+	if branch == "" {
+		return "", "", "", unverified("missing session branch")
+	}
+	dotGitPath := filepath.Join(path, ".git")
+	marker, err := os.Lstat(dotGitPath)
+	if err != nil || !marker.Mode().IsRegular() {
+		return "", "", "", unverified("expected a linked worktree")
+	}
+	st, err := os.Lstat(path)
+	if err != nil || !st.IsDir() {
+		return "", "", "", unverified("expected worktree directory")
+	}
+
+	ref := "refs/heads/" + branch
+	snap := batch.snapshot(ctx, repo)
+
+	if rawGit, rErr := os.ReadFile(dotGitPath); rErr == nil {
+		line := strings.TrimSpace(string(rawGit))
+		if rest, ok := strings.CutPrefix(line, "gitdir:"); ok {
+			gd := filepath.FromSlash(strings.TrimSpace(rest))
+			if !filepath.IsAbs(gd) {
+				gd = filepath.Join(path, gd)
+			}
+			gd = filepath.Clean(gd)
+			// Verify <gitdir>/gitdir points back to path/.git (ensuring path is toplevel).
+			if backRaw, bErr := os.ReadFile(filepath.Join(gd, "gitdir")); bErr == nil {
+				backPath := filepath.FromSlash(strings.TrimSpace(string(backRaw)))
+				if !filepath.IsAbs(backPath) {
+					backPath = filepath.Join(gd, backPath)
+				}
+				if backInfo, sErr := os.Stat(backPath); sErr == nil && os.SameFile(marker, backInfo) {
+					// Verify <gitdir>/HEAD is symbolic ref to refs/heads/<branch>.
+					if headRaw, hErr := os.ReadFile(filepath.Join(gd, "HEAD")); hErr == nil {
+						if strings.TrimSpace(string(headRaw)) != "ref: "+ref {
+							return "", "", "", unverified("checkout is not on its session branch %s", branch)
+						}
+						// Verify <gitdir>/commondir points to repo's .git directory.
+						commonDir := gd
+						if cdRaw, cErr := os.ReadFile(filepath.Join(gd, "commondir")); cErr == nil {
+							cdRel := filepath.FromSlash(strings.TrimSpace(string(cdRaw)))
+							if filepath.IsAbs(cdRel) {
+								commonDir = cdRel
+							} else {
+								commonDir = filepath.Join(gd, cdRel)
+							}
+						}
+						var repoGitInfo os.FileInfo
+						if snap != nil && snap.commonDirInfo != nil {
+							repoGitInfo = snap.commonDirInfo
+						} else if fi, rgErr := os.Stat(filepath.Join(repo, ".git")); rgErr == nil && fi.IsDir() {
+							repoGitInfo = fi
+						}
+						if commonInfo, ciErr := os.Stat(commonDir); ciErr == nil && repoGitInfo != nil && os.SameFile(commonInfo, repoGitInfo) {
+							if snap != nil {
+								if ct, ok := snap.refs[ref]; ok && ct.commit != "" && ct.tree != "" {
+									return gd, ct.commit, ct.tree, nil
+								}
+							}
+							if out, gErr := git(ctx, repo, "rev-parse", ref+"^{commit}", ref+"^{tree}"); gErr == nil {
+								lines := strings.Fields(out)
+								if len(lines) == 2 && isHexOID(lines[0]) && isHexOID(lines[1]) {
+									return gd, lines[0], lines[1], nil
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+
+	// Fallback to git subprocess verification for unusual gitdir layouts.
+	top, err := git(ctx, path, "rev-parse", "--show-toplevel")
+	if err != nil {
+		return "", "", "", err
+	}
+	topInfo, err := os.Stat(strings.TrimSpace(top))
+	if err != nil || !os.SameFile(st, topInfo) {
+		return "", "", "", unverified("Git selected a different working directory")
+	}
+	headSym, err := git(ctx, path, "symbolic-ref", "-q", "HEAD")
+	if err != nil || strings.TrimSpace(headSym) != ref {
+		return "", "", "", unverified("checkout is not on its session branch %s", branch)
+	}
+	saved, err := git(ctx, repo, "rev-parse", "--path-format=absolute", "--git-common-dir", "--verify", ref+"^{commit}")
+	if err != nil {
+		return "", "", "", unverified("cannot restore the session branch: %v", err)
+	}
+	curHead, err := git(ctx, path, "rev-parse", "--path-format=absolute", "--git-common-dir", "--verify", "HEAD^{commit}")
+	if err != nil || curHead != saved {
+		return "", "", "", unverified("the checkout does not match the recorded project and branch")
+	}
+	savedLines := strings.Split(strings.TrimSpace(saved), "\n")
+	headCommit := savedLines[len(savedLines)-1]
+	metaOut, err := git(ctx, path, "rev-parse", "--git-dir", "HEAD^{tree}")
+	if err != nil {
+		return "", "", "", err
+	}
+	metaLines := strings.Split(strings.TrimSpace(metaOut), "\n")
+	if len(metaLines) < 2 {
+		return "", "", "", unverified("cannot read worktree metadata")
+	}
+	gd := metaLines[0]
+	if !filepath.IsAbs(gd) {
+		gd = filepath.Join(path, gd)
+	}
+	return gd, headCommit, metaLines[1], nil
+}
+
+func isHexOID(s string) bool {
+	if len(s) != 40 && len(s) != 64 {
+		return false
+	}
+	for i := range len(s) {
+		c := s[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+			return false
+		}
+	}
+	return true
+}
+
+// scanIndexSpecialFlags inspects a SHA-1 Git index v2/v3 file directly in
+// memory for assume-unchanged (CE_VALID) or skip-worktree (CE_SKIP_WORKTREE)
+// entries, returning (flaggedPath, parsedOK). Any unrecognized version or
+// layout returns ("", false) so the caller falls back to `git ls-files -v -z`.
+func scanIndexSpecialFlags(indexPath string, isSHA1 bool) (string, bool) {
+	if !isSHA1 {
+		return "", false
+	}
+	b, err := os.ReadFile(indexPath)
+	if err != nil || len(b) < 32 || string(b[:4]) != "DIRC" {
+		return "", false
+	}
+	ver := binary.BigEndian.Uint32(b[4:8])
+	if ver != 2 && ver != 3 {
+		return "", false
+	}
+	count := int(binary.BigEndian.Uint32(b[8:12]))
+	limit := len(b) - 20
+	off := 12
+	for range count {
+		if off+62 > limit {
+			return "", false
+		}
+		flags := binary.BigEndian.Uint16(b[off+60 : off+62])
+		if stage := (flags >> 12) & 0x3; stage != 0 {
+			return "", false
+		}
+		assumeValid := (flags & 0x8000) != 0
+		extended := (flags & 0x4000) != 0
+		headerLen := 62
+		skipWorktree := false
+		if extended {
+			if ver < 3 || off+64 > limit {
+				return "", false
+			}
+			extFlags := binary.BigEndian.Uint16(b[off+62 : off+64])
+			skipWorktree = (extFlags & 0x4000) != 0
+			headerLen = 64
+		}
+		nameStart := off + headerLen
+		nul := bytes.IndexByte(b[nameStart:limit], 0)
+		if nul < 0 {
+			return "", false
+		}
+		if assumeValid || skipWorktree {
+			return string(b[nameStart : nameStart+nul]), true
+		}
+		off += (headerLen + nul + 1 + 7) &^ 7
+	}
+	return "", true
+}
+
 // checkSessionCheckout returns nil when the checkout at path belongs to sess, is
 // on its branch, and holds no unsaved changes beyond its latest checkpoint tree
 // (or branch HEAD when no checkpoint exists) and no non-regenerable ignored files.
 func checkSessionCheckout(ctx context.Context, eng *kernel.Engine, sess *sessionv1.Session, repo, path string) error {
+	err, _ := checkSessionCheckoutFast(ctx, eng, sess, repo, path, nil)
+	return err
+}
+
+func checkSessionCheckoutFast(ctx context.Context, eng *kernel.Engine, sess *sessionv1.Session, repo, path string, batch *repoScanBatch) (error, string) {
 	unverified := func(format string, a ...any) error {
 		return kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_UNVERIFIED, "", format, a...)
 	}
+	if eng == nil {
+		return unverified("missing session engine"), ""
+	}
 	branch := cmp.Or(sess.Branch, sess.GetWorkspaceStrategy().GetBranch())
-	if branch == "" {
-		return unverified("missing session branch")
-	}
-	marker, err := os.Lstat(filepath.Join(path, ".git"))
-	if err != nil || !marker.Mode().IsRegular() {
-		return unverified("expected a linked worktree")
-	}
-	top, err := git(ctx, path, "rev-parse", "--show-toplevel")
+	gitdir, headOID, headTree, err := verifyWorktreeOwnership(ctx, repo, path, branch, batch)
 	if err != nil {
-		return err
+		return err, ""
 	}
-	st, err := os.Lstat(path)
-	if err != nil {
-		return err
-	}
-	topInfo, err := os.Stat(strings.TrimSpace(top))
-	if err != nil || !os.SameFile(st, topInfo) {
-		return unverified("Git selected a different working directory")
-	}
-	ref := "refs/heads/" + branch
-	head, err := git(ctx, path, "symbolic-ref", "-q", "HEAD")
-	if err != nil || strings.TrimSpace(head) != ref {
-		return unverified("checkout is not on its session branch %s", branch)
-	}
-	saved, err := git(ctx, repo, "rev-parse", "--path-format=absolute", "--git-common-dir", "--verify", ref+"^{commit}")
-	if err != nil {
-		return unverified("cannot restore the session branch: %v", err)
-	}
-	head, err = git(ctx, path, "rev-parse", "--path-format=absolute", "--git-common-dir", "--verify", "HEAD^{commit}")
-	if err != nil || head != saved {
-		return unverified("the checkout does not match the recorded project and branch")
-	}
-	flags, err := git(ctx, path, "ls-files", "-v", "-z")
-	if err != nil {
-		return err
-	}
-	for entry := range strings.SplitSeq(flags, "\x00") {
-		if len(entry) > 2 && (entry[0] == 'S' || entry[0] >= 'a' && entry[0] <= 'z') {
-			return kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_CHANGES, entry[2:], "Git skips checking %q", entry[2:])
+
+	indexPath := filepath.Join(gitdir, "index")
+	if flagged, ok := scanIndexSpecialFlags(indexPath, len(headOID) == 40); ok {
+		if flagged != "" {
+			return kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_CHANGES, flagged, "Git skips checking %q", flagged), ""
 		}
-	}
-	staged, err := git(ctx, path, "diff", "--cached", "--name-only", "-z")
-	if err != nil {
-		return err
-	}
-	for f := range strings.SplitSeq(staged, "\x00") {
-		if f != "" {
-			return kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_CHANGES, f, "save or move staged changes before releasing it (%s)", f)
+	} else {
+		flags, lErr := git(ctx, path, "ls-files", "-v", "-z")
+		if lErr != nil {
+			return lErr, ""
+		}
+		for entry := range strings.SplitSeq(flags, "\x00") {
+			if len(entry) > 2 && (entry[0] == 'S' || entry[0] >= 'a' && entry[0] <= 'z') {
+				return kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_CHANGES, entry[2:], "Git skips checking %q", entry[2:]), ""
+			}
 		}
 	}
 
-	// Verify working tree (tracked + untracked non-ignored files) matches latest checkpoint tree (or HEAD^{tree}).
-	if eng == nil {
-		return unverified("missing session engine")
+	// Single git status pass reports staged changes, unstaged/untracked changes,
+	// and matching ignored entries together while preserving Git's untrackedCache.
+	statusOut, err := git(ctx, path, "-c", "core.quotepath=false", "-c", "core.fsmonitor=false",
+		"status", "--porcelain=v1", "-z", "-unormal", "--ignored=matching", "--ignore-submodules=none")
+	if err != nil {
+		return err, ""
 	}
+
 	var expectedTree string
 	if ckpts, cErr := eng.Store().Checkpoints(sess.SessionId); cErr == nil && len(ckpts) > 0 {
 		expectedTree = ckpts[len(ckpts)-1].GitTreeOid
 	}
 	if expectedTree == "" {
-		ht, err := git(ctx, path, "rev-parse", "HEAD^{tree}")
-		if err != nil {
-			return err
+		expectedTree = headTree
+	}
+	if expectedTree == "" {
+		ht, hErr := git(ctx, path, "rev-parse", "HEAD^{tree}")
+		if hErr != nil {
+			return hErr, ""
 		}
 		expectedTree = strings.TrimSpace(ht)
-	}
-	curTree, _, err := eng.VCS().SnapshotWorkingTree(ctx, path)
-	if err != nil {
-		return err
-	}
-	if curTree != "" && curTree != expectedTree {
-		changedPath := firstDiffTreePath(ctx, path, expectedTree, curTree)
-		return kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_CHANGES, changedPath, "save or move local changes before releasing it (%s)", changedPath)
+		headTree = expectedTree
 	}
 
-	// Check ignored files that are not regenerable build caches (-z avoids newline/CRLF/quoting ambiguity).
-	ignoredStatus, err := git(ctx, path, "-c", "core.quotepath=false", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "status", "--porcelain=v1", "-z", "--ignored=matching", "--ignore-submodules=none")
-	if err != nil {
-		return err
-	}
-	for entry := range strings.SplitSeq(ignoredStatus, "\x00") {
-		if len(entry) < 4 || entry[:3] != "!! " {
+	fp := computeSizeFingerprint(sess, headOID, expectedTree, indexPath, path, statusOut)
+
+	var (
+		firstStaged string
+		firstDirty  string
+		ignoredList []string
+		statRelList []string
+	)
+	tokens := strings.Split(statusOut, "\x00")
+	for i := 0; i < len(tokens); i++ {
+		entry := tokens[i]
+		if len(entry) < 4 {
 			continue
 		}
-		file := entry[3:]
-		if !regenerablePath(file) {
-			return kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_LOCAL_FILES, file, "save or move local files before releasing it (%s)", entry)
+		x, y := entry[0], entry[1]
+		rel := entry[3:]
+		if x == '!' && y == '!' {
+			ignoredList = append(ignoredList, rel)
+			statRelList = append(statRelList, rel)
+			continue
+		}
+		statRelList = append(statRelList, rel)
+		if x != ' ' && x != '?' && firstStaged == "" {
+			firstStaged = rel
+		}
+		if firstDirty == "" {
+			firstDirty = rel
+		}
+		// In porcelain v1 -z, rename/copy entries carry a second NUL-terminated orig_path.
+		if x == 'R' || x == 'C' || y == 'R' || y == 'C' {
+			i++
 		}
 	}
-	return nil
+	_ = statRelList
+
+	if firstStaged != "" {
+		return kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_CHANGES, firstStaged, "save or move staged changes before releasing it (%s)", firstStaged), fp
+	}
+
+	if firstDirty == "" {
+		// Working tree + index match HEAD^{tree} with zero untracked non-ignored files.
+		if headTree != "" && expectedTree != headTree {
+			changedPath := firstDiffTreePath(ctx, path, expectedTree, headTree)
+			return kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_CHANGES, changedPath, "save or move local changes before releasing it (%s)", changedPath), fp
+		}
+	} else if headTree != "" && expectedTree == headTree {
+		// Expected tree is HEAD^{tree}, so any dirty/untracked non-ignored file diverges.
+		return kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_CHANGES, firstDirty, "save or move local changes before releasing it (%s)", firstDirty), fp
+	} else {
+		// Session checkpoint captured uncommitted/untracked files (expectedTree != HEAD^{tree});
+		// snapshot working tree to verify they still match expectedTree exactly.
+		curTree, _, sErr := eng.VCS().SnapshotWorkingTree(ctx, path)
+		if sErr != nil {
+			return sErr, fp
+		}
+		if curTree != "" && curTree != expectedTree {
+			changedPath := firstDiffTreePath(ctx, path, expectedTree, curTree)
+			return kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_CHANGES, changedPath, "save or move local changes before releasing it (%s)", changedPath), fp
+		}
+	}
+
+	for _, file := range ignoredList {
+		if !regenerableInWorktree(path, file) {
+			return kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_LOCAL_FILES, file, "save or move local files before releasing it (%s)", file), fp
+		}
+	}
+	return nil, fp
+}
+
+// computeSizeFingerprint builds a fast (~0.08ms) metadata digest covering
+// session turn state, HEAD/checkpoint trees, .git/index, git status porcelain
+// output, worktree root, and every dirty/ignored entry (plus immediate children
+// of ignored directories such as her/target/debug or node_modules/.pnpm) so
+// unchanged idle worktrees safely reuse their measured byte size while external
+// Finder/terminal changes invalidate immediately.
+func computeSizeFingerprint(sess *sessionv1.Session, headOID, expectedTree, indexPath, wtPath, statusOut string) string {
+	h := sha256.New()
+	fmt.Fprintf(h, "v1|%d|%d|%s|%s|", sess.GetUpdatedAt().AsTime().UnixNano(), sess.Status, headOID, expectedTree)
+	writeStatSig(h, indexPath)
+	writeStatSig(h, wtPath)
+	h.Write([]byte(statusOut))
+	h.Write([]byte{'|'})
+
+	tokens := strings.Split(statusOut, "\x00")
+	for i := 0; i < len(tokens); i++ {
+		entry := tokens[i]
+		if len(entry) < 4 {
+			continue
+		}
+		x, y := entry[0], entry[1]
+		rel := entry[3:]
+		if x == 'R' || x == 'C' || y == 'R' || y == 'C' {
+			i++
+		}
+		trimmed := strings.TrimSuffix(rel, "/")
+		if trimmed == "" {
+			continue
+		}
+		full := filepath.Join(wtPath, filepath.FromSlash(trimmed))
+		st := writeStatSig(h, full)
+		if st != nil && st.IsDir() {
+			if children, err := os.ReadDir(full); err == nil {
+				fmt.Fprintf(h, "n=%d;", len(children))
+				for k := range min(32, len(children)) {
+					name := children[k].Name()
+					h.Write([]byte(name))
+					writeStatSig(h, filepath.Join(full, name))
+				}
+			}
+		}
+	}
+	sum := h.Sum(nil)
+	return hex.EncodeToString(sum[:16])
+}
+
+func writeStatSig(w io.Writer, p string) os.FileInfo {
+	st, err := os.Lstat(p)
+	if err != nil {
+		w.Write([]byte("missing;"))
+		return nil
+	}
+	fmt.Fprintf(w, "%d:%d:%d;", st.Mode(), st.Size(), st.ModTime().UnixNano())
+	return st
 }
 
 func firstDiffTreePath(ctx context.Context, path, fromTree, toTree string) string {
@@ -671,7 +1573,7 @@ func (s *adminService) ReleaseWorkspaces(ctx context.Context, req *machinev1.Rel
 	if principalFrom(ctx).Kind != PrincipalOwner {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("owner only"))
 	}
-	return s.n.ReleaseWorkspaces(ctx, req.SessionIds), nil
+	return s.n.ReleaseWorkspacesForce(ctx, req.SessionIds, req.Force), nil
 }
 
 func (l *Local) ListWorkspaces(ctx context.Context, cached bool) (*machinev1.ListWorkspacesResponse, error) {
@@ -680,4 +1582,8 @@ func (l *Local) ListWorkspaces(ctx context.Context, cached bool) (*machinev1.Lis
 
 func (l *Local) ReleaseWorkspaces(ctx context.Context, ids []string) *machinev1.ReleaseWorkspacesResponse {
 	return l.n.ReleaseWorkspaces(ctx, ids)
+}
+
+func (l *Local) ReleaseWorkspacesForce(ctx context.Context, ids []string, force bool) *machinev1.ReleaseWorkspacesResponse {
+	return l.n.ReleaseWorkspacesForce(ctx, ids, force)
 }

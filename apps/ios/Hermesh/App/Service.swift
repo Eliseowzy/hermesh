@@ -541,10 +541,11 @@ extension AppAPI {
     }
 
     /// Releases tasks' worktrees on a machine; each one kept says why.
-    func releaseWorkspaces(machine: String, sessions: [String]) async throws -> Hermesh_Machine_V1_ReleaseWorkspacesResponse {
+    func releaseWorkspaces(machine: String, sessions: [String], force: Bool = false) async throws -> Hermesh_Machine_V1_ReleaseWorkspacesResponse {
         var r = Hermesh_Local_V1_ReleaseWorkspacesRequest()
         r.machineID = machine
         r.sessionIds = sessions
+        r.force = force
         return try await call("ReleaseWorkspaces", r, timeout: 120)
     }
 

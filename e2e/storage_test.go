@@ -103,6 +103,9 @@ func TestStorage(t *testing.T) {
 	write(filepath.Join(rows[ids[1]].Path, ".env"), "TOKEN=keep")
 
 	after := list(false)
+	if after.DiskTotalBytes == 0 || after.DiskFreeBytes == 0 || after.DiskTotalBytes < after.DiskFreeBytes {
+		t.Fatalf("disk space missing or invalid: total=%d free=%d", after.DiskTotalBytes, after.DiskFreeBytes)
+	}
 	for _, r := range after.Workspaces {
 		switch r.SessionId {
 		case ids[0]:
@@ -236,6 +239,21 @@ func TestStorage(t *testing.T) {
 	if b, err := os.ReadFile(filepath.Join(offlineWT, "apps", "ios", "build", "offline.bin")); err != nil || string(b) != "keep-across-offline" {
 		t.Fatalf("offline replayed archive lost build artifact: %q %v", b, err)
 	}
+	// Normal release keeps local build files; force-release deletes the worktree anyway.
+	keepOffline, err := w.app.client.ReleaseWorkspaces(ctx, &localv1.ReleaseWorkspacesRequest{MachineId: vps.MachineId, SessionIds: []string{offlineSess.SessionID}})
+	if err != nil || len(keepOffline.Results) != 1 || keepOffline.Results[0].Released || keepOffline.Results[0].Block != machinev1.WorkspaceBlock_WORKSPACE_BLOCK_LOCAL_FILES {
+		t.Fatalf("normal release should keep offline build files: %v %+v", err, keepOffline)
+	}
+	forceOffline, err := w.app.client.ReleaseWorkspaces(ctx, &localv1.ReleaseWorkspacesRequest{MachineId: vps.MachineId, SessionIds: []string{offlineSess.SessionID}, Force: true})
+	if err != nil || len(forceOffline.Results) != 1 || !forceOffline.Results[0].Released {
+		t.Fatalf("force release failed: %v %+v", err, forceOffline)
+	}
+	if _, err := os.Stat(offlineWT); !os.IsNotExist(err) {
+		t.Fatalf("force-released checkout still on disk: %v", err)
+	}
+	if got := list(true); len(got.Workspaces) != 0 || got.DiskFreeBytes == 0 {
+		t.Fatalf("cached after force release: %+v", got)
+	}
 
 	// This Mac's own machine answers the same way, in process.
 	if s, r := w.startSession(time.Minute, "--agent", "claude", "--wait", "--prompt", "say here"); r.code != 0 || s.Status != "idle" {
@@ -250,7 +268,7 @@ func TestStorage(t *testing.T) {
 			continue
 		}
 		local, err := w.app.client.ListWorkspaces(ctx, &localv1.ListWorkspacesRequest{MachineId: m.MachineId})
-		if err != nil || len(local.Workspaces) != 1 || local.Workspaces[0].ProjectId != "demo" {
+		if err != nil || len(local.Workspaces) != 1 || local.Workspaces[0].ProjectId != "demo" || local.DiskTotalBytes == 0 || local.DiskFreeBytes == 0 {
 			t.Fatalf("this Mac: %v %v", local, err)
 		}
 	}

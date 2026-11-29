@@ -15,6 +15,7 @@ import { General } from "./settings/General";
 import { Grants, GrantsHelp } from "./settings/Grants";
 import { Notifications } from "./settings/Notifications";
 import { ProjectsHelp } from "./settings/Projects";
+import { StorageRefresh } from "./settings/Storage";
 import "./settings/settings.css";
 
 /** The environments in the sidebar: this Mac first (whether or not it is one), then by name. */
@@ -151,6 +152,7 @@ export function SettingsWindow() {
           </button>
           <h1>{label}</h1>
           {shown === "env" && resolved.split("/")[1] === "projects" && <ProjectsHelp />}
+          {shown === "env" && resolved.split("/")[1] === "storage" && <StorageRefresh machineId={envId} />}
           {shown === "grants" && !item && <GrantsHelp />}
         </div>
         <div className="set-body">

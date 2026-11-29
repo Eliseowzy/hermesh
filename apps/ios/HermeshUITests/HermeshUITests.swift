@@ -805,18 +805,15 @@ final class HermeshUITests: XCTestCase {
         XCTAssertTrue(app.buttons["project-demo-2"].waitForExistence(timeout: 30), "the project added")
         XCTAssertTrue(app.buttons["project-demo"].exists, "the project as it was")
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        // Storage (docs/settings-environments.md §5.7): the Mac's task worktrees, measured over its connection, by project.
+        // Storage (docs/settings-environments.md §5.7): the Mac's task worktrees, measured over its connection.
         reach("env-storage")
         tap("env-storage")
         XCTAssertTrue(app.descendants(matching: .any)["storage-summary"].firstMatch.waitForExistence(timeout: 60), "what the worktrees take")
-        XCTAssertTrue(app.buttons["storage-project-demo"].waitForExistence(timeout: 10), "the demo project's worktrees")
-        tap("storage-project-demo")
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'worktree-'")).firstMatch.waitForExistence(timeout: 30), "its tasks' worktrees")
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "storage"
         shot.lifetime = .keepAlways
         add(shot)
-        app.navigationBars.buttons.element(boundBy: 0).tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
     }

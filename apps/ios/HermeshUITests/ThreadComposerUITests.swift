@@ -411,6 +411,33 @@ extension HermeshUITests {
         XCTAssertTrue(app.buttons["thread-stop"].waitForNonExistence(timeout: 15), "settled idle")
     }
 
+    @objc func testQuotaContinuation() throws {
+        try join()
+        openSession("单 Agent 通知示例")
+        XCTAssertTrue(text("Gemini CLI 的额度已用完").waitForExistence(timeout: 15))
+        XCTAssertFalse(app.buttons["quota-continue"].exists)
+        shot("iphone-05-single")
+        openSession("通知单行摘要")
+        XCTAssertTrue(text("Gemini CLI 的额度已用完").waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["换个 Agent 再试"].waitForExistence(timeout: 30))
+        shot("iphone-01-session")
+        tap("failure-details")
+        shot("iphone-02-details")
+        tap("failure-details")
+        tap("quota-continue", timeout: 30)
+        XCTAssertFalse(app.buttons["model-gemini-3-pro"].exists)
+        shot("iphone-03-picker")
+        tap("model-gemini-4-carbon")
+        let confirm = app.buttons["用 Antigravity 继续"].firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 10))
+        shot("iphone-04-confirm")
+        press(confirm)
+        XCTAssertTrue(text("继续刚才中断的任务。").waitForExistence(timeout: 30))
+        XCTAssertTrue(app.buttons["quota-continue"].waitForNonExistence(timeout: 15))
+        XCTAssertTrue(text("我会接着补齐通知示例，已经修改的文件继续保留。").waitForExistence(timeout: 30))
+        shot("iphone-06-resumed")
+    }
+
     /// Drags the thinking track's glass from where it is to a place along it (0 the start, 1 the end), as a finger does.
     private func dragThinking(_ track: XCUIElement, to x: CGFloat) {
         let levels = ["低", "中", "高"]

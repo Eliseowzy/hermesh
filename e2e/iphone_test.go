@@ -61,16 +61,33 @@ func TestIPhone(t *testing.T) {
 	// defaults picked on its page (testAgentModelDefaults).
 	qwen := filepath.Join(t.TempDir(), "qwen")
 	os.WriteFile(qwen, []byte("#!/bin/sh\nFAKE_ACP_CONFIG=1 FAKE_ACP_MODELS=small,large FAKE_ACP_EFFORTS='small=low,high;large=low,high,xhigh' exec "+fake+" \"$@\"\n"), 0o755)
+	only := os.Getenv("HERMESH_IPHONE_GREP")
+	models := "gemini-3-pro"
+	if only == "testQuotaContinuation" {
+		models += ",gemini-4-carbon"
+	}
 	her := iphoneHerEnv(t)
 	screen, _ := screenEnv(t) // the Mac's screen for testComputerControl: the helper's test picture
-	w := newOwnerMac(t, append(append([]string{"HERMESH_GEMINI_BIN=" + fake, "FAKE_ACP_STATE=" + filepath.Join(t.TempDir(), "fakeacp"), "FAKE_ACP_MODELS=gemini-3-pro",
-		"HERMESH_ANTIGRAVITY_BIN=" + fake, "HERMESH_QWEN_BIN=" + qwen, "GEMINI_HOME=" + t.TempDir()}, her...), screen...),
+	w := newOwnerMac(t, append(append([]string{"HERMESH_GEMINI_BIN=" + fake, "FAKE_ACP_STATE=" + filepath.Join(t.TempDir(), "fakeacp"), "FAKE_ACP_MODELS=" + models,
+		quotaScripts(t), "HERMESH_ANTIGRAVITY_BIN=" + fake, "HERMESH_QWEN_BIN=" + qwen, "GEMINI_HOME=" + t.TempDir()}, her...), screen...),
 		&localv1.GrantSpec{Agents: []string{"gemini"}}, "--retry-delay", "0") // its rate limit fails at once
 	if her != nil {
 		t.Cleanup(func() { w.owner.stop() }) // stopped as a service is, so that it stops her (the daemon of the moment)
 	}
 	sessions := desktopSessions(t, w)
-	only := os.Getenv("HERMESH_IPHONE_GREP")
+	if only == "testQuotaContinuation" {
+		otherMacSession(t, desktopFixture{owner: w, Sessions: sessions})
+		for project, title := range map[string]string{"demo": "通知单行摘要", "work-mac/billing": "单 Agent 通知示例"} {
+			s, r := w.startSession(time.Minute, "--project", project, "--agent", "gemini", "--title", title, "--prompt", "把 Mac 和 iPhone 的通知正文改成单行摘要。", "--wait")
+			if r.code != 0 {
+				t.Fatal(r)
+			}
+			s, r = w.send(time.Minute, s.SessionID, "把每一种通知做成示例，我逐条审核。")
+			if s.LastFailure == nil || s.LastFailure.Kind != "quota" {
+				t.Fatalf("expected a quota failure: %+v", r)
+			}
+		}
+	}
 	if only == "" {
 		only = "testTheIPhoneApp"
 	}

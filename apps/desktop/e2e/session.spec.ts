@@ -1389,6 +1389,78 @@ test("a live ACP session shows its inline step checklist and focus while running
   }
 });
 
+for (const language of ["zh-Hans", "en"]) {
+  test(`quota recovery continues the same session with the selected provider (${language})`, async () => {
+    const en = language === "en";
+    const title = en ? "Notification summaries" : "通知单行摘要";
+    const started = JSON.parse(await cli("session", "start", "--project", "demo", "--agent", "gemini", "--title", title, "--prompt", "把 Mac 和 iPhone 的通知正文改成单行摘要。", "--wait", "-o", "json"));
+    const id = started.session.session_id;
+    await cli("session", "send", id, "--message", "把每一种通知做成示例，我逐条审核。");
+    const { app, page } = await launch(fixture.socket, { systemLanguages: [language], dark: !en });
+    try {
+      await open(page, title);
+      const card = page.getByRole("alert");
+      await expect(card).toContainText(en ? "out of quota" : "额度已用完");
+      await expect(card).not.toContainText("Individual quota reached.");
+      const input = page.getByTestId("thread-composer-input");
+      const action = card.getByRole("button", { name: en ? "Try another Agent" : "换个 Agent 再试" });
+      const alternative = page.getByTestId("picker-model-scripted-fast");
+      if (!en) {
+        await snap(page, "mac-01-session");
+        await card.getByRole("button", { name: "详情" }).click();
+        await snap(page, "mac-02-details");
+        await card.getByRole("button", { name: "详情" }).click();
+      }
+      await action.click();
+      await expect(page.getByTestId("picker-provider-gemini")).toHaveCount(0);
+      await expect(page.getByTestId("picker-provider-codex")).toHaveCount(0);
+      await expect(alternative).toBeVisible();
+      if (!en) await snap(page, "mac-03-picker", "disabled");
+      await alternative.click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toBeVisible();
+      if (!en) await snap(page, "mac-04-confirm", "disabled");
+      await dialog.getByRole("button", { name: en ? "Cancel" : "取消" }).click();
+      await input.fill("保留草稿");
+      await expect(action).toBeVisible();
+      await pickFrom(action, alternative);
+      await dialog.getByRole("button", { name: en ? "Continue with Scripted Agent" : "用 Scripted Agent 继续" }).click();
+      await expect(action).toHaveCount(0);
+      await expect(page.getByTestId("model-picker-trigger")).toHaveText("Scripted Fast");
+      await expect(page.getByRole("log")).toContainText(en ? "Continue the interrupted task." : "继续刚才中断的任务。");
+      await expect(input).toHaveValue("保留草稿");
+      await expect.poll(async () => JSON.parse(await cli("session", "get", id, "-o", "json")).session.status).toBe("idle");
+      const resumed = JSON.parse(await cli("session", "get", id, "-o", "json")).session;
+      expect(resumed.last_failure).toBeFalsy();
+      expect(resumed.result).toContain(en ? "Acknowledged:" : "接着补齐通知示例");
+      expect(await cli("session", "diff", id, "--turn", "1")).toContain("+kept");
+      if (!en) await snap(page, "mac-06-resumed");
+    } finally {
+      await app.close();
+    }
+  });
+}
+
+test("quota recovery only offers a retry when another Agent is available on the session machine", async () => {
+  const title = "单 Agent 通知示例";
+  const started = JSON.parse(await cli("session", "start", "--project", "work-mac/billing", "--agent", "gemini", "--title", title, "--prompt", "把 Mac 和 iPhone 的通知正文改成单行摘要。", "--wait", "-o", "json"));
+  await cli("session", "send", started.session.session_id, "--message", "把每一种通知做成示例，我逐条审核。");
+  const { app, page } = await launch(fixture.socket, { dark: true });
+  try {
+    await open(page, title);
+    const card = page.getByRole("alert");
+    await expect(card).toContainText("Gemini CLI 的额度已用完");
+    // Open the composer's catalog to wait for discovery on work-mac.
+    await page.getByTestId("model-picker-trigger").click();
+    await expect(page.getByTestId("picker-provider-gemini")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(card.getByRole("button", { name: "换个 Agent 再试" })).toHaveCount(0);
+    await snap(page, "mac-05-single");
+  } finally {
+    await app.close();
+  }
+});
+
 test("switching across providers in an active session asks for confirmation before summarizing context", async () => {
   const { app, page } = await launch();
   try {

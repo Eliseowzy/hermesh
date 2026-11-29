@@ -263,6 +263,27 @@ func TestAntigravityACP(t *testing.T) {
 	}
 }
 
+func TestAntigravityQuotaNotice(t *testing.T) {
+	if testing.Short() {
+		t.Skip("e2e")
+	}
+	env, _ := antigravityEnv(t)
+	w := newOwnerMac(t, env, &localv1.GrantSpec{Agents: []string{"antigravity"}})
+	const notice = "⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 97h47m55s."
+	s, r := w.startSession(time.Minute, "--agent", "antigravity", "--wait", "--prompt", "write partial.txt kept\nsay "+notice)
+	if r.code == 0 || s.LastFailure == nil || s.LastFailure.Kind != "quota" || s.LastFailure.Message != notice {
+		t.Fatalf("expected a quota failure after the file edit: %+v", r)
+	}
+	if d := w.cli(time.Minute, "session", "diff", s.SessionID); !strings.Contains(d.stdout, "+kept") {
+		t.Fatalf("partial file edit missing: %+v", d)
+	}
+	// A response discussing the warning must still stream and finish normally.
+	s, r = w.send(time.Minute, s.SessionID, "say "+notice+" This is an example.")
+	if r.code != 0 || !strings.Contains(s.Result, "This is an example.") {
+		t.Fatalf("ordinary response: %+v", r)
+	}
+}
+
 func TestAntigravityResumeLoadFallback(t *testing.T) {
 	if testing.Short() {
 		t.Skip("e2e")

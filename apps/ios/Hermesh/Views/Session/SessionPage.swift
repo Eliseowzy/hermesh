@@ -151,6 +151,7 @@ struct SessionPage: View {
     @State private var plan = false
     @State private var providers: [Hermesh_Session_V1_ProviderInstance] = []
     @State private var providersStale = false
+    @State private var providersMachineID = ""
     @State private var ceiling: Hermesh_Identity_V1_RuntimeMode = .unspecified
     @State private var composerState = SessionComposerState()
     @State private var renderCache = SessionRenderCache()
@@ -168,6 +169,7 @@ struct SessionPage: View {
     @State private var initialized = false
     @State private var following = false
     @State private var pickingModel = false
+    @State private var pickingContinuation = false
     @State private var atEnd = true
     @State private var spoken = 0
     @State private var position = ScrollPosition(edge: .bottom)
@@ -263,6 +265,22 @@ struct SessionPage: View {
         }
         return listedSession
     }
+    private var quotaRun: Hermesh_Session_V1_Run? {
+        guard let failure = sessionFailure(currentSession), failure.kind == .quota else { return nil }
+        return activeProjection?.runs.last { $0.failure.kind == .quota && $0.failure.message == failure.message }
+    }
+
+    private var recoveryProviders: [Hermesh_Session_V1_ProviderInstance] {
+        guard let run = quotaRun, online, reachable, !providersStale, providersMachineID == effectiveMachineID, currentSession?.status == .idle,
+              queuedRuns(of: activeProjection).isEmpty else { return [] }
+        let agents = findProject(machine: effectiveMachineID, project: effectiveProjectID)?.agents ?? []
+        let configuredAgents = providersForRole(providers, forHer: false).filter {
+            !$0.models.isEmpty && providerUnusable($0, projectAgents: agents) == nil
+        }
+        guard configuredAgents.count > 1 else { return [] }
+        return configuredAgents.filter { $0.instanceID != run.modelSelection.instanceID }
+    }
+
     private var activeBgTasks: [Hermesh_Session_V1_BackgroundTask] { activeBackgroundTasks(of: activeProjection) }
     private var allBgTasks: [Hermesh_Session_V1_BackgroundTask] { backgroundTasks(of: activeProjection) }
     private var effectiveMachineID: String { isNew ? machineID : (currentSession?.machineID ?? machineID) }
@@ -366,11 +384,15 @@ struct SessionPage: View {
                 model.conversations.keep(sessionID, projection)
             }
         }
-        .sheet(isPresented: $pickingModel) {
-            ModelSheet(providers: providersForRole(providers, forHer: who == .her),
+        .sheet(isPresented: $pickingModel, onDismiss: { pickingContinuation = false }) {
+            ModelSheet(providers: pickingContinuation ? recoveryProviders : providersForRole(providers, forHer: who == .her),
                        selection: Binding(
-                get: { selection },
+                get: { pickingContinuation ? (quotaRun?.modelSelection ?? selection) : selection },
                 set: { next in
+                    if pickingContinuation {
+                        if let run = quotaRun { continueTask(run, with: next) }
+                        return
+                    }
                     selection = next
                     if isNew, next.instanceID == herAgent, !effectiveMachineID.isEmpty, !model.isDemo {
                         if let her = providers.first(where: { $0.instanceID == herAgent }), isDefaultHerSelection(her, next) {
@@ -382,7 +404,7 @@ struct SessionPage: View {
                     if !isNew { update { $0.modelSelection = next } }
                 }
             ), projection: isNew ? nil : activeProjection,
-            hasActiveBackgroundTasks: !activeBgTasks.isEmpty,
+            hasActiveBackgroundTasks: !activeBgTasks.isEmpty, continuing: pickingContinuation,
             stale: providersStale, machineName: machine?.machineName ?? "",
             projectAgents: who == .her ? [] : projects(on: effectiveMachineID).list.first { $0.projectID == effectiveProjectID }?.agents ?? [],
             levelTitle: levelTitle) { changed in
@@ -841,7 +863,12 @@ struct SessionPage: View {
                 }
                 ConnectionLine(machine: machine, linkUp: s.status == .archived || (following && reachable), work: todoWindow == nil ? workStatus : nil)
                 if let f = sessionFailure(currentSession) {
-                    FailedView(session: s, failure: f, grant: grant)
+                    FailedView(session: s, failure: f, grant: grant, quotaRun: quotaRun,
+                               chooseProvider: recoveryProviders.isEmpty ? nil : {
+                                   focused = false
+                                   pickingContinuation = true
+                                   pickingModel = true
+                               })
                 }
                 if !queued.isEmpty {
                     QueuedStreamView(
@@ -1910,13 +1937,16 @@ struct SessionPage: View {
         var res: Hermesh_Session_V1_ListProvidersResponse?
         do {
             res = try await api.listProviders(machineID: mid, projectID: pid == scratchProject ? "" : pid)
+            guard mid == effectiveMachineID, pid == effectiveProjectID else { return }
             if let res { SessionChoices.keepProviders(mid, res) }
             providersStale = false
         } catch {
+            guard mid == effectiveMachineID, pid == effectiveProjectID else { return }
             res = SessionChoices.lastProviders(mid)
-            providersStale = res != nil
+            providersStale = true
         }
         guard let res else { return }
+        providersMachineID = mid
         providers = res.providers
         if res.maxRuntimeMode != .unspecified { ceiling = res.maxRuntimeMode }
         guard isNew else { return }
@@ -1925,6 +1955,27 @@ struct SessionPage: View {
             selection = herSelection(providers: res.providers, machineID: mid, prev: selection)
         } else if let next = agentSelection(providers: res.providers, machineID: mid, prev: selection) {
             selection = next
+        }
+    }
+
+    private func continueTask(_ run: Hermesh_Session_V1_Run, with next: Hermesh_Session_V1_ModelSelection) {
+        guard let api = model.api, recoveryProviders.contains(where: { $0.instanceID == next.instanceID }) else { return }
+        var r = Hermesh_Session_V1_DispatchMessageRequest()
+        r.commandID = "continue-quota-\(run.runID)"
+        r.sessionID = run.sessionID
+        r.text = String(localized: "Continue the interrupted task.")
+        r.locale = AppLocale.current
+        r.intent = .auto
+        r.modelSelection = next
+        r.runtimeMode = clamped
+        r.interactionMode = plan ? .plan : .code
+        Task {
+            do {
+                let res = try await api.dispatchMessage(r)
+                guard sessionID == r.sessionID else { return }
+                selection = res.run.hasModelSelection ? res.run.modelSelection : next
+                spoken += 1
+            } catch { model.report(error) }
         }
     }
 
@@ -2700,6 +2751,7 @@ private struct ModelSheet: View {
     @Binding var selection: Hermesh_Session_V1_ModelSelection
     let projection: Hermesh_Session_V1_SessionProjection?
     let hasActiveBackgroundTasks: Bool
+    let continuing: Bool
     let stale: Bool
     let machineName: String
     let projectAgents: [String]
@@ -2714,64 +2766,88 @@ private struct ModelSheet: View {
         let groups: [(provider: Hermesh_Session_V1_ProviderInstance, models: [Hermesh_Session_V1_ModelCatalogEntry])] =
             query.trimmingCharacters(in: .whitespaces).isEmpty ? usable.map { ($0, $0.models) } : findModels(usable, query: query).map { ($0.provider, $0.models) }
         NavigationStack {
-            List {
-                if stale {
-                    Text("\(machineName) is offline: these are the models last read there").font(.footnote).foregroundStyle(.secondary)
-                }
-                if usable.isEmpty {
-                    Text("No models on \(machineName) yet").foregroundStyle(.secondary)
-                }
-                if query.isEmpty, let r = reasoningOf(providers, selection), r.choices.count > 1 {
-                    Section {
-                        ThinkingSlider(levels: r.choices.map { ($0.id, levelTitle($0.id, $0.label)) },
-                                       value: Binding(get: { r.value }, set: { selection = withReasoning(selection, id: r.id, value: $0) }))
-                    }
-                }
-                ForEach(groups, id: \.provider.instanceID) { g in
-                    Section {
-                        ForEach(g.models, id: \.slug) { m in row(g.provider, m) }
-                    } header: {
-                        HStack(spacing: 6) {
-                            AgentLogo(id: g.provider.instanceID, size: 16)
-                            Text(g.provider.displayName)
-                            if providerUnusable(g.provider, projectAgents: projectAgents) == .signedOut { Text(verbatim: "· " + String(localized: "Signed out")) }
+            Group {
+                if continuing, let sw = pendingSwitch {
+                    Form {
+                        Section {
+                            Text("The workspace keeps your file changes. \(sw.toName) will use a summary of this conversation to continue the task.")
+                            if hasActiveBackgroundTasks { Text("Background tasks in \(sw.fromName) will stop.") }
+                            Button(String(localized: "Continue with \(sw.toName)")) { accept(sw) }
+                            Button("Cancel", role: .cancel) { pendingSwitch = nil }
                         }
-                        .accessibilityIdentifier("provider-\(g.provider.instanceID)")
                     }
+                } else {
+                    List {
+                        if stale {
+                            Text("\(machineName) is offline: these are the models last read there").font(.footnote).foregroundStyle(.secondary)
+                        }
+                        if usable.isEmpty {
+                            Text("No models on \(machineName) yet").foregroundStyle(.secondary)
+                        }
+                        if !continuing, query.isEmpty, let r = reasoningOf(providers, selection), r.choices.count > 1 {
+                            Section {
+                                ThinkingSlider(levels: r.choices.map { ($0.id, levelTitle($0.id, $0.label)) },
+                                               value: Binding(get: { r.value }, set: { selection = withReasoning(selection, id: r.id, value: $0) }))
+                            }
+                        }
+                        ForEach(groups, id: \.provider.instanceID) { g in
+                            Section {
+                                ForEach(g.models, id: \.slug) { m in row(g.provider, m) }
+                            } header: {
+                                HStack(spacing: 6) {
+                                    AgentLogo(id: g.provider.instanceID, size: 16)
+                                    Text(g.provider.displayName)
+                                    if providerUnusable(g.provider, projectAgents: projectAgents) == .signedOut { Text(verbatim: "· " + String(localized: "Signed out")) }
+                                }
+                                .accessibilityIdentifier("provider-\(g.provider.instanceID)")
+                            }
+                        }
+                        if !usable.isEmpty && groups.isEmpty { Text("No matching models").foregroundStyle(.secondary) }
+                    }
+                    .searchable(text: $query, prompt: Text("Search models or Agents"))
                 }
-                if !usable.isEmpty && groups.isEmpty { Text("No matching models").foregroundStyle(.secondary) }
             }
-            .searchable(text: $query, prompt: Text("Search models or providers"))
-            .navigationTitle("Model")
+            .navigationTitle((continuing ? pendingSwitch : nil).map { String(localized: "Switch to \($0.toName)?") } ?? String(localized: "Model"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.accessibilityIdentifier("model-done") } }
+            .toolbar {
+                if !continuing || pendingSwitch == nil {
+                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.accessibilityIdentifier("model-done") }
+                }
+            }
         }
         .presentationDetents([.medium, .large])
         .alert(pendingSwitch.map { String(localized: "Switch to \($0.toName)?") } ?? "", isPresented: Binding(
-            get: { pendingSwitch != nil },
-            set: { if !$0 { pendingSwitch = nil } }
+            get: { !continuing && pendingSwitch != nil },
+            set: { if !continuing && !$0 { pendingSwitch = nil } }
         ), presenting: pendingSwitch) { sw in
-            Button(String(localized: "Switch to \(sw.toName)")) {
-                pendingSwitch = nil
-                selection = sw.selection
-                if let c = sw.changed { changed(c) }
-                dismiss()
-            }
+            Button(String(localized: "Switch to \(sw.toName)")) { accept(sw) }
             Button("Cancel", role: .cancel) { pendingSwitch = nil }
         } message: { sw in
-            if hasActiveBackgroundTasks {
-                Text("Workspace file changes are kept. On your next message, running background tasks in \(sw.fromName) will stop and earlier conversation will be summarized for \(sw.toName).")
-            } else {
-                Text("Workspace file changes are kept. On your next message, earlier conversation with \(sw.fromName) will be summarized for \(sw.toName) without full raw tool outputs.")
-            }
+            switchMessage(sw)
+        }
+    }
+
+    private func accept(_ sw: PendingProviderSwitch) {
+        pendingSwitch = nil
+        selection = sw.selection
+        if let c = sw.changed { changed(c) }
+        dismiss()
+    }
+
+    @ViewBuilder
+    private func switchMessage(_ sw: PendingProviderSwitch) -> some View {
+        if hasActiveBackgroundTasks {
+            Text("Workspace file changes are kept. On your next message, running background tasks in \(sw.fromName) will stop and earlier conversation will be summarized for \(sw.toName).")
+        } else {
+            Text("Workspace file changes are kept. On your next message, earlier conversation with \(sw.fromName) will be summarized for \(sw.toName) without full raw tool outputs.")
         }
     }
 
     private func row(_ p: Hermesh_Session_V1_ProviderInstance, _ m: Hermesh_Session_V1_ModelCatalogEntry) -> some View {
         Button {
             let r = selectModel(providers, from: selection, instanceID: p.instanceID, slug: m.slug)
-            if let fromID = crossProviderSwitchFrom(projection, current: selection, next: r.selection) {
-                let fromName = providers.first { $0.instanceID == fromID }.map { $0.displayName.isEmpty ? fromID : $0.displayName } ?? fromID
+            if let fromID = continuing ? selection.instanceID : crossProviderSwitchFrom(projection, current: selection, next: r.selection) {
+                let fromName = providers.first { $0.instanceID == fromID }.map { $0.displayName.isEmpty ? fromID : $0.displayName } ?? agentTitle(fromID)
                 let toName = p.displayName.isEmpty ? p.instanceID : p.displayName
                 pendingSwitch = PendingProviderSwitch(fromName: fromName, toName: toName, selection: r.selection, changed: r.changed)
                 return
@@ -2790,6 +2866,7 @@ private struct ModelSheet: View {
                 Spacer()
                 if selection.instanceID == p.instanceID && selection.model == m.slug { Image(systemName: "checkmark").foregroundStyle(.tint) }
             }
+            .contentShape(Rectangle())
         }
         .tint(.primary)
         .accessibilityIdentifier("model-\(m.slug)")

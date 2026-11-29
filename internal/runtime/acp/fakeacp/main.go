@@ -571,6 +571,15 @@ func prompt(sid, text string, images []string) {
 	if _, after, ok := strings.Cut(text, "</context_handoff>\n\n"); ok {
 		text = after
 	}
+	if file := os.Getenv("HERMESH_FAKE_SCRIPTS"); file != "" {
+		b, _ := os.ReadFile(file)
+		var scripts map[string]string
+		if json.Unmarshal(b, &scripts) == nil {
+			if script, ok := scripts[strings.TrimSpace(text)]; ok {
+				text = script
+			}
+		}
+	}
 	if runPromptLines(sid, text, images) {
 		return
 	}

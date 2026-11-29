@@ -1121,24 +1121,24 @@ type session struct {
 	emitMu       sync.RWMutex
 	eventsClosed bool
 
-	mu             sync.Mutex
-	pending        map[int64]func(rpcRes)
-	openPrompts    map[int64]*acpOpenPrompt
-	steerRejected  bool
-	terminals      map[string]*managedTerm
-	agentTerms     map[string]*acpAgentTerm
-	tools          map[string]*acpToolState
-	bgTasks        map[string]*acpBgTask
-	agyMessagesDir string
-	seenTaskMsgs   map[string]bool
-	turnSeq        uint64
-	turnCtx        context.Context
-	inPrompt       bool
-	awaitingMerge  bool
-	mergeTimer     *time.Timer
-	wakeSteps      runtime.TurnStepTracker
-	outOfTurnTimer *time.Timer
-	agyInitialMsgs map[string]bool
+	mu              sync.Mutex
+	pending         map[int64]func(rpcRes)
+	openPrompts     map[int64]*acpOpenPrompt
+	steerRejected   bool
+	terminals       map[string]*managedTerm
+	agentTerms      map[string]*acpAgentTerm
+	tools           map[string]*acpToolState
+	bgTasks         map[string]*acpBgTask
+	agyMessagesDir  string
+	seenTaskMsgs    map[string]bool
+	turnSeq         uint64
+	turnCtx         context.Context
+	inPrompt        bool
+	awaitingMerge   bool
+	mergeTimer      *time.Timer
+	wakeSteps       runtime.TurnStepTracker
+	outOfTurnTimer  *time.Timer
+	agyInitialMsgs  map[string]bool
 	openServerReqs  int
 	turnHadTools    bool
 	turnFlushedMsgs int
@@ -1526,6 +1526,14 @@ func (s *session) applyInitialSelection(ctx context.Context, sel *sessionv1.Mode
 	}
 
 	return s.SetSelection(ctx, sel)
+}
+
+// Buffer only a possible provider notice. Once the response diverges, release
+// the held prefix in the same delta as the first ordinary text.
+func possibleQuotaNotice(text string) bool {
+	text = strings.TrimSpace(text)
+	return strings.HasPrefix(runtime.AntigravityQuotaNotice, text) ||
+		(len(text) < 256 && strings.HasPrefix(text, runtime.AntigravityQuotaNotice))
 }
 
 func (s *session) flushAssistantSegment() {
@@ -2963,14 +2971,28 @@ var agyStreamedQuotaRE = regexp.MustCompile(`(?i)^\s*⚠\s*(?:individual |team |
 func (s *session) onPromptResult(r rpcRes) {
 	if r.err == nil {
 		s.mu.Lock()
-		if !s.turnHadTools && s.turnFlushedMsgs == 0 {
-			if banner := strings.TrimSpace(s.msgBuf.String()); agyStreamedQuotaRE.MatchString(banner) {
-				s.msgBuf.Reset()
-				s.heldBanner = false
-				r.err = runtime.Fail(sessionv1.FailureKind_FAILURE_KIND_QUOTA, banner)
+		banner := strings.TrimSpace(s.msgBuf.String())
+		if s.prov != nil && s.prov.Name() == "antigravity" && strings.HasPrefix(banner, runtime.AntigravityQuotaNotice) {
+			if quota := runtime.AntigravityQuotaFailure(banner); quota != nil {
+				var res struct {
+					StopReason string `json:"stopReason"`
+				}
+				_ = json.Unmarshal(r.result, &res)
+				if res.StopReason == "end_turn" {
+					r.err = &runtime.FailureError{Failure: *quota}
+				}
 			}
+		} else if !s.turnHadTools && s.turnFlushedMsgs == 0 && agyStreamedQuotaRE.MatchString(banner) {
+			r.err = runtime.Fail(sessionv1.FailureKind_FAILURE_KIND_QUOTA, banner)
+		}
+		if r.err != nil {
+			s.msgBuf.Reset()
+			s.heldBanner = false
 		}
 		s.mu.Unlock()
+		if r.err != nil {
+			s.emitPromptUsage(r.result)
+		}
 	}
 	s.flushAssistantSegment()
 	if r.err != nil {
@@ -2992,11 +3014,15 @@ func (s *session) onPromptResult(r rpcRes) {
 		if kind == sessionv1.FailureKind_FAILURE_KIND_UNKNOWN {
 			kind = sessionv1.FailureKind_FAILURE_KIND_PROVIDER_ERROR
 		}
+		failure := &runtime.Failure{Kind: kind, Message: r.err.Error()}
+		if fe != nil {
+			failure.RetryAfter = fe.RetryAfter
+		}
 		s.emit(runtime.Event{
 			Kind:         runtime.EventTurnFailed,
 			ErrorCode:    "acp_error",
 			ErrorMessage: r.err.Error(),
-			Failure:      &runtime.Failure{Kind: kind, Message: r.err.Error()},
+			Failure:      failure,
 		})
 		return
 	}
@@ -3504,7 +3530,9 @@ func (s *session) handleSessionUpdate(params json.RawMessage) {
 			msgID := s.msgItemID
 			s.msgBuf.WriteString(text)
 			trimmed := strings.TrimSpace(s.msgBuf.String())
-			if s.inPrompt && !s.turnHadTools && s.turnFlushedMsgs == 0 && strings.HasPrefix(trimmed, "⚠") && !strings.ContainsAny(trimmed, "\r\n") {
+			initialWarning := !s.turnHadTools && s.turnFlushedMsgs == 0 && strings.HasPrefix(trimmed, "⚠") && !strings.ContainsAny(trimmed, "\r\n")
+			quotaNotice := s.prov != nil && s.prov.Name() == "antigravity" && possibleQuotaNotice(trimmed)
+			if s.inPrompt && (initialWarning || quotaNotice) {
 				s.heldBanner = true
 				s.mu.Unlock()
 				return

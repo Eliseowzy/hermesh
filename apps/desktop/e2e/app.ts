@@ -160,12 +160,12 @@ export async function dragFiles(page: Page, files: { name: string; type: string;
   return { drop: () => fire("drop") };
 }
 
-export async function snap(page: Page, name: string): Promise<void> {
+export async function snap(page: Page, name: string, animations: "allow" | "disabled" = "allow"): Promise<void> {
   const dir = process.env.HERMESH_SCREENS;
   if (!dir) return;
   fs.mkdirSync(dir, { recursive: true });
   await page.waitForTimeout(300);
-  await page.screenshot({ path: path.join(dir, `${name}.png`) });
+  await page.screenshot({ path: path.join(dir, `${name}.png`), animations });
 }
 
 /** A git repository named name, for a project. */

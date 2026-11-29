@@ -967,6 +967,10 @@ func TestAntigravityStreamedQuotaBannerAndAuthInvalidation(t *testing.T) {
 		t.Fatalf("expected FAILURE_KIND_QUOTA, got %+v (evs=%+v)", gotFail, evs)
 	}
 
+	if want := 97*time.Hour + 29*time.Minute + 39*time.Second; gotFail.RetryAfter != want {
+		t.Fatalf("quota reset delay = %v, want %v", gotFail.RetryAfter, want)
+	}
+
 	// User signs into `agy` with a fresh account: next session must use `agy` without waiting for Discover().
 	setFakeFile(t, agyDir, "fakeacp.auth", "")
 	setFakeFile(t, agyDir, "fakeacp.account", "acct-new")

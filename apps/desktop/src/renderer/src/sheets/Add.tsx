@@ -13,10 +13,12 @@ import {
 } from "@hermesh/core";
 import type { ListFoldersResponse, Repo } from "@hermesh/proto/machine";
 import { Mark } from "@hermesh/ui";
+import { encode } from "uqr";
 import { local } from "../api";
 import { Icon } from "../icons";
 import { i18n } from "../../../shared/i18n";
 import { forgetWorktree } from "../session/choices";
+import { needsUpdate } from "../skew";
 import { errorText, useStore } from "../store";
 import { ErrorLine, useAction, useWaitForPairings } from "./common";
 
@@ -154,9 +156,10 @@ function OsIcon({ os }: { os: MachineOs }) {
 }
 
 /**
- * Add Trusted Device: another Mac joins the account and can approve too. Its join
- * request pops up here; the owner compares the code, approves, and types
- * nothing: the new Mac takes the two digits shown here.
+ * Add Trusted Device: an iPhone scans the QR shown here (docs/cold-start-iphone.md), or another
+ * computer joins the account; either can approve too. Its join request pops up here: the
+ * iPhone's with nothing to compare or type, a computer's with its code to compare, the two
+ * digits then typed there.
  */
 export function AddDeviceSheet() {
   const { t } = useTranslation("sheets");
@@ -174,8 +177,12 @@ export function AddDeviceSheet() {
     navigator.clipboard.writeText(addr).catch(() => {});
     st.show(t("copied"));
   };
-  // iPhone, or another computer with the app (docs/cold-start-prd.md §7.3): three steps, the
-  // second for an own server with this account's connection address.
+  // An iPhone scans the QR (docs/cold-start-iphone.md); another computer with the app follows
+  // three steps (docs/cold-start-prd.md §7.3), the second for an own server with this account's
+  // connection address.
+  const [computer, setComputer] = useState(false);
+  // hermeshd from before invites (the app updated, its background service not yet restarted): the steps alone.
+  const [older, setOlder] = useState(false);
   const step = (n: number, text: string) => (
     <div className="frow add-step">
       <span className="add-num" aria-hidden="true">{n}</span>
@@ -183,39 +190,112 @@ export function AddDeviceSheet() {
     </div>
   );
   const own = signedIn && !st.status?.hosted;
+  const close = () => st.set({ sheet: null });
+  if (!signedIn) {
+    return (
+      <>
+        <h3 id="sheet-title">{t("addDevice.title")}</h3>
+        <p className="sub">{t("addDevice.sub")}</p>
+        <div className="fgroup">
+          <div className="frow add-step">
+            <span className="add-who" aria-hidden="true"><Icon name="person" /></span>
+            <div className="ft">
+              {t("addDevice.needsSignIn")}
+              <div className="fdesc">{t("needSignIn.body")}</div>
+            </div>
+          </div>
+        </div>
+        <div className="sheet-foot">
+          <button className="btn" onClick={close}>{t("cancel")}</button>
+          <button className="btn primary" onClick={() => st.set({ sheet: { kind: "signIn", way: "official", then: "addDevice" } })}>{t("needSignIn.signIn")}</button>
+        </div>
+      </>
+    );
+  }
   return (
     <>
       <h3 id="sheet-title">{t("addDevice.title")}</h3>
       <p className="sub">{t("addDevice.sub")}</p>
-      <div className="fgroup">
-        {step(1, t("addDevice.step1"))}
-        {step(2, own ? t("addDevice.step2Own") : t("addDevice.step2"))}
-        {step(3, t("addDevice.step3"))}
-      </div>
-      {own && (
-        <div className="msgbox sel-text" style={{ paddingRight: 80, marginTop: 10 }}>
-          {addr}
-          <button className="btn sm" onClick={copy}>
-            <Icon name="copy" />
-            {t("copy")}
-          </button>
-        </div>
+      {computer ? (
+        <>
+          <div className="fgroup">
+            {step(1, t("addDevice.step1"))}
+            {step(2, own ? t("addDevice.step2Own") : t("addDevice.step2"))}
+            {step(3, t("addDevice.step3"))}
+          </div>
+          {own && (
+            <div className="msgbox sel-text" style={{ paddingRight: 80, marginTop: 10 }}>
+              {addr}
+              <button className="btn sm" onClick={copy}>
+                <Icon name="copy" />
+                {t("copy")}
+              </button>
+            </div>
+          )}
+          <p className="sheet-note">{t("addDevice.note")}</p>
+        </>
+      ) : (
+        <InviteQR other={() => setComputer(true)} older={() => (setComputer(true), setOlder(true))} />
       )}
-      <p className="sheet-note">{t("addDevice.note")}</p>
+      {older && <p className="sheet-note">{t("addDevice.olderBackend")}</p>}
       <div className="sheet-foot">
-        {signedIn ? (
-          <>
-            <span className="left add-wait">{t("addDevice.waiting")}</span>
-            <button className="btn primary" onClick={() => st.set({ sheet: null })}>{t("done")}</button>
-          </>
-        ) : (
-          <>
-            <button className="btn" onClick={() => st.set({ sheet: null })}>{t("cancel")}</button>
-            <button className="btn primary" onClick={() => st.set({ sheet: { kind: "signIn", way: "official" } })}>{t("needSignIn.signIn")}</button>
-          </>
-        )}
+        <span className="left add-wait">{t("addDevice.waiting")}</span>
+        <button className="btn primary" onClick={close}>{t("done")}</button>
       </div>
     </>
+  );
+}
+
+/** How often the shown invite is renewed: its key is good for thirty minutes (internal/owner/invite.go). */
+const inviteRenewMs = 8 * 60 * 1000;
+
+/** The join invite as a QR for the iPhone app to scan, with a new key every few minutes. */
+function InviteQR({ other, older }: { other: () => void; older: () => void }) {
+  const { t } = useTranslation("sheets");
+  const [link, setLink] = useState<string>();
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let live = true;
+    const fetch = () =>
+      local.createJoinInvite({}).then(
+        (r) => live && (setLink(r.link), setError("")),
+        (e) => live && (needsUpdate(e) ? older() : setError(errorText(e))),
+      );
+    void fetch();
+    const timer = setInterval(fetch, inviteRenewMs);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, []);
+  return (
+    <>
+      <div className="add-qr">
+        <div className="qr" role="img" aria-label={t("addDevice.qrLabel")} data-link={link}>
+          {link && <QR text={link} />}
+        </div>
+        <div>
+          <b>{t("addDevice.scan")}</b>
+          {/* A hosted center's link opens its page where the app isn't installed: the camera finds it. */}
+          <span>{t(link?.startsWith("https://") ? "addDevice.scanNoteHosted" : "addDevice.scanNote")}</span>
+          <button className="link" onClick={other}>{t("addDevice.computer")}</button>
+        </div>
+      </div>
+      <ErrorLine text={error} />
+    </>
+  );
+}
+
+/** A QR of text, as an SVG with a quiet zone of two modules. */
+function QR({ text }: { text: string }) {
+  const { data, size } = encode(text, { ecc: "M", border: 0 });
+  let d = "";
+  data.forEach((row, y) => row.forEach((on, x) => on && (d += `M${x} ${y}h1v1h-1z`)));
+  return (
+    <svg viewBox={`-2 -2 ${size + 4} ${size + 4}`} shapeRendering="crispEdges" aria-hidden="true">
+      <rect x={-2} y={-2} width={size + 4} height={size + 4} fill="#fff" />
+      <path d={d} fill="#111" />
+    </svg>
   );
 }
 

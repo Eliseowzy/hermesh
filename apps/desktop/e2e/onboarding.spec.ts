@@ -199,6 +199,14 @@ test("the official service in the browser: the link brings the authorization, th
   const status = await daemon(fresh.socket).getStatus({});
   expect([status.initialized, status.localMachineId]).toEqual([true, before]);
   await snap(page, "first-07-linked");
+  // The iPhone next (docs/cold-start-iphone.md): the QR it scans, over the first run.
+  await page.getByRole("button", { name: "添加 iPhone…" }).click();
+  const add = page.getByRole("dialog", { name: "添加设备" });
+  await expect(add.getByRole("img", { name: "给 iPhone 应用扫描的二维码" })).toHaveAttribute("data-link", /^hermesh:\/\/invite\?/, { timeout: 30_000 });
+  await expect(add).toContainText("用 iPhone 上的 Hermesh 扫描");
+  await snap(page, "first-07b-add-iphone");
+  await add.getByRole("button", { name: "完成" }).click();
+  await expect(add).toBeHidden();
   await finish(app, page);
   await expect(page.locator(".side-foot")).toHaveAttribute("data-signed-in", "true");
   await expect(page.locator(".side-foot")).not.toContainText("未登录");
@@ -343,7 +351,7 @@ test("joining an owner: its connection address, the code compared there, the two
   await app.close();
 });
 
-test("adding a device in settings: its join request opens there, also from its notification", async () => {
+test("adding a device in settings: the iPhone scans the QR, its join request opens there with nothing to compare, also from its notification", async () => {
   const home = daemon(fixture.fresh[6].socket);
   const { ownerId } = await home.setup({ relayUrl: fixture.fresh[6].relayURL, claimCode: fixture.fresh[6].claimCode, rootLabel: "home-mac" });
   const { app, page } = await launch(fixture.fresh[6].socket);
@@ -352,15 +360,26 @@ test("adding a device in settings: its join request opens there, also from its n
   await main.getByRole("button", { name: "添加设备…" }).click();
   const sheet = settings.getByRole("dialog");
   await expect(sheet.getByRole("heading", { name: "添加设备" })).toBeVisible();
+  // An iPhone scans the QR (docs/cold-start-iphone.md): the relay, this owner and a key.
+  const qr = sheet.getByRole("img", { name: "给 iPhone 应用扫描的二维码" });
+  await expect(qr).toHaveAttribute("data-link", /^hermesh:\/\/invite\?/, { timeout: 30_000 });
+  const invite = new URL((await qr.getAttribute("data-link"))!);
+  expect([invite.searchParams.get("relay"), invite.searchParams.get("owner"), invite.searchParams.get("name")]).toEqual([fixture.fresh[6].relayURL, ownerId, "home-mac"]);
+  await snap(settings, "settings-add-device");
+  // Another computer follows the steps, an own server's with its address.
+  await sheet.getByRole("button", { name: "添加另一台电脑…" }).click();
   await expect(sheet).toContainText("在那台设备上安装 Hermesh");
   await expect(sheet).toContainText("点「使用自己的服务器…」，再点「加入它…」，填入这个连接地址：");
-  await snap(settings, "settings-add-device");
+  await snap(settings, "settings-add-computer");
 
-  // Another Mac asks to join: its request takes the sheet.
-  const { verificationCode } = await daemon(fixture.fresh[7].socket).requestJoin({ relayUrl: fixture.fresh[6].relayURL, ownerId, rootLabel: "second-mac", rootPlatform: "macos" });
-  const title = sheet.getByRole("heading", { name: "「second-mac」想成为你的可信设备" });
+  // The iPhone that scanned it asks to join: its request takes the sheet, with no code to compare.
+  const { verificationCode } = await daemon(fixture.fresh[7].socket).requestJoin({ relayUrl: invite.searchParams.get("relay")!, ownerId: invite.searchParams.get("owner")!,
+    rootLabel: "iphone", rootPlatform: "ios", inviteKey: new Uint8Array(Buffer.from(invite.searchParams.get("key")!, "base64url")) });
+  const title = sheet.getByRole("heading", { name: "「iphone」想成为你的可信设备" });
   await expect(title).toBeVisible({ timeout: 30_000 });
-  await expect(sheet).toContainText(verificationCode);
+  await expect(sheet).toContainText("它扫了这里显示的二维码，无需核对");
+  await expect(sheet).not.toContainText(verificationCode);
+  await snap(settings, "settings-add-device-invited");
 
   // Its notification, clicked: it stays in settings; the main window opens nothing.
   type Hook = { hermeshTest: { notifications(): { title: string; click(): void }[] } };
@@ -371,7 +390,19 @@ test("adding a device in settings: its join request opens there, also from its n
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   await sheet.getByRole("button", { name: "加为可信设备" }).click();
-  await expect(settings.getByRole("status").filter({ hasText: sys("在「second-mac」上输入弹出窗口里的两位数字", "在「second-mac」上输入通知里的两位数字") })).toBeVisible({ timeout: 30_000 });
+  await expect(settings.getByRole("status").filter({ hasText: "「iphone」已加入" })).toBeVisible({ timeout: 30_000 });
+  await expect(sheet).toBeHidden();
+
+  // The same QR again, now spent (one device per QR): its request comes from scanning, but its code is compared.
+  await main.getByRole("button", { name: "添加设备…" }).click();
+  await expect(qr).toHaveAttribute("data-link", /^hermesh:\/\/invite\?/, { timeout: 30_000 });
+  const again = await daemon(fixture.fresh[13].socket).requestJoin({ relayUrl: invite.searchParams.get("relay")!, ownerId: invite.searchParams.get("owner")!,
+    rootLabel: "second-iphone", rootPlatform: "ios", inviteKey: new Uint8Array(Buffer.from(invite.searchParams.get("key")!, "base64url")) });
+  await expect(sheet.getByRole("heading", { name: "「second-iphone」想成为你的可信设备" })).toBeVisible({ timeout: 30_000 });
+  await expect(sheet).toContainText("它扫的二维码已过期，请核对它显示的核对码");
+  await expect(sheet).toContainText(again.verificationCode);
+  await snap(settings, "settings-add-device-stale");
+  await sheet.getByRole("button", { name: "拒绝" }).click();
   await expect(sheet).toBeHidden();
   await app.close();
 });

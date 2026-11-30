@@ -72,8 +72,9 @@ Buttons come in four sizes, each by what it does, never sized by hand
 
 ### Public demo
 
-The welcome page offers three choices: “Start Using Hermesh”, “Already using
-it on another device”, and “Try It First”. “Try It First” opens a disposable
+The welcome page (docs/cold-start-iphone.md) leads with “Scan the QR Code on
+Your Computer”, then “Not Installed on a Computer Yet”, “Try It First” and
+“Other Ways…” (an account, one's own server). “Try It First” opens a disposable
 sample workspace at **Her**, without signing in, pairing a computer,
 installing an agent or connecting a model. This path is compiled in Release.
 
@@ -178,9 +179,11 @@ packages/HermeshKit/         Swift package shared with the Mac signer
   alone; others show the shared signing preview (`SigningPreview`, worded for
   an iPhone) first.
 - **Joining.** A new iPhone joins as a trusted device with another one's
-  approval (two digits to confirm), by the official service (signing in
-  through `ASWebAuthenticationSession`, back with `hermesh://`) or by an own
-  server's connection address.
+  approval: by scanning the QR code a computer's Add a Device shows (nothing
+  to compare or type, docs/cold-start-iphone.md), or by the official service
+  (signing in through `ASWebAuthenticationSession`, back with `hermesh://`)
+  or an own server's connection address (a code to compare, two digits to
+  type).
 - **Performance.** Native controls throughout, lazy stacks for long lists
   (not a conversation: opened at its bottom, a lazy stack's guessed row
   heights left a gap under the last message, so it lays out every row),

@@ -34,7 +34,14 @@
     "step3_win": "Come back here and approve it with Windows Hello",
     "step3_linux": "Come back here and approve it with your system password",
     "note": "It reaches this Mac from anywhere, and cloud assistants and other computers too.",
-    "waiting": "Waiting for it to connect…"
+    "waiting": "Waiting for it to connect…",
+    "needsSignIn": "Adding a device needs an account",
+    "scan": "Scan with Hermesh on your iPhone",
+    "scanNote": "Not installed yet? Open hermesh.io/download on the iPhone.",
+    "computer": "Add another computer…",
+    "qrLabel": "QR code for the iPhone app",
+    "scanNoteHosted": "Not installed yet? Scan this code with the iPhone’s Camera to see how to get it.",
+    "olderBackend": "Hermesh’s background service here is from before QR codes. Quit Hermesh and open it again, and an iPhone can scan in."
   },
   "addProject": {
     "added": "Added project “{{name}}”",
@@ -115,7 +122,10 @@
     "signerConfirmed_win": "Approve with Windows Hello.",
     "signerConfirmed_linux": "Approve with your password.",
     "later": "Not Now",
-    "addTrusted": "Add as Trusted Device"
+    "addTrusted": "Add as Trusted Device",
+    "invited": "{{who}} · It scanned the QR code shown here, so there is nothing to compare",
+    "approvedInvited": "“{{name}}” joined",
+    "invitedStale": "{{who}} · The QR code it scanned has expired. Compare its code:"
   },
   "requests": {
     "label": "Waiting for you",

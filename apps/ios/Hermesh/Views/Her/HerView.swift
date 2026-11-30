@@ -173,6 +173,7 @@ private struct HerPage: View {
             if team { showTeam(false) } else { model.path.append(.herSettings) }
         } label: {
             HerAvatar(size: size, busy: chat.live.map(herBusy) ?? false, greet: true)
+                .background { HerArrival() }
                 .overlay(alignment: .topTrailing) {
                     if waits {
                         Circle().fill(.orange).frame(width: size * 0.17, height: size * 0.17)
@@ -634,6 +635,7 @@ struct HerConversationPage: View {
                     }
                 } label: {
                     HerAvatar(size: 72, busy: chat.live.map(herBusy) ?? false, greet: true)
+                        .background { HerArrival() }
                         .overlay(alignment: .topTrailing) {
                             if waits {
                                 Circle().fill(.orange).frame(width: 72 * 0.17, height: 72 * 0.17)
@@ -902,6 +904,40 @@ private struct HerAISharingAlert: ViewModifier {
                 Text("Provider: \(provider)\nModel: \(model)\n\nData: messages, chat history, images, attachment contents, memory, and tool results, which may include data from connected services.\n\nPurpose: generate replies and perform Her’s tasks, including scheduled tasks on your computer.\n\nNote: Her sends data through your computer to the AI model service configured there, including any custom provider or gateway.")
             } else {
                 Text("Data: messages, chat history, images, attachment contents, memory, and tool results, which may include data from connected services.\n\nPurpose: generate replies and perform Her’s tasks, including scheduled tasks on your computer.\n\nNote: Her sends data through your computer to the AI model service configured there, including any custom provider or gateway.")
+            }
+        }
+    }
+}
+
+
+/// Her met for the first time, right after the first run (docs/cold-start-iphone.md): two thin
+/// rings and a soft pink and blue light behind her, once, gone in about three seconds.
+private struct HerArrival: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var still
+    @State private var glow = false
+
+    var body: some View {
+        if model.arrived {
+            ZStack {
+                ForEach(0 ..< 2, id: \.self) { i in
+                    Circle()
+                        .fill(RadialGradient(colors: [(i == 0 ? Color(red: 0.7, green: 0.74, blue: 0.95) : Color(red: 1, green: 0.64, blue: 0.75)).opacity(0.55), .clear],
+                                             center: .center, startRadius: 0, endRadius: 90))
+                        .frame(width: 180, height: 180)
+                        .offset(x: i == 0 ? -26 : 26, y: 6)
+                }
+                .opacity(glow && !still ? 1 : 0)
+                Ripple(color: Color(red: 0.8, green: 0.83, blue: 0.98), delay: 0.4)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .task {
+                withAnimation(.easeOut(duration: 1.2)) { glow = true }
+                try? await Task.sleep(for: .seconds(1.8))
+                withAnimation(.easeOut(duration: 1.2)) { glow = false }
+                try? await Task.sleep(for: .seconds(1.2))
+                model.arrived = false
             }
         }
     }

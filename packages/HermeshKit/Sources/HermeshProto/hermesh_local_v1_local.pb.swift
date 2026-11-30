@@ -729,6 +729,11 @@ public nonisolated struct Hermesh_Local_V1_RequestJoinRequest: Sendable {
   /// As SetupRequest.account.
   public var account: String = String()
 
+  /// The key of a join invite this device scanned (CreateJoinInvite): the
+  /// owner_id came from the owner's own screen, so ConfirmJoin asks for no
+  /// digits, and the request carries the proof that it is the scanner's.
+  public var inviteKey: Data = Data()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1216,6 +1221,10 @@ public nonisolated struct Hermesh_Local_V1_SigningRequest: Sendable {
   /// to complete.
   public var cancel: Bool = false
 
+  /// A root cert adding a device that scanned this device's join invite:
+  /// it types no digits, so none are shown after signing.
+  public var invited: Bool = false
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1335,6 +1344,46 @@ public nonisolated struct Hermesh_Local_V1_PairingDetails: Sendable {
   /// their account (a pairing link, an MCP consent, a code typed here): its
   /// requester shows no verification code to compare.
   public var confirmed: Bool = false
+
+  /// A device that scanned a join invite: it types no digits once approved.
+  /// When the invite is one this device shows and still good (its request
+  /// proves it), confirmed too; when it expired or was spent, its
+  /// verification code is compared as any other's.
+  public var invited: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _expiresAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+}
+
+public nonisolated struct Hermesh_Local_V1_CreateJoinInviteRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Hermesh_Local_V1_CreateJoinInviteResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// hermesh://invite?…: what the QR holds.
+  public var link: String = String()
+
+  public var expiresAt: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_expiresAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_expiresAt = newValue}
+  }
+  /// Returns true if `expiresAt` has been explicitly set.
+  public var hasExpiresAt: Bool {self._expiresAt != nil}
+  /// Clears the value of `expiresAt`. Subsequent reads from it will return its default value.
+  public mutating func clearExpiresAt() {self._expiresAt = nil}
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -4520,7 +4569,7 @@ nonisolated extension Hermesh_Local_V1_SetupResponse: SwiftProtobuf.Message, Swi
 
 nonisolated extension Hermesh_Local_V1_RequestJoinRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".RequestJoinRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}relay_url\0\u{3}owner_id\0\u{3}root_public_key\0\u{3}root_label\0\u{3}root_platform\0\u{3}local_machine_name\0\u{3}machine_only\0\u{3}owner_typed\0\u{1}account\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}relay_url\0\u{3}owner_id\0\u{3}root_public_key\0\u{3}root_label\0\u{3}root_platform\0\u{3}local_machine_name\0\u{3}machine_only\0\u{3}owner_typed\0\u{1}account\0\u{3}invite_key\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -4537,6 +4586,7 @@ nonisolated extension Hermesh_Local_V1_RequestJoinRequest: SwiftProtobuf.Message
       case 7: try { try decoder.decodeSingularBoolField(value: &self.machineOnly) }()
       case 8: try { try decoder.decodeSingularBoolField(value: &self.ownerTyped) }()
       case 9: try { try decoder.decodeSingularStringField(value: &self.account) }()
+      case 10: try { try decoder.decodeSingularBytesField(value: &self.inviteKey) }()
       default: break
       }
     }
@@ -4570,6 +4620,9 @@ nonisolated extension Hermesh_Local_V1_RequestJoinRequest: SwiftProtobuf.Message
     if !self.account.isEmpty {
       try visitor.visitSingularStringField(value: self.account, fieldNumber: 9)
     }
+    if !self.inviteKey.isEmpty {
+      try visitor.visitSingularBytesField(value: self.inviteKey, fieldNumber: 10)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -4583,6 +4636,7 @@ nonisolated extension Hermesh_Local_V1_RequestJoinRequest: SwiftProtobuf.Message
     if lhs.machineOnly != rhs.machineOnly {return false}
     if lhs.ownerTyped != rhs.ownerTyped {return false}
     if lhs.account != rhs.account {return false}
+    if lhs.inviteKey != rhs.inviteKey {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -5456,7 +5510,7 @@ nonisolated extension Hermesh_Local_V1_SignerState: SwiftProtobuf.Message, Swift
 
 nonisolated extension Hermesh_Local_V1_SigningRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".SigningRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{1}type\0\u{1}body\0\u{1}message\0\u{3}batch_id\0\u{3}create_root_key\0\u{1}caller\0\u{3}show_match\0\u{1}confirmed\0\u{3}root_key_id\0\u{3}delete_root_key\0\u{1}show\0\u{1}cancel\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{1}type\0\u{1}body\0\u{1}message\0\u{3}batch_id\0\u{3}create_root_key\0\u{1}caller\0\u{3}show_match\0\u{1}confirmed\0\u{3}root_key_id\0\u{3}delete_root_key\0\u{1}show\0\u{1}cancel\0\u{1}invited\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -5477,6 +5531,7 @@ nonisolated extension Hermesh_Local_V1_SigningRequest: SwiftProtobuf.Message, Sw
       case 11: try { try decoder.decodeSingularBoolField(value: &self.deleteRootKey) }()
       case 12: try { try decoder.decodeSingularBoolField(value: &self.show) }()
       case 13: try { try decoder.decodeSingularBoolField(value: &self.cancel) }()
+      case 14: try { try decoder.decodeSingularBoolField(value: &self.invited) }()
       default: break
       }
     }
@@ -5526,6 +5581,9 @@ nonisolated extension Hermesh_Local_V1_SigningRequest: SwiftProtobuf.Message, Sw
     if self.cancel != false {
       try visitor.visitSingularBoolField(value: self.cancel, fieldNumber: 13)
     }
+    if self.invited != false {
+      try visitor.visitSingularBoolField(value: self.invited, fieldNumber: 14)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -5543,6 +5601,7 @@ nonisolated extension Hermesh_Local_V1_SigningRequest: SwiftProtobuf.Message, Sw
     if lhs.deleteRootKey != rhs.deleteRootKey {return false}
     if lhs.show != rhs.show {return false}
     if lhs.cancel != rhs.cancel {return false}
+    if lhs.invited != rhs.invited {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -5714,7 +5773,7 @@ nonisolated extension Hermesh_Local_V1_SetLocalMachineResponse: SwiftProtobuf.Me
 
 nonisolated extension Hermesh_Local_V1_PairingDetails: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".PairingDetails"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}kind\0\u{1}label\0\u{1}hostname\0\u{1}platform\0\u{1}fingerprint\0\u{3}expires_at\0\u{3}subject_id\0\u{3}verification_code\0\u{1}code\0\u{1}custodian\0\u{1}confirmed\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}kind\0\u{1}label\0\u{1}hostname\0\u{1}platform\0\u{1}fingerprint\0\u{3}expires_at\0\u{3}subject_id\0\u{3}verification_code\0\u{1}code\0\u{1}custodian\0\u{1}confirmed\0\u{1}invited\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -5733,6 +5792,7 @@ nonisolated extension Hermesh_Local_V1_PairingDetails: SwiftProtobuf.Message, Sw
       case 9: try { try decoder.decodeSingularStringField(value: &self.code) }()
       case 10: try { try decoder.decodeSingularStringField(value: &self.custodian) }()
       case 11: try { try decoder.decodeSingularBoolField(value: &self.confirmed) }()
+      case 12: try { try decoder.decodeSingularBoolField(value: &self.invited) }()
       default: break
       }
     }
@@ -5776,6 +5836,9 @@ nonisolated extension Hermesh_Local_V1_PairingDetails: SwiftProtobuf.Message, Sw
     if self.confirmed != false {
       try visitor.visitSingularBoolField(value: self.confirmed, fieldNumber: 11)
     }
+    if self.invited != false {
+      try visitor.visitSingularBoolField(value: self.invited, fieldNumber: 12)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -5791,6 +5854,65 @@ nonisolated extension Hermesh_Local_V1_PairingDetails: SwiftProtobuf.Message, Sw
     if lhs.code != rhs.code {return false}
     if lhs.custodian != rhs.custodian {return false}
     if lhs.confirmed != rhs.confirmed {return false}
+    if lhs.invited != rhs.invited {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Local_V1_CreateJoinInviteRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".CreateJoinInviteRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Local_V1_CreateJoinInviteRequest, rhs: Hermesh_Local_V1_CreateJoinInviteRequest) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Local_V1_CreateJoinInviteResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".CreateJoinInviteResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}link\0\u{3}expires_at\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.link) }()
+      case 2: try { try decoder.decodeSingularMessageField(value: &self._expiresAt) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.link.isEmpty {
+      try visitor.visitSingularStringField(value: self.link, fieldNumber: 1)
+    }
+    try { if let v = self._expiresAt {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Local_V1_CreateJoinInviteResponse, rhs: Hermesh_Local_V1_CreateJoinInviteResponse) -> Bool {
+    if lhs.link != rhs.link {return false}
+    if lhs._expiresAt != rhs._expiresAt {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

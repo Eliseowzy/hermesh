@@ -1,0 +1,723 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>iPhone 冷启动 · 扫码加入原型</title>
+<style>
+:root{
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",system-ui,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Monaco,monospace;
+  --ease:cubic-bezier(.22,1,.36,1);
+  --aurora-0:#22e1c9;--aurora-1:#3e7bff;--aurora-2:#7b61ff;
+  --e:cubic-bezier(.2,.8,.2,1);
+}
+@property --c{syntax:'<color>';inherits:true;initial-value:#2f6bf0}
+[data-theme=light]{
+  --page:#e8eaf0;--page-fg:#1b1c22;--page-fg2:#606370;--page-bd:rgba(0,0,0,.085);--page-card:#fff;--page-fill:rgba(20,24,40,.065);
+  --bg:#f2f2f7;--card:#fff;--l1:rgba(0,0,0,.88);--l2:rgba(60,60,67,.62);--l3:rgba(60,60,67,.32);
+  --sep:rgba(60,60,67,.14);--fill:rgba(118,118,128,.12);--fill3:rgba(118,118,128,.2);
+  --accent:#3d5bff;--accent-bg:rgba(61,91,255,.12);--green:#30b057;--orange:#e08a00;
+  --glass:rgba(255,255,255,.78);--glass-sh:0 0 0 .5px rgba(0,0,0,.08),0 8px 24px rgba(20,24,40,.10);
+  --aura:.2;
+}
+[data-theme=dark]{
+  --page:#0b0c10;--page-fg:#ededf2;--page-fg2:#9497a6;--page-bd:rgba(255,255,255,.085);--page-card:#15161c;--page-fill:rgba(255,255,255,.08);
+  --bg:#000;--card:#1c1c1e;--l1:rgba(255,255,255,.92);--l2:rgba(235,235,245,.6);--l3:rgba(235,235,245,.3);
+  --sep:rgba(255,255,255,.1);--fill:rgba(118,118,128,.24);--fill3:rgba(118,118,128,.36);
+  --accent:#4a66ff;--accent-bg:rgba(74,102,255,.2);--green:#30d158;--orange:#ff9f0a;
+  --glass:rgba(44,44,48,.78);--glass-sh:0 0 0 .5px rgba(255,255,255,.14),0 10px 28px rgba(0,0,0,.5);
+  --aura:.3;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0}
+body{background:var(--page);color:var(--page-fg);font:14px/1.5 var(--font);-webkit-font-smoothing:antialiased;padding-bottom:60px}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+svg{display:block;flex:none}
+p,h1,h2,h3,ul{margin:0;padding:0}
+
+/* ---------- The page around the devices ---------- */
+.top{max-width:1180px;margin:0 auto;padding:20px 24px 0;display:flex;gap:14px 24px;align-items:flex-end;flex-wrap:wrap}
+.top h1{font-size:19px;font-weight:650}
+.top p{color:var(--page-fg2);font-size:13px;margin-top:3px;max-width:640px}
+.ctl{margin-left:auto;display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap}
+.ctl label{font-size:12px;color:var(--page-fg2);display:flex;gap:7px;align-items:center}
+.seg{display:inline-flex;background:var(--page-fill);border-radius:999px;padding:2px;gap:1px}
+.seg button{height:25px;padding:0 11px;border-radius:999px;font-size:12.5px;color:var(--page-fg2)}
+.seg button.on{background:var(--page-card);color:var(--page-fg);box-shadow:0 1px 2px rgba(0,0,0,.14)}
+.steps{max-width:1180px;margin:14px auto 0;padding:0 24px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.steps button{height:28px;padding:0 12px 0 6px;border-radius:999px;font-size:12.5px;color:var(--page-fg2);display:inline-flex;gap:7px;align-items:center;background:var(--page-fill)}
+.steps button i{width:18px;height:18px;border-radius:50%;background:var(--page-bd);font-style:normal;font-size:11px;display:flex;align-items:center;justify-content:center}
+.steps button.on{background:var(--accent-bg);color:var(--page-fg)}
+.steps button.on i{background:var(--accent);color:#fff}
+.steps .gap{width:1px;height:16px;background:var(--page-bd);margin:0 4px}
+.steps small{font-size:11.5px;color:var(--page-fg2);margin-right:2px}
+.stage{max-width:1180px;margin:0 auto;padding:22px 24px 0;display:flex;gap:36px;align-items:flex-start;justify-content:center;flex-wrap:wrap}
+.side{flex:1 1 440px;max-width:560px;min-width:320px;display:flex;flex-direction:column;gap:18px}
+.cap{font-size:12px;color:var(--page-fg2);margin-bottom:8px;display:flex;gap:8px;align-items:center}
+.cap b{color:var(--page-fg);font-weight:650}
+.notes{background:var(--page-card);border:1px solid var(--page-bd);border-radius:14px;padding:14px 16px 16px}
+.notes h3{font-size:14px;font-weight:650;margin-bottom:8px}
+.notes dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:13px}
+.notes dt{color:var(--page-fg2);white-space:nowrap}
+.notes dd{margin:0}
+.tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.tag{font-size:11.5px;padding:2px 9px;border-radius:999px;background:var(--page-fill);color:var(--page-fg2)}
+.tag.t-ios{background:rgba(48,176,87,.14);color:var(--green)}
+.tag.t-mac{background:var(--accent-bg);color:var(--accent)}
+.tag.t-proto{background:rgba(224,138,0,.15);color:var(--orange)}
+.tag.t-keep{background:var(--page-fill)}
+.docs{max-width:1180px;margin:30px auto 0;padding:0 24px}
+.docs h2{font-size:15px;font-weight:650;margin:22px 0 8px}
+.docs table{border-collapse:collapse;width:100%;font-size:13px;background:var(--page-card);border:1px solid var(--page-bd);border-radius:12px;overflow:hidden}
+.docs th,.docs td{text-align:left;padding:8px 12px;border-top:1px solid var(--page-bd);vertical-align:top}
+.docs tr:first-child th{border-top:0;color:var(--page-fg2);font-weight:500;font-size:12px}
+.docs td:first-child{white-space:nowrap;font-weight:600}
+.docs code{font:12px var(--mono);background:var(--page-fill);padding:1px 5px;border-radius:5px}
+
+/* ---------- iPhone ---------- */
+.phone{width:402px;height:852px;border-radius:56px;background:var(--bg);position:relative;overflow:hidden;overflow:clip;flex:none;
+  box-shadow:0 0 0 10px #1b1b1e,0 0 0 11.5px #38383f,0 26px 68px rgba(0,0,0,.4);color:var(--l1);font:17px/1.3 var(--font);user-select:none;
+  --cta:var(--accent);--cta-fg:#fff;--cta-sh:inset 0 .5px 0 rgba(255,255,255,.35),0 6px 18px color-mix(in srgb,var(--accent) 30%,transparent);--solid:var(--accent);
+  --a0:var(--aurora-0);--a1:var(--aurora-1);--a2:var(--aurora-2);transition:background-color .9s var(--e)}
+/* 墨黑 (docs/cold-start-prd.md §4.1), for the first run only: near black, hairlines, a white button, colour only where something moves. */
+.phone.ink{--bg:#09090b;--card:#131316;--l1:rgba(255,255,255,.9);--l2:rgba(255,255,255,.55);--l3:rgba(255,255,255,.32);
+  --sep:rgba(255,255,255,.09);--fill:rgba(255,255,255,.085);--fill3:rgba(255,255,255,.14);
+  --accent:#9db0ff;--accent-bg:rgba(91,121,255,.16);--solid:#3d5bff;--green:#3fcf86;
+  --glass:rgba(255,255,255,.07);--glass-sh:0 0 0 .5px rgba(255,255,255,.12);
+  --cta:#fff;--cta-fg:#0a0a0b;--cta-sh:0 8px 28px rgba(47,107,240,.22);
+  --a0:#0891b2;--a1:#2f6bf0;--a2:#6d3cf0;--aura:.5}
+.phone.ink :is(.gcard,.vcode,.digits i,.line p,.sheet){box-shadow:0 0 0 .5px var(--sep)}
+.phone.ink .line.me p{background:color-mix(in srgb,var(--a1) 18%,var(--bg));box-shadow:0 0 0 .5px color-mix(in srgb,var(--a1) 45%,transparent)}
+.phone.ink .sheet{background:#0e0e11}
+.phone.ink .prog i{background:linear-gradient(90deg,var(--a0),var(--a1),var(--a2))}
+#ph{position:absolute;inset:0;z-index:1}
+#fx{position:absolute;inset:0;z-index:70;pointer-events:none}
+/* The light behind the first run: two soft lights that move with each step and never loop on their own beyond a slow drift. */
+.aura{position:absolute;inset:0;z-index:0;pointer-events:none;opacity:var(--aura);transition:opacity 1.2s}
+.aura>div{position:absolute;inset:0;animation:drift 12s ease-in-out infinite alternate}
+@keyframes drift{from{transform:translate(-10px,6px)}to{transform:translate(10px,-6px)}}
+.aura i{position:absolute;left:50%;top:50%;width:440px;height:440px;margin:-220px;border-radius:50%;background:radial-gradient(closest-side,var(--c) 0,color-mix(in srgb,var(--c) 45%,transparent) 45%,transparent 100%);
+  opacity:0;transition:transform 1.5s var(--e),opacity 1.2s,--c 1.2s}
+.aura i:nth-child(1){--c:var(--a0)}.aura i:nth-child(2){--c:var(--a2)}
+[data-aura=launch] .aura i:nth-child(1){opacity:.9;transform:translate(-36px,-34px) scale(.5)}
+[data-aura=launch] .aura i:nth-child(2){opacity:.9;transform:translate(36px,-14px) scale(.5)}
+[data-aura=welcome] .aura i:nth-child(1){opacity:1;transform:translate(-120px,-340px)}
+[data-aura=welcome] .aura i:nth-child(2){opacity:1;transform:translate(140px,-270px)}
+[data-aura=top] .aura i:nth-child(1){opacity:.7;transform:translate(-150px,-360px) scale(.9)}
+[data-aura=top] .aura i:nth-child(2){opacity:.5;transform:translate(160px,-330px) scale(.9)}
+[data-aura=join] .aura i:nth-child(1){opacity:.7;transform:translate(-150px,300px)}
+[data-aura=join] .aura i:nth-child(2){opacity:.6;transform:translate(150px,340px)}
+[data-aura=wait] .aura i:nth-child(1){opacity:.75;transform:translate(-70px,-150px) scale(.8)}
+[data-aura=wait] .aura i:nth-child(2){opacity:.75;transform:translate(80px,-120px) scale(.8)}
+[data-aura=wait] .aura{animation:breathe 4.4s ease-in-out infinite}
+@keyframes breathe{50%{opacity:calc(var(--aura) * .55)}}
+[data-aura=joined] .aura i:nth-child(1){opacity:1;transform:translate(-80px,-40px) scale(1.25);--c:var(--a1)}
+[data-aura=joined] .aura i:nth-child(2){opacity:1;transform:translate(90px,-10px) scale(1.25)}
+[data-aura=notify] .aura i:nth-child(1){opacity:.35;transform:translate(-150px,-360px) scale(.9)}
+[data-aura=notify] .aura i:nth-child(2){opacity:.3;transform:translate(160px,-330px) scale(.9)}
+[data-aura=her] .aura i:nth-child(1){opacity:1;transform:translate(-60px,-330px) scale(.75);--c:#b3bcf2}
+[data-aura=her] .aura i:nth-child(2){opacity:.9;transform:translate(70px,-310px) scale(.75);--c:#ffa3be}
+.grain{position:absolute;inset:0;z-index:0;pointer-events:none;opacity:0;transition:opacity .9s;mix-blend-mode:soft-light;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .9 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>")}
+.phone.ink .grain{opacity:.22}
+.island{position:absolute;top:11px;left:50%;transform:translateX(-50%);width:122px;height:35px;border-radius:20px;background:#000;z-index:60}
+.sb{position:absolute;top:0;left:0;right:0;height:52px;display:flex;align-items:center;justify-content:space-between;padding:6px 34px 0 46px;font-weight:600;font-size:16px;z-index:59;pointer-events:none}
+.sb .r{display:flex;gap:6px;align-items:center}
+.homebar{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);width:138px;height:5px;border-radius:3px;background:var(--l1);opacity:.9;z-index:59;pointer-events:none}
+.screen{position:absolute;inset:0;display:flex;flex-direction:column;padding-top:54px;padding-bottom:26px}
+@keyframes rise2{from{opacity:0;transform:translateY(14px);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
+.screen:not(.still) :is(.wm,.title,.lede,.body,.chat,.foot,.lastrow,.center,.dock,.big),.screen:not(.still)>.gcard{animation:rise2 .7s var(--e) both;animation-delay:calc(var(--d,0s) + var(--n,0) * 80ms)}
+.screen .center .title{animation:none}
+.title{--n:1}.lede{--n:2}.body,.chat{--n:3}.foot,.dock{--n:4}.screen>.gcard{--n:5}.lastrow{--n:6}
+/* Opening the app: the mark draws itself in the middle, settles into the wordmark's place, then the page comes in. */
+.screen.launch{--d:1.75s}
+.screen.launch .wm{animation:none}
+.screen.launch .wm .mark{animation:land .8s cubic-bezier(.6,0,.2,1) 1.05s both}
+@keyframes land{from{transform:translate(168px,318px) scale(2.77)}to{transform:none}}
+.screen.launch .wm .beam{stroke-dasharray:100 100;animation:draw .7s cubic-bezier(.6,0,.2,1) both;animation-delay:calc(.15s + var(--i) * .16s)}
+@keyframes draw{0%{stroke-dashoffset:100;opacity:0}12%{opacity:.92}100%{stroke-dashoffset:0;opacity:.92}}
+.screen.launch .wm .wt{animation:fade .5s 1.5s both}
+.gbar{height:52px;display:flex;align-items:center;gap:14px;padding:0 16px;flex:none}
+.gbar .sp{flex:1}
+.circ{width:44px;height:44px;border-radius:50%;background:var(--glass);box-shadow:var(--glass-sh);display:flex;align-items:center;justify-content:center;backdrop-filter:blur(20px);flex:none}
+.circ svg{width:20px;height:20px}
+.prog{flex:1;height:5px;border-radius:3px;background:var(--fill3);overflow:hidden}
+.prog i{display:block;height:100%;width:25%;border-radius:3px;background:var(--solid)}
+.scroll{flex:1;min-height:0;overflow:auto;scrollbar-width:none}
+.scroll::-webkit-scrollbar{display:none}
+.title{font-size:34px;line-height:41px;font-weight:700;letter-spacing:.01em;padding:14px 20px 0}
+.lede{color:var(--l2);padding:10px 20px 0;line-height:1.4}
+.body{display:flex;flex-direction:column;gap:13px;padding-top:22px}
+.foot{flex:none;display:flex;flex-direction:column;gap:4px;padding:12px 16px 8px}
+.gcard{background:var(--card);border-radius:26px;margin:0 16px;overflow:hidden}
+.grow{display:flex;align-items:center;gap:12px;padding:0 16px;min-height:60px;width:100%;text-align:left;position:relative}
+.grow + .grow::before{content:"";position:absolute;top:0;left:60px;right:0;height:.5px;background:var(--sep)}
+.grow .t{flex:1;min-width:0;padding:10px 0}
+.grow b{display:block;font-weight:600}
+.grow .t>span{display:block;font-size:15px;color:var(--l2);margin-top:2px}
+.grow .chev{width:14px;height:14px;color:var(--l3)}
+.tile{width:32px;height:32px;border-radius:9px;background:var(--fill);color:var(--l2);display:flex;align-items:center;justify-content:center;flex:none}
+.tile svg{width:17px;height:17px}
+.tile.ac{background:var(--accent-bg);color:var(--accent)}
+.tile.big{width:64px;height:64px;border-radius:18px}.tile.big svg{width:32px;height:32px}
+.ctr{display:flex;flex-direction:column;align-items:center;text-align:center;transition:padding .3s var(--ease)}
+.num{width:24px;height:24px;border-radius:50%;background:var(--accent-bg);color:var(--accent);font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none;align-self:flex-start;margin-top:12px}
+.gbtn{height:50px;border-radius:25px;background:var(--cta);color:var(--cta-fg);font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px;width:100%;
+  box-shadow:var(--cta-sh);transition:transform .15s}
+.gbtn:active{transform:scale(.98)}
+.gbtn svg{width:21px;height:21px}
+.gbtn.glass{background:var(--glass);color:var(--l1);box-shadow:var(--glass-sh)}
+.glink{color:var(--accent);padding:12px 0;width:100%;display:flex;align-items:center;justify-content:center;gap:8px}
+.wait{display:flex;gap:8px;align-items:center;justify-content:center;color:var(--l2);padding:12px 0}
+.mark{width:18px;height:18px}
+.mark.spin .beam{animation:beam 1.5s ease-in-out infinite;animation-delay:calc(var(--i) * .22s)}
+@keyframes beam{0%,100%{opacity:.25}40%{opacity:1}}
+.mono{font-family:var(--mono)}
+.small{font-size:13px;color:var(--l2)}
+
+/* Welcome */
+.wm{display:flex;align-items:center;gap:8px;padding:18px 20px 0;font-size:22px;font-weight:650;letter-spacing:-.01em}
+.wm .mark{width:26px;height:26px}
+.chat{display:flex;flex-direction:column;gap:12px;padding:24px 16px 0;flex:1;min-height:0}
+.line{display:flex;align-items:flex-end;gap:8px;opacity:0;transform:translateY(12px) scale(.96);transition:opacity .45s var(--ease),transform .45s var(--ease)}
+.line.on{opacity:1;transform:none}
+.line.me{flex-direction:row-reverse}
+.line .cat{width:34px;height:34px}
+.line .me-av{width:32px;height:32px;border-radius:50%;background:var(--fill);color:var(--l2);display:flex;align-items:center;justify-content:center}
+.line .me-av svg{width:17px;height:17px}
+.line .col{display:flex;flex-direction:column;gap:4px;max-width:268px}
+.line.me .col{align-items:flex-end}
+.line small{font-size:12px;color:var(--l2);padding:0 6px}
+.line p{font-size:15px;line-height:1.35;padding:8px 13px;background:var(--card);border-radius:18px 18px 18px 6px}
+.line.me p{background:var(--accent-bg);border-radius:18px 18px 6px 18px}
+.under{font-size:13px;color:var(--l2);text-align:center;padding:9px 12px 12px}
+.lastrow{display:flex;justify-content:space-between;padding:10px 20px 0;font-size:15px;color:var(--accent)}
+.lastrow .pp{font-size:13px}
+
+/* Sheets over a page */
+.dim{position:absolute;inset:0;background:rgba(0,0,0,.32);z-index:30;animation:fade .25s both}
+@keyframes fade{from{opacity:0}}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--bg);border-radius:38px 38px 0 0;z-index:31;display:flex;flex-direction:column;animation:up .42s var(--ease) both;overflow:hidden}
+@keyframes up{from{transform:translateY(100%)}}
+.sheet.full{top:62px}
+.grab{width:36px;height:5px;border-radius:3px;background:var(--l3);margin:6px auto 0;flex:none}
+.nav{height:54px;display:flex;align-items:center;justify-content:center;font-weight:600;position:relative;flex:none}
+.nav .x{position:absolute;right:16px;top:8px;width:38px;height:38px}
+.nav .x svg{width:15px;height:15px}
+.cam{flex:1;position:relative;overflow:hidden;text-align:left;background:radial-gradient(120% 90% at 30% 20%,#3a3a44 0,#17171b 55%,#0a0a0c 100%)}
+.cam .desk{position:absolute;left:50%;top:46%;width:330px;transform:translate(-50%,-50%) perspective(900px) rotateX(9deg) rotateZ(-2.5deg);border-radius:10px;background:#09090b;box-shadow:0 0 0 6px #26262b,0 30px 60px rgba(0,0,0,.6);padding:14px 14px 16px;color:rgba(255,255,255,.9);font-size:9px;line-height:1.4}
+.cam .desk b{font-size:10px;display:block}.cam .desk em{font-style:normal;color:rgba(255,255,255,.5);display:block;margin-top:1px}
+.cam .desk .q{display:flex;gap:11px;align-items:center;margin-top:10px}
+.cam .desk .q svg{width:112px;height:112px;background:#fff;border-radius:7px;padding:7px}
+.cam .desk .qw{position:relative;flex:none}
+.cam .desk .q span{color:rgba(255,255,255,.55);line-height:1.5}
+.find{position:absolute;inset:-14px;pointer-events:none}
+.find i{position:absolute;width:26px;height:26px;border:3.5px solid #ffd60a;border-radius:9px;transition:all .35s var(--ease)}
+.find i:nth-child(1){left:0;top:0;border-right:0;border-bottom:0;border-radius:9px 0 0 0}
+.find i:nth-child(2){right:0;top:0;border-left:0;border-bottom:0;border-radius:0 9px 0 0}
+.find i:nth-child(3){left:0;bottom:0;border-right:0;border-top:0;border-radius:0 0 0 9px}
+.find i:nth-child(4){right:0;bottom:0;border-left:0;border-top:0;border-radius:0 0 9px 0}
+.find.got i{border-color:#30d158;width:34px;height:34px}
+.hint{position:absolute;left:50%;bottom:54px;transform:translateX(-50%);white-space:nowrap;font-size:16px;padding:10px 16px;border-radius:22px;background:rgba(60,60,66,.72);color:#fff;backdrop-filter:blur(20px);box-shadow:0 0 0 .5px rgba(255,255,255,.18)}
+
+/* Face ID, joined */
+.faceid{position:absolute;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.18);animation:fade .2s both}
+.faceid div{width:150px;height:150px;border-radius:30px;background:rgba(40,40,44,.82);backdrop-filter:blur(24px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#fff;font-size:15px}
+.faceid svg{width:56px;height:56px}
+.center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center}
+.center .ok{width:64px;height:64px;border-radius:50%;background:var(--green);color:#fff;display:flex;align-items:center;justify-content:center;animation:pop .5s cubic-bezier(.3,1.6,.5,1) both}
+.center .ok svg{width:34px;height:34px}
+.center .ok{position:relative}
+.screen:not(.still) .center .ok::before,.screen:not(.still) .center .ok::after{content:"";position:absolute;inset:0;border-radius:50%;border:1.5px solid color-mix(in srgb,var(--green) 60%,transparent);animation:ring 1.6s var(--e) .2s both}
+.screen:not(.still) .center .ok::after{animation-delay:.55s}
+@keyframes ring{from{transform:scale(.7);opacity:.7}to{transform:scale(2.4);opacity:0}}
+@keyframes pop{from{transform:scale(.3);opacity:0}}
+
+/* Join diagram (JoinDiagram in GuidePieces.swift) */
+.jd{position:relative;height:150px;margin:12px 8px}
+.jd .ln{position:absolute;left:92px;right:92px;top:49px;height:0;border-top:1.8px solid color-mix(in srgb,var(--accent) 70%,transparent)}
+.jd.ready .ln{border-top:1.6px dashed var(--l3)}
+.jd.done .ln{border-color:color-mix(in srgb,var(--green) 70%,transparent)}
+.jd .dotm{position:absolute;top:44px;left:92px;width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--card);animation:run 2.2s infinite}
+.jd.done .dotm{background:var(--green);animation-direction:reverse}
+.jd.ready .dotm{display:none}
+@keyframes run{0%{left:92px;opacity:1}73%{left:calc(100% - 102px);opacity:1}80%,100%{left:calc(100% - 102px);opacity:0}}
+.jd .srv{position:absolute;left:50%;top:16px;width:84px;height:68px;margin-left:-42px;border-radius:14px;background:var(--bg);border:1px solid var(--sep);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px}
+.jd .srv span{color:var(--l2)}
+.jd .nd{position:absolute;top:24px;width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.jd .nd svg{width:22px;height:22px}
+.jd .nd.me{left:36px;background:var(--solid);color:#fff}
+.jd .nd.ot{right:36px;background:var(--bg);border:1px solid var(--sep)}
+.jd.done .nd.ot{border:2px solid var(--green)}
+.jd .lb{position:absolute;top:90px;width:124px;text-align:center;font-size:13px;font-weight:600}
+.jd .lb small{display:block;font-size:11px;font-weight:400;color:var(--l2);margin-top:2px}
+.jd.done .lb.r small{color:var(--green)}
+.jd .lb.l{left:0}.jd .lb.r{right:0}
+.vcode{margin:0 16px;background:var(--card);border-radius:26px;padding:22px 0;text-align:center}
+.vcode small{display:block;font-size:15px;color:var(--l2)}
+.vcode b{display:block;font:600 30px var(--mono);letter-spacing:2px;margin-top:4px}
+.digits{display:flex;gap:14px;justify-content:center}
+.digits i{width:76px;height:94px;border-radius:22px;background:var(--card);font:600 48px var(--mono);font-style:normal;display:flex;align-items:center;justify-content:center}
+.digits i.cur{box-shadow:inset 0 0 0 2px var(--accent)}
+
+/* Lock screen preview (LockScreenPreview) */
+.lock{margin:0 16px;border-radius:30px;padding:16px 10px 12px;color:#fff;display:flex;flex-direction:column;align-items:center;gap:8px;
+  background:radial-gradient(220px at 15% 12%,rgba(33,224,201,.55),transparent),radial-gradient(260px at 92% 30%,rgba(122,97,255,.7),transparent),radial-gradient(320px at 50% 100%,rgba(61,122,255,.75),transparent),#0a0f21}
+.lock .d{font-size:15px;font-weight:600;opacity:.9}
+.lock .h{font-size:54px;font-weight:700;line-height:1;margin-bottom:6px;font-feature-settings:"tnum"}
+.nt{align-self:stretch;display:flex;gap:10px;padding:11px 13px;border-radius:22px;background:rgba(255,255,255,.16);backdrop-filter:blur(20px);animation:drop .55s var(--ease) both;animation-delay:calc(.15s + var(--i) * .3s)}
+@keyframes drop{from{opacity:0;transform:translateY(-14px)}}
+.nt .app{width:34px;height:34px;border-radius:9px;background:#fff;display:flex;align-items:center;justify-content:center;flex:none}
+.nt .app .mark{width:26px;height:26px}
+.nt .c{flex:1;min-width:0;font-size:15px;line-height:1.3}
+.nt .c em{display:flex;justify-content:space-between;font-style:normal;font-size:12px;color:rgba(255,255,255,.7)}
+.nt .c b{display:block;font-weight:600}
+.nt .acts{display:flex;gap:6px;margin-top:6px;font-size:13px;font-weight:600}
+.nt .acts span{padding:5px 14px;border-radius:999px;background:rgba(255,255,255,.2)}
+
+/* Her's page */
+.hertop{display:flex;justify-content:space-between;padding:0 16px;height:48px;align-items:center;flex:none}
+.herhead{display:flex;flex-direction:column;align-items:center;margin-top:-46px;flex:none;pointer-events:none}
+.herhead .cat{width:72px;height:72px;position:relative;z-index:1}
+.herhead{position:relative}
+.screen.arrive .herhead .cat{animation:hop .8s cubic-bezier(.3,1.5,.5,1) .35s both}
+@keyframes hop{0%{transform:none}35%{transform:translateY(-10px) scale(.96,1.05)}70%{transform:translateY(0) scale(1.04,.95)}100%{transform:none}}
+.cat .eyes{transform-box:fill-box;transform-origin:center}
+.screen.arrive .herhead .cat .eyes{animation:wake .7s .25s both}
+@keyframes wake{from{transform:scaleY(.08)}to{transform:none}}
+.screen.arrive .herhead::before,.screen.arrive .herhead::after{content:"";position:absolute;left:50%;top:0;width:72px;height:72px;margin-left:-36px;border-radius:50%;border:1.5px solid #cbd3fb;animation:ring 1.6s var(--e) .4s both}
+.screen.arrive .herhead::after{animation-delay:.75s}
+.screen.arrive .hertag{animation:rise2 .6s var(--e) .7s both}
+.hertag{margin-top:-14px;height:32px;padding:0 14px;border-radius:999px;background:var(--glass);box-shadow:var(--glass-sh);backdrop-filter:blur(20px);display:flex;align-items:center;font-weight:600;z-index:2}
+.conv{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-end;gap:10px;padding:13px 20px 16px}
+.bub{align-self:flex-end;max-width:290px;background:var(--accent);color:#fff;padding:9px 14px;border-radius:18px;line-height:1.35;animation:rise .35s var(--ease) both}
+.her-say{align-self:flex-start;margin-right:20px;line-height:1.35;padding:9px 14px;border-radius:18px;background:var(--card);box-shadow:0 0 0 .5px var(--sep);animation:rise .35s var(--ease) both}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}}
+.typing{display:inline-flex;gap:4px;padding:6px 2px}
+.typing i{width:6px;height:6px;border-radius:50%;background:var(--l3);animation:bob 1s infinite}
+.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+@keyframes bob{0%,60%,100%{opacity:.35;transform:none}30%{opacity:1;transform:translateY(-2px)}}
+.dock{flex:none;padding:0 12px 6px}
+.gbox{background:var(--glass);border-radius:26px;box-shadow:var(--glass-sh);backdrop-filter:blur(26px);padding:11px 10px 8px 14px;width:100%;text-align:left;display:block}
+.gbox .ph{color:var(--l3);padding:2px 4px 9px;display:block;min-height:33px}
+.gbox .ph.has{color:var(--l1)}
+.gbox .row{display:flex;justify-content:space-between;align-items:center}
+.gbox .plus{width:32px;height:32px;border-radius:50%;background:var(--fill);display:flex;align-items:center;justify-content:center;color:var(--l2)}
+.gbox .plus svg,.gbox .send svg{width:17px;height:17px}
+.gbox .send{width:34px;height:34px;border-radius:50%;background:var(--fill);color:var(--l3);display:flex;align-items:center;justify-content:center}
+.gbox .send.ready{background:var(--accent);color:#fff}
+.banner{flex:none;display:flex;align-items:center;gap:10px;padding:10px 18px;background:var(--glass);backdrop-filter:blur(20px);border-top:.5px solid var(--sep);margin-bottom:-26px;padding-bottom:30px}
+.banner .t{flex:1;min-width:0}
+.banner b{display:block;font-size:15px;font-weight:600}.banner span{font-size:12px;color:var(--l2)}
+.banner .exit{color:var(--accent);font-size:15px;white-space:nowrap}
+.banner .go{height:34px;padding:0 14px;border-radius:17px;background:var(--accent);color:#fff;font-size:15px;font-weight:600;white-space:nowrap}
+.btn2{display:flex;gap:10px;padding:8px 16px 0}
+.btn2 button{flex:1;height:44px;border-radius:22px;background:var(--glass);box-shadow:var(--glass-sh);font-size:15px;display:flex;align-items:center;justify-content:center;gap:6px}
+.btn2 svg{width:16px;height:16px}
+.toast{position:absolute;left:50%;bottom:110px;transform:translateX(-50%);z-index:50;white-space:nowrap;max-width:360px;overflow:hidden;text-overflow:ellipsis;font-size:14px;padding:9px 15px;border-radius:20px;background:rgba(40,40,44,.9);color:#fff;animation:rise .3s var(--ease) both}
+
+/* ---------- The Mac, in 墨黑 (docs/cold-start-prd.md §4) ---------- */
+.mac{--win:#09090b;--grp:#131316;--grp-bd:rgba(255,255,255,.09);--m1:rgba(255,255,255,.9);--m2:rgba(255,255,255,.55);--m3:rgba(255,255,255,.32);--m4:rgba(255,255,255,.14);
+  --msep:rgba(255,255,255,.08);--mfill2:rgba(255,255,255,.085);--mbtn:rgba(255,255,255,.13);--mgreen:#3fcf86;--mac-ac:#9db0ff;
+  background:#040405;border-radius:14px;padding:26px 20px;min-height:330px;display:flex;align-items:center;justify-content:center;color:var(--m1);font-size:13px;line-height:1.45;position:relative;
+  box-shadow:0 0 0 1px rgba(255,255,255,.08),0 18px 44px rgba(0,0,0,.28)}
+.mac .lights{position:absolute;left:14px;top:12px;display:flex;gap:6px}
+.mac .lights i{width:10px;height:10px;border-radius:50%;background:rgba(255,255,255,.16)}
+.msheet{width:100%;max-width:480px;background:var(--win);border-radius:12px;box-shadow:0 0 0 .5px rgba(255,255,255,.14),0 24px 70px rgba(0,0,0,.6);overflow:hidden;animation:mdrop .35s var(--ease) both}
+@keyframes mdrop{from{opacity:0;transform:translateY(-10px) scale(.98)}}
+.msheet .sh{padding:16px 18px 10px}
+.msheet .sh b{font-size:14px;font-weight:650;display:block}
+.msheet .sh span{font-size:12px;color:var(--m2);display:block;margin-top:2px}
+.msheet .sbd{padding:0 18px;display:flex;flex-direction:column;gap:12px}
+.msheet .sf{display:flex;gap:8px;padding:14px 18px;align-items:center}
+.msheet .sf .l{font-size:12px;color:var(--m3);display:flex;gap:7px;align-items:center}
+.msheet .sf .push{margin-left:auto}
+.mbtn{height:24px;padding:0 11px;border-radius:6px;background:var(--mbtn);font-size:12.5px;color:var(--m1)}
+.mbtn.pri{background:#fff;color:#0a0a0b;font-weight:600}
+.qrbox{display:flex;gap:18px;align-items:center;padding:6px 4px 2px}
+.qrbox svg{width:132px;height:132px;flex:none;border-radius:10px;background:#fff;padding:9px;transition:opacity .3s}
+.qrbox.used svg{opacity:.28}
+.qrbox b{display:block;font-size:13px;font-weight:600}
+.qrbox span{display:block;font-size:12px;color:var(--m2);line-height:1.6;margin-top:4px}
+.qrbox a{color:var(--mac-ac);font-size:12px;display:inline-block;margin-top:8px;cursor:default}
+.mgrp{background:var(--grp);border:.5px solid var(--grp-bd);border-radius:10px;overflow:hidden}
+.mrow{display:flex;gap:10px;align-items:center;min-height:46px;padding:8px 12px}
+.mrow + .mrow{border-top:.5px solid var(--msep)}
+.mrow .mt{flex:1;min-width:0}
+.mrow .mt b{display:block;font-weight:500}.mrow .mt span{font-size:11.5px;color:var(--m2)}
+.mtile{width:26px;height:26px;border-radius:7px;display:flex;align-items:center;justify-content:center;color:var(--m1);flex:none}
+.mtile svg{width:15px;height:15px}
+.mnum{width:22px;height:22px;border-radius:50%;background:var(--mfill2);color:var(--m2);font-size:11.5px;font-weight:600;display:flex;align-items:center;justify-content:center;flex:none}
+.mcodes{display:flex;gap:8px;justify-content:center;padding:4px 0 0}
+.mcodes i{font:600 22px var(--mono);font-style:normal;padding:8px 12px;border-radius:8px;background:var(--win);box-shadow:0 0 0 .5px rgba(255,255,255,.14);letter-spacing:.04em}
+.mcodes-l{display:flex;justify-content:space-between;font-size:11.5px;color:var(--m3);padding:0 4px}
+.mbig{font:600 36px var(--mono);letter-spacing:.2em;text-align:center;padding:6px 0 2px}
+.mstatus{display:flex;flex-direction:column;align-items:center;text-align:center;padding:26px 18px 6px;gap:6px}
+.mstatus h4{margin:8px 0 0;font-size:17px;font-weight:650}
+.mstatus p{font-size:12.5px;color:var(--m2);max-width:340px}
+.mstatus .mark{width:52px;height:52px}
+.mstatus .okc{width:44px;height:44px;border-radius:50%;background:var(--mgreen);color:#06130c;display:flex;align-items:center;justify-content:center}
+.mstatus .okc svg{width:24px;height:24px}
+.mnote{font-size:11.5px;color:var(--m3);margin:-4px 4px 0}
+.mghead{font-size:13px;font-weight:600;margin:0 2px -4px}
+.new{font-size:10px;padding:1px 6px;border-radius:999px;background:rgba(157,176,255,.16);color:var(--mac-ac);margin-left:6px;font-weight:500;vertical-align:1px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.line{opacity:1;transform:none}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>iPhone 冷启动 · 扫码加入</h1>
+    <p>手机不跑任何东西，所以第一步从「创建账号」改为「连上你的电脑」。点手机里的按钮往下走，右边同步显示这时电脑上的画面和这一步改了什么。</p>
+  </div>
+  <div class="ctl">
+    <label>加入时的核对<span class="seg" id="segVerify"><button data-v="scan">扫码即核对</button><button data-v="code">核对码 + 两位数字</button></span></label>
+    <label>电脑<span class="seg" id="segMac"><button data-v="in">已登录</button><button data-v="out">未登录</button></span></label>
+    <label>引导配色<span class="seg" id="segLook"><button data-v="ink">墨黑</button><button data-v="system">跟随系统</button></span></label>
+    <label>系统外观<span class="seg" id="segTheme"><button data-v="light">浅色</button><button data-v="dark">深色</button></span></label>
+  </div>
+</header>
+<nav class="steps" id="steps"></nav>
+
+<main class="stage">
+  <div class="phone" id="phone"><div class="aura"><div><i></i><i></i></div></div><div class="grain"></div><div id="ph"></div><canvas id="fx" width="402" height="852"></canvas></div>
+  <div class="side">
+    <div id="macWrap">
+      <div class="cap"><b>这时电脑上</b><span id="macCap"></span></div>
+      <div class="mac" id="mac"></div>
+    </div>
+    <div class="notes" id="notes"></div>
+  </div>
+</main>
+
+<section class="docs">
+  <h2>原型里哪些是现有的，哪些是新的</h2>
+  <table>
+    <tr><th>部分</th><th>现有（照搬）</th><th>新的（本原型提出）</th></tr>
+    <tr><td>首屏</td><td>Hermesh 标志、「先体验一下 · 无需登录，探索示例任务」、「使用自己的服务器…」、隐私政策</td><td>标题和副标题改用桌面端欢迎页的两句；对话示例改为 Her 的故事（文案取自桌面端首次运行的演示帧）；主按钮「扫描电脑上的二维码」；「还没在电脑上安装」；登录收进「其他方式…」</td></tr>
+    <tr><td>扫码</td><td>扫码表单（<code>ScanSheet</code>，现在只用于添加 Linux 机器）</td><td>用它扫电脑上的加入二维码；提示语</td></tr>
+    <tr><td>确认加入</td><td>标题「加入你的 Hermesh」和说明；「了解加入的过程」里的三行（现在直接铺在页面上）</td><td>显示扫到的电脑名；按钮「用面容 ID 加入」；三行说明收起</td></tr>
+    <tr><td>批准</td><td>连接图、核对码、两位数字、「已加入」、电脑上的批准文案</td><td>「扫码即核对」一档下不再显示核对码和两位数字</td></tr>
+    <tr><td>通知</td><td>整页照搬，一字未改</td><td>无</td></tr>
+    <tr><td>进入 Her</td><td>Her 页、输入框；电脑上已开启 Her 时加入后直接落在 Her 页（现有逻辑）</td><td>无。对话里的那一问一答是示例内容</td></tr>
+    <tr><td>电脑端</td><td>「添加设备」表单的标题、说明、三步、「等它连上来…」；未登录时的「登录…」；设备列表</td><td>表单里的二维码；「iPhone 已扫码」状态；首次运行登录成功页的「添加 iPhone…」</td></tr>
+  </table>
+  <h2>配色与动效</h2>
+  <table>
+    <tr><th>项</th><th>做法</th><th>依据与分寸</th></tr>
+    <tr><td>配色</td><td>引导阶段固定墨黑：底 <code>#09090b</code>，分组 <code>#131316</code> 加 0.5px 细线，主按钮白底黑字，每页一个。颜色只出现在会动的东西上（标志、背景光、进度条）。进入 Her 后回到应用自己的外观。</td><td>与桌面端首次运行和官网同一套（cold-start-prd.md §4.1）。右上角「引导配色」可切到跟随系统对比。</td></tr>
+    <tr><td>背景光</td><td>两团品牌色的柔光，每一步换一个位置，1.5 秒滑过去；平时只有 12 秒一个来回的轻微漂移。叠一层很淡的颗粒。</td><td>位置跟着视线走：首屏在标题后，确认页在按钮后，成功时在对勾后。强度约为桌面端的同一档，不做流动的极光。</td></tr>
+    <tr><td>进场</td><td>每页的标题、说明、内容、按钮依次从「透明、下移 14px、模糊 6px」到位，700ms，间隔 80ms。</td><td>与桌面端「进场」同一规格（§4.4）。不做左右推页。</td></tr>
+    <tr><td>三个情绪点</td><td>启动时标志画出并落位；加入成功时对勾、细环和一小撮光点；见到 Her 时它睁眼轻跳、墨黑化开。</td><td>各出现一次，都在一秒左右结束。没有撒花，没有常驻粒子，没有循环播放的装饰。</td></tr>
+    <tr><td>触感</td><td>扫到码、加入成功各一次 success；其余沿用系统控件自己的。</td><td>都是应用里已有的触感类型，不新增。</td></tr>
+    <tr><td>减弱动态效果</td><td>全部动画、过渡、粒子关闭，内容直接到位，对话示例一次显示完。</td><td>与现有首屏和桌面端一致。</td></tr>
+  </table>
+  <h2>需要定的事</h2>
+  <table>
+    <tr><th>事项</th><th>选项</th><th>建议</th></tr>
+    <tr><td>加入时的核对</td><td>「扫码即核对」：二维码带上账号身份和一次性密钥，手机据此认定账号、电脑据此认定是扫码的那台手机，两边都不用再比对。需要改加入协议并过一遍安全设计。<br>「核对码 + 两位数字」：协议不动，只是把登录换成扫码。</td><td>先按后者上线（零协议改动），前者单独立项</td></tr>
+    <tr><td>二维码的内容</td><td>通用链接（应用已配置 <code>applinks:hermesh.io</code>）：装了应用就直接进入确认页，没装则打开下载页。需要官网加一个路由。</td><td>用通用链接，系统相机也能扫</td></tr>
+    <tr><td>电脑未登录时</td><td>本原型：表单里提示先登录（沿用现有文案），登录后原地变成二维码。不建账号直连是另一个更大的题目。</td><td>本期按原型</td></tr>
+    <tr><td>引导配色</td><td>墨黑固定，不跟随系统浅色；或跟随系统，只加背景光和动效。</td><td>墨黑。首次运行是品牌时刻，桌面端已这样定（§11 决定 1）</td></tr>
+    <tr><td>只有 Linux 服务器的用户</td><td>保留现有路径：登录 → 这台 iPhone 成为第一台设备 → 安装命令 → 扫终端里的码。入口在「还没在电脑上安装」页底部。</td><td>保留，只把密钥页压成一句话</td></tr>
+  </table>
+</section>
+
+<script>
+/* ---------- Icons, mark, cat, QR (as docs/cold-start-demo.html draws them) ---------- */
+const P = {
+  qr:'<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><rect x="8" y="8" width="3.2" height="3.2" rx=".5"/><rect x="12.800" y="8" width="3.2" height="3.2" rx=".5"/><rect x="8" y="12.800" width="3.2" height="3.2" rx=".5"/><path d="M13 13h3v3"/>',
+  laptop:'<rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/>',
+  phone:'<rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/>',
+  play:'<circle cx="12" cy="12" r="9"/><path d="m10 8.500 5.500 3.500-5.500 3.500z"/>',
+  chev:'<path d="m9 6 6 6-6 6"/>', back:'<path d="m15 6-6 6 6 6"/>', x:'<path d="M6 6l12 12M18 6 6 18"/>',
+  check:'<path d="m5 12 5 5 9-10"/>', user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  server:'<rect x="4" y="4" width="16" height="6" rx="1.5"/><rect x="4" y="14" width="16" height="6" rx="1.5"/><path d="M8 7h.01M8 17h.01"/>',
+  key:'<circle cx="8" cy="15" r="4"/><path d="M10.800 12.200 20 3M17 6l3 3M15 8l2 2"/>',
+  lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  shield:'<path d="M12 3 5 6v5c0 4.500 3 8 7 10 4-2 7-5.500 7-10V6z"/><path d="m9 12 2.200 2.200L15 10"/>',
+  faceid:'<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M9 9v1.500M15 9v1.500M12 9v4h-1M9 15.500c1.800 1.300 4.200 1.300 6 0"/>',
+  copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+  share:'<path d="M12 15V3M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/>',
+  menu:'<path d="M4 8h16M4 16h10"/>', dots:'<path d="M5 12h.01M12 12h.01M19 12h.01"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>', up:'<path d="M12 19V5M6 11l6-6 6 6"/>',
+};
+const ic = (n, c='') => `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${P[n]}</svg>`;
+const BEAMS = [[-37,10,37,10],[-27.16,-27.04,9.84,37.04],[9.84,-37.04,-27.16,27.04]];
+let markN = 0;
+const mark = (c='') => { const id = 'mk'+(markN++); return `<svg class="mark ${c}" viewBox="-45 -45 90 90" fill="none" stroke-width="12" stroke-linecap="round">
+  <defs>${BEAMS.map((b,i)=>`<linearGradient id="${id}${i}" gradientUnits="userSpaceOnUse" x1="${b[0]}" y1="${b[1]}" x2="${b[2]}" y2="${b[3]}"><stop offset="0" stop-color="var(--aurora-0)"/><stop offset=".5" stop-color="var(--aurora-1)"/><stop offset="1" stop-color="var(--aurora-2)"/></linearGradient>`).join('')}</defs>
+  ${BEAMS.map((b,i)=>`<path class="beam" style="--i:${i}" pathLength="100" d="M${b[0]} ${b[1]}L${b[2]} ${b[3]}" stroke="url(#${id}${i})" opacity=".92"/>`).join('')}</svg>`; };
+let catN = 0;
+function cat(){
+  const id = 'c'+(catN++), fill = `url(#${id}g)`, ink = '#3c2f3a', blush = '#ffa3be';
+  const ear = `<path d="M30 53L26 25L50 37Z" fill="#cbd3fb" stroke="#cbd3fb" stroke-width="8" stroke-linejoin="round"/>`;
+  const eye = x => `<ellipse cx="${x}" cy="64" rx="4.1" ry="4.7" fill="${ink}"/><circle cx="${x+1.3}" cy="62.4" r="1.25" fill="#fff"/>`;
+  return `<svg class="cat" viewBox="8 16 104 104" aria-hidden="true"><defs>
+    <radialGradient id="${id}g" gradientUnits="userSpaceOnUse" cx="44" cy="50" r="72"><stop offset="0" stop-color="#f1f3ff"/><stop offset=".55" stop-color="#d7ddff"/><stop offset="1" stop-color="#b3bcf2"/></radialGradient>
+    <filter id="${id}b" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.4"/></filter></defs>
+    ${ear}<g transform="translate(120 0) scale(-1 1)">${ear}</g>
+    <circle cx="16" cy="86" r="7.5" fill="${fill}"/><circle cx="104" cy="86" r="7.5" fill="${fill}"/>
+    <path d="M60 30C84 30 100 48 103 72C106 96 92 110 60 110C28 110 14 96 17 72C20 48 36 30 60 30Z" fill="${fill}"/>
+    <path d="M46 47H74C86 47 92 55 92 65.5C92 80 82 88 60 88C38 88 28 80 28 65.5C28 55 34 47 46 47Z" fill="#fafbff"/>
+    <ellipse cx="37" cy="73" rx="6.5" ry="4.4" fill="${blush}" opacity=".6" filter="url(#${id}b)"/><ellipse cx="83" cy="73" rx="6.5" ry="4.4" fill="${blush}" opacity=".6" filter="url(#${id}b)"/>
+    <g class="eyes">${eye(48.5)}${eye(71.5)}</g>
+    <path d="M55.2 71.2q2.4 3.3 4.8 0q2.4 3.3 4.8 0" fill="none" stroke="${ink}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+}
+function qr(){
+  let seed = 7, out = ''; const rnd = () => (seed = (seed*1103515245+12345) & 0x7fffffff) / 0x7fffffff, N = 25;
+  const finder = (x,y) => `<rect x="${x}" y="${y}" width="7" height="7"/><rect x="${x+1}" y="${y+1}" width="5" height="5" fill="#fff"/><rect x="${x+2}" y="${y+2}" width="3" height="3"/>`;
+  for (let y=0;y<N;y++) for (let x=0;x<N;x++){ const f = (x<8&&y<8)||(x>N-9&&y<8)||(x<8&&y>N-9); if (!f && rnd()<.48) out += `<rect x="${x}" y="${y}" width="1" height="1"/>`; }
+  return `<svg viewBox="0 0 ${N} ${N}" fill="#111" shape-rendering="crispEdges">${out}${finder(0,0)}${finder(N-7,0)}${finder(0,N-7)}</svg>`;
+}
+const $ = id => document.getElementById(id);
+
+/* ---------- State ---------- */
+const SCENES = [['welcome','首屏'],['scan','扫码'],['join','确认加入'],['approve','在电脑上批准'],['notify','通知'],['her','进入 Her'],
+                ['install','还没装电脑端'],['more','其他方式'],['key','新账号授权'],['demo','演示出口']];
+const S = { scene:'welcome', verify:'scan', mac:'in', theme:'light', look:'ink', sub:'', learn:false, face:false, draft:'', asked:0, toast:'', cold:true, shown:0 };
+const STILL = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const MACNAME = 'MacBook Pro', CODE = '4N7D-W2KQ-8HXA', DIGITS = '47', SERVER = 'hermesh.io';
+let timers = [];
+const later = (f, ms) => timers.push(setTimeout(f, ms));
+const clear = () => { timers.forEach(clearTimeout); timers = []; };
+function go(scene, sub='', cold=false){ clear(); S.scene = scene; S.sub = sub; S.cold = cold; S.learn = false; S.face = false; S.toast = ''; if (scene!=='her') { S.draft=''; S.asked=0; } render(); }
+
+/* A few particles for the one moment that earns them (joining): brand colours, gone within a second. */
+const FX = (() => {
+  const c = $('fx'), ctx = c.getContext('2d'); let ps = [], raf = 0;
+  const tick = () => { ctx.clearRect(0,0,c.width,c.height); ctx.globalCompositeOperation = 'lighter';
+    ps = ps.filter(p => p.t < p.life);
+    for (const p of ps){ p.t++; p.vx *= .95; p.vy = p.vy*.95 + .03; p.x += p.vx; p.y += p.vy; p.r += p.spin;
+      const k = p.t/p.life; ctx.globalAlpha = k < 1/6 ? k*6 : k > .7 ? (1-k)/.3 : 1; ctx.fillStyle = ctx.strokeStyle = p.c;
+      if (p.line){ ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(p.r); ctx.lineWidth = 1.6; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-p.s,0); ctx.lineTo(p.s,0); ctx.stroke(); ctx.restore(); }
+      else { ctx.beginPath(); ctx.arc(p.x,p.y,p.s,0,7); ctx.fill(); } }
+    ctx.globalAlpha = 1; raf = ps.length ? requestAnimationFrame(tick) : 0; };
+  return { burst(x, y, n, colors){ if (STILL) return;
+    for (let i=0;i<n;i++){ const a = Math.random()*6.283, v = 1.4 + Math.random()*2.8, line = Math.random() < .35;
+      ps.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,c:colors[i%colors.length],s:line?2.5+Math.random()*2.5:1+Math.random()*1.2,line,r:a,spin:(Math.random()-.5)*.1,t:0,life:40+Math.random()*30}); }
+    if (!raf) raf = requestAnimationFrame(tick); },
+    clear(){ ps = []; } };
+})();
+function toast(t){ S.toast = t; render(true); later(() => { S.toast = ''; render(true); }, 2600); }
+
+/* ---------- iPhone pages ---------- */
+const bar = (o={}) => `<div class="gbar">${o.back ? `<button class="circ" data-go="${o.back}">${ic('back')}</button>` : '<span style="width:44px"></span>'}${o.prog ? '<div class="prog"><i></i></div>' : '<span class="sp"></span>'}<span style="width:44px"></span></div>`;
+const row = (icon, title, sub, o={}) => `<${o.go||o.act?'button':'div'} class="grow" ${o.go?`data-go="${o.go}"`:''} ${o.act?`data-act="${o.act}"`:''}><span class="tile ${o.ac?'ac':''}">${ic(icon)}</span><span class="t"><b>${title}</b>${sub?`<span>${sub}</span>`:''}</span>${o.go||o.act?ic('chev','chev'):''}</${o.go||o.act?'button':'div'}>`;
+const wait = t => `<div class="wait">${mark('spin')}${t}</div>`;
+const jd = (stage, name) => `<div class="gcard"><div class="jd ${stage}"><div class="ln"></div><i class="dotm"></i>
+  <div class="srv"><span class="mono" style="color:var(--l1)">${SERVER}</span><span>只转发</span></div>
+  <div class="nd me">${ic('key')}</div><div class="nd ot">${ic('laptop')}${stage==='done'?'':''}</div>
+  <div class="lb l">这台 iPhone<small>${stage==='ready'?'生成管理密钥':'已签名请求'}</small></div>
+  <div class="lb r">${name}<small>${stage==='done'?'已批准':stage==='sent'?(S.verify==='scan'?'等你批准':'等你核对批准'):'已受信任'}</small></div></div></div>`;
+
+const LINES = [
+  ['her','Her · 你的 Mac','Windows 上复现了，是路径分隔符写死了。现在修吗？'],
+  ['me','你 · iPhone','现在修'],
+  ['her','Her · 你的 Mac','好，交给 Mac 上的 Claude Code 修。'],
+  ['her','Her · 你的 Mac','修好了，PR 是 #222，三个系统都验证过。'],
+];
+function welcome(){
+  return `<div class="wm">${mark()}<span class="wt">Hermesh</span></div>
+    <div class="title" style="padding-top:20px">欢迎使用 Hermesh</div>
+    <div class="lede">专属的个人助理，与安全互通的 Agent 团队——你在时随手调遣，不在时替你推进到底。</div>
+    <div class="chat">${LINES.map((l,i) => `<div class="line ${l[0]==='me'?'me':''} ${i<S.shown?'on':''}">${l[0]==='me'?`<span class="me-av">${ic('user')}</span>`:cat()}<div class="col"><small>${l[1]}</small><p>${l[2]}</p></div></div>`).join('')}</div>
+    <div class="foot" style="gap:0">
+      <button class="gbtn" data-go="scan">${ic('qr')}扫描电脑上的二维码</button>
+      <div class="under">在电脑上的 Hermesh 里点「添加设备…」就会显示</div>
+    </div>
+    <div class="gcard">${row('laptop','还没在电脑上安装','',{go:'install'})}${row('play','先体验一下','无需登录，探索示例任务',{go:'demo'})}</div>
+    <div class="lastrow"><button data-go="more">其他方式…</button><span class="pp">隐私政策</span></div>`;
+}
+function scanSheet(){
+  const got = S.sub==='got';
+  return `<div class="dim"></div><div class="sheet full"><div class="nav">扫描二维码<button class="circ x" data-go="welcome">${ic('x')}</button></div>
+    <button class="cam" data-act="scanned"><div class="desk"><b>添加设备</b><em>iPhone，或另一台装了 Hermesh 的电脑。</em><div class="q"><span class="qw">${qr()}<span class="find ${got?'got':''}"><i></i><i></i><i></i><i></i></span></span><span>用 iPhone 上的<br>Hermesh 扫描</span></div></div>
+      <div class="hint">${got?'找到了':'把相机对准电脑上的二维码。'}</div></button></div>`;
+}
+const learnJoin = () => `<div class="gcard">${row('key','这台 iPhone 生成管理密钥','存在安全芯片中，无法导出',{ac:1})}${row('faceid','用面容 ID 签名加入请求',`证明请求来自这台 iPhone，${SERVER} 冒充不了`,{ac:1})}${row('shield','在另一台设备上核对并批准', S.verify==='scan'?'二维码已替你核对，只需批准':'两边的核对码一样，就是这台 iPhone',{ac:1})}</div>`;
+function join(){
+  return `${bar({back:'welcome'})}<div class="scroll"><div class="title">加入你的 Hermesh</div>
+    <div class="lede">加入后，这台 iPhone 能看到你的电脑和 agent，也能用面容 ID 批准新的设备。</div>
+    <div class="body"><div class="gcard">${row('laptop',MACNAME,'已扫描它的二维码')}</div>${S.learn?learnJoin():''}</div></div>
+    <div class="foot"><button class="gbtn" data-act="face-join">${ic('faceid')}用面容 ID 加入</button>
+    <button class="glink" data-act="learn">${S.learn?'收起':'了解加入的过程'}</button></div>`;
+}
+function approve(){
+  if (S.sub==='digits') return `${bar({back:'welcome'})}<div class="scroll"><div class="title">输入 ${MACNAME} 上的数字</div>
+    <div class="body">${jd('done',MACNAME)}<button class="digits" data-act="type-digits"><i class="cur"></i><i></i></button></div></div><div class="foot"></div>`;
+  if (S.sub==='joined') return `<div class="center"><span class="ok">${ic('check')}</span><div class="title" style="padding:0">已加入</div></div>`;
+  const code = S.verify==='code';
+  return `${bar({back:'welcome'})}<div class="scroll"><div class="title">${code?'在你的另一台设备上批准':'在你的电脑上批准'}</div>
+    <div class="body">${jd('sent',code?'另一台设备':MACNAME)}
+    ${code?`<div class="vcode"><small>核对码</small><b>${CODE}</b></div><div class="small" style="text-align:center;padding:0 28px;font-size:15px">在另一台设备上看到同一串码，就点批准</div>`:''}</div></div>
+    <div class="foot">${wait('等待批准…')}</div>`;
+}
+const notice = (i, when, title, body, acts) => `<div class="nt" style="--i:${i}"><span class="app">${mark()}</span><div class="c"><em><span>Hermesh</span><span>${when}</span></em><b>${title}</b>${body}${acts?'<div class="acts"><span>删除</span><span>保留</span></div>':''}</div></div>`;
+function notify(){
+  return `${bar()}<div class="scroll"><div class="title">打开通知</div><div class="body">
+    <div class="lock"><span class="d">11月30日 星期一</span><span class="h">9:41</span>
+      ${notice(0,'现在','ChatGPT 请求连接','轻触批准')}${notice(1,'2 分钟前','Claude Code · app','要删掉 3 个旧的迁移文件吗？',1)}
+      ${notice(2,'8 分钟前','ChatGPT 开始了新任务','重构登录流程 · vps-1')}${notice(3,'20 分钟前','重构登录流程 已完成','Claude Code · 用时 12 分钟')}</div>
+    <div class="small" style="text-align:center;display:flex;gap:6px;justify-content:center;align-items:center">${ic('lock','')}通知内容端到端加密，服务器看不到</div></div></div>
+    <div class="foot"><button class="gbtn" data-go="her">打开通知</button><button class="glink" data-go="her">以后再说</button></div>`;
+}
+const ASK = '我的电脑上现在有哪些 Agent 可以用？', ANSWER = `${MACNAME} 上的 Claude Code 和 Codex 都已登录，随时可以派活。`;
+function herPage(demo){
+  const conv = S.asked===0 ? '' : `<div class="bub">${ASK}</div>${S.asked===1?'<div class="typing"><i></i><i></i><i></i></div>':`<div class="her-say">${ANSWER}</div>`}`;
+  return `<div class="hertop"><button class="circ">${ic('menu')}</button><button class="circ">${ic('dots')}</button></div>
+    <div class="herhead">${cat()}<span class="hertag">Her</span></div>
+    <div class="conv">${conv}</div>
+    <div class="dock"><button class="gbox" data-act="${demo?'':'compose'}"><span class="ph ${S.draft?'has':''}">${S.draft||'发消息给 Her'}</span>
+      <span class="row"><span class="plus">${ic('plus')}</span><span class="send ${S.draft?'ready':''}">${ic('up')}</span></span></button></div>
+    ${demo?`<div class="banner"><div class="t"><b>演示模式</b><span>模拟数据 · 不会执行真实任务</span></div><button class="exit" data-go="welcome">退出演示</button><button class="go" data-go="scan">连接我的电脑</button></div>`:''}`;
+}
+function install(){
+  return `${bar({back:'welcome'})}<div class="scroll"><div class="title">先在电脑上安装 Hermesh</div>
+    <div class="lede">Her 和 Agent 在你的电脑上运行，这台 iPhone 用来随时找到它们。</div>
+    <div class="body"><div class="gcard">
+      <div class="grow" style="align-items:flex-start"><span class="num">1</span><span class="t"><b>在电脑上打开</b><span class="mono">hermesh.io/download</span>
+        <div class="btn2" style="padding:10px 0 2px"><button data-act="copied">${ic('copy')}复制链接</button><button data-act="noop">${ic('share')}隔空投送…</button></div></span></div>
+      <div class="grow"><span class="num" style="margin-top:0;align-self:center">2</span><span class="t"><b>安装并打开，按提示完成设置</b></span></div>
+      <div class="grow"><span class="num" style="margin-top:0;align-self:center">3</span><span class="t"><b>点「添加 iPhone…」，显示二维码</b></span></div>
+    </div></div></div>
+    <div class="foot"><button class="gbtn" data-go="scan">${ic('qr')}扫描电脑上的二维码</button><button class="glink" data-go="key">只有 Linux 服务器？</button></div>`;
+}
+function moreSheet(){
+  return `<div class="dim" data-go="welcome"></div><div class="sheet"><div class="grab"></div><div class="nav">其他方式<button class="circ x" data-go="welcome">${ic('x')}</button></div>
+    <div class="gcard">${row('user','用 Hermesh 账号登录','电脑不在身边时用',{go:'key'})}${row('server','使用自己的服务器…','',{act:'own'})}</div>
+    <div style="height:54px"></div></div>`;
+}
+const learnKey = () => `<div class="gcard">${row('lock','只在这台 iPhone 里','存在安全芯片中，无法导出',{ac:1})}${row('faceid','每次放行都要你本人','新电脑、agent、设备都要面容 ID',{ac:1})}${row('server','服务器无权放行',`${SERVER} 只转发，替不了你批准`,{ac:1})}</div>`;
+function key(){
+  return `${bar({back:'welcome',prog:1})}<div class="scroll"><div class="ctr" style="padding-top:${S.learn?18:60}px"><span class="tile ac big">${ic('shield')}</span>
+    <div class="title">让这台 iPhone 成为你的可信设备？</div>
+    <div class="lede">以后有电脑、agent 或设备要连接，都要你在这里用面容 ID 批准。</div></div>
+    <div class="body">${S.learn?learnKey():''}</div></div>
+    <div class="foot"><button class="gbtn" data-act="face-key">${ic('faceid')}用面容 ID 继续</button>
+    <button class="glink" data-act="learn">${S.learn?'收起':'了解管理密钥'}</button></div>`;
+}
+function phoneHtml(){
+  const s = S.scene;
+  let page = s==='welcome'||s==='scan'||s==='more' ? welcome() : s==='join' ? join() : s==='approve' ? approve() : s==='notify' ? notify()
+           : s==='her' ? herPage(false) : s==='demo' ? herPage(true) : s==='install' ? install() : key();
+  const over = s==='scan' ? scanSheet() : s==='more' ? moreSheet() : '';
+  const face = S.face ? `<div class="faceid"><div>${ic('faceid')}面容 ID</div></div>` : '';
+  const t = S.toast ? `<div class="toast">${S.toast}</div>` : '';
+  return `<div class="island"></div><div class="sb"><span>9:41</span><span class="r"><svg width="18" height="12" viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx=".7"/><rect x="5" y="5.500" width="3" height="6.500" rx=".7"/><rect x="10" y="3" width="3" height="9" rx=".7"/><rect x="15" y="0" width="3" height="12" rx=".7"/></svg>
+    <svg width="27" height="13" viewBox="0 0 27 13" fill="none"><rect x=".5" y=".5" width="23" height="12" rx="3.500" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="20" height="9" rx="2" fill="currentColor"/><path d="M25 4.500v4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" opacity=".45"/></svg></span></div>
+    <div class="screen ${stillRender?'still':''} ${!stillRender&&S.cold&&s==='welcome'?'launch':''} ${!stillRender&&s==='her'?'arrive':''}">${page}</div>${over}${face}${t}<div class="homebar"></div>`;
+}
+
+/* ---------- The Mac ---------- */
+const mrow = (lead, title, sub, right='') => `<div class="mrow">${lead}<div class="mt"><b>${title}</b>${sub?`<span>${sub}</span>`:''}</div>${right}</div>`;
+const mtile = (n, bg) => `<span class="mtile" style="background:${bg}">${ic(n)}</span>`;
+const msheet = h => `<div class="lights"><i></i><i></i><i></i></div><div class="msheet">${h}</div>`;
+function addDevice(state){
+  if (S.mac==='out') return msheet(`<div class="sh"><b>添加设备</b><span>iPhone，或另一台装了 Hermesh 的电脑。</span></div>
+    <div class="sbd"><div class="mgrp">${mrow(mtile('user','#2a2d36'),'添加设备需要登录','登录 Hermesh 账号后，其他设备和 agent 才能连接这台 Mac。')}</div></div>
+    <div class="sf"><button class="mbtn push" data-act="noop">取消</button><button class="mbtn pri" data-act="mac-signin">登录…</button></div>`);
+  return msheet(`<div class="sh"><b>添加设备</b><span>iPhone，或另一台装了 Hermesh 的电脑。</span></div>
+    <div class="sbd"><div class="qrbox ${state==='used'?'used':''}">${qr()}<div><b>用 iPhone 上的 Hermesh 扫描<span class="new" style="display:inline">新</span></b>
+      <span>还没装？用 iPhone 的相机扫这个码，会先带你去下载。</span><a>添加另一台电脑…</a></div></div></div>
+    <div class="sf"><span class="l">${state==='used'?`${mark('spin')}iPhone 已扫码，等它确认…`:'等它连上来…'}</span><button class="mbtn pri push" data-act="noop">完成</button></div>`);
+}
+function macHtml(){
+  const s = S.scene;
+  if (s==='welcome'||s==='scan') return [S.mac==='out'?'未登录 · 设置 › 账号与设备 › 添加设备…':'设置 › 账号与设备 › 添加设备…', addDevice(s==='scan'&&S.sub==='got'?'used':'')];
+  if (s==='join') return ['添加设备', addDevice('used')];
+  if (s==='approve'){
+    if (S.sub==='digits') return ['批准之后', msheet(`<div class="mstatus"><h4 style="margin:0">在「iPhone」上输入弹出窗口里的两位数字</h4><div class="mbig">${DIGITS}</div></div><div class="sf"><span class="l">${mark('spin')}等它输入…</span></div>`)];
+    if (S.sub==='joined') return ['已加入', msheet(`<div class="mstatus"><span class="okc">${ic('check')}</span><h4>iPhone 已加入</h4><p>设备可以查看任务、直接给 Agent 派活、批准连接请求。</p></div><div class="sf"><button class="mbtn pri push" data-act="noop">完成</button></div>`)];
+    const code = S.verify==='code';
+    return ['iPhone 的加入请求', msheet(`<div class="sh"><b>「iPhone」请求加入</b><span>${code?'核对码和对方显示的一样就用 Touch ID 批准，不一样就拒绝。':'它扫了这台 Mac 上的二维码。用 Touch ID 批准。'}</span></div>
+      <div class="sbd">${code?`<div class="mcodes">${CODE.split('-').map(c=>`<i>${c}</i>`).join('')}</div><div class="mcodes-l"><span>核对码</span><span>须与 iPhone 显示的一致</span></div>`
+        :`<div class="mgrp">${mrow(mtile('phone','#2a2d36'),'iPhone','设备可以查看任务、直接给 Agent 派活、批准连接请求。')}</div>`}</div>
+      <div class="sf"><button class="mbtn push" data-act="noop">拒绝</button><button class="mbtn pri" data-act="mac-approve">批准</button></div>`)];
+  }
+  if (s==='notify'||s==='her') return ['设置 › 账号与设备', `<div class="lights"><i></i><i></i><i></i></div><div style="width:100%;max-width:480px;display:flex;flex-direction:column;gap:12px">
+    <div class="mghead">设备</div><div class="mgrp">${mrow(mtile('laptop','#2a2a2f'),MACNAME,'这台 Mac')}${mrow(mtile('phone','#2a2d36'),'iPhone','经 Hermesh 账号','<button class="mbtn">移除…</button>')}</div>
+    <p class="mnote">设备可以查看任务、直接给 Agent 派活、批准连接请求。</p></div>`];
+  if (s==='install') return ['首次运行 · 登录成功页', `<div class="lights"><i></i><i></i><i></i></div><div class="mstatus" style="padding:0">${mark()}<h4 style="font-size:24px">已接入 Hermesh 网络</h4>
+    <p>接下来可以添加 iPhone、其他电脑和云端助手。</p><div style="display:flex;gap:8px;margin-top:14px"><button class="mbtn" style="height:30px;border-radius:15px;padding:0 16px" data-act="mac-add">添加 iPhone…<span class="new">新</span></button><button class="mbtn pri" style="height:30px;border-radius:15px;padding:0 16px" data-act="noop">继续</button></div></div>`];
+  return null;
+}
+
+/* ---------- Notes ---------- */
+const NOTES = {
+  welcome:['首屏','三个选项加一个链接，用户要先判断自己是新用户还是老用户；讲的是「让你的 Agent 互相交流」','一个主按钮：扫电脑上的二维码。标题和对话示例与桌面端一致，讲 Her。登录收进「其他方式…」',['ios'],'启动：标志在屏幕中央逐笔画出（约 1 秒），落到左上角成为字标，随后标题、对话、按钮依次浮现。背景两团品牌光从中央散到顶部。点上方「首屏」可重播'],
+  scan:['扫码','没有。加入要先在手机上用浏览器登录','复用现有的扫码表单。手机全程不登录',['ios','mac'],'认出二维码时取景框收紧变绿，配一次成功触感（现有的 success）。没有别的动效'],
+  join:['确认加入','一整页连接图加三行说明（管理密钥、签名、核对），按钮是「使用面容 ID 发送请求」','一句话加扫到的电脑名。三行说明收在「了解加入的过程」里，内容不变',['ios'],'背景光移到底部，落在主按钮后面。页面各块依次浮现'],
+  approve:['在电脑上批准','手机显示 12 位核对码，电脑上比对后 Touch ID，再回手机输入两位数字','切换右上角「加入时的核对」看两种做法：扫码即核对（只按一次 Touch ID），或沿用现有协议',['mac','proto'],'等待时背景光缓慢呼吸（4.4 秒一次）；批准后对勾弹出、两圈细环扩散、18 个品牌色光点一秒内散尽。全流程只有这一处用粒子'],
+  notify:['通知','新用户在连上任何电脑之前就被问；加入的用户在加入之后','都在加入之后。页面本身不变',['keep'],'背景光压到最低，把画面让给锁屏预览自己的极光'],
+  her:['进入 Her','新用户进入六页引导，以「连接云端 agent 并让它派出第一个任务」收尾','直接落在 Her 页，第一次成功是和 Her 说一句话。点输入框试试。「连接云端助手」之后在概览的待办里提示',['ios'],'墨黑在 0.9 秒内化开成应用自己的外观；Her 睁眼、轻跳一下，身后两圈细环，粉蓝色的光约 3 秒后淡出'],
+  install:['还没装电脑端','手机先登录、创建管理密钥，再让电脑「用同一个账号登录」加入手机','手机只负责把人带到电脑上。电脑走完自己的首次运行后显示二维码，回到同一条扫码路径',['ios','mac'],'同上：各块依次浮现，背景光在顶部'],
+  more:['其他方式','「开始使用」和「已在其他设备上使用」都要登录，选错了再纠正','只有一个「登录」。登录后按账号情况自动走：已有设备就去批准，新账号就让这台 iPhone 成为第一台设备',['ios'],'表单从底部升起，无其他动效'],
+  key:['新账号授权','「创建管理密钥」：连接图加三行说明，占满一页','一句话，与桌面端「让这台 Mac 成为你的可信设备？」一致。三行说明收在「了解管理密钥」里。之后进入现有引导，本原型不重画',['ios'],'同上：各块依次浮现，背景光在顶部'],
+  demo:['演示出口','演示模式底部只有「退出演示」，退回首屏','多一个「连接我的电脑」，直接去扫码。演示内容本身不变（这里只画了底部横幅）',['ios'],'无。演示模式是主界面，不用引导配色'],
+};
+const TAGS = {ios:['t-ios','只改 iOS'], mac:['t-mac','要改桌面端'], proto:['t-proto','扫码即核对要改协议'], keep:['t-keep','不用改']};
+function notesHtml(){
+  const n = NOTES[S.scene];
+  return `<h3>${n[0]}</h3><dl><dt>现在</dt><dd>${n[1]}</dd><dt>改为</dt><dd>${n[2]}</dd><dt>动效</dt><dd>${n[4]}</dd></dl><div class="tags">${n[3].map(t=>`<span class="tag ${TAGS[t][0]}">${TAGS[t][1]}</span>`).join('')}</div>`;
+}
+
+/* ---------- Render ---------- */
+let stillRender = false;
+function render(still=false){
+  stillRender = still; markN = 0; catN = 0;
+  document.documentElement.dataset.theme = S.theme;
+  const ink = S.look==='ink' && S.scene!=='her' && S.scene!=='demo';
+  $('phone').classList.toggle('ink', ink);
+  $('ph').innerHTML = phoneHtml();
+  const m = macHtml();
+  $('macWrap').hidden = !m;
+  if (m) { $('macCap').textContent = m[0]; $('mac').innerHTML = m[1]; }
+  $('notes').innerHTML = notesHtml();
+  $('steps').innerHTML = SCENES.map((s,i)=>`${i===0?'<small>主路径</small>':i===6?'<span class="gap"></span><small>其他入口</small>':''}<button class="${S.scene===s[0]?'on':''}" data-scene="${s[0]}"><i>${i+1}</i>${s[1]}</button>`).join('');
+  for (const [id,k] of [['segVerify','verify'],['segMac','mac'],['segTheme','theme'],['segLook','look']]) $(id).querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v===S[k]));
+  if (!still) enter();
+}
+const AURA = {welcome:'welcome', scan:'welcome', more:'welcome', join:'join', approve:'wait', notify:'notify', her:'her', install:'top', key:'top', demo:'none'};
+function enter(){
+  const s = S.scene, phone = $('phone'), aura = a => phone.dataset.aura = a;
+  FX.clear();
+  aura(s==='approve' && S.sub==='joined' ? 'joined' : AURA[s]);
+  if (s==='welcome'||s==='scan'||s==='more'){
+    const lines = () => [...document.querySelectorAll('.line')];
+    const show = n => { S.shown = n; lines().forEach((l,i) => l.classList.toggle('on', i < n)); };
+    const loop = () => { show(0); LINES.forEach((_,i) => later(() => show(i+1), 500 + i*1500)); later(loop, 500 + LINES.length*1500 + 5000); };
+    if (s!=='welcome' || STILL) show(LINES.length);
+    else if (S.cold){ show(0); aura('launch'); later(() => aura('welcome'), 1050); later(loop, 2300); }
+    else loop();
+  }
+  if (s==='approve' && S.sub==='joined') later(() => FX.burst(201, 414, 18, ['#22e1c9','#3e7bff','#7b61ff','#cbd3fb']), 260);
+  if (s==='her') later(() => aura('none'), 2800);
+  if (s==='scan' && S.sub!=='got' && S.mac==='in') later(() => ACT.scanned(), 2200);
+  if (s==='approve' && S.sub==='joined') later(() => go('notify'), 1500);
+}
+const ACT = {
+  noop(){},
+  scanned(){ if (S.mac==='out') return toast('电脑还没登录：先在电脑上点「登录…」'); clear(); S.sub='got'; render(true); later(() => go('join'), 900); },
+  learn(){ S.learn = !S.learn; render(true); },
+  'face-join'(){ S.face = true; render(true); later(() => go('approve'), 1100); },
+  'face-key'(){ S.face = true; render(true); later(() => { S.face=false; toast('之后进入现有引导：你的代码在哪台电脑上？'); }, 1100); },
+  'mac-approve'(){ if (S.scene!=='approve') return; S.sub = S.verify==='code' ? 'digits' : 'joined'; render(); },
+  'type-digits'(){ const t = document.querySelectorAll('.digits i'); t[0].textContent = DIGITS[0]; t[0].classList.remove('cur'); t[1].classList.add('cur'); later(() => { t[1].textContent = DIGITS[1]; }, 450); later(() => { S.sub='joined'; render(); }, 1000); },
+  'mac-signin'(){ S.mac = 'in'; render(true); },
+  'mac-add'(){ go('scan'); },
+  compose(){ if (S.asked) return; if (!S.draft){ S.draft = ASK; return render(true); } S.draft=''; S.asked=1; render(true); later(() => { S.asked=2; render(true); }, 1600); },
+  copied(){ toast('已拷贝'); },
+  own(){ toast('现有的「使用自己的服务器」页，不变'); },
+};
+document.addEventListener('click', e => {
+  const sc = e.target.closest('[data-scene]'); if (sc) return go(sc.dataset.scene, '', sc.dataset.scene==='welcome');
+  const sg = e.target.closest('.seg button'); if (sg){ const k = {segVerify:'verify',segMac:'mac',segTheme:'theme',segLook:'look'}[sg.parentNode.id]; S[k] = sg.dataset.v; if (k==='verify'&&S.scene==='approve'&&S.sub!=='joined') S.sub=''; return render(true); }
+  const a = e.target.closest('[data-act]'); if (a && a.dataset.act) return ACT[a.dataset.act]();
+  const g = e.target.closest('[data-go]'); if (g) return go(g.dataset.go);
+});
+render();
+</script>
+</body>
+</html>

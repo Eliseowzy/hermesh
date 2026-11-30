@@ -610,10 +610,11 @@ public enum SigningPreview {
     /// The two digits to show after signing root cert r, when it adds a
     /// device (or when the devices could not be listed), with that device's
     /// name if known; or after signing the machine cert of a machine that
-    /// asked for them (a Mac joining as a machine only).
+    /// asked for them (a Mac joining as a machine only). None for a device
+    /// that scanned this device's join invite: it types none.
     public static func joinMatchCode(_ r: SigningRequest, _ hints: Hints) -> (label: String?, digits: String, machine: Bool)? {
         if r.type == machineCert { return r.showMatch ? (nil, joinMatch(r.body), true) : nil }
-        guard r.type == rootCert, let c = try? strict(r, Hermesh_Identity_V1_RootCert.self), c.version > 1 else { return nil }
+        guard r.type == rootCert, !r.invited, let c = try? strict(r, Hermesh_Identity_V1_RootCert.self), c.version > 1 else { return nil }
         guard let devices = hints.devices else { return (nil, joinMatch(r.body), false) }
         guard let added = c.rootKeys.first(where: { devices[keyID($0.publicKey)] == nil }) else { return nil }
         return (added.label, joinMatch(r.body), false)

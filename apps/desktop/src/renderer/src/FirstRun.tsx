@@ -10,6 +10,7 @@ import { SignInFlow, type Way } from "./firstrun/SignInFlow";
 import { Stage, type Aura } from "./firstrun/Stage";
 import { Searching, Team, useSearching } from "./firstrun/Team";
 import { Welcome } from "./firstrun/Welcome";
+import { SheetHost } from "./Sheets";
 import { setNotNow } from "./start";
 import { save, useStore } from "./store";
 
@@ -87,7 +88,7 @@ function ColdStart() {
     case "far":
       aura = signedIn ? "linked" : "far";
       page = signedIn ? "far:in" : "far:out";
-      body = <Network signedIn={signedIn} signIn={() => setWay({ way: "official" })} own={() => setWay({ way: "own" })} next={() => go("done")} />;
+      body = <Network signedIn={signedIn} signIn={() => setWay({ way: "official" })} own={() => setWay({ way: "own" })} addPhone={() => st.set({ sheet: { kind: "addDevice" } })} next={() => go("done")} />;
       break;
     case "done":
       aura = "done";
@@ -95,8 +96,10 @@ function ColdStart() {
       body = <Done her={herHere} model={woke} enter={enter} />;
       break;
   }
+  // Adding the iPhone from step 4 (docs/cold-start-iphone.md): the main window's Add a Device
+  // sheet, and the approval it leads to, over the first run.
   return (
-    <Stage aura={aura} page={page} sheet={way && <SignInFlow way={way.way} link={way.link} close={() => setWay(null)} done={() => setWay(null)} />}>
+    <Stage aura={aura} page={page} sheet={way && <SignInFlow way={way.way} link={way.link} close={() => setWay(null)} done={() => setWay(null)} />} overlay={<SheetHost />}>
       {body}
     </Stage>
   );

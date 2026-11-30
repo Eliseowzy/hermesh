@@ -98,6 +98,9 @@ const (
 	// LocalServiceListPairingRequestsProcedure is the fully-qualified name of the LocalService's
 	// ListPairingRequests RPC.
 	LocalServiceListPairingRequestsProcedure = "/hermesh.local.v1.LocalService/ListPairingRequests"
+	// LocalServiceCreateJoinInviteProcedure is the fully-qualified name of the LocalService's
+	// CreateJoinInvite RPC.
+	LocalServiceCreateJoinInviteProcedure = "/hermesh.local.v1.LocalService/CreateJoinInvite"
 	// LocalServiceApproveMachinePairingProcedure is the fully-qualified name of the LocalService's
 	// ApproveMachinePairing RPC.
 	LocalServiceApproveMachinePairingProcedure = "/hermesh.local.v1.LocalService/ApproveMachinePairing"
@@ -307,6 +310,10 @@ type LocalServiceClient interface {
 	// Requests waiting for this owner's approval, newest first: machines and
 	// personal agents that used the connection address.
 	ListPairingRequests(context.Context, *v1.ListPairingRequestsRequest) (*v1.ListPairingRequestsResponse, error)
+	// A link for a new device to join with, shown as a QR on this one: the
+	// relay, the owner and a key only this screen shows. A device that scans
+	// it joins without comparing codes or typing digits.
+	CreateJoinInvite(context.Context, *v1.CreateJoinInviteRequest) (*v1.CreateJoinInviteResponse, error)
 	ApproveMachinePairing(context.Context, *v1.ApproveMachinePairingRequest) (*v1.ApproveMachinePairingResponse, error)
 	ApproveClientPairing(context.Context, *v1.ApproveClientPairingRequest) (*v1.ApproveClientPairingResponse, error)
 	// Machines.
@@ -578,6 +585,12 @@ func NewLocalServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			httpClient,
 			baseURL+LocalServiceListPairingRequestsProcedure,
 			connect.WithSchema(localServiceMethods.ByName("ListPairingRequests")),
+			connect.WithClientOptions(opts...),
+		),
+		createJoinInvite: connect.NewClient[v1.CreateJoinInviteRequest, v1.CreateJoinInviteResponse](
+			httpClient,
+			baseURL+LocalServiceCreateJoinInviteProcedure,
+			connect.WithSchema(localServiceMethods.ByName("CreateJoinInvite")),
 			connect.WithClientOptions(opts...),
 		),
 		approveMachinePairing: connect.NewClient[v1.ApproveMachinePairingRequest, v1.ApproveMachinePairingResponse](
@@ -915,6 +928,7 @@ type localServiceClient struct {
 	setLocalMachine          *connect.Client[v1.SetLocalMachineRequest, v1.SetLocalMachineResponse]
 	lookupPairing            *connect.Client[v1.LookupPairingRequest, v1.LookupPairingResponse]
 	listPairingRequests      *connect.Client[v1.ListPairingRequestsRequest, v1.ListPairingRequestsResponse]
+	createJoinInvite         *connect.Client[v1.CreateJoinInviteRequest, v1.CreateJoinInviteResponse]
 	approveMachinePairing    *connect.Client[v1.ApproveMachinePairingRequest, v1.ApproveMachinePairingResponse]
 	approveClientPairing     *connect.Client[v1.ApproveClientPairingRequest, v1.ApproveClientPairingResponse]
 	listMachines             *connect.Client[v1.ListMachinesRequest, v1.ListMachinesResponse]
@@ -1170,6 +1184,15 @@ func (c *localServiceClient) LookupPairing(ctx context.Context, req *v1.LookupPa
 // ListPairingRequests calls hermesh.local.v1.LocalService.ListPairingRequests.
 func (c *localServiceClient) ListPairingRequests(ctx context.Context, req *v1.ListPairingRequestsRequest) (*v1.ListPairingRequestsResponse, error) {
 	response, err := c.listPairingRequests.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// CreateJoinInvite calls hermesh.local.v1.LocalService.CreateJoinInvite.
+func (c *localServiceClient) CreateJoinInvite(ctx context.Context, req *v1.CreateJoinInviteRequest) (*v1.CreateJoinInviteResponse, error) {
+	response, err := c.createJoinInvite.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -1693,6 +1716,10 @@ type LocalServiceHandler interface {
 	// Requests waiting for this owner's approval, newest first: machines and
 	// personal agents that used the connection address.
 	ListPairingRequests(context.Context, *v1.ListPairingRequestsRequest) (*v1.ListPairingRequestsResponse, error)
+	// A link for a new device to join with, shown as a QR on this one: the
+	// relay, the owner and a key only this screen shows. A device that scans
+	// it joins without comparing codes or typing digits.
+	CreateJoinInvite(context.Context, *v1.CreateJoinInviteRequest) (*v1.CreateJoinInviteResponse, error)
 	ApproveMachinePairing(context.Context, *v1.ApproveMachinePairingRequest) (*v1.ApproveMachinePairingResponse, error)
 	ApproveClientPairing(context.Context, *v1.ApproveClientPairingRequest) (*v1.ApproveClientPairingResponse, error)
 	// Machines.
@@ -1960,6 +1987,12 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 		LocalServiceListPairingRequestsProcedure,
 		svc.ListPairingRequests,
 		connect.WithSchema(localServiceMethods.ByName("ListPairingRequests")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceCreateJoinInviteHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceCreateJoinInviteProcedure,
+		svc.CreateJoinInvite,
+		connect.WithSchema(localServiceMethods.ByName("CreateJoinInvite")),
 		connect.WithHandlerOptions(opts...),
 	)
 	localServiceApproveMachinePairingHandler := connect.NewUnaryHandlerSimple(
@@ -2318,6 +2351,8 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 			localServiceLookupPairingHandler.ServeHTTP(w, r)
 		case LocalServiceListPairingRequestsProcedure:
 			localServiceListPairingRequestsHandler.ServeHTTP(w, r)
+		case LocalServiceCreateJoinInviteProcedure:
+			localServiceCreateJoinInviteHandler.ServeHTTP(w, r)
 		case LocalServiceApproveMachinePairingProcedure:
 			localServiceApproveMachinePairingHandler.ServeHTTP(w, r)
 		case LocalServiceApproveClientPairingProcedure:
@@ -2523,6 +2558,10 @@ func (UnimplementedLocalServiceHandler) LookupPairing(context.Context, *v1.Looku
 
 func (UnimplementedLocalServiceHandler) ListPairingRequests(context.Context, *v1.ListPairingRequestsRequest) (*v1.ListPairingRequestsResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.local.v1.LocalService.ListPairingRequests is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) CreateJoinInvite(context.Context, *v1.CreateJoinInviteRequest) (*v1.CreateJoinInviteResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.local.v1.LocalService.CreateJoinInvite is not implemented"))
 }
 
 func (UnimplementedLocalServiceHandler) ApproveMachinePairing(context.Context, *v1.ApproveMachinePairingRequest) (*v1.ApproveMachinePairingResponse, error) {

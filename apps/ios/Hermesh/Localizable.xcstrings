@@ -22337,182 +22337,532 @@
         }
       }
     },
-    "Sign in to %@ to start" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "登录 %@ 后即可开始"
+    "Sign in to %@ to start": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录 %@ 后即可开始"
           }
         }
       }
     },
-    "No coding agent connected" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "还没有接入 Agent"
+    "No coding agent connected": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有接入 Agent"
           }
         }
       }
     },
-    "%@ is installed on %@. Sign in or add an API key to start sessions." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%2$@ 上已检测到 %1$@，完成登录或配置 API Key 就能发起任务"
+    "%@ is installed on %@. Sign in or add an API key to start sessions.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$@ 上已检测到 %1$@，完成登录或配置 API Key 就能发起任务"
           }
         }
       }
     },
-    "Connect Claude Code, Codex, Cursor, or another provider on %@ to start coding sessions." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在 %@ 上接入 Claude Code、Codex、Cursor 等任意 Agent 提供方，即可开始任务"
+    "Connect Claude Code, Codex, Cursor, or another provider on %@ to start coding sessions.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 %@ 上接入 Claude Code、Codex、Cursor 等任意 Agent 提供方，即可开始任务"
           }
         }
       }
     },
-    "Sign in to %@" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "去登录 %@"
+    "Sign in to %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "去登录 %@"
           }
         }
       }
     },
-    "Manage Agents" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "管理其他 Agent"
+    "Manage Agents": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理其他 Agent"
           }
         }
       }
     },
-    "Connect Coding Agent" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "接入 Agent"
+    "Connect Coding Agent": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接入 Agent"
           }
         }
       }
     },
-    "Chat with Her" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "先和 Her 聊聊"
+    "Chat with Her": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先和 Her 聊聊"
           }
         }
       }
     },
-    "Connect an assistant to start" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "先接入一个助手，开始新会话"
+    "Connect an assistant to start": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先接入一个助手，开始新会话"
           }
         }
       }
     },
-    "Connect a coding agent to build here, or turn on Her as your personal assistant." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "接入任意 Agent 提供方在当前环境写代码，或开启个人助理 Her"
+    "Connect a coding agent to build here, or turn on Her as your personal assistant.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接入任意 Agent 提供方在当前环境写代码，或开启个人助理 Her"
           }
         }
       }
     },
-    "Set up" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "去配置"
+    "Set up": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "去配置"
           }
         }
       }
     },
-    "Run coding and debugging tasks on this machine or a remote host" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在当前环境或远程环境直接执行开发与调试任务"
+    "Run coding and debugging tasks on this machine or a remote host": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在当前环境或远程环境直接执行开发与调试任务"
           }
         }
       }
     },
-    "& 15+ more" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "等 15+ 个"
+    "& 15+ more": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等 15+ 个"
           }
         }
       }
     },
-    "Your personal assistant across devices—chats, remembers, and dispatches agents" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "你的跨设备个人助理，能聊天、记事，也能调派 Agent"
+    "Your personal assistant across devices—chats, remembers, and dispatches agents": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的跨设备个人助理，能聊天、记事，也能调派 Agent"
           }
         }
       }
     },
-    "Sign in to %@ to start a task…" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "登录 %@ 后即可发起任务…"
+    "Sign in to %@ to start a task…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录 %@ 后即可发起任务…"
           }
         }
       }
     },
-    "Connect a coding agent to start a task…" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "接入 Agent 后即可发起任务…"
+    "Connect a coding agent to start a task…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接入 Agent 后即可发起任务…"
           }
         }
       }
     },
-    "%@ · Sign in" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ · 未登录"
+    "%@ · Sign in": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · 未登录"
           }
         }
       }
     },
-    "No Agent · Set up" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未接入 Agent · 去配置"
+    "No Agent · Set up": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未接入 Agent · 去配置"
+          }
+        }
+      }
+    },
+    "Welcome to Hermesh": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "欢迎使用 Hermesh"
+          }
+        }
+      }
+    },
+    "A dedicated assistant and a securely connected agent team — at your command when you’re here, moving work forward when you’re not.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "专属的个人助理，与安全互通的 Agent 团队——你在时随手调遣，不在时替你推进到底。"
+          }
+        }
+      }
+    },
+    "Scan the QR Code on Your Computer": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描电脑上的二维码"
+          }
+        }
+      }
+    },
+    "In Hermesh on your computer, choose Add a Device… to show it": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在电脑上的 Hermesh 里点「添加设备…」就会显示"
+          }
+        }
+      }
+    },
+    "Not Installed on a Computer Yet": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没在电脑上安装"
+          }
+        }
+      }
+    },
+    "Other Ways…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他方式…"
+          }
+        }
+      }
+    },
+    "Other Ways": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他方式"
+          }
+        }
+      }
+    },
+    "Install Hermesh on your computer first": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先在电脑上安装 Hermesh"
+          }
+        }
+      }
+    },
+    "Her and the agents run on your computer; this iPhone is how you reach them anywhere.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Her 和 Agent 在你的电脑上运行，这台 iPhone 用来随时找到它们。"
+          }
+        }
+      }
+    },
+    "Open on your computer": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在电脑上打开"
+          }
+        }
+      }
+    },
+    "Install and open it, and follow its setup": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安装并打开，按提示完成设置"
+          }
+        }
+      }
+    },
+    "Choose Add a Device… there to show a QR code": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Hermesh 里点「添加设备…」，显示二维码"
+          }
+        }
+      }
+    },
+    "Only a Linux Server?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只有 Linux 服务器？"
+          }
+        }
+      }
+    },
+    "Approve on your computer": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在你的电脑上批准"
+          }
+        }
+      }
+    },
+    "You scanned its QR code": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已扫描它的二维码"
+          }
+        }
+      }
+    },
+    "The QR code already checked it’s this iPhone": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "二维码已替你核对，只需批准"
+          }
+        }
+      }
+    },
+    "Join with Face ID": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用面容 ID 加入"
+          }
+        }
+      }
+    },
+    "How Joining Works": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "了解加入的过程"
+          }
+        }
+      }
+    },
+    "Make this iPhone your trusted device?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "让这台 iPhone 成为你的可信设备？"
+          }
+        }
+      }
+    },
+    "From now on, computers, agents and devices that want to connect need your approval here, with Face ID.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以后有电脑、agent 或设备要连接，都要你在这里用面容 ID 批准。"
+          }
+        }
+      }
+    },
+    "Continue with Face ID": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用面容 ID 继续"
+          }
+        }
+      }
+    },
+    "About the Management Key": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "了解管理密钥"
+          }
+        }
+      }
+    },
+    "Point the camera at the QR code on your computer.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把相机对准电脑上的二维码。"
+          }
+        }
+      }
+    },
+    "Allow Hermesh to use the camera in Settings.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在设置里允许 Hermesh 使用相机。"
+          }
+        }
+      }
+    },
+    "Sign In with a Hermesh Account": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 Hermesh 账号登录"
+          }
+        }
+      }
+    },
+    "When your computer isn’t at hand": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电脑不在身边时用"
+          }
+        }
+      }
+    },
+    "Her · Your Mac": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Her · 你的 Mac"
+          }
+        }
+      }
+    },
+    "You · iPhone": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你 · iPhone"
+          }
+        }
+      }
+    },
+    "Reproduced on Windows: a hard-coded path separator. Fix it now?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Windows 上复现了，是路径分隔符写死了。现在修吗？"
+          }
+        }
+      }
+    },
+    "Fix Now": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "现在修"
+          }
+        }
+      }
+    },
+    "OK, Claude Code on your Mac takes the fix.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "好，交给 Mac 上的 Claude Code 修。"
+          }
+        }
+      }
+    },
+    "Fixed: PR #222, verified on all three systems.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修好了，PR 是 #222，三个系统都验证过。"
+          }
+        }
+      }
+    },
+    "Connect My Computer": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接我的电脑"
+          }
+        }
+      }
+    },
+    "If your computer asks to compare a code: %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电脑要求核对时，核对码是 %@"
+          }
+        }
+      }
+    },
+    "This iPhone has already joined": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这台 iPhone 已经加入了"
           }
         }
       }

@@ -33,8 +33,9 @@ extension HermeshUITests {
     }
 
     func claimServer(_ relay: String, claim: String) throws {
-        XCTAssertTrue(app.buttons["start-new"].waitForExistence(timeout: 30), "the first page")
-        XCTAssertTrue(app.buttons["start-join"].exists)
+        XCTAssertTrue(app.buttons["scan-computer"].waitForExistence(timeout: 30), "the first page")
+        // An iPhone set up first, on its own server: other ways.
+        tap("other-ways")
         tap("own-server")
         tap("claim-toggle")
         let address = app.textFields["connection-address"]
@@ -53,9 +54,11 @@ extension HermeshUITests {
         code.tap()
         code.typeText(claim)
         tap("continue")
-        // The management key: what it does, then made with Face ID.
-        XCTAssertTrue(text("创建管理密钥").waitForExistence(timeout: 30), "the key")
-        XCTAssertTrue(text("只在这台 iPhone 里").exists && text("服务器无权放行").exists)
+        // The management key: one question, as on the Mac; what it does on request; made with Face ID.
+        XCTAssertTrue(text("让这台 iPhone 成为你的可信设备？").waitForExistence(timeout: 30), "the key")
+        XCTAssertFalse(text("只在这台 iPhone 里").exists, "what the key does, folded")
+        tap("learn-key")
+        XCTAssertTrue(text("只在这台 iPhone 里").waitForExistence(timeout: 5) && text("服务器无权放行").exists)
         tap("create-key")
         let on = app.buttons["notifications-on"]
         XCTAssertTrue(on.waitForExistence(timeout: 60), "set up")
@@ -200,7 +203,7 @@ extension HermeshUITests {
         XCTAssertTrue(text("Hermesh 已全部清空").exists)
         XCTAssertTrue(text("Cursor当时离线，之后各自重置或重新配对即可").exists, "the agent, to sign in again")
         XCTAssertEqual(try control("erased")["erased"] as? Bool, true, "vps-1 erased itself")
-        XCTAssertTrue(app.buttons["start-new"].exists, "the first run")
+        XCTAssertTrue(app.buttons["scan-computer"].exists, "the first run")
         press(note.buttons["关闭"])
         XCTAssertTrue(note.waitForNonExistence(timeout: 10))
     }

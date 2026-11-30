@@ -234,7 +234,7 @@ func (h *signHub) signBatch(ctx context.Context, root *ecdsa.PublicKey, msgs []p
 		typ := identity.MessageType(m)
 		input := identity.SigningInput(typ, body)
 		req := &localv1.SigningRequest{RequestId: identity.RandomCode(16), Type: typ, Body: body, Message: input, BatchId: batch, Caller: callerFrom(ctx),
-			ShowMatch: showMatch(ctx), Confirmed: confirmed(ctx), RootKeyId: identity.KeyID(root)}
+			ShowMatch: showMatch(ctx), Confirmed: confirmed(ctx), Invited: invited(ctx), RootKeyId: identity.KeyID(root)}
 		items[i] = item{p: h.post(req), typ: typ, body: body, input: input}
 	}
 	h.mu.Unlock()
@@ -290,6 +290,19 @@ func withConfirmed(ctx context.Context) context.Context {
 
 func confirmed(ctx context.Context) bool {
 	v, _ := ctx.Value(confirmedKey{}).(bool)
+	return v
+}
+
+type invitedKey struct{}
+
+// withInvited tells the signer that the device it adds in ctx scanned a join
+// invite (PairingDetails.invited): it types no digits, so none are shown.
+func withInvited(ctx context.Context) context.Context {
+	return context.WithValue(ctx, invitedKey{}, true)
+}
+
+func invited(ctx context.Context) bool {
+	v, _ := ctx.Value(invitedKey{}).(bool)
 	return v
 }
 

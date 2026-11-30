@@ -862,7 +862,13 @@ type PairingRequest struct {
 	// Set when a server holds this client's private key on behalf of a remote
 	// agent product (the MCP gateway): that server's public URL. The relay
 	// accepts it only from its own gateway, never over the network.
-	Custodian     string `protobuf:"bytes,9,opt,name=custodian,proto3" json:"custodian,omitempty"`
+	Custodian string `protobuf:"bytes,9,opt,name=custodian,proto3" json:"custodian,omitempty"`
+	// A device that scanned an owner device's join invite (the QR it shows,
+	// CreateJoinInvite): HMAC-SHA256 of subject_public_key under the invite's
+	// key. The key travels only on that screen, never through the relay, so
+	// the device that shows it knows this request is the one that scanned it
+	// and needs no verification code compared (docs/cold-start-iphone.md).
+	InviteProof   []byte `protobuf:"bytes,10,opt,name=invite_proof,json=inviteProof,proto3" json:"invite_proof,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -958,6 +964,13 @@ func (x *PairingRequest) GetCustodian() string {
 		return x.Custodian
 	}
 	return ""
+}
+
+func (x *PairingRequest) GetInviteProof() []byte {
+	if x != nil {
+		return x.InviteProof
+	}
+	return nil
 }
 
 // MachineCert is signed by a root key. It is the machine's identity, its
@@ -3209,7 +3222,7 @@ const file_hermesh_identity_v1_identity_proto_rawDesc = "" +
 	"\venvironment\x18\x04 \x01(\tR\venvironment\x12*\n" +
 	"\x11notice_public_key\x18\x05 \x01(\fR\x0fnoticePublicKey\x12\x14\n" +
 	"\x05kinds\x18\x06 \x03(\tR\x05kinds\x127\n" +
-	"\tissued_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\bissuedAt\"\xdb\x02\n" +
+	"\tissued_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\bissuedAt\"\xfe\x02\n" +
 	"\x0ePairingRequest\x124\n" +
 	"\x04kind\x18\x01 \x01(\x0e2 .hermesh.identity.v1.PairingKindR\x04kind\x12,\n" +
 	"\x12subject_public_key\x18\x02 \x01(\fR\x10subjectPublicKey\x12\x14\n" +
@@ -3220,7 +3233,9 @@ const file_hermesh_identity_v1_identity_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12#\n" +
 	"\rconfirm_match\x18\b \x01(\bR\fconfirmMatch\x12\x1c\n" +
-	"\tcustodian\x18\t \x01(\tR\tcustodian\"\xe6\x01\n" +
+	"\tcustodian\x18\t \x01(\tR\tcustodian\x12!\n" +
+	"\finvite_proof\x18\n" +
+	" \x01(\fR\vinviteProof\"\xe6\x01\n" +
 	"\vMachineCert\x12\x19\n" +
 	"\bowner_id\x18\x01 \x01(\tR\aownerId\x12\x1d\n" +
 	"\n" +

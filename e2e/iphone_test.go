@@ -473,6 +473,7 @@ func newIPhoneControl(t *testing.T, w *ownerMac, sessions map[string]string) str
 	var mu sync.Mutex
 	digits := ""
 	joined := ""
+	invited := false // the iPhone that joined scanned the Mac's QR
 	go func() {
 		for ctx.Err() == nil {
 			time.Sleep(300 * time.Millisecond)
@@ -493,7 +494,7 @@ func newIPhoneControl(t *testing.T, w *ownerMac, sessions map[string]string) str
 					continue
 				}
 				mu.Lock()
-				digits, joined = a.MatchCode, p.Label
+				digits, joined, invited = a.MatchCode, p.Label, p.Invited
 				mu.Unlock()
 			}
 		}
@@ -509,6 +510,16 @@ func newIPhoneControl(t *testing.T, w *ownerMac, sessions map[string]string) str
 		iphoneProviderRelease(t, w, mux)
 	}
 	mux.HandleFunc("GET /address", func(rw http.ResponseWriter, _ *http.Request) { reply(rw, map[string]string{"address": w.addr}) })
+	// The QR the Mac's Add a Device shows (docs/cold-start-iphone.md): the phone opens its link as
+	// the camera would.
+	mux.HandleFunc("POST /invite", func(rw http.ResponseWriter, r *http.Request) {
+		res, err := w.app.client.CreateJoinInvite(r.Context(), &localv1.CreateJoinInviteRequest{})
+		if err != nil {
+			http.Error(rw, err.Error(), 500)
+			return
+		}
+		reply(rw, map[string]string{"link": res.Link})
+	})
 	// What the owner set for an agent's sessions on the Mac.
 	mux.HandleFunc("GET /agent-defaults", func(rw http.ResponseWriter, r *http.Request) {
 		res, err := w.app.client.ListMachines(r.Context(), &localv1.ListMachinesRequest{})
@@ -799,7 +810,7 @@ func newIPhoneControl(t *testing.T, w *ownerMac, sessions map[string]string) str
 	mux.HandleFunc("GET /digits", func(rw http.ResponseWriter, _ *http.Request) {
 		mu.Lock()
 		defer mu.Unlock()
-		reply(rw, map[string]string{"digits": digits, "label": joined})
+		reply(rw, map[string]any{"digits": digits, "label": joined, "invited": invited})
 	})
 	// A session's state, by its title.
 	mux.HandleFunc("GET /session", func(rw http.ResponseWriter, r *http.Request) {

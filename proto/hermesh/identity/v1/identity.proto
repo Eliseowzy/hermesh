@@ -125,6 +125,12 @@ message PairingRequest {
   // agent product (the MCP gateway): that server's public URL. The relay
   // accepts it only from its own gateway, never over the network.
   string custodian = 9;
+  // A device that scanned an owner device's join invite (the QR it shows,
+  // CreateJoinInvite): HMAC-SHA256 of subject_public_key under the invite's
+  // key. The key travels only on that screen, never through the relay, so
+  // the device that shows it knows this request is the one that scanned it
+  // and needs no verification code compared (docs/cold-start-iphone.md).
+  bytes invite_proof = 10;
 }
 
 // MachineCert is signed by a root key. It is the machine's identity, its

@@ -25,8 +25,10 @@ extension HermeshUITests {
         }
 
         // The first launch, and the demo from it.
-        XCTAssertTrue(app.buttons["start-new"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.buttons["scan-computer"].waitForExistence(timeout: 30))
         shot("welcome")
+        if go("other-ways") { shot("other ways"); dismiss() }
+        if go("not-installed") { shot("not installed yet"); _ = go("back") }
         if go("try-demo") {
             sleep(3)
             shot("demo work")
@@ -35,16 +37,11 @@ extension HermeshUITests {
             _ = go("exit-demo")
         }
 
-        // Joining by the connection address.
-        XCTAssertTrue(go("own-server"))
-        shot("own server")
-        let field = app.textFields["connection-address"]
-        XCTAssertTrue(field.waitForExistence(timeout: 10))
-        field.tap()
-        field.typeText(try control("address")["address"] as! String)
-        tap("continue")
+        // Joining by the Mac's QR code, its link opened as the camera would.
+        app.open(URL(string: try control("invite", method: "POST")["link"] as! String)!)
         XCTAssertTrue(text("加入你的 Hermesh").waitForExistence(timeout: 30))
         shot("join")
+        if go("learn-join") { shot("join, how it works") }
         tap("send-join")
         let digits = app.textFields["digits"]
         let finish = app.buttons["notifications-on"]

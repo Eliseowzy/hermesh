@@ -10,7 +10,7 @@ import { rise } from "./Stage";
 // 4 Sign in (docs/cold-start-prd.md §5.6): what the Hermesh network does, as the website's
 // connection map at work, and signing in, which can wait. Signed in, every node sparks.
 
-export function Network({ signedIn, signIn, own, next }: { signedIn: boolean; signIn: () => void; own: () => void; next: () => void }) {
+export function Network({ signedIn, signIn, own, addPhone, next }: { signedIn: boolean; signIn: () => void; own: () => void; addPhone: () => void; next: () => void }) {
   const { t } = useTranslation("firstrun");
   const nodes = useRef<Partial<Record<Node, HTMLElement | null>>>({});
   useEffect(() => {
@@ -38,9 +38,14 @@ export function Network({ signedIn, signIn, own, next }: { signedIn: boolean; si
       </div>
       <div className="fr-end in" style={rise(4)}>
         {signedIn ? (
-          <button className="btn primary md push" onClick={next}>
-            {t("net.next")}
-          </button>
+          <>
+            <button className="btn md push" onClick={addPhone}>
+              {t("net.addPhone")}
+            </button>
+            <button className="btn primary md" onClick={next}>
+              {t("net.next")}
+            </button>
+          </>
         ) : (
           <>
             <button className="link" onClick={own}>

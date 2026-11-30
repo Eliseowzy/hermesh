@@ -99,7 +99,8 @@ func JoinMatch(reqs []*localv1.SigningRequest, h Hints) *Match {
 			}
 		case identity.MessageType(&identityv1.RootCert{}):
 			c := &identityv1.RootCert{}
-			if strict(r, c) != nil || c.Version < 2 {
+			// A device that scanned this device's join invite types none.
+			if r.Invited || strict(r, c) != nil || c.Version < 2 {
 				continue
 			}
 			if h.Devices == nil {

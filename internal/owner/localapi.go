@@ -301,6 +301,10 @@ func (l *localService) LookupPairing(ctx context.Context, req *localv1.LookupPai
 	return &localv1.LookupPairingResponse{Details: d}, nil
 }
 
+func (l *localService) CreateJoinInvite(ctx context.Context, _ *localv1.CreateJoinInviteRequest) (*localv1.CreateJoinInviteResponse, error) {
+	return l.o().CreateJoinInvite(ctx)
+}
+
 func (l *localService) ListPairingRequests(ctx context.Context, _ *localv1.ListPairingRequestsRequest) (*localv1.ListPairingRequestsResponse, error) {
 	ps, err := l.o().ListPairingRequests(ctx)
 	if err != nil {

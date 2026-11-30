@@ -352,7 +352,8 @@
     "own": "Use Your Own Server…",
     "skip": "Not Now",
     "signIn": "Sign In",
-    "next": "Continue"
+    "next": "Continue",
+    "addPhone": "Add iPhone…"
   },
   "finish": {
     "title": "You're all set",

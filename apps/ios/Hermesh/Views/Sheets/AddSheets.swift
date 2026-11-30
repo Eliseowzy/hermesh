@@ -648,7 +648,7 @@ struct ScanSheet: View {
 }
 
 /// VisionKit's data scanner, for QR codes; `found` says whether to stop.
-private struct CodeScanner: UIViewControllerRepresentable {
+struct CodeScanner: UIViewControllerRepresentable {
     let found: (String) -> Bool
 
     func makeUIViewController(context: Context) -> DataScannerViewController {

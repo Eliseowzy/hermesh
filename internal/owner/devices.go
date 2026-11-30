@@ -52,6 +52,9 @@ type pendingJoin struct {
 	// A machine only joining as a trusted device: machineCert is its running
 	// machine's, now this device's own.
 	rebind bool
+	// Joined by a scanned invite: the owner came from its own screen, so
+	// ConfirmJoin needs no digits (invite.go).
+	pinned bool
 }
 
 // RequestJoin asks to become one of an owner's trusted devices. One Touch
@@ -100,10 +103,12 @@ func (o *Owner) RequestJoin(ctx context.Context, req *localv1.RequestJoinRequest
 	o.mu.Lock()
 	o.rootPub = rootPub
 	o.mu.Unlock()
-	msgs := []proto.Message{
-		&identityv1.PairingRequest{Kind: identityv1.PairingKind_PAIRING_KIND_DEVICE, SubjectPublicKey: req.RootPublicKey, Label: req.RootLabel,
-			Hostname: host, Platform: req.RootPlatform, OwnerId: req.OwnerId, CreatedAt: timestamppb.Now()},
-		deviceCert(req.OwnerId, device, req.RootLabel)}
+	pairing := &identityv1.PairingRequest{Kind: identityv1.PairingKind_PAIRING_KIND_DEVICE, SubjectPublicKey: req.RootPublicKey, Label: req.RootLabel,
+		Hostname: host, Platform: req.RootPlatform, OwnerId: req.OwnerId, CreatedAt: timestamppb.Now()}
+	if len(req.InviteKey) > 0 {
+		pairing.InviteProof = InviteProof(req.InviteKey, req.RootPublicKey)
+	}
+	msgs := []proto.Message{pairing, deviceCert(req.OwnerId, device, req.RootLabel)}
 	herGrant := -1 // its index in signed, when Her already runs on this device's machine
 	if req.LocalMachineName != "" {
 		nc, err := o.localMachineCert(req.OwnerId, rootPub)
@@ -128,7 +133,8 @@ func (o *Owner) RequestJoin(ctx context.Context, req *localv1.RequestJoinRequest
 	if err != nil {
 		return nil, err
 	}
-	j := &pendingJoin{code: res.Code, relayURL: relayURL, ownerID: req.OwnerId, account: req.Account, rootPub: req.RootPublicKey, device: device, deviceCert: signed[1]}
+	j := &pendingJoin{code: res.Code, relayURL: relayURL, ownerID: req.OwnerId, account: req.Account, rootPub: req.RootPublicKey, device: device, deviceCert: signed[1],
+		pinned: len(req.InviteKey) > 0}
 	if len(signed) > 2 {
 		j.machineCert, j.machineName, j.rebind = signed[2], req.LocalMachineName, running != nil
 	}
@@ -210,6 +216,7 @@ type persistedJoin struct {
 	MachineOnly bool   `json:"machine_only,omitempty"`
 	Match       bool   `json:"match,omitempty"`
 	Rebind      bool   `json:"rebind,omitempty"`
+	Pinned      bool   `json:"pinned,omitempty"`
 }
 
 func (o *Owner) pendingJoinKeyPath() string {
@@ -251,6 +258,7 @@ func (o *Owner) persistJoin(j pendingJoin) {
 		MachineOnly: j.machineOnly,
 		Match:       j.match,
 		Rebind:      j.rebind,
+		Pinned:      j.pinned,
 	}
 	if j.deviceCert != nil {
 		p.DeviceCert = marshal(j.deviceCert)
@@ -293,6 +301,7 @@ func (o *Owner) loadPendingJoin() {
 		machineOnly: p.MachineOnly,
 		match:       p.Match,
 		rebind:      p.Rebind,
+		pinned:      p.Pinned,
 	}
 	if !p.MachineOnly {
 		dev, err := identity.LoadKey(o.pendingJoinKeyPath())
@@ -420,7 +429,7 @@ func (o *Owner) WaitJoin(ctx context.Context, code string) (*localv1.WaitJoinRes
 	o.mu.Unlock()
 	o.persistJoin(snap)
 	last := chain.Certs[len(chain.Certs)-1]
-	res := &localv1.WaitJoinResponse{Done: true, MatchRequired: true}
+	res := &localv1.WaitJoinResponse{Done: true, MatchRequired: !j.pinned}
 	for _, rk := range trust.Root().RootKeys {
 		pub, _ := identity.ParsePublicKey(rk.PublicKey)
 		if identity.KeyID(pub) == last.SignerKeyId {
@@ -454,7 +463,7 @@ func (o *Owner) ConfirmJoin(ctx context.Context, code string, accept bool, match
 	if j.machineOnly {
 		admitted = j.machineCert
 	}
-	if (j.match || !j.machineOnly) && match != identity.JoinMatchCode(admitted.GetBody()) {
+	if (j.match || !j.machineOnly) && !j.pinned && match != identity.JoinMatchCode(admitted.GetBody()) {
 		o.mu.Lock()
 		j.wrong++
 		cleared := j.wrong >= 3
@@ -667,6 +676,12 @@ func (o *Owner) ApproveDevicePairing(ctx context.Context, code string) (string, 
 		if typed {
 			ctx = withConfirmed(ctx)
 		}
+		if o.invitedBy(pr) {
+			ctx = withConfirmed(ctx)
+		}
+		if scanned(pr) {
+			ctx = withInvited(ctx)
+		}
 		signed, err := o.extendChain(ctx, ctl, keys)
 		if err != nil {
 			return "", "", err
@@ -676,6 +691,7 @@ func (o *Owner) ApproveDevicePairing(ctx context.Context, code string) (string, 
 	if _, err := ctl.CompletePairing(ctx, &relayv1.CompletePairingRequest{Code: identity.NormalizePairingCode(code), Credential: last}); err != nil {
 		return "", "", err
 	}
+	o.invites.spend(pr.SubjectPublicKey, pr.InviteProof)
 	return identity.KeyID(pub), identity.JoinMatchCode(last.GetBody()), nil
 }
 

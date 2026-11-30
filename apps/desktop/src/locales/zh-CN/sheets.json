@@ -34,7 +34,14 @@
     "step3_win": "回到这里，用 Windows Hello 批准",
     "step3_linux": "回到这里，用系统密码批准",
     "note": "在任何地方都能连，也能接入云端助手和其他电脑。",
-    "waiting": "等它连上来…"
+    "waiting": "等它连上来…",
+    "needsSignIn": "添加设备需要登录",
+    "scan": "用 iPhone 上的 Hermesh 扫描",
+    "scanNote": "还没装？在 iPhone 上打开 hermesh.io/download。",
+    "computer": "添加另一台电脑…",
+    "qrLabel": "给 iPhone 应用扫描的二维码",
+    "scanNoteHosted": "还没装？用 iPhone 的相机扫这个码，看看怎么安装。",
+    "olderBackend": "这台电脑上的 Hermesh 后台服务还是旧版本，还不能显示二维码。退出 Hermesh 再重新打开，就能用 iPhone 扫码了。"
   },
   "addProject": {
     "added": "已添加项目「{{name}}」",
@@ -115,7 +122,10 @@
     "signerConfirmed_win": "用 Windows Hello 批准。",
     "signerConfirmed_linux": "用系统密码批准。",
     "later": "以后再说",
-    "addTrusted": "加为可信设备"
+    "addTrusted": "加为可信设备",
+    "invited": "{{who}} · 它扫了这里显示的二维码，无需核对",
+    "approvedInvited": "「{{name}}」已加入",
+    "invitedStale": "{{who}} · 它扫的二维码已过期，请核对它显示的核对码："
   },
   "requests": {
     "label": "待你批准",

@@ -103,6 +103,10 @@ two digits.
 
 ### 5.1 First run
 
+> Superseded 2026-11-30 by [cold-start-iphone.md](cold-start-iphone.md): the
+> first page leads with the computer's QR code, in ink, and signing in is one
+> of the other ways. What follows is the first version.
+
 It opens on a page of its own the first time, after signing out and after
 Erase Everything, and it splits by what the person says first:
 

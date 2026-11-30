@@ -843,7 +843,7 @@ func desktopWorld(t *testing.T, fresh, limited, wake bool, titleGen ...bool) des
 		}
 		w.restartOwner(false)
 	}
-	for i := 0; fresh && i < 13; i++ {
+	for i := 0; fresh && i < 14; i++ {
 		f.Fresh = append(f.Fresh, newFreshOwner(t, w, fmt.Sprintf("fresh-%d", i), i == 0, i == 8))
 	}
 	return f

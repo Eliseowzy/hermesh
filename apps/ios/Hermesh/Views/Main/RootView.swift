@@ -5,6 +5,8 @@ import SwiftUI
 struct RootView: View {
     @Environment(AppModel.self) private var model
     @AppStorage(Guide.key) private var guide = ""
+    /// Leaving the first run, its ink gives way to the app (0.9 s).
+    @State private var ink = false
 
     var body: some View {
         @Bindable var model = model
@@ -14,7 +16,12 @@ struct RootView: View {
             } else {
                 switch model.phase {
                 case .starting:
-                    MovingMark(size: 72).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    // With nothing kept, the first run follows: its ink, so that nothing flashes before it.
+                    if model.hasWorld {
+                        MovingMark(size: 72).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        Ink.background.ignoresSafeArea()
+                    }
                 case .failed(let message):
                     ContentUnavailableView("Hermesh couldn’t start", systemImage: "exclamationmark.triangle", description: Text(message))
                 case .onboarding:
@@ -23,6 +30,19 @@ struct RootView: View {
                     // Set up here: the guide until it is done or put off.
                     if guide == Guide.on { GuideView() } else { MainView() }
                 }
+            }
+        }
+        .overlay {
+            Ink.background.ignoresSafeArea().opacity(ink ? 1 : 0).allowsHitTesting(false).accessibilityHidden(true)
+        }
+        .onChange(of: model.phase) { old, new in
+            guard old == .onboarding, new == .ready else { return }
+            ink = true
+            withAnimation(.easeOut(duration: 0.9).delay(0.1)) { ink = false }
+            // Her's arrival is for the first page only: met later, she is not arriving.
+            Task {
+                try? await Task.sleep(for: .seconds(4))
+                model.arrived = false
             }
         }
         #if targetEnvironment(simulator)

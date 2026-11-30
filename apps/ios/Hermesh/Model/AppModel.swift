@@ -408,6 +408,10 @@ final class AppModel {
     }
     /// A hermesh:// link the app was opened with, for onboarding.
     var onboardingLink: URL?
+    /// The first run's sample workspace shows: it keeps the app's own look, not the first run's ink.
+    var inDemo = false
+    /// Just set up or joined: the first page after the first run is met once (Her's arrival).
+    var arrived = false
 
     init(demo: DemoService? = nil) {
         isDemo = demo != nil
@@ -731,6 +735,8 @@ final class AppModel {
     /// The world as the app last showed it, from the phone, as a Watch's first message.
     private func restoreWorld() -> Hermesh_Local_V1_WatchResponse? {
         guard let data = try? Data(contentsOf: worldFile), var w = try? Hermesh_Local_V1_WatchResponse(serializedBytes: data) else { return nil }
+        // One kept before this iPhone belonged to an owner is not shown: the first run follows, with nothing before it.
+        guard w.status.initialized else { return nil }
         w.pairings.removeAll { $0.hasExpiresAt && $0.expiresAt.date < Date() }
         w.status.relayConnected = false
         apply(w)
@@ -1560,6 +1566,9 @@ final class AppModel {
     func open(_ url: URL) {
         if phase == .ready, let code = PairingLink.code(url) {
             Task { await openPairingCode(code) }
+        } else if phase == .ready, InviteLink(url) != nil {
+            // A computer's QR, scanned with the Camera once this iPhone joined: nothing to do.
+            show(String(localized: "This iPhone has already joined"))
         } else {
             onboardingLink = url
         }

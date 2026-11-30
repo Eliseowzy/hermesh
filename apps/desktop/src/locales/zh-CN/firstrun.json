@@ -350,7 +350,8 @@
     "own": "使用自己的服务器…",
     "skip": "暂不登录",
     "signIn": "登录",
-    "next": "继续"
+    "next": "继续",
+    "addPhone": "添加 iPhone…"
   },
   "finish": {
     "title": "设置完成",

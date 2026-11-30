@@ -213,7 +213,7 @@ final class HermeshUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["账号与设备"].waitForExistence(timeout: 15))
         XCTAssertTrue(deletion.exists)
         XCTAssertTrue(app.buttons["erase-everything"].exists)
-        XCTAssertFalse(app.buttons["start-new"].exists, "returning from the browser does not sign out or erase the phone")
+        XCTAssertFalse(app.buttons["scan-computer"].exists, "returning from the browser does not sign out or erase the phone")
     }
 
     func testProviderMaintenance() throws {
@@ -299,32 +299,41 @@ final class HermeshUITests: XCTestCase {
     // MARK: Steps
 
     /// `herRuns`: Her runs on the owner's Mac already, so her conversation is the first page.
+    /// A cold start alone: the first page, the Mac's QR code, joined with nothing to compare, and on into the app.
+    @objc func testJoinByQR() throws {
+        let first = XCTAttachment(screenshot: app.screenshot())
+        first.name = "cold-start-welcome"; first.lifetime = .keepAlways; add(first)
+        try join()
+        let landed = XCTAttachment(screenshot: app.screenshot())
+        landed.name = "cold-start-landed"; landed.lifetime = .keepAlways; add(landed)
+    }
+
+    /// Joins the Mac's owner the way people do (docs/cold-start-iphone.md): the first page asks for the QR code
+    /// the Mac's Add a Device shows; its link is opened as the camera would. One Face ID, the Mac approves (the
+    /// test at once), and there is nothing to compare or type.
     func join(herRuns: Bool = false) throws {
-        let address = try control("address")["address"] as! String
-        tap("own-server")
-        let field = app.textFields["connection-address"]
-        XCTAssertTrue(field.waitForExistence(timeout: 10))
-        field.tap()
-        field.typeText(address)
-        tap("continue")
-        // What joining does, before Face ID; nothing is sent until the tap.
+        XCTAssertTrue(app.buttons["scan-computer"].waitForExistence(timeout: 30), "the first page")
+        let link = try control("invite", method: "POST")["link"] as! String
+        app.open(URL(string: link)!)
+        // Who it joins and what joining gives, before Face ID; how it works on request; nothing is sent until the tap.
         XCTAssertTrue(text("加入你的 Hermesh").waitForExistence(timeout: 30), "the join page")
-        XCTAssertTrue(text("用面容 ID 签名加入请求").exists && text("只转发").exists)
+        let scanned = app.descendants(matching: .any)["scanned-computer"].firstMatch
+        XCTAssertTrue(scanned.exists && scanned.label.contains("已扫描它的二维码"), "the computer scanned")
+        XCTAssertFalse(text("用面容 ID 签名加入请求").exists, "how joining works, folded")
+        tap("learn-join")
+        XCTAssertTrue(text("用面容 ID 签名加入请求").waitForExistence(timeout: 5) && text("二维码已替你核对，只需批准").exists)
         XCTAssertFalse(app.descendants(matching: .any)["verification-code"].exists, "no request yet")
         tap("send-join")
-        // The Mac approves (the test approves at once, so the waiting screen
-        // may be gone already); then the two digits it shows, unless none
-        // are asked for.
-        let digits = app.textFields["digits"]
+        // Joined: no code shown, no digits asked; the Mac saw the request as the scanner's.
         let finish = app.buttons["notifications-on"]
         let deadline = Date().addingTimeInterval(60)
-        while !digits.exists && !finish.exists && Date() < deadline { sleep(1) }
-        if digits.exists {
-            let d = try waitFor("the Mac's digits") { (try? self.control("digits")["digits"] as? String).flatMap { $0?.isEmpty == false ? $0 : nil } }
-            digits.tap()
-            digits.typeText(d)
+        while !finish.exists && Date() < deadline {
+            XCTAssertFalse(app.textFields["digits"].exists, "digits asked for a scanned QR")
+            XCTAssertFalse(app.descendants(matching: .any)["verification-code"].exists, "a code to compare for a scanned QR")
+            sleep(1)
         }
         XCTAssertTrue(finish.waitForExistence(timeout: 30), "joined")
+        XCTAssertEqual(try control("digits")["invited"] as? Bool, true, "the Mac approved it as the scanner's")
         XCTAssertTrue(text("打开通知").exists)
         allowNotifications(after: finish)
         if herRuns { return }

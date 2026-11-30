@@ -14,6 +14,7 @@ enum GuidePart: Int {
 /// page left it.
 struct GuideProgress: View {
     let part: GuidePart
+    @Environment(\.ink) private var ink
     @State private var shown: Double = GuideProgress.last
     /// What the last page showed, so the next one grows from there.
     private static var last: Double = 0
@@ -23,7 +24,8 @@ struct GuideProgress: View {
         GeometryReader { g in
             ZStack(alignment: .leading) {
                 Capsule().fill(Color(.systemFill))
-                Capsule().fill(Color.accentColor).frame(width: g.size.width * shown)
+                Capsule().fill(ink ? AnyShapeStyle(LinearGradient(colors: Ink.aurora, startPoint: .leading, endPoint: .trailing)) : AnyShapeStyle(Color.accentColor))
+                    .frame(width: g.size.width * shown)
             }
         }
         .frame(height: 5)
@@ -79,6 +81,7 @@ struct GuidePage<Content: View, Footer: View>: View {
     var lede: Text?
     @ViewBuilder var content: Content
     @ViewBuilder var footer: Footer
+    @Environment(\.ink) private var ink
 
     var body: some View {
         VStack(spacing: 0) {
@@ -86,23 +89,26 @@ struct GuidePage<Content: View, Footer: View>: View {
             ScrollView {
                 VStack(alignment: centered ? .center : .leading, spacing: 0) {
                     if centered { Spacer(minLength: 60) }
-                    if let icon { icon.padding(.horizontal, 20).padding(.top, 18) }
+                    if let icon { icon.padding(.horizontal, 20).padding(.top, 18).rise(0) }
                     title.font(.largeTitle.bold()).multilineTextAlignment(centered ? .center : .leading)
                         .padding(.horizontal, 20).padding(.top, 14)
                         .accessibilityAddTraits(.isHeader)
+                        .rise(1)
                     if let lede {
                         lede.font(.body).foregroundStyle(.secondary).multilineTextAlignment(centered ? .center : .leading)
                             .padding(.horizontal, 20).padding(.top, 10)
+                            .rise(2)
                     }
-                    VStack(alignment: .leading, spacing: 13) { content }.padding(.top, 22)
+                    VStack(alignment: .leading, spacing: 13) { content }.padding(.top, 22).rise(3)
                 }
                 .frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
             }
             .scrollBounceBehavior(.basedOnSize)
             VStack(spacing: 4) { footer }
                 .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 8)
+                .rise(4)
         }
-        .background(Color(.systemGroupedBackground))
+        .background(ink ? Color.clear : Color(.systemGroupedBackground))
     }
 }
 
@@ -112,17 +118,42 @@ struct GuideButton: View {
     var systemImage: String?
     var id: String?
     let action: () -> Void
+    @Environment(\.ink) private var ink
+    @Environment(\.isEnabled) private var enabled
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                if let systemImage { Image(systemName: systemImage) }
-                title
+        if ink {
+            // In ink: the page's one white button.
+            Button(action: action) {
+                label.font(.body.weight(.semibold)).foregroundStyle(Ink.buttonText)
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .background(.white.opacity(enabled ? 1 : 0.55), in: .capsule)
+                    .shadow(color: Ink.aurora[1].opacity(0.22), radius: 14, y: 8)
+                    .contentShape(.capsule)
             }
-            .frame(maxWidth: .infinity)
+            .buttonStyle(InkPress())
+            .accessibilityIdentifier(id ?? "")
+        } else {
+            Button(action: action) { label.frame(maxWidth: .infinity) }
+                .buttonStyle(.glassProminent).controlSize(.large)
+                .accessibilityIdentifier(id ?? "")
         }
-        .buttonStyle(.glassProminent).controlSize(.large)
-        .accessibilityIdentifier(id ?? "")
+    }
+
+    private var label: some View {
+        HStack(spacing: 8) {
+            if let systemImage { Image(systemName: systemImage) }
+            title
+        }
+    }
+}
+
+/// A press in ink: a little smaller while held.
+struct InkPress: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .animation(.smooth(duration: 0.15), value: configuration.isPressed)
     }
 }
 
@@ -132,6 +163,7 @@ struct GuideLink: View {
     var systemImage: String?
     var id: String?
     let action: () -> Void
+    @Environment(\.ink) private var ink
 
     var body: some View {
         Button(action: action) {
@@ -141,6 +173,7 @@ struct GuideLink: View {
             }
             .frame(maxWidth: .infinity).padding(.vertical, 12)
         }
+        .tint(ink ? Ink.accentText : nil)
         .accessibilityIdentifier(id ?? "")
     }
 }
@@ -161,10 +194,13 @@ struct GuideWaiting: View {
 /// A rounded group of rows, as in the app's lists.
 struct GuideCard<Content: View>: View {
     @ViewBuilder var content: Content
+    @Environment(\.ink) private var ink
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
         VStack(spacing: 0) { content }
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .background(ink ? Ink.card : Color(.secondarySystemGroupedBackground), in: shape)
+            .overlay { if ink { shape.strokeBorder(Ink.hairline, lineWidth: 0.5) } }
             .padding(.horizontal, 16)
     }
 }
@@ -188,13 +224,14 @@ struct GuideTile: View {
     let systemImage: String
     var accent = true
     var size: CGFloat = 32
+    @Environment(\.ink) private var ink
 
     var body: some View {
         Image(systemName: systemImage)
             .font(.system(size: size * 0.5, weight: .medium))
-            .foregroundStyle(accent ? Color.accentColor : .secondary)
+            .foregroundStyle(accent ? (ink ? Ink.accentText : Color.accentColor) : .secondary)
             .frame(width: size, height: size)
-            .background(accent ? Color.accentColor.opacity(0.12) : Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
+            .background(accent ? (ink ? Ink.accentFill : Color.accentColor.opacity(0.12)) : Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
     }
 }
 
@@ -355,7 +392,10 @@ struct JoinDiagram: View {
     /// The server's name: hermesh.io, or the host of one's own.
     let server: String
     let stage: Stage
+    /// The device that approves, when known before it does (the computer whose QR was scanned).
+    var approver = ""
     @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.ink) private var ink
 
     private let width: CGFloat = 340, height: CGFloat = 150
     private let phone = CGPoint(x: 62, y: 50), other = CGPoint(x: 278, y: 50)
@@ -380,9 +420,9 @@ struct JoinDiagram: View {
             Text(server).font(.caption2.monospaced()).lineLimit(1).minimumScaleFactor(0.7)
                 .frame(width: 76).position(x: 170, y: 42)
             Text("Only relays").font(.caption2).foregroundStyle(.secondary).fixedSize().position(x: 170, y: 60)
-            Circle().fill(Color.accentColor).frame(width: 52, height: 52).position(phone)
+            Circle().fill(ink ? Ink.solid : Color.accentColor).frame(width: 52, height: 52).position(phone)
             Image(systemName: "key").font(.system(size: 22, weight: .medium)).foregroundStyle(.white).position(phone)
-            Circle().fill(Color(.systemGroupedBackground))
+            Circle().fill(ink ? Ink.background : Color(.systemGroupedBackground))
                 .overlay(Circle().strokeBorder(approved ? Color.green : Color(.separator), lineWidth: approved ? 2 : 1))
                 .frame(width: 52, height: 52).position(other)
             Image(systemName: "laptopcomputer").font(.system(size: 20, weight: .medium)).position(other)
@@ -402,6 +442,7 @@ struct JoinDiagram: View {
 
     private var otherName: Text {
         if case .approved(let by) = stage, !by.isEmpty { return Text(verbatim: by) }
+        if !approver.isEmpty { return Text(verbatim: approver) }
         return Text("Other device")
     }
 
@@ -440,7 +481,7 @@ struct JoinDiagram: View {
         }
         // The server, over the line: the request goes through it.
         let box = Path(roundedRect: CGRect(x: 128, y: 16, width: 84, height: 68), cornerRadius: 14)
-        ctx.fill(box, with: .color(Color(.systemGroupedBackground)))
+        ctx.fill(box, with: .color(ink ? Ink.background : Color(.systemGroupedBackground)))
         ctx.stroke(box, with: .color(Color(.separator)), lineWidth: 1)
         guard !still, stage != .ready else { return }
         // The request goes over to the other device; the approval comes back.

@@ -84,6 +84,10 @@ service LocalService {
   // Requests waiting for this owner's approval, newest first: machines and
   // personal agents that used the connection address.
   rpc ListPairingRequests(ListPairingRequestsRequest) returns (ListPairingRequestsResponse);
+  // A link for a new device to join with, shown as a QR on this one: the
+  // relay, the owner and a key only this screen shows. A device that scans
+  // it joins without comparing codes or typing digits.
+  rpc CreateJoinInvite(CreateJoinInviteRequest) returns (CreateJoinInviteResponse);
   rpc ApproveMachinePairing(ApproveMachinePairingRequest) returns (ApproveMachinePairingResponse);
   rpc ApproveClientPairing(ApproveClientPairingRequest) returns (ApproveClientPairingResponse);
 
@@ -431,6 +435,10 @@ message RequestJoinRequest {
   bool owner_typed = 8;
   // As SetupRequest.account.
   string account = 9;
+  // The key of a join invite this device scanned (CreateJoinInvite): the
+  // owner_id came from the owner's own screen, so ConfirmJoin asks for no
+  // digits, and the request carries the proof that it is the scanner's.
+  bytes invite_key = 10;
 }
 
 message RequestJoinResponse {
@@ -633,6 +641,9 @@ message SigningRequest {
   // the batch (its caller cancelled or timed out), so dismiss it. Nothing
   // to complete.
   bool cancel = 13;
+  // A root cert adding a device that scanned this device's join invite:
+  // it types no digits, so none are shown after signing.
+  bool invited = 14;
 }
 
 message Caller {
@@ -681,6 +692,19 @@ message PairingDetails {
   // their account (a pairing link, an MCP consent, a code typed here): its
   // requester shows no verification code to compare.
   bool confirmed = 11;
+  // A device that scanned a join invite: it types no digits once approved.
+  // When the invite is one this device shows and still good (its request
+  // proves it), confirmed too; when it expired or was spent, its
+  // verification code is compared as any other's.
+  bool invited = 12;
+}
+
+message CreateJoinInviteRequest {}
+
+message CreateJoinInviteResponse {
+  // hermesh://invite?…: what the QR holds.
+  string link = 1;
+  google.protobuf.Timestamp expires_at = 2;
 }
 
 message ListPairingRequestsRequest {}

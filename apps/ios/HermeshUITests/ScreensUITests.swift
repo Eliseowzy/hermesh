@@ -20,6 +20,7 @@ final class ScreensUITests: XCTestCase {
 
         // Joins the demo world by its connection address; its Mac approves.
         let address = try get(control, "address")["address"] as! String
+        tap("other-ways")
         tap("own-server")
         let field = app.textFields["connection-address"]
         XCTAssertTrue(field.waitForExistence(timeout: 10))

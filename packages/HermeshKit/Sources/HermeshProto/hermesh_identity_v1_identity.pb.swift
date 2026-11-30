@@ -544,6 +544,13 @@ public nonisolated struct Hermesh_Identity_V1_PairingRequest: Sendable {
   /// accepts it only from its own gateway, never over the network.
   public var custodian: String = String()
 
+  /// A device that scanned an owner device's join invite (the QR it shows,
+  /// CreateJoinInvite): HMAC-SHA256 of subject_public_key under the invite's
+  /// key. The key travels only on that screen, never through the relay, so
+  /// the device that shows it knows this request is the one that scanned it
+  /// and needs no verification code compared (docs/cold-start-iphone.md).
+  public var inviteProof: Data = Data()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1811,7 +1818,7 @@ nonisolated extension Hermesh_Identity_V1_PushRegistration: SwiftProtobuf.Messag
 
 nonisolated extension Hermesh_Identity_V1_PairingRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".PairingRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}kind\0\u{3}subject_public_key\0\u{1}label\0\u{1}hostname\0\u{1}platform\0\u{3}owner_id\0\u{3}created_at\0\u{3}confirm_match\0\u{1}custodian\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}kind\0\u{3}subject_public_key\0\u{1}label\0\u{1}hostname\0\u{1}platform\0\u{3}owner_id\0\u{3}created_at\0\u{3}confirm_match\0\u{1}custodian\0\u{3}invite_proof\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1828,6 +1835,7 @@ nonisolated extension Hermesh_Identity_V1_PairingRequest: SwiftProtobuf.Message,
       case 7: try { try decoder.decodeSingularMessageField(value: &self._createdAt) }()
       case 8: try { try decoder.decodeSingularBoolField(value: &self.confirmMatch) }()
       case 9: try { try decoder.decodeSingularStringField(value: &self.custodian) }()
+      case 10: try { try decoder.decodeSingularBytesField(value: &self.inviteProof) }()
       default: break
       }
     }
@@ -1865,6 +1873,9 @@ nonisolated extension Hermesh_Identity_V1_PairingRequest: SwiftProtobuf.Message,
     if !self.custodian.isEmpty {
       try visitor.visitSingularStringField(value: self.custodian, fieldNumber: 9)
     }
+    if !self.inviteProof.isEmpty {
+      try visitor.visitSingularBytesField(value: self.inviteProof, fieldNumber: 10)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -1878,6 +1889,7 @@ nonisolated extension Hermesh_Identity_V1_PairingRequest: SwiftProtobuf.Message,
     if lhs._createdAt != rhs._createdAt {return false}
     if lhs.confirmMatch != rhs.confirmMatch {return false}
     if lhs.custodian != rhs.custodian {return false}
+    if lhs.inviteProof != rhs.inviteProof {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

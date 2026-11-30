@@ -94,13 +94,13 @@ function Body({ sheet }: { sheet: Sheet }) {
     case "needSignIn":
       return <NeedSignInSheet what={sheet.what} />;
     case "signIn":
-      return <SignInSheet way={sheet.way} link={sheet.link} />;
+      return <SignInSheet way={sheet.way} link={sheet.link} then={sheet.then} />;
   }
 }
 
-/** Signing in from the main window or Settings: the first run's pages, in a sheet; a toast once done. */
-function SignInSheet({ way, link }: { way: "official" | "own" | "join"; link?: string }) {
+/** Signing in from the main window or Settings: the first run's pages, in a sheet; a toast once done, and the sheet it was for. */
+function SignInSheet({ way, link, then }: { way: "official" | "own" | "join"; link?: string; then?: "addDevice" }) {
   const st = useStore();
   const { t } = useTranslation("settings");
-  return <SignInFlow way={way} link={link} close={() => st.set({ sheet: null })} done={(kind) => (st.set({ sheet: null }), st.show(kind === "official" ? t("account.signedInToast") : t("account.ownToast")))} />;
+  return <SignInFlow way={way} link={link} close={() => st.set({ sheet: null })} done={(kind) => (st.set({ sheet: then ? { kind: then } : null }), st.show(kind === "official" ? t("account.signedInToast") : t("account.ownToast")))} />;
 }

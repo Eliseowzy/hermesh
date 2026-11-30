@@ -15,11 +15,17 @@ struct HermeshApp: App {
         SigningPreview.device = .iPhone
     }
 
+    /// The first run, or starting with nothing kept (the first run follows), outside its sample workspace.
+    private var inInk: Bool {
+        (model.phase == .onboarding || (model.phase == .starting && !model.hasWorld)) && !model.inDemo
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(model)
-                .preferredColorScheme(appearance == "light" ? .light : appearance == "dark" ? .dark : nil)
+                // The first run is in ink, whatever the appearance (docs/cold-start-iphone.md); its sample workspace is not.
+                .preferredColorScheme(inInk ? .dark : appearance == "light" ? .light : appearance == "dark" ? .dark : nil)
                 .task {
                     if !ProcessInfo.processInfo.arguments.contains("-HermeshTestScreen") {
                         await model.start()

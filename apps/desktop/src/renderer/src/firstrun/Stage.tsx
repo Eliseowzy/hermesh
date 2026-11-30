@@ -16,7 +16,7 @@ export type Aura = "welcome" | "team" | "her" | "awake" | "perms" | "far" | "lin
 
 const progress: Record<Aura, string> = { welcome: "5%", team: "24%", her: "44%", awake: "52%", perms: "68%", far: "84%", linked: "84%", done: "100%" };
 
-export function Stage({ aura, page, children, sheet }: { aura: Aura; page: string; children: ReactNode; sheet?: ReactNode }) {
+export function Stage({ aura, page, children, sheet, overlay }: { aura: Aura; page: string; children: ReactNode; sheet?: ReactNode; overlay?: ReactNode }) {
   const st = useStore();
   const root = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -70,6 +70,7 @@ export function Stage({ aura, page, children, sheet }: { aura: Aura; page: strin
         {leaving ? last.current : children}
       </div>
       <canvas className="fr-fx" ref={canvas} aria-hidden="true" />
+      {overlay}
       {sheet && (
         <div className="fr-scrim">
           <div className="fr-sheet" role="dialog" aria-modal="true">

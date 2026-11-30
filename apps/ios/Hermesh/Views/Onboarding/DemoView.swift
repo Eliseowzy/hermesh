@@ -2,6 +2,8 @@ import HermeshProto
 import SwiftUI
 
 struct DemoView: View {
+    /// From the first run: leave the sample workspace for a real computer's QR code.
+    var connect: (() -> Void)?
     @State private var model = AppModel(demo: DemoService())
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
@@ -19,6 +21,11 @@ struct DemoView: View {
                     Spacer()
                     Button("Exit Demo") { dismiss() }
                         .accessibilityIdentifier("exit-demo")
+                    if let connect {
+                        Button("Connect My Computer", action: connect)
+                            .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+                            .accessibilityIdentifier("demo-connect")
+                    }
                 }
                 .padding(.horizontal, 18).padding(.vertical, 10)
                 .background(.regularMaterial)

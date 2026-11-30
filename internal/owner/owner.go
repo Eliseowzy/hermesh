@@ -93,6 +93,7 @@ type Owner struct {
 	// byCode: machine and device requests the person looked up by their
 	// code here.
 	byCode       map[string]bool
+	invites      invites // join invites shown here (invite.go)
 	pendingMu    sync.Mutex                    // pending names (pendingNames)
 	cardsMu      sync.Mutex                    // one card sync at a time (cards.go)
 	syncMu       sync.Mutex                    // sync X25519 key creation (deltas.go)
@@ -2392,6 +2393,12 @@ func (o *Owner) pairingDetails(norm string, request *identityv1.Signed, expiresA
 		Fingerprint: identity.ShortFingerprint(pr.SubjectPublicKey), ExpiresAt: expiresAt, Code: norm,
 		VerificationCode: identity.VerificationCode(pr.Kind, pr.SubjectPublicKey, o.ownerID), Custodian: pr.Custodian,
 		Confirmed: clientConfirmed(pr)}
+	// A device that scanned an invite: it types no digits; one shown here and still good proves the
+	// request is the scanner's, so there is nothing to compare either.
+	if scanned(pr) {
+		d.Invited = true
+		d.Confirmed = d.Confirmed || o.invitedBy(pr)
+	}
 	switch pr.Kind {
 	case identityv1.PairingKind_PAIRING_KIND_MACHINE:
 		d.SubjectId = identity.MachineID(pr.SubjectPublicKey)

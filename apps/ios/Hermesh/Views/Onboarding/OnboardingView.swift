@@ -6,43 +6,57 @@ import HermeshSessions
 import Network
 import SwiftUI
 import UserNotifications
+import VisionKit
 
 /// The official service the app signs in to.
 let officialCenter = URL(string: "https://hermesh.io")!
 
-/// The first run (docs/onboarding.md §5.1): first time, or already using
-/// Hermesh on another device; signing in (or one's own server), then this
-/// iPhone's management key and the guide, or another device's approval and
-/// its two digits; then notifications.
+/// The first run (docs/cold-start-iphone.md), in ink: the phone runs nothing, so it starts by
+/// reaching a computer. The way in is the QR code Hermesh on that computer shows: scanned, this
+/// iPhone joins its owner with one Face ID, approved there, and lands on Her. Without the app on
+/// a computer yet, it says how to get it; signing in (or one's own server) is the other way, for
+/// an iPhone set up first. Notifications last.
 struct OnboardingView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.webAuthenticationSession) private var webAuth
+    @Environment(\.accessibilityReduceMotion) private var still
     @AppStorage(Guide.key) private var guide = ""
 
     enum Step: Hashable {
         case welcome
+        /// No Hermesh on a computer yet: how to get it there.
+        case install
         case ownServer
-        /// Chose the first time, but the account already has trusted devices.
-        case inUse(owner: String, relay: String)
-        /// Chose another device, but the account is new.
-        case newAccount
-        /// The management key, made with `pending` once asked for.
-        case key
-        /// Asking to join this owner, then waiting for another device.
-        case approve(owner: String, relay: String)
+        /// Joining an owner: by the QR a computer of theirs shows, or by the account just signed in to.
+        case join(Joining)
         case digits(code: String, by: String)
         case joined
-        /// Last; the guide follows when this iPhone was set up here.
+        /// A new account: this iPhone becomes its first trusted device.
+        case key
+        /// Last; the guide follows when this iPhone set the owner up.
         case notifications(guided: Bool)
     }
 
-    @State private var showingDemo = false
+    /// Whom to join and how this iPhone knows them.
+    struct Joining: Hashable {
+        var relay: String
+        var owner: String
+        /// The computer that showed the QR ("" when joining by the account).
+        var name = ""
+        /// The invite's key, from the QR: the owner came from its screen, so no codes to compare.
+        var key: Data?
+    }
+
     @State private var step: Step = .welcome
-    @State private var forward = true
-    /// The card chosen on the first page: already using Hermesh elsewhere.
-    @State private var joining = false
-    /// Signing in again for another account: no cookies kept from the last.
-    @State private var anotherAccount = false
+    /// The mark has drawn itself and settled into the wordmark (once a launch).
+    @State private var launched = OnboardingView.launchedOnce
+    @State private var titleShown = OnboardingView.launchedOnce
+    @Namespace private var markSpace
+    @State private var showingDemo = false
+    @State private var scanning = false
+    @State private var otherWays = false
+    /// What a step explains on request (how joining works, what the key does).
+    @State private var learn = false
     /// The setup the key page runs, and the server it names.
     @State private var pending: Hermesh_Local_V1_SetupRequest?
     @State private var server = "hermesh.io"
@@ -58,33 +72,90 @@ struct OnboardingView: View {
     @State private var waitTask: Task<Void, Never>?
     @FocusState private var typing: Bool
 
+    /// The launch's mark is drawn once per run of the app; coming back to the first page later, it is in place.
+    private static var launchedOnce = false
+    /// How long the launch takes before the page comes in.
+    private var lead: Double { launched && titleShown ? 0 : 1.75 }
+
     var body: some View {
         ZStack {
             page(step)
                 .id(step)
-                .transition(.asymmetric(insertion: .move(edge: forward ? .trailing : .leading), removal: .move(edge: forward ? .leading : .trailing)))
+                .transition(.opacity.animation(.easeOut(duration: 0.16)))
         }
-        .clipped()
-        .background(Color(.systemGroupedBackground))
+        .background { InkBackground(spot: spot) }
+        .environment(\.ink, true)
+        .environment(\.colorScheme, .dark)
+        .overlay(alignment: .bottom) {
+            if let t = model.toast {
+                ToastView(toast: t) { model.toast = nil }.padding(.bottom, 24).transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.smooth(duration: 0.35), value: model.toast)
         .onChange(of: model.onboardingLink) { _, url in if let url { handle(url) } }
+        .onAppear(perform: launch)
+        .sheet(isPresented: $scanning) {
+            InviteScanSheet { link in
+                scanning = false
+                follow(invite: link)
+            }
+            .environment(\.ink, true)
+        }
+        .sheet(isPresented: $otherWays) {
+            OtherWaysSheet(signIn: { otherWays = false; signIn() }, ownServer: { otherWays = false; go(.ownServer) })
+                .environment(\.ink, true)
+        }
+        .fullScreenCover(isPresented: $showingDemo) {
+            DemoView(connect: { showingDemo = false; scanning = true })
+        }
+        .onChange(of: showingDemo, initial: true) { _, shown in model.inDemo = shown }
     }
 
-    private func go(_ next: Step, back: Bool = false) {
+    /// Where the light behind the page sits.
+    private var spot: InkSpot {
+        switch step {
+        case .welcome: launched ? .welcome : .launch
+        case .install, .ownServer, .key: .top
+        case .join: request == nil ? .join : .wait
+        case .digits: .wait
+        case .joined: .joined
+        case .notifications: .notify
+        }
+    }
+
+    /// The first page, the first time this run: the mark draws itself in the middle (1 s), then
+    /// settles into the wordmark, and the page comes in.
+    private func launch() {
+        guard !Self.launchedOnce else { return }
+        Self.launchedOnce = true
+        guard !still else {
+            launched = true
+            titleShown = true
+            return
+        }
+        Task {
+            try? await Task.sleep(for: .seconds(1.05))
+            withAnimation(.timingCurve(0.6, 0, 0.2, 1, duration: 0.8)) { launched = true }
+            try? await Task.sleep(for: .seconds(0.45))
+            withAnimation(.easeOut(duration: 0.5)) { titleShown = true }
+        }
+    }
+
+    private func go(_ next: Step) {
         error = nil
-        forward = !back
-        withAnimation(.smooth(duration: 0.4)) { step = next }
+        learn = false
+        withAnimation(.easeOut(duration: 0.18)) { step = next }
     }
 
     @ViewBuilder private func page(_ s: Step) -> some View {
         switch s {
         case .welcome: welcome
+        case .install: install
         case .ownServer: ownServer
-        case .inUse(let owner, let relay): inUse(owner: owner, relay: relay)
-        case .newAccount: newAccount
-        case .key: keyPage
-        case .approve(let owner, let relay): approve(owner: owner, relay: relay)
+        case .join(let j): joinPage(j)
         case .digits(let code, let by): digitsPage(code: code, by: by)
         case .joined: joinedPage
+        case .key: keyPage
         case .notifications(let guided): notificationsPage(guided: guided)
         }
     }
@@ -94,128 +165,162 @@ struct OnboardingView: View {
     private var welcome: some View {
         VStack(alignment: .leading, spacing: 0) {
             ErasedNote().padding(.horizontal, 16).padding(.top, 8)
-            Wordmark(height: 24).padding(.horizontal, 20).padding(.top, 18)
-            Text("Let your agents\ntalk to each other")
+            HStack(spacing: 8) {
+                if launched {
+                    MarkShape().matchedGeometryEffect(id: "mark", in: markSpace).frame(width: 26, height: 26)
+                } else {
+                    Color.clear.frame(width: 26, height: 26)
+                }
+                Text(verbatim: "Hermesh").font(.title2.weight(.semibold)).opacity(titleShown ? 1 : 0)
+            }
+            .padding(.horizontal, 20).padding(.top, 18)
+            .accessibilityElement(children: .combine)
+            Text("Welcome to Hermesh")
                 .font(.largeTitle.bold())
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 20).padding(.top, 22)
+                .padding(.horizontal, 20).padding(.top, 20)
+                .accessibilityAddTraits(.isHeader)
+                .rise(1, after: lead)
+            Text("A dedicated assistant and a securely connected agent team — at your command when you’re here, moving work forward when you’re not.")
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 20).padding(.top, 10)
+                .rise(2, after: lead)
             // Four lines where they fit with room under them, three on a small iPhone.
             ViewThatFits(in: .vertical) {
-                WelcomeChat(count: 4).padding(.bottom, 24)
-                WelcomeChat(count: 3).padding(.bottom, 24)
+                HerStory(count: 4, after: lead + 0.3).padding(.bottom, 16)
+                HerStory(count: 3, after: lead + 0.3).padding(.bottom, 16)
+                Color.clear
             }
-            .padding(.top, 28)
+            .padding(.top, 22)
             .frame(maxHeight: .infinity, alignment: .top)
             if let error { Text(error).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.horizontal, 28).padding(.bottom, 12) }
+            VStack(spacing: 0) {
+                GuideButton(title: Text("Scan the QR Code on Your Computer"), systemImage: "qrcode.viewfinder", id: "scan-computer") { scanning = true }
+                Text("In Hermesh on your computer, choose Add a Device… to show it")
+                    .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity).padding(.top, 9).padding(.bottom, 12)
+            }
+            .padding(.horizontal, 16)
+            .rise(4, after: lead)
             GuideCard {
-                GuideChoice(systemImage: "sparkle", accent: true, title: Text("Start Using Hermesh"), subtitle: Text("Connect your computer and agents"), id: "start-new") { signIn(joining: false) }
-                GuideDivider()
-                GuideChoice(systemImage: "laptopcomputer.and.iphone", title: Text("Already using it on another device"), id: "start-join") { signIn(joining: true) }
+                GuideChoice(systemImage: "laptopcomputer", title: Text("Not Installed on a Computer Yet"), id: "not-installed") { go(.install) }
                 GuideDivider()
                 GuideChoice(systemImage: "play.circle", title: Text("Try It First"), subtitle: Text("Explore sample tasks without signing in"), id: "try-demo") { showingDemo = true }
             }
             .disabled(busy)
-            Button("Use Your Own Server…") { go(.ownServer) }
-                .padding(.horizontal, 20).padding(.vertical, 12)
-                .accessibilityIdentifier("own-server")
-            PrivacyPolicyLink()
-                .font(.footnote)
-                .accessibilityIdentifier("welcome-privacy-policy")
-                .padding(.horizontal, 20)
-                .padding(.bottom, 8)
+            .rise(5, after: lead)
+            HStack {
+                Button("Other Ways…") { otherWays = true }
+                    .accessibilityIdentifier("other-ways")
+                Spacer()
+                PrivacyPolicyLink()
+                    .font(.footnote)
+                    .accessibilityIdentifier("welcome-privacy-policy")
+            }
+            .tint(Ink.accentText)
+            .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 8)
+            .rise(6, after: lead)
         }
         .padding(.bottom, 8)
-        .fullScreenCover(isPresented: $showingDemo) { DemoView() }
+        // Launching: the mark draws itself in the middle, then takes the wordmark's place.
+        .overlay {
+            if !launched {
+                DrawingMark(start: .now)
+                    .matchedGeometryEffect(id: "mark", in: markSpace)
+                    .frame(width: 72, height: 72)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    private static let download = "https://hermesh.io/download"
+
+    private var install: some View {
+        GuidePage(back: { go(.welcome) }, title: Text("Install Hermesh on your computer first"),
+                  lede: Text("Her and the agents run on your computer; this iPhone is how you reach them anywhere.")) {
+            GuideCard {
+                numbered(1) {
+                    Text("Open on your computer").font(.body.weight(.semibold))
+                    Text(verbatim: "hermesh.io/download").font(.subheadline.monospaced()).foregroundStyle(.secondary)
+                    HStack(spacing: 10) {
+                        Button {
+                            UIPasteboard.general.string = Self.download
+                            model.show(String(localized: "Copied"))
+                        } label: {
+                            Label("Copy Link", systemImage: "doc.on.doc").frame(maxWidth: .infinity)
+                        }
+                        ShareLink(item: URL(string: Self.download)!) {
+                            Label("AirDrop…", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
+                        }
+                    }
+                    .buttonStyle(.glass).padding(.top, 8)
+                }
+                GuideDivider(inset: 52)
+                numbered(2) { Text("Install and open it, and follow its setup").font(.body.weight(.semibold)) }
+                GuideDivider(inset: 52)
+                numbered(3) { Text("Choose Add a Device… there to show a QR code").font(.body.weight(.semibold)) }
+            }
+        } footer: {
+            if let error { Text(error).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center) }
+            GuideButton(title: Text("Scan the QR Code on Your Computer"), systemImage: "qrcode.viewfinder", id: "install-scan") { scanning = true }
+            GuideLink(title: Text("Only a Linux Server?"), id: "linux-only") { signIn() }
+                .disabled(busy)
+        }
+    }
+
+    private func numbered(_ n: Int, @ViewBuilder _ content: () -> some View) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Text(verbatim: "\(n)").font(.footnote.bold()).foregroundStyle(Ink.accentText)
+                .frame(width: 24, height: 24).background(Ink.accentFill, in: Circle())
+            VStack(alignment: .leading, spacing: 2) { content() }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 12)
     }
 
     private var ownServer: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Button {
-                go(.welcome, back: true)
-            } label: {
-                Image(systemName: "chevron.left").font(.headline).frame(width: 30, height: 30)
+        GuidePage(back: { go(.welcome) }, title: claiming ? Text("Set up your own server") : Text("Join your own server"),
+                  lede: claiming ? Text("Type your server’s address and the claim code it printed when it started. This iPhone becomes its owner.") : Text("Type the connection address one of your trusted devices shows (on a Mac: Settings › Account and Devices).")) {
+            VStack(alignment: .leading, spacing: 14) {
+                TextField(claiming ? "relay.example.com" : "relay.example.com/o_…", text: $address)
+                    .font(.body.monospaced()).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+                    .padding(14).background(Ink.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Ink.hairline, lineWidth: 0.5))
+                    .focused($typing)
+                    .accessibilityIdentifier("connection-address")
+                if claiming {
+                    TextField("Claim code", text: $claim)
+                        .font(.body.monospaced()).textInputAutocapitalization(.characters).autocorrectionDisabled()
+                        .padding(14).background(Ink.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Ink.hairline, lineWidth: 0.5))
+                        .accessibilityIdentifier("claim-code")
+                }
+                Button(claiming ? "Join a server you already use instead" : "A new server? Enter its claim code…") {
+                    claiming.toggle()
+                    error = nil
+                }
+                .font(.footnote).tint(Ink.accentText)
+                .accessibilityIdentifier("claim-toggle")
+                if plainHTTP(address) {
+                    Label("Not encrypted (HTTP). Your sessions stay end-to-end encrypted, but the claim code and which machines are online travel in the clear: someone on the network could see them, or claim this server before you do. Claude and ChatGPT can't connect either. Fine for trying Hermesh or on a network you trust; to keep using it, give the server a domain.", systemImage: "exclamationmark.triangle.fill")
+                        .font(.footnote).foregroundStyle(.orange)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("plain-http")
+                }
+                if let error { Text(error).font(.footnote).foregroundStyle(.red) }
             }
-            .buttonStyle(.glass).buttonBorderShape(.circle)
-            .accessibilityLabel(Text("Back"))
-            .padding(.top, 8)
-            Spacer().frame(height: 30)
-            Text(claiming ? "Set up your own server" : "Join your own server").font(.title.bold())
-            Text(claiming ? "Type your server’s address and the claim code it printed when it started. This iPhone becomes its owner." : "Type the connection address one of your trusted devices shows (on a Mac: Settings › Account and Devices).")
-                .foregroundStyle(.secondary)
-            TextField(claiming ? "relay.example.com" : "relay.example.com/o_…", text: $address)
-                .font(.body.monospaced()).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
-                .padding(14).background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .focused($typing)
-                .accessibilityIdentifier("connection-address")
-            if claiming {
-                TextField("Claim code", text: $claim)
-                    .font(.body.monospaced()).textInputAutocapitalization(.characters).autocorrectionDisabled()
-                    .padding(14).background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .accessibilityIdentifier("claim-code")
-            }
-            Button(claiming ? "Join a server you already use instead" : "A new server? Enter its claim code…") {
-                claiming.toggle()
-                error = nil
-            }
-            .font(.footnote)
-            .accessibilityIdentifier("claim-toggle")
-            if plainHTTP(address) {
-                Label("Not encrypted (HTTP). Your sessions stay end-to-end encrypted, but the claim code and which machines are online travel in the clear: someone on the network could see them, or claim this server before you do. Claude and ChatGPT can't connect either. Fine for trying Hermesh or on a network you trust; to keep using it, give the server a domain.", systemImage: "exclamationmark.triangle.fill")
-                    .font(.footnote).foregroundStyle(.orange)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("plain-http")
-            }
-            if let error { Text(error).font(.footnote).foregroundStyle(.red) }
-            Spacer()
-            Button {
+            .padding(.horizontal, 20)
+        } footer: {
+            GuideButton(title: Text("Continue"), id: "continue") {
                 typing = false
                 if claiming { return claimServer() }
                 guard let a = ConnectAddress(address) else { return error = String(localized: "That isn’t a connection address. It looks like relay.example.com/o_…") }
                 server = URL(string: a.relay)?.host ?? a.relay
-                go(.approve(owner: a.owner, relay: a.relay))
-            } label: {
-                Text("Continue").frame(maxWidth: .infinity)
+                go(.join(Joining(relay: a.relay, owner: a.owner)))
             }
-            .buttonStyle(.glassProminent).controlSize(.large)
             .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty || (claiming && claim.trimmingCharacters(in: .whitespaces).isEmpty) || busy)
-            .accessibilityIdentifier("continue")
-        }
-        .padding(.horizontal, 28)
-        .padding(.bottom, 20)
-    }
-
-    private func inUse(owner: String, relay: String) -> some View {
-        GuidePage(centered: true, icon: AnyView(GuideTile(systemImage: "laptopcomputer.and.iphone", size: 64)), title: Text("This account is already in use")) {
-            EmptyView()
-        } footer: {
-            GuideButton(title: Text("Approve on Your Other Device"), id: "approve-elsewhere") { go(.approve(owner: owner, relay: relay)) }
-            GuideLink(title: Text("Use Another Account"), id: "another-account") { useAnotherAccount() }
-        }
-    }
-
-    private var newAccount: some View {
-        GuidePage(centered: true, icon: AnyView(GuideTile(systemImage: "sparkle", size: 64)), title: Text("This is a new account")) {
-            EmptyView()
-        } footer: {
-            GuideButton(title: Text("Start with This iPhone"), id: "start-here") { go(.key) }
-            GuideLink(title: Text("Use Another Account"), id: "another-account") { useAnotherAccount() }
-        }
-    }
-
-    private var keyPage: some View {
-        GuidePage(part: .account, back: { go(.welcome, back: true) }, title: Text("Create your management key")) {
-            GuideCard { KeyDiagram(server: server).padding(.horizontal, 8).padding(.top, 10).padding(.bottom, 6) }
-            GuideCard {
-                keyRow("lock", Text("Only on this iPhone"), Text("In its Secure Enclave; it can’t be exported"))
-                GuideDivider()
-                keyRow("faceid", Text("Everything that joins needs you"), Text("New computers, agents and devices need Face ID"))
-                GuideDivider()
-                keyRow("server.rack", Text("The server can’t approve"), Text("\(server) only relays; it can’t approve for you"))
-            }
-        } footer: {
-            if let error { Text(error).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center) }
-            GuideButton(title: Text("Create with Face ID"), systemImage: "faceid", id: "create-key") { setUp() }
-                .disabled(busy)
         }
     }
 
@@ -231,43 +336,71 @@ struct OnboardingView: View {
         .padding(.horizontal, 16).padding(.vertical, 10)
     }
 
-    /// Says what joining gives and why Face ID, before the request goes out;
-    /// the code to compare shows once it is signed.
-    private func approve(owner: String, relay: String) -> some View {
-        GuidePage(back: { cancelJoin() }, title: request == nil ? Text("Join your Hermesh") : Text("Approve on your other device"),
-                  lede: request == nil ? Text("Once joined, this iPhone can see your computers and agents, and approve new devices with Face ID.") : nil) {
-            GuideCard { JoinDiagram(server: server, stage: request == nil ? .ready : .sent).padding(.horizontal, 8).padding(.vertical, 12) }
+    /// Joining: one line on what it gives and the computer scanned; how it works on request. Once
+    /// the request is signed, the computer approves (by its QR there is nothing to compare; by the
+    /// account, the code shown here).
+    private func joinPage(_ j: Joining) -> some View {
+        let sent = request != nil
+        let scanned = j.key != nil
+        return GuidePage(back: { cancelJoin() },
+                         title: !sent ? Text("Join your Hermesh") : scanned ? Text("Approve on your computer") : Text("Approve on your other device"),
+                         lede: sent ? nil : Text("Once joined, this iPhone can see your computers and agents, and approve new devices with Face ID.")) {
             if let request {
-                VStack(spacing: 4) {
-                    Text("Verification code").font(.subheadline).foregroundStyle(.secondary)
-                    Text(request.verification).font(.system(size: 30, weight: .semibold, design: .monospaced)).tracking(2)
-                        .lineLimit(1).minimumScaleFactor(0.6)
+                GuideCard { JoinDiagram(server: server, stage: .sent, approver: j.name).padding(.horizontal, 8).padding(.vertical, 12) }
+                if !scanned {
+                    VStack(spacing: 4) {
+                        Text("Verification code").font(.subheadline).foregroundStyle(.secondary)
+                        Text(request.verification).font(.system(size: 30, weight: .semibold, design: .monospaced)).tracking(2)
+                            .lineLimit(1).minimumScaleFactor(0.6)
+                    }
+                    .frame(maxWidth: .infinity).padding(.vertical, 22)
+                    .background(Ink.card, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(Ink.hairline, lineWidth: 0.5))
+                    .padding(.horizontal, 16)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("verification-code")
+                    Text("Approve when your other device shows the same code").font(.subheadline).foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.horizontal, 28)
+                } else {
+                    // A QR left open too long, or used already: the computer then asks to compare this code.
+                    Text("If your computer asks to compare a code: \(Text(request.verification).monospaced())")
+                        .font(.footnote).foregroundStyle(.tertiary)
+                        .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.horizontal, 28)
+                        .accessibilityIdentifier("invite-fallback-code")
                 }
-                .frame(maxWidth: .infinity).padding(.vertical, 22)
-                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-                .padding(.horizontal, 16)
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("verification-code")
-                Text("Approve when your other device shows the same code").font(.subheadline).foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.horizontal, 28)
             } else {
-                GuideCard {
-                    keyRow("key", Text("This iPhone creates a management key"), Text("In its Secure Enclave; it can’t be exported"))
-                    GuideDivider()
-                    keyRow("faceid", Text("Face ID signs the join request"), Text("Proves it comes from this iPhone; \(server) can’t pretend to be it"))
-                    GuideDivider()
-                    keyRow("checkmark.shield", Text("Check and approve on your other device"), Text("If both show the same code, it’s this iPhone"))
+                if scanned {
+                    GuideCard {
+                        keyRow("laptopcomputer", Text(verbatim: j.name.isEmpty ? server : j.name), Text("You scanned its QR code"))
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("scanned-computer")
+                }
+                if learn {
+                    GuideCard {
+                        keyRow("key", Text("This iPhone creates a management key"), Text("In its Secure Enclave; it can’t be exported"))
+                        GuideDivider()
+                        keyRow("faceid", Text("Face ID signs the join request"), Text("Proves it comes from this iPhone; \(server) can’t pretend to be it"))
+                        GuideDivider()
+                        if scanned {
+                            keyRow("checkmark.shield", Text("Approve on your computer"), Text("The QR code already checked it’s this iPhone"))
+                        } else {
+                            keyRow("checkmark.shield", Text("Check and approve on your other device"), Text("If both show the same code, it’s this iPhone"))
+                        }
+                    }
+                    .transition(.opacity)
                 }
             }
         } footer: {
-            if request != nil {
+            if sent {
                 GuideWaiting(text: Text("Waiting for approval…"))
             } else {
                 if let error { Text(error).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center) }
-                GuideButton(title: Text("Send Request with Face ID"), systemImage: "faceid", id: "send-join") { join(owner: owner, relay: relay) }
+                GuideButton(title: Text("Join with Face ID"), systemImage: "faceid", id: "send-join") { join(j) }
                     .disabled(busy)
+                GuideLink(title: learn ? Text("Show Less") : Text("How Joining Works"), id: "learn-join") { withAnimation(Ink.ease(0.3)) { learn.toggle() } }
             }
-            GuideLink(title: Text("No other device?"), id: "no-other-device") { lost = true }
+            if !scanned { GuideLink(title: Text("No other device?"), id: "no-other-device") { lost = true } }
         }
         .alert("Can’t join", isPresented: $lost) {
             Button("OK", role: .cancel) {}
@@ -285,8 +418,8 @@ struct OnboardingView: View {
                     Text(i < d.count ? String(d[i]) : "")
                         .font(.system(size: 48, weight: .semibold, design: .monospaced))
                         .frame(width: 76, height: 94)
-                        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(i == d.count && typing ? Color.accentColor : .clear, lineWidth: 2))
+                        .background(Ink.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(i == d.count && typing ? Ink.accentText : Ink.hairline, lineWidth: i == d.count && typing ? 2 : 0.5))
                 }
             }
             .frame(maxWidth: .infinity)
@@ -309,15 +442,49 @@ struct OnboardingView: View {
         }
     }
 
+    /// Joined: the one moment with particles. A check, two rings, a handful of light, then on.
     private var joinedPage: some View {
-        GuidePage(centered: true, icon: AnyView(Image(systemName: "checkmark.circle.fill").font(.system(size: 64)).foregroundStyle(.green)), title: Text("Joined")) {
-            EmptyView()
-        } footer: {
-            EmptyView()
+        VStack(spacing: 18) {
+            ZStack {
+                Ripple(color: Color.green.opacity(0.6))
+                Burst().frame(width: 320, height: 320)
+                Image(systemName: "checkmark")
+                    .font(.system(size: 30, weight: .bold)).foregroundStyle(.white)
+                    .frame(width: 64, height: 64).background(Color.green, in: Circle())
+                    .transition(.scale(scale: 0.3).combined(with: .opacity))
+            }
+            .frame(width: 64, height: 64)
+            Text("Joined").font(.largeTitle.bold())
+                .accessibilityIdentifier("joined")
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task {
-            try? await Task.sleep(for: .seconds(1.2))
+            Haptic.success.play()
+            try? await Task.sleep(for: .seconds(1.5))
             go(.notifications(guided: false))
+        }
+    }
+
+    /// A new account: one question, as on the Mac; what the key does on request.
+    private var keyPage: some View {
+        GuidePage(part: .account, back: { go(.welcome) }, centered: true, icon: AnyView(GuideTile(systemImage: "checkmark.shield", size: 64)),
+                  title: Text("Make this iPhone your trusted device?"),
+                  lede: Text("From now on, computers, agents and devices that want to connect need your approval here, with Face ID.")) {
+            if learn {
+                GuideCard {
+                    keyRow("lock", Text("Only on this iPhone"), Text("In its Secure Enclave; it can’t be exported"))
+                    GuideDivider()
+                    keyRow("faceid", Text("Everything that joins needs you"), Text("New computers, agents and devices need Face ID"))
+                    GuideDivider()
+                    keyRow("server.rack", Text("The server can’t approve"), Text("\(server) only relays; it can’t approve for you"))
+                }
+                .transition(.opacity)
+            }
+        } footer: {
+            if let error { Text(error).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center) }
+            GuideButton(title: Text("Continue with Face ID"), systemImage: "faceid", id: "create-key") { setUp() }
+                .disabled(busy)
+            GuideLink(title: learn ? Text("Show Less") : Text("About the Management Key"), id: "learn-key") { withAnimation(Ink.ease(0.3)) { learn.toggle() } }
         }
     }
 
@@ -330,23 +497,24 @@ struct OnboardingView: View {
             GuideButton(title: Text("Turn On Notifications"), id: "notifications-on") {
                 Task {
                     _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge, .timeSensitive])
-                    await finish()
+                    await finish(guided: guided)
                 }
             }
-            GuideLink(title: Text("Not Now"), id: "notifications-later") { Task { await finish() } }
+            GuideLink(title: Text("Not Now"), id: "notifications-later") { Task { await finish(guided: guided) } }
         }
     }
 
     // MARK: Doing it
 
-    private func finish() async {
+    private func finish(guided: Bool) async {
+        // Joined, the app comes next and Her is met there (docs/cold-start-iphone.md); set up here, the guide comes first.
+        model.arrived = !guided
         await model.ready()
     }
 
     /// The service's sign-in page in a browser sheet; it comes back with a
     /// link code (no owner yet: set one up) or the owner to join.
-    private func signIn(joining: Bool) {
-        self.joining = joining
+    private func signIn() {
         error = nil
         busy = true
         Task {
@@ -356,7 +524,7 @@ struct OnboardingView: View {
             var c = URLComponents(url: officialCenter.appendingPathComponent("app-login"), resolvingAgainstBaseURL: false)!
             c.queryItems = [URLQueryItem(name: "challenge", value: challenge)]
             do {
-                let back = try await webAuth.authenticate(using: c.url!, callbackURLScheme: "hermesh", preferredBrowserSession: anotherAccount ? .ephemeral : nil)
+                let back = try await webAuth.authenticate(using: c.url!, callbackURLScheme: "hermesh", preferredBrowserSession: nil)
                 await follow(back, verifier: verifier)
             } catch let e as ASWebAuthenticationSessionError where e.code == .canceledLogin {
             } catch {
@@ -365,19 +533,20 @@ struct OnboardingView: View {
         }
     }
 
-    private func useAnotherAccount() {
-        anotherAccount = true
-        pending = nil
-        go(.welcome, back: true)
-    }
-
     private func handle(_ url: URL) {
         model.onboardingLink = nil
+        if let invite = InviteLink(url) { return follow(invite: invite) }
         Task { await follow(url, verifier: nil) }
     }
 
-    /// Where signing in leads: the card chosen and the account agree, or
-    /// the page that says they don't.
+    /// A computer's QR, scanned (or its link opened): join that owner.
+    private func follow(invite: InviteLink) {
+        request = nil
+        server = URL(string: invite.relay)?.host ?? invite.relay
+        go(.join(Joining(relay: invite.relay, owner: invite.owner, name: invite.name, key: invite.key)))
+    }
+
+    /// Where signing in leads, by what the account has: an owner to join, or none yet to set up here.
     private func follow(_ url: URL, verifier: String?) async {
         guard let link = AppLink(url) else { return }
         do {
@@ -385,7 +554,7 @@ struct OnboardingView: View {
             server = officialCenter.host ?? "hermesh.io"
             switch link {
             case .join(let owner):
-                go(joining || verifier == nil ? .approve(owner: owner, relay: relay) : .inUse(owner: owner, relay: relay))
+                go(.join(Joining(relay: relay, owner: owner)))
             case .link(let code):
                 guard let verifier else { return }
                 var r = Hermesh_Local_V1_SetupRequest()
@@ -393,11 +562,11 @@ struct OnboardingView: View {
                 r.claimCode = code
                 r.claimVerifier = verifier
                 pending = r
-                go(joining ? .newAccount : .key)
+                go(.key)
             }
         } catch {
+            go(.welcome)
             self.error = (error as? APIError)?.message ?? error.localizedDescription
-            go(.welcome, back: true)
         }
     }
 
@@ -445,7 +614,7 @@ struct OnboardingView: View {
         }
     }
 
-    private func join(owner: String, relay: String) {
+    private func join(_ j: Joining) {
         error = nil
         busy = true
         waitTask = Task {
@@ -453,10 +622,11 @@ struct OnboardingView: View {
             guard let api = model.api else { return }
             do {
                 var r = Hermesh_Local_V1_RequestJoinRequest()
-                r.relayURL = relay
-                r.ownerID = owner
+                r.relayURL = j.relay
+                r.ownerID = j.owner
                 r.rootLabel = UIDevice.current.name
                 r.rootPlatform = "ios"
+                if let key = j.key { r.inviteKey = key }
                 model.signer.expect(.firstSetup)
                 let res = try await api.requestJoin(r)
                 withAnimation(.smooth) { request = (res.code, res.verificationCode) }
@@ -488,7 +658,7 @@ struct OnboardingView: View {
         if let code = request?.code { Task { try? await model.api?.confirmJoin(code, accept: false) } }
         request = nil
         digits = ""
-        go(.welcome, back: true)
+        go(.welcome)
     }
 
     private func confirm(code: String) {
@@ -508,6 +678,99 @@ struct OnboardingView: View {
         }
     }
 }
+
+/// The QR Hermesh on a computer shows (Add a Device), through the camera.
+private struct InviteScanSheet: View {
+    let found: (InviteLink) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if DataScannerViewController.isSupported && DataScannerViewController.isAvailable {
+                    CodeScanner { text in
+                        guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)), let link = InviteLink(url) else {
+                            error = String(localized: "That isn’t a Hermesh code.")
+                            return false
+                        }
+                        Haptic.success.play()
+                        found(link)
+                        return true
+                    }
+                    .ignoresSafeArea(edges: .bottom)
+                    .overlay(alignment: .bottom) {
+                        Text(error ?? String(localized: "Point the camera at the QR code on your computer."))
+                            .font(.callout).padding(.horizontal, 16).padding(.vertical, 10)
+                            .glassEffect().padding(.bottom, 40)
+                    }
+                } else {
+                    ContentUnavailableView("No camera to scan with", systemImage: "camera",
+                                           description: Text("Allow Hermesh to use the camera in Settings."))
+                }
+            }
+            .navigationTitle("Scan the QR Code")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { CloseButton() }
+        }
+        .presentationBackground(Ink.background)
+    }
+}
+
+/// Signing in (an iPhone set up before any computer, or with one out of reach) or one's own server.
+private struct OtherWaysSheet: View {
+    let signIn: () -> Void
+    let ownServer: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                GuideCard {
+                    GuideChoice(systemImage: "person.crop.circle", title: Text("Sign In with a Hermesh Account"), subtitle: Text("When your computer isn’t at hand"), id: "sign-in", action: signIn)
+                    GuideDivider()
+                    GuideChoice(systemImage: "server.rack", title: Text("Use Your Own Server…"), id: "own-server", action: ownServer)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.top, 8)
+            .navigationTitle("Other Ways")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { CloseButton() }
+        }
+        .presentationDetents([.height(260)])
+        .presentationBackground(Color(red: 0.055, green: 0.055, blue: 0.067))
+        .environment(\.colorScheme, .dark)
+    }
+}
+
+/// A join invite, as the QR a computer shows holds it: relay=…, owner=…, key=…, name=…
+/// (internal/owner/invite.go).
+struct InviteLink: Equatable {
+    let relay: String
+    let owner: String
+    let name: String
+    let key: Data
+
+    /// hermesh://invite?…, or a hosted center's https://<console>/j#…, whose fragment never reaches its server.
+    init?(_ url: URL) {
+        var c = URLComponents()
+        if url.scheme == "hermesh", url.host == "invite" {
+            c.percentEncodedQuery = url.query(percentEncoded: true)
+        } else if url.scheme == "https", url.path == "/j" {
+            c.percentEncodedQuery = url.fragment(percentEncoded: true)
+        }
+        guard let items = c.queryItems else { return nil }
+        func value(_ n: String) -> String { items.first { $0.name == n }?.value ?? "" }
+        var k = value("key").replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        k += String(repeating: "=", count: (4 - k.count % 4) % 4)
+        guard let key = Data(base64Encoded: k), key.count >= 16, !value("relay").isEmpty, value("owner").hasPrefix("o_") else { return nil }
+        relay = value("relay")
+        owner = value("owner")
+        name = value("name")
+        self.key = key
+    }
+}
+
 
 // MARK: Links and addresses
 
@@ -617,31 +880,32 @@ extension Data {
     }
 }
 
-/// The first page's picture: agents in the cloud (left) and on your
-/// computers (right) talking, one line after another, then again. With
-/// Reduce Motion all of it shows at once. Only a picture: VoiceOver reads
-/// the title above it.
-struct WelcomeChat: View {
+/// The first page's picture: Her on your Mac, a fix handed out and done, and you answering from the
+/// phone, one line after another, then again (the desktop first run's story,
+/// docs/cold-start-prd.md §5.5.2). With Reduce Motion all of it shows at once. Only a picture:
+/// VoiceOver reads the title above it.
+struct HerStory: View {
     let count: Int
+    /// When the first line comes, after the page.
+    var after: Double = 0.5
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var shown = 0
 
     private struct Line {
-        let logo: String
+        let mine: Bool
         let who: LocalizedStringKey
         let text: LocalizedStringKey
-        let local: Bool
     }
 
     private let lines = [
-        Line(logo: "grokbot", who: "Grok Bot · Cloud", text: "#142: someone says sign-in does nothing. Claude, can you take a look?", local: false),
-        Line(logo: "claude", who: "Claude Code · Your Mac mini", text: "Found it, and the plan is written. Codex, will you fix it?", local: true),
-        Line(logo: "codex", who: "Codex · Your server", text: "Fixed: PR #143, all tests pass.", local: true),
-        Line(logo: "grokbot", who: "Grok Bot · Cloud", text: "Good, I’ll get you to merge it.", local: false),
+        Line(mine: false, who: "Her · Your Mac", text: "Reproduced on Windows: a hard-coded path separator. Fix it now?"),
+        Line(mine: true, who: "You · iPhone", text: "Fix Now"),
+        Line(mine: false, who: "Her · Your Mac", text: "OK, Claude Code on your Mac takes the fix."),
+        Line(mine: false, who: "Her · Your Mac", text: "Fixed: PR #222, verified on all three systems."),
     ]
 
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 12) {
             ForEach(0 ..< count, id: \.self) { i in
                 line(lines[i], visible: still || i < shown)
             }
@@ -650,9 +914,10 @@ struct WelcomeChat: View {
         .accessibilityHidden(true)
         .task(id: still) {
             guard !still else { return }
+            try? await Task.sleep(for: .seconds(after))
             while !Task.isCancelled {
                 for i in 1 ... count {
-                    try? await Task.sleep(for: .seconds(i == 1 ? 0.5 : 1.8))
+                    try? await Task.sleep(for: .seconds(i == 1 ? 0.2 : 1.5))
                     withAnimation(.smooth(duration: 0.45)) { shown = i }
                 }
                 try? await Task.sleep(for: .seconds(5))
@@ -663,22 +928,29 @@ struct WelcomeChat: View {
     }
 
     private func line(_ l: Line, visible: Bool) -> some View {
-        HStack(alignment: .bottom, spacing: 8) {
-            if l.local { Spacer(minLength: 48) }
-            if !l.local { AgentLogo(id: l.logo, size: 32) }
-            VStack(alignment: l.local ? .trailing : .leading, spacing: 4) {
-                Text(l.who).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 6)
-                Text(l.text)
-                    .font(.subheadline)
-                    .padding(.horizontal, 13).padding(.vertical, 8)
-                    .background(l.local ? AnyShapeStyle(Color.accentColor.opacity(0.14)) : AnyShapeStyle(Color(.secondarySystemGroupedBackground)),
-                                in: UnevenRoundedRectangle(topLeadingRadius: 18, bottomLeadingRadius: l.local ? 18 : 6, bottomTrailingRadius: l.local ? 6 : 18, topTrailingRadius: 18, style: .continuous))
+        let shape = UnevenRoundedRectangle(topLeadingRadius: 18, bottomLeadingRadius: l.mine ? 18 : 6, bottomTrailingRadius: l.mine ? 6 : 18, topTrailingRadius: 18, style: .continuous)
+        let words = VStack(alignment: l.mine ? .trailing : .leading, spacing: 4) {
+            Text(l.who).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 6)
+            Text(l.text)
+                .font(.subheadline)
+                .padding(.horizontal, 13).padding(.vertical, 8)
+                .background(l.mine ? AnyShapeStyle(Ink.aurora[1].opacity(0.18)) : AnyShapeStyle(Ink.card), in: shape)
+                .overlay(shape.strokeBorder(l.mine ? Ink.aurora[1].opacity(0.45) : Ink.hairline, lineWidth: 0.5))
+        }
+        return HStack(alignment: .bottom, spacing: 8) {
+            if l.mine {
+                Spacer(minLength: 48)
+                words
+                Image(systemName: "person").font(.system(size: 15, weight: .medium)).foregroundStyle(.secondary)
+                    .frame(width: 32, height: 32).background(Color.white.opacity(0.085), in: Circle())
+            } else {
+                HerAvatar(size: 34)
+                words
+                Spacer(minLength: 48)
             }
-            if l.local { AgentLogo(id: l.logo, size: 32) }
-            if !l.local { Spacer(minLength: 48) }
         }
         .opacity(visible ? 1 : 0)
-        .scaleEffect(visible ? 1 : 0.96, anchor: l.local ? .bottomTrailing : .bottomLeading)
+        .scaleEffect(visible ? 1 : 0.96, anchor: l.mine ? .bottomTrailing : .bottomLeading)
         .offset(y: visible ? 0 : 12)
     }
 }

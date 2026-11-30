@@ -40,6 +40,15 @@ export function hostOf(url: string): string {
 export function SelfReport({ p }: { p: PairingDetails }) {
   const { t } = useTranslation("sheets");
   const who = [p.hostname, p.platform].filter(Boolean).join(" · ");
+  // It scanned an invite: shown here and still good, nothing to compare; expired or spent, its code is.
+  if (p.invited && p.confirmed) return <>{t("pairing.invited", { who })}</>;
+  if (p.invited) {
+    return (
+      <>
+        {t("pairing.invitedStale", { who })} <span className="mono">{p.verificationCode}</span>
+      </>
+    );
+  }
   if (p.confirmed && p.kind !== PairingKind.CLIENT) return <>{t("pairing.byCode", { who })}</>;
   if (p.confirmed) return <>{t("pairing.confirmed", { who })}</>;
   return (
@@ -113,7 +122,7 @@ export function PairingSheet({ code, details }: { code: string; details?: Pairin
     if (!ok) return setHeld(undefined);
     st.set({ sheet: next(p) });
     st.show(
-      device ? t("pairing.approvedDevice", { name: p.label })
+      device ? t(p.invited ? "pairing.approvedInvited" : "pairing.approvedDevice", { name: p.label })
       : client ? t("pairing.approvedClient", { name: p.label })
       : digits ? t("pairing.approvedMachineDigits", { name: machineName })
       : t("pairing.approvedMachine", { name: machineName }),

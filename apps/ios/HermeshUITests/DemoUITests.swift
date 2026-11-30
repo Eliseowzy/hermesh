@@ -10,6 +10,34 @@ final class DemoUITests: XCTestCase {
         app.launch()
     }
 
+    /// The first page's ways in besides the QR code (docs/cold-start-iphone.md): how to get Hermesh on a
+    /// computer, the other ways (an account, one's own server), and from the demo straight to the QR code.
+    func testWaysIn() {
+        tap("not-installed")
+        XCTAssertTrue(app.staticTexts["Install Hermesh on your computer first"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["hermesh.io/download"].exists)
+        XCTAssertTrue(app.buttons["install-scan"].exists && app.buttons["linux-only"].exists)
+        tap("back")
+        tap("other-ways")
+        XCTAssertTrue(app.buttons["sign-in"].waitForExistence(timeout: 10) && app.buttons["own-server"].exists)
+        tap("close")
+        XCTAssertTrue(app.buttons["sign-in"].waitForNonExistence(timeout: 10))
+        tap("try-demo")
+        tap("demo-connect")
+        // The Simulator has no camera: the scanner says so.
+        XCTAssertTrue(app.navigationBars["Scan the QR Code"].waitForExistence(timeout: 10), "the scanner, from the demo")
+        XCTAssertFalse(app.buttons["exit-demo"].exists, "the demo left")
+        tap("close")
+        XCTAssertTrue(app.buttons["scan-computer"].waitForExistence(timeout: 10))
+        // A computer's QR, opened as the Camera would: the page to join, naming that computer; back, nothing sent.
+        app.open(URL(string: "hermesh://invite?relay=https%3A%2F%2Frelay.example.com&owner=o_0123456789abcdef01234567&key=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8&name=MacBook%20Pro")!)
+        let scanned = app.descendants(matching: .any)["scanned-computer"].firstMatch
+        XCTAssertTrue(scanned.waitForExistence(timeout: 10), "the join page")
+        XCTAssertTrue(scanned.label.contains("MacBook Pro") && scanned.label.contains("You scanned its QR code"), scanned.label)
+        tap("back")
+        XCTAssertTrue(app.buttons["scan-computer"].waitForExistence(timeout: 10))
+    }
+
     func testPrivacyPolicy() {
         let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
 
@@ -61,14 +89,14 @@ final class DemoUITests: XCTestCase {
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "demo-completed-task"; shot.lifetime = .keepAlways; add(shot)
         tap("exit-demo")
-        XCTAssertTrue(app.buttons["start-new"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["scan-computer"].waitForExistence(timeout: 10))
         // Reopening starts a new disposable world, and never initializes the real owner.
         enterWorkDemo()
         reach("session-Choose a greeting")
         XCTAssertEqual(app.buttons.matching(identifier: "session-Choose a greeting").count, 1)
         tap("exit-demo")
         app.terminate(); app.launch()
-        XCTAssertTrue(app.buttons["start-new"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["scan-computer"].waitForExistence(timeout: 15))
         XCTAssertTrue(app.buttons["try-demo"].exists)
     }
 
@@ -149,7 +177,7 @@ final class DemoUITests: XCTestCase {
         tap("add-project-confirm")
         XCTAssertTrue(app.buttons["project-playground"].waitForExistence(timeout: 10))
         tap("exit-demo")
-        XCTAssertTrue(app.buttons["start-new"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["scan-computer"].waitForExistence(timeout: 10))
     }
 
     /// Haptics (Apple's HIG, Playing haptics), as the log the app keeps under -HermeshHapticLog has them: a question
@@ -267,18 +295,22 @@ final class DemoUITests: XCTestCase {
         app.terminate()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
         app.launch()
-        let start = app.buttons["start-new"], demo = app.buttons["try-demo"], join = app.buttons["start-join"]
+        // One way in (docs/cold-start-iphone.md): the computer's QR; then not installed yet, the demo, other ways.
+        let scan = app.buttons["scan-computer"], install = app.buttons["not-installed"], demo = app.buttons["try-demo"], other = app.buttons["other-ways"]
         XCTAssertTrue(demo.waitForExistence(timeout: 15))
-        XCTAssertTrue(start.label.contains("开始使用"))
+        XCTAssertTrue(scan.label.contains("扫描电脑上的二维码"))
+        XCTAssertTrue(install.label.contains("还没在电脑上安装"))
         XCTAssertTrue(demo.label.contains("先体验一下"))
+        XCTAssertEqual(other.label, "其他方式…")
         let privacy = app.descendants(matching: .any)["welcome-privacy-policy"].firstMatch
         XCTAssertTrue(privacy.isHittable)
         XCTAssertEqual(privacy.label, "隐私政策")
-        XCTAssertTrue(demo.isHittable && join.isHittable)
-        XCTAssertLessThan(start.frame.maxY, join.frame.midY)
-        XCTAssertLessThan(join.frame.maxY, demo.frame.midY)
+        XCTAssertTrue(scan.isHittable && install.isHittable && demo.isHittable && other.isHittable)
+        XCTAssertLessThan(scan.frame.maxY, install.frame.midY)
+        XCTAssertLessThan(install.frame.maxY, demo.frame.midY)
+        XCTAssertLessThan(demo.frame.maxY, other.frame.midY)
         let welcome = XCTAttachment(screenshot: app.screenshot())
-        welcome.name = "welcome-three-choices-zh"; welcome.lifetime = .keepAlways; add(welcome)
+        welcome.name = "welcome-zh"; welcome.lifetime = .keepAlways; add(welcome)
         enterWorkDemo()
         XCTAssertTrue(app.staticTexts["演示模式"].waitForExistence(timeout: 15))
         // The overview in Chinese: what needs the owner, the link map, what finished.
@@ -290,7 +322,7 @@ final class DemoUITests: XCTestCase {
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "demo-question-zh"; shot.lifetime = .keepAlways; add(shot)
         tap("exit-demo")
-        XCTAssertTrue(app.buttons["start-new"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["scan-computer"].waitForExistence(timeout: 10))
     }
 
     func testReviewGrantLifecycle() {
@@ -901,7 +933,7 @@ final class DemoUITests: XCTestCase {
         XCTAssertEqual(app.buttons.matching(identifier: "session-Choose a greeting").count, 1)
         tap("exit-demo")
         app.terminate(); app.launch()
-        XCTAssertTrue(app.buttons["start-new"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["scan-computer"].waitForExistence(timeout: 15))
     }
 
     func testChineseUsageAtLargeNumbers() {

@@ -368,7 +368,7 @@ test("the view menu groups, sorts and shows the list from submenus, opaque over 
 
   // Each row of the menu says what it is set to.
   await button.click();
-  await expect(menu.getByRole("menuitem")).toHaveText(["分组按状态", "排序最新在前", "显示仅标题"]);
+  await expect(menu.getByRole("menuitem")).toHaveText(["分组按状态", "排序最新在前", "显示嵌套"]);
   // It opens leftward from its button, over the sidebar.
   const [m, b, side] = await Promise.all([menu.boundingBox(), button.boundingBox(), page.locator(".side").boundingBox()]);
   expect(Math.abs(m!.x + m!.width - (b!.x + b!.width))).toBeLessThanOrEqual(1);
@@ -434,7 +434,7 @@ test("the view menu groups, sorts and shows the list from submenus, opaque over 
   expect((await groups(page)).at(-1)).toBe("今天");
   await expect((await sessionList(page))).toContainText("bot → Gemini · demo");
   await page.getByRole("button", { name: "视图选项" }).click();
-  await expect(page.getByRole("menu", { name: "视图选项" }).getByRole("menuitem")).toHaveText(["分组按日期", "排序最早在前", "显示元数据"]);
+  await expect(page.getByRole("menu", { name: "视图选项" }).getByRole("menuitem")).toHaveText(["分组按日期", "排序最早在前", "显示元数据、嵌套"]);
   await app.close();
 });
 

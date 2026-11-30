@@ -875,7 +875,10 @@ func otherMacThreads(t *testing.T, f desktopFixture) int {
 			}
 		}
 	}
-	work, _ := w.otherMac("work-mac", []string{"HERMESH_INCLUDE_SCRIPTED=1", "HOME=" + workHome})
+	// Gemini (fakeacp) installed and signed in, as the owner Mac's: a new session goes back to a
+	// machine only when it has an agent ready, and the scripted one is no agent its status lists.
+	work, _ := w.otherMac("work-mac", []string{"HERMESH_INCLUDE_SCRIPTED=1", "HOME=" + workHome,
+		"HERMESH_GEMINI_BIN=" + filepath.Join(binaries(t), "fakeacp"), "FAKE_ACP_STATE=" + filepath.Join(t.TempDir(), "fakeacp"), "FAKE_ACP_MODELS=gemini-3-pro"})
 	daemon := w.logs[len(w.logs)-1] // the one otherMac started
 	w.joinTyped(work, home, "work-mac")
 	return daemon.cmd.Process.Pid

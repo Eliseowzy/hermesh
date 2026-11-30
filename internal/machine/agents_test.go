@@ -2,6 +2,10 @@ package machine
 
 import (
 	"context"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -253,5 +257,190 @@ func TestMachineSharesACPProviderBetweenDiscoveryAndSessions(t *testing.T) {
 	}
 	if got := acpDrv.ProviderFor("antigravity", ""); got != disc {
 		t.Fatal("session ACP driver did not reuse Machine's antigravity Provider")
+	}
+}
+
+type authModelProbe struct {
+	name      string
+	installed atomic.Bool
+	loggedIn  atomic.Bool
+	models    atomic.Value // []rt.Model
+	runs      atomic.Int32
+	onStart   func(run int32)
+	hold      sync.Mutex
+}
+
+func (p *authModelProbe) Discover(context.Context) rt.Info {
+	p.hold.Lock()
+	defer p.hold.Unlock()
+	installed := p.installed.Load()
+	loggedIn := p.loggedIn.Load()
+	ms, _ := p.models.Load().([]rt.Model)
+	run := p.runs.Add(1)
+	if p.onStart != nil {
+		p.onStart(run)
+	}
+	if !installed {
+		return rt.Info{Name: p.name, Problem: rt.ProblemNotFound, Detail: p.name + " not found"}
+	}
+	if !loggedIn {
+		return rt.Info{Name: p.name, Available: true, Version: "1.1.100", LoggedIn: false, ModelsState: rt.ModelsAuthRequired}
+	}
+	return rt.Info{
+		Name:        p.name,
+		Available:   true,
+		Version:     "1.1.100",
+		LoggedIn:    true,
+		Models:      ms,
+		Own:         rt.Settings{Model: "auto"},
+		ModelsState: rt.ModelsKnown,
+		AllModels:   len(ms) > 0,
+	}
+}
+
+func TestForceCheckAgentsNotBlockedBySlowPeerAndInvalidatesCatalog(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script fake binary")
+	}
+	fakeBin := filepath.Join(t.TempDir(), "qodercli")
+	t.Setenv("HERMESH_QODER_BIN", fakeBin)
+
+	slow := &probe{name: "claude"}
+	slow.installed.Store(true)
+	qoder := &authModelProbe{name: "qoder"}
+
+	var notified atomic.Int32
+	n, err := Open(Config{
+		DataDir:        t.TempDir(),
+		Discoverers:    map[string]AgentDiscoverer{"claude": slow, "qoder": qoder},
+		OnStateChanged: func() { notified.Add(1) },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { n.Close() })
+
+	ctx := context.Background()
+	owner := toKernelPrincipal(&Principal{Kind: PrincipalOwner})
+	qoderInst := func() (installed, auth bool, modelIDs []string) {
+		res, err := n.Sessions().ListProviders(ctx, owner, "", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range res.Providers {
+			if p.InstanceId == "qoder" {
+				for _, m := range p.Models {
+					modelIDs = append(modelIDs, m.Slug)
+				}
+				return p.Installed, p.Authenticated, modelIDs
+			}
+		}
+		t.Fatal("qoder missing from ListProviders")
+		return false, false, nil
+	}
+
+	// Warm ListProviders cache before qodercli is installed.
+	if inst, auth, ms := qoderInst(); inst || auth || len(ms) != 0 {
+		t.Fatalf("before install: installed=%v auth=%v models=%v", inst, auth, ms)
+	}
+
+	// Start a slow check where claude hangs (simulating a slow 20s CLI probe).
+	slow.hold.Lock()
+	firstDone := n.CheckAgents(false, AgentsOnce)
+	deadline := time.Now().Add(5 * time.Second)
+	for qoder.runs.Load() == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("qoder did not run initial check")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	// User installs qodercli (not signed in yet) while claude is STILL blocked.
+	if err := os.WriteFile(fakeBin, []byte("#!/bin/sh\necho 1.1.100\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	qoder.installed.Store(true)
+	qoder.loggedIn.Store(false)
+	n.CheckAgents(true, 0)
+	for agent(n.Status(), "qoder") == nil || !agent(n.Status(), "qoder").Available || agent(n.Status(), "qoder").Checking {
+		if time.Now().After(deadline) {
+			t.Fatalf("qoder install check blocked by slow peer: %+v", agent(n.Status(), "qoder"))
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if a := agent(n.Status(), "qoder"); a.LoggedIn || len(a.Models) != 0 {
+		t.Fatalf("expected signed-out qoder after install, got %+v", a)
+	}
+	if inst, auth, ms := qoderInst(); !inst || auth || len(ms) != 0 {
+		t.Fatalf("ListProviders after install before login: installed=%v auth=%v models=%v", inst, auth, ms)
+	}
+
+	// User finishes login in Terminal; forced recheck must immediately discover login + models
+	// and invalidate the 5-minute ListProviders catalog cache even while claude is still held.
+	notifiedBefore := notified.Load()
+	qoder.loggedIn.Store(true)
+	qoder.models.Store([]rt.Model{{ID: "auto", Name: "Auto"}, {ID: "qwen3", Name: "Qwen3 Coder"}})
+	n.CheckAgents(true, 0)
+	for !agent(n.Status(), "qoder").GetLoggedIn() {
+		if time.Now().After(deadline) {
+			t.Fatalf("qoder login check blocked by slow peer: %+v", agent(n.Status(), "qoder"))
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if notified.Load() <= notifiedBefore {
+		t.Fatal("expected OnStateChanged notification when qoder finished checking")
+	}
+	a := agent(n.Status(), "qoder")
+	if len(a.Models) != 2 || a.Models[0].Id != "auto" || a.Models[1].Id != "qwen3" {
+		t.Fatalf("status models after login: %+v", a.Models)
+	}
+	if inst, auth, ms := qoderInst(); !inst || !auth || !slices.Equal(ms, []string{"auto", "qwen3"}) {
+		t.Fatalf("ListProviders after login: installed=%v auth=%v models=%v", inst, auth, ms)
+	}
+
+	slow.hold.Unlock()
+	<-firstDone
+}
+
+func TestForceCheckAgentsQueuesFollowUpWhenProbeAlreadyInFlight(t *testing.T) {
+	inFlight := make(chan struct{})
+	releaseFirst := make(chan struct{})
+	var qoder *authModelProbe
+	qoder = &authModelProbe{
+		name: "qoder",
+		onStart: func(run int32) {
+			if run == 1 {
+				// First probe reads pre-login state, then pauses before returning.
+				close(inFlight)
+				<-releaseFirst
+			}
+		},
+	}
+	qoder.installed.Store(true)
+	qoder.loggedIn.Store(false)
+
+	n, err := Open(Config{DataDir: t.TempDir(), Discoverers: map[string]AgentDiscoverer{"qoder": qoder}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { n.Close() })
+
+	_ = n.CheckAgents(true, 0)
+	<-inFlight
+
+	// While run 1 is still in flight, user completes login and triggers a forced recheck.
+	done := n.CheckAgents(true, 0)
+	qoder.loggedIn.Store(true)
+	qoder.models.Store([]rt.Model{{ID: "auto", Name: "Auto"}})
+	close(releaseFirst)
+
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("follow-up check timed out")
+	}
+	a := agent(n.Status(), "qoder")
+	if a == nil || !a.LoggedIn || len(a.Models) != 1 || a.Models[0].Id != "auto" {
+		t.Fatalf("expected follow-up probe to observe login and models, got %+v", a)
 	}
 }

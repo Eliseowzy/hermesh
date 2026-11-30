@@ -86,10 +86,16 @@ type cachedSnapshot struct {
 // agent itself lists them and what its sessions run with when none is named.
 type AgentModels func(agent string) (models []runtime.Model, def runtime.Settings, ok bool)
 
+// AgentAuth reports whether an installed coding agent is signed in on this
+// machine (known is false when discovery has not checked it). When refresh is
+// true, implementations may re-probe the agent first.
+type AgentAuth func(ctx context.Context, agent string, refresh bool) (loggedIn, known bool)
+
 type Service struct {
 	mu      sync.Mutex
 	drivers map[string]runtime.Driver
 	models  AgentModels
+	auth    AgentAuth
 	cache   map[string]cachedSnapshot
 }
 
@@ -101,19 +107,44 @@ func NewService(drivers map[string]runtime.Driver, models AgentModels) *Service 
 	}
 }
 
-func (s *Service) Driver(kind string) runtime.Driver {
-	return s.drivers[kind]
-}
-
-// Invalidate drops cached provider snapshots so the next ListProviders or
-// ResolveInstance probes fresh login and model state.
-func (s *Service) Invalidate() {
+func (s *Service) SetAgentAuth(auth AgentAuth) {
 	if s == nil {
 		return
 	}
 	s.mu.Lock()
-	clear(s.cache)
+	s.auth = auth
 	s.mu.Unlock()
+}
+
+// Invalidate drops cached provider snapshots for instanceIDs (or every instance
+// when none are given) so the next ListProviders or ResolveInstance probes fresh
+// install, login, model catalog, and machine default state.
+func (s *Service) Invalidate(instanceIDs ...string) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(instanceIDs) == 0 {
+		clear(s.cache)
+		return
+	}
+	for _, instanceID := range instanceIDs {
+		if instanceID == "" {
+			clear(s.cache)
+			return
+		}
+		prefix := instanceID + "\x00"
+		for k := range s.cache {
+			if strings.HasPrefix(k, prefix) {
+				delete(s.cache, k)
+			}
+		}
+	}
+}
+
+func (s *Service) Driver(kind string) runtime.Driver {
+	return s.drivers[kind]
 }
 
 // DefaultInstances returns standard built-in provider instance configs for a machine.
@@ -264,13 +295,6 @@ func (s *Service) ResolveInstance(ctx context.Context, cfg *sessionv1.ProviderIn
 		Models:      manifestModels,
 	}
 
-	var live []runtime.Model
-	var liveDef runtime.Settings
-	var hasLive bool
-	if s.models != nil {
-		live, liveDef, hasLive = s.models(mKey)
-	}
-
 	drv := s.drivers[cfg.Driver]
 	if drv != nil {
 		inst.Capabilities = drv.Capabilities(cfg.AcpFlavor)
@@ -289,8 +313,20 @@ func (s *Service) ResolveInstance(ctx context.Context, cfg *sessionv1.ProviderIn
 		inst.SlashCommands = probe.SlashCommands
 		inst.Skills = probe.Skills
 	}
-	if hasLive && len(live) > 0 {
-		inst.Models = mergeModels(liveModels(cfg.Driver, live, liveDef), nil, cfg.CustomModels)
+	s.mu.Lock()
+	auth := s.auth
+	s.mu.Unlock()
+	knownSignedOut := false
+	if auth != nil && inst.Installed && inst.AuthLabel == "" && len(cfg.Env) == 0 && cfg.BinaryPath == "" {
+		if loggedIn, known := auth(ctx, mKey, refresh); known {
+			inst.Authenticated = loggedIn
+			knownSignedOut = !loggedIn
+		}
+	}
+	if s.models != nil && (drv == nil || inst.Installed) && !knownSignedOut {
+		if ms, def, ok := s.models(mKey); ok && len(ms) > 0 {
+			inst.Models = mergeModels(liveModels(cfg.Driver, ms, def), nil, cfg.CustomModels)
+		}
 	}
 
 	if workdir != "" {

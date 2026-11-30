@@ -136,7 +136,10 @@ function agentSelection(providers: ProviderInstance[], machineId: string, prev?:
   const last = remembered().byMachine[machineId]?.sel;
   const lastInst = last && last.instanceId !== HER && usable.find((p) => p.instanceId === last.instanceId);
   if (lastInst && lastInst.models.some((m) => m.slug === last.model)) return create(ModelSelectionSchema, last);
-  if (prev?.instanceId && usable.some((p) => p.instanceId === prev.instanceId)) return prev;
+  const prevInst = prev?.instanceId ? usable.find((p) => p.instanceId === prev.instanceId) : undefined;
+  if (prevInst) {
+    return prevInst.models.length === 0 || prevInst.models.some((m) => m.slug === prev!.model) ? prev : defaultModelSelectionFor(prevInst);
+  }
   const first = ["claude", "codex", "gemini"].map((id) => usable.find((p) => p.instanceId === id)).find(Boolean) ?? usable[0] ?? findProviderInstance(providers.filter((p) => p.instanceId !== HER));
   return first ? defaultModelSelectionFor(first) : undefined;
 }
@@ -399,7 +402,17 @@ export function SessionPage() {
   const isNewSession = !activeSessionId;
   const remoteExistingSession = Boolean(activeSessionId && targetMachine && !targetMachine.local);
   const providerProjectId = effectiveProjectId === SCRATCH_PROJECT ? "" : effectiveProjectId;
-  const providerKey = `${effectiveMachineId}\0${providerProjectId}`;
+  const agentsStamp = useMemo(
+    () =>
+      (targetMachine?.status?.agents ?? [])
+        .map(
+          (a) =>
+            `${a.name}:${a.available ? 1 : 0}:${a.loggedIn ? 1 : 0}:${a.version}:${a.modelsState}:${a.defaults?.model ?? ""}:${a.defaults?.effort ?? ""}:${a.own?.model ?? ""}:${a.own?.effort ?? ""}:${a.models.map((m) => m.id).join(",")}`,
+        )
+        .join("|"),
+    [targetMachine?.status?.agents],
+  );
+  const providerKey = `${effectiveMachineId}\0${providerProjectId}\0${agentsStamp}`;
   const providerFetchRef = useRef<{ key: string; at: number }>({ key: "", at: 0 });
   useEffect(() => {
     if (!effectiveMachineId) return;
@@ -450,7 +463,7 @@ export function SessionPage() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [effectiveMachineId, effectiveProjectId, activeSessionId, isNewSession, remoteExistingSession, following, reachable]);
+  }, [effectiveMachineId, effectiveProjectId, activeSessionId, isNewSession, remoteExistingSession, following, reachable, agentsStamp]);
 
   const projectionRef = useRef<SessionProjection | null>(projection);
   projectionRef.current = projection?.session?.sessionId === activeSessionId ? projection : (activeSessionId ? keptProjections.get(activeSessionId) ?? null : null);

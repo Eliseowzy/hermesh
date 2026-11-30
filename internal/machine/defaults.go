@@ -66,6 +66,10 @@ func (n *Machine) setAgentDefaults(d *identityv1.AgentDefaults) error {
 	n.mu.Lock()
 	n.defaults[d.Agent] = d
 	n.mu.Unlock()
+	if n.sessions != nil {
+		n.sessions.Catalog().Invalidate(d.Agent)
+	}
+	n.notifyStateChanged()
 	return nil
 }
 

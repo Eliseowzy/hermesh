@@ -138,7 +138,7 @@ func TestDesktop(t *testing.T) {
 	specs, _ := filepath.Glob(filepath.Join(dir, "e2e", "*.spec.ts"))
 	for _, spec := range specs {
 		name := strings.TrimSuffix(filepath.Base(spec), ".spec.ts")
-		if name == "provider-maintenance" || name == "provider-versions" { // Uses dedicated provider maintenance fixtures.
+		if name == "provider-maintenance" || name == "provider-versions" || name == "provider-install-login" { // Uses dedicated provider maintenance fixtures.
 			continue
 		}
 		if name == "packaged" || name == "update" || name == "her" || name == "her-notifications" || name == "her-chatgpt" || name == "her-older" || name == "her-before" || name == "her-reply" || name == "progress" || name == "her-deliveries" || name == "her-page" || name == "her-conversations" || name == "her-long" || name == "coldstart" || name == "remote-desktop" || name == "office-relay" { // TestDesktopPackaged, TestDesktopUpdate, TestDesktopHer, TestDesktopHerChatGPT, TestDesktopHerOlder, TestDesktopHerBeforeHer, TestDesktopHerReply, TestDesktopHerProgress, TestDesktopHerDeliveries, TestDesktopHerPage, TestDesktopHerLong, TestDesktopColdStart, TestDesktopRemoteDesktop, TestDesktopOfficeRelay
@@ -567,6 +567,127 @@ fi`, qoderReady)
 		return false
 	})
 	herSpec(t, desktopFixture{Socket: w.sock, Sessions: map[string]string{}, CLI: filepath.Join(w.bin, "hermesh"), CLIEnv: w.cliEnv}, "provider-versions.spec.ts")
+}
+
+// Fresh install -> Terminal sign-in -> returning focus to Hermesh must detect
+// authentication and offer newly discovered models immediately in both Settings
+// and the New Session model picker without waiting on any 5-minute catalog TTL.
+func TestDesktopProviderInstallAndLogin(t *testing.T) {
+	if testing.Short() || runtime.GOOS == "windows" {
+		t.Skip("e2e on macOS/Linux")
+	}
+	if runtime.GOOS == "darwin" && runtime.GOARCH != "arm64" {
+		t.Skip("provider maintenance requires arm64 on macOS")
+	}
+	if _, err := exec.LookPath("pnpm"); err != nil {
+		t.Skip("pnpm not installed")
+	}
+	home := t.TempDir()
+	prefix := filepath.Join(home, ".local")
+	for _, sub := range []string{filepath.Join(prefix, "bin"), filepath.Join(prefix, "lib", "node_modules")} {
+		if err := os.MkdirAll(sub, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	qoderAuth := filepath.Join(home, "qoder-logged-in")
+	qoderModels := filepath.Join(home, "qoder-models-ready")
+	t.Setenv("HERMESH_E2E_QODER_AUTH", qoderAuth)
+	t.Setenv("HERMESH_E2E_QODER_MODELS", qoderModels)
+
+	qoderTemplate := filepath.Join(home, "qodercli-template.sh")
+	qoderScript := fmt.Sprintf(`#!/bin/sh
+if [ "$1" = "--version" ]; then
+  echo 1.1.100
+  exit 0
+fi
+if [ "$1" = "--acp" ]; then
+  while IFS= read -r line; do
+    case "$line" in
+      *'"initialize"'*)
+        printf '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentCapabilities":{"sessionCapabilities":{"close":{}}}}}\n'
+        ;;
+      *'"session/new"'*)
+        if [ ! -f %q ]; then
+          printf '{"jsonrpc":"2.0","id":2,"error":{"code":-32000,"message":"Authentication required"}}\n'
+        elif [ -f %q ]; then
+          printf '{"jsonrpc":"2.0","id":2,"result":{"sessionId":"q1","configOptions":[{"type":"select","id":"model","category":"model","currentValue":"auto","options":[{"value":"auto","name":"Auto"},{"value":"qwen3-coder","name":"Qwen3 Coder"}]}]}}\n'
+        else
+          printf '{"jsonrpc":"2.0","id":2,"result":{"sessionId":"q1","configOptions":[{"type":"select","id":"model","category":"model","currentValue":"auto","options":[]}]}}\n'
+        fi
+        ;;
+      *'"session/close"'*)
+        printf '{"jsonrpc":"2.0","id":3,"result":{}}\n'
+        ;;
+    esac
+  done
+  exit 0
+fi
+exit 1
+`, qoderAuth, qoderModels)
+	if err := os.WriteFile(qoderTemplate, []byte(qoderScript), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	npmDir := t.TempDir()
+	npmScript := fmt.Sprintf(`#!/bin/sh
+if [ "$1" = "prefix" ]; then
+  printf '%%s\n' %q
+  exit 0
+fi
+if [ "$1" = "install" ]; then
+  entry=%q
+  mkdir -p "$(dirname "$entry")" %q
+  cp %q "$entry"
+  chmod 0755 "$entry"
+  ln -sf "$entry" %q
+  exit 0
+fi
+exit 1
+`, prefix,
+		filepath.Join(prefix, "lib", "node_modules", "@qoder-ai", "qodercli", "bin", "qodercli.js"),
+		filepath.Join(prefix, "bin"),
+		qoderTemplate,
+		filepath.Join(prefix, "bin", "qodercli"),
+	)
+	if err := os.WriteFile(filepath.Join(npmDir, "npm"), []byte(npmScript), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	missing := filepath.Join(t.TempDir(), "not-installed")
+	env := []string{
+		"HOME=" + home,
+		"SHELL=/bin/sh",
+		"NPM_CONFIG_PREFIX=" + prefix,
+		"PATH=" + npmDir + ":/usr/bin:/bin",
+	}
+	for _, id := range machine.AgentNames() {
+		k := "HERMESH_" + strings.ToUpper(id) + "_BIN="
+		if id == "qoder" {
+			env = append(env, k)
+		} else {
+			env = append(env, k+missing)
+		}
+	}
+	w := newOwnerMac(t, env, &localv1.GrantSpec{Agents: []string{"qoder"}})
+	ctx := context.Background()
+	eventually(t, 45*time.Second, "qoder installable capability ready", func() bool {
+		res, err := w.app.client.ListMachines(ctx, &localv1.ListMachinesRequest{})
+		if err != nil {
+			return false
+		}
+		for _, m := range res.Machines {
+			if !m.Local {
+				continue
+			}
+			for _, c := range m.Status.GetProviderMaintenance() {
+				if c.Provider == "qoder" && c.ManagedVersion == "" && c.TargetVersion == "1.1.100" {
+					return true
+				}
+			}
+		}
+		return false
+	})
+	herSpec(t, desktopFixture{Socket: w.sock, Sessions: map[string]string{}, CLI: filepath.Join(w.bin, "hermesh"), CLIEnv: w.cliEnv}, "provider-install-login.spec.ts")
 }
 
 // herSpec builds the app and runs one of the Her entry's specs against f.

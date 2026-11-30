@@ -204,6 +204,7 @@ func (n *Machine) openSessions() error {
 		AgentReady:            n.agentReady,
 		MCPServers:            n.mcpServers,
 		AgentModels:           n.agentModelList,
+		AgentAuth:             n.agentAuth,
 		PrimaryTitleGenerator: n.her,
 		CachedAgentModels:     n.cachedAgentModels,
 		ResolveSelection:      n.resolveModelSelection,
@@ -343,6 +344,22 @@ func (n *Machine) agentModelList(agent string) ([]rt.Model, rt.Settings, bool) {
 	return i.Models, rt.Settings{Model: cmp.Or(d.Model, i.Own.Model), Effort: cmp.Or(d.Effort, i.Own.Effort)}, true
 }
 
+func (n *Machine) agentAuth(ctx context.Context, agent string, refresh bool) (loggedIn, known bool) {
+	n.mu.Lock()
+	i, ok := n.infos[agent]
+	p := n.cfg.Discoverers[agent]
+	n.mu.Unlock()
+	if refresh && p != nil {
+		i = p.Discover(ctx)
+		n.setAgentInfo(agent, i)
+		ok = true
+	}
+	if !ok || !i.Available {
+		return false, false
+	}
+	return i.LoggedIn, true
+}
+
 func (n *Machine) cachedAgentModels(agent string) []rt.Model {
 	n.mu.Lock()
 	i, ok := n.infos[agent]
@@ -362,7 +379,7 @@ func (n *Machine) resolveModelSelection(instanceID string, sel *sessionv1.ModelS
 	if why := n.outOfProcesses(); why != "" {
 		return nil, cerr(connect.CodeResourceExhausted, "%s", why)
 	}
-	info := n.providerInfo(instanceID)
+	info := n.sessionProviderInfo(instanceID)
 	reqModel := sel.Model
 	reqEffort := rt.SelectionEffort(sel)
 	def := n.agentDefaults(instanceID)

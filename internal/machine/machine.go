@@ -70,6 +70,9 @@ type Config struct {
 	// NewHerLink makes Her's link to the mesh (internal/herlink, which is
 	// above this package); nil: Her has no mesh tools.
 	NewHerLink func(HerLinkConfig) HerLink
+	// OnStateChanged, when set, notifies an in-process owner screen watcher
+	// that machine agent or provider maintenance status changed.
+	OnStateChanged func()
 	// TestBeforeHer makes this machine act as a hermeshd from before Her
 	// (before 0.1.5), for the end-to-end tests of an app newer than its
 	// machine (docs/version-skew.md §6.7): its status carries no Her, and
@@ -107,10 +110,10 @@ type Machine struct {
 	health      []*machinev1.MachineProblem // what keeps it from working (health.go)
 	healthAt    time.Time                   // when it was read
 	paused      bool
-	infos       map[string]rt.Info // what the last check of each coding agent found
-	checked     time.Time          // when the last check of all of them ended
-	checking    chan struct{}      // closed when the check under way ends; nil when none is
-	pending     map[string]bool    // the agents the check under way has not finished yet
+	infos       map[string]rt.Info       // what the last check of each coding agent found
+	checked     time.Time                // when the last check of all of them ended
+	pending     map[string]chan struct{} // per-agent channel closed when its check under way ends
+	again       map[string]bool          // force-recheck requested while an agent's check was running
 	defaults    map[string]*identityv1.AgentDefaults
 	limits      map[string]*machinev1.AgentLimits
 	maxMode     identityv1.RuntimeMode
@@ -475,9 +478,30 @@ func (n *Machine) Connected() bool {
 	return n.connected
 }
 
+// setAgentInfo records the latest discovery result for name, invalidates any
+// cached provider catalog snapshot, and wakes watchers.
+func (n *Machine) setAgentInfo(name string, info rt.Info) {
+	n.noteAsked(name, info)
+	n.mu.Lock()
+	n.infos[name] = info
+	n.mu.Unlock()
+	if n.sessions != nil {
+		n.sessions.Catalog().Invalidate(name)
+	}
+	n.notifyStateChanged()
+}
+
+// notifyStateChanged wakes MachineService.Watch and any in-process owner screen
+// watcher without sending a relay ReportStatus ping.
+func (n *Machine) notifyStateChanged() {
+	n.changes().kick()
+	if n.cfg.OnStateChanged != nil {
+		n.cfg.OnStateChanged()
+	}
+}
+
 // providerInfo is what the last check found of a coding agent; one it found
-// missing, or never checked, is checked again now, so a session with an
-// agent installed since is not refused.
+// missing, or never checked, is checked again now.
 func (n *Machine) providerInfo(name string) rt.Info {
 	n.mu.Lock()
 	i, ok := n.infos[name]
@@ -487,10 +511,23 @@ func (n *Machine) providerInfo(name string) rt.Info {
 		return i
 	}
 	i = p.Discover(context.Background())
-	n.noteAsked(name, i)
+	n.setAgentInfo(name, i)
+	return i
+}
+
+// sessionProviderInfo is providerInfo for starting a session: an agent whose
+// last check saw it signed out is also checked again now, so signing in right
+// before sending a prompt works without waiting for a UI recheck.
+func (n *Machine) sessionProviderInfo(name string) rt.Info {
 	n.mu.Lock()
-	n.infos[name] = i
+	i, ok := n.infos[name]
+	p := n.cfg.Discoverers[name]
 	n.mu.Unlock()
+	if (ok && i.Available && i.LoggedIn) || p == nil {
+		return i
+	}
+	i = p.Discover(context.Background())
+	n.setAgentInfo(name, i)
 	return i
 }
 
@@ -523,27 +560,64 @@ const AgentsFresh = 5 * time.Minute
 // AgentsOnce, as CheckAgents' maxAge: check only if no check has run yet.
 const AgentsOnce = time.Duration(math.MaxInt64)
 
-// CheckAgents starts a check of every coding agent unless one is under way,
-// or (!force) the last one ended within maxAge; the channel closes when the
-// coding agents are checked. Each agent shows in Status as soon as its own
-// check ends.
+// CheckAgents checks every coding agent unless (!force) a check is under way or
+// the last one ended within maxAge. When force is true, idle agents start a
+// fresh check immediately instead of waiting on another slow CLI's in-flight
+// probe, and any agent already being checked runs one follow-up pass once its
+// current probe finishes. Each agent shows in Status as soon as its check ends.
 func (n *Machine) CheckAgents(force bool, maxAge time.Duration) <-chan struct{} {
 	n.mu.Lock()
-	defer n.mu.Unlock()
-	if n.checking != nil {
-		return n.checking
+	if !force {
+		if len(n.pending) > 0 {
+			wait := make([]<-chan struct{}, 0, len(n.pending))
+			for _, ch := range n.pending {
+				wait = append(wait, ch)
+			}
+			n.mu.Unlock()
+			done := make(chan struct{})
+			go func() {
+				for _, ch := range wait {
+					<-ch
+				}
+				close(done)
+			}()
+			return done
+		}
+		if !n.checked.IsZero() && time.Since(n.checked) < maxAge {
+			n.mu.Unlock()
+			done := make(chan struct{})
+			close(done)
+			return done
+		}
 	}
-	if !force && !n.checked.IsZero() && time.Since(n.checked) < maxAge {
-		done := make(chan struct{})
-		close(done)
-		return done
+	if n.pending == nil {
+		n.pending = map[string]chan struct{}{}
 	}
-	done := make(chan struct{})
-	n.checking = done
-	n.pending = map[string]bool{}
-	for name := range n.cfg.Discoverers {
-		n.pending[name] = true
+	if n.again == nil {
+		n.again = map[string]bool{}
 	}
+	type job struct {
+		name string
+		p    AgentDiscoverer
+		ch   chan struct{}
+	}
+	var start []job
+	wait := make([]<-chan struct{}, 0, len(n.cfg.Discoverers))
+	for name, p := range n.cfg.Discoverers {
+		if ch := n.pending[name]; ch != nil {
+			if force {
+				n.again[name] = true
+			}
+			wait = append(wait, ch)
+			continue
+		}
+		ch := make(chan struct{})
+		n.pending[name] = ch
+		start = append(start, job{name: name, p: p, ch: ch})
+		wait = append(wait, ch)
+	}
+	n.mu.Unlock()
+
 	if force {
 		shellenv.Reset()
 		for _, p := range n.cfg.Discoverers {
@@ -552,40 +626,63 @@ func (n *Machine) CheckAgents(force bool, maxAge time.Duration) <-chan struct{} 
 			}
 		}
 	}
-	go func() {
-		var wg sync.WaitGroup
-		for name, p := range n.cfg.Discoverers {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				info := p.Discover(context.Background())
-				n.noteAsked(name, info)
+
+	for _, j := range start {
+		go func() {
+			for {
+				info := j.p.Discover(context.Background())
+				n.setAgentInfo(j.name, info)
 				n.mu.Lock()
-				n.infos[name] = info
-				delete(n.pending, name)
+				if !n.again[j.name] {
+					delete(n.pending, j.name)
+					allDone := len(n.pending) == 0
+					short := info.Problem == rt.ProblemNoProcesses
+					if allDone {
+						n.checked = time.Now()
+						for _, i := range n.infos {
+							short = short || i.Problem == rt.ProblemNoProcesses
+						}
+					}
+					close(j.ch)
+					n.mu.Unlock()
+					n.notifyStateChanged()
+					if short {
+						n.refreshHealth()
+					}
+					if n.her != nil {
+						n.her.MeshChanged()
+					}
+					return
+				}
+				delete(n.again, j.name)
 				n.mu.Unlock()
-			}()
-		}
-		wg.Wait()
+			}
+		}()
+	}
+
+	done := make(chan struct{})
+	if len(wait) == 0 {
 		n.mu.Lock()
-		short := false // an agent could not start for want of processes: say so now
-		for _, i := range n.infos {
-			short = short || i.Problem == rt.ProblemNoProcesses
-		}
 		n.checked = time.Now()
-		n.checking = nil
 		sess := n.sessions
 		n.mu.Unlock()
 		if sess != nil {
 			sess.InvalidateCatalog()
 		}
 		close(done)
-		if short {
-			n.refreshHealth()
+		return done
+	}
+	go func() {
+		for _, ch := range wait {
+			<-ch
 		}
-		if n.her != nil {
-			n.her.MeshChanged()
+		n.mu.Lock()
+		sess := n.sessions
+		n.mu.Unlock()
+		if sess != nil {
+			sess.InvalidateCatalog()
 		}
+		close(done)
 	}()
 	return done
 }
@@ -654,10 +751,11 @@ func (n *Machine) Status() *machinev1.MachineStatus {
 		// the owner has configured its session defaults on this machine.
 		i, ok := n.infos[name]
 		d := n.defaults[name]
+		checking := n.pending[name] != nil
 		configured := d.GetModel() != "" || d.GetEffort() != "" || d.GetSpeed() != 0
-		if (ok && (i.Available || i.Problem != rt.ProblemNotFound || name == "claude" || name == "codex" || configured)) || (!ok && n.pending[name]) {
+		if (ok && (i.Available || i.Problem != rt.ProblemNotFound || name == "claude" || name == "codex" || configured)) || (!ok && checking) {
 			a := &machinev1.AgentStatus{Name: name, Available: i.Available, Version: i.Version,
-				LoggedIn: i.LoggedIn, Detail: i.Detail, Checking: n.pending[name], Problem: machinev1.AgentProblem(i.Problem), Binary: i.Binary, Limits: n.limits[name]}
+				LoggedIn: i.LoggedIn, Detail: i.Detail, Checking: checking, Problem: machinev1.AgentProblem(i.Problem), Binary: i.Binary, Limits: n.limits[name]}
 			n.agentModels(a, i)
 			st.Agents = append(st.Agents, a)
 		}

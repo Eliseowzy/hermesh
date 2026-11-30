@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Machine } from "@hermesh/proto/local";
 import { AgentProblem } from "@hermesh/proto/machine";
 import { codingAgentTitle, hasProviderUpdate } from "@hermesh/core";
 import { AgentLogo, AgentTile, Mark } from "@hermesh/ui";
 import { BrokenState, Defaults, broken, installUrls, logins, sortAgents, useMissingAgentList, whyBroken } from "../AgentList";
-import { useCheckAgents, useRecheckAgents } from "../agents";
+import { noteLoginStarted, useCheckAgents, useLoginPending } from "../agents";
 import { local } from "../api";
 import { ProviderMaintenance, providerActive, providerPhaseKey, useProviderOperationRunner } from "./ProviderMaintenance";
 import { SRow } from "./common";
@@ -26,10 +26,7 @@ export function Providers({ m, open }: { m: Machine; open: (agent: string) => vo
   const rootAccount = !!m.status?.providerMaintenance.length &&
     m.status.providerMaintenance.some((c) => c.account === "root") &&
     m.status.providerMaintenance.every((c) => !c.package);
-  useCheckAgents(m.local);
-  useEffect(() => {
-    if (!m.local && m.online && !known) void local.checkAgents({ machineId: m.machineId }).catch(() => {});
-  }, [m.machineId, m.local, m.online, known]);
+  useCheckAgents(m.local || m.online, m.local ? undefined : m.machineId, m.local || !known);
 
   const capOf = (name: string) => m.status?.providerMaintenance.find((c) => c.provider === name);
   const latestOf = (name: string) => m.status?.providerOperations.findLast((j) => j.request?.provider === name);
@@ -171,9 +168,9 @@ export function Provider({ m, agent }: { m: Machine; agent: string }) {
   const cap = m.status?.providerMaintenance.find((c) => c.provider === agent);
   const latest = m.status?.providerOperations.findLast((j) => j.request?.provider === agent);
   const active = providerActive(latest?.phase);
-  const [ran, setRan] = useState(false);
   const [rechecking, setRechecking] = useState(false);
-  useRecheckAgents(ran && !a?.loggedIn);
+  const waitingLogin = useLoginPending(m.local ? agent : "") && !a?.loggedIn;
+  useCheckAgents(m.local || m.online, m.local ? undefined : m.machineId, m.local);
   const recheck = async () => {
     setRechecking(true);
     try {
@@ -237,25 +234,26 @@ export function Provider({ m, agent }: { m: Machine; agent: string }) {
       )}
       {a && a.available && !a.loggedIn && (
         <div className="set-banner" role="status">
-          {ran ? (
+          {waitingLogin ? (
             <>
               <Mark size={12} variant="seq" />
               <div className="ft">{f("prepare.waitingLogin")}</div>
             </>
           ) : (
-            <>
-              <div className="ft">
-                <div>{f("prepare.loginFirst", { agent: title })}</div>
-                {login && <div className="fdesc mono">{login.text}</div>}
-              </div>
-              {login && (
-                <button className="btn" onClick={() => (window.hermesh?.runInTerminal(login.key), setRan(true))}>
-                  <Icon name="terminal" />
-                  {f("prepare.runInTerminal")}
-                </button>
-              )}
-            </>
+            <div className="ft">
+              <div>{f("prepare.loginFirst", { agent: title })}</div>
+              {login && <div className="fdesc mono">{login.text}</div>}
+            </div>
           )}
+          {!waitingLogin && login && (
+            <button className="btn" onClick={() => (window.hermesh?.runInTerminal(login.key), noteLoginStarted(agent))}>
+              <Icon name="terminal" />
+              {f("prepare.runInTerminal")}
+            </button>
+          )}
+          <button type="button" className="btn" disabled={(!m.online && !m.local) || rechecking || a.checking} onClick={() => void recheck()}>
+            {t("providers.recheck")}
+          </button>
         </div>
       )}
       {a && a.models.length > 0 && <Defaults a={a} m={m} />}

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { Machine } from "@hermesh/proto/local";
 import { dateOf, parseAppLink } from "@hermesh/core";
 import { useSidebarVibrant } from "./appearance";
+import { useWatchPendingAgents } from "./agents";
 import { Icon } from "./icons";
 import { ToastView } from "./MainWindow";
 import { openPairing } from "./sheets/Pairing";
@@ -43,6 +44,7 @@ export function SettingsWindow() {
   const only = st.status?.machineOnly === true;
   const shown: SettingsPage = only && page === "grants" ? "general" : page;
   const local = st.machines.find((m) => m.local);
+  useWatchPendingAgents(local);
   // "this" is this Mac's machine while it is one.
   const resolved = shown === "env" ? item.replace(/^this(?=\/|$)/, local?.machineId ?? "this") : item;
   const envId = shown === "env" ? resolved.split("/")[0] : "";

@@ -60,6 +60,17 @@ func (c *changeLog) add(m map[string]uint64, id string) {
 func (c *changeLog) session(id string) { c.add(c.sessions, id) }
 func (c *changeLog) project(id string) { c.add(c.projects, id) }
 
+func (c *changeLog) kick() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for k := range c.kicks {
+		select {
+		case k <- struct{}{}:
+		default:
+		}
+	}
+}
+
 // token names change n of this start.
 func (c *changeLog) token(n uint64) []byte {
 	return binary.BigEndian.AppendUint64(slices.Clone(c.start[:]), n)

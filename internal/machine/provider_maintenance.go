@@ -519,6 +519,7 @@ func (n *Machine) providerPhase(j *mv.ProviderOperation, phase, detail string) e
 		return err
 	}
 	n.kickStatus()
+	n.notifyStateChanged()
 	return nil
 }
 
@@ -600,9 +601,7 @@ func (n *Machine) runProviderOperation(parent context.Context, job *mv.ProviderO
 		if err := verifyProvider(ctx, id, info.Binary, providerPath(n.cfg.DataDir), false); err != nil {
 			return err
 		}
-		n.mu.Lock()
-		n.infos[id] = info
-		n.mu.Unlock()
+		n.setAgentInfo(id, info)
 		n.kickStatus()
 		return nil
 	}
@@ -696,9 +695,9 @@ func (n *Machine) runProviderOperation(parent context.Context, job *mv.ProviderO
 	if err != nil {
 		return err
 	}
-	// A pre-write scan must finish before the post-write result is published.
+	// A pre-write scan of this provider must finish before the post-write result is published.
 	n.mu.Lock()
-	scan := n.checking
+	scan := n.pending[id]
 	n.mu.Unlock()
 	if scan != nil {
 		select {
@@ -708,9 +707,7 @@ func (n *Machine) runProviderOperation(parent context.Context, job *mv.ProviderO
 		}
 	}
 	info = probe.Discover(ctx)
-	n.mu.Lock()
-	n.infos[id] = info
-	n.mu.Unlock()
+	n.setAgentInfo(id, info)
 	n.kickStatus()
 	if !info.Available || info.Version != r.version || !sameExecutable(info.Binary, bin) {
 		return errors.New("activated; target driver did not confirm the expected binary and version")

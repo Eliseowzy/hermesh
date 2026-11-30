@@ -4,7 +4,7 @@ import { codingAgentIds, codingAgentTitle } from "@hermesh/core";
 import type { Machine } from "@hermesh/proto/local";
 import { AgentLogo, Mark } from "@hermesh/ui";
 import { logins, ready, sortAgents, useMissingAgentList } from "../AgentList";
-import { useCheckAgents, useRecheckAgents } from "../agents";
+import { noteLoginStarted, useCheckAgents, useRecheckAgents } from "../agents";
 import { Icon } from "../icons";
 import { rise } from "./Stage";
 
@@ -90,7 +90,7 @@ export function Team({ m, next }: { m: Machine; next: () => void }) {
                 <>
                   <span className="v warn">{t("team.notSignedIn")}</span>
                   {logins[a.name] && (
-                    <button className="btn" onClick={() => (window.hermesh?.runInTerminal(logins[a.name].key), setRan(true))}>
+                    <button className="btn" onClick={() => (window.hermesh?.runInTerminal(logins[a.name].key), noteLoginStarted(a.name), setRan(true))}>
                       {t("team.runInTerminal")}
                     </button>
                   )}

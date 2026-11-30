@@ -139,3 +139,66 @@ func TestInvalidateRefreshesCachedAuthState(t *testing.T) {
 		t.Fatalf("after Invalidate: authenticated=%v label=%q", fresh.Authenticated, fresh.AuthLabel)
 	}
 }
+
+type stubACPDriver struct {
+	runtime.Driver
+	installed bool
+}
+
+func (d *stubACPDriver) Capabilities(string) *sessionv1.ProviderCapabilities {
+	return &sessionv1.ProviderCapabilities{NativeResume: true}
+}
+
+func (d *stubACPDriver) Probe(context.Context, *sessionv1.ProviderInstanceConfig, string) runtime.ProbeResult {
+	if !d.installed {
+		return runtime.ProbeResult{Installed: false, Compatibility: sessionv1.CompatibilityStatus_COMPATIBILITY_STATUS_UNSUPPORTED}
+	}
+	// Mirrors acp.Driver.Probe: `--version` succeeds even before the user signs in.
+	return runtime.ProbeResult{Installed: true, Authenticated: true, Version: "1.1.100", Compatibility: sessionv1.CompatibilityStatus_COMPATIBILITY_STATUS_SUPPORTED}
+}
+
+func TestResolveInstanceReflectsAgentAuthAndInvalidation(t *testing.T) {
+	drv := &stubACPDriver{}
+	var loggedIn, authKnown bool
+	var models []runtime.Model
+	s := NewService(map[string]runtime.Driver{"acp": drv}, func(agent string) ([]runtime.Model, runtime.Settings, bool) {
+		if agent != "qoder" || len(models) == 0 {
+			return nil, runtime.Settings{}, false
+		}
+		return models, runtime.Settings{Model: "auto"}, true
+	})
+	s.SetAgentAuth(func(_ context.Context, agent string, _ bool) (bool, bool) {
+		if agent != "qoder" || !authKnown {
+			return false, false
+		}
+		return loggedIn, true
+	})
+	cfg := &sessionv1.ProviderInstanceConfig{InstanceId: "qoder", Driver: "acp", AcpFlavor: "qoder", DisplayName: "Qoder", Enabled: true}
+	ctx := context.Background()
+
+	// Warm the 5-minute catalog cache before qodercli is installed.
+	before := s.ResolveInstance(ctx, cfg, "", false)
+	if before.Installed || before.Authenticated || len(before.Models) != 0 {
+		t.Fatalf("before install: %+v", before)
+	}
+
+	// Installed via Hermesh, not signed in yet: Invalidate evicts the 5-minute cache
+	// and AgentAuth overrides acp.Driver.Probe's `--version` Authenticated=true.
+	drv.installed = true
+	authKnown, loggedIn = true, false
+	s.Invalidate("qoder")
+	unsigned := s.ResolveInstance(ctx, cfg, "", false)
+	if !unsigned.Installed || unsigned.Authenticated || len(unsigned.Models) != 0 {
+		t.Fatalf("installed but unsigned: installed=%v auth=%v models=%v", unsigned.Installed, unsigned.Authenticated, slugs(unsigned))
+	}
+
+	// User completes login and discovery learns Qoder's models: Invalidate makes
+	// ListProviders(refresh=false) serve the new models immediately.
+	loggedIn = true
+	models = []runtime.Model{{ID: "auto", Name: "Auto"}, {ID: "qwen3", Name: "Qwen3 Coder"}}
+	s.Invalidate("qoder")
+	ready := s.ResolveInstance(ctx, cfg, "", false)
+	if !ready.Installed || !ready.Authenticated || !slices.Equal(slugs(ready), []string{"auto", "qwen3"}) || !ready.Models[0].IsDefault {
+		t.Fatalf("after login: installed=%v auth=%v models=%v", ready.Installed, ready.Authenticated, ready.Models)
+	}
+}

@@ -2182,6 +2182,13 @@ func (o *Owner) localMachineConfig() machine.Config {
 	// erase on: its machine does (erase.go).
 	cfg.SelfErase = !o.Initialized() && o.machineOnly()
 	cfg.AllowUnpaired = true
+	if cfg.OnStateChanged == nil {
+		cfg.OnStateChanged = func() {
+			if o.rep != nil {
+				o.rep.kick()
+			}
+		}
+	}
 	return cfg
 }
 

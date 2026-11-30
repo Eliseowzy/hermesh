@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { isHerConversation, parseAppLink } from "@hermesh/core";
 import { agentName } from "@hermesh/ui";
 import { local } from "./api";
+import { useWatchPendingAgents } from "./agents";
 import { useSidebarVibrant } from "./appearance";
 import { Overview } from "./Overview";
 import { RequestCards } from "./RequestCards";
@@ -26,6 +27,7 @@ const HerConversationPage = lazy(() => import("./her/HerPage").then((m) => ({ de
 
 export function MainWindow() {
   const st = useStore();
+  useWatchPendingAgents(st.machines.find((m) => m.local));
   useCommands();
   useSidebarVibrant();
   const { set } = st;

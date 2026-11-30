@@ -7,7 +7,7 @@ import type { Machine } from "@hermesh/proto/local";
 import { codingAgentIds, codingAgentTitle } from "@hermesh/core";
 import { AgentLogo, AgentTile, Mark } from "@hermesh/ui";
 import type { TerminalCommand } from "../../shared/bridge";
-import { useRecheckAgents } from "./agents";
+import { noteLoginStarted, useCheckAgents, useLoginPending, useRecheckAgents } from "./agents";
 import { local } from "./api";
 import { Icon } from "./icons";
 import { useStore } from "./store";
@@ -220,8 +220,9 @@ export const logins: Record<string, { key: TerminalCommand; text: string }> = {
 export function AgentPage({ m, agent }: { m: Machine; agent: string }) {
   const { t } = useTranslation("firstrun");
   const a = m.status?.agents.find((x) => x.name === agent);
-  const [ran, setRan] = useState(false);
-  useRecheckAgents(ran && !a?.loggedIn);
+  const waitingLogin = useLoginPending(m.local ? agent : "") && !a?.loggedIn;
+  useCheckAgents(m.local, undefined, false);
+  useRecheckAgents(waitingLogin);
   const title = codingAgentTitle(agent);
   // Logging in runs in this Mac's Terminal: another machine's agent is logged in there.
   const login = m.local ? logins[agent] : undefined;
@@ -247,7 +248,7 @@ export function AgentPage({ m, agent }: { m: Machine; agent: string }) {
       {a && broken(a) && <p className="ag-why">{whyBroken(a, t)}</p>}
       {a && a.available && !a.loggedIn && (
         <div className="ag-login">
-          {ran ? (
+          {waitingLogin ? (
             <>
               <Mark size={12} variant="seq" />
               {t("prepare.waitingLogin")}
@@ -258,7 +259,7 @@ export function AgentPage({ m, agent }: { m: Machine; agent: string }) {
               {login && (
                 <>
                   <span className="chip mono">{login.text}</span>
-                  <button className="btn sm" onClick={() => (window.hermesh?.runInTerminal(login.key), setRan(true))}>
+                  <button className="btn sm" onClick={() => (window.hermesh?.runInTerminal(login.key), noteLoginStarted(agent))}>
                     <Icon name="terminal" />
                     {t("prepare.runInTerminal")}
                   </button>

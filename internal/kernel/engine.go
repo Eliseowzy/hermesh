@@ -191,6 +191,9 @@ type Config struct {
 	// AgentModels: each coding agent's own list of models, as the machine
 	// last read it; nil offers the manifest's.
 	AgentModels catalog.AgentModels
+	// AgentAuth reports whether an installed coding agent is signed in on this
+	// machine so ListProviders reflects ACP authentication state accurately.
+	AgentAuth catalog.AgentAuth
 	// PrimaryTitleGenerator, when set and enabled (e.g. Her's smallest model),
 	// runs stateless title generation before falling back to the session's CLI.
 	PrimaryTitleGenerator runtime.TitleGenerator
@@ -391,13 +394,15 @@ func Open(cfg Config) (*Engine, error) {
 	scratchDir := filepath.Join(cfg.DataDir, "scratch_workspace")
 	_ = os.MkdirAll(scratchDir, 0o755)
 
+	cat := catalog.NewService(cfg.Drivers, cfg.AgentModels)
+	cat.SetAgentAuth(cfg.AgentAuth)
 	bgCtx, bgCancel := context.WithCancel(context.Background())
 	e := &Engine{
 		cfg:              cfg,
 		log:              cfg.Logger,
 		st:               st,
 		vcs:              vcs.NewManager(filepath.Join(cfg.DataDir, "worktrees")),
-		cat:              catalog.NewService(cfg.Drivers, cfg.AgentModels),
+		cat:              cat,
 		sup:              runtime.NewSupervisor(cfg.IdleTTL),
 		scratchDir:       scratchDir,
 		bgCtx:            bgCtx,

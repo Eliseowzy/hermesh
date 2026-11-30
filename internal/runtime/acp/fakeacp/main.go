@@ -259,6 +259,9 @@ func handle(m msg) {
 		} `json:"prompt"`
 	}
 	json.Unmarshal(m.Params, &p)
+	if preEnv := os.Getenv("FAKE_ACP_PREAUTH_ENV"); preEnv != "" && strings.TrimSpace(os.Getenv(preEnv)) != "" {
+		authed = true
+	}
 	needAuth := authID != "" && !authed
 	switch m.Method {
 	case "initialize":
@@ -285,7 +288,13 @@ func handle(m msg) {
 		caps["sessionCapabilities"] = sessionCaps
 		caps["promptCapabilities"] = map[string]any{"image": os.Getenv("FAKE_ACP_IMAGES") == "1"}
 		var auth []any
-		if authID != "" {
+		if offered := os.Getenv("FAKE_ACP_OFFERED_AUTH"); offered != "" {
+			for _, id := range strings.Split(offered, ",") {
+				if id = strings.TrimSpace(id); id != "" {
+					auth = append(auth, map[string]any{"id": id, "name": id})
+				}
+			}
+		} else if authID != "" {
 			auth = []any{map[string]any{"id": "other", "name": "Other"}, map[string]any{"id": authID, "name": "Login"}}
 		}
 		initReply := map[string]any{"protocolVersion": 1, "agentCapabilities": caps, "authMethods": auth}
@@ -294,6 +303,10 @@ func handle(m msg) {
 		}
 		reply(m.ID, initReply)
 	case "authenticate":
+		if os.Getenv("FAKE_ACP_HEADLESS_NO_BROWSER") == "1" && p.MethodID == "cursor_login" {
+			replyErr(m.ID, -32000, "Failed to open browser for login")
+			return
+		}
 		if p.MethodID != authID {
 			replyErr(m.ID, -32000, "unknown auth method "+p.MethodID)
 			return
@@ -323,6 +336,10 @@ func handle(m msg) {
 			}
 			n, _ := strconv.Atoi(code)
 			replyErr(m.ID, n, "sensitive server error must not be exposed")
+			return
+		}
+		if needAuth {
+			replyErr(m.ID, -32000, "Authentication required")
 			return
 		}
 		curModel = ""

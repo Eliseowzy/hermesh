@@ -98,3 +98,44 @@ func TestResolveHerUsesLiveModelsWithoutStaleCache(t *testing.T) {
 		t.Fatalf("Her on without explicit refresh: installed=%v models=%v", on.Installed, slugs(on))
 	}
 }
+
+type stubAuthDriver struct {
+	runtime.Driver
+	authed bool
+	label  string
+}
+
+func (d *stubAuthDriver) Capabilities(string) *sessionv1.ProviderCapabilities {
+	return &sessionv1.ProviderCapabilities{NativeResume: true}
+}
+
+func (d *stubAuthDriver) Probe(context.Context, *sessionv1.ProviderInstanceConfig, string) runtime.ProbeResult {
+	return runtime.ProbeResult{
+		Installed:     true,
+		Authenticated: d.authed,
+		AuthLabel:     d.label,
+		Compatibility: sessionv1.CompatibilityStatus_COMPATIBILITY_STATUS_SUPPORTED,
+	}
+}
+
+func TestInvalidateRefreshesCachedAuthState(t *testing.T) {
+	drv := &stubAuthDriver{}
+	s := NewService(map[string]runtime.Driver{"codex": drv}, nil)
+	cfg := &sessionv1.ProviderInstanceConfig{InstanceId: "codex", Driver: "codex", DisplayName: "Codex", Enabled: true}
+	ctx := context.Background()
+
+	first := s.ResolveInstance(ctx, cfg, "", false)
+	if first.Authenticated {
+		t.Fatal("expected unauthenticated before API key is configured")
+	}
+	drv.authed = true
+	drv.label = "Codex API Key"
+	if cached := s.ResolveInstance(ctx, cfg, "", false); cached.Authenticated {
+		t.Fatal("expected cached snapshot before Invalidate")
+	}
+	s.Invalidate()
+	fresh := s.ResolveInstance(ctx, cfg, "", false)
+	if !fresh.Authenticated || fresh.AuthLabel != "Codex API Key" {
+		t.Fatalf("after Invalidate: authenticated=%v label=%q", fresh.Authenticated, fresh.AuthLabel)
+	}
+}

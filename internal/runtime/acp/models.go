@@ -33,20 +33,43 @@ func modelHash(s string) string {
 	return hex.EncodeToString(h[:8])
 }
 
+var (
+	acpContextVars = []string{
+		"HOME", "USERPROFILE", "XDG_CONFIG_HOME", "GEMINI_HOME",
+		"GOOGLE_CLOUD_PROJECT", "GOOGLE_CLOUD_LOCATION", "GOOGLE_CLOUD_QUOTA_PROJECT",
+		"CLOUDSDK_CONFIG", "AGY_ADC_AUTH", "GOOGLE_GENAI_USE_VERTEXAI",
+		"OPENAI_BASE_URL", "ANTHROPIC_BASE_URL", "DASHSCOPE_BASE_URL",
+		"GOOSE_PROVIDER", "GOOSE_MODEL",
+		"COPILOT_PROVIDER_TYPE", "COPILOT_PROVIDER_BASE_URL",
+	}
+	acpSecretVars = []string{
+		"GEMINI_API_KEY", "GOOGLE_API_KEY",
+		"OPENAI_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN",
+		"DASHSCOPE_API_KEY", "QWEN_API_KEY",
+		"KIMI_API_KEY", "MOONSHOT_API_KEY",
+		"DEEPSEEK_API_KEY", "XAI_API_KEY",
+		"CURSOR_API_KEY", "CURSOR_AUTH_TOKEN",
+		"COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN", "COPILOT_PROVIDER_API_KEY",
+		"AUGMENT_SESSION_AUTH",
+	}
+)
+
 func modelContext(bin string, env []string) string {
 	if env == nil {
 		env = os.Environ()
 	}
 	home, _ := os.UserHomeDir()
 	values := map[string]string{"HOME": home}
-	for _, e := range env {
-		for _, k := range []string{"HOME", "GEMINI_HOME", "GOOGLE_CLOUD_PROJECT", "GOOGLE_CLOUD_LOCATION", "GOOGLE_CLOUD_QUOTA_PROJECT", "CLOUDSDK_CONFIG", "AGY_ADC_AUTH"} {
-			if v, ok := strings.CutPrefix(e, k+"="); ok {
+	for _, k := range acpContextVars {
+		if v := runtime.EnvValue(env, k); v != "" || k == "HOME" {
+			if v != "" {
 				values[k] = v
 			}
 		}
-		if v, ok := strings.CutPrefix(e, "GEMINI_API_KEY="); ok && v != "" {
-			values["GEMINI_API_KEY"] = modelHash(v)
+	}
+	for _, k := range acpSecretVars {
+		if v := strings.TrimSpace(runtime.EnvValue(env, k)); v != "" {
+			values[k] = modelHash(v)
 		}
 	}
 	stamp := bin
@@ -176,7 +199,26 @@ func (p *Provider) models(key string) (modelList, bool) {
 func (p *Provider) clearModels() {
 	p.modelsMu.Lock()
 	p.list = nil
+	p.authKey = ""
+	p.authKnown = false
+	p.authRequired = false
 	p.modelsMu.Unlock()
+}
+
+func (p *Provider) cachedAuth(cmd launch, env []string) bool {
+	if cmd.mode == antigravityStandalone {
+		return antigravityStandaloneConfigured(env)
+	}
+	if p == nil || cmd.bin == "" {
+		return true
+	}
+	key := modelContext(cmd.bin, env)
+	p.modelsMu.Lock()
+	defer p.modelsMu.Unlock()
+	if p.authKnown && p.authKey == key {
+		return !p.authRequired
+	}
+	return true
 }
 
 func (p *Provider) learn(key string, o sessionOptions, initial bool) {
@@ -220,6 +262,11 @@ func (p *Provider) fillModels(ctx context.Context, info *runtime.Info, cmd launc
 	if l.state == runtime.ModelsAuthRequired {
 		info.LoggedIn = false
 	}
+	p.modelsMu.Lock()
+	p.authKey = key
+	p.authKnown = true
+	p.authRequired = l.state == runtime.ModelsAuthRequired
+	p.modelsMu.Unlock()
 }
 
 func (p *Provider) readModels(ctx context.Context, key string, cmd launch, env []string) string {
@@ -257,13 +304,11 @@ func (p *Provider) readModels(ctx context.Context, key string, cmd launch, env [
 				Close   json.RawMessage `json:"close"`
 			} `json:"sessionCapabilities"`
 		} `json:"agentCapabilities"`
-		AuthMethods []struct {
-			ID string `json:"id"`
-		} `json:"authMethods"`
+		AuthMethods []acpAuthMethod `json:"authMethods"`
 	}
 	json.Unmarshal(res, &init)
 	offered := func(c json.RawMessage) bool { return len(c) > 0 && string(c) != "null" }
-	if m := authMethod(p.Auth, init.AuthMethods); m != "" {
+	if m := selectAuthMethod(p.Name(), p.Auth, init.AuthMethods, env); m != "" {
 		if _, err := s.call(ctx, "authenticate", map[string]any{"methodId": m}); err != nil {
 			return runtime.ModelsAuthRequired
 		}

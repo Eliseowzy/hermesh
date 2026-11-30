@@ -136,24 +136,155 @@ func (d *Driver) Discover(ctx context.Context) runtime.Info {
 	}
 	info.Available = true
 	info.Version = versionRE.FindString(string(out))
-	if out, problem, _ := runtime.Probe(ctx, env, bin, "auth", "status"); problem == runtime.ProblemNone {
-		var st struct {
-			LoggedIn bool `json:"loggedIn"`
-		}
-		if json.Unmarshal(out, &st) == nil {
-			info.LoggedIn = st.LoggedIn
-		}
-	}
-	if !info.LoggedIn && os.Getenv("ANTHROPIC_API_KEY") != "" {
-		info.LoggedIn = true
-	}
-	info.Models, info.ModelsState, info.ModelsAt = Models, runtime.ModelsKnown, time.Now()
+	info.LoggedIn, _ = claudeAuth(ctx, env, bin, "")
+	info.Models, info.ModelsState, info.ModelsAt = slices.Clone(Models), runtime.ModelsKnown, time.Now()
 	ms, lim, err := ask(ctx, env, bin, info.LoggedIn)
 	if err == nil && len(ms) > 0 {
 		info.Models = ms
 	}
+	info.Own = claudeOwnSettings(env)
+	if info.Own.Model != "" && !slices.ContainsFunc(info.Models, func(m runtime.Model) bool { return m.ID == info.Own.Model }) {
+		info.Models = append(info.Models, runtime.Model{ID: info.Own.Model, Name: info.Own.Model, Efforts: efforts})
+	}
 	info.Limits = lim
 	return info
+}
+
+type claudeSettingsFile struct {
+	APIKeyHelper string            `json:"apiKeyHelper"`
+	Model        string            `json:"model"`
+	EffortLevel  string            `json:"effortLevel"`
+	Env          map[string]string `json:"env"`
+}
+
+func isTruthyEnv(v string) bool {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	return false
+}
+
+func claudeConfigDir(env []string) string {
+	if dir := strings.TrimSpace(runtime.EnvValue(env, "CLAUDE_CONFIG_DIR")); dir != "" {
+		return dir
+	}
+	home := strings.TrimSpace(cmp.Or(runtime.EnvValue(env, "HOME"), runtime.EnvValue(env, "USERPROFILE")))
+	if home == "" {
+		home, _ = os.UserHomeDir()
+	}
+	if home == "" {
+		return ""
+	}
+	return filepath.Join(home, ".claude")
+}
+
+func readClaudeSettings(path string) (claudeSettingsFile, bool) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return claudeSettingsFile{}, false
+	}
+	b = bytes.TrimPrefix(b, []byte{0xef, 0xbb, 0xbf})
+	var s claudeSettingsFile
+	if json.Unmarshal(b, &s) != nil {
+		return claudeSettingsFile{}, false
+	}
+	return s, true
+}
+
+func claudeAuth(ctx context.Context, env []string, bin, workdir string) (bool, string) {
+	if authOut, authProb, _ := runtime.Probe(ctx, env, bin, "auth", "status"); authProb == runtime.ProblemNone {
+		var st struct {
+			LoggedIn     bool   `json:"loggedIn"`
+			Email        string `json:"email"`
+			AuthMethod   string `json:"authMethod"`
+			APIProvider  string `json:"apiProvider"`
+			APIKeySource string `json:"apiKeySource"`
+		}
+		if json.Unmarshal(authOut, &st) == nil && st.LoggedIn {
+			providerLabel := ""
+			if st.APIProvider != "" && st.APIProvider != "firstParty" {
+				providerLabel = st.APIProvider
+			}
+			methodLabel := ""
+			if st.AuthMethod == "oauth_token" {
+				methodLabel = "ANTHROPIC_AUTH_TOKEN"
+			}
+			return true, cmp.Or(st.Email, st.APIKeySource, providerLabel, methodLabel, "Claude Account")
+		}
+	}
+	for _, k := range []string{"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"} {
+		if strings.TrimSpace(runtime.EnvValue(env, k)) != "" {
+			return true, k
+		}
+	}
+	for _, p := range []struct{ key, label string }{
+		{"CLAUDE_CODE_USE_BEDROCK", "bedrock"},
+		{"CLAUDE_CODE_USE_VERTEX", "vertex"},
+		{"CLAUDE_CODE_USE_FOUNDRY", "foundry"},
+	} {
+		if isTruthyEnv(runtime.EnvValue(env, p.key)) {
+			return true, p.label
+		}
+	}
+	var paths []string
+	if workdir != "" {
+		paths = append(paths,
+			filepath.Join(workdir, ".claude", "settings.local.json"),
+			filepath.Join(workdir, ".claude", "settings.json"),
+		)
+	}
+	if dir := claudeConfigDir(env); dir != "" {
+		paths = append(paths, filepath.Join(dir, "settings.json"))
+	}
+	for _, p := range paths {
+		s, ok := readClaudeSettings(p)
+		if !ok {
+			continue
+		}
+		if strings.TrimSpace(s.APIKeyHelper) != "" {
+			return true, "apiKeyHelper"
+		}
+		for _, k := range []string{"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"} {
+			if strings.TrimSpace(s.Env[k]) != "" {
+				return true, k
+			}
+		}
+		for _, tp := range []struct{ key, label string }{
+			{"CLAUDE_CODE_USE_BEDROCK", "bedrock"},
+			{"CLAUDE_CODE_USE_VERTEX", "vertex"},
+			{"CLAUDE_CODE_USE_FOUNDRY", "foundry"},
+		} {
+			if isTruthyEnv(s.Env[tp.key]) {
+				return true, tp.label
+			}
+		}
+	}
+	return false, ""
+}
+
+func claudeOwnSettings(env []string) runtime.Settings {
+	var s claudeSettingsFile
+	if dir := claudeConfigDir(env); dir != "" {
+		s, _ = readClaudeSettings(filepath.Join(dir, "settings.json"))
+	}
+	model := strings.TrimSpace(cmp.Or(
+		runtime.EnvValue(env, "ANTHROPIC_MODEL"),
+		s.Env["ANTHROPIC_MODEL"],
+		s.Model,
+	))
+	if model == "default" {
+		model = ""
+	}
+	effort := strings.ToLower(strings.TrimSpace(cmp.Or(
+		runtime.EnvValue(env, "CLAUDE_CODE_EFFORT_LEVEL"),
+		s.Env["CLAUDE_CODE_EFFORT_LEVEL"],
+		s.EffortLevel,
+	)))
+	if !slices.Contains(efforts, effort) {
+		effort = ""
+	}
+	return runtime.Settings{Model: model, Effort: effort}
 }
 
 // ask asks Claude Code for its models and, when withLimits, then its
@@ -292,7 +423,7 @@ func modelsFrom(line []byte) ([]runtime.Model, error) {
 	return ms, nil
 }
 
-func (d *Driver) Probe(ctx context.Context, cfg *sessionv1.ProviderInstanceConfig, _ string) runtime.ProbeResult {
+func (d *Driver) Probe(ctx context.Context, cfg *sessionv1.ProviderInstanceConfig, workdir string) runtime.ProbeResult {
 	bin := d.resolveBinary(cfg)
 	if !runtime.Exists(bin) {
 		return runtime.ProbeResult{
@@ -323,20 +454,7 @@ func (d *Driver) Probe(ctx context.Context, cfg *sessionv1.ProviderInstanceConfi
 		Version:       versionRE.FindString(string(out)),
 		Compatibility: sessionv1.CompatibilityStatus_COMPATIBILITY_STATUS_SUPPORTED,
 	}
-	if authOut, authProb, _ := runtime.Probe(pctx, env, bin, "auth", "status"); authProb == runtime.ProblemNone {
-		var st struct {
-			LoggedIn bool   `json:"loggedIn"`
-			Email    string `json:"email"`
-		}
-		if json.Unmarshal(authOut, &st) == nil {
-			res.Authenticated = st.LoggedIn
-			res.AuthLabel = st.Email
-		}
-	}
-	if !res.Authenticated && (os.Getenv("ANTHROPIC_API_KEY") != "" || instEnv["ANTHROPIC_API_KEY"] != "") {
-		res.Authenticated = true
-		res.AuthLabel = "ANTHROPIC_API_KEY"
-	}
+	res.Authenticated, res.AuthLabel = claudeAuth(pctx, env, bin, workdir)
 	return res
 }
 

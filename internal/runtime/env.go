@@ -1,10 +1,27 @@
 package runtime
 
 import (
+	goruntime "runtime"
 	"strings"
 
 	"github.com/hermeshai/hermesh/internal/shellenv"
 )
+
+// EnvValue returns the value of name in env (taking the last entry when
+// repeated, case-insensitively on Windows), or "".
+func EnvValue(env []string, name string) string {
+	val := ""
+	for _, kv := range env {
+		k, v, ok := strings.Cut(kv, "=")
+		if !ok {
+			continue
+		}
+		if k == name || (goruntime.GOOS == "windows" && strings.EqualFold(k, name)) {
+			val = v
+		}
+	}
+	return val
+}
 
 // BuildEnv constructs a clean subprocess environment with login-shell PATH plus
 // instance-level and per-session overrides.

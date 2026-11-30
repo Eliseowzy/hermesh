@@ -20,21 +20,23 @@ func sameName(a, b string) bool { return strings.EqualFold(a, b) }
 // Source says where the PATH comes from, for diagnostics.
 func Source() string { return "the registry's Environment" }
 
-// resolve builds the PATH a new terminal would get: the machine's, then
-// the user's (as Windows builds it), then this process's, then the usual
-// install folders. No program is started; this process's environment is
-// a new terminal's already, so there is no login environment.
+// resolve builds the PATH and environment a new terminal would get: the
+// machine's, then the user's (as Windows builds it), then this process's,
+// then the usual install folders. No program is started.
 func resolve() (string, []string, string, bool) {
 	var parts []string
 	problem := ""
-	for _, k := range []struct {
+	roots := []struct {
 		root registry.Key
 		path string
 	}{
 		{registry.LOCAL_MACHINE, `SYSTEM\CurrentControlSet\Control\Session Manager\Environment`},
 		{registry.CURRENT_USER, `Environment`},
-	} {
-		p, err := registryPath(k.root, k.path)
+	}
+	mergedVars := map[string]string{}
+	var varOrder []string
+	for _, k := range roots {
+		p, vars, err := registryEnv(k.root, k.path)
 		if err != nil {
 			if problem == "" {
 				problem = fmt.Sprintf("reading the PATH from the registry: %v", err)
@@ -42,6 +44,18 @@ func resolve() (string, []string, string, bool) {
 			continue
 		}
 		parts = append(parts, filepath.SplitList(p)...)
+		for _, kv := range vars {
+			name, val, _ := strings.Cut(kv, "=")
+			upper := strings.ToUpper(name)
+			if _, ok := mergedVars[upper]; !ok {
+				varOrder = append(varOrder, upper)
+			}
+			mergedVars[upper] = name + "=" + val
+		}
+	}
+	var env []string
+	for _, upper := range varOrder {
+		env = append(env, mergedVars[upper])
 	}
 	parts = append(parts, filepath.SplitList(os.Getenv("PATH"))...)
 	home, _ := os.UserHomeDir()
@@ -59,26 +73,43 @@ func resolve() (string, []string, string, bool) {
 			out = append(out, p)
 		}
 	}
-	return strings.Join(out, string(filepath.ListSeparator)), nil, problem, false
+	return strings.Join(out, string(filepath.ListSeparator)), env, problem, false
 }
 
-func registryPath(root registry.Key, path string) (string, error) {
+func registryEnv(root registry.Key, path string) (string, []string, error) {
 	k, err := registry.OpenKey(root, path, registry.QUERY_VALUE)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	defer k.Close()
-	v, typ, err := k.GetStringValue("Path")
+	pathVal, typ, err := k.GetStringValue("Path")
 	if errors.Is(err, registry.ErrNotExist) {
-		return "", nil // no PATH of the user's own
+		pathVal = ""
+	} else if err != nil {
+		return "", nil, err
+	} else if typ == registry.EXPAND_SZ {
+		if expanded, eErr := registry.ExpandString(pathVal); eErr == nil {
+			pathVal = expanded
+		}
 	}
-	if err != nil {
-		return "", err
+	names, _ := k.ReadValueNames(-1)
+	var vars []string
+	for _, name := range names {
+		if name == "" || sameName(name, "Path") || sameName(name, "TEMP") || sameName(name, "TMP") {
+			continue
+		}
+		v, vtyp, vErr := k.GetStringValue(name)
+		if vErr != nil {
+			continue
+		}
+		if vtyp == registry.EXPAND_SZ {
+			if expanded, eErr := registry.ExpandString(v); eErr == nil {
+				v = expanded
+			}
+		}
+		vars = append(vars, name+"="+v)
 	}
-	if typ == registry.EXPAND_SZ {
-		return registry.ExpandString(v)
-	}
-	return v, nil
+	return pathVal, vars, nil
 }
 
 var (

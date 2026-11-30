@@ -49,6 +49,14 @@ func Path() string {
 	return path
 }
 
+// Reset clears the cached shell PATH and environment so the next Path or
+// Environ call reads them again.
+func Reset() {
+	mu.Lock()
+	path, login, problem, readAt = "", nil, "", time.Time{}
+	mu.Unlock()
+}
+
 // LastProblem says why the login shell's PATH could not be read the last
 // time it was tried, or "" when it was (or was not tried yet); it never
 // starts the shell.
@@ -76,7 +84,7 @@ func Environ() []string {
 		haveUpper[strings.ToUpper(name)] = true
 	}
 	for _, kv := range extra {
-		if name, _, _ := strings.Cut(kv, "="); !have[name] {
+		if name, _, _ := strings.Cut(kv, "="); !have[name] && (!sameName("a", "A") || !haveUpper[strings.ToUpper(name)]) {
 			env = append(env, kv)
 			have[name] = true
 			haveUpper[strings.ToUpper(name)] = true

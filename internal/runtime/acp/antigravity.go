@@ -212,6 +212,12 @@ func (p *Provider) clearChosen() {
 	p.acpMu.Unlock()
 }
 
+// ResetCache clears cached ACP model lists and Antigravity binary selection so
+// the next discovery check probes fresh authentication and model state.
+func (p *Provider) ResetCache() {
+	p.invalidateAuth()
+}
+
 func (p *Provider) invalidateAuth() {
 	if p == nil {
 		return

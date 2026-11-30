@@ -105,6 +105,17 @@ func (s *Service) Driver(kind string) runtime.Driver {
 	return s.drivers[kind]
 }
 
+// Invalidate drops cached provider snapshots so the next ListProviders or
+// ResolveInstance probes fresh login and model state.
+func (s *Service) Invalidate() {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	clear(s.cache)
+	s.mu.Unlock()
+}
+
 // DefaultInstances returns standard built-in provider instance configs for a machine.
 func DefaultInstances(includeScripted bool) []*sessionv1.ProviderInstanceConfig {
 	out := []*sessionv1.ProviderInstanceConfig{
@@ -253,6 +264,13 @@ func (s *Service) ResolveInstance(ctx context.Context, cfg *sessionv1.ProviderIn
 		Models:      manifestModels,
 	}
 
+	var live []runtime.Model
+	var liveDef runtime.Settings
+	var hasLive bool
+	if s.models != nil {
+		live, liveDef, hasLive = s.models(mKey)
+	}
+
 	drv := s.drivers[cfg.Driver]
 	if drv != nil {
 		inst.Capabilities = drv.Capabilities(cfg.AcpFlavor)
@@ -271,10 +289,8 @@ func (s *Service) ResolveInstance(ctx context.Context, cfg *sessionv1.ProviderIn
 		inst.SlashCommands = probe.SlashCommands
 		inst.Skills = probe.Skills
 	}
-	if s.models != nil {
-		if ms, def, ok := s.models(mKey); ok && len(ms) > 0 {
-			inst.Models = mergeModels(liveModels(cfg.Driver, ms, def), nil, cfg.CustomModels)
-		}
+	if hasLive && len(live) > 0 {
+		inst.Models = mergeModels(liveModels(cfg.Driver, live, liveDef), nil, cfg.CustomModels)
 	}
 
 	if workdir != "" {

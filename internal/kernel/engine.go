@@ -1799,6 +1799,14 @@ func (e *Engine) ListProviders(ctx context.Context, p *Principal, projectID stri
 	}, nil
 }
 
+// InvalidateCatalog clears cached provider snapshots so the next ListProviders
+// probes fresh authentication and model state.
+func (e *Engine) InvalidateCatalog() {
+	if e != nil && e.cat != nil {
+		e.cat.Invalidate()
+	}
+}
+
 func (e *Engine) UpsertProviderInstance(ctx context.Context, p *Principal, cfg *sessionv1.ProviderInstanceConfig) (*sessionv1.ProviderInstance, error) {
 	if p == nil || !p.CanManageProvider {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("only the owner may configure provider instances"))

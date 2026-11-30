@@ -64,6 +64,9 @@ type Provider struct {
 	drv          *Driver
 	modelsMu     sync.Mutex
 	list         *modelList
+	authKey      string
+	authKnown    bool
+	authRequired bool
 	acpMu        sync.Mutex
 	acpProbe     map[string]bool
 	chosenStamp  string
@@ -283,9 +286,11 @@ func (p *Provider) discoverLaunch(ctx context.Context, cmd launch, baseEnv []str
 	return info
 }
 
-func authMethod(want []string, offered []struct {
+type acpAuthMethod struct {
 	ID string `json:"id"`
-}) string {
+}
+
+func authMethod(want []string, offered []acpAuthMethod) string {
 	for _, w := range want {
 		for _, o := range offered {
 			if o.ID == w {
@@ -530,7 +535,7 @@ func (d *Driver) Probe(ctx context.Context, cfg *sessionv1.ProviderInstanceConfi
 		instEnv = cfg.Env
 	}
 	env := runtime.BuildEnv(d.PathEnv, instEnv)
-	_, cmd := d.resolveLaunch(ctx, cfg, env)
+	prov, cmd := d.resolveLaunch(ctx, cfg, env)
 	if !runtime.Exists(cmd.bin) {
 		return runtime.ProbeResult{
 			Installed:            false,
@@ -553,7 +558,7 @@ func (d *Driver) Probe(ctx context.Context, cfg *sessionv1.ProviderInstanceConfi
 	return runtime.ProbeResult{
 		Installed:     true,
 		Binary:        cmd.bin,
-		Authenticated: true,
+		Authenticated: prov.cachedAuth(cmd, probeEnv),
 		Version:       versionRE.FindString(string(out)),
 		Compatibility: sessionv1.CompatibilityStatus_COMPATIBILITY_STATUS_SUPPORTED,
 	}
@@ -714,9 +719,7 @@ func (p *Provider) startRuntimeSessionAttempt(leaseCtx, attemptCtx context.Conte
 	}
 	spec.Timeline.Mark("initialize")
 	var caps struct {
-		AuthMethods []struct {
-			ID string `json:"id"`
-		} `json:"authMethods"`
+		AuthMethods       []acpAuthMethod `json:"authMethods"`
 		AgentCapabilities struct {
 			LoadSession         bool `json:"loadSession"`
 			SessionCapabilities struct {
@@ -736,10 +739,7 @@ func (p *Provider) startRuntimeSessionAttempt(leaseCtx, attemptCtx context.Conte
 	s.supportsImages = caps.AgentCapabilities.PromptCapabilities.Image
 	s.supportsSteeringExt = caps.Meta.Steering.Supported
 
-	authID := authMethod(p.Auth, caps.AuthMethods)
-	if authID == "" {
-		authID = pickAuthMethod(caps.AuthMethods, env)
-	}
+	authID := selectAuthMethod(p.Name(), p.Auth, caps.AuthMethods, env)
 	if authID != "" {
 		if _, authErr := s.call(attemptCtx, "authenticate", map[string]any{"methodId": authID}); authErr != nil {
 			return abort("authenticate", runtime.Fail(sessionv1.FailureKind_FAILURE_KIND_AUTH, authErr.Error()))
@@ -982,9 +982,7 @@ func classifyACPStartFailure(p *Provider, method string, err error, stderr strin
 	return errors.New(msg)
 }
 
-func pickAuthMethod(methods []struct {
-	ID string `json:"id"`
-}, env []string) string {
+func selectAuthMethod(agentName string, preferred []string, methods []acpAuthMethod, env []string) string {
 	has := func(id string) bool {
 		for _, m := range methods {
 			if m.ID == id {
@@ -993,13 +991,60 @@ func pickAuthMethod(methods []struct {
 		}
 		return false
 	}
+	hasEnv := func(keys ...string) bool {
+		for _, k := range keys {
+			if strings.TrimSpace(runtime.EnvValue(env, k)) != "" {
+				return true
+			}
+		}
+		return false
+	}
+	isTruthy := func(k string) bool {
+		switch strings.ToLower(strings.TrimSpace(runtime.EnvValue(env, k))) {
+		case "1", "true", "yes", "on":
+			return true
+		}
+		return false
+	}
+
+	if hasEnv("XAI_API_KEY") && has("xai.api_key") {
+		return "xai.api_key"
+	}
+	if (strings.EqualFold(agentName, "cursor") || slices.Contains(preferred, "cursor_login")) && hasEnv("CURSOR_API_KEY", "CURSOR_AUTH_TOKEN") {
+		for _, id := range []string{"cursor_api_key", "api_key"} {
+			if has(id) {
+				return id
+			}
+		}
+		return ""
+	}
+	if strings.EqualFold(agentName, "qwen") || has("qwen-oauth") {
+		if hasEnv("DASHSCOPE_API_KEY") && has("dashscope") {
+			return "dashscope"
+		}
+		if hasEnv("OPENAI_API_KEY", "DASHSCOPE_API_KEY", "QWEN_API_KEY") && has("openai") {
+			return "openai"
+		}
+	}
+	if strings.EqualFold(agentName, "gemini") {
+		if isTruthy("GOOGLE_GENAI_USE_VERTEXAI") && has("vertex-ai") {
+			return "vertex-ai"
+		}
+		if hasEnv("GEMINI_API_KEY", "GOOGLE_API_KEY") && has("gemini-api-key") {
+			return "gemini-api-key"
+		}
+	}
+
+	for _, w := range preferred {
+		if w == "xai.api_key" && !hasEnv("XAI_API_KEY") {
+			continue
+		}
+		if has(w) {
+			return w
+		}
+	}
 	if has("cursor_login") {
 		return "cursor_login"
-	}
-	for _, kv := range env {
-		if strings.HasPrefix(kv, "XAI_API_KEY=") && len(kv) > len("XAI_API_KEY=") && has("xai.api_key") {
-			return "xai.api_key"
-		}
 	}
 	if has("cached_token") {
 		return "cached_token"

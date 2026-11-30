@@ -109,13 +109,17 @@ func (d *Driver) Discover(ctx context.Context) runtime.Info {
 	info.Version = versionRE.FindString(string(out))
 	login := runtime.Command(ctx, bin, "login", "status")
 	login.Env = env
-	if out, err := login.CombinedOutput(); err == nil && strings.Contains(string(out), "Logged in") {
-		info.LoggedIn = true
-	} else if os.Getenv("OPENAI_API_KEY") != "" {
-		info.LoggedIn = true
+	baseAuth, baseLabel := loginStatusAuth(login.CombinedOutput())
+	if !baseAuth {
+		baseAuth, baseLabel = envAPIKeyAuth(env)
 	}
-	info.Models, info.Own, info.Limits, _ = catalog(ctx, env, bin, info.LoggedIn)
-	info.AllModels = len(info.Models) > 0
+	info.LoggedIn = baseAuth
+	models, own, lim, cfgAuth, customEndpoint, catErr := catalog(ctx, env, bin, baseAuth, baseLabel)
+	if catErr == nil {
+		info.LoggedIn = cfgAuth
+	}
+	info.Models, info.Own, info.Limits = models, own, lim
+	info.AllModels = len(info.Models) > 0 && !customEndpoint
 	info.ModelsState, info.ModelsAt = runtime.ModelsKnown, time.Now()
 	if len(info.Models) == 0 {
 		info.ModelsState = runtime.ModelsError
@@ -126,8 +130,104 @@ func (d *Driver) Discover(ctx context.Context) runtime.Info {
 	return info
 }
 
+func loginStatusAuth(out []byte, err error) (bool, string) {
+	if err != nil {
+		return false, ""
+	}
+	s := string(out)
+	if strings.Contains(s, "Logged in") {
+		return true, "Codex Account"
+	}
+	if strings.Contains(strings.ToLower(s), "api key") {
+		return true, "Codex API Key"
+	}
+	return false, ""
+}
+
+func envAPIKeyAuth(env []string) (bool, string) {
+	if strings.TrimSpace(runtime.EnvValue(env, "OPENAI_API_KEY")) != "" {
+		return true, "OPENAI_API_KEY"
+	}
+	return false, ""
+}
+
+type codexProviderConfig struct {
+	Name               string            `json:"name"`
+	BaseURL            string            `json:"base_url"`
+	EnvKey             string            `json:"env_key"`
+	BearerToken        string            `json:"experimental_bearer_token"`
+	HTTPHeaders        map[string]string `json:"http_headers"`
+	EnvHTTPHeaders     map[string]string `json:"env_http_headers"`
+	RequiresOpenAIAuth bool              `json:"requires_openai_auth"`
+}
+
+type codexConfig struct {
+	Model           string                         `json:"model"`
+	ModelProvider   string                         `json:"model_provider"`
+	OpenAIBaseURL   string                         `json:"openai_base_url"`
+	ReasoningEffort string                         `json:"model_reasoning_effort"`
+	ServiceTier     string                         `json:"service_tier"`
+	ModelProviders  map[string]codexProviderConfig `json:"model_providers"`
+	ShellEnvPolicy  struct {
+		Set map[string]string `json:"set"`
+	} `json:"shell_environment_policy"`
+}
+
+func codexConfigAuth(cfg codexConfig, env []string, baseAuth bool, baseLabel string) (auth bool, label string, customEndpoint bool) {
+	mp := strings.TrimSpace(cfg.ModelProvider)
+	customEndpoint = (mp != "" && mp != "openai") || strings.TrimSpace(cfg.OpenAIBaseURL) != ""
+	lookup := func(key string) string {
+		if v := strings.TrimSpace(runtime.EnvValue(env, key)); v != "" {
+			return v
+		}
+		return strings.TrimSpace(cfg.ShellEnvPolicy.Set[key])
+	}
+	if mp == "" || mp == "openai" {
+		if baseAuth {
+			return true, baseLabel, customEndpoint
+		}
+		if lookup("OPENAI_API_KEY") != "" {
+			return true, "OPENAI_API_KEY", customEndpoint
+		}
+		return false, "", customEndpoint
+	}
+	prov, ok := cfg.ModelProviders[mp]
+	if !ok {
+		return true, mp, true
+	}
+	if prov.RequiresOpenAIAuth {
+		if baseAuth {
+			return true, baseLabel, true
+		}
+		if lookup("OPENAI_API_KEY") != "" {
+			return true, "OPENAI_API_KEY", true
+		}
+		return false, "", true
+	}
+	name := cmp.Or(strings.TrimSpace(prov.Name), mp)
+	if ek := strings.TrimSpace(prov.EnvKey); ek != "" {
+		if lookup(ek) != "" {
+			return true, name, true
+		}
+		return false, "", true
+	}
+	if len(prov.EnvHTTPHeaders) > 0 {
+		for _, envKey := range prov.EnvHTTPHeaders {
+			if ek := strings.TrimSpace(envKey); ek != "" && lookup(ek) == "" {
+				return false, "", true
+			}
+		}
+		return true, name, true
+	}
+	return true, name, true
+}
+
 func appServer(ctx context.Context, env []string, bin string, do func(call func(method string, params, v any) error) error) error {
-	cmd := runtime.Command(ctx, bin, "app-server")
+	return appServerArgs(ctx, env, bin, []string{"app-server"}, do)
+}
+
+func appServerArgs(ctx context.Context, env []string, bin string, args []string, do func(call func(method string, params, v any) error) error) error {
+	cmd := runtime.Command(ctx, bin, args...)
 	cmd.Env = env
 	in, err := cmd.StdinPipe()
 	if err != nil {
@@ -194,18 +294,24 @@ func (d *Driver) Archive(ctx context.Context, ref string, archived bool) error {
 	})
 }
 
-// catalog asks Codex for its models and own settings and, when withLimits,
-// then its account's rate limits (account/rateLimits/read), in one
-// app-server without a turn.
-func catalog(ctx context.Context, env []string, bin string, withLimits bool) (models []runtime.Model, own runtime.Settings, lim *runtime.Limits, err error) {
+// catalog asks Codex for its models and own settings and, when authenticated,
+// then its account's rate limits (account/rateLimits/read), in one app-server
+// without a turn.
+func catalog(ctx context.Context, env []string, bin string, baseAuth bool, baseLabel string) (models []runtime.Model, own runtime.Settings, lim *runtime.Limits, auth bool, customEndpoint bool, err error) {
+	auth = baseAuth
 	err = appServer(ctx, env, bin, func(call func(string, any, any) error) error {
-		if models, own, err = catalogFrom(call); err != nil || !withLimits {
+		var cfg codexConfig
+		if models, own, cfg, err = catalogFrom(call); err != nil {
 			return err
+		}
+		auth, _, customEndpoint = codexConfigAuth(cfg, env, baseAuth, baseLabel)
+		if !auth {
+			return nil
 		}
 		lim = limitsFrom(call)
 		return nil
 	})
-	return models, own, lim, err
+	return models, own, lim, auth, customEndpoint, err
 }
 
 // limitsFrom asks account/rateLimits/read (Codex 0.171,
@@ -224,7 +330,7 @@ func limitsFrom(call func(method string, params, v any) error) *runtime.Limits {
 	return nil
 }
 
-func catalogFrom(call func(method string, params, v any) error) ([]runtime.Model, runtime.Settings, error) {
+func catalogFrom(call func(method string, params, v any) error) ([]runtime.Model, runtime.Settings, codexConfig, error) {
 	var own runtime.Settings
 	var list struct {
 		Data []struct {
@@ -237,9 +343,10 @@ func catalogFrom(call func(method string, params, v any) error) ([]runtime.Model
 		}
 	}
 	if err := call("model/list", map[string]any{}, &list); err != nil {
-		return nil, own, err
+		return nil, own, codexConfig{}, err
 	}
 	var models []runtime.Model
+	var defaultEfforts []string
 	for _, m := range list.Data {
 		x := runtime.Model{ID: m.ID, Name: m.DisplayName}
 		for _, e := range m.SupportedReasoningEfforts {
@@ -248,24 +355,33 @@ func catalogFrom(call func(method string, params, v any) error) ([]runtime.Model
 		models = append(models, x)
 		if m.IsDefault && own.Model == "" {
 			own.Model, own.Effort = m.ID, m.DefaultReasoningEffort
+			defaultEfforts = slices.Clone(x.Efforts)
 		}
 	}
 	var cfg struct {
-		Config struct {
-			Model           string `json:"model"`
-			ReasoningEffort string `json:"model_reasoning_effort"`
-			ServiceTier     string `json:"service_tier"`
-		}
+		Config codexConfig `json:"config"`
 	}
 	if err := call("config/read", map[string]any{}, &cfg); err != nil {
-		return models, own, err
+		return models, own, codexConfig{}, err
 	}
-	if cfg.Config.Model != "" {
-		own.Model, own.Effort = cfg.Config.Model, ""
-		for _, m := range list.Data {
-			if m.ID == own.Model {
-				own.Effort = m.DefaultReasoningEffort
+	if m := strings.TrimSpace(cfg.Config.Model); m != "" {
+		own.Model, own.Effort = m, ""
+		found := false
+		for _, x := range list.Data {
+			if x.ID == own.Model {
+				own.Effort = x.DefaultReasoningEffort
+				found = true
 			}
+		}
+		if !found {
+			effs := slices.Clone(defaultEfforts)
+			if len(effs) == 0 {
+				effs = []string{"low", "medium", "high", "xhigh"}
+			}
+			if re := strings.TrimSpace(cfg.Config.ReasoningEffort); re != "" && !slices.Contains(effs, re) {
+				effs = append(effs, re)
+			}
+			models = append(models, runtime.Model{ID: m, Name: m, Efforts: effs})
 		}
 	}
 	if cfg.Config.ReasoningEffort != "" {
@@ -275,7 +391,7 @@ func catalogFrom(call func(method string, params, v any) error) ([]runtime.Model
 	if cfg.Config.ServiceTier == "priority" || cfg.Config.ServiceTier == "fast" {
 		own.Speed = identityv1.AgentSpeed_AGENT_SPEED_FAST
 	}
-	return models, own, nil
+	return models, own, cfg.Config, nil
 }
 
 func (d *Driver) Probe(ctx context.Context, cfg *sessionv1.ProviderInstanceConfig, _ string) runtime.ProbeResult {
@@ -290,8 +406,12 @@ func (d *Driver) Probe(ctx context.Context, cfg *sessionv1.ProviderInstanceConfi
 	pctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	var instEnv map[string]string
+	args := []string{"app-server"}
 	if cfg != nil {
 		instEnv = cfg.Env
+		if len(cfg.LaunchArgs) > 0 {
+			args = slices.Clone(cfg.LaunchArgs)
+		}
 	}
 	env := runtime.BuildEnv(d.PathEnv, instEnv)
 	out, prob, detail := runtime.Probe(pctx, env, bin, "--version")
@@ -311,13 +431,20 @@ func (d *Driver) Probe(ctx context.Context, cfg *sessionv1.ProviderInstanceConfi
 	}
 	login := runtime.Command(pctx, bin, "login", "status")
 	login.Env = env
-	if lOut, err := login.CombinedOutput(); err == nil && strings.Contains(string(lOut), "Logged in") {
-		res.Authenticated = true
-		res.AuthLabel = "Codex Account"
-	} else if os.Getenv("OPENAI_API_KEY") != "" || instEnv["OPENAI_API_KEY"] != "" {
-		res.Authenticated = true
-		res.AuthLabel = "OPENAI_API_KEY"
+	auth, label := loginStatusAuth(login.CombinedOutput())
+	if !auth {
+		auth, label = envAPIKeyAuth(env)
+		var ccfg struct {
+			Config codexConfig `json:"config"`
+		}
+		if appServerArgs(pctx, env, bin, args, func(call func(string, any, any) error) error {
+			return call("config/read", map[string]any{}, &ccfg)
+		}) == nil {
+			auth, label, _ = codexConfigAuth(ccfg.Config, env, auth, label)
+		}
 	}
+	res.Authenticated = auth
+	res.AuthLabel = label
 	return res
 }
 

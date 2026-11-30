@@ -162,15 +162,10 @@ func (d *Driver) GenerateTitle(ctx context.Context, cfg *sessionv1.ProviderInsta
 		return runtime.TitleGenResult{}, err
 	}
 	var caps struct {
-		AuthMethods []struct {
-			ID string `json:"id"`
-		} `json:"authMethods"`
+		AuthMethods []acpAuthMethod `json:"authMethods"`
 	}
 	_ = json.Unmarshal(initRes, &caps)
-	authID := authMethod(prov.Auth, caps.AuthMethods)
-	if authID == "" {
-		authID = pickAuthMethod(caps.AuthMethods, env)
-	}
+	authID := selectAuthMethod(prov.Name(), prov.Auth, caps.AuthMethods, env)
 	if authID != "" {
 		if _, err := call("authenticate", map[string]any{"methodId": authID}); err != nil {
 			return runtime.TitleGenResult{}, err

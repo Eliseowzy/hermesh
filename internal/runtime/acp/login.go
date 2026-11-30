@@ -38,9 +38,7 @@ func (p *Provider) Login(ctx context.Context, method string, output io.Writer) e
 		})
 		if err == nil {
 			var init struct {
-				AuthMethods []struct {
-					ID string `json:"id"`
-				} `json:"authMethods"`
+				AuthMethods []acpAuthMethod `json:"authMethods"`
 			}
 			if err = json.Unmarshal(res, &init); err == nil {
 				if authMethod([]string{method}, init.AuthMethods) == "" {

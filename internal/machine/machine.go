@@ -544,6 +544,14 @@ func (n *Machine) CheckAgents(force bool, maxAge time.Duration) <-chan struct{} 
 	for name := range n.cfg.Discoverers {
 		n.pending[name] = true
 	}
+	if force {
+		shellenv.Reset()
+		for _, p := range n.cfg.Discoverers {
+			if rc, ok := p.(interface{ ResetCache() }); ok {
+				rc.ResetCache()
+			}
+		}
+	}
 	go func() {
 		var wg sync.WaitGroup
 		for name, p := range n.cfg.Discoverers {
@@ -566,7 +574,11 @@ func (n *Machine) CheckAgents(force bool, maxAge time.Duration) <-chan struct{} 
 		}
 		n.checked = time.Now()
 		n.checking = nil
+		sess := n.sessions
 		n.mu.Unlock()
+		if sess != nil {
+			sess.InvalidateCatalog()
+		}
 		close(done)
 		if short {
 			n.refreshHealth()

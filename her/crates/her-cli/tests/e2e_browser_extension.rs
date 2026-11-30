@@ -2003,7 +2003,14 @@ async fn chrome_site_login_input_card_fills_once_with_isolation_and_zero_leakage
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    let read_after = send_bot(&client, &mut events, &mut all_events, &session, "[[mock:chrome_read_tab:y1]] read after").await;
+    let mut read_after = Vec::new();
+    for _ in 0..20 {
+        read_after = send_bot(&client, &mut events, &mut all_events, &session, "[[mock:chrome_read_tab:y1]] read after").await;
+        if sent_texts(&read_after).join("\n").contains("Welcome Dashboard") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(150)).await;
+    }
     assert!(sent_texts(&read_after).join("\n").contains("Welcome Dashboard"), "recovery failed: {read_after:#?}");
 
     // 6. Cancel (`decline`): inputs remain empty, observation resumes immediately.

@@ -6,7 +6,8 @@ import UniformTypeIdentifiers
 
 /// The composer under Her's conversation: words, photos and files, and only
 /// Send; every message goes in as it is sent, and the composer is free at once
-/// (docs/her-sending.md §5.1). Without a model, the onboarding in the
+/// (docs/her-sending.md §5.1). Words pasted too long for it are attached as a
+/// file of them, which Insert as Text puts back while it is short enough. Without a model, the onboarding in the
 /// conversation says what to do and the composer waits.
 struct HerComposer: View {
     @Environment(AppModel.self) private var model
@@ -27,6 +28,8 @@ struct HerComposer: View {
     /// at a line's end they wrap and come back with each character; held, the composer doesn't jump up and down.
     @State private var fieldHeight: CGFloat = 0
     @State private var heldHeight: CGFloat = 0
+    /// The words Insert as Text just put into the field: no paste, though as long as one.
+    @State private var putBack: String?
 
     var body: some View {
         let draft = chat.draft
@@ -78,7 +81,15 @@ struct HerComposer: View {
                                     .background(Palette.fill2, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                                     .accessibilityIdentifier("her-photo-loading")
                             }
-                            ForEach(draft.files) { f in HerChip(name: f.name) { chat.draft.files.removeAll { $0.id == f.id } } }
+                            ForEach(draft.files) { f in
+                                HerChip(name: f.name) { chat.draft.files.removeAll { $0.id == f.id } }
+                                if let count = f.pasted, count <= herPasteTextMax {
+                                    Button("Insert as Text") { insertAsText(f) }
+                                        .buttonStyle(.plain).font(.footnote.weight(.medium)).foregroundStyle(.tint)
+                                        .frame(minHeight: 32).contentShape(.rect)
+                                        .accessibilityIdentifier("her-pasted-as-text")
+                                }
+                            }
                         }
                         .padding(.horizontal, 6).padding(.top, 6)
                     }
@@ -133,6 +144,13 @@ struct HerComposer: View {
                         }
                         .frame(minHeight: heldHeight, alignment: .top)
                         .accessibilityIdentifier("her-composer")
+                        // A paste too long for the field: out of it again, and attached as a file of the words.
+                        .onChange(of: chat.draft.text) { was, now in
+                            if now == putBack { return putBack = nil }
+                            guard let paste = herLongPaste(was: was, now: now), let file = Self.keep(pasted: paste.pasted) else { return }
+                            chat.draft.text = paste.text
+                            chat.draft.files.append(.init(path: file.path, name: herPastedName, pasted: paste.pasted.count))
+                        }
                     Button { send() } label: {
                         Image(systemName: "arrow.up").font(.body.weight(.semibold)).frame(width: 36, height: 36)
                             .foregroundStyle(.white)
@@ -232,6 +250,28 @@ struct HerComposer: View {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         return UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }.jpegData(compressionQuality: 0.85)
+    }
+
+    /// A file of pasted words, back into the field after what is written.
+    private func insertAsText(_ file: HerDraft.File) {
+        guard let words = try? String(contentsOfFile: file.path, encoding: .utf8) else { return }
+        let text = herWithPasted(chat.draft.text, words)
+        putBack = text
+        chat.draft.files.removeAll { $0.id == file.id }
+        chat.draft.text = text
+    }
+
+    /// Words pasted too long for the field, as a file where the core can read it.
+    private static func keep(pasted: String) -> URL? {
+        let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("her-files/\(UUID().uuidString)")
+        let file = dir.appendingPathComponent(herPastedName)
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try pasted.write(to: file, atomically: true, encoding: .utf8)
+            return file
+        } catch {
+            return nil
+        }
     }
 
     /// A file picked from Files, copied where the core can read it (until it was uploaded, or delivered later).

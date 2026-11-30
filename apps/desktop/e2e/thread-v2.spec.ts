@@ -4,7 +4,7 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 import type { ElectronApplication, Page } from "@playwright/test";
 import type { TrayView } from "../src/shared/bridge";
-import { cli, fixture, launch, onWindows, pickFrom, snap } from "./app";
+import { cli, fixture, launch, onWindows, pickFrom, snap, expectWords } from "./app";
 
 // The composer's line (docs/thread-composer.md): the project and model menus, and the permission mode menu.
 async function pickDemoAndScripted(page: Page) {
@@ -188,7 +188,7 @@ test("while a turn runs, messages queue; one can steer the turn now, be edited o
     const submit = page.getByTestId("composer-submit-btn");
     await expect(submit).toHaveAccessibleName("中途引导");
     await submit.click();
-    await expect(input).toHaveValue("");
+    await expectWords(input, "");
     await expect(page.getByTestId("composer-send-menu")).toHaveCount(0);
 
     // Steered message appears immediately in the live timeline without sitting in the queue.
@@ -579,7 +579,7 @@ test("remembers unsent composer text and attachments independently across new se
     await expect(replies(page).first()).toContainText("session_alpha_ready", { timeout: 20_000 });
 
     await page.getByTestId("nav-new-thread").click();
-    await expect(input()).toHaveValue("");
+    await expectWords(input(), "");
     await input().fill("say session_beta_ready");
     await input().press("Enter");
     await expect(replies(page).first()).toContainText("session_beta_ready", { timeout: 20_000 });
@@ -594,7 +594,7 @@ test("remembers unsent composer text and attachments independently across new se
 
     // Switch to Session Alpha: its composer is clean, and gets its own multi-line draft + image attachment.
     await alphaRow().click();
-    await expect(input()).toHaveValue("");
+    await expectWords(input(), "");
     await expect(tiles()).toHaveCount(0);
 
     const pngBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==";
@@ -613,11 +613,11 @@ test("remembers unsent composer text and attachments independently across new se
 
     // Switch to New Session: starts empty, and keeps its own draft across project switches and project-group +.
     await page.getByTestId("nav-new-thread").click();
-    await expect(input()).toHaveValue("");
+    await expectWords(input(), "");
     await expect(tiles()).toHaveCount(0);
     await input().fill("new session staging idea");
     await pickFrom(page.getByRole("button", { name: "项目" }), page.getByTestId("project-item-scratch"));
-    await expect(input()).toHaveValue("new session staging idea");
+    await expectWords(input(), "new session staging idea");
 
     await page.getByRole("button", { name: "视图选项" }).click();
     await page.getByRole("menu", { name: "视图选项" }).getByRole("menuitem", { name: /分组/ }).hover();
@@ -626,15 +626,15 @@ test("remembers unsent composer text and attachments independently across new se
     const demoGroup = page.locator(".side-sessions").getByRole("group", { name: "demo" });
     await demoGroup.hover();
     await demoGroup.getByRole("button", { name: "在 demo 里新建会话" }).click();
-    await expect(input()).toHaveValue("new session staging idea");
+    await expectWords(input(), "new session staging idea");
 
     // Leave SessionPage completely (Overview) and verify all three drafts survive unmounting.
     await page.locator(".side-nav").getByRole("button", { name: /^概览/ }).click();
     await alphaRow().click();
-    await expect(input()).toHaveValue("alpha draft line 1\nalpha draft line 2");
+    await expectWords(input(), "alpha draft line 1\nalpha draft line 2");
     await expect(tiles()).toHaveCount(1);
     await betaRow().click();
-    await expect(input()).toHaveValue("say beta_unsent_followup");
+    await expectWords(input(), "say beta_unsent_followup");
     await expect(tiles()).toHaveCount(0);
 
     // Restart the app with the same profile: all three drafts and Alpha's image preview restore from storage.
@@ -643,28 +643,28 @@ test("remembers unsent composer text and attachments independently across new se
     await page.setViewportSize({ width: 1280, height: 800 });
 
     await alphaRow().click();
-    await expect(input()).toHaveValue("alpha draft line 1\nalpha draft line 2");
+    await expectWords(input(), "alpha draft line 1\nalpha draft line 2");
     await expect(tiles()).toHaveCount(1);
     await expect
       .poll(() => tiles().first().locator("img").evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0))
       .toBe(true);
 
     await page.getByTestId("nav-new-thread").click();
-    await expect(input()).toHaveValue("new session staging idea");
+    await expectWords(input(), "new session staging idea");
 
     // Sending in Beta clears only Beta's draft; Alpha and New Session keep theirs.
     await betaRow().click();
-    await expect(input()).toHaveValue("say beta_unsent_followup");
+    await expectWords(input(), "say beta_unsent_followup");
     await input().press("Enter");
-    await expect(input()).toHaveValue("");
+    await expectWords(input(), "");
     await expect(replies(page).last()).toContainText("beta_unsent_followup", { timeout: 20_000 });
 
     await alphaRow().click();
-    await expect(input()).toHaveValue("alpha draft line 1\nalpha draft line 2");
+    await expectWords(input(), "alpha draft line 1\nalpha draft line 2");
     await expect(tiles()).toHaveCount(1);
 
     await page.getByTestId("nav-new-thread").click();
-    await expect(input()).toHaveValue("new session staging idea");
+    await expectWords(input(), "new session staging idea");
   } finally {
     await app.close();
   }
@@ -758,7 +758,7 @@ test("rewinds from an earlier user message with diff precheck, prefills the comp
     // Turn 2 is removed, Turn 1 remains, and Turn 2's prompt is prefilled back into the bottom composer.
     await expect(conversation(page)).not.toContainText("rw_turn2_done");
     await expect(replies(page).last()).toContainText("rw_turn1_done");
-    await expect(input).toHaveValue(turn2Prompt);
+    await expectWords(input, turn2Prompt);
 
     // Edit the prefilled prompt and resend: native provider history retains Turn 1 without Turn 2.
     await input.fill("history");
@@ -780,7 +780,7 @@ test("rewinds from an earlier user message with diff precheck, prefills the comp
     await latestSecondBubble.getByTestId("message-more-btn").click();
     await page.getByRole("menuitem", { name: "从此处分叉" }).click();
 
-    await expect(input).toHaveValue("history", { timeout: 15_000 });
+    await expectWords(input, "history", { timeout: 15_000 });
     await expect(replies(page).last()).toContainText("rw_turn1_done");
     await expect(conversation(page)).not.toContainText("history: write rw_one.txt|one");
   } finally {

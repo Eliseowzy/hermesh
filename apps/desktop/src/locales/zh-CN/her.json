@@ -317,7 +317,10 @@
     "dropTitle": "松手添加到对话",
     "dropHint": "文件或图片",
     "remove": "移除 {{name}}",
-    "view": "查看 {{name}}"
+    "view": "查看 {{name}}",
+    "pasted": "{{n}} 个字符",
+    "pastedAsText": "{{n}} 个字符 · 转为文本",
+    "asText": "转为文本"
   },
   "model": {
     "model": "模型",

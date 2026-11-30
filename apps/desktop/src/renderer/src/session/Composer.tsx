@@ -23,7 +23,8 @@ import { sessions as sessionApi } from "../api";
 import { Icon } from "../icons";
 import { MenuButton, menuKeys } from "../her/menus";
 import { Tile, useFileDrop } from "../her/Composer";
-import { pastedFiles } from "../her/attachments";
+import { ComposerInput } from "../her/ComposerInput";
+import { PASTE_TEXT_MAX, PASTED_NAME, pastedFiles, pastedText, withPasted } from "../her/attachments";
 import { attachmentSnapshot, attachmentUrl, isImageAttachment, loadAttachmentBlob, subscribeAttachments } from "./attachments";
 import { openAttachmentLightbox } from "./files/ImageLightbox";
 import "../her/her.css";
@@ -32,6 +33,17 @@ import "../her/her.css";
 // session's: Her's box, with what the session runs with inside it (＋ for
 // files and the permission mode, the model, how hard it thinks); over a new
 // session's box where it works and on which branch.
+
+/** The words of the files of pasted words attached since the app started, by their blob: what puts one back into the box. */
+const pastedWords = new Map<string, string>();
+
+/** Words pasted too long for the box, as a file of them (as Her's box does), remembered by the blob it will be. */
+async function pastedFile(text: string): Promise<File> {
+  const bytes = new TextEncoder().encode(text);
+  const sum = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  pastedWords.set(Array.from(sum, (b) => b.toString(16).padStart(2, "0")).join(""), text);
+  return new File([bytes], PASTED_NAME, { type: "text/plain" });
+}
 
 /**
  * The box (docs/thread-composer.md §17): the text, growing with what is written, over a row that holds ＋, the model
@@ -67,7 +79,7 @@ export function ThreadComposer({ value, onChange, onSend, onSteer, onQueue, onSt
   model: ReactNode;
 }) {
   const { t } = useTranslation("thread");
-  const area = useRef<HTMLTextAreaElement>(null);
+  const area = useRef<HTMLDivElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const urls = useSyncExternalStore(subscribeAttachments, attachmentSnapshot);
   useEffect(() => {
@@ -84,13 +96,6 @@ export function ThreadComposer({ value, onChange, onSend, onSteer, onQueue, onSt
   const queueKeys = isMac ? "⌥↩" : "Alt+Enter";
   // Files dragged anywhere over the window come here, as to Her's box.
   const dropping = useFileDrop((files) => (onAttach(files), area.current?.focus()));
-  // The text grows with what is written, up to ten lines, then scrolls (as Her's).
-  useLayoutEffect(() => {
-    const el = area.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
-  }, [value]);
   // Typing anywhere on the page (not in another field, no shortcut) goes into the box.
   useEffect(() => {
     const type = (e: globalThis.KeyboardEvent) => {
@@ -183,13 +188,16 @@ export function ThreadComposer({ value, onChange, onSend, onSteer, onQueue, onSt
       className={`cmp th-cmp ${dropping ? "dropping" : ""} ${shellShortcut ? "shell-mode" : ""}`}
       data-testid="thread-composer"
       onMouseDown={(e) => e.target instanceof HTMLElement && e.target.matches(".cmp,.cmp-row,.cmp-att,.th-bar") && (e.preventDefault(), area.current?.focus())}
-      // A screenshot, a picture or files copied in Finder are attached, as from ＋; words paste as words (as Her's).
+      // A screenshot, a picture or files copied in Finder are attached, as from ＋; words paste as words, and words
+      // too long for the box as a file of them (as Her's).
       onPasteCapture={(e) => {
         const files = pastedFiles(e.clipboardData);
-        if (!files.length) return;
+        const long = files.length ? null : pastedText(e.clipboardData.getData("text/plain"));
+        if (!files.length && long?.kind !== "text") return;
         e.preventDefault();
         e.stopPropagation();
-        onAttach(files);
+        if (long?.kind === "text") void pastedFile(long.text).then((f) => onAttach([f]));
+        else onAttach(files);
       }}
     >
       {dropping && (
@@ -205,12 +213,17 @@ export function ThreadComposer({ value, onChange, onSend, onSteer, onQueue, onSt
             const src = attachmentUrl(a);
             // Only pictures already here: nothing in the composer is read from a machine.
             const pictures = attachments.filter((x) => attachmentUrl(x));
+            // A file of pasted words: a click puts it back into the box while it is short enough.
+            const words = pastedWords.get(a.blobSha256);
+            const asText = words !== undefined && words.length <= PASTE_TEXT_MAX;
             return (
               <Tile
                 key={a.blobSha256}
                 name={a.name}
                 src={src}
-                onOpen={src ? () => openAttachmentLightbox("", "", pictures, pictures.indexOf(a)) : undefined}
+                meta={words !== undefined ? t(asText ? "composer.pastedAsText" : "composer.pasted", { ns: "her", n: words.length.toLocaleString() }) : undefined}
+                label={asText ? t("composer.asText", { ns: "her" }) : undefined}
+                onOpen={src ? () => openAttachmentLightbox("", "", pictures, pictures.indexOf(a)) : asText ? () => (onRemove(a.blobSha256), onChange(withPasted(value, words)), area.current?.focus()) : undefined}
                 onRemove={() => onRemove(a.blobSha256)}
               />
             );
@@ -218,16 +231,13 @@ export function ThreadComposer({ value, onChange, onSend, onSteer, onQueue, onSt
         </div>
       )}
       <div className="cmp-row">
-        <textarea
+        <ComposerInput
           ref={area}
-          className="cmp-in"
-          rows={1}
           value={value}
           placeholder={placeholder}
-          aria-label={placeholder}
-          spellCheck={false}
-          data-testid="thread-composer-input"
-          onChange={(e) => onChange(e.target.value)}
+          label={placeholder}
+          testId="thread-composer-input"
+          onChange={onChange}
           onKeyDown={(e) => {
             if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
             if ((e.metaKey || e.ctrlKey) && !e.altKey) {

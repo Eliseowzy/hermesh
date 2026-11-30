@@ -389,15 +389,18 @@ button.wb-h:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .cmp:focus-within:not(.dropping){box-shadow:inset 0 .5px 0 var(--cmp-hi),0 0 0 .5px var(--l4),var(--cmp-lift-f)}
 .cmp-row{display:flex;align-items:flex-end;gap:2px}
 .cmp button:not(:disabled),.cmp .tile{cursor:pointer}
-.cmp-in{flex:1;min-width:0;resize:none;border:0;outline:none;background:none;font:inherit;font-size:15px;line-height:21px;color:var(--l1);padding:5.5px 6px;min-height:32px;max-height:220px;overflow-y:auto;caret-color:var(--accent)}
+/* The text is an editor (ComposerInput.tsx): it grows with what is written, up to ten lines, then scrolls; its placeholder lies over it while it is empty. */
+.cmp-ed{position:relative;flex:1;min-width:0}
+.cmp-in{box-sizing:border-box;outline:none;font-size:15px;line-height:21px;color:var(--l1);padding:5.5px 6px;min-height:32px;max-height:220px;overflow-y:auto;caret-color:var(--accent);white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+.cmp-in p{margin:0}
+.cmp-ph{position:absolute;top:0;left:0;right:0;padding:5.5px 6px;font-size:15px;line-height:21px;color:var(--l3);pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* The text has no focus ring of its own (the page's :focus-visible would draw one inside the box): the box shows it. */
 .cmp-in:focus-visible{outline:none}
-.cmp-in::placeholder{color:var(--l3)}
 .cmp-plus{width:32px;height:32px;border-radius:50%;border:0;background:none;color:var(--l3);display:flex;align-items:center;justify-content:center;flex:none;transition:color .15s,background .15s,transform .12s ease}
 .cmp-plus:hover,.cmp-plus[aria-expanded="true"]{background:var(--fill);color:var(--l1)}
 .cmp-plus:active{transform:scale(.92)}
 .cmp-plus:disabled{opacity:.42;pointer-events:none}
-.cmp:has(.cmp-in:disabled){cursor:default}
+.cmp:has(.cmp-in[contenteditable="false"]){cursor:default}
 .cmp-plus .ic{width:17px;height:17px;stroke-width:1.5}
 /* Send: an arrow while there is nothing to send; the brand's blue, round, once there is, coming in with a small bounce. */
 .send{width:30px;height:30px;margin:1px;border-radius:50%;border:0;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;flex:none;box-shadow:inset 0 .5px 0 rgba(255,255,255,.28),0 1px 3px rgba(40,60,200,.4);transition:background .15s,transform .12s ease;animation:cmp-send-in .24s cubic-bezier(.34,1.45,.64,1)}

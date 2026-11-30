@@ -1,22 +1,27 @@
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { openPictureLightbox } from "../session/files/ImageLightbox";
 import { Icon } from "../icons";
-import { addAttachments, fromFiles, pastedAttachments, pickFiles, type Attachment } from "./attachments";
+import { ComposerInput } from "./ComposerInput";
+import { addAttachments, fromFiles, PASTE_TEXT_MAX, pastedAttachments, pickFiles, withPasted, type Attachment } from "./attachments";
 
 /**
  * Where the owner writes to an assistant: one line while empty, "+", the text and Send, growing with what is
  * written. ↩ sends, ⇧↩ breaks the line, nothing is sent while an input method
  * composes. What is attached shows as tiles above the text; files dragged
- * anywhere over the window come here. An approval, or a card that says what
+ * anywhere over the window come here. Words pasted too long for the box are
+ * attached as a file of them (attachments.ts), which a click puts back as
+ * words while it is short enough. An approval, or a card that says what
  * waits, sits above it. While nothing can be sent (no model yet), nothing is
  * written either.
  */
-export function Composer({ above, onHeight, value, onChange, onSend, placeholder, canSend = true, attachments, onAttachments, quote, onUnquote }: {
+export function Composer({ above, onHeight, value, onChange, onAsText, onSend, placeholder, canSend = true, attachments, onAttachments, quote, onUnquote }: {
   above?: ReactNode;
   onHeight: (h: number) => void;
   value: string;
   onChange: (v: string) => void;
+  /** A file of pasted words back into the box: the words and what stays attached, changed together. */
+  onAsText: (v: string, attachments: Attachment[]) => void;
   onSend: () => void;
   placeholder: string;
   canSend?: boolean;
@@ -27,7 +32,7 @@ export function Composer({ above, onHeight, value, onChange, onSend, placeholder
   onUnquote?: () => void;
 }) {
   const { t } = useTranslation("her");
-  const area = useRef<HTMLTextAreaElement>(null);
+  const area = useRef<HTMLDivElement>(null);
   const col = useRef<HTMLDivElement>(null);
   // What is attached now, for a paste or a drop whose files are read a moment later.
   const latest = useRef({ attachments, onAttachments });
@@ -52,13 +57,6 @@ export function Composer({ above, onHeight, value, onChange, onSend, placeholder
       onHeight(0);
     };
   }, [onHeight]);
-  // The text grows with what is written, up to ten lines, then scrolls.
-  useLayoutEffect(() => {
-    const el = area.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
-  }, [value]);
   return (
     <div className="cmp-zone">
       <div className="cmp-col" ref={col}>
@@ -93,30 +91,34 @@ export function Composer({ above, onHeight, value, onChange, onSend, placeholder
           )}
           {attachments.length > 0 && (
             <div className="cmp-att">
-              {attachments.map((a, i) => (
-                <Tile
-                  key={a.path}
-                  name={a.name}
-                  src={a.kind === "image" ? `data:${a.mime_type};base64,${a.data}` : undefined}
-                  onRemove={() => (onAttachments(attachments.filter((_, j) => j !== i)), area.current?.focus())}
-                />
-              ))}
+              {attachments.map((a, i) => {
+                const others = attachments.filter((_, j) => j !== i);
+                const asText = a.kind === "text" && a.text.length <= PASTE_TEXT_MAX;
+                return (
+                  <Tile
+                    key={a.path}
+                    name={a.name}
+                    src={a.kind === "image" ? `data:${a.mime_type};base64,${a.data}` : undefined}
+                    meta={a.kind === "text" ? t(asText ? "composer.pastedAsText" : "composer.pasted", { n: a.text.length.toLocaleString() }) : undefined}
+                    label={asText ? t("composer.asText") : undefined}
+                    onOpen={asText ? () => (onAsText(withPasted(value, a.text), others), area.current?.focus()) : undefined}
+                    onRemove={() => (onAttachments(others), area.current?.focus())}
+                  />
+                );
+              })}
             </div>
           )}
           <div className="cmp-row">
             <button className="cmp-plus" title={t("composer.addFiles")} aria-label={t("composer.addFiles")} disabled={!canSend} onClick={() => void pickFiles().then(attach)}>
               <Icon name="plus" />
             </button>
-            <textarea
+            <ComposerInput
               ref={area}
-              className="cmp-in"
-              rows={1}
               value={value}
               disabled={!canSend}
               placeholder={placeholder}
-              aria-label={t("composer.label")}
-              spellCheck={false}
-              onChange={(e) => onChange(e.target.value)}
+              label={t("composer.label")}
+              onChange={onChange}
               onKeyDown={(e) => {
                 if (e.key === "Escape" && quote && !e.nativeEvent.isComposing) {
                   e.preventDefault();
@@ -214,15 +216,17 @@ function FileBadge({ name }: { name: string }) {
 /**
  * One attachment, the same in the composer and in the conversation: a picture shows itself and opens
  * large over the window (or as `onOpen` says, when given); a file shows its name and type (or `meta`),
- * and opens as `onOpen` says: saved to Downloads, or, with `views`, shown over the window.
+ * and opens as `onOpen` says: saved to Downloads, or, with `views`, shown over the window, or as `label` says.
  */
-export function Tile({ name, src, meta, views, onOpen, onRemove, onContextMenu }: {
+export function Tile({ name, src, meta, views, label, onOpen, onRemove, onContextMenu }: {
   name: string;
   /** A picture's data URL. */
   src?: string;
   /** A file's second line instead of its type. */
   meta?: string;
   views?: boolean;
+  /** What `onOpen` does, when it neither saves nor shows the file. */
+  label?: string;
   onOpen?: () => void;
   onRemove?: () => void;
   onContextMenu?: (e: MouseEvent) => void;
@@ -231,8 +235,8 @@ export function Tile({ name, src, meta, views, onOpen, onRemove, onContextMenu }
   const dot = name.lastIndexOf(".");
   const ext = /\.([A-Za-z0-9]{1,6})$/.exec(name)?.[1]?.toUpperCase() ?? "";
   return (
-    <div className={`tile ${src ? "img" : "file"}`} title={name} onContextMenu={onContextMenu}>
-      <button className={`tile-open ${src || onOpen ? "" : "inert"}`} onClick={() => (src && !onOpen ? openPictureLightbox([{ src, name }], 0) : onOpen?.())} aria-label={src || views ? t("composer.view", { name }) : (onOpen ? t("files.save", { name }) : name)}>
+    <div className={`tile ${src ? "img" : "file"}`} title={label ?? name} onContextMenu={onContextMenu}>
+      <button className={`tile-open ${src || onOpen ? "" : "inert"}`} onClick={() => (src && !onOpen ? openPictureLightbox([{ src, name }], 0) : onOpen?.())} aria-label={label ?? (src || views ? t("composer.view", { name }) : (onOpen ? t("files.save", { name }) : name))}>
         {src ? (
           <img src={src} alt="" />
         ) : (

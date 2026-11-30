@@ -334,7 +334,7 @@ export function SessionPage() {
     if (!canSwitch) return;
     const onKey = (e: KeyboardEvent) => {
       const el = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      const inComposer = !!el && el.matches("textarea.cmp-in");
+      const inComposer = !!el && el.matches(".cmp-in");
       const inOtherEditable =
         !!el && !inComposer && (el.matches("input,textarea,select,[contenteditable]") || !!el.closest("input,textarea,select,[contenteditable]"));
       const cur = stateNow.current;
@@ -1283,7 +1283,7 @@ export function SessionPage() {
               .catch(() => {});
             if (mode !== RewindMode.CODE_ONLY) {
               saveDraft(sessionDraftKey(sid), { text: chosen.text, attachments: chosen.attachments });
-              requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>("textarea.cmp-in")?.focus());
+              requestAnimationFrame(() => document.querySelector<HTMLElement>(".cmp-in")?.focus());
             }
           },
         },
@@ -1311,7 +1311,7 @@ export function SessionPage() {
         if (res.session) {
           saveDraft(sessionDraftKey(res.session.sessionId), { text, attachments: atts });
           st.select(res.session.sessionId);
-          requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>("textarea.cmp-in")?.focus());
+          requestAnimationFrame(() => document.querySelector<HTMLElement>(".cmp-in")?.focus());
         }
       }, ts("actions.forked"));
     },
@@ -1329,7 +1329,7 @@ export function SessionPage() {
       });
       if (res.session) {
         st.select(res.session.sessionId);
-        requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>("textarea.cmp-in")?.focus());
+        requestAnimationFrame(() => document.querySelector<HTMLElement>(".cmp-in")?.focus());
       }
     }, ts("actions.forked"));
   }, [activeSessionId, st, ts]);

@@ -9186,6 +9186,16 @@
         }
       }
     },
+    "Insert as Text": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转为文本"
+          }
+        }
+      }
+    },
     "Install": {
       "localizations": {
         "zh-Hans": {

@@ -611,6 +611,7 @@ struct HerBubble: View {
     /// What it replies to.
     var quote: HerQuote?
     @State private var lightbox: SessionLightboxPresentation?
+    @Environment(\.herReplying) private var replying
 
     private static let bubbleImageCache: NSCache<NSString, UIImage> = {
         let c = NSCache<NSString, UIImage>()
@@ -658,7 +659,18 @@ struct HerBubble: View {
             if !text.isEmpty || quote != nil {
                 VStack(alignment: .leading, spacing: 7) {
                     if let quote { HerQuoteCard(quote: quote).padding(.horizontal, -5).padding(.top, -1) }
-                    if !text.isEmpty { Text(text).lineSpacing(3) }
+                    // Very long words show their beginning (herBubbleStart); all of them are on the sheet Select Text opens.
+                    if let start = herBubbleStart(text) {
+                        Text(verbatim: start + "…").lineSpacing(3)
+                        if let replying {
+                            Button("Show All", action: replying.select)
+                                .buttonStyle(.plain).font(.subheadline.weight(.semibold)).underline()
+                                .frame(minHeight: 32).contentShape(.rect)
+                                .accessibilityIdentifier("her-show-all")
+                        }
+                    } else if !text.isEmpty {
+                        Text(text).lineSpacing(3)
+                    }
                 }
                 .foregroundStyle(Palette.bubbleText)
                 .padding(.horizontal, 14).padding(.vertical, 9)

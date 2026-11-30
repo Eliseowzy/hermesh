@@ -347,3 +347,42 @@ async fn idle_timeout_fails_a_stalled_stream() {
     assert!(elapsed >= Duration::from_millis(300), "{elapsed:?}");
     assert!(elapsed < Duration::from_secs(3), "{elapsed:?}");
 }
+
+#[tokio::test]
+async fn openai_chat_streams_gemini_parallel_tool_calls_with_repeated_index() {
+    let server = MockServer::start().await;
+    let chunks = [
+        r#"{"id":"g1","choices":[{"index":0,"delta":{"role":"assistant","tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"read","arguments":"{\"path\":\"agent-usage.md\"}"},"extra_content":{"google":{"thought_signature":"sig-a"}}}]},"finish_reason":null}]}"#,
+        r#"{"id":"g1","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_2","type":"function","function":{"name":"tool_search","arguments":"{\"limit\":10,\"server\":\"mesh\"}"}}]},"finish_reason":"tool_calls"}]}"#,
+        "[DONE]",
+    ];
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(sse_response(sse(&chunks)))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let registry = registry_for(&server);
+    let events = collect(&registry, "mock/mock-model").await;
+    match events.last().unwrap() {
+        StreamEvent::Done(msg) => {
+            assert_eq!(msg.stop_reason, StopReason::ToolUse);
+            let calls = msg.tool_calls();
+            assert_eq!(calls.len(), 2);
+            assert_eq!(calls[0].id, "call_1");
+            assert_eq!(calls[0].name, "read");
+            assert_eq!(calls[0].arguments.to_value(), serde_json::json!({"path": "agent-usage.md"}));
+            assert!(calls[0].arguments_error.is_none());
+            assert_eq!(
+                calls[0].provider_data,
+                Some(serde_json::json!({"google": {"thought_signature": "sig-a"}}))
+            );
+            assert_eq!(calls[1].id, "call_2");
+            assert_eq!(calls[1].name, "tool_search");
+            assert_eq!(calls[1].arguments.to_value(), serde_json::json!({"limit": 10, "server": "mesh"}));
+            assert!(calls[1].arguments_error.is_none());
+            assert!(calls[1].provider_data.is_none());
+        }
+        other => panic!("unexpected {other:?}"),
+    }
+}

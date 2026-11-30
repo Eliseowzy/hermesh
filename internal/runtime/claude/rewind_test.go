@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	goruntime "runtime"
 	"slices"
 	"testing"
 	"time"
@@ -30,6 +31,9 @@ func TestBuildArgsTruncatingResumeAndFork(t *testing.T) {
 }
 
 func TestClaudeTurnAnchorsAndHotRewindConversation(t *testing.T) {
+	if goruntime.GOOS == "windows" {
+		t.Skip("the fake claude is a POSIX shell script")
+	}
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "fake-claude.sh")
 	script := `#!/bin/sh

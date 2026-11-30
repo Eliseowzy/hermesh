@@ -124,7 +124,7 @@ test("a finished session shows both turns, what the agent did, and that it is do
   await expect(log.locator(".am .msg-act")).toHaveCount(2);
   await expect(early).toHaveCSS("margin-bottom", "0px");
   await expect(reply).toHaveCSS("margin-bottom", "21px");
-  // Copy shows under a message on hover: under the bubble's right edge, under the reply's text on the left.
+  // Copy's row shows under a message on hover: under the bubble's right edge, under the reply's text on the left.
   for (const [msg, edge] of [[log.locator(".um").first(), "right"], [reply, "left"]] as const) {
     const copy = msg.getByRole("button", { name: "拷贝" });
     await page.mouse.move(0, 0);
@@ -135,7 +135,7 @@ test("a finished session shows both turns, what the agent did, and that it is do
       await expect(copy.locator("..")).toHaveCSS("opacity", "1", { timeout: 2_000 });
     }).toPass({ timeout: 15_000 });
     const m = (await msg.boundingBox())!;
-    const c = (await copy.boundingBox())!;
+    const c = (await copy.locator("..").boundingBox())!;
     expect(c.y).toBeGreaterThanOrEqual(m.y + m.height);
     expect(Math.abs(edge === "right" ? c.x + c.width - (m.x + m.width) : c.x - m.x)).toBeLessThan(8);
   }

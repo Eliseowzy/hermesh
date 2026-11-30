@@ -283,7 +283,7 @@ func TestDesktopOfficeRelay(t *testing.T) {
 	eng := mach.Sessions()
 
 	sid := "s_" + kernel.SessionPrefix(machID) + "_01jofficedesktop000000001"
-	padIn := strings.Repeat("{\"command\":\"netstat -anv | head -n 20\"}\n", 60)              // ~2.4 KB
+	padIn := strings.Repeat("{\"command\":\"netstat -anv | head -n 20\"}\n", 60)                                     // ~2.4 KB
 	padOut := "rxbytes=13273198\n" + strings.Repeat("tcp4 0 0 30.18.2.9.50008 172.67.159.228.443 ESTABLISHED\n", 75) // ~4.2 KB
 	padDiff := "@@ -1,3 +1,4 @@\n+cachedOnly_fast_path_verified\n" + strings.Repeat(" context_line_in_sessions_go\n", 80)
 	padReason := strings.Repeat("Analyzing office NAT66 and yamux stream window pressure. ", 225)

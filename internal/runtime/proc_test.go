@@ -214,7 +214,9 @@ echo "waiting for the keychain, api_key=abcd1234efgh5678" >&2; echo ready; wait`
 		if s := d.String(); s != "running: sleep 62, sh -c /bin/sleep 62; :, sleep 61; stderr: "+d.Stderr {
 			t.Fatalf("summary %q", s)
 		}
-		if !d.HasCPU || d.CPUTicks == 0 {
+		// Linux counts whole 10ms ticks, so these sleeping shells can read 0
+		// there; only nanosecond-exact platforms round any use up to a tick.
+		if !d.HasCPU || procCPUNanosecondExact && d.CPUTicks == 0 {
 			t.Fatalf("expected positive CPU ticks, got HasCPU=%v CPUTicks=%d", d.HasCPU, d.CPUTicks)
 		}
 		// Repeated Diagnose calls while children are quiescent reuse cached redacted stderr

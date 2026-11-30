@@ -15,7 +15,7 @@ export function copySessionId(st: Store, s: Session) {
   navigator.clipboard.writeText(s.sessionId).then(() => st.show(i18n.t("session:actions.copiedId")));
 }
 
-/** Puts the cursor in the pending question's answer field, if one is shown. */
+/** Puts the cursor in the pending question's answer field, or on its first option when it takes no words. */
 export function focusAnswer() {
-  document.getElementById("qtext")?.focus();
+  (document.getElementById("qtext") ?? document.querySelector<HTMLElement>(".qx .qopt"))?.focus();
 }

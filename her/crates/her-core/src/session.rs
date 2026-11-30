@@ -309,6 +309,9 @@ pub(crate) struct Session {
     pub(crate) mcp_shown: Arc<Mutex<Shown>>,
     /// The browsers' and computer use's tools, out of the tool list (computer-use-design §5).
     pub(crate) deferred: crate::deferred::DeferredCell,
+    /// A main bot session's resident `mesh` group, kept directly in the tool list while its host
+    /// offers tools. `None` for routine runs (which keep `mesh` deferred) and non-mesh sessions.
+    pub(crate) resident_mesh: crate::mesh::ResidentMeshCell,
     pub(crate) env: Arc<dyn Environment>,
     pub(crate) hooks: Vec<Arc<dyn Hooks>>,
     pub(crate) config: Arc<Config>,

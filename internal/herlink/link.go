@@ -241,7 +241,7 @@ func formatEnvironment(top topology) string {
 		}
 		b.WriteString("]\n")
 	}
-	b.WriteString("Work in any of these projects or on these computers — coding, debugging, repo checks, active or past sessions, session search/history reviews, diffs, or multi-day agent work/token summaries — goes to the `mesh` tools (`tool_search` query \"mesh\"), never to `spawn_agent` or local `bash`. (In routines, `session_start` is async: its `<session_news>` wakes you when done.)")
+	b.WriteString("Work in any of these projects or on these computers — coding, debugging, repo checks, active or past sessions, session search/history reviews, diffs, or multi-day agent work/token summaries — goes to the `mesh` tools (`project_list`, `session_start`, `session_list`, `session_search`, `work_summary`, etc.), never to `spawn_agent` or local `bash`. (In routines, `session_start` is async: its `<session_news>` wakes you when done.)")
 	return b.String()
 }
 

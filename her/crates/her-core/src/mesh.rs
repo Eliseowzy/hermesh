@@ -1,7 +1,10 @@
 //! The `mesh` group: tools that a host outside the kernel gives a bot's own conversation and runs
-//! for it. The kernel has no words of its own for them: the group's line in the catalog, its
-//! guidelines and its tools' definitions are the host's, and so is what the user reads when a
-//! call that writes asks for approval. The service's side is behind [`MeshHost`].
+//! for it. In a bot's own conversation these tools sit directly in the model's tool list (with
+//! their guidelines and environment in the system prompt); routine runs keep them deferred so
+//! non-mesh routines do not pay for their definitions. The kernel has no words of its own for
+//! them: the group's summary, guidelines and tool definitions are the host's, and so is what the
+//! user reads when a call that writes asks for approval. The service's side is behind
+//! [`MeshHost`].
 
 use async_trait::async_trait;
 use her_llm::ToolSpec;
@@ -14,6 +17,7 @@ use her_tools::ToolCtx;
 use her_tools::ToolError;
 use her_tools::ToolKind;
 use her_tools::ToolOutput;
+use parking_lot::Mutex;
 use serde_json::Value;
 use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
@@ -22,6 +26,10 @@ use std::sync::atomic::Ordering;
 use crate::deferred::Group;
 
 pub(crate) const GROUP: &str = "mesh";
+
+/// Shared by a main bot session and its `tool_search` / `call_tool`, replaced when the mesh host
+/// connects, updates or leaves.
+pub(crate) type ResidentMeshCell = Arc<Mutex<Option<Arc<Group>>>>;
 
 /// The service's side of the `mesh` group, for one bot's conversation. Errors are one sentence
 /// for the model.

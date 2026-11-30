@@ -229,9 +229,21 @@ fn details_of(events: &[Event], id: &str) -> Option<Value> {
     })?
 }
 
-/// The catalog's line for the group in a request's system prompt.
+/// The catalog's line for the group in a request's system prompt (used by deferred routine runs).
 fn in_catalog(request: &Context) -> bool {
     request.system.contains(&format!("- mesh: {SUMMARY}"))
+}
+
+/// Whether the request exposes all three host tools directly in the model's tool list.
+fn has_resident_tools(request: &Context) -> bool {
+    ["look", "start", "broken"]
+        .iter()
+        .all(|name| request.tools.iter().any(|spec| spec.name == *name))
+}
+
+/// Whether the request carries the resident mesh guidelines block in its system prompt.
+fn has_resident_guidelines(request: &Context) -> bool {
+    request.system.contains(&format!("<tool_guidelines group=\"mesh\">\n{SUMMARY}\n- {GUIDELINE}\n</tool_guidelines>"))
 }
 
 /// The model of the catalog test: the main conversation starts an agent when asked to, and ends
@@ -252,68 +264,99 @@ fn spawning(ctx: &Context) -> Option<Script> {
 }
 
 #[tokio::test]
-async fn the_group_is_in_her_catalog_only_while_a_host_offers_tools() {
+async fn the_group_is_resident_on_her_only_while_a_host_offers_tools() {
     let mut h = her(PermissionMode::BypassPermissions, false).await;
     h.api.respond_with(spawning);
     h.kernel.run(prompt("hello")).await.unwrap();
-    assert!(!in_catalog(&h.api.requests()[0]), "no host yet");
-    assert!(h.api.requests()[0].system.contains("<deferred_tools>"), "the catalog is there: {}", h.api.requests()[0].system);
+    let req0 = &h.api.requests()[0];
+    assert!(!has_resident_tools(req0) && !has_resident_guidelines(req0) && !in_catalog(req0), "no host yet");
+    assert!(req0.system.contains("<deferred_tools>"), "the catalog is there: {}", req0.system);
 
-    // The host comes: the running conversation has the group from its next request.
+    // The host comes: the running main bot conversation gets the mesh tools directly in its tool
+    // list and guidelines in its system prompt (not in <deferred_tools>); sub-agents get none.
     h.host.offer(Some(group()));
     h.kernel.run(prompt("spawn")).await.unwrap();
     // The agent's report reaches her in that task or wakes her for another.
     until(&mut h.kernel, |m| matches!(m, EventMsg::Idle)).await;
     let requests = h.api.requests();
     let (agents, own): (Vec<&Context>, Vec<&Context>) = requests[1..].iter().partition(|r| r.messages.first().is_some_and(|m| text_of(m).contains("Find it.")));
-    assert!(!own.is_empty() && own.iter().all(|r| in_catalog(r)), "her own requests have it");
-    assert!(!agents.is_empty() && agents.iter().all(|r| !r.system.contains("- mesh")), "a sub-agent's have not");
+    assert!(!own.is_empty());
+    for req in &own {
+        assert!(has_resident_tools(req), "her own requests carry mesh tools directly: {:?}", req.tools.iter().map(|t| &t.name).collect::<Vec<_>>());
+        assert!(has_resident_guidelines(req), "her own requests carry mesh guidelines: {}", req.system);
+        assert!(!req.system.contains("- mesh"), "resident mesh must not be duplicated in <deferred_tools>: {}", req.system);
+        let look = req.tools.iter().find(|t| t.name == "look").unwrap();
+        assert_eq!(look.description, "See what a workshop holds.");
+        assert_eq!(look.parameters, group().tools[0].parameters);
+    }
+    // `tools/list` reports resident mesh tools once each, with group="mesh" and loaded=true.
+    let listed = h.kernel.tools();
+    for name in ["look", "start", "broken"] {
+        let matches: Vec<_> = listed.iter().filter(|t| t.name == name).collect();
+        assert_eq!(matches.len(), 1, "tool {name} listed once: {matches:?}");
+        assert_eq!((matches[0].group.as_str(), matches[0].loaded, matches[0].available), ("mesh", true, true));
+    }
+    assert!(!agents.is_empty());
+    for req in &agents {
+        assert!(!has_resident_tools(req), "a sub-agent must not get resident mesh tools");
+        assert!(!req.system.contains("- mesh") && !req.system.contains("group=\"mesh\""), "a sub-agent must not get mesh prompt sections: {}", req.system);
+    }
 
-    // Its tools change: the catalog's line follows.
+    // Its tools/summary change: the system prompt and tool list follow.
     let mut other = group();
     other.summary = "Other words".into();
     h.host.offer(Some(other));
     h.kernel.run(prompt("hello")).await.unwrap();
-    assert!(h.api.requests().last().unwrap().system.contains("- mesh: Other words"));
+    let updated = h.api.requests().pop().unwrap();
+    assert!(updated.system.contains("<tool_guidelines group=\"mesh\">\nOther words\n"), "{}", updated.system);
+    assert!(!updated.system.contains("- mesh"));
+    assert!(has_resident_tools(&updated));
 
-    // The host leaves: the group goes.
+    // The host leaves: the tools and guidelines go.
     h.host.offer(None);
     h.kernel.run(prompt("hello")).await.unwrap();
-    assert!(!h.api.requests().last().unwrap().system.contains("- mesh"));
+    let gone = h.api.requests().pop().unwrap();
+    assert!(!has_resident_tools(&gone));
+    assert!(!gone.system.contains("group=\"mesh\"") && !gone.system.contains("- mesh"));
+    assert!(h.kernel.tools().iter().all(|t| t.group != "mesh"));
 }
 
 #[tokio::test]
-async fn tool_search_gives_the_hosts_words_and_call_tool_runs_its_tools() {
+async fn direct_calls_call_tool_compatibility_and_tool_search_hint() {
     let mut h = her(PermissionMode::Manual, true).await;
+    // Right from session start (before turn 0), resident mesh tools are loaded.
+    assert!(h.kernel.tools().iter().any(|t| t.name == "look" && t.group == "mesh" && t.loaded));
+
     for script in [
-        Script::tool_call("c1", "tool_search", json!({ "server": "mesh" })),
-        call("c2", "look", json!({ "workshop": "shed" })),
-        call("c3", "broken", json!({})),
-        // Called by its own name, as a model may once it has the definition.
-        Script::tool_call("c4", "look", json!({ "workshop": "attic" })),
-        send_last("c5", "done"),
+        // Direct first-class calls, without any prior tool_search.
+        Script::tool_call("c1", "look", json!({ "workshop": "shed" })),
+        Script::tool_call("c2", "broken", json!({})),
+        // Backward compatibility: call_tool still runs resident mesh tools.
+        call("c3", "look", json!({ "workshop": "attic" })),
+        // If a model still calls tool_search for mesh, it gets a short pointer instead of schemas.
+        Script::tool_call("c4", "tool_search", json!({ "server": "mesh" })),
+        Script::tool_call("c5", "tool_search", json!({ "query": "look" })),
+        send_last("c6", "done"),
     ] {
         h.api.push(script);
     }
     let result = h.kernel.run(prompt("look around")).await.unwrap();
-    let (found, failed) = result_of(&result.events, "c1");
-    assert!(!failed);
-    assert!(found.starts_with(&format!("Group mesh: {SUMMARY}.\n  {GUIDELINE}\n- look: See what a workshop holds.\n")), "{found}");
-    // Key order follows serde_json's features, which the whole workspace's build can change.
-    assert!(found.contains(&group().tools[0].parameters.to_string()), "{found}");
-    assert!(found.contains("- start: Start work in a workshop.") && found.contains("- broken: Never works."), "{found}");
-    assert_eq!(result_of(&result.events, "c2"), ("look done".to_string(), false));
-    assert_eq!(result_of(&result.events, "c3"), ("it broke".to_string(), true));
-    assert_eq!(result_of(&result.events, "c4"), ("look done".to_string(), false));
-    // The host's details are the result's, through call_tool or not; a call without them has none.
-    assert_eq!((details_of(&result.events, "c2"), details_of(&result.events, "c4")), (Some(json!({ "tool": "look" })), Some(json!({ "tool": "look" }))));
-    assert_eq!(details_of(&result.events, "c3"), None);
+    assert_eq!(result_of(&result.events, "c1"), ("look done".to_string(), false));
+    assert_eq!(result_of(&result.events, "c2"), ("it broke".to_string(), true));
+    assert_eq!(result_of(&result.events, "c3"), ("look done".to_string(), false));
+    let (hint_server, failed_server) = result_of(&result.events, "c4");
+    assert!(!failed_server && hint_server.contains("already in your tool list") && hint_server.contains("look, start, broken") && !hint_server.contains("\"properties\""), "{hint_server}");
+    let (hint_query, failed_query) = result_of(&result.events, "c5");
+    assert!(!failed_query && hint_query.contains("already in your tool list") && hint_query.contains("look"), "{hint_query}");
+    // The host's details are the result's, called directly or through call_tool; a call without them has none.
+    assert_eq!((details_of(&result.events, "c1"), details_of(&result.events, "c3")), (Some(json!({ "tool": "look" })), Some(json!({ "tool": "look" }))));
+    assert_eq!(details_of(&result.events, "c2"), None);
     assert_eq!(
         *h.host.called.lock(),
         [
-            ("c2".to_string(), "look".to_string(), json!({ "workshop": "shed" })),
-            ("c3".to_string(), "broken".to_string(), json!({})),
-            ("c4".to_string(), "look".to_string(), json!({ "workshop": "attic" })),
+            ("c1".to_string(), "look".to_string(), json!({ "workshop": "shed" })),
+            ("c2".to_string(), "broken".to_string(), json!({})),
+            ("c3".to_string(), "look".to_string(), json!({ "workshop": "attic" })),
         ]
     );
     // A tool that only reads is never asked about, nor described.
@@ -322,23 +365,29 @@ async fn tool_search_gives_the_hosts_words_and_call_tool_runs_its_tools() {
 
     // The host leaves in the middle of a turn: the call says so, in the host's sentence.
     *h.host.gone.lock() = true;
-    h.api.push(call("c6", "look", json!({})));
-    h.api.push(send_last("c7", "done"));
+    h.api.push(Script::tool_call("c7", "look", json!({})));
+    h.api.push(send_last("c8", "done"));
     let result = h.kernel.run(prompt("again")).await.unwrap();
-    assert_eq!(result_of(&result.events, "c6"), ("The mesh host is not connected, so these tools cannot run now.".to_string(), true));
+    assert_eq!(result_of(&result.events, "c7"), ("The mesh host is not connected, so these tools cannot run now.".to_string(), true));
 
-    // Gone before the turn: the tool is unknown.
+    // Gone before the turn: both direct call and call_tool report unknown tool.
     h.host.offer(None);
-    h.api.push(call("c8", "look", json!({})));
-    h.api.push(send_last("c9", "done"));
+    h.api.push(Script::tool_call("c9", "look", json!({})));
+    h.api.push(call("c10", "look", json!({})));
+    h.api.push(send_last("c11", "done"));
     let result = h.kernel.run(prompt("again")).await.unwrap();
-    assert_eq!(result_of(&result.events, "c8"), ("Unknown tool 'look'. Use tool_search to find tools.".to_string(), true));
+    assert!(result_of(&result.events, "c9").0.starts_with("Unknown tool 'look'.") && result_of(&result.events, "c9").1);
+    assert_eq!(result_of(&result.events, "c10"), ("Unknown tool 'look'. Use tool_search to find tools.".to_string(), true));
 }
 
-/// Runs one `start` in `workshop`: what the approval asked, if it asked (answered with `decision`),
-/// and the call's result.
+/// Runs one `start` in `workshop` (directly, as a resident tool): what the approval asked, if it
+/// asked (answered with `decision`), and the call's result.
 async fn start(h: &mut Harness, id: &str, workshop: &str, decision: ApprovalDecision) -> (Option<(String, Option<Vec<String>>)>, (String, bool)) {
-    h.api.push(call(id, "start", json!({ "workshop": workshop })));
+    start_with(h, id, Script::tool_call(id, "start", json!({ "workshop": workshop })), decision).await
+}
+
+async fn start_with(h: &mut Harness, id: &str, script: Script, decision: ApprovalDecision) -> (Option<(String, Option<Vec<String>>)>, (String, bool)) {
+    h.api.push(script);
     h.api.push(send_last(&format!("{id}-said"), "done"));
     h.kernel.submit(Op::prompt("start")).await.unwrap();
     let mut events = until(&mut h.kernel, |m| ended(m) || matches!(m, EventMsg::ApprovalRequested { .. })).await;
@@ -366,8 +415,10 @@ async fn a_write_asks_in_the_hosts_words_and_its_rule_is_kept_for_the_session() 
     let (asked, result) = start(&mut h, "c1", "shed", for_session.clone()).await;
     assert_eq!(asked, Some(("Start work in shed".to_string(), rule("shed"))));
     assert_eq!(result, ran);
-    // The rule is kept: the same workshop runs unasked, another one asks.
+    // The rule is kept: the same workshop runs unasked (both directly and via call_tool), another one asks.
     let (asked, result) = start(&mut h, "c2", "shed", ApprovalDecision::Approve).await;
+    assert_eq!((asked, result), (None, ran.clone()));
+    let (asked, result) = start_with(&mut h, "c2b", call("c2b", "start", json!({ "workshop": "shed" })), ApprovalDecision::Approve).await;
     assert_eq!((asked, result), (None, ran.clone()));
     let (asked, result) = start(&mut h, "c3", "attic", ApprovalDecision::Deny { feedback: None }).await;
     assert_eq!(asked, Some(("Start work in attic".to_string(), rule("attic"))));
@@ -378,14 +429,40 @@ async fn a_write_asks_in_the_hosts_words_and_its_rule_is_kept_for_the_session() 
     assert_eq!(result, ran);
     let (asked, _) = start(&mut h, "c5", "nowhere", ApprovalDecision::Approve).await;
     assert!(asked.is_some(), "approving it for the session kept nothing");
-    assert_eq!(h.host.described.lock().len(), 5);
-    assert_eq!(h.host.called.lock().len(), 4, "the denied call never reached the host");
+    assert_eq!(h.host.described.lock().len(), 6);
+    assert_eq!(h.host.called.lock().len(), 5, "the denied call never reached the host");
 
     // With every action allowed the host is not asked what a call would do.
     h.kernel.submit(Op::SetPermissionMode { mode: PermissionMode::BypassPermissions }).await.unwrap();
     let (asked, result) = start(&mut h, "c6", "attic", ApprovalDecision::Approve).await;
     assert_eq!((asked, result), (None, ran));
-    assert_eq!(h.host.described.lock().len(), 5);
+    assert_eq!(h.host.described.lock().len(), 6);
+}
+
+#[tokio::test]
+async fn resident_mesh_survives_compaction_without_tool_search() {
+    let mut h = her(PermissionMode::BypassPermissions, true).await;
+    h.api.push(Script::tool_call("c1", "look", json!({ "workshop": "shed" })));
+    h.api.push(send_last("c2", "before compact"));
+    let first = h.kernel.run(prompt("check shed")).await.unwrap();
+    assert_eq!(result_of(&first.events, "c1"), ("look done".to_string(), false));
+
+    // Compact the conversation: the handoff summary request runs, then a post-compaction turn.
+    h.api.push(Script::text("Summary: checked shed earlier."));
+    h.kernel.submit(Op::Compact).await.unwrap();
+    let compact_events = until(&mut h.kernel, ended).await;
+    assert!(compact_events.iter().any(|e| matches!(e.msg, EventMsg::CompactionCompleted { .. })), "{compact_events:#?}");
+
+    h.api.push(Script::tool_call("c3", "look", json!({ "workshop": "attic" })));
+    h.api.push(send_last("c4", "after compact"));
+    let after = h.kernel.run(prompt("check attic")).await.unwrap();
+    assert_eq!(result_of(&after.events, "c3"), ("look done".to_string(), false));
+
+    // The post-compaction request still carries mesh tools and guidelines directly — no tool_search needed.
+    let req = h.api.requests().pop().unwrap();
+    assert!(has_resident_tools(&req));
+    assert!(has_resident_guidelines(&req));
+    assert!(!req.system.contains("- mesh"));
 }
 
 fn from() -> AgentRef {
@@ -485,12 +562,7 @@ async fn environment_lives_in_her_system_prompt_and_stays_out_of_sub_agents() {
     assert!(own.iter().all(|r| her_core::prompt::prompt_date(&r.system).is_some()));
     assert!(!agents.is_empty() && agents.iter().all(|r| !r.system.contains("group=\"mesh\"")));
 
-    // Turn 2: tool_search loads `mesh`, then an environment-only update updates the system prompt
-    // without forgetting already-discovered mesh tools (`look` remains directly callable).
-    h.api.push(Script::tool_call("c1", "tool_search", json!({ "server": "mesh" })));
-    h.api.push(send_last("c2", "searched"));
-    h.kernel.run(prompt("search")).await.unwrap();
-
+    // Turn 2: an environment-only update updates the system prompt while resident mesh tools stay directly callable.
     let mut g2 = g1;
     g2.environment = Some("mesh:\n- studio (macos): agents [codex]; projects [studio/pay (worktree)]\n- gpu-box (linux): agents [codex]; projects [gpu-box/train (worktree)]".into());
     h.host.offer(Some(g2));
@@ -500,13 +572,15 @@ async fn environment_lives_in_her_system_prompt_and_stays_out_of_sub_agents() {
     assert_eq!(result_of(&res.events, "c3"), ("look done".to_string(), false));
     let req = h.api.requests().pop().unwrap();
     assert!(req.system.contains("gpu-box/train (worktree)"));
+    assert!(has_resident_tools(&req));
 
-    // Turn 3: host leaves -> `<environment group="mesh">` disappears cleanly from the system prompt.
+    // Turn 3: host leaves -> `<environment group="mesh">` and `<tool_guidelines group="mesh">` disappear cleanly.
     h.host.offer(None);
     h.api.push(send_last("c5", "gone"));
     h.kernel.run(prompt("status")).await.unwrap();
     let req_gone = h.api.requests().pop().unwrap();
     assert!(!req_gone.system.contains("group=\"mesh\""));
+    assert!(!has_resident_tools(&req_gone));
 }
 
 #[tokio::test]
@@ -563,6 +637,7 @@ async fn routine_runs_have_mesh_and_start_unattended_while_sub_agents_do_not() {
     assert!(!run_reqs.is_empty());
     assert!(run_reqs.iter().all(|r| r.system.contains("<environment group=\"mesh\">\nmesh:\n- studio")));
     assert!(run_reqs.iter().all(|r| in_catalog(r)));
+    assert!(run_reqs.iter().all(|r| !has_resident_tools(r)), "routine runs keep mesh deferred");
 
     // 3. Ordinary `spawn_agent` sub-agents STILL do NOT get `mesh`.
     h.api.respond_with(spawning);
@@ -575,5 +650,5 @@ async fn routine_runs_have_mesh_and_start_unattended_while_sub_agents_do_not() {
         .filter(|r| r.messages.first().is_some_and(|m| text_of(m).contains("Find it.")))
         .collect();
     assert!(!sub_reqs.is_empty());
-    assert!(sub_reqs.iter().all(|r| !r.system.contains("- mesh") && !r.system.contains("group=\"mesh\"")));
+    assert!(sub_reqs.iter().all(|r| !has_resident_tools(r) && !r.system.contains("- mesh") && !r.system.contains("group=\"mesh\"")));
 }

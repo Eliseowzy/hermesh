@@ -100,22 +100,27 @@ impl crate::session::Session {
         let docs = self.tool_state.get::<crate::docs::DocsHandle>().is_some();
         let connectors = self.tool_state.get::<crate::connect::ConnectorLink>().is_some();
         let mut deferred = crate::deferred::Deferred::of(&settings, self.browser_pool.is_some(), embedded, docs, self.agent_role, connectors);
-        if let Some(group) = mesh.and_then(|mesh| mesh.group()) {
-            // Forget shown tool specs only when the group's summary, guidelines or tools changed,
-            // not when only its `<environment_update>` snapshot changed.
-            let specs_changed = self.deferred.lock().group(crate::mesh::GROUP).is_none_or(|prev| {
-                prev.summary != group.summary
-                    || prev.guidelines != group.guidelines
-                    || prev.tools.len() != group.tools.len()
-                    || prev.tools.iter().zip(&group.tools).any(|(a, b)| a.spec() != b.spec())
-            });
-            if mesh_changed && specs_changed {
-                self.mcp_shown.lock().forget(&group);
+        if self.sub_agent {
+            if let Some(group) = mesh.and_then(|mesh| mesh.group()) {
+                // Forget shown tool specs only when the group's summary, guidelines or tools changed,
+                // not when only its `<environment_update>` snapshot changed.
+                let specs_changed = self.deferred.lock().group(crate::mesh::GROUP).is_none_or(|prev| {
+                    prev.summary != group.summary
+                        || prev.guidelines != group.guidelines
+                        || prev.tools.len() != group.tools.len()
+                        || prev.tools.iter().zip(&group.tools).any(|(a, b)| a.spec() != b.spec())
+                });
+                if mesh_changed && specs_changed {
+                    self.mcp_shown.lock().forget(&group);
+                }
+                deferred.groups.push(group);
             }
-            deferred.groups.push(group);
+            *self.resident_mesh.lock() = None;
+        } else {
+            *self.resident_mesh.lock() = mesh.and_then(|mesh| mesh.group()).map(Arc::new);
         }
         *self.deferred.lock() = Arc::new(deferred);
-        *self.base_tools.lock() = crate::mcp::base_tools(&self.core_tools, self.mcp.as_ref(), &self.deferred, &self.mcp_shown);
+        *self.base_tools.lock() = crate::mcp::base_tools(&self.core_tools, self.mcp.as_ref(), &self.deferred, &self.resident_mesh, &self.mcp_shown);
         if self.refresh_tools(true) {
             self.record_system_prompt();
         }

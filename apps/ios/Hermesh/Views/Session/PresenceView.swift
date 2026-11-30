@@ -69,16 +69,24 @@ func agentSelection(providers: [Hermesh_Session_V1_ProviderInstance], machineID:
     return nil
 }
 
-/// Soft ambient aurora behind the new-session prompt, continuously tinted by role progress (0 = Agent, 1 = Her).
+/// Ambient visual mood for the new-session aurora & composer glow.
+enum NewSessionMood: Equatable {
+    case agent, her, empty, signedOut
+}
+
+/// Soft ambient aurora behind the new-session prompt, continuously tinted by role progress (0 = Agent, 1 = Her)
+/// or calmed when showing empty/signed-out onboarding.
 struct NewSessionAurora: View {
     let progress: CGFloat
+    var mood: NewSessionMood = .agent
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var drift = false
 
     var body: some View {
-        let opacity = scheme == .dark ? 0.20 : 0.16
-        AuroraLayer(progress: progress, opacity: opacity)
+        let baseOpacity = scheme == .dark ? 0.20 : 0.16
+        let opacity = (mood == .empty || mood == .signedOut) ? baseOpacity * 0.72 : baseOpacity
+        AuroraLayer(progress: progress, mood: mood, opacity: opacity)
             .offset(x: still ? 0 : (drift ? 12 : -12), y: still ? 0 : (drift ? -6 : 6))
             .onAppear {
                 guard !still else { return }
@@ -93,6 +101,7 @@ struct NewSessionAurora: View {
 
 private struct AuroraLayer: View, Animatable {
     var progress: CGFloat
+    var mood: NewSessionMood
     let opacity: Double
 
     var animatableData: CGFloat {
@@ -103,15 +112,25 @@ private struct AuroraLayer: View, Animatable {
     var body: some View {
         let t = Double(min(max(progress, 0), 1))
         let overshoot = progress - CGFloat(t)
+        let agentC1: (Double, Double, Double) = switch mood {
+        case .empty: (120, 136, 168)
+        case .signedOut: (217, 138, 43)
+        default: (8, 145, 178)
+        }
+        let agentC2: (Double, Double, Double) = switch mood {
+        case .empty: (152, 150, 200)
+        case .signedOut: (109, 124, 160)
+        default: (109, 60, 240)
+        }
         let c1 = Color(
-            red: (8 + (179 - 8) * t) / 255,
-            green: (145 + (188 - 145) * t) / 255,
-            blue: (178 + (242 - 178) * t) / 255
+            red: (agentC1.0 + (179 - agentC1.0) * t) / 255,
+            green: (agentC1.1 + (188 - agentC1.1) * t) / 255,
+            blue: (agentC1.2 + (242 - agentC1.2) * t) / 255
         )
         let c2 = Color(
-            red: (109 + (255 - 109) * t) / 255,
-            green: (60 + (163 - 60) * t) / 255,
-            blue: (240 + (190 - 240) * t) / 255
+            red: (agentC2.0 + (255 - agentC2.0) * t) / 255,
+            green: (agentC2.1 + (163 - agentC2.1) * t) / 255,
+            blue: (agentC2.2 + (190 - agentC2.2) * t) / 255
         )
         let o1 = CGSize(
             width: -110 + 45 * CGFloat(t) - overshoot * 28,
@@ -135,65 +154,200 @@ private struct AuroraLayer: View, Animatable {
     }
 }
 
-/// Role switcher at the top of a new session: Agent (Claude + Codex tilted tiles) on the left, Her (her cat) on the right.
+/// Dynamic coding-agent emblem reflecting the providers actually connected on the target environment:
+/// 1 ready -> upright centered tile; 2 -> classic tilted pair (active front-right);
+/// 3+ -> balanced 3-tile fan (active center hero) with +N frosted pill;
+/// signed-out -> muted tile + amber badge; 0 -> tilted dashed ghost cards.
+struct AgentPresenceTiles: View {
+    let presence: AgentPresence
+    var progress: CGFloat = 0
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let ready = presence.ready
+        let signedOut = presence.signedOut
+        ZStack {
+            if ready.isEmpty, let id = signedOut.first {
+                AgentLogo(id: id, size: 48)
+                    .saturation(0.15)
+                    .opacity(0.72)
+                    .shadow(color: .black.opacity(0.16), radius: 6, y: 3)
+                Image(systemName: "exclamationmark")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 17, height: 17)
+                    .background(Color.orange, in: Circle())
+                    .overlay(Circle().stroke(Color(uiColor: .systemBackground), lineWidth: 2))
+                    .offset(x: 20, y: 20)
+            } else if ready.isEmpty {
+                let fill = Color.primary.opacity(scheme == .dark ? 0.08 : 0.045)
+                let stroke = Color.primary.opacity(scheme == .dark ? 0.32 : 0.24)
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .fill(fill)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                            .stroke(stroke, style: StrokeStyle(lineWidth: 1.2, dash: [4, 3]))
+                    )
+                    .frame(width: 40, height: 40)
+                    .opacity(0.72)
+                    .rotationEffect(.degrees(-11))
+                    .offset(x: -13, y: 4)
+
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .fill(fill)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                            .stroke(stroke, style: StrokeStyle(lineWidth: 1.2, dash: [4, 3]))
+                    )
+                    .overlay(
+                        Image(systemName: "plus")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                    )
+                    .frame(width: 40, height: 40)
+                    .rotationEffect(.degrees(10))
+                    .offset(x: 13, y: -4)
+            } else if ready.count == 1 {
+                AgentLogo(id: ready[0], size: 50)
+                    .shadow(color: .black.opacity(0.22), radius: 8, y: 4)
+            } else if ready.count == 2 {
+                // Active provider (ready[0]) sits on front-right; secondary (ready[1]) back-left.
+                AgentLogo(id: ready[1], size: 40)
+                    .shadow(color: .black.opacity(0.22), radius: 8, y: 4)
+                    .rotationEffect(.degrees(-11))
+                    .offset(x: -14, y: 4)
+                AgentLogo(id: ready[0], size: 40)
+                    .shadow(color: .black.opacity(0.22), radius: 8, y: 4)
+                    .rotationEffect(.degrees(10))
+                    .offset(x: 14, y: -4)
+            } else {
+                // 3+ ready providers: active (ready[0]) center hero, ready[1] left wing, ready[2] right wing.
+                AgentLogo(id: ready[1], size: 36)
+                    .shadow(color: .black.opacity(0.20), radius: 7, y: 4)
+                    .rotationEffect(.degrees(-15))
+                    .offset(x: -24, y: 7)
+                AgentLogo(id: ready[2], size: 36)
+                    .shadow(color: .black.opacity(0.20), radius: 7, y: 4)
+                    .rotationEffect(.degrees(15))
+                    .offset(x: 24, y: 7)
+                AgentLogo(id: ready[0], size: 42)
+                    .shadow(color: .black.opacity(0.24), radius: 8, y: 4)
+                    .offset(x: 0, y: -7)
+
+                if ready.count > 3 {
+                    let badgeOpacity = max(0, 1 - Double(min(max(progress, 0), 1)) * 2.5)
+                    Text(verbatim: "+\(ready.count - 3)")
+                        .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(.primary)
+                        .padding(.horizontal, 6)
+                        .frame(height: 19)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .overlay(Capsule().stroke(Color.primary.opacity(0.16), lineWidth: 0.75))
+                        .shadow(color: .black.opacity(0.22), radius: 5, y: 2)
+                        .offset(x: 27, y: 24)
+                        .opacity(badgeOpacity)
+                        .accessibilityIdentifier("presence-agent-more")
+                }
+            }
+        }
+        .frame(width: 82, height: 82)
+        .accessibilityValue(Text(verbatim: ready.joined(separator: ",")))
+    }
+}
+
+/// Role emblem(s) at the top of a new session: Agent + Her switcher when Her is on, or single centered Agent emblem when Her is off.
 struct NewSessionPresence: View {
     let who: NewSessionWho
     let progress: CGFloat
+    let presence: AgentPresence
+    let hasHer: Bool
     let onWho: (NewSessionWho) -> Void
     @Environment(\.accessibilityReduceMotion) private var still
 
+    private var statusBadge: (text: String, warn: Bool)? {
+        guard who == .agent, presence.known, presence.ready.isEmpty else { return nil }
+        if !presence.signedOut.isEmpty {
+            return (String(localized: "Sign in"), true)
+        }
+        return (String(localized: "Not connected"), false)
+    }
+
     var body: some View {
         VStack(spacing: 2) {
-            ZStack {
-                Button {
-                    onWho(.agent)
-                } label: {
-                    ZStack {
-                        AgentLogo(id: "claude", size: 40)
-                            .shadow(color: .black.opacity(0.22), radius: 8, y: 4)
-                            .rotationEffect(.degrees(-11))
-                            .offset(x: -14, y: 4)
-                        AgentLogo(id: "codex", size: 40)
-                            .shadow(color: .black.opacity(0.22), radius: 8, y: 4)
-                            .rotationEffect(.degrees(10))
-                            .offset(x: 14, y: -4)
+            if hasHer {
+                ZStack {
+                    Button {
+                        onWho(.agent)
+                    } label: {
+                        AgentPresenceTiles(presence: presence, progress: progress)
+                            .contentShape(.rect)
                     }
-                    .frame(width: 76, height: 76)
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .modifier(RoleIconEffect(progress: progress, isHer: false))
-                .accessibilityLabel(Text("Agent"))
-                .accessibilityAddTraits(who == .agent ? .isSelected : [])
-                .accessibilityIdentifier("presence-agent")
+                    .buttonStyle(.plain)
+                    .modifier(RoleIconEffect(progress: progress, isHer: false))
+                    .accessibilityLabel(Text("Agent"))
+                    .accessibilityAddTraits(who == .agent ? .isSelected : [])
+                    .accessibilityIdentifier("presence-agent")
 
-                Button {
-                    onWho(.her)
-                } label: {
-                    HerAvatar(size: 72, greet: who == .her)
-                        .shadow(color: Color(hex: "b3bcf2").opacity(0.35), radius: 10, y: 4)
-                        .frame(width: 76, height: 76)
-                        .contentShape(.rect)
+                    Button {
+                        onWho(.her)
+                    } label: {
+                        HerAvatar(size: 72, greet: who == .her)
+                            .shadow(color: Color(hex: "b3bcf2").opacity(0.35), radius: 10, y: 4)
+                            .frame(width: 82, height: 82)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .modifier(RoleIconEffect(progress: progress, isHer: true))
+                    .accessibilityLabel(Text("Her"))
+                    .accessibilityAddTraits(who == .her ? .isSelected : [])
+                    .accessibilityIdentifier("presence-her")
                 }
-                .buttonStyle(.plain)
-                .modifier(RoleIconEffect(progress: progress, isHer: true))
-                .accessibilityLabel(Text("Her"))
-                .accessibilityAddTraits(who == .her ? .isSelected : [])
-                .accessibilityIdentifier("presence-her")
-            }
-            .frame(width: 240, height: 84)
+                .frame(width: 248, height: 86)
 
-            ZStack {
-                Text("Agent")
+                ZStack {
+                    HStack(spacing: 5) {
+                        Text("Agent")
+                        if let badge = statusBadge {
+                            Text(verbatim: badge.text)
+                                .font(.caption2.weight(.medium))
+                                .foregroundStyle(badge.warn ? Color.orange : Color.secondary)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 1.5)
+                                .background(badge.warn ? Color.orange.opacity(0.16) : Palette.fill2, in: Capsule())
+                        }
+                    }
                     .modifier(RoleLabelEffect(progress: progress, isHer: false, reduceMotion: still))
-                Text("Her")
-                    .modifier(RoleLabelEffect(progress: progress, isHer: true, reduceMotion: still))
+
+                    Text("Her")
+                        .modifier(RoleLabelEffect(progress: progress, isHer: true, reduceMotion: still))
+                }
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(who == .her ? Text("Her") : Text("Agent"))
+                .accessibilityIdentifier("presence-name")
+            } else {
+                AgentPresenceTiles(presence: presence, progress: 0)
+                    .frame(height: 86)
+                    .accessibilityIdentifier("presence-agent")
+
+                HStack(spacing: 5) {
+                    Text("Agent")
+                    if let badge = statusBadge {
+                        Text(verbatim: badge.text)
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(badge.warn ? Color.orange : Color.secondary)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1.5)
+                            .background(badge.warn ? Color.orange.opacity(0.16) : Palette.fill2, in: Capsule())
+                    }
+                }
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text("Agent"))
+                .accessibilityIdentifier("presence-name")
             }
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(who == .her ? Text("Her") : Text("Agent"))
-            .accessibilityIdentifier("presence-name")
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("presence")
@@ -436,5 +590,239 @@ struct HerNewSessionAsk: View {
         }
         .font(.subheadline)
         .foregroundStyle(.secondary)
+    }
+}
+
+/// Guidance shown on the Agent side when the selected environment has no ready coding agents (empty or signed-out).
+struct AgentEmptyNewSessionAsk<MachinePicker: View>: View {
+    let presence: AgentPresence
+    let machineName: String
+    let hasHer: Bool
+    var isActive = true
+    let onSetupAgent: () -> Void
+    let onLoginAgent: (String) -> Void
+    let onTryHer: () -> Void
+    let onEnableHer: () -> Void
+    @ViewBuilder let machinePicker: () -> MachinePicker
+
+    var body: some View {
+        let signedOutID = presence.signedOut.first
+        let signedOutName = signedOutID.map(agentTitle) ?? ""
+        VStack(spacing: 14) {
+            Text(signedOutID != nil ? String(localized: "Sign in to \(signedOutName) to start") : String(localized: "No coding agent connected"))
+                .font(.title2.weight(.semibold))
+                .multilineTextAlignment(.center)
+                .accessibilityIdentifier(isActive ? "new-session-title" : "")
+
+            Text(
+                signedOutID != nil
+                    ? String(localized: "\(signedOutName) is installed on \(machineName). Sign in or add an API key to start sessions.")
+                    : String(localized: "Connect Claude Code, Codex, Cursor, or another provider on \(machineName) to start coding sessions.")
+            )
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+
+            HStack(spacing: 10) {
+                if let signedOutID {
+                    Button {
+                        onLoginAgent(signedOutID)
+                    } label: {
+                        Text("Sign in to \(signedOutName)")
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 16)
+                            .frame(height: 38)
+                            .foregroundStyle(.white)
+                            .background(Color("AccentColor"), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier(isActive ? "launch-login-agent" : "")
+
+                    Button {
+                        onSetupAgent()
+                    } label: {
+                        Text("Manage Agents")
+                            .font(.subheadline.weight(.medium))
+                            .padding(.horizontal, 14)
+                            .frame(height: 38)
+                            .foregroundStyle(.primary)
+                            .background(Palette.fill2, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier(isActive ? "launch-manage-agents" : "")
+                } else {
+                    Button {
+                        onSetupAgent()
+                    } label: {
+                        Label("Connect Coding Agent", systemImage: "plus")
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 16)
+                            .frame(height: 38)
+                            .foregroundStyle(.white)
+                            .background(Color("AccentColor"), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier(isActive ? "launch-setup-agent" : "")
+
+                    if hasHer {
+                        Button {
+                            onTryHer()
+                        } label: {
+                            Text("Chat with Her")
+                                .font(.subheadline.weight(.medium))
+                                .padding(.horizontal, 14)
+                                .frame(height: 38)
+                                .foregroundStyle(.primary)
+                                .background(Palette.fill2, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier(isActive ? "launch-try-her" : "")
+                    } else {
+                        Button {
+                            onEnableHer()
+                        } label: {
+                            Text("Turn on Her")
+                                .font(.subheadline.weight(.medium))
+                                .padding(.horizontal, 14)
+                                .frame(height: 38)
+                                .foregroundStyle(.primary)
+                                .background(Palette.fill2, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier(isActive ? "launch-enable-her" : "")
+                    }
+                }
+            }
+            .padding(.top, 2)
+
+            machinePicker()
+        }
+        .accessibilityIdentifier(isActive ? (signedOutID != nil ? "agent-signedout-ask" : "agent-empty-ask") : "")
+    }
+}
+
+/// Dual-asleep onboarding view when neither coding agents nor Her are connected yet (Style A).
+struct BothEmptyNewSessionAsk<MachinePicker: View>: View {
+    let onSetupAgent: () -> Void
+    let onEnableHer: () -> Void
+    @ViewBuilder let machinePicker: () -> MachinePicker
+
+    var body: some View {
+        let empty = AgentPresence(ready: [], signedOut: [], known: true)
+        VStack(spacing: 14) {
+            HStack(spacing: 14) {
+                Button(action: onSetupAgent) {
+                    AgentPresenceTiles(presence: empty)
+                        .scaleEffect(0.86)
+                        .frame(width: 74, height: 74)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("Connect Coding Agent"))
+
+                Button(action: onEnableHer) {
+                    HerAvatar(size: 66, asleep: true)
+                        .saturation(0.82)
+                        .shadow(color: Color(hex: "b3bcf2").opacity(0.24), radius: 10, y: 4)
+                        .frame(width: 74, height: 74)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("Turn on Her"))
+            }
+            .frame(height: 82)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("presence")
+
+            Text("Connect an assistant to start")
+                .font(.title2.weight(.semibold))
+                .multilineTextAlignment(.center)
+                .accessibilityIdentifier("new-session-title")
+
+            Text("Connect a coding agent to build here, or turn on Her as your personal assistant.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+
+            VStack(spacing: 10) {
+                Button(action: onSetupAgent) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Image(systemName: "terminal")
+                                .font(.subheadline.weight(.medium))
+                                .frame(width: 34, height: 34)
+                                .background(Palette.fill2, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            Spacer()
+                            HStack(spacing: 2) {
+                                Text("Set up")
+                                Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                            }
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Color("AccentColor"))
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Connect Coding Agent")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.primary)
+                            Text("Run coding and debugging tasks on this machine or a remote host")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.leading)
+                        }
+                        HStack(spacing: 4) {
+                            ForEach(["claude", "codex", "cursor", "gemini"], id: \.self) { id in
+                                AgentLogo(id: id, size: 16).opacity(0.85)
+                            }
+                            Text("& 15+ more")
+                                .font(.caption2)
+                                .foregroundStyle(.tertiary)
+                                .padding(.leading, 2)
+                        }
+                    }
+                    .padding(13)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("setup-card-agent")
+
+                Button(action: onEnableHer) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            HerAvatar(size: 26, asleep: true)
+                                .frame(width: 34, height: 34)
+                                .background(Color(hex: "b3bcf2").opacity(0.18), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            Spacer()
+                            HStack(spacing: 2) {
+                                Text("Turn on")
+                                Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                            }
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Color("AccentColor"))
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Turn on Her")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.primary)
+                            Text("Your personal assistant across devices—chats, remembers, and dispatches agents")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.leading)
+                        }
+                    }
+                    .padding(13)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("setup-card-her")
+            }
+            .frame(maxWidth: 340)
+            .padding(.top, 2)
+
+            machinePicker()
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("launch-both-empty")
     }
 }

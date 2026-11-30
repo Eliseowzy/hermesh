@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import { Workspace } from "@hermesh/proto/identity";
-import { ClientSchema, GrantSpecSchema, ProjectSchema } from "@hermesh/proto/local";
+import { ClientSchema, GrantSpecSchema, MachineSchema, ProjectSchema } from "@hermesh/proto/local";
+import { AgentStatusSchema, MachineStatusSchema } from "@hermesh/proto/machine";
 import {
   ModelCatalogEntrySchema,
   ModelSelectionSchema,
@@ -17,9 +18,13 @@ import {
   SessionSchema,
 } from "@hermesh/proto/session";
 import {
+  agentPresenceOf,
+  allReachableAgentsKnown,
   crossProviderSwitchFrom,
   findModels,
   grantsReaching,
+  hasAnyReadyAgent,
+  pickAgentMachine,
   projectOnMachine,
   projectWorktree,
   providersForRole,
@@ -198,5 +203,82 @@ describe("the unified session composer", () => {
       ],
     });
     expect(crossProviderSwitchFrom(afterCodexTurn, codexSel, claudeSel)).toBe("codex");
+  });
+
+  it("derives dynamic coding-agent presence from live providers or machine status with active provider first", () => {
+    const cursor = create(ProviderInstanceSchema, { instanceId: "cursor", displayName: "Cursor", enabled: true, installed: true, authenticated: true });
+    const deepseek = create(ProviderInstanceSchema, { instanceId: "deepseek", displayName: "DeepSeek", enabled: true, installed: true, authenticated: true });
+    const her = create(ProviderInstanceSchema, { instanceId: "her", displayName: "Her", enabled: true, installed: true, authenticated: true });
+    const notInstalled = create(ProviderInstanceSchema, { instanceId: "codex", displayName: "Codex", enabled: true, installed: false, authenticated: false });
+
+    // Live providers loaded: excludes Her & not-installed, separates signed-out, canonical order with active first.
+    const res = agentPresenceOf({
+      providers: [deepseek, her, gemini, cursor, notInstalled, claude],
+      providersKnown: true,
+      activeProviderId: "cursor",
+    });
+    expect(res).toEqual({ ready: ["cursor", "claude", "deepseek"], signedOut: ["gemini"], known: true });
+
+    // Only signed-out coding agents -> empty ready, signedOut populated.
+    const signedOutOnly = agentPresenceOf({
+      providers: [her, gemini],
+      providersKnown: true,
+    });
+    expect(signedOutOnly).toEqual({ ready: [], signedOut: ["gemini"], known: true });
+
+    // Fallback to machine.status.agents before ListProviders returns.
+    const fromStatus = agentPresenceOf({
+      providers: [],
+      providersKnown: false,
+      machineAgents: [
+        create(AgentStatusSchema, { name: "kimi", available: true, loggedIn: true }),
+        create(AgentStatusSchema, { name: "gemini", available: true, loggedIn: true }),
+        create(AgentStatusSchema, { name: "claude", available: true, loggedIn: false }),
+      ],
+      activeProviderId: "kimi",
+    });
+    expect(fromStatus).toEqual({ ready: ["kimi", "gemini"], signedOut: ["claude"], known: true });
+
+    // While all agents are still checking, known stays false so UI does not flash empty state.
+    const checking = agentPresenceOf({
+      providers: [],
+      providersKnown: false,
+      machineAgents: [create(AgentStatusSchema, { name: "claude", available: false, checking: true })],
+    });
+    expect(checking).toEqual({ ready: [], signedOut: [], known: false });
+  });
+
+  it("prefers a machine with ready coding agents when opening a generic new session, while respecting explicit machine choice", () => {
+    const emptyMac = create(MachineSchema, {
+      machineId: "m-local",
+      local: true,
+      online: true,
+      status: create(MachineStatusSchema, {
+        agents: [create(AgentStatusSchema, { name: "claude", available: false, checking: false })],
+      }),
+    });
+    const remoteMini = create(MachineSchema, {
+      machineId: "m-mini",
+      local: false,
+      online: true,
+      status: create(MachineStatusSchema, {
+        agents: [create(AgentStatusSchema, { name: "codex", available: true, loggedIn: true })],
+      }),
+    });
+    const machines = [emptyMac, remoteMini];
+
+    // Generic open: skips empty local Mac (even if remembered) and picks online remote machine with ready agents.
+    expect(pickAgentMachine(machines, { lastMachineId: "m-local" })?.machineId).toBe("m-mini");
+    // Explicit machine request always wins.
+    expect(pickAgentMachine(machines, { askedMachineId: "m-local", lastMachineId: "m-mini" })?.machineId).toBe("m-local");
+
+    // Cross-machine ready check & settled check.
+    const emptyPresence = { ready: [], signedOut: [], known: true };
+    expect(hasAnyReadyAgent(machines, "m-local", emptyPresence)).toBe(true);
+    expect(allReachableAgentsKnown(machines, "m-local", emptyPresence)).toBe(true);
+
+    const allEmpty = [emptyMac];
+    expect(hasAnyReadyAgent(allEmpty, "m-local", emptyPresence)).toBe(false);
+    expect(allReachableAgentsKnown(allEmpty, "m-local", emptyPresence)).toBe(true);
   });
 });

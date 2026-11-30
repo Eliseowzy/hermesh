@@ -47,14 +47,15 @@ test("Her conversations: given to Her from a new session, the work she sends nes
   await expect(her).toHaveAttribute("title", "交给 Her · Tab");
   await expect(page.getByTestId("thread-page")).toHaveAttribute("data-who", "agent");
   await expect(her.locator(".cat.greet")).toHaveCount(0);
-  // Tilted provider tiles use alpha-following drop-shadow rather than a rectangular box-shadow around the PNG corners.
+  // Dynamic provider tiles use alpha-following drop-shadow rather than a rectangular box-shadow around the PNG corners.
   const tileStyles = await agent.locator(".pr-tiles > *").evaluateAll((els) =>
     els.map((el) => {
       const cs = getComputedStyle(el);
       return { boxShadow: cs.boxShadow, filter: cs.filter };
     }),
   );
-  expect(tileStyles).toHaveLength(2);
+  expect(tileStyles.length).toBeGreaterThanOrEqual(1);
+  expect(tileStyles.length).toBeLessThanOrEqual(3);
   for (const s of tileStyles) {
     expect(s.boxShadow).toBe("none");
     expect(s.filter).toContain("drop-shadow");

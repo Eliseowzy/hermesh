@@ -209,6 +209,7 @@ struct SessionPage: View {
     @State private var roleHaptic = UISelectionFeedbackGenerator()
     @State private var savedAgentMachineID = ""
     @State private var savedAgentProjectID = ""
+    @State private var userPickedWho = false
     @Environment(\.accessibilityReduceMotion) private var still
     /// True once the wide trailing panel has settled open, so the conversation lays out once at rest rather than across every spring frame.
     @State private var trailingSettled = false
@@ -250,6 +251,31 @@ struct SessionPage: View {
     private var herEnvs: [HerMachine] { herEnvironments(model.machines) }
     private var herAt: HerMachine? { herPick(herEnvs, remembered: model.her.machine) }
     private var who: NewSessionWho { isNew && selection.instanceID == herAgent && herAt != nil ? .her : .agent }
+    private var agentPresence: AgentPresence {
+        let preview = agentPreviewTarget
+        let previewMachine = model.machines.first { $0.machineID == preview.machineID }
+        return agentPresenceOf(
+            providers: providers,
+            providersKnown: !preview.machineID.isEmpty && providersMachineID == preview.machineID,
+            machineAgents: previewMachine?.status.agents ?? [],
+            activeProviderID: who == .agent ? selection.instanceID : nil
+        )
+    }
+    private var bothEmpty: Bool {
+        isNew && herAt == nil && agentPresence.known && agentPresence.ready.isEmpty && agentPresence.signedOut.isEmpty
+    }
+    private var agentEmpty: Bool {
+        isNew && who == .agent && agentPresence.known && agentPresence.ready.isEmpty
+    }
+    private var signedOutAgentID: String? {
+        agentEmpty ? agentPresence.signedOut.first : nil
+    }
+    private var newSessionMood: NewSessionMood {
+        if bothEmpty { return .empty }
+        if who == .her && herAt != nil { return .her }
+        if agentEmpty { return signedOutAgentID != nil ? .signedOut : .empty }
+        return .agent
+    }
     private var listedSession: Session? { isNew ? nil : model.session(sessionID) }
     private var activeProjection: Hermesh_Session_V1_SessionProjection? {
         if let p = projection, p.session.sessionID == sessionID { return p }
@@ -544,7 +570,7 @@ struct SessionPage: View {
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { roleSwipeFrame = $0 }
                 .gesture(
                     RoleSwipeGesture(
-                        enabled: herAt != nil && askFits,
+                        enabled: herAt != nil && !bothEmpty && askFits,
                         canSwipeRight: who == .her,
                         rubberBandRightOnAgent: model.menuBeside,
                         activeWindowFrame: roleSwipeFrame,
@@ -571,35 +597,36 @@ struct SessionPage: View {
                 withTransaction(t) { roleProgress = target }
             }
         }
+        .onChange(of: agentPresence) { _, _ in
+            autoSelectHerIfNeeded()
+        }
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.always)
         .scrollDismissesKeyboard(.immediately)
         .keyboardAwayOnTap()
         .background {
-            if herAt != nil {
-                NewSessionAurora(progress: roleProgress).ignoresSafeArea()
-            }
+            NewSessionAurora(progress: herAt != nil ? roleProgress : 0, mood: newSessionMood).ignoresSafeArea()
         }
         .scrollEdgeEffectStyle(.soft, for: .bottom)
         .safeAreaBar(edge: .bottom) {
-            VStack(spacing: 6) {
-                if who == .agent {
-                    placeRow
-                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+            if !bothEmpty {
+                VStack(spacing: 6) {
+                    if who == .agent && !agentEmpty {
+                        placeRow
+                            .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    }
+                    box
                 }
-                box
+                .animation(still ? .easeOut(duration: 0.2) : .smooth(duration: 0.26), value: who)
+                .padding(.bottom, 4)
             }
-            .animation(still ? .easeOut(duration: 0.2) : .smooth(duration: 0.26), value: who)
-            .padding(.bottom, 4)
         }
     }
 
     private var agentPreviewTarget: (machineID: String, projectID: String) {
         if who == .agent { return (machineID, projectID) }
-        let known = { (id: String) in !id.isEmpty && model.machines.contains { $0.machineID == id } }
-        let mid = [savedAgentMachineID, SessionChoices.lastMachine ?? ""].first(where: known)
-            ?? model.machines.first(where: \.local)?.machineID
-            ?? model.machines.first?.machineID ?? ""
+        let preferredMachine = savedAgentMachineID.isEmpty ? SessionChoices.lastMachine : savedAgentMachineID
+        let mid = pickAgentMachine(model.machines, lastMachineID: preferredMachine)?.machineID ?? ""
         let list = projects(on: mid).list
         let preferred = (!savedAgentProjectID.isEmpty && (savedAgentProjectID == scratchProject || list.contains { $0.projectID == savedAgentProjectID }))
             ? savedAgentProjectID
@@ -608,16 +635,103 @@ struct SessionPage: View {
         return (mid, pid)
     }
 
+    private func openAgentSetup() {
+        focused = false
+        let mid = effectiveMachineID
+        if !mid.isEmpty {
+            model.path.append(Route.providers(mid))
+        } else {
+            model.open(.machines)
+        }
+    }
+
+    private func openAgentLogin(_ agentID: String) {
+        focused = false
+        let mid = effectiveMachineID
+        if !mid.isEmpty {
+            model.path.append(Route.machineAgent(mid, agentID))
+        } else {
+            model.open(.machines)
+        }
+    }
+
+    private func openHerSetup() {
+        focused = false
+        model.open(.her)
+    }
+
+    private func machinePickerMenu(targetMachineID: String, isActive: Bool) -> some View {
+        let targetMachine = model.machines.first { $0.machineID == targetMachineID }
+        let targetOnline = targetMachine.map { $0.online || $0.local } ?? true
+        return VStack(spacing: 8) {
+            if !model.machines.isEmpty {
+                Menu {
+                    Section("Environment") {
+                        ForEach(model.machines, id: \.machineID) { m in
+                            let note: String? = !m.online && !m.local ? String(localized: "Offline · messages wait until it’s back") : nil
+                            Button { pick(machine: m.machineID) } label: {
+                                if let note {
+                                    Label { Text(m.machineName); Text(note) } icon: { if m.machineID == targetMachineID { Image(systemName: "checkmark") } }
+                                } else {
+                                    Label { Text(m.machineName) } icon: { if m.machineID == targetMachineID { Image(systemName: "checkmark") } }
+                                }
+                            }
+                            .accessibilityIdentifier("machine-\(m.machineName)")
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: m_icon)
+                        Text(verbatim: targetMachine?.machineName ?? "").lineLimit(1)
+                        if !targetOnline { Circle().fill(.tertiary).frame(width: 6, height: 6) }
+                        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                    }
+                    .font(.subheadline).foregroundStyle(.secondary)
+                }
+                .tint(.secondary)
+                .accessibilityIdentifier(isActive ? "thread-machine" : "")
+            }
+            ConnectionLine(machine: targetMachine, linkUp: reachable, centered: true)
+                .frame(minHeight: 24)
+        }
+    }
+
     private var ask: some View {
         let preview = agentPreviewTarget
+        let previewMachineName = model.machines.first { $0.machineID == preview.machineID }?.machineName ?? preview.machineID
+        let agentPreviewEmpty = agentPresence.known && agentPresence.ready.isEmpty
         return VStack(spacing: 14) {
-            if herAt != nil {
-                NewSessionPresence(who: who, progress: roleProgress, onWho: tapWho)
+            if bothEmpty {
+                BothEmptyNewSessionAsk(
+                    onSetupAgent: openAgentSetup,
+                    onEnableHer: openHerSetup
+                ) {
+                    machinePickerMenu(targetMachineID: machineID, isActive: true)
+                }
+            } else if herAt != nil {
+                NewSessionPresence(who: who, progress: roleProgress, presence: agentPresence, hasHer: true, onWho: tapWho)
                 ZStack(alignment: .top) {
-                    agentAsk(machineID: preview.machineID, projectID: preview.projectID, isActive: who == .agent)
-                        .modifier(RolePromptEffect(progress: roleProgress, isHer: false, reduceMotion: still))
-                        .allowsHitTesting(!isDraggingRole && who == .agent)
-                        .accessibilityHidden(who != .agent)
+                    Group {
+                        if agentPreviewEmpty {
+                            AgentEmptyNewSessionAsk(
+                                presence: agentPresence,
+                                machineName: previewMachineName,
+                                hasHer: true,
+                                isActive: who == .agent,
+                                onSetupAgent: openAgentSetup,
+                                onLoginAgent: openAgentLogin,
+                                onTryHer: { tapWho(.her) },
+                                onEnableHer: openHerSetup
+                            ) {
+                                machinePickerMenu(targetMachineID: preview.machineID, isActive: who == .agent)
+                            }
+                        } else {
+                            agentAsk(machineID: preview.machineID, projectID: preview.projectID, isActive: who == .agent)
+                        }
+                    }
+                    .modifier(RolePromptEffect(progress: roleProgress, isHer: false, reduceMotion: still))
+                    .allowsHitTesting(!isDraggingRole && who == .agent)
+                    .accessibilityHidden(who != .agent)
 
                     if let herTarget = (who == .her ? machine : nil) ?? herAt {
                         HerNewSessionAsk(machine: herTarget, envs: herEnvs, reachable: reachable, isActive: who == .her) { nextMachine in
@@ -630,7 +744,23 @@ struct SessionPage: View {
                     }
                 }
             } else {
-                agentAsk(machineID: machineID, projectID: projectID, isActive: true)
+                NewSessionPresence(who: .agent, progress: 0, presence: agentPresence, hasHer: false, onWho: tapWho)
+                if agentPreviewEmpty {
+                    AgentEmptyNewSessionAsk(
+                        presence: agentPresence,
+                        machineName: previewMachineName,
+                        hasHer: false,
+                        isActive: true,
+                        onSetupAgent: openAgentSetup,
+                        onLoginAgent: openAgentLogin,
+                        onTryHer: {},
+                        onEnableHer: openHerSetup
+                    ) {
+                        machinePickerMenu(targetMachineID: machineID, isActive: true)
+                    }
+                } else {
+                    agentAsk(machineID: machineID, projectID: projectID, isActive: true)
+                }
             }
         }
         .padding(.horizontal, 28)
@@ -673,35 +803,7 @@ struct SessionPage: View {
             .multilineTextAlignment(.center)
             .accessibilityElement(children: isActive ? .contain : .ignore)
             .accessibilityIdentifier(isActive ? "new-session-title" : "")
-            VStack(spacing: 8) {
-                Menu {
-                    Section("Environment") {
-                        ForEach(model.machines, id: \.machineID) { m in
-                            let note: String? = !m.online && !m.local ? String(localized: "Offline · messages wait until it’s back") : nil
-                            Button { pick(machine: m.machineID) } label: {
-                                if let note {
-                                    Label { Text(m.machineName); Text(note) } icon: { if m.machineID == targetMachineID { Image(systemName: "checkmark") } }
-                                } else {
-                                    Label { Text(m.machineName) } icon: { if m.machineID == targetMachineID { Image(systemName: "checkmark") } }
-                                }
-                            }
-                            .accessibilityIdentifier("machine-\(m.machineName)")
-                        }
-                    }
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: m_icon)
-                        Text(verbatim: targetMachine?.machineName ?? "").lineLimit(1)
-                        if !targetOnline { Circle().fill(.tertiary).frame(width: 6, height: 6) }
-                        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
-                    }
-                    .font(.subheadline).foregroundStyle(.secondary)
-                }
-                .tint(.secondary)
-                .accessibilityIdentifier(isActive ? "thread-machine" : "")
-                ConnectionLine(machine: targetMachine, linkUp: reachable, centered: true)
-                    .frame(minHeight: 24)
-            }
+            machinePickerMenu(targetMachineID: targetMachineID, isActive: isActive)
         }
     }
 
@@ -766,6 +868,7 @@ struct SessionPage: View {
 
     private func chooseWho(_ next: NewSessionWho) {
         guard isNew, next != who, next != .her || herAt != nil else { return }
+        userPickedWho = true
         NewSessionWho.remember(next, persistent: !model.isDemo)
         rise = true
         if next == .her, let herAt {
@@ -781,6 +884,22 @@ struct SessionPage: View {
         let list = projects(on: target.machineID).list
         pick(project: target.projectID, in: list)
         selection = (target.machineID == effectiveMachineID ? agentSelection(providers: providers, machineID: target.machineID) : nil) ?? Hermesh_Session_V1_ModelSelection()
+    }
+
+    /// If no machine has a ready coding agent and Her is available, auto-select Her without overwriting NewSessionWho.
+    private func autoSelectHerIfNeeded() {
+        guard isNew, starting == nil, askedMachine.isEmpty, askedProject.isEmpty, !userPickedWho, who == .agent,
+              let her = herAt else { return }
+        guard allReachableAgentsKnown(machines: model.machines, currentMachineID: effectiveMachineID, currentPresence: agentPresence),
+              !hasAnyReadyAgent(machines: model.machines, currentMachineID: effectiveMachineID, currentPresence: agentPresence) else { return }
+        savedAgentMachineID = machineID
+        savedAgentProjectID = projectID
+        machineID = her.machineID
+        projectID = scratchProject
+        selection = herSelection(providers: her.machineID == effectiveMachineID ? providers : [], machineID: her.machineID)
+        var t = Transaction()
+        t.disablesAnimations = true
+        withTransaction(t) { roleProgress = 1 }
     }
 
     // MARK: A session starting
@@ -1419,7 +1538,7 @@ struct SessionPage: View {
     }
 
     private var composerBox: some View {
-        let ready = !sending && starting == nil && uploading == 0 && (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attached.isEmpty)
+        let ready = !sending && starting == nil && !agentEmpty && uploading == 0 && (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attached.isEmpty)
         let open = boxOpen
         let shellDraft = isShellDraft
         let store = SessionAttachmentStore.shared
@@ -1459,7 +1578,7 @@ struct SessionPage: View {
             .accessibilityIdentifier("thread-send")
         }
         let boxShape = RoundedRectangle(cornerRadius: 24, style: .continuous)
-        let hasFocusGlow = isNew && starting == nil && herAt != nil
+        let hasFocusGlow = isNew && starting == nil && !agentEmpty
         let glowColor = who == .her ? Color(hex: "b3bcf2") : Color.accentColor
         return VStack(alignment: .leading, spacing: 6) {
             if !attached.isEmpty || uploading > 0 {
@@ -1501,8 +1620,16 @@ struct SessionPage: View {
                 .accessibilityIdentifier("thread-attached")
             }
             ZStack(alignment: .bottom) {
-                TextField(isNew && starting == nil ? (who == .her ? String(localized: "Message Her") : String(localized: "Describe what to build, debug or plan")) : running ? (liveSteer ? String(localized: "Say more to steer this turn") : String(localized: "Say more; it goes to the next turn")) : String(localized: "Keep going"),
+                let emptyPlaceholder: String = if let id = signedOutAgentID {
+                    String(localized: "Sign in to \(agentTitle(id)) to start a task…")
+                } else if agentEmpty {
+                    String(localized: "Connect a coding agent to start a task…")
+                } else {
+                    String(localized: "Describe what to build, debug or plan")
+                }
+                TextField(isNew && starting == nil ? (who == .her ? String(localized: "Message Her") : emptyPlaceholder) : running ? (liveSteer ? String(localized: "Say more to steer this turn") : String(localized: "Say more; it goes to the next turn")) : String(localized: "Keep going"),
                           text: draftBinding, axis: .vertical)
+                    .disabled(agentEmpty)
                     .font(shellDraft ? .body.monospaced() : .body)
                     .lineLimit(open ? 2 ... 6 : 1 ... 6)
                     .focused($focused)
@@ -1537,6 +1664,7 @@ struct SessionPage: View {
         }
         .padding(6)
         .glassEffect(.regular, in: boxShape)
+        .opacity(agentEmpty ? 0.72 : 1)
         .background {
             if hasFocusGlow {
                 ComposerFocusHalo(color: glowColor)
@@ -1707,31 +1835,63 @@ struct SessionPage: View {
         .disabled(model.isDemo)
     }
 
-    private var modelButton: some View {
-        let reasoning = reasoningOf(providers, selection)
-        let effortText = reasoning.map { r in levelTitle(r.value, r.choices.first { $0.id == r.value }?.label ?? r.value) }
-        return Button {
-            focused = false
-            pickingModel = true
-        } label: {
-            HStack(spacing: 6) {
-                if let inst = providerInstance(providers, selection.instanceID) {
-                    AgentLogo(id: inst.instanceID, size: 16)
-                } else if selection.instanceID == herAgent {
-                    AgentLogo(id: herAgent, size: 16)
+    @ViewBuilder private var modelButton: some View {
+        if let signedOutID = signedOutAgentID {
+            Button {
+                openAgentLogin(signedOutID)
+            } label: {
+                HStack(spacing: 5) {
+                    Text("\(agentTitle(signedOutID)) · Sign in").lineLimit(1)
+                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
                 }
-                Text(verbatim: modelTitle).lineLimit(1)
-                if let effortText {
-                    Text(verbatim: effortText).foregroundStyle(.secondary).lineLimit(1)
-                }
-                Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
+                .font(.subheadline)
+                .foregroundStyle(Color.orange)
+                .padding(.horizontal, 11).frame(height: 36)
+                .background(Color.orange.opacity(0.16), in: Capsule())
             }
-            .font(.subheadline)
-            .padding(.horizontal, 11).frame(height: 36)
-            .background(Palette.fill2, in: Capsule())
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("launch-model-signin-chip")
+        } else if agentEmpty {
+            Button {
+                openAgentSetup()
+            } label: {
+                HStack(spacing: 5) {
+                    Text("No Agent · Set up").lineLimit(1)
+                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                }
+                .font(.subheadline)
+                .foregroundStyle(Color("AccentColor"))
+                .padding(.horizontal, 11).frame(height: 36)
+                .background(Color("AccentColor").opacity(0.14), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("launch-model-setup-chip")
+        } else {
+            let reasoning = reasoningOf(providers, selection)
+            let effortText = reasoning.map { r in levelTitle(r.value, r.choices.first { $0.id == r.value }?.label ?? r.value) }
+            Button {
+                focused = false
+                pickingModel = true
+            } label: {
+                HStack(spacing: 6) {
+                    if let inst = providerInstance(providers, selection.instanceID) {
+                        AgentLogo(id: inst.instanceID, size: 16)
+                    } else if selection.instanceID == herAgent {
+                        AgentLogo(id: herAgent, size: 16)
+                    }
+                    Text(verbatim: modelTitle).lineLimit(1)
+                    if let effortText {
+                        Text(verbatim: effortText).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
+                }
+                .font(.subheadline)
+                .padding(.horizontal, 11).frame(height: 36)
+                .background(Palette.fill2, in: Capsule())
+            }
+            .tint(.primary)
+            .accessibilityIdentifier("thread-model")
         }
-        .tint(.primary)
-        .accessibilityIdentifier("thread-model")
     }
 
     @ViewBuilder private var placeRow: some View {
@@ -1816,6 +1976,7 @@ struct SessionPage: View {
     }
 
     private func pick(machine id: String) {
+        userPickedWho = true
         machineID = id
         pick(project: projectOnMachine(projects(on: id).list, machineID: id, current: projectID, lastUsed: SessionChoices.mine(id)?.projectID), in: projects(on: id).list)
     }
@@ -1841,8 +2002,8 @@ struct SessionPage: View {
         if isNew {
             initialized = false
             projection = nil
-            let known = { (id: String) in !id.isEmpty && model.machines.contains { $0.machineID == id } }
-            let mid = [askedMachine, SessionChoices.lastMachine ?? ""].first(where: known) ?? model.machines.first(where: \.local)?.machineID ?? model.machines.first?.machineID ?? ""
+            userPickedWho = false
+            let mid = pickAgentMachine(model.machines, askedMachineID: askedMachine, lastMachineID: SessionChoices.lastMachine)?.machineID ?? ""
             let list = projects(on: mid).list
             let pid = (askedProject.isEmpty || askedProject == herSection) ? projectOnMachine(list, machineID: mid, current: "", lastUsed: SessionChoices.mine(mid)?.projectID) : askedProject
             let wantsHer = askedProject == herSection || (askedMachine.isEmpty && askedProject.isEmpty && NewSessionWho.remembered(persistent: !model.isDemo) == .her)
@@ -1863,6 +2024,7 @@ struct SessionPage: View {
             withTransaction(t) { roleProgress = her != nil ? 1 : 0 }
             if let m = SessionChoices.mine(mid)?.mode, let saved = Hermesh_Identity_V1_RuntimeMode(rawValue: m) { mode = saved }
             SessionChoices.keepProjects(model.projects, machines: model.machines)
+            autoSelectHerIfNeeded()
             initialized = true
             return
         }
@@ -2048,7 +2210,10 @@ struct SessionPage: View {
             selection = herSelection(providers: res.providers, machineID: mid, prev: selection)
         } else if let next = agentSelection(providers: res.providers, machineID: mid, prev: selection) {
             selection = next
+        } else {
+            selection = Hermesh_Session_V1_ModelSelection()
         }
+        autoSelectHerIfNeeded()
     }
 
     private func continueFailedTurn(with next: Hermesh_Session_V1_ModelSelection? = nil) {
@@ -2279,7 +2444,9 @@ struct SessionPage: View {
         do {
             let res = try await api.startSession(st.request)
             // An agent's choices are kept for the next session; Her's stay hers (NewSessionWho).
-            if st.request.modelSelection.instanceID != herAgent {
+            if st.request.modelSelection.instanceID == herAgent {
+                NewSessionWho.remember(.her, persistent: !model.isDemo)
+            } else {
                 let pr = findProject(machine: st.request.machineID, project: st.request.projectID)
                 let canWt = pr?.repo == true || pr?.workspace == .worktree
                 SessionChoices.remember(

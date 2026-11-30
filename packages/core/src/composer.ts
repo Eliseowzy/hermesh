@@ -1,6 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { Workspace } from "@hermesh/proto/identity";
-import type { Client, Project } from "@hermesh/proto/local";
+import type { Client, Machine, Project } from "@hermesh/proto/local";
+import type { AgentStatus } from "@hermesh/proto/machine";
 import {
   ModelSelectionSchema,
   OptionDescriptorType,
@@ -12,6 +13,7 @@ import {
   type ProviderInstance,
   type SessionProjection,
 } from "@hermesh/proto/session";
+import { codingAgentIds } from "./agents";
 import { activeOptionDescriptors, findModelEntry, findProviderInstance } from "./threads";
 
 // The session composer: where a session runs (machine, project), with what
@@ -116,6 +118,132 @@ export function providerUnusable(inst: ProviderInstance, projectAgents: readonly
 /** The providers the model picker offers for the active role: only Her when talking to Her, else only coding agents. */
 export function providersForRole(providers: readonly ProviderInstance[], forHer: boolean): ProviderInstance[] {
   return providers.filter((p) => (p.instanceId === "her") === forHer);
+}
+
+/** Coding agent presence on a machine: ready providers (active first), signed-out ones, and whether the check has settled. */
+export interface AgentPresence {
+  ready: string[];
+  signedOut: string[];
+  known: boolean;
+}
+
+function canonicalSortAgents(ids: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const id of ids) {
+    if (!id || id === "her" || seen.has(id)) continue;
+    seen.add(id);
+    unique.push(id);
+  }
+  const rank = (id: string) => {
+    const idx = codingAgentIds.indexOf(id);
+    return idx === -1 ? Number.MAX_SAFE_INTEGER : idx;
+  };
+  return unique.sort((a, b) => rank(a) - rank(b));
+}
+
+function withActiveFirst(ids: string[], activeProviderId?: string): string[] {
+  if (!activeProviderId || activeProviderId === "her") return ids;
+  const idx = ids.indexOf(activeProviderId);
+  if (idx <= 0) return ids;
+  return [activeProviderId, ...ids.slice(0, idx), ...ids.slice(idx + 1)];
+}
+
+/** Ready coding agent IDs reported on a machine's status (Watch snapshot). */
+export function machineReadyAgents(machine?: Pick<Machine, "status">): string[] {
+  const agents = machine?.status?.agents ?? [];
+  return canonicalSortAgents(agents.filter((a) => a.name !== "her" && a.available && a.loggedIn).map((a) => a.name));
+}
+
+/** Whether a machine's coding agent check has settled enough to distinguish empty from still-checking. */
+export function machineAgentsKnown(machine?: Pick<Machine, "status">): boolean {
+  const agents = (machine?.status?.agents ?? []).filter((a) => a.name !== "her");
+  if (agents.length === 0) return false;
+  return agents.some((a) => a.available) || !agents.some((a) => a.checking);
+}
+
+/**
+ * Coding agent providers to display in the new-session Agent presence emblem:
+ * prefers live ListProviders for the target machine when loaded, else falls back
+ * to Machine.status.agents so switching roles or cold-opening does not flicker.
+ */
+export function agentPresenceOf(opts: {
+  providers: readonly ProviderInstance[];
+  providersKnown: boolean;
+  machineAgents?: readonly AgentStatus[];
+  activeProviderId?: string;
+}): AgentPresence {
+  if (opts.providersKnown) {
+    const coding = opts.providers.filter((p) => p.instanceId !== "her");
+    const ready = withActiveFirst(
+      canonicalSortAgents(coding.filter((p) => providerUnusable(p, []) === "").map((p) => p.instanceId)),
+      opts.activeProviderId,
+    );
+    const signedOut = canonicalSortAgents(coding.filter((p) => providerUnusable(p, []) === "signedOut").map((p) => p.instanceId));
+    return { ready, signedOut, known: true };
+  }
+  const coding = (opts.machineAgents ?? []).filter((a) => a.name !== "her");
+  if (coding.length === 0) {
+    return { ready: [], signedOut: [], known: false };
+  }
+  const ready = withActiveFirst(
+    canonicalSortAgents(coding.filter((a) => a.available && a.loggedIn).map((a) => a.name)),
+    opts.activeProviderId,
+  );
+  const signedOut = canonicalSortAgents(coding.filter((a) => a.available && !a.loggedIn).map((a) => a.name));
+  const known = ready.length > 0 || signedOut.length > 0 || !coding.some((a) => a.checking);
+  return { ready, signedOut, known };
+}
+
+/**
+ * Picks the initial machine for a generic new coding-agent session:
+ * respects an explicit askedMachine; else prefers lastMachine if it has ready agents
+ * (or hasn't reported yet), else an online/local machine with ready agents, else last/local/first.
+ */
+export function pickAgentMachine<M extends Pick<Machine, "machineId" | "local" | "online" | "status">>(
+  machines: readonly M[],
+  opts: { askedMachineId?: string; lastMachineId?: string },
+): M | undefined {
+  if (machines.length === 0) return undefined;
+  const byId = (id?: string) => (id ? machines.find((m) => m.machineId === id) : undefined);
+  const asked = byId(opts.askedMachineId);
+  if (asked) return asked;
+
+  const last = byId(opts.lastMachineId);
+  if (last && (machineReadyAgents(last).length > 0 || !machineAgentsKnown(last))) return last;
+
+  const local = machines.find((m) => m.local);
+  if (local && machineReadyAgents(local).length > 0) return local;
+
+  const onlineWithAgent = machines.find((m) => (m.local || m.online) && machineReadyAgents(m).length > 0);
+  if (onlineWithAgent) return onlineWithAgent;
+
+  const anyWithAgent = machines.find((m) => machineReadyAgents(m).length > 0);
+  if (anyWithAgent) return anyWithAgent;
+
+  return last ?? local ?? machines[0];
+}
+
+/** Whether any machine in the workspace has at least one ready coding agent. */
+export function hasAnyReadyAgent<M extends Pick<Machine, "machineId" | "local" | "online" | "status">>(
+  machines: readonly M[],
+  currentMachineId: string,
+  currentPresence: AgentPresence,
+): boolean {
+  if (currentPresence.ready.length > 0) return true;
+  return machines.some((m) => m.machineId !== currentMachineId && machineReadyAgents(m).length > 0);
+}
+
+/** Whether agent availability across reachable machines is known enough to auto-fallback to Her or show empty state. */
+export function allReachableAgentsKnown<M extends Pick<Machine, "machineId" | "local" | "online" | "status">>(
+  machines: readonly M[],
+  currentMachineId: string,
+  currentPresence: AgentPresence,
+): boolean {
+  if (!currentPresence.known) return false;
+  return machines
+    .filter((m) => m.machineId !== currentMachineId && (m.local || m.online))
+    .every((m) => machineAgentsKnown(m));
 }
 
 /** What the search finds, by provider: a model matches by its name, short name or its provider's name. */

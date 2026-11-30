@@ -88,6 +88,145 @@ public func providersForRole(_ providers: [Hermesh_Session_V1_ProviderInstance],
     providers.filter { ($0.instanceID == herAgent) == forHer }
 }
 
+/// Canonical order for coding agents when rendering presence tiles (matches packages/core/src/agents.ts).
+private let presenceCanonicalOrder = [
+    "claude", "codex", "gemini", "antigravity", "cursor", "copilot", "opencode",
+    "qwen", "goose", "auggie", "kimi", "kiro", "qoder", "deepseek", "codebuddy", "grok",
+]
+
+private func canonicalSortAgents(_ ids: [String]) -> [String] {
+    var seen = Set<String>()
+    var unique: [String] = []
+    for id in ids where !id.isEmpty && id != herAgent && seen.insert(id).inserted {
+        unique.append(id)
+    }
+    func rank(_ id: String) -> Int {
+        presenceCanonicalOrder.firstIndex(of: id) ?? Int.max
+    }
+    return unique.sorted { a, b in
+        let ra = rank(a), rb = rank(b)
+        if ra != rb { return ra < rb }
+        return false
+    }
+}
+
+private func withActiveFirst(_ ids: [String], activeProviderID: String?) -> [String] {
+    guard let active = activeProviderID, !active.isEmpty, active != herAgent,
+          let idx = ids.firstIndex(of: active), idx > 0 else { return ids }
+    var out = ids
+    out.remove(at: idx)
+    out.insert(active, at: 0)
+    return out
+}
+
+/// Coding agent presence on a machine: ready providers (active selection first), signed-out ones, and whether status has settled.
+public struct AgentPresence: Equatable, Sendable {
+    public let ready: [String]
+    public let signedOut: [String]
+    public let known: Bool
+
+    public init(ready: [String], signedOut: [String], known: Bool) {
+        self.ready = ready
+        self.signedOut = signedOut
+        self.known = known
+    }
+}
+
+/// Ready coding agent IDs reported on a machine's status snapshot.
+public func machineReadyAgents(_ machine: Hermesh_Local_V1_Machine?) -> [String] {
+    guard let machine, machine.hasStatus else { return [] }
+    return canonicalSortAgents(machine.status.agents.filter { $0.name != herAgent && $0.available && $0.loggedIn }.map(\.name))
+}
+
+/// Whether a machine's coding agent check has settled enough to distinguish empty from still-checking.
+public func machineAgentsKnown(_ machine: Hermesh_Local_V1_Machine?) -> Bool {
+    guard let machine, machine.hasStatus else { return false }
+    let coding = machine.status.agents.filter { $0.name != herAgent }
+    guard !coding.isEmpty else { return false }
+    return coding.contains(where: \.available) || !coding.contains(where: \.checking)
+}
+
+/// Coding agent providers to display in the new-session Agent presence emblem:
+/// prefers live ListProviders for the target machine when loaded, else falls back
+/// to Machine.status.agents so switching roles or cold-opening does not flicker.
+public func agentPresenceOf(
+    providers: [Hermesh_Session_V1_ProviderInstance],
+    providersKnown: Bool,
+    machineAgents: [Hermesh_Machine_V1_AgentStatus] = [],
+    activeProviderID: String? = nil
+) -> AgentPresence {
+    if providersKnown {
+        let coding = providers.filter { $0.instanceID != herAgent }
+        let ready = withActiveFirst(
+            canonicalSortAgents(coding.filter { providerUnusable($0, projectAgents: []) == nil }.map(\.instanceID)),
+            activeProviderID: activeProviderID
+        )
+        let signedOut = canonicalSortAgents(coding.filter { providerUnusable($0, projectAgents: []) == .signedOut }.map(\.instanceID))
+        return AgentPresence(ready: ready, signedOut: signedOut, known: true)
+    }
+    let coding = machineAgents.filter { $0.name != herAgent }
+    guard !coding.isEmpty else { return AgentPresence(ready: [], signedOut: [], known: false) }
+    let ready = withActiveFirst(
+        canonicalSortAgents(coding.filter { $0.available && $0.loggedIn }.map(\.name)),
+        activeProviderID: activeProviderID
+    )
+    let signedOut = canonicalSortAgents(coding.filter { $0.available && !$0.loggedIn }.map(\.name))
+    let known = !ready.isEmpty || !signedOut.isEmpty || !coding.contains(where: \.checking)
+    return AgentPresence(ready: ready, signedOut: signedOut, known: known)
+}
+
+/// Picks the initial machine for a generic new coding-agent session:
+/// respects an explicit askedMachineID; else prefers lastMachineID when it has ready agents
+/// (or hasn't reported yet), else an online/local machine with ready agents, else last/local/first.
+public func pickAgentMachine(
+    _ machines: [Hermesh_Local_V1_Machine],
+    askedMachineID: String = "",
+    lastMachineID: String? = nil
+) -> Hermesh_Local_V1_Machine? {
+    guard !machines.isEmpty else { return nil }
+    func byID(_ id: String?) -> Hermesh_Local_V1_Machine? {
+        guard let id, !id.isEmpty else { return nil }
+        return machines.first { $0.machineID == id }
+    }
+    if let asked = byID(askedMachineID) { return asked }
+
+    let last = byID(lastMachineID)
+    if let last, !machineReadyAgents(last).isEmpty || !machineAgentsKnown(last) { return last }
+
+    let local = machines.first(where: \.local)
+    if let local, !machineReadyAgents(local).isEmpty { return local }
+
+    if let onlineWithAgent = machines.first(where: { ($0.local || $0.online) && !machineReadyAgents($0).isEmpty }) {
+        return onlineWithAgent
+    }
+    if let anyWithAgent = machines.first(where: { !machineReadyAgents($0).isEmpty }) {
+        return anyWithAgent
+    }
+    return last ?? local ?? machines.first
+}
+
+/// Whether any machine in the workspace has at least one ready coding agent.
+public func hasAnyReadyAgent(
+    machines: [Hermesh_Local_V1_Machine],
+    currentMachineID: String,
+    currentPresence: AgentPresence
+) -> Bool {
+    if !currentPresence.ready.isEmpty { return true }
+    return machines.contains { $0.machineID != currentMachineID && !machineReadyAgents($0).isEmpty }
+}
+
+/// Whether agent availability across reachable machines is known enough to auto-fallback to Her or show empty state.
+public func allReachableAgentsKnown(
+    machines: [Hermesh_Local_V1_Machine],
+    currentMachineID: String,
+    currentPresence: AgentPresence
+) -> Bool {
+    guard currentPresence.known else { return false }
+    return machines
+        .filter { $0.machineID != currentMachineID && ($0.local || $0.online) }
+        .allSatisfy { machineAgentsKnown($0) }
+}
+
 /// The provider a new session starts with when nothing was used on the machine before: the coding agents most
 /// people use first, then any ready one.
 public func preferredProvider(_ providers: [Hermesh_Session_V1_ProviderInstance]) -> Hermesh_Session_V1_ProviderInstance? {

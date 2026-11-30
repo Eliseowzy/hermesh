@@ -30,9 +30,12 @@ import {
   SCRATCH_PROJECT,
   activeBackgroundTasksOf,
   activeTodoSteps,
+  agentPresenceOf,
+  allReachableAgentsKnown,
   applySessionEvent,
   backgroundTasksOf,
   clampRuntimeMode,
+  codingAgentTitle,
   crossProviderSwitchFrom,
   cycleReasoningSelection,
   dateOf,
@@ -40,12 +43,14 @@ import {
   displayTitle,
   findProviderInstance,
   groupSteps,
+  hasAnyReadyAgent,
   isArchivable,
   isSessionRunningOrWaiting,
   language,
   mergeSessionProjectionPage,
   parseTransientRetry,
   pendingRequestOf,
+  pickAgentMachine,
   projectOnMachine,
   projectWorktree,
   providersForRole,
@@ -96,7 +101,7 @@ import {
   setDraftText,
   subscribeDrafts,
 } from "./session/draftMemory";
-import { ComposerPlace, LaunchAsk, ModelButtons, ThreadComposer, type Branches, type Place } from "./session/Composer";
+import { ComposerPlace, LaunchAsk, MachinePicker, ModelButtons, ThreadComposer, type Branches, type Place } from "./session/Composer";
 import { Inspector } from "./session/Inspector";
 import { SessionRequest } from "./session/Request";
 import { forgetHer, keepProjects, keepProviders, lastProjects, lastProviders, remembered, rememberedHer, rememberedWorktree, remember, rememberHer, rememberWorktree } from "./session/choices";
@@ -106,7 +111,7 @@ import { FilesHomeContext, type FilesHome } from "./session/files/files";
 import { preloadCodeView } from "./session/files/FileView";
 import { SidePanel } from "./session/files/SidePanel";
 import { panelOf, setOpen as setPanelOpen, usePanelOpen } from "./session/files/panel";
-import { Aurora, HerAsk, herMachine, nextWhoForKey, Presence, rememberedWho, rememberWho, type Who } from "./session/Presence";
+import { AgentEmptyAsk, Aurora, BothEmptyAsk, HerAsk, herMachine, nextWhoForKey, Presence, rememberedWho, rememberWho, type Who } from "./session/Presence";
 import "./session/composer.css";
 
 /**
@@ -198,6 +203,7 @@ export function SessionPage() {
   /** The session's events are followed: its subscription has been open a moment (the effect that follows it). */
   const [following, setFollowing] = useState(false);
   const [providers, setProviders] = useState<ProviderInstance[]>([]);
+  const [providersMachineId, setProvidersMachineId] = useState<string>("");
   /** The providers shown are those last read on the machine, which is offline (choices.ts). */
   const [providersStale, setProvidersStale] = useState(false);
   const [maxCeiling, setMaxCeiling] = useState<RuntimeMode>(RuntimeMode.FULL_ACCESS);
@@ -277,11 +283,13 @@ export function SessionPage() {
   const askedMachine = sel.kind === "newSession" ? sel.machineId : undefined;
   const askedProject = sel.kind === "newSession" ? sel.projectId : undefined;
   const machinesKnown = st.machines.length > 0;
+  // Tracks whether the owner manually chose role/environment on this new-session visit so auto-Her fallback does not fight them.
+  const userPickedWhoRef = useRef(false);
   useEffect(() => {
     if (sel.kind !== "newSession" || !machinesKnown) return;
+    userPickedWhoRef.current = false;
     const last = remembered();
-    const known = (id?: string) => !!id && st.machines.some((m) => m.machineId === id);
-    const mid = [askedMachine, last.machineId].find(known) ?? st.machines.find((m) => m.local)?.machineId ?? st.machines[0]!.machineId;
+    const mid = pickAgentMachine(st.machines, { askedMachineId: askedMachine, lastMachineId: last.machineId })?.machineId ?? st.machines[0]!.machineId;
     const pid = askedProject ?? projectOnMachine(projectsOn(mid).list, mid, "", last.byMachine[mid]?.projectId);
     const her = !askedMachine && !askedProject && rememberedWho() === "her" ? herMachine(st.machines) : undefined;
     setMachineId(her?.machineId ?? mid);
@@ -303,6 +311,7 @@ export function SessionPage() {
     setPlace({ worktree: projectWorktree(pr, rememberedWorktree(mid, pid)), base: "", on: "", fromRemote: false });
   };
   const pickMachine = (mid: string) => {
+    userPickedWhoRef.current = true;
     setMachineId(mid);
     pickProject(mid, projectOnMachine(projectsOn(mid).list, mid, projectId, remembered().byMachine[mid]?.projectId));
   };
@@ -310,11 +319,12 @@ export function SessionPage() {
   // Who a new session goes to (docs/her-conversations.md §3.1): Her while her model is chosen, else an agent. Her is
   // there to choose while she is on somewhere.
   const herAt = herMachine(st.machines);
-  const who: Who = !activeSessionId && modelSel.instanceId === HER ? "her" : "agent";
+  const who: Who = !activeSessionId && modelSel.instanceId === HER && !!herAt ? "her" : "agent";
   // The headline rises once the owner switched, not as the page opens.
   const [rise, setRise] = useState(false);
   const chooseWho = (next: Who) => {
     if (activeSessionId || next === who || (next === "her" && !herAt)) return;
+    userPickedWhoRef.current = true;
     rememberWho(next);
     setRise(true);
     if (next === "her") {
@@ -324,8 +334,7 @@ export function SessionPage() {
       return;
     }
     const last = remembered();
-    const known = (id?: string) => !!id && st.machines.some((m) => m.machineId === id);
-    const mid = [last.machineId].find(known) ?? st.machines.find((m) => m.local)?.machineId ?? st.machines[0]!.machineId;
+    const mid = pickAgentMachine(st.machines, { lastMachineId: last.machineId })?.machineId ?? st.machines[0]!.machineId;
     setMachineId(mid);
     pickProject(mid, projectOnMachine(projectsOn(mid).list, mid, "", last.byMachine[mid]?.projectId));
     setModelSel((mid === effectiveMachineId && agentSelection(providers, mid)) || create(ModelSelectionSchema, { instanceId: "", model: "", options: {} }));
@@ -424,13 +433,14 @@ export function SessionPage() {
     const applyProviders = (res: ReturnType<typeof lastProviders>, stale: boolean) => {
       if (cancelled || !res) return;
       setProvidersStale(stale);
+      setProvidersMachineId(effectiveMachineId);
       setProviders(res.providers);
       if (res.maxRuntimeMode !== RuntimeMode.UNSPECIFIED) {
         setMaxCeiling(res.maxRuntimeMode);
       }
       if (activeSessionId) return; // an existing session keeps its own (from GetSession)
       // To Her: the model chosen on this page, else the last Her model chosen on this machine, else Her's default.
-      setModelSel((prev) => (prev.instanceId === HER ? herSelection(res.providers, effectiveMachineId, prev) : agentSelection(res.providers, effectiveMachineId, prev) ?? prev));
+      setModelSel((prev) => (prev.instanceId === HER ? herSelection(res.providers, effectiveMachineId, prev) : agentSelection(res.providers, effectiveMachineId, prev) ?? create(ModelSelectionSchema, { instanceId: "", model: "", options: {} })));
     };
     const fetchNow = () => {
       sessionApi
@@ -847,7 +857,9 @@ export function SessionPage() {
     try {
       const res = await sessionApi.startSession(start.req);
       // An agent's choices are kept for the next session; Her's stay hers (rememberWho).
-      if (start.req.modelSelection?.instanceId !== HER) {
+      if (start.req.modelSelection?.instanceId === HER) {
+        rememberWho("her");
+      } else {
         const mid = start.req.machineId ?? "";
         const pid = start.req.projectId ?? "";
         const pr = findProject(mid, pid);
@@ -993,7 +1005,65 @@ export function SessionPage() {
   };
   const choice = { machineId: effectiveMachineId, projectId: effectiveProjectId, worktree: place.worktree, sel: modelSel, mode: clampedMode, plan: false };
   const forHer = !activeSessionId && !!herAt && who === "her";
-  const modelButtons = (
+  // Which machine the Agent presence reflects: the chosen one on Agent, else the agent machine we'd switch back to while on Her.
+  const agentPreviewMachine = useMemo(
+    () => (who === "agent" ? targetMachine : pickAgentMachine(st.machines, { lastMachineId: remembered().machineId })),
+    [who, targetMachine, st.machines],
+  );
+  const agentPresence = useMemo(
+    () =>
+      agentPresenceOf({
+        providers,
+        providersKnown: Boolean(agentPreviewMachine?.machineId && providersMachineId === agentPreviewMachine.machineId),
+        machineAgents: agentPreviewMachine?.status?.agents,
+        activeProviderId: who === "agent" ? modelSel.instanceId : undefined,
+      }),
+    [providers, providersMachineId, agentPreviewMachine, who, modelSel.instanceId],
+  );
+  // If no machine has a ready coding agent and Her is available, auto-select Her without overwriting new-session-who.
+  useEffect(() => {
+    if (activeSessionId || starting || !machinesKnown || !herAt || who !== "agent") return;
+    if (askedMachine || askedProject || userPickedWhoRef.current) return;
+    if (!allReachableAgentsKnown(st.machines, effectiveMachineId, agentPresence)) return;
+    if (hasAnyReadyAgent(st.machines, effectiveMachineId, agentPresence)) return;
+    setMachineId(herAt.machineId);
+    pickProject(herAt.machineId, SCRATCH_PROJECT);
+    setModelSel(herSelection(herAt.machineId === effectiveMachineId ? providers : [], herAt.machineId));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeSessionId, starting, machinesKnown, herAt?.machineId, who, askedMachine, askedProject, effectiveMachineId, agentPresence, st.machines, providers]);
+
+  const bothEmpty = !activeSessionId && !herAt && agentPresence.known && agentPresence.ready.length === 0 && agentPresence.signedOut.length === 0;
+  const agentEmpty = !activeSessionId && who === "agent" && agentPresence.known && agentPresence.ready.length === 0;
+  const signedOutAgentId = agentEmpty ? agentPresence.signedOut[0] : undefined;
+  const newSessionMood = bothEmpty ? "empty" : who === "her" && herAt ? "her" : agentEmpty ? (signedOutAgentId ? "signedOut" : "empty") : "agent";
+
+  const openAgentSetup = () => window.hermesh?.openSettings(effectiveMachineId ? `env/${effectiveMachineId}/providers` : "env");
+  const openAgentLogin = (agentId: string) => window.hermesh?.openSettings(effectiveMachineId ? `env/${effectiveMachineId}/providers/${agentId}` : "env");
+  const openHerSetup = () => st.set({ selection: { kind: "her" } });
+
+  const modelButtons = agentEmpty ? (
+    signedOutAgentId ? (
+      <button
+        type="button"
+        className="mb th-pickbtn pr-warn-chip"
+        data-testid="launch-model-signin-chip"
+        onClick={() => openAgentLogin(signedOutAgentId)}
+      >
+        <span className="lbl">{t("launch.signInProviderChip", { agent: codingAgentTitle(signedOutAgentId) })}</span>
+        <Icon name="chevR" />
+      </button>
+    ) : (
+      <button
+        type="button"
+        className="mb th-pickbtn pr-setup-chip"
+        data-testid="launch-model-setup-chip"
+        onClick={openAgentSetup}
+      >
+        <span className="lbl">{t("launch.configureProviderChip")}</span>
+        <Icon name="chevR" />
+      </button>
+    )
+  ) : (
     <ModelButtons
       providers={providersForRole(providers, forHer)}
       sel={modelSel}
@@ -1010,10 +1080,28 @@ export function SessionPage() {
     onMode: (rm: RuntimeMode) => applyConfigUpdate({ rm }),
     model: modelButtons,
   };
-  const placeRow = !activeSessionId && who === "agent" && (project?.repo || project?.workspace === Workspace.WORKTREE) && <ComposerPlace place={place} branches={branches} onPlace={handlePlace} />;
-  const presence = herAt && !activeSessionId ? <Presence who={who} onWho={chooseWho} /> : undefined;
-  const ask = who === "her" && herAt ? (
+  const placeRow = !activeSessionId && who === "agent" && !agentEmpty && (project?.repo || project?.workspace === Workspace.WORKTREE) && <ComposerPlace place={place} branches={branches} onPlace={handlePlace} />;
+  const presence = !activeSessionId && !bothEmpty ? (
+    <Presence who={who} onWho={chooseWho} presence={agentPresence} hasHer={Boolean(herAt)} />
+  ) : undefined;
+  const machinePickerNode = <MachinePicker machines={st.machines} machineId={effectiveMachineId} rise={rise} onMachine={pickMachine} />;
+  const ask = bothEmpty ? (
+    <BothEmptyAsk machinePicker={machinePickerNode} onSetupAgent={openAgentSetup} onEnableHer={openHerSetup} />
+  ) : who === "her" && herAt ? (
     <HerAsk top={presence} machine={st.machines.find((m) => m.machineId === effectiveMachineId) ?? herAt} rise={rise} />
+  ) : agentEmpty ? (
+    <AgentEmptyAsk
+      top={presence}
+      presence={agentPresence}
+      machineName={targetMachine?.machineName ?? effectiveMachineId}
+      machinePicker={machinePickerNode}
+      hasHer={Boolean(herAt)}
+      rise={rise}
+      onSetupAgent={openAgentSetup}
+      onLoginAgent={openAgentLogin}
+      onTryHer={() => chooseWho("her")}
+      onEnableHer={openHerSetup}
+    />
   ) : (
     <LaunchAsk
       top={presence}
@@ -1783,35 +1871,45 @@ export function SessionPage() {
   );
 
   if (!activeSessionId && !starting) {
+    const newPlaceholder = who === "her"
+      ? t("chat.placeholder", { ns: "her", name: "Her" })
+      : signedOutAgentId
+        ? t("launch.signedOutPlaceholder", { agent: codingAgentTitle(signedOutAgentId) })
+        : agentEmpty
+          ? t("launch.emptyAgentPlaceholder")
+          : t("launch.promptPlaceholder");
     return (
       <>
         <div className="ctool drag">{header}</div>
-        <div className={`dwrap th ${herAt ? "th-new" : ""}`} data-who={who} data-testid="thread-page">
-          {herAt && <Aurora />}
+        <div className="dwrap th th-new" data-who={who} data-mood={newSessionMood} data-testid="thread-page">
+          <Aurora />
           <div className="dmain" data-testid="thread-launch-card">
             {ask}
-            <div className="cmp-zone">
-              <div className="cmp-col">
-                {slashRow}
-                {placeRow}
-                <ThreadComposer
-                  {...composerProps}
-                  value={prompt}
-                  onChange={(v) => {
-                    setDraftText(draftKey, v);
-                    setSlashOpenKey(v.startsWith("/") && !v.includes(" ") ? draftKey : null);
-                  }}
-                  onSend={() => submitMessage()}
-                  running={false}
-                  sending={busySend}
-                  placeholder={who === "her" ? t("chat.placeholder", { ns: "her", name: "Her" }) : t("launch.promptPlaceholder")}
-                  attachments={attachments}
-                  onAttach={handleAttachFiles}
-                  onRemove={(sha) => removeDraftAttachment(draftKey, sha)}
-                  offline={!machineOnline}
-                />
+            {!bothEmpty && (
+              <div className="cmp-zone">
+                <div className="cmp-col">
+                  {slashRow}
+                  {placeRow}
+                  <ThreadComposer
+                    {...composerProps}
+                    value={prompt}
+                    onChange={(v) => {
+                      setDraftText(draftKey, v);
+                      setSlashOpenKey(v.startsWith("/") && !v.includes(" ") ? draftKey : null);
+                    }}
+                    onSend={() => submitMessage()}
+                    running={false}
+                    sending={busySend}
+                    blocked={agentEmpty}
+                    placeholder={newPlaceholder}
+                    attachments={attachments}
+                    onAttach={handleAttachFiles}
+                    onRemove={(sha) => removeDraftAttachment(draftKey, sha)}
+                    offline={!machineOnline}
+                  />
+                </div>
               </div>
-            </div>
+            )}
           </div>
         </div>
       </>

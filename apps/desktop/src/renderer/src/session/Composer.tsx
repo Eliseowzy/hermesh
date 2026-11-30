@@ -185,7 +185,7 @@ export function ThreadComposer({ value, onChange, onSend, onSteer, onQueue, onSt
   );
   return (
     <div
-      className={`cmp th-cmp ${dropping ? "dropping" : ""} ${shellShortcut ? "shell-mode" : ""}`}
+      className={`cmp th-cmp ${dropping ? "dropping" : ""} ${shellShortcut ? "shell-mode" : ""} ${blocked ? "locked" : ""}`}
       data-testid="thread-composer"
       onMouseDown={(e) => e.target instanceof HTMLElement && e.target.matches(".cmp,.cmp-row,.cmp-att,.th-bar") && (e.preventDefault(), area.current?.focus())}
       // A screenshot, a picture or files copied in Finder are attached, as from ＋; words paste as words, and words
@@ -427,6 +427,56 @@ type Pickers = {
 /** A new session's question: the pickers, and under them what happens once it is sent (`after`, kept out of the layout). */
 type LaunchAskProps = Pickers & { after?: ReactNode; /** Who it goes to, above the question (Presence.tsx). */ top?: ReactNode; /** The question rises into place: the owner just switched to the agent. */ rise?: boolean };
 
+/** Environment picker menu shown under the new-session headline (shared by LaunchAsk and empty-state prompts). */
+export function MachinePicker({
+  machines,
+  machineId,
+  rise,
+  onMachine,
+}: {
+  machines: Machine[];
+  machineId: string;
+  rise?: boolean;
+  onMachine: (id: string) => void;
+}) {
+  const { t } = useTranslation("thread");
+  const machine = machines.find((m) => m.machineId === machineId);
+  const machineName = machine?.machineName ?? machineId;
+  if (machines.length === 0) return null;
+  return (
+    <MenuButton
+      className={`th-on ${rise ? "pr-rise" : ""}`}
+      below
+      title={t("launch.environment")}
+      label={
+        <>
+          <Icon name={machineIcon(machine)} />
+          <span className="lbl" data-testid="launch-machine-chip">{machineName}</span>
+          {machine && !machine.online && !machine.local && <i className="th-off" />}
+          <Icon name="chevR" />
+        </>
+      }
+    >
+      {(close) => (
+        <>
+          <div className="mgh">{t("launch.environment")}</div>
+          {machines.map((m) => (
+            <Item
+              key={m.machineId}
+              checked={m.machineId === machineId}
+              icon={<Icon name={machineIcon(m)} />}
+              label={m.machineName}
+              desc={m.online || m.local ? undefined : t("launch.offlineQueues")}
+              testId={`machine-item-${m.machineName}`}
+              onClick={() => (close(), onMachine(m.machineId))}
+            />
+          ))}
+        </>
+      )}
+    </MenuButton>
+  );
+}
+
 /**
  * A new session's question, in the middle of its page: "What should we build in <project>?", and under it the
  * environment it runs on. Both are menus (opening below), set as last time (choices.ts).
@@ -472,36 +522,7 @@ export function LaunchAsk({ machines, projects, projectsStale, choice, onMachine
       <h1 key="agent" className={rise ? "pr-rise" : undefined}>
         <Trans t={t} i18nKey="launch.ask" components={{ project }} />
       </h1>
-      <MenuButton
-        className={`th-on ${rise ? "pr-rise" : ""}`}
-        below
-        title={t("launch.environment")}
-        label={
-          <>
-            <Icon name={machineIcon(machine)} />
-            <span className="lbl" data-testid="launch-machine-chip">{machineName}</span>
-            {machine && !machine.online && !machine.local && <i className="th-off" />}
-            <Icon name="chevR" />
-          </>
-        }
-      >
-        {(close) => (
-          <>
-            <div className="mgh">{t("launch.environment")}</div>
-            {machines.map((m) => (
-              <Item
-                key={m.machineId}
-                checked={m.machineId === choice.machineId}
-                icon={<Icon name={machineIcon(m)} />}
-                label={m.machineName}
-                desc={m.online || m.local ? undefined : t("launch.offlineQueues")}
-                testId={`machine-item-${m.machineName}`}
-                onClick={() => (close(), onMachine(m.machineId))}
-              />
-            ))}
-          </>
-        )}
-      </MenuButton>
+      <MachinePicker machines={machines} machineId={choice.machineId} rise={rise} onMachine={onMachine} />
       {after && <div className="th-ask-after">{after}</div>}
     </div>
   );

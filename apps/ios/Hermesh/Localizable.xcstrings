@@ -22336,6 +22336,186 @@
           }
         }
       }
+    },
+    "Sign in to %@ to start" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "登录 %@ 后即可开始"
+          }
+        }
+      }
+    },
+    "No coding agent connected" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "还没有接入 Agent"
+          }
+        }
+      }
+    },
+    "%@ is installed on %@. Sign in or add an API key to start sessions." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$@ 上已检测到 %1$@，完成登录或配置 API Key 就能发起任务"
+          }
+        }
+      }
+    },
+    "Connect Claude Code, Codex, Cursor, or another provider on %@ to start coding sessions." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 %@ 上接入 Claude Code、Codex、Cursor 等任意 Agent 提供方，即可开始任务"
+          }
+        }
+      }
+    },
+    "Sign in to %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "去登录 %@"
+          }
+        }
+      }
+    },
+    "Manage Agents" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "管理其他 Agent"
+          }
+        }
+      }
+    },
+    "Connect Coding Agent" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接入 Agent"
+          }
+        }
+      }
+    },
+    "Chat with Her" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "先和 Her 聊聊"
+          }
+        }
+      }
+    },
+    "Connect an assistant to start" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "先接入一个助手，开始新会话"
+          }
+        }
+      }
+    },
+    "Connect a coding agent to build here, or turn on Her as your personal assistant." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接入任意 Agent 提供方在当前环境写代码，或开启个人助理 Her"
+          }
+        }
+      }
+    },
+    "Set up" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "去配置"
+          }
+        }
+      }
+    },
+    "Run coding and debugging tasks on this machine or a remote host" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在当前环境或远程环境直接执行开发与调试任务"
+          }
+        }
+      }
+    },
+    "& 15+ more" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "等 15+ 个"
+          }
+        }
+      }
+    },
+    "Your personal assistant across devices—chats, remembers, and dispatches agents" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的跨设备个人助理，能聊天、记事，也能调派 Agent"
+          }
+        }
+      }
+    },
+    "Sign in to %@ to start a task…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "登录 %@ 后即可发起任务…"
+          }
+        }
+      }
+    },
+    "Connect a coding agent to start a task…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接入 Agent 后即可发起任务…"
+          }
+        }
+      }
+    },
+    "%@ · Sign in" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · 未登录"
+          }
+        }
+      }
+    },
+    "No Agent · Set up" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未接入 Agent · 去配置"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

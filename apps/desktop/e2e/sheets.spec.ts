@@ -263,11 +263,13 @@ test("in settings: two machines ask at once, one at a time; a notification's cli
   // The other one's notification, clicked: it opens in settings, not in the main window.
   const shown = (await heading.textContent())!.includes(names[0]) ? 0 : 1;
   const other = names[1 - shown];
-  type Hook = { hermeshTest: { notifications(): { title: string; click(): void }[] } };
+  // The title says what is asked; the subtitle, who asks and the code.
+  type Hook = { hermeshTest: { notifications(): { title: string; subtitle: string; click(): void }[] } };
+  const notice = `请求作为环境加入 — ${other} · `;
   await expect
-    .poll(() => app.evaluate(() => (globalThis as unknown as Hook).hermeshTest.notifications().map((n) => n.title)), { timeout: 30_000 })
-    .toContain(`「${other}」想作为环境加入`);
-  await app.evaluate((_, t) => (globalThis as unknown as Hook).hermeshTest.notifications().find((n) => n.title === t)?.click(), `「${other}」想作为环境加入`);
+    .poll(() => app.evaluate(() => (globalThis as unknown as Hook).hermeshTest.notifications().map((n) => `${n.title} — ${n.subtitle}`)), { timeout: 30_000 })
+    .toContainEqual(expect.stringContaining(notice));
+  await app.evaluate((_, t) => (globalThis as unknown as Hook).hermeshTest.notifications().find((n) => `${n.title} — ${n.subtitle}`.startsWith(t))?.click(), notice);
   await expect(sheet.getByRole("heading", { name: `「${other}」想作为环境加入` })).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 

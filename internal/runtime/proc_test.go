@@ -247,7 +247,8 @@ echo "waiting for the keychain, api_key=abcd1234efgh5678" >&2; echo ready; wait`
 func TestDiagnoseConcurrentSessionsShareProcScan(t *testing.T) {
 	var procs []*Proc
 	for _, sleepArg := range []string{"71", "72", "73"} {
-		p := startSh(t, `/bin/sleep `+sleepArg+` & echo ready; wait`)
+		// As in TestDiagnose: time for the forked shell to become sleep before "ready".
+		p := startSh(t, `/bin/sleep `+sleepArg+` & sleep 0.3; echo ready; wait`)
 		defer p.Stop(time.Second)
 		ready := make(chan struct{})
 		go p.Lines(func(b []byte) {

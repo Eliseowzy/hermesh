@@ -33,6 +33,7 @@ clap.workspace = true
 futures.workspace = true
 her-acp.workspace = true
 her-browser.workspace = true
+her-browser-repl.workspace = true
 her-docs.workspace = true
 her-core.workspace = true
 her-llm.workspace = true
@@ -53,6 +54,7 @@ tracing-subscriber.workspace = true
 windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_Registry"] }
 
 [dev-dependencies]
+async-trait.workspace = true
 agent-client-protocol-schema.workspace = true
 her-eval.workspace = true
 her-mock.workspace = true

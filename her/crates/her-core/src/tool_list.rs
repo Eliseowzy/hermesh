@@ -83,6 +83,11 @@ pub fn builtin(config: &Config) -> Vec<ToolEntry> {
         crate::browser::one_browser_with_scripts(),
         "browser.script_enabled = true",
     );
+    off(
+        "browser",
+        crate::browser::repl_tools(false),
+        "browser.repl_enabled = true",
+    );
     let desktop = if cfg!(any(target_os = "macos", target_os = "linux")) {
         "desktop.enabled = true"
     } else {

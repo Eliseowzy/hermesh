@@ -410,6 +410,6 @@ async fn models_title_picks_smallest_model_with_thinking_off_and_no_tools() {
     let last_req = env.mock.stats().chat_controls().last().cloned().unwrap();
     assert_eq!(
         sent(&last_req),
-        json!({"model": "deepseek-v4.1-flash-1017", "max_tokens": 96, "enable_thinking": false})
+        json!({"model": "deepseek-v4.1-flash-1017", "max_tokens": 160, "enable_thinking": false})
     );
 }

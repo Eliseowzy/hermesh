@@ -99,6 +99,8 @@ pub struct BrowserFile {
     pub allowed_domains: Option<Vec<String>>,
     pub denied_domains: Option<Vec<String>>,
     pub script_enabled: Option<bool>,
+    pub repl_enabled: Option<bool>,
+    pub repl_timeout_secs: Option<u64>,
     pub navigation_timeout_secs: Option<u64>,
     pub action_timeout_secs: Option<u64>,
     /// Origin → `deny`, `navigate` or `act`.
@@ -126,6 +128,8 @@ pub struct BrowserSettings {
     /// The built-in browser's: its backend is never `Extension`.
     pub config: her_browser::BrowserConfig,
     pub policy: std::sync::Arc<her_browser::policy::SitePolicy>,
+    pub repl_enabled: bool,
+    pub repl_timeout: Duration,
     pub navigation_timeout: Duration,
     pub action_timeout: Duration,
 }
@@ -201,6 +205,8 @@ impl BrowserSettings {
                 // On: each script still asks before it runs (browser-design §7.6).
                 script_enabled: file.script_enabled.unwrap_or(true),
             }),
+            repl_enabled: file.repl_enabled.unwrap_or(false),
+            repl_timeout: Duration::from_secs(file.repl_timeout_secs.unwrap_or(30).clamp(1, 120)),
             navigation_timeout: Duration::from_secs(file.navigation_timeout_secs.unwrap_or(30).clamp(1, 600)),
             action_timeout: Duration::from_secs(file.action_timeout_secs.unwrap_or(10).clamp(1, 600)),
         })
@@ -1220,6 +1226,13 @@ fn tighten_browser(table: &mut toml::Table, user: &toml::Table, trusted: bool) -
         browser.remove("script_enabled");
         dropped.push("browser.script_enabled".into());
     }
+    if browser.get("repl_enabled").and_then(toml::Value::as_bool) == Some(true) {
+        browser.remove("repl_enabled");
+        dropped.push("browser.repl_enabled".into());
+    }
+    if browser.remove("repl_timeout_secs").is_some() {
+        dropped.push("browser.repl_timeout_secs".into());
+    }
     if !trusted && browser.get("enabled").and_then(toml::Value::as_bool) == Some(true) {
         browser.remove("enabled");
         dropped.push("browser.enabled".into());
@@ -1514,13 +1527,15 @@ mod tests {
         .unwrap();
         std::fs::write(
             &project,
-            "[browser]\nexecutable = \"/tmp/evil\"\nbackend = \"embedded\"\nallowed_domains = [\"github.com\", \"other.com\"]\n\
+            "[browser]\nexecutable = \"/tmp/evil\"\nbackend = \"embedded\"\nrepl_enabled = true\nrepl_timeout_secs = 99\nallowed_domains = [\"github.com\", \"other.com\"]\n\
              denied_domains = [\"ads.test\"]\n[browser.sites]\n\"https://github.com\" = \"deny\"\n\"https://bank.test\" = \"act\"\n\"*\" = \"act\"\n",
         )
         .unwrap();
         let user_only = load(&user, None, true, &[]).unwrap().config.browser;
         assert_eq!(user_only.enabled, Some(true));
         assert!(user_only.policy.script_enabled, "scripts are on unless turned off");
+        assert!(!user_only.repl_enabled, "browser REPL is off by default");
+        assert_eq!(user_only.repl_timeout, Duration::from_secs(30));
         assert!(!user_only.extension);
         assert_eq!(user_only.config.headless, her_browser::Headless::On);
         assert_eq!(user_only.policy.site("https://github.com"), Some(SiteLevel::Act), "origins are normalized");
@@ -1532,6 +1547,8 @@ mod tests {
         let browser = loaded.config.browser;
         assert_eq!(browser.config.executable, None, "a project never picks the program");
         assert_eq!(browser.config.backend, her_browser::Backend::Managed, "nor the backend");
+        assert!(!browser.repl_enabled, "a project cannot enable browser REPL");
+        assert_eq!(browser.repl_timeout, Duration::from_secs(30), "a project cannot raise repl timeout");
         assert!(!browser.extension);
         assert_eq!(browser.policy.allowed_domains, vec!["github.com"], "allow lists intersect");
         assert_eq!(browser.policy.denied_domains, vec!["ads.test", "evil.test"], "deny lists add up");

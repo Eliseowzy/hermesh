@@ -7,12 +7,12 @@ import { useSyncExternalStore } from "react";
 // firstRunDone: this computer finished it once (or was set up before it existed), so it never
 // shows again; erasing everything forgets that.
 
-export type Step = "welcome" | "team" | "her" | "far" | "done";
+export type Step = "welcome" | "team" | "her" | "perms" | "far" | "done";
 export type Progress = { step: Step } | null;
 
 const key = "firstRun";
 const doneKey = "firstRunDone";
-const steps: readonly Step[] = ["welcome", "team", "her", "far", "done"];
+export const steps: readonly Step[] = ["welcome", "team", "her", "perms", "far", "done"];
 const listeners = new Set<() => void>();
 let cached: { raw: string | null; done: string | null; value: Progress } | undefined;
 

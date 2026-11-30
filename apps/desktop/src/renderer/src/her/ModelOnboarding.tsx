@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import type { BotSummary } from "@hermesh/her-protocol";
+import type { BotSummary, PermissionMode } from "@hermesh/her-protocol";
 import { Icon } from "../icons";
 import { useMachineTitle } from "../computer";
 import { errorText } from "../store";
+import { InlineCapabilitiesCard } from "./Capabilities";
 import { useHer } from "./context";
 import { BusyBubble } from "./Busy";
 import { modelTitle } from "./format";
@@ -103,8 +104,8 @@ export function useOnboarding(machineId: string, s: { confirmed: boolean; report
   return flow;
 }
 
-/** The onboarding as a row of the conversation; once done, one quiet line and Her's first words. */
-export function Onboarding({ flow, bot }: { flow: Flow; bot: BotSummary }) {
+/** The onboarding as a row of the conversation; once done, one quiet line, Her's first words, and the action-permissions card. */
+export function Onboarding({ flow, bot, mode = "manual" }: { flow: Flow; bot: BotSummary; mode?: PermissionMode }) {
   const { t, i18n } = useTranslation("her");
   const her = useHer();
   const id = her.machine.machineId;
@@ -130,6 +131,7 @@ export function Onboarding({ flow, bot }: { flow: Flow; bot: BotSummary }) {
           <span>{t("onboard.connected", { name: connectedName(flow, name) })}</span>
         </div>
         <Hers fresh={shown.current !== Infinity} text={t("onboard.done", { model: modelTitle(flow.done!.model, models) })} />
+        <InlineCapabilitiesCard bot={bot} mode={mode} />
       </div>
     );
   }

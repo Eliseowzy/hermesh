@@ -25,13 +25,19 @@ export type Panel =
   | { kind: "skill"; dir: string }
   | { kind: "search" }
   | { kind: "browser" }
+  | { kind: "computer" }
   | { kind: "model" }
   | { kind: "provider"; id: string }
   | { kind: "environment" }
   | { kind: "storage" };
 
-/** A sheet over the page: another environment, or full access for Her (signed). */
-export type HerSheet = null | { kind: "add" } | { kind: "access"; bot: BotSummary };
+/** A sheet over the page: another environment, full access for Her, or browser / computer setup. */
+export type HerSheet =
+  | null
+  | { kind: "add" }
+  | { kind: "access"; bot: BotSummary; onApproved?: () => void }
+  | { kind: "chrome" }
+  | { kind: "computer" };
 
 export type Her = {
   /** The environment shown: a machine Her is on for. */

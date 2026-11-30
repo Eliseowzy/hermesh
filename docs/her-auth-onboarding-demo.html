@@ -1,0 +1,1647 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="ink">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Her 初始化与全链路授权引导 · 交互原型</title>
+<style>
+:root{
+  --font:"Google Sans Flex","Google Sans",-apple-system,BlinkMacSystemFont,"PingFang SC",system-ui,sans-serif;
+  --mono:"Google Sans Code",ui-monospace,"SF Mono",Menlo,monospace;
+  --ease:cubic-bezier(.2,.8,.2,1);
+}
+html{
+  --page:#040405;--page-fg:#ececf1;--page-fg2:#9a9ca8;--page-bd:rgba(255,255,255,.08);
+  --win:#09090b;--side:#0e0e11;--grp:#131316;--grp-bd:rgba(255,255,255,.09);
+  --l1:rgba(255,255,255,.92);--l2:rgba(255,255,255,.56);--l3:rgba(255,255,255,.34);--l4:rgba(255,255,255,.14);
+  --sep:rgba(255,255,255,.08);--fill:rgba(255,255,255,.05);--fill2:rgba(255,255,255,.085);--fill3:rgba(255,255,255,.14);
+  --side-sel:rgba(255,255,255,.1);
+  --accent:#3d5bff;--accent-t:#9db0ff;--accent-bg:rgba(91,121,255,.16);
+  --green:#3fcf86;--green-bg:rgba(63,207,134,.14);
+  --orange:#f0a64a;--orange-bg:rgba(240,166,74,.15);
+  --red:#ff6670;--red-bg:rgba(255,102,112,.15);
+  --btn:rgba(255,255,255,.13);--btn-sh:0 0 0 .5px rgba(255,255,255,.07);
+  --menu:#17171a;--menu-bd:rgba(255,255,255,.13);--scrim:rgba(0,0,0,.52);
+  --shadow-win:0 0 0 .5px rgba(255,255,255,.14),0 24px 70px rgba(0,0,0,.65),0 8px 22px rgba(0,0,0,.35);
+  --aurora-0:#0891b2;--aurora-1:#2f6bf0;--aurora-2:#6d3cf0;--glow:.2;
+  --cta:#fff;--cta-fg:#0a0a0b;--amb:#ffffff;
+  --t-blue:#2a2d36;--t-slate:#2a2a2f;--t-sage:#262b28;--t-sand:#2d2a26;--t-plum:#2b2830;--t-rose:#2f2828;
+}
+/* 主窗口支持切换深色/浅色，首次运行固定墨黑（符合 cold-start-prd §4） */
+html[data-main-theme="light"] .win.mainw{
+  --win:#ffffff;--side:#f4f5f8;--grp:#f3f4f8;--grp-bd:rgba(0,0,0,.08);
+  --l1:rgba(20,22,28,.92);--l2:rgba(20,22,28,.56);--l3:rgba(20,22,28,.36);--l4:rgba(20,22,28,.14);
+  --sep:rgba(0,0,0,.075);--fill:rgba(0,0,0,.04);--fill2:rgba(0,0,0,.07);--fill3:rgba(0,0,0,.12);
+  --side-sel:rgba(0,0,0,.075);
+  --accent:#3d5bff;--accent-t:#3451eb;--accent-bg:rgba(61,91,255,.11);
+  --green:#189952;--green-bg:rgba(24,153,82,.12);
+  --orange:#d47a08;--orange-bg:rgba(212,122,8,.12);
+  --red:#dc3642;--red-bg:rgba(220,54,66,.12);
+  --btn:rgba(0,0,0,.065);--btn-sh:0 0 0 .5px rgba(0,0,0,.08);
+  --menu:#ffffff;--menu-bd:rgba(0,0,0,.11);--scrim:rgba(12,15,24,.32);
+  --cta:#3d5bff;--cta-fg:#ffffff;
+  --shadow-win:0 0 0 .5px rgba(0,0,0,.16),0 24px 70px rgba(10,20,50,.28),0 8px 22px rgba(10,20,50,.12);
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--page);color:var(--page-fg);font:13px/1.45 var(--font);-webkit-font-smoothing:antialiased;padding-bottom:90px}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+button:disabled{cursor:default;opacity:.45}
+svg{display:block}
+p,h1,h2,h3,h4,ul,ol{margin:0;padding:0}
+a{color:var(--accent-t);text-decoration:none}
+
+/* 页面顶栏与场景导航 */
+.top{max-width:1120px;margin:0 auto;padding:22px 24px 0;display:flex;gap:20px;align-items:flex-end;flex-wrap:wrap}
+.top h1{font-size:19px;font-weight:650;display:flex;align-items:center;gap:8px}
+.top h1 .tag-pill{font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--accent-bg);color:var(--accent-t)}
+.top p{color:var(--page-fg2);font-size:13px;margin-top:4px;max-width:740px;line-height:1.55}
+.ctl{margin-left:auto;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.seg{display:inline-flex;background:var(--fill2);border-radius:999px;padding:2px;gap:1px}
+.seg button{height:25px;padding:0 12px;border-radius:999px;font-size:12px;color:var(--page-fg2)}
+.seg button.on{background:var(--btn);color:var(--page-fg);box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.steps{max-width:1120px;margin:16px auto 0;padding:0 24px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.steps button{height:28px;padding:0 11px 0 6px;border-radius:999px;font-size:12px;color:var(--page-fg2);display:inline-flex;gap:6px;align-items:center;background:var(--fill);transition:background .15s,color .15s}
+.steps button:hover{background:var(--fill2);color:var(--page-fg)}
+.steps button i{width:18px;height:18px;border-radius:50%;background:var(--fill3);font-style:normal;font-size:10.5px;display:flex;align-items:center;justify-content:center}
+.steps button.on{background:var(--accent-bg);color:var(--page-fg);box-shadow:0 0 0 .5px rgba(157,176,255,.35)}
+.steps button.on i{background:#fff;color:#0a0a0b;font-weight:650}
+.steps button.is-new i{background:rgba(63,207,134,.22);color:var(--green)}
+.steps button.is-new.on i{background:var(--green);color:#06130c}
+.steps .gap{width:1px;height:18px;background:var(--page-bd);margin:0 4px}
+.cap{max-width:1120px;margin:11px auto 0;padding:0 24px;font-size:12.5px;color:var(--page-fg2);min-height:22px;display:flex;align-items:center;gap:8px}
+.cap b{color:var(--page-fg);font-weight:600}
+.stage{display:flex;justify-content:center;padding:12px 24px 16px;min-height:700px;align-items:flex-start}
+
+/* 窗口容器 */
+.win{border-radius:13px;overflow:hidden;box-shadow:var(--shadow-win);background:var(--win);position:relative;color:var(--l1);transition:width .7s var(--ease),height .7s var(--ease),background .25s}
+.win.ob{width:720px;height:660px}
+.win.mainw{width:1040px;height:680px}
+.inner{position:absolute;inset:0;transition:opacity .16s ease,transform .16s ease}
+.inner.ob{display:flex;flex-direction:column}
+.inner.mainw{display:flex}
+.inner.leaving{opacity:0;transform:scale(.986)}
+.entering .in{animation:rise .65s var(--ease) backwards;animation-delay:calc(var(--i,0) * 75ms + var(--d,0ms))}
+@keyframes rise{from{opacity:0;transform:translateY(12px);filter:blur(5px)}}
+
+/* 背景极光与顶部进度条 */
+.aurora{position:absolute;inset:0;pointer-events:none;overflow:hidden;animation:drift 12s ease-in-out infinite alternate}
+.win.mainw .aurora{display:none}
+.aurora i{position:absolute;left:50%;top:50%;width:460px;height:460px;margin:-230px;border-radius:50%;filter:blur(80px);opacity:0;transition:transform 1.5s var(--ease),opacity 1.2s ease,background 1.2s ease}
+.aurora i:nth-child(1){background:var(--aurora-0)}
+.aurora i:nth-child(2){background:var(--aurora-2)}
+[data-step=welcome] .aurora i:nth-child(1){opacity:var(--glow);transform:translate(-70px,-110px) scale(.8)}
+[data-step=welcome] .aurora i:nth-child(2){opacity:var(--glow);transform:translate(80px,-60px) scale(.8)}
+[data-step=team] .aurora i:nth-child(1){opacity:calc(var(--glow) * .7);transform:translate(-300px,-300px)}
+[data-step=team] .aurora i:nth-child(2){opacity:calc(var(--glow) * .5);transform:translate(320px,260px)}
+[data-step=her] .aurora i:nth-child(1){opacity:calc(var(--glow) * .5);transform:translate(-40px,-230px) scale(.6);background:#b3bcf2}
+[data-step=her] .aurora i:nth-child(2){opacity:calc(var(--glow) * .5);transform:translate(50px,-200px) scale(.6);background:#ffa3be}
+[data-step=awake] .aurora i:nth-child(1){opacity:var(--glow);transform:translate(-90px,-190px) scale(.95);background:#b3bcf2}
+[data-step=awake] .aurora i:nth-child(2){opacity:calc(var(--glow) * .9);transform:translate(100px,-170px) scale(.95);background:#ffa3be}
+[data-step=perms] .aurora i:nth-child(1){opacity:calc(var(--glow) * .85);transform:translate(-180px,-210px) scale(.9);background:#3d5bff}
+[data-step=perms] .aurora i:nth-child(2){opacity:calc(var(--glow) * .75);transform:translate(190px,180px) scale(.85);background:#0891b2}
+[data-step=far] .aurora i:nth-child(1){opacity:calc(var(--glow) * .6);transform:translate(-260px,-60px)}
+[data-step=far] .aurora i:nth-child(2){opacity:calc(var(--glow) * .6);transform:translate(260px,-60px)}
+[data-step=done] .aurora i:nth-child(1){opacity:var(--glow);transform:translate(-150px,-120px) scale(1.15)}
+[data-step=done] .aurora i:nth-child(2){opacity:var(--glow);transform:translate(150px,-100px) scale(1.15);background:#ffa3be}
+@keyframes drift{from{transform:translate(-12px,-6px)}to{transform:translate(12px,10px)}}
+
+.prog{position:absolute;left:0;right:0;top:0;height:2px;z-index:3;opacity:0;transition:opacity .4s}
+.win.ob .prog{opacity:1}
+.prog i{display:block;height:100%;width:var(--p,0%);background:linear-gradient(90deg,var(--aurora-0),var(--aurora-1),var(--aurora-2));border-radius:0 2px 2px 0;transition:width .8s var(--ease)}
+#fx{position:absolute;left:0;top:0;pointer-events:none;z-index:4}
+
+/* 通用组件 */
+.lights{height:44px;display:flex;gap:8px;align-items:center;padding:0 16px;flex:none}
+.win.ob .lights i{width:12px;height:12px;border-radius:50%;background:var(--fill3)}
+.win.mainw .lights i{width:12px;height:12px;border-radius:50%;background:#ff5f57}
+.win.mainw .lights i:nth-child(2){background:#febc2e}
+.win.mainw .lights i:nth-child(3){background:#28c840}
+
+.grp{background:var(--grp);border-radius:10px;border:.5px solid var(--grp-bd)}
+.row{display:flex;align-items:center;gap:10px;min-height:42px;padding:9px 12px;position:relative;text-align:left}
+.row+.row::before{content:"";position:absolute;top:0;left:12px;right:12px;border-top:.5px solid var(--sep)}
+.row.ic+.row::before{left:46px}
+.row .t{flex:1;min-width:0}
+.row .t .n{font-size:13px;font-weight:550;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.row .t .d{font-size:11.5px;color:var(--l2);margin-top:2px;line-height:1.48}
+.row .v{color:var(--l2);font-size:12px;white-space:nowrap;flex:none;display:inline-flex;align-items:center;gap:5px}
+.row .v.ok{color:var(--green)}
+.row .v.warn{color:var(--orange)}
+.row .v svg{width:13px;height:13px}
+.row.go{width:100%}
+.row.go:hover{background:var(--fill)}
+.tile{width:26px;height:26px;border-radius:7px;display:flex;align-items:center;justify-content:center;color:#fff;flex:none;font-size:12px;font-weight:600}
+.tile svg{width:15px;height:15px}
+.chev{width:13px;height:13px;color:var(--l3);flex:none}
+
+.btn{height:26px;padding:0 11px;border-radius:7px;background:var(--btn);box-shadow:var(--btn-sh);display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;flex:none;font-size:12.5px;font-weight:500;transition:background .15s,transform .15s}
+.btn:hover:not(:disabled){background:var(--fill3)}
+.btn.primary{background:var(--cta);color:var(--cta-fg);box-shadow:none;font-weight:600}
+.btn.primary:hover:not(:disabled){filter:brightness(1.06)}
+.btn.accent{background:var(--accent);color:#fff;box-shadow:none;font-weight:600}
+.btn.danger{color:var(--red)}
+.btn.danger-solid{background:var(--red);color:#fff;box-shadow:none;font-weight:600}
+.btn.lg{height:38px;padding:0 28px;border-radius:19px;font-size:14px;font-weight:600}
+.btn.lg:hover{transform:translateY(-1px);box-shadow:0 8px 28px rgba(61,91,255,.4)}
+.btn.md{height:30px;padding:0 16px;border-radius:15px;font-size:13px}
+.link{color:var(--l2);font-size:12.5px;transition:color .15s}
+.link:hover{color:var(--l1)}
+.link.acc{color:var(--accent-t)}
+.push{margin-left:auto}
+.mono{font-family:var(--mono);font-size:11.5px}
+
+.badge{display:inline-flex;align-items:center;gap:4px;height:18px;padding:0 7px;border-radius:999px;font-size:10.5px;font-weight:600;background:var(--fill2);color:var(--l2);white-space:nowrap}
+.badge.ok{background:var(--green-bg);color:var(--green)}
+.badge.acc{background:var(--accent-bg);color:var(--accent-t)}
+.badge.warn{background:var(--orange-bg);color:var(--orange)}
+.badge svg{width:11px;height:11px}
+
+.sw{width:32px;height:19px;border-radius:999px;background:var(--fill3);position:relative;flex:none;transition:background .2s}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:15px;height:15px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3);transition:transform .2s}
+.sw.on{background:var(--accent)}
+.sw.on::after{transform:translateX(13px)}
+
+/* 首次运行通用布局 */
+.ob-body{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;padding:0 52px;position:relative}
+.ob-body.mid{justify-content:center;padding-bottom:14px}
+.ob-foot{flex:none;display:flex;gap:10px;align-items:center;padding:12px 24px 18px;position:relative;min-height:62px}
+.center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;width:100%}
+.big-h{font-size:30px;font-weight:650;letter-spacing:.01em;line-height:1.3}
+.ob-h{font-size:23px;font-weight:650;text-align:center;line-height:1.35;letter-spacing:.01em}
+.ob-p{font-size:13px;color:var(--l2);text-align:center;line-height:1.65;margin-top:6px;max-width:560px}
+.lede{color:var(--l2);font-size:15px;line-height:1.8;margin-top:14px}
+.promise{display:flex;gap:6px;align-items:center;font-size:11.5px;color:var(--l3);line-height:1.45;flex:1;text-align:left}
+.promise svg{width:13px;height:13px;flex:none}
+
+/* 标志与猫动画 */
+.mark{width:92px;height:92px;overflow:visible}
+.entering .mark .beam{stroke-dasharray:100;stroke-dashoffset:100;animation:draw 1s cubic-bezier(.6,0,.2,1) forwards;animation-delay:calc(var(--i) * .2s + .2s)}
+.entering .mark.late .beam{animation-delay:calc(var(--i) * .2s + .9s)}
+@keyframes draw{to{stroke-dashoffset:0}}
+.mark.sm{width:52px;height:52px}
+.ty span{opacity:0}
+.entering .ty span{animation:ty .28s ease forwards;animation-delay:calc(var(--i) * 48ms + var(--d,0ms))}
+.inner:not(.entering) .ty span{opacity:1}
+@keyframes ty{from{opacity:0;filter:blur(4px)}to{opacity:1;filter:none}}
+
+.cat{display:block;overflow:visible}
+.cat .cat-body{transform-box:fill-box;transform-origin:50% 100%;animation:cat-breathe 3.4s ease-in-out infinite}
+.cat .eye{transform-box:fill-box;transform-origin:center;animation:cat-blink 4.8s infinite}
+.cat.busy .cat-body{animation:cat-bob .8s ease-in-out infinite}
+.cat.busy .cat-eyes{animation:cat-look 2.4s ease-in-out infinite}
+@keyframes cat-breathe{0%,100%{transform:none}50%{transform:scale(1.02,.975)}}
+@keyframes cat-blink{0%,45%,49%,100%{transform:none}47%{transform:scaleY(.1)}}
+@keyframes cat-bob{0%,100%{transform:none}50%{transform:scale(1.03,.96)}}
+@keyframes cat-look{0%,100%{transform:translate(-2.5px,-2.5px)}50%{transform:translate(2.5px,-2.5px)}}
+.entering .cat.wake .eye{animation:cat-open .7s var(--ease) .2s both,cat-blink 4.8s 1.4s infinite}
+.entering .cat.wake .cat-body{animation:cat-hop .8s cubic-bezier(.3,1.5,.5,1) .25s both,cat-breathe 3.4s 1.2s ease-in-out infinite}
+@keyframes cat-open{from{transform:scaleY(.1)}to{transform:none}}
+@keyframes cat-hop{0%{transform:none}35%{transform:translateY(-10px) scale(.97,1.05)}70%{transform:scale(1.04,.95)}100%{transform:none}}
+
+.her-face{position:relative;width:108px;height:108px;flex:none}
+.her-face .cat{width:108px;height:108px;position:relative}
+.her-face.sm{width:54px;height:54px}
+.her-face.sm .cat{width:54px;height:54px}
+.ring{position:absolute;inset:0;border-radius:50%;border:1.5px solid #cbd3fb;opacity:0}
+.entering .ring{animation:ring 1.6s var(--ease) both;animation-delay:calc(var(--i) * .35s + .3s)}
+@keyframes ring{from{opacity:.7;transform:scale(.7)}to{opacity:0;transform:scale(2.4)}}
+.said{margin-top:20px;font-size:20px;line-height:1.7;font-weight:500;text-align:center;min-height:68px}
+.using{margin-top:12px;font-size:12px;color:var(--l3)}
+
+/* Step 2 & Step 3 既有组件 */
+.sweep{display:flex;gap:12px;justify-content:center;margin-top:26px}
+.sweep .tile{width:32px;height:32px;border-radius:9px;font-size:14px;opacity:.2;animation:sweep 1.8s ease-in-out calc(var(--i) * .16s) infinite}
+@keyframes sweep{0%,40%,100%{opacity:.2;transform:none}15%{opacity:1;transform:translateY(-3px)}}
+.team{width:100%;margin-top:20px}
+.team .row{min-height:48px}
+.team .tile{width:30px;height:30px;border-radius:8px;font-size:14px}
+.entering .okc{animation:pop .5s cubic-bezier(.3,1.6,.5,1) both;animation-delay:calc(var(--i) * 80ms + 400ms)}
+@keyframes pop{from{opacity:0;transform:scale(.3)}to{opacity:1;transform:none}}
+
+.show{position:relative;width:632px;height:224px;flex:none;border-radius:16px;background:color-mix(in srgb,var(--grp) 72%,transparent);border:.5px solid var(--grp-bd);overflow:hidden}
+.show .tag{position:absolute;right:12px;top:10px;font-size:10.5px;color:var(--l3)}
+.show svg.wires{position:absolute;inset:0}
+.show .wires path{fill:none;stroke:var(--l4);stroke-width:1.2}
+.s-top{position:absolute;left:0;right:0;top:13px;display:flex;justify-content:center;align-items:center;gap:10px}
+.s-top .cat{width:34px;height:34px;flex:none}
+.s-say{padding:6px 14px;border-radius:17px;background:color-mix(in srgb,var(--aurora-1) 16%,var(--win));border:.5px solid color-mix(in srgb,var(--aurora-1) 45%,transparent);font-size:12.5px;white-space:nowrap}
+.s-say.pop{animation:saypop .42s var(--ease)}
+@keyframes saypop{from{opacity:0;transform:translateY(5px) scale(.98)}}
+.s-row{position:absolute;left:0;right:0;top:62px;display:flex;justify-content:center;gap:8px;opacity:0;transition:opacity .3s;pointer-events:none}
+.show[data-ask="1"] .s-ask,.show[data-ask="2"] .s-ask,.show[data-out="1"] .s-out{opacity:1}
+.s-ask .btn{height:25px;border-radius:13px;padding:0 13px}
+.s-out span{height:23px;padding:0 10px;border-radius:12px;background:var(--fill2);border:.5px solid var(--grp-bd);font-size:11px;display:inline-flex;align-items:center;font-family:var(--mono)}
+.tcards{position:absolute;left:14px;right:14px;top:104px;display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.tcard{position:relative;border-radius:12px;background:var(--grp);border:.5px solid var(--grp-bd);padding:9px 11px 10px;text-align:left;overflow:hidden;transition:opacity .4s,border-color .4s}
+.tcard .th{display:flex;gap:8px;align-items:center}
+.tcard .tile{width:25px;height:25px;border-radius:7px;font-size:12px}
+.tcard b{display:block;font-size:12px;font-weight:600}.tcard small{display:block;font-size:10.5px;color:var(--l3)}
+.tcard .task{font-size:12px;margin-top:8px}
+.tcard .st{font-size:11px;display:flex;align-items:center;gap:5px;height:16px;margin-top:2px;color:var(--l3)}
+.tcard .st svg{width:12px;height:12px}
+.tcard.idle{opacity:.5}
+.tcard.run{border-color:color-mix(in srgb,var(--aurora-1) 70%,transparent)}
+.tcard.run .st{color:var(--accent-t)}
+.tcard.run .st i{width:10px;height:10px;border-radius:50%;border:1.5px solid currentColor;border-top-color:transparent;animation:spin .7s linear infinite}
+.tcard.ok .st{color:var(--green)}
+.tcard.fail{border-color:color-mix(in srgb,var(--red) 70%,transparent)}
+.tcard.fail .st{color:var(--red)}
+@keyframes spin{to{transform:rotate(360deg)}}
+.acts2{display:flex;justify-content:center;gap:22px;margin:9px 0 2px}
+.acts2 button{font-size:12px;color:var(--l3);padding:3px 0;border-bottom:1.5px solid transparent}
+.acts2 button.on{color:var(--l1);border-color:var(--aurora-1)}
+.pick{display:flex;flex-direction:column;align-items:center;gap:9px;margin-top:14px}
+.pick>b{font-size:13.5px;font-weight:600}
+.pick>span{font-size:11.5px;color:var(--l3)}
+.ways{display:flex;gap:10px}
+.way{height:34px;padding:0 16px 0 13px;border-radius:17px;background:var(--btn);box-shadow:var(--btn-sh);display:inline-flex;gap:8px;align-items:center;font-size:13px;transition:transform .2s var(--ease),background .2s}
+.way:hover{transform:translateY(-1px);background:var(--fill3)}
+.way svg{width:16px;height:16px;color:var(--l2)}
+
+/* ★ 新增核心步骤：Step 4 赋予 Her 行动权限 (obPerms) ★ */
+.perm-wrap{width:100%;max-width:600px;display:flex;flex-direction:column;gap:14px;margin-top:16px}
+.sec-lbl{font-size:11.5px;font-weight:600;color:var(--l3);display:flex;align-items:center;justify-content:space-between;padding:0 2px;margin-bottom:-8px}
+.sec-lbl em{font-style:normal;color:var(--l3);font-weight:400;font-size:11px}
+.mode-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%}
+.mcard{position:relative;display:flex;flex-direction:column;gap:6px;padding:13px 14px;border-radius:12px;background:var(--grp);border:1px solid var(--grp-bd);text-align:left;transition:border-color .2s,background .2s,box-shadow .2s}
+.mcard:hover{background:color-mix(in srgb,var(--fill2) 55%,var(--grp))}
+.mcard.on{border-color:var(--accent);background:linear-gradient(160deg,rgba(61,91,255,.15),var(--grp) 72%);box-shadow:0 0 0 1px rgba(61,91,255,.35),0 10px 26px rgba(0,0,0,.28)}
+.mcard-top{display:flex;align-items:center;gap:8px}
+.mcard-ico{width:24px;height:24px;border-radius:7px;background:var(--fill2);color:var(--l2);display:grid;place-items:center;flex:none}
+.mcard.on .mcard-ico{background:var(--accent);color:#fff}
+.mcard-ico svg{width:14px;height:14px}
+.mcard-top b{font-size:13.5px;font-weight:650}
+.mcard-radio{margin-left:auto;width:16px;height:16px;border-radius:50%;border:1.5px solid var(--l3);display:grid;place-items:center;flex:none}
+.mcard.on .mcard-radio{border-color:var(--accent);background:var(--accent);color:#fff}
+.mcard-radio svg{width:10px;height:10px}
+.mcard p{font-size:11.5px;color:var(--l2);line-height:1.5}
+.cap-sub-pills{display:inline-flex;gap:5px;align-items:center;margin-left:2px}
+.mini-pill{display:inline-flex;align-items:center;gap:3.5px;height:17px;padding:0 6px;border-radius:5px;font-size:10.5px;background:var(--fill2);color:var(--l2)}
+.mini-pill.ok{background:var(--green-bg);color:var(--green)}
+.mini-pill svg{width:10px;height:10px}
+
+/* Step 5 网络连接图 */
+.mesh{position:relative;width:632px;height:276px;flex:none;margin-top:12px}
+.mesh svg.wires{position:absolute;inset:0;overflow:visible}
+.mesh .wires path{fill:none;stroke:var(--l4);stroke-width:1.2;opacity:.75;transition:stroke .35s,stroke-width .35s}
+.mesh .wires path.lit{stroke:var(--aurora-1);stroke-width:1.8;opacity:1;filter:drop-shadow(0 0 5px var(--aurora-1))}
+.mnode{position:absolute;transform:translate(-50%,0);display:flex;flex-direction:column;align-items:center;text-align:center;font-size:12px;font-weight:600;white-space:nowrap}
+.mnode small{font-size:10.5px;font-weight:400;color:var(--l3);margin-top:1px}
+.mnode .dot{width:40px;height:40px;border-radius:12px;background:var(--grp);border:.5px solid var(--grp-bd);display:flex;align-items:center;justify-content:center;color:var(--l2);margin-bottom:6px}
+.mnode .dot.round{border-radius:50%}
+.mnode .dot svg{width:20px;height:20px}
+.mnode .cat{width:48px;height:48px;margin:-6px 0 2px}
+.mteam{position:absolute;left:8px;right:8px;top:160px;height:102px;border:1px dashed var(--l4);border-radius:16px}
+.mteam>span{position:absolute;left:14px;bottom:8px;font-size:10.5px;color:var(--l3)}
+.mteam>em{position:absolute;right:14px;bottom:8px;font-size:10.5px;color:var(--l3);font-style:normal;display:flex;gap:5px;align-items:center}
+.mteam>em svg{width:11px;height:11px}
+.mchip{position:absolute;top:176px;transform:translate(-50%,0);width:172px;height:45px;border-radius:12px;background:var(--grp);border:.5px solid var(--grp-bd);display:flex;align-items:center;gap:9px;padding:0 10px;text-align:left}
+.mchip .tile{width:27px;height:27px;border-radius:8px;font-size:13px}
+.mchip b{display:block;font-size:12px;font-weight:600}.mchip small{display:block;font-size:10.5px;color:var(--l3)}
+.gains{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;width:100%;margin-top:12px}
+.gains div{font-size:11.5px;color:var(--l2);line-height:1.5;padding-left:10px;border-left:1.5px solid var(--aurora-1)}
+.gains b{display:block;font-size:12.5px;color:var(--l1);font-weight:600}
+
+/* 完成页摘要标签 */
+.done-chips{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:18px;max-width:520px}
+.done-chip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 11px;border-radius:999px;background:var(--grp);border:.5px solid var(--grp-bd);font-size:12px;color:var(--l1)}
+.done-chip svg{width:13px;height:13px;color:var(--green)}
+.done-chip.warn svg{color:var(--orange)}
+
+/* ================== 主窗口 (Main Window - 还原真实桌面端 Her 界面) ================== */
+.mside{width:214px;flex:none;background:var(--side);border-right:.5px solid var(--sep);display:flex;flex-direction:column;min-height:0}
+.mnav{padding:2px 10px 0;display:flex;flex-direction:column;gap:2px}
+.ni{display:flex;align-items:center;gap:8px;height:31px;padding:0 8px;border-radius:7px;width:100%;text-align:left;color:var(--l2);font-size:13px}
+.ni:hover{background:var(--fill);color:var(--l1)}
+.ni.sel{background:var(--side-sel);color:var(--l1);font-weight:600}
+.ni>svg{width:16px;height:16px;flex:none}
+.ni>.cat{width:20px;height:20px;flex:none}
+.side-h{font-size:11px;font-weight:600;color:var(--l3);padding:16px 18px 5px}
+.task-list{flex:1;padding:0 10px;display:flex;flex-direction:column;gap:2px;overflow-y:auto}
+.task-row{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:7px;font-size:12.5px;color:var(--l2)}
+.task-row i{width:7px;height:7px;border-radius:50%;flex:none}
+.task-row i.ok{background:var(--green)}
+.task-row i.wait{background:var(--orange)}
+.task-row i.run{background:var(--accent);animation:pulse 1.2s infinite}
+@keyframes pulse{50%{opacity:.35}}
+.acct-bar{display:flex;gap:9px;align-items:center;margin:8px 10px 10px;padding:6px 8px;border-radius:9px}
+.acct-av{width:26px;height:26px;border-radius:50%;background:linear-gradient(135deg,#6f86c9,#8a76b6);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:600}
+
+.her-col{flex:1;min-width:0;display:flex;flex-direction:column;position:relative;background:var(--win)}
+/* TopBar: 猫头像居中 + 团队胶囊 + 右侧进展与更多 */
+.her-head{height:84px;flex:none;display:flex;align-items:flex-start;justify-content:flex-end;gap:4px;padding:10px 14px;position:relative}
+.her-id{position:absolute;left:50%;top:8px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;z-index:2}
+.her-av-btn{position:relative;border-radius:50%;padding:2px;transition:transform .18s var(--ease)}
+.her-av-btn:hover{transform:scale(1.04)}
+.her-av-btn .cat{width:54px;height:54px}
+.her-av-btn.on{box-shadow:0 0 0 2px var(--accent)}
+.her-cap{margin-top:-10px;height:25px;padding:0 11px;border-radius:13px;background:var(--grp);border:.5px solid var(--grp-bd);box-shadow:0 2px 8px rgba(0,0,0,.18);display:flex;align-items:center;gap:6px;font-size:12px;position:relative;z-index:1;white-space:nowrap}
+.her-cap b{font-weight:600;font-size:12.5px}
+.her-cap span{color:var(--l2);font-size:11.5px}
+.tb-btn{width:30px;height:28px;border-radius:7px;display:grid;place-items:center;color:var(--l2);position:relative}
+.tb-btn:hover,.tb-btn.on{background:var(--fill2);color:var(--l1)}
+.tb-btn svg{width:16px;height:16px}
+.tb-dot{position:absolute;top:5px;right:5px;width:7px;height:7px;border-radius:50%;background:var(--orange)}
+
+/* 对话流 */
+.cscroll{flex:1;min-height:0;overflow-y:auto;padding:8px 28px 14px;display:flex;flex-direction:column}
+.clog{max-width:620px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+.um{align-self:flex-end;max-width:78%}
+.um .bub{padding:8px 13px;border-radius:16px 16px 4px 16px;background:linear-gradient(145deg,#435ef7,#574df2);color:#fff;font-size:13.5px;line-height:1.5}
+.bm{align-self:flex-start;max-width:86%;display:flex;flex-direction:column;gap:8px}
+.bbub{padding:9px 14px;border-radius:16px 16px 16px 4px;background:var(--grp);border:.5px solid var(--grp-bd);color:var(--l1);font-size:13.5px;line-height:1.55}
+.ob-fold{align-self:center;display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--l3);margin:2px 0}
+.ob-fold svg{width:13px;height:13px;color:var(--green)}
+
+/* 会话派活卡片 (Session Card) */
+.scard{display:flex;align-items:center;gap:11px;padding:10px 13px;border-radius:12px;background:var(--grp);border:.5px solid var(--grp-bd);width:100%;max-width:420px;text-align:left}
+.scard .tile{width:28px;height:28px;border-radius:8px}
+.scard-main{flex:1;min-width:0}
+.scard-main b{display:block;font-size:13px;font-weight:600}
+.scard-main small{display:block;font-size:11.5px;color:var(--l2);margin-top:1px}
+
+/* ★ 对话内模型初始化完成后的内嵌权限与能力引导卡 ★ */
+.inline-setup{width:100%;max-width:520px;border-radius:14px;background:var(--grp);border:.5px solid var(--grp-bd);overflow:hidden;box-shadow:0 6px 24px rgba(0,0,0,.18)}
+.is-head{padding:11px 14px;border-bottom:.5px solid var(--sep);display:flex;align-items:center;justify-content:space-between}
+.is-head b{font-size:12.5px;font-weight:650;display:flex;align-items:center;gap:6px}
+.is-head b svg{width:14px;height:14px;color:var(--accent-t)}
+.is-modes{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:11px 14px;border-bottom:.5px solid var(--sep)}
+.is-m{padding:9px 11px;border-radius:9px;border:1px solid var(--grp-bd);background:var(--fill);text-align:left;transition:border-color .15s,background .15s}
+.is-m.on{border-color:var(--accent);background:var(--accent-bg)}
+.is-m b{display:flex;align-items:center;gap:5px;font-size:12.5px;font-weight:600}
+.is-m b svg{width:13px;height:13px;color:var(--accent-t);flex:none}
+.is-m span{display:block;font-size:11px;color:var(--l2);margin-top:3px;line-height:1.4}
+
+/* ★ 升级后的「等你批准」审批卡片 (Approval.tsx) ★ */
+.appr-wrap{max-width:620px;width:100%;margin:0 auto 8px;padding:0 28px;box-sizing:content-box}
+.appr{border-radius:14px;background:var(--grp);border:1px solid color-mix(in srgb,var(--orange) 42%,var(--grp-bd));box-shadow:0 10px 30px rgba(0,0,0,.25);overflow:hidden;animation:drop .25s var(--ease)}
+.appr-h{display:flex;align-items:center;gap:8px;padding:10px 13px 7px;font-size:13px}
+.appr-h i.dot-w{width:8px;height:8px;border-radius:50%;background:var(--orange);flex:none}
+.appr-h b{font-weight:600}
+.appr-h .why{font-size:11.5px;color:var(--l2);margin-left:auto}
+.appr-pre{margin:0 13px 9px;padding:8px 11px;border-radius:8px;background:var(--win);border:.5px solid var(--sep);font-family:var(--mono);font-size:11.5px;color:var(--l2);line-height:1.5;white-space:pre-wrap}
+.appr-f{display:flex;align-items:center;gap:7px;padding:8px 13px 10px;border-top:.5px solid var(--sep);background:var(--fill)}
+.appr-upgrade{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--accent-t);padding:4px 8px;border-radius:6px;font-weight:550;transition:background .15s}
+.appr-upgrade:hover{background:var(--accent-bg)}
+.appr-upgrade svg{width:13px;height:13px}
+.kret{font-size:11px;opacity:.7;margin-left:2px}
+
+/* ★ 输入框与底部权限状态胶囊栏 (Composer + Visible Mode Pill) ★ */
+.cmp-zone{max-width:620px;width:100%;margin:0 auto;padding:0 28px 14px;box-sizing:content-box;position:relative}
+.cmp-box{display:flex;align-items:center;gap:8px;height:42px;padding:0 7px 0 13px;border-radius:13px;background:var(--grp);border:.5px solid var(--grp-bd)}
+.cmp-in{flex:1;background:none;border:0;outline:none;color:var(--l1);font:inherit;font-size:13.5px}
+.cmp-in::placeholder{color:var(--l3)}
+.send-btn{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;background:var(--accent);color:#fff}
+.send-btn svg{width:14px;height:14px}
+.cmp-meta{display:flex;align-items:center;gap:6px;margin-top:7px;padding:0 3px;flex-wrap:wrap}
+.mode-pill{display:inline-flex;align-items:center;gap:5px;height:23px;padding:0 9px;border-radius:999px;font-size:11.5px;font-weight:550;background:var(--fill);border:.5px solid var(--grp-bd);color:var(--l2);transition:background .15s,border-color .15s}
+.mode-pill:hover{background:var(--fill2);color:var(--l1)}
+.mode-pill.full{background:rgba(61,91,255,.13);border-color:rgba(91,121,255,.32);color:var(--accent-t)}
+.mode-pill.ask{background:var(--orange-bg);border-color:rgba(240,166,74,.35);color:var(--orange)}
+.mode-pill svg{width:12px;height:12px}
+.cap-chip{display:inline-flex;align-items:center;gap:4.5px;height:23px;padding:0 9px;border-radius:999px;font-size:11.5px;background:var(--fill);color:var(--l2)}
+.cap-chip:hover{background:var(--fill2);color:var(--l1)}
+.cap-chip i{width:6px;height:6px;border-radius:50%;background:var(--l3)}
+.cap-chip.on i{background:var(--green)}
+.prompt-try{margin-left:auto;font-size:11.5px;color:var(--l3)}
+.prompt-try:hover{color:var(--accent-t)}
+
+/* 权限快速切换浮层菜单 */
+.pop-menu{position:absolute;left:28px;bottom:44px;width:276px;background:var(--menu);border:.5px solid var(--menu-bd);border-radius:11px;padding:5px;box-shadow:0 14px 38px rgba(0,0,0,.42);z-index:8;animation:drop .16s var(--ease)}
+.pm-item{display:flex;align-items:flex-start;gap:9px;width:100%;padding:8px 9px;border-radius:7px;text-align:left}
+.pm-item:hover{background:var(--fill2)}
+.pm-ck{width:15px;height:15px;margin-top:1px;color:var(--accent-t);flex:none}
+.pm-item b{display:block;font-size:12.5px;font-weight:600}
+.pm-item span{display:block;font-size:11px;color:var(--l2);margin-top:1px;line-height:1.4}
+
+/* 右侧助手设置面板 (AssistantPanel: 工作 / 能力 / 设置 + 补回电脑操控卡) */
+.her-panel{width:328px;flex:none;border-left:.5px solid var(--sep);background:var(--side);display:flex;flex-direction:column;animation:slideIn .22s var(--ease)}
+@keyframes slideIn{from{opacity:0;transform:translateX(14px)}}
+.hp-top{height:40px;display:flex;align-items:center;justify-content:space-between;padding:0 10px;flex:none}
+.hp-body{flex:1;min-height:0;overflow-y:auto;padding:0 14px 20px}
+.hp-hero{display:flex;flex-direction:column;align-items:center;padding:2px 0 10px}
+.hp-hero .cat{width:64px;height:64px}
+.hp-hero h3{font-size:16px;font-weight:650;margin-top:6px}
+.hp-tabs{display:grid;grid-template-columns:repeat(3,1fr);background:var(--fill);padding:3px;border-radius:9px;margin-bottom:12px}
+.hp-tabs button{height:27px;border-radius:7px;font-size:12px;color:var(--l2);display:flex;align-items:center;justify-content:center;gap:5px}
+.hp-tabs button.on{background:var(--grp);color:var(--l1);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.18)}
+.hp-tabs svg{width:13px;height:13px}
+.hp-cards{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.hp-card{position:relative;padding:11px 12px;border-radius:11px;background:var(--grp);border:.5px solid var(--grp-bd);text-align:left;min-height:68px;display:flex;flex-direction:column;justify-content:space-between;transition:background .15s,border-color .15s}
+.hp-card:hover{background:var(--fill2)}
+.hp-card.wide{grid-column:1 / -1}
+.hp-card.highlight{border-color:rgba(63,207,134,.4)}
+.hp-card b{font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:5px}
+.hp-card .st{font-size:11px;color:var(--l2);display:flex;align-items:center;gap:4px;margin-top:6px}
+.hp-card .st svg{width:12px;height:12px;flex:none}
+.hp-card .st.ok{color:var(--green)}
+.hp-card .st.warn{color:var(--orange)}
+.hp-card svg.gl{position:absolute;right:10px;top:10px;width:15px;height:15px;color:var(--l3)}
+.set-note{font-size:11.5px;color:var(--l2);line-height:1.5;margin:8px 4px 12px}
+
+/* 弹窗表单 (Sheets & Dialogs) */
+.scrim{position:absolute;inset:0;background:var(--scrim);display:flex;align-items:flex-start;justify-content:center;z-index:10;animation:fade .18s ease both;backdrop-filter:blur(2px)}
+.sheet{margin-top:32px;width:520px;max-width:93%;display:flex;flex-direction:column;background:var(--win);color:var(--l1);border-radius:13px;box-shadow:var(--shadow-win);overflow:hidden;animation:drop .28s var(--ease) both}
+.sheet .sh{padding:15px 18px 10px;display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.sheet .sh>b,.sheet .sh>div>b{font-size:14.5px;font-weight:650;display:block}
+.sheet .sh span{font-size:12px;color:var(--l2);line-height:1.5;display:block;margin-top:3px}
+.sheet .sh span b{color:var(--l1);font-weight:600}
+.sheet .sb{padding:2px 18px 4px;display:flex;flex-direction:column;gap:11px}
+.sheet .sf{display:flex;gap:8px;padding:13px 18px;align-items:center;border-top:.5px solid var(--sep);margin-top:6px}
+.chk-row{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--l2);padding:2px 2px 0;cursor:pointer;user-select:none}
+.chk-box{width:15px;height:15px;border-radius:4px;border:1.5px solid var(--l3);display:grid;place-items:center;flex:none;color:#fff}
+.chk-box.on{background:var(--accent);border-color:var(--accent)}
+.chk-box svg{width:10px;height:10px}
+.appr-switch{display:inline-flex;align-items:center;gap:4px;background:var(--fill2);padding:2px;border-radius:7px;font-size:11px}
+.appr-switch button{padding:3px 8px;border-radius:5px;color:var(--l2)}
+.appr-switch button.on{background:var(--grp);color:var(--l1);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.field{height:30px;border-radius:7px;border:.5px solid var(--l4);background:var(--grp);color:var(--l1);font:inherit;font-size:12.5px;padding:0 10px;width:100%}
+.step-box{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;background:var(--grp);border:.5px solid var(--grp-bd)}
+.step-num{width:20px;height:20px;border-radius:50%;background:var(--accent-bg);color:var(--accent-t);font-size:11px;font-weight:650;display:grid;place-items:center;flex:none;margin-top:1px}
+.step-num.ok{background:var(--green-bg);color:var(--green)}
+.demo-sim{font-size:11.5px;color:var(--accent-t);border-bottom:1px dashed rgba(157,176,255,.5);padding-bottom:1px}
+.demo-sim:hover{filter:brightness(1.15)}
+
+.toast{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:var(--menu);color:var(--l1);border:.5px solid var(--menu-bd);border-radius:10px;padding:8px 14px;box-shadow:0 8px 28px rgba(0,0,0,.35);font-size:12.5px;z-index:20;white-space:nowrap;animation:drop .2s var(--ease)}
+@keyframes fade{from{opacity:0}}
+@keyframes drop{from{opacity:0;transform:translateY(-8px) scale(.98)}}
+
+/* 底部设计说明区 */
+.notes{max-width:1040px;margin:18px auto 0;padding:0 24px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.ncard{background:#0e0f13;border:.5px solid var(--page-bd);border-radius:12px;padding:15px 18px}
+.ncard h3{font-size:13.5px;font-weight:650;margin-bottom:7px;display:flex;align-items:center;gap:7px}
+.ncard ul{padding-left:17px;color:var(--page-fg2);font-size:12.5px;line-height:1.7}
+.ncard li b{color:var(--page-fg);font-weight:600}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div>
+    <h1>Her 初始化与全链路授权引导 <span class="tag-pill">交互原型 Demo</span></h1>
+    <p>基于现有冷启动与对话流程，在模型接通后紧接「执行权限 + 浏览器控制 + 电脑操控」引导，并补齐主窗口状态胶囊、审批卡一键升级与能力面板入口。</p>
+  </div>
+  <div class="ctl">
+    <div class="seg" id="theme-ctl" title="切换主窗口浅色/深色预览">
+      <button data-mtheme="dark" class="on">主窗口深色</button>
+      <button data-mtheme="light">主窗口浅色</button>
+    </div>
+  </div>
+</header>
+
+<nav class="steps" id="steps"></nav>
+<p class="cap" id="cap"></p>
+
+<div class="stage">
+  <div class="win ob" id="win">
+    <div class="aurora"><i></i><i></i></div>
+    <div class="prog"><i></i></div>
+    <div class="inner ob" id="inner"></div>
+    <canvas id="fx"></canvas>
+    <div id="over"></div>
+  </div>
+</div>
+
+<section class="notes">
+  <div class="ncard">
+    <h3>1. 冷启动与浏览器「网址完全访问」衔接</h3>
+    <ul>
+      <li><b>为什么连上 Chrome 仍会弹窗？</b>：内置浏览器在「完全访问」下默认放行所有公网网页；但<b>你的 Chrome 带有真实登录态</b>（<code>site_policy.rs</code> 独立保护），若不配 <code>browser.sites."*" = "act"</code>，每个新域名仍会弹窗询问。</li>
+      <li><b>最佳引导时机（连上 Chrome 当下原地配置）</b>：在「连接本机浏览器」弹窗握手成功后，<b>同一弹窗内立刻引导勾选「所有网址完全访问（直接打开并操作）」</b>（内网地址自动排除保护），一步到位不漏项。</li>
+      <li><b>电脑操控就地授权</b>：直接调起 macOS「辅助功能」与「录屏」面板，切回窗口自动变绿打勾。</li>
+    </ul>
+  </div>
+  <div class="ncard">
+    <h3>2. 日常对话三处兜底（切到场景 7 / 8 / 9 体验）</h3>
+    <ul>
+      <li><b>底部双胶囊直观透出</b>：输入框下方不仅显示 <code>⚡ 完全访问 ▾</code>，浏览器胶囊也直接透出网址权限（<b><code>Chrome · 所有网址直连</code></b> vs <b><code>Chrome · 新网址询问</code></b>），点一下即可改。</li>
+      <li><b>两类「等你批准」卡片均可一键永久放权</b>：在场景 8 可切换体验<b>「工具/派活审批卡 → 开启完全访问」</b>与<b>「Chrome 网址审批卡 → 开启所有网址完全访问」</b>（同时补齐 iOS 端缺失的所有网址按钮）。</li>
+      <li><b>补齐孤立的电脑操控入口</b>：头像 →「能力」Tab 补回未挂载的<b>电脑操控</b>卡片，浏览器卡片同步展示网址权限状态。</li>
+    </ul>
+  </div>
+</section>
+
+<script>
+const P = {
+  bolt:'<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
+  shield:'<path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z"/>',
+  check:'<path d="m5 12 5 5 9-10"/>',
+  chev:'<path d="m9 6 6 6-6 6"/>',
+  chevD:'<path d="m6 9 6 6 6-6"/>',
+  globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+  laptop:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/>',
+  cursor:'<path d="m4 4 7 16 2.5-6.5L20 11z"/>',
+  chat:'<path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/>',
+  plan:'<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 10h16M8 15h3"/>',
+  key:'<circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3M17 6l3 3M15 8l2 2"/>',
+  agent:'<rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 8V4M9.5 13h.01M14.5 13h.01M2.5 13v2M21.5 13v2"/>',
+  user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  pencil:'<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+  grid:'<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+  pulse:'<path d="M3 12h4l3-7 4 14 3-7h4"/>',
+  more:'<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
+  send:'<path d="M12 19V5M5 12l7-7 7 7"/>',
+  x:'<path d="M6 6l12 12M18 6 6 18"/>',
+  gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
+  puzzle:'<path d="M19 11h-1.5a2 2 0 1 1 0-4H19V5a2 2 0 0 0-2-2h-2v1.5a2 2 0 1 1-4 0V3H9a2 2 0 0 0-2 2v2H5.5a2 2 0 1 0 0 4H7v2H5a2 2 0 0 0-2 2v2h2v1.5a2 2 0 1 0 4 0V17h2v2a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2v-6z"/>',
+  list:'<path d="M9 6h11M9 12h11M9 18h11M5 6h.01M5 12h.01M5 18h.01"/>',
+  folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  brain:'<path d="M9.5 3A3.5 3.5 0 0 0 6 6.5c0 .4.1.8.2 1.2A3.5 3.5 0 0 0 4 11c0 1.4.8 2.6 2 3.2-.1.4-.2.8-.2 1.3A3.5 3.5 0 0 0 9.3 19h.7V3h-.5zM14.5 3A3.5 3.5 0 0 1 18 6.5c0 .4-.1.8-.2 1.2A3.5 3.5 0 0 1 20 11c0 1.4-.8 2.6-2 3.2.1.4.2.8.2 1.3a3.5 3.5 0 0 1-3.5 3.5H14V3h.5z"/>',
+  search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  ext:'<path d="M14 4h6v6M20 4l-9 9M10 6H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/>',
+};
+const ic = (n, c='') => `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${P[n]||''}</svg>`;
+const tile = (n, color, c='') => `<span class="tile ${c}" style="background:${color.startsWith('--')?`var(${color})`:color}">${ic(n)}</span>`;
+const $ = id => document.getElementById(id), win = $('win');
+
+const BEAMS = [[-37,10,37,10],[-27.16,-27.04,9.84,37.04],[9.84,-37.04,-27.16,27.04]];
+const mark = (c='') => `<svg class="mark ${c}" viewBox="-45 -45 90 90" fill="none" stroke-width="12" stroke-linecap="round" style="isolation:isolate">
+  <defs>${BEAMS.map((b,i)=>`<linearGradient id="mk${i}" gradientUnits="userSpaceOnUse" x1="${b[0]}" y1="${b[1]}" x2="${b[2]}" y2="${b[3]}"><stop offset="0" stop-color="var(--aurora-0)"/><stop offset=".5" stop-color="var(--aurora-1)"/><stop offset="1" stop-color="var(--aurora-2)"/></linearGradient>`).join('')}</defs>
+  ${BEAMS.map((b,i)=>`<path class="beam" style="--i:${i}" pathLength="100" d="M${b[0]} ${b[1]}L${b[2]} ${b[3]}" stroke="url(#mk${i})" opacity=".92"/>`).join('')}</svg>`;
+
+let catN = 0;
+function cat(cls='', small=false){
+  const id = 'c'+(catN++), fill = `url(#${id}g)`, ink = '#3c2f3a', blush = '#ffa3be', apart = small ? 12.5 : 11.5;
+  const ear = `<path d="M30 53L26 25L50 37Z" fill="#cbd3fb" stroke="#cbd3fb" stroke-width="8" stroke-linejoin="round"/>${small?'':`<path d="M33 45L31.5 33L42.5 38.5Z" fill="${blush}" stroke="${blush}" stroke-width="3" stroke-linejoin="round" opacity=".55" filter="url(#${id}b1)"/>`}`;
+  const eye = x => `<g class="eye"><ellipse cx="${x}" cy="64" rx="${small?5.2:4.1}" ry="${small?5.9:4.7}" fill="${ink}"/>${small?'':`<circle cx="${x+1.3}" cy="62.4" r="1.25" fill="#fff"/>`}</g>`;
+  return `<svg class="cat ${cls}" viewBox="8 16 104 104" aria-hidden="true"><defs>
+    <radialGradient id="${id}g" gradientUnits="userSpaceOnUse" cx="44" cy="50" r="72"><stop offset="0" stop-color="#f1f3ff"/><stop offset=".55" stop-color="#d7ddff"/><stop offset="1" stop-color="#b3bcf2"/></radialGradient>
+    ${small?'':[0.8,1.1,2.4].map((b,i)=>`<filter id="${id}b${i+1}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="${b}"/></filter>`).join('')}</defs>
+    ${small?'':`<ellipse cx="60" cy="111" rx="34" ry="3.6" fill="#4b4660" opacity=".12" filter="url(#${id}b2)"/>`}
+    <g class="cat-body">${ear}<g transform="translate(120 0) scale(-1 1)">${ear}</g>
+      ${small?'':`<circle cx="16" cy="86" r="7.5" fill="${fill}"/><circle cx="104" cy="86" r="7.5" fill="${fill}"/>`}
+      <path d="M60 30C84 30 100 48 103 72C106 96 92 110 60 110C28 110 14 96 17 72C20 48 36 30 60 30Z" fill="${fill}"/>
+      ${small?'':`<ellipse cx="37" cy="47" rx="7" ry="3.6" fill="#fff" opacity=".5" filter="url(#${id}b2)" transform="rotate(-30 37 47)"/>`}
+      <path d="M46 47H74C86 47 92 55 92 65.5C92 80 82 88 60 88C38 88 28 80 28 65.5C28 55 34 47 46 47Z" fill="#fafbff" ${small?'':`filter="url(#${id}b1)"`}/>
+      ${small?'':`<ellipse cx="37" cy="73" rx="6.5" ry="4.4" fill="${blush}" opacity=".6" filter="url(#${id}b3)"/><ellipse cx="83" cy="73" rx="6.5" ry="4.4" fill="${blush}" opacity=".6" filter="url(#${id}b3)"/>`}
+      <g class="cat-eyes">${eye(60-apart)}${eye(60+apart)}</g>
+      ${small?'':`<path d="M55.2 71.2q2.4 3.3 4.8 0q2.4 3.3 4.8 0" fill="none" stroke="${ink}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>`}
+    </g></svg>`;
+}
+const typed = (text, d=0) => `<span class="ty" style="--d:${d}ms">${[...text].map((ch,i)=>`<span style="--i:${i}">${ch}</span>`).join('')}</span>`;
+
+/* 粒子画布 */
+const FX = (() => {
+  const c = $('fx'), ctx = c.getContext('2d'), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let ps = [], amb = [], raf = 0, ambient = false, timers = [], last = 0;
+  const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  const aurora = () => [css('--aurora-0'), css('--aurora-1'), css('--aurora-2')];
+  const CAT = ['#cbd3fb','#ffa3be','#f1f3ff','#b3bcf2'];
+  const rnd = (a,b) => a + Math.random()*(b-a), pick = a => a[Math.random()*a.length|0];
+  function size(){ const w = win.clientWidth, h = win.clientHeight, d = devicePixelRatio || 1;
+    if (c.width !== Math.round(w*d) || c.height !== Math.round(h*d)) { c.width = Math.round(w*d); c.height = Math.round(h*d); c.style.width = w+'px'; c.style.height = h+'px'; }
+    ctx.setTransform(d,0,0,d,0,0); return [w,h]; }
+  function draw(p, a){ ctx.globalAlpha = Math.max(0, a); ctx.fillStyle = ctx.strokeStyle = p.c;
+    if (p.s === 'bar') { ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(p.r); ctx.lineWidth = p.z; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-p.l/2,0); ctx.lineTo(p.l/2,0); ctx.stroke(); ctx.restore(); }
+    else if (p.s === 'ring') { ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(p.x,p.y,p.z,0,7); ctx.stroke(); }
+    else { ctx.beginPath(); ctx.arc(p.x,p.y,p.z,0,7); ctx.fill(); } }
+  function tick(t){ const dt = Math.min(2.5, (t - last)/16.7 || 1); last = t; const [w,h] = size(); ctx.clearRect(0,0,w,h);
+    ctx.globalCompositeOperation = 'lighter';
+    if (ambient) for (const p of amb) { p.x += p.vx*dt; p.y += p.vy*dt; p.t += .02*dt; if (p.y < -5) { p.y = h+5; p.x = rnd(0,w); } draw(p, p.a*(.55+.45*Math.sin(p.t))); }
+    ps = ps.filter(p => { if (p.wait > 0) { p.wait -= dt; return true; }
+      p.age += dt;
+      if (p.tx !== undefined) { p.x += (p.tx-p.x)*.085*dt; p.y += (p.ty-p.y)*.085*dt; }
+      else { const k = Math.pow(p.drag, dt); p.vx *= k; p.vy = p.vy*k + p.g*dt; p.x += p.vx*dt; p.y += p.vy*dt; p.r += p.vr*dt; }
+      const k = p.age/p.life; if (k >= 1) return false; draw(p, Math.min(1, k*6) * (k > .7 ? (1-k)/.3 : 1)); return true; });
+    ctx.globalAlpha = 1;
+    raf = (ps.length || ambient) ? requestAnimationFrame(tick) : 0; }
+  const run = () => { if (!raf && !still) { last = 0; raf = requestAnimationFrame(tick); } };
+  const at = el => { const a = el.getBoundingClientRect(), b = win.getBoundingClientRect(); return [a.left-b.left+a.width/2, a.top-b.top+a.height/2, a.width]; };
+  return {
+    CAT,
+    later(f, ms){ timers.push(setTimeout(f, ms)); },
+    reset(){ timers.forEach(clearTimeout); timers = []; ps = []; },
+    ambient(on){ ambient = on && !still; if (ambient && !amb.length) amb = Array.from({length:32}, () => ({x:rnd(0,720), y:rnd(0,660), vx:rnd(-.06,.06), vy:rnd(-.2,-.05), z:rnd(.6,1.5), c:'#ffffff', a:rnd(.14,.45), t:rnd(0,6), s:'dot'})); run(); },
+    assemble(el){ if (!el || still) return; const [cx,cy,w] = at(el), k = w/90, col = aurora();
+      BEAMS.forEach((b,i) => { for (let j=0;j<32;j++){ const u = j/31, a = rnd(0,6.28), d = rnd(220,380);
+        ps.push({x:cx+Math.cos(a)*d, y:cy+Math.sin(a)*d, tx:cx+(b[0]+(b[2]-b[0])*u)*k+rnd(-2,2), ty:cy+(b[1]+(b[3]-b[1])*u)*k+rnd(-2,2), z:rnd(1,2.1), c:col[u<.34?0:u<.67?1:2], s:'dot', age:0, life:rnd(90,120), wait:rnd(0,20)+i*6}); } }); run(); },
+    burst(el, colors, n, v=5){ if (!el || still) return; const [x,y] = at(el);
+      for (let i=0;i<n;i++){ const a = rnd(0,6.28), sp = rnd(v*.35,v), s = Math.random();
+        ps.push({x, y, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp, g:.03, drag:.95, r:a, vr:rnd(-.1,.1), z:s<.3?2:rnd(1.2,2.6), l:rnd(6,11), c:pick(colors), s:s<.3?'bar':s<.5?'ring':'dot', age:0, life:rnd(45,85), wait:0}); } run(); },
+    confetti(){ if (still) return; const [w,h] = size(), col = [...aurora(), '#cbd3fb', '#ffa3be', '#3fcf86'];
+      for (const side of [0,1]) for (let i=0;i<70;i++){ const a = rnd(.85,1.4), sp = rnd(9,17), s = Math.random();
+        ps.push({x:side?w+6:-6, y:h-30, vx:Math.cos(a)*sp*(side?-1:1), vy:-Math.sin(a)*sp, g:.2, drag:.985, r:rnd(0,6.28), vr:rnd(-.25,.25), z:s<.55?2.5:rnd(1.5,3), l:rnd(8,14), c:pick(col), s:s<.55?'bar':s<.75?'ring':'dot', age:0, life:rnd(110,165), wait:rnd(0,16)}); } run(); },
+  };
+})();
+
+const PROV = [
+  {name:'Claude Code',c:'#b0705a',ver:'2.1.4',in:true},
+  {name:'Codex',c:'#5a5a5f',ver:'0.58.0',in:true},
+  {name:'Gemini CLI',c:'#5a7cb8',ver:'0.12.1',in:false},
+];
+const SUPPORTED = [['C','#b0705a'],['C','#5a5a5f'],['G','#5a7cb8'],['C','#6b6b70'],['O','#5f7a6a'],['C','#55657f'],['Q','#7a6aa0'],['K','#4f6f8f']];
+const SHOW = [
+  {act:0, say:'今天巡检有一件事：GitHub 上 3 个 issue 说的是同一个崩溃。'},
+  {act:0, say:'我先让 Windows 电脑上的 Codex 复现。', cx:['复现崩溃','run']},
+  {act:0, say:'复现了，是路径分隔符写死了。现在修吗？', cx:['复现崩溃','ok'], ask:1},
+  {act:1, say:'好，交给这台 Mac 上的 Claude Code 修。', cc:['修复 #218','run'], cx:['复现崩溃','ok']},
+  {act:1, say:'修好了一版。Windows 和 Linux 同时验证。', cc:['修复 #218','ok'], cx:['Windows 验证','run'], gm:['Linux 验证','run']},
+  {act:2, say:'修好了，PR 是 #222，三个系统都验证过。', cc:['修复 #218','ok'], cx:['Windows 验证','ok'], gm:['Linux 验证','ok'], out:1},
+];
+const WIRES = {
+  'her-cl':'M288 30C220 8 170 14 122 30', 'her-you':'M344 30C420 8 470 14 512 30',
+  'cl-cc':'M92 88C92 126 90 136 90 174', 'cl-cx':'M100 88C120 146 250 126 290 174', 'cl-gm':'M106 88C160 164 400 112 490 174',
+  'her-cc':'M306 88C290 130 150 136 116 174', 'her-cx':'M316 88L316 174', 'her-gm':'M326 88C342 130 482 136 516 174',
+  'you-cc':'M526 88C472 164 232 112 142 174', 'you-cx':'M532 88C512 146 382 126 342 174', 'you-gm':'M540 88C540 126 542 136 542 174',
+};
+
+/* 全局交互状态 */
+const S = {
+  scene: 'perms',
+  win: 'ob',
+  page: 'perms',
+  found: true,
+  model: 2, // 0: 未选, 1: 浏览器登录中, 2: 已连接
+  modelName: 'gpt-6.1-sol',
+  // ★ 核心新增权限与能力状态 ★
+  permMode: 'bypass',       // 'bypass' (完全访问) | 'accept-edits' (自动接受编辑) | 'manual' (询问权限)
+  builtinBrowser: true,     // 自动检测到 Chrome 默认开启内置浏览器
+  chromeExt: false,         // 个人 Chrome 扩展是否已连接
+  siteAccess: 'act',        // 'act' (所有网址完全访问 browser.sites."*"="act") | 'ask' (新网址首次询问)
+  defaultYours: true,       // 连接后默认在你的 Chrome 打开新网页
+  macA11y: false,           // macOS 辅助功能
+  macScreen: false,         // macOS 录屏权限
+  // 主窗口交互状态
+  panelOpen: false,
+  panelTab: 'abilities',    // 'work' | 'abilities' | 'settings'
+  modePop: false,           // 底部权限胶囊弹出菜单
+  pendingApproval: false,   // false | 'tool' | 'site'
+  inlineCard: false,        // 对话内模型完成后的内嵌权限引导卡
+  messages: [],
+  tasks: [],
+  sheet: null,
+  toast: '',
+};
+
+const SCENES = [
+  ['welcome', '欢迎', false,
+    {win:'ob', page:'welcome', model:0},
+    '冷启动第 1 步：保持不变，粒子汇聚成 Hermesh 标志。'],
+  ['team', 'Agent 提供方', false,
+    {win:'ob', page:'team', found:true},
+    '冷启动第 2 步：自动发现本机已安装的 Claude Code / Codex。'],
+  ['her', 'Her · 选模型', false,
+    {win:'ob', page:'her', model:0},
+    '冷启动第 3 步：选择模型（可点「用 ChatGPT 登录」或「填写 API Key」体验唤醒过渡）。'],
+  ['perms', 'Her · 行动与授权', true,
+    {win:'ob', page:'perms', model:2, permMode:'bypass', builtinBrowser:true},
+    '★ 新增核心步骤：模型唤醒后引导开启「完全访问」；点「安装 Chrome 插件…」连上后原地引导开启「所有网址完全访问」。'],
+  ['far', '登录网络', false,
+    {win:'ob', page:'far', model:2},
+    '第 5 步：接入 Hermesh 网络（可跳过）。'],
+  ['done', '完成', false,
+    {win:'ob', page:'done', model:2},
+    '第 6 步：清晰展示已生效的模型、权限模式、Chrome 网址权限与桌面授权摘要。'],
+  ['main-ready', '主窗口 · 全权限就绪', true,
+    {win:'main', permMode:'bypass', chromeExt:true, siteAccess:'act', macA11y:true, macScreen:true, pendingApproval:false, inlineCard:false, panelOpen:true, panelTab:'abilities'},
+    '★ 主窗口优化 ①：底栏胶囊同时透出「完全访问」与「Chrome · 所有网址直连」，点一下随时切换；能力面板补回「电脑操控」。'],
+  ['main-ask', '主窗口 · 命令弹窗升全权', true,
+    {win:'main', permMode:'manual', chromeExt:true, siteAccess:'act', pendingApproval:'tool', inlineCard:false, panelOpen:false},
+    '★ 主窗口优化 ②：处于「询问权限」时，命令/派活审批卡提供「开启完全访问…」，一键切换模式并放行当前任务。'],
+  ['main-site-ask', '主窗口 · 网址弹窗升全权', true,
+    {win:'main', permMode:'bypass', chromeExt:true, siteAccess:'ask', macA11y:true, macScreen:true, pendingApproval:'site', inlineCard:false, panelOpen:false},
+    '★ 网址权限兜底引导：即使开了命令「完全访问」，若 Chrome 未开网址全权，首次访问网页时可直接点「开启所有网址完全访问」一次放通！'],
+  ['main-inline', '主窗口 · 对话内补配', true,
+    {win:'main', permMode:'bypass', chromeExt:false, siteAccess:'act', macA11y:false, macScreen:false, pendingApproval:false, inlineCard:true, panelOpen:false},
+    '★ 主窗口优化 ③：冷启动跳过 Her 或新增环境时，在对话里接完模型立刻内嵌展示权限、Chrome 网址权限与电脑操控引导卡。'],
+];
+
+function resetMessagesForScene(id){
+  if (id === 'main-ask') {
+    S.messages = [
+      {who:'her', text:'你好，我是 Her，在这台 MacBook Pro 上为你做事。有什么需要直接告诉我。'},
+      {who:'user', text:'帮我在 owner-mac/demo 项目里启动 Claude Code 排查登录重定向死循环，修好跑一遍测试'},
+    ];
+    S.tasks = [{title:'修复登录重定向循环', sub:'Claude Code · 等你批准', st:'wait'}];
+  } else if (id === 'main-site-ask') {
+    S.messages = [
+      {who:'her', text:'你好，我是 Her。命令执行已开启完全访问，但你的 Chrome 网址权限当前为「新网址首次询问」。'},
+      {who:'user', text:'去我 Chrome 已登录的 Linear 看下本周高优任务，整理后同步到 Notion 周报页'},
+    ];
+    S.tasks = [{title:'同步 Linear 高优任务到 Notion', sub:'Her · 等你批准网址访问', st:'wait'}];
+  } else if (id === 'main-inline') {
+    S.messages = [];
+    S.tasks = [];
+  } else {
+    S.messages = [
+      {who:'her', text:'你好，我是 Her，在这台 MacBook Pro 上为你做事。完全访问、Chrome 所有网址直连和桌面操控都已就绪，随时交给我。'},
+      {who:'user', text:'去我 Chrome 已登录的 Linear 看下最高优 bug，让 Claude Code 在 demo 仓库直接修掉'},
+      {who:'her', text:'已直接从你的 Chrome 读取 Linear #402（无需逐站审批），并派给本机 Claude Code 修复通过全部单测。', card:{title:'修复 Linear #402 登录循环', sub:'Claude Code · owner-mac/demo · 已完成', st:'ok'}},
+    ];
+    S.tasks = [{title:'修复 Linear #402 登录循环', sub:'Claude Code · 已完成', st:'ok'}];
+  }
+}
+
+function goScene(id){
+  const sc = SCENES.find(x=>x[0]===id);
+  if (!sc) return;
+  Object.assign(S, {sheet:null, toast:'', modePop:false}, sc[3], {scene:id});
+  if (S.win === 'main') resetMessagesForScene(id);
+  lastKey = null;
+  render();
+}
+
+const lights = '<div class="lights"><i></i><i></i><i></i></div>';
+const modeTitle = m => ({bypass:'完全访问', 'accept-edits':'自动接受编辑', manual:'询问权限'}[m] || '询问权限');
+const modeDesc = m => ({
+  bypass:'读写文件、运行命令、派发 Agent 与定时任务均直接执行（危险删除关键路径除外）',
+  'accept-edits':'工作区文件修改直接执行，运行命令与派活前先询问',
+  manual:'修改文件、运行命令或启动子任务前，每次都在对话里先问你'
+}[m]);
+
+/* ================== 首次运行各步渲染 ================== */
+function obWelcome(){
+  return `${lights}<div class="ob-body"><div class="center" style="padding-bottom:28px">
+    ${mark('late')}
+    <h1 class="big-h in" style="--d:900ms;margin-top:34px">欢迎使用 Hermesh</h1>
+    <p class="lede in" style="--d:1250ms">专属的个人助理，与安全互通的 Agent 团队——<br>你在时随手调遣，不在时替你推进到底。</p>
+    <button class="btn primary lg in" style="--d:1600ms;margin-top:36px" data-act="start">开始设置</button>
+  </div></div>`;
+}
+
+function obTeam(){
+  if (!S.found) return `${lights}<div class="ob-body"><div class="center">
+    ${mark('sm')}
+    <h2 class="ob-h in" style="margin-top:24px;font-size:19px">正在查找 Agent 提供方…</h2>
+    <div class="sweep in" style="--i:1">${SUPPORTED.map((a,i)=>`<span class="tile" style="background:${a[1]};--i:${i}">${a[0]}</span>`).join('')}</div>
+  </div></div>`;
+  return `${lights}<div class="ob-body mid">
+    <h2 class="ob-h in">已找到 ${PROV.length} 个 Agent 提供方</h2>
+    <p class="ob-p in" style="--i:1">由个人助理帮你调度，或随处直接与它们对话。</p>
+    <div class="grp team">${PROV.map((a,i)=>`<div class="row ic in" style="--i:${i+2}">
+      <span class="tile" style="background:${a.c}">${a.name[0]}</span>
+      <div class="t"><div class="n">${a.name}</div><div class="d mono">${a.ver}</div></div>
+      ${a.in ? `<span class="v ok"><span class="okc" style="--i:${i+2}">${ic('check')}</span>已登录</span>` : `<span class="v warn">还没登录</span><button class="btn" data-act="toast" data-msg="示意：打开终端执行 gemini auth">在终端运行</button>`}
+    </div>`).join('')}</div>
+  </div>
+  <div class="ob-foot in" style="--i:5">
+    <p class="promise">${ic('shield')}绝不获取 Agent 的任何令牌和密钥，只像你自己在命令行里一样使用它们。</p>
+    <button class="btn primary md" data-act="team-done">继续</button>
+  </div>`;
+}
+
+function obHer(){
+  if (S.model === 2) {
+    return `${lights}<div class="ob-body mid">
+      <div class="her-face"><span class="ring" style="--i:0"></span><span class="ring" style="--i:1"></span>${cat('wake')}</div>
+      <p class="said">${typed('你好，我是 Her。', 500)}<br>${typed('模型已接好，接下来定一下我的行动权限吧。', 1150)}</p>
+      <p class="using in" style="--d:1900ms">当前模型：${S.modelName} · 可随时在助手设置中更换</p>
+    </div>
+    <div class="ob-foot in" style="--d:2050ms">
+      <button class="btn primary md push" data-act="go-perms">继续配置权限 →</button>
+    </div>`;
+  }
+  const tcard = (id, a, where) => `<div class="tcard idle" id="t-${id}"><div class="th"><span class="tile" style="background:${a.c}">${a.name[0]}</span><span><b>${a.name}</b><small>${where}</small></span></div><div class="task">待命</div><div class="st"></div></div>`;
+  return `${lights}<div class="ob-body mid" style="padding:0 44px">
+    <h2 class="ob-h in">认识 Her，你的专属个人助理</h2>
+    <p class="ob-p in" style="--i:1;max-width:600px">主动替你巡检与处理日常，并调度各处 Agent 接力把事办妥，有结果再来找你。</p>
+    <div class="show in" id="show" data-ask="0" data-out="0" style="--i:2;margin-top:16px">
+      <span class="tag">示例</span>
+      <svg class="wires" width="632" height="224" viewBox="0 0 632 224"><path d="M300 56C280 82 150 80 110 104"/><path d="M316 56L316 104"/><path d="M332 56C352 82 482 80 522 104"/></svg>
+      <div class="s-top">${cat('',true)}<div class="s-say" id="s-say"></div></div>
+      <div class="s-row s-ask"><button class="btn primary">现在修</button><button class="btn">先不修</button></div>
+      <div class="s-row s-out"><span>PR #222</span><span>发布说明.md</span></div>
+      <div class="tcards">${tcard('cc', PROV[0], '这台 Mac')}${tcard('cx', PROV[1], 'Windows 电脑')}${tcard('gm', {name:'Gemini', c:'#5a7cb8'}, 'Linux 服务器')}</div>
+    </div>
+    <div class="acts2 in" id="acts" style="--i:3"><button data-show="0">主动巡检</button><button data-show="3">跨机接力</button><button data-show="5">回来汇报</button></div>
+    <div class="pick in" style="--i:4">${S.model === 1
+      ? `<b>请在浏览器中登录 ChatGPT</b><div class="ways"><button class="way" data-act="way-back">换一种方式</button><button class="demo-sim" data-act="model-done" style="align-self:center;margin-left:8px">示意：浏览器登录完成 →</button></div><span>完成后会自动回到这里。</span>`
+      : `<b>为 Her 选择模型，就可以开始</b>
+         <div class="ways">
+           <button class="way" data-act="way-chatgpt">${ic('chat')}用 ChatGPT 登录</button>
+           <button class="way" data-act="open-key-sheet" data-kind="plan">${ic('plan')}接入 Token Plan</button>
+           <button class="way" data-act="open-key-sheet" data-kind="key">${ic('key')}填写 API Key</button>
+         </div>
+         <span>密钥和登录信息只保存在这台 Mac 上。</span>`}
+    </div>
+  </div>
+  <div class="ob-foot in" style="--i:5;min-height:52px;padding-top:6px"><button class="link push" data-act="skip-her">稍后设置</button></div>`;
+}
+
+/* ★ 新增第 4 步：Her · 行动与授权 ★ */
+function obPerms(){
+  const macReady = S.macA11y && S.macScreen;
+  const macCount = Number(S.macA11y) + Number(S.macScreen);
+  return `${lights}<div class="ob-body mid" style="padding:0 48px">
+    <div class="her-face sm in">${cat('busy')}</div>
+    <h2 class="ob-h in" style="--i:1;margin-top:10px">赋予 Her 行动权限</h2>
+    <p class="ob-p in" style="--i:1">模型 <span class="mono" style="color:var(--l1)">${S.modelName}</span> 已就绪。定下它的行动方式并开启本机能力，让它真正能替你把活干完。</p>
+
+    <div class="perm-wrap">
+      <div class="sec-lbl in" style="--i:2"><span>执行方式</span><em>Her 创建的子智能体与定时任务同步遵循</em></div>
+      <div class="mode-grid in" style="--i:2">
+        <button class="mcard ${S.permMode==='bypass'?'on':''}" data-act="pick-mode" data-mode="bypass">
+          <div class="mcard-top">
+            <span class="mcard-ico">${ic('bolt')}</span>
+            <b>完全访问</b>
+            <span class="badge acc">推荐</span>
+            <span class="mcard-radio">${S.permMode==='bypass'?ic('check'):''}</span>
+          </div>
+          <p>读写文件、运行命令、派发编程任务与后台巡检均直接执行，不在电脑前也不会卡住。</p>
+        </button>
+        <button class="mcard ${S.permMode==='manual'?'on':''}" data-act="pick-mode" data-mode="manual">
+          <div class="mcard-top">
+            <span class="mcard-ico">${ic('shield')}</span>
+            <b>询问权限</b>
+            <span class="mcard-radio">${S.permMode==='manual'?ic('check'):''}</span>
+          </div>
+          <p>修改文件、执行命令或启动其他 Agent 前，每次都在对话输入框上方先等你批准。</p>
+        </button>
+      </div>
+
+      <div class="sec-lbl in" style="--i:3"><span>浏览器与电脑操控</span><em>已自动扫描这台 Mac 的本地环境</em></div>
+      <div class="grp in" style="--i:3">
+        <div class="row ic">
+          ${tile('globe','--t-blue')}
+          <div class="t">
+            <div class="n">
+              浏览器控制
+              <span class="mini-pill ok">${ic('check')}内置浏览器已开</span>
+              ${S.chromeExt
+                ? `<span class="mini-pill ok">${ic('check')}Chrome 已连</span>
+                   <span class="mini-pill ${S.siteAccess==='act'?'ok':''}" style="${S.siteAccess!=='act'?'background:var(--orange-bg);color:var(--orange)':''}">${S.siteAccess==='act'?ic('bolt')+'所有网址完全访问':'新网址首次询问'}</span>`
+                : ''}
+            </div>
+            <div class="d">${S.chromeExt
+              ? (S.siteAccess === 'act'
+                  ? '已连上你的 Google Chrome 并开启「所有网址完全访问」，访问任何公网已登录站点均不再逐个询问。'
+                  : '已连上你的 Google Chrome，但当前为「新网址首次询问」；可点右侧开启所有网址完全访问。')
+              : '内置浏览器默认直接访问公网；安装 Chrome 插件并开启「所有网址完全访问」后，可无感操作已登录网站。'}</div>
+          </div>
+          ${S.chromeExt
+            ? `<button class="btn ${S.siteAccess!=='act'?'primary':''}" data-act="open-chrome-sheet">${S.siteAccess==='act'?'网址权限 · 已全开':'开启网址完全访问…'}</button>`
+            : `<button class="btn primary" data-act="open-chrome-sheet">安装 Chrome 插件…</button>`}
+        </div>
+
+        <div class="row ic">
+          ${tile('cursor','--t-plum')}
+          <div class="t">
+            <div class="n">
+              操控这台 Mac
+              <span class="cap-sub-pills">
+                <span class="mini-pill ${S.macA11y?'ok':''}">${S.macA11y?ic('check'):''}辅助功能</span>
+                <span class="mini-pill ${S.macScreen?'ok':''}">${S.macScreen?ic('check'):''}录屏</span>
+              </span>
+            </div>
+            <div class="d">${macReady
+              ? '辅助功能与屏幕读取均已就绪，Her 可直接读取桌面窗口并执行点击、输入。'
+              : '授予辅助功能与录屏权限后，Her 可以操作浏览器以外的任意本地 Mac 应用。'}</div>
+          </div>
+          ${macReady
+            ? `<span class="v ok">${ic('check')}已授权 (${macCount}/2)</span>`
+            : `<button class="btn" data-act="open-mac-sheet">${macCount>0?`继续授权 (${macCount}/2)…`:'去授权…'}</button>`}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="ob-foot in" style="--i:4">
+    <p class="promise">${ic('shield')}仅作用于这台 Mac；对话底部胶囊与助手设置中可随时切换。</p>
+    <button class="link" data-act="perms-done">稍后配置能力</button>
+    <button class="btn primary md" data-act="perms-done">确认并继续</button>
+  </div>`;
+}
+
+function obFar(){
+  const node = (id, x, y, face, t, d) => `<div class="mnode" style="left:${x}px;top:${y}px">${face}${t}<small>${d}</small></div>`;
+  const chip = (id, x, a, where) => `<div class="mchip" style="left:${x}px"><span class="tile" style="background:${a.c}">${a.name[0]}</span><span><b>${a.name}</b><small>${where}</small></span></div>`;
+  return `${lights}<div class="ob-body mid" style="padding:0 44px 4px">
+    <h2 class="ob-h in">登录，接入 Hermesh 网络</h2>
+    <p class="ob-p in" style="--i:1;max-width:520px">一张专为 AI Agent 搭的通信网：你的手机、电脑和各家 Agent 两两互通。</p>
+    <div class="mesh in" style="--i:2">
+      <svg class="wires" width="632" height="276" viewBox="0 0 632 276">${Object.entries(WIRES).map(([id,d],idx)=>`<path class="${idx%3===0?'lit':''}" d="${d}"/>`).join('')}</svg>
+      ${node('cloud', 96, 8, `<span class="dot">${ic('agent')}</span>`, '云端助手', 'ChatGPT · Grok Bot')}
+      ${node('her', 316, 4, cat(), 'Her', '这台 Mac · '+modeTitle(S.permMode))}
+      ${node('you', 536, 8, `<span class="dot round">${ic('user')}</span>`, '你', 'iPhone 上')}
+      <div class="mteam"><span>你的 Agent 团队 · 各台设备</span><em>${ic('shield')}全部端到端加密</em></div>
+      ${chip('cc', 116, PROV[0], '这台 Mac')}${chip('cx', 316, PROV[1], 'Windows 电脑')}${chip('gm', 516, {name:'Gemini', c:'#5a7cb8'}, 'Linux 服务器')}
+    </div>
+    <div class="gains in" style="--i:3">
+      <div><b>两两互通</b>手机、云端助手、Her 都能直接找任一台电脑上的 Agent</div>
+      <div><b>跨机接力</b>三家的 Agent，三台电脑</div>
+      <div><b>消息必达</b>电脑睡眠时暂存，唤醒即达</div>
+    </div>
+  </div>
+  <div class="ob-foot in" style="--i:4">
+    <button class="link" data-act="toast" data-msg="示意：连接自建服务器，与现有流程一致">使用自己的服务器…</button>
+    <button class="link push" data-act="far-done" style="margin-right:8px">暂不登录</button>
+    <button class="btn primary md" data-act="far-done">登录</button>
+  </div>`;
+}
+
+function obDone(){
+  const macReady = S.macA11y && S.macScreen;
+  return `${lights}<div class="ob-body mid">
+    <div class="her-face in">${cat('busy')}</div>
+    <h2 class="ob-h in" style="--i:1;margin-top:18px">设置完成</h2>
+    <p class="ob-p in" style="--i:2">Her 已按你的偏好准备就绪，随时可以交代第一件事。</p>
+    <div class="done-chips in" style="--i:3">
+      <span class="done-chip">${ic('check')}模型：${S.modelName}</span>
+      <span class="done-chip ${S.permMode==='bypass'?'':'warn'}">${ic(S.permMode==='bypass'?'bolt':'shield')}执行：${modeTitle(S.permMode)}</span>
+      <span class="done-chip ${S.chromeExt && S.siteAccess!=='act' ? 'warn' : ''}">${ic('check')}${S.chromeExt ? (S.siteAccess==='act' ? 'Chrome · 所有网址完全访问' : 'Chrome · 新网址询问') : '内置浏览器已开'}</span>
+      <span class="done-chip ${macReady?'':'warn'}">${ic(macReady?'check':'laptop')}${macReady ? 'Mac 桌面操控已授权' : '桌面操控可按需开启'}</span>
+    </div>
+    <button class="btn primary lg in" style="--i:4;margin-top:30px" data-act="enter-main">进入 Hermesh</button>
+  </div>`;
+}
+
+/* ================== 主窗口 (Her 对话 + 升级版审批卡 + 底部胶囊 + 补全版面板) ================== */
+function renderInlineSetupCard(){
+  if (!S.inlineCard) return '';
+  const macReady = S.macA11y && S.macScreen;
+  return `<div class="ob-fold">${ic('check')}<span>已接上 ChatGPT（${S.modelName}）</span></div>
+  <div class="bm">
+    <div class="bbub">好了，我会用 <b>${S.modelName}</b> 和你聊。开始干活前，建议顺手定下我的行动权限与本机能力：</div>
+    <div class="inline-setup">
+      <div class="is-head">
+        <b>${ic('bolt')}行动权限与本机能力</b>
+        <button class="link" style="font-size:11.5px" data-act="dismiss-inline">先开始聊</button>
+      </div>
+      <div class="is-modes">
+        <button class="is-m ${S.permMode==='bypass'?'on':''}" data-act="pick-mode" data-mode="bypass">
+          <b>${ic('bolt')}完全访问 <span class="badge acc" style="height:16px;font-size:10px">推荐</span></b>
+          <span>读写文件、跑命令、派活与定时任务直接执行</span>
+        </button>
+        <button class="is-m ${S.permMode==='manual'?'on':''}" data-act="pick-mode" data-mode="manual">
+          <b>${ic('shield')}询问权限</b>
+          <span>每次执行命令或改文件前先等你批准</span>
+        </button>
+      </div>
+      <div class="row ic" style="min-height:38px;padding:7px 14px">
+        ${tile('globe','--t-blue')}
+        <div class="t">
+          <div class="n" style="font-size:12.5px">
+            浏览器与网址权限
+            <span class="mini-pill ok">内置已开</span>
+            ${S.chromeExt ? `<span class="mini-pill ${S.siteAccess==='act'?'ok':''}" style="${S.siteAccess!=='act'?'background:var(--orange-bg);color:var(--orange)':''}">${S.siteAccess==='act'?'所有网址直连':'新网址询问'}</span>` : ''}
+          </div>
+          <div class="d" style="font-size:11px">${S.chromeExt
+            ? (S.siteAccess==='act' ? '你的 Google Chrome 已连，所有公网网址直接打开与操作' : '你的 Google Chrome 已连，访问新网站前会先询问')
+            : '安装 Chrome 插件并开启「所有网址完全访问」，无感操作已登录网站'}</div>
+        </div>
+        <button class="btn" style="height:23px;font-size:11.5px" data-act="open-chrome-sheet">${S.chromeExt ? (S.siteAccess==='act'?'已全开 ✓':'网址权限…') : '安装并授权…'}</button>
+      </div>
+      <div class="row ic" style="min-height:38px;padding:7px 14px">
+        ${tile('cursor','--t-plum')}
+        <div class="t">
+          <div class="n" style="font-size:12.5px">操控这台 Mac</div>
+          <div class="d" style="font-size:11px">${macReady ? '辅助功能与录屏均已开启' : '开启辅助功能与录屏以操作桌面应用'}</div>
+        </div>
+        <button class="btn" style="height:23px;font-size:11.5px" data-act="open-mac-sheet">${macReady ? '已授权 ✓' : '去授权…'}</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+function renderApprovalBanner(){
+  if (!S.pendingApproval) return '';
+  if (S.pendingApproval === 'site') {
+    return `<div class="appr-wrap">
+      <div class="appr" role="region" aria-label="等你批准">
+        <div class="appr-h">
+          <i class="dot-w"></i>
+          <b>允许 Her 访问并操作 linear.app？</b>
+          <span class="why">你的 Chrome 含登录态 · 当前为「新网址首次询问」</span>
+        </div>
+        <pre class="appr-pre">https://linear.app/team/issues  （下一步还将访问 notion.so）</pre>
+        <div class="appr-f">
+          <button class="btn" data-act="deny-appr">拒绝…</button>
+          <button class="appr-upgrade" data-act="upgrade-all-sites" title="设置 browser.sites.&quot;*&quot; = &quot;act&quot;，公网所有网址直接打开并操作（内网地址仍受保护）">
+            ${ic('bolt')}开启所有网址完全访问
+          </button>
+          <span class="push"></span>
+          <button class="btn" data-act="approve-site-once">始终允许 linear.app</button>
+          <button class="btn accent" data-act="approve-site-once">允许一次 <span class="kret">⌘↩</span></button>
+        </div>
+      </div>
+    </div>`;
+  }
+  return `<div class="appr-wrap">
+    <div class="appr" role="region" aria-label="等你批准">
+      <div class="appr-h">
+        <i class="dot-w"></i>
+        <b>在 owner-mac/demo 启动 Claude Code？</b>
+        <span class="why">当前为「询问权限」模式</span>
+      </div>
+      <pre class="appr-pre">项目：owner-mac/demo
+任务：排查登录页重定向死循环并运行单测验证</pre>
+      <div class="appr-f">
+        <button class="btn" data-act="deny-appr">拒绝…</button>
+        <button class="appr-upgrade" data-act="open-upgrade-access" title="切换为完全访问并立即放行当前等待的任务">
+          ${ic('bolt')}开启完全访问…
+        </button>
+        <span class="push"></span>
+        <button class="btn" data-act="approve-once">owner-mac/demo 不再询问</button>
+        <button class="btn accent" data-act="approve-once">允许 <span class="kret">⌘↩</span></button>
+      </div>
+    </div>
+  </div>`;
+}
+
+function renderModePopover(){
+  if (!S.modePop) return '';
+  const opts = [
+    ['bypass', '完全访问（推荐）', '读写文件、运行命令、派发 Agent 与定时任务均直接执行'],
+    ['accept-edits', '自动接受编辑', '文件夹内修改直接执行，运行命令前先问你'],
+    ['manual', '询问权限', '修改文件、运行命令前都先问你'],
+  ];
+  return `<div class="pop-menu" role="menu">
+    ${opts.map(([m, t, d]) => `<button class="pm-item" data-act="switch-mode-pop" data-mode="${m}">
+      <span class="pm-ck">${S.permMode===m ? ic('check') : ''}</span>
+      <div><b>${t}</b><span>${d}</span></div>
+    </button>`).join('')}
+  </div>`;
+}
+
+function renderAssistantPanel(){
+  if (!S.panelOpen) return '';
+  const macReady = S.macA11y && S.macScreen;
+  const macStatus = macReady ? `<span class="st ok">${ic('check')}已授权 (2/2)</span>` : `<span class="st warn">待开启 (${Number(S.macA11y)+Number(S.macScreen)}/2)</span>`;
+  let page = '';
+  if (S.panelTab === 'work') {
+    page = `<div class="hp-cards">
+      <button class="hp-card" data-act="toast" data-msg="文件列表（与现有功能一致）"><b>文件</b><span class="st">2 份新的</span>${ic('folder','gl')}</button>
+      <button class="hp-card" data-act="toast" data-msg="定时任务（与现有功能一致）"><b>定时任务</b><span class="st">每日早报 · 08:30</span>${ic('clock','gl')}</button>
+    </div>`;
+  } else if (S.panelTab === 'abilities') {
+    page = `<div class="hp-cards">
+      <button class="hp-card" data-act="toast" data-msg="记忆页（与现有功能一致）"><b>记忆</b><span class="st">3 条偏好</span>${ic('brain','gl')}</button>
+      <button class="hp-card" data-act="toast" data-msg="技能页（与现有功能一致）"><b>技能</b><span class="st">已启用 6 个</span>${ic('list','gl')}</button>
+      <button class="hp-card" data-act="open-chrome-sheet">
+        <b>浏览器</b>
+        <span class="st ${S.chromeExt && S.siteAccess!=='act' ? 'warn' : 'ok'}">${ic('check')}${S.chromeExt ? (S.siteAccess==='act' ? 'Chrome · 所有网址直连' : 'Chrome · 新网址询问') : '内置已开启'}</span>
+        ${ic('globe','gl')}
+      </button>
+      <button class="hp-card highlight" data-act="open-mac-sheet">
+        <b>电脑操控 <span class="badge acc" style="height:15px;font-size:9.5px;padding:0 5px">补齐入口</span></b>
+        ${macStatus}
+        ${ic('cursor','gl')}
+      </button>
+      <button class="hp-card wide" data-act="toast" data-msg="连接器管理（与现有功能一致）"><b>连接器</b><span class="st">Linear、GitHub 已连接</span>${ic('puzzle','gl')}</button>
+      <button class="hp-card wide" data-act="toast" data-msg="联网搜索（与现有功能一致）"><b>联网搜索</b><span class="st ok">已开启</span>${ic('search','gl')}</button>
+    </div>`;
+  } else {
+    page = `<div class="grp">
+      <button class="row go" data-act="toast" data-msg="模型选择页（与现有功能一致）"><div class="t"><div class="n">模型</div></div><span class="v">${S.modelName} · 高</span>${ic('chev','chev')}</button>
+      <button class="row go" data-act="cycle-mode">
+        <div class="t"><div class="n">权限模式</div></div>
+        <span class="v" style="color:${S.permMode==='bypass'?'var(--accent-t)':'var(--orange)'};font-weight:600">${modeTitle(S.permMode)}</span>
+        ${ic('chevD','chev')}
+      </button>
+      <div class="row"><div class="t"><div class="n">免打扰</div></div><button class="sw" data-sw="1"></button></div>
+    </div>
+    <p class="set-note">${modeDesc(S.permMode)}。Her 创建的子智能体和定时任务也按此权限运行（已移除过期的“需 Touch ID 确认”文案）。</p>
+    <div class="grp">
+      <button class="row go" data-act="open-mac-sheet"><div class="t"><div class="n">环境</div></div><span class="v">MacBook Pro</span>${ic('chev','chev')}</button>
+    </div>`;
+  }
+
+  return `<aside class="her-panel" aria-label="助手设置">
+    <div class="hp-top">
+      <span style="font-size:12px;color:var(--l3);padding-left:6px">助手设置</span>
+      <button class="tb-btn" data-act="toggle-panel" title="关闭">${ic('x')}</button>
+    </div>
+    <div class="hp-body">
+      <div class="hp-hero">${cat()}<h3>Her</h3></div>
+      <div class="hp-tabs" role="tablist">
+        <button class="${S.panelTab==='work'?'on':''}" data-ptab="work">${ic('list')}工作</button>
+        <button class="${S.panelTab==='abilities'?'on':''}" data-ptab="abilities">${ic('puzzle')}能力</button>
+        <button class="${S.panelTab==='settings'?'on':''}" data-ptab="settings">${ic('gear')}设置</button>
+      </div>
+      ${page}
+    </div>
+  </aside>`;
+}
+
+function mainWin(){
+  const macReady = S.macA11y && S.macScreen;
+  const msgsHtml = S.messages.map(m => m.who === 'user'
+    ? `<div class="um"><div class="bub">${m.text}</div></div>`
+    : `<div class="bm">
+         <div class="bbub">${m.text}</div>
+         ${m.card ? `<div class="scard"><span class="tile" style="background:#b0705a">C</span><div class="scard-main"><b>${m.card.title}</b><small>${m.card.sub}</small></div><span class="badge ok">${ic('check')}完成</span></div>` : ''}
+       </div>`
+  ).join('');
+
+  return `<aside class="mside">
+    ${lights}
+    <nav class="mnav">
+      <button class="ni" data-act="toast" data-msg="新建编程会话">${ic('pencil')}<span>新会话</span></button>
+      <button class="ni sel">${cat('',true)}<span>Her</span></button>
+      <button class="ni" data-act="toast" data-msg="团队概览">${ic('grid')}<span>概览</span></button>
+    </nav>
+    <div class="side-h">任务</div>
+    <div class="task-list">
+      ${S.tasks.length ? S.tasks.map(t => `<div class="task-row"><i class="${t.st}"></i><div><div style="color:var(--l1);font-weight:550">${t.title}</div><div style="font-size:11px;color:var(--l3)">${t.sub}</div></div></div>`).join('')
+        : `<div style="padding:8px;font-size:12px;color:var(--l3);line-height:1.5">你发起的对话和 Her 派出的任务都会显示在这里。</div>`}
+    </div>
+    <div class="acct-bar"><span class="acct-av">Y</span><div><b style="font-size:12.5px;display:block">yipengfei</b><small style="font-size:11px;color:var(--l3)">MacBook Pro · 在线</small></div></div>
+  </aside>
+
+  <section class="her-col">
+    <div class="her-head">
+      <div class="her-id">
+        <button class="her-av-btn ${S.panelOpen?'on':''}" data-act="toggle-panel" title="点击打开助手设置">
+          ${cat(S.pendingApproval ? 'busy' : '')}
+        </button>
+        <div class="her-cap">
+          <b>Her</b>
+          <span>· ${S.pendingApproval ? '<em style="color:var(--orange);font-style:normal">1 项等你批准</em>' : '随时待命'}</span>
+        </div>
+      </div>
+      <button class="tb-btn" data-act="toast" data-msg="进展页：查看子智能体与后台任务" title="进展">
+        ${ic('pulse')}
+        ${S.pendingApproval ? '<i class="tb-dot"></i>' : ''}
+      </button>
+      <button class="tb-btn" data-act="toggle-panel" title="助手设置与更多">${ic('more')}</button>
+    </div>
+
+    <div class="cscroll" id="cscroll">
+      <div class="clog">
+        ${renderInlineSetupCard()}
+        ${msgsHtml}
+      </div>
+    </div>
+
+    ${renderApprovalBanner()}
+
+    <div class="cmp-zone">
+      ${renderModePopover()}
+      <form class="cmp-box" id="chat-form">
+        <input class="cmp-in" id="chat-in" placeholder="发消息给 Her（回车体验当前权限模式下的响应）…" autocomplete="off">
+        <button type="submit" class="send-btn" title="发送">${ic('send')}</button>
+      </form>
+      <div class="cmp-meta">
+        <button type="button" class="mode-pill ${S.permMode==='bypass'?'full':'ask'}" data-act="toggle-mode-pop" title="点击直接切换权限模式，无需再找头像">
+          ${ic(S.permMode==='bypass'?'bolt':'shield')}
+          <span>${modeTitle(S.permMode)}</span>
+          ${ic('chevD')}
+        </button>
+        <button type="button" class="cap-chip ${S.chromeExt && S.siteAccess==='act' ? 'on' : ''}" data-act="open-chrome-sheet" title="点击配置 Chrome 连接与网址访问权限">
+          <i style="${S.chromeExt && S.siteAccess!=='act' ? 'background:var(--orange)' : ''}"></i>${S.chromeExt ? (S.siteAccess==='act' ? 'Chrome · 所有网址直连' : 'Chrome · 新网址询问') : '内置浏览器 · 连 Chrome'}
+        </button>
+        <button type="button" class="cap-chip ${macReady?'on':''}" data-act="open-mac-sheet">
+          <i></i>${macReady ? '电脑操控已开' : '电脑操控待授权'}
+        </button>
+        <button type="button" class="prompt-try" data-act="try-send">试发一句任务 →</button>
+      </div>
+    </div>
+  </section>
+  ${renderAssistantPanel()}`;
+}
+
+/* ================== 弹窗表单 (Chrome 插件安装 / Mac 操控授权 / 完全访问确认 / API Key) ================== */
+function sheetHtml(){
+  const s = S.sheet;
+  if (!s) return '';
+  const wrap = h => `<div class="scrim" id="scrim-bg"><div class="sheet">${h}</div></div>`;
+
+  /* 1. Chrome 浏览器插件引导弹窗 + 连上后原地引导「所有网址完全访问」 */
+  if (s.k === 'chrome') {
+    const tab = s.tab || 'store';
+    if (S.chromeExt) {
+      return wrap(`
+        <div class="sh">
+          <div>
+            <b>浏览器已连接 · 设置网址访问权限</b>
+            <span><b>Google Chrome</b> 带有你的真实网站登录态，网址访问权限独立于命令完全访问。</span>
+          </div>
+          <button class="tb-btn" data-act="close-sheet">${ic('x')}</button>
+        </div>
+        <div class="sb">
+          <div class="step-box" style="padding:8px 12px;border-color:rgba(63,207,134,.35);background:var(--green-bg)">
+            <span class="step-num ok">${ic('check')}</span>
+            <div class="t" style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%">
+              <div>
+                <div style="font-weight:600;font-size:12.5px;color:var(--green)">Google Chrome 扩展已握手连接</div>
+                <div style="font-size:11px;color:var(--l2)">打开的标签页会收在「Hermesh」标签组中后台操作</div>
+              </div>
+              <button class="btn" style="height:22px;font-size:11px" data-act="disconnect-chrome">断开演示</button>
+            </div>
+          </div>
+
+          <div style="font-size:11.5px;font-weight:600;color:var(--l3);padding:2px 2px 0;display:flex;justify-content:space-between">
+            <span>访问网址权限（所有公网网站）</span>
+            <span style="font-weight:400">内网 / 私有地址始终单独询问保护</span>
+          </div>
+          <div class="mode-grid">
+            <button class="mcard ${S.siteAccess==='act'?'on':''}" data-act="pick-site-access" data-site="act" style="padding:11px 12px">
+              <div class="mcard-top">
+                <span class="mcard-ico">${ic('bolt')}</span>
+                <b style="font-size:13px">所有网址完全访问</b>
+                <span class="badge acc">推荐</span>
+                <span class="mcard-radio">${S.siteAccess==='act'?ic('check'):''}</span>
+              </div>
+              <p style="font-size:11px">直接打开并操作任意公网网页，不再每遇到一个新域名就弹窗打断你。</p>
+            </button>
+            <button class="mcard ${S.siteAccess==='ask'?'on':''}" data-act="pick-site-access" data-site="ask" style="padding:11px 12px">
+              <div class="mcard-top">
+                <span class="mcard-ico">${ic('shield')}</span>
+                <b style="font-size:13px">新网址首次先问我</b>
+                <span class="mcard-radio">${S.siteAccess==='ask'?ic('check'):''}</span>
+              </div>
+              <p style="font-size:11px">首次访问某个网站时在对话中询问，可按常用站点逐个点「始终允许」。</p>
+            </button>
+          </div>
+
+          <button class="chk-row" data-act="toggle-default-yours">
+            <span class="chk-box ${S.defaultYours?'on':''}">${S.defaultYours?ic('check'):''}</span>
+            <span>默认在你的 Google Chrome 中打开新网页（不勾选则默认使用无登录态的内置浏览器）</span>
+          </button>
+        </div>
+        <div class="sf">
+          <span style="font-size:11.5px;color:var(--l3)">对应配置：<span class="mono">browser.sites."*" = ${S.siteAccess==='act'?'"act"':'null'}</span></span>
+          <button class="btn primary push" data-act="close-sheet">保存并完成</button>
+        </div>
+      `);
+    }
+    return wrap(`
+      <div class="sh">
+        <div>
+          <b>连接你的本机浏览器</b>
+          <span>Hermesh 已自动扫描本机并向 <b>Google Chrome</b>、<b>Brave</b> 注册好 Native 通信宿主。</span>
+        </div>
+        <button class="tb-btn" data-act="close-sheet">${ic('x')}</button>
+      </div>
+      <div class="sb">
+        <div class="seg" style="align-self:flex-start">
+          <button class="${tab==='store'?'on':''}" data-stab="store">方案 A：商店一键添加 + 自动发现（推荐）</button>
+          <button class="${tab==='local'?'on':''}" data-stab="local">方案 B：未上架时本地目录加载</button>
+        </div>
+
+        ${tab === 'store' ? `
+          <div class="step-box">
+            <span class="step-num ok">${ic('check')}</span>
+            <div class="t">
+              <div style="font-weight:600;font-size:12.5px">1. 已自动完成：浏览器探测与通信管道注册</div>
+              <div style="font-size:11.5px;color:var(--l2);margin-top:2px">已写入 <span class="mono">NativeMessagingHosts</span> 与 <span class="mono">External Extensions</span>，无需开开发者模式或拖文件夹。</div>
+            </div>
+          </div>
+          <div class="step-box">
+            <span class="step-num">2</span>
+            <div class="t">
+              <div style="font-weight:600;font-size:12.5px">在 Google Chrome 中点一次「启用」，随后设置网址完全访问</div>
+              <div style="font-size:11.5px;color:var(--l2);margin-top:2px">点下方按钮握手连上后，下一步即可一键开启<b>「所有网址完全访问」</b>。</div>
+            </div>
+            <button class="btn primary" data-act="sim-chrome-connect">${s.connecting ? '等待握手…' : '在 Chrome 中打开并启用'}</button>
+          </div>
+        ` : `
+          <div class="step-box">
+            <span class="step-num">1</span>
+            <div class="t">
+              <div style="font-weight:600;font-size:12.5px">一键同时打开 Chrome 扩展页与本地插件文件夹</div>
+              <div style="font-size:11.5px;color:var(--l2);margin-top:2px">直接调用本机 <span class="mono">browser/open_setup</span>，无需再跳转外部 Web 控制台窗口。</div>
+            </div>
+            <button class="btn" data-act="toast" data-msg="已调起 Google Chrome 扩展页并在 Finder 选中 Chrome Extension 文件夹">一键双开</button>
+          </div>
+          <div class="step-box">
+            <span class="step-num">2</span>
+            <div class="t">
+              <div style="font-weight:600;font-size:12.5px">开启右上角「开发者模式」拖入文件夹，随后设置网址权限</div>
+              <div style="font-size:11.5px;color:var(--l2);margin-top:2px">拖入后自动握手，并原地引导开启「所有网址完全访问」。</div>
+            </div>
+            <button class="demo-sim" data-act="sim-chrome-connect">示意：已拖入连接 →</button>
+          </div>
+        `}
+      </div>
+      <div class="sf">
+        <span style="font-size:11.5px;color:var(--l3)">内置浏览器在「完全访问」下已默认放行所有公网网址</span>
+        <button class="btn push" data-act="close-sheet">稍后再说</button>
+      </div>
+    `);
+  }
+
+  /* 2. macOS 电脑操控授权弹窗（复用 ComputerUse.tsx 焦点返回自动检测机制） */
+  if (s.k === 'mac') {
+    const both = S.macA11y && S.macScreen;
+    return wrap(`
+      <div class="sh">
+        <div>
+          <b>授权 Her 操控这台 Mac</b>
+          <span>开启系统权限后，切回此窗口会自动识别生效，无需重启应用。</span>
+        </div>
+        <button class="tb-btn" data-act="close-sheet">${ic('x')}</button>
+      </div>
+      <div class="sb">
+        <div class="grp">
+          <div class="row ic">
+            ${tile('cursor','--t-plum')}
+            <div class="t">
+              <div class="n">辅助功能（Accessibility）</div>
+              <div class="d">读取窗口结构并执行点击、输入。请在系统设置中打开 <span class="mono">hermeshd</span> 开关。</div>
+            </div>
+            ${S.macA11y
+              ? `<span class="v ok">${ic('check')}已允许</span>`
+              : `<button class="btn primary" data-act="grant-a11y">打开系统设置</button>`}
+          </div>
+          <div class="row ic">
+            ${tile('laptop','--t-blue')}
+            <div class="t">
+              <div class="n">录屏与系统录音（Screen Recording）</div>
+              <div class="d">让 Her 看清屏幕上的界面内容。请在系统设置中打开 <span class="mono">Hermesh</span> 开关。</div>
+            </div>
+            ${S.macScreen
+              ? `<span class="v ok">${ic('check')}已允许</span>`
+              : `<button class="btn primary" data-act="grant-screen">打开系统设置</button>`}
+          </div>
+        </div>
+      </div>
+      <div class="sf">
+        ${both ? `<span style="font-size:12px;color:var(--green);display:flex;align-items:center;gap:5px">${ic('check')}两项权限均已就绪</span>`
+               : `<button class="demo-sim" data-act="grant-both-mac">示意：在系统设置中开启全部并返回窗口 →</button>`}
+        <button class="btn primary push" data-act="close-sheet">${both ? '完成' : '关闭'}</button>
+      </div>
+    `);
+  }
+
+  /* 3. 从「等你批准」卡片点开的「开启完全访问并放行」确认框 */
+  if (s.k === 'upgrade-access') {
+    return wrap(`
+      <div class="sh">
+        <div>
+          <b>让「Her」开启完全访问？</b>
+          <span>它在 MacBook Pro 上读写文件、运行命令、启动编程 Agent 和定时任务都不再逐条询问你。</span>
+        </div>
+      </div>
+      <div class="sb">
+        <div class="step-box" style="border-color:rgba(61,91,255,.35);background:var(--accent-bg)">
+          <span class="step-num">${ic('bolt')}</span>
+          <div class="t" style="font-size:12px;line-height:1.5">
+            开启后将<b>立即自动批准当前正在排队的「启动 Claude Code」任务</b>，后续可在输入框下方胶囊随时切回「询问权限」。
+          </div>
+        </div>
+      </div>
+      <div class="sf">
+        <button class="btn push" data-act="close-sheet">取消</button>
+        <button class="btn accent" data-act="confirm-upgrade-access">开启完全访问并放行</button>
+      </div>
+    `);
+  }
+
+  /* 4. Token Plan / API Key 快捷接入表单 */
+  if (s.k === 'key') {
+    const isPlan = s.kind === 'plan';
+    const list = isPlan ? ['百炼 Token Plan', '火山方舟 Coding Plan', '智谱 GLM Coding Plan'] : ['DeepSeek', 'OpenAI', 'Anthropic'];
+    const cur = s.prov || list[0];
+    return wrap(`
+      <div class="sh"><b>${isPlan ? '接入哪个 Token Plan？' : '选择模型服务商'}</b><button class="tb-btn" data-act="close-sheet">${ic('x')}</button></div>
+      <div class="sb">
+        <div class="grp">
+          ${list.map(p => `<button class="row go" data-pick-prov="${p}"><div class="t"><div class="n">${p}</div></div>${cur===p?`<span class="v ok">${ic('check')}</span>`:''}</button>`).join('')}
+        </div>
+        <div style="font-size:11.5px;color:var(--l2)">密钥只加密存入这台 Mac 的凭据库，不会发给模型：</div>
+        <input class="field mono" type="password" value="sk-demo-hermesh-9823419283">
+      </div>
+      <div class="sf">
+        <button class="btn push" data-act="close-sheet">取消</button>
+        <button class="btn primary" data-act="save-key-done">保存并连接</button>
+      </div>
+    `);
+  }
+  return '';
+}
+
+/* 演示动画轮播 */
+let showTimer, showI = 0, toastTimer, swapTimer, lastKey = null, pending = null;
+const ST = {idle:'', run:'<i></i>运行中', ok:`${ic('check')}完成`, fail:'✕ 没过'};
+function showApply(){
+  const box = $('show'); if (!box) return;
+  const f = SHOW[showI % SHOW.length], say = $('s-say');
+  if (say && say.dataset.t !== f.say) { say.dataset.t = f.say; say.textContent = f.say; say.classList.remove('pop'); void say.offsetWidth; say.classList.add('pop'); }
+  for (const id of ['cc','cx','gm']) {
+    const [task, st] = f[id] || ['待命','idle'], el = $('t-'+id);
+    if (!el || el.dataset.k === task+st) continue;
+    el.dataset.k = task+st; el.className = 'tcard '+st;
+    el.querySelector('.task').textContent = task; el.querySelector('.st').innerHTML = ST[st];
+  }
+  box.dataset.ask = f.ask || 0; box.dataset.out = f.out || 0;
+  document.querySelectorAll('#acts button').forEach((b,i) => b.classList.toggle('on', i === f.act));
+}
+function playShow(from = 0){
+  clearInterval(showTimer); showI = from; showApply();
+  showTimer = setInterval(() => { if (!$('show')) return clearInterval(showTimer); showI++; showApply(); }, 2100);
+}
+
+function flash(msg){
+  S.toast = msg; render();
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { S.toast = ''; render(); }, 2600);
+}
+
+function onEnter(key){
+  const q = sel => document.querySelector('#inner '+sel);
+  FX.reset();
+  FX.ambient(S.win === 'ob');
+  clearInterval(showTimer);
+  if (key === 'ob:welcome') FX.assemble(q('.mark'));
+  if (key === 'ob:her:0') FX.later(() => playShow(), 500);
+  if (key === 'ob:her:2') FX.later(() => FX.burst(q('.her-face'), FX.CAT, 52, 6), 380);
+  if (key === 'ob:done') { FX.later(() => FX.confetti(), 250); FX.later(() => FX.burst(q('.her-face'), FX.CAT, 38, 6), 450); }
+}
+
+function render(){
+  const cls = S.win === 'ob' ? 'ob' : 'mainw';
+  const inner = $('inner');
+  const obMap = {welcome:obWelcome, team:obTeam, her:obHer, perms:obPerms, far:obFar, done:obDone};
+  const html = S.win === 'ob' ? obMap[S.page]() : mainWin();
+  const key = S.win === 'ob' ? `ob:${S.page}${S.page==='her'?':'+(S.model===2?2:0):''}` : `main:${S.scene}`;
+  const resized = !win.classList.contains(cls);
+
+  win.className = `win ${cls}`;
+  win.dataset.step = S.win !== 'ob' ? 'main' : (S.page === 'her' && S.model === 2 ? 'awake' : S.page);
+  win.style.setProperty('--p', {welcome:'6%', team:'24%', her:'44%', perms:'66%', far:'84%', done:'100%'}[S.page] || '0%');
+
+  if (key !== lastKey) {
+    const first = lastKey === null && !inner.innerHTML;
+    lastKey = key; pending = [html, cls];
+    clearTimeout(swapTimer);
+    inner.classList.remove('entering'); inner.classList.add('leaving');
+    swapTimer = setTimeout(() => {
+      inner.className = `inner ${pending[1]} entering`;
+      inner.innerHTML = pending[0];
+      pending = null;
+      onEnter(key);
+    }, first ? 0 : resized ? 460 : 160);
+  } else if (pending) {
+    pending = [html, cls];
+  } else {
+    inner.classList.remove('entering');
+    inner.innerHTML = html;
+    showApply();
+  }
+
+  $('over').innerHTML = `${sheetHtml()}${S.toast ? `<div class="toast">${S.toast}</div>` : ''}`;
+  $('steps').innerHTML = SCENES.map((s,i) => `${i===6?'<span class="gap"></span>':''}<button class="${S.scene===s[0]?'on':''} ${s[2]?'is-new':''}" data-scene="${s[0]}"><i>${i+1}</i>${s[1]}</button>`).join('');
+  const curScene = SCENES.find(s => s[0] === S.scene);
+  $('cap').innerHTML = curScene ? curScene[4] : '';
+}
+
+/* 发送测试消息：直观体验「完全访问」无感直跑 vs 「询问权限」卡住弹窗 */
+function sendDemoTask(text){
+  const msg = text.trim() || '去 Linear 看下最近报错并让 Codex 补一个回归测试';
+  S.messages.push({who:'user', text: msg});
+  S.inlineCard = false;
+  if (S.permMode !== 'bypass') {
+    S.pendingApproval = 'tool';
+    S.tasks.unshift({title: msg.slice(0, 18), sub:'Claude Code · 等你批准', st:'wait'});
+  } else if (S.chromeExt && S.siteAccess === 'ask') {
+    S.pendingApproval = 'site';
+    S.tasks.unshift({title: msg.slice(0, 18), sub:'Her · 等你批准网址访问', st:'wait'});
+  } else {
+    S.messages.push({
+      who:'her',
+      text:'收到，已直接读取网页并完成测试与报告整理（执行完全访问 + 所有网址直连下全程无需打断你审批）：',
+      card:{title: msg.slice(0, 18), sub:'Claude Code · owner-mac/demo · 直接执行完成', st:'ok'}
+    });
+    S.tasks.unshift({title: msg.slice(0, 18), sub:'Claude Code · 已完成', st:'ok'});
+  }
+  render();
+  const sc = $('cscroll');
+  if (sc) sc.scrollTop = sc.scrollHeight;
+}
+
+/* 事件处理 */
+const ACT = {
+  start(){ S.page='team'; S.found=false; S.scene='team'; render(); setTimeout(()=>{ S.found=true; render(); }, 1300); return true; },
+  'team-done'(){ S.page='her'; S.model=0; S.scene='her'; },
+  'way-chatgpt'(){ S.model=1; },
+  'way-back'(){ S.model=0; },
+  'model-done'(){ S.model=2; S.modelName='gpt-6.1-sol'; },
+  'open-key-sheet'(b){ S.sheet={k:'key', kind:b.dataset.kind, prov:b.dataset.kind==='plan'?'百炼 Token Plan':'DeepSeek'}; },
+  'save-key-done'(){ S.modelName = S.sheet.prov === 'DeepSeek' ? 'deepseek-v3.2' : 'qwen3-coder-plus'; S.sheet=null; S.model=2; },
+  'skip-her'(){ S.page='far'; S.scene='far'; },
+  'go-perms'(){ S.page='perms'; S.scene='perms'; },
+  'pick-mode'(b){ S.permMode = b.dataset.mode; flash(`已选择「${modeTitle(S.permMode)}」`); return true; },
+  'open-chrome-sheet'(){ S.sheet={k:'chrome', tab:'store', connecting:false}; },
+  'sim-chrome-connect'(){
+    S.sheet.connecting = true; render();
+    setTimeout(() => {
+      S.chromeExt = true;
+      if (S.permMode === 'bypass') S.siteAccess = 'act';
+      if (S.sheet?.k==='chrome') S.sheet.connecting = false;
+      flash('Chrome 已连接，请确认网址访问权限');
+    }, 450);
+    return true;
+  },
+  'disconnect-chrome'(){ S.chromeExt = false; },
+  'pick-site-access'(b){
+    S.siteAccess = b.dataset.site;
+    flash(S.siteAccess === 'act' ? '已设为「所有网址完全访问」' : '已设为「新网址首次先问我」');
+    return true;
+  },
+  'toggle-default-yours'(){ S.defaultYours = !S.defaultYours; },
+  'upgrade-all-sites'(){
+    S.siteAccess = 'act';
+    S.pendingApproval = false;
+    S.messages.push({
+      who:'her',
+      text:'已开启所有网址完全访问：已直接读取 Linear 本周 4 项高优任务，并同步写入 Notion 周报页（跨站点连续操作无需再逐个审批）。',
+      card:{title:'同步 Linear 高优任务到 Notion', sub:'Google Chrome · linear.app → notion.so · 已完成', st:'ok'}
+    });
+    if (S.tasks[0]) { S.tasks[0].sub = 'Google Chrome · 已完成'; S.tasks[0].st = 'ok'; }
+    flash('已开启「所有网址完全访问」，后续访问任意公网站点不再询问');
+    return true;
+  },
+  'approve-site-once'(){
+    S.pendingApproval = false;
+    S.messages.push({
+      who:'her',
+      text:'已读取 Linear 任务列表；接下来写入 Notion 时若未开「所有网址完全访问」，首次遇到 notion.so 还会再询问一次。',
+      card:{title:'读取 Linear 高优任务', sub:'Google Chrome · linear.app · 已完成', st:'ok'}
+    });
+    if (S.tasks[0]) { S.tasks[0].sub = 'Google Chrome · 已完成'; S.tasks[0].st = 'ok'; }
+  },
+  'open-mac-sheet'(){ S.sheet={k:'mac'}; },
+  'grant-a11y'(){ S.macA11y = true; flash('已检测到「辅助功能」开启'); return true; },
+  'grant-screen'(){ S.macScreen = true; flash('已检测到「录屏权限」开启'); return true; },
+  'grant-both-mac'(){ S.macA11y = true; S.macScreen = true; flash('窗口切回：已自动识别 2 项 Mac 操控权限'); return true; },
+  'perms-done'(){ S.page='far'; S.scene='far'; },
+  'far-done'(){ S.page='done'; S.scene='done'; },
+  'enter-main'(){ S.win='main'; S.scene='main-ready'; S.panelOpen=false; S.pendingApproval=false; S.inlineCard=false; resetMessagesForScene('main-ready'); lastKey=null; },
+  'toggle-panel'(){ S.panelOpen = !S.panelOpen; },
+  'toggle-mode-pop'(){ S.modePop = !S.modePop; },
+  'switch-mode-pop'(b){
+    const next = b.dataset.mode;
+    S.modePop = false;
+    if (next === 'bypass' && S.pendingApproval) { S.sheet = {k:'upgrade-access'}; return; }
+    S.permMode = next;
+    flash(`权限模式已切换为「${modeTitle(next)}」`);
+    return true;
+  },
+  'cycle-mode'(){
+    const order = ['bypass', 'accept-edits', 'manual'];
+    S.permMode = order[(order.indexOf(S.permMode)+1)%order.length];
+    flash(`权限模式：${modeTitle(S.permMode)}`);
+    return true;
+  },
+  'open-upgrade-access'(){ S.sheet = {k:'upgrade-access'}; },
+  'confirm-upgrade-access'(){
+    S.sheet = null;
+    S.permMode = 'bypass';
+    S.pendingApproval = false;
+    S.messages.push({
+      who:'her',
+      text:'已开启完全访问并继续执行刚才的任务：登录页重定向循环已修复，测试全部通过。',
+      card:{title:'修复登录重定向循环', sub:'Claude Code · owner-mac/demo · 已完成', st:'ok'}
+    });
+    if (S.tasks[0]) { S.tasks[0].sub = 'Claude Code · 已完成'; S.tasks[0].st = 'ok'; }
+    flash('Her 已开启完全访问，并自动放行当前任务');
+    return true;
+  },
+  'approve-once'(){
+    S.pendingApproval = false;
+    S.messages.push({
+      who:'her',
+      text:'已收到批准，Claude Code 正在修复登录页重定向问题…',
+      card:{title:'修复登录重定向循环', sub:'Claude Code · owner-mac/demo · 已完成', st:'ok'}
+    });
+    if (S.tasks[0]) { S.tasks[0].sub = 'Claude Code · 已完成'; S.tasks[0].st = 'ok'; }
+  },
+  'deny-appr'(){ S.pendingApproval = false; flash('已拒绝本次调用'); return true; },
+  'dismiss-inline'(){ S.inlineCard = false; },
+  'try-send'(){ sendDemoTask('帮我检查最近一次提交的报错并让 Codex 补一个回归测试'); return true; },
+  'close-sheet'(){ S.sheet = null; },
+};
+
+win.addEventListener('click', e => {
+  if (e.target.id === 'scrim-bg') { S.sheet = null; return render(); }
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.sw) return b.classList.toggle('on');
+  if (b.dataset.show !== undefined) return playShow(+b.dataset.show);
+  if (b.dataset.ptab) { S.panelTab = b.dataset.ptab; return render(); }
+  if (b.dataset.stab && S.sheet) { S.sheet.tab = b.dataset.stab; return render(); }
+  if (b.dataset.pickProv && S.sheet) { S.sheet.prov = b.dataset.pickProv; return render(); }
+  const a = b.dataset.act;
+  if (!a) return;
+  if (a === 'toast') return flash(b.dataset.msg);
+  if (ACT[a] && !ACT[a](b)) render();
+});
+
+win.addEventListener('submit', e => {
+  if (e.target.id === 'chat-form') {
+    e.preventDefault();
+    const input = $('chat-in');
+    sendDemoTask(input ? input.value : '');
+  }
+});
+
+$('steps').addEventListener('click', e => {
+  const b = e.target.closest('button[data-scene]');
+  if (b) goScene(b.dataset.scene);
+});
+
+$('theme-ctl').addEventListener('click', e => {
+  const b = e.target.closest('button[data-mtheme]');
+  if (!b) return;
+  document.documentElement.dataset.mainTheme = b.dataset.mtheme;
+  document.querySelectorAll('#theme-ctl button').forEach(x => x.classList.toggle('on', x === b));
+});
+
+/* 默认打开第 4 步「Her · 行动与授权」，方便第一眼看到新增核心页，同时可点顶部任意步骤重走全流程 */
+goScene('perms');
+</script>
+</body>
+</html>

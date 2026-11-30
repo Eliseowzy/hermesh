@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
+import type { PermissionMode } from "@hermesh/her-protocol";
 import type { Machine } from "@hermesh/proto/local";
 import { AgentLogo } from "@hermesh/ui";
 import { local } from "../api";
+import { controlEdits } from "../her/abilities";
+import { CapabilitiesRows, ChromeSetupContent, MacControlContent, dismissInline, useHerCapabilities } from "../her/Capabilities";
 import { Cat } from "../her/Cat";
 import { useEnvironment } from "../her/connection";
 import { modelTitle } from "../her/format";
@@ -225,6 +228,165 @@ export function HerAwake({ m, next }: { m: Machine; next: () => void }) {
           {t("herStep.next")}
         </button>
       </div>
+    </>
+  );
+}
+
+/**
+ * 3b Permissions & local capabilities: right after Her wakes on a model, guide the owner to choose
+ * Full Access (recommended) or Ask Permissions, connect Chrome with full site access, and grant
+ * computer use on macOS.
+ */
+export function HerPerms({ m, next }: { m: Machine; next: () => void }) {
+  const { t } = useTranslation("firstrun");
+  const env = useEnvironment(m);
+  const caps = useHerCapabilities(m, env.rpc);
+  const [mode, setMode] = useState<PermissionMode>("bypass-permissions");
+  const [sheet, setSheet] = useState<null | "chrome" | "mac">(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const model = env.models.defaults?.model;
+
+  useEffect(() => {
+    if (!sheet) return;
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setSheet(null);
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [sheet]);
+
+  const confirm = async () => {
+    setSaving(true);
+    setError("");
+    try {
+      const bot = env.bots.find((b) => b.default) ?? env.bots[0];
+      if (bot) {
+        await local.setHerAssistantMode({ machineId: m.machineId, botId: bot.id, permissionMode: mode });
+      }
+      if (mode === "bypass-permissions" && caps.browser && !caps.browser.controlling && caps.browser.program) {
+        await caps.writeConfig(controlEdits(true)).catch(() => {});
+      }
+      dismissInline(m.machineId);
+      next();
+    } catch (e) {
+      setError(errorText(e));
+      setSaving(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="fr-main mid wide fr-perms" data-testid="her-perms-step">
+        <div className="fr-face sm in" style={rise(0)}>
+          <Cat small={false} busy />
+        </div>
+        <h2 className="fr-title in" style={{ ...rise(1), marginTop: 10 }}>
+          {t("perms.title")}
+        </h2>
+        <p className="fr-text in" style={{ ...rise(1), maxWidth: 560 }}>
+          {model ? t("perms.sub", { model: modelTitle(model, env.models) }) : t("perms.subPlain")}
+        </p>
+
+        <div className="fr-perm-wrap">
+          <div className="cap-sec-lbl in" style={rise(2)}>
+            <span>{t("perms.modeLabel")}</span>
+            <em>{t("perms.modeHint")}</em>
+          </div>
+          <div className="cap-modes in" style={rise(2)} role="radiogroup" aria-label={t("perms.modeLabel")}>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={mode === "bypass-permissions"}
+              className={`cap-mcard ${mode === "bypass-permissions" ? "on" : ""}`}
+              data-testid="her-perm-full"
+              onClick={() => setMode("bypass-permissions")}
+            >
+              <div className="cap-mcard-h">
+                <span className="cap-mcard-i">
+                  <Icon name="bolt" />
+                </span>
+                <b>{t("perms.fullTitle")}</b>
+                <span className="cap-rec">{t("perms.recommended")}</span>
+                <span className="cap-radio">{mode === "bypass-permissions" && <Icon name="check" />}</span>
+              </div>
+              <p>{t("perms.fullDesc")}</p>
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={mode === "manual"}
+              className={`cap-mcard ${mode === "manual" ? "on" : ""}`}
+              data-testid="her-perm-ask"
+              onClick={() => setMode("manual")}
+            >
+              <div className="cap-mcard-h">
+                <span className="cap-mcard-i">
+                  <Icon name="shield" />
+                </span>
+                <b>{t("perms.askTitle")}</b>
+                <span className="cap-radio">{mode === "manual" && <Icon name="check" />}</span>
+              </div>
+              <p>{t("perms.askDesc")}</p>
+            </button>
+          </div>
+
+          <div className="cap-sec-lbl in" style={rise(3)}>
+            <span>{t("perms.capLabel")}</span>
+            <em>{t("perms.capHint")}</em>
+          </div>
+          <div className="in" style={rise(3)}>
+            <CapabilitiesRows
+              caps={caps}
+              onOpenChrome={() => setSheet("chrome")}
+              onOpenComputer={() => setSheet("mac")}
+            />
+          </div>
+        </div>
+        {error && <p className="fr-err">{error}</p>}
+      </div>
+
+      <div className="fr-end in" style={rise(4)}>
+        <p className="fr-note">
+          <Icon name="shield" />
+          {t("perms.note")}
+        </p>
+        <button
+          type="button"
+          className="link"
+          disabled={saving}
+          onClick={() => {
+            dismissInline(m.machineId);
+            next();
+          }}
+        >
+          {t("perms.skip")}
+        </button>
+        <button type="button" className="btn primary md" disabled={saving} data-testid="her-perms-confirm" onClick={() => void confirm()}>
+          {t("perms.confirm")}
+        </button>
+      </div>
+
+      {sheet === "chrome" && (
+        <div className="fr-scrim" onMouseDown={(e) => e.target === e.currentTarget && setSheet(null)}>
+          <div className="fr-sheet wide" role="dialog" aria-modal="true">
+            <ChromeSetupContent
+              rpc={env.rpc}
+              browser={caps.browser}
+              browserLabel={caps.browserLabel}
+              recommendFullSites={mode === "bypass-permissions"}
+              onWriteConfig={caps.writeConfig}
+              onClose={() => setSheet(null)}
+            />
+          </div>
+        </div>
+      )}
+
+      {sheet === "mac" && caps.computer.kind === "permissions" && (
+        <div className="fr-scrim" onMouseDown={(e) => e.target === e.currentTarget && setSheet(null)}>
+          <div className="fr-sheet wide" role="dialog" aria-modal="true">
+            <MacControlContent rows={caps.computer.rows} onClose={() => setSheet(null)} />
+          </div>
+        </div>
+      )}
     </>
   );
 }

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { fixture, launch, snap } from "./app";
+import { fixture, launch, pickFrom, snap } from "./app";
 
 // Her's page (docs/her-panel-demo.html), as the owner uses it, against her itself with her-mock as its model. Run by
 // TestDesktopHerPage, which needs her built. One story: Her is turned on on work-mac, with Tencent Cloud's Token
@@ -23,6 +23,16 @@ test("Her's page: its tabs, and the pages its cards and rows open beside the con
   await log.getByLabel("腾讯云 Token Plan 的 API Key").fill("sk-e2e-plan-key");
   await log.getByRole("button", { name: "保存" }).click();
   await expect(log).toContainText("已接上 腾讯云 Token Plan", { timeout: 60_000 });
+
+  // Inline action-permissions card right below Her's greeting, and the always-visible status bar under the composer.
+  const inlineCaps = page.getByTestId("her-inline-caps");
+  await expect(inlineCaps).toBeVisible({ timeout: 30_000 });
+  await expect(inlineCaps).toContainText("行动权限与本机能力");
+  await expect(page.getByTestId("her-mode-pill")).toContainText("询问权限", { timeout: 30_000 });
+  await expect(page.getByTestId("her-browser-pill")).toContainText("连接浏览器");
+  expect((await page.locator(".her .cmp").boundingBox())!.height).toBeLessThan(50);
+  await inlineCaps.getByRole("button", { name: "先开始聊" }).click();
+  await expect(inlineCaps).toBeHidden();
 
   const herPage = page.getByRole("complementary", { name: "助手设置" });
   await page.getByTestId("her-avatar").click();
@@ -88,6 +98,11 @@ test("Her's page: its tabs, and the pages its cards and rows open beside the con
   await control.click();
   await expect(control).toHaveAttribute("aria-checked", "true", { timeout: 30_000 });
   await expect(browser).toContainText("你的 Chrome");
+  await browser.getByRole("button", { name: "去连接…" }).click();
+  const chromeDialog = page.getByTestId("her-chrome-connect");
+  await expect(chromeDialog).toBeVisible();
+  await chromeDialog.getByRole("button", { name: "稍后再说" }).click();
+  await expect(chromeDialog).toBeHidden();
   await expect(browser).toContainText("还没有例外");
   await browser.getByTestId("her-browser-site").fill("example.com");
   await browser.getByTestId("her-browser-site-add").click();
@@ -143,6 +158,47 @@ test("Her's page: its tabs, and the pages its cards and rows open beside the con
   await expect(herPage.getByRole("tab", { name: "设置" })).toHaveAttribute("aria-selected", "true");
   await herPage.getByRole("button", { name: "关闭" }).click();
   await expect(herPage).toBeHidden();
+
+  // Approval banner upgrades: 1-click Full Access + auto-approve on command approval, then All Sites Full Access on site approval.
+  const composer = page.getByRole("textbox", { name: "消息" });
+  await composer.fill("[[mock:bash:touch 批准.txt]] 建个文件");
+  await composer.press("Enter");
+  const cmdApproval = page.getByRole("region", { name: "等你批准" });
+  await expect(cmdApproval).toContainText("touch 批准.txt", { timeout: 60_000 });
+  await cmdApproval.getByTestId("her-approval-full-access").click();
+  const accessDialog = page.getByRole("dialog", { name: /完全访问/ });
+  await expect(accessDialog).toContainText("开启后将同时自动批准当前等待你确认的操作。");
+  await expect(accessDialog.getByTestId("her-access-confirm")).toHaveText("开启完全访问并放行");
+  await accessDialog.getByTestId("her-access-confirm").click();
+  await expect(cmdApproval).toBeHidden({ timeout: 30_000 });
+  await expect(page.getByTestId("her-mode-pill")).toContainText("完全访问", { timeout: 30_000 });
+  await expect(page.getByTestId("her-browser-pill")).toContainText("内置浏览器 · 连 Chrome");
+
+  // Add this Mac (which has browser.extension = true) to verify All Sites Full Access on user's Chrome even under Full Access mode.
+  await pickFrom(page.getByTestId("her-more-btn"), page.getByRole("menuitem", { name: "添加环境…", exact: true }));
+  const addEnv = page.getByRole("dialog", { name: "添加环境" });
+  await addEnv.getByRole("listitem").filter({ hasText: "这台 Mac" }).getByRole("button", { name: "开启 Her" }).click();
+  await expect(addEnv).toBeHidden({ timeout: 60_000 });
+  await expect(composer).toBeEnabled({ timeout: 60_000 });
+  await pickFrom(page.getByTestId("her-mode-pill"), page.getByRole("menuitemradio", { name: /完全访问/ }));
+  await page.getByTestId("her-access-confirm").click();
+  await expect(page.getByTestId("her-mode-pill")).toContainText("完全访问", { timeout: 30_000 });
+
+  await composer.fill("[[mock:yours:https://news.ycombinator.com/]] 看看");
+  await composer.press("Enter");
+  const siteApproval = page.getByRole("region", { name: "等你批准" });
+  await expect(siteApproval).toContainText("news.ycombinator.com", { timeout: 60_000 });
+  await expect(siteApproval).toContainText("你的浏览器含真实登录态");
+  await siteApproval.getByTestId("her-approval-all-sites").click();
+  const chromeWait = page.getByRole("region", { name: "连接你的 Chrome？" });
+  await expect(chromeWait).toBeVisible({ timeout: 60_000 });
+  await chromeWait.getByRole("button", { name: "这次用内置浏览器" }).click();
+  await expect(chromeWait).toBeHidden({ timeout: 30_000 });
+  await page.getByTestId("her-avatar").click();
+  await herPage.getByRole("tab", { name: "能力" }).click();
+  await herPage.getByTestId("her-browser").click();
+  await expect(page.getByTestId("her-browser-page").getByTestId("her-browser-all-sites")).toHaveValue("act", { timeout: 30_000 });
+  await page.getByTestId("her-browser-page").getByRole("button", { name: "关闭" }).click();
   await app.close();
 
   // English UI against the same Her environment: desktop sends directly without a backend AI-sharing modal,

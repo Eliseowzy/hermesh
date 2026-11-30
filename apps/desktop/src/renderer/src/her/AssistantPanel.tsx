@@ -3,6 +3,8 @@ import { useTranslation } from "react-i18next";
 import { routineDot, type SessionView } from "@hermesh/her-client";
 import type { AvatarHue, AvatarInput, BotSummary, McpServerView, ModelsListResult, PermissionMode } from "@hermesh/her-protocol";
 import { local } from "../api";
+import { useComputerUse } from "../her-computer/ComputerUse";
+import { computerUseView } from "../her-computer/status";
 import { Icon } from "../icons";
 import { herAnswers } from "../skew";
 import { useStore } from "../store";
@@ -226,14 +228,17 @@ function WorkCards({ bot }: { bot: BotSummary }) {
   );
 }
 
-/** Abilities: her memory, her skills, the connectors as themselves, web search and the browsers. */
+/** Abilities: her memory, her skills, the connectors as themselves, web search, browsers and local computer use. */
 function AbilityCards({ bot }: { bot: BotSummary }) {
   const { t } = useTranslation("her");
   const { t: tc } = useTranslation("common");
+  const { t: tComp } = useTranslation("computer");
   const her = useHer();
   const { memory, older } = useMemory(bot);
   const [searching, setSearching] = useState<boolean | null>(null);
   const [browsing, setBrowsing] = useState<boolean | null>(null);
+  const desktop = useComputerUse(her.machine.local ? her.machine.machineId : "");
+  const computer = her.machine.local ? computerUseView(desktop, window.hermesh?.macos ?? 0) : { kind: "none" as const };
   const rpc = her.env.rpc;
   useEffect(() => {
     if (!rpc) return;
@@ -259,6 +264,8 @@ function AbilityCards({ bot }: { bot: BotSummary }) {
     };
   }, [rpc, her.call]);
   const onOff = (v: boolean | null): Status => (v === null ? null : { text: t(v ? "hp.on" : "hp.off") });
+  const compDone = computer.kind === "permissions" ? computer.rows.filter((r) => r.granted).length : 0;
+  const compTotal = computer.kind === "permissions" ? computer.rows.length : 0;
   return (
     <Cards>
       <Card
@@ -278,6 +285,15 @@ function AbilityCards({ bot }: { bot: BotSummary }) {
       <ConnectorTray />
       <Card id="her-search" title={t("hp.search")} icon="search" status={onOff(searching)} onOpen={() => her.setPanel({ kind: "search" })} />
       <Card id="her-browser" title={t("hp.browser")} icon="window" status={onOff(browsing)} onOpen={() => her.setPanel({ kind: "browser" })} />
+      {computer.kind === "permissions" && (
+        <Card
+          id="her-computer"
+          title={tComp("title")}
+          icon="laptop"
+          status={{ text: t("caps.computerGranted", { done: compDone, total: compTotal }), ...(compDone < compTotal && { tone: "warn" as const }) }}
+          onOpen={() => her.setPanel({ kind: "computer" })}
+        />
+      )}
     </Cards>
   );
 }

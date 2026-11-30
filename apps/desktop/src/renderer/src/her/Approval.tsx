@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { approvalPreview, argsOf, callTarget, describe, pendingApproval, toolObject, type ApprovalPreview, type SessionView } from "@hermesh/her-client";
 import type { ApprovalDecision, Op, SiteGrant } from "@hermesh/her-protocol";
 import { Mark } from "@hermesh/ui";
+import { Icon } from "../icons";
 import { Code } from "../session/Code";
 import { useStore } from "../store";
 import { meshProject, summaryParts } from "./approvalWords";
@@ -108,11 +109,13 @@ export function Approval({ view, op }: { view: SessionView; op: SendOp }) {
     const origin = grants[0].origin;
     const every = grants.findIndex((g) => g.origin === "*");
     const url = typeof target.args.url === "string" ? (target.args.url as string) : a.summary;
+    const ownReason = view.info.permission_mode === "bypass-permissions" ? t("approval.siteOwnReason") : a.reason;
     return (
       <div className="appr" role="region" aria-label={t("approval.label")}>
         <div className="appr-h">
           <Mark size={16} />
           <b title={origin}>{t("approval.siteQuestion", { site: hostOf(origin) })}</b>
+          {ownReason && <span className="why" title={a.reason ?? ownReason}>{ownReason}</span>}
           {who}
           {queue}
         </div>
@@ -125,12 +128,20 @@ export function Approval({ view, op }: { view: SessionView; op: SendOp }) {
           ) : (
             <>
               <button className="btn" disabled={busy} onClick={() => setDenying(true)}>{t("approval.denyWhy")}</button>
-              <span className="appr-sp" />
               {every >= 0 && (
-                <button className="btn" disabled={busy} title={t("approval.siteEveryDesc")} onClick={() => void give({ type: "approve_for_session", grant: every, persist: true })}>
+                <button
+                  type="button"
+                  className="appr-upgrade"
+                  disabled={busy}
+                  title={t("approval.siteEveryDesc")}
+                  data-testid="her-approval-all-sites"
+                  onClick={() => void give({ type: "approve_for_session", grant: every, persist: true })}
+                >
+                  <Icon name="bolt" />
                   {t("approval.siteEvery")}
                 </button>
               )}
+              <span className="appr-sp" />
               <button className="btn" disabled={busy} title={t("approval.siteAlwaysDesc")} onClick={() => void give({ type: "approve_for_session", grant: 0, persist: true })}>
                 {t("approval.siteAlways")}
               </button>
@@ -144,6 +155,7 @@ export function Approval({ view, op }: { view: SessionView; op: SendOp }) {
       </div>
     );
   }
+  const canUpgradeMode = view.info.permission_mode !== "bypass-permissions" && !!her.bot;
   return (
     <div className="appr" role="region" aria-label={t("approval.label")}>
       <div className="appr-h">
@@ -160,6 +172,19 @@ export function Approval({ view, op }: { view: SessionView; op: SendOp }) {
         ) : (
           <>
             <button className="btn" disabled={busy} onClick={() => setDenying(true)}>{t("approval.denyWhy")}</button>
+            {canUpgradeMode && (
+              <button
+                type="button"
+                className="appr-upgrade"
+                disabled={busy}
+                title={t("approval.turnOnFullAccessDesc")}
+                data-testid="her-approval-full-access"
+                onClick={() => her.setSheet({ kind: "access", bot: her.bot!, onApproved: () => void give({ type: "approve" }) })}
+              >
+                <Icon name="bolt" />
+                {t("approval.turnOnFullAccess")}
+              </button>
+            )}
             <span className="appr-sp" />
             {grants.length > 0 && !script && (
               <label className="appr-keep" title={t("approval.rememberDesc")}>

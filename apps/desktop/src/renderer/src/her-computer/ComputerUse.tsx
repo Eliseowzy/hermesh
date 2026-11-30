@@ -12,6 +12,10 @@ import "./computer.css";
 export function useComputerUse(machineId: string): DesktopStatus | null {
   const [status, setStatus] = useState<DesktopStatus | null>(null);
   useEffect(() => {
+    if (!machineId) {
+      setStatus(null);
+      return;
+    }
     let live = true;
     const ask = () =>
       local.herCall({ machineId, call: { request: { method: "desktop/status" } } }).then(

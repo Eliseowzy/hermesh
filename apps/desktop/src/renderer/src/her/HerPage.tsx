@@ -17,9 +17,9 @@ import { DeliveriesPanel } from "./Deliveries";
 import { Progress } from "./Progress";
 import { environments, envState, pickEnvironment } from "./environments";
 import { RoutinesPanel } from "./RoutinesPanel";
-import { BrowserPage, EnvironmentPage, ModelPage, ProviderPage, SearchPage, SkillPage, SkillsPage, StoragePage } from "./HerPages";
+import { BrowserPage, ComputerUsePage, EnvironmentPage, ModelPage, ProviderPage, SearchPage, SkillPage, SkillsPage, StoragePage } from "./HerPages";
 import { FirstRun, Setup } from "./Setup";
-import { AccessSheet, HerDialog } from "./sheets";
+import { AccessSheet, ChromeSheet, ComputerSheet, HerDialog } from "./sheets";
 import { TopBar } from "./TopBar";
 import "./her.css";
 
@@ -210,11 +210,14 @@ function Environment({ machine, envs, choose, task }: { machine: Machine; envs: 
         {bot && shown?.kind === "skill" && <SkillPage key={shown.dir} dir={shown.dir} onBack={() => setPanel({ kind: "skills" })} onClose={() => setPanel(null)} />}
         {bot && shown?.kind === "search" && <SearchPage onBack={home} onClose={() => setPanel(null)} />}
         {bot && shown?.kind === "browser" && <BrowserPage onBack={home} onClose={() => setPanel(null)} />}
+        {bot && shown?.kind === "computer" && <ComputerUsePage onBack={home} onClose={() => setPanel(null)} />}
         {bot && shown?.kind === "model" && <ModelPage view={conv.view} op={op} onBack={home} onClose={() => setPanel(null)} />}
         {bot && shown?.kind === "provider" && <ProviderPage key={shown.id} id={shown.id} onBack={() => setPanel({ kind: "model" })} onClose={() => setPanel(null)} />}
         {bot && shown?.kind === "environment" && <EnvironmentPage onBack={home} onClose={() => setPanel(null)} />}
         {bot && shown?.kind === "storage" && <StoragePage onBack={() => setPanel({ kind: "environment" })} onClose={() => setPanel(null)} />}
-        {sheet?.kind === "access" && <AccessSheet bot={sheet.bot} />}
+        {sheet?.kind === "access" && <AccessSheet bot={sheet.bot} onApproved={sheet.onApproved} />}
+        {sheet?.kind === "chrome" && <ChromeSheet recommendFullSites={conv.view?.info.permission_mode === "bypass-permissions"} />}
+        {sheet?.kind === "computer" && <ComputerSheet />}
         {sheet?.kind === "add" && <AddEnvironmentSheet />}
       </div>
     </HerContext.Provider>

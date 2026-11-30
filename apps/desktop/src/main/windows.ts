@@ -127,8 +127,10 @@ export function viewingNoticeTarget(target: string): boolean {
 }
 
 export function showMain(): BrowserWindow {
+  const notifyVisible = (w: BrowserWindow | undefined) => w && !w.isDestroyed() && w.webContents.send("window-visible", w.isVisible() && !w.isMinimized());
   if (main) {
     main.show();
+    notifyVisible(main);
     main.focus();
     return main;
   }
@@ -144,12 +146,17 @@ export function showMain(): BrowserWindow {
   applyWindowMaterial(main);
   secure(main);
   main.once("ready-to-show", () => {
-    if (known || reported) return void main?.show();
+    if (known || reported) {
+      main?.show();
+      notifyVisible(main);
+      return;
+    }
     const timer = setTimeout(() => reveal?.(), FIRST_SHOW_WAIT);
     reveal = () => {
       reveal = undefined;
       clearTimeout(timer);
       main?.show();
+      notifyVisible(main);
     };
   });
   main.on("closed", () => { main = undefined; });

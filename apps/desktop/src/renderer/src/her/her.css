@@ -717,3 +717,88 @@ button.hp-card:active{transform:scale(.985)}
 .hp-add-site{gap:8px}
 .hp-add-site .field{flex:1;min-width:0}
 .hp-add-site .psel{width:auto}
+
+/* Action permissions, browser & site access, and computer-use onboarding (Capabilities.tsx, HerStep.tsx, Approval.tsx). */
+.appr-upgrade{height:30px;padding:0 12px;border:0;border-radius:var(--r-sm);background:var(--accent-bg);color:var(--accent-t,var(--accent));font:inherit;font-size:12.5px;font-weight:600;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;cursor:pointer;transition:filter .15s,background .15s}
+.appr-upgrade:hover:not(:disabled){filter:brightness(1.06)}
+.appr-upgrade:disabled{opacity:.45;cursor:default}
+.appr-upgrade .ic{width:13px;height:13px;flex:none}
+.access-pending-note{margin:10px 0 0;padding:8px 11px;border-radius:var(--r-md);background:var(--accent-bg);color:var(--accent-t,var(--accent));font-size:12.5px;line-height:1.5}
+
+/* Status bar below Her's composer: permission mode switcher + Chrome/site-access pill + computer-use pill. */
+.cmp-meta{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:-4px;padding:0 4px}
+.mode-pill{height:24px;padding:0 9px 0 7px;border:.5px solid var(--sep);border-radius:999px;background:var(--fill);color:var(--l2);font:inherit;font-size:12px;font-weight:550;display:inline-flex;align-items:center;cursor:pointer;transition:background .15s,border-color .15s,color .15s}
+.mode-pill:hover,.mode-pill[aria-expanded="true"]{background:var(--fill2);color:var(--l1)}
+.mode-pill.full{background:var(--accent-bg);border-color:color-mix(in srgb,var(--accent) 32%,transparent);color:var(--accent-t,var(--accent))}
+.mode-pill.ask{background:color-mix(in srgb,var(--orange) 12%,transparent);border-color:color-mix(in srgb,var(--orange) 30%,transparent);color:var(--orange)}
+.mode-pill-in{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.mode-pill-in .ic{width:12.5px;height:12.5px;flex:none}
+.mode-pill-in .chev{width:11px;height:11px;opacity:.75}
+.cap-pill{height:24px;padding:0 9px;border:.5px solid var(--sep);border-radius:999px;background:var(--fill);color:var(--l2);font:inherit;font-size:11.5px;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;cursor:pointer;transition:background .15s,color .15s}
+.cap-pill:hover{background:var(--fill2);color:var(--l1)}
+.cap-dot{width:6px;height:6px;border-radius:50%;background:var(--l3);flex:none}
+.cap-pill.ok .cap-dot{background:var(--green)}
+.cap-pill.warn{color:var(--l1);border-color:color-mix(in srgb,var(--orange) 32%,transparent)}
+.cap-pill.warn .cap-dot{background:var(--orange)}
+
+/* Shared mode cards & capability rows (Cold Start HerPerms + in-chat InlineCapabilitiesCard + ChromeSheet). */
+.inline-caps{display:flex;flex-direction:column;gap:10px;width:min(560px,100%);margin-top:4px;padding:12px 14px;border-radius:var(--r-xl);background:var(--bot-reply,var(--win2));box-shadow:var(--bot-reply-sh,inset 0 0 0 .5px var(--sep))}
+.inline-caps-h{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.inline-caps-h b{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--l1)}
+.inline-caps-h b .ic{width:14px;height:14px;color:var(--accent-t,var(--accent))}
+.inline-caps-h .link{font-size:12px}
+.cap-sec-lbl{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:0 2px;font-size:12px;font-weight:600;color:var(--l2)}
+.cap-sec-lbl em{font-style:normal;font-weight:400;font-size:11.5px;color:var(--l3)}
+.cap-modes{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}
+.cap-mcard{display:flex;flex-direction:column;gap:5px;padding:10px 12px;border:1px solid var(--sep);border-radius:12px;background:var(--fill);color:var(--l1);font:inherit;text-align:left;cursor:pointer;transition:border-color .16s,background .16s,box-shadow .16s}
+.cap-mcard:hover{background:var(--fill2)}
+.cap-mcard.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--fill));box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 30%,transparent)}
+.cap-mcard-h{display:flex;align-items:center;gap:6px;min-width:0}
+.cap-mcard-i{width:22px;height:22px;border-radius:6px;background:var(--fill2);color:var(--l2);display:inline-flex;align-items:center;justify-content:center;flex:none}
+.cap-mcard.on .cap-mcard-i{background:var(--accent);color:#fff}
+.cap-mcard-i .ic{width:13px;height:13px}
+.cap-mcard-h b{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cap-rec{padding:1px 6px;border-radius:999px;background:var(--accent-bg);color:var(--accent-t,var(--accent));font-size:10.5px;font-weight:600;line-height:15px;flex:none}
+.cap-radio{margin-left:auto;width:16px;height:16px;border-radius:50%;border:1.5px solid var(--l3);display:inline-flex;align-items:center;justify-content:center;flex:none;color:#fff}
+.cap-mcard.on .cap-radio{background:var(--accent);border-color:var(--accent)}
+.cap-radio .ic{width:10px;height:10px;stroke-width:2.6}
+.cap-mcard p{margin:0;font-size:11.5px;line-height:1.48;color:var(--l2)}
+
+.cap-list{display:flex;flex-direction:column;border-radius:12px;background:var(--grp,var(--fill));border:.5px solid var(--grp-bd,var(--sep));overflow:hidden}
+.cap-row{display:flex;align-items:center;gap:11px;padding:10px 12px;position:relative;text-align:left}
+.cap-list.compact .cap-row{padding:9px 11px}
+.cap-row+.cap-row::before{content:"";position:absolute;top:0;left:49px;right:12px;border-top:.5px solid var(--sep)}
+.cap-tile{width:28px;height:28px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;flex:none;color:#fff}
+.cap-tile.blue{background:linear-gradient(145deg,#3d7cf5,#2855d9)}
+.cap-tile.plum{background:linear-gradient(145deg,#8b5cf6,#6d3cf0)}
+.cap-tile .ic{width:15px;height:15px}
+.cap-row-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.cap-row-n{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+.cap-row-n b{font-size:13px;font-weight:600;color:var(--l1)}
+.cap-row-d{font-size:11.5px;line-height:1.45;color:var(--l2)}
+.cap-mini{display:inline-flex;align-items:center;gap:3px;padding:1px 6px;border-radius:999px;background:var(--fill2);color:var(--l2);font-size:10.5px;font-weight:550;line-height:15px;white-space:nowrap}
+.cap-mini.ok{background:color-mix(in srgb,var(--green) 15%,transparent);color:var(--green)}
+.cap-mini.warn{background:color-mix(in srgb,var(--orange) 16%,transparent);color:var(--orange)}
+.cap-mini .ic{width:10px;height:10px;stroke-width:2.4}
+.cap-ok{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:550;color:var(--green);white-space:nowrap;flex:none}
+.cap-ok .ic{width:13px;height:13px}
+
+/* Chrome & Mac permission sheets (shared inside HerDialog and Cold Start .fr-sheet). */
+.cap-sheet-in{display:flex;flex-direction:column;gap:12px;text-align:left}
+.cap-sheet-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.cap-sheet-top h3{margin:0;font-size:15px;font-weight:650;color:var(--l1)}
+.cap-sheet-top .sub{margin:3px 0 0;font-size:12.5px;line-height:1.5;color:var(--l2)}
+.cap-step{display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:10px;background:var(--fill);border:.5px solid var(--sep)}
+.cap-step.ok{border-color:color-mix(in srgb,var(--green) 32%,var(--sep))}
+.cap-step-n{width:22px;height:22px;border-radius:50%;background:var(--fill2);color:var(--l1);font-size:11.5px;font-weight:650;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.cap-step-n.ok{background:color-mix(in srgb,var(--green) 18%,transparent);color:var(--green)}
+.cap-step-n .ic{width:12px;height:12px;stroke-width:2.4}
+.cap-step-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.cap-step-t b{font-size:12.5px;font-weight:600;color:var(--l1)}
+.cap-step-t span{font-size:11.5px;line-height:1.45;color:var(--l2)}
+.cap-chk{display:flex;align-items:center;gap:8px;padding:2px 2px 0;font-size:12.5px;color:var(--l1);cursor:pointer}
+.cap-err{margin:0;font-size:12px;line-height:1.45;color:var(--red)}
+.cap-foot-note{margin-right:auto;font-size:11.5px;line-height:1.4;color:var(--l3)}
+.cap-sheet-in .sheet-foot{margin-top:4px}
+.cap-sheet-in .sheet-foot .cap-ok{margin-right:auto}
+.cap-sheet-in .sheet-foot .push{margin-left:auto}

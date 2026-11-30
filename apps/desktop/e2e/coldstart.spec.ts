@@ -30,17 +30,23 @@ const colouredParticles = (page: Page) =>
 const moving = (page: Page, selector: string) => page.locator(selector).first().evaluate((el) => getComputedStyle(el).animationName !== "none");
 
 test("without an account: agents, Her and her model, the sign-in left for later, the main window", async () => {
-  const { app, page } = await launch(fixture.fresh[0].socket, { profile, start: true });
+  const { app, page } = await launch(fixture.fresh[0].socket, { profile, start: true, args: ["--disable-features=CalculateNativeWinOcclusion"] });
   // A first start shows the window at the first run's size, never the main window's first (no jump).
   const shown: number[] = [];
+  let peakParticles = 0;
   for (let i = 0; i < 30; i++) {
     shown.push(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter((w) => w.isVisible()).map((w) => w.getBounds().width)[0] ?? 0));
+    peakParticles = Math.max(peakParticles, await colouredParticles(page).catch(() => 0));
     await page.waitForTimeout(50);
   }
   expect(shown.filter((w) => w > 0)).toEqual(shown.filter((w) => w > 0).map(() => 720));
 
   // The mark gathers from particles of the aurora's colours before it is drawn (the canvas is attached in time).
-  await expect.poll(() => colouredParticles(page), { timeout: 1_500, intervals: [100] }).toBeGreaterThan(50);
+  if (peakParticles <= 50) {
+    await expect.poll(() => colouredParticles(page), { timeout: 1_500, intervals: [100] }).toBeGreaterThan(50);
+  } else {
+    expect(peakParticles).toBeGreaterThan(50);
+  }
 
   // 1 Welcome: one line, one button; nothing about accounts or servers.
   await expect(page.getByRole("heading", { name: "欢迎使用 Hermesh" })).toBeVisible({ timeout: 30_000 });
@@ -116,6 +122,19 @@ test("without an account: agents, Her and her model, the sign-in left for later,
   await snap(page, "cold-04-awake");
   await page.getByRole("button", { name: "继续" }).click();
 
+  // 3b Action permissions & capabilities: Full Access recommended by default, plus Chrome & computer-use setup.
+  await expect(page.getByRole("heading", { name: "赋予 Her 行动权限" })).toBeVisible();
+  await expect(page.getByTestId("her-perm-full")).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByTestId("her-perm-ask")).toHaveAttribute("aria-checked", "false");
+  await page.getByTestId("her-cap-browser-btn").click();
+  const chromeSheet = page.getByTestId("her-chrome-connect");
+  await expect(chromeSheet).toBeVisible();
+  await expect(chromeSheet.getByTestId("her-chrome-open-both")).toBeVisible();
+  await chromeSheet.getByRole("button", { name: "稍后再说" }).click();
+  await expect(chromeSheet).toBeHidden();
+  await snap(page, "cold-04b-perms");
+  await page.getByTestId("her-perms-confirm").click();
+
   // 4 Sign in: the network at work, and later is fine.
   await expect(page.getByRole("heading", { name: "登录，接入 Hermesh 网络" })).toBeVisible();
   await expect(page.getByText("你的 Agent 团队 · 各台设备")).toBeVisible();
@@ -138,6 +157,8 @@ test("without an account: agents, Her and her model, the sign-in left for later,
   // No account: said under the name; Her answers on this Mac.
   await expect(page.locator(".side-foot")).toContainText("未登录");
   await expect(page.getByText(/好了，我会用 .+ 和你聊，想换可以去助手设置。有什么要我做的？/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("her-mode-pill")).toContainText("完全访问", { timeout: 30_000 });
+  await expect(page.getByTestId("her-inline-caps")).toHaveCount(0);
   const status = await daemon.getStatus({});
   expect(status.initialized).toBe(false);
   expect(status.localMachineEnabled).toBe(true);

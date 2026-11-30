@@ -6,6 +6,7 @@ import { local } from "../api";
 import { ErrorLine, useAction } from "../sheets/common";
 import { useStore } from "../store";
 import { Avatar, hues, shapes } from "./Avatar";
+import { ChromeSetupContent, MacControlContent, useHerCapabilities } from "./Capabilities";
 import { useHer } from "./context";
 import "../sheets/sheets.css";
 
@@ -111,7 +112,7 @@ export function pickPicture(): Promise<{ png: string } | { error: "too_large" | 
  * Full access for an assistant: it acts without asking on its machine, and so do the agents and
  * routines it starts. The owner says so here once, knowing what it means; nothing is signed.
  */
-export function AccessSheet({ bot }: { bot: BotSummary }) {
+export function AccessSheet({ bot, onApproved }: { bot: BotSummary; onApproved?: () => void }) {
   const { t } = useTranslation("her");
   const st = useStore();
   const her = useHer();
@@ -120,6 +121,7 @@ export function AccessSheet({ bot }: { bot: BotSummary }) {
   const go = async () => {
     const ok = await act.go(() => local.setHerAssistantMode({ machineId: her.machine.machineId, botId: bot.id, permissionMode: "bypass-permissions" }));
     if (!ok) return;
+    onApproved?.();
     close();
     st.show(t("access.done", { name: bot.name }));
   };
@@ -127,15 +129,50 @@ export function AccessSheet({ bot }: { bot: BotSummary }) {
     <HerDialog label={t("access.title", { name: bot.name })} width={460} busy={act.busy} onClose={close}>
       <h3 id="sheet-title">{t("access.title", { name: bot.name })}</h3>
       <p className="sub">{t("access.body", { environment: her.machine.machineName })}</p>
+      {onApproved && <p className="access-pending-note">{t("access.approvePending")}</p>}
       <ErrorLine text={act.error} />
       <div className="sheet-foot">
         <button className="btn" onClick={close} disabled={act.busy}>
           {t("sheet.cancel")}
         </button>
-        <button className="btn primary destructive" disabled={act.busy} onClick={() => void go()}>
-          {t("access.button")}
+        <button className="btn primary destructive" disabled={act.busy} data-testid="her-access-confirm" onClick={() => void go()}>
+          {t(onApproved ? "access.buttonAndApprove" : "access.button")}
         </button>
       </div>
+    </HerDialog>
+  );
+}
+
+/** Browser extension connection & site-access setup sheet on the Her page. */
+export function ChromeSheet({ recommendFullSites = true }: { recommendFullSites?: boolean }) {
+  const { t } = useTranslation("her");
+  const her = useHer();
+  const caps = useHerCapabilities(her.machine, her.env.rpc);
+  const close = () => her.setSheet(null);
+  return (
+    <HerDialog label={t(caps.extensionConnected ? "caps.chromeSheet.connectedTitle" : "caps.chromeSheet.connectTitle")} width={520} onClose={close}>
+      <ChromeSetupContent
+        rpc={her.env.rpc}
+        browser={caps.browser}
+        browserLabel={caps.browserLabel}
+        recommendFullSites={recommendFullSites}
+        onWriteConfig={caps.writeConfig}
+        onClose={close}
+      />
+    </HerDialog>
+  );
+}
+
+/** macOS Accessibility & Screen Recording setup sheet on the Her page. */
+export function ComputerSheet() {
+  const { t } = useTranslation("her");
+  const her = useHer();
+  const caps = useHerCapabilities(her.machine, her.env.rpc);
+  const close = () => her.setSheet(null);
+  if (caps.computer.kind !== "permissions") return null;
+  return (
+    <HerDialog label={t("caps.macSheet.title")} width={500} onClose={close}>
+      <MacControlContent rows={caps.computer.rows} onClose={close} />
     </HerDialog>
   );
 }

@@ -15,8 +15,9 @@ import { addAttachments, fromFiles, PASTE_TEXT_MAX, pastedAttachments, pickFiles
  * waits, sits above it. While nothing can be sent (no model yet), nothing is
  * written either.
  */
-export function Composer({ above, onHeight, value, onChange, onAsText, onSend, placeholder, canSend = true, attachments, onAttachments, quote, onUnquote }: {
+export function Composer({ above, below, onHeight, value, onChange, onAsText, onSend, placeholder, canSend = true, attachments, onAttachments, quote, onUnquote }: {
   above?: ReactNode;
+  below?: ReactNode;
   onHeight: (h: number) => void;
   value: string;
   onChange: (v: string) => void;
@@ -136,6 +137,7 @@ export function Composer({ above, onHeight, value, onChange, onAsText, onSend, p
             </button>
           </div>
         </div>
+        {below}
       </div>
     </div>
   );

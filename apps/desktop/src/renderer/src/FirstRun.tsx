@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { parseAppLink } from "@hermesh/core";
 import { herChoices } from "./her/environments";
 import { Done } from "./firstrun/Done";
-import { HerAwake, HerChoose, awake } from "./firstrun/HerStep";
+import { HerAwake, HerChoose, HerPerms, awake } from "./firstrun/HerStep";
 import { Network } from "./firstrun/Network";
 import { firstRunDone, setFirstRunDone, setProgress, useFirstRunDone, useProgress, type Step } from "./firstrun/progress";
 import { ErasedNote, Removed } from "./firstrun/SignIn";
@@ -77,7 +77,12 @@ function ColdStart() {
     case "her":
       aura = woke ? "awake" : "her";
       page = woke ? "her:awake" : "her:choose";
-      body = !m ? null : woke ? <HerAwake m={m} next={() => go("far")} /> : <HerChoose m={m} next={() => go("far")} />;
+      body = !m ? null : woke ? <HerAwake m={m} next={() => go("perms")} /> : <HerChoose m={m} next={() => go("far")} />;
+      break;
+    case "perms":
+      aura = "perms";
+      page = "her:perms";
+      body = m ? <HerPerms m={m} next={() => go("far")} /> : null;
       break;
     case "far":
       aura = signedIn ? "linked" : "far";

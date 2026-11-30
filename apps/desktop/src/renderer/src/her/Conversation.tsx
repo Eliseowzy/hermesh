@@ -19,6 +19,7 @@ import { ChromeWait, useWaitsForChrome } from "./ChromeWait";
 import { ConnectionGlyph, ConnectionWords, useConnectionNotice } from "../ConnectionCapsule";
 import { retrying, type ConnectionNotice } from "../connection";
 import { Composer, Tile } from "./Composer";
+import { ComposerMeta } from "./Capabilities";
 import type { Conversation as Conv } from "./connection";
 import { useHer } from "./context";
 import { useMachineTitle } from "../computer";
@@ -487,7 +488,7 @@ function BotChat({ bot, conv, op, state, waiting, onWaiting }: {
       case "failure":
         return item.last ? <FailureCard key={item.key} error={item.error} working={working} model={view?.info.model} op={op} stateId={`failure:${item.key}`} /> : <PastFailure key={item.key} error={item.error} stateId={`failure:${item.key}`} />;
       case "onboarding":
-        return flow && <Onboarding key={item.key} flow={flow} bot={bot} />;
+        return flow && <Onboarding key={item.key} flow={flow} bot={bot} mode={view?.info.permission_mode ?? "manual"} />;
       default:
         return null;
     }
@@ -940,9 +941,18 @@ function Dock({ bot, conv, op, state, onWaiting, onHeight, onSpoken }: {
   ) : state.kind === "failed" ? (
     <StateNote icon="alert" title={t("env.failed", { name })} body={state.error} />
   ) : null;
+  const approvePending = asking
+    ? () =>
+        void op(
+          asking.agent
+            ? { type: "agent_approval", agent: asking.agent.id, call_id: asking.approval.call_id, decision: { type: "approve" } }
+            : { type: "approval", call_id: asking.approval.call_id, decision: { type: "approve" } },
+        )
+    : undefined;
   return (
     <Composer
       above={what}
+      below={!noModel && view ? <ComposerMeta bot={bot} view={view} onApprovePending={approvePending} /> : undefined}
       onHeight={onHeight}
       value={draft.text}
       onChange={(text) => change({ ...draft, text })}

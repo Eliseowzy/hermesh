@@ -4,6 +4,7 @@ import type { TFunction } from "i18next";
 import type { BrowserStatus, ChatGptStatus, ModelsListResult, ProviderSummary, SkillsFilesResult, SkillsListResult, StorageUsage, WebSearchSource, WebSearchStatus } from "@hermesh/her-protocol";
 import type { SessionView } from "@hermesh/her-client";
 import { agoText } from "@hermesh/core";
+import { ComputerUse } from "../her-computer/ComputerUse";
 import { Icon } from "../icons";
 import { herAnswers } from "../skew";
 import { errorText, useNow, useStore } from "../store";
@@ -838,7 +839,7 @@ export function BrowserPage({ onBack, onClose }: { onBack: () => void; onClose: 
                     {t("hp.use2")}
                   </button>
                 ) : b.yours === "off" || b.yours === "outdated" ? (
-                  <button className="btn" onClick={() => her.openConsole("browser/connect")}>
+                  <button className="btn" onClick={() => her.setSheet({ kind: "chrome" })}>
                     {t("hp.connect")}
                   </button>
                 ) : (
@@ -915,6 +916,21 @@ export function BrowserPage({ onBack, onClose }: { onBack: () => void; onClose: 
             <p className="set-note">{t("hp.sitesNote")}</p>
           </section>
         </div>
+      </div>
+    </Shell>
+  );
+}
+
+// ---- Computer use ----
+
+/** macOS Accessibility and Screen Recording permissions for Her's local desktop tools. */
+export function ComputerUsePage({ onBack, onClose }: { onBack: () => void; onClose: () => void }) {
+  const { t } = useTranslation("computer");
+  const her = useHer();
+  return (
+    <Shell title={t("title")} back={onBack} close={onClose} testid="her-computer-page">
+      <div className="form">
+        <ComputerUse machineId={her.machine.machineId} />
       </div>
     </Shell>
   );

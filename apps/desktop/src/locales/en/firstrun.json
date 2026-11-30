@@ -298,6 +298,25 @@
       "linux": "Linux server"
     }
   },
+  "perms": {
+    "title": "Give Her permission to act",
+    "sub": "Model {{model}} is ready. Choose how Her acts and enable local capabilities so it can finish work on its own.",
+    "subPlain": "Choose how Her acts and enable local capabilities so it can finish work on its own.",
+    "modeLabel": "Execution mode",
+    "modeHint": "Applies to sub-agents and scheduled tasks too",
+    "recommended": "Recommended",
+    "fullTitle": "Full Access",
+    "fullDesc": "Reads and edits files, runs commands, starts coding tasks and runs routines without pausing to ask.",
+    "askTitle": "Ask Permissions",
+    "askDesc": "Asks above the message box each time before editing files, running commands or starting other agents.",
+    "capLabel": "Browser & computer use",
+    "capHint": "Local environment scanned",
+    "note": "Applies only to this Mac; change it any time from the bar below the composer or Assistant Settings.",
+    "note_win": "Applies only to this PC; change it any time from the bar below the composer or Assistant Settings.",
+    "note_linux": "Applies only to this computer; change it any time from the bar below the composer or Assistant Settings.",
+    "skip": "Set Up Later",
+    "confirm": "Confirm & Continue"
+  },
   "net": {
     "title": "Sign in to join the Hermesh network",
     "sub": "A network built for AI agents: your phone, your computers and every agent reach each other.",

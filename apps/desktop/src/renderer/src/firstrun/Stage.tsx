@@ -12,9 +12,9 @@ import "./firstrun.css";
 // (160ms), and the new one comes in 180ms later, its parts rising in turn (.in, --i, --d).
 
 /** Where the aurora's two lights sit (§5.2's table), by the page shown. */
-export type Aura = "welcome" | "team" | "her" | "awake" | "far" | "linked" | "done";
+export type Aura = "welcome" | "team" | "her" | "awake" | "perms" | "far" | "linked" | "done";
 
-const progress: Record<Aura, string> = { welcome: "5%", team: "28%", her: "52%", awake: "52%", far: "76%", linked: "76%", done: "100%" };
+const progress: Record<Aura, string> = { welcome: "5%", team: "24%", her: "44%", awake: "52%", perms: "68%", far: "84%", linked: "84%", done: "100%" };
 
 export function Stage({ aura, page, children, sheet }: { aura: Aura; page: string; children: ReactNode; sheet?: ReactNode }) {
   const st = useStore();

@@ -259,22 +259,28 @@ struct AccountView: View {
         } message: { url in
             Text("Safari opens \(url.host ?? url.absoluteString), the web console: your machines and grants in any browser, and revoking access in an emergency.")
         }
-        .confirmationDialog(removing.map { String(localized: "Remove the trusted device “\($0.label)”?") } ?? "", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
-            Button("Remove", role: .destructive) { if let d = removing { Task { await model.removeDevice(d) } } }
-        } message: {
+        .alert(
+            removing.map { String(localized: "Remove the trusted device “\($0.label)”?") } ?? "",
+            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+            presenting: removing
+        ) { d in
+            Button("Cancel", role: .cancel) {}
+            Button("Remove", role: .destructive) { Task { await model.removeDevice(d) } }
+        } message: { _ in
             Text("This device will immediately lose approval rights and its own machine will be removed. Machines and agents it previously approved will be re-signed by this iPhone so they keep working (requires Face ID).")
         }
-        .confirmationDialog("Sign this iPhone out?", isPresented: $signingOut, titleVisibility: .visible) {
-            if !model.status.removed && model.devices.contains(where: { $0.thisDevice }) {
-                Button("OK", role: .cancel) {}
+        .alert("Sign this iPhone out?", isPresented: $signingOut) {
+            Button("Cancel", role: .cancel) {}
+            if model.status.removed {
+                Button("Sign Out", role: .destructive) { Task { await model.leave() } }
             } else {
                 Button("Sign Out", role: .destructive) { Task { await model.signOut() } }
             }
         } message: {
-            if !model.status.removed && model.devices.contains(where: { $0.thisDevice }) {
-                Text("It is still one of your trusted devices. First remove it on another trusted device, under Account and Devices; then sign out here.")
-            } else {
+            if model.status.removed {
                 Text("This iPhone is no longer in your Hermesh account. After signing out, you can set it up again or join your account again.")
+            } else {
+                Text("Notifications and connections on this iPhone will stop until you sign in again. Your management key stays on this iPhone, so signing back in won’t need another device.")
             }
         }
     }

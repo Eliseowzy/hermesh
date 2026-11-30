@@ -226,7 +226,11 @@ struct EnvironmentView: View {
             }
         }
         // Her running there or her data kept: it can go too, while the machine answers (docs/her-server.md §5.6).
-        .confirmationDialog(device(m).map { String(localized: "Remove the trusted device “\($0.label)”?") } ?? String(localized: "Remove the environment “\(m.machineName)”?"), isPresented: $confirmRemove, titleVisibility: .visible) {
+        .alert(
+            device(m).map { String(localized: "Remove the trusted device “\($0.label)”?") } ?? String(localized: "Remove the environment “\(m.machineName)”?"),
+            isPresented: $confirmRemove
+        ) {
+            Button("Cancel", role: .cancel) {}
             if hasHer(m) && herReachable(m) {
                 Button("Remove, Keep Her’s Data", role: .destructive) { remove(m, eraseHer: false) }
                 Button("Remove and Erase Her’s Data", role: .destructive) { remove(m, eraseHer: true) }
@@ -580,13 +584,16 @@ struct ProjectsView: View {
         }
         .navigationTitle("Projects")
         .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog(removing.map { String(localized: "Remove project “\($0.projectID)”?") } ?? "", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
+        .alert(
+            removing.map { String(localized: "Remove project “\($0.projectID)”?") } ?? "",
+            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+            presenting: removing
+        ) { p in
+            Button("Cancel", role: .cancel) {}
             Button("Remove", role: .destructive) {
-                if let p = removing {
-                    Task { do { try await model.removeProject(machine: id, project: p.projectID) } catch { model.report(error) } }
-                }
+                Task { do { try await model.removeProject(machine: id, project: p.projectID) } catch { model.report(error) } }
             }
-        } message: {
+        } message: { _ in
             Text("The directory itself isn’t deleted; agents can no longer start sessions there.")
         }
     }
@@ -625,18 +632,18 @@ struct ProjectView: View {
             Section {
                 Button("Remove Project…", role: .destructive) { removing = true }
                     .accessibilityIdentifier("project-remove")
+                    .confirmationDialog("Remove project “\(p.projectID)”?", isPresented: $removing, titleVisibility: .visible) {
+                        Button("Remove", role: .destructive) {
+                            Task {
+                                do {
+                                    try await model.removeProject(machine: machineID, project: p.projectID)
+                                    dismiss()
+                                } catch { model.report(error) }
+                            }
+                        }
+                    }
             } footer: {
                 Text("The directory itself isn’t deleted; agents can no longer start sessions there.")
-            }
-        }
-        .confirmationDialog("Remove project “\(p.projectID)”?", isPresented: $removing, titleVisibility: .visible) {
-            Button("Remove", role: .destructive) {
-                Task {
-                    do {
-                        try await model.removeProject(machine: machineID, project: p.projectID)
-                        dismiss()
-                    } catch { model.report(error) }
-                }
             }
         }
     }
@@ -687,7 +694,8 @@ struct EnvironmentHerView: View {
         }
         .navigationTitle("Her")
         .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog("Erase Her’s data on “\(m?.machineName ?? "")”?", isPresented: $erasing, titleVisibility: .visible) {
+        .alert("Erase Her’s data on “\(m?.machineName ?? "")”?", isPresented: $erasing) {
+            Button("Cancel", role: .cancel) {}
             Button("Erase", role: .destructive) {
                 guard let m else { return }
                 Task { if await model.eraseHer(m) { model.show(String(localized: "Her’s data on \(m.machineName) is erased")) } }
@@ -810,47 +818,20 @@ struct StorageView: View {
         }
         .task { await initialLoad() }
         .refreshable { await load(fresh: true) }
-        .confirmationDialog(String(localized: "Clean Up Idle Worktrees"), isPresented: $askingClean, titleVisibility: .visible) {
-            if !safeList.isEmpty {
-                Button(String(localized: "Release Unmodified (\(byteText(sumBytes(safeList))))")) {
-                    Task {
-                        await model.releaseWorkspaces(id, safeList, force: false)
-                        await load(fresh: false)
-                    }
-                }
-            }
-            if !reviewList.isEmpty {
-                Button(String(localized: "Force Release All Idle (\(byteText(sumBytes(idleAll))))"), role: .destructive) {
-                    Task {
-                        await model.releaseWorkspaces(id, idleAll, force: true)
-                        await load(fresh: false)
-                    }
-                }
-            }
-        } message: {
-            if !safeList.isEmpty && !reviewList.isEmpty {
-                Text(String(localized: "Unmodified worktrees restore from their branches on the next message. Force-releasing all idle worktrees also removes \(reviewList.count) with local files or uncommitted changes that can’t be recovered."))
-            } else if !reviewList.isEmpty {
-                Text(String(localized: "Force-releases \(reviewList.count) worktrees (\(byteText(sumBytes(reviewList)))). Ignored local files or uncommitted changes inside them can’t be recovered; conversations and Git branches stay."))
-            } else {
-                Text(String(localized: "\(byteText(sumBytes(safeList))) will be freed. Conversations and Git branches stay; restored on the next message."))
-            }
-        }
-        .confirmationDialog(
+        .alert(
             forceRow.map { String(localized: "Force release “\($0.title.isEmpty ? $0.sessionID : $0.title)”?") } ?? "",
             isPresented: Binding(get: { forceRow != nil }, set: { if !$0 { forceRow = nil } }),
-            titleVisibility: .visible
-        ) {
-            if let w = forceRow {
-                Button(String(localized: "Force Release (\(byteText(w.sizeBytes)))"), role: .destructive) {
-                    forceRow = nil
-                    Task {
-                        await model.releaseWorkspaces(id, [w], force: true)
-                        await load(fresh: false)
-                    }
+            presenting: forceRow
+        ) { w in
+            Button("Cancel", role: .cancel) {}
+            Button(String(localized: "Force Release (\(byteText(w.sizeBytes)))"), role: .destructive) {
+                forceRow = nil
+                Task {
+                    await model.releaseWorkspaces(id, [w], force: true)
+                    await load(fresh: false)
                 }
             }
-        } message: {
+        } message: { _ in
             Text("Uncommitted changes or local ignored files inside this worktree can’t be recovered. Conversation and Git branch stay.")
         }
     }
@@ -919,6 +900,32 @@ struct StorageView: View {
                     .buttonStyle(.bordered)
                     .disabled(idleAll.isEmpty)
                     .accessibilityIdentifier("storage-free")
+                    .confirmationDialog(String(localized: "Clean Up Idle Worktrees"), isPresented: $askingClean, titleVisibility: .visible) {
+                        if !safeList.isEmpty {
+                            Button(String(localized: "Release Unmodified (\(byteText(sumBytes(safeList))))")) {
+                                Task {
+                                    await model.releaseWorkspaces(id, safeList, force: false)
+                                    await load(fresh: false)
+                                }
+                            }
+                        }
+                        if !reviewList.isEmpty {
+                            Button(String(localized: "Force Release All Idle (\(byteText(sumBytes(idleAll))))"), role: .destructive) {
+                                Task {
+                                    await model.releaseWorkspaces(id, idleAll, force: true)
+                                    await load(fresh: false)
+                                }
+                            }
+                        }
+                    } message: {
+                        if !safeList.isEmpty && !reviewList.isEmpty {
+                            Text(String(localized: "Unmodified worktrees restore from their branches on the next message. Force-releasing all idle worktrees also removes \(reviewList.count) with local files or uncommitted changes that can’t be recovered."))
+                        } else if !reviewList.isEmpty {
+                            Text(String(localized: "Force-releases \(reviewList.count) worktrees (\(byteText(sumBytes(reviewList)))). Ignored local files or uncommitted changes inside them can’t be recovered; conversations and Git branches stay."))
+                        } else {
+                            Text(String(localized: "\(byteText(sumBytes(safeList))) will be freed. Conversations and Git branches stay; restored on the next message."))
+                        }
+                    }
             }
             .padding(.vertical, 4)
             .accessibilityElement(children: .contain)

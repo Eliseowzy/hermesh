@@ -110,21 +110,21 @@ private struct HerConnectorDetail: View {
                         .frame(maxWidth: .infinity)
                         .disabled(offline)
                         .accessibilityIdentifier("connector-remove")
+                        .confirmationDialog(String(localized: "Disconnect \(title)?"), isPresented: $removing, titleVisibility: .visible) {
+                            Button("Disconnect", role: .destructive) {
+                                Task {
+                                    if await state.remove(c, model: model) { model.path.removeAll { $0 == .herConnector(c.name) || $0 == .herConnectorTools(c.name) } }
+                                }
+                            }
+                            .accessibilityIdentifier("connector-remove-confirm")
+                        } message: {
+                            Text("Her stops using it from her next step, and what was saved for it on \(machine.machineName) is deleted.")
+                        }
                 }
             }
         }
         .listSectionSpacing(.compact)
         .accessibilityIdentifier("connector-page")
-        .confirmationDialog(String(localized: "Disconnect \(title)?"), isPresented: $removing, titleVisibility: .visible) {
-            Button("Disconnect", role: .destructive) {
-                Task {
-                    if await state.remove(c, model: model) { model.path.removeAll { $0 == .herConnector(c.name) || $0 == .herConnectorTools(c.name) } }
-                }
-            }
-            .accessibilityIdentifier("connector-remove-confirm")
-        } message: {
-            Text("Her stops using it from her next step, and what was saved for it on \(machine.machineName) is deleted.")
-        }
     }
 
     /// What is wrong, and the one thing that fixes it.

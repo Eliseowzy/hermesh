@@ -72,7 +72,8 @@ struct GrantsView: View {
                 }
             }
         }
-        .confirmationDialog("Turn Off MCP Connections?", isPresented: $confirmOff, titleVisibility: .visible) {
+        .alert("Turn Off MCP Connections?", isPresented: $confirmOff) {
+            Button("Cancel", role: .cancel) {}
             Button(held.isEmpty ? "Turn Off" : "Turn Off and Disconnect", role: .destructive) { Task { _ = await model.setMCPAllowed(false) } }
         } message: {
             if held.isEmpty {
@@ -217,7 +218,8 @@ struct GrantView: View {
         } message: {
             Text("The name you know it by, here and on your other devices; other agents see it too. Naming it after a known app (Grok Bot, Claude) shows that app’s icon.")
         }
-        .confirmationDialog("Disconnect “\(AgentLogo.name(c.label))”?", isPresented: $confirmDisconnect, titleVisibility: .visible) {
+        .alert("Disconnect “\(AgentLogo.name(c.label))”?", isPresented: $confirmDisconnect) {
+            Button("Cancel", role: .cancel) {}
             Button("Disconnect", role: .destructive) { Task { await model.disconnect(c) } }
         } message: {
             Text("Access will be revoked immediately and running sessions will stop. Past session history is kept. You will need to pair again to reconnect.")

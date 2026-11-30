@@ -707,6 +707,7 @@ struct SessionBar: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("More")
                     .accessibilityIdentifier("session-more")
+                    .sessionDialogs(session, renaming: $renaming, deleting: $deleting)
                 }
             }
             .frame(width: side, alignment: .trailing)
@@ -897,6 +898,7 @@ private struct SessionSideItems: ToolbarContent {
                     }
                     .accessibilityLabel("More")
                     .accessibilityIdentifier("session-more")
+                    .sessionDialogs(session, renaming: $renaming, deleting: $deleting)
                 }
             }
         }
@@ -996,6 +998,7 @@ private struct SessionDuoWideItems: ToolbarContent {
             }
             .accessibilityLabel("More")
             .accessibilityIdentifier("session-more")
+            .sessionDialogs(session, renaming: $renaming, deleting: $deleting)
         }
         .axisBehavior(.verticalPreferred)
     }
@@ -1029,7 +1032,12 @@ private struct SessionBarTop: ViewModifier {
                 SessionBar(session: session, isRoot: isRoot, renaming: $renaming, deleting: $deleting, backgroundTasks: backgroundTasks, starting: starting)
             }
             .toolbar(ownsVerticalBar ? .visible : .hidden, for: .navigationBar)
-            .background { if !sideBars { SwipesBack() } }
+            .background {
+                if !sideBars { SwipesBack() }
+                if let session, sideBars && menuCoversPage {
+                    Color.clear.sessionDialogs(session, renaming: $renaming, deleting: $deleting)
+                }
+            }
             .toolbar {
                 if ownsVerticalBar { SessionSideItems(session: session, isRoot: isRoot, renaming: $renaming, deleting: $deleting, backgroundTasks: backgroundTasks) }
             }

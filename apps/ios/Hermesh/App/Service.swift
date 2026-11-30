@@ -599,6 +599,30 @@ extension AppAPI {
         let _: Hermesh_Local_V1_RemoveDeviceResponse = try await call("RemoveDevice", r, timeout: signingTimeout)
     }
 
+    func signOut() async throws {
+        let _: Hermesh_Local_V1_SignOutResponse = try await call("SignOut", Hermesh_Local_V1_SignOutRequest(), timeout: 30)
+    }
+
+    func signIn(_ r: Hermesh_Local_V1_SignInRequest = .init()) async throws {
+        let _: Hermesh_Local_V1_SignInResponse = try await call("SignIn", r, timeout: 30)
+    }
+
+    func listProfiles() async throws -> [Hermesh_Local_V1_Profile] {
+        let r: Hermesh_Local_V1_ListProfilesResponse = try await call("ListProfiles", Hermesh_Local_V1_ListProfilesRequest(), timeout: 15)
+        return r.profiles
+    }
+
+    func switchProfile(_ id: String) async throws {
+        var r = Hermesh_Local_V1_SwitchProfileRequest()
+        r.id = id
+        let _: Hermesh_Local_V1_SwitchProfileResponse = try await call("SwitchProfile", r, timeout: 15)
+    }
+
+    func addProfile() async throws -> String {
+        let r: Hermesh_Local_V1_AddProfileResponse = try await call("AddProfile", Hermesh_Local_V1_AddProfileRequest(), timeout: 15)
+        return r.id
+    }
+
     func leave() async throws {
         let _: Hermesh_Local_V1_LeaveResponse = try await call("Leave", Hermesh_Local_V1_LeaveRequest(), timeout: 30)
     }

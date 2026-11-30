@@ -186,12 +186,8 @@ private struct HerModelList: View {
         }
         .listSectionSpacing(.compact)
         .task(id: "\(herReachable(machine)) \(chat.settingsChanged)") { await load() }
-        .confirmationDialog("Forget the ChatGPT account?", isPresented: $forgetting, titleVisibility: .visible) {
-            Button("Forget Account", role: .destructive) { forget() }
-        } message: {
-            Text("Her stops using the subscription on \(machine.machineName), and its sign-in is deleted there.")
-        }
-        .confirmationDialog("Turn on thinking?", isPresented: Binding(get: { enablingThinking != nil }, set: { if !$0 { enablingThinking = nil } }), titleVisibility: .visible, presenting: enablingThinking) { level in
+        .alert("Turn on thinking?", isPresented: Binding(get: { enablingThinking != nil }, set: { if !$0 { enablingThinking = nil } }), presenting: enablingThinking) { level in
+            Button("Cancel", role: .cancel) {}
             Button("Turn On Anyway") {
                 enablingThinking = nil
                 if let s = chat.live {
@@ -235,6 +231,11 @@ private struct HerModelList: View {
             } else if gpt?.ready == true {
                 Button("Forget Account") { forgetting = true }.buttonStyle(.bordered).controlSize(.small)
                     .accessibilityIdentifier("her-chatgpt-forget")
+                    .confirmationDialog("Forget the ChatGPT account?", isPresented: $forgetting, titleVisibility: .visible) {
+                        Button("Forget Account", role: .destructive) { forget() }
+                    } message: {
+                        Text("Her stops using the subscription on \(machine.machineName), and its sign-in is deleted there.")
+                    }
             } else {
                 Button("Sign In") { signIn() }.buttonStyle(.borderedProminent).controlSize(.small)
                     .disabled(!herReachable(machine))
@@ -374,6 +375,13 @@ private struct HerProviderList: View {
                         }
                         Button("Remove", role: .destructive) { removing = true }
                             .accessibilityIdentifier("her-provider-remove")
+                            .confirmationDialog("Remove \(provider.map(herProviderTitle) ?? "")?", isPresented: $removing, titleVisibility: .visible) {
+                                Button("Remove", role: .destructive) { remove() }
+                            } message: {
+                                Text(provider?.plan == true ? "The key saved in this environment is removed; your plan with the provider is not cancelled."
+                                    : provider?.customHost != nil ? "Its models leave the menu, and its saved key goes too."
+                                    : "Its key is deleted from the credential store on \(machine.machineName), and its models leave the menu.")
+                            }
                     }
                 }
             } else {
@@ -384,13 +392,6 @@ private struct HerProviderList: View {
         .searchable(text: $query, prompt: Text("Search Models"))
         .navigationTitle(provider.map(herProviderTitle) ?? "")
         .task(id: "\(herReachable(machine)) \(chat.settingsChanged)") { await load() }
-        .confirmationDialog("Remove \(provider.map(herProviderTitle) ?? "")?", isPresented: $removing, titleVisibility: .visible) {
-            Button("Remove", role: .destructive) { remove() }
-        } message: {
-            Text(provider?.plan == true ? "The key saved in this environment is removed; your plan with the provider is not cancelled."
-                : provider?.customHost != nil ? "Its models leave the menu, and its saved key goes too."
-                : "Its key is deleted from the credential store on \(machine.machineName), and its models leave the menu.")
-        }
         .sheet(isPresented: $replacing) {
             if let p = provider {
                 HerKeySheet(chat: chat, machine: machine, kind: p.plan ? .plan : .key, choices: [p], replacing: true) { Task { await load() } }
@@ -629,7 +630,8 @@ private struct HerEnvironmentList: View {
             if herReachable(machine), herAnswers(machine.her, "storage/usage") != false { total = (try? await chat.abilities.storage())?.total }
         }
         // Her data stays unless the owner chooses to erase it too (docs/her-server.md §5.6).
-        .confirmationDialog("Turn off Her on “\(machine.machineName)”?", isPresented: $turningOff, titleVisibility: .visible) {
+        .alert("Turn off Her on “\(machine.machineName)”?", isPresented: $turningOff) {
+            Button("Cancel", role: .cancel) {}
             Button("Turn Off, Keep Her Data") { turnOff(erase: false) }
             Button("Turn Off and Erase Her Data", role: .destructive) { turnOff(erase: true) }
         } message: {

@@ -194,6 +194,51 @@ final class HermeshUITests: XCTestCase {
         tap("close")
     }
 
+    func testSignOutAndSignInAgain() throws {
+        try join()
+        openMenu(); tap("account"); tap("account-settings-open")
+        let card = app.buttons["account-card"]
+        for _ in 0..<8 where !card.isHittable { app.swipeDown() }
+        card.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["device-this"].firstMatch.waitForExistence(timeout: 20))
+        reach("erase-everything")
+        let signOut = app.buttons["退出登录…"]
+        XCTAssertTrue(signOut.exists && signOut.isHittable)
+        signOut.tap()
+
+        // Centered alert (never a buttonless floating popover) even while another trusted device (the Mac) exists.
+        let alert = app.alerts["让这台 iPhone 退出登录？"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5), "centered alert for signing out")
+        XCTAssertTrue(alert.buttons["取消"].exists && alert.buttons["退出登录"].exists, "both Cancel and Sign Out are selectable")
+        alert.buttons["取消"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["账号与设备"].exists)
+
+        signOut.tap()
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        alert.buttons["退出登录"].tap()
+
+        // Signed out: notifications stop, the key stays, and Sign In is the primary action.
+        let signInAgain = app.buttons["sign-in-again"]
+        XCTAssertTrue(signInAgain.waitForExistence(timeout: 15), "signed-out onboarding shows Sign In")
+        try waitFor("notifications unregistered on sign out") {
+            (try self.control("registered")["devices"] as? Int ?? -1) == 0 ? true : nil
+        }
+
+        // Cold relaunch while signed out stays on Sign In without flashing the main workspace.
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.buttons["sign-in-again"].waitForExistence(timeout: 15), "signed-out state persists across launches")
+
+        // Signing back in needs neither Face ID nor approval on the Mac.
+        app.buttons["sign-in-again"].tap()
+        XCTAssertTrue(app.navigationBars["概览"].waitForExistence(timeout: 20), "back in Overview without re-pairing")
+        XCTAssertTrue(app.descendants(matching: .any)["session-选颜色"].firstMatch.waitForExistence(timeout: 20))
+        try waitFor("notifications registered again after signing back in") {
+            (try self.control("registered")["devices"] as? Int ?? 0) > 0 ? true : nil
+        }
+    }
+
     func testHostedAccountDeletion() throws {
         try join()
         app.terminate()

@@ -191,12 +191,13 @@ struct WakeSheet: View {
         Section {
             Button("Wake It Once") { Task { await checkNow() } }.disabled(busy)
             Button("Replace URL and Key…") { step = .webhook }.accessibilityIdentifier("wake-replace")
-            Button("Stop Waking…", role: .destructive) { confirmRemove = true }.accessibilityIdentifier("wake-remove")
-        }
-        .confirmationDialog("Stop waking \(who)?", isPresented: $confirmRemove, titleVisibility: .visible) {
-            Button("Stop Waking", role: .destructive) { Task { await remove() } }
-        } message: {
-            Text("Hermesh stops calling its webhook. Its messages still wait for it.")
+            Button("Stop Waking…", role: .destructive) { confirmRemove = true }
+                .accessibilityIdentifier("wake-remove")
+                .confirmationDialog("Stop waking \(who)?", isPresented: $confirmRemove, titleVisibility: .visible) {
+                    Button("Stop Waking", role: .destructive) { Task { await remove() } }
+                } message: {
+                    Text("Hermesh stops calling its webhook. Its messages still wait for it.")
+                }
         }
     }
 

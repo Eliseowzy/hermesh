@@ -77,8 +77,14 @@ struct HerMemoryPage: View {
                         }
                     }
                     Section {
+                        // Her memory goes to the trash, and she stops remembering at once; the chat stays.
                         Button("Clear Memory", role: .destructive) { forgetting = true }
                             .accessibilityIdentifier("her-clear-memory")
+                            .confirmationDialog("Clear what “\(chat.bot?.name ?? "Her")” remembers?", isPresented: $forgetting, titleVisibility: .visible) {
+                                Button("Clear", role: .destructive) { forget() }
+                            } message: {
+                                Text("Its memory moves to the trash, and it stops remembering at once. The chat stays.")
+                            }
                     }
                 }
                 .listSectionSpacing(.compact)
@@ -106,12 +112,6 @@ struct HerMemoryPage: View {
                 older = needsUpdate(error)
                 failed = error.localizedDescription
             }
-        }
-        // Her memory goes to the trash, and she stops remembering at once; the chat stays.
-        .confirmationDialog("Clear what “\(chat.bot?.name ?? "Her")” remembers?", isPresented: $forgetting, titleVisibility: .visible) {
-            Button("Clear", role: .destructive) { forget() }
-        } message: {
-            Text("Its memory moves to the trash, and it stops remembering at once. The chat stays.")
         }
         .sheet(item: $page) { HerFilePage(file: $0) }
         .quickLookPreview($preview)

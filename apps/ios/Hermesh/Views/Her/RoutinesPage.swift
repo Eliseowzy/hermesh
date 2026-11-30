@@ -271,6 +271,15 @@ private struct RoutineDetailList: View {
                 } else {
                     Button("Run Now", systemImage: "play.fill") { asking = .runNow }.disabled(busy)
                         .accessibilityIdentifier("routine-run-now")
+                        .confirmationDialog(
+                            String(localized: "Run “\(routine.name)” now?"),
+                            isPresented: Binding { asking == .runNow } set: { if !$0 && asking == .runNow { asking = nil } },
+                            titleVisibility: .visible
+                        ) {
+                            Button("Run Now") { act("bots/routine_run_now") }.accessibilityIdentifier("routine-run-now-confirm")
+                        } message: {
+                            Text("It really does the task, as when its time comes.")
+                        }
                 }
                 Button("Change in the Chat", systemImage: "pencil") {
                     draft(String(localized: "Change the scheduled task “\(routine.name)” to: "), chat, model)
@@ -278,6 +287,15 @@ private struct RoutineDetailList: View {
                 .accessibilityIdentifier("routine-edit")
                 Button("Delete Scheduled Task", systemImage: "trash", role: .destructive) { asking = .delete }.disabled(busy)
                     .accessibilityIdentifier("routine-delete")
+                    .confirmationDialog(
+                        String(localized: "Delete the scheduled task “\(routine.name)”?"),
+                        isPresented: Binding { asking == .delete } set: { if !$0 && asking == .delete { asking = nil } },
+                        titleVisibility: .visible
+                    ) {
+                        Button("Delete", role: .destructive) { remove() }.accessibilityIdentifier("routine-delete-confirm")
+                    } message: {
+                        Text("It won’t run again.")
+                    }
             }
             Section("Recent Runs") {
                 if let runs, runs.isEmpty {
@@ -302,20 +320,6 @@ private struct RoutineDetailList: View {
         .listSectionSpacing(.compact)
         .navigationTitle(routine.name)
         .task(id: Reload(routine: routine, up: chat.envUp)) { await load() }
-        .confirmationDialog(asking == .delete ? String(localized: "Delete the scheduled task “\(routine.name)”?") : String(localized: "Run “\(routine.name)” now?"),
-                            isPresented: Binding { asking != nil } set: { if !$0 { asking = nil } }, titleVisibility: .visible, presenting: asking) { a in
-            switch a {
-            case .runNow:
-                Button("Run Now") { act("bots/routine_run_now") }.accessibilityIdentifier("routine-run-now-confirm")
-            case .delete:
-                Button("Delete", role: .destructive) { remove() }.accessibilityIdentifier("routine-delete-confirm")
-            }
-        } message: { a in
-            switch a {
-            case .runNow: Text("It really does the task, as when its time comes.")
-            case .delete: Text("It won’t run again.")
-            }
-        }
         .accessibilityIdentifier("routine")
     }
 

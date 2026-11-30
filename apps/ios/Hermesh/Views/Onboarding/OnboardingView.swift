@@ -196,15 +196,31 @@ struct OnboardingView: View {
             .frame(maxHeight: .infinity, alignment: .top)
             if let error { Text(error).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.horizontal, 28).padding(.bottom, 12) }
             VStack(spacing: 0) {
-                GuideButton(title: Text("Scan the QR Code on Your Computer"), systemImage: "qrcode.viewfinder", id: "scan-computer") { scanning = true }
-                Text("In Hermesh on your computer, choose Add a Device… to show it")
-                    .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity).padding(.top, 9).padding(.bottom, 12)
+                if signedOut {
+                    GuideButton(
+                        title: Text("Sign In"),
+                        systemImage: model.status.hosted ? "person.crop.circle" : "arrow.clockwise",
+                        id: "sign-in-again"
+                    ) { resumeSignIn() }
+                        .disabled(busy)
+                    Text(signedOutNote)
+                        .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity).padding(.top, 9).padding(.bottom, 12)
+                } else {
+                    GuideButton(title: Text("Scan the QR Code on Your Computer"), systemImage: "qrcode.viewfinder", id: "scan-computer") { scanning = true }
+                    Text("In Hermesh on your computer, choose Add a Device… to show it")
+                        .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity).padding(.top, 9).padding(.bottom, 12)
+                }
             }
             .padding(.horizontal, 16)
             .rise(4, after: lead)
             GuideCard {
-                GuideChoice(systemImage: "laptopcomputer", title: Text("Not Installed on a Computer Yet"), id: "not-installed") { go(.install) }
+                if signedOut {
+                    GuideChoice(systemImage: "qrcode.viewfinder", title: Text("Scan the QR Code on Your Computer"), id: "scan-computer") { scanning = true }
+                } else {
+                    GuideChoice(systemImage: "laptopcomputer", title: Text("Not Installed on a Computer Yet"), id: "not-installed") { go(.install) }
+                }
                 GuideDivider()
                 GuideChoice(systemImage: "play.circle", title: Text("Try It First"), subtitle: Text("Explore sample tasks without signing in"), id: "try-demo") { showingDemo = true }
             }
@@ -506,26 +522,71 @@ struct OnboardingView: View {
 
     // MARK: Doing it
 
+    private var signedOut: Bool { model.status.initialized && model.status.signedOut }
+
+    private var signedOutNote: String {
+        if model.status.hosted {
+            if !model.status.account.isEmpty {
+                return String(localized: "Signed out of \(model.status.account) · Sign in again without approval on another device")
+            }
+            return String(localized: "Signed out · Sign in again with your Hermesh account")
+        }
+        let host = URL(string: model.status.relayURL)?.host ?? model.status.relayURL
+        return String(localized: "Signed out of \(host) · Reconnect without pairing again")
+    }
+
     private func finish(guided: Bool) async {
         // Joined, the app comes next and Her is met there (docs/cold-start-iphone.md); set up here, the guide comes first.
         model.arrived = !guided
         await model.ready()
     }
 
+    /// Signs back in to the profile this iPhone signed out of: on a server of
+    /// one's own without a browser; on a hosted service with Claim(resume).
+    private func resumeSignIn() {
+        if !model.status.hosted {
+            error = nil
+            busy = true
+            Task {
+                defer { busy = false }
+                guard let api = model.api else { return }
+                do {
+                    try await api.signIn()
+                    model.arrived = false
+                    await model.ready()
+                } catch {
+                    self.error = (error as? APIError)?.message ?? error.localizedDescription
+                }
+            }
+            return
+        }
+        let center = URL(string: model.status.consoleURL).flatMap { $0.host != nil ? $0 : nil } ?? officialCenter
+        openBrowserSignIn(center: center, resumeOwner: model.status.ownerID)
+    }
+
     /// The service's sign-in page in a browser sheet; it comes back with a
-    /// link code (no owner yet: set one up) or the owner to join.
+    /// link code (no owner yet: set one up; with resumeOwner: sign back in)
+    /// or the owner to join.
     private func signIn() {
+        openBrowserSignIn(center: officialCenter, resumeOwner: nil)
+    }
+
+    private func openBrowserSignIn(center: URL, resumeOwner: String?) {
         error = nil
         busy = true
         Task {
             defer { busy = false }
             let verifier = Data((0 ..< 32).map { _ in UInt8.random(in: 0 ... 255) }).base64URL
             let challenge = Data(SHA256.hash(data: Data(verifier.utf8))).base64URL
-            var c = URLComponents(url: officialCenter.appendingPathComponent("app-login"), resolvingAgainstBaseURL: false)!
-            c.queryItems = [URLQueryItem(name: "challenge", value: challenge)]
+            var c = URLComponents(url: center.appendingPathComponent("app-login"), resolvingAgainstBaseURL: false)!
+            var items = [URLQueryItem(name: "challenge", value: challenge)]
+            if let resumeOwner, !resumeOwner.isEmpty {
+                items.append(URLQueryItem(name: "owners", value: resumeOwner))
+            }
+            c.queryItems = items
             do {
                 let back = try await webAuth.authenticate(using: c.url!, callbackURLScheme: "hermesh", preferredBrowserSession: nil)
-                await follow(back, verifier: verifier)
+                await follow(back, verifier: verifier, center: center, resuming: resumeOwner != nil)
             } catch let e as ASWebAuthenticationSessionError where e.code == .canceledLogin {
             } catch {
                 self.error = error.localizedDescription
@@ -536,27 +597,50 @@ struct OnboardingView: View {
     private func handle(_ url: URL) {
         model.onboardingLink = nil
         if let invite = InviteLink(url) { return follow(invite: invite) }
-        Task { await follow(url, verifier: nil) }
+        Task { await follow(url, verifier: nil, center: officialCenter, resuming: false) }
     }
 
-    /// A computer's QR, scanned (or its link opened): join that owner.
+    /// A computer's QR, scanned (or its link opened): join that owner, or sign
+    /// back in if this iPhone already holds a profile for it.
     private func follow(invite: InviteLink) {
         request = nil
         server = URL(string: invite.relay)?.host ?? invite.relay
-        go(.join(Joining(relay: invite.relay, owner: invite.owner, name: invite.name, key: invite.key)))
+        Task {
+            if await resumeExistingOwnerIfPresent(invite.owner) { return }
+            go(.join(Joining(relay: invite.relay, owner: invite.owner, name: invite.name, key: invite.key)))
+        }
     }
 
-    /// Where signing in leads, by what the account has: an owner to join, or none yet to set up here.
-    private func follow(_ url: URL, verifier: String?) async {
+    /// Where signing in leads, by what the account has: signing back in to the
+    /// kept profile, an owner to join, or none yet to set up here.
+    private func follow(_ url: URL, verifier: String?, center: URL, resuming: Bool) async {
         guard let link = AppLink(url) else { return }
         do {
-            let relay = try await connectURL(officialCenter)
-            server = officialCenter.host ?? "hermesh.io"
+            let relay = try await connectURL(center)
+            server = center.host ?? "hermesh.io"
             switch link {
             case .join(let owner):
+                if await resumeExistingOwnerIfPresent(owner) { return }
                 go(.join(Joining(relay: relay, owner: owner)))
             case .link(let code):
                 guard let verifier else { return }
+                if resuming, let api = model.api {
+                    var req = Hermesh_Local_V1_SignInRequest()
+                    req.claimCode = code
+                    req.claimVerifier = verifier
+                    do {
+                        try await api.signIn(req)
+                        model.arrived = false
+                        await model.ready()
+                    } catch let e as APIError where e.code == "unavailable" {
+                        go(.welcome)
+                        self.error = e.message
+                    } catch {
+                        go(.welcome)
+                        self.error = String(localized: "This iPhone belongs to another Hermesh account. Sign in with that account, or choose Other Ways… to switch accounts.")
+                    }
+                    return
+                }
                 var r = Hermesh_Local_V1_SetupRequest()
                 r.relayURL = relay
                 r.claimCode = code
@@ -567,6 +651,36 @@ struct OnboardingView: View {
         } catch {
             go(.welcome)
             self.error = (error as? APIError)?.message ?? error.localizedDescription
+        }
+    }
+
+    /// When this iPhone already holds a profile for ownerID, switches to it and
+    /// resumes it instead of starting a duplicate join.
+    private func resumeExistingOwnerIfPresent(_ ownerID: String) async -> Bool {
+        guard !ownerID.isEmpty, let api = model.api,
+              let profiles = try? await api.listProfiles(),
+              let existing = profiles.first(where: { $0.ownerID == ownerID }) else { return false }
+        do {
+            if !existing.current {
+                try await api.switchProfile(existing.id)
+                await model.refreshStatus()
+            }
+            if !model.status.signedOut {
+                model.arrived = false
+                await model.ready()
+                return true
+            }
+            if !model.status.hosted {
+                try await api.signIn()
+                model.arrived = false
+                await model.ready()
+                return true
+            }
+            resumeSignIn()
+            return true
+        } catch {
+            self.error = (error as? APIError)?.message ?? error.localizedDescription
+            return true
         }
     }
 
@@ -603,6 +717,10 @@ struct OnboardingView: View {
         Task {
             defer { busy = false }
             do {
+                if model.status.initialized {
+                    _ = try await api.addProfile()
+                    await model.refreshStatus()
+                }
                 model.signer.expect(.firstSetup)
                 _ = try await api.setup(r)
                 guide = Guide.on
@@ -621,6 +739,11 @@ struct OnboardingView: View {
             defer { busy = false }
             guard let api = model.api else { return }
             do {
+                if await resumeExistingOwnerIfPresent(j.owner) { return }
+                if model.status.initialized {
+                    _ = try await api.addProfile()
+                    await model.refreshStatus()
+                }
                 var r = Hermesh_Local_V1_RequestJoinRequest()
                 r.relayURL = j.relay
                 r.ownerID = j.owner

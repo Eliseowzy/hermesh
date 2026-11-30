@@ -487,7 +487,11 @@ struct HerConversationPage: View {
             }
             .herConnections(chat, machine: machine)
             .herAISharingAlert(chat)
-            .sessionDialogs(session, renaming: $renaming, archiving: $archiving, deleting: $deleting)
+            .background {
+                if sideBars && menuCoversPage {
+                    Color.clear.sessionDialogs(session, renaming: $renaming, archiving: $archiving, deleting: $deleting)
+                }
+            }
             .onChange(of: archiving) { _, on in if on { hideKeyboard() } }
             .onChange(of: deleting) { _, on in if on { hideKeyboard() } }
             .task(id: "\(sessionID)/\(session.offlineQueued)") {
@@ -559,6 +563,7 @@ struct HerConversationPage: View {
                 }
                 .accessibilityLabel("More")
                 .accessibilityIdentifier("session-more")
+                .sessionDialogs(session, renaming: $renaming, archiving: $archiving, deleting: $deleting)
             }
         }
     }
@@ -623,6 +628,7 @@ struct HerConversationPage: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("More")
                     .accessibilityIdentifier("session-more")
+                    .sessionDialogs(session, renaming: $renaming, archiving: $archiving, deleting: $deleting)
                 }
             }
             VStack(spacing: -16) {

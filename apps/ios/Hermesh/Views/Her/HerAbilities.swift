@@ -358,6 +358,11 @@ private struct HerSkillView: View {
                         Button("Delete Skill", role: .destructive) { removing = true }
                             .disabled(!herReachable(machine))
                             .accessibilityIdentifier("her-skill-delete")
+                            .confirmationDialog("Delete \(s.name)?", isPresented: $removing, titleVisibility: .visible) {
+                                Button("Delete", role: .destructive) { remove() }
+                            } message: {
+                                Text("It moves to the Trash on \(machine.machineName), and new conversations no longer have it.")
+                            }
                     }
                 }
             } else if state.skills != nil {
@@ -374,11 +379,6 @@ private struct HerSkillView: View {
             if files == nil, let s = state.skills?.skills.first(where: { $0.dir == dir }) {
                 do { files = try await chat.abilities.skillFiles(s) } catch { filesFailed = error.localizedDescription }
             }
-        }
-        .confirmationDialog("Delete \(skill?.name ?? "")?", isPresented: $removing, titleVisibility: .visible) {
-            Button("Delete", role: .destructive) { remove() }
-        } message: {
-            Text("It moves to the Trash on \(machine.machineName), and new conversations no longer have it.")
         }
         .sheet(item: $shownFile) { f in
             NavigationStack {
@@ -526,11 +526,6 @@ private struct HerSearchList: View {
                 Task { await load() }
             }
         }
-        .confirmationDialog("Remove the \(removingKey?.name ?? "") key?", isPresented: Binding(get: { removingKey != nil }, set: { if !$0 { removingKey = nil } }), titleVisibility: .visible, presenting: removingKey) { src in
-            Button("Remove", role: .destructive) { removeKey(src) }
-        } message: { src in
-            Text(src.needs == .key ? "The key is deleted from the credential store, and searches skip this service." : "The key is deleted from the credential store, and searches go on with the free tier.")
-        }
     }
 
     @ViewBuilder private func row(_ src: HerSearchSource, current: String?) -> some View {
@@ -582,6 +577,15 @@ private struct HerSearchList: View {
                 Button(src.key == .saved ? String(localized: "Replace Key") : String(localized: "Add Key"), systemImage: "key") { keyFor = src }
             }
             if src.key == .saved { Button("Remove Key", systemImage: "trash", role: .destructive) { removingKey = src } }
+        }
+        .confirmationDialog(
+            "Remove the \(src.name) key?",
+            isPresented: Binding(get: { removingKey?.id == src.id }, set: { if !$0 && removingKey?.id == src.id { removingKey = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button("Remove", role: .destructive) { removeKey(src) }
+        } message: {
+            Text(src.needs == .key ? "The key is deleted from the credential store, and searches skip this service." : "The key is deleted from the credential store, and searches go on with the free tier.")
         }
         .accessibilityIdentifier("her-search-\(src.id)")
     }

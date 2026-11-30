@@ -5500,12 +5500,52 @@
         }
       }
     },
+    "Notifications and connections on this iPhone will stop until you sign in again. Your management key stays on this iPhone, so signing back in won’t need another device.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新登录前，这台 iPhone 将停止连接与接收通知。管理密钥仍保留在本机，重新登录时无需其他设备批准。"
+          }
+        }
+      }
+    },
     "Release Unmodified (%@)": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "仅释放无改动目录（%@）"
+          }
+        }
+      }
+    },
+    "Signed out of %@ · Reconnect without pairing again": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已从 %@ 退出登录 · 无需重新配对即可恢复连接"
+          }
+        }
+      }
+    },
+    "Signed out of %@ · Sign in again without approval on another device": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已退出 %@ · 重新登录无需其他设备批准"
+          }
+        }
+      }
+    },
+    "Signed out · Sign in again with your Hermesh account": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已退出登录 · 使用你的 Hermesh 账号即可重新登录"
           }
         }
       }
@@ -5536,6 +5576,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ 中运行的后台任务会停止。"
+          }
+        }
+      }
+    },
+    "This iPhone belongs to another Hermesh account. Sign in with that account, or choose Other Ways… to switch accounts.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这台 iPhone 属于另一个 Hermesh 账号。请用原来的账号登录，或选择“其他方式…”切换账号。"
           }
         }
       }
@@ -9592,16 +9642,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "令牌以 Authorization: Bearer 发给 %1$@，保存在 %2$@ 上；配置里只记它的名字。"
-          }
-        }
-      }
-    },
-    "It is still one of your trusted devices. First remove it on another trusted device, under Account and Devices; then sign out here.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "它仍是你的可信设备。请先在另一台可信设备的“账号与设备”里移除它，再在这里退出登录。"
           }
         }
       }

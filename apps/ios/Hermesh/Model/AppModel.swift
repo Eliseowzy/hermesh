@@ -535,9 +535,11 @@ final class AppModel {
             if phase != .ready { phase = .failed(String(localized: "The Hermesh core isn’t answering. Quit the app and open it again.")) }
             return
         }
-        if !status.initialized || (hasWorld && keptOwner != status.ownerID) { forgetWorld() }
-        phase = status.initialized ? .ready : .onboarding
-        if active { begin() }
+        if !status.initialized || status.signedOut || (hasWorld && keptOwner != status.ownerID) {
+            forgetWorld(keepOwnerPrefs: status.initialized && status.signedOut && (!hasWorld || keptOwner == status.ownerID))
+        }
+        phase = (status.initialized && !status.signedOut) ? .ready : .onboarding
+        if active && phase == .ready { begin() }
         if phase == .ready, let url = onboardingLink, let code = PairingLink.code(url) {
             onboardingLink = nil
             await openPairingCode(code)
@@ -796,9 +798,11 @@ final class AppModel {
         }
     }
 
-    /// Forgets the world: another owner, or none.
-    private func forgetWorld() {
+    /// Forgets the world: another owner, signed out, or none.
+    private func forgetWorld(keepOwnerPrefs: Bool = false) {
         accountPresented = false
+        drawerOpen = false
+        path = []
         saveTask?.cancel()
         heldSessions = []
         machines = []
@@ -815,9 +819,11 @@ final class AppModel {
         clearBadge()
         Push.shared.invalidate()
         try? FileManager.default.removeItem(at: worldFile)
-        UserDefaults.standard.removeObject(forKey: Guide.key) // the guide is the owner's
-        UserDefaults.standard.removeObject(forKey: Guide.stepKey)
-        UserDefaults.standard.removeObject(forKey: "sessions.readState")
+        if !keepOwnerPrefs {
+            UserDefaults.standard.removeObject(forKey: Guide.key) // the guide is the owner's
+            UserDefaults.standard.removeObject(forKey: Guide.stepKey)
+            UserDefaults.standard.removeObject(forKey: "sessions.readState")
+        }
         readState = nil
         unreadSessionIDs = []
         conversations.forgetAll()
@@ -1037,11 +1043,11 @@ final class AppModel {
             do {
                 for try await r in api.watch() { apply(r) }
             } catch {}
-            // Erased from another device (docs/erase-everything.md): the core
-            // ended this owner, and the first run is what is left.
-            if phase == .ready, !erasing, let s = try? await api.status(), !s.initialized {
+            // Erased from another device (docs/erase-everything.md) or signed out:
+            // the core ended this active session, and onboarding is what is left.
+            if phase == .ready, !erasing, let s = try? await api.status(), (!s.initialized || s.signedOut) {
                 status = s
-                Task { await ownerGone() }
+                Task { await ownerGone(keepOwnerPrefs: s.initialized && s.signedOut) }
                 return
             }
             try? await Task.sleep(for: .milliseconds(500)) // the core is in this process: it is back at once
@@ -1898,9 +1904,19 @@ final class AppModel {
         } catch { report(error) }
     }
 
-    /// Leaves the owner: this iPhone forgets it, and the owner role has the
-    /// signer delete its key.
+    /// Signs this iPhone out without giving up its management key: notifications and
+    /// connections stop until SignIn.
     func signOut() async {
+        guard let api else { return }
+        do {
+            try await api.signOut()
+            await ownerGone(keepOwnerPrefs: true)
+        } catch { report(error) }
+    }
+
+    /// Leaves the owner after this iPhone was removed: forgets it, and the owner
+    /// role has the signer delete its key.
+    func leave() async {
         guard let api else { return }
         do {
             try await api.leave()
@@ -1914,14 +1930,14 @@ final class AppModel {
     /// Going to the first run, once.
     @ObservationIgnored private var leaving = false
 
-    /// This iPhone belongs to no owner any more (signed out, or erased): the
-    /// world goes, and the first run shows.
-    private func ownerGone() async {
+    /// This iPhone belongs to no active owner now (signed out, left, or erased):
+    /// the world goes, and onboarding shows.
+    private func ownerGone(keepOwnerPrefs: Bool = false) async {
         guard !leaving else { return }
         leaving = true
         defer { leaving = false }
         background()
-        forgetWorld()
+        forgetWorld(keepOwnerPrefs: keepOwnerPrefs)
         sheet = nil
         active = true // still in front: the core serves the onboarding
         await withCheckedContinuation { k in Core.resume { k.resume() } }

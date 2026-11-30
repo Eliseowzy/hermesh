@@ -114,13 +114,9 @@ private struct HerPageBody: View {
             if herAnswers(machine.her, "browser/status") != false { browsing = (try? await chat.abilities.browser())?.controlling }
             if chat.envUp, let bot = chat.bot, herAnswers(machine.her, "bots/memory") != false { memoryEmpty = (try? await HerMemory.load(chat, bot: bot.id))?.isEmpty }
         }
-        .confirmationDialog("Clear your chat with “\(chat.bot?.name ?? "Her")”?", isPresented: $clearing, titleVisibility: .visible) {
-            Button("Clear", role: .destructive) { clear() }
-        } message: {
-            Text("The chat history is cleared and the work it is doing stops. What it remembers, its files, scheduled tasks and settings stay.")
-        }
         // What full access means, before it is turned on (the Mac's AccessSheet).
-        .confirmationDialog("Give “\(chat.bot?.name ?? "Her")” full access?", isPresented: $fullAccess, titleVisibility: .visible) {
+        .alert("Give “\(chat.bot?.name ?? "Her")” full access?", isPresented: $fullAccess) {
+            Button("Cancel", role: .cancel) {}
             Button("Turn On Full Access", role: .destructive) { setMode("bypass-permissions") }
         } message: {
             Text("It acts on \(machine.machineName) without asking you, and so do the agents and scheduled tasks it starts. Her reads web pages and messages from anyone, so turn this on only if you trust everything on that machine to it.")
@@ -235,6 +231,11 @@ private struct HerPageBody: View {
                     Button(role: .destructive) { clearing = true } label: { HerRowLabel { Text("Clear Conversation").foregroundStyle(.red) } }
                         .buttonStyle(HerRowStyle())
                         .accessibilityIdentifier("her-clear")
+                        .confirmationDialog("Clear your chat with “\(chat.bot?.name ?? "Her")”?", isPresented: $clearing, titleVisibility: .visible) {
+                            Button("Clear", role: .destructive) { clear() }
+                        } message: {
+                            Text("The chat history is cleared and the work it is doing stops. What it remembers, its files, scheduled tasks and settings stay.")
+                        }
                 }
             }
         }

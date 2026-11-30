@@ -1189,7 +1189,6 @@ struct SessionPage: View {
                     backgroundTasks: allBgTasks.isEmpty ? nil : .init(runningCount: activeBgTasks.count) {
                         presentBackgroundTasks()
                     })
-        .sessionDialogs(s, renaming: $renaming, deleting: $deleting)
         .padding(.trailing, (panel || wideBg) && trailingSettled ? panelWidth : 0)
         .animation(nil, value: trailingSettled)
         .accessibilityHidden(panel && files.panelMax)

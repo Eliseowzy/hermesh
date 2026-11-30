@@ -87,10 +87,10 @@ export function offersThinking(m: ModelSummary | undefined, l: ThinkingLevel): b
   return l === "default" || !!m?.thinking_levels.includes(l);
 }
 
-/** The thinking level that goes with a model: `current` when the model offers it, else the level the model starts with. */
+/** The thinking level that goes with a model: `current` when the model offers it, else off when offered, else default. */
 export function thinkingFor(m: ModelSummary | undefined, current: ThinkingLevel | null): ThinkingLevel {
   if (current && current !== "default" && offersThinking(m, current)) return current;
-  return m?.default_thinking ?? "default";
+  return offersThinking(m, "off") ? "off" : "default";
 }
 
 /** A model's name as its provider lists it, else its short reference. */

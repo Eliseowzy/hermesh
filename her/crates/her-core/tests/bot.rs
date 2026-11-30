@@ -263,7 +263,7 @@ async fn a_word_follows_each_of_the_owners_messages() {
     h.kernel.submit(Op::prompt("帮我查一下")).await.unwrap();
     let events = until(&mut h.kernel, |m| matches!(m, EventMsg::Idle)).await;
     let requests = h.api.requests();
-    let word = "<reminder>Reply with send_to_user, and write no text outside the call. Think after it is sent. Long work goes to an agent.</reminder>";
+    let word = "<reminder>First step: call send_to_user alone (no other tool in this reply, no text outside it; keep thinking brief and do not plan commands yet). Set end_turn=true only when this message is already the complete final answer. Next step: hand any file, code, test, data, research or multi-step work straight to spawn_agent without calling read or bash first.</reminder>";
     assert_eq!(texts(requests[0].messages.last().unwrap()), word);
     assert_eq!(texts(&requests[0].messages[requests[0].messages.len() - 2]), "帮我查一下");
     // The sub-agent's message and the report have none.

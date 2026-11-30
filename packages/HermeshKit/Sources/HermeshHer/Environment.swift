@@ -140,12 +140,12 @@ public struct HerModels: Equatable, Sendable {
     /// The thinking levels a model offers besides "default" (the Mac's thinking menu); none: no control.
     public func thinkingLevels(_ ref: String) -> [String] { models.first { $0.id == ref }?.thinkingLevels ?? [] }
 
-    /// The thinking level that goes with a model (the Mac's thinkingFor): `current` when the model offers it, else the
-    /// level the model starts with.
+    /// The thinking level that goes with a model (the Mac's thinkingFor): `current` when the model offers it, else off
+    /// when offered, else default.
     public func thinking(for ref: String, current: String) -> String {
         let m = models.first { $0.id == ref }
         if current != "default", m?.thinkingLevels.contains(current) == true { return current }
-        return m?.defaultThinking ?? "default"
+        return m?.thinkingLevels.contains("off") == true ? "off" : "default"
     }
 }
 

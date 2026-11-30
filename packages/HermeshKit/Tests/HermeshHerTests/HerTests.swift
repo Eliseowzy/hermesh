@@ -273,11 +273,14 @@ import Testing
     let models = HerModels(["models": [
         ["id": "q/flash", "name": "Flash", "provider": "q", "available": true, "shown": true, "thinking_levels": ["off", "low", "medium", "xhigh"], "default_thinking": "default"],
         ["id": "h/hy3", "name": "Hy3", "provider": "h", "available": true, "shown": true, "thinking_levels": ["off", "high"], "default_thinking": "high"],
+        ["id": "g/glm", "name": "GLM", "provider": "g", "available": true, "shown": true, "thinking_levels": ["low", "high"], "default_thinking": "high"],
     ]])
     #expect(models.thinkingLevels("q/flash") == ["off", "low", "medium", "xhigh"])
     #expect(models.thinking(for: "h/hy3", current: "off") == "off", "kept when the new model offers it")
-    #expect(models.thinking(for: "h/hy3", current: "low") == "high", "else the level it starts with")
-    #expect(models.thinking(for: "q/flash", current: "high") == "default")
+    #expect(models.thinking(for: "h/hy3", current: "default") == "off", "Her defaults to off when the model offers it")
+    #expect(models.thinking(for: "h/hy3", current: "low") == "off", "else off when the model offers it")
+    #expect(models.thinking(for: "q/flash", current: "high") == "off")
+    #expect(models.thinking(for: "g/glm", current: "off") == "default", "a model that cannot turn thinking off")
     #expect(models.thinking(for: "x/gone", current: "low") == "default", "a model not in the list")
 }
 

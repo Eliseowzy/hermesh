@@ -759,9 +759,13 @@ impl Server {
         deps.connectors = Some(self.0.connectors.clone());
         let conversation = Arc::new(std::sync::OnceLock::new());
         deps.mesh = Some(self.bot_mesh(id, conversation.clone()));
+        let default_thinking = match workspace.config.thinking {
+            ThinkingLevel::Default => ThinkingLevel::Off,
+            configured => configured,
+        };
         let options = StartOptions {
             model,
-            thinking: thinking.unwrap_or(workspace.config.thinking),
+            thinking: thinking.unwrap_or(default_thinking),
             permission_mode: permission_mode.unwrap_or(workspace.config.permission_mode),
             cwd: workspace.cwd.clone(),
             home: self.0.home.clone(),

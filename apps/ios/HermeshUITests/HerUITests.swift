@@ -711,11 +711,20 @@ extension HermeshUITests {
         let thinking = app.buttons["her-thinking"]
         XCTAssertTrue(thinking.waitForExistence(timeout: 30), "the thinking row, Hy3 offering levels")
         try waitFor("the model row says Hy3 (\(shown(modelRow)))") { shown(modelRow).contains("Hy3") ? true : nil }
+        try waitFor("Hy3 defaults to thinking off (\(shown(thinking)))") { shown(thinking).contains("不思考") ? true : nil }
         thinking.tap()
         XCTAssertTrue(app.buttons["默认"].waitForExistence(timeout: 10) && app.buttons["高"].exists && app.buttons["不思考"].exists, "Default and Hy3's own levels")
         herShot("Her: thinking levels")
-        app.buttons["不思考"].tap()
-        try waitFor("her says the level back (\(shown(thinking)))") { shown(thinking).contains("不思考") ? true : nil }
+        app.buttons["高"].tap()
+        XCTAssertTrue(text("为了获得更好的效果和更快的响应，不建议开启思维链。").waitForExistence(timeout: 10), "warning before turning thinking on")
+        app.buttons["取消"].tap()
+        try waitFor("cancelling keeps thinking off (\(shown(thinking)))") { shown(thinking).contains("不思考") ? true : nil }
+        thinking.tap()
+        XCTAssertTrue(app.buttons["高"].waitForExistence(timeout: 10), "High in the thinking menu")
+        app.buttons["高"].tap()
+        XCTAssertTrue(app.buttons["仍然开启"].waitForExistence(timeout: 10), "Turn On Anyway confirmation")
+        app.buttons["仍然开启"].tap()
+        try waitFor("her says the confirmed level back (\(shown(thinking)))") { shown(thinking).contains("高") ? true : nil }
         herShot("Her: thinking set")
         // Back to the first model, which has no such level: the row goes with the model. (The toast saying the level it
         // is now is gone before the menu's dismissal lets a query run.)

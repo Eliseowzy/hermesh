@@ -959,18 +959,25 @@ impl Session {
         }
         // A level chosen here is remembered for the model; a model switch keeps the session's
         // level when the new model offers it, else takes the level that model starts with
-        // (docs/kernel/model-catalog-design.md §18).
+        // (docs/kernel/model-catalog-design.md §18). A bot defaults to Off when offered.
+        let is_bot = self.state.lock().bot.is_some();
         let thinking = match thinking {
             Some(level) => {
                 let level = resolved.model.resolve_thinking(level);
-                if let Err(err) = self.llm.directory().remember_thinking(&resolved.model.reference(), level) {
+                if !is_bot
+                    && let Err(err) = self.llm.directory().remember_thinking(&resolved.model.reference(), level)
+                {
                     tracing::warn!("cannot remember the thinking level: {}", err.message);
                 }
                 level
             }
             None => {
                 let current = self.state.lock().thinking;
-                crate::models::thinking_for(&self.llm, &resolved.model, current)
+                if is_bot {
+                    crate::models::bot_thinking_for(&resolved.model, current)
+                } else {
+                    crate::models::thinking_for(&self.llm, &resolved.model, current)
+                }
             }
         };
         if self.is_busy() {

@@ -703,7 +703,8 @@ impl Kernel {
         // The level asked for, when the model offers it; else the provider decides. A level
         // asked for is remembered for the model, as one chosen in a session is (§18).
         let thinking = resolved.model.resolve_thinking(opts.thinking);
-        if thinking != ThinkingLevel::Default
+        if opts.bot.is_none()
+            && thinking != ThinkingLevel::Default
             && let Err(err) = deps.llm.directory().remember_thinking(&resolved.model.reference(), thinking)
         {
             tracing::warn!("cannot remember the thinking level: {}", err.message);
@@ -758,7 +759,7 @@ impl Kernel {
         session.record_system_prompt();
         session.record(EntryKind::Settings {
             model: Some(model_ref.clone()),
-            thinking: Some(opts.thinking),
+            thinking: Some(thinking),
             permission_mode: Some(opts.permission_mode),
         });
         // A session that closes without doing anything needs no forced flush of these.
@@ -770,7 +771,7 @@ impl Kernel {
             cwd: opts.cwd,
             resumed: false,
             session_file: created.location,
-            thinking: opts.thinking,
+            thinking,
             permission_mode: opts.permission_mode,
             context_window,
             usage: UsageTotals::default(),

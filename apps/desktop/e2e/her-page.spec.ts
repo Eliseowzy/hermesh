@@ -112,7 +112,8 @@ test("Her's page: its tabs, and the pages its cards and rows open beside the con
   await browser.getByRole("button", { name: "返回" }).click();
   await expect(browserCard).toHaveAttribute("aria-label", "浏览器，已开启", { timeout: 30_000 });
 
-  // Settings: the Model page, with the providers she has, each opening its models.
+  // Settings: the Model page, with the providers she has, each opening its models, and her thinking forced off by
+  // default on models that offer it, asking for confirmation before turning thinking on.
   await herPage.getByRole("tab", { name: "设置" }).click();
   await herPage.getByTestId("her-model-page").click();
   const models = page.getByTestId("her-models-page");
@@ -121,6 +122,31 @@ test("Her's page: its tabs, and the pages its cards and rows open beside the con
   await expect(models).not.toContainText("撤回第三方 AI 共享授权");
   await expect(models).not.toContainText("Revoke Third-Party AI Sharing");
   await expect(models.getByTestId("her-chatgpt-sign-in")).toBeVisible();
+  const modelButton = models.locator(".bmodel").getByRole("button", { name: "模型", exact: true });
+  await modelButton.click();
+  await page.getByRole("menuitemradio", { name: /^Hy3/ }).click();
+  const thinkingButton = models.locator(".bmodel").getByRole("button", { name: "思考强度", exact: true });
+  await expect(thinkingButton).toHaveText("不思考", { timeout: 30_000 });
+  await thinkingButton.click();
+  await page.getByRole("menuitemradio", { name: "高", exact: true }).click();
+  const confirmThinking = page.getByRole("dialog", { name: "开启思维链？" });
+  await expect(confirmThinking).toContainText("为了获得更好的效果和更快的响应，不建议开启思维链。");
+  await confirmThinking.getByRole("button", { name: "取消" }).click();
+  await expect(confirmThinking).toBeHidden();
+  await expect(thinkingButton).toHaveText("不思考");
+  await thinkingButton.click();
+  await page.getByRole("menuitemradio", { name: "高", exact: true }).click();
+  await expect(confirmThinking).toBeVisible();
+  await confirmThinking.getByRole("button", { name: "仍然开启" }).click();
+  await expect(confirmThinking).toBeHidden();
+  await expect(thinkingButton).toHaveText("高", { timeout: 30_000 });
+  await thinkingButton.click();
+  await page.getByRole("menuitemradio", { name: "不思考", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "开启思维链？" })).toHaveCount(0);
+  await expect(thinkingButton).toHaveText("不思考", { timeout: 30_000 });
+  await modelButton.click();
+  await page.getByRole("menuitemradio", { name: /^Auto/ }).click();
+  await expect(thinkingButton).toHaveCount(0);
   const provider = models.getByTestId("her-provider-tencent-token-plan");
   await expect(provider).toContainText("腾讯云 Token Plan", { timeout: 30_000 });
   await snap(page, "her-page-model");
@@ -225,6 +251,18 @@ test("Her's page: its tabs, and the pages its cards and rows open beside the con
     await expect(enModels).not.toContainText("Revoke Third-Party AI Sharing");
     await expect(enModels).not.toContainText("撤回第三方 AI 共享授权");
     await expect(enModels).not.toContainText("Review Third-Party AI Sharing");
+    const enModelButton = enModels.locator(".bmodel").getByRole("button", { name: "Model", exact: true });
+    await enModelButton.click();
+    await enPage.getByRole("menuitemradio", { name: /^Hy3/ }).click();
+    const enThinkingButton = enModels.locator(".bmodel").getByRole("button", { name: "Thinking", exact: true });
+    await expect(enThinkingButton).toHaveText("Off", { timeout: 30_000 });
+    await enThinkingButton.click();
+    await enPage.getByRole("menuitemradio", { name: "High", exact: true }).click();
+    const enConfirm = enPage.getByRole("dialog", { name: "Turn on thinking?" });
+    await expect(enConfirm).toContainText("For better results and faster responses, turning on thinking isn't recommended.");
+    await enConfirm.getByRole("button", { name: "Turn On Anyway" }).click();
+    await expect(enConfirm).toBeHidden();
+    await expect(enThinkingButton).toHaveText("High", { timeout: 30_000 });
     await enModels.getByRole("button", { name: "Back" }).click();
     await enHerPage.getByTestId("her-environment").click();
     await expect(enPage.getByTestId("her-environment-page").getByTestId("her-console")).toHaveText("Manage Configuration");

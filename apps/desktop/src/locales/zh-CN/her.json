@@ -335,6 +335,9 @@
     "gone": "不在模型列表中",
     "thinkingDefault": "由服务商决定",
     "thinkingChanged": "{{model}} 没有「{{from}}」档，思考强度改为「{{to}}」",
+    "enableThinkingTitle": "开启思维链？",
+    "enableThinkingMessage": "为了获得更好的效果和更快的响应，不建议开启思维链。",
+    "enableThinkingButton": "仍然开启",
     "openConsole": "打开控制台"
   },
   "sheet": {

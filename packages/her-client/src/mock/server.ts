@@ -330,7 +330,10 @@ export class MockServer {
   /** A bot's conversation: a session in its folder, out of session lists. */
   private botSession(id: string, at: number): Session {
     const bot = this.bots.get(id)!;
-    const s = this.create(crypto.randomUUID(), `~/.her/bots/${id}/files`, bot.model ?? demoModels().defaults!.model!, bot.thinking ?? "medium", "manual", at, true);
+    const model = bot.model ?? demoModels().defaults!.model!;
+    const offered = demoModels(new Set([...this.stored, "anthropic", "kimi"])).models.find((m) => m.id === model)?.thinking_levels ?? [];
+    const fallback: ThinkingLevel = offered.includes("off") ? "off" : "default";
+    const s = this.create(crypto.randomUUID(), `~/.her/bots/${id}/files`, model, bot.thinking ?? fallback, "manual", at, true);
     s.bot = id;
     bot.summary = { ...bot.summary, session_id: s.id };
     return s;
@@ -1501,10 +1504,17 @@ export class MockServer {
       }
       case "set_model": {
         // As her does (model-catalog-design §18): a level asked for is kept when the model offers it;
-        // on a switch the session's level is kept when the new model offers it; else "default".
+        // on a switch the session's level is kept when the new model offers it; bots default to "off" when offered, else "default".
         const offered = demoModels(new Set([...this.stored, "anthropic", "kimi"])).models.find((m) => m.id === op.model)?.thinking_levels ?? [];
-        const wanted = op.thinking ?? s.view.info.thinking;
-        const thinking = wanted !== "default" && offered.includes(wanted) ? wanted : "default";
+        const fallback: ThinkingLevel = s.bot && offered.includes("off") ? "off" : "default";
+        const thinking: ThinkingLevel =
+          op.thinking != null
+            ? op.thinking === "default" || offered.includes(op.thinking)
+              ? op.thinking
+              : "default"
+            : s.view.info.thinking !== "default" && offered.includes(s.view.info.thinking)
+              ? s.view.info.thinking
+              : fallback;
         return this.emit(s, { type: "settings_changed", model: op.model, thinking, permission_mode: s.view.info.permission_mode, context_window: contextWindow(op.model) });
       }
       case "set_permission_mode": {

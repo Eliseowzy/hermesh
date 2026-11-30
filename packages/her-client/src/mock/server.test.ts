@@ -196,6 +196,7 @@ test("bots: the demo's, a new one, and a conversation in messages that stays out
   const { bot } = await rpc.request("bots/create", { name: " 诗人 ", avatar: { kind: "char", shape: "wink", hue: "teal" } });
   assert.equal(bot.name, "诗人");
   const { session_id, snapshot } = await rpc.request("bots/open", { bot_id: bot.id });
+  assert.equal(snapshot.session.thinking, "off", "a new bot defaults to thinking off when offered");
   let view = fromSnapshot(snapshot);
   const done = new Promise<void>((resolve) => {
     rpc.on("session/event", ({ event }) => {

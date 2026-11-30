@@ -199,7 +199,7 @@ export function ModelPage({ view, op, onBack, onClose }: { view: SessionView | n
       <div className="form">
         {view && (
           <section>
-            <ModelRows below model={view.info.model} thinking={view.info.thinking} onModel={(ref) => void op({ type: "set_model", model: ref })} onThinking={(l) => void op({ type: "set_model", model: view.info.model, thinking: l })} />
+            <ModelRows below model={view.info.model} thinking={view.info.thinking} onModel={(ref) => void op({ type: "set_model", model: ref })} onThinking={(l) => op({ type: "set_model", model: view.info.model, thinking: l })} />
           </section>
         )}
         {herAnswers(her.machine, "chatgpt/status") !== false && (

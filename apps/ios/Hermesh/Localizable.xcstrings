@@ -22866,6 +22866,36 @@
           }
         }
       }
+    },
+    "Turn on thinking?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开启思维链？"
+          }
+        }
+      }
+    },
+    "For better results and faster responses, turning on thinking isn’t recommended.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "为了获得更好的效果和更快的响应，不建议开启思维链。"
+          }
+        }
+      }
+    },
+    "Turn On Anyway": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仍然开启"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

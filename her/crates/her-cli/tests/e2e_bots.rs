@@ -1150,3 +1150,74 @@ async fn another_conversation_runs_on_the_model_it_was_asked_for() {
     let opened = client.request("bots/open", json!({"bot_id": bot, "conversation": plain})).await.unwrap();
     assert_eq!(opened["snapshot"]["session"]["model"], "mock/mock-1", "without a choice, the main conversation's");
 }
+
+/// Her starts with thinking forced off whenever the model offers `off`, falls back to `default`
+/// on models that cannot switch thinking off, returns to `off` when moved back, and keeps an
+/// explicit thinking level across turns and `bots/clear`.
+#[tokio::test]
+async fn a_bot_starts_with_thinking_off_when_offered_and_keeps_explicit_choice() {
+    let env = TestEnv::new("manual", "[models]\nnetwork = false\n").await;
+    let models_path = env.home.path().join("models.toml");
+    let mut models_cfg = std::fs::read_to_string(&models_path).unwrap();
+    models_cfg.push_str(&format!("\n[providers.bailian-token-plan]\nbase_url = \"{}/bailian/v1\"\n", env.mock.base_url()));
+    std::fs::write(&models_path, models_cfg).unwrap();
+    std::fs::write(
+        env.home.path().join("config.toml"),
+        "model = \"bailian-token-plan/qwen3.8-max\"\npermission_mode = \"manual\"\n[models]\nnetwork = false\n[llm]\nmax_retries = 2\n",
+    )
+    .unwrap();
+
+    let (_child, client, incoming) = env.spawn_rpc(&["serve", "--stdio"]);
+    native_init(&client).await;
+    let mut wire = route(incoming);
+    client.request("auth/set", json!({"provider": "bailian-token-plan", "api_key": "sk-plan-test"})).await.unwrap();
+
+    let listed = client.request("bots/subscribe", Value::Null).await.unwrap();
+    let bot = listed["bots"][0]["id"].as_str().unwrap().to_string();
+    let opened = client
+        .request("bots/open", json!({"bot_id": bot, "events": {"exclude": ["text_delta", "thinking_delta", "tool_call_delta", "tool_progress"]}}))
+        .await
+        .unwrap();
+    let session = opened["session_id"].as_str().unwrap().to_string();
+    assert_eq!(opened["snapshot"]["session"]["model"], "bailian-token-plan/qwen3.8-max");
+    assert_eq!(opened["snapshot"]["session"]["thinking"], "off", "Her defaults to thinking off when offered");
+
+    say(&client, &session, "[[mock:send:关着呢。]] 你好").await;
+    assert_eq!(sent(&until_event(&mut wire, ended).await), ["关着呢。"]);
+    let first_req = env.mock.stats().chat_controls().last().cloned().unwrap();
+    assert_eq!(first_req.get("enable_thinking"), Some(&json!(false)), "{first_req}");
+
+    // Switching to an always-thinking model without `off` falls back to `default`, and switching
+    // back to a model that offers `off` defaults to `off` again.
+    client
+        .request("session/op", json!({"session_id": session, "op": {"type": "set_model", "model": "bailian-token-plan/glm-5.3"}}))
+        .await
+        .unwrap();
+    let changed = until_event(&mut wire, |e| e["type"] == "settings_changed").await;
+    assert_eq!(changed.last().unwrap()["thinking"], "default");
+
+    client
+        .request("session/op", json!({"session_id": session, "op": {"type": "set_model", "model": "bailian-token-plan/qwen3.8-max"}}))
+        .await
+        .unwrap();
+    let changed = until_event(&mut wire, |e| e["type"] == "settings_changed").await;
+    assert_eq!(changed.last().unwrap()["thinking"], "off");
+
+    // Once the owner explicitly enables a thinking level, it reaches the provider and survives `bots/clear`.
+    client
+        .request("session/op", json!({"session_id": session, "op": {"type": "set_model", "model": "bailian-token-plan/qwen3.8-max", "thinking": "xhigh"}}))
+        .await
+        .unwrap();
+    let changed = until_event(&mut wire, |e| e["type"] == "settings_changed").await;
+    assert_eq!(changed.last().unwrap()["thinking"], "xhigh");
+
+    say(&client, &session, "[[mock:send:开着呢。]] 再试一下").await;
+    assert_eq!(sent(&until_event(&mut wire, ended).await), ["开着呢。"]);
+    let enabled_req = env.mock.stats().chat_controls().last().cloned().unwrap();
+    assert_eq!(enabled_req.get("enable_thinking"), Some(&json!(true)), "{enabled_req}");
+    assert_eq!(enabled_req.get("reasoning_effort"), Some(&json!("xhigh")), "{enabled_req}");
+
+    client.request("bots/clear", json!({"bot_id": bot})).await.unwrap();
+    let reopened = client.request("bots/open", json!({"bot_id": bot})).await.unwrap();
+    assert_eq!(reopened["snapshot"]["session"]["thinking"], "xhigh", "explicitly enabled thinking is kept across clear");
+}

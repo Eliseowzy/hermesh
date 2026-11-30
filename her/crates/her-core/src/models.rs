@@ -80,6 +80,16 @@ pub fn thinking_for(llm: &ModelRegistry, model: &Model, current: ThinkingLevel) 
     }
 }
 
+/// The level a bot keeps when it moves to `model` holding `current`: `current` when the model
+/// offers it, else `Off` when offered, else `Default`.
+pub fn bot_thinking_for(model: &Model, current: ThinkingLevel) -> ThinkingLevel {
+    if current != ThinkingLevel::Default && model.offers(current) {
+        current
+    } else {
+        model.resolve_thinking(ThinkingLevel::Off)
+    }
+}
+
 fn summary_of(llm: &ModelRegistry, model: &Model, meta: &ModelMeta, available: bool, shown: bool) -> ModelSummary {
     ModelSummary {
         id: model.reference(),

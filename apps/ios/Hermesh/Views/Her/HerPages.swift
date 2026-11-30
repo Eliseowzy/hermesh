@@ -109,6 +109,7 @@ private struct HerModelList: View {
     @State private var failed: String?
     @State private var signingIn: Task<Void, Never>?
     @State private var forgetting = false
+    @State private var enablingThinking: String?
     @State private var adding: HerKeySheet.Kind?
 
     var body: some View {
@@ -131,7 +132,12 @@ private struct HerModelList: View {
                     let levels = chat.models.thinkingLevels(s.model)
                     if !levels.isEmpty {
                         Picker("Thinking", selection: Binding(get: { s.thinking }, set: { l in
-                            Task { await chat.op(["type": "set_model", "model": .string(s.model), "thinking": .string(l)]) }
+                            guard l != s.thinking else { return }
+                            if s.thinking == "off", l != "off" {
+                                enablingThinking = l
+                            } else {
+                                Task { await chat.op(["type": "set_model", "model": .string(s.model), "thinking": .string(l)]) }
+                            }
                         })) {
                             ForEach(["default"] + levels, id: \.self) { l in Text(herThinkingName(l)) }
                         }
@@ -184,6 +190,16 @@ private struct HerModelList: View {
             Button("Forget Account", role: .destructive) { forget() }
         } message: {
             Text("Her stops using the subscription on \(machine.machineName), and its sign-in is deleted there.")
+        }
+        .confirmationDialog("Turn on thinking?", isPresented: Binding(get: { enablingThinking != nil }, set: { if !$0 { enablingThinking = nil } }), titleVisibility: .visible, presenting: enablingThinking) { level in
+            Button("Turn On Anyway") {
+                enablingThinking = nil
+                if let s = chat.live {
+                    Task { await chat.op(["type": "set_model", "model": .string(s.model), "thinking": .string(level)]) }
+                }
+            }
+        } message: { _ in
+            Text("For better results and faster responses, turning on thinking isn’t recommended.")
         }
         .sheet(item: $adding) { kind in
             HerKeySheet(chat: chat, machine: machine, kind: kind, choices: kind == .plan ? providers?.plansLeft ?? [] : providers?.keyChoices ?? []) {

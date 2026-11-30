@@ -149,6 +149,16 @@ compat = { thinking_format = "qwen", max_tokens_field = "max_tokens" }
 id = "qwen3.8-max"
 name = "Qwen3.8-Max"
 
+# Offered by Bailian Token Plan ahead of the public catalog snapshot; supports effort-based thinking and off.
+[[providers.bailian-token-plan.models]]
+id = "qwen4-max"
+name = "Qwen4-Max"
+context_window = 1000000
+max_output_tokens = 131072
+input = ["text"]
+reasoning = true
+thinking = ["off", "low", "medium", "high", "xhigh"]
+
 # The switch of its models is not documented, so a level "off" comes only from an effort `none`.
 [providers.tencent-token-plan]
 name = "Tencent Cloud Token Plan"

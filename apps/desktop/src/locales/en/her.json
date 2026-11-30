@@ -340,6 +340,9 @@
     "gone": "Not in the model list",
     "thinkingDefault": "The provider decides",
     "thinkingChanged": "{{model}} has no “{{from}}” level; thinking is now “{{to}}”",
+    "enableThinkingTitle": "Turn on thinking?",
+    "enableThinkingMessage": "For better results and faster responses, turning on thinking isn't recommended.",
+    "enableThinkingButton": "Turn On Anyway",
     "openConsole": "Open Console"
   },
   "sheet": {

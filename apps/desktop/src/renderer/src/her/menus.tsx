@@ -310,12 +310,32 @@ export function ModelRows({ model, thinking, below, onModel, onThinking }: {
   /** Menus open under the rows (near the top of the window), not over them. */
   below?: boolean;
   onModel: (ref: string) => ThinkingLevel | void;
-  onThinking: (l: ThinkingLevel) => void;
+  onThinking: (l: ThinkingLevel) => unknown;
 }) {
   const { t } = useTranslation("her");
+  const st = useStore();
   const her = useHer();
   const models = her.env.models;
   const { current, levels, title, choose } = useModelSwitch({ model, thinking, models, onModel });
+  const pickThinking = (l: ThinkingLevel) => {
+    if (l === thinking) return;
+    if (thinking === "off" && l !== "off") {
+      st.set({
+        sheet: {
+          kind: "confirm",
+          safe: true,
+          title: t("model.enableThinkingTitle"),
+          message: t("model.enableThinkingMessage"),
+          button: t("model.enableThinkingButton"),
+          run: async () => {
+            await onThinking(l);
+          },
+        },
+      });
+      return;
+    }
+    void onThinking(l);
+  };
   return (
     <div className="fgroup bmodel">
       <div className="frow">
@@ -331,7 +351,7 @@ export function ModelRows({ model, thinking, below, onModel, onThinking }: {
           <span className="fl">{t("model.thinking")}</span>
           <div className="fv">
             <MenuButton className="mb" align="right" below={below} title={t("model.thinking")} label={<><span className="lbl strong">{thinkingTitle(thinking)}</span><Icon name="chevD" /></>}>
-              {(close) => <ThinkingItems thinking={thinking} levels={levels} onThinking={onThinking} close={close} />}
+              {(close) => <ThinkingItems thinking={thinking} levels={levels} onThinking={pickThinking} close={close} />}
             </MenuButton>
           </div>
         </div>

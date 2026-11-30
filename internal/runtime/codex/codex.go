@@ -1306,7 +1306,7 @@ func (s *session) handleNotification(method string, params json.RawMessage) {
 			if !strings.HasPrefix(rsnID, "rsn_") {
 				rsnID = "rsn_" + rsnID
 			}
-			s.emit(runtime.Event{Kind: runtime.EventReasoningDelta, ItemID: rsnID, Text: p.Delta})
+			s.emit(runtime.Event{Kind: runtime.EventReasoningDelta, ItemID: rsnID, Text: p.Delta, HoldUntilComplete: true})
 		}
 
 	case "item/commandExecution/terminalInteraction":
@@ -1405,11 +1405,11 @@ func (s *session) handleNotification(method string, params json.RawMessage) {
 		case "reasoning":
 			// When the model thinks, even when it gives no summary of it.
 			if p.Item.ID != "" {
-				kind := runtime.EventReasoningDelta
 				if done {
-					kind = runtime.EventReasoningCompleted
+					s.emit(runtime.Event{Kind: runtime.EventReasoningCompleted, ItemID: "rsn_" + p.Item.ID})
+				} else {
+					s.emit(runtime.Event{Kind: runtime.EventReasoningDelta, ItemID: "rsn_" + p.Item.ID, HoldUntilComplete: true})
 				}
-				s.emit(runtime.Event{Kind: kind, ItemID: "rsn_" + p.Item.ID})
 			}
 		case "agentMessage":
 			if done && strings.TrimSpace(p.Item.Text) != "" {

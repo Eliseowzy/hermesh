@@ -4607,8 +4607,9 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 	psID := pump.lease.ProviderSessionID
 
 	type liveStreamState struct {
-		runID  string
-		lastAt time.Time
+		runID             string
+		lastAt            time.Time
+		holdUntilComplete bool
 	}
 
 	msgBufs := map[string]*strings.Builder{}
@@ -4658,6 +4659,9 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 				}
 				if err := tx.PutTurnItem(it); err != nil {
 					return err
+				}
+				if sNow, sErr := tx.GetSession(sessionID); sErr == nil {
+					_ = putSessionSynced(tx, sNow)
 				}
 				return tx.AppendEvent(&sessionv1.SessionEvent{
 					SessionId: sessionID,
@@ -4859,7 +4863,7 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 			continue
 		case now := <-wdCh:
 			for itemID, st := range liveRsn {
-				if now.Sub(st.lastAt) >= idleSettle {
+				if !st.holdUntilComplete && now.Sub(st.lastAt) >= idleSettle {
 					delete(liveRsn, itemID)
 					var text string
 					if buf := rsnBufs[itemID]; buf != nil {
@@ -5128,7 +5132,10 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 						})
 						e.publish(evs, nil)
 					}
-				} else if !bgActive {
+				} else if !bgActive && (len(liveRsn) == 0 || retryHint != "") {
+					if retryHint != "" && len(liveRsn) > 0 {
+						settleReasoning("")
+					}
 					curTool := sess.GetProgress().GetCurrentTool()
 					needQuiet := sess.GetProgress().GetQuietSince() == nil
 					needHint := curTool != retryHint
@@ -5706,8 +5713,13 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 				continue
 			}
 			itemID := scopeSegmentItemID(cur.runID, cur.segmentSeq, ev.ItemID, "rsn")
+			prevHold := liveRsn[itemID].holdUntilComplete
 			settleReasoning(itemID)
-			liveRsn[itemID] = liveStreamState{runID: cur.runID, lastAt: evNow}
+			liveRsn[itemID] = liveStreamState{
+				runID:             cur.runID,
+				lastAt:            evNow,
+				holdUntilComplete: prevHold || ev.HoldUntilComplete,
+			}
 			buf := rsnBufs[itemID]
 			if buf == nil {
 				buf = &strings.Builder{}
@@ -5726,6 +5738,9 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 				}
 				if err := tx.PutTurnItem(it); err != nil {
 					return err
+				}
+				if sNow, sErr := tx.GetSession(sessionID); sErr == nil {
+					_ = putSessionSynced(tx, sNow)
 				}
 				return tx.AppendEvent(&sessionv1.SessionEvent{
 					SessionId: sessionID,
@@ -5760,6 +5775,9 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 				}
 				if err := tx.PutTurnItem(it); err != nil {
 					return err
+				}
+				if sNow, sErr := tx.GetSession(sessionID); sErr == nil {
+					_ = putSessionSynced(tx, sNow)
 				}
 				return tx.AppendEvent(&sessionv1.SessionEvent{
 					SessionId: sessionID,
@@ -5806,6 +5824,9 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 				}
 				if err := tx.PutTurnItem(it); err != nil {
 					return err
+				}
+				if sNow, sErr := tx.GetSession(sessionID); sErr == nil {
+					_ = putSessionSynced(tx, sNow)
 				}
 				return tx.AppendEvent(&sessionv1.SessionEvent{
 					SessionId: sessionID,

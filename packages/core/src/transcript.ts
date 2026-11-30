@@ -422,6 +422,36 @@ export function sessionWork(proj: SessionProjection | null | undefined): Session
   return "working";
 }
 
+/** Sub-phase when `sessionWork(proj)` is `"waiting"`, disambiguating first-token wait, post-tool analysis, and post-reasoning content/tool-call generation. */
+export type SessionWaitKind = "first_response" | "analyzing_results" | "generating_content";
+
+export function sessionWaitKind(proj: SessionProjection | null | undefined): SessionWaitKind {
+  const run = proj?.session?.activeRunId;
+  if (!proj || !run) return "first_response";
+  for (let i = proj.items.length - 1; i >= 0; i--) {
+    const it = proj.items[i]!;
+    if (it.runId !== run) continue;
+    switch (it.kind) {
+      case TurnItemKind.REASONING:
+      case TurnItemKind.ASSISTANT_MESSAGE:
+      case TurnItemKind.PROPOSED_PLAN:
+        return "generating_content";
+      case TurnItemKind.TOOL_CALL:
+      case TurnItemKind.COMMAND_EXECUTION:
+      case TurnItemKind.FILE_CHANGE:
+      case TurnItemKind.TODO_LIST:
+      case TurnItemKind.RUNTIME_REQUEST:
+      case TurnItemKind.MESSAGE_SENT:
+        return "analyzing_results";
+      default:
+        continue;
+    }
+  }
+  const activeRun = proj.runs.find((r) => r.runId === run);
+  if (activeRun?.author?.kind === ActorKind.SYSTEM) return "analyzing_results";
+  return "first_response";
+}
+
 /** Live chain-of-thought text while the active run is thinking; undefined once thinking ends or when withheld. */
 export function liveReasoningText(proj: SessionProjection | null | undefined): string | undefined {
   if (!proj || proj.session?.status !== SessionStatus.RUNNING) return undefined;

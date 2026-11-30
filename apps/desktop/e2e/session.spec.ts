@@ -1009,6 +1009,36 @@ test("a silent model retry surfaces localized retry copy without raw log noise, 
   }
 });
 
+test("quiet model intervals distinguish first response, post-tool analysis, and post-reasoning content generation", async () => {
+  test.setTimeout(120_000);
+  const title = "分阶段进度提示";
+  const prompt = [
+    "sleep 19s",
+    "read README.md",
+    "sleep 19s",
+    "think 梳理完成，开始生成完整页面",
+    "sleep 35s",
+    "say 阶段提示验证完成",
+  ].join("\n");
+  const id = JSON.parse(
+    await cli("session", "start", "--project", "demo", "--agent", "gemini", "--title", title, "--prompt", prompt, "-o", "json"),
+  ).session.session_id as string;
+  const { app, page } = await launch();
+  try {
+    await open(page, title);
+    const working = page.getByTestId("thread-working");
+    await expect(working).toContainText("等待模型响应", { timeout: 25_000 });
+    await expect(working).toContainText("分析结果中", { timeout: 25_000 });
+    await expect(working).toContainText("思考中", { timeout: 15_000 });
+    await expect(working).toContainText("生成内容中", { timeout: 25_000 });
+    await expect(working).toContainText(/生成内容中（本步 0:3\d）/, { timeout: 25_000 });
+    await expect(page.getByRole("log", { name: "对话" }).locator(".am").last()).toContainText("阶段提示验证完成", { timeout: 15_000 });
+    await expect.poll(async () => JSON.parse(await cli("session", "get", id, "-o", "json")).session.status).toBe("idle");
+  } finally {
+    await app.close();
+  }
+});
+
 test("a permission mode chosen while a turn runs holds for that turn's next step", async () => {
   const id = JSON.parse(await cli("session", "start", "--project", "demo", "--agent", "gemini", "--title", "中途改权限", "--prompt", "sleep 30s\nwrite mid_mode.txt 改了\nsay 写好了", "-o", "json")).session.session_id as string;
   const { app, page } = await launch();

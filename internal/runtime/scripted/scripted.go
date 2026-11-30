@@ -545,6 +545,20 @@ func (s *session) executeTurn(ctx context.Context, in runtime.TurnInput) {
 					Text:   strings.ReplaceAll(rest, `\n`, "\n"),
 				})
 
+			case "think-open":
+				s.emit(runtime.Event{
+					Kind:              runtime.EventReasoningDelta,
+					ItemID:            "rsn_open_" + msgItemID,
+					Text:              strings.ReplaceAll(rest, `\n`, "\n"),
+					HoldUntilComplete: true,
+				})
+
+			case "think-close":
+				s.emit(runtime.Event{
+					Kind:   runtime.EventReasoningCompleted,
+					ItemID: "rsn_open_" + msgItemID,
+				})
+
 			case "sleep":
 				dur, err := time.ParseDuration(rest)
 				if err != nil {
@@ -1264,7 +1278,7 @@ func (s *session) callTool(ctx context.Context, name string, args map[string]any
 func isDirective(line string) bool {
 	verb, _, _ := strings.Cut(strings.TrimSpace(line), " ")
 	switch verb {
-	case "Reply", "say", "stream", "draft", "warn", "think", "sleep", "chatter", "tool-sleep", "output",
+	case "Reply", "say", "stream", "draft", "warn", "think", "think-open", "think-close", "sleep", "chatter", "tool-sleep", "output",
 		"hang", "crash", "overflow", "refuse-resume", "resume-start-reject", "retry-forever", "fail-times",
 		"fail", "message", "write", "shell", "run", "bg-shell", "bg-daemon", "ask", "propose-plan", "propose-artifact", "ask-secret",
 		"tokens", "notice", "resumed", "history", "images", "env", "inspect":

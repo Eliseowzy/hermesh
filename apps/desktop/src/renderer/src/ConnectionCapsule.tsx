@@ -156,7 +156,13 @@ export function ConnectionLine({
 }: {
   machine: Machine | undefined;
   linkUp: boolean;
-  work?: { text: string; since?: Date; quietSince?: Date; thinking?: string };
+  work?: {
+    text: string;
+    stepKey?: "work.waitingStep" | "work.analyzingStep" | "work.generatingStep";
+    since?: Date;
+    quietSince?: Date;
+    thinking?: string;
+  };
   delayWork?: boolean;
 }) {
   const { t } = useTranslation("thread");
@@ -165,7 +171,7 @@ export function ConnectionLine({
   const stepWait = work ? shouldShowStepWait(work.since, work.quietSince, now) : undefined;
   const workText = work
     ? stepWait !== undefined
-      ? t("work.waitingStep", { elapsed: clockText(stepWait) })
+      ? t(work.stepKey ?? "work.waitingStep", { elapsed: clockText(stepWait) })
       : work.text
     : "";
 

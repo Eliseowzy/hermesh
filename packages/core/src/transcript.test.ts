@@ -30,7 +30,11 @@ import {
 } from "@hermesh/proto/session";
 import { Workspace } from "@hermesh/proto/identity";
 import { groupSteps, replyEnds, stepSummary } from "./steps";
-import { parseTransientRetry, shouldShowStepWait } from "./transcript";
+import {
+  parseTransientRetry,
+  sessionWaitKind,
+  shouldShowStepWait,
+} from "./transcript";
 import {
   activeTodoSteps,
   windowTodoSteps,
@@ -625,4 +629,70 @@ test("shouldShowStepWait only activates on multi-step turns after >=15s prior wo
 
   // Multi-step turn (prior work 120s) and current quiet wait is 45s (>= 30s): returns 45s.
   expect(shouldShowStepWait(t0, quiet, new Date("2026-11-29T08:02:45Z"))).toBe(45);
+});
+
+test("sessionWaitKind distinguishes first response, post-tool analysis, and post-reasoning content generation", () => {
+  const mkProj = (items: ReturnType<typeof create<typeof TurnItemSchema>>[], systemWake = false) =>
+    create(SessionProjectionSchema, {
+      session: create(SessionSchema, {
+        sessionId: "s_wait",
+        status: SessionStatus.RUNNING,
+        activeRunId: "r1",
+        progress: create(SessionProgressSchema, {
+          quietSince: timestampFromDate(new Date("2026-11-30T04:00:20Z")),
+        }),
+      }),
+      runs: [
+        create(RunSchema, {
+          runId: "r1",
+          status: RunStatus.RUNNING,
+          ...(systemWake ? { author: { kind: ActorKind.SYSTEM, id: "system" } } : {}),
+        }),
+      ],
+      items,
+    });
+
+  // Fresh turn (even with setup/user/retry items) is waiting on the first model response:
+  expect(
+    sessionWaitKind(
+      mkProj([
+        create(TurnItemSchema, { itemId: "u1", runId: "r1", kind: TurnItemKind.USER_MESSAGE, status: "completed" }),
+        create(TurnItemSchema, { itemId: "ws", runId: "r1", kind: TurnItemKind.WORKSPACE, status: "completed" }),
+        create(TurnItemSchema, { itemId: "err", runId: "r1", kind: TurnItemKind.ERROR, status: "retrying" }),
+      ]),
+    ),
+  ).toBe("first_response");
+
+  // System continuation turn woken by a background task analyzes that result:
+  expect(sessionWaitKind(mkProj([], true))).toBe("analyzing_results");
+
+  // After reasoning finishes and before any tool call arrives, model is generating content/tool arguments:
+  const rsnDone = create(TurnItemSchema, {
+    itemId: "rsn1",
+    runId: "r1",
+    kind: TurnItemKind.REASONING,
+    status: "completed",
+    streaming: false,
+  });
+  expect(sessionWaitKind(mkProj([rsnDone]))).toBe("generating_content");
+
+  // After a tool completes, model is analyzing the execution results:
+  const toolDone = create(TurnItemSchema, {
+    itemId: "call1",
+    runId: "r1",
+    kind: TurnItemKind.TOOL_CALL,
+    status: "completed",
+    toolName: "Read",
+  });
+  expect(sessionWaitKind(mkProj([rsnDone, toolDone]))).toBe("analyzing_results");
+
+  // Next step's reasoning finishes -> back to generating content (e.g. assembling large Write payload):
+  const rsn2Done = create(TurnItemSchema, {
+    itemId: "rsn2",
+    runId: "r1",
+    kind: TurnItemKind.REASONING,
+    status: "completed",
+    streaming: false,
+  });
+  expect(sessionWaitKind(mkProj([rsnDone, toolDone, rsn2Done]))).toBe("generating_content");
 });

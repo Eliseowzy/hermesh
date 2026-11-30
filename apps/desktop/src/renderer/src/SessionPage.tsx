@@ -55,6 +55,7 @@ import {
   sessionFailure,
   sessionFocusText,
   sessionLiveReplies,
+  sessionWaitKind,
   sessionWork,
   liveReasoningText,
   sessionTranscript,
@@ -1167,8 +1168,16 @@ export function SessionPage() {
         return { text, since, thinking };
       }
       if (rawFocus) return { text: rawFocus, since, thinking };
+      const waitKind = sessionWaitKind(activeProjection);
+      const [text, stepKey] =
+        waitKind === "generating_content"
+          ? [t("work.generating"), "work.generatingStep" as const]
+          : waitKind === "analyzing_results"
+            ? [t("work.analyzing"), "work.analyzingStep" as const]
+            : [t("work.waiting"), "work.waitingStep" as const];
       return {
-        text: t("work.waiting"),
+        text,
+        stepKey,
         since,
         quietSince: dateOf(currentSession.progress?.quietSince),
         thinking,

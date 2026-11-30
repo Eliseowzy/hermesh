@@ -1019,6 +1019,8 @@ func (s *session) readLoop() {
 				} `json:"delta"`
 				ContentBlock struct {
 					Type string `json:"type"`
+					ID   string `json:"id"`
+					Name string `json:"name"`
 				} `json:"content_block"`
 			}
 			if json.Unmarshal(l.Event, &ev) != nil {
@@ -1031,13 +1033,30 @@ func (s *session) readLoop() {
 				s.pendingWakeup = false
 				msgID := s.msgItemID
 				s.mu.Unlock()
-				s.emit(runtime.Event{Kind: runtime.EventReasoningDelta, ItemID: "rsn_" + msgID})
+				s.emit(runtime.Event{Kind: runtime.EventReasoningDelta, ItemID: "rsn_" + msgID, HoldUntilComplete: true})
 			} else if ev.Type == "content_block_stop" && s.thinking {
 				s.thinking = false
 				s.mu.Lock()
 				msgID := s.msgItemID
 				s.mu.Unlock()
 				s.emit(runtime.Event{Kind: runtime.EventReasoningCompleted, ItemID: "rsn_" + msgID})
+			} else if ev.Type == "content_block_start" && ev.ContentBlock.Type == "tool_use" &&
+				ev.ContentBlock.ID != "" && ev.ContentBlock.Name != "" &&
+				!isClaudeProgressTool(ev.ContentBlock.Name) &&
+				ev.ContentBlock.Name != "AskUserQuestion" && ev.ContentBlock.Name != "ExitPlanMode" {
+				s.settleScheduledWakeups()
+				s.mu.Lock()
+				s.pendingWakeup = false
+				if s.msgUsed {
+					s.msgItemID = fmt.Sprintf("msg_%d", s.itemSeq.Add(1))
+					s.msgUsed = false
+				}
+				s.mu.Unlock()
+				s.emit(runtime.Event{
+					Kind:     runtime.EventToolStarted,
+					ItemID:   ev.ContentBlock.ID,
+					ToolName: ev.ContentBlock.Name,
+				})
 			}
 			if ev.Type == "content_block_delta" {
 				if ev.Delta.Type == "text_delta" && ev.Delta.Text != "" {
@@ -1053,7 +1072,7 @@ func (s *session) readLoop() {
 					s.pendingWakeup = false
 					msgID := s.msgItemID
 					s.mu.Unlock()
-					s.emit(runtime.Event{Kind: runtime.EventReasoningDelta, ItemID: "rsn_" + msgID, Text: ev.Delta.Thinking})
+					s.emit(runtime.Event{Kind: runtime.EventReasoningDelta, ItemID: "rsn_" + msgID, Text: ev.Delta.Thinking, HoldUntilComplete: s.thinking})
 				}
 			}
 

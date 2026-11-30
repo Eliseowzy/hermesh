@@ -15,6 +15,7 @@ import (
 	inboxv1 "github.com/hermeshai/hermesh/gen/go/hermesh/inbox/v1"
 	sessionv1 "github.com/hermeshai/hermesh/gen/go/hermesh/session/v1"
 	"github.com/hermeshai/hermesh/internal/herhost/hertest"
+	"github.com/hermeshai/hermesh/internal/kernel/store"
 )
 
 type stubHerLink struct {
@@ -73,6 +74,35 @@ func TestSessionNewsSkipsOwnerCC(t *testing.T) {
 		n.mu.Lock()
 		defer n.mu.Unlock()
 		return len(n.herNewsLocked()) == 1
+	})
+
+	// 3. Owner drives a turn, AND c_her joined that turn via DeliverInboundMail -> MUST queue news for c_her's conversation.
+	if _, err := n.sessions.Store().Mutate(func(tx *store.Tx) error {
+		if err := tx.PutSession(sess); err != nil {
+			return err
+		}
+		return tx.PutTurnItem(&sessionv1.TurnItem{
+			ItemId:        "mail_joined_1",
+			SessionId:     sess.SessionId,
+			RunId:         "run_owner_joined",
+			Kind:          sessionv1.TurnItemKind_TURN_ITEM_KIND_MESSAGE_RECEIVED,
+			Status:        "completed",
+			MailAddress:   "c_her/conv_42",
+			MailName:      "Her",
+			MailDelivered: "joined",
+			Text:          "please open PR",
+		})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	n.sessionNews(sess, &sessionv1.SessionEvent{
+		Type: "run.completed",
+		Run:  &sessionv1.Run{RunId: "run_owner_joined", Ordinal: 4, Author: &sessionv1.Actor{Id: "owner"}},
+	})
+	waitFor(t, "joined owner turn news queued for Her", func() bool {
+		n.mu.Lock()
+		defer n.mu.Unlock()
+		return len(n.herNewsLocked()) == 2 && n.herNewsLocked()[1].Conversation == "conv_42"
 	})
 }
 

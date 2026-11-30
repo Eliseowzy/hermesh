@@ -2837,11 +2837,17 @@ func (e *Engine) DeliverInboundMail(ctx context.Context, p *Principal, sessionID
 		}
 	}
 
-	// 2. Live steer if currently running and this sender owns the active turn!
-	if sess.ActiveRunId != "" && sess.Status == sessionv1.SessionStatus_SESSION_STATUS_RUNNING {
+	// 2. Live steer if currently running and this sender owns the active turn
+	// (or is the session's creator following up on an owner-woken turn)!
+	if sess.ActiveRunId != "" && sess.Status == sessionv1.SessionStatus_SESSION_STATUS_RUNNING && sess.PendingRequestId == "" {
 		activeRun, _ := e.st.Run(sess.ActiveRunId)
+		createdBy := cmp.Or(sess.CreatedBy, sess.GetActor().GetId())
 		sameAsker := activeRun != nil && activeRun.GetAuthor().GetId() == senderActor.GetId()
-		if sameAsker {
+		creatorOnOwner := activeRun != nil &&
+			createdBy != "" &&
+			senderActor.GetId() == createdBy &&
+			activeRun.GetAuthor().GetKind() == sessionv1.ActorKind_ACTOR_KIND_OWNER
+		if sameAsker || creatorOnOwner {
 			if lease := e.sup.Get(sess.ActiveProviderSessionId); lease != nil {
 				if sErr := lease.Session.Steer(ctx, promptText, e.loadTurnAttachments(attachments)); sErr == nil {
 					e.notePumpActivity(lease.ProviderSessionID)
@@ -2907,9 +2913,23 @@ func (e *Engine) DeliverInboundMail(ctx context.Context, p *Principal, sessionID
 		queued, _ := tx.QueuedRuns(sessionID)
 		if sNow.ActiveRunId != "" || sNow.QueueHeld || len(queued) > 0 {
 			delivered = "queued"
+			qIntent := sessionv1.DispatchIntent_DISPATCH_INTENT_QUEUE
+			if sNow.ActiveRunId != "" && sNow.Status == sessionv1.SessionStatus_SESSION_STATUS_RUNNING && sNow.PendingRequestId == "" && !sNow.QueueHeld {
+				if activeRun, _ := tx.GetRun(sNow.ActiveRunId); activeRun != nil {
+					createdBy := cmp.Or(sNow.CreatedBy, sNow.GetActor().GetId())
+					if activeRun.GetAuthor().GetId() == senderActor.GetId() ||
+						(createdBy != "" && senderActor.GetId() == createdBy && activeRun.GetAuthor().GetKind() == sessionv1.ActorKind_ACTOR_KIND_OWNER) {
+						qIntent = sessionv1.DispatchIntent_DISPATCH_INTENT_STEER
+					}
+				}
+			}
 			qOrder := 1000.0
 			if len(queued) > 0 {
-				qOrder = queued[len(queued)-1].QueueOrder + 1000.0
+				if qIntent == sessionv1.DispatchIntent_DISPATCH_INTENT_STEER {
+					qOrder = queued[0].QueueOrder - 1000.0
+				} else {
+					qOrder = queued[len(queued)-1].QueueOrder + 1000.0
+				}
 			}
 			qRun := &sessionv1.Run{
 				RunId:              newID("run"),
@@ -2921,7 +2941,7 @@ func (e *Engine) DeliverInboundMail(ctx context.Context, p *Principal, sessionID
 				AuthorConversation: senderConv,
 				Prompt:             promptText,
 				Attachments:        attachments,
-				Intent:             sessionv1.DispatchIntent_DISPATCH_INTENT_QUEUE,
+				Intent:             qIntent,
 				ModelSelection:     proto.Clone(sNow.ModelSelection).(*sessionv1.ModelSelection),
 				RuntimeMode:        effMode,
 				InteractionMode:    sNow.InteractionMode,
@@ -4018,18 +4038,7 @@ func (e *Engine) drainPendingSteerRuns(ctx context.Context, sessionID, activeRun
 			qRun.Status = sessionv1.RunStatus_RUN_STATUS_CANCELLED
 			qRun.CompletedAt = timestamppb.Now()
 			_ = tx.PutRun(qRun)
-			item := &sessionv1.TurnItem{
-				ItemId:      newID("itm"),
-				SessionId:   sessionID,
-				RunId:       activeRunID,
-				Kind:        sessionv1.TurnItemKind_TURN_ITEM_KIND_USER_MESSAGE,
-				Status:      "promoted_to_steer",
-				Actor:       qRun.Author,
-				Text:        qRun.Prompt,
-				Attachments: qRun.Attachments,
-				Quotes:      qRun.Quotes,
-			}
-			_ = tx.PutTurnItem(item)
+			item := promoteQueuedRunItemTx(tx, sessionID, activeRunID, qRun)
 			rem, _ := tx.QueuedRuns(sessionID)
 			sNow.QueuedRunCount = uint32(len(rem))
 			_ = putSessionSynced(tx, sNow)
@@ -6552,18 +6561,7 @@ func (e *Engine) finishRunCompleted(sessionID, runID, psID string, cp *sessionv1
 			if err := tx.PutRun(nextQueued); err != nil {
 				return err
 			}
-			nextItem = &sessionv1.TurnItem{
-				ItemId:      newID("itm"),
-				SessionId:   sessionID,
-				RunId:       nextQueued.RunId,
-				Kind:        sessionv1.TurnItemKind_TURN_ITEM_KIND_USER_MESSAGE,
-				Status:      "completed",
-				Actor:       nextQueued.Author,
-				Text:        nextQueued.Prompt,
-				Attachments: nextQueued.Attachments,
-				Quotes:      nextQueued.Quotes,
-			}
-			_ = tx.PutTurnItem(nextItem)
+			nextItem = activateQueuedRunItemTx(tx, sessionID, nextQueued, now)
 			sess.ActiveRunId = nextQueued.RunId
 			sess.QueuedRunCount = uint32(len(queued) - 1)
 			sess.Status = sessionv1.SessionStatus_SESSION_STATUS_RUNNING
@@ -6773,18 +6771,7 @@ func (e *Engine) finishRunInterrupted(sessionID, runID, reason string, cp *sessi
 			nextQueued.Status = sessionv1.RunStatus_RUN_STATUS_RUNNING
 			nextQueued.StartedAt = now
 			_ = tx.PutRun(nextQueued)
-			nextItem = &sessionv1.TurnItem{
-				ItemId:      newID("itm"),
-				SessionId:   sessionID,
-				RunId:       nextQueued.RunId,
-				Kind:        sessionv1.TurnItemKind_TURN_ITEM_KIND_USER_MESSAGE,
-				Status:      "completed",
-				Actor:       nextQueued.Author,
-				Text:        nextQueued.Prompt,
-				Attachments: nextQueued.Attachments,
-				Quotes:      nextQueued.Quotes,
-			}
-			_ = tx.PutTurnItem(nextItem)
+			nextItem = activateQueuedRunItemTx(tx, sessionID, nextQueued, now)
 			sess.ActiveRunId = nextQueued.RunId
 			sess.QueuedRunCount = uint32(len(queued) - 1)
 			sess.Status = sessionv1.SessionStatus_SESSION_STATUS_RUNNING
@@ -6837,6 +6824,70 @@ func appendRunStarted(tx *store.Tx, sess *sessionv1.Session, run *sessionv1.Run,
 		Run:       run,
 		Item:      item,
 	})
+}
+
+// activateQueuedRunItemTx materializes the root TurnItem for a queued Run starting its own turn.
+// Inbound mail runs reuse their existing MESSAGE_RECEIVED item (re-sequenced to the start of the
+// turn) instead of creating a duplicate USER_MESSAGE bubble.
+func activateQueuedRunItemTx(tx *store.Tx, sessionID string, run *sessionv1.Run, now *timestamppb.Timestamp) *sessionv1.TurnItem {
+	if items, err := tx.RunTurnItems(sessionID, run.RunId); err == nil {
+		for _, existing := range items {
+			if existing.Kind == sessionv1.TurnItemKind_TURN_ITEM_KIND_MESSAGE_RECEIVED {
+				if seq, sErr := tx.NextSeq(sessionID); sErr == nil {
+					existing.Seq = seq
+				}
+				existing.CreatedAt = now
+				_ = tx.PutTurnItem(existing)
+				return existing
+			}
+		}
+	}
+	item := &sessionv1.TurnItem{
+		ItemId:      newID("itm"),
+		SessionId:   sessionID,
+		RunId:       run.RunId,
+		Kind:        sessionv1.TurnItemKind_TURN_ITEM_KIND_USER_MESSAGE,
+		Status:      "completed",
+		Actor:       run.Author,
+		Text:        run.Prompt,
+		Attachments: run.Attachments,
+		Quotes:      run.Quotes,
+	}
+	_ = tx.PutTurnItem(item)
+	return item
+}
+
+// promoteQueuedRunItemTx moves a queued Run's prompt into activeRunID when promoted to live steer.
+// Inbound mail runs move their MESSAGE_RECEIVED item (marking MailDelivered="joined") instead of
+// creating a second USER_MESSAGE item.
+func promoteQueuedRunItemTx(tx *store.Tx, sessionID, activeRunID string, qRun *sessionv1.Run) *sessionv1.TurnItem {
+	if items, err := tx.RunTurnItems(sessionID, qRun.RunId); err == nil {
+		for _, existing := range items {
+			if existing.Kind == sessionv1.TurnItemKind_TURN_ITEM_KIND_MESSAGE_RECEIVED {
+				existing.RunId = activeRunID
+				existing.MailDelivered = "joined"
+				if seq, sErr := tx.NextSeq(sessionID); sErr == nil {
+					existing.Seq = seq
+				}
+				existing.CreatedAt = timestamppb.Now()
+				_ = tx.PutTurnItem(existing)
+				return existing
+			}
+		}
+	}
+	item := &sessionv1.TurnItem{
+		ItemId:      newID("itm"),
+		SessionId:   sessionID,
+		RunId:       activeRunID,
+		Kind:        sessionv1.TurnItemKind_TURN_ITEM_KIND_USER_MESSAGE,
+		Status:      "promoted_to_steer",
+		Actor:       qRun.Author,
+		Text:        qRun.Prompt,
+		Attachments: qRun.Attachments,
+		Quotes:      qRun.Quotes,
+	}
+	_ = tx.PutTurnItem(item)
+	return item
 }
 
 func (e *Engine) finishRunFailed(sessionID, runID, code, msg string, f *runtime.Failure) {
@@ -6935,18 +6986,7 @@ func (e *Engine) finishRunFailedWithCheckpoint(sessionID, runID, code, msg strin
 				nextQueued.Status = sessionv1.RunStatus_RUN_STATUS_RUNNING
 				nextQueued.StartedAt = now
 				_ = tx.PutRun(nextQueued)
-				nextItem = &sessionv1.TurnItem{
-					ItemId:      newID("itm"),
-					SessionId:   sessionID,
-					RunId:       nextQueued.RunId,
-					Kind:        sessionv1.TurnItemKind_TURN_ITEM_KIND_USER_MESSAGE,
-					Status:      "completed",
-					Actor:       nextQueued.Author,
-					Text:        nextQueued.Prompt,
-					Attachments: nextQueued.Attachments,
-					Quotes:      nextQueued.Quotes,
-				}
-				_ = tx.PutTurnItem(nextItem)
+				nextItem = activateQueuedRunItemTx(tx, sessionID, nextQueued, now)
 				sess.ActiveRunId = nextQueued.RunId
 				sess.QueuedRunCount = uint32(len(queued) - 1)
 				sess.Status = sessionv1.SessionStatus_SESSION_STATUS_RUNNING
@@ -8004,18 +8044,7 @@ func (e *Engine) ManageQueue(ctx context.Context, p *Principal, req *sessionv1.M
 					qRun.Status = sessionv1.RunStatus_RUN_STATUS_CANCELLED
 					qRun.CompletedAt = timestamppb.Now()
 					_ = tx.PutRun(qRun)
-					item := &sessionv1.TurnItem{
-						ItemId:      newID("itm"),
-						SessionId:   req.SessionId,
-						RunId:       sNow.ActiveRunId,
-						Kind:        sessionv1.TurnItemKind_TURN_ITEM_KIND_USER_MESSAGE,
-						Status:      "promoted_to_steer",
-						Actor:       qRun.Author,
-						Text:        qRun.Prompt,
-						Attachments: qRun.Attachments,
-						Quotes:      qRun.Quotes,
-					}
-					_ = tx.PutTurnItem(item)
+					item := promoteQueuedRunItemTx(tx, req.SessionId, sNow.ActiveRunId, qRun)
 					rem, _ := tx.QueuedRuns(req.SessionId)
 					sNow.QueuedRunCount = uint32(len(rem))
 					_ = putSessionSynced(tx, sNow)
@@ -8073,13 +8102,36 @@ func (e *Engine) ManageQueue(ctx context.Context, p *Principal, req *sessionv1.M
 			if strings.TrimSpace(req.Text) == "" && len(req.Attachments) == 0 {
 				return connect.NewError(connect.CodeInvalidArgument, errors.New("edited message cannot be empty"))
 			}
-			target.Prompt = req.Text
+			var editedMail *sessionv1.TurnItem
+			if items, iErr := tx.RunTurnItems(req.SessionId, target.RunId); iErr == nil {
+				for _, existing := range items {
+					if existing.Kind == sessionv1.TurnItemKind_TURN_ITEM_KIND_MESSAGE_RECEIVED {
+						oldRaw := existing.Text
+						existing.Text = req.Text
+						if req.Attachments != nil {
+							existing.Attachments = req.Attachments
+						}
+						_ = tx.PutTurnItem(existing)
+						editedMail = existing
+						if oldRaw != "" && strings.HasSuffix(target.Prompt, "\n\n"+oldRaw) {
+							target.Prompt = strings.TrimSuffix(target.Prompt, "\n\n"+oldRaw) + "\n\n" + req.Text
+						} else {
+							target.Prompt = req.Text
+						}
+						break
+					}
+				}
+			}
+			if editedMail == nil {
+				target.Prompt = req.Text
+			}
 			if req.Attachments != nil {
 				target.Attachments = req.Attachments
 			}
 			if err := tx.PutRun(target); err != nil {
 				return err
 			}
+			startedItem = editedMail
 			updatedRuns = []*sessionv1.Run{target}
 
 		case sessionv1.QueueOperation_QUEUE_OPERATION_CANCEL:
@@ -8098,6 +8150,7 @@ func (e *Engine) ManageQueue(ctx context.Context, p *Principal, req *sessionv1.M
 			if err := tx.PutRun(target); err != nil {
 				return err
 			}
+			_ = tx.DeleteTurnItemsAfterRunIds(req.SessionId, map[string]bool{target.RunId: true})
 			updatedRuns = []*sessionv1.Run{target}
 
 		case sessionv1.QueueOperation_QUEUE_OPERATION_REORDER:
@@ -8205,18 +8258,7 @@ func (e *Engine) ManageQueue(ctx context.Context, p *Principal, req *sessionv1.M
 				if err := tx.PutRun(startNow); err != nil {
 					return err
 				}
-				startedItem = &sessionv1.TurnItem{
-					ItemId:      newID("itm"),
-					SessionId:   req.SessionId,
-					RunId:       startNow.RunId,
-					Kind:        sessionv1.TurnItemKind_TURN_ITEM_KIND_USER_MESSAGE,
-					Status:      "completed",
-					Actor:       startNow.Author,
-					Text:        startNow.Prompt,
-					Attachments: startNow.Attachments,
-					Quotes:      startNow.Quotes,
-				}
-				_ = tx.PutTurnItem(startedItem)
+				startedItem = activateQueuedRunItemTx(tx, req.SessionId, startNow, now)
 				sNow.ActiveRunId = startNow.RunId
 				if sNow.ActiveRunId != "" {
 					sNow.Status = sessionv1.SessionStatus_SESSION_STATUS_RUNNING

@@ -356,6 +356,30 @@ public func queuedRuns(of projection: Hermesh_Session_V1_SessionProjection?) -> 
         })
 }
 
+/// Clean user-facing text for a queued run, preferring the raw inbound mail body over internal prompt wrappers.
+public func queuedRunText(of projection: Hermesh_Session_V1_SessionProjection?, run: Hermesh_Session_V1_Run) -> String {
+    if let mail = projection?.items.first(where: { $0.runID == run.runID && $0.kind == .messageReceived }),
+       !mail.text.isEmpty {
+        return mail.text
+    }
+    return run.prompt
+}
+
+/// Display name of a non-owner sender when a queued run came from Her or another agent; nil for owner runs.
+public func queuedRunSender(of projection: Hermesh_Session_V1_SessionProjection?, run: Hermesh_Session_V1_Run) -> String? {
+    let mail = projection?.items.first(where: { $0.runID == run.runID && $0.kind == .messageReceived })
+    let kind = run.hasAuthor ? run.author.kind : .unspecified
+    if mail == nil && (kind == .unspecified || kind == .owner) {
+        return nil
+    }
+    for candidate in [mail?.mailName, run.hasAuthor ? run.author.label : nil, mail?.mailAddress, run.hasAuthor ? run.author.id : nil] {
+        if let s = candidate?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty {
+            return s
+        }
+    }
+    return nil
+}
+
 public func pendingRequest(of projection: Hermesh_Session_V1_SessionProjection?) -> Hermesh_Session_V1_RuntimeRequest? {
     guard let projection else { return nil }
     let pid = projection.session.pendingRequestID

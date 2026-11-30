@@ -30,6 +30,7 @@ import (
 
 	identityv1 "github.com/hermeshai/hermesh/gen/go/hermesh/identity/v1"
 	localv1 "github.com/hermeshai/hermesh/gen/go/hermesh/local/v1"
+	sessionv1 "github.com/hermeshai/hermesh/gen/go/hermesh/session/v1"
 
 	"github.com/hermeshai/hermesh/internal/localipc"
 )
@@ -969,6 +970,36 @@ func TestMessages(t *testing.T) {
 		t.Fatalf("to its own session: %+v", r)
 	}
 
+	// Owner manually wakes up creator's session (Turn 3), then creator writes mid-turn:
+	// creator's message joins the running turn instead of queueing a redundant Turn 4, and creator gets the turn_done news.
+	if _, err := w.app.sessions.DispatchMessage(context.Background(), &sessionv1.DispatchMessageRequest{
+		CommandId: "cmd_owner_wake_creator_session",
+		SessionId: s.SessionID,
+		Text:      "sleep 2s\nsay owner_woke_and_finished",
+	}); err != nil {
+		t.Fatalf("owner wake session: %v", err)
+	}
+	slowly(t, 15*time.Second, "owner turn running", func() bool { return w.get(s.SessionID).Status == "running" })
+	d, r = sendMessage(t, w, w.cliEnv, 30*time.Second, "--to", s.SessionID, "--message", "say creator_joined_owner_turn")
+	if !d.OK || d.Message.Delivered != "joined" {
+		t.Fatalf("creator follow-up during owner turn should join, not queue: %+v (%+v)", d, r)
+	}
+	slowly(t, 30*time.Second, "joined owner turn finishes", func() bool { return w.get(s.SessionID).Status == "idle" })
+	projAfterJoin, err := w.app.sessions.GetSession(context.Background(), &sessionv1.GetSessionRequest{SessionId: s.SessionID})
+	if err != nil || projAfterJoin.GetProjection().GetSession().GetProgress().GetTurnCount() != 3 {
+		t.Fatalf("expected 3 turns total without extra queued turn, err=%v proj=%+v", err, projAfterJoin)
+	}
+	var joinedNews messageDoc
+	slowly(t, 30*time.Second, "creator receives news for joined owner turn", func() bool {
+		for _, m := range listMessages(t, w, w.cliEnv).Messages {
+			if m.News != nil && m.News.SessionID == s.SessionID && m.News.Kind == "turn_done" && m.News.Turn == 3 {
+				joinedNews = m
+			}
+		}
+		return joinedNews.ID != ""
+	})
+	w.ack(joinedNews.ID)
+
 	// --- A session writes to agents, through its message_send tool ------------
 	ws, r := w.startSession(time.Minute, "--wait", "--prompt", "message |Halfway: the tests pass\nmessage helper|Can you check the staging deploy?\nsay done")
 	if r.code != 0 || ws.Result != "done" {
@@ -1028,6 +1059,9 @@ func TestMessages(t *testing.T) {
 	ev := w.cli(30*time.Second, "session", "events", q.SessionID, "--limit", "200", "-o", "json").stdout
 	if !strings.Contains(ev, `"message_received"`) || !strings.Contains(ev, `"from_name": "helper"`) || !strings.Contains(ev, `"delivered": "queued"`) {
 		t.Fatalf("the session records helper's message: %s", ev)
+	}
+	if strings.Contains(ev, "[Hermesh] A message from helper") || strings.Count(ev, "say from helper") != 1 {
+		t.Fatalf("queued inbound mail must not emit a duplicate user_message on drain: %s", ev)
 	}
 
 	// --- An offline machine: the message waits for it ------------------------
@@ -1356,4 +1390,118 @@ func contactAddress(t *testing.T, w *ownerMac, env []string, name string) string
 	}
 	t.Fatalf("no contact %s: %+v", name, c)
 	return ""
+}
+
+// TestInboundMailCreatorJoinAndQueueDrainNoDuplicate verifies end-to-end with real binaries:
+//  1. When the Owner manually wakes up a session created by an agent (e.g. Her) and that creator
+//     writes mid-turn, the creator's message joins the running turn instead of queueing an extra
+//     turn, and the creator still receives turn_done news.
+//  2. When a different agent writes mid-turn and its message queues for its own turn, draining the
+//     queue reuses the MESSAGE_RECEIVED item at the start of the new turn without emitting a
+//     duplicate USER_MESSAGE item.
+func TestInboundMailCreatorJoinAndQueueDrainNoDuplicate(t *testing.T) {
+	if testing.Short() {
+		t.Skip("e2e")
+	}
+	w := newOwnerMac(t, []string{"HERMESH_FAKE_PROVIDERS=1"}, &localv1.GrantSpec{})
+	other := w.addAgent("helper", &localv1.GrantSpec{TaskVisibility: identityv1.TaskVisibility_TASK_VISIBILITY_ALL})
+
+	// 1. Creator starts session (Turn 1), Owner manually wakes it up (Turn 2), Creator writes mid-turn -> joins Turn 2!
+	s, r := w.startSession(time.Minute, "--wait", "--prompt", "say turn1_stopped")
+	if r.code != 0 {
+		t.Fatalf("startSession: %+v", r)
+	}
+	if _, err := w.app.sessions.DispatchMessage(context.Background(), &sessionv1.DispatchMessageRequest{
+		CommandId: "cmd_owner_manual_wake",
+		SessionId: s.SessionID,
+		Text:      "sleep 2s\nsay owner_committed_and_opened_pr",
+	}); err != nil {
+		t.Fatalf("owner wake DispatchMessage: %v", err)
+	}
+	slowly(t, 15*time.Second, "owner turn running", func() bool { return w.get(s.SessionID).Status == "running" })
+
+	d, r := sendMessage(t, w, w.cliEnv, 30*time.Second, "--to", s.SessionID, "--message", "say creator_followup")
+	if !d.OK || d.Message.Delivered != "joined" {
+		t.Fatalf("creator follow-up during owner turn must join, got %+v (%+v)", d, r)
+	}
+	slowly(t, 30*time.Second, "joined turn finishes", func() bool { return w.get(s.SessionID).Status == "idle" })
+
+	projRes, err := w.app.sessions.GetSession(context.Background(), &sessionv1.GetSessionRequest{SessionId: s.SessionID})
+	if err != nil {
+		t.Fatalf("GetSession: %v", err)
+	}
+	if gotTurns := projRes.GetProjection().GetSession().GetProgress().GetTurnCount(); gotTurns != 2 {
+		t.Fatalf("expected 2 turns (no redundant queued Turn 3), got %d", gotTurns)
+	}
+	var creatorNews messageDoc
+	slowly(t, 30*time.Second, "creator receives turn_done news for joined owner turn", func() bool {
+		for _, m := range listMessages(t, w, w.cliEnv).Messages {
+			if m.News != nil && m.News.SessionID == s.SessionID && m.News.Kind == "turn_done" && m.News.Turn == 2 {
+				creatorNews = m
+			}
+		}
+		return creatorNews.ID != ""
+	})
+	w.ack(creatorNews.ID)
+
+	// 2. Non-creator helper writes while a question waits -> queues, then drains as Turn 3 without duplicate USER_MESSAGE!
+	if _, err := w.app.sessions.DispatchMessage(context.Background(), &sessionv1.DispatchMessageRequest{
+		CommandId: "cmd_owner_ask_gate",
+		SessionId: s.SessionID,
+		Text:      "ask Color|Which color?|Red,Blue\nsay gate_done",
+	}); err != nil {
+		t.Fatalf("owner ask gate: %v", err)
+	}
+	slowly(t, 15*time.Second, "session waiting_input", func() bool { return w.get(s.SessionID).Status == "waiting_input" })
+
+	qd, qr := sendMessage(t, w, other, 30*time.Second, "--to", s.SessionID, "--message", "say helper_queued_cleanly")
+	if !qd.OK || qd.Message.Delivered != "queued" {
+		t.Fatalf("expected helper message to queue, got %+v (%+v)", qd, qr)
+	}
+	if r := w.cli(30*time.Second, "session", "answer", s.SessionID, "--choose", "1"); r.code != 0 {
+		t.Fatalf("answer question: %+v", r)
+	}
+	slowly(t, 30*time.Second, "helper turn completes", func() bool {
+		return w.get(s.SessionID).Status == "idle" && w.get(s.SessionID).Result == "helper_queued_cleanly"
+	})
+
+	finalProjRes, err := w.app.sessions.GetSession(context.Background(), &sessionv1.GetSessionRequest{SessionId: s.SessionID})
+	if err != nil {
+		t.Fatalf("final GetSession: %v", err)
+	}
+	var helperRunID string
+	for _, run := range finalProjRes.GetProjection().GetRuns() {
+		if run.Ordinal == 4 {
+			helperRunID = run.RunId
+		}
+	}
+	if helperRunID == "" {
+		t.Fatalf("missing helper run ordinal 4 in runs: %+v", finalProjRes.GetProjection().GetRuns())
+	}
+	var userCount, mailCount int
+	var maxTurn3Seq, helperMailSeq uint64
+	for _, it := range finalProjRes.GetProjection().GetItems() {
+		if it.RunId == helperRunID {
+			if it.Kind == sessionv1.TurnItemKind_TURN_ITEM_KIND_USER_MESSAGE {
+				userCount++
+			}
+			if it.Kind == sessionv1.TurnItemKind_TURN_ITEM_KIND_MESSAGE_RECEIVED {
+				mailCount++
+				helperMailSeq = it.Seq
+			}
+		} else if it.Seq > maxTurn3Seq {
+			maxTurn3Seq = it.Seq
+		}
+	}
+	if userCount != 0 || mailCount != 1 {
+		t.Fatalf("expected 0 USER_MESSAGE and 1 MESSAGE_RECEIVED on drained mail run, got user=%d mail=%d", userCount, mailCount)
+	}
+	if helperMailSeq <= maxTurn3Seq {
+		t.Fatalf("expected drained mail item seq (%d) > earlier turns max seq (%d)", helperMailSeq, maxTurn3Seq)
+	}
+
+	ev := w.cli(30*time.Second, "session", "events", s.SessionID, "--limit", "200", "-o", "json").stdout
+	if strings.Contains(ev, "[Hermesh] A message from helper") || strings.Count(ev, "say helper_queued_cleanly") != 1 {
+		t.Fatalf("expected helper message to appear once in session events without duplicate user_message: %s", ev)
+	}
 }

@@ -718,3 +718,70 @@ test("compacted FILE_CHANGE items preserve output virtual blob keys on ToolResul
   expect(editRow?.kind === "tool" && editRow.result?.blobSha256).toBe("turnitem:s_compact:i1:diff");
   expect(editRow?.kind === "tool" && editRow.result?.size).toBe(4096n);
 });
+
+test("queued inbound mail stays out of mid-turn transcript while queued and renders once without stale queued badge once started", () => {
+  const herActor = create(ActorSchema, { kind: ActorKind.HER, id: "c_her", label: "Her on yee-homebook" });
+  const ownerActor = create(ActorSchema, { kind: ActorKind.OWNER, id: "owner", label: "Owner" });
+
+  // While Turn 2 (r2) is running and Her's mail (r3) is still QUEUED at seq=2 between Turn 2's items:
+  const whileQueued = create(SessionProjectionSchema, {
+    session: create(SessionSchema, { sessionId: "s_qmail", status: SessionStatus.RUNNING, activeRunId: "r2" }),
+    runs: [
+      create(RunSchema, { runId: "r2", ordinal: 2, status: RunStatus.RUNNING, author: ownerActor, prompt: "clean disk" }),
+      create(RunSchema, {
+        runId: "r3",
+        ordinal: 0,
+        status: RunStatus.QUEUED,
+        queueOrder: 1000,
+        author: herActor,
+        prompt: "[Hermesh] wrapper\n\nplease commit and push",
+      }),
+    ],
+    items: [
+      item(1, "r2", TurnItemKind.USER_MESSAGE, { text: "clean disk" }),
+      item(2, "r3", TurnItemKind.MESSAGE_RECEIVED, {
+        mailName: "Her on yee-homebook",
+        mailAddress: "c_her",
+        text: "please commit and push",
+        mailDelivered: "queued",
+      }),
+      item(3, "r2", TurnItemKind.ASSISTANT_MESSAGE, { text: "PR #63 created" }),
+    ],
+  });
+
+  const midRows = sessionTranscript(whileQueued);
+  expect(midRows.filter((r) => r.kind === "message")).toEqual([]);
+  expect(midRows.filter((r) => r.kind === "turn").map((r) => r.turn)).toEqual([2]);
+
+  // Once r3 starts its own Turn 3 at seq=4 (re-sequenced, no duplicate USER_MESSAGE):
+  const onceStarted = create(SessionProjectionSchema, {
+    session: create(SessionSchema, { sessionId: "s_qmail", status: SessionStatus.IDLE, activeRunId: "" }),
+    runs: [
+      create(RunSchema, { runId: "r2", ordinal: 2, status: RunStatus.COMPLETED, author: ownerActor, prompt: "clean disk" }),
+      create(RunSchema, { runId: "r3", ordinal: 3, status: RunStatus.COMPLETED, author: herActor, prompt: "please commit and push" }),
+    ],
+    items: [
+      item(1, "r2", TurnItemKind.USER_MESSAGE, { text: "clean disk" }),
+      item(3, "r2", TurnItemKind.ASSISTANT_MESSAGE, { text: "PR #63 created" }),
+      item(4, "r3", TurnItemKind.MESSAGE_RECEIVED, {
+        mailName: "Her on yee-homebook",
+        mailAddress: "c_her",
+        text: "please commit and push",
+        mailDelivered: "queued",
+      }),
+      item(5, "r3", TurnItemKind.ASSISTANT_MESSAGE, { text: "already clean" }),
+    ],
+  });
+
+  const doneRows = sessionTranscript(onceStarted);
+  expect(doneRows.filter((r) => r.kind === "turn").map((r) => r.turn)).toEqual([2, 3]);
+  const msgRows = doneRows.filter((r) => r.kind === "message");
+  expect(msgRows).toHaveLength(1);
+  expect(msgRows[0]).toMatchObject({
+    kind: "message",
+    direction: "in",
+    name: "Her on yee-homebook",
+    text: "please commit and push",
+    delivered: "turn",
+  });
+});

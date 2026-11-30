@@ -1082,6 +1082,7 @@ struct SessionPage: View {
                 }
                 if !queued.isEmpty {
                     QueuedStreamView(
+                        projection: activeProj,
                         runs: queued,
                         sessionID: s.sessionID,
                         machineID: s.machineID,
@@ -2922,6 +2923,7 @@ struct SessionPage: View {
 
     private func steerAllQueuedRuns(_ runs: [Hermesh_Session_V1_Run]) {
         guard !runs.isEmpty, !batchManagingQueue, managingRuns.isEmpty, let api = model.api else { return }
+        let allOwner = runs.allSatisfy { queuedRunSender(of: projection, run: $0) == nil }
         let first = runs[0]
         let rest = Array(runs.dropFirst())
         let merged = combinedQueuePayload(runs)
@@ -2929,6 +2931,20 @@ struct SessionPage: View {
         Task {
             defer { batchManagingQueue = false }
             do {
+                if !allOwner {
+                    var latest = Hermesh_Session_V1_ManageQueueResponse()
+                    for r in runs {
+                        var promoteReq = Hermesh_Session_V1_ManageQueueRequest()
+                        promoteReq.commandID = UUID().uuidString
+                        promoteReq.sessionID = sessionID
+                        promoteReq.runID = r.runID
+                        promoteReq.operation = .promoteToSteer
+                        latest = try await api.manageQueue(promoteReq)
+                    }
+                    spoken += 1
+                    reconcileQueueResponse(latest)
+                    return
+                }
                 if !rest.isEmpty {
                     var editReq = Hermesh_Session_V1_ManageQueueRequest()
                     editReq.commandID = UUID().uuidString

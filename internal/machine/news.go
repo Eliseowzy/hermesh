@@ -188,9 +188,34 @@ func (n *Machine) sessionNews(sess *sessionv1.Session, ev *sessionv1.SessionEven
 		asker, askerConv = createdBy, creatorConv
 	}
 
-	to := []*inboxv1.Address{{Inbox: asker, Session: askerConv}}
+	var to []*inboxv1.Address
+	addRecipient := func(inbox, conv string) {
+		if !strings.HasPrefix(inbox, "c_") {
+			return
+		}
+		for _, ex := range to {
+			if ex.Inbox == inbox && ex.Session == conv {
+				return
+			}
+		}
+		to = append(to, &inboxv1.Address{Inbox: inbox, Session: conv})
+	}
+	addRecipient(asker, askerConv)
 	if createdBy != "" && createdBy != asker && strings.HasPrefix(asker, "c_") {
-		to = append(to, &inboxv1.Address{Inbox: createdBy, Session: creatorConv})
+		addRecipient(createdBy, creatorConv)
+	}
+	if n.sessions != nil {
+		runID := cmp.Or(ev.GetRun().GetRunId(), ev.GetRequest().GetRunId(), sess.ActiveRunId)
+		if runID != "" {
+			if items, err := n.sessions.Store().TurnItems(sess.SessionId); err == nil {
+				for _, it := range items {
+					if it.RunId == runID && it.Kind == sessionv1.TurnItemKind_TURN_ITEM_KIND_MESSAGE_RECEIVED && it.MailDelivered == "joined" {
+						ibx, conv, _ := strings.Cut(it.MailAddress, "/")
+						addRecipient(ibx, conv)
+					}
+				}
+			}
+		}
 	}
 	for _, a := range to {
 		if strings.HasPrefix(a.Inbox, "c_") && (n.sessions == nil || !n.sessions.Following(sess.SessionId, a.Inbox)) {

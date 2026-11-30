@@ -260,7 +260,12 @@ public func sessionTranscript(_ proj: Hermesh_Session_V1_SessionProjection?) -> 
             return it.runID
         })
     let activeBgItems = activeBackgroundItemIDs(of: proj)
-    let items = proj.items
+    let items = proj.items.filter { it in
+        guard let r = runs[it.runID] else { return true }
+        if r.status == .cancelled { return false }
+        if r.status == .queued && it.kind == .messageReceived { return false }
+        return true
+    }
     let setupFailed = workspaceFailedRun(proj)
     var seenUserRuns = Set<String>()
     var out: [TranscriptItem] = []
@@ -305,7 +310,11 @@ public func sessionTranscript(_ proj: Hermesh_Session_V1_SessionProjection?) -> 
                 }
             }
         case .messageReceived:
-            out.append(.message(seq: seq, incoming: true, name: it.mailName.isEmpty ? it.mailAddress : it.mailName, text: it.text, queued: it.mailDelivered == "queued"))
+            let startedOwnTurn = run != nil && run!.ordinal > 0 && !seenUserRuns.contains(run!.runID) && it.mailDelivered == "queued"
+            if let run, run.ordinal > 0, !seenUserRuns.contains(run.runID) {
+                seenUserRuns.insert(run.runID)
+            }
+            out.append(.message(seq: seq, incoming: true, name: it.mailName.isEmpty ? it.mailAddress : it.mailName, text: it.text, queued: !startedOwnTurn && it.mailDelivered == "queued"))
         case .messageSent:
             out.append(.message(seq: seq, incoming: false, name: it.mailName.isEmpty ? it.mailAddress : it.mailName, text: it.text, queued: false))
         case .workspace:

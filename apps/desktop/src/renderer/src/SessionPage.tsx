@@ -55,7 +55,9 @@ import {
   projectWorktree,
   providersForRole,
   providerUnusable,
+  queuedRunSender,
   queuedRunsOf,
+  queuedRunText,
   reasoningOf,
   replyEnds,
   sessionFailure,
@@ -1223,6 +1225,9 @@ export function SessionPage() {
       </div>
       {queuedRuns.map((qr, idx) => {
         const rowBusy = managingRunId === qr.runId;
+        const sender = queuedRunSender(activeProjection, qr);
+        const promptText = queuedRunText(activeProjection, qr);
+        const summary = promptText || qr.attachments.map((a) => a.name).join(", ");
         return (
           <div key={qr.runId} className="th-qrow" data-testid={`queued-run-${idx}`}>
             {editingRunId === qr.runId ? (
@@ -1243,8 +1248,8 @@ export function SessionPage() {
               </>
             ) : (
               <>
-                <span className="th-qtext sel-text" title={qr.prompt || qr.attachments.map((a) => a.name).join(", ")}>
-                  {qr.prompt || qr.attachments.map((a) => a.name).join(", ")}
+                <span className="th-qtext sel-text" title={summary}>
+                  {sender ? `${ts("chat.messageFrom", { name: sender })} · ${summary}` : summary}
                 </span>
                 <button
                   className="btn th-qbtn"
@@ -1267,17 +1272,19 @@ export function SessionPage() {
                     {t("queue.moveUp")}
                   </button>
                 )}
-                <button
-                  className="btn th-qbtn"
-                  data-testid={`queue-edit-${idx}`}
-                  disabled={rowBusy}
-                  onClick={() => {
-                    setEditingRunId(qr.runId);
-                    setEditingText(qr.prompt);
-                  }}
-                >
-                  {t("queue.edit")}
-                </button>
+                {!sender && (
+                  <button
+                    className="btn th-qbtn"
+                    data-testid={`queue-edit-${idx}`}
+                    disabled={rowBusy}
+                    onClick={() => {
+                      setEditingRunId(qr.runId);
+                      setEditingText(promptText);
+                    }}
+                  >
+                    {t("queue.edit")}
+                  </button>
+                )}
                 <button
                   className="btn th-qbtn"
                   data-testid={`queue-cancel-${idx}`}

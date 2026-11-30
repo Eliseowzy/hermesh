@@ -1,6 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { RuntimeMode } from "@hermesh/proto/identity";
 import {
+  ActorKind,
   BackgroundTaskStatus,
   InteractionMode,
   ModelSelectionSchema,
@@ -86,6 +87,23 @@ export function queuedRunsOf(proj?: SessionProjection | null): Run[] {
   return proj.runs
     .filter((r) => r.status === RunStatus.QUEUED && !shown.has(r.runId))
     .sort((a, b) => a.queueOrder - b.queueOrder);
+}
+
+/** Clean user-facing text for a queued run, preferring the raw inbound mail body over internal prompt wrappers. */
+export function queuedRunText(proj: SessionProjection | null | undefined, run: Run): string {
+  if (proj) {
+    const mail = proj.items.find((it) => it.runId === run.runId && it.kind === TurnItemKind.MESSAGE_RECEIVED);
+    if (mail && mail.text !== "") return mail.text;
+  }
+  return run.prompt;
+}
+
+/** Display name of a non-owner sender when a queued run came from Her or another agent; undefined for owner runs. */
+export function queuedRunSender(proj: SessionProjection | null | undefined, run: Run): string | undefined {
+  const kind = run.author?.kind ?? ActorKind.UNSPECIFIED;
+  const mail = proj?.items.find((it) => it.runId === run.runId && it.kind === TurnItemKind.MESSAGE_RECEIVED);
+  if (!mail && (kind === ActorKind.UNSPECIFIED || kind === ActorKind.OWNER)) return undefined;
+  return mail?.mailName || run.author?.label || mail?.mailAddress || run.author?.id || undefined;
 }
 
 /** Background tasks still running, awaited tasks before long-lived daemons. */

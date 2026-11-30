@@ -1830,3 +1830,231 @@ func TestDeleteSessionDecouplesSlowCleanupAndDoesNotTimeout(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 }
+
+func TestCreatorInboundMailJoinsOwnerWokenTurnWithoutExtraQueuedRun(t *testing.T) {
+	ctx := context.Background()
+	eng, err := Open(Config{
+		DataDir:         t.TempDir(),
+		MachineID:       "m_creator_join",
+		Drivers:         map[string]runtime.Driver{"live": scripted.NewDriver()},
+		IncludeScripted: true,
+		IdleTTL:         time.Minute,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer eng.Close()
+
+	owner := OwnerPrincipal("dev_owner", "Owner")
+	_, _ = eng.UpsertProviderInstance(ctx, owner, &sessionv1.ProviderInstanceConfig{
+		InstanceId: "antigravity", Driver: "live", DisplayName: "Antigravity", Enabled: true,
+	})
+	her := GrantPrincipal(&identityv1.Grant{
+		GrantId:        "g_her",
+		ClientId:       "c_her",
+		ClientLabel:    "Her on yee-homebook",
+		ProjectIds:     []string{"*", ScratchProjectID},
+		Agents:         []string{"*"},
+		MaxRuntimeMode: identityv1.RuntimeMode_RUNTIME_MODE_FULL_ACCESS,
+		TaskVisibility: identityv1.TaskVisibility_TASK_VISIBILITY_ALL,
+	})
+
+	// 1. Her creates the session and finishes Turn 1.
+	started, err := eng.StartSession(ctx, her, &sessionv1.StartSessionRequest{
+		ModelSelection: &sessionv1.ModelSelection{InstanceId: "antigravity", Model: "gemini-4"},
+		InitialPrompt:  "say turn1_stopped_disk_full",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid := started.Session.SessionId
+	waitForSessionStatus(t, eng, owner, sid, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+
+	// 2. Owner manually wakes up the session (Turn 2).
+	woken, err := eng.DispatchMessage(ctx, owner, &sessionv1.DispatchMessageRequest{
+		SessionId: sid,
+		Text:      "think cleaning_disk\nsleep 400ms\nsay owner_committed_and_opened_pr",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		p, _ := eng.GetSession(ctx, owner, sid)
+		inTurn2 := false
+		for _, it := range p.GetItems() {
+			if it.RunId == woken.Run.RunId && it.Kind == sessionv1.TurnItemKind_TURN_ITEM_KIND_REASONING {
+				inTurn2 = true
+				break
+			}
+		}
+		if inTurn2 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	// 3. While Owner's Turn 2 is running, session creator Her sends follow-up mail:
+	// must join Turn 2 ("joined") instead of queueing a redundant Turn 3.
+	afterMail, delivered, err := eng.DeliverInboundMail(
+		ctx,
+		her,
+		sid,
+		"msg_her_followup",
+		"conv_her",
+		"c_her/conv_her",
+		"Her on yee-homebook",
+		"",
+		"say her_followup_seen",
+		"宿主机磁盘目前已有 33 GiB 可用空间，请继续提交并创建 PR。",
+		nil,
+	)
+	if err != nil {
+		t.Fatalf("DeliverInboundMail: %v", err)
+	}
+	if delivered != "joined" {
+		t.Fatalf("expected creator mail during owner turn to be delivered=joined, got %q", delivered)
+	}
+	if afterMail.GetQueuedRunCount() != 0 {
+		t.Fatalf("expected 0 queued runs, got %d", afterMail.GetQueuedRunCount())
+	}
+
+	settled := waitForSessionStatus(t, eng, owner, sid, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+	if settled.GetSession().GetProgress().GetTurnCount() != 2 {
+		t.Fatalf("expected exactly 2 turns (no redundant Turn 3), got %d", settled.GetSession().GetProgress().GetTurnCount())
+	}
+	var mailItems []*sessionv1.TurnItem
+	for _, it := range settled.GetItems() {
+		if it.Kind == sessionv1.TurnItemKind_TURN_ITEM_KIND_MESSAGE_RECEIVED {
+			mailItems = append(mailItems, it)
+		}
+	}
+	if len(mailItems) != 1 || mailItems[0].RunId != woken.Run.RunId || mailItems[0].MailDelivered != "joined" {
+		t.Fatalf("unexpected mail items after creator steer: %+v", mailItems)
+	}
+}
+
+func TestQueuedInboundMailReusesMessageItemWithoutDuplicateUserMessage(t *testing.T) {
+	ctx := context.Background()
+	eng, err := Open(Config{
+		DataDir:         t.TempDir(),
+		MachineID:       "m_queued_mail",
+		Drivers:         map[string]runtime.Driver{"live": scripted.NewDriver()},
+		IncludeScripted: true,
+		IdleTTL:         time.Minute,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer eng.Close()
+
+	owner := OwnerPrincipal("dev_owner", "Owner")
+	_, _ = eng.UpsertProviderInstance(ctx, owner, &sessionv1.ProviderInstanceConfig{
+		InstanceId: "claude", Driver: "live", DisplayName: "Claude", Enabled: true,
+	})
+	helper := GrantPrincipal(&identityv1.Grant{
+		GrantId:        "g_helper",
+		ClientId:       "c_helper",
+		ClientLabel:    "helper",
+		ProjectIds:     []string{"*", ScratchProjectID},
+		Agents:         []string{"*"},
+		MaxRuntimeMode: identityv1.RuntimeMode_RUNTIME_MODE_AUTO_EDITS,
+		TaskVisibility: identityv1.TaskVisibility_TASK_VISIBILITY_ALL,
+	})
+
+	// Start Turn 1 as owner and wait until running.
+	launched, err := eng.StartSession(ctx, owner, &sessionv1.StartSessionRequest{
+		ModelSelection: &sessionv1.ModelSelection{InstanceId: "claude", Model: "sonnet"},
+		InitialPrompt:  "think working\nsleep 350ms\nsay turn1_done",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid := launched.Session.SessionId
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		p, _ := eng.GetSession(ctx, owner, sid)
+		if p.GetSession().GetActiveProviderSessionId() != "" && len(p.GetItems()) >= 2 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	// Another agent (helper) sends mail mid-turn -> queued for its own turn, plus a second one we cancel.
+	_, delivered1, err := eng.DeliverInboundMail(
+		ctx, helper, sid, "msg_q1", "", "c_helper", "helper", "",
+		"[Hermesh] A message from helper (c_helper).\n\nsay helper_turn2",
+		"say helper_turn2",
+		nil,
+	)
+	if err != nil || delivered1 != "queued" {
+		t.Fatalf("expected queued delivery, got %q err=%v", delivered1, err)
+	}
+	_, delivered2, err := eng.DeliverInboundMail(
+		ctx, helper, sid, "msg_q2", "", "c_helper", "helper", "",
+		"[Hermesh] A message from helper (c_helper).\n\nsay cancelled_mail",
+		"say cancelled_mail",
+		nil,
+	)
+	if err != nil || delivered2 != "queued" {
+		t.Fatalf("expected second queued delivery, got %q err=%v", delivered2, err)
+	}
+
+	midProj, err := eng.GetSession(ctx, owner, sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var qRuns []*sessionv1.Run
+	for _, r := range midProj.GetRuns() {
+		if r.Status == sessionv1.RunStatus_RUN_STATUS_QUEUED {
+			qRuns = append(qRuns, r)
+		}
+	}
+	if len(qRuns) != 2 {
+		t.Fatalf("expected 2 queued runs, got %d", len(qRuns))
+	}
+	// Cancel the 2nd queued mail -> its unstarted mail item must be removed from store.
+	if _, err := eng.ManageQueue(ctx, owner, &sessionv1.ManageQueueRequest{
+		SessionId: sid,
+		Operation: sessionv1.QueueOperation_QUEUE_OPERATION_CANCEL,
+		RunId:     qRuns[1].RunId,
+	}); err != nil {
+		t.Fatalf("ManageQueue(CANCEL) failed: %v", err)
+	}
+
+	settled := waitForSessionStatus(t, eng, owner, sid, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+	if settled.GetSession().GetProgress().GetTurnCount() != 2 {
+		t.Fatalf("expected 2 completed turns, got %d", settled.GetSession().GetProgress().GetTurnCount())
+	}
+
+	var maxTurn1Seq uint64
+	var q1UserItems, q1MailItems, q2Items int
+	var q1MailSeq uint64
+	for _, it := range settled.GetItems() {
+		switch it.RunId {
+		case launched.InitialRun.RunId:
+			if it.Seq > maxTurn1Seq {
+				maxTurn1Seq = it.Seq
+			}
+		case qRuns[0].RunId:
+			if it.Kind == sessionv1.TurnItemKind_TURN_ITEM_KIND_USER_MESSAGE {
+				q1UserItems++
+			}
+			if it.Kind == sessionv1.TurnItemKind_TURN_ITEM_KIND_MESSAGE_RECEIVED {
+				q1MailItems++
+				q1MailSeq = it.Seq
+			}
+		case qRuns[1].RunId:
+			q2Items++
+		}
+	}
+	if q1UserItems != 0 || q1MailItems != 1 {
+		t.Fatalf("expected 0 USER_MESSAGE and 1 MESSAGE_RECEIVED on drained mail run, got user=%d mail=%d", q1UserItems, q1MailItems)
+	}
+	if q1MailSeq <= maxTurn1Seq {
+		t.Fatalf("expected drained mail item seq (%d) > Turn 1 last seq (%d) so Turn 1 stays contiguous", q1MailSeq, maxTurn1Seq)
+	}
+	if q2Items != 0 {
+		t.Fatalf("expected 0 remaining items for cancelled queued mail run, got %d", q2Items)
+	}
+}

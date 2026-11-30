@@ -659,3 +659,81 @@ private func kind(_ it: TranscriptItem) -> String {
     let rsn2 = item("rsn2", .reasoning)
     #expect(sessionWaitKind(mkProj(items: [rsn1, tool1, rsn2])) == .generatingContent)
 }
+
+@Test func queuedInboundMailShowsOnlyInQueueUntilStartedAndClearsQueuedBadgeOnOwnTurn() {
+    let herActor: Hermesh_Session_V1_Actor = .with {
+        $0.kind = .her
+        $0.id = "c_her"
+        $0.label = "Her on yee-homebook"
+    }
+    let ownerActor: Hermesh_Session_V1_Actor = .with {
+        $0.kind = .owner
+        $0.id = "owner"
+        $0.label = "Owner"
+    }
+
+    let whileQueued: Hermesh_Session_V1_SessionProjection = .with {
+        $0.session = .with { $0.sessionID = "s_qm"; $0.status = .running; $0.activeRunID = "r2" }
+        $0.runs = [
+            .with { $0.runID = "r2"; $0.ordinal = 2; $0.status = .running; $0.author = ownerActor; $0.prompt = "clean disk" },
+            .with {
+                $0.runID = "r3"
+                $0.ordinal = 0
+                $0.status = .queued
+                $0.queueOrder = 1000
+                $0.author = herActor
+                $0.prompt = "[Hermesh] wrapper\n\nplease commit and push"
+            },
+        ]
+        $0.items = [
+            item(1, "r2", .userMessage) { $0.text = "clean disk" },
+            item(2, "r3", .messageReceived) {
+                $0.mailName = "Her on yee-homebook"
+                $0.mailAddress = "c_her"
+                $0.text = "please commit and push"
+                $0.mailDelivered = "queued"
+            },
+            item(3, "r2", .assistantMessage) { $0.text = "PR #63 created" },
+        ]
+    }
+
+    let midRows = sessionTranscript(whileQueued)
+    #expect(midRows.filter { if case .message = $0 { true } else { false } }.isEmpty)
+    let midTurns = midRows.compactMap { row -> Int? in
+        if case .turn(_, let t, _, _) = row { return t } else { return nil }
+    }
+    #expect(midTurns == [2])
+    let qRuns = queuedRuns(of: whileQueued)
+    #expect(qRuns.map(\.runID) == ["r3"])
+    #expect(queuedRunSender(of: whileQueued, run: qRuns[0]) == "Her on yee-homebook")
+    #expect(queuedRunText(of: whileQueued, run: qRuns[0]) == "please commit and push")
+
+    let onceStarted: Hermesh_Session_V1_SessionProjection = .with {
+        $0.session = .with { $0.sessionID = "s_qm"; $0.status = .idle }
+        $0.runs = [
+            .with { $0.runID = "r2"; $0.ordinal = 2; $0.status = .completed; $0.author = ownerActor; $0.prompt = "clean disk" },
+            .with { $0.runID = "r3"; $0.ordinal = 3; $0.status = .completed; $0.author = herActor; $0.prompt = "please commit and push" },
+        ]
+        $0.items = [
+            item(1, "r2", .userMessage) { $0.text = "clean disk" },
+            item(3, "r2", .assistantMessage) { $0.text = "PR #63 created" },
+            item(4, "r3", .messageReceived) {
+                $0.mailName = "Her on yee-homebook"
+                $0.mailAddress = "c_her"
+                $0.text = "please commit and push"
+                $0.mailDelivered = "queued"
+            },
+            item(5, "r3", .assistantMessage) { $0.text = "already clean" },
+        ]
+    }
+
+    let doneRows = sessionTranscript(onceStarted)
+    let doneTurns = doneRows.compactMap { row -> Int? in
+        if case .turn(_, let t, _, _) = row { return t } else { return nil }
+    }
+    #expect(doneTurns == [2, 3])
+    let doneMsgs = doneRows.filter { if case .message = $0 { true } else { false } }
+    #expect(doneMsgs == [
+        .message(seq: 16, incoming: true, name: "Her on yee-homebook", text: "please commit and push", queued: false),
+    ])
+}

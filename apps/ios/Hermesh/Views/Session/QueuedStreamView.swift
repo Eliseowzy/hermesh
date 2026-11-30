@@ -7,6 +7,7 @@ import SwiftUI
 /// keeping the bottom composer unobstructed while supporting direct inline editing, reordering, merging, steering, and withdrawal.
 struct QueuedStreamView: View {
     @Environment(AppModel.self) private var model
+    let projection: Hermesh_Session_V1_SessionProjection?
     let runs: [Hermesh_Session_V1_Run]
     let sessionID: String
     let machineID: String
@@ -74,34 +75,61 @@ struct QueuedStreamView: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("thread-queued-\(i)")
         } else {
-            let hasText = !run.prompt.isEmpty || run.attachments.isEmpty
+            let sender = queuedRunSender(of: projection, run: run)
+            let displayPrompt = queuedRunText(of: projection, run: run)
+            let hasText = !displayPrompt.isEmpty || run.attachments.isEmpty
             VStack(alignment: .trailing, spacing: 5) {
                 if !run.attachments.isEmpty {
                     attachmentsRow(run.attachments, store: store)
                 }
                 if hasText {
-                    Button {
-                        startEditing(run)
-                    } label: {
-                        Text(verbatim: run.prompt)
-                            .lineSpacing(3)
-                            .multilineTextAlignment(.leading)
-                            .foregroundStyle(.primary)
-                            .padding(.horizontal, 14).padding(.vertical, 9)
-                            .background(Palette.pendingBubble, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                    .strokeBorder(Palette.pendingBubbleBorder, lineWidth: 0.5)
-                            )
+                    if let sender {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 5) {
+                                Image(systemName: "envelope").foregroundStyle(.secondary)
+                                Text(String(localized: "Message from \(sender)")).fontWeight(.semibold)
+                            }
+                            .font(.caption)
+                            Text(verbatim: displayPrompt)
+                                .lineSpacing(3)
+                                .multilineTextAlignment(.leading)
+                                .foregroundStyle(.primary)
+                        }
+                        .padding(.horizontal, 14).padding(.vertical, 9)
+                        .background(Palette.pendingBubble, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .strokeBorder(Palette.pendingBubbleBorder, lineWidth: 0.5)
+                        )
+                        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .contextMenu {
+                            CopyMenu(text: displayPrompt, sent: run.hasCreatedAt ? run.createdAt.date : nil)
+                        }
+                        .accessibilityIdentifier("thread-queue-bubble-\(i)")
+                    } else {
+                        Button {
+                            startEditing(run)
+                        } label: {
+                            Text(verbatim: displayPrompt)
+                                .lineSpacing(3)
+                                .multilineTextAlignment(.leading)
+                                .foregroundStyle(.primary)
+                                .padding(.horizontal, 14).padding(.vertical, 9)
+                                .background(Palette.pendingBubble, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                        .strokeBorder(Palette.pendingBubbleBorder, lineWidth: 0.5)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .contextMenu {
+                            Button("Edit", systemImage: "pencil") { startEditing(run) }
+                            CopyMenu(text: displayPrompt, sent: run.hasCreatedAt ? run.createdAt.date : nil)
+                        }
+                        .disabled(rowBusy)
+                        .accessibilityIdentifier("thread-queue-bubble-\(i)")
                     }
-                    .buttonStyle(.plain)
-                    .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .contextMenu {
-                        Button("Edit", systemImage: "pencil") { startEditing(run) }
-                        CopyMenu(text: run.prompt, sent: run.hasCreatedAt ? run.createdAt.date : nil)
-                    }
-                    .disabled(rowBusy)
-                    .accessibilityIdentifier("thread-queue-bubble-\(i)")
                 }
 
                 HStack(spacing: 6) {
@@ -130,14 +158,16 @@ struct QueuedStreamView: View {
                     .disabled(rowBusy)
                     .accessibilityIdentifier("thread-queue-promote-\(i)")
 
-                    dot
-                    Button("Edit") {
-                        startEditing(run)
+                    if sender == nil {
+                        dot
+                        Button("Edit") {
+                            startEditing(run)
+                        }
+                        .foregroundStyle(.secondary)
+                        .buttonStyle(.plain)
+                        .disabled(rowBusy)
+                        .accessibilityIdentifier("thread-queue-edit-\(i)")
                     }
-                    .foregroundStyle(.secondary)
-                    .buttonStyle(.plain)
-                    .disabled(rowBusy)
-                    .accessibilityIdentifier("thread-queue-edit-\(i)")
 
                     if i > 0 {
                         dot
@@ -220,19 +250,22 @@ struct QueuedStreamView: View {
     }
 
     private var batchFooter: some View {
-        HStack(spacing: 8) {
+        let allOwner = runs.allSatisfy { queuedRunSender(of: projection, run: $0) == nil }
+        return HStack(spacing: 8) {
             if batchBusy {
                 ProgressView().controlSize(.mini)
             }
             Text("\(runs.count) queued")
                 .monospacedDigit()
                 .foregroundStyle(.tertiary)
-            dot
-            Button("Merge into one", action: onMergeAll)
-                .foregroundStyle(.secondary)
-                .buttonStyle(.plain)
-                .disabled(batchBusy)
-                .accessibilityIdentifier("thread-queue-merge")
+            if allOwner {
+                dot
+                Button("Merge into one", action: onMergeAll)
+                    .foregroundStyle(.secondary)
+                    .buttonStyle(.plain)
+                    .disabled(batchBusy)
+                    .accessibilityIdentifier("thread-queue-merge")
+            }
             dot
             if queueHeld {
                 Button("Resume queue", action: onResume)

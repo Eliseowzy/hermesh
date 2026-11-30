@@ -279,7 +279,12 @@ export function sessionTranscript(proj: SessionProjection | null | undefined): T
   const setupFailed = workspaceFailedRun(proj);
   const seenUserRuns = new Set<string>();
   const out: TranscriptItem[] = [];
-  const items = proj.items;
+  const items = proj.items.filter((it) => {
+    const r = runs.get(it.runId);
+    if (r?.status === RunStatus.CANCELLED) return false;
+    if (r?.status === RunStatus.QUEUED && it.kind === TurnItemKind.MESSAGE_RECEIVED) return false;
+    return true;
+  });
   items.forEach((it, i) => {
     const run = runs.get(it.runId);
     const seq = itemSeq(it);
@@ -343,7 +348,16 @@ export function sessionTranscript(proj: SessionProjection | null | undefined): T
         }
         break;
       }
-      case TurnItemKind.MESSAGE_RECEIVED:
+      case TurnItemKind.MESSAGE_RECEIVED: {
+        const startedOwnTurn = Boolean(
+          run &&
+            run.ordinal > 0 &&
+            !seenUserRuns.has(run.runId) &&
+            it.mailDelivered === "queued",
+        );
+        if (run && run.ordinal > 0 && !seenUserRuns.has(run.runId)) {
+          seenUserRuns.add(run.runId);
+        }
         out.push({
           kind: "message",
           seq,
@@ -351,9 +365,10 @@ export function sessionTranscript(proj: SessionProjection | null | undefined): T
           name: it.mailName,
           address: it.mailAddress,
           text: it.text,
-          delivered: it.mailDelivered,
+          delivered: startedOwnTurn ? "turn" : it.mailDelivered,
         });
         break;
+      }
       case TurnItemKind.MESSAGE_SENT:
         out.push({
           kind: "message",

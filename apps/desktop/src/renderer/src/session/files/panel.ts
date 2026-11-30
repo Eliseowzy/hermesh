@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import { fileView } from "@hermesh/her-client";
 import type { ListFilesResponse, ReadFileResponse } from "@hermesh/proto/session";
 import { sessions } from "../../api";
+import { createKeyedSingleflight } from "../singleflight";
 import { baseName, type SessionFile } from "./files";
 
 // The side panel's tabs (docs/session-files.md §3.4, FinxWork's files/state.ts), by session: each
@@ -249,15 +250,19 @@ export function showFolder(session: string, dir: string) {
   openProject(p);
 }
 
-/** Reads a folder's entries (again). */
+const dirSingleflight = createKeyedSingleflight();
+
+/** Reads a folder's entries (again), coalescing concurrent requests for the same session and folder. */
 export async function listDir(p: Panel, dir: string) {
-  if (!p.dirs.has(dir)) p.dirs.set(dir, { list: null, error: null });
-  try {
-    p.dirs.set(dir, { list: await sessions.listFiles({ sessionId: p.session, dir }), error: null });
-  } catch (error) {
-    p.dirs.set(dir, { list: p.dirs.get(dir)?.list ?? null, error });
-  }
-  changed(p);
+  return dirSingleflight.run(`${p.session}\0${dir}`, async () => {
+    if (!p.dirs.has(dir)) p.dirs.set(dir, { list: null, error: null });
+    try {
+      p.dirs.set(dir, { list: await sessions.listFiles({ sessionId: p.session, dir }), error: null });
+    } catch (error) {
+      p.dirs.set(dir, { list: p.dirs.get(dir)?.list ?? null, error });
+    }
+    changed(p);
+  });
 }
 
 export function toggleDir(p: Panel, dir: string) {

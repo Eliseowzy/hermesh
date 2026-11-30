@@ -68,6 +68,22 @@ type Dialer struct {
 	// OnUpgrade, when set, is called whenever an existing machine tunnel is
 	// upgraded onto a faster direct QUIC/TCP path.
 	OnUpgrade func(machineID, path string, rtt time.Duration)
+	// TunnelTimeout, when > 0, overrides the default 20s background budget for
+	// establishing a machine tunnel (direct discovery + E2E TLS handshake).
+	TunnelTimeout time.Duration
+	// OnTunnelError, when set, is called when a background singleflight machine
+	// dial fails (for example, so Owner can recover a blackholed relay carrier
+	// even if individual short-timeout RPC callers already returned).
+	OnTunnelError func(machineID string, err error)
+}
+
+const defaultTunnelTimeout = 20 * time.Second
+
+type warmAttempt struct {
+	done    chan struct{}
+	waiters int
+	m       *Machine
+	err     error
 }
 
 // Client is a relay connection plus cached E2E tunnels to machines.
@@ -77,14 +93,17 @@ type Client struct {
 	// connected never waits for a dial.
 	conn atomic.Pointer[transport.RelayConn]
 
+	closeCtx    context.Context
+	closeCancel context.CancelFunc
+
 	mu        sync.Mutex
 	closed    bool
 	holds     int // Closes that only end a Hold
 	machines  map[string]*Machine
 	retired   []*Machine
-	warming   map[string]chan struct{} // closed when the attempt ends
-	lastPunch map[string]time.Time     // cooldown for automatic post-relay IPv6 punch upgrades
-	gen       int                      // counts Resets
+	warming   map[string]*warmAttempt // closed when the attempt ends
+	lastPunch map[string]time.Time    // cooldown for automatic post-relay IPv6 punch upgrades
+	gen       int                     // counts Resets
 
 	// linked: the relay and machines are reached through Dialer.Link, with
 	// no connection of this client's own (conn is nil until it fails).
@@ -215,23 +234,42 @@ func (n *Machine) Alive() bool { return n.h2.Alive() }
 // Close closes the machine's underlying tunnel.
 func (n *Machine) Close() error { return n.h2.Close() }
 
+func newClient(d *Dialer, linked bool) *Client {
+	ctx, cancel := context.WithCancel(context.Background())
+	return &Client{
+		d:           d,
+		linked:      linked,
+		closeCtx:    ctx,
+		closeCancel: cancel,
+		machines:    map[string]*Machine{},
+		warming:     map[string]*warmAttempt{},
+	}
+}
+
+func (c *Client) tunnelTimeout() time.Duration {
+	if c.d != nil && c.d.TunnelTimeout > 0 {
+		return c.d.TunnelTimeout
+	}
+	return defaultTunnelTimeout
+}
+
 // Detached is a client with no connection to the relay yet: it dials when
 // something needs the relay, and reaches the machines of this computer
 // (Dialer.Local) without.
 func (d *Dialer) Detached() *Client {
-	return &Client{d: d, machines: map[string]*Machine{}, warming: map[string]chan struct{}{}}
+	return newClient(d, false)
 }
 
 func (d *Dialer) Connect(ctx context.Context) (*Client, error) {
 	if d.Link != nil {
-		return &Client{d: d, linked: true, machines: map[string]*Machine{}, warming: map[string]chan struct{}{}}, nil
+		return newClient(d, true), nil
 	}
 	td := &transport.Dialer{RelayURL: d.RelayURL, Role: d.Role, Key: d.Key, Credentials: d.Credentials, HTTPClient: d.HTTPClient, Pipeline: d.Pipeline}
 	conn, err := td.Dial(ctx)
 	if err != nil {
 		return nil, err
 	}
-	c := &Client{d: d, machines: map[string]*Machine{}, warming: map[string]chan struct{}{}}
+	c := newClient(d, false)
 	c.conn.Store(conn)
 	return c, nil
 }
@@ -252,6 +290,9 @@ func (c *Client) Close() error {
 		return nil
 	}
 	c.closed = true
+	if c.closeCancel != nil {
+		c.closeCancel()
+	}
 	for _, n := range c.machines {
 		n.h2.Close()
 	}
@@ -545,7 +586,58 @@ func (c *Client) Machine(ctx context.Context, machineID string) (*Machine, error
 	return n, err
 }
 
+func (c *Client) baseCtx() context.Context {
+	if c.closeCtx != nil {
+		return c.closeCtx
+	}
+	return context.Background()
+}
+
+func (c *Client) startWarmLocked(machineID string, dialFn func(context.Context) (*Machine, error), onError func(string, error)) *warmAttempt {
+	if w := c.warming[machineID]; w != nil {
+		return w
+	}
+	w := &warmAttempt{done: make(chan struct{})}
+	c.warming[machineID] = w
+	go func() {
+		dctx, cancel := context.WithTimeout(c.baseCtx(), c.tunnelTimeout())
+		m, err := dialFn(dctx)
+		cancel()
+		w.m, w.err = m, err
+		c.mu.Lock()
+		if c.warming[machineID] == w {
+			delete(c.warming, machineID)
+		}
+		orphaned := w.waiters == 0
+		c.mu.Unlock()
+		close(w.done)
+		if err != nil {
+			if onError != nil {
+				onError(machineID, err)
+			} else if orphaned && c.d != nil && c.d.OnTunnelError != nil {
+				c.d.OnTunnelError(machineID, err)
+			}
+		}
+	}()
+	return w
+}
+
+func (c *Client) waitWarm(ctx context.Context, w *warmAttempt) (*Machine, error) {
+	select {
+	case <-w.done:
+		return w.m, w.err
+	case <-ctx.Done():
+		c.mu.Lock()
+		w.waiters--
+		c.mu.Unlock()
+		return nil, ctx.Err()
+	}
+}
+
 func (c *Client) machineWithOrigin(ctx context.Context, machineID string) (n *Machine, cached bool, err error) {
+	if err := ctx.Err(); err != nil {
+		return nil, false, err
+	}
 	for {
 		c.mu.Lock()
 		if c.closed {
@@ -556,38 +648,28 @@ func (c *Client) machineWithOrigin(ctx context.Context, machineID string) (n *Ma
 			c.mu.Unlock()
 			return m, true, nil
 		}
-		w := c.warming[machineID]
-		if w == nil {
-			w = make(chan struct{})
-			c.warming[machineID] = w
-			c.mu.Unlock()
-			m, err := c.dialAndFinishWarm(ctx, machineID, w)
-			return m, false, err
-		}
+		joining := c.warming[machineID] != nil
+		w := c.startWarmLocked(machineID, func(dctx context.Context) (*Machine, error) {
+			return c.dialMachine(dctx, machineID)
+		}, nil)
+		w.waiters++
 		c.mu.Unlock()
-		select {
-		case <-w:
-		case <-ctx.Done():
-			return nil, false, ctx.Err()
+		m, wErr := c.waitWarm(ctx, w)
+		if m != nil && m.h2.Alive() {
+			return m, joining, nil
+		}
+		if wErr != nil {
+			return nil, false, wErr
 		}
 	}
-}
-
-func (c *Client) dialAndFinishWarm(ctx context.Context, machineID string, w chan struct{}) (*Machine, error) {
-	defer func() {
-		c.mu.Lock()
-		if c.warming[machineID] == w {
-			delete(c.warming, machineID)
-		}
-		c.mu.Unlock()
-		close(w)
-	}()
-	return c.dialMachine(ctx, machineID)
 }
 
 // RelayMachine returns (and caches) an E2E connection to machineID through
 // the relay without running direct-path discovery.
 func (c *Client) RelayMachine(ctx context.Context, machineID string) (*Machine, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	c.mu.Lock()
 	if c.closed {
 		c.mu.Unlock()
@@ -597,13 +679,26 @@ func (c *Client) RelayMachine(ctx context.Context, machineID string) (*Machine, 
 		c.mu.Unlock()
 		return n, nil
 	}
-	gen := c.gen
+	w := c.startWarmLocked(machineID, func(dctx context.Context) (*Machine, error) {
+		c.mu.Lock()
+		gen := c.gen
+		c.mu.Unlock()
+		rn, conn, err := c.openRelayTunnel(dctx, machineID)
+		if err != nil {
+			return nil, err
+		}
+		return c.storeMachine(machineID, gen, conn, rn)
+	}, nil)
+	w.waiters++
 	c.mu.Unlock()
-	rn, conn, err := c.openRelayTunnel(ctx, machineID)
-	if err != nil {
-		return nil, err
+	m, wErr := c.waitWarm(ctx, w)
+	if m != nil && m.h2.Alive() {
+		return m, nil
 	}
-	return c.storeMachine(machineID, gen, conn, rn)
+	if wErr != nil {
+		return nil, wErr
+	}
+	return c.Machine(ctx, machineID)
 }
 
 // Warm connects to machines in the background, ahead of the calls likely to
@@ -611,7 +706,7 @@ func (c *Client) RelayMachine(ctx context.Context, machineID string) (*Machine, 
 func (c *Client) Warm(machineIDs []string, onError func(string, error)) {
 	for _, id := range machineIDs {
 		c.mu.Lock()
-		if c.warming[id] != nil {
+		if c.closed || c.warming[id] != nil {
 			c.mu.Unlock()
 			continue
 		}
@@ -623,21 +718,10 @@ func (c *Client) Warm(machineIDs []string, onError func(string, error)) {
 			n.h2.Close()
 			delete(c.machines, id)
 		}
-		done := make(chan struct{})
-		c.warming[id] = done
+		c.startWarmLocked(id, func(dctx context.Context) (*Machine, error) {
+			return c.dialMachine(dctx, id)
+		}, onError)
 		c.mu.Unlock()
-		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-			_, err := c.dialMachine(ctx, id)
-			cancel()
-			if err != nil && onError != nil {
-				onError(id, err)
-			}
-			c.mu.Lock()
-			delete(c.warming, id)
-			c.mu.Unlock()
-			close(done)
-		}()
 	}
 }
 
@@ -926,7 +1010,7 @@ func (c *Client) openRelayTunnel(ctx context.Context, machineID string) (*Machin
 	if err != nil {
 		return nil, nil, err
 	}
-	hctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	hctx, cancel := context.WithTimeout(ctx, c.tunnelTimeout())
 	defer cancel()
 	tc, sub, err := transport.ClientHandshake(hctx, raw, c.d.Key.CryptoSigner(), c.d.Credentials, c.d.Trust, machineID)
 	if err != nil {

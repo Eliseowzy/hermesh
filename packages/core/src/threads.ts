@@ -297,6 +297,7 @@ export function applySessionEvent(
   if (ev.backgroundTask) {
     backgroundTasks = upsertBy(backgroundTasks, ev.backgroundTask, (t) => t.taskId);
   }
+  let hasEarlierItems = base.hasEarlierItems;
   if (ev.type === "session.rolled_back" && ev.checkpoint) {
     const maxOrd = ev.checkpoint.runOrdinal;
     const removedRunIds = new Set(
@@ -307,6 +308,9 @@ export function applySessionEvent(
     runs = runs.map((r) => (removedRunIds.has(r.runId) ? { ...r, status: RunStatus.ROLLED_BACK } : r));
     items = items.filter((it) => !removedRunIds.has(it.runId));
     backgroundTasks = backgroundTasks.filter((bt) => !removedRunIds.has(bt.runId));
+    if (maxOrd === 0) {
+      hasEarlierItems = false;
+    }
   }
   let requests = base.requests;
   if (ev.request) {
@@ -329,7 +333,141 @@ export function applySessionEvent(
     checkpoints,
     providerSessions: base.providerSessions,
     backgroundTasks,
+    hasEarlierItems,
   });
+}
+
+/**
+ * Slices `proj.items` to a tail or earlier page of at most `itemLimit` items, snapping page
+ * starts to run boundaries when reasonable so turn headers stay stable across upward pagination.
+ */
+export function paginateSessionProjection(
+  proj: SessionProjection,
+  itemLimit: number,
+  beforeItemSeq = 0n,
+): { projection: SessionProjection; hasEarlier: boolean } {
+  if (itemLimit <= 0) {
+    return { projection: proj, hasEarlier: proj.hasEarlierItems };
+  }
+  const items = proj.items;
+  const limit = Math.trunc(itemLimit);
+  if (beforeItemSeq > 0n) {
+    const idx = items.findIndex((it) => it.seq >= beforeItemSeq);
+    const end = idx < 0 ? items.length : idx;
+    let start = Math.max(0, end - limit);
+    if (start > 0 && start < end) {
+      const rid = items[start]!.runId;
+      while (start > 0 && items[start - 1]!.runId === rid && end - start < limit * 2) {
+        start--;
+      }
+    }
+    const hasEarlier = start > 0 || proj.hasEarlierItems;
+    return {
+      projection: create(SessionProjectionSchema, {
+        ...proj,
+        items: items.slice(start, end),
+        hasEarlierItems: hasEarlier,
+      }),
+      hasEarlier,
+    };
+  }
+  if (items.length <= limit) {
+    return { projection: proj, hasEarlier: proj.hasEarlierItems };
+  }
+  let start = items.length - limit;
+  const activeId = proj.session?.activeRunId ?? "";
+  if (activeId !== "") {
+    for (let i = start - 1; i >= 0 && start - i < 256; i--) {
+      if (items[i]!.runId === activeId) start = i;
+    }
+  }
+  if (start > 0) {
+    const rid = items[start]!.runId;
+    while (start > 0 && items[start - 1]!.runId === rid && items.length - start < limit * 2) {
+      start--;
+    }
+  }
+  if (start === 0) {
+    return { projection: proj, hasEarlier: proj.hasEarlierItems };
+  }
+  return {
+    projection: create(SessionProjectionSchema, {
+      ...proj,
+      items: items.slice(start),
+      hasEarlierItems: true,
+    }),
+    hasEarlier: true,
+  };
+}
+
+/**
+ * Merges a fetched tail or earlier `GetSession` page into `existing`, maintaining a strictly
+ * contiguous suffix of `TurnItem`s with no sequence holes.
+ */
+export function mergeSessionProjectionPage(
+  existing: SessionProjection | null | undefined,
+  incoming: SessionProjection,
+  beforeItemSeq = 0n,
+): { projection: SessionProjection; replacedDisjointTail: boolean } {
+  if (!existing || existing.items.length === 0) {
+    return { projection: incoming, replacedDisjointTail: false };
+  }
+  const mergeItems = (older: readonly TurnItem[], newer: readonly TurnItem[], runs: readonly Run[]): TurnItem[] => {
+    const rolledBack = new Set(runs.filter((r) => r.status === RunStatus.ROLLED_BACK).map((r) => r.runId));
+    const byId = new Map<string, TurnItem>();
+    for (const it of older) {
+      if (!rolledBack.has(it.runId)) byId.set(it.itemId, it);
+    }
+    for (const it of newer) {
+      if (!rolledBack.has(it.runId)) byId.set(it.itemId, it);
+    }
+    return [...byId.values()].sort((a, b) => (a.seq < b.seq ? -1 : a.seq > b.seq ? 1 : 0));
+  };
+
+  if (beforeItemSeq > 0n) {
+    if (incoming.items.length === 0) {
+      return {
+        projection: create(SessionProjectionSchema, {
+          ...existing,
+          hasEarlierItems: incoming.hasEarlierItems,
+        }),
+        replacedDisjointTail: false,
+      };
+    }
+    const minExSeq = existing.items[0]!.seq;
+    if (beforeItemSeq < minExSeq) {
+      return { projection: existing, replacedDisjointTail: false };
+    }
+    const base =
+      (incoming.session?.progress?.lastEventSeq ?? 0n) > (existing.session?.progress?.lastEventSeq ?? 0n)
+        ? incoming
+        : existing;
+    return {
+      projection: create(SessionProjectionSchema, {
+        ...base,
+        items: mergeItems(incoming.items, existing.items, base.runs),
+        hasEarlierItems: incoming.hasEarlierItems,
+      }),
+      replacedDisjointTail: false,
+    };
+  }
+
+  if (!incoming.hasEarlierItems || incoming.items.length === 0) {
+    return { projection: incoming, replacedDisjointTail: false };
+  }
+  const maxExSeq = existing.items[existing.items.length - 1]!.seq;
+  const minInSeq = incoming.items[0]!.seq;
+  if (maxExSeq < minInSeq) {
+    return { projection: incoming, replacedDisjointTail: true };
+  }
+  return {
+    projection: create(SessionProjectionSchema, {
+      ...incoming,
+      items: mergeItems(existing.items, incoming.items, incoming.runs),
+      hasEarlierItems: existing.hasEarlierItems,
+    }),
+    replacedDisjointTail: false,
+  };
 }
 
 export function toggleInteractionMode(mode: InteractionMode): InteractionMode {

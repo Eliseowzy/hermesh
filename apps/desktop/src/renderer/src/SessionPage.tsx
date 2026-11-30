@@ -43,6 +43,7 @@ import {
   isArchivable,
   isSessionRunningOrWaiting,
   language,
+  mergeSessionProjectionPage,
   parseTransientRetry,
   pendingRequestOf,
   projectOnMachine,
@@ -152,6 +153,7 @@ function workspaceFor(place: Place | undefined, branches: Branches | undefined) 
  */
 const keptProjections = new Map<string, SessionProjection>();
 const keepAtMost = 6;
+const PAGE_ITEM_LIMIT = 80;
 
 /** A new session's first message, from Send until its machine answers: what was asked, when, and why it was refused. */
 type Starting = { req: MessageInitShape<typeof StartSessionRequestSchema>; files: AttachmentRef[]; at: Date; refused?: string };
@@ -389,8 +391,13 @@ export function SessionPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [effectiveMachineId, projectPath, machineOnline, sel.kind]);
 
-  // Load providers for target machine & project
+  // The page's machine can be reached now: this Mac reaches the relay, and the machine is online and answers.
+  const reachable = !targetMachine || targetMachine.local || (st.status?.relayConnected === true && targetMachine.online && !targetMachine.unreachable);
+
+  // Load providers for target machine & project. For an existing remote session whose tunnel is still cold,
+  // show remembered providers immediately and yield the first tunnel RTT / Yamux window to GetSession + SubscribeSession.
   const isNewSession = !activeSessionId;
+  const remoteExistingSession = Boolean(activeSessionId && targetMachine && !targetMachine.local);
   const providerProjectId = effectiveProjectId === SCRATCH_PROJECT ? "" : effectiveProjectId;
   const providerKey = `${effectiveMachineId}\0${providerProjectId}`;
   const providerFetchRef = useRef<{ key: string; at: number }>({ key: "", at: 0 });
@@ -400,93 +407,208 @@ export function SessionPage() {
       return;
     }
     let cancelled = false;
-    sessionApi
-      .listProviders({ machineId: effectiveMachineId, projectId: providerProjectId })
-      .then((res) => {
-        if (cancelled) return;
-        providerFetchRef.current = { key: providerKey, at: Date.now() };
-        keepProviders(effectiveMachineId, res);
-        setProvidersStale(false);
-        return res;
-      })
-      .catch(() => {
-        if (cancelled) return;
-        providerFetchRef.current = { key: "", at: 0 };
-        const last = lastProviders(effectiveMachineId);
-        if (last) setProvidersStale(true);
-        return last;
-      })
-      .then((res) => {
-        if (cancelled || !res) return;
-        setProviders(res.providers);
-        if (res.maxRuntimeMode !== RuntimeMode.UNSPECIFIED) {
-          setMaxCeiling(res.maxRuntimeMode);
-        }
-        if (activeSessionId) return; // an existing session keeps its own (from GetSession)
-        // To Her: the model chosen on this page, else the last Her model chosen on this machine, else Her's default.
-        setModelSel((prev) => (prev.instanceId === HER ? herSelection(res.providers, effectiveMachineId, prev) : agentSelection(res.providers, effectiveMachineId, prev) ?? prev));
-      });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const applyProviders = (res: ReturnType<typeof lastProviders>, stale: boolean) => {
+      if (cancelled || !res) return;
+      setProvidersStale(stale);
+      setProviders(res.providers);
+      if (res.maxRuntimeMode !== RuntimeMode.UNSPECIFIED) {
+        setMaxCeiling(res.maxRuntimeMode);
+      }
+      if (activeSessionId) return; // an existing session keeps its own (from GetSession)
+      // To Her: the model chosen on this page, else the last Her model chosen on this machine, else Her's default.
+      setModelSel((prev) => (prev.instanceId === HER ? herSelection(res.providers, effectiveMachineId, prev) : agentSelection(res.providers, effectiveMachineId, prev) ?? prev));
+    };
+    const fetchNow = () => {
+      sessionApi
+        .listProviders({ machineId: effectiveMachineId, projectId: providerProjectId })
+        .then((res) => {
+          if (cancelled) return;
+          providerFetchRef.current = { key: providerKey, at: Date.now() };
+          keepProviders(effectiveMachineId, res);
+          applyProviders(res, false);
+        })
+        .catch(() => {
+          if (cancelled) return;
+          providerFetchRef.current = { key: "", at: 0 };
+          const last = lastProviders(effectiveMachineId);
+          if (last) applyProviders(last, true);
+        });
+    };
+    if (remoteExistingSession && !following) {
+      const last = lastProviders(effectiveMachineId);
+      if (last && providerFetchRef.current.key !== providerKey) {
+        applyProviders(last, true);
+      }
+      if (reachable) {
+        timer = setTimeout(fetchNow, 1500);
+      }
+    } else {
+      fetchNow();
+    }
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
-  }, [effectiveMachineId, effectiveProjectId, activeSessionId, isNewSession]);
+  }, [effectiveMachineId, effectiveProjectId, activeSessionId, isNewSession, remoteExistingSession, following, reachable]);
 
-  // The page's machine can be reached now: this Mac reaches the relay, and the machine is online and answers.
-  const reachable = !targetMachine || targetMachine.local || (st.status?.relayConnected === true && targetMachine.online && !targetMachine.unreachable);
+  const projectionRef = useRef<SessionProjection | null>(projection);
+  projectionRef.current = projection?.session?.sessionId === activeSessionId ? projection : (activeSessionId ? keptProjections.get(activeSessionId) ?? null : null);
+  const listedSeqRef = useRef<bigint>(0n);
+  listedSeqRef.current = listedSession?.progress?.lastEventSeq ?? 0n;
+  const worldCurrentRef = useRef(false);
+  worldCurrentRef.current = Boolean(st.sessionsLoaded && reachable);
+  const reachableRef = useRef(reachable);
+  reachableRef.current = reachable;
+  const wakeRetryRef = useRef<(() => void) | null>(null);
+  const loadingEarlierRef = useRef(false);
+  const earlierBlockedOfflineRef = useRef(false);
 
-  // The session's projection, then its events as they come; read and subscribed again after the subscription ended or
-  // failed (in 1 s, then up to every 30 s), and at once when its machine can be reached again.
   useEffect(() => {
+    if (reachable) {
+      earlierBlockedOfflineRef.current = false;
+      wakeRetryRef.current?.();
+    }
+  }, [reachable]);
+
+  // Two-phase session loading aligned with iOS SessionPage.followSession:
+  //   1. Render local SQLite cache in ~0ms via GetSession(cachedOnly, compact, itemLimit).
+  //   2. Skip remote GetSession when local state already matches listedSession.lastEventSeq;
+  //      otherwise fetch only the compacted tail page, merge it, and subscribe incrementally.
+  useEffect(() => {
+    loadingEarlierRef.current = false;
+    earlierBlockedOfflineRef.current = false;
     const initial = activeSessionId ? keptProjections.get(activeSessionId) ?? null : null;
+    projectionRef.current = initial;
     setProjection(initial);
     if (!activeSessionId) {
       return;
     }
+    const applySessionConfig = (s: SessionProjection["session"]) => {
+      if (!s) return;
+      if (s.modelSelection) setModelSel(s.modelSelection);
+      if (s.runtimeMode) setRuntimeMode(s.runtimeMode);
+      if (s.interactionMode) setInteractionMode(s.interactionMode);
+      if (s.maxRuntimeMode) setMaxCeiling(s.maxRuntimeMode);
+    };
+    let applied = false;
     if (initial?.session) {
-      if (initial.session.modelSelection) setModelSel(initial.session.modelSelection);
-      if (initial.session.runtimeMode) setRuntimeMode(initial.session.runtimeMode);
-      if (initial.session.interactionMode) setInteractionMode(initial.session.interactionMode);
-      if (initial.session.maxRuntimeMode) setMaxCeiling(initial.session.maxRuntimeMode);
+      applied = true;
+      applySessionConfig(initial.session);
     }
+    let seeded = initial?.items.some((it) => it.itemId === "starting") ?? false;
     const ctl = new AbortController();
-    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const waitRetry = (ms: number) =>
+      new Promise<void>((resolve) => {
+        const done = () => {
+          clearTimeout(timer);
+          if (wakeRetryRef.current === done) wakeRetryRef.current = null;
+          resolve();
+        };
+        const timer = setTimeout(done, ms);
+        wakeRetryRef.current = done;
+        ctl.signal.addEventListener("abort", done, { once: true });
+      });
+
     (async () => {
+      if (!initial) {
+        try {
+          const cached = await sessionApi.getSession(
+            { sessionId: activeSessionId, cachedOnly: true, compact: true, itemLimit: PAGE_ITEM_LIMIT },
+            { signal: ctl.signal },
+          );
+          if (!ctl.signal.aborted && cached.projection && (cached.projection.session || cached.projection.items.length > 0)) {
+            const shaped = cached.hasEarlierItems && !cached.projection.hasEarlierItems
+              ? create(SessionProjectionSchema, { ...cached.projection, hasEarlierItems: true })
+              : cached.projection;
+            if (!applied && shaped.session) {
+              applied = true;
+              applySessionConfig(shaped.session);
+            }
+            projectionRef.current = shaped;
+            rememberProjection(activeSessionId, shaped);
+            setProjection(shaped);
+          }
+        } catch {
+          // Local cache miss or aborted; Phase 2 handles live fetch.
+        }
+      }
+
       let failures = 0;
-      let applied = false;
       while (!ctl.signal.aborted) {
         let opened: ReturnType<typeof setTimeout> | undefined;
         let open = false;
         try {
-          const init = await sessionApi.getSession({ sessionId: activeSessionId }, { signal: ctl.signal });
-          if (init.projection) {
-            const held = keptProjections.get(activeSessionId);
-            const nextProj = init.projection.items.length === 0 && held && held.items.length > 0
-              ? { ...held, session: init.projection.session ?? held.session }
-              : init.projection;
-            rememberProjection(activeSessionId, nextProj);
-            setProjection(nextProj);
-            if (!init.fromCache) setFollowing(true);
-            const s = nextProj.session;
-            if (!applied && s) {
+          const curProj = projectionRef.current;
+          const curSeq = curProj?.session?.progress?.lastEventSeq ?? 0n;
+          const targetSeq = listedSeqRef.current;
+          const hasStaleStream = curProj?.items.some((it) => it.streaming) ?? false;
+          const needsSnapshot =
+            !curProj ||
+            curProj.items.length === 0 ||
+            failures > 0 ||
+            seeded ||
+            !worldCurrentRef.current ||
+            targetSeq > curSeq ||
+            hasStaleStream;
+
+          if (needsSnapshot) {
+            const init = await sessionApi.getSession(
+              { sessionId: activeSessionId, compact: true, itemLimit: PAGE_ITEM_LIMIT },
+              { signal: ctl.signal },
+            );
+            const incoming = init.projection
+              ? (init.hasEarlierItems && !init.projection.hasEarlierItems
+                  ? create(SessionProjectionSchema, { ...init.projection, hasEarlierItems: true })
+                  : init.projection)
+              : undefined;
+            if (!applied && incoming?.session) {
               applied = true;
-              if (s.modelSelection) setModelSel(s.modelSelection);
-              if (s.runtimeMode) setRuntimeMode(s.runtimeMode);
-              if (s.interactionMode) setInteractionMode(s.interactionMode);
-              if (s.maxRuntimeMode) setMaxCeiling(s.maxRuntimeMode);
+              applySessionConfig(incoming.session);
+            }
+            if (!init.fromCache && incoming) {
+              const latestCur = projectionRef.current;
+              let nextProj: SessionProjection;
+              if (incoming.items.length === 0 && latestCur && latestCur.items.length > 0) {
+                nextProj = create(SessionProjectionSchema, {
+                  ...latestCur,
+                  session: incoming.session ?? latestCur.session,
+                });
+              } else {
+                seeded = false;
+                nextProj = mergeSessionProjectionPage(latestCur, incoming, 0n).projection;
+              }
+              projectionRef.current = nextProj;
+              rememberProjection(activeSessionId, nextProj);
+              setProjection(nextProj);
+              setFollowing(true);
+              failures = 0;
+            } else {
+              if (incoming && (!projectionRef.current || (projectionRef.current.items.length === 0 && incoming.items.length > 0))) {
+                projectionRef.current = incoming;
+                rememberProjection(activeSessionId, incoming);
+                setProjection(incoming);
+              }
+              throw new Error("cached");
             }
           }
-          if (init.fromCache) {
-            throw new Error("cached");
+          if (seeded) {
+            throw new Error("seeded");
           }
+          const afterProj = projectionRef.current;
+          const afterSeq = afterProj?.items.length ? (afterProj.session?.progress?.lastEventSeq ?? 0n) : 0n;
           opened = setTimeout(() => {
             open = true;
           }, 1000);
           for await (const ev of sessionApi.subscribeSession(
-            { sessionId: activeSessionId, afterSeq: init.projection?.items.length ? (init.projection?.session?.progress?.lastEventSeq ?? 0n) : 0n },
+            { sessionId: activeSessionId, afterSeq },
             { signal: ctl.signal },
           )) {
+            setFollowing(true);
+            open = true;
             setProjection((prev) => {
               const next = applySessionEvent(prev, ev);
+              projectionRef.current = next;
               rememberProjection(activeSessionId, next);
               return next;
             });
@@ -505,15 +627,56 @@ export function SessionPage() {
         if (open) failures = 0;
         if (ctl.signal.aborted) return;
         failures++;
-        await wait(Math.min(30_000, 1000 * 2 ** Math.min(5, failures - 1)));
+        await waitRetry(Math.min(30_000, 1000 * 2 ** Math.min(5, failures - 1)));
       }
     })();
     return () => {
+      wakeRetryRef.current = null;
       ctl.abort();
       setFollowing(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeSessionId, reachable]);
+  }, [activeSessionId]);
+
+  const handleReachTop = useCallback(() => {
+    if (!activeSessionId || loadingEarlierRef.current || earlierBlockedOfflineRef.current) return;
+    const cur = projectionRef.current;
+    if (!cur || cur.session?.sessionId !== activeSessionId || !cur.hasEarlierItems) return;
+    const firstSeq = cur.items[0]?.seq ?? 0n;
+    if (firstSeq <= 0n) return;
+    const targetSessionId = activeSessionId;
+    loadingEarlierRef.current = true;
+    sessionApi
+      .getSession({ sessionId: targetSessionId, compact: true, itemLimit: PAGE_ITEM_LIMIT, beforeItemSeq: firstSeq })
+      .then((res) => {
+        if (projectionRef.current?.session?.sessionId !== targetSessionId) return;
+        const incoming = res.projection
+          ? (res.hasEarlierItems && !res.projection.hasEarlierItems
+              ? create(SessionProjectionSchema, { ...res.projection, hasEarlierItems: true })
+              : res.projection)
+          : undefined;
+        if (!incoming || (res.fromCache && incoming.items.length === 0)) {
+          earlierBlockedOfflineRef.current = true;
+          return;
+        }
+        setProjection((prev) => {
+          const base = prev?.session?.sessionId === targetSessionId ? prev : projectionRef.current;
+          if (!base) return prev;
+          const merged = mergeSessionProjectionPage(base, incoming, firstSeq).projection;
+          projectionRef.current = merged;
+          rememberProjection(targetSessionId, merged);
+          return merged;
+        });
+      })
+      .catch(() => {
+        if (!reachableRef.current) {
+          earlierBlockedOfflineRef.current = true;
+        }
+      })
+      .finally(() => {
+        loadingEarlierRef.current = false;
+      });
+  }, [activeSessionId]);
 
   const activeProjection = activeSessionId
     ? (projection?.session?.sessionId === activeSessionId ? projection : keptProjections.get(activeSessionId) ?? null)
@@ -1282,11 +1445,15 @@ export function SessionPage() {
           hasDraft: !isDraftEmpty(readDraft(sessionDraftKey(sid))),
           onDone: (mode, chosen) => {
             sessionApi
-              .getSession({ sessionId: sid })
+              .getSession({ sessionId: sid, compact: true, itemLimit: PAGE_ITEM_LIMIT })
               .then((res) => {
                 if (res.projection) {
-                  rememberProjection(sid, res.projection);
-                  setProjection((cur) => (cur?.session?.sessionId === sid ? res.projection! : cur));
+                  const shaped = res.hasEarlierItems && !res.projection.hasEarlierItems
+                    ? create(SessionProjectionSchema, { ...res.projection, hasEarlierItems: true })
+                    : res.projection;
+                  projectionRef.current = shaped;
+                  rememberProjection(sid, shaped);
+                  setProjection((cur) => (cur?.session?.sessionId === sid ? shaped : cur));
                 }
               })
               .catch(() => {});
@@ -1700,6 +1867,7 @@ export function SessionPage() {
                   follow={currentSession?.status}
                   spoken={spoken}
                   onUnderTop={handleUnderTop}
+                  onReachTop={handleReachTop}
                   unread={unread && session ? <Unread s={session} /> : undefined}
                   row={(r) =>
                     currentSession?.offlineQueued && r.it.kind === "user" ? (
@@ -1787,7 +1955,7 @@ export function SessionPage() {
         )}
       </div>
       {activeSessionId && background && !splitOpen && <Background tasks={allBgTasks} onStop={handleStopBackgroundTask} />}
-      {activeSessionId && filesHome && <SidePanel key={activeSessionId} home={filesHome} running={running} />}
+      {activeSessionId && filesHome && <SidePanel key={activeSessionId} home={filesHome} running={running} ready={!filesHome.machine || filesHome.local || following} />}
     </div>
   );
 }

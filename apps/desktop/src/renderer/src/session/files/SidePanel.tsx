@@ -23,22 +23,35 @@ const conversationRoom = () => 160;
 const isPageTab = (x: Tab) => x.kind === "page" || (x.kind === "attachment" && fileView(x.file.path) === "page");
 const tabLabel = (x: Tab, treeLabel: string) => (!x.file.path ? treeLabel : isPageTab(x) ? pageTabTitle(x.name, x.pageTitle) : x.name);
 
-export function SidePanel({ home, running }: { home: FilesHome; running: boolean }) {
+export function SidePanel({ home, running, ready = true }: { home: FilesHome; running: boolean; ready?: boolean }) {
   const { t } = useTranslation("session");
   const p = usePanel(home.session);
   const tab = p.tabs.find((x) => x.key === p.active) ?? null;
   const { panel, width, resizing, style, grip } = usePanelWidth("hermesh.filePanelWidth", conversationRoom);
   const add = useRef<HTMLButtonElement>(null);
+  const wasRunning = useRef(running);
 
-  // The folder read again when a turn ends, and when the window comes back (deferred while hidden).
+  // The folder read again when a turn ends, and when the window comes back (deferred while hidden or while a cold remote tunnel opens).
   useEffect(() => {
-    if (!running) markOrRefreshTree(p);
-  }, [running]);
+    const ended = wasRunning.current && !running;
+    wasRunning.current = running;
+    if (!ended) return;
+    if (ready) markOrRefreshTree(p);
+    else if (p.dirs.size > 0) p.staleTree = true;
+  }, [running, ready, p]);
   useEffect(() => {
-    const back = () => markOrRefreshTree(p);
+    if (ready && p.open && p.staleTree) {
+      markOrRefreshTree(p);
+    }
+  }, [ready, p.open, p]);
+  useEffect(() => {
+    const back = () => {
+      if (ready) markOrRefreshTree(p);
+      else if (p.dirs.size > 0) p.staleTree = true;
+    };
     window.addEventListener("focus", back);
     return () => window.removeEventListener("focus", back);
-  }, [p]);
+  }, [p, ready]);
   useEffect(() => {
     if (p.open) preloadCodeView();
   }, [p.open]);

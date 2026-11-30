@@ -109,7 +109,65 @@ func Probe(ctx context.Context, relayURL string, hc *http.Client) error {
 	return ReadFrame(conn, &ch)
 }
 
-var defaultDialHTTPClient = newDefaultDialHTTPClient()
+var (
+	hasGlobalIPv6         = systemHasGlobalUnicastIPv6
+	defaultDialHTTPClient = newDefaultDialHTTPClient()
+)
+
+func addrsHaveGlobalUnicastIPv6(addrs []net.Addr) bool {
+	for _, a := range addrs {
+		var ip net.IP
+		switch v := a.(type) {
+		case *net.IPNet:
+			ip = v.IP
+		case *net.IPAddr:
+			ip = v.IP
+		}
+		if ip != nil && ip.To4() == nil && ip.IsGlobalUnicast() && !ip.IsPrivate() {
+			return true
+		}
+	}
+	return false
+}
+
+func systemHasGlobalUnicastIPv6() bool {
+	ifaces, err := net.Interfaces()
+	if err != nil {
+		return false
+	}
+	for _, iface := range ifaces {
+		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		addrs, err := iface.Addrs()
+		if err != nil {
+			continue
+		}
+		if addrsHaveGlobalUnicastIPv6(addrs) {
+			return true
+		}
+	}
+	return false
+}
+
+// dialRelayTCP prefers IPv4 when the host has no public GUA IPv6 address
+// (for example, corporate networks assigning only RFC 4193 fd00::/8 ULA behind
+// a degraded NAT66 gateway), falling back to dual-stack "tcp" if IPv4 fails.
+func dialRelayTCP(ctx context.Context, d *net.Dialer, network, addr string) (net.Conn, error) {
+	if (network == "tcp" || network == "") && !hasGlobalIPv6() {
+		host, _, err := net.SplitHostPort(addr)
+		if err != nil {
+			host = addr
+		}
+		if ip := net.ParseIP(host); ip == nil || ip.To4() != nil {
+			c, err4 := d.DialContext(ctx, "tcp4", addr)
+			if err4 == nil || ctx.Err() != nil {
+				return c, err4
+			}
+		}
+	}
+	return d.DialContext(ctx, network, addr)
+}
 
 func newDefaultDialHTTPClient() *http.Client {
 	tr, ok := http.DefaultTransport.(*http.Transport)
@@ -117,10 +175,13 @@ func newDefaultDialHTTPClient() *http.Client {
 		return &http.Client{}
 	}
 	cl := tr.Clone()
-	cl.DialContext = (&net.Dialer{
+	nd := &net.Dialer{
 		Timeout:   3 * time.Second,
 		KeepAlive: 30 * time.Second,
-	}).DialContext
+	}
+	cl.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		return dialRelayTCP(ctx, nd, network, addr)
+	}
 	cl.TLSHandshakeTimeout = 4 * time.Second
 	return &http.Client{Transport: cl}
 }

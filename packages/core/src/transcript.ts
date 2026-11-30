@@ -172,7 +172,13 @@ function toolItem(it: TurnItem, run: Run | undefined, activeBgItems: ReadonlySet
         inputBlobSha256: it.inputBlobSha256,
         inputSize: it.inputSize,
       }),
-      result: create(ToolResultSchema, { callId, summary: it.diff }),
+      result: create(ToolResultSchema, {
+        callId,
+        summary: it.diff,
+        truncated: it.outputTruncated,
+        size: it.outputSize,
+        blobSha256: it.outputBlobSha256,
+      }),
       running: false,
     };
   }

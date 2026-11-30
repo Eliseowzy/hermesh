@@ -696,3 +696,25 @@ test("sessionWaitKind distinguishes first response, post-tool analysis, and post
   });
   expect(sessionWaitKind(mkProj([rsnDone, toolDone, rsn2Done]))).toBe("generating_content");
 });
+
+test("compacted FILE_CHANGE items preserve output virtual blob keys on ToolResult", () => {
+  const rows = sessionTranscript(
+    create(SessionProjectionSchema, {
+      session: create(SessionSchema, { sessionId: "s_compact", status: SessionStatus.IDLE }),
+      runs: [create(RunSchema, { runId: "r1", ordinal: 1, status: RunStatus.COMPLETED })],
+      items: [
+        item(1, "r1", TurnItemKind.FILE_CHANGE, {
+          filePath: "internal/owner/sessions.go",
+          diff: "",
+          outputTruncated: true,
+          outputBlobSha256: "turnitem:s_compact:i1:diff",
+          outputSize: 4096n,
+        }),
+      ],
+    }),
+  );
+  const editRow = rows.find((r) => r.kind === "tool");
+  expect(editRow?.kind === "tool" && editRow.result?.truncated).toBe(true);
+  expect(editRow?.kind === "tool" && editRow.result?.blobSha256).toBe("turnitem:s_compact:i1:diff");
+  expect(editRow?.kind === "tool" && editRow.result?.size).toBe(4096n);
+});

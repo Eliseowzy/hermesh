@@ -35,6 +35,8 @@ import {
   cycleReasoningSelection,
   defaultModelSelectionFor,
   isRuntimeModeAllowed,
+  mergeSessionProjectionPage,
+  paginateSessionProjection,
   pendingRequestOf,
   queuedRunsOf,
   toggleInteractionMode,
@@ -232,5 +234,86 @@ describe("unified session domain helpers & event reducer", () => {
     );
     expect(nonGitRolledBack.items.map((i) => i.itemId)).toEqual(["u1"]);
     expect(nonGitRolledBack.checkpoints).toHaveLength(0);
+  });
+
+  it("paginates tail and earlier pages on run boundaries, merges contiguously, and preserves hasEarlierItems across live events", () => {
+    const runs = [];
+    const items = [];
+    let seq = 0n;
+    for (let turn = 1; turn <= 10; turn++) {
+      const runId = `run_${turn}`;
+      runs.push(create(RunSchema, { runId, ordinal: turn, status: RunStatus.COMPLETED }));
+      for (let k = 0; k < 4; k++) {
+        seq += 1n;
+        items.push(
+          create(TurnItemSchema, {
+            itemId: `${runId}_${k}`,
+            runId,
+            seq,
+            kind: k === 0 ? TurnItemKind.USER_MESSAGE : k === 3 ? TurnItemKind.ASSISTANT_MESSAGE : TurnItemKind.TOOL_CALL,
+            status: "completed",
+            text: `Turn ${turn} part ${k}`,
+          }),
+        );
+      }
+    }
+    const full = create(SessionProjectionSchema, {
+      session: create(SessionSchema, {
+        sessionId: "s_paged",
+        status: SessionStatus.IDLE,
+        progress: create(SessionProgressSchema, { lastEventSeq: seq }),
+      }),
+      runs,
+      items,
+    });
+
+    // 1. Tail pagination snaps to complete run boundaries and sets hasEarlierItems.
+    const { projection: tail, hasEarlier } = paginateSessionProjection(full, 10);
+    expect(hasEarlier).toBe(true);
+    expect(tail.hasEarlierItems).toBe(true);
+    expect(tail.items).toHaveLength(12);
+    expect(tail.items[0]?.seq).toBe(29n);
+    expect(tail.items.at(-1)?.seq).toBe(40n);
+
+    // 2. Live incremental events preserve hasEarlierItems until rolled back to ordinal 0.
+    const afterLive = applySessionEvent(
+      tail,
+      create(SessionEventSchema, {
+        sessionId: "s_paged",
+        seq: 41n,
+        type: "item.updated",
+        item: create(TurnItemSchema, {
+          itemId: "run_11_0",
+          runId: "run_11",
+          seq: 41n,
+          kind: TurnItemKind.USER_MESSAGE,
+          status: "completed",
+          text: "Turn 11",
+        }),
+      }),
+    );
+    expect(afterLive.hasEarlierItems).toBe(true);
+    expect(afterLive.items.at(-1)?.seq).toBe(41n);
+
+    // 3. Upward pagination merges contiguously all the way to seq 1n with zero holes.
+    let current = tail;
+    while (current.hasEarlierItems) {
+      const cursor = current.items[0]!.seq;
+      const { projection: older } = paginateSessionProjection(full, 10, cursor);
+      current = mergeSessionProjectionPage(current, older, cursor).projection;
+    }
+    expect(current.items).toHaveLength(40);
+    expect(current.items.map((x) => x.seq)).toEqual(Array.from({ length: 40 }, (_, i) => BigInt(i + 1)));
+
+    // 4. Disjoint tail replaces stale cached prefix cleanly instead of leaving a middle hole.
+    const stale = create(SessionProjectionSchema, {
+      ...full,
+      items: full.items.slice(0, 8),
+      hasEarlierItems: false,
+    });
+    const disjoint = mergeSessionProjectionPage(stale, tail, 0n);
+    expect(disjoint.replacedDisjointTail).toBe(true);
+    expect(disjoint.projection.hasEarlierItems).toBe(true);
+    expect(disjoint.projection.items.map((x) => x.seq)).toEqual(Array.from({ length: 12 }, (_, i) => BigInt(29 + i)));
   });
 });

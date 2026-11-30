@@ -461,6 +461,7 @@ func TestHerOnRecoverTunnelAndBoundedCooldown(t *testing.T) {
 	}
 	defer dev.Close()
 	o := dev.owner()
+	o.tunnelTimeout = 150 * time.Millisecond
 	if err := o.saveIdentity(ids.ownerID, srv.URL, ids.rootPub, ids.chain, ids.device, ids.deviceCert, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -472,16 +473,13 @@ func TestHerOnRecoverTunnelAndBoundedCooldown(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Short deadline triggers TLS handshake timeout on carrier #1; herOn must
-	// recover onto carrier #2 transparently in a single call? Wait: use a
-	// fresh context inside herOn's test by giving enough budget for the retry.
-	// Note: ClientHandshake uses min(15s, ctx.Deadline), so to test fast timeout
-	// on carrier #1 we check recoverTunnel directly and via a tight deadline first.
-	tctx, tcancel := context.WithTimeout(ctx, 200*time.Millisecond)
+	// TunnelTimeout (150ms) triggers TLS handshake timeout on carrier #1; herOn
+	// recovers onto carrier #2.
+	tctx, tcancel := context.WithTimeout(ctx, 800*time.Millisecond)
 	_, err = o.HerCall(tctx, ids.machineID, &herv1.CallRequest{Request: &herv1.Request{Method: "models/list"}})
 	tcancel()
 	if err == nil {
-		// Recovered even within 200ms!
+		// Recovered within 800ms!
 	} else {
 		// Carrier #1 was replaced by RecoverTunnel; next call immediately uses carrier #2.
 		res, err2 := o.HerCall(ctx, ids.machineID, &herv1.CallRequest{Request: &herv1.Request{Method: "models/list"}})
@@ -504,7 +502,7 @@ func TestHerOnRecoverTunnelAndBoundedCooldown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a1, cancelA1 := context.WithTimeout(ctx, 150*time.Millisecond)
+	a1, cancelA1 := context.WithTimeout(ctx, 600*time.Millisecond)
 	_, err1 := cA.Machine(a1, ids.machineID)
 	cancelA1()
 	if !o.recoverTunnel(cA, ids.machineID, err1) {
@@ -514,7 +512,7 @@ func TestHerOnRecoverTunnelAndBoundedCooldown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a2, cancelA2 := context.WithTimeout(ctx, 150*time.Millisecond)
+	a2, cancelA2 := context.WithTimeout(ctx, 600*time.Millisecond)
 	_, err2 := cB.Machine(a2, ids.machineID)
 	cancelA2()
 	if o.recoverTunnel(cB, ids.machineID, err2) {

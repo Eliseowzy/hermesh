@@ -384,3 +384,92 @@ func TestRelayConnRecordRTTSubTickSample(t *testing.T) {
 		t.Fatalf("smoothed RTT after 8ms sample = %v, want >= 1ms", got)
 	}
 }
+
+func TestAddrsHaveGlobalUnicastIPv6(t *testing.T) {
+	mustCIDR := func(cidr string) net.Addr {
+		ip, netw, err := net.ParseCIDR(cidr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		netw.IP = ip
+		return netw
+	}
+	// Office network profile: private IPv4 + loopback + link-local + RFC 4193 ULA fd00::/8.
+	ulaOnly := []net.Addr{
+		mustCIDR("30.18.2.9/24"),
+		mustCIDR("::1/128"),
+		mustCIDR("fe80::200:ff:fe00:100/64"),
+		mustCIDR("fd00:1:28:9000::abcd/64"),
+	}
+	if addrsHaveGlobalUnicastIPv6(ulaOnly) {
+		t.Fatal("ULA fd00::/8 + link-local must not count as global unicast IPv6")
+	}
+	withGUA := append(ulaOnly, mustCIDR("2408:8207:1234::1/64"))
+	if !addrsHaveGlobalUnicastIPv6(withGUA) {
+		t.Fatal("public 2408::/64 GUA must count as global unicast IPv6")
+	}
+}
+
+func TestDialRelayPrefersIPv4WithoutGUAAndFallsBack(t *testing.T) {
+	orig := hasGlobalIPv6
+	hasGlobalIPv6 = func() bool { return false }
+	t.Cleanup(func() { hasGlobalIPv6 = orig })
+
+	ln4, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln4.Close()
+	go func() {
+		for {
+			c, err := ln4.Accept()
+			if err != nil {
+				return
+			}
+			_ = c.Close()
+		}
+	}()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	nd := &net.Dialer{Timeout: 500 * time.Millisecond}
+
+	// 1. Reachable IPv4 endpoint succeeds over tcp4 when no GUA IPv6 is present.
+	_, port4, _ := net.SplitHostPort(ln4.Addr().String())
+	c, err := dialRelayTCP(ctx, nd, "tcp", net.JoinHostPort("localhost", port4))
+	if err != nil {
+		t.Fatalf("dialRelayTCP to IPv4 localhost failed: %v", err)
+	}
+	if tcpAddr, ok := c.RemoteAddr().(*net.TCPAddr); !ok || tcpAddr.IP.To4() == nil {
+		t.Fatalf("expected IPv4 remote addr when GUA IPv6 is absent, got %v", c.RemoteAddr())
+	}
+	_ = c.Close()
+
+	// 2. When IPv4 fails (e.g. IPv6-only listener / NAT64), dialRelayTCP falls back to dual-stack "tcp".
+	ln6, err := net.Listen("tcp6", "[::1]:0")
+	if err != nil {
+		t.Skipf("ipv6 loopback unavailable: %v", err)
+	}
+	defer ln6.Close()
+	go func() {
+		for {
+			c, err := ln6.Accept()
+			if err != nil {
+				return
+			}
+			_ = c.Close()
+		}
+	}()
+	_, port6, _ := net.SplitHostPort(ln6.Addr().String())
+	c6, err := dialRelayTCP(ctx, nd, "tcp", net.JoinHostPort("localhost", port6))
+	if err == nil {
+		_ = c6.Close()
+	} else {
+		// On hosts where "localhost" resolves only to 127.0.0.1, verify literal [::1] still works.
+		c6, err = dialRelayTCP(ctx, nd, "tcp", ln6.Addr().String())
+		if err != nil {
+			t.Fatalf("dialRelayTCP IPv6 fallback failed: %v", err)
+		}
+		_ = c6.Close()
+	}
+}

@@ -84,7 +84,8 @@ type Owner struct {
 	recheck      chan struct{}        // closed when an in-flight reconnect probe finishes
 	relayRetries uint32               // consecutive failed relay dials since last verified connect
 	relayErr     string               // most recent relay dial error (cleared on connect)
-	recoverLast  map[string]time.Time // per-machine cooldown for RecoverTunnel
+	recoverLast   map[string]time.Time // per-machine cooldown for RecoverTunnel
+	tunnelTimeout time.Duration        // optional test override for peer.Dialer.TunnelTimeout
 	relayInfo    *relayv1.GetInfoResponse
 	mcpURL       string       // the relay's own MCP address, with its key (GetMCP)
 	avatarURL    string       // the account's picture on a center (fetchAccount)
@@ -1338,6 +1339,12 @@ func (o *Owner) dialerLocked() *peer.Dialer {
 			o.noteTunnelOK(machineID)
 			if o.log != nil {
 				o.log.Info("owner: direct tunnel upgraded", "machine", machineID, "path", path, "rtt_ms", durToMs(rtt))
+			}
+		},
+		TunnelTimeout: o.tunnelTimeout,
+		OnTunnelError: func(machineID string, err error) {
+			if c := o.liveClient(); c != nil {
+				o.recoverTunnel(c, machineID, err)
 			}
 		},
 	}

@@ -34,7 +34,7 @@ import { useVirtualRows, type VirtualRow } from "./useVirtualRows";
  * it grows (or `follow` changes) unless the person scrolled up; scrolled well up, a button takes them back down.
  * `control`, while a turn is live, sits over its bottom edge.
  */
-export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, head, foot, unread, control, follow, spoken = 0, onUnderTop }: {
+export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, head, foot, unread, control, follow, spoken = 0, onUnderTop, onReachTop }: {
   rows: R[];
   initial: Record<string, number>;
   label: string;
@@ -46,6 +46,7 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, hea
   follow?: unknown;
   spoken?: number;
   onUnderTop?: (under: boolean) => void;
+  onReachTop?: () => void;
 }) {
   const { t } = useTranslation("session");
   const live = control !== undefined;
@@ -69,6 +70,16 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, hea
   const underTop = useRef<boolean | null>(null);
   const onUnderTopRef = useRef(onUnderTop);
   onUnderTopRef.current = onUnderTop;
+  const onReachTopRef = useRef(onReachTop);
+  onReachTopRef.current = onReachTop;
+  const checkNearTop = () => {
+    const cb = onReachTopRef.current;
+    const el = scroll.current;
+    if (!cb || !el || empty || el.clientHeight <= 0) return;
+    const shortViewport = atEnd.current && el.scrollHeight <= el.clientHeight + 48;
+    const nearTop = !atEnd.current && el.scrollTop < Math.max(400, el.clientHeight * 1.5);
+    if (shortViewport || nearTop) cb();
+  };
   const syncUnderTop = () => {
     const cb = onUnderTopRef.current;
     if (!cb) return;
@@ -95,9 +106,19 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, hea
   const [away, setAway] = useState(false);
   useLayoutEffect(() => {
     const el = scroll.current;
-    if (el && atEnd.current && !goingToEnd.current) el.scrollTop = el.scrollHeight;
-    if (el) lastTop.current = el.scrollTop;
+    if (el) {
+      if (atEnd.current && !goingToEnd.current) {
+        el.scrollTop = el.scrollHeight;
+      } else if (anchor.current) {
+        const anchored = el.querySelector<HTMLElement>(`[data-step-key="${CSS.escape(anchor.current.key)}"]`);
+        if (anchored) {
+          el.scrollTop += anchored.getBoundingClientRect().top - el.getBoundingClientRect().top - anchor.current.top;
+        }
+      }
+      lastTop.current = el.scrollTop;
+    }
     syncUnderTop();
+    checkNearTop();
   }, [rows, ctlHeight, follow, empty]);
   // Fonts, formulas, diagrams and tables can resize without a new event. Reading above the end, the row at the top
   // of the view stays where it is; at the end, the end stays in view.
@@ -179,6 +200,7 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, hea
     syncUnderTop();
     setAway(!atEnd.current && below > 240);
     rememberAnchor();
+    checkNearTop();
   };
   const toEnd = () => {
     const el = scroll.current;
@@ -997,6 +1019,7 @@ function ToolRow({ id, call, result, resultSeq, running, sessionId }: { id: stri
   const [open, setOpen] = useRowState(`tool:${id}`, false);
   const wholeIn = useToolInput(sessionId, call, open);
   const whole = useToolOutput(sessionId, result, resultSeq, open);
+  const deferred = partialInput(call) || (result ? partialOutput(result) : false);
   const inNote = wholeIn.failed ? t("chat.outputUnreadable") : !partialInput(call) && call.inputTruncated ? t("chat.truncated") : "";
   const input = wholeIn.text !== "" ? wholeIn.text + (inNote ? `\n${inNote}` : "") : "";
   // A machine from before whole outputs kept only their start.
@@ -1013,6 +1036,7 @@ function ToolRow({ id, call, result, resultSeq, running, sessionId }: { id: stri
       denied={denied}
       input={input}
       output={output}
+      hasDeferred={deferred}
       open={open}
       onToggle={() => setOpen(!open)}
     />
@@ -1024,7 +1048,7 @@ function ToolRow({ id, call, result, resultSeq, running, sessionId }: { id: stri
  * when opened (`input` and `output`; nothing to open without either). The one at work shimmers; a failed one is red.
  * prose: its output is words, not a program's (a thought).
  */
-export function ToolLine({ verb, object, title, shell, running, failed, denied = false, input = "", output, open, onToggle, prose = false }: {
+export function ToolLine({ verb, object, title, shell, running, failed, denied = false, input = "", output, hasDeferred = false, open, onToggle, prose = false }: {
   verb: string;
   object: string;
   title: string;
@@ -1034,12 +1058,13 @@ export function ToolLine({ verb, object, title, shell, running, failed, denied =
   denied?: boolean;
   input?: string;
   output: string;
+  hasDeferred?: boolean;
   open: boolean;
   onToggle: () => void;
   prose?: boolean;
 }) {
   const { t } = useTranslation("session");
-  const expandable = input !== "" || output !== "";
+  const expandable = hasDeferred || input !== "" || output !== "";
   return (
     <div className={`tool ${denied ? "denied" : failed ? "err" : ""} ${prose ? "thought" : ""} ${open && expandable ? "open" : ""}`}>
       <button className={`th ${running ? "shimmer" : ""}`} onClick={() => expandable && onToggle()} aria-expanded={expandable ? open : undefined} aria-busy={running || undefined}>

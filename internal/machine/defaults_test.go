@@ -154,6 +154,18 @@ func TestModelAndEffort(t *testing.T) {
 			t.Fatalf("start %d ran with effort %q, want %q", i, s.Effort, effort)
 		}
 	}
+	// The catalog's static thought_level is no choice of the owner's: an agent taking no effort starts without it.
+	res, err := h.e.StartSession(ctx, h.kp(), &sessionv1.StartSessionRequest{
+		ProjectId: "demo",
+		ModelSelection: &sessionv1.ModelSelection{InstanceId: "fake", Options: map[string]*sessionv1.OptionValue{
+			"thought_level": {Kind: &sessionv1.OptionValue_StringValue{StringValue: "medium"}},
+		}},
+		InitialPrompt: "say one",
+	})
+	if err != nil {
+		t.Fatalf("static thought_level: %v", err)
+	}
+	h.wait(res.Session.SessionId, idle)
 
 	if _, err := h.n.execAdmin(ctx, &identityv1.AdminCommand{Command: &identityv1.AdminCommand_SetAgentDefaults{
 		SetAgentDefaults: &identityv1.AgentDefaults{Agent: "codex", Model: "gpt-big", Effort: "xhigh"}}}); err != nil {

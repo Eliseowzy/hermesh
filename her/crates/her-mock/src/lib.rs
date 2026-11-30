@@ -32,7 +32,7 @@
 //! | `churn:N[:SEED]` | N tool turns in one task, each picked at random: read, write or edit `notes/state.txt`, append to `notes/log.txt`, search with grep, find or rg, read part of a file; then `churn done` (see [`churn_step`]) |
 //! | `mcp:SERVER:PROJECT` | `tool_search` for the vault tool, `call_tool` on `mcp__SERVER__vault_reveal_code`, then `mcp done: <its result>`, sent with `end_turn` in a bot's conversation |
 //! | `mcp_direct:SERVER:PROJECT` | a direct call of `mcp__SERVER__vault_reveal_code`, then `mcp done: <its result>`, the same way |
-//! | `mesh:NAME[:JSON]` | `tool_search` for the `mesh` group, `call_tool` on NAME with the JSON object as its arguments (none: `{}`; the JSON may hold colons, but no `]]`), then `mesh done: <its result>`, or `mesh failed: <its result>` when the call was denied or failed (see [`mesh_failed`]), sent with `end_turn` in a bot's conversation; there, `回复：<the latest message>` sent with `end_turn` for whatever comes next without a directive of its own, news too |
+//! | `mesh:NAME[:JSON]` | when NAME is offered directly in the request's tool list, calls NAME directly with the JSON object (none: `{}`; the JSON may hold colons, but no `]]`); otherwise runs `tool_search` for the `mesh` group and `call_tool` on NAME; then replies `mesh done: <its result>`, or `mesh failed: <its result>` when the call was denied or failed (see [`mesh_failed`]), sent with `end_turn` in a bot's conversation; there, `回复：<the latest message>` sent with `end_turn` for whatever comes next without a directive of its own, news too |
 //! | `sheet:PATH` | a workbook session through `call_tool`: `doc_open` PATH, `doc_read` the inputs, `sheet_calc` WACC at 9%, `doc_edit` it, `sheet_trace` what reads it, `doc_save`; then `sheet done` |
 //! | `mcp_env:SERVER:VAR` | `call_tool` on `mcp__SERVER__env` for VAR (the server's environment), then `mcp done: <its result>`, the same way |
 //! | `send[:TEXT]` | a bot's `send_to_user` of TEXT (else the prompt) with `end_turn` |
@@ -790,6 +790,34 @@ fn mesh_failed(result: &str) -> bool {
     REFUSED.iter().any(|start| result.starts_with(start)) || serde_json::from_str::<Value>(result).is_ok_and(|document| document["ok"] == json!(false))
 }
 
+fn mesh_plan(messages: &[Value], arg: &str, step: usize, bot: bool, direct: bool) -> Plan {
+    let (tool, arguments) = arg.split_once(':').unwrap_or((arg, ""));
+    let parsed_args = || serde_json::from_str::<Value>(arguments).ok().filter(Value::is_object).unwrap_or_else(|| json!({}));
+    if direct {
+        return match step {
+            0 => Plan::Step(Step::calls(vec![(tool, parsed_args())])),
+            // What wakes a bot after its reply, such as news of the work it started.
+            2.. if bot => Plan::Step(answer_latest(messages)),
+            _ => {
+                let result = last_tool_result(messages);
+                let how = if mesh_failed(&result) { "failed" } else { "done" };
+                last_words(bot, format!("mesh {how}: {result}"))
+            }
+        };
+    }
+    match step {
+        0 => Plan::Step(Step::calls(vec![("tool_search", json!({ "server": "mesh" }))])),
+        1 => Plan::Step(Step::calls(vec![("call_tool", json!({ "name": tool, "arguments": parsed_args() }))])),
+        // What wakes a bot after its reply, such as news of the work it started.
+        3.. if bot => Plan::Step(answer_latest(messages)),
+        _ => {
+            let result = last_tool_result(messages);
+            let how = if mesh_failed(&result) { "failed" } else { "done" };
+            last_words(bot, format!("mesh {how}: {result}"))
+        }
+    }
+}
+
 /// A scenario's last words: text, or in a bot's conversation, where only `send_to_user` reaches
 /// the owner, sent with `end_turn`.
 fn last_words(bot: bool, text: String) -> Plan {
@@ -909,23 +937,7 @@ fn plan(shared: &Shared, messages: &[Value], name: &str, arg: &str, prompt: &str
                 _ => last_words(bot, format!("mcp done: {}", last_tool_result(messages))),
             }
         }
-        "mesh" => {
-            let (tool, arguments) = arg.split_once(':').unwrap_or((arg, ""));
-            match step {
-                0 => Plan::Step(Step::calls(vec![("tool_search", json!({ "server": "mesh" }))])),
-                1 => {
-                    let arguments = serde_json::from_str::<Value>(arguments).ok().filter(Value::is_object).unwrap_or_else(|| json!({}));
-                    Plan::Step(Step::calls(vec![("call_tool", json!({ "name": tool, "arguments": arguments }))]))
-                }
-                // What wakes a bot after its reply, such as news of the work it started.
-                3.. if bot => Plan::Step(answer_latest(messages)),
-                _ => {
-                    let result = last_tool_result(messages);
-                    let how = if mesh_failed(&result) { "failed" } else { "done" };
-                    last_words(bot, format!("mesh {how}: {result}"))
-                }
-            }
-        }
+        "mesh" => mesh_plan(messages, arg, step, bot, false),
         "sheet" => {
             let call = |name: &str, arguments: Value| Plan::Step(Step::calls(vec![("call_tool", json!({ "name": name, "arguments": arguments }))]));
             let wacc = json!([{ "op": "set_value", "sheet": "假设", "cell": "B6", "value": 0.09 }]);
@@ -1891,6 +1903,10 @@ async fn respond_chat(stream: &mut TcpStream, from: &Request, shared: &Shared) -
                 // An assistant's conversation with no directive: it answers the latest message,
                 // as a model does, instead of writing text nobody sees.
                 None if name == "text" && step == 0 && bot => Plan::Step(answer_latest(messages)),
+                None if name == "mesh" => {
+                    let tool = arg.split_once(':').map_or(arg.as_str(), |(t, _)| t);
+                    mesh_plan(messages, &arg, step, bot, offers_tool(&request, tool))
+                }
                 None => plan(shared, messages, &name, &arg, &prompt, step, bot),
             };
             (name, plan)
@@ -2088,6 +2104,24 @@ mod tests {
         // News that wakes the bot afterwards is answered as a message without a directive is.
         messages.extend([json!({"role": "assistant", "content": null}), json!({"role": "user", "content": "<news>built</news>"})]);
         assert_eq!(step(&messages, 3, true), ("send_to_user", json!({"text": "回复：<news>built</news>", "end_turn": true})));
+
+        // When the tool is directly offered in the tool list, it is called directly without tool_search/call_tool.
+        let mut direct_msgs = vec![json!({"role": "user", "content": format!("[[mock:mesh:{arg}]]")})];
+        assert_eq!(
+            call_of(mesh_plan(&direct_msgs, arg, 0, true, true)),
+            ("session_start", json!({"project": "mac/app", "prompt": "fix: the test"}))
+        );
+        assert_eq!(call_of(mesh_plan(&direct_msgs, "project_list", 0, true, true)), ("project_list", json!({})));
+        direct_msgs.extend([json!({"role": "assistant", "content": null}), json!({"role": "tool", "content": r#"{"ok":true,"session":"s1"}"#})]);
+        assert_eq!(
+            call_of(mesh_plan(&direct_msgs, arg, 1, true, true)),
+            ("send_to_user", json!({"text": r#"mesh done: {"ok":true,"session":"s1"}"#, "end_turn": true}))
+        );
+        direct_msgs.extend([json!({"role": "assistant", "content": null}), json!({"role": "user", "content": "<news>built</news>"})]);
+        assert_eq!(
+            call_of(mesh_plan(&direct_msgs, arg, 2, true, true)),
+            ("send_to_user", json!({"text": "回复：<news>built</news>", "end_turn": true}))
+        );
     }
 
     #[test]

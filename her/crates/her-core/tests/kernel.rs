@@ -1356,3 +1356,195 @@ async fn a_sub_agent_of_an_older_session_is_told_the_date_first() {
     assert_eq!(texts[0], date_update(chrono::Local::now().date_naive()));
     assert!(texts[1].starts_with("You are a sub-agent named \"scout\""), "then its task");
 }
+
+/// A read-only tool that synchronizes on a barrier so a test proves two calls in one batch ran
+/// concurrently rather than serially.
+struct BarrierReadTool {
+    spec: ToolSpec,
+    barrier: Arc<tokio::sync::Barrier>,
+}
+
+#[async_trait::async_trait]
+impl Tool for BarrierReadTool {
+    fn spec(&self) -> &ToolSpec {
+        &self.spec
+    }
+
+    async fn execute(&self, args: Value, _ctx: ToolCtx) -> Result<ToolOutput, ToolError> {
+        let label = args["label"].as_str().unwrap_or("unknown");
+        tokio::time::timeout(Duration::from_secs(3), self.barrier.wait())
+            .await
+            .map_err(|_| ToolError::Failed(format!("{label} timed out waiting for sibling tool")))?;
+        Ok(ToolOutput::text(format!("ok:{label}")))
+    }
+}
+
+/// End-to-end check over real HTTP SSE (`openai-chat`) + `Kernel`: Gemini-style parallel tool
+/// calls arriving with `index: 0` on both chunks parse into two independent calls, execute truly
+/// concurrently through `execute_batch`, and replay both calls (preserving `extra_content` only on
+/// the call that carried it) plus both results on the next request.
+#[tokio::test]
+async fn gemini_style_parallel_tool_calls_parse_and_run_concurrently_end_to_end() {
+    use tokio::io::AsyncReadExt;
+    use tokio::io::AsyncWriteExt;
+
+    let requests: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
+    let captured = requests.clone();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let mut turn = 0usize;
+        while let Ok((mut stream, _)) = listener.accept().await {
+            let mut raw = Vec::new();
+            let mut buf = [0u8; 4096];
+            let body_start;
+            let content_length;
+            loop {
+                let n = stream.read(&mut buf).await.unwrap();
+                assert!(n > 0, "unexpected EOF reading request");
+                raw.extend_from_slice(&buf[..n]);
+                if let Some(pos) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
+                    let head = String::from_utf8_lossy(&raw[..pos]);
+                    content_length = head
+                        .lines()
+                        .find_map(|l| {
+                            let (k, v) = l.split_once(':')?;
+                            k.eq_ignore_ascii_case("content-length").then(|| v.trim().parse::<usize>().ok())?
+                        })
+                        .unwrap_or(0);
+                    body_start = pos + 4;
+                    break;
+                }
+            }
+            while raw.len() < body_start + content_length {
+                let n = stream.read(&mut buf).await.unwrap();
+                assert!(n > 0, "unexpected EOF reading body");
+                raw.extend_from_slice(&buf[..n]);
+            }
+            let body: Value = serde_json::from_slice(&raw[body_start..body_start + content_length]).unwrap();
+            captured.lock().unwrap().push(body);
+
+            let sse = if turn == 0 {
+                concat!(
+                    "data: {\"id\":\"gem_1\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"id\":\"call_a\",\"type\":\"function\",\"function\":{\"name\":\"parallel_a\",\"arguments\":\"{\\\"label\\\":\\\"alpha\\\"}\"},\"extra_content\":{\"google\":{\"thought_signature\":\"sig_alpha\"}}}]},\"finish_reason\":null}]}\n\n",
+                    "data: {\"id\":\"gem_1\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_b\",\"type\":\"function\",\"function\":{\"name\":\"parallel_b\",\"arguments\":\"{\\\"label\\\":\\\"beta\\\"}\"}}]},\"finish_reason\":\"tool_calls\"}]}\n\n",
+                    "data: [DONE]\n\n"
+                )
+            } else {
+                concat!(
+                    "data: {\"id\":\"gem_2\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"both done\"},\"finish_reason\":\"stop\"}]}\n\n",
+                    "data: [DONE]\n\n"
+                )
+            };
+            let response = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
+                sse.len(),
+                sse
+            );
+            stream.write_all(response.as_bytes()).await.unwrap();
+            let _ = stream.shutdown().await;
+            turn += 1;
+            if turn >= 2 {
+                break;
+            }
+        }
+    });
+
+    let dir = tempfile::tempdir().unwrap();
+    let work = dir.path().join("work");
+    std::fs::create_dir_all(&work).unwrap();
+    let home = HerHome::new(dir.path().join("home"));
+    home.ensure().unwrap();
+    let catalog = Catalog::from_toml(&format!(
+        r#"
+        [providers.google-mock]
+        api = "openai-chat"
+        base_url = "http://{addr}/v1beta/openai"
+        api_key = "test-key"
+        compat = {{ thinking_format = "openai" }}
+
+        [[providers.google-mock.models]]
+        id = "gemini-4-neon"
+        "#
+    ))
+    .unwrap();
+    let registry = Arc::new(ModelRegistry::new(catalog, RegistryOptions::default()));
+    let barrier = Arc::new(tokio::sync::Barrier::new(2));
+    let mut tools = builtin_registry(BashTool::default());
+    for name in ["parallel_a", "parallel_b"] {
+        tools
+            .register(Arc::new(BarrierReadTool {
+                spec: ToolSpec {
+                    name: name.into(),
+                    description: "Concurrent read-only probe.".into(),
+                    parameters: json!({"type": "object", "properties": {"label": {"type": "string"}}}),
+                },
+                barrier: barrier.clone(),
+            }))
+            .unwrap();
+    }
+    let deps = KernelDeps {
+        llm: registry,
+        tools: Arc::new(tools),
+        env: Arc::new(LocalEnvironment::new(work.clone())),
+        store: Arc::new(JsonlStore::new(home.sessions_dir())),
+        hooks: vec![],
+        mcp_servers: Vec::new(),
+        browser_pool: None,
+        docs: None,
+        decks: None,
+        words: None,
+        routines: None,
+        connectors: None,
+        mesh: None,
+    };
+    let mut kernel = Kernel::start(
+        StartOptions {
+            model: "google-mock/gemini-4-neon".into(),
+            thinking: ThinkingLevel::Off,
+            permission_mode: PermissionMode::BypassPermissions,
+            cwd: work,
+            home,
+            config: Arc::new(Config::default()),
+            project_root: None,
+            trusted: false,
+            interactive_approvals: false,
+            bot: None,
+        },
+        deps,
+    )
+    .await
+    .unwrap();
+
+    let result = kernel.run(prompt("run both tools in parallel")).await.unwrap();
+    assert_eq!(
+        result.end,
+        TaskEnd::Completed {
+            last_message: Some("both done".into())
+        }
+    );
+    server.await.unwrap();
+
+    let sent = requests.lock().unwrap();
+    assert_eq!(sent.len(), 2);
+    let messages = sent[1]["messages"].as_array().unwrap();
+    let assistant = messages.iter().find(|m| m["role"] == "assistant").unwrap();
+    let replayed_calls = assistant["tool_calls"].as_array().unwrap();
+    assert_eq!(replayed_calls.len(), 2);
+    assert_eq!(replayed_calls[0]["id"], "call_a");
+    assert_eq!(replayed_calls[0]["function"]["name"], "parallel_a");
+    assert_eq!(
+        replayed_calls[0]["extra_content"],
+        json!({"google": {"thought_signature": "sig_alpha"}})
+    );
+    assert_eq!(replayed_calls[1]["id"], "call_b");
+    assert_eq!(replayed_calls[1]["function"]["name"], "parallel_b");
+    assert!(replayed_calls[1].get("extra_content").is_none());
+
+    let tool_msgs: Vec<&Value> = messages.iter().filter(|m| m["role"] == "tool").collect();
+    assert_eq!(tool_msgs.len(), 2);
+    assert_eq!(tool_msgs[0]["tool_call_id"], "call_a");
+    assert_eq!(tool_msgs[0]["content"], "ok:alpha");
+    assert_eq!(tool_msgs[1]["tool_call_id"], "call_b");
+    assert_eq!(tool_msgs[1]["content"], "ok:beta");
+}

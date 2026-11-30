@@ -208,6 +208,14 @@ impl MessageAccumulator {
         };
     }
 
+    /// Replaces a tool call's id when the provider omits `id` on the opening delta and supplies it
+    /// on a subsequent delta for the same call.
+    pub fn set_tool_call_id(&mut self, index: usize, id: &str) {
+        if let Block::ToolCall { id: slot, .. } = self.slot(index) {
+            *slot = id.to_string();
+        }
+    }
+
     pub fn has_content(&self) -> bool {
         self.blocks.iter().any(|b| match b {
             Block::Pending => false,

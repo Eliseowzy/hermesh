@@ -25,6 +25,7 @@ use std::sync::Arc;
 use super::Catalog;
 use crate::deferred::DeferredCell;
 use crate::deferred::Group;
+use crate::mesh::ResidentMeshCell;
 use super::Entry;
 use super::INSTRUCTIONS_LIMIT;
 use super::McpManager;
@@ -61,11 +62,17 @@ impl Shown {
 }
 
 /// The two tools for one session, sharing its `shown` record and its deferred built-in tools.
-pub(crate) fn kernel_tools(manager: Option<&Arc<McpManager>>, deferred: &DeferredCell, shown: &Arc<Mutex<Shown>>) -> Vec<Arc<dyn Tool>> {
+pub(crate) fn kernel_tools(
+    manager: Option<&Arc<McpManager>>,
+    deferred: &DeferredCell,
+    resident_mesh: &ResidentMeshCell,
+    shown: &Arc<Mutex<Shown>>,
+) -> Vec<Arc<dyn Tool>> {
     vec![
         Arc::new(ToolSearch {
             manager: manager.cloned(),
             deferred: deferred.clone(),
+            resident_mesh: resident_mesh.clone(),
             shown: shown.clone(),
             spec: ToolSpec {
                 name: SEARCH_TOOL.into(),
@@ -87,6 +94,7 @@ pub(crate) fn kernel_tools(manager: Option<&Arc<McpManager>>, deferred: &Deferre
         Arc::new(CallTool {
             manager: manager.cloned(),
             deferred: deferred.clone(),
+            resident_mesh: resident_mesh.clone(),
             spec: ToolSpec {
                 name: CALL_TOOL.into(),
                 description: "Run a tool found with tool_search.".into(),
@@ -107,6 +115,7 @@ pub(crate) fn kernel_tools(manager: Option<&Arc<McpManager>>, deferred: &Deferre
 struct ToolSearch {
     manager: Option<Arc<McpManager>>,
     deferred: DeferredCell,
+    resident_mesh: ResidentMeshCell,
     shown: Arc<Mutex<Shown>>,
     spec: ToolSpec,
 }
@@ -273,7 +282,17 @@ impl Tool for ToolSearch {
         }
         // The built-in groups first: one asked for by name, or those the query is about.
         let deferred = self.deferred.lock().clone();
+        let resident = self.resident_mesh.lock().clone();
+        let resident_note = |group: &Group| {
+            let names: Vec<&str> = group.tools.iter().map(|t| t.spec().name.as_str()).collect();
+            format!(
+                "The '{}' tools are already in your tool list and do not need tool_search or call_tool. Call them directly: {}.\n",
+                group.name,
+                names.join(", ")
+            )
+        };
         let mut out = String::new();
+        let mut resident_matched = false;
         match server {
             Some(name) => {
                 if let Some(group) = deferred.group(name) {
@@ -281,10 +300,17 @@ impl Tool for ToolSearch {
                     out.push_str("Run a tool with call_tool(name, arguments).\n");
                     return Ok(ToolOutput::text(out));
                 }
+                if let Some(group) = resident.as_deref().filter(|g| g.name == name) {
+                    return Ok(ToolOutput::text(resident_note(group)));
+                }
             }
             None => {
                 for group in deferred.groups.iter().filter(|g| group_matches(g, &query)) {
                     self.describe_group(&mut out, group);
+                }
+                if let Some(group) = resident.as_deref().filter(|g| group_matches(g, &query)) {
+                    out.push_str(&resident_note(group));
+                    resident_matched = true;
                 }
             }
         }
@@ -295,7 +321,9 @@ impl Tool for ToolSearch {
                     self.deferred_servers().join(", ")
                 )));
             }
-            out.push_str("Run a tool with call_tool(name, arguments).\n");
+            if !resident_matched || deferred.groups.iter().any(|g| group_matches(g, &query)) {
+                out.push_str("Run a tool with call_tool(name, arguments).\n");
+            }
             return Ok(ToolOutput::text(out));
         };
         manager.wait_for_deferred(&ctx.cancel).await;
@@ -316,7 +344,9 @@ impl Tool for ToolSearch {
             .collect();
         let unavailable = manager.unavailable();
         if hits.is_empty() && !out.is_empty() {
-            out.push_str("Run a tool with call_tool(name, arguments).\n");
+            if !resident_matched || deferred.groups.iter().any(|g| group_matches(g, &query)) {
+                out.push_str("Run a tool with call_tool(name, arguments).\n");
+            }
             return Ok(ToolOutput::text(out));
         }
         if hits.is_empty() {
@@ -354,6 +384,7 @@ impl Tool for ToolSearch {
 struct CallTool {
     manager: Option<Arc<McpManager>>,
     deferred: DeferredCell,
+    resident_mesh: ResidentMeshCell,
     spec: ToolSpec,
 }
 
@@ -368,6 +399,14 @@ impl CallTool {
     fn target(&self, args: &Value) -> Option<Target> {
         let name = args.get("name").and_then(Value::as_str)?;
         if let Some((_, tool)) = self.deferred.lock().find(name) {
+            return Some(Target::Builtin(tool.clone()));
+        }
+        if let Some(tool) = self
+            .resident_mesh
+            .lock()
+            .as_ref()
+            .and_then(|group| group.tools.iter().find(|t| t.spec().name == name))
+        {
             return Some(Target::Builtin(tool.clone()));
         }
         let catalog = self.manager.as_ref()?.catalog();

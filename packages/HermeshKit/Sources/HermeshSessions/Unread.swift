@@ -30,6 +30,16 @@ public extension Session {
         if children.contains(where: { $0.isActive || $0.status == .waitingInput }) { return false }
         return true
     }
+
+    /// The turns it has finished: `turnCount` counts a turn from its start, so one
+    /// still running is not yet seen and lights up unread when it ends.
+    var finishedTurns: UInt32 {
+        let turns = progress.turnCount
+        switch status {
+        case .running, .preparing, .queued: return turns > 0 ? turns - 1 : 0
+        default: return turns
+        }
+    }
 }
 
 /// Advances the local read watermark for the current snapshot of sessions,
@@ -48,7 +58,7 @@ public func reconcileSessionReadState(
         var seen: [String: UInt32] = [:]
         seen.reserveCapacity(sessions.count)
         for s in sessions {
-            seen[s.sessionID] = s.progress.turnCount
+            seen[s.sessionID] = s.finishedTurns
             if s.status == .idle {
                 let u = s.updatedDate.timeIntervalSince1970 * 1000
                 if u > baselineMs { baselineMs = u }
@@ -78,7 +88,7 @@ public func reconcileSessionReadState(
     let viewed = foreground ? viewedSessionID : nil
     for s in sessions {
         let id = s.sessionID
-        let turns = s.progress.turnCount
+        let turns = s.finishedTurns
         let known = nextSeen[id]
 
         if viewed == id {

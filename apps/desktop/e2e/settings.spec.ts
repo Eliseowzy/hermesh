@@ -85,7 +85,7 @@ test("settings opens on 通用; 授权 lists the grants, one opens its scope, an
   await settings.keyboard.press("Escape"); // closes the popover, not the settings window
   await expect(settings.getByRole("dialog", { name: "关于授权" })).toHaveCount(0);
   const grants = page_(settings, "授权");
-  const bot = grants.getByRole("list", { name: "授权" }).getByRole("button", { name: /bot/ });
+  const bot = grants.getByRole("list", { name: "CLI 连接" }).getByRole("button", { name: /bot/ });
   // A row says its project scope and when it was last used, which tells grants apart.
   await expect(bot).toContainText("全部项目");
   await expect(bot).toContainText(/(刚刚|分钟前|小时前)用过/);
@@ -134,11 +134,129 @@ test("settings opens on 通用; 授权 lists the grants, one opens its scope, an
   await app.close();
 });
 
+test("授权 splits agents by how they connect: the CLI is always there and zero trust, MCP is off until the owner turns it on, and each agent says which it takes", async () => {
+  // docs/connect-methods.md. This relay serves MCP; a new owner has MCP connections off.
+  const { app, page } = await launch();
+  await api(page, "SetMCPAllowed", { allowed: false }); // as a new owner, also when run again against the same daemon
+  const status = await api<{ connectAddress: string; mcpUrl: string; relayUrl: string; mcpAllowed?: boolean }>(page, "GetStatus");
+  expect(status.mcpAllowed ?? false).toBe(false);
+  const server = new URL(status.relayUrl).host;
+  const settings = await openSettings(app, page, "grants");
+  const grants = page_(settings, "授权");
+
+  // The agents that hold their own key, under what that means; then MCP, with its switch off.
+  const cli = grants.getByTestId("cli-section");
+  await expect(cli).toContainText("端到端加密 · 零信任架构");
+  await expect(cli.getByRole("list", { name: "CLI 连接" }).getByRole("button", { name: /bot/ })).toBeVisible();
+  const mcp = grants.getByTestId("mcp-section");
+  await expect(mcp).toContainText(`密钥由 ${server} 保管`);
+  const allow = mcp.getByRole("switch", { name: "允许 MCP 连接" });
+  await expect(allow).toHaveAttribute("aria-checked", "false");
+  await expect(mcp).toContainText("默认关闭");
+  await snap(settings, "settings-grants-mcp-off");
+
+  // Connect Agent…: the CLI first, with its message whole in itself.
+  await grants.getByRole("button", { name: "连接 agent…" }).click();
+  const sheet = settings.getByRole("dialog", { name: "连接你的 Agent" });
+  const tabs = sheet.getByRole("tablist", { name: "连接方式" });
+  await expect(tabs.getByRole("tab", { name: /^CLI/ })).toHaveAttribute("aria-selected", "true");
+  await expect(tabs.getByRole("tab", { name: /^CLI/ })).toContainText("推荐");
+  await expect(sheet).toContainText("端到端加密 · 零信任架构");
+  const text = sheet.getByTestId("connect-text");
+  await expect(text).toContainText(`hermesh auth login ${status.connectAddress} --name "Grok Bot"`);
+  await expect(text).toContainText("核对码");
+  await expect(text).toContainText("不要改用别的方式");
+  await expect(text).not.toContainText("/connect"); // nothing in it is read from a server
+  await snap(settings, "sheet-connect-cli");
+  // A chat app runs no commands: dimmed, marked, and nothing to send it this way.
+  const chatgpt = sheet.getByRole("radio", { name: "ChatGPT" });
+  await expect(chatgpt).toContainText("仅 MCP");
+  await chatgpt.click();
+  await expect(sheet.getByTestId("method-blocked")).toContainText("ChatGPT 用不了 CLI");
+  await expect(text).toHaveCount(0);
+  await snap(settings, "sheet-connect-cli-chat-app");
+  // By the CLI, Claude is Claude Code; Hermes Agent takes the CLI.
+  await sheet.getByRole("radio", { name: "Claude Code" }).click();
+  await expect(text).toContainText('--name "Claude Code"');
+  await expect(sheet).toContainText("claude.ai 网页和手机上的对话不能运行命令");
+  await sheet.getByRole("radio", { name: "Hermes Agent" }).click();
+  await expect(text).toContainText('--name "Hermes Agent"');
+  await expect(sheet.getByRole("radio", { name: "OpenClaw" })).toHaveCount(0);
+
+  // MCP: locked, with no address and nothing to send, until it is turned on.
+  await tabs.getByRole("tab", { name: /^MCP/ }).click();
+  await expect(sheet.getByTestId("mcp-off")).toContainText("MCP 连接未开启");
+  await expect(sheet.getByTestId("mcp-off")).toContainText(`密钥由 ${server} 保管`);
+  await expect(text).toHaveCount(0);
+  await expect(sheet).not.toContainText(status.mcpUrl);
+  await snap(settings, "sheet-connect-mcp-off");
+  await sheet.getByRole("button", { name: "开启 MCP 连接…" }).click();
+
+  // Turning it on: what it costs, a box to tick, then the signer.
+  const on = settings.getByRole("dialog", { name: "开启 MCP 连接？" });
+  await expect(on).toContainText(`如果 ${server} 被攻破`);
+  await expect(on).toContainText("读写文件、运行命令");
+  await expect(on).toContainText("CLI 连接和你自己的设备不受影响");
+  const turnOn = on.getByRole("button", { name: "开启", exact: true });
+  await expect(turnOn).toBeDisabled();
+  await snap(settings, "sheet-mcp-on");
+  // Cancel goes back to where it was asked from, still off.
+  await on.getByRole("button", { name: "取消" }).click();
+  await expect(sheet.getByTestId("mcp-off")).toBeVisible();
+  await sheet.getByRole("button", { name: "开启 MCP 连接…" }).click();
+  await on.getByRole("checkbox").check();
+  await turnOn.click(); // the signer asks the owner, and says yes
+  await expect(settings.getByRole("status")).toContainText("已开启 MCP 连接", { timeout: 30_000 });
+  expect((await api<{ mcpAllowed?: boolean; mcpInherited?: boolean }>(page, "GetStatus"))).toMatchObject({ mcpAllowed: true });
+
+  // Back on MCP, now with what to send, and who holds the key.
+  await expect(tabs.getByRole("tab", { name: /^MCP/ })).toHaveAttribute("aria-selected", "true");
+  await expect(sheet).toContainText(`经由 ${server} 连接，由它保管密钥`);
+  await expect(text).toContainText(`添加 MCP 服务器 ${status.mcpUrl}`);
+  await expect(sheet).toContainText("Grok Bot 也支持 CLI");
+  // An app that takes a connector gets the address; its chat can't take the CLI, so no word of it.
+  await sheet.getByRole("radio", { name: "ChatGPT" }).click();
+  await expect(sheet).toContainText("在 ChatGPT 里添加这个连接器");
+  await expect(text).toHaveText(status.mcpUrl);
+  await expect(sheet).not.toContainText("也支持 CLI");
+  await snap(settings, "sheet-connect-mcp-connector");
+  await sheet.getByRole("tab", { name: "发送指令" }).click();
+  await expect(text).toContainText("用 MCP 连接 Hermesh");
+  // An agent that runs commands is sent to the CLI.
+  const hermes = sheet.getByRole("radio", { name: "Hermes Agent" });
+  await expect(hermes).toContainText("用 CLI");
+  await hermes.click();
+  await expect(sheet.getByTestId("method-blocked")).toContainText("Hermes Agent 请用 CLI");
+  await sheet.getByTestId("method-blocked").getByRole("button", { name: "改用 CLI" }).click();
+  await expect(text).toContainText('--name "Hermes Agent"');
+  await settings.keyboard.press("Escape");
+  await expect(settings.getByRole("dialog")).toHaveCount(0);
+
+  // The switch is on; turning it off asks first and says what it ends.
+  await expect(allow).toHaveAttribute("aria-checked", "true");
+  await expect(mcp).toContainText(`${server} 可以在你批准的范围内代表这些连接操作`);
+  await snap(settings, "settings-grants-mcp-on");
+  await allow.click();
+  const off = settings.getByRole("dialog", { name: "关闭 MCP 连接？" });
+  await expect(off).toContainText("任何应用都不能再通过 MCP 访问你的电脑");
+  await expect(off).toContainText("CLI 连接不受影响");
+  await off.getByRole("button", { name: "取消" }).click();
+  await expect(allow).toHaveAttribute("aria-checked", "true");
+  await allow.click();
+  await off.getByRole("button", { name: "关闭", exact: true }).click();
+  await expect(settings.getByRole("status")).toContainText("已关闭 MCP 连接", { timeout: 30_000 });
+  await expect(allow).toHaveAttribute("aria-checked", "false");
+  expect((await api<{ mcpAllowed?: boolean }>(page, "GetStatus")).mcpAllowed ?? false).toBe(false);
+  // The agent connected by the CLI is as it was.
+  await expect(cli.getByRole("list", { name: "CLI 连接" }).getByRole("button", { name: /bot/ })).toBeVisible();
+  await app.close();
+});
+
 test("an agent's name and icon change together: an app's logo, or a picture of the owner's, kept in its grant and shown in the list", async () => {
   const { app, page } = await launch();
   const settings = await openSettings(app, page, "grants");
   const grants = page_(settings, "授权");
-  const list = grants.getByRole("list", { name: "授权" });
+  const list = grants.getByRole("list", { name: "CLI 连接" });
   await list.getByRole("button", { name: /bot/ }).click();
   const grant = async () => (await api<{ clients?: { label: string; icon?: string; image?: string }[] }>(settings, "ListClients")).clients?.find((c) => /bot/i.test(c.label));
 
@@ -226,7 +344,7 @@ test("only an agent that asked to be woken has a wake group: its link opens the 
     const openBot = async () => {
       await nav(settings, "通用").click();
       await nav(settings, "授权").click();
-      await grants.getByRole("list", { name: "授权" }).getByRole("button", { name: /bot/ }).click();
+      await grants.getByRole("list", { name: "CLI 连接" }).getByRole("button", { name: /bot/ }).click();
       await expect(grants.getByText("能用什么")).toBeVisible();
     };
     await openBot();
@@ -338,7 +456,7 @@ test("an app just updated finds the previous hermeshd, which keeps no doorbells;
     const settings = await openSettings(app, page);
     await nav(settings, "授权").click();
     const grants = page_(settings, "授权");
-    await grants.getByRole("list", { name: "授权" }).getByRole("button", { name: /bot/ }).click();
+    await grants.getByRole("list", { name: "CLI 连接" }).getByRole("button", { name: /bot/ }).click();
     await expect(grants.getByRole("button", { name: "修改范围…" })).toBeVisible();
     await expect(grants.getByRole("list", { name: "新消息提醒" })).toHaveCount(0);
 

@@ -11,18 +11,55 @@ struct GrantsView: View {
     @Environment(\.barsOnTheSide) private var sideBars
     @Environment(\.menuCoversPage) private var menuCoversPage
 
+    @State private var confirmOff = false
+    /// The line about connections from before the switch, once read (on this device).
+    @AppStorage("mcpInheritedSeen") private var inheritedSeen = false
+
     var body: some View {
         let active = model.clients.filter { !$0.revoked }
+        // An MCP connection's key is held by a server; every other agent holds its own (docs/connect-methods.md).
+        let own = active.filter { $0.custodian.isEmpty }
+        let held = active.filter { !$0.custodian.isEmpty }
+        let server = mcpServerName(model.status)
+        let on = model.status.mcpAllowed
         List {
             Section {
-                ForEach(active, id: \.grantID) { c in
-                    NavigationLink(value: Route.grant(c.grantID)) { GrantRow(client: c) }
-                        .accessibilityIdentifier("grant-\(c.label)")
-                }
-                if active.isEmpty {
+                ForEach(own, id: \.grantID) { c in row(c) }
+                if own.isEmpty {
                     if model.hasWorld { Text("No grants yet.").foregroundStyle(.secondary) } else { PageLoader(text: "Reading your grants…") }
                 }
+            } header: {
+                Text("CLI Connections")
             } footer: {
+                Text("End-to-end encrypted · zero trust. Only the agent holds its key: the server can’t act as it, even if it is compromised. Always available.")
+            }
+            Section {
+                if model.status.mcpInherited && !inheritedSeen {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("These connections were approved before this setting, so MCP stays on. Turn it off here if you no longer need it.").font(.subheadline)
+                        Button("OK") { inheritedSeen = true }.font(.subheadline).buttonStyle(.borderless)
+                    }
+                    .listRowBackground(Color.orange.opacity(0.14))
+                    .accessibilityIdentifier("mcp-inherited")
+                }
+                Toggle(isOn: Binding(get: { on }, set: { want in
+                    if want { model.sheet = .mcpOn() } else { confirmOff = true }
+                })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Allow MCP Connections")
+                        Text(on ? "\(server) can act as these connections within what you approve."
+                            : "Chat apps such as ChatGPT and Claude connect only this way. Off by default.")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityIdentifier("mcp-allowed")
+                ForEach(held, id: \.grantID) { c in row(c) }
+            } header: {
+                Text("MCP Connections")
+            } footer: {
+                Text("Keys held by \(server). If it is compromised, an attacker can act as these connections. Turning this off disconnects them at once: nothing reaches your computers by MCP.")
+            }
+            Section {} footer: {
                 Text("A grant decides which of your projects, machines and coding agents an agent can use, and for how long.")
             }
         }
@@ -31,10 +68,24 @@ struct GrantsView: View {
         .toolbar {
             if !(isRoot && sideBars && !model.menuBeside) && !menuCoversPage {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Connect an Agent", systemImage: "plus") { model.sheet = .connectAgent }
+                    Button("Connect an Agent", systemImage: "plus") { model.sheet = .connectAgent() }
                 }
             }
         }
+        .confirmationDialog("Turn Off MCP Connections?", isPresented: $confirmOff, titleVisibility: .visible) {
+            Button(held.isEmpty ? "Turn Off" : "Turn Off and Disconnect", role: .destructive) { Task { _ = await model.setMCPAllowed(false) } }
+        } message: {
+            if held.isEmpty {
+                Text("Nothing will reach your computers by MCP any more, and no new MCP request will appear. CLI connections are not affected.")
+            } else {
+                Text("Nothing will reach your computers by MCP any more. \(listText(held.map { AgentLogo.name($0.label) })) will be disconnected at once, and running sessions will stop. CLI connections are not affected. If you turn this on again, each MCP connection must be approved again.")
+            }
+        }
+    }
+
+    private func row(_ c: Client) -> some View {
+        NavigationLink(value: Route.grant(c.grantID)) { GrantRow(client: c) }
+            .accessibilityIdentifier("grant-\(c.label)")
     }
 }
 

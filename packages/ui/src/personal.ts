@@ -5,23 +5,43 @@
 // domains are where the app's hosted MCP connector returns to: a connection to
 // mcp.hermesh.io is named "Name (host)": the name is the app's own claim, the host
 // where it signs in (Grok Bot signs in the way Cursor does).
-export type PersonalAgentKind = { id: string; name: string; color: string; logo?: string; domains?: string[] };
+//
+// How each connects (docs/connect-methods.md §1.6):
+//   only: the one way it can. A chat app runs no commands, so "mcp"; an
+//     agent that runs them keeps its own key, so "cli". Unset: both.
+//   cliName: what it is called when it connects with the CLI, where that is
+//     another app of its maker's (Claude Code has Claude's icon).
+//   connector: its settings add an MCP server by its address.
+export type ConnectMethod = "cli" | "mcp";
+export type PersonalAgentKind = { id: string; name: string; color: string; logo?: string; domains?: string[]; only?: ConnectMethod; cliName?: string; connector?: boolean };
 
 export const personalAgents: PersonalAgentKind[] = [
   { id: "grok", name: "Grok Bot", color: "#1c1c1f", logo: "grokbot", domains: ["cursor.com", "anysphere.cursor-mcp"] },
   { id: "muse", name: "Muse", color: "#0a5cd6", logo: "muse", domains: ["meta.ai"] },
-  { id: "chatgpt", name: "ChatGPT", color: "#10a37f", logo: "codex", domains: ["chatgpt.com"] },
-  { id: "claude", name: "Claude", color: "#d97757", logo: "claude", domains: ["claude.ai"] },
-  { id: "openclaw", name: "OpenClaw", color: "#e0413b", logo: "openclaw" },
+  { id: "chatgpt", name: "ChatGPT", color: "#10a37f", logo: "codex", domains: ["chatgpt.com"], only: "mcp", connector: true },
+  { id: "claude", name: "Claude", color: "#d97757", logo: "claude", domains: ["claude.ai"], cliName: "Claude Code", connector: true },
+  { id: "hermes", name: "Hermes Agent", color: "#2b2d33", only: "cli" },
   { id: "other", name: "其他 Agent", color: "var(--accent)" },
 ];
 
-// Apps that connect over MCP without being offered in the picker, drawn and
-// named the same way: Grok Bot signs in as Cursor.
+// Apps drawn and named the same way without being offered in the picker:
+// those that connect over MCP as another app (Grok Bot signs in as Cursor),
+// and OpenClaw, which the picker offered before Hermes Agent.
 const hostedApps: PersonalAgentKind[] = [
   { id: "cursor", name: "Cursor", color: "#1c1c1f", logo: "cursor", domains: ["cursor.com"] },
   { id: "xiaodou", name: "小豆", color: "#3d8bff", logo: "xiaodou" },
+  { id: "openclaw", name: "OpenClaw", color: "#e0413b", logo: "openclaw" },
 ];
+
+/** Whether the kind can't connect by method (it connects only the other way). */
+export function methodBlocked(k: PersonalAgentKind, method: ConnectMethod): boolean {
+  return !!k.only && k.only !== method;
+}
+
+/** What the kind is called when it connects by method. */
+export function kindNameBy(k: PersonalAgentKind, method: ConnectMethod): string {
+  return (method === "cli" && k.cliName) || k.name;
+}
 
 /**
  * A personal agent kind by the name its grant was given (not 其他). A hosted

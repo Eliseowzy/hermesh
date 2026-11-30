@@ -52,3 +52,77 @@ func TestCustodialPairingsComeOnlyFromTheGateway(t *testing.T) {
 		}
 	}
 }
+
+// While the owner's root cert turns MCP connections off, the gateway's
+// request for one is refused: nothing reaches the owner's devices
+// (docs/connect-methods.md §2). A cert that makes no choice, from before
+// there was one, leaves it to the devices.
+func TestCustodialPairingsRefusedWhileTheOwnerHasThemOff(t *testing.T) {
+	s, err := New(Config{DataDir: t.TempDir(), Logger: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	srv := httptest.NewServer(s.Handler())
+	defer srv.Close()
+	root, _ := identity.GenerateKey()
+	spki := identity.MarshalPublicKey(root.Public())
+	owner := identity.OwnerID(spki)
+	chain := &identityv1.RootChain{}
+	extend := func(policy identityv1.CustodialPolicy) {
+		t.Helper()
+		signed, err := identity.Sign(&identityv1.RootCert{OwnerId: owner, Version: uint64(len(chain.Certs) + 1), IssuedAt: timestamppb.Now(),
+			RootKeys: []*identityv1.RootKey{{PublicKey: spki, Label: "mac"}}, CustodialPolicy: policy}, root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		chain.Certs = append(chain.Certs, signed)
+		if len(chain.Certs) == 1 { // the owner's first device claims the relay
+			code, _ := s.ClaimCode()
+			device, _ := identity.GenerateKey()
+			cert, err := identity.Sign(&identityv1.OwnerDeviceCert{OwnerId: owner, DevicePublicKey: identity.MarshalPublicKey(device.Public()), Label: "mac", IssuedAt: timestamppb.Now()}, root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := relayv1connect.NewRelayPublicServiceClient(srv.Client(), srv.URL).Claim(context.Background(),
+				&relayv1.ClaimRequest{ClaimCode: code, RootChain: chain, DeviceCert: cert}); err != nil {
+				t.Fatal(err)
+			}
+			return
+		}
+		tn, err := s.loadTenant(owner)
+		if err != nil || tn == nil {
+			t.Fatalf("tenant: %v", err)
+		}
+		if err := s.acceptRootChain(tn, chain); err != nil {
+			t.Fatal(err)
+		}
+	}
+	submit := func() error {
+		t.Helper()
+		key, _ := identity.GenerateKey()
+		signed, err := identity.Sign(&identityv1.PairingRequest{Kind: identityv1.PairingKind_PAIRING_KIND_CLIENT, SubjectPublicKey: identity.MarshalPublicKey(key.Public()),
+			Label: "Claude (claude.ai)", OwnerId: owner, CreatedAt: timestamppb.Now(), Custodian: "https://relay.example"}, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _, err = s.SubmitCustodialPairing(signed)
+		return err
+	}
+
+	extend(identityv1.CustodialPolicy_CUSTODIAL_POLICY_UNSPECIFIED)
+	if err := submit(); err != nil || s.CustodialDenied(owner) {
+		t.Fatalf("no choice made: %v, denied %v", err, s.CustodialDenied(owner))
+	}
+	extend(identityv1.CustodialPolicy_CUSTODIAL_POLICY_DENIED)
+	if err := submit(); connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), ErrCustodialDenied) || !s.CustodialDenied(owner) {
+		t.Fatalf("turned off: %v, denied %v", err, s.CustodialDenied(owner))
+	}
+	extend(identityv1.CustodialPolicy_CUSTODIAL_POLICY_ALLOWED)
+	if err := submit(); err != nil || s.CustodialDenied(owner) {
+		t.Fatalf("turned on: %v, denied %v", err, s.CustodialDenied(owner))
+	}
+	if s.CustodialDenied("o_unknown") {
+		t.Fatal("an unknown owner has made no choice")
+	}
+}

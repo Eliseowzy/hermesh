@@ -196,18 +196,15 @@ irm https://github.com/hermeshai/hermesh/releases/latest/download/install.ps1 | 
 <details>
 <summary>接入云端助手（ChatGPT、Claude.ai、Grok Bot）或命令行 Agent</summary>
 
-想让云端助手或命令行 Agent 也能给团队派活，把下面这句话发给它：
+想让云端助手或命令行 Agent 也能给团队派活，在 Hermesh 里选“连接 agent…”。连接方式有两种，由你来选：
 
-```text
-Connect to Hermesh: follow https://hermesh.io/connect
-```
-
-- **云端助手**（Grok Bot、Muse、ChatGPT、Claude.ai）会添加 MCP 服务器 `https://mcp.hermesh.io/mcp` 并引导你完成登录。
-- **命令行 Agent**（Claude Code、Codex、Cursor 或你自建的 Agent）会安装 `hermesh` 命令行工具并发起登录：
+- **CLI（推荐，始终可用）**：能运行命令的 Agent（Claude Code、Codex、Cursor、Hermes Agent、Grok Bot、Muse，或你自建的 Agent）。App 给你一段话发给它，里面就是全部步骤：安装 `hermesh` 命令行工具、用你的连接地址登录、把核对码告诉你。
   ```bash
   curl -fsSL https://github.com/hermeshai/hermesh/releases/latest/download/install.sh | sh -s -- --cli
-  hermesh auth login --name "Codex on MacBook"
+  hermesh auth login <你的连接地址> --name "Codex on MacBook"
   ```
+  端到端加密，零信任架构：密钥只在 Agent 自己那里，服务器只转发密文，被攻破了也无法代它操作。
+- **MCP（默认关闭）**：ChatGPT、Claude.ai 这类对话应用不能运行命令，只能添加 MCP 服务器 `https://mcp.hermesh.io/mcp`。这种连接的密钥由服务器保管，服务器被攻破时有风险，所以要先在 设置 › 授权 里开启“允许 MCP 连接”；随时可以关闭，关闭后所有 MCP 连接立即断开。
 
 当你的可信设备收到连接请求时，勾选允许该 Agent 访问的项目并批准。然后可以对它说：*“用 Hermesh 在 app 项目里，让 Claude Code 跟我打个招呼。”*
 

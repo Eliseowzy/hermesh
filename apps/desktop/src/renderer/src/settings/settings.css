@@ -335,4 +335,14 @@ html[data-platform=linux] .m-dark{--m-side:#2a2a31;--m-filter:none;--m-side-hi:n
 .grant-foot-bar .btn .ic{width:12px;height:12px}
 .set-hero.dhero{flex-direction:column;gap:2px;margin-bottom:0}
 .grant-sec-h{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:4px}
+/* Access by the way agents connect (docs/connect-methods.md): each section's name with what holds its keys. */
+.settings .fhead.grant-head{display:flex;align-items:center;gap:8px;font-weight:600;color:var(--l1)}
+.grant-tag{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:500;color:var(--l2)}
+.grant-tag .ic{width:12px;height:12px}
+.grant-tag.ok{color:var(--green)}
+.grant-tag.warn{color:var(--orange)}
+.grant-inherited{margin-bottom:8px;font-size:12px;line-height:1.5}
+.grant-connect{margin-left:auto}
+.grant-connect .ic{width:12px;height:12px}
+.form>.set-note.grant-hint{margin-top:-8px}
 .grant-sec-h .fhead{margin:0}

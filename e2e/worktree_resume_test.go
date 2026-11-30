@@ -22,6 +22,7 @@ func TestMCPResumeMissingWorktree(t *testing.T) {
 	w.relay.stop()
 	w.relayArgs = append(w.relayArgs, "--mcp")
 	w.startRelay()
+	allowMCP(t, w.app)
 	app := newOAuthApp(t, mcpAddress(t, w.app), "Resume test")
 	app.connect(app.authorize())
 	var req *localv1.PairingDetails

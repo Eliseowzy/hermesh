@@ -359,7 +359,7 @@ test("a hosted agent shows its app's icon only when it signs in from the app's o
 
   const [settings] = await Promise.all([app.waitForEvent("window"), page.evaluate(() => window.hermesh?.openSettings("grants"))]);
   await settings.waitForLoadState();
-  const grants = settings.getByRole("list", { name: "授权" }).getByRole("button");
+  const grants = settings.getByRole("list", { name: "CLI 连接" }).getByRole("button");
   // The app by its own name, with its icon; the impostor keeps where it signed in, and a letter.
   await expect(grants.filter({ has: settings.locator(".fn", { hasText: /^Muse$/ }) }).first().locator("img")).toBeVisible();
   await expect(grants.filter({ hasText: impostor }).locator(".av")).toHaveText("M");
@@ -378,7 +378,7 @@ test("renaming an agent from settings keeps what it may use and until when; a kn
 
   const [settings] = await Promise.all([app.waitForEvent("window"), page.evaluate(() => window.hermesh?.openSettings("grants"))]);
   await settings.waitForLoadState();
-  await settings.getByRole("list", { name: "授权" }).getByRole("button", { name: new RegExp(name) }).click();
+  await settings.getByRole("list", { name: "CLI 连接" }).getByRole("button", { name: new RegExp(name) }).click();
   const panel = settings.getByRole("main", { name: "授权" });
   const sheet = settings.getByRole("dialog", { name: "名字和图标" });
   // Kept as it is: nothing to sign.
@@ -414,7 +414,7 @@ test("changing what an agent may use, and renewing it, from settings", async () 
 
   const [settings] = await Promise.all([app.waitForEvent("window"), page.evaluate(() => window.hermesh?.openSettings("grants"))]);
   await settings.waitForLoadState();
-  await settings.getByRole("list", { name: "授权" }).getByRole("button", { name: new RegExp(name) }).click();
+  await settings.getByRole("list", { name: "CLI 连接" }).getByRole("button", { name: new RegExp(name) }).click();
   const panel = settings.getByRole("main", { name: "授权" });
   await panel.getByRole("button", { name: "修改范围…" }).click();
   const sheet = settings.getByRole("dialog", { name: `修改「${name}」能用什么` });

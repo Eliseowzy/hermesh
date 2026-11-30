@@ -901,6 +901,11 @@ func (n *Machine) grantProblemLocked(g *identityv1.Grant) error {
 	if !identity.Allows(g.MachineIds, n.MachineID()) {
 		return errors.New("grant does not cover this machine")
 	}
+	// The owner turned MCP connections off (docs/connect-methods.md §2): a
+	// grant for a key a server holds is refused, whichever device signed it.
+	if g.Custodian != "" && n.trust != nil && n.trust.Root().GetCustodialPolicy() == identityv1.CustodialPolicy_CUSTODIAL_POLICY_DENIED {
+		return errors.New("the owner has MCP connections turned off")
+	}
 	return nil
 }
 

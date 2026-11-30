@@ -24,8 +24,9 @@ struct SheetHost: View {
         case .sessionInfo(let id): SessionInfoSheet(id: id)
         case .renew(let grant): RenewSheet(grantID: grant)
         case .scope(let grant): ScopeSheet(grantID: grant)
-        case .connectAgent:
-            if model.isDemo { DemoPairingSheet(kind: .client) } else { ConnectAgentSheet() }
+        case .connectAgent(let mcp):
+            if model.isDemo { DemoPairingSheet(kind: .client) } else { ConnectAgentSheet(method: mcp ? .mcp : .cli) }
+        case .mcpOn(let thenConnect): McpOnSheet(thenConnect: thenConnect)
         case .addMachine:
             if model.isDemo { DemoPairingSheet(kind: .machine) } else { AddMachineSheet() }
         case .enterCode: EnterCodeSheet()

@@ -206,7 +206,9 @@ func (g *Gateway) move(ctx context.Context, id string, ask bool) (*Connection, e
 	if ask && c.PairingCode == "" {
 		c.Asked = true
 	}
-	if c.State == StateAwaitingApproval && c.Asked && c.PairingCode == "" && g.cfg.Relay.OwnerReachable(c.OwnerID) {
+	// With MCP connections turned off the request waits: the relay would
+	// refuse it, and the next use after the owner turns them on sends it.
+	if c.State == StateAwaitingApproval && c.Asked && c.PairingCode == "" && g.cfg.Relay.OwnerReachable(c.OwnerID) && !g.cfg.Relay.CustodialDenied(c.OwnerID) {
 		if err := g.requestApproval(c); err != nil {
 			g.log.Warn("mcp: send the approval request", "connection", c.ID, "err", err)
 		} else {
@@ -467,6 +469,9 @@ func (g *Gateway) status(c *Connection) Status {
 	case StateAwaitingApproval:
 		device := g.device(c.OwnerID, "en")
 		switch {
+		case c.PairingCode == "" && g.cfg.Relay.CustodialDenied(c.OwnerID):
+			s.Next = fmt.Sprintf("MCP connections are turned off for this Hermesh, so “%s” can't be approved yet. Only the owner can turn them on: in Hermesh on %s, under Settings › Access. "+
+				"Then try again; there is no need to reconnect. An agent that can run commands connects with the hermesh CLI instead, which needs no MCP.", name, device)
 		case c.PairingCode != "":
 			s.Next = fmt.Sprintf("Approve “%s” in Hermesh on %s: the request is waiting there now. Then try again.", name, device)
 		case s.OwnerOnline:

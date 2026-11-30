@@ -3,6 +3,7 @@ import { clone } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { ConnectError } from "@connectrpc/connect";
 import type { Client, Device, GetStatusResponse, Machine, PairingDetails, Project, Unreachable, Wake } from "@hermesh/proto/local";
+import type { ConnectMethod } from "@hermesh/ui";
 import { RewindMode, SessionSchema, SessionStatus, type AttachmentRef, type Session } from "@hermesh/proto/session";
 import {
   parseSessionReadState,
@@ -56,7 +57,9 @@ export type RewindTurnChoice = {
 };
 
 export type Sheet =
-  | { kind: "newGrant" }
+  | { kind: "newGrant"; method?: ConnectMethod }
+  // Turning MCP connections on (docs/connect-methods.md); then: the sheet it was asked from.
+  | { kind: "mcpOn"; then?: "newGrant" }
   | { kind: "addMachine" }
   | { kind: "addProject"; machineId?: string; agent?: string; then?: (projectId: string, worktree: boolean) => void }
   | { kind: "addDevice" }

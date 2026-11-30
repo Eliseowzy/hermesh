@@ -286,7 +286,13 @@ public enum SigningPreview {
                            String(localized: "Once approved, this iPhone becomes your first trusted device; any device that joins later must be approved by a trusted device.", bundle: .hermeshKit)),
                         ids: [String(localized: "Owner identity ID: \(c.ownerID)", bundle: .hermeshKit), String(localized: "Device name: \(names.first ?? "")", bundle: .hermeshKit)])
         }
-        let lines = [String(localized: "Your trusted devices after this: \(list(names))", bundle: .hermeshKit), String(localized: "Version \(Int(c.version))", bundle: .hermeshKit)]
+        var lines = [String(localized: "Your trusted devices after this: \(list(names))", bundle: .hermeshKit), String(localized: "Version \(Int(c.version))", bundle: .hermeshKit)]
+        // What the cert says of MCP connections (docs/connect-methods.md §2), whatever else it changes.
+        switch c.custodialPolicy {
+        case .allowed: lines.append(String(localized: "MCP connections: on", bundle: .hermeshKit))
+        case .denied: lines.append(String(localized: "MCP connections: off", bundle: .hermeshKit))
+        default: break
+        }
         guard let devices = hints.devices else {
             return Card(type: type, title: String(localized: "Update your list of trusted devices", bundle: .hermeshKit), who: String(localized: "Your trusted devices", bundle: .hermeshKit), lines: lines,
                         why: String(localized: "Once approved, the list above becomes your trusted devices.", bundle: .hermeshKit))
@@ -306,6 +312,17 @@ public enum SigningPreview {
             return Card(type: type, title: String(localized: "Remove trusted device “\(r.value)”", bundle: .hermeshKit), who: String(localized: "Device “\(r.value)”", bundle: .hermeshKit), lines: lines,
                         why: on(String(localized: "Once approved, it can no longer approve anything, and its own machine is removed with it; this Mac reissues the machine and personal agent credentials it signed.", bundle: .hermeshKit),
                            String(localized: "Once approved, it can no longer approve anything, and its own machine is removed with it; this iPhone reissues the machine and personal agent credentials it signed.", bundle: .hermeshKit)))
+        }
+        // The same devices: the cert is the owner's choice about MCP connections.
+        switch c.custodialPolicy {
+        case .allowed:
+            return Card(type: type, title: String(localized: "Turn on MCP connections", bundle: .hermeshKit), who: "", lines: lines,
+                        why: String(localized: "Apps such as ChatGPT and Claude can then ask to connect through a server that holds their key. You still approve each one.", bundle: .hermeshKit),
+                        warning: String(localized: "That server can act as those connections within what you approve. If it is compromised, so can an attacker.", bundle: .hermeshKit))
+        case .denied:
+            return Card(type: type, title: String(localized: "Turn off MCP connections", bundle: .hermeshKit), who: "", lines: lines,
+                        why: String(localized: "Nothing reaches your machines by MCP any more: every MCP connection is disconnected. Agents connected by the CLI are not affected.", bundle: .hermeshKit))
+        default: break
         }
         return Card(type: type, title: String(localized: "Update your list of trusted devices", bundle: .hermeshKit), who: String(localized: "Your trusted devices", bundle: .hermeshKit), lines: lines,
                         why: String(localized: "Once approved, the list above becomes your trusted devices.", bundle: .hermeshKit))

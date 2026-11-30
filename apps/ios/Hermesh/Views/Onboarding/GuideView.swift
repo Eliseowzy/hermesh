@@ -334,22 +334,23 @@ struct GuideView: View {
 
     // MARK: An agent, and its first task
 
-    @State private var kind = PersonalAgentKind.all[1]
+    // The agents the CLI connects: the first agent comes that way, zero
+    // trust (docs/connect-methods.md); a chat app needs MCP, turned on in Grants.
+    private static let cliKinds = PersonalAgentKind.all.filter { !$0.blocked(.cli) }
+    @State private var kind = cliKinds[0]
 
     private var connect: some View {
-        let connector = mcpConnectorAddress(model.status)
-        let byConnector = kind.mcp && !connector.isEmpty
-        let text = byConnector ? connector : connectMessage(model.status, agent: kind.name)
+        let text = connectMessage(model.status, agent: kind.name(.cli))
         return GuidePage(part: .connect, back: { if let m = model.machines.first { go(.agents(m.machineID), back: true) } }, later: putOff, title: Text("Connect your agent")) {
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
-                    ForEach(PersonalAgentKind.all) { k in
+                    ForEach(Self.cliKinds) { k in
                         Button {
                             kind = k
                         } label: {
                             HStack(spacing: 8) {
                                 if let l = k.logo { AgentLogo(id: l, size: 28) }
-                                Text(k.name)
+                                Text(k.name(.cli))
                             }
                             .padding(.leading, 8).padding(.trailing, 14).frame(height: 44)
                             .background(Color(.secondarySystemGroupedBackground), in: .capsule)
@@ -361,12 +362,14 @@ struct GuideView: View {
                 .padding(.horizontal, 16)
             }
             .scrollIndicators(.hidden)
-            GuideCaption(text: byConnector ? Text("In \(kind.name), add a connector") : Text("Send this to \(kind.name)"))
+            GuideCaption(text: Text("Send this to \(kind.name(.cli))"))
             GuideCard {
                 Text(text).font(.footnote.monospaced()).textSelection(.enabled)
                     .padding(14).frame(maxWidth: .infinity, alignment: .leading)
             }
             CopyShareButtons(text: text, shareTitle: "Send…").padding(.horizontal, 16)
+            Text("End-to-end encrypted · zero trust. A chat app such as ChatGPT connects through MCP instead, which you turn on in Grants.")
+                .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 20)
         } footer: {
             GuideWaiting(text: Text("Waiting for it to connect…"))
         }

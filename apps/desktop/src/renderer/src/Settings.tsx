@@ -12,7 +12,7 @@ import { useNow, useStore, type Store } from "./store";
 import { Account } from "./settings/Account";
 import { Environment, addEnvironmentMenu, envItemTitle, envTitle, machineIcon, useDaemon } from "./settings/Environment";
 import { General } from "./settings/General";
-import { Grants, GrantsHelp } from "./settings/Grants";
+import { Grants, GrantsConnect, GrantsHelp } from "./settings/Grants";
 import { Notifications } from "./settings/Notifications";
 import { ProjectsHelp } from "./settings/Projects";
 import { StorageRefresh } from "./settings/Storage";
@@ -154,6 +154,7 @@ export function SettingsWindow() {
           {shown === "env" && resolved.split("/")[1] === "projects" && <ProjectsHelp />}
           {shown === "env" && resolved.split("/")[1] === "storage" && <StorageRefresh machineId={envId} />}
           {shown === "grants" && !item && <GrantsHelp />}
+          {shown === "grants" && !item && <GrantsConnect />}
         </div>
         <div className="set-body">
           {shown === "general" && <General />}

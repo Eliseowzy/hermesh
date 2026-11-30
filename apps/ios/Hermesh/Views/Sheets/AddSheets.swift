@@ -38,116 +38,322 @@ struct MonoBox: View {
     }
 }
 
+/// How an agent connects (docs/connect-methods.md): with the hermesh CLI,
+/// its key its own; or over MCP, its key held by the server.
+enum ConnectMethod: Hashable { case cli, mcp }
+
 /// The personal agents people connect, the popular ones first.
 struct PersonalAgentKind: Identifiable, Hashable {
     let id: String
     let name: String
     let logo: String?
-    /// It can connect by MCP (the connector URL) as well as by the CLI.
-    let mcp: Bool
+    /// Its settings add an MCP server by its address (the connector URL).
+    var connector = false
+    /// The one way it can connect: a chat app runs no commands (.mcp); an
+    /// agent that runs them keeps its own key (.cli). nil: both.
+    var only: ConnectMethod?
+    /// What it is called when it connects with the CLI, where that is
+    /// another app of its maker's (Claude Code has Claude's icon).
+    var cliName: String?
+
+    func name(_ method: ConnectMethod) -> String { method == .cli ? cliName ?? name : name }
+    func blocked(_ method: ConnectMethod) -> Bool { only != nil && only != method }
 
     static let all = [
-        PersonalAgentKind(id: "claude", name: "Claude", logo: "claude", mcp: true),
-        PersonalAgentKind(id: "chatgpt", name: "ChatGPT", logo: "codex", mcp: true),
-        PersonalAgentKind(id: "grok", name: "Grok Bot", logo: "grokbot", mcp: false),
-        PersonalAgentKind(id: "muse", name: "Muse", logo: "muse", mcp: false),
-        PersonalAgentKind(id: "openclaw", name: "OpenClaw", logo: "openclaw", mcp: false),
+        PersonalAgentKind(id: "claude", name: "Claude", logo: "claude", connector: true, cliName: "Claude Code"),
+        PersonalAgentKind(id: "chatgpt", name: "ChatGPT", logo: "codex", connector: true, only: .mcp),
+        PersonalAgentKind(id: "grok", name: "Grok Bot", logo: "grokbot"),
+        PersonalAgentKind(id: "muse", name: "Muse", logo: "muse"),
+        PersonalAgentKind(id: "hermes", name: "Hermes Agent", logo: nil, only: .cli),
     ]
 }
 
-/// Connect a personal agent, as a card like the request it leads to: which
-/// agent, then the connector URL for agents that take one or a message to
-/// send it, to copy or send. Its request then shows up here to approve.
+/// The server that holds an MCP connection's key, as it is named to the
+/// owner: hermesh.io, or an own server's host.
+func mcpServerName(_ status: StatusResponse) -> String {
+    let raw = status.hosted ? status.consoleURL : status.relayURL
+    guard let u = URL(string: raw), let host = u.host else { return raw }
+    return u.port.map { "\(host):\($0)" } ?? host
+}
+
+/// A line under a way to connect: what holds the key, and what that means.
+private struct TrustLine: View {
+    let method: ConnectMethod
+    let server: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: method == .cli ? "checkmark.shield" : "exclamationmark.triangle")
+                .foregroundStyle(method == .cli ? .green : .orange)
+            // Two texts, not Markdown's bold: after a full stop, ** before a Chinese character doesn't close.
+            VStack(alignment: .leading, spacing: 2) {
+                Group {
+                    if method == .cli { Text("End-to-end encrypted · zero trust") } else { Text("Connects through \(server), which holds its key") }
+                }
+                .fontWeight(.semibold).foregroundStyle(.primary)
+                if method == .cli {
+                    Text("Only the agent holds its key: the server can’t act as it, even if it is compromised.")
+                } else {
+                    Text("It can act as this agent within what you approve.")
+                }
+            }
+        }
+        .font(.footnote).foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// In place of what to send: why, with one thing to do about it.
+private struct ConnectNotice: View {
+    var systemImage: String?
+    let title: Text
+    let message: Text
+    let button: LocalizedStringKey
+    let id: String
+    let action: () -> Void
+
+    var body: some View {
+        VStack(spacing: 8) {
+            if let systemImage {
+                Image(systemName: systemImage).font(.title3).foregroundStyle(.secondary)
+                    .frame(width: 40, height: 40).background(.fill.tertiary, in: .circle)
+            }
+            title.font(.headline)
+            message.font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }
+        .padding(.vertical, 20).padding(.horizontal, 16).frame(maxWidth: .infinity)
+        .background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .padding(.top, 18)
+        CardButton(title: button, action: action).padding(.top, 18).accessibilityIdentifier(id)
+    }
+}
+
+/// Connect a personal agent, as a card like the request it leads to: the
+/// way it connects (the CLI, or MCP once the owner has turned it on:
+/// docs/connect-methods.md), which agent, then what to copy or send. Its
+/// request then shows up here to approve.
 struct ConnectAgentSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @State var method = ConnectMethod.cli
     @State private var kind = PersonalAgentKind.all[0]
     @State private var byConnector = true
 
     var body: some View {
-        let connector = mcpConnectorAddress(model.status)
-        let canConnector = kind.mcp && !connector.isEmpty
-        let useConnector = canConnector && byConnector
-        let text = useConnector ? connector : connectMessage(model.status, agent: kind.name)
+        let server = mcpServerName(model.status)
+        let mcpOff = method == .mcp && !model.status.mcpAllowed
         VStack(spacing: 0) {
             Text("Connect Your Agent").font(.title2.bold())
-            HStack(spacing: 0) {
-                ForEach(PersonalAgentKind.all) { k in
-                    Button {
-                        kind = k
-                    } label: {
-                        VStack(spacing: 6) {
-                            AgentLogo(id: k.logo ?? k.name, size: 48)
-                                .padding(4)
-                                .overlay(RoundedRectangle(cornerRadius: 48 * 0.26 + 4, style: .continuous)
-                                    .strokeBorder(kind == k ? Color.accentColor : .clear, lineWidth: 2))
-                            Text(k.name).font(.caption).fontWeight(kind == k ? .semibold : .regular)
-                                .foregroundStyle(kind == k ? .primary : .secondary).lineLimit(1)
-                        }
-                        .frame(maxWidth: .infinity).contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(k.name)
-                    .accessibilityAddTraits(kind == k ? .isSelected : [])
-                    .accessibilityIdentifier("agent-\(k.id)")
+            Picker("How It Connects", selection: $method) {
+                Text("CLI · Recommended").tag(ConnectMethod.cli)
+                Text(model.status.mcpAllowed ? "MCP" : "MCP · Off").tag(ConnectMethod.mcp)
+            }
+            .pickerStyle(.segmented).labelsHidden()
+            .padding(.top, 18)
+            .accessibilityIdentifier("connect-method")
+            if mcpOff {
+                ConnectNotice(systemImage: "lock", title: Text("MCP Connections Are Off"),
+                              message: Text("An MCP connection’s key is held by \(server), not by the agent. If the server is compromised, an attacker can act as these connections. An agent that can run commands should use the CLI."),
+                              button: "Turn On MCP Connections…", id: "mcp-turn-on") { model.sheet = .mcpOn(thenConnect: true) }
+            } else {
+                TrustLine(method: method, server: server).padding(.top, 14)
+                picker.padding(.top, 18)
+                if kind.blocked(method) {
+                    blockedNotice(server)
+                } else {
+                    send
                 }
             }
-            .padding(.top, 22)
-            if canConnector {
-                Picker("Way", selection: $byConnector) {
-                    Text("Connector").tag(true)
-                    Text("Message").tag(false)
-                }
-                .pickerStyle(.segmented).labelsHidden()
-                .padding(.top, 22)
-            }
-            Text(useConnector ? "Add this connector in \(kind.name)" : "Send this to \(kind.name)")
-                .font(.subheadline).foregroundStyle(.secondary).padding(.top, 22)
-            // An own server's message is its steps, long: the box scrolls past a few lines.
-            ScrollView {
-                Text(text).font(useConnector ? .footnote.monospaced() : .callout).textSelection(.enabled)
-                    .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .scrollBounceBehavior(.basedOnSize)
-            .frame(maxHeight: 220)
-            .background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .padding(.top, 10)
-                .accessibilityIdentifier("connect-text")
-            HStack(spacing: 8) {
-                WaitingMark(size: 16)
-                Text(useConnector ? "Once connected, its request shows up here." : "Once it runs it, its request shows up here.")
-            }
-            .font(.footnote).foregroundStyle(.secondary)
-            .padding(.top, 14)
-            CardButton(title: "Copy", systemImage: "doc.on.doc") {
-                UIPasteboard.general.string = text
-                model.show(String(localized: "Copied"))
-            }
-            .padding(.top, 22)
-            ShareLink(item: text) { Text("Send…") }.padding(.top, 14)
         }
         .padding(.horizontal, 26).padding(.top, 44).padding(.bottom, 6)
         .overlay(alignment: .topTrailing) { CardCloseButton { dismiss() }.padding(16) }
         .fittedSheet()
     }
+
+    /// The agents in a row: one the chosen way can't connect is dimmed, under the way it needs.
+    private var picker: some View {
+        HStack(alignment: .top, spacing: 0) {
+            ForEach(PersonalAgentKind.all) { k in
+                let off = k.blocked(method)
+                Button {
+                    kind = k
+                } label: {
+                    VStack(spacing: 6) {
+                        AgentLogo(id: k.logo ?? k.name, size: 48)
+                            .saturation(off ? 0 : 1).opacity(off ? 0.42 : 1)
+                            .padding(4)
+                            .overlay(RoundedRectangle(cornerRadius: 48 * 0.26 + 4, style: .continuous)
+                                .strokeBorder(kind == k ? (off ? Color.secondary : Color.accentColor) : .clear, lineWidth: 2))
+                            .overlay(alignment: .bottom) {
+                                if off {
+                                    Text(k.only == .mcp ? "MCP only" : "Use CLI")
+                                        .font(.system(size: 9.5, weight: .semibold)).lineLimit(1).fixedSize()
+                                        .padding(.horizontal, 5).padding(.vertical, 1)
+                                        .background(Color(.secondarySystemGroupedBackground), in: .capsule)
+                                        .overlay(Capsule().strokeBorder(.quaternary))
+                                        .offset(y: 5)
+                                }
+                            }
+                        Text(k.name(method)).font(.caption).fontWeight(kind == k ? .semibold : .regular)
+                            .foregroundStyle(kind == k ? .primary : .secondary).lineLimit(1).minimumScaleFactor(0.8)
+                    }
+                    .frame(maxWidth: .infinity).contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(k.name(method))
+                .accessibilityValue(off ? Text(k.only == .mcp ? "MCP only" : "Use CLI") : Text(verbatim: ""))
+                .accessibilityAddTraits(kind == k ? .isSelected : [])
+                .accessibilityIdentifier("agent-\(k.id)")
+            }
+        }
+    }
+
+    /// A chat app runs no commands; an agent that does keeps its own key: nothing to send it this way.
+    @ViewBuilder private func blockedNotice(_ server: String) -> some View {
+        let name = kind.name(method)
+        if method == .cli {
+            ConnectNotice(title: Text("\(name) can’t use the CLI"),
+                          message: Text("\(name) is a chat app: it can’t run commands or keep a key of its own, so the CLI can’t connect it. It connects through MCP only."),
+                          button: "Use MCP", id: "use-mcp") { method = .mcp }
+        } else {
+            ConnectNotice(title: Text("Connect \(name) with the CLI"),
+                          message: Text("\(name) can run commands. With the CLI its key stays with it, and nothing goes through \(server)."),
+                          button: "Use the CLI", id: "use-cli") { method = .cli }
+        }
+    }
+
+    /// What to copy or send, for the way and the agent chosen.
+    @ViewBuilder private var send: some View {
+        let name = kind.name(method)
+        let connector = mcpConnectorAddress(model.status)
+        let canConnector = method == .mcp && kind.connector && !connector.isEmpty
+        let useConnector = canConnector && byConnector
+        let text = method == .cli ? connectMessage(model.status, agent: name) : useConnector ? connector : mcpMessage(model.status, agent: name)
+        if canConnector {
+            Picker("Way", selection: $byConnector) {
+                Text("Connector").tag(true)
+                Text("Message").tag(false)
+            }
+            .pickerStyle(.segmented).labelsHidden()
+            .padding(.top, 18)
+        }
+        Text(useConnector ? "Add this connector in \(name)" : "Send this to \(name)")
+            .font(.subheadline).foregroundStyle(.secondary).padding(.top, 18)
+        // The CLI's message is its steps, long: the box scrolls past a few lines.
+        ScrollView {
+            Text(text).font(useConnector ? .footnote.monospaced() : .callout).textSelection(.enabled)
+                .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(maxHeight: 160)
+        .background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .padding(.top, 10)
+        .accessibilityIdentifier("connect-text")
+        if method == .cli, kind.cliName != nil {
+            note(Text("Send it to Code in the Claude desktop app, or to Claude Code in a terminal. Chats on claude.ai and the phone can’t run commands: connect those through MCP."), "Use MCP") { method = .mcp }
+        } else if method == .mcp, kind.only == nil {
+            note(kind.cliName != nil ? Text("Code in the Claude desktop app and Claude Code in a terminal can run commands: prefer the CLI for them.")
+                : Text("\(name) takes the CLI too: end-to-end encrypted and zero trust. Prefer it where you can."), "Use the CLI") { method = .cli }
+        }
+        HStack(spacing: 8) {
+            WaitingMark(size: 16)
+            Text(method == .mcp ? "Once connected, its request shows up here." : "Once it runs it, its request shows up here.")
+        }
+        .font(.footnote).foregroundStyle(.secondary)
+        .padding(.top, 14)
+        CardButton(title: "Copy", systemImage: "doc.on.doc") {
+            UIPasteboard.general.string = text
+            model.show(String(localized: "Copied"))
+        }
+        .padding(.top, 18)
+        ShareLink(item: text) { Text("Send…") }.padding(.top, 14)
+    }
+
+    private func note(_ text: Text, _ button: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            text.foregroundStyle(.secondary)
+            Button(button, action: action)
+        }
+        .font(.footnote).frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 10)
+    }
 }
 
-/// What to send a personal agent so it connects. On the official service,
-/// the line the Mac gives too: the agent's steps are on the console's
-/// /connect page and it signs in by a link. On an own server, the steps
-/// themselves, with the connection address.
-func connectMessage(_ status: StatusResponse, agent: String) -> String {
-    if status.hosted, let url = URL(string: status.consoleURL), let scheme = url.scheme, let host = url.host {
-        let connect = "\(scheme)://\(host)\(url.port.map { ":\($0)" } ?? "")/connect"
-        return String(localized: "Connect to Hermesh: follow \(connect). Your name in Hermesh is “\(agent)”.")
+/// Turn On MCP Connections (docs/connect-methods.md §4): what it costs and
+/// what bounds it, a box to tick, then Face ID (the next root cert says so).
+/// Asked from Connect Your Agent, it goes back there, to MCP.
+struct McpOnSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let thenConnect: Bool
+    @State private var understood = false
+    @State private var busy = false
+
+    var body: some View {
+        let server = mcpServerName(model.status)
+        VStack(spacing: 0) {
+            Text("Turn On MCP Connections?").font(.title2.bold())
+            Text("Cloud apps such as ChatGPT and Claude connect only through MCP. An MCP connection’s key is held by \(server), not by the agent.")
+                .font(.subheadline).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 14)
+            Text("If \(server) is compromised, an attacker can act as your MCP connections: read and write files and run commands in the projects you approved for them, and read those tasks.")
+                .font(.subheadline)
+                .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                .background(.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .padding(.top, 12)
+                .accessibilityIdentifier("mcp-risk")
+            Text("You still approve each connection, which expires after 30 days. You can turn this off at any time: every MCP connection is then disconnected. CLI connections are end-to-end encrypted and zero trust, and are not affected.")
+                .font(.footnote).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 12)
+            Toggle(isOn: $understood) {
+                Text("I understand: once on, these connections are only as safe as \(server).").font(.subheadline)
+            }
+            .padding(.top, 16)
+            .accessibilityIdentifier("mcp-understood")
+            CardButton(title: "Turn On", systemImage: "lock") {
+                busy = true
+                Task {
+                    let ok = await model.setMCPAllowed(true)
+                    busy = false
+                    if ok { model.sheet = thenConnect ? .connectAgent(mcp: true) : nil }
+                }
+            }
+            .disabled(!understood || busy)
+            .padding(.top, 18)
+            .accessibilityIdentifier("mcp-on")
+        }
+        .padding(.horizontal, 26).padding(.top, 44).padding(.bottom, 12)
+        .overlay(alignment: .topTrailing) {
+            CardCloseButton { model.sheet = thenConnect ? .connectAgent(mcp: true) : nil }.padding(16)
+        }
+        .fittedSheet()
     }
+}
+
+/// What the owner sends an agent to connect it with the CLI. It is whole in
+/// itself (the install command, the connection address, the verification
+/// code to compare), on the official service too: nothing in it is read from
+/// a server, which is what makes this way zero trust
+/// (docs/connect-methods.md §1.2).
+func connectMessage(_ status: StatusResponse, agent: String) -> String {
     return String(localized: """
         Please connect yourself to my computer (Hermesh):
         1. Install: curl -fsSL https://github.com/hermeshai/hermesh/releases/latest/download/install.sh | sh -s -- --cli
         2. Sign in: ~/.local/bin/hermesh auth login \(status.connectAddress) --name "\(agent)"
         3. Tell me the verification code shown on screen. Once I confirm it on my iPhone, you’re ready.
         Then use hermesh project list to see the projects you can use, hermesh session start --project <project> --prompt "…" to start working, and hermesh --help for every command.
+        If you can’t run commands, or can’t keep what you install for next time, tell me instead of connecting another way.
         """)
+}
+
+/// What the owner sends an agent that adds the MCP server itself: the
+/// official service's page for agents, or an own server's address.
+func mcpMessage(_ status: StatusResponse, agent: String) -> String {
+    if status.hosted, let url = URL(string: status.consoleURL), let scheme = url.scheme, let host = url.host {
+        let page = "\(scheme)://\(host)\(url.port.map { ":\($0)" } ?? "")/connect/mcp"
+        return String(localized: "Connect to Hermesh over MCP: follow \(page). Your name in Hermesh is “\(agent)”.")
+    }
+    return String(localized: "Connect to Hermesh over MCP: add the MCP server \(status.mcpURL) and name the connector Hermesh. Your name in Hermesh is “\(agent)”.")
 }
 
 /// Add a machine: its system as three tiles, then how: the app (a Mac or a

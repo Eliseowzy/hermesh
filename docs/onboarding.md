@@ -305,10 +305,12 @@ Waiting for that machine to connect…      Enter a Pairing Code
 
 ### 5.6 Connect Your Agent
 
-- On the official service, the sheet gives the /connect line, as the Mac
-  does (`personal.ts`): "Connect to Hermesh: follow https://hermesh.io/connect".
-  MCP apps also get the connector URL. On an own server, the sheet keeps
-  today's message with the address.
+- Since 2026-11-30 ([connect-methods.md](connect-methods.md)) the sheet has
+  two ways, on the Mac and the iPhone alike. The CLI, first: the message
+  with the connection address and the verification code step, on the
+  official service too (the /connect line is no longer sent). MCP, once the
+  owner has turned it on: the connector URL for apps that take one, or a
+  message. The guide's own step sends the CLI message.
 - On the official service, Account › About stops showing the connection
   address, as on the Mac.
 - A request that comes in arrives as a notification (§7).
@@ -621,6 +623,7 @@ covers relaxing this.
 | `hermeshd approve [code]` | Goes through each waiting request (or the one with this code): who asks; the verification code when the request came pinned; for an agent, its scope (projects, coding agents, lifetime; default all, all, 30 days); then the PIN. After a machine, it shows its two digits |
 | `hermeshd device list`, `hermeshd device remove <name>` | Lists the trusted devices, and removes a lost one, re-issuing what it signed (trusted-devices.md 4.3) |
 | `hermeshd device leave` | `Leave` |
+| `hermeshd device mcp [on\|off]` | Says whether MCP connections are allowed, or turns them on or off (`SetMCPAllowed`, connect-methods.md); the signer shows what turning them on means |
 
 The first version approves and removes. Sessions, settings and editing
 grants stay on the phone, the Mac or the owner's agent.

@@ -132,5 +132,12 @@
   "Turn off Remote Desktop for %s": "关闭%s的远程桌面",
   "No device can see or operate its screen until you turn it on again.": "重新开启前，任何设备都不能查看或操作它的屏幕。",
   "Control %s with Remote Desktop": "通过远程桌面控制%s",
-  "Opens a live view of its screen on this computer and lets you operate it.": "在这台电脑上打开它的实时画面并进行操作。"
+  "Opens a live view of its screen on this computer and lets you operate it.": "在这台电脑上打开它的实时画面并进行操作。",
+  "MCP connections: on": "MCP 连接：开启",
+  "MCP connections: off": "MCP 连接：关闭",
+  "Turn on MCP connections": "开启 MCP 连接",
+  "Apps such as ChatGPT and Claude can then ask to connect through a server that holds their key. You still approve each one.": "开启后，ChatGPT、Claude 等应用可以经由一台保管它们密钥的服务器请求连接。每个连接仍要你逐个批准。",
+  "That server can act as those connections within what you approve. If it is compromised, so can an attacker.": "这台服务器可以在你批准的范围内代表这些连接操作。它被攻破时，攻击者也能做到。",
+  "Turn off MCP connections": "关闭 MCP 连接",
+  "Nothing reaches your machines by MCP any more: every MCP connection is disconnected. Agents connected by the CLI are not affected.": "关闭后，任何应用都不能再通过 MCP 访问你的电脑：所有 MCP 连接立即断开。通过 CLI 连接的 agent 不受影响。"
 }

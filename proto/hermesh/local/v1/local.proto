@@ -181,6 +181,10 @@ service LocalService {
   // changed (Touch ID).
   rpc RenameClient(RenameClientRequest) returns (RenameClientResponse);
   rpc RevokeClient(RevokeClientRequest) returns (RevokeClientResponse);
+  // Turns MCP connections on or off for the owner (docs/connect-methods.md):
+  // the next root cert says so (Touch ID). Turning them off revokes every
+  // MCP connection.
+  rpc SetMCPAllowed(SetMCPAllowedRequest) returns (SetMCPAllowedResponse);
   // Agents' doorbells (docs/agent-names.md §7): the webhook rung when
   // messages wait for an agent or a name under it.
   rpc ListWakes(ListWakesRequest) returns (ListWakesResponse);
@@ -302,11 +306,19 @@ message GetStatusResponse {
   // of one's own.
   string account_avatar_url = 20;
   // What this core does that an app must not take for granted of an older
-  // one (docs/version-skew.md §6.1): "her_reply" (docs/her-reply.md).
+  // one (docs/version-skew.md §6.1): "her_reply" (docs/her-reply.md),
+  // "mcp_switch" (SetMCPAllowed, mcp_allowed: docs/connect-methods.md).
   repeated string abilities = 21;
   // Connection health of the owner's relay link: phase, smoothed RTT,
   // consecutive retries, and most recent error.
   RelayHealth relay_health = 22;
+  // MCP connections may be approved (docs/connect-methods.md §2): the
+  // owner's choice in the root cert, or, before any choice, whether one is
+  // connected.
+  bool mcp_allowed = 23;
+  // mcp_allowed with no choice made yet: the connections from before there
+  // was one keep it on.
+  bool mcp_inherited = 24;
 }
 
 message RelayHealth {
@@ -958,6 +970,17 @@ message RevokeClientRequest {
 
 message RevokeClientResponse {
   repeated MachineAck acks = 1;
+}
+
+message SetMCPAllowedRequest {
+  bool allowed = 1;
+}
+
+message SetMCPAllowedResponse {
+  // Turning them off: how each machine took the revocations.
+  repeated MachineAck acks = 1;
+  // The MCP connections it disconnected.
+  uint32 disconnected = 2;
 }
 
 // Wake is a doorbell (relay.v1.Wake): its key is never shown again.

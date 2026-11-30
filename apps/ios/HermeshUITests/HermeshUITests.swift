@@ -40,13 +40,20 @@ final class HermeshUITests: XCTestCase {
         try XCTContext.runActivity(named: "a swipe that starts on a row opens the menu, not the row") { _ in try swipeOnRow() }
         try XCTContext.runActivity(named: "offers New from the overview's top right") { _ in try newMenu() }
         try XCTContext.runActivity(named: "adds a machine: the app on a Mac or a PC, or a command; Linux has only the command") { _ in try addMachine() }
-        try XCTContext.runActivity(named: "gives Claude this server's MCP address, with its key") { _ in try mcpConnector() }
+        try XCTContext.runActivity(named: "connects an agent by the CLI, and by MCP only once MCP connections are turned on") { _ in try mcpConnector() }
         try XCTContext.runActivity(named: "searches sessions from the menu") { _ in try search() }
         try XCTContext.runActivity(named: "a conversation not read yet waits in the middle of the screen") { _ in try centeredLoader() }
         try XCTContext.runActivity(named: "a conversation on a machine gone offline says why, and shows once it is back") { _ in try machineOffline() }
         try XCTContext.runActivity(named: "opened without the relay, shows what it kept and catches up") { _ in try offline() }
         try XCTContext.runActivity(named: "back and forth to the home screen, never shows its Mac unreachable") { _ in try backAndForth() }
         try XCTContext.runActivity(named: "a question arrives as a notification and opens its session") { _ in try notification() }
+    }
+
+    /// Connecting an agent, by itself (docs/connect-methods.md):
+    ///     HERMESH_IPHONE_E2E=1 HERMESH_IPHONE_GREP=testConnectAnAgent go test ./e2e -run TestIPhone -v
+    func testConnectAnAgent() throws {
+        try join()
+        try XCTContext.runActivity(named: "connects an agent by the CLI, and by MCP only once MCP connections are turned on; turning them off again from Grants") { _ in try mcpConnector() }
     }
 
     func testSessionNotificationPreferences() throws {
@@ -973,33 +980,81 @@ final class HermeshUITests: XCTestCase {
 
     func mcpConnector() throws {
         let address = try control("mcp")["address"] as! String
+        func shot(_ name: String) {
+            let a = XCTAttachment(screenshot: app.screenshot())
+            a.name = name
+            a.lifetime = .keepAlways
+            add(a)
+        }
         tap("new")
         let connect = app.buttons["连接 agent…"]
         XCTAssertTrue(connect.waitForExistence(timeout: 5), "the New menu")
         connect.tap()
         XCTAssertTrue(text("连接你的 Agent").waitForExistence(timeout: 10), "the Connect Your Agent card")
-        // Claude, picked first, takes a connector: this server's address, not the official one.
-        XCTAssertTrue(text(address).waitForExistence(timeout: 10), "the MCP address with its key")
+        // The CLI first, zero trust: for Claude, picked first, that is Claude Code, the steps whole in the message.
+        XCTAssertTrue(text("端到端加密 · 零信任架构").waitForExistence(timeout: 10), "what the CLI means")
+        XCTAssertTrue(text("把这段话发给 Claude Code").exists)
+        XCTAssertTrue(text("hermesh auth login").exists, "the steps, whole in the message")
+        XCTAssertFalse(text(address).exists, "no MCP address by the CLI")
+        shot("connect by the CLI")
+        // A chat app runs no commands: marked, and nothing to send it this way.
+        tap("agent-chatgpt")
+        XCTAssertTrue(text("ChatGPT 用不了 CLI").waitForExistence(timeout: 5))
+        XCTAssertFalse(text("hermesh auth login").exists, "no message for a chat app")
+        shot("connect ChatGPT by the CLI")
+        tap("use-mcp")
+        // MCP connections are off until the owner turns them on: no address before.
+        XCTAssertTrue(text("MCP 连接未开启").waitForExistence(timeout: 5))
+        XCTAssertFalse(text(address).exists, "no MCP address while MCP connections are off")
+        shot("MCP connections off")
+        tap("mcp-turn-on")
+        XCTAssertTrue(text("开启 MCP 连接？").waitForExistence(timeout: 10))
+        XCTAssertTrue(text("被攻破").exists, "what a compromised server could do")
+        XCTAssertFalse(app.buttons["mcp-on"].isEnabled, "not before the box is ticked")
+        shot("turn on MCP connections")
+        let understood = app.switches["mcp-understood"]
+        understood.switches.firstMatch.exists ? understood.switches.firstMatch.tap() : understood.tap()
+        tap("mcp-on")
+        // Back on the card, on MCP. Claude takes a connector: this server's address, not the official one.
+        XCTAssertTrue(text(address).waitForExistence(timeout: 30), "the MCP address with its key")
         XCTAssertFalse(text("https://mcp.hermesh.io/mcp").exists, "the official service's address on an own server")
         XCTAssertTrue(text("在 Claude 里添加这个连接器").exists)
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "connect Claude, connector"
-        shot.lifetime = .keepAlways
-        add(shot)
+        XCTAssertTrue(text("由它保管密钥").exists, "who holds the key")
+        shot("connect Claude, connector")
         // Or a message to send it, one way at a time.
         app.segmentedControls.buttons["发送指令"].tap()
         XCTAssertTrue(text("把这段话发给 Claude").waitForExistence(timeout: 5))
-        XCTAssertTrue(text("hermesh auth login").exists, "an own server's steps")
-        XCTAssertFalse(text(address).exists, "the connector is gone")
-        // Grok Bot takes no connector: the message only.
+        XCTAssertTrue(text("用 MCP 连接 Hermesh").exists)
+        // Grok Bot takes no connector: the message, and the word that the CLI comes first.
         tap("agent-grok")
         XCTAssertTrue(text("把这段话发给 Grok Bot").waitForExistence(timeout: 5))
         XCTAssertFalse(app.segmentedControls.buttons["连接器"].exists, "no connector to choose")
-        let grok = XCTAttachment(screenshot: app.screenshot())
-        grok.name = "connect Grok Bot"
-        grok.lifetime = .keepAlways
-        add(grok)
+        XCTAssertTrue(text("Grok Bot 也支持 CLI").exists)
+        shot("connect Grok Bot")
+        // An agent that runs commands is sent to the CLI.
+        tap("agent-hermes")
+        XCTAssertTrue(text("Hermes Agent 请用 CLI").waitForExistence(timeout: 5))
+        tap("use-cli")
+        XCTAssertTrue(text("把这段话发给 Hermes Agent").waitForExistence(timeout: 5))
         tap("close")
+
+        // Grants: the agents by how they connect, and the switch, now on. Turning it off asks first.
+        openGrants()
+        XCTAssertTrue(text("CLI 连接").waitForExistence(timeout: 20), "the agents that hold their own key")
+        XCTAssertTrue(app.buttons["grant-bot"].exists, "the CLI agent, as it was")
+        let allowed = app.switches["mcp-allowed"]
+        for _ in 0..<5 where !allowed.exists { app.swipeUp() }
+        XCTAssertTrue(allowed.waitForExistence(timeout: 10), "the switch")
+        XCTAssertEqual(allowed.value as? String, "1", "on, as just turned on")
+        shot("grants, MCP connections on")
+        allowed.switches.firstMatch.exists ? allowed.switches.firstMatch.tap() : allowed.tap()
+        XCTAssertTrue(text("关闭 MCP 连接？").waitForExistence(timeout: 10))
+        XCTAssertTrue(text("任何应用都不能再通过 MCP 访问你的电脑").exists, "what turning it off means")
+        app.buttons["关闭"].firstMatch.tap()
+        XCTAssertTrue(toast(containing: "已关闭 MCP 连接"))
+        try waitFor("MCP connections are off again") { (allowed.value as? String) == "0" ? true : nil }
+        XCTAssertTrue(app.buttons["grant-bot"].exists, "the CLI agent is not affected")
+        shot("grants, MCP connections off")
     }
 
     func usage() throws {

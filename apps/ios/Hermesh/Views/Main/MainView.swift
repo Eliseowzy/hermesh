@@ -979,7 +979,7 @@ struct NewMenuItems: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        Button("Connect an Agent…", systemImage: "link") { model.sheet = .connectAgent }
+        Button("Connect an Agent…", systemImage: "link") { model.sheet = .connectAgent() }
         Button("Add Environment…", systemImage: "desktopcomputer") { model.sheet = .addMachine }
         Button("Scan a Code…", systemImage: "qrcode.viewfinder") { model.sheet = .scan }
         Button("Enter a Pairing Code…", systemImage: "number") { model.sheet = .enterCode }

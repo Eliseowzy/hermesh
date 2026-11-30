@@ -214,6 +214,9 @@ const (
 	// LocalServiceRevokeClientProcedure is the fully-qualified name of the LocalService's RevokeClient
 	// RPC.
 	LocalServiceRevokeClientProcedure = "/hermesh.local.v1.LocalService/RevokeClient"
+	// LocalServiceSetMCPAllowedProcedure is the fully-qualified name of the LocalService's
+	// SetMCPAllowed RPC.
+	LocalServiceSetMCPAllowedProcedure = "/hermesh.local.v1.LocalService/SetMCPAllowed"
 	// LocalServiceListWakesProcedure is the fully-qualified name of the LocalService's ListWakes RPC.
 	LocalServiceListWakesProcedure = "/hermesh.local.v1.LocalService/ListWakes"
 	// LocalServiceSetWakeProcedure is the fully-qualified name of the LocalService's SetWake RPC.
@@ -397,6 +400,10 @@ type LocalServiceClient interface {
 	// changed (Touch ID).
 	RenameClient(context.Context, *v1.RenameClientRequest) (*v1.RenameClientResponse, error)
 	RevokeClient(context.Context, *v1.RevokeClientRequest) (*v1.RevokeClientResponse, error)
+	// Turns MCP connections on or off for the owner (docs/connect-methods.md):
+	// the next root cert says so (Touch ID). Turning them off revokes every
+	// MCP connection.
+	SetMCPAllowed(context.Context, *v1.SetMCPAllowedRequest) (*v1.SetMCPAllowedResponse, error)
 	// Agents' doorbells (docs/agent-names.md §7): the webhook rung when
 	// messages wait for an agent or a name under it.
 	ListWakes(context.Context, *v1.ListWakesRequest) (*v1.ListWakesResponse, error)
@@ -819,6 +826,12 @@ func NewLocalServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(localServiceMethods.ByName("RevokeClient")),
 			connect.WithClientOptions(opts...),
 		),
+		setMCPAllowed: connect.NewClient[v1.SetMCPAllowedRequest, v1.SetMCPAllowedResponse](
+			httpClient,
+			baseURL+LocalServiceSetMCPAllowedProcedure,
+			connect.WithSchema(localServiceMethods.ByName("SetMCPAllowed")),
+			connect.WithClientOptions(opts...),
+		),
 		listWakes: connect.NewClient[v1.ListWakesRequest, v1.ListWakesResponse](
 			httpClient,
 			baseURL+LocalServiceListWakesProcedure,
@@ -943,6 +956,7 @@ type localServiceClient struct {
 	updateClient             *connect.Client[v1.UpdateClientRequest, v1.UpdateClientResponse]
 	renameClient             *connect.Client[v1.RenameClientRequest, v1.RenameClientResponse]
 	revokeClient             *connect.Client[v1.RevokeClientRequest, v1.RevokeClientResponse]
+	setMCPAllowed            *connect.Client[v1.SetMCPAllowedRequest, v1.SetMCPAllowedResponse]
 	listWakes                *connect.Client[v1.ListWakesRequest, v1.ListWakesResponse]
 	setWake                  *connect.Client[v1.SetWakeRequest, v1.SetWakeResponse]
 	checkWake                *connect.Client[v1.CheckWakeRequest, v1.CheckWakeResponse]
@@ -1527,6 +1541,15 @@ func (c *localServiceClient) RevokeClient(ctx context.Context, req *v1.RevokeCli
 	return nil, err
 }
 
+// SetMCPAllowed calls hermesh.local.v1.LocalService.SetMCPAllowed.
+func (c *localServiceClient) SetMCPAllowed(ctx context.Context, req *v1.SetMCPAllowedRequest) (*v1.SetMCPAllowedResponse, error) {
+	response, err := c.setMCPAllowed.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // ListWakes calls hermesh.local.v1.LocalService.ListWakes.
 func (c *localServiceClient) ListWakes(ctx context.Context, req *v1.ListWakesRequest) (*v1.ListWakesResponse, error) {
 	response, err := c.listWakes.CallUnary(ctx, connect.NewRequest(req))
@@ -1763,6 +1786,10 @@ type LocalServiceHandler interface {
 	// changed (Touch ID).
 	RenameClient(context.Context, *v1.RenameClientRequest) (*v1.RenameClientResponse, error)
 	RevokeClient(context.Context, *v1.RevokeClientRequest) (*v1.RevokeClientResponse, error)
+	// Turns MCP connections on or off for the owner (docs/connect-methods.md):
+	// the next root cert says so (Touch ID). Turning them off revokes every
+	// MCP connection.
+	SetMCPAllowed(context.Context, *v1.SetMCPAllowedRequest) (*v1.SetMCPAllowedResponse, error)
 	// Agents' doorbells (docs/agent-names.md §7): the webhook rung when
 	// messages wait for an agent or a name under it.
 	ListWakes(context.Context, *v1.ListWakesRequest) (*v1.ListWakesResponse, error)
@@ -2181,6 +2208,12 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(localServiceMethods.ByName("RevokeClient")),
 		connect.WithHandlerOptions(opts...),
 	)
+	localServiceSetMCPAllowedHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceSetMCPAllowedProcedure,
+		svc.SetMCPAllowed,
+		connect.WithSchema(localServiceMethods.ByName("SetMCPAllowed")),
+		connect.WithHandlerOptions(opts...),
+	)
 	localServiceListWakesHandler := connect.NewUnaryHandlerSimple(
 		LocalServiceListWakesProcedure,
 		svc.ListWakes,
@@ -2367,6 +2400,8 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 			localServiceRenameClientHandler.ServeHTTP(w, r)
 		case LocalServiceRevokeClientProcedure:
 			localServiceRevokeClientHandler.ServeHTTP(w, r)
+		case LocalServiceSetMCPAllowedProcedure:
+			localServiceSetMCPAllowedHandler.ServeHTTP(w, r)
 		case LocalServiceListWakesProcedure:
 			localServiceListWakesHandler.ServeHTTP(w, r)
 		case LocalServiceSetWakeProcedure:
@@ -2652,6 +2687,10 @@ func (UnimplementedLocalServiceHandler) RenameClient(context.Context, *v1.Rename
 
 func (UnimplementedLocalServiceHandler) RevokeClient(context.Context, *v1.RevokeClientRequest) (*v1.RevokeClientResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.local.v1.LocalService.RevokeClient is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) SetMCPAllowed(context.Context, *v1.SetMCPAllowedRequest) (*v1.SetMCPAllowedResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.local.v1.LocalService.SetMCPAllowed is not implemented"))
 }
 
 func (UnimplementedLocalServiceHandler) ListWakes(context.Context, *v1.ListWakesRequest) (*v1.ListWakesResponse, error) {

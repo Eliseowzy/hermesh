@@ -547,7 +547,13 @@ func (o *Owner) latestChain(ctx context.Context) (relayv1connect.OwnerControlSer
 // publishes the longer chain; it returns the signed msgs.
 func (o *Owner) extendChain(ctx context.Context, ctl relayv1connect.OwnerControlServiceClient, keys []*identityv1.RootKey, msgs ...proto.Message) ([]*identityv1.Signed, error) {
 	cur := o.trust.Root()
-	next := &identityv1.RootCert{OwnerId: o.ownerID, RootKeys: keys, Version: cur.Version + 1, IssuedAt: timestamppb.Now()}
+	return o.signChain(ctx, ctl, &identityv1.RootCert{OwnerId: o.ownerID, RootKeys: keys, Version: cur.Version + 1, IssuedAt: timestamppb.Now(),
+		CustodialPolicy: cur.CustodialPolicy}, msgs...)
+}
+
+// signChain signs next, the root cert after the one held, with msgs in the
+// same Touch ID, and publishes the longer chain; it returns the signed msgs.
+func (o *Owner) signChain(ctx context.Context, ctl relayv1connect.OwnerControlServiceClient, next *identityv1.RootCert, msgs ...proto.Message) ([]*identityv1.Signed, error) {
 	signed, err := o.signRoot(ctx, append([]proto.Message{next}, msgs...)...)
 	if err != nil {
 		return nil, err

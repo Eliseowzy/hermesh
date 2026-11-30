@@ -675,6 +675,15 @@ func (l *localService) RevokeClient(ctx context.Context, req *localv1.RevokeClie
 	return &localv1.RevokeClientResponse{Acks: acks}, nil
 }
 
+func (l *localService) SetMCPAllowed(ctx context.Context, req *localv1.SetMCPAllowedRequest) (*localv1.SetMCPAllowedResponse, error) {
+	acks, n, err := l.o().SetMCPAllowed(ctx, req.Allowed)
+	l.o().wrote(ctx, err, true)
+	if err != nil {
+		return nil, err
+	}
+	return &localv1.SetMCPAllowedResponse{Acks: acks, Disconnected: n}, nil
+}
+
 func (l *localService) ListSessions(ctx context.Context, req *localv1.ListSessionsRequest) (*localv1.ListSessionsResponse, error) {
 	if m, ok, err := l.o().onlyMachine(); ok {
 		if err != nil {

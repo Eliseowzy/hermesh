@@ -196,18 +196,15 @@ Scan the QR code with your phone (or select **Enter Pairing Code…** in the des
 <details>
 <summary>Connect a cloud assistant (ChatGPT, Claude.ai, Grok Bot) or CLI agent</summary>
 
-To let a cloud assistant or a command-line agent hand work to the team as well, send it this prompt:
+To let a cloud assistant or a command-line agent hand work to the team as well, choose Connect Agent… in Hermesh. There are two ways to connect, and you pick:
 
-```text
-Connect to Hermesh: follow https://hermesh.io/connect
-```
-
-- **Cloud assistants** (Grok Bot, Muse, ChatGPT, Claude.ai) will add the MCP server `https://mcp.hermesh.io/mcp` and prompt you to sign in.
-- **CLI agents** (Claude Code, Codex, Cursor, or custom agents) will install the `hermesh` CLI and authenticate:
+- **CLI (recommended, always available)**: agents that can run commands (Claude Code, Codex, Cursor, Hermes Agent, Grok Bot, Muse, or your own). The app gives you a message to send it with every step in it: install the `hermesh` CLI, sign in with your connection address, and tell you the verification code.
   ```bash
   curl -fsSL https://github.com/hermeshai/hermesh/releases/latest/download/install.sh | sh -s -- --cli
-  hermesh auth login --name "Codex on MacBook"
+  hermesh auth login <your connection address> --name "Codex on MacBook"
   ```
+  End-to-end encrypted and zero trust: only the agent holds its key, the server relays sealed bytes, and can't act as the agent even if it is compromised.
+- **MCP (off by default)**: chat apps such as ChatGPT and Claude.ai can't run commands, so they add the MCP server `https://mcp.hermesh.io/mcp`. The server holds the key of such a connection, which is a risk if the server is compromised, so first turn on Allow MCP Connections in Settings › Access. Turn it off at any time: every MCP connection is disconnected at once.
 
 When the pairing request appears on your trusted device, select which projects the agent is allowed to access and approve it. Then test it out: *"Use Hermesh to have Claude Code say hello to me in the app project."*
 

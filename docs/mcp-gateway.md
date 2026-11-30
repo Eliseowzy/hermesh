@@ -44,6 +44,12 @@ is bounded:
 | The server cannot undo a revocation | The owner device pushes revocations end to end to its machines (owner.go `revoke`); a hostile server can only delay them by dropping traffic, until the Grant expires |
 | A connection ends on its own | Grants expire (30 days by default, 90 at most) |
 
+Since 2026-11-30 the exception is also the owner's to switch
+([connect-methods.md](connect-methods.md)): MCP connections are off for a
+new owner, turned on in Settings › Access with the root key, and turning
+them off revokes every one. While they are off the gateway's pages and
+`hermesh_status` say so, and no request reaches the owner's devices.
+
 The other P2 shape, a local stdio `hermesh mcp` that holds the client key on
 the agent's side, stays planned and does not conflict: it suits agents that
 run on the user's computer and needs no server trust at all.

@@ -246,6 +246,7 @@ func TestMCPRoundTrips(t *testing.T) {
 	}
 
 	// An app connects, and the owner approves it on the Mac.
+	allowMCP(t, mac)
 	app := newOAuthApp(t, mcpAddress(t, mac), "Far app")
 	if page := app.connect(app.authorize()); !strings.Contains(page, "Approve on your Mac") {
 		t.Fatalf("connecting with the Mac online:\n%s", page)

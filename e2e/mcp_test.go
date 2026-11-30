@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"connectrpc.com/connect"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -146,9 +147,35 @@ func TestMCPGateway(t *testing.T) {
 		t.Fatalf("the address on the Mac %q, the server's %q", got, address)
 	}
 
-	// The approval request reaches the Mac by itself, naming its custodian.
+	// --- MCP connections are off for a new owner ---------------------------
+	// (docs/connect-methods.md) No request reaches the Mac, and the app and
+	// the page say why and where the owner turns them on.
+	if st, err := mac.client.GetStatus(ctx, &localv1.GetStatusRequest{}); err != nil || st.McpAllowed || st.McpInherited || !slices.Contains(st.Abilities, "mcp_switch") {
+		t.Fatalf("a new owner's status: %+v %v", st, err)
+	}
+	eventually(t, 30*time.Second, "the app told that MCP connections are off", func() bool {
+		doc = callTool(t, session, "project_list", nil)
+		return doc.OK && len(projectsOf(doc).Projects) == 0 && strings.Contains(doc.Note, "MCP connections are turned off") && strings.Contains(doc.Note, "Settings › Access")
+	})
+	if st := statusOf(t, session); st.State != "awaiting_approval" || !strings.Contains(st.Next, "MCP connections are turned off") {
+		t.Fatalf("status with MCP connections off: %+v", st)
+	}
+	if l, err := mac.client.ListPairingRequests(ctx, &localv1.ListPairingRequestsRequest{}); err != nil || len(l.Pairings) != 0 {
+		t.Fatalf("requests on the Mac with MCP connections off: %v %v", l, err)
+	}
+	if page := newOAuthApp(t, address, "Off app").authorize(); !strings.Contains(page, "MCP connections are turned off") {
+		t.Fatalf("the consent page with MCP connections off:\n%s", page)
+	}
+	// The owner turns them on: the next root cert says so.
+	allowMCP(t, mac)
+	if st, err := mac.client.GetStatus(ctx, &localv1.GetStatusRequest{}); err != nil || !st.McpAllowed || st.McpInherited {
+		t.Fatalf("status after turning MCP connections on: %+v %v", st, err)
+	}
+
+	// The app's next use sends the approval request, naming its custodian.
 	var req *localv1.PairingDetails
 	eventually(t, 30*time.Second, "the approval request on the Mac", func() bool {
+		callTool(t, session, "project_list", nil)
 		l, err := mac.client.ListPairingRequests(ctx, &localv1.ListPairingRequestsRequest{})
 		if err != nil || len(l.Pairings) != 1 {
 			return false
@@ -459,6 +486,43 @@ func TestMCPGateway(t *testing.T) {
 	if status, _ := app.tokenRequest(url.Values{"grant_type": {"refresh_token"}, "refresh_token": {fresh.Refresh}, "client_id": {app.clientID}}); status != 400 {
 		t.Fatalf("refresh after the owner revoked the connection: %d", status)
 	}
+
+	// --- The owner turns MCP connections off -------------------------------
+	// The one connection left is disconnected, and nothing new gets in.
+	if doc = callTool(t, s3, "project_list", nil); !doc.OK {
+		t.Fatalf("the third app before MCP connections are turned off: %s", doc.raw)
+	}
+	off, err := mac.client.SetMCPAllowed(ctx, &localv1.SetMCPAllowedRequest{Allowed: false})
+	if err != nil || off.Disconnected != 1 {
+		t.Fatalf("turning MCP connections off: %+v %v", off, err)
+	}
+	if st, err := mac.client.GetStatus(ctx, &localv1.GetStatusRequest{}); err != nil || st.McpAllowed {
+		t.Fatalf("status after turning MCP connections off: %+v %v", st, err)
+	}
+	if doc = callTool(t, s3, "project_list", nil); doc.OK || doc.Error.Kind != "revoked" {
+		t.Fatalf("a call after MCP connections were turned off: %s", doc.raw)
+	}
+	l, err := mac.client.ListClients(ctx, &localv1.ListClientsRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range l.Clients {
+		if c.Custodian != "" && !c.Revoked {
+			t.Fatalf("an MCP connection left after they were turned off: %+v", c)
+		}
+	}
+	app4 := newOAuthApp(t, address, "Fourth app")
+	page4 := app4.connect(app4.authorize())
+	if !strings.Contains(page4, "MCP connections are turned off") {
+		t.Fatalf("connecting with MCP connections off:\n%s", page4)
+	}
+	s4 := app4.mcpSession(app4.finish(page4).Access)
+	if doc = callTool(t, s4, "project_list", nil); !doc.OK || !strings.Contains(doc.Note, "MCP connections are turned off") {
+		t.Fatalf("a tool with MCP connections off: %s", doc.raw)
+	}
+	if l, err := mac.client.ListPairingRequests(ctx, &localv1.ListPairingRequestsRequest{}); err != nil || len(l.Pairings) != 0 {
+		t.Fatalf("requests on the Mac with MCP connections off: %v %v", l, err)
+	}
 }
 
 // cliToolNames are the CLI commands the gateway serves as tools.
@@ -494,6 +558,7 @@ func TestMCPStrangers(t *testing.T) {
 	if _, err := mac.client.Setup(ctx, &localv1.SetupRequest{RelayUrl: base, ClaimCode: claim, RootPublicKey: rootPub(root), RootLabel: "test-mac", RootPlatform: "macos"}); err != nil {
 		t.Fatalf("setup: %v", err)
 	}
+	allowMCP(t, mac)
 
 	// Without the key.
 	res, err := http.Post(base+"/mcp", "application/json", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
@@ -598,6 +663,20 @@ func TestMCPChatGPTClient(t *testing.T) {
 		t.Fatal("no tools")
 	}
 	app.refresh(tokens.Refresh)
+}
+
+// allowMCP turns MCP connections on for app's owner, as the owner does in
+// Settings: a new owner has them off (docs/connect-methods.md).
+func allowMCP(t *testing.T, app *testApp) {
+	t.Helper()
+	// Its link to a relay that was just restarted comes back by itself.
+	eventually(t, 30*time.Second, "MCP connections turned on", func() bool {
+		_, err := app.client.SetMCPAllowed(context.Background(), &localv1.SetMCPAllowedRequest{Allowed: true})
+		if err != nil && connect.CodeOf(err) != connect.CodeUnavailable {
+			t.Fatalf("turning MCP connections on: %v", err)
+		}
+		return err == nil
+	})
 }
 
 func mcpAddress(t *testing.T, app *testApp) string {

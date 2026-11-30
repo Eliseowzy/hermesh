@@ -69,6 +69,7 @@ func TestMCPReachesAnIPhone(t *testing.T) {
 			NoticePublicKey: notice.PublicKey().Bytes(), Kinds: []string{"pairing"}})
 		return err == nil
 	})
+	allowMCP(t, app)
 	address := mcpAddress(t, app)
 	phone.stop() // in the background, as a phone is
 

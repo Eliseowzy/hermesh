@@ -33,8 +33,9 @@
   },
   "personal": {
     "other": "Other Agent",
-    "connectMessage": "Please connect yourself to my computer (Hermesh):\n1. Install: curl -fsSL https://github.com/hermeshai/hermesh/releases/latest/download/install.sh | sh -s -- --cli\n2. Sign in: ~/.local/bin/hermesh auth login {{address}} --name \"{{name}}\"\n3. Tell me the verification code shown on screen. Once I confirm it on my Mac, you’re ready.\nThen use hermesh project list to see the projects you can use, hermesh session start --project {{project}} --prompt \"…\" to start working, and hermesh --help for every command.",
-    "connectLink": "Connect to Hermesh: follow {{url}}. Your name in Hermesh is “{{name}}”.",
+    "connectMessage": "Please connect yourself to my computer (Hermesh):\n1. Install: curl -fsSL https://github.com/hermeshai/hermesh/releases/latest/download/install.sh | sh -s -- --cli\n2. Sign in: ~/.local/bin/hermesh auth login {{address}} --name \"{{name}}\"\n3. Tell me the verification code shown on screen. Once I confirm it on my Mac, you’re ready.\nThen use hermesh project list to see the projects you can use, hermesh session start --project {{project}} --prompt \"…\" to start working, and hermesh --help for every command.\nIf you can’t run commands, or can’t keep what you install for next time, tell me instead of connecting another way.",
+    "connectMcpLink": "Connect to Hermesh over MCP: follow {{url}}. Your name in Hermesh is “{{name}}”.",
+    "connectMcpAddress": "Connect to Hermesh over MCP: add the MCP server {{url}} and name the connector Hermesh. Your name in Hermesh is “{{name}}”.",
     "projectArg": "project"
   },
   "connection": {

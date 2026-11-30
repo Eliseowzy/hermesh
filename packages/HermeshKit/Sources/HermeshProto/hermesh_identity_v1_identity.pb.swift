@@ -61,6 +61,50 @@ public nonisolated enum Hermesh_Identity_V1_SignatureAlgorithm: SwiftProtobuf.En
 
 }
 
+/// CustodialPolicy is the owner's choice about MCP connections.
+public nonisolated enum Hermesh_Identity_V1_CustodialPolicy: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+
+  /// No choice was made (a root cert from before there was one): custodial
+  /// clients are let in while one is connected, as before.
+  case unspecified // = 0
+  case allowed // = 1
+
+  /// No custodial client is granted access, and a machine refuses one.
+  case denied // = 2
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .allowed
+    case 2: self = .denied
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .allowed: return 1
+    case .denied: return 2
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Hermesh_Identity_V1_CustodialPolicy] = [
+    .unspecified,
+    .allowed,
+    .denied,
+  ]
+
+}
+
 public nonisolated enum Hermesh_Identity_V1_PairingKind: SwiftProtobuf.Enum, Swift.CaseIterable {
   public typealias RawValue = Int
   case unspecified // = 0
@@ -358,6 +402,11 @@ public nonisolated struct Hermesh_Identity_V1_RootCert: Sendable {
   public var hasIssuedAt: Bool {self._issuedAt != nil}
   /// Clears the value of `issuedAt`. Subsequent reads from it will return its default value.
   public mutating func clearIssuedAt() {self._issuedAt = nil}
+
+  /// Whether clients whose key a server holds (MCP connections, a grant with
+  /// a custodian) may be granted access (docs/connect-methods.md §2). Every
+  /// later cert carries it over unless it is the one that changes it.
+  public var custodialPolicy: Hermesh_Identity_V1_CustodialPolicy = .unspecified
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -1449,6 +1498,10 @@ nonisolated extension Hermesh_Identity_V1_SignatureAlgorithm: SwiftProtobuf._Pro
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0SIGNATURE_ALGORITHM_UNSPECIFIED\0\u{1}SIGNATURE_ALGORITHM_ECDSA_P256_SHA256\0")
 }
 
+nonisolated extension Hermesh_Identity_V1_CustodialPolicy: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0CUSTODIAL_POLICY_UNSPECIFIED\0\u{1}CUSTODIAL_POLICY_ALLOWED\0\u{1}CUSTODIAL_POLICY_DENIED\0")
+}
+
 nonisolated extension Hermesh_Identity_V1_PairingKind: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0PAIRING_KIND_UNSPECIFIED\0\u{1}PAIRING_KIND_MACHINE\0\u{1}PAIRING_KIND_CLIENT\0\u{1}PAIRING_KIND_DEVICE\0")
 }
@@ -1561,7 +1614,7 @@ nonisolated extension Hermesh_Identity_V1_RootKey: SwiftProtobuf.Message, SwiftP
 
 nonisolated extension Hermesh_Identity_V1_RootCert: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".RootCert"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}owner_id\0\u{4}\u{2}root_keys\0\u{1}version\0\u{3}issued_at\0\u{b}recovery_public_key\0\u{c}\u{2}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}owner_id\0\u{4}\u{2}root_keys\0\u{1}version\0\u{3}issued_at\0\u{3}custodial_policy\0\u{b}recovery_public_key\0\u{c}\u{2}\u{1}")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1573,6 +1626,7 @@ nonisolated extension Hermesh_Identity_V1_RootCert: SwiftProtobuf.Message, Swift
       case 3: try { try decoder.decodeRepeatedMessageField(value: &self.rootKeys) }()
       case 4: try { try decoder.decodeSingularUInt64Field(value: &self.version) }()
       case 5: try { try decoder.decodeSingularMessageField(value: &self._issuedAt) }()
+      case 6: try { try decoder.decodeSingularEnumField(value: &self.custodialPolicy) }()
       default: break
       }
     }
@@ -1595,6 +1649,9 @@ nonisolated extension Hermesh_Identity_V1_RootCert: SwiftProtobuf.Message, Swift
     try { if let v = self._issuedAt {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
     } }()
+    if self.custodialPolicy != .unspecified {
+      try visitor.visitSingularEnumField(value: self.custodialPolicy, fieldNumber: 6)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -1603,6 +1660,7 @@ nonisolated extension Hermesh_Identity_V1_RootCert: SwiftProtobuf.Message, Swift
     if lhs.rootKeys != rhs.rootKeys {return false}
     if lhs.version != rhs.version {return false}
     if lhs._issuedAt != rhs._issuedAt {return false}
+    if lhs.custodialPolicy != rhs.custodialPolicy {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

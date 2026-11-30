@@ -95,6 +95,21 @@ func (t *Trust) AcceptRootChain(c *identityv1.RootChain) (bool, error) {
 	return true, nil
 }
 
+// CustodialAllowed reports whether clients whose key a server holds (MCP
+// connections: a grant with a custodian) may be granted access under root
+// (docs/connect-methods.md §2): the owner's choice, or, when the cert makes
+// none (one from before there was a choice), whether such a client is
+// connected now (live).
+func CustodialAllowed(root *identityv1.RootCert, live bool) bool {
+	switch root.GetCustodialPolicy() {
+	case identityv1.CustodialPolicy_CUSTODIAL_POLICY_ALLOWED:
+		return true
+	case identityv1.CustodialPolicy_CUSTODIAL_POLICY_DENIED:
+		return false
+	}
+	return live
+}
+
 // ChainOwner is the owner a root chain names, unverified ("" if none).
 func ChainOwner(c *identityv1.RootChain) string {
 	rc := &identityv1.RootCert{}

@@ -7,6 +7,7 @@ import { NeedSignInSheet } from "./sheets/NeedSignIn";
 import { SignInFlow } from "./firstrun/SignInFlow";
 import { EraseSheet } from "./sheets/Erase";
 import { HerOffSheet } from "./sheets/HerOff";
+import { McpOnSheet } from "./sheets/McpOn";
 import { NewGrantSheet } from "./sheets/NewGrant";
 import { EnterCodeSheet, PairingSheet } from "./sheets/Pairing";
 import { ScopeSheet } from "./sheets/Scope";
@@ -20,7 +21,7 @@ import "./sheets/sheets.css";
 // pairing approval, scope, an agent's wake, confirm, erase everything, turning Her off. One at a time, in st.sheet (the app
 // menu's commands open them through commands.ts).
 
-const widths: Record<Sheet["kind"], number> = { newGrant: 620, addMachine: 560, addProject: 540, addDevice: 520, enterCode: 420, pairing: 500, scope: 560, wake: 480, confirm: 440, rewind: 480, installProvider: 440, erase: 520, herOff: 460, needSignIn: 300, signIn: 480 };
+const widths: Record<Sheet["kind"], number> = { newGrant: 620, mcpOn: 500, addMachine: 560, addProject: 540, addDevice: 520, enterCode: 420, pairing: 500, scope: 560, wake: 480, confirm: 440, rewind: 480, installProvider: 440, erase: 520, herOff: 460, needSignIn: 300, signIn: 480 };
 
 /** Whether this computer belongs to an owner and is signed in. */
 export function signedIn(st: Store): boolean {
@@ -63,7 +64,9 @@ export function SheetHost() {
 function Body({ sheet }: { sheet: Sheet }) {
   switch (sheet.kind) {
     case "newGrant":
-      return <NewGrantSheet />;
+      return <NewGrantSheet method={sheet.method} />;
+    case "mcpOn":
+      return <McpOnSheet then={sheet.then} />;
     case "addMachine":
       return <AddMachineSheet />;
     case "addProject":

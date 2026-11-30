@@ -5090,16 +5090,6 @@
         }
       }
     },
-    "Connect to Hermesh: follow %@. Your name in Hermesh is “%@”.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "连接 Hermesh：按 %1$@ 操作。你在 Hermesh 里的名字是「%2$@」。"
-          }
-        }
-      }
-    },
     "Connect with a Token Instead": {
       "localizations": {
         "zh-Hans": {
@@ -8994,16 +8984,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "建在 %2$@ 的「%1$@」里。git 仓库能让每个会话用独立的 worktree。"
-          }
-        }
-      }
-    },
-    "In %@, add a connector": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在 %@ 中添加连接器"
           }
         }
       }
@@ -13114,16 +13094,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "已请求调整方案"
-          }
-        }
-      }
-    },
-    "Please connect yourself to my computer (Hermesh):\n1. Install: curl -fsSL https://github.com/hermeshai/hermesh/releases/latest/download/install.sh | sh -s -- --cli\n2. Sign in: ~/.local/bin/hermesh auth login %@ --name \"%@\"\n3. Tell me the verification code shown on screen. Once I confirm it on my iPhone, you’re ready.\nThen use hermesh project list to see the projects you can use, hermesh session start --project <project> --prompt \"…\" to start working, and hermesh --help for every command.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "请帮我把你接入我的电脑（Hermesh）：\n1. 安装：curl -fsSL https://github.com/hermeshai/hermesh/releases/latest/download/install.sh | sh -s -- --cli\n2. 登录：~/.local/bin/hermesh auth login %1$@ --name \"%2$@\"\n3. 把屏幕上显示的核对码（Verification code）告诉我，我在 iPhone 上确认后你就能用了。\n之后用 hermesh project list 看能用的项目，用 hermesh session start --project <项目> --prompt \"…\" 开始工作，hermesh --help 查看全部命令。"
           }
         }
       }
@@ -21840,6 +21810,469 @@
           "stringUnit": {
             "state": "translated",
             "value": "底部输入框中尚未发送的草稿将被该消息替换。"
+          }
+        }
+      }
+    },
+    "How It Connects": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接方式"
+          }
+        }
+      }
+    },
+    "CLI · Recommended": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CLI · 推荐"
+          }
+        }
+      }
+    },
+    "MCP · Off": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP · 未开启"
+          }
+        }
+      }
+    },
+    "MCP Connections Are Off": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP 连接未开启"
+          }
+        }
+      }
+    },
+    "An MCP connection’s key is held by %@, not by the agent. If the server is compromised, an attacker can act as these connections. An agent that can run commands should use the CLI.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP 连接的密钥由 %@ 保管，不在 agent 自己那里。服务器被攻破时，攻击者可以操控这些连接。能运行命令的 agent 请用 CLI。"
+          }
+        }
+      }
+    },
+    "Turn On MCP Connections…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开启 MCP 连接…"
+          }
+        }
+      }
+    },
+    "MCP only": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅 MCP"
+          }
+        }
+      }
+    },
+    "Use CLI": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 CLI"
+          }
+        }
+      }
+    },
+    "%@ can’t use the CLI": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 用不了 CLI"
+          }
+        }
+      }
+    },
+    "%@ is a chat app: it can’t run commands or keep a key of its own, so the CLI can’t connect it. It connects through MCP only.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 是对话应用，不能运行命令，也保存不了自己的密钥，CLI 连不上。它只能通过 MCP 连接。"
+          }
+        }
+      }
+    },
+    "Use MCP": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "改用 MCP"
+          }
+        }
+      }
+    },
+    "Use the CLI": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "改用 CLI"
+          }
+        }
+      }
+    },
+    "Connect %@ with the CLI": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 请用 CLI"
+          }
+        }
+      }
+    },
+    "%@ can run commands. With the CLI its key stays with it, and nothing goes through %@.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 能运行命令。用 CLI 连接，密钥留在它自己那里，不需要经过 %2$@。"
+          }
+        }
+      }
+    },
+    "Send it to Code in the Claude desktop app, or to Claude Code in a terminal. Chats on claude.ai and the phone can’t run commands: connect those through MCP.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发给 Claude 桌面版的 Code，或终端里的 Claude Code。claude.ai 网页和手机上的对话不能运行命令，用 MCP 连接。"
+          }
+        }
+      }
+    },
+    "Code in the Claude desktop app and Claude Code in a terminal can run commands: prefer the CLI for them.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude 桌面版的 Code 和终端里的 Claude Code 能运行命令，优先用 CLI。"
+          }
+        }
+      }
+    },
+    "%@ takes the CLI too: end-to-end encrypted and zero trust. Prefer it where you can.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 也支持 CLI：端到端加密、零信任架构，能用就优先用它。"
+          }
+        }
+      }
+    },
+    "Turn On MCP Connections?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开启 MCP 连接？"
+          }
+        }
+      }
+    },
+    "Cloud apps such as ChatGPT and Claude connect only through MCP. An MCP connection’s key is held by %@, not by the agent.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPT、Claude 等云端应用只能通过 MCP 接入。MCP 连接的密钥由 %@ 保管，不在 agent 自己那里。"
+          }
+        }
+      }
+    },
+    "If %@ is compromised, an attacker can act as your MCP connections: read and write files and run commands in the projects you approved for them, and read those tasks.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如果 %@ 被攻破，攻击者可以冒充你的 MCP 连接：在你批准给它们的项目里读写文件、运行命令，并读到这些任务的内容。"
+          }
+        }
+      }
+    },
+    "You still approve each connection, which expires after 30 days. You can turn this off at any time: every MCP connection is then disconnected. CLI connections are end-to-end encrypted and zero trust, and are not affected.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每个连接仍要你逐个批准，30 天到期。随时可以关闭，现有 MCP 连接立即断开。CLI 连接是端到端加密的零信任架构，不受影响。"
+          }
+        }
+      }
+    },
+    "I understand: once on, these connections are only as safe as %@.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我了解：开启后，这类连接的安全依赖 %@ 不被攻破。"
+          }
+        }
+      }
+    },
+    "Please connect yourself to my computer (Hermesh):\n1. Install: curl -fsSL https://github.com/hermeshai/hermesh/releases/latest/download/install.sh | sh -s -- --cli\n2. Sign in: ~/.local/bin/hermesh auth login %@ --name \"%@\"\n3. Tell me the verification code shown on screen. Once I confirm it on my iPhone, you’re ready.\nThen use hermesh project list to see the projects you can use, hermesh session start --project <project> --prompt \"…\" to start working, and hermesh --help for every command.\nIf you can’t run commands, or can’t keep what you install for next time, tell me instead of connecting another way.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请帮我把你接入我的电脑（Hermesh）：\n1. 安装：curl -fsSL https://github.com/hermeshai/hermesh/releases/latest/download/install.sh | sh -s -- --cli\n2. 登录：~/.local/bin/hermesh auth login %1$@ --name \"%2$@\"\n3. 把屏幕上显示的核对码（Verification code）告诉我，我在 iPhone 上确认后你就能用了。\n之后用 hermesh project list 看能用的项目，用 hermesh session start --project <项目> --prompt \"…\" 开始工作，hermesh --help 查看全部命令。\n如果你不能运行命令，或者装好的程序留不到下次，直接告诉我，不要改用别的方式。"
+          }
+        }
+      }
+    },
+    "Connect to Hermesh over MCP: follow %@. Your name in Hermesh is “%@”.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 MCP 连接 Hermesh：按 %1$@ 操作。你在 Hermesh 里的名字是「%2$@」。"
+          }
+        }
+      }
+    },
+    "Connect to Hermesh over MCP: add the MCP server %@ and name the connector Hermesh. Your name in Hermesh is “%@”.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 MCP 连接 Hermesh：添加 MCP 服务器 %1$@，把连接器命名为 Hermesh。你在 Hermesh 里的名字是「%2$@」。"
+          }
+        }
+      }
+    },
+    "MCP connections are on": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已开启 MCP 连接"
+          }
+        }
+      }
+    },
+    "MCP connections are off · %lld disconnected": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已关闭 MCP 连接，%lld 个连接已断开"
+          }
+        }
+      }
+    },
+    "MCP connections are off": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已关闭 MCP 连接"
+          }
+        }
+      }
+    },
+    "CLI Connections": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CLI 连接"
+          }
+        }
+      }
+    },
+    "End-to-end encrypted · zero trust. Only the agent holds its key: the server can’t act as it, even if it is compromised. Always available.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "端到端加密 · 零信任架构。密钥只在 agent 自己那里，服务器被攻破了也无法代它操作。始终可用。"
+          }
+        }
+      }
+    },
+    "These connections were approved before this setting, so MCP stays on. Turn it off here if you no longer need it.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这些连接是升级前批准的，所以 MCP 保持开启。不再需要的话，可以在这里关闭。"
+          }
+        }
+      }
+    },
+    "Allow MCP Connections": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允许 MCP 连接"
+          }
+        }
+      }
+    },
+    "%@ can act as these connections within what you approve.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 可以在你批准的范围内代表这些连接操作。"
+          }
+        }
+      }
+    },
+    "Chat apps such as ChatGPT and Claude connect only this way. Off by default.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPT、Claude 等对话应用只能这样接入。默认关闭。"
+          }
+        }
+      }
+    },
+    "MCP Connections": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP 连接"
+          }
+        }
+      }
+    },
+    "Keys held by %@. If it is compromised, an attacker can act as these connections. Turning this off disconnects them at once: nothing reaches your computers by MCP.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "密钥由 %@ 保管。它被攻破时，攻击者可以操控这些连接。关闭后现有连接立即断开，任何应用都不能再通过 MCP 访问你的电脑。"
+          }
+        }
+      }
+    },
+    "Turn Off MCP Connections?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭 MCP 连接？"
+          }
+        }
+      }
+    },
+    "Turn Off": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭"
+          }
+        }
+      }
+    },
+    "Turn Off and Disconnect": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭并断开"
+          }
+        }
+      }
+    },
+    "Nothing will reach your computers by MCP any more, and no new MCP request will appear. CLI connections are not affected.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭后，任何应用都不能再通过 MCP 访问你的电脑，新的 MCP 连接请求也不会再出现。CLI 连接不受影响。"
+          }
+        }
+      }
+    },
+    "Nothing will reach your computers by MCP any more. %@ will be disconnected at once, and running sessions will stop. CLI connections are not affected. If you turn this on again, each MCP connection must be approved again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭后，任何应用都不能再通过 MCP 访问你的电脑。%@ 立即断开，正在跑的任务会被打断。CLI 连接不受影响；以后重新开启，每个 MCP 连接都要再批准一次。"
+          }
+        }
+      }
+    },
+    "End-to-end encrypted · zero trust. A chat app such as ChatGPT connects through MCP instead, which you turn on in Grants.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "端到端加密 · 零信任架构。ChatGPT 这类对话应用要用 MCP 连接，可以稍后在“授权”里开启。"
+          }
+        }
+      }
+    },
+    "MCP": {
+      "shouldTranslate": false
+    },
+    "End-to-end encrypted · zero trust": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "端到端加密 · 零信任架构"
+          }
+        }
+      }
+    },
+    "Only the agent holds its key: the server can’t act as it, even if it is compromised.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "密钥只在 agent 自己那里，服务器被攻破了也无法代它操作。"
+          }
+        }
+      }
+    },
+    "Connects through %@, which holds its key": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "经由 %@ 连接，由它保管密钥"
+          }
+        }
+      }
+    },
+    "It can act as this agent within what you approve.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "它可以在你批准的范围内代表这个 agent 操作。"
           }
         }
       }

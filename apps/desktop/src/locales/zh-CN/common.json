@@ -33,8 +33,9 @@
   },
   "personal": {
     "other": "其他 Agent",
-    "connectMessage": "请帮我把你接入我的电脑（Hermesh）：\n1. 安装：curl -fsSL https://github.com/hermeshai/hermesh/releases/latest/download/install.sh | sh -s -- --cli\n2. 登录：~/.local/bin/hermesh auth login {{address}} --name \"{{name}}\"\n3. 把屏幕上显示的核对码（Verification code）告诉我，我在 Mac 上确认后你就能用了。\n之后用 hermesh project list 看能用的项目，用 hermesh session start --project {{project}} --prompt \"…\" 开始工作，hermesh --help 查看全部命令。",
-    "connectLink": "连接 Hermesh：按 {{url}} 操作。你在 Hermesh 里的名字是「{{name}}」。",
+    "connectMessage": "请帮我把你接入我的电脑（Hermesh）：\n1. 安装：curl -fsSL https://github.com/hermeshai/hermesh/releases/latest/download/install.sh | sh -s -- --cli\n2. 登录：~/.local/bin/hermesh auth login {{address}} --name \"{{name}}\"\n3. 把屏幕上显示的核对码（Verification code）告诉我，我在 Mac 上确认后你就能用了。\n之后用 hermesh project list 看能用的项目，用 hermesh session start --project {{project}} --prompt \"…\" 开始工作，hermesh --help 查看全部命令。\n如果你不能运行命令，或者装好的程序留不到下次，直接告诉我，不要改用别的方式。",
+    "connectMcpLink": "用 MCP 连接 Hermesh：按 {{url}} 操作。你在 Hermesh 里的名字是「{{name}}」。",
+    "connectMcpAddress": "用 MCP 连接 Hermesh：添加 MCP 服务器 {{url}}，把连接器命名为 Hermesh。你在 Hermesh 里的名字是「{{name}}」。",
     "projectArg": "项目"
   },
   "connection": {

@@ -87,9 +87,16 @@ export function CodeTiles({ code, label: given, hint }: { code: string; label?: 
   );
 }
 
-/** A personal agent kind's icon: its app's, or for Other Agent a plain tile. */
+/** A personal agent kind's icon: its app's, its initial where it has none yet, or for Other Agent a plain tile. */
 export function PersonalAgentIcon({ kind, size }: { kind: PersonalAgentKind; size: number }) {
   if (kind.logo) return <AgentTile agent={kind.logo} size={size} />;
+  if (kind.id !== "other") {
+    return (
+      <span className="pa-icon letter" style={{ width: size, height: size }} aria-hidden="true">
+        <i style={{ background: kind.color, fontSize: size * 0.42 }}>{kind.name.slice(0, 1)}</i>
+      </span>
+    );
+  }
   return (
     <span className="pa-icon other" style={{ width: size, height: size }} aria-hidden="true">
       <i>

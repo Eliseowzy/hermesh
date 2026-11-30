@@ -1,6 +1,25 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { agentName, kindNamed } from "./personal.ts";
+import { agentName, kindNameBy, kindNamed, methodBlocked, personalAgents } from "./personal.ts";
+
+test("each agent says which way it can connect", () => {
+  const kind = (id: string) => personalAgents.find((k) => k.id === id)!;
+  // A chat app runs no commands; an agent that does keeps its own key.
+  assert.equal(methodBlocked(kind("chatgpt"), "cli"), true);
+  assert.equal(methodBlocked(kind("chatgpt"), "mcp"), false);
+  assert.equal(methodBlocked(kind("hermes"), "mcp"), true);
+  assert.equal(methodBlocked(kind("hermes"), "cli"), false);
+  for (const id of ["grok", "muse", "claude", "other"]) {
+    assert.equal(methodBlocked(kind(id), "cli") || methodBlocked(kind(id), "mcp"), false, id);
+  }
+  // By the CLI, Claude is Claude Code; by MCP, the chat app.
+  assert.equal(kindNameBy(kind("claude"), "cli"), "Claude Code");
+  assert.equal(kindNameBy(kind("claude"), "mcp"), "Claude");
+  assert.equal(kindNameBy(kind("grok"), "cli"), "Grok Bot");
+  // The picker no longer offers OpenClaw; a grant of that name keeps its icon.
+  assert.equal(personalAgents.some((k) => k.id === "openclaw"), false);
+  assert.equal(kindNamed("OpenClaw")?.logo, "openclaw");
+});
 
 test("a grant named for an app is that app", () => {
   assert.equal(kindNamed("Muse")?.id, "muse");

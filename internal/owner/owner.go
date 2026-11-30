@@ -1122,9 +1122,10 @@ func (o *Owner) ownerStatus() *localv1.GetStatusResponse {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	st := &localv1.GetStatusResponse{Initialized: o.ownerID != "", OwnerId: o.ownerID, RelayUrl: o.relayURL, Version: machine.Version,
-		Abilities: []string{"her_reply"}}
+		Abilities: []string{"her_reply", "mcp_switch"}}
 	if o.ownerID != "" {
 		st.ConnectAddress = connaddr.Format(o.relayURL, o.ownerID)
+		st.McpAllowed, st.McpInherited = o.mcpAllowedLocked()
 	}
 	var relayRTT uint32
 	if o.client != nil && o.client != o.kept {
@@ -1235,8 +1236,10 @@ func (o *Owner) Setup(ctx context.Context, req *localv1.SetupRequest) (*localv1.
 	o.rootPub = rootPub
 	o.mu.Unlock()
 	msgs := []proto.Message{
+		// A new owner starts with MCP connections off (docs/connect-methods.md §2).
 		&identityv1.RootCert{OwnerId: ownerID, Version: 1, IssuedAt: timestamppb.Now(),
-			RootKeys: []*identityv1.RootKey{{PublicKey: req.RootPublicKey, Label: req.RootLabel, Platform: req.RootPlatform}}},
+			RootKeys:        []*identityv1.RootKey{{PublicKey: req.RootPublicKey, Label: req.RootLabel, Platform: req.RootPlatform}},
+			CustodialPolicy: identityv1.CustodialPolicy_CUSTODIAL_POLICY_DENIED},
 		deviceCert(ownerID, device, req.RootLabel)}
 	if req.LocalMachineName != "" {
 		nc, err := o.localMachineCert(ownerID, rootPub)
@@ -2452,6 +2455,10 @@ func (o *Owner) pairingsFrom(res *relayv1.ListPairingRequestsResponse) []*localv
 			o.log.Warn("pending pairing request left out", "code", p.Code, "err", err)
 			continue
 		}
+		// With MCP connections off, a request for one is not the owner's to answer.
+		if d.Custodian != "" && !o.mcpAllowed() {
+			continue
+		}
 		out = append(out, d)
 	}
 	return out
@@ -2586,6 +2593,9 @@ func (o *Owner) ApproveClientPairing(ctx context.Context, code string, spec *loc
 	}
 	if spec.Label == "" {
 		spec.Label = pr.Label
+	}
+	if pr.Custodian != "" && !o.mcpAllowed() {
+		return "", "", errMCPOff()
 	}
 	// An MCP connection works for its agent product the way the owner's app
 	// does: it sees every session in its projects (and steers its own).
@@ -3388,6 +3398,9 @@ func (o *Owner) RenameClient(ctx context.Context, grantID, label string, icon *s
 func (o *Owner) publishGrant(ctx context.Context, g *identityv1.Grant, cur uint64) (uint64, []*localv1.MachineAck, error) {
 	grantID := g.GrantId
 	g.Version = cur + 1
+	if g.Custodian != "" && !o.mcpAllowed() {
+		return 0, nil, errMCPOff()
+	}
 	signed, err := o.signRoot(ctx, g)
 	if err != nil {
 		return 0, nil, err

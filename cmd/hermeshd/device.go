@@ -258,7 +258,54 @@ a user, that runs no coding agents: they could approve as you.`,
 			return nil
 		},
 	}
-	device.AddCommand(join, setup, list, remove, leave, eraseEverythingCommand(dataDir))
+	// The owner's switch (docs/connect-methods.md), for a trusted device with
+	// no app: the signer shows what turning it on means before it signs.
+	mcp := &cobra.Command{
+		Use:   "mcp [on|off]",
+		Short: "MCP connections, whose keys the server holds: say whether they are allowed, or turn them on or off",
+		Args:  cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := ownerRole(cmd.Context(), *dataDir, true)
+			if err != nil {
+				return err
+			}
+			if len(args) == 0 {
+				st, err := c.GetStatus(cmd.Context(), &localv1.GetStatusRequest{})
+				if err != nil {
+					return err
+				}
+				switch {
+				case st.McpInherited:
+					fmt.Println("on: connections approved before this setting keep it on (hermeshd device mcp off ends them)")
+				case st.McpAllowed:
+					fmt.Println("on")
+				default:
+					fmt.Println("off")
+				}
+				return nil
+			}
+			if args[0] != "on" && args[0] != "off" {
+				return fmt.Errorf("on or off, not %q", args[0])
+			}
+			t, err := newTerminal()
+			if err != nil {
+				return err
+			}
+			stopSigner := startSigner(cmd.Context(), c, *dataDir, t)
+			defer stopSigner()
+			res, err := c.SetMCPAllowed(cmd.Context(), &localv1.SetMCPAllowedRequest{Allowed: args[0] == "on"})
+			if err != nil {
+				return err
+			}
+			if args[0] == "on" {
+				fmt.Println("✓ MCP connections are on; you still approve each one (hermeshd device approve)")
+			} else {
+				fmt.Printf("✓ MCP connections are off; %d disconnected. Agents connected with the hermesh CLI are not affected\n", res.Disconnected)
+			}
+			return nil
+		},
+	}
+	device.AddCommand(join, setup, list, remove, leave, mcp, eraseEverythingCommand(dataDir))
 
 	approve := &cobra.Command{
 		Use:   "approve [pairing code]",

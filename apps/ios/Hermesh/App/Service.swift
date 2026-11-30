@@ -413,6 +413,15 @@ extension AppAPI {
         let _: Hermesh_Local_V1_RenameClientResponse = try await call("RenameClient", r, timeout: signingTimeout)
     }
 
+    /// Turns MCP connections on or off (docs/connect-methods.md): signed
+    /// with the root key. Off returns how many connections it ended.
+    func setMCPAllowed(_ allowed: Bool) async throws -> Int {
+        var r = Hermesh_Local_V1_SetMCPAllowedRequest()
+        r.allowed = allowed
+        let res: Hermesh_Local_V1_SetMCPAllowedResponse = try await call("SetMCPAllowed", r, timeout: signingTimeout)
+        return Int(res.disconnected)
+    }
+
     func revokeClient(_ grantID: String) async throws -> [MachineAck] {
         var r = Hermesh_Local_V1_RevokeClientRequest()
         r.grantID = grantID

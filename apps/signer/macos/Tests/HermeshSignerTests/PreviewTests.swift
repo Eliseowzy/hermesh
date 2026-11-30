@@ -223,6 +223,34 @@ func goBodiesAreShown(type: String, body: String) throws {
     #expect(m.label == nil)
 }
 
+// The same devices, and the owner's choice about MCP connections
+// (docs/connect-methods.md): the card says which, and warns of turning them
+// on. A cert that also adds a device still says what it carries.
+@Test func rootCertThatTurnsMCPConnectionsOnOrOff() throws {
+    let hints = SigningPreview.Hints(devices: devices(["key a": "Mac A"]))
+    var on = rootCert(version: 2, [rootKey("key a", "Mac A")])
+    on.custodialPolicy = .allowed
+    let c = try SigningPreview.card(request(on), hints)
+    #expect(c.title == "Turn on MCP connections")
+    #expect(c.warning?.contains("compromised") == true)
+    #expect(c.lines.contains("MCP connections: on"))
+    #expect(c.code == nil)
+    #expect(SigningPreview.joinMatchCode(request(on), hints) == nil)
+
+    var off = rootCert(version: 3, [rootKey("key a", "Mac A")])
+    off.custodialPolicy = .denied
+    let d = try SigningPreview.card(request(off), hints)
+    #expect(d.title == "Turn off MCP connections")
+    #expect(d.warning == nil)
+    #expect(d.why.contains("CLI are not affected"))
+
+    var carried = rootCert(version: 2, [rootKey("key a", "Mac A"), rootKey("key b", "Mac B")])
+    carried.custodialPolicy = .allowed
+    let e = try SigningPreview.card(request(carried), hints)
+    #expect(e.title == "Add “Mac B” as a trusted device")
+    #expect(e.lines.contains("MCP connections: on"))
+}
+
 @Test func firstRootCertCreatesTheOwner() throws {
     let c = try SigningPreview.card(request(rootCert(version: 1, [rootKey("key a", "Mac A")])))
     #expect(c.title == "Create your owner identity")

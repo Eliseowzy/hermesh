@@ -301,6 +301,7 @@ func TestMCPInbox(t *testing.T) {
 	w.relayEnv = []string{"HERMESH_MCP_LOCAL_WEBHOOKS=1"}
 	w.startRelay()
 
+	allowMCP(t, w.app)
 	app := newOAuthApp(t, mcpAddress(t, w.app), "Assistant")
 	app.connect(app.authorize())
 	var req *localv1.PairingDetails

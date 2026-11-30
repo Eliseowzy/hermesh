@@ -69,6 +69,59 @@ func (SignatureAlgorithm) EnumDescriptor() ([]byte, []int) {
 	return file_hermesh_identity_v1_identity_proto_rawDescGZIP(), []int{0}
 }
 
+// CustodialPolicy is the owner's choice about MCP connections.
+type CustodialPolicy int32
+
+const (
+	// No choice was made (a root cert from before there was one): custodial
+	// clients are let in while one is connected, as before.
+	CustodialPolicy_CUSTODIAL_POLICY_UNSPECIFIED CustodialPolicy = 0
+	CustodialPolicy_CUSTODIAL_POLICY_ALLOWED     CustodialPolicy = 1
+	// No custodial client is granted access, and a machine refuses one.
+	CustodialPolicy_CUSTODIAL_POLICY_DENIED CustodialPolicy = 2
+)
+
+// Enum value maps for CustodialPolicy.
+var (
+	CustodialPolicy_name = map[int32]string{
+		0: "CUSTODIAL_POLICY_UNSPECIFIED",
+		1: "CUSTODIAL_POLICY_ALLOWED",
+		2: "CUSTODIAL_POLICY_DENIED",
+	}
+	CustodialPolicy_value = map[string]int32{
+		"CUSTODIAL_POLICY_UNSPECIFIED": 0,
+		"CUSTODIAL_POLICY_ALLOWED":     1,
+		"CUSTODIAL_POLICY_DENIED":      2,
+	}
+)
+
+func (x CustodialPolicy) Enum() *CustodialPolicy {
+	p := new(CustodialPolicy)
+	*p = x
+	return p
+}
+
+func (x CustodialPolicy) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (CustodialPolicy) Descriptor() protoreflect.EnumDescriptor {
+	return file_hermesh_identity_v1_identity_proto_enumTypes[1].Descriptor()
+}
+
+func (CustodialPolicy) Type() protoreflect.EnumType {
+	return &file_hermesh_identity_v1_identity_proto_enumTypes[1]
+}
+
+func (x CustodialPolicy) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use CustodialPolicy.Descriptor instead.
+func (CustodialPolicy) EnumDescriptor() ([]byte, []int) {
+	return file_hermesh_identity_v1_identity_proto_rawDescGZIP(), []int{1}
+}
+
 type PairingKind int32
 
 const (
@@ -106,11 +159,11 @@ func (x PairingKind) String() string {
 }
 
 func (PairingKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_hermesh_identity_v1_identity_proto_enumTypes[1].Descriptor()
+	return file_hermesh_identity_v1_identity_proto_enumTypes[2].Descriptor()
 }
 
 func (PairingKind) Type() protoreflect.EnumType {
-	return &file_hermesh_identity_v1_identity_proto_enumTypes[1]
+	return &file_hermesh_identity_v1_identity_proto_enumTypes[2]
 }
 
 func (x PairingKind) Number() protoreflect.EnumNumber {
@@ -119,7 +172,7 @@ func (x PairingKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use PairingKind.Descriptor instead.
 func (PairingKind) EnumDescriptor() ([]byte, []int) {
-	return file_hermesh_identity_v1_identity_proto_rawDescGZIP(), []int{1}
+	return file_hermesh_identity_v1_identity_proto_rawDescGZIP(), []int{2}
 }
 
 // Workspace is how a project's sessions use its directory.
@@ -163,11 +216,11 @@ func (x Workspace) String() string {
 }
 
 func (Workspace) Descriptor() protoreflect.EnumDescriptor {
-	return file_hermesh_identity_v1_identity_proto_enumTypes[2].Descriptor()
+	return file_hermesh_identity_v1_identity_proto_enumTypes[3].Descriptor()
 }
 
 func (Workspace) Type() protoreflect.EnumType {
-	return &file_hermesh_identity_v1_identity_proto_enumTypes[2]
+	return &file_hermesh_identity_v1_identity_proto_enumTypes[3]
 }
 
 func (x Workspace) Number() protoreflect.EnumNumber {
@@ -176,7 +229,7 @@ func (x Workspace) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Workspace.Descriptor instead.
 func (Workspace) EnumDescriptor() ([]byte, []int) {
-	return file_hermesh_identity_v1_identity_proto_rawDescGZIP(), []int{2}
+	return file_hermesh_identity_v1_identity_proto_rawDescGZIP(), []int{3}
 }
 
 type TaskVisibility int32
@@ -212,11 +265,11 @@ func (x TaskVisibility) String() string {
 }
 
 func (TaskVisibility) Descriptor() protoreflect.EnumDescriptor {
-	return file_hermesh_identity_v1_identity_proto_enumTypes[3].Descriptor()
+	return file_hermesh_identity_v1_identity_proto_enumTypes[4].Descriptor()
 }
 
 func (TaskVisibility) Type() protoreflect.EnumType {
-	return &file_hermesh_identity_v1_identity_proto_enumTypes[3]
+	return &file_hermesh_identity_v1_identity_proto_enumTypes[4]
 }
 
 func (x TaskVisibility) Number() protoreflect.EnumNumber {
@@ -225,7 +278,7 @@ func (x TaskVisibility) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use TaskVisibility.Descriptor instead.
 func (TaskVisibility) EnumDescriptor() ([]byte, []int) {
-	return file_hermesh_identity_v1_identity_proto_rawDescGZIP(), []int{3}
+	return file_hermesh_identity_v1_identity_proto_rawDescGZIP(), []int{4}
 }
 
 // RuntimeMode bounds how much autonomy an agent session has before asking the
@@ -274,11 +327,11 @@ func (x RuntimeMode) String() string {
 }
 
 func (RuntimeMode) Descriptor() protoreflect.EnumDescriptor {
-	return file_hermesh_identity_v1_identity_proto_enumTypes[4].Descriptor()
+	return file_hermesh_identity_v1_identity_proto_enumTypes[5].Descriptor()
 }
 
 func (RuntimeMode) Type() protoreflect.EnumType {
-	return &file_hermesh_identity_v1_identity_proto_enumTypes[4]
+	return &file_hermesh_identity_v1_identity_proto_enumTypes[5]
 }
 
 func (x RuntimeMode) Number() protoreflect.EnumNumber {
@@ -287,7 +340,7 @@ func (x RuntimeMode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use RuntimeMode.Descriptor instead.
 func (RuntimeMode) EnumDescriptor() ([]byte, []int) {
-	return file_hermesh_identity_v1_identity_proto_rawDescGZIP(), []int{4}
+	return file_hermesh_identity_v1_identity_proto_rawDescGZIP(), []int{5}
 }
 
 type AgentSpeed int32
@@ -325,11 +378,11 @@ func (x AgentSpeed) String() string {
 }
 
 func (AgentSpeed) Descriptor() protoreflect.EnumDescriptor {
-	return file_hermesh_identity_v1_identity_proto_enumTypes[5].Descriptor()
+	return file_hermesh_identity_v1_identity_proto_enumTypes[6].Descriptor()
 }
 
 func (AgentSpeed) Type() protoreflect.EnumType {
-	return &file_hermesh_identity_v1_identity_proto_enumTypes[5]
+	return &file_hermesh_identity_v1_identity_proto_enumTypes[6]
 }
 
 func (x AgentSpeed) Number() protoreflect.EnumNumber {
@@ -338,7 +391,7 @@ func (x AgentSpeed) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AgentSpeed.Descriptor instead.
 func (AgentSpeed) EnumDescriptor() ([]byte, []int) {
-	return file_hermesh_identity_v1_identity_proto_rawDescGZIP(), []int{5}
+	return file_hermesh_identity_v1_identity_proto_rawDescGZIP(), []int{6}
 }
 
 // Signed wraps a serialized message together with a signature over
@@ -490,13 +543,17 @@ func (x *RootKey) GetPlatform() string {
 // later version is signed by a key of the version before it, so the set of
 // trusted devices changes only with the approval of one already in it.
 type RootCert struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	OwnerId       string                 `protobuf:"bytes,1,opt,name=owner_id,json=ownerId,proto3" json:"owner_id,omitempty"`
-	RootKeys      []*RootKey             `protobuf:"bytes,3,rep,name=root_keys,json=rootKeys,proto3" json:"root_keys,omitempty"`
-	Version       uint64                 `protobuf:"varint,4,opt,name=version,proto3" json:"version,omitempty"`
-	IssuedAt      *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=issued_at,json=issuedAt,proto3" json:"issued_at,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	OwnerId  string                 `protobuf:"bytes,1,opt,name=owner_id,json=ownerId,proto3" json:"owner_id,omitempty"`
+	RootKeys []*RootKey             `protobuf:"bytes,3,rep,name=root_keys,json=rootKeys,proto3" json:"root_keys,omitempty"`
+	Version  uint64                 `protobuf:"varint,4,opt,name=version,proto3" json:"version,omitempty"`
+	IssuedAt *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=issued_at,json=issuedAt,proto3" json:"issued_at,omitempty"`
+	// Whether clients whose key a server holds (MCP connections, a grant with
+	// a custodian) may be granted access (docs/connect-methods.md §2). Every
+	// later cert carries it over unless it is the one that changes it.
+	CustodialPolicy CustodialPolicy `protobuf:"varint,6,opt,name=custodial_policy,json=custodialPolicy,proto3,enum=hermesh.identity.v1.CustodialPolicy" json:"custodial_policy,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *RootCert) Reset() {
@@ -555,6 +612,13 @@ func (x *RootCert) GetIssuedAt() *timestamppb.Timestamp {
 		return x.IssuedAt
 	}
 	return nil
+}
+
+func (x *RootCert) GetCustodialPolicy() CustodialPolicy {
+	if x != nil {
+		return x.CustodialPolicy
+	}
+	return CustodialPolicy_CUSTODIAL_POLICY_UNSPECIFIED
 }
 
 // RootChain is every RootCert of an owner, version 1 first. Verifiers keep
@@ -3124,12 +3188,13 @@ const file_hermesh_identity_v1_identity_proto_rawDesc = "" +
 	"\n" +
 	"public_key\x18\x01 \x01(\fR\tpublicKey\x12\x14\n" +
 	"\x05label\x18\x02 \x01(\tR\x05label\x12\x1a\n" +
-	"\bplatform\x18\x03 \x01(\tR\bplatform\"\xce\x01\n" +
+	"\bplatform\x18\x03 \x01(\tR\bplatform\"\x9f\x02\n" +
 	"\bRootCert\x12\x19\n" +
 	"\bowner_id\x18\x01 \x01(\tR\aownerId\x129\n" +
 	"\troot_keys\x18\x03 \x03(\v2\x1c.hermesh.identity.v1.RootKeyR\brootKeys\x12\x18\n" +
 	"\aversion\x18\x04 \x01(\x04R\aversion\x127\n" +
-	"\tissued_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\bissuedAtJ\x04\b\x02\x10\x03R\x13recovery_public_key\">\n" +
+	"\tissued_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\bissuedAt\x12O\n" +
+	"\x10custodial_policy\x18\x06 \x01(\x0e2$.hermesh.identity.v1.CustodialPolicyR\x0fcustodialPolicyJ\x04\b\x02\x10\x03R\x13recovery_public_key\">\n" +
 	"\tRootChain\x121\n" +
 	"\x05certs\x18\x01 \x03(\v2\x1b.hermesh.identity.v1.SignedR\x05certs\"\xa7\x01\n" +
 	"\x0fOwnerDeviceCert\x12\x19\n" +
@@ -3343,7 +3408,11 @@ const file_hermesh_identity_v1_identity_proto_rawDesc = "" +
 	"\x04mode\x18\x01 \x01(\x0e2 .hermesh.identity.v1.RuntimeModeR\x04mode*d\n" +
 	"\x12SignatureAlgorithm\x12#\n" +
 	"\x1fSIGNATURE_ALGORITHM_UNSPECIFIED\x10\x00\x12)\n" +
-	"%SIGNATURE_ALGORITHM_ECDSA_P256_SHA256\x10\x01*w\n" +
+	"%SIGNATURE_ALGORITHM_ECDSA_P256_SHA256\x10\x01*n\n" +
+	"\x0fCustodialPolicy\x12 \n" +
+	"\x1cCUSTODIAL_POLICY_UNSPECIFIED\x10\x00\x12\x1c\n" +
+	"\x18CUSTODIAL_POLICY_ALLOWED\x10\x01\x12\x1b\n" +
+	"\x17CUSTODIAL_POLICY_DENIED\x10\x02*w\n" +
 	"\vPairingKind\x12\x1c\n" +
 	"\x18PAIRING_KIND_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14PAIRING_KIND_MACHINE\x10\x01\x12\x17\n" +
@@ -3382,107 +3451,109 @@ func file_hermesh_identity_v1_identity_proto_rawDescGZIP() []byte {
 	return file_hermesh_identity_v1_identity_proto_rawDescData
 }
 
-var file_hermesh_identity_v1_identity_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
+var file_hermesh_identity_v1_identity_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
 var file_hermesh_identity_v1_identity_proto_msgTypes = make([]protoimpl.MessageInfo, 36)
 var file_hermesh_identity_v1_identity_proto_goTypes = []any{
 	(SignatureAlgorithm)(0),        // 0: hermesh.identity.v1.SignatureAlgorithm
-	(PairingKind)(0),               // 1: hermesh.identity.v1.PairingKind
-	(Workspace)(0),                 // 2: hermesh.identity.v1.Workspace
-	(TaskVisibility)(0),            // 3: hermesh.identity.v1.TaskVisibility
-	(RuntimeMode)(0),               // 4: hermesh.identity.v1.RuntimeMode
-	(AgentSpeed)(0),                // 5: hermesh.identity.v1.AgentSpeed
-	(*Signed)(nil),                 // 6: hermesh.identity.v1.Signed
-	(*RootKey)(nil),                // 7: hermesh.identity.v1.RootKey
-	(*RootCert)(nil),               // 8: hermesh.identity.v1.RootCert
-	(*RootChain)(nil),              // 9: hermesh.identity.v1.RootChain
-	(*OwnerDeviceCert)(nil),        // 10: hermesh.identity.v1.OwnerDeviceCert
-	(*PushRegistration)(nil),       // 11: hermesh.identity.v1.PushRegistration
-	(*PairingRequest)(nil),         // 12: hermesh.identity.v1.PairingRequest
-	(*MachineCert)(nil),            // 13: hermesh.identity.v1.MachineCert
-	(*Grant)(nil),                  // 14: hermesh.identity.v1.Grant
-	(*EraseOrder)(nil),             // 15: hermesh.identity.v1.EraseOrder
-	(*EraseAck)(nil),               // 16: hermesh.identity.v1.EraseAck
-	(*AdminCommand)(nil),           // 17: hermesh.identity.v1.AdminCommand
-	(*MaintainProvider)(nil),       // 18: hermesh.identity.v1.MaintainProvider
-	(*AddProject)(nil),             // 19: hermesh.identity.v1.AddProject
-	(*RemoveProject)(nil),          // 20: hermesh.identity.v1.RemoveProject
-	(*SetName)(nil),                // 21: hermesh.identity.v1.SetName
-	(*SetPaused)(nil),              // 22: hermesh.identity.v1.SetPaused
-	(*SetWorkspacePolicy)(nil),     // 23: hermesh.identity.v1.SetWorkspacePolicy
-	(*SetScreenPolicy)(nil),        // 24: hermesh.identity.v1.SetScreenPolicy
-	(*OpenScreen)(nil),             // 25: hermesh.identity.v1.OpenScreen
-	(*SetHer)(nil),                 // 26: hermesh.identity.v1.SetHer
-	(*SetHerAssistantMode)(nil),    // 27: hermesh.identity.v1.SetHerAssistantMode
-	(*SetHerCommandConnector)(nil), // 28: hermesh.identity.v1.SetHerCommandConnector
-	(*AgentDefaults)(nil),          // 29: hermesh.identity.v1.AgentDefaults
-	(*RevocationList)(nil),         // 30: hermesh.identity.v1.RevocationList
-	(*Credentials)(nil),            // 31: hermesh.identity.v1.Credentials
-	(*ContactCard)(nil),            // 32: hermesh.identity.v1.ContactCard
-	(*InboxRegistration)(nil),      // 33: hermesh.identity.v1.InboxRegistration
-	(*Contact)(nil),                // 34: hermesh.identity.v1.Contact
-	(*SyncRegistration)(nil),       // 35: hermesh.identity.v1.SyncRegistration
-	(*WrappedKey)(nil),             // 36: hermesh.identity.v1.WrappedKey
-	(*DeltaEnvelope)(nil),          // 37: hermesh.identity.v1.DeltaEnvelope
-	(*CreateFolder)(nil),           // 38: hermesh.identity.v1.CreateFolder
-	(*SetMaxRuntimeMode)(nil),      // 39: hermesh.identity.v1.SetMaxRuntimeMode
-	nil,                            // 40: hermesh.identity.v1.SetHerCommandConnector.EnvEntry
-	nil,                            // 41: hermesh.identity.v1.RevocationList.MinGrantVersionsEntry
-	(*timestamppb.Timestamp)(nil),  // 42: google.protobuf.Timestamp
+	(CustodialPolicy)(0),           // 1: hermesh.identity.v1.CustodialPolicy
+	(PairingKind)(0),               // 2: hermesh.identity.v1.PairingKind
+	(Workspace)(0),                 // 3: hermesh.identity.v1.Workspace
+	(TaskVisibility)(0),            // 4: hermesh.identity.v1.TaskVisibility
+	(RuntimeMode)(0),               // 5: hermesh.identity.v1.RuntimeMode
+	(AgentSpeed)(0),                // 6: hermesh.identity.v1.AgentSpeed
+	(*Signed)(nil),                 // 7: hermesh.identity.v1.Signed
+	(*RootKey)(nil),                // 8: hermesh.identity.v1.RootKey
+	(*RootCert)(nil),               // 9: hermesh.identity.v1.RootCert
+	(*RootChain)(nil),              // 10: hermesh.identity.v1.RootChain
+	(*OwnerDeviceCert)(nil),        // 11: hermesh.identity.v1.OwnerDeviceCert
+	(*PushRegistration)(nil),       // 12: hermesh.identity.v1.PushRegistration
+	(*PairingRequest)(nil),         // 13: hermesh.identity.v1.PairingRequest
+	(*MachineCert)(nil),            // 14: hermesh.identity.v1.MachineCert
+	(*Grant)(nil),                  // 15: hermesh.identity.v1.Grant
+	(*EraseOrder)(nil),             // 16: hermesh.identity.v1.EraseOrder
+	(*EraseAck)(nil),               // 17: hermesh.identity.v1.EraseAck
+	(*AdminCommand)(nil),           // 18: hermesh.identity.v1.AdminCommand
+	(*MaintainProvider)(nil),       // 19: hermesh.identity.v1.MaintainProvider
+	(*AddProject)(nil),             // 20: hermesh.identity.v1.AddProject
+	(*RemoveProject)(nil),          // 21: hermesh.identity.v1.RemoveProject
+	(*SetName)(nil),                // 22: hermesh.identity.v1.SetName
+	(*SetPaused)(nil),              // 23: hermesh.identity.v1.SetPaused
+	(*SetWorkspacePolicy)(nil),     // 24: hermesh.identity.v1.SetWorkspacePolicy
+	(*SetScreenPolicy)(nil),        // 25: hermesh.identity.v1.SetScreenPolicy
+	(*OpenScreen)(nil),             // 26: hermesh.identity.v1.OpenScreen
+	(*SetHer)(nil),                 // 27: hermesh.identity.v1.SetHer
+	(*SetHerAssistantMode)(nil),    // 28: hermesh.identity.v1.SetHerAssistantMode
+	(*SetHerCommandConnector)(nil), // 29: hermesh.identity.v1.SetHerCommandConnector
+	(*AgentDefaults)(nil),          // 30: hermesh.identity.v1.AgentDefaults
+	(*RevocationList)(nil),         // 31: hermesh.identity.v1.RevocationList
+	(*Credentials)(nil),            // 32: hermesh.identity.v1.Credentials
+	(*ContactCard)(nil),            // 33: hermesh.identity.v1.ContactCard
+	(*InboxRegistration)(nil),      // 34: hermesh.identity.v1.InboxRegistration
+	(*Contact)(nil),                // 35: hermesh.identity.v1.Contact
+	(*SyncRegistration)(nil),       // 36: hermesh.identity.v1.SyncRegistration
+	(*WrappedKey)(nil),             // 37: hermesh.identity.v1.WrappedKey
+	(*DeltaEnvelope)(nil),          // 38: hermesh.identity.v1.DeltaEnvelope
+	(*CreateFolder)(nil),           // 39: hermesh.identity.v1.CreateFolder
+	(*SetMaxRuntimeMode)(nil),      // 40: hermesh.identity.v1.SetMaxRuntimeMode
+	nil,                            // 41: hermesh.identity.v1.SetHerCommandConnector.EnvEntry
+	nil,                            // 42: hermesh.identity.v1.RevocationList.MinGrantVersionsEntry
+	(*timestamppb.Timestamp)(nil),  // 43: google.protobuf.Timestamp
 }
 var file_hermesh_identity_v1_identity_proto_depIdxs = []int32{
 	0,  // 0: hermesh.identity.v1.Signed.alg:type_name -> hermesh.identity.v1.SignatureAlgorithm
-	7,  // 1: hermesh.identity.v1.RootCert.root_keys:type_name -> hermesh.identity.v1.RootKey
-	42, // 2: hermesh.identity.v1.RootCert.issued_at:type_name -> google.protobuf.Timestamp
-	6,  // 3: hermesh.identity.v1.RootChain.certs:type_name -> hermesh.identity.v1.Signed
-	42, // 4: hermesh.identity.v1.OwnerDeviceCert.issued_at:type_name -> google.protobuf.Timestamp
-	42, // 5: hermesh.identity.v1.PushRegistration.issued_at:type_name -> google.protobuf.Timestamp
-	1,  // 6: hermesh.identity.v1.PairingRequest.kind:type_name -> hermesh.identity.v1.PairingKind
-	42, // 7: hermesh.identity.v1.PairingRequest.created_at:type_name -> google.protobuf.Timestamp
-	42, // 8: hermesh.identity.v1.MachineCert.issued_at:type_name -> google.protobuf.Timestamp
-	3,  // 9: hermesh.identity.v1.Grant.task_visibility:type_name -> hermesh.identity.v1.TaskVisibility
-	42, // 10: hermesh.identity.v1.Grant.not_before:type_name -> google.protobuf.Timestamp
-	42, // 11: hermesh.identity.v1.Grant.expires_at:type_name -> google.protobuf.Timestamp
-	4,  // 12: hermesh.identity.v1.Grant.max_runtime_mode:type_name -> hermesh.identity.v1.RuntimeMode
-	42, // 13: hermesh.identity.v1.EraseOrder.issued_at:type_name -> google.protobuf.Timestamp
-	6,  // 14: hermesh.identity.v1.EraseAck.device_cert:type_name -> hermesh.identity.v1.Signed
-	42, // 15: hermesh.identity.v1.AdminCommand.expires_at:type_name -> google.protobuf.Timestamp
-	19, // 16: hermesh.identity.v1.AdminCommand.add_project:type_name -> hermesh.identity.v1.AddProject
-	20, // 17: hermesh.identity.v1.AdminCommand.remove_project:type_name -> hermesh.identity.v1.RemoveProject
-	22, // 18: hermesh.identity.v1.AdminCommand.set_paused:type_name -> hermesh.identity.v1.SetPaused
-	21, // 19: hermesh.identity.v1.AdminCommand.set_name:type_name -> hermesh.identity.v1.SetName
-	29, // 20: hermesh.identity.v1.AdminCommand.set_agent_defaults:type_name -> hermesh.identity.v1.AgentDefaults
-	26, // 21: hermesh.identity.v1.AdminCommand.set_her:type_name -> hermesh.identity.v1.SetHer
-	27, // 22: hermesh.identity.v1.AdminCommand.set_her_assistant_mode:type_name -> hermesh.identity.v1.SetHerAssistantMode
-	28, // 23: hermesh.identity.v1.AdminCommand.set_her_command_connector:type_name -> hermesh.identity.v1.SetHerCommandConnector
-	38, // 24: hermesh.identity.v1.AdminCommand.create_folder:type_name -> hermesh.identity.v1.CreateFolder
-	39, // 25: hermesh.identity.v1.AdminCommand.set_max_runtime_mode:type_name -> hermesh.identity.v1.SetMaxRuntimeMode
-	23, // 26: hermesh.identity.v1.AdminCommand.set_workspace_policy:type_name -> hermesh.identity.v1.SetWorkspacePolicy
-	18, // 27: hermesh.identity.v1.AdminCommand.maintain_provider:type_name -> hermesh.identity.v1.MaintainProvider
-	24, // 28: hermesh.identity.v1.AdminCommand.set_screen_policy:type_name -> hermesh.identity.v1.SetScreenPolicy
-	25, // 29: hermesh.identity.v1.AdminCommand.open_screen:type_name -> hermesh.identity.v1.OpenScreen
-	2,  // 30: hermesh.identity.v1.AddProject.workspace:type_name -> hermesh.identity.v1.Workspace
-	40, // 31: hermesh.identity.v1.SetHerCommandConnector.env:type_name -> hermesh.identity.v1.SetHerCommandConnector.EnvEntry
-	5,  // 32: hermesh.identity.v1.AgentDefaults.speed:type_name -> hermesh.identity.v1.AgentSpeed
-	41, // 33: hermesh.identity.v1.RevocationList.min_grant_versions:type_name -> hermesh.identity.v1.RevocationList.MinGrantVersionsEntry
-	9,  // 34: hermesh.identity.v1.Credentials.root_chain:type_name -> hermesh.identity.v1.RootChain
-	6,  // 35: hermesh.identity.v1.Credentials.machine_cert:type_name -> hermesh.identity.v1.Signed
-	6,  // 36: hermesh.identity.v1.Credentials.grant:type_name -> hermesh.identity.v1.Signed
-	6,  // 37: hermesh.identity.v1.Credentials.device_cert:type_name -> hermesh.identity.v1.Signed
-	42, // 38: hermesh.identity.v1.ContactCard.issued_at:type_name -> google.protobuf.Timestamp
-	42, // 39: hermesh.identity.v1.InboxRegistration.issued_at:type_name -> google.protobuf.Timestamp
-	6,  // 40: hermesh.identity.v1.Contact.card:type_name -> hermesh.identity.v1.Signed
-	6,  // 41: hermesh.identity.v1.Contact.device_cert:type_name -> hermesh.identity.v1.Signed
-	6,  // 42: hermesh.identity.v1.Contact.machine_cert:type_name -> hermesh.identity.v1.Signed
-	6,  // 43: hermesh.identity.v1.Contact.registration:type_name -> hermesh.identity.v1.Signed
-	42, // 44: hermesh.identity.v1.SyncRegistration.issued_at:type_name -> google.protobuf.Timestamp
-	36, // 45: hermesh.identity.v1.DeltaEnvelope.keys:type_name -> hermesh.identity.v1.WrappedKey
-	42, // 46: hermesh.identity.v1.DeltaEnvelope.created_at:type_name -> google.protobuf.Timestamp
-	4,  // 47: hermesh.identity.v1.SetMaxRuntimeMode.mode:type_name -> hermesh.identity.v1.RuntimeMode
-	48, // [48:48] is the sub-list for method output_type
-	48, // [48:48] is the sub-list for method input_type
-	48, // [48:48] is the sub-list for extension type_name
-	48, // [48:48] is the sub-list for extension extendee
-	0,  // [0:48] is the sub-list for field type_name
+	8,  // 1: hermesh.identity.v1.RootCert.root_keys:type_name -> hermesh.identity.v1.RootKey
+	43, // 2: hermesh.identity.v1.RootCert.issued_at:type_name -> google.protobuf.Timestamp
+	1,  // 3: hermesh.identity.v1.RootCert.custodial_policy:type_name -> hermesh.identity.v1.CustodialPolicy
+	7,  // 4: hermesh.identity.v1.RootChain.certs:type_name -> hermesh.identity.v1.Signed
+	43, // 5: hermesh.identity.v1.OwnerDeviceCert.issued_at:type_name -> google.protobuf.Timestamp
+	43, // 6: hermesh.identity.v1.PushRegistration.issued_at:type_name -> google.protobuf.Timestamp
+	2,  // 7: hermesh.identity.v1.PairingRequest.kind:type_name -> hermesh.identity.v1.PairingKind
+	43, // 8: hermesh.identity.v1.PairingRequest.created_at:type_name -> google.protobuf.Timestamp
+	43, // 9: hermesh.identity.v1.MachineCert.issued_at:type_name -> google.protobuf.Timestamp
+	4,  // 10: hermesh.identity.v1.Grant.task_visibility:type_name -> hermesh.identity.v1.TaskVisibility
+	43, // 11: hermesh.identity.v1.Grant.not_before:type_name -> google.protobuf.Timestamp
+	43, // 12: hermesh.identity.v1.Grant.expires_at:type_name -> google.protobuf.Timestamp
+	5,  // 13: hermesh.identity.v1.Grant.max_runtime_mode:type_name -> hermesh.identity.v1.RuntimeMode
+	43, // 14: hermesh.identity.v1.EraseOrder.issued_at:type_name -> google.protobuf.Timestamp
+	7,  // 15: hermesh.identity.v1.EraseAck.device_cert:type_name -> hermesh.identity.v1.Signed
+	43, // 16: hermesh.identity.v1.AdminCommand.expires_at:type_name -> google.protobuf.Timestamp
+	20, // 17: hermesh.identity.v1.AdminCommand.add_project:type_name -> hermesh.identity.v1.AddProject
+	21, // 18: hermesh.identity.v1.AdminCommand.remove_project:type_name -> hermesh.identity.v1.RemoveProject
+	23, // 19: hermesh.identity.v1.AdminCommand.set_paused:type_name -> hermesh.identity.v1.SetPaused
+	22, // 20: hermesh.identity.v1.AdminCommand.set_name:type_name -> hermesh.identity.v1.SetName
+	30, // 21: hermesh.identity.v1.AdminCommand.set_agent_defaults:type_name -> hermesh.identity.v1.AgentDefaults
+	27, // 22: hermesh.identity.v1.AdminCommand.set_her:type_name -> hermesh.identity.v1.SetHer
+	28, // 23: hermesh.identity.v1.AdminCommand.set_her_assistant_mode:type_name -> hermesh.identity.v1.SetHerAssistantMode
+	29, // 24: hermesh.identity.v1.AdminCommand.set_her_command_connector:type_name -> hermesh.identity.v1.SetHerCommandConnector
+	39, // 25: hermesh.identity.v1.AdminCommand.create_folder:type_name -> hermesh.identity.v1.CreateFolder
+	40, // 26: hermesh.identity.v1.AdminCommand.set_max_runtime_mode:type_name -> hermesh.identity.v1.SetMaxRuntimeMode
+	24, // 27: hermesh.identity.v1.AdminCommand.set_workspace_policy:type_name -> hermesh.identity.v1.SetWorkspacePolicy
+	19, // 28: hermesh.identity.v1.AdminCommand.maintain_provider:type_name -> hermesh.identity.v1.MaintainProvider
+	25, // 29: hermesh.identity.v1.AdminCommand.set_screen_policy:type_name -> hermesh.identity.v1.SetScreenPolicy
+	26, // 30: hermesh.identity.v1.AdminCommand.open_screen:type_name -> hermesh.identity.v1.OpenScreen
+	3,  // 31: hermesh.identity.v1.AddProject.workspace:type_name -> hermesh.identity.v1.Workspace
+	41, // 32: hermesh.identity.v1.SetHerCommandConnector.env:type_name -> hermesh.identity.v1.SetHerCommandConnector.EnvEntry
+	6,  // 33: hermesh.identity.v1.AgentDefaults.speed:type_name -> hermesh.identity.v1.AgentSpeed
+	42, // 34: hermesh.identity.v1.RevocationList.min_grant_versions:type_name -> hermesh.identity.v1.RevocationList.MinGrantVersionsEntry
+	10, // 35: hermesh.identity.v1.Credentials.root_chain:type_name -> hermesh.identity.v1.RootChain
+	7,  // 36: hermesh.identity.v1.Credentials.machine_cert:type_name -> hermesh.identity.v1.Signed
+	7,  // 37: hermesh.identity.v1.Credentials.grant:type_name -> hermesh.identity.v1.Signed
+	7,  // 38: hermesh.identity.v1.Credentials.device_cert:type_name -> hermesh.identity.v1.Signed
+	43, // 39: hermesh.identity.v1.ContactCard.issued_at:type_name -> google.protobuf.Timestamp
+	43, // 40: hermesh.identity.v1.InboxRegistration.issued_at:type_name -> google.protobuf.Timestamp
+	7,  // 41: hermesh.identity.v1.Contact.card:type_name -> hermesh.identity.v1.Signed
+	7,  // 42: hermesh.identity.v1.Contact.device_cert:type_name -> hermesh.identity.v1.Signed
+	7,  // 43: hermesh.identity.v1.Contact.machine_cert:type_name -> hermesh.identity.v1.Signed
+	7,  // 44: hermesh.identity.v1.Contact.registration:type_name -> hermesh.identity.v1.Signed
+	43, // 45: hermesh.identity.v1.SyncRegistration.issued_at:type_name -> google.protobuf.Timestamp
+	37, // 46: hermesh.identity.v1.DeltaEnvelope.keys:type_name -> hermesh.identity.v1.WrappedKey
+	43, // 47: hermesh.identity.v1.DeltaEnvelope.created_at:type_name -> google.protobuf.Timestamp
+	5,  // 48: hermesh.identity.v1.SetMaxRuntimeMode.mode:type_name -> hermesh.identity.v1.RuntimeMode
+	49, // [49:49] is the sub-list for method output_type
+	49, // [49:49] is the sub-list for method input_type
+	49, // [49:49] is the sub-list for extension type_name
+	49, // [49:49] is the sub-list for extension extendee
+	0,  // [0:49] is the sub-list for field type_name
 }
 
 func init() { file_hermesh_identity_v1_identity_proto_init() }
@@ -3516,7 +3587,7 @@ func file_hermesh_identity_v1_identity_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hermesh_identity_v1_identity_proto_rawDesc), len(file_hermesh_identity_v1_identity_proto_rawDesc)),
-			NumEnums:      6,
+			NumEnums:      7,
 			NumMessages:   36,
 			NumExtensions: 0,
 			NumServices:   0,

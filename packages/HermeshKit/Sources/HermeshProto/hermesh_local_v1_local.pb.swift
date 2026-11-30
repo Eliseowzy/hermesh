@@ -437,7 +437,8 @@ public nonisolated struct Hermesh_Local_V1_GetStatusResponse: @unchecked Sendabl
   }
 
   /// What this core does that an app must not take for granted of an older
-  /// one (docs/version-skew.md §6.1): "her_reply" (docs/her-reply.md).
+  /// one (docs/version-skew.md §6.1): "her_reply" (docs/her-reply.md),
+  /// "mcp_switch" (SetMCPAllowed, mcp_allowed: docs/connect-methods.md).
   public var abilities: [String] {
     get {_storage._abilities}
     set {_uniqueStorage()._abilities = newValue}
@@ -453,6 +454,21 @@ public nonisolated struct Hermesh_Local_V1_GetStatusResponse: @unchecked Sendabl
   public var hasRelayHealth: Bool {_storage._relayHealth != nil}
   /// Clears the value of `relayHealth`. Subsequent reads from it will return its default value.
   public mutating func clearRelayHealth() {_uniqueStorage()._relayHealth = nil}
+
+  /// MCP connections may be approved (docs/connect-methods.md §2): the
+  /// owner's choice in the root cert, or, before any choice, whether one is
+  /// connected.
+  public var mcpAllowed: Bool {
+    get {_storage._mcpAllowed}
+    set {_uniqueStorage()._mcpAllowed = newValue}
+  }
+
+  /// mcp_allowed with no choice made yet: the connections from before there
+  /// was one keep it on.
+  public var mcpInherited: Bool {
+    get {_storage._mcpInherited}
+    set {_uniqueStorage()._mcpInherited = newValue}
+  }
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -2239,6 +2255,34 @@ public nonisolated struct Hermesh_Local_V1_RevokeClientResponse: Sendable {
   public init() {}
 }
 
+public nonisolated struct Hermesh_Local_V1_SetMCPAllowedRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var allowed: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Hermesh_Local_V1_SetMCPAllowedResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// Turning them off: how each machine took the revocations.
+  public var acks: [Hermesh_Local_V1_MachineAck] = []
+
+  /// The MCP connections it disconnected.
+  public var disconnected: UInt32 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 /// Wake is a doorbell (relay.v1.Wake): its key is never shown again.
 public nonisolated struct Hermesh_Local_V1_Wake: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
@@ -3796,7 +3840,7 @@ nonisolated extension Hermesh_Local_V1_GetStatusRequest: SwiftProtobuf.Message, 
 
 nonisolated extension Hermesh_Local_V1_GetStatusResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".GetStatusResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}initialized\0\u{3}owner_id\0\u{3}relay_url\0\u{3}relay_connected\0\u{3}local_machine_enabled\0\u{3}local_machine_id\0\u{3}local_machine_name\0\u{1}version\0\u{3}connect_address\0\u{1}hosted\0\u{3}console_url\0\u{3}device_key_id\0\u{1}removed\0\u{3}machine_only\0\u{3}signed_out\0\u{1}account\0\u{1}erased\0\u{3}mcp_url\0\u{1}signer\0\u{3}account_avatar_url\0\u{1}abilities\0\u{3}relay_health\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}initialized\0\u{3}owner_id\0\u{3}relay_url\0\u{3}relay_connected\0\u{3}local_machine_enabled\0\u{3}local_machine_id\0\u{3}local_machine_name\0\u{1}version\0\u{3}connect_address\0\u{1}hosted\0\u{3}console_url\0\u{3}device_key_id\0\u{1}removed\0\u{3}machine_only\0\u{3}signed_out\0\u{1}account\0\u{1}erased\0\u{3}mcp_url\0\u{1}signer\0\u{3}account_avatar_url\0\u{1}abilities\0\u{3}relay_health\0\u{3}mcp_allowed\0\u{3}mcp_inherited\0")
 
   fileprivate class _StorageClass {
     var _initialized: Bool = false
@@ -3821,6 +3865,8 @@ nonisolated extension Hermesh_Local_V1_GetStatusResponse: SwiftProtobuf.Message,
     var _accountAvatarURL: String = String()
     var _abilities: [String] = []
     var _relayHealth: Hermesh_Local_V1_RelayHealth? = nil
+    var _mcpAllowed: Bool = false
+    var _mcpInherited: Bool = false
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -3853,6 +3899,8 @@ nonisolated extension Hermesh_Local_V1_GetStatusResponse: SwiftProtobuf.Message,
       _accountAvatarURL = source._accountAvatarURL
       _abilities = source._abilities
       _relayHealth = source._relayHealth
+      _mcpAllowed = source._mcpAllowed
+      _mcpInherited = source._mcpInherited
     }
   }
 
@@ -3893,6 +3941,8 @@ nonisolated extension Hermesh_Local_V1_GetStatusResponse: SwiftProtobuf.Message,
         case 20: try { try decoder.decodeSingularStringField(value: &_storage._accountAvatarURL) }()
         case 21: try { try decoder.decodeRepeatedStringField(value: &_storage._abilities) }()
         case 22: try { try decoder.decodeSingularMessageField(value: &_storage._relayHealth) }()
+        case 23: try { try decoder.decodeSingularBoolField(value: &_storage._mcpAllowed) }()
+        case 24: try { try decoder.decodeSingularBoolField(value: &_storage._mcpInherited) }()
         default: break
         }
       }
@@ -3971,6 +4021,12 @@ nonisolated extension Hermesh_Local_V1_GetStatusResponse: SwiftProtobuf.Message,
       try { if let v = _storage._relayHealth {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 22)
       } }()
+      if _storage._mcpAllowed != false {
+        try visitor.visitSingularBoolField(value: _storage._mcpAllowed, fieldNumber: 23)
+      }
+      if _storage._mcpInherited != false {
+        try visitor.visitSingularBoolField(value: _storage._mcpInherited, fieldNumber: 24)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -4002,6 +4058,8 @@ nonisolated extension Hermesh_Local_V1_GetStatusResponse: SwiftProtobuf.Message,
         if _storage._accountAvatarURL != rhs_storage._accountAvatarURL {return false}
         if _storage._abilities != rhs_storage._abilities {return false}
         if _storage._relayHealth != rhs_storage._relayHealth {return false}
+        if _storage._mcpAllowed != rhs_storage._mcpAllowed {return false}
+        if _storage._mcpInherited != rhs_storage._mcpInherited {return false}
         return true
       }
       if !storagesAreEqual {return false}
@@ -7558,6 +7616,71 @@ nonisolated extension Hermesh_Local_V1_RevokeClientResponse: SwiftProtobuf.Messa
 
   public static func ==(lhs: Hermesh_Local_V1_RevokeClientResponse, rhs: Hermesh_Local_V1_RevokeClientResponse) -> Bool {
     if lhs.acks != rhs.acks {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Local_V1_SetMCPAllowedRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SetMCPAllowedRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}allowed\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBoolField(value: &self.allowed) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.allowed != false {
+      try visitor.visitSingularBoolField(value: self.allowed, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Local_V1_SetMCPAllowedRequest, rhs: Hermesh_Local_V1_SetMCPAllowedRequest) -> Bool {
+    if lhs.allowed != rhs.allowed {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Local_V1_SetMCPAllowedResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SetMCPAllowedResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}acks\0\u{1}disconnected\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedMessageField(value: &self.acks) }()
+      case 2: try { try decoder.decodeSingularUInt32Field(value: &self.disconnected) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.acks.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.acks, fieldNumber: 1)
+    }
+    if self.disconnected != 0 {
+      try visitor.visitSingularUInt32Field(value: self.disconnected, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Local_V1_SetMCPAllowedResponse, rhs: Hermesh_Local_V1_SetMCPAllowedResponse) -> Bool {
+    if lhs.acks != rhs.acks {return false}
+    if lhs.disconnected != rhs.disconnected {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

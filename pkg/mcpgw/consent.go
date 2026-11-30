@@ -46,6 +46,8 @@ type consentData struct {
 	Account      string
 	Server       string
 	OwnerReady   bool
+	// MCPOff: the owner has MCP connections turned off (docs/connect-methods.md).
+	MCPOff bool
 	// Progress: after Connect.
 	Progress    bool
 	State       string
@@ -99,7 +101,8 @@ func (g *Gateway) pageData(r *http.Request, id string, c *Client, a *Authorizati
 	lang, t := strings_(r)
 	t = withDevice(t, g.device(acct.OwnerID, lang))
 	d := consentData{T: t, Lang: lang, ID: id, CSRF: g.csrfToken(id), App: c.Name, Verified: c.Verified, LoopbackOnly: c.loopbackOnly(),
-		Account: acct.Hint, Server: g.issuer.Host, OwnerReady: acct.OwnerID != "", SetupURL: g.cfg.SetupURL}
+		Account: acct.Hint, Server: g.issuer.Host, OwnerReady: acct.OwnerID != "", SetupURL: g.cfg.SetupURL,
+		MCPOff: acct.OwnerID != "" && g.cfg.Relay.CustodialDenied(acct.OwnerID)}
 	if u, err := url.Parse(c.ID); err == nil && c.Source == "cimd" {
 		d.AppHost = u.Hostname()
 	}
@@ -302,6 +305,8 @@ var enText = map[string]string{
 	"can2":          "Start Claude Code or Codex tasks and talk to them. Those agents run with full permissions in the projects you choose.",
 	"custodian":     "%s holds this connection's key: it can act as the app within what you approve, and sees the tasks the app reaches. To keep that on your own computers, run your own Hermesh server.",
 	"nextApprove":   "Next, you approve it in Hermesh on {device}.",
+	"nextMCPOff":    "MCP connections are turned off for your Hermesh. Next, turn them on in Hermesh on {device}, under Settings › Access, then approve it there.",
+	"mcpOffBody":    "MCP connections are turned off for your Hermesh. Turn them on in Hermesh on {device}, under Settings › Access, then approve %s there. The app starts working then; there is no need to reconnect.",
 	"nextSetup":     "Hermesh isn't set up yet. You can connect now and approve the app once you set up Hermesh on your iPhone or Mac.",
 	"connect":       "Connect",
 	"cancel":        "Cancel",
@@ -333,6 +338,8 @@ var zhText = map[string]string{
 	"can2":          "启动 Claude Code 或 Codex 任务并与之对话。这些 agent 会在你选择的项目里以完全权限运行。",
 	"custodian":     "%s 保管这个连接的密钥：它可以在你批准的范围内代表该应用操作，并能看到该应用触及的任务。若希望这些只留在你自己的电脑上，请使用自己的 Hermesh 服务器。",
 	"nextApprove":   "下一步，在 {device} 上的 Hermesh 里批准。",
+	"nextMCPOff":    "你的 Hermesh 没有开启 MCP 连接。下一步，在 {device} 上的 Hermesh 里打开 设置 › 授权 开启它，再在那里批准。",
+	"mcpOffBody":    "你的 Hermesh 没有开启 MCP 连接。在 {device} 上的 Hermesh 里打开 设置 › 授权 开启它，再在那里批准 %s。之后应用即可使用，无需重新连接。",
 	"nextSetup":     "你还没有设置 Hermesh。现在可以先连接，在 iPhone 或 Mac 上设置好 Hermesh 后再批准这个应用。",
 	"connect":       "连接",
 	"cancel":        "取消",
@@ -397,7 +404,7 @@ var consentPage = template.Must(template.New("consent").Funcs(funcs).Parse(pageH
 <p>{{index .T "can"}}</p>
 <ul><li>{{index .T "can1"}}</li><li>{{index .T "can2"}}</li></ul>
 <p class="muted">{{f (index .T "custodian") .Server}}</p>
-<p class="muted">{{if .OwnerReady}}{{index .T "nextApprove"}}{{else}}{{index .T "nextSetup"}}{{end}}</p>
+<p class="muted">{{if .MCPOff}}{{index .T "nextMCPOff"}}{{else if .OwnerReady}}{{index .T "nextApprove"}}{{else}}{{index .T "nextSetup"}}{{end}}</p>
 <form method="post" action="/oauth/consent"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="csrf" value="{{.CSRF}}">
 <div class="row"><button name="action" value="cancel">{{index .T "cancel"}}</button><button class="primary" name="action" value="connect">{{index .T "connect"}}</button></div></form>
 <div class="kv">{{if .Account}}<span>{{index .T "account"}}</span><span>{{.Account}}</span>{{else}}<span>{{index .T "server"}}</span><span>{{.Server}}</span>{{end}}</div>
@@ -410,7 +417,7 @@ var consentPage = template.Must(template.New("consent").Funcs(funcs).Parse(pageH
 <p class="muted">{{index .T "waiting"}}</p>
 <div class="row"><a class="btn" href="{{.ContinueURL}}">{{index .T "later"}}</a></div>
 {{else if eq .State "awaiting_approval"}}
-<h1>{{index .T "oneMore"}}</h1><p>{{f (index .T "offlineBody") .App}}</p>
+<h1>{{index .T "oneMore"}}</h1><p>{{if .MCPOff}}{{f (index .T "mcpOffBody") .App}}{{else}}{{f (index .T "offlineBody") .App}}{{end}}</p>
 <div class="row"><a class="btn primary" href="{{.ContinueURL}}">{{f (index .T "continue") .App}}</a></div>
 {{else if eq .State "awaiting_setup"}}
 <h1>{{index .T "oneMore"}}</h1><p>{{f (index .T "setupBody") .App}}</p>

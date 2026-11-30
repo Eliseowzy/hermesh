@@ -85,7 +85,10 @@ enum SheetKind: Identifiable, Hashable {
     case sessionInfo(String)
     case renew(String) // grant id
     case scope(String) // grant id
-    case connectAgent
+    /// mcp: opened on MCP (after turning it on from there).
+    case connectAgent(mcp: Bool = false)
+    /// Turning MCP connections on (docs/connect-methods.md); thenConnect: back to Connect Your Agent.
+    case mcpOn(thenConnect: Bool = false)
     case addMachine
     case enterCode
     case scan
@@ -1619,6 +1622,24 @@ final class AppModel {
                 : String(localized: "Disconnected “\(c.label)”; \(listText(offline)) will hear once online"))
             if case .grant(let id)? = path.last, id == c.grantID { path.removeLast() }
         } catch { report(error) }
+    }
+
+    /// Turns MCP connections on or off (docs/connect-methods.md): the next
+    /// root cert says so. Off disconnects every one of them.
+    func setMCPAllowed(_ allowed: Bool) async -> Bool {
+        guard let api else { return false }
+        signer.expect(.types([SigningPreview.rootCert]))
+        do {
+            let ended = try await api.setMCPAllowed(allowed)
+            await refreshStatus()
+            clients = (try? await api.clients()) ?? clients
+            show(allowed ? String(localized: "MCP connections are on")
+                : ended > 0 ? String(localized: "MCP connections are off · \(ended) disconnected") : String(localized: "MCP connections are off"))
+            return true
+        } catch {
+            report(error)
+            return false
+        }
     }
 
     func setPaused(_ m: Machine, _ paused: Bool) async {

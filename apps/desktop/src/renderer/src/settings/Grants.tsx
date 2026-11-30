@@ -8,10 +8,11 @@ import { i18n } from "../../../shared/i18n";
 import { local } from "../api";
 import { AgentName, GrantAvatar } from "../components";
 import { Icon } from "../icons";
+import { mcpServer, mcpState } from "../personal";
 import { hostOf } from "../sheets/Pairing";
 import { machineName } from "../Sidebar";
 import { useNow, useStore, type Store } from "../store";
-import { GoRow, More, Row, useDismiss } from "./common";
+import { GoRow, More, Row, SRow, Switch, useDismiss } from "./common";
 import { LookSheet } from "./LookSheet";
 import { Wakes } from "./Wakes";
 
@@ -31,6 +32,9 @@ function Left({ c, now, plain }: { c: Client; now: Date; plain?: boolean }) {
   }
   return <span>{t("grants.daysLeft", { count: days })}</span>;
 }
+
+/** Names as a list ("a, b"). */
+const listNames = (names: string[]) => list(names);
 
 /** Names as a list ("a, b"). */
 function list(names: string[]): string {
@@ -109,7 +113,86 @@ export function GrantsHelp() {
   );
 }
 
-/** Access: the grants, each opening what it may use and changing or ending it. */
+/** Connect Agent…, in the Access title bar once there is an agent (the empty page has its own). */
+export function GrantsConnect() {
+  const { t } = useTranslation("settings");
+  const st = useStore();
+  if (!st.clients.some((c) => !c.revoked)) return null;
+  return (
+    <button className="btn no-drag grant-connect" onClick={() => st.set({ sheet: { kind: "newGrant" } })}>
+      <Icon name="plus" />
+      {t("grants.connect")}
+    </button>
+  );
+}
+
+// The line about connections from before the switch, once read (per device).
+const inheritedSeen = "hermesh.mcpInheritedSeen";
+
+/**
+ * MCP connections (docs/connect-methods.md): the owner's switch, then the
+ * connections themselves. Turning it on opens its sheet; turning it off asks
+ * first, naming what it disconnects. An owner from before the switch who has
+ * such connections keeps it on, and is told once.
+ */
+function McpSection({ list, row }: { list: Client[]; row: (c: Client) => React.ReactNode }) {
+  const { t } = useTranslation("settings");
+  const st = useStore();
+  const mcp = mcpState(st.status);
+  const server = mcpServer(st.status);
+  const [seen, setSeen] = useState(() => localStorage.getItem(inheritedSeen) === "1");
+  // Without an account there is no owner whose choice it would be.
+  if (!st.status?.initialized || st.status.signedOut) return null;
+  if (!mcp.switchable) {
+    // A core from before the switch: its MCP connections, as they are.
+    return list.length ? (
+      <div>
+        <div className="fhead grant-head">{t("grants.mcpHead")}<span className="grant-tag warn">{t("grants.mcpTag", { server })}</span></div>
+        <div className="fgroup" role="list" aria-label={t("grants.mcpHead")}>{list.map(row)}</div>
+      </div>
+    ) : null;
+  }
+  const turnOff = () =>
+    st.set({
+      sheet: {
+        kind: "confirm",
+        title: t("grants.mcpOffTitle"),
+        message: list.length ? t("grants.mcpOffMessage", { count: list.length, names: listNames(list.map((c) => agentName(c.label))) }) : t("grants.mcpOffMessageNone"),
+        button: t(list.length ? "grants.mcpOffButton" : "grants.mcpOffButtonNone"),
+        run: async () => {
+          const r = await local.setMCPAllowed({ allowed: false });
+          await st.refresh();
+          st.show(r.disconnected ? t("grants.mcpOffDone", { count: r.disconnected }) : t("grants.mcpOffDoneNone"));
+        },
+      },
+    });
+  return (
+    <div data-testid="mcp-section">
+      <div className="fhead grant-head">
+        {t("grants.mcpHead")}
+        <span className={`grant-tag ${mcp.on ? "warn" : ""}`}>
+          {mcp.on && <Icon name="warn" />}
+          {t("grants.mcpTag", { server })}
+        </span>
+      </div>
+      {mcp.inherited && !seen && (
+        <div className="set-banner grant-inherited" role="status">
+          <div className="ft">{t("grants.mcpInherited", { count: list.length })}</div>
+          <button className="btn" onClick={() => (localStorage.setItem(inheritedSeen, "1"), setSeen(true))}>{t("grants.mcpInheritedOk")}</button>
+        </div>
+      )}
+      <div className="fgroup" role="list" aria-label={t("grants.mcpHead")}>
+        <SRow title={t("grants.mcpAllow")} desc={mcp.on ? t("grants.mcpAllowOn", { server }) : t("grants.mcpAllowOff")}>
+          <Switch on={mcp.on} label={t("grants.mcpAllow")} set={(on) => (on ? st.set({ sheet: { kind: "mcpOn" } }) : turnOff())} />
+        </SRow>
+        {list.map(row)}
+      </div>
+      <p className="set-note">{t("grants.mcpNote")}</p>
+    </div>
+  );
+}
+
+/** Access: the grants by the way they connect, each opening what it may use and changing or ending it. */
 export function Grants({ open, select }: { open: string; select: (id: string) => void }) {
   const { t } = useTranslation("settings");
   const st = useStore();
@@ -118,6 +201,20 @@ export function Grants({ open, select }: { open: string; select: (id: string) =>
   const c = clients.find((x) => x.grantId === open);
   const connect = () => st.set({ sheet: { kind: "newGrant" } });
   if (c) return <GrantDetail c={c} />;
+  const row = (x: Client) => {
+    const scope = scopeShort(t, x);
+    const used = usedText(st, x, now);
+    return (
+      <GoRow key={x.grantId} icon={<GrantAvatar c={x} size="md" />} title={agentName(x.label)} sub={scope ? `${scope} · ${used}` : used} onClick={() => select(x.grantId)}>
+        <span className="fv-side">
+          <Left c={x} now={now} />
+        </span>
+      </GoRow>
+    );
+  };
+  // An MCP connection's key is held by a server; every other agent holds its own.
+  const own = clients.filter((x) => !x.custodian);
+  const held = clients.filter((x) => x.custodian);
 
   if (clients.length === 0) {
     return (
@@ -133,32 +230,30 @@ export function Grants({ open, select }: { open: string; select: (id: string) =>
           <button className="btn primary" onClick={connect}>{t("grants.connect")}</button>
           <span className="grant-empty-foot">{t("grants.emptyFoot")}</span>
         </div>
+        <McpSection list={held} row={row} />
       </div>
     );
   }
 
   return (
     <div className="form">
-      <div className="fgroup" role="list" aria-label={t("pages.grants")}>
-        {clients.map((x) => {
-          const scope = scopeShort(t, x);
-          const used = usedText(st, x, now);
-          return (
-            <GoRow key={x.grantId} icon={<GrantAvatar c={x} size="md" />} title={agentName(x.label)} sub={scope ? `${scope} · ${used}` : used} onClick={() => select(x.grantId)}>
-              <span className="fv-side">
-                <Left c={x} now={now} />
-              </span>
-            </GoRow>
-          );
-        })}
+      <div data-testid="cli-section">
+        <div className="fhead grant-head">
+          {t("grants.cliHead")}
+          <span className="grant-tag ok">
+            <Icon name="shield" />
+            {t("grants.cliTag")}
+          </span>
+        </div>
+        {own.length > 0 && (
+          <div className="fgroup" role="list" aria-label={t("grants.cliHead")}>
+            {own.map(row)}
+          </div>
+        )}
+        <p className="set-note">{t("grants.cliNote")}</p>
       </div>
-      <div className="grant-foot-bar">
-        <span>{t("grants.listHint")}</span>
-        <button className="btn" onClick={connect}>
-          <Icon name="plus" />
-          {t("grants.connect")}
-        </button>
-      </div>
+      <McpSection list={held} row={row} />
+      <p className="set-note grant-hint">{t("grants.listHint")}</p>
     </div>
   );
 }

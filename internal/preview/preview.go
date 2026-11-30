@@ -239,6 +239,14 @@ func root(c *identityv1.RootCert, h Hints, confirmed bool, w words) Card {
 			Why: w.f("This computer becomes your first trusted device; any device that joins later must be approved by a trusted device."), Own: true}
 	}
 	lines := []string{w.f("Your trusted devices after this: %s", list), w.f("Version %d", c.Version)}
+	// What the cert says of MCP connections (docs/connect-methods.md §2),
+	// whatever else it changes.
+	switch c.CustodialPolicy {
+	case identityv1.CustodialPolicy_CUSTODIAL_POLICY_ALLOWED:
+		lines = append(lines, w.f("MCP connections: on"))
+	case identityv1.CustodialPolicy_CUSTODIAL_POLICY_DENIED:
+		lines = append(lines, w.f("MCP connections: off"))
+	}
 	if h.Devices == nil {
 		return Card{Title: w.f("Update your list of trusted devices"), Lines: lines, Why: w.f("The list above becomes your trusted devices.")}
 	}
@@ -265,6 +273,16 @@ func root(c *identityv1.RootCert, h Hints, confirmed bool, w words) Card {
 		slices.Sort(gone)
 		return Card{Title: w.f("Remove trusted device “%s”", strings.Join(gone, w.f("”, “"))), Lines: lines,
 			Why: w.f("It can no longer approve anything, and its own machine goes with it; this computer re-issues the machine and agent credentials it signed.")}
+	}
+	// The same devices: the cert is the owner's choice about MCP connections.
+	switch c.CustodialPolicy {
+	case identityv1.CustodialPolicy_CUSTODIAL_POLICY_ALLOWED:
+		return Card{Title: w.f("Turn on MCP connections"), Lines: lines,
+			Why:     w.f("Apps such as ChatGPT and Claude can then ask to connect through a server that holds their key. You still approve each one."),
+			Warning: w.f("That server can act as those connections within what you approve. If it is compromised, so can an attacker.")}
+	case identityv1.CustodialPolicy_CUSTODIAL_POLICY_DENIED:
+		return Card{Title: w.f("Turn off MCP connections"), Lines: lines,
+			Why: w.f("Nothing reaches your machines by MCP any more: every MCP connection is disconnected. Agents connected by the CLI are not affected.")}
 	}
 	return Card{Title: w.f("Update your list of trusted devices"), Lines: lines, Why: w.f("The list above becomes your trusted devices.")}
 }

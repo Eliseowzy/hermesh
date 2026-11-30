@@ -122,6 +122,32 @@ func TestCards(t *testing.T) {
 		t.Fatalf("removing a device: %+v %v", cs, err)
 	}
 
+	// The same devices, and the owner's choice about MCP connections
+	// (docs/connect-methods.md): the card says which, and warns of turning
+	// them on. A cert that also adds a device still says what it carries.
+	h = Hints{Devices: map[string]string{identity.Fingerprint(old): "phone", identity.Fingerprint(added): "vps-2"}}
+	on := &identityv1.RootCert{OwnerId: "o_x", Version: 3, RootKeys: root.RootKeys, CustodialPolicy: identityv1.CustodialPolicy_CUSTODIAL_POLICY_ALLOWED}
+	cs, err = Cards([]*localv1.SigningRequest{request(t, on)}, h, "en")
+	if err != nil || cs[0].Title != "Turn on MCP connections" || !strings.Contains(cs[0].Warning, "compromised") || !slices.Contains(cs[0].Lines, "MCP connections: on") || cs[0].Code != "" {
+		t.Fatalf("turning MCP connections on: %+v %v", cs, err)
+	}
+	if JoinMatch([]*localv1.SigningRequest{request(t, on)}, h) != nil {
+		t.Fatal("a cert that adds no device shows digits")
+	}
+	off := &identityv1.RootCert{OwnerId: "o_x", Version: 4, RootKeys: root.RootKeys, CustodialPolicy: identityv1.CustodialPolicy_CUSTODIAL_POLICY_DENIED}
+	cs, err = Cards([]*localv1.SigningRequest{request(t, off)}, h, "en")
+	if err != nil || cs[0].Title != "Turn off MCP connections" || cs[0].Warning != "" || !strings.Contains(cs[0].Why, "CLI are not affected") {
+		t.Fatalf("turning MCP connections off: %+v %v", cs, err)
+	}
+	if cs, _ := Cards([]*localv1.SigningRequest{request(t, on)}, h, "zh-CN"); cs[0].Title != "开启 MCP 连接" || !slices.Contains(cs[0].Lines, "MCP 连接：开启") {
+		t.Fatalf("turning MCP connections on, in Chinese: %+v", cs[0])
+	}
+	carried := &identityv1.RootCert{OwnerId: "o_x", Version: 2, RootKeys: root.RootKeys, CustodialPolicy: identityv1.CustodialPolicy_CUSTODIAL_POLICY_ALLOWED}
+	cs, err = Cards([]*localv1.SigningRequest{request(t, carried)}, Hints{Devices: map[string]string{identity.Fingerprint(old): "phone"}}, "en")
+	if err != nil || cs[0].Title != "Add “vps-2” as a trusted device" || !slices.Contains(cs[0].Lines, "MCP connections: on") {
+		t.Fatalf("adding a device with MCP connections on: %+v %v", cs, err)
+	}
+
 	// Joining: this computer's request, and its own machine, admitted by its key.
 	join := &identityv1.PairingRequest{Kind: identityv1.PairingKind_PAIRING_KIND_DEVICE, Label: "pc", OwnerId: "o_x", SubjectPublicKey: spki(t)}
 	own := &identityv1.MachineCert{OwnerId: "o_x", MachineId: "m_2", MachinePublicKey: spki(t), DeviceKeyId: "k_1"}

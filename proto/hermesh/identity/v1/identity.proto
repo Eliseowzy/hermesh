@@ -43,6 +43,20 @@ message RootCert {
   repeated RootKey root_keys = 3;
   uint64 version = 4;
   google.protobuf.Timestamp issued_at = 5;
+  // Whether clients whose key a server holds (MCP connections, a grant with
+  // a custodian) may be granted access (docs/connect-methods.md §2). Every
+  // later cert carries it over unless it is the one that changes it.
+  CustodialPolicy custodial_policy = 6;
+}
+
+// CustodialPolicy is the owner's choice about MCP connections.
+enum CustodialPolicy {
+  // No choice was made (a root cert from before there was one): custodial
+  // clients are let in while one is connected, as before.
+  CUSTODIAL_POLICY_UNSPECIFIED = 0;
+  CUSTODIAL_POLICY_ALLOWED = 1;
+  // No custodial client is granted access, and a machine refuses one.
+  CUSTODIAL_POLICY_DENIED = 2;
 }
 
 // RootChain is every RootCert of an owner, version 1 first. Verifiers keep

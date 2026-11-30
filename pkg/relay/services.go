@@ -149,6 +149,22 @@ func (p *publicService) SubmitPairing(ctx context.Context, req *relayv1.SubmitPa
 	return s.submitPairing(req.Request, false)
 }
 
+// ErrCustodialDenied is what a custodial pairing request is refused with
+// while its owner has MCP connections turned off.
+const ErrCustodialDenied = "the owner has MCP connections turned off"
+
+// CustodialDenied reports whether the owner's root cert turns MCP
+// connections off (docs/connect-methods.md §2): no request for one reaches
+// their devices then. A cert that makes no choice doesn't: the owner's
+// devices decide.
+func (s *Server) CustodialDenied(ownerID string) bool {
+	t, err := s.loadTenant(ownerID)
+	if err != nil || t == nil {
+		return false
+	}
+	return t.trust.Root().GetCustodialPolicy() == identityv1.CustodialPolicy_CUSTODIAL_POLICY_DENIED
+}
+
 // SubmitCustodialPairing submits, from the embedding server's own MCP
 // gateway, a client pairing request whose key that server holds: the
 // request names its custodian, which a request from the network may not.
@@ -184,6 +200,9 @@ func (s *Server) submitPairing(request *identityv1.Signed, custodial bool) (*rel
 		return nil, errf(connect.CodeFailedPrecondition, "relay is not claimed yet")
 	case pr.OwnerId != s.singleOwner():
 		return nil, errf(connect.CodeInvalidArgument, "pairing request is for a different owner")
+	}
+	if custodial && s.CustodialDenied(pr.OwnerId) {
+		return nil, errf(connect.CodeFailedPrecondition, ErrCustodialDenied)
 	}
 	switch pr.Kind {
 	case identityv1.PairingKind_PAIRING_KIND_MACHINE, identityv1.PairingKind_PAIRING_KIND_CLIENT:

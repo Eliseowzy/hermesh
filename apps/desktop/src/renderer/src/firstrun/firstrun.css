@@ -35,12 +35,48 @@
 .pa-name{display:flex;align-items:center;gap:10px;margin:0 0 10px 2px;font-size:12.5px;color:var(--l2)}
 .pa-name .field{width:220px}
 .pa-msg{position:relative}
-.pa-msg .msgbox{padding-right:92px;overflow-wrap:anywhere}
+.pa-msg .msgbox{padding-right:92px;overflow-wrap:anywhere;max-height:176px;overflow-y:auto}
 .pa-msg>.btn{position:absolute;top:10px;right:10px}
 .pa-queue{display:flex;align-items:center;gap:8px;margin:0 2px 12px;font-size:12.5px;color:var(--l2)}
 .pa-queue span{display:inline-flex;align-items:center;gap:8px}
 .pa-queue .end{margin-left:auto}
 .pa-wait{display:flex;align-items:center;gap:8px;margin:14px 2px 0;font-size:12.5px;color:var(--l2)}
+/* How it connects (docs/connect-methods.md): the two ways, what each costs, the agents that take it,
+   and, for one that doesn't, why (in place of what to send). */
+.pa-method{margin:10px 0 14px}
+.pa-method em{font-style:normal;font-size:10.5px;font-weight:600;line-height:16px;padding:0 5px;border-radius:4px;color:var(--green);background:var(--green-bg)}
+.pa-method .ic{width:12px;height:12px;color:var(--l2)}
+.pa-way{margin:0 0 12px}
+.pa-trust{display:flex;gap:9px;align-items:flex-start;margin:0 0 12px;padding:9px 11px;border-radius:9px;background:var(--fill);font-size:12px;line-height:1.5;color:var(--l2)}
+.pa-trust .ic{flex:none;width:14px;height:14px;margin-top:2px;color:var(--green)}
+.pa-trust b{color:var(--l1);font-weight:600}
+.pa-trust.mcp{background:var(--orange-bg);color:var(--l1)}
+.pa-trust.mcp .ic{color:var(--orange)}
+.pa-tile{position:relative;display:inline-flex}
+.pa-tile>i{position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);font-style:normal;white-space:nowrap;font-size:9.5px;font-weight:600;line-height:14px;padding:0 5px;border-radius:7px;background:var(--win);color:var(--l1);box-shadow:0 0 0 .5px var(--menu-bd),0 1px 2px rgba(0,0,0,.18)}
+.pa.off .pa-tile>:first-child{filter:grayscale(1);opacity:.42}
+.pa.off.on{background:var(--fill);box-shadow:inset 0 0 0 1.5px var(--l4)}
+.pa-icon.letter{display:inline-flex;align-items:center;justify-content:center;flex:none}
+.pa-icon.letter i{width:80%;height:80%;border-radius:23%;display:flex;align-items:center;justify-content:center;font-style:normal;font-weight:600;color:#fff;box-shadow:0 1px 2px rgba(0,0,0,.18)}
+.pa-locked{display:flex;flex-direction:column;align-items:center;gap:8px;padding:22px 26px;border-radius:10px;background:var(--fill);text-align:center}
+.pa-locked b{font-size:13.5px;font-weight:600}
+.pa-locked p{margin:0;max-width:420px;font-size:12px;line-height:1.55;color:var(--l2)}
+.pa-lock{width:34px;height:34px;border-radius:50%;background:var(--fill2);color:var(--l2);display:flex;align-items:center;justify-content:center}
+.pa-lock .ic{width:16px;height:16px}
+.pa-note{margin:10px 2px 0;font-size:11.5px;line-height:1.5;color:var(--l2)}
+.pa-note .link{margin-left:6px}
+/* Turn On MCP Connections: the two ways side by side, what bounds the risk, the box to tick. */
+.mcp-cmp{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 12px}
+.mcp-cmp>div{padding:10px 12px;border-radius:10px;background:var(--fill);font-size:12px;line-height:1.5;color:var(--l2)}
+.mcp-cmp b{display:flex;align-items:center;gap:6px;margin-bottom:4px;font-size:12.5px;font-weight:600;color:var(--l1)}
+.mcp-cmp .ic{width:13px;height:13px}
+.mcp-cmp .cli .ic{color:var(--green)}
+.mcp-cmp .mcp .ic{color:var(--orange)}
+.mcp-limits{margin:0 0 14px;padding:0 0 0 2px;list-style:none;display:flex;flex-direction:column;gap:5px;font-size:12px;line-height:1.5;color:var(--l2)}
+.mcp-limits li{display:flex;gap:8px}
+.mcp-limits li::before{content:"·";color:var(--l3)}
+.mcp-ack{display:flex;gap:8px;align-items:flex-start;font-size:12.5px;line-height:1.5;color:var(--l1)}
+.mcp-ack input{margin:3px 0 0;accent-color:var(--accent)}
 /* A status page (signing in, joining, removed, connected): its picture,
    title and line centred in the window, then what to do with it. */
 .status{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding-bottom:24px}

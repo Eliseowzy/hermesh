@@ -347,6 +347,8 @@ test("the session title bar floats over the conversation as liquid glass, resizi
     const barBox = (await bar.boundingBox())!;
     expect(barBox.y).toBe(0);
     expect(barBox.height).toBe(44);
+    // Opened at its end, the conversation lies under the bar once it has scrolled there: glass, not flat.
+    await expect(bar).not.toHaveClass(/\bflat\b/);
 
     const filterInfo = await bar.evaluate((el) => {
       const bf = getComputedStyle(el).backdropFilter || el.style.backdropFilter;

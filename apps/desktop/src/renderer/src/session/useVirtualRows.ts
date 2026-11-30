@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { syncRunningAnimations } from "../runningSync";
 import { KindMeans, parts, positions, segments, windowOf, type Part } from "./virtual";
 
 // A long conversation draws the rows within a screen of what is in sight, and stands in for the
@@ -121,7 +122,11 @@ export function useVirtualRows({ scroller, list, rows, initial }: {
         const off = r.height > 0 && (r.bottom < sr.top - 160 || r.top > sr.bottom + 160);
         if (off !== el.hasAttribute("data-offscreen")) {
           if (off) el.setAttribute("data-offscreen", "1");
-          else el.removeAttribute("data-offscreen");
+          else {
+            // Back in sight, its paused shimmer joins the others' phase again, as the sidebar's rows do.
+            el.removeAttribute("data-offscreen");
+            syncRunningAnimations(el);
+          }
         }
       }
     }

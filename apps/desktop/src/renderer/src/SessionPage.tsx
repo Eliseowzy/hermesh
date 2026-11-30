@@ -1772,6 +1772,20 @@ export function SessionPage() {
           <Icon name="info" />
         </button>
       )}
+      {activeSessionId && currentSession && (
+        <button
+          type="button"
+          className={`tb ${moreMenu ? "on" : ""}`}
+          title={t("sessionMenu.more", { ns: "common" })}
+          aria-label={t("sessionMenu.more", { ns: "common" })}
+          aria-haspopup="menu"
+          aria-expanded={Boolean(moreMenu)}
+          data-testid="toolbar-more-btn"
+          onClick={(e) => setMoreMenu(moreMenu ? null : { anchor: e.currentTarget, keyboard: e.detail === 0 })}
+        >
+          <Icon name="more" />
+        </button>
+      )}
       {activeSessionId && !filesOpen && (
         <button
           className="tb"
@@ -1785,20 +1799,6 @@ export function SessionPage() {
           }}
         >
           <Icon name="panelRight" />
-        </button>
-      )}
-      {activeSessionId && currentSession && (
-        <button
-          type="button"
-          className={`tb ${moreMenu ? "on" : ""}`}
-          title={t("sessionMenu.more", { ns: "common" })}
-          aria-label={t("sessionMenu.more", { ns: "common" })}
-          aria-haspopup="menu"
-          aria-expanded={Boolean(moreMenu)}
-          data-testid="toolbar-more-btn"
-          onClick={(e) => setMoreMenu(moreMenu ? null : { anchor: e.currentTarget, keyboard: e.detail === 0 })}
-        >
-          <Icon name="more" />
         </button>
       )}
       {moreMenu && activeSessionId && currentSession && (() => {

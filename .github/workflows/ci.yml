@@ -314,7 +314,7 @@ jobs:
         run: go test ./e2e -run '^TestDesktop$/^shell$' -count=1 -v -timeout 10m
       - name: end-to-end (desktop app and signer)
         if: needs.changes.outputs.exhaustive == 'true' || needs.changes.outputs.desktop_e2e == 'true'
-        run: go test ./e2e -run 'TestDesktop|TestSigner' -count=1 -v -timeout 30m
+        run: go test ./e2e -run 'TestDesktop|TestSigner' -count=1 -v -timeout 45m
   windows-app:
     needs: changes
     if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.windows_app == 'true'

@@ -75,13 +75,16 @@ test("hermeshd of another version: once no session is busy, launchd loads its jo
   await expect.poll(async () => {
     await advance();
     return (await seen()).loginItems.length;
-  }).toBe(2);
+  }).toBe(3);
   await expect.poll(async () => (await seen()).launchctl.map(([verb]) => verb)).toEqual(["kickstart", "bootout", "print", "print", "kickstart"]);
   const { launchctl, loginItems } = await seen();
-  // A kickstart would run the new binary under the plist launchd loaded. Registering again blocks while the old process exits, so the app waits for that first, then kickstarts the newly loaded RunAtLoad=false job.
+  // A kickstart would run the new binary under the plist launchd loaded. SMAppService's job rejects a bootout, so the app
+  // unregisters it first; registering again blocks while the old process exits, so the app waits for that, then registers
+  // and kickstarts the newly loaded RunAtLoad=false job.
   expect(new Set(launchctl.map(([, job]) => job)).size).toBe(1);
   expect(launchctl[1][1]).toMatch(/^gui\/\d+\/com\.hermesh\.app\.daemon$/);
-  expect(loginItems[1]).toEqual({ type: "agentService", serviceName: "com.hermesh.app.daemon.plist", openAtLogin: true });
+  const daemon = { type: "agentService", serviceName: "com.hermesh.app.daemon.plist" };
+  expect(loginItems.slice(1)).toEqual([{ ...daemon, openAtLogin: false }, { ...daemon, openAtLogin: true }]);
 });
 
 test("from Applications the app starts normally; update errors explain recovery and fold technical details", async () => {

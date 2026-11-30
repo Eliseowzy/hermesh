@@ -15,7 +15,6 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	identityv1 "github.com/hermeshai/hermesh/gen/go/hermesh/identity/v1"
 	sessionv1 "github.com/hermeshai/hermesh/gen/go/hermesh/session/v1"
 	"github.com/hermeshai/hermesh/internal/kernel/store"
 	"github.com/hermeshai/hermesh/internal/runtime"
@@ -274,11 +273,7 @@ func (e *Engine) resolveCommandWorkdir(sess *sessionv1.Session) (string, error) 
 		}
 		base = filepath.Clean(ws.Path)
 	}
-	if sess.GetWorkspaceStrategy().GetMode() == identityv1.Workspace_WORKSPACE_WORKTREE {
-		wt := sess.GetWorkspaceStrategy().GetWorktreePath()
-		if wt == "" {
-			wt = filepath.Join(e.vcs.WorktreesRoot(), sess.SessionId)
-		}
+	if wt, ok := e.sessionWorktreeDir(sess, base); ok && wt != "" {
 		wt = filepath.Clean(wt)
 		if st, err := os.Stat(wt); err == nil && st.IsDir() {
 			return wt, nil

@@ -27,6 +27,7 @@ import (
 	machinev1 "github.com/hermeshai/hermesh/gen/go/hermesh/machine/v1"
 	sessionv1 "github.com/hermeshai/hermesh/gen/go/hermesh/session/v1"
 	"github.com/hermeshai/hermesh/internal/kernel"
+	"github.com/hermeshai/hermesh/internal/kernel/vcs"
 )
 
 // A machine's storage (docs/settings-environments.md §5.7): the checkouts it
@@ -133,15 +134,18 @@ func kept(code connect.Code, block machinev1.WorkspaceBlock, path, format string
 }
 
 type cachedWorkspaceEntry struct {
-	SessionID   string                   `json:"sid"`
-	ProjectID   string                   `json:"pid"`
-	Path        string                   `json:"path"`
-	SizeBytes   uint64                   `json:"size"`
-	SizeError   string                   `json:"size_err,omitempty"`
-	Block       machinev1.WorkspaceBlock `json:"block"`
-	BlockPath   string                   `json:"block_path,omitempty"`
-	Fingerprint string                   `json:"fp"`
-	UpdatedAtNs int64                    `json:"updated_ns"`
+	SessionID    string                   `json:"sid"`
+	ProjectID    string                   `json:"pid"`
+	Title        string                   `json:"title,omitempty"`
+	Path         string                   `json:"path"`
+	SizeBytes    uint64                   `json:"size"`
+	SizeError    string                   `json:"size_err,omitempty"`
+	Block        machinev1.WorkspaceBlock `json:"block"`
+	BlockPath    string                   `json:"block_path,omitempty"`
+	Fingerprint  string                   `json:"fp"`
+	UpdatedAtNs  int64                    `json:"updated_ns"`
+	LastActiveNs int64                    `json:"last_active_ns,omitempty"`
+	Orphan       bool                     `json:"orphan,omitempty"`
 }
 
 type persistedWorkspaceScan struct {
@@ -256,12 +260,82 @@ func (n *Machine) persistWorkspaceCacheLocked() {
 	_ = n.st.Set(kScanCache, raw)
 }
 
-func (n *Machine) storageDiskSpace() (free, total uint64) {
-	if f, sz, ok := diskSpace(n.worktreeRoot()); ok {
+func diskSpaceNearest(path string) (free, total uint64, ok bool) {
+	if path == "" {
+		return 0, 0, false
+	}
+	cur := filepath.Clean(path)
+	if abs, err := filepath.Abs(cur); err == nil {
+		cur = abs
+	}
+	for {
+		if _, err := os.Stat(cur); err == nil {
+			return diskSpace(cur)
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return 0, 0, false
+		}
+		cur = parent
+	}
+}
+
+func (n *Machine) storageDiskSpace(rows []*machinev1.Workspace) (free, total uint64) {
+	if n.cfg.WorktreesDir != "" {
+		if f, sz, ok := diskSpaceNearest(n.cfg.WorktreesDir); ok {
+			return f, sz
+		}
+	}
+	if len(rows) > 0 {
+		byRoot := map[string]uint64{}
+		bestDir := ""
+		var bestBytes uint64
+		for _, w := range rows {
+			if w == nil || w.Path == "" {
+				continue
+			}
+			dir := filepath.Dir(filepath.Clean(w.Path))
+			byRoot[dir] += w.SizeBytes
+			if bestDir == "" || byRoot[dir] > bestBytes {
+				bestDir = dir
+				bestBytes = byRoot[dir]
+			}
+		}
+		if bestDir != "" {
+			if f, sz, ok := diskSpaceNearest(bestDir); ok {
+				return f, sz
+			}
+		}
+	}
+	if n.st != nil {
+		if projects, err := n.st.Projects(); err == nil {
+			var crossPath string
+			allCross := false
+			for _, p := range projects {
+				if p.InPlace() || p.Path == "" {
+					continue
+				}
+				if vcs.SameFilesystem(p.Path, n.worktreeRoot()) {
+					allCross = false
+					break
+				}
+				if crossPath == "" {
+					crossPath = p.Path
+					allCross = true
+				}
+			}
+			if allCross && crossPath != "" {
+				if f, sz, ok := diskSpaceNearest(crossPath); ok {
+					return f, sz
+				}
+			}
+		}
+	}
+	if f, sz, ok := diskSpaceNearest(n.worktreeRoot()); ok {
 		return f, sz
 	}
 	if n.cfg.DataDir != "" {
-		if f, sz, ok := diskSpace(n.cfg.DataDir); ok {
+		if f, sz, ok := diskSpaceNearest(n.cfg.DataDir); ok {
 			return f, sz
 		}
 	}
@@ -281,11 +355,219 @@ func sortWorkspacesLargestFirst(rows []*machinev1.Workspace) {
 }
 
 func (n *Machine) worktreeRoot() string {
+	if n.cfg.WorktreesDir != "" {
+		return n.cfg.WorktreesDir
+	}
 	return filepath.Join(n.cfg.DataDir, "worktrees")
 }
 
 func (n *Machine) expectedWorktreePath(sessionID string) string {
 	return filepath.Join(n.worktreeRoot(), sessionID)
+}
+
+func validWorktreeDirName(id string) bool {
+	return id != "" && id != "." && id != ".." && !strings.HasPrefix(id, ".") && !strings.ContainsAny(id, `/\`)
+}
+
+func isLinkedWorktreeMarker(dir string) bool {
+	st, err := os.Lstat(filepath.Join(dir, ".git"))
+	return err == nil && st.Mode().IsRegular()
+}
+
+func (n *Machine) managedWorktreeRoots() []string {
+	var roots []string
+	add := func(dir string) {
+		if dir == "" {
+			return
+		}
+		clean := filepath.Clean(dir)
+		if slices.ContainsFunc(roots, func(ex string) bool { return samePath(ex, clean) }) {
+			return
+		}
+		roots = append(roots, clean)
+	}
+	add(n.worktreeRoot())
+	if n.cfg.DataDir != "" {
+		add(filepath.Join(n.cfg.DataDir, "worktrees"))
+	}
+	if n.st != nil {
+		if projects, err := n.st.Projects(); err == nil {
+			for _, p := range projects {
+				for _, r := range vcs.ColocatedWorktreesRoots(p.Path) {
+					add(r)
+				}
+			}
+		}
+	}
+	if n.sessions != nil {
+		if wss, err := n.sessions.Store().Workspaces(); err == nil {
+			for _, ws := range wss {
+				if ws.ProjectID == kernel.ScratchProjectID {
+					continue
+				}
+				for _, r := range vcs.ColocatedWorktreesRoots(ws.Path) {
+					add(r)
+				}
+			}
+		}
+	}
+	return roots
+}
+
+func (n *Machine) isManagedWorktreePath(path, sessionID string) bool {
+	if path == "" || !validWorktreeDirName(sessionID) {
+		return false
+	}
+	clean := filepath.Clean(path)
+	if filepath.Base(clean) != sessionID {
+		return false
+	}
+	parent := filepath.Dir(clean)
+	for _, root := range n.managedWorktreeRoots() {
+		if samePath(parent, root) {
+			return true
+		}
+	}
+	if filepath.Base(parent) == "worktrees" && isLinkedWorktreeMarker(clean) {
+		return true
+	}
+	return false
+}
+
+func (n *Machine) findExistingManagedWorktree(projectID, sessionID string) string {
+	if !validWorktreeDirName(sessionID) {
+		return ""
+	}
+	if projectID != "" && projectID != kernel.ScratchProjectID {
+		if repo := n.repoPathForProject(projectID); repo != "" {
+			for _, root := range vcs.ColocatedWorktreesRoots(repo) {
+				cand := filepath.Join(root, sessionID)
+				if st, err := os.Lstat(cand); err == nil && st.IsDir() {
+					return cand
+				}
+			}
+		}
+	}
+	for _, root := range n.managedWorktreeRoots() {
+		cand := filepath.Join(root, sessionID)
+		if st, err := os.Lstat(cand); err == nil && st.IsDir() {
+			return cand
+		}
+	}
+	return ""
+}
+
+func (n *Machine) sessionWorktreePath(s *sessionv1.Session) (string, bool) {
+	if s == nil || s.ProjectId == kernel.ScratchProjectID || !validWorktreeDirName(s.SessionId) {
+		return "", false
+	}
+	mode := cmp.Or(s.Workspace, s.GetWorkspaceStrategy().GetMode())
+	if mode == identityv1.Workspace_WORKSPACE_IN_PLACE {
+		return "", false
+	}
+	if wt := s.GetWorkspaceStrategy().GetWorktreePath(); wt != "" {
+		if _, err := os.Lstat(wt); err == nil {
+			if n.isManagedWorktreePath(wt, s.SessionId) {
+				return wt, true
+			}
+			return "", false
+		} else if !os.IsNotExist(err) {
+			if n.isManagedWorktreePath(wt, s.SessionId) {
+				return wt, true
+			}
+			return "", false
+		}
+		if ex := n.findExistingManagedWorktree(s.ProjectId, s.SessionId); ex != "" {
+			return ex, true
+		}
+		clean := filepath.Clean(wt)
+		if n.isManagedWorktreePath(clean, s.SessionId) ||
+			(filepath.Base(clean) == s.SessionId && filepath.Base(filepath.Dir(clean)) == "worktrees") {
+			return wt, true
+		}
+		return "", false
+	}
+	if ex := n.findExistingManagedWorktree(s.ProjectId, s.SessionId); ex != "" {
+		return ex, true
+	}
+	return "", false
+}
+
+func (n *Machine) projectIDForRepoPath(repoDir, sessionID string) string {
+	if repoDir != "" {
+		if n.st != nil {
+			if projects, err := n.st.Projects(); err == nil {
+				for _, p := range projects {
+					if p.Path != "" && samePath(p.Path, repoDir) {
+						return p.ID
+					}
+				}
+			}
+		}
+		if n.sessions != nil {
+			if wss, err := n.sessions.Store().Workspaces(); err == nil {
+				for _, ws := range wss {
+					if ws.ProjectID != kernel.ScratchProjectID && ws.Path != "" && samePath(ws.Path, repoDir) {
+						return ws.ProjectID
+					}
+				}
+			}
+		}
+	}
+	if n.sessions != nil && sessionID != "" {
+		if del, err := n.sessions.Store().DeletedSession(sessionID); err == nil && del != nil && del.ProjectID != "" {
+			return del.ProjectID
+		}
+	}
+	if repoDir != "" {
+		return filepath.Base(repoDir)
+	}
+	return ""
+}
+
+type orphanWorktreeCandidate struct {
+	id   string
+	path string
+}
+
+func (n *Machine) discoverOrphanWorktrees(seenSessionIDs map[string]bool, claimedPaths []string) []orphanWorktreeCandidate {
+	var orphans []orphanWorktreeCandidate
+	seenOrphanID := map[string]bool{}
+	for _, root := range n.managedWorktreeRoots() {
+		entries, err := os.ReadDir(root)
+		if err != nil {
+			continue
+		}
+		for _, d := range entries {
+			if !d.IsDir() {
+				continue
+			}
+			name := d.Name()
+			if !validWorktreeDirName(name) || seenSessionIDs[name] || seenOrphanID[name] {
+				continue
+			}
+			full := filepath.Join(root, name)
+			if slices.ContainsFunc(claimedPaths, func(cp string) bool { return cp != "" && samePath(cp, full) }) {
+				continue
+			}
+			seenOrphanID[name] = true
+			orphans = append(orphans, orphanWorktreeCandidate{id: name, path: full})
+		}
+	}
+	return orphans
+}
+
+func (n *Machine) findOrphanWorktreeByID(id string) (string, bool) {
+	if !validWorktreeDirName(id) {
+		return "", false
+	}
+	for _, root := range n.managedWorktreeRoots() {
+		cand := filepath.Join(root, id)
+		if st, err := os.Lstat(cand); err == nil && st.IsDir() {
+			return cand, true
+		}
+	}
+	return "", false
 }
 
 func (n *Machine) repoPathForProject(projectID string) string {
@@ -306,7 +588,6 @@ func (n *Machine) repoPathForProject(projectID string) string {
 func (n *Machine) ListWorkspaces(ctx context.Context, cached bool) (*machinev1.ListWorkspacesResponse, error) {
 	c := &n.wsCache
 	auto := n.AutoRelease()
-	freeBytes, totalBytes := n.storageDiskSpace()
 
 	c.mu.Lock()
 	n.ensureWorkspaceCacheLoadedLocked()
@@ -317,6 +598,7 @@ func (n *Machine) ListWorkspaces(ctx context.Context, cached bool) (*machinev1.L
 	if cached && hasCache {
 		rows, ok := n.overlayCachedWorkspaces(ctx)
 		if ok {
+			freeBytes, totalBytes := n.storageDiskSpace(rows)
 			return &machinev1.ListWorkspacesResponse{
 				Workspaces:     rows,
 				ScannedAt:      timestamppb.New(scannedAt),
@@ -331,7 +613,7 @@ func (n *Machine) ListWorkspaces(ctx context.Context, cached bool) (*machinev1.L
 	if err != nil {
 		return nil, err
 	}
-	freeBytes, totalBytes = n.storageDiskSpace()
+	freeBytes, totalBytes := n.storageDiskSpace(rows)
 	return &machinev1.ListWorkspacesResponse{
 		Workspaces:     slices.Clone(rows),
 		ScannedAt:      timestamppb.New(now),
@@ -370,13 +652,17 @@ func (n *Machine) overlayCachedWorkspaces(ctx context.Context) ([]*machinev1.Wor
 	var updatedEntries []cachedWorkspaceEntry
 	var removedIDs []string
 	seenLive := map[string]bool{}
+	seenSessionIDs := make(map[string]bool, len(sessions))
+	var claimedPaths []string
 	var batch *repoScanBatch
 
 	for _, s := range sessions {
-		path, ok := sessionUsesWorktree(s)
-		if !ok || path != n.expectedWorktreePath(s.SessionId) {
+		seenSessionIDs[s.SessionId] = true
+		path, ok := n.sessionWorktreePath(s)
+		if !ok {
 			continue
 		}
+		claimedPaths = append(claimedPaths, path)
 		if st, sErr := os.Lstat(path); sErr != nil || !st.IsDir() {
 			if _, had := entriesSnap[s.SessionId]; had {
 				removedIDs = append(removedIDs, s.SessionId)
@@ -392,6 +678,8 @@ func (n *Machine) overlayCachedWorkspaces(ctx context.Context) ([]*machinev1.Wor
 		// this single worktree so cached reads never report stale BUSY/clean states.
 		sessUpdatedNs := s.GetUpdatedAt().AsTime().UnixNano()
 		needsSingleInspect := !hasEntry ||
+			ce.Orphan ||
+			ce.Path != path ||
 			(!busy && ce.Block == machinev1.WorkspaceBlock_WORKSPACE_BLOCK_BUSY) ||
 			(!busy && ce.UpdatedAtNs != 0 && sessUpdatedNs != ce.UpdatedAtNs)
 
@@ -422,6 +710,48 @@ func (n *Machine) overlayCachedWorkspaces(ctx context.Context) ([]*machinev1.Wor
 			SizeError:  ce.SizeError,
 			Status:     s.Status,
 			LastActive: s.UpdatedAt,
+			Block:      block,
+			BlockPath:  blockPath,
+		})
+	}
+
+	for _, orph := range n.discoverOrphanWorktrees(seenSessionIDs, claimedPaths) {
+		seenLive[orph.id] = true
+		busy := releasingSnap[orph.id]
+		ce, hasEntry := entriesSnap[orph.id]
+		needsSingleInspect := !hasEntry ||
+			!ce.Orphan ||
+			ce.Path != orph.path ||
+			(!busy && ce.Block == machinev1.WorkspaceBlock_WORKSPACE_BLOCK_BUSY)
+		if needsSingleInspect {
+			if batch == nil {
+				batch = newRepoScanBatch()
+			}
+			w, newCE := n.inspectOrphanIncremental(ctx, orph.id, orph.path, batch, ce, hasEntry)
+			if w == nil {
+				continue
+			}
+			updatedEntries = append(updatedEntries, newCE)
+			out = append(out, w)
+			continue
+		}
+		block, blockPath := ce.Block, ce.BlockPath
+		if busy {
+			block, blockPath = machinev1.WorkspaceBlock_WORKSPACE_BLOCK_BUSY, ""
+		}
+		var lastActive *timestamppb.Timestamp
+		if ce.LastActiveNs > 0 {
+			lastActive = timestamppb.New(time.Unix(0, ce.LastActiveNs))
+		}
+		out = append(out, &machinev1.Workspace{
+			SessionId:  orph.id,
+			ProjectId:  ce.ProjectID,
+			Title:      cmp.Or(ce.Title, orph.id),
+			Path:       orph.path,
+			SizeBytes:  ce.SizeBytes,
+			SizeError:  ce.SizeError,
+			Status:     sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED,
+			LastActive: lastActive,
 			Block:      block,
 			BlockPath:  blockPath,
 		})
@@ -515,8 +845,7 @@ func (n *Machine) onWorkspaceSessionChanged(sess *sessionv1.Session) {
 	if sess == nil || sessionBusyForRelease(sess) {
 		return
 	}
-	path, ok := sessionUsesWorktree(sess)
-	if !ok || path != n.expectedWorktreePath(sess.SessionId) {
+	if _, ok := n.sessionWorktreePath(sess); !ok {
 		return
 	}
 	c := &n.wsCache
@@ -552,8 +881,8 @@ func (n *Machine) onWorkspaceSessionChanged(sess *sessionv1.Session) {
 		if err != nil || fresh == nil || sessionBusyForRelease(fresh) {
 			return
 		}
-		wt, ok := sessionUsesWorktree(fresh)
-		if !ok || wt != n.expectedWorktreePath(id) {
+		wt, ok := n.sessionWorktreePath(fresh)
+		if !ok {
 			return
 		}
 		if st, sErr := os.Lstat(wt); sErr != nil || !st.IsDir() {
@@ -584,21 +913,6 @@ func (n *Machine) onWorkspaceSessionChanged(sess *sessionv1.Session) {
 		}
 		c.mu.Unlock()
 	}()
-}
-
-func sessionUsesWorktree(s *sessionv1.Session) (string, bool) {
-	if s == nil {
-		return "", false
-	}
-	mode := cmp.Or(s.Workspace, s.GetWorkspaceStrategy().GetMode())
-	if mode == identityv1.Workspace_WORKSPACE_IN_PLACE {
-		return "", false
-	}
-	wt := s.GetWorkspaceStrategy().GetWorktreePath()
-	if wt == "" {
-		return "", false
-	}
-	return wt, true
 }
 
 func sessionBusyForRelease(s *sessionv1.Session) bool {
@@ -704,17 +1018,29 @@ func (n *Machine) runIncrementalScan(ctx context.Context) ([]*machinev1.Workspac
 	c.mu.Unlock()
 
 	batch := newRepoScanBatch()
-	var todo []*sessionv1.Session
+	type scanItem struct {
+		sess   *sessionv1.Session
+		orphan *orphanWorktreeCandidate
+	}
+	var todo []scanItem
+	seenSessionIDs := make(map[string]bool, len(rows))
+	var claimedPaths []string
 	for _, s := range rows {
-		path, ok := sessionUsesWorktree(s)
-		if !ok || path != n.expectedWorktreePath(s.SessionId) {
+		seenSessionIDs[s.SessionId] = true
+		path, ok := n.sessionWorktreePath(s)
+		if !ok {
 			continue
 		}
+		claimedPaths = append(claimedPaths, path)
 		if st, sErr := os.Lstat(path); sErr != nil || !st.IsDir() {
 			continue
 		}
 		_ = batch.repoFor(n, s.ProjectId)
-		todo = append(todo, s)
+		todo = append(todo, scanItem{sess: s})
+	}
+	orphans := n.discoverOrphanWorktrees(seenSessionIDs, claimedPaths)
+	for i := range orphans {
+		todo = append(todo, scanItem{orphan: &orphans[i]})
 	}
 	// Preload each repository's branch commit+tree table once before fanning out.
 	for _, repo := range batch.repos {
@@ -743,13 +1069,24 @@ func (n *Machine) runIncrementalScan(ctx context.Context) ([]*machinev1.Workspac
 				if ctx.Err() != nil {
 					return
 				}
-				s := todo[i]
-				prev, ok := prevEntries[s.SessionId]
-				w, ce := n.inspectWorkspaceIncremental(ctx, s, batch.repoFor(n, s.ProjectId), batch, prev, ok)
-				if w != nil {
-					out[i] = w
-					nextEntries[i] = ce
-					hasEntry[i] = true
+				item := todo[i]
+				if item.sess != nil {
+					s := item.sess
+					prev, ok := prevEntries[s.SessionId]
+					w, ce := n.inspectWorkspaceIncremental(ctx, s, batch.repoFor(n, s.ProjectId), batch, prev, ok)
+					if w != nil {
+						out[i] = w
+						nextEntries[i] = ce
+						hasEntry[i] = true
+					}
+				} else if item.orphan != nil {
+					prev, ok := prevEntries[item.orphan.id]
+					w, ce := n.inspectOrphanIncremental(ctx, item.orphan.id, item.orphan.path, batch, prev, ok)
+					if w != nil {
+						out[i] = w
+						nextEntries[i] = ce
+						hasEntry[i] = true
+					}
 				}
 			}
 		})
@@ -801,9 +1138,12 @@ func (n *Machine) inspectWorkspaceIncremental(
 	prev cachedWorkspaceEntry,
 	hasPrev bool,
 ) (*machinev1.Workspace, cachedWorkspaceEntry) {
-	path, _ := sessionUsesWorktree(sess)
 	if fresh, err := n.sessions.Store().Session(sess.SessionId); err == nil && fresh != nil {
 		sess = fresh
+	}
+	path, ok := n.sessionWorktreePath(sess)
+	if !ok {
+		return nil, cachedWorkspaceEntry{}
 	}
 	n.wsCache.mu.Lock()
 	releasing := n.wsCache.releasing[sess.SessionId]
@@ -854,6 +1194,7 @@ func (n *Machine) inspectWorkspaceIncremental(
 	ce := cachedWorkspaceEntry{
 		SessionID:   sess.SessionId,
 		ProjectID:   sess.ProjectId,
+		Title:       sess.Title,
 		Path:        path,
 		SizeBytes:   size,
 		SizeError:   sizeErr,
@@ -861,6 +1202,277 @@ func (n *Machine) inspectWorkspaceIncremental(
 		BlockPath:   w.BlockPath,
 		Fingerprint: fp,
 		UpdatedAtNs: sess.GetUpdatedAt().AsTime().UnixNano(),
+	}
+	return w, ce
+}
+
+type orphanWorktreeMeta struct {
+	gitdir    string
+	repoDir   string
+	branch    string
+	headOID   string
+	headTree  string
+	hasBranch bool
+	lastMod   time.Time
+}
+
+// verifyOrphanWorktree validates that path is a genuine linked Git worktree
+// (never a standalone repo or symlink) whose commondir points to an existing
+// repository's .git directory, and extracts its repo path, branch, and HEAD.
+func verifyOrphanWorktree(ctx context.Context, path string, batch *repoScanBatch) (*orphanWorktreeMeta, error) {
+	unverified := func(format string, a ...any) error {
+		return kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_UNVERIFIED, "", format, a...)
+	}
+	dotGitPath := filepath.Join(path, ".git")
+	marker, err := os.Lstat(dotGitPath)
+	if err != nil || !marker.Mode().IsRegular() {
+		return nil, unverified("expected a linked worktree")
+	}
+	st, err := os.Lstat(path)
+	if err != nil || !st.IsDir() {
+		return nil, unverified("expected worktree directory")
+	}
+	rawGit, err := os.ReadFile(dotGitPath)
+	if err != nil {
+		return nil, unverified("cannot read .git marker")
+	}
+	rest, ok := strings.CutPrefix(strings.TrimSpace(string(rawGit)), "gitdir:")
+	if !ok {
+		return nil, unverified("invalid .git marker")
+	}
+	gd := filepath.FromSlash(strings.TrimSpace(rest))
+	if !filepath.IsAbs(gd) {
+		gd = filepath.Join(path, gd)
+	}
+	gd = filepath.Clean(gd)
+
+	backRaw, err := os.ReadFile(filepath.Join(gd, "gitdir"))
+	if err != nil {
+		return nil, unverified("missing worktree gitdir backlink")
+	}
+	backPath := filepath.FromSlash(strings.TrimSpace(string(backRaw)))
+	if !filepath.IsAbs(backPath) {
+		backPath = filepath.Join(gd, backPath)
+	}
+	backInfo, err := os.Stat(backPath)
+	if err != nil || !os.SameFile(marker, backInfo) {
+		return nil, unverified("worktree backlink mismatch")
+	}
+
+	commonDir := gd
+	if cdRaw, cErr := os.ReadFile(filepath.Join(gd, "commondir")); cErr == nil {
+		cdRel := filepath.FromSlash(strings.TrimSpace(string(cdRaw)))
+		if filepath.IsAbs(cdRel) {
+			commonDir = cdRel
+		} else {
+			commonDir = filepath.Join(gd, cdRel)
+		}
+	}
+	commonDir = filepath.Clean(commonDir)
+	commonInfo, err := os.Stat(commonDir)
+	if err != nil || !commonInfo.IsDir() || filepath.Base(commonDir) != ".git" {
+		return nil, unverified("missing parent repository .git directory")
+	}
+	repoDir := filepath.Dir(commonDir)
+	repoGitInfo, err := os.Stat(filepath.Join(repoDir, ".git"))
+	if err != nil || !os.SameFile(commonInfo, repoGitInfo) {
+		return nil, unverified("parent repository .git mismatch")
+	}
+
+	meta := &orphanWorktreeMeta{
+		gitdir:  gd,
+		repoDir: repoDir,
+		lastMod: st.ModTime(),
+	}
+	if idxInfo, iErr := os.Stat(filepath.Join(gd, "index")); iErr == nil && idxInfo.ModTime().After(meta.lastMod) {
+		meta.lastMod = idxInfo.ModTime()
+	}
+
+	if headRaw, hErr := os.ReadFile(filepath.Join(gd, "HEAD")); hErr == nil {
+		headLine := strings.TrimSpace(string(headRaw))
+		if b, hasRef := strings.CutPrefix(headLine, "ref: refs/heads/"); hasRef && b != "" {
+			meta.branch = b
+			ref := "refs/heads/" + b
+			if snap := batch.snapshot(ctx, repoDir); snap != nil {
+				if ct, ok := snap.refs[ref]; ok && ct.commit != "" && ct.tree != "" {
+					meta.headOID = ct.commit
+					meta.headTree = ct.tree
+					meta.hasBranch = true
+				}
+			}
+			if !meta.hasBranch {
+				if out, gErr := git(ctx, repoDir, "rev-parse", ref+"^{commit}", ref+"^{tree}"); gErr == nil {
+					lines := strings.Fields(out)
+					if len(lines) == 2 && isHexOID(lines[0]) && isHexOID(lines[1]) {
+						meta.headOID = lines[0]
+						meta.headTree = lines[1]
+						meta.hasBranch = true
+					}
+				}
+			}
+		} else if isHexOID(headLine) {
+			meta.headOID = headLine
+		}
+	}
+	return meta, nil
+}
+
+func checkOrphanCheckoutFast(ctx context.Context, path string, meta *orphanWorktreeMeta) (error, string) {
+	indexPath := filepath.Join(meta.gitdir, "index")
+	if flagged, ok := scanIndexSpecialFlags(indexPath, len(meta.headOID) == 40); ok {
+		if flagged != "" {
+			return kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_CHANGES, flagged, "Git skips checking %q", flagged), ""
+		}
+	} else {
+		flags, lErr := git(ctx, path, "ls-files", "-v", "-z")
+		if lErr != nil {
+			return lErr, ""
+		}
+		for entry := range strings.SplitSeq(flags, "\x00") {
+			if len(entry) > 2 && (entry[0] == 'S' || entry[0] >= 'a' && entry[0] <= 'z') {
+				return kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_CHANGES, entry[2:], "Git skips checking %q", entry[2:]), ""
+			}
+		}
+	}
+
+	statusOut, err := git(ctx, path, "-c", "core.quotepath=false", "-c", "core.fsmonitor=false",
+		"status", "--porcelain=v1", "-z", "-unormal", "--ignored=matching", "--ignore-submodules=none")
+	if err != nil {
+		return err, ""
+	}
+
+	dummySess := &sessionv1.Session{UpdatedAt: timestamppb.New(meta.lastMod)}
+	fp := computeSizeFingerprint(dummySess, meta.headOID, meta.headTree, indexPath, path, statusOut)
+
+	if !meta.hasBranch {
+		return kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_CHANGES, ".", "session branch was removed; review before force-releasing"), fp
+	}
+
+	var (
+		firstStaged string
+		firstDirty  string
+		ignoredList []string
+	)
+	tokens := strings.Split(statusOut, "\x00")
+	for i := 0; i < len(tokens); i++ {
+		entry := tokens[i]
+		if len(entry) < 4 {
+			continue
+		}
+		x, y := entry[0], entry[1]
+		rel := entry[3:]
+		if x == '!' && y == '!' {
+			ignoredList = append(ignoredList, rel)
+			continue
+		}
+		if x != ' ' && x != '?' && firstStaged == "" {
+			firstStaged = rel
+		}
+		if firstDirty == "" {
+			firstDirty = rel
+		}
+		if x == 'R' || x == 'C' || y == 'R' || y == 'C' {
+			i++
+		}
+	}
+	if firstStaged != "" {
+		return kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_CHANGES, firstStaged, "save or move staged changes before releasing it (%s)", firstStaged), fp
+	}
+	if firstDirty != "" {
+		return kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_CHANGES, firstDirty, "save or move local changes before releasing it (%s)", firstDirty), fp
+	}
+	for _, file := range ignoredList {
+		if !regenerableInWorktree(path, file) {
+			return kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_LOCAL_FILES, file, "save or move local files before releasing it (%s)", file), fp
+		}
+	}
+	return nil, fp
+}
+
+func (n *Machine) inspectOrphanIncremental(
+	ctx context.Context,
+	id string,
+	path string,
+	batch *repoScanBatch,
+	prev cachedWorkspaceEntry,
+	hasPrev bool,
+) (*machinev1.Workspace, cachedWorkspaceEntry) {
+	st, err := os.Lstat(path)
+	if err != nil || !st.IsDir() {
+		return nil, cachedWorkspaceEntry{}
+	}
+	n.wsCache.mu.Lock()
+	busy := n.wsCache.releasing[id]
+	n.wsCache.mu.Unlock()
+
+	lastMod := st.ModTime()
+	meta, vErr := verifyOrphanWorktree(ctx, path, batch)
+	projectID := ""
+	title := id
+	var fp string
+	var block machinev1.WorkspaceBlock
+	var blockPath string
+
+	if vErr != nil {
+		projectID = n.projectIDForRepoPath("", id)
+		block, blockPath = blockOf(vErr)
+	} else {
+		lastMod = meta.lastMod
+		projectID = n.projectIDForRepoPath(meta.repoDir, id)
+		if meta.branch != "" && meta.branch != "hermesh/"+id {
+			title = meta.branch
+		}
+		if busy {
+			block = machinev1.WorkspaceBlock_WORKSPACE_BLOCK_BUSY
+		} else {
+			chkErr, sizeFP := checkOrphanCheckoutFast(ctx, path, meta)
+			fp = sizeFP
+			if chkErr != nil {
+				block, blockPath = blockOf(chkErr)
+			}
+		}
+	}
+
+	var size uint64
+	var sizeErr string
+	if !busy && hasPrev && prev.Orphan && fp != "" && prev.Fingerprint == fp && prev.Path == path && prev.SizeError == "" && prev.SizeBytes > 0 {
+		size = prev.SizeBytes
+	} else {
+		sz, err := workspaceBytes(ctx, path)
+		if err != nil {
+			if _, statErr := os.Lstat(path); os.IsNotExist(statErr) {
+				return nil, cachedWorkspaceEntry{}
+			}
+			sizeErr = err.Error()
+		}
+		size = sz
+	}
+
+	lastActive := timestamppb.New(lastMod)
+	w := &machinev1.Workspace{
+		SessionId:  id,
+		ProjectId:  projectID,
+		Title:      title,
+		Path:       path,
+		SizeBytes:  size,
+		SizeError:  sizeErr,
+		Status:     sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED,
+		LastActive: lastActive,
+		Block:      block,
+		BlockPath:  blockPath,
+	}
+	ce := cachedWorkspaceEntry{
+		SessionID:    id,
+		ProjectID:    projectID,
+		Title:        title,
+		Path:         path,
+		SizeBytes:    size,
+		SizeError:    sizeErr,
+		Block:        block,
+		BlockPath:    blockPath,
+		Fingerprint:  fp,
+		LastActiveNs: lastMod.UnixNano(),
+		Orphan:       true,
 	}
 	return w, ce
 }
@@ -902,13 +1514,13 @@ func removeVerifiedWorktree(ctx context.Context, repo, path string) error {
 // no local changes or files; otherwise it leaves the worktree in place (still
 // visible in Storage) and reports kept = true so archiving never fails.
 func (n *Machine) releaseOnArchive(ctx context.Context, sess *sessionv1.Session) bool {
-	path, ok := sessionUsesWorktree(sess)
+	path, ok := n.sessionWorktreePath(sess)
 	if !ok {
 		return false
 	}
 	id := sess.SessionId
 	if n.cfg.WorkspaceMode == "none" {
-		if path != n.expectedWorktreePath(id) {
+		if !n.isManagedWorktreePath(path, id) {
 			return true
 		}
 		st, err := os.Lstat(path)
@@ -944,7 +1556,7 @@ func (n *Machine) releaseOnArchive(ctx context.Context, sess *sessionv1.Session)
 		n.forgetWorkspace(id)
 		return false
 	}
-	if err != nil || !st.IsDir() || path != n.expectedWorktreePath(id) {
+	if err != nil || !st.IsDir() || !n.isManagedWorktreePath(path, id) {
 		n.log.Info("archive kept workspace", "session", id, "reason", "unverified worktree path")
 		return true
 	}
@@ -999,6 +1611,57 @@ func (n *Machine) releaseWorkspace(ctx context.Context, id string) error {
 	return n.releaseWorkspaceOpts(ctx, id, false)
 }
 
+func (n *Machine) releaseOrphanWorkspaceLocked(ctx context.Context, id, path string, force bool) error {
+	if n.cfg.WorkspaceMode == "none" || !n.isManagedWorktreePath(path, id) {
+		return cerr(connect.CodeFailedPrecondition, "only a managed Git worktree can be released")
+	}
+	n.wsCache.mu.Lock()
+	if n.wsCache.releasing == nil {
+		n.wsCache.releasing = map[string]bool{}
+	}
+	if n.wsCache.releasing[id] {
+		n.wsCache.mu.Unlock()
+		return kept(connect.CodeUnavailable, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_BUSY, "", "the workspace is already being released")
+	}
+	n.wsCache.releasing[id] = true
+	n.wsCache.mu.Unlock()
+	defer func() {
+		n.wsCache.mu.Lock()
+		delete(n.wsCache.releasing, id)
+		n.wsCache.mu.Unlock()
+	}()
+
+	st, err := os.Lstat(path)
+	if os.IsNotExist(err) {
+		n.forgetWorkspace(id)
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !st.IsDir() {
+		return kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_UNVERIFIED, "", "cannot verify this session's checkout")
+	}
+	meta, err := verifyOrphanWorktree(ctx, path, nil)
+	if err != nil {
+		return err
+	}
+	if !force {
+		if chkErr, _ := checkOrphanCheckoutFast(ctx, path, meta); chkErr != nil {
+			return chkErr
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := removeVerifiedWorktree(context.WithoutCancel(ctx), meta.repoDir, path); err != nil {
+		return err
+	}
+	n.forgetWorkspace(id)
+	n.log.Info("orphan workspace released", "session", id, "force", force)
+	return nil
+}
+
 func (n *Machine) releaseWorkspaceOpts(ctx context.Context, id string, force bool) error {
 	if n.sessions == nil {
 		return cerr(connect.CodeNotFound, "session not found")
@@ -1006,12 +1669,15 @@ func (n *Machine) releaseWorkspaceOpts(ctx context.Context, id string, force boo
 	return n.sessions.WithSessionLock(id, func() error {
 		sess, err := n.sessions.Store().Session(id)
 		if err != nil || sess == nil {
+			if orphanPath, ok := n.findOrphanWorktreeByID(id); ok {
+				return n.releaseOrphanWorkspaceLocked(ctx, id, orphanPath, force)
+			}
 			return cerr(connect.CodeNotFound, "session %q not found", id)
 		}
 		if sessionBusyForRelease(sess) {
 			return kept(connect.CodeFailedPrecondition, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_BUSY, "", "wait for the session to be idle before releasing its workspace")
 		}
-		path, ok := sessionUsesWorktree(sess)
+		path, ok := n.sessionWorktreePath(sess)
 		if !ok || n.cfg.WorkspaceMode == "none" {
 			return cerr(connect.CodeFailedPrecondition, "only a managed Git worktree can be released")
 		}
@@ -1038,7 +1704,7 @@ func (n *Machine) releaseWorkspaceOpts(ctx context.Context, id string, force boo
 			return err
 		}
 		branch := cmp.Or(sess.Branch, sess.GetWorkspaceStrategy().GetBranch())
-		if !missing && (!st.IsDir() || path != n.expectedWorktreePath(id) || branch == "") {
+		if !missing && (!st.IsDir() || !n.isManagedWorktreePath(path, id) || branch == "") {
 			return kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_UNVERIFIED, "", "cannot verify this session's checkout")
 		}
 
@@ -1136,39 +1802,63 @@ func (n *Machine) autoRelease(ctx context.Context, now time.Time) {
 		return
 	}
 	cutoff := now.Add(-autoReleaseAfter)
-	for _, s := range rows {
-		if ctx.Err() != nil {
-			return
-		}
-		if sessionBusyForRelease(s) || !s.GetUpdatedAt().AsTime().Before(cutoff) {
-			continue
-		}
-		path, ok := sessionUsesWorktree(s)
-		if !ok || path != n.expectedWorktreePath(s.SessionId) {
-			continue
-		}
-		if _, err := os.Stat(path); err != nil {
-			continue
-		}
+	seenSessionIDs := make(map[string]bool, len(rows))
+	var claimedPaths []string
+	tryRelease := func(id string) {
 		c.mu.Lock()
-		last, tried := c.autoKept[s.SessionId]
+		last, tried := c.autoKept[id]
 		c.mu.Unlock()
 		if tried && now.Sub(last) < autoRetryAfter {
-			continue
+			return
 		}
-		if err := n.releaseWorkspace(ctx, s.SessionId); err != nil {
+		if err := n.releaseWorkspace(ctx, id); err != nil {
 			c.mu.Lock()
 			if c.autoKept == nil {
 				c.autoKept = map[string]time.Time{}
 			}
-			c.autoKept[s.SessionId] = now
+			c.autoKept[id] = now
 			c.mu.Unlock()
-			n.log.Info("auto-release kept a workspace", "session", s.SessionId, "err", err)
-			continue
+			n.log.Info("auto-release kept a workspace", "session", id, "err", err)
+			return
 		}
 		c.mu.Lock()
-		delete(c.autoKept, s.SessionId)
+		delete(c.autoKept, id)
 		c.mu.Unlock()
+	}
+	for _, s := range rows {
+		if ctx.Err() != nil {
+			return
+		}
+		seenSessionIDs[s.SessionId] = true
+		path, ok := n.sessionWorktreePath(s)
+		if !ok {
+			continue
+		}
+		claimedPaths = append(claimedPaths, path)
+		if sessionBusyForRelease(s) || !s.GetUpdatedAt().AsTime().Before(cutoff) {
+			continue
+		}
+		if _, err := os.Lstat(path); err != nil {
+			continue
+		}
+		tryRelease(s.SessionId)
+	}
+	for _, orph := range n.discoverOrphanWorktrees(seenSessionIDs, claimedPaths) {
+		if ctx.Err() != nil {
+			return
+		}
+		st, err := os.Lstat(orph.path)
+		if err != nil || !st.IsDir() {
+			continue
+		}
+		lastMod := st.ModTime()
+		if meta, mErr := verifyOrphanWorktree(ctx, orph.path, nil); mErr == nil && meta.lastMod.After(lastMod) {
+			lastMod = meta.lastMod
+		}
+		if !lastMod.Before(cutoff) {
+			continue
+		}
+		tryRelease(orph.id)
 	}
 }
 

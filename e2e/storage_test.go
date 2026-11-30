@@ -273,3 +273,144 @@ func TestStorage(t *testing.T) {
 		}
 	}
 }
+
+// TestStorageCrossVolumeWorktreesDirAndOrphans verifies Issue #60 end-to-end:
+//  1. A project on another mounted disk (e.g. NAS /vol3) automatically places
+//     session worktrees in <project-parent>/.hermesh/worktrees/<id> rather than
+//     cloning into <data-dir>/machine/worktrees on the small home partition.
+//  2. Orphaned worktrees left in <data-dir>/machine/worktrees (whose session
+//     was deleted) are still discovered, measured, and freed via Storage.
+//  3. Starting hermeshd with --worktrees-dir overrides placement to that folder.
+func TestStorageCrossVolumeWorktreesDirAndOrphans(t *testing.T) {
+	if testing.Short() {
+		t.Skip("e2e")
+	}
+	env := []string{"HERMESH_FAKE_PROVIDERS=1"}
+	w := newOwnerMac(t, env, &localv1.GrantSpec{})
+	ctx := context.Background()
+
+	home := t.TempDir()
+	vol3 := t.TempDir()
+	bigRepo := filepath.Join(vol3, "1000", "Projects", "bigrepo")
+	gitRepoAt(t, bigRepo, map[string]string{"README.md": "# bigrepo\n"})
+
+	nasEnv := append(homeEnv(home), env...)
+	nasEnv = append(nasEnv, "HERMESH_TEST_SEPARATE_MOUNTS="+vol3)
+	daemon := filepath.Join(w.bin, "hermeshd")
+	data := filepath.Join(home, ".local", "share", "hermesh")
+
+	pair := start(t, "pair-nas", nasEnv, daemon, "pair", w.addr, "--name", "nas-1", "--no-service", "--data-dir", data)
+	if _, err := w.app.client.ApproveMachinePairing(ctx, &localv1.ApproveMachinePairingRequest{Code: pair.pairingCode(t), MachineName: "nas-1"}); err != nil {
+		t.Fatal(err)
+	}
+	if c := pair.wait(t, 30*time.Second); c != 0 {
+		t.Fatalf("pair nas-1: %s", pair.output())
+	}
+
+	nasProc := start(t, "nas-1", nasEnv, daemon, "run", "--data-dir", data)
+	w.logs = append(w.logs, nasProc)
+	var nas *localv1.Machine
+	eventually(t, 30*time.Second, "nas-1 online", func() bool {
+		res, err := w.app.client.ListMachines(ctx, &localv1.ListMachinesRequest{})
+		for _, m := range res.GetMachines() {
+			if m.MachineName == "nas-1" && m.Online && m.Status != nil {
+				nas = m
+			}
+		}
+		return err == nil && nas != nil
+	})
+
+	if add := run(t, nasEnv, 30*time.Second, daemon, "project", "add", bigRepo, "--data-dir", data); add.code != 0 {
+		t.Fatalf("project add bigrepo: %+v", add)
+	}
+	eventually(t, 30*time.Second, "bigrepo visible", func() bool {
+		ps, err := w.app.client.ListProjects(ctx, &localv1.ListProjectsRequest{MachineId: nas.MachineId})
+		return err == nil && len(ps.Projects) == 1
+	})
+
+	// 1. Start a worktree session on bigrepo -> checkout lands on vol3, NOT in home data-dir.
+	sess, r := w.startSession(time.Minute, "--project", "nas-1/bigrepo", "--agent", "claude", "--wait", "--prompt", "write saved-on-vol3.txt hello")
+	if r.code != 0 || sess.Status != "idle" {
+		t.Fatalf("session on nas-1: %+v", r)
+	}
+	homeWT := filepath.Join(data, "machine", "worktrees", sess.SessionID)
+	if _, err := os.Stat(homeWT); !os.IsNotExist(err) {
+		t.Fatalf("cross-volume session polluted home data-dir worktrees: %v", err)
+	}
+
+	// 2. Simulate a pre-existing orphaned worktree left in <data-dir>/machine/worktrees.
+	orphanID := "s_orphan_legacy_wt"
+	orphanDir := filepath.Join(data, "machine", "worktrees", orphanID)
+	if err := os.MkdirAll(filepath.Dir(orphanDir), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if out := run(t, nasEnv, 15*time.Second, "git", "-C", bigRepo, "worktree", "add", "-b", "hermesh/"+orphanID, orphanDir, "HEAD"); out.code != 0 {
+		t.Fatalf("git worktree add orphan: %+v", out)
+	}
+
+	listed, err := w.app.client.ListWorkspaces(ctx, &localv1.ListWorkspacesRequest{MachineId: nas.MachineId, Cached: false})
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID := map[string]*machinev1.Workspace{}
+	for _, ws := range listed.Workspaces {
+		byID[ws.SessionId] = ws
+	}
+	if byID[sess.SessionID] == nil || !strings.Contains(byID[sess.SessionID].Path, filepath.Join(".hermesh", "worktrees", sess.SessionID)) {
+		t.Fatalf("expected cross-volume worktree in .hermesh/worktrees, got: %+v", byID[sess.SessionID])
+	}
+	if byID[orphanID] == nil || byID[orphanID].SizeBytes == 0 || byID[orphanID].ProjectId != "bigrepo" {
+		t.Fatalf("expected orphan worktree listed with size and project bigrepo, got: %+v", byID[orphanID])
+	}
+
+	relBoth, err := w.app.client.ReleaseWorkspaces(ctx, &localv1.ReleaseWorkspacesRequest{
+		MachineId:  nas.MachineId,
+		SessionIds: []string{sess.SessionID, orphanID},
+	})
+	if err != nil || len(relBoth.Results) != 2 || !relBoth.Results[0].Released || !relBoth.Results[1].Released {
+		t.Fatalf("release cross-volume + orphan worktrees: %v %+v", err, relBoth)
+	}
+	if _, err := os.Stat(byID[sess.SessionID].Path); !os.IsNotExist(err) {
+		t.Fatalf("cross-volume worktree still on disk: %v", err)
+	}
+	if _, err := os.Stat(orphanDir); !os.IsNotExist(err) {
+		t.Fatalf("orphan worktree still on disk: %v", err)
+	}
+
+	// 3. Restart nas-1 with explicit --worktrees-dir and resume the session -> restores into custom dir.
+	nasProc.stop()
+	eventually(t, 15*time.Second, "nas-1 offline", func() bool {
+		ms, mErr := w.app.client.ListMachines(ctx, &localv1.ListMachinesRequest{})
+		for _, m := range ms.GetMachines() {
+			if m.MachineName == "nas-1" && !m.Online {
+				return mErr == nil
+			}
+		}
+		return false
+	})
+
+	customWT := filepath.Join(vol3, "custom-worktrees")
+	nasProc2 := start(t, "nas-1-custom-wt", nasEnv, daemon, "run", "--data-dir", data, "--worktrees-dir", customWT)
+	w.logs = append(w.logs, nasProc2)
+	eventually(t, 30*time.Second, "nas-1 back online", func() bool {
+		ms, mErr := w.app.client.ListMachines(ctx, &localv1.ListMachinesRequest{})
+		for _, m := range ms.GetMachines() {
+			if m.MachineName == "nas-1" && m.Online {
+				return mErr == nil
+			}
+		}
+		return false
+	})
+
+	if sendRes := w.cli(time.Minute, "message", "send", "--to", sess.SessionID, "--wait", "--message", "say resumed in custom dir"); sendRes.code != 0 {
+		t.Fatalf("resume in custom --worktrees-dir: %+v", sendRes)
+	}
+	wantCustomPath := filepath.Join(customWT, sess.SessionID)
+	if b, err := os.ReadFile(filepath.Join(wantCustomPath, "saved-on-vol3.txt")); err != nil || !strings.Contains(string(b), "hello") {
+		t.Fatalf("expected checkpointed file restored in custom --worktrees-dir (%s): %q %v", wantCustomPath, b, err)
+	}
+	afterCustom, err := w.app.client.ListWorkspaces(ctx, &localv1.ListWorkspacesRequest{MachineId: nas.MachineId, Cached: false})
+	if err != nil || len(afterCustom.Workspaces) != 1 || !strings.HasSuffix(afterCustom.Workspaces[0].Path, filepath.Join("custom-worktrees", sess.SessionID)) {
+		t.Fatalf("expected custom --worktrees-dir checkout in ListWorkspaces, got: %v %v", afterCustom, err)
+	}
+}

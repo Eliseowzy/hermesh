@@ -151,7 +151,7 @@ A computer that runs no coding agents can approve instead: hermeshd device.`}
 	var idleProcessTTL time.Duration
 	var idleTimeout, toolTimeout, turnTimeout, retryDelay time.Duration
 	var runFlagSet func(name string) bool // whether a `run` flag was given
-	var workspaceMode string
+	var workspaceMode, worktreesDir string
 	machineConfig := func() machine.Config {
 		lim := machine.DefaultLimits()
 		if maxSessions > 0 {
@@ -170,8 +170,17 @@ A computer that runs no coding agents can approve instead: hermeshd device.`}
 				*o.dst = o.v
 			}
 		}
+		wtDir := strings.TrimSpace(worktreesDir)
+		if wtDir == "" {
+			wtDir = strings.TrimSpace(os.Getenv("HERMESH_WORKTREES_DIR"))
+		}
+		if wtDir != "" {
+			if abs, err := filepath.Abs(wtDir); err == nil {
+				wtDir = abs
+			}
+		}
 		her := herBin()
-		return machine.Config{DataDir: filepath.Join(dataDir, "machine"), Logger: logger(verbose), Discoverers: discoverers(), Limits: lim, WorkspaceMode: workspaceMode,
+		return machine.Config{DataDir: filepath.Join(dataDir, "machine"), WorktreesDir: wtDir, Logger: logger(verbose), Discoverers: discoverers(), Limits: lim, WorkspaceMode: workspaceMode,
 			HerBin: her, HerConsole: herConsole(her), HerExtensionHost: herExtensionHost(), NewHerLink: herlink.New,
 			ScreenBin: screenBin(), ScreenArgs: strings.Fields(os.Getenv("HERMESH_SCREEN_ARGS")), TestBeforeHer: os.Getenv("HERMESH_TEST_BEFORE_HER") == "1"}
 	}
@@ -292,6 +301,7 @@ A computer that runs no coding agents can approve instead: hermeshd device.`}
 	run.Flags().IntVar(&maxSessions, "max-sessions", 0, "maximum concurrently running sessions; more wait queued (default: no limit)")
 	run.Flags().StringVar(&workspaceMode, "workspace", "git", "git (worktree per session) or none (benchmarking only)")
 	run.Flags().MarkHidden("workspace")
+	run.Flags().StringVar(&worktreesDir, "worktrees-dir", "", "directory for session git worktrees (default: alongside cross-disk projects, or <data-dir>/machine/worktrees)")
 	run.Flags().DurationVar(&idleProcessTTL, "idle-process-ttl", 0, "stop an idle session's agent process after this long (default 10m)")
 	run.Flags().DurationVar(&idleTimeout, "idle-timeout", 0, "stop a turn whose agent writes nothing for this long while no tool runs (default 15m; 0: never)")
 	run.Flags().DurationVar(&toolTimeout, "tool-timeout", 0, "stop a turn whose agent writes nothing for this long while a tool runs (default 2h; 0: never)")

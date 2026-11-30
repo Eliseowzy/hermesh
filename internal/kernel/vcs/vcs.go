@@ -26,6 +26,7 @@ import (
 
 type Manager struct {
 	worktreesRoot string
+	explicitRoot  bool
 	mu            sync.Mutex
 	repoLocks     map[string]*sync.Mutex
 	worktreeLocks map[string]*worktreeLock
@@ -37,8 +38,13 @@ type worktreeLock struct {
 }
 
 func NewManager(worktreesRoot string) *Manager {
+	return NewManagerWithExplicit(worktreesRoot, false)
+}
+
+func NewManagerWithExplicit(worktreesRoot string, explicit bool) *Manager {
 	return &Manager{
 		worktreesRoot: worktreesRoot,
+		explicitRoot:  explicit,
 		repoLocks:     map[string]*sync.Mutex{},
 		worktreeLocks: map[string]*worktreeLock{},
 	}
@@ -68,6 +74,119 @@ func (m *Manager) lockWorktree(path string) func() {
 }
 
 func (m *Manager) WorktreesRoot() string { return m.worktreesRoot }
+
+func (m *Manager) ExplicitWorktreesRoot() bool { return m.explicitRoot }
+
+func existingAncestor(path string) (string, os.FileInfo) {
+	cur := filepath.Clean(path)
+	if abs, err := filepath.Abs(cur); err == nil {
+		cur = abs
+	}
+	for {
+		if fi, err := os.Stat(cur); err == nil {
+			return cur, fi
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return cur, nil
+		}
+		cur = parent
+	}
+}
+
+func testMountBucket(path string) string {
+	raw := os.Getenv("HERMESH_TEST_SEPARATE_MOUNTS")
+	if raw == "" {
+		return ""
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		abs = filepath.Clean(path)
+	}
+	if real, err := filepath.EvalSymlinks(abs); err == nil {
+		abs = real
+	}
+	best := ""
+	for _, m := range filepath.SplitList(raw) {
+		m = strings.TrimSpace(m)
+		if m == "" {
+			continue
+		}
+		mAbs, err := filepath.Abs(m)
+		if err != nil {
+			mAbs = filepath.Clean(m)
+		}
+		if real, err := filepath.EvalSymlinks(mAbs); err == nil {
+			mAbs = real
+		}
+		if abs == mAbs || strings.HasPrefix(abs, mAbs+string(filepath.Separator)) {
+			if len(mAbs) > len(best) {
+				best = mAbs
+			}
+		}
+	}
+	return best
+}
+
+// SameFilesystem reports whether pathA and pathB reside on the same mounted
+// filesystem / volume (resolving missing leaf paths via their nearest existing
+// ancestor directory).
+func SameFilesystem(pathA, pathB string) bool {
+	if pathA == "" || pathB == "" {
+		return true
+	}
+	if os.Getenv("HERMESH_TEST_SEPARATE_MOUNTS") != "" {
+		if testMountBucket(pathA) != testMountBucket(pathB) {
+			return false
+		}
+	}
+	ancA, fiA := existingAncestor(pathA)
+	ancB, fiB := existingAncestor(pathB)
+	if fiA == nil || fiB == nil {
+		return true
+	}
+	if vrA, vrB := volumeRoot(ancA), volumeRoot(ancB); vrA != "" || vrB != "" {
+		if vrA != vrB {
+			return false
+		}
+	}
+	return sameFilesystemOS(fiA, fiB)
+}
+
+// ColocatedWorktreesRoots returns candidate hidden worktree root directories
+// alongside repoPath on its own volume (e.g. "/vol3/Projects/.hermesh/worktrees").
+func ColocatedWorktreesRoots(repoPath string) []string {
+	if repoPath == "" {
+		return nil
+	}
+	clean := filepath.Clean(repoPath)
+	if real, err := filepath.EvalSymlinks(clean); err == nil {
+		clean = real
+	}
+	parent := filepath.Dir(clean)
+	if parent == "" || parent == "." || parent == clean || parent == filepath.Dir(parent) {
+		return nil
+	}
+	roots := []string{filepath.Join(parent, ".hermesh", "worktrees")}
+	if uid := os.Geteuid(); uid >= 0 {
+		roots = append(roots, filepath.Join(parent, fmt.Sprintf(".hermesh-%d", uid), "worktrees"))
+	}
+	return roots
+}
+
+func ensureWritableDir(dir string) bool {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return false
+	}
+	probe, err := os.CreateTemp(dir, ".write-check-*")
+	if err != nil {
+		return false
+	}
+	name := probe.Name()
+	_ = probe.Close()
+	_ = os.Remove(name)
+	return true
+}
 
 func (m *Manager) lockRepo(repoPath string) func() {
 	m.mu.Lock()
@@ -127,9 +246,56 @@ func FetchBase(ctx context.Context, dir, base string) (string, error) {
 	return "origin/" + base, nil
 }
 
-// WorktreePath is where sessionID's worktree is, or will be.
+// WorktreePath is the default worktree location under m.worktreesRoot.
 func (m *Manager) WorktreePath(sessionID string) string {
 	return filepath.Join(m.worktreesRoot, sessionID)
+}
+
+// WorktreePathForRepo chooses where a new worktree for sessionID in repoPath
+// lives: in m.worktreesRoot when explicitly configured or on the same disk as
+// repoPath, otherwise in a hidden ".hermesh/worktrees" sibling folder on
+// repoPath's own volume so checkouts never copy across disks onto a small home
+// partition.
+func (m *Manager) WorktreePathForRepo(repoPath, sessionID string) string {
+	if m.explicitRoot || repoPath == "" || m.worktreesRoot == "" || SameFilesystem(repoPath, m.worktreesRoot) {
+		return filepath.Join(m.worktreesRoot, sessionID)
+	}
+	for _, root := range ColocatedWorktreesRoots(repoPath) {
+		if ensureWritableDir(root) {
+			return filepath.Join(root, sessionID)
+		}
+	}
+	return filepath.Join(m.worktreesRoot, sessionID)
+}
+
+// ExistingWorktreePath returns an existing worktree directory on disk for
+// sessionID (checking both repoPath's colocated roots and m.worktreesRoot), or "".
+func (m *Manager) ExistingWorktreePath(repoPath, sessionID string) string {
+	if sessionID == "" {
+		return ""
+	}
+	var candidates []string
+	for _, root := range ColocatedWorktreesRoots(repoPath) {
+		candidates = append(candidates, filepath.Join(root, sessionID))
+	}
+	if m.worktreesRoot != "" {
+		candidates = append(candidates, filepath.Join(m.worktreesRoot, sessionID))
+	}
+	for _, p := range candidates {
+		if st, err := os.Lstat(p); err == nil && st.IsDir() {
+			return p
+		}
+	}
+	return ""
+}
+
+// ResolveWorktreePath returns sessionID's existing worktree directory if present,
+// or where a new worktree for repoPath should be placed.
+func (m *Manager) ResolveWorktreePath(repoPath, sessionID string) string {
+	if ex := m.ExistingWorktreePath(repoPath, sessionID); ex != "" {
+		return ex
+	}
+	return m.WorktreePathForRepo(repoPath, sessionID)
 }
 
 // PrepareWorktree creates or restores an isolated git worktree for sessionID. created: git
@@ -139,10 +305,10 @@ func (m *Manager) PrepareWorktree(ctx context.Context, repoPath, sessionID, base
 	if !IsGitRepo(ctx, repoPath) {
 		return "", "", false, fmt.Errorf("project directory %q is not a git repository", repoPath)
 	}
-	if err := os.MkdirAll(m.worktreesRoot, 0o755); err != nil {
+	wtPath := m.ResolveWorktreePath(repoPath, sessionID)
+	if err := os.MkdirAll(filepath.Dir(wtPath), 0o755); err != nil {
 		return "", "", false, err
 	}
-	wtPath := m.WorktreePath(sessionID)
 	defer m.lockWorktree(wtPath)()
 	if branch == "" {
 		branch = "hermesh/" + sessionID

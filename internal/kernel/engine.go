@@ -165,6 +165,7 @@ type NoticeHook func(sess *sessionv1.Session, ev *sessionv1.SessionEvent)
 
 type Config struct {
 	DataDir          string
+	WorktreesDir     string
 	MachineID        string
 	Logger           *slog.Logger
 	Drivers          map[string]runtime.Driver
@@ -397,11 +398,17 @@ func Open(cfg Config) (*Engine, error) {
 	cat := catalog.NewService(cfg.Drivers, cfg.AgentModels)
 	cat.SetAgentAuth(cfg.AgentAuth)
 	bgCtx, bgCancel := context.WithCancel(context.Background())
+	wtRoot := filepath.Join(cfg.DataDir, "worktrees")
+	explicitWT := false
+	if strings.TrimSpace(cfg.WorktreesDir) != "" {
+		wtRoot = filepath.Clean(cfg.WorktreesDir)
+		explicitWT = true
+	}
 	e := &Engine{
 		cfg:              cfg,
 		log:              cfg.Logger,
 		st:               st,
-		vcs:              vcs.NewManager(filepath.Join(cfg.DataDir, "worktrees")),
+		vcs:              vcs.NewManagerWithExplicit(wtRoot, explicitWT),
 		cat:              cat,
 		sup:              runtime.NewSupervisor(cfg.IdleTTL),
 		scratchDir:       scratchDir,
@@ -595,6 +602,35 @@ func (e *Engine) RunningCount() uint32 {
 
 func (e *Engine) ActiveByProject() map[string]uint32 {
 	return e.SessionSummary().ActiveByProject
+}
+
+func (e *Engine) sessionWorktreeDir(sess *sessionv1.Session, repoPath string) (string, bool) {
+	if sess == nil || sess.ProjectId == ScratchProjectID {
+		return "", false
+	}
+	mode := cmp.Or(sess.Workspace, sess.GetWorkspaceStrategy().GetMode())
+	if mode == identityv1.Workspace_WORKSPACE_IN_PLACE {
+		return "", false
+	}
+	if wt := sess.GetWorkspaceStrategy().GetWorktreePath(); wt != "" {
+		if st, err := os.Lstat(wt); err == nil {
+			if st.IsDir() {
+				return wt, true
+			}
+			return wt, true
+		}
+		if ex := e.vcs.ExistingWorktreePath(repoPath, sess.SessionId); ex != "" {
+			return ex, true
+		}
+		return wt, true
+	}
+	if ex := e.vcs.ExistingWorktreePath(repoPath, sess.SessionId); ex != "" {
+		return ex, true
+	}
+	if mode == identityv1.Workspace_WORKSPACE_WORKTREE {
+		return e.vcs.WorktreePathForRepo(repoPath, sess.SessionId), true
+	}
+	return "", false
 }
 
 // ListAllSessions returns every stored session on this machine without actor filtering.
@@ -3038,7 +3074,23 @@ func (e *Engine) resolveWorkdirCtx(ctx context.Context, sess *sessionv1.Session)
 				return wtPath, nil
 			}
 		}
-		targetWTDir := filepath.Join(e.vcs.WorktreesRoot(), sess.SessionId)
+		if ex := e.vcs.ExistingWorktreePath(ws.Path, sess.SessionId); ex != "" && vcs.IsGitRepo(ctx, ex) {
+			if ex != wtPath {
+				_, _ = e.st.Mutate(func(tx *store.Tx) error {
+					sNow, gErr := tx.GetSession(sess.SessionId)
+					if gErr != nil {
+						return gErr
+					}
+					if sNow.WorkspaceStrategy == nil {
+						sNow.WorkspaceStrategy = &sessionv1.WorkspaceStrategy{Mode: identityv1.Workspace_WORKSPACE_WORKTREE}
+					}
+					sNow.WorkspaceStrategy.WorktreePath = ex
+					return putSessionSynced(tx, sNow)
+				})
+			}
+			return ex, nil
+		}
+		targetWTDir := e.vcs.ResolveWorktreePath(ws.Path, sess.SessionId)
 		_, statErr := os.Stat(targetWTDir)
 		needsRestore := os.IsNotExist(statErr) || !vcs.IsGitRepo(ctx, targetWTDir)
 
@@ -3325,9 +3377,9 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 		wsReplaced  bool // git made the folder anew: an agent started in the old one is in none
 		wsDone      = make(chan struct{})
 	)
-	early := e.startsEarly(sess, curRun)
+	earlyDir, early := e.startsEarly(sess, curRun)
 	if early {
-		workdir = e.vcs.WorktreePath(sessionID)
+		workdir = earlyDir
 		before, _ := os.Stat(workdir)
 		go func() {
 			defer close(wsDone)
@@ -3829,24 +3881,32 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 // startsEarly: the run is a new session's first, in a worktree still to be made, by an agent
 // whose process can be started before its folder is set up (runtime.EarlyStarter). The
 // worktree's folder is made here, empty: only then is it known to be the session's own.
-func (e *Engine) startsEarly(sess *sessionv1.Session, run *sessionv1.Run) bool {
+func (e *Engine) startsEarly(sess *sessionv1.Session, run *sessionv1.Run) (string, bool) {
 	if run.Ordinal != 1 || sess.ActiveProviderSessionId != "" || sess.GetWorkspaceStrategy().GetMode() != identityv1.Workspace_WORKSPACE_WORKTREE {
-		return false
+		return "", false
 	}
 	if _, isShell := ParseShellShortcut(run.GetAuthor(), run.Prompt); isShell {
-		return false
+		return "", false
 	}
 	instCfg, drv, err := e.resolveInstanceConfig(nil, sess.ProjectId, run.ModelSelection.GetInstanceId())
 	if err != nil {
-		return false
+		return "", false
 	}
 	if es, ok := drv.(runtime.EarlyStarter); !ok || !es.StartsEarly(instCfg) {
-		return false
+		return "", false
 	}
-	if err := os.MkdirAll(e.vcs.WorktreesRoot(), 0o755); err != nil {
-		return false
+	ws, err := e.st.Workspace(sess.ProjectId)
+	if err != nil {
+		return "", false
 	}
-	return os.Mkdir(e.vcs.WorktreePath(sess.SessionId), 0o755) == nil
+	wtDir := e.vcs.WorktreePathForRepo(ws.Path, sess.SessionId)
+	if err := os.MkdirAll(filepath.Dir(wtDir), 0o755); err != nil {
+		return "", false
+	}
+	if err := os.Mkdir(wtDir, 0o755); err != nil {
+		return "", false
+	}
+	return wtDir, true
 }
 
 // logStartTimeline says, once, how long each phase of starting a run took: in the log, and in
@@ -8661,11 +8721,15 @@ func (e *Engine) execArchiveSideEffects(ctx context.Context, before, current *se
 		}
 	}
 	kept := false
-	if before.GetWorkspaceStrategy().GetMode() == identityv1.Workspace_WORKSPACE_WORKTREE && before.GetWorkspaceStrategy().GetWorktreePath() != "" {
+	var repoPath string
+	if ws, wErr := e.st.Workspace(before.GetProjectId()); wErr == nil {
+		repoPath = ws.Path
+	}
+	if wtPath, ok := e.sessionWorktreeDir(before, repoPath); ok && wtPath != "" {
 		if e.cfg.ReleaseOnArchive != nil {
 			kept = e.cfg.ReleaseOnArchive(ctx, current)
-		} else if ws, wErr := e.st.Workspace(before.GetProjectId()); wErr == nil {
-			_ = e.vcs.RemoveWorktree(ctx, ws.Path, before.GetWorkspaceStrategy().GetWorktreePath())
+		} else if repoPath != "" {
+			_ = e.vcs.RemoveWorktree(ctx, repoPath, wtPath)
 		}
 	}
 	return kept
@@ -9637,8 +9701,8 @@ func (e *Engine) DeleteSession(ctx context.Context, p *Principal, sessionID stri
 	if ws, wErr := e.st.Workspace(sess.ProjectId); wErr == nil {
 		wsPath = ws.Path
 	}
-	if sess.GetWorkspaceStrategy().GetMode() == identityv1.Workspace_WORKSPACE_WORKTREE && sess.GetWorkspaceStrategy().GetWorktreePath() != "" {
-		worktreePath = sess.GetWorkspaceStrategy().GetWorktreePath()
+	if wt, ok := e.sessionWorktreeDir(sess, wsPath); ok {
+		worktreePath = wt
 	}
 	if e.cfg.DataDir != "" {
 		sessionDir = filepath.Join(e.cfg.DataDir, "sessions", sessionID)

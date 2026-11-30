@@ -93,11 +93,11 @@ func (e *Engine) filesScope(ctx context.Context, p *Principal, sessionID, runID 
 		owner:     p.Actor.GetKind() == sessionv1.ActorKind_ACTOR_KIND_OWNER || p.Actor.GetKind() == sessionv1.ActorKind_ACTOR_KIND_HER,
 	}
 	if worktree {
-		s.folder = sess.GetWorkspaceStrategy().GetWorktreePath()
-		if s.folder == "" {
-			s.folder = filepath.Join(e.vcs.WorktreesRoot(), sessionID)
+		if wt, ok := e.sessionWorktreeDir(sess, ws.Path); ok && wt != "" {
+			s.folder = filepath.Clean(wt)
+		} else {
+			s.folder = filepath.Clean(e.vcs.WorktreePathForRepo(ws.Path, sessionID))
 		}
-		s.folder = filepath.Clean(s.folder)
 	}
 	if st, err := os.Stat(s.folder); err == nil && st.IsDir() {
 		s.real, _ = filepath.EvalSymlinks(s.folder)

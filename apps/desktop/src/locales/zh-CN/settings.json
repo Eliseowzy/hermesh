@@ -474,7 +474,7 @@
     "updating": "正在更新…",
     "refresh": "重新统计",
     "summaryLocal_other": "{{count}} 个会话工作目录 · 本机可用 {{free}}",
-    "summaryRemote_other": "{{count}} 个会话工作目录 · 可用 {{free}}",
+    "summaryRemote_other": "{{count}} 个会话工作目录 · 磁盘剩余 {{free}}",
     "cleanButton": "清理…",
     "cleanTitle": "清理空闲工作目录",
     "cleanScope": "选择要释放的范围。",

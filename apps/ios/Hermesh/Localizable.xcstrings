@@ -1520,7 +1520,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$lld 个会话工作目录 · 可用 %2$@"
+            "value": "%1$lld 个会话工作目录 · 磁盘剩余 %2$@"
           }
         }
       }

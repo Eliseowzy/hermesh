@@ -106,6 +106,16 @@ The log is `~/.local/share/hermesh/logs/hermeshd.log` on Linux
 (`tail -f` it), `~/Library/Application Support/Hermesh/logs/` on macOS,
 `%LOCALAPPDATA%\Hermesh\logs\` on Windows.
 
+**Session worktrees**: for each worktree-mode project, Hermesh checks out
+sessions under `<data-dir>/machine/worktrees/<session-id>` when the project
+is on the same disk as `<data-dir>`, or in `<project-parent>/.hermesh/worktrees/<session-id>`
+on the project's own volume when the project lives on another mounted disk
+(such as a NAS volume or secondary drive), avoiding cross-disk copies onto a
+small home partition. Pass `--worktrees-dir <folder>` to `hermeshd run` (or
+set `HERMESH_WORKTREES_DIR`) to put all new session worktrees in a specific
+directory. Idle worktrees can be inspected and released in the app under the
+machine's Storage page.
+
 **Coding agents**: install Claude Code or Codex as this user and sign in
 once (run `claude` or `codex login`; on a server it prints a link to open
 on any device). `hermeshd doctor`, or Check Again in the app, looks again.

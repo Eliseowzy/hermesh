@@ -965,3 +965,156 @@ func TestWorkspaceForceReleaseAndPersistentCache(t *testing.T) {
 		t.Fatalf("checkpointed base.txt not restored after force release: %q %v", b, rErr)
 	}
 }
+
+func TestWorkspaceReconciliationCrossMountLegacyAndOrphans(t *testing.T) {
+	extVol := t.TempDir()
+	t.Setenv("HERMESH_TEST_SEPARATE_MOUNTS", extVol)
+
+	h := newHarness(t, DefaultLimits())
+	ctx := context.Background()
+	h.exclude("node_modules/\n.env\n")
+
+	// 1. Legacy v1-migrated session with empty WorktreePath is still discovered, measured, and releasable.
+	legacyID := h.start("write legacy.txt migrated")
+	h.wait(legacyID, idle)
+	legacyWT := h.worktreePath(legacyID)
+	if _, err := h.e.Store().Mutate(func(tx *store.Tx) error {
+		s, gErr := tx.GetSession(legacyID)
+		if gErr != nil {
+			return gErr
+		}
+		s.WorkspaceStrategy.WorktreePath = ""
+		return tx.PutSessionPreserveUpdatedAt(s)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if w := h.listed(legacyID); w == nil || w.SizeBytes == 0 || w.Block != machinev1.WorkspaceBlock_WORKSPACE_BLOCK_UNSPECIFIED {
+		t.Fatalf("legacy session with empty WorktreePath missing from ListWorkspaces: %+v", w)
+	}
+	if rel := h.n.ReleaseWorkspaces(ctx, []string{legacyID}); len(rel.Results) != 1 || !rel.Results[0].Released || h.worktreeExists(legacyID) {
+		t.Fatalf("releasing legacy session failed: %+v (wt=%s)", rel, legacyWT)
+	}
+
+	// 2. Relocated / symlinked --data-dir: WorktreePath recorded through a symlink alias is still recognized and releasable.
+	symSessionID := h.start("say symlink")
+	h.wait(symSessionID, idle)
+	aliasParent := filepath.Join(t.TempDir(), "old-home-link")
+	if err := os.Symlink(h.n.cfg.DataDir, aliasParent); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.e.Store().Mutate(func(tx *store.Tx) error {
+		s, gErr := tx.GetSession(symSessionID)
+		if gErr != nil {
+			return gErr
+		}
+		s.WorkspaceStrategy.WorktreePath = filepath.Join(aliasParent, "worktrees", symSessionID)
+		return tx.PutSessionPreserveUpdatedAt(s)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if w := h.listed(symSessionID); w == nil || w.SizeBytes == 0 {
+		t.Fatalf("symlink-relocated session missing from ListWorkspaces: %+v", w)
+	}
+	if rel := h.n.ReleaseWorkspaces(ctx, []string{symSessionID}); len(rel.Results) != 1 || !rel.Results[0].Released || h.worktreeExists(symSessionID) {
+		t.Fatalf("releasing symlink-relocated session failed: %+v", rel)
+	}
+
+	// 3. Orphaned worktree directories on disk (session deleted from SQLite, e.g. pre-fix delete or interrupted cleanup):
+	proj, _ := h.n.st.Project("demo")
+	orphanCleanID := "s_orphan_clean_01"
+	orphanCleanDir := filepath.Join(h.n.worktreeRoot(), orphanCleanID)
+	gitOut(t, proj.Path, "worktree", "add", "-b", "hermesh/"+orphanCleanID, orphanCleanDir, "HEAD")
+	if err := os.MkdirAll(filepath.Join(orphanCleanDir, "node_modules", "pkg"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(orphanCleanDir, "node_modules", "pkg", "index.js"), []byte("cache"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	oldTime := time.Now().Add(-autoReleaseAfter - 2*time.Hour)
+	_ = os.Chtimes(orphanCleanDir, oldTime, oldTime)
+	if rawGit, err := os.ReadFile(filepath.Join(orphanCleanDir, ".git")); err == nil {
+		if gd, ok := strings.CutPrefix(strings.TrimSpace(string(rawGit)), "gitdir:"); ok {
+			idx := filepath.Join(strings.TrimSpace(gd), "index")
+			_ = os.Chtimes(idx, oldTime, oldTime)
+		}
+	}
+
+	orphanDirtyID := "s_orphan_env_02"
+	orphanDirtyDir := filepath.Join(h.n.worktreeRoot(), orphanDirtyID)
+	gitOut(t, proj.Path, "worktree", "add", "-b", "hermesh/"+orphanDirtyID, orphanDirtyDir, "HEAD")
+	if err := os.WriteFile(filepath.Join(orphanDirtyDir, ".env"), []byte("SECRET=keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Chtimes(orphanDirtyDir, oldTime, oldTime)
+
+	wOrphanClean := h.listed(orphanCleanID)
+	wOrphanDirty := h.listed(orphanDirtyID)
+	if wOrphanClean == nil || wOrphanClean.Block != machinev1.WorkspaceBlock_WORKSPACE_BLOCK_UNSPECIFIED || wOrphanClean.ProjectId != "demo" {
+		t.Fatalf("clean orphan worktree not listed as releasable: %+v", wOrphanClean)
+	}
+	if wOrphanDirty == nil || wOrphanDirty.Block != machinev1.WorkspaceBlock_WORKSPACE_BLOCK_LOCAL_FILES || wOrphanDirty.BlockPath != ".env" {
+		t.Fatalf("dirty orphan worktree not listed with LOCAL_FILES: %+v", wOrphanDirty)
+	}
+
+	// Auto-release cleans idle clean orphans (>7d) while preserving orphans with .env.
+	if err := h.n.setAutoRelease(true); err != nil {
+		t.Fatal(err)
+	}
+	h.n.autoRelease(ctx, time.Now())
+	if _, err := os.Stat(orphanCleanDir); !os.IsNotExist(err) {
+		t.Fatalf("auto-release did not clean old clean orphan: %v", err)
+	}
+	if _, err := os.Stat(orphanDirtyDir); err != nil {
+		t.Fatalf("auto-release deleted orphan with .env: %v", err)
+	}
+	// Safe release refuses orphan with .env; force release removes it cleanly.
+	if r := h.n.ReleaseWorkspaces(ctx, []string{orphanDirtyID}).Results[0]; r.Released || r.Block != machinev1.WorkspaceBlock_WORKSPACE_BLOCK_LOCAL_FILES {
+		t.Fatalf("safe release unexpectedly removed dirty orphan: %+v", r)
+	}
+	if r := h.n.ReleaseWorkspacesForce(ctx, []string{orphanDirtyID}, true).Results[0]; !r.Released {
+		t.Fatalf("force release failed on dirty orphan: %+v", r)
+	}
+	if _, err := os.Stat(orphanDirtyDir); !os.IsNotExist(err) {
+		t.Fatalf("force-released orphan still on disk: %v", err)
+	}
+
+	// 4. Cross-volume project places session worktree in <extVol>/Projects/.hermesh/worktrees/<id>,
+	// lists it in Storage, releases it, and restores it on the external volume on resume.
+	extRepo := filepath.Join(extVol, "Projects", "nas-app")
+	if err := os.MkdirAll(extRepo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	gitOut(t, extRepo, "init", "-b", "main")
+	if err := os.WriteFile(filepath.Join(extRepo, "README.md"), []byte("# nas-app\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitOut(t, extRepo, "add", ".")
+	gitOut(t, extRepo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-m", "init")
+	if err := h.n.st.PutProject(Project{ID: "nas-app", Path: extRepo, DefaultBaseRef: "main", Workspace: identityv1.Workspace_WORKSPACE_WORKTREE}); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.n.sessions.SyncWorkspace("nas-app", extRepo, "main", identityv1.Workspace_WORKSPACE_WORKTREE, "", nil); err != nil {
+		t.Fatal(err)
+	}
+
+	crossID := h.startIn("nas-app", "write on-nas.txt colocated")
+	h.wait(crossID, idle)
+	if h.worktreeExists(crossID) {
+		t.Fatalf("cross-volume session unexpectedly created worktree in home data-dir: %s", h.worktreePath(crossID))
+	}
+	wCross := h.listed(crossID)
+	if wCross == nil || !strings.Contains(wCross.Path, filepath.Join(".hermesh", "worktrees", crossID)) {
+		t.Fatalf("cross-volume worktree not listed at colocated path: %+v", wCross)
+	}
+	if rel := h.n.ReleaseWorkspaces(ctx, []string{crossID}); len(rel.Results) != 1 || !rel.Results[0].Released {
+		t.Fatalf("releasing cross-volume worktree failed: %+v", rel)
+	}
+	if _, err := os.Stat(wCross.Path); !os.IsNotExist(err) {
+		t.Fatalf("released cross-volume worktree still on disk: %v", err)
+	}
+	h.send(crossID, "write on-nas-2.txt resumed")
+	h.wait(crossID, idle)
+	if b, err := os.ReadFile(filepath.Join(wCross.Path, "on-nas.txt")); err != nil || !strings.Contains(string(b), "colocated") {
+		t.Fatalf("resumed cross-volume worktree missing checkpointed file: %q %v", b, err)
+	}
+}

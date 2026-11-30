@@ -41,12 +41,13 @@ import (
 var Version = "0.1.0-dev"
 
 type Config struct {
-	DataDir     string
-	Logger      *slog.Logger
-	Discoverers map[string]AgentDiscoverer
-	Drivers     map[string]rt.Driver
-	Limits      Limits
-	HTTPClient  *http.Client
+	DataDir      string
+	WorktreesDir string
+	Logger       *slog.Logger
+	Discoverers  map[string]AgentDiscoverer
+	Drivers      map[string]rt.Driver
+	Limits       Limits
+	HTTPClient   *http.Client
 	// WorkspaceMode "none" disables git worktrees (benchmarking only).
 	WorkspaceMode string
 	// SelfErase: a machine on its own (not a trusted device's) stops with

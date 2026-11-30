@@ -188,6 +188,7 @@ func (n *Machine) openSessions() error {
 	}
 	eng, err := kernel.Open(kernel.Config{
 		DataDir:               n.cfg.DataDir,
+		WorktreesDir:          n.cfg.WorktreesDir,
 		MachineID:             n.machineID,
 		Logger:                n.log,
 		Drivers:               drivers,

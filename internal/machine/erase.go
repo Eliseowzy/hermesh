@@ -94,12 +94,16 @@ func Erase(cfg Config, keepDir string) ([]string, error) {
 		return nil, err
 	}
 	ctx := context.Background()
+	seenSessionIDs := make(map[string]bool, len(sessions))
+	var claimedPaths []string
 	for _, s := range sessions {
-		wt, ok := sessionUsesWorktree(s)
+		seenSessionIDs[s.SessionId] = true
+		wt, ok := n.sessionWorktreePath(s)
 		if !ok {
 			wt = n.expectedWorktreePath(s.SessionId)
 		}
-		if st, sErr := os.Stat(wt); sErr != nil || !st.IsDir() {
+		claimedPaths = append(claimedPaths, wt)
+		if st, sErr := os.Lstat(wt); sErr != nil || !st.IsDir() {
 			continue
 		}
 		repo := n.repoPathForProject(s.ProjectId)
@@ -115,10 +119,37 @@ func Erase(cfg Config, keepDir string) ([]string, error) {
 			kept = append(kept, wt)
 			continue
 		}
-		_, _ = gitUnlimited(ctx, repo, "worktree", "remove", "--force", "--", filepath.ToSlash(wt))
-		_ = os.RemoveAll(wt)
+		_ = removeVerifiedWorktree(ctx, repo, wt)
 	}
+	for _, orph := range n.discoverOrphanWorktrees(seenSessionIDs, claimedPaths) {
+		wt := orph.path
+		meta, mErr := verifyOrphanWorktree(ctx, wt, nil)
+		if mErr != nil {
+			kept = append(kept, wt)
+			continue
+		}
+		if chkErr, _ := checkOrphanCheckoutFast(ctx, wt, meta); chkErr != nil {
+			dst := filepath.Join(keepDir, orph.id)
+			if os.MkdirAll(keepDir, 0o700) == nil {
+				if err := moveWorktree(ctx, meta.repoDir, wt, dst); err == nil {
+					wt = dst
+				} else {
+					n.log.Warn("keeping a worktree where it is", "path", wt, "err", err)
+				}
+			}
+			kept = append(kept, wt)
+			continue
+		}
+		_ = removeVerifiedWorktree(ctx, meta.repoDir, wt)
+	}
+	roots := n.managedWorktreeRoots()
 	n.Close()
+	for _, r := range roots {
+		if filepath.Base(filepath.Dir(r)) == ".hermesh" || strings.HasPrefix(filepath.Base(filepath.Dir(r)), ".hermesh-") {
+			_ = os.Remove(r)
+			_ = os.Remove(filepath.Dir(r))
+		}
+	}
 	return kept, RemoveExcept(cfg.DataDir, append(slices.Clone(kept), keepDir))
 }
 

@@ -138,3 +138,79 @@ func TestNewWorktreeCheckpointIsTheHashedOne(t *testing.T) {
 		t.Fatalf("a new worktree has no changed files: %v, %v", fast.Files, hashed.Files)
 	}
 }
+
+func TestPrepareWorktreeCrossMountPlacement(t *testing.T) {
+	ctx := context.Background()
+	homeWT := filepath.Join(t.TempDir(), "home-data", "worktrees")
+	extVol := t.TempDir()
+	t.Setenv("HERMESH_TEST_SEPARATE_MOUNTS", extVol)
+
+	// 1. Project on the same filesystem as homeWT stays in homeWT.
+	sameRepo := initTestRepo(t)
+	mgr := NewManager(homeWT)
+	wtSame, _, created, err := mgr.PrepareWorktree(ctx, sameRepo, "s_same_disk", "main", "")
+	if err != nil || !created {
+		t.Fatalf("same-disk PrepareWorktree: created=%v err=%v", created, err)
+	}
+	if wtSame != filepath.Join(homeWT, "s_same_disk") {
+		t.Fatalf("same-disk worktree path = %q, want %q", wtSame, filepath.Join(homeWT, "s_same_disk"))
+	}
+
+	// 2. Project on a separate volume co-locates its worktree in <project-parent>/.hermesh/worktrees/<id>,
+	// never cloning checkout files onto homeWT's volume.
+	extParent := filepath.Join(extVol, "Projects")
+	if err := os.MkdirAll(extParent, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	extRepo := filepath.Join(extParent, "bigrepo")
+	if err := os.MkdirAll(extRepo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"init", "-b", "main"},
+		{"config", "user.email", "t@t"},
+		{"config", "user.name", "t"},
+	} {
+		if _, err := runGit(ctx, extRepo, nil, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(extRepo, "README.md"), []byte("# bigrepo\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runGit(ctx, extRepo, nil, "add", "."); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runGit(ctx, extRepo, nil, "commit", "-m", "init"); err != nil {
+		t.Fatal(err)
+	}
+
+	wtCross, _, created, err := mgr.PrepareWorktree(ctx, extRepo, "s_cross_disk", "main", "")
+	if err != nil || !created {
+		t.Fatalf("cross-disk PrepareWorktree: created=%v err=%v", created, err)
+	}
+	wantCross := filepath.Join(extParent, ".hermesh", "worktrees", "s_cross_disk")
+	if realWant, rErr := filepath.EvalSymlinks(filepath.Dir(wantCross)); rErr == nil {
+		wantCross = filepath.Join(realWant, "s_cross_disk")
+	}
+	if realGot, rErr := filepath.EvalSymlinks(wtCross); rErr == nil {
+		wtCross = realGot
+	}
+	if wtCross != wantCross {
+		t.Fatalf("cross-disk worktree path = %q, want %q", wtCross, wantCross)
+	}
+	if _, err := os.Stat(filepath.Join(homeWT, "s_cross_disk")); !os.IsNotExist(err) {
+		t.Fatalf("cross-disk worktree unexpectedly touched homeWT: %v", err)
+	}
+
+	// 3. Explicit --worktrees-dir overrides automatic placement even across mounts.
+	explicitRoot := filepath.Join(t.TempDir(), "custom-worktrees")
+	explicitMgr := NewManagerWithExplicit(explicitRoot, true)
+	wtExplicit, _, created, err := explicitMgr.PrepareWorktree(ctx, extRepo, "s_explicit_dir", "main", "")
+	if err != nil || !created {
+		t.Fatalf("explicit PrepareWorktree: created=%v err=%v", created, err)
+	}
+	if wtExplicit != filepath.Join(explicitRoot, "s_explicit_dir") {
+		t.Fatalf("explicit worktree path = %q, want %q", wtExplicit, filepath.Join(explicitRoot, "s_explicit_dir"))
+	}
+}

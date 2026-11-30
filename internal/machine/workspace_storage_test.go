@@ -676,7 +676,8 @@ func TestArchiveExtremeFaultsAndRaces(t *testing.T) {
 	wg.Wait()
 
 	// Settle any in-flight run from the storm, ensure unarchived, send a final turn, and verify storm.txt survived!
-	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); {
+	// The storm queues 19 "say step" turns that run one by one; at ~1.4s a turn on Windows runners that takes ~26s.
+	for deadline := time.Now().Add(60 * time.Second); time.Now().Before(deadline); {
 		proj, gErr := h.e.GetSession(ctx, h.kp(), stormID)
 		if gErr != nil {
 			t.Fatal(gErr)

@@ -62,7 +62,8 @@ export function Approval({ view, op }: { view: SessionView; op: SendOp }) {
         return void k.give({ type: "approve" });
       }
       if (k.denying || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "")) return;
+      const at = document.activeElement;
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(at?.tagName ?? "") || (at instanceof HTMLElement && at.isContentEditable)) return;
       if (e.key === "Enter" || e.key === "1") void k.give({ type: "approve" });
       else if (e.key === "2") void k.give({ type: "approve_for_session", grant: k.grants ? 0 : undefined, persist: k.site || undefined });
       else if (e.key === "Escape" || e.key === "3") setDenying(true);

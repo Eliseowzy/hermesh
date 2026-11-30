@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
-import { fixture, gitRepo, launch, pickFrom, snap } from "./app";
+import { fixture, gitRepo, launch, pickFrom, snap, expectWords } from "./app";
 
 // The new-session composer (docs/thread-composer.md) against two real
 // machines: this Mac (owner-mac) and work-mac, a machine joined over the
@@ -62,7 +62,7 @@ test("a session on another machine: its folder added as a project, the model pic
     expect(await height()).toBe(empty);
     // Typing on the page, away from any field, goes into the box.
     await page.keyboard.type("x");
-    await expect(input).toHaveValue("x");
+    await expectWords(input, "x");
     await input.fill("");
 
     // Add a Project from the project menu: work-mac's folders, browsed from here.
@@ -207,7 +207,7 @@ test("a session on another machine: its folder added as a project, the model pic
 
     await submit.click({ delay: 400 });
     await expect(menu).toBeVisible();
-    await expect(input).toHaveValue("say after_the_stop");
+    await expectWords(input, "say after_the_stop");
     await page.getByTestId("composer-send-queue").click();
     await expect(page.getByTestId("queued-run-0")).toContainText("say after_the_stop");
     await page.getByTestId("composer-stop-btn").click();

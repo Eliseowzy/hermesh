@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fixture, launch, navTo, sessionList, snap } from "./app";
+import { fixture, launch, navTo, sessionList, snap, expectWords } from "./app";
 
 // Conversations with Her besides her main one (docs/her-conversations.md), as the owner uses them, against her
 // itself with her-mock as its model. Run by TestDesktopHerConversations, which needs her built. One story: Her is
@@ -85,7 +85,7 @@ test("Her conversations: given to Her from a new session, the work she sends nes
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("要 Her 做什么？");
   await expect(page.getByTestId("launch-her-where")).toHaveText(/^Her 在 /);
   const box = page.getByTestId("thread-launch-card").getByRole("textbox");
-  await expect(box).toHaveAttribute("placeholder", "发消息给 Her");
+  await expect(box).toHaveAttribute("aria-placeholder", "发消息给 Her");
   await page.keyboard.press("Meta+N");
   await expect(agent).toHaveAttribute("aria-pressed", "true");
   // Empty box: Tab toggles, and → / ← pick Her / Agent directionally.
@@ -101,10 +101,10 @@ test("Her conversations: given to Her from a new session, the work she sends nes
   await expect(her).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Shift+Tab");
   await expect(agent).toHaveAttribute("aria-pressed", "true");
-  await expect(box).toHaveValue("保留草稿");
+  await expectWords(box, "保留草稿");
   await page.keyboard.press("Shift+Tab");
   await expect(her).toHaveAttribute("aria-pressed", "true");
-  await expect(box).toHaveValue("保留草稿");
+  await expectWords(box, "保留草稿");
   await box.fill("");
   await snap(page, "her-conv-new-her");
 

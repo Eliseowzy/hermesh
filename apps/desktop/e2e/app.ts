@@ -160,6 +160,25 @@ export async function dragFiles(page: Page, files: { name: string; type: string;
   return { drop: () => fire("drop") };
 }
 
+/**
+ * Waits until a composer holds exactly these words. Its text is an editor (ComposerInput.tsx), not a field with a
+ * value: the words are read from the editor's own state, line breaks and tabs as they are.
+ */
+export async function expectWords(box: Locator, words: string, options?: { timeout?: number }): Promise<void> {
+  type Node = { type: string; text?: string; children?: Node[] };
+  await expect
+    .poll(
+      () =>
+        box.evaluate((el) => {
+          const text = (n: Node): string => (n.type === "linebreak" ? "\n" : n.children ? n.children.map(text).join("") : (n.text ?? ""));
+          const editor = (el as unknown as { __lexicalEditor: { getEditorState(): { toJSON(): { root: Node } } } }).__lexicalEditor;
+          return (editor.getEditorState().toJSON().root.children ?? []).map(text).join("\n\n");
+        }),
+      options,
+    )
+    .toBe(words);
+}
+
 export async function snap(page: Page, name: string, animations: "allow" | "disabled" = "allow"): Promise<void> {
   const dir = process.env.HERMESH_SCREENS;
   if (!dir) return;

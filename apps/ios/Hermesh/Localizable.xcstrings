@@ -9166,6 +9166,16 @@
         }
       }
     },
+    "Insert as Text": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转为文本"
+          }
+        }
+      }
+    },
     "Install": {
       "localizations": {
         "zh-Hans": {
@@ -21601,12 +21611,62 @@
         }
       }
     },
+    "Analyzing results (step %@)…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分析结果中（本步 %@）"
+          }
+        }
+      }
+    },
+    "Analyzing results…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分析结果中"
+          }
+        }
+      }
+    },
+    "Generating content (step %@)…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "生成内容中（本步 %@）"
+          }
+        }
+      }
+    },
+    "Generating content…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "生成内容中"
+          }
+        }
+      }
+    },
     "Waiting for model response (%@)…": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "等待模型响应（当前已等 %@）"
+            "value": "等待模型响应（本步 %@）"
+          }
+        }
+      }
+    },
+    "Waiting for model response (step %@)…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待模型响应（本步 %@）"
           }
         }
       }

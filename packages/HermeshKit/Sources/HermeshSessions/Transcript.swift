@@ -349,6 +349,32 @@ public func sessionWork(_ proj: Hermesh_Session_V1_SessionProjection?) -> Sessio
     return .working
 }
 
+/// Sub-phase when `sessionWork(proj) == .waiting`, disambiguating first-token wait, post-tool analysis, and post-reasoning content/tool-call generation.
+public enum SessionWaitKind: Equatable, Sendable {
+    case firstResponse
+    case analyzingResults
+    case generatingContent
+}
+
+public func sessionWaitKind(_ proj: Hermesh_Session_V1_SessionProjection?) -> SessionWaitKind {
+    guard let proj, !proj.session.activeRunID.isEmpty else { return .firstResponse }
+    let run = proj.session.activeRunID
+    for it in proj.items.reversed() where it.runID == run {
+        switch it.kind {
+        case .reasoning, .assistantMessage, .proposedPlan:
+            return .generatingContent
+        case .toolCall, .commandExecution, .fileChange, .todoList, .runtimeRequest, .messageSent:
+            return .analyzingResults
+        default:
+            continue
+        }
+    }
+    if let activeRun = proj.runs.first(where: { $0.runID == run }), activeRun.author.kind == .system {
+        return .analyzingResults
+    }
+    return .firstResponse
+}
+
 /// Live chain-of-thought text while the active run is thinking; `nil` once thinking ends or when withheld.
 public func liveReasoningText(_ proj: Hermesh_Session_V1_SessionProjection?) -> String? {
     guard let proj,

@@ -1155,6 +1155,8 @@ struct HerDraft: Equatable {
         /// A copy in this app's caches, which the core reads.
         var path: String
         var name: String
+        /// How many characters, for a file of words pasted into the composer (herLongPaste).
+        var pasted: Int?
     }
 
     var isEmpty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && photos.isEmpty && files.isEmpty }

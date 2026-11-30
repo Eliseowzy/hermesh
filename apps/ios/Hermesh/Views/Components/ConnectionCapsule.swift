@@ -77,6 +77,7 @@ struct FollowingConnection<Content: View>: View {
 /// Active work on a session turn, merged in place with any connection notice at the end of the conversation.
 struct SessionWorkStatus: Equatable {
     var text: String
+    var waitKind: SessionWaitKind = .firstResponse
     var since: Date?
     var quietSince: Date? = nil
     var thinkingText: String? = nil
@@ -256,7 +257,15 @@ struct ConnectionLine: View {
            work.since == nil || quietSince.timeIntervalSince(work.since!) >= stepWaitTurnGap {
             TimelineView(.periodic(from: .now, by: 1)) { tl in
                 if let secs = shouldShowStepWait(turnSince: work.since, quietSince: quietSince, now: tl.date) {
-                    Text("Waiting for model response (\(Self.stepClockText(Int(secs))))…")
+                    let elapsed = Self.stepClockText(Int(secs))
+                    switch work.waitKind {
+                    case .generatingContent:
+                        Text("Generating content (step \(elapsed))…")
+                    case .analyzingResults:
+                        Text("Analyzing results (step \(elapsed))…")
+                    case .firstResponse:
+                        Text("Waiting for model response (step \(elapsed))…")
+                    }
                 } else {
                     Text(verbatim: work.text)
                 }

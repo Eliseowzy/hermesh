@@ -123,6 +123,24 @@ func runMockClaude() {
 				}
 				write(map[string]any{"type": "assistant", "message": map[string]any{"content": []any{map[string]any{"type": "text", "text": "done thinking"}}}})
 				write(map[string]any{"type": "result", "usage": map[string]any{"input_tokens": 10, "output_tokens": 5}})
+			} else if strings.Contains(prompt, "redacted_think_and_stream_tool") {
+				for _, e := range []map[string]any{
+					{"type": "content_block_start", "index": 0, "content_block": map[string]any{"type": "redacted_thinking"}},
+					{"type": "content_block_stop", "index": 0},
+					{"type": "content_block_start", "index": 1, "content_block": map[string]any{"type": "tool_use", "id": "tu_write_1", "name": "Write"}},
+					{"type": "content_block_delta", "index": 1, "delta": map[string]any{"type": "input_json_delta", "partial_json": `{"file_path":"demo.html"`}},
+					{"type": "content_block_stop", "index": 1},
+				} {
+					write(map[string]any{"type": "stream_event", "event": e})
+				}
+				write(map[string]any{"type": "assistant", "message": map[string]any{"content": []any{
+					map[string]any{"type": "tool_use", "id": "tu_write_1", "name": "Write", "input": map[string]any{"file_path": "demo.html", "content": "<h1>hi</h1>"}},
+				}}})
+				write(map[string]any{"type": "user", "message": map[string]any{"content": []any{
+					map[string]any{"type": "tool_result", "tool_use_id": "tu_write_1", "content": "ok"},
+				}}})
+				write(map[string]any{"type": "assistant", "message": map[string]any{"content": []any{map[string]any{"type": "text", "text": "wrote demo"}}}})
+				write(map[string]any{"type": "result", "usage": map[string]any{"input_tokens": 20, "output_tokens": 10}})
 			} else if strings.Contains(prompt, "multistep_tools") {
 				write(map[string]any{
 					"type":  "stream_event",
@@ -2158,6 +2176,9 @@ func TestClaudeAndCodexMarkWhereThinkingEnds(t *testing.T) {
 					}
 					switch ev.Kind {
 					case runtime.EventReasoningDelta:
+						if !ev.HoldUntilComplete {
+							t.Fatalf("expected HoldUntilComplete=true on %s reasoning delta", c.name)
+						}
 						got = append(got, "think "+ev.ItemID+" "+ev.Text)
 					case runtime.EventReasoningCompleted:
 						got = append(got, "thought "+ev.ItemID)
@@ -2175,6 +2196,65 @@ func TestClaudeAndCodexMarkWhereThinkingEnds(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("claude_redacted_thinking_and_streaming_tool_use", func(t *testing.T) {
+		sess, err := claude.NewDriver("").StartSession(ctx, runtime.StartSpec{
+			SessionID: "s_think_tool",
+			Workdir:   t.TempDir(),
+			Instance: &sessionv1.ProviderInstanceConfig{
+				InstanceId: "claude",
+				Driver:     "claude",
+				BinaryPath: exe,
+				LaunchArgs: []string{"-test.run=TestHelperMockCLI", "--"},
+				Env:        map[string]string{"HERMESH_MOCK_DRIVER": "claude"},
+			},
+			Selection: &sessionv1.ModelSelection{InstanceId: "claude", Model: "m"},
+		})
+		if err != nil {
+			t.Fatalf("StartSession: %v", err)
+		}
+		defer sess.Close()
+		if err := sess.StartTurn(ctx, runtime.TurnInput{RunID: "r1", Prompt: "redacted_think_and_stream_tool"}); err != nil {
+			t.Fatal(err)
+		}
+		var steps []string
+		timeout := time.After(8 * time.Second)
+		for done := false; !done; {
+			select {
+			case <-timeout:
+				t.Fatalf("timed out; saw %v", steps)
+			case ev, ok := <-sess.Events():
+				if !ok {
+					t.Fatalf("session closed; saw %v", steps)
+				}
+				switch ev.Kind {
+				case runtime.EventReasoningDelta:
+					steps = append(steps, fmt.Sprintf("think(hold=%v)", ev.HoldUntilComplete))
+				case runtime.EventReasoningCompleted:
+					steps = append(steps, "thought")
+				case runtime.EventToolStarted:
+					steps = append(steps, fmt.Sprintf("tool_start(%s,path=%s)", ev.ToolName, ev.FilePath))
+				case runtime.EventToolCompleted:
+					steps = append(steps, fmt.Sprintf("tool_done(%s)", ev.ToolName))
+				case runtime.EventAssistantMessage:
+					steps = append(steps, "msg:"+ev.Text)
+				case runtime.EventTurnCompleted, runtime.EventTurnFailed:
+					done = true
+				}
+			}
+		}
+		want := []string{
+			"think(hold=true)",
+			"thought",
+			"tool_start(Write,path=)",
+			"tool_start(Write,path=demo.html)",
+			"tool_done()",
+			"msg:wrote demo",
+		}
+		if !reflect.DeepEqual(steps, want) {
+			t.Fatalf("steps = %q, want %q", steps, want)
+		}
+	})
 }
 
 func TestCodexDriverSubprocessProtocol(t *testing.T) {

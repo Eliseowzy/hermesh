@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { cli, dragFiles, fixture, launch, onMac, onWindows, paste, pickFrom, snap, thisComputer, sessionList } from "./app";
+import { cli, dragFiles, fixture, launch, onMac, onWindows, paste, pickFrom, snap, thisComputer, sessionList, expectWords } from "./app";
 
 // The session page: the conversation, the changes, the info panel, and the
 // control area where the owner answers the agent or stops it.
@@ -715,7 +715,7 @@ test("a screenshot pasted into the box is attached and goes with the message; ce
     // A spreadsheet copies its cells' words and a picture of them: the words go in the box, nothing is attached.
     await input.focus();
     await paste(app, page, { text: "收入\t123\n成本\t45", picture: true });
-    await expect(input).toHaveValue("收入\t123\n成本\t45");
+    await expectWords(input, "收入\t123\n成本\t45");
     await expect(tiles).toHaveCount(0);
     // A screenshot: uploaded to the machine and attached, as a file from ＋ is; the words stay as they are.
     await input.fill("images");
@@ -725,7 +725,7 @@ test("a screenshot pasted into the box is attached and goes with the message; ce
     await expect(tiles).toHaveCount(1);
     await expect(tiles.first()).toHaveAttribute("title", "image.png");
     await expectImageLoaded(tiles.first().locator("img"));
-    await expect(input).toHaveValue("images");
+    await expectWords(input, "images");
     // The same picture pasted again is attached once.
     uploaded = page.waitForResponse((r) => r.url().endsWith("/UploadBlob"));
     await paste(app, page, { picture: true });
@@ -737,7 +737,7 @@ test("a screenshot pasted into the box is attached and goes with the message; ce
     await expectOwnPicture(page, "image.png");
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("image-lightbox")).toHaveCount(0);
-    await expect(input).toHaveValue("images");
+    await expectWords(input, "images");
     // Sent, the user's own bubble shows the picture thumbnail, and the agent has it.
     await input.press("Enter");
     const log = page.getByRole("log");
@@ -760,6 +760,56 @@ test("a screenshot pasted into the box is attached and goes with the message; ce
     await expectImageLoaded(onlyPic.locator(".um-att .tile.img img"));
     await expect(onlyPic.locator(".bub")).toHaveCount(0);
     await snap(page, "session-sent-picture");
+  } finally {
+    await app.close();
+  }
+});
+
+test("words pasted too long for the box are attached as a file of them; a click puts one short enough back as words", async () => {
+  const { app, page } = await launch();
+  try {
+    await page.getByTestId("nav-new-thread").click();
+    await pickFrom(page.getByRole("button", { name: "项目" }), page.getByTestId("project-item-demo"));
+    const input = page.getByTestId("thread-composer-input");
+    await input.click();
+    await pickFrom(page.getByRole("button", { name: "模型" }), page.getByTestId("picker-provider-scripted").getByTestId("picker-model-scripted-pro"));
+    const tiles = page.getByTestId("thread-composer").locator(".cmp-att .tile");
+    const lines = (n: number) => Array.from({ length: n }, (_, i) => `第 ${i + 1} 行：粘贴进来的一段长文本`).join("\n");
+    // Up to 5000 characters paste as words.
+    await input.focus();
+    await paste(app, page, { text: "字".repeat(5000) });
+    await expectWords(input, "字".repeat(5000));
+    await expect(tiles).toHaveCount(0);
+    // Longer: uploaded and attached as a file, as one from ＋ is; the words written stay as they are.
+    const long = lines(400);
+    await input.fill("say 看看这段");
+    let uploaded = page.waitForResponse((r) => r.url().endsWith("/UploadBlob"));
+    await paste(app, page, { text: long });
+    await (await uploaded).finished();
+    await expect(tiles).toHaveCount(1);
+    await expect(tiles.first()).toContainText("pasted-text.txt");
+    await expect(tiles.first()).toContainText(`${long.length.toLocaleString("en-US")} 个字符 · 转为文本`);
+    await expectWords(input, "say 看看这段");
+    await snap(page, "session-pasted-text");
+    // Clicked, it is words in the box again.
+    await tiles.first().getByRole("button", { name: "转为文本" }).click();
+    await expect(tiles).toHaveCount(0);
+    await expectWords(input, `say 看看这段\n${long}`);
+    // Over 20000 characters it stays a file, and goes with the message.
+    const longer = lines(1300);
+    expect(longer.length).toBeGreaterThan(20000);
+    await input.fill("say 看看这段");
+    uploaded = page.waitForResponse((r) => r.url().endsWith("/UploadBlob"));
+    await paste(app, page, { text: longer });
+    await (await uploaded).finished();
+    await expect(tiles).toHaveCount(1);
+    await expect(tiles.first()).not.toContainText("转为文本");
+    await expect(tiles.first().locator(".tile-open")).toHaveClass(/inert/);
+    await input.press("Enter");
+    const log = page.getByRole("log");
+    await expect(log.locator(".um").first().getByTestId("user-attachments")).toContainText("pasted-text.txt");
+    await expect(log.locator(".um").first()).not.toContainText("第 1300 行");
+    await expect(log.locator(".am").first()).toContainText("看看这段", { timeout: 30_000 });
   } finally {
     await app.close();
   }
@@ -953,6 +1003,36 @@ test("a silent model retry surfaces localized retry copy without raw log noise, 
     await expect(working).not.toContainText("googleapis.com");
     await expect(working).not.toContainText("run.go");
     await expect(page.getByRole("log", { name: "对话" }).locator(".am").last()).toContainText("重试后恢复正常", { timeout: 20_000 });
+    await expect.poll(async () => JSON.parse(await cli("session", "get", id, "-o", "json")).session.status).toBe("idle");
+  } finally {
+    await app.close();
+  }
+});
+
+test("quiet model intervals distinguish first response, post-tool analysis, and post-reasoning content generation", async () => {
+  test.setTimeout(120_000);
+  const title = "分阶段进度提示";
+  const prompt = [
+    "sleep 19s",
+    "read README.md",
+    "sleep 19s",
+    "think 梳理完成，开始生成完整页面",
+    "sleep 35s",
+    "say 阶段提示验证完成",
+  ].join("\n");
+  const id = JSON.parse(
+    await cli("session", "start", "--project", "demo", "--agent", "gemini", "--title", title, "--prompt", prompt, "-o", "json"),
+  ).session.session_id as string;
+  const { app, page } = await launch();
+  try {
+    await open(page, title);
+    const working = page.getByTestId("thread-working");
+    await expect(working).toContainText("等待模型响应", { timeout: 25_000 });
+    await expect(working).toContainText("分析结果中", { timeout: 25_000 });
+    await expect(working).toContainText("思考中", { timeout: 15_000 });
+    await expect(working).toContainText("生成内容中", { timeout: 25_000 });
+    await expect(working).toContainText(/生成内容中（本步 0:3\d）/, { timeout: 25_000 });
+    await expect(page.getByRole("log", { name: "对话" }).locator(".am").last()).toContainText("阶段提示验证完成", { timeout: 15_000 });
     await expect.poll(async () => JSON.parse(await cli("session", "get", id, "-o", "json")).session.status).toBe("idle");
   } finally {
     await app.close();
@@ -1553,7 +1633,7 @@ for (const language of ["zh-Hans", "en"]) {
       await expect(action).toHaveCount(0);
       await expect(page.getByTestId("model-picker-trigger")).toHaveText("Scripted Fast");
       await expect(page.getByRole("log")).toContainText(en ? "Continue the interrupted task." : "继续刚才中断的任务。");
-      await expect(input).toHaveValue("保留草稿");
+      await expectWords(input, "保留草稿");
       await expect.poll(async () => JSON.parse(await cli("session", "get", id, "-o", "json")).session.status).toBe("idle");
       const resumed = JSON.parse(await cli("session", "get", id, "-o", "json")).session;
       expect(resumed.last_failure).toBeFalsy();
@@ -1597,7 +1677,7 @@ for (const language of ["zh-Hans", "en"]) {
       await retryBtn.click();
       await expect(card).toHaveCount(0);
       await expect(log).toContainText(en ? "Continue the interrupted task." : "继续刚才中断的任务。");
-      await expect(input).toHaveValue("保留当前草稿");
+      await expectWords(input, "保留当前草稿");
       await expect.poll(async () => JSON.parse(await cli("session", "get", netId, "-o", "json")).session.status).toBe("idle");
       const resumedNet = JSON.parse(await cli("session", "get", netId, "-o", "json")).session;
       expect(resumedNet.last_failure).toBeFalsy();

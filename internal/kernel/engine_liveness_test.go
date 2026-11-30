@@ -544,3 +544,84 @@ func TestTransientNetworkAutoRetryAndForegroundToolTimeoutWindow(t *testing.T) {
 			settledTool.GetSession().GetResult(), settledTool.GetSession().GetProgress().GetLastFailure())
 	}
 }
+
+// 7. Reasoning blocks with an explicit completion boundary (HoldUntilComplete, e.g. Claude
+// redacted_thinking or Codex silent reasoning) stay in "thinking" with nil QuietSince across
+// StreamIdleSettle and QuietThreshold until EventReasoningCompleted arrives.
+func TestExplicitReasoningBoundaryStaysThinkingAcrossQuietGap(t *testing.T) {
+	ctx := context.Background()
+	drv := scripted.NewDriver()
+
+	eng, owner, _ := openLivenessTestEngine(t, Config{
+		Drivers:          map[string]runtime.Driver{"scripted": drv},
+		IncludeScripted:  true,
+		StreamIdleSettle: 30 * time.Millisecond,
+		QuietThreshold:   50 * time.Millisecond,
+		StallTimeout:     2 * time.Second,
+		WatchdogInterval: 15 * time.Millisecond,
+	})
+	defer eng.Close()
+
+	res, err := eng.StartSession(ctx, owner, &sessionv1.StartSessionRequest{
+		ProjectId:     "repo",
+		RuntimeMode:   identityv1.RuntimeMode_RUNTIME_MODE_FULL_ACCESS,
+		InitialPrompt: "think-open\nsleep 140ms\nthink-close\nsleep 120ms\nsay all_done",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid := res.Session.SessionId
+
+	// Wait past both StreamIdleSettle (30ms) and QuietThreshold (50ms) while inside think-open.
+	deadline := time.Now().Add(2 * time.Second)
+	sawStreamingRsn := false
+	for time.Now().Before(deadline) {
+		pMid, _ := eng.GetSession(ctx, owner, sid)
+		for _, it := range pMid.GetItems() {
+			if it.Kind == sessionv1.TurnItemKind_TURN_ITEM_KIND_REASONING && it.Streaming {
+				sawStreamingRsn = true
+			}
+		}
+		if sawStreamingRsn {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !sawStreamingRsn {
+		t.Fatal("expected initial streaming REASONING item")
+	}
+
+	time.Sleep(85 * time.Millisecond)
+	pMid, err := eng.GetSession(ctx, owner, sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pMid.GetSession().GetProgress().GetQuietSince() != nil {
+		t.Fatalf("QuietSince must stay nil while explicit reasoning block is open, got %v", pMid.GetSession().GetProgress().GetQuietSince())
+	}
+	if pMid.GetSession().GetProgress().GetPhase() != "thinking" {
+		t.Fatalf("Phase during open reasoning = %q, want thinking", pMid.GetSession().GetProgress().GetPhase())
+	}
+
+	// Once think-close fires, the subsequent 120ms post-reasoning quiet gap sets QuietSince cleanly.
+	sawPostThinkQuiet := false
+	for time.Now().Before(deadline) {
+		pAfter, _ := eng.GetSession(ctx, owner, sid)
+		if pAfter.GetSession().GetStatus() == sessionv1.SessionStatus_SESSION_STATUS_IDLE {
+			break
+		}
+		if pAfter.GetSession().GetProgress().GetQuietSince() != nil {
+			sawPostThinkQuiet = true
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	if !sawPostThinkQuiet {
+		t.Fatal("expected QuietSince to set after explicit reasoning completed and post-reasoning stream went quiet")
+	}
+
+	settled := waitForSessionStatus(t, eng, owner, sid, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+	if settled.GetSession().GetResult() != "all_done" {
+		t.Fatalf("unexpected result %q", settled.GetSession().GetResult())
+	}
+}

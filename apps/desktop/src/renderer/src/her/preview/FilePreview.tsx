@@ -14,13 +14,14 @@ import { PdfView } from "./PdfView";
 import "./preview.css";
 
 // A file of the conversation to read, over the window: a PDF as its pages, Markdown as it reads
-// (or as its source). The file stays on the assistant's machine; Save puts a copy in Downloads.
+// (or as its source), plain text (the words pasted into a message, say) as it is. The file stays on the assistant's machine; Save puts a copy in Downloads.
 // A sent file is read from the copy her kept of it (`snapshot`), as it was when sent.
 
 /** The files a tile opens here rather than saving them to Downloads. */
-export const previews = (name: string) => isPdf(name) || isMarkdown(name);
+export const previews = (name: string) => isPdf(name) || isMarkdown(name) || isText(name);
 const isPdf = (name: string) => /\.pdf$/i.test(name);
 const isMarkdown = (name: string) => /\.(md|markdown)$/i.test(name);
+const isText = (name: string) => /\.txt$/i.test(name);
 
 export function FilePreview({ scope, path, snapshot, name, onSave, onClose }: { scope: FileScope; path: string; snapshot?: string; name: string; onSave: () => void; onClose: () => void }) {
   const { t } = useTranslation("her");
@@ -47,7 +48,7 @@ export function FilePreview({ scope, path, snapshot, name, onSave, onClose }: { 
         </div>
         {/* The first thing with the keys, so the arrows and Page Down read on from the start. */}
         <div className="fpv-body" tabIndex={-1} ref={(el) => el?.setAttribute("autofocus", "")}>
-          {isPdf(name) ? <PdfBody bot={scope.bot} path={path} snapshot={snapshot} name={name} /> : <TextBody scope={scope} path={path} snapshot={snapshot} name={name} source={source} />}
+          {isPdf(name) ? <PdfBody bot={scope.bot} path={path} snapshot={snapshot} name={name} /> : <TextBody scope={scope} path={path} snapshot={snapshot} name={name} source={source || isText(name)} />}
         </div>
       </div>
     </Dialog>,
@@ -76,7 +77,7 @@ function PdfBody({ bot, path, snapshot, name }: { bot: string; path: string; sna
   return <PdfView bytes={read} name={name} />;
 }
 
-/** Markdown, read through the assistant's connection: as it reads, or its source. */
+/** Markdown or plain text, read through the assistant's connection: as it reads, or its source. */
 function TextBody({ scope, path, snapshot, name, source }: { scope: FileScope; path: string; snapshot?: string; name: string; source: boolean }) {
   const { t } = useTranslation("her");
   const [read, setRead] = useState<FilesReadResult | { error: string } | null>(null);

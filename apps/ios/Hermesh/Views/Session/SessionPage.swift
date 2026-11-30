@@ -1326,8 +1326,15 @@ struct SessionPage: View {
                 let quietSince = currentSession.flatMap { s in
                     dateOf(s.progress.quietSince, set: s.progress.hasQuietSince)
                 }
+                let waitKind = sessionWaitKind(activeProj)
+                let waitText = switch waitKind {
+                case .generatingContent: String(localized: "Generating content…")
+                case .analyzingResults: String(localized: "Analyzing results…")
+                case .firstResponse: String(localized: "Waiting for model response…")
+                }
                 return SessionWorkStatus(
-                    text: String(localized: "Waiting for model response…"),
+                    text: waitText,
+                    waitKind: waitKind,
                     since: since,
                     quietSince: quietSince,
                     thinkingText: thinking

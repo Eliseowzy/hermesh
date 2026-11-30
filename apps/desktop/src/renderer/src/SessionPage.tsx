@@ -55,6 +55,7 @@ import {
   sessionFailure,
   sessionFocusText,
   sessionLiveReplies,
+  sessionWaitKind,
   sessionWork,
   liveReasoningText,
   sessionTranscript,
@@ -334,7 +335,7 @@ export function SessionPage() {
     if (!canSwitch) return;
     const onKey = (e: KeyboardEvent) => {
       const el = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      const inComposer = !!el && el.matches("textarea.cmp-in");
+      const inComposer = !!el && el.matches(".cmp-in");
       const inOtherEditable =
         !!el && !inComposer && (el.matches("input,textarea,select,[contenteditable]") || !!el.closest("input,textarea,select,[contenteditable]"));
       const cur = stateNow.current;
@@ -1167,8 +1168,16 @@ export function SessionPage() {
         return { text, since, thinking };
       }
       if (rawFocus) return { text: rawFocus, since, thinking };
+      const waitKind = sessionWaitKind(activeProjection);
+      const [text, stepKey] =
+        waitKind === "generating_content"
+          ? [t("work.generating"), "work.generatingStep" as const]
+          : waitKind === "analyzing_results"
+            ? [t("work.analyzing"), "work.analyzingStep" as const]
+            : [t("work.waiting"), "work.waitingStep" as const];
       return {
-        text: t("work.waiting"),
+        text,
+        stepKey,
         since,
         quietSince: dateOf(currentSession.progress?.quietSince),
         thinking,
@@ -1283,7 +1292,7 @@ export function SessionPage() {
               .catch(() => {});
             if (mode !== RewindMode.CODE_ONLY) {
               saveDraft(sessionDraftKey(sid), { text: chosen.text, attachments: chosen.attachments });
-              requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>("textarea.cmp-in")?.focus());
+              requestAnimationFrame(() => document.querySelector<HTMLElement>(".cmp-in")?.focus());
             }
           },
         },
@@ -1311,7 +1320,7 @@ export function SessionPage() {
         if (res.session) {
           saveDraft(sessionDraftKey(res.session.sessionId), { text, attachments: atts });
           st.select(res.session.sessionId);
-          requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>("textarea.cmp-in")?.focus());
+          requestAnimationFrame(() => document.querySelector<HTMLElement>(".cmp-in")?.focus());
         }
       }, ts("actions.forked"));
     },
@@ -1329,7 +1338,7 @@ export function SessionPage() {
       });
       if (res.session) {
         st.select(res.session.sessionId);
-        requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>("textarea.cmp-in")?.focus());
+        requestAnimationFrame(() => document.querySelector<HTMLElement>(".cmp-in")?.focus());
       }
     }, ts("actions.forked"));
   }, [activeSessionId, st, ts]);

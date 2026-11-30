@@ -866,7 +866,10 @@ function Dock({ bot, conv, op, state, onWaiting, onHeight, onSpoken }: {
       const c = open.current;
       // Files go by their path here; pictures by their bytes, kept by hermeshd with the message, which her reads as pictures.
       const paths = m.draft.attachments.flatMap((a) => (a.kind === "file" ? [a.path] : []));
-      const pictures = m.draft.attachments.flatMap((a) => (a.kind === "image" ? [{ name: a.name, data: Uint8Array.from(atob(a.data), (ch) => ch.charCodeAt(0)) }] : []));
+      // A file of pasted words goes with them: one that is no picture, hermeshd uploads as a file.
+      const pictures = m.draft.attachments.flatMap((a) =>
+        a.kind === "image" ? [{ name: a.name, data: Uint8Array.from(atob(a.data), (ch) => ch.charCodeAt(0)) }] : a.kind === "text" ? [{ name: a.name, data: new TextEncoder().encode(a.text) }] : [],
+      );
       try {
         const r = await local.herSend({
           id,
@@ -909,7 +912,7 @@ function Dock({ bot, conv, op, state, onWaiting, onHeight, onSpoken }: {
       id,
       botId: bot.id,
       text: sent.text.trim(),
-      files: sent.attachments.flatMap((a) => (a.kind === "file" ? [a.name] : [])),
+      files: sent.attachments.flatMap((a) => (a.kind === "image" ? [] : [a.name])),
       images: sent.attachments.flatMap((a) => (a.kind === "image" ? [{ mime_type: a.mime_type, data: a.data }] : [])),
       ts: Date.now(),
       refused: null,
@@ -943,6 +946,7 @@ function Dock({ bot, conv, op, state, onWaiting, onHeight, onSpoken }: {
       onHeight={onHeight}
       value={draft.text}
       onChange={(text) => change({ ...draft, text })}
+      onAsText={(text, attachments) => change({ ...draft, text, attachments })}
       attachments={draft.attachments}
       onAttachments={(attachments) => change({ ...draft, attachments })}
       quote={draft.reply && { label: draft.reply.own ? t("reply.own") : t("reply.to", { name: bot.name }), text: quoteText(draft.reply.text) }}

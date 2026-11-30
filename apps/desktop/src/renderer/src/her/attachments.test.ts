@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { pastedFiles } from "./attachments.ts";
+import { PASTE_FILE_OVER, pastedAttachments, pastedFiles, pastedText, withPasted } from "./attachments.ts";
 
 // What the window's clipboard gives a paste (Chromium's, as found in Electron): a picture has no path on this Mac,
 // a file copied in Finder has one.
@@ -27,4 +27,25 @@ test("files copied in Finder paste as the files, whatever text names them", () =
 
 test("words alone paste as words", () => {
   assert.deepEqual(pastedFiles(paste("hello", [])), []);
+});
+
+test("words up to the limit paste as words, longer ones as a file of them", async () => {
+  assert.equal(pastedText("字".repeat(PASTE_FILE_OVER)), null);
+  assert.equal(pastedAttachments(paste("字".repeat(PASTE_FILE_OVER), [])), null);
+  const long = "字".repeat(PASTE_FILE_OVER + 1);
+  const got = await pastedAttachments(paste(long, []));
+  assert.equal(got?.length, 1);
+  assert.deepEqual({ kind: got![0].kind, name: got![0].name, text: got![0].kind === "text" && got![0].text }, { kind: "text", name: "pasted-text.txt", text: long });
+});
+
+test("the same long words pasted twice are one file, other words another", () => {
+  const a = pastedText("a".repeat(6000))!, again = pastedText("a".repeat(6000))!, b = pastedText("a".repeat(5999) + "b")!;
+  assert.equal(a.path, again.path);
+  assert.notEqual(a.path, b.path);
+});
+
+test("a file of pasted words goes back into the box after what is written", () => {
+  assert.equal(withPasted("", "pasted"), "pasted");
+  assert.equal(withPasted("see this", "pasted"), "see this\npasted");
+  assert.equal(withPasted("see this\n", "pasted"), "see this\npasted");
 });

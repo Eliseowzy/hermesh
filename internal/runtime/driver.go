@@ -103,16 +103,19 @@ const (
 )
 
 type Event struct {
-	Kind                EventKind
-	NativeID            string
-	ResumeCursor        string
-	NativeUserItemID    string
-	NativeLastItemID    string
-	Model               string
-	Effort              string
-	TaskID              string
-	ItemID              string
-	Text                string
+	Kind             EventKind
+	NativeID         string
+	ResumeCursor     string
+	NativeUserItemID string
+	NativeLastItemID string
+	Model            string
+	Effort           string
+	TaskID           string
+	ItemID           string
+	Text             string
+	// HoldUntilComplete keeps an open EventReasoningDelta item streaming across
+	// quiet gaps when the driver emits an explicit EventReasoningCompleted boundary.
+	HoldUntilComplete   bool
 	ToolName            string
 	Command             string
 	Input               string

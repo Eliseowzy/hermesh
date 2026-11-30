@@ -94,7 +94,7 @@
    right. The text, ＋ and what sits over the box (.th-place) start on one line. */
 .th-cmp{flex:none;gap:0;padding-bottom:8px}
 .th-cmp .cmp-in{min-height:56px;padding:8px 9px 6px 8px}
-.th-cmp .cmp-in::placeholder{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.th-cmp .cmp-ph{padding:8px 9px 6px 8px}
 .th-cmp .cmp-att{padding:6px 5px 0}
 /* Stop: a ring round its square, no plate; it gives a little as it is pressed, as Send does. */
 .th-stop{width:30px;height:30px;margin:1px 3px 1px 1px;border:0;border-radius:50%;background:none;color:var(--l1);box-shadow:inset 0 0 0 1.5px var(--l4);display:flex;align-items:center;justify-content:center;flex:none;transition:box-shadow .15s,transform .12s ease}

@@ -600,3 +600,44 @@ private func kind(_ it: TranscriptItem) -> String {
     // Multi-step turn (>=30s quiet wait) returns step wait seconds:
     #expect(shouldShowStepWait(turnSince: t0, quietSince: quiet, now: quiet.addingTimeInterval(45)) == 45)
 }
+
+@Test func sessionWaitKindDistinguishesFirstResponseAnalyzingAndGenerating() {
+    func mkProj(items: [Hermesh_Session_V1_TurnItem], systemWake: Bool = false) -> Hermesh_Session_V1_SessionProjection {
+        var p = Hermesh_Session_V1_SessionProjection()
+        p.session.sessionID = "s_wait"
+        p.session.status = .running
+        p.session.activeRunID = "r1"
+        p.session.progress.quietSince = .init(date: Date(timeIntervalSince1970: 1_800_000_020))
+        var run = Hermesh_Session_V1_Run()
+        run.runID = "r1"
+        run.status = .running
+        if systemWake {
+            run.author.kind = .system
+            run.author.id = "system"
+        }
+        p.runs = [run]
+        p.items = items
+        return p
+    }
+
+    func item(_ id: String, _ kind: Hermesh_Session_V1_TurnItemKind) -> Hermesh_Session_V1_TurnItem {
+        var it = Hermesh_Session_V1_TurnItem()
+        it.itemID = id
+        it.runID = "r1"
+        it.kind = kind
+        it.status = "completed"
+        return it
+    }
+
+    #expect(sessionWaitKind(mkProj(items: [item("u1", .userMessage), item("ws", .workspace), item("e1", .error)])) == .firstResponse)
+    #expect(sessionWaitKind(mkProj(items: [], systemWake: true)) == .analyzingResults)
+
+    let rsn1 = item("rsn1", .reasoning)
+    #expect(sessionWaitKind(mkProj(items: [rsn1])) == .generatingContent)
+
+    let tool1 = item("call1", .toolCall)
+    #expect(sessionWaitKind(mkProj(items: [rsn1, tool1])) == .analyzingResults)
+
+    let rsn2 = item("rsn2", .reasoning)
+    #expect(sessionWaitKind(mkProj(items: [rsn1, tool1, rsn2])) == .generatingContent)
+}

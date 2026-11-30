@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fixture, launch, paste, snap, navTo, sessionList, sys, thisComputer } from "./app";
+import { fixture, launch, paste, snap, navTo, sessionList, sys, thisComputer, expectWords } from "./app";
 
 // The Her entry (docs/her-server.md §9), as the owner uses it, against her
 // itself with her-mock as its models. Run by TestDesktopHer, not TestDesktop:
@@ -197,15 +197,15 @@ test("Her: the first run, a chat, a secure card, the console, a second environme
   // A message leaves the composer at once and shows once (docs/her-sending.md): it goes by its id through hermeshd,
   // on this conversation's connection, and stays where it is from being sent to her having it.
   await send(mockSend("只收到一次"));
-  await expect(composer).toHaveValue("", { timeout: 1_000 });
+  await expectWords(composer, "", { timeout: 1_000 });
   await expect(log).toContainText("只收到一次", { timeout: 60_000 });
   await expect(log.locator(".um").filter({ hasText: mockSend("只收到一次") })).toHaveCount(1);
   await expect(log.locator(".um.waiting, [data-testid=her-sending]")).toHaveCount(0);
-  await expect(composer).toHaveValue("");
+  await expectWords(composer, "");
   // A command her takes without it joining the conversation (/context): it is not shown as being sent for long.
   // Before 2026-11-16 it said "正在发送…" for good, with no way to remove it.
   await send("/context");
-  await expect(composer).toHaveValue("", { timeout: 1_000 });
+  await expectWords(composer, "", { timeout: 1_000 });
   await expect(log.locator("[data-testid=her-sending]")).toHaveCount(0, { timeout: 30_000 });
 
   // A step that needs the owner's own Chrome, whose extension is not connected: it waits, and a card above the
@@ -395,7 +395,7 @@ test("Her: the first run, a chat, a secure card, the console, a second environme
   const attached = page.locator(".cmp-att .tile");
   await composer.focus();
   await paste(app, page, { text: "收入\t123\n成本\t45", picture: true });
-  await expect(composer).toHaveValue("收入\t123\n成本\t45");
+  await expectWords(composer, "收入\t123\n成本\t45");
   await expect(attached).toHaveCount(0);
   await composer.fill("");
   await paste(app, page, { picture: true });
@@ -404,6 +404,43 @@ test("Her: the first run, a chat, a secure card, the console, a second environme
   await expect(attached).toHaveCount(0);
   await expect(log.locator(".um").last().locator(".um-att .tile.img img")).toBeVisible({ timeout: 30_000 });
   await expect(log.locator(".bm").last()).toContainText("收到截图", { timeout: 60_000 });
+
+  // Words pasted too long for the box (over 5000 characters) are attached as a file of them, and the box keeps what
+  // was written; a click on a file of up to 20000 characters puts it back as words. A longer one stays a file: it
+  // goes with the message into Her's folder, and reads from there over the window.
+  const lines = (n: number) => Array.from({ length: n }, (_, i) => `第 ${i + 1} 行：粘贴进来的一段长文本`).join("\n");
+  await composer.fill("字".repeat(4000));
+  await paste(app, page, { text: "字".repeat(1000) });
+  await expectWords(composer, "字".repeat(5000));
+  await expect(attached).toHaveCount(0);
+  const long = lines(400);
+  await composer.fill("看看这段");
+  await paste(app, page, { text: long });
+  await expect(attached).toHaveCount(1);
+  await expect(attached).toContainText("pasted-text.txt");
+  await expect(attached).toContainText(`${long.length.toLocaleString("en-US")} 个字符 · 转为文本`);
+  await expectWords(composer, "看看这段");
+  await snap(page, "her-pasted-text");
+  await attached.getByRole("button", { name: "转为文本" }).click();
+  await expect(attached).toHaveCount(0);
+  await expectWords(composer, `看看这段\n${long}`);
+  await expect(composer).toBeFocused();
+  const longer = lines(1300);
+  expect(longer.length).toBeGreaterThan(20000);
+  await composer.fill("");
+  await paste(app, page, { text: longer });
+  await expect(attached).toHaveCount(1);
+  await expect(attached).toContainText(`${longer.length.toLocaleString("en-US")} 个字符`);
+  await expect(attached).not.toContainText("转为文本");
+  await expect(attached.locator(".tile-open")).toHaveClass(/inert/);
+  await send(mockSend("收到长文本"));
+  await expect(attached).toHaveCount(0);
+  await expect(log.locator(".bm").last()).toContainText("收到长文本", { timeout: 60_000 });
+  await log.locator(".um").last().getByRole("button", { name: "查看 pasted-text.txt" }).click();
+  const pasted = page.getByRole("dialog", { name: "pasted-text.txt" });
+  await expect(pasted.locator(".fpv-text")).toContainText("第 1300 行：粘贴进来的一段长文本", { timeout: 30_000 });
+  await pasted.getByRole("button", { name: "关闭预览" }).click();
+  await expect(pasted).toBeHidden();
 
   // A connector Her asks for on a secure card (docs/her-secure-cards.md §4): the fixture's service, which signs in
   // with OAuth. Under Her's words, the card says it is an MCP connection, what Her wants to connect to, its address
@@ -497,7 +534,7 @@ test("Her: the first run, a chat, a secure card, the console, a second environme
   await expect(ways.getByRole("button", { name: "接入 Token Plan" })).toHaveAccessibleDescription("已订阅的模型套餐，如百炼、火山方舟、智谱 GLM");
   await expect(log).toContainText("Key 和登录都只留在 work-mac 上");
   await expect(composer).toBeDisabled();
-  await expect(composer).toHaveAttribute("placeholder", "接上模型后就能回复你");
+  await expect(composer).toHaveAttribute("aria-placeholder", "接上模型后就能回复你");
   await snap(page, "her-onboarding");
 
   // ChatGPT: her's sign-in page opens in the browser (here, the stand-in records it), coming back to this
@@ -572,11 +609,11 @@ test("Her: the first run, a chat, a secure card, the console, a second environme
   await expect(log).toContainText("已接上 腾讯云 Token Plan");
   await expect(log).not.toContainText("接入哪个套餐？");
   await expect(composer).toBeEnabled();
-  await expect(composer).toHaveAttribute("placeholder", /^发消息给 /);
+  await expect(composer).toHaveAttribute("aria-placeholder", /^发消息给 /);
   for (const secret of ["sk-e2e-plan-key", "sk-rejected"]) {
     await expect(page.locator("body")).not.toContainText(secret);
   }
-  await expect(composer).toHaveValue("");
+  await expectWords(composer, "");
   await snap(page, "her-onboarding-done");
   await send(mockSend("来自 work-mac"));
   await expect(log).toContainText("来自 work-mac", { timeout: 60_000 });
@@ -639,7 +676,7 @@ test("Her: the first run, a chat, a secure card, the console, a second environme
   await snap(page, "her-offline");
   // Written meanwhile, a message waits on this Mac until work-mac is back; discarded, it goes.
   await send("等你回来再说");
-  await expect(composer).toHaveValue("", { timeout: 1_000 });
+  await expectWords(composer, "", { timeout: 1_000 });
   const waiting = log.locator(".um.waiting").filter({ hasText: "等你回来再说" });
   await expect(waiting).toContainText("等 work-mac 在线后送达", { timeout: 60_000 });
   await expect(log.locator(".um").filter({ hasText: "等你回来再说" })).toHaveCount(1);

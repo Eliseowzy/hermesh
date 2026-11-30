@@ -322,7 +322,10 @@
     "dropTitle": "Drop to add to the chat",
     "dropHint": "Files or pictures",
     "remove": "Remove {{name}}",
-    "view": "View {{name}}"
+    "view": "View {{name}}",
+    "pasted": "{{n}} characters",
+    "pastedAsText": "{{n}} characters · Insert as Text",
+    "asText": "Insert as Text"
   },
   "model": {
     "model": "Model",

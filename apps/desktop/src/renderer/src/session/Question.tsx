@@ -145,7 +145,8 @@ export function QuestionPanel({ s, q, answer }: { s: Session; q: Question; answe
     const onKey = (e: KeyboardEvent) => {
       const k = keys.current;
       if (k.blocked || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
-      if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "")) return;
+      const at = document.activeElement;
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(at?.tagName ?? "") || (at instanceof HTMLElement && at.isContentEditable)) return;
       if (k.it && /^[1-9]$/.test(e.key) && Number(e.key) <= k.it.options.length) {
         e.preventDefault();
         k.choose(k.it.options[Number(e.key) - 1]!.label);

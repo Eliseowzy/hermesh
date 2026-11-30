@@ -109,12 +109,21 @@ function withKept<T extends Environment>(id: string, next: T): T {
 /** What a bot's page never shows: the words as they are written. */
 const notStreamed = { exclude: ["text_delta", "thinking_delta", "tool_call_delta", "tool_progress"] as EventClass[] };
 
-/** The conversations opened last, the newest last: going back to one shows it at once, and while its machine is offline. */
-const keptViews = new Map<string, { session: string; view: SessionView }>();
+/** Initial raw transcript tail requested on a cold `bots/open`; earlier history pages on scroll via `session/history`. */
+const initialHistoryLimit = 40;
 
-function keepView(key: string, session: string, view: SessionView) {
+type BotOpenReply =
+  | (SessionNewResult & { resume_epoch?: string; incremental?: false })
+  | { session_id: string; incremental: true; resume_epoch?: string; last_seq: number; events?: Event[] };
+
+/** The conversations opened last, the newest last: going back to one shows it at once, and while its machine is offline. */
+const keptViews = new Map<string, { session: string; view: SessionView; resumeEpoch?: string }>();
+
+function keepView(key: string, session: string, view: SessionView, resumeEpoch?: string) {
+  const prev = keptViews.get(key);
+  const epoch = resumeEpoch ?? (prev?.session === session ? prev.resumeEpoch : undefined);
   keptViews.delete(key);
-  keptViews.set(key, { session, view });
+  keptViews.set(key, { session, view, ...(epoch ? { resumeEpoch: epoch } : {}) });
   if (keptViews.size > 10) keptViews.delete(keptViews.keys().next().value!);
 }
 
@@ -183,8 +192,9 @@ export function useConversation(machine: Machine, bot: BotSummary | undefined, s
     let frame = 0;
     let rpc: RpcClient | null = null;
     let connectionId: string | null = null;
+    let resumeEpoch: string | undefined;
     const publish = (patch: Partial<typeof got> = {}) => {
-      if (view && session) keepView(key, session, view);
+      if (view && session) keepView(key, session, view, resumeEpoch);
       setGot((g) => ({
         ...(g.key === key ? g : { key, session: null, view: null, rpc: null, connectionId: null, reconnecting: false, noModel: false }),
         session,
@@ -201,8 +211,20 @@ export function useConversation(machine: Machine, bot: BotSummary | undefined, s
       pending = [];
       publish();
     };
+    const prior = keptViews.get(key);
+    const openParams = {
+      bot_id: botId,
+      events: notStreamed,
+      history_limit: initialHistoryLimit,
+      ...(conversation && { conversation }),
+      ...(prior?.resumeEpoch && {
+        session_id: prior.session,
+        resume_epoch: prior.resumeEpoch,
+        after_seq: prior.view.lastSeq,
+      }),
+    };
     const transport = openCallTransport(herAdapter(local, id), {
-      setup: [{ method: "bots/open", params: { bot_id: botId, events: notStreamed, ...(conversation && { conversation }) } }],
+      setup: [{ method: "bots/open", params: openParams }],
       onOpened: ([r], opened) => {
         if (!r || "error" in r) {
           const kind = r && "error" in r ? new RpcError(r.error as never).kind : "";
@@ -212,11 +234,18 @@ export function useConversation(machine: Machine, bot: BotSummary | undefined, s
           return;
         }
         failures.current = 0;
-        const result = r.result as SessionNewResult;
+        const result = r.result as BotOpenReply;
         session = result.session_id;
         connectionId = opened;
-        // Events up to the snapshot are in it already: applyEvents skips them by seq.
-        view = applyEvents(fromSnapshot(result.snapshot), pending);
+        if (result.resume_epoch) resumeEpoch = result.resume_epoch;
+        if (result.incremental && prior && prior.session === result.session_id) {
+          let next = applyEvents(prior.view, [...(result.events ?? []), ...pending]);
+          if (result.last_seq > next.lastSeq) next = { ...next, lastSeq: result.last_seq };
+          view = next;
+        } else if ("snapshot" in result) {
+          // Events up to the snapshot are in it already: applyEvents skips them by seq.
+          view = applyEvents(fromSnapshot(result.snapshot), pending);
+        }
         pending = [];
         publish({ noModel: false, reconnecting: false });
       },

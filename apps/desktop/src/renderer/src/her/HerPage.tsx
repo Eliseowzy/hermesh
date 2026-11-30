@@ -110,7 +110,7 @@ function Environment({ machine, envs, choose, task }: { machine: Machine; envs: 
   const anyWaiting = waiting.list.length > 0;
   useEffect(() => {
     if (anyWaiting) refreshWaiting();
-  }, [bot, anyWaiting, refreshWaiting]);
+  }, [bot, anyWaiting, refreshWaiting, live.connectionId, live.view?.entries.length]);
   const rpc = env.rpc;
   const call = useCallback(
     <M extends keyof Methods & string>(method: M, params: Methods[M][0]): Promise<Methods[M][1]> =>

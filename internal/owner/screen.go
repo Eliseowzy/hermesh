@@ -118,6 +118,25 @@ func screenCall[Req, Res any](o *Owner, machineID string, call func(screenv1conn
 	var recoveryMu sync.Mutex
 	var recovered *Req // the viewer retries the same Connect request
 	var pingRecovered *Req
+	pingRelayOnce := func(c *peer.Client, req *Req, method string) {
+		recoveryMu.Lock()
+		checkPing := pingRecovered != req
+		if checkPing {
+			pingRecovered = req
+		}
+		recoveryMu.Unlock()
+		if !checkPing {
+			return
+		}
+		pingBudget := max(500*time.Millisecond, min(3*c.RTT(), 3*time.Second))
+		pctx, pcancel := context.WithTimeout(context.Background(), pingBudget)
+		perr := c.Ping(pctx)
+		pcancel()
+		if perr != nil {
+			c.Drop()
+			o.log.Info("screen: signal relay dropped", "method", method, "err", perr)
+		}
+	}
 	return func(ctx context.Context, req *Req) (*Res, error) {
 		started := time.Now()
 		method := fmt.Sprintf("%T", req)
@@ -125,9 +144,10 @@ func screenCall[Req, Res any](o *Owner, machineID string, call func(screenv1conn
 		if err != nil {
 			o.log.Warn("screen: signal tunnel", "method", method, "err", err, "after", tunnelAfter)
 			if c != nil {
+				var reset bool
 				if _, ok := any(req).(*screenv1.ConnectRequest); ok {
 					recoveryMu.Lock()
-					reset := recovered != req && c.RecoverTunnel(err)
+					reset = recovered != req && c.RecoverTunnel(err)
 					if reset {
 						recovered = req
 					}
@@ -135,6 +155,9 @@ func screenCall[Req, Res any](o *Owner, machineID string, call func(screenv1conn
 					if reset {
 						o.log.Info("screen: signal relay recovery", "method", method, "after", time.Since(started).Round(time.Millisecond))
 					}
+				}
+				if !reset && errors.Is(err, context.DeadlineExceeded) {
+					pingRelayOnce(c, req, method)
 				}
 			}
 			var ce *connect.Error
@@ -177,21 +200,7 @@ func screenCall[Req, Res any](o *Owner, machineID string, call func(screenv1conn
 		if err != nil && (callCtx.Err() == nil && tunnelError(err) || errors.Is(callCtx.Err(), context.DeadlineExceeded)) {
 			if c != nil {
 				c.ForgetMachine(n)
-				recoveryMu.Lock()
-				checkPing := pingRecovered != req
-				if checkPing {
-					pingRecovered = req
-				}
-				recoveryMu.Unlock()
-				if checkPing {
-					pctx, pcancel := context.WithTimeout(ctx, 500*time.Millisecond)
-					perr := c.Ping(pctx)
-					pcancel()
-					if perr != nil {
-						c.Drop()
-						o.log.Info("screen: signal relay dropped", "method", method, "err", perr)
-					}
-				}
+				pingRelayOnce(c, req, method)
 			} else {
 				o.forgetDirectMachine(machineID, n)
 			}

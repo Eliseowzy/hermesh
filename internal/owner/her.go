@@ -66,10 +66,12 @@ const (
 	herRetry = 30 * time.Second
 )
 
+const defaultHerAnswerWithin = 20 * time.Second
+
 // herAnswerWithin: how long reaching a machine, or opening an assistant's
 // conversation there and handing it a message, may take before the message
 // waits here instead (a variable for the tests).
-var herAnswerWithin = 20 * time.Second
+var herAnswerWithin = defaultHerAnswerWithin
 
 // herQuiet: the event classes a connection that only hands an assistant
 // something leaves out.
@@ -113,9 +115,11 @@ func (o *Owner) herOn(ctx context.Context, machineID string) (herMachine, error)
 		o.log.Debug("owner: her tunnel ready", "machine", machineID, "path", n.Path(), "after_ms", time.Since(started).Milliseconds(), "rtt_ms", durToMs(n.RTT()))
 	}
 	return herRemote{
-		her:    n.Her,
-		http:   n.HTTP(),
-		forget: func() { o.forgetMachineConn(c, machineID, n) },
+		her:       n.Her,
+		http:      n.HTTP(),
+		rtt:       n.RTT,
+		forget:    func() { o.forgetMachineConn(c, machineID, n) },
+		onTimeout: func() { go o.probeOrForgetMachineConn(c, machineID, n) },
 		replaced: func() bool {
 			if c != nil && c.HasReplacement(machineID, n) {
 				return true
@@ -129,12 +133,26 @@ func (o *Owner) herOn(ctx context.Context, machineID string) (herMachine, error)
 }
 
 // herRemote is HerService on another machine, through its tunnel (its
-// HTTP/2 or HTTP/3 client); forget drops the tunnel.
+// HTTP/2 or HTTP/3 client); forget drops the tunnel, while onTimeout probes
+// liveness first so an RPC deadline on a congested link never tears down an
+// active HerOpen stream.
 type herRemote struct {
-	her      herv1connect.HerServiceClient
-	http     *http.Client
-	forget   func()
-	replaced func() bool
+	her       herv1connect.HerServiceClient
+	http      *http.Client
+	rtt       func() time.Duration
+	forget    func()
+	onTimeout func()
+	replaced  func() bool
+}
+
+func (r herRemote) timeout() {
+	if r.onTimeout != nil {
+		r.onTimeout()
+		return
+	}
+	if r.forget != nil {
+		r.forget()
+	}
 }
 
 // tunnelError: a call that failed on the way, not at the machine.
@@ -839,6 +857,20 @@ func (o *Owner) keepWaiting(w *localv1.HerWaiting) {
 	}
 }
 
+// herAnswerBudget scales herAnswerWithin for high-RTT tunnels (e.g. 3 s+
+// double-hop corporate relays) while keeping the base budget on normal links
+// and tests.
+func herAnswerBudget(h herMachine) time.Duration {
+	if herAnswerWithin >= defaultHerAnswerWithin {
+		if r, ok := h.(herRemote); ok && r.rtt != nil {
+			if rtt := r.rtt(); rtt > 0 {
+				return max(herAnswerWithin, min(10*rtt, 60*time.Second))
+			}
+		}
+	}
+	return herAnswerWithin
+}
+
 // herDeliver delivers w as one prompt under its id (docs/her-sending.md
 // §4.4): its files into the assistant's folder first, named after its
 // words, and its pictures as pictures; on the conversation the app has open
@@ -876,35 +908,55 @@ func (o *Owner) herDeliver(ctx context.Context, w *localv1.HerWaiting, on herCon
 		input = append(input, map[string]any{"type": "text", "text": attachedBlock(paths)})
 	}
 	op := map[string]any{"type": "prompt", "id": w.Id, "input": input}
-	octx, cancel := context.WithTimeout(ctx, herAnswerWithin)
-	defer cancel()
+	budget := herAnswerBudget(h)
 	if on.conn != "" && on.session != "" {
+		octx, cancel := context.WithTimeout(ctx, budget)
 		err := herOp(octx, h, on.conn, on.session, w.Locale, op)
 		if err == nil || errors.Is(err, errHerConsent) || ctx.Err() != nil || octx.Err() != nil || tunnelError(err) {
-			return o.herLate(ctx, octx, h, err)
+			lateErr := o.herLate(ctx, octx, h, budget, err)
+			cancel()
+			return lateErr
 		}
+		cancel()
 		// Not on the way: that connection is gone, or no longer on the
 		// conversation. One of its own says.
 	}
-	err = onBot(octx, h, w.BotId, w.Conversation, func(conn, session string) error {
-		return herOp(octx, h, conn, session, w.Locale, op)
+	// Separate budgets for opening the bot session vs sending the prompt so a
+	// slow disk/relay bots/open never starves session/op right as her accepts it.
+	openCtx, openCancel := context.WithTimeout(ctx, budget)
+	defer openCancel()
+	var opTimedOut bool
+	err = onBot(openCtx, h, w.BotId, w.Conversation, func(conn, session string) error {
+		callCtx, callCancel := context.WithTimeout(ctx, budget)
+		defer callCancel()
+		cerr := herOp(callCtx, h, conn, session, w.Locale, op)
+		if callCtx.Err() != nil && ctx.Err() == nil {
+			opTimedOut = true
+		}
+		return cerr
 	})
-	return o.herLate(ctx, octx, h, err)
+	if opTimedOut {
+		if r, ok := h.(herRemote); ok {
+			r.timeout()
+		}
+		return unreachable{connect.NewError(connect.CodeDeadlineExceeded, fmt.Errorf("the machine did not answer within %s", budget))}
+	}
+	return o.herLate(ctx, openCtx, h, budget, err)
 }
 
 // herLate is a delivery's error as HerSend keeps it: out of time, here or at
 // the machine (connect passes the deadline on), or lost on the way, the
-// message waits; the machine that stopped answering is dialled again next
-// time.
-func (o *Owner) herLate(ctx, octx context.Context, h herMachine, err error) error {
+// message waits; a tunnel that stopped answering is probed and dropped if dead,
+// while a busy tunnel actively carrying HerOpen stays intact.
+func (o *Owner) herLate(ctx, octx context.Context, h herMachine, budget time.Duration, err error) error {
 	if errors.Is(err, errHerConsent) {
 		return err
 	}
 	if err != nil && ctx.Err() == nil && (octx.Err() != nil || connect.CodeOf(err) == connect.CodeDeadlineExceeded) {
 		if r, ok := h.(herRemote); ok {
-			r.forget()
+			r.timeout()
 		}
-		return unreachable{connect.NewError(connect.CodeDeadlineExceeded, fmt.Errorf("the machine did not answer within %s", herAnswerWithin))}
+		return unreachable{connect.NewError(connect.CodeDeadlineExceeded, fmt.Errorf("the machine did not answer within %s", budget))}
 	}
 	return onTheWay(ctx, err)
 }

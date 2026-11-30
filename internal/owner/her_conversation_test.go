@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	herv1 "github.com/hermeshai/hermesh/gen/go/hermesh/her/v1"
 	localv1 "github.com/hermeshai/hermesh/gen/go/hermesh/local/v1"
@@ -489,5 +490,87 @@ func TestHerConversationIncrementalOpen(t *testing.T) {
 	want := "user u1|user u2|assistant a2 c1:send_to_user|end t1 completed"
 	if strings.Join(items, "|") != want || string(snap["last_seq"]) != "8" {
 		t.Fatalf("after incremental open: items=%q seq=%s, want %q seq=8", items, snap["last_seq"], want)
+	}
+}
+
+func TestHerAnswerBudgetScalesWithHighRTT(t *testing.T) {
+	if got := herAnswerBudget(herRemote{rtt: func() time.Duration { return 200 * time.Millisecond }}); got != 20*time.Second {
+		t.Fatalf("normal 200ms RTT budget = %v, want 20s", got)
+	}
+	if got := herAnswerBudget(herRemote{rtt: func() time.Duration { return 3500 * time.Millisecond }}); got != 35*time.Second {
+		t.Fatalf("high 3.5s RTT budget = %v, want 35s", got)
+	}
+	if got := herAnswerBudget(herRemote{rtt: func() time.Duration { return 9 * time.Second }}); got != 60*time.Second {
+		t.Fatalf("extreme 9s RTT budget = %v, want 60s cap", got)
+	}
+}
+
+func TestHerWaitingSettledByOpenEventsAndDelta(t *testing.T) {
+	h := &herScript{results: map[string]string{"bots/subscribe": `{"bots":[` + herBotJSON + `]}`}}
+	d, o := scriptedOwner(t, t.TempDir(), h)
+	defer d.Close()
+
+	seed := func(ids ...string) {
+		t.Helper()
+		for _, id := range ids {
+			if err := o.st.addHerWaiting(&localv1.HerWaiting{
+				Id:        id,
+				MachineId: "m_1",
+				BotId:     "her",
+				Text:      "prompt " + id,
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	waitingIDs := func() string {
+		t.Helper()
+		list, err := o.st.herWaiting("m_1", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, w := range list {
+			out = append(out, w.Id)
+		}
+		return strings.Join(out, "|")
+	}
+
+	// 1. Full bots/open snapshot settles both committed user messages and queued prompts,
+	//    even before bots/subscribe has completed, while keeping unrelated waiting messages.
+	seed("hw_snap_msg", "hw_snap_queued", "hw_inc_msg", "hw_live_queue", "hw_delta_msg", "hw_still_waiting")
+	h.results["bots/open"] = fmt.Sprintf(
+		`{"session_id":"conv-her","snapshot":{"session":{"session_id":"conv-her","title":"Her"},"last_seq":2,"transcript":{"items":[%s]},"queued":[{"id":"hw_snap_queued","preview":"queued"}]}}`,
+		herUserMsg("hw_snap_msg", "delivered before timeout"),
+	)
+	herFollow(t, o, herOpenBot("her"))
+	if got := waitingIDs(); got != "hw_inc_msg|hw_live_queue|hw_delta_msg|hw_still_waiting" {
+		t.Fatalf("after full bots/open: got %q", got)
+	}
+
+	// 2. Incremental bots/open events settle missed user messages, and live session/event
+	//    queue_changed settles prompts accepted into Her's input queue.
+	herFollow(t, o, herSubscribe)
+	incMsg := `{"seq":3,"ts":9,"type":"message_completed","message_id":"hw_inc_msg","message":{"role":"user","content":[{"type":"text","text":"inc"}],"ts":3}}`
+	h.results["bots/open"] = fmt.Sprintf(`{"session_id":"conv-her","incremental":true,"resume_epoch":"ep1","last_seq":3,"events":[%s]}`, incMsg)
+	h.notes = []*herv1.Notification{
+		herSessionEvent("conv-her", 4, "queue_changed", `"queued":[{"id":"hw_live_queue","preview":"live queued"}]`),
+	}
+	herFollow(t, o, &herv1.Request{Method: "bots/open", Params: []byte(`{"bot_id":"her","session_id":"conv-her","resume_epoch":"ep1","after_seq":2}`)})
+	if got := waitingIDs(); got != "hw_delta_msg|hw_still_waiting" {
+		t.Fatalf("after incremental open + live queue_changed: got %q", got)
+	}
+
+	// 3. Relay encrypted delta sync (applyHerDelta) settles user messages confirmed in snapshot.
+	deltaPlain := fmt.Sprintf(
+		`{"bot":%s,"snapshot":{"session":{"session_id":"conv-her","title":"Her"},"last_seq":5,"transcript":{"items":[%s]}}}`,
+		herBotJSON,
+		herUserMsg("hw_delta_msg", "via delta"),
+	)
+	if !o.applyHerDelta("m_1", []byte(deltaPlain)) {
+		t.Fatal("expected applyHerDelta to apply newer snapshot")
+	}
+	if got := waitingIDs(); got != "hw_still_waiting" {
+		t.Fatalf("after applyHerDelta: got %q, want hw_still_waiting", got)
 	}
 }

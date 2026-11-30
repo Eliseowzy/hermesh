@@ -121,6 +121,7 @@ type tunnelConn interface {
 	Retire(context.Context) error
 	Close() error
 	RTT() time.Duration
+	Heard() time.Time
 }
 
 // Machine holds typed clients for one machine over one E2E tunnel.
@@ -154,6 +155,14 @@ func (n *Machine) RTT() time.Duration {
 		}
 	}
 	return time.Duration(n.srtt.Load())
+}
+
+// Heard returns when bytes were last read from this machine's tunnel.
+func (n *Machine) Heard() time.Time {
+	if n == nil || n.h2 == nil {
+		return time.Time{}
+	}
+	return n.h2.Heard()
 }
 
 // RecordRTT folds a new RTT sample into this tunnel's smoothed RTT.
@@ -738,6 +747,18 @@ const (
 // long-lived followers migrate onto the replacement direct tunnel.
 var RetireGrace = 600 * time.Millisecond
 
+func isPrivateIPv4(ip net.IP) bool {
+	v4 := ip.To4()
+	if v4 == nil {
+		return false
+	}
+	return v4[0] == 10 ||
+		(v4[0] == 172 && v4[1] >= 16 && v4[1] <= 31) ||
+		(v4[0] == 192 && v4[1] == 168) ||
+		(v4[0] == 100 && v4[1] >= 64 && v4[1] <= 127) || // RFC 6598 CGNAT / Tailscale
+		(v4[0] == 169 && v4[1] == 254)
+}
+
 func isLANHostPort(addr string) bool {
 	hp := strings.TrimPrefix(addr, "quic://")
 	host, _, err := net.SplitHostPort(hp)
@@ -748,8 +769,7 @@ func isLANHostPort(addr string) bool {
 	if ip == nil {
 		return false
 	}
-	v4 := ip.To4()
-	return v4 != nil && (v4[0] == 10 || (v4[0] == 172 && v4[1] >= 16 && v4[1] <= 31) || (v4[0] == 192 && v4[1] == 168))
+	return isPrivateIPv4(ip)
 }
 
 func directHeadFor(addrs []string) time.Duration {
@@ -1268,7 +1288,7 @@ func filterLANAddrs(addrs []string) []string {
 		if ip == nil {
 			continue
 		}
-		if v4 := ip.To4(); v4 != nil && (v4[0] == 10 || (v4[0] == 172 && v4[1] >= 16 && v4[1] <= 31) || (v4[0] == 192 && v4[1] == 168)) {
+		if isPrivateIPv4(ip) {
 			out = append(out, a)
 		}
 	}
@@ -1541,17 +1561,22 @@ func (c *Client) ProbeOrForgetMachine(ctx context.Context, machineID string) {
 func (c *Client) probeOrForget(ctx context.Context, n *Machine) {
 	timeout := 1500 * time.Millisecond
 	if !n.direct {
-		timeout = max(timeout, 3*n.RTT())
+		timeout = max(timeout, min(3*n.RTT(), 15*time.Second))
 	}
 	pctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	started := time.Now()
+	before := time.Now()
 	_, err := n.Info.GetInfo(pctx, &machinev1.GetInfoRequest{})
 	if err != nil {
+		// A congested tunnel carrying a large stream (e.g. cold bots/open) may
+		// answer GetInfo late while still actively delivering bytes.
+		if n.Alive() && !n.Heard().Before(before) {
+			return
+		}
 		c.ForgetMachine(n)
 		return
 	}
-	n.RecordRTT(time.Since(started))
+	n.RecordRTT(time.Since(before))
 }
 
 // HasReplacement reports whether machineID now has a different live cached

@@ -460,7 +460,11 @@ final class HerChat {
                 "events": ["exclude": ["text_delta", "thinking_delta", "tool_call_delta", "tool_progress"]],
             ]
             if let conversation, !conversation.isEmpty { openObj["conversation"] = .string(conversation) }
-            if testWindow != .null { openObj["history_limit"] = testWindow }
+            if testWindow != .null {
+                openObj["history_limit"] = testWindow
+            } else {
+                openObj["history_limit"] = .number(Double(Self.initialHistoryLimit))
+            }
             if let existing = self.live, let epoch = self.resumeEpoch, !epoch.isEmpty {
                 openObj["session_id"] = .string(existing.sessionID)
                 openObj["resume_epoch"] = .string(epoch)
@@ -499,6 +503,9 @@ final class HerChat {
                             convUp = true
                             reconnecting = false
                             settle { _ in true }
+                            if !self.waiting.isEmpty {
+                                Task { await self.refreshWaiting() }
+                            }
                             let openMs = Int(Date().timeIntervalSince(started) * 1000)
                             herConnLog.info("her.conv.open machine=\(self.machineID, privacy: .public) incremental=\(incremental) open_ms=\(openMs)")
                         case .failure(let refused)?:
@@ -598,6 +605,9 @@ final class HerChat {
 
     /// How many items her sends at a time, the last ones and each earlier page: her's 100, or a test's few (HerUITests,
     /// -HerHistoryLimit), so a short conversation is longer than they.
+    /// Default cold-open tail window (raw transcript items for Her and each sub-agent); earlier pages stream via `session/history`.
+    private static let initialHistoryLimit = 40
+
     private var testWindow: JSON {
         let n = UserDefaults.standard.integer(forKey: "HerHistoryLimit")
         return n > 0 ? .number(Double(n)) : nil
@@ -697,6 +707,7 @@ final class HerChat {
         var r = Hermesh_Local_V1_GetHerConversationRequest()
         r.machineID = machineID
         if let res: Hermesh_Local_V1_GetHerConversationResponse = try? await api.call("GetHerConversation", r) { kept = herKept(res) }
+        if !waiting.isEmpty { await refreshWaiting() }
     }
 
     func refreshWaiting() async {

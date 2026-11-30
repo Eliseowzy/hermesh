@@ -101,3 +101,58 @@ func TestTunnelClientNoticesSilentPeer(t *testing.T) {
 		})
 	}
 }
+
+func TestH2ClientHeardAdvancesOnStreamedReads(t *testing.T) {
+	clientSide, serverSide := net.Pipe()
+	t.Cleanup(func() {
+		clientSide.Close()
+		serverSide.Close()
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+
+	sendTick := make(chan struct{})
+	go ServeH2(ctx, serverSide, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fl := w.(http.Flusher)
+		w.Write([]byte("chunk-1\n"))
+		fl.Flush()
+		select {
+		case <-sendTick:
+			w.Write([]byte("chunk-2\n"))
+			fl.Flush()
+		case <-r.Context().Done():
+		}
+	}))
+
+	c, err := NewTunnelClient(clientSide)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Close() })
+
+	res, err := c.Get("http://peer/stream")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+
+	buf := make([]byte, 64)
+	if _, err := res.Body.Read(buf); err != nil {
+		t.Fatal(err)
+	}
+	h1 := c.Heard()
+	if h1.IsZero() {
+		t.Fatal("Heard() was zero after reading response chunk")
+	}
+
+	time.Sleep(25 * time.Millisecond)
+	beforeSecond := time.Now()
+	close(sendTick)
+	if _, err := io.ReadAll(res.Body); err != nil {
+		t.Fatal(err)
+	}
+	h2 := c.Heard()
+	if h2.Before(beforeSecond) || !h2.After(h1) {
+		t.Fatalf("Heard() did not advance on streamed chunk: h1=%v beforeSecond=%v h2=%v", h1, beforeSecond, h2)
+	}
+}

@@ -272,6 +272,9 @@ func (o *Owner) applyHerDelta(machineID string, plain []byte) bool {
 		if json.Unmarshal(incoming.Session, &inHdr) != nil || inHdr.SessionID == "" {
 			return changed
 		}
+		ids := map[string]bool{}
+		collectSnapshotInputIDs(incoming.Transcript.Items, nil, ids)
+		o.settleHerWaitingIDs(machineID, ids)
 		// Monotonic guard: never roll back a newer snapshot for the same session.
 		_, curRaw, err := o.st.herKept(machineID)
 		if err == nil && len(curRaw) > 0 {

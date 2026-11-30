@@ -71,29 +71,29 @@ type Owner struct {
 	// Control (screen.go).
 	iceServers screen.Servers
 
-	mu           sync.Mutex
-	ownerID      string
-	relayURL     string
-	rootPub      *ecdsa.PublicKey
-	trust        *identity.Trust
-	device       *identity.SoftwareKey
-	deviceCert   *identityv1.Signed
-	client       *peer.Client
-	dialing      *relayDial           // the dial to the relay under way, if any
-	kept         *peer.Client         // client, kept over a pause: not known to work yet
-	recheck      chan struct{}        // closed when an in-flight reconnect probe finishes
-	relayRetries uint32               // consecutive failed relay dials since last verified connect
-	relayErr     string               // most recent relay dial error (cleared on connect)
+	mu            sync.Mutex
+	ownerID       string
+	relayURL      string
+	rootPub       *ecdsa.PublicKey
+	trust         *identity.Trust
+	device        *identity.SoftwareKey
+	deviceCert    *identityv1.Signed
+	client        *peer.Client
+	dialing       *relayDial           // the dial to the relay under way, if any
+	kept          *peer.Client         // client, kept over a pause: not known to work yet
+	recheck       chan struct{}        // closed when an in-flight reconnect probe finishes
+	relayRetries  uint32               // consecutive failed relay dials since last verified connect
+	relayErr      string               // most recent relay dial error (cleared on connect)
 	recoverLast   map[string]time.Time // per-machine cooldown for RecoverTunnel
 	tunnelTimeout time.Duration        // optional test override for peer.Dialer.TunnelTimeout
-	relayInfo    *relayv1.GetInfoResponse
-	mcpURL       string       // the relay's own MCP address, with its key (GetMCP)
-	avatarURL    string       // the account's picture on a center (fetchAccount)
-	join         *pendingJoin // this device asking to join an owner
+	relayInfo     *relayv1.GetInfoResponse
+	mcpURL        string       // the relay's own MCP address, with its key (GetMCP)
+	avatarURL     string       // the account's picture on a center (fetchAccount)
+	join          *pendingJoin // this device asking to join an owner
 	// byCode: machine and device requests the person looked up by their
 	// code here.
 	byCode       map[string]bool
-	invites      invites // join invites shown here (invite.go)
+	invites      invites                       // join invites shown here (invite.go)
 	pendingMu    sync.Mutex                    // pending names (pendingNames)
 	cardsMu      sync.Mutex                    // one card sync at a time (cards.go)
 	syncMu       sync.Mutex                    // sync X25519 key creation (deltas.go)
@@ -942,15 +942,22 @@ func (o *Owner) reconnect(interfaceSwitched bool) {
 		err := c.Ping(pctx)
 		cancel()
 		if err == nil {
-			dctx, dcancel := context.WithTimeout(rctx, 3500*time.Millisecond)
-			c.ProbeOrForgetTunnels(dctx)
+			// Give relayed tunnel probes enough headroom for high-RTT links (3 s+
+			// RTT -> 3*RTT probe budget) instead of truncating them at 3.5 s.
+			tctx, tcancel := context.WithTimeout(rctx, 15*time.Second)
+			c.ProbeOrForgetTunnels(tctx)
+			tcancel()
 			if rep != nil {
 				rep.retryFailed()
 			}
+			o.wakeHer()
+			dctx, dcancel := context.WithTimeout(rctx, 1500*time.Millisecond)
 			o.probeOrCloseDirectMachines(dctx)
-			preferLAN := interfaceSwitched && !o.cellularOnly.Load()
-			upgraded := c.UpgradeToDirect(dctx, preferLAN)
 			dcancel()
+			preferLAN := interfaceSwitched && !o.cellularOnly.Load()
+			uctx, ucancel := context.WithTimeout(rctx, 3500*time.Millisecond)
+			upgraded := c.UpgradeToDirect(uctx, preferLAN)
+			ucancel()
 			if len(upgraded) > 0 {
 				for _, id := range upgraded {
 					o.noteTunnelOK(id)
@@ -1680,6 +1687,47 @@ func (o *Owner) forgetMachineConn(c *peer.Client, machineID string, n *peer.Mach
 	if cur != nil {
 		cur.ForgetMachine(n)
 	}
+}
+
+var (
+	tunnelHeardFresh = 3 * time.Second
+	tunnelProbeMin   = 3 * time.Second
+)
+
+// probeOrForgetMachineConn checks whether n stopped answering before dropping
+// it after an application-level RPC deadline. A high-RTT or congested tunnel
+// actively carrying HerOpen / Watch data stays open instead of being torn down
+// mid-stream, while a genuinely silent/frozen tunnel is evicted.
+func (o *Owner) probeOrForgetMachineConn(c *peer.Client, machineID string, n *peer.Machine) {
+	if n == nil {
+		return
+	}
+	if !n.Alive() {
+		o.forgetMachineConn(c, machineID, n)
+		return
+	}
+	if heard := n.Heard(); !heard.IsZero() && time.Since(heard) < tunnelHeardFresh {
+		return
+	}
+	o.mu.Lock()
+	base := o.runCtx
+	o.mu.Unlock()
+	if base == nil {
+		base = context.Background()
+	}
+	timeout := max(tunnelProbeMin, min(3*n.RTT(), 15*time.Second))
+	pctx, cancel := context.WithTimeout(base, timeout)
+	defer cancel()
+	before := time.Now()
+	_, err := n.Info.GetInfo(pctx, &machinev1.GetInfoRequest{})
+	if err == nil {
+		n.RecordRTT(time.Since(before))
+		return
+	}
+	if n.Alive() && !n.Heard().Before(before) {
+		return
+	}
+	o.forgetMachineConn(c, machineID, n)
 }
 
 func (o *Owner) liveClient() *peer.Client {

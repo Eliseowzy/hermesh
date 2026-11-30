@@ -2,6 +2,7 @@ package owner
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -14,12 +15,17 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
 	"github.com/coder/websocket"
 	"github.com/hashicorp/yamux"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	herv1 "github.com/hermeshai/hermesh/gen/go/hermesh/her/v1"
+	"github.com/hermeshai/hermesh/gen/go/hermesh/her/v1/herv1connect"
 	identityv1 "github.com/hermeshai/hermesh/gen/go/hermesh/identity/v1"
+	localv1 "github.com/hermeshai/hermesh/gen/go/hermesh/local/v1"
+	"github.com/hermeshai/hermesh/gen/go/hermesh/local/v1/localv1connect"
 	"github.com/hermeshai/hermesh/gen/go/hermesh/machine/v1/machinev1connect"
 	relayv1 "github.com/hermeshai/hermesh/gen/go/hermesh/relay/v1"
 	sessionv1 "github.com/hermeshai/hermesh/gen/go/hermesh/session/v1"
@@ -249,7 +255,7 @@ func TestOfficeNetworkRelaySimulation(t *testing.T) {
 
 	sid := "s_" + kernel.SessionPrefix(ids.machineID) + "_01jofficehomebook00000001"
 	padIn := strings.Repeat("{\"path\":\"apps/desktop/src/renderer/src/SessionPage.tsx\"}\n", 45) // ~2.6 KB
-	padOut := strings.Repeat("tool_output_line_0123456789abcdef_inspecting_relay_window\n", 75)  // ~4.3 KB
+	padOut := strings.Repeat("tool_output_line_0123456789abcdef_inspecting_relay_window\n", 75)   // ~4.3 KB
 	padReason := strings.Repeat("Analyzing office NAT66 and yamux stream window pressure. ", 120) // ~6.8 KB
 
 	seedTurns := func(maxTurn int) (*sessionv1.Session, *sessionv1.SessionProjection) {
@@ -505,4 +511,325 @@ func TestOfficeNetworkRelaySimulation(t *testing.T) {
 	}
 	t.Logf("OFFICE_SIM | fullProjKB=%.1f cachedOnlyMs=%d tailSyncMs=%d tailRX_KB=%.1f wsDials=%d handshakes=%d",
 		float64(len(fullBytes))/1024.0, cachedMs, syncMs, float64(syncRX)/1024.0, wsDials.Load(), e2eHandshakes.Load())
+}
+
+type extremeHerService struct {
+	herv1connect.UnimplementedHerServiceHandler
+	silent        atomic.Bool
+	promptOnce    sync.Once
+	promptArrived chan struct{}
+
+	mu       sync.Mutex
+	accepted []string
+}
+
+func (s *extremeHerService) Open(ctx context.Context, req *herv1.OpenRequest, stream *connect.ServerStream[herv1.OpenEvent]) error {
+	if s.silent.Load() {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	op := &herv1.Opened{ConnectionId: "c_live"}
+	for _, r := range req.GetSetup() {
+		switch r.GetMethod() {
+		case "bots/subscribe":
+			op.Responses = append(op.Responses, &herv1.Response{
+				Result: []byte(`{"bots":[` + herBotJSON + `]}`),
+			})
+		case "bots/open":
+			if strings.Contains(string(r.GetParams()), `"history_limit":0`) {
+				op.ConnectionId = "c_send"
+				op.Responses = append(op.Responses, &herv1.Response{
+					Result: []byte(`{"session_id":"conv-her","snapshot":{"session":{"session_id":"conv-her","title":"Her"},"last_seq":1,"transcript":{"items":[]}}}`),
+				})
+				continue
+			}
+			select {
+			case <-s.promptArrived:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+			pad := strings.Repeat("extreme-relay-transcript-chunk-", 55) // ~1.7 KB per item
+			var items []string
+			for i := range 32 {
+				items = append(items, herUserMsg(fmt.Sprintf("u_hist_%d", i), pad))
+			}
+			s.mu.Lock()
+			for _, id := range s.accepted {
+				items = append(items, herUserMsg(id, "accepted under extreme latency"))
+			}
+			s.mu.Unlock()
+			snap := fmt.Sprintf(
+				`{"session_id":"conv-her","resume_epoch":"ep_ext_1","snapshot":{"session":{"session_id":"conv-her","title":"Her"},"last_seq":35,"transcript":{"items":[%s],"before":"cur_1"}}}`,
+				strings.Join(items, ","),
+			)
+			op.Responses = append(op.Responses, &herv1.Response{Result: []byte(snap)})
+		}
+	}
+	if err := stream.Send(&herv1.OpenEvent{Kind: &herv1.OpenEvent_Opened{Opened: op}}); err != nil {
+		return err
+	}
+	<-ctx.Done()
+	return nil
+}
+
+func (s *extremeHerService) Call(ctx context.Context, req *herv1.CallRequest) (*herv1.CallResponse, error) {
+	if s.silent.Load() {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	if req.GetRequest().GetMethod() == "session/op" {
+		var p struct {
+			Op struct {
+				ID string `json:"id"`
+			} `json:"op"`
+		}
+		if json.Unmarshal(req.GetRequest().GetParams(), &p) == nil && p.Op.ID != "" {
+			s.mu.Lock()
+			s.accepted = append(s.accepted, p.Op.ID)
+			s.mu.Unlock()
+			s.promptOnce.Do(func() { close(s.promptArrived) })
+		}
+		// Simulate congested relay ACK arriving after herAnswerWithin even though
+		// Her already accepted the prompt into the conversation.
+		select {
+		case <-time.After(900 * time.Millisecond):
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	return &herv1.CallResponse{Response: &herv1.Response{Result: []byte(`{"accepted":true}`)}}, nil
+}
+
+// TestExtremeNetworkHerOpenAndOutboxSurvival verifies end-to-end reliability
+// under extreme relay conditions (UDP blackholed, 23-version RootChain mTLS,
+// throttled bandwidth, congested GetInfo, and delayed HerSend ACK):
+//  1. Neither a HerSend deadline nor an explicit Reconnect ("立即重连") with a
+//     blocked GetInfo probe tears down an active tunnel carrying HerOpen bytes.
+//  2. Once HerOpen's snapshot confirms the prompt ID that timed out during
+//     HerSend, owner.db settles her_waiting immediately without a duplicate retry.
+//  3. When the machine genuinely freezes (zero bytes on tunnel and GetInfo),
+//     HerSend's timeout probe evicts the dead tunnel so recovery dials afresh.
+func TestExtremeNetworkHerOpenAndOutboxSurvival(t *testing.T) {
+	prevAnswer, prevFresh, prevProbe := herAnswerWithin, tunnelHeardFresh, tunnelProbeMin
+	herAnswerWithin = 450 * time.Millisecond
+	tunnelHeardFresh = 300 * time.Millisecond
+	tunnelProbeMin = 300 * time.Millisecond
+	t.Cleanup(func() {
+		herAnswerWithin = prevAnswer
+		tunnelHeardFresh = prevFresh
+		tunnelProbeMin = prevProbe
+	})
+
+	dir := t.TempDir()
+	ids := makeRotatedTestIdentities(t, 23)
+	trust := identity.NewTrust(ids.ownerID)
+	if _, err := trust.AcceptRootChain(ids.chain); err != nil {
+		t.Fatal(err)
+	}
+
+	blackholeUDP, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = blackholeUDP.Close() })
+
+	var e2eHandshakes atomic.Int32
+	var blockGetInfo atomic.Bool
+	herSvc := &extremeHerService{promptArrived: make(chan struct{})}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{"hermesh.v1"}})
+		if err != nil {
+			return
+		}
+		conn := transport.NetConnFromWS(ws)
+		defer conn.Close()
+		_ = transport.WriteFrame(conn, &relayv1.Challenge{Nonce: make([]byte, 32), RelayId: "relay"})
+		var hello relayv1.Hello
+		if transport.ReadFrame(conn, &hello) != nil {
+			return
+		}
+		_ = transport.WriteFrame(conn, &relayv1.HelloResult{Ok: true})
+		ymx, err := yamux.Server(conn, transport.YamuxConfig())
+		if err != nil {
+			return
+		}
+		defer ymx.Close()
+		for {
+			st, err := ymx.AcceptStream()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer st.Close()
+				var h relayv1.StreamHeader
+				if transport.ReadFrame(st, &h) != nil || h.Kind != relayv1.StreamKind_STREAM_KIND_TUNNEL {
+					return
+				}
+				e2eHandshakes.Add(1)
+				tc, _, err := transport.ServerHandshake(context.Background(), st, ids.machineKey.CryptoSigner(), ids.machineCreds, trust, func(*identity.Subject) error { return nil })
+				if err != nil {
+					return
+				}
+				defer tc.Close()
+				mux := http.NewServeMux()
+				mux.Handle(machinev1connect.NewMachineServiceHandler(stubMachineInfo{block: &blockGetInfo}))
+				mux.Handle(herv1connect.NewHerServiceHandler(herSvc))
+				transport.ServeH2(context.Background(), tc, mux)
+			}()
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	var rxBytes, txBytes atomic.Int64
+	proxyURL := startBandwidthLatencyProxy(t, strings.TrimPrefix(srv.URL, "http://"), 40*time.Millisecond, 48*1024, &rxBytes, &txBytes)
+
+	dev, err := Open(Config{DataDir: filepath.Join(dir, "mobile"), NoLocalMachine: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { dev.Close() })
+	o := dev.owner()
+	if err := o.saveIdentity(ids.ownerID, proxyURL, ids.rootPub, ids.chain, ids.device, ids.deviceCert, ""); err != nil {
+		t.Fatal(err)
+	}
+	o.saveDirectAddrs(ids.machineID, []string{"quic://" + blackholeUDP.LocalAddr().String()})
+
+	ownerSrv := httptest.NewServer(dev.LocalHandler())
+	t.Cleanup(ownerSrv.Close)
+	lc := localv1connect.NewLocalServiceClient(ownerSrv.Client(), ownerSrv.URL)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	// Warm the initial relayed E2E tunnel.
+	if _, err := o.herOn(ctx, ids.machineID); err != nil {
+		t.Fatalf("initial herOn warm failed: %v", err)
+	}
+	if got := e2eHandshakes.Load(); got != 1 {
+		t.Fatalf("expected 1 initial E2E handshake, got %d", got)
+	}
+
+	// Phase 1: Start HerOpen streaming a ~56 KB snapshot while HerSend accepts
+	// hw_extreme_1 on the machine and times out locally, and Reconnect probes
+	// with GetInfo blocked.
+	openCtx, openCancel := context.WithCancel(ctx)
+	defer openCancel()
+	openedErr := make(chan error, 1)
+	go func() {
+		st, err := lc.HerOpen(openCtx, &localv1.HerOpenRequest{
+			MachineId: ids.machineID,
+			Open: &herv1.OpenRequest{
+				Setup: []*herv1.Request{{
+					Method: "bots/open",
+					Params: []byte(`{"bot_id":"her","history_limit":40}`),
+				}},
+			},
+		})
+		if err != nil {
+			openedErr <- err
+			return
+		}
+		defer st.Close()
+		if !st.Receive() {
+			openedErr <- fmt.Errorf("HerOpen ended without Opened: %w", st.Err())
+			return
+		}
+		if st.Msg().GetOpened() == nil {
+			openedErr <- fmt.Errorf("expected Opened event, got %v", st.Msg())
+			return
+		}
+		openedErr <- nil
+	}()
+
+	blockGetInfo.Store(true)
+	sendRes, err := lc.HerSend(ctx, &localv1.HerSendRequest{
+		MachineId: ids.machineID,
+		BotId:     "her",
+		Id:        "hw_extreme_1",
+		Text:      "check status under extreme relay",
+	})
+	if err != nil {
+		t.Fatalf("HerSend returned error instead of queuing waiting message: %v", err)
+	}
+	if sendRes.GetDelivered() || sendRes.GetWaiting().GetId() != "hw_extreme_1" {
+		t.Fatalf("expected HerSend to time out into waiting hw_extreme_1, got %+v", sendRes)
+	}
+
+	// User taps "立即重连" while the 56 KB HerOpen snapshot is streaming and GetInfo is congested.
+	dev.Reconnect()
+
+	if err := <-openedErr; err != nil {
+		t.Fatalf("HerOpen killed mid-stream by HerSend timeout or Reconnect: %v", err)
+	}
+
+	// Wait for Reconnect's background ProbeOrForgetTunnels to finish so we know
+	// probeOrForget also spared the tunnel despite GetInfo timing out.
+	o.mu.Lock()
+	recheck := o.recheck
+	o.mu.Unlock()
+	if recheck != nil {
+		<-recheck
+	}
+
+	if got := e2eHandshakes.Load(); got != 1 {
+		t.Fatalf("active tunnel was torn down during HerOpen stream: handshakes=%d, want 1", got)
+	}
+	waitList, err := lc.ListHerWaiting(ctx, &localv1.ListHerWaitingRequest{MachineId: ids.machineID})
+	if err != nil {
+		t.Fatalf("ListHerWaiting: %v", err)
+	}
+	if len(waitList.GetWaiting()) != 0 {
+		t.Fatalf("expected hw_extreme_1 settled once HerOpen snapshot arrived, still waiting: %+v", waitList.GetWaiting())
+	}
+
+	// Phase 2: Machine genuinely freezes (zero bytes on HerService and GetInfo).
+	// HerSend times out, probeOrForgetMachineConn evicts the frozen tunnel, and
+	// subsequent unfreeze dials a fresh 2nd E2E tunnel.
+	openCancel()
+	herSvc.silent.Store(true)
+	blockGetInfo.Store(true)
+	time.Sleep(tunnelHeardFresh + 80*time.Millisecond)
+
+	frozenRes, err := lc.HerSend(ctx, &localv1.HerSendRequest{
+		MachineId: ids.machineID,
+		BotId:     "her",
+		Id:        "hw_frozen_1",
+		Text:      "still there?",
+	})
+	if err != nil || frozenRes.GetDelivered() {
+		t.Fatalf("expected HerSend to frozen machine to wait: res=%+v err=%v", frozenRes, err)
+	}
+
+	// Wait for async probeOrForgetMachineConn (tunnelProbeMin = 300ms) to evict the dead tunnel.
+	evictDeadline := time.Now().Add(3 * time.Second)
+	for {
+		c := o.liveClient()
+		if c != nil {
+			if _, _, alive := c.MachineTunnel(ids.machineID); !alive {
+				break
+			}
+		}
+		if time.Now().After(evictDeadline) {
+			t.Fatal("frozen machine tunnel was not evicted after HerSend timeout + failed GetInfo probe")
+		}
+		time.Sleep(40 * time.Millisecond)
+	}
+
+	herSvc.silent.Store(false)
+	blockGetInfo.Store(false)
+	st2, err := lc.HerOpen(ctx, &localv1.HerOpenRequest{
+		MachineId: ids.machineID,
+		Open:      &herv1.OpenRequest{Setup: []*herv1.Request{{Method: "bots/subscribe"}}},
+	})
+	if err != nil {
+		t.Fatalf("HerOpen after unfreezing failed: %v", err)
+	}
+	defer st2.Close()
+	if !st2.Receive() || st2.Msg().GetOpened() == nil {
+		t.Fatalf("HerOpen after unfreezing did not receive Opened: %v", st2.Err())
+	}
+	if got := e2eHandshakes.Load(); got != 2 {
+		t.Fatalf("expected frozen tunnel eviction to dial 2nd E2E handshake, got %d", got)
+	}
 }

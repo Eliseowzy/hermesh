@@ -7,6 +7,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"sync/atomic"
@@ -31,11 +32,26 @@ type H3Client struct {
 	qconn   *quic.Conn
 	qtr     *quic.Transport // optional owned packet transport (e.g. hole-punched dial)
 	pc      net.PacketConn  // optional owned UDP socket paired with qtr
+	read    atomic.Int64    // unix nanos of most recent HTTP/3 response header/body read
 	retired atomic.Bool
 }
 
 type h3SchemeNormalizer struct {
-	cc *http3.ClientConn
+	cc   *http3.ClientConn
+	read *atomic.Int64
+}
+
+type h3ReadBody struct {
+	io.ReadCloser
+	read *atomic.Int64
+}
+
+func (b h3ReadBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if n > 0 && b.read != nil {
+		b.read.Store(time.Now().UnixNano())
+	}
+	return n, err
 }
 
 func (n h3SchemeNormalizer) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -46,7 +62,14 @@ func (n h3SchemeNormalizer) RoundTrip(req *http.Request) (*http.Response, error)
 		clone.URL = &u
 		req = clone
 	}
-	return n.cc.RoundTrip(req)
+	resp, err := n.cc.RoundTrip(req)
+	if err == nil && resp != nil && n.read != nil {
+		n.read.Store(time.Now().UnixNano())
+		if resp.Body != nil {
+			resp.Body = h3ReadBody{ReadCloser: resp.Body, read: n.read}
+		}
+	}
+	return resp, err
 }
 
 func quicConfig() *quic.Config {
@@ -213,12 +236,14 @@ func DialQUIC(ctx context.Context, addr string, key crypto.Signer, creds Credent
 	}
 	tr := &http3.Transport{DisableCompression: true}
 	cc := tr.NewClientConn(qconn)
-	return &H3Client{
-		Client: &http.Client{Transport: h3SchemeNormalizer{cc: cc}},
-		tr:     tr,
-		cc:     cc,
-		qconn:  qconn,
-	}, sub, nil
+	hc := &H3Client{
+		tr:    tr,
+		cc:    cc,
+		qconn: qconn,
+	}
+	hc.read.Store(time.Now().UnixNano())
+	hc.Client = &http.Client{Transport: h3SchemeNormalizer{cc: cc, read: &hc.read}}
+	return hc, sub, nil
 }
 
 // DialQUICOnTransport dials addr over an existing bound quic.Transport (used
@@ -242,12 +267,14 @@ func DialQUICOnTransport(ctx context.Context, qtr *quic.Transport, addr string, 
 	}
 	tr := &http3.Transport{DisableCompression: true}
 	cc := tr.NewClientConn(qconn)
-	return &H3Client{
-		Client: &http.Client{Transport: h3SchemeNormalizer{cc: cc}},
-		tr:     tr,
-		cc:     cc,
-		qconn:  qconn,
-	}, sub, nil
+	hc := &H3Client{
+		tr:    tr,
+		cc:    cc,
+		qconn: qconn,
+	}
+	hc.read.Store(time.Now().UnixNano())
+	hc.Client = &http.Client{Transport: h3SchemeNormalizer{cc: cc, read: &hc.read}}
+	return hc, sub, nil
 }
 
 // AttachPacketTransport transfers ownership of qtr and pc to c so Close frees
@@ -291,6 +318,18 @@ func (c *H3Client) RTT() time.Duration {
 		return 0
 	}
 	return c.qconn.ConnectionStats().SmoothedRTT
+}
+
+// Heard returns when HTTP/3 response data was last read from the connection.
+func (c *H3Client) Heard() time.Time {
+	if c == nil {
+		return time.Time{}
+	}
+	ns := c.read.Load()
+	if ns <= 0 {
+		return time.Time{}
+	}
+	return time.Unix(0, ns)
 }
 
 // Close closes the HTTP/3 client and underlying QUIC connection.

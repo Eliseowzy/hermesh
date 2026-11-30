@@ -358,3 +358,31 @@ func TestAdoptDirect(t *testing.T) {
 		t.Fatal("rejected duplicate tunnel should be closed")
 	}
 }
+
+func TestFilterLANAddrsIncludesCGNATAndPrivateRanges(t *testing.T) {
+	in := []string{
+		"quic://192.168.1.20:4433",
+		"quic://100.88.12.34:4433",  // Tailscale / RFC 6598 CGNAT
+		"quic://100.128.0.1:4433",   // Public IPv4 outside 100.64.0.0/10
+		"quic://169.254.10.20:4433", // Link-local IPv4
+		"quic://8.8.8.8:4433",       // Public IPv4
+		"quic://[2408:8207::1]:4433",
+	}
+	got := filterLANAddrs(in)
+	want := []string{
+		"quic://192.168.1.20:4433",
+		"quic://100.88.12.34:4433",
+		"quic://169.254.10.20:4433",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("filterLANAddrs = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] || !isLANHostPort(want[i]) {
+			t.Fatalf("at %d: got %q, want %q", i, got[i], want[i])
+		}
+	}
+	if isLANHostPort("quic://100.128.0.1:4433") {
+		t.Fatal("100.128.0.1 should not be treated as CGNAT/LAN")
+	}
+}

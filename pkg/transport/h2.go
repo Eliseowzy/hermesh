@@ -25,7 +25,21 @@ type H2Client struct {
 	*http.Client
 	cc     *http2.ClientConn
 	conn   net.Conn
+	read   atomic.Int64 // unix nanos of most recent non-empty read from conn
 	closed atomic.Bool
+}
+
+type readTrackingConn struct {
+	net.Conn
+	read *atomic.Int64
+}
+
+func (c readTrackingConn) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	if n > 0 {
+		c.read.Store(time.Now().UnixNano())
+	}
+	return n, err
 }
 
 // NewH2Client starts an HTTP/2 client on c. Requests must use a base URL
@@ -37,12 +51,14 @@ func NewH2Client(c net.Conn) (*H2Client, error) {
 // A tunnel's far end can stop answering while its connection to the relay
 // still stands (a machine frozen or asleep, for the time the relay takes to
 // notice): after tunnelIdle with nothing read the client pings, and closes
-// the tunnel when no answer comes within tunnelPing. Only the client checks:
-// a machine keeps the tunnels of an iPhone suspended in the background, as
-// the relay keeps its connection (ownerQuiet in pkg/relay).
+// the tunnel when no answer comes within tunnelPing. tunnelPing allows
+// several round trips on high-RTT / lossy relayed links (3 s+ RTT) so
+// transient congestion or TCP retransmissions do not drop live tunnels. Only
+// the client checks: a machine keeps the tunnels of an iPhone suspended in
+// the background, as the relay keeps its connection (ownerQuiet in pkg/relay).
 var (
 	tunnelIdle = 15 * time.Second
-	tunnelPing = 5 * time.Second
+	tunnelPing = 15 * time.Second
 )
 
 // NewTunnelClient is NewH2Client for an end-to-end tunnel to a machine: it
@@ -52,11 +68,15 @@ func NewTunnelClient(c net.Conn) (*H2Client, error) {
 }
 
 func newH2Client(c net.Conn, t *http2.Transport) (*H2Client, error) {
-	cc, err := t.NewClientConn(c)
+	hc := &H2Client{conn: c}
+	hc.read.Store(time.Now().UnixNano())
+	cc, err := t.NewClientConn(readTrackingConn{Conn: c, read: &hc.read})
 	if err != nil {
 		return nil, err
 	}
-	return &H2Client{Client: &http.Client{Transport: cc}, cc: cc, conn: c}, nil
+	hc.Client = &http.Client{Transport: cc}
+	hc.cc = cc
+	return hc, nil
 }
 
 func (c *H2Client) Close() error {
@@ -91,6 +111,18 @@ func (c *H2Client) Alive() bool { return !c.closed.Load() && c.cc.CanTakeNewRequ
 
 // RTT returns 0 (HTTP/2 does not expose transport-layer SRTT; peer tracks RPC RTT).
 func (c *H2Client) RTT() time.Duration { return 0 }
+
+// Heard returns when bytes were last read from the underlying connection.
+func (c *H2Client) Heard() time.Time {
+	if c == nil {
+		return time.Time{}
+	}
+	ns := c.read.Load()
+	if ns <= 0 {
+		return time.Time{}
+	}
+	return time.Unix(0, ns)
+}
 
 // ConnListener turns pushed connections into a net.Listener.
 type ConnListener struct {

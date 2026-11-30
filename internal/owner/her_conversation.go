@@ -73,7 +73,11 @@ func (f *herFollower) opened(op *herv1.Opened) {
 			var p struct {
 				BotID string `json:"bot_id"`
 			}
-			if json.Unmarshal(r.Params, &p) != nil || p.BotID == "" || p.BotID != f.o.st.herBotID(f.machine) {
+			if json.Unmarshal(r.Params, &p) != nil || p.BotID == "" {
+				continue
+			}
+			f.o.settleHerWaitingOpen(f.machine, result)
+			if p.BotID != f.o.st.herBotID(f.machine) {
 				continue // not Her's
 			}
 			var inc struct {
@@ -127,15 +131,123 @@ func (f *herFollower) notified(n *herv1.Notification) {
 		if json.Unmarshal(n.Params, &changed) == nil {
 			f.keepBot(changed.Bots)
 		}
-	case n.Method == "session/event" && f.conv != nil:
+	case n.Method == "session/event":
 		var p struct {
 			SessionID string          `json:"session_id"`
 			Event     json.RawMessage `json:"event"`
 		}
-		if json.Unmarshal(n.Params, &p) == nil && p.SessionID == f.conv.session && f.conv.apply(p.Event) {
-			f.keep()
+		if json.Unmarshal(n.Params, &p) == nil {
+			f.o.settleHerWaitingEvents(f.machine, []json.RawMessage{p.Event})
+			if f.conv != nil && p.SessionID == f.conv.session && f.conv.apply(p.Event) {
+				f.keep()
+			}
 		}
 	}
+}
+
+// settleHerWaitingIDs removes any waiting outbox messages on machineID whose
+// prompt IDs are already present in Her's transcript or input queue (for
+// example, when HerSend's reply timed out on a slow relay after her already
+// accepted the prompt).
+func (o *Owner) settleHerWaitingIDs(machineID string, ids map[string]bool) {
+	if o == nil || o.st == nil || len(ids) == 0 {
+		return
+	}
+	list, err := o.st.herWaiting(machineID, "")
+	if err != nil || len(list) == 0 {
+		return
+	}
+	for _, w := range list {
+		if !ids[w.Id] {
+			continue
+		}
+		if _, err := o.st.deleteHerWaiting(machineID, w.Id); err == nil {
+			o.dropPictures(w.Id)
+		}
+	}
+}
+
+func collectSnapshotInputIDs(items, queued []json.RawMessage, ids map[string]bool) {
+	for _, raw := range items {
+		var it struct {
+			Type      string `json:"type"`
+			MessageID string `json:"message_id"`
+			Message   struct {
+				Role string `json:"role"`
+			} `json:"message"`
+		}
+		if json.Unmarshal(raw, &it) == nil && it.Type == "message" && it.Message.Role == "user" && it.MessageID != "" {
+			ids[it.MessageID] = true
+		}
+	}
+	for _, raw := range queued {
+		var q struct {
+			ID string `json:"id"`
+		}
+		if json.Unmarshal(raw, &q) == nil && q.ID != "" {
+			ids[q.ID] = true
+		}
+	}
+}
+
+func collectEventInputIDs(events []json.RawMessage, ids map[string]bool) {
+	for _, raw := range events {
+		var ev struct {
+			Type      string `json:"type"`
+			MessageID string `json:"message_id"`
+			Message   struct {
+				Role string `json:"role"`
+			} `json:"message"`
+			Queued []json.RawMessage `json:"queued"`
+		}
+		if json.Unmarshal(raw, &ev) != nil {
+			continue
+		}
+		switch ev.Type {
+		case "message_completed":
+			if ev.Message.Role == "user" && ev.MessageID != "" {
+				ids[ev.MessageID] = true
+			}
+		case "queue_changed":
+			for _, qraw := range ev.Queued {
+				var q struct {
+					ID string `json:"id"`
+				}
+				if json.Unmarshal(qraw, &q) == nil && q.ID != "" {
+					ids[q.ID] = true
+				}
+			}
+		}
+	}
+}
+
+func (o *Owner) settleHerWaitingOpen(machineID string, result []byte) {
+	var parsed struct {
+		Incremental bool              `json:"incremental"`
+		Events      []json.RawMessage `json:"events"`
+		Snapshot    struct {
+			Transcript struct {
+				Items []json.RawMessage `json:"items"`
+			} `json:"transcript"`
+			Queued []json.RawMessage `json:"queued"`
+		} `json:"snapshot"`
+	}
+	if json.Unmarshal(result, &parsed) != nil {
+		return
+	}
+	ids := map[string]bool{}
+	if parsed.Incremental {
+		collectEventInputIDs(parsed.Events, ids)
+	} else {
+		collectSnapshotInputIDs(parsed.Snapshot.Transcript.Items, parsed.Snapshot.Queued, ids)
+	}
+	o.settleHerWaitingIDs(machineID, ids)
+}
+
+func (o *Owner) settleHerWaitingEvents(machineID string, events []json.RawMessage) {
+	ids := map[string]bool{}
+	collectEventInputIDs(events, ids)
+	o.settleHerWaitingIDs(machineID, ids)
 }
 
 // keepBot keeps Her, the default assistant, when bots holds Her.

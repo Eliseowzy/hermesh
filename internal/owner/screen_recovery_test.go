@@ -70,7 +70,7 @@ func TestScreenTunnelRecoveryOncePerConnectRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := &peer.Dialer{RelayURL: srv.URL, Role: relayv1.Role_ROLE_OWNER, Key: key, Trust: identity.NewTrust(o.ownerID), Credentials: func() *identityv1.Credentials { return &identityv1.Credentials{} }}
+	d := &peer.Dialer{RelayURL: srv.URL, Role: relayv1.Role_ROLE_OWNER, Key: key, Trust: identity.NewTrust(o.ownerID), Credentials: func() *identityv1.Credentials { return &identityv1.Credentials{} }, TunnelTimeout: 60 * time.Millisecond}
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 	defer cancel()
 	var c *peer.Client

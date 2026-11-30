@@ -1,7 +1,19 @@
 import { create } from "@bufbuild/protobuf";
 import { AgentStatusSchema } from "@hermesh/proto/machine";
 import { describe, expect, test } from "vitest";
-import { agentTiles, folderName, formatBytes, hasProviderUpdate, isAbsolutePath, modelTitle, platformTitle } from "./machines";
+import {
+  agentTiles,
+  folderCrumbs,
+  folderName,
+  formatBytes,
+  hasProviderUpdate,
+  isAbsolutePath,
+  isUnchoosableFolderRoot,
+  joinFolderPath,
+  modelTitle,
+  normalizeBrowserPath,
+  platformTitle,
+} from "./machines";
 
 describe("machines", () => {
   test("models read as their agent names them, Claude's IDs as people call them", () => {
@@ -48,6 +60,64 @@ describe("project paths", () => {
     expect(folderName("C:\\code\\my-app")).toBe("my-app");
     expect(folderName("C:\\")).toBe("C:");
     expect(folderName("")).toBe("");
+  });
+  test("build breadcrumbs above ~ and across mounts", () => {
+    expect(folderCrumbs("~", "/home/shiyi")).toEqual([
+      { label: "/", path: "/" },
+      { label: "home", path: "/home" },
+      { label: "~", path: "~" },
+    ]);
+    expect(folderCrumbs("~/code/app", "/home/shiyi/code/app")).toEqual([
+      { label: "/", path: "/" },
+      { label: "home", path: "/home" },
+      { label: "~", path: "~" },
+      { label: "code", path: "~/code" },
+      { label: "app", path: "~/code/app" },
+    ]);
+    // Symlink ~/Projects -> /vol3/1000/Projects keeps home's own ancestors when homeFullPath is known.
+    expect(folderCrumbs("~/Projects", "/vol3/1000/Projects", "/home/shiyi")).toEqual([
+      { label: "/", path: "/" },
+      { label: "home", path: "/home" },
+      { label: "~", path: "~" },
+      { label: "Projects", path: "~/Projects" },
+    ]);
+    expect(folderCrumbs("/vol3/1000/Projects")).toEqual([
+      { label: "/", path: "/" },
+      { label: "vol3", path: "/vol3" },
+      { label: "1000", path: "/vol3/1000" },
+      { label: "Projects", path: "/vol3/1000/Projects" },
+    ]);
+    expect(folderCrumbs("/")).toEqual([{ label: "/", path: "/" }]);
+    expect(folderCrumbs("~", "/")).toEqual([{ label: "~", path: "~" }]);
+    expect(folderCrumbs("~", "C:\\Users\\me")).toEqual([
+      { label: "C:\\", path: "C:\\" },
+      { label: "Users", path: "C:\\Users" },
+      { label: "~", path: "~" },
+    ]);
+    expect(folderCrumbs("D:\\Projects\\app")).toEqual([
+      { label: "D:\\", path: "D:\\" },
+      { label: "Projects", path: "D:\\Projects" },
+      { label: "app", path: "D:\\Projects\\app" },
+    ]);
+  });
+  test("normalize typed paths, root checks and child joins", () => {
+    expect(normalizeBrowserPath("/")).toBe("/");
+    expect(normalizeBrowserPath(" /vol3/1000/ ")).toBe("/vol3/1000");
+    expect(normalizeBrowserPath("D:\\")).toBe("D:\\");
+    expect(normalizeBrowserPath("D:")).toBe("D:\\");
+    expect(normalizeBrowserPath("")).toBe("~");
+
+    expect(isUnchoosableFolderRoot("~")).toBe(true);
+    expect(isUnchoosableFolderRoot("/")).toBe(true);
+    expect(isUnchoosableFolderRoot("C:\\")).toBe(true);
+    expect(isUnchoosableFolderRoot("/vol3")).toBe(false);
+    expect(isUnchoosableFolderRoot("~/code")).toBe(false);
+
+    expect(joinFolderPath("~", "app")).toBe("~/app");
+    expect(joinFolderPath("/", "vol3")).toBe("/vol3");
+    expect(joinFolderPath("/vol3/Projects", "app")).toBe("/vol3/Projects/app");
+    expect(joinFolderPath("D:\\", "Projects")).toBe("D:\\Projects");
+    expect(joinFolderPath("D:\\Projects", "app")).toBe("D:\\Projects\\app");
   });
 });
 

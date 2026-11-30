@@ -317,3 +317,50 @@ import Testing
     #expect(settled.items.last?.streaming == false)
     #expect(sessionLiveReplies(settled).isEmpty)
 }
+
+@Test func folderBrowserBreadcrumbsAndPaths() {
+    #expect(folderCrumbs("~", fullPath: "/home/shiyi") == [
+        FolderCrumb(label: "/", path: "/"),
+        FolderCrumb(label: "home", path: "/home"),
+        FolderCrumb(label: "~", path: "~"),
+    ])
+    #expect(folderCrumbs("~/code/app", fullPath: "/home/shiyi/code/app") == [
+        FolderCrumb(label: "/", path: "/"),
+        FolderCrumb(label: "home", path: "/home"),
+        FolderCrumb(label: "~", path: "~"),
+        FolderCrumb(label: "code", path: "~/code"),
+        FolderCrumb(label: "app", path: "~/code/app"),
+    ])
+    #expect(folderCrumbs("~/Projects", fullPath: "/vol3/1000/Projects", homeFullPath: "/home/shiyi") == [
+        FolderCrumb(label: "/", path: "/"),
+        FolderCrumb(label: "home", path: "/home"),
+        FolderCrumb(label: "~", path: "~"),
+        FolderCrumb(label: "Projects", path: "~/Projects"),
+    ])
+    #expect(folderCrumbs("/vol3/1000/Projects") == [
+        FolderCrumb(label: "/", path: "/"),
+        FolderCrumb(label: "vol3", path: "/vol3"),
+        FolderCrumb(label: "1000", path: "/vol3/1000"),
+        FolderCrumb(label: "Projects", path: "/vol3/1000/Projects"),
+    ])
+    #expect(folderCrumbs("/") == [FolderCrumb(label: "/", path: "/")])
+    #expect(folderCrumbs("~", fullPath: "/") == [FolderCrumb(label: "~", path: "~")])
+    #expect(folderCrumbs("~", fullPath: #"C:\Users\me"#) == [
+        FolderCrumb(label: #"C:\"#, path: #"C:\"#),
+        FolderCrumb(label: "Users", path: #"C:\Users"#),
+        FolderCrumb(label: "~", path: "~"),
+    ])
+
+    #expect(normalizeBrowserPath("/") == "/")
+    #expect(normalizeBrowserPath(" /vol3/1000/ ") == "/vol3/1000")
+    #expect(normalizeBrowserPath("D:") == #"D:\"#)
+    #expect(isUnchoosableFolderRoot("~"))
+    #expect(isUnchoosableFolderRoot("/"))
+    #expect(isUnchoosableFolderRoot(#"C:\"#))
+    #expect(!isUnchoosableFolderRoot("/vol3"))
+    #expect(joinFolderPath("/", "vol3") == "/vol3")
+    #expect(joinFolderPath("~", "code") == "~/code")
+    #expect(parentFolder("/vol3") == "/")
+    #expect(parentFolder(#"D:\Projects\app"#) == #"D:\Projects"#)
+    #expect(parentFolder(#"D:\Projects"#) == #"D:\"#)
+}

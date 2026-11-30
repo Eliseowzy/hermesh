@@ -43,17 +43,33 @@ var repoSkip = map[string]bool{"node_modules": true, "vendor": true, "dist": tru
 var protectedOnMac = map[string]bool{"Desktop": true, "Documents": true, "Downloads": true, "Library": true, "Movies": true,
 	"Music": true, "Pictures": true, "Public": true, "Applications": true}
 
-// FindRepos lists the git repositories under the home folder, newest commit
-// first, as "~/…" paths. It reads only directory entries and the .git
-// files that tell the branch and the last commit.
-func FindRepos(ctx context.Context) []*machinev1.Repo {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return nil
-	}
+// FindRepos lists the git repositories under the home folder and any extra
+// roots (such as folders holding existing projects on other volumes), newest
+// commit first, as "~/…" paths under home or full paths elsewhere. It reads
+// only directory entries and the .git files that tell the branch and the last
+// commit.
+func FindRepos(ctx context.Context, extraRoots ...string) []*machinev1.Repo {
+	home, _ := os.UserHomeDir()
 	var repos []*machinev1.Repo
-	var walk func(dir string, depth int)
-	walk = func(dir string, depth int) {
+	var seen []fs.FileInfo
+	add := func(path string) bool {
+		r := repoAt(home, path)
+		if r == nil {
+			return false
+		}
+		if fi, err := os.Stat(path); err == nil {
+			for _, s := range seen {
+				if os.SameFile(s, fi) {
+					return true
+				}
+			}
+			seen = append(seen, fi)
+		}
+		repos = append(repos, r)
+		return true
+	}
+	var walk func(dir string, depth, maxDepth int, atHome bool)
+	walk = func(dir string, depth, maxDepth int, atHome bool) {
 		if ctx.Err() != nil || len(repos) >= repoLimit {
 			return
 		}
@@ -65,22 +81,54 @@ func FindRepos(ctx context.Context) []*machinev1.Repo {
 			if !e.IsDir() || strings.HasPrefix(e.Name(), ".") || repoSkip[e.Name()] {
 				continue
 			}
-			if depth == 1 && runtime.GOOS == "darwin" && protectedOnMac[e.Name()] {
+			if atHome && depth == 1 && runtime.GOOS == "darwin" && protectedOnMac[e.Name()] {
 				continue
 			}
 			path := filepath.Join(dir, e.Name())
-			if r := repoAt(home, path); r != nil {
-				repos = append(repos, r)
+			if add(path) {
 				continue
 			}
-			if depth < repoDepth {
-				walk(path, depth+1)
+			if depth < maxDepth {
+				walk(path, depth+1, maxDepth, atHome)
 			}
 		}
 	}
-	walk(home, 1)
+	if home != "" {
+		walk(home, 1, repoDepth, true)
+	}
+	for _, root := range extraRoots {
+		if root != "" {
+			walk(root, 1, 2, false)
+		}
+	}
 	sort.SliceStable(repos, func(i, j int) bool { return repos[i].LastCommit.AsTime().After(repos[j].LastCommit.AsTime()) })
 	return repos
+}
+
+// FindRepos lists the git repositories under the machine's home folder and
+// alongside its existing projects (for projects kept on another volume).
+func (n *Machine) FindRepos(ctx context.Context) []*machinev1.Repo {
+	home, _ := os.UserHomeDir()
+	tempDir := os.TempDir()
+	projects, _ := n.Projects()
+	var roots []string
+	for _, p := range projects {
+		parent := filepath.Clean(filepath.Dir(p.Path))
+		if parent == "" || parent == "." || parent == filepath.Dir(parent) {
+			continue
+		}
+		if tempDir != "" && samePath(parent, tempDir) {
+			continue
+		}
+		if home != "" && (samePath(parent, home) || samePath(parent, filepath.Dir(home))) {
+			continue
+		}
+		if slices.ContainsFunc(roots, func(r string) bool { return samePath(r, parent) }) {
+			continue
+		}
+		roots = append(roots, parent)
+	}
+	return FindRepos(ctx, roots...)
 }
 
 // repoAt describes the repository at path, nil if it is none.
@@ -90,7 +138,7 @@ func repoAt(home, path string) *machinev1.Repo {
 	if err != nil || !st.IsDir() {
 		return nil
 	}
-	r := &machinev1.Repo{Path: "~" + strings.TrimPrefix(path, home)}
+	r := &machinev1.Repo{Path: homePath(home, path)}
 	if head, err := os.ReadFile(filepath.Join(git, "HEAD")); err == nil {
 		r.Branch = strings.TrimPrefix(strings.TrimSpace(string(head)), "ref: refs/heads/")
 		if len(r.Branch) == 40 { // detached
@@ -175,6 +223,9 @@ func ListFolders(path string, hidden bool) (*machinev1.ListFoldersResponse, erro
 
 // homePath writes a path as the person does: "~/app" under the home folder.
 func homePath(home, path string) string {
+	if home == "" {
+		return path
+	}
 	if path == home {
 		return "~"
 	}
@@ -357,20 +408,23 @@ func isRepoTop(path string) bool {
 }
 
 // CreateFolder makes a new empty folder for a project (a setting, the owner's
-// devices only): in a folder under the home folder, named by one plain name,
-// never over something there. With GitInit it becomes a git repository with
-// one empty commit, so sessions can take worktrees of it. It returns the new
-// folder as the person writes it ("~/code/app").
+// devices only): in any writable folder on the machine, named by one plain
+// name, never over something there. With GitInit it becomes a git repository
+// with one empty commit, so sessions can take worktrees of it. It returns the
+// new folder as the person writes it ("~/code/app" or "/vol3/projects/app").
 func CreateFolder(ctx context.Context, c *identityv1.CreateFolder) (string, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", err
-	}
+	home, _ := os.UserHomeDir()
 	parent := c.Parent
 	switch {
 	case parent == "" || parent == "~":
+		if home == "" {
+			return "", errors.New("home directory unknown")
+		}
 		parent = home
-	case strings.HasPrefix(parent, "~/"):
+	case strings.HasPrefix(parent, "~/") || strings.HasPrefix(parent, "~"+string(filepath.Separator)):
+		if home == "" {
+			return "", errors.New("home directory unknown")
+		}
 		parent = filepath.Join(home, parent[2:])
 	case !filepath.IsAbs(parent):
 		return "", connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("%q is not a full path", c.Parent))
@@ -379,20 +433,25 @@ func CreateFolder(ctx context.Context, c *identityv1.CreateFolder) (string, erro
 	if name == "" || name == "." || name == ".." || strings.HasPrefix(name, ".") || strings.ContainsAny(name, `/\`) || len(name) > 255 {
 		return "", connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("%q is not a folder name (one name, not starting with a dot)", name))
 	}
-	realHome, err := filepath.EvalSymlinks(home)
-	if err != nil {
-		return "", err
-	}
 	realParent, err := filepath.EvalSymlinks(parent)
-	if err != nil {
+	switch {
+	case errors.Is(err, fs.ErrPermission):
+		return "", connect.NewError(connect.CodePermissionDenied, fmt.Errorf("not allowed to open %s", c.Parent))
+	case err != nil:
 		return "", connect.NewError(connect.CodeNotFound, fmt.Errorf("no folder %s", c.Parent))
 	}
-	if rel, err := filepath.Rel(realHome, realParent); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
-		return "", connect.NewError(connect.CodePermissionDenied, errors.New("folders are only made under the home folder"))
+	if st, err := os.Stat(realParent); err != nil || !st.IsDir() {
+		return "", connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("%s is not a folder", c.Parent))
 	}
 	dir := filepath.Join(realParent, name)
 	if err := os.Mkdir(dir, 0o755); errors.Is(err, fs.ErrExist) {
 		return "", connect.NewError(connect.CodeAlreadyExists, fmt.Errorf("%s is already there", name))
+	} else if errors.Is(err, fs.ErrPermission) {
+		target := c.Parent
+		if target == "" {
+			target = "~"
+		}
+		return "", connect.NewError(connect.CodePermissionDenied, fmt.Errorf("not allowed to create a folder in %s", target))
 	} else if err != nil {
 		return "", err
 	}
@@ -400,6 +459,12 @@ func CreateFolder(ctx context.Context, c *identityv1.CreateFolder) (string, erro
 		if err := initRepo(ctx, dir); err != nil {
 			_ = os.RemoveAll(dir)
 			return "", fmt.Errorf("make it a git repository: %w", err)
+		}
+	}
+	realHome := home
+	if home != "" {
+		if rh, err := filepath.EvalSymlinks(home); err == nil {
+			realHome = rh
 		}
 	}
 	return homePath(realHome, dir), nil

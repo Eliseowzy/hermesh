@@ -754,6 +754,7 @@ struct AddProjectSheet: View {
     @State private var reposError: String?
     /// The folders browsed over this form, one screen each.
     @State private var browsing: [String] = []
+    @State private var homeFullPath = ""
 
     private var machine: Machine? { model.machines.first { $0.machineID == machineID } }
     private var onMac: Bool { machine?.status.platform.hasPrefix("darwin") ?? false }
@@ -801,7 +802,7 @@ struct AddProjectSheet: View {
             .navigationSubtitle(model.machineName(machineID))
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: String.self) { p in
-                FolderBrowser(machineID: machineID, path: p, browsing: $browsing) { choose($0, listing: $1) }
+                FolderBrowser(machineID: machineID, path: p, browsing: $browsing, homeFullPath: $homeFullPath) { choose($0, listing: $1) }
             }
             .task {
                 do {
@@ -826,10 +827,15 @@ struct AddProjectSheet: View {
 
     /// Before a folder is chosen: the machine's newest repositories, one tap
     /// each, and its folders to browse.
+    private var recentRepos: [Hermesh_Machine_V1_Repo]? {
+        let added = Set(model.projects.filter { $0.machineID == machineID }.map(\.path))
+        return repos?.filter { !added.contains($0.path) }
+    }
+
     private var recent: some View {
         Section {
-            if let repos {
-                ForEach(repos.prefix(5), id: \.path) { r in
+            if let recentRepos {
+                ForEach(recentRepos.prefix(5), id: \.path) { r in
                     Button { choose(r.path) } label: {
                         FolderLabel(name: folderName(r.path), detail: ([r.path, r.branch] + (r.hasLastCommit ? [agoText(r.lastCommit.date, now: model.now)] : [])).filter { !$0.isEmpty }.joined(separator: " · "), repo: true)
                     }
@@ -846,7 +852,7 @@ struct AddProjectSheet: View {
             }
             .accessibilityIdentifier("browse-folders")
         } header: {
-            if repos?.isEmpty == false { Text("Recent Repositories") }
+            if recentRepos?.isEmpty == false { Text("Recent Repositories") }
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
                 if let reposError { Text("Couldn’t list its repositories: \(reposError)") }
@@ -928,14 +934,15 @@ struct AddProjectSheet: View {
 
     /// Takes a folder, with what its machine said of it, or asks.
     private func choose(_ p: String, listing: Hermesh_Machine_V1_ListFoldersResponse? = nil) {
-        path = listing?.path ?? p
+        let clean = listing?.path ?? normalizeBrowserPath(p)
+        path = clean
         folder = nil
         inPlace = false
         baseRef = ""
         browsing = []
         if let listing { return describe(listing) }
         Task {
-            if let l = try? await model.api?.folders(machine: machineID, path: p), path == l.path { describe(l) }
+            if let l = try? await model.api?.folders(machine: machineID, path: clean), path == l.path { describe(l) }
         }
     }
 

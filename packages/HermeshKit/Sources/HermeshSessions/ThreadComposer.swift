@@ -131,3 +131,108 @@ public func grantsReaching(_ clients: [Hermesh_Local_V1_Client], machineID: Stri
         .filter { $0.spec.projectIds.contains("*") || (!projectID.isEmpty && $0.spec.projectIds.contains(projectID)) }
         .map { ($0, $0.spec.projectIds.contains("*")) }
 }
+
+/// One step in the folder browser's breadcrumb trail ("~" is rendered as "Home" by the view).
+public struct FolderCrumb: Equatable, Sendable {
+    public let label: String
+    public let path: String
+    public init(label: String, path: String) {
+        self.label = label
+        self.path = path
+    }
+}
+
+/// Whether path is a root container that must be opened rather than chosen as a project itself
+/// ("~", "/", a Windows drive root "C:\", or a UNC share root).
+public func isUnchoosableFolderRoot(_ path: String) -> Bool {
+    if path == "~" || path == "/" { return true }
+    if path.wholeMatch(of: #/[A-Za-z]:[\\/]*/#) != nil { return true }
+    if path.wholeMatch(of: #/\\\\[^\\]+\\[^\\]+\\?/#) != nil { return true }
+    return false
+}
+
+/// Cleans a path typed into the folder browser, keeping "/" and Windows drive roots ("D:\") intact.
+public func normalizeBrowserPath(_ raw: String) -> String {
+    let s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    if s.isEmpty { return "~" }
+    if s == "/" { return "/" }
+    if let m = s.wholeMatch(of: #/([A-Za-z]:)[\\/]*/#) {
+        return "\(m.1)\\"
+    }
+    var trimmed = s
+    while trimmed.count > 1 && (trimmed.hasSuffix("/") || trimmed.hasSuffix("\\")) {
+        trimmed.removeLast()
+    }
+    return trimmed
+}
+
+/// Joins a child folder name onto a browsed parent path ("~", "/", "C:\", "/vol3").
+public func joinFolderPath(_ parent: String, _ name: String) -> String {
+    if parent == "~" { return "~/\(name)" }
+    if parent.hasSuffix("/") || parent.hasSuffix("\\") { return "\(parent)\(name)" }
+    let sep = parent.contains("\\") && !parent.contains("/") ? "\\" : "/"
+    return "\(parent)\(sep)\(name)"
+}
+
+/// The folder a folder is in: "~" holds "~/code", "/" holds "/opt", "D:\" holds "D:\Projects".
+public func parentFolder(_ path: String) -> String {
+    if let m = path.wholeMatch(of: #/([A-Za-z]:)[\\/]*(.*)/#) {
+        let root = "\(m.1)\\"
+        let rest = String(m.2).trimmingCharacters(in: CharacterSet(charactersIn: "/\\"))
+        if rest.isEmpty { return root }
+        guard let i = rest.lastIndex(where: { $0 == "/" || $0 == "\\" }) else { return root }
+        return "\(root)\(rest[..<i])"
+    }
+    guard let i = path.lastIndex(where: { $0 == "/" || $0 == "\\" }) else { return path }
+    let p = String(path[..<i])
+    return p.isEmpty ? "/" : p
+}
+
+private func absoluteCrumbs(_ abs: String) -> [FolderCrumb] {
+    if let m = abs.wholeMatch(of: #/([A-Za-z]:)(?:[\\/](.*))?/#) {
+        let root = "\(m.1)\\"
+        let rest = m.2.map(String.init) ?? ""
+        let segs = rest.split(whereSeparator: { $0 == "/" || $0 == "\\" }).map(String.init)
+        var out = [FolderCrumb(label: root, path: root)]
+        for i in segs.indices {
+            out.append(FolderCrumb(label: segs[i], path: root + segs[...i].joined(separator: "\\")))
+        }
+        return out
+    }
+    if abs.hasPrefix("/") {
+        let segs = abs.split(separator: "/").map(String.init)
+        var out = [FolderCrumb(label: "/", path: "/")]
+        for i in segs.indices {
+            out.append(FolderCrumb(label: segs[i], path: "/" + segs[...i].joined(separator: "/")))
+        }
+        return out
+    }
+    return abs.isEmpty ? [] : [FolderCrumb(label: abs, path: abs)]
+}
+
+/// Breadcrumb trail for a browsed folder. Under "~", ancestors above the home folder ("/", "/home"
+/// or "C:\", "C:\Users") are prepended so the person can step up out of "~" to reach other mounts.
+public func folderCrumbs(_ shown: String, fullPath: String = "", homeFullPath: String = "") -> [FolderCrumb] {
+    if shown == "~" || shown.hasPrefix("~/") || shown.hasPrefix("~\\") {
+        let rel = shown == "~" ? [] : shown.dropFirst(2).split(whereSeparator: { $0 == "/" || $0 == "\\" }).map(String.init)
+        var tail = [FolderCrumb(label: "~", path: "~")]
+        for i in rel.indices {
+            tail.append(FolderCrumb(label: rel[i], path: "~/" + rel[...i].joined(separator: "/")))
+        }
+        if !homeFullPath.isEmpty {
+            let homeAbs = absoluteCrumbs(homeFullPath)
+            return homeAbs.count > 1 ? Array(homeAbs.dropLast()) + tail : tail
+        }
+        if !fullPath.isEmpty {
+            let abs = absoluteCrumbs(fullPath)
+            if abs.count > 1 + rel.count {
+                let matches = rel.enumerated().allSatisfy { idx, seg in
+                    abs[abs.count - rel.count + idx].label.lowercased() == seg.lowercased()
+                }
+                if matches { return Array(abs.dropLast(rel.count + 1)) + tail }
+            }
+        }
+        return tail
+    }
+    return absoluteCrumbs(shown)
+}

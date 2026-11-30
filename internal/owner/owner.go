@@ -2911,11 +2911,11 @@ func (o *Owner) RecheckAgents(ctx context.Context, machineID string, withLimits 
 	return err
 }
 
-// MachineRepos lists a machine's git repositories under its home folder,
-// for Add a Project; this device's own machine is searched in process.
+// MachineRepos lists a machine's git repositories for Add a Project; this
+// device's own machine is searched in process.
 func (o *Owner) MachineRepos(ctx context.Context, machineID string) ([]*machinev1.Repo, error) {
 	if l := o.local(); l != nil && l.MachineID() == machineID {
-		return machine.FindRepos(ctx), nil
+		return l.FindRepos(ctx), nil
 	}
 	n, err := o.machineClient(ctx, machineID)
 	if err != nil {

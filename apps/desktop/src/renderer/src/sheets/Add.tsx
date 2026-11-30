@@ -1,7 +1,16 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { PairingKind, Workspace } from "@hermesh/proto/identity";
-import { folderName, grantsReaching, isAbsolutePath, projectIdFromFolder } from "@hermesh/core";
+import {
+  folderCrumbs,
+  folderName,
+  grantsReaching,
+  isAbsolutePath,
+  isUnchoosableFolderRoot,
+  joinFolderPath,
+  normalizeBrowserPath,
+  projectIdFromFolder,
+} from "@hermesh/core";
 import type { ListFoldersResponse, Repo } from "@hermesh/proto/machine";
 import { Mark } from "@hermesh/ui";
 import { local } from "../api";
@@ -433,6 +442,7 @@ function FolderBrowser({ machine, machineName, start, onBack, onChoose }: {
   const [path, setPath] = useState(start);
   const [hidden, setHidden] = useState(false);
   const [shown, setShown] = useState<ListFoldersResponse | null>(null);
+  const [homeFull, setHomeFull] = useState("");
   const [error, setError] = useState("");
   const [typing, setTyping] = useState(false);
   const [asking, setAsking] = useState<string | null>(null);
@@ -440,13 +450,26 @@ function FolderBrowser({ machine, machineName, start, onBack, onChoose }: {
   // A new folder here: its name, and whether it starts as a git repository (CreateFolder).
   const [making, setMaking] = useState<{ name: string; git: boolean } | null>(null);
   const make = useAction();
+  const goTo = (next: string) => {
+    setTyping(false);
+    if (next !== path) {
+      setShown(null);
+      setMaking(null);
+      make.clear();
+    }
+    setPath(next);
+  };
   useEffect(() => {
     let gone = false;
     setError("");
     // Shown only when a read takes a moment, so a quick one doesn't flash.
     const slow = setTimeout(() => !gone && setReading(true), 300);
     local.listMachineFolders({ machineId: machine, path, hidden }).then(
-      (r) => !gone && (setShown(r), setTyping(false)),
+      (r) => {
+        if (gone) return;
+        setShown(r);
+        if (r.path === "~" && r.fullPath) setHomeFull(r.fullPath);
+      },
       (e) => !gone && setError(errorText(e)),
     ).finally(() => (clearTimeout(slow), !gone && setReading(false)));
     return () => {
@@ -455,8 +478,8 @@ function FolderBrowser({ machine, machineName, start, onBack, onChoose }: {
     };
   }, [machine, path, hidden]);
   const at = shown?.path ?? path;
-  const home = at === "~";
-  const parts = at === "~" ? ["~"] : at.startsWith("~/") ? ["~", ...at.slice(2).split("/")] : at.split(/(?<=.)[\\/]/);
+  const unchoosable = isUnchoosableFolderRoot(at);
+  const crumbs = folderCrumbs(at, shown?.fullPath, homeFull);
   const leaf = folderName(at) || at;
   return (
     <div className="pj-browse" data-testid="folder-browser">
@@ -466,24 +489,24 @@ function FolderBrowser({ machine, machineName, start, onBack, onChoose }: {
           <input
             className="field mono"
             autoFocus
-            defaultValue={at === "~" ? "~/" : `${at}/`}
+            defaultValue={joinFolderPath(at, "")}
             aria-label={t("addProject.typePath")}
             onKeyDown={(e) => {
-              if (e.key === "Enter") setPath(e.currentTarget.value.trim().replace(/[\\/]+$/, "") || "~");
+              if (e.key === "Enter") goTo(normalizeBrowserPath(e.currentTarget.value));
               else if (e.key === "Escape") (e.stopPropagation(), setTyping(false));
             }}
           />
         ) : (
           <>
-            {parts.map((p, i) => (
-              <span key={i} className="pj-crumb">
+            {crumbs.map((c, i) => (
+              <span key={c.path} className="pj-crumb">
                 {i > 0 && <Icon name="chevR" className="sm" />}
                 <button
                   type="button"
-                  className={i === parts.length - 1 ? "cur" : ""}
-                  onClick={() => setPath(parts[0] === "~" ? (i === 0 ? "~" : `~/${parts.slice(1, i + 1).join("/")}`) : parts.slice(0, i + 1).join("/"))}
+                  className={i === crumbs.length - 1 ? "cur" : ""}
+                  onClick={() => goTo(c.path)}
                 >
-                  {p === "~" ? t("addProject.home") : p}
+                  {c.label === "~" ? t("addProject.home") : c.label}
                 </button>
               </span>
             ))}
@@ -499,7 +522,7 @@ function FolderBrowser({ machine, machineName, start, onBack, onChoose }: {
             e.preventDefault();
             const name = making.name.trim();
             const ok = await make.go(() => local.createMachineFolder({ machineId: machine, parent: at, name, gitInit: making.git }));
-            if (ok) (setMaking(null), setPath(at === "~" ? `~/${name}` : `${at}/${name}`));
+            if (ok) (setMaking(null), goTo(joinFolderPath(at, name)));
           }}
         >
           <Icon name="folder" />
@@ -525,11 +548,11 @@ function FolderBrowser({ machine, machineName, start, onBack, onChoose }: {
                   <Icon name="folder" />
                   <span>{t("addProject.protected")}</span>
                   <span className="pj-val">
-                    <button type="button" className="btn sm" onClick={() => (setAsking(null), setPath(f.path))}>{t("addProject.open")}</button>
+                    <button type="button" className="btn sm" onClick={() => (setAsking(null), goTo(f.path))}>{t("addProject.open")}</button>
                   </span>
                 </div>
               ) : (
-                <button key={f.path} type="button" className="pj-row" onClick={() => (f.protected ? setAsking(f.path) : setPath(f.path))}>
+                <button key={f.path} type="button" className="pj-row" onClick={() => (f.protected ? setAsking(f.path) : goTo(f.path))}>
                   <Icon name="folder" />
                   <span>{f.name}</span>
                   <span className="pj-val">
@@ -548,7 +571,7 @@ function FolderBrowser({ machine, machineName, start, onBack, onChoose }: {
           </>
         )}
       </div>
-      <p className="pj-about">{!home && shown && (shown.repo ? t("addProject.isRepo", { branch: shown.branch }) : t("addProject.isFolder", { machine: machineName }))}</p>
+      <p className="pj-about">{!unchoosable && shown && (shown.repo ? t("addProject.isRepo", { branch: shown.branch }) : t("addProject.isFolder", { machine: machineName }))}</p>
       <div className="sheet-foot">
         <label className="pj-hidden">
           <input type="checkbox" checked={hidden} onChange={(e) => setHidden(e.target.checked)} />
@@ -556,8 +579,8 @@ function FolderBrowser({ machine, machineName, start, onBack, onChoose }: {
         </label>
         <button type="button" className="btn" disabled={!shown || !!error || !!making} onClick={() => setMaking({ name: "", git: true })}>{t("addProject.newFolder")}</button>
         <button type="button" className="btn" onClick={onBack}>{t("addProject.back")}</button>
-        <button type="button" className="btn primary" disabled={home || !shown || !!error} onClick={() => shown && onChoose(shown.path, shown.repo)}>
-          {home ? t("addProject.openOne") : t("addProject.chooseThis", { name: leaf })}
+        <button type="button" className="btn primary" disabled={unchoosable || !shown || !!error} onClick={() => shown && onChoose(shown.path, shown.repo)}>
+          {unchoosable ? t("addProject.openOne") : t("addProject.chooseThis", { name: leaf })}
         </button>
       </div>
     </div>

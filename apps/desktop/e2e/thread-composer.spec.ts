@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fixture, gitRepo, launch, pickFrom, snap, expectWords } from "./app";
 
@@ -374,14 +376,33 @@ test("Add a Project on another machine from its own folders: a recent repository
     await sheet.getByRole("button", { name: "添加", exact: true }).click();
     await expect(page.getByTestId("launch-project-chip")).toHaveText("fresh-app");
     await expect(page.getByTestId("launch-worktree")).toHaveText("独立 worktree");
-    // Made again, the name is taken.
+    // Made again, the name is taken; stepping up out of ~ reaches /, and a new folder can be made outside ~ too.
+    const volDir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "hmvol-")));
     await pickFrom(page.getByRole("button", { name: "项目" }), page.getByTestId("project-add"));
     await sheet.getByRole("button", { name: "浏览…" }).click();
+    if (process.platform !== "win32") {
+      await expect(browser.locator(".pj-crumbs").getByRole("button", { name: "/", exact: true })).toBeVisible();
+      await browser.locator(".pj-crumbs").getByRole("button", { name: "/", exact: true }).click();
+      await expect(browser.getByRole("button", { name: "新建文件夹…" })).toBeEnabled();
+      await expect(browser.getByRole("button", { name: "进入一个文件夹再选择" })).toBeDisabled();
+      await browser.getByRole("button", { name: "输入路径…" }).click();
+      await browser.getByLabel("输入路径…").fill("~");
+      await browser.getByLabel("输入路径…").press("Enter");
+    }
     await browser.getByRole("button", { name: /^code/ }).click();
     await browser.getByRole("button", { name: "新建文件夹…" }).click();
     await make.getByLabel("文件夹名").fill("fresh-app");
     await make.getByRole("button", { name: "新建" }).click();
     await expect(browser).toContainText("fresh-app is already there");
+    await browser.getByRole("button", { name: "输入路径…" }).click();
+    await browser.getByLabel("输入路径…").fill(volDir);
+    await browser.getByLabel("输入路径…").press("Enter");
+    await browser.getByRole("button", { name: "新建文件夹…" }).click();
+    await make.getByLabel("文件夹名").fill("vol-app");
+    await make.getByRole("button", { name: "新建" }).click();
+    await expect(browser).toContainText("这是一个 git 仓库");
+    await browser.getByRole("button", { name: "选择「vol-app」" }).click();
+    await expect(sheet.getByLabel("目录")).toHaveValue(path.join(volDir, "vol-app"));
     await page.keyboard.press("Escape");
   } finally {
     await app.close();

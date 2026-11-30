@@ -1,15 +1,18 @@
 import HermeshKit
 import HermeshProto
+import HermeshSessions
 import SwiftUI
 
 /// One of a machine's folders, for Add a Project: its folders, each opening
-/// a screen of its own, and Choose at the bottom. Hidden folders and a typed
-/// path are in the menu.
+/// a screen of its own, and Choose at the bottom. Breadcrumbs step up above
+/// the home folder to "/" (or the drive root) so other mounts can be browsed,
+/// and Type a Path… sits beside the trail as well as in the menu.
 struct FolderBrowser: View {
     @Environment(AppModel.self) private var model
     let machineID: String
     let path: String
     @Binding var browsing: [String]
+    @Binding var homeFullPath: String
     /// The folder chosen, with its listing; none from a machine from before
     /// ListFolders, where the person typed its path.
     let choose: (String, Hermesh_Machine_V1_ListFoldersResponse?) -> Void
@@ -27,7 +30,11 @@ struct FolderBrowser: View {
     @State private var newName = ""
 
     private var shown: String { listing?.path ?? path }
+    private var unchoosable: Bool { isUnchoosableFolderRoot(shown) }
+    private var crumbs: [FolderCrumb] { folderCrumbs(shown, fullPath: listing?.fullPath ?? "", homeFullPath: homeFullPath) }
     private var machine: String { model.machineName(machineID) }
+    private var onWindows: Bool { model.machines.first { $0.machineID == machineID }?.status.platform.hasPrefix("windows") ?? false }
+    private var pathPlaceholder: String { onWindows ? #"C:\code\my-app"# : "/path/to/my-app" }
 
     var body: some View {
         List {
@@ -74,10 +81,10 @@ struct FolderBrowser: View {
             Button {
                 if let listing { choose(listing.path, listing) }
             } label: {
-                Text(shown == "~" ? "Open a Folder to Choose It" : "Choose “\(folderName(shown))”").lineLimit(1).frame(maxWidth: .infinity)
+                Text(unchoosable ? "Open a Folder to Choose It" : "Choose “\(folderName(shown))”").lineLimit(1).frame(maxWidth: .infinity)
             }
             .buttonStyle(.glassProminent).controlSize(.large)
-            .disabled(listing == nil || shown == "~")
+            .disabled(listing == nil || unchoosable)
             .padding(.horizontal, 20).padding(.bottom, 8)
             .accessibilityIdentifier("choose-folder")
         }
@@ -85,7 +92,7 @@ struct FolderBrowser: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Toggle("Show Hidden Folders", isOn: hiddenSelection)
-                    Button("Type a Path…", systemImage: "character.cursor.ibeam") { typing = true }
+                    Button("Type a Path…", systemImage: "character.cursor.ibeam") { typed = ""; typing = true }
                     Button("New Folder…", systemImage: "folder.badge.plus") { newName = ""; making = true }
                         .disabled(listing == nil)
                         .accessibilityIdentifier("new-folder")
@@ -95,11 +102,12 @@ struct FolderBrowser: View {
                 .accessibilityIdentifier("folder-menu")
             }
         }
-        .task(id: hiddenSelection.wrappedValue) { await load() }
+        .task(id: "\(path)\0\(hiddenSelection.wrappedValue)") { listing = nil; await load() }
         .alert("Type a Path", isPresented: $typing) {
-            TextField("~/code/my-app", text: $typed).textInputAutocapitalization(.never).autocorrectionDisabled()
+            TextField(text: $typed, prompt: Text(verbatim: pathPlaceholder)) { EmptyView() }
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
             Button("Cancel", role: .cancel) {}
-            Button("Go") { go(typed.trimmingCharacters(in: .whitespaces)) }
+            Button("Go") { go(typed) }
         } message: {
             Text("A folder on \(machine).")
         }
@@ -120,29 +128,45 @@ struct FolderBrowser: View {
         }
     }
 
-    /// Where this folder is, each folder above it one tap away.
+    /// Where this folder is, each folder above it (including "/" above Home) one tap away, with Type a Path… beside it.
     private var trail: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 4) {
-                ForEach(Array(folderTrail(shown).enumerated()), id: \.offset) { i, p in
-                    if i > 0 { Image(systemName: "chevron.compact.right").foregroundStyle(.tertiary) }
-                    if p == shown {
-                        Text(folderName(p)).fontWeight(.semibold).foregroundStyle(.primary)
-                    } else {
-                        Button(folderName(p)) { jump(p) }.buttonStyle(.borderless)
+        HStack(spacing: 12) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 4) {
+                    ForEach(Array(crumbs.enumerated()), id: \.offset) { i, c in
+                        if i > 0 { Image(systemName: "chevron.compact.right").foregroundStyle(.tertiary) }
+                        if c.path == shown {
+                            if c.label == "~" {
+                                Text("Home").fontWeight(.semibold).foregroundStyle(.primary)
+                            } else {
+                                Text(verbatim: c.label).fontWeight(.semibold).foregroundStyle(.primary)
+                            }
+                        } else if c.label == "~" {
+                            Button("Home") { jump(c.path) }.buttonStyle(.borderless)
+                                .accessibilityIdentifier("crumb-home")
+                        } else {
+                            Button { jump(c.path) } label: { Text(verbatim: c.label) }.buttonStyle(.borderless)
+                                .accessibilityIdentifier("crumb-\(c.path)")
+                        }
                     }
                 }
+                .font(.subheadline)
             }
-            .font(.subheadline)
+            .defaultScrollAnchor(.trailing)
+            Button("Type a Path…") { typed = ""; typing = true }
+                .font(.subheadline)
+                .buttonStyle(.borderless)
+                .accessibilityIdentifier("type-path")
         }
-        .defaultScrollAnchor(.trailing)
         .textCase(nil)
     }
 
     private func load() async {
         failure = nil
         do {
-            listing = try await model.api?.folders(machine: machineID, path: path, hidden: hiddenSelection.wrappedValue)
+            let res = try await model.api?.folders(machine: machineID, path: path, hidden: hiddenSelection.wrappedValue)
+            listing = res
+            if let res, res.path == "~", !res.fullPath.isEmpty { homeFullPath = res.fullPath }
         } catch let e as APIError where e.code == "unimplemented" {
             tooOld = true
             failure = String(localized: "Hermesh on \(machine) is too old to browse its folders. Update it there, or type a path.")
@@ -161,7 +185,7 @@ struct FolderBrowser: View {
         Task {
             do {
                 try await model.createFolder(machine: machineID, parent: parent, name: name, gitInit: git)
-                browsing.append(parent == "~" ? "~/\(name)" : "\(parent)/\(name)")
+                browsing.append(joinFolderPath(parent, name))
             } catch {
                 model.report(error)
             }
@@ -178,8 +202,10 @@ struct FolderBrowser: View {
     }
 
     private func go(_ p: String) {
-        guard !p.isEmpty else { return }
-        if tooOld { choose(p, nil) } else { browsing.append(p) }
+        let trimmed = p.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let next = normalizeBrowserPath(trimmed)
+        if tooOld { choose(next, nil) } else { browsing.append(next) }
     }
 }
 
@@ -220,18 +246,4 @@ func folderName(_ path: String) -> String {
     if path == "~" { return String(localized: "Home") }
     // A machine's own separators: "/", or "\" on Windows.
     return path.split(whereSeparator: { $0 == "/" || $0 == "\\" }).last.map(String.init) ?? path
-}
-
-/// The folder a folder is in: "~" holds "~/code", "/" holds "/opt".
-func parentFolder(_ path: String) -> String {
-    guard let i = path.lastIndex(of: "/") else { return path }
-    let p = String(path[..<i])
-    return p.isEmpty ? "/" : p
-}
-
-/// A folder and those above it, outermost first.
-func folderTrail(_ path: String) -> [String] {
-    var out = [path]
-    while let last = out.last, parentFolder(last) != last { out.append(parentFolder(last)) }
-    return out.reversed()
 }

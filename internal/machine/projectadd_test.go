@@ -2,6 +2,9 @@ package machine
 
 import (
 	"context"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -50,6 +53,17 @@ func TestAddProjectKeepsItsFolder(t *testing.T) {
 	}
 	if ws, err := n.sessions.Store().Workspace("app"); err != nil || !samePath(ws.Path, a) {
 		t.Fatalf("the sessions' workspace moved: %+v %v", ws, err)
+	}
+
+	// Registering the same directory (or an alias to it) under a second project id is refused.
+	if err := addProject(n, &identityv1.AddProject{ProjectId: "app-2", Path: a}); connect.CodeOf(err) != connect.CodeAlreadyExists || !strings.Contains(err.Error(), `"app"`) {
+		t.Fatalf("second project for the same folder: %v", err)
+	}
+	alias := filepath.Join(t.TempDir(), "alias")
+	if err := os.Symlink(a, alias); err == nil {
+		if err := addProject(n, &identityv1.AddProject{ProjectId: "app-alias", Path: alias}); connect.CodeOf(err) != connect.CodeAlreadyExists {
+			t.Fatalf("second project through a link: %v", err)
+		}
 	}
 }
 

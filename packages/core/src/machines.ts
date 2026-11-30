@@ -24,6 +24,83 @@ export function folderName(path: string): string {
   return path.split(/[\\/]/).filter(Boolean).pop() ?? "";
 }
 
+export interface FolderCrumb {
+  /** What the breadcrumb shows ("~" is rendered as "Home" by the UI). */
+  label: string;
+  /** The path ListFolders opens when clicked. */
+  path: string;
+}
+
+/**
+ * Whether path is a root container that must be opened rather than chosen as a
+ * project itself ("~", "/", a Windows drive root "C:\", or a UNC share root).
+ */
+export function isUnchoosableFolderRoot(path: string): boolean {
+  return path === "~" || path === "/" || /^[A-Za-z]:[\\/]*$/.test(path) || /^\\\\[^\\]+\\[^\\]+\\?$/.test(path);
+}
+
+/**
+ * Cleans a path typed into the folder browser, keeping "/" and Windows drive
+ * roots ("D:\") intact instead of stripping their trailing separator.
+ */
+export function normalizeBrowserPath(raw: string): string {
+  const s = raw.trim();
+  if (!s) return "~";
+  if (s === "/") return "/";
+  const drive = /^([A-Za-z]:)[\\/]*$/.exec(s);
+  if (drive) return `${drive[1]}\\`;
+  return s.replace(/[\\/]+$/, "");
+}
+
+/** Joins a child folder name onto a browsed parent path ("~", "/", "C:\", "/vol3"). */
+export function joinFolderPath(parent: string, name: string): string {
+  if (parent === "~") return `~/${name}`;
+  if (parent.endsWith("/") || parent.endsWith("\\")) return `${parent}${name}`;
+  const sep = parent.includes("\\") && !parent.includes("/") ? "\\" : "/";
+  return `${parent}${sep}${name}`;
+}
+
+function absoluteCrumbs(abs: string): FolderCrumb[] {
+  const win = /^([A-Za-z]:)(?:[\\/](.*))?$/.exec(abs);
+  if (win) {
+    const root = `${win[1]}\\`;
+    const segs = (win[2] ?? "").split(/[\\/]+/).filter(Boolean);
+    return [{ label: root, path: root }, ...segs.map((seg, i) => ({ label: seg, path: `${root}${segs.slice(0, i + 1).join("\\")}` }))];
+  }
+  if (abs.startsWith("/")) {
+    const segs = abs.split("/").filter(Boolean);
+    return [{ label: "/", path: "/" }, ...segs.map((seg, i) => ({ label: seg, path: `/${segs.slice(0, i + 1).join("/")}` }))];
+  }
+  return abs ? [{ label: abs, path: abs }] : [];
+}
+
+/**
+ * Breadcrumb trail for a browsed folder. Under "~", ancestors above the home
+ * folder ("/", "/home" or "C:\", "C:\Users") are prepended from homeFullPath
+ * (or fullPath when non-symlinked) so the person can step up out of "~" to
+ * reach other mounts such as "/vol3".
+ */
+export function folderCrumbs(shown: string, fullPath = "", homeFullPath = ""): FolderCrumb[] {
+  if (shown === "~" || /^~[\\/]/.test(shown)) {
+    const rel = shown === "~" ? [] : shown.slice(2).split(/[\\/]+/).filter(Boolean);
+    const tail: FolderCrumb[] = [{ label: "~", path: "~" }, ...rel.map((seg, i) => ({ label: seg, path: `~/${rel.slice(0, i + 1).join("/")}` }))];
+    if (homeFullPath) {
+      const homeAbs = absoluteCrumbs(homeFullPath);
+      if (homeAbs.length > 1) return [...homeAbs.slice(0, -1), ...tail];
+      return tail;
+    }
+    if (fullPath) {
+      const abs = absoluteCrumbs(fullPath);
+      const matchesRel =
+        abs.length > 1 + rel.length &&
+        rel.every((seg, k) => abs[abs.length - rel.length + k]?.label.toLowerCase() === seg.toLowerCase());
+      if (matchesRel) return [...abs.slice(0, abs.length - 1 - rel.length), ...tail];
+    }
+    return tail;
+  }
+  return absoluteCrumbs(shown);
+}
+
 /** The coding agents Hermesh helps install: shown even when missing. */
 const suggestedAgents = ["claude", "codex"];
 

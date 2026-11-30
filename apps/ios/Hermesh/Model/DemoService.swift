@@ -1127,12 +1127,14 @@ final class DemoService {
         case "ListMachineFolders":
             let path = string("path").isEmpty ? "~" : string("path")
             let folders: [[String: Any]]
-            if path == "~" {
+            if path == "/" {
+                folders = [["name": "Demo", "path": "~"]]
+            } else if path == "~" {
                 folders = [["name": "Projects", "path": "~/Projects"]]
             } else if path == "~/Projects" {
                 folders = ["hello-world", "playground"].map { ["name": $0, "path": "~/Projects/\($0)", "repo": true, "branch": "main"] }
             } else { folders = [] }
-            let repo = path != "~" && path != "~/Projects"
+            let repo = path != "/" && path != "~" && path != "~/Projects"
             return try object(["path": path, "fullPath": path.replacingOccurrences(of: "~", with: "/Demo"), "repo": repo, "branch": repo ? "main" : "", "branches": repo ? ["main"] : [], "folders": folders])
         case "TestMachineAgent": return try object(["ok": true, "reply": String(localized: "Hello from the demo agent! This response is simulated."), "millis": 120])
         case "QueryWork":

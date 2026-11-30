@@ -28,7 +28,8 @@ export function useAction() {
       setBusy(false);
     }
   };
-  return { busy, error, go };
+  const clear = () => setError("");
+  return { busy, error, go, clear };
 }
 
 /** While an RPC waits for the signer: the owner checks and touches Touch ID in its window. */

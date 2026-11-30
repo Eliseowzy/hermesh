@@ -178,7 +178,7 @@
 "In: %@" = "位置：%@";
 "A git repository with one empty commit" = "一个 git 仓库，带一个空提交";
 "Create folder “%@” on %@" = "在%2$@上新建文件夹「%1$@」";
-"Once approved, the machine makes the empty folder under its home folder, for a project." = "批准后，环境在主目录下新建这个空文件夹，用作项目。";
+"Once approved, the machine makes the empty folder, for a project." = "批准后，环境新建这个空文件夹，用作项目。";
 "Lift the permission limit of %@" = "取消%@的权限上限";
 "Once approved, its threads run as their grants and you allow." = "批准后，它的会话按授权和你的设置运行。";
 "Limit what threads may do on %@" = "限制%@上会话的权限";

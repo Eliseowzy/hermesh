@@ -155,9 +155,14 @@ func projectWorkspace(ctx context.Context, mode identityv1.Workspace, path strin
 	return identityv1.Workspace_WORKSPACE_IN_PLACE, p, err
 }
 
-// samePath: two project folders are the same folder (links resolved where
-// they still exist).
+// samePath: two project folders are the same folder (mount aliases and links
+// resolved where they still exist).
 func samePath(a, b string) bool {
+	if fiA, err := os.Stat(a); err == nil {
+		if fiB, err := os.Stat(b); err == nil && os.SameFile(fiA, fiB) {
+			return true
+		}
+	}
 	if ra, err := filepath.EvalSymlinks(a); err == nil {
 		a = ra
 	}
@@ -206,7 +211,7 @@ func (s *adminService) ListRepos(ctx context.Context, _ *machinev1.ListReposRequ
 	if principalFrom(ctx).Kind != PrincipalOwner {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("owner only"))
 	}
-	return &machinev1.ListReposResponse{Repos: FindRepos(ctx)}, nil
+	return &machinev1.ListReposResponse{Repos: s.n.FindRepos(ctx)}, nil
 }
 
 func (s *adminService) ListFolders(ctx context.Context, req *machinev1.ListFoldersRequest) (*machinev1.ListFoldersResponse, error) {
@@ -317,11 +322,24 @@ func (n *Machine) execAdmin(ctx context.Context, cmd *identityv1.AdminCommand) (
 		}
 		// Adding a project again with its own folder changes its settings (the
 		// apps do this); pointing an existing name at another folder would move
-		// every grant that names it there, so that takes a remove first.
+		// every grant that names it there, so that takes a remove first. Adding a
+		// second name for the same underlying folder (e.g. through a bind mount)
+		// is also refused so one directory never becomes two projects.
 		if old, err := n.st.Project(p.ProjectId); err != nil {
 			return "", err
-		} else if old != nil && !samePath(old.Path, path) {
-			return "", connect.NewError(connect.CodeAlreadyExists, fmt.Errorf("project %q is already the folder %s; remove it first to use another folder", p.ProjectId, old.Path))
+		} else if old != nil {
+			if !samePath(old.Path, path) {
+				return "", connect.NewError(connect.CodeAlreadyExists, fmt.Errorf("project %q is already the folder %s; remove it first to use another folder", p.ProjectId, old.Path))
+			}
+			path = old.Path
+		} else if all, err := n.st.Projects(); err != nil {
+			return "", err
+		} else {
+			for _, ex := range all {
+				if samePath(ex.Path, path) {
+					return "", connect.NewError(connect.CodeAlreadyExists, fmt.Errorf("folder %s is already the project %q", path, ex.ID))
+				}
+			}
 		}
 		defer n.changes().project(p.ProjectId)
 		if err := n.st.PutProject(Project{ID: p.ProjectId, Path: path, DefaultBaseRef: base, Workspace: mode, Description: strings.TrimSpace(p.Description)}); err != nil {

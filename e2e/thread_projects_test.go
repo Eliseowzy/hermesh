@@ -2,7 +2,10 @@ package e2e
 
 import (
 	"context"
+	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -34,7 +37,7 @@ func TestThreadProjectsAndGrants(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	work, _ := w.otherMac("work-mac", fakes)
+	work, _ := w.otherMac("work-mac", append(fakes, "HOME="+t.TempDir()))
 	workID := w.joinTyped(work, home, "work-mac").LocalMachineId
 	eventually(t, 30*time.Second, "work-mac online", func() bool {
 		ms, err := w.app.client.ListMachines(ctx, &localv1.ListMachinesRequest{})
@@ -123,5 +126,49 @@ func TestThreadProjectsAndGrants(t *testing.T) {
 	}
 	if r := launch(relayEnv, "scratch", "claude"); r.code != 0 {
 		t.Fatalf("relay-bot in the temporary workspace: %+v", r)
+	}
+
+	// Projects on another mount outside work-mac's home folder (issue #61):
+	// ListMachineFolders reaches "/" and the mount, CreateMachineFolder makes new
+	// repositories there, AddProject refuses duplicate project ids for the same
+	// folder, and ListMachineRepos discovers sibling repositories on that mount.
+	if runtime.GOOS != "windows" {
+		if root, err := w.app.client.ListMachineFolders(ctx, &localv1.ListMachineFoldersRequest{MachineId: workID, Path: "/"}); err != nil || root.Path != "/" {
+			t.Fatalf("browse / on work-mac: %+v %v", root, err)
+		}
+	}
+	vol := filepath.Join(t.TempDir(), "vol3", "Projects")
+	if err := os.MkdirAll(vol, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"strm-a", "strm-b"} {
+		if _, err := w.app.client.CreateMachineFolder(ctx, &localv1.CreateMachineFolderRequest{
+			MachineId: workID, Parent: vol, Name: name, GitInit: true,
+		}); err != nil {
+			t.Fatalf("CreateMachineFolder %s on volume: %v", name, err)
+		}
+	}
+	strmA := filepath.Join(vol, "strm-a")
+	if _, err := w.app.client.AddProject(ctx, &localv1.AddProjectRequest{MachineId: workID, ProjectId: "strm-a", Path: strmA}); err != nil {
+		t.Fatalf("add strm-a from volume: %v", err)
+	}
+	// Adding the same underlying folder under a second project id (e.g. via bind/link alias) is refused.
+	alias := filepath.Join(t.TempDir(), "strm-a-alias")
+	if err := os.Symlink(strmA, alias); err == nil {
+		if _, err := w.app.client.AddProject(ctx, &localv1.AddProjectRequest{MachineId: workID, ProjectId: "strm-a-2", Path: alias}); connect.CodeOf(err) != connect.CodeAlreadyExists {
+			t.Fatalf("duplicate project for same folder: %v", err)
+		}
+	}
+	repos, err := w.app.client.ListMachineRepos(ctx, &localv1.ListMachineReposRequest{MachineId: workID})
+	if err != nil {
+		t.Fatalf("ListMachineRepos: %v", err)
+	}
+	var foundPaths []string
+	for _, r := range repos.Repos {
+		foundPaths = append(foundPaths, r.Path)
+	}
+	realStrmB, _ := filepath.EvalSymlinks(filepath.Join(vol, "strm-b"))
+	if !slices.Contains(foundPaths, filepath.Join(vol, "strm-b")) && !slices.Contains(foundPaths, realStrmB) {
+		t.Fatalf("sibling repo on volume not discovered by ListMachineRepos: %v", foundPaths)
 	}
 }

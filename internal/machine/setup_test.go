@@ -1,6 +1,7 @@
 package machine
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -8,6 +9,8 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
+
+	identityv1 "github.com/hermeshai/hermesh/gen/go/hermesh/identity/v1"
 )
 
 func TestListFolders(t *testing.T) {
@@ -103,5 +106,61 @@ func TestListFolders(t *testing.T) {
 	}
 	if _, err := ListFolders("code", false); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("relative path: %v", err)
+	}
+	if root, err := ListFolders("/", false); runtime.GOOS != "windows" && (err != nil || root.Path != "/") {
+		t.Fatalf("root folder: %+v %v", root, err)
+	}
+}
+
+func TestFindReposIncludesProjectVolumes(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	vol := filepath.Join(t.TempDir(), "vol3", "Projects")
+	os.MkdirAll(vol, 0o755)
+	ctx := context.Background()
+
+	homeRepo, err := CreateFolder(ctx, &identityv1.CreateFolder{Parent: "~", Name: "home-repo", GitInit: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstVolRepo, err := CreateFolder(ctx, &identityv1.CreateFolder{Parent: vol, Name: "strm-a", GitInit: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	siblingVolRepo, err := CreateFolder(ctx, &identityv1.CreateFolder{Parent: vol, Name: "strm-b", GitInit: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Link inside home to strm-b so FindRepos sees it from both roots and deduplicates by inode.
+	_ = os.Symlink(siblingVolRepo, filepath.Join(home, "strm-b-link"))
+
+	n, err := Open(Config{DataDir: t.TempDir(), Discoverers: map[string]AgentDiscoverer{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer n.Close()
+	if err := addProject(n, &identityv1.AddProject{ProjectId: "strm-a", Path: firstVolRepo}); err != nil {
+		t.Fatal(err)
+	}
+
+	var paths []string
+	for _, r := range n.FindRepos(ctx) {
+		paths = append(paths, r.Path)
+	}
+	if !slices.Contains(paths, homeRepo) || !slices.Contains(paths, firstVolRepo) {
+		t.Fatalf("repos found: %v (want %q and %q)", paths, homeRepo, firstVolRepo)
+	}
+	if !slices.Contains(paths, siblingVolRepo) && !slices.Contains(paths, "~/strm-b-link") {
+		t.Fatalf("sibling repo on volume missing: %v", paths)
+	}
+	countB := 0
+	for _, p := range paths {
+		if p == siblingVolRepo || p == "~/strm-b-link" {
+			countB++
+		}
+	}
+	if countB != 1 {
+		t.Fatalf("duplicate entries for linked volume repo: %v", paths)
 	}
 }

@@ -13,8 +13,9 @@ import (
 	"github.com/hermeshai/hermesh/internal/kernel"
 )
 
-// A folder made for a project: under the home folder only, one plain name,
-// never over what is there; with git, one a session can take a worktree of.
+// A folder made for a project: under the home folder or on another writable
+// volume, one plain name, never over what is there; with git, one a session
+// can take a worktree of.
 func TestCreateFolder(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -35,6 +36,24 @@ func TestCreateFolder(t *testing.T) {
 	if path, err := CreateFolder(ctx, &identityv1.CreateFolder{Name: "notes"}); err != nil || path != "~/notes" || isRepoTop(filepath.Join(home, "notes")) {
 		t.Fatalf("a plain folder in the home folder: %q %v", path, err)
 	}
+
+	// Another volume outside the home folder (NAS / data mount), and a link to it.
+	outside := t.TempDir()
+	realOutside, _ := filepath.EvalSymlinks(outside)
+	volRepo, err := CreateFolder(ctx, &identityv1.CreateFolder{Parent: outside, Name: "vol-app", GitInit: true})
+	if err != nil || volRepo != filepath.Join(realOutside, "vol-app") {
+		t.Fatalf("on another volume: %q %v", volRepo, err)
+	}
+	if _, err := ValidateRepo(ctx, volRepo); err != nil {
+		t.Fatalf("not a repository on another volume: %v", err)
+	}
+	os.Symlink(outside, filepath.Join(home, "out"))
+	if linked, err := CreateFolder(ctx, &identityv1.CreateFolder{Parent: "~/out", Name: "linked-app"}); err != nil || linked != filepath.Join(realOutside, "linked-app") {
+		t.Fatalf("through a link to another volume: %q %v", linked, err)
+	}
+
+	plainFile := filepath.Join(home, "file.txt")
+	os.WriteFile(plainFile, []byte("x"), 0o644)
 	for _, c := range []struct {
 		f    *identityv1.CreateFolder
 		code connect.Code
@@ -45,17 +64,19 @@ func TestCreateFolder(t *testing.T) {
 		{&identityv1.CreateFolder{Parent: "~/code", Name: ".."}, connect.CodeInvalidArgument},
 		{&identityv1.CreateFolder{Parent: "~/missing", Name: "x"}, connect.CodeNotFound},
 		{&identityv1.CreateFolder{Parent: "code", Name: "x"}, connect.CodeInvalidArgument},
-		{&identityv1.CreateFolder{Parent: t.TempDir(), Name: "x"}, connect.CodePermissionDenied},
+		{&identityv1.CreateFolder{Parent: plainFile, Name: "x"}, connect.CodeInvalidArgument},
 	} {
 		if _, err := CreateFolder(ctx, c.f); connect.CodeOf(err) != c.code {
 			t.Errorf("%v: %v, want %v", c.f, err, c.code)
 		}
 	}
-	// A link under the home folder to elsewhere doesn't take a folder out of it.
-	outside := t.TempDir()
-	os.Symlink(outside, filepath.Join(home, "out"))
-	if _, err := CreateFolder(ctx, &identityv1.CreateFolder{Parent: "~/out", Name: "x"}); connect.CodeOf(err) != connect.CodePermissionDenied {
-		t.Errorf("through a link out of the home folder: %v", err)
+	if os.Geteuid() > 0 {
+		ro := filepath.Join(outside, "readonly")
+		os.Mkdir(ro, 0o555)
+		t.Cleanup(func() { _ = os.Chmod(ro, 0o755) })
+		if _, err := CreateFolder(ctx, &identityv1.CreateFolder{Parent: ro, Name: "x"}); connect.CodeOf(err) != connect.CodePermissionDenied {
+			t.Errorf("in a read-only folder: %v", err)
+		}
 	}
 }
 

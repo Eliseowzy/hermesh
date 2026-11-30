@@ -523,7 +523,7 @@ extension AppAPI {
         return try await call("ListMachineFolders", r, timeout: 60)
     }
 
-    /// A new empty folder on a machine, under its home folder (CreateFolder); a git repository with one empty commit when gitInit.
+    /// A new empty folder on a machine (CreateFolder); a git repository with one empty commit when gitInit.
     func createFolder(machine: String, parent: String, name: String, gitInit: Bool) async throws {
         var r = Hermesh_Local_V1_CreateMachineFolderRequest()
         r.machineID = machine

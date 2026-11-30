@@ -60,6 +60,11 @@ func (l *Local) TestAgent(ctx context.Context, agent string) (*machinev1.TestAge
 	return l.n.TestAgent(ctx, agent)
 }
 
+// FindRepos lists this machine's git repositories for Add a Project.
+func (l *Local) FindRepos(ctx context.Context) []*machinev1.Repo {
+	return l.n.FindRepos(ctx)
+}
+
 // PushRevocations applies the owner's revocations (and a longer root chain),
 // as the owner's devices push them.
 func (l *Local) PushRevocations(r *identityv1.RevocationList, chain *identityv1.RootChain) {

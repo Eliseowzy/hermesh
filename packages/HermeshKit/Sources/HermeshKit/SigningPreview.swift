@@ -560,7 +560,7 @@ public enum SigningPreview {
             var lines = [String(localized: "In: \(f.parent.isEmpty ? "~" : f.parent)", bundle: .hermeshKit)]
             if f.gitInit { lines.append(String(localized: "A git repository with one empty commit", bundle: .hermeshKit)) }
             return Card(type: type, title: String(localized: "Create folder “\(f.name)” on \(target)", bundle: .hermeshKit), who: who, lines: lines,
-                        why: String(localized: "Once approved, the machine makes the empty folder under its home folder, for a project.", bundle: .hermeshKit))
+                        why: String(localized: "Once approved, the machine makes the empty folder, for a project.", bundle: .hermeshKit))
         case .setMaxRuntimeMode(let m):
             let mode: String
             switch m.mode {

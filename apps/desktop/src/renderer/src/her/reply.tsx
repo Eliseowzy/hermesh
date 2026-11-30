@@ -55,6 +55,7 @@ export function QuoteCard({ reply }: { reply: ReplyQuote }) {
       <span className="rq-t">
         <b>{who}</b>
         <span>{quoteText(reply.text)}</span>
+        {reply.note && <span className="rq-n">{reply.note}</span>}
       </span>
     </button>
   );

@@ -13,13 +13,22 @@ struct MarkdownText: View {
     var basePath = ""
     /// Its blocks laid out as they scroll into view (a file's page), not all at once (a reply).
     var lazy = false
+    /// Its words being selected in, where they are (docs/message-select-reply.md §3): its text drawn by the system's
+    /// text view for as long as that lasts, the rest as ever.
+    var selecting: MessageSelecting?
 
     @Environment(\.sessionFiles) private var files
     @Environment(\.filesRun) private var run
 
     var body: some View {
         let entry = parsedReply(text, basePath: basePath)
-        MarkdownBlocks(blocks: entry.blocks, style: style, lazy: lazy)
+        Group {
+            if let selecting {
+                SelectableMarkdown(blocks: entry.blocks, style: style, selecting: selecting)
+            } else {
+                MarkdownBlocks(blocks: entry.blocks, style: style, lazy: lazy)
+            }
+        }
             .environment(\.replyImages, entry.images)
             // In a session's reply, which of the paths it writes are files is asked of its machine once.
             .task(id: files == nil ? "" : "\(run)\u{0}\(basePath)\u{0}\(text)") {
@@ -64,6 +73,8 @@ private final class StreamingLatestBox {
 struct StreamingMarkdownText: View {
     private let text: String
     let streaming: Bool
+    /// Its words being selected in (a finished reply only).
+    var selecting: MessageSelecting?
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var shownCount: Int = 0
     @State private var animating = false
@@ -71,15 +82,16 @@ struct StreamingMarkdownText: View {
     @State private var initialized = false
     @State private var latestBox = StreamingLatestBox()
 
-    init(text: String, streaming: Bool) {
+    init(text: String, streaming: Bool, selecting: MessageSelecting? = nil) {
         self.text = unwrapCarousels(text)
         self.streaming = streaming
+        self.selecting = selecting
     }
 
     var body: some View {
         let _ = { latestBox.text = text }()
         if !streaming && !animating {
-            MarkdownText(text: text)
+            MarkdownText(text: text, selecting: selecting)
                 .onChange(of: streaming) { _, now in
                     if now && !still {
                         shownCount = firstRowCount(of: text)
@@ -700,6 +712,10 @@ private struct BlockView: View {
     var draft = false
     /// Math is drawn at the text's size, so it is drawn again when that changes.
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// Words of this message the owner marked, waiting to be sent (docs/message-select-reply.md §4.1).
+    @Environment(\.messageMarks) private var marks
+    /// A quote's words, brought here from it a moment.
+    @Environment(\.messageFlash) private var flash
     @Environment(\.sessionFiles) private var files
     @Environment(\.filesRun) private var run
 
@@ -853,13 +869,28 @@ private struct BlockView: View {
         return width
     }
 
-    /// Inline code in the code face, on a grey ground.
+    /// Inline code in the code face, on a grey ground; words the owner marked, or a quote's words brought here, marked.
     private func styled(_ s: AttributedString) -> AttributedString {
-        guard s.runs.contains(where: { $0.inlinePresentationIntent?.contains(.code) == true }) else { return s }
         var out = s
         for run in s.runs where run.inlinePresentationIntent?.contains(.code) == true {
             out[run.range].font = style.code
             out[run.range].backgroundColor = Palette.fill2
+        }
+        guard !marks.isEmpty || flash != nil else { return out }
+        let plain = String(s.characters)
+        for (words, flashing) in marks.map({ ($0, false) }) + (flash.map { [($0, true)] } ?? []) {
+            for line in words.split(separator: "\n") {
+                let line = line.trimmingCharacters(in: .whitespaces)
+                guard !line.isEmpty, let found = plain.range(of: line) else { continue }
+                let from = plain.distance(from: plain.startIndex, to: found.lowerBound), count = line.count
+                let lo = out.characters.index(out.startIndex, offsetBy: from), hi = out.characters.index(lo, offsetBy: count)
+                if flashing {
+                    out[lo ..< hi].backgroundColor = Color.yellow.opacity(0.35)
+                } else {
+                    out[lo ..< hi].backgroundColor = Palette.mark
+                    out[lo ..< hi].underlineStyle = Text.LineStyle(pattern: .solid, color: Palette.markLine)
+                }
+            }
         }
         return out
     }
@@ -1141,4 +1172,205 @@ struct FencedCode: View {
         confirming = false
         CodeBlockRunStore.shared.start(actions: actions, blockText: text, command: plan.command)
     }
+}
+
+
+// MARK: Selecting in place (docs/message-select-reply.md §3)
+
+extension EnvironmentValues {
+    /// Words of the message the owner marked, waiting to be sent: an amber underline.
+    @Entry var messageMarks: [String] = []
+    /// A quote's words, brought into view from the quote: yellow a moment.
+    @Entry var messageFlash: String?
+}
+
+/// A message's blocks while the owner selects in them: its runs of words (paragraphs, headings, lists) each in one
+/// text view of the system's, so the handles, the loupe and the edit menu are the iPhone's and a selection runs over
+/// paragraphs; code, tables, math and pictures between them as ever. The run the press was in starts with what was
+/// pressed selected.
+private struct SelectableMarkdown: View {
+    let blocks: [MarkdownBlock]
+    let style: MarkdownStyle
+    let selecting: MessageSelecting
+    @State private var frames: [Int: CGRect] = [:]
+
+    var body: some View {
+        let parts = selectableParts(blocks)
+        let texts = parts.indices.filter { if case .text = parts[$0] { true } else { false } }
+        // The run the press was in, else the nearest below it, else the last.
+        let owner: Int? = {
+            guard frames.count == parts.count else { return nil }
+            guard let press = selecting.press else { return texts.first }
+            return texts.first { frames[$0]!.minY - 6 <= press.y && press.y <= frames[$0]!.maxY + 6 }
+                ?? texts.first { frames[$0]!.minY > press.y } ?? texts.last
+        }()
+        let whole = parts.count == 1
+        VStack(alignment: .leading, spacing: style.gap) {
+            ForEach(Array(parts.enumerated()), id: \.offset) { i, part in
+                Group {
+                    switch part {
+                    case .text(let run):
+                        SelectableRun(document: selectableDocument(run, style: style, color: selecting.color), whole: whole,
+                                      press: i == owner ? (selecting.press.map { CGPoint(x: $0.x - frames[i]!.minX, y: $0.y - frames[i]!.minY) } ?? .zero) : nil,
+                                      selecting: selecting)
+                    case .block(let b):
+                        BlockView(block: b, style: style)
+                    }
+                }
+                .padding(.top, i > 0 && part.isHeading ? 8 : 0)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frames[i] = $0 }
+            }
+        }
+    }
+}
+
+private enum SelectablePart {
+    case text([MarkdownBlock])
+    case block(MarkdownBlock)
+
+    var isHeading: Bool { if case .text(let bs) = self, case .heading = bs.first { true } else { false } }
+}
+
+/// A message's blocks as runs of words and the blocks between them.
+private func selectableParts(_ blocks: [MarkdownBlock]) -> [SelectablePart] {
+    var out: [SelectablePart] = []
+    for b in blocks {
+        if b.isWords {
+            // A heading starts a run of its own, as it starts a part with more room above it.
+            if case .text(var run) = out.last, !b.isHeading {
+                run.append(b)
+                out[out.count - 1] = .text(run)
+            } else {
+                out.append(.text([b]))
+            }
+        } else {
+            out.append(.block(b))
+        }
+    }
+    return out
+}
+
+private extension MarkdownBlock {
+    /// Words only, drawn the same by a text view: no math, no code, no table, no picture in it.
+    var isWords: Bool {
+        switch self {
+        case .paragraph(let s), .heading(_, let s):
+            return !s.runs.contains { $0[MathAttribute.self] != nil }
+        case .list(_, _, let items):
+            return items.allSatisfy { $0.blocks.allSatisfy(\.isWords) }
+        default:
+            return false
+        }
+    }
+}
+
+/// A run of words as the text view takes it: the blocks as one attributed string, each block's range (what a press
+/// selects), and the ranges that are no words of the message (a list's markers).
+struct SelectableDocument {
+    let text: NSAttributedString
+    let blocks: [NSRange]
+}
+
+/// Not the message's words: left out of what is selected.
+extension NSAttributedString.Key {
+    static let notWords = NSAttributedString.Key("io.hermesh.notWords")
+}
+
+@MainActor private func selectableDocument(_ blocks: [MarkdownBlock], style: MarkdownStyle, color: UIColor) -> SelectableDocument {
+    let out = NSMutableAttributedString()
+    var ranges: [NSRange] = []
+    let body = UIFont.preferredFont(forTextStyle: style.size)
+    let codeSize = UIFont.preferredFont(forTextStyle: style.size == .body ? .subheadline : .footnote).pointSize
+    let code = UIFont.monospacedSystemFont(ofSize: codeSize, weight: .regular)
+    func add(_ b: MarkdownBlock, last: Bool, indent: CGFloat) {
+        switch b {
+        case .paragraph(let s):
+            let start = out.length
+            out.append(inline(s, font: body, code: code, color: color))
+            paragraph(from: start, spacing: last ? 0 : style.gap, line: 3, before: 0, indent: indent, head: indent)
+            ranges.append(NSRange(location: start, length: out.length - start))
+        case .heading(let level, let s):
+            let (size, weight): (UIFont.TextStyle, UIFont.Weight) = switch level {
+            case 1: (.title2, .semibold)
+            case 2: (.title3, .semibold)
+            case 3: (.headline, .semibold)
+            default: (.subheadline, .semibold)
+            }
+            let base = UIFont.preferredFont(forTextStyle: size)
+            let start = out.length
+            out.append(inline(s, font: UIFont.systemFont(ofSize: base.pointSize, weight: weight), code: code, color: color))
+            paragraph(from: start, spacing: last ? 0 : style.gap, line: 0, before: 0, indent: indent, head: indent)
+            ranges.append(NSRange(location: start, length: out.length - start))
+        case .list(let ordered, let start, let items):
+            for (i, it) in items.enumerated() {
+                let marker = it.checked.map { $0 ? "☑" : "☐" } ?? (ordered ? "\(start + i)." : "•")
+                let markerFont = UIFont.monospacedDigitSystemFont(ofSize: body.pointSize, weight: .regular)
+                let width = max(14, ceil((marker as NSString).size(withAttributes: [.font: markerFont]).width))
+                let head = indent + 4 + width + 6
+                let lastItem = i == items.count - 1
+                for (j, inner) in it.blocks.enumerated() {
+                    let from = out.length
+                    if j == 0 {
+                        out.append(NSAttributedString(string: marker + "\t", attributes: [.font: markerFont, .foregroundColor: color.withAlphaComponent(0.3), .notWords: true]))
+                    }
+                    if case .list = inner {
+                        add(inner, last: last && lastItem && j == it.blocks.count - 1, indent: head)
+                        continue
+                    }
+                    add(inner, last: last && lastItem && j == it.blocks.count - 1, indent: head)
+                    // Items closer than blocks: the item's last paragraph has the list's own spacing.
+                    let spacing: CGFloat = last && lastItem && j == it.blocks.count - 1 ? 0 : (j == it.blocks.count - 1 ? (lastItem ? style.gap : 4) : 6)
+                    paragraph(from: from, spacing: spacing, line: 3, before: 0, indent: j == 0 ? indent + 4 : head, head: head)
+                    if j == 0 { ranges[ranges.count - 1] = NSRange(location: from, length: out.length - from) }
+                }
+            }
+        default:
+            break
+        }
+    }
+    func paragraph(from: Int, spacing: CGFloat, line: CGFloat, before: CGFloat, indent: CGFloat, head: CGFloat) {
+        if out.length > from, !out.string.hasSuffix("\n") { out.append(NSAttributedString(string: "\n", attributes: [.font: body])) }
+        let p = NSMutableParagraphStyle()
+        // Lines break where SwiftUI's Text breaks them (no closing punctuation starting a line), so entering the
+        // selecting moves no word.
+        p.lineBreakStrategy = .standard
+        p.lineSpacing = line
+        p.paragraphSpacing = spacing
+        p.paragraphSpacingBefore = before
+        p.firstLineHeadIndent = indent
+        p.headIndent = head
+        p.tabStops = [NSTextTab(textAlignment: .left, location: head)]
+        p.defaultTabInterval = head > 0 ? head : 28
+        out.addAttribute(.paragraphStyle, value: p, range: NSRange(location: from, length: out.length - from))
+    }
+    for (i, b) in blocks.enumerated() { add(b, last: i == blocks.count - 1, indent: 0) }
+    // No line break after the last block.
+    if out.string.hasSuffix("\n") { out.deleteCharacters(in: NSRange(location: out.length - 1, length: 1)) }
+    return SelectableDocument(text: out, blocks: ranges.map { NSIntersectionRange($0, NSRange(location: 0, length: out.length)) })
+}
+
+/// A block's words with their emphasis, code and links, as the text view draws them. A line break in a paragraph
+/// is a line separator: the paragraph's spacing comes only after its end.
+@MainActor private func inline(_ s: AttributedString, font: UIFont, code: UIFont, color: UIColor) -> NSAttributedString {
+    let out = NSMutableAttributedString()
+    for run in s.runs {
+        let words = String(s[run.range].characters).replacingOccurrences(of: "\n", with: "\u{2028}")
+        let intent = run.inlinePresentationIntent ?? []
+        var f = font
+        var attrs: [NSAttributedString.Key: Any] = [.foregroundColor: color]
+        if intent.contains(.code) || run[FileRefAttribute.self] != nil {
+            f = code
+            attrs[.backgroundColor] = UIColor(Palette.fill2)
+        } else {
+            var traits = f.fontDescriptor.symbolicTraits
+            if intent.contains(.stronglyEmphasized) { traits.insert(.traitBold) }
+            if intent.contains(.emphasized) { traits.insert(.traitItalic) }
+            if let d = f.fontDescriptor.withSymbolicTraits(traits) { f = UIFont(descriptor: d, size: 0) }
+        }
+        if intent.contains(.strikethrough) { attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
+        if run.link != nil, intent.contains(.code) == false { attrs[.foregroundColor] = UIColor.tintColor }
+        attrs[.font] = f
+        out.append(NSAttributedString(string: words, attributes: attrs))
+    }
+    return out
 }

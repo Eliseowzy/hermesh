@@ -22,6 +22,8 @@
     "interruptedByYou": "你打断了这一轮",
     "interrupted": "这一轮被打断了",
     "interruptedBy": "{{name}} 打断了这一轮",
+    "quoteOwn": "你的一段",
+    "quoteAgent": "回复中的一段",
     "sentBy": "{{name}} 派的活",
     "sentByAt": "{{name}} 派的活 ·",
     "turnFailed": "第 {{turn}} 轮出错：{{title}}",

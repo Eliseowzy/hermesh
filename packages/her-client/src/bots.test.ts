@@ -34,6 +34,9 @@ test("a row's second line: an approval, then sub-agents, then answering, then th
   const replying = '<resource uri="her-reply:c1">\nReplying to this earlier message of yours, quoted in part:\n> 西湖边的\n</resource>';
   assert.deepEqual(lastText({ from: "user", text: `这家远吗？\n${replying}`, ts: at(2) }), { text: "这家远吗？", files: [] });
   assert.deepEqual(lastText({ from: "user", text: `${replying}\nAttached files:\n/b/uploads/a.pdf`, ts: at(2) }), { text: "", files: ["a.pdf"] });
+  // Nor are the words it marks, with what the owner wrote about them, however many.
+  const marking = '<resource uri="her-reply:c2">\nA note on this earlier message of yours, quoted in part:\n> 打车 25 分钟\nMy note: 晚上回来方便吗？\n</resource>';
+  assert.deepEqual(lastText({ from: "user", text: `${marking}\n${replying}`, ts: at(2) }), { text: "", files: [] });
   assert.equal(plain("[文档](https://x.y) 和 `code` ~~旧~~"), "文档 和 code 旧");
   assert.equal(initialOf("  研究员"), "研");
   assert.equal(initialOf("👩‍🔬 Lab"), "👩‍🔬".slice(0, 2));
@@ -392,7 +395,7 @@ test("a message that replies names what it replies to by that message's key, sen
   assert.equal(hers?.key, "c1");
   assert.ok(second.kind === "user" && third.kind === "user");
   assert.equal(second.text, "这家远吗？");
-  assert.deepEqual(second.reply, { ref: "c1", own: false, text: "西湖边的", partial: true });
+  assert.deepEqual(second.replies, [{ ref: "c1", own: false, text: "西湖边的", partial: true }]);
   assert.equal(third.queued, true);
-  assert.deepEqual(third.reply, { ref: "u2", own: true, text: "这家远吗？", partial: true });
+  assert.deepEqual(third.replies, [{ ref: "u2", own: true, text: "这家远吗？", partial: true }]);
 });

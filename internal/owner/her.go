@@ -715,7 +715,9 @@ func (o *Owner) HerSend(ctx context.Context, req *localv1.HerSendRequest) (*loca
 	switch {
 	case req.MachineId == "" || req.BotId == "":
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("a message goes to a machine's assistant"))
-	case req.Text == "" && len(req.LocalPaths) == 0 && len(req.Pictures) == 0:
+	case len(req.Quotes) > herQuotesMax:
+		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("a message quotes at most %d places", herQuotesMax))
+	case req.Text == "" && len(req.LocalPaths) == 0 && len(req.Pictures) == 0 && !herHasMark(herQuotes(req.Quotes, req.Reply)):
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("an empty message"))
 	case req.Id != "" && !herInputID(req.Id):
 		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("%q can't be a message's id: 1 to 64 of A-Z a-z 0-9 _ -", req.Id))
@@ -741,7 +743,8 @@ func (o *Owner) HerSend(ctx context.Context, req *localv1.HerSendRequest) (*loca
 	fresh := w == nil
 	if fresh { // else a send tried again: the one kept goes
 		w = &localv1.HerWaiting{Id: id, MachineId: req.MachineId, BotId: req.BotId, Text: req.Text,
-			LocalPaths: slices.Clone(req.LocalPaths), CreatedAt: timestamppb.Now(), Reply: req.Reply, Locale: req.Locale, Conversation: req.Conversation}
+			LocalPaths: slices.Clone(req.LocalPaths), CreatedAt: timestamppb.Now(), Reply: req.Reply, Locale: req.Locale, Conversation: req.Conversation,
+			Quotes: herQuotes(req.Quotes, req.Reply)}
 		if err := o.keepPictures(w, req.Pictures); err != nil {
 			return nil, err
 		}
@@ -889,8 +892,10 @@ func (o *Owner) herDeliver(ctx context.Context, w *localv1.HerWaiting, on herCon
 	if text := strings.TrimSpace(w.Text); text != "" {
 		input = append(input, map[string]any{"type": "text", "text": text})
 	}
-	if block := replyBlock(w.Reply); block != "" {
-		input = append(input, map[string]any{"type": "text", "text": block})
+	for _, q := range herQuotes(w.Quotes, w.Reply) {
+		if block := replyBlock(q); block != "" {
+			input = append(input, map[string]any{"type": "text", "text": block})
+		}
 	}
 	var paths []string
 	for _, p := range w.LocalPaths {
@@ -992,15 +997,45 @@ func attachedBlock(paths []string) string {
 	return prefix + strings.Join(paths, "\n")
 }
 
-// herReplyMax is how much of a message a reply quotes, in characters.
+// herReplyMax is how much of a message a reply quotes, in characters; a
+// note is held to the same.
 const herReplyMax = 2000
+
+// herQuotesMax is the most quotes one message carries.
+const herQuotesMax = 20
+
+// herQuotes is what a message quotes or marks, in order
+// (docs/message-select-reply.md §5.4): its list, or the one reply of an app
+// from before the list.
+func herQuotes(quotes []*localv1.HerReply, reply *localv1.HerReply) []*localv1.HerReply {
+	if len(quotes) > 0 {
+		return quotes
+	}
+	if reply != nil {
+		return []*localv1.HerReply{reply}
+	}
+	return nil
+}
+
+// herHasMark: a message with a mark among its quotes may go with no words of
+// its own; a lone reply may not.
+func herHasMark(qs []*localv1.HerReply) bool {
+	for _, q := range qs {
+		if q.GetMark() && strings.TrimSpace(q.GetText()) != "" && herReplyRef(q.GetRef()) {
+			return true
+		}
+	}
+	return false
+}
 
 // replyBlock tells her what a message replies to, after its words
 // (docs/her-reply.md §4.1): the quoted words, each line marked, in the text
 // her kernel takes as an embedded resource, so that nothing in them reads
-// as the owner's own (a /skill: mention). The apps show it as a quote, not
-// as text (her-client's replyOf, HermeshHer's). "" for a reply that names
-// no message or quotes nothing: the message goes without it.
+// as the owner's own (a /skill: mention). A mark says so, and what the owner
+// wrote about the words follows them (docs/message-select-reply.md §5.4).
+// The apps show it as a quote, not as text (her-client's replyOf,
+// HermeshHer's). "" for a reply that names no message or quotes nothing:
+// the message goes without it.
 func replyBlock(r *localv1.HerReply) string {
 	text := strings.TrimSpace(strings.ReplaceAll(r.GetText(), "\r\n", "\n"))
 	if text == "" || !herReplyRef(r.GetRef()) {
@@ -1017,14 +1052,24 @@ func replyBlock(r *localv1.HerReply) string {
 	if part {
 		quoted = "part"
 	}
+	what := "Replying to"
+	if r.Mark {
+		what = "A note on"
+	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "<resource uri=\"her-reply:%s\">\nReplying to this earlier message of %s, quoted in %s:\n", r.Ref, whose, quoted)
+	fmt.Fprintf(&b, "<resource uri=\"her-reply:%s\">\n%s this earlier message of %s, quoted in %s:\n", r.Ref, what, whose, quoted)
 	for _, line := range strings.Split(text, "\n") {
 		if line = strings.TrimRight(line, " \t\r"); line == "" {
 			b.WriteString(">\n")
 		} else {
 			b.WriteString("> " + line + "\n")
 		}
+	}
+	if note := strings.TrimSpace(strings.ReplaceAll(r.GetNote(), "\r\n", "\n")); note != "" {
+		if runes := []rune(note); len(runes) > herReplyMax {
+			note = strings.TrimSpace(string(runes[:herReplyMax])) + "…"
+		}
+		b.WriteString("My note: " + note + "\n")
 	}
 	b.WriteString("</resource>")
 	return b.String()

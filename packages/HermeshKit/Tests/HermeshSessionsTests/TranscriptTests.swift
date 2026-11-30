@@ -317,7 +317,7 @@ private func kind(_ it: TranscriptItem) -> String {
         .message(seq: 12, incoming: false, name: "c_bot", text: "halfway", queued: false),
     ])
     let askers = rows.compactMap { row -> String? in
-        if case .user(_, _, _, let asker, _, _, _, _) = row { return asker } else { return nil }
+        if case .user(_, _, _, let asker, _, _, _, _, _) = row { return asker } else { return nil }
     }
     #expect(askers == ["c_grok", "c_her"])
 
@@ -336,18 +336,36 @@ private func kind(_ it: TranscriptItem) -> String {
         ]
     })
     let steeredFlags = withAttachments.compactMap { row -> Bool? in
-        if case .user(_, _, _, _, _, let steered, _, _) = row { return steered } else { return nil }
+        if case .user(_, _, _, _, _, let steered, _, _, _) = row { return steered } else { return nil }
     }
     #expect(steeredFlags == [false, true, true])
     let userTurns = withAttachments.compactMap { row -> Int? in
-        if case .user(_, _, _, _, _, _, _, let turn) = row { return turn } else { return nil }
+        if case .user(_, _, _, _, _, _, _, let turn, _) = row { return turn } else { return nil }
     }
     #expect(userTurns == [1, 0, 0])
-    guard case .user(_, let text, _, _, let gotAtts, let isSteered, _, _) = withAttachments.last else {
+    guard case .user(_, let text, _, _, let gotAtts, let isSteered, _, _, _) = withAttachments.last else {
         Issue.record("expected user row with attachments")
         return
     }
     #expect(text == "" && gotAtts == [att] && isSteered)
+}
+
+// A message's quotes and marks reach its row as the machine kept them (docs/message-select-reply.md §5), words or none.
+@Test func userRowsCarryTheirQuotes() {
+    let q = Hermesh_Session_V1_MessageQuote.with { $0.itemID = "itm_a"; $0.text = "用 ScrollView 包住表单"; $0.partial = true; $0.note = "先不要"; $0.mark = true }
+    let rows = sessionTranscript(.with {
+        $0.runs = [.with { $0.runID = "r1"; $0.ordinal = 1; $0.status = .completed }]
+        $0.items = [item(1, "r1", .userMessage) { $0.text = ""; $0.quotes = [q]; $0.status = "completed" }]
+    })
+    guard case .user(_, let text, _, _, _, _, _, _, let quotes) = rows.first(where: { if case .user = $0 { true } else { false } }) else {
+        Issue.record("expected a user row")
+        return
+    }
+    #expect(text == "" && quotes == [q])
+    // A message's row and its turn item find each other: what the page quotes is the row's own item.
+    let row = rows.first { if case .user = $0 { true } else { false } }!
+    #expect(transcriptItemSeq(row.seq) == 1 && transcriptRowSeq(1) == row.seq)
+    #expect(transcriptItemSeq(row.seq + 2) == nil)
 }
 
 @Test func partialOutputIsAPreviewOrLongerThanTheSummary() {

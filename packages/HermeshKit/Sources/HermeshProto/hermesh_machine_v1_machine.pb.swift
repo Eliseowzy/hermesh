@@ -666,6 +666,14 @@ public nonisolated struct Hermesh_Machine_V1_MachineStatus: @unchecked Sendable 
     set {_uniqueStorage()._providerOperations = newValue}
   }
 
+  /// What this hermeshd does that is not a method of its own: "session_quotes"
+  /// (a session message's quotes, docs/message-select-reply.md §5.3). A machine
+  /// without an entry does not do it.
+  public var abilities: [String] {
+    get {_storage._abilities}
+    set {_uniqueStorage()._abilities = newValue}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -2230,7 +2238,7 @@ nonisolated extension Hermesh_Machine_V1_GetInfoResponse: SwiftProtobuf.Message,
 
 nonisolated extension Hermesh_Machine_V1_MachineStatus: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".MachineStatus"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}protocol_version\0\u{1}platform\0\u{1}agents\0\u{3}running_sessions\0\u{3}max_sessions\0\u{1}paused\0\u{1}version\0\u{2}\u{2}sessions\0\u{2}\u{3}name\0\u{1}problems\0\u{1}her\0\u{1}screen\0\u{3}direct_addrs\0\u{3}direct_quic_addrs\0\u{4}\u{2}max_runtime_mode\0\u{1}methods\0\u{3}provider_maintenance\0\u{3}provider_operations\0\u{b}host\0\u{b}agent_processes\0\u{b}started_at\0\u{b}threads\0\u{c}\u{8}\u{1}\u{c}\u{a}\u{1}\u{c}\u{b}\u{1}\u{c}\u{12}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}protocol_version\0\u{1}platform\0\u{1}agents\0\u{3}running_sessions\0\u{3}max_sessions\0\u{1}paused\0\u{1}version\0\u{2}\u{2}sessions\0\u{2}\u{3}name\0\u{1}problems\0\u{1}her\0\u{1}screen\0\u{3}direct_addrs\0\u{3}direct_quic_addrs\0\u{4}\u{2}max_runtime_mode\0\u{1}methods\0\u{3}provider_maintenance\0\u{3}provider_operations\0\u{1}abilities\0\u{b}host\0\u{b}agent_processes\0\u{b}started_at\0\u{b}threads\0\u{c}\u{8}\u{1}\u{c}\u{a}\u{1}\u{c}\u{b}\u{1}\u{c}\u{12}\u{1}")
 
   fileprivate class _StorageClass {
     var _name: String = String()
@@ -2251,6 +2259,7 @@ nonisolated extension Hermesh_Machine_V1_MachineStatus: SwiftProtobuf.Message, S
     var _methods: [String] = []
     var _providerMaintenance: [Hermesh_Machine_V1_ProviderMaintenance] = []
     var _providerOperations: [Hermesh_Machine_V1_ProviderOperation] = []
+    var _abilities: [String] = []
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -2279,6 +2288,7 @@ nonisolated extension Hermesh_Machine_V1_MachineStatus: SwiftProtobuf.Message, S
       _methods = source._methods
       _providerMaintenance = source._providerMaintenance
       _providerOperations = source._providerOperations
+      _abilities = source._abilities
     }
   }
 
@@ -2315,6 +2325,7 @@ nonisolated extension Hermesh_Machine_V1_MachineStatus: SwiftProtobuf.Message, S
         case 20: try { try decoder.decodeRepeatedStringField(value: &_storage._methods) }()
         case 21: try { try decoder.decodeRepeatedMessageField(value: &_storage._providerMaintenance) }()
         case 22: try { try decoder.decodeRepeatedMessageField(value: &_storage._providerOperations) }()
+        case 23: try { try decoder.decodeRepeatedStringField(value: &_storage._abilities) }()
         default: break
         }
       }
@@ -2381,6 +2392,9 @@ nonisolated extension Hermesh_Machine_V1_MachineStatus: SwiftProtobuf.Message, S
       if !_storage._providerOperations.isEmpty {
         try visitor.visitRepeatedMessageField(value: _storage._providerOperations, fieldNumber: 22)
       }
+      if !_storage._abilities.isEmpty {
+        try visitor.visitRepeatedStringField(value: _storage._abilities, fieldNumber: 23)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -2408,6 +2422,7 @@ nonisolated extension Hermesh_Machine_V1_MachineStatus: SwiftProtobuf.Message, S
         if _storage._methods != rhs_storage._methods {return false}
         if _storage._providerMaintenance != rhs_storage._providerMaintenance {return false}
         if _storage._providerOperations != rhs_storage._providerOperations {return false}
+        if _storage._abilities != rhs_storage._abilities {return false}
         return true
       }
       if !storagesAreEqual {return false}

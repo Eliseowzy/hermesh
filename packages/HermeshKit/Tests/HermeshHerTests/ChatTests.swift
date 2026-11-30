@@ -343,7 +343,7 @@ func snapshot(_ items: [JSON], task: JSON = nil, seq: Int = 10, queued: JSON = [
 @Test func whatAMessageRepliesToIsReadBackFromItsBlock() throws {
     struct Shared: Decodable {
         struct Case: Decodable {
-            struct Reply: Decodable { var ref: String; var own: Bool; var text: String; var partial: Bool }
+            struct Reply: Decodable { var ref: String; var own: Bool; var text: String; var partial: Bool; var note: String?; var mark: Bool? }
             var reply: Reply
             var block: String
         }
@@ -356,7 +356,8 @@ func snapshot(_ items: [JSON], task: JSON = nil, seq: Int = 10, queued: JSON = [
     let shared = try JSONDecoder().decode(Shared.self, from: Data(contentsOf: url))
     #expect(shared.cases.count >= 4 && shared.not.count >= 8)
     for c in shared.cases {
-        #expect(herReply(c.block) == HerReply(ref: c.reply.ref, own: c.reply.own, text: c.reply.text, partial: c.reply.partial), "\(c.block)")
+        #expect(herReply(c.block) == HerReply(ref: c.reply.ref, own: c.reply.own, text: c.reply.text, partial: c.reply.partial,
+                                              note: c.reply.note ?? "", mark: c.reply.mark ?? false), "\(c.block)")
     }
     for text in shared.not { #expect(herReply(text) == nil, "\(text)") }
 
@@ -372,4 +373,12 @@ func snapshot(_ items: [JSON], task: JSON = nil, seq: Int = 10, queued: JSON = [
     #expect(items[0] == HerItem(key: "u1", ts: 1, kind: .user(text: "is it far?", images: [], files: ["/b/uploads/a.txt"], queued: false), reply: reply))
     #expect(items[1] == HerItem(key: "u2", ts: 2, kind: .user(text: shared.not[0], images: [], files: [], queued: false)))
     #expect(items[2] == HerItem(key: "q1", ts: 5, kind: .user(text: "by car", images: [], files: [], queued: true), reply: reply))
+
+    // What a message marks, with what the owner wrote, and replies to: all of them, in the order sent.
+    let marks = shared.cases.filter { $0.reply.mark == true }
+    #expect(marks.count >= 2 && marks.contains { $0.reply.note != nil })
+    let many = herChat(snapshot([["type": "message", "message_id": "u3", "message": ["role": "user", "ts": 6, "content":
+        .array(marks.map { ["type": "text", "text": .string($0.block)] } + [["type": "text", "text": .string(block)]])]]]))
+    #expect(many.first?.replies == marks.compactMap { herReply($0.block) } + [reply])
+    #expect(many.first?.replies.first?.mark == true)
 }

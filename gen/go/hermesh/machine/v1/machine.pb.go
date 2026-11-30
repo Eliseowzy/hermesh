@@ -1137,8 +1137,12 @@ type MachineStatus struct {
 	Methods             []string               `protobuf:"bytes,20,rep,name=methods,proto3" json:"methods,omitempty"`
 	ProviderMaintenance []*ProviderMaintenance `protobuf:"bytes,21,rep,name=provider_maintenance,json=providerMaintenance,proto3" json:"provider_maintenance,omitempty"`
 	ProviderOperations  []*ProviderOperation   `protobuf:"bytes,22,rep,name=provider_operations,json=providerOperations,proto3" json:"provider_operations,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// What this hermeshd does that is not a method of its own: "session_quotes"
+	// (a session message's quotes, docs/message-select-reply.md §5.3). A machine
+	// without an entry does not do it.
+	Abilities     []string `protobuf:"bytes,23,rep,name=abilities,proto3" json:"abilities,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *MachineStatus) Reset() {
@@ -1293,6 +1297,13 @@ func (x *MachineStatus) GetProviderMaintenance() []*ProviderMaintenance {
 func (x *MachineStatus) GetProviderOperations() []*ProviderOperation {
 	if x != nil {
 		return x.ProviderOperations
+	}
+	return nil
+}
+
+func (x *MachineStatus) GetAbilities() []string {
+	if x != nil {
+		return x.Abilities
 	}
 	return nil
 }
@@ -3944,7 +3955,7 @@ const file_hermesh_machine_v1_machine_proto_rawDesc = "" +
 	"\n" +
 	"machine_id\x18\x01 \x01(\tR\tmachineId\x12!\n" +
 	"\fmachine_name\x18\x02 \x01(\tR\vmachineName\x129\n" +
-	"\x06status\x18\x03 \x01(\v2!.hermesh.machine.v1.MachineStatusR\x06status\"\x85\b\n" +
+	"\x06status\x18\x03 \x01(\v2!.hermesh.machine.v1.MachineStatusR\x06status\"\xa3\b\n" +
 	"\rMachineStatus\x12\x12\n" +
 	"\x04name\x18\f \x01(\tR\x04name\x12)\n" +
 	"\x10protocol_version\x18\x01 \x01(\rR\x0fprotocolVersion\x12\x1a\n" +
@@ -3963,7 +3974,8 @@ const file_hermesh_machine_v1_machine_proto_rawDesc = "" +
 	"\x10max_runtime_mode\x18\x13 \x01(\x0e2 .hermesh.identity.v1.RuntimeModeR\x0emaxRuntimeMode\x12\x18\n" +
 	"\amethods\x18\x14 \x03(\tR\amethods\x12Z\n" +
 	"\x14provider_maintenance\x18\x15 \x03(\v2'.hermesh.machine.v1.ProviderMaintenanceR\x13providerMaintenance\x12V\n" +
-	"\x13provider_operations\x18\x16 \x03(\v2%.hermesh.machine.v1.ProviderOperationR\x12providerOperations\x1a;\n" +
+	"\x13provider_operations\x18\x16 \x03(\v2%.hermesh.machine.v1.ProviderOperationR\x12providerOperations\x12\x1c\n" +
+	"\tabilities\x18\x17 \x03(\tR\tabilities\x1a;\n" +
 	"\rSessionsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\rR\x05value:\x028\x01J\x04\b\b\x10\tJ\x04\b\n" +

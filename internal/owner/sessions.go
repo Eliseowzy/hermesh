@@ -1763,6 +1763,7 @@ func (s *ownerSessionService) DispatchMessage(ctx context.Context, req *sessionv
 		Author:      o.ownerPrincipal().Actor,
 		Prompt:      req.Text,
 		Attachments: req.Attachments,
+		Quotes:      req.Quotes,
 		CreatedAt:   timestamppb.Now(),
 	}
 	if proj != nil {

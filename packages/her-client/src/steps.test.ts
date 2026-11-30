@@ -205,7 +205,7 @@ test("what a message replies to is read back from its block, and shows as a quot
   assert.equal(toolInput({ args: {} }), "");
   assert.equal(toolInput({ args: { path: "src/main.rs", limit: 50 } }), '{\n  "path": "src/main.rs",\n  "limit": 50\n}');
   const shared = JSON.parse(readFileSync(new URL("../../../internal/owner/testdata/her_reply.json", import.meta.url), "utf8")) as {
-    cases: { reply: { ref: string; own: boolean; text: string; partial: boolean }; block: string }[];
+    cases: { reply: { ref: string; own: boolean; text: string; partial: boolean; note?: string; mark?: true }; block: string }[];
     not: string[];
   };
   assert.ok(shared.cases.length >= 4 && shared.not.length >= 8);
@@ -213,11 +213,16 @@ test("what a message replies to is read back from its block, and shows as a quot
   for (const text of shared.not) assert.equal(replyOf(text), null, text);
 
   const { reply, block } = shared.cases[0];
-  assert.deepEqual(userText([{ type: "text", text: "is it far?" }, { type: "text", text: block }, attachedBlock(["/w/a"])]), { text: "is it far?", files: ["/w/a"], comments: [], quotes: [], tabs: [], reply });
+  assert.deepEqual(userText([{ type: "text", text: "is it far?" }, { type: "text", text: block }, attachedBlock(["/w/a"])]), { text: "is it far?", files: ["/w/a"], comments: [], quotes: [], tabs: [], replies: [reply] });
   // Words that only look like one stay words.
   assert.deepEqual(userText([{ type: "text", text: shared.not[0] }]), { text: shared.not[0], files: [], comments: [], quotes: [], tabs: [] });
   const v = play([{ type: "message_completed", message_id: "u1", message: { role: "user", content: [{ type: "text", text: "is it far?" }, { type: "text", text: block }], ts: 1 } }]);
   const step = conversation(v)[0];
   assert.ok(step.kind === "user" && step.text === "is it far?");
-  assert.deepEqual(step.reply, reply);
+  assert.deepEqual(step.replies, [reply]);
+  // What a message marks, with what the owner wrote, and replies to, in the order sent (docs/message-select-reply.md §5.4).
+  const marks = shared.cases.filter((c) => c.reply.mark);
+  assert.ok(marks.length >= 2 && marks.some((c) => c.reply.note));
+  const many = userText([...marks.map((c) => ({ type: "text" as const, text: c.block })), { type: "text", text: block }]);
+  assert.deepEqual(many, { text: "", files: [], comments: [], quotes: [], tabs: [], replies: [...marks.map((c) => c.reply), reply] });
 });

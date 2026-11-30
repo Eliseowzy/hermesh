@@ -195,6 +195,10 @@ message MachineStatus {
   repeated string methods = 20;
   repeated ProviderMaintenance provider_maintenance = 21;
   repeated ProviderOperation provider_operations = 22;
+  // What this hermeshd does that is not a method of its own: "session_quotes"
+  // (a session message's quotes, docs/message-select-reply.md §5.3). A machine
+  // without an entry does not do it.
+  repeated string abilities = 23;
 }
 
 // ScreenStatus is whether the owner's devices can see and operate this

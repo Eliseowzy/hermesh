@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Client, Machine } from "@hermesh/proto/local";
-import { FailureKind, QuestionResolution, type AttachmentRef, type Failure, type Session, type ToolCall, type ToolResult } from "@hermesh/proto/session";
+import { FailureKind, QuestionResolution, type AttachmentRef, type Failure, type MessageQuote, type Session, type ToolCall, type ToolResult } from "@hermesh/proto/session";
 import {
   agoText, codingAgentTitle, dateOf, failureAdvice, failureHeadline, failureTitle, isArchivable,
   interrupter, isInterruption, settledQuestionRows, stepSummary, toolObject, toolSummary, toolVerb,
@@ -425,7 +425,7 @@ function sameStep(a: Step, b: Step): boolean {
       const u = b as typeof a;
       const aa = a.attachments ?? [];
       const ba = u.attachments ?? [];
-      return a.text === u.text && a.asker === u.asker && a.turn === u.turn && aa.length === ba.length && aa.every((x, i) => x.blobSha256 === ba[i]?.blobSha256);
+      return a.text === u.text && a.asker === u.asker && a.turn === u.turn && aa.length === ba.length && aa.every((x, i) => x.blobSha256 === ba[i]?.blobSha256) && (a.quotes?.length ?? 0) === (u.quotes?.length ?? 0);
     }
     case "agent":
       return a.text === (b as typeof a).text;
@@ -462,6 +462,7 @@ function RowView({ it, rowKey, end, live, sessionId, machineId, clients, starter
       return (
         <UserBubble
           text={it.text}
+          quotes={it.quotes}
           attachments={it.attachments}
           sessionId={sessionId}
           machineId={machineId}
@@ -616,8 +617,10 @@ function UserAttachments({ attachments, sessionId, machineId }: { attachments: A
  * owner's agents sent (`from`) is a quiet one with that agent's face on its corner. On hover, who sent it (not the
  * owner), when, and Copy.
  */
-export function UserBubble({ text, at, from, attachments, sessionId, machineId, waiting = false, note, onRewind, onFork }: {
+export function UserBubble({ text, quotes, at, from, attachments, sessionId, machineId, waiting = false, note, onRewind, onFork }: {
   text: string;
+  /** What it quotes or marks, sent from the iPhone (docs/message-select-reply.md): each at the bubble's top. */
+  quotes?: MessageQuote[];
   at?: Date;
   from?: PromptSender;
   attachments?: AttachmentRef[];
@@ -630,7 +633,7 @@ export function UserBubble({ text, at, from, attachments, sessionId, machineId, 
 }) {
   const { t } = useTranslation("session");
   const hasAtt = !!attachments && attachments.length > 0;
-  const hasText = text !== "" || !hasAtt;
+  const hasText = text !== "" || !hasAtt || !!quotes?.length;
   const badge = from && (
     <span className="um-badge" role="img" aria-label={t("chat.sentBy", { name: from.name })} title={t("chat.sentBy", { name: from.name })} data-testid="prompt-sender">
       <GrantAvatar c={from.client ?? { label: from.name }} />
@@ -643,6 +646,13 @@ export function UserBubble({ text, at, from, attachments, sessionId, machineId, 
       {hasText && (
         <div className="bub sel-text">
           {badge}
+          {quotes?.map((q, i) => (
+            <div key={i} className="mq" data-testid="message-quote">
+              <b>{q.own ? t("chat.quoteOwn") : t("chat.quoteAgent")}</b>
+              <span className="mq-w">“{q.text}”</span>
+              {q.note && <span className="mq-n">{q.note}</span>}
+            </div>
+          ))}
           {text}
         </div>
       )}

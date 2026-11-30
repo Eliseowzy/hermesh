@@ -2340,7 +2340,11 @@ func (e *Engine) DispatchMessage(ctx context.Context, p *Principal, req *session
 	} else if ok {
 		return &cached, nil
 	}
-	if strings.TrimSpace(req.Text) == "" && len(req.Attachments) == 0 {
+	quotes, err := e.checkQuotes(req.SessionId, req.Quotes)
+	if err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(req.Text) == "" && len(req.Attachments) == 0 && !hasMark(quotes) {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("message text or attachment is required"))
 	}
 
@@ -2428,7 +2432,7 @@ func (e *Engine) DispatchMessage(ctx context.Context, p *Principal, req *session
 			lease != nil && SelectionsEqual(lease.Selection, sel)
 		if canLiveSteer {
 			atts := e.loadTurnAttachments(req.Attachments)
-			if sErr := lease.Session.Steer(ctx, req.Text, atts); sErr == nil {
+			if sErr := lease.Session.Steer(ctx, agentPrompt(req.Text, quotes), atts); sErr == nil {
 				e.notePumpActivity(lease.ProviderSessionID)
 				var res *sessionv1.DispatchMessageResponse
 				events, mErr := e.st.Mutate(func(tx *store.Tx) error {
@@ -2449,6 +2453,7 @@ func (e *Engine) DispatchMessage(ctx context.Context, p *Principal, req *session
 						Actor:       proto.Clone(p.Actor).(*sessionv1.Actor),
 						Text:        req.Text,
 						Attachments: req.Attachments,
+						Quotes:      quotes,
 					}
 					if err := tx.PutTurnItem(item); err != nil {
 						return err
@@ -2575,6 +2580,7 @@ func (e *Engine) DispatchMessage(ctx context.Context, p *Principal, req *session
 				AuthorConversation:     strings.TrimSpace(req.Conversation),
 				Prompt:                 req.Text,
 				Attachments:            req.Attachments,
+				Quotes:                 quotes,
 				Intent:                 intent,
 				ModelSelection:         proto.Clone(sel).(*sessionv1.ModelSelection),
 				RuntimeMode:            effMode,
@@ -2633,6 +2639,7 @@ func (e *Engine) DispatchMessage(ctx context.Context, p *Principal, req *session
 			AuthorConversation:     strings.TrimSpace(req.Conversation),
 			Prompt:                 req.Text,
 			Attachments:            req.Attachments,
+			Quotes:                 quotes,
 			Intent:                 intent,
 			ModelSelection:         proto.Clone(sel).(*sessionv1.ModelSelection),
 			RuntimeMode:            effMode,
@@ -2657,6 +2664,7 @@ func (e *Engine) DispatchMessage(ctx context.Context, p *Principal, req *session
 			Actor:       proto.Clone(p.Actor).(*sessionv1.Actor),
 			Text:        req.Text,
 			Attachments: req.Attachments,
+			Quotes:      quotes,
 		}
 		if err := tx.PutTurnItem(userItem); err != nil {
 			return err
@@ -3475,7 +3483,7 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 		close(baseline)
 	}
 
-	runPrompt := curRun.Prompt
+	runPrompt := agentPrompt(curRun.Prompt, curRun.Quotes)
 	if shellCmd, isShell := ParseShellShortcut(curRun.GetAuthor(), curRun.Prompt); isShell {
 		<-baseline
 		var interrupted bool
@@ -3826,7 +3834,7 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 						pr.Ordinal > 0 && pr.Ordinal < curRun.Ordinal &&
 						(pr.Status == sessionv1.RunStatus_RUN_STATUS_FAILED ||
 							(pr.Status == sessionv1.RunStatus_RUN_STATUS_INTERRUPTED && !strings.HasPrefix(pr.ErrorMessage, "steered by "))) {
-						priorUnexecuted = append(priorUnexecuted, pr.Prompt)
+						priorUnexecuted = append(priorUnexecuted, agentPrompt(pr.Prompt, pr.Quotes))
 					}
 				}
 				if len(priorUnexecuted) > 0 {
@@ -3996,7 +4004,7 @@ func (e *Engine) drainPendingSteerRuns(ctx context.Context, sessionID, activeRun
 			unlock()
 			return
 		}
-		if sErr := lease.Session.Steer(ctx, qRun.Prompt, e.loadTurnAttachments(qRun.Attachments)); sErr != nil {
+		if sErr := lease.Session.Steer(ctx, agentPrompt(qRun.Prompt, qRun.Quotes), e.loadTurnAttachments(qRun.Attachments)); sErr != nil {
 			unlock()
 			return
 		}
@@ -4019,6 +4027,7 @@ func (e *Engine) drainPendingSteerRuns(ctx context.Context, sessionID, activeRun
 				Actor:       qRun.Author,
 				Text:        qRun.Prompt,
 				Attachments: qRun.Attachments,
+				Quotes:      qRun.Quotes,
 			}
 			_ = tx.PutTurnItem(item)
 			rem, _ := tx.QueuedRuns(sessionID)
@@ -6552,6 +6561,7 @@ func (e *Engine) finishRunCompleted(sessionID, runID, psID string, cp *sessionv1
 				Actor:       nextQueued.Author,
 				Text:        nextQueued.Prompt,
 				Attachments: nextQueued.Attachments,
+				Quotes:      nextQueued.Quotes,
 			}
 			_ = tx.PutTurnItem(nextItem)
 			sess.ActiveRunId = nextQueued.RunId
@@ -6772,6 +6782,7 @@ func (e *Engine) finishRunInterrupted(sessionID, runID, reason string, cp *sessi
 				Actor:       nextQueued.Author,
 				Text:        nextQueued.Prompt,
 				Attachments: nextQueued.Attachments,
+				Quotes:      nextQueued.Quotes,
 			}
 			_ = tx.PutTurnItem(nextItem)
 			sess.ActiveRunId = nextQueued.RunId
@@ -6933,6 +6944,7 @@ func (e *Engine) finishRunFailedWithCheckpoint(sessionID, runID, code, msg strin
 					Actor:       nextQueued.Author,
 					Text:        nextQueued.Prompt,
 					Attachments: nextQueued.Attachments,
+					Quotes:      nextQueued.Quotes,
 				}
 				_ = tx.PutTurnItem(nextItem)
 				sess.ActiveRunId = nextQueued.RunId
@@ -7984,7 +7996,7 @@ func (e *Engine) ManageQueue(ctx context.Context, p *Principal, req *sessionv1.M
 			lease != nil &&
 			(qRun.ModelSelection == nil || SelectionsEqual(lease.Selection, qRun.ModelSelection))
 		if canLiveSteer {
-			if err := lease.Session.Steer(ctx, qRun.Prompt, e.loadTurnAttachments(qRun.Attachments)); err == nil {
+			if err := lease.Session.Steer(ctx, agentPrompt(qRun.Prompt, qRun.Quotes), e.loadTurnAttachments(qRun.Attachments)); err == nil {
 				var res *sessionv1.ManageQueueResponse
 				events, mErr := e.st.Mutate(func(tx *store.Tx) error {
 					sNow, _ := tx.GetSession(req.SessionId)
@@ -8001,6 +8013,7 @@ func (e *Engine) ManageQueue(ctx context.Context, p *Principal, req *sessionv1.M
 						Actor:       qRun.Author,
 						Text:        qRun.Prompt,
 						Attachments: qRun.Attachments,
+						Quotes:      qRun.Quotes,
 					}
 					_ = tx.PutTurnItem(item)
 					rem, _ := tx.QueuedRuns(req.SessionId)
@@ -8201,6 +8214,7 @@ func (e *Engine) ManageQueue(ctx context.Context, p *Principal, req *sessionv1.M
 					Actor:       startNow.Author,
 					Text:        startNow.Prompt,
 					Attachments: startNow.Attachments,
+					Quotes:      startNow.Quotes,
 				}
 				_ = tx.PutTurnItem(startedItem)
 				sNow.ActiveRunId = startNow.RunId

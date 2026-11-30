@@ -29,8 +29,14 @@ public struct HerItem: Equatable, Identifiable, Sendable {
     public var kind: Kind
     /// The routine's run whose report this message passes on.
     public var source: HerRoutineSource?
-    /// What the owner's message replies to (docs/her-reply.md).
-    public var reply: HerReply?
+    /// What the owner's message replies to or marks, in the order it was sent (docs/her-reply.md,
+    /// docs/message-select-reply.md §5.4).
+    public var replies: [HerReply]
+    /// The first of them: what a message of one reply replies to.
+    public var reply: HerReply? {
+        get { replies.first }
+        set { replies = newValue.map { [$0] } ?? [] }
+    }
     public var id: String { key }
 
     public enum Kind: Equatable, Sendable {
@@ -60,12 +66,12 @@ public struct HerItem: Equatable, Identifiable, Sendable {
         case routine(HerRoutineChange)
     }
 
-    public init(key: String, ts: Double, kind: Kind, source: HerRoutineSource? = nil, reply: HerReply? = nil) {
+    public init(key: String, ts: Double, kind: Kind, source: HerRoutineSource? = nil, reply: HerReply? = nil, replies: [HerReply] = []) {
         self.key = key
         self.ts = ts
         self.kind = kind
         self.source = source
-        self.reply = reply
+        self.replies = replies.isEmpty ? reply.map { [$0] } ?? [] : replies
     }
 
     /// Drawn as the owner's: on the right.
@@ -287,7 +293,7 @@ public func herChat(_ v: HerSession) -> [HerItem] {
                     if named[id] != nil, !news.contains(id) { news.append(id) }
                 }
             } else {
-                out.append(HerItem(key: id, ts: ts, kind: ownerKind(content, queued: false), reply: ownerReply(content)))
+                out.append(HerItem(key: id, ts: ts, kind: ownerKind(content, queued: false), replies: ownerReplies(content)))
                 source = nil
                 news = []
             }
@@ -328,7 +334,7 @@ public func herChat(_ v: HerSession) -> [HerItem] {
         out[i].kind = .failure(f, last: true)
     }
     // One that joined the conversation keeps its id there.
-    for q in v.queued where !out.contains(where: { $0.key == q.id }) { out.append(HerItem(key: q.id, ts: q.ts, kind: ownerKind(q.content, queued: true), reply: ownerReply(q.content))) }
+    for q in v.queued where !out.contains(where: { $0.key == q.id }) { out.append(HerItem(key: q.id, ts: q.ts, kind: ownerKind(q.content, queued: true), replies: ownerReplies(q.content))) }
     if !gone.isEmpty { out = out.indices.filter { !gone.contains($0) }.map { out[$0] } }
     // In the order things were sent; the same time keeps the history's order.
     var sorted = out.enumerated().sorted { $0.element.ts != $1.element.ts ? $0.element.ts < $1.element.ts : $0.offset < $1.offset }.map(\.element)
@@ -391,13 +397,13 @@ func ownerKind(_ content: [HerUserContent], queued: Bool) -> HerItem.Kind {
     return .user(text: text, images: images, files: files, queued: queued)
 }
 
-/// What the owner's message replies to, when it says so.
-func ownerReply(_ content: [HerUserContent]) -> HerReply? {
-    for case .text(let t) in content { if let reply = herReply(t) { return reply } }
-    return nil
+/// What the owner's message replies to or marks, in order, when it says so.
+func ownerReplies(_ content: [HerUserContent]) -> [HerReply] {
+    content.compactMap { if case .text(let t) = $0 { herReply(t) } else { nil } }
 }
 
-/// What a message replies to: an earlier message of the conversation, or a part of one (docs/her-reply.md).
+/// What a message replies to or marks: an earlier message of the conversation, or a part of one (docs/her-reply.md,
+/// docs/message-select-reply.md §5.4).
 public struct HerReply: Equatable, Sendable {
     /// The quoted message's row key: the owner's message's id, or the id of her send_to_user call.
     public var ref: String
@@ -406,12 +412,18 @@ public struct HerReply: Equatable, Sendable {
     public var text: String
     /// Text is a part of the message.
     public var partial: Bool
+    /// What the owner wrote about the words; may be empty.
+    public var note: String
+    /// Added with 标记 (true) or with Reply.
+    public var mark: Bool
 
-    public init(ref: String, own: Bool, text: String, partial: Bool) {
+    public init(ref: String, own: Bool, text: String, partial: Bool, note: String = "", mark: Bool = false) {
         self.ref = ref
         self.own = own
         self.text = text
         self.partial = partial
+        self.note = note
+        self.mark = mark
     }
 }
 
@@ -428,12 +440,23 @@ public func herReply(_ block: String) -> HerReply? {
         (c >= 0x30 && c <= 0x39) || (c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a) || c == 0x5f || c == 0x3a || c == 0x2e || c == 0x2d
     }
     guard named, ref.utf8.count <= 128 else { return nil }
-    let said = { (whose: String, how: String) in "Replying to this earlier message of \(whose), quoted in \(how):" }
+    // "Replying to …" for a reply, "A note on …" for a mark (docs/message-select-reply.md §5.4).
+    let mark = head.hasPrefix("A note on ")
+    let said = { (whose: String, how: String) in "\(mark ? "A note on" : "Replying to") this earlier message of \(whose), quoted in \(how):" }
     let own = head == said("mine", "part") || head == said("mine", "full")
     let partial = head == said("yours", "part") || head == said("mine", "part")
     guard own || partial || head == said("yours", "full") else { return nil }
-    guard lines.allSatisfy({ $0 == ">" || $0.hasPrefix("> ") }) else { return nil }
-    return HerReply(ref: ref, own: own, text: lines.map { String($0.dropFirst(2)) }.joined(separator: "\n"), partial: partial)
+    // The quoted lines, then what the owner wrote about them, if anything: the rest of the block.
+    let quoted = lines.prefix { $0 == ">" || $0.hasPrefix("> ") }
+    let rest = lines.dropFirst(quoted.count)
+    guard !quoted.isEmpty else { return nil }
+    var note = ""
+    if let first = rest.first {
+        guard first.hasPrefix("My note: ") else { return nil }
+        note = ([String(first.dropFirst("My note: ".count))] + rest.dropFirst()).joined(separator: "\n")
+        guard !note.isEmpty else { return nil }
+    }
+    return HerReply(ref: ref, own: own, text: quoted.map { String($0.dropFirst(2)) }.joined(separator: "\n"), partial: partial, note: note, mark: mark)
 }
 
 /// How much of a message a reply quotes, in characters (the core cuts at the same length).

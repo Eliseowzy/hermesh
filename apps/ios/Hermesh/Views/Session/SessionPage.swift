@@ -157,6 +157,11 @@ struct SessionPage: View {
     @State private var renderCache = SessionRenderCache()
     @State private var sending = false
     @State private var attached: [Attached] = []
+    /// What the next message quotes or marks (docs/message-select-reply.md), and the mark whose sheet is open.
+    @State private var quotes: [QuoteDraft] = []
+    @State private var marking: QuoteDraft?
+    /// What the page's messages may do with words selected in them, for its rows (SessionQuoting).
+    @State private var quoting = SessionQuoting()
     @State private var loadedDraftKey: String?
     /// A picture in the box, large (the session's Lightbox).
     @State private var boxLightbox: SessionLightboxPresentation?
@@ -517,6 +522,11 @@ struct SessionPage: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
+        .sheet(item: $marking) { q in
+            MarkSheet(quote: q, name: agentLabel) { note in keepMark(q, note: note) }
+        }
+        .onChange(of: sessionID) { quotes = [] }
+        .onChange(of: quotingState, initial: true) { syncQuoting() }
         .sheet(item: $rewindTarget) { target in
             RewindSessionSheet(target: target) { mode, chosenText, chosenAtts in
                 handleRewindCompleted(mode: mode, text: chosenText, attachments: chosenAtts)
@@ -1007,6 +1017,7 @@ struct SessionPage: View {
                 .environment(\.sessionFiles, files)
                 .environment(\.sessionCodeActions, codeActions)
                 .environment(\.openBackgroundTasks) { reason in presentBackgroundTasks(focus: reason) }
+                .environment(\.sessionQuoting, quoting)
                 .environment(\.promptTurnActions, (!s.isHerConversation && s.status != .archived && !s.offlineQueued && online)
                     ? PromptTurnActions(
                         rewind: { turn, text, atts in openRewindSheet(turn: turn, text: text, attachments: atts) },
@@ -1537,7 +1548,8 @@ struct SessionPage: View {
     }
 
     private var composerBox: some View {
-        let ready = !sending && starting == nil && !agentEmpty && uploading == 0 && (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attached.isEmpty)
+        let ready = !sending && starting == nil && !agentEmpty && uploading == 0
+            && (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attached.isEmpty || quotesSendAlone(quotes))
         let open = boxOpen
         let shellDraft = isShellDraft
         let store = SessionAttachmentStore.shared
@@ -1580,6 +1592,10 @@ struct SessionPage: View {
         let hasFocusGlow = isNew && starting == nil && !agentEmpty
         let glowColor = who == .her ? Color(hex: "b3bcf2") : Color.accentColor
         return VStack(alignment: .leading, spacing: 6) {
+            if !quotes.isEmpty && !isNew {
+                QuotesAbove(quotes: $quotes, name: agentLabel, wholeAsReply: false) { marking = $0 }
+                    .padding(.trailing, 4)
+            }
             if !attached.isEmpty || uploading > 0 {
                 ScrollView(.horizontal) {
                     HStack(spacing: 6) {
@@ -2280,7 +2296,7 @@ struct SessionPage: View {
 
     private func sendCommitted(explicitIntent: Hermesh_Session_V1_DispatchIntent? = nil) {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty || !attached.isEmpty, let api = model.api else { return }
+        guard !text.isEmpty || !attached.isEmpty || (!isNew && quotesSendAlone(quotes)), let api = model.api else { return }
         if isNew && who == .her && !model.isDemo && !model.her.aiConsentAccepted {
             guard aiConsentPrompt == nil else { return }
             let entry = modelEntry(providers, selection)
@@ -2333,6 +2349,8 @@ struct SessionPage: View {
         modelDrafts.clear(targetKey)
         draft = ""
         attached = []
+        let sentQuotes = quotes
+        quotes = []
         spoken += 1
         // AUTO tries live steering on the machine and queues if the active provider cannot accept it.
         let queueByDefault = !online || (running && currentSession?.status != .waitingInput && !canLiveSteer)
@@ -2343,6 +2361,7 @@ struct SessionPage: View {
         r.text = text
         r.locale = AppLocale.current
         r.attachments = files.map(\.ref)
+        r.quotes = sentQuotes.map(\.messageQuote)
         r.intent = explicitIntent ?? defaultIntent
         if !selection.instanceID.isEmpty { r.modelSelection = selection }
         r.runtimeMode = clamped
@@ -2363,6 +2382,7 @@ struct SessionPage: View {
                 }
             } catch {
                 model.report(error)
+                if quotes.isEmpty { quotes = sentQuotes }
                 let restored = modelDrafts.restore(ComposerDraft(text: text, attachments: files.map(\.ref)), for: targetKey)
                 if loadedDraftKey == targetKey {
                     draft = restored.text
@@ -2526,11 +2546,76 @@ struct SessionPage: View {
         return best
     }
 
+    // MARK: Quoting (docs/message-select-reply.md)
+
+    /// The agent, as quotes name it.
+    private var agentLabel: String { currentSession.map { agentTitle($0.agent) } ?? "" }
+
+    /// What the rows' quoting turns on: kept in step with SessionQuoting when it changes, not at each layout.
+    private var quotingState: [String] {
+        let s = currentSession
+        let can = !isNew && s?.status != .archived && (machine?.status.abilities.contains("session_quotes") ?? false)
+        return [agentLabel, "\(can)", "\(activeProjection?.items.count ?? 0)"] + quotes.map { "\($0.ref)\u{0}\($0.mark)\u{0}\($0.text)" }
+    }
+
+    /// The rows' quoting, from the page's state: Reply and 标记 where the machine takes quotes and the session can be
+    /// written to (Copy always), the words marked in each message, and what Reply, 标记 and a quote's tap do.
+    private func syncQuoting() {
+        let items = activeProjection?.items ?? []
+        let can = !isNew && currentSession?.status != .archived && (machine?.status.abilities.contains("session_quotes") ?? false)
+        var marks: [UInt64: [String]] = [:]
+        for q in quotes where q.mark {
+            if let seq = items.first(where: { $0.itemID == q.ref })?.seq { marks[transcriptRowSeq(seq), default: []].append(q.text) }
+        }
+        if quoting.name != agentLabel { quoting.name = agentLabel }
+        if quoting.canQuote != can { quoting.canQuote = can }
+        if quoting.marks != marks { quoting.marks = marks }
+        quoting.itemID = { row in transcriptItemSeq(row).flatMap { seq in items.first { $0.seq == seq }?.itemID } }
+        quoting.reply = { q in
+            withAnimation(.snappy(duration: 0.22)) { quotes = adding(q, to: quotes) }
+            focused = true
+        }
+        quoting.mark = { q in marking = q }
+        quoting.show = { q in showQuoted(q) }
+    }
+
+    /// 标记's sheet done: the mark kept with what was written about it, or what was written changed.
+    private func keepMark(_ q: QuoteDraft, note: String) {
+        if let i = quotes.firstIndex(where: { $0.id == q.id }) {
+            quotes[i].note = note
+            quotes[i].mark = true
+        } else {
+            var m = q
+            m.note = note
+            m.mark = true
+            withAnimation(.snappy(duration: 0.22)) { quotes = adding(m, to: quotes) }
+        }
+    }
+
+    /// The message a sent quote quotes, brought into view, its words washed a moment; one no longer read here says so.
+    private func showQuoted(_ q: QuoteDraft) {
+        let steps = renderCache.resolve(activeProjection, sessionID: sessionID).steps
+        guard let item = activeProjection?.items.first(where: { $0.itemID == q.ref }).map({ transcriptRowSeq($0.seq) }),
+              let i = steps.firstIndex(where: { $0.id == item }) else {
+            return model.show(String(localized: "The message this replies to isn’t here anymore"))
+        }
+        let start = windowStart ?? max(0, steps.count - Self.initialStepWindow)
+        if i < start { windowStart = max(0, i - 2) }
+        atEnd = false
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(60))
+            withAnimation(still ? nil : .smooth(duration: 0.35)) { position.scrollTo(id: steps[i].id, anchor: .center) }
+            quoting.flash = SessionQuoteFlash(seq: item, text: q.text)
+            try? await Task.sleep(for: .milliseconds(1600))
+            if quoting.flash?.seq == item { withAnimation(.easeOut(duration: 0.5)) { quoting.flash = nil } }
+        }
+    }
+
     private func rewindTurnChoices() -> [RewindTurnOption] {
         let steps = renderCache.resolve(activeProjection, sessionID: sessionID).steps
         var list: [RewindTurnOption] = []
         for step in steps {
-            if case .item(.user(_, let text, _, _, let atts, let steered, _, let turn)) = step,
+            if case .item(.user(_, let text, _, _, let atts, let steered, _, let turn, _)) = step,
                !steered, turn > 0 {
                 let cp = checkpointBeforeTurn(turn)
                 list.append(RewindTurnOption(

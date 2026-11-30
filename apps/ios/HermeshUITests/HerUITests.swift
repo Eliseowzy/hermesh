@@ -507,23 +507,40 @@ extension HermeshUITests {
         quotes.firstMatch.tap()
         XCTAssertTrue(waitUntil(timeout: 10) { bubble.isHittable }, "the message replied to is in view (it was at \(was))")
 
-        // Select Text: the words on a sheet; touch and hold selects, and Reply leads the edit menu. Her is told what
-        // the message replies to, after the owner's words.
+        // Select Text: the pressed paragraph selected where it is (docs/message-select-reply.md §3); Reply and 标记 lead the
+        // edit menu. Her is told what the message replies to, after the owner's words.
+        func editMenu(_ title: String) throws -> XCUIElement { try editMenuItem(title) }
         try menu("选择文本")
-        let words = app.textViews["her-select-text"]
-        XCTAssertTrue(words.waitForExistence(timeout: 10), "the message's words")
+        let words = app.textViews["selecting-text"]
+        XCTAssertTrue(words.waitForExistence(timeout: 10), "selected where it is")
         XCTAssertTrue((words.value as? String)?.hasPrefix(said) == true, "\(String(describing: words.value))")
-        words.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0)).withOffset(CGVector(dx: 0, dy: 26)).press(forDuration: 1.0)
-        let reply = try waitFor("Reply in the edit menu", timeout: 10) { () -> XCUIElement? in
-            [self.app.menuItems["回复"], self.app.buttons["回复"]].first { $0.exists && $0.isHittable }
-        }
+        XCTAssertTrue(try editMenu("标记").exists, "标记 beside Reply")
         herShot("Her: selecting text")
-        reply.tap()
-        XCTAssertTrue(words.waitForNonExistence(timeout: 10), "the sheet goes")
-        XCTAssertTrue(waitUntil { bar.exists }, "what was selected is what the next message replies to")
+        try editMenu("回复").tap()
+        XCTAssertTrue(words.waitForNonExistence(timeout: 10), "the selecting ends")
+        XCTAssertTrue(waitUntil { quoting("引用 Her 的一段") || quoting("引用 Her 的消息") || quoting("回复 Her") }, "what was selected is what the next message replies to")
         herSend("[[mock:send]] 再说一遍")
-        XCTAssertTrue(waitUntil(timeout: 30) { quotes.count == 2 }, "the second message quotes too")
+        let cards = any.matching(identifier: "message-quote")
+        XCTAssertTrue(waitUntil(timeout: 30) { quotes.count + cards.count == 2 }, "the second message quotes too")
         XCTAssertTrue(waitUntil(timeout: 60) { heard("Replying to this earlier message of yours") > 0 }, "Her was told, after the owner's words")
+
+        // 标记: words and a line about them, kept above the composer while reading on, then sent with the message.
+        try menu("选择文本")
+        XCTAssertTrue(words.waitForExistence(timeout: 10))
+        try editMenu("标记").tap()
+        XCTAssertTrue(words.waitForNonExistence(timeout: 10), "标记 took: the selecting ended")
+        XCTAssertTrue(any["mark-sheet"].firstMatch.waitForExistence(timeout: 10), "标记's sheet")
+        let note = any["mark-note"].firstMatch
+        XCTAssertTrue(note.waitForExistence(timeout: 5))
+        note.typeText("离晚餐的地方远吗")
+        tap("mark-done")
+        let tray = any["quote-tray"].firstMatch
+        XCTAssertTrue(waitUntil(timeout: 10) { tray.exists && tray.label.contains("1 处标记") }, "kept above the composer")
+        XCTAssertLessThan(tray.frame.height, 90, "a line, not the page: \(tray.frame)")
+        herShot("Her: a mark")
+        herSend("[[mock:send]] 还有一处")
+        XCTAssertTrue(waitUntil(timeout: 60) { heard("A note on this earlier message of yours") > 0 && heard("My note: 离晚餐的地方远吗") > 0 }, "Her was told the mark and its line")
+        XCTAssertTrue(waitUntil(timeout: 30) { cards.matching(NSPredicate(format: "label CONTAINS %@", "离晚餐的地方远吗")).count > 0 }, "the bubble shows the line")
 
         // Swiping a message left replies to all of it.
         let last = any.matching(identifier: "her-reply").allElementsBoundByIndex.last { $0.isHittable }

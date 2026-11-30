@@ -64,8 +64,8 @@ export interface RoutineSource {
 }
 
 export type BotItem =
-  /** queued: sent while the bot was busy, not in its conversation yet. reply: what it replies to (docs/her-reply.md). */
-  | { kind: "user"; key: string; text: string; images: { mime_type: string; data: string }[]; files: string[]; skills: string[]; ts: number; queued: boolean; reply?: ReplyQuote }
+  /** queued: sent while the bot was busy, not in its conversation yet. replies: what it replies to or marks (docs/her-reply.md, docs/message-select-reply.md). */
+  | { kind: "user"; key: string; text: string; images: { mime_type: string; data: string }[]; files: string[]; skills: string[]; ts: number; queued: boolean; replies?: ReplyQuote[] }
   /** A message from the bot. */
   | { kind: "bot"; key: string; text: string; ts: number; source?: RoutineSource }
   /** Files and images the bot sent, as one message, with its words if it had any. */
@@ -316,7 +316,7 @@ export function botChat(v: SessionView): BotItem[] {
   for (const s of conversation(v)) {
     switch (s.kind) {
       case "user":
-        out.push({ kind: "user", key: s.key, text: s.text, images: s.images, files: s.files, skills: s.skills, ts: s.ts, queued: false, ...(s.reply && { reply: s.reply }) });
+        out.push({ kind: "user", key: s.key, text: s.text, images: s.images, files: s.files, skills: s.skills, ts: s.ts, queued: false, ...(s.replies && { replies: s.replies }) });
         since ??= s.ts;
         source = undefined;
         break;
@@ -392,9 +392,9 @@ export function botChat(v: SessionView): BotItem[] {
   const lastFailure = out.findLastIndex((i) => i.kind === "failure");
   if (lastFailure >= 0 && !v.live && v.failure) out[lastFailure] = { ...(out[lastFailure] as Extract<BotItem, { kind: "failure" }>), last: true };
   for (const q of v.queued) {
-    const { text, files, reply } = userText(q.message.content);
+    const { text, files, replies } = userText(q.message.content);
     const images = q.message.content.flatMap((c) => (c.type === "image" ? [{ mime_type: c.mime_type, data: c.data }] : []));
-    out.push({ kind: "user", key: q.id, text, images, files, skills: [], ts: q.message.ts, queued: true, ...(reply && { reply }) });
+    out.push({ kind: "user", key: q.id, text, images, files, skills: [], ts: q.message.ts, queued: true, ...(replies && { replies }) });
   }
   // In the order things were sent; the same time keeps the history's order.
   const sorted = out.filter((item) => !gone.has(item)).map((item, i) => ({ item, i })).sort((a, b) => a.item.ts - b.item.ts || a.i - b.i).map((x) => x.item);

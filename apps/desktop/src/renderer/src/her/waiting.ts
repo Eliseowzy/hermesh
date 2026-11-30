@@ -7,9 +7,10 @@ import type { HerWaiting } from "@hermesh/proto/local";
 // what was said, as waiting.
 
 /** A message waiting to be delivered, as the conversation shows it. */
-export type WaitingItem = { kind: "waiting"; key: string; id: string; text: string; files: string[]; ts: number; error: string; reply?: ReplyQuote };
+export type WaitingItem = { kind: "waiting"; key: string; id: string; text: string; files: string[]; ts: number; error: string; replies?: ReplyQuote[] };
 
-type Waiting = Pick<HerWaiting, "id" | "botId" | "text" | "localPaths" | "createdAt" | "error"> & { reply?: ReplyQuote };
+type Kept = { ref: string; own: boolean; text: string; partial: boolean; note?: string; mark?: boolean };
+type Waiting = Pick<HerWaiting, "id" | "botId" | "text" | "localPaths" | "createdAt" | "error"> & { reply?: Kept; quotes?: Kept[] };
 
 const millis = (ts: Waiting["createdAt"]) => (ts ? Number(ts.seconds) * 1000 + Math.floor(ts.nanos / 1e6) : 0);
 
@@ -67,7 +68,7 @@ export function outboxFor(list: Waiting[], botId: string, said: { key: string; t
   const kept = [...list].filter((w) => w.botId === botId).sort((a, b) => millis(a.createdAt) - millis(b.createdAt));
   for (const w of kept) {
     const ts = millis(w.createdAt);
-    if (!shown(w.id, w.text, ts)) out.push({ kind: "waiting", key: w.id, id: w.id, text: w.text, files: w.localPaths.map(fileName), ts, error: w.error, ...(w.reply && { reply: { ref: w.reply.ref, own: w.reply.own, text: w.reply.text, partial: w.reply.partial } }) });
+    if (!shown(w.id, w.text, ts)) out.push({ kind: "waiting", key: w.id, id: w.id, text: w.text, files: w.localPaths.map(fileName), ts, error: w.error, ...replies(w) });
   }
   const inOutbox = new Set(kept.map((w) => w.id));
   for (const m of [...sending].sort((a, b) => a.ts - b.ts)) {
@@ -85,4 +86,11 @@ export function outboxFor(list: Waiting[], botId: string, said: { key: string; t
 export function stillSending<T extends Sending & { delivered?: boolean }>(sending: T[], said: { key: string; text: string; ts: number }[], lost: (m: T) => boolean = () => false): T[] {
   const unshown = new Set(outboxFor([], "", said, sending).map((r) => r.key));
   return sending.filter((m) => unshown.has(m.id) && !(m.delivered && lost(m)));
+}
+
+/** What a waiting message quotes or marks: its list, or the one reply an older outbox kept (docs/message-select-reply.md §5.4). */
+function replies(w: Waiting): { replies?: ReplyQuote[] } {
+  const all = w.quotes?.length ? w.quotes : w.reply ? [w.reply] : [];
+  const list = all.map((q) => ({ ref: q.ref, own: q.own, text: q.text, partial: q.partial, ...(q.note && { note: q.note }), ...(q.mark && { mark: true as const }) }));
+  return list.length > 0 ? { replies: list } : {};
 }

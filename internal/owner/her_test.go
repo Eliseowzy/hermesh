@@ -1396,6 +1396,8 @@ func TestHerReplyBlock(t *testing.T) {
 				Own     bool
 				Text    string
 				Partial bool
+				Note    string
+				Mark    bool
 			}
 			Block string
 		}
@@ -1404,7 +1406,7 @@ func TestHerReplyBlock(t *testing.T) {
 		t.Fatalf("cases: %d %v", len(shared.Cases), err)
 	}
 	for _, c := range shared.Cases {
-		r := &localv1.HerReply{Ref: c.Reply.Ref, Own: c.Reply.Own, Text: c.Reply.Text, Partial: c.Reply.Partial}
+		r := &localv1.HerReply{Ref: c.Reply.Ref, Own: c.Reply.Own, Text: c.Reply.Text, Partial: c.Reply.Partial, Note: c.Reply.Note, Mark: c.Reply.Mark}
 		if got := replyBlock(r); got != c.Block {
 			t.Errorf("%+v:\n%s\nwant\n%s", c.Reply, got, c.Block)
 		}
@@ -1427,6 +1429,54 @@ func TestHerReplyBlock(t *testing.T) {
 // A message that replies carries what it replies to after its words and
 // before what is attached, whether it goes at once or waits for the
 // machine first.
+// What a message quotes or marks (docs/message-select-reply.md §5.4): one
+// block per quote, in order, after the words; marks alone are a message, a
+// lone reply is not; a message that waits for its machine keeps the list.
+func TestHerSendQuotes(t *testing.T) {
+	h := &herSide{}
+	_, o, down, _ := herOwner(t, h)
+	ctx := context.Background()
+	mark := &localv1.HerReply{Ref: "call_7", Text: "the lake hotel", Partial: true, Mark: true, Note: "is it far from dinner?"}
+	mine := &localv1.HerReply{Ref: "hw_1", Own: true, Text: "lock it", Mark: true}
+	markBlock := "<resource uri=\"her-reply:call_7\">\nA note on this earlier message of yours, quoted in part:\n> the lake hotel\nMy note: is it far from dinner?\n</resource>"
+	mineBlock := "<resource uri=\"her-reply:hw_1\">\nA note on this earlier message of mine, quoted in full:\n> lock it\n</resource>"
+	if _, err := o.HerSend(ctx, &localv1.HerSendRequest{MachineId: "m_1", BotId: "b1", Text: "two things", Quotes: []*localv1.HerReply{mark, mine},
+		Reply: &localv1.HerReply{Ref: "call_old", Text: "ignored when there is a list"}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.sent(t)[0].Input; len(got) != 3 || got[0]["text"] != "two things" || got[1]["text"] != markBlock || got[2]["text"] != mineBlock {
+		t.Fatalf("handed %+v", got)
+	}
+	// Marks alone, with no words of the owner's own.
+	if _, err := o.HerSend(ctx, &localv1.HerSendRequest{MachineId: "m_1", BotId: "b1", Quotes: []*localv1.HerReply{mark}}); err != nil {
+		t.Fatalf("marks alone: %v", err)
+	}
+	if got := h.sent(t)[1].Input; len(got) != 1 || got[0]["text"] != markBlock {
+		t.Fatalf("handed %+v", got)
+	}
+	// A lone reply in the list is no message; nor are too many quotes.
+	if _, err := o.HerSend(ctx, &localv1.HerSendRequest{MachineId: "m_1", BotId: "b1", Quotes: []*localv1.HerReply{{Ref: "call_7", Text: "x"}}}); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("a lone reply: %v", err)
+	}
+	many := make([]*localv1.HerReply, herQuotesMax+1)
+	for i := range many {
+		many[i] = mark
+	}
+	if _, err := o.HerSend(ctx, &localv1.HerSendRequest{MachineId: "m_1", BotId: "b1", Quotes: many}); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("too many: %v", err)
+	}
+	// Written while the machine is away, it waits with its list and goes with it.
+	down.Store(true)
+	if res, err := o.HerSend(ctx, &localv1.HerSendRequest{MachineId: "m_1", BotId: "b1", Quotes: []*localv1.HerReply{mine, mark}}); err != nil || res.Delivered || len(res.Waiting.GetQuotes()) != 2 {
+		t.Fatalf("send to a machine that is away: %v %v", res, err)
+	}
+	down.Store(false)
+	o.flushWaiting(ctx)
+	if got := h.sent(t); len(got) != 3 || len(got[2].Input) != 2 || got[2].Input[0]["text"] != mineBlock || got[2].Input[1]["text"] != markBlock {
+		t.Fatalf("handed %+v", got)
+	}
+}
+
 func TestHerSendReplies(t *testing.T) {
 	h := &herSide{}
 	_, o, down, _ := herOwner(t, h)

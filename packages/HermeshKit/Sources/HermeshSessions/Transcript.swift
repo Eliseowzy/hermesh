@@ -44,7 +44,9 @@ public enum TranscriptItem: Equatable {
     case turn(seq: UInt64, turn: Int, at: Date?, wakeReason: String = "")
     /// at: when it was sent. asker: who asked for its turn (a client id, or "owner"; "" when the machine didn't say).
     /// steered: injected live into an active turn rather than starting a turn of its own.
-    case user(seq: UInt64, text: String, at: Date?, asker: String = "", attachments: [Hermesh_Session_V1_AttachmentRef] = [], steered: Bool = false, runID: String = "", turn: Int = 0)
+    /// quotes: what it quotes or marks in earlier messages (docs/message-select-reply.md §5).
+    case user(seq: UInt64, text: String, at: Date?, asker: String = "", attachments: [Hermesh_Session_V1_AttachmentRef] = [], steered: Bool = false, runID: String = "", turn: Int = 0,
+              quotes: [Hermesh_Session_V1_MessageQuote] = [])
     /// runID: the turn it belongs to, whose files its links open as that turn left them (docs/session-files.md §6.2).
     case agent(seq: UInt64, text: String, runID: String = "")
     case tool(ToolItem)
@@ -63,7 +65,7 @@ public enum TranscriptItem: Equatable {
 
     public var seq: UInt64 {
         switch self {
-        case .turn(let s, _, _, _), .user(let s, _, _, _, _, _, _, _), .agent(let s, _, _), .question(let s, _, _),
+        case .turn(let s, _, _, _), .user(let s, _, _, _, _, _, _, _, _), .agent(let s, _, _), .question(let s, _, _),
              .planReview(let s, _, _, _), .turnEnd(let s, _, _), .error(let s, _), .message(let s, _, _, _, _): s
         case .tool(let t): t.seq
         case .workspace(let w): w.seq
@@ -133,7 +135,14 @@ public func workspaceFailedRun(_ proj: Hermesh_Session_V1_SessionProjection?) ->
 
 /// Each row's seq, unique and in order: an item's is its own ×4, the time line
 /// before its run's first item 2 less, the end of its run's last 1 more.
-private func itemSeq(_ it: Hermesh_Session_V1_TurnItem) -> UInt64 { it.seq * 4 }
+private func itemSeq(_ it: Hermesh_Session_V1_TurnItem) -> UInt64 { transcriptRowSeq(it.seq) }
+
+/// The seq of the row a turn item shows as (a message's, a tool's): room between items for the rows that go before
+/// them (a turn's line).
+public func transcriptRowSeq(_ itemSeq: UInt64) -> UInt64 { itemSeq * 4 }
+
+/// The turn item a message's row shows, by the row's seq; nil for a row that is no item's own.
+public func transcriptItemSeq(_ rowSeq: UInt64) -> UInt64? { rowSeq % 4 == 0 ? rowSeq / 4 : nil }
 
 /// The kind of step a tool is, by its name.
 func sessionToolKind(_ name: String) -> String {
@@ -274,7 +283,7 @@ public func sessionTranscript(_ proj: Hermesh_Session_V1_SessionProjection?) -> 
                 rootRunID = run.runID
                 rootTurn = Int(run.ordinal)
             }
-            out.append(.user(seq: seq, text: it.text, at: dateOf(it.createdAt, set: it.hasCreatedAt), asker: asker, attachments: it.attachments, steered: steered, runID: rootRunID, turn: rootTurn))
+            out.append(.user(seq: seq, text: it.text, at: dateOf(it.createdAt, set: it.hasCreatedAt), asker: asker, attachments: it.attachments, steered: steered, runID: rootRunID, turn: rootTurn, quotes: it.quotes))
         case .assistantMessage:
             out.append(.agent(seq: seq, text: it.text, runID: it.runID))
         case .proposedPlan:

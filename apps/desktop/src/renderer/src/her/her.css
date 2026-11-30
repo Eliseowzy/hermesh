@@ -493,6 +493,7 @@ button.wb-h:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .rq-t{min-width:0;display:flex;flex-direction:column}
 .rq-t b{font-size:12px;font-weight:600;color:var(--bot-rq-who,var(--accent-t))}
 .rq-t span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;color:var(--bot-rq-txt,var(--l2));white-space:pre-wrap;overflow-wrap:anywhere}
+.rq-t span.rq-n{display:block;margin-top:2px;color:var(--bub-fg,var(--l1));font-size:13.5px;font-weight:500}
 .rtn-flash .um .bub{animation:rq-flash 1.4s var(--ease-out)}
 @keyframes rq-flash{0%,40%{box-shadow:var(--bub-sh,0 0 0 0 transparent),0 0 0 3px color-mix(in srgb,var(--accent) 38%,transparent)}100%{box-shadow:var(--bub-sh,0 0 0 0 transparent)}}
 .cmp-q{display:flex;align-items:flex-start;gap:9px;padding:7px 6px 7px 9px;border-radius:var(--r-md);background:var(--fill);animation:her-up .22s cubic-bezier(.2,0,0,1)}

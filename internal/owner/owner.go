@@ -1131,7 +1131,7 @@ func (o *Owner) ownerStatus() *localv1.GetStatusResponse {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	st := &localv1.GetStatusResponse{Initialized: o.ownerID != "", OwnerId: o.ownerID, RelayUrl: o.relayURL, Version: machine.Version,
-		Abilities: []string{"her_reply", "mcp_switch"}}
+		Abilities: []string{"her_reply", "her_quotes", "mcp_switch"}}
 	if o.ownerID != "" {
 		st.ConnectAddress = connaddr.Format(o.relayURL, o.ownerID)
 		st.McpAllowed, st.McpInherited = o.mcpAllowedLocked()

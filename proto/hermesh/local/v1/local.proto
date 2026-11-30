@@ -313,6 +313,7 @@ message GetStatusResponse {
   string account_avatar_url = 20;
   // What this core does that an app must not take for granted of an older
   // one (docs/version-skew.md §6.1): "her_reply" (docs/her-reply.md),
+  // "her_quotes" (HerSendRequest.quotes: docs/message-select-reply.md §5.4),
   // "mcp_switch" (SetMCPAllowed, mcp_allowed: docs/connect-methods.md).
   repeated string abilities = 21;
   // Connection health of the owner's relay link: phase, smoothed RTT,
@@ -1303,7 +1304,8 @@ message HerSendRequest {
   // own.
   string connection_id = 7;
   string session_id = 8;
-  // What the message replies to (docs/her-reply.md).
+  // What the message replies to (docs/her-reply.md). An app that sends
+  // quotes sends the first of them here too, for a core from before them.
   HerReply reply = 9;
   // The app's UI language (BCP 47, e.g. "zh-CN", "en") when the message was sent.
   string locale = 10;
@@ -1311,6 +1313,9 @@ message HerSendRequest {
   // docs/her-conversations.md): the message goes there, also when it waits
   // for the machine. Empty: the main conversation.
   string conversation = 11;
+  // What the message quotes or marks, in order (docs/message-select-reply.md
+  // §5.4). When set, it is what is delivered, and reply is ignored.
+  repeated HerReply quotes = 12;
 }
 
 // What a message replies to: an earlier message of the conversation, or a
@@ -1326,6 +1331,11 @@ message HerReply {
   string text = 3;
   // Text is a part of the message.
   bool partial = 4;
+  // What the owner wrote about the words; may be empty
+  // (docs/message-select-reply.md §5.4).
+  string note = 5;
+  // Added with 标记 (true) or with Reply.
+  bool mark = 6;
 }
 
 message HerPicture {
@@ -1373,6 +1383,8 @@ message HerWaiting {
   string locale = 9;
   // The conversation it goes to, when it is not the main one (HerSendRequest.conversation).
   string conversation = 10;
+  // What it quotes or marks (HerSendRequest.quotes).
+  repeated HerReply quotes = 11;
 }
 
 message GetHerConversationRequest {

@@ -559,6 +559,28 @@ enum RunStatus {
   RUN_STATUS_ROLLED_BACK = 9;
 }
 
+// Words of an earlier message of the session that the owner's message
+// quotes: replied to, or marked with what the owner wrote about them. The
+// owner's message carries a list, in the order they were added; the session's
+// machine writes them into what the agent reads, after the owner's words
+// (docs/message-select-reply.md §5).
+message MessageQuote {
+  // The quoted message's turn item.
+  string item_id = 1;
+  // The owner's own message (true) or the agent's. Set by the machine from the
+  // item, whatever the request said.
+  bool own = 2;
+  // The words, as shown (no Markdown marks), at most 2000 characters.
+  string text = 3;
+  // Words selected from the message, not all of it.
+  bool partial = 4;
+  // What the owner wrote about them; may be empty.
+  string note = 5;
+  // Added with 标记 (true) or with Reply. A message of marks alone may be sent
+  // with no words of the owner's own; a lone reply may not.
+  bool mark = 6;
+}
+
 message AttachmentRef {
   string blob_sha256 = 1;
   string name = 2;
@@ -594,6 +616,8 @@ message Run {
   string wake_reason = 25;
   string native_user_item_id = 26;
   string native_last_item_id = 27;
+  // What its prompt quotes or marks, written after it for the agent.
+  repeated MessageQuote quotes = 28;
 }
 
 enum RuntimeRequestKind {
@@ -751,6 +775,8 @@ message TurnItem {
   bool input_truncated = 39;
   string input_blob_sha256 = 40;
   uint64 input_size = 41;
+  // A user message: what it quotes or marks, as its run had them.
+  repeated MessageQuote quotes = 42;
 }
 
 // What a session's first turn did to the project's folder before the agent started: a
@@ -1055,6 +1081,8 @@ message DispatchMessageRequest {
   string conversation = 10;
   optional uint32 question_timeout_seconds = 11;
   string locale = 12;
+  // What the message quotes or marks (docs/message-select-reply.md §5).
+  repeated MessageQuote quotes = 13;
 }
 
 message DispatchMessageResponse {

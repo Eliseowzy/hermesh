@@ -50,6 +50,32 @@ struct PromptTurnActions {
 extension EnvironmentValues {
     @Entry var openBackgroundTasks: ((String) -> Void)?
     @Entry var promptTurnActions: PromptTurnActions?
+    /// How the session's messages are selected in and quoted (docs/message-select-reply.md); nil where they aren't.
+    @Entry var sessionQuoting: SessionQuoting?
+}
+
+/// What the session's page lets its messages do with words selected in them (docs/message-select-reply.md): Reply and
+/// 标记 where its machine takes quotes (`canQuote`), Copy everywhere; the words each message has marked, and a quote's
+/// words brought into view. One object for the page's life, so a row reads it again only when what it shows changes.
+@Observable final class SessionQuoting {
+    /// The agent, as quotes name it: Claude Code, Codex, …
+    var name = ""
+    var canQuote = false
+    /// Words marked in each message, by its row's seq.
+    var marks: [UInt64: [String]] = [:]
+    /// A quote's words brought into view, in the message of this row's seq.
+    var flash: SessionQuoteFlash?
+    /// A row's turn item, by the row's seq (transcriptItemSeq).
+    @ObservationIgnored var itemID: (UInt64) -> String? = { _ in nil }
+    @ObservationIgnored var reply: (QuoteDraft) -> Void = { _ in }
+    @ObservationIgnored var mark: (QuoteDraft) -> Void = { _ in }
+    /// Brings the message a sent quote quotes into view, its words marked a moment.
+    @ObservationIgnored var show: (QuoteDraft) -> Void = { _ in }
+}
+
+struct SessionQuoteFlash: Equatable {
+    let seq: UInt64
+    let text: String
 }
 
 /// One row of the conversation, as on the Mac: the owner on the right in a
@@ -104,7 +130,7 @@ struct StepView: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("thread-wake-line")
             }
-        case .user(_, let text, let at, let asker, let attachments, let steered, _, let turn):
+        case .user(_, let text, let at, let asker, let attachments, let steered, _, let turn, let quotes):
             // Who asked for the turn speaks on the right: the owner in the blue bubble, with nothing over it; another
             // of the owner's agents (Her, a granted one) in a quiet bubble with its face on the corner. Each turn says
             // its own: a session Her started can hold the owner's words too.
@@ -124,15 +150,12 @@ struct StepView: View {
             PromptBubble(text: text, sent: at, from: sender(asker.isEmpty ? session.createdBy : asker),
                          attachments: attachments, sessionID: session.sessionID, machineID: session.machineID,
                          faded: session.offlineQueued,
-                         note: note, turn: turn, turnActions: turnActions) { EmptyView() }
+                         note: note, turn: turn, turnActions: turnActions, seq: item.seq, quotes: quotes) { EmptyView() }
         case .workspace(let row):
             WorkspaceLine(row: row)
-        case .agent(_, let text, let runID):
-            StreamingMarkdownText(text: text, streaming: live)
+        case .agent(let seq, let text, let runID):
+            AgentWords(seq: seq, text: text, live: live)
                 .environment(\.filesRun, runID)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-                .contextMenu { CopyMenu(text: text, sent: nil) }
                 .padding(.bottom, 8)
         case .message(_, let incoming, let name, let text, let queued):
             VStack(alignment: .leading, spacing: 4) {
@@ -450,13 +473,26 @@ struct PromptBubble<Sender: View>: View {
     var note: PromptNote?
     var turn = 0
     var turnActions: PromptTurnActions?
+    /// Its row's seq, for selecting in its words and quoting them; 0 where it has no row yet.
+    var seq: UInt64 = 0
+    /// What it quotes or marks (docs/message-select-reply.md §4).
+    var quotes: [Hermesh_Session_V1_MessageQuote] = []
     @ViewBuilder let sender: () -> Sender
     @State private var preview: URL?
     @State private var opening: String?
     @State private var lightbox: SessionLightboxPresentation?
+    @Environment(\.sessionQuoting) private var quoting
+    /// Where it was last pressed, and whether its words are being selected in.
+    @State private var press: CGPoint?
+    @State private var selecting = false
+    @State private var textFrame: CGRect = .zero
 
     @ViewBuilder private var bubbleMenu: some View {
         CopyMenu(text: text, sent: sent, from: from?.name)
+        if seq > 0, quoting != nil, !text.isEmpty {
+            Button("Select Text", systemImage: "character.cursor.ibeam") { selecting = true }
+                .accessibilityIdentifier("message-select-text")
+        }
         if let actions = turnActions, turn > 0 {
             Divider()
             Button {
@@ -489,15 +525,24 @@ struct PromptBubble<Sender: View>: View {
                     .contextMenu { if !hasText { bubbleMenu } }
                     .overlay(alignment: .topLeading) { if !hasText, let from { badge(from).offset(x: -10, y: -10) } }
                 }
-                if hasText {
-                    Text(text)
-                        .lineSpacing(3)
-                        .foregroundStyle(from == nil ? Palette.bubbleText : Color.primary)
-                        .padding(.horizontal, 14).padding(.vertical, 9)
-                        .background(from == nil ? Palette.bubble : Palette.fill2, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        .contextMenu { bubbleMenu }
-                        .overlay(alignment: .topLeading) { if let from { badge(from).offset(x: -10, y: -10) } }
+                if hasText || !quotes.isEmpty {
+                    let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    let bubble = VStack(alignment: .leading, spacing: 7) {
+                        if !quotes.isEmpty, let quoting {
+                            QuotedInBubble(quotes: quotes.map(QuoteDraft.init), name: quoting.name, wholeAsReply: false, onBlue: from == nil, show: quoting.show)
+                        }
+                        if !text.isEmpty { words }
+                    }
+                    .foregroundStyle(from == nil ? Palette.bubbleText : Color.primary)
+                    .padding(.horizontal, 14).padding(.vertical, 9)
+                    .background(from == nil ? Palette.bubble : Palette.fill2, in: shape)
+                    .contentShape(.contextMenuPreview, shape)
+                    .overlay(alignment: .topLeading) { if let from { badge(from).offset(x: -10, y: -10) } }
+                    if selecting {
+                        bubble
+                    } else {
+                        bubble.contextMenu { bubbleMenu }.recordsPress { press = $0 }
+                    }
                 }
             }
             .opacity(faded ? 0.62 : 1)
@@ -571,6 +616,29 @@ struct PromptBubble<Sender: View>: View {
             preview = await SessionAttachmentStore.shared.previewURL(api: model.api, sessionID: sessionID, machineID: machineID, ref: att)
             opening = nil
         }
+    }
+
+    /// The owner's words: as text, or, while being selected in, in the system's text view where they are.
+    @ViewBuilder private var words: some View {
+        if selecting, let quoting {
+            let color: UIColor = from == nil ? .white : .label
+            SelectableRun(document: plainDocument(text, color: color), whole: true,
+                          press: press.map { CGPoint(x: $0.x - textFrame.minX, y: $0.y - textFrame.minY) } ?? .zero,
+                          selecting: MessageSelecting(press: press, color: color, tint: from == nil ? .white : .tintColor,
+                                                      reply: quoting.canQuote ? { w, partial in quote(w, partial, mark: false) } : nil,
+                                                      mark: quoting.canQuote ? { w, partial in quote(w, partial, mark: true) } : nil,
+                                                      end: { selecting = false }))
+        } else {
+            Text(markedWords(text, marks: quoting?.marks[seq] ?? [], flash: quoting?.flash.flatMap { $0.seq == seq ? $0.text : nil }))
+                .lineSpacing(3)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { textFrame = $0 }
+        }
+    }
+
+    private func quote(_ words: String, _ partial: Bool, mark: Bool) {
+        guard let quoting, let id = quoting.itemID(seq) else { return }
+        let q = QuoteDraft(ref: id, own: true, text: words, partial: partial, mark: mark)
+        if mark { quoting.mark(q) } else { quoting.reply(q) }
     }
 
     /// The sender's face on the bubble's corner: its grant's avatar (Her's cat, an app's logo, an initial), ringed by the page.
@@ -1531,5 +1599,50 @@ struct Breathing<Content: View>: View {
                 guard !reduceMotion else { return }
                 withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) { dim = true }
             }
+    }
+}
+
+/// An agent's words in the conversation: Copy and Select Text on touch and hold; while selected in, in the system's text
+/// view where they are, with Reply and 标记 where the machine takes quotes (docs/message-select-reply.md §3).
+private struct AgentWords: View {
+    let seq: UInt64
+    let text: String
+    let live: Bool
+    @Environment(\.sessionQuoting) private var quoting
+    @State private var press: CGPoint?
+    @State private var selecting = false
+
+    var body: some View {
+        let words = StreamingMarkdownText(text: text, streaming: live, selecting: selecting && !live ? selection : nil)
+            .environment(\.messageMarks, quoting?.marks[seq] ?? [])
+            .environment(\.messageFlash, quoting?.flash.flatMap { $0.seq == seq ? $0.text : nil })
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        if selecting && !live {
+            words
+        } else {
+            words
+                .contextMenu {
+                    CopyMenu(text: text, sent: nil)
+                    if quoting != nil, !live {
+                        Button("Select Text", systemImage: "character.cursor.ibeam") { selecting = true }
+                            .accessibilityIdentifier("message-select-text")
+                    }
+                }
+                .recordsPress { press = $0 }
+        }
+    }
+
+    private var selection: MessageSelecting {
+        let can = quoting?.canQuote == true
+        return MessageSelecting(press: press, reply: can ? { w, p in quote(w, p, mark: false) } : nil,
+                                mark: can ? { w, p in quote(w, p, mark: true) } : nil,
+                                end: { selecting = false })
+    }
+
+    private func quote(_ words: String, _ partial: Bool, mark: Bool) {
+        guard let quoting, let id = quoting.itemID(seq) else { return }
+        let q = QuoteDraft(ref: id, own: false, text: words, partial: partial, mark: mark)
+        if mark { quoting.mark(q) } else { quoting.reply(q) }
     }
 }

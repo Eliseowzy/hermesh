@@ -10,6 +10,9 @@
 //	read <path>         read tool call without a permission request
 //	sleep <duration>    pause (session/cancel ends the turn as cancelled)
 //	history             agent message "history: <n> turns"
+//	echo-prompt         agent message: the whole prompt, exactly as it came
+//	                    (what Hermesh wrote around the owner's words), in a
+//	                    fenced block, so an app shows it as written
 //	crash               exit in the middle of the turn
 //	fail <text>         answer the prompt with a JSON-RPC error
 //	fail-code <n> <t>   same, with error code n
@@ -541,7 +544,7 @@ var canElicit bool
 func isFakeDirective(line string) bool {
 	cmd, _, _ := strings.Cut(strings.TrimSpace(line), " ")
 	switch cmd {
-	case "settings", "model-options", "say", "stream", "images", "ask", "ask3", "history", "write", "read", "shell", "focus", "steps", "run-summary", "think", "stderr", "sleep", "crash", "fail", "fail-code":
+	case "settings", "model-options", "say", "stream", "images", "ask", "ask3", "history", "write", "read", "shell", "focus", "steps", "run-summary", "think", "stderr", "sleep", "crash", "fail", "fail-code", "echo-prompt":
 		return true
 	}
 	return false
@@ -633,6 +636,9 @@ func runPromptLines(sid, text string, images []string) bool {
 	for _, line := range strings.Split(text, "\n") {
 		cmd, arg, _ := strings.Cut(strings.TrimSpace(line), " ")
 		switch cmd {
+		case "echo-prompt":
+			spokeInTurn = true
+			update(sid, map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": "````text\n" + strings.TrimSpace(text) + "\n````"}})
 		case "settings":
 			update(sid, map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": "settings: " + curModel + " " + curEffort}})
 		case "model-options":

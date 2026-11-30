@@ -589,7 +589,7 @@ function UserBubble({ item, fresh, line, scope }: { item: Extract<BotItem, { kin
           </div>
         )}
         {shown && <FilePreview scope={scope} path={shown} name={baseName(shown)} onSave={() => void save(shown, baseName(shown))} onClose={() => setShown(null)} />}
-        <OwnBubble text={said.text} reply={item.reply} />
+        <OwnBubble text={said.text} replies={item.replies} />
         <div className="msg-act">
           <span className="msg-meta">
             <MessageTime at={item.ts} />
@@ -603,11 +603,11 @@ function UserBubble({ item, fresh, line, scope }: { item: Extract<BotItem, { kin
 }
 
 /** The owner's words in their bubble, under what they reply to. */
-function OwnBubble({ text, reply }: { text: string; reply?: ReplyQuote }) {
-  if (text === "" && !reply) return null;
+function OwnBubble({ text, replies }: { text: string; replies?: ReplyQuote[] }) {
+  if (text === "" && !replies?.length) return null;
   return (
     <div className="bub sel-text">
-      {reply && <QuoteCard reply={reply} />}
+      {replies?.map((r, i) => <QuoteCard key={i} reply={r} />)}
       {text !== "" && <span className="bub-t">{text}</span>}
     </div>
   );
@@ -637,7 +637,7 @@ function SendingBubble({ item, line }: { item: SendingItem; line: ReactNode }) {
             ))}
           </div>
         )}
-        <OwnBubble text={item.text} reply={item.reply} />
+        <OwnBubble text={item.text} replies={item.reply && [item.reply]} />
         <div className={`um-wait ${item.refused !== null ? "warn" : ""}`} role="status">
           {item.refused === null ? (
             <span>{t("waiting.sending")}</span>
@@ -694,7 +694,7 @@ function WaitingBubble({ item, line, onDiscarded }: { item: WaitingItem; line: R
             ))}
           </div>
         )}
-        <OwnBubble text={item.text} reply={item.reply} />
+        <OwnBubble text={item.text} replies={item.replies} />
         <div className={`um-wait ${refused ? "warn" : ""}`} role="status">
           <Icon name={refused ? "alert" : "clock"} className="sm" />
           <span title={refused ? item.error : undefined}>{refused ? t("waiting.failed", { error: item.error }) : t("waiting.until", { name })}</span>

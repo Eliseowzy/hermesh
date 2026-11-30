@@ -940,6 +940,16 @@
         }
       }
     },
+    "%@’s Words": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 的一段"
+          }
+        }
+      }
+    },
     "%d files aren’t shown.": {
       "localizations": {
         "en": {
@@ -1197,6 +1207,26 @@
         }
       }
     },
+    "%lld Marked": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 处标记"
+          }
+        }
+      }
+    },
+    "%lld Marked · Sent with This Message": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 处标记 · 随这条消息一起发出"
+          }
+        }
+      }
+    },
     "%lld message(s) waiting to be delivered": {
       "localizations": {
         "zh-Hans": {
@@ -1243,6 +1273,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "还有 %lld 行"
+          }
+        }
+      }
+    },
+    "%lld More Marked": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还有 %lld 处标记"
           }
         }
       }
@@ -2144,6 +2184,16 @@
         }
       }
     },
+    "Add a Line": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加一句"
+          }
+        }
+      }
+    },
     "All (%lld)": {
       "localizations": {
         "zh-Hans": {
@@ -2170,6 +2220,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "API 与自定义服务"
+          }
+        }
+      }
+    },
+    "Ask, or Say Something (Optional)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "问一句，或说点什么（可不写）"
           }
         }
       }
@@ -5480,6 +5540,16 @@
         }
       }
     },
+    "Mark": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标记"
+          }
+        }
+      }
+    },
     "Measure Again": {
       "localizations": {
         "zh-Hans": {
@@ -5510,12 +5580,52 @@
         }
       }
     },
+    "Quoting %@’s Message": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引用 %@ 的消息"
+          }
+        }
+      }
+    },
+    "Quoting Part of %@’s Message": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引用 %@ 的一段"
+          }
+        }
+      }
+    },
+    "Quoting Part of Your Message": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引用自己的一段"
+          }
+        }
+      }
+    },
     "Release Unmodified (%@)": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "仅释放无改动目录（%@）"
+          }
+        }
+      }
+    },
+    "Replying to Your Message": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回复自己的消息"
           }
         }
       }
@@ -20983,6 +21093,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "项目目录和代码仓库，分支都还在"
+          }
+        }
+      }
+    },
+    "Your Words": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的一段"
           }
         }
       }

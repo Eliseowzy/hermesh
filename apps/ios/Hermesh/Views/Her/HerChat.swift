@@ -117,7 +117,21 @@ final class HerChat {
     /// Pictures Her sent, read from the machine, by path; nil for one that can't be shown.
     var pictures: [String: UIImage?] = [:]
     /// What the owner wrote and has not sent.
-    var draft = HerDraft()
+    var draft = HerDraft() {
+        didSet {
+            guard draft.quotes != oldValue.quotes else { return }
+            var marks: [String: [String]] = [:]
+            for q in draft.quotes where q.mark { marks[q.ref, default: []].append(q.text) }
+            if marks != markedWords { markedWords = marks }
+        }
+    }
+    /// Words the owner marked in each message, by its key, waiting to be sent (docs/message-select-reply.md §4.1): kept
+    /// apart from the draft, so typing lays out no message again.
+    private(set) var markedWords: [String: [String]] = [:]
+    /// A quote's words brought into view from it, a moment.
+    var quoteFlash: HerQuoteFlash?
+    /// The mark whose sheet is open: what to say about the words.
+    var marking: QuoteDraft?
     var aiConsentPrompt: HerAIConsentPrompt?
     /// The composer is to take the keyboard: something put words in it for the owner to finish.
     var wantsFocus = false
@@ -525,7 +539,7 @@ final class HerChat {
                         // What a task that ended early hands back goes back into the composer, once.
                         let fresh = (e["seq"].int ?? 0) > (self.live?.lastSeq ?? .max)
                         let back = fresh ? herReturned(e) : []
-                        if fresh, draft.reply == nil, let reply = herReturnedReply(e) { draft.reply = reply }
+                        if fresh, draft.quotes.isEmpty { draft.quotes = herReturnedReplies(e).map(QuoteDraft.init) }
                         let was = self.live
                         self.live?.apply(e)
                         feel(was, self.live)
@@ -660,9 +674,30 @@ final class HerChat {
     }
 
     /// What the next message replies to: above the composer's words, which take the keyboard.
-    func reply(_ quote: HerReply) {
-        draft.reply = quote
+    func reply(_ quote: HerReply) { reply(QuoteDraft(quote)) }
+
+    func reply(_ q: QuoteDraft) {
+        draft.quotes = adding(q, to: draft.quotes)
         wantsFocus = true
+    }
+
+    /// 标记's sheet done: the mark kept with what was written about it, or what was written changed.
+    func keepMark(_ q: QuoteDraft, note: String) {
+        if let i = draft.quotes.firstIndex(where: { $0.id == q.id }) {
+            draft.quotes[i].note = note
+            draft.quotes[i].mark = true
+        } else {
+            var m = q
+            m.note = note
+            m.mark = true
+            draft.quotes = adding(m, to: draft.quotes)
+        }
+    }
+
+    /// The message a sent quote quotes, brought into view: words selected from it washed a moment, a whole one marked.
+    func show(_ q: QuoteDraft) {
+        quoteFlash = q.partial ? HerQuoteFlash(key: q.ref, text: q.text) : nil
+        revealMessage = q.ref
     }
 
     /// Words for the owner to finish (a scheduled task's page writes them), after what the composer holds, ready to
@@ -769,7 +804,7 @@ final class HerChat {
         outgoing[id] = sent
         sending.append(HerOutgoing(id: id, text: sent.text.trimmingCharacters(in: .whitespacesAndNewlines),
                                    images: sent.photos.map { HerImage(mime: "image/jpeg", data: $0.data.base64EncodedString()) },
-                                   files: sent.files.map(\.name), ts: Date.now.timeIntervalSince1970 * 1000, reply: sent.reply))
+                                   files: sent.files.map(\.name), ts: Date.now.timeIntervalSince1970 * 1000, replies: sent.quotes.map(\.herReply)))
         Task { await deliver(id) }
     }
 
@@ -805,7 +840,9 @@ final class HerChat {
         r.locale = AppLocale.current
         r.localPaths = sent.files.map(\.path)
         r.pictures = sent.photos.map { p in .with { $0.name = p.name; $0.data = p.data } }
-        if let reply = sent.reply { r.reply = reply.proto }
+        // The list, and its first for a core from before it (docs/message-select-reply.md §5.4).
+        r.quotes = sent.quotes.map(\.herReply.proto)
+        if let first = sent.quotes.first { r.reply = first.herReply.proto }
         if convUp, let connection = conv?.connectionID, let session = live?.sessionID {
             r.connectionID = connection
             r.sessionID = session
@@ -1146,13 +1183,20 @@ nonisolated private func refusal(_ status: Int, _ body: Data) -> HerSignInRefusa
     return HerSignInRefusal((try? JSON.parse(body))?["error"].string ?? (text.isEmpty ? "HTTP \(status)" : text))
 }
 
+/// A quote's words, brought into view in the message of this key.
+struct HerQuoteFlash: Equatable {
+    let key: String
+    let text: String
+}
+
 /// What the owner wrote to Her and has not sent: words, photos and files.
 struct HerDraft: Equatable {
     var text = ""
     var photos: [Photo] = []
     var files: [File] = []
-    /// What the message replies to (docs/her-reply.md): no message by itself.
-    var reply: HerReply?
+    /// What the message replies to or marks (docs/her-reply.md, docs/message-select-reply.md): a reply is no message
+    /// by itself; marks are.
+    var quotes: [QuoteDraft] = []
 
     struct Photo: Equatable, Identifiable {
         let id = UUID()
@@ -1170,12 +1214,12 @@ struct HerDraft: Equatable {
         var pasted: Int?
     }
 
-    var isEmpty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && photos.isEmpty && files.isEmpty }
+    var isEmpty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && photos.isEmpty && files.isEmpty && !quotesSendAlone(quotes) }
 
     /// This draft, then what was written since it was sent.
     func joined(_ later: HerDraft) -> HerDraft {
         HerDraft(text: [text, later.text].filter { !$0.isEmpty }.joined(separator: "\n"), photos: photos + later.photos, files: files + later.files,
-                 reply: reply ?? later.reply)
+                 quotes: later.quotes.reduce(quotes) { adding($1, to: $0) })
     }
 }
 

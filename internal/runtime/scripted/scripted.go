@@ -465,6 +465,8 @@ func (s *session) executeTurn(ctx context.Context, in runtime.TurnInput) {
 		NativeLastItemID: userAnchor,
 	})
 
+	// The whole text of the message being run (the turn's prompt, or a steer's), for echo-prompt.
+	current := strings.TrimSpace(in.Prompt)
 	runLines := func(scriptLines []string) (done bool) {
 		for _, rawLine := range scriptLines {
 			line := strings.TrimSpace(rawLine)
@@ -490,6 +492,12 @@ func (s *session) executeTurn(ctx context.Context, in runtime.TurnInput) {
 			case "Reply":
 				replyParts = append(replyParts, "ready")
 				s.emit(runtime.Event{Kind: runtime.EventAssistantDelta, ItemID: msgItemID, Text: "ready"})
+
+			case "echo-prompt":
+				// The message exactly as the agent got it: what Hermesh wrote around the owner's words
+				// (docs/message-select-reply.md §5) shows in the reply.
+				replyParts = append(replyParts, current)
+				s.emit(runtime.Event{Kind: runtime.EventAssistantDelta, ItemID: msgItemID, Text: current})
 
 			case "say":
 				text := strings.ReplaceAll(rest, `\n`, "\n")
@@ -1216,6 +1224,7 @@ func (s *session) executeTurn(ctx context.Context, in runtime.TurnInput) {
 			break
 		}
 		for _, st := range steered {
+			current = strings.TrimSpace(st)
 			stLines := strings.Split(strings.TrimSpace(st), "\n")
 			if len(stLines) == 1 && !isDirective(stLines[0]) {
 				stLines = []string{"say Steered: " + stLines[0]}
@@ -1281,7 +1290,7 @@ func isDirective(line string) bool {
 	case "Reply", "say", "stream", "draft", "warn", "think", "think-open", "think-close", "sleep", "chatter", "tool-sleep", "output",
 		"hang", "crash", "overflow", "refuse-resume", "resume-start-reject", "retry-forever", "fail-times",
 		"fail", "message", "write", "shell", "run", "bg-shell", "bg-daemon", "ask", "propose-plan", "propose-artifact", "ask-secret",
-		"tokens", "notice", "resumed", "history", "images", "env", "inspect":
+		"tokens", "notice", "resumed", "history", "images", "env", "inspect", "echo-prompt":
 		return true
 	}
 	return false

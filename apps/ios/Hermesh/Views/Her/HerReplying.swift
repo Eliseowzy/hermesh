@@ -2,15 +2,17 @@ import HermeshHer
 import SwiftUI
 import UIKit.UIGestureRecognizerSubclass
 
-// Replying to a message of Her's conversation, or to a part of one (docs/her-reply.md §3.3). Touch and hold is the
-// way in: Reply, Copy, Select Text. Select Text opens the message's words on a sheet, where a part is selected as
-// anywhere on the iPhone, and Reply leads the edit menu. Swiping a message left replies to all of it, as in a
-// messenger; nothing is reached by the swipe alone.
+// Replying to a message of Her's conversation, or to a part of one (docs/her-reply.md §3.3), and marking words of it
+// (docs/message-select-reply.md). Touch and hold is the way in: Reply, Copy, Select Text. Select Text selects the
+// pressed paragraph where it is, with the iPhone's handles; Reply and 标记 lead the edit menu. Swiping a message left
+// replies to all of it, as in a messenger; nothing is reached by the swipe alone.
 
-/// How a row's message is replied to: to all of it, or to a part selected on a sheet.
+/// How a row's message is replied to: to all of it; to words selected in it, or marked (`quote`); or on a sheet, for a
+/// message too long to show whole (`select`).
 struct HerReplying {
     let reply: () -> Void
     let select: () -> Void
+    let quote: (_ words: String, _ partial: Bool, _ mark: Bool) -> Void
 }
 
 extension EnvironmentValues {
@@ -25,50 +27,17 @@ struct HerSelecting: Identifiable {
     let text: String
 }
 
-/// What a message replies to, as its bubble shows it: who said it, and what a tap does.
-struct HerQuote {
-    let reply: HerReply
-    /// The assistant's name.
-    let name: String
-    let show: () -> Void
-}
-
-/// What a message replies to, at the top of the owner's bubble: who said it and the words, three lines at most. A
-/// tap brings that message into view.
-struct HerQuoteCard: View {
-    let quote: HerQuote
-
-    var body: some View {
-        let who = quote.reply.own ? String(localized: "You") : quote.name
-        Button(action: quote.show) {
-            HStack(alignment: .top, spacing: 8) {
-                RoundedRectangle(cornerRadius: 1.5).fill(.white.opacity(0.8)).frame(width: 3)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(who).font(.footnote.weight(.semibold))
-                    Text(herPlainText(quote.reply.text)).font(.subheadline).lineLimit(3).multilineTextAlignment(.leading).opacity(0.86)
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.leading, 8).padding(.trailing, 10).padding(.vertical, 6)
-            .background(.white.opacity(0.17), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text(verbatim: "\(who): \(quote.reply.text)"))
-        .accessibilityHint(Text("Shows the message"))
-        .accessibilityIdentifier("her-quote")
-    }
-}
-
 extension View {
     /// A message's menu (Reply, Copy, Select Text) and the swipe that replies; where the message takes no reply,
     /// Copy alone. VoiceOver reaches Reply through the menu: an action of its own would make the bubble one
     /// element, and its words are read block by block.
-    func herMessageActions(copy text: String) -> some View { modifier(HerMessageActions(text: text)) }
+    /// `select` selects in the message where it is; without it, Select Text opens the words on a sheet.
+    func herMessageActions(copy text: String, select: (() -> Void)? = nil) -> some View { modifier(HerMessageActions(text: text, select: select)) }
 }
 
 private struct HerMessageActions: ViewModifier {
     let text: String
+    let select: (() -> Void)?
     @Environment(\.herReplying) private var replying
 
     func body(content: Content) -> some View {
@@ -76,7 +45,11 @@ private struct HerMessageActions: ViewModifier {
             .contextMenu {
                 if let replying { Button("Reply", systemImage: "arrowshape.turn.up.left", action: replying.reply) }
                 Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = text }
-                if let replying { Button("Select Text", systemImage: "character.cursor.ibeam", action: replying.select) }
+                if let select {
+                    Button("Select Text", systemImage: "character.cursor.ibeam", action: select).accessibilityIdentifier("message-select-text")
+                } else if let replying {
+                    Button("Select Text", systemImage: "character.cursor.ibeam", action: replying.select)
+                }
             }
             .modifier(HerSwipeToReply(action: replying?.reply))
     }

@@ -158,6 +158,9 @@ struct HerConversation: View {
         .sheet(item: $selecting) { from in
             HerSelectText(text: from.text) { picked in chat.reply(herQuote(ref: from.id, own: from.own, whole: from.text, selected: picked)) }
         }
+        .sheet(item: Binding(get: { chat.marking }, set: { chat.marking = $0 })) { q in
+            MarkSheet(quote: q, name: chat.bot?.name ?? "Her") { chat.keepMark(q, note: $0) }
+        }
         .onChange(of: preview != nil || page != nil || selecting != nil) { _, on in if on { hideKeyboard() } }
         // Her's onboarding: begun when her says no model works there, or HerStatus says so for a while (it says
         // Her runs a moment before her has listed her models); done once the conversation opens on a model.
@@ -241,9 +244,14 @@ extension HerConversation {
         Task {
             try? await Task.sleep(for: wait)
             withAnimation(still ? nil : .smooth) { proxy.scrollTo(key, anchor: .center) }
-            withAnimation(.easeOut(duration: 0.2)) { marked = key }
+            // Words quoted from it are washed where they are (chat.quoteFlash); a whole message is marked.
+            let words = chat.quoteFlash?.key == key
+            if !words { withAnimation(.easeOut(duration: 0.2)) { marked = key } }
             try? await Task.sleep(for: .seconds(1.6))
-            withAnimation(.easeOut(duration: 0.6)) { if marked == key { marked = nil } }
+            withAnimation(.easeOut(duration: 0.6)) {
+                if marked == key { marked = nil }
+                if chat.quoteFlash?.key == key { chat.quoteFlash = nil }
+            }
         }
     }
 }
@@ -424,6 +432,8 @@ private struct HerRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 if let source = row.source { HerRunSource(source: source) }
                 content.environment(\.herReplying, replying)
+                    .environment(\.messageMarks, chat.markedWords[row.key] ?? [])
+                    .environment(\.messageFlash, chat.quoteFlash?.key == row.key ? chat.quoteFlash?.text : nil)
             }
             .padding(marked ? 8 : 0)
             .background(marked ? Color.yellow.opacity(0.22) : .clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -457,21 +467,26 @@ private struct HerRow: View {
         let key = row.key, own = said.own
         return HerReplying(
             reply: { chat.reply(herQuote(ref: key, own: own, whole: words)) },
-            select: { selecting = HerSelecting(id: key, own: own, text: herPlainText(words)) })
+            select: { selecting = HerSelecting(id: key, own: own, text: herPlainText(words)) },
+            quote: { picked, partial, mark in
+                let q = QuoteDraft(ref: key, own: own, text: herQuote(ref: key, own: own, whole: herPlainText(words), selected: picked).text,
+                                   partial: partial, mark: mark)
+                if mark { chat.marking = q } else { chat.reply(q) }
+            })
     }
 
-    /// What the owner's message replies to, at the top of its bubble: a tap brings that message into view.
-    private var quote: HerQuote? {
-        row.reply.map { reply in HerQuote(reply: reply, name: chat.bot?.name ?? "Her") { chat.revealMessage = reply.ref } }
+    /// What the owner's message replies to or marks, at the top of its bubble: a tap brings that message into view.
+    private var quotes: HerBubbleQuotes {
+        HerBubbleQuotes(list: row.replies.map(QuoteDraft.init), name: chat.bot?.name ?? "Her") { chat.show($0) }
     }
 
     @ViewBuilder private var content: some View {
         switch row.kind {
         case .user(let text, let images, let files, let queued):
-            HerBubble(text: text, images: images, files: files, opening: opening, open: open, quote: quote).opacity(queued ? 0.62 : 1)
+            HerBubble(text: text, images: images, files: files, opening: opening, open: open, quotes: quotes).opacity(queued ? 0.62 : 1)
         case .waiting(let id, let text, let files, let error):
             VStack(alignment: .trailing, spacing: 5) {
-                HerBubble(text: text, images: [], files: files, quote: quote).opacity(0.62)
+                HerBubble(text: text, images: [], files: files, quotes: quotes).opacity(0.62)
                 // One her keeps refusing holds back those after it, so it can be discarded.
                 HStack(spacing: 8) {
                     if error.isEmpty || error == "offline" {
@@ -490,7 +505,7 @@ private struct HerRow: View {
             .accessibilityIdentifier("her-waiting")
         case .sending(let id, let text, let images, let files, let refused):
             VStack(alignment: .trailing, spacing: 5) {
-                HerBubble(text: text, images: images, files: files, quote: quote).opacity(refused == nil ? 0.62 : 1)
+                HerBubble(text: text, images: images, files: files, quotes: quotes).opacity(refused == nil ? 0.62 : 1)
                 HStack(spacing: 8) {
                     if let refused {
                         Label("Not delivered: \(refused)", systemImage: "exclamationmark.triangle").lineLimit(2)
@@ -608,10 +623,16 @@ struct HerBubble: View {
     let files: [String]
     var opening: String?
     var open: ((String) -> Void)?
-    /// What it replies to.
-    var quote: HerQuote?
+    /// What it replies to or marks.
+    var quotes: HerBubbleQuotes?
     @State private var lightbox: SessionLightboxPresentation?
     @Environment(\.herReplying) private var replying
+    @Environment(\.messageMarks) private var marks
+    @Environment(\.messageFlash) private var flash
+    /// Where it was last pressed, whether its words are being selected in, and where they are.
+    @State private var press: CGPoint?
+    @State private var selecting = false
+    @State private var textFrame: CGRect = .zero
 
     private static let bubbleImageCache: NSCache<NSString, UIImage> = {
         let c = NSCache<NSString, UIImage>()
@@ -656,9 +677,12 @@ struct HerBubble: View {
                     }
                 }
             }
-            if !text.isEmpty || quote != nil {
-                VStack(alignment: .leading, spacing: 7) {
-                    if let quote { HerQuoteCard(quote: quote).padding(.horizontal, -5).padding(.top, -1) }
+            if !text.isEmpty || quotes?.list.isEmpty == false {
+                let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+                let bubble = VStack(alignment: .leading, spacing: 7) {
+                    if let quotes, !quotes.list.isEmpty {
+                        QuotedInBubble(quotes: quotes.list, name: quotes.name, show: quotes.show)
+                    }
                     // Very long words show their beginning (herBubbleStart); all of them are on the sheet Select Text opens.
                     if let start = herBubbleStart(text) {
                         Text(verbatim: start + "…").lineSpacing(3)
@@ -669,14 +693,19 @@ struct HerBubble: View {
                                 .accessibilityIdentifier("her-show-all")
                         }
                     } else if !text.isEmpty {
-                        Text(text).lineSpacing(3)
+                        words
                     }
                 }
                 .foregroundStyle(Palette.bubbleText)
                 .padding(.horizontal, 14).padding(.vertical, 9)
-                .background(Palette.bubble, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .herMessageActions(copy: text)
+                .background(Palette.bubble, in: shape)
+                .contentShape(.contextMenuPreview, shape)
+                if selecting {
+                    bubble
+                } else {
+                    bubble.herMessageActions(copy: text, select: herBubbleStart(text) == nil && !text.isEmpty ? { selecting = true } : nil)
+                        .recordsPress { press = $0 }
+                }
             }
         }
         .padding(.leading, 48)
@@ -685,19 +714,58 @@ struct HerBubble: View {
     }
 }
 
-/// Her's words, in Markdown, in her bubble on the left.
+/// What an owner's bubble quotes or marks, the name quotes give Her, and what a tap on one does.
+struct HerBubbleQuotes {
+    let list: [QuoteDraft]
+    let name: String
+    let show: (QuoteDraft) -> Void
+}
+
+extension HerBubble {
+    /// The owner's words: as text, words marked underlined; while selected in, in the system's text view where they are.
+    @ViewBuilder fileprivate var words: some View {
+        if selecting {
+            SelectableRun(document: plainDocument(text, color: .white), whole: true,
+                          press: press.map { CGPoint(x: $0.x - textFrame.minX, y: $0.y - textFrame.minY) } ?? .zero,
+                          selecting: MessageSelecting(press: press, color: .white, tint: .white,
+                                                      reply: replying.map { r in { w, p in r.quote(w, p, false) } },
+                                                      mark: replying.map { r in { w, p in r.quote(w, p, true) } },
+                                                      end: { selecting = false }))
+        } else {
+            Text(markedWords(text, marks: marks, flash: flash)).lineSpacing(3)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { textFrame = $0 }
+        }
+    }
+}
+
+/// Her's words, in Markdown, in her bubble on the left: selected in where they are, from touch and hold's Select Text.
 struct HerWords: View {
     let text: String
+    @Environment(\.herReplying) private var replying
+    @State private var press: CGPoint?
+    @State private var selecting = false
 
     var body: some View {
-        MarkdownText(text: text, style: .bubble)
+        let words = MarkdownText(text: text, style: .bubble, selecting: selecting ? selection : nil)
             .herFill()
             .padding(.horizontal, 14).padding(.vertical, 9)
             .herReply()
-            .herMessageActions(copy: text)
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("her-reply")
-            .herSide()
+        Group {
+            if selecting {
+                words
+            } else {
+                words.herMessageActions(copy: text, select: { selecting = true }).recordsPress { press = $0 }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("her-reply")
+        .herSide()
+    }
+
+    private var selection: MessageSelecting {
+        MessageSelecting(press: press, reply: replying.map { r in { w, p in r.quote(w, p, false) } },
+                         mark: replying.map { r in { w, p in r.quote(w, p, true) } },
+                         end: { selecting = false })
     }
 }
 

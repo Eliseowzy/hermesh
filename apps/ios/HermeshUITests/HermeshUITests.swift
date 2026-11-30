@@ -424,9 +424,15 @@ final class HermeshUITests: XCTestCase {
     func join(herRuns: Bool = false) throws {
         XCTAssertTrue(app.buttons["scan-computer"].waitForExistence(timeout: 30), "the first page")
         let link = try control("invite", method: "POST")["link"] as! String
-        app.open(URL(string: link)!)
+        // Right after a Simulator's first boot the app can be up before it takes a link, and the system drops the open:
+        // the same link is opened again, as the owner would tap it again.
+        let joinPage = text("加入你的 Hermesh")
+        for _ in 0 ..< 3 where !joinPage.exists {
+            app.open(URL(string: link)!)
+            _ = joinPage.waitForExistence(timeout: 15)
+        }
         // Who it joins and what joining gives, before Face ID; how it works on request; nothing is sent until the tap.
-        XCTAssertTrue(text("加入你的 Hermesh").waitForExistence(timeout: 30), "the join page")
+        XCTAssertTrue(joinPage.waitForExistence(timeout: 15), "the join page")
         let scanned = app.descendants(matching: .any)["scanned-computer"].firstMatch
         XCTAssertTrue(scanned.exists && scanned.label.contains("已扫描它的二维码"), "the computer scanned")
         XCTAssertFalse(text("用面容 ID 签名加入请求").exists, "how joining works, folded")

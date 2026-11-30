@@ -22,6 +22,8 @@
     "interruptedByYou": "You interrupted this turn",
     "interrupted": "This turn was interrupted",
     "interruptedBy": "{{name}} interrupted this turn",
+    "quoteOwn": "Your words",
+    "quoteAgent": "From the reply",
     "sentBy": "Sent by {{name}}",
     "sentByAt": "Sent by {{name}} ·",
     "turnFailed": "Turn {{turn}} failed: {{title}}",

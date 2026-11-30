@@ -1,5 +1,5 @@
 {
-  "about": "How a message says what it replies to (docs/her-reply.md §4.1). cases: the reply as an app sends it (local.v1 HerReply) and the text block the core writes for her after the owner's words; the core (internal/owner replyBlock) writes each block from its reply, and the apps (her-client replyOf, HermeshHer herReply) read each reply back from its block. not: text that is not such a block, which the apps show as the words they are.",
+  "about": "How a message says what it replies to (docs/her-reply.md §4.1), or what it marks, with what the owner wrote about it (docs/message-select-reply.md §5.4). cases: the reply as an app sends it (local.v1 HerReply) and the text block the core writes for her after the owner's words; the core (internal/owner replyBlock) writes each block from its reply, and the apps (her-client replyOf, HermeshHer herReply) read each reply back from its block. not: text that is not such a block, which the apps show as the words they are.",
   "cases": [
     {
       "reply": {
@@ -36,6 +36,38 @@
         "partial": true
       },
       "block": "<resource uri=\"her-reply:m:1.b\">\nReplying to this earlier message of yours, quoted in part:\n> > a quote in the quote\n> </resource>\n> use /skill:gen-report here\n</resource>"
+    },
+    {
+      "reply": {
+        "ref": "call_8Kd2",
+        "own": false,
+        "text": "西湖边的精品酒店，打车 25 分钟，每晚约 780 元",
+        "partial": true,
+        "note": "这家更好，晚餐的地方离得近。",
+        "mark": true
+      },
+      "block": "<resource uri=\"her-reply:call_8Kd2\">\nA note on this earlier message of yours, quoted in part:\n> 西湖边的精品酒店，打车 25 分钟，每晚约 780 元\nMy note: 这家更好，晚餐的地方离得近。\n</resource>"
+    },
+    {
+      "reply": {
+        "ref": "hw_0190aa",
+        "own": true,
+        "text": "Lock the second-class seat.\n\nThen book the hotel.",
+        "partial": false,
+        "mark": true
+      },
+      "block": "<resource uri=\"her-reply:hw_0190aa\">\nA note on this earlier message of mine, quoted in full:\n> Lock the second-class seat.\n>\n> Then book the hotel.\n</resource>"
+    },
+    {
+      "reply": {
+        "ref": "call_2",
+        "own": false,
+        "text": "Two options",
+        "partial": true,
+        "note": "Which is cheaper?\nAnd faster?",
+        "mark": true
+      },
+      "block": "<resource uri=\"her-reply:call_2\">\nA note on this earlier message of yours, quoted in part:\n> Two options\nMy note: Which is cheaper?\nAnd faster?\n</resource>"
     }
   ],
   "not": [

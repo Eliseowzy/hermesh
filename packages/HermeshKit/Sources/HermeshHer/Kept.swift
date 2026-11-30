@@ -35,11 +35,16 @@ public struct HerOutgoing: Equatable, Sendable {
     public var refused: String?
     /// HerSend answered that her took it: it shows as sent until the conversation does.
     public var delivered: Bool
-    /// What it replies to.
-    public var reply: HerReply?
+    /// What it replies to or marks, in order.
+    public var replies: [HerReply]
+    /// The first of them.
+    public var reply: HerReply? {
+        get { replies.first }
+        set { replies = newValue.map { [$0] } ?? [] }
+    }
 
     public init(id: String, text: String, images: [HerImage] = [], files: [String] = [], ts: Double, refused: String? = nil, delivered: Bool = false,
-                reply: HerReply? = nil) {
+                reply: HerReply? = nil, replies: [HerReply] = []) {
         self.id = id
         self.text = text
         self.images = images
@@ -47,7 +52,7 @@ public struct HerOutgoing: Equatable, Sendable {
         self.ts = ts
         self.refused = refused
         self.delivered = delivered
-        self.reply = reply
+        self.replies = replies.isEmpty ? reply.map { [$0] } ?? [] : replies
     }
 }
 
@@ -83,18 +88,18 @@ public func herOutbox(sending: [HerOutgoing] = [], waiting list: [Hermesh_Local_
     let kept = list.filter { $0.botID == botID && $0.conversation == conversation }.sorted { millis($0) < millis($1) }
     for w in kept where !shown(w.id, w.text, millis(w)) {
         out.append(HerItem(key: w.id, ts: millis(w), kind: .waiting(id: w.id, text: w.text, files: w.localPaths.map(baseName), error: w.error),
-                           reply: w.hasReply ? HerReply(w.reply) : nil))
+                           replies: !w.quotes.isEmpty ? w.quotes.map(HerReply.init) : w.hasReply ? [HerReply(w.reply)] : []))
     }
     let inOutbox = Set(kept.map(\.id))
     for m in sending.sorted(by: { $0.ts < $1.ts }) where !inOutbox.contains(m.id) && !shown(m.id, m.text, m.ts) {
-        out.append(HerItem(key: m.id, ts: m.ts, kind: .sending(id: m.id, text: m.text, images: m.images, files: m.files, refused: m.refused), reply: m.reply))
+        out.append(HerItem(key: m.id, ts: m.ts, kind: .sending(id: m.id, text: m.text, images: m.images, files: m.files, refused: m.refused), replies: m.replies))
     }
     return out
 }
 
 extension HerReply {
     /// A reply as HerSend takes it and the outbox keeps it.
-    public init(_ r: Hermesh_Local_V1_HerReply) { self.init(ref: r.ref, own: r.own, text: r.text, partial: r.partial) }
+    public init(_ r: Hermesh_Local_V1_HerReply) { self.init(ref: r.ref, own: r.own, text: r.text, partial: r.partial, note: r.note, mark: r.mark) }
 
     public var proto: Hermesh_Local_V1_HerReply {
         .with {
@@ -102,6 +107,8 @@ extension HerReply {
             $0.own = own
             $0.text = text
             $0.partial = partial
+            $0.note = note
+            $0.mark = mark
         }
     }
 }

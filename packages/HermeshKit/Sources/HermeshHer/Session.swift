@@ -308,14 +308,14 @@ public func herReturned(_ e: JSON) -> [String] {
 }
 
 /// What the first of those messages that replied was replying to: it goes back into the composer with their words.
-public func herReturnedReply(_ e: JSON) -> HerReply? {
-    guard ["task_failed", "task_interrupted"].contains(e["type"].string ?? "") else { return nil }
-    for m in e["returned_input"].array ?? [] {
-        for c in m["content"].array ?? [] where c["type"].string == "text" {
-            if let reply = c["text"].string.flatMap(herReply) { return reply }
-        }
+public func herReturnedReply(_ e: JSON) -> HerReply? { herReturnedReplies(e).first }
+
+/// What those messages replied to or marked, in order: it goes back above the composer with their words.
+public func herReturnedReplies(_ e: JSON) -> [HerReply] {
+    guard ["task_failed", "task_interrupted"].contains(e["type"].string ?? "") else { return [] }
+    return (e["returned_input"].array ?? []).flatMap { m in
+        (m["content"].array ?? []).compactMap { c in c["type"].string == "text" ? c["text"].string.flatMap(herReply) : nil }
     }
-    return nil
 }
 
 public enum HerUserContent: Equatable, Sendable {

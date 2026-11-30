@@ -1,0 +1,800 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iPhone 消息选中、拷贝、回复与标记 · 原型</title>
+<style>
+:root{
+  --font-ios:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",system-ui,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Monaco,monospace;
+}
+[data-theme=light]{
+  --page:#e8eaf0;--page-fg:#1b1c22;--page-fg2:#62646f;--page-card:#fff;--page-bd:rgba(0,0,0,.08);
+  --i-bg:#fff;--i-l1:#000;--i-l2:rgba(60,60,67,.6);--i-l3:rgba(60,60,67,.3);--i-sep:rgba(0,0,0,.08);
+  --i-fill:rgba(118,118,128,.12);--i-fill-s:rgba(0,0,0,.045);--i-reply:#f4f4f7;--i-me:#3d5bff;--i-tint:#3d5bff;
+  --i-glass:rgba(255,255,255,.78);--i-glass-bd:rgba(0,0,0,.07);--i-sheet:#f2f2f7;--i-pop:rgba(250,250,252,.96);--i-mark:rgba(255,204,0,.30);
+  --i-pick:rgba(61,91,255,.22);--accent-bg:rgba(61,91,255,.10);--accent-t:#3d5bff;--fill:rgba(0,0,0,.045);--fill2:rgba(0,0,0,.075);
+  --code-bg:#fff;
+}
+[data-theme=dark]{
+  --page:#0d0e12;--page-fg:#ececf1;--page-fg2:#9a9ca8;--page-card:#1a1b20;--page-bd:rgba(255,255,255,.08);
+  --i-bg:#000;--i-l1:#fff;--i-l2:rgba(235,235,245,.6);--i-l3:rgba(235,235,245,.3);--i-sep:rgba(255,255,255,.1);
+  --i-fill:rgba(118,118,128,.24);--i-fill-s:rgba(255,255,255,.05);--i-reply:rgba(255,255,255,.06);--i-me:#4a66ff;--i-tint:#6f87ff;
+  --i-glass:rgba(44,44,48,.78);--i-glass-bd:rgba(255,255,255,.1);--i-sheet:#1c1c1e;--i-pop:rgba(44,44,48,.96);--i-mark:rgba(255,214,10,.24);
+  --i-pick:rgba(111,135,255,.32);--accent-bg:rgba(91,121,255,.18);--accent-t:#8ea0ff;--fill:rgba(255,255,255,.05);--fill2:rgba(255,255,255,.085);
+  --code-bg:#000;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--page);color:var(--page-fg);font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC",system-ui,sans-serif;min-height:100vh;padding-bottom:110px}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+svg{display:block}
+.top{max-width:1300px;margin:0 auto;padding:20px 24px 4px;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+.top h1{font-size:19px;margin:0;font-weight:650}
+.top span{color:var(--page-fg2);font-size:13px}
+.wrap{max-width:1300px;margin:0 auto;padding:10px 24px;display:flex;gap:28px;align-items:flex-start;justify-content:center;flex-wrap:wrap}
+.notes{width:400px;max-width:100%;flex:none;background:var(--page-card);border:1px solid var(--page-bd);border-radius:14px;padding:16px 18px;font-size:13px;line-height:1.65}
+.notes h3{margin:0 0 6px;font-size:14px}
+.notes p{margin:4px 0 0;color:var(--page-fg2)}
+.notes ul,.notes ol{margin:6px 0 0;padding-left:19px}
+.notes li{margin:3px 0}
+.notes .tag{display:inline-block;font-size:11px;padding:0 7px;border-radius:99px;background:var(--accent-bg);color:var(--accent-t);margin-right:5px;font-weight:600}
+.notes .tag.old{background:var(--fill2);color:var(--page-fg2)}
+.notes .tag.new{background:rgba(23,146,79,.12);color:#17924f}
+.notes .blk{margin-top:14px;padding-top:12px;border-top:1px solid var(--page-bd)}
+.notes kbd{font:11.5px var(--mono);padding:0 4px;border-radius:4px;background:var(--fill2)}
+.wire{margin-top:8px;display:flex;flex-direction:column;gap:6px}
+.wire .cap{font-size:11.5px;color:var(--page-fg2)}
+.wire pre{margin:0;padding:8px 10px;border-radius:8px;background:var(--fill);font:11.5px/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;color:var(--page-fg);max-height:260px;overflow:auto}
+.wire pre .hl{background:var(--accent-bg);color:var(--accent-t);border-radius:3px}
+.ctl{position:fixed;left:0;right:0;bottom:0;background:var(--page-card);border-top:1px solid var(--page-bd);padding:9px 16px;display:flex;flex-wrap:wrap;gap:6px 20px;align-items:center;font-size:12px;z-index:90}
+.ctl .g{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.ctl .g b{color:var(--page-fg2);font-weight:500;margin-right:4px}
+.ctl button{padding:3px 10px;border-radius:7px;background:var(--fill2);color:var(--page-fg)}
+.ctl button.on{background:var(--i-tint);color:#fff}
+.hide{display:none!important}
+
+/* ===== phone ===== */
+.phone{width:393px;height:852px;border-radius:56px;padding:12px;background:#111;box-shadow:0 30px 80px rgba(10,20,50,.35),inset 0 0 0 2px #333;flex:none}
+.scr{position:relative;width:100%;height:100%;border-radius:45px;overflow:hidden;background:var(--i-bg);color:var(--i-l1);font:17px/1.3 var(--font-ios);letter-spacing:-.2px;-webkit-touch-callout:none}
+.chrome{user-select:none;-webkit-user-select:none}
+.sb{position:absolute;top:0;left:0;right:0;height:50px;display:flex;justify-content:space-between;align-items:center;padding:6px 34px 0 40px;font-size:16px;font-weight:600;z-index:30;pointer-events:none}
+.island{position:absolute;top:11px;left:50%;transform:translateX(-50%);width:122px;height:35px;border-radius:20px;background:#000;z-index:31}
+.home{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);width:134px;height:5px;border-radius:3px;background:var(--i-l1);opacity:.85;z-index:70;pointer-events:none}
+.inav{position:absolute;top:50px;left:0;right:0;height:52px;display:flex;align-items:center;justify-content:center;gap:7px;font-weight:600;z-index:6}
+.gbtn{position:absolute;width:44px;height:44px;border-radius:22px;background:var(--i-glass);backdrop-filter:blur(20px);box-shadow:0 0 0 .5px var(--i-glass-bd),0 2px 10px rgba(0,0,0,.08);display:flex;align-items:center;justify-content:center;color:var(--i-l1)}
+.gbtn svg{width:18px;height:18px}
+.cap-title{height:44px;width:220px;border-radius:22px;background:var(--i-glass);backdrop-filter:blur(20px);box-shadow:0 0 0 .5px var(--i-glass-bd),0 2px 10px rgba(0,0,0,.08);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15}
+.cap-title b{font-size:15px;font-weight:600}
+.cap-title small{font-size:11.5px;color:var(--i-l2);font-weight:400}
+.av{border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffd6e7,#ff7eb6 40%,#7b61ff 100%);flex:none}
+.edge{position:absolute;left:0;right:0;z-index:5;pointer-events:none}
+.edge.t{top:0;height:128px;background:linear-gradient(var(--i-bg) 72%,transparent)}
+.edge.b{bottom:0;height:96px;background:linear-gradient(transparent,var(--i-bg) 70%)}
+.iscroll{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;padding:110px 16px 120px;touch-action:pan-y}
+.iscroll::-webkit-scrollbar{display:none}
+.col{display:flex;flex-direction:column;gap:10px;position:relative}
+.itime{align-self:center;font-size:12px;color:var(--i-l3);margin:4px 0;user-select:none}
+.prow{display:flex;position:relative;border-radius:14px;transition:background .5s,box-shadow .5s}
+.prow.me{justify-content:flex-end;padding-left:48px}
+.prow.her{padding-right:20px}
+.prow.flash{background:var(--i-mark);box-shadow:0 0 0 8px var(--i-mark)}
+.pb{position:relative;min-width:0;max-width:100%;padding:9px 14px;border-radius:18px;font-size:17px;line-height:1.36;overflow-wrap:anywhere;transition:transform .22s cubic-bezier(.2,0,0,1)}
+.drag{transition:none!important}
+.prow.her .pb{background:var(--i-reply);box-shadow:inset 0 0 0 .5px var(--i-sep)}
+.prow.me .pb{background:var(--i-me);color:#fff}
+.prow.me .pb .tx{white-space:pre-wrap}
+.tx p,.md p{margin:0}
+.tx p+p,.tx p+ul,.tx ul+p,.tx p+ol,.tx ol+p{margin-top:9px}
+.tx ul,.tx ol{margin:0;padding-left:22px}
+/* session: agent words, full width */
+.arow{position:relative;padding-bottom:8px;transition:background .5s,box-shadow .5s;border-radius:12px}
+.arow.flash{background:var(--i-mark);box-shadow:0 0 0 8px var(--i-mark)}
+.md{font-size:17px;line-height:1.42;transition:transform .22s cubic-bezier(.2,0,0,1)}
+.md p+p,.md p+ol,.md ol+p,.md p+pre,.md pre+p,.md ol+pre{margin-top:10px}
+.md ol{margin:0;padding-left:22px}.md li+li{margin-top:4px}
+.md code,.tx code{font:15px var(--mono);background:var(--i-fill-s);padding:1px 4px;border-radius:5px}
+.prow.me code{background:rgba(255,255,255,.18)}
+.cb{margin:10px 0 0;border-radius:12px;background:var(--code-bg);box-shadow:inset 0 0 0 .5px var(--i-sep);overflow:hidden}
+.cbh{height:30px;display:flex;align-items:center;justify-content:space-between;padding-left:12px;font-size:12px;color:var(--i-l2);border-bottom:.5px solid var(--i-sep);user-select:none}
+.cbh button{height:30px;padding:0 10px;display:flex;align-items:center;gap:4px;color:var(--i-l2)}
+.cbh svg{width:13px;height:13px}
+.cb pre{margin:0;padding:10px 12px;font:14px/1.5 var(--mono);overflow-x:auto;white-space:pre}
+.cb pre code{background:none;padding:0;font:inherit}
+.k1{color:#ad3da4}.k2{color:#3e7cc4}.k3{color:#c2410c}
+[data-theme=dark] .k1{color:#fc5fa3}[data-theme=dark] .k2{color:#6bdfff}[data-theme=dark] .k3{color:#ff8170}
+/* reply references inside a sent bubble */
+.qw{display:flex;align-items:center;gap:6px;margin:-2px -4px 6px;padding:4px 8px;border-radius:10px;background:rgba(255,255,255,.16);font-size:14px;line-height:19px;cursor:pointer;user-select:none;max-width:calc(100% + 8px)}
+.qw svg{width:13px;height:13px;flex:none;opacity:.9}
+.qw b{font-weight:600;flex:none}
+.qw span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.82;min-width:0;max-width:190px}
+.qp{display:flex;gap:8px;margin:-1px -5px 7px;padding:6px 10px 7px 8px;border-radius:11px;background:rgba(255,255,255,.16);font-size:15px;line-height:1.38;cursor:pointer;user-select:none;text-align:left}
+.qp::before{content:"";width:3px;border-radius:2px;background:rgba(255,255,255,.85);flex:none}
+.qp b{display:block;font-size:13px;font-weight:600;opacity:.92}
+.qp span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap}
+.qp span::before{content:"“"}.qp span::after{content:"”"}
+.qold{display:flex;gap:8px;margin:-1px -5px 7px;padding:6px 10px 6px 8px;border-radius:11px;background:rgba(255,255,255,.17);font-size:15px;line-height:1.38;cursor:pointer;user-select:none}
+.qold::before{content:"";width:3px;border-radius:2px;background:rgba(255,255,255,.8);flex:none}
+.qold b{display:block;font-size:13px;font-weight:600}
+.qold span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;opacity:.86;white-space:pre-wrap}
+.swp{position:absolute;right:2px;top:50%;width:30px;height:30px;margin-top:-15px;border-radius:15px;background:var(--i-fill);display:flex;align-items:center;justify-content:center;color:var(--i-l2);opacity:0;transform:scale(.6);pointer-events:none}
+.swp svg{width:15px;height:15px}
+.swp.arm{background:var(--i-tint);color:#fff}
+/* composer */
+.icomp{position:absolute;left:12px;right:12px;bottom:26px;display:flex;gap:8px;align-items:flex-end;z-index:8}
+.iplus{width:44px;height:44px;border-radius:22px;background:var(--i-glass);backdrop-filter:blur(20px);box-shadow:0 0 0 .5px var(--i-glass-bd),0 2px 10px rgba(0,0,0,.08);display:flex;align-items:center;justify-content:center;flex:none;color:var(--i-l1)}
+.iplus svg{width:19px;height:19px}
+.ibox{flex:1;min-width:0;border-radius:22px;background:var(--i-glass);backdrop-filter:blur(20px);box-shadow:0 0 0 .5px var(--i-glass-bd),0 2px 10px rgba(0,0,0,.08);display:flex;flex-direction:column;overflow:hidden}
+.cq{display:flex;gap:9px;align-items:center;padding:9px 8px 8px 14px;border-bottom:.5px solid var(--i-sep);animation:qin .24s cubic-bezier(.2,0,0,1)}
+@keyframes qin{from{opacity:0;transform:translateY(6px)}}
+.cq .k{flex:1;min-width:0}
+.cq b{display:flex;align-items:center;gap:5px;font-size:13px;font-weight:600;color:var(--i-tint);line-height:17px}
+.cq b svg{width:13px;height:13px}
+.cq .s1{display:block;font-size:14px;line-height:19px;color:var(--i-l2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cq .s2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14px;line-height:19px;color:var(--i-l1);white-space:pre-wrap}
+.cq .s2::before{content:"“"}.cq .s2::after{content:"”"}
+.cq.part::before,.cq.old::before{content:"";width:3px;align-self:stretch;border-radius:2px;background:var(--i-tint);flex:none}
+.cq.old .s1{color:var(--i-l2)}
+.cq .x{width:28px;height:28px;display:flex;align-items:center;justify-content:center;flex:none}
+.cq .x i{width:20px;height:20px;border-radius:10px;background:var(--i-fill);display:flex;align-items:center;justify-content:center;color:var(--i-l2)}
+.cq .x svg{width:9px;height:9px}
+.irow{display:flex;align-items:center;min-height:44px;padding:0 6px 0 16px;gap:6px}
+.irow input{flex:1;min-width:0;border:0;outline:none;background:none;font:16px var(--font-ios);color:var(--i-l1)}
+.irow input::placeholder{color:var(--i-l3)}
+.isend{width:32px;height:32px;border-radius:16px;background:var(--i-tint);color:#fff;display:flex;align-items:center;justify-content:center;flex:none}
+.isend:disabled{background:var(--i-fill);color:var(--i-l3);cursor:default}
+.isend svg{width:16px;height:16px}
+/* notes (批注) */
+.qn{display:flex;gap:8px;margin:-1px -5px 6px;padding:6px 10px 7px 8px;border-radius:11px;background:rgba(255,255,255,.16);cursor:pointer;user-select:none;text-align:left;width:calc(100% + 10px)}
+.qn::before{content:"";width:3px;border-radius:2px;background:rgba(255,255,255,.85);flex:none}
+.qn > div{min-width:0}
+.qn b{display:block;font-size:12.5px;font-weight:600;opacity:.85}
+.qn .ex{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14px;line-height:1.36;opacity:.82;white-space:pre-wrap}
+.qn .ex::before{content:"“"}.qn .ex::after{content:"”"}
+.qn .nt{margin-top:3px;font-size:15px;line-height:1.38;font-weight:500}
+.qmore{display:block;margin:0 0 6px;font-size:14px;font-weight:600;opacity:.9;text-decoration:underline;user-select:none}
+.pb .qn:last-child,.pb .qmore:last-child{margin-bottom:-1px}
+.marks{position:absolute;inset:0;pointer-events:none;z-index:2}
+.marks i{position:absolute;background:rgba(255,186,0,.16);border-bottom:2px solid rgba(232,160,0,.85);border-radius:1px}
+[data-theme=dark] .marks i{background:rgba(255,196,0,.14);border-bottom-color:rgba(255,196,0,.75)}
+.cq.tray{cursor:pointer}
+.cq.tray::before{content:"";width:3px;align-self:stretch;border-radius:2px;background:#e8a000;flex:none}
+.cq.tray b{color:var(--i-l1)}
+.cq.tray b svg{color:#e8a000}
+.cq .chv{width:28px;height:28px;display:flex;align-items:center;justify-content:center;color:var(--i-l2);flex:none}
+.cq .chv svg{width:14px;height:14px}
+.tlist{background:var(--i-bg);max-height:268px;overflow-y:auto;border-bottom:.5px solid var(--i-sep);animation:qin .22s cubic-bezier(.2,0,0,1)}
+.thead{display:flex;align-items:center;justify-content:space-between;padding:9px 14px 4px;font-size:13px;font-weight:600;color:var(--i-l2)}
+.thead button{color:var(--i-tint);font-weight:600;font-size:14px}
+.titem{display:flex;gap:9px;align-items:flex-start;padding:7px 8px 8px 14px;cursor:pointer}
+.titem + .titem{border-top:.5px solid var(--i-sep)}
+.titem::before{content:"";width:3px;align-self:stretch;border-radius:2px;background:#e8a000;flex:none}
+.titem.reply::before{background:var(--i-tint)}
+.titem .k{flex:1;min-width:0}
+.titem .w{font-size:12px;color:var(--i-l2);line-height:16px}
+.titem .ex{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14px;line-height:19px;color:var(--i-l1);white-space:pre-wrap}
+.titem .ex::before{content:"“"}.titem .ex::after{content:"”"}
+.titem .nt{font-size:14px;line-height:19px;color:var(--i-l2);margin-top:2px}
+.titem .add{font-size:13.5px;color:var(--i-tint);margin-top:2px}
+.titem .x{width:28px;height:28px;display:flex;align-items:center;justify-content:center;flex:none}
+.titem .x i{width:20px;height:20px;border-radius:10px;background:var(--i-fill);display:flex;align-items:center;justify-content:center;color:var(--i-l2)}
+.titem .x svg{width:9px;height:9px}
+.nsheet{position:absolute;left:0;right:0;bottom:0;background:var(--i-sheet);border-radius:26px 26px 0 0;z-index:50;display:flex;flex-direction:column;box-shadow:0 -10px 40px rgba(0,0,0,.18);animation:sup .3s cubic-bezier(.2,0,0,1);padding-bottom:300px}
+.nsheet .sh .l{position:absolute;left:16px;right:auto;color:var(--i-tint);font-weight:400}
+.nsheet .src{margin:2px 16px 10px;display:flex;gap:9px;padding:9px 12px 10px 10px;border-radius:12px;background:var(--i-bg)}
+.nsheet .src::before{content:"";width:3px;border-radius:2px;background:#e8a000;flex:none}
+.nsheet .src b{display:block;font-size:12.5px;color:var(--i-l2);font-weight:600}
+.nsheet .src span{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;font-size:15px;line-height:1.38;white-space:pre-wrap}
+.nsheet textarea{margin:0 16px;min-height:92px;border:0;outline:none;border-radius:12px;background:var(--i-bg);padding:11px 12px;font:16px/1.4 var(--font-ios);color:var(--i-l1);resize:none}
+.nsheet textarea::placeholder{color:var(--i-l3)}
+.kbd{position:absolute;left:0;right:0;bottom:0;height:290px;background:var(--i-fill);display:flex;align-items:center;justify-content:center;color:var(--i-l3);font-size:13px;border-top:.5px solid var(--i-sep);z-index:51;pointer-events:none}
+/* in-place selection */
+.picks{position:absolute;inset:0;pointer-events:none;z-index:3}
+.picks i{position:absolute;background:var(--i-pick);border-radius:2px}
+.picks i.onme{background:rgba(255,255,255,.36)}
+.picks i.mark{background:var(--i-mark)}
+.hdl{position:absolute;z-index:4;width:2px;background:var(--i-tint);touch-action:none}
+.hdl.onme{background:#fff}
+.hdl::before{content:"";position:absolute;left:-30px;right:-30px;top:-22px;bottom:-22px}
+.hdl::after{content:"";position:absolute;left:50%;width:11px;height:11px;margin-left:-5.5px;border-radius:50%;background:inherit}
+.hdl.s::after{top:-10px}.hdl.e::after{bottom:-10px}
+.hdl{cursor:grab}
+/* edit menu, the system's horizontal capsule */
+.iedit{position:absolute;z-index:60;display:flex;align-items:stretch;border-radius:12px;background:var(--i-pop);backdrop-filter:blur(30px);box-shadow:0 6px 24px rgba(0,0,0,.22),0 0 0 .5px var(--i-glass-bd);overflow:hidden;font-size:15px;animation:pin .14s ease-out;white-space:nowrap;user-select:none}
+@keyframes pin{from{opacity:0;transform:scale(.94)}}
+.iedit button{padding:9px 12px;display:flex;align-items:center}
+.iedit button+button{border-left:.5px solid var(--i-sep)}
+.iedit button.pri{color:var(--i-tint);font-weight:600}
+.iedit button.chev{padding:9px 9px;color:var(--i-l2)}
+.iedit button.chev svg{width:9px;height:14px}
+/* context menu (today) */
+.iscrim{position:absolute;inset:0;z-index:40;background:rgba(0,0,0,.16);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);animation:fade .18s}
+@keyframes fade{from{opacity:0}}
+.ilift{position:absolute;z-index:41;margin:0;animation:lift .22s cubic-bezier(.2,0,0,1) forwards;box-shadow:0 10px 30px rgba(0,0,0,.18);pointer-events:none}
+@keyframes lift{to{transform:scale(1.025)}}
+.ilift.peek{pointer-events:auto;user-select:text;-webkit-user-select:text;cursor:text;animation:none;transform:scale(1.025)}
+.ilift.peek ::selection{background:var(--i-pick)}
+.prow.me .pb.ilift.peek ::selection,.pb.ilift.peek .tx::selection{background:rgba(255,255,255,.36)}
+.imenu{position:absolute;z-index:42;width:240px;border-radius:14px;background:var(--i-pop);backdrop-filter:blur(30px);box-shadow:0 10px 40px rgba(0,0,0,.24);overflow:hidden;animation:mpop .2s cubic-bezier(.2,0,0,1);user-select:none}
+@keyframes mpop{from{opacity:0;transform:scale(.85)}}
+.imenu button,.imenu .info{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:11px 16px;font-size:17px;text-align:left}
+.imenu .info{font-size:13px;color:var(--i-l2);padding:8px 16px}
+.imenu > * + *{border-top:.5px solid var(--i-sep)}
+.imenu .gap{height:8px;background:var(--i-fill);padding:0}
+.imenu svg{width:19px;height:19px;flex:none}
+/* select-text sheet (today) */
+.isheet{position:absolute;left:0;right:0;bottom:0;height:64%;background:var(--i-sheet);border-radius:26px 26px 0 0;z-index:50;display:flex;flex-direction:column;box-shadow:0 -10px 40px rgba(0,0,0,.18);animation:sup .3s cubic-bezier(.2,0,0,1)}
+@keyframes sup{from{transform:translateY(100%)}}
+.grab{width:36px;height:5px;border-radius:3px;background:var(--i-l3);margin:6px auto 0;flex:none}
+.sh{height:46px;display:flex;align-items:center;justify-content:center;font-weight:600;position:relative;flex:none}
+.sh button{position:absolute;right:16px;color:var(--i-tint);font-weight:600;font-size:17px}
+.stext{flex:1;overflow-y:auto;padding:6px 20px 40px;font-size:17px;line-height:1.45;user-select:text;-webkit-user-select:text;cursor:text;white-space:pre-wrap}
+.stext::selection{background:rgba(61,91,255,.28)}
+.press{animation:press .45s linear}
+@keyframes press{to{transform:scale(.985)}}
+</style>
+</head>
+<body>
+<div class="top"><h1>iPhone 消息选中、拷贝、回复与标记 · 原型</h1><span>用鼠标模拟手指：按住约半秒 = 长按（原来的菜单）→ 选择文本；拖蓝色手柄调整范围；编辑菜单里有「回复」和「标记」。右侧逐层显示发给 Claude Code / Her 的内容。</span></div>
+<div class="wrap"><div class="phone"><div class="scr" id="scr"></div></div><aside class="notes" id="notes"></aside></div>
+<div class="ctl" id="ctl"></div>
+
+<script>
+const I = {
+  reply:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5A5.5 5.5 0 0 1 20 14.5V20"/></svg>',
+  copy:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15"/></svg>',
+  sel:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h1.5A1.5 1.5 0 0 1 12 5.5v13a1.5 1.5 0 0 1-1.5 1.5H9M15 4h-1.5A1.5 1.5 0 0 0 12 5.5M15 20h-1.5a1.5 1.5 0 0 1-1.5-1.5"/></svg>',
+  rewind:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>',
+  fork:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5" r="2"/><circle cx="18" cy="5" r="2"/><circle cx="12" cy="19" r="2"/><path d="M6 7v2a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3V7M12 12v5"/></svg>',
+  x:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  up:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
+  back:'<svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>',
+  menu:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
+  dots:'<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>',
+  chevR:'<svg viewBox="0 0 9 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l5 5-5 5"/></svg>',
+  pen:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9a2.1 2.1 0 0 0-4-4L4 16v4Z"/><path d="M13.5 6.5l4 4"/></svg>',
+  chevU:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>',
+  chevL:'<svg viewBox="0 0 9 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 2 2 7l5 5"/></svg>',
+};
+const LIMIT = 2000;
+
+/* ---------- data ---------- */
+const herSeed = () => [
+  { t: "周一 14:02" },
+  { id: "m1", who: "me", text: "下周三到周五去杭州出差，帮我排一下行程。" },
+  { id: "m2", who: "bot", html: "<p>排好了，先看整体安排：</p><p><b>周三</b></p><ul><li>上午 9:05 的高铁出发，10:12 到杭州东站</li><li>下午 2 点到客户园区，先和对方技术负责人过一遍接口方案</li></ul><p><b>周四</b></p><ul><li>上午内部评审，建议留出 1 小时准备演示环境</li><li>下午 3 点正式汇报，结束后对方安排了晚餐</li></ul><p><b>周五</b></p><ul><li>上午机动，可以处理遗留问题</li><li>下午 4:30 的高铁返程，6 点前到家</li></ul>" },
+  { id: "m3", who: "bot", html: "<p>酒店有两个候选：</p><ol><li>园区旁的商务酒店，步行 5 分钟，每晚约 520 元</li><li>西湖边的精品酒店，打车 25 分钟，每晚约 780 元</li></ol><p>如果以通勤为先，我建议选第一个。</p>" },
+  { id: "m4", who: "me", text: "预算没问题。周四晚餐大概几点结束？" },
+  { id: "m5", who: "bot", html: "<p>对方行政说一般 8:30 左右结束。我在日历里留到了 9 点，之后没有别的安排。</p>" },
+  { id: "m6", who: "bot", html: "<p>另外提醒一下：周五返程的票现在只剩二等座，一等座需要候补。要我先锁一张二等座吗？</p>" },
+  { t: "14:31" },
+  { id: "m7", who: "me", text: "先锁上吧。", quotes: [{ id: "m6", who: "bot", part: false, kind: "reply", text: "另外提醒一下：周五返程的票现在只剩二等座，一等座需要候补。要我先锁一张二等座吗？" }] },
+  { id: "m8", who: "bot", html: "<p>已锁定周五 16:30 的二等座，30 分钟内付款有效。你确认后我再出票。</p>" },
+  { id: "m9", who: "me", text: "这家周四晚上从晚餐的地方回去方便吗？", quotes: [{ id: "m3", who: "bot", part: true, kind: "reply", text: "西湖边的精品酒店，打车 25 分钟，每晚约 780 元" }] },
+];
+const sesSeed = () => [
+  { id: "s1", who: "me", text: "登录页在 iPhone 上，键盘弹出来会把登录按钮挡住，帮我看一下。" },
+  { id: "s2", who: "bot", html: "<p>找到原因了：<code>LoginView</code> 外层是一个固定高度的 <code>VStack</code>，键盘弹出时它没有让出位置，按钮就被盖在键盘下面。</p><p>有两种改法：</p><ol><li>去掉固定高度，用 <code>ScrollView</code> 包住表单，键盘出来时可以滚到按钮。</li><li>保留现在的布局，把按钮放进 <code>.safeAreaInset(edge: .bottom)</code>，让它跟着键盘上移。</li></ol><p>我倾向第二种：改动小，也不影响现有的入场动画。</p>", code: { lang: "swift", html: '<span class="k2">.safeAreaInset</span>(edge: .bottom) {\n    <span class="k2">SignInButton</span>(action: signIn)\n        .<span class="k2">padding</span>(.horizontal, <span class="k3">20</span>)\n}' } },
+  { id: "s3", who: "me", text: "用第二种。" },
+  { id: "s4", who: "bot", html: "<p>改好了。在 iPhone 17 Pro 模拟器上试过：键盘弹出时按钮跟着上移，不再被挡住；收起键盘后回到原位。</p><p>改动只在 <code>LoginView.swift</code> 里，一共 6 行。</p>" },
+  { id: "s5", who: "me", text: "横屏的时候也会跟着上移吗？", quotes: [{ id: "s2", who: "bot", part: true, kind: "reply", text: "保留现在的布局，把按钮放进 .safeAreaInset(edge: .bottom)，让它跟着键盘上移。" }] },
+  { id: "s6", who: "bot", html: "<p>会。<code>.safeAreaInset</code> 跟的是键盘让出的安全区，横屏时一样生效，我在横屏下也试过了。</p><p>不过横屏时屏幕矮，表单上半部分会被推出屏幕，用户看不到正在输入的密码框。要不要一起处理？</p>" },
+  { id: "s7", who: "me", text: "", quotes: [
+    { id: "s6", who: "bot", part: true, kind: "note", text: "横屏时屏幕矮，表单上半部分会被推出屏幕，用户看不到正在输入的密码框。", note: "要处理，横屏时改成可以滚动。" },
+    { id: "s2", who: "bot", part: true, kind: "note", text: "去掉固定高度，用 ScrollView 包住表单，键盘出来时可以滚到按钮。", note: "横屏的问题是不是用这个方案更合适？两个一起考虑。" },
+    { id: "s4", who: "bot", part: true, kind: "note", text: "改动只在 LoginView.swift 里，一共 6 行。", note: "" },
+  ] },
+];
+
+/* Words for the second action, to compare: each set names the action, the field, the count and the empty note. */
+const COPY = {
+  mark: { verb: "标记", ph: "问一句，或说点什么（可不写）", add: "加一句", count: (n) => `${n} 处标记`, more: (n) => `还有 ${n} 处标记` },
+  line: { verb: "划线", ph: "写想法（可不写）", add: "写想法", count: (n) => `${n} 处划线`, more: (n) => `还有 ${n} 处划线` },
+  note: { verb: "批注", ph: "写点意见（可不写）", add: "添加意见", count: (n) => `${n} 条批注`, more: (n) => `还有 ${n} 条批注` },
+};
+const C = () => COPY[S.copy];
+const S = { copy: "mark", page: "ses", mode: "new", theme: "light", msgs: { her: [], ses: [] }, quotes: [], open: false, sel: null, wire: null, clip: null, n: 50, k: 1 };
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const botName = () => (S.page === "her" ? "Her" : "Claude Code");
+const isNow = () => S.mode === "now";
+const whoName = (q) => (q.who === "bot" ? botName() : "你");
+function reset() {
+  const strip = (l) => (isNow() ? l.filter((m) => !(m.quotes && (S.page === "ses" || m.quotes.some((q) => q.kind === "note")))) : l);
+  S.msgs = { her: strip(herSeed()), ses: strip(sesSeed()) };
+  S.quotes = []; S.open = false; S.sel = null; S.wire = null; S.clip = null;
+}
+const msgs = () => S.msgs[S.page];
+const byId = (id) => msgs().find((m) => m.id === id);
+/* A message's words as the app keeps them: plain text, one line per paragraph or list item. */
+function plainOf(root) {
+  let out = "";
+  const walk = (n) => {
+    if (n.nodeType === 3) { out += n.data; return; }
+    if (n.classList && n.classList.contains("cbh")) return;
+    const block = /^(P|LI|PRE|DIV)$/.test(n.nodeName) && n !== root;
+    if (block && out && !out.endsWith("\n")) out += "\n";
+    n.childNodes.forEach(walk);
+    if (block && !out.endsWith("\n")) out += "\n";
+  };
+  walk(root);
+  return out.trim();
+}
+const norm = (s) => s.replace(/\s+/g, " ").trim();
+/* One reply with no note shows as a reply; anything more is a list of notes. */
+const asNotes = (list) => list.length > 1 || list.some((q) => q.kind === "note");
+
+/* ---------- skeleton ---------- */
+function build() {
+  const ses = S.page === "ses";
+  $("#scr").innerHTML = `
+    <div class="sb chrome"><span>9:41</span><span style="width:26px;height:12px;border-radius:4px;background:currentColor;opacity:.9"></span></div><div class="island"></div>
+    <div class="inav chrome">${ses
+      ? `<span class="gbtn" style="left:16px">${I.menu}</span><span class="cap-title"><b>修复登录页键盘遮挡</b><small>MacBook Pro · hermesh</small></span><span class="gbtn" style="right:16px">${I.dots}</span>`
+      : `<span class="gbtn" style="left:16px">${I.menu}</span><span class="av" style="width:26px;height:26px"></span>Her`}</div>
+    <div class="iscroll" id="iscroll"><div class="col" id="col"></div></div><div class="edge t"></div><div class="edge b"></div>
+    <div class="icomp chrome"><button class="iplus" aria-label="添加">${I.plus}</button>
+      <div class="ibox"><div id="cq"></div><div class="irow"><input id="iin" placeholder="${ses ? "回复 Claude Code" : "给 Her 发消息"}"><button class="isend" id="isend" aria-label="发送" disabled>${I.up}</button></div></div></div>
+    <div id="iover"></div>
+    <div class="home"></div>`;
+  const inp = $("#iin");
+  inp.addEventListener("input", ready);
+  inp.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); send(); } });
+  $("#isend").addEventListener("click", send);
+  $("#iscroll").addEventListener("scroll", () => { if (S.sel) { paintSel(); hideMenuWhileScrolling(); } });
+  wireGestures();
+}
+
+/* ---------- conversation ---------- */
+function refsHtml(m) {
+  const list = m.quotes;
+  if (isNow()) { const q = list[0]; return `<button class="qold" data-qi="0"><div><b>${whoName(q)}</b><span>${esc(q.text)}</span></div></button>`; }
+  if (!asNotes(list)) {
+    const q = list[0];
+    if (!q.part && S.page === "her") return `<button class="qw" data-qi="0">${I.reply}<b>${whoName(q)}</b><span>${esc(q.text.replace(/\n/g, " "))}</span></button>`;
+    return `<button class="qp" data-qi="0"><div><b>${q.part ? (q.who === "bot" ? whoName(q) + " 的一段" : "你的一段") : whoName(q)}</b><span>${esc(q.text)}</span></div></button>`;
+  }
+  const shown = m.expanded ? list : list.slice(0, 2);
+  const cards = shown.map((q, i) => `<button class="qn" data-qi="${i}"><div><b>${q.part ? (q.who === "bot" ? whoName(q) + " 的一段" : "你的一段") : whoName(q)}</b><span class="ex">${esc(q.text)}</span>${q.note ? `<div class="nt">${esc(q.note)}</div>` : ""}</div></button>`).join("");
+  const more = list.length > 2 && !m.expanded ? `<button class="qmore" data-more="${m.id}">${C().more(list.length - 2)}</button>` : "";
+  return cards + more;
+}
+function rowHtml(m) {
+  if (m.t) return `<div class="itime">${m.t}</div>`;
+  if (m.who === "me") {
+    const words = m.text ? `<div class="tx sel-root">${esc(m.text)}</div>` : "";
+    return `<div class="prow me" data-mid="${m.id}"><div class="pb">${m.quotes ? refsHtml(m) : ""}${words}<div class="swp">${I.reply}</div></div></div>`;
+  }
+  if (S.page === "her") return `<div class="prow her" data-mid="${m.id}"><div class="pb"><div class="tx sel-root">${m.html}</div><div class="swp">${I.reply}</div></div></div>`;
+  const code = m.code ? `<div class="cb"><div class="cbh"><span>${m.code.lang}</span><button data-copycode="${m.id}">${I.copy}拷贝</button></div><pre><code>${m.code.html}</code></pre></div>` : "";
+  return `<div class="arow" data-mid="${m.id}"><div class="md sel-root">${m.html}${code}</div><div class="swp">${I.reply}</div></div>`;
+}
+function paint(scrollEnd) {
+  const keep = $("#iscroll") ? $("#iscroll").scrollTop : 0;
+  $("#col").innerHTML = msgs().map(rowHtml).join("") + '<div class="marks" id="marks"></div><div class="picks" id="picks"></div>';
+  $("#iscroll").scrollTop = scrollEnd ? 1e6 : keep;
+  paintMarks();
+  paintBar();
+  paintNotes();
+}
+
+/* ---------- finding words in a message ---------- */
+function findRange(root, text) {
+  const want = norm(text); if (!want) return null;
+  const nodes = textNodes(root); let flat = "", map = [];
+  for (const n of nodes) for (let i = 0; i < n.data.length; i++) { const sp = /\s/.test(n.data[i]); if (sp && flat.endsWith(" ")) continue; flat += sp ? " " : n.data[i]; map.push([n, i]); }
+  const at = flat.indexOf(want);
+  if (at < 0) return null;
+  const r = document.createRange(); const [sn, so] = map[at]; const [en, eo] = map[at + want.length - 1]; r.setStart(sn, so); r.setEnd(en, eo + 1);
+  return r;
+}
+/* Words with a note waiting to be sent stay marked in their message while the owner reads on. */
+function paintMarks() {
+  const layer = $("#marks"); if (!layer) return;
+  layer.innerHTML = "";
+  for (const q of S.quotes) {
+    if (q.kind !== "note") continue;
+    const row = document.querySelector(`[data-mid="${q.id}"]`); if (!row) continue;
+    const r = findRange(row.querySelector(".sel-root"), q.text); if (!r) continue;
+    for (const x of rectsOf(r)) layer.insertAdjacentHTML("beforeend", `<i style="left:${x.x}px;top:${x.y}px;width:${x.w}px;height:${x.h}px"></i>`);
+  }
+}
+
+/* ---------- above the composer ---------- */
+function paintBar() {
+  const box = $("#cq"), list = S.quotes;
+  if (!list.length) { box.innerHTML = ""; ready(); return; }
+  if (!asNotes(list)) {
+    const q = list[0], who = q.who === "bot" ? botName() : null;
+    let cls, head, body;
+    if (isNow()) { cls = "old"; head = who ? `回复 ${who}` : "引用自己的消息"; body = `<span class="s1">${esc(q.text.replace(/\n/g, " "))}</span>`; }
+    else if (!q.part && S.page === "her") { cls = "whole"; head = `${I.reply}${who ? `回复 ${who}` : "回复自己的消息"}`; body = `<span class="s1">${esc(q.text.replace(/\n/g, " "))}</span>`; }
+    else { cls = "part"; head = q.part ? (who ? `引用 ${who} 的一段` : "引用自己的一段") : (who ? `引用 ${who} 的消息` : "引用自己的消息"); body = `<span class="s2">${esc(q.text)}</span>`; }
+    box.innerHTML = `<div class="cq ${cls}"><div class="k"><b>${head}</b>${body}</div><button class="x" aria-label="取消回复"><i>${I.x}</i></button></div>`;
+    $(".x", box).onclick = () => { S.quotes = []; paintBar(); paintMarks(); paintNotes(); };
+    ready(); return;
+  }
+  const last = list.at(-1);
+  if (!S.open) {
+    box.innerHTML = `<div class="cq tray"><div class="k"><b>${I.pen}${C().count(list.length)}</b><span class="s1">${esc(last.note || "“" + last.text.replace(/\n/g, " ") + "”")}</span></div><span class="chv">${I.chevU}</span></div>`;
+    $(".tray", box).onclick = () => { S.open = true; paintBar(); };
+  } else {
+    box.innerHTML = `<div class="tlist"><div class="thead"><span>${C().count(list.length)} · 随这条消息一起发出</span><button>收起</button></div>${list.map((q, i) => `<div class="titem ${q.kind}" data-i="${i}"><div class="k"><div class="w">${q.part ? whoName(q) + " 的一段" : whoName(q)}</div><span class="ex">${esc(q.text)}</span>${q.note ? `<div class="nt">${esc(q.note)}</div>` : `<div class="add">${C().add}</div>`}</div><button class="x" aria-label="删除批注"><i>${I.x}</i></button></div>`).join("")}</div>`;
+    $(".thead button", box).onclick = () => { S.open = false; paintBar(); };
+    box.querySelectorAll(".titem").forEach((it) => {
+      const i = +it.dataset.i;
+      it.onclick = () => noteSheet(S.quotes[i]);
+      $(".x", it).onclick = (e) => { e.stopPropagation(); S.quotes.splice(i, 1); if (S.quotes.length < 2) S.open = false; paintBar(); paintMarks(); paintNotes(); };
+    });
+  }
+  ready();
+}
+const canSend = () => !!$("#iin").value.trim() || S.quotes.some((q) => q.kind === "note");
+function ready() { $("#isend").disabled = !canSend(); }
+function addQuote(q) {
+  const same = S.quotes.find((x) => x.id === q.id && norm(x.text) === norm(q.text));
+  if (isNow()) S.quotes = [q];
+  else if (same) Object.assign(same, q.kind === "note" ? { kind: "note" } : {});
+  else S.quotes.push(q);
+  clearSel(); paintBar(); paintMarks(); paintNotes();
+}
+/* Reply: one more quote, and the keyboard. */
+function reply(q) { addQuote({ ...q, kind: "reply", note: "" }); $("#iin").focus({ preventScroll: true }); $("#scr").scrollTop = 0; }
+/* 批注: the words, a note if the owner wants one, and back to reading. */
+function noteSheet(q, isNew) {
+  closeOver();
+  $("#iover").innerHTML = `<div class="iscrim" style="background:rgba(0,0,0,.25);backdrop-filter:none"></div><div class="nsheet"><div class="grab"></div><div class="sh"><button class="l">取消</button>${C().verb}<button class="r">完成</button></div><div class="src"><div><b>${q.part ? whoName(q) + " 的一段" : whoName(q)}</b><span>${esc(q.text)}</span></div></div><textarea placeholder="${C().ph}">${esc(q.note || "")}</textarea></div><div class="kbd">键盘</div>`;
+  const ta = $(".nsheet textarea"); ta.focus({ preventScroll: true }); $("#scr").scrollTop = 0;
+  const done = () => {
+    const note = ta.value.trim();
+    closeOver();
+    if (isNew) addQuote({ ...q, kind: "note", note });
+    else { q.note = note; q.kind = "note"; paintBar(); paintMarks(); paintNotes(); }
+  };
+  $(".nsheet .r").onclick = done;
+  $(".nsheet .l").onclick = () => { closeOver(); if (isNew) clearSel(); };
+  $(".iscrim").onclick = () => { closeOver(); if (isNew) clearSel(); };
+}
+
+/* ---------- what is sent ---------- */
+const LIMIT_Q = LIMIT;
+const quoted = (text) => text.split("\n").map((l) => (l.trim() ? "> " + l : ">")).join("\n");
+function cut(q) {
+  let text = q.text.trim(), part = q.part;
+  if ([...text].length > LIMIT_Q) { text = [...text].slice(0, LIMIT_Q).join("").trim() + "…"; part = true; }
+  return { text, part };
+}
+/* A coding session: one text, written on the session's machine (docs/message-select-reply.md §5). */
+function sessionBlock(list) {
+  if (!asNotes(list)) {
+    const { text, part } = cut(list[0]);
+    return `[Replying to ${part ? "this part of " : ""}${list[0].who === "bot" ? "your" : "my"} earlier message:]\n${quoted(text)}`;
+  }
+  const items = list.map((q, i) => {
+    const { text, part } = cut(q);
+    return `${i + 1}. On ${part ? "this part of " : ""}${q.who === "bot" ? "your" : "my"} earlier message:\n${quoted(text)}${q.note ? "\nMy note: " + q.note : ""}`;
+  });
+  return `[My notes on earlier messages:]\n\n${items.join("\n\n")}`;
+}
+/* Her: a text block of its own for each, after the words (docs/her-reply.md §4.1, with a note added). */
+function herBlocks(list) {
+  return list.map((q) => {
+    const { text, part } = cut(q);
+    const whose = q.who === "bot" ? "yours" : "mine";
+    const head = q.kind === "note" ? `A note on this earlier message of ${whose}, quoted in ${part ? "part" : "full"}:` : `Replying to this earlier message of ${whose}, quoted in ${part ? "part" : "full"}:`;
+    return `<resource uri="her-reply:call_${q.id}">\n${head}\n${quoted(text)}${q.note ? "\nMy note: " + q.note : ""}\n</resource>`;
+  });
+}
+function send() {
+  if (!canSend()) return;
+  const inp = $("#iin"), text = inp.value.trim();
+  const m = { id: "n" + S.n++, who: "me", text };
+  const list = S.quotes.map((q) => ({ ...q }));
+  if (list.length && !(isNow() && S.page === "ses")) m.quotes = list;
+  msgs().push(m);
+  S.wire = { words: text, list: m.quotes || [] };
+  S.quotes = []; S.open = false; inp.value = "";
+  paint(true);
+}
+
+/* ---------- selection, in place ---------- */
+function caretAt(x, y) {
+  const hs = [...document.querySelectorAll(".hdl")];
+  hs.forEach((h) => (h.style.pointerEvents = "none"));
+  let r = null;
+  if (document.caretRangeFromPoint) r = document.caretRangeFromPoint(x, y);
+  else if (document.caretPositionFromPoint) { const p = document.caretPositionFromPoint(x, y); if (p) { r = document.createRange(); r.setStart(p.offsetNode, p.offset); } }
+  hs.forEach((h) => (h.style.pointerEvents = ""));
+  return r;
+}
+const inRoot = (root, node) => node && root.contains(node) && !(node.parentElement && node.parentElement.closest(".cbh,.qw,.qp,.qold,.qn,.qmore"));
+function textNodes(root) {
+  const out = [], w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (inRoot(root, n) && n.data.length ? 1 : 2) });
+  while (w.nextNode()) out.push(w.currentNode);
+  return out;
+}
+function wholeRange(root) { const t = textNodes(root), r = document.createRange(); r.setStart(t[0], 0); r.setEnd(t.at(-1), t.at(-1).data.length); return r; }
+/* Select Text: what was pressed is selected: the paragraph, list item or code under the finger; a short message is one, and so whole. */
+function blockRange(root, target) {
+  const blk = target.closest("p,li,pre");
+  if (!blk || !root.contains(blk)) return wholeRange(root);
+  const t = textNodes(blk); if (!t.length) return wholeRange(root);
+  const r = document.createRange(); r.setStart(t[0], 0); r.setEnd(t.at(-1), t.at(-1).data.length); return r;
+}
+function setSel(root, range) { S.sel = { root, range, mid: root.closest("[data-mid]").dataset.mid }; paintSel(); paintNotes(); }
+function clearSel() { S.sel = null; const p = $("#picks"); if (p) p.innerHTML = ""; document.querySelectorAll(".hdl").forEach((h) => h.remove()); closeOver(); }
+function selText() { return S.sel ? S.sel.range.toString() : ""; }
+function selIsWhole() { return S.sel && norm(selText()) === norm(textNodes(S.sel.root).map((n) => n.data).join("")); }
+function rectsOf(range) {
+  const col = $("#col").getBoundingClientRect();
+  return [...range.getClientRects()].filter((r) => r.width > 0.5).map((r) => ({ x: r.left - col.left, y: r.top - col.top, w: r.width, h: r.height }));
+}
+function paintSel() {
+  const picks = $("#picks"); if (!picks) return;
+  picks.innerHTML = "";
+  document.querySelectorAll(".hdl").forEach((h) => h.remove());
+  if (!S.sel) return;
+  const onme = !!S.sel.root.closest(".prow.me");
+  const rs = rectsOf(S.sel.range);
+  for (const r of rs) picks.insertAdjacentHTML("beforeend", `<i class="${onme ? "onme" : ""}" style="left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px"></i>`);
+  if (!rs.length) return;
+  const a = rs[0], b = rs.at(-1);
+  $("#col").insertAdjacentHTML("beforeend", `<div class="hdl s ${onme ? "onme" : ""}" data-h="s" style="left:${a.x - 1}px;top:${a.y}px;height:${a.h}px"></div><div class="hdl e ${onme ? "onme" : ""}" data-h="e" style="left:${b.x + b.w - 1}px;top:${b.y}px;height:${b.h}px"></div>`);
+  document.querySelectorAll(".hdl").forEach((h) => h.addEventListener("pointerdown", grabHandle));
+}
+function grabHandle(e) {
+  e.preventDefault(); e.stopPropagation();
+  closeOver();
+  let which = e.currentTarget.dataset.h;
+  const move = (ev) => {
+    if (!S.sel) return;
+    const c = caretAt(ev.clientX, ev.clientY + (which === "s" ? 8 : -8));
+    const root = S.sel.root, rr = root.getBoundingClientRect();
+    let node, off;
+    if (c && inRoot(root, c.startContainer) && c.startContainer.nodeType === 3) { node = c.startContainer; off = c.startOffset; }
+    else if (ev.clientY < rr.top) { node = textNodes(root)[0]; off = 0; }
+    else if (ev.clientY > rr.bottom) { node = textNodes(root).at(-1); off = node.data.length; }
+    else return;
+    const r = S.sel.range.cloneRange();
+    if (which === "s") r.setStart(node, off); else r.setEnd(node, off);
+    if (r.collapsed || r.toString().length === 0) {
+      // crossed over: the handle becomes the other one, as on the iPhone
+      const s = S.sel.range;
+      if (which === "s") { r.setStart(s.endContainer, s.endOffset); r.setEnd(node, off); which = "e"; }
+      else { r.setEnd(s.startContainer, s.startOffset); r.setStart(node, off); which = "s"; }
+      if (r.collapsed) return;
+    }
+    S.sel.range = r; paintSel(); paintNotes();
+  };
+  const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); if (S.sel) showEdit(); };
+  window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+}
+
+/* ---------- menus ---------- */
+function closeOver() { $("#iover").innerHTML = ""; }
+let scrollTimer;
+function hideMenuWhileScrolling() {
+  const m = $(".iedit"); if (m) m.style.visibility = "hidden";
+  clearTimeout(scrollTimer);
+  scrollTimer = setTimeout(() => { if (S.sel) showEdit(S.editPage); }, 160);
+}
+function picked() {
+  const whole = selIsWhole(), m = byId(S.sel.mid);
+  return { id: m.id, who: m.who, part: !whole, text: whole ? (m.who === "me" ? m.text : plainOf(S.sel.root)) : selText() };
+}
+/* The system's edit menu over a selection: Reply, 批注, Copy, Select All, then the system's own. */
+function showEdit(page = 0) {
+  S.editPage = page;
+  closeOver();
+  if (!S.sel) return;
+  const whole = selIsWhole();
+  const items = [];
+  if (page === 0) {
+    items.push(["回复", "pri", () => reply(picked())]);
+    items.push([C().verb, "", () => noteSheet(picked(), true)]);
+    items.push(["拷贝", "", () => { const q = picked(); S.clip = q.text; try { navigator.clipboard.writeText(S.clip); } catch {} clearSel(); paintNotes(); }]);
+    if (!whole) items.push(["全选", "", () => { setSel(S.sel.root, wholeRange(S.sel.root)); showEdit(); }]);
+    items.push(["chev", "chev", () => showEdit(1)]);
+  } else {
+    items.push(["chevL", "chev", () => showEdit(0)]);
+    items.push(["查询", "", () => clearSel()], ["翻译", "", () => clearSel()], ["共享…", "", () => clearSel()]);
+  }
+  const over = $("#iover");
+  over.innerHTML = `<div class="iedit">${items.map(([t, c], i) => `<button class="${c}" data-i="${i}">${t === "chev" ? I.chevR : t === "chevL" ? I.chevL : t}</button>`).join("")}</div>`;
+  const menu = $(".iedit", over);
+  menu.querySelectorAll("button").forEach((b) => { b.addEventListener("pointerdown", (e) => e.stopPropagation()); b.onclick = (e) => { e.stopPropagation(); items[+b.dataset.i][2](); }; });
+  // over the selection; below it when there is no room above; inside the screen
+  const scr = $("#scr").getBoundingClientRect();
+  const rs = [...S.sel.range.getClientRects()].filter((r) => r.width > 0.5);
+  if (!rs.length) return;
+  const top = Math.min(...rs.map((r) => r.top)), bot = Math.max(...rs.map((r) => r.bottom));
+  const mw = menu.offsetWidth, mh = menu.offsetHeight, first = rs[0];
+  let x = (rs.length === 1 ? first.left + first.width / 2 : scr.left + scr.width / 2) - scr.left - mw / 2;
+  x = Math.max(10, Math.min(scr.width - mw - 10, x));
+  let y = top - scr.top - mh - 16;
+  if (y < 104) y = bot - scr.top + 18;
+  if (y > scr.height - 160) y = Math.max(104, scr.height / 2 - mh);
+  menu.style.left = x + "px"; menu.style.top = y + "px";
+}
+
+/* The touch-and-hold menu over the lifted message: today's, kept. */
+function showContext(row, pressed) {
+  const m = byId(row.dataset.mid), own = m.who === "me";
+  const root = row.querySelector(".sel-root");
+  if (!root) return;
+  const whole = () => (own ? m.text : plainOf(root));
+  const target = row.querySelector(".pb") || row.querySelector(".md");
+  const scr = $("#scr").getBoundingClientRect(), r = target.getBoundingClientRect();
+  const items = [];
+  // a coding session replies only to words selected; Her also to a whole message
+  if (S.page === "her") items.push(["回复", I.reply, () => reply({ id: m.id, who: m.who, part: false, text: whole() })]);
+  items.push(["拷贝", I.copy, () => { S.clip = whole(); closeOver(); paintNotes(); }]);
+  if (isNow()) { if (S.page === "her") items.push(["选择文本", I.sel, () => openSheet(m, row)]); }
+  else items.push(["选择文本", I.sel, () => { closeOver(); setSel(root, blockRange(root, pressed)); showEdit(); }]);
+  if (own && S.page === "ses" && m.id !== "s1") items.push(["gap"], ["从此处重新开始…", I.rewind, closeOver], ["从此处分叉", I.fork, closeOver]);
+  const h = Math.min(r.height, 360);
+  const top = Math.max(110, Math.min(r.top - scr.top, scr.height - h - 70 - items.length * 46));
+  const clone = target.cloneNode(true);
+  $("#iover").innerHTML = `<div class="iscrim"></div>`;
+  clone.classList.add("ilift");
+  Object.assign(clone.style, { left: r.left - scr.left + "px", top: top + "px", width: r.width + "px", maxHeight: h + "px", overflow: "hidden", background: own ? "" : S.page === "ses" ? "var(--i-bg)" : "", borderRadius: S.page === "ses" && !own ? "14px" : "", padding: S.page === "ses" && !own ? "10px 12px" : "" });
+  clone.querySelectorAll(".swp").forEach((x) => x.remove());
+  $("#iover").appendChild(clone);
+  const menu = document.createElement("div");
+  menu.className = "imenu";
+  const info = own && S.page === "ses" ? `<div class="info">发送于 12 分钟前</div>` : "";
+  menu.innerHTML = info + items.map(([t, ic], i) => (t === "gap" ? `<div class="gap"></div>` : `<button data-i="${i}">${t}${ic}</button>`)).join("");
+  menu.querySelectorAll("button").forEach((b) => (b.onclick = () => items[+b.dataset.i][2]()));
+  const left = own ? r.right - scr.left - 240 : r.left - scr.left;
+  Object.assign(menu.style, { left: Math.max(12, left) + "px", top: top + h + 12 + "px" });
+  $("#iover").appendChild(menu);
+  $(".iscrim").onclick = closeOver;
+}
+/* Today's Select Text in Her: a sheet. */
+function openSheet(m, row) {
+  const text = m.who === "me" ? m.text : plainOf(row.querySelector(".sel-root"));
+  $("#iover").innerHTML = `<div class="iscrim" style="background:rgba(0,0,0,.25);backdrop-filter:none"></div><div class="isheet"><div class="grab"></div><div class="sh">选择文本<button>完成</button></div><div class="stext">${esc(text)}</div></div>`;
+  $(".iscrim").onclick = closeOver; $(".sh button").onclick = closeOver;
+  $(".stext").addEventListener("mouseup", () => setTimeout(() => {
+    const s = getSelection(), t = s.toString();
+    document.querySelectorAll(".isheet .iedit").forEach((x) => x.remove());
+    if (!t.trim()) return;
+    const r = s.getRangeAt(0).getBoundingClientRect(), sh = $(".isheet").getBoundingClientRect();
+    const menu = document.createElement("div"); menu.className = "iedit";
+    menu.innerHTML = `<button class="pri">回复</button><button>拷贝</button><button>查询</button><button class="chev">${I.chevR}</button>`;
+    $(".isheet").appendChild(menu);
+    Object.assign(menu.style, { left: Math.max(8, Math.min(sh.width - menu.offsetWidth - 8, r.left - sh.left + r.width / 2 - menu.offsetWidth / 2)) + "px", top: Math.max(4, r.top - sh.top - 50) + "px" });
+    const [rep, cp] = menu.querySelectorAll("button");
+    rep.onclick = () => { closeOver(); reply({ id: m.id, who: m.who, part: norm(t) !== norm(text), text: t }); };
+    cp.onclick = () => { S.clip = t; closeOver(); paintNotes(); };
+  }, 0));
+}
+
+/* ---------- gestures on the conversation ---------- */
+function wireGestures() {
+  const sc = $("#iscroll");
+  document.addEventListener("selectstart", (e) => { if (sc.contains(e.target)) e.preventDefault(); });
+  sc.addEventListener("contextmenu", (e) => e.preventDefault());
+  sc.addEventListener("click", (e) => {
+    const more = e.target.closest("[data-more]");
+    if (more) { byId(more.dataset.more).expanded = true; paint(); return; }
+    const j = e.target.closest("[data-qi]");
+    if (j) { const m = byId(j.closest("[data-mid]").dataset.mid); jump(m.quotes[+j.dataset.qi]); return; }
+    const cc = e.target.closest("[data-copycode]");
+    if (cc) { S.clip = byId(cc.dataset.copycode).code.html.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&"); cc.innerHTML = "✓ 已拷贝"; setTimeout(() => (cc.innerHTML = I.copy + "拷贝"), 1400); paintNotes(); }
+  });
+  sc.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || e.target.closest("[data-qi],[data-more],[data-copycode],.hdl")) return;
+    const row = e.target.closest("[data-mid]");
+    if (S.sel) { clearSel(); paintNotes(); if (!row) return; }
+    if (!row) return;
+    const root = row.querySelector(".sel-root");
+    const start = { x: e.clientX, y: e.clientY };
+    let mode = "wait";
+    const body = row.querySelector(".pb") || row.querySelector(".md");
+    const swp = row.querySelector(".swp");
+    body.classList.add("press");
+    // touch and hold: the menu, as today
+    const timer = setTimeout(() => { body.classList.remove("press"); mode = "done"; showContext(row, e.target); }, 450);
+    const move = (ev) => {
+      const dx = ev.clientX - start.x, dy = ev.clientY - start.y;
+      if (mode === "wait") {
+        if (Math.hypot(dx, dy) < 6) return;
+        clearTimeout(timer); body.classList.remove("press");
+        mode = S.page === "her" && root && -dx > Math.abs(dy) * 1.5 ? "swipe" : "done";
+        if (mode === "done") return;
+      }
+      if (mode === "swipe") {
+        const pull = Math.min(Math.max(-dx, 0) * 0.62, 64);
+        body.classList.add("drag"); body.style.transform = `translateX(${-pull}px)`;
+        swp.style.opacity = Math.min(pull / 38, 1); swp.style.transform = `translateX(${pull}px) scale(${0.6 + 0.4 * Math.min(pull / 64, 1)})`;
+        swp.classList.toggle("arm", -dx >= 72);
+      }
+    };
+    const up = () => {
+      clearTimeout(timer); body.classList.remove("press");
+      window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up);
+      if (mode === "swipe") {
+        const armed = swp.classList.contains("arm");
+        body.classList.remove("drag"); body.style.transform = ""; swp.style.opacity = 0; swp.style.transform = ""; swp.classList.remove("arm");
+        if (armed) { const m = byId(row.dataset.mid); reply({ id: m.id, who: m.who, part: false, text: m.who === "me" ? m.text : plainOf(root) }); }
+      }
+    };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+  });
+}
+/* A tap on a quote or a note: back to its message; a part has those words marked, a whole message flashes. */
+function jump(q) {
+  const row = document.querySelector(`[data-mid="${q.id}"]`);
+  if (!row) return;
+  $("#iscroll").scrollTo({ top: row.offsetTop - 140, behavior: "smooth" });
+  const r = q.part && !isNow() ? findRange(row.querySelector(".sel-root"), q.text) : null;
+  if (r) {
+    setTimeout(() => {
+      const picks = $("#picks");
+      for (const x of rectsOf(r)) picks.insertAdjacentHTML("beforeend", `<i class="mark" style="left:${x.x}px;top:${x.y}px;width:${x.w}px;height:${x.h}px;transition:opacity .6s"></i>`);
+      setTimeout(() => picks.querySelectorAll(".mark").forEach((x) => (x.style.opacity = 0)), 1500);
+      setTimeout(() => picks.querySelectorAll(".mark").forEach((x) => x.remove()), 2200);
+    }, 380);
+    return;
+  }
+  row.classList.add("flash"); setTimeout(() => row.classList.remove("flash"), 1300);
+}
+
+/* ---------- notes ---------- */
+function paintNotes() {
+  const ses = S.page === "ses";
+  const how = isNow()
+    ? `<h3><span class="tag old">现状</span>${ses ? "编程会话" : "Her 对话"}</h3>
+      <p>${ses ? "长按 Claude Code 的回复只有「拷贝」（整条）；长按自己的消息是「拷贝 / 从此处重新开始… / 从此处分叉」。没有部分选择，没有回复，没有批注。" : "长按：回复 / 拷贝 / 选择文本。部分文字只能在「选择文本」弹出的半屏页里选；左滑回复整条；一条消息只能回复一处。"}</p>`
+    : `<h3><span class="tag">新方案</span>原地选中 · 回复 · ${C().verb}</h3>
+      <ul><li><b>长按</b>：原来的菜单不变：${ses ? "拷贝 · 选择文本（自己的消息照旧有「从此处重新开始… / 从此处分叉」）。编程会话不回复整条、没有左滑。" : "回复 · 拷贝 · 选择文本；左滑回复整条。"}</li>
+      <li><b>选择文本</b>：就在原处选中按住的那一段，拖手柄调整，编辑菜单：<b>回复</b> · <b>${C().verb}</b> · 拷贝 · 全选 · ›。</li>
+      <li><b>回复</b>：引用这段，键盘弹出，马上问。</li>
+      <li><b>${C().verb}</b>：弹出小面板，输入框提示「${C().ph}」，点完成回到阅读；原文里这段留下<b>黄色下划线</b>，可以接着往下读、接着${C().verb}。</li>
+      <li>输入框上方汇总「${C().count("N")}」，点开能补一句、改一句、删掉某条；没写的那条显示「${C().add}」。</li>
+      <li><b>不写一句话也能发</b>：只要有一处${C().verb}就能发出。回复和${C().verb}可以混在一起发。</li></ul>`;
+  let selBox = "";
+  if (S.sel) selBox = `<div class="blk"><h3>当前选区</h3><p>${selIsWhole() ? "整条消息" : "一部分"}，${[...selText()].length} 字</p><div class="wire"><pre>${esc(selText())}</pre></div></div>`;
+  let wire = "";
+  if (S.wire) {
+    const { words, list } = S.wire;
+    if (ses) {
+      const block = list.length ? sessionBlock(list) : "";
+      const prompt = [words, block].filter(Boolean).join("\n\n");
+      const dispatch = JSON.stringify(list.length ? { text: words, quotes: list.map((q) => ({ item_id: "item_" + q.id, own: q.who === "me", text: q.text, partial: q.part, note: q.note || "" })) } : { text: words }, null, 1);
+      const cc = JSON.stringify({ type: "user", message: { role: "user", content: prompt } }, null, 1);
+      wire = `<div class="blk"><h3>这一条是怎么发出去的</h3>
+        <div class="wire"><div class="cap">① iPhone 发出的（只交结构，不拼文字）· DispatchMessage</div><pre>${esc(dispatch)}</pre>
+        <div class="cap">② 会话所在电脑的 hermeshd 拼出的这一轮用户输入（先核对每段引用确实出自那条消息）</div><pre>${esc(prompt)}</pre>
+        <div class="cap">③ Claude Code 实际收到的（stream-json 的一条 user 消息；Codex 是同一段文字）</div><pre>${esc(cc)}</pre>
+        <div class="cap">④ 会话记录里存的是你的原话 + 结构化的 quotes，界面据此画出来，不解析文字</div></div></div>`;
+    } else {
+      const blocks = herBlocks(list);
+      wire = `<div class="blk"><h3>这一条是怎么发出去的</h3><p>Her：你的话一个文本块，每条回复或${C().verb}各自一个文本块，跟在后面（在已上线的格式里加了「A note on …」和「My note:」）。</p><div class="wire">${words ? `<div class="cap">你的话</div><pre>${esc(words)}</pre>` : `<div class="cap">（没写自己的话）</div>`}${blocks.map((b, i) => `<div class="cap">第 ${i + 1} 个引用块</div><pre>${esc(b)}</pre>`).join("")}</div></div>`;
+    }
+  }
+  const clip = S.clip ? `<div class="blk"><h3>剪贴板</h3><div class="wire"><pre>${esc(S.clip)}</pre></div><p>整条拷贝时，助手消息拷的是排版前的原文（Markdown）；示意里用纯文本代替。</p></div>` : "";
+  const sent = isNow() ? "" : `<div class="blk"><h3>发出后的样子</h3><ul>${ses ? "" : "<li><b>回复整条</b>：气泡顶部一行「↩ 名字 + 开头」。</li>"}<li><b>引用一段</b>（单条、没写话）：竖线 + “原话”，最多三行。</li><li><b>${C().verb}</b>：每条一块，“原话”两行 + 你写的那句；超过两条折叠成「${C().more("N")}」。最后一条消息就是只发${C().verb}的样子。</li><li>点任意一块都会跳回原消息，只把那几个字标黄。</li></ul></div>`;
+  $("#notes").innerHTML = how + selBox + clip + wire + sent;
+}
+
+/* ---------- controls ---------- */
+function ctl() {
+  const g = (label, key, opts) => `<div class="g"><b>${label}</b>${opts.map(([v, t]) => `<button class="${S[key] === v ? "on" : ""}" data-k="${key}" data-v="${v}">${t}</button>`).join("")}</div>`;
+  $("#ctl").innerHTML = g("页面", "page", [["ses", "编程会话"], ["her", "Her 对话"]]) + g("方案", "mode", [["now", "现状"], ["new", "新方案"]]) + g("第二个动作叫", "copy", [["mark", "标记（推荐）"], ["line", "划线"], ["note", "批注"]]) + g("外观", "theme", [["light", "浅色"], ["dark", "深色"]]) + `<div class="g"><button id="rst">重置对话</button></div>`;
+  $("#ctl").querySelectorAll("[data-k]").forEach((b) => (b.onclick = () => {
+    S[b.dataset.k] = b.dataset.v;
+    if (b.dataset.k === "theme") { document.documentElement.dataset.theme = S.theme; paintMarks(); }
+    else if (b.dataset.k === "copy") { paint(); }
+    else { reset(); build(); paint(true); }
+    ctl();
+  }));
+  $("#rst").onclick = () => { reset(); build(); paint(true); };
+}
+reset(); build(); paint(true); ctl();
+</script>
+</body>
+</html>

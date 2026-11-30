@@ -1723,6 +1723,15 @@ final class AppModel {
         } catch { report(error) }
     }
 
+    /// Turns a coding agent provider on or off on m.
+    func setAgentEnabled(_ m: Machine, agent: String, enabled: Bool) async {
+        guard let api else { return }
+        do {
+            try await api.setAgentEnabled(m.machineID, agent: agent, enabled: enabled)
+            machines = (try? await api.machines()) ?? machines
+        } catch { report(error) }
+    }
+
     /// Adds a project (or again, to change it), as the person just asked.
     func addProject(_ r: Hermesh_Local_V1_AddProjectRequest) async throws {
         signer.expect(.types([SigningPreview.adminCommand]))

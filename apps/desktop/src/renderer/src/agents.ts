@@ -180,8 +180,8 @@ export function useWatchPendingAgents(localMachine: Machine | undefined) {
       if (!m || !list) return;
       const needsRecheck =
         Object.keys(readPendingLogins()).length > 0 ||
-        !list.some((a) => a.available) ||
-        list.some((a) => a.available && (!a.loggedIn || (a.models.length === 0 && a.modelsState !== "unsupported")));
+        !list.some((a) => a.available && !a.disabled) ||
+        list.some((a) => a.available && !a.disabled && (!a.loggedIn || (a.models.length === 0 && a.modelsState !== "unsupported")));
       if (needsRecheck) checkAgentsNow(undefined, FOCUS_COOLDOWN_MS);
     });
   }, []);

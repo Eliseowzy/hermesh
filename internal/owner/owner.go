@@ -2921,7 +2921,7 @@ func (o *Owner) admin(ctx context.Context, machineID string, build func(*identit
 	req := &machinev1.ApplyAdminCommandRequest{}
 	switch cmd.Command.(type) {
 	case *identityv1.AdminCommand_AddProject, *identityv1.AdminCommand_RemoveProject, *identityv1.AdminCommand_SetPaused, *identityv1.AdminCommand_SetName,
-		*identityv1.AdminCommand_SetAgentDefaults, *identityv1.AdminCommand_CreateFolder, *identityv1.AdminCommand_SetMaxRuntimeMode, *identityv1.AdminCommand_SetWorkspacePolicy,
+		*identityv1.AdminCommand_SetAgentDefaults, *identityv1.AdminCommand_SetAgentEnabled, *identityv1.AdminCommand_CreateFolder, *identityv1.AdminCommand_SetMaxRuntimeMode, *identityv1.AdminCommand_SetWorkspacePolicy,
 		*identityv1.AdminCommand_SetScreenPolicy:
 		if l := o.local(); l != nil && l.MachineID() == machineID {
 			return l.ApplySettings(ctx, build) // this device's own machine, in process
@@ -3098,6 +3098,15 @@ func (o *Owner) SetMachinePaused(ctx context.Context, machineID string, paused b
 func (o *Owner) SetAgentDefaults(ctx context.Context, machineID string, d *identityv1.AgentDefaults) error {
 	_, err := o.admin(ctx, machineID, func(c *identityv1.AdminCommand) {
 		c.Command = &identityv1.AdminCommand_SetAgentDefaults{SetAgentDefaults: d}
+	})
+	return err
+}
+
+// SetAgentEnabled turns a coding agent provider on or off on a machine: a
+// setting (no Touch ID).
+func (o *Owner) SetAgentEnabled(ctx context.Context, machineID, agent string, enabled bool) error {
+	_, err := o.admin(ctx, machineID, func(c *identityv1.AdminCommand) {
+		c.Command = &identityv1.AdminCommand_SetAgentEnabled{SetAgentEnabled: &identityv1.SetAgentEnabled{Agent: agent, Enabled: enabled}}
 	})
 	return err
 }

@@ -300,7 +300,7 @@ public struct AgentLimitsCard: Equatable, Identifiable, Sendable {
 public func agentLimits(_ machines: [(machineID: String, agents: [Hermesh_Machine_V1_AgentStatus])], now: Date) -> [AgentLimitsCard] {
     var cards: [String: AgentLimitsCard] = [:], order: [String] = []
     for m in machines {
-        for a in m.agents where a.available || a.hasLimits {
+        for a in m.agents where !a.disabled && (a.available || a.hasLimits) {
             let at = a.hasLimits && a.limits.hasObservedAt ? a.limits.observedAt.date : nil
             if let had = cards[a.name], at == nil || (had.observedAt.map { $0 >= at! } ?? false) { continue }
             let said = a.hasLimits ? a.limits.windows : []

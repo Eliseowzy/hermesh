@@ -152,14 +152,14 @@ function withActiveFirst(ids: string[], activeProviderId?: string): string[] {
 /** Ready coding agent IDs reported on a machine's status (Watch snapshot). */
 export function machineReadyAgents(machine?: Pick<Machine, "status">): string[] {
   const agents = machine?.status?.agents ?? [];
-  return canonicalSortAgents(agents.filter((a) => a.name !== "her" && a.available && a.loggedIn).map((a) => a.name));
+  return canonicalSortAgents(agents.filter((a) => a.name !== "her" && !a.disabled && a.available && a.loggedIn).map((a) => a.name));
 }
 
 /** Whether a machine's coding agent check has settled enough to distinguish empty from still-checking. */
 export function machineAgentsKnown(machine?: Pick<Machine, "status">): boolean {
   const agents = (machine?.status?.agents ?? []).filter((a) => a.name !== "her");
   if (agents.length === 0) return false;
-  return agents.some((a) => a.available) || !agents.some((a) => a.checking);
+  return agents.some((a) => a.available && !a.disabled) || !agents.some((a) => a.checking);
 }
 
 /**
@@ -187,10 +187,10 @@ export function agentPresenceOf(opts: {
     return { ready: [], signedOut: [], known: false };
   }
   const ready = withActiveFirst(
-    canonicalSortAgents(coding.filter((a) => a.available && a.loggedIn).map((a) => a.name)),
+    canonicalSortAgents(coding.filter((a) => !a.disabled && a.available && a.loggedIn).map((a) => a.name)),
     opts.activeProviderId,
   );
-  const signedOut = canonicalSortAgents(coding.filter((a) => a.available && !a.loggedIn).map((a) => a.name));
+  const signedOut = canonicalSortAgents(coding.filter((a) => !a.disabled && a.available && !a.loggedIn).map((a) => a.name));
   const known = ready.length > 0 || signedOut.length > 0 || !coding.some((a) => a.checking);
   return { ready, signedOut, known };
 }

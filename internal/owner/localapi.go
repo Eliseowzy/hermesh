@@ -425,6 +425,23 @@ func (l *localService) SetAgentDefaults(ctx context.Context, req *localv1.SetAge
 	return &localv1.SetAgentDefaultsResponse{}, err
 }
 
+func (l *localService) SetAgentEnabled(ctx context.Context, req *localv1.SetAgentEnabledRequest) (*localv1.SetAgentEnabledResponse, error) {
+	if req.Agent == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("missing agent"))
+	}
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err == nil {
+			err = onlyMachineSettings(ctx, m, req.MachineId, func(c *identityv1.AdminCommand) {
+				c.Command = &identityv1.AdminCommand_SetAgentEnabled{SetAgentEnabled: &identityv1.SetAgentEnabled{Agent: req.Agent, Enabled: req.Enabled}}
+			})
+		}
+		return &localv1.SetAgentEnabledResponse{}, err
+	}
+	err := l.o().SetAgentEnabled(ctx, req.MachineId, req.Agent, req.Enabled)
+	l.o().wrote(ctx, err, false, req.MachineId)
+	return &localv1.SetAgentEnabledResponse{}, err
+}
+
 // CheckAgents checks a machine's coding agents again: another machine end
 // to end, waiting for it; this device's own in the background.
 func (l *localService) CheckAgents(ctx context.Context, req *localv1.CheckAgentsRequest) (*localv1.CheckAgentsResponse, error) {

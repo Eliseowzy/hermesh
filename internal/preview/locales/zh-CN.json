@@ -139,5 +139,9 @@
   "Apps such as ChatGPT and Claude can then ask to connect through a server that holds their key. You still approve each one.": "开启后，ChatGPT、Claude 等应用可以经由一台保管它们密钥的服务器请求连接。每个连接仍要你逐个批准。",
   "That server can act as those connections within what you approve. If it is compromised, so can an attacker.": "这台服务器可以在你批准的范围内代表这些连接操作。它被攻破时，攻击者也能做到。",
   "Turn off MCP connections": "关闭 MCP 连接",
-  "Nothing reaches your machines by MCP any more: every MCP connection is disconnected. Agents connected by the CLI are not affected.": "关闭后，任何应用都不能再通过 MCP 访问你的电脑：所有 MCP 连接立即断开。通过 CLI 连接的 agent 不受影响。"
+  "Nothing reaches your machines by MCP any more: every MCP connection is disconnected. Agents connected by the CLI are not affected.": "关闭后，任何应用都不能再通过 MCP 访问你的电脑：所有 MCP 连接立即断开。通过 CLI 连接的 agent 不受影响。",
+  "Enable %s on %s": "在%[2]s上启用 %[1]s",
+  "It becomes available again in model pickers, mesh, MCP and CLI.": "它将在模型选择、Mesh、MCP 和 CLI 中恢复可见并可用。",
+  "Disable %s on %s": "在%[2]s上禁用 %[1]s",
+  "It is hidden from model pickers, mesh, MCP and CLI, and refused for new tasks.": "它将从模型选择、Mesh、MCP 和 CLI 中隐藏，且不再接受新任务。"
 }

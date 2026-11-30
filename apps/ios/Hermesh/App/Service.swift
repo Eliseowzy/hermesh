@@ -486,6 +486,14 @@ extension AppAPI {
         let _: Hermesh_Local_V1_SetAgentDefaultsResponse = try await call("SetAgentDefaults", r)
     }
 
+    func setAgentEnabled(_ id: String, agent: String, enabled: Bool) async throws {
+        var r = Hermesh_Local_V1_SetAgentEnabledRequest()
+        r.machineID = id
+        r.agent = agent
+        r.enabled = enabled
+        let _: Hermesh_Local_V1_SetAgentEnabledResponse = try await call("SetAgentEnabled", r)
+    }
+
     /// eraseHer: Her's data there is erased first (docs/her-server.md §5.6).
     func removeMachine(_ id: String, eraseHer: Bool) async throws {
         var r = Hermesh_Local_V1_RemoveMachineRequest()

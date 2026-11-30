@@ -1925,7 +1925,10 @@ type AgentStatus struct {
 	// What it last said of its account's limits, from a session here or asked
 	// when the agents are checked (docs/overview-usage.md §7); unset: it never
 	// said. The owner's only.
-	Limits        *AgentLimits `protobuf:"bytes,16,opt,name=limits,proto3" json:"limits,omitempty"`
+	Limits *AgentLimits `protobuf:"bytes,16,opt,name=limits,proto3" json:"limits,omitempty"`
+	// Turned off by the owner on this machine (SetAgentEnabled): hidden from
+	// model pickers, mesh, MCP and CLI, and refused for new tasks.
+	Disabled      bool `protobuf:"varint,17,opt,name=disabled,proto3" json:"disabled,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2064,6 +2067,13 @@ func (x *AgentStatus) GetLimits() *AgentLimits {
 		return x.Limits
 	}
 	return nil
+}
+
+func (x *AgentStatus) GetDisabled() bool {
+	if x != nil {
+		return x.Disabled
+	}
+	return false
 }
 
 // An agent's rate limits as it said them.
@@ -4009,7 +4019,7 @@ const file_hermesh_machine_v1_machine_proto_rawDesc = "" +
 	"\arequest\x18\x01 \x01(\v2%.hermesh.identity.v1.MaintainProviderR\arequest\x12\x14\n" +
 	"\x05phase\x18\x02 \x01(\tR\x05phase\x12\x16\n" +
 	"\x06detail\x18\x03 \x01(\tR\x06detail\x12&\n" +
-	"\x0fupdated_unix_ms\x18\x04 \x01(\x03R\rupdatedUnixMs\"\xaf\x05\n" +
+	"\x0fupdated_unix_ms\x18\x04 \x01(\x03R\rupdatedUnixMs\"\xcb\x05\n" +
 	"\vAgentStatus\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1c\n" +
 	"\tavailable\x18\x02 \x01(\bR\tavailable\x12\x18\n" +
@@ -4026,7 +4036,8 @@ const file_hermesh_machine_v1_machine_proto_rawDesc = "" +
 	"\x0emodel_catalogs\x18\r \x03(\v2%.hermesh.machine.v1.AgentModelCatalogB\x02\x18\x01R\rmodelCatalogs\x12!\n" +
 	"\fmodels_state\x18\x0e \x01(\tR\vmodelsState\x12:\n" +
 	"\x1amodels_observed_at_unix_ms\x18\x0f \x01(\x03R\x16modelsObservedAtUnixMs\x127\n" +
-	"\x06limits\x18\x10 \x01(\v2\x1f.hermesh.machine.v1.AgentLimitsR\x06limitsJ\x04\b\x05\x10\x06R\x11sandbox_available\"\x99\x01\n" +
+	"\x06limits\x18\x10 \x01(\v2\x1f.hermesh.machine.v1.AgentLimitsR\x06limits\x12\x1a\n" +
+	"\bdisabled\x18\x11 \x01(\bR\bdisabledJ\x04\b\x05\x10\x06R\x11sandbox_available\"\x99\x01\n" +
 	"\vAgentLimits\x129\n" +
 	"\awindows\x18\x01 \x03(\v2\x1f.hermesh.machine.v1.LimitWindowR\awindows\x12\x12\n" +
 	"\x04plan\x18\x02 \x01(\tR\x04plan\x12;\n" +

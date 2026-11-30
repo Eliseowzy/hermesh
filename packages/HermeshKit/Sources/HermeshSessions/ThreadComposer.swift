@@ -135,7 +135,7 @@ public struct AgentPresence: Equatable, Sendable {
 /// Ready coding agent IDs reported on a machine's status snapshot.
 public func machineReadyAgents(_ machine: Hermesh_Local_V1_Machine?) -> [String] {
     guard let machine, machine.hasStatus else { return [] }
-    return canonicalSortAgents(machine.status.agents.filter { $0.name != herAgent && $0.available && $0.loggedIn }.map(\.name))
+    return canonicalSortAgents(machine.status.agents.filter { $0.name != herAgent && !$0.disabled && $0.available && $0.loggedIn }.map(\.name))
 }
 
 /// Whether a machine's coding agent check has settled enough to distinguish empty from still-checking.
@@ -143,7 +143,7 @@ public func machineAgentsKnown(_ machine: Hermesh_Local_V1_Machine?) -> Bool {
     guard let machine, machine.hasStatus else { return false }
     let coding = machine.status.agents.filter { $0.name != herAgent }
     guard !coding.isEmpty else { return false }
-    return coding.contains(where: \.available) || !coding.contains(where: \.checking)
+    return coding.contains(where: { $0.available && !$0.disabled }) || !coding.contains(where: \.checking)
 }
 
 /// Coding agent providers to display in the new-session Agent presence emblem:
@@ -167,10 +167,10 @@ public func agentPresenceOf(
     let coding = machineAgents.filter { $0.name != herAgent }
     guard !coding.isEmpty else { return AgentPresence(ready: [], signedOut: [], known: false) }
     let ready = withActiveFirst(
-        canonicalSortAgents(coding.filter { $0.available && $0.loggedIn }.map(\.name)),
+        canonicalSortAgents(coding.filter { !$0.disabled && $0.available && $0.loggedIn }.map(\.name)),
         activeProviderID: activeProviderID
     )
-    let signedOut = canonicalSortAgents(coding.filter { $0.available && !$0.loggedIn }.map(\.name))
+    let signedOut = canonicalSortAgents(coding.filter { !$0.disabled && $0.available && !$0.loggedIn }.map(\.name))
     let known = !ready.isEmpty || !signedOut.isEmpty || !coding.contains(where: \.checking)
     return AgentPresence(ready: ready, signedOut: signedOut, known: known)
 }

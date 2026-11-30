@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -257,6 +258,17 @@ func (n *Machine) openSessions() error {
 			Enabled:     true,
 		})
 	}
+	n.mu.Lock()
+	disabled := maps.Clone(n.disabled)
+	n.mu.Unlock()
+	if allInsts, err := eng.Store().ProviderInstances(); err == nil {
+		for _, inst := range allInsts {
+			want := !disabled[inst.InstanceId]
+			if inst.Enabled != want {
+				_ = eng.SetProviderEnabled(inst.InstanceId, want)
+			}
+		}
+	}
 	if projects, pErr := n.st.Projects(); pErr == nil {
 		for _, pr := range projects {
 			_ = eng.SyncWorkspace(pr.ID, pr.Path, pr.DefaultBaseRef, pr.Workspace, pr.Description, nil)
@@ -315,6 +327,9 @@ func (n *Machine) defaultAgent(projectID string) string {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	for _, name := range append(AgentNames(), "fake") {
+		if n.disabled[name] {
+			continue
+		}
 		if len(allowed) > 0 && !slices.Contains(allowed, name) {
 			continue
 		}
@@ -326,14 +341,18 @@ func (n *Machine) defaultAgent(projectID string) string {
 }
 
 func (n *Machine) agentReady(instanceID string) bool {
+	if n.isAgentDisabled(instanceID) {
+		return false
+	}
 	if len(n.cfg.Discoverers) == 0 {
 		return true
 	}
 	<-n.CheckAgents(false, AgentsOnce)
 	n.mu.Lock()
 	i, ok := n.infos[instanceID]
+	disabled := n.disabled[instanceID]
 	n.mu.Unlock()
-	return ok && i.Available && i.LoggedIn
+	return !disabled && ok && i.Available && i.LoggedIn
 }
 
 func (n *Machine) agentModelList(agent string) ([]rt.Model, rt.Settings, bool) {
@@ -379,6 +398,9 @@ func (n *Machine) resolveModelSelection(instanceID string, sel *sessionv1.ModelS
 	}
 	if why := n.outOfProcesses(); why != "" {
 		return nil, cerr(connect.CodeResourceExhausted, "%s", why)
+	}
+	if n.isAgentDisabled(instanceID) {
+		return nil, cerr(connect.CodeFailedPrecondition, "provider instance %q is disabled", instanceID)
 	}
 	info := n.sessionProviderInfo(instanceID)
 	reqModel := sel.Model

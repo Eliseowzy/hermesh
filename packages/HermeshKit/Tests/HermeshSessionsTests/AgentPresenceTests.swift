@@ -80,3 +80,29 @@ import Testing
     #expect(allReachableAgentsKnown(machines: machines, currentMachineID: "m-local", currentPresence: empty))
     #expect(!hasAnyReadyAgent(machines: [emptyLocal], currentMachineID: "m-local", currentPresence: empty))
 }
+
+@Test func disabledAgentsAreHiddenFromPresenceAndLimits() {
+    let fromStatus = agentPresenceOf(
+        providers: [],
+        providersKnown: false,
+        machineAgents: [
+            .with { $0.name = "claude"; $0.available = true; $0.loggedIn = true; $0.disabled = true },
+            .with { $0.name = "codex"; $0.available = true; $0.loggedIn = true; $0.disabled = false },
+            .with { $0.name = "cursor"; $0.available = true; $0.loggedIn = false; $0.disabled = true },
+        ]
+    )
+    #expect(fromStatus == AgentPresence(ready: ["codex"], signedOut: [], known: true))
+
+    let machine = Hermesh_Local_V1_Machine.with {
+        $0.machineID = "m1"
+        $0.status = .with {
+            $0.agents = [
+                .with { $0.name = "claude"; $0.available = true; $0.loggedIn = true; $0.disabled = true },
+                .with { $0.name = "codex"; $0.available = true; $0.loggedIn = true; $0.disabled = false },
+            ]
+        }
+    }
+    #expect(machineReadyAgents(machine) == ["codex"])
+    let limits = agentLimits([(machineID: "m1", agents: machine.status.agents)], now: Date())
+    #expect(limits.map(\.agent) == ["codex"])
+}

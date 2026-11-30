@@ -145,7 +145,7 @@ function agentSelection(providers: ProviderInstance[], machineId: string, prev?:
   if (prevInst) {
     return prevInst.models.length === 0 || prevInst.models.some((m) => m.slug === prev!.model) ? prev : defaultModelSelectionFor(prevInst);
   }
-  const first = ["claude", "codex", "gemini"].map((id) => usable.find((p) => p.instanceId === id)).find(Boolean) ?? usable[0] ?? findProviderInstance(providers.filter((p) => p.instanceId !== HER));
+  const first = ["claude", "codex", "gemini"].map((id) => usable.find((p) => p.instanceId === id)).find(Boolean) ?? usable[0] ?? findProviderInstance(providers.filter((p) => p.instanceId !== HER && p.enabled));
   return first ? defaultModelSelectionFor(first) : undefined;
 }
 
@@ -416,7 +416,7 @@ export function SessionPage() {
       (targetMachine?.status?.agents ?? [])
         .map(
           (a) =>
-            `${a.name}:${a.available ? 1 : 0}:${a.loggedIn ? 1 : 0}:${a.version}:${a.modelsState}:${a.defaults?.model ?? ""}:${a.defaults?.effort ?? ""}:${a.own?.model ?? ""}:${a.own?.effort ?? ""}:${a.models.map((m) => m.id).join(",")}`,
+            `${a.name}:${a.available ? 1 : 0}:${a.loggedIn ? 1 : 0}:${a.disabled ? 1 : 0}:${a.version}:${a.modelsState}:${a.defaults?.model ?? ""}:${a.defaults?.effort ?? ""}:${a.own?.model ?? ""}:${a.own?.effort ?? ""}:${a.models.map((m) => m.id).join(",")}`,
         )
         .join("|"),
     [targetMachine?.status?.agents],

@@ -518,6 +518,13 @@ public enum SigningPreview {
             }
             return Card(type: type, title: String(localized: "Set the model \(agent) runs with on \(target)", bundle: .hermeshKit), who: who, lines: lines,
                         why: String(localized: "Once approved, its tasks there that name no model run with these; the agent’s own configuration is not changed.", bundle: .hermeshKit))
+        case .setAgentEnabled(let a):
+            let agent = codingAgentTitle(a.agent)
+            return a.enabled
+                ? Card(type: type, title: String(localized: "Enable \(agent) on \(target)", bundle: .hermeshKit), who: who, lines: [],
+                       why: String(localized: "It becomes available again in model pickers, mesh, MCP, and CLI.", bundle: .hermeshKit))
+                : Card(type: type, title: String(localized: "Disable \(agent) on \(target)", bundle: .hermeshKit), who: who, lines: [],
+                       why: String(localized: "It is hidden from model pickers, mesh, MCP, and CLI, and refused for new tasks.", bundle: .hermeshKit))
         case .setHer(let h):
             if h.enabled && h.erase { throw Refusal.unsupported(type) }
             if h.erase {

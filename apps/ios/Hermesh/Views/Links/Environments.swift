@@ -99,8 +99,10 @@ struct EnvironmentView: View {
 
     private func content(_ m: Machine) -> some View {
         let agents = sortedAgents(m.status.agents)
-        let ready = agents.installed.filter(\.loggedIn).count
-        let unsigned = agents.installed.count - ready
+        let enabledInstalled = agents.installed.filter { !$0.disabled }
+        let ready = enabledInstalled.filter(\.loggedIn).count
+        let unsigned = enabledInstalled.count - ready
+        let disabledCount = agents.installed.count - enabledInstalled.count
         let projects = model.projects.filter { $0.machineID == m.machineID }.count
         let version = m.status.version.isEmpty ? m.version : m.status.version
         let answers = machineAnswers(m, "ListWorkspaces")
@@ -137,7 +139,9 @@ struct EnvironmentView: View {
             Section {
                 entry("Agent Providers", symbol: "chevron.left.forwardslash.chevron.right", color: .gray, route: .providers(m.machineID), id: "env-providers", off: !m.online && model.providerMachine(m).status.providerMaintenance.isEmpty) {
                     if m.online {
-                        Text("\(ready) available") + (unsigned > 0 ? Text(" · \(unsigned)").foregroundStyle(.orange) : Text(verbatim: ""))
+                        Text("\(ready) available")
+                            + (unsigned > 0 ? Text(" · \(unsigned)").foregroundStyle(.orange) : Text(verbatim: ""))
+                            + (disabledCount > 0 ? Text(" · \(disabledCount) disabled") : Text(verbatim: ""))
                     } else {
                         Text(verbatim: "—")
                     }
@@ -372,10 +376,12 @@ struct ProvidersView: View {
                     let cap = capOf(a.name)
                     let latest = latestOf(a.name)
                     let active = providerOperationActive(latest?.phase ?? "")
-                    let hasUpdate = hasProviderUpdate(current: cap?.managedVersion, target: cap?.targetVersion)
+                    let hasUpdate = !a.disabled && hasProviderUpdate(current: cap?.managedVersion, target: cap?.targetVersion)
                     NavigationLink(value: Route.machineAgent(id, a.name)) {
                         LabeledContent {
-                            if active && m?.online == true {
+                            if a.disabled {
+                                Text("Disabled").foregroundStyle(.secondary)
+                            } else if active && m?.online == true {
                                 HStack(spacing: 6) {
                                     ProgressView()
                                     Text(providerPhaseTitle(latest?.phase ?? ""))
@@ -386,9 +392,9 @@ struct ProvidersView: View {
                             }
                         } label: {
                             HStack(spacing: 12) {
-                                AgentLogo(id: a.name, size: 30)
+                                AgentLogo(id: a.name, size: 30).grayscale(a.disabled ? 1 : 0).opacity(a.disabled ? 0.45 : 1)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(agentTitle(a.name))
+                                    Text(agentTitle(a.name)).foregroundStyle(a.disabled ? .secondary : .primary)
                                     if hasUpdate, let target = cap?.targetVersion {
                                         Text("\(a.version) · \(String(localized: "Update \(target) available"))").font(.caption.monospaced()).foregroundStyle(.secondary)
                                     } else {
@@ -396,6 +402,14 @@ struct ProvidersView: View {
                                     }
                                 }
                             }
+                        }
+                    }
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        if let m, m.online {
+                            Button(a.disabled ? String(localized: "Enable") : String(localized: "Disable")) {
+                                Task { await model.setAgentEnabled(m, agent: a.name, enabled: a.disabled) }
+                            }
+                            .tint(a.disabled ? .green : .gray)
                         }
                     }
                     .accessibilityIdentifier("agent-\(a.name)")

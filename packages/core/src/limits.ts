@@ -46,7 +46,7 @@ export function agentLimits(machines: Pick<Machine, "machineId" | "status">[], n
   const cards = new Map<string, AgentLimitsCard>();
   for (const m of machines) {
     for (const a of m.status?.agents ?? []) {
-      if (!a.available && !a.limits) continue;
+      if (a.disabled || (!a.available && !a.limits)) continue;
       const at = a.limits?.observedAt ? timestampDate(a.limits.observedAt) : null;
       const had = cards.get(a.name);
       if (had && (!at || (had.observedAt && had.observedAt >= at))) continue;

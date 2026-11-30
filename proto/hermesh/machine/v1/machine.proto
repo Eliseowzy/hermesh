@@ -368,6 +368,9 @@ message AgentStatus {
   // when the agents are checked (docs/overview-usage.md §7); unset: it never
   // said. The owner's only.
   AgentLimits limits = 16;
+  // Turned off by the owner on this machine (SetAgentEnabled): hidden from
+  // model pickers, mesh, MCP and CLI, and refused for new tasks.
+  bool disabled = 17;
 }
 
 // An agent's rate limits as it said them.

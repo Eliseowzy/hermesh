@@ -307,6 +307,7 @@
     "providers": "Agent 提供方",
     "available_other": "{{count}} 个可用",
     "notSignedIn_other": "{{count}} 个未登录",
+    "disabledCount_other": "{{count}} 个已禁用",
     "projects": "项目",
     "her": "Her",
     "herOn": "开启",
@@ -419,7 +420,11 @@
     "notInstalledRow": "安装后会自动出现在这里",
     "note": "Hermesh 像你一样在命令行调用它们，不读取 API Key 和 Token。",
     "recheck": "重新检测",
-    "offline": "环境离线，连上后显示"
+    "offline": "环境离线，连上后显示",
+    "disabled": "已禁用",
+    "toggleLabel": "启用或禁用 {{agent}}",
+    "enableTitle": "启用 {{agent}}",
+    "enableDesc": "禁用后，{{machine}} 上的该提供方会从模型选择、Mesh、MCP 和 CLI 中完全隐藏，也不再接受新任务"
   },
   "projects": {
     "none": "还没有项目",

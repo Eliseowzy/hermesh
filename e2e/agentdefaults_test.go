@@ -12,6 +12,7 @@ import (
 	identityv1 "github.com/hermeshai/hermesh/gen/go/hermesh/identity/v1"
 	localv1 "github.com/hermeshai/hermesh/gen/go/hermesh/local/v1"
 	machinev1 "github.com/hermeshai/hermesh/gen/go/hermesh/machine/v1"
+	sessionv1 "github.com/hermeshai/hermesh/gen/go/hermesh/session/v1"
 )
 
 // TestAgentDefaults: the owner sets, from the app, the model, reasoning
@@ -174,5 +175,128 @@ esac
 	// Following Codex's own configuration, the session shows what that is.
 	if got := shown(started); got != "gpt-fake-big high" {
 		t.Fatalf("shown following codex: %q", got)
+	}
+}
+
+// TestAgentEnabled: disabling a scanned coding agent hides it from model
+// pickers (ListProviders), CLI (agent list & project list), and refuses new
+// sessions until the owner re-enables it.
+func TestAgentEnabled(t *testing.T) {
+	unixOnly(t, "its fake codex is a shell script")
+	if testing.Short() {
+		t.Skip("e2e")
+	}
+	dir := t.TempDir()
+	log := filepath.Join(dir, "threads")
+	codex := filepath.Join(dir, "codex")
+	os.WriteFile(codex, []byte(`#!/bin/sh
+case "$1" in
+--version) echo "codex-cli 0.164.0";;
+login) echo "Logged in using ChatGPT";;
+*) FAKE_CODEX_LOG="`+log+`" FAKE_CODEX_CONFIG='{"model":"gpt-fake-big","model_reasoning_effort":"high"}' exec "`+filepath.Join(binaries(t), "fakecodex")+`" "$@";;
+esac
+`), 0o755)
+	w := newOwnerMac(t, []string{"HERMESH_CODEX_BIN=" + codex}, &localv1.GrantSpec{Agents: []string{"codex"}})
+	ctx := context.Background()
+	status := func() (string, *machinev1.AgentStatus) {
+		res, err := w.app.client.ListMachines(ctx, &localv1.ListMachinesRequest{})
+		if err != nil || len(res.Machines) == 0 {
+			return "", nil
+		}
+		for _, a := range res.Machines[0].Status.GetAgents() {
+			if a.Name == "codex" {
+				return res.Machines[0].MachineId, a
+			}
+		}
+		return res.Machines[0].MachineId, nil
+	}
+	eventually(t, 30*time.Second, "codex checked", func() bool { _, a := status(); return a.GetLoggedIn() })
+	machineID, a := status()
+	if a.GetDisabled() {
+		t.Fatal("newly scanned provider should be enabled by default")
+	}
+
+	hasProvider := func(name string) bool {
+		res, err := w.app.sessions.ListProviders(ctx, &sessionv1.ListProvidersRequest{MachineId: machineID, Refresh: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range res.Providers {
+			if p.InstanceId == name {
+				return true
+			}
+		}
+		return false
+	}
+	cliAgentCount := func() int {
+		var listed struct {
+			Agents []struct{ Agent string }
+		}
+		r := w.cli(30*time.Second, "agent", "list", "--agent", "codex", "-o", "json")
+		if r.code != 0 || json.Unmarshal([]byte(r.stdout), &listed) != nil {
+			t.Fatalf("agent list: %+v", r)
+		}
+		return len(listed.Agents)
+	}
+	cliProjectState := func() (int, string) {
+		var listed struct {
+			Projects []struct {
+				Agents []struct{ Name string }
+				State  string
+			}
+		}
+		r := w.cli(30*time.Second, "project", "list", "-o", "json")
+		if r.code != 0 || json.Unmarshal([]byte(r.stdout), &listed) != nil || len(listed.Projects) == 0 {
+			t.Fatalf("project list: %+v", r)
+		}
+		return len(listed.Projects[0].Agents), listed.Projects[0].State
+	}
+
+	if !hasProvider("codex") || cliAgentCount() != 1 {
+		t.Fatalf("codex should be visible before disabling: provider=%v cli=%d", hasProvider("codex"), cliAgentCount())
+	}
+	if n, st := cliProjectState(); n != 1 || st != "ready" {
+		t.Fatalf("project list before disable: agents=%d state=%q", n, st)
+	}
+
+	// Disable codex via LocalService.SetAgentEnabled.
+	if _, err := w.app.client.SetAgentEnabled(ctx, &localv1.SetAgentEnabledRequest{
+		MachineId: machineID,
+		Agent:     "codex",
+		Enabled:   false,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, 15*time.Second, "codex disabled in owner status", func() bool { _, a := status(); return a.GetDisabled() })
+	if hasProvider("codex") {
+		t.Fatal("disabled codex still listed in SessionService.ListProviders")
+	}
+	if n := cliAgentCount(); n != 0 {
+		t.Fatalf("disabled codex still listed in CLI agent list: %d", n)
+	}
+	if n, st := cliProjectState(); n != 0 || st != "no_agent" {
+		t.Fatalf("project list after disable: agents=%d state=%q, want 0 / no_agent", n, st)
+	}
+	if _, r := w.startSession(30*time.Second, "--agent", "codex", "--prompt", "hi"); r.code == 0 {
+		t.Fatalf("startSession succeeded on disabled codex: %+v", r)
+	}
+
+	// Re-enable codex and verify everything recovers.
+	if _, err := w.app.client.SetAgentEnabled(ctx, &localv1.SetAgentEnabledRequest{
+		MachineId: machineID,
+		Agent:     "codex",
+		Enabled:   true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, 15*time.Second, "codex re-enabled in owner status", func() bool { _, a := status(); return a != nil && !a.GetDisabled() })
+	if !hasProvider("codex") || cliAgentCount() != 1 {
+		t.Fatalf("codex not restored after re-enable: provider=%v cli=%d", hasProvider("codex"), cliAgentCount())
+	}
+	if n, st := cliProjectState(); n != 1 || st != "ready" {
+		t.Fatalf("project list after re-enable: agents=%d state=%q, want 1 / ready", n, st)
+	}
+	if s, r := w.startSession(60*time.Second, "--agent", "codex", "--prompt", "hi", "--wait"); r.code != 0 || s.Status != "idle" {
+		t.Fatalf("startSession after re-enable: code=%d status=%q stdout=%s stderr=%s", r.code, s.Status, r.stdout, r.stderr)
 	}
 }

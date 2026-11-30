@@ -317,6 +317,8 @@
     "available_other": "{{count}} available",
     "notSignedIn_one": "{{count}} not signed in",
     "notSignedIn_other": "{{count}} not signed in",
+    "disabledCount_one": "{{count}} disabled",
+    "disabledCount_other": "{{count}} disabled",
     "projects": "Projects",
     "her": "Her",
     "herOn": "On",
@@ -429,7 +431,11 @@
     "notInstalledRow": "Shows up here once installed",
     "note": "Hermesh runs them on the command line as you do, never reading API keys or tokens.",
     "recheck": "Check Again",
-    "offline": "Shown once the environment is online"
+    "offline": "Shown once the environment is online",
+    "disabled": "Disabled",
+    "toggleLabel": "Enable or disable {{agent}}",
+    "enableTitle": "Use {{agent}}",
+    "enableDesc": "When off, {{machine}} hides this provider from model pickers, mesh, MCP, and CLI, and refuses new tasks"
   },
   "projects": {
     "none": "No projects yet",

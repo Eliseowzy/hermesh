@@ -10,6 +10,7 @@ import (
 	"connectrpc.com/connect"
 
 	identityv1 "github.com/hermeshai/hermesh/gen/go/hermesh/identity/v1"
+	machinev1 "github.com/hermeshai/hermesh/gen/go/hermesh/machine/v1"
 	sessionv1 "github.com/hermeshai/hermesh/gen/go/hermesh/session/v1"
 	rt "github.com/hermeshai/hermesh/internal/runtime"
 )
@@ -238,5 +239,177 @@ func TestStartSessionPicksAvailableAgentWhenOmitted(t *testing.T) {
 	}
 	if got := res2.Session.GetModelSelection().GetInstanceId(); got != "gemini" {
 		t.Fatalf("picked instance %q, want gemini", got)
+	}
+}
+
+func TestAgentEnabled(t *testing.T) {
+	dir := t.TempDir()
+	codex := newRecorder("codex")
+	gemini := newRecorder("gemini")
+	open := func() *Machine {
+		n, err := Open(Config{
+			DataDir: dir,
+			Drivers: map[string]rt.Driver{
+				"claude": newRecorder("claude"),
+				"codex":  codex,
+				"acp":    gemini,
+			},
+			Discoverers: map[string]AgentDiscoverer{
+				"claude": missingAgent{},
+				"codex":  codex,
+				"gemini": gemini,
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		<-n.CheckAgents(true, 0)
+		return n
+	}
+
+	n := open()
+	repo := testRepo(t)
+	if err := n.st.PutProject(Project{ID: "demo", Path: repo, DefaultBaseRef: "HEAD", Workspace: identityv1.Workspace_WORKSPACE_WORKTREE}); err != nil {
+		t.Fatal(err)
+	}
+	if err := n.sessions.SyncWorkspace("demo", repo, "HEAD", identityv1.Workspace_WORKSPACE_WORKTREE, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	n.mu.Lock()
+	n.mesh.grant = &identityv1.Grant{GrantId: "g_her", ClientId: "c_her", MachineIds: []string{"*"}, ProjectIds: []string{"*"}, Agents: []string{"*"}}
+	n.mu.Unlock()
+	n.noteLimits("codex", rt.Limits{Plan: "pro", Windows: []rt.LimitWindow{{Minutes: 300, UsedPercent: 25, ResetsAt: time.Now().Add(time.Hour)}}})
+
+	ctx := context.Background()
+	ownerP := toKernelPrincipal(&Principal{Kind: PrincipalOwner})
+	clientP := &Principal{
+		Kind:     PrincipalClient,
+		ClientID: "c_cli",
+		Grant:    &identityv1.Grant{GrantId: "g_cli", ClientId: "c_cli", MachineIds: []string{"*"}, ProjectIds: []string{"*"}, Agents: []string{"*"}},
+	}
+	hasStatusAgent := func(st *machinev1.MachineStatus, name string) (*machinev1.AgentStatus, bool) {
+		for _, a := range st.GetAgents() {
+			if a.Name == name {
+				return a, true
+			}
+		}
+		return nil, false
+	}
+	hasProvider := func(m *Machine, name string) bool {
+		res, err := m.sessions.ListProviders(ctx, ownerP, "", true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range res.Providers {
+			if p.InstanceId == name {
+				return true
+			}
+		}
+		return false
+	}
+	hasHerAgent := func(m *Machine, name string) bool {
+		top := m.herLocalTopology()
+		if top == nil {
+			return false
+		}
+		for _, a := range top.Agents {
+			if a == name {
+				return true
+			}
+		}
+		return false
+	}
+
+	// Reject unknown provider names.
+	if _, err := n.execAdmin(ctx, &identityv1.AdminCommand{Command: &identityv1.AdminCommand_SetAgentEnabled{
+		SetAgentEnabled: &identityv1.SetAgentEnabled{Agent: "unknown-agent", Enabled: false},
+	}}); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("unknown agent: want InvalidArgument, got %v", err)
+	}
+
+	// Disable codex.
+	if _, err := n.execAdmin(ctx, &identityv1.AdminCommand{Command: &identityv1.AdminCommand_SetAgentEnabled{
+		SetAgentEnabled: &identityv1.SetAgentEnabled{Agent: "codex", Enabled: false},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Owner sees codex as disabled with limits hidden; clients and Her mesh do not see it at all.
+	ag, ok := hasStatusAgent(n.Status(), "codex")
+	if !ok || !ag.Disabled || ag.Limits != nil {
+		t.Fatalf("owner status for disabled codex: ok=%v ag=%+v", ok, ag)
+	}
+	if _, ok := hasStatusAgent(n.statusFor(clientP), "codex"); ok {
+		t.Fatal("disabled codex leaked to non-owner statusFor")
+	}
+	if _, ok := hasStatusAgent(n.statusFor(clientP), "gemini"); !ok {
+		t.Fatal("enabled gemini missing from non-owner statusFor")
+	}
+	if hasHerAgent(n, "codex") || !hasHerAgent(n, "gemini") {
+		t.Fatalf("herLocalTopology agents: %+v", n.herLocalTopology())
+	}
+	if hasProvider(n, "codex") || !hasProvider(n, "gemini") {
+		t.Fatal("ListProviders should omit disabled codex and keep enabled gemini")
+	}
+
+	// Explicit StartSession and TestAgent refuse disabled codex; omitted agent skips to gemini.
+	if _, err := n.sessions.StartSession(ctx, ownerP, &sessionv1.StartSessionRequest{
+		ProjectId:      "demo",
+		ModelSelection: &sessionv1.ModelSelection{InstanceId: "codex"},
+		InitialPrompt:  "hi",
+	}); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatalf("StartSession disabled codex: want FailedPrecondition, got %v", err)
+	}
+	if _, err := n.TestAgent(ctx, "codex"); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatalf("TestAgent disabled codex: want FailedPrecondition, got %v", err)
+	}
+	res, err := n.sessions.StartSession(ctx, toKernelPrincipal(clientP), &sessionv1.StartSessionRequest{
+		ProjectId:     "demo",
+		InitialPrompt: "pick enabled",
+	})
+	if err != nil {
+		t.Fatalf("StartSession omitted agent: %v", err)
+	}
+	if got := res.Session.GetModelSelection().GetInstanceId(); got != "gemini" {
+		t.Fatalf("omitted agent picked %q, want gemini", got)
+	}
+
+	// Persistence across machine restart.
+	if err := n.Close(); err != nil {
+		t.Fatal(err)
+	}
+	n = open()
+	defer n.Close()
+	if ag, ok := hasStatusAgent(n.Status(), "codex"); !ok || !ag.Disabled {
+		t.Fatalf("after restart: codex should stay disabled, got ok=%v ag=%+v", ok, ag)
+	}
+	if _, ok := hasStatusAgent(n.statusFor(clientP), "codex"); ok {
+		t.Fatal("after restart: disabled codex leaked to client")
+	}
+	if hasProvider(n, "codex") {
+		t.Fatal("after restart: disabled codex leaked to ListProviders")
+	}
+
+	// Re-enabling restores visibility and session creation.
+	if _, err := n.execAdmin(ctx, &identityv1.AdminCommand{Command: &identityv1.AdminCommand_SetAgentEnabled{
+		SetAgentEnabled: &identityv1.SetAgentEnabled{Agent: "codex", Enabled: true},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if ag, ok := hasStatusAgent(n.Status(), "codex"); !ok || ag.Disabled {
+		t.Fatalf("after re-enable: owner status ok=%v ag=%+v", ok, ag)
+	}
+	if _, ok := hasStatusAgent(n.statusFor(clientP), "codex"); !ok {
+		t.Fatal("after re-enable: codex missing from client statusFor")
+	}
+	if !hasProvider(n, "codex") {
+		t.Fatal("after re-enable: codex missing from ListProviders")
+	}
+	if _, err := n.sessions.StartSession(ctx, ownerP, &sessionv1.StartSessionRequest{
+		ProjectId:      "demo",
+		ModelSelection: &sessionv1.ModelSelection{InstanceId: "codex"},
+		InitialPrompt:  "back online",
+	}); err != nil {
+		t.Fatalf("StartSession after re-enable: %v", err)
 	}
 }

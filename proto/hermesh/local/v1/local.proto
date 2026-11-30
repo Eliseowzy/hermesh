@@ -99,6 +99,8 @@ service LocalService {
   // starting one names no model (a setting, no Touch ID).
   rpc MaintainProvider(MaintainProviderRequest) returns (MaintainProviderResponse);
   rpc SetAgentDefaults(SetAgentDefaultsRequest) returns (SetAgentDefaultsResponse);
+  // Turns a coding agent provider on or off on a machine (a setting, no Touch ID).
+  rpc SetAgentEnabled(SetAgentEnabledRequest) returns (SetAgentEnabledResponse);
   rpc RemoveMachine(RemoveMachineRequest) returns (RemoveMachineResponse);
   // Checks this Mac's coding agents again (installed, version, signed in),
   // in the background: they are only checked when something needs them.
@@ -827,6 +829,14 @@ message SetAgentDefaultsRequest {
 }
 
 message SetAgentDefaultsResponse {}
+
+message SetAgentEnabledRequest {
+  string machine_id = 1;
+  string agent = 2;
+  bool enabled = 3;
+}
+
+message SetAgentEnabledResponse {}
 
 message CheckAgentsRequest {
   // A machine of the owner to check, end to end, waiting for it; empty:

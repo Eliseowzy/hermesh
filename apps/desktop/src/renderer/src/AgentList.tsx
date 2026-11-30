@@ -19,7 +19,7 @@ import "./agentlist.css";
 // (AgentPage): signing in, and the model its sessions run with. Projects are
 // the machine's, for every provider (docs/settings-environments.md §5.6).
 
-export const ready = (a: AgentStatus) => a.available && a.loggedIn;
+export const ready = (a: AgentStatus) => a.available && a.loggedIn && !a.disabled;
 
 /** Found (or its app is), but it can't run: it says why rather than counting as not installed. */
 export const broken = (a: AgentStatus) => !a.available && !a.checking && a.problem !== AgentProblem.UNSPECIFIED && a.problem !== AgentProblem.NOT_FOUND;
@@ -72,7 +72,9 @@ export const installUrls: Record<string, string> = {
  * known once the machine has said which it has.
  */
 export function sortAgents(agents: AgentStatus[] | undefined) {
-  const installed = (agents ?? []).filter((a) => a.available).sort((a, b) => Number(ready(b)) - Number(ready(a)) || order(a.name) - order(b.name));
+  // Keep installed providers ordered by sign-in status + canonical order so toggling
+  // a provider's enabled switch never jumps rows out from under the cursor.
+  const installed = (agents ?? []).filter((a) => a.available).sort((a, b) => Number(b.loggedIn) - Number(a.loggedIn) || order(a.name) - order(b.name));
   const troubled = (agents ?? []).filter(broken).sort((a, b) => order(a.name) - order(b.name));
   const checking = (agents ?? []).filter((a) => a.checking && !a.available).sort((a, b) => order(a.name) - order(b.name));
   const listed = (id: string) => [...installed, ...troubled, ...checking].some((a) => a.name === id);

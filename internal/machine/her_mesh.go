@@ -459,7 +459,7 @@ func (n *Machine) herLocalTopology() *HerLocalTopology {
 	st := n.Status()
 	var agents []string
 	for _, ag := range st.GetAgents() {
-		if ag.Available && ag.LoggedIn && identity.Allows(g.Agents, ag.Name) {
+		if !ag.Disabled && ag.Available && ag.LoggedIn && identity.Allows(g.Agents, ag.Name) {
 			agents = append(agents, ag.Name)
 		}
 	}

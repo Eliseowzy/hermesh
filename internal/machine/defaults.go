@@ -29,7 +29,10 @@ func sameRTModel(a, b rt.Model) bool {
 // devices (AdminCommand.set_agent_defaults). They are passed per session;
 // the agent's own configuration is never changed.
 
-const kAgentDefaults = "agent_defaults/"
+const (
+	kAgentDefaults = "agent_defaults/"
+	kAgentDisabled = "agent_disabled/"
+)
 
 var (
 	modelRE  = regexp.MustCompile(`^[A-Za-z0-9._:/\[\]-]{0,100}$`)
@@ -43,6 +46,54 @@ func (n *Machine) loadDefaults() {
 			n.defaults[a] = d
 		}
 	}
+}
+
+func (n *Machine) loadDisabled() {
+	for _, a := range append(AgentNames(), "fake") {
+		if b, _ := n.st.Get(kAgentDisabled + a); string(b) == "1" {
+			n.disabled[a] = true
+		}
+	}
+}
+
+func (n *Machine) isAgentDisabled(agent string) bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.disabled[agent]
+}
+
+func (n *Machine) setAgentEnabled(agent string, enabled bool) error {
+	valid := slices.Contains(AgentNames(), agent) || (agent == "fake" && (n.cfg.Discoverers["fake"] != nil || n.cfg.Drivers["fake"] != nil))
+	if !valid {
+		return errors.New("not a coding agent")
+	}
+	var err error
+	if enabled {
+		err = n.st.Delete(kAgentDisabled + agent)
+	} else {
+		err = n.st.Set(kAgentDisabled+agent, []byte("1"))
+	}
+	if err != nil {
+		return err
+	}
+	n.mu.Lock()
+	if enabled {
+		delete(n.disabled, agent)
+	} else {
+		n.disabled[agent] = true
+	}
+	n.mu.Unlock()
+	if n.sessions != nil {
+		if err := n.sessions.SetProviderEnabled(agent, enabled); err != nil {
+			return err
+		}
+	}
+	n.notifyStateChanged()
+	n.kickStatus()
+	if n.her != nil {
+		n.her.MeshChanged()
+	}
+	return nil
 }
 
 func (n *Machine) setAgentDefaults(d *identityv1.AgentDefaults) error {

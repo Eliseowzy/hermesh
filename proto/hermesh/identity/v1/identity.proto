@@ -269,6 +269,7 @@ message AdminCommand {
     MaintainProvider maintain_provider = 22;
     SetScreenPolicy set_screen_policy = 23;
     OpenScreen open_screen = 24;
+    SetAgentEnabled set_agent_enabled = 25;
   }
   reserved 12;
   reserved "rename_machine";
@@ -373,6 +374,14 @@ message AgentDefaults {
   string effort = 3;
   // Codex only.
   AgentSpeed speed = 4;
+}
+
+// SetAgentEnabled turns a coding agent provider on or off on this machine: a
+// setting, it grants nothing. Disabled providers are hidden from model
+// pickers, mesh, MCP and CLI, and refused for new tasks.
+message SetAgentEnabled {
+  string agent = 1;
+  bool enabled = 2;
 }
 
 enum AgentSpeed {

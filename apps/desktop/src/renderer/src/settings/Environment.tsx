@@ -149,8 +149,10 @@ function EnvironmentPage({ m, go }: { m: Machine; go: (sub: string) => void }) {
   const paused = m.status?.paused ?? false;
   const version = m.status?.version || m.version;
   const agents = sortAgents(m.status?.agents);
-  const ready = agents.installed.filter((a) => a.loggedIn).length;
-  const unsigned = agents.installed.length - ready;
+  const enabledInstalled = agents.installed.filter((a) => !a.disabled);
+  const ready = enabledInstalled.filter((a) => a.loggedIn).length;
+  const unsigned = enabledInstalled.length - ready;
+  const disabledCount = agents.installed.length - enabledInstalled.length;
   const projects = st.projects.filter((p) => p.machineId === m.machineId).length;
   const device = m.local ? undefined : st.devices.find((d) => d.machineId === m.machineId && !d.thisDevice);
   const storage = machineAnswers(m, "ListWorkspaces");
@@ -234,7 +236,7 @@ function EnvironmentPage({ m, go }: { m: Machine; go: (sub: string) => void }) {
       {m.local && <StayOnline />}
       <div className="fgroup" role="list" aria-label={m.machineName}>
         <EntryRow icon="code" tone="slate" title={t("env.providers")} off={!live} onClick={() => go("providers")}
-          value={!live ? "—" : <>{t("env.available", { count: ready })}{unsigned > 0 && <span className="warn"> · {t("env.notSignedIn", { count: unsigned })}</span>}</>} />
+          value={!live ? "—" : <>{t("env.available", { count: ready })}{unsigned > 0 && <span className="warn"> · {t("env.notSignedIn", { count: unsigned })}</span>}{disabledCount > 0 && <> · {t("env.disabledCount", { count: disabledCount })}</>}</>} />
         <EntryRow
           icon="folder"
           tone="sage"

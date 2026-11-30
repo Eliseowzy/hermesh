@@ -249,7 +249,7 @@ func (n *Machine) ApplyAdminCommand(ctx context.Context, signed *identityv1.Sign
 func (n *Machine) ApplySettings(ctx context.Context, cmd *identityv1.AdminCommand) (string, error) {
 	switch cmd.Command.(type) {
 	case *identityv1.AdminCommand_AddProject, *identityv1.AdminCommand_RemoveProject, *identityv1.AdminCommand_SetPaused, *identityv1.AdminCommand_SetName,
-		*identityv1.AdminCommand_SetAgentDefaults, *identityv1.AdminCommand_CreateFolder, *identityv1.AdminCommand_SetMaxRuntimeMode, *identityv1.AdminCommand_SetWorkspacePolicy,
+		*identityv1.AdminCommand_SetAgentDefaults, *identityv1.AdminCommand_SetAgentEnabled, *identityv1.AdminCommand_CreateFolder, *identityv1.AdminCommand_SetMaxRuntimeMode, *identityv1.AdminCommand_SetWorkspacePolicy,
 		*identityv1.AdminCommand_SetScreenPolicy:
 	default:
 		n.audit.Log(AuditRecord{Kind: "admin", Decision: "deny", Reason: "unsigned command that is not a setting"})
@@ -392,6 +392,11 @@ func (n *Machine) execAdmin(ctx context.Context, cmd *identityv1.AdminCommand) (
 			return "", connect.NewError(connect.CodeInvalidArgument, err)
 		}
 		return "defaults set for " + c.SetAgentDefaults.Agent, nil
+	case *identityv1.AdminCommand_SetAgentEnabled:
+		if err := n.setAgentEnabled(c.SetAgentEnabled.Agent, c.SetAgentEnabled.Enabled); err != nil {
+			return "", connect.NewError(connect.CodeInvalidArgument, err)
+		}
+		return fmt.Sprintf("agent %s enabled=%t", c.SetAgentEnabled.Agent, c.SetAgentEnabled.Enabled), nil
 	case *identityv1.AdminCommand_SetPaused:
 		n.mu.Lock()
 		n.paused = c.SetPaused.Paused

@@ -1035,6 +1035,13 @@ public nonisolated struct Hermesh_Machine_V1_AgentStatus: @unchecked Sendable {
   /// Clears the value of `limits`. Subsequent reads from it will return its default value.
   public mutating func clearLimits() {_uniqueStorage()._limits = nil}
 
+  /// Turned off by the owner on this machine (SetAgentEnabled): hidden from
+  /// model pickers, mesh, MCP and CLI, and refused for new tasks.
+  public var disabled: Bool {
+    get {_storage._disabled}
+    set {_uniqueStorage()._disabled = newValue}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -2837,7 +2844,7 @@ nonisolated extension Hermesh_Machine_V1_ProviderOperation: SwiftProtobuf.Messag
 
 nonisolated extension Hermesh_Machine_V1_AgentStatus: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".AgentStatus"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}name\0\u{1}available\0\u{1}version\0\u{3}logged_in\0\u{2}\u{2}detail\0\u{1}checking\0\u{1}models\0\u{1}defaults\0\u{1}own\0\u{1}problem\0\u{1}binary\0\u{3}model_catalogs\0\u{3}models_state\0\u{3}models_observed_at_unix_ms\0\u{1}limits\0\u{b}sandbox_available\0\u{c}\u{5}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}name\0\u{1}available\0\u{1}version\0\u{3}logged_in\0\u{2}\u{2}detail\0\u{1}checking\0\u{1}models\0\u{1}defaults\0\u{1}own\0\u{1}problem\0\u{1}binary\0\u{3}model_catalogs\0\u{3}models_state\0\u{3}models_observed_at_unix_ms\0\u{1}limits\0\u{1}disabled\0\u{b}sandbox_available\0\u{c}\u{5}\u{1}")
 
   fileprivate class _StorageClass {
     var _name: String = String()
@@ -2855,6 +2862,7 @@ nonisolated extension Hermesh_Machine_V1_AgentStatus: SwiftProtobuf.Message, Swi
     var _modelsState: String = String()
     var _modelsObservedAtUnixMs: Int64 = 0
     var _limits: Hermesh_Machine_V1_AgentLimits? = nil
+    var _disabled: Bool = false
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -2880,6 +2888,7 @@ nonisolated extension Hermesh_Machine_V1_AgentStatus: SwiftProtobuf.Message, Swi
       _modelsState = source._modelsState
       _modelsObservedAtUnixMs = source._modelsObservedAtUnixMs
       _limits = source._limits
+      _disabled = source._disabled
     }
   }
 
@@ -2913,6 +2922,7 @@ nonisolated extension Hermesh_Machine_V1_AgentStatus: SwiftProtobuf.Message, Swi
         case 14: try { try decoder.decodeSingularStringField(value: &_storage._modelsState) }()
         case 15: try { try decoder.decodeSingularInt64Field(value: &_storage._modelsObservedAtUnixMs) }()
         case 16: try { try decoder.decodeSingularMessageField(value: &_storage._limits) }()
+        case 17: try { try decoder.decodeSingularBoolField(value: &_storage._disabled) }()
         default: break
         }
       }
@@ -2970,6 +2980,9 @@ nonisolated extension Hermesh_Machine_V1_AgentStatus: SwiftProtobuf.Message, Swi
       try { if let v = _storage._limits {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 16)
       } }()
+      if _storage._disabled != false {
+        try visitor.visitSingularBoolField(value: _storage._disabled, fieldNumber: 17)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -2994,6 +3007,7 @@ nonisolated extension Hermesh_Machine_V1_AgentStatus: SwiftProtobuf.Message, Swi
         if _storage._modelsState != rhs_storage._modelsState {return false}
         if _storage._modelsObservedAtUnixMs != rhs_storage._modelsObservedAtUnixMs {return false}
         if _storage._limits != rhs_storage._limits {return false}
+        if _storage._disabled != rhs_storage._disabled {return false}
         return true
       }
       if !storagesAreEqual {return false}

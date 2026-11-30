@@ -46,7 +46,7 @@ struct OverviewView: View {
         let map = linkMap(senders: model.clients.filter { !$0.revoked }.map { MapSender(clientID: $0.clientID, title: model.senderName($0.clientID)) },
                           environments: model.machines.map { m in
                               MapEnvironment(machineID: m.machineID, title: m.machineName, local: m.local, online: m.online || m.local,
-                                             agents: m.status.agents.filter(\.available).map(\.name))
+                                             agents: m.status.agents.filter { $0.available && !$0.disabled }.map(\.name))
                           },
                           team: team, owner: String(localized: "You"))
         let about = about(list.first { $0.id == front } ?? list.first, team: team)

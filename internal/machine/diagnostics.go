@@ -65,7 +65,11 @@ func (l *Local) Diagnostics() string {
 			if i.LoggedIn {
 				login = "signed in"
 			}
-			w("  %-10s %s · %s · %s", name, i.Version, login, i.Binary)
+			disabled := ""
+			if n.disabled[name] {
+				disabled = " · disabled"
+			}
+			w("  %-10s %s · %s%s · %s", name, i.Version, login, disabled, i.Binary)
 		case i.Problem == rt.ProblemNotFound:
 			w("  %-10s not found", name)
 		default:

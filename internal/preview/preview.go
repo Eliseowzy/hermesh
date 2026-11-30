@@ -432,6 +432,12 @@ func admin(c *identityv1.AdminCommand, h Hints, typ string, w words) (Card, erro
 		d := x.SetAgentDefaults
 		return Card{Title: w.f("Set the model %s runs with on %s", agentTitle(d.Agent), target),
 			Lines: []string{w.f("Model: %s", cmpOr(d.Model, w.f("its own"))), w.f("Reasoning effort: %s", cmpOr(d.Effort, w.f("its own"))), w.f("Speed: %s", d.Speed.String())}}, nil
+	case *identityv1.AdminCommand_SetAgentEnabled:
+		a := x.SetAgentEnabled
+		if a.Enabled {
+			return Card{Title: w.f("Enable %s on %s", agentTitle(a.Agent), target), Why: w.f("It becomes available again in model pickers, mesh, MCP and CLI.")}, nil
+		}
+		return Card{Title: w.f("Disable %s on %s", agentTitle(a.Agent), target), Why: w.f("It is hidden from model pickers, mesh, MCP and CLI, and refused for new tasks.")}, nil
 	case *identityv1.AdminCommand_CreateFolder:
 		f := x.CreateFolder
 		lines := []string{w.f("In: %s", cmpOr(f.Parent, "~"))}

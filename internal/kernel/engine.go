@@ -1810,6 +1810,9 @@ func (e *Engine) ListProviders(ctx context.Context, p *Principal, projectID stri
 	}
 	var allowed []*sessionv1.ProviderInstanceConfig
 	for _, cfg := range cfgs {
+		if !cfg.Enabled {
+			continue
+		}
 		if !p.allowsAgent(cfg.InstanceId, cfg.Driver, cfg.AcpFlavor) {
 			continue
 		}
@@ -1890,6 +1893,33 @@ func (e *Engine) RemoveProviderInstance(_ context.Context, p *Principal, instanc
 		return tx.DeleteProviderInstance(instanceID)
 	})
 	return err
+}
+
+// SetProviderEnabled toggles whether a configured provider instance may be used
+// and invalidates its cached catalog snapshot.
+func (e *Engine) SetProviderEnabled(instanceID string, enabled bool) error {
+	cfgs, err := e.st.ProviderInstances()
+	if err != nil {
+		return err
+	}
+	var target *sessionv1.ProviderInstanceConfig
+	for _, c := range cfgs {
+		if c.InstanceId == instanceID {
+			target = proto.Clone(c).(*sessionv1.ProviderInstanceConfig)
+			break
+		}
+	}
+	if target == nil || target.Enabled == enabled {
+		return nil
+	}
+	target.Enabled = enabled
+	if _, err := e.st.Mutate(func(tx *store.Tx) error {
+		return tx.PutProviderInstance(target)
+	}); err != nil {
+		return err
+	}
+	e.cat.Invalidate(instanceID)
+	return nil
 }
 
 func (e *Engine) resolveInstanceConfig(p *Principal, projectID, instanceID string) (*sessionv1.ProviderInstanceConfig, runtime.Driver, error) {

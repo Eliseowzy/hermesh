@@ -700,9 +700,11 @@ final class DemoService {
             }
             return try encoded(Hermesh_Session_V1_RefreshGitStatusResponse.with { $0.sessions = matched })
         case "ListProviders":
+            let req = (try? Hermesh_Session_V1_ListProvidersRequest(jsonUTF8Data: data, options: dec)) ?? .init()
+            let disabled = Set(world.machines.first(where: { $0.machineID == req.machineID })?.status.agents.filter(\.disabled).map(\.name) ?? [])
             return try encoded(Hermesh_Session_V1_ListProvidersResponse.with {
                 $0.maxRuntimeMode = .fullAccess
-                $0.providers = ["claude", "codex"].map { pid in
+                $0.providers = ["claude", "codex"].filter { !disabled.contains($0) }.map { pid in
                     .with {
                         $0.instanceID = pid; $0.driver = pid; $0.displayName = pid == "claude" ? "Claude Code" : "Codex"
                         $0.enabled = true; $0.installed = true; $0.authenticated = true
@@ -1069,7 +1071,7 @@ final class DemoService {
                 world.clients[i].grantVersion += 1
             }
             publish()
-        case "RenameMachine", "SetMachinePaused", "SetAgentDefaults", "RemoveMachine", "CheckAgents":
+        case "RenameMachine", "SetMachinePaused", "SetAgentDefaults", "SetAgentEnabled", "RemoveMachine", "CheckAgents":
             let mid = string("machineId")
             if let i = world.machines.firstIndex(where: { $0.machineID == mid }) {
                 switch rpc {
@@ -1078,6 +1080,9 @@ final class DemoService {
                 case "SetAgentDefaults":
                     let d = try Hermesh_Local_V1_SetAgentDefaultsRequest(jsonUTF8Data: data, options: dec).defaults
                     if let a = world.machines[i].status.agents.firstIndex(where: { $0.name == d.agent }) { world.machines[i].status.agents[a].defaults = d }
+                case "SetAgentEnabled":
+                    let req = try Hermesh_Local_V1_SetAgentEnabledRequest(jsonUTF8Data: data, options: dec)
+                    if let a = world.machines[i].status.agents.firstIndex(where: { $0.name == req.agent }) { world.machines[i].status.agents[a].disabled = !req.enabled }
                 case "RemoveMachine":
                     for session in world.sessions where session.machineID == mid && session.isInterruptible { stopTask(session.sessionID) }
                     world.machines.remove(at: i); world.projects.removeAll { $0.machineID == mid }

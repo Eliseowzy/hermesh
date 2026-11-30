@@ -116,6 +116,7 @@ type Machine struct {
 	pending     map[string]chan struct{} // per-agent channel closed when its check under way ends
 	again       map[string]bool          // force-recheck requested while an agent's check was running
 	defaults    map[string]*identityv1.AgentDefaults
+	disabled    map[string]bool
 	limits      map[string]*machinev1.AgentLimits
 	maxMode     identityv1.RuntimeMode
 	maxModeSet  bool
@@ -220,7 +221,7 @@ func Open(cfg Config) (*Machine, error) {
 		return nil, err
 	}
 	n := &Machine{cfg: cfg, log: cfg.Logger, st: st, key: key, lock: lock, inboxWake: make(chan struct{}, 1), machineID: identity.MachineID(identity.MarshalPublicKey(key.Public())),
-		infos: map[string]rt.Info{}, defaults: map[string]*identityv1.AgentDefaults{}, tunnels: map[*tunnel]struct{}{}, adminSeen: map[string]time.Time{}, grantSeen: map[string]uint64{},
+		infos: map[string]rt.Info{}, defaults: map[string]*identityv1.AgentDefaults{}, disabled: map[string]bool{}, tunnels: map[*tunnel]struct{}{}, adminSeen: map[string]time.Time{}, grantSeen: map[string]uint64{},
 		statusKick: make(chan struct{}, 1), meshWake: make(chan struct{}, 1), revocations: &identityv1.RevocationList{MinGrantVersions: map[string]uint64{}}}
 	n.keyPtr.Store(key)
 	n.idVal.Store(n.machineID)
@@ -247,6 +248,7 @@ func Open(cfg Config) (*Machine, error) {
 
 func (n *Machine) loadState() error {
 	n.loadDefaults()
+	n.loadDisabled()
 	n.loadLimits()
 	on, _ := n.st.Get(kHer)
 	n.herOn = string(on) == "1"
@@ -697,6 +699,9 @@ func (n *Machine) CheckLimits() <-chan struct{} {
 		defer close(done)
 		var wg sync.WaitGroup
 		for name, p := range n.cfg.Discoverers {
+			if n.isAgentDisabled(name) {
+				continue
+			}
 			lr, ok := p.(LimitsReader)
 			if !ok {
 				continue
@@ -749,14 +754,19 @@ func (n *Machine) Status() *machinev1.MachineStatus {
 		// Claude Code and Codex are always listed; other agents when found
 		// (working or not), when their app lacks the CLI, or while their
 		// first check is under way. Keep a missing provider visible when
-		// the owner has configured its session defaults on this machine.
+		// the owner has configured its session defaults or disabled it on this machine.
 		i, ok := n.infos[name]
 		d := n.defaults[name]
+		disabled := n.disabled[name]
 		checking := n.pending[name] != nil
 		configured := d.GetModel() != "" || d.GetEffort() != "" || d.GetSpeed() != 0
-		if (ok && (i.Available || i.Problem != rt.ProblemNotFound || name == "claude" || name == "codex" || configured)) || (!ok && checking) {
+		if (ok && (i.Available || i.Problem != rt.ProblemNotFound || name == "claude" || name == "codex" || configured || disabled)) || (!ok && (checking || disabled)) {
+			var lim *machinev1.AgentLimits
+			if !disabled {
+				lim = n.limits[name]
+			}
 			a := &machinev1.AgentStatus{Name: name, Available: i.Available, Version: i.Version,
-				LoggedIn: i.LoggedIn, Detail: i.Detail, Checking: checking, Problem: machinev1.AgentProblem(i.Problem), Binary: i.Binary, Limits: n.limits[name]}
+				LoggedIn: i.LoggedIn, Detail: i.Detail, Checking: checking, Problem: machinev1.AgentProblem(i.Problem), Binary: i.Binary, Limits: lim, Disabled: disabled}
 			n.agentModels(a, i)
 			st.Agents = append(st.Agents, a)
 		}

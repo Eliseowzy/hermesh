@@ -917,6 +917,14 @@ public nonisolated struct Hermesh_Identity_V1_AdminCommand: Sendable {
     set {command = .openScreen(newValue)}
   }
 
+  public var setAgentEnabled: Hermesh_Identity_V1_SetAgentEnabled {
+    get {
+      if case .setAgentEnabled(let v)? = command {return v}
+      return Hermesh_Identity_V1_SetAgentEnabled()
+    }
+    set {command = .setAgentEnabled(newValue)}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public nonisolated enum OneOf_Command: Equatable, Sendable {
@@ -934,6 +942,7 @@ public nonisolated struct Hermesh_Identity_V1_AdminCommand: Sendable {
     case maintainProvider(Hermesh_Identity_V1_MaintainProvider)
     case setScreenPolicy(Hermesh_Identity_V1_SetScreenPolicy)
     case openScreen(Hermesh_Identity_V1_OpenScreen)
+    case setAgentEnabled(Hermesh_Identity_V1_SetAgentEnabled)
 
   }
 
@@ -1154,6 +1163,23 @@ public nonisolated struct Hermesh_Identity_V1_AgentDefaults: Sendable {
 
   /// Codex only.
   public var speed: Hermesh_Identity_V1_AgentSpeed = .unspecified
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// SetAgentEnabled turns a coding agent provider on or off on this machine: a
+/// setting, it grants nothing. Disabled providers are hidden from model
+/// pickers, mesh, MCP and CLI, and refused for new tasks.
+public nonisolated struct Hermesh_Identity_V1_SetAgentEnabled: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var agent: String = String()
+
+  public var enabled: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -2233,7 +2259,7 @@ nonisolated extension Hermesh_Identity_V1_EraseAck: SwiftProtobuf.Message, Swift
 
 nonisolated extension Hermesh_Identity_V1_AdminCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".AdminCommand"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}owner_id\0\u{3}command_id\0\u{3}target_machine_id\0\u{3}expires_at\0\u{4}\u{6}add_project\0\u{3}remove_project\0\u{4}\u{2}set_paused\0\u{3}set_name\0\u{3}set_agent_defaults\0\u{3}set_her\0\u{3}set_her_assistant_mode\0\u{3}set_her_command_connector\0\u{3}create_folder\0\u{3}set_max_runtime_mode\0\u{3}set_workspace_policy\0\u{3}maintain_provider\0\u{3}set_screen_policy\0\u{3}open_screen\0\u{b}rename_machine\0\u{c}\u{c}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}owner_id\0\u{3}command_id\0\u{3}target_machine_id\0\u{3}expires_at\0\u{4}\u{6}add_project\0\u{3}remove_project\0\u{4}\u{2}set_paused\0\u{3}set_name\0\u{3}set_agent_defaults\0\u{3}set_her\0\u{3}set_her_assistant_mode\0\u{3}set_her_command_connector\0\u{3}create_folder\0\u{3}set_max_runtime_mode\0\u{3}set_workspace_policy\0\u{3}maintain_provider\0\u{3}set_screen_policy\0\u{3}open_screen\0\u{3}set_agent_enabled\0\u{b}rename_machine\0\u{c}\u{c}\u{1}")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2427,6 +2453,19 @@ nonisolated extension Hermesh_Identity_V1_AdminCommand: SwiftProtobuf.Message, S
           self.command = .openScreen(v)
         }
       }()
+      case 25: try {
+        var v: Hermesh_Identity_V1_SetAgentEnabled?
+        var hadOneofValue = false
+        if let current = self.command {
+          hadOneofValue = true
+          if case .setAgentEnabled(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.command = .setAgentEnabled(v)
+        }
+      }()
       default: break
       }
     }
@@ -2505,6 +2544,10 @@ nonisolated extension Hermesh_Identity_V1_AdminCommand: SwiftProtobuf.Message, S
     case .openScreen?: try {
       guard case .openScreen(let v)? = self.command else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 24)
+    }()
+    case .setAgentEnabled?: try {
+      guard case .setAgentEnabled(let v)? = self.command else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 25)
     }()
     case nil: break
     }
@@ -2956,6 +2999,41 @@ nonisolated extension Hermesh_Identity_V1_AgentDefaults: SwiftProtobuf.Message, 
     if lhs.model != rhs.model {return false}
     if lhs.effort != rhs.effort {return false}
     if lhs.speed != rhs.speed {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Identity_V1_SetAgentEnabled: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SetAgentEnabled"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}agent\0\u{1}enabled\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.agent) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.enabled) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.agent.isEmpty {
+      try visitor.visitSingularStringField(value: self.agent, fieldNumber: 1)
+    }
+    if self.enabled != false {
+      try visitor.visitSingularBoolField(value: self.enabled, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Identity_V1_SetAgentEnabled, rhs: Hermesh_Identity_V1_SetAgentEnabled) -> Bool {
+    if lhs.agent != rhs.agent {return false}
+    if lhs.enabled != rhs.enabled {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

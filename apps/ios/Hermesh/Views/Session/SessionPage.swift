@@ -447,7 +447,7 @@ struct SessionPage: View {
             if reachable { earlierBlockedOffline = false }
             if reachable && !following { wakeRetry() }
         }
-        .task(id: "\(effectiveMachineID)/\(effectiveProjectID)") { await loadProviders() }
+        .task(id: "\(effectiveMachineID)/\(effectiveProjectID)/\(machine?.status.agents.map { "\($0.name):\($0.available ? 1 : 0):\($0.loggedIn ? 1 : 0):\($0.disabled ? 1 : 0)" }.joined(separator: ",") ?? "")") { await loadProviders() }
         .onChange(of: model.projects) {
             SessionChoices.keepProjects(model.projects, machines: model.machines)
             if isNew, !placeEdited, let pr = model.projects.first(where: { $0.machineID == machineID && $0.projectID == projectID }) {

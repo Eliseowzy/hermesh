@@ -534,6 +534,9 @@ func (n *Machine) scheduleProviderUpdates() {
 	m.mu.Lock()
 	var pending []*iv.MaintainProvider
 	for id, on := range m.state.Auto {
+		if n.isAgentDisabled(id) {
+			continue
+		}
 		r := providerRecipes[id]
 		v, _ := n.managedInstall(id, infos)
 		if on && v != "" && r.version != "" && newerProviderVersion(v, r.version) {

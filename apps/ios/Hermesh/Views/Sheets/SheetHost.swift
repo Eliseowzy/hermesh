@@ -194,7 +194,7 @@ let codingAgentIDs = ["claude", "codex", "gemini", "antigravity", "cursor", "cop
 
 /// The coding agents ready on some machine.
 func readyAgents(_ machines: [Machine]) -> [String] {
-    let ready = Set(machines.flatMap { $0.status.agents.filter(\.available).map(\.name) })
+    let ready = Set(machines.flatMap { $0.status.agents.filter { $0.available && !$0.disabled }.map(\.name) })
     return codingAgentIDs.filter(ready.contains)
 }
 
@@ -780,7 +780,7 @@ struct MachineJoining: View {
 /// What to send an agent just connected: one short task that shows the whole
 /// way works.
 func firstTaskPrompt(_ model: AppModel) -> String {
-    let agent = model.machines.flatMap { $0.status.agents.filter { $0.available && $0.loggedIn }.map(\.name) }.first.map(agentTitle) ?? String(localized: "a coding agent")
+    let agent = model.machines.flatMap { $0.status.agents.filter { $0.available && $0.loggedIn && !$0.disabled }.map(\.name) }.first.map(agentTitle) ?? String(localized: "a coding agent")
     if let project = model.projects.first?.projectID {
         return String(localized: "Use Hermesh to have \(agent) say hello to me in the \(project) project.")
     }

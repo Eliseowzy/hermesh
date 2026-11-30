@@ -14,7 +14,7 @@ const key = (p: Project) => `${p.machineId}/${p.projectId}`;
 
 /** The coding agents ready on some machine. */
 function readyAgents(st: Store): string[] {
-  const ready = new Set(st.machines.flatMap((m) => (m.status?.agents ?? []).filter((a) => a.available).map((a) => a.name)));
+  const ready = new Set(st.machines.flatMap((m) => (m.status?.agents ?? []).filter((a) => a.available && !a.disabled).map((a) => a.name)));
   return codingAgentIds.filter((a) => ready.has(a));
 }
 

@@ -27,6 +27,15 @@ html[data-platform=win] .set-top{padding-right:calc(var(--caption) + 8px)}
 .frow.go:only-child{border-radius:var(--r-card)}
 .frow.go:hover{background:var(--fill)}
 .frow.go .chev{color:var(--l3)}
+.settings .frow.frow-prov{padding:0 14px 0 0;gap:0}
+.frow-prov .frow-main{flex:1;min-width:0;display:flex;align-items:center;gap:12px;min-height:44px;padding:9px 12px 9px 14px;border:0;background:none;text-align:left;font:inherit;color:inherit;cursor:pointer}
+.frow-prov:first-child .frow-main{border-radius:12px 0 0 0}
+.frow-prov:last-child .frow-main{border-radius:0 0 0 12px}
+.frow-prov:only-child .frow-main{border-radius:var(--r-card) 0 0 var(--r-card)}
+.frow-prov .frow-main:hover{background:var(--fill)}
+.frow-prov .frow-main .chev{color:var(--l3)}
+.frow-prov .frow-sep{width:.5px;height:20px;background:var(--sep);margin:0 12px 0 0;flex:none}
+.set-gray-tile{display:inline-flex;filter:grayscale(1);opacity:.45}
 .set-acts{display:flex;gap:8px;align-items:center;margin-top:-8px}
 .set-acts .push{margin-left:auto}
 .set-note{margin:8px 4px 0;color:var(--l2);font-size:12px}

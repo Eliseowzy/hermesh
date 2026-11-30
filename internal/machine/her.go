@@ -199,10 +199,17 @@ func (n *Machine) statusFor(p *Principal) *machinev1.MachineStatus {
 	if p == nil || p.Kind != PrincipalOwner {
 		st.Her, st.Screen, st.DirectAddrs, st.DirectQuicAddrs = nil, nil, nil, nil
 		st.ProviderMaintenance, st.ProviderOperations = nil, nil
-		// The owner's accounts: how much of them is used, and on what plan.
+		// Disabled providers are invisible to non-owner callers (CLI, MCP, mesh);
+		// account rate limits are for the owner's devices only.
+		visible := st.Agents[:0]
 		for _, a := range st.Agents {
+			if a.Disabled {
+				continue
+			}
 			a.Limits = nil
+			visible = append(visible, a)
 		}
+		st.Agents = visible
 	}
 	return st
 }

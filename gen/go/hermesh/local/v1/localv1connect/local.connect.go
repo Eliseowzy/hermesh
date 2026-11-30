@@ -122,6 +122,9 @@ const (
 	// LocalServiceSetAgentDefaultsProcedure is the fully-qualified name of the LocalService's
 	// SetAgentDefaults RPC.
 	LocalServiceSetAgentDefaultsProcedure = "/hermesh.local.v1.LocalService/SetAgentDefaults"
+	// LocalServiceSetAgentEnabledProcedure is the fully-qualified name of the LocalService's
+	// SetAgentEnabled RPC.
+	LocalServiceSetAgentEnabledProcedure = "/hermesh.local.v1.LocalService/SetAgentEnabled"
 	// LocalServiceRemoveMachineProcedure is the fully-qualified name of the LocalService's
 	// RemoveMachine RPC.
 	LocalServiceRemoveMachineProcedure = "/hermesh.local.v1.LocalService/RemoveMachine"
@@ -324,6 +327,8 @@ type LocalServiceClient interface {
 	// starting one names no model (a setting, no Touch ID).
 	MaintainProvider(context.Context, *v1.MaintainProviderRequest) (*v1.MaintainProviderResponse, error)
 	SetAgentDefaults(context.Context, *v1.SetAgentDefaultsRequest) (*v1.SetAgentDefaultsResponse, error)
+	// Turns a coding agent provider on or off on a machine (a setting, no Touch ID).
+	SetAgentEnabled(context.Context, *v1.SetAgentEnabledRequest) (*v1.SetAgentEnabledResponse, error)
 	RemoveMachine(context.Context, *v1.RemoveMachineRequest) (*v1.RemoveMachineResponse, error)
 	// Checks this Mac's coding agents again (installed, version, signed in),
 	// in the background: they are only checked when something needs them.
@@ -635,6 +640,12 @@ func NewLocalServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(localServiceMethods.ByName("SetAgentDefaults")),
 			connect.WithClientOptions(opts...),
 		),
+		setAgentEnabled: connect.NewClient[v1.SetAgentEnabledRequest, v1.SetAgentEnabledResponse](
+			httpClient,
+			baseURL+LocalServiceSetAgentEnabledProcedure,
+			connect.WithSchema(localServiceMethods.ByName("SetAgentEnabled")),
+			connect.WithClientOptions(opts...),
+		),
 		removeMachine: connect.NewClient[v1.RemoveMachineRequest, v1.RemoveMachineResponse](
 			httpClient,
 			baseURL+LocalServiceRemoveMachineProcedure,
@@ -936,6 +947,7 @@ type localServiceClient struct {
 	setMachinePaused         *connect.Client[v1.SetMachinePausedRequest, v1.SetMachinePausedResponse]
 	maintainProvider         *connect.Client[v1.MaintainProviderRequest, v1.MaintainProviderResponse]
 	setAgentDefaults         *connect.Client[v1.SetAgentDefaultsRequest, v1.SetAgentDefaultsResponse]
+	setAgentEnabled          *connect.Client[v1.SetAgentEnabledRequest, v1.SetAgentEnabledResponse]
 	removeMachine            *connect.Client[v1.RemoveMachineRequest, v1.RemoveMachineResponse]
 	checkAgents              *connect.Client[v1.CheckAgentsRequest, v1.CheckAgentsResponse]
 	listMachineRepos         *connect.Client[v1.ListMachineReposRequest, v1.ListMachineReposResponse]
@@ -1256,6 +1268,15 @@ func (c *localServiceClient) MaintainProvider(ctx context.Context, req *v1.Maint
 // SetAgentDefaults calls hermesh.local.v1.LocalService.SetAgentDefaults.
 func (c *localServiceClient) SetAgentDefaults(ctx context.Context, req *v1.SetAgentDefaultsRequest) (*v1.SetAgentDefaultsResponse, error) {
 	response, err := c.setAgentDefaults.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// SetAgentEnabled calls hermesh.local.v1.LocalService.SetAgentEnabled.
+func (c *localServiceClient) SetAgentEnabled(ctx context.Context, req *v1.SetAgentEnabledRequest) (*v1.SetAgentEnabledResponse, error) {
+	response, err := c.setAgentEnabled.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -1730,6 +1751,8 @@ type LocalServiceHandler interface {
 	// starting one names no model (a setting, no Touch ID).
 	MaintainProvider(context.Context, *v1.MaintainProviderRequest) (*v1.MaintainProviderResponse, error)
 	SetAgentDefaults(context.Context, *v1.SetAgentDefaultsRequest) (*v1.SetAgentDefaultsResponse, error)
+	// Turns a coding agent provider on or off on a machine (a setting, no Touch ID).
+	SetAgentEnabled(context.Context, *v1.SetAgentEnabledRequest) (*v1.SetAgentEnabledResponse, error)
 	RemoveMachine(context.Context, *v1.RemoveMachineRequest) (*v1.RemoveMachineResponse, error)
 	// Checks this Mac's coding agents again (installed, version, signed in),
 	// in the background: they are only checked when something needs them.
@@ -2035,6 +2058,12 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 		LocalServiceSetAgentDefaultsProcedure,
 		svc.SetAgentDefaults,
 		connect.WithSchema(localServiceMethods.ByName("SetAgentDefaults")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceSetAgentEnabledHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceSetAgentEnabledProcedure,
+		svc.SetAgentEnabled,
+		connect.WithSchema(localServiceMethods.ByName("SetAgentEnabled")),
 		connect.WithHandlerOptions(opts...),
 	)
 	localServiceRemoveMachineHandler := connect.NewUnaryHandlerSimple(
@@ -2367,6 +2396,8 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 			localServiceMaintainProviderHandler.ServeHTTP(w, r)
 		case LocalServiceSetAgentDefaultsProcedure:
 			localServiceSetAgentDefaultsHandler.ServeHTTP(w, r)
+		case LocalServiceSetAgentEnabledProcedure:
+			localServiceSetAgentEnabledHandler.ServeHTTP(w, r)
 		case LocalServiceRemoveMachineProcedure:
 			localServiceRemoveMachineHandler.ServeHTTP(w, r)
 		case LocalServiceCheckAgentsProcedure:
@@ -2590,6 +2621,10 @@ func (UnimplementedLocalServiceHandler) MaintainProvider(context.Context, *v1.Ma
 
 func (UnimplementedLocalServiceHandler) SetAgentDefaults(context.Context, *v1.SetAgentDefaultsRequest) (*v1.SetAgentDefaultsResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.local.v1.LocalService.SetAgentDefaults is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) SetAgentEnabled(context.Context, *v1.SetAgentEnabledRequest) (*v1.SetAgentEnabledResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.local.v1.LocalService.SetAgentEnabled is not implemented"))
 }
 
 func (UnimplementedLocalServiceHandler) RemoveMachine(context.Context, *v1.RemoveMachineRequest) (*v1.RemoveMachineResponse, error) {

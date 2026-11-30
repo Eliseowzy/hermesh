@@ -8,7 +8,7 @@ import { BrokenState, Defaults, broken, installUrls, logins, sortAgents, useMiss
 import { noteLoginStarted, useCheckAgents, useLoginPending } from "../agents";
 import { local } from "../api";
 import { ProviderMaintenance, providerActive, providerPhaseKey, useProviderOperationRunner } from "./ProviderMaintenance";
-import { SRow } from "./common";
+import { SRow, Switch } from "./common";
 import { Icon } from "../icons";
 import { useStore } from "../store";
 
@@ -20,6 +20,8 @@ export function Providers({ m, open }: { m: Machine; open: (agent: string) => vo
   const { t: f } = useTranslation("firstrun");
   const st = useStore();
   const { sending, run } = useProviderOperationRunner();
+  const [pendingEnabled, setPendingEnabled] = useState<Record<string, boolean>>({});
+  const live = m.online || m.local;
   const agents = sortAgents(m.status?.agents);
   const { installed, troubled, checking, missing, known } = agents;
   const missingList = useMissingAgentList(agents);
@@ -31,6 +33,18 @@ export function Providers({ m, open }: { m: Machine; open: (agent: string) => vo
   const capOf = (name: string) => m.status?.providerMaintenance.find((c) => c.provider === name);
   const latestOf = (name: string) => m.status?.providerOperations.findLast((j) => j.request?.provider === name);
   const openInstall = (agent: string) => st.set({ sheet: { kind: "installProvider", machineId: m.machineId, agent } });
+  const toggleEnabled = async (agent: string, enabled: boolean) => {
+    setPendingEnabled((prev) => ({ ...prev, [agent]: enabled }));
+    try {
+      await st.run(() => local.setAgentEnabled({ machineId: m.machineId, agent, enabled }));
+    } finally {
+      setPendingEnabled((prev) => {
+        const next = { ...prev };
+        delete next[agent];
+        return next;
+      });
+    }
+  };
 
   const row = (name: string, value: React.ReactNode, sub?: React.ReactNode, go = true) => (
     <button key={name} className="frow go" role="listitem" aria-label={codingAgentTitle(name)} disabled={!go} onClick={() => open(name)}>
@@ -62,16 +76,39 @@ export function Providers({ m, open }: { m: Machine; open: (agent: string) => vo
             const cap = capOf(a.name);
             const latest = latestOf(a.name);
             const active = providerActive(latest?.phase);
-            const upd = hasProviderUpdate(cap?.managedVersion, cap?.targetVersion);
+            const isEnabled = a.name in pendingEnabled ? pendingEnabled[a.name] : !a.disabled;
+            const upd = isEnabled && hasProviderUpdate(cap?.managedVersion, cap?.targetVersion);
             const sub = active
               ? <>{a.version && <span className="mono">{a.version} · </span>}{m.online ? t(`maintenance.${providerPhaseKey(latest?.phase)}`) : t("maintenance.offline")}</>
               : upd
                 ? <>{a.version && <span className="mono">{a.version} · </span>}{t("maintenance.canUpdate", { version: cap!.targetVersion })}</>
                 : a.version && <span className="mono">{a.version}</span>;
-            const status = active && m.online
-              ? <span className="set-checking"><Mark size={11} variant="seq" />{t(`maintenance.${providerPhaseKey(latest?.phase)}`)}</span>
-              : <span className={a.loggedIn ? "" : "warn"}>{f(a.loggedIn ? "prepare.signedIn" : "prepare.notSignedIn")}</span>;
-            return row(a.name, status, sub);
+            const status = !isEnabled
+              ? <span>{t("providers.disabled")}</span>
+              : active && m.online
+                ? <span className="set-checking"><Mark size={11} variant="seq" />{t(`maintenance.${providerPhaseKey(latest?.phase)}`)}</span>
+                : <span className={a.loggedIn ? "" : "warn"}>{f(a.loggedIn ? "prepare.signedIn" : "prepare.notSignedIn")}</span>;
+            const title = codingAgentTitle(a.name);
+            return (
+              <div key={a.name} className={`frow frow-prov ${isEnabled ? "" : "dim"}`} role="listitem" aria-label={title}>
+                <button type="button" className="frow-main" onClick={() => open(a.name)}>
+                  <span className={isEnabled ? undefined : "set-gray-tile"}><AgentTile agent={a.name} size={26} /></span>
+                  <div className="ft">
+                    <div className="fn">{title}</div>
+                    {sub && <div className="fdesc">{sub}</div>}
+                  </div>
+                  <span className="fv-side">{status}</span>
+                  <Icon name="chevR" className="sm chev" />
+                </button>
+                <span className="frow-sep" aria-hidden="true" />
+                <Switch
+                  on={isEnabled}
+                  label={t("providers.toggleLabel", { agent: title })}
+                  disabled={!live || a.name in pendingEnabled}
+                  set={(on) => void toggleEnabled(a.name, on)}
+                />
+              </div>
+            );
           })}
           {troubled.map((a) => {
             const latest = latestOf(a.name);
@@ -169,6 +206,9 @@ export function Provider({ m, agent }: { m: Machine; agent: string }) {
   const latest = m.status?.providerOperations.findLast((j) => j.request?.provider === agent);
   const active = providerActive(latest?.phase);
   const [rechecking, setRechecking] = useState(false);
+  const [pendingEnabled, setPendingEnabled] = useState<boolean | null>(null);
+  const live = m.online || m.local;
+  const isEnabled = pendingEnabled ?? !a?.disabled;
   const waitingLogin = useLoginPending(m.local ? agent : "") && !a?.loggedIn;
   useCheckAgents(m.local || m.online, m.local ? undefined : m.machineId, m.local);
   const recheck = async () => {
@@ -177,6 +217,14 @@ export function Provider({ m, agent }: { m: Machine; agent: string }) {
       await local.checkAgents({ machineId: m.machineId }).catch(() => {});
     } finally {
       setRechecking(false);
+    }
+  };
+  const toggleEnabled = async (enabled: boolean) => {
+    setPendingEnabled(enabled);
+    try {
+      await st.run(() => local.setAgentEnabled({ machineId: m.machineId, agent, enabled }));
+    } finally {
+      setPendingEnabled(null);
     }
   };
   const title = codingAgentTitle(agent);
@@ -188,7 +236,7 @@ export function Provider({ m, agent }: { m: Machine; agent: string }) {
   return (
     <div className="form set-env" role="region" aria-label={title}>
       <div className="set-hero">
-        <AgentTile agent={agent} size={64} />
+        <span className={isEnabled ? undefined : "set-gray-tile"}><AgentTile agent={agent} size={64} /></span>
         <b>{title}</b>
         <span className="sub">
           {m.machineName}
@@ -199,14 +247,38 @@ export function Provider({ m, agent }: { m: Machine; agent: string }) {
             </>
           )}
         </span>
-        {a && (a.available || broken(a)) && (broken(a) ? <span className="set-pill"><BrokenState a={a} /></span> : (
-          <span className={`set-pill ${a.loggedIn ? "on" : "warn"}`}>
-            <i />
-            {f(a.loggedIn ? "prepare.signedIn" : "prepare.notSignedIn")}
-          </span>
-        ))}
+        {a && (a.available || broken(a)) && (
+          !isEnabled ? (
+            <span className="set-pill">
+              <i />
+              {t("providers.disabled")}
+            </span>
+          ) : broken(a) ? <span className="set-pill"><BrokenState a={a} /></span> : (
+            <span className={`set-pill ${a.loggedIn ? "on" : "warn"}`}>
+              <i />
+              {f(a.loggedIn ? "prepare.signedIn" : "prepare.notSignedIn")}
+            </span>
+          )
+        )}
       </div>
-      {a && broken(a) && (
+      {a && (a.available || a.disabled) && (
+        <div>
+          <div className="fgroup">
+            <SRow
+              title={t("providers.enableTitle", { agent: title })}
+              desc={t("providers.enableDesc", { machine: m.machineName })}
+            >
+              <Switch
+                on={isEnabled}
+                label={t("providers.enableTitle", { agent: title })}
+                disabled={!live || pendingEnabled !== null}
+                set={(on) => void toggleEnabled(on)}
+              />
+            </SRow>
+          </div>
+        </div>
+      )}
+      {isEnabled && a && broken(a) && (
         <div className="set-banner" role="status">
           <div className="ft">
             <div>{active ? (m.online ? t(`maintenance.${providerPhaseKey(latest?.phase)}`) : t("maintenance.offline")) : whyBroken(a, f)}</div>
@@ -232,7 +304,7 @@ export function Provider({ m, agent }: { m: Machine; agent: string }) {
           )}
         </div>
       )}
-      {a && a.available && !a.loggedIn && (
+      {isEnabled && a && a.available && !a.loggedIn && (
         <div className="set-banner" role="status">
           {waitingLogin ? (
             <>
@@ -256,8 +328,8 @@ export function Provider({ m, agent }: { m: Machine; agent: string }) {
           </button>
         </div>
       )}
-      {a && a.models.length > 0 && <Defaults a={a} m={m} />}
-      {a && a.models.length === 0 && a.loggedIn && (a.modelsState === "known" || a.modelsState === "error") && (
+      {isEnabled && a && a.models.length > 0 && <Defaults a={a} m={m} />}
+      {isEnabled && a && a.models.length === 0 && a.loggedIn && (a.modelsState === "known" || a.modelsState === "error") && (
         <section aria-label={f("prepare.defaultsHead")}>
           <div className="fhead">{f("prepare.defaultsHead")}</div>
           <div className="fgroup">
@@ -272,13 +344,13 @@ export function Provider({ m, agent }: { m: Machine; agent: string }) {
           </div>
         </section>
       )}
-      {a && a.models.length === 0 && a.loggedIn && a.modelsState === "unsupported" && (
+      {isEnabled && a && a.models.length === 0 && a.loggedIn && a.modelsState === "unsupported" && (
         <section aria-label={f("prepare.defaultsHead")}>
           <div className="fhead">{f("prepare.defaultsHead")}</div>
           <p className="set-foot">{f("prepare.models.unsupported", { agent: title })}</p>
         </section>
       )}
-      <ProviderMaintenance machine={m} agent={agent} />
+      {isEnabled && <ProviderMaintenance machine={m} agent={agent} />}
     </div>
   );
 }

@@ -8,13 +8,14 @@ describe("limits", () => {
   const now = new Date(2026, 10, 24, 14, 20);
   const min = (n: number) => new Date(now.getTime() + n * 60_000);
   const ts = (d: Date) => timestampFromDate(d);
-  const machine = (machineId: string, agents: { name: string; available?: boolean; said?: Date; plan?: string; windows?: [number, number, Date, string?][] }[]) =>
+  const machine = (machineId: string, agents: { name: string; available?: boolean; disabled?: boolean; said?: Date; plan?: string; windows?: [number, number, Date, string?][] }[]) =>
     create(MachineSchema, {
       machineId,
       status: {
         agents: agents.map((a) => ({
           name: a.name,
           available: a.available ?? true,
+          disabled: a.disabled ?? false,
           limits: a.said ? { plan: a.plan ?? "", observedAt: ts(a.said), windows: (a.windows ?? []).map(([minutes, usedPercent, resetsAt, group]) => ({ minutes, usedPercent, resetsAt: ts(resetsAt), group })) } : undefined,
         })),
       },
@@ -42,6 +43,19 @@ describe("limits", () => {
     // Available and never said: a card that says so; not available and never said: none.
     expect(cards[2]).toMatchObject({ agent: "gemini", machineId: "", observedAt: null, windows: [], stale: false });
     expect(lowLimits(cards)).toEqual([{ card: cards[0], window: cards[0].windows[0] }]);
+  });
+
+  test("disabled agents are excluded from limits even when available with recorded windows", () => {
+    const cards = agentLimits(
+      [
+        machine("mac", [
+          { name: "claude", disabled: true, said: min(-1), windows: [[300, 90, min(100)]] },
+          { name: "codex", said: min(-2), windows: [[300, 40, min(120)]] },
+        ]),
+      ],
+      now,
+    );
+    expect(cards.map((c) => c.agent)).toEqual(["codex"]);
   });
 
   test("a window not started (no reset time, or agy's 1970) is shown whole, its time too; one that has reset is not", () => {

@@ -61,7 +61,7 @@ struct MachineAgentView: View {
     var body: some View {
         Group {
             if let m = model.machines.first(where: { $0.machineID == machineID }).map(model.providerMachine),
-               let a = m.status.agents.first(where: { $0.name == agent && ($0.available || ($0.problem != .unspecified && $0.problem != .notFound)) }) {
+               let a = m.status.agents.first(where: { $0.name == agent && ($0.available || $0.disabled || ($0.problem != .unspecified && $0.problem != .notFound)) }) {
                 content(m, a)
             } else {
                 ContentUnavailableView("This coding agent isn’t on this machine", systemImage: "questionmark.circle")
@@ -83,9 +83,12 @@ struct MachineAgentView: View {
         return List {
             Section {
                 VStack(spacing: 8) {
-                    AgentLogo(id: agent, size: 58)
+                    AgentLogo(id: agent, size: 58).grayscale(a.disabled ? 1 : 0).opacity(a.disabled ? 0.45 : 1)
                     Text(title).font(.title2.bold())
-                    if a.available {
+                    if a.disabled {
+                        Text("\(m.machineName)\(a.version.isEmpty ? "" : " · \(a.version)") · \(String(localized: "Disabled"))")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    } else if a.available {
                         Text("\(m.machineName) · \(a.version) · \(Text(a.loggedIn ? String(localized: "Signed in") : String(localized: "Not signed in")).foregroundStyle(a.loggedIn ? Color.secondary : .orange))")
                             .font(.subheadline).foregroundStyle(.secondary)
                             .accessibilityIdentifier("installed-version-\(a.version)")
@@ -96,7 +99,19 @@ struct MachineAgentView: View {
                 }
                 .frame(maxWidth: .infinity).listRowBackground(Color.clear)
             }
-            if !a.available {
+            if a.available || a.disabled {
+                Section {
+                    Toggle("Use \(title)", isOn: Binding(
+                        get: { !a.disabled },
+                        set: { next in Task { await model.setAgentEnabled(m, agent: agent, enabled: next) } }
+                    ))
+                    .disabled(!editable)
+                    .accessibilityIdentifier("provider-enabled")
+                } footer: {
+                    Text("When off, \(m.machineName) hides this provider from model pickers, mesh, MCP, and CLI, and refuses new tasks.")
+                }
+            }
+            if !a.disabled && !a.available {
                 Section {
                     if a.problem == .appWithoutCli {
                         Text("Found the desktop app, but its command-line tool isn’t installed yet.").font(.subheadline)
@@ -114,7 +129,7 @@ struct MachineAgentView: View {
                         .disabled(!m.online)
                 }
             }
-            if a.available && !a.loggedIn {
+            if !a.disabled && a.available && !a.loggedIn {
                 Section {
                     Label("Sign in to \(title) first so Hermesh can use it.", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
                     if let command = [
@@ -135,7 +150,7 @@ struct MachineAgentView: View {
                     }
                 }
             }
-            if a.available {
+            if !a.disabled && a.available {
                 if !a.models.isEmpty {
                     defaults(m, a, title: title).disabled(!editable)
                 } else if a.loggedIn && (a.modelsState == "known" || a.modelsState == "unsupported" || a.modelsState == "error") {

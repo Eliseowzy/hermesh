@@ -915,7 +915,11 @@ func newIPhoneControl(t *testing.T, w *ownerMac, sessions map[string]string) str
 	// An agent asks to connect (hermesh auth login), for the iPhone to approve.
 	mux.HandleFunc("POST /agent", func(rw http.ResponseWriter, r *http.Request) {
 		home := filepath.Join(t.TempDir(), "agent")
-		p := start(t, "agent login", []string{"HERMESH_HOME=" + home}, filepath.Join(w.bin, "hermesh"), "auth", "login", w.addr, "--name", "Cursor")
+		name := r.URL.Query().Get("name")
+		if name == "" {
+			name = "Cursor"
+		}
+		p := start(t, "agent login", []string{"HERMESH_HOME=" + home}, filepath.Join(w.bin, "hermesh"), "auth", "login", w.addr, "--name", name)
 		w.logs = append(w.logs, p)
 		mu.Lock()
 		agentLogin = p

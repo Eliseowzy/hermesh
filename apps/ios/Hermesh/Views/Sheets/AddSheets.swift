@@ -723,7 +723,7 @@ struct EnterCodeSheet: View {
             defer { busy = false }
             do {
                 guard let p = try await model.api?.lookupPairing(code.trimmingCharacters(in: .whitespaces)) else { return }
-                if !model.pairings.contains(where: { $0.code == p.code }) { model.pairings.append(p) }
+                model.notePairing(p)
                 model.sheet = .pairing(p.code)
             } catch {
                 self.error = (error as? APIError)?.message ?? error.localizedDescription

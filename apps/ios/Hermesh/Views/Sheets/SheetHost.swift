@@ -390,6 +390,7 @@ struct PairingSheet: View {
     @State private var scope = ScopeChoice()
     @State private var machineName = ""
     @State private var busy = false
+    @State private var approving: PairingDetails?
     /// The device just approved: its name and the digits to type on it.
     @State private var device: (label: String, digits: String)?
     /// The machine just approved: its id, name and the digits to type on it.
@@ -438,7 +439,7 @@ struct PairingSheet: View {
         }
     }
 
-    private var pairing: PairingDetails? { model.pairings.first { $0.code == code } }
+    private var pairing: PairingDetails? { model.pairings.first { $0.code == code } ?? approving }
 
     private func form(_ p: PairingDetails) -> some View {
         List {
@@ -507,19 +508,22 @@ struct PairingSheet: View {
 
     private func approve(_ p: PairingDetails) {
         busy = true
+        approving = p
         Task {
             defer { busy = false }
             switch p.kind {
             case .client:
                 var spec = scope.spec
                 spec.label = p.label
-                if await model.approveClient(p, spec: spec) { connected = (p.subjectID, p.label) }
+                if await model.approveClient(p, spec: spec) { connected = (p.subjectID, p.label) } else { approving = nil }
             case .machine:
                 if let res = await model.approveMachine(p, name: machineName) {
                     joining = (res.machineID.isEmpty ? p.subjectID : res.machineID, machineName, res.matchCode)
+                } else {
+                    approving = nil
                 }
             default:
-                if let res = await model.approveDevice(p, inline: true) { device = (p.label, res.matchCode) }
+                if let res = await model.approveDevice(p, inline: true) { device = (p.label, res.matchCode) } else { approving = nil }
             }
         }
     }

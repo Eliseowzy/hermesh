@@ -2436,6 +2436,14 @@ func (o *Owner) ListPairingRequests(ctx context.Context) ([]*localv1.PairingDeta
 	if err != nil {
 		return nil, err
 	}
+	if s.warm && !held(ctx) {
+		select {
+		case <-s.listed:
+		case <-time.After(screenWait):
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
 	o.rep.mu.Lock()
 	list, err := listed(&s.pairings)
 	o.rep.mu.Unlock()

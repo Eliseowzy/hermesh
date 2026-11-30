@@ -17,6 +17,7 @@ import (
 	"github.com/hashicorp/yamux"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	identityv1 "github.com/hermeshai/hermesh/gen/go/hermesh/identity/v1"
 	localv1 "github.com/hermeshai/hermesh/gen/go/hermesh/local/v1"
 	machinev1 "github.com/hermeshai/hermesh/gen/go/hermesh/machine/v1"
 	"github.com/hermeshai/hermesh/gen/go/hermesh/machine/v1/machinev1connect"
@@ -102,6 +103,7 @@ func (s recoveryWatchMachine) Watch(ctx context.Context, _ *machinev1.WatchReque
 type recoveryRelayControl struct {
 	relayv1connect.UnimplementedOwnerControlServiceHandler
 	machines *relayv1.ListMachinesResponse
+	pairings func() *relayv1.ListPairingRequestsResponse
 }
 
 func (s recoveryRelayControl) ListMachines(context.Context, *relayv1.ListMachinesRequest) (*relayv1.ListMachinesResponse, error) {
@@ -112,13 +114,20 @@ func (recoveryRelayControl) ListClients(context.Context, *relayv1.ListClientsReq
 	return &relayv1.ListClientsResponse{}, nil
 }
 
-func (recoveryRelayControl) ListPairingRequests(context.Context, *relayv1.ListPairingRequestsRequest) (*relayv1.ListPairingRequestsResponse, error) {
+func (s recoveryRelayControl) ListPairingRequests(context.Context, *relayv1.ListPairingRequestsRequest) (*relayv1.ListPairingRequestsResponse, error) {
+	if s.pairings != nil {
+		return s.pairings(), nil
+	}
 	return &relayv1.ListPairingRequestsResponse{}, nil
 }
 
 func (s recoveryRelayControl) WatchOwner(ctx context.Context, _ *relayv1.WatchOwnerRequest, stream *connect.ServerStream[relayv1.OwnerUpdate]) error {
+	p := &relayv1.ListPairingRequestsResponse{}
+	if s.pairings != nil {
+		p = s.pairings()
+	}
 	if err := stream.Send(&relayv1.OwnerUpdate{
-		Machines: s.machines, Clients: &relayv1.ListClientsResponse{}, Pairings: &relayv1.ListPairingRequestsResponse{},
+		Machines: s.machines, Clients: &relayv1.ListClientsResponse{}, Pairings: p,
 	}); err != nil {
 		return err
 	}
@@ -397,5 +406,119 @@ func TestReconnectProbesRelayedTunnelAndWakesReplicaRetry(t *testing.T) {
 	waitTunnelPhase(t, "ready", 6*time.Second)
 	if took := time.Since(reconnStart); took > 6*time.Second {
 		t.Fatalf("dev.Reconnect() took %v to wake backed-off feed", took)
+	}
+}
+
+// TestWarmResumeListPairingRequestsWaitsForRelay verifies that when the app
+// wakes from a background pause (s.warm == true) to open a pairing push
+// notification, ListPairingRequests waits for WatchOwner's first snapshot
+// instead of returning the stale pre-pause empty slice, while Watch's heldOnly
+// first screen still answers immediately without waiting on the network.
+func TestWarmResumeListPairingRequestsWaitsForRelay(t *testing.T) {
+	ids := makeTestIdentities(t)
+	var pending atomic.Pointer[relayv1.ListPairingRequestsResponse]
+	pending.Store(&relayv1.ListPairingRequestsResponse{})
+
+	control := http.NewServeMux()
+	control.Handle(relayv1connect.NewOwnerControlServiceHandler(recoveryRelayControl{
+		machines: &relayv1.ListMachinesResponse{},
+		pairings: func() *relayv1.ListPairingRequestsResponse { return pending.Load() },
+	}))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{"hermesh.v1"}})
+		if err != nil {
+			return
+		}
+		conn := transport.NetConnFromWS(ws)
+		defer conn.Close()
+		if transport.WriteFrame(conn, &relayv1.Challenge{Nonce: make([]byte, 32), RelayId: "relay"}) != nil {
+			return
+		}
+		var hello relayv1.Hello
+		if transport.ReadFrame(conn, &hello) != nil {
+			return
+		}
+		if transport.WriteFrame(conn, &relayv1.HelloResult{Ok: true}) != nil {
+			return
+		}
+		sess, err := yamux.Server(conn, transport.YamuxConfig())
+		if err != nil {
+			return
+		}
+		defer sess.Close()
+		for {
+			st, err := sess.AcceptStream()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer st.Close()
+				var h relayv1.StreamHeader
+				if transport.ReadFrame(st, &h) == nil && h.Kind == relayv1.StreamKind_STREAM_KIND_CONTROL {
+					transport.ServeH2(r.Context(), st, control)
+				}
+			}()
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	dev := openRecoveryDevice(t, ids, startLatencyProxy(t, strings.TrimPrefix(srv.URL, "http://"), 90*time.Millisecond))
+	o := dev.owner()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	// Initial list populates the replica with 0 pairings, then the app pauses in background.
+	initial, err := o.ListPairingRequests(ctx)
+	if err != nil || len(initial) != 0 {
+		t.Fatalf("initial ListPairingRequests = %v, %v", initial, err)
+	}
+	o.rep.pause()
+
+	// While paused, a client pairing request arrives on the relay.
+	clientKey, err := identity.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	clientPub := identity.MarshalPublicKey(clientKey.Public())
+	code := identity.PairingCode(identityv1.PairingKind_PAIRING_KIND_CLIENT, clientPub)
+	signed, err := identity.Sign(&identityv1.PairingRequest{
+		Kind:             identityv1.PairingKind_PAIRING_KIND_CLIENT,
+		SubjectPublicKey: clientPub,
+		Label:            "灵光",
+		Hostname:         "sandbox-1",
+		Platform:         "linux/amd64",
+		CreatedAt:        timestamppb.Now(),
+	}, clientKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pending.Store(&relayv1.ListPairingRequestsResponse{
+		Pairings: []*relayv1.PendingPairing{{
+			Code:      code,
+			Request:   signed,
+			ExpiresAt: timestamppb.New(time.Now().Add(10 * time.Minute)),
+		}},
+	})
+
+	// Watch's heldOnly read still answers in <30 ms (before the 180 ms RTT WatchOwner snapshot).
+	t0 := time.Now()
+	heldCtx := context.WithValue(ctx, heldOnly{}, true)
+	if err := o.rep.firstScreen(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := o.ListPairingRequests(heldCtx); err != nil {
+		t.Fatal(err)
+	}
+	if took := time.Since(t0); took > 50*time.Millisecond {
+		t.Fatalf("warm heldOnly screen took %v, expected immediate return", took)
+	}
+
+	// Explicit ListPairingRequests (notification tap) waits for WatchOwner's first snapshot and returns the new pairing.
+	got, err := o.ListPairingRequests(ctx)
+	if err != nil {
+		t.Fatalf("ListPairingRequests after warm resume: %v", err)
+	}
+	if len(got) != 1 || got[0].Code != code || got[0].Label != "灵光" || !got[0].Confirmed {
+		t.Fatalf("ListPairingRequests after warm resume = %+v, want [%s 灵光 confirmed]", got, code)
 	}
 }

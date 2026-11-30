@@ -296,6 +296,71 @@ final class HermeshUITests: XCTestCase {
         try notification()
     }
 
+    /// Waking from a full background pause (>15 s) via a pairing push notification or a pairing link must open
+    /// ClientCard directly without flashing "This request is gone" ("这个请求已经不在了"), and approving must
+    /// transition straight to FirstTask without flashing it either.
+    func testPairingFromBackground() throws {
+        try join()
+        let encodedName = "灵光".addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed)!
+        let gone = text("这个请求已经不在了")
+        let title = text("「灵光」想连接你的电脑")
+
+        func assertNeverFlashesGone(until target: XCUIElement, holdAfter: TimeInterval = 1.2, context: String) {
+            let deadline = Date().addingTimeInterval(30)
+            var appearedAt: Date?
+            while Date() < deadline {
+                XCTAssertFalse(gone.exists, "flashed '这个请求已经不在了' (\(context))")
+                if target.exists {
+                    if let t = appearedAt {
+                        if Date().timeIntervalSince(t) >= holdAfter { return }
+                    } else {
+                        appearedAt = Date()
+                    }
+                }
+                usleep(50_000)
+            }
+            XCTFail("timed out waiting for \(target) (\(context))")
+        }
+
+        // 1. Push notification tap after full background pause (>15 s grace window).
+        let pushedBefore = try control("pushed")["pushed"] as? Int ?? 0
+        XCUIDevice.shared.press(.home)
+        sleep(17)
+        _ = try control("agent?name=\(encodedName)", method: "POST")
+        try waitFor("the relay sends the pairing notification") {
+            (try self.control("pushed")["pushed"] as? Int ?? 0) > pushedBefore ? true : nil
+        }
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let banner = springboard.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@ OR label CONTAINS %@", "灵光", "有事需要你处理", "Something needs you")).firstMatch
+        XCTAssertTrue(banner.waitForExistence(timeout: 60), "the pairing notification arrives")
+        banner.tap()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+        assertNeverFlashesGone(until: title, context: "push notification wake")
+        app.buttons["拒绝"].tap()
+        XCTAssertTrue(title.waitForNonExistence(timeout: 10))
+
+        // 2. Pairing link (hermesh://pair?code=…) waking from full background pause + approving without flash.
+        XCUIDevice.shared.press(.home)
+        sleep(17)
+        let code = try control("agent?name=\(encodedName)", method: "POST")["code"] as! String
+        XCTAssertFalse(code.isEmpty)
+        app.open(URL(string: "hermesh://pair?code=\(code)")!)
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+        assertNeverFlashesGone(until: title, context: "pairing link wake")
+
+        app.buttons["scope-projects"].tap()
+        let all = app.switches["所有项目（包括以后添加的）"]
+        XCTAssertTrue(all.waitForExistence(timeout: 10))
+        all.switches.firstMatch.exists ? all.switches.firstMatch.tap() : all.tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(text("所有项目").waitForExistence(timeout: 10))
+        tap("approve")
+        assertNeverFlashesGone(until: text("「灵光」已连接"), holdAfter: 0.3, context: "approve transition")
+        tap("close")
+        try waitFor("the agent is connected") { (try self.control("agent")["connected"] as? Bool) == true ? true : nil }
+    }
+
     // MARK: Steps
 
     /// `herRuns`: Her runs on the owner's Mac already, so her conversation is the first page.

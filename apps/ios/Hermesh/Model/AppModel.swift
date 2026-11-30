@@ -402,6 +402,7 @@ final class AppModel {
         didSet {
             let added = dismissedPairings.subtracting(oldValue)
             guard !added.isEmpty else { return }
+            for code in added { lookedUpPairings.removeValue(forKey: code) }
             pairings.removeAll { added.contains($0.code) }
             for code in added { resolveBadgeItem("pairing:\(code)") }
         }
@@ -495,6 +496,7 @@ final class AppModel {
     @ObservationIgnored private var gitRefreshLast = Date.distantPast
     @ObservationIgnored private var drawerGitRefreshTask: Task<Void, Never>?
     @ObservationIgnored private var syncedBadgeItems: Set<String>?
+    @ObservationIgnored private var lookedUpPairings: [String: PairingDetails] = [:]
 
     // MARK: Lifecycle
 
@@ -536,6 +538,10 @@ final class AppModel {
         if !status.initialized || (hasWorld && keptOwner != status.ownerID) { forgetWorld() }
         phase = status.initialized ? .ready : .onboarding
         if active { begin() }
+        if phase == .ready, let url = onboardingLink, let code = PairingLink.code(url) {
+            onboardingLink = nil
+            await openPairingCode(code)
+        }
     }
 
     /// The app came to the front: keep everything current.
@@ -801,6 +807,7 @@ final class AppModel {
         devices = []
         projects = []
         pairings = []
+        lookedUpPairings = [:]
         cursor = nil
         hasWorld = false
         startSettled = false
@@ -901,7 +908,11 @@ final class AppModel {
         // An action answered from the lock screen: the app is in the
         // background, its core paused until it is done.
         let woke = !active
-        if woke { await withCheckedContinuation { k in Core.resume { k.resume() } } }
+        if woke {
+            await withCheckedContinuation { k in Core.resume { k.resume() } }
+        } else if !isDemo {
+            await withCheckedContinuation { k in Core.whenReady { k.resume() } }
+        }
         defer { if woke && !active { Core.pause() } }
         var info = response.notification.request.content.userInfo
         // The extension may not have run (a Simulator's simulated push): open the notice here.
@@ -930,7 +941,15 @@ final class AppModel {
         }
         guard action == UNNotificationDefaultActionIdentifier else { return }
         if let code = info["pairing"] as? String {
-            if let p = try? await api.pairings() { pairings = p }
+            dismissedPairings.remove(code)
+            if !pairings.contains(where: { $0.code == code }), let p = try? await api.pairings() {
+                pairings = p
+            }
+            if !pairings.contains(where: { $0.code == code }) {
+                for _ in 0 ..< 6 where !pairings.contains(where: { $0.code == code }) {
+                    try? await Task.sleep(for: .milliseconds(100))
+                }
+            }
             sheet = .pairing(code)
         } else if !session.isEmpty {
             sheet = nil
@@ -1082,7 +1101,14 @@ final class AppModel {
         clients = upsert(clients, r.clients, removed: r.removedGrantIds, key: \.grantID).sorted { $0.label < $1.label }
         devices = upsert(devices, r.devices, removed: r.removedDeviceKeyIds, key: \.keyID)
         projects = upsert(projects, r.projects, removed: r.removedProjects.map { "\($0.machineID)/\($0.projectID)" }, key: { "\($0.machineID)/\($0.projectID)" })
-        pairings = upsert(pairings, r.pairings, removed: r.removedPairingCodes, key: \.code).filter { !dismissedPairings.contains($0.code) }
+        for p in r.pairings { lookedUpPairings.removeValue(forKey: p.code) }
+        for code in r.removedPairingCodes { lookedUpPairings.removeValue(forKey: code) }
+        lookedUpPairings = lookedUpPairings.filter { !$0.value.hasExpiresAt || $0.value.expiresAt.date > Date() }
+        var nextPairings = upsert(pairings, r.pairings, removed: r.removedPairingCodes, key: \.code)
+        for p in lookedUpPairings.values where !nextPairings.contains(where: { $0.code == p.code }) {
+            nextPairings.append(p)
+        }
+        pairings = nextPairings.filter { !dismissedPairings.contains($0.code) }
         unreachable = machines.filter { !$0.unreachable.isEmpty }.map { m in
             var u = Unreachable()
             u.machineID = m.machineID
@@ -1515,6 +1541,7 @@ final class AppModel {
         signer.expect(p.confirmed ? .types([SigningPreview.grant]) : .code(p.verificationCode))
         do {
             try await api.approveClient(p.code, spec: spec)
+            lookedUpPairings.removeValue(forKey: p.code)
             pairings.removeAll { $0.code == p.code }
             resolveBadgeItem("pairing:\(p.code)")
             clients = (try? await api.clients()) ?? clients
@@ -1536,6 +1563,7 @@ final class AppModel {
         defer { signer.inlineMatch = false }
         do {
             let res = try await api.approveMachine(p.code, name: name)
+            lookedUpPairings.removeValue(forKey: p.code)
             pairings.removeAll { $0.code == p.code }
             resolveBadgeItem("pairing:\(p.code)")
             machines = (try? await api.machines()) ?? machines
@@ -1547,14 +1575,25 @@ final class AppModel {
         }
     }
 
+    /// Keeps a pairing request just looked up by code across a warm Watch reset
+    /// until WatchOwner catches up with the relay.
+    func notePairing(_ p: PairingDetails) {
+        dismissedPairings.remove(p.code)
+        lookedUpPairings[p.code] = p
+        pairings.removeAll { $0.code == p.code }
+        pairings.append(p)
+        syncBadge()
+    }
+
     /// A pairing code from a scan or a link: its request, to approve.
     func openPairingCode(_ code: String) async {
         guard let api else { return }
+        if !isDemo {
+            await withCheckedContinuation { k in Core.whenReady { k.resume() } }
+        }
         do {
             let p = try await api.lookupPairing(code)
-            pairings.removeAll { $0.code == p.code }
-            pairings.append(p)
-            syncBadge()
+            notePairing(p)
             sheet = .pairing(p.code)
         } catch {
             report(error)
@@ -1583,6 +1622,7 @@ final class AppModel {
         defer { signer.inlineMatch = false }
         do {
             let res = try await api.approveDevice(p.code)
+            lookedUpPairings.removeValue(forKey: p.code)
             pairings.removeAll { $0.code == p.code }
             resolveBadgeItem("pairing:\(p.code)")
             devices = (try? await api.devices()) ?? devices

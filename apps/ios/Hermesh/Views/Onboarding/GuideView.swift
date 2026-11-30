@@ -478,11 +478,12 @@ struct GuideApprovalSheet: View {
         return s
     }()
     @State private var busy = false
+    @State private var approving: PairingDetails?
     /// Approved: who joins, the digits to type there, and how to tell it joined.
     @State private var joining: (label: String, digits: String, machineID: String?)?
     @State private var detent: PresentationDetent = .large
 
-    private var pairing: PairingDetails? { model.pairings.first { $0.code == code } }
+    private var pairing: PairingDetails? { model.pairings.first { $0.code == code } ?? approving }
 
     var body: some View {
         NavigationStack {
@@ -557,22 +558,27 @@ struct GuideApprovalSheet: View {
 
     private func approve(_ p: PairingDetails) {
         busy = true
+        approving = p
         Task {
             defer { busy = false }
             switch p.kind {
             case .client:
                 var spec = scope.spec
                 spec.label = p.label
-                if await model.approveClient(p, spec: spec) { dismiss() }
+                if await model.approveClient(p, spec: spec) { dismiss() } else { approving = nil }
             case .machine:
                 if let res = await model.approveMachine(p, name: name) {
                     joining = (name, res.matchCode, res.machineID.isEmpty ? p.subjectID : res.machineID)
                     detent = .medium
+                } else {
+                    approving = nil
                 }
             default:
                 if let res = await model.approveDevice(p, inline: true) {
                     joining = (p.label, res.matchCode, nil)
                     detent = .medium
+                } else {
+                    approving = nil
                 }
             }
         }

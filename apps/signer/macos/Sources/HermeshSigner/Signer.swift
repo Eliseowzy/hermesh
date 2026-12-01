@@ -55,11 +55,19 @@ final class Signer {
         let m = panel.model
         m.onReject = { [weak self] in self?.reject() }
         m.onRetry = { [weak self] in self?.authenticate() }
+        m.onUsePassword = { [weak self] in self?.authenticate(passwordOnly: true) }
         m.onDismiss = { [weak self] in self?.dismiss() }
         m.onToggleDetails = { [weak self] in
             guard let self else { return }
             panel.model.details.toggle()
             panel.show() // resized to the cards
+        }
+        m.onToggleCardDetails = { [weak self] index in
+            guard let self else { return }
+            if !panel.model.expandedDetails.insert(index).inserted {
+                panel.model.expandedDetails.remove(index)
+            }
+            panel.show() // resized to the inline details
         }
         if options.testKey != nil, options.testDecision == nil {
             m.onTestApprove = { [weak self] in Task { await self?.approve(context: nil) } }
@@ -158,9 +166,10 @@ final class Signer {
         followUp = false
         reportBusy()
         panel.model.details = false
+        panel.model.expandedDetails = []
         panel.model.state = .confirm(c)
-        panel.show()
         if let d = options.testDecision {
+            panel.show()
             Task {
                 switch d {
                 case .approve: await self.approve(context: nil)
@@ -169,26 +178,28 @@ final class Signer {
             }
         } else if options.testKey == nil {
             authenticate()
+        } else {
+            panel.show()
         }
     }
 
     /// Starts Touch ID (or the login password) for the batch on screen,
     /// replacing any authentication already running.
-    private func authenticate() {
+    private func authenticate(passwordOnly: Bool = false) {
         guard let c = shown, !signing else { return }
         generation += 1
         let g = generation
         panel.model.auth?.invalidate()
         let ctx = LAContext()
         panel.model.auth = ctx
-        panel.model.biometry = ctx.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
+        panel.model.biometry = !passwordOnly && ctx.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
         panel.model.authError = nil
         panel.show()
         Task {
             try? await Task.sleep(for: .milliseconds(100)) // let the panel embed the Touch ID view first
             guard g == self.generation else { return }
             do {
-                try await Self.evaluate(ctx, reason: c.reason)
+                try await Self.evaluate(ctx, reason: c.reason, passwordOnly: passwordOnly)
                 guard g == self.generation else { return }
                 await self.approve(context: ctx)
             } catch {
@@ -202,8 +213,8 @@ final class Signer {
 
     /// Touch ID when this Mac has it, shown in the panel; otherwise, or when
     /// the person asks for it, the login password.
-    private static func evaluate(_ ctx: LAContext, reason: String) async throws {
-        if ctx.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) {
+    private static func evaluate(_ ctx: LAContext, reason: String, passwordOnly: Bool) async throws {
+        if !passwordOnly && ctx.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) {
             do {
                 _ = try await ctx.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: reason)
                 return

@@ -994,3 +994,86 @@ final class QueueSteerFlowUITests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any)["thread-queued-1"].exists, "plain Send leaves the remaining queue alone")
     }
 }
+
+final class ToolApprovalFlowUITests: XCTestCase {
+    let app = XCUIApplication()
+
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    private func openToolApprovalSession(lang: String, locale: String) {
+        app.launchArguments = [
+            "-AppleLanguages", "(\(lang))",
+            "-AppleLocale", locale,
+            "-DemoToolApprovalFlow",
+        ]
+        app.launch()
+        let tryDemo = app.buttons["try-demo"]
+        XCTAssertTrue(tryDemo.waitForExistence(timeout: 15), "try-demo")
+        tryDemo.tap()
+        let menu = app.descendants(matching: .any)["menu"].firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 15), "menu")
+        menu.tap()
+        let row = app.descendants(matching: .any)["session-Tool approval flow session"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 15), "drawer row Tool approval flow session")
+        row.tap()
+        XCTAssertTrue(app.buttons["session-info"].waitForExistence(timeout: 10), "session page")
+    }
+
+    func testChineseTrustLadderModeSwitchAndFullAccess() {
+        openToolApprovalSession(lang: "zh-Hans", locale: "zh_CN")
+
+        let card = app.descendants(matching: .any)["thread-request"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "tool approval card")
+
+        let onceSeg = app.buttons["thread-scope-once"]
+        let alwaysSeg = app.buttons["thread-scope-always"]
+        let fullSeg = app.buttons["thread-scope-full"]
+        let allowOnceBtn = app.buttons["thread-allow-once"]
+        let denyBtn = app.buttons["thread-deny"]
+        let modeBtn = app.buttons["thread-request-mode"]
+
+        XCTAssertTrue(onceSeg.exists && onceSeg.isHittable, "仅这次 segment")
+        XCTAssertTrue(alwaysSeg.exists && alwaysSeg.isHittable, "一直允许 segment")
+        XCTAssertTrue(fullSeg.exists && fullSeg.isHittable, "完全访问 segment")
+        XCTAssertTrue(allowOnceBtn.exists && allowOnceBtn.isHittable, "这次允许 CTA")
+        XCTAssertTrue(denyBtn.exists && denyBtn.isHittable, "拒绝 button")
+        XCTAssertTrue(modeBtn.exists && modeBtn.isHittable, "mode button")
+        XCTAssertTrue(modeBtn.label.contains("受控审批"), "initial mode pill: \(modeBtn.label)")
+
+        // Verify the CTA stays comfortably wide (not cramped into a wrapped narrow pill).
+        XCTAssertGreaterThan(allowOnceBtn.frame.width, 220, "primary CTA uses full card width")
+        XCTAssertLessThan(allowOnceBtn.frame.height, 56, "primary CTA stays single-line height")
+
+        // Switch segment -> 一直允许
+        alwaysSeg.tap()
+        let allowAlwaysBtn = app.buttons["thread-allow-always"]
+        XCTAssertTrue(allowAlwaysBtn.waitForExistence(timeout: 3) && allowAlwaysBtn.isHittable)
+        XCTAssertEqual(allowAlwaysBtn.label, "一直允许")
+
+        // Switch segment -> 完全访问
+        fullSeg.tap()
+        let allowFullBtn = app.buttons["thread-allow-full"]
+        XCTAssertTrue(allowFullBtn.waitForExistence(timeout: 3) && allowFullBtn.isHittable)
+        XCTAssertTrue(allowFullBtn.label.contains("开启完全访问并允许"), "full access CTA: \(allowFullBtn.label)")
+
+        // Open in-card Permission Mode picker and switch to 智能自动 (.auto = rawValue 3)
+        modeBtn.tap()
+        let backBtn = app.buttons["thread-mode-back"]
+        XCTAssertTrue(backBtn.waitForExistence(timeout: 5), "in-card mode picker back button")
+        let smartAutoRow = app.buttons["thread-request-mode-3"]
+        XCTAssertTrue(smartAutoRow.waitForExistence(timeout: 5) && smartAutoRow.isHittable, "Smart Auto mode row")
+        smartAutoRow.tap()
+
+        XCTAssertTrue(modeBtn.waitForExistence(timeout: 5), "returned to approval view after picking mode")
+        XCTAssertTrue(modeBtn.label.contains("智能自动"), "updated mode pill: \(modeBtn.label)")
+        XCTAssertTrue(app.staticTexts["已切换为智能自动"].waitForExistence(timeout: 5), "mode switched notice")
+
+        // Turn on Full Access & approve in one flow via the Full Access CTA
+        fullSeg.tap()
+        XCTAssertTrue(allowFullBtn.waitForExistence(timeout: 3) && allowFullBtn.isHittable)
+        allowFullBtn.tap()
+        XCTAssertTrue(card.waitForNonExistence(timeout: 10), "approval card dismisses after Full Access & Allow")
+    }
+}

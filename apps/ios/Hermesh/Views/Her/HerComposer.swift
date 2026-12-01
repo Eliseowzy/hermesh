@@ -1,5 +1,7 @@
 import HermeshHer
 import HermeshKit
+import HermeshProto
+import HermeshSessions
 import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
@@ -276,10 +278,12 @@ struct HerComposer: View {
 /// what Her wants to do and why, the command or the change itself, and the answers. Several waiting are answered
 /// in order.
 struct HerApprovalPanel: View {
+    @Environment(AppModel.self) private var model
     let chat: HerChat
     let approval: HerApproval
     let agent: HerAgent?
     let waiting: Int
+    @State private var scope: ApprovalScope = .once
     @State private var busy = false
 
     /// A website's grants are a site's or every site's; an app's start with this (a Mac's desktop tools).
@@ -289,48 +293,162 @@ struct HerApprovalPanel: View {
         return first.origin.replacingOccurrences(of: "https://", with: "")
     }
 
+    private var canOfferFullAccess: Bool {
+        !model.isDemo && chat.bot != nil && chat.live?.permissionMode != "bypass-permissions"
+    }
+
+    private var scopes: [ApprovalScope] {
+        availableApprovalScopes(
+            canAlwaysAllow: always != nil,
+            canSwitchToFullAccess: canOfferFullAccess
+        )
+    }
+
+    private var activeScope: ApprovalScope {
+        clampedApprovalScope(scope, available: scopes)
+    }
+
     var body: some View {
         let target = herCallTarget(approval.name, approval.args)
         let live = (agent?.view ?? chat.live)?.live?.tools.first { $0.callID == approval.callID }
         let category = live?.category ?? herToolCategory(target.name)
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Mark(size: 20)
-                Text(said?.title ?? question(category: category, title: live?.title ?? target.name, name: target.name)).font(.subheadline.weight(.semibold)).lineLimit(2)
-                Spacer(minLength: 0)
-                if waiting > 1 { Text("1 of \(waiting)").font(.caption).foregroundStyle(.secondary) }
+                Text(said?.title ?? question(category: category, title: live?.title ?? target.name, name: target.name))
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(2)
+                Spacer(minLength: 4)
+                if waiting > 1 {
+                    Text("1 of \(waiting)")
+                        .font(.caption2.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Palette.fill2, in: Capsule())
+                }
             }
-            if let agent { Text("Sub-agent · \(agent.description.isEmpty ? agent.name : agent.description)").font(.caption).foregroundStyle(.secondary) }
-            if let reason = approval.reason { Text(reason).font(.footnote).foregroundStyle(.secondary) }
+            .padding(.horizontal, 2)
+            if let agent {
+                Text("Sub-agent · \(agent.description.isEmpty ? agent.name : agent.description)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 2)
+            }
+            if let reason = approval.reason {
+                Text(reason)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 2)
+            }
             ScrollView {
                 preview.font(.footnote.monospaced()).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxHeight: 160)
+            .frame(maxHeight: 132)
             .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 12).padding(.vertical, 10)
-            .background(Palette.code, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            HStack(spacing: 8) {
-                Button { give(["type": "deny"]) } label: { Text("Deny").frame(maxWidth: .infinity) }
-                    .buttonStyle(.glass)
-                    .accessibilityIdentifier("her-deny")
-                if let always {
-                    Button { give(always.decision) } label: { Text(always.title).frame(maxWidth: .infinity).lineLimit(1).minimumScaleFactor(0.8) }
-                        .buttonStyle(.glass)
-                        .accessibilityIdentifier("her-allow-always")
+            .padding(.horizontal, 11).padding(.vertical, 9)
+            .background(Palette.code, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.separator, lineWidth: 0.5))
+
+            VStack(alignment: .leading, spacing: 8) {
+                ApprovalScopeBar(
+                    scopes: scopes,
+                    selection: Binding(get: { activeScope }, set: { scope = $0 }),
+                    idPrefix: "her",
+                    disabled: busy || !chat.convUp
+                )
+                if scopes.count > 1, let hint = scopeHint {
+                    Text(hint)
+                        .font(.caption)
+                        .foregroundStyle(activeScope == .fullAccess ? Color.orange : Color.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 3)
                 }
-                Button { give(["type": "approve"]) } label: { Text("Allow Once").frame(maxWidth: .infinity) }
-                    .buttonStyle(.glassProminent)
-                    .accessibilityIdentifier("her-allow-once")
+                ApprovalPrimaryButton(
+                    title: primaryTitle,
+                    systemImage: activeScope == .fullAccess ? "bolt.fill" : nil,
+                    prominentOrange: activeScope == .fullAccess,
+                    id: primaryID
+                ) {
+                    approveSelectedScope()
+                }
+                Button {
+                    give(["type": "deny"])
+                } label: {
+                    Text("Deny")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.red)
+                        .frame(maxWidth: .infinity, minHeight: 34)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("her-deny")
             }
-            .controlSize(.large)
             .disabled(busy || !chat.convUp)
-            if let note = always?.note { Text(note).font(.caption).foregroundStyle(.secondary) }
         }
-        .padding(18)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 36, style: .continuous))
+        .padding(12)
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
         .padding(.horizontal, 10).padding(.bottom, 4)
+        .onChange(of: scopes) { _, next in
+            scope = clampedApprovalScope(scope, available: next)
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("her-approval")
+    }
+
+    private var scopeHint: String? {
+        switch activeScope {
+        case .once: String(localized: "Allow this once and ask again next time.")
+        case .always: always?.note
+        case .fullAccess: String(localized: "Her, sub-agents, and routines will act without asking.")
+        }
+    }
+
+    private var primaryTitle: String {
+        switch activeScope {
+        case .once: String(localized: "Allow Once")
+        case .always: always?.title ?? String(localized: "Always Allow")
+        case .fullAccess: String(localized: "Turn On Full Access & Allow")
+        }
+    }
+
+    private var primaryID: String {
+        switch activeScope {
+        case .once: "her-allow-once"
+        case .always: "her-allow-always"
+        case .fullAccess: "her-allow-full"
+        }
+    }
+
+    private func approveSelectedScope() {
+        switch activeScope {
+        case .once:
+            give(["type": "approve"])
+        case .always:
+            give(always?.decision ?? ["type": "approve"])
+        case .fullAccess:
+            enableFullAccessAndApprove()
+        }
+    }
+
+    private func enableFullAccessAndApprove() {
+        guard let bot = chat.bot, let api = model.api else { return }
+        busy = true
+        var r = Hermesh_Local_V1_SetHerAssistantModeRequest()
+        r.machineID = chat.machineID
+        r.botID = bot.id
+        r.permissionMode = "bypass-permissions"
+        Task {
+            defer { busy = false }
+            do {
+                let _: Hermesh_Local_V1_SetHerAssistantModeResponse = try await api.call("SetHerAssistantMode", r, timeout: 30)
+                model.show(String(localized: "\(bot.name) has full access"))
+                _ = await chat.op(herApprovalOp(approval, agent: agent, decision: ["type": "approve"]))
+            } catch {
+                model.report(error)
+            }
+        }
     }
 
     private func question(category: String, title: String, name: String) -> String {

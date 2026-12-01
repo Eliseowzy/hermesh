@@ -51,6 +51,41 @@ public func isRuntimeModeAllowed(
     return runtimeModeRank(candidate) <= runtimeModeRank(cap)
 }
 
+/// How broadly the user grants a pending tool approval on iOS (trust-ladder segmented control).
+public enum ApprovalScope: String, CaseIterable, Hashable, Sendable {
+    case once
+    case always
+    case fullAccess
+}
+
+/// Ordered trust-ladder options offered on an approval card.
+public func availableApprovalScopes(
+    canAlwaysAllow: Bool,
+    canSwitchToFullAccess: Bool
+) -> [ApprovalScope] {
+    var scopes: [ApprovalScope] = [.once]
+    if canAlwaysAllow { scopes.append(.always) }
+    if canSwitchToFullAccess { scopes.append(.fullAccess) }
+    return scopes
+}
+
+/// Keeps the selected scope valid when available options change (e.g. ceiling lowered or mode switched).
+public func clampedApprovalScope(
+    _ selected: ApprovalScope,
+    available: [ApprovalScope]
+) -> ApprovalScope {
+    available.contains(selected) ? selected : .once
+}
+
+/// Whether a session approval panel should offer a shortcut to Full Access.
+public func canOfferSessionFullAccess(
+    currentMode: Hermesh_Identity_V1_RuntimeMode,
+    ceiling: Hermesh_Identity_V1_RuntimeMode
+) -> Bool {
+    let clamped = clampRuntimeMode(currentMode, ceiling: ceiling)
+    return clamped != .fullAccess && isRuntimeModeAllowed(.fullAccess, ceiling: ceiling)
+}
+
 public func runtimeModeTitle(_ mode: Hermesh_Identity_V1_RuntimeMode) -> String {
     switch mode {
     case .supervised: String(localized: "Supervised", bundle: .module)

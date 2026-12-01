@@ -364,3 +364,19 @@ import Testing
     #expect(parentFolder(#"D:\Projects\app"#) == #"D:\Projects"#)
     #expect(parentFolder(#"D:\Projects"#) == #"D:\"#)
 }
+
+@Test func approvalScopeTrustLadder() {
+    #expect(availableApprovalScopes(canAlwaysAllow: true, canSwitchToFullAccess: true) == [.once, .always, .fullAccess])
+    #expect(availableApprovalScopes(canAlwaysAllow: true, canSwitchToFullAccess: false) == [.once, .always])
+    #expect(availableApprovalScopes(canAlwaysAllow: false, canSwitchToFullAccess: true) == [.once, .fullAccess])
+    #expect(availableApprovalScopes(canAlwaysAllow: false, canSwitchToFullAccess: false) == [.once])
+
+    #expect(clampedApprovalScope(.fullAccess, available: [.once, .always]) == .once)
+    #expect(clampedApprovalScope(.always, available: [.once, .always]) == .always)
+
+    #expect(canOfferSessionFullAccess(currentMode: .supervised, ceiling: .fullAccess))
+    #expect(canOfferSessionFullAccess(currentMode: .auto, ceiling: .unspecified))
+    #expect(!canOfferSessionFullAccess(currentMode: .fullAccess, ceiling: .fullAccess))
+    #expect(!canOfferSessionFullAccess(currentMode: .supervised, ceiling: .auto))
+    #expect(!canOfferSessionFullAccess(currentMode: .autoEdits, ceiling: .autoEdits))
+}

@@ -1186,8 +1186,18 @@ struct SessionPage: View {
             if s.status != .archived {
                 VStack(spacing: 6) {
                     if let req = pendingReq, req.kind != .userInput, req.kind != .planReview {
-                        SessionRequestPanel(session: s, request: req) { build in await respondNow(req, build) }
-                            .id(req.requestID)
+                        SessionRequestPanel(
+                            session: s,
+                            request: req,
+                            mode: clamped,
+                            ceiling: ceiling,
+                            modeTitle: modeTitle,
+                            modeHint: modeHint,
+                            setMode: setModeNow
+                        ) { build in
+                            await respondNow(req, build)
+                        }
+                        .id(req.requestID)
                     }
                     if !inlineTyping {
                         box
@@ -2008,6 +2018,28 @@ struct SessionPage: View {
         mode = m
         guard !isNew else { return }
         update { $0.runtimeMode = m }
+    }
+
+    private func setModeNow(_ m: Hermesh_Identity_V1_RuntimeMode) async -> Bool {
+        guard !isNew else {
+            mode = m
+            return true
+        }
+        var r = Hermesh_Session_V1_UpdateSessionRequest()
+        r.commandID = UUID().uuidString
+        r.sessionID = sessionID
+        r.runtimeMode = m
+        do {
+            if let res = try await model.api?.updateSession(r) {
+                mode = m
+                if projection != nil { projection?.session = res.session }
+                return true
+            }
+            return false
+        } catch {
+            model.report(error)
+            return false
+        }
     }
 
     // MARK: Talking to hermeshd

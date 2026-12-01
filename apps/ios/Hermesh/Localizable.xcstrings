@@ -23056,6 +23056,106 @@
           }
         }
       }
+    },
+    "Once": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅这次"
+          }
+        }
+      }
+    },
+    "Allow this once and ask again next time.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅允许这一次，下次仍会询问"
+          }
+        }
+      }
+    },
+    "Don’t ask again for similar actions in this session.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本次对话中，同类操作不再询问"
+          }
+        }
+      }
+    },
+    "Switch to Full Access — stop asking for this session.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切到完全访问，本次对话所有操作都不再询问"
+          }
+        }
+      }
+    },
+    "Her, sub-agents, and routines will act without asking.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Her、子代理和定时任务都将直接执行，不再询问"
+          }
+        }
+      }
+    },
+    "Turn On Full Access & Allow": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开启完全访问并允许"
+          }
+        }
+      }
+    },
+    "Mode: %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模式：%@"
+          }
+        }
+      }
+    },
+    "Permission Mode": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "权限模式"
+          }
+        }
+      }
+    },
+    "Switched to %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已切换为%@"
+          }
+        }
+      }
+    },
+    "All commands and file edits in this session will run without asking, including this one.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本次对话中的命令和文件改动都将直接执行，不再询问，并立即允许当前操作。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

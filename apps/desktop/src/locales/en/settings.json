@@ -593,7 +593,9 @@
   "forward": "Forward",
   "stayOnline": {
     "title": "Stay Online",
-    "onDesc": "Runs in the background from login; closing the window or quitting Hermesh doesn’t disconnect it, so your other devices and agents can use this Mac at any time.",
+    "lidTitle": "Keep Running with Lid Closed",
+    "lidDesc": "Continues tasks and stays online with the lid shut; sleeps automatically on low battery or high heat.",
+    "onDesc": "Runs in the background from login; sleeping the display, closing the window, or quitting Hermesh doesn’t disconnect it, so your other devices and agents can use this Mac at any time.",
     "onDesc_win": "Runs in the background from sign-in; closing the window or quitting Hermesh doesn’t disconnect it, so your other devices and agents can use this PC at any time.",
     "onDesc_linux": "Runs in the background from login; closing the window or quitting Hermesh doesn’t disconnect it, so your other devices and agents can use this computer at any time.",
     "offDesc": "Your other devices and agents can use this Mac only while Hermesh is open.",

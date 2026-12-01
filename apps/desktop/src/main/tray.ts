@@ -3,12 +3,12 @@ import { SessionStatus, type Session } from "@hermesh/proto/session";
 import { app, BrowserWindow, ipcMain, Menu, nativeImage, nativeTheme, screen, Tray, type MenuItemConstructorOptions, type NativeImage } from "electron";
 import glyph1x from "../../resources/menuBarIconTemplate.png?inline";
 import glyph2x from "../../resources/menuBarIconTemplate@2x.png?inline";
-import type { TrayAction, TrayView } from "../shared/bridge";
+import type { LidSleep, TrayAction, TrayView } from "../shared/bridge";
 import { i18n } from "../shared/i18n";
 import { daemonControlAvailable, daemonListeners, daemonState, quitKeepingDaemon, quitStoppingDaemon, startBackgroundService, stopBackgroundService } from "./daemon";
 import { stopScreen } from "./her";
 import { command } from "./ipc";
-import { preferences, world, worldListeners } from "./notify";
+import { lidSleepListeners, preferences, setPreferences, world, worldListeners } from "./notify";
 import { platform } from "./platform";
 import { install, updateInfo, updateListeners } from "./updater";
 import { ours, showMain, showSettings, trayPanel } from "./windows";
@@ -41,10 +41,13 @@ export function showTray() {
   tray.on("right-click", () => tray?.popUpContextMenu(contextMenu()));
   // Windows: the icon in the taskbar's colours, light or dark.
   if (!mac) nativeTheme.on("updated", () => ((shownIcon = "*"), update()));
+  refreshTrayLid();
   update();
   worldListeners.add(update);
   updateListeners.add(update);
   daemonListeners.add(update);
+  lidSleepListeners.add(refreshTrayLid);
+  if (mac) app.on("browser-window-focus", refreshTrayLid);
   ipcMain.handle("tray-view", (e) => (e.senderFrame && ours(e.senderFrame.url) ? view() : null));
   ipcMain.on("tray-action", (e, a: TrayAction) => e.sender === panel?.webContents && act(a));
   ipcMain.on("tray-size", (e, h: unknown) => {
@@ -73,6 +76,28 @@ export function trayState() {
     contextMenu,
     dockMenu,
   };
+}
+
+let lidInfo: LidSleep = { supported: false, on: false, needsApproval: false };
+
+export function refreshTrayLid() {
+  if (!mac) return;
+  void Promise.resolve(platform.lidSleep()).then((next) => {
+    if (next.supported !== lidInfo.supported || next.on !== lidInfo.on || next.needsApproval !== lidInfo.needsApproval) {
+      lidInfo = next;
+      update();
+    }
+  });
+}
+
+function toggleLidAwakeFromMenu() {
+  const next = !preferences().keepAwakeLidClosed;
+  setPreferences({ keepAwakeLidClosed: next });
+  void Promise.resolve(platform.lidSleep()).then((info) => {
+    lidInfo = info;
+    update();
+    if (next && info.needsApproval) showSettings("env");
+  });
 }
 
 let trayUpdates = 0;
@@ -114,7 +139,7 @@ function update() {
       app.dock?.setBadge(dockBadge);
       shownDockBadge = dockBadge;
     }
-    const dockKey = `${i18n.language}:${daemonControlAvailable() ? daemonState() : "off"}:${preferences().stayOnline ? 1 : 0}`;
+    const dockKey = `${i18n.language}:${daemonControlAvailable() ? daemonState() : "off"}:${preferences().stayOnline ? 1 : 0}:${lidInfo.supported ? 1 : 0}:${preferences().keepAwakeLidClosed ? 1 : 0}`;
     if (dockKey !== shownDock) {
       const t0 = performance.now();
       app.dock?.setMenu(dockMenu());
@@ -181,6 +206,7 @@ function view(): TrayView {
     update: u.state === "ready" ? u.version : "",
     control: world.machines.find((m) => m.local)?.status?.screen?.viewer ?? "",
     manageable: daemonControlAvailable(),
+    lidAwake: lidInfo.supported && preferences().keepAwakeLidClosed && !lidInfo.needsApproval && d === "running",
   };
 }
 
@@ -233,7 +259,10 @@ function daemonMenuItems(): MenuItemConstructorOptions[] {
       : st === "starting" || st === "stopping"
         ? { id: "daemonBusy", label: t(st === "starting" ? "daemon.startingMenu" : "daemon.stoppingMenu"), enabled: false }
         : { id: "startDaemon", label: t("daemon.startMenu"), click: () => void startBackgroundService() };
-  return [status, toggleItem];
+  const lidItem: MenuItemConstructorOptions[] = lidInfo.supported
+    ? [{ id: "lidAwake", type: "checkbox", checked: preferences().keepAwakeLidClosed, label: t("daemon.lidAwakeMenu"), click: toggleLidAwakeFromMenu }]
+    : [];
+  return [status, toggleItem, ...lidItem];
 }
 
 /** macOS Dock right-click menu (native Hide/Quit are appended by macOS below these items). */

@@ -525,6 +525,8 @@ func classifyChildRole(cmd string) string {
 		return "Hermesh Signer"
 	case strings.Contains(base, "screen"):
 		return "hermesh-screen"
+	case base == "caffeinate":
+		return "caffeinate"
 	case strings.Contains(base, "agent-desktop"):
 		return "agent-desktop"
 	case strings.Contains(base, "claude") || strings.Contains(base, "codex"):

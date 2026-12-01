@@ -7,7 +7,7 @@ import { forward, forwardedCalls, openUpstream } from "./gateway";
 import { registerIPC } from "./ipc";
 import { chooseLanguage } from "./language";
 import { setAppMenu } from "./menu";
-import { applyAppearance, migrateStayOnline, posted, stayOnlineListeners, watch } from "./notify";
+import { applyAppearance, lidSleepListeners, migrateStayOnline, posted, preferences, stayOnlineListeners, watch } from "./notify";
 import { dataDir, socketPath } from "./paths";
 import { collectDesktopSnapshot, startPerfServer } from "./perf";
 import { platform } from "./platform";
@@ -92,6 +92,8 @@ app.whenReady().then(async () => {
   platform.registerDaemon();
   void migrateStayOnline(() => platform.loginItem(), (on) => platform.setLoginItem(on));
   stayOnlineListeners.add((on) => void platform.setLoginItem(on));
+  if (preferences().keepAwakeLidClosed) void platform.setLidSleep(true);
+  lidSleepListeners.add((on) => void platform.setLidSleep(on));
   setAppMenu();
   watch();
   const stopSigner = keepSignerRunning(socketPath());

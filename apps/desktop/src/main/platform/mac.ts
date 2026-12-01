@@ -23,8 +23,25 @@ import type { Platform, WindowKind } from "./types";
 // (HERMESH_DATA_DIR, as tests do).
 const installed = app.isPackaged && process.platform === "darwin" && !process.env.HERMESH_DATA_DIR && !testDataDir;
 const agent = { type: "agentService", serviceName: "com.hermesh.app.daemon.plist" } as const;
+const powerDaemon = { type: "daemonService", serviceName: "com.hermesh.app.power.plist" } as const;
 const daemonJob = () => `gui/${process.getuid?.()}/com.hermesh.app.daemon`;
 let devLoginItem = false;
+let devLidSleep = false;
+let lidSupported: boolean | undefined;
+
+function detectLid(): Promise<boolean> {
+  if (lidSupported !== undefined) return Promise.resolve(lidSupported);
+  if (!app.isPackaged && process.env.HERMESH_TEST_HAS_LID !== undefined) {
+    lidSupported = process.env.HERMESH_TEST_HAS_LID === "1";
+    return Promise.resolve(lidSupported);
+  }
+  return new Promise<boolean>((resolve) => {
+    execFile("/usr/sbin/ioreg", ["-r", "-k", "AppleClamshellState", "-d", "4"], { timeout: 2_000 }, (_err, stdout) => {
+      lidSupported = String(stdout ?? "").includes('"AppleClamshellState"');
+      resolve(lidSupported);
+    });
+  });
+}
 
 function launchctl(args: string[]): Promise<{ ok: boolean; stdout: string }> {
   return new Promise((resolve) => {
@@ -52,8 +69,10 @@ export const mac: Platform = {
   material: true,
 
   /** The installed app runs from the Applications folder (install.ts). */
-  settle() {
-    return installed ? settleInApplications() : Promise.resolve(true);
+  async settle() {
+    const ok = installed ? await settleInApplications() : true;
+    if (ok) await detectLid();
+    return ok;
   },
 
   installerEvent() {
@@ -137,6 +156,31 @@ export const mac: Platform = {
     if (installed) app.setLoginItemSettings({ type: "mainAppService", openAtLogin: on });
     else devLoginItem = on;
     return mac.loginItem();
+  },
+
+  lidSleep() {
+    if (!lidSupported) return { supported: false, on: false, needsApproval: false };
+    if (!installed) return { supported: true, on: devLidSleep, needsApproval: false };
+    try {
+      const { status } = app.getLoginItemSettings(powerDaemon);
+      return { supported: true, on: status === "enabled" || status === "requires-approval", needsApproval: status === "requires-approval" };
+    } catch {
+      return { supported: true, on: false, needsApproval: false };
+    }
+  },
+
+  setLidSleep(on) {
+    if (!lidSupported) return { supported: false, on: false, needsApproval: false };
+    if (installed) {
+      try {
+        app.setLoginItemSettings({ ...powerDaemon, openAtLogin: on });
+      } catch (e) {
+        console.warn("setting power daemon:", e);
+      }
+    } else {
+      devLidSleep = on;
+    }
+    return mac.lidSleep();
   },
 
   /** Opened at login: the app starts in the menu bar only, without its window. */

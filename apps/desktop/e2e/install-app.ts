@@ -24,6 +24,9 @@ export type Hook = {
     badNotes: boolean;
     longNotes: boolean;
     links: string[];
+    hasLid: boolean;
+    powerStatus: "not-registered" | "enabled" | "requires-approval";
+    powerOnApproval: "enabled" | "requires-approval";
   };
 };
 const instances: { app: ElectronApplication; home: string; closed: boolean }[] = [];
@@ -42,7 +45,17 @@ export async function installer(
   inApplications = false,
   move: "success" | "cancel" | "error" = "success",
   // prefs: preferences.json as an older app left it (no stayOnline: migrated when the app starts); stayOnline off otherwise.
-  options: { autoDownload?: boolean; checkedAt?: number; failures?: number; attemptedAt?: number; wasOpenedAtLogin?: boolean; stayOnline?: boolean; prefs?: Record<string, unknown> } = {},
+  options: {
+    autoDownload?: boolean;
+    checkedAt?: number;
+    failures?: number;
+    attemptedAt?: number;
+    wasOpenedAtLogin?: boolean;
+    stayOnline?: boolean;
+    hasLid?: boolean;
+    powerOnApproval?: "enabled" | "requires-approval";
+    prefs?: Record<string, unknown>;
+  } = {},
 ) {
   // Keep the daemon socket below macOS's Unix-domain socket path limit.
   const home = fs.mkdtempSync("/tmp/hminst-");
@@ -56,12 +69,12 @@ export async function installer(
   const bootstrap = path.join(home, "start.cjs");
   fs.writeFileSync(bootstrap, `
     const { app, autoUpdater, dialog, net, shell } = require("electron");
-    const config = ${JSON.stringify({ home, entry, inApplications, move, wasOpenedAtLogin: options.wasOpenedAtLogin === true })};
+    const config = ${JSON.stringify({ home, entry, inApplications, move, wasOpenedAtLogin: options.wasOpenedAtLogin === true, hasLid: options.hasLid ?? true, powerOnApproval: options.powerOnApproval ?? "enabled" })};
     require("node:os").homedir = () => config.home;
     delete process.env.HERMESH_DATA_DIR;
     delete process.env.HERMESH_SOCKET;
     Object.defineProperty(app, "isPackaged", { get: () => true });
-    const state = globalThis.installTest = { dialogs: [], loginItems: [], launchctl: [], protocols: [], moved: 0, feedFails: false, latest: "0.0.0", feedRequests: 0, holdFeed: false, downloads: 0, installs: 0, signerSignals: [], online: true, badNotes: false, longNotes: false, links: [] };
+    const state = globalThis.installTest = { dialogs: [], loginItems: [], launchctl: [], protocols: [], moved: 0, feedFails: false, latest: "0.0.0", feedRequests: 0, holdFeed: false, downloads: 0, installs: 0, signerSignals: [], online: true, badNotes: false, longNotes: false, links: [], hasLid: config.hasLid, powerStatus: "not-registered", powerOnApproval: config.powerOnApproval };
     net.isOnline = () => state.online;
     shell.openExternal = async (url) => { state.links.push(url); };
     // Advance only long scheduling timers; daemon polling and renderer clocks remain real.
@@ -101,6 +114,12 @@ export async function installer(
     let looksUntilGone = Infinity;
     let daemonPid = 4242;
     cp.execFile = (bin, ...args) => {
+      if (bin === "/usr/sbin/ioreg") {
+        const stdout = state.hasLid ? '  |   "AppleClamshellState" = No\\n' : "";
+        const callback = args.at(-1);
+        if (typeof callback === "function") setImmediate(() => callback(null, stdout, ""));
+        return new EventEmitter();
+      }
       if (bin !== "launchctl") return execFile(bin, ...args);
       const [argv] = args;
       state.launchctl.push(argv);
@@ -136,8 +155,18 @@ export async function installer(
       setImmediate(() => app.quit());
       return true;
     };
-    app.setLoginItemSettings = (options) => state.loginItems.push(options);
-    app.getLoginItemSettings = () => ({ status: "not-registered", wasOpenedAtLogin: config.wasOpenedAtLogin });
+    app.setLoginItemSettings = (options) => {
+      state.loginItems.push(options);
+      if (options && options.serviceName === "com.hermesh.app.power.plist") {
+        state.powerStatus = options.openAtLogin ? state.powerOnApproval : "not-registered";
+      }
+    };
+    app.getLoginItemSettings = (options) => {
+      if (options && options.serviceName === "com.hermesh.app.power.plist") {
+        return { status: state.powerStatus, wasOpenedAtLogin: false };
+      }
+      return { status: "not-registered", wasOpenedAtLogin: config.wasOpenedAtLogin };
+    };
     app.setAsDefaultProtocolClient = (scheme) => { state.protocols.push(scheme); return true; };
     autoUpdater.setFeedURL = () => {};
     autoUpdater.checkForUpdates = () => { state.downloads++; autoUpdater.emit("update-available"); };

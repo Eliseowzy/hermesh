@@ -109,6 +109,7 @@
     "startMenu": "Start Background Service",
     "startingMenu": "Starting Background Service…",
     "stoppingMenu": "Stopping Background Service…",
+    "lidAwakeMenu": "Keep Running with Lid Closed",
     "quitKeepMenu": "Quit Window Only (Keep Background Service)",
     "quitAndStopMenu": "Quit & Stop Background Service…",
     "stopTitle": "Stop Hermesh’s background service?",

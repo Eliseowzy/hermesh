@@ -310,6 +310,14 @@ export const win: Platform = {
     return loginItem();
   },
 
+  lidSleep() {
+    return { supported: false, on: false, needsApproval: false };
+  },
+
+  setLidSleep() {
+    return { supported: false, on: false, needsApproval: false };
+  },
+
   openedAtLogin() {
     return installed && process.argv.includes("--hermesh-at-login");
   },

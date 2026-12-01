@@ -139,6 +139,11 @@ const swiftArchs = archs.flatMap((a) => ["--arch", a === "x64" ? "x86_64" : "arm
 sh("swift", ["build", "-c", "release", "--product", "hermesh-screen", ...swiftArchs], { cwd: screenRoot });
 fs.copyFileSync(path.join(out("swift", ["build", "-c", "release", ...swiftArchs, "--show-bin-path", "--package-path", screenRoot]), "hermesh-screen"), path.join(tmp, "hermesh-screen"));
 
+step(`building hermesh-power (${arch})`);
+const powerRoot = path.join(root, "apps/power/macos");
+sh("swift", ["build", "-c", "release", "--product", "hermesh-power", ...swiftArchs], { cwd: powerRoot });
+fs.copyFileSync(path.join(out("swift", ["build", "-c", "release", ...swiftArchs, "--show-bin-path", "--package-path", powerRoot]), "hermesh-power"), path.join(tmp, "hermesh-power"));
+
 step("building Hermesh Signer.app");
 sh(path.join(root, "apps/signer/macos/scripts/build-signer.sh"), [tmp], { env: { ...process.env, HERMESH_ARCH: arch, HERMESH_SIGNING_IDENTITY: identity, VERSION: version } });
 const signerApp = path.join(tmp, "Hermesh Signer.app");
@@ -185,9 +190,10 @@ for (const f of fs.readdirSync(path.join(contents, "Resources"))) {
 step("adding hermeshd, her, the signer and the LaunchAgent");
 fs.mkdirSync(path.join(contents, "Helpers"), { recursive: true });
 fs.mkdirSync(path.join(contents, "Library/LaunchAgents"), { recursive: true });
+fs.mkdirSync(path.join(contents, "Library/LaunchDaemons"), { recursive: true });
 // Programs go in Helpers and the library in Frameworks, where her looks after its own folder
 // (her-docs); what is not code goes in Resources, since codesign takes every file in those for code.
-const helpers = ["hermeshd", "hermesh", "her", "hermesh-screen", ...agentDesktopFiles];
+const helpers = ["hermeshd", "hermesh", "her", "hermesh-screen", "hermesh-power", ...agentDesktopFiles];
 for (const name of helpers) {
   fs.copyFileSync(path.join(tmp, name), path.join(contents, "Helpers", name));
   fs.chmodSync(path.join(contents, "Helpers", name), 0o755);
@@ -216,10 +222,13 @@ fs.cpSync(path.join(pdfium[0], "licenses"), path.join(licenses, "PDFium"), { rec
 fs.copyFileSync(path.join(pdfium[0], "LICENSE"), path.join(licenses, "PDFium/pdfium-binaries.txt"));
 sh("ditto", [signerApp, path.join(contents, "Helpers/Hermesh Signer.app")]);
 fs.copyFileSync(path.join(desktop, "build/com.hermesh.app.daemon.plist"), path.join(contents, "Library/LaunchAgents/com.hermesh.app.daemon.plist"));
+fs.copyFileSync(path.join(desktop, "build/com.hermesh.app.power.plist"), path.join(contents, "Library/LaunchDaemons/com.hermesh.app.power.plist"));
 // A changed launch configuration makes ServiceManagement re-evaluate its
 // cached launch constraint when replacing a development or older build.
 sh("/usr/libexec/PlistBuddy", ["-c", "Add :EnvironmentVariables dict", "-c", `Add :EnvironmentVariables:HERMESH_APP_VERSION string ${version}`,
   path.join(contents, "Library/LaunchAgents/com.hermesh.app.daemon.plist")]);
+sh("/usr/libexec/PlistBuddy", ["-c", "Add :EnvironmentVariables dict", "-c", `Add :EnvironmentVariables:HERMESH_APP_VERSION string ${version}`,
+  path.join(contents, "Library/LaunchDaemons/com.hermesh.app.power.plist")]);
 fs.copyFileSync(path.join(icons, "Assets.car"), path.join(contents, "Resources/Assets.car"));
 
 step("flipping Electron fuses");

@@ -167,6 +167,14 @@ export const linux: Platform = {
     return linux.loginItem();
   },
 
+  lidSleep() {
+    return { supported: false, on: false, needsApproval: false };
+  },
+
+  setLidSleep() {
+    return { supported: false, on: false, needsApproval: false };
+  },
+
   /** Opened by the autostart entry: the app starts without its window. */
   openedAtLogin() {
     return installed && process.argv.includes("--login");

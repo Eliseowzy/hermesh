@@ -102,8 +102,10 @@ function chip(v: TrayView): string {
 /** What the state means for the owner's agents. */
 function line(v: TrayView): string {
   switch (v.state) {
-    case "ok":
-      return v.online ? i18n.t("common:tray.online", { count: v.online }) : i18n.t("common:tray.noneOnline");
+    case "ok": {
+      const base = v.online ? i18n.t("common:tray.online", { count: v.online }) : i18n.t("common:tray.noneOnline");
+      return v.lidAwake ? `${base} · ${i18n.t("common:tray.lidAwake")}` : base;
+    }
     case "down":
       return i18n.t("common:tray.down");
     case "setup":

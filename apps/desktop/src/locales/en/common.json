@@ -228,6 +228,7 @@
     },
     "online_one": "Your agents can use {{count}} environment",
     "online_other": "Your agents can use {{count}} environments",
+    "lidAwake": "Awake with lid closed",
     "noneOnline": "No environments online yet",
     "down": "Agents can’t use your environments for now",
     "setup": "Open Hermesh to finish setting up",

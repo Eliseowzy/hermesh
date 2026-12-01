@@ -1,5 +1,5 @@
 import type { BrowserWindow, BrowserWindowConstructorOptions, Rectangle } from "electron";
-import type { LoginItem, TerminalCommand } from "../../shared/bridge";
+import type { LidSleep, LoginItem, TerminalCommand } from "../../shared/bridge";
 
 /** The kinds of window, for their frames. */
 export type WindowKind = "main" | "onboarding" | "settings" | "auxiliary" | "panel";
@@ -34,6 +34,9 @@ export interface Platform {
   /** Opening the app at login. */
   loginItem(): LoginItem | Promise<LoginItem>;
   setLoginItem(on: boolean): LoginItem | Promise<LoginItem>;
+  /** Keeping a MacBook running when the lid is closed. */
+  lidSleep(): LidSleep | Promise<LidSleep>;
+  setLidSleep(on: boolean): LidSleep | Promise<LidSleep>;
   /** This run was started at login: the app lives in the menu bar or notification area only. */
   openedAtLogin(): boolean;
   /** The system's settings for what starts at login. */

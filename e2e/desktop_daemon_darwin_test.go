@@ -184,6 +184,9 @@ func TestDesktopDaemonLifecycle(t *testing.T) {
 	if len(helpers) == 0 {
 		t.Fatalf("expected spawn-helper children under hermeshd pid %d", firstPID)
 	}
+	eventually(t, 10*time.Second, "hermeshd holding PreventUserIdleSystemSleep assertion", func() bool {
+		return hasIdleSleepAssertion(t, firstPID)
+	})
 
 	// 3. Crash recovery: SIGKILL triggers KeepAlive.SuccessfulExit=false restart.
 	if out, err := exec.Command("launchctl", "kill", "SIGKILL", target).CombinedOutput(); err != nil {
@@ -202,13 +205,16 @@ func TestDesktopDaemonLifecycle(t *testing.T) {
 	eventually(t, 15*time.Second, "hermeshd exiting cleanly on SIGTERM", func() bool {
 		return pidOf() == 0
 	})
-	// Verify launchd does NOT respawn it (SuccessfulExit=false) and spawn helpers are gone.
+	// Verify launchd does NOT respawn it (SuccessfulExit=false) and spawn helpers/caffeinate are gone.
 	time.Sleep(2500 * time.Millisecond)
 	if p := pidOf(); p != 0 {
 		t.Fatalf("hermeshd respawned after clean SIGTERM stop (pid %d)", p)
 	}
 	if left := childrenOf(t, crashedPID); len(left) != 0 {
 		t.Fatalf("spawn helpers left behind after clean stop: %v", left)
+	}
+	if hasIdleSleepAssertion(t, crashedPID) {
+		t.Fatalf("PreventUserIdleSystemSleep assertion left behind after clean stop of pid %d", crashedPID)
 	}
 
 	// 5. Starting again via kickstart brings hermeshd back without re-registering.
@@ -333,7 +339,11 @@ func loadLaunchAgent(t *testing.T, w *ownerMac, domain string) (pid int) {
 	t.Helper()
 	const label = "com.hermesh.test.daemon"
 	target := domain + "/" + label
-	exec.Command("launchctl", "bootout", target).Run() // what a killed run left
+	if exec.Command("launchctl", "bootout", target).Run() == nil { // what a killed run left: wait for launchd to unload it
+		eventually(t, 5*time.Second, "previous test daemon unloaded", func() bool {
+			return exec.Command("launchctl", "print", target).Run() != nil
+		})
+	}
 	shipped := filepath.Join("apps", "desktop", "build", "com.hermesh.app.daemon.plist")
 	out, err := exec.Command("plutil", "-convert", "json", "-o", "-", shipped).Output()
 	if err != nil {
@@ -417,4 +427,198 @@ func childrenOf(t *testing.T, pid int) []int {
 		pids = append(pids, p)
 	}
 	return pids
+}
+
+// hasIdleSleepAssertion checks macOS powerd (`pmset -g assertions`) for a
+// PreventUserIdleSystemSleep assertion held by one of daemonPID's children.
+func hasIdleSleepAssertion(t *testing.T, daemonPID int) bool {
+	t.Helper()
+	children := childrenOf(t, daemonPID)
+	if len(children) == 0 {
+		return false
+	}
+	out, err := exec.Command("/usr/bin/pmset", "-g", "assertions").Output()
+	if err != nil {
+		t.Fatalf("pmset -g assertions: %v", err)
+	}
+	text := string(out)
+	for _, ch := range children {
+		prefix := fmt.Sprintf("pid %d(", ch)
+		for _, line := range strings.Split(text, "\n") {
+			if strings.Contains(line, prefix) && strings.Contains(line, "PreventUserIdleSystemSleep") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// TestDesktopPowerGuardLifecycle drives the real compiled Swift `hermesh-power`
+// daemon alongside a real launchd-managed `hermeshd`:
+//   - toggling `keepAwakeLidClosed` in preferences.json arms `pmset -a disablesleep 1`
+//   - battery <= 20% or serious thermal state trips the safety circuit breaker (`0`) and recovers (`1`)
+//   - SIGKILLing hermeshd drops the socket lease so hermesh-power immediately disarms (`0`), then re-arms on restart
+//   - SIGTERMing hermesh-power (unregister / app trashed) disarms (`0`) before exiting
+func TestDesktopPowerGuardLifecycle(t *testing.T) {
+	if testing.Short() {
+		t.Skip("e2e")
+	}
+	domain := launchdDomain(t)
+
+	powerDir := filepath.Join("apps", "power", "macos")
+	build := exec.Command("swift", "build", "-c", "release", "--product", "hermesh-power")
+	build.Dir = powerDir
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("building hermesh-power: %v\n%s", err, out)
+	}
+	binOut, err := exec.Command("swift", "build", "-c", "release", "--show-bin-path", "--package-path", powerDir).Output()
+	if err != nil {
+		t.Fatalf("hermesh-power bin path: %v", err)
+	}
+	powerBin := filepath.Join(strings.TrimSpace(string(binOut)), "hermesh-power")
+
+	shortTmp, err := os.MkdirTemp("/tmp", "hmpwre2e-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(shortTmp) })
+
+	powerSock := filepath.Join(shortTmp, "power.sock")
+	pmsetLog := filepath.Join(shortTmp, "pmset.log")
+	fakePmset := filepath.Join(shortTmp, "fake-pmset.sh")
+	armedFile := filepath.Join(shortTmp, "power.armed")
+	powerFile := filepath.Join(shortTmp, "power.json")
+
+	script := "#!/bin/sh\necho \"$*\" >> \"" + pmsetLog + "\"\n"
+	if err := os.WriteFile(fakePmset, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeEnv := func(ac bool, battery int, thermal string) {
+		b := fmt.Sprintf(`{"ac":%v,"battery":%d,"thermal":%q}`, ac, battery, thermal)
+		if err := os.WriteFile(powerFile, []byte(b), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeEnv(true, 85, "nominal")
+
+	powerHelper := exec.Command(powerBin, "--socket", powerSock, "--pmset", fakePmset, "--armed-file", armedFile, "--power-file", powerFile)
+	if err := powerHelper.Start(); err != nil {
+		t.Fatalf("starting hermesh-power: %v", err)
+	}
+	helperDone := make(chan error, 1)
+	go func() { helperDone <- powerHelper.Wait() }()
+	t.Cleanup(func() {
+		if powerHelper.Process != nil {
+			_ = powerHelper.Process.Kill()
+		}
+	})
+	eventually(t, 5*time.Second, "hermesh-power socket listening", func() bool {
+		_, err := os.Stat(powerSock)
+		return err == nil
+	})
+
+	w := newOwnerMac(t, []string{"HERMESH_FAKE_PROVIDERS=1", "HERMESH_POWER_SOCKET=" + powerSock}, &localv1.GrantSpec{})
+	w.owner.stop()
+	w.app.cancel()
+
+	dataDir := filepath.Join(w.tmp, "owner-mac")
+	prefsDir := filepath.Join(dataDir, "desktop")
+	if err := os.MkdirAll(prefsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	prefsFile := filepath.Join(prefsDir, "preferences.json")
+	writePref := func(on bool) {
+		if err := os.WriteFile(prefsFile, []byte(fmt.Sprintf(`{"keepAwakeLidClosed":%v}`, on)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writePref(false)
+
+	pid := loadLaunchAgent(t, w, domain)
+	target := domain + "/com.hermesh.test.daemon"
+
+	pmsetCalls := func() []string {
+		b, err := os.ReadFile(pmsetLog)
+		if err != nil {
+			return nil
+		}
+		var lines []string
+		for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+			if l != "" {
+				lines = append(lines, l)
+			}
+		}
+		return lines
+	}
+
+	// 1. Default off: hermeshd holds PreventUserIdleSystemSleep, never touches pmset disablesleep.
+	eventually(t, 10*time.Second, "idle sleep assertion active", func() bool {
+		return hasIdleSleepAssertion(t, pid)
+	})
+	if got := pmsetCalls(); len(got) != 0 {
+		t.Fatalf("unexpected pmset calls while lid awake is off: %v", got)
+	}
+
+	// 2. Enabling keepAwakeLidClosed connects hermeshd -> hermesh-power arms disablesleep 1.
+	writePref(true)
+	eventually(t, 5*time.Second, "disablesleep armed", func() bool {
+		calls := pmsetCalls()
+		return len(calls) == 1 && calls[0] == "-a disablesleep 1"
+	})
+	if _, err := os.Stat(armedFile); err != nil {
+		t.Fatalf("expected armed marker file: %v", err)
+	}
+
+	// 3. Unplugging charger + low battery (18%) trips circuit breaker -> disablesleep 0; AC power restores 1.
+	writeEnv(false, 18, "nominal")
+	eventually(t, 5*time.Second, "low battery circuit breaker disarms", func() bool {
+		calls := pmsetCalls()
+		return len(calls) == 2 && calls[1] == "-a disablesleep 0"
+	})
+	writeEnv(true, 18, "nominal")
+	eventually(t, 5*time.Second, "AC power restores disablesleep 1", func() bool {
+		calls := pmsetCalls()
+		return len(calls) == 3 && calls[2] == "-a disablesleep 1"
+	})
+
+	// 4. High thermal state ("serious") disarms -> cooling down restores.
+	writeEnv(true, 80, "serious")
+	eventually(t, 5*time.Second, "thermal circuit breaker disarms", func() bool {
+		calls := pmsetCalls()
+		return len(calls) == 4 && calls[3] == "-a disablesleep 0"
+	})
+	writeEnv(true, 80, "nominal")
+	eventually(t, 5*time.Second, "thermal recovery restores disablesleep 1", func() bool {
+		calls := pmsetCalls()
+		return len(calls) == 5 && calls[4] == "-a disablesleep 1"
+	})
+
+	// 5. SIGKILLing hermeshd closes the lease socket -> hermesh-power disarms immediately, then re-arms when launchd restarts hermeshd.
+	if out, err := exec.Command("launchctl", "kill", "SIGKILL", target).CombinedOutput(); err != nil {
+		t.Fatalf("SIGKILL hermeshd: %v: %s", err, out)
+	}
+	eventually(t, 15*time.Second, "SIGKILL disarms and launchd restart re-arms", func() bool {
+		calls := pmsetCalls()
+		return len(calls) >= 7 && calls[5] == "-a disablesleep 0" && calls[6] == "-a disablesleep 1"
+	})
+
+	// 6. SIGTERMing hermesh-power (unregister / Trash) disarms disablesleep 0 cleanly before exiting.
+	if err := powerHelper.Process.Signal(os.Interrupt); err != nil {
+		t.Fatalf("signaling hermesh-power: %v", err)
+	}
+	select {
+	case err := <-helperDone:
+		if err != nil {
+			t.Fatalf("hermesh-power exit: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("hermesh-power did not exit on signal")
+	}
+	calls := pmsetCalls()
+	if len(calls) == 0 || calls[len(calls)-1] != "-a disablesleep 0" {
+		t.Fatalf("expected final pmset call to restore disablesleep 0, got %v", calls)
+	}
+	if _, err := os.Stat(armedFile); !os.IsNotExist(err) {
+		t.Fatalf("expected armed marker removed on shutdown, stat err=%v", err)
+	}
 }

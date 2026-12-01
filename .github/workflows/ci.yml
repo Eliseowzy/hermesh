@@ -98,7 +98,8 @@ jobs:
     if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.ios == 'true'
     # The app already uses iOS 27.1 layout APIs; macos-latest still selects the 26.x SDK.
     runs-on: xcode-27
-    timeout-minutes: 60
+    # The review suite (ios_suite=full) alone takes 47–62 minutes on this runner.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5

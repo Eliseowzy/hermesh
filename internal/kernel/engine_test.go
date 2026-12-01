@@ -886,7 +886,16 @@ func TestCrossProviderHandoffUTF8MultibyteQACommandAndStateReset(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DispatchMessage failing shell: %v", err)
 	}
-	waitForSessionStatus(t, eng, owner, sid, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+	// Longer than waitForSessionStatus's 8s: a cold powershell.exe and the turn's checkpoints take
+	// seconds on a Windows runner.
+	for end := time.Now().Add(30 * time.Second); ; time.Sleep(15 * time.Millisecond) {
+		if p, _ := eng.GetSession(ctx, owner, sid); p.GetSession().GetStatus() == sessionv1.SessionStatus_SESSION_STATUS_IDLE {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatal("the shell shortcut's turn did not end")
+		}
+	}
 
 	// UpdateSession to alt-agent WITHOUT specifying Model: clears stale Model & ContextUsage!
 	upd, err := eng.UpdateSession(ctx, owner, &sessionv1.UpdateSessionRequest{

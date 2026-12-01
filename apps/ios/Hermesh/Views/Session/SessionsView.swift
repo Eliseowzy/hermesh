@@ -157,7 +157,14 @@ struct MenuSessionRow: View {
         model.unreadSessionIDs.contains(session.sessionID)
     }
 
-    /// One mark: a shut tree shows its most urgent mark (D12); else orange while waiting, red when failed, brand-blue when freshly completed unread, muted Git glyph when pushed or merged, nothing while running or otherwise done.
+    private var isMachineOffline: Bool {
+        guard let m = model.machines.first(where: { $0.machineID == session.machineID }) else {
+            return true
+        }
+        return !m.online
+    }
+
+    /// One mark: a shut tree shows its most urgent mark (D12); else orange while waiting, red when failed, compact offline/unreachable icon when its machine cannot be read now, brand-blue when freshly completed unread, muted Git glyph when pushed or merged, nothing while running or otherwise done.
     @ViewBuilder private var mark: some View {
         if let collapsedMark {
             let color: Color = switch collapsedMark {
@@ -169,7 +176,12 @@ struct MenuSessionRow: View {
         } else if session.status == .waitingInput || session.isQueuePaused || session.isFailed {
             Circle().fill((session.status == .waitingInput || session.isQueuePaused) ? .orange : .red).frame(width: 9, height: 9).accessibilityHidden(true)
         } else if session.status == .unspecified {
-            Text(statusTitle(session.status)).font(.footnote).foregroundStyle(.secondary) // its machine cannot be read now
+            Image(systemName: isMachineOffline ? "wifi.slash" : "wifi.exclamationmark")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(isMachineOffline ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.orange))
+                .frame(width: 16, height: 16)
+                .opacity(selected ? 0.88 : 0.74)
+                .accessibilityHidden(true)
         } else if isUnreadCompleted {
             Circle().fill(Color.accentColor).frame(width: 9, height: 9).transition(.opacity).accessibilityHidden(true)
         } else if let gitMark = session.gitMark {
@@ -201,6 +213,7 @@ struct MenuSessionRow: View {
         if session.isFailed && session.status != .crashed && session.status != .waitingInput { return String(localized: "Failed") }
         switch session.status {
         case .waitingInput, .crashed, .preparing, .queued, .running: return statusTitle(session.status)
+        case .unspecified: return isMachineOffline ? String(localized: "Offline") : String(localized: "Not responding")
         default:
             if isRowRunning { return statusTitle(.running) }
             if isUnreadCompleted { return String(localized: "Completed, unread") }

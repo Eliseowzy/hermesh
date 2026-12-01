@@ -153,6 +153,11 @@ final class DemoService {
                 world.machines[idx].tunnel = .with { $0.phase = "offline" }
             }
         }
+        if UserDefaults.standard.bool(forKey: "DemoSlowMachine") {
+            var slow = machine("demo-slow", "Alpha Slow", "linux/amd64")
+            slow.tunnel = .with { $0.phase = "ready"; $0.path = "relay"; $0.rttMs = 380 }
+            world.machines.append(slow)
+        }
         if UserDefaults.standard.bool(forKey: "DemoMultiProject") {
             world.projects.append(.with {
                 $0.machineID = "demo-mac"; $0.projectID = "alpha"; $0.path = "/Demo/Projects/alpha"

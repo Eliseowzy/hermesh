@@ -137,10 +137,14 @@ func optionsOf(result json.RawMessage) sessionOptions {
 	for i, c := range r.ConfigOptions {
 		switch {
 		case c.Type != "select":
+		case c.Category == "thought_level" || c.ID == "thought_level" || c.ID == "reasoning_effort":
+			if o.thought == nil || c.Category == "thought_level" {
+				o.thought = &r.ConfigOptions[i]
+			}
 		case c.Category == "model" || (c.Category == "" && c.ID == "model"):
-			o.model = &r.ConfigOptions[i]
-		case c.Category == "thought_level":
-			o.thought = &r.ConfigOptions[i]
+			if o.model == nil || c.ID == "model" {
+				o.model = &r.ConfigOptions[i]
+			}
 		}
 	}
 	if o.model == nil && r.Models != nil {

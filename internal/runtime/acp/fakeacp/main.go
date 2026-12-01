@@ -434,12 +434,14 @@ func handle(m msg) {
 		}
 		reply(m.ID, res)
 	case "session/set_config_option":
-		if p.ConfigID == "effort" && os.Getenv("FAKE_ACP_CONFIG") == "1" && slices.Contains(efforts(curModel), p.Value) {
+		modelID := cmp.Or(os.Getenv("FAKE_ACP_MODEL_ID"), "llm")
+		effortID := cmp.Or(os.Getenv("FAKE_ACP_EFFORT_ID"), "effort")
+		if p.ConfigID == effortID && os.Getenv("FAKE_ACP_CONFIG") == "1" && slices.Contains(efforts(curModel), p.Value) {
 			curEffort = p.Value
 			reply(m.ID, map[string]any{"configOptions": modelConfig()})
 			return
 		}
-		if p.ConfigID == "llm" && os.Getenv("FAKE_ACP_CONFIG") == "1" {
+		if p.ConfigID == modelID && os.Getenv("FAKE_ACP_CONFIG") == "1" {
 			curModel = p.Value
 			reply(m.ID, map[string]any{"configOptions": modelConfig()})
 			if options := os.Getenv("FAKE_ACP_EAGER_UPDATE"); options != "" {
@@ -858,9 +860,12 @@ func modelConfig() any {
 		opts = append(opts, map[string]any{"value": x, "name": strings.ToUpper(x)})
 		curModel = cmp.Or(curModel, x)
 	}
+	modelID := cmp.Or(os.Getenv("FAKE_ACP_MODEL_ID"), "llm")
+	effortID := cmp.Or(os.Getenv("FAKE_ACP_EFFORT_ID"), "effort")
+	effortCat := cmp.Or(os.Getenv("FAKE_ACP_EFFORT_CATEGORY"), "thought_level")
 	config := []any{
 		map[string]any{"id": "mode", "category": "mode", "type": "select", "currentValue": "ask", "options": []any{map[string]any{"value": "ask"}}},
-		map[string]any{"id": "llm", "category": "model", "type": "select", "currentValue": curModel,
+		map[string]any{"id": modelID, "category": "model", "type": "select", "currentValue": curModel,
 			"options": []any{map[string]any{"group": "g", "name": "Models", "options": opts}}},
 	}
 	if os.Getenv("FAKE_ACP_EFFORTS") != "" {
@@ -877,7 +882,7 @@ func modelConfig() any {
 		for _, e := range es {
 			choices = append(choices, map[string]any{"value": e, "name": e})
 		}
-		config = append(config, map[string]any{"id": "effort", "category": "thought_level", "type": "select", "currentValue": curEffort, "options": choices})
+		config = append(config, map[string]any{"id": effortID, "category": effortCat, "type": "select", "currentValue": curEffort, "options": choices})
 	}
 	return config
 }

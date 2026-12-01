@@ -10,22 +10,28 @@ final class DemoUITests: XCTestCase {
         app.launch()
     }
 
-    /// The first page's ways in besides the QR code (docs/cold-start-iphone.md): how to get Hermesh on a
-    /// computer, the other ways (an account, one's own server), and from the demo straight to the QR code.
+    /// The first page's ways in besides the QR code (docs/cold-start-iphone.md): account sign-in
+    /// directly on the welcome screen, the More Options sheet (install guide, own server), and
+    /// from the demo straight to the QR code.
     func testWaysIn() {
+        XCTAssertTrue(app.buttons["scan-computer"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["sign-in"].exists && app.buttons["try-demo"].exists && app.buttons["other-ways"].exists)
+        tap("other-ways")
+        XCTAssertTrue(app.buttons["not-installed"].waitForExistence(timeout: 10) && app.buttons["own-server"].exists)
         tap("not-installed")
         XCTAssertTrue(app.staticTexts["Install Hermesh on your computer first"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["hermesh.io/download"].exists)
         XCTAssertTrue(app.buttons["install-scan"].exists && app.buttons["linux-only"].exists)
         tap("back")
         tap("other-ways")
-        XCTAssertTrue(app.buttons["sign-in"].waitForExistence(timeout: 10) && app.buttons["own-server"].exists)
+        XCTAssertTrue(app.buttons["own-server"].waitForExistence(timeout: 10))
         tap("close")
-        XCTAssertTrue(app.buttons["sign-in"].waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["own-server"].waitForNonExistence(timeout: 10))
         tap("try-demo")
         tap("demo-connect")
-        // The Simulator has no camera: the scanner says so.
+        // The Simulator has no camera: the scanner says so, and offers the install guide shortcut.
         XCTAssertTrue(app.navigationBars["Scan the QR Code"].waitForExistence(timeout: 10), "the scanner, from the demo")
+        XCTAssertTrue(app.buttons["scan-not-installed"].exists)
         XCTAssertFalse(app.buttons["exit-demo"].exists, "the demo left")
         tap("close")
         XCTAssertTrue(app.buttons["scan-computer"].waitForExistence(timeout: 10))
@@ -295,20 +301,21 @@ final class DemoUITests: XCTestCase {
         app.terminate()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
         app.launch()
-        // One way in (docs/cold-start-iphone.md): the computer's QR; then not installed yet, the demo, other ways.
-        let scan = app.buttons["scan-computer"], install = app.buttons["not-installed"], demo = app.buttons["try-demo"], other = app.buttons["other-ways"]
+        // Redesigned welcome: top-right demo pill; bottom primary QR + secondary account sign-in + quiet fallback link + muted privacy footer.
+        let demo = app.buttons["try-demo"], scan = app.buttons["scan-computer"], signIn = app.buttons["sign-in"], other = app.buttons["other-ways"]
         XCTAssertTrue(demo.waitForExistence(timeout: 15))
+        XCTAssertTrue(demo.label.contains("先体验"))
         XCTAssertTrue(scan.label.contains("扫描电脑上的二维码"))
-        XCTAssertTrue(install.label.contains("还没在电脑上安装"))
-        XCTAssertTrue(demo.label.contains("先体验一下"))
-        XCTAssertEqual(other.label, "其他方式…")
+        XCTAssertTrue(signIn.label.contains("使用账号登录"))
+        XCTAssertTrue(other.label.contains("还没装电脑端，或使用自己的服务器"))
         let privacy = app.descendants(matching: .any)["welcome-privacy-policy"].firstMatch
         XCTAssertTrue(privacy.isHittable)
         XCTAssertEqual(privacy.label, "隐私政策")
-        XCTAssertTrue(scan.isHittable && install.isHittable && demo.isHittable && other.isHittable)
-        XCTAssertLessThan(scan.frame.maxY, install.frame.midY)
-        XCTAssertLessThan(install.frame.maxY, demo.frame.midY)
-        XCTAssertLessThan(demo.frame.maxY, other.frame.midY)
+        XCTAssertTrue(demo.isHittable && scan.isHittable && signIn.isHittable && other.isHittable)
+        XCTAssertLessThan(demo.frame.maxY, scan.frame.minY)
+        XCTAssertLessThan(scan.frame.maxY, signIn.frame.midY)
+        XCTAssertLessThan(signIn.frame.maxY, other.frame.midY)
+        XCTAssertLessThan(other.frame.maxY, privacy.frame.maxY)
         let welcome = XCTAttachment(screenshot: app.screenshot())
         welcome.name = "welcome-zh"; welcome.lifetime = .keepAlways; add(welcome)
         enterWorkDemo()

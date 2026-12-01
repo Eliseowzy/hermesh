@@ -23156,6 +23156,166 @@
           }
         }
       }
+    },
+    "Try It": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先体验"
+          }
+        }
+      }
+    },
+    "Sign In with Account": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用账号登录"
+          }
+        }
+      }
+    },
+    "Not on a computer yet, or use your own server": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没装电脑端，或使用自己的服务器"
+          }
+        }
+      }
+    },
+    "Switch account, or use your own server": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换其他账号，或使用自己的服务器"
+          }
+        }
+      }
+    },
+    "End-to-end encrypted ·": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "端到端加密 ·"
+          }
+        }
+      }
+    },
+    "Not Installed on a Computer Yet?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没在电脑上安装？"
+          }
+        }
+      }
+    },
+    "Switch Hermesh Account": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换 Hermesh 账号"
+          }
+        }
+      }
+    },
+    "Sign in with another account": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用另一个账号重新加入或创建"
+          }
+        }
+      }
+    },
+    "Get Mac, Windows, or Linux setup steps": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "获取 Mac、Windows 或 Linux 安装指引"
+          }
+        }
+      }
+    },
+    "Connect to or claim a self-hosted relay": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接或认领自建中继服务"
+          }
+        }
+      }
+    },
+    "More Options": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更多选项"
+          }
+        }
+      }
+    },
+    "Build a minimal local voice notes app with live transcription and semantic search, run the tests, and ship a preview.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "做个极简本地语音备忘录 App，支持实时转写和语义检索，跑通测试直接发我预览。"
+          }
+        }
+      }
+    },
+    "Whisper transcription & local vector search": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Whisper 转写与本地向量检索"
+          }
+        }
+      }
+    },
+    "Frosted recorder UI & live waveform": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "毛玻璃录音界面与实时波形动效"
+          }
+        }
+      }
+    },
+    "End-to-end tests & preview deployment": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "端到端回归测试与预览版部署"
+          }
+        }
+      }
+    },
+    "All **18/18** tests passed and the preview is live. Changes are on branch `feat/voice-notes`, ready whenever you want to merge.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "测试 **18/18** 全过，预览版已上线；改动都在独立分支 `feat/voice-notes`，等你点头合并。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

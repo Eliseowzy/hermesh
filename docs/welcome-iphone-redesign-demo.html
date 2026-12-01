@@ -1,0 +1,943 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hermesh iPhone 首屏重构 Demo · v4（真实 HerSessionCard + Vibe Coding）</title>
+<style>
+:root{
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","PingFang SC","Helvetica Neue",system-ui,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Monaco,monospace;
+  --ease:cubic-bezier(.22,1,.36,1);
+  --e:cubic-bezier(.2,.8,.2,1);
+  --aurora-0:#22e1c9;--aurora-1:#3e7bff;--aurora-2:#7b61ff;
+  --page:#0b0c10;--page-fg:#ededf2;--page-fg2:#9497a6;--page-fg3:#66697a;
+  --page-bd:rgba(255,255,255,.085);--page-card:#14151b;--page-fill:rgba(255,255,255,.075);
+  --accent:#7c95ff;--accent-bg:rgba(91,121,255,.16);--green:#30d158;--red:#ff453a;--amber:#f5a524;
+}
+@property --ang{syntax:'<angle>';inherits:false;initial-value:0deg}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0}
+body{background:var(--page);color:var(--page-fg);font:14px/1.55 var(--font);-webkit-font-smoothing:antialiased;padding-bottom:64px}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+svg{display:block;flex:none}
+p,h1,h2,h3,ul{margin:0;padding:0}
+
+/* ---------- Header & Controls ---------- */
+.top{max-width:1180px;margin:0 auto;padding:22px 24px 0;display:flex;gap:12px 28px;align-items:flex-end;flex-wrap:wrap}
+.top h1{font-size:20px;font-weight:650;letter-spacing:-.01em}
+.top p{color:var(--page-fg2);font-size:13px;margin-top:4px;max-width:780px}
+
+.bar{max-width:1180px;margin:14px auto 0;padding:0 24px;display:flex;gap:10px 14px;flex-wrap:wrap;align-items:center}
+.tabs{display:inline-flex;background:var(--page-fill);border:1px solid var(--page-bd);border-radius:999px;padding:3px;gap:2px;flex-wrap:wrap}
+.tabs button{height:30px;padding:0 13px;border-radius:999px;font-size:12.5px;color:var(--page-fg2);display:inline-flex;align-items:center;gap:6px;transition:all .18s}
+.tabs button.on{background:#fff;color:#0a0a0c;font-weight:600;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.tabs button .rec{font-size:10px;padding:1px 6px;border-radius:999px;background:rgba(48,209,88,.18);color:var(--green);font-weight:600}
+.tabs button.on .rec{background:rgba(16,130,72,.14);color:#0f7a44}
+
+.ctl{display:flex;gap:10px 12px;align-items:center;flex-wrap:wrap;margin-left:auto}
+.ctl label{font-size:12px;color:var(--page-fg2);display:flex;gap:6px;align-items:center}
+.seg{display:inline-flex;background:var(--page-fill);border-radius:999px;padding:2px;gap:1px}
+.seg button{height:26px;padding:0 10px;border-radius:999px;font-size:12px;color:var(--page-fg2);transition:all .15s}
+.seg button.on{background:var(--page-card);color:var(--page-fg);box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.replay-btn{height:28px;padding:0 11px;border-radius:999px;background:var(--accent-bg);color:var(--accent);font-size:12px;font-weight:550;display:inline-flex;align-items:center;gap:5px;transition:all .15s}
+.replay-btn:hover{background:rgba(91,121,255,.26);color:#fff}
+.replay-btn svg{width:13px;height:13px}
+
+/* ---------- Main Stage ---------- */
+.stage{max-width:1180px;margin:22px auto 0;padding:0 24px;display:flex;gap:38px;align-items:flex-start;justify-content:center;flex-wrap:wrap}
+
+/* ---------- iPhone Frame (Ink Design System) ---------- */
+.phone-wrap{display:flex;flex-direction:column;align-items:center;gap:12px;flex:none}
+.phone{
+  width:393px;height:852px;border-radius:55px;background:#09090b;position:relative;overflow:hidden;overflow:clip;
+  box-shadow:0 0 0 10px #1a1a1f,0 0 0 11.5px #35353d,0 32px 80px rgba(0,0,0,.62);
+  color:rgba(255,255,255,.92);font:17px/1.3 var(--font);user-select:none;
+  --bg:#09090b;--card:#131316;--l1:rgba(255,255,255,.92);--l2:rgba(255,255,255,.55);--l3:rgba(255,255,255,.34);
+  --sep:rgba(255,255,255,.09);--fill:rgba(255,255,255,.085);--fill3:rgba(255,255,255,.14);
+  --accent:#9db0ff;--accent-bg:rgba(91,121,255,.16);--green:#30d158;--red:#ff453a;
+  --glass:rgba(255,255,255,.08);--glass-bd:rgba(255,255,255,.13);
+  --a0:#0891b2;--a1:#2f6bf0;--a2:#6d3cf0;
+  transition:height .35s var(--ease),border-radius .35s var(--ease);
+}
+.phone.compact{height:700px;border-radius:44px}
+.aura{position:absolute;inset:0;z-index:0;pointer-events:none;opacity:.52}
+.aura>div{position:absolute;inset:0;animation:drift 12s ease-in-out infinite alternate}
+@keyframes drift{from{transform:translate(-10px,6px)}to{transform:translate(10px,-6px)}}
+.aura i{position:absolute;left:50%;top:50%;width:440px;height:440px;margin:-220px;border-radius:50%;
+  background:radial-gradient(closest-side,var(--c) 0,color-mix(in srgb,var(--c) 45%,transparent) 45%,transparent 100%);
+  transition:transform 1.2s var(--e),opacity 1s}
+.aura i:nth-child(1){--c:var(--a0);transform:translate(-120px,-335px)}
+.aura i:nth-child(2){--c:var(--a2);transform:translate(140px,-265px)}
+.grain{position:absolute;inset:0;z-index:0;pointer-events:none;opacity:.22;mix-blend-mode:soft-light;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .9 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>")}
+.island{position:absolute;top:11px;left:50%;transform:translateX(-50%);width:120px;height:34px;border-radius:20px;background:#000;z-index:60}
+.sb{position:absolute;top:0;left:0;right:0;height:52px;display:flex;align-items:center;justify-content:space-between;padding:6px 28px 0 38px;font-weight:600;font-size:15.5px;z-index:59;pointer-events:none}
+.sb .r{display:flex;gap:6px;align-items:center}
+.homebar{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);width:136px;height:5px;border-radius:3px;background:rgba(255,255,255,.88);z-index:59;pointer-events:none}
+#ph{position:absolute;inset:0;z-index:1}
+
+.screen{position:absolute;inset:0;display:flex;flex-direction:column;padding-top:54px;padding-bottom:24px}
+
+/* Wordmark & Top Row */
+.toprow{display:flex;align-items:center;justify-content:space-between;padding:14px 20px 0;min-height:42px;flex:none}
+.wm{display:flex;align-items:center;gap:8px;font-size:21px;font-weight:650;letter-spacing:-.01em}
+.wm .mark{width:25px;height:25px}
+.top-pill{height:32px;padding:0 13px;border-radius:999px;background:var(--glass);border:.5px solid var(--glass-bd);
+  backdrop-filter:blur(20px);font-size:13.5px;font-weight:500;color:var(--l1);display:inline-flex;align-items:center;gap:5px;transition:transform .14s,background .14s}
+.top-pill:active{transform:scale(.96);background:rgba(255,255,255,.14)}
+.top-pill svg{width:14px;height:14px;opacity:.82}
+
+.title{font-size:31px;line-height:38px;font-weight:700;letter-spacing:-.015em;padding:14px 20px 0;flex:none}
+.phone.compact .title{font-size:26px;line-height:32px;padding-top:10px}
+.lede{color:var(--l2);font-size:15px;padding:7px 20px 0;line-height:1.42;flex:none}
+.phone.compact .lede{font-size:14px;padding-top:5px}
+
+/* ---------- Authentic HerConversation + HerSessionCard Stage ---------- */
+.story-stage{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:8px;padding:10px 16px;overflow:hidden}
+.phone.compact .story-stage{gap:7px;padding:6px 16px}
+
+/* User Wish Bubble (matches HerConversation right bubble) */
+.wish-row{display:flex;justify-content:flex-end;align-items:flex-end;gap:7px;opacity:0;transform:translateY(10px) scale(.97);transition:opacity .42s var(--ease),transform .42s var(--ease)}
+.wish-row.on{opacity:1;transform:none}
+.wish-bub{
+  max-width:296px;font-size:14px;line-height:1.4;padding:8.5px 13px;color:rgba(255,255,255,.95);
+  background:color-mix(in srgb,var(--a1) 20%,var(--bg));
+  border-radius:18px 18px 6px 18px;
+  box-shadow:0 0 0 .5px color-mix(in srgb,var(--a1) 46%,transparent);
+}
+.phone.compact .wish-bub{font-size:13.5px;padding:7px 12px}
+
+/* Real HerSessionCard (exact replica of HerConversation.swift L800-867) */
+.sess-stack{display:flex;flex-direction:column;gap:7px;padding-right:16px}
+.sess-card{
+  display:flex;align-items:flex-start;gap:10px;padding:10px 12px;
+  border-radius:18px;background:var(--card);
+  box-shadow:0 0 0 .5px var(--sep);
+  opacity:0;transform:translateY(10px) scale(.98);
+  transition:opacity .4s var(--ease),transform .4s var(--ease),box-shadow .35s;
+}
+.phone.compact .sess-card{padding:9px 11px}
+.sess-card.on{opacity:1;transform:none}
+.sess-card.running{box-shadow:0 0 0 .5px rgba(110,145,255,.26)}
+
+/* Real 30x30 AgentLogo + OrbitRingView */
+.ag-ico-wrap{width:30px;height:30px;border-radius:7.8px;position:relative;flex:none;display:flex;align-items:center;justify-content:center;margin-top:1px}
+.ag-ico-wrap::before{
+  content:"";position:absolute;inset:-1.6px;border-radius:9px;padding:1.5px;opacity:0;transition:opacity .3s;
+  background:conic-gradient(from var(--ang),transparent 0deg,rgba(34,225,201,.92) 70deg,rgba(62,123,255,1) 140deg,rgba(123,97,255,.85) 200deg,transparent 270deg);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor;mask-composite:exclude;
+  animation:spin-orbit 1.4s linear infinite;
+}
+.sess-card.running .ag-ico-wrap::before{opacity:1}
+@keyframes spin-orbit{to{--ang:360deg}}
+.ag-ico{width:30px;height:30px;border-radius:7.8px;overflow:hidden;background:#1b1c22;display:flex;align-items:center;justify-content:center;position:relative;z-index:1;box-shadow:0 0 0 .5px rgba(255,255,255,.10)}
+.ag-ico img{width:100%;height:100%;object-fit:cover;display:block}
+
+/* Card text stack (exact 3 lines from HerSessionCard) */
+.sess-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.sess-title{
+  font-size:14.5px;font-weight:600;line-height:1.28;color:var(--l1);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+/* Real .shimmer(isActive) text sweep */
+.sess-card.running .sess-title{
+  background:linear-gradient(100deg,rgba(255,255,255,.92) 32%,rgba(255,255,255,.38) 50%,rgba(255,255,255,.92) 68%);
+  background-size:240% 100%;
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  animation:shimmer 1.8s linear infinite;
+}
+@keyframes shimmer{0%{background-position:120% 0}100%{background-position:-120% 0}}
+
+.sess-meta{font-size:12.5px;line-height:1.25;color:var(--l2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Line 3: monospaced tool + timer (running) OR diff stat (done) */
+.sess-stat{display:flex;align-items:center;gap:6px;font-size:12px;line-height:1.25;color:var(--l2);font-variant-numeric:tabular-nums;margin-top:1px}
+.sess-stat .tool{font-family:var(--mono);font-size:11.5px;color:rgba(255,255,255,.68)}
+.sess-stat .tm{font-family:var(--mono);font-size:11.5px;color:var(--l2)}
+.sess-stat .ins{color:var(--green);font-weight:500}
+.sess-stat .del{color:var(--red);font-weight:500}
+
+/* Trailing mark: checkmark.circle.fill when done */
+.sess-mark{width:20px;height:20px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--green);
+  opacity:0;transform:scale(.6);transition:opacity .28s var(--ease),transform .32s cubic-bezier(.3,1.5,.5,1)}
+.sess-card.done .sess-mark{opacity:1;transform:none}
+.sess-mark svg{width:17px;height:17px}
+
+/* Her's final reply bubble (matches HerWords + HerAvatar) */
+.her-reply-row{display:flex;align-items:flex-end;gap:8px;padding-right:16px;opacity:0;transform:translateY(10px) scale(.98);transition:opacity .42s var(--ease),transform .42s var(--ease)}
+.her-reply-row.on{opacity:1;transform:none}
+.her-reply-row .cat{width:30px;height:30px;flex:none}
+.her-reply-bub{
+  flex:1;font-size:13.5px;line-height:1.4;padding:8.5px 13px;
+  background:var(--card);border-radius:18px 18px 18px 6px;
+  box-shadow:0 0 0 .5px var(--sep);color:rgba(255,255,255,.90);
+}
+.her-reply-bub code{font-family:var(--mono);font-size:12px;padding:1px 5px;border-radius:5px;background:rgba(255,255,255,.08);color:#b7c6ff}
+.her-reply-bub b{color:#fff;font-weight:600}
+
+/* Old coding bubbles (for comparison) */
+.old-chat{display:flex;flex-direction:column;gap:10px}
+.line{display:flex;align-items:flex-end;gap:8px}
+.line.me{flex-direction:row-reverse}
+.line .cat{width:32px;height:32px}
+.line .me-av{width:28px;height:28px;border-radius:50%;background:var(--fill);color:var(--l2);display:flex;align-items:center;justify-content:center;flex:none}
+.line .me-av svg{width:15px;height:15px}
+.line .col{display:flex;flex-direction:column;gap:3px;max-width:264px}
+.line.me .col{align-items:flex-end}
+.line small{font-size:11.5px;color:var(--l2);padding:0 6px}
+.line p{font-size:14px;line-height:1.38;padding:8px 12px;background:var(--card);border-radius:18px 18px 18px 6px;box-shadow:0 0 0 .5px var(--sep)}
+.line.me p{background:color-mix(in srgb,var(--a1) 18%,var(--bg));border-radius:18px 18px 6px 18px;box-shadow:0 0 0 .5px color-mix(in srgb,var(--a1) 45%,transparent)}
+
+/* ---------- Buttons & Bottom Dock (Approved Scheme A) ---------- */
+.dock-area{flex:none;padding:4px 16px 2px;display:flex;flex-direction:column;gap:10px}
+.gbtn{height:52px;border-radius:26px;background:#fff;color:#0a0a0b;font-size:16.5px;font-weight:600;
+  display:flex;align-items:center;justify-content:center;gap:8px;width:100%;
+  box-shadow:0 8px 28px rgba(47,107,240,.22);transition:transform .14s,opacity .14s}
+.gbtn:active{transform:scale(.98);opacity:.9}
+.gbtn svg{width:20px;height:20px}
+.gbtn.sec{height:50px;border-radius:25px;background:var(--glass);color:var(--l1);font-weight:550;
+  box-shadow:inset 0 .5px 0 rgba(255,255,255,.14),0 0 0 .5px var(--glass-bd);backdrop-filter:blur(20px)}
+.gbtn.sec svg{width:19px;height:19px;opacity:.88}
+
+.sub-link{height:34px;margin-top:2px;display:flex;align-items:center;justify-content:center;gap:4px;font-size:14px;font-weight:500;color:rgba(255,255,255,.68);transition:color .14s}
+.sub-link:hover{color:#fff}
+.sub-link svg{width:13.5px;height:13.5px;opacity:.55}
+
+.privacy-foot{display:flex;align-items:center;justify-content:center;gap:5px;padding:0 0 2px;font-size:12px;color:rgba(255,255,255,.36);transition:color .15s}
+.privacy-foot:hover{color:rgba(255,255,255,.65)}
+.privacy-foot svg{width:12.5px;height:12.5px;opacity:.72}
+.privacy-foot u{text-decoration:none;border-bottom:.5px solid rgba(255,255,255,.26);padding-bottom:.5px;color:rgba(255,255,255,.46)}
+
+/* Overlays */
+.gcard{background:var(--card);border-radius:24px;box-shadow:0 0 0 .5px var(--sep);overflow:hidden}
+.grow{display:flex;align-items:center;gap:12px;padding:0 15px;min-height:58px;width:100%;text-align:left;position:relative;transition:background .12s}
+.grow:active{background:rgba(255,255,255,.05)}
+.grow + .grow::before{content:"";position:absolute;top:0;left:58px;right:0;height:.5px;background:var(--sep)}
+.grow .t{flex:1;min-width:0;padding:10px 0}
+.grow b{display:block;font-size:16px;font-weight:550;color:var(--l1)}
+.grow .t>span{display:block;font-size:13.5px;color:var(--l2);margin-top:2px;line-height:1.35}
+.grow .chev{width:14px;height:14px;color:var(--l3)}
+.tile{width:32px;height:32px;border-radius:9px;background:var(--fill);color:var(--l2);display:flex;align-items:center;justify-content:center;flex:none}
+.tile svg{width:17px;height:17px}
+.gbar{height:50px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;flex:none}
+.circ{width:40px;height:40px;border-radius:50%;background:var(--glass);box-shadow:0 0 0 .5px var(--glass-bd);display:flex;align-items:center;justify-content:center;backdrop-filter:blur(20px)}
+.circ svg{width:18px;height:18px}
+.scroll{flex:1;min-height:0;overflow:auto;padding-bottom:16px;scrollbar-width:none}
+.scroll::-webkit-scrollbar{display:none}
+.num{width:24px;height:24px;border-radius:50%;background:var(--accent-bg);color:var(--accent);font-size:12.5px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none;align-self:flex-start;margin-top:12px}
+.btn2{display:flex;gap:8px;margin-top:10px}
+.btn2 button{flex:1;height:38px;border-radius:19px;background:var(--glass);box-shadow:0 0 0 .5px var(--glass-bd);font-size:14px;display:flex;align-items:center;justify-content:center;gap:6px}
+.btn2 svg{width:15px;height:15px}
+
+.dim{position:absolute;inset:0;background:rgba(0,0,0,.46);z-index:30;animation:fade .22s both}
+@keyframes fade{from{opacity:0}}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:#111115;border-radius:36px 36px 0 0;z-index:31;
+  box-shadow:0 -1px 0 rgba(255,255,255,.1),0 -16px 48px rgba(0,0,0,.6);
+  display:flex;flex-direction:column;animation:up .36s var(--ease) both;overflow:hidden;padding-bottom:28px}
+@keyframes up{from{transform:translateY(100%)}}
+.sheet.full{top:62px;padding-bottom:0}
+.grab{width:36px;height:5px;border-radius:3px;background:rgba(255,255,255,.22);margin:8px auto 0;flex:none}
+.nav{height:52px;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:17px;position:relative;flex:none}
+.nav .x{position:absolute;right:16px;top:7px;width:36px;height:36px}
+.nav .x svg{width:15px;height:15px}
+
+.cam{flex:1;position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  background:radial-gradient(120% 90% at 30% 20%,#2d2e38 0,#141418 55%,#09090b 100%)}
+.cam .desk{width:310px;transform:perspective(860px) rotateX(8deg) rotateZ(-2deg);border-radius:11px;background:#09090b;
+  box-shadow:0 0 0 5px #26262d,0 26px 56px rgba(0,0,0,.65);padding:14px;color:rgba(255,255,255,.9);font-size:9.5px;line-height:1.45;margin-bottom:76px}
+.cam .desk b{font-size:11px;display:block}
+.cam .desk em{font-style:normal;color:rgba(255,255,255,.5);display:block;margin-top:1px}
+.cam .desk .q{display:flex;gap:12px;align-items:center;margin-top:10px}
+.cam .desk .q svg{width:104px;height:104px;background:#fff;border-radius:7px;padding:7px}
+.cam .desk .qw{position:relative;flex:none}
+.find{position:absolute;inset:-12px;pointer-events:none}
+.find i{position:absolute;width:24px;height:24px;border:3px solid #ffd60a;border-radius:8px}
+.find i:nth-child(1){left:0;top:0;border-right:0;border-bottom:0;border-radius:8px 0 0 0}
+.find i:nth-child(2){right:0;top:0;border-left:0;border-bottom:0;border-radius:0 8px 0 0}
+.find i:nth-child(3){left:0;bottom:0;border-right:0;border-top:0;border-radius:0 0 0 8px}
+.find i:nth-child(4){right:0;bottom:0;border-left:0;border-top:0;border-radius:0 0 8px 0}
+.scan-guide{position:absolute;left:18px;right:18px;bottom:34px;display:flex;flex-direction:column;align-items:center;gap:10px}
+.scan-pill{font-size:14px;line-height:1.4;text-align:center;padding:11px 16px;border-radius:20px;background:rgba(36,36,42,.82);
+  color:rgba(255,255,255,.92);backdrop-filter:blur(22px);box-shadow:0 0 0 .5px rgba(255,255,255,.16)}
+.scan-pill b{color:#fff;font-weight:600}
+.scan-alt{font-size:13.5px;color:var(--accent);padding:4px 10px}
+
+.priv-body{padding:6px 20px 10px;display:flex;flex-direction:column;gap:14px}
+.priv-hero{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:6px 6px 4px}
+.priv-icon{width:46px;height:46px;border-radius:14px;background:var(--accent-bg);color:var(--accent);display:flex;align-items:center;justify-content:center}
+.priv-icon svg{width:24px;height:24px}
+.priv-hero h3{font-size:19px;font-weight:650}
+.priv-hero p{font-size:13.5px;color:var(--l2);line-height:1.45}
+
+.auth-body{padding:12px 20px 18px;display:flex;flex-direction:column;gap:14px}
+.auth-url{height:34px;border-radius:10px;background:rgba(255,255,255,.06);display:flex;align-items:center;justify-content:center;gap:6px;font-size:12.5px;color:var(--l2);font-family:var(--mono)}
+.auth-url svg{width:12px;height:12px}
+.auth-box{background:var(--card);border-radius:20px;box-shadow:0 0 0 .5px var(--sep);padding:18px 16px;display:flex;flex-direction:column;gap:12px}
+.auth-box h4{font-size:18px;font-weight:650;text-align:center}
+.auth-box p{font-size:13px;color:var(--l2);text-align:center;line-height:1.45}
+.fake-input{height:44px;border-radius:12px;background:rgba(255,255,255,.05);border:.5px solid var(--sep);padding:0 13px;display:flex;align-items:center;font-size:14.5px;color:var(--l3)}
+
+.demo-screen{position:absolute;inset:0;background:#121318;z-index:35;display:flex;flex-direction:column;animation:fade .22s both;padding-top:54px}
+.demo-bar{display:flex;align-items:center;justify-content:space-between;padding:8px 18px;border-bottom:.5px solid var(--sep)}
+.demo-badge{font-size:12px;padding:3px 10px;border-radius:999px;background:rgba(245,165,36,.16);color:var(--amber);font-weight:600}
+.demo-body{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;gap:12px}
+.demo-body p{font-size:14px;color:var(--l2);max-width:280px}
+
+.toast{position:absolute;left:50%;bottom:112px;transform:translateX(-50%);z-index:55;white-space:nowrap;font-size:13.5px;
+  padding:9px 15px;border-radius:20px;background:rgba(42,42,48,.94);color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+.phone-hint{font-size:12px;color:var(--page-fg3);text-align:center}
+
+/* ---------- Right Panel ---------- */
+.side{flex:1 1 430px;max-width:580px;min-width:300px;display:flex;flex-direction:column;gap:16px}
+.card{background:var(--page-card);border:1px solid var(--page-bd);border-radius:16px;padding:18px 20px}
+.card h2{font-size:15px;font-weight:650;margin-bottom:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pill-tag{font-size:11px;padding:2px 8px;border-radius:999px;background:var(--accent-bg);color:var(--accent);font-weight:600}
+.pill-tag.good{background:rgba(48,209,88,.14);color:var(--green)}
+.pill-tag.warn{background:rgba(245,165,36,.14);color:var(--amber)}
+
+.points{list-style:none;display:flex;flex-direction:column;gap:10px}
+.points li{display:flex;gap:10px;font-size:13.5px;color:var(--page-fg2);line-height:1.5}
+.points li b{color:var(--page-fg);font-weight:600}
+.points li code{font-family:var(--mono);font-size:12px;padding:1px 5px;border-radius:4px;background:rgba(255,255,255,.07);color:#b8c7ff}
+.dot{width:6px;height:6px;border-radius:50%;background:var(--accent);margin-top:7px;flex:none}
+.dot.good{background:var(--green)}
+.dot.warn{background:var(--amber)}
+
+.spec-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px}
+.spec{padding:10px 12px;border-radius:11px;background:rgba(255,255,255,.03);border:1px solid var(--page-bd);font-size:12.5px;color:var(--page-fg2);line-height:1.45}
+.spec b{display:block;color:var(--page-fg);font-weight:600;margin-bottom:2px}
+.spec code{font-family:var(--mono);font-size:11.5px;color:#a8b8ff}
+
+.story-cards{display:grid;grid-template-columns:1fr;gap:8px}
+.sc-item{padding:11px 13px;border-radius:12px;background:rgba(255,255,255,.025);border:1px solid var(--page-bd);text-align:left;transition:all .16s;display:flex;flex-direction:column;gap:3px}
+.sc-item:hover{background:rgba(255,255,255,.05)}
+.sc-item.on{border-color:rgba(124,149,255,.55);background:rgba(91,121,255,.10)}
+.sc-item .sh{display:flex;align-items:center;justify-content:space-between;font-size:13.5px;font-weight:600;color:var(--page-fg)}
+.sc-item p{font-size:12.5px;color:var(--page-fg2);line-height:1.45}
+.sc-tags{display:flex;gap:5px;flex-wrap:wrap;margin-top:4px}
+.sc-tags span{font-size:11px;padding:1.5px 7px;border-radius:999px;background:rgba(255,255,255,.06);color:var(--page-fg2)}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div>
+    <h1>Hermesh iPhone 首屏重构 Demo（v4 · 真实 HerSessionCard + Vibe Coding）</h1>
+    <p>完全复用 iOS 真实组件 <code>HerSessionCard</code>（30pt <code>AgentLogo</code> + 运行态标题 <code>shimmer</code> + 等宽工具名与计时器 → 完成态真实 Git diff 统计与绿色对勾），故事线升级为专业级多机 Vibe Coding 自动推进。</p>
+  </div>
+</header>
+
+<div class="bar">
+  <div class="tabs" id="storyTabs">
+    <button data-v="voice" class="on">🎙️ 本地语音备忘录 <span class="rec">推荐</span></button>
+    <button data-v="stripe">💳 Stripe 订阅与计费</button>
+    <button data-v="webgl">✨ WebGL 音频星云</button>
+    <button data-v="old">旧版 · 修 Bug</button>
+  </div>
+  <div class="ctl">
+    <button class="replay-btn" id="btnReplay"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>重播调度</button>
+    <label>状态
+      <span class="seg" id="segPhase">
+        <button data-v="live" class="on">动态演进</button>
+        <button data-v="running">定格·运行中</button>
+        <button data-v="done">定格·已完成</button>
+      </span>
+    </label>
+    <label>机型
+      <span class="seg" id="segSize">
+        <button data-v="std" class="on">标准屏</button>
+        <button data-v="compact">紧凑屏</button>
+      </span>
+    </label>
+  </div>
+</div>
+
+<main class="stage">
+  <div class="phone-wrap">
+    <div class="phone" id="phone">
+      <div class="aura"><div><i></i><i></i></div></div>
+      <div class="grain"></div>
+      <div class="island"></div>
+      <div class="sb">
+        <span>15:00</span>
+        <div class="r">
+          <svg width="17" height="12" viewBox="0 0 17 12" fill="currentColor"><rect x="0" y="7" width="3" height="5" rx="1"/><rect x="4.5" y="5" width="3" height="7" rx="1"/><rect x="9" y="2.5" width="3" height="9.5" rx="1"/><rect x="13.5" y="0" width="3" height="12" rx="1"/></svg>
+          <span style="font-size:12px">5G</span>
+          <svg width="25" height="12" viewBox="0 0 25 12" fill="none"><rect x=".75" y=".75" width="21" height="10.5" rx="3" stroke="currentColor" stroke-opacity=".45" stroke-width="1.2"/><rect x="2.5" y="2.5" width="17.5" height="7" rx="1.6" fill="currentColor"/><path d="M23 4.2v3.6" stroke="currentColor" stroke-opacity=".45" stroke-width="1.4" stroke-linecap="round"/></svg>
+        </div>
+      </div>
+      <div id="ph"></div>
+      <div class="homebar"></div>
+    </div>
+    <div class="phone-hint">任务卡 1:1 复刻真实 HerSessionCard（shimmer + 工具/计时 → diff 统计 + 绿勾）</div>
+  </div>
+
+  <div class="side" id="sidePanel"></div>
+</main>
+
+<script>
+const P = {
+  qr:'<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><rect x="8" y="8" width="3.2" height="3.2" rx=".5"/><rect x="12.8" y="8" width="3.2" height="3.2" rx=".5"/><rect x="8" y="12.8" width="3.2" height="3.2" rx=".5"/><path d="M13 13h3v3"/>',
+  laptop:'<rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/>',
+  play:'<circle cx="12" cy="12" r="9"/><path d="m10 8.5 5.5 3.5-5.5 3.5z"/>',
+  chev:'<path d="m9 6 6 6-6 6"/>',
+  back:'<path d="m15 6-6 6 6 6"/>',
+  x:'<path d="M6 6l12 12M18 6 6 18"/>',
+  user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  server:'<rect x="4" y="4" width="16" height="6" rx="1.5"/><rect x="4" y="14" width="16" height="6" rx="1.5"/><path d="M8 7h.01M8 17h.01"/>',
+  lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  shield:'<path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z"/><path d="m9 12 2.2 2.2L15 10"/>',
+  copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+  share:'<path d="M12 15V3M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/>',
+};
+const ic = (n, c='') => `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${P[n]}</svg>`;
+// SF Symbol checkmark.circle.fill
+const checkFill = () => `<svg viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" clip-rule="evenodd" d="M12 2.25c-5.385 0-9.75 4.365-9.75 9.75s4.365 9.75 9.75 9.75 9.75-4.365 9.75-9.75S17.385 2.25 12 2.25Zm4.28 7.47a.75.75 0 0 0-1.06-1.06l-4.47 4.47-1.97-1.97a.75.75 0 0 0-1.06 1.06l2.5 2.5a.75.75 0 0 0 1.06 0l5-5Z"/></svg>`;
+
+const LOGOS = {
+  claude: '../apps/ios/Hermesh/Assets.xcassets/Logos/claude.imageset/claude.png',
+  gemini: '../apps/ios/Hermesh/Assets.xcassets/Logos/gemini.imageset/gemini.png',
+  antigravity: '../apps/ios/Hermesh/Assets.xcassets/Logos/antigravity.imageset/antigravity.png',
+  codex: '../apps/ios/Hermesh/Assets.xcassets/Logos/codex.imageset/codex.png',
+};
+
+const BEAMS = [[-37,10,37,10],[-27.16,-27.04,9.84,37.04],[9.84,-37.04,-27.16,27.04]];
+let mkN = 0;
+const mark = () => {
+  const id = 'mk' + (mkN++);
+  return `<svg class="mark" viewBox="-45 -45 90 90" fill="none" stroke-width="12" stroke-linecap="round">
+    <defs>${BEAMS.map((b,i)=>`<linearGradient id="${id}${i}" gradientUnits="userSpaceOnUse" x1="${b[0]}" y1="${b[1]}" x2="${b[2]}" y2="${b[3]}"><stop offset="0" stop-color="var(--aurora-0)"/><stop offset=".5" stop-color="var(--aurora-1)"/><stop offset="1" stop-color="var(--aurora-2)"/></linearGradient>`).join('')}</defs>
+    ${BEAMS.map((b,i)=>`<path d="M${b[0]} ${b[1]}L${b[2]} ${b[3]}" stroke="url(#${id}${i})" opacity=".94"/>`).join('')}</svg>`;
+};
+
+let catN = 0;
+function cat(){
+  const id = 'c' + (catN++), fill = `url(#${id}g)`, ink = '#3c2f3a', blush = '#ffa3be';
+  const ear = `<path d="M30 53L26 25L50 37Z" fill="#cbd3fb" stroke="#cbd3fb" stroke-width="8" stroke-linejoin="round"/>`;
+  const eye = x => `<ellipse cx="${x}" cy="64" rx="4.1" ry="4.7" fill="${ink}"/><circle cx="${x+1.3}" cy="62.4" r="1.25" fill="#fff"/>`;
+  return `<svg class="cat" viewBox="8 16 104 104" aria-hidden="true"><defs>
+    <radialGradient id="${id}g" gradientUnits="userSpaceOnUse" cx="44" cy="50" r="72"><stop offset="0" stop-color="#f1f3ff"/><stop offset=".55" stop-color="#d7ddff"/><stop offset="1" stop-color="#b3bcf2"/></radialGradient>
+    <filter id="${id}b" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.4"/></filter></defs>
+    ${ear}<g transform="translate(120 0) scale(-1 1)">${ear}</g>
+    <circle cx="16" cy="86" r="7.5" fill="${fill}"/><circle cx="104" cy="86" r="7.5" fill="${fill}"/>
+    <path d="M60 30C84 30 100 48 103 72C106 96 92 110 60 110C28 110 14 96 17 72C20 48 36 30 60 30Z" fill="${fill}"/>
+    <path d="M46 47H74C86 47 92 55 92 65.5C92 80 82 88 60 88C38 88 28 80 28 65.5C28 55 34 47 46 47Z" fill="#fafbff"/>
+    <ellipse cx="37" cy="73" rx="6.5" ry="4.4" fill="${blush}" opacity=".6" filter="url(#${id}b)"/><ellipse cx="83" cy="73" rx="6.5" ry="4.4" fill="${blush}" opacity=".6" filter="url(#${id}b)"/>
+    ${eye(48.5)}${eye(71.5)}
+    <path d="M55.2 71.2q2.4 3.3 4.8 0q2.4 3.3 4.8 0" fill="none" stroke="${ink}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+}
+
+function qr(){
+  let seed = 7, out = '';
+  const rnd = () => (seed = (seed*1103515245+12345) & 0x7fffffff) / 0x7fffffff, N = 25;
+  const finder = (x,y) => `<rect x="${x}" y="${y}" width="7" height="7"/><rect x="${x+1}" y="${y+1}" width="5" height="5" fill="#fff"/><rect x="${x+2}" y="${y+2}" width="3" height="3"/>`;
+  for (let y=0;y<N;y++) for (let x=0;x<N;x++){
+    const f = (x<8&&y<8)||(x>N-9&&y<8)||(x<8&&y>N-9);
+    if (!f && rnd()<.48) out += `<rect x="${x}" y="${y}" width="1" height="1"/>`;
+  }
+  return `<svg viewBox="0 0 ${N} ${N}" fill="#111" shape-rendering="crispEdges">${out}${finder(0,0)}${finder(N-7,0)}${finder(0,N-7)}</svg>`;
+}
+
+const STORIES = {
+  voice: {
+    name: '🎙️ 一句话 Vibe Coding：本地语音备忘录',
+    tag: '推荐 · 全栈并行交付',
+    pitch: '散步时随口丢一个产品想法，Her 立刻在 3 台机器上拉起 Claude Code、Antigravity、Codex 并行写后端、画界面、跑测试上线。',
+    wish: '做个极简本地语音备忘录 App，支持实时转写和语义检索，跑通测试直接发我预览。',
+    cards: [
+      { id:'claude', agent:'Claude Code', machine:'MacBook Pro', title:'Whisper 转写与本地向量检索', tools:['Read','Edit','Write'], sec:18, files:9, ins:642, del:18 },
+      { id:'antigravity', agent:'Antigravity', machine:'Mac mini', title:'毛玻璃录音界面与实时波形动效', tools:['Write','Edit'], sec:14, files:6, ins:418, del:12 },
+      { id:'codex', agent:'Codex', machine:'Linux Server', title:'端到端回归测试与预览版部署', tools:['Bash','pytest'], sec:11, files:4, ins:165, del:0 },
+    ],
+    reply: '测试 <b>18/18</b> 全过，预览版已上线；改动都在独立分支 <code>feat/voice-notes</code>，等你点头合并。',
+    tags: ['全栈 Vibe Coding', 'Claude + Antigravity + Codex', '3 台机器并行', '独立分支安全边界'],
+    why: [
+      ['good', '<b>一眼看出真实生产力</b>：不再是修小 Bug，也不再是泛娱乐闲聊——直接演一段开发者最爽的「一句话从 0 到 1 做出可运行产品」。'],
+      ['good', '<b>3 张真实 <code>HerSessionCard</code> 直观秀出「跨机多 Agent」</b>：<code>MacBook Pro</code> 上的 Claude Code、<code>Mac mini</code> 上的 Antigravity、<code>Linux Server</code> 上的 Codex 并行推进，工具名与计时跳动，完成后自动翻出 <code>+642 −18</code> 真实 diff。'],
+      ['good', '<b>精准传递安全边界</b>：「改动都在独立分支，等你点头合并」一句点透 Hermesh 不乱推代码、可控可审查的工程底气。'],
+    ]
+  },
+  stripe: {
+    name: '💳 生产级需求：Stripe 订阅与用量计费',
+    tag: '硬核 SaaS 工程',
+    pitch: '真实的独立开发 / 创业团队高频刚需：状态机、计费看板、沙箱回放与幂等测试三线齐发。',
+    wish: '给官网加上 Stripe 订阅和用量计费看板，Webhook 验签和并发幂等测试一起补齐。',
+    cards: [
+      { id:'claude', agent:'Claude Code', machine:'MacBook Pro', title:'订阅状态机与 Webhook 验签', tools:['Read','Edit'], sec:22, files:7, ins:518, del:43 },
+      { id:'antigravity', agent:'Antigravity', machine:'Mac mini', title:'定价页与实时用量计费看板 UI', tools:['Write','Edit'], sec:16, files:5, ins:374, del:29 },
+      { id:'codex', agent:'Codex', machine:'Linux Server', title:'沙箱支付回放与并发幂等测试', tools:['Bash','go test'], sec:19, files:3, ins:210, del:6 },
+    ],
+    reply: '沙箱回放 <b>24/24</b> 全过，<code>PR #89</code> 已就绪；生产密钥等你确认后再切。',
+    tags: ['SaaS 生产交付', 'Webhook + UI + 回放测试', 'PR 审查交付'],
+    why: [
+      ['good', '<b>极高的工程可信度</b>：Webhook 验签、幂等测试、沙箱回放都是真实上线才会在意的细节，资深工程师一眼就能认出这是真家伙。'],
+      ['good', '<b>真实 diff 统计极具说服力</b>：有增有删（<code>+518 −43</code>），看起来就是正在自己真实仓库里干活的记录。'],
+    ]
+  },
+  webgl: {
+    name: '✨ 创意硬核：WebGL 实时音频星云',
+    tag: '极客浪漫 · Vibe Coding',
+    pitch: '兼顾技术硬核感与酷炫画面感：FFT 音频分析 + GLSL 着色器 + 60fps 移动端演示部署。',
+    wish: '用 WebGL 写个实时音频星云页面，支持麦克风输入和 60fps 渲染，部署个演示链接。',
+    cards: [
+      { id:'claude', agent:'Claude Code', machine:'MacBook Pro', title:'WebAudio FFT 分析与粒子着色器', tools:['Write','Edit'], sec:17, files:6, ins:490, del:0 },
+      { id:'gemini', agent:'Gemini', machine:'Mac mini', title:'GLSL 光晕调优与移动端帧率自适应', tools:['Edit','Bash'], sec:13, files:4, ins:226, del:38 },
+      { id:'codex', agent:'Codex', machine:'Linux Server', title:'产物检查与演示站点自动部署', tools:['Bash','vite build'], sec:9, files:2, ins:84, del:0 },
+    ],
+    reply: '演示链接已上线，Mac 与 iPhone 均稳跑 <b>60fps</b>；源码在 <code>feat/audio-nebula</code> 分支。',
+    tags: ['WebGL / GLSL', 'Claude + Gemini + Codex', '创意硬核'],
+    why: [
+      ['good', '<b>既有 Vibe Coding 的玩心，又有硬核技术深度</b>：FFT + GLSL 着色器 + 60fps 部署，懂技术的人觉得很酷，不懂的人也觉得高级。'],
+      ['good', '<b>展示 Claude + Gemini + Codex 组合</b>：把三家模型各展所长的分工直观呈现出来。'],
+    ]
+  },
+  old: {
+    name: '旧版 · 修 Windows 路径分隔符 Bug',
+    tag: '对比参考',
+    pitch: '当前线上版本：4 句静态文字气泡，既没有真实 HerSessionCard 视觉，也没有 Vibe Coding 创造力。',
+    tags: ['纯文本气泡', '单一 Agent', '缺少真实任务卡 UI'],
+    why: [
+      ['warn', '<b>没复用应用内真实的 <code>HerSessionCard</code></b>：进入应用后看到的是任务卡，首屏却全是普通聊天气泡，视觉断层且不够专业。'],
+      ['warn', '<b>故事偏被动修 Bug</b>：缺少「随口提出一个 Vibe Coding 想法 → 多机多 Agent 自动推进交付」的兴奋感。'],
+    ]
+  }
+};
+
+const S = {
+  story: 'voice',    // 'voice' | 'stripe' | 'webgl' | 'old'
+  phase: 'live',     // 'live' | 'running' | 'done'
+  size: 'std',       // 'std' | 'compact'
+  page: 'welcome',
+  overlay: '',
+  toast: '',
+  wishOn: false,
+  cardStates: ['hidden','hidden','hidden'], // 'hidden' | 'running' | 'done'
+  cardTicks: [0, 0, 0],
+  replyOn: false,
+};
+
+let timers = [];
+let tickIv = null;
+const clearTimers = () => {
+  timers.forEach(clearTimeout);
+  timers = [];
+  if (tickIv) { clearInterval(tickIv); tickIv = null; }
+};
+const later = (fn, ms) => timers.push(setTimeout(fn, ms));
+
+function fmtSec(n){
+  const m = Math.floor(n / 60), s = n % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+function showToast(msg){
+  S.toast = msg;
+  renderPhone();
+  later(() => { S.toast = ''; renderPhone(); }, 2200);
+}
+
+function rowHTML(icon, title, sub, act){
+  return `<button class="grow" data-act="${act}">
+    <span class="tile">${ic(icon)}</span>
+    <span class="t"><b>${title}</b>${sub ? `<span>${sub}</span>` : ''}</span>
+    ${ic('chev','chev')}
+  </button>`;
+}
+
+function renderStoryArea(){
+  if (S.story === 'old') {
+    const lines = [
+      ['her','Her · 你的 Mac','Windows 上复现了，是路径分隔符写死了。现在修吗？'],
+      ['me','你 · iPhone','现在修'],
+      ['her','Her · 你的 Mac','好，交给 Mac 上的 Claude Code 修。'],
+      ['her','Her · 你的 Mac','修好了，PR 是 #222，三个系统都验证过。'],
+    ].slice(0, S.size === 'compact' ? 3 : 4);
+    return `<div class="story-stage"><div class="old-chat">
+      ${lines.map(l => `<div class="line ${l[0]==='me'?'me':''}">
+        ${l[0]==='me'?`<span class="me-av">${ic('user')}</span>`:cat()}
+        <div class="col"><small>${l[1]}</small><p>${l[2]}</p></div>
+      </div>`).join('')}
+    </div></div>`;
+  }
+
+  const st = STORIES[S.story];
+  const cards = S.size === 'compact' ? st.cards.slice(0, 2) : st.cards;
+  return `<div class="story-stage">
+    <div class="wish-row ${S.wishOn ? 'on' : ''}" id="wishRow">
+      <div class="wish-bub">${st.wish}</div>
+    </div>
+
+    <div class="sess-stack">
+      ${cards.map((c, idx) => `
+        <div class="sess-card" id="sc-${idx}">
+          <div class="ag-ico-wrap"><div class="ag-ico"><img src="${LOGOS[c.id]}" alt="${c.agent}"></div></div>
+          <div class="sess-body">
+            <div class="sess-title">${c.title}</div>
+            <div class="sess-meta">${c.agent} · ${c.machine}</div>
+            <div class="sess-stat" id="sc-stat-${idx}"></div>
+          </div>
+          <div class="sess-mark">${checkFill()}</div>
+        </div>
+      `).join('')}
+    </div>
+
+    <div class="her-reply-row ${S.replyOn ? 'on' : ''}" id="replyRow">
+      ${cat()}
+      <div class="her-reply-bub">${st.reply}</div>
+    </div>
+  </div>`;
+}
+
+function syncStoryDOM(){
+  if (S.story === 'old' || S.page !== 'welcome') return;
+  const st = STORIES[S.story];
+  const wishRow = document.getElementById('wishRow');
+  const replyRow = document.getElementById('replyRow');
+  if (!wishRow || !replyRow) return;
+
+  wishRow.classList.toggle('on', S.wishOn);
+  replyRow.classList.toggle('on', S.replyOn);
+
+  const count = S.size === 'compact' ? 2 : 3;
+  for (let i = 0; i < count; i++) {
+    const c = st.cards[i];
+    const el = document.getElementById(`sc-${i}`);
+    const statEl = document.getElementById(`sc-stat-${i}`);
+    if (!el || !statEl) continue;
+    const state = S.cardStates[i];
+    el.className = 'sess-card' + (state === 'hidden' ? '' : ` on ${state}`);
+
+    if (state === 'done') {
+      statEl.innerHTML = `<span>${c.files} 个文件</span><span class="ins">+${c.ins}</span><span class="del">−${c.del}</span>`;
+    } else {
+      const toolIdx = Math.min(c.tools.length - 1, Math.floor(S.cardTicks[i] / 2));
+      const tool = c.tools[toolIdx] || c.tools[0];
+      const shownSec = S.phase === 'running' ? c.sec : Math.max(1, S.cardTicks[i]);
+      statEl.innerHTML = `<span class="tool">${tool}</span><span class="tm">${fmtSec(shownSec)}</span>`;
+    }
+  }
+}
+
+function renderWelcome(){
+  return `
+    <div class="toprow">
+      <div class="wm">${mark()}<span>Hermesh</span></div>
+      <button class="top-pill" data-act="open-demo">${ic('play')}先体验</button>
+    </div>
+    <div class="title">欢迎使用 Hermesh</div>
+    <div class="lede">专属的个人助理，与安全互通的 Agent 团队——你在时随手调遣，不在时替你推进到底。</div>
+    ${renderStoryArea()}
+    <div class="dock-area">
+      <button class="gbtn" data-act="open-scan">${ic('qr')}扫描电脑上的二维码</button>
+      <button class="gbtn sec" data-act="open-auth">${ic('user')}使用账号登录</button>
+      <button class="sub-link" data-act="open-more">还没装电脑端，或使用自己的服务器${ic('chev')}</button>
+      <button class="privacy-foot" data-act="open-privacy">${ic('lock')}<span>端到端加密 · <u>隐私政策</u></span></button>
+    </div>`;
+}
+
+function renderInstallPage(){
+  return `
+    <div class="gbar">
+      <button class="circ" data-act="go-welcome">${ic('back')}</button>
+      <span style="width:40px"></span>
+    </div>
+    <div class="scroll">
+      <div class="title" style="padding-top:6px;font-size:29px;line-height:36px">先在电脑上安装 Hermesh</div>
+      <div class="lede">Her 和 Agent 运行在你的电脑上；这台 iPhone 是你随时随地指挥它们的入口。</div>
+      <div style="padding:18px 16px 0">
+        <div class="gcard">
+          <div class="grow" style="align-items:flex-start">
+            <span class="num">1</span>
+            <div class="t">
+              <b>在电脑上打开</b>
+              <span style="font-family:var(--mono)">hermesh.io/download</span>
+              <div class="btn2">
+                <button data-act="copy-dl">${ic('copy')}复制链接</button>
+                <button data-act="share-dl">${ic('share')}隔空投送…</button>
+              </div>
+            </div>
+          </div>
+          <div class="grow"><span class="num">2</span><div class="t"><b>安装并打开，按提示完成设置</b></div></div>
+          <div class="grow"><span class="num">3</span><div class="t"><b>点「添加设备…」显示二维码</b></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="dock-area">
+      <button class="gbtn" data-act="open-scan">${ic('qr')}扫描电脑上的二维码</button>
+      <button class="sub-link" data-act="open-auth">只有 Linux 服务器？用账号登录</button>
+    </div>`;
+}
+
+function renderOverlay(){
+  if (!S.overlay) return '';
+  if (S.overlay === 'scan') {
+    return `<div class="dim" data-act="close-ov"></div>
+      <div class="sheet full">
+        <div class="nav">扫描二维码<button class="circ x" data-act="close-ov">${ic('x')}</button></div>
+        <div class="cam">
+          <div class="desk">
+            <b>添加设备</b>
+            <em>iPhone，或另一台装了 Hermesh 的电脑。</em>
+            <div class="q">
+              <span class="qw">${qr()}<span class="find"><i></i><i></i><i></i><i></i></span></span>
+              <span>用 iPhone 上的<br>Hermesh 扫描</span>
+            </div>
+          </div>
+          <div class="scan-guide">
+            <div class="scan-pill">在电脑上的 Hermesh 里点 <b>「添加设备…」</b> 即可显示二维码</div>
+            <button class="scan-alt" data-act="scan-to-install">还没在电脑上安装？</button>
+          </div>
+        </div>
+      </div>`;
+  }
+  if (S.overlay === 'auth') {
+    return `<div class="dim" data-act="close-ov"></div>
+      <div class="sheet">
+        <div class="grab"></div>
+        <div class="nav">登录 Hermesh<button class="circ x" data-act="close-ov">${ic('x')}</button></div>
+        <div class="auth-body">
+          <div class="auth-url">${ic('lock')}hermesh.io/app-login</div>
+          <div class="auth-box">
+            <h4>使用 Hermesh 账号登录</h4>
+            <p>支持邮箱密码或第三方账号。已有电脑设备将自动发起安全加入；新账号会直接将这台 iPhone 设为首台可信设备。</p>
+            <div class="fake-input">邮箱地址</div>
+            <div class="fake-input">••••••••••••</div>
+            <button class="gbtn" style="height:46px;font-size:15.5px;margin-top:2px" data-act="auth-submit">继续</button>
+          </div>
+        </div>
+      </div>`;
+  }
+  if (S.overlay === 'more') {
+    return `<div class="dim" data-act="close-ov"></div>
+      <div class="sheet">
+        <div class="grab"></div>
+        <div class="nav">更多选项<button class="circ x" data-act="close-ov">${ic('x')}</button></div>
+        <div style="padding:0 16px">
+          <div class="gcard">
+            ${rowHTML('laptop','还没在电脑上安装','获取 Mac、Windows 或 Linux 安装指引','go-install')}
+            ${rowHTML('server','使用自己的服务器…','连接或认领自建中继服务','own-server')}
+          </div>
+        </div>
+      </div>`;
+  }
+  if (S.overlay === 'privacy') {
+    return `<div class="dim" data-act="close-ov"></div>
+      <div class="sheet">
+        <div class="grab"></div>
+        <div class="nav">数据与隐私<button class="circ x" data-act="close-ov">${ic('x')}</button></div>
+        <div class="priv-body">
+          <div class="priv-hero">
+            <div class="priv-icon">${ic('shield')}</div>
+            <h3>对话与代码端到端加密</h3>
+            <p>密钥保存在你设备的安全隔区（Secure Enclave）中，中继服务器仅转发加密数据，无法读取内容。</p>
+          </div>
+          <div class="gcard">
+            ${rowHTML('lock','查看完整隐私政策','在 Safari 中打开 hermesh.io/zh/privacy','open-privacy-url')}
+          </div>
+        </div>
+      </div>`;
+  }
+  if (S.overlay === 'demo') {
+    return `<div class="demo-screen">
+      <div class="demo-bar">
+        <span class="demo-badge">离线示例模式 · 无需登录</span>
+        <button style="color:var(--accent);font-size:15px;font-weight:500" data-act="close-ov">退出体验</button>
+      </div>
+      <div class="demo-body">
+        ${cat()}
+        <h3 style="font-size:20px;margin-top:4px">你好，我是 Her</h3>
+        <p>这里可以直接体验示例任务、代码 diff 审查与审批流，不会创建账号或修改任何设置。</p>
+        <div style="width:100%;max-width:260px;margin-top:10px">
+          <button class="gbtn" style="height:44px;font-size:15px" data-act="demo-to-scan">${ic('qr')}连接我的电脑</button>
+        </div>
+      </div>
+    </div>`;
+  }
+  return '';
+}
+
+function renderPhone(){
+  const phone = document.getElementById('phone');
+  phone.classList.toggle('compact', S.size === 'compact');
+  const content = S.page === 'install' ? renderInstallPage() : renderWelcome();
+  document.getElementById('ph').innerHTML =
+    `<div class="screen">${content}</div>` +
+    renderOverlay() +
+    (S.toast ? `<div class="toast">${S.toast}</div>` : '');
+  syncStoryDOM();
+}
+
+function renderSide(){
+  const st = STORIES[S.story];
+  document.getElementById('sidePanel').innerHTML = `
+    <div class="card">
+      <h2>${st.name} <span class="pill-tag ${S.story==='old'?'warn':'good'}">${st.tag}</span></h2>
+      <p style="font-size:13.5px;color:var(--page-fg2);margin-bottom:12px">${st.pitch}</p>
+      <ul class="points">
+        ${st.why.map(([cls, html]) => `<li><span class="dot ${cls}"></span><div>${html}</div></li>`).join('')}
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>1:1 复刻真实 <code>HerSessionCard</code> 视觉规范</h2>
+      <div class="spec-grid">
+        <div class="spec"><b>容器与描边</b>复用 <code>.herReply()</code>：18pt 连续圆角 + <code>Ink.card</code> + 0.5pt 细线，与进入 App 后的任务卡完全一致。</div>
+        <div class="spec"><b>左栏图标</b>30×30 <code>AgentLogo</code>，运行态叠加 <code>OrbitRingView</code> 品牌蓝流光轨道。</div>
+        <div class="spec"><b>运行态信息</b>标题开启真实 <code>.shimmer(true)</code> 扫光，第 3 行显示等宽 <code>currentTool</code> 与跳动计时器。</div>
+        <div class="spec"><b>完成态信息</b>第 3 行翻转为真实 diff 统计（绿 <code>+</code> / 红 <code>−</code>），右上角弹出绿色 <code>checkmark.circle.fill</code>。</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>3 个专业级 Vibe Coding 剧本（点击切换）</h2>
+      <div class="story-cards">
+        ${['voice','stripe','webgl'].map(k => {
+          const item = STORIES[k];
+          return `<button class="sc-item ${S.story===k?'on':''}" data-pick-story="${k}">
+            <div class="sh"><span>${item.name}</span><span class="pill-tag ${k==='voice'?'good':''}">${k==='voice'?'最推荐':k==='stripe'?'最生产':'最极客'}</span></div>
+            <p>「${item.wish}」</p>
+            <div class="sc-tags">${item.tags.map(t => `<span>${t}</span>`).join('')}</div>
+          </button>`;
+        }).join('')}
+      </div>
+    </div>`;
+}
+
+function applyStoryState(){
+  clearTimers();
+  if (S.story === 'old') {
+    renderPhone();
+    return;
+  }
+  if (S.phase === 'running') {
+    S.wishOn = true;
+    S.cardStates = ['done', 'running', 'running'];
+    S.cardTicks = [18, 14, 11];
+    S.replyOn = false;
+    renderPhone();
+    return;
+  }
+  if (S.phase === 'done') {
+    S.wishOn = true;
+    S.cardStates = ['done', 'done', 'done'];
+    S.cardTicks = [18, 14, 11];
+    S.replyOn = true;
+    renderPhone();
+    return;
+  }
+
+  S.wishOn = false;
+  S.cardStates = ['hidden','hidden','hidden'];
+  S.cardTicks = [0, 0, 0];
+  S.replyOn = false;
+  renderPhone();
+
+  const playCycle = () => {
+    clearTimers();
+    S.wishOn = false;
+    S.cardStates = ['hidden','hidden','hidden'];
+    S.cardTicks = [1, 1, 1];
+    S.replyOn = false;
+    syncStoryDOM();
+
+    later(() => { S.wishOn = true; syncStoryDOM(); }, 100);
+    later(() => { S.cardStates[0] = 'running'; syncStoryDOM(); }, 650);
+    later(() => { S.cardStates[1] = 'running'; syncStoryDOM(); }, 950);
+    later(() => { S.cardStates[2] = 'running'; syncStoryDOM(); }, 1250);
+
+    tickIv = setInterval(() => {
+      let dirty = false;
+      for (let i = 0; i < 3; i++) {
+        if (S.cardStates[i] === 'running') { S.cardTicks[i]++; dirty = true; }
+      }
+      if (dirty) syncStoryDOM();
+    }, 650);
+
+    later(() => { S.cardStates[0] = 'done'; syncStoryDOM(); }, 2800);
+    later(() => { S.cardStates[1] = 'done'; syncStoryDOM(); }, 3450);
+    later(() => { S.cardStates[2] = 'done'; syncStoryDOM(); }, 4050);
+    later(() => { S.replyOn = true; syncStoryDOM(); }, 4450);
+
+    later(() => {
+      if (S.phase === 'live' && !S.overlay && S.page === 'welcome') playCycle();
+    }, 10200);
+  };
+  playCycle();
+}
+
+function selectStory(k){
+  S.story = k;
+  S.overlay = '';
+  S.page = 'welcome';
+  document.querySelectorAll('#storyTabs button').forEach(b => b.classList.toggle('on', b.dataset.v === k));
+  renderSide();
+  applyStoryState();
+}
+
+document.getElementById('storyTabs').addEventListener('click', e => {
+  const b = e.target.closest('button[data-v]');
+  if (b) selectStory(b.dataset.v);
+});
+document.getElementById('sidePanel').addEventListener('click', e => {
+  const b = e.target.closest('[data-pick-story]');
+  if (b) selectStory(b.dataset.pickStory);
+});
+document.getElementById('btnReplay').addEventListener('click', () => {
+  S.phase = 'live';
+  document.querySelectorAll('#segPhase button').forEach(b => b.classList.toggle('on', b.dataset.v === 'live'));
+  applyStoryState();
+});
+document.getElementById('segPhase').addEventListener('click', e => {
+  const b = e.target.closest('button[data-v]');
+  if (!b) return;
+  S.phase = b.dataset.v;
+  document.querySelectorAll('#segPhase button').forEach(x => x.classList.toggle('on', x === b));
+  applyStoryState();
+});
+document.getElementById('segSize').addEventListener('click', e => {
+  const b = e.target.closest('button[data-v]');
+  if (!b) return;
+  S.size = b.dataset.v;
+  document.querySelectorAll('#segSize button').forEach(x => x.classList.toggle('on', x === b));
+  renderPhone();
+});
+
+document.getElementById('ph').addEventListener('click', e => {
+  const btn = e.target.closest('[data-act]');
+  if (!btn) return;
+  const act = btn.dataset.act;
+  if (act === 'open-scan') { S.overlay = 'scan'; renderPhone(); }
+  else if (act === 'open-auth') { S.overlay = 'auth'; renderPhone(); }
+  else if (act === 'open-more') { S.overlay = 'more'; renderPhone(); }
+  else if (act === 'open-privacy') { S.overlay = 'privacy'; renderPhone(); }
+  else if (act === 'open-demo') { S.overlay = 'demo'; renderPhone(); }
+  else if (act === 'close-ov') { S.overlay = ''; renderPhone(); }
+  else if (act === 'go-install') { S.overlay = ''; S.page = 'install'; renderPhone(); }
+  else if (act === 'scan-to-install') { S.overlay = ''; S.page = 'install'; renderPhone(); }
+  else if (act === 'demo-to-scan') { S.overlay = 'scan'; renderPhone(); }
+  else if (act === 'go-welcome') { S.overlay = ''; S.page = 'welcome'; renderPhone(); }
+  else if (act === 'copy-dl') { showToast('已复制 hermesh.io/download'); }
+  else if (act === 'share-dl') { showToast('已打开系统分享 / 隔空投送'); }
+  else if (act === 'auth-submit') { S.overlay = ''; showToast('认证成功，自动分流至加入或建号…'); }
+  else if (act === 'own-server') { S.overlay = ''; showToast('进入「连接或认领自己的服务器」页'); }
+  else if (act === 'open-privacy-url') { S.overlay = ''; showToast('在 Safari 打开 hermesh.io/zh/privacy'); }
+});
+
+function initFromURL(){
+  const q = new URLSearchParams(location.search);
+  if (['voice','stripe','webgl','old'].includes(q.get('story'))) S.story = q.get('story');
+  if (['live','running','done'].includes(q.get('phase'))) S.phase = q.get('phase');
+  if (['std','compact'].includes(q.get('size'))) S.size = q.get('size');
+  document.querySelectorAll('#storyTabs button').forEach(b => b.classList.toggle('on', b.dataset.v === S.story));
+  document.querySelectorAll('#segPhase button').forEach(b => b.classList.toggle('on', b.dataset.v === S.phase));
+  document.querySelectorAll('#segSize button').forEach(b => b.classList.toggle('on', b.dataset.v === S.size));
+}
+
+initFromURL();
+renderSide();
+applyStoryState();
+</script>
+</body>
+</html>

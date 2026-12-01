@@ -92,18 +92,29 @@ struct OnboardingView: View {
             }
         }
         .animation(.smooth(duration: 0.35), value: model.toast)
-        .onChange(of: model.onboardingLink) { _, url in if let url { handle(url) } }
+        .onChange(of: model.onboardingLink, initial: true) { _, url in if let url { handle(url) } }
         .onAppear(perform: launch)
         .sheet(isPresented: $scanning) {
-            InviteScanSheet { link in
-                scanning = false
-                follow(invite: link)
-            }
+            InviteScanSheet(
+                found: { link in
+                    scanning = false
+                    follow(invite: link)
+                },
+                notInstalled: signedOut ? nil : {
+                    scanning = false
+                    go(.install)
+                }
+            )
             .environment(\.ink, true)
         }
         .sheet(isPresented: $otherWays) {
-            OtherWaysSheet(signIn: { otherWays = false; signIn() }, ownServer: { otherWays = false; go(.ownServer) })
-                .environment(\.ink, true)
+            OtherWaysSheet(
+                signedOut: signedOut,
+                install: { otherWays = false; go(.install) },
+                signIn: { otherWays = false; signIn() },
+                ownServer: { otherWays = false; go(.ownServer) }
+            )
+            .environment(\.ink, true)
         }
         .fullScreenCover(isPresented: $showingDemo) {
             DemoView(connect: { showingDemo = false; scanning = true })
@@ -166,79 +177,118 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: 0) {
             ErasedNote().padding(.horizontal, 16).padding(.top, 8)
             HStack(spacing: 8) {
-                if launched {
-                    MarkShape().matchedGeometryEffect(id: "mark", in: markSpace).frame(width: 26, height: 26)
-                } else {
-                    Color.clear.frame(width: 26, height: 26)
+                HStack(spacing: 8) {
+                    if launched {
+                        MarkShape().matchedGeometryEffect(id: "mark", in: markSpace).frame(width: 26, height: 26)
+                    } else {
+                        Color.clear.frame(width: 26, height: 26)
+                    }
+                    Text(verbatim: "Hermesh").font(.title2.weight(.semibold)).opacity(titleShown ? 1 : 0)
                 }
-                Text(verbatim: "Hermesh").font(.title2.weight(.semibold)).opacity(titleShown ? 1 : 0)
+                .accessibilityElement(children: .combine)
+                Spacer(minLength: 8)
+                Button { showingDemo = true } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "play.circle")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.white.opacity(0.75))
+                        Text("Try It")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.white.opacity(0.92))
+                    }
+                    .padding(.horizontal, 13)
+                    .frame(height: 32)
+                    .background(Color.white.opacity(0.08), in: .capsule)
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.13), lineWidth: 0.5))
+                    .contentShape(.capsule)
+                }
+                .buttonStyle(InkPress())
+                .disabled(busy)
+                .accessibilityIdentifier("try-demo")
+                .rise(1, after: lead)
             }
-            .padding(.horizontal, 20).padding(.top, 18)
-            .accessibilityElement(children: .combine)
+            .padding(.horizontal, 20).padding(.top, 14)
             Text("Welcome to Hermesh")
                 .font(.largeTitle.bold())
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 20).padding(.top, 20)
+                .padding(.horizontal, 20).padding(.top, 10)
                 .accessibilityAddTraits(.isHeader)
                 .rise(1, after: lead)
             Text("A dedicated assistant and a securely connected agent team — at your command when you’re here, moving work forward when you’re not.")
+                .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 20).padding(.top, 10)
+                .padding(.horizontal, 20).padding(.top, 6)
                 .rise(2, after: lead)
-            // Four lines where they fit with room under them, three on a small iPhone.
+            // Three real session cards where they fit, two on compact iPhones.
             ViewThatFits(in: .vertical) {
-                HerStory(count: 4, after: lead + 0.3).padding(.bottom, 16)
-                HerStory(count: 3, after: lead + 0.3).padding(.bottom, 16)
+                HerStory(cardCount: 3, after: lead + 0.25)
+                HerStory(cardCount: 2, after: lead + 0.25)
                 Color.clear
             }
-            .padding(.top, 22)
-            .frame(maxHeight: .infinity, alignment: .top)
-            if let error { Text(error).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.horizontal, 28).padding(.bottom, 12) }
-            VStack(spacing: 0) {
+            .padding(.vertical, 6)
+            .frame(maxHeight: .infinity, alignment: .center)
+            if let error {
+                Text(error).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity).padding(.horizontal, 28).padding(.bottom, 10)
+            }
+            VStack(spacing: 10) {
                 if signedOut {
+                    Text(signedOutNote)
+                        .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity).padding(.horizontal, 8)
                     GuideButton(
                         title: Text("Sign In"),
                         systemImage: model.status.hosted ? "person.crop.circle" : "arrow.clockwise",
                         id: "sign-in-again"
                     ) { resumeSignIn() }
                         .disabled(busy)
-                    Text(signedOutNote)
-                        .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                        .frame(maxWidth: .infinity).padding(.top, 9).padding(.bottom, 12)
+                    GuideSecondaryButton(
+                        title: Text("Scan the QR Code on Your Computer"),
+                        systemImage: "qrcode.viewfinder",
+                        id: "scan-computer"
+                    ) { scanning = true }
+                        .disabled(busy)
                 } else {
                     GuideButton(title: Text("Scan the QR Code on Your Computer"), systemImage: "qrcode.viewfinder", id: "scan-computer") { scanning = true }
-                    Text("In Hermesh on your computer, choose Add a Device… to show it")
-                        .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                        .frame(maxWidth: .infinity).padding(.top, 9).padding(.bottom, 12)
+                    GuideSecondaryButton(title: Text("Sign In with Account"), systemImage: "person.crop.circle", id: "sign-in") { signIn() }
+                        .disabled(busy)
                 }
+                Button { otherWays = true } label: {
+                    HStack(spacing: 4) {
+                        Text(signedOut ? "Switch account, or use your own server" : "Not on a computer yet, or use your own server")
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.white.opacity(0.42))
+                    }
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.white.opacity(0.68))
+                    .frame(maxWidth: .infinity, minHeight: 34)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .disabled(busy)
+                .accessibilityIdentifier("other-ways")
+                .padding(.top, 2)
+                HStack(spacing: 5) {
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.32))
+                    Text("End-to-end encrypted ·")
+                        .foregroundStyle(.white.opacity(0.36))
+                    PrivacyPolicyLink()
+                        .underline()
+                        .tint(.white.opacity(0.48))
+                        .accessibilityIdentifier("welcome-privacy-policy")
+                }
+                .font(.caption)
+                .frame(maxWidth: .infinity)
+                .padding(.bottom, 2)
             }
             .padding(.horizontal, 16)
             .rise(4, after: lead)
-            GuideCard {
-                if signedOut {
-                    GuideChoice(systemImage: "qrcode.viewfinder", title: Text("Scan the QR Code on Your Computer"), id: "scan-computer") { scanning = true }
-                } else {
-                    GuideChoice(systemImage: "laptopcomputer", title: Text("Not Installed on a Computer Yet"), id: "not-installed") { go(.install) }
-                }
-                GuideDivider()
-                GuideChoice(systemImage: "play.circle", title: Text("Try It First"), subtitle: Text("Explore sample tasks without signing in"), id: "try-demo") { showingDemo = true }
-            }
-            .disabled(busy)
-            .rise(5, after: lead)
-            HStack {
-                Button("Other Ways…") { otherWays = true }
-                    .accessibilityIdentifier("other-ways")
-                Spacer()
-                PrivacyPolicyLink()
-                    .font(.footnote)
-                    .accessibilityIdentifier("welcome-privacy-policy")
-            }
-            .tint(Ink.accentText)
-            .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 8)
-            .rise(6, after: lead)
         }
-        .padding(.bottom, 8)
+        .padding(.bottom, 6)
         // Launching: the mark draws itself in the middle, then takes the wordmark's place.
         .overlay {
             if !launched {
@@ -805,6 +855,7 @@ struct OnboardingView: View {
 /// The QR Hermesh on a computer shows (Add a Device), through the camera.
 private struct InviteScanSheet: View {
     let found: (InviteLink) -> Void
+    var notInstalled: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
     @State private var error: String?
 
@@ -823,13 +874,34 @@ private struct InviteScanSheet: View {
                     }
                     .ignoresSafeArea(edges: .bottom)
                     .overlay(alignment: .bottom) {
-                        Text(error ?? String(localized: "Point the camera at the QR code on your computer."))
-                            .font(.callout).padding(.horizontal, 16).padding(.vertical, 10)
-                            .glassEffect().padding(.bottom, 40)
+                        VStack(spacing: 10) {
+                            Text(error ?? String(localized: "In Hermesh on your computer, choose Add a Device… to show it"))
+                                .font(.callout)
+                                .multilineTextAlignment(.center)
+                                .padding(.horizontal, 16).padding(.vertical, 10)
+                                .glassEffect()
+                            if let notInstalled {
+                                Button("Not Installed on a Computer Yet?", action: notInstalled)
+                                    .font(.footnote.weight(.medium))
+                                    .tint(Ink.accentText)
+                                    .accessibilityIdentifier("scan-not-installed")
+                            }
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 34)
                     }
                 } else {
-                    ContentUnavailableView("No camera to scan with", systemImage: "camera",
-                                           description: Text("Allow Hermesh to use the camera in Settings."))
+                    ContentUnavailableView {
+                        Label("No camera to scan with", systemImage: "camera")
+                    } description: {
+                        Text("Allow Hermesh to use the camera in Settings.")
+                    } actions: {
+                        if let notInstalled {
+                            Button("Not Installed on a Computer Yet?", action: notInstalled)
+                                .tint(Ink.accentText)
+                                .accessibilityIdentifier("scan-not-installed")
+                        }
+                    }
                 }
             }
             .navigationTitle("Scan the QR Code")
@@ -840,8 +912,10 @@ private struct InviteScanSheet: View {
     }
 }
 
-/// Signing in (an iPhone set up before any computer, or with one out of reach) or one's own server.
+/// Fallback connection options: installing Hermesh on a computer first, switching accounts, or using one's own server.
 private struct OtherWaysSheet: View {
+    let signedOut: Bool
+    let install: () -> Void
     let signIn: () -> Void
     let ownServer: () -> Void
 
@@ -849,14 +923,36 @@ private struct OtherWaysSheet: View {
         NavigationStack {
             VStack(spacing: 0) {
                 GuideCard {
-                    GuideChoice(systemImage: "person.crop.circle", title: Text("Sign In with a Hermesh Account"), subtitle: Text("When your computer isn’t at hand"), id: "sign-in", action: signIn)
+                    if signedOut {
+                        GuideChoice(
+                            systemImage: "person.crop.circle",
+                            title: Text("Switch Hermesh Account"),
+                            subtitle: Text("Sign in with another account"),
+                            id: "sign-in",
+                            action: signIn
+                        )
+                    } else {
+                        GuideChoice(
+                            systemImage: "laptopcomputer",
+                            title: Text("Not Installed on a Computer Yet"),
+                            subtitle: Text("Get Mac, Windows, or Linux setup steps"),
+                            id: "not-installed",
+                            action: install
+                        )
+                    }
                     GuideDivider()
-                    GuideChoice(systemImage: "server.rack", title: Text("Use Your Own Server…"), id: "own-server", action: ownServer)
+                    GuideChoice(
+                        systemImage: "server.rack",
+                        title: Text("Use Your Own Server…"),
+                        subtitle: Text("Connect to or claim a self-hosted relay"),
+                        id: "own-server",
+                        action: ownServer
+                    )
                 }
                 Spacer(minLength: 0)
             }
             .padding(.top, 8)
-            .navigationTitle("Other Ways")
+            .navigationTitle("More Options")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { CloseButton() }
         }
@@ -1003,78 +1099,221 @@ extension Data {
     }
 }
 
-/// The first page's picture: Her on your Mac, a fix handed out and done, and you answering from the
-/// phone, one line after another, then again (the desktop first run's story,
-/// docs/cold-start-prd.md §5.5.2). With Reduce Motion all of it shows at once. Only a picture:
-/// VoiceOver reads the title above it.
+/// The first page's picture: a Vibe Coding prompt sent from iPhone, Her dispatching real
+/// `HerSessionCard`-styled tasks across Claude Code, Antigravity, and Codex on three machines,
+/// advancing automatically from live tool + timer to diff stats and green checks, then reporting back.
+/// With Reduce Motion the completed state shows immediately. Only a picture: VoiceOver reads the title above it.
 struct HerStory: View {
-    let count: Int
-    /// When the first line comes, after the page.
-    var after: Double = 0.5
+    let cardCount: Int
+    /// When the sequence begins, after the page rises in.
+    var after: Double = 0.25
     @Environment(\.accessibilityReduceMotion) private var still
-    @State private var shown = 0
+    @State private var wishShown = false
+    @State private var cardStates: [CardState] = [.hidden, .hidden, .hidden]
+    @State private var cardTicks: [Int] = [1, 1, 1]
+    @State private var replyShown = false
 
-    private struct Line {
-        let mine: Bool
-        let who: LocalizedStringKey
-        let text: LocalizedStringKey
+    private enum CardState: Equatable {
+        case hidden, running, done
     }
 
-    private let lines = [
-        Line(mine: false, who: "Her · Your Mac", text: "Reproduced on Windows: a hard-coded path separator. Fix it now?"),
-        Line(mine: true, who: "You · iPhone", text: "Fix Now"),
-        Line(mine: false, who: "Her · Your Mac", text: "OK, Claude Code on your Mac takes the fix."),
-        Line(mine: false, who: "Her · Your Mac", text: "Fixed: PR #222, verified on all three systems."),
+    private struct DemoCard {
+        let agentID: String
+        let agentName: String
+        let machine: String
+        let title: LocalizedStringKey
+        let tools: [String]
+        let files: Int
+        let insertions: Int
+        let deletions: Int
+    }
+
+    private let cards: [DemoCard] = [
+        DemoCard(
+            agentID: "claude",
+            agentName: "Claude Code",
+            machine: "MacBook Pro",
+            title: "Whisper transcription & local vector search",
+            tools: ["Read", "Edit", "Write"],
+            files: 9,
+            insertions: 642,
+            deletions: 18
+        ),
+        DemoCard(
+            agentID: "antigravity",
+            agentName: "Antigravity",
+            machine: "Mac mini",
+            title: "Frosted recorder UI & live waveform",
+            tools: ["Write", "Edit"],
+            files: 6,
+            insertions: 418,
+            deletions: 12
+        ),
+        DemoCard(
+            agentID: "codex",
+            agentName: "Codex",
+            machine: "Linux Server",
+            title: "End-to-end tests & preview deployment",
+            tools: ["Bash", "pytest"],
+            files: 4,
+            insertions: 165,
+            deletions: 0
+        ),
     ]
 
     var body: some View {
-        VStack(spacing: 12) {
-            ForEach(0 ..< count, id: \.self) { i in
-                line(lines[i], visible: still || i < shown)
+        let visibleCards = Array(cards.prefix(cardCount))
+        VStack(alignment: .leading, spacing: 7) {
+            wishBubble(visible: still || wishShown)
+            VStack(spacing: 6) {
+                ForEach(visibleCards.indices, id: \.self) { i in
+                    sessionCard(visibleCards[i], state: still ? .done : cardStates[i], ticks: cardTicks[i])
+                }
             }
+            .padding(.trailing, 16)
+            replyBubble(visible: still || replyShown)
         }
         .padding(.horizontal, 16)
+        .allowsHitTesting(false)
         .accessibilityHidden(true)
         .task(id: still) {
             guard !still else { return }
             try? await Task.sleep(for: .seconds(after))
             while !Task.isCancelled {
-                for i in 1 ... count {
-                    try? await Task.sleep(for: .seconds(i == 1 ? 0.2 : 1.5))
-                    withAnimation(.smooth(duration: 0.45)) { shown = i }
+                reset()
+                try? await Task.sleep(for: .milliseconds(100))
+                withAnimation(.smooth(duration: 0.42)) { wishShown = true }
+
+                let tickTask = Task {
+                    while !Task.isCancelled {
+                        try? await Task.sleep(for: .milliseconds(650))
+                        guard !Task.isCancelled else { return }
+                        for i in 0 ..< cardCount where cardStates[i] == .running {
+                            cardTicks[i] += 1
+                        }
+                    }
                 }
-                try? await Task.sleep(for: .seconds(5))
-                withAnimation(.easeOut(duration: 0.5)) { shown = 0 }
-                try? await Task.sleep(for: .seconds(0.8))
+
+                try? await Task.sleep(for: .milliseconds(550))
+                for i in 0 ..< cardCount {
+                    if i > 0 { try? await Task.sleep(for: .milliseconds(300)) }
+                    withAnimation(.smooth(duration: 0.4)) { cardStates[i] = .running }
+                }
+
+                try? await Task.sleep(for: .milliseconds(1450))
+                for i in 0 ..< cardCount {
+                    if i > 0 { try? await Task.sleep(for: .milliseconds(620)) }
+                    withAnimation(.smooth(duration: 0.35)) { cardStates[i] = .done }
+                }
+                tickTask.cancel()
+
+                try? await Task.sleep(for: .milliseconds(400))
+                withAnimation(.smooth(duration: 0.42)) { replyShown = true }
+
+                try? await Task.sleep(for: .seconds(5.5))
+                withAnimation(.easeOut(duration: 0.45)) { reset() }
+                try? await Task.sleep(for: .milliseconds(650))
             }
         }
     }
 
-    private func line(_ l: Line, visible: Bool) -> some View {
-        let shape = UnevenRoundedRectangle(topLeadingRadius: 18, bottomLeadingRadius: l.mine ? 18 : 6, bottomTrailingRadius: l.mine ? 6 : 18, topTrailingRadius: 18, style: .continuous)
-        let words = VStack(alignment: l.mine ? .trailing : .leading, spacing: 4) {
-            Text(l.who).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 6)
-            Text(l.text)
+    private func reset() {
+        wishShown = false
+        cardStates = [.hidden, .hidden, .hidden]
+        cardTicks = [1, 1, 1]
+        replyShown = false
+    }
+
+    private func wishBubble(visible: Bool) -> some View {
+        let shape = UnevenRoundedRectangle(topLeadingRadius: 18, bottomLeadingRadius: 18, bottomTrailingRadius: 6, topTrailingRadius: 18, style: .continuous)
+        return HStack {
+            Spacer(minLength: 42)
+            Text("Build a minimal local voice notes app with live transcription and semantic search, run the tests, and ship a preview.")
                 .font(.subheadline)
-                .padding(.horizontal, 13).padding(.vertical, 8)
-                .background(l.mine ? AnyShapeStyle(Ink.aurora[1].opacity(0.18)) : AnyShapeStyle(Ink.card), in: shape)
-                .overlay(shape.strokeBorder(l.mine ? Ink.aurora[1].opacity(0.45) : Ink.hairline, lineWidth: 0.5))
-        }
-        return HStack(alignment: .bottom, spacing: 8) {
-            if l.mine {
-                Spacer(minLength: 48)
-                words
-                Image(systemName: "person").font(.system(size: 15, weight: .medium)).foregroundStyle(.secondary)
-                    .frame(width: 32, height: 32).background(Color.white.opacity(0.085), in: Circle())
-            } else {
-                HerAvatar(size: 34)
-                words
-                Spacer(minLength: 48)
-            }
+                .foregroundStyle(.white.opacity(0.95))
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 13).padding(.vertical, 8.5)
+                .background(Ink.aurora[1].opacity(0.20), in: shape)
+                .overlay(shape.strokeBorder(Ink.aurora[1].opacity(0.46), lineWidth: 0.5))
         }
         .opacity(visible ? 1 : 0)
-        .scaleEffect(visible ? 1 : 0.96, anchor: l.mine ? .bottomTrailing : .bottomLeading)
-        .offset(y: visible ? 0 : 12)
+        .scaleEffect(visible ? 1 : 0.97, anchor: .bottomTrailing)
+        .offset(y: visible ? 0 : 10)
+    }
+
+    /// Mirrors `HerSessionCard` (HerConversation.swift): 30pt `AgentLogo`, shimmering title and
+    /// monospaced tool + timer while running, then diff stats and a green checkmark when done.
+    private func sessionCard(_ c: DemoCard, state: CardState, ticks: Int) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        let visible = state != .hidden
+        let running = state == .running
+        let done = state == .done
+        let tool = c.tools[min(c.tools.count - 1, max(0, (ticks - 1) / 2))]
+        return HStack(alignment: .top, spacing: 10) {
+            AgentLogo(id: c.agentID, size: 30, running: running)
+                .padding(.top, 1)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(c.title)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .shimmer(running)
+                Text(verbatim: "\(c.agentName) · \(c.machine)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Group {
+                    if done {
+                        HStack(spacing: 6) {
+                            Text("\(c.files) files")
+                            Text(verbatim: "+\(c.insertions)").foregroundStyle(.green)
+                            Text(verbatim: "−\(c.deletions)").foregroundStyle(.red)
+                        }
+                        .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                    } else {
+                        HStack(spacing: 6) {
+                            Text(verbatim: tool).font(.caption.monospaced()).foregroundStyle(.white.opacity(0.68))
+                            Text(verbatim: formatSeconds(ticks)).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .padding(.top, 1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 16))
+                .foregroundStyle(.green)
+                .frame(width: 20, height: 20)
+                .opacity(done ? 1 : 0)
+                .scaleEffect(done ? 1 : 0.6)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 8.5)
+        .background(Ink.card, in: shape)
+        .overlay(shape.strokeBorder(running ? Ink.accentText.opacity(0.28) : Ink.hairline, lineWidth: 0.5))
+        .opacity(visible ? 1 : 0)
+        .scaleEffect(visible ? 1 : 0.98, anchor: .bottomLeading)
+        .offset(y: visible ? 0 : 10)
+    }
+
+    private func replyBubble(visible: Bool) -> some View {
+        let shape = UnevenRoundedRectangle(topLeadingRadius: 18, bottomLeadingRadius: 6, bottomTrailingRadius: 18, topTrailingRadius: 18, style: .continuous)
+        return HStack(alignment: .bottom, spacing: 8) {
+            HerAvatar(size: 30)
+            Text("All **18/18** tests passed and the preview is live. Changes are on branch `feat/voice-notes`, ready whenever you want to merge.")
+                .font(.footnote)
+                .foregroundStyle(.white.opacity(0.90))
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 13).padding(.vertical, 8.5)
+                .background(Ink.card, in: shape)
+                .overlay(shape.strokeBorder(Ink.hairline, lineWidth: 0.5))
+        }
+        .padding(.trailing, 16)
+        .opacity(visible ? 1 : 0)
+        .scaleEffect(visible ? 1 : 0.98, anchor: .bottomLeading)
+        .offset(y: visible ? 0 : 10)
+    }
+
+    private func formatSeconds(_ total: Int) -> String {
+        "\(total / 60):\(String(format: "%02d", total % 60))"
     }
 }
 

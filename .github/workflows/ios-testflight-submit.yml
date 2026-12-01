@@ -1,0 +1,53 @@
+name: ios-testflight-submit
+# Attaches What to Test release notes to an uploaded iOS TestFlight build,
+# adds it to external beta group(s), and submits it for Beta App Review.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Marketing version, e.g. 0.3.0
+        type: string
+        required: true
+      build:
+        description: Build number (CFBundleVersion), e.g. 1189
+        type: string
+        required: true
+      whats_new_zh:
+        description: What to Test notes (zh-Hans)
+        type: string
+        required: false
+        default: ""
+      whats_new_en:
+        description: What to Test notes (en-US)
+        type: string
+        required: false
+        default: ""
+      group_name:
+        description: External beta group name (leave empty for all external groups)
+        type: string
+        required: false
+        default: ""
+permissions:
+  contents: read
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install cryptography
+        run: python3 -m pip install --quiet cryptography
+      - name: Submit TestFlight build for external Beta App Review
+        env:
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          VERSION: ${{ inputs.version }}
+          BUILD: ${{ inputs.build }}
+          WHATS_NEW_ZH: ${{ inputs.whats_new_zh }}
+          WHATS_NEW_EN: ${{ inputs.whats_new_en }}
+          GROUP_NAME: ${{ inputs.group_name }}
+        run: python3 apps/ios/scripts/testflight-submit.py

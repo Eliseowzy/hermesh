@@ -25,19 +25,46 @@ type H2Client struct {
 	*http.Client
 	cc     *http2.ClientConn
 	conn   net.Conn
-	read   atomic.Int64 // unix nanos of most recent non-empty read from conn
+	read   atomic.Int64 // unix nanos of the most recent stream frame read from conn
 	closed atomic.Bool
 }
 
+// readTrackingConn notes when the peer last sent a stream's headers or data:
+// what its handlers send. PING acks, SETTINGS and WINDOW_UPDATE come from the
+// peer's HTTP/2 stack even while its handlers answer nothing, so they do not
+// count (a frozen machine's tunnel would otherwise look busy to a probe).
 type readTrackingConn struct {
 	net.Conn
 	read *atomic.Int64
+	hdr  [9]byte // the frame header being read
+	have int     // bytes of it read so far
+	skip int     // payload bytes of the current frame still to come
 }
 
-func (c readTrackingConn) Read(p []byte) (int, error) {
+func (c *readTrackingConn) Read(p []byte) (int, error) {
 	n, err := c.Conn.Read(p)
-	if n > 0 {
-		c.read.Store(time.Now().UnixNano())
+	for b := p[:n]; len(b) > 0; {
+		if c.skip > 0 {
+			k := min(c.skip, len(b))
+			c.skip -= k
+			b = b[k:]
+			continue
+		}
+		k := copy(c.hdr[c.have:], b)
+		c.have += k
+		b = b[k:]
+		if c.have < len(c.hdr) {
+			break
+		}
+		c.have = 0
+		c.skip = int(c.hdr[0])<<16 | int(c.hdr[1])<<8 | int(c.hdr[2])
+		stream := (uint32(c.hdr[5])<<24 | uint32(c.hdr[6])<<16 | uint32(c.hdr[7])<<8 | uint32(c.hdr[8])) & 0x7fffffff
+		switch http2.FrameType(c.hdr[3]) {
+		case http2.FrameData, http2.FrameHeaders, http2.FrameContinuation:
+			if stream != 0 {
+				c.read.Store(time.Now().UnixNano())
+			}
+		}
 	}
 	return n, err
 }
@@ -70,7 +97,7 @@ func NewTunnelClient(c net.Conn) (*H2Client, error) {
 func newH2Client(c net.Conn, t *http2.Transport) (*H2Client, error) {
 	hc := &H2Client{conn: c}
 	hc.read.Store(time.Now().UnixNano())
-	cc, err := t.NewClientConn(readTrackingConn{Conn: c, read: &hc.read})
+	cc, err := t.NewClientConn(&readTrackingConn{Conn: c, read: &hc.read})
 	if err != nil {
 		return nil, err
 	}
@@ -112,7 +139,7 @@ func (c *H2Client) Alive() bool { return !c.closed.Load() && c.cc.CanTakeNewRequ
 // RTT returns 0 (HTTP/2 does not expose transport-layer SRTT; peer tracks RPC RTT).
 func (c *H2Client) RTT() time.Duration { return 0 }
 
-// Heard returns when bytes were last read from the underlying connection.
+// Heard returns when the peer last sent a stream's headers or data.
 func (c *H2Client) Heard() time.Time {
 	if c == nil {
 		return time.Time{}

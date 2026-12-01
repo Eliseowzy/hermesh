@@ -145,6 +145,8 @@ test("Her: a reply from a message's buttons, from words selected in it, and what
   await pill.getByTestId("quote-mark").click();
   const card = page.getByTestId("mark-card");
   await expect(card).toContainText("西湖边的");
+  // On the page's ground, not see-through over the conversation (it is put outside the Her entry).
+  await expect(card).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await card.getByTestId("mark-note").fill("离晚餐的地方远吗");
   await card.getByTestId("mark-note").press("Enter");
   await expect(card).toBeHidden();

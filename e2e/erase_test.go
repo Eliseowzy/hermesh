@@ -150,7 +150,8 @@ func TestEraseEverything(t *testing.T) {
 	}
 
 	// Her on the Mac's own machine.
-	if _, err := w.app.client.SetHer(ctx, &localv1.SetHerRequest{MachineId: localMachine(t, w.app.client), Enabled: true}); err != nil {
+	erasedMachine := localMachine(t, w.app.client)
+	if _, err := w.app.client.SetHer(ctx, &localv1.SetHerRequest{MachineId: erasedMachine, Enabled: true}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -238,7 +239,15 @@ func TestEraseEverything(t *testing.T) {
 	if out := gitOut(t, kept, "status", "--porcelain"); !strings.Contains(out, "unsaved.txt") {
 		t.Fatalf("the kept worktree is no longer a worktree: %q", out)
 	}
-	if _, err := w.app.client.ListMachines(ctx, &localv1.ListMachinesRequest{}); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+	// Erased, the Mac is as a new one, which runs its own machine before it is set up (localOnly): it lists none
+	// of the owner's, and its own only as a new machine once that has started again.
+	if ms, err := w.app.client.ListMachines(ctx, &localv1.ListMachinesRequest{}); err == nil {
+		for _, m := range ms.Machines {
+			if !m.Local || m.MachineId == erasedMachine {
+				t.Fatalf("listing machines after erasing: %v", ms.Machines)
+			}
+		}
+	} else if connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("listing machines after erasing: %v", err)
 	}
 	if _, err := os.Stat(herMac); !os.IsNotExist(err) {

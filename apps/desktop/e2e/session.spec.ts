@@ -192,26 +192,29 @@ test("the conversation column sits 20px inside the composer at every width, with
   for (const width of [1440, 1240, 900]) {
     await page.setViewportSize({ width, height: 800 });
     await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
-    const [sr, c, p, cb] = [await sideRight(), await box(), (await reply.locator(".md p").boundingBox())!, (await reply.locator(".cblock").boundingBox())!];
-    if (width === 1440) {
-      expect(c.x - sr).toBeGreaterThan(32);
-    } else {
-      expect(Math.abs(c.x - sr - 32)).toBeLessThan(1);
-    }
-    expect(Math.abs(p.x - sr - (c.x - sr + 20))).toBeLessThan(1);
-    expect(p.x - sr).toBeGreaterThanOrEqual(51.5);
-    expect(Math.abs((c.x + c.width) - (cb.x + cb.width) - 20)).toBeLessThan(1);
+    // Measured again until the layout has settled at the new width (it can take a few frames).
+    await expect(async () => {
+      const [sr, c, p, cb] = [await sideRight(), await box(), (await reply.locator(".md p").boundingBox())!, (await reply.locator(".cblock").boundingBox())!];
+      if (width === 1440) {
+        expect(c.x - sr).toBeGreaterThan(32);
+      } else {
+        expect(Math.abs(c.x - sr - 32)).toBeLessThan(1);
+      }
+      expect(Math.abs(p.x - sr - (c.x - sr + 20))).toBeLessThan(1);
+      expect(p.x - sr).toBeGreaterThanOrEqual(51.5);
+      expect(Math.abs((c.x + c.width) - (cb.x + cb.width) - 20)).toBeLessThan(1);
+    }).toPass({ timeout: 5_000 });
   }
   await page.setViewportSize({ width: 1240, height: 800 });
   await expect.poll(() => page.evaluate(() => innerWidth)).toBe(1240);
   await page.getByTestId("toolbar-panel-btn").click();
   await expect(page.getByTestId("side-panel")).toBeVisible();
-  {
+  await expect(async () => {
     const [sr, c, p, cb] = [await sideRight(), await box(), (await reply.locator(".md p").boundingBox())!, (await reply.locator(".cblock").boundingBox())!];
     expect(Math.abs(c.x - sr - 32)).toBeLessThan(1);
     expect(Math.abs(p.x - sr - 52)).toBeLessThan(1);
     expect(Math.abs((c.x + c.width) - (cb.x + cb.width) - 20)).toBeLessThan(1);
-  }
+  }).toPass({ timeout: 5_000 });
   await page.getByTestId("toolbar-panel-btn").click();
   await page.setViewportSize({ width: 1440, height: 800 });
   await expect.poll(() => page.evaluate(() => innerWidth)).toBe(1440);

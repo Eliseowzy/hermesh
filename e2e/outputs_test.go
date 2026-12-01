@@ -3,6 +3,7 @@ package e2e
 import (
 	"context"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -93,7 +94,8 @@ func TestToolOutputs(t *testing.T) {
 						first = min(first, downloadBlobTime(t, w.app.sessions, machineID, it.OutputBlobSha256))
 					}
 					t.Logf("%s: output %d (%d bytes): read in %v", project, i, len(whole), first.Round(time.Microsecond))
-					if first > 50*time.Millisecond {
+					// Race-detector binaries read it some fifteen times slower: the time says nothing then (macOS runs without).
+					if first > 50*time.Millisecond && os.Getenv("HERMESH_E2E_RACE") == "" {
 						t.Errorf("reading blob on this Mac took %v, want at most 50ms", first)
 					}
 				}

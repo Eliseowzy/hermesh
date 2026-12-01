@@ -361,6 +361,7 @@
     "replyTo": "Replying to {{name}}",
     "quotingTheirs": "Quoting part of {{name}}’s message",
     "quotingYours": "Quoting part of your message",
-    "gone": "The message this replies to isn’t here anymore"
+    "gone": "The message this replies to isn’t here anymore",
+    "needsUpdate": "Update Hermesh on {{name}} to reply to and mark its words"
   }
 }

@@ -397,10 +397,12 @@ func (s *session) initAntigravitySession(isResume bool) {
 	s.ensureAgyMessagesDirLocked()
 	if isResume && s.agyMessagesDir != "" && len(s.agyInitialMsgs) > 0 {
 		if s.seenTaskMsgs == nil {
-			s.seenTaskMsgs = make(map[string]bool, len(s.agyInitialMsgs))
+			s.seenTaskMsgs = make(map[string]int, len(s.agyInitialMsgs))
 		}
 		for k, v := range s.agyInitialMsgs {
-			s.seenTaskMsgs[k] = v
+			if v {
+				s.seenTaskMsgs[k] = -1
+			}
 		}
 	}
 }

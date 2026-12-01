@@ -786,7 +786,10 @@ func (n *Machine) Status() *machinev1.MachineStatus {
 	st.Screen = n.screenStatus()
 	st.DirectAddrs, st.DirectQuicAddrs = n.directStatusAddrs()
 	st.Methods = adminMethods()
-	st.Abilities = []string{"session_quotes"}
+	// What a hermeshd from before Her (TestBeforeHer) can't do, it doesn't say: quotes came after.
+	if !n.cfg.TestBeforeHer {
+		st.Abilities = []string{"session_quotes"}
+	}
 	n.providerStatus(st)
 	return st
 }

@@ -2020,7 +2020,16 @@ export function SessionPage() {
                     reveal.current = rowInView;
                     return (
                       <>
-                        {canQuote && <SelectionPill root={root} canMark onQuote={addQuoted} testId="quote-pill" />}
+                        {/* On a machine from before quotes, Reply and 标记 say it needs an update, rather than not being there. */}
+                        {activeSessionId && !archived && (
+                          <SelectionPill
+                            root={root}
+                            canMark
+                            onQuote={addQuoted}
+                            blocked={canQuote ? undefined : () => st.show(tc("quoting.needsUpdate", { name: targetMachine?.machineName ?? "" }))}
+                            testId="quote-pill"
+                          />
+                        )}
                         <MarkedWords root={root} quotes={quotes} />
                       </>
                     );

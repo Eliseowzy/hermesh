@@ -339,6 +339,7 @@
     "replyTo": "回复 {{name}}",
     "quotingTheirs": "引用 {{name}} 的一段",
     "quotingYours": "引用自己的一段",
-    "gone": "原消息不在这里了"
+    "gone": "原消息不在这里了",
+    "needsUpdate": "{{name}} 上的 Hermesh 需要更新，更新后就能回复和标记"
   }
 }

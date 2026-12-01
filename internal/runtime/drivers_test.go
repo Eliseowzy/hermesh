@@ -3803,7 +3803,9 @@ func TestACPSessionStartReliabilityE2E(t *testing.T) {
 	stateDir := t.TempDir()
 	drv := acp.NewDriver("")
 	drv.SessionStartRetryDelay = 10 * time.Millisecond
-	drv.SessionStartTimeout = 150 * time.Millisecond
+	// Short, for the hung handshake below, but past an answered session/new on a
+	// slow Windows runner (150ms turned the -32603 answers there into timeouts).
+	drv.SessionStartTimeout = time.Second
 	drv.MaxConcurrentStarts = 2
 
 	eng, err := kernel.Open(kernel.Config{
@@ -4008,9 +4010,11 @@ func TestCodexStartSessionPipelinesInitialTitleAndSerializesRename(t *testing.T)
 				Driver:     "codex",
 				BinaryPath: exe,
 				LaunchArgs: []string{"-test.run=TestHelperMockCLI", "--", "app-server"},
+				// The rename's delay is far past the bound below: starting the mock CLI alone can take
+				// a slow Windows runner a few hundred milliseconds, a start that waited for it cannot fit.
 				Env: map[string]string{
 					"HERMESH_MOCK_DRIVER":          "codex",
-					"MOCK_CODEX_NAME_SET_DELAY_MS": "350",
+					"MOCK_CODEX_NAME_SET_DELAY_MS": "1500",
 					"MOCK_CODEX_TITLES_FILE":       titlesFile,
 				},
 			},
@@ -4021,8 +4025,8 @@ func TestCodexStartSessionPipelinesInitialTitleAndSerializesRename(t *testing.T)
 			t.Fatal(err)
 		}
 		defer sess.Close()
-		if elapsed >= 280*time.Millisecond {
-			t.Fatalf("StartSession blocked on slow thread/name/set (%v >= 280ms)", elapsed)
+		if elapsed >= time.Second {
+			t.Fatalf("StartSession blocked on slow thread/name/set (%v >= 1s)", elapsed)
 		}
 		if err := sess.StartTurn(ctx, runtime.TurnInput{RunID: "r_fast", Prompt: "think_then_reply"}); err != nil {
 			t.Fatal(err)

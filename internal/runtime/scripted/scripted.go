@@ -446,6 +446,7 @@ func (s *session) executeTurn(ctx context.Context, in runtime.TurnInput) {
 	}
 
 	var replyParts []string
+	drafted := false // a draft previews the message a later say completes
 	msgItemID := fmt.Sprintf("msg_%d", s.itemSeq.Add(1))
 	userAnchor := fmt.Sprintf("usr_%s_%d", s.nativeID, s.itemSeq.Add(1))
 	s.drv.mu.Lock()
@@ -502,9 +503,12 @@ func (s *session) executeTurn(ctx context.Context, in runtime.TurnInput) {
 			case "say":
 				text := strings.ReplaceAll(rest, `\n`, "\n")
 				replyParts = append(replyParts, text)
-				s.emit(runtime.Event{Kind: runtime.EventAssistantDelta, ItemID: msgItemID, Text: text})
+				if !drafted {
+					s.emit(runtime.Event{Kind: runtime.EventAssistantDelta, ItemID: msgItemID, Text: text})
+				}
 
 			case "stream", "draft":
+				drafted = drafted || verb == "draft"
 				chunks := strings.Split(rest, "|")
 				for _, ch := range chunks {
 					part := strings.ReplaceAll(ch, `\n`, "\n")

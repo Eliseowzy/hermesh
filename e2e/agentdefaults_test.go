@@ -161,16 +161,17 @@ esac
 		t.Fatalf("shown with the agent's effort: %q", got)
 	}
 
+	// Cleared, a session follows Codex's own configuration, resolved when it starts and stored
+	// with it so that a resumed process runs as it began (docs/technical-design.md, Agent
+	// defaults): its model and effort, and no speed of the owner's.
 	set(&identityv1.AgentDefaults{Agent: "codex"})
 	p = last()
-	for _, k := range []string{"model", "serviceTier"} {
-		if _, ok := p[k]; ok {
-			t.Fatalf("cleared, but %s still set: %v", k, p)
-		}
+	if _, ok := p["serviceTier"]; ok || p["model"] != "gpt-fake-big" {
+		t.Fatalf("cleared, but not Codex's own model, or a speed still set: %v", p)
 	}
-	// Only the session's own tools remain in its config (docs/agent-messages.md §7.4).
-	if cfg, _ := p["config"].(map[string]any); cfg["model_reasoning_effort"] != nil || cfg["mcp_servers"] == nil {
-		t.Fatalf("cleared, but the effort is still set, or the tools are missing: %v", p)
+	// Besides that effort, only the session's own tools are in its config (docs/agent-messages.md §7.4).
+	if cfg, _ := p["config"].(map[string]any); cfg["model_reasoning_effort"] != "high" || cfg["mcp_servers"] == nil {
+		t.Fatalf("cleared, but not Codex's own effort, or the tools are missing: %v", p)
 	}
 	// Following Codex's own configuration, the session shows what that is.
 	if got := shown(started); got != "gpt-fake-big high" {

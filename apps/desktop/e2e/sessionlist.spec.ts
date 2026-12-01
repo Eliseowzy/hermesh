@@ -52,8 +52,11 @@ test("the sidebar shows the newest page, and scrolling to its end loads older se
   await snap(page, "sessions-first-page");
 
   await list.hover();
-  await page.mouse.wheel(0, 20_000);
-  await expect(list).toContainText("写 hello");
+  // Scroll to the end again as older rows come in and push it down, as someone reading would.
+  await expect(async () => {
+    await page.mouse.wheel(0, 20_000);
+    await expect(list).toContainText("写 hello", { timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
   await expect(list).toContainText(titles[0]);
   // No gaps: every session is there once the older page has come.
   await expect.poll(async () => {
@@ -174,10 +177,13 @@ test("grouped by project, long project groups fold to five while keeping active,
   // Selecting an older folded task via Search pins it into view inside demo without unfolding the whole list.
   await page.locator(".side-top").getByRole("button", { name: "搜索" }).click();
   const palette = page.getByRole("dialog", { name: "搜索任务" });
+  // One more row, unless the one picked is among the newest already: the batches start eight at a time, and a
+  // second batch (when the first test's is too old to be found) has its own 批量 10.
+  const shownAlready = await demo.getByRole("listitem").filter({ hasText: "批量 10" }).count();
   await palette.getByRole("textbox", { name: "搜索任务" }).fill("批量 10");
   await palette.getByRole("listbox", { name: "搜索结果" }).getByRole("option", { name: /批量 10/ }).click();
   await expect(demo).toContainText("批量 10");
-  await expect(demo.getByRole("listitem")).toHaveCount(initialVisible + 1);
+  await expect(demo.getByRole("listitem")).toHaveCount(shownAlready ? initialVisible : initialVisible + 1);
 
   // If older pages remain on the server, the foot offers on-demand loading rather than looping automatically.
   const loadOlderBtn = list.getByRole("button", { name: "读取更早的任务" });
@@ -243,8 +249,12 @@ test("only pushed or merged sessions show a sidebar git mark, and hovering shows
 
   // Local commit (unpushed) while viewing this session: stays read and unmarked; hover card shows ahead commit summary.
   await cli("session", "send", started.session_id, "--message", "shell git -c user.name=t -c user.email=t@t add -A && git -c user.name=t -c user.email=t@t commit -m 'feat: add status perception'\nsay 已提交", "--wait");
-  await row.hover();
-  await expect(card).toContainText("1 个本地提交待推送");
+  // The row is still settling from the turn that just ended: point at it afresh until its card shows.
+  await expect(async () => {
+    await page.locator(".side-h").hover();
+    await row.hover();
+    await expect(card).toContainText("1 个本地提交待推送", { timeout: 3_000 });
+  }).toPass({ timeout: 20_000 });
   await expect(card).toContainText("feat: add status perception");
   await page.locator(".side-h").hover();
   await expect(row.locator(".smeta [role=img]")).toHaveCount(0);
@@ -265,8 +275,11 @@ test("only pushed or merged sessions show a sidebar git mark, and hovering shows
   execFileSync("git", ["commit", "-q", "-m", "feat: second commit"], { cwd: info.worktreePath, env: gitEnv });
   execFileSync("git", ["push", "-q", "origin", info.branch], { cwd: info.worktreePath, env: gitEnv });
   await page.waitForTimeout(5100);
-  await row.hover();
-  await expect(card).toContainText("已提交并推送");
+  await expect(async () => {
+    await page.locator(".side-h").hover();
+    await row.hover();
+    await expect(card).toContainText("已提交并推送", { timeout: 3_000 });
+  }).toPass({ timeout: 20_000 });
   await expect(card).toContainText("feat: second commit");
   await page.locator(".side-h").hover();
   await expect(row.getByRole("img", { name: "已推送" })).toBeVisible();
@@ -281,8 +294,11 @@ test("only pushed or merged sessions show a sidebar git mark, and hovering shows
   execFileSync("git", ["push", "-q", "origin", "main"], { cwd: ghClone, env: gitEnv });
 
   await page.waitForTimeout(10_200);
-  await row.hover();
-  await expect(card).toContainText("已合并至 main");
+  await expect(async () => {
+    await page.locator(".side-h").hover();
+    await row.hover();
+    await expect(card).toContainText("已合并至 main", { timeout: 3_000 });
+  }).toPass({ timeout: 20_000 });
   await page.locator(".side-h").hover();
   await expect(row.getByRole("img", { name: "已合并" })).toBeVisible();
 
@@ -348,8 +364,11 @@ test("concurrent active sessions stay in creation order without jumping, support
 
   // Pinning via ⋯ moves a task into the top 置顶 group; dragging another task into 置顶 pins and orders it too.
   const rowA = active().getByRole("listitem").filter({ hasText: "并发任务 A" });
-  await rowA.hover();
-  await rowA.getByRole("button", { name: "更多操作" }).click();
+  // Hover again if the row moves from under the pointer (running rows still settle after the sort change) and hides ⋯.
+  await expect(async () => {
+    await rowA.hover();
+    await rowA.getByRole("button", { name: "更多操作" }).click({ timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
   await page.getByRole("menu", { name: "更多操作" }).getByRole("menuitem", { name: "置顶" }).click();
 
   const pinned = list.getByRole("group", { name: "置顶" });
@@ -366,14 +385,20 @@ test("concurrent active sessions stay in creation order without jumping, support
 
   // Unpinning via ⋯ returns "刚跑完的" to 已结束; unpin "并发任务 A" too so later tests start with no pinned rows.
   const pinnedDone = pinned.getByRole("listitem").filter({ hasText: "刚跑完的" });
-  await pinnedDone.hover();
-  await pinnedDone.getByRole("button", { name: "更多操作" }).click();
+  // Hover again if the row moves from under the pointer (it settles after a drop) and hides ⋯.
+  await expect(async () => {
+    await pinnedDone.hover();
+    await pinnedDone.getByRole("button", { name: "更多操作" }).click({ timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
   await page.getByRole("menu", { name: "更多操作" }).getByRole("menuitem", { name: "取消置顶" }).click();
   await expect(list.getByRole("group", { name: "已结束" })).toContainText("刚跑完的");
 
   const pinnedActive = pinned.getByRole("listitem").filter({ hasText: "并发任务 A" });
-  await pinnedActive.hover();
-  await pinnedActive.getByRole("button", { name: "更多操作" }).click();
+  // Hover again if the row moves from under the pointer (it settles after a drop) and hides ⋯.
+  await expect(async () => {
+    await pinnedActive.hover();
+    await pinnedActive.getByRole("button", { name: "更多操作" }).click({ timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
   await page.getByRole("menu", { name: "更多操作" }).getByRole("menuitem", { name: "取消置顶" }).click();
   await expect(pinned).toHaveCount(0);
 

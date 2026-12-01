@@ -330,7 +330,8 @@ func TestWorkCounted(t *testing.T) {
 		t.Fatalf("one done, one at work: %+v", got)
 	}
 	h.wait(b, idle)
-	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+	// A finished turn is counted after its checkpoint, which takes a Windows runner seconds.
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
 		if got = countWork(t, h.n.st, "UTC", today, 1, false); (got.sessions == 2 && got.done == 2 && got.turns == 2) || time.Now().After(deadline) {
 			break
 		}
@@ -360,7 +361,8 @@ func TestRebuildWork(t *testing.T) {
 	}
 	today := time.Now().UTC().Format(time.DateOnly)
 	var live totals
-	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+	// As in TestWorkCounted: counted after each turn's checkpoint.
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
 		if live = countWork(t, h.n.st, "UTC", today, 1, true); (live.sessions == 2 && live.done == 2 && live.turns == 2) || time.Now().After(deadline) {
 			break
 		}

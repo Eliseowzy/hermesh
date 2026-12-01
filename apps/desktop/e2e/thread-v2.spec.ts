@@ -301,7 +301,7 @@ test("tracks post-turn background tasks without premature completion, streams au
 
     await page
       .getByTestId("thread-composer-input")
-      .fill("bg-shell 3s|pytest -q|12 passed in 3s|All 12 background tests passed!\nsay Foreground reply done, running pytest in background");
+      .fill("bg-shell 12s|pytest -q|12 passed in 3s|All 12 background tests passed!\nsay Foreground reply done, running pytest in background");
     await page.getByTestId("composer-submit-btn").click();
 
     // 1. Foreground reply finishes with no floating strip above the composer: instead, the toolbar layers
@@ -366,10 +366,11 @@ test("tracks post-turn background tasks without premature completion, streams au
     );
     expect(stopAnimTargets).toEqual(["svg"]);
 
-    // 2. When the 3s background task finishes, the system Continuation Run streams the final report
+    // 2. When the background task finishes (it runs 12s, so that it still runs while the panel is used
+    //    above on a slow machine), the system Continuation Run streams the final report
     //    seamlessly without any special wake divider, clears the active badge and end-of-conversation line,
     //    and updates the panel to "全部完成" while keeping the toolbar button so finished tasks can still be inspected.
-    await expect(replies(page).last()).toContainText("All 12 background tests passed!", { timeout: 15_000 });
+    await expect(replies(page).last()).toContainText("All 12 background tests passed!", { timeout: 30_000 });
     await expect(page.getByText("后台唤醒", { exact: false })).toHaveCount(0);
     await expect(bgLine).toHaveCount(0);
     await expect(page.getByTestId("toolbar-background-badge")).toHaveCount(0);

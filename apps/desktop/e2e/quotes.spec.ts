@@ -9,13 +9,38 @@ import { cli, fixture, launch, sessionList, snap } from "./app";
 const title = "引用和标记";
 const said = "两种改法：去掉固定高度，用 ScrollView 包住表单。也可以保留现在的布局，把按钮放进 safeAreaInset。";
 
-/** Drags the mouse over `words` where they are in `el`, as the owner selects them. */
+/** Drags the mouse over `words` where they are in `el`, as the owner selects them, and checks they are what is
+ * selected, on the page. A conversation that just opened may still scroll itself to its end under the mouse: then it
+ * is done again. */
 async function drag(page: Page, el: Locator, words: string) {
-  // In the middle of the page, clear of its title bar, as the owner would have them before selecting.
-  await el.evaluate((root, w) => {
+  for (let i = 0; i < 3; i++) {
+    if (await dragOnce(page, el, words)) return;
+    await page.mouse.click(5, 300);
+  }
+  throw new Error(`“${words}” could not be selected on the page`);
+}
+
+async function dragOnce(page: Page, el: Locator, words: string): Promise<boolean> {
+  // Scrolled to with the wheel, as the owner does (a conversation follows its end until the person scrolls it), to
+  // the middle of the page, clear of its title bar.
+  const where = () => el.evaluate((root, w) => {
     const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    for (let n = walk.nextNode(); n; n = walk.nextNode()) if ((n as Text).data.includes(w)) return n.parentElement?.scrollIntoView({ block: "center" });
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      if (!(n as Text).data.includes(w)) continue;
+      const b = n.parentElement!.getBoundingClientRect();
+      return { mid: b.top + b.height / 2, x: b.left + 20, h: innerHeight };
+    }
+    return null;
   }, words);
+  for (let i = 0; i < 40; i++) {
+    const w = await where();
+    if (!w) break;
+    const off = w.mid - w.h / 2;
+    if (Math.abs(off) < 120) break;
+    await page.mouse.move(w.x, w.h / 2);
+    await page.mouse.wheel(0, Math.max(-600, Math.min(600, off)));
+    await page.waitForTimeout(80);
+  }
   // Where the words are once the page has stopped moving (a quote's click scrolls it smoothly).
   let was = "";
   await expect.poll(async () => {
@@ -23,7 +48,7 @@ async function drag(page: Page, el: Locator, words: string) {
     const still = now === was;
     was = now;
     return still;
-  }, { intervals: [150] }).toBe(true);
+  }, { intervals: [200] }).toBe(true);
   const at = await el.evaluate((root, w) => {
     const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     for (let n = walk.nextNode(); n; n = walk.nextNode()) {
@@ -44,7 +69,41 @@ async function drag(page: Page, el: Locator, words: string) {
   await page.mouse.down();
   await page.mouse.move(at.end, at.endY, { steps: 8 });
   await page.mouse.up();
-  await expect.poll(() => page.evaluate(() => getSelection()?.toString() ?? "")).toBe(words);
+  return page.evaluate((w) => {
+    const sel = getSelection();
+    if (!sel || sel.toString() !== w || sel.rangeCount === 0) return false;
+    const b = sel.getRangeAt(0).getBoundingClientRect();
+    return b.top >= 60 && b.bottom <= innerHeight - 60;
+  }, words);
+}
+
+/** 标记's card in the window, whole, and clear of the words it is about: under them, or over them where there is no room. */
+async function expectBeside(page: Page, card: Locator, el: Locator, words: string) {
+  const w = await el.evaluate((root, text) => {
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      const i = (n as Text).data.indexOf(text);
+      if (i < 0) continue;
+      const r = document.createRange();
+      r.setStart(n, i);
+      r.setEnd(n, i + text.length);
+      const b = r.getBoundingClientRect();
+      return { top: b.top, bottom: b.bottom, left: b.left, right: b.right };
+    }
+    return null;
+  }, words);
+  const c = (await card.boundingBox())!;
+  const view = page.viewportSize() ?? (await page.evaluate(() => ({ width: innerWidth, height: innerHeight })));
+  expect(w).not.toBeNull();
+  expect(c.x).toBeGreaterThanOrEqual(0);
+  expect(c.y).toBeGreaterThanOrEqual(0);
+  expect(c.x + c.width).toBeLessThanOrEqual(view.width);
+  expect(c.y + c.height).toBeLessThanOrEqual(view.height);
+  expect(c.y >= w!.bottom || c.y + c.height <= w!.top, `card ${JSON.stringify(c)} clear of the words ${JSON.stringify(w)}`).toBe(true);
+  // Near them: within the words' sideways reach, a step away.
+  expect(c.x).toBeLessThan(w!.right);
+  expect(c.x + c.width).toBeGreaterThan(w!.left);
+  expect(Math.min(Math.abs(c.y - w!.bottom), Math.abs(w!.top - (c.y + c.height)))).toBeLessThan(80);
 }
 
 test("a coding session: words selected in a reply are marked with a line and replied to, and the agent is told", async () => {
@@ -67,6 +126,10 @@ test("a coding session: words selected in a reply are marked with a line and rep
     await pill.getByTestId("quote-mark").click();
     const card = page.getByTestId("mark-card");
     await expect(card).toContainText("用 ScrollView 包住表单");
+    // On the page's ground, not see-through over the conversation.
+    await expect(card).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(pill).toBeHidden();
+    await expectBeside(page, card, reply, "用 ScrollView 包住表单");
     const note = card.getByTestId("mark-note");
     await expect(note).toBeFocused();
     await note.fill("横屏时这样够吗？");
@@ -130,6 +193,54 @@ test("a coding session: words selected in a reply are marked with a line and rep
     await expect(tray).toContainText("1 处标记");
     await page.getByTestId("thread-composer-input").press("Enter");
     await expect(page.locator(".um").getByTestId("message-quote")).toHaveCount(3);
+  } finally {
+    await app.close();
+  }
+});
+
+test("标记's card in dark: on its own ground, under the words, the conversation not showing through", async () => {
+  const { app, page } = await launch(fixture.socket, { dark: true });
+  try {
+    await (await sessionList(page)).getByText(title, { exact: true }).click();
+    const reply = page.locator(".am").filter({ hasText: said }).first();
+    await expect(reply).toBeVisible();
+    await drag(page, reply, "保留现在的布局");
+    const pill = page.getByTestId("quote-pill");
+    await expect(pill).toBeVisible();
+    await expect(pill).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await snap(page, "quotes-pill-dark");
+    await pill.getByTestId("quote-mark").click();
+    const card = page.getByTestId("mark-card");
+    await expect(card).toBeVisible();
+    const ground = await card.evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(ground).not.toBe("rgba(0, 0, 0, 0)");
+    expect(ground).not.toMatch(/rgba\(.*, 0(\.\d+)?\)$/);
+    await expectBeside(page, card, reply, "保留现在的布局");
+    await snap(page, "quotes-mark-card-dark");
+    await page.keyboard.press("Escape");
+    await expect(card).toBeHidden();
+  } finally {
+    await app.close();
+  }
+});
+
+test("a session on a machine from before quotes: Reply and 标记 say it needs an update", async () => {
+  const { app, page } = await launch(fixture.socket, {});
+  try {
+    await (await sessionList(page)).getByText("旧电脑上的会话", { exact: true }).click();
+    const reply = page.locator(".am").filter({ hasText: "这台电脑上的 Hermesh 还是旧版本。" }).first();
+    await expect(reply).toBeVisible({ timeout: 60_000 });
+    const pill = page.getByTestId("quote-pill");
+    for (const button of ["quote-mark", "quote-reply"]) {
+      await drag(page, reply, "还是旧版本");
+      await expect(pill).toBeVisible();
+      await expect(pill).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      await pill.getByTestId(button).click();
+      await expect(page.getByText("old-mac 上的 Hermesh 需要更新，更新后就能回复和标记").first()).toBeVisible();
+      await expect(page.getByTestId("mark-card")).toBeHidden();
+      await expect(page.getByTestId("quote-tray")).toBeHidden();
+      await expect(page.getByTestId("her-reply-bar")).toBeHidden();
+    }
   } finally {
     await app.close();
   }

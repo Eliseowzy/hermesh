@@ -482,22 +482,31 @@ test("a row's ⋯ menu renames in place, archives, and deletes once confirmed, i
   const list = (await sessionList(page));
   const row = (title: string) => list.getByRole("listitem").filter({ hasText: title });
   const more = async (title: string) => {
-    await row(title).hover();
-    await row(title).getByRole("button", { name: "更多操作" }).click();
+    // Hover again if the row moves from under the pointer (one just unarchived comes back and the list settles) and hides ⋯.
+    await expect(async () => {
+      await row(title).hover();
+      await row(title).getByRole("button", { name: "更多操作" }).click({ timeout: 2_000 });
+    }).toPass({ timeout: 15_000 });
     return page.getByRole("menu", { name: "更多操作" });
   };
 
   // Hovering an archivable row reveals quick archive + ⋯ (24×24) without shifting row height; pin stays in ⋯.
   const idleRow = row("改个名字");
   const idleBefore = (await idleRow.boundingBox())!;
-  await idleRow.hover();
   const quickArchive = idleRow.getByRole("button", { name: "归档" });
   const quickMore = idleRow.getByRole("button", { name: "更多操作" });
-  await expect(quickArchive).toBeVisible();
-  await expect(quickMore).toBeVisible();
-  await expect(idleRow.getByRole("button", { name: "置顶" })).toHaveCount(0);
-  const idleHover = (await idleRow.boundingBox())!;
-  const archiveBox = (await quickArchive.boundingBox())!;
+  // Measured under the pointer, hovered again if the list settles and the row is drawn anew meanwhile.
+  let idleHover = idleBefore;
+  let archiveBox = idleBefore;
+  await expect(async () => {
+    await page.locator(".side-h").hover();
+    await idleRow.hover();
+    await expect(quickArchive).toBeVisible({ timeout: 2_000 });
+    await expect(quickMore).toBeVisible({ timeout: 2_000 });
+    await expect(idleRow.getByRole("button", { name: "置顶" })).toHaveCount(0);
+    idleHover = (await idleRow.boundingBox({ timeout: 2_000 }))!;
+    archiveBox = (await quickArchive.boundingBox({ timeout: 2_000 }))!;
+  }).toPass({ timeout: 20_000 });
   expect(idleHover.height).toBe(idleBefore.height);
   expect(Math.round(archiveBox.width)).toBe(24);
   expect(Math.round(archiveBox.height)).toBe(24);

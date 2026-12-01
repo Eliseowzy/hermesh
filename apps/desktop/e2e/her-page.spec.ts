@@ -249,6 +249,8 @@ test("Her's page: its tabs, and the pages its cards and rows open beside the con
     await expect(enPage.getByRole("dialog", { name: "Share data with third-party AI?" })).toHaveCount(0);
     await expect(enLog).toContainText("English consent ok", { timeout: 60_000 });
 
+    // A new profile shows this Mac first; Hy3 is work-mac's, from its Token Plan.
+    await pickFrom(enPage.getByTestId("her-more-btn"), enPage.getByRole("menuitemradio", { name: /^work-mac/ }));
     const enHerPage = enPage.getByRole("complementary", { name: "Assistant Settings" });
     await enPage.getByTestId("her-avatar").click();
     await enHerPage.getByRole("tab", { name: "Settings" }).click();
@@ -259,12 +261,11 @@ test("Her's page: its tabs, and the pages its cards and rows open beside the con
     await expect(enModels).not.toContainText("撤回第三方 AI 共享授权");
     await expect(enModels).not.toContainText("Review Third-Party AI Sharing");
     const enModelButton = enModels.locator(".bmodel").getByRole("button", { name: "Model", exact: true });
-    await enModelButton.click();
-    await enPage.getByRole("menuitemradio", { name: /^Hy3/ }).click();
+    // As elsewhere here: the menu closes when its window loses focus, as a second app's launch can make it.
+    await pickFrom(enModelButton, enPage.getByRole("menuitemradio", { name: /^Hy3/ }));
     const enThinkingButton = enModels.locator(".bmodel").getByRole("button", { name: "Thinking", exact: true });
     await expect(enThinkingButton).toHaveText("Off", { timeout: 30_000 });
-    await enThinkingButton.click();
-    await enPage.getByRole("menuitemradio", { name: "High", exact: true }).click();
+    await pickFrom(enThinkingButton, enPage.getByRole("menuitemradio", { name: "High", exact: true }));
     const enConfirm = enPage.getByRole("dialog", { name: "Turn on thinking?" });
     await expect(enConfirm).toContainText("For better results and faster responses, turning on thinking isn't recommended.");
     await enConfirm.getByRole("button", { name: "Turn On Anyway" }).click();
@@ -273,7 +274,7 @@ test("Her's page: its tabs, and the pages its cards and rows open beside the con
     await enModels.getByRole("button", { name: "Back" }).click();
     await enHerPage.getByTestId("her-environment").click();
     await expect(enPage.getByTestId("her-environment-page").getByTestId("her-console")).toHaveText("Manage Configuration");
-    await enPage.getByRole("button", { name: "More", exact: true }).click();
+    await enPage.getByTestId("her-more-btn").click();
     await expect(enPage.getByRole("menuitem", { name: "Manage Configuration", exact: true })).toBeVisible();
     await enPage.keyboard.press("Escape");
   } finally {

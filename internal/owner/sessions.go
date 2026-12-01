@@ -1579,6 +1579,38 @@ func foldSessionEventIntoProjection(proj *sessionv1.SessionProjection, ev *sessi
 	return proj
 }
 
+// cacheWatchedEvent folds an event of a remote session's watch into proj, the projection this
+// device keeps of it, and caches the result; it returns the new projection.
+func (o *Owner) cacheWatchedEvent(sessionID string, proj *sessionv1.SessionProjection, ev *sessionv1.SessionEvent) *sessionv1.SessionProjection {
+	// Watched before the conversation was cached (a first look), the watch's own projection holds only
+	// the events since; GetSession caches the whole of it meanwhile. Folded on from the watch's, the
+	// newest events would be cached as the whole conversation, and with the machine away only they
+	// would show: what holds more is gone on from.
+	if proj == nil || o.cachedItemCount(sessionID) > len(proj.GetItems()) {
+		if cached := o.cachedProjectionOnly(sessionID); cached != nil {
+			proj = cached
+		}
+	}
+	if proj == nil && ev.GetSession() == nil {
+		return nil
+	}
+	proj = foldSessionEventIntoProjection(proj, ev)
+	if proj.GetSession() != nil {
+		o.cacheSessionAsync(proj.GetSession(), proj)
+	}
+	return proj
+}
+
+// cachedItemCount is how many items the projection this device keeps in memory of a session holds.
+func (o *Owner) cachedItemCount(sessionID string) int {
+	o.projCacheMu.Lock()
+	defer o.projCacheMu.Unlock()
+	if d, ok := o.projDirty[sessionID]; ok && d.proj != nil {
+		return len(d.proj.GetItems())
+	}
+	return len(o.projCache[sessionID].GetItems())
+}
+
 func (s *ownerSessionService) SubscribeSession(ctx context.Context, req *sessionv1.SubscribeSessionRequest, stream *connect.ServerStream[sessionv1.SessionEvent]) error {
 	o := s.o()
 	eng, machineID, err := o.resolveMachineForSession(ctx, req.SessionId)
@@ -1607,12 +1639,7 @@ func (s *ownerSessionService) SubscribeSession(ctx context.Context, req *session
 				return stream.Send(ev)
 			}
 		}
-		if proj != nil || ev.GetSession() != nil {
-			proj = foldSessionEventIntoProjection(proj, ev)
-			if proj.GetSession() != nil {
-				o.cacheSessionAsync(proj.GetSession(), proj)
-			}
-		}
+		proj = o.cacheWatchedEvent(req.SessionId, proj, ev)
 		return stream.Send(ev)
 	}
 	curAfter := req.AfterSeq
@@ -2247,6 +2274,17 @@ func (s *ownerSessionService) DeleteSession(ctx context.Context, req *sessionv1.
 		o.removeCachedSession(req.SessionId)
 		return &sessionv1.DeleteSessionResponse{}, nil
 	}
+	// The outputs read from it go with it (from what this device keeps of it).
+	var cachedBlobs []string
+	if proj := o.cachedProjection(req.SessionId); proj != nil {
+		for _, it := range proj.GetItems() {
+			for _, sha := range []string{it.GetInputBlobSha256(), it.GetOutputBlobSha256()} {
+				if sha != "" {
+					cachedBlobs = append(cachedBlobs, sha)
+				}
+			}
+		}
+	}
 	if pm, dErr := o.dialRemoteSessionMachine(ctx, machineID); dErr == nil {
 		if _, err := pm.Session.DeleteSession(ctx, req); err != nil {
 			if connect.CodeOf(err) == connect.CodeUnavailable && ctx.Err() == nil {
@@ -2260,6 +2298,9 @@ func (s *ownerSessionService) DeleteSession(ctx context.Context, req *sessionv1.
 		}
 	}
 	_, _ = o.st.db.Exec(`DELETE FROM sessions_outbox WHERE session_id = ?`, req.SessionId)
+	for _, sha := range cachedBlobs {
+		_, _ = o.st.db.Exec(`DELETE FROM sessions_blobs WHERE sha256 = ?`, sha)
+	}
 	o.removeCachedSession(req.SessionId)
 	return &sessionv1.DeleteSessionResponse{}, nil
 }
@@ -2321,9 +2362,13 @@ func (s *ownerSessionService) DownloadBlob(ctx context.Context, req *sessionv1.D
 		return nil, false, nil
 	}
 
-	if eng, _ := o.localEngineFor(""); eng != nil {
-		if res, handled, err := readLocalBlob(eng); handled {
-			return res, err
+	// A blob is the named machine's: another holding the same bytes does not
+	// answer for it (it outlasts the session there that deleted it).
+	if req.MachineId == "" {
+		if eng, _ := o.localEngineFor(""); eng != nil {
+			if res, handled, err := readLocalBlob(eng); handled {
+				return res, err
+			}
 		}
 	}
 	var name, mime string

@@ -731,8 +731,9 @@ func TestReconnectionOptimization_ThreadInstantCacheAndFastSubscribe(t *testing.
 		t.Fatalf("expected immediate cached WatchSessions snapshot, err=%v", listStream.Err())
 	}
 	firstSnapMs := time.Since(t1).Milliseconds()
-	if firstSnapMs > 50 {
-		t.Fatalf("WatchSessions first snapshot took %d ms, expected < 50 ms despite 2.5s slow remote", firstSnapMs)
+	// Well under the remote's 2.5s, so the snapshot did not wait for it: a slow runner's own work (Windows: 61ms) is not that.
+	if firstSnapMs > 500 {
+		t.Fatalf("WatchSessions first snapshot took %d ms, expected < 500 ms despite 2.5s slow remote", firstSnapMs)
 	}
 	subListCancel()
 

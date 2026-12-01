@@ -171,7 +171,9 @@ export async function expectWords(box: Locator, words: string, options?: { timeo
       () =>
         box.evaluate((el) => {
           const text = (n: Node): string => (n.type === "linebreak" ? "\n" : n.children ? n.children.map(text).join("") : (n.text ?? ""));
-          const editor = (el as unknown as { __lexicalEditor: { getEditorState(): { toJSON(): { root: Node } } } }).__lexicalEditor;
+          const editor = (el as unknown as { __lexicalEditor?: { getEditorState(): { toJSON(): { root: Node } } } }).__lexicalEditor;
+          // A composer that just mounted (a new or forked session's) has no editor yet: ask again.
+          if (!editor) return null;
           return (editor.getEditorState().toJSON().root.children ?? []).map(text).join("\n\n");
         }),
       options,

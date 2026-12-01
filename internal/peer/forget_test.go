@@ -2,6 +2,7 @@ package peer
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -9,6 +10,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"connectrpc.com/connect"
 
 	"github.com/hermeshai/hermesh/pkg/transport"
 )
@@ -215,6 +218,22 @@ func TestFanOutRetriesOnceOnDeadCachedTunnel(t *testing.T) {
 		t.Fatal("HasReplacement should be true after replacement tunnel is cached")
 	}
 
+	// A tunnel dialed for the call itself, closed on this side mid-call (as
+	// when the machine is seen restarted, or an upgrade replaces it), is
+	// retried too.
+	c.ForgetMachine(c.machines["m"])
+	attempts.Store(0)
+	errs = c.FanOut(ctx, []string{"m"}, func(callCtx context.Context, n *Machine) error {
+		if attempts.Add(1) == 1 {
+			_ = n.Close()
+			return io.EOF
+		}
+		return nil
+	})
+	if len(errs) != 0 || attempts.Load() != 2 {
+		t.Fatalf("FanOut on a fresh tunnel closed mid-call: errs=%v attempts=%d", errs, attempts.Load())
+	}
+
 	// Application errors on a live tunnel must NOT trigger a retry.
 	attempts.Store(0)
 	appErr := io.ErrUnexpectedEOF
@@ -224,5 +243,18 @@ func TestFanOutRetriesOnceOnDeadCachedTunnel(t *testing.T) {
 	})
 	if errs["m"] != appErr || attempts.Load() != 1 {
 		t.Fatalf("live tunnel application error retried unexpectedly: errs=%v attempts=%d", errs, attempts.Load())
+	}
+
+	// A call failing unavailable on a tunnel that still looks alive (a
+	// restarting machine's, not yet seen closed) is retried once.
+	attempts.Store(0)
+	errs = c.FanOut(ctx, []string{"m"}, func(context.Context, *Machine) error {
+		if attempts.Add(1) == 1 {
+			return connect.NewError(connect.CodeUnavailable, errors.New("http3: parsing frame failed: H3 error (0x0) (local): close"))
+		}
+		return nil
+	})
+	if len(errs) != 0 || attempts.Load() != 2 {
+		t.Fatalf("FanOut after an unavailable call: errs=%v attempts=%d", errs, attempts.Load())
 	}
 }

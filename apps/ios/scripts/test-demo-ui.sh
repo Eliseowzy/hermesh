@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
 # Release reviewer path on a new, disposable simulator. Never uses a user's signed-in simulator or device.
+#   test-demo-ui.sh <out> [full]           build, then the review suite, with the real preferences seeded and checked
+#   test-demo-ui.sh <out> "smoke Suite…"   build, then the demo task (smoke) and/or the named suites
+#   test-demo-ui.sh <out> build            build only (CI's iOS shards then run on what it left in <out>/derived)
+#   PREBUILT=1 test-demo-ui.sh <out> <tests>
+#                                          run on that build: full/1 (the seeded part of the review suite),
+#                                          full/2…full/4 (its others), or suites as above
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 OUT="${1:-$(mktemp -d)}"
@@ -8,6 +14,11 @@ mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
 DEVICE=""
 cleanup() {
+  local status=$?
+  # The job's log says which tests failed and why; the rest is in the artifact.
+  if [[ $status -ne 0 && -f "$OUT/ui.log" ]]; then
+    grep -E ": error: |^Failing tests:|^	[A-Za-z]+UITests\." "$OUT/ui.log" >&2 || true
+  fi
   if [[ -n "$DEVICE" ]]; then
     xcrun simctl shutdown "$DEVICE" >/dev/null 2>&1 || true
     xcrun simctl delete "$DEVICE" >/dev/null 2>&1 || true
@@ -18,34 +29,61 @@ trap cleanup EXIT
 echo "› Prepare simulator"
 RUNTIME="$(xcrun simctl list runtimes -j | python3 -c 'import json,sys; print(next(r["identifier"] for r in json.load(sys.stdin)["runtimes"] if r["isAvailable"] and r["identifier"].startswith("com.apple.CoreSimulator.SimRuntime.iOS-")))')"
 DEVICE="$(xcrun simctl create 'Hermesh Release Review' com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro "$RUNTIME")"
-echo "› Build Go core"
-apps/ios/scripts/build-core.sh > "$OUT/core.log" 2>&1
-BUILD=(-project apps/ios/Hermesh.xcodeproj -scheme Hermesh -configuration Release
-       -destination "platform=iOS Simulator,id=$DEVICE" -derivedDataPath "$OUT/derived" CODE_SIGNING_ALLOWED=NO)
-echo "› Build app and UI tests"
-xcodebuild build-for-testing "${BUILD[@]}" > "$OUT/build.log" 2>&1
-APP="$OUT/derived/Build/Products/Release-iphonesimulator/Hermesh.app"
-echo "› Check privacy manifest and binary imports"
-plutil -lint "$APP/PrivacyInfo.xcprivacy"
-DISK_IMPORTS="$(xcrun nm -u "$APP/Hermesh" | awk '$NF ~ /^_f?stat(fs|vfs)(\$.*)?$/ {print $NF}')"
-if [[ -n "$DISK_IMPORTS" ]]; then
-  printf 'iOS imports unexpected disk-space APIs:\n%s\n' "$DISK_IMPORTS" >&2
-  exit 1
+if [[ "$SUITE" != build ]]; then
+  # It boots while the core and the app build (minutes each); the tests wait for it.
+  xcrun simctl boot "$DEVICE" > "$OUT/boot.log" 2>&1 &
+  BOOT=$!
 fi
+PRODUCTS="$OUT/derived/Build/Products"
+APP="$PRODUCTS/Release-iphonesimulator/Hermesh.app"
+if [[ -z "${PREBUILT:-}" ]]; then
+  echo "› Build Go core"
+  apps/ios/scripts/build-core.sh > "$OUT/core.log" 2>&1
+  TEST=(-project apps/ios/Hermesh.xcodeproj -scheme Hermesh -configuration Release
+        -destination "platform=iOS Simulator,id=$DEVICE" -derivedDataPath "$OUT/derived" CODE_SIGNING_ALLOWED=NO)
+  echo "› Build app and UI tests"
+  xcodebuild build-for-testing "${TEST[@]}" > "$OUT/build.log" 2>&1
+  echo "› Check privacy manifest and binary imports"
+  plutil -lint "$APP/PrivacyInfo.xcprivacy"
+  DISK_IMPORTS="$(xcrun nm -u "$APP/Hermesh" | awk '$NF ~ /^_f?stat(fs|vfs)(\$.*)?$/ {print $NF}')"
+  if [[ -n "$DISK_IMPORTS" ]]; then
+    printf 'iOS imports unexpected disk-space APIs:\n%s\n' "$DISK_IMPORTS" >&2
+    exit 1
+  fi
+else
+  XCTESTRUN=("$PRODUCTS"/*.xctestrun)
+  TEST=(-xctestrun "${XCTESTRUN[0]}" -destination "platform=iOS Simulator,id=$DEVICE")
+fi
+[[ "$SUITE" == build ]] && exit 0
 echo "› Boot simulator"
-xcrun simctl boot "$DEVICE"
-xcrun simctl bootstatus "$DEVICE" -b > "$OUT/boot.log"
-if [[ "$SUITE" != full ]]; then
-  tests=(-only-testing:HermeshUITests/DemoUITests/testTaskAndExit)
-  for suite in $SUITE; do
-    case "$suite" in
-      smoke) ;;
-      ScreenViewportUITests|SessionDetailUITests|ToolStepsUITests|HerReviewUITests) tests+=("-only-testing:HermeshUITests/$suite") ;;
-      *) echo "Unknown demo suite: $suite" >&2; exit 2 ;;
-    esac
-  done
+wait "$BOOT"
+xcrun simctl bootstatus "$DEVICE" -b >> "$OUT/boot.log"
+# The review suite: its first part runs on the real preferences seeded below, the others on their own simulators.
+REVIEW_SEEDED=(DemoUITests/testTaskAndExit DemoUITests/testPrivacyPolicy DemoUITests/testChineseEntry
+  DemoUITests/testReviewPersistentSettingsIsolation DemoUITests/testReviewBackgroundAndReset
+  DemoUITests/testReviewFreeAnswerAndInterrupt DemoUITests/testReviewGrantLifecycle DemoUITests/testReviewHerAndHerTeam)
+case "$SUITE" in
+  full) selected=("${REVIEW_SEEDED[@]}" HerReviewUITests ScreenViewportUITests SessionDetailUITests ToolStepsUITests) ;;
+  full/1) selected=("${REVIEW_SEEDED[@]}") ;;
+  full/2) selected=(HerReviewUITests ScreenViewportUITests) ;;
+  full/3) selected=(SessionDetailUITests) ;;
+  full/4) selected=(ToolStepsUITests) ;;
+  *)
+    selected=()
+    for suite in $SUITE; do
+      case "$suite" in
+        smoke) selected+=(DemoUITests/testTaskAndExit) ;;
+        ScreenViewportUITests|SessionDetailUITests|ToolStepsUITests|HerReviewUITests) selected+=("$suite") ;;
+        *) echo "Unknown demo suite: $suite" >&2; exit 2 ;;
+      esac
+    done
+    ;;
+esac
+tests=()
+for t in "${selected[@]}"; do tests+=("-only-testing:HermeshUITests/$t"); done
+if [[ "$SUITE" != full && "$SUITE" != full/1 ]]; then
   echo "› Run selected UI tests"
-  xcodebuild test-without-building "${BUILD[@]}" -parallel-testing-enabled NO -resultBundlePath "$OUT/review.xcresult" \
+  xcodebuild test-without-building "${TEST[@]}" -parallel-testing-enabled NO -resultBundlePath "$OUT/review.xcresult" \
     "${tests[@]}" > "$OUT/ui.log" 2>&1
   exit 0
 fi
@@ -88,19 +126,9 @@ with tempfile.TemporaryDirectory() as tmp:
         shutil.copyfile(source.parent/name, profile_dir/name)
     db.close()
 PYSEED
-xcodebuild test-without-building "${BUILD[@]}" -parallel-testing-enabled NO -resultBundlePath "$OUT/review.xcresult" \
-  -only-testing:HermeshUITests/HerReviewUITests \
-  -only-testing:HermeshUITests/ScreenViewportUITests \
-  -only-testing:HermeshUITests/DemoUITests/testTaskAndExit \
-  -only-testing:HermeshUITests/DemoUITests/testPrivacyPolicy \
-  -only-testing:HermeshUITests/DemoUITests/testChineseEntry \
-  -only-testing:HermeshUITests/DemoUITests/testReviewPersistentSettingsIsolation \
-  -only-testing:HermeshUITests/DemoUITests/testReviewBackgroundAndReset \
-  -only-testing:HermeshUITests/DemoUITests/testReviewFreeAnswerAndInterrupt \
-  -only-testing:HermeshUITests/DemoUITests/testReviewGrantLifecycle \
-  -only-testing:HermeshUITests/DemoUITests/testReviewHerAndHerTeam \
-  -only-testing:HermeshUITests/SessionDetailUITests \
-  -only-testing:HermeshUITests/ToolStepsUITests > "$OUT/ui.log" 2>&1
+echo "› Run the review suite"
+xcodebuild test-without-building "${TEST[@]}" -parallel-testing-enabled NO -resultBundlePath "$OUT/review.xcresult" \
+  "${tests[@]}" > "$OUT/ui.log" 2>&1
 xcrun simctl terminate "$DEVICE" io.hermesh.ios >/dev/null 2>&1 || true
 # Xcode can migrate the data-container UUID during installation; inspect the current one.
 CONTAINER="$(xcrun simctl get_app_container "$DEVICE" io.hermesh.ios data)"

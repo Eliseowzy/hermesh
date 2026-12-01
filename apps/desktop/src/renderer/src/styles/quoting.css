@@ -8,8 +8,21 @@
 /* The words 标记's card is about, kept as selected while the card has the keyboard. */
 ::highlight(hm-pending){background-color:color-mix(in srgb,var(--accent) 26%,transparent)}
 
+/* The pill and 标记's card are put on the page's body, outside the Her entry that gives its pills their ground
+   (her.css): the same ground here, or they are see-through. */
+.qpop,.reply-pill{--pill:var(--win);--pill-bd:var(--menu-bd)}
+@media (prefers-color-scheme:light){
+  :root[data-light-style="soft"] :is(.qpop,.reply-pill){--pill:#ffffff;--pill-bd:rgba(32,33,39,.10)}
+}
+@media (prefers-color-scheme:dark){
+  :is(.qpop,.reply-pill){--pill:var(--win2)}
+  :root[data-dark-style="black"] :is(.qpop,.reply-pill){--pill:#15151a;--pill-bd:rgba(255,255,255,.08)}
+}
+
 /* Reply | 标记 over a selection: the reply pill, in two. */
-.reply-pill.qpill{padding:0;gap:0;overflow:hidden}
+/* Its whole look here too: a coding session's page need not have Her's styles (her.css) loaded. */
+.reply-pill.qpill{position:fixed;z-index:60;transform:translate(-50%,0);height:30px;padding:0;gap:0;overflow:hidden;border:0;border-radius:15px;background:var(--pill);box-shadow:0 0 0 .5px var(--pill-bd),0 4px 14px rgba(0,0,0,.14);display:flex;align-items:center;font:inherit;font-size:12.5px;font-weight:550;color:var(--l1);cursor:default;animation:fade .12s;-webkit-app-region:no-drag}
+.reply-pill.qpill .ic{width:14px;height:14px;color:var(--accent-t)}
 .qpill button{height:100%;padding:0 11px 0 9px;border:0;background:none;display:flex;align-items:center;gap:5px;font:inherit;color:inherit;cursor:default}
 .qpill button:hover{background:color-mix(in srgb,var(--pill) 92%,var(--l1))}
 .qpill-sep{width:1px;align-self:stretch;margin:7px 0;background:var(--sep)}

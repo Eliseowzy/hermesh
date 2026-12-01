@@ -83,6 +83,9 @@ test("the app menu drives the main window", async () => {
   await clickMenu(app, "undo");
   await expect(await row("写 hello")).toHaveCount(1);
   await expect.poll(() => menuItem(app, "archive")).toMatchObject({ enabled: true });
+  // Brought back on the machine too, not only in the list, before the app goes: the tests after it list it.
+  const helloStatus = async () => (JSON.parse(await cli("session", "get", fixture.sessions["写 hello"], "-o", "json")) as { session: { status: string } }).session.status;
+  await expect.poll(helloStatus, { timeout: 15_000 }).not.toBe("archived");
   await app.close();
 });
 

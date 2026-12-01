@@ -3,6 +3,22 @@
     "improvements": [],
     "fixes": []
   },
+  "0.4.0": {
+    "improvements": [
+      "Her has a new Auto permission mode: commands run in an OS sandbox confined to the workspace with local-only networking (Seatbelt on Mac, bubblewrap on Linux), and ask, with a reason, before running outside it. Bypass Permissions now stops far fewer routine commands, such as loops, xargs cleanups and relative deletes, while still guarding critical paths.",
+      "On Mac, Hermesh keeps the computer from idle sleep so background sessions and relay connections keep running, and a MacBook can keep running with the lid closed (Settings, or the tray and Dock menus); it turns itself off on low battery (20% or less) or when the Mac runs hot.",
+      "On Mac, select words in a message, in Her or a coding session, to Reply or Mark them; marks gather above the box to change or remove before sending. A machine whose Hermesh is too old for quotes says it needs an update. On iPhone, touch and hold a long message to select text where it is, with the whole-message actions under Whole Message.",
+      "On iPhone: a redesigned welcome screen with account sign-in, a permission card where you choose how far to trust a request and switch modes quickly, and environments ordered by availability without jumping around, with a compact icon on sessions whose machine is offline.",
+      "On Mac, Settings opens on Account & Devices, renaming an environment is smoother, and the permission and capability bar under Her's composer is gone."
+    ],
+    "fixes": [
+      "Long Her conversations open much faster, above all on iPhone over the relay: old sub-agents' history is read as you scroll to where they were launched, instead of all at once.",
+      "On iPhone, Sign In after signing out of the hosted service opens its sign-in page, instead of a page that does not exist.",
+      "ACP agents that offer a reasoning effort show it as the thinking level, not as a model.",
+      "On Mac, the signer's Touch ID prompt takes focus and offers a password instead.",
+      "A machine that stops answering is no longer taken for alive because its connection still sends keep-alives; on Windows, archiving a session removes its worktree even while a process is still letting go of it."
+    ]
+  },
   "0.3.0": {
     "improvements": [
       "Reply to any part of a message: select words in a conversation to quote them in a reply or mark them, and the quotes go to the agent with your next message.",

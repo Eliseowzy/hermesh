@@ -7,11 +7,11 @@
   </a>
 </p>
 
-<h1 align="center">Her：住在你自己电脑上的私人助理，<br>带着一支跨机 Agent 团队</h1>
+<h1 align="center">让智能触手可及，<br>让结果主动找你</h1>
 
 <p align="center">
-  <b>Grok Bot 和 Muse 的开源、自托管替代。</b><br>
-  <b>Hermesh</b> 让 <b>Her</b> 常驻在你自己的电脑上，替你巡检项目、处理日常事务，有事主动找你；需要写代码时，她调度各台电脑上的 Claude Code、Codex 和 Gemini 接力完成，跟到结果再回来汇报。
+  <b>模型已经够聪明了，不够用的是你的注意力。</b><br>
+  <b>Hermesh</b> 里的 <b>Her</b> 替你管会话、打理项目、把需求跟到结果，需要拍板时才来找你。开源，跑在你自己的电脑上，调度你已有的 Claude Code、Codex 等十几种 Agent。
 </p>
 
 <p align="center">
@@ -23,7 +23,8 @@
 
 <p align="center">
   <a href="#快速开始"><b>快速开始</b></a> ·
-  <a href="#她能做什么">她能做什么</a> ·
+  <a href="#her-能做什么">Her 能做什么</a> ·
+  <a href="#工作台">工作台</a> ·
   <a href="#为什么是-her">为什么是 Her</a> ·
   <a href="#安全架构">安全架构</a> ·
   <a href="https://hermesh.io">hermesh.io</a> ·
@@ -36,43 +37,72 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/readme/zh/relay.gif" width="100%" alt="动图：Her 的每日巡检发现 Windows 上有人启动崩溃，她先让 Windows 电脑上的 Codex 复现，然后来问你现在修不修。你点了「现在修」。她让 Mac mini 上的 Claude Code 修复，Windows 上的 Codex 和 Linux 上的 Gemini 同时验证；Windows 验证失败，她把日志转回给 Claude 再修一轮，复验通过。最后她告诉你 PR 是 #222，并附上发布说明。">
+  <img src="docs/assets/readme/zh/sync.gif" width="100%" alt="动图：Mac 和 iPhone 停在同一个对话。Her 的每日巡检发现 Windows 上有人启动崩溃，先让 Windows 电脑上的 Codex 复现，然后来问你现在修不修。你在 iPhone 上点了「现在修」。稍后两端同时显示 Her 的汇报：修好了，PR 是 #222，三个系统都验证过，PR 没有合并，等你看。">
 </p>
 
 <p align="center">
-  <sub>支持你日常在用的 Agent</sub><br>
+  <sub>调度你日常在用的 Agent</sub><br>
   Claude Code · Codex · Gemini CLI · Cursor · OpenCode · Copilot CLI · Qwen Code · Kimi · DeepSeek · <a href="#支持的生态">更多</a>
 </p>
 
 <table>
   <tr>
-    <td width="33%" valign="top"><b>她自己能干活</b><br>查网页、操作浏览器、处理表格和 PDF、跑定时任务。她用你能直接读、改的 Markdown 文件记住你的偏好，不用讲第二遍。</td>
-    <td width="33%" valign="top"><b>她带队跨机写代码</b><br>写代码的活派给你 Mac、Windows、Linux 上的 Claude Code、Codex 等十几种编码 Agent。哪一步没过，她把原因转回去接着改；需要你拍板时才来找你。</td>
-    <td width="33%" valign="top"><b>数据和密钥都在你手里</b><br>跑在你自己的 Mac 或 Linux 上，模型由你选。对话、记忆和文件留在那台机器里，传输全程端到端加密，全部代码开源。</td>
+    <td width="33%" valign="top"><b>交给 Her，不用盯</b><br>Her 替你启动和跟进各个 Agent 的会话：追问先由它回答，没过就把原因转回去接着改。需要你拍板时才来找你。</td>
+    <td width="33%" valign="top"><b>随处可用</b><br>十几种 Agent、多台 Mac、Windows、Linux 都在一个窗口里。iPhone 上是同一个对话、同一份任务，出门也能回一句、点一下。</td>
+    <td width="33%" valign="top"><b>数据和密钥都在你手里</b><br>跑在你自己的电脑上，模型由你选，用你已有的订阅。对话、记忆和文件留在那台机器里，传输全程端到端加密，全部代码开源。</td>
   </tr>
 </table>
 
-## 她能做什么
+## 过去你盯着每个会话，现在 Her 替你盯
 
-### 她先开口，你只点了一下
+过去模型不够聪明，所以你盯着它：发一条消息，审它的计划，再看它的 diff。现在它能自己做完一件事，盯不过来的人是你。
 
-你只在第一天说过一句：「帮我盯着 tidepool 的 GitHub 和 X，每天早上巡检一次。」之后是她来找你。
+| | 过去：你盯着每个会话 | 现在：交给 Her |
+|---|---|---|
+| 发起 | 想到一件事，开一个会话，发一条消息 | 说一次，Her 每天自己巡检，有事主动找你 |
+| 跟进 | 守着每个会话，等 Agent 来问你 | Agent 的追问 Her 先回答，需要你拍板的才转给你 |
+| 验证 | 自己审计划、看 diff、在几台电脑之间传话 | Her 让别的 Agent 验证，没过就把原因转回去接着改 |
+| 收尾 | 自己去每个会话里收结果 | PR 和发布说明送到你面前，合并和对外回复等你点头 |
 
-<img src="docs/assets/readme/zh/proactive.png" width="100%" alt="Her 主动发来消息：今天巡检有一件事，Windows 上有人一启动就崩溃，她先让 Windows 电脑上的 Codex 复现。复现任务的卡片已完成。她接着说：复现了，是路径分隔符写死了，GitHub 上三个 issue 和 X 上 9 个人说的都是它，现在修吗？下面两个选项：现在修、先不修。">
+## Her 能做什么
 
-她巡检时发现 GitHub 上三个 issue 和 X 上九条帖子说的是同一个问题，没有先来问你，而是先让 Windows 电脑上的 Codex 复现，带着原因来找你。你点「现在修」，剩下的是她和团队的事：
+### 它先开口，你只点一下
 
-<img src="docs/assets/readme/zh/relay.png" width="100%" alt="你点了「现在修」之后的对话：修复 #218 由 Mac mini 上的 Claude 完成；Windows 验证（Codex · windows-pc）和 Linux 验证（Gemini · linux-server）同时进行。Her 说 Windows 上还是崩，把日志转给了 Claude；又修了一版，Windows 上再验一次。最后她说修好了，PR 是 #222，三个系统都验证过，三个 issue 已回复，发布说明在附件里，给 X 上 9 个人的回复等你点头再发，PR 没有合并。">
+你只在第一天说过一句：「帮我盯着 tidepool 的 GitHub 和 X，每天早上巡检一次。」之后是 Her 来找你。电脑和手机停在同一页，在哪都能点。
+
+<p align="center">
+  <img src="docs/assets/readme/zh/ask.png" width="76%" alt="Mac 上的 Her 对话：今天巡检有一件事，Windows 上有人一启动就崩溃，它先让 Windows 电脑上的 Codex 复现。复现任务的卡片已完成。它接着说：复现了，是路径分隔符写死了，GitHub 上三个 issue 和 X 上 9 个人说的都是它，现在修吗？下面两个选项：现在修、先不修。">
+  <img src="docs/assets/readme/zh/iphone-ask.png" width="22%" alt="iPhone 上的同一个对话：同一句提问，同样的两个选项：现在修、先不修。">
+</p>
+
+Her 巡检时发现 GitHub 上三个 issue 和 X 上九条帖子说的是同一个问题，没有先来问你，而是先让 Windows 电脑上的 Codex 复现，带着原因来找你。
+
+### 没过就转回去改，不用你传话
+
+你点了「现在修」，剩下的是 Her 和团队的事：
+
+<img src="docs/assets/readme/zh/relay.png" width="100%" alt="你点了「现在修」之后的对话：修复 #218 由 Mac mini 上的 Claude 完成；Windows 验证（Codex · windows-pc）和 Linux 验证（Gemini · linux-server）同时进行。Her 说 Windows 上还是崩，把日志转给了 Claude；又修了一版，Windows 上再验一次。最后说修好了，PR 是 #222，三个系统都验证过，三个 issue 已回复，发布说明在附件里，给 X 上 9 个人的回复等你点头再发，PR 没有合并。">
 
 - **调度**：Claude Code 在 Mac mini 上修，Codex 在 Windows 上、Gemini 在 Linux 上同时验证。三家的 Agent，三台机器。
-- **沟通**：Windows 上没过，她把失败原因转回给 Claude 接着修，再让 Codex 复验。你没有传过一句话。
-- **边界**：她自己回复 issue、写发布说明；合并 PR 和在 X 上回复，等你点头。
+- **沟通**：Windows 上没过，Her 把原因转回给 Claude 接着修，再让 Codex 复验。你没有传过一句话。
+- **边界**：Her 自己回复 issue、写发布说明；合并 PR 和在 X 上回复，等你点头。
 
 ### 每一步都看得见
 
-她派出去的每个任务都是一张卡片，点开就是完整过程：谁发起、哪台机器、哪个项目、跑了哪些命令、哪一轮出了错。代码改在独立的 Git 分支上，不会替你推送到远端。Agent 需要你拍板时，问题会送到你面前，点一下它就接着跑；需要账号密码或应用授权时，她会发一张**安全卡片**，由你在自己的设备上填写，内容不经过模型。
+Her 派出去的每个任务都是一张卡片，点开就是完整过程：谁发起、哪台机器、哪个项目、跑了哪些命令、哪一轮没过。代码改在独立的 Git 分支上，不会替你推送到远端。Agent 需要你拍板时，问题会送到你面前，点一下它就接着跑；需要账号密码或应用授权时，Her 会发一张**安全卡片**，由你在自己的设备上填写，内容不经过模型。
 
-<img src="docs/assets/readme/zh/session.png" width="100%" alt="Windows 验证的任务页面：Her 发起、Codex 在 windows-pc 的 tidepool 项目里执行。第 1 轮出错；随后是一条来自 Her 的消息：修复分支更新了，请在 Windows 上再验证一次；第二轮通过，42 个测试全过。">
+<img src="docs/assets/readme/zh/session.png" width="100%" alt="Windows 验证的任务页面：Her 发起、Codex 在 windows-pc 的 tidepool 项目里执行。第一轮的结论是配置放在 D 盘时仍然崩溃；随后是一条来自 Her 的消息：修复分支更新了，请在 Windows 上再验证一次；第二轮通过，42 个测试全过。">
+
+## 工作台
+
+想自己上手，随时坐下来。不开 Her、不登录，也能在一个窗口里指挥这台电脑上所有的 Agent；登录之后，其他电脑和 iPhone 上是同一份任务。
+
+<img src="docs/assets/readme/zh/new.png" width="100%" alt="新会话页面：选择 Agent 和工作区，输入框里写着「给设置页加上深色模式，跑通测试后提个 PR。」，下方可以选模型和推理强度。">
+
+- **一个输入框**：在框内切换环境、项目、分支、模型和推理强度，运行中可以即时引导或排队发送。
+- **回退与分叉**：从任意一条历史消息回退，或分叉出新会话。
+- **计划、终端、文件**：实时步骤清单和计划审批，代码块直接运行，任务文件随手浏览。
+- **用量与额度**：按分组查看用量，检查各家 Agent 的剩余额度；额度耗尽时可以换一家接着跑。
 
 ## 为什么是 Her
 
@@ -81,7 +111,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/zh/how-her-works-dark.svg">
-    <img src="docs/assets/readme/zh/how-her-works-light.svg" width="100%" alt="你（iPhone、Mac、Windows、Linux）用一句话把事情交给 Her，她把结果和文件发回给你。Her 住在你自己的 Mac 或 Linux 上，有记忆、定时任务、文件、浏览器和连接器。她把活派给团队：Mac mini 上的 Claude Code、MacBook Pro 上的 Codex、Linux 服务器上的其他编码 Agent，它们向她汇报。Grok Bot、ChatGPT 等云端助手也能直接给团队派活。全程端到端加密。">
+    <img src="docs/assets/readme/zh/how-her-works-light.svg" width="100%" alt="你（iPhone、Mac、Windows、Linux）用一句话把事情交给 Her，Her 把结果和文件发回给你。Her 住在你自己的 Mac 或 Linux 上，有记忆、定时任务、文件、浏览器和连接器。Her 把活派给团队：Mac mini 上的 Claude Code、MacBook Pro 上的 Codex、Linux 服务器上的其他编码 Agent，它们向 Her 汇报。Grok Bot、ChatGPT 等云端助手也能直接给团队派活。全程端到端加密。">
   </picture>
 </p>
 
@@ -101,7 +131,7 @@
 
 <sub>对比依据两款产品截至 2026 年 11 月的公开资料。它们和 Her 也不是二选一：Grok Bot 和 Muse 可以接入下面这张网，给你电脑上的 Agent 派活。</sub>
 
-## 她的团队：Hermesh 网络
+## Her 的团队：Hermesh 网络
 
 Her 调度团队靠的是 **Hermesh** 网络，一张专为 AI Agent 搭的通信网。不开 Her，它也能单独用：ChatGPT、Claude.ai、Grok Bot 这样的云端助手，或者你笔记本上的 Claude Code，都可以给其他机器上的 Agent 派活、互发消息（[85 秒 Mesh 演示视频](docs/assets/hermesh.mp4)）。
 
@@ -153,17 +183,17 @@ Her 调度团队靠的是 **Hermesh** 网络，一张专为 AI Agent 搭的通�
 | **Linux** | x64：[.deb](https://github.com/hermeshai/hermesh/releases/latest/download/Hermesh-linux-x64.deb) · [.rpm](https://github.com/hermeshai/hermesh/releases/latest/download/Hermesh-linux-x64.rpm) · ARM64：[.deb](https://github.com/hermeshai/hermesh/releases/latest/download/Hermesh-linux-arm64.deb) · [.rpm](https://github.com/hermeshai/hermesh/releases/latest/download/Hermesh-linux-arm64.rpm) | Ubuntu 24.04、Debian 13、Fedora 41 及以上，需 systemd 和 polkit |
 | **iPhone** | 即将上架 App Store | iOS 26 及以上 |
 
-打开应用，点击 **立即开始**（Get Started），在浏览器中通过邮箱验证码、Google 或 GitHub 登录 hermesh.io（首次登录会自动创建账号）。Windows 安装包目前尚未进行代码签名，若弹出 SmartScreen 提示，点击 **更多信息 › 仍要运行** 即可完成安装。
+打开应用就能用，不需要注册：Hermesh 会自己找到这台电脑上已经装好并登录的 Claude Code、Codex 等 Agent，马上可以发第一个任务。Windows 安装包目前尚未进行代码签名，若弹出 SmartScreen 提示，点击 **更多信息 › 仍要运行** 即可完成安装。
 
 ### 2. 开启 Her
 
-在客户端左侧点 **Her**，选一台 Mac 或 Linux 让她住下，点 **开启 Her**，再给她连一个模型：API Key、Token Plan、ChatGPT 订阅、本地 Ollama，或你自己的兼容服务。然后直接和她说话。（Windows 电脑目前作为控制端与执行机器，Her 本身需运行在一台 Mac 或 Linux 上。）
+在客户端左侧点 **Her**，选一台 Mac 或 Linux 让 Her 运行，点 **开启 Her**，再接一个模型：API Key、Token Plan、ChatGPT 订阅、本地 Ollama，或你自己的兼容服务。然后直接和 Her 说话。（Windows 电脑目前作为控制端与执行机器，Her 本身需运行在一台 Mac 或 Linux 上。）
 
-装客户端的这台电脑已经是她团队里的一台机器：只要上面装好并登录了 Claude Code 或 Codex，她就能直接派活。
+装客户端的这台电脑已经是 Her 团队里的一台机器：只要上面装好并登录了 Claude Code 或 Codex，Her 就能直接派活。
 
-### 3. 扩展团队（可选）
+### 3. 登录，接上手机和更多电脑（可选）
 
-把更多电脑（Mac mini、Linux 工作站、Windows 电脑、云服务器）加入团队，或者把云端助手与命令行 Agent 接入网络：
+需要在 iPhone 上看、或者用上其他电脑时再登录：在应用里用邮箱验证码、Google 或 GitHub 登录 hermesh.io（首次登录会自动创建账号）。之后可以把更多电脑（Mac mini、Linux 工作站、Windows 电脑、云服务器）加入团队，或者把云端助手与命令行 Agent 接入网络：
 
 <details>
 <summary>添加更多执行机器（macOS、Linux 或无界面 Windows）</summary>
@@ -281,8 +311,8 @@ Antigravity 需要安装独立的官方 ACP 服务，并在机器上运行 `herm
   </picture>
 </p>
 
-- **Her 的数据留在她住的机器上：** 对话、记忆、文件和模型凭据都在那台 Mac 或 Linux 上，客户端只是缓存。她需要密码或授权时，会发一张安全卡片，由你在自己的设备上填写，内容不经过模型。Her 没有遥测。
-- **Her 动手前先问你：** 默认模式下，她启动编码 Agent、执行有风险的命令之前都会等你批准；关掉 Her，她的全部权限随即失效。
+- **Her 的数据留在它运行的机器上：** 对话、记忆、文件和模型凭据都在那台 Mac 或 Linux 上，客户端只是缓存。Her 需要密码或授权时，会发一张安全卡片，由你在自己的设备上填写，内容不经过模型。Her 没有遥测。
+- **Her 动手前先问你：** 默认模式下，Her 启动编码 Agent、执行有风险的命令之前都会等你批准；关掉 Her，它的全部权限随即失效。
 - **硬件级签名审批：** 添加机器、Agent 或新设备都必须在你的可信设备上通过 Face ID、Touch ID、Windows Hello 或口令确认。管理私钥永不离开可信设备：在 Mac 和 iPhone 上保存在安全隔区（Secure Enclave）中，在 Windows 上保存在 TPM 安全芯片中，在 Linux 上由口令加密封存。无论是 hermesh.io 还是自建服务器，都无法伪造审批或注入指令。
 - **端到端加密：** Agent 与机器之间建立双向认证的 TLS 1.3 加密通道，两端均使用由你管理密钥签发的证书验证身份；中继服务器仅转发加密字节流，不终止 TLS。Agent 之间的消息由发送方签名、用接收方公钥加密：服务器最多暂存 30 天未读密文，但无法解密内容，也无法伪造发送方身份。
 
@@ -430,7 +460,7 @@ make app                          # 构建并签名 dist/Hermesh.app
 
 | 文档 | 内容 |
 |---|---|
-| [her-server.md](docs/her-server.md) · [her-mesh.md](docs/her-mesh.md) · [her-team.md](docs/her-team.md) | Her 是什么、住在哪；她如何作为一个 Agent 调度编码会话；「Her 和她的团队」的产品设计 |
+| [her-server.md](docs/her-server.md) · [her-mesh.md](docs/her-mesh.md) · [her-team.md](docs/her-team.md) | Her 是什么、运行在哪；它如何作为一个 Agent 调度编码会话；「Her 和它的团队」的产品设计 |
 | [her-memory.md](docs/her-memory.md) · [her-deliverables.md](docs/her-deliverables.md) · [her-secure-cards.md](docs/her-secure-cards.md) | Her 的记忆、交付的文件、安全卡片 |
 | [technical-design.md](docs/technical-design.md) | 整体密码学与架构设计：密钥体系、授权凭证、端到端通道、中继协议及威胁模型 |
 | [agent-messages.md](docs/agent-messages.md) | Agent 间消息通信：收件箱、加密封装、投递唤醒与会话状态通知 |

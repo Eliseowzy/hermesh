@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,16 +16,23 @@ import (
 	localv1 "github.com/hermeshai/hermesh/gen/go/hermesh/local/v1"
 )
 
-// TestReadmeScreens takes the README's screenshots (docs/assets/readme): the
-// desktop app in a demo world where Her runs on a Mac mini and looks after
-// an open source project: her daily check finds a crash users report, she
-// has it reproduced on a PC and asks the owner; on one click she has it
-// fixed, checked on two systems, fixed again and checked again, and sends
-// the release notes. In Chinese and in English, dark.
-// HERMESH_README_OUT=<dir> runs it; the pictures land in <dir>/<lang>/. It
-// needs her built (cargo build in her/).
+// TestReadmeScreens takes the README's and the website's screenshots
+// (docs/assets/readme): the desktop app in a demo world where Her runs on a
+// Mac mini and looks after an open source project: her daily check finds a
+// crash users report, she has it reproduced on a PC and asks the owner; on
+// one answer she has it fixed, checked on two systems, fixed again and
+// checked again, and sends the release notes. In Chinese and in English,
+// dark. HERMESH_README_OUT=<dir> runs it; the pictures land in
+// <dir>/<lang>/. It needs her built (cargo build in her/).
 //
-//	HERMESH_README_OUT=$PWD/docs/assets/readme go test ./e2e -run TestReadmeScreens -count=1 -v -timeout 40m
+// With HERMESH_README_IPHONE=1 the iPhone app (on a Simulator) joins the
+// same world while Her's question stands, shows the same page, and answers
+// it there; then both show her report (iphone-ask.png, iphone-done.png).
+// Chinese needs a Simulator runtime that draws it (iOS 27; iOS 26.0's
+// cannot read its own PingFang UI font): name one with
+// HERMESH_IPHONE_SIMULATOR.
+//
+//	HERMESH_README_OUT=$PWD/docs/assets/readme go test ./e2e -run TestReadmeScreens -count=1 -v -timeout 60m
 func TestReadmeScreens(t *testing.T) {
 	out := os.Getenv("HERMESH_README_OUT")
 	if testing.Short() || out == "" {
@@ -37,6 +46,12 @@ func TestReadmeScreens(t *testing.T) {
 	if r := run(t, []string{"HERMESH_DESKTOP_OUT=" + app}, 5*time.Minute, "pnpm", "--dir", dir, "build"); r.code != 0 {
 		t.Fatalf("build: %+v", r)
 	}
+	var device, derived string
+	if os.Getenv("HERMESH_README_IPHONE") == "1" && runtime.GOOS == "darwin" {
+		device, derived = simulator(t), filepath.Join(t.TempDir(), "derived")
+		run(t, nil, time.Minute, "xcrun", "simctl", "ui", device, "appearance", "dark")
+		run(t, nil, time.Minute, "xcrun", "simctl", "status_bar", device, "override", "--time", "9:41", "--batteryState", "charged", "--batteryLevel", "100", "--cellularBars", "4", "--wifiBars", "3")
+	}
 	langs := []string{"zh", "en"}
 	if only := os.Getenv("HERMESH_README_LANG"); only != "" {
 		langs = []string{only}
@@ -47,12 +62,73 @@ func TestReadmeScreens(t *testing.T) {
 			file := filepath.Join(t.TempDir(), "fixture.json")
 			b, _ := json.Marshal(f)
 			os.WriteFile(file, b, 0o644)
-			env := []string{"HERMESH_E2E_FIXTURE=" + file, "HERMESH_DESKTOP_OUT=" + app, "HERMESH_PW_OUT=" + filepath.Join(t.TempDir(), "results"),
-				"HERMESH_README_DEMO=" + lang, "HERMESH_SCREENS=" + filepath.Join(out, lang)}
-			if r := run(t, env, 10*time.Minute, "pnpm", "--dir", dir, "exec", "playwright", "test", "readme.spec.ts"); r.code != 0 {
-				t.Fatalf("playwright:\n%s\n%s", r.stdout, r.stderr)
+			desktop := func(part string, more ...string) {
+				env := append([]string{"HERMESH_E2E_FIXTURE=" + file, "HERMESH_DESKTOP_OUT=" + app, "HERMESH_PW_OUT=" + filepath.Join(t.TempDir(), "results"),
+					"HERMESH_README_DEMO=" + lang, "HERMESH_README_PART=" + part, "HERMESH_SCREENS=" + filepath.Join(out, lang)}, more...)
+				if r := run(t, env, 10*time.Minute, "pnpm", "--dir", dir, "exec", "playwright", "test", "readme.spec.ts"); r.code != 0 {
+					t.Fatalf("playwright (%s):\n%s\n%s", part, r.stdout, r.stderr)
+				}
 			}
+			desktop("ask")
+			if device == "" {
+				desktop("done", "HERMESH_README_TAP=desktop")
+				return
+			}
+			phone := readmeIPhone(t, f, lang, device, derived, filepath.Join(out, lang))
+			phone("testAsk")
+			desktop("done")
+			phone("testDone")
 		})
+	}
+}
+
+// readmeIPhone has the iPhone app on the Simulator join the README's demo
+// world; what it returns runs one of ReadmeUITests' tests and copies its
+// screenshots from the result bundle to out as <name>.png.
+func readmeIPhone(t *testing.T, f desktopFixture, lang, device, derived, out string) func(test string) {
+	// A first run each time: no app set up already.
+	for _, id := range []string{"io.hermesh.ios", "io.hermesh.ios.uitests.xctrunner"} {
+		exec.Command("xcrun", "simctl", "uninstall", device, id).Run()
+	}
+	// The control serves the MCP address too, which the relay has with --mcp.
+	w := f.owner
+	if !slices.Contains(w.relayArgs, "--mcp") {
+		w.relayArgs = append(w.relayArgs, "--mcp")
+		w.restartRelay()
+		eventually(t, 30*time.Second, "the machines back on the relay", func() bool {
+			r := w.cli(30*time.Second, "project", "list")
+			return r.code == 0 && strings.Contains(r.stdout, "mac-mini/tidepool") && !strings.Contains(r.stdout, "offline")
+		})
+	}
+	control := newIPhoneControl(t, w, f.Sessions)
+	ios, _ := filepath.Abs(filepath.Join("apps", "ios"))
+	return func(test string) {
+		results := filepath.Join(t.TempDir(), "results.xcresult")
+		env := []string{"TEST_RUNNER_HERMESH_E2E_CONTROL=" + control, "TEST_RUNNER_HERMESH_SCREENS_LANG=" + lang}
+		if r := run(t, env, 25*time.Minute, "xcodebuild", "test", "-project", filepath.Join(ios, "Hermesh.xcodeproj"), "-scheme", "Hermesh",
+			"-destination", "platform=iOS Simulator,id="+device, "-derivedDataPath", derived, "-resultBundlePath", results,
+			"-parallel-testing-enabled", "NO", "-only-testing:HermeshUITests/ReadmeUITests/"+test); r.code != 0 {
+			summary := run(t, nil, time.Minute, "xcrun", "xcresulttool", "get", "test-results", "tests", "--path", results).stdout
+			t.Fatalf("UI test %s failed (result bundle %s):\n%s\n%s", test, results, failureMessages(summary), tail(r.stdout, 40))
+		}
+		exported := t.TempDir()
+		if r := run(t, nil, time.Minute, "xcrun", "xcresulttool", "export", "attachments", "--path", results, "--output-path", exported); r.code != 0 {
+			t.Fatalf("export attachments: %+v", r)
+		}
+		var manifest []struct {
+			Attachments []struct{ ExportedFileName, SuggestedHumanReadableName string }
+		}
+		b, _ := os.ReadFile(filepath.Join(exported, "manifest.json"))
+		json.Unmarshal(b, &manifest)
+		os.MkdirAll(out, 0o755)
+		for _, test := range manifest {
+			for _, a := range test.Attachments {
+				name, _, _ := strings.Cut(a.SuggestedHumanReadableName, "_")
+				if png, err := os.ReadFile(filepath.Join(exported, a.ExportedFileName)); err == nil && strings.HasPrefix(name, "iphone-") {
+					os.WriteFile(filepath.Join(out, name+".png"), png, 0o644)
+				}
+			}
+		}
 	}
 }
 
@@ -233,7 +309,7 @@ var readmeTexts = map[string]readmeText{
 				`run go test ./...|ok  	tidepool/internal/config	0.391s\nok  	tidepool/cmd/tidepool	0.840s`,
 				`run tidepool.exe start --config D:/work/tidepool.toml|panic: open C:/Users/alex/D:/work/tidepool.toml: The filename, directory name, or volume label syntax is incorrect.`,
 				`tokens 22800 1100`,
-				`fail 默认位置的配置能启动了，但配置放在 D 盘时仍然崩溃：盘符开头的路径被当成了相对路径。`),
+				`say 默认位置的配置能启动了，但配置放在 D 盘时仍然崩溃：盘符开头的路径被当成了相对路径。`),
 			"在 Linux 上验证 #218 的修复分支：启动、读配置、跑全部测试。": lines(
 				`sleep 7s`,
 				`run go test ./...|ok  	tidepool/internal/config	0.188s\nok  	tidepool/cmd/tidepool	0.402s`,
@@ -327,7 +403,7 @@ var readmeTexts = map[string]readmeText{
 				`run go test ./...|ok  	tidepool/internal/config	0.391s\nok  	tidepool/cmd/tidepool	0.840s`,
 				`run tidepool.exe start --config D:/work/tidepool.toml|panic: open C:/Users/alex/D:/work/tidepool.toml: The filename, directory name, or volume label syntax is incorrect.`,
 				`tokens 22800 1100`,
-				`fail It starts with the config in its default place, but still crashes with one on drive D: a path that starts with a drive letter is taken for a relative one.`),
+				`say It starts with the config in its default place, but still crashes with one on drive D: a path that starts with a drive letter is taken for a relative one.`),
 			"Check the fix branch for #218 on Linux: start it, read the config, run every test.": lines(
 				`sleep 7s`,
 				`run go test ./...|ok  	tidepool/internal/config	0.188s\nok  	tidepool/cmd/tidepool	0.402s`,

@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hermesh 首页新版 · 故事线 demo</title>
+<!--
+  首页新版的高保真 demo（hermesh.io 首页，README 首屏同一条故事线）。
+  故事线：前提（模型够聪明了）→ 问题（注意力不够）→ 答案（Her）→ 场景 → 你的位置 → 底座。
+  配色、字号、按钮沿用现在的 hermesh.io（墨黑）。演示区沿用首次运行第 3 步的示例（firstrun.json herStep.show.*）。
+  截图由 e2e TestReadmeScreens 的演示世界拍摄，放在 docs/assets/homepage/<语言>/；Agent 图标取自 packages/ui。英文版见 homepage-story-demo.en.html。
+-->
+<style>
+:root{
+  --bg:#09090b;--grp:#131316;--grp-bd:rgba(255,255,255,.09);--win:#09090b;
+  --l1:rgba(255,255,255,.92);--l2:rgba(255,255,255,.58);--l3:rgba(255,255,255,.34);--l4:rgba(255,255,255,.14);
+  --sep:rgba(255,255,255,.08);--fill2:rgba(255,255,255,.085);
+  --aurora-0:#0891b2;--aurora-1:#2f6bf0;--aurora-2:#6d3cf0;--accent-t:#9db0ff;
+  --green:#3fcf86;--red:#ff6670;--ease:cubic-bezier(.2,.8,.2,1);
+  --mono:ui-monospace,"SF Mono",Menlo,monospace;
+}
+*{box-sizing:border-box;margin:0}
+html{background:var(--bg);color:var(--l1);-webkit-font-smoothing:antialiased;scroll-behavior:smooth}
+body{font:15px/1.7 Inter,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif;overflow-x:hidden}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.wrap{max-width:1180px;margin:0 auto;padding:0 28px}
+section.wrap{padding-top:128px}
+.mono{font-family:var(--mono);font-size:11px;letter-spacing:.08em;color:var(--l3)}
+
+/* nav */
+nav.top{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(14px)}
+nav.top .wrap{display:flex;align-items:center;height:56px;gap:28px;font-size:13.5px;color:var(--l2)}
+.brand{display:flex;align-items:center;gap:9px;color:var(--l1);font-weight:600;font-size:17px;margin-right:14px}
+.brand svg{width:22px;height:22px}
+nav.top .on{color:var(--l1)}
+nav.top .sp{flex:1}
+
+/* hero */
+.hero{padding-top:104px}
+.eyebrow{display:inline-flex;align-items:center;gap:9px;font-size:13.5px;color:var(--l2);margin-bottom:26px}
+.eyebrow i{width:18px;height:1.5px;background:linear-gradient(90deg,var(--aurora-0),var(--aurora-1),var(--aurora-2));border-radius:1px}
+h1{font-size:60px;line-height:1.16;font-weight:510;letter-spacing:-.012em}
+.lede{max-width:620px;margin-top:26px;font-size:16.5px;line-height:1.75;color:var(--l2)}
+.lede b{color:var(--l1);font-weight:500}
+.cta{display:flex;flex-wrap:wrap;gap:10px;margin-top:34px}
+.btn{display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 18px;border-radius:999px;font-size:14px;font-weight:550;background:rgba(255,255,255,.08);color:var(--l1)}
+.btn.primary{background:#f2f3f5;color:#000}
+.fine{margin-top:14px;font-size:12.5px;color:var(--l3)}
+
+/* 演示区：首次运行第 3 步的示例，放大 */
+.stage{margin-top:64px;border-radius:20px;border:.5px solid var(--grp-bd);background:linear-gradient(180deg,#0e0e11,#0b0b0d);padding:30px 22px 18px;position:relative;overflow:hidden}
+.stage::before{content:"";position:absolute;left:50%;top:-220px;width:760px;height:420px;transform:translateX(-50%);background:radial-gradient(closest-side,rgba(47,107,240,.16),transparent);pointer-events:none}
+.zoomer{display:flex;justify-content:center;padding:8px 0 4px}
+.show{position:relative;width:632px;height:232px;flex:none;zoom:1.62}
+.show svg.wires{position:absolute;inset:0}
+.show .wires path{fill:none;stroke:var(--l4);stroke-width:1.2;transition:stroke .35s}
+.show .wires path.lit{stroke:var(--aurora-1)}
+.s-top{position:absolute;left:0;right:0;top:14px;display:flex;justify-content:center;align-items:center;gap:10px}
+.s-top .cat{width:36px;height:36px;flex:none}
+.s-say{padding:7px 14px;border-radius:17px;background:color-mix(in srgb,var(--aurora-1) 16%,var(--win));border:.5px solid color-mix(in srgb,var(--aurora-1) 45%,transparent);font-size:13px;line-height:1.3;white-space:nowrap}
+.s-say.pop{animation:saypop .45s var(--ease)}
+@keyframes saypop{from{opacity:0;transform:translateY(5px) scale(.98)}}
+.s-row{position:absolute;left:0;right:0;top:66px;display:flex;justify-content:center;gap:8px;opacity:0;transition:opacity .3s;pointer-events:none}
+.show[data-ask="1"] .s-ask,.show[data-ask="2"] .s-ask,.show[data-out="1"] .s-out{opacity:1}
+.s-ask span{height:26px;border-radius:13px;padding:0 14px;font-size:12.5px;line-height:26px;background:rgba(255,255,255,.13);transition:transform .15s,filter .15s}
+.s-ask .p{background:#fff;color:#0a0a0b;font-weight:600}
+.show[data-ask="2"] .s-ask .p{transform:scale(.93);filter:brightness(1.25);transition-delay:.5s}
+.cur{position:absolute;left:50%;top:14px;width:16px;height:16px;color:#fff;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6));opacity:0;transform:translate(110px,104px);transition:transform .5s var(--ease),opacity .2s}
+.show[data-ask="2"] .cur{opacity:1;transform:translate(-40px,64px)}
+.s-out span{height:24px;padding:0 11px;border-radius:12px;background:var(--fill2);border:.5px solid var(--grp-bd);font-size:11.5px;display:inline-flex;align-items:center;font-family:var(--mono)}
+.tcards{position:absolute;left:14px;right:14px;top:110px;display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.tcard{position:relative;border-radius:12px;background:var(--grp);border:.5px solid var(--grp-bd);padding:10px 11px 11px;overflow:hidden;line-height:1.35;transition:opacity .4s,border-color .4s,box-shadow .4s}
+.tcard .th{display:flex;gap:8px;align-items:center}
+.tile{display:block;width:26px;height:26px;border-radius:7px;flex:none}
+.tcard b{display:block;font-size:12px;font-weight:600}.tcard small{display:block;font-size:10.5px;color:var(--l3)}
+.tcard .task{font-size:12.5px;margin-top:10px}
+.tcard .st{font-size:11px;display:flex;align-items:center;gap:5px;height:16px;margin-top:3px;color:var(--l3)}
+.tcard.idle{opacity:.5}.tcard.idle .task{color:var(--l3)}
+.tcard.run{border-color:color-mix(in srgb,var(--aurora-1) 70%,transparent);box-shadow:0 0 0 3px color-mix(in srgb,var(--aurora-1) 16%,transparent)}
+.tcard.run .st{color:var(--accent-t)}
+.tcard.run .st i{width:10px;height:10px;border-radius:50%;border:1.5px solid currentColor;border-top-color:transparent;animation:spin .7s linear infinite}
+.tcard.run::after{content:"";position:absolute;left:0;bottom:0;height:2px;width:40%;background:linear-gradient(90deg,transparent,var(--aurora-1),transparent);animation:slide 1.1s linear infinite}
+.tcard.ok .st{color:var(--green)}.tcard.ok .st i::before{content:"✓";font-style:normal}
+.tcard.fail{border-color:color-mix(in srgb,var(--red) 70%,transparent);animation:shake .45s}
+.tcard.fail .st{color:var(--red)}.tcard.fail .st i::before{content:"✕";font-style:normal;font-size:10px}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes slide{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+@keyframes shake{20%{transform:translateX(-4px)}40%{transform:translateX(4px)}60%{transform:translateX(-3px)}80%{transform:translateX(2px)}}
+.acts{display:flex;justify-content:center;gap:30px;margin-top:10px}
+.acts button{font-size:13.5px;color:var(--l3);padding:4px 0;border-bottom:1.5px solid transparent;transition:color .3s,border-color .3s}
+.acts button.on{color:var(--l1);border-color:var(--aurora-1)}
+.cat{display:block;overflow:visible}
+.cat .cat-body{transform-box:fill-box;transform-origin:50% 100%;animation:cat-breathe 3.4s ease-in-out infinite}
+.cat .eye{transform-box:fill-box;transform-origin:center;animation:cat-blink 4.8s infinite}
+@keyframes cat-breathe{0%,100%{transform:none}50%{transform:scale(1.02,.975)}}
+@keyframes cat-blink{0%,45%,49%,100%{transform:none}47%{transform:scaleY(.1)}}
+
+/* agent strip */
+section.agents.wrap{padding-top:54px}
+.agents ul{list-style:none;padding:0;display:grid;grid-template-columns:repeat(5,1fr);gap:16px 20px}
+.agents li{display:flex;align-items:center;gap:10px;font-size:13.5px;color:var(--l2)}
+.agents img{width:22px;height:22px;border-radius:6px;flex:none}
+
+h2{font-size:42px;line-height:1.22;font-weight:510;letter-spacing:-.01em}
+.shot{position:relative;margin-top:44px;border-radius:14px;overflow:hidden;background:#1f1f22;box-shadow:0 0 0 .5px rgba(255,255,255,.13),0 40px 90px -40px rgba(0,0,0,.9),0 12px 30px -12px rgba(0,0,0,.6)}
+.shot img{display:block;width:100%}
+.shot .lights{position:absolute;left:0;top:0;width:100%;pointer-events:none}
+.step-tag{display:inline-block;margin-bottom:18px}
+
+
+/* 标题下的一行说明 */
+h2 .dim{color:var(--l3)}
+.sub{margin-top:14px;font-size:17px;color:var(--l2)}
+/* 过去 / 现在：画出来 */
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:48px}
+.pane{position:relative;margin:0;border-radius:18px;border:.5px solid var(--grp-bd);background:#0d0d10;padding:18px 18px 10px}
+.pane.on{background:linear-gradient(180deg,#0f1118,#0d0d10);border-color:color-mix(in srgb,var(--aurora-1) 38%,transparent)}
+.pane figcaption{margin-bottom:2px}
+.pane svg{display:block;width:100%;height:auto;font-family:inherit}
+/* 两端同页：Mac 和 iPhone 叠成一个场景；在手机上点一下，两端一起更新 */
+.live{position:relative;margin-top:44px;padding-bottom:34px;--tap-x:30%;--tap-y:70.3%}
+.live .aura{position:absolute;right:2%;top:4%;width:52%;height:96%;background:radial-gradient(closest-side,rgba(47,107,240,.2),rgba(109,60,240,.08) 55%,transparent);filter:blur(24px);animation:aura 7s ease-in-out infinite;pointer-events:none}
+@keyframes aura{0%,100%{opacity:.65;transform:scale(.97)}50%{opacity:1;transform:scale(1.03)}}
+.live .mac{position:relative;z-index:1;margin-top:0;width:80.4%}
+.live img.b{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top;opacity:0;transition:opacity .5s var(--ease)}
+.live .mac img.b{transition-delay:.28s}
+.live[data-s="2"] img.b{opacity:1}
+.live[data-s="2"] .mac{animation:macglow 1.5s .28s var(--ease)}
+@keyframes macglow{0%{box-shadow:0 0 0 .5px rgba(255,255,255,.13),0 40px 90px -40px rgba(0,0,0,.9),0 12px 30px -12px rgba(0,0,0,.6)}25%{box-shadow:0 0 0 1.5px rgba(88,130,255,.9),0 0 46px 2px rgba(47,107,240,.42),0 40px 90px -40px rgba(0,0,0,.9)}100%{box-shadow:0 0 0 .5px rgba(255,255,255,.13),0 40px 90px -40px rgba(0,0,0,.9),0 12px 30px -12px rgba(0,0,0,.6)}}
+.phone{aspect-ratio:.474;border-radius:42px;background:#000;padding:7px;box-shadow:0 0 0 1px rgba(255,255,255,.16),0 0 0 3px #17171a,0 0 0 3.5px rgba(255,255,255,.08),0 40px 90px -30px rgba(0,0,0,.95),-24px 18px 60px -18px rgba(0,0,0,.7)}
+.live .phone{position:absolute;right:0;bottom:0;width:24.4%;z-index:3}
+.live[data-s="1"] .phone,.live[data-s="2"] .phone{animation:phoneglow 1.6s var(--ease)}
+@keyframes phoneglow{30%{box-shadow:0 0 0 1px rgba(120,155,255,.85),0 0 0 3px #17171a,0 0 0 3.5px rgba(120,155,255,.35),0 0 50px 4px rgba(47,107,240,.45),0 40px 90px -30px rgba(0,0,0,.95)}}
+.scr{position:relative;height:100%;border-radius:35px;overflow:hidden;background:#000}
+.scr img{display:block;width:100%;height:100%;object-fit:cover;object-position:top}
+.ph-wait{position:absolute;inset:0;border-radius:35px;border:1px dashed var(--l4);display:none;place-items:center;padding:22px;text-align:center;font-size:12.5px;line-height:1.7;color:var(--l3)}
+.phone.wait .ph-wait{display:grid}.phone.wait img,.phone.wait .tap,.phone.wait .press{display:none}
+/* 手指、按下的那一行、从手机漾开到 Mac 的一圈光 */
+.press{position:absolute;left:5.2%;right:10%;top:calc(var(--tap-y) - 2.5%);height:5%;background:rgba(255,255,255,.1);opacity:0;transition:opacity .2s}
+.live[data-s="1"] .press{opacity:1;transition-delay:.55s}
+.tap{position:absolute;left:var(--tap-x);top:var(--tap-y);width:13%;aspect-ratio:1;margin:-6.5% 0 0 -6.5%;border-radius:50%;background:rgba(255,255,255,.3);box-shadow:0 0 0 1px rgba(255,255,255,.55),0 4px 14px rgba(0,0,0,.45);opacity:0;pointer-events:none}
+.live[data-s="1"] .tap{animation:tap 1.2s var(--ease) forwards}
+.live[data-s="2"] .tap{animation:tapout .55s ease-out forwards}
+@keyframes tap{0%{opacity:0;transform:translate(60%,90%) scale(1.5)}40%{opacity:1;transform:none}62%{opacity:1;transform:scale(.78)}100%{opacity:1;transform:scale(.78)}}
+@keyframes tapout{from{opacity:.7;transform:scale(.78)}to{opacity:0;transform:scale(2.2)}}
+.wave{position:absolute;left:var(--tap-x);top:var(--tap-y);width:60px;height:60px;margin:-30px 0 0 -30px;border-radius:50%;z-index:-1;opacity:0;pointer-events:none;mix-blend-mode:screen;background:radial-gradient(closest-side,transparent 55%,rgba(110,150,255,.5) 72%,rgba(47,107,240,.16) 86%,transparent)}
+.live[data-s="2"] .wave{animation:wave 1.3s cubic-bezier(.2,.6,.3,1) forwards}
+@keyframes wave{0%{opacity:.95;transform:scale(.3)}100%{opacity:0;transform:scale(30)}}
+.beats{position:relative;display:flex;justify-content:center;align-items:center;gap:14px;margin-top:22px;min-height:26px}
+.beats button{font-size:13px;color:var(--l3);padding:3px 0;border-bottom:1.5px solid transparent;transition:color .3s,border-color .3s}
+.beats button.on{color:var(--l1);border-color:var(--aurora-1)}
+.beats s{width:18px;height:1px;background:var(--l4)}
+.on-air{position:absolute;left:0;top:50%;transform:translateY(-50%);display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:11px;letter-spacing:.08em;color:var(--l3)}
+.on-air i{width:6px;height:6px;border-radius:50%;background:var(--green);box-shadow:0 0 0 0 rgba(63,207,134,.5);animation:onair 2.2s ease-out infinite}
+@keyframes onair{70%,100%{box-shadow:0 0 0 7px rgba(63,207,134,0)}}
+.tags{list-style:none;padding:0;margin-top:24px;display:flex;flex-wrap:wrap;gap:8px}
+.tags li{height:30px;padding:0 13px;border-radius:15px;background:rgba(255,255,255,.05);border:.5px solid var(--grp-bd);font-size:13px;line-height:30px;color:var(--l2)}
+/* 底座 */
+.panel{margin-top:16px;border-radius:14px;background:#0d0d10;box-shadow:0 0 0 .5px var(--grp-bd);padding:40px 28px 36px}
+.panel img{display:block;width:100%;max-width:900px;margin:0 auto}
+/* 三步 */
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:0;margin-top:48px;border-top:.5px solid var(--sep)}
+.steps > div{padding:24px 28px 0 0}
+.steps .n{font-family:var(--mono);font-size:12px;color:var(--l3)}
+.steps b{display:block;margin:10px 0 6px;font-size:18px;font-weight:550}
+.steps p{font-size:14px;color:var(--l2);line-height:1.7}
+.steps code{display:block;margin-top:12px;font-family:var(--mono);font-size:11.5px;color:var(--l2);background:var(--grp);border:.5px solid var(--grp-bd);border-radius:8px;padding:9px 11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.end{padding:140px 0 120px;text-align:center}
+.end .mk{width:44px;height:44px;margin:0 auto 26px}
+.end h2{font-size:46px}
+.end p{margin-top:14px;color:var(--l2)}
+.end .cta{justify-content:center}
+
+@media (max-width:1100px){.show{zoom:1.25}}
+@media (max-width:860px){
+  h1{font-size:32px}.say{font-size:24px}h2{font-size:28px}.end h2{font-size:30px}
+  nav.top a:not(.brand){display:none}.stage{padding:14px 6px 12px;margin-top:44px}.acts{gap:20px}
+  .steps code{white-space:normal;word-break:break-all}
+  .show{zoom:.5}.duo{grid-template-columns:1fr;gap:16px}.live{padding-bottom:0}.live .mac{width:100%}.live .phone{position:relative;width:46%;margin:-16% auto 0}.live .aura{display:none}.on-air{display:none}.beats{flex-wrap:wrap;gap:8px 10px}
+  .agents ul{grid-template-columns:repeat(2,1fr)}
+  .steps{grid-template-columns:1fr}
+  .panel{padding:20px 12px}section.wrap{padding-top:84px}.hero{padding-top:56px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<nav class="top"><div class="wrap">
+  <a class="brand" href="#"><span id="mk-nav"></span>Hermesh</a>
+  <a class="on" href="#">首页</a><a href="#">产品</a>
+  <span class="sp"></span>
+  <a href="homepage-story-demo.en.html">English</a><a href="#">GitHub</a><a href="#">登录</a>
+</div></nav>
+
+<!-- 1 前提 + 问题 + 答案 -->
+<header class="hero wrap">
+  <div class="eyebrow"><i></i>Hermesh</div>
+  <h1>让智能触手可及，<br>让结果主动找你。</h1>
+  <p class="lede"><b>模型已经够聪明了，不够用的是你的注意力。</b><br>Her 替你管会话、打理项目、把需求跟到结果，需要拍板时才来找你。</p>
+  <div class="cta">
+    <a class="btn primary" href="#start">下载 Hermesh</a>
+    <a class="btn" href="#">试用 iPhone 公测版</a>
+    <a class="btn" href="#">GitHub</a>
+  </div>
+  <p class="fine">开源 · 不用注册，打开就能用 · macOS · Windows · Linux · iPhone</p>
+
+  <div class="stage">
+    <div class="zoomer"><div class="show" id="show">
+      <svg class="wires" viewBox="0 0 632 232">
+        <path id="w-cc" d="M300 58C280 84 150 82 110 110"/><path id="w-cx" d="M316 58L316 110"/><path id="w-gm" d="M332 58C352 84 482 82 522 110"/>
+      </svg>
+      <div class="s-top"><span id="cat-show"></span><div class="s-say" id="say"></div></div>
+      <div class="s-row s-ask"><span class="p">现在修</span><span>先不修</span></div>
+      <div class="s-row s-out"><span>PR #222</span><span>发布说明.md</span></div>
+      <svg class="cur" viewBox="0 0 16 16"><path d="M2 1l11 6.2-4.7 1.3-1.3 4.7z" fill="currentColor"/></svg>
+      <div class="tcards" id="tcards"></div>
+    </div></div>
+    <div class="acts" id="acts"><button>主动巡检</button><button>跨机接力</button><button>回来汇报</button></div>
+  </div>
+</header>
+
+<section class="agents wrap">
+  <ul id="agents"></ul>
+</section>
+
+<!-- 2 瓶颈换了：画出来 -->
+<section class="wrap">
+  <h2><span class="dim">过去，你盯着每个会话</span><br>现在，Her 替你盯</h2>
+  <div class="duo">
+    <figure class="pane"><figcaption class="mono">过去</figcaption><div id="fig-was"></div></figure>
+    <figure class="pane on"><figcaption class="mono">现在</figcaption><div id="fig-now"></div></figure>
+  </div>
+</section>
+
+<!-- 3 场景一 -->
+<section class="wrap">
+  <span class="mono step-tag">场景 01 · 打理项目</span>
+  <h2>它先开口，你只点一下</h2>
+  <p class="sub">说一次「每天早上巡检」，之后是它来找你。电脑和手机停在同一页，在哪都能点。</p>
+  <div class="live" id="live" data-s="0">
+    <div class="aura"></div>
+    <div class="shot win mac"><img src="assets/readme/zh/ask.png" alt="Mac 上的 Her 对话：你说过「帮我盯着 tidepool 的 GitHub 和 X，每天早上巡检一次」；今天巡检有一件事，Windows 上有人一启动就崩溃，它先让 Windows 电脑上的 Codex 复现；复现后问你现在修吗，两个选项：现在修、先不修。"><img class="b" src="assets/readme/zh/done.png" alt="Mac 上的同一个对话，稍后：修好了，PR 是 #222，三个系统都验证过；发布说明在附件里，PR 没有合并，等你看。"></div>
+    <div class="phone"><i class="wave"></i><div class="scr"><div class="ph-wait">iPhone 截图待拍：同一个对话（等 iOS 27.2 模拟器装好）</div><img src="assets/readme/zh/iphone-ask.png" alt="iPhone 上的同一个对话：Her 问现在修吗，两个选项：现在修、先不修。" onerror="this.closest('.phone').classList.add('wait')"><img class="b" src="assets/readme/zh/iphone-done.png" alt="iPhone 上的同一个对话，稍后：Her 的汇报，PR 是 #222。" onerror="this.closest('.phone').classList.add('wait')"><i class="press"></i><i class="tap"></i></div></div>
+  </div>
+  <div class="beats" id="beats"><span class="on-air"><i></i>实时同步</span><button>它来问你</button><s></s><button>你在手机上点一下</button><s></s><button>两端同时收到结果</button></div>
+</section>
+
+<!-- 4 场景二 -->
+<section class="wrap">
+  <span class="mono step-tag">场景 02 · 管会话</span>
+  <h2>没过就转回去改，不用你传话</h2>
+  <p class="sub">三家的 Agent，三台电脑。合并 PR 等你点头。</p>
+  <div class="shot win"><img src="assets/readme/zh/relay.png" alt="你点了现在修之后的对话：修复 #218 由 Mac mini 上的 Claude 完成，Windows 验证和 Linux 验证同时进行；Windows 上还是崩，它把日志转给 Claude 又修了一版；最后 PR 是 #222，三个系统都验证过，PR 没有合并。"></div>
+</section>
+
+<!-- 5 你的位置 -->
+<section class="wrap">
+  <span class="mono step-tag">过程</span>
+  <h2>每一步都看得见</h2>
+  <p class="sub">谁发起、哪台电脑、哪个项目、哪一轮没过。</p>
+  <div class="shot win"><img src="assets/readme/zh/session.png" alt="Windows 验证的任务页面：Her 发起、Codex 在 windows-pc 的 tidepool 项目里执行。第一轮的结论是配置放在 D 盘时仍然崩溃；随后是一条来自 Her 的消息：修复分支更新了，请在 Windows 上再验证一次；第二轮通过，42 个测试全过。"></div>
+</section>
+
+<!-- 6 工作台 -->
+<section class="wrap">
+  <span class="mono step-tag">工作台</span>
+  <h2>想自己上手，随时坐下来</h2>
+  <p class="sub">不开 Her、不登录，也能在一个窗口里指挥所有 Agent。</p>
+  <div class="shot win"><img src="assets/readme/zh/new.png" alt="新会话页面：选择 Agent 和工作区，输入框里写着「给设置页加上深色模式，跑通测试后提个 PR。」，下方可以选模型和推理强度。"></div>
+</section>
+
+<!-- 7 底座 -->
+<section class="wrap">
+  <span class="mono step-tag">底座 · Hermesh 网络</span>
+  <h2>让你的 Agent 开始协同工作</h2>
+  <p class="sub">一张专为 AI Agent 搭的通信网。服务器只转发密文。</p>
+  <div class="shot win"><img src="assets/readme/zh/overview-working.png" alt="概览页面的链路图：左边是 Her 和 Grok Bot，中间是 Hermesh，右边是这台 Mac、linux-server、mac-mini 和 windows-pc。下方是进行中的两个任务：Linux 验证和 Windows 验证。"></div>
+  <div class="panel"><img src="assets/readme/zh/end-to-end-dark.svg" alt="Mac mini 上的 Her 发出一句「修复 #218，修好开个 PR」，MacBook Pro 上的 Claude Code 收到的是同一句话；中间的中继服务器只看到一串无法解读的字节，只负责转发。"></div>
+  <ul class="tags"><li>端到端加密</li><li>私钥在 Secure Enclave 或 TPM</li><li>数据留在你的电脑上</li><li>Apache 2.0，可自建</li></ul>
+</section>
+
+<!-- 8 开始 -->
+<section class="wrap" id="start">
+  <h2>三分钟，让 Her 开工</h2>
+  <div class="steps">
+    <div><span class="n">01</span><b>下载，打开</b><p>不用注册，自动找到已装好的 Agent。</p></div>
+    <div><span class="n">02</span><b>打开 Her</b><p>接一个模型：ChatGPT 订阅、Token Plan 或 API Key。</p></div>
+    <div><span class="n">03</span><b>需要时再登录</b><p>接上 iPhone、其他电脑和云端助手。</p></div>
+  </div>
+</section>
+
+<section class="end wrap">
+  <div class="mk" id="mk-end"></div>
+  <h2>把会话交给 Her<br>把注意力留给自己</h2>
+  <div class="cta"><a class="btn primary" href="#start">下载 Hermesh</a><a class="btn" href="#">GitHub</a></div>
+</section>
+
+<script>
+// Hermesh 标志：三道光束（packages/ui/src/mark.tsx）
+const BEAMS=[[-37,10,37,10],[-27.16,-27.04,9.84,37.04],[9.84,-37.04,-27.16,27.04]];
+let mkN=0;
+const mark=()=>{const n=mkN++;return `<svg viewBox="-45 -45 90 90" fill="none" stroke-width="12" stroke-linecap="round" style="isolation:isolate;display:block;width:100%;height:100%"><defs>${BEAMS.map((b,i)=>`<linearGradient id="mk${n}${i}" gradientUnits="userSpaceOnUse" x1="${b[0]}" y1="${b[1]}" x2="${b[2]}" y2="${b[3]}"><stop offset="0" stop-color="#22e1c9"/><stop offset=".5" stop-color="#3e7bff"/><stop offset="1" stop-color="#7b61ff"/></linearGradient>`).join('')}</defs>${BEAMS.map((b,i)=>`<path d="M${b[0]} ${b[1]}L${b[2]} ${b[3]}" stroke="url(#mk${n}${i})" opacity=".92"/>`).join('')}</svg>`};
+document.getElementById('mk-nav').innerHTML=`<span style="display:block;width:22px;height:22px">${mark()}</span>`;
+document.getElementById('mk-end').innerHTML=mark();
+
+// Her 的猫（apps/desktop/src/renderer/src/her/Cat.tsx 的小尺寸画法）
+const cat=()=>{const ear=`<path d="M30 53L26 25L50 37Z" fill="#cbd3fb" stroke="#cbd3fb" stroke-width="8" stroke-linejoin="round"/>`,eye=x=>`<g class="eye"><ellipse cx="${x}" cy="64" rx="5.2" ry="5.9" fill="#3c2f3a"/></g>`;
+  return `<svg class="cat" viewBox="8 16 104 104"><defs><radialGradient id="cg" gradientUnits="userSpaceOnUse" cx="44" cy="50" r="72"><stop offset="0" stop-color="#f1f3ff"/><stop offset=".55" stop-color="#d7ddff"/><stop offset="1" stop-color="#b3bcf2"/></radialGradient></defs><g class="cat-body">${ear}<g transform="translate(120 0) scale(-1 1)">${ear}</g><path d="M60 30C84 30 100 48 103 72C106 96 92 110 60 110C28 110 14 96 17 72C20 48 36 30 60 30Z" fill="url(#cg)"/><path d="M46 47H74C86 47 92 55 92 65.5C92 80 82 88 60 88C38 88 28 80 28 65.5C28 55 34 47 46 47Z" fill="#fafbff"/><g>${eye(47.5)}${eye(72.5)}</g></g></svg>`};
+document.getElementById('cat-show').innerHTML=cat();
+
+// Agent 列表（现在官网首屏的同一组）；图标取自 packages/ui/src/agent-logo-images.ts
+const LOGO=id=>`assets/homepage/agents/${id}.png`;
+const AG=[['Claude Code','claude'],['Codex','codex'],['Gemini CLI','gemini'],['Cursor','cursor'],['OpenCode','opencode'],['Antigravity','antigravity'],['Kimi','kimi'],['DeepSeek','deepseek'],['Kiro','kiro'],['CodeBuddy','codebuddy']];
+document.getElementById('agents').innerHTML=AG.map(([n,id])=>`<li><img src="${LOGO(id)}" alt="">${n}</li>`).join('');
+
+// 过去 / 现在的示意图。四个任务和状态词取自演示数据和现有文案（运行中、出错、等待你回答）。
+const SESS=[['复现 #218','Codex','codex','等待你回答','w'],['修复 #218','Claude Code','claude','运行中','r'],['Windows 验证','Codex','codex','出错','f'],['Linux 验证','Gemini','gemini','运行中','r']];
+const COL={w:'#f0a64a',r:'rgba(255,255,255,.34)',f:'#ff6670'};
+const person=(x,y)=>`<circle cx="${x}" cy="${y}" r="24" fill="#17171a" stroke="rgba(255,255,255,.14)"/><circle cx="${x}" cy="${y-5}" r="6" fill="none" stroke="rgba(255,255,255,.6)" stroke-width="1.6"/><path d="M${x-11} ${y+13}a11 9 0 0 1 22 0" fill="none" stroke="rgba(255,255,255,.6)" stroke-width="1.6" stroke-linecap="round"/><text x="${x}" y="${y+44}" text-anchor="middle" font-size="12.5" font-weight="600" fill="rgba(255,255,255,.9)">你</text>`;
+const rows=()=>SESS.map(([t,a,c,st,k],i)=>{const y=22+i*62;return `<rect x="6" y="${y}" width="228" height="48" rx="12" fill="#131316" stroke="rgba(255,255,255,.09)"/><image href="${LOGO(c)}" x="18" y="${y+12}" width="24" height="24"/><text x="52" y="${y+21}" font-size="12.5" font-weight="600" fill="rgba(255,255,255,.9)">${t}</text><circle cx="55" cy="${y+33.5}" r="2.5" fill="${COL[k]}"/><text x="63" y="${y+37.5}" font-size="11" fill="${COL[k]}">${st}</text>`}).join('');
+const figWas=`<svg viewBox="0 0 540 290">${SESS.map((s,i)=>{const y=46+i*62;return `<path d="M234 ${y}C330 ${y} 360 139 440 139" fill="none" stroke="${COL[s[4]]}" stroke-width="${s[4]==='r'?1.2:1.6}" opacity="${s[4]==='r'?.5:.9}"/>`}).join('')}${rows()}${person(466,139)}<text x="466" y="216" text-anchor="middle" font-size="11.5" fill="rgba(255,255,255,.34)">4 个会话，4 处要盯</text></svg>`;
+const figNow=`<svg viewBox="0 0 540 290">${SESS.map((s,i)=>{const y=46+i*62;return `<path d="M234 ${y}C280 ${y} 280 139 322 139" fill="none" stroke="#2f6bf0" stroke-width="1.4" opacity=".75"/>`}).join('')}<path d="M370 139H440" fill="none" stroke="#2f6bf0" stroke-width="1.8"/>${rows()}<g transform="translate(322 115) scale(.46)">${cat().replace('<svg class="cat" viewBox="8 16 104 104">','<svg x="-8" y="-16" width="120" height="120" viewBox="8 16 104 104">')}</g><text x="346" y="183" text-anchor="middle" font-size="12.5" font-weight="600" fill="rgba(255,255,255,.9)">Her</text><rect x="352" y="74" width="134" height="30" rx="15" fill="#10182e" stroke="rgba(47,107,240,.55)"/><text x="419" y="93.5" text-anchor="middle" font-size="12" fill="rgba(255,255,255,.92)">复现了，现在修吗？</text>${person(466,139)}<text x="466" y="216" text-anchor="middle" font-size="11.5" fill="rgba(255,255,255,.34)">只有 1 个问题找你</text></svg>`;
+document.getElementById('fig-was').innerHTML=figWas;document.getElementById('fig-now').innerHTML=figNow;
+
+// 截图是窗口内容，没有标题栏：补上 macOS 窗口左上角的红绿灯（位置同应用的 trafficLightPosition）
+document.querySelectorAll('.shot.win').forEach(e=>e.insertAdjacentHTML('beforeend','<svg class="lights" viewBox="0 0 1180 40"><circle cx="18" cy="21" r="6" fill="#ff5f57"/><circle cx="38" cy="21" r="6" fill="#febc2e"/><circle cx="58" cy="21" r="6" fill="#28c840"/></svg>'));
+
+// 演示：首次运行第 3 步的十帧（firstrun/samples.ts、firstrun.json herStep.show.*）
+const SAY={s1:'今天巡检有一件事：GitHub 上 3 个 issue、X 上 9 个人，说的是同一个崩溃。',s2:'我先让 Windows 电脑上的 Codex 复现。',s3:'复现了，是路径分隔符写死了。现在修吗？',s5:'好，交给这台 Mac 上的 Claude Code 修。',s6:'修好了一版。Windows 和 Linux 同时验证。',s7:'Windows 上还是崩，日志转回给 Claude 了。',s8:'又修了一版，Windows 上再验一次。',s9:'修好了，PR 是 #222，三个系统都验证过。',s10:'合并 PR、在 X 上回复，等你点头再做。'};
+const TASK={repro:'复现崩溃',fix:'修复 #218',verifyWin:'Windows 验证',verifyLinux:'Linux 验证',again:'再修一轮',reverify:'再验一次'};
+const ST={run:'运行中',ok:'完成',fail:'没过'};
+const CARDS=[['cc','Claude Code','这台 Mac','claude'],['cx','Codex','Windows 电脑','codex'],['gm','Gemini','Linux 服务器','gemini']];
+const SHOW=[
+ {act:0,say:'s1',cards:{}},
+ {act:0,say:'s2',cards:{cx:['repro','run']},go:['cx']},
+ {act:0,say:'s3',cards:{cx:['repro','ok']},ask:1,go:['cx']},
+ {act:0,say:'s3',cards:{cx:['repro','ok']},ask:2},
+ {act:1,say:'s5',cards:{cc:['fix','run'],cx:['repro','ok']},go:['cc']},
+ {act:1,say:'s6',cards:{cc:['fix','ok'],cx:['verifyWin','run'],gm:['verifyLinux','run']},go:['cx','gm']},
+ {act:1,say:'s7',cards:{cc:['again','run'],cx:['verifyWin','fail'],gm:['verifyLinux','ok']},go:['cx','cc']},
+ {act:1,say:'s8',cards:{cc:['again','ok'],cx:['reverify','run'],gm:['verifyLinux','ok']},go:['cx']},
+ {act:2,say:'s9',cards:{cc:['again','ok'],cx:['reverify','ok'],gm:['verifyLinux','ok']},out:1,go:['cx']},
+ {act:2,say:'s10',cards:{cc:['again','ok'],cx:['reverify','ok'],gm:['verifyLinux','ok']},out:1},
+];
+const STARTS=[0,4,8],show=document.getElementById('show'),say=document.getElementById('say'),tc=document.getElementById('tcards'),acts=[...document.querySelectorAll('#acts button')];
+let fi=0,timer,lastSay='';
+function draw(){
+  const f=SHOW[fi];
+  if(f.say!==lastSay){say.textContent=SAY[f.say];say.classList.remove('pop');void say.offsetWidth;say.classList.add('pop');lastSay=f.say}
+  show.dataset.ask=f.ask||'';show.dataset.out=f.out||'';
+  tc.innerHTML=CARDS.map(([id,n,where,logo])=>{const t=f.cards[id];const s=t?t[1]:'idle';
+    return `<div class="tcard ${s}"><div class="th"><img class="tile" src="${LOGO(logo)}" alt=""><div><b>${n}</b><small>${where}</small></div></div><div class="task">${t?TASK[t[0]]:'待命'}</div><div class="st">${t?`<i></i>${ST[s]}`:''}</div></div>`}).join('');
+  ['cc','cx','gm'].forEach(id=>document.getElementById('w-'+id).classList.toggle('lit',(f.go||[]).includes(id)));
+  acts.forEach((b,i)=>b.classList.toggle('on',i===f.act));
+}
+function play(){clearInterval(timer);draw();timer=setInterval(()=>{fi=(fi+1)%SHOW.length;draw()},2100)}
+acts.forEach((b,i)=>b.onclick=()=>{fi=STARTS[i];play()});
+// 两端同页：三拍循环。它来问你 → 你在手机上点一下 → 两端同时收到结果。滚到眼前才开始。
+const live=document.getElementById('live'),beats=[...document.querySelectorAll('#beats button')],BEAT=[3600,1300,5600];
+let ls=0,lt;
+const setLive=n=>{ls=n;live.dataset.s=n;beats.forEach((b,i)=>b.classList.toggle('on',i===n))};
+const runLive=()=>{clearTimeout(lt);lt=setTimeout(()=>{setLive((ls+1)%3);runLive()},BEAT[ls])};
+beats.forEach((b,i)=>b.onclick=()=>{setLive(i);runLive()});
+const qs=new URLSearchParams(location.search);
+setLive(+(qs.get('live')||0));
+if(!qs.has('live')&&!matchMedia('(prefers-reduced-motion:reduce)').matches)new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){setLive(0);runLive()}else clearTimeout(lt)}),{threshold:.35}).observe(live);
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const q=new URLSearchParams(location.search).get('frame');
+if(q!==null){fi=+q;draw()}else if(still){draw()}else play();
+</script>
+</body>
+</html>

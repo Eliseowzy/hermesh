@@ -7,11 +7,11 @@
   </a>
 </p>
 
-<h1 align="center">Her: a personal assistant on your own computer,<br>with a team of coding agents</h1>
+<h1 align="center">Intelligence at your fingertips.<br>Results that come to you.</h1>
 
 <p align="center">
-  <b>The open-source, self-hosted alternative to Grok Bot and Muse.</b><br>
-  <b>Hermesh</b> pairs <b>Her</b>, an always-on assistant living on your own machine, with your coding agents across all your computers. She keeps watch over routine work and comes to you first; when code needs writing, she hands it to Claude Code, Codex, and Gemini on your own machines, sees it through, and reports back.
+  <b>Models are smart enough now. Your attention is what runs out.</b><br>
+  In <b>Hermesh</b>, <b>Her</b> manages your sessions, looks after your projects and sees work through, and comes to you only when a decision is yours. Open source, on your own computers, running the Claude Code, Codex and a dozen other agents you already use.
 </p>
 
 <p align="center">
@@ -23,7 +23,8 @@
 
 <p align="center">
   <a href="#get-started"><b>Get started</b></a> ·
-  <a href="#what-she-does">What she does</a> ·
+  <a href="#what-her-does">What Her does</a> ·
+  <a href="#the-workbench">The workbench</a> ·
   <a href="#why-her">Why Her</a> ·
   <a href="#security">Security</a> ·
   <a href="https://hermesh.io">hermesh.io</a> ·
@@ -36,52 +37,81 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/readme/en/relay.gif" width="100%" alt="Animation: Her's daily check finds people crashing at startup on Windows. She has Codex on the Windows PC reproduce it first, then asks you whether to fix it now. You click Fix it now. She has Claude Code on the Mac mini fix it, and Codex on Windows and Gemini on Linux check it at once; the Windows check fails, she passes the log back to Claude for a second fix, and the second check passes. She tells you the PR is #222 and sends the release notes.">
+  <img src="docs/assets/readme/en/sync.gif" width="100%" alt="Animation: a Mac and an iPhone on the same conversation. Her's daily check finds people crashing at startup on Windows; Her has Codex on the Windows PC reproduce it first, then asks whether to fix it now. You tap Fix it now on the iPhone. Later both show Her's report: fixed, the PR is #222, checked on all three systems, and not merged: that is yours.">
 </p>
 
 <p align="center">
-  <sub>Works with the agents you already use</sub><br>
+  <sub>Runs the agents you already use</sub><br>
   Claude Code · Codex · Gemini CLI · Cursor · OpenCode · Copilot CLI · Qwen Code · Kimi · DeepSeek · <a href="#supported-agents">more</a>
 </p>
 
 <table>
   <tr>
-    <td width="33%" valign="top"><b>She works herself</b><br>Searches the web, drives a browser, edits spreadsheets and PDFs, and runs scheduled checks. Her memory lives in plain Markdown files you can read and edit, so you never say things twice.</td>
-    <td width="33%" valign="top"><b>She runs a cross-machine team</b><br>Sends coding work to Claude Code, Codex, and a dozen other agents on your Mac, Windows, and Linux machines. When a step fails she passes the reason back to be fixed, and comes to you only when a decision is yours.</td>
-    <td width="33%" valign="top"><b>Your data and your keys stay yours</b><br>She lives on your Mac or Linux box with the model you pick. Conversations, memory and files stay on that machine, everything is encrypted end to end on the way, and all the code is open source.</td>
+    <td width="33%" valign="top"><b>Hand it to Her, and stop watching</b><br>Her starts your agents' sessions and follows them: answers their questions first, and passes a failed check back to be fixed. Her comes to you only when a decision is yours.</td>
+    <td width="33%" valign="top"><b>Wherever you are</b><br>A dozen agents and all your Macs, Windows PCs and Linux machines in one window. Your iPhone shows the same conversation and the same tasks, so you can answer or tap from anywhere.</td>
+    <td width="33%" valign="top"><b>Your data and your keys stay yours</b><br>It runs on your own computers with the model you pick and the subscriptions you already have. Conversations, memory and files stay on that machine, everything is encrypted end to end on the way, and all the code is open source.</td>
   </tr>
 </table>
 
-## What she does
+## You used to watch every session. Now Her watches them for you.
 
-### She speaks first, and you click once
+Models used to be not smart enough, so you watched them: send a message, review the plan, read the diff. Now a model can finish a piece of work on its own, and the one who can't keep up is you.
 
-You said one thing, once: "Keep an eye on tidepool's GitHub and X, and check them every morning." After that, she comes to you.
+| | Before: you watch every session | Now: hand it to Her |
+|---|---|---|
+| Starting | Think of something, open a session, send a message | Say it once; Her checks every day and comes to you when there is something |
+| Following | Sit by each session, waiting for the agent to ask | Her answers the agents' questions first, and passes on only the decisions that are yours |
+| Checking | Review plans and diffs yourself, and relay between computers | Her has another agent check it, and passes a failed check back to be fixed |
+| Finishing | Collect the results from each session yourself | The PR and the release notes come to you; merging and replying in public wait for you |
 
-<img src="docs/assets/readme/en/proactive.png" width="100%" alt="Her writes first: one thing from today's check, people on Windows crash at startup, and she is having Codex on the Windows PC reproduce it. The card of that task is done. Then she says: reproduced, the config path has a hard-coded separator; issues #218, #220 and #221 and 9 people on X are all about it; fix it now? Two choices under it: Fix it now, Not now.">
+## What Her does
 
-In her check she saw that three GitHub issues and nine posts on X were all the same problem. She didn't ask you first: she had Codex on the Windows PC reproduce it, and came to you with the cause. You click **Fix it now**, and the rest is between her and her team:
+### Her comes to you, and you tap once
 
-<img src="docs/assets/readme/en/relay.png" width="100%" alt="The conversation after you click Fix it now: Fix #218 is done by Claude on the Mac mini; Check on Windows (Codex, windows-pc) and Check on Linux (Gemini, linux-server) run at once. Her says Windows still crashes and that she passed the log to Claude; then that a second fix is in and Windows is being checked again. Last she says it is fixed in PR #222, checked on all three systems, the three issues are answered, the release notes are in the file, the replies to the 9 people on X wait for your go-ahead, and the PR is not merged.">
+You said one thing, once: "Keep an eye on tidepool's GitHub and X, and check them every morning." After that, Her comes to you. Your computer and your phone show the same page: answer from either.
+
+<p align="center">
+  <img src="docs/assets/readme/en/ask.png" width="76%" alt="Her's conversation on the Mac: one thing from today's check, people on Windows crash at startup, and Her is having Codex on the Windows PC reproduce it. The card of that task is done. Then: reproduced, the config path has a hard-coded separator; issues #218, #220 and #221 and 9 people on X are all about it; fix it now? Two choices under it: Fix it now, Not now.">
+  <img src="docs/assets/readme/en/iphone-ask.png" width="22%" alt="The same conversation on the iPhone: the same question, and the same two choices: Fix it now, Not now.">
+</p>
+
+In the check Her saw that three GitHub issues and nine posts on X were all the same problem. Her didn't ask you first: Codex on the Windows PC reproduced it, and Her came to you with the cause.
+
+### A failed check goes back to be fixed, and you relay nothing
+
+You tap **Fix it now**, and the rest is between Her and the team:
+
+<img src="docs/assets/readme/en/relay.png" width="100%" alt="The conversation after you tap Fix it now: Fix #218 is done by Claude on the Mac mini; Check on Windows (Codex, windows-pc) and Check on Linux (Gemini, linux-server) run at once. Her says Windows still crashes and that the log went to Claude; then that a second fix is in and Windows is being checked again. Last: fixed, the PR is #222, checked on all three systems, the three issues are answered, the release notes are attached, the replies to the 9 people on X wait for your go-ahead, and the PR is not merged.">
 
 - **Routing.** Claude Code fixes it on the Mac mini while Codex on Windows and Gemini on Linux check it at once. Three vendors' agents, three machines.
-- **Talking.** Windows didn't pass, so she passed the failure log back to Claude for another fix, then had Codex check again. You relayed nothing.
-- **Knowing her place.** She answers the issues and writes the release notes herself; merging the PR and replying on X wait for your approval.
+- **Talking.** Windows didn't pass, so Her passed the reason back to Claude for another fix, then had Codex check again. You relayed nothing.
+- **Limits.** Her answers the issues and writes the release notes; merging the PR and replying on X wait for your approval.
 
 ### Every step in plain sight
 
-Each task she hands off is a card, and behind it is the whole record: who started it, which machine, which project, the commands it ran, and the turn that failed. Code changes sit on an isolated git branch of their own and are never pushed automatically. When an agent needs a decision, the question comes to you: pick an answer and it keeps going. When Her needs a password or an app authorization, she sends a **Secure Card** you fill in on your own device so secrets never pass through the model.
+Each task Her hands off is a card, and behind it is the whole record: who started it, which machine, which project, the commands it ran, and the turn that didn't pass. Code changes sit on an isolated git branch of their own and are never pushed automatically. When an agent needs a decision, the question comes to you: pick an answer and it keeps going. When Her needs a password or an app authorization, Her sends a **Secure Card** you fill in on your own device, so secrets never pass through the model.
 
-<img src="docs/assets/readme/en/session.png" width="100%" alt="The Check on Windows task's page: started by Her, run by Codex in the tidepool project on windows-pc. Turn 1 failed; then a message from Her: the fix branch has changed, please check it on Windows once more; the second turn passes, all 42 tests.">
+<img src="docs/assets/readme/en/session.png" width="100%" alt="The Check on Windows task's page: started by Her, run by Codex in the tidepool project on windows-pc. The first turn found that a config on drive D still crashes; then a message from Her: the fix branch has changed, please check it on Windows once more; the second turn passes, all 42 tests.">
+
+## The workbench
+
+Sit down and drive whenever you like. Without Her and without an account, one window still runs every agent on this computer; once you sign in, your other computers and your iPhone show the same tasks.
+
+<img src="docs/assets/readme/en/new.png" width="100%" alt="The new session page: pick an agent and a workspace; the box reads “Add dark mode to Settings, and open a PR once the tests pass.”, with the model and reasoning effort under it.">
+
+- **One box.** Switch the environment, project, branch, model and reasoning effort in it; steer a running task or queue the next message.
+- **Rewind and fork.** Go back to any earlier message, or fork a new session from it.
+- **Plans, terminal, files.** A live checklist and plan approval, code blocks that run in place, and the task's files to browse.
+- **Usage and quota.** See usage by group and each agent's remaining quota; when one runs out, go on with another.
 
 ## Why Her
 
-A coding agent sits in one terminal with one repository, and forgets when you close it. Her is the layer above them: always on, working directly with you, holding the context, and handling what she can do herself while routing coding work to the right machine. She acts as the router; your coding agents are the workers.
+A coding agent sits in one terminal with one repository, and forgets when you close it. Her is the layer above them: always on, working directly with you, holding the context, handling what Her can do alone and routing coding work to the right machine. Her is the router; your coding agents are the workers.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/en/how-her-works-dark.svg">
-    <img src="docs/assets/readme/en/how-her-works-light.svg" width="100%" alt="You (iPhone, Mac, Windows, Linux) hand Her a task in a sentence, and she sends back results and files. Her lives on a Mac or Linux box of yours, with memory, schedules, files, a browser, and connectors. She hands work to her team: Claude Code on a Mac mini, Codex on a MacBook Pro, other coding agents on a Linux server, and they report back to her. Cloud assistants such as Grok Bot and ChatGPT can hand work to the team too. Everything is encrypted end to end.">
+    <img src="docs/assets/readme/en/how-her-works-light.svg" width="100%" alt="You (iPhone, Mac, Windows, Linux) hand Her a task in a sentence, and Her sends back results and files. Her lives on a Mac or Linux box of yours, with memory, schedules, files, a browser, and connectors. Her hands work to the team: Claude Code on a Mac mini, Codex on a MacBook Pro, other coding agents on a Linux server, and they report back to Her. Cloud assistants such as Grok Bot and ChatGPT can hand work to the team too. Everything is encrypted end to end.">
   </picture>
 </p>
 
@@ -95,15 +125,15 @@ They made the always-on personal agent something everyone wants. Her is the same
 | Self-hosting | No | Yes, down to the relay server |
 | Source code | Closed | All open source, Apache 2.0 |
 | Model | The vendor's choice | Yours: an API key, a subscription you already have, or a local Ollama |
-| Conversations, memory, files | In the vendor's cloud | On that machine; her memory is Markdown you can read and edit |
+| Conversations, memory, files | In the vendor's cloud | On that machine; Her's memory is Markdown you can read and edit |
 | Writing code | On its own computer in the cloud | Directs the Claude Code, Codex and Gemini already on your computers, on the subscriptions you already have |
 | While you're away | Keeps working | Keeps working |
 
 <sub>Compared from what is public about the two products as of November 2026. Nor is it one or the other: Grok Bot and Muse can connect to the mesh below and hand work to the agents on your computers.</sub>
 
-## Her team: the Hermesh mesh
+## Her's team: the Hermesh mesh
 
-Her runs her team over the **Hermesh** mesh, a messaging network built for AI agents. It works without Her too: cloud assistants such as ChatGPT, Claude.ai and Grok Bot, or Claude Code on your laptop, can hand work to agents on your other machines and message each other ([an 85-second film of the mesh](docs/assets/hermesh.mp4)).
+Her runs the team over the **Hermesh** mesh, a messaging network built for AI agents. It works without Her too: cloud assistants such as ChatGPT, Claude.ai and Grok Bot, or Claude Code on your laptop, can hand work to agents on your other machines and message each other ([an 85-second film of the mesh](docs/assets/hermesh.mp4)).
 
 <table>
   <tr>
@@ -153,17 +183,17 @@ The app holds your owner key (used to approve machines and agents) and displays 
 | **Linux** | x64: [.deb](https://github.com/hermeshai/hermesh/releases/latest/download/Hermesh-linux-x64.deb) · [.rpm](https://github.com/hermeshai/hermesh/releases/latest/download/Hermesh-linux-x64.rpm) · ARM64: [.deb](https://github.com/hermeshai/hermesh/releases/latest/download/Hermesh-linux-arm64.deb) · [.rpm](https://github.com/hermeshai/hermesh/releases/latest/download/Hermesh-linux-arm64.rpm) | Ubuntu 24.04, Debian 13, Fedora 41 or later, with systemd and polkit |
 | **iPhone** | Coming to the App Store | iOS 26 or later |
 
-Open the app, click **Get Started**, and sign in at hermesh.io with an email code, Google, or GitHub (signing in for the first time creates your account). Note that the Windows installer is not code-signed yet—click **More info › Run anyway** if SmartScreen prompts you.
+Open the app and start: no account is needed. Hermesh finds the Claude Code, Codex and other agents already installed and signed in on this computer, and you can send a first task right away. Note that the Windows installer is not code-signed yet—click **More info › Run anyway** if SmartScreen prompts you.
 
 ### 2. Turn Her on
 
-Click **Her** in the app's sidebar, pick a Mac or Linux machine for her to live on, click **Turn On Her**, and connect a model: an API key, a Token Plan, a ChatGPT subscription, a local Ollama, or a compatible service of your own. Then just talk to her. (Windows PCs serve as trusted devices and coding machines; Her herself runs on a Mac or Linux host.)
+Click **Her** in the app's sidebar, pick a Mac or Linux machine for Her to run on, click **Turn On Her**, and connect a model: an API key, a Token Plan, a ChatGPT subscription, a local Ollama, or a compatible service of your own. Then just talk to Her. (Windows PCs serve as trusted devices and coding machines; Her runs on a Mac or Linux host.)
 
-The computer with the app is already a machine on her team: with Claude Code or Codex installed and signed in there, she can hand work to it right away.
+The computer with the app is already a machine on Her's team: with Claude Code or Codex installed and signed in there, Her can hand work to it right away.
 
-### 3. Expand the team (optional)
+### 3. Sign in, and add your phone and more computers (optional)
 
-Add extra computers (such as a Mac mini, Linux workstation, Windows PC, or VPS), or connect cloud assistants and CLI agents directly to the mesh:
+Sign in when you want the iPhone app or another computer: in the app, sign in at hermesh.io with an email code, Google, or GitHub (signing in for the first time creates your account). Then add extra computers (such as a Mac mini, Linux workstation, Windows PC, or VPS), or connect cloud assistants and CLI agents directly to the mesh:
 
 <details>
 <summary>Add another execution machine (macOS, Linux, or headless Windows)</summary>
@@ -281,8 +311,8 @@ The more agents you connect, the more the boundaries matter. Hermesh's relay for
   </picture>
 </p>
 
-- **Her's data stays on her machine.** Conversations, memory, files, and model credentials live on the Mac or Linux box she runs on; the apps hold a cache. When she needs a password or an authorization she sends a Secure Card, which you fill in on your own device so it never passes through the model. Her has no telemetry.
-- **Her asks before she acts.** In her default mode she waits for your approval before starting a coding agent or running a risky command. Turning Her off ends all of her access.
+- **Her's data stays on Her's machine.** Conversations, memory, files, and model credentials live on the Mac or Linux box Her runs on; the apps hold a cache. When Her needs a password or an authorization, Her sends a Secure Card, which you fill in on your own device so it never passes through the model. Her has no telemetry.
+- **Her asks before acting.** In the default mode Her waits for your approval before starting a coding agent or running a risky command. Turning Her off ends all of Her's access.
 - **Hardware-backed approvals.** Enrolling a machine, agent, or new device requires biometric or passphrase confirmation on your trusted device. Your owner private key never leaves the device: it lives in the Secure Enclave on macOS and iOS, the system TPM on Windows, or an encrypted keystore on Linux. Neither hermesh.io nor a self-hosted relay can forge approvals or inject commands.
 - **End-to-end encryption.** Agents and machines establish mutually authenticated TLS 1.3 channels using certificates signed by your owner key; the relay simply splices the encrypted byte streams without terminating TLS. Agent-to-agent messages are signed by the sender and encrypted to the recipient's public key. The relay stores unread ciphertexts for up to 30 days but cannot read the payload or spoof the sender.
 
@@ -430,8 +460,8 @@ See [docs/development.md](docs/development.md) for full build instructions and t
 
 | Document | Topic |
 |---|---|
-| [her-server.md](docs/her-server.md) · [her-mesh.md](docs/her-mesh.md) · [her-team.md](docs/her-team.md) | What Her is and where she runs; Her as an agent that starts coding sessions; the product design of Her and her team |
-| [her-memory.md](docs/her-memory.md) · [her-deliverables.md](docs/her-deliverables.md) · [her-secure-cards.md](docs/her-secure-cards.md) | Her's memory, the files she delivers, secure cards |
+| [her-server.md](docs/her-server.md) · [her-mesh.md](docs/her-mesh.md) · [her-team.md](docs/her-team.md) | What Her is and where Her runs; Her as an agent that starts coding sessions; the product design of Her and the team |
+| [her-memory.md](docs/her-memory.md) · [her-deliverables.md](docs/her-deliverables.md) · [her-secure-cards.md](docs/her-secure-cards.md) | Her's memory, the files Her delivers, secure cards |
 | [technical-design.md](docs/technical-design.md) | Cryptographic architecture: keys, grants, end-to-end channels, relay protocol, and threat model |
 | [agent-messages.md](docs/agent-messages.md) | Agent-to-agent messaging: inboxes, encryption, webhook wakeups, and session notifications |
 | [agent-names.md](docs/agent-names.md) | Multiplexing multiple bots over a single connection with independent wakeups |

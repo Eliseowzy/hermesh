@@ -26,13 +26,17 @@ final class PanelModel: ObservableObject {
     @Published var working = false
     /// The first setup's cards are shown (behind Details until asked for).
     @Published var details = false
+    /// Cards whose ⓘ technical details are expanded inline (keeps focus on the panel for Touch ID).
+    @Published var expandedDetails: Set<Int> = []
 
     var onReject: () -> Void = {}
     var onRetry: () -> Void = {}
+    var onUsePassword: () -> Void = {}
     /// With --test-key and no --test-decision: a button stands in for Touch ID.
     var onTestApprove: (() -> Void)?
     var onDismiss: () -> Void = {}
     var onToggleDetails: () -> Void = {}
+    var onToggleCardDetails: (Int) -> Void = { _ in }
 }
 
 /// The floating panel. Its hosting view does not size the window: letting
@@ -67,8 +71,7 @@ final class Panel {
         if size.width > 0, size.height > 0, size != p.contentRect(forFrameRect: p.frame).size {
             p.setContentSize(size)
         }
-        if p.isVisible { return }
-        p.center()
+        if !p.isVisible { p.center() }
         NSApp.activate(ignoringOtherApps: true)
         p.makeKeyAndOrderFront(nil)
     }
@@ -90,6 +93,7 @@ final class Panel {
         m.biometry = model.biometry
         m.onTestApprove = model.onTestApprove
         m.details = model.details
+        m.expandedDetails = model.expandedDetails
         return NSHostingView(rootView: PanelContent().environmentObject(m)).fittingSize
     }
 }
@@ -139,7 +143,7 @@ struct ConfirmView: View {
                                 .font(.callout)
                         }
                         if confirmation.summary == nil || model.details {
-                            ForEach(Array(confirmation.cards.enumerated()), id: \.offset) { CardView(card: $0.element) }
+                            ForEach(Array(confirmation.cards.enumerated()), id: \.offset) { CardView(card: $0.element, index: $0.offset) }
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -177,6 +181,9 @@ struct ApproveBar: View {
             Spacer()
             if let approve = model.onTestApprove {
                 Button(String(localized: "Approve (Test)", bundle: .signer), action: approve).disabled(model.working)
+            } else if model.biometry && model.auth != nil {
+                Button(String(localized: "Use Password…", bundle: .signer)) { model.onUsePassword() }
+                    .disabled(model.working)
             }
             Button(String(localized: "Deny", bundle: .signer)) { model.onReject() }
                 .keyboardShortcut(.cancelAction)
@@ -209,12 +216,14 @@ struct CallerWarning: View {
 
 /// One request on its own: what it is, centred under the shield; the code
 /// to compare; its facts as a grouped list; the warning. Details behind ⓘ
-/// in the corner.
+/// in the corner, expanded inline so Touch ID keeps window focus.
 struct HeroCard: View {
+    @EnvironmentObject var model: PanelModel
     let card: Card
     let caller: CallerInfo
 
     private var details: [String] { (card.rows.isEmpty ? [] : card.lines) + card.ids }
+    private var expanded: Bool { model.expandedDetails.contains(0) }
 
     var body: some View {
         VStack(spacing: 16) {
@@ -228,6 +237,7 @@ struct HeroCard: View {
             if !caller.isHermesh { CallerWarning(caller: caller) }
             if let code = card.code { CodeChips(code: code) }
             FactsList(card: card)
+            if expanded && !details.isEmpty { DetailsBox(lines: details) }
             if let w = card.warning {
                 Label(w, systemImage: "exclamationmark.triangle.fill")
                     .font(.callout)
@@ -236,7 +246,7 @@ struct HeroCard: View {
             }
         }
         .overlay(alignment: .topTrailing) {
-            if !details.isEmpty { IDsButton(ids: details) }
+            if !details.isEmpty { IDsButton(expanded: expanded) { model.onToggleCardDetails(0) } }
         }
     }
 }
@@ -300,14 +310,19 @@ struct FactsList: View {
 /// One request in a list of several, as a card: its title and ⓘ, its code,
 /// its facts and what approving does.
 struct CardView: View {
+    @EnvironmentObject var model: PanelModel
     let card: Card
+    let index: Int
+
+    private var details: [String] { (card.rows.isEmpty ? [] : card.lines) + card.ids }
+    private var expanded: Bool { model.expandedDetails.contains(index) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 Text(card.title).font(.headline)
                 Spacer()
-                if !card.ids.isEmpty || !card.rows.isEmpty { IDsButton(ids: (card.rows.isEmpty ? [] : card.lines) + card.ids) }
+                if !details.isEmpty { IDsButton(expanded: expanded) { model.onToggleCardDetails(index) } }
             }
             if let code = card.code { CodeChips(code: code) }
             if !card.who.isEmpty { Text(String(localized: "Who: \(card.who)", bundle: .signer)).font(.callout) }
@@ -318,6 +333,7 @@ struct CardView: View {
                     Text(String(localized: "\(row.label): \(row.value)", bundle: .signer, comment: "A card row: its label and its value")).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
                 }
             }
+            if expanded && !details.isEmpty { DetailsBox(lines: details) }
             Text(card.why).font(.callout)
             if let w = card.warning {
                 Label(w, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.callout)
@@ -382,24 +398,41 @@ struct CodeChips: View {
     }
 }
 
-/// ⓘ: a card's identifiers, in a popover.
+/// ⓘ: toggles a card's technical details inline so no child window steals Touch ID focus.
 struct IDsButton: View {
-    let ids: [String]
-    @State private var shown = false
+    let expanded: Bool
+    let toggle: () -> Void
 
     var body: some View {
-        Button { shown.toggle() } label: { Image(systemName: "info.circle") }
-            .buttonStyle(.borderless)
-            .help(Text("Technical Details", bundle: .signer))
-            .accessibilityLabel(Text("Technical Details", bundle: .signer))
-            .popover(isPresented: $shown, arrowEdge: .bottom) {
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(ids, id: \.self) { Text($0).font(.callout).fixedSize(horizontal: false, vertical: true) }
-                }
-                .frame(width: 320, alignment: .leading)
-                .textSelection(.enabled)
-                .padding(12)
+        Button(action: toggle) {
+            Image(systemName: expanded ? "info.circle.fill" : "info.circle")
+                .foregroundStyle(expanded ? Color.accentColor : Color.secondary)
+        }
+        .buttonStyle(.borderless)
+        .help(Text("Technical Details", bundle: .signer))
+        .accessibilityLabel(Text("Technical Details", bundle: .signer))
+    }
+}
+
+/// Inline technical details shown inside the card when ⓘ is toggled on.
+struct DetailsBox: View {
+    let lines: [String]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(lines, id: \.self) {
+                Text($0)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .textSelection(.enabled)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.primary.opacity(0.08)))
     }
 }
 

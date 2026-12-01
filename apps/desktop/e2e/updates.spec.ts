@@ -63,6 +63,7 @@ test("background discovery stays quiet; details, snooze and automatic download s
   await expect(main.getByRole("button", { name: /有可用更新/ })).toHaveCount(0);
 
   const [settings] = await Promise.all([app.waitForEvent("window"), main.evaluate(() => window.hermesh?.openSettings())]);
+  await settings.getByRole("navigation", { name: "设置" }).getByRole("button", { name: "通用" }).click();
   await expect(settings.getByRole("main", { name: "通用" })).toBeVisible();
   await expect(settings.getByRole("status", { name: "更新状态" })).toHaveCount(0);
   await expect(settings.getByRole("button", { name: /检查更新|下载更新|重新启动以更新/ })).toHaveCount(0);

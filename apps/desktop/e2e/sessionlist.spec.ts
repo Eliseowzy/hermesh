@@ -396,13 +396,20 @@ test("drag-and-drop places sessions into any slot across done, attention, projec
   const topDone = async (n = 5) => (await titlesOf("已结束")).slice(0, n);
   const rowIn = (gName: string, title: string) => group(gName).getByRole("listitem").filter({ hasText: title });
 
-  const dragTo = async (from: ReturnType<typeof page.locator>, toY: number) => {
+  // Drags a row onto another, dropping at at(the other's box). In a short window (the CI Macs' and
+  // PCs' screens) the two may not both be in sight, and one at the list's edge scrolls it while
+  // dragged over: as one would, it scrolls each row to the list's middle before going to it.
+  const dragTo = async (from: ReturnType<typeof page.locator>, to: ReturnType<typeof page.locator>, at: (b: { y: number; height: number }) => number) => {
+    const middle = (row: ReturnType<typeof page.locator>) => row.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await middle(from);
     const box = (await from.boundingBox())!;
     const x = box.x + 80;
     const startY = box.y + box.height / 2;
     await page.mouse.move(x, startY);
     await page.mouse.down();
-    await page.mouse.move(x, startY + (toY < startY ? -8 : 8), { steps: 3 });
+    await page.mouse.move(x, startY + 8, { steps: 3 });
+    await middle(to);
+    const toY = at((await to.boundingBox())!);
     await page.mouse.move(x, toY, { steps: 8 });
     await page.mouse.up();
   };
@@ -467,34 +474,28 @@ test("drag-and-drop places sessions into any slot across done, attention, projec
 
   // 2. Arbitrary slot reordering inside 已结束 (status:done):
   // (a) 5th -> Top (slot 0, without accidentally triggering pin-dropzone)
-  const doneFirst = (await rowIn("已结束", "完成 5").boundingBox())!;
-  await dragTo(rowIn("已结束", "完成 1"), doneFirst.y + 6);
+  await dragTo(rowIn("已结束", "完成 1"), rowIn("已结束", "完成 5"), (b) => b.y + 6);
   await expect.poll(() => topDone()).toEqual(["完成 1", "完成 5", "完成 4", "完成 3", "完成 2"]);
   await expect(group("置顶")).toHaveCount(0);
 
   // (b) Top -> Middle (move "完成 1" between "完成 4" and "完成 3", i.e. onto "完成 4"'s body)
-  const c4Box = (await rowIn("已结束", "完成 4").boundingBox())!;
-  await dragTo(rowIn("已结束", "完成 1"), c4Box.y + c4Box.height * 0.6);
+  await dragTo(rowIn("已结束", "完成 1"), rowIn("已结束", "完成 4"), (b) => b.y + b.height * 0.6);
   await expect.poll(() => topDone()).toEqual(["完成 5", "完成 4", "完成 1", "完成 3", "完成 2"]);
 
   // (c) Middle -> 5th (move "完成 4" right after "完成 2")
-  const c2Box = (await rowIn("已结束", "完成 2").boundingBox())!;
-  await dragTo(rowIn("已结束", "完成 4"), c2Box.y + c2Box.height * 0.6);
+  await dragTo(rowIn("已结束", "完成 4"), rowIn("已结束", "完成 2"), (b) => b.y + b.height * 0.6);
   await expect.poll(() => topDone()).toEqual(["完成 5", "完成 1", "完成 3", "完成 2", "完成 4"]);
 
   // (d) Adjacent 1-step swap down ("完成 1" index 1 <-> "完成 3" index 2) and back up
-  const c3Now = (await rowIn("已结束", "完成 3").boundingBox())!;
-  await dragTo(rowIn("已结束", "完成 1"), c3Now.y + c3Now.height * 0.6);
+  await dragTo(rowIn("已结束", "完成 1"), rowIn("已结束", "完成 3"), (b) => b.y + b.height * 0.6);
   await expect.poll(() => topDone()).toEqual(["完成 5", "完成 3", "完成 1", "完成 2", "完成 4"]);
 
-  const c3SwapUp = (await rowIn("已结束", "完成 3").boundingBox())!;
-  await dragTo(rowIn("已结束", "完成 1"), c3SwapUp.y + c3SwapUp.height * 0.35);
+  await dragTo(rowIn("已结束", "完成 1"), rowIn("已结束", "完成 3"), (b) => b.y + b.height * 0.35);
   await expect.poll(() => topDone()).toEqual(["完成 5", "完成 1", "完成 3", "完成 2", "完成 4"]);
 
   // 3. Reordering inside 需要处理 (status:attention): move last item to top.
   const [att0, att1, att2] = initialAttention;
-  const att0Box = (await rowIn("需要处理", att0).boundingBox())!;
-  await dragTo(rowIn("需要处理", att2), att0Box.y + 6);
+  await dragTo(rowIn("需要处理", att2), rowIn("需要处理", att0), (b) => b.y + 6);
   await expect.poll(() => titlesOf("需要处理")).toEqual([att2, att0, att1]);
 
   // 4. Pin via .pin-dropzone, pin into middle/bottom of 置顶, reorder within 置顶, and drag OUT of 置顶 into a specific middle slot of 已结束!
@@ -510,29 +511,24 @@ test("drag-and-drop places sessions into any slot across done, attention, projec
   await expect.poll(() => titlesOf("置顶")).toEqual(["完成 2"]);
 
   // Drag "完成 4" to bottom of 置顶 -> ["完成 2", "完成 4"].
-  const p2Box = (await rowIn("置顶", "完成 2").boundingBox())!;
-  await dragTo(rowIn("已结束", "完成 4"), p2Box.y + p2Box.height * 0.8);
+  await dragTo(rowIn("已结束", "完成 4"), rowIn("置顶", "完成 2"), (b) => b.y + b.height * 0.8);
   await expect.poll(() => titlesOf("置顶")).toEqual(["完成 2", "完成 4"]);
 
   // Drag "完成 3" into the MIDDLE of 置顶 (between "完成 2" and "完成 4") -> ["完成 2", "完成 3", "完成 4"].
-  const p4Box = (await rowIn("置顶", "完成 4").boundingBox())!;
-  await dragTo(rowIn("已结束", "完成 3"), p4Box.y + p4Box.height * 0.2);
+  await dragTo(rowIn("已结束", "完成 3"), rowIn("置顶", "完成 4"), (b) => b.y + b.height * 0.2);
   await expect.poll(() => titlesOf("置顶")).toEqual(["完成 2", "完成 3", "完成 4"]);
 
   // Reorder inside 置顶: move "完成 4" above "完成 2" -> ["完成 4", "完成 2", "完成 3"].
-  const pTop = (await rowIn("置顶", "完成 2").boundingBox())!;
-  await dragTo(rowIn("置顶", "完成 4"), pTop.y + 6);
+  await dragTo(rowIn("置顶", "完成 4"), rowIn("置顶", "完成 2"), (b) => b.y + 6);
   await expect.poll(() => titlesOf("置顶")).toEqual(["完成 4", "完成 2", "完成 3"]);
 
   // Drag "完成 4" OUT of 置顶 directly between "完成 5" and "完成 1" in 已结束, then move "完成 1" above "完成 5":
   // 置顶 keeps ["完成 2", "完成 3"] (reverse of natural ["完成 3", "完成 2"]), and top 3 of 已结束 become ["完成 1", "完成 5", "完成 4"]!
-  const c1InDone = (await rowIn("已结束", "完成 1").boundingBox())!;
-  await dragTo(rowIn("置顶", "完成 4"), c1InDone.y + c1InDone.height * 0.25);
+  await dragTo(rowIn("置顶", "完成 4"), rowIn("已结束", "完成 1"), (b) => b.y + b.height * 0.25);
   await expect.poll(() => titlesOf("置顶")).toEqual(["完成 2", "完成 3"]);
   await expect.poll(() => topDone(3)).toEqual(["完成 5", "完成 4", "完成 1"]);
 
-  const doneTopNow = (await rowIn("已结束", "完成 5").boundingBox())!;
-  await dragTo(rowIn("已结束", "完成 1"), doneTopNow.y + 6);
+  await dragTo(rowIn("已结束", "完成 1"), rowIn("已结束", "完成 5"), (b) => b.y + 6);
   await expect.poll(() => topDone(3)).toEqual(["完成 1", "完成 5", "完成 4"]);
 
   // 5. Switch to 按项目 (project grouping) and reorder mixed-status rows inside "demo".
@@ -542,9 +538,8 @@ test("drag-and-drop places sessions into any slot across done, attention, projec
 
   const demoBefore = await titlesOf("demo");
   expect(demoBefore.length).toBeGreaterThanOrEqual(4);
-  const demoFirstBox = (await group("demo").getByRole("listitem").first().boundingBox())!;
   const movedTitle = demoBefore[2];
-  await dragTo(rowIn("demo", movedTitle), demoFirstBox.y + 6);
+  await dragTo(rowIn("demo", movedTitle), group("demo").getByRole("listitem").first(), (b) => b.y + 6);
   await expect.poll(() => titlesOf("demo")).toEqual([movedTitle, demoBefore[0], demoBefore[1], ...demoBefore.slice(3)]);
 
   // 6. Switch back to 按状态, relaunch app, verify all custom orders persisted, then reset order.

@@ -53,8 +53,9 @@ test("Her: a reply from a message's buttons, from words selected in it, and what
   await expect(replied.locator(".bub-t")).toHaveText("[[mock:send]] 哪家近");
   // Message bubbles show the text cursor on selectable text, while buttons inside them keep the arrow.
   expect(await hers.locator(".bbub").evaluate((el) => getComputedStyle(el).cursor)).toBe("text");
-  expect(await replied.locator(".bub-t").evaluate((el) => getComputedStyle(el).cursor)).toBe("text");
-  expect(await replied.getByTestId("her-quote").evaluate((el) => getComputedStyle(el).cursor)).toBe("default");
+  // (The sent message's bubble may still be drawn again as it is confirmed: asked of the one shown.)
+  await expect(replied.locator(".bub-t")).toHaveCSS("cursor", "text");
+  await expect(replied.getByTestId("her-quote")).toHaveCSS("cursor", "default");
   // Inside the owner's indigo bubble, the quote card uses a translucent light plate and crisp white ink.
   await expect(replied.getByTestId("her-quote")).toHaveCSS("background-color", "rgba(255, 255, 255, 0.16)");
   await expect(replied.getByTestId("her-quote").locator(".rq-t b")).toHaveCSS("color", "rgb(255, 255, 255)");

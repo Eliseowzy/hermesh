@@ -411,7 +411,8 @@ test("tracks post-turn background tasks without premature completion, streams au
         const prev = el.previousElementSibling!;
         return { by: prev.getAttribute("data-testid") ?? prev.className, gap: Math.round(el.getBoundingClientRect().top - prev.getBoundingClientRect().bottom) };
       });
-    expect(await above()).toEqual({ by: "tr", gap: 9 });
+    // The reply's words show before its turn ends, and the working line goes only then.
+    await expect.poll(above).toEqual({ by: "tr", gap: 9 });
     await page.getByTestId("thread-composer-input").fill("sleep 3s\nsay Still serving");
     await page.getByTestId("composer-submit-btn").click();
     await expect(page.getByTestId("thread-working")).toBeVisible();

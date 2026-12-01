@@ -251,6 +251,12 @@ func TestOptionsOf(t *testing.T) {
 		{`{"configOptions":[{"id":"model","type":"select","currentValue":"","options":[]}]}`, "", " ", true},
 		{`{"configOptions":[{"id":"other","type":"boolean","currentValue":true},{"id":"llm","category":"model","type":"select","currentValue":"x","options":[{"group":"g","options":[{"value":"x","name":"X"},{"value":"x"},{"value":"y"}]}]},{"id":"t","category":"thought_level","type":"select","currentValue":"low","options":[{"value":"low"},{"value":"max"}]}]}`,
 			"x(X)low/max y()", "x low", true},
+		{`{"configOptions":[{"id":"model","category":"model","type":"select","currentValue":"auto","options":[{"value":"auto","name":"Auto"},{"value":"qmodel_latest","name":"QModel"}]},{"id":"reasoning_effort","category":"model","type":"select","currentValue":"high","options":[{"value":"low","name":"Low"},{"value":"high","name":"High"},{"value":"xhigh","name":"XHigh"}]}]}`,
+			"auto(Auto)low/high/xhigh qmodel_latest(QModel)", "auto high", true},
+		{`{"configOptions":[{"id":"reasoning_effort","category":"model","type":"select","currentValue":"high","options":[{"value":"low","name":"Low"},{"value":"high","name":"High"}]},{"id":"model","category":"model","type":"select","currentValue":"auto","options":[{"value":"auto","name":"Auto"},{"value":"qmodel_latest","name":"QModel"}]}]}`,
+			"auto(Auto)low/high qmodel_latest(QModel)", "auto high", true},
+		{`{"configOptions":[{"id":"other_model","category":"model","type":"select","currentValue":"alt","options":[{"value":"alt","name":"Alt"}]},{"id":"model","category":"model","type":"select","currentValue":"auto","options":[{"value":"auto","name":"Auto"}]},{"id":"t","category":"thought_level","type":"select","currentValue":"max","options":[{"value":"max"}]},{"id":"reasoning_effort","category":"model","type":"select","currentValue":"low","options":[{"value":"low"}]}]}`,
+			"auto(Auto)max", "auto max", true},
 		{`{"models":{"availableModels":[{"modelId":"m","name":"M"}],"currentModelId":"m"}}`, "m(M)", "m ", true},
 		{`{"models":{"availableModels":[],"currentModelId":""}}`, "", " ", true},
 	} {
@@ -305,5 +311,51 @@ func TestEmptyModelCatalogNotCached(t *testing.T) {
 	p.learn(modelContext(fakeBin, probeEnv), optionsOf(json.RawMessage(`{"configOptions":[{"id":"model","category":"model","type":"select","currentValue":"auto","options":[]}]}`)), false)
 	if l, fresh := p.models(modelContext(fakeBin, probeEnv)); !fresh || modelsText(l.models) != "auto(Auto) qwen3(Qwen3)" {
 		t.Fatalf("empty learn wiped cache: fresh=%v list=%+v", fresh, l)
+	}
+}
+
+func TestQoderReasoningEffortConfigOption(t *testing.T) {
+	t.Setenv("FAKE_ACP_STATE", t.TempDir())
+	t.Setenv("FAKE_ACP_OPTIONS", "")
+	t.Setenv("FAKE_ACP_CONFIG", "1")
+	t.Setenv("FAKE_ACP_CLOSE", "1")
+	t.Setenv("FAKE_ACP_MODEL_ID", "model")
+	t.Setenv("FAKE_ACP_EFFORT_ID", "reasoning_effort")
+	t.Setenv("FAKE_ACP_EFFORT_CATEGORY", "model")
+	t.Setenv("FAKE_ACP_MODELS", "auto,qmodel_latest")
+	t.Setenv("FAKE_ACP_EFFORTS", "auto=low,high;qmodel_latest=low,high,xhigh")
+	p := &Provider{Agent: Agent{Name: "qoder", Command: "fakeacp"}, Binary: fakeBin}
+
+	info := p.Discover(context.Background())
+	if !info.Available || !info.LoggedIn || info.ModelsState != runtime.ModelsKnown ||
+		modelsText(info.Models) != "auto(AUTO)low/high qmodel_latest(QMODEL_LATEST)low/high/xhigh" ||
+		info.Own.Model != "auto" || info.Own.Effort != "high" {
+		t.Fatalf("discover: %+v", info)
+	}
+
+	evs, err := runRuntimeTurn(t, p, runtime.StartSpec{
+		Workdir: t.TempDir(),
+		Selection: &sessionv1.ModelSelection{
+			Model: "qmodel_latest",
+			Options: map[string]*sessionv1.OptionValue{
+				"reasoningEffort": {Kind: &sessionv1.OptionValue_StringValue{StringValue: "low"}},
+			},
+		},
+	}, "settings")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var native runtime.Event
+	var msg string
+	for _, ev := range evs {
+		if ev.Kind == runtime.EventNativeSession {
+			native = ev
+		}
+		if ev.Kind == runtime.EventAssistantMessage {
+			msg = ev.Text
+		}
+	}
+	if native.Model != "qmodel_latest" || native.Effort != "low" || !strings.Contains(msg, "settings: qmodel_latest low") {
+		t.Fatalf("runtime turn: native=%+v msg=%q", native, msg)
 	}
 }

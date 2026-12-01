@@ -337,6 +337,11 @@ test("the session title bar floats over the conversation as liquid glass, resizi
   await cli("session", "start", "--project", "demo", "--agent", "gemini", "--title", "液态玻璃标题栏", "--prompt", `say ${paragraphs}`, "--wait");
   const { app, page } = await launch();
   try {
+    // Glass unless the system asks for less transparency (macOS's Reduce transparency): fixed here, whatever this machine's setting.
+    const cdp = await page.context().newCDPSession(page);
+    const transparency = (value: "reduce" | "no-preference") =>
+      cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value }] });
+    await transparency("no-preference");
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.getByTestId("nav-new-thread").click();
     await expect(page.locator(".ctool.glassbar")).toHaveCount(0);
@@ -376,6 +381,10 @@ test("the session title bar floats over the conversation as liquid glass, resizi
     expect(filterInfo.mapSvg).toContain('offset="1" stop-color="rgb(128,128,0)"');
     expect(filterInfo.scales).toEqual([22, 25, 28]);
     expect(filterInfo.bg).toMatch(/^rgba\(/);
+    // Asked for less transparency, the bar is solid.
+    await transparency("reduce");
+    expect(await bar.evaluate((el) => getComputedStyle(el).backdropFilter)).toBe("none");
+    await transparency("no-preference");
 
     const scroller = page.locator(".spage .cscroll");
     expect((await scroller.boundingBox())!.y).toBe(0);

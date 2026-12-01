@@ -593,25 +593,34 @@ struct OnboardingView: View {
 
     /// Signs back in to the profile this iPhone signed out of: on a server of
     /// one's own without a browser; on a hosted service with Claim(resume).
+    /// Whether the center is hosted is asked afresh: the core learns it after it starts, and
+    /// signed out it may learn it only as it signs in (which then asks for the browser).
     private func resumeSignIn() {
-        if !model.status.hosted {
-            error = nil
-            busy = true
-            Task {
-                defer { busy = false }
-                guard let api = model.api else { return }
+        error = nil
+        busy = true
+        Task {
+            guard let api = model.api else { busy = false; return }
+            await model.refreshStatus()
+            if !model.status.hosted {
                 do {
                     try await api.signIn()
                     model.arrived = false
                     await model.ready()
+                    busy = false
+                    return
                 } catch {
-                    self.error = (error as? APIError)?.message ?? error.localizedDescription
+                    await model.refreshStatus()
+                    if !model.status.hosted {
+                        self.error = (error as? APIError)?.message ?? error.localizedDescription
+                        busy = false
+                        return
+                    }
                 }
             }
-            return
+            // The browser's sign-in keeps busy until it comes back.
+            let center = hostedCenter(consoleURL: model.status.consoleURL) ?? officialCenter
+            openBrowserSignIn(center: center, resumeOwner: model.status.ownerID)
         }
-        let center = URL(string: model.status.consoleURL).flatMap { $0.host != nil ? $0 : nil } ?? officialCenter
-        openBrowserSignIn(center: center, resumeOwner: model.status.ownerID)
     }
 
     /// The service's sign-in page in a browser sheet; it comes back with a

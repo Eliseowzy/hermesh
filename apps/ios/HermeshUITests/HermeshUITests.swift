@@ -239,6 +239,39 @@ final class HermeshUITests: XCTestCase {
         }
     }
 
+    /// On the official service, Sign In after signing out opens the center's sign-in page for the owner
+    /// signed out of: at the center's root, not under the console page (the fixture answers only /app-login).
+    func testHostedSignInAgain() throws {
+        try join()
+        openMenu(); tap("account"); tap("account-settings-open")
+        let card = app.buttons["account-card"]
+        for _ in 0..<8 where !card.isHittable { app.swipeDown() }
+        card.tap()
+        reach("erase-everything")
+        app.buttons["退出登录…"].tap()
+        let alert = app.alerts["让这台 iPhone 退出登录？"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        alert.buttons["退出登录"].tap()
+
+        let signInAgain = app.buttons["sign-in-again"]
+        XCTAssertTrue(signInAgain.waitForExistence(timeout: 15), "signed-out onboarding shows Sign In")
+        // Started again while signed out (a new build installed): the core, not connected, still knows the center is hosted.
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(signInAgain.waitForExistence(timeout: 15), "signed-out state persists across launches")
+        signInAgain.tap()
+        let proceed = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["继续"]
+        XCTAssertTrue(proceed.waitForExistence(timeout: 30), "iOS asks before the sign-in opens")
+        proceed.tap()
+        let browser = XCUIApplication(bundleIdentifier: "com.apple.SafariViewService")
+        let page = browser.staticTexts["Fixture: Sign in to Hermesh"]
+        XCTAssertTrue(page.waitForExistence(timeout: 30), "the center's sign-in page, not a 404")
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "hosted-sign-in-page"; shot.lifetime = .keepAlways; add(shot)
+        browser.buttons["取消"].firstMatch.tap()
+        XCTAssertTrue(signInAgain.waitForExistence(timeout: 15), "cancelled: back on Sign In")
+    }
+
     func testHostedAccountDeletion() throws {
         try join()
         app.terminate()

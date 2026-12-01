@@ -377,6 +377,16 @@ func (o *Owner) stayConnected(ctx context.Context) {
 	for ctx.Err() == nil {
 		var done <-chan struct{}
 		var c *peer.Client
+		if o.Initialized() && o.isSignedOut() {
+			// Not connected, but Sign In must know whether this is a hosted
+			// center (its browser sign-in) after a restart too.
+			o.mu.Lock()
+			relayURL, known := o.relayURL, o.relayInfo != nil
+			o.mu.Unlock()
+			if !known {
+				o.fetchRelayInfo(relayURL)
+			}
+		}
 		if o.Initialized() && !o.isLeaving() && !o.isSignedOut() {
 			started := time.Now()
 			var err error

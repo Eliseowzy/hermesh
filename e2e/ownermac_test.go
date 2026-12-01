@@ -38,6 +38,9 @@ type ownerMac struct {
 	ownerDebug string // where the owner's hermeshd serves /metrics
 	repoHead   string // the owner's HEAD, which sessions must never move
 	addr       string // the owner's connection address
+	// inviteRelay, when set, is the relay the iPhone's join invites name
+	// instead of the owner's own (a hosted center's fixture in front of it).
+	inviteRelay string
 	// nproc, when set, is the owner daemon's limit on the user's processes
 	// (ulimit -u): it then can't start programs once they reach it.
 	nproc int

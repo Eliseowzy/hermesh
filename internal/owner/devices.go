@@ -1075,6 +1075,9 @@ func (o *Owner) SignIn(ctx context.Context, req *localv1.SignInRequest) error {
 	if err != nil {
 		return connect.NewError(connect.CodeUnavailable, fmt.Errorf("relay unreachable: %w", err))
 	}
+	o.mu.Lock()
+	o.relayInfo = info
+	o.mu.Unlock()
 	removed := info.OwnerId != ownerID
 	if !removed {
 		if info.Hosted {

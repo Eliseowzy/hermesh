@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -97,7 +98,7 @@ func TestIPhone(t *testing.T) {
 	if only == "" {
 		only = "testTheIPhoneApp"
 	}
-	if only == "testHostedAccountDeletion" {
+	if only == "testHostedAccountDeletion" || only == "testHostedSignInAgain" {
 		// Trust the browser fixture only on a new, disposable simulator. The
 		// same model as the Release demo supports the installed iOS 26 runtime.
 		r := run(t, nil, time.Minute, "xcrun", "simctl", "create", "Hermesh Hosted Deletion", "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro")
@@ -151,6 +152,9 @@ func TestIPhone(t *testing.T) {
 	var deletionOrigin string
 	if only == "testHostedAccountDeletion" {
 		deletionOrigin = iphoneHostedDeletion(t, w, device)
+	}
+	if only == "testHostedSignInAgain" {
+		iphoneHostedSignIn(t, w, device)
 	}
 	control := newIPhoneControl(t, w, sessions)
 	// HERMESH_IPHONE_PREVIEW=<seconds> keeps the world up instead, to look
@@ -530,7 +534,19 @@ func newIPhoneControl(t *testing.T, w *ownerMac, sessions map[string]string) str
 			http.Error(rw, err.Error(), 500)
 			return
 		}
-		reply(rw, map[string]string{"link": res.Link})
+		link := res.Link
+		if w.inviteRelay != "" {
+			u, err := url.Parse(link)
+			if err != nil {
+				http.Error(rw, err.Error(), 500)
+				return
+			}
+			q := u.Query()
+			q.Set("relay", w.inviteRelay)
+			u.RawQuery = q.Encode()
+			link = u.String()
+		}
+		reply(rw, map[string]string{"link": link})
 	})
 	// What the owner set for an agent's sessions on the Mac.
 	mux.HandleFunc("GET /agent-defaults", func(rw http.ResponseWriter, r *http.Request) {

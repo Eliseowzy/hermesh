@@ -36,7 +36,7 @@ func (s deletionRelayInfo) GetInfo(ctx context.Context, req *relayv1.GetInfoRequ
 // Only its capability metadata and the hosted console page are fixtures.
 func iphoneHostedDeletion(t *testing.T, w *ownerMac, device string) string {
 	t.Helper()
-	console := httptest.NewTLSServer(http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
+	return iphoneHosted(t, w, device, func(rw http.ResponseWriter, req *http.Request) {
 		if req.Method != http.MethodGet || req.URL.RequestURI() != "/account/delete" || req.Header.Get("Authorization") != "" {
 			http.NotFound(rw, req)
 			return
@@ -44,7 +44,40 @@ func iphoneHostedDeletion(t *testing.T, w *ownerMac, device string) string {
 		rw.Header().Set("Content-Type", "text/html; charset=utf-8")
 		rw.WriteHeader(http.StatusServiceUnavailable)
 		fmt.Fprint(rw, "<h1>Fixture: Account deletion is unavailable</h1>")
-	}))
+	})
+}
+
+// iphoneHostedSignIn: the hosted center's sign-in page, at its root as on
+// hermesh.io, for an iPhone that signed out to sign back in to its owner
+// (testHostedSignInAgain). The console is a page under the center
+// (/overview), and nothing but /app-login answers.
+func iphoneHostedSignIn(t *testing.T, w *ownerMac, device string) {
+	t.Helper()
+	_, owner, err := connaddr.Parse(w.addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	iphoneHosted(t, w, device, func(rw http.ResponseWriter, req *http.Request) {
+		q := req.URL.Query()
+		if req.Method != http.MethodGet || req.URL.Path != "/app-login" || q.Get("challenge") == "" || q.Get("owners") != owner {
+			http.NotFound(rw, req)
+			return
+		}
+		rw.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprint(rw, "<h1>Fixture: Sign in to Hermesh</h1>")
+	})
+	// The iPhone joins through the hosted center, as on hermesh.io, so that it is the relay its core asks.
+	if w.inviteRelay, _, err = connaddr.Parse(w.addr); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// iphoneHosted makes the test relay a hosted center for the iPhone: its
+// console at console/overview, trusted on the device; it returns the
+// console's origin.
+func iphoneHosted(t *testing.T, w *ownerMac, device string, page http.HandlerFunc) string {
+	t.Helper()
+	console := httptest.NewTLSServer(page)
 	t.Cleanup(console.Close)
 	cert := filepath.Join(t.TempDir(), "console.pem")
 	err := os.WriteFile(cert, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: console.Certificate().Raw}), 0o600)

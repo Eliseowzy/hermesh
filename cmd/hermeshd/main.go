@@ -214,6 +214,8 @@ A computer that runs no coding agents can approve instead: hermeshd device.`}
 			defer stop()
 			openLogFile(dataDir)
 			log := logger(verbose)
+			stopPower := startPowerGuard(ctx, dataDir, log)
+			defer stopPower()
 			startDaemonPerfLog(ctx, dataDir, log)
 			if n := rlimit.RaiseNoFile(); n > 0 { // Windows has no such limit
 				log.Info("open file limit", "soft", n)

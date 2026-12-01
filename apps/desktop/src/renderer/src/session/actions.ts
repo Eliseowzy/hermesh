@@ -15,7 +15,12 @@ export function copySessionId(st: Store, s: Session) {
   navigator.clipboard.writeText(s.sessionId).then(() => st.show(i18n.t("session:actions.copiedId")));
 }
 
-/** Puts the cursor in the pending question's answer field, if one is shown. */
-export function focusAnswer() {
-  document.getElementById("qtext")?.focus();
+/**
+ * Puts the cursor in the pending question's answer field, or on its first option when it takes no words.
+ * The question shows with its conversation, which may still be loading when the session is: a second for it.
+ */
+export function focusAnswer(until = performance.now() + 1000) {
+  const at = document.getElementById("qtext") ?? document.querySelector<HTMLElement>(".qx .qopt");
+  if (at) at.focus();
+  else if (performance.now() < until) requestAnimationFrame(() => focusAnswer(until));
 }

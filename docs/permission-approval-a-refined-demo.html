@@ -1,0 +1,1794 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark" data-font="std" data-rail="on">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>方案 A 精雕版 · iPhone 权限审批与快捷模式切换原型</title>
+<style>
+:root {
+  --font-ios: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Monaco, monospace;
+  --ease: cubic-bezier(.22, 1, .36, 1);
+  --dt: 15.5px;
+}
+
+html[data-font="std"] { --dt: 15.5px; }
+html[data-font="lg"]  { --dt: 17.8px; }
+html[data-font="xl"]  { --dt: 20px; }
+
+html[data-theme="dark"] {
+  --page: #0b0c10;
+  --page-fg: #ededf2;
+  --page-fg2: #9497a6;
+  --page-bd: rgba(255,255,255,.085);
+  --page-card: #15161c;
+  --page-btn: rgba(255,255,255,.08);
+  --page-bar: rgba(20,21,26,.92);
+
+  --ios-bg: #000000;
+  --ios-bg-rgb: 0,0,0;
+  --l1: rgba(255,255,255,.94);
+  --l2: rgba(235,235,245,.58);
+  --l3: rgba(235,235,245,.36);
+  --sep: rgba(255,255,255,.09);
+  --fill: rgba(255,255,255,.05);
+  --fill2: rgba(255,255,255,.095);
+  --fill3: rgba(255,255,255,.15);
+  --code-bg: rgba(8,9,13,.76);
+  --code-bd: rgba(255,255,255,.065);
+
+  --accent: #4c6ef5;
+  --accent-hi: #5c7cff;
+  --accent-t: #9bb0ff;
+  --accent-bg: rgba(76,110,245,.18);
+
+  --ok: #30c988;
+  --ok-bg: rgba(48,201,136,.15);
+  --warn: #f5a638;
+  --warn-hi: #ffba52;
+  --warn-bg: rgba(245,166,56,.15);
+  --warn-bd: rgba(245,166,56,.30);
+  --danger: #ff6262;
+  --danger-bg: rgba(255,95,95,.12);
+
+  --glass: rgba(26,26,31,.88);
+  --glass-btn: rgba(255,255,255,.085);
+  --glass-btn-hi: rgba(255,255,255,.14);
+  --glass-sh: 0 0 0 .5px rgba(255,255,255,.15), inset 0 .5px 0 rgba(255,255,255,.15), 0 16px 40px rgba(0,0,0,.66);
+  --glass-btn-sh: inset 0 .5px 0 rgba(255,255,255,.13), 0 0 0 .5px rgba(255,255,255,.09);
+
+  --seg-track: rgba(255,255,255,.07);
+  --seg-thumb: rgba(255,255,255,.15);
+  --seg-thumb-sh: 0 1px 4px rgba(0,0,0,.45), inset 0 .5px 0 rgba(255,255,255,.20);
+}
+
+html[data-theme="light"] {
+  --page: #e8eaf0;
+  --page-fg: #1b1c22;
+  --page-fg2: #606370;
+  --page-bd: rgba(0,0,0,.085);
+  --page-card: #ffffff;
+  --page-btn: rgba(20,24,40,.065);
+  --page-bar: rgba(246,247,250,.92);
+
+  --ios-bg: #f5f5f8;
+  --ios-bg-rgb: 245,245,248;
+  --l1: rgba(0,0,0,.89);
+  --l2: rgba(60,60,67,.62);
+  --l3: rgba(60,60,67,.38);
+  --sep: rgba(0,0,0,.08);
+  --fill: rgba(118,118,128,.075);
+  --fill2: rgba(118,118,128,.13);
+  --fill3: rgba(118,118,128,.20);
+  --code-bg: rgba(20,24,40,.052);
+  --code-bd: rgba(0,0,0,.065);
+
+  --accent: #3d5bff;
+  --accent-hi: #2f4ef2;
+  --accent-t: #2b47e8;
+  --accent-bg: rgba(61,91,255,.11);
+
+  --ok: #159962;
+  --ok-bg: rgba(21,153,98,.11);
+  --warn: #c76f05;
+  --warn-hi: #e0820d;
+  --warn-bg: rgba(212,117,8,.11);
+  --warn-bd: rgba(212,117,8,.28);
+  --danger: #d93025;
+  --danger-bg: rgba(217,48,37,.09);
+
+  --glass: rgba(252,252,254,.92);
+  --glass-btn: rgba(118,118,128,.11);
+  --glass-btn-hi: rgba(118,118,128,.18);
+  --glass-sh: 0 0 0 .5px rgba(0,0,0,.09), inset 0 .5px 0 rgba(255,255,255,.95), 0 14px 34px rgba(20,24,40,.13);
+  --glass-btn-sh: inset 0 .5px 0 rgba(255,255,255,.75), 0 0 0 .5px rgba(0,0,0,.06);
+
+  --seg-track: rgba(118,118,128,.12);
+  --seg-thumb: #ffffff;
+  --seg-thumb-sh: 0 1px 4px rgba(0,0,0,.12), 0 0 0 .5px rgba(0,0,0,.05);
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; padding: 0; overflow-x: hidden; }
+body {
+  background: var(--page);
+  color: var(--page-fg);
+  font: 14px/1.5 var(--font-ios);
+  -webkit-font-smoothing: antialiased;
+  padding-bottom: 102px;
+}
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+svg { display: block; flex: none; }
+
+/* ---------- Desktop Page Header ---------- */
+.desk-top {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 18px 24px 6px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px 20px;
+  flex-wrap: wrap;
+}
+.desk-top h1 { font-size: 18px; font-weight: 660; margin: 0; letter-spacing: -.01em; }
+.desk-top .sub { font-size: 13px; color: var(--page-fg2); margin-top: 2px; }
+.variant-tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 11px;
+  background: var(--page-card);
+  border: 1px solid var(--page-bd);
+}
+.variant-tabs button {
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 560;
+  color: var(--page-fg2);
+  transition: background .15s, color .15s;
+}
+.variant-tabs button.on {
+  background: var(--accent);
+  color: #fff;
+}
+
+/* ---------- Rationale Strip ---------- */
+.rationale {
+  max-width: 856px;
+  margin: 8px auto 2px;
+  padding: 11px 16px;
+  border-radius: 14px;
+  background: var(--page-card);
+  border: 1px solid var(--page-bd);
+  font-size: 12.5px;
+  line-height: 1.62;
+  color: var(--page-fg2);
+}
+.rationale b { color: var(--page-fg); font-weight: 620; }
+.rationale code {
+  font: .9em var(--mono);
+  background: var(--page-btn);
+  padding: 1px 5px;
+  border-radius: 5px;
+  color: var(--page-fg);
+}
+
+/* ---------- Stage ---------- */
+.stage {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 12px 20px 18px;
+  display: flex;
+  gap: 32px;
+  align-items: flex-start;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.dev-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+}
+.col-head {
+  width: 100%;
+  max-width: 402px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 4px;
+  font-size: 12.5px;
+  color: var(--page-fg2);
+}
+.col-head b { color: var(--page-fg); font-weight: 650; }
+.badge-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex: none;
+}
+.badge-pill.bad { background: rgba(235,85,85,.16); color: #f27272; }
+html[data-theme="light"] .badge-pill.bad { color: #cf3434; }
+.badge-pill.good { background: var(--ok-bg); color: var(--ok); }
+
+/* ---------- iPhone Viewport ---------- */
+.phone {
+  width: 402px;
+  height: 752px;
+  border-radius: 54px;
+  background: var(--ios-bg);
+  position: relative;
+  overflow: hidden;
+  overflow: clip;
+  box-shadow: 0 0 0 10px #1b1b1e, 0 0 0 11.5px #38383f, 0 26px 68px rgba(0,0,0,.46);
+  color: var(--l1);
+  font-size: var(--dt);
+  line-height: 1.44;
+  font-family: var(--font-ios);
+  user-select: none;
+}
+.island {
+  position: absolute;
+  top: 11px; left: 50%;
+  transform: translateX(-50%);
+  width: 122px; height: 34px;
+  border-radius: 20px;
+  background: #000;
+  z-index: 30;
+}
+.ios-sb {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 30px 0 38px;
+  font-weight: 600;
+  font-size: 15px;
+  z-index: 28;
+  pointer-events: none;
+}
+.ios-top-fade {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 110px;
+  z-index: 18;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    rgba(var(--ios-bg-rgb), .96) 0%,
+    rgba(var(--ios-bg-rgb), .80) 54%,
+    rgba(var(--ios-bg-rgb), 0) 100%
+  );
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.ios-nav {
+  position: absolute;
+  top: 52px; left: 0; right: 0;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px;
+  z-index: 20;
+  pointer-events: none;
+}
+.ios-nav > * { pointer-events: auto; }
+.glass {
+  background: var(--glass);
+  box-shadow: var(--glass-sh);
+  backdrop-filter: blur(26px) saturate(1.55);
+  -webkit-backdrop-filter: blur(26px) saturate(1.55);
+}
+.ios-orb {
+  width: 40px; height: 40px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--l1);
+  flex: none;
+}
+.ios-tcap {
+  height: 40px;
+  max-width: 222px;
+  min-width: 0;
+  border-radius: 20px;
+  padding: 0 15px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+  line-height: 1.18;
+}
+.ios-tcap b {
+  font-size: 13px;
+  font-weight: 620;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ios-tcap small {
+  font-size: 10.5px;
+  color: var(--l2);
+  margin-top: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.home-bar {
+  position: absolute;
+  bottom: 8px; left: 50%;
+  transform: translateX(-50%);
+  width: 136px; height: 5px;
+  border-radius: 3px;
+  background: var(--l1);
+  opacity: .80;
+  z-index: 35;
+  pointer-events: none;
+}
+
+/* ---------- Right Floating Rail ---------- */
+.side-rail {
+  position: absolute;
+  right: 8px;
+  bottom: 30px;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  transition: opacity .2s, transform .2s;
+}
+html[data-rail="off"] .side-rail {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(20px);
+}
+.rail-more {
+  width: 46px; height: 46px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--l1);
+}
+.rail-pill {
+  width: 46px;
+  padding: 5px 0;
+  border-radius: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.rail-it {
+  width: 38px; height: 42px;
+  border-radius: 19px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--l2);
+}
+.rail-it.on {
+  background: var(--fill2);
+  color: var(--accent-hi);
+}
+
+/* ---------- Scroll Stream ---------- */
+.ios-scroll {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 106px 66px 340px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  scrollbar-width: none;
+  transition: padding-right .2s var(--ease);
+}
+html[data-rail="off"] .ios-scroll { padding-right: 16px; }
+.ios-scroll::-webkit-scrollbar { display: none; }
+
+.um {
+  align-self: flex-end;
+  max-width: 86%;
+  background: var(--accent);
+  color: #fff;
+  border-radius: 18px;
+  padding: 9px 13px;
+  font-size: .92em;
+  line-height: 1.44;
+}
+.am {
+  font-size: .92em;
+  line-height: 1.54;
+  color: var(--l1);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.am p { margin: 0; }
+.tool-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 11px;
+  border-radius: 12px;
+  background: var(--fill);
+  box-shadow: inset 0 0 0 .5px var(--sep);
+  font-size: .8em;
+  color: var(--l2);
+}
+.tool-step .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); flex: none; }
+.tool-step .dot.warn { background: var(--warn); }
+.tool-step .dot.bad { background: var(--danger); }
+.tool-step code {
+  font: .92em var(--mono);
+  color: var(--l1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.settled-out {
+  font: .76em/1.45 var(--mono);
+  color: var(--l2);
+  background: var(--code-bg);
+  border: .5px solid var(--code-bd);
+  border-radius: 11px;
+  padding: 9px 11px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+/* ---------- Bottom Dock & Composer ---------- */
+.ios-dock {
+  position: absolute;
+  left: 10px;
+  right: 62px;
+  bottom: 24px;
+  z-index: 22;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: right .2s var(--ease);
+}
+html[data-rail="off"] .ios-dock { right: 10px; }
+.dock-fade {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 220px;
+  z-index: 16;
+  pointer-events: none;
+  background: linear-gradient(
+    to top,
+    rgba(var(--ios-bg-rgb), .98) 0%,
+    rgba(var(--ios-bg-rgb), .86) 44%,
+    rgba(var(--ios-bg-rgb), 0) 100%
+  );
+}
+
+.ios-cmp {
+  height: 48px;
+  border-radius: 24px;
+  padding: 5px 6px 5px 7px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14.5px;
+}
+.cmp-plus { width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--l1); flex: none; }
+.cmp-ph { flex: 1; min-width: 0; color: var(--l3); font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmp-stop { width: 34px; height: 34px; border-radius: 50%; background: var(--fill2); display: flex; align-items: center; justify-content: center; flex: none; }
+.cmp-stop i { width: 10px; height: 10px; border-radius: 2.5px; background: var(--l1); display: block; }
+.cmp-send { width: 34px; height: 34px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 44%, transparent); color: rgba(255,255,255,.85); display: flex; align-items: center; justify-content: center; flex: none; }
+
+/* ---------- Shared Icons & Code Well ---------- */
+.ag-icon {
+  width: 21px; height: 21px;
+  border-radius: 6px;
+  background: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  box-shadow: 0 0 0 .5px rgba(0,0,0,.08);
+  overflow: hidden;
+}
+.ag-icon.her {
+  background: linear-gradient(145deg, #292a35, #181920);
+  color: #fff;
+  box-shadow: 0 0 0 .5px rgba(255,255,255,.14);
+}
+.meta-pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex: none;
+}
+.meta-pill.warn { background: var(--warn-bg); color: var(--warn); }
+.meta-pill.cnt { background: var(--fill2); color: var(--l2); font-variant-numeric: tabular-nums; }
+
+.code-well {
+  background: var(--code-bg);
+  border: .5px solid var(--code-bd);
+  border-radius: 14px;
+  padding: 9px 11px;
+  font: .77em/1.46 var(--mono);
+  color: var(--l1);
+  max-height: 110px;
+  overflow-y: auto;
+  word-break: break-word;
+}
+.code-well .diff-del { color: var(--danger); display: block; }
+.code-well .diff-add { color: var(--ok); display: block; }
+.code-well .diff-ctx { color: var(--l2); display: block; }
+
+/* =====================================================================
+   BEFORE (CURRENT BROKEN IMPLEMENTATION)
+   ===================================================================== */
+.old-card {
+  padding: 18px;
+  border-radius: 34px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+.old-head { display: flex; align-items: center; gap: 8px; }
+.old-title { font-size: .96em; font-weight: 630; line-height: 1.3; color: var(--l1); }
+.old-reason { font-size: .82em; color: var(--l2); line-height: 1.35; }
+.old-row { display: flex; align-items: center; gap: 8px; }
+.old-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 46px;
+  padding: 10px 10px;
+  border-radius: 999px;
+  background: var(--glass-btn);
+  box-shadow: var(--glass-btn-sh);
+  color: var(--l1);
+  font-size: .9em;
+  font-weight: 520;
+  line-height: 1.24;
+  text-align: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.old-btn.shrink { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .82em; }
+.old-btn.pri {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 580;
+  box-shadow: inset 0 .5px 0 rgba(255,255,255,.26), 0 4px 14px rgba(76,110,245,.32);
+  padding: 11px 14px;
+}
+html[data-rail="on"] .old-btn.pri.wrap-bug { padding: 10px 18px; border-radius: 28px; line-height: 1.28; }
+
+/* =====================================================================
+   REFINED SCHEME A SURFACE (Concentric iOS 26 Card: R=26, pad=12 -> inner R=14)
+   ===================================================================== */
+.a-card {
+  border-radius: 26px;
+  padding: 13px 12px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  position: relative;
+  overflow: hidden;
+}
+.a-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px;
+}
+.a-head-l {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.a-title {
+  font-size: .94em;
+  font-weight: 660;
+  line-height: 1.3;
+  letter-spacing: -.012em;
+  color: var(--l1);
+}
+.a-sub {
+  font-size: .76em;
+  color: var(--l2);
+  line-height: 1.38;
+  margin-top: -5px;
+  padding: 0 2px;
+}
+.a-sub.agent { color: var(--l3); }
+
+/* Unified Concentric Buttons (R=14px matches R=26 card - 12px padding!) */
+.btn-con {
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 14px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-align: center;
+  line-height: 1.24;
+  transition: transform .09s var(--ease), background .14s, filter .14s;
+}
+.btn-con:active { transform: scale(.982); }
+.btn-con.pri {
+  background: linear-gradient(180deg, var(--accent-hi), var(--accent));
+  color: #fff;
+  font-size: .91em;
+  font-weight: 630;
+  box-shadow: inset 0 .5px 0 rgba(255,255,255,.30), 0 4px 14px rgba(76,110,245,.30);
+}
+.btn-con.pri:hover { filter: brightness(1.06); }
+.btn-con.warn-pri {
+  background: linear-gradient(180deg, var(--warn-hi), #de8715);
+  color: #161006;
+  font-size: .90em;
+  font-weight: 680;
+  box-shadow: inset 0 .5px 0 rgba(255,255,255,.38), 0 4px 14px rgba(245,166,56,.30);
+}
+.btn-con.warn-pri:hover { filter: brightness(1.05); }
+.btn-con.sec {
+  background: var(--glass-btn);
+  box-shadow: var(--glass-btn-sh);
+  color: var(--l1);
+  font-size: .87em;
+  font-weight: 560;
+}
+.btn-con.sec:hover { background: var(--glass-btn-hi); }
+.btn-con.sec-col {
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 14px;
+}
+.btn-con .sub-cap {
+  font-size: .78em;
+  font-weight: 430;
+  color: var(--l2);
+  line-height: 1.25;
+}
+.btn-con.sec-split {
+  justify-content: space-between;
+  padding: 9px 13px;
+}
+.btn-con.sec-split .tag-r {
+  font-size: .78em;
+  font-weight: 480;
+  color: var(--l2);
+  white-space: nowrap;
+}
+
+.a-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* =====================================================================
+   A1: INLINE APPLE-PAY-STYLE PERMISSION MODE ROW (Clear, Unmistakable)
+   ===================================================================== */
+.policy-row {
+  width: 100%;
+  padding: 8px 11px;
+  border-radius: 13px;
+  background: var(--fill);
+  box-shadow: inset 0 0 0 .5px var(--sep);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  transition: background .13s, transform .08s;
+}
+.policy-row:hover { background: var(--fill2); }
+.policy-row:active { transform: scale(.988); }
+.pr-l {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.pr-ic {
+  width: 24px; height: 24px;
+  border-radius: 8px;
+  background: var(--fill2);
+  color: var(--l2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.pr-ic.ok { background: var(--ok-bg); color: var(--ok); }
+.pr-txt {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.22;
+}
+.pr-k { font-size: 11px; color: var(--l3); }
+.pr-v { font-size: 12.5px; font-weight: 600; color: var(--l1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pr-r {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11.5px;
+  font-weight: 580;
+  color: var(--accent-t);
+  white-space: nowrap;
+  flex: none;
+}
+.pr-r.warn { color: var(--warn); }
+
+/* =====================================================================
+   A2: TRUST-LADDER SEGMENTED CONTROL + DYNAMIC PRIMARY CTA
+   ===================================================================== */
+.seg-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ios-seg {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+  padding: 3px;
+  border-radius: 13px;
+  background: var(--seg-track);
+  box-shadow: inset 0 0 0 .5px var(--sep);
+}
+.ios-seg button {
+  min-height: 31px;
+  padding: 4px 4px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 560;
+  color: var(--l2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  white-space: nowrap;
+  transition: background .16s var(--ease), color .14s, box-shadow .16s;
+}
+.ios-seg button.on {
+  background: var(--seg-thumb);
+  color: var(--l1);
+  font-weight: 630;
+  box-shadow: var(--seg-thumb-sh);
+}
+.ios-seg button.on.full {
+  background: var(--warn-bg);
+  color: var(--warn);
+  box-shadow: inset 0 0 0 .5px var(--warn-bd);
+}
+.ios-seg button:disabled {
+  opacity: .35;
+  cursor: not-allowed;
+}
+.seg-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 3px;
+  font-size: 11.5px;
+  line-height: 1.38;
+  color: var(--l2);
+}
+.seg-hint.warn { color: var(--warn); }
+.seg-hint-link {
+  color: var(--accent-t);
+  font-weight: 560;
+  white-space: nowrap;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.seg-hint-link:hover { text-decoration: underline; }
+
+/* =====================================================================
+   A3 & SHARED QUIET FOOTER (Balanced Deny + Thumb-Zone Mode Entry)
+   ===================================================================== */
+.a-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 2px;
+}
+.a-foot.center { justify-content: center; }
+.foot-deny {
+  min-height: 34px;
+  padding: 5px 12px;
+  border-radius: 10px;
+  color: var(--danger);
+  font-size: .85em;
+  font-weight: 580;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background .13s, transform .08s;
+}
+.foot-deny:hover { background: var(--danger-bg); }
+.foot-deny:active { transform: scale(.97); }
+.foot-deny.fullw { width: 100%; }
+
+.foot-mode {
+  min-height: 34px;
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: var(--fill);
+  box-shadow: inset 0 0 0 .5px var(--sep);
+  color: var(--l2);
+  font-size: 12px;
+  font-weight: 550;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background .13s, color .13s, transform .08s;
+}
+.foot-mode:hover { background: var(--fill2); color: var(--l1); }
+.foot-mode:active { transform: scale(.97); }
+.foot-mode .acc { color: var(--accent-t); font-weight: 600; }
+
+/* =====================================================================
+   IN-CARD NAVIGATION PUSH: PERMISSION MODE PICKER (Apple Pay Style!)
+   ===================================================================== */
+@keyframes slide-in-r {
+  from { opacity: 0; transform: translateX(18px); }
+  to { opacity: 1; transform: none; }
+}
+.push-view {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  animation: slide-in-r .20s var(--ease);
+}
+.push-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 2px;
+}
+.push-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 13px;
+  font-weight: 580;
+  color: var(--accent-t);
+  padding: 3px 6px 3px 2px;
+  border-radius: 8px;
+}
+.push-back:hover { background: var(--fill2); }
+.push-ttl {
+  font-size: 13.5px;
+  font-weight: 640;
+  color: var(--l1);
+}
+.mode-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.mode-item {
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: 13px;
+  background: var(--fill);
+  box-shadow: inset 0 0 0 .5px var(--sep);
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  text-align: left;
+  transition: background .13s, box-shadow .13s, transform .08s;
+}
+.mode-item:hover:not(:disabled) { background: var(--fill2); }
+.mode-item:active:not(:disabled) { transform: scale(.988); }
+.mode-item.on {
+  background: var(--accent-bg);
+  box-shadow: inset 0 0 0 1px rgba(102,128,255,.45);
+}
+.mode-item.full-item {
+  background: var(--warn-bg);
+  box-shadow: inset 0 0 0 .5px var(--warn-bd);
+}
+.mode-item.full-item.picked {
+  box-shadow: inset 0 0 0 1.4px var(--warn);
+}
+.mode-item:disabled { opacity: .42; cursor: not-allowed; }
+.mi-ic {
+  width: 18px; height: 18px;
+  margin-top: 1px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent-t);
+  flex: none;
+}
+.mode-item.full-item .mi-ic { color: var(--warn); }
+.mi-b { flex: 1; min-width: 0; }
+.mi-t { font-size: 13px; font-weight: 600; color: var(--l1); line-height: 1.28; }
+.mode-item.full-item .mi-t { color: var(--warn); }
+.mi-d { font-size: 11.2px; color: var(--l2); line-height: 1.34; margin-top: 2px; }
+
+.full-warn-note {
+  font-size: 11.5px;
+  line-height: 1.44;
+  color: var(--l2);
+  background: var(--fill);
+  border-radius: 11px;
+  padding: 8px 10px;
+  border: .5px solid var(--warn-bd);
+}
+.full-warn-note b { color: var(--warn); font-weight: 600; }
+
+.mode-toast {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 550;
+  color: var(--ok);
+  background: var(--ok-bg);
+  padding: 4px 9px;
+  border-radius: 9px;
+  align-self: flex-start;
+}
+
+.replay-pill {
+  position: absolute;
+  left: 50%;
+  bottom: 92px;
+  transform: translateX(-50%);
+  z-index: 26;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 580;
+  color: var(--accent-t);
+}
+
+/* ---------- Desktop Bottom Control Bar ---------- */
+.desk-ctl {
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  z-index: 90;
+  background: var(--page-bar);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-top: 1px solid var(--page-bd);
+  padding: 9px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: center;
+  font-size: 12.5px;
+}
+.desk-ctl .g { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.desk-ctl .g > b { color: var(--page-fg2); font-weight: 500; margin-right: 2px; }
+.desk-ctl button {
+  height: 27px;
+  padding: 0 10px;
+  border-radius: 7px;
+  background: var(--page-btn);
+  color: var(--page-fg);
+  font-size: 12px;
+  transition: background .14s, color .14s;
+}
+.desk-ctl button.on { background: var(--accent); color: #fff; }
+.desk-ctl button.replay-btn {
+  background: var(--accent-bg);
+  color: var(--accent-t);
+  font-weight: 580;
+}
+
+@media (max-width: 880px) {
+  body { padding-bottom: 120px; }
+  .desk-top { padding: 14px 16px 4px; }
+  .rationale { margin: 8px 16px 2px; }
+  .stage { padding: 10px 12px 16px; gap: 22px; }
+  .phone { width: min(392px, calc(100vw - 24px)); height: 760px; border-radius: 44px; }
+}
+</style>
+</head>
+<body>
+
+<header class="desk-top">
+  <div>
+    <h1>方案 A 精雕版 · 3 种更直观的权限范围与模式交互</h1>
+    <div class="sub">统一同心圆角、去掉隐蔽的右上角小标签，把「权限模式 / 完全访问」放进自然视线与拇指路径（均可真实点击）</div>
+  </div>
+  <div class="variant-tabs" id="variantTabs" role="tablist">
+    <button class="on" data-v="a2">A2 · 分段信任滑块（推荐）</button>
+    <button data-v="a1">A1 · 内嵌权限模式行</button>
+    <button data-v="a3">A3 · 底部双轻键 + 卡片内切页</button>
+  </div>
+</header>
+
+<div class="rationale" id="rationale"></div>
+
+<main class="stage">
+  <section class="dev-col">
+    <div class="col-head">
+      <span><b>现状（线上）</b> · 3 颗大胶囊硬塞单行</span>
+      <span class="badge-pill bad">拥挤 / 折行 / 无法调模式</span>
+    </div>
+    <div class="phone" id="phoneBefore"></div>
+  </section>
+
+  <section class="dev-col">
+    <div class="col-head">
+      <span id="afterLabel"></span>
+      <span class="badge-pill good" id="afterBadge"></span>
+    </div>
+    <div class="phone" id="phoneAfter"></div>
+  </section>
+</main>
+
+<div class="desk-ctl" id="deskCtl">
+  <div class="g">
+    <b>场景</b>
+    <button class="on" data-sc="cmd">命令执行（同截图）</button>
+    <button data-sc="longzh">长中文文案</button>
+    <button data-sc="en">英文原版</button>
+    <button data-sc="diff">项目外 Diff</button>
+    <button data-sc="her">Her 网站授权 (1/3)</button>
+  </div>
+  <div class="g">
+    <b>宽度</b>
+    <button class="on" data-rail="on">含右侧浮条</button>
+    <button data-rail="off">全宽竖屏</button>
+  </div>
+  <div class="g">
+    <b>权限上限</b>
+    <button class="on" data-ceil="full">允许完全访问</button>
+    <button data-ceil="smart">受限（禁完全）</button>
+  </div>
+  <div class="g">
+    <b>字号</b>
+    <button class="on" data-font="std">标准</button>
+    <button data-font="lg">大字</button>
+    <button data-font="xl">特大</button>
+  </div>
+  <div class="g">
+    <b>外观</b>
+    <button class="on" data-theme="dark">深色</button>
+    <button data-theme="light">浅色</button>
+  </div>
+  <div class="g">
+    <button class="replay-btn" id="replayAll">↺ 重置审批</button>
+  </div>
+</div>
+
+<script>
+const SCENARIOS = {
+  cmd: {
+    sessionTitle: "环境工具链探测",
+    sessionWhere: "Mac Studio · hermesh",
+    agent: "agy",
+    userMsg: "先检查一下当前目录结构，并确认本机装了哪些 AI CLI 工具。",
+    agentMsg: "好的，我先列出当前目录并检查已安装的 CLI 工具路径：",
+    title: "运行这条命令?",
+    reason: "Command execution requires approval",
+    code: "ls -la && which claude codex gemini agy opencode cursor amp 2>&1 || true",
+    codeKind: "cmd",
+    outside: false,
+    queue: null,
+    subAgent: null,
+    allowOnce: "这次允许",
+    allowAlways: "本会话一直允许",
+    alwaysTag: "同类命令",
+    alwaysNote: "本会话内同类命令不再询问",
+    segOnce: "仅这次",
+    segAlways: "一直允许",
+    segFull: "完全访问",
+    hintOnce: "仅允许这一次，下次仍会询问",
+    hintAlways: "本次对话中，同类操作不再询问",
+    hintFull: "切到完全访问，本次对话所有操作都不再询问",
+    ctaOnce: "这次允许",
+    ctaAlways: "一直允许",
+    ctaFull: "开启完全访问并允许",
+    deny: "拒绝",
+    afterOutput: "drwxr-xr-x  35 yee  staff  1120  .\n/usr/local/bin/claude\n/opt/homebrew/bin/agy\n/opt/homebrew/bin/codex"
+  },
+  longzh: {
+    sessionTitle: "发布前构建脚本校验",
+    sessionWhere: "MacBook Pro · hermesh",
+    agent: "agy",
+    userMsg: "帮我跑一下集成测试脚本，并把失败用例的日志摘要出来。",
+    agentMsg: "需要运行本地测试命令来收集失败日志：",
+    title: "运行这条命令?",
+    reason: "命令会读取工作区测试夹具并写入临时日志目录",
+    code: "pnpm --filter @hermesh/desktop test:e2e -- --grep \"approval\" --reporter=line",
+    codeKind: "cmd",
+    outside: false,
+    queue: null,
+    subAgent: null,
+    allowOnce: "仅这次允许执行",
+    allowAlways: "在这个会话里一直允许",
+    alwaysTag: "pnpm --filter",
+    alwaysNote: "以 “pnpm --filter” 开头的命令本会话不再询问",
+    segOnce: "仅本次",
+    segAlways: "同类一直",
+    segFull: "完全访问",
+    hintOnce: "仅放行当前这一条测试命令",
+    hintAlways: "以 “pnpm --filter” 开头的命令在本会话直接放行",
+    hintFull: "放开本会话全部权限，后续命令与改文件直接执行",
+    ctaOnce: "仅这次允许执行",
+    ctaAlways: "在这个会话里一直允许",
+    ctaFull: "开启完全访问并执行",
+    deny: "拒绝执行",
+    afterOutput: "✓ approval-card.spec.ts (4 passed, 1.8s)\nAll checks green."
+  },
+  en: {
+    sessionTitle: "Check local CLI toolchain",
+    sessionWhere: "Mac Studio · hermesh",
+    agent: "agy",
+    userMsg: "Check the current folder and verify which agent CLIs are available in PATH.",
+    agentMsg: "I’ll inspect the directory and look up the installed CLI binaries:",
+    title: "Run this command?",
+    reason: "Command execution requires approval",
+    code: "ls -la && which claude codex gemini agy opencode cursor amp 2>&1 || true",
+    codeKind: "cmd",
+    outside: false,
+    queue: null,
+    subAgent: null,
+    allowOnce: "Allow Once",
+    allowAlways: "Always Allow in Session",
+    alwaysTag: "Similar",
+    alwaysNote: "Auto-approve similar commands in this session",
+    segOnce: "Once",
+    segAlways: "Similar",
+    segFull: "Full Access",
+    hintOnce: "Run this command once; keep asking next time",
+    hintAlways: "Auto-allow similar commands in this session",
+    hintFull: "Switch session to Full Access & run immediately",
+    ctaOnce: "Allow Once",
+    ctaAlways: "Always Allow in Session",
+    ctaFull: "Turn On Full Access & Run",
+    deny: "Deny",
+    afterOutput: "/usr/local/bin/claude\n/opt/homebrew/bin/agy\n/opt/homebrew/bin/gemini"
+  },
+  diff: {
+    sessionTitle: "修复代理环境变量",
+    sessionWhere: "Mac Studio · hermesh",
+    agent: "agy",
+    userMsg: "把 hermesh CLI 的补全脚本加到我的 shell 配置里。",
+    agentMsg: "准备向你的 ~/.zshrc 追加自动补全配置：",
+    title: "修改 .zshrc?",
+    reason: "目标文件位于当前项目目录之外，需要确认写入权限",
+    codeKind: "diff",
+    diffLines: [
+      { t: "ctx", s: "  export PATH=\"$HOME/.local/bin:$PATH\"" },
+      { t: "del", s: "- # hermesh completion not configured" },
+      { t: "add", s: "+ eval \"$(hermesh completion zsh)\"" },
+      { t: "add", s: "+ export HERMESH_AUTO_UPDATE=1" }
+    ],
+    outside: true,
+    outsideLabel: "项目外",
+    queue: null,
+    subAgent: null,
+    allowOnce: "这次允许",
+    allowAlways: "一直允许修改此文件",
+    alwaysTag: "~/.zshrc",
+    alwaysNote: "当前会话允许继续修改 ~/.zshrc",
+    segOnce: "仅本次",
+    segAlways: "此文件一直",
+    segFull: "完全访问",
+    hintOnce: "仅写入这一次改动",
+    hintAlways: "本会话内继续修改 ~/.zshrc 不再询问",
+    hintFull: "切为「完全访问」，后续改文件与跑命令直接放行",
+    ctaOnce: "这次允许",
+    ctaAlways: "一直允许修改此文件",
+    ctaFull: "开启完全访问并写入",
+    deny: "拒绝",
+    afterOutput: "Updated ~/.zshrc (+2 -1 lines)."
+  },
+  her: {
+    sessionTitle: "Her · 个人助理",
+    sessionWhere: "Mac mini · 在线",
+    agent: "her",
+    userMsg: "帮我看一下 GitHub 上 hermesh 仓库今天新开的 Issue，整理个优先级列表。",
+    agentMsg: "我需要先访问 github.com 读取最新的 Issue 列表：",
+    title: "允许 Her 使用 github.com?",
+    reason: "打开仓库页面并读取公开的 Issue 列表",
+    code: "https://github.com/hermesh-ai/hermesh/issues?q=is%3Aissue+is%3Aopen",
+    codeKind: "cmd",
+    outside: false,
+    queue: { cur: 1, total: 3 },
+    subAgent: "子代理 · GitHub 调研助手",
+    allowOnce: "这次允许",
+    allowAlways: "始终允许 github.com",
+    alwaysTag: "此网站",
+    alwaysNote: "在此环境中对此网站浏览与操作不再询问",
+    segOnce: "仅本次",
+    segAlways: "始终允许此站",
+    segFull: "完全访问",
+    hintOnce: "仅本次允许访问 github.com",
+    hintAlways: "记住 github.com 授权，在此环境以后不再询问",
+    hintFull: "为 Her 开启完全访问（含子代理与定时任务）并立即执行",
+    ctaOnce: "这次允许",
+    ctaAlways: "始终允许 github.com",
+    ctaFull: "为 Her 开启完全访问并执行",
+    deny: "拒绝",
+    afterOutput: "已读取 12 条新 Issue，正在继续处理队列中的第 2 项授权…"
+  }
+};
+
+const SESSION_MODES = [
+  { id: "supervised", zh: "受控审批", en: "Supervised", hintZh: "每次改文件、跑命令或调用外部工具前询问", hintEn: "Asks before each edit, command or outside tool" },
+  { id: "autoEdits", zh: "自动接受编辑", en: "Auto-Accept Edits", hintZh: "自动改项目内文件；跑命令与敏感文件前询问", hintEn: "Auto-edits project files; asks before commands" },
+  { id: "smartAuto", zh: "智能自动", en: "Smart Auto", hintZh: "自动改文件并跑常规构建测试；高风险前询问", hintEn: "Routine edits & tests run auto; asks on risky steps" },
+  { id: "fullAccess", zh: "完全访问", en: "Full Access", hintZh: "放开本会话全部权限，后续操作不再询问", hintEn: "Unlocks full access for this session", full: true }
+];
+const HER_MODES = [
+  { id: "manual", zh: "询问我", en: "Ask Me", hintZh: "执行操作与访问未授权网站前先询问", hintEn: "Asks before acting or visiting new sites" },
+  { id: "fullAccess", zh: "完全访问", en: "Full Access", hintZh: "不再询问（含子代理与定时任务），请仅在完全信任时开启", hintEn: "Acts without asking (including sub-agents)", full: true }
+];
+
+const RATIONALES = {
+  a2: {
+    label: "<b>A2（推荐）</b> · 信任档位分段滑块 + 动态主按钮",
+    badge: "零隐藏 · 天然防误触",
+    html: `<b>为什么更精致且一眼看懂：</b>把「这次允许 / 同类一直允许 / ⚡ 完全访问」做成 iOS 最经典的<b>三段式滑块</b>直接摆在主按钮正上方，默认停在 <code>仅本次</code>（直接点蓝色主按钮 1 步放行）。往右点一下 <code>⚡ 完全访问</code>，下方说明实时切换为琥珀色提示、主按钮同步变成 <b>琥珀色「开启完全访问并执行」</b>——<b>无需额外二次确认弹窗，却天然具备「选档 + 确认」两步防误触</b>；想调「自动接受编辑 / 智能自动」直接点提示右侧 <code>全部模式 ›</code> 卡片内丝滑推进！`
+  },
+  a1: {
+    label: "<b>A1</b> · 精修同心圆角栈 + 内嵌「权限模式行」",
+    badge: "Apple Pay 质感 · 清晰直觉",
+    html: `<b>为什么比右上角小标签好得多：</b>彻底去掉容易被当成静态徽章的右上角小标签，改为在命令预览与主按钮之间嵌入一条 <b>Apple Pay / 系统设置风格的可点击行</b>（<code>🛡 权限模式 · 受控审批</code> / <code>修改 · 全权限 ›</code>），视线从命令扫向按钮时 100% 必然经过。点击整行会在<b>原卡片内横向丝滑推进</b>到 4 档模式选择页（不再弹悬浮菜单遮挡聊天），同时统一所有按钮为 <code>14px</code> 同心圆角（与 <code>26px</code> 外框严丝合缝）。`
+  },
+  a3: {
+    label: "<b>A3</b> · 极简同心栈 + 底部双轻键",
+    badge: "双1步直达 · 拇指区调模式",
+    html: `<b>保留「这次允许」和「一直允许」双 1 步直达的极致精简版：</b>卡片主体只有两颗对齐的同心圆角按钮（蓝色 <code>这次允许</code> + 玻璃 <code>本会话一直允许 · 同类命令</code>），最底部把原本孤零零居中的 <code>拒绝</code> 升级为左右平衡的拇指区轻操作栏：左 <code>拒绝</code>、右 <code>🛡 受控审批 · 改模式 ›</code>。点击右下角同样采用<b>卡片内横向推进</b>切换 4 档模式或放开全权限，既干净又不丢发现性。`
+  }
+};
+
+const state = {
+  variant: "a2",
+  scenario: "cmd",
+  rail: "on",
+  ceiling: "full",
+  font: "std",
+  theme: "dark",
+  mode: "supervised",
+  herMode: "manual",
+  seg: "once",        // for A2: "once" | "always" | "full"
+  pushModes: false,   // in-card NavigationStack push to mode picker
+  pickedFullInPush: false,
+  modeToast: null,
+  beforeDecision: null,
+  afterDecision: null,
+  herStepBefore: 1,
+  herStepAfter: 1
+};
+
+let agyGradSeq = 0;
+function agySVG() {
+  const id = "agG" + (++agyGradSeq);
+  return `<span class="ag-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+    <defs><linearGradient id="${id}" x1="3" y1="21" x2="21" y2="3" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8"/><stop offset="48%" stop-color="#4f46e5"/><stop offset="100%" stop-color="#ec4899"/>
+    </linearGradient></defs>
+    <path d="M5.2 19.2C6.8 14.4 9.5 4.5 12 4.5C14.5 4.5 17.2 14.4 18.8 19.2C17.1 17.1 14.9 15.6 12 15.6C9.1 15.6 6.9 17.1 5.2 19.2Z" fill="url(#${id})"/>
+  </svg></span>`;
+}
+function herSVG() {
+  return `<span class="ag-icon her"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M5 10V5.5l4 2.5h6l4-2.5V10a7 7 0 0 1-14 0Z"/><circle cx="9.5" cy="11.5" r=".8" fill="currentColor"/><circle cx="14.5" cy="11.5" r=".8" fill="currentColor"/>
+  </svg></span>`;
+}
+function shieldSVG(sz = 12) {
+  return `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></svg>`;
+}
+function boltSVG(sz = 12) {
+  return `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 4.5 13.5H11L10 22l9.5-12H13V2Z"/></svg>`;
+}
+function chevR(sz = 12) {
+  return `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>`;
+}
+function chevL(sz = 14) {
+  return `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>`;
+}
+
+function getModesFor(sc) { return sc.agent === "her" ? HER_MODES : SESSION_MODES; }
+function currentModeId(sc) { return sc.agent === "her" ? state.herMode : state.mode; }
+function modeLabel(m) { return state.scenario === "en" ? m.en : m.zh; }
+function modeHint(m) { return state.scenario === "en" ? m.hintEn : m.hintZh; }
+function isFullAllowed(sc) { return sc.agent === "her" ? true : state.ceiling === "full"; }
+function esc(s) { return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+
+function railHTML() {
+  return `<div class="side-rail">
+    <div class="rail-more glass">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="18" cy="12" r="1.8"/></svg>
+    </div>
+    <div class="rail-pill glass">
+      <div class="rail-it"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 12a8 8 0 0 1-8 8H7l-4 3v-6a8 8 0 1 1 18-5Z"/></svg></div>
+      <div class="rail-it on"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 9-4 3 4 3M16 9l4 3-4 3M13.5 6l-3 12"/></svg></div>
+      <div class="rail-it"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10V5.5l4 2.5h6l4-2.5V10a7 7 0 0 1-14 0Z"/></svg></div>
+      <div class="rail-it"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 13l3-3"/><path d="M4.9 18A9 9 0 1 1 19.1 18"/></svg></div>
+    </div>
+  </div>`;
+}
+
+function composerHTML() {
+  return `<div class="ios-cmp glass">
+    <div class="cmp-plus"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></div>
+    <div class="cmp-ph">${state.scenario === "en" ? "Follow up, queued for next turn…" : "继续说，会排到下一轮…"}</div>
+    <div class="cmp-stop"><i></i></div>
+    <div class="cmp-send"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></div>
+  </div>`;
+}
+
+function renderCodePreview(sc) {
+  let inner = sc.codeKind === "diff"
+    ? sc.diffLines.map(l => `<span class="diff-${l.t}">${esc(l.s)}</span>`).join("")
+    : esc(sc.code);
+  return `<div class="code-well">${inner}</div>`;
+}
+
+function decisionSummaryHTML(decision, sc) {
+  if (!decision) return "";
+  const isEn = state.scenario === "en";
+  if (decision.kind === "fullAccess") {
+    return `
+      <div class="tool-step">
+        <span class="dot warn"></span>
+        <span>${isEn ? "Switched to Full Access · no more prompts in this session" : "已切换为「完全访问」· 本会话后续不再询问"}</span>
+      </div>
+      <div class="tool-step">
+        <span class="dot"></span>
+        <span>${isEn ? "Approved & ran current request" : "已自动放行当前请求"}</span>
+      </div>
+      <div class="settled-out">${esc(sc.afterOutput)}</div>
+    `;
+  }
+  const isDeny = decision.kind === "deny";
+  const label = decision.kind === "once"
+    ? (isEn ? `Allowed once (${decision.label})` : `已允许本次操作（${decision.label}）`)
+    : decision.kind === "always"
+    ? (isEn ? `Always allowed (${decision.label})` : `已设为长期允许（${decision.label}）`)
+    : (isEn ? `Denied (${decision.label})` : `已拒绝操作（${decision.label}）`);
+  return `
+    <div class="tool-step">
+      <span class="dot ${isDeny ? "bad" : ""}"></span>
+      <span>${esc(label)}</span>
+    </div>
+    ${isDeny
+      ? `<div class="am"><p style="color:var(--l2)">${isEn ? "Cancelled. Tell me how you’d like to proceed." : "已取消执行。你可以直接告诉我希望换哪种方式处理。"}</p></div>`
+      : `<div class="settled-out">${esc(sc.afterOutput)}</div>`
+    }
+  `;
+}
+
+function buildBeforeCard(sc) {
+  if (state.beforeDecision) return "";
+  const icon = sc.agent === "her" ? herSVG() : agySVG();
+  const wrapBug = (state.scenario === "cmd") ? "wrap-bug" : "";
+  const priText = (state.scenario === "cmd" && state.rail === "on") ? "这次<br>允许" : esc(sc.allowOnce);
+  return `
+    <div class="old-card glass">
+      <div class="old-head">
+        ${icon}
+        <div class="old-title">${esc(sc.title)}</div>
+        ${sc.outside ? `<span style="margin-left:auto;font-size:.74em;color:var(--l2);white-space:nowrap">${esc(sc.outsideLabel)}</span>` : ""}
+        ${sc.queue ? `<span style="margin-left:auto;font-size:.74em;color:var(--l2);white-space:nowrap">${state.herStepBefore} of ${sc.queue.total}</span>` : ""}
+      </div>
+      ${sc.subAgent ? `<div style="font-size:.75em;color:var(--l2);margin-top:-6px">${esc(sc.subAgent)}</div>` : ""}
+      ${sc.reason ? `<div class="old-reason">${esc(sc.reason)}</div>` : ""}
+      ${renderCodePreview(sc)}
+      <div class="old-row">
+        <button class="old-btn" data-act="before:deny">${esc(sc.deny)}</button>
+        <button class="old-btn shrink" data-act="before:always">${esc(sc.allowAlways)}</button>
+        <button class="old-btn pri ${wrapBug}" data-act="before:once">${priText}</button>
+      </div>
+    </div>
+  `;
+}
+
+function buildPushModeCard(sc) {
+  const isEn = state.scenario === "en";
+  const isHer = sc.agent === "her";
+  const modes = getModesFor(sc);
+  const cur = currentModeId(sc);
+  const allowFull = isFullAllowed(sc);
+
+  const items = modes.map(m => {
+    const isFull = Boolean(m.full);
+    const active = !state.pickedFullInPush && cur === m.id;
+    const pickedFull = isFull && state.pickedFullInPush;
+    const disabled = isFull && !allowFull;
+    const hint = disabled
+      ? (isEn ? "Above the limit this machine or grant allows" : "超出当前设备或授权上限，无法开启")
+      : modeHint(m);
+    return `
+      <button class="mode-item ${active ? "on" : ""} ${isFull ? "full-item" : ""} ${pickedFull ? "picked" : ""}" data-push-pick="${m.id}" ${disabled ? "disabled" : ""}>
+        <span class="mi-ic">
+          ${isFull ? boltSVG(14) : (active ? `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>` : "")}
+        </span>
+        <span class="mi-b">
+          <div class="mi-t">${esc(modeLabel(m))}</div>
+          <div class="mi-d">${esc(hint)}</div>
+        </span>
+      </button>
+    `;
+  }).join("");
+
+  const fullConfirmFooter = state.pickedFullInPush ? `
+    <div class="full-warn-note">
+      ${isHer
+        ? `<b>高权限提示：</b>Her 及子代理、定时任务在这台 Mac 上将直接操作不再询问，并立即放行当前请求。`
+        : (isEn
+          ? `<b>Full Access:</b> Agent will run commands & edits in this session without asking, and immediately run this request.`
+          : `<b>确认放开：</b>本会话后续命令与改文件将直接执行不再询问（仍受设备上限约束），并立即放行当前请求。`)}
+    </div>
+    <button class="btn-con warn-pri" data-confirm-full="1">${boltSVG(14)}<span>${esc(sc.ctaFull)}</span></button>
+  ` : "";
+
+  return `
+    <div class="a-card glass">
+      <div class="push-view">
+        <div class="push-nav">
+          <button class="push-back" data-push-close="1">${chevL(15)}<span>${isEn ? "Back" : "返回审批"}</span></button>
+          <span class="push-ttl">${isEn ? "Permission Mode" : (isHer ? "Her 权限模式" : "会话权限模式")}</span>
+          <span style="width:46px"></span>
+        </div>
+        <div class="mode-list">${items}</div>
+        ${fullConfirmFooter}
+      </div>
+    </div>
+  `;
+}
+
+function buildAfterCard(sc) {
+  if (state.afterDecision) return "";
+  if (state.pushModes) return buildPushModeCard(sc);
+
+  const isEn = state.scenario === "en";
+  const icon = sc.agent === "her" ? herSVG() : agySVG();
+  const qBadge = sc.queue ? `<span class="meta-pill cnt">${state.herStepAfter} / ${sc.queue.total}</span>` : "";
+  const outBadge = sc.outside ? `<span class="meta-pill warn">${esc(sc.outsideLabel)}</span>` : "";
+
+  const modes = getModesFor(sc);
+  const curM = modes.find(m => m.id === currentModeId(sc)) || modes[0];
+  const allowFull = isFullAllowed(sc);
+
+  let bodyExtra = "";
+  let actionsHTML = "";
+
+  if (state.variant === "a1") {
+    // A1: Inline Apple-Pay-style Permission Policy Row + Concentric 3-tier Stack
+    bodyExtra = `
+      <button class="policy-row" data-push-open="1">
+        <span class="pr-l">
+          <span class="pr-ic ${state.modeToast ? "ok" : ""}">${shieldSVG(13)}</span>
+          <span class="pr-txt">
+            <span class="pr-k">${isEn ? "Permission mode" : "权限模式"}</span>
+            <span class="pr-v">${esc(modeLabel(curM))}</span>
+          </span>
+        </span>
+        <span class="pr-r ${allowFull ? "warn" : ""}">
+          <span>${allowFull ? (isEn ? "Change / Full" : "调整 · 完全访问") : (isEn ? "Change" : "调整模式")}</span>
+          ${chevR(12)}
+        </span>
+      </button>
+    `;
+    actionsHTML = `
+      <div class="a-stack">
+        <button class="btn-con pri" data-act="after:once">${esc(sc.allowOnce)}</button>
+        <button class="btn-con sec sec-col" data-act="after:always">
+          <span>${esc(sc.allowAlways)}</span>
+          ${sc.alwaysNote ? `<span class="sub-cap">${esc(sc.alwaysNote)}</span>` : ""}
+        </button>
+      </div>
+      <div class="a-foot center">
+        <button class="foot-deny fullw" data-act="after:deny">${esc(sc.deny)}</button>
+      </div>
+    `;
+  } else if (state.variant === "a2") {
+    // A2: Trust-Ladder Segmented Control + Dynamic Primary CTA
+    const seg = (!allowFull && state.seg === "full") ? "once" : state.seg;
+    const isFullSeg = seg === "full";
+    const hintText = seg === "once" ? sc.hintOnce : seg === "always" ? sc.hintAlways : sc.hintFull;
+    const ctaText = seg === "once" ? sc.ctaOnce : seg === "always" ? sc.ctaAlways : sc.ctaFull;
+    const ctaKind = seg === "once" ? "once" : seg === "always" ? "always" : "fullAccess";
+
+    actionsHTML = `
+      <div class="seg-wrap">
+        <div class="ios-seg" role="radiogroup" aria-label="允许范围">
+          <button class="${seg === "once" ? "on" : ""}" data-seg="once">${esc(sc.segOnce)}</button>
+          <button class="${seg === "always" ? "on" : ""}" data-seg="always">${esc(sc.segAlways)}</button>
+          <button class="${isFullSeg ? "on full" : ""}" data-seg="full" ${allowFull ? "" : "disabled"} title="${allowFull ? "" : "受设备安全上限限制"}">
+            <span>${esc(sc.segFull)}</span>
+          </button>
+        </div>
+        <div class="seg-hint ${isFullSeg ? "warn" : ""}">
+          <span>${esc(hintText)}</span>
+        </div>
+      </div>
+      <div class="a-stack">
+        <button class="btn-con ${isFullSeg ? "warn-pri" : "pri"}" data-act="after:${ctaKind}">
+          ${isFullSeg ? boltSVG(14) : ""}
+          <span>${esc(ctaText)}</span>
+        </button>
+      </div>
+      <div class="a-foot ${sc.agent === "her" ? "center" : ""}">
+        <button class="foot-deny ${sc.agent === "her" ? "fullw" : ""}" data-act="after:deny">${esc(sc.deny)}</button>
+        ${sc.agent !== "her" ? `<button class="foot-mode" data-push-open="1">${shieldSVG(12)}<span>${isEn ? "Mode: " : "模式："}${esc(modeLabel(curM))}</span>${chevR(11)}</button>` : ""}
+      </div>
+    `;
+  } else {
+    // A3: Ultra-clean Concentric 2-button Stack + Balanced Bottom Row (Deny | Mode Switch)
+    actionsHTML = `
+      <div class="a-stack">
+        <button class="btn-con pri" data-act="after:once">${esc(sc.allowOnce)}</button>
+        <button class="btn-con sec sec-split" data-act="after:always">
+          <span>${esc(sc.allowAlways)}</span>
+          <span class="tag-r">${esc(sc.alwaysTag)}</span>
+        </button>
+      </div>
+      <div class="a-foot">
+        <button class="foot-deny" data-act="after:deny">${esc(sc.deny)}</button>
+        <button class="foot-mode" data-push-open="1">
+          ${shieldSVG(12)}
+          <span>${esc(modeLabel(curM))}</span>
+          <span class="acc">${isEn ? "Mode" : "调权限"}</span>
+          ${chevR(11)}
+        </button>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="a-card glass">
+      <div class="a-head">
+        <div class="a-head-l">
+          ${icon}
+          <div class="a-title">${esc(sc.title)}</div>
+        </div>
+        <div style="display:inline-flex;gap:5px;flex:none">${outBadge}${qBadge}</div>
+      </div>
+      ${sc.subAgent ? `<div class="a-sub agent">${esc(sc.subAgent)}</div>` : ""}
+      ${sc.reason ? `<div class="a-sub">${esc(sc.reason)}</div>` : ""}
+      ${state.modeToast ? `<div class="mode-toast">✓ ${esc(state.modeToast)}</div>` : ""}
+      ${renderCodePreview(sc)}
+      ${bodyExtra}
+      ${actionsHTML}
+    </div>
+  `;
+}
+
+function phoneChromeHTML(sc, cardHTML, decision, side) {
+  const isFullAfter = side === "after" && decision && decision.kind === "fullAccess";
+  const whereLine = isFullAfter
+    ? `${sc.sessionWhere} · ⚡ ${state.scenario === "en" ? "Full Access" : "完全访问"}`
+    : sc.sessionWhere;
+  return `
+    <div class="island"></div>
+    <div class="ios-sb">
+      <span>15:07</span>
+      <span style="display:inline-flex;align-items:center;gap:5px">
+        <svg width="16" height="11" viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="7" width="3" height="5" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="2.5" width="3" height="9.5" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+        <svg width="24" height="12" viewBox="0 0 26 12" fill="none"><rect x=".7" y=".7" width="21.6" height="10.6" rx="3" stroke="currentColor" stroke-opacity=".45" stroke-width="1.2"/><rect x="2.5" y="2.5" width="16.5" height="7" rx="1.6" fill="currentColor"/><path d="M24 4v4a1.5 1.5 0 0 0 0-4Z" fill="currentColor" fill-opacity=".45"/></svg>
+      </span>
+    </div>
+    <div class="ios-top-fade"></div>
+    <div class="ios-nav">
+      <div class="ios-orb glass"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m15 18-6-6 6-6"/></svg></div>
+      <div class="ios-tcap glass">
+        <b>${esc(sc.sessionTitle)}</b>
+        <small style="${isFullAfter ? "color:var(--warn)" : ""}">${esc(whereLine)}</small>
+      </div>
+      <div class="ios-orb glass"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg></div>
+    </div>
+
+    <div class="ios-scroll">
+      <div class="um">${esc(sc.userMsg)}</div>
+      <div class="am">
+        <p>${esc(sc.agentMsg)}</p>
+        <div class="tool-step">
+          <span class="dot ${decision ? (decision.kind === "deny" ? "bad" : "") : "warn"}"></span>
+          <code>${esc(sc.codeKind === "diff" ? "edit ~/.zshrc" : sc.code)}</code>
+        </div>
+      </div>
+      ${decisionSummaryHTML(decision, sc)}
+    </div>
+
+    <div class="dock-fade"></div>
+    ${railHTML()}
+    ${decision ? `<button class="replay-pill glass" data-replay="${side}">↺ 重新弹出审批</button>` : ""}
+
+    <div class="ios-dock">
+      ${cardHTML}
+      ${composerHTML()}
+    </div>
+    <div class="home-bar"></div>
+  `;
+}
+
+function render() {
+  const sc = SCENARIOS[state.scenario];
+  const r = RATIONALES[state.variant];
+
+  document.documentElement.dataset.theme = state.theme;
+  document.documentElement.dataset.font = state.font;
+  document.documentElement.dataset.rail = state.rail;
+
+  document.getElementById("rationale").innerHTML = r.html;
+  document.getElementById("afterLabel").innerHTML = r.label;
+  document.getElementById("afterBadge").textContent = r.badge;
+
+  document.getElementById("phoneBefore").innerHTML = phoneChromeHTML(sc, buildBeforeCard(sc), state.beforeDecision, "before");
+  document.getElementById("phoneAfter").innerHTML = phoneChromeHTML(sc, buildAfterCard(sc), state.afterDecision, "after");
+
+  document.querySelectorAll("#variantTabs button").forEach(b => b.classList.toggle("on", b.dataset.v === state.variant));
+  document.querySelectorAll("#deskCtl button[data-sc]").forEach(b => b.classList.toggle("on", b.dataset.sc === state.scenario));
+  document.querySelectorAll("#deskCtl button[data-rail]").forEach(b => b.classList.toggle("on", b.dataset.rail === state.rail));
+  document.querySelectorAll("#deskCtl button[data-ceil]").forEach(b => b.classList.toggle("on", b.dataset.ceil === state.ceiling));
+  document.querySelectorAll("#deskCtl button[data-font]").forEach(b => b.classList.toggle("on", b.dataset.font === state.font));
+  document.querySelectorAll("#deskCtl button[data-theme]").forEach(b => b.classList.toggle("on", b.dataset.theme === state.theme));
+}
+
+function handleAction(side, kind) {
+  const sc = SCENARIOS[state.scenario];
+  state.pushModes = false;
+  state.pickedFullInPush = false;
+  if (sc.queue && kind !== "deny" && kind !== "fullAccess") {
+    const key = side === "before" ? "herStepBefore" : "herStepAfter";
+    if (state[key] < sc.queue.total) {
+      state[key] += 1;
+      state.seg = "once";
+      render();
+      return;
+    }
+  }
+  const label = kind === "once" ? sc.allowOnce : kind === "always" ? sc.allowAlways : kind === "fullAccess" ? "完全访问" : sc.deny;
+  if (side === "before") state.beforeDecision = { kind, label };
+  else state.afterDecision = { kind, label };
+  render();
+}
+
+function resetAll() {
+  state.beforeDecision = null;
+  state.afterDecision = null;
+  state.pushModes = false;
+  state.pickedFullInPush = false;
+  state.mode = "supervised";
+  state.herMode = "manual";
+  state.seg = "once";
+  state.modeToast = null;
+  state.herStepBefore = 1;
+  state.herStepAfter = 1;
+  render();
+}
+
+document.addEventListener("click", (e) => {
+  const vBtn = e.target.closest("#variantTabs button[data-v]");
+  if (vBtn) { state.variant = vBtn.dataset.v; state.pushModes = false; state.pickedFullInPush = false; render(); return; }
+
+  const scBtn = e.target.closest("#deskCtl button[data-sc]");
+  if (scBtn) { state.scenario = scBtn.dataset.sc; resetAll(); return; }
+
+  const railBtn = e.target.closest("#deskCtl button[data-rail]");
+  if (railBtn) { state.rail = railBtn.dataset.rail; render(); return; }
+
+  const ceilBtn = e.target.closest("#deskCtl button[data-ceil]");
+  if (ceilBtn) { state.ceiling = ceilBtn.dataset.ceil; state.pickedFullInPush = false; if (state.ceiling !== "full" && state.seg === "full") state.seg = "once"; render(); return; }
+
+  const fontBtn = e.target.closest("#deskCtl button[data-font]");
+  if (fontBtn) { state.font = fontBtn.dataset.font; render(); return; }
+
+  const themeBtn = e.target.closest("#deskCtl button[data-theme]");
+  if (themeBtn) { state.theme = themeBtn.dataset.theme; render(); return; }
+
+  if (e.target.closest("#replayAll")) { resetAll(); return; }
+
+  const replayOne = e.target.closest("[data-replay]");
+  if (replayOne) {
+    if (replayOne.dataset.replay === "before") { state.beforeDecision = null; state.herStepBefore = 1; }
+    else { state.afterDecision = null; state.herStepAfter = 1; state.mode = "supervised"; state.herMode = "manual"; state.seg = "once"; state.modeToast = null; state.pushModes = false; state.pickedFullInPush = false; }
+    render();
+    return;
+  }
+
+  const segBtn = e.target.closest("[data-seg]");
+  if (segBtn && !segBtn.disabled) {
+    state.seg = segBtn.dataset.seg;
+    render();
+    return;
+  }
+
+  if (e.target.closest("[data-push-open]")) {
+    state.pushModes = true;
+    state.pickedFullInPush = false;
+    render();
+    return;
+  }
+
+  if (e.target.closest("[data-push-close]")) {
+    state.pushModes = false;
+    state.pickedFullInPush = false;
+    render();
+    return;
+  }
+
+  const pickBtn = e.target.closest("[data-push-pick]");
+  if (pickBtn && !pickBtn.disabled) {
+    const id = pickBtn.dataset.pushPick;
+    const sc = SCENARIOS[state.scenario];
+    if (id === "fullAccess") {
+      state.pickedFullInPush = true;
+      render();
+      return;
+    }
+    if (sc.agent === "her") state.herMode = id;
+    else state.mode = id;
+    const mObj = getModesFor(sc).find(x => x.id === id);
+    state.modeToast = state.scenario === "en" ? `Mode: ${mObj.en}` : `已切换为「${mObj.zh}」`;
+    state.pushModes = false;
+    state.pickedFullInPush = false;
+    render();
+    return;
+  }
+
+  if (e.target.closest("[data-confirm-full]")) {
+    const sc = SCENARIOS[state.scenario];
+    if (sc.agent === "her") state.herMode = "fullAccess";
+    else state.mode = "fullAccess";
+    handleAction("after", "fullAccess");
+    return;
+  }
+
+  const actBtn = e.target.closest("[data-act]");
+  if (actBtn) {
+    const [side, kind] = actBtn.dataset.act.split(":");
+    if (side === "after" && kind === "fullAccess") {
+      const sc = SCENARIOS[state.scenario];
+      if (sc.agent === "her") state.herMode = "fullAccess";
+      else state.mode = "fullAccess";
+    }
+    handleAction(side, kind);
+  }
+});
+
+const qp = new URLSearchParams(location.search);
+if (["a1","a2","a3"].includes(qp.get("v"))) state.variant = qp.get("v");
+if (SCENARIOS[qp.get("sc")]) state.scenario = qp.get("sc");
+if (["dark","light"].includes(qp.get("theme"))) state.theme = qp.get("theme");
+if (["once","always","full"].includes(qp.get("seg"))) state.seg = qp.get("seg");
+if (qp.get("push") === "1") state.pushModes = true;
+if (qp.get("pickfull") === "1") { state.pushModes = true; state.pickedFullInPush = true; }
+
+render();
+</script>
+</body>
+</html>

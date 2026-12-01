@@ -60,7 +60,7 @@ const changed = () => {
 
 // --- Preferences (the settings window sets them) ---
 
-const defaults: Preferences = { appearance: "system", preferredLight: "light", preferredDark: "dark", notifyHerReply: true, notifyHerRequest: true, notifyStarted: true, notifyQuestion: true, notifyResult: true, menuBadge: true, language: "system", stayOnline: true };
+const defaults: Preferences = { appearance: "system", preferredLight: "light", preferredDark: "dark", notifyHerReply: true, notifyHerRequest: true, notifyStarted: true, notifyQuestion: true, notifyResult: true, menuBadge: true, language: "system", stayOnline: true, keepAwakeLidClosed: false };
 let prefs: Preferences | undefined;
 let legacy: { keepDaemonOnQuit?: boolean; stayOnline?: boolean } = {};
 const prefsFile = () => path.join(app.getPath("userData"), "preferences.json");
@@ -113,7 +113,7 @@ export function applyAppearance() {
 export function setPreferences(p: Partial<Preferences>): Preferences {
   const before = preferences();
   const next = { ...before };
-  for (const k of ["notifyHerReply", "notifyHerRequest", "notifyStarted", "notifyQuestion", "notifyResult", "menuBadge", "stayOnline"] as const) if (typeof p[k] === "boolean") next[k] = p[k];
+  for (const k of ["notifyHerReply", "notifyHerRequest", "notifyStarted", "notifyQuestion", "notifyResult", "menuBadge", "stayOnline", "keepAwakeLidClosed"] as const) if (typeof p[k] === "boolean") next[k] = p[k];
   if (p.language === "system" || languages.includes(p.language as Language)) next[kLanguage] = p.language!;
   if (isLightPalette(p.preferredLight)) next.preferredLight = p.preferredLight;
   if (isDarkPalette(p.preferredDark)) next.preferredDark = p.preferredDark;
@@ -129,12 +129,14 @@ export function setPreferences(p: Partial<Preferences>): Preferences {
   fs.writeFileSync(prefsFile(), JSON.stringify(next));
   for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send("preferences", next);
   if (next.stayOnline !== before.stayOnline) stayOnlineListeners.forEach((f) => f(next.stayOnline));
+  if (next.keepAwakeLidClosed !== before.keepAwakeLidClosed) lidSleepListeners.forEach((f) => f(next.keepAwakeLidClosed));
   changed();
   return next;
 }
 const kLanguage = "language" as const;
 
 export const stayOnlineListeners = new Set<(on: boolean) => void>();
+export const lidSleepListeners = new Set<(on: boolean) => void>();
 
 // --- Notifications ---
 

@@ -267,6 +267,22 @@ impl Default for CaptureConfig {
     }
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ExecSandbox {
+    /// Directories where child processes may create, modify and delete files (in addition to
+    /// `/tmp` and the system temporary directory).
+    pub writable_roots: Vec<PathBuf>,
+    /// Paths that must stay read-only even when inside `writable_roots` (such as external git
+    /// directories or skill roots).
+    pub read_only_paths: Vec<PathBuf>,
+    /// Directory names protected anywhere inside `writable_roots` (`.git`, `.her`, `.vscode`, ...).
+    pub protected_dirs: Vec<String>,
+    /// File names protected anywhere inside `writable_roots` (`.bashrc`, `.envrc`, `.mcp.json`, ...).
+    pub protected_files: Vec<String>,
+    /// Whether outbound network connections beyond `localhost` loopback are permitted.
+    pub allow_network: bool,
+}
+
 #[derive(Clone, Debug)]
 pub struct ExecRequest {
     pub command: String,
@@ -277,6 +293,7 @@ pub struct ExecRequest {
     pub capture: CaptureConfig,
     pub progress: Option<ProgressSink>,
     pub cancel: CancellationToken,
+    pub sandbox: Option< std::sync::Arc<ExecSandbox> >,
 }
 
 #[derive(Clone, Debug)]

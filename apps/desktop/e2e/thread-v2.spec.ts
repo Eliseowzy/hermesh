@@ -4,7 +4,7 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 import type { ElectronApplication, Page } from "@playwright/test";
 import type { TrayView } from "../src/shared/bridge";
-import { cli, fixture, launch, onWindows, pickFrom, snap, expectWords } from "./app";
+import { cli, fixture, launch, onWindows, pickFrom, snap, expectWords, thisComputer } from "./app";
 
 // The composer's line (docs/thread-composer.md): the project and model menus, and the permission mode menu.
 async function pickDemoAndScripted(page: Page) {
@@ -125,7 +125,7 @@ test("launches a supervised v2 thread, handles live tool approval, and shows it 
     // Its info cards, as a session's: who started it, the agent, this Mac, the project; then the model.
     const env = page.getByRole("complementary", { name: "任务信息" });
     await expect(env).toContainText("你 发起");
-    await expect(env).toContainText("这台 Mac");
+    await expect(env).toContainText(thisComputer);
     await expect(env).toContainText("demo");
     await expect(page.getByRole("complementary", { name: "上下文" })).toContainText("Scripted Pro");
     await snap(page, "thread-session");
@@ -337,11 +337,12 @@ test("tracks post-turn background tasks without premature completion, streams au
     expect(toggleBox.x).toBeGreaterThan(panelBox.x + panelBox.width - 60);
 
     // Dragging its left edge widens it, and the width is kept the next time it opens.
+    // From the panel's edge itself, which the grip straddles: its centre is off by its half-pixel border.
     const grip = bgPanel.getByRole("separator", { name: "调整后台任务宽度" });
     const gripBox = (await grip.boundingBox())!;
-    await page.mouse.move(gripBox.x + gripBox.width / 2, gripBox.y + 200);
+    await page.mouse.move(panelBox.x, gripBox.y + 200);
     await page.mouse.down();
-    await page.mouse.move(gripBox.x + gripBox.width / 2 - 100, gripBox.y + 200, { steps: 5 });
+    await page.mouse.move(panelBox.x - 100, gripBox.y + 200, { steps: 5 });
     await page.mouse.up();
     await expect.poll(async () => Math.round((await bgPanel.boundingBox())!.width)).toBe(352);
     await bgButton.click();
@@ -410,7 +411,8 @@ test("tracks post-turn background tasks without premature completion, streams au
         const prev = el.previousElementSibling!;
         return { by: prev.getAttribute("data-testid") ?? prev.className, gap: Math.round(el.getBoundingClientRect().top - prev.getBoundingClientRect().bottom) };
       });
-    expect(await above()).toEqual({ by: "tr", gap: 9 });
+    // The reply's words show before its turn ends, and the working line goes only then.
+    await expect.poll(above).toEqual({ by: "tr", gap: 9 });
     await page.getByTestId("thread-composer-input").fill("sleep 3s\nsay Still serving");
     await page.getByTestId("composer-submit-btn").click();
     await expect(page.getByTestId("thread-working")).toBeVisible();

@@ -16,7 +16,7 @@ export function settingsRoute(hash: string): { page: SettingsPage; item: string 
     const [id, agent] = rest;
     return { page: "env", item: !id ? "this" : agent ? `${id}/providers/${agent}` : id };
   }
-  const page = settingsPages.find((x) => x === p) ?? "general";
+  const page = settingsPages.find((x) => x === p) ?? "account";
   const item = rest.join("/");
   return { page, item: page === "env" && !item ? "this" : item };
 }

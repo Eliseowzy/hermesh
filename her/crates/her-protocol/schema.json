@@ -16639,6 +16639,13 @@
           "type": "string"
         },
         {
+          "description": "Routine workspace work runs automatically; ambiguous or external steps are reviewed by a safety classifier and risky actions ask first.",
+          "enum": [
+            "auto"
+          ],
+          "type": "string"
+        },
+        {
           "description": "Everything runs without asking, protected paths included. Only deny rules, ask rules and deleting a critical path still stop an action.",
           "enum": [
             "bypass-permissions"

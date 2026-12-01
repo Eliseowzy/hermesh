@@ -98,7 +98,8 @@ jobs:
     if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.ios == 'true'
     # The app already uses iOS 27.1 layout APIs; macos-latest still selects the 26.x SDK.
     runs-on: xcode-27
-    timeout-minutes: 60
+    # The review suite (ios_suite=full) alone takes 47–62 minutes on this runner.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -314,7 +315,7 @@ jobs:
         run: go test ./e2e -run '^TestDesktop$/^shell$' -count=1 -v -timeout 10m
       - name: end-to-end (desktop app and signer)
         if: needs.changes.outputs.exhaustive == 'true' || needs.changes.outputs.desktop_e2e == 'true'
-        run: go test ./e2e -run 'TestDesktop|TestSigner' -count=1 -v -timeout 30m
+        run: go test ./e2e -run 'TestDesktop|TestSigner' -count=1 -v -timeout 45m
   windows-app:
     needs: changes
     if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.windows_app == 'true'

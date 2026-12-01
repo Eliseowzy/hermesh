@@ -11,7 +11,7 @@ lint:
 	go tool buf lint
 	go vet ./...
 	GOOS=windows go vet ./...
-	test -z "$$(gofmt -l cmd internal pkg e2e)"
+	@unformatted="$$(gofmt -l cmd internal pkg e2e)"; if [ -n "$$unformatted" ]; then echo "gofmt -w these files:"; echo "$$unformatted"; exit 1; fi
 
 test:
 	go test ./cmd/... ./internal/... ./pkg/... -count=1
@@ -29,6 +29,7 @@ test-app-js:
 test-app: test-app-js
 	cd packages/HermeshKit && swift test
 	cd apps/screen/macos && swift test
+	cd apps/power/macos && swift test
 	cd apps/signer/macos && swift test
 
 # End-to-end with real binaries and scripted agents.
@@ -65,4 +66,4 @@ release:
 	./scripts/release.sh
 
 clean:
-	rm -rf bin dist apps/desktop/out apps/signer/macos/.build apps/screen/macos/.build packages/HermeshKit/.build apps/ios/build
+	rm -rf bin dist apps/desktop/out apps/signer/macos/.build apps/screen/macos/.build apps/power/macos/.build packages/HermeshKit/.build apps/ios/build

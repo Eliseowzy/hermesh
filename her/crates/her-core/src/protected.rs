@@ -146,9 +146,47 @@ fn git_pointer_target(root: &Path) -> Option<PathBuf> {
     Some(canonical_lossy(&normalize_lexically(&root.join(target))))
 }
 
+/// Top-level system directories across Linux, macOS and Windows. Deleting one of these
+/// removes part of the operating system or every user's files, whereas a custom scratch path
+/// created in an isolated container (`/scratch_bench`) is only critical when it contains the
+/// workspace or working directory.
+const OS_TOP_LEVEL: &[&str] = &[
+    "bin",
+    "boot",
+    "dev",
+    "etc",
+    "home",
+    "lib",
+    "lib32",
+    "lib64",
+    "mnt",
+    "nix",
+    "opt",
+    "private",
+    "proc",
+    "root",
+    "run",
+    "sbin",
+    "srv",
+    "sys",
+    "tmp",
+    "usr",
+    "var",
+    "applications",
+    "library",
+    "system",
+    "users",
+    "volumes",
+    "cores",
+    "windows",
+    "program files",
+    "program files (x86)",
+    "programdata",
+];
+
 /// Why deleting `path` (absolute and normalized) would be a disaster: it is the file system
-/// root, a top-level directory, the home directory, or the workspace, the working directory
-/// or one of their ancestors.
+/// root, a top-level system directory, the home directory, or the workspace, the working
+/// directory or one of their ancestors.
 pub(crate) fn critical(path: &Path, view: &SessionView) -> Option<&'static str> {
     let forms = [path.to_path_buf(), canonical_lossy(path)];
     let home = std::env::home_dir();
@@ -161,21 +199,116 @@ pub(crate) fn critical(path: &Path, view: &SessionView) -> Option<&'static str> 
         .flat_map(|dir| [dir.to_path_buf(), canonical_lossy(dir)])
         .collect();
     for form in &forms {
-        let depth = form.components().filter(|c| matches!(c, Component::Normal(_))).count();
-        if depth == 0 {
+        let normals: Vec<_> = form
+            .components()
+            .filter_map(|c| match c {
+                Component::Normal(name) => Some(name),
+                _ => None,
+            })
+            .collect();
+        if normals.is_empty() {
             return Some("the file system root");
         }
-        if depth == 1 {
+        if normals.len() == 1
+            && normals[0]
+                .to_str()
+                .is_some_and(|name| OS_TOP_LEVEL.iter().any(|os| name.eq_ignore_ascii_case(os)))
+        {
             return Some("a top-level directory");
         }
         if home.as_ref().is_some_and(|home| form == home || canonical_lossy(home) == *form) {
             return Some("the home directory");
         }
-        if anchors.iter().any(|anchor| anchor.starts_with(form)) {
+    if anchors.iter().any(|anchor| anchor.starts_with(form)) {
             return Some("the workspace or a directory that contains it");
         }
     }
     None
+}
+
+const OS_SYSTEM_DIRS: &[&str] = &[
+    "bin",
+    "boot",
+    "dev",
+    "etc",
+    "lib",
+    "lib32",
+    "lib64",
+    "nix",
+    "proc",
+    "root",
+    "run",
+    "sbin",
+    "sys",
+    "usr",
+    "applications",
+    "library",
+    "system",
+    "cores",
+    "windows",
+    "program files",
+    "program files (x86)",
+    "programdata",
+];
+
+/// Whether `path` (absolute and normalized) is `/` or an operating-system tree where even a
+/// name-filtered `find ... -delete` should be confirmed (`find /tmp -name ... -delete` is fine).
+pub(crate) fn system_root_or_os_dir(path: &Path) -> Option<&'static str> {
+    let is_sys = |s: &std::ffi::OsStr| {
+        s.to_str()
+            .is_some_and(|name| OS_SYSTEM_DIRS.iter().any(|os| name.eq_ignore_ascii_case(os)))
+    };
+    let normals: Vec<_> = path
+        .components()
+        .filter_map(|c| match c {
+            Component::Normal(name) => Some(name),
+            _ => None,
+        })
+        .collect();
+    if normals.is_empty() {
+        return Some("the file system root");
+    }
+    if (normals.len() == 1 && is_sys(normals[0]))
+        || (normals.len() == 2 && normals[0].eq_ignore_ascii_case("private") && is_sys(normals[1]))
+    {
+        return Some("a system directory");
+    }
+    None
+}
+
+/// Builds the OS workspace sandbox specification for `PermissionMode::Auto`.
+pub(crate) fn auto_sandbox(view: &SessionView) -> her_tools::ExecSandbox {
+    let mut writable_roots: Vec<PathBuf> = view
+        .env
+        .workspace_roots()
+        .iter()
+        .map(|root| canonical_lossy(root))
+        .collect();
+    if let Some(own) = &view.own_folder {
+        writable_roots.push(own.clone());
+    }
+    if let Some(mem) = &view.memory_dir {
+        writable_roots.push(mem.clone());
+    }
+    let mut read_only_paths: Vec<PathBuf> = view.skill_roots.iter().cloned().collect();
+    for root in view.env.workspace_roots() {
+        if let Some(git_dir) = git_pointer_target(&canonical_lossy(root)) {
+            read_only_paths.push(git_dir);
+        }
+    }
+    if view.own_folder.is_none()
+        && view.memory_dir.is_none()
+        && writable_roots.iter().any(|root| view.data_dir.starts_with(root))
+    {
+        read_only_paths.push(view.data_dir.clone());
+    }
+    her_tools::ExecSandbox {
+        writable_roots,
+        read_only_paths,
+        protected_dirs: PROTECTED_DIRS.iter().map(|s| (*s).to_string()).collect(),
+        protected_files: PROTECTED_FILES.iter().map(|s| (*s).to_string()).collect(),
+        allow_network: view.auto_permissions.network,
+    }
 }
 
 /// What skills add to the protected locations, for [`SessionView::skill_roots`]: the
@@ -269,6 +402,7 @@ mod tests {
             site_grants: Vec::new(),
             browser: Arc::default(),
             desktop: Default::default(),
+            auto_permissions: Default::default(),
         }
     }
 
@@ -397,6 +531,7 @@ mod tests {
         let view = view_for(&workspace, &dir.path().join("her-home"));
         assert_eq!(critical(Path::new("/"), &view), Some("the file system root"));
         assert_eq!(critical(Path::new("/usr"), &view), Some("a top-level directory"));
+        assert_eq!(critical(Path::new("/System"), &view), Some("a top-level directory"));
         if let Some(home) = std::env::home_dir() {
             assert_eq!(critical(&home, &view), Some("the home directory"));
         }
@@ -406,5 +541,6 @@ mod tests {
         assert_eq!(critical(&workspace.join("build"), &view), None);
         assert_eq!(critical(&workspace.join("missing/x"), &view), None);
         assert_eq!(critical(Path::new("/usr/local/lib/x"), &view), None);
+        assert_eq!(critical(Path::new("/scratch-container-temp"), &view), None);
     }
 }

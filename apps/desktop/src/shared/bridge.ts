@@ -47,6 +47,8 @@ export type TrayView = {
   control: string;
   /** True when the app can start and stop the background service itself. */
   manageable: boolean;
+  /** True when this MacBook stays awake with the lid closed while the background service runs. */
+  lidAwake?: boolean;
 };
 
 /** The panel's buttons: the first session that needs the owner, the first that runs, the main window, settings, quit, restart to update, ending Computer Control, and starting/stopping the background service. */
@@ -212,6 +214,9 @@ export type Bridge = {
   /** Whether the app opens at login (Open Hermesh at login). */
   loginItem(): Promise<LoginItem>;
   setLoginItem(on: boolean): Promise<LoginItem>;
+  /** Whether this MacBook keeps running with the lid closed (SMAppService.daemon). */
+  lidSleep(): Promise<LidSleep>;
+  setLidSleep(on: boolean): Promise<LidSleep>;
   /** hermeshd's background service waits for the person to allow it in System Settings › Login Items. */
   daemonNeedsApproval(): Promise<boolean>;
   /** Current state of the background service and whether the app manages it. */
@@ -279,10 +284,13 @@ export type Preferences = {
    * reach this computer at any time. Off, the service runs while the app does.
    */
   stayOnline: boolean;
+  /** Keep this MacBook awake when the lid is closed while the background service runs. */
+  keepAwakeLidClosed: boolean;
 };
 
 /** needsApproval: macOS waits for the person to allow it in System Settings › Login Items. */
 export type LoginItem = { on: boolean; needsApproval: boolean };
+export type LidSleep = { supported: boolean; on: boolean; needsApproval: boolean };
 
 export type MenuState = {
   main: boolean;

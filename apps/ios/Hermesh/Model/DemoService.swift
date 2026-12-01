@@ -153,6 +153,11 @@ final class DemoService {
                 world.machines[idx].tunnel = .with { $0.phase = "offline" }
             }
         }
+        if UserDefaults.standard.bool(forKey: "DemoSlowMachine") {
+            var slow = machine("demo-slow", "Alpha Slow", "linux/amd64")
+            slow.tunnel = .with { $0.phase = "ready"; $0.path = "relay"; $0.rttMs = 380 }
+            world.machines.append(slow)
+        }
         if UserDefaults.standard.bool(forKey: "DemoMultiProject") {
             world.projects.append(.with {
                 $0.machineID = "demo-mac"; $0.projectID = "alpha"; $0.path = "/Demo/Projects/alpha"
@@ -194,6 +199,9 @@ final class DemoService {
         }
         if Self.planReviewFlow {
             seedPlanReviewFlow()
+        }
+        if Self.toolApprovalFlow {
+            seedToolApprovalFlow()
         }
         #endif
         _ = pairing(.client)
@@ -531,6 +539,15 @@ final class DemoService {
     private static let planReviewFlow: Bool = {
         #if targetEnvironment(simulator)
         ProcessInfo.processInfo.arguments.contains("-DemoPlanReviewFlow")
+        #else
+        false
+        #endif
+    }()
+
+    // Simulator-only fixture for ToolApprovalFlowUITests.
+    private static let toolApprovalFlow: Bool = {
+        #if targetEnvironment(simulator)
+        ProcessInfo.processInfo.arguments.contains("-DemoToolApprovalFlow")
         #else
         false
         #endif
@@ -2108,6 +2125,50 @@ final class DemoService {
         }
         projections[id, default: .init()].requests.append(req)
         appendItem(id, runID: "r10", kind: .runtimeRequest) {
+            $0.requestID = reqID
+            $0.status = "waiting"
+        }
+        emitEvent(id) { $0.type = "request.opened"; $0.request = req }
+        syncSession(id)
+    }
+
+    /// Seeds a supervised session waiting on a command approval so UI tests can verify
+    /// the segmented trust ladder, in-card permission mode picker, and Full Access shortcut.
+    private func seedToolApprovalFlow() {
+        let id = "demo-tool-approval-flow"
+        let reqID = "req-tool-approval-1"
+        var s = session(id, title: "Tool approval flow session", machine: "demo-mac", status: .waitingInput)
+        s.agent = "antigravity"
+        s.createdBy = "owner"
+        s.runtimeMode = .supervised
+        s.maxRuntimeMode = .fullAccess
+        s.pendingRequestID = reqID
+        s.progress.turnCount = 1
+        s.updatedAt = .init(date: .now)
+        world.sessions.insert(s, at: 0)
+
+        beginRun(id, runID: "r1", ordinal: 1, asker: "owner", status: .running, startedAt: .now)
+        appendItem(id, runID: "r1", kind: .userMessage) {
+            $0.actor = .with { $0.kind = .owner; $0.id = "owner" }
+            $0.text = "Check the current directory and list available coding agent CLIs."
+        }
+        appendItem(id, runID: "r1", kind: .assistantMessage) {
+            $0.text = "I'll inspect the workspace and check which CLI tools are installed."
+        }
+        let req = Hermesh_Session_V1_RuntimeRequest.with {
+            $0.requestID = reqID
+            $0.sessionID = id
+            $0.runID = "r1"
+            $0.kind = .toolApproval
+            $0.status = .pending
+            $0.approval = .with {
+                $0.toolName = "bash"
+                $0.command = "ls -la && which claude codex gemini agy opencode cursor amp 2>&1 || true"
+                $0.reason = "Command execution requires approval"
+            }
+        }
+        projections[id, default: .init()].requests.append(req)
+        appendItem(id, runID: "r1", kind: .runtimeRequest) {
             $0.requestID = reqID
             $0.status = "waiting"
         }

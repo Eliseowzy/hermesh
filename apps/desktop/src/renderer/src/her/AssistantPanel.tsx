@@ -18,7 +18,7 @@ import { MenuButton, MenuItem } from "./menus";
 import type { FileScope } from "./Messages";
 import { AvatarChoices, NAME_MAX, pickPicture } from "./sheets";
 
-const modes: PermissionMode[] = ["manual", "accept-edits", "bypass-permissions"];
+const modes: PermissionMode[] = ["manual", "accept-edits", "auto", "bypass-permissions"];
 
 /** The three tabs of Her's page. */
 export type HerTab = "work" | "abilities" | "settings";

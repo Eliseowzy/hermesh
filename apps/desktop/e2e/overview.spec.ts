@@ -76,16 +76,17 @@ test("进行中 is a row per session at work: who sent it to whom, the tool in u
   await app.close();
 });
 
-test("pointers are macOS's: the hand on text links only, the arrow on the map's cards; the hub's icon follows light and dark", async () => {
+test("pointers: what can be clicked shows the hand, the map's cards too; the hub's icon follows light and dark", async () => {
   const { app, page } = await launch();
   const map = page.getByRole("region", { name: "链路" });
   const cursor = (l: ReturnType<typeof page.locator>) => l.evaluate((el) => getComputedStyle(el).cursor);
   // Adding a grant or an environment is rare: the map draws no place for one.
   for (const name of ["+ 连接更多", "+ 添加环境"]) await expect(map.getByRole("button", { name })).toHaveCount(0);
-  for (const name of ["bot", thisComputer, "demo"]) expect(await cursor(map.getByRole("button", { name, exact: true }))).toBe("default");
+  // The hand on whatever can be clicked (docs/her-conversations.md D17).
+  for (const name of ["bot", thisComputer, "demo"]) expect(await cursor(map.getByRole("button", { name, exact: true }))).toBe("pointer");
   expect(await cursor(page.getByRole("button", { name: "管理授权…" }))).toBe("pointer");
-  // The session list: a heading the arrow, a text link the hand; then back to the overview.
-  expect(await cursor((await sessionList(page)).getByRole("button", { name: /^已结束/ }))).toBe("default");
+  // The session list: a heading and a text link, the hand both; then back to the overview.
+  expect(await cursor((await sessionList(page)).getByRole("button", { name: /^已结束/ }))).toBe("pointer");
   expect(await cursor(page.getByRole("button", { name: "显示已归档" }))).toBe("pointer");
   await navTo(page, /^概览/);
   const icon = map.locator(".lmap-icon");

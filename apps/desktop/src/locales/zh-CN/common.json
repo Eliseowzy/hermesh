@@ -217,6 +217,7 @@
       "daemon": "未运行"
     },
     "online_other": "你的 agent 能用 {{count}} 个环境",
+    "lidAwake": "合盖不休眠",
     "noneOnline": "还没有在线的环境",
     "down": "已断开，agent 暂时用不了你的环境",
     "setup": "打开 Hermesh，完成设置",

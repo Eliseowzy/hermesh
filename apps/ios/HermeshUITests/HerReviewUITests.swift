@@ -23,7 +23,10 @@ final class HerReviewUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Revoke Third-Party AI Sharing"].exists)
         app.navigationBars.buttons.element(boundBy: 0).tap()
         tap("menu"); tap("overview-place")
-        XCTAssertTrue(app.buttons["Today"].isSelected, "demo does not inherit the real workspace's seeded time range")
+        app.segmentedControls["overview-views"].buttons["Usage"].tap()
+        let range = app.buttons["filter-range"]
+        XCTAssertTrue(range.waitForExistence(timeout: 10))
+        XCTAssertEqual(range.label, "7 Days", "demo does not inherit the real workspace's seeded time range")
     }
 
     func testChineseHerEntry() {
@@ -61,7 +64,7 @@ final class HerReviewUITests: XCTestCase {
         XCTAssertTrue(words("+export const greeting").waitForExistence(timeout: 10))
         app.navigationBars.buttons.element(boundBy: 0).tap()
         tap("close")
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        tap("BackButton")
         tap("her-progress")
         tap("progress-card-Check sample change")
         XCTAssertTrue(app.descendants(matching: .any)["progress-record"].firstMatch.waitForExistence(timeout: 10))
@@ -124,10 +127,10 @@ final class HerReviewUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Sent by Her"].exists, "a face, not a line of text")
         let prompt = XCTAttachment(screenshot: app.screenshot())
         prompt.name = "Her demo: the task she sent"; prompt.lifetime = .keepAlways; add(prompt)
-        tap("interrupt"); tap("interrupt-confirm")
+        tap("thread-stop")
         XCTAssertTrue(words("The simulated task was stopped.").waitForExistence(timeout: 10))
         XCTAssertFalse(words("Welcome from Her!").exists, "stopping never emits the preset completion")
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        tap("BackButton")
         XCTAssertTrue(app.buttons["Retry sample task"].waitForExistence(timeout: 10), "Her shows the stopped task after returning")
         XCTAssertTrue(words("The simulated task was stopped.").waitForExistence(timeout: 5))
         XCTAssertFalse(words("Sample task complete.").exists)

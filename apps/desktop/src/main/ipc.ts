@@ -11,6 +11,7 @@ import { closeSessionPage, openCheckedFolder, openSessionFolder, openSessionPage
 import { platform } from "./platform";
 import { cancelSignIn, completeResume, completeSignIn, connectURL, errorMessage, signIn, signInPending, takeLinks } from "./signin";
 import { checkGitHubStar, starGitHubRepo } from "./star";
+import { refreshTrayLid } from "./tray";
 import { catchUp, check, download, install, openUpdates, returnToApproval, setAutoDownload, snooze, updateInfo } from "./updater";
 import { mainWindow, ours, setMode, setNoticeTarget, settingsWindow, showHerConsole, showMain, showScreenWindow, showSettings, showWhatsNew, sizeUpdates } from "./windows";
 
@@ -303,6 +304,17 @@ export function registerIPC() {
   ipcMain.handle("set-preferences", (e, p: Partial<Preferences>) => (trusted(e) && typeof p === "object" && p !== null ? setPreferences(p) : null));
   ipcMain.handle("login-item", (e) => (trusted(e) ? platform.loginItem() : null));
   ipcMain.handle("set-login-item", (e, on: unknown) => (trusted(e) && typeof on === "boolean" ? platform.setLoginItem(on) : null));
+  ipcMain.handle("lid-sleep", (e) => {
+    if (!trusted(e)) return null;
+    refreshTrayLid();
+    return platform.lidSleep();
+  });
+  ipcMain.handle("set-lid-sleep", (e, on: unknown) => {
+    if (!trusted(e) || typeof on !== "boolean") return null;
+    const res = platform.setLidSleep(on);
+    refreshTrayLid();
+    return res;
+  });
   ipcMain.handle("daemon-needs-approval", (e) => trusted(e) && platform.daemonNeedsApproval());
   ipcMain.handle("daemon-state", (e) => (trusted(e) ? daemonInfo() : null));
   ipcMain.handle("start-daemon", (e) => (trusted(e) ? startBackgroundService() : undefined));

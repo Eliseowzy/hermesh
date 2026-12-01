@@ -26,15 +26,12 @@ test("fresh CLI install, Terminal login, and returning focus immediately surface
     };
 
     // 1. Warm SessionPage's listProviders state and catalog.Service's 5-minute cache
-    // while qodercli is NOT installed yet.
+    // while qodercli is NOT installed yet: with no agent provider and no Her, New Session
+    // asks to connect one instead of showing a composer.
     await page.getByTestId("nav-new-thread").click();
-    await page.getByTestId("thread-composer-input").waitFor();
-    await page.getByRole("button", { name: "模型" }).click();
+    await expect(page.getByTestId("launch-both-empty")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId("thread-composer-input")).toHaveCount(0);
     const picker = page.getByTestId("model-traits-popover");
-    await expect(picker).toBeVisible();
-    await expect(picker.getByTestId("picker-provider-qoder")).toHaveCount(0);
-    await page.keyboard.press("Escape");
-    await expect(picker).toHaveCount(0);
 
     // 2. Open Settings -> Agent 提供方 and install Qoder via Hermesh's managed installer.
     const [settings] = await Promise.all([
@@ -73,14 +70,11 @@ test("fresh CLI install, Terminal login, and returning focus immediately surface
     await expect(qoderDetail).toContainText("1.1.100", { timeout: 30_000 });
     await expect(qoderDetail).toContainText("还没登录");
 
-    // Immediately after install (before sign-in), Main Window's New Session model picker
-    // must reflect the invalidated catalog and show Qoder as signed out (not stale uninstalled,
-    // and not falsely authenticated by acp --version).
-    await page.getByRole("button", { name: "模型" }).click();
-    await expect(picker.getByTestId("picker-provider-qoder")).toContainText("未登录", { timeout: 15_000 });
-    await expect(picker.getByTestId("picker-provider-qoder").locator("[role=menuitemradio]")).toHaveCount(0);
-    await page.keyboard.press("Escape");
-    await expect(picker).toHaveCount(0);
+    // Immediately after install (before sign-in), Main Window's New Session must reflect the
+    // invalidated catalog and ask to sign in to Qoder (not stale uninstalled, and not falsely
+    // authenticated by acp --version): still no composer.
+    await expect(page.getByTestId("agent-signedout-ask")).toContainText("登录 Qoder 后即可开始", { timeout: 15_000 });
+    await expect(page.getByTestId("thread-composer-input")).toHaveCount(0);
 
     // 3. Click "在终端运行" to launch Terminal sign-in, then close the Settings window completely.
     // Pending login tracking must survive closing Settings so MainWindow detects sign-in automatically.

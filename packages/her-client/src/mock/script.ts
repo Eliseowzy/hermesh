@@ -41,6 +41,7 @@ export interface TaskScript {
 /** Whether a call with an approval in its script asks in this mode. */
 export function asks(mode: PermissionMode, category: ToolCategory): boolean {
   if (mode === "bypass-permissions") return false;
+  if (mode === "auto") return category === "other";
   if (mode === "accept-edits") return category !== "edit";
   return true;
 }

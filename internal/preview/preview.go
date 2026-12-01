@@ -474,6 +474,7 @@ func admin(c *identityv1.AdminCommand, h Hints, typ string, w words) (Card, erro
 		mode, ok := map[string]string{
 			"manual":             w.f("asks before each file change and command"),
 			"accept-edits":       w.f("changes files without asking, asks before other commands"),
+			"auto":               w.f("changes files and runs routine checks without asking"),
 			"bypass-permissions": w.f("full access, asks before nothing"),
 		}[m.PermissionMode]
 		if !ok {

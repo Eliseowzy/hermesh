@@ -56,7 +56,7 @@ CONTAINER="$(xcrun simctl get_app_container "$DEVICE" io.hermesh.ios data)"
 python3 - "$CONTAINER" "$OUT/expected.plist" <<'PYSEED'
 import plistlib,shutil,sqlite3,sys,tempfile
 from pathlib import Path
-values={"appearance":"light", "her-env":"real-env-sentinel", "herTab":"settings", "workPeriod":"week",
+values={"appearance":"light", "her-env":"real-env-sentinel", "herTab":"settings", "workPeriod":"today",
         "sessions.showArchived":b'true', "sessions.collapsed":b'["sentinel"]',
         "sessions.listView":b'{"group":"agent","newestFirst":false,"metadata":true}', "recentSearches":["real-search-sentinel"], "showHiddenFolders":True}
 p=Path(sys.argv[1])/"Library/Preferences/io.hermesh.ios.plist"

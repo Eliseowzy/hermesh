@@ -3807,7 +3807,7 @@ export type PendingApproval = {
 };
 
 /** How much the session may do without asking. Deny and ask rules apply in every mode. Deserializing also accepts the names used before protocol version 2. */
-export type PermissionMode = "manual" | "accept-edits" | "bypass-permissions";
+export type PermissionMode = "manual" | "accept-edits" | "auto" | "bypass-permissions";
 
 export type PictureFillMode = "stretch" | "tile";
 

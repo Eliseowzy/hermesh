@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { RuntimeMode } from "@hermesh/proto/identity";
@@ -226,13 +226,7 @@ function EnvironmentPage({ m, go }: { m: Machine; go: (sub: string) => void }) {
           <button className="btn" onClick={() => setPaused(false)}>{t("env.resume")}</button>
         </div>
       )}
-      <div>
-        <div className="fgroup">
-          <NameRow m={m} />
-          <MaxModeRow m={m} />
-        </div>
-        <p className="set-foot">{t("env.nameNote")}</p>
-      </div>
+      <IdentityGroup m={m} />
       {m.local && <StayOnline />}
       <div className="fgroup" role="list" aria-label={m.machineName}>
         <EntryRow icon="code" tone="slate" title={t("env.providers")} off={!live} onClick={() => go("providers")}
@@ -281,38 +275,51 @@ function EntryRow({ icon, tone, title, value, off, onClick }: { icon: string; to
 }
 
 /** The name, changed in place: saved on Enter or leaving the field, as hermeshd keeps it. */
-function NameRow({ m }: { m: Machine }) {
+function IdentityGroup({ m }: { m: Machine }) {
   const { t } = useTranslation("settings");
   const st = useStore();
   const [value, setValue] = useState(m.machineName);
+  const canceling = useRef(false);
   useEffect(() => setValue(m.machineName), [m.machineName]);
   const name = cleanName(value);
   const hint = !value.trim() || name === value.trim() ? "" : name ? t("machines.nameSavedAs", { name }) : t("machines.nameUnusable");
   const save = () => {
-    if (!name) return setValue(m.machineName);
-    if (name === m.machineName) return setValue(m.machineName);
+    if (canceling.current) {
+      canceling.current = false;
+      return;
+    }
+    if (!name || name === m.machineName) return setValue(m.machineName);
     void st.run(() => local.renameMachine({ machineId: m.machineId, machineName: name })).then((ok) => ok || setValue(m.machineName));
   };
   return (
-    <>
-      <div className="frow">
-        <label className="ft" htmlFor="env-name">{t("env.name")}</label>
-        <input
-          id="env-name"
-          className="field mono set-name"
-          value={value}
-          spellCheck={false}
-          disabled={!m.online && !m.local}
-          onChange={(e) => setValue(e.target.value)}
-          onBlur={save}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-            if (e.key === "Escape") (e.preventDefault(), setValue(m.machineName));
-          }}
-        />
+    <div>
+      <div className="fgroup">
+        <div className="frow">
+          <label className="ft" htmlFor="env-name">{t("env.name")}</label>
+          <input
+            id="env-name"
+            className="field mono set-name"
+            value={value}
+            spellCheck={false}
+            disabled={!m.online && !m.local}
+            onChange={(e) => setValue(e.target.value)}
+            onBlur={save}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return;
+              if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+              if (e.key === "Escape") {
+                e.preventDefault();
+                canceling.current = true;
+                setValue(m.machineName);
+                (e.target as HTMLInputElement).blur();
+              }
+            }}
+          />
+        </div>
+        <MaxModeRow m={m} />
       </div>
-      {hint && <div className={`frow set-hint ${name ? "" : "warn"}`}>{hint}</div>}
-    </>
+      <p className={`set-foot ${hint && !name ? "warn" : ""}`}>{hint || t("env.nameNote")}</p>
+    </div>
   );
 }
 

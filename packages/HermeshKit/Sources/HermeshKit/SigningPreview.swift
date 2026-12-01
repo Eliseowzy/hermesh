@@ -286,7 +286,7 @@ public enum SigningPreview {
                            String(localized: "Once approved, this iPhone becomes your first trusted device; any device that joins later must be approved by a trusted device.", bundle: .hermeshKit)),
                         ids: [String(localized: "Owner identity ID: \(c.ownerID)", bundle: .hermeshKit), String(localized: "Device name: \(names.first ?? "")", bundle: .hermeshKit)])
         }
-        var lines = [String(localized: "Your trusted devices after this: \(list(names))", bundle: .hermeshKit), String(localized: "Version \(Int(c.version))", bundle: .hermeshKit)]
+        var lines = [String(localized: "Your trusted devices after this: \(list(names))", bundle: .hermeshKit)]
         // What the cert says of MCP connections (docs/connect-methods.md §2), whatever else it changes.
         switch c.custodialPolicy {
         case .allowed: lines.append(String(localized: "MCP connections: on", bundle: .hermeshKit))
@@ -541,6 +541,7 @@ public enum SigningPreview {
             switch m.permissionMode {
             case "manual": mode = String(localized: "Ask before each file change and command", bundle: .hermeshKit)
             case "accept-edits": mode = String(localized: "Change files without asking; ask before other commands", bundle: .hermeshKit)
+            case "auto": mode = String(localized: "Change files and run routine checks without asking", bundle: .hermeshKit)
             case "bypass-permissions": mode = String(localized: "Full access: ask before nothing", bundle: .hermeshKit)
             default: throw Refusal.unsupported(type)
             }

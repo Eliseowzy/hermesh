@@ -562,7 +562,9 @@
   "forward": "前进",
   "stayOnline": {
     "title": "保持在线",
-    "onDesc": "开机后自动在后台运行，关掉窗口或退出 Hermesh 也不断开，你的其他设备和 agent 随时能用这台 Mac。",
+    "lidTitle": "合盖保持运行",
+    "lidDesc": "合上屏幕后继续运行任务并保持在线；电量过低或过热时自动恢复休眠。",
+    "onDesc": "开机后自动在后台运行，息屏、关掉窗口或退出 Hermesh 也不断开，你的其他设备和 agent 随时能用这台 Mac。",
     "onDesc_win": "开机后自动在后台运行，关掉窗口或退出 Hermesh 也不断开，你的其他设备和 agent 随时能用这台电脑。",
     "onDesc_linux": "开机后自动在后台运行，关掉窗口或退出 Hermesh 也不断开，你的其他设备和 agent 随时能用这台电脑。",
     "offDesc": "只有 Hermesh 打开时，你的其他设备和 agent 才能用这台 Mac。",

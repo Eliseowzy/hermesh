@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"net"
 	"slices"
 	"strings"
 	"sync"
@@ -819,8 +820,10 @@ func (r *replica) followRemote(s *sources, id string, f *feed, ready func()) err
 	for {
 		deadline := time.Now().Add(followTimeout)
 		late := func(err error) error {
-			// The transport may time out before our timer's cancel runs.
-			if s.ctx.Err() == nil && !time.Now().Before(deadline) {
+			// The transport may time out before our timer's cancel runs, or
+			// on a joined dial's earlier deadline.
+			var ne net.Error
+			if s.ctx.Err() == nil && (!time.Now().Before(deadline) || errors.As(err, &ne) && ne.Timeout()) {
 				return errors.New("did not answer in time")
 			}
 			return err

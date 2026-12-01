@@ -1,18 +1,31 @@
 # Permissions
 
-**her has no operating-system sandbox.** A command it runs can do what you can do. What stands in the way is below; decide how much you need.
+Decide how much `her` may do without asking. In `auto` mode on macOS and Linux (with `bwrap`), shell commands run inside an operating-system workspace sandbox; in the other modes a command can do what you can do.
 
 ## Permission modes
 
 | Mode | What runs without asking |
 |---|---|
 | `manual` (default) | Reading, and commands known to only read |
-| `accept-edits` | Also file changes and simple file commands inside the workspace |
-| `bypass-permissions` | Everything, protected paths included. Only in a container or a throwaway machine |
+| `accept-edits` | Also file changes and simple file commands (`mkdir`, `touch`, `cp`, `mv`) inside the workspace |
+| `auto` | Workspace edits and shell commands inside the workspace sandbox (writes limited to the workspace and `/tmp`, `.git` and config files read-only, external network off by default; safe local `git` commits and narrow `allow` rules exempted); outside-workspace writes, protected paths, `sudo` and escalated commands (`escalate: true`) ask |
+| `bypass-permissions` | Everything, protected paths included, except deny rules, ask rules, and deleting critical paths (`/`, `$HOME`, OS top-level dirs, or the workspace). Use only in an isolated environment |
 
 Deny and ask rules apply in every mode.
 
-Set it for one run with `--permission-mode`, inside a conversation with `/permissions`, for good with `her config set permission_mode accept-edits`. Nothing else saves it: run flags are for that run.
+Set it for one run with `--permission-mode`, inside a conversation with `/permissions`, for good with `her config set permission_mode auto`. Nothing else saves it: run flags are for that run.
+
+### `auto` sandbox settings
+
+In `auto` mode, child shell commands run inside a workspace sandbox (`sandbox-exec` on macOS, `bwrap` on Linux; on systems without OS sandbox support, `auto` falls back to allowing known local build/test/git commands and asking for the rest):
+
+```toml
+[permissions.auto]
+network = false                                          # false (default: localhost only) or true
+trusted_domains = ["docs.example.com", "*.internal.dev"] # built-in browser act/upload allowlist
+```
+
+When a command needs external network access (such as `npm install` or `git push`) or writes outside the workspace, the model requests escalation (`escalate = true` with a `justification`), which asks for your confirmation and can save a session `allow` rule.
 
 ## Rules
 

@@ -87,7 +87,7 @@ async fn judge(authority: &Authority, view: &SessionView) -> Verdict {
         Authority::Observe { .. } => Verdict::Allow,
         Authority::Act { origin, action, own, .. } => act(origin, action, *own, view).await,
         Authority::Upload { origin, paths, own, .. } => upload(origin, paths, *own, view).await,
-        Authority::Script { origin, .. } => script(origin, view).await,
+        Authority::Script { origin, own, .. } => script(origin, *own, view).await,
         // The call waits for the user, so the question is the point of it: asked in every mode.
         Authority::UserStep { what, .. } => Verdict::Ask {
             summary: what.clone(),
@@ -142,22 +142,26 @@ fn desktop_app(app: &str, action: Option<&str>, view: &SessionView) -> Verdict {
 }
 
 /// Scripts: only with `browser.script_enabled`, never on a refused site; bypass runs them
-/// without asking, in either browser. Other modes ask once per site and session, and that
-/// answer can keep scripts on the site allowed for the rest of the session, never in the
-/// configuration (§7.3, §7.6, D-175 revised).
-async fn script(origin: &str, view: &SessionView) -> Verdict {
+/// without asking, in either browser, and `auto` runs them on loopback in the built-in browser.
+/// Other modes ask once per site and session, and that answer can keep scripts on the site
+/// allowed for the rest of the session, never in the configuration (§7.3, §7.6, D-175 revised).
+async fn script(origin: &str, own: bool, view: &SessionView) -> Verdict {
     if !view.browser.script_enabled {
         return Verdict::Deny("running scripts is off (browser.script_enabled)".into());
     }
+    let mut loopback = false;
     if let Ok(url) = Url::parse(origin) {
         if let Some(reason) = view.browser.refusal(&url) {
             return Verdict::Deny(reason);
         }
-        if classify_url(&url).await == AddressClass::Metadata {
-            return Verdict::Deny(format!("{origin} is a cloud metadata address"));
+        match classify_url(&url).await {
+            AddressClass::Metadata => return Verdict::Deny(format!("{origin} is a cloud metadata address")),
+            AddressClass::Loopback => loopback = true,
+            _ => {}
         }
     }
     if view.permission_mode == PermissionMode::BypassPermissions
+        || (view.permission_mode == PermissionMode::Auto && !own && loopback)
         || view
             .site_grants
             .iter()
@@ -223,6 +227,24 @@ fn bypass(view: &SessionView, own: bool) -> bool {
     view.permission_mode == PermissionMode::BypassPermissions && !own
 }
 
+fn auto_trusted(view: &SessionView, origin: &str, own: bool) -> bool {
+    if view.permission_mode != PermissionMode::Auto || own || view.browser.site(origin) == Some(SiteLevel::Ask) {
+        return false;
+    }
+    let Some(host) = Url::parse(origin).ok().and_then(|u| u.host_str().map(|h| h.to_ascii_lowercase())) else {
+        return false;
+    };
+    view.auto_permissions.trusted_domains.iter().any(|pattern| {
+        let p = pattern.trim().to_ascii_lowercase();
+        let suffix = p.strip_prefix("*.").or_else(|| p.strip_prefix('.'));
+        if let Some(domain) = suffix {
+            host == domain || host.ends_with(&format!(".{domain}"))
+        } else {
+            host == p
+        }
+    })
+}
+
 /// Why a public site asks: the first use in the session, and in the user's own browser,
 /// that it uses their real sign-ins (why bypass did not skip it).
 fn first_use_reason(view: &SessionView, origin: &str, own: bool) -> String {
@@ -260,7 +282,7 @@ async fn navigate(raw: &str, own: bool, view: &SessionView) -> Verdict {
         UrlKind::Refused(reason) => return Verdict::Deny(reason),
         UrlKind::Blank => return Verdict::Allow,
         UrlKind::File(path) => {
-            return if inside(&path, view.env.workspace_roots()) {
+            return if inside(&path, view.env.workspace_roots()) || bypass(view, own) {
                 Verdict::Allow
             } else {
                 Verdict::Ask {
@@ -279,7 +301,7 @@ async fn navigate(raw: &str, own: bool, view: &SessionView) -> Verdict {
     match classify_url(&url).await {
         AddressClass::Metadata => return Verdict::Deny(format!("{origin} is a cloud metadata address")),
         AddressClass::Private => {
-            return if granted(view, &origin, false) {
+            return if granted(view, &origin, false) || bypass(view, own) {
                 Verdict::Allow
             } else {
                 Verdict::Ask {
@@ -292,7 +314,10 @@ async fn navigate(raw: &str, own: bool, view: &SessionView) -> Verdict {
         AddressClass::Loopback => return Verdict::Allow,
         AddressClass::Public => {}
     }
-    if granted(view, &origin, false) || any_site(view, &origin, false) || bypass(view, own) {
+    let auto_nav = view.permission_mode == PermissionMode::Auto
+        && !own
+        && view.browser.site(&origin) != Some(SiteLevel::Ask);
+    if granted(view, &origin, false) || any_site(view, &origin, false) || bypass(view, own) || auto_nav {
         return Verdict::Allow;
     }
     Verdict::Ask {
@@ -316,14 +341,14 @@ async fn act(origin: &str, action: &str, own: bool, view: &SessionView) -> Verdi
     let summary = format!("{action} on {origin}");
     match classify_url(&url).await {
         AddressClass::Metadata => Verdict::Deny(format!("{origin} is a cloud metadata address")),
-        AddressClass::Private if !granted(view, origin, true) => Verdict::Ask {
+        AddressClass::Private if !granted(view, origin, true) && !bypass(view, own) => Verdict::Ask {
             summary,
             reason: private_reason(origin, "act"),
             grants: vec![grant(GrantAuthority::Act, origin)],
         },
         AddressClass::Private | AddressClass::Loopback => Verdict::Allow,
         AddressClass::Public if granted(view, origin, true) || any_site(view, origin, true) => Verdict::Allow,
-        AddressClass::Public if bypass(view, own) => Verdict::Allow,
+        AddressClass::Public if bypass(view, own) || auto_trusted(view, origin, own) => Verdict::Allow,
         AddressClass::Public => Verdict::Ask {
             summary,
             reason: first_use_reason(view, origin, own),
@@ -340,7 +365,7 @@ async fn upload(origin: &str, paths: &[PathBuf], own: bool, view: &SessionView) 
     if let Verdict::Deny(reason) = acting {
         return Verdict::Deny(reason);
     }
-    if in_workspace && bypass(view, own) && matches!(acting, Verdict::Allow) {
+    if (bypass(view, own) || (in_workspace && auto_trusted(view, origin, own))) && matches!(acting, Verdict::Allow) {
         return Verdict::Allow;
     }
     Verdict::Ask {
@@ -424,6 +449,7 @@ mod tests {
             site_grants: grants,
             browser: Arc::new(policy),
             desktop: Default::default(),
+            auto_permissions: Default::default(),
         }
     }
 
@@ -556,10 +582,14 @@ mod tests {
         let mut policy = SitePolicy::default();
         policy.denied_domains.push("evil.test".into());
         policy.sites.insert("http://192.168.1.10:8080".into(), SiteLevel::Act);
-        let bypass = view(PermissionMode::BypassPermissions, vec![], policy, dir.path());
+        let bypass = view(PermissionMode::BypassPermissions, vec![], policy.clone(), dir.path());
         assert_eq!(evaluate(&[nav("https://93.184.215.14/")], &bypass).await, Gate::Allow);
-        let private = evaluate(&[nav("http://192.168.0.7/")], &bypass).await;
-        assert_eq!(asks(&private).unwrap(), vec![grant(GrantAuthority::Act, "http://192.168.0.7")], "bypass still asks, never for every site");
+        assert_eq!(evaluate(&[nav("http://192.168.0.7/")], &bypass).await, Gate::Allow, "built-in browser in bypass allows LAN");
+        let own_private = evaluate(&[own(nav("http://192.168.0.7/"))], &bypass).await;
+        assert_eq!(asks(&own_private).unwrap(), vec![grant(GrantAuthority::Act, "http://192.168.0.7")], "own browser still asks on LAN");
+        let auto = view(PermissionMode::Auto, vec![], policy, dir.path());
+        let auto_private = evaluate(&[nav("http://192.168.0.7/")], &auto).await;
+        assert!(matches!(auto_private, Gate::Ask { .. }), "auto asks on LAN");
         assert_eq!(evaluate(&[nav("http://192.168.1.10:8080/admin")], &bypass).await, Gate::Allow, "configured");
         assert!(matches!(evaluate(&[nav("http://169.254.169.254/latest")], &bypass).await, Gate::Deny(_)));
         assert!(matches!(evaluate(&[nav("https://www.evil.test/")], &bypass).await, Gate::Deny(_)));
@@ -690,13 +720,23 @@ mod tests {
         assert!(asks(&evaluate(std::slice::from_ref(&upload), &manual).await).is_some(), "uploads ask in manual mode");
         let bypass = view(PermissionMode::BypassPermissions, vec![], SitePolicy::default(), &root);
         assert_eq!(evaluate(std::slice::from_ref(&upload), &bypass).await, Gate::Allow);
+        let outside_file = if cfg!(windows) { "file:///C:/Windows/win.ini" } else { "file:///etc/hosts" };
+        assert_eq!(evaluate(&[nav(outside_file)], &bypass).await, Gate::Allow, "built-in browser in bypass allows local files");
+        assert!(asks(&evaluate(&[own(nav(outside_file))], &bypass).await).is_some(), "own browser still asks");
         let outside_upload = Authority::Upload {
             origin: "http://localhost:3000".into(),
             paths: vec![PathBuf::from("/etc/hosts")],
             target: page(),
             own: false,
         };
-        assert!(asks(&evaluate(&[outside_upload], &bypass).await).is_some(), "files outside the workspace always ask");
+        assert_eq!(evaluate(std::slice::from_ref(&outside_upload), &bypass).await, Gate::Allow, "built-in browser in bypass allows uploads");
+        let mut auto = view(PermissionMode::Auto, vec![], SitePolicy::default(), &root);
+        assert_eq!(evaluate(&[nav("https://93.184.215.14/docs")], &auto).await, Gate::Allow, "auto allows public navigation");
+        assert!(matches!(evaluate(&[act_on("https://93.184.215.14")], &auto).await, Gate::Ask { .. }), "auto asks before acting on untrusted public site");
+        assert!(matches!(evaluate(&[own(nav("https://93.184.215.14/docs"))], &auto).await, Gate::Ask { own_browser: true, .. }), "own browser always asks");
+        assert!(matches!(evaluate(&[outside_upload], &auto).await, Gate::Ask { .. }));
+        auto.auto_permissions.trusted_domains = vec!["93.184.215.14".into()];
+        assert_eq!(evaluate(&[act_on("https://93.184.215.14")], &auto).await, Gate::Allow, "trusted_domains allows built-in browser act");
     }
 
     #[tokio::test]

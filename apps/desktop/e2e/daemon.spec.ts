@@ -2,7 +2,7 @@ import { expect, test, type ElectronApplication, type Page } from "@playwright/t
 import type { BrowserWindow, Menu } from "electron";
 import type { DaemonInfo } from "../src/shared/daemon";
 import type { TrayView } from "../src/shared/bridge";
-import { cli, fixture, sessionList } from "./app";
+import { cli, fixture, sessionList, snap } from "./app";
 import { installer, restartInstaller, type Hook as InstallHook } from "./install-app";
 
 test.skip(process.platform !== "darwin", "macOS managed daemon lifecycle");
@@ -288,4 +288,72 @@ test("with Stay Online off, quitting when idle stops the service without asking"
   await app.evaluate(({ app }) => { setImmediate(() => app.quit()); });
   expect(await killSeen).toBe(true);
   await closed;
+});
+
+test("MacBook Keep Running with Lid Closed registers the power daemon, guides System Settings approval, and syncs between Settings and Tray", async () => {
+  const app = await installer(true, "success", { stayOnline: true, hasLid: true, powerOnApproval: "requires-approval" });
+  const main = await app.firstWindow();
+  await expect(await sessionList(main)).toContainText("写 hello");
+
+  const [settings] = await Promise.all([app.waitForEvent("window"), main.evaluate(() => window.hermesh?.openSettings("env"))]);
+  await settings.waitForLoadState();
+  const macPage = settings.getByRole("main", { name: "这台 Mac" });
+  await expect(macPage).toContainText("息屏、关掉窗口或退出 Hermesh 也不断开");
+
+  const lidSwitch = macPage.getByRole("switch", { name: "合盖保持运行" });
+  await expect(lidSwitch).toHaveAttribute("aria-checked", "false");
+
+  // Turning it on registers com.hermesh.app.power.plist; while awaiting approval, prompts to open Login Items and Tray doesn't claim active yet.
+  await lidSwitch.click();
+  await expect(lidSwitch).toHaveAttribute("aria-checked", "true");
+  await expect.poll(() => app.evaluate(() => (globalThis as unknown as MainHook).installTest.loginItems)).toContainEqual({
+    type: "daemonService",
+    serviceName: "com.hermesh.app.power.plist",
+    openAtLogin: true,
+  });
+  await expect(macPage).toContainText("还要在系统设置的“登录项”里允许它。");
+  await snap(settings, "settings-lid-awake-approval");
+  await macPage.getByRole("button", { name: "打开系统设置…" }).click();
+  await expect.poll(() => app.evaluate(() => (globalThis as unknown as MainHook).installTest.links)).toContain(
+    "x-apple.systempreferences:com.apple.LoginItems-Settings.extension",
+  );
+  expect(await app.evaluate(() => (globalThis as unknown as MainHook).hermeshTest.tray().view.lidAwake)).toBe(false);
+
+  // User approves it in System Settings (even side-by-side without refocusing): warning clears and Tray shows active lid-awake state.
+  await app.evaluate(() => {
+    const h = globalThis as unknown as MainHook;
+    h.installTest.powerStatus = "enabled";
+  });
+  await expect(macPage).not.toContainText("还要在系统设置的“登录项”里允许它。");
+  await expect.poll(() => app.evaluate(() => (globalThis as unknown as MainHook).hermeshTest.tray().view.lidAwake)).toBe(true);
+  await snap(settings, "settings-lid-awake-on");
+
+  const panel = await openTray(app);
+  await expect(panel.getByText(/你的 agent 能用 \d+ 个环境 · 合盖不休眠/)).toBeVisible();
+  await snap(panel, "tray-panel-lid-awake");
+
+  // Toggling off from the Tray context menu unregisters the power daemon and updates the open Settings switch live.
+  await clickNativeMenu(app, "context", "lidAwake");
+  await expect(lidSwitch).toHaveAttribute("aria-checked", "false");
+  await expect.poll(() => app.evaluate(() => (globalThis as unknown as MainHook).installTest.loginItems)).toContainEqual({
+    type: "daemonService",
+    serviceName: "com.hermesh.app.power.plist",
+    openAtLogin: false,
+  });
+  await expect.poll(() => app.evaluate(() => (globalThis as unknown as MainHook).hermeshTest.tray().view.lidAwake)).toBe(false);
+});
+
+test("desktop Mac without a lid hides Keep Running with Lid Closed from Settings and menus", async () => {
+  const app = await installer(true, "success", { stayOnline: true, hasLid: false });
+  const main = await app.firstWindow();
+  await expect(await sessionList(main)).toContainText("写 hello");
+
+  const [settings] = await Promise.all([app.waitForEvent("window"), main.evaluate(() => window.hermesh?.openSettings("env"))]);
+  await settings.waitForLoadState();
+  const macPage = settings.getByRole("main", { name: "这台 Mac" });
+  await expect(macPage.getByRole("switch", { name: "保持在线" })).toBeVisible();
+  await expect(macPage.getByRole("switch", { name: "合盖保持运行" })).toHaveCount(0);
+
+  const tray = await menuSnapshot(app, "context");
+  expect(tray.some((i) => i.id === "lidAwake")).toBe(false);
 });

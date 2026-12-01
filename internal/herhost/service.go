@@ -148,9 +148,9 @@ func (h *Host) prompting(method string, params json.RawMessage) {
 // its permission mode set.
 func (h *Host) AssistantMode(ctx context.Context, botID, mode string) error {
 	switch mode {
-	case "manual", "accept-edits", "bypass-permissions":
+	case "manual", "accept-edits", "auto", "bypass-permissions":
 	default:
-		return connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("unknown permission mode %q (manual, accept-edits or bypass-permissions)", mode))
+		return connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("unknown permission mode %q (manual, accept-edits, auto or bypass-permissions)", mode))
 	}
 	c, err := h.dial(ctx, false)
 	if err != nil {

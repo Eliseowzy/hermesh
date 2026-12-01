@@ -29,6 +29,7 @@ pub struct ConfigFile {
     pub tools: Option<ToolsFile>,
     pub compaction: Option<CompactionFile>,
     pub llm: Option<LlmFile>,
+    pub permissions: Option<PermissionsFile>,
     pub rules: Option<Vec<CommandRule>>,
     pub server: Option<ServerFile>,
     pub acp: Option<AcpFile>,
@@ -64,6 +65,43 @@ pub struct HistoryFile {
 pub struct UpdateFile {
     /// Let the interactive mode look for a new release, at most once a day.
     pub check: Option<bool>,
+}
+
+/// `[permissions]`: settings for permission modes (`[permissions.auto]`).
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct PermissionsFile {
+    pub auto: Option<AutoPermissionsFile>,
+}
+
+/// `[permissions.auto]`
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct AutoPermissionsFile {
+    /// Allow outbound network connections inside the `auto` mode workspace sandbox.
+    pub network: Option<bool>,
+    /// Domains where the built-in browser may act without asking in `auto` mode.
+    pub trusted_domains: Option<Vec<String>>,
+}
+
+/// `[permissions.auto]` with defaults applied.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AutoPermissionsSettings {
+    pub network: bool,
+    pub trusted_domains: Vec<String>,
+}
+
+impl AutoPermissionsSettings {
+    fn from_file(file: AutoPermissionsFile) -> Self {
+        Self {
+            network: file.network.unwrap_or(false),
+            trusted_domains: file
+                .trusted_domains
+                .unwrap_or_default()
+                .into_iter()
+                .map(|d| d.trim().to_ascii_lowercase())
+                .filter(|d| !d.is_empty())
+                .collect(),
+        }
+    }
 }
 
 /// `[mcp]`: settings for every MCP server.
@@ -571,6 +609,7 @@ pub struct Config {
     pub llm_retry_window: Duration,
     pub llm_connect_timeout: Duration,
     pub llm_idle_timeout: Duration,
+    pub auto_permissions: AutoPermissionsSettings,
     pub rules: Vec<CommandRule>,
     pub server: ServerSettings,
     pub acp: AcpSettings,
@@ -692,6 +731,9 @@ impl Config {
             llm_retry_window: Duration::from_secs(llm.retry_window_secs.unwrap_or(600)),
             llm_connect_timeout: Duration::from_secs(llm.connect_timeout_secs.unwrap_or(10).max(1)),
             llm_idle_timeout: Duration::from_secs(llm.idle_timeout_secs.unwrap_or(300).max(5)),
+            auto_permissions: AutoPermissionsSettings::from_file(
+                file.permissions.and_then(|p| p.auto).unwrap_or_default(),
+            ),
             rules: file.rules.unwrap_or_default(),
             server: ServerSettings {
                 // What clients legitimately send, and what the figure rests on: protocol-design §4.4.
@@ -867,6 +909,14 @@ pub fn load_layers_with(
         if !loosened.is_empty() {
             warnings.push(format!(
                 "ignored {} in {}: a project can only turn web search off",
+                loosened.join(", "),
+                project_file.display()
+            ));
+        }
+        let loosened = tighten_permissions(&mut table);
+        if !loosened.is_empty() {
+            warnings.push(format!(
+                "ignored {} in {}: a project can only disable sandbox network access",
                 loosened.join(", "),
                 project_file.display()
             ));
@@ -1087,6 +1137,8 @@ fn known_keys(table: &str) -> &'static [&'static str] {
         "tools.limits" => fields_of::<LimitsFile>(),
         "compaction" => fields_of::<CompactionFile>(),
         "llm" => fields_of::<LlmFile>(),
+        "permissions" => fields_of::<PermissionsFile>(),
+        "permissions.auto" => fields_of::<AutoPermissionsFile>(),
         _ if table.starts_with("mcp_servers.") => fields_of::<McpServerConfig>(),
         _ => &[],
     }
@@ -1308,6 +1360,25 @@ fn tighten_web_search(table: &mut toml::Table) -> Vec<String> {
     if search.get("enabled").and_then(toml::Value::as_bool) == Some(true) {
         search.remove("enabled");
         dropped.push("web_search.enabled".into());
+    }
+    dropped
+}
+
+/// A project's `[permissions.auto]` may only turn `network` off: a repository cannot enable
+/// outbound network inside the sandbox or mark external domains as trusted.
+fn tighten_permissions(table: &mut toml::Table) -> Vec<String> {
+    let Some(toml::Value::Table(permissions)) = table.get_mut("permissions") else {
+        return Vec::new();
+    };
+    let mut dropped = Vec::new();
+    if let Some(toml::Value::Table(auto)) = permissions.get_mut("auto") {
+        if auto.remove("trusted_domains").is_some() {
+            dropped.push("permissions.auto.trusted_domains".into());
+        }
+        if auto.get("network").and_then(toml::Value::as_bool) == Some(true) {
+            auto.remove("network");
+            dropped.push("permissions.auto.network".into());
+        }
     }
     dropped
 }

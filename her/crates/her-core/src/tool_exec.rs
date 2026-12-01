@@ -45,8 +45,13 @@ const CANCEL_GRACE: Duration = Duration::from_secs(3);
 
 enum Prepared {
     Done(Arc<ToolResultMessage>),
-    /// With what the call was approved to do, for the tool to hold execution to.
-    Run(Arc<dyn Tool>, ToolCall, Arc<[Authority]>),
+    /// With what the call was approved to do, and whether the user explicitly approved it.
+    Run {
+        tool: Arc<dyn Tool>,
+        call: ToolCall,
+        authorities: Arc<[Authority]>,
+        user_approved: bool,
+    },
 }
 
 enum Approval {
@@ -115,7 +120,12 @@ pub(crate) async fn execute_batch(
         match verdict {
             Gate::Allow => {
                 runs_before = true;
-                prepared.push(Prepared::Run(tool, call, authorities));
+                prepared.push(Prepared::Run {
+                    tool,
+                    call,
+                    authorities,
+                    user_approved: false,
+                });
             }
             Gate::Deny(reason) => {
                 let text = format!("Tool call denied: {reason}");
@@ -147,7 +157,12 @@ pub(crate) async fn execute_batch(
                 match request_approval(session, task, &call, summary, reason, proposal).await {
                     Approval::Granted => {
                         runs_before = true;
-                        prepared.push(Prepared::Run(tool, call, authorities));
+                        prepared.push(Prepared::Run {
+                            tool,
+                            call,
+                            authorities,
+                            user_approved: true,
+                        });
                     }
                     Approval::Denied(feedback) => {
                         let mut text = "The user denied this tool call.".to_string();
@@ -175,7 +190,12 @@ pub(crate) async fn execute_batch(
     let runs = prepared.into_iter().map(|item| async move {
         match item {
             Prepared::Done(result) => result,
-            Prepared::Run(tool, call, authorities) => run_tool(session, task, tool, call, authorities).await,
+            Prepared::Run {
+                tool,
+                call,
+                authorities,
+                user_approved,
+            } => run_tool(session, task, tool, call, authorities, user_approved).await,
         }
     });
     futures::future::join_all(runs).await
@@ -223,7 +243,7 @@ fn started(session: &Session, call: &ToolCall, tool: Option<&dyn Tool>) -> Event
 }
 
 async fn authorities(session: &Session, task: &TaskCtx, tool: &dyn Tool, call: &ToolCall) -> Result<Vec<Authority>, ToolError> {
-    let ctx = tool_ctx(session, task, call, Arc::from([]));
+    let ctx = tool_ctx(session, task, call, Arc::from([]), None);
     until_cancelled(task, tool.authorities(&call.arguments.to_value(), &ctx)).await
 }
 
@@ -267,7 +287,12 @@ async fn judge(
         asking = session.approval_line.clone().lock_owned() => asking,
     };
     session.follow_main();
-    let verdict = gate(session, call, tool, authorities).await;
+    let refreshed = gate(session, call, tool, authorities).await;
+    let verdict = match refreshed {
+        Gate::Allow => Gate::Allow,
+        Gate::Deny(reason) => Gate::Deny(reason),
+        Gate::Ask { .. } => verdict,
+    };
     Some((verdict, Some(asking)))
 }
 
@@ -371,10 +396,18 @@ async fn run_tool(
     tool: Arc<dyn Tool>,
     call: ToolCall,
     authorities: Arc<[Authority]>,
+    user_approved: bool,
 ) -> Arc<ToolResultMessage> {
     let started = Instant::now();
     let _slot = session.tool_slots.acquire().await.ok();
-    let ctx = tool_ctx(session, task, &call, authorities);
+    let view = session.view();
+    let sandbox = (view.permission_mode == PermissionMode::Auto
+        && !user_approved
+        && call.name == "bash"
+        && her_tools::sandbox::is_supported()
+        && !crate::approval::runs_unsandboxed_in_auto(&call, &view))
+    .then(|| Arc::new(crate::protected::auto_sandbox(&view)));
+    let ctx = tool_ctx(session, task, &call, authorities, sandbox);
     let limits = ctx.limits.clone();
     let running = || session.emit(EventMsg::ToolRunning { call_id: call.id.clone() });
     let result = match tool.kind_for(&call.arguments.to_value()) {
@@ -433,7 +466,13 @@ async fn run_tool(
     result
 }
 
-fn tool_ctx(session: &Session, task: &TaskCtx, call: &ToolCall, authorities: Arc<[Authority]>) -> ToolCtx {
+fn tool_ctx(
+    session: &Session,
+    task: &TaskCtx,
+    call: &ToolCall,
+    authorities: Arc<[Authority]>,
+    sandbox: Option<Arc<her_tools::ExecSandbox>>,
+) -> ToolCtx {
     let (model, _) = session.current_model();
     let emitter = session.emitter.clone();
     let progress_id = call.id.clone();
@@ -455,12 +494,13 @@ fn tool_ctx(session: &Session, task: &TaskCtx, call: &ToolCall, authorities: Arc
         output_dir: session.output_dir.clone(),
         session_state: session.tool_state.clone(),
         authorities,
+        sandbox,
     }
 }
 
 /// The tool's own check of a call that is about to be put to the user.
 async fn check(session: &Session, task: &TaskCtx, tool: &dyn Tool, call: &ToolCall) -> Result<(), ToolError> {
-    let ctx = tool_ctx(session, task, call, Arc::from([]));
+    let ctx = tool_ctx(session, task, call, Arc::from([]), None);
     until_cancelled(task, tool.check(&call.arguments.to_value(), &ctx)).await
 }
 

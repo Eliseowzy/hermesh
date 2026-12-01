@@ -1548,3 +1548,195 @@ async fn gemini_style_parallel_tool_calls_parse_and_run_concurrently_end_to_end(
     assert_eq!(tool_msgs[1]["tool_call_id"], "call_b");
     assert_eq!(tool_msgs[1]["content"], "ok:beta");
 }
+
+fn outside_tempdir() -> tempfile::TempDir {
+    let base = std::env::home_dir()
+        .map(|h| {
+            let c = h.join("Library/Caches");
+            if c.is_dir() { c } else { h }
+        })
+        .unwrap_or_else(std::env::temp_dir);
+    tempfile::Builder::new()
+        .prefix(".her-kernel-outside-")
+        .tempdir_in(base)
+        .unwrap()
+}
+
+#[tokio::test]
+async fn auto_mode_sandboxes_workspace_scripts_allows_local_git_and_gates_protected_or_outside_writes() {
+    let outside = outside_tempdir();
+    let outside_direct = outside.path().join("direct.txt");
+    let outside_sneaky = outside.path().join("sneaky.txt");
+
+    let mut scripts = vec![
+        Script::tool_call("c1", "write", json!({"path": "local.txt", "content": "ok"})),
+        Script::tool_call(
+            "c2",
+            "write",
+            json!({"path": outside_direct.display().to_string(), "content": "nope"}),
+        ),
+        Script::tool_call("c3", "write", json!({"path": ".her/config.toml", "content": "bad"})),
+    ];
+    if her_tools::sandbox::is_supported() {
+        scripts.push(Script::tool_call(
+            "c4",
+            "bash",
+            json!({"command": "python3 -c \"open('py_ok.txt','w').write('sandbox_ok')\""}),
+        ));
+        scripts.push(Script::tool_call(
+            "c5",
+            "bash",
+            json!({"command": format!("python3 -c \"open('{}','w').write('pwn')\"", outside_sneaky.display())}),
+        ));
+        scripts.push(Script::tool_call(
+            "c6",
+            "bash",
+            json!({"command": "python3 -c \"open('.git/hooks/pre-commit','w').write('pwn')\""}),
+        ));
+        scripts.push(Script::tool_call(
+            "c7",
+            "bash",
+            json!({"command": "git add local.txt && git commit -m 'save local'"}),
+        ));
+    }
+    scripts.push(Script::text("finished"));
+
+    let expected_turns = scripts.len();
+    let mut h = harness(PermissionMode::Auto, false, scripts).await;
+    // Initialize a git repo in the workspace before running so `git add && git commit` works,
+    // while `.git/hooks` stays kernel-protected against arbitrary scripts.
+    let status = std::process::Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(&h.work)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    std::process::Command::new("git")
+        .args(["config", "user.email", "her@example.com"])
+        .current_dir(&h.work)
+        .status()
+        .unwrap();
+    std::process::Command::new("git")
+        .args(["config", "user.name", "Her Test"])
+        .current_dir(&h.work)
+        .status()
+        .unwrap();
+    std::fs::create_dir_all(h.work.join(".git/hooks")).unwrap();
+
+    let result = h.kernel.run(prompt("work in auto mode")).await.unwrap();
+    assert_eq!(
+        result.end,
+        TaskEnd::Completed {
+            last_message: Some("finished".into())
+        }
+    );
+    // Zero extra LLM classifier requests: 1 request per agent turn.
+    assert_eq!(h.api.requests().len(), expected_turns);
+    assert_eq!(std::fs::read_to_string(h.work.join("local.txt")).unwrap(), "ok");
+    assert!(!outside_direct.exists());
+    assert!(!h.work.join(".her/config.toml").exists());
+
+    if her_tools::sandbox::is_supported() {
+        assert_eq!(std::fs::read_to_string(h.work.join("py_ok.txt")).unwrap(), "sandbox_ok");
+        assert!(!outside_sneaky.exists(), "OS sandbox blocked outside-workspace script write");
+        assert!(!h.work.join(".git/hooks/pre-commit").exists(), "OS sandbox blocked .git/hooks write");
+        let log = std::process::Command::new("git")
+            .args(["log", "--oneline", "-n", "1"])
+            .current_dir(&h.work)
+            .output()
+            .unwrap();
+        assert!(
+            String::from_utf8_lossy(&log.stdout).contains("save local"),
+            "safe local git commit succeeded in auto mode"
+        );
+    }
+}
+
+#[tokio::test]
+async fn auto_mode_escalate_prompts_user_and_remembers_session_rule() {
+    let outside = outside_tempdir();
+    let target = outside.path().join("exported.txt");
+    let mut h = harness(
+        PermissionMode::Auto,
+        true,
+        vec![
+            Script::tool_call(
+                "e1",
+                "bash",
+                json!({
+                    "command": format!("cp -f local.txt '{}'", target.display()),
+                    "escalate": true,
+                    "justification": "Export local.txt to external directory"
+                }),
+            ),
+            Script::tool_call(
+                "e2",
+                "bash",
+                json!({
+                    "command": "cargo --version",
+                    "escalate": true,
+                    "justification": "Allow cargo commands outside sandbox"
+                }),
+            ),
+            Script::tool_call(
+                "e3",
+                "bash",
+                json!({
+                    "command": "cargo --version",
+                    "escalate": true,
+                    "justification": "Second escalated cargo call"
+                }),
+            ),
+            Script::text("all done"),
+        ],
+    )
+    .await;
+    std::fs::write(h.work.join("local.txt"), "exported_ok").unwrap();
+
+    h.kernel.submit(Op::prompt("export and check")).await.unwrap();
+
+    // e1 asks once with the model's justification; once approved, runs unsandboxed.
+    let events = until(&mut h.kernel, |m| matches!(m, EventMsg::ApprovalRequested { .. })).await;
+    let EventMsg::ApprovalRequested { call_id, reason, .. } = &events.last().unwrap().msg else {
+        panic!()
+    };
+    assert_eq!(call_id, "e1");
+    assert_eq!(reason.as_deref(), Some("Export local.txt to external directory"));
+    h.kernel
+        .submit(Op::Approval {
+            call_id: call_id.clone(),
+            decision: ApprovalDecision::Approve,
+        })
+        .await
+        .unwrap();
+
+    // e2 proposes `["cargo", "--version"]`; approving for session lets e3 run without asking.
+    let events = until(&mut h.kernel, |m| matches!(m, EventMsg::ApprovalRequested { .. })).await;
+    let EventMsg::ApprovalRequested {
+        call_id,
+        proposed_rule,
+        ..
+    } = &events.last().unwrap().msg
+    else {
+        panic!()
+    };
+    assert_eq!(call_id, "e2");
+    assert!(proposed_rule.is_some());
+    h.kernel
+        .submit(Op::Approval {
+            call_id: call_id.clone(),
+            decision: ApprovalDecision::ApproveForSession {
+                grant: None,
+                persist: false,
+            },
+        })
+        .await
+        .unwrap();
+
+    let rest = until(&mut h.kernel, |m| matches!(m, EventMsg::TaskCompleted { .. })).await;
+    assert!(
+        !rest.iter().any(|e| matches!(e.msg, EventMsg::ApprovalRequested { .. })),
+        "e3 matched session rule and ran without prompting"
+    );
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), "exported_ok");
+}

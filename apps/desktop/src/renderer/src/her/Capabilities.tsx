@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import type { RpcClient, SessionView } from "@hermesh/her-client";
+import type { RpcClient } from "@hermesh/her-client";
 import type { BotSummary, BrowserStatus, ConfigEdit, PermissionMode } from "@hermesh/her-protocol";
 import type { Machine } from "@hermesh/proto/local";
 import { local } from "../api";
@@ -9,12 +9,9 @@ import { computerUseView, type ComputerUseView, type PermissionRow } from "../he
 import { Icon } from "../icons";
 import { herAnswers } from "../skew";
 import { errorText, useStore } from "../store";
-import { allSitesEdits, browserPillState, browsers, chromeName, controlEdits, defaultEdits, extensionEdits, type Browsers } from "./abilities";
+import { allSitesEdits, browsers, chromeName, controlEdits, defaultEdits, extensionEdits, type Browsers } from "./abilities";
 import { useHer } from "./context";
-import { permissionDesc, permissionTitle } from "./format";
-import { MenuButton, MenuItem } from "./menus";
-
-const modes: PermissionMode[] = ["bypass-permissions", "accept-edits", "manual"];
+import { permissionTitle } from "./format";
 
 /** Dismissed in-chat capability cards, by machine id, for the life of the window. */
 const dismissed = new Set<string>();
@@ -44,7 +41,7 @@ export type HerCapabilities = {
 
 /**
  * Live browser, site-access and local computer-use status for a Her environment: shared by Cold
- * Start's permissions step, the in-chat onboarding card, and the status bar below the composer.
+ * Start's permissions step and the in-chat onboarding card.
  */
 export function useHerCapabilities(machine: Machine | undefined, rpc: RpcClient | null): HerCapabilities {
   const [browser, setBrowser] = useState<Browsers | null>(null);
@@ -96,8 +93,6 @@ export function useHerCapabilities(machine: Machine | undefined, rpc: RpcClient 
   const browserLabel = browser?.chrome ? chromeName(browser.chrome) : "Google Chrome";
   return { browser, extensionConnected, browserLabel, computer, refreshBrowser, writeConfig };
 }
-
-export { browserPillState };
 
 /**
  * Inside the Chrome connection & site-access dialog (both Cold Start's .fr-sheet and the Her page's
@@ -546,82 +541,6 @@ export function InlineCapabilitiesCard({ bot, mode }: { bot: BotSummary; mode: P
         onOpenChrome={() => her.setSheet({ kind: "chrome" })}
         onOpenComputer={() => her.setSheet({ kind: "computer" })}
       />
-    </div>
-  );
-}
-
-/**
- * Always-visible permission mode & capability bar under Her's composer: lets the owner see and
- * switch permission mode, Chrome/site-access and computer use in one click without hunting under
- * Her's avatar.
- */
-export function ComposerMeta({ bot, view, onApprovePending }: { bot: BotSummary; view: SessionView; onApprovePending?: () => void }) {
-  const { t } = useTranslation("her");
-  const her = useHer();
-  const mode = view.info.permission_mode;
-  const caps = useHerCapabilities(her.machine, her.env.rpc);
-  const bPill = browserPillState(caps.browser);
-  const rows = caps.computer.kind === "permissions" ? caps.computer.rows : null;
-  const macReady = !!rows && rows.length > 0 && rows.every((r) => r.granted);
-
-  const chooseMode = (next: PermissionMode) => {
-    if (next === mode) return;
-    if (next === "bypass-permissions") {
-      her.setSheet({ kind: "access", bot, onApproved: onApprovePending });
-      return;
-    }
-    void her.run(() => local.setHerAssistantMode({ machineId: her.machine.machineId, botId: bot.id, permissionMode: next }));
-  };
-
-  return (
-    <div className="cmp-meta" data-testid="her-composer-meta">
-      <MenuButton
-        className={`mode-pill ${mode === "bypass-permissions" ? "full" : mode === "manual" ? "ask" : "edits"}`}
-        title={t("panel.permissionMode")}
-        label={
-          <span className="mode-pill-in" data-testid="her-mode-pill">
-            <Icon name={mode === "bypass-permissions" ? "bolt" : "shield"} />
-            <span>{permissionTitle(mode)}</span>
-            <Icon name="chevD" className="chev" />
-          </span>
-        }
-      >
-        {(close) =>
-          modes.map((m) => (
-            <MenuItem
-              key={m}
-              checked={m === mode}
-              label={m === "bypass-permissions" ? `${permissionTitle(m)} (${t("caps.recommended")})` : permissionTitle(m)}
-              desc={permissionDesc(m)}
-              onClick={() => (close(), chooseMode(m))}
-            />
-          ))
-        }
-      </MenuButton>
-
-      {herAnswers(her.machine, "browser/status") !== false && (
-        <button
-          type="button"
-          className={`cap-pill ${bPill.tone}`}
-          data-testid="her-browser-pill"
-          onClick={() => her.setSheet({ kind: "chrome" })}
-        >
-          <i className="cap-dot" aria-hidden="true" />
-          <span>{t(`caps.${bPill.key}`)}</span>
-        </button>
-      )}
-
-      {rows && (
-        <button
-          type="button"
-          className={`cap-pill ${macReady ? "ok" : "off"}`}
-          data-testid="her-computer-pill"
-          onClick={() => her.setSheet({ kind: "computer" })}
-        >
-          <i className="cap-dot" aria-hidden="true" />
-          <span>{t(macReady ? "caps.pillComputerOn" : "caps.pillComputerOff")}</span>
-        </button>
-      )}
     </div>
   );
 }

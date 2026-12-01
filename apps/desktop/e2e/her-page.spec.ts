@@ -24,12 +24,11 @@ test("Her's page: its tabs, and the pages its cards and rows open beside the con
   await log.getByRole("button", { name: "保存" }).click();
   await expect(log).toContainText("已接上 腾讯云 Token Plan", { timeout: 60_000 });
 
-  // Inline action-permissions card right below Her's greeting, and the always-visible status bar under the composer.
+  // Inline action-permissions card right below Her's greeting; no status bar pills under the composer.
   const inlineCaps = page.getByTestId("her-inline-caps");
   await expect(inlineCaps).toBeVisible({ timeout: 30_000 });
   await expect(inlineCaps).toContainText("行动权限与本机能力");
-  await expect(page.getByTestId("her-mode-pill")).toContainText("询问权限", { timeout: 30_000 });
-  await expect(page.getByTestId("her-browser-pill")).toContainText("连接浏览器");
+  await expect(page.getByTestId("her-composer-meta")).toHaveCount(0);
   expect((await page.locator(".her .cmp").boundingBox())!.height).toBeLessThan(50);
   await inlineCaps.getByRole("button", { name: "先开始聊" }).click();
   await expect(inlineCaps).toBeHidden();
@@ -197,8 +196,11 @@ test("Her's page: its tabs, and the pages its cards and rows open beside the con
   await expect(accessDialog.getByTestId("her-access-confirm")).toHaveText("开启完全访问并放行");
   await accessDialog.getByTestId("her-access-confirm").click();
   await expect(cmdApproval).toBeHidden({ timeout: 30_000 });
-  await expect(page.getByTestId("her-mode-pill")).toContainText("完全访问", { timeout: 30_000 });
-  await expect(page.getByTestId("her-browser-pill")).toContainText("内置浏览器 · 连 Chrome");
+  await page.getByTestId("her-avatar").click();
+  await herPage.getByRole("tab", { name: "设置" }).click();
+  await expect(herPage.getByRole("button", { name: "权限模式" })).toContainText("完全访问", { timeout: 30_000 });
+  await herPage.getByRole("button", { name: "关闭" }).click();
+  await expect(herPage).toBeHidden();
 
   // Add this Mac (which has browser.extension = true) to verify All Sites Full Access on user's Chrome even under Full Access mode.
   await pickFrom(page.getByTestId("her-more-btn"), page.getByRole("menuitem", { name: "添加环境…", exact: true }));
@@ -206,9 +208,13 @@ test("Her's page: its tabs, and the pages its cards and rows open beside the con
   await addEnv.getByRole("listitem").filter({ hasText: "这台 Mac" }).getByRole("button", { name: "开启 Her" }).click();
   await expect(addEnv).toBeHidden({ timeout: 60_000 });
   await expect(composer).toBeEnabled({ timeout: 60_000 });
-  await pickFrom(page.getByTestId("her-mode-pill"), page.getByRole("menuitemradio", { name: /完全访问/ }));
+  await page.getByTestId("her-avatar").click();
+  await herPage.getByRole("tab", { name: "设置" }).click();
+  await pickFrom(herPage.getByRole("button", { name: "权限模式" }), page.getByRole("menuitemradio", { name: /完全访问/ }));
   await page.getByTestId("her-access-confirm").click();
-  await expect(page.getByTestId("her-mode-pill")).toContainText("完全访问", { timeout: 30_000 });
+  await expect(herPage.getByRole("button", { name: "权限模式" })).toContainText("完全访问", { timeout: 30_000 });
+  await herPage.getByRole("button", { name: "关闭" }).click();
+  await expect(herPage).toBeHidden();
 
   await composer.fill("[[mock:yours:https://news.ycombinator.com/]] 看看");
   await composer.press("Enter");
@@ -233,6 +239,7 @@ test("Her's page: its tabs, and the pages its cards and rows open beside the con
   try {
     const enPage = en.page;
     await enPage.locator(".side-nav").getByRole("button", { name: /^Her/ }).click();
+    await pickFrom(enPage.getByTestId("her-more-btn"), enPage.getByRole("menuitemradio", { name: /^work-mac/ }));
     const enLog = enPage.getByRole("log", { name: "Conversation" });
     const enComposer = enPage.getByRole("textbox", { name: "Message" });
     await expect(enComposer).toBeEnabled({ timeout: 60_000 });

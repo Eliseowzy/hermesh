@@ -14,10 +14,15 @@ struct SessionsHubView: View {
     @Environment(\.barsOnTheSide) private var sideBars
     @Environment(\.physicalVerticalBars) private var physicalVerticalBars
     @Environment(\.menuCoversPage) private var menuCoversPage
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("sessionsHubMetadata") private var hubMetadata = true
     @State private var selectedMachineID: String?
     @State private var diagnosticsMachine: Machine?
     @State private var diagnosticsPresented = false
+    @State private var envOrderStabilizer = EnvironmentOrderStabilizer()
+    @State private var orderedMachineIDs: [String] = []
+    @State private var envOrderNextDeadline: Date?
+    @State private var pillsScrolling = false
 
     private var duoClosedPhysicalBar: Bool { isRoot && !model.menuBeside && physicalVerticalBars }
     private var showsNavBar: Bool { !menuCoversPage && (!isRoot || sideBars) }
@@ -123,6 +128,15 @@ struct SessionsHubView: View {
             }
         }
         .task { await model.refreshGitStatus() }
+        .task(id: envOrderTrigger) {
+            reconcileEnvironmentOrder(animated: !orderedMachineIDs.isEmpty)
+            while !Task.isCancelled, let deadline = envOrderNextDeadline {
+                let wait = max(0.05, deadline.timeIntervalSinceNow)
+                try? await Task.sleep(for: .seconds(wait))
+                guard !Task.isCancelled else { break }
+                reconcileEnvironmentOrder(animated: true)
+            }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sessions-hub")
     }
@@ -218,8 +232,104 @@ struct SessionsHubView: View {
         return (.syncing, sync.text)
     }
 
+    private struct EnvOrderKey: Equatable {
+        var id: String
+        var name: String
+        var tier: EnvironmentSortTier
+        var rttZone: Int
+    }
+
+    private struct EnvOrderTrigger: Equatable {
+        var globalDown: Bool
+        var scrolling: Bool
+        var items: [EnvOrderKey]
+    }
+
+    private var isGlobalConnectivityDown: Bool {
+        model.networkKind == "offline" || !model.watched || !model.status.relayConnected
+    }
+
+    private func sortTier(for state: PillConnectionState) -> EnvironmentSortTier {
+        switch state {
+        case .online(let highLatency, _): highLatency ? .slow : .online
+        case .connecting: .connecting
+        case .paused: .paused
+        case .unreachable: .unreachable
+        case .offline: .offline
+        }
+    }
+
+    private func orderItem(for m: Machine) -> EnvironmentOrderItem {
+        let st = pillState(for: m)
+        let rtt: Int64? = (!m.local && m.hasTunnel && m.tunnel.phase == "ready") ? Int64(m.tunnel.rttMs) : nil
+        return EnvironmentOrderItem(id: m.machineID, name: m.machineName, tier: sortTier(for: st), rttMs: rtt)
+    }
+
+    private var envOrderTrigger: EnvOrderTrigger {
+        let keys = model.machines.map { m -> EnvOrderKey in
+            let item = orderItem(for: m)
+            return EnvOrderKey(
+                id: item.id,
+                name: item.name,
+                tier: item.tier,
+                rttZone: EnvironmentOrderStabilizer.rttZone(rttMs: item.rttMs)
+            )
+        }
+        return EnvOrderTrigger(globalDown: isGlobalConnectivityDown, scrolling: pillsScrolling, items: keys)
+    }
+
+    private func reconcileEnvironmentOrder(animated: Bool) {
+        let items = model.machines.map(orderItem(for:))
+        let result = envOrderStabilizer.update(
+            items: items,
+            now: .now,
+            globalConnectivityDown: isGlobalConnectivityDown,
+            interactionLocked: pillsScrolling
+        )
+        envOrderNextDeadline = result.nextDeadline
+        if result.orderedIDs != orderedMachineIDs {
+            if animated && result.didReorder && !reduceMotion {
+                withAnimation(.snappy(duration: 0.28)) {
+                    orderedMachineIDs = result.orderedIDs
+                }
+            } else {
+                orderedMachineIDs = result.orderedIDs
+            }
+        }
+    }
+
+    private func compareMachinesByTierThenName(_ a: Machine, _ b: Machine) -> Bool {
+        let ta = sortTier(for: pillState(for: a))
+        let tb = sortTier(for: pillState(for: b))
+        if ta != tb { return ta < tb }
+        let cmp = a.machineName.localizedStandardCompare(b.machineName)
+        if cmp != .orderedSame { return cmp == .orderedAscending }
+        return a.machineID < b.machineID
+    }
+
+    private var orderedMachines: [Machine] {
+        if orderedMachineIDs.isEmpty {
+            return model.machines.sorted(by: compareMachinesByTierThenName)
+        }
+        let byID = Dictionary(uniqueKeysWithValues: model.machines.map { ($0.machineID, $0) })
+        var result: [Machine] = []
+        result.reserveCapacity(model.machines.count)
+        var seen = Set<String>()
+        for id in orderedMachineIDs {
+            if let m = byID[id] {
+                result.append(m)
+                seen.insert(id)
+            }
+        }
+        if result.count < model.machines.count {
+            let extras = model.machines.filter { !seen.contains($0.machineID) }.sorted(by: compareMachinesByTierThenName)
+            result.append(contentsOf: extras)
+        }
+        return result
+    }
+
     private var environmentSection: some View {
-        let sorted = model.machines.sorted { $0.machineName.localizedStandardCompare($1.machineName) == .orderedAscending }
+        let sorted = orderedMachines
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("Environments")
@@ -251,6 +361,9 @@ struct SessionsHubView: View {
                 }
                 .padding(.horizontal, 24)
                 .padding(.vertical, 2)
+            }
+            .onScrollPhaseChange { _, phase in
+                pillsScrolling = phase != .idle
             }
         }
         .padding(.bottom, 6)

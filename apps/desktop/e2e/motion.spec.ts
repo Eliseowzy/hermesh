@@ -81,6 +81,9 @@ test("while nothing happens, the page changes only its clocks, all in the same f
   const { app, page } = await launch();
   const running = page.getByRole("region", { name: "进行中" }).getByRole("listitem").filter({ hasText: "跑很久" });
   await expect(running.locator(".tm-when")).toHaveText(/^\d+:\d\d$/);
+  // Its tool says nothing: 15 s on, hermeshd marks it quiet and names the program it runs. That happens; wait it out.
+  const seconds = async () => (await running.locator(".tm-when").textContent())!.split(":").reduce((n, x) => n * 60 + Number(x), 0);
+  await expect.poll(seconds, { timeout: 30_000 }).toBeGreaterThanOrEqual(20);
   await page.waitForTimeout(1500); // the first lists and the usage are in
   let batches = await changes(page, 3200);
   expect(batches.flat().length).toBeGreaterThan(0);

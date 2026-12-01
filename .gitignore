@@ -13,6 +13,8 @@ node_modules/
 /apps/signer/macos/.swiftpm/
 /apps/screen/macos/.build/
 /apps/screen/macos/.swiftpm/
+/apps/power/macos/.build/
+/apps/power/macos/.swiftpm/
 /apps/screen/linux/target/
 /packages/HermeshKit/.build/
 /packages/HermeshKit/.swiftpm/

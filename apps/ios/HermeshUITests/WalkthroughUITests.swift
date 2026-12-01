@@ -27,8 +27,10 @@ extension HermeshUITests {
         // The first launch, and the demo from it.
         XCTAssertTrue(app.buttons["scan-computer"].waitForExistence(timeout: 30))
         shot("welcome")
-        if go("other-ways") { shot("other ways"); dismiss() }
-        if go("not-installed") { shot("not installed yet"); _ = go("back") }
+        if go("other-ways") {
+            shot("other ways")
+            if go("not-installed") { shot("not installed yet"); _ = go("back") } else { dismiss() }
+        }
         if go("try-demo") {
             sleep(3)
             shot("demo work")

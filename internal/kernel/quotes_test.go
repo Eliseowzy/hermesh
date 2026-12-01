@@ -159,16 +159,24 @@ func TestDispatchQuotes(t *testing.T) {
 
 	// 5. A message queued behind a running turn, and one that joins it (steer): each reaches the
 	// agent with its own quotes.
-	if _, err := eng.DispatchMessage(ctx, owner, &sessionv1.DispatchMessageRequest{SessionId: sid, Text: "sleep 400ms\nsay slow_done"}); err != nil {
+	if _, err := eng.DispatchMessage(ctx, owner, &sessionv1.DispatchMessageRequest{SessionId: sid, Text: "think slow_start\nsleep 400ms\nsay slow_done"}); err != nil {
 		t.Fatal(err)
 	}
-	waitForSessionStatus(t, eng, owner, sid, sessionv1.SessionStatus_SESSION_STATUS_RUNNING)
-	for end := time.Now().Add(3 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
-		if p, _ := eng.GetSession(ctx, owner, sid); p.GetSession().GetActiveProviderSessionId() != "" && p.GetSession().GetStatus() == sessionv1.SessionStatus_SESSION_STATUS_RUNNING {
-			break
+	// The turn is with its agent once its first thought shows (the warm provider session is the
+	// session's already, and the turn can wait on its baseline before it reaches the agent), so the
+	// message joins it live.
+	thinking := func() bool {
+		p, _ := eng.GetSession(ctx, owner, sid)
+		for _, it := range p.GetItems() {
+			if it.Kind == sessionv1.TurnItemKind_TURN_ITEM_KIND_REASONING {
+				return true
+			}
 		}
+		return false
 	}
-	time.Sleep(50 * time.Millisecond) // the turn is with its agent, so the message joins it live
+	for end := time.Now().Add(3 * time.Second); !thinking() && time.Now().Before(end); {
+		time.Sleep(10 * time.Millisecond)
+	}
 	steer, err := eng.DispatchMessage(ctx, owner, &sessionv1.DispatchMessageRequest{
 		SessionId: sid, Text: "echo-prompt", Intent: sessionv1.DispatchIntent_DISPATCH_INTENT_STEER,
 		Quotes: []*sessionv1.MessageQuote{{ItemId: agentItem, Text: "Two ways:", Partial: true, Mark: true, Note: "steered"}},

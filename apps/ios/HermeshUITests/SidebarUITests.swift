@@ -426,9 +426,11 @@ final class SidebarUITests: XCTestCase {
     }
 
     /// Verifies that an offline environment in `SessionsHubView` stays quiet on All / online filters (expressed only
-    /// via the offline environment capsule) and reveals the contextual glass notice banner only when selected.
+    /// via the offline environment capsule), sorts online ahead of slow ahead of offline despite alphabetical names,
+    /// renders offline session rows with a compact offline icon instead of "State unknown" text, and reveals the
+    /// contextual glass notice banner only when selected.
     func testDuoSessionsHubOfflineCapsuleAndContextualNotice() {
-        launchDemo(["-HermeshTestDuoTabs", "YES", "-DemoOfflineMachine", "YES"])
+        launchDemo(["-HermeshTestDuoTabs", "YES", "-DemoOfflineMachine", "YES", "-DemoSlowMachine", "YES"])
         let tabBar = app.tabBars.firstMatch
         XCTAssertTrue(tabBar.waitForExistence(timeout: 10))
         tabBar.buttons["sessions-place"].tap()
@@ -437,12 +439,29 @@ final class SidebarUITests: XCTestCase {
         XCTAssertTrue(hub.waitForExistence(timeout: 10), "SessionsHubView opened")
 
         let linuxPill = app.buttons["hub-env-Linux Studio"]
+        let slowPill = app.buttons["hub-env-Alpha Slow"]
         let macPill = app.buttons["hub-env-Mac mini"]
         let allPill = app.buttons["hub-env-all"]
         XCTAssertTrue(linuxPill.waitForExistence(timeout: 5), "offline environment pill shown")
+        XCTAssertTrue(slowPill.exists, "slow environment pill shown")
         XCTAssertTrue(macPill.exists, "online environment pill shown")
         XCTAssertEqual(linuxPill.value as? String, "Offline", "offline pill reports Offline state")
+        XCTAssertEqual(slowPill.value as? String, "Online", "slow online pill reports Online state")
         XCTAssertEqual(macPill.value as? String, "Online", "online pill reports Online state")
+
+        // Availability ordering overrides alphabetical names ("Alpha Slow" < "Linux Studio" < "Mac mini"):
+        // All -> Mac mini (fast online) -> Alpha Slow (slow online) -> Linux Studio (offline).
+        XCTAssertLessThan(allPill.frame.minX, macPill.frame.minX, "All stays leftmost")
+        XCTAssertLessThan(macPill.frame.minX, slowPill.frame.minX, "fast online environment appears before slow environment")
+        XCTAssertLessThan(slowPill.frame.minX, linuxPill.frame.minX, "slow online environment appears before offline environment")
+
+        // Session belonging to the offline machine shows an offline icon (not verbose "State unknown" text).
+        let offlineSession = app.buttons["session-Add a welcome page"]
+        XCTAssertTrue(offlineSession.waitForExistence(timeout: 5), "session on offline machine shown")
+        XCTAssertFalse(offlineSession.label.contains("State unknown"), "offline session row must not render 'State unknown' text")
+        XCTAssertEqual(offlineSession.value as? String, "Offline", "offline session row exposes Offline accessibility value")
+
+        attach(XCUIScreen.main.screenshot(), name: "sessions-hub-env-order-and-offline-icon")
 
         let heavyBanner = app.descendants(matching: .any)["unreachable"].firstMatch
         let contextualBanner = app.buttons["hub-machine-offline-banner"]

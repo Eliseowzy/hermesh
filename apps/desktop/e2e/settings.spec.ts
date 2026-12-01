@@ -32,12 +32,13 @@ const projects = async (page: Page) => (await api<{ projects?: { path: string; a
 const page_ = (settings: Page, name: string) => settings.getByRole("main", { name });
 const nav = (settings: Page, name: string) => settings.getByRole("navigation", { name: "设置" }).getByRole("button", { name: new RegExp(`^${name}`) });
 
-test("settings opens on 通用; 授权 lists the grants, one opens its scope, and disconnecting asks first", async () => {
+test("settings opens on 账号与设备; 授权 lists the grants, one opens its scope, and disconnecting asks first", async () => {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "hm-settings-"));
   fs.writeFileSync(path.join(profile, "preferences.json"), JSON.stringify({ notifyFailed: true, notifyTurnDone: false }));
   const { app, page } = await launch(fixture.socket, { profile });
   const settings = await openSettings(app, page);
-  await expect(nav(settings, "通用")).toHaveAttribute("aria-current", "page");
+  await expect(nav(settings, "账号与设备")).toHaveAttribute("aria-current", "page");
+  await expect(page_(settings, "账号与设备")).toBeVisible();
   // Its rows are the main sidebar's: a bare line icon in the text's colour, 18px, on a 32px row; no coloured tiles.
   const side = settings.locator(".set-side");
   await expect(side.locator(".set-tile")).toHaveCount(0);
@@ -48,6 +49,7 @@ test("settings opens on 通用; 授权 lists the grants, one opens its scope, an
     });
     expect(looks).toEqual({ row: 32, ic: 18, colour: true });
   }
+  await nav(settings, "通用").click();
   const general = page_(settings, "通用");
   await expect(general.getByRole("group", { name: "外观" })).toBeVisible();
   await expect(general.getByRole("combobox", { name: "语言" })).toBeVisible();
@@ -483,15 +485,28 @@ test("settings 环境: this Mac's page names it, keeps it online, opens its prov
   await expect(panel.getByRole("button", { name: sys("停用这台 Mac…", "停用这台电脑…") })).toBeVisible();
   await snap(settings, "settings-env");
 
-  // The name, changed in place, as hermeshd keeps it.
+  // The name, changed in place, as hermeshd keeps it (no alignment jump or layout shift).
   const name = panel.getByRole("textbox", { name: "名称" });
+  const maxModeBtn = panel.getByTestId("machine-max-mode");
   await expect(name).toHaveValue("owner-mac");
+  const alignUnfocused = await name.evaluate((el) => getComputedStyle(el).textAlign);
+  const maxModeY = (await maxModeBtn.boundingBox())!.y;
+  await name.focus();
+  expect(await name.evaluate((el) => getComputedStyle(el).textAlign)).toBe(alignUnfocused);
+  expect(alignUnfocused).not.toBe("right");
   await name.fill("我的电脑");
   await expect(panel).toContainText("名字里没有字母或数字");
+  expect((await maxModeBtn.boundingBox())!.y).toBe(maxModeY);
   await name.press("Escape");
   await expect(name).toHaveValue("owner-mac");
+  await expect(name).not.toBeFocused();
+  await name.fill("temp-mac");
+  await name.press("Escape");
+  await expect(name).toHaveValue("owner-mac");
+  await expect(panel.locator(".set-hero b")).toHaveText("owner-mac");
   await name.fill("办公室 studio-mac");
   await expect(panel).toContainText("将保存为「studio-mac」");
+  expect((await maxModeBtn.boundingBox())!.y).toBe(maxModeY);
   await name.press("Enter");
   await expect(panel.locator(".set-hero b")).toHaveText("studio-mac");
   await name.fill("owner-mac");

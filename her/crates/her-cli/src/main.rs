@@ -796,7 +796,8 @@ pub struct RunArgs {
     #[arg(long)]
     pub thinking: Option<ThinkingLevel>,
     /// Permission mode: manual (ask before changes), accept-edits (file changes in the
-    /// workspace run without asking) or bypass-permissions (everything runs without asking)
+    /// workspace run without asking), auto (routine workspace work runs automatically and
+    /// risky steps are reviewed) or bypass-permissions (everything runs without asking)
     #[arg(long, alias = "approval", value_name = "MODE", value_parser = parse_permission_mode, overrides_with = "dangerously_skip_permissions")]
     pub permission_mode: Option<ModeArg>,
     /// Same as --permission-mode bypass-permissions: every action runs without asking,

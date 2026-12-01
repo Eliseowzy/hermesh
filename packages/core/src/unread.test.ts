@@ -28,11 +28,12 @@ describe("session unread completed watermark", () => {
     });
     expect(changed).toBe(true);
     expect(state.baselineMs).toBe(at(30).getTime());
-    expect(state.seenTurns).toEqual({ old: 2, skew: 1, run: 1 });
+    // turnCount counts a turn from its start: the running one has finished none yet.
+    expect(state.seenTurns).toEqual({ old: 2, skew: 1, run: 0 });
     expect([...unreadCompletedSessionIds([oldDone, skewedDone, active], state)]).toEqual([]);
 
-    // Once the running session finishes turn 2 while not viewed, it lights up unread.
-    const finished = session("run", SessionStatus.IDLE, { updated: 10, turns: 2 });
+    // Once the running session finishes that turn while not viewed, it lights up unread.
+    const finished = session("run", SessionStatus.IDLE, { updated: 10, turns: 1 });
     const next = reconcileSessionReadState(state, [oldDone, skewedDone, finished], {
       nowMs: at(10).getTime(),
       viewedSessionId: "old",

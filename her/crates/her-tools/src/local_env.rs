@@ -288,9 +288,14 @@ impl Environment for LocalEnvironment {
 
     async fn exec(&self, req: ExecRequest) -> io::Result<ExecOutput> {
         let started = Instant::now();
-        let mut command = tokio::process::Command::new(&self.shell);
+        let (program, args) = crate::sandbox::wrap(
+            &self.shell,
+            shell_arguments(&self.shell, &req.command),
+            req.sandbox.as_deref(),
+        );
+        let mut command = tokio::process::Command::new(program);
         command
-            .args(shell_arguments(&self.shell, &req.command))
+            .args(args)
             .current_dir(&req.cwd)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -298,6 +303,12 @@ impl Environment for LocalEnvironment {
             .kill_on_drop(true);
         for var in &self.scrub_env {
             command.env_remove(var);
+        }
+        if req.sandbox.is_some() {
+            command.env("GIT_OPTIONAL_LOCKS", "0");
+            if std::env::var_os("GOCACHE").is_none() {
+                command.env("GOCACHE", std::env::temp_dir().join("her-sandbox-gocache"));
+            }
         }
         command.envs(&self.extra_env).envs(&req.env);
 
@@ -828,6 +839,7 @@ mod tests {
             capture: CaptureConfig::default(),
             progress: None,
             cancel: CancellationToken::new(),
+            sandbox: None,
         }
     }
 

@@ -16,6 +16,7 @@ use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
 use crate::env::Environment;
+use crate::env::ExecSandbox;
 use crate::files::FileTracker;
 use crate::files::PathLocks;
 use crate::truncate::OutputLimits;
@@ -195,6 +196,8 @@ pub struct ToolCtx {
     /// What [`Tool::authorities`] returned when the call was approved; never recomputed, so
     /// the tool can check that the page is still the approved one (browser-design §7.4).
     pub authorities: Arc<[Authority]>,
+    /// OS workspace sandbox applied to shell commands in `auto` mode (`None` when unsandboxed).
+    pub sandbox: Option<Arc<ExecSandbox>>,
 }
 
 /// Per-session values of the kernel's tools, one per type.

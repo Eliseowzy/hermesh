@@ -2044,6 +2044,7 @@ esac
                 output_dir: self.dir.path().join("out"),
                 session_state: state,
                 authorities: Arc::from([Authority::AppAct { app: "com.example.chat".into(), action: String::new() }]),
+                sandbox: None,
             }
         }
     }

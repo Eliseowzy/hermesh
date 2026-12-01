@@ -109,6 +109,7 @@
     "startMenu": "启动后台服务",
     "startingMenu": "正在启动后台服务…",
     "stoppingMenu": "正在停止后台服务…",
+    "lidAwakeMenu": "合盖保持运行",
     "quitKeepMenu": "仅退出界面（保持后台运行）",
     "quitAndStopMenu": "退出并停止后台服务…",
     "stopTitle": "要停止 Hermesh 后台服务吗？",

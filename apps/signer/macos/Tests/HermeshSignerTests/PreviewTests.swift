@@ -218,7 +218,9 @@ func goBodiesAreShown(type: String, body: String) throws {
 
 @Test func rootCertWithoutTheDeviceList() throws {
     let r = request(rootCert(version: 2, [rootKey("key a", "Mac A"), rootKey("key b", "Mac B")]))
-    #expect(try SigningPreview.card(r).title == "Update your list of trusted devices")
+    let c = try SigningPreview.card(r)
+    #expect(c.title == "Update your list of trusted devices")
+    #expect(c.lines == ["Your trusted devices after this: Mac A, Mac B"])
     let m = try #require(SigningPreview.joinMatchCode(r, .init()))
     #expect(m.label == nil)
 }

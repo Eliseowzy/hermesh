@@ -34,10 +34,12 @@ private func makeSession(
     let boot = reconcileSessionReadState(nil, sessions: [oldDone, skewedDone, active], now: now, foreground: true)
     #expect(boot.changed)
     #expect(boot.state.baselineMs == now.addingTimeInterval(30).timeIntervalSince1970 * 1000)
-    #expect(boot.state.seenTurns == ["old": 2, "skew": 1, "run": 1])
+    // turnCount counts a turn from its start: the running one has finished none yet.
+    #expect(boot.state.seenTurns == ["old": 2, "skew": 1, "run": 0])
     #expect(unreadCompletedSessionIDs([oldDone, skewedDone, active], state: boot.state).isEmpty)
 
-    let finished = makeSession("run", .idle, updated: 10, turns: 2)
+    // Once the running session finishes that turn while not viewed, it lights up unread.
+    let finished = makeSession("run", .idle, updated: 10, turns: 1)
     let next = reconcileSessionReadState(
         boot.state,
         sessions: [oldDone, skewedDone, finished],

@@ -115,6 +115,8 @@ const bridge: Bridge = {
   relaunch: () => ipcRenderer.send("relaunch"),
   loginItem: () => ipcRenderer.invoke("login-item"),
   setLoginItem: (on: boolean) => ipcRenderer.invoke("set-login-item", on),
+  lidSleep: () => ipcRenderer.invoke("lid-sleep"),
+  setLidSleep: (on: boolean) => ipcRenderer.invoke("set-lid-sleep", on),
   daemonNeedsApproval: () => ipcRenderer.invoke("daemon-needs-approval"),
   daemonState: () => ipcRenderer.invoke("daemon-state"),
   onDaemonState: (cb: (d: DaemonInfo) => void) => listen("daemon-state", cb),

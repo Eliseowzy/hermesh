@@ -348,8 +348,9 @@ test("a conversation whose replies hold tall diagrams: rows that grow at its end
     await open(other);
     diagrams(round);
     await page.evaluate((sel) => {
-      const w = window as unknown as { __frames: [string, string][] };
+      const w = window as unknown as { __frames: [string, string][]; __sampled: boolean };
       w.__frames = [];
+      w.__sampled = false;
       const t0 = performance.now();
       const tick = () => {
         const el = document.querySelector(sel);
@@ -359,12 +360,14 @@ test("a conversation whose replies hold tall diagrams: rows that grow at its end
           const blank = [0.1, 0.5].some((at) => document.elementFromPoint(r.left + r.width / 2, r.top + r.height * at)?.closest(".vspace"));
           w.__frames.push([blank ? "blank" : "row", first]);
         }
-        if (performance.now() - t0 < 3000) requestAnimationFrame(tick);
+        // So many frames, not so long: a busy machine draws fewer frames in the same time.
+        if (w.__frames.length < 120 && performance.now() - t0 < 20_000) requestAnimationFrame(tick);
+        else w.__sampled = true;
       };
       requestAnimationFrame(tick);
     }, scroller);
     await open(title);
-    await page.waitForTimeout(3500);
+    await page.waitForFunction(() => (window as unknown as { __sampled: boolean }).__sampled, null, { timeout: 25_000 });
     const frames = await page.evaluate(() => (window as unknown as { __frames: [string, string][] }).__frames);
     const blank = frames.filter(([what]) => what === "blank").length;
     const moves = frames.filter((f, i) => i > 0 && f[1] !== frames[i - 1][1]).length;

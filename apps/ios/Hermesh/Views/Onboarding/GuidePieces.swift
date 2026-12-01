@@ -148,6 +148,41 @@ struct GuideButton: View {
     }
 }
 
+/// The page's secondary pill action, paired directly under `GuideButton`.
+struct GuideSecondaryButton: View {
+    let title: Text
+    var systemImage: String?
+    var id: String?
+    let action: () -> Void
+    @Environment(\.ink) private var ink
+    @Environment(\.isEnabled) private var enabled
+
+    var body: some View {
+        if ink {
+            Button(action: action) {
+                label.font(.body.weight(.medium)).foregroundStyle(.white.opacity(enabled ? 0.92 : 0.45))
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .background(Color.white.opacity(0.08), in: .capsule)
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.13), lineWidth: 0.5))
+                    .contentShape(.capsule)
+            }
+            .buttonStyle(InkPress())
+            .accessibilityIdentifier(id ?? "")
+        } else {
+            Button(action: action) { label.frame(maxWidth: .infinity) }
+                .buttonStyle(.glass).controlSize(.large)
+                .accessibilityIdentifier(id ?? "")
+        }
+    }
+
+    private var label: some View {
+        HStack(spacing: 8) {
+            if let systemImage { Image(systemName: systemImage) }
+            title
+        }
+    }
+}
+
 /// A press in ink: a little smaller while held.
 struct InkPress: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {

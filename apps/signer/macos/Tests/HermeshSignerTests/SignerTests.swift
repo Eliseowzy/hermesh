@@ -177,6 +177,9 @@ func badOptions(args: [String]) {
     model.state = .confirm(Confirmation(batchID: "b1", requests: [request(grant())], hints: .init(), signerBundle: hermeshSigner))
     let one = Panel.measure(model)
     #expect(one.width == 440 && one.height > 300)
+    model.expandedDetails = [0]
+    #expect(Panel.measure(model).height > one.height) // inline ⓘ technical details expand in place
+    model.expandedDetails = []
     model.state = .confirm(Confirmation(batchID: "b1", requests: Array(repeating: request(grant()), count: 6), hints: .init(), signerBundle: hermeshSigner))
     #expect(Panel.measure(model).height < 700) // many cards scroll
     var device = Hermesh_Identity_V1_OwnerDeviceCert()

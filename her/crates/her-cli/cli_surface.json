@@ -120,6 +120,7 @@
     "HER_CREDENTIAL_STORE": { "job": "environment", "stability": "stable" },
     "HER_NO_BROWSER": { "job": "environment", "stability": "stable" },
     "HER_DESKTOP": { "job": "environment", "stability": "internal" },
+    "HER_DANGEROUSLY_WAIVE_CRITICAL_CHECKS": { "job": "environment", "stability": "internal" },
     "HER_MODEL_CATALOG_URL": { "job": "environment", "stability": "stable" },
     "HER_LANG": { "job": "environment", "stability": "stable" },
     "HER_LOG": { "job": "diagnostics", "stability": "stable" },

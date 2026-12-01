@@ -293,6 +293,7 @@ fn the_last_flag_wins() {
     assert_eq!(mode(&["--permission-mode", "manual", "--dangerously-skip-permissions"]), Some(PermissionMode::BypassPermissions));
     assert_eq!(mode(&["--dangerously-skip-permissions", "--permission-mode", "manual"]), Some(PermissionMode::Manual));
     assert_eq!(mode(&["--permission-mode", "manual", "--permission-mode", "accept-edits"]), Some(PermissionMode::AcceptEdits));
+    assert_eq!(mode(&["--permission-mode", "auto"]), Some(PermissionMode::Auto));
     assert_eq!(parse(&["--json", "--output", "text"]).format(), OutputFormat::Text);
     assert_eq!(parse(&["--output", "text", "--json"]).format(), OutputFormat::Json);
     assert_eq!(parse(&["--output", "stream-json"]).format(), OutputFormat::StreamJson);

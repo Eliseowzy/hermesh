@@ -111,6 +111,16 @@
           "description": "The shell command to run.",
           "type": "string"
         },
+        "escalate": {
+          "default": false,
+          "description": "Request user approval to run outside the workspace sandbox in `auto` mode (for example when a command needs external network access such as `npm install` or `git push`, or must write outside the workspace). Leave false for normal workspace commands.",
+          "type": "boolean"
+        },
+        "justification": {
+          "default": null,
+          "description": "Short explanation shown to the user when `escalate` is true.",
+          "type": "string"
+        },
         "timeout": {
           "default": null,
           "description": "Timeout in seconds. Defaults to 120; the maximum is 600.",

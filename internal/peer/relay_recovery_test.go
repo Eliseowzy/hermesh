@@ -427,4 +427,3 @@ func TestSingleflightWarmSurvivesShortCallerTimeout(t *testing.T) {
 		t.Fatalf("wsDials = %d, want 1", got)
 	}
 }
-

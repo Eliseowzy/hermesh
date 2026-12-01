@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { settingsRoute, settingsUp } from "./settingsRoute.ts";
 
 test("settings links, old and new", () => {
-  assert.deepEqual(settingsRoute(""), { page: "general", item: "" });
+  assert.deepEqual(settingsRoute(""), { page: "account", item: "" });
   assert.deepEqual(settingsRoute("notifications"), { page: "notifications", item: "" });
   assert.deepEqual(settingsRoute("devices"), { page: "account", item: "" });
   assert.deepEqual(settingsRoute("grants/g_1"), { page: "grants", item: "g_1" });
@@ -12,7 +12,7 @@ test("settings links, old and new", () => {
   assert.deepEqual(settingsRoute("machines/m_1/codex"), { page: "env", item: "m_1/providers/codex" });
   assert.deepEqual(settingsRoute("env"), { page: "env", item: "this" });
   assert.deepEqual(settingsRoute("env/m_1/storage"), { page: "env", item: "m_1/storage" });
-  assert.deepEqual(settingsRoute("nope/x"), { page: "general", item: "x" });
+  assert.deepEqual(settingsRoute("nope/x"), { page: "account", item: "x" });
 });
 
 test("back goes one level up, an environment being the top", () => {

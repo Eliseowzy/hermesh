@@ -40,6 +40,7 @@ test("a language chosen in settings takes over from the next start", async () =>
   const first = await launch(undefined, { systemLanguages: ["en"], profile });
   const [settings] = await Promise.all([first.app.waitForEvent("window"), first.page.evaluate(() => window.hermesh?.openSettings())]);
   await settings.waitForLoadState();
+  await settings.getByRole("navigation", { name: "Settings" }).getByRole("button", { name: "General" }).click();
   const general = settings.getByRole("main", { name: "General" });
   const select = general.getByRole("combobox", { name: "Language" });
   await expect(select).toHaveValue("system");

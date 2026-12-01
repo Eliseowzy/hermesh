@@ -339,11 +339,14 @@ function CustomEndpointEntry({ onBack, onDone }: { onBack: () => void; onDone?: 
           </summary>
           <label className="custom-protocol">
             {t("models.custom.protocol")}
-            <select className="field" value={api} onChange={(e) => setApi(e.target.value)}>
-              <option value="">{t("models.custom.protocolAuto")}</option>
-              <option value="openai-chat">OpenAI Chat Completions</option>
-              <option value="anthropic-messages">Anthropic Messages</option>
-            </select>
+            <span className="field-select">
+              <select className="field" value={api} onChange={(e) => setApi(e.target.value)}>
+                <option value="">{t("models.custom.protocolAuto")}</option>
+                <option value="openai-chat">OpenAI Chat Completions</option>
+                <option value="anthropic-messages">Anthropic Messages</option>
+              </select>
+              <Icon name="chevD" />
+            </span>
           </label>
         </details>
         {error && (

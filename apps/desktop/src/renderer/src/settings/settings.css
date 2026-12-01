@@ -120,10 +120,9 @@ html[data-platform=win] .set-top{padding-right:calc(var(--caption) + 8px)}
 .set-pill .link{font-size:12px}
 .set-banner{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:var(--r-card);background:var(--orange-bg);font-size:13px}
 .set-banner>.ic{color:var(--orange);flex:none}
-.settings .form>.set-foot,.set-foot{margin:6px 12px 0;font-size:11.5px;color:var(--l2);line-height:1.5}
-.settings .frow>.set-name{width:200px;flex:none;text-align:right}.settings .frow>.set-name:focus{text-align:left}
+.settings .form>.set-foot,.set-foot{margin:6px 12px 0;font-size:11.5px;color:var(--l2);line-height:1.5}.set-foot.warn{color:var(--orange)}
+.settings .frow>.set-name{width:200px;flex:none}
 .settings .frow>label.ft{white-space:nowrap}
-.frow.set-hint{min-height:30px;font-size:11.5px;color:var(--l2)}.frow.set-hint.warn{color:var(--orange)}
 .set-env-acts{margin-top:4px}
 .set-env .frow.go:disabled{opacity:.5}
 .set-table .frow{cursor:default;outline:none}

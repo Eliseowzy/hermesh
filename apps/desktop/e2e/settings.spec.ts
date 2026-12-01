@@ -485,15 +485,28 @@ test("settings 环境: this Mac's page names it, keeps it online, opens its prov
   await expect(panel.getByRole("button", { name: sys("停用这台 Mac…", "停用这台电脑…") })).toBeVisible();
   await snap(settings, "settings-env");
 
-  // The name, changed in place, as hermeshd keeps it.
+  // The name, changed in place, as hermeshd keeps it (no alignment jump or layout shift).
   const name = panel.getByRole("textbox", { name: "名称" });
+  const maxModeBtn = panel.getByTestId("machine-max-mode");
   await expect(name).toHaveValue("owner-mac");
+  const alignUnfocused = await name.evaluate((el) => getComputedStyle(el).textAlign);
+  const maxModeY = (await maxModeBtn.boundingBox())!.y;
+  await name.focus();
+  expect(await name.evaluate((el) => getComputedStyle(el).textAlign)).toBe(alignUnfocused);
+  expect(alignUnfocused).not.toBe("right");
   await name.fill("我的电脑");
   await expect(panel).toContainText("名字里没有字母或数字");
+  expect((await maxModeBtn.boundingBox())!.y).toBe(maxModeY);
   await name.press("Escape");
   await expect(name).toHaveValue("owner-mac");
+  await expect(name).not.toBeFocused();
+  await name.fill("temp-mac");
+  await name.press("Escape");
+  await expect(name).toHaveValue("owner-mac");
+  await expect(panel.locator(".set-hero b")).toHaveText("owner-mac");
   await name.fill("办公室 studio-mac");
   await expect(panel).toContainText("将保存为「studio-mac」");
+  expect((await maxModeBtn.boundingBox())!.y).toBe(maxModeY);
   await name.press("Enter");
   await expect(panel.locator(".set-hero b")).toHaveText("studio-mac");
   await name.fill("owner-mac");

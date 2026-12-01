@@ -85,6 +85,18 @@ test("Remote Desktop (Scheme B): tucked into ⋯ for remote environments only, s
     await expect(allowSwitch).toHaveAttribute("aria-checked", "true");
     await allowSwitch.click();
     await expect(allowSwitch).toHaveAttribute("aria-checked", "false");
+    // The switch turns at once; the policy holds once work-mac says it is off (closing the window sooner may cut the call short).
+    await expect
+      .poll(
+        () =>
+          page.evaluate(async () => {
+            const r = await fetch("app://hermesh/api/hermesh.local.v1.LocalService/ListMachines", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+            const { machines } = (await r.json()) as { machines: { machineName?: string; status?: { screen?: { off?: boolean } } }[] };
+            return machines.find((m) => m.machineName === "work-mac")?.status?.screen?.off ?? false;
+          }),
+        { timeout: 30_000 },
+      )
+      .toBe(true);
     await Promise.all([settings.waitForEvent("close"), settings.evaluate(() => window.close())]);
 
     // Clicking ⋯ › 远程桌面 while off asks to turn it back on and connect in one step.

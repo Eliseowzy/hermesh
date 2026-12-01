@@ -11,7 +11,7 @@ lint:
 	go tool buf lint
 	go vet ./...
 	GOOS=windows go vet ./...
-	test -z "$$(gofmt -l cmd internal pkg e2e)"
+	@unformatted="$$(gofmt -l cmd internal pkg e2e)"; if [ -n "$$unformatted" ]; then echo "gofmt -w these files:"; echo "$$unformatted"; exit 1; fi
 
 test:
 	go test ./cmd/... ./internal/... ./pkg/... -count=1

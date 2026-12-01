@@ -3,6 +3,23 @@
     "improvements": [],
     "fixes": []
   },
+  "0.3.0": {
+    "improvements": [
+      "Reply to any part of a message: select words in a conversation to quote them in a reply or mark them, and the quotes go to the agent with your next message.",
+      "Agent providers can be switched off per environment: a disabled provider disappears from model pickers, Her's mesh, MCP and the CLI. Codex, Claude and ACP agents can also sign in with an API key or a custom endpoint, and a newly installed or signed-in provider shows its models at once.",
+      "New Session on Mac and iPhone shows the logos of the providers connected in each environment, and when none is ready it guides you to connect or sign in to one, or to chat with Her instead.",
+      "Her can control the browser through a JavaScript REPL, walks you through Full Access, browser and site permissions and computer use after you set up her model, and starts with thinking off, asking before turning it on.",
+      "Connections: choose the CLI or MCP for each connection; MCP connections sit behind a switch that is off by default.",
+      "Projects can be added from folders above your home folder, with new folders made on any writable drive. Worktrees of a project on another drive stay on that drive (new --worktrees-dir option), and orphaned checkouts are cleaned up.",
+      "On iPhone: join a computer by scanning its QR code at first launch, and sign out and back in without starting over. On Mac and iPhone, a long paste is attached as a text file."
+    ],
+    "fixes": [
+      "Steadier connections over slow, high-latency networks: tunnels stay alive, remote session lists load page by page, a slow handshake no longer holds up others, and IPv6 ULA (NAT66) paths are avoided.",
+      "Her parses parallel tool calls from Gemini and OpenAI-compatible models correctly, and delegating to sub-agents is sturdier.",
+      "A session first seen while it was running now shows its unread dot when it finishes, on Mac and iPhone; new Gemini sessions no longer fail with “takes no reasoning effort”; on Mac, Answer Question focuses a question that only has options, and the side panel toggle keeps its place at the right end of the session toolbar.",
+      "A pairing request no longer flashes as gone when the iPhone wakes from its notification, and queued inbound mail is no longer delivered twice."
+    ]
+  },
   "0.2.0": {
     "improvements": [
       "Settings are organized around environments on Mac and iPhone: your account sits at the top, followed by General, Notifications and Access, then one page per environment with its name, agent providers, projects, Her and storage. Open at login and keeping the background service running are now one Stay Online switch.",

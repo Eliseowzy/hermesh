@@ -95,7 +95,8 @@ func TestScreenTunnelRecoveryOncePerConnectRequest(t *testing.T) {
 			connectRelay()
 		default:
 		}
-		short, stop := context.WithTimeout(ctx, 100*time.Millisecond)
+		// Well past TunnelTimeout: the tunnel's own timeout, not the caller's, ends each try.
+		short, stop := context.WithTimeout(ctx, time.Second)
 		_, err := call(short, req)
 		stop()
 		if err == nil {
@@ -119,7 +120,7 @@ func TestScreenTunnelRecoveryOncePerConnectRequest(t *testing.T) {
 		t.Fatalf("Candidates reset shared connection: %v", err)
 	}
 	// A different offer gets its own one-shot budget.
-	short, stop = context.WithTimeout(ctx, 100*time.Millisecond)
+	short, stop = context.WithTimeout(ctx, time.Second)
 	_, err = call(short, &screenv1.ConnectRequest{Offer: "new logical offer"})
 	stop()
 	if err == nil {

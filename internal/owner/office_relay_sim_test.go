@@ -801,8 +801,9 @@ func TestExtremeNetworkHerOpenAndOutboxSurvival(t *testing.T) {
 		t.Fatalf("expected HerSend to frozen machine to wait: res=%+v err=%v", frozenRes, err)
 	}
 
-	// Wait for async probeOrForgetMachineConn (tunnelProbeMin = 300ms) to evict the dead tunnel.
-	evictDeadline := time.Now().Add(3 * time.Second)
+	// Wait for async probeOrForgetMachineConn to evict the dead tunnel: its GetInfo probe waits
+	// at least tunnelProbeMin before it gives up, so allow that and some time besides.
+	evictDeadline := time.Now().Add(tunnelProbeMin + 3*time.Second)
 	for {
 		c := o.liveClient()
 		if c != nil {

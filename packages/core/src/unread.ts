@@ -62,6 +62,16 @@ export function parseSessionReadState(raw: unknown): SessionReadState | null {
 }
 
 /**
+ * The turns a session has finished: `turnCount` counts a turn from its start,
+ * so one still running is not yet seen and lights up unread when it ends.
+ */
+function finishedTurns(s: Session): number {
+  const turns = s.progress?.turnCount ?? 0;
+  const running = s.status === SessionStatus.RUNNING || s.status === SessionStatus.PREPARING || s.status === SessionStatus.QUEUED;
+  return running ? Math.max(0, turns - 1) : turns;
+}
+
+/**
  * Advances the local read watermark for the current snapshot of sessions,
  * foreground viewing state, and deletions.
  */
@@ -74,7 +84,7 @@ export function reconcileSessionReadState(
     let baselineMs = opts.nowMs;
     const seenTurns: Record<string, number> = {};
     for (const s of sessions) {
-      const turns = s.progress?.turnCount ?? 0;
+      const turns = finishedTurns(s);
       seenTurns[s.sessionId] = turns;
       if (s.status === SessionStatus.IDLE) {
         const u = updatedDate(s).getTime();
@@ -107,7 +117,7 @@ export function reconcileSessionReadState(
   const viewed = opts.foreground && opts.viewedSessionId ? opts.viewedSessionId : null;
   for (const s of sessions) {
     const id = s.sessionId;
-    const turns = s.progress?.turnCount ?? 0;
+    const turns = finishedTurns(s);
     const known = (nextSeen ?? prev.seenTurns)[id];
 
     if (viewed === id) {

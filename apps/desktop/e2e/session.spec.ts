@@ -124,7 +124,7 @@ test("a finished session shows both turns, what the agent did, and that it is do
   await expect(log.locator(".am .msg-act")).toHaveCount(2);
   await expect(early).toHaveCSS("margin-bottom", "0px");
   await expect(reply).toHaveCSS("margin-bottom", "21px");
-  // Copy shows under a message on hover: under the bubble's right edge, under the reply's text on the left.
+  // Copy's row shows under a message on hover: under the bubble's right edge, under the reply's text on the left.
   for (const [msg, edge] of [[log.locator(".um").first(), "right"], [reply, "left"]] as const) {
     const copy = msg.getByRole("button", { name: "拷贝" });
     await page.mouse.move(0, 0);
@@ -135,7 +135,7 @@ test("a finished session shows both turns, what the agent did, and that it is do
       await expect(copy.locator("..")).toHaveCSS("opacity", "1", { timeout: 2_000 });
     }).toPass({ timeout: 15_000 });
     const m = (await msg.boundingBox())!;
-    const c = (await copy.boundingBox())!;
+    const c = (await copy.locator("..").boundingBox())!;
     expect(c.y).toBeGreaterThanOrEqual(m.y + m.height);
     expect(Math.abs(edge === "right" ? c.x + c.width - (m.x + m.width) : c.x - m.x)).toBeLessThan(8);
   }
@@ -337,6 +337,11 @@ test("the session title bar floats over the conversation as liquid glass, resizi
   await cli("session", "start", "--project", "demo", "--agent", "gemini", "--title", "液态玻璃标题栏", "--prompt", `say ${paragraphs}`, "--wait");
   const { app, page } = await launch();
   try {
+    // Glass unless the system asks for less transparency (macOS's Reduce transparency): fixed here, whatever this machine's setting.
+    const cdp = await page.context().newCDPSession(page);
+    const transparency = (value: "reduce" | "no-preference") =>
+      cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value }] });
+    await transparency("no-preference");
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.getByTestId("nav-new-thread").click();
     await expect(page.locator(".ctool.glassbar")).toHaveCount(0);
@@ -347,6 +352,8 @@ test("the session title bar floats over the conversation as liquid glass, resizi
     const barBox = (await bar.boundingBox())!;
     expect(barBox.y).toBe(0);
     expect(barBox.height).toBe(44);
+    // Opened at its end, the conversation lies under the bar once it has scrolled there: glass, not flat.
+    await expect(bar).not.toHaveClass(/\bflat\b/);
 
     const filterInfo = await bar.evaluate((el) => {
       const bf = getComputedStyle(el).backdropFilter || el.style.backdropFilter;
@@ -374,6 +381,10 @@ test("the session title bar floats over the conversation as liquid glass, resizi
     expect(filterInfo.mapSvg).toContain('offset="1" stop-color="rgb(128,128,0)"');
     expect(filterInfo.scales).toEqual([22, 25, 28]);
     expect(filterInfo.bg).toMatch(/^rgba\(/);
+    // Asked for less transparency, the bar is solid.
+    await transparency("reduce");
+    expect(await bar.evaluate((el) => getComputedStyle(el).backdropFilter)).toBe("none");
+    await transparency("no-preference");
 
     const scroller = page.locator(".spage .cscroll");
     expect((await scroller.boundingBox())!.y).toBe(0);
@@ -953,7 +964,8 @@ test("a running session shows what it does, and 停止 stops the turn", async ()
   const runningStep = page.getByRole("log", { name: "对话" }).getByRole("button", { name: /sleep 1800/ });
   await expect(runningStep).toHaveAttribute("aria-busy", "true");
   await expect(runningStep).toHaveClass(/\bshimmer\b/);
-  const unifiedShimmer = await runningStep.evaluate((el) => {
+  // Locked to the shared timeline once it starts (its animationstart, a frame after it shows).
+  const unifiedShimmer = () => runningStep.evaluate((el) => {
     const cs = getComputedStyle(el);
     const anim = el.getAnimations().find((a): a is CSSAnimation => a instanceof CSSAnimation && a.animationName === "shimmer-sweep");
     return {
@@ -963,7 +975,7 @@ test("a running session shows what it does, and 停止 stops the turn", async ()
       startTime: anim?.startTime,
     };
   });
-  expect(unifiedShimmer).toEqual({
+  await expect.poll(unifiedShimmer).toEqual({
     name: "shimmer-sweep",
     duration: "2.5s",
     timing: "cubic-bezier(0.42, 0, 0.24, 1)",

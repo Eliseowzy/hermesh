@@ -463,9 +463,9 @@ final class DemoUITests: XCTestCase {
 
         enterWorkDemo(); tap("run-demo-task")
         answerWithText("Reviewer says hello")
-        tap("interrupt"); tap("interrupt-confirm")
+        tap("thread-stop")
         XCTAssertTrue(contains("The simulated task was stopped.").waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["interrupt"].exists)
+        XCTAssertFalse(app.buttons["thread-stop"].exists)
         XCTAssertFalse(contains("The sample page now says").exists)
         tap("exit-demo")
         XCTAssertTrue(app.buttons["try-demo"].waitForExistence(timeout: 15))

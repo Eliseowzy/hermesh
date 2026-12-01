@@ -37,8 +37,11 @@ test("managed providers hide upgrade actions when installed version is newer tha
     await expect(defaultsSection).toContainText("请在 Qoder 中确认账号套餐与额度，或配置可用模型后重新检测。");
     const readyFile = process.env.HERMESH_E2E_QODER_READY;
     if (readyFile) {
+      // Opening the page checks the agents itself: once that check is over, the models come from Recheck, not from it.
+      const recheck = defaultsSection.getByRole("button", { name: "重新检测", exact: true });
+      await expect(recheck).toBeEnabled({ timeout: 30_000 });
       fs.writeFileSync(readyFile, "ok");
-      await defaultsSection.getByRole("button", { name: "重新检测", exact: true }).click();
+      await recheck.click();
       await expect(defaultsSection.getByRole("group", { name: "模型" })).toContainText("跟随 Qoder（Auto）", { timeout: 30_000 });
     }
 

@@ -405,6 +405,13 @@ func (n *Machine) resolveModelSelection(instanceID string, sel *sessionv1.ModelS
 	info := n.sessionProviderInfo(instanceID)
 	reqModel := sel.Model
 	reqEffort := rt.SelectionEffort(sel)
+	// thought_level alone is the catalog's static default for an ACP agent, not
+	// the owner's choice: one whose models take no effort runs without it, as
+	// the ACP driver skips it.
+	if sel.Options["reasoningEffort"].GetStringValue() == "" && sel.Options["effort"].GetStringValue() == "" &&
+		!slices.ContainsFunc(info.Models, func(m rt.Model) bool { return len(m.Efforts) > 0 }) {
+		reqEffort = ""
+	}
 	def := n.agentDefaults(instanceID)
 	runs := cmp.Or(reqModel, def.Model, info.Own.Model)
 	if len(info.Models) > 0 || info.AllModels || reqEffort != "" {

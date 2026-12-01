@@ -321,5 +321,24 @@
     "hintUnpushed": "已完成本地 commit，尚未推送至远端",
     "hintDirty": "工作区存在未提交改动",
     "hintClean": "工作区干净，本次任务未产生提交"
+  },
+  "quoting": {
+    "reply": "回复",
+    "mark": "标记",
+    "notePlaceholder": "问一句，或说点什么（可不写）",
+    "done": "完成",
+    "cancel": "取消",
+    "cancelReply": "取消回复",
+    "count": "{{count}} 处标记",
+    "listTitle": "{{count}} 处标记 · 随这条消息一起发出",
+    "collapse": "收起",
+    "addLine": "加一句",
+    "remove": "移除",
+    "yours": "你的一段",
+    "theirs": "{{name}} 的一段",
+    "replyTo": "回复 {{name}}",
+    "quotingTheirs": "引用 {{name}} 的一段",
+    "quotingYours": "引用自己的一段",
+    "gone": "原消息不在这里了"
   }
 }

@@ -15,7 +15,7 @@ import { addAttachments, fromFiles, PASTE_TEXT_MAX, pastedAttachments, pickFiles
  * waits, sits above it. While nothing can be sent (no model yet), nothing is
  * written either.
  */
-export function Composer({ above, onHeight, value, onChange, onAsText, onSend, placeholder, canSend = true, attachments, onAttachments, quote, onUnquote }: {
+export function Composer({ above, onHeight, value, onChange, onAsText, onSend, placeholder, canSend = true, attachments, onAttachments, quoted, sendsAlone = false, onUnquote }: {
   above?: ReactNode;
   onHeight: (h: number) => void;
   value: string;
@@ -28,7 +28,11 @@ export function Composer({ above, onHeight, value, onChange, onAsText, onSend, p
   attachments: Attachment[];
   onAttachments: (a: Attachment[]) => void;
   /** What the message replies to (docs/her-reply.md), above the text: × or Esc takes it away. */
-  quote?: { label: string; text: string };
+  /** What the message replies to or marks (docs/message-select-reply.md §4), above the text: QuotesTray. */
+  quoted?: ReactNode;
+  /** Marks are a message by themselves: Send with no words. */
+  sendsAlone?: boolean;
+  /** Esc takes a lone reply away. */
   onUnquote?: () => void;
 }) {
   const { t } = useTranslation("her");
@@ -43,7 +47,7 @@ export function Composer({ above, onHeight, value, onChange, onAsText, onSend, p
     area.current?.focus();
   };
   const dropping = useFileDrop((files) => void fromFiles(files).then(attach));
-  const ready = canSend && (value.trim() !== "" || attachments.length > 0);
+  const ready = canSend && (value.trim() !== "" || attachments.length > 0 || sendsAlone);
   useEffect(() => {
     if (!(document.activeElement instanceof HTMLInputElement)) area.current?.focus();
   }, []);
@@ -78,17 +82,7 @@ export function Composer({ above, onHeight, value, onChange, onAsText, onSend, p
               <span className="cmp-drop-hint">{t("composer.dropHint")}</span>
             </div>
           )}
-          {quote && (
-            <div className="cmp-q" data-testid="her-reply-bar">
-              <span className="cmp-q-t">
-                <b>{quote.label}</b>
-                <span>{quote.text}</span>
-              </span>
-              <button className="cmp-q-x" aria-label={t("reply.cancel")} title={t("reply.cancel")} onClick={() => (onUnquote?.(), area.current?.focus())}>
-                <Icon name="x" />
-              </button>
-            </div>
-          )}
+          {quoted}
           {attachments.length > 0 && (
             <div className="cmp-att">
               {attachments.map((a, i) => {
@@ -120,7 +114,7 @@ export function Composer({ above, onHeight, value, onChange, onAsText, onSend, p
               label={t("composer.label")}
               onChange={onChange}
               onKeyDown={(e) => {
-                if (e.key === "Escape" && quote && !e.nativeEvent.isComposing) {
+                if (e.key === "Escape" && onUnquote && !e.nativeEvent.isComposing) {
                   e.preventDefault();
                   onUnquote?.();
                   return;

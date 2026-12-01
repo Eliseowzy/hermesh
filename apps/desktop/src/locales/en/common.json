@@ -341,5 +341,26 @@
     "hintUnpushed": "Committed locally; push when ready",
     "hintDirty": "Modified in working tree, not yet committed",
     "hintClean": "Working tree clean, no new commits"
+  },
+  "quoting": {
+    "reply": "Reply",
+    "mark": "Mark",
+    "notePlaceholder": "Ask, or say something (optional)",
+    "done": "Done",
+    "cancel": "Cancel",
+    "cancelReply": "Cancel Reply",
+    "count_one": "{{count}} marked",
+    "count_other": "{{count}} marked",
+    "listTitle_one": "{{count}} marked · sent with this message",
+    "listTitle_other": "{{count}} marked · sent with this message",
+    "collapse": "Collapse",
+    "addLine": "Add a line",
+    "remove": "Remove",
+    "yours": "Your words",
+    "theirs": "{{name}}’s words",
+    "replyTo": "Replying to {{name}}",
+    "quotingTheirs": "Quoting part of {{name}}’s message",
+    "quotingYours": "Quoting part of your message",
+    "gone": "The message this replies to isn’t here anymore"
   }
 }

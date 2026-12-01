@@ -65,26 +65,47 @@ test("Her: a reply from a message's buttons, from words selected in it, and what
   await expect(heard.locator("blockquote")).toHaveText("酒店有两家：园区旁的，西湖边的。");
 
   // From words selected in one message: Reply shows over them, and the message quotes that part.
-  const drag = async (from: Locator, chars: [number, number], to?: Locator) => {
+  const dragOnce = async (from: Locator, chars: [number, number], to?: Locator) => {
+    // In the middle of the page, as the owner would have it before selecting, and still.
+    await from.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    let was = "";
+    await expect.poll(async () => {
+      const now = JSON.stringify(await from.boundingBox());
+      const still = now === was;
+      was = now;
+      return still;
+    }, { intervals: [150] }).toBe(true);
     const at = await from.evaluate((el, [a, b]) => {
       const text = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode()!;
       const range = document.createRange();
       range.setStart(text, a);
       range.setEnd(text, b);
       const box = range.getBoundingClientRect();
-      return { x: box.left + 1, y: box.top + box.height / 2, end: box.right };
+      return { x: box.left + 1, y: box.top + box.height / 2, end: box.right, words: range.toString() };
     }, chars);
     const end = to ? await to.boundingBox().then((b) => ({ x: b!.x + b!.width / 2, y: b!.y + b!.height / 2 })) : { x: at.end, y: at.y };
     await page.mouse.move(at.x, at.y);
     await page.mouse.down();
     await page.mouse.move(end.x, end.y, { steps: 6 });
     await page.mouse.up();
+    return at.words;
+  };
+  // Words of one message: dragged again if the conversation moved under the mouse (a reply arriving scrolls it).
+  const drag = async (from: Locator, chars: [number, number], to?: Locator) => {
+    for (let i = 0; i < 3; i++) {
+      const words = await dragOnce(from, chars, to);
+      if (to || (await page.evaluate(() => getSelection()?.toString().trim() ?? "")) === words.trim()) return;
+      await page.mouse.click(5, 300);
+    }
+    throw new Error("the words could not be selected");
   };
   const pill = page.getByTestId("her-reply-pill");
   await drag(hers.locator(".bbub"), [11, 15]);
   await expect(pill).toBeVisible();
   await snap(page, "her-reply-selected");
-  await pill.click();
+  // Reply and 标记 over the words (docs/message-select-reply.md): Reply here.
+  await expect(pill.getByTestId("quote-mark")).toBeVisible();
+  await pill.getByTestId("quote-reply").click();
   await expect(pill).toBeHidden();
   await expect(bar).toContainText("西湖边的");
   await expect(bar).not.toContainText("园区");
@@ -95,9 +116,11 @@ test("Her: a reply from a message's buttons, from words selected in it, and what
   await expect(heardPart).toContainText("quoted in part:", { timeout: 60_000 });
   await expect(heardPart.locator("blockquote")).toHaveText("西湖边的");
   await snap(page, "her-reply");
-  // Its quote brings the message replied to into view, marked a moment.
+  // Its quote brings the message replied to into view, the words it quotes washed a moment where they are
+  // (docs/message-select-reply.md §4); a whole message would be marked as a whole.
   await part.getByTestId("her-quote").click();
-  await expect(log.locator(".vrow.rtn-flash")).toContainText("酒店有两家：园区旁的，西湖边的。");
+  await expect(hers).toBeInViewport();
+  await expect.poll(() => page.evaluate(() => CSS.highlights.get("hm-flash")?.size ?? 0)).toBe(1);
   // Words selected across two messages are no one message's: no Reply.
   await drag(hers.locator(".bbub"), [0, 2], log.locator(".bm").filter({ hasText: "周五的票已经锁好。" }).first().locator(".bbub"));
   await expect(pill).toBeHidden();
@@ -115,5 +138,30 @@ test("Her: a reply from a message's buttons, from words selected in it, and what
   const own = log.locator(".um").filter({ hasText: "我是说打车" });
   await expect(own.getByTestId("her-quote")).toContainText("哪家近");
   await expect(log.locator(".bm").filter({ hasText: "我是说打车" })).toContainText("Replying to this earlier message of mine, quoted in full:", { timeout: 60_000 });
+
+  // 标记 (docs/message-select-reply.md): words marked with a line, kept above the composer, the words underlined where
+  // they are; another reply joins the list; sent, Her is told each, in order, the line after its words.
+  await drag(hers.locator(".bbub"), [11, 15]);
+  await pill.getByTestId("quote-mark").click();
+  const card = page.getByTestId("mark-card");
+  await expect(card).toContainText("西湖边的");
+  await card.getByTestId("mark-note").fill("离晚餐的地方远吗");
+  await card.getByTestId("mark-note").press("Enter");
+  await expect(card).toBeHidden();
+  const tray = page.getByTestId("quote-tray");
+  await expect(tray).toContainText("1 处标记");
+  await expect.poll(() => page.evaluate(() => CSS.highlights.get("hm-mark")?.size ?? 0)).toBe(1);
+  await drag(hers.locator(".bbub"), [6, 9]);
+  await pill.getByTestId("quote-reply").click();
+  await expect(tray).toContainText("2 处标记");
+  await snap(page, "her-marks");
+  await send("[[mock:send]] 两处");
+  const marked = log.locator(".um").filter({ hasText: "两处" });
+  await expect(marked.getByTestId("her-quote")).toHaveCount(2);
+  await expect(marked.getByTestId("her-quote").first()).toContainText("离晚餐的地方远吗");
+  const heardMarks = log.locator(".bm").filter({ hasText: "两处" });
+  await expect(heardMarks).toContainText("A note on this earlier message of yours, quoted in part:", { timeout: 60_000 });
+  await expect(heardMarks).toContainText("My note: 离晚餐的地方远吗");
+  await expect.poll(() => page.evaluate(() => CSS.highlights.get("hm-mark")?.size ?? 0)).toBe(0);
   await app.close();
 });

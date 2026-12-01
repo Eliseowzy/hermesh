@@ -389,6 +389,7 @@ Plan for this phase:
 | Readers | `her-client` (`replyOf`, `userText().replies`), `HermeshHer` (`herReply`, `HerItem.replies`), `HermeshSessions` (`TranscriptItem.user(quotes:)`), `core` (`transcript` user steps) |
 | The Mac | A session's and Her's bubbles show quotes and notes |
 | The iPhone | `Views/Components/Quoting.swift` (the selectable text view, the press, the bar and the list above the composer, 标记's sheet, the quotes in a bubble); `Markdown.swift` (a message's runs of words in the text view while selected in; marks underlined); `SessionView`/`SessionPage`; `HerConversation`/`HerChat`/`HerComposer`/`HerReplying` |
+| The Mac (2026-12-01) | `renderer/src/quoting.tsx` (Reply · 标记 over a mouse selection, 标记's card: Return keeps it, Shift-Return a new line, Esc puts it away; the list above the box; marked words underlined with the CSS Custom Highlight API; a sent quote's click brings its words into view). Her's conversation (`her/Conversation.tsx`) and a coding session's page (`SessionPage.tsx`, `session/Chat.tsx`) both use it. Whole-message actions stay in each message's buttons and menu. Drafts are this Mac's own: not synced with the iPhone |
 | Test agents | The scripted agent and fakeacp answer `echo-prompt` with the message exactly as they got it |
 
 How selecting works: a message is drawn as ever. Select Text swaps that
@@ -411,3 +412,6 @@ Tests:
   (a row's quotes).
 - iPhone: `testMessageQuotes` (a coding session against the fake agent),
   `testHerReplying` within `testHer`.
+- Mac: `apps/desktop/e2e/quotes.spec.ts` (TestDesktop/quotes: a coding
+  session against the scripted agent), `her-reply.spec.ts`
+  (TestDesktopHerReply: 标记 in Her's conversation).

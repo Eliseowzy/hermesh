@@ -40,8 +40,8 @@ export type SendingItem = {
   images: { mime_type: string; data: string }[];
   ts: number;
   refused: string | null;
-  /** What it replies to (docs/her-reply.md). */
-  reply?: ReplyQuote;
+  /** What it replies to or marks (docs/her-reply.md, docs/message-select-reply.md). */
+  replies?: ReplyQuote[];
 };
 
 /** What the app sent and has not heard of yet: its id (the outbox's and her's), words, files by name, pictures. */

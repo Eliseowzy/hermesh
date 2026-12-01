@@ -1,0 +1,44 @@
+/* Words replied to or marked (docs/message-select-reply.md): the pill over a selection, 标记's card, the list above the
+   composer, and marked words in their messages. */
+
+/* Marked words, while they wait to be sent: an amber wash under an amber line, as on the iPhone. */
+::highlight(hm-mark){background-color:rgba(255,186,0,.17);text-decoration:underline;text-decoration-color:rgba(232,160,0,.85);text-decoration-thickness:1.5px;text-underline-offset:4px}
+/* A quote's words brought into view from it, a moment. */
+::highlight(hm-flash){background-color:rgba(255,214,0,.45)}
+/* The words 标记's card is about, kept as selected while the card has the keyboard. */
+::highlight(hm-pending){background-color:color-mix(in srgb,var(--accent) 26%,transparent)}
+
+/* Reply | 标记 over a selection: the reply pill, in two. */
+.reply-pill.qpill{padding:0;gap:0;overflow:hidden}
+.qpill button{height:100%;padding:0 11px 0 9px;border:0;background:none;display:flex;align-items:center;gap:5px;font:inherit;color:inherit;cursor:default}
+.qpill button:hover{background:color-mix(in srgb,var(--pill) 92%,var(--l1))}
+.qpill-sep{width:1px;align-self:stretch;margin:7px 0;background:var(--sep)}
+.reply-pill .ic.qmark-i,.qmark-i{color:#c98a00}
+
+/* 标记's card. */
+.qpop{position:fixed;z-index:61;width:340px;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:var(--r-lg,12px);background:var(--pill);box-shadow:0 0 0 .5px var(--pill-bd),0 10px 30px rgba(0,0,0,.18);font-size:13px;line-height:1.5;animation:fade .12s;-webkit-app-region:no-drag}
+.qpop-words{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;padding-left:10px;box-shadow:inset 2.5px 0 0 #e8a000;color:var(--l2);white-space:pre-wrap;overflow-wrap:anywhere}
+.qpop textarea{font:inherit;font-size:13px;resize:none;border:1px solid var(--field-bd,var(--sep));border-radius:8px;padding:7px 9px;background:var(--field,transparent);color:var(--l1);outline-color:var(--accent)}
+.qpop-act{display:flex;justify-content:flex-end;gap:8px}
+
+/* The marks above the composer: folded to a line, or open as their list. */
+.qtray-line{display:flex;align-items:center;gap:9px;width:100%;padding:7px 8px 7px 9px;border:0;border-radius:var(--r-md);background:var(--fill);font:inherit;text-align:left;color:var(--l1);cursor:default;animation:her-up .22s cubic-bezier(.2,0,0,1)}
+.qtray-line::before{content:"";flex:none;align-self:stretch;width:2.5px;border-radius:2px;background:#e8a000}
+.qtray-line:hover{background:var(--fill2)}
+.qtray-t{flex:1;min-width:0;display:flex;flex-direction:column}
+.qtray-t b{display:flex;align-items:center;gap:5px;font-size:12px;font-weight:600;line-height:17px}
+.qtray-t b .ic{width:12px;height:12px}
+.qtray-t span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:13px;line-height:19px;color:var(--l2)}
+.qtray-up{flex:none;width:12px;height:12px;color:var(--l2);transform:rotate(180deg)}
+.qtray{border-radius:var(--r-md);background:var(--fill);padding:2px 0;max-height:280px;overflow:auto;animation:her-up .22s cubic-bezier(.2,0,0,1)}
+.qtray-h{display:flex;align-items:center;justify-content:space-between;padding:5px 10px 5px 12px;font-size:12px;font-weight:600;color:var(--l2)}
+.qtray-h button{border:0;background:none;font:inherit;font-weight:600;color:var(--accent-t);cursor:default}
+.qtray-i{display:flex;align-items:flex-start;gap:6px;padding:4px 8px 4px 12px;border-top:1px solid var(--sep)}
+.qtray-b{flex:1;min-width:0;display:flex;flex-direction:column;padding:2px 0 2px 10px;border:0;background:none;box-shadow:inset 2.5px 0 0 var(--accent);font:inherit;font-size:13px;line-height:19px;text-align:left;color:var(--l1);cursor:default}
+.qtray-i.mark .qtray-b{box-shadow:inset 2.5px 0 0 #e8a000}
+.qtray-who{font-size:12px;color:var(--l2)}
+.qtray-w{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere}
+.qtray-n{color:var(--l2)}
+.qtray-add{color:var(--accent-t)}
+.qtray-i .cmp-q-x{margin-top:3px}
+@media (prefers-reduced-motion:reduce){.qpop,.qtray-line,.qtray{animation:none}}

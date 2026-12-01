@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Client, Machine } from "@hermesh/proto/local";
 import { FailureKind, QuestionResolution, type AttachmentRef, type Failure, type MessageQuote, type Session, type ToolCall, type ToolResult } from "@hermesh/proto/session";
@@ -25,7 +25,11 @@ import { TerminalOutput } from "./TerminalOutput";
 import { FilesRunContext, sizeText } from "./files/files";
 import { partialInput, partialOutput, useToolInput, useToolOutput } from "./output";
 import { useRowKept, useRowState } from "./useRowState";
-import { useVirtualRows, type VirtualRow } from "./useVirtualRows";
+import { useVirtualRows, type VirtualRow, type VirtualRows } from "./useVirtualRows";
+import type { Quote } from "../quoting";
+
+/** What a click on a sent quote does: the quoted message brought into view (docs/message-select-reply.md §4). */
+export const QuoteShow = createContext<((q: Quote) => void) | null>(null);
 
 /**
  * A conversation's frame, as a session's page and a sub-agent's record (her/Progress.tsx) have it: its rows, newest
@@ -34,7 +38,7 @@ import { useVirtualRows, type VirtualRow } from "./useVirtualRows";
  * it grows (or `follow` changes) unless the person scrolled up; scrolled well up, a button takes them back down.
  * `control`, while a turn is live, sits over its bottom edge.
  */
-export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, head, foot, unread, control, follow, spoken = 0, onUnderTop, onReachTop }: {
+export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, head, foot, unread, control, follow, spoken = 0, onUnderTop, onReachTop, overlay }: {
   rows: R[];
   initial: Record<string, number>;
   label: string;
@@ -47,6 +51,8 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, hea
   spoken?: number;
   onUnderTop?: (under: boolean) => void;
   onReachTop?: () => void;
+  /** Over the conversation, given its scroller and how a row is brought into view: quoting's pill and marks. */
+  overlay?: (scroller: HTMLElement | null, reveal: VirtualRows["scrollToKey"]) => ReactNode;
 }) {
   const { t } = useTranslation("session");
   const live = control !== undefined;
@@ -261,6 +267,7 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, hea
         <Icon name="arrowDown" />
       </button>
       {control?.(setCtlHeight)}
+      {overlay?.(scroller, virtual.scrollToKey)}
     </>
   );
 }
@@ -462,6 +469,7 @@ function RowView({ it, rowKey, end, live, sessionId, machineId, clients, starter
       return (
         <UserBubble
           text={it.text}
+          itemId={it.itemId}
           quotes={it.quotes}
           attachments={it.attachments}
           sessionId={sessionId}
@@ -475,7 +483,7 @@ function RowView({ it, rowKey, end, live, sessionId, machineId, clients, starter
     }
     case "agent":
       // A turn's reply is one, however many times it writes: when it is over, its last words say when and Copy.
-      return <AgentText text={it.text} end={end} at={it.at} live={live} runId={it.runId} />;
+      return <AgentText text={it.text} end={end} at={it.at} live={live} runId={it.runId} itemId={it.itemId} />;
     case "tools":
       return it.calls.length === 1 ? (
         <ToolRow id={String(it.calls[0].seq)} call={it.calls[0].call} result={it.calls[0].result} resultSeq={it.calls[0].resultSeq} running={it.calls[0].running} sessionId={sessionId} />
@@ -617,8 +625,10 @@ function UserAttachments({ attachments, sessionId, machineId }: { attachments: A
  * owner's agents sent (`from`) is a quiet one with that agent's face on its corner. On hover, who sent it (not the
  * owner), when, and Copy.
  */
-export function UserBubble({ text, quotes, at, from, attachments, sessionId, machineId, waiting = false, note, onRewind, onFork }: {
+export function UserBubble({ text, itemId, quotes, at, from, attachments, sessionId, machineId, waiting = false, note, onRewind, onFork }: {
   text: string;
+  /** Its turn item: what words selected in it are quoted by (docs/message-select-reply.md). */
+  itemId?: string;
   /** What it quotes or marks, sent from the iPhone (docs/message-select-reply.md): each at the bubble's top. */
   quotes?: MessageQuote[];
   at?: Date;
@@ -632,6 +642,7 @@ export function UserBubble({ text, quotes, at, from, attachments, sessionId, mac
   onFork?: () => void;
 }) {
   const { t } = useTranslation("session");
+  const show = useContext(QuoteShow);
   const hasAtt = !!attachments && attachments.length > 0;
   const hasText = text !== "" || !hasAtt || !!quotes?.length;
   const badge = from && (
@@ -640,20 +651,20 @@ export function UserBubble({ text, quotes, at, from, attachments, sessionId, mac
     </span>
   );
   return (
-    <div className={`um ${from ? "from" : ""} ${waiting ? "waiting" : ""}`}>
+    <div className={`um ${from ? "from" : ""} ${waiting ? "waiting" : ""}`} data-reply-key={itemId && text ? itemId : undefined} data-reply-own="">
       {!hasText && badge}
       {hasAtt && <UserAttachments attachments={attachments} sessionId={sessionId} machineId={machineId} />}
       {hasText && (
         <div className="bub sel-text">
           {badge}
           {quotes?.map((q, i) => (
-            <div key={i} className="mq" data-testid="message-quote">
+            <button key={i} className="mq" data-testid="message-quote" onClick={() => show?.({ ref: q.itemId, own: q.own, text: q.text, partial: q.partial })}>
               <b>{q.own ? t("chat.quoteOwn") : t("chat.quoteAgent")}</b>
               <span className="mq-w">“{q.text}”</span>
               {q.note && <span className="mq-n">{q.note}</span>}
-            </div>
+            </button>
           ))}
-          {text}
+          {text !== "" && <span className="bub-t">{text}</span>}
         </div>
       )}
       {note}
@@ -729,12 +740,14 @@ function WorkspaceLine({ id, row }: { id: string; row: WorkspaceRow }) {
 }
 
 /** The agent's words across the page. end: the last of its reply, which says when on hover, and Copy. live: still being written. */
-export function AgentText({ text, end, at, live = false, runId = "" }: { text: string; end: boolean; at?: Date; live?: boolean; runId?: string }) {
+export function AgentText({ text, end, at, live = false, runId = "", itemId }: { text: string; end: boolean; at?: Date; live?: boolean; runId?: string; itemId?: string }) {
   return (
-    <div className={end ? "am end" : "am"}>
+    <div className={end ? "am end" : "am"} data-reply-key={itemId && !live ? itemId : undefined}>
       {/* Its links open the session's files as its turn left them (docs/session-files.md §6.2). */}
       <FilesRunContext.Provider value={runId}>
-        <Markdown text={text} streaming={live} />
+        <div data-quote-words="">
+          <Markdown text={text} streaming={live} />
+        </div>
       </FilesRunContext.Provider>
       {end && <Copy text={text} at={at} />}
     </div>

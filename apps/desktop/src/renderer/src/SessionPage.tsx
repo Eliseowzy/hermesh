@@ -86,7 +86,9 @@ import { canShowRemoteDesktopInMenu } from "./screenModel";
 import { TitleInput, archive, archiveMenuLabel, canArchive, confirmDelete, grantLabel, togglePin, unarchive } from "./Sidebar";
 import { errorText, useStore, type RewindTurnChoice } from "./store";
 import { Background, BackgroundLine, openBackground } from "./session/Background";
-import { ChatFrame, Failed, PromptNote, Row, Stale, Unread, UserBubble, rowHeights, rowsOf, type ChatRow } from "./session/Chat";
+import { ChatFrame, Failed, PromptNote, QuoteShow, Row, Stale, Unread, UserBubble, rowHeights, rowsOf, type ChatRow } from "./session/Chat";
+import { addQuote, flashWords, MarkedWords, QuotesTray, SelectionPill, sendsAlone, type Quote } from "./quoting";
+import type { VirtualRows } from "./session/useVirtualRows";
 import { keepAttachmentBlob } from "./session/attachments";
 import {
   NEW_SESSION_DRAFT,
@@ -193,6 +195,7 @@ function rememberProjection(id: string, proj: SessionProjection) {
 export function SessionPage() {
   const { t } = useTranslation("thread");
   const ts = useTranslation("session").t;
+  const tc = useTranslation("common").t;
   const st = useStore();
   const sel = st.selection;
   const activeSessionId = sel.kind === "session" ? sel.id : undefined;
@@ -243,6 +246,10 @@ export function SessionPage() {
   const [starting, setStarting] = useState<Starting | null>(null);
   const [stopRequestedRun, setStopRequestedRun] = useState<string>("");
   const [spoken, setSpoken] = useState<number>(0);
+  // What the next message to each session quotes or marks (docs/message-select-reply.md), by session.
+  const [quotesBy, setQuotesBy] = useState<Record<string, Quote[]>>({});
+  // How the conversation brings a row into view, from its frame (ChatFrame's overlay).
+  const reveal = useRef<VirtualRows["scrollToKey"] | null>(null);
   const [underState, setUnderState] = useState<{ id: string | undefined; under: boolean }>({ id: undefined, under: false });
   const underBar = Boolean(activeSessionId && underState.id === activeSessionId && underState.under);
   const handleUnderTop = useCallback(
@@ -783,7 +790,8 @@ export function SessionPage() {
   const sends = useRef<Promise<unknown>>(Promise.resolve());
   const submitMessage = async (explicitIntent?: DispatchIntent) => {
     const text = prompt.trim();
-    if (!text && attachments.length === 0) return;
+    const sentQuotes = activeSessionId ? (quotesBy[activeSessionId] ?? []) : [];
+    if (!text && attachments.length === 0 && !sendsAlone(sentQuotes)) return;
     if (activeSessionId) {
       if (text === "/rewind" && attachments.length === 0 && canRewindOrFork && rewindTurnChoices.length > 0) {
         clearDraft(sessionDraftKey(activeSessionId));
@@ -796,6 +804,7 @@ export function SessionPage() {
       const targetKey = sessionDraftKey(targetSessionId);
       const sent = attachments;
       clearDraft(targetKey);
+      setQuotesBy((m) => ({ ...m, [targetSessionId]: [] }));
       setSlashOpenKey(null);
       setSpoken((n) => n + 1);
       // AUTO tries live steering on the machine and queues if the active provider cannot accept it.
@@ -806,6 +815,7 @@ export function SessionPage() {
         sessionId: targetSessionId,
         text,
         attachments: sent,
+        quotes: sentQuotes.map((q) => ({ itemId: q.ref, own: q.own, text: q.text, partial: q.partial, note: q.note ?? "", mark: q.mark === true })),
         intent: explicitIntent ?? defaultIntent,
         modelSelection: modelSel.instanceId ? modelSel : undefined,
         runtimeMode: clampedMode,
@@ -828,6 +838,7 @@ export function SessionPage() {
       } catch (e) {
         st.show(errorText(e));
         restoreDraft(targetKey, { text, attachments: sent });
+        setQuotesBy((m) => ({ ...m, [targetSessionId]: (m[targetSessionId] ?? []).reduce(addQuote, sentQuotes) }));
       }
       return;
     }
@@ -1501,6 +1512,31 @@ export function SessionPage() {
       !currentSession.offlineQueued &&
       machineOnline,
   );
+
+  // Quoting (docs/message-select-reply.md): Reply and 标记 over words selected in the conversation, where the session's
+  // machine takes quotes and the session can be written to; what the next message quotes waits above its box.
+  const canQuote = !!activeSessionId && !archived && targetMachine?.status?.abilities.includes("session_quotes") === true;
+  const quotes = activeSessionId ? (quotesBy[activeSessionId] ?? []) : [];
+  const setQuotes = (q: Quote[]) => activeSessionId && setQuotesBy((m) => ({ ...m, [activeSessionId]: q }));
+  const addQuoted = (q: Quote) => {
+    if (!activeSessionId) return;
+    setQuotesBy((m) => ({ ...m, [activeSessionId]: addQuote(m[activeSessionId] ?? [], q) }));
+    // A reply takes the keyboard; a mark leaves the owner reading on.
+    if (!q.mark) requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-testid="thread-composer-input"]')?.focus());
+  };
+  const agentLabel = codingAgentTitle(currentSession?.agent ?? "");
+  // A sent quote, clicked: its message brought into view, the words quoted from it washed a moment.
+  const showQuote = (q: Quote) => {
+    const r = rows.find((x) => (x.it.kind === "user" || x.it.kind === "agent") && x.it.itemId === q.ref);
+    const shown = r && reveal.current?.(r.key, {
+      then: (el) => {
+        if (q.partial && flashWords(el, q.text)) return;
+        el.classList.add("rtn-flash");
+        setTimeout(() => el.classList.remove("rtn-flash"), 1500);
+      },
+    });
+    if (!shown) st.show(tc("quoting.gone"));
+  };
   const checkpointBeforeTurn = useCallback(
     (turn: number) => {
       const maxOrd = Math.max(0, turn - 1);
@@ -1977,8 +2013,18 @@ export function SessionPage() {
               <ContentScope value={activeSessionId!}>
                 <SessionRunContext.Provider value={codeActions}>
                 <FilesHomeContext.Provider value={filesHome}>
+                <QuoteShow.Provider value={showQuote}>
                 <ChatFrame
                   key={activeSessionId}
+                  overlay={(root, rowInView) => {
+                    reveal.current = rowInView;
+                    return (
+                      <>
+                        {canQuote && <SelectionPill root={root} canMark onQuote={addQuoted} testId="quote-pill" />}
+                        <MarkedWords root={root} quotes={quotes} />
+                      </>
+                    );
+                  }}
                   rows={rows}
                   initial={rowHeights}
                   label={ts("chat.log")}
@@ -2060,10 +2106,21 @@ export function SessionPage() {
                         onAttach={handleAttachFiles}
                         onRemove={(sha) => removeDraftAttachment(draftKey, sha)}
                         offline={!machineOnline}
+                        quoted={
+                          <QuotesTray
+                            quotes={quotes}
+                            onChange={setQuotes}
+                            replyLabel={quotes[0]?.own ? tc("quoting.quotingYours") : tc("quoting.quotingTheirs", { name: agentLabel })}
+                            who={(q) => (q.own ? tc("quoting.yours") : tc("quoting.theirs", { name: agentLabel }))}
+                            onFocus={() => document.querySelector<HTMLElement>('[data-testid="thread-composer-input"]')?.focus()}
+                          />
+                        }
+                        sendsAlone={sendsAlone(quotes)}
                       />
                     </ComposerZone>
                   )}
                 />
+                </QuoteShow.Provider>
                 </FilesHomeContext.Provider>
                 </SessionRunContext.Provider>
               </ContentScope>

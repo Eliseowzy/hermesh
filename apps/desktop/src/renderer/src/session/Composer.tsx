@@ -49,7 +49,7 @@ async function pastedFile(text: string): Promise<File> {
  * The box (docs/thread-composer.md §17): the text, growing with what is written, over a row that holds ＋, the model
  * and how hard it thinks, Stop and Send. It is always both: it does not fold to one line while empty.
  */
-export function ThreadComposer({ value, onChange, onSend, onSteer, onQueue, onStop, running, liveSteer = false, waitingInput = false, sending, placeholder, attachments, onAttach, onRemove, offline, blocked = false, mode, maxCeiling, onMode, model }: {
+export function ThreadComposer({ value, onChange, onSend, onSteer, onQueue, onStop, running, liveSteer = false, waitingInput = false, sending, placeholder, attachments, onAttach, onRemove, offline, blocked = false, mode, maxCeiling, onMode, model, quoted, sendsAlone = false }: {
   value: string;
   onChange: (v: string) => void;
   onSend: () => void;
@@ -77,6 +77,10 @@ export function ThreadComposer({ value, onChange, onSend, onSteer, onQueue, onSt
   onMode: (m: RuntimeMode) => void;
   /** The model and how hard it thinks (ModelButtons). */
   model: ReactNode;
+  /** What the message replies to or marks (docs/message-select-reply.md §4), above the text: QuotesTray. */
+  quoted?: ReactNode;
+  /** Marks are a message by themselves: Send with no words. */
+  sendsAlone?: boolean;
 }) {
   const { t } = useTranslation("thread");
   const area = useRef<HTMLDivElement>(null);
@@ -89,7 +93,7 @@ export function ThreadComposer({ value, onChange, onSend, onSteer, onQueue, onSt
       }
     }
   }, [attachments.map((a) => a.blobSha256).join("\0")]);
-  const ready = !sending && !blocked && (value.trim() !== "" || attachments.length > 0);
+  const ready = !sending && !blocked && (value.trim() !== "" || attachments.length > 0 || sendsAlone);
   const shellShortcut = /^[\t ]*!(?!\[)/.test(value);
   const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
   const steerKeys = isMac ? "⌘↩" : "Ctrl+Enter";
@@ -207,6 +211,7 @@ export function ThreadComposer({ value, onChange, onSend, onSteer, onQueue, onSt
         </div>
       )}
       <input ref={file} type="file" multiple hidden onChange={(e) => (e.target.files && onAttach([...e.target.files]), (e.target.value = ""))} />
+      {quoted}
       {attachments.length > 0 && (
         <div className="cmp-att">
           {attachments.map((a) => {

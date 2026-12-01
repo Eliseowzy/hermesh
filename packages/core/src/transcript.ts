@@ -54,9 +54,9 @@ export type TranscriptItem =
   /** asker: who asked for the turn (a client id, "owner", or ""). wakeReason: when woken by a background task. */
   | { kind: "turn"; seq: bigint; turn: number; at: Date | undefined; asker: string; wakeReason?: string }
   /** asker: who asked for its turn (a client id, or "owner"; "" when the machine didn't say). */
-  | { kind: "user"; seq: bigint; text: string; at: Date | undefined; asker: string; attachments?: AttachmentRef[]; runId?: string; turn?: number; quotes?: MessageQuote[] }
+  | { kind: "user"; seq: bigint; text: string; at: Date | undefined; asker: string; attachments?: AttachmentRef[]; runId?: string; turn?: number; quotes?: MessageQuote[]; itemId?: string }
   /** runId: the turn it belongs to, whose files its links open as that turn left them (docs/session-files.md §6.2). */
-  | { kind: "agent"; seq: bigint; text: string; at: Date | undefined; runId?: string }
+  | { kind: "agent"; seq: bigint; text: string; at: Date | undefined; runId?: string; itemId?: string }
   | { kind: "tool"; seq: bigint; call: ToolCall; result: ToolResult | undefined; resultSeq?: bigint; running: boolean }
   | { kind: "question"; seq: bigint; question: Question; resolution: QuestionResolved | undefined }
   | { kind: "turnEnd"; seq: bigint; end: TurnCompleted }
@@ -317,13 +317,14 @@ export function sessionTranscript(proj: SessionProjection | null | undefined): T
           at,
           asker: it.actor ? actorClientId(it.actor) : run ? actorClientId(run.author) : "",
           attachments: it.attachments,
+          itemId: it.itemId,
           ...(it.quotes.length > 0 && { quotes: it.quotes }),
           ...(isRootTurnPrompt && run ? { runId: run.runId, turn: run.ordinal } : {}),
         });
         break;
       }
       case TurnItemKind.ASSISTANT_MESSAGE:
-        out.push({ kind: "agent", seq, text: it.text, at, runId: it.runId });
+        out.push({ kind: "agent", seq, text: it.text, at, runId: it.runId, itemId: it.itemId });
         break;
       case TurnItemKind.PROPOSED_PLAN:
         out.push({ kind: "agent", seq, text: formatProposedPlan(it.planTitle, it.text), at, runId: it.runId });

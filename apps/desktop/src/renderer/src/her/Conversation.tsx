@@ -27,7 +27,8 @@ import { FailureCard, PastFailure } from "./Failure";
 import { messageTime, momentText, timeLine } from "./format";
 import { Question, SentFiles, useSaveFile, type FileScope } from "./Messages";
 import { FilePreview, previews } from "./preview/FilePreview";
-import { QuoteCard, quoteOf, quoteText, ReplyButton, ReplyPill, Replying } from "./reply";
+import { QuoteCard, quoteOf, ReplyButton, Replying } from "./reply";
+import { addQuote, flashWords, QuotesTray, quotesAreMarks, SelectionPill, sendsAlone, useMarkedWords } from "../quoting";
 import { Onboarding, useOnboarding } from "./ModelOnboarding";
 import { onboardingAfter, withOnboarding } from "./onboarding";
 import { SecureCard } from "./SecureCard";
@@ -67,7 +68,8 @@ const composerReturn = new Map<string, (sent: Draft) => void>();
 /** What the next message replies to, into the composer of an environment's conversation (docs/her-reply.md). */
 const composerReply = new Map<string, (reply: ReplyQuote) => void>();
 
-type Draft = { text: string; attachments: Attachment[]; reply?: ReplyQuote };
+/** quotes: what the message replies to or marks (docs/her-reply.md, docs/message-select-reply.md). */
+type Draft = { text: string; attachments: Attachment[]; quotes?: ReplyQuote[] };
 
 /**
  * What this Mac sent and HerSend has not answered for, or refused, by environment (docs/her-sending.md §5.2): with the
@@ -396,15 +398,19 @@ function BotChat({ bot, conv, op, state, waiting, onWaiting }: {
   // A reply goes to the composer; the message one replied to comes into view, marked a moment. A core that is not
   // this app's yet (it restarts once its sessions end) would drop what a message replies to: it says so instead.
   const canReply = st.status?.abilities?.includes("her_reply") !== false;
+  // 标记, and more than one quote, need a core that takes a list (her_quotes).
+  const canMark = st.status?.abilities?.includes("her_quotes") === true;
   const replying = useMemo(
     () => ({
       name: bot.name,
       start: (reply: ReplyQuote) => (canReply ? composerReply.get(key)?.(reply) : st.show(t("reply.needsUpdate"))),
-      show: (ref: string) => {
+      show: (ref: string, words?: string) => {
         if (!items.some((i) => i.key === ref)) return st.show(t("reply.gone"));
         atEnd.current = false;
         scrollToKey(ref, {
           then: (el) => {
+            // Words selected from it are washed where they are; a whole message is marked.
+            if (words && flashWords(el, words)) return;
             el.classList.add("rtn-flash");
             setTimeout(() => el.classList.remove("rtn-flash"), 1500);
           },
@@ -523,8 +529,8 @@ function BotChat({ bot, conv, op, state, waiting, onWaiting }: {
       <button className={`tobottom ${away ? "on" : ""}`} style={{ "--dock": `${dock}px` } as CSSProperties} aria-label={t("chat.toBottom")} title={t("chat.toBottom")} tabIndex={away ? 0 : -1} aria-hidden={!away} onClick={toEnd}>
         <Icon name="arrowDown" />
       </button>
-      <ReplyPill root={scroller} />
-      <Dock bot={bot} conv={conv} op={op} state={state} onWaiting={onWaiting} onHeight={setDock} onSpoken={() => setSpoken((n) => n + 1)} />
+      <SelectionPill root={scroller} canMark={canMark && canReply} onQuote={replying.start} />
+      <Dock bot={bot} conv={conv} op={op} state={state} scroller={scroller} onWaiting={onWaiting} onHeight={setDock} onSpoken={() => setSpoken((n) => n + 1)} />
     </Replying.Provider>
   );
 }
@@ -636,7 +642,7 @@ function SendingBubble({ item, line }: { item: SendingItem; line: ReactNode }) {
             ))}
           </div>
         )}
-        <OwnBubble text={item.text} replies={item.reply && [item.reply]} />
+        <OwnBubble text={item.text} replies={item.replies} />
         <div className={`um-wait ${item.refused !== null ? "warn" : ""}`} role="status">
           {item.refused === null ? (
             <span>{t("waiting.sending")}</span>
@@ -785,16 +791,19 @@ const handed = new WeakSet<object>();
  * this page has open or on one of its own, now or when the machine is back; sent again, her takes it
  * once.
  */
-function Dock({ bot, conv, op, state, onWaiting, onHeight, onSpoken }: {
+function Dock({ bot, conv, op, state, scroller, onWaiting, onHeight, onSpoken }: {
   bot: BotSummary;
   conv: Conv;
   op: SendOp;
   state: EnvState;
+  /** The conversation's scroller, where words marked for the next message show marked. */
+  scroller: HTMLElement | null;
   onWaiting: () => Promise<HerWaiting[]>;
   onHeight: (h: number) => void;
   onSpoken: () => void;
 }) {
   const { t } = useTranslation("her");
+  const { t: tc } = useTranslation("common");
   const st = useStore();
   const her = useHer();
   const view = conv.view;
@@ -806,16 +815,19 @@ function Dock({ bot, conv, op, state, onWaiting, onHeight, onSpoken }: {
     setDraft(d);
     drafts.set(key, d);
   };
+  const quotes = draft.quotes ?? [];
+  // Words marked for this message show marked where they are until it goes.
+  useMarkedWords(scroller, quotes);
   // What a failed task handed back goes back to the composer.
   useEffect(() => {
     const returned = view?.returned;
     if (!returned?.length || handed.has(returned)) return;
     handed.add(returned);
-    // What one replied to goes back as that, not as words.
+    // What one replied to or marked goes back as that, not as words.
     const text = returned.map((m) => m.content.flatMap((c) => (c.type === "text" && !replyOf(c.text) ? [c.text] : [])).join("\n")).filter(Boolean);
-    const reply = returned.flatMap((m) => m.content.flatMap((c) => (c.type === "text" ? [replyOf(c.text)] : []))).find((r) => r !== null);
+    const quotes = returned.flatMap((m) => m.content.flatMap((c) => (c.type === "text" ? [replyOf(c.text)] : []))).filter((r) => r !== null);
     const d: Draft = drafts.get(key) ?? { text: "", attachments: [] };
-    change({ ...d, text: [...text, d.text.trim()].filter(Boolean).join("\n\n"), ...(reply && !d.reply && { reply }) });
+    change({ ...d, text: [...text, d.text.trim()].filter(Boolean).join("\n\n"), quotes: quotes.reduce(addQuote, d.quotes ?? []) });
   }, [view?.returned]);
   // What the routines panel writes for the owner to finish: ready to type on.
   useEffect(() => {
@@ -833,19 +845,20 @@ function Dock({ bot, conv, op, state, onWaiting, onHeight, onSpoken }: {
   useEffect(() => {
     const put = (sent: Draft) => {
       const d: Draft = drafts.get(key) ?? { text: "", attachments: [] };
-      const reply = sent.reply ?? d.reply;
-      change({ text: [sent.text, d.text].filter(Boolean).join("\n"), attachments: addAttachments(sent.attachments, d.attachments), ...(reply && { reply }) });
+      change({ text: [sent.text, d.text].filter(Boolean).join("\n"), attachments: addAttachments(sent.attachments, d.attachments), quotes: (d.quotes ?? []).reduce(addQuote, sent.quotes ?? []) });
     };
     composerReturn.set(key, put);
     return () => {
       if (composerReturn.get(key) === put) composerReturn.delete(key);
     };
   }, [key]);
-  // What the next message replies to, from a message's Reply or from words selected in one.
+  // What the next message replies to or marks, from a message's Reply or from words selected in one. A mark leaves the
+  // owner reading on; a reply takes the keyboard.
   useEffect(() => {
     const put = (reply: ReplyQuote) => {
-      change({ ...(drafts.get(key) ?? { text: "", attachments: [] }), reply });
-      requestAnimationFrame(() => document.querySelector<HTMLElement>(".her .cmp-in")?.focus());
+      const d = drafts.get(key) ?? { text: "", attachments: [] };
+      change({ ...d, quotes: addQuote(d.quotes ?? [], reply) });
+      if (!reply.mark) requestAnimationFrame(() => document.querySelector<HTMLElement>(".her .cmp-in")?.focus());
     };
     composerReply.set(key, put);
     return () => {
@@ -879,7 +892,9 @@ function Dock({ bot, conv, op, state, onWaiting, onHeight, onSpoken }: {
           text: m.draft.text.trim(),
           localPaths: paths,
           pictures,
-          reply: m.draft.reply,
+          // The list, and its first for a core from before it (docs/message-select-reply.md §5.4).
+          quotes: m.draft.quotes ?? [],
+          reply: m.draft.quotes?.[0],
           connectionId: c.rpc && c.session ? (c.connectionId ?? "") : "",
           sessionId: c.rpc && c.connectionId ? (c.session ?? "") : "",
           locale: language(),
@@ -916,14 +931,14 @@ function Dock({ bot, conv, op, state, onWaiting, onHeight, onSpoken }: {
       images: sent.attachments.flatMap((a) => (a.kind === "image" ? [{ mime_type: a.mime_type, data: a.data }] : [])),
       ts: Date.now(),
       refused: null,
-      ...(sent.reply && { reply: sent.reply }),
+      ...(sent.quotes?.length && { replies: sent.quotes }),
       draft: sent,
     });
     void deliver(id);
   };
   const send = () => {
     const sent = draft;
-    if (!sent.text.trim() && sent.attachments.length === 0) return;
+    if (!sent.text.trim() && sent.attachments.length === 0 && !sendsAlone(sent.quotes ?? [])) return;
     sendDraft(sent);
   };
   // Without a model, the onboarding in the conversation says what to do; the composer waits.
@@ -949,8 +964,17 @@ function Dock({ bot, conv, op, state, onWaiting, onHeight, onSpoken }: {
       onAsText={(text, attachments) => change({ ...draft, text, attachments })}
       attachments={draft.attachments}
       onAttachments={(attachments) => change({ ...draft, attachments })}
-      quote={draft.reply && { label: draft.reply.own ? t("reply.own") : t("reply.to", { name: bot.name }), text: quoteText(draft.reply.text) }}
-      onUnquote={() => change({ text: draft.text, attachments: draft.attachments })}
+      quoted={
+        <QuotesTray
+          quotes={quotes}
+          onChange={(q) => change({ ...draft, quotes: q })}
+          replyLabel={quotes[0]?.own ? t("reply.own") : t("reply.to", { name: bot.name })}
+          who={(q) => (q.own ? tc("quoting.yours") : tc("quoting.theirs", { name: bot.name }))}
+          onFocus={() => document.querySelector<HTMLElement>(".her .cmp-in")?.focus()}
+        />
+      }
+      sendsAlone={sendsAlone(quotes)}
+      onUnquote={quotes.length > 0 && !quotesAreMarks(quotes) ? () => change({ text: draft.text, attachments: draft.attachments }) : undefined}
       onSend={send}
       canSend={!noModel}
       placeholder={noModel ? t("onboard.placeholder") : t("chat.placeholder", { name: bot.name })}

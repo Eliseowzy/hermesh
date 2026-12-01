@@ -192,11 +192,14 @@ private struct HerPageBody: View {
                     HerRowLabel {
                         Text("Before Acting")
                         Spacer(minLength: 12)
-                        Picker("Before Acting", selection: Binding(get: { s.permissionMode == "bypass-permissions" }, set: { full in
-                            if full { fullAccess = true } else if s.permissionMode == "bypass-permissions" { setMode("manual") }
+                        Picker("Before Acting", selection: Binding(get: {
+                            s.permissionMode == "bypass-permissions" ? "bypass-permissions" : s.permissionMode == "auto" ? "auto" : "manual"
+                        }, set: { next in
+                            if next == "bypass-permissions" { fullAccess = true } else if next != s.permissionMode { setMode(next) }
                         })) {
-                            Text("Ask Me").tag(false)
-                            Text("Full Access").tag(true)
+                            Text("Ask Me").tag("manual")
+                            Text("Auto").tag("auto")
+                            Text("Full Access").tag("bypass-permissions")
                         }
                         .pickerStyle(.segmented).fixedSize()
                     }

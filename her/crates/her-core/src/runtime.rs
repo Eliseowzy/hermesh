@@ -223,11 +223,12 @@ pub fn kernel_deps(
     let mut roots = vec![project_root.unwrap_or(cwd).to_path_buf()];
     roots.extend(config.extra_writable_roots.iter().cloned());
     roots.extend(extra_roots.iter().cloned());
-    let scrubbed = if config.pass_provider_keys {
+    let mut scrubbed = if config.pass_provider_keys {
         Vec::new()
     } else {
         llm.key_env_vars()
     };
+    scrubbed.push("HER_DANGEROUSLY_WAIVE_CRITICAL_CHECKS".to_string());
     let mut env = LocalEnvironment::new(cwd.to_path_buf())
         .with_roots(roots)
         .with_scrubbed_env(scrubbed);

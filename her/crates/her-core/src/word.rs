@@ -592,6 +592,7 @@ mod tests {
             output_dir: s.dir.path().join("out"),
             session_state: s.state.clone(),
             authorities: Arc::from([]),
+            sandbox: None,
         }
     }
 

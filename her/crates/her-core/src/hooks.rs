@@ -69,6 +69,8 @@ pub struct SessionView {
     pub browser: Arc<her_browser::policy::SitePolicy>,
     /// The `[desktop]` settings: which apps are allowed or denied without asking.
     pub desktop: crate::config::DesktopSettings,
+    /// The `[permissions.auto]` settings: sandbox network access and trusted domains.
+    pub auto_permissions: crate::config::AutoPermissionsSettings,
 }
 
 #[async_trait]

@@ -36,6 +36,14 @@ pub struct BashArgs {
     /// Timeout in seconds. Defaults to 120; the maximum is 600.
     #[serde(default, deserialize_with = "crate::de::opt_u64")]
     pub timeout: Option<u64>,
+    /// Request user approval to run outside the workspace sandbox in `auto` mode (for example when
+    /// a command needs external network access such as `npm install` or `git push`, or must write
+    /// outside the workspace). Leave false for normal workspace commands.
+    #[serde(default)]
+    pub escalate: bool,
+    /// Short explanation shown to the user when `escalate` is true.
+    #[serde(default)]
+    pub justification: Option<String>,
 }
 
 const COMMON: [&str; 2] = [
@@ -112,7 +120,9 @@ impl TypedTool for BashTool {
             },
             progress: Some(ctx.progress.clone()),
             cancel: ctx.cancel.clone(),
+            sandbox: ctx.sandbox.clone(),
         };
+        let sandboxed = ctx.sandbox.is_some();
         let out = ctx
             .env
             .exec(request)
@@ -139,6 +149,13 @@ impl TypedTool for BashTool {
             "Exit code: {status}\nDuration: {:.1}s\nOutput:\n{body}",
             out.duration.as_secs_f64()
         ));
+        if sandboxed && out.exit_code != Some(0) && looks_sandbox_blocked(&body) {
+            text.push_str(
+                "\n[Sandbox note: this command ran in the workspace sandbox (writes limited to the workspace and /tmp; \
+                 protected configs read-only; external network disabled). If completing the user's request genuinely \
+                 requires network or outside-workspace access, rerun with `escalate: true` and a short `justification`.]",
+            );
+        }
         Ok(ToolOutput {
             content: vec![her_llm::UserContent::Text { text }],
             details: Some(json!({
@@ -153,6 +170,22 @@ impl TypedTool for BashTool {
             ends_task: false,
         })
     }
+}
+
+fn looks_sandbox_blocked(output: &str) -> bool {
+    let low = output.to_ascii_lowercase();
+    [
+        "operation not permitted",
+        "read-only file system",
+        "permission denied",
+        "could not resolve host",
+        "temporary failure in name resolution",
+        "nodename nor servname provided",
+        "network is unreachable",
+        "failed to lookup address information",
+    ]
+    .iter()
+    .any(|needle| low.contains(needle))
 }
 
 #[cfg(test)]

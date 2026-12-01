@@ -142,6 +142,8 @@ private func admin(_ build: (inout Hermesh_Identity_V1_AdminCommand) -> Void) ->
     #expect(full.warning != nil && full.lines.contains("Assistant ID: b1"))
     let asks = try SigningPreview.card(admin { $0.setHerAssistantMode.permissionMode = "accept-edits" }, hints)
     #expect(asks.warning == nil && asks.lines.contains("Approval mode: Change files without asking; ask before other commands"))
+    let autoCard = try SigningPreview.card(admin { $0.setHerAssistantMode.permissionMode = "auto" }, hints)
+    #expect(autoCard.warning == nil && autoCard.lines.contains("Approval mode: Change files and run routine checks without asking"))
     #expect(throws: Refusal.unsupported(SigningPreview.adminCommand)) {
         try SigningPreview.card(admin { $0.setHerAssistantMode.permissionMode = "yolo" })
     }

@@ -8,6 +8,7 @@
 use her_protocol::CommandRule;
 use her_protocol::RuleDecision;
 use her_tools::env::normalize_lexically;
+use std::collections::HashMap;
 use std::path::Path;
 use std::path::PathBuf;
 
@@ -133,12 +134,342 @@ pub fn parse_chain(command: &str) -> Option<Vec<(Vec<String>, Joiner)>> {
 
 fn is_assignment(word: &str) -> bool {
     match word.split_once('=') {
-        Some((name, _)) => {
-            !name.is_empty()
-                && !name.starts_with(|c: char| c.is_ascii_digit())
-                && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-        }
+        Some((name, _)) => is_identifier(name),
         None => false,
+    }
+}
+
+fn is_identifier(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with(|c: char| c.is_ascii_digit())
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// How a redirection on a simple command touches files.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Redirect {
+    /// `2>&1`, `>/dev/null`, `</dev/null`: touches no file on disk.
+    Safe,
+    /// `> path`, `>> path`, `>| path`, `&> path` with a literal path.
+    Write(String),
+    /// `< path` with a literal path.
+    Read(String),
+    /// A redirection with variables or a non-trivial descriptor target.
+    Complex,
+}
+
+struct ChainSegment {
+    words: Vec<String>,
+    redirects: Vec<Redirect>,
+    has_expansion: bool,
+    joiner: Joiner,
+}
+
+/// Splits a command line into chained segments while keeping redirections, assignments and
+/// parameter expansions (`$VAR`, `${VAR}`) attached to their segment so `&&` directory
+/// tracking stays exact. Subshells, command substitutions, heredocs, brace groups and
+/// background jobs return `None` and fall back to [`rough_segments`].
+fn split_chain(command: &str) -> Option<Vec<ChainSegment>> {
+    let mut segments = Vec::new();
+    let mut words = Vec::new();
+    let mut redirects = Vec::new();
+    let mut seg_expanded = false;
+    let mut chars = command.chars().peekable();
+
+    let flush = |segments: &mut Vec<ChainSegment>,
+                 words: &mut Vec<String>,
+                 redirects: &mut Vec<Redirect>,
+                 seg_expanded: &mut bool,
+                 joiner: Joiner| {
+        if !words.is_empty() || !redirects.is_empty() {
+            segments.push(ChainSegment {
+                words: std::mem::take(words),
+                redirects: std::mem::take(redirects),
+                has_expansion: std::mem::replace(seg_expanded, false),
+                joiner,
+            });
+        } else {
+            *seg_expanded = false;
+        }
+    };
+
+    while let Some(&c) = chars.peek() {
+        match c {
+            ' ' | '\t' | '\r' => {
+                chars.next();
+            }
+            ';' | '\n' => {
+                chars.next();
+                flush(&mut segments, &mut words, &mut redirects, &mut seg_expanded, Joiner::End);
+            }
+            '&' => {
+                chars.next();
+                if chars.peek() == Some(&'&') {
+                    chars.next();
+                    flush(&mut segments, &mut words, &mut redirects, &mut seg_expanded, Joiner::And);
+                } else if chars.peek() == Some(&'>') {
+                    chars.next();
+                    if chars.peek() == Some(&'>') {
+                        chars.next();
+                    }
+                    let (target, expanded) = read_redirect_target(&mut chars)?;
+                    seg_expanded |= expanded;
+                    redirects.push(classify_write_redirect(target, expanded));
+                } else {
+                    return None;
+                }
+            }
+            '|' => {
+                chars.next();
+                let joiner = if chars.peek() == Some(&'|') {
+                    chars.next();
+                    Joiner::Or
+                } else {
+                    if chars.peek() == Some(&'&') {
+                        chars.next();
+                        redirects.push(Redirect::Safe);
+                    }
+                    Joiner::Pipe
+                };
+                flush(&mut segments, &mut words, &mut redirects, &mut seg_expanded, Joiner::End.pipe_or(joiner));
+            }
+            '(' | ')' | '{' | '}' | '`' => return None,
+            '<' | '>' => {
+                let op = chars.next()?;
+                let redirect = parse_redirect(op, &mut chars, &mut seg_expanded)?;
+                redirects.push(redirect);
+            }
+            _ => match read_token_or_fd_redirect(&mut chars, &mut seg_expanded)? {
+                TokenOrRedirect::Word(w) => words.push(w),
+                TokenOrRedirect::Redirect(r) => redirects.push(r),
+            },
+        }
+    }
+    flush(&mut segments, &mut words, &mut redirects, &mut seg_expanded, Joiner::End);
+    Some(segments)
+}
+
+impl Joiner {
+    fn pipe_or(self, other: Joiner) -> Joiner {
+        let _ = self;
+        other
+    }
+}
+
+enum TokenOrRedirect {
+    Word(String),
+    Redirect(Redirect),
+}
+
+fn read_token_or_fd_redirect(
+    chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    seg_expanded: &mut bool,
+) -> Option<TokenOrRedirect> {
+    let mut word = String::new();
+    let mut quoted = false;
+    let mut expanded = false;
+    while let Some(&c) = chars.peek() {
+        if matches!(c, ' ' | '\t' | '\r' | ';' | '\n' | '&' | '|' | '(' | ')' | '{' | '}' | '`') {
+            break;
+        }
+        if matches!(c, '<' | '>') {
+            if !quoted && !expanded && !word.is_empty() && word.chars().all(|d| d.is_ascii_digit()) {
+                let op = chars.next()?;
+                return parse_redirect(op, chars, seg_expanded).map(TokenOrRedirect::Redirect);
+            }
+            break;
+        }
+        read_word_piece(chars, &mut word, &mut quoted, &mut expanded)?;
+    }
+    *seg_expanded |= expanded;
+    Some(TokenOrRedirect::Word(word))
+}
+
+fn read_redirect_target(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Option<(String, bool)> {
+    while matches!(chars.peek(), Some(' ' | '\t' | '\r')) {
+        chars.next();
+    }
+    let mut word = String::new();
+    let mut quoted = false;
+    let mut expanded = false;
+    while let Some(&c) = chars.peek() {
+        if matches!(c, ' ' | '\t' | '\r' | ';' | '\n' | '&' | '|' | '<' | '>' | '(' | ')' | '{' | '}' | '`') {
+            break;
+        }
+        read_word_piece(chars, &mut word, &mut quoted, &mut expanded)?;
+    }
+    if word.is_empty() && !quoted {
+        return None;
+    }
+    Some((word, expanded))
+}
+
+fn read_word_piece(
+    chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    word: &mut String,
+    quoted: &mut bool,
+    expanded: &mut bool,
+) -> Option<()> {
+    match chars.next()? {
+        '\'' => {
+            *quoted = true;
+            loop {
+                match chars.next()? {
+                    '\'' => break,
+                    ch => word.push(ch),
+                }
+            }
+        }
+        '"' => {
+            *quoted = true;
+            loop {
+                match chars.next()? {
+                    '"' => break,
+                    '\\' => match chars.next()? {
+                        '\n' => {}
+                        ch => word.push(ch),
+                    },
+                    '`' => return None,
+                    '$' => {
+                        if chars.peek() == Some(&'(') {
+                            return None;
+                        }
+                        *expanded = true;
+                        word.push('$');
+                        if chars.peek() == Some(&'{') {
+                            read_braced_param(chars, word)?;
+                        }
+                    }
+                    ch => word.push(ch),
+                }
+            }
+        }
+        '\\' => match chars.next()? {
+            '\n' => {}
+            ch => {
+                *quoted = true;
+                word.push(ch);
+            }
+        },
+        '$' => {
+            if chars.peek() == Some(&'(') {
+                return None;
+            }
+            *expanded = true;
+            word.push('$');
+            if chars.peek() == Some(&'{') {
+                read_braced_param(chars, word)?;
+            }
+        }
+        '`' | '(' | ')' | '{' | '}' => return None,
+        ch => word.push(ch),
+    }
+    Some(())
+}
+
+/// Reads `${...}` balanced braces, rejecting command substitutions inside.
+fn read_braced_param(chars: &mut std::iter::Peekable<std::str::Chars<'_>>, word: &mut String) -> Option<()> {
+    let open = chars.next()?;
+    debug_assert_eq!(open, '{');
+    word.push('{');
+    let mut depth = 1usize;
+    while depth > 0 {
+        match chars.next()? {
+            '{' => {
+                depth += 1;
+                word.push('{');
+            }
+            '}' => {
+                depth -= 1;
+                word.push('}');
+            }
+            '`' => return None,
+            '$' => {
+                if chars.peek() == Some(&'(') {
+                    return None;
+                }
+                word.push('$');
+            }
+            '\\' => {
+                let next = chars.next()?;
+                word.push('\\');
+                word.push(next);
+            }
+            ch => word.push(ch),
+        }
+    }
+    Some(())
+}
+
+fn parse_redirect(
+    op: char,
+    chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    seg_expanded: &mut bool,
+) -> Option<Redirect> {
+    match op {
+        '<' => match chars.peek().copied() {
+            Some('<' | '(' | '>') => None,
+            Some('&') => {
+                chars.next();
+                let (target, expanded) = read_redirect_target(chars)?;
+                *seg_expanded |= expanded;
+                if !expanded && (target == "-" || target.chars().all(|c| c.is_ascii_digit())) {
+                    Some(Redirect::Safe)
+                } else {
+                    Some(Redirect::Complex)
+                }
+            }
+            _ => {
+                let (target, expanded) = read_redirect_target(chars)?;
+                *seg_expanded |= expanded;
+                if !expanded && target == "/dev/null" {
+                    Some(Redirect::Safe)
+                } else if !expanded && literal(&target).is_some() {
+                    Some(Redirect::Read(target))
+                } else {
+                    Some(Redirect::Complex)
+                }
+            }
+        },
+        '>' => match chars.peek().copied() {
+            Some('(') => None,
+            Some('&') => {
+                chars.next();
+                let (target, expanded) = read_redirect_target(chars)?;
+                *seg_expanded |= expanded;
+                if !expanded
+                    && (target == "-"
+                        || target == "/dev/null"
+                        || target.chars().all(|c| c.is_ascii_digit()))
+                {
+                    Some(Redirect::Safe)
+                } else {
+                    Some(Redirect::Complex)
+                }
+            }
+            Some('>' | '|') => {
+                chars.next();
+                let (target, expanded) = read_redirect_target(chars)?;
+                *seg_expanded |= expanded;
+                Some(classify_write_redirect(target, expanded))
+            }
+            _ => {
+                let (target, expanded) = read_redirect_target(chars)?;
+                *seg_expanded |= expanded;
+                Some(classify_write_redirect(target, expanded))
+            }
+        },
+        _ => None,
+    }
+}
+
+fn classify_write_redirect(target: String, expanded: bool) -> Redirect {
+    if !expanded && target == "/dev/null" {
+        Redirect::Safe
+    } else if !expanded && literal(&target).is_some() {
+        Redirect::Write(target)
+    } else {
+        Redirect::Complex
     }
 }
 
@@ -335,10 +666,17 @@ fn literal(word: &str) -> Option<&str> {
 /// such as `sudo`, or one inside an `sh -c`, `eval`, `trap` or `find -exec` script.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Found {
-    /// The words as written.
+    /// The words as written (redirections are in [`Self::redirects`]).
     pub words: Vec<String>,
+    /// Redirections attached to this simple command.
+    pub redirects: Vec<Redirect>,
+    /// No word or redirection of this command uses parameter expansion, command substitution
+    /// or input redirection.
+    pub simple: bool,
     /// The command behind the wrappers: `sudo -u root rm x` gives `rm x`.
     pub inner: Vec<String>,
+    /// `inner` after substituting literal scalar variables set earlier in the command line.
+    pub expanded_inner: Vec<String>,
     /// Where `inner` may run.
     pub cwds: Cwds,
     /// `inner` gets more operands from its input, as behind `xargs`.
@@ -349,7 +687,8 @@ pub struct Found {
 
 #[derive(Debug, Default)]
 pub struct Analysis {
-    /// The command line splits into simple commands (see [`parse_command`]).
+    /// The command line splits into chained segments without subshells or substitutions, and
+    /// every top-level segment is [`Found::simple`].
     pub simple: bool,
     pub found: Vec<Found>,
     /// Scripts nest more deeply than the analysis follows.
@@ -359,7 +698,8 @@ pub struct Analysis {
 pub fn analyze(command: &str, ctx: &ShellContext<'_>) -> Analysis {
     let mut analysis = Analysis::default();
     let mut cwds = Cwds::Known(vec![normalize_lexically(ctx.cwd)]);
-    walk(command, &mut cwds, 0, ctx, &mut analysis);
+    let mut vars = HashMap::new();
+    walk(command, &mut cwds, &mut vars, 0, ctx, &mut analysis);
     analysis
 }
 
@@ -369,27 +709,52 @@ pub fn analyze(command: &str, ctx: &ShellContext<'_>) -> Analysis {
 /// A command reached from a `cd` through `&&` alone runs only where that `cd` went. After
 /// `;`, `||` or `|`, or in a rough split, the `cd` may have failed, been skipped or stayed
 /// in a subshell, so the earlier directories remain possible too.
-fn walk(command: &str, cwds: &mut Cwds, depth: usize, ctx: &ShellContext<'_>, out: &mut Analysis) {
+fn walk(
+    command: &str,
+    cwds: &mut Cwds,
+    vars: &mut HashMap<String, String>,
+    depth: usize,
+    ctx: &ShellContext<'_>,
+    out: &mut Analysis,
+) {
     if depth > MAX_DEPTH {
         out.too_deep = true;
         return;
     }
-    let Some(chain) = parse_chain(command) else {
+    let Some(chain) = split_chain(command) else {
+        vars.clear();
         for words in &rough_segments(command) {
-            match walk_segment(words, true, false, cwds, depth, ctx, out) {
+            match walk_segment(words, &[], true, true, false, cwds, vars, depth, ctx, out) {
                 Moves::To(moved) | Moves::Maybe(moved) => cwds.add(&moved),
                 Moves::Back | Moves::Stay => {}
             }
         }
         return;
     };
-    out.simple |= depth == 0;
+    let mut all_simple = true;
     // Where the next command runs if every command of this and-or list so far succeeded.
     let mut definite = cwds.clone();
     let mut only_and = true;
-    for (words, joiner) in &chain {
+    for seg in &chain {
+        let seg_simple = !seg.has_expansion
+            && seg
+                .redirects
+                .iter()
+                .all(|r| matches!(r, Redirect::Safe | Redirect::Write(_)));
+        all_simple &= seg_simple;
         let here = if only_and { definite.clone() } else { cwds.clone() };
-        match walk_segment(words, false, depth == 0, &here, depth, ctx, out) {
+        match walk_segment(
+            &seg.words,
+            &seg.redirects,
+            seg.has_expansion,
+            false,
+            depth == 0,
+            &here,
+            vars,
+            depth,
+            ctx,
+            out,
+        ) {
             Moves::To(moved) => {
                 cwds.add(&moved);
                 if only_and {
@@ -404,14 +769,20 @@ fn walk(command: &str, cwds: &mut Cwds, depth: usize, ctx: &ShellContext<'_>, ou
             Moves::Back => definite = cwds.clone(),
             Moves::Stay => {}
         }
-        match joiner {
+        match seg.joiner {
             Joiner::And => {}
-            Joiner::Or | Joiner::Pipe => only_and = false,
+            Joiner::Or | Joiner::Pipe => {
+                only_and = false;
+                vars.clear();
+            }
             Joiner::End => {
                 only_and = true;
                 definite = cwds.clone();
             }
         }
+    }
+    if depth == 0 {
+        out.simple = all_simple;
     }
 }
 
@@ -434,57 +805,89 @@ enum Moves {
 }
 
 /// Records one simple command and follows the scripts it runs.
+#[allow(clippy::too_many_arguments)]
 fn walk_segment(
     words: &[String],
+    redirects: &[Redirect],
+    has_expansion: bool,
     rough: bool,
     top_level: bool,
     cwds: &Cwds,
+    vars: &mut HashMap<String, String>,
     depth: usize,
     ctx: &ShellContext<'_>,
     out: &mut Analysis,
 ) -> Moves {
-    let unwrapped = unwrap(words);
+    let unwrapped = unwrap(words, vars);
+    if !rough && unwrapped.words.is_empty() && redirects.is_empty() && words.iter().all(|w| is_assignment(w)) {
+        for word in words {
+            if let Some((name, value)) = word.split_once('=') {
+                let expanded_val = expand_vars_in_word(value, vars);
+                if !has_expansion && literal(&expanded_val).is_some() {
+                    vars.insert(name.to_string(), expanded_val);
+                } else {
+                    vars.remove(name);
+                }
+            }
+        }
+    }
     let mut here = cwds.clone();
     // A wrapper's directory option applies for sure: the command does not run otherwise.
     for dir in &unwrapped.chdirs {
         here = here.moved_to(dir.as_deref(), ctx.home, false);
     }
     let inner = unwrapped.words;
+    let expanded_inner: Vec<String> = if vars.is_empty() {
+        inner.clone()
+    } else {
+        inner.iter().map(|w| expand_vars_in_word(w, vars)).collect()
+    };
+    let simple = !rough
+        && !has_expansion
+        && redirects
+            .iter()
+            .all(|r| matches!(r, Redirect::Safe | Redirect::Write(_)));
     out.found.push(Found {
         words: words.to_vec(),
+        redirects: redirects.to_vec(),
+        simple,
         inner: inner.clone(),
+        expanded_inner: expanded_inner.clone(),
         cwds: here.clone(),
         reads_operands: unwrapped.reads_operands,
         top_level,
     });
-    let Some(first) = inner.first() else {
+    let Some(first) = expanded_inner.first() else {
         return Moves::Stay;
     };
     match program_name(first) {
-        "cd" | "pushd" => Moves::To(here.moved_to(cd_target(&inner, ctx.home).as_deref(), ctx.home, ctx.cdpath)),
+        "cd" | "pushd" => {
+            Moves::To(here.moved_to(cd_target(&expanded_inner, ctx.home).as_deref(), ctx.home, ctx.cdpath))
+        }
         "popd" => Moves::Back,
         // A shell runs the script in a process of its own. In a rough split, the script's
         // later commands also show up as segments after this one, so its moves count.
-        "sh" | "bash" | "zsh" | "dash" | "ksh" | "mksh" | "ash" | "fish" => match shell_script_index(&inner) {
+        "sh" | "bash" | "zsh" | "dash" | "ksh" | "mksh" | "ash" | "fish" => match shell_script_index(&expanded_inner) {
             Some(index) => {
-                let after = follow(&inner[index..], false, rough, &here, depth, ctx, out);
+                let mut sub_vars = vars.clone();
+                let after = follow(&expanded_inner[index..], false, rough, &here, &mut sub_vars, depth, ctx, out);
                 if rough { Moves::Maybe(after) } else { Moves::Stay }
             }
             None => Moves::Stay,
         },
         // `eval` runs its arguments, joined, in this shell.
-        "eval" => Moves::Maybe(follow(&inner[1..], true, rough, &here, depth, ctx, out)),
+        "eval" => Moves::Maybe(follow(&expanded_inner[1..], true, rough, &here, vars, depth, ctx, out)),
         // The action runs in this shell later: on exit, on a signal, or before each command
         // for `DEBUG`.
-        "trap" => match trap_action_index(&inner) {
-            Some(index) => Moves::Maybe(follow(&inner[index..], false, rough, &here, depth, ctx, out)),
+        "trap" => match trap_action_index(&expanded_inner) {
+            Some(index) => Moves::Maybe(follow(&expanded_inner[index..], false, rough, &here, vars, depth, ctx, out)),
             None => Moves::Stay,
         },
         "find" => {
-            let (_, expression) = find_parts(&inner);
+            let (_, expression) = find_parts(&expanded_inner);
             for command in find_exec_commands(expression) {
                 if descend(depth, out) {
-                    walk_segment(command, rough, false, &here, depth + 1, ctx, out);
+                    walk_segment(command, &[], rough, rough, false, &here, vars, depth + 1, ctx, out);
                 }
             }
             Moves::Stay
@@ -496,11 +899,13 @@ fn walk_segment(
 /// Follows a script that starts at `rest[0]` and returns every directory it may end in.
 /// In a simple command line the script is that one word, or for `eval` all words joined;
 /// in a rough split its words follow as they are.
+#[allow(clippy::too_many_arguments)]
 fn follow(
     rest: &[String],
     joined: bool,
     rough: bool,
     cwds: &Cwds,
+    vars: &mut HashMap<String, String>,
     depth: usize,
     ctx: &ShellContext<'_>,
     out: &mut Analysis,
@@ -510,15 +915,74 @@ fn follow(
         return after;
     }
     if rough {
-        if let Moves::To(moved) | Moves::Maybe(moved) = walk_segment(rest, true, false, cwds, depth + 1, ctx, out) {
+        if let Moves::To(moved) | Moves::Maybe(moved) =
+            walk_segment(rest, &[], true, true, false, cwds, vars, depth + 1, ctx, out)
+        {
             after.add(&moved);
         }
     } else if joined {
-        walk(&rest.join(" "), &mut after, depth + 1, ctx, out);
+        walk(&rest.join(" "), &mut after, vars, depth + 1, ctx, out);
     } else if let Some(script) = rest.first() {
-        walk(script, &mut after, depth + 1, ctx, out);
+        walk(script, &mut after, vars, depth + 1, ctx, out);
     }
     after
+}
+
+/// Expands `$NAME`, `${NAME}` and `${NAME:-fallback}` when `NAME` has a known literal value.
+fn expand_vars_in_word(word: &str, vars: &HashMap<String, String>) -> String {
+    if vars.is_empty() || !word.contains('$') {
+        return word.to_string();
+    }
+    let mut out = String::with_capacity(word.len());
+    let mut rest = word;
+    while let Some(pos) = rest.find('$') {
+        out.push_str(&rest[..pos]);
+        rest = &rest[pos + 1..];
+        if let Some(after_brace) = rest.strip_prefix('{')
+            && let Some(end) = after_brace.find('}')
+        {
+            let body = &after_brace[..end];
+            if is_identifier(body)
+                && let Some(val) = vars.get(body)
+            {
+                out.push_str(val);
+                rest = &after_brace[end + 1..];
+                continue;
+            }
+            if let Some((name, fallback)) = body.split_once(":-")
+                && is_identifier(name)
+                && let Some(val) = vars.get(name)
+            {
+                out.push_str(if val.is_empty() { fallback } else { val });
+                rest = &after_brace[end + 1..];
+                continue;
+            }
+            out.push('$');
+            continue;
+        }
+        let name_len = rest
+            .char_indices()
+            .take_while(|&(idx, c)| {
+                if idx == 0 {
+                    c.is_ascii_alphabetic() || c == '_'
+                } else {
+                    c.is_ascii_alphanumeric() || c == '_'
+                }
+            })
+            .map(|(idx, c)| idx + c.len_utf8())
+            .last()
+            .unwrap_or(0);
+        if name_len > 0
+            && let Some(val) = vars.get(&rest[..name_len])
+        {
+            out.push_str(val);
+            rest = &rest[name_len..];
+            continue;
+        }
+        out.push('$');
+    }
+    out.push_str(rest);
+    out
 }
 
 /// Where `cd` or `pushd` goes; `None` when only known at run time (`cd -`, `cd $X`).
@@ -689,10 +1153,14 @@ struct Unwrapped {
 
 /// The command behind wrappers such as `sudo -u root`, `env A=1` or `xargs -0`, behind
 /// leading variable assignments and behind shell keywords such as `then`.
-fn unwrap(words: &[String]) -> Unwrapped {
+fn unwrap(words: &[String], vars: &HashMap<String, String>) -> Unwrapped {
     let mut words = words.to_vec();
     let mut chdirs = Vec::new();
     let mut reads_operands = false;
+    let expand_chdir = |raw: &str| {
+        let expanded = expand_vars_in_word(raw, vars);
+        literal(&expanded).map(str::to_string)
+    };
     while let Some(first) = words.first() {
         let keyword = matches!(
             first.as_str(),
@@ -721,7 +1189,7 @@ fn unwrap(words: &[String]) -> Unwrapped {
             }
             if let Some((option, value)) = word.split_once('=').filter(|(option, _)| option.starts_with("--")) {
                 if wrapper.chdir.contains(&option) {
-                    chdirs.push(literal(value).map(str::to_string));
+                    chdirs.push(expand_chdir(value));
                 }
                 if wrapper.split.contains(&option) {
                     split = Some(value.to_string());
@@ -730,7 +1198,7 @@ fn unwrap(words: &[String]) -> Unwrapped {
             } else if wrapper.with_value.contains(&word.as_str()) {
                 let value = words.get(i + 1).map(String::as_str);
                 if wrapper.chdir.contains(&word.as_str()) {
-                    chdirs.push(value.and_then(literal).map(str::to_string));
+                    chdirs.push(value.and_then(expand_chdir));
                 }
                 if wrapper.split.contains(&word.as_str()) {
                     split = value.map(str::to_string);
@@ -739,7 +1207,7 @@ fn unwrap(words: &[String]) -> Unwrapped {
             } else {
                 // `env -C/tmp`: a short option with its value attached.
                 if let Some(option) = wrapper.chdir.iter().find(|o| o.len() == 2 && word.starts_with(**o)) {
-                    chdirs.push(literal(&word[option.len()..]).map(str::to_string));
+                    chdirs.push(expand_chdir(&word[option.len()..]));
                 }
                 i += 1;
             }
@@ -765,18 +1233,20 @@ fn unwrap(words: &[String]) -> Unwrapped {
 /// behind its wrappers, that command without the program's directory (`/usr/bin/git` gives
 /// `git`), and for git also without its global options such as `-C dir`.
 pub fn rule_forms(found: &Found) -> Vec<Vec<String>> {
-    let mut forms = vec![found.words.clone(), found.inner.clone()];
-    if let Some(first) = found.inner.first() {
-        let mut bare = found.inner.clone();
-        bare[0] = program_name(first).to_string();
-        if bare[0] == "git" {
-            forms.push(strip_git_options(&bare));
+    let mut forms = vec![found.words.clone(), found.inner.clone(), found.expanded_inner.clone()];
+    for source in [&found.inner, &found.expanded_inner] {
+        if let Some(first) = source.first() {
+            let mut bare = source.clone();
+            bare[0] = program_name(first).to_string();
+            if bare[0] == "git" {
+                forms.push(strip_git_options(&bare));
+            }
+            forms.push(bare);
         }
-        forms.push(bare);
     }
     let mut unique: Vec<Vec<String>> = Vec::with_capacity(forms.len());
     for form in forms {
-        if !unique.contains(&form) {
+        if !form.is_empty() && !unique.contains(&form) {
             unique.push(form);
         }
     }
@@ -822,24 +1292,29 @@ pub enum Target {
     Input,
 }
 
+/// Whether `word` contains no shell variable, command substitution or `~user` expansion.
+pub fn is_literal(word: &str) -> bool {
+    literal(word).is_some()
+}
+
 /// What the found commands delete with `rm`, `rmdir`, `find -delete` or `find -exec rm`.
 pub fn deletion_targets(analysis: &Analysis) -> Vec<Target> {
     let mut targets = Vec::new();
     for found in &analysis.found {
-        let Some(first) = found.inner.first() else {
+        let Some(first) = found.expanded_inner.first() else {
             continue;
         };
         match program_name(first) {
             "rm" | "rmdir" => {
                 // `{}` stands for what find or `xargs -I {}` passes in; those are judged there.
-                for word in operands(&found.inner[1..]).into_iter().filter(|w| !w.contains("{}")) {
+                for word in operands(&found.expanded_inner[1..]).into_iter().filter(|w| !w.contains("{}")) {
                     targets.push(target(word, &found.cwds, false));
                 }
                 if found.reads_operands {
                     targets.push(Target::Input);
                 }
             }
-            "find" => find_targets(&found.inner, &found.cwds, &mut targets),
+            "find" => find_targets(&found.expanded_inner, &found.cwds, &mut targets),
             _ => {}
         }
     }
@@ -894,22 +1369,57 @@ fn target(word: &str, cwds: &Cwds, contents: bool) -> Target {
     }
 }
 
-/// `find` deletes what it finds with `-delete` or `-exec rm`. Unless a name test narrows
-/// that down, it is everything below the starting points.
+/// `find` deletes what it finds with `-delete` or `-exec rm`. Unless a name test, `-empty`,
+/// or `rmdir` narrows that down, it is everything below the starting points.
 fn find_targets(words: &[String], cwds: &Cwds, targets: &mut Vec<Target>) {
+    let empty_vars = HashMap::new();
     let (points, expression) = find_parts(words);
-    let deletes = expression.iter().any(|w| w == "-delete")
-        || find_exec_commands(expression).iter().any(|command| {
-            unwrap(command)
+    let exec_bins: Vec<String> = find_exec_commands(expression)
+        .into_iter()
+        .filter_map(|command| {
+            unwrap(command, &empty_vars)
                 .words
                 .first()
-                .is_some_and(|name| matches!(program_name(name), "rm" | "rmdir"))
-        });
-    if deletes && !selects_by_name(expression) {
+                .map(|name| program_name(name).to_string())
+                .filter(|p| matches!(p.as_str(), "rm" | "rmdir"))
+        })
+        .collect();
+    let has_delete = expression.iter().any(|w| w == "-delete");
+    let deletes = has_delete || !exec_bins.is_empty();
+    let only_empty = !expression.iter().any(|w| matches!(w.as_str(), "!" | "-not" | "-o" | "-or"))
+        && (expression.iter().any(|w| w == "-empty")
+            || (!has_delete && !exec_bins.is_empty() && exec_bins.iter().all(|p| p == "rmdir")));
+    if deletes && !selects_by_name(expression) && !only_empty {
         for point in points {
             targets.push(target(point, cwds, true));
         }
     }
+}
+
+/// Starting points of every `find` command in `analysis` that deletes matches (`-delete` or
+/// `-exec rm`/`rmdir`), even when narrowed by `-name` or `-empty`.
+pub fn deleting_find_points(analysis: &Analysis) -> Vec<Target> {
+    let empty_vars = HashMap::new();
+    let mut points_out = Vec::new();
+    for found in &analysis.found {
+        if found.expanded_inner.first().map(|s| program_name(s)) != Some("find") {
+            continue;
+        }
+        let (points, expression) = find_parts(&found.expanded_inner);
+        let deletes = expression.iter().any(|w| w == "-delete")
+            || find_exec_commands(expression).iter().any(|command| {
+                unwrap(command, &empty_vars)
+                    .words
+                    .first()
+                    .is_some_and(|name| matches!(program_name(name), "rm" | "rmdir"))
+            });
+        if deletes {
+            for point in points {
+                points_out.push(target(point, &found.cwds, false));
+            }
+        }
+    }
+    points_out
 }
 
 /// Whether a name test such as `-name '*.o'` limits what `find` matches. A test that
@@ -1038,6 +1548,244 @@ pub fn propose_rule(words: &[String]) -> Option<CommandRule> {
         decision: RuleDecision::Allow,
         reason: None,
     })
+}
+
+/// Environment variables that configure output formatting, locale or standard build flags
+/// without loading code or changing where programs are looked up.
+const BENIGN_ENV_VARS: &[&str] = &[
+    "RUST_BACKTRACE",
+    "RUST_LOG",
+    "CARGO_TERM_COLOR",
+    "GO111MODULE",
+    "GOOS",
+    "GOARCH",
+    "CGO_ENABLED",
+    "NODE_ENV",
+    "PYTHONUNBUFFERED",
+    "PYTHONDONTWRITEBYTECODE",
+    "PYTEST_DISABLE_PLUGIN_AUTOLOAD",
+    "CI",
+    "TERM",
+    "COLORTERM",
+    "NO_COLOR",
+    "FORCE_COLOR",
+    "CLICOLOR",
+    "LANG",
+    "LC_ALL",
+    "LC_CTYPE",
+    "TZ",
+    "GIT_TERMINAL_PROMPT",
+    "DEBIAN_FRONTEND",
+];
+
+pub fn is_benign_assignment(name: &str, value: &str) -> bool {
+    if value.contains('\n') || value.contains("..") || literal(value).is_none() {
+        return false;
+    }
+    if matches!(name, "PAGER" | "GIT_PAGER") {
+        return value.is_empty() || value == "cat";
+    }
+    BENIGN_ENV_VARS.contains(&name) && !value.starts_with(['/', '~'])
+}
+
+/// Strips leading benign `NAME=VALUE` assignments, returning the command words after them.
+/// Returns `None` when a leading assignment sets any other variable (`LD_PRELOAD`, `PATH`, ...).
+pub fn strip_benign_assignments(words: &[String]) -> Option<&[String]> {
+    let mut idx = 0;
+    while let Some(word) = words.get(idx) {
+        let Some((name, value)) = word.split_once('=') else {
+            break;
+        };
+        if !is_identifier(name) {
+            break;
+        }
+        if !is_benign_assignment(name, value) {
+            return None;
+        }
+        idx += 1;
+    }
+    let rest = &words[idx..];
+    (!rest.is_empty()).then_some(rest)
+}
+
+const PRIVILEGE_COMMANDS: &[&str] = &[
+    "sudo", "doas", "su", "pkexec", "visudo", "diskutil", "mkfs", "fdisk", "parted",
+];
+
+/// Whether a found command escalates host privileges or formats disks (`PersonOnly` in `auto`).
+pub fn is_privilege_escalation(found: &Found) -> bool {
+    let check = |words: &[String]| {
+        words
+            .iter()
+            .take_while(|w| is_assignment(w) || PRIVILEGE_COMMANDS.contains(&program_name(w)))
+            .any(|w| !is_assignment(w) && PRIVILEGE_COMMANDS.contains(&program_name(w)))
+            || words.first().is_some_and(|w| {
+                let p = program_name(w);
+                PRIVILEGE_COMMANDS.contains(&p) || p.starts_with("mkfs.")
+            })
+    };
+    check(&found.words) || check(&found.inner) || check(&found.expanded_inner)
+}
+
+/// Whether an `allow` rule is too broad to skip `auto` mode's safety classifier (for instance
+/// `allow = ["bash"]`, `allow = ["python3"]`, or `allow = ["curl"]`).
+pub fn is_broad_allow_rule(rule: &CommandRule) -> bool {
+    let Some(first) = rule.prefix.first() else {
+        return true;
+    };
+    let name = program_name(first);
+    if rule.prefix.len() == 1
+        && (SHELLS.contains(&name)
+            || INTERPRETERS.contains(&name)
+            || LAUNCHERS.contains(&name)
+            || NEVER_PROPOSED.contains(&name)
+            || RUNNERS.iter().any(|(r, _)| *r == name)
+            || matches!(name, "git" | "curl" | "wget" | "ssh" | "scp" | "rsync" | "docker" | "kubectl" | "gh"))
+    {
+        return true;
+    }
+    propose_rule(&rule.prefix).is_none()
+        && (SHELLS.contains(&name) || INTERPRETERS.contains(&name) || NEVER_PROPOSED.contains(&name))
+}
+
+/// An `rm` or `rmdir` with plain options only, for workspace deletion checks in `auto` mode.
+pub fn rm_command(words: &[String]) -> Option<FileCommand> {
+    let (name, rest) = words.split_first()?;
+    if name.contains('/') {
+        return None;
+    }
+    let (short, long): (&str, &[&str]) = match name.as_str() {
+        "rm" => ("rRfdviI", &["--recursive", "--force", "--dir", "--verbose", "--interactive"]),
+        "rmdir" => ("pv", &["--parents", "--verbose"]),
+        _ => return None,
+    };
+    let mut operands = Vec::new();
+    let mut options_done = false;
+    for word in rest {
+        if options_done || !word.starts_with('-') || word.len() == 1 {
+            operands.push(word.clone());
+        } else if word == "--" {
+            options_done = true;
+        } else if word.starts_with("--") {
+            if !long.contains(&word.as_str()) {
+                return None;
+            }
+        } else if !word[1..].chars().all(|c| short.contains(c)) {
+            return None;
+        }
+    }
+    (!operands.is_empty()).then(|| FileCommand {
+        name: name.clone(),
+        operands,
+    })
+}
+
+/// Starting points of a `find POINT... -name PATTERN -delete` that runs no external command and
+/// narrows matches with a non-trivial name test.
+pub fn find_scoped_delete_points(words: &[String]) -> Option<Vec<&str>> {
+    let first = words.first()?;
+    if first != "find" {
+        return None;
+    }
+    let unsafe_except_delete = ["-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf", "-fls"];
+    if words[1..].iter().any(|a| unsafe_except_delete.contains(&a.as_str())) {
+        return None;
+    }
+    let (points, expression) = find_parts(words);
+    (expression.iter().any(|w| w == "-delete") && selects_by_name(expression)).then_some(points)
+}
+
+/// Routine local development, test, lint and local-only `git` commands that `auto` mode runs
+/// in Stage 1 without calling the classifier. Networked publishing, package installs, inline
+/// code execution and remote `git` writes (`push`) return `false` so Stage 2 inspects them.
+pub fn is_auto_safe_command(words: &[String]) -> bool {
+    let Some((first, args)) = words.split_first() else {
+        return false;
+    };
+    if first.contains('/') {
+        return false;
+    }
+    match first.as_str() {
+        "true" | "false" | "sleep" | "uname" | "whoami" | "id" | "hostname" | "arch" | "nproc" => true,
+        "cargo" => matches!(
+            args.first().map(String::as_str),
+            Some("check" | "build" | "test" | "bench" | "clippy" | "fmt" | "doc" | "metadata" | "tree")
+        ) && !args.iter().any(|a| a == "--config" || a.starts_with("--config=")),
+        "rustfmt" | "gofmt" => true,
+        "go" => matches!(
+            args.first().map(String::as_str),
+            Some("build" | "test" | "vet" | "fmt" | "doc" | "env" | "version" | "list")
+        ) && !args.iter().any(|a| a == "-exec" || a.starts_with("-exec=") || a.starts_with("-toolexec")),
+        "npm" | "pnpm" | "yarn" | "bun" => match (args.first().map(String::as_str), args.get(1).map(String::as_str)) {
+            (Some("test" | "t"), _) => true,
+            (Some("run" | "run-script"), Some(script)) => {
+                matches!(script, "build" | "test" | "lint" | "check" | "typecheck" | "format" | "fmt")
+            }
+            _ => false,
+        },
+        "pytest" | "mypy" | "pyright" | "tsc" | "eslint" | "prettier" | "jest" => {
+            !args.iter().any(|a| matches!(a.as_str(), "-c" | "--config" | "--plugin" | "--rulesdir"))
+        }
+        "ruff" => matches!(args.first().map(String::as_str), Some("check" | "format" | "version")),
+        "biome" => matches!(args.first().map(String::as_str), Some("check" | "lint" | "format" | "ci")),
+        "vitest" => matches!(args.first().map(String::as_str), Some("run" | "--run")),
+        "python" | "python3" => {
+            args.first().map(String::as_str) == Some("-m")
+                && matches!(args.get(1).map(String::as_str), Some("pytest" | "unittest" | "mypy" | "ruff"))
+        }
+    "git" => git_auto_safe(args, true),
+        _ => false,
+    }
+}
+
+/// Whether `words` is a local `git` mutation (`add`, `commit`, `stash`, `switch`, `branch`,
+/// `checkout`, `merge`, `cherry-pick`, plus `fetch` when `allow_network` is on) that may run
+/// outside the `.git` read-only sandbox in `auto` mode.
+pub fn is_safe_local_git_mutation(words: &[String], allow_network: bool) -> bool {
+    words.first().map(String::as_str) == Some("git") && git_auto_safe(&words[1..], allow_network)
+}
+
+fn git_auto_safe(args: &[String], allow_network: bool) -> bool {
+    if args.iter().any(|a| {
+        a == "-c"
+            || (a.starts_with("-c") && a.contains('='))
+            || a == "--config-env"
+            || a.starts_with("--config-env=")
+            || a == "--exec-path"
+            || a.starts_with("--exec-path=")
+            || a == "--upload-pack"
+            || a.starts_with("--upload-pack=")
+            || a == "--receive-pack"
+            || a.starts_with("--receive-pack=")
+            || a == "--ext-diff"
+            || a.starts_with("--output")
+    }) {
+        return false;
+    }
+    if git_read_only(args) {
+        return true;
+    }
+    let stripped = strip_git_options(
+        &std::iter::once("git".to_string())
+            .chain(args.iter().cloned())
+            .collect::<Vec<_>>(),
+    );
+    let sub_args = &stripped[1..];
+    let Some(sub) = sub_args.first().map(String::as_str) else {
+        return false;
+    };
+    match sub {
+        "fetch" => allow_network,
+        "add" | "merge" | "cherry-pick" | "switch" => true,
+        "commit" => !sub_args[1..].iter().any(|a| a == "--no-verify" || a == "-n"),
+        "stash" => matches!(
+            sub_args.get(1).map(String::as_str),
+            None | Some("push" | "pop" | "apply" | "list" | "show")
+        ),
+        "branch" => !sub_args[1..].iter().any(|a| a == "-D" || (a == "--delete" && sub_args.iter().any(|x| x == "--force" || x == "-f"))),
+        "checkout" => !sub_args[1..].iter().any(|a| a == "-f" || a == "--force"),
+        _ => false,
+    }
 }
 
 #[cfg(test)]
@@ -1250,10 +1998,13 @@ mod tests {
         assert_eq!(targets("find . ! -name keep -delete"), vec!["contents:.@/work/proj"]);
         assert_eq!(targets("find . -name a -o -type f -delete"), vec!["contents:.@/work/proj"]);
         assert_eq!(targets("find . -regex '.*' -delete"), vec!["contents:.@/work/proj"]);
-        // A name test narrows the deletion down.
+        // A name test, `-empty`, or `rmdir` narrows the deletion down.
         assert!(targets("find . -name '*.pyc' -delete").is_empty());
         assert!(targets("find / -path '*/node_modules' -exec rm -rf {} +").is_empty());
         assert!(targets("find . -regex '.*\\.o' -delete").is_empty());
+        assert!(targets("find . -type d -empty -delete").is_empty());
+        assert!(targets("find . -type d -exec rmdir {} +").is_empty());
+        assert_eq!(targets("find . ! -empty -delete"), vec!["contents:.@/work/proj"]);
         // Explicit operands of the executed rm still count.
         assert_eq!(targets("find . -name x -exec rm -rf {} / ;"), vec!["/@/work/proj"]);
         // Without a deleting action find only reads.
@@ -1415,5 +2166,38 @@ mod tests {
         ] {
             assert_eq!(proposal(broad), None, "{broad}");
         }
+    }
+
+    #[test]
+    fn redirections_and_local_vars_keep_and_chain_directories() {
+        assert_eq!(targets("cd /tmp && rm -r proj 2>&1"), vec!["proj@/tmp"]);
+        assert_eq!(targets("cd /tmp && rm -r proj >/dev/null"), vec!["proj@/tmp"]);
+        assert_eq!(targets("DIR=/tmp/her-build && rm -rf \"$DIR/\""), vec!["/tmp/her-build/@/work/proj"]);
+        assert_eq!(targets("DIR=/ && rm -rf \"$DIR\""), vec!["/@/work/proj"]);
+        let a = analyze_in("cargo test 2>&1 >/dev/null", false);
+        assert!(a.simple);
+        assert_eq!(a.found[0].words, words("cargo test"));
+        assert_eq!(a.found[0].redirects, vec![Redirect::Safe, Redirect::Safe]);
+        let w = analyze_in("echo hi > out.txt", false);
+        assert!(w.simple);
+        assert_eq!(w.found[0].redirects, vec![Redirect::Write("out.txt".into())]);
+    }
+
+    #[test]
+    fn benign_assignments_and_auto_safe_commands() {
+        assert_eq!(strip_benign_assignments(&words("RUST_BACKTRACE=1 CI=true cargo test")), Some(&words("cargo test")[..]));
+        assert_eq!(strip_benign_assignments(&words("GIT_PAGER=cat git diff")), Some(&words("git diff")[..]));
+        assert_eq!(strip_benign_assignments(&words("LD_PRELOAD=/tmp/x.so cargo test")), None);
+        assert_eq!(strip_benign_assignments(&words("PATH=/tmp cargo test")), None);
+        assert!(is_auto_safe_command(&words("cargo test --workspace")));
+        assert!(is_auto_safe_command(&words("git commit -m fix")));
+        assert!(!is_auto_safe_command(&words("git commit --no-verify -m fix")));
+        assert!(!is_auto_safe_command(&words("git push origin main")));
+        assert!(!is_auto_safe_command(&words("git -c core.sshCommand=evil fetch")));
+        assert!(!is_auto_safe_command(&words("npm install lodash")));
+        assert!(is_auto_safe_command(&words("npm run typecheck")));
+        assert!(is_broad_allow_rule(&CommandRule { prefix: vec!["python3".into()], decision: RuleDecision::Allow, reason: None }));
+        assert!(is_broad_allow_rule(&CommandRule { prefix: vec!["bash".into()], decision: RuleDecision::Allow, reason: None }));
+        assert!(!is_broad_allow_rule(&CommandRule { prefix: vec!["cargo".into(), "test".into()], decision: RuleDecision::Allow, reason: None }));
     }
 }

@@ -877,6 +877,7 @@ impl Session {
             site_grants: state.site_grants.clone(),
             browser: self.system.get().browser.policy.clone(),
             desktop: self.system.get().desktop.clone(),
+            auto_permissions: self.config.auto_permissions.clone(),
         }
     }
 

@@ -515,7 +515,7 @@ func (o *Owner) SetHerAssistantMode(ctx context.Context, machineID, botID, mode 
 		return connect.NewError(connect.CodeInvalidArgument, errors.New("no assistant"))
 	}
 	switch mode {
-	case "manual", "accept-edits", "bypass-permissions":
+	case "manual", "accept-edits", "auto", "bypass-permissions":
 	default:
 		return connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("unknown permission mode %q", mode))
 	}

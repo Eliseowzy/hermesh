@@ -23,6 +23,7 @@ use crate::setup;
 const PERMISSION_KEYS: &[&str] = &[
     "permission_mode",
     "approval_mode",
+    "permissions",
     "rules",
     "hooks",
     "mcp_servers",

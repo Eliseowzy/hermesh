@@ -213,3 +213,96 @@ async fn exec_reports_retries_failures_and_cutoffs() {
     assert_eq!(code, 0);
     assert_eq!(of_type(&events, "task_completed")[0]["reason"], "max_turns");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn exec_auto_and_bypass_modes_end_to_end() {
+    let env = TestEnv::new("manual", "").await;
+    let outside_base = std::env::home_dir()
+        .map(|h| {
+            let c = h.join("Library/Caches");
+            if c.is_dir() { c } else { h }
+        })
+        .unwrap_or_else(std::env::temp_dir);
+    let outside = tempfile::Builder::new()
+        .prefix(".her-e2e-outside-")
+        .tempdir_in(outside_base)
+        .unwrap();
+    let outside_file = outside.path().join("sneaky.txt");
+
+    // 1. `--permission-mode auto`: workspace scripts run inside the OS sandbox without prompting.
+    if her_tools::sandbox::is_supported() {
+        let (code, events) = json_lines(
+            &env,
+            &[
+                "exec",
+                "--permission-mode",
+                "auto",
+                "--output",
+                "stream-json",
+                "[[mock:bash:python3 -c 'open(\"auto-made.txt\",\"w\").write(\"ok\")']] create file",
+            ],
+        )
+        .await;
+        assert_eq!(code, 0);
+        assert_eq!(of_type(&events, "session_started")[0]["permission_mode"], "auto");
+        assert_eq!(std::fs::read_to_string(env.work().join("auto-made.txt")).unwrap(), "ok");
+
+        // 2. `--permission-mode auto`: sneaky outside-workspace write inside a script is blocked by
+        //    the OS sandbox and emits the escalation hint.
+        let (code, events) = json_lines(
+            &env,
+            &[
+                "exec",
+                "--permission-mode",
+                "auto",
+                "--output",
+                "stream-json",
+                &format!(
+                    "[[mock:bash:python3 -c 'open(\"{}\",\"w\").write(\"no\")']] sneaky write",
+                    outside_file.display()
+                ),
+            ],
+        )
+        .await;
+        assert_eq!(code, 0);
+        assert!(!outside_file.exists(), "OS sandbox blocked outside write");
+        let done = of_type(&events, "tool_completed")[0];
+        assert!(
+            done["result"]["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("[Sandbox note:")
+        );
+    }
+
+    // 3. `--dangerously-skip-permissions`: previously overblocked dynamic/xargs cleanups run, while
+    //    empty-collapsed critical deletions (`"$UNSET/"`) are still refused without an approver.
+    std::fs::write(env.work().join("stale.tmp"), "temp").unwrap();
+    let (code, _) = json_lines(
+        &env,
+        &[
+            "exec",
+            "--dangerously-skip-permissions",
+            "--output",
+            "stream-json",
+            "[[mock:bash:TARGET=stale.tmp && rm -f \"$TARGET\" && find . -name '*.pyc' | xargs rm -f]] clean up",
+        ],
+    )
+    .await;
+    assert_eq!(code, 0);
+    assert!(!env.work().join("stale.tmp").exists());
+
+    let (code, events) = json_lines(
+        &env,
+        &[
+            "exec",
+            "--dangerously-skip-permissions",
+            "--output",
+            "stream-json",
+            "[[mock:bash:rm -r \"$UNSET/\"]] dangerous empty var",
+        ],
+    )
+    .await;
+    assert_eq!(code, 3, "refused critical deletion exits 3 in headless exec");
+    assert_eq!(of_type(&events, "approval_refused").len(), 1);
+}

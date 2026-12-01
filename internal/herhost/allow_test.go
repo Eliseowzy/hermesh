@@ -42,6 +42,7 @@ func TestCheck(t *testing.T) {
 
 		{"asking first", "session/op", `{"session_id":"s","op":{"type":"set_permission_mode","mode":"manual"}}`, 0},
 		{"accepting edits", "session/op", `{"session_id":"s","op":{"type":"set_permission_mode","mode":"accept-edits"}}`, 0},
+		{"auto mode", "session/op", `{"session_id":"s","op":{"type":"set_permission_mode","mode":"auto"}}`, 0},
 		{"full access", "session/op", `{"session_id":"s","op":{"type":"set_permission_mode","mode":"bypass-permissions"}}`, 0},
 
 		{"probing a server by address", "mcp/probe", `{"probe_id":"p","server":{"url":"https://example.com/mcp"}}`, 0},

@@ -541,6 +541,7 @@ public enum SigningPreview {
             switch m.permissionMode {
             case "manual": mode = String(localized: "Ask before each file change and command", bundle: .hermeshKit)
             case "accept-edits": mode = String(localized: "Change files without asking; ask before other commands", bundle: .hermeshKit)
+            case "auto": mode = String(localized: "Change files and run routine checks without asking", bundle: .hermeshKit)
             case "bypass-permissions": mode = String(localized: "Full access: ask before nothing", bundle: .hermeshKit)
             default: throw Refusal.unsupported(type)
             }

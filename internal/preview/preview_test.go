@@ -176,9 +176,10 @@ func TestHerCards(t *testing.T) {
 	on := admin(&identityv1.AdminCommand{Command: &identityv1.AdminCommand_SetHer{SetHer: &identityv1.SetHer{Enabled: true}}})
 	full := admin(&identityv1.AdminCommand{Command: &identityv1.AdminCommand_SetHerAssistantMode{SetHerAssistantMode: &identityv1.SetHerAssistantMode{BotId: "b1", PermissionMode: "bypass-permissions"}}})
 	asks := admin(&identityv1.AdminCommand{Command: &identityv1.AdminCommand_SetHerAssistantMode{SetHerAssistantMode: &identityv1.SetHerAssistantMode{BotId: "b1", PermissionMode: "manual"}}})
+	autoMode := admin(&identityv1.AdminCommand{Command: &identityv1.AdminCommand_SetHerAssistantMode{SetHerAssistantMode: &identityv1.SetHerAssistantMode{BotId: "b1", PermissionMode: "auto"}}})
 	connector := admin(&identityv1.AdminCommand{Command: &identityv1.AdminCommand_SetHerCommandConnector{SetHerCommandConnector: &identityv1.SetHerCommandConnector{
 		Name: "files", Command: "npx", Args: []string{"-y", "my server"}, Env: map[string]string{"B": "2", "A": "line\nbreak"}}}})
-	cs, err := Cards([]*localv1.SigningRequest{on, full, asks, connector}, h, "en")
+	cs, err := Cards([]*localv1.SigningRequest{on, full, asks, connector, autoMode}, h, "en")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,6 +191,9 @@ func TestHerCards(t *testing.T) {
 	}
 	if cs[2].Title != "Set how an assistant of Her acts on machine vps-1" || cs[2].Warning != "" || !slices.Contains(cs[2].Lines, "Approval mode: asks before each file change and command") {
 		t.Fatalf("asking first: %+v", cs[2])
+	}
+	if cs[4].Title != "Set how an assistant of Her acts on machine vps-1" || cs[4].Warning != "" || !slices.Contains(cs[4].Lines, "Approval mode: changes files and runs routine checks without asking") {
+		t.Fatalf("auto mode: %+v", cs[4])
 	}
 	if want := []string{`Command: npx -y "my server"`, `Environment: A="line\nbreak"`, "Environment: B=2"}; cs[3].Title != "Let Her start connector “files” on machine vps-1" ||
 		!slices.Equal(cs[3].Lines, want) || cs[3].Warning == "" {

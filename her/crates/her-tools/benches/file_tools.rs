@@ -146,6 +146,7 @@ fn ctx(dir: &Path, images: bool) -> ToolCtx {
         output_dir: dir.join(".tool-output"),
         session_state: Default::default(),
             authorities: Default::default(),
+            sandbox: None,
     }
 }
 

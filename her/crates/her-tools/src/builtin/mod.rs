@@ -67,6 +67,7 @@ pub(crate) mod test_support {
             output_dir: dir.join(".her-output"),
             session_state: Default::default(),
             authorities: Default::default(),
+            sandbox: None,
         }
     }
 

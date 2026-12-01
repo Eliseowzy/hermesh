@@ -159,15 +159,19 @@ pub enum PermissionMode {
     Manual,
     /// File changes and simple file-system commands inside the workspace run without asking.
     AcceptEdits,
+    /// Routine workspace work runs automatically; ambiguous or external steps are reviewed by a
+    /// safety classifier and risky actions ask first.
+    Auto,
     /// Everything runs without asking, protected paths included. Only deny rules, ask rules
     /// and deleting a critical path still stop an action.
     BypassPermissions,
 }
 
 impl PermissionMode {
-    pub const ALL: [PermissionMode; 3] = [
+    pub const ALL: [PermissionMode; 4] = [
         PermissionMode::Manual,
         PermissionMode::AcceptEdits,
+        PermissionMode::Auto,
         PermissionMode::BypassPermissions,
     ];
 
@@ -175,6 +179,7 @@ impl PermissionMode {
         match self {
             PermissionMode::Manual => "manual",
             PermissionMode::AcceptEdits => "accept-edits",
+            PermissionMode::Auto => "auto",
             PermissionMode::BypassPermissions => "bypass-permissions",
         }
     }
@@ -199,11 +204,11 @@ impl PermissionMode {
         if let Some(mode) = PermissionMode::from_legacy(name) {
             return Ok((mode, Some(format!("permission mode '{name}' is now called '{mode}'"))));
         }
-        if matches!(name, "plan" | "auto") {
+        if name == "plan" {
             return Err(format!("permission mode '{name}' is not available yet"));
         }
         Err(format!(
-            "invalid permission mode '{name}' (expected manual, accept-edits or bypass-permissions)"
+            "invalid permission mode '{name}' (expected manual, accept-edits, auto or bypass-permissions)"
         ))
     }
 }
@@ -348,8 +353,8 @@ mod tests {
             assert!(notice.unwrap().contains(mode.as_str()));
             assert_eq!(serde_json::from_str::<PermissionMode>(&format!("\"{legacy}\"")).unwrap(), mode);
         }
+        assert_eq!("auto".parse::<PermissionMode>(), Ok(PermissionMode::Auto));
         assert!("plan".parse::<PermissionMode>().unwrap_err().contains("not available yet"));
-        assert!("auto".parse::<PermissionMode>().unwrap_err().contains("not available yet"));
         assert!("yolo".parse::<PermissionMode>().unwrap_err().contains("expected manual"));
     }
 }

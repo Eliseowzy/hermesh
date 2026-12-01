@@ -20,7 +20,7 @@ The `--require-ai-consent` startup flag, backend recipient/endpoint verification
 Direct Coding Agent sessions, iPhone/desktop answers, and Her's coding handoffs (`session_start`, `session_send`, `session_answer`) continue to use Hermesh's existing authorization model unchanged:
 
 - **Owner device trust**: Paired trusted owner devices (Mac, Windows, Linux, iPhone) can view sessions and answer coding agent questions directly. Declining a question still rejects non-empty answer payloads.
-- **Per-operation approval**: Her's permission mode (`manual`, `accept-edits`, `bypass-permissions`) governs tool calls; in `manual` mode, Her waits for explicit owner approval before invoking tools.
+- **Per-operation approval**: Her's permission mode (`manual`, `accept-edits`, `auto`, `bypass-permissions`) governs tool calls; in `manual` mode, Her waits for explicit owner approval before invoking tools.
 - **Signed mesh grants**: Her's access to machines, projects, and coding agents is enforced by the owner-signed mesh grant (and ends immediately when Her is turned off or its grant is revoked).
 
 ## Client and host upgrade compatibility

@@ -516,6 +516,10 @@
       "title": "Accept Edits",
       "desc": "Changes files in its folder without asking; asks before commands"
     },
+    "auto": {
+      "title": "Auto",
+      "desc": "Runs workspace tasks in a sandbox automatically; asks before external or protected changes"
+    },
     "bypass-permissions": {
       "title": "Full Access",
       "desc": "Runs everything without asking, except deny rules, ask rules and deleting critical paths"

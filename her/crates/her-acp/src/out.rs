@@ -273,6 +273,7 @@ fn mode_label(mode: PermissionMode) -> &'static str {
     match mode {
         PermissionMode::Manual => say("Ask each time", "逐项确认"),
         PermissionMode::AcceptEdits => say("Accept edits", "自动接受编辑"),
+        PermissionMode::Auto => say("Auto", "自动模式"),
         PermissionMode::BypassPermissions => say("Bypass permissions", "跳过权限确认"),
     }
 }

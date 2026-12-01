@@ -513,12 +513,12 @@ func TestHerAssistantModeAndSignedCommands(t *testing.T) {
 	h := &herSide{}
 	_, o, _, _ := herOwner(t, h)
 	ctx := context.Background()
-	for _, mode := range []string{"accept-edits", "bypass-permissions"} {
+	for _, mode := range []string{"accept-edits", "auto", "bypass-permissions"} {
 		if err := o.SetHerAssistantMode(ctx, "m_1", "b1", mode); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if got := h.prompts(t); !equal(got, []string{"conv-b1: set_permission_mode accept-edits", "conv-b1: set_permission_mode bypass-permissions"}) {
+	if got := h.prompts(t); !equal(got, []string{"conv-b1: set_permission_mode accept-edits", "conv-b1: set_permission_mode auto", "conv-b1: set_permission_mode bypass-permissions"}) {
 		t.Fatalf("handed %q", got)
 	}
 	if err := o.SetHerAssistantMode(ctx, "m_1", "b1", "yolo"); connect.CodeOf(err) != connect.CodeInvalidArgument {
@@ -566,7 +566,7 @@ func TestHerAssistantModeAndSignedCommands(t *testing.T) {
 			t.Fatalf("%s: %v", c.name, err)
 		}
 	}
-	if got := h.prompts(t); len(got) != 2 {
+	if got := h.prompts(t); len(got) != 3 {
 		t.Fatalf("sent unsigned: %q", got)
 	}
 	if err := o.SetHer(ctx, "m_1", true, true); connect.CodeOf(err) != connect.CodeInvalidArgument {

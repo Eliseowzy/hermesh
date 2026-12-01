@@ -67,6 +67,9 @@ test("a coding session: words selected in a reply are marked with a line and rep
     await pill.getByTestId("quote-mark").click();
     const card = page.getByTestId("mark-card");
     await expect(card).toContainText("用 ScrollView 包住表单");
+    // On the page's ground, not see-through over the conversation.
+    await expect(card).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(pill).toBeHidden();
     const note = card.getByTestId("mark-note");
     await expect(note).toBeFocused();
     await note.fill("横屏时这样够吗？");
@@ -130,6 +133,28 @@ test("a coding session: words selected in a reply are marked with a line and rep
     await expect(tray).toContainText("1 处标记");
     await page.getByTestId("thread-composer-input").press("Enter");
     await expect(page.locator(".um").getByTestId("message-quote")).toHaveCount(3);
+  } finally {
+    await app.close();
+  }
+});
+
+test("a session on a machine from before quotes: Reply and 标记 say it needs an update", async () => {
+  const { app, page } = await launch(fixture.socket, {});
+  try {
+    await (await sessionList(page)).getByText("旧电脑上的会话", { exact: true }).click();
+    const reply = page.locator(".am").filter({ hasText: "这台电脑上的 Hermesh 还是旧版本。" }).first();
+    await expect(reply).toBeVisible({ timeout: 60_000 });
+    const pill = page.getByTestId("quote-pill");
+    for (const button of ["quote-mark", "quote-reply"]) {
+      await drag(page, reply, "还是旧版本");
+      await expect(pill).toBeVisible();
+      await expect(pill).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      await pill.getByTestId(button).click();
+      await expect(page.getByText("old-mac 上的 Hermesh 需要更新，更新后就能回复和标记").first()).toBeVisible();
+      await expect(page.getByTestId("mark-card")).toBeHidden();
+      await expect(page.getByTestId("quote-tray")).toBeHidden();
+      await expect(page.getByTestId("her-reply-bar")).toBeHidden();
+    }
   } finally {
     await app.close();
   }

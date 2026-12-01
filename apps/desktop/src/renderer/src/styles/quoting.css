@@ -8,6 +8,17 @@
 /* The words 标记's card is about, kept as selected while the card has the keyboard. */
 ::highlight(hm-pending){background-color:color-mix(in srgb,var(--accent) 26%,transparent)}
 
+/* The pill and 标记's card are put on the page's body, outside the Her entry that gives its pills their ground
+   (her.css): the same ground here, or they are see-through. */
+.qpop,.reply-pill{--pill:var(--win);--pill-bd:var(--menu-bd)}
+@media (prefers-color-scheme:light){
+  :root[data-light-style="soft"] :is(.qpop,.reply-pill){--pill:#ffffff;--pill-bd:rgba(32,33,39,.10)}
+}
+@media (prefers-color-scheme:dark){
+  :is(.qpop,.reply-pill){--pill:var(--win2)}
+  :root[data-dark-style="black"] :is(.qpop,.reply-pill){--pill:#15151a;--pill-bd:rgba(255,255,255,.08)}
+}
+
 /* Reply | 标记 over a selection: the reply pill, in two. */
 .reply-pill.qpill{padding:0;gap:0;overflow:hidden}
 .qpill button{height:100%;padding:0 11px 0 9px;border:0;background:none;display:flex;align-items:center;gap:5px;font:inherit;color:inherit;cursor:default}

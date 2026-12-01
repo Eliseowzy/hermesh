@@ -64,7 +64,14 @@ function holdRange(range: Range | null) {
  * selection settles, and go when the selection does, on a scroll, and on a press elsewhere. 标记 opens its card under
  * the words. `canMark` false (a machine that takes no quotes yet): Reply alone.
  */
-export function SelectionPill({ root, canMark, onQuote, testId = "her-reply-pill" }: { root: HTMLElement | null; canMark: boolean; onQuote: (q: Quote) => void; testId?: string }) {
+export function SelectionPill({ root, canMark, onQuote, blocked, testId = "her-reply-pill" }: {
+  root: HTMLElement | null;
+  canMark: boolean;
+  onQuote: (q: Quote) => void;
+  /** Where quotes can't go yet (a machine from before them): Reply and 标记 say why instead. */
+  blocked?: () => void;
+  testId?: string;
+}) {
   const { t } = useTranslation("common");
   const [at, setAt] = useState<ReturnType<typeof selected>>(null);
   const [marking, setMarking] = useState<{ quote: Quote; x: number; y: number } | null>(null);
@@ -113,7 +120,8 @@ export function SelectionPill({ root, canMark, onQuote, testId = "her-reply-pill
               onClick={() => {
                 getSelection()?.removeAllRanges();
                 setAt(null);
-                onQuote(at.quote);
+                if (blocked) blocked();
+                else onQuote(at.quote);
               }}
             >
               <Icon name="reply" />
@@ -125,6 +133,11 @@ export function SelectionPill({ root, canMark, onQuote, testId = "her-reply-pill
                 <button
                   data-testid="quote-mark"
                   onClick={() => {
+                    if (blocked) {
+                      getSelection()?.removeAllRanges();
+                      setAt(null);
+                      return blocked();
+                    }
                     holdRange(at.range);
                     getSelection()?.removeAllRanges();
                     setMarking({ quote: at.quote, x: at.x, y: at.bottom + 8 });

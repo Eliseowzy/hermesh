@@ -118,6 +118,26 @@ What was weighed (② was tried in the prototype, then dropped):
   of a **part** copies the words as shown.
 - Code blocks keep their own Copy button.
 
+### 3.3 A long message: touch and hold selects at once
+
+A message taller than half the page has no menu: its preview would be
+shrunk to fit and unreadable. Touch and hold selects the pressed paragraph
+where it is, and the edit menu over it reads
+
+    回复 · 标记 · 拷贝 · 全选 · 整条消息 › · 查询 / 翻译 / 共享…
+
+整条消息 › holds what is done to the whole message: 拷贝整条消息 always;
+回复整条消息 in Her; 从此处重新开始… and 从此处分叉 on the owner's own
+message of a turn in a coding session. The message is outlined faintly
+while its words are selected in. The same submenu is in the edit menu of a
+short message once Select Text has started the selecting. Her's swipe to
+reply is unchanged.
+
+Selecting moves nothing: the system's text view lays the words out as
+SwiftUI's Text does (TextKit 1 with the font's leading left out; a
+paragraph's spacing less the line spacing TextKit puts after its last
+line). `testMessageQuotes` checks it within 3 pt on a long reply.
+
 ## 4. How a reply looks
 
 In a coding session there is one kind: the quote. Words selected are

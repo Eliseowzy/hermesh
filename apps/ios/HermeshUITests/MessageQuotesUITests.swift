@@ -92,6 +92,47 @@ extension HermeshUITests {
                           "the quoted words are brought into view")
         }
 
+        try XCTContext.runActivity(named: "a long message: touch and hold selects where it is pressed, the whole message under 整条消息") { _ in
+            // The agent's reply: no menu over a shrunk preview, but the pressed paragraph selected, and 整条消息 › with Copy
+            // (a coding session's agent words are not replied to whole).
+            func para(_ n: Int) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Paragraph \(n):")).firstMatch }
+            let paragraph = para(7)
+            openSessionSurely("长回复") { paragraph.exists }
+            XCTAssertTrue(waitUntil(timeout: 10) { paragraph.isHittable })
+            // Where the words are before: the selecting puts them in a text view of the system's, which must lay them
+            // out where they were, or the page jumps.
+            let before = para(1).frame.union(para(8).frame)
+            pressVisible(paragraph)
+            XCTAssertTrue(selecting.waitForExistence(timeout: 10), "selected where it was pressed, at once")
+            XCTAssertFalse(app.buttons["选择文本"].exists, "no menu over a preview")
+            XCTAssertTrue((selecting.value as? String)?.contains("Paragraph 8:") == true, "the reply's words in place")
+            let after = selecting.frame
+            XCTAssertLessThanOrEqual(abs(after.minY - before.minY), 3, "nothing moved: \(before) → \(after)")
+            XCTAssertLessThanOrEqual(abs(after.height - before.height), 3, "as tall as before: \(before) → \(after)")
+            herShot("Session: a long reply, held")
+            try editMenu("整条消息").tap()
+            let copyAll = try editMenu("拷贝整条消息")
+            XCTAssertFalse(app.menuItems["回复整条消息"].exists || app.buttons["回复整条消息"].exists, "no whole reply in a coding session")
+            herShot("Session: 整条消息")
+            copyAll.tap()
+            XCTAssertTrue(selecting.waitForNonExistence(timeout: 10), "done: the selecting ended")
+
+            // The owner's own long message: 整条消息 › has Rewind to Here…, which opens its sheet.
+            let own = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "say Paragraph 1:")).firstMatch
+            for _ in 0 ..< 4 where !own.exists || own.frame.maxY < 150 { app.swipeDown() }
+            XCTAssertTrue(own.waitForExistence(timeout: 10), "the owner's long message")
+            pressVisible(own)
+            XCTAssertTrue(selecting.waitForExistence(timeout: 10), "selected where it was pressed, at once")
+            XCTAssertFalse(app.buttons["选择文本"].exists, "no menu over a preview")
+            try editMenu("整条消息").tap()
+            XCTAssertTrue(try editMenu("从此处分叉").exists)
+            try editMenu("从此处重新开始…").tap()
+            XCTAssertTrue(app.navigationBars["从此处重新开始？"].waitForExistence(timeout: 10), "the rewind sheet")
+            app.navigationBars["从此处重新开始？"].buttons["取消"].tap()
+            XCTAssertTrue(app.navigationBars["从此处重新开始？"].waitForNonExistence(timeout: 10))
+            openSessionSurely("写 hello") { self.app.staticTexts["改好了"].exists }
+        }
+
         try XCTContext.runActivity(named: "marks alone are a message, with no words of the owner's own") { _ in
             try select("改好了")
             try editMenu("标记").tap()
@@ -121,5 +162,27 @@ extension HermeshUITests {
             usleep(150_000)
             return nil
         }
+    }
+
+    /// Touch and hold on the part of an element that is on the page: a long message's middle may be off it.
+    func pressVisible(_ e: XCUIElement, duration: TimeInterval = 1.0) {
+        let f = e.frame, page = app.frame
+        let top = max(f.minY, page.minY + 150), bottom = min(f.maxY, page.maxY - 220)
+        let at = CGVector(dx: f.midX, dy: bottom > top ? (top + bottom) / 2 : f.midY)
+        app.coordinate(withNormalizedOffset: .zero).withOffset(at).press(forDuration: duration)
+    }
+
+    /// Opens a session from the menu and waits until its page shows (`shown`): a row tapped while the menu still
+    /// slides in can be missed, and is tapped again.
+    func openSessionSurely(_ title: String, shown: () -> Bool) {
+        for _ in 0 ..< 3 {
+            openSession(title, timeout: 60)
+            if waitUntil(timeout: 15, shown) {
+                // Open: the menu is put away if it is still out.
+                if app.descendants(matching: .any)["drawer-dim"].isHittable { app.descendants(matching: .any)["drawer-dim"].tap() }
+                return
+            }
+        }
+        XCTFail("the session \(title) did not open")
     }
 }

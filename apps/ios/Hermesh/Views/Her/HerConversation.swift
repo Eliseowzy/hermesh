@@ -633,6 +633,8 @@ struct HerBubble: View {
     @State private var press: CGPoint?
     @State private var selecting = false
     @State private var textFrame: CGRect = .zero
+    /// Taller than half the page: touch and hold selects in it, with no menu over a shrunk preview of it.
+    @State private var long = false
 
     private static let bubbleImageCache: NSCache<NSString, UIImage> = {
         let c = NSCache<NSString, UIImage>()
@@ -700,10 +702,16 @@ struct HerBubble: View {
                 .padding(.horizontal, 14).padding(.vertical, 9)
                 .background(Palette.bubble, in: shape)
                 .contentShape(.contextMenuPreview, shape)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { long = isLongMessage($0) }
+                let inPlace = herBubbleStart(text) == nil && !text.isEmpty
                 if selecting {
-                    bubble
+                    bubble.selectingOutline(true, inset: 3)
                 } else {
-                    bubble.herMessageActions(copy: text, select: herBubbleStart(text) == nil && !text.isEmpty ? { selecting = true } : nil)
+                    bubble.herMessageActions(copy: text, select: inPlace ? { selecting = true } : nil,
+                                             held: inPlace && long ? { at in
+                                                 press = at
+                                                 selecting = true
+                                             } : nil)
                         .recordsPress { press = $0 }
                 }
             }
@@ -730,7 +738,8 @@ extension HerBubble {
                           selecting: MessageSelecting(press: press, color: .white, tint: .white,
                                                       reply: replying.map { r in { w, p in r.quote(w, p, false) } },
                                                       mark: replying.map { r in { w, p in r.quote(w, p, true) } },
-                                                      end: { selecting = false }))
+                                                      end: { selecting = false },
+                                                      message: (replying.map { [MessageAction.reply($0.reply)] } ?? []) + [.copy(text)]))
         } else {
             Text(markedWords(text, marks: marks, flash: flash)).lineSpacing(3)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { textFrame = $0 }
@@ -744,17 +753,24 @@ struct HerWords: View {
     @Environment(\.herReplying) private var replying
     @State private var press: CGPoint?
     @State private var selecting = false
+    /// Taller than half the page: touch and hold selects in it, with no menu over a shrunk preview of it.
+    @State private var long = false
 
     var body: some View {
         let words = MarkdownText(text: text, style: .bubble, selecting: selecting ? selection : nil)
             .herFill()
             .padding(.horizontal, 14).padding(.vertical, 9)
             .herReply()
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { long = isLongMessage($0) }
         Group {
             if selecting {
-                words
+                words.selectingOutline(true, inset: 3)
             } else {
-                words.herMessageActions(copy: text, select: { selecting = true }).recordsPress { press = $0 }
+                words.herMessageActions(copy: text, select: { selecting = true }, held: long ? { at in
+                    press = at
+                    selecting = true
+                } : nil)
+                .recordsPress { press = $0 }
             }
         }
         .accessibilityElement(children: .contain)
@@ -765,7 +781,8 @@ struct HerWords: View {
     private var selection: MessageSelecting {
         MessageSelecting(press: press, reply: replying.map { r in { w, p in r.quote(w, p, false) } },
                          mark: replying.map { r in { w, p in r.quote(w, p, true) } },
-                         end: { selecting = false })
+                         end: { selecting = false },
+                         message: (replying.map { [MessageAction.reply($0.reply)] } ?? []) + [.copy(text)])
     }
 }
 

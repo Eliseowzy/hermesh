@@ -31,27 +31,36 @@ extension View {
     /// A message's menu (Reply, Copy, Select Text) and the swipe that replies; where the message takes no reply,
     /// Copy alone. VoiceOver reaches Reply through the menu: an action of its own would make the bubble one
     /// element, and its words are read block by block.
-    /// `select` selects in the message where it is; without it, Select Text opens the words on a sheet.
-    func herMessageActions(copy text: String, select: (() -> Void)? = nil) -> some View { modifier(HerMessageActions(text: text, select: select)) }
+    /// `select` selects in the message where it is; without it, Select Text opens the words on a sheet. With `held`,
+    /// touch and hold selects where it was pressed at once, with no menu (a long message: docs/message-select-reply.md §3.3).
+    func herMessageActions(copy text: String, select: (() -> Void)? = nil, held: ((CGPoint) -> Void)? = nil) -> some View {
+        modifier(HerMessageActions(text: text, select: select, held: held))
+    }
 }
 
 private struct HerMessageActions: ViewModifier {
     let text: String
     let select: (() -> Void)?
+    let held: ((CGPoint) -> Void)?
     @Environment(\.herReplying) private var replying
 
     func body(content: Content) -> some View {
-        content
-            .contextMenu {
-                if let replying { Button("Reply", systemImage: "arrowshape.turn.up.left", action: replying.reply) }
-                Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = text }
-                if let select {
-                    Button("Select Text", systemImage: "character.cursor.ibeam", action: select).accessibilityIdentifier("message-select-text")
-                } else if let replying {
-                    Button("Select Text", systemImage: "character.cursor.ibeam", action: replying.select)
+        // A long message has no menu: touch and hold is the selecting's, which a menu's interaction would take.
+        if let held {
+            content.modifier(HerSwipeToReply(action: replying?.reply)).holdsToSelect(true, held)
+        } else {
+            content
+                .contextMenu {
+                    if let replying { Button("Reply", systemImage: "arrowshape.turn.up.left", action: replying.reply) }
+                    Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = text }
+                    if let select {
+                        Button("Select Text", systemImage: "character.cursor.ibeam", action: select).accessibilityIdentifier("message-select-text")
+                    } else if let replying {
+                        Button("Select Text", systemImage: "character.cursor.ibeam", action: replying.select)
+                    }
                 }
-            }
-            .modifier(HerSwipeToReply(action: replying?.reply))
+                .modifier(HerSwipeToReply(action: replying?.reply))
+        }
     }
 }
 

@@ -741,7 +741,8 @@ private struct DismissKeyboardTapGesture: UIGestureRecognizerRepresentable {
 }
 
 func hideKeyboard() {
-    guard let first = UIResponder.herFirst, first is UIKeyInput else { return }
+    // A message's words being selected in are in a text view that takes no typing: no keyboard to put away.
+    guard let first = UIResponder.herFirst, first is UIKeyInput, (first as? UITextView)?.isEditable != false else { return }
     _ = first.resignFirstResponder()
 }
 

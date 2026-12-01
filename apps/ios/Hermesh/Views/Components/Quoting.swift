@@ -81,6 +81,32 @@ struct MessageSelecting {
     var reply: ((_ words: String, _ partial: Bool) -> Void)?
     var mark: ((_ words: String, _ partial: Bool) -> Void)?
     var end: () -> Void
+    /// What is done to the whole message (回复整条消息, 拷贝整条消息, 从此处重新开始…): the edit menu's 整条消息 ›.
+    var message: [MessageAction] = []
+}
+
+/// Something done to a whole message, from the edit menu's 整条消息 › while its words are selected in.
+struct MessageAction {
+    let title: String
+    let image: String
+    let run: () -> Void
+}
+
+extension MessageAction {
+    static func copy(_ text: String) -> MessageAction {
+        MessageAction(title: String(localized: "Copy Whole Message"), image: "doc.on.doc") { UIPasteboard.general.string = text }
+    }
+
+    static func reply(_ run: @escaping () -> Void) -> MessageAction {
+        MessageAction(title: String(localized: "Reply to Whole Message"), image: "arrowshape.turn.up.left", run: run)
+    }
+}
+
+/// A message taller than half the page: touch and hold selects in it where it was pressed, with no preview, which
+/// the system would shrink to fit and make unreadable (docs/message-select-reply.md §3.3).
+@MainActor func isLongMessage(_ height: CGFloat) -> Bool {
+    let page = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.bounds.height ?? 800
+    return height > page / 2
 }
 
 /// The owner's words as the text view takes them: the body's type and line spacing, as their bubble sets them.
@@ -123,7 +149,9 @@ struct SelectableRun: UIViewRepresentable {
     let selecting: MessageSelecting
 
     func makeUIView(context: Context) -> SelectingTextView {
-        let v = SelectingTextView()
+        // TextKit 1, whose lines leave the font's leading out, as SwiftUI's Text does: the words lie where they lay.
+        let v = SelectingTextView(usingTextLayoutManager: false)
+        v.layoutManager.usesFontLeading = false
         v.isEditable = false
         v.isSelectable = true
         v.isScrollEnabled = false
@@ -165,6 +193,8 @@ struct SelectableRun: UIViewRepresentable {
     final class Coordinator: NSObject, UITextViewDelegate, UIEditMenuInteractionDelegate {
         var parent: SelectableRun
         var started = false
+        /// What was pressed is selected: from now on an empty selection is the owner's tap away.
+        private var selected = false
         private var ended = false
         /// The edit menu shown over what was pressed when the selecting starts: the text view's own appears only on a
         /// tap of the owner's, so this one, with the same actions, is shown at first.
@@ -174,11 +204,22 @@ struct SelectableRun: UIViewRepresentable {
 
         /// What was pressed selected (its paragraph, list item or heading) and the edit menu over it.
         func begin(_ v: UITextView, at point: CGPoint) {
+            // Put in place a moment ago (touch and hold swaps the message for it): it can take the selection once it is
+            // in the window.
+            if v.window == nil, let s = v as? SelectingTextView {
+                s.inWindow = { [weak self, weak s] in
+                    guard let self, let s else { return }
+                    s.inWindow = nil
+                    self.begin(s, at: point)
+                }
+                return
+            }
             let blocks = parent.document.blocks
             let offset = v.closestPosition(to: point).map { v.offset(from: v.beginningOfDocument, to: $0) } ?? 0
             let range = blocks.first { offset >= $0.location && offset <= NSMaxRange($0) } ?? blocks.first ?? NSRange(location: 0, length: v.textStorage.length)
             guard v.becomeFirstResponder() else { return finish() }
             v.selectedRange = range
+            selected = true
             Haptic.armed.play()
             let menu = firstMenu ?? UIEditMenuInteraction(delegate: self)
             if firstMenu == nil {
@@ -217,7 +258,7 @@ struct SelectableRun: UIViewRepresentable {
 
         func textViewDidChangeSelection(_ v: UITextView) {
             // A tap that puts the selection away ends the selecting.
-            if started, v.selectedRange.length == 0, v.isFirstResponder { DispatchQueue.main.async { [weak v] in _ = v?.resignFirstResponder() } }
+            if selected, v.selectedRange.length == 0, v.isFirstResponder { DispatchQueue.main.async { [weak v] in _ = v?.resignFirstResponder() } }
         }
 
         func textView(_ v: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
@@ -237,7 +278,20 @@ struct SelectableRun: UIViewRepresentable {
                     mark(picked, partial)
                 })
             }
-            return UIMenu(children: first + suggestedActions)
+            // 整条消息 ›, after the system's Copy and Select All, before Look Up, Translate and Share.
+            var rest = suggestedActions
+            if !parent.selecting.message.isEmpty {
+                let whole = UIMenu(title: String(localized: "Whole Message"), image: UIImage(systemName: "text.bubble"),
+                                   children: parent.selecting.message.map { a in
+                                       UIAction(title: a.title, image: UIImage(systemName: a.image)) { [weak v] _ in
+                                           _ = v?.resignFirstResponder()
+                                           a.run()
+                                       }
+                                   })
+                let at = rest.firstIndex { ($0 as? UIMenu)?.identifier == .standardEdit }.map { $0 + 1 } ?? rest.count
+                rest.insert(whole, at: at)
+            }
+            return UIMenu(children: first + rest)
         }
 
         func finish() {
@@ -254,6 +308,13 @@ struct SelectableRun: UIViewRepresentable {
 final class SelectingTextView: UITextView {
     var resigned: (() -> Void)?
     var words: ((NSRange) -> String)?
+    /// Once it is in a window.
+    var inWindow: (() -> Void)?
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil, let inWindow { DispatchQueue.main.async { inWindow() } }
+    }
 
     override func resignFirstResponder() -> Bool {
         let done = super.resignFirstResponder()
@@ -295,6 +356,84 @@ private struct PressRecorder: UIGestureRecognizerRepresentable {
 extension View {
     /// Keeps where the message was last pressed, for Select Text.
     func recordsPress(_ pressed: @escaping (CGPoint) -> Void) -> some View { gesture(PressRecorder(pressed: pressed)) }
+
+    /// Touch and hold on a long message (`long`), where it was pressed (window coordinates): it selects there at once.
+    /// Off, the message's own menu is the touch and hold.
+    func holdsToSelect(_ long: Bool, _ held: @escaping (CGPoint) -> Void) -> some View { gesture(HoldToSelect(enabled: long, held: held)) }
+
+    /// While a message's words are selected in, the message is outlined faintly: 整条消息 › is about it.
+    func selectingOutline(_ on: Bool, radius: CGFloat = 18, inset: CGFloat = 0) -> some View {
+        overlay {
+            if on {
+                RoundedRectangle(cornerRadius: radius + inset, style: .continuous)
+                    .stroke(Color.accentColor.opacity(0.45), lineWidth: 1.5)
+                    .padding(-inset)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
+        }
+    }
+}
+
+/// Touch and hold: once the finger has rested 0.45 s without moving, where it was pressed (window coordinates). It
+/// never takes the touch, so no gesture around it (the conversation's scroll and its taps, the swipe that replies)
+/// waits on it or keeps it waiting: it watches the touch and calls back, as PressRecorder does.
+private struct HoldToSelect: UIGestureRecognizerRepresentable {
+    let enabled: Bool
+    let held: (CGPoint) -> Void
+
+    func makeUIGestureRecognizer(context: Context) -> Hold {
+        let r = Hold()
+        r.cancelsTouchesInView = false
+        r.delaysTouchesBegan = false
+        r.delaysTouchesEnded = false
+        return r
+    }
+
+    func updateUIGestureRecognizer(_ r: Hold, context: Context) {
+        r.isEnabled = enabled
+        r.held = held
+    }
+
+    final class Hold: UIGestureRecognizer {
+        var held: ((CGPoint) -> Void)?
+        private var from: CGPoint?
+        private var timer: Timer?
+
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+            guard touches.count == 1, from == nil, let at = touches.first?.location(in: nil) else { return stop() }
+            from = at
+            timer = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, let from = self.from else { return }
+                    self.held?(from)
+                    self.stop()
+                }
+            }
+        }
+
+        override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+            guard let from, let at = touches.first?.location(in: nil) else { return }
+            if hypot(at.x - from.x, at.y - from.y) > 10 { stop() }
+        }
+
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { stop() }
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { stop() }
+
+        private func stop() {
+            timer?.invalidate()
+            timer = nil
+            from = nil
+            if state == .possible { state = .failed }
+        }
+
+        override func reset() {
+            super.reset()
+            timer?.invalidate()
+            timer = nil
+            from = nil
+        }
+    }
 }
 
 // MARK: Above the composer

@@ -131,6 +131,18 @@ func TestIPhone(t *testing.T) {
 	if only == "testThreadComposer" {
 		otherMacThreads(t, desktopFixture{owner: w})
 	}
+	// testMessageQuotes: a session whose reply, and the owner's message asking for it, are each taller than half the
+	// page, where touch and hold selects at once (docs/message-select-reply.md §3.3). In English: the Simulator has no
+	// Chinese font, so only Latin text is laid out here as on a phone, and the selecting is checked to move nothing.
+	if only == "testMessageQuotes" {
+		var paras []string
+		for i := 1; i <= 8; i++ {
+			paras = append(paras, fmt.Sprintf("Paragraph %d: this paragraph is written to make the reply long, so that touch and hold selects right where it is, with no shrunken preview of it.", i))
+		}
+		if s, r := w.startSession(2*time.Minute, "--agent", "gemini", "--title", "长回复", "--prompt", "say "+strings.Join(paras, `\n\n`), "--wait"); s.Status != "idle" {
+			t.Fatalf("long reply: %+v", r)
+		}
+	}
 	// testSessionFiles: files-mac, whose session links a page with its script, a file of 40 lines, and files
 	// that are not there, as the Mac's spec has it (otherMacFiles).
 	if only == "testSessionFiles" {

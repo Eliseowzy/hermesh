@@ -486,6 +486,8 @@ struct PromptBubble<Sender: View>: View {
     @State private var press: CGPoint?
     @State private var selecting = false
     @State private var textFrame: CGRect = .zero
+    /// Taller than half the page: touch and hold selects in it, with no menu over a shrunk preview of it.
+    @State private var long = false
 
     @ViewBuilder private var bubbleMenu: some View {
         CopyMenu(text: text, sent: sent, from: from?.name)
@@ -538,8 +540,16 @@ struct PromptBubble<Sender: View>: View {
                     .background(from == nil ? Palette.bubble : Palette.fill2, in: shape)
                     .contentShape(.contextMenuPreview, shape)
                     .overlay(alignment: .topLeading) { if let from { badge(from).offset(x: -10, y: -10) } }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { long = isLongMessage($0) }
+                    let hold = long && seq > 0 && quoting != nil && !text.isEmpty
                     if selecting {
-                        bubble
+                        bubble.selectingOutline(true, inset: 3)
+                    } else if hold {
+                        // No menu: touch and hold is the selecting's, which a menu's interaction would take.
+                        bubble.holdsToSelect(true) { at in
+                            press = at
+                            selecting = true
+                        }
                     } else {
                         bubble.contextMenu { bubbleMenu }.recordsPress { press = $0 }
                     }
@@ -627,12 +637,23 @@ struct PromptBubble<Sender: View>: View {
                           selecting: MessageSelecting(press: press, color: color, tint: from == nil ? .white : .tintColor,
                                                       reply: quoting.canQuote ? { w, partial in quote(w, partial, mark: false) } : nil,
                                                       mark: quoting.canQuote ? { w, partial in quote(w, partial, mark: true) } : nil,
-                                                      end: { selecting = false }))
+                                                      end: { selecting = false }, message: wholeMessage))
         } else {
             Text(markedWords(text, marks: quoting?.marks[seq] ?? [], flash: quoting?.flash.flatMap { $0.seq == seq ? $0.text : nil }))
                 .lineSpacing(3)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { textFrame = $0 }
         }
+    }
+
+    /// 整条消息 ›: Copy, and from a turn's own message, Rewind to Here… and Fork from Here.
+    private var wholeMessage: [MessageAction] {
+        var out = [MessageAction.copy(text)]
+        if let actions = turnActions, turn > 0 {
+            let (turn, text, attachments) = (turn, text, attachments)
+            out.append(MessageAction(title: String(localized: "Rewind to Here…"), image: "arrow.uturn.backward") { actions.rewind(turn, text, attachments) })
+            out.append(MessageAction(title: String(localized: "Fork from Here"), image: "arrow.triangle.branch") { actions.fork(turn, text, attachments) })
+        }
+        return out
     }
 
     private func quote(_ words: String, _ partial: Bool, mark: Bool) {
@@ -1611,6 +1632,8 @@ private struct AgentWords: View {
     @Environment(\.sessionQuoting) private var quoting
     @State private var press: CGPoint?
     @State private var selecting = false
+    /// Taller than half the page: touch and hold selects in it, with no menu over a shrunk preview of it.
+    @State private var long = false
 
     var body: some View {
         let words = StreamingMarkdownText(text: text, streaming: live, selecting: selecting && !live ? selection : nil)
@@ -1618,8 +1641,16 @@ private struct AgentWords: View {
             .environment(\.messageFlash, quoting?.flash.flatMap { $0.seq == seq ? $0.text : nil })
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { long = isLongMessage($0) }
+        let hold = long && !live && quoting != nil
         if selecting && !live {
-            words
+            words.selectingOutline(true, radius: 12, inset: 8)
+        } else if hold {
+            // No menu: touch and hold is the selecting's, which a menu's interaction would take.
+            words.holdsToSelect(true) { at in
+                press = at
+                selecting = true
+            }
         } else {
             words
                 .contextMenu {
@@ -1637,7 +1668,7 @@ private struct AgentWords: View {
         let can = quoting?.canQuote == true
         return MessageSelecting(press: press, reply: can ? { w, p in quote(w, p, mark: false) } : nil,
                                 mark: can ? { w, p in quote(w, p, mark: true) } : nil,
-                                end: { selecting = false })
+                                end: { selecting = false }, message: [.copy(text)])
     }
 
     private func quote(_ words: String, _ partial: Bool, mark: Bool) {

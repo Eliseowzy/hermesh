@@ -550,6 +550,25 @@ extension HermeshUITests {
         herShot("Her: swiped to reply")
         tap("her-reply-cancel")
         XCTAssertTrue(bar.waitForNonExistence(timeout: 5))
+
+        // A long message: touch and hold selects where it was pressed at once, no menu over a shrunk preview; 整条消息 ›
+        // replies to all of it.
+        let long = String(repeating: "长段落：这一段是为了把 Her 的回复撑到超过半屏而写的，长按它应当直接在原处选中。", count: 12)
+        herSend("[[mock:send:\(long)]] 长一点")
+        let longBubble = any.matching(identifier: "her-reply").containing(NSPredicate(format: "label BEGINSWITH %@", "长段落")).firstMatch
+        XCTAssertTrue(longBubble.waitForExistence(timeout: 60), "Her's long message")
+        XCTAssertGreaterThan(longBubble.frame.height, app.frame.height / 2, "taller than half the page")
+        pressVisible(longBubble)
+        XCTAssertTrue(words.waitForExistence(timeout: 10), "selected where it was pressed, at once")
+        XCTAssertFalse(app.buttons["选择文本"].exists, "no menu over a preview")
+        herShot("Her: a long message, held")
+        try editMenu("整条消息").tap()
+        XCTAssertTrue(try editMenu("拷贝整条消息").exists)
+        try editMenu("回复整条消息").tap()
+        XCTAssertTrue(words.waitForNonExistence(timeout: 10), "the selecting ended")
+        XCTAssertTrue(waitUntil { quoting("回复 Her") && quoting("长段落") }, "replying to all of it")
+        tap("her-reply-cancel")
+        XCTAssertTrue(bar.waitForNonExistence(timeout: 5))
     }
 
     func herTypingChinese() throws {

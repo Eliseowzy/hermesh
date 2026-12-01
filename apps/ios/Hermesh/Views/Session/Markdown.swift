@@ -1297,8 +1297,9 @@ extension NSAttributedString.Key {
             default: (.subheadline, .semibold)
             }
             let base = UIFont.preferredFont(forTextStyle: size)
+            let font = UIFont.systemFont(ofSize: base.pointSize, weight: weight)
             let start = out.length
-            out.append(inline(s, font: UIFont.systemFont(ofSize: base.pointSize, weight: weight), code: code, color: color))
+            out.append(inline(s, font: font, code: code, color: color))
             paragraph(from: start, spacing: last ? 0 : style.gap, line: 0, before: 0, indent: indent, head: indent)
             ranges.append(NSRange(location: start, length: out.length - start))
         case .list(let ordered, let start, let items):
@@ -1334,8 +1335,11 @@ extension NSAttributedString.Key {
         // Lines break where SwiftUI's Text breaks them (no closing punctuation starting a line), so entering the
         // selecting moves no word.
         p.lineBreakStrategy = .standard
+        // TextKit puts the line spacing after a paragraph's last line too, which SwiftUI doesn't: it comes off the
+        // spacing after the paragraph, so entering the selecting moves nothing down. (Lines are as tall as SwiftUI's
+        // with the font's leading left out: SelectableRun's text view.)
         p.lineSpacing = line
-        p.paragraphSpacing = spacing
+        p.paragraphSpacing = max(0, spacing - line)
         p.paragraphSpacingBefore = before
         p.firstLineHeadIndent = indent
         p.headIndent = head

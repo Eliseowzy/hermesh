@@ -157,8 +157,14 @@ test("without an account: agents, Her and her model, the sign-in left for later,
   // No account: said under the name; Her answers on this Mac.
   await expect(page.locator(".side-foot")).toContainText("未登录");
   await expect(page.getByText(/好了，我会用 .+ 和你聊，想换可以去助手设置。有什么要我做的？/)).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByTestId("her-mode-pill")).toContainText("完全访问", { timeout: 30_000 });
+  await expect(page.getByTestId("her-composer-meta")).toHaveCount(0);
   await expect(page.getByTestId("her-inline-caps")).toHaveCount(0);
+  await page.getByTestId("her-avatar").click();
+  const herPanel = page.getByRole("complementary", { name: "助手设置" });
+  await herPanel.getByRole("tab", { name: "设置" }).click();
+  await expect(herPanel.getByRole("button", { name: "权限模式" })).toContainText("完全访问", { timeout: 30_000 });
+  await herPanel.getByRole("button", { name: "关闭" }).click();
+  await expect(herPanel).toBeHidden();
   const status = await daemon.getStatus({});
   expect(status.initialized).toBe(false);
   expect(status.localMachineEnabled).toBe(true);

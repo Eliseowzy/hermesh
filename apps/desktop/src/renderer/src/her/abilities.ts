@@ -142,15 +142,6 @@ export function siteOrigin(text: string): string | null {
 /** "Google Chrome" of "Google Chrome 141.0.7390.54". */
 export const chromeName = (s: string) => s.replace(/\s+[\d.]+$/, "");
 
-/** Summary of Her's browser & site-access pill below the composer. */
-export function browserPillState(b: Browsers | null): { key: "pillChromeFull" | "pillChromeAsk" | "pillBuiltin" | "pillConnectBrowser"; tone: "ok" | "warn" | "off" } {
-  if (b?.yours === "on") {
-    return b.allSites === "act" ? { key: "pillChromeFull", tone: "ok" } : { key: "pillChromeAsk", tone: "warn" };
-  }
-  if (b?.controlling) return { key: "pillBuiltin", tone: "ok" };
-  return { key: "pillConnectBrowser", tone: "off" };
-}
-
 // ---- models ----
 
 /** The order the Token Plans are offered in; one not named here comes after them, by name. */

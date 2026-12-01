@@ -981,12 +981,6 @@
     "computerGranted": "已授权 ({{done}}/{{total}})",
     "computerAuthorize": "去授权…",
     "computerContinue": "继续授权 ({{done}}/{{total}})…",
-    "pillChromeFull": "Chrome · 所有网址直连",
-    "pillChromeAsk": "Chrome · 新网址询问",
-    "pillBuiltin": "内置浏览器 · 连 Chrome",
-    "pillConnectBrowser": "连接浏览器",
-    "pillComputerOn": "电脑操控已开",
-    "pillComputerOff": "电脑操控待授权",
     "chromeSheet": {
       "connectTitle": "连接你的本机浏览器",
       "connectSub": "Hermesh 已自动扫描本机 Chromium 浏览器并注册好 Native 通信宿主。",

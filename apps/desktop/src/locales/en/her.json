@@ -1013,12 +1013,6 @@
     "computerGranted": "Allowed ({{done}}/{{total}})",
     "computerAuthorize": "Grant Access…",
     "computerContinue": "Continue ({{done}}/{{total}})…",
-    "pillChromeFull": "Chrome · All sites",
-    "pillChromeAsk": "Chrome · Ask on new sites",
-    "pillBuiltin": "Built-in · Connect Chrome",
-    "pillConnectBrowser": "Connect Browser",
-    "pillComputerOn": "Computer use on",
-    "pillComputerOff": "Computer use",
     "chromeSheet": {
       "connectTitle": "Connect your browser",
       "connectSub": "Hermesh automatically scanned your Chromium browsers and registered the native messaging host.",

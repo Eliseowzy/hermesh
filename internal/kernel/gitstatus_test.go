@@ -206,7 +206,7 @@ func TestEngineGitStatusTurnSettleAndRefreshPreservesOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(20 * time.Second) // the remote sync's fetches take seconds on a Windows runner
 	for {
 		p, err := eng.GetSession(ctx, owner, sqSess.SessionId)
 		if err != nil {

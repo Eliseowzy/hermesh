@@ -1370,13 +1370,15 @@ func TestAwaitingBackgroundInterruptAndSilentExitSafetyNet(t *testing.T) {
 			t.Fatal(err)
 		}
 		sid := res.Session.SessionId
-		deadline := time.Now().Add(4 * time.Second)
-		for time.Now().Before(deadline) {
+		// The turn ends and its daemon keeps running before it is interrupted (slower on a Windows runner).
+		for deadline := time.Now().Add(15 * time.Second); ; time.Sleep(10 * time.Millisecond) {
 			cur, _ := eng.GetSession(ctx, owner, sid)
 			if cur.GetSession().GetProgress().GetPhase() == "awaiting_background" {
 				break
 			}
-			time.Sleep(10 * time.Millisecond)
+			if time.Now().After(deadline) {
+				t.Fatalf("never awaiting its background daemon: %+v", cur.GetSession())
+			}
 		}
 
 		if _, err := eng.InterruptSession(ctx, owner, &sessionv1.InterruptSessionRequest{SessionId: sid, Force: false}); err != nil {

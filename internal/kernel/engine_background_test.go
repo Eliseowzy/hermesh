@@ -671,7 +671,13 @@ func TestHelperKernelMockACP(t *testing.T) {
 					},
 				})
 
-				if !waitGate("gate_wake_2") {
+				// MOCK_KERNEL_AGY_DONE_IN_WAKE: task-2 ends while wakeup #1 is still
+				// settling, and the agent speaks of it only after that settled.
+				if os.Getenv("MOCK_KERNEL_AGY_DONE_IN_WAKE") == "1" {
+					_ = os.WriteFile(log2, []byte("re-running e2e...\nPASS ok e2e 1.1s\n"), 0o644)
+					_ = os.WriteFile(filepath.Join(msgsDir, "msg_2.json"), []byte(`{"sender":"conv_k/task-2","content":"Task id \"conv_k/task-2\" finished with result:\nCommand exited with code 0.\n"}`), 0o644)
+					time.Sleep(500 * time.Millisecond)
+				} else if !waitGate("gate_wake_2") {
 					return
 				}
 				_ = os.WriteFile(log2, []byte("re-running e2e...\nPASS ok e2e 1.1s\n"), 0o644)
@@ -874,6 +880,82 @@ func TestAntigravityACPChainedBackgroundTasksThroughEngine(t *testing.T) {
 		if bt.TaskId == "agy_tc_2" && (bt.Status != sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED || bt.GetExitCode() != 0 || bt.RunId != run1ID) {
 			t.Fatalf("expected agy_tc_2 COMPLETED(0) with preserved RunId=%s, got %+v", run1ID, bt)
 		}
+	}
+}
+
+// TestAntigravityTaskEndingDuringWakeupWaitsForItsWakeup: a chained task that
+// ends while the agent's previous wakeup is still settling has not been told
+// to the agent yet; the turn waits for the wakeup about it, as it does for a
+// task that ends between wakeups, instead of ending with the earlier reply.
+func TestAntigravityTaskEndingDuringWakeupWaitsForItsWakeup(t *testing.T) {
+	ctx := context.Background()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	brainDir := t.TempDir()
+	acpDrv := acp.NewDriver("")
+	acpDrv.PostPromptMergeWindow = 40 * time.Millisecond
+	acpDrv.OutOfTurnDebounce = 40 * time.Millisecond
+	acpDrv.TaskLogPollInterval = 20 * time.Millisecond
+	eng, err := Open(Config{
+		DataDir:   t.TempDir(),
+		MachineID: "m_agy_e2e",
+		Drivers:   map[string]runtime.Driver{"acp": acpDrv},
+		IdleTTL:   time.Minute,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer eng.Close()
+	owner := OwnerPrincipal("dev_owner", "Owner")
+	if _, err := eng.UpsertProviderInstance(ctx, owner, &sessionv1.ProviderInstanceConfig{
+		InstanceId:  "antigravity",
+		Driver:      "acp",
+		AcpFlavor:   "antigravity",
+		DisplayName: "Antigravity",
+		Enabled:     true,
+		BinaryPath:  exe,
+		LaunchArgs:  []string{"-test.run=TestHelperKernelMockACP", "--", "acp"},
+		Env: map[string]string{
+			"HERMESH_KERNEL_MOCK_ACP":      "1",
+			"MOCK_KERNEL_AGY_BRAIN":        brainDir,
+			"MOCK_KERNEL_AGY_DONE_IN_WAKE": "1",
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	launched, err := eng.StartSession(ctx, owner, &sessionv1.StartSessionRequest{
+		ModelSelection: &sessionv1.ModelSelection{InstanceId: "antigravity"},
+		InitialPrompt:  "run e2e tests",
+	})
+	if err != nil {
+		t.Fatalf("StartSession: %v", err)
+	}
+	sid := launched.Session.SessionId
+	waitFor := func(what string, timeout time.Duration, ok func(*sessionv1.SessionProjection) bool) *sessionv1.SessionProjection {
+		t.Helper()
+		for deadline := time.Now().Add(timeout); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+			if cur, err := eng.GetSession(ctx, owner, sid); err == nil && ok(cur) {
+				return cur
+			}
+		}
+		cur, _ := eng.GetSession(ctx, owner, sid)
+		t.Fatalf("timed out waiting for %s; session=%+v runs=%+v", what, cur.GetSession(), cur.GetRuns())
+		return nil
+	}
+	waitFor("the task in the background", 5*time.Second, func(p *sessionv1.SessionProjection) bool {
+		return p.Session.GetProgress().GetPhase() == "awaiting_background" && p.Session.ActiveBackgroundCount == 1
+	})
+	time.Sleep(500 * time.Millisecond) // the prompt's step settles (PostPromptMergeWindow): the run awaits the wakeup
+	if err := os.WriteFile(filepath.Join(brainDir, "gate_wake_1"), []byte("1"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	done := waitFor("the turn to end", 10*time.Second, func(p *sessionv1.SessionProjection) bool {
+		return p.Session.Status == sessionv1.SessionStatus_SESSION_STATUS_IDLE && p.Session.ActiveBackgroundCount == 0
+	})
+	if len(done.Runs) != 1 || done.Runs[0].Status != sessionv1.RunStatus_RUN_STATUS_COMPLETED || done.Session.Result != "E2E passed cleanly!" {
+		t.Fatalf("expected one completed run ending with the wakeup about task-2, got result=%q runs=%+v", done.Session.Result, done.Runs)
 	}
 }
 

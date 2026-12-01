@@ -998,6 +998,7 @@ func TestAntigravityStreamedQuotaBannerAndAuthInvalidation(t *testing.T) {
 	for _, msg := range []string{
 		"⚠ Heads up: port 8080 is already in use.",
 		"⚠ Individual quota reached. Please upgrade your subscription to increase your limits.\\nReason: old account.",
+		"⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 97h47m55s. This is an example.",
 	} {
 		evsMsg, err := runRuntimeTurn(t, p, runtime.StartSpec{Workdir: t.TempDir()}, "stream "+msg)
 		if err != nil {
@@ -1423,5 +1424,38 @@ func TestAntigravityDefaultBrainMessagesDirSettlesDaemonAndManageTaskList(t *tes
 		case <-deadline:
 			t.Fatal("timed out waiting for manage_task(list) to settle call_daemon_list")
 		}
+	}
+}
+
+// A task that ends at once can write its finished message before the agent
+// says it started the task: the message settles the task once it is known.
+func TestAntigravityTaskFinishedBeforeItWasKnown(t *testing.T) {
+	brain := t.TempDir()
+	tasks := filepath.Join(brain, ".system_generated", "tasks")
+	msgs := filepath.Join(brain, ".system_generated", "messages")
+	if err := os.MkdirAll(tasks, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(msgs, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s := &session{agyMessagesDir: msgs, bgTasks: map[string]*acpBgTask{
+		"tc_1": {taskID: "tc_1", agentID: "conv/task-1", logPath: filepath.Join(tasks, "task-1.log"), running: true, awaited: true},
+	}}
+	if err := os.WriteFile(filepath.Join(msgs, "msg_2.json"), []byte(`{"sender":"conv/task-2","content":"Task id \"conv/task-2\" finished with result:\nCommand exited with code 0.\n"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if evs := s.syncAntigravityCompletionsLocked(); len(evs) != 0 {
+		t.Fatalf("settled before its task was known: %+v", evs)
+	}
+	s.bgTasks["tc_2"] = &acpBgTask{taskID: "tc_2", agentID: "conv/task-2", logPath: filepath.Join(tasks, "task-2.log"), running: true, awaited: true}
+	evs := s.syncAntigravityCompletionsLocked()
+	if !slices.ContainsFunc(evs, func(ev runtime.Event) bool {
+		return ev.TaskID == "tc_2" && ev.BackgroundStatus == sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED
+	}) || s.bgTasks["tc_2"].running {
+		t.Fatalf("task-2 not settled by its earlier message: %+v", evs)
+	}
+	if evs := s.syncAntigravityCompletionsLocked(); len(evs) != 0 {
+		t.Fatalf("settled twice: %+v", evs)
 	}
 }

@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -298,8 +299,9 @@ func (m *Manager) ResolveWorktreePath(repoPath, sessionID string) string {
 	return m.WorktreePathForRepo(repoPath, sessionID)
 }
 
-// PrepareWorktree creates or restores an isolated git worktree for sessionID. created: git
-// checked it out just now, so it holds its commit's files and nothing else. A folder that is
+// PrepareWorktree creates or restores an isolated git worktree for sessionID, with the ignored
+// local files .worktreeinclude names (CopyIncluded). created: git checked it out just now, so it
+// holds its commit's files and those. A folder that is
 // there and empty is used as it is (an agent's process may be starting in it).
 func (m *Manager) PrepareWorktree(ctx context.Context, repoPath, sessionID, baseRef, branch string) (worktreePath, resolvedBranch string, created bool, err error) {
 	if !IsGitRepo(ctx, repoPath) {
@@ -328,6 +330,7 @@ func (m *Manager) PrepareWorktree(ctx context.Context, repoPath, sessionID, base
 		if err := addWorktree(ctx, repoPath, wtPath, branch, ""); err != nil {
 			return "", "", false, fmt.Errorf("restore worktree on branch %s: %w", branch, err)
 		}
+		_ = CopyIncluded(ctx, repoPath, wtPath) // a local file it misses breaks a build, not the session
 		return wtPath, branch, true, nil
 	}
 	if _, err := runGit(ctx, repoPath, nil, "rev-parse", "--verify", "--quiet", "--end-of-options", baseRef+"^{commit}"); err != nil {
@@ -336,6 +339,7 @@ func (m *Manager) PrepareWorktree(ctx context.Context, repoPath, sessionID, base
 	if err := addWorktree(ctx, repoPath, wtPath, branch, baseRef); err != nil {
 		return "", "", false, fmt.Errorf("create worktree from %s: %w", baseRef, err)
 	}
+	_ = CopyIncluded(ctx, repoPath, wtPath)
 	return wtPath, branch, true, nil
 }
 
@@ -358,7 +362,18 @@ func addWorktree(ctx context.Context, repoPath, wtPath, branch, baseRef string) 
 			args = []string{"-c", "checkout.workers=2", "worktree", "add", "-b", branch, wtPath, baseRef}
 		}
 		_, err := runGit(ctx, repoPath, nil, args...)
-		if err == nil || ctx.Err() != nil {
+		if err == nil {
+			return nil
+		}
+		if ctx.Err() != nil {
+			// A stop kills git outright: the half checkout it leaves (locked) and the branch it
+			// made would fail the retry.
+			bg := context.WithoutCancel(ctx)
+			_, _ = runGit(bg, repoPath, nil, "worktree", "remove", "--force", "--force", wtPath)
+			_ = os.RemoveAll(wtPath)
+			if baseRef != "" { // a restored branch holds earlier turns
+				_, _ = runGit(bg, repoPath, nil, "branch", "-D", branch)
+			}
 			return err
 		}
 		msg := err.Error()
@@ -541,6 +556,18 @@ func (m *Manager) RemoveWorktree(ctx context.Context, repoPath, worktreePath str
 }
 
 func removeAllForce(path string) error {
+	err := removeAllWritable(path)
+	// Windows refuses to delete what a process still has open, the folder an
+	// agent or git that is just exiting ran in among them; it lets go soon after, or a scan of it does,
+	// which on a busy runner has taken more than 3s.
+	for wait := 100 * time.Millisecond; err != nil && runtime.GOOS == "windows" && wait <= 6400*time.Millisecond; wait *= 2 {
+		time.Sleep(wait)
+		err = removeAllWritable(path)
+	}
+	return err
+}
+
+func removeAllWritable(path string) error {
 	if err := os.RemoveAll(path); err == nil {
 		return nil
 	}
@@ -655,7 +682,8 @@ func (m *Manager) CaptureNewWorktreeCheckpoint(ctx context.Context, workdir, che
 // refs/hermesh/checkpoints/<sessionID>/<ordinal>.
 func pinCheckpoint(ctx context.Context, workdir, sessionID string, runOrdinal uint32, treeOID string) {
 	refName := fmt.Sprintf("refs/hermesh/checkpoints/%s/%d", sanitizeRefSegment(sessionID), runOrdinal)
-	if commitOut, cErr := runGit(ctx, workdir, nil, "commit-tree", treeOID, "-m", "hermesh checkpoint"); cErr == nil {
+	// Its own name, as the machine's snapshots: a user with no git identity (a fresh computer, CI) gets the pin too.
+	if commitOut, cErr := runGit(ctx, workdir, nil, "-c", "user.name=Hermesh", "-c", "user.email=hermesh@localhost", "commit-tree", treeOID, "-m", "hermesh checkpoint"); cErr == nil {
 		_, _ = runGit(ctx, workdir, nil, "update-ref", refName, strings.TrimSpace(commitOut))
 	}
 }

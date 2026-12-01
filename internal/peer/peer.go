@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"connectrpc.com/connect"
 	"github.com/quic-go/quic-go"
 
 	"github.com/hermeshai/hermesh/gen/go/hermesh/her/v1/herv1connect"
@@ -591,8 +592,32 @@ func (c *Client) machineByLink(ctx context.Context, machineID string) *Machine {
 // Machine returns (and caches) an E2E connection to machineID. It joins a
 // Warm or concurrent Machine dial in progress, and retries if that attempt fails.
 func (c *Client) Machine(ctx context.Context, machineID string) (*Machine, error) {
-	n, _, err := c.machineWithOrigin(ctx, machineID)
-	return n, err
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	for {
+		c.mu.Lock()
+		if c.closed {
+			c.mu.Unlock()
+			return nil, errors.New("peer client closed")
+		}
+		if m := c.machines[machineID]; m != nil && m.h2.Alive() {
+			c.mu.Unlock()
+			return m, nil
+		}
+		w := c.startWarmLocked(machineID, func(dctx context.Context) (*Machine, error) {
+			return c.dialMachine(dctx, machineID)
+		}, nil)
+		w.waiters++
+		c.mu.Unlock()
+		m, wErr := c.waitWarm(ctx, w)
+		if m != nil && m.h2.Alive() {
+			return m, nil
+		}
+		if wErr != nil {
+			return nil, wErr
+		}
+	}
 }
 
 func (c *Client) baseCtx() context.Context {
@@ -640,36 +665,6 @@ func (c *Client) waitWarm(ctx context.Context, w *warmAttempt) (*Machine, error)
 		w.waiters--
 		c.mu.Unlock()
 		return nil, ctx.Err()
-	}
-}
-
-func (c *Client) machineWithOrigin(ctx context.Context, machineID string) (n *Machine, cached bool, err error) {
-	if err := ctx.Err(); err != nil {
-		return nil, false, err
-	}
-	for {
-		c.mu.Lock()
-		if c.closed {
-			c.mu.Unlock()
-			return nil, false, errors.New("peer client closed")
-		}
-		if m := c.machines[machineID]; m != nil && m.h2.Alive() {
-			c.mu.Unlock()
-			return m, true, nil
-		}
-		joining := c.warming[machineID] != nil
-		w := c.startWarmLocked(machineID, func(dctx context.Context) (*Machine, error) {
-			return c.dialMachine(dctx, machineID)
-		}, nil)
-		w.waiters++
-		c.mu.Unlock()
-		m, wErr := c.waitWarm(ctx, w)
-		if m != nil && m.h2.Alive() {
-			return m, joining, nil
-		}
-		if wErr != nil {
-			return nil, false, wErr
-		}
 	}
 }
 
@@ -1491,6 +1486,9 @@ func (c *Client) Reset() {
 		n.h2.Close()
 	}
 	c.machines = map[string]*Machine{}
+	// A dial under way presents the old credentials and will fail: the next
+	// caller dials anew rather than joining it.
+	c.warming = map[string]*warmAttempt{}
 }
 
 // ForgetRenamed drops the connections to the machines that presented
@@ -1606,9 +1604,10 @@ func (c *Client) ForgetMachine(n *Machine) {
 }
 
 // FanOut runs fn against each machine concurrently (at most 8 at a time) and
-// returns per-machine errors. If a call fails on a cached tunnel that died or
-// was replaced by an upgrade, it drops that tunnel and retries once on a fresh
-// connection.
+// returns per-machine errors. If a call fails on a tunnel that died or was
+// replaced (an upgrade, or the machine seen restarted) meanwhile, even one
+// dialed for it, or fails unavailable, it drops that tunnel and retries once
+// on a fresh connection: what it is given to run must bear running twice.
 func (c *Client) FanOut(ctx context.Context, machineIDs []string, fn func(ctx context.Context, n *Machine) error) map[string]error {
 	errs := map[string]error{}
 	var mu sync.Mutex
@@ -1622,10 +1621,11 @@ func (c *Client) FanOut(ctx context.Context, machineIDs []string, fn func(ctx co
 			defer func() { <-sem }()
 			nctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 			defer cancel()
-			n, cached, err := c.machineWithOrigin(nctx, id)
+			n, err := c.Machine(nctx, id)
 			if err == nil {
 				err = fn(nctx, n)
-				if err != nil && cached && nctx.Err() == nil && (!n.Alive() || c.HasReplacement(id, n)) {
+				// Unavailable too: a tunnel a restarting machine's leaves can fail a call before it is seen closed.
+				if err != nil && nctx.Err() == nil && (!n.Alive() || c.HasReplacement(id, n) || connect.CodeOf(err) == connect.CodeUnavailable) {
 					c.ForgetMachine(n)
 					n, err = c.Machine(nctx, id)
 					if err == nil {

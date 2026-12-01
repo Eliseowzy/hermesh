@@ -289,8 +289,10 @@ function BotChat({ bot, conv, op, state, waiting, onWaiting }: {
     const el = scroll.current;
     if (!el) return;
     const below = el.scrollHeight - el.scrollTop - el.clientHeight;
-    if (below < 80) atEnd.current = true;
-    else if (el.scrollTop < lastTop.current && performance.now() - touched.current < 1000) atEnd.current = false;
+    // The owner going up leaves the end at once, the first small step of a stroke too: what grows at the end
+    // meanwhile must not take the view back down. (At the very end, it went up as what was there got shorter.)
+    if (el.scrollTop < lastTop.current && below > 1 && performance.now() - touched.current < 1000) atEnd.current = false;
+    else if (below < 80) atEnd.current = true;
     lastTop.current = el.scrollTop;
     setAway(!atEnd.current && below > 240);
     if (el.scrollTop < el.clientHeight * 1.5) earlier();

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -241,6 +242,32 @@ echo "waiting for the keychain, api_key=abcd1234efgh5678" >&2; echo ready; wait`
 	}
 	if got := TransientNoticeFromStderr("all good | completed step"); got != "" {
 		t.Fatalf("expected empty notice for benign stderr, got %q", got)
+	}
+}
+
+// A program the agent started after the process table was last looked at is
+// listed all the same: CPU read after that look, which already counts the
+// fork, made macOS take the agent for quiescent and its programs for none.
+func TestDiagnoseListsWhatForkedAfterTheLastScan(t *testing.T) {
+	fifo := filepath.Join(t.TempDir(), "go")
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p := startSh(t, `read x < `+fifo+`; /bin/sleep 81 & wait`)
+	defer p.Stop(time.Second)
+	time.Sleep(200 * time.Millisecond) // waiting for the fifo
+	scanProcs()                        // the last look, before the fork: Diagnose reuses it
+	f, err := os.OpenFile(fifo, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.WriteString("\n")
+	f.Close()
+	time.Sleep(200 * time.Millisecond) // forked, and waiting for it
+	p.Diagnose()                       // with the last look, which it may reuse a while
+	time.Sleep(1500 * time.Millisecond)
+	if d := p.Diagnose(); !slices.Contains(d.Running, "sleep 81") {
+		t.Fatalf("running %q", d.Running)
 	}
 }
 

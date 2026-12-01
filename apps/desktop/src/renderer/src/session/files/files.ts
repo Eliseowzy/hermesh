@@ -45,8 +45,11 @@ async function ask(session: string, run: string, paths: string[]) {
       known.set(keyOf(session, run, paths[i]!), { kind: f.kind, path: f.path, size: f.size, turn: f.turn, folder: res.folder });
     });
   } catch {
-    // The machine away: the paths stay links that try when clicked.
-    for (const p of paths) known.set(keyOf(session, run, p), { kind: FileRefKind.UNSPECIFIED, path: p, size: 0n, turn: 0, folder: "" });
+    // The machine away: the paths stay links that try when clicked, and what it said before stays.
+    for (const p of paths) {
+      const key = keyOf(session, run, p);
+      if (!known.has(key)) known.set(key, { kind: FileRefKind.UNSPECIFIED, path: p, size: 0n, turn: 0, folder: "" });
+    }
   }
   changed();
 }

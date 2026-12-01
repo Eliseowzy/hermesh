@@ -462,7 +462,8 @@ func TestWarmResumeListPairingRequestsWaitsForRelay(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	dev := openRecoveryDevice(t, ids, startLatencyProxy(t, strings.TrimPrefix(srv.URL, "http://"), 90*time.Millisecond))
+	// 400 ms round trips: twice the bound on the heldOnly read below, which a slow runner's local work fits in.
+	dev := openRecoveryDevice(t, ids, startLatencyProxy(t, strings.TrimPrefix(srv.URL, "http://"), 200*time.Millisecond))
 	o := dev.owner()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -500,7 +501,7 @@ func TestWarmResumeListPairingRequestsWaitsForRelay(t *testing.T) {
 		}},
 	})
 
-	// Watch's heldOnly read still answers in <30 ms (before the 180 ms RTT WatchOwner snapshot).
+	// Watch's heldOnly read still answers at once (before the 400 ms RTT WatchOwner snapshot).
 	t0 := time.Now()
 	heldCtx := context.WithValue(ctx, heldOnly{}, true)
 	if err := o.rep.firstScreen(ctx); err != nil {
@@ -509,7 +510,7 @@ func TestWarmResumeListPairingRequestsWaitsForRelay(t *testing.T) {
 	if _, err := o.ListPairingRequests(heldCtx); err != nil {
 		t.Fatal(err)
 	}
-	if took := time.Since(t0); took > 50*time.Millisecond {
+	if took := time.Since(t0); took > 200*time.Millisecond {
 		t.Fatalf("warm heldOnly screen took %v, expected immediate return", took)
 	}
 

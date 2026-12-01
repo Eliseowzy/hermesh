@@ -100,7 +100,10 @@ var clipboardSpecs = map[string]bool{"health": true, "session": true, "settings"
 // the app shows, played by a scripted ACP agent through the real relay,
 // owner daemon and agent CLI. Each spec file gets a world of its own (the
 // tests change it), and they run side by side. HERMESH_DESKTOP_GREP picks
-// tests by name.
+// tests by name. HERMESH_DESKTOP_LINUX_ELSEWHERE=1 leaves out the specs
+// that run on Linux too, for a CI run that runs those on Linux, but for
+// health: its process limit counts threads on Linux, and a CI runner's
+// own and Electron's leave it too few, so CI runs it on the Mac.
 //
 // With HERMESH_DESKTOP_PREVIEW=<seconds> it keeps one world up instead, so
 // the app can be looked at against it:
@@ -148,6 +151,9 @@ func TestDesktop(t *testing.T) {
 		if runtime.GOOS == "windows" && !windowsSpecs[name] || runtime.GOOS != "windows" && name == "windows" || runtime.GOOS == "linux" && !linuxSpecs[name] {
 			continue
 		}
+		if runtime.GOOS != "linux" && linuxSpecs[name] && name != "health" && os.Getenv("HERMESH_DESKTOP_LINUX_ELSEWHERE") == "1" {
+			continue
+		}
 		t.Run(name, func(t *testing.T) {
 			if !clipboardSpecs[name] {
 				t.Parallel()
@@ -180,9 +186,10 @@ func TestDesktop(t *testing.T) {
 			if g := os.Getenv("HERMESH_DESKTOP_GREP"); g != "" {
 				args = append(args, "--grep", g)
 			}
-			env := []string{"HERMESH_E2E_FIXTURE=" + file, "HERMESH_DESKTOP_OUT=" + out, "HERMESH_PW_OUT=" + filepath.Join(t.TempDir(), "results")}
+			results := filepath.Join(t.TempDir(), "results")
+			env := []string{"HERMESH_E2E_FIXTURE=" + file, "HERMESH_DESKTOP_OUT=" + out, "HERMESH_PW_OUT=" + results}
 			if r := run(t, env, 10*time.Minute, "pnpm", args...); r.code != 0 {
-				t.Fatalf("playwright:\n%s\n%s", r.stdout, r.stderr)
+				t.Fatalf("playwright:\n%s\n%s%s", r.stdout, r.stderr, errorContexts(results))
 			} else {
 				t.Log(r.stdout)
 			}
@@ -652,11 +659,19 @@ exit 1
 	if err := os.WriteFile(filepath.Join(npmDir, "npm"), []byte(npmScript), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	// hermeshd looks for npm on its login shell's PATH first, which a runner's
+	// profile fills with its own Node: that npm installed the real qodercli from
+	// the registry, whose check never finished. A login shell that reads no
+	// profile leaves this PATH, the fake npm first.
+	loginShell := filepath.Join(home, "login-shell")
+	if err := os.WriteFile(loginShell, []byte("#!/bin/sh\nexec /bin/sh -c \"$2\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 
 	missing := filepath.Join(t.TempDir(), "not-installed")
 	env := []string{
 		"HOME=" + home,
-		"SHELL=/bin/sh",
+		"SHELL=" + loginShell,
 		"NPM_CONFIG_PREFIX=" + prefix,
 		"PATH=" + npmDir + ":/usr/bin:/bin",
 	}
@@ -709,12 +724,32 @@ func herSpec(t *testing.T, f desktopFixture, spec string) {
 	if g := os.Getenv("HERMESH_DESKTOP_GREP"); g != "" {
 		args = append(args, "--grep", g)
 	}
-	env := []string{"HERMESH_E2E_FIXTURE=" + file, "HERMESH_DESKTOP_OUT=" + out, "HERMESH_PW_OUT=" + filepath.Join(t.TempDir(), "results")}
+	results := filepath.Join(t.TempDir(), "results")
+	env := []string{"HERMESH_E2E_FIXTURE=" + file, "HERMESH_DESKTOP_OUT=" + out, "HERMESH_PW_OUT=" + results}
 	if r := run(t, env, 15*time.Minute, "pnpm", args...); r.code != 0 {
-		t.Fatalf("playwright:\n%s\n%s", r.stdout, r.stderr)
+		t.Fatalf("playwright:\n%s\n%s%s", r.stdout, r.stderr, errorContexts(results))
 	} else {
 		t.Log(r.stdout)
 	}
+}
+
+// errorContexts is what the page showed when each failed test stopped
+// (Playwright's error-context.md: its accessibility snapshot), for a CI log
+// that has no other way to show it.
+func errorContexts(results string) string {
+	var b strings.Builder
+	files, _ := filepath.Glob(filepath.Join(results, "*", "error-context.md"))
+	for _, f := range files {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		if len(data) > 16<<10 {
+			data = append(data[:16<<10], "\n…"...)
+		}
+		fmt.Fprintf(&b, "\n==== %s ====\n%s\n", filepath.Base(filepath.Dir(f)), data)
+	}
+	return b.String()
 }
 
 // desktopHerWorld is an owner Mac whose hermeshd can run Her (her, her-mock

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -386,5 +387,52 @@ func TestGetSessionPaginationAndContiguousCacheMerge(t *testing.T) {
 	mergedOverlap := mergeCachedProjectionPage(overlappingBase, disjointTail, 0)
 	if len(mergedOverlap.Items) != 40 || mergedOverlap.Items[0].Seq != 1 || mergedOverlap.Items[39].Seq != 40 || mergedOverlap.HasEarlierItems {
 		t.Fatalf("overlapping tail merge should keep full 1..40 suffix: len=%d hasEarlier=%v", len(mergedOverlap.Items), mergedOverlap.HasEarlierItems)
+	}
+}
+
+// A remote session watched before its conversation was cached (a first look,
+// GetSession answering meanwhile) keeps the whole conversation in the cache:
+// the watch's events go on from it, not from nothing, so with the machine away
+// every message still shows, not only the newest.
+func TestWatchedEventsFoldIntoTheCachedConversation(t *testing.T) {
+	d, err := Open(Config{DataDir: filepath.Join(t.TempDir(), "owner"), NoLocalMachine: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	o := d.owner()
+
+	sid := "s_remote_01watchfold"
+	sess := &sessionv1.Session{SessionId: sid, MachineId: "m_remote", Progress: &sessionv1.SessionProgress{LastEventSeq: 2}}
+	o.cacheSession(sess, &sessionv1.SessionProjection{Session: sess, Items: []*sessionv1.TurnItem{
+		{ItemId: "i1", SessionId: sid}, {ItemId: "i2", SessionId: sid},
+	}})
+
+	// The watch began before that was cached: it holds no projection.
+	proj := o.cacheWatchedEvent(sid, nil, &sessionv1.SessionEvent{
+		Seq: 3, SessionId: sid, Type: "item.created", Item: &sessionv1.TurnItem{ItemId: "i3", SessionId: sid},
+	})
+	var ids []string
+	for _, it := range o.cachedProjectionOnly(sid).GetItems() {
+		ids = append(ids, it.ItemId)
+	}
+	if len(proj.GetItems()) != 3 || strings.Join(ids, ",") != "i1,i2,i3" {
+		t.Fatalf("cached items %v, watch's %d: want the whole conversation, i1,i2,i3", ids, len(proj.GetItems()))
+	}
+
+	// The other order: the watch's first events came before GetSession cached the conversation.
+	watch := &sessionv1.SessionProjection{Session: sess, Items: []*sessionv1.TurnItem{{ItemId: "i3", SessionId: sid}}}
+	o.cacheSession(sess, &sessionv1.SessionProjection{Session: sess, Items: []*sessionv1.TurnItem{
+		{ItemId: "i1", SessionId: sid}, {ItemId: "i2", SessionId: sid}, {ItemId: "i3", SessionId: sid},
+	}})
+	o.cacheWatchedEvent(sid, watch, &sessionv1.SessionEvent{
+		Seq: 4, SessionId: sid, Type: "item.created", Item: &sessionv1.TurnItem{ItemId: "i4", SessionId: sid},
+	})
+	ids = nil
+	for _, it := range o.cachedProjectionOnly(sid).GetItems() {
+		ids = append(ids, it.ItemId)
+	}
+	if strings.Join(ids, ",") != "i1,i2,i3,i4" {
+		t.Fatalf("cached items %v after the watch went on: want i1,i2,i3,i4", ids)
 	}
 }

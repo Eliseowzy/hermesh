@@ -1,6 +1,7 @@
 package transport
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"net"
@@ -8,6 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"golang.org/x/net/http2"
 )
 
 // A tunnel's client notices a machine that stopped answering (frozen, or
@@ -156,3 +159,69 @@ func TestH2ClientHeardAdvancesOnStreamedReads(t *testing.T) {
 		t.Fatalf("Heard() did not advance on streamed chunk: h1=%v beforeSecond=%v h2=%v", h1, beforeSecond, h2)
 	}
 }
+
+// Only what the peer's handlers send counts as heard: a ping's ack, which its
+// HTTP/2 stack sends while its handlers answer nothing, does not; a stream's
+// data does, however its frames are cut across reads.
+func TestH2ClientHeardIgnoresTransportFrames(t *testing.T) {
+	clientSide, serverSide := net.Pipe()
+	t.Cleanup(func() {
+		clientSide.Close()
+		serverSide.Close()
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	go ServeH2(ctx, serverSide, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	c, err := NewTunnelClient(clientSide)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Close() })
+	// The server's SETTINGS come in with the first ping's ack.
+	if err := c.cc.Ping(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// Unchanged rather than earlier than the ping: Windows' clock can read the
+	// same instant for both.
+	before := c.Heard()
+	if err := c.cc.Ping(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if h := c.Heard(); !h.Equal(before) {
+		t.Fatalf("a ping's ack counted as heard: %v, was %v", h, before)
+	}
+
+	// Frames read a byte at a time: SETTINGS, WINDOW_UPDATE and PING leave it, DATA on a stream sets it.
+	var frames bytes.Buffer
+	fr := http2.NewFramer(&frames, nil)
+	fr.WriteSettings()
+	fr.WriteWindowUpdate(0, 1024)
+	fr.WritePing(true, [8]byte{})
+	quiet := frames.Len()
+	fr.WriteData(1, false, []byte("hello"))
+	var read atomic.Int64
+	conn := &readTrackingConn{Conn: oneByteConn{bytes.NewReader(frames.Bytes())}, read: &read}
+	for i := 0; ; i++ {
+		if _, err := conn.Read(make([]byte, 1)); err != nil {
+			break
+		}
+		if i < quiet && read.Load() != 0 {
+			t.Fatalf("heard after %d bytes of SETTINGS, WINDOW_UPDATE and PING", i+1)
+		}
+	}
+	if read.Load() == 0 {
+		t.Fatal("a stream's DATA frame was not heard")
+	}
+}
+
+// oneByteConn is a net.Conn that reads a byte at a time from r.
+type oneByteConn struct{ r io.Reader }
+
+func (c oneByteConn) Read(p []byte) (int, error)     { return c.r.Read(p[:min(1, len(p))]) }
+func (oneByteConn) Write(p []byte) (int, error)      { return len(p), nil }
+func (oneByteConn) Close() error                     { return nil }
+func (oneByteConn) LocalAddr() net.Addr              { return nil }
+func (oneByteConn) RemoteAddr() net.Addr             { return nil }
+func (oneByteConn) SetDeadline(time.Time) error      { return nil }
+func (oneByteConn) SetReadDeadline(time.Time) error  { return nil }
+func (oneByteConn) SetWriteDeadline(time.Time) error { return nil }

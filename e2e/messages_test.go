@@ -1112,6 +1112,14 @@ func TestMessages(t *testing.T) {
 	slowly(t, 30*time.Second, "the turn the waiting message started", func() bool {
 		return w.get(s.SessionID).Result == "while you were away"
 	})
+	// Bot's question outlasts the restart too (its turn resumes once answered):
+	// helper's message waits behind it, and has its turn once it is answered.
+	if st := w.get(q2.SessionID).Status; st != "waiting_input" {
+		t.Fatalf("bot's question after the restart: %s", st)
+	}
+	if r := w.cli(30*time.Second, "session", "answer", q2.SessionID, "--choose", "1"); r.code != 0 {
+		t.Fatalf("answering bot's question after the restart: %+v", r)
+	}
 	slowly(t, 30*time.Second, "helper's turn after the restart", func() bool {
 		return w.get(q2.SessionID).Result == "after the restart"
 	})

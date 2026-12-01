@@ -104,6 +104,7 @@ func (c *Core) Resume() {
 	started := time.Now()
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.srv.SetKeepAlivesEnabled(true)
 	c.listenLocked()
 	if c.cancel != nil {
 		return
@@ -132,6 +133,7 @@ func (c *Core) Pause() {
 		c.ln.Close()
 		c.ln = nil
 	}
+	c.srv.SetKeepAlivesEnabled(false) // nor on a connection kept open for the next call
 	c.mu.Unlock()
 	c.o.Pause()
 	if cancel != nil {

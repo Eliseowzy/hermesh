@@ -92,7 +92,14 @@ func TestClaudeFromDesktopApp(t *testing.T) {
 		os.MkdirAll(dir, 0o755)
 		os.WriteFile(filepath.Join(dir, "claude"), []byte("#!/bin/sh\ncase \"$1\" in --version) echo \""+v+" (Claude Code)\";; auth) echo '{\"loggedIn\":true}';; esac\n"), 0o755)
 	}
-	w := newOwnerMac(t, []string{"HOME=" + home, "PATH=/usr/bin:/bin", "SHELL=/bin/sh"}, &localv1.GrantSpec{Agents: []string{"claude"}})
+	// hermeshd looks for agents on its login shell's PATH first, which the
+	// system profile may fill with a real Claude Code: a login shell that reads
+	// no profile leaves no CLI on PATH.
+	loginShell := filepath.Join(home, "login-shell")
+	if err := os.WriteFile(loginShell, []byte("#!/bin/sh\nexec /bin/sh -c \"$2\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	w := newOwnerMac(t, []string{"HOME=" + home, "PATH=/usr/bin:/bin", "SHELL=" + loginShell}, &localv1.GrantSpec{Agents: []string{"claude"}})
 	ctx := context.Background()
 	eventually(t, 30*time.Second, "Claude Code 2.1.299, logged in", func() bool {
 		res, err := w.app.client.ListMachines(ctx, &localv1.ListMachinesRequest{})

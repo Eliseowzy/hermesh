@@ -34,14 +34,21 @@ jobs:
       ios: ${{ steps.route.outputs.ios }}
       hermeshkit: ${{ steps.route.outputs.hermeshkit }}
       ios_suite: ${{ steps.route.outputs.ios_suite }}
+      ios_shards: ${{ steps.ios.outputs.shards }}
+      ios_multi: ${{ steps.ios.outputs.multi }}
       packaging: ${{ steps.route.outputs.packaging }}
       mac_native: ${{ steps.route.outputs.mac_native }}
+      # The hermeshkit and mac_native checks share one Mac.
+      mac_swift: ${{ steps.route.outputs.hermeshkit == 'true' || steps.route.outputs.mac_native == 'true' }}
       go_macos: ${{ steps.route.outputs.go_macos }}
       go_e2e: ${{ steps.route.outputs.go_e2e }}
       linux_docker: ${{ steps.route.outputs.linux_docker }}
       her_integration: ${{ steps.route.outputs.her_integration }}
       console_only: ${{ steps.route.outputs.console_only }}
       desktop_e2e: ${{ steps.route.outputs.desktop_e2e }}
+      # On a pull request the desktop specs that run on Linux too run there
+      # (desktop-linux), and the Mac runs its own; main runs all on the Mac.
+      desktop_linux: ${{ github.event_name == 'pull_request' && (inputs.full || steps.route.outputs.mode == 'full' || steps.route.outputs.desktop_e2e == 'true') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -56,6 +63,9 @@ jobs:
         run: |
           router=scripts/ci/route.py
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            # The merge GitHub made is on the base branch as it is now: the event's base.sha stays where the
+            # pull request began, and once main moves on it is no parent of the merge (the router then runs all).
+            BASE=$(git rev-parse HEAD^1 2>/dev/null) || BASE=''
             router="$RUNNER_TEMP/ci-route.py"
             git show "$BASE:scripts/ci/route.py" > "$router" || true
           elif [ "$GITHUB_EVENT_NAME" = push ] && ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
@@ -70,6 +80,25 @@ jobs:
             decision="$result"
           fi
           printf '%s\n' "$decision" | tee -a "$GITHUB_OUTPUT"
+      # The review suite, or two or more suites, run on simulators of their own
+      # with one build (ios-build); the demo task alone or one suite runs in one
+      # job, where the build's upload and another Mac would cost more than they save.
+      - name: iOS UI test shards
+        id: ios
+        env:
+          SUITE: ${{ (inputs.full || steps.route.outputs.mode == 'full') && 'full' || steps.route.outputs.ios_suite || 'smoke' }}
+          SELECTED: ${{ inputs.full || steps.route.outputs.mode == 'full' || steps.route.outputs.ios == 'true' }}
+        run: |
+          if [ "$SELECTED" != true ]; then
+            shards='["smoke"]'
+          elif [ "$SUITE" = full ]; then
+            shards='["full/1","full/2","full/3","full/4"]'
+          else
+            shards=$(jq -cn --arg s "$SUITE" '[$s | splits(" +") | select(. != "" and . != "smoke")] as $l
+              | if ($l | length) > 1 then ["smoke " + $l[0]] + $l[1:] else [(["smoke"] + $l) | join(" ")] end')
+          fi
+          multi=$(jq -r 'length > 1' <<< "$shards")
+          printf 'shards=%s\nmulti=%s\n' "$shards" "$multi" | tee -a "$GITHUB_OUTPUT"
       - name: Validate Her public content and generated reference
         if: steps.route.outputs.mode == 'full' || steps.route.outputs.her_static == 'true'
         run: |
@@ -78,28 +107,13 @@ jobs:
       - name: Routing regression tests
         run: python3 -I scripts/ci/test_route.py
 
-  hermeshkit:
+  # The app and its UI tests, built once for ios-demo's shards (see changes).
+  ios-build:
     needs: changes
-    if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.hermeshkit == 'true'
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Swift package tests and offline demo checks
-        run: packages/HermeshKit/test.sh "$RUNNER_TEMP/hermeshkit"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: hermeshkit-tests
-          path: ${{ runner.temp }}/hermeshkit/*.log
-          if-no-files-found: ignore
-
-  ios-demo:
-    needs: changes
-    if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.ios == 'true'
+    if: needs.changes.outputs.ios_multi == 'true'
     # The app already uses iOS 27.1 layout APIs; macos-latest still selects the 26.x SDK.
     runs-on: xcode-27
-    # The review suite (ios_suite=full) alone takes 47–62 minutes on this runner.
-    timeout-minutes: 90
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -109,14 +123,96 @@ jobs:
         with:
           node-version: 24
       - run: corepack enable
-      - name: Review demo on the simulator
+      # The Go core is rebuilt only when what it is built from changed. build-core.sh
+      # trusts its framework when newer than every source: a restored one is,
+      # once touched, as the key covers those sources.
+      - name: Xcode SDK
+        id: sdk
+        run: echo "version=$(xcrun --sdk iphonesimulator --show-sdk-version)" >> "$GITHUB_OUTPUT"
+      - name: Cache the Go core
+        id: core
+        uses: actions/cache@v4
+        with:
+          path: apps/ios/build/HermeshCore.xcframework
+          key: ios-core-${{ steps.sdk.outputs.version }}-${{ hashFiles('go.mod', 'go.sum', 'cmd/**/*.go', 'internal/**/*.go', 'pkg/**/*.go', 'gen/**/*.go', 'third_party/pion-ice/**', 'apps/ios/scripts/build-core.sh') }}
+      - name: Trust the restored Go core
+        if: steps.core.outputs.cache-hit == 'true'
+        run: touch apps/ios/build/HermeshCore.xcframework/Info.plist
+      - name: Build the app and its UI tests
+        run: apps/ios/scripts/test-demo-ui.sh "$RUNNER_TEMP/ios-demo" build
+      # An artifact keeps no file modes: the products go as a tarball.
+      - name: Pack the products
+        run: tar -czf "$RUNNER_TEMP/ios-products.tgz" -C "$RUNNER_TEMP/ios-demo/derived/Build" Products
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-products
+          path: ${{ runner.temp }}/ios-products.tgz
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: ios-build-logs
+          path: ${{ runner.temp }}/ios-demo/*.log
+          if-no-files-found: ignore
+
+  ios-demo:
+    needs: [changes, ios-build]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.ios == 'true') && (needs.ios-build.result == 'success' || needs.ios-build.result == 'skipped') }}
+    runs-on: xcode-27
+    # The review suite in one job took 47–62 minutes; a shard of it, or a single suite, far less.
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        tests: ${{ fromJSON(needs.changes.outputs.ios_shards) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        if: needs.changes.outputs.ios_multi != 'true'
+        with:
+          node-version: 24
+      - if: needs.changes.outputs.ios_multi != 'true'
+        run: corepack enable
+      # The Go core is rebuilt only when what it is built from changed. build-core.sh
+      # trusts its framework when newer than every source: a restored one is,
+      # once touched, as the key covers those sources.
+      - name: Xcode SDK
+        if: needs.changes.outputs.ios_multi != 'true'
+        id: sdk
+        run: echo "version=$(xcrun --sdk iphonesimulator --show-sdk-version)" >> "$GITHUB_OUTPUT"
+      - name: Cache the Go core
+        if: needs.changes.outputs.ios_multi != 'true'
+        id: core
+        uses: actions/cache@v4
+        with:
+          path: apps/ios/build/HermeshCore.xcframework
+          key: ios-core-${{ steps.sdk.outputs.version }}-${{ hashFiles('go.mod', 'go.sum', 'cmd/**/*.go', 'internal/**/*.go', 'pkg/**/*.go', 'gen/**/*.go', 'third_party/pion-ice/**', 'apps/ios/scripts/build-core.sh') }}
+      - name: Trust the restored Go core
+        if: steps.core.outputs.cache-hit == 'true'
+        run: touch apps/ios/build/HermeshCore.xcframework/Info.plist
+      - uses: actions/download-artifact@v4
+        if: needs.changes.outputs.ios_multi == 'true'
+        with:
+          name: ios-products
+          path: ${{ runner.temp }}
+      - name: Unpack the products
+        if: needs.changes.outputs.ios_multi == 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/ios-demo/derived/Build"
+          tar -xzf "$RUNNER_TEMP/ios-products.tgz" -C "$RUNNER_TEMP/ios-demo/derived/Build"
+      - name: Review demo on the simulator (${{ matrix.tests }})
         env:
-          SUITE: ${{ needs.changes.outputs.exhaustive == 'true' && 'full' || needs.changes.outputs.ios_suite || 'smoke' }}
+          SUITE: ${{ matrix.tests }}
+          PREBUILT: ${{ needs.changes.outputs.ios_multi == 'true' && '1' || '' }}
         run: apps/ios/scripts/test-demo-ui.sh "$RUNNER_TEMP/ios-demo" "$SUITE"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ios-demo-release
+          name: ios-demo-release-${{ strategy.job-index }}
           path: |
             ${{ runner.temp }}/ios-demo/*.log
             ${{ runner.temp }}/ios-demo/review.xcresult
@@ -136,6 +232,7 @@ jobs:
         with:
           go-version-file: go.mod
       - name: lint
+        if: matrix.os == 'ubuntu-latest'
         run: make lint
       - name: contract compatibility
         if: github.event_name == 'pull_request'
@@ -144,20 +241,37 @@ jobs:
         run: make test
       - name: installer terminal interaction
         run: python3 scripts/test_install.py
-      - name: end-to-end (scripted agents)
-        if: needs.changes.outputs.exhaustive == 'true' || needs.changes.outputs.go_e2e == 'true'
-        run: make e2e
-        env:
-          # Race-detector binaries on one runner: a data race fails the test.
-          HERMESH_E2E_RACE: ${{ matrix.os == 'ubuntu-latest' && '1' || '' }}
-      - name: Relay, daemon and CLI user journey
-        if: ${{ needs.changes.outputs.exhaustive != 'true' && needs.changes.outputs.go_e2e != 'true' }}
-        run: go test ./e2e -run '^Test(UserJourney|MobileNetwork)$' -count=1 -timeout 10m
       - name: Linux installer and systemd containers
         if: matrix.os == 'ubuntu-latest' && (needs.changes.outputs.exhaustive == 'true' || needs.changes.outputs.linux_docker == 'true')
         run: go test ./e2e -run '^(TestLinuxMachineInDocker|TestLinuxFirstInstall|TestLinuxUninstall|TestLinuxUpdate|TestLinuxInstallAndProviderSessions)$' -count=1 -v -timeout 15m
         env:
           HERMESH_DOCKER: "1"
+  # The Go end-to-end tests beside go's unit tests, on the same systems: all of them in three
+  # shards when routing asks for them (make e2e locally), else the relay, daemon and CLI journey.
+  go-e2e:
+    needs: changes
+    if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.go == 'true'
+    strategy:
+      # Each shard says what failed in its own tests, whatever another's do.
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON((needs.changes.outputs.mode == 'full' || needs.changes.outputs.go_macos == 'true') && '["ubuntu-latest","macos-latest"]' || '["ubuntu-latest"]') }}
+        shard: ${{ fromJSON((needs.changes.outputs.exhaustive == 'true' || needs.changes.outputs.go_e2e == 'true') && '[1,2,3]' || '[0]') }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: end-to-end (scripted agents)
+        if: matrix.shard != 0
+        run: scripts/ci/e2e-shard.sh ${{ matrix.shard }} 3
+        env:
+          # Race-detector binaries on one runner: a data race fails the test.
+          HERMESH_E2E_RACE: ${{ matrix.os == 'ubuntu-latest' && '1' || '' }}
+      - name: Relay, daemon and CLI user journey
+        if: matrix.shard == 0
+        run: go test ./e2e -run '^Test(UserJourney|MobileNetwork)$' -count=1 -timeout 10m
   # Computer Control's helper for Linux (docs/computer-control-linux.md): its
   # own tests, then end to end on X11, Sway and GNOME in containers.
   screen-linux:
@@ -271,6 +385,23 @@ jobs:
         with:
           node-version: 24
       - run: corepack enable
+      - name: pnpm store
+        id: pnpm
+        shell: bash
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ${{ steps.pnpm.outputs.path }}
+          key: pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-${{ runner.arch }}-
+      - name: Cache Electron's download
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/electron
+            ~/Library/Caches/electron
+            ~/AppData/Local/electron/Cache
+          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
       - name: Console types
         if: needs.changes.outputs.console_only == 'true'
         run: |
@@ -316,6 +447,65 @@ jobs:
       - name: end-to-end (desktop app and signer)
         if: needs.changes.outputs.exhaustive == 'true' || needs.changes.outputs.desktop_e2e == 'true'
         run: go test ./e2e -run 'TestDesktop|TestSigner' -count=1 -v -timeout 45m
+        env:
+          HERMESH_DESKTOP_LINUX_ELSEWHERE: ${{ needs.changes.outputs.desktop_linux == 'true' && '1' || '' }}
+  # TestDesktop's specs that run on Linux too (linuxSpecs), under Xvfb, on
+  # cheaper runners: the clipboard's specs, one at a time, and the others side
+  # by side, at once.
+  desktop-linux:
+    needs: changes
+    if: needs.changes.outputs.desktop_linux == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # health runs on the Mac (e2e/desktop_test.go, TestDesktop).
+          - specs: clipboard
+            run: '^TestDesktop$/^(session|settings|sheets)$'
+            skip: ''
+          # The rest side by side, in two parts: fourteen Electron apps at once starve a
+          # four-core runner, and hover and drag steps time out.
+          - specs: long
+            run: '^TestDesktop$/^(sessionlist|onboarding|conversation|thread-v2)$'
+            skip: ''
+          - specs: others
+            run: '^TestDesktop$'
+            skip: '^TestDesktop$/^(health|session|settings|sheets|sessionlist|onboarding|conversation|thread-v2)$'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - name: pnpm store
+        id: pnpm
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ${{ steps.pnpm.outputs.path }}
+          key: pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-${{ runner.arch }}-
+      - name: Cache Electron's download
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/electron
+          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - run: pnpm install --frozen-lockfile
+      # Ubuntu 24.04 keeps unprivileged user namespaces from unconfined programs,
+      # which Chromium's sandbox needs; the app is not installed here with its
+      # AppArmor profile, so allow them as on an ordinary desktop.
+      - name: Let Electron's sandbox start
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: end-to-end (desktop app, ${{ matrix.specs }})
+        run: xvfb-run -a go test ./e2e -run "$RUN" -skip "$SKIP" -count=1 -v -timeout 25m
+        env:
+          RUN: ${{ matrix.run }}
+          SKIP: ${{ matrix.skip }}
   windows-app:
     needs: changes
     if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.windows_app == 'true'
@@ -330,22 +520,54 @@ jobs:
         with:
           node-version: 24
       - run: corepack enable
+      - name: pnpm store
+        id: pnpm
+        shell: bash
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ${{ steps.pnpm.outputs.path }}
+          key: pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-${{ runner.arch }}-
+      - name: Cache Electron's download
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/electron
+            ~/Library/Caches/electron
+            ~/AppData/Local/electron/Cache
+          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
       - run: pnpm install --frozen-lockfile
       - name: end-to-end (desktop app)
         run: go test ./e2e -run '^TestDesktop$' -count=1 -v -timeout 30m
 
+  # The Swift packages: HermeshKit (hermeshkit) and the Mac's screen helper and
+  # signer (mac_native), on one Mac, each part when it is routed.
   mac-native:
     needs: changes
-    if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.mac_native == 'true'
+    if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.mac_swift == 'true'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Swift package tests and offline demo checks
+        if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.hermeshkit == 'true'
+        run: packages/HermeshKit/test.sh "$RUNNER_TEMP/hermeshkit"
+      - uses: actions/upload-artifact@v4
+        if: always() && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.hermeshkit == 'true')
+        with:
+          name: hermeshkit-tests
+          path: ${{ runner.temp }}/hermeshkit/*.log
+          if-no-files-found: ignore
       - uses: actions/setup-go@v5
+        if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.mac_native == 'true'
         with:
           go-version-file: go.mod
-      - run: swift test --package-path apps/screen/macos
-      - run: swift test --package-path apps/signer/macos
-      - run: go test ./e2e -run '^TestSignerApp$' -count=1 -v -timeout 10m
+      - if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.mac_native == 'true'
+        run: swift test --package-path apps/screen/macos
+      - if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.mac_native == 'true'
+        run: swift test --package-path apps/signer/macos
+      - if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.mac_native == 'true'
+        run: go test ./e2e -run '^TestSignerApp$' -count=1 -v -timeout 10m
 
   packaging:
     needs: changes
@@ -356,8 +578,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      # From the Go module proxy, not Docker Hub, whose anonymous pulls a shared runner is often refused (429).
       - name: Validate release workflows
-        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 -shellcheck= -pyflakes= .github/workflows/{release,relay-image,promote}.yml
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -shellcheck= -pyflakes= .github/workflows/{release,relay-image,promote}.yml
       - name: Check packaging scripts and test their dependencies
         run: |
           for file in apps/desktop/scripts/*.mjs; do node --check "$file"; done
@@ -376,7 +602,7 @@ jobs:
 
   ci-ok:
     if: always()
-    needs: [changes, go, screen-linux, windows, windows-arm, app, ios-demo, hermeshkit, mac-native, packaging]
+    needs: [changes, go, go-e2e, screen-linux, windows, windows-arm, app, desktop-linux, ios-build, ios-demo, mac-native, packaging]
     runs-on: ubuntu-latest
     permissions: {}
     steps:
@@ -394,13 +620,14 @@ jobs:
             | if $changes.result != "success" then error("changes: \($changes.result)")
               elif $mode != "full" and $mode != "routed" then error("Invalid CI mode: \($mode)")
               else
-                {go: "go", "screen-linux": "screen_linux", windows: "windows",
-                 "windows-arm": "windows_arm", app: "app", "ios-demo": "ios", hermeshkit: "hermeshkit",
-                 "mac-native": "mac_native", packaging: "packaging"}
-                | to_entries
-                | map(.key as $job
+                ({go: "go", "go-e2e": "go", "screen-linux": "screen_linux", windows: "windows",
+                  "windows-arm": "windows_arm", app: "app", "ios-demo": "ios", "ios-build": "ios_multi",
+                  "mac-native": "mac_swift", packaging: "packaging"} | to_entries)
+                # Jobs whose flag holds in a full run too.
+                + ({"desktop-linux": "desktop_linux"} | to_entries | map(.exact = true))
+                | map(.key as $job | .exact as $exact
                     | $changes.outputs[.value] as $flag
-                    | (if $mode == "full" or $flag == "true" then "success"
+                    | (if $mode == "full" and ($exact | not) or $flag == "true" then "success"
                        elif $flag == "false" then "skipped"
                        else error("\($job): missing or invalid routing flag") end) as $expected
                     | $needs[$job].result as $actual

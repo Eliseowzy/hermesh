@@ -1209,7 +1209,7 @@ type session struct {
 	agyLogMu       sync.Mutex
 	agyLogPath     string
 	agyLogOffset   atomic.Int64
-	seenTaskMsgs   map[string]bool
+	seenTaskMsgs   map[string]int // -1: settled a task; else how many tasks were known when it matched none
 	turnSeq        uint64
 	turnCtx        context.Context
 	inPrompt       bool
@@ -2314,7 +2314,7 @@ func (s *session) syncAntigravityCompletionsLocked() []runtime.Event {
 		return nil
 	}
 	if s.seenTaskMsgs == nil {
-		s.seenTaskMsgs = map[string]bool{}
+		s.seenTaskMsgs = map[string]int{}
 	}
 	done := map[*acpBgTask]agyTaskCompletion{}
 	var progress []runtime.Event
@@ -2329,7 +2329,10 @@ func (s *session) syncAntigravityCompletionsLocked() []runtime.Event {
 				continue
 			}
 			full := filepath.Join(dir, name)
-			if s.seenTaskMsgs[full] {
+			// A message that matched no task is read again once a task is added: a task that
+			// ends at once can write it before the agent says it started the task.
+			seen := s.seenTaskMsgs[full]
+			if seen == -1 || seen == len(s.bgTasks) || seen > 0 && s.agyInitialMsgs[full] {
 				continue
 			}
 			raw, rErr := os.ReadFile(full)
@@ -2354,11 +2357,11 @@ func (s *session) syncAntigravityCompletionsLocked() []runtime.Event {
 			if json.Unmarshal(raw, &msg) != nil {
 				continue
 			}
-			s.seenTaskMsgs[full] = true
+			s.seenTaskMsgs[full] = len(s.bgTasks)
 
 			// A one-shot timer with TimerCondition ('any' or a sender ID) is canceled early by Antigravity
 			// as soon as a matching wakeup message arrives.
-			if !msg.HideFromUser && msg.Sender != "" {
+			if seen == 0 && !msg.HideFromUser && msg.Sender != "" {
 				for _, cand := range s.bgTasks {
 					if !cand.running || cand.timerCondition == "" || msg.Sender == cand.agentID || cand.ignoreCondMsgs[full] {
 						continue
@@ -2381,6 +2384,7 @@ func (s *session) syncAntigravityCompletionsLocked() []runtime.Event {
 			if bg == nil {
 				continue
 			}
+			s.seenTaskMsgs[full] = -1
 			msgTitle := strings.TrimSpace(msg.RenderDetails.MessageTitle)
 			switch {
 			case strings.Contains(msg.Content, "finished with result:"):
@@ -3076,7 +3080,9 @@ func (s *session) emitPromptUsage(raw json.RawMessage) string {
 	return res.StopReason
 }
 
-var agyStreamedQuotaRE = regexp.MustCompile(`(?i)^\s*⚠\x{fe0f}?\s*(?:individual |team |organization |weekly |daily |five[- ]hour |5[- ]hour |model |usage )?quota (?:reached|exceeded)[.!][^\r\n]*$`)
+// The notice, and only the sentences a notice goes on with: a reply that
+// quotes it and says more is a reply.
+var agyStreamedQuotaRE = regexp.MustCompile(`(?i)^\s*⚠\x{fe0f}?\s*(?:individual |team |organization |weekly |daily |five[- ]hour |5[- ]hour |model |usage )?quota (?:reached|exceeded)[.!](?:\s+(?:please|resets?|upgrade|try|wait|contact|your?)\b(?:[^.!\r\n]|\.\d)*[.!]?)*\s*$`)
 
 func (s *session) onPromptResult(r rpcRes) {
 	if r.err == nil {

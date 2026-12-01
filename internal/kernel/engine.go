@@ -148,6 +148,19 @@ func (p *Principal) canViewSession(s *sessionv1.Session) bool {
 	return s.GetActor().GetId() == p.Actor.GetId() || s.GetCreatedBy() == p.Actor.GetId()
 }
 
+// canStopSession: the owner, Her and the client that started a session may
+// interrupt or archive it; another client that sees it may only write to it.
+func (p *Principal) canStopSession(s *sessionv1.Session) bool {
+	if !p.canViewSession(s) {
+		return false
+	}
+	switch p.Actor.GetKind() {
+	case sessionv1.ActorKind_ACTOR_KIND_OWNER, sessionv1.ActorKind_ACTOR_KIND_HER:
+		return true
+	}
+	return s.GetActor().GetId() == p.Actor.GetId() || s.GetCreatedBy() == p.Actor.GetId()
+}
+
 func defaultRuntimeModeFor(p *Principal, requested identityv1.RuntimeMode) identityv1.RuntimeMode {
 	if policy.Rank(requested) > 0 {
 		return requested
@@ -2376,6 +2389,39 @@ func (e *Engine) DispatchMessage(ctx context.Context, p *Principal, req *session
 		intent = sessionv1.DispatchIntent_DISPATCH_INTENT_AUTO
 	}
 
+	// A client's message to the question its own turn asks answers it
+	// (docs/agent-messages.md §7.2); the owner's goes past the question, as
+	// the apps' composer does, and so does a message naming another model.
+	if _, shell := ParseShellShortcut(p.Actor, req.Text); !shell && intent == sessionv1.DispatchIntent_DISPATCH_INTENT_AUTO && req.ModelSelection == nil &&
+		sess.Status == sessionv1.SessionStatus_SESSION_STATUS_WAITING_INPUT && sess.PendingRequestId != "" &&
+		p.Actor.GetKind() != sessionv1.ActorKind_ACTOR_KIND_OWNER && p.Actor.GetKind() != sessionv1.ActorKind_ACTOR_KIND_HER {
+		reqs, _ := e.st.RuntimeRequests(sess.SessionId)
+		for _, r := range reqs {
+			if r.RequestId != sess.PendingRequestId || r.Status != sessionv1.RuntimeRequestStatus_RUNTIME_REQUEST_STATUS_PENDING ||
+				r.Kind != sessionv1.RuntimeRequestKind_RUNTIME_REQUEST_KIND_USER_INPUT {
+				continue
+			}
+			run, _ := e.st.Run(r.RunId)
+			if !e.canAnswerQuestion(p, sess, run) || !sameConversation(p, strings.TrimSpace(req.Conversation), sess, run) {
+				break
+			}
+			qid := "q1"
+			if qs := r.GetUserInput().GetQuestions(); len(qs) > 0 {
+				qid = qs[0].Id
+			}
+			unlock()
+			res, err := e.RespondRuntimeRequest(ctx, p, &sessionv1.RespondRuntimeRequestRequest{
+				SessionId: sess.SessionId,
+				RequestId: r.RequestId,
+				Answers:   map[string]*sessionv1.QuestionAnswer{qid: {CustomText: req.Text, Attachments: req.Attachments}},
+			})
+			if err != nil {
+				return nil, err
+			}
+			return &sessionv1.DispatchMessageResponse{Session: res.Session}, nil
+		}
+	}
+
 	// Resolve effective selection & modes (applying optional per-dispatch overrides).
 	sel := proto.Clone(sess.ModelSelection).(*sessionv1.ModelSelection)
 	if req.ModelSelection != nil && req.ModelSelection.InstanceId != "" {
@@ -2629,6 +2675,7 @@ func (e *Engine) DispatchMessage(ctx context.Context, p *Principal, req *session
 		sNow.Result = ""
 		sNow.Progress.LastFailure = nil
 		sNow.Progress.TurnCount++
+		sNow.Progress.LastMessageExcerpt = "" // what the agent says in this turn
 		sNow.Progress.TurnStartedAt = now
 		startedRun = &sessionv1.Run{
 			RunId:                  newID("run"),
@@ -2779,7 +2826,7 @@ func (e *Engine) DeliverInboundMail(ctx context.Context, p *Principal, sessionID
 		}
 		if pendingReq != nil && pendingReq.Kind == sessionv1.RuntimeRequestKind_RUNTIME_REQUEST_KIND_USER_INPUT {
 			activeRun, _ := e.st.Run(pendingReq.RunId)
-			if e.canAnswerQuestion(p, sess, activeRun) {
+			if e.canAnswerQuestion(p, sess, activeRun) && sameConversation(p, senderConv, sess, activeRun) {
 				ansMap := map[string]*sessionv1.QuestionAnswer{}
 				if qs := pendingReq.GetUserInput().GetQuestions(); len(qs) > 0 {
 					ansMap[qs[0].Id] = &sessionv1.QuestionAnswer{CustomText: rawText, Attachments: attachments}
@@ -3003,6 +3050,7 @@ func (e *Engine) DeliverInboundMail(ctx context.Context, p *Principal, sessionID
 		sNow.Result = ""
 		sNow.Progress.LastFailure = nil
 		sNow.Progress.TurnCount++
+		sNow.Progress.LastMessageExcerpt = "" // what the agent says in this turn
 		sNow.Progress.TurnStartedAt = now
 		startedRun = &sessionv1.Run{
 			RunId:              newID("run"),
@@ -3379,6 +3427,14 @@ func (e *Engine) buildStartSpec(runCtx context.Context, sess *sessionv1.Session,
 	}
 	if e.cfg.ExtraEnv != nil {
 		spec.ExtraEnv = e.cfg.ExtraEnv(sess.SessionId)
+	}
+	if spec.ExtraEnv == nil {
+		spec.ExtraEnv = map[string]string{}
+	}
+	// The agent knows it is a Hermesh session; the hooks a user installed for
+	// it then leave it alone, its machine handing it its messages (hermesh hook).
+	if _, ok := spec.ExtraEnv["HERMESH_SESSION"]; !ok {
+		spec.ExtraEnv["HERMESH_SESSION"] = sess.SessionId
 	}
 	if e.cfg.DataDir != "" {
 		tmp := filepath.Join(e.cfg.DataDir, "sessions", sess.SessionId, "tmp")
@@ -3853,12 +3909,14 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 					if pr.RunId != runID && pr.ProviderSessionId == "" && strings.TrimSpace(pr.Prompt) != "" &&
 						pr.Ordinal > 0 && pr.Ordinal < curRun.Ordinal &&
 						(pr.Status == sessionv1.RunStatus_RUN_STATUS_FAILED ||
-							(pr.Status == sessionv1.RunStatus_RUN_STATUS_INTERRUPTED && !strings.HasPrefix(pr.ErrorMessage, "steered by "))) {
+							// someone stopped it: what it was to run never runs (a restart keeps it)
+							(pr.Status == sessionv1.RunStatus_RUN_STATUS_INTERRUPTED && !strings.HasPrefix(pr.ErrorMessage, "steered by ") &&
+								!strings.HasPrefix(pr.ErrorMessage, "interrupted by "))) {
 						priorUnexecuted = append(priorUnexecuted, agentPrompt(pr.Prompt, pr.Quotes))
 					}
 				}
 				if len(priorUnexecuted) > 0 {
-					promptToSend = strings.Join(append(priorUnexecuted, runPrompt), "\n")
+					promptToSend = strings.Join(append(priorUnexecuted, runPrompt), "\n\n")
 				}
 			}
 			if postRewindNotice != "" {
@@ -3869,6 +3927,16 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 			}
 		}
 
+		// Stopped while the agent started (a steer or an interrupt that found no agent
+		// to tell yet): the turn is not sent, or it would run on with no one waiting.
+		if runCtx.Err() != nil {
+			if e.bgCtx.Err() == nil && pump.clearActiveIf(runID) {
+				activeLease.SetInTurn(false)
+				cp, cumStat := e.captureTurnCheckpoint(sessionID, runID, curRun.Ordinal, workdir, prevTreeOID)
+				e.finishRunInterrupted(sessionID, runID, "interrupted", cp, cumStat)
+			}
+			return
+		}
 		if err := activeLease.Session.StartTurn(runCtx, runtime.TurnInput{
 			RunID:           runID,
 			Prompt:          promptToSend,
@@ -3928,6 +3996,12 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 			}
 			if pump.clearActiveIf(runID) {
 				activeLease.SetInTurn(false)
+				// A stop that found no agent to tell (it was starting just then) left the
+				// sent turn running: the agent goes with it, not to hold up the next.
+				if e.sup.Get(activePS.ProviderSessionId) == activeLease {
+					e.stopLeasePump(activePS.ProviderSessionId, activeLease)
+					e.sup.DetachSession(activePS.ProviderSessionId, activeLease.Session, true)
+				}
 				cp, cumStat := e.captureTurnCheckpoint(sessionID, runID, curRun.Ordinal, workdir, prevTreeOID)
 				e.finishRunInterrupted(sessionID, runID, "interrupted", cp, cumStat)
 			}
@@ -4310,6 +4384,8 @@ type activeTurnHandle struct {
 	retryFailure     *runtime.Failure
 	retryErrorMsg    string
 	lastResultText   string
+	wokeAt           time.Time // when a wakeup last resumed the run
+	awaitedDoneAt    time.Time // when the last of its awaited background tasks ended while it ran
 	heldPlan         *sessionv1.PlanReviewPayload
 	heldQuestion     *sessionv1.UserInputPayload
 	doneCh           chan struct{}
@@ -4380,6 +4456,7 @@ func (p *leasePump) resumeActiveWakeup() *activeTurnHandle {
 	resumed := false
 	if cur != nil && cur.awaitingWakeup {
 		cur.awaitingWakeup = false
+		cur.wokeAt = time.Now()
 		resumed = true
 		if p.handoffTimer != nil {
 			p.handoffTimer.Stop()
@@ -4643,6 +4720,7 @@ func (e *Engine) ensureContinuationTurn(pump *leasePump) *activeTurnHandle {
 		sNow.Result = ""
 		sNow.Progress.LastFailure = nil
 		sNow.Progress.TurnCount++
+		sNow.Progress.LastMessageExcerpt = "" // what the agent says in this turn
 		sNow.Progress.TurnStartedAt = now
 		contRun = &sessionv1.Run{
 			RunId:             newID("run"),
@@ -5544,6 +5622,11 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 					pump.cancelHandoffTimer()
 				} else if cur != nil && pump.isAwaitingWakeup(cur.runID) {
 					e.scheduleWakeupHandoffCheck(pump, cur.runID, e.wakeupHandoffGrace())
+				} else if cur != nil && ev.BackgroundAwaited && ev.BackgroundStatus != sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_RUNNING &&
+					ev.BackgroundStatus != sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_UNSPECIFIED {
+					pump.mu.Lock()
+					cur.awaitedDoneAt = time.Now()
+					pump.mu.Unlock()
 				}
 			}
 
@@ -6150,6 +6233,13 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 			resetTurnBuffers()
 
 			hold, hasAwaitedBg, _ := e.shouldHoldRunForBackground(sessionID, cur.runID, pump)
+			// A task that ended during this wakeup was not what woke the agent: its own
+			// wakeup may still come, as for a task that ends between wakeups.
+			pump.mu.Lock()
+			if !cur.wokeAt.IsZero() && cur.awaitedDoneAt.After(cur.wokeAt) {
+				hold = true
+			}
+			pump.mu.Unlock()
 			if hold && planToReview == nil && questionToAsk == nil {
 				if pump.setAwaitingWakeup(cur.runID, true) {
 					pump.lease.SetInTurn(false)
@@ -6554,6 +6644,7 @@ func (e *Engine) finishRunCompleted(sessionID, runID, psID string, cp *sessionv1
 			nextQueued = queued[0]
 			sess.Result = ""
 			sess.Progress.TurnCount++
+			sess.Progress.LastMessageExcerpt = "" // what the agent says in this turn
 			sess.Progress.TurnStartedAt = now
 			nextQueued.Ordinal = sess.Progress.TurnCount
 			nextQueued.Status = sessionv1.RunStatus_RUN_STATUS_RUNNING
@@ -6765,6 +6856,7 @@ func (e *Engine) finishRunInterrupted(sessionID, runID, reason string, cp *sessi
 			nextQueued = queued[0]
 			sess.Result = ""
 			sess.Progress.TurnCount++
+			sess.Progress.LastMessageExcerpt = "" // what the agent says in this turn
 			sess.Progress.TurnStartedAt = now
 			sess.Progress.LastFailure = nil
 			nextQueued.Ordinal = sess.Progress.TurnCount
@@ -6981,6 +7073,7 @@ func (e *Engine) finishRunFailedWithCheckpoint(sessionID, runID, code, msg strin
 				sess.Error = ""
 				sess.Progress.LastFailure = nil
 				sess.Progress.TurnCount++
+				sess.Progress.LastMessageExcerpt = "" // what the agent says in this turn
 				sess.Progress.TurnStartedAt = now
 				nextQueued.Ordinal = sess.Progress.TurnCount
 				nextQueued.Status = sessionv1.RunStatus_RUN_STATUS_RUNNING
@@ -7357,6 +7450,18 @@ func (e *Engine) resumeAfterRequest(sessionID, runID, reqID string) {
 	e.publish(evs, nil)
 }
 
+// sameConversation says whether a client's message comes from the name
+// (conversation) that asked: one client's agents write under several names,
+// and another name's message waits for a turn of its own. The owner and Her
+// answer whatever asks.
+func sameConversation(p *Principal, conv string, sess *sessionv1.Session, run *sessionv1.Run) bool {
+	switch p.Actor.GetKind() {
+	case sessionv1.ActorKind_ACTOR_KIND_OWNER, sessionv1.ActorKind_ACTOR_KIND_HER:
+		return true
+	}
+	return conv == cmp.Or(run.GetAuthorConversation(), sess.GetCreatedAs())
+}
+
 func (e *Engine) canAnswerQuestion(p *Principal, sess *sessionv1.Session, run *sessionv1.Run) bool {
 	if p == nil {
 		return false
@@ -7687,7 +7792,7 @@ func (e *Engine) InterruptSession(ctx context.Context, p *Principal, req *sessio
 		unlock()
 		return nil, connect.NewError(connect.CodeNotFound, errors.New("session not found"))
 	}
-	if !p.canViewSession(sess) {
+	if !p.canStopSession(sess) {
 		unlock()
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("permission denied"))
 	}
@@ -8251,6 +8356,7 @@ func (e *Engine) ManageQueue(ctx context.Context, p *Principal, req *sessionv1.M
 				sNow.Error = ""
 				sNow.Progress.LastFailure = nil
 				sNow.Progress.TurnCount++
+				sNow.Progress.LastMessageExcerpt = "" // what the agent says in this turn
 				sNow.Progress.TurnStartedAt = now
 				startNow.Ordinal = sNow.Progress.TurnCount
 				startNow.Status = sessionv1.RunStatus_RUN_STATUS_RUNNING
@@ -8507,6 +8613,9 @@ func (e *Engine) UpdateSession(ctx context.Context, p *Principal, req *sessionv1
 		}
 	}
 
+	if req.HasArchived && !p.canStopSession(sess) {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("only the client that started the session may archive it"))
+	}
 	archivingNow := req.HasArchived && req.Archived && sess.Status != sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED
 	unarchivingNow := req.HasArchived && !req.Archived && sess.Status == sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED
 	if archivingNow && (sess.ActiveRunId != "" || sess.PendingRequestId != "" || sess.ActiveBackgroundCount > 0 ||

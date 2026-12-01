@@ -2011,11 +2011,15 @@ func (s *Store) EventsAfter(sessionID string, afterSeq uint64) ([]*sessionv1.Ses
 }
 
 func (s *Store) Projection(sessionID string) (*sessionv1.SessionProjection, error) {
+	// The session and its runs as of one write: read one after the other, a turn
+	// ending in between would show the session still running with its run completed.
+	s.writeMu.Lock()
 	sess, err := s.Session(sessionID)
-	if err != nil {
-		return nil, err
+	var runs []*sessionv1.Run
+	if err == nil {
+		runs, err = s.Runs(sessionID)
 	}
-	runs, err := s.Runs(sessionID)
+	s.writeMu.Unlock()
 	if err != nil {
 		return nil, err
 	}

@@ -1371,9 +1371,13 @@ func TestAwaitingBackgroundInterruptAndSilentExitSafetyNet(t *testing.T) {
 		}
 		sid := res.Session.SessionId
 		// The turn ends and its daemon keeps running before it is interrupted (slower on a Windows runner).
+		// The phase says awaiting_background from when the awaited task starts; the run awaits it
+		// only once its turn has ended, which is what this interrupt is about.
 		for deadline := time.Now().Add(15 * time.Second); ; time.Sleep(10 * time.Millisecond) {
 			cur, _ := eng.GetSession(ctx, owner, sid)
-			if cur.GetSession().GetProgress().GetPhase() == "awaiting_background" {
+			s := cur.GetSession()
+			if pump := eng.getLeasePump(s.GetActiveProviderSessionId()); s.GetProgress().GetPhase() == "awaiting_background" &&
+				pump != nil && pump.isAwaitingWakeup(s.GetActiveRunId()) {
 				break
 			}
 			if time.Now().After(deadline) {

@@ -56,17 +56,18 @@ func scanProcs() *procSnap {
 	return snap
 }
 
-func scanProcsSince(minAt time.Time, maxAge time.Duration) *procSnap {
+// scanProcsSince returns a scan taken at minAt or later, and when it was taken.
+func scanProcsSince(minAt time.Time, maxAge time.Duration) (*procSnap, time.Time) {
 	now := time.Now()
 	recentProcSnap.mu.Lock()
 	if recentProcSnap.snap != nil && !recentProcSnap.at.Before(minAt) && now.Sub(recentProcSnap.at) < maxAge {
-		snap := recentProcSnap.snap
+		snap, at := recentProcSnap.snap, recentProcSnap.at
 		recentProcSnap.mu.Unlock()
-		return snap
+		return snap, at
 	}
 	recentProcSnap.mu.Unlock()
 	mProcTableScans.Inc()
-	return scanProcs()
+	return scanProcs(), now
 }
 
 type tracked struct {
@@ -225,6 +226,7 @@ func (t *tracked) update(snap *procSnap) bool {
 // running returns the arguments of the non-baseline descendants alive now,
 // the newest first.
 func (t *tracked) running(lastOut time.Time) [][]string {
+	cpuAt := time.Now()
 	cpu, cpuOK := t.allCPUTicks()
 	tracker.mu.Lock()
 	quiescent := procCPUNanosecondExact && cpuOK && t.seeded && cpu == t.lastAllCPU
@@ -236,17 +238,16 @@ func (t *tracked) running(lastOut time.Time) [][]string {
 
 	var snap *procSnap
 	if !quiescent {
-		snap = scanProcsSince(minAt, 1200*time.Millisecond)
-		t.update(snap)
+		var snapAt time.Time
+		snap, snapAt = scanProcsSince(minAt, 1200*time.Millisecond)
+		changed := t.update(snap)
 		if procCPUNanosecondExact {
-			postCPU, postOK := t.allCPUTicks()
+			// The counters read before a scan taken after them, as trackLoop does: a
+			// process forked since moves them, so the next look scans again (read
+			// after, they would hide it until the agent's processes use CPU again).
 			tracker.mu.Lock()
-			if postOK {
-				t.lastAllCPU = postCPU
-				t.seeded = true
-			} else {
-				t.seeded = false
-			}
+			t.lastAllCPU = cpu
+			t.seeded = cpuOK && !changed && !snapAt.Before(cpuAt)
 			tracker.mu.Unlock()
 		}
 	}

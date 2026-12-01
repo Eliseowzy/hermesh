@@ -242,3 +242,29 @@ func TestRemoveWorktreeReadOnlyAndBatchRemoveCheckpoints(t *testing.T) {
 		t.Fatalf("expected sess_b checkpoint ref preserved")
 	}
 }
+
+// A computer whose user has no git identity (a fresh one, CI) still pins a
+// checkpoint, so git's garbage collection keeps the turn's work.
+func TestCheckpointPinnedWithoutAGitIdentity(t *testing.T) {
+	ctx := context.Background()
+	repo := initTestRepo(t)
+	for _, k := range []string{"user.name", "user.email"} {
+		if out, err := exec.Command("git", "-C", repo, "config", "--unset", k).CombinedOutput(); err != nil {
+			t.Fatalf("unset %s: %v\n%s", k, err, out)
+		}
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("EMAIL", "")
+	mgr := NewManager(filepath.Join(t.TempDir(), "worktrees"))
+	if err := os.WriteFile(filepath.Join(repo, "work.txt"), []byte("kept\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mgr.CaptureCheckpoint(ctx, repo, "cp_1", "th_1", "run_1", 1, ""); err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.Command("git", "-C", repo, "show", "refs/hermesh/checkpoints/th_1/1:work.txt").CombinedOutput()
+	if err != nil || string(out) != "kept\n" {
+		t.Fatalf("checkpoint ref: %q %v", out, err)
+	}
+}

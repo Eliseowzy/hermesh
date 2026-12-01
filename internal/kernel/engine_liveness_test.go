@@ -148,16 +148,18 @@ func TestQuietIntrospectionDistinguishesChildExecAndActiveCPUFromStall(t *testin
 	mu.Unlock()
 
 	res, err := eng.StartSession(ctx, owner, &sessionv1.StartSessionRequest{
-		ProjectId:     "repo",
-		RuntimeMode:   identityv1.RuntimeMode_RUNTIME_MODE_FULL_ACCESS,
-		InitialPrompt: "sleep 450ms\nsay finished_slow_work",
+		ProjectId:   "repo",
+		RuntimeMode: identityv1.RuntimeMode_RUNTIME_MODE_FULL_ACCESS,
+		// Both phases are seen while the agent sleeps: long enough for a runner whose
+		// disk makes a turn's start and each write take tenfold (Windows CI).
+		InitialPrompt: "sleep 1500ms\nsay finished_slow_work",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	sid := res.Session.SessionId
 
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(5 * time.Second)
 	sawChildTool := false
 	for time.Now().Before(deadline) {
 		p, _ := eng.GetSession(ctx, owner, sid)
@@ -194,7 +196,7 @@ func TestQuietIntrospectionDistinguishesChildExecAndActiveCPUFromStall(t *testin
 		t.Fatal("expected QuietSince and transient stderr retry hint to surface while waiting on model")
 	}
 
-	// Even though total sleep (450ms) exceeds StallTimeout (160ms), advancing CPU ticks keep it alive!
+	// Even though total sleep (1500ms) exceeds StallTimeout (160ms), advancing CPU ticks keep it alive!
 	settled := waitForSessionStatus(t, eng, owner, sid, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
 	if settled.GetSession().GetProgress().GetLastFailure() != nil {
 		t.Fatalf("CPU-active slow stream must not stall, got failure: %+v", settled.GetSession().GetProgress().GetLastFailure())

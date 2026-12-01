@@ -673,7 +673,15 @@ func TestExtremeNetworkHerOpenAndOutboxSurvival(t *testing.T) {
 				}
 				defer tc.Close()
 				mux := http.NewServeMux()
-				mux.Handle(machinev1connect.NewMachineServiceHandler(stubMachineInfo{block: &blockGetInfo}))
+				// Frozen, the machine answers no MachineService call at all, not GetInfo alone.
+				path, machineSvc := machinev1connect.NewMachineServiceHandler(stubMachineInfo{block: &blockGetInfo})
+				mux.Handle(path, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if blockGetInfo.Load() {
+						<-r.Context().Done()
+						return
+					}
+					machineSvc.ServeHTTP(w, r)
+				}))
 				mux.Handle(herv1connect.NewHerServiceHandler(herSvc))
 				transport.ServeH2(context.Background(), tc, mux)
 			}()
@@ -783,7 +791,7 @@ func TestExtremeNetworkHerOpenAndOutboxSurvival(t *testing.T) {
 		t.Fatalf("expected hw_extreme_1 settled once HerOpen snapshot arrived, still waiting: %+v", waitList.GetWaiting())
 	}
 
-	// Phase 2: Machine genuinely freezes (zero bytes on HerService and GetInfo).
+	// Phase 2: Machine genuinely freezes (zero bytes on HerService and MachineService).
 	// HerSend times out, probeOrForgetMachineConn evicts the frozen tunnel, and
 	// subsequent unfreeze dials a fresh 2nd E2E tunnel.
 	openCancel()

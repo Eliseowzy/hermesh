@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -288,7 +289,7 @@ func TestAntigravityResumeLoadFallback(t *testing.T) {
 	if testing.Short() {
 		t.Skip("e2e")
 	}
-	env, _ := antigravityEnv(t)
+	env, methods := antigravityEnv(t)
 	state := t.TempDir()
 	env = append(env, "FAKE_ACP_RESUME=load-fallback", "FAKE_ACP_STATE="+state, "FAKE_ACP_REQUIRE_MODE=1")
 	w := newOwnerMac(t, env, &localv1.GrantSpec{Agents: []string{"antigravity"}})
@@ -300,22 +301,29 @@ func TestAntigravityResumeLoadFallback(t *testing.T) {
 		t.Fatalf("crash: %+v", r)
 	}
 
-	// A failed load must keep the provider reference available for another try.
+	// The agent's conversation is gone: after trying to load it, the turn runs
+	// in a new one (c59679c2: a lease that cannot resume is recycled).
 	history := filepath.Join(state, s.Ref+".json")
 	if err := os.Rename(history, history+".unavailable"); err != nil {
 		t.Fatal(err)
 	}
-	failed, r := w.send(time.Minute, s.SessionID, "no-op")
-	if r.code != 5 || failed.Ref != s.Ref || failed.LastFailure == nil || failed.LastFailure.Kind != "start_failed" ||
-		!strings.Contains(failed.LastFailure.Message, "session/load:") {
-		t.Fatalf("failed load: %+v", r)
+	before, _ := os.ReadFile(methods)
+	fresh, r := w.send(time.Minute, s.SessionID, "say after the load failed")
+	if r.code != 0 || fresh.Result != "after the load failed" || fresh.Ref == "" || fresh.Ref == s.Ref {
+		t.Fatalf("after the failed load: %+v", r)
+	}
+	after, _ := os.ReadFile(methods)
+	if called := strings.Fields(string(after[len(before):])); !slices.Contains(called, "session/load") ||
+		slices.Index(called, "session/load") > slices.Index(called, "session/new") {
+		t.Fatalf("not loaded before a new conversation: %v", called)
 	}
 	if err := os.Rename(history+".unavailable", history); err != nil {
 		t.Fatal(err)
 	}
 
+	// It stays in the new conversation.
 	resumed, r := w.send(time.Minute, s.SessionID, "history")
-	if r.code != 0 || resumed.Ref != s.Ref || resumed.Result != "history: 3 turns" {
+	if r.code != 0 || resumed.Ref != fresh.Ref || resumed.Result != "history: 2 turns" {
 		t.Fatalf("resumed with history: %+v", r)
 	}
 	if r := w.cli(time.Minute, "session", "events", s.SessionID, "--limit", "1000"); r.code != 0 || strings.Contains(r.stdout, "replayed say first reply") {

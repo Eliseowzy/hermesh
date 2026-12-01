@@ -1456,7 +1456,7 @@ func TestStartSessionSkipsRedundantProbe(t *testing.T) {
 func TestListProvidersProbesConcurrentlyPreservingOrder(t *testing.T) {
 	ctx := context.Background()
 	owner := OwnerPrincipal("dev_owner", "Owner")
-	drv := &probeTrackingDriver{Driver: scripted.NewDriver(), delay: 150 * time.Millisecond}
+	drv := &probeTrackingDriver{Driver: scripted.NewDriver(), delay: 400 * time.Millisecond} // 1.6s one after another
 	eng, err := Open(Config{
 		DataDir:         t.TempDir(),
 		MachineID:       "m_test",
@@ -1503,8 +1503,9 @@ func TestListProvidersProbesConcurrentlyPreservingOrder(t *testing.T) {
 	if maxConc := drv.maxActive.Load(); maxConc < 2 {
 		t.Fatalf("max concurrent probes = %d, want >= 2", maxConc)
 	}
-	if elapsed >= 450*time.Millisecond {
-		t.Fatalf("ListProviders took %v, expected concurrent execution well under serial 600ms", elapsed)
+	// Half the serial time: a slow runner's overhead fits, probes one after another do not.
+	if elapsed >= 800*time.Millisecond {
+		t.Fatalf("ListProviders took %v, expected concurrent execution well under serial 1.6s", elapsed)
 	}
 }
 
@@ -1693,7 +1694,7 @@ func TestDeleteSessionDecouplesSlowCleanupAndDoesNotTimeout(t *testing.T) {
 	deletedCh := make(chan string, 2)
 	drv := &slowDeleteDriver{
 		Driver:    scripted.NewDriver(),
-		delay:     500 * time.Millisecond,
+		delay:     2 * time.Second, // well past the caller's deadline below, with room for a slow Windows runner
 		deletedCh: deletedCh,
 	}
 	dataDir := t.TempDir()
@@ -1782,17 +1783,17 @@ func TestDeleteSessionDecouplesSlowCleanupAndDoesNotTimeout(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Caller deadline is shorter than the slow provider Deleter delay (500ms):
+	// Caller deadline is shorter than the slow provider Deleter delay (2s):
 	// DeleteSession must commit and return promptly without deadline exceeded,
 	// while still pruning checkpoints/blobs immediately and finishing async cleanup.
-	shortCtx, cancel := context.WithTimeout(ctx, 250*time.Millisecond)
+	shortCtx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
 	start := time.Now()
 	if err := eng.DeleteSession(shortCtx, owner, sid); err != nil {
 		t.Fatalf("DeleteSession failed under tight deadline: %v", err)
 	}
-	if elapsed := time.Since(start); elapsed >= 250*time.Millisecond {
-		t.Fatalf("DeleteSession blocked for %v, expected prompt return before 250ms", elapsed)
+	if elapsed := time.Since(start); elapsed >= time.Second {
+		t.Fatalf("DeleteSession blocked for %v, expected prompt return before 1s", elapsed)
 	}
 	if _, err := eng.Store().Session(sid); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("expected session deleted from store, err=%v", err)

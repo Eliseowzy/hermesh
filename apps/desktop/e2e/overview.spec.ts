@@ -358,8 +358,12 @@ test("用量 counts a range under its filters: a measure a row beside its chart,
     const year = usage.getByRole("group", { name: "近一年" });
     await expect(year).toContainText("活跃天数 1 · 连续使用 1 天");
     await expect(year.getByRole("img", { name: /^近一年 \d+(\.\d)?(?:千|万|亿|万亿)? tokens，1 天有用量$/ })).toBeVisible();
-    await year.locator(".us-cells div:not(.none):not(.l0)").hover();
-    await expect(year.locator(".u-tip")).toHaveText(/^\d+(\.\d)?(?:千|万|亿|万亿)? token.*周/);
+    // Pointed at afresh if the cells are drawn again under the pointer (the usage refreshing): a cell's tip shows on entering it.
+    await expect(async () => {
+      await year.locator(".us-year-h").hover();
+      await year.locator(".us-cells div:not(.none):not(.l0)").hover();
+      await expect(year.locator(".u-tip")).toHaveText(/^\d+(\.\d)?(?:千|万|亿|万亿)? token.*周/, { timeout: 2_000 });
+    }).toPass({ timeout: 15_000 });
     await expect(usage).toContainText("输入含各提供方的缓存读写。");
 
     // In a narrow window a chart goes under its number, and nothing runs off the side.

@@ -397,7 +397,7 @@ func (n *Machine) resolveModelSelection(instanceID string, sel *sessionv1.ModelS
 		sel = proto.Clone(sel).(*sessionv1.ModelSelection)
 	}
 	if why := n.outOfProcesses(); why != "" {
-		return nil, cerr(connect.CodeResourceExhausted, "%s", why)
+		return nil, cerr(connect.CodeResourceExhausted, "this machine can't start programs now: %s; start the session on another machine, or ask the owner to quit what holds them", why)
 	}
 	if n.isAgentDisabled(instanceID) {
 		return nil, cerr(connect.CodeFailedPrecondition, "provider instance %q is disabled", instanceID)
@@ -448,10 +448,9 @@ func (n *Machine) resolveModelSelection(instanceID string, sel *sessionv1.ModelS
 			}
 			sel.Options["speed"] = &sessionv1.OptionValue{Kind: &sessionv1.OptionValue_StringValue{StringValue: speedStr}}
 		}
-		if def.Speed == identityv1.AgentSpeed_AGENT_SPEED_FAST {
-			if _, set := sel.Options["fast_mode"]; !set {
-				sel.Options["fast_mode"] = &sessionv1.OptionValue{Kind: &sessionv1.OptionValue_BoolValue{BoolValue: true}}
-			}
+		// Standard is a choice too: it overrides a fast tier the agent's own config may set.
+		if _, set := sel.Options["fast_mode"]; !set {
+			sel.Options["fast_mode"] = &sessionv1.OptionValue{Kind: &sessionv1.OptionValue_BoolValue{BoolValue: def.Speed == identityv1.AgentSpeed_AGENT_SPEED_FAST}}
 		}
 	}
 	return sel, nil

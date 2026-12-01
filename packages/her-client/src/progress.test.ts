@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { AssistantContent, Event, EventMsg, SessionInfo, Usage, UsageTotals } from "@hermesh/her-protocol";
+import type { AssistantContent, Event, EventMsg, SessionInfo, TranscriptItem, Usage, UsageTotals } from "@hermesh/her-protocol";
 import { agentCalls, agentElapsed, agentPost, agentState, agentTitles, agentTokens, findAgentTask, progressGroups, stepsOf } from "./progress.ts";
-import { agentHistoryCursor, applyEvents, fromSnapshot, withAgentHistory, type SessionView } from "./session.ts";
+import { agentHistoryCursor, agentsToRead, applyEvents, fromSnapshot, withAgentHistory, withHistory, type SessionView } from "./session.ts";
 
 // The Progress page's groups and cards (docs/her-team.md §15): what the owner said, and under it the
 // sub-agents and coding sessions the bot started for it, each as it stands now.
@@ -180,6 +180,21 @@ test("agents whose spawn calls are on an earlier page of the history are a group
   assert.equal(more.agents[0].view.entries.length, 1);
   assert.equal(more.agents[0].view.before, undefined);
   assert.equal(more.agents[1], v.agents[1], "another agent stays the same object");
+});
+
+test("agents whose launch an earlier page brought are read when her sent none of their history", () => {
+  const record = (id: string, call: string, items: TranscriptItem[], before: string) =>
+    ({ agent_id: id, name: "w", description: "", call_id: call, session_file: `/${id}.jsonl`, status: "completed" as const, since: 1000, transcript: { items, before } });
+  const said = (id: string): TranscriptItem => ({ type: "message", message_id: id, message: { role: "user", content: [{ type: "text", text: id }], ts: 1 } });
+  const launched = (call: string): TranscriptItem => ({ type: "tool_result", call_id: call, result: { call_id: call, tool_name: "spawn_agent", content: [], is_error: false, ts: 1 } });
+  const v = fromSnapshot({
+    session: info, last_seq: 0, transcript: { items: [said("u2")], before: "i4" }, usage: { per_model: {} },
+    agents: [record("ag1", "c1", [], "ag1/i6"), record("ag2", "c2", [said("m")], "ag2/i3"), record("ag3", "c3", [], "ag3/i2")],
+  });
+  assert.deepEqual(agentsToRead(v), [], "none launched in what is read");
+  const more = withHistory(v, { items: [said("u1"), launched("c1"), launched("c2")], before: null });
+  assert.deepEqual(agentsToRead(more), ["ag1"]);
+  assert.deepEqual(agentsToRead(withAgentHistory(more, "ag1", { items: [said("m1")] })), []);
 });
 
 test("a routine's run heads what the bot starts when its report wakes it", () => {

@@ -511,6 +511,11 @@ function AgentChat({ bot, launch, agent: a, title, conv, op }: { bot: BotSummary
     setPaging(true);
     conv.loadAgentEarlier(a.id).finally(() => setPaging(false));
   };
+  // her sent none of its history (launched before the session's last items): its last steps, read now.
+  const empty = a.view.entries.length === 0;
+  useEffect(() => {
+    if (cursor && empty) earlier();
+  }, [a.id, !!cursor, empty]);
   const [busy, setBusy] = useState(false);
   const stop = async () => {
     setBusy(true);

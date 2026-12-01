@@ -740,6 +740,8 @@ struct ProgressAgentPage: View {
             .background(ConversationScrollFinder(box: scrollBox))
         }
         .accessibilityIdentifier("progress-record")
+        // her sent none of its history (launched before the conversation's last items): its last steps, read now.
+        .task(id: "\(agent.id):\(chat.convUp)") { if chat.convUp, agent.view.entries.isEmpty { await chat.earlier(agent: agent.id) } }
         .followsEnd(id: agent.id, ready: true, contentVersion: "\(rows.count):\(rows.last?.id ?? "")", atEnd: $atEnd, position: $position, scrollBox: scrollBox) {
             // What it asks is answered here, as under Her's conversation.
             if let asking, mine {

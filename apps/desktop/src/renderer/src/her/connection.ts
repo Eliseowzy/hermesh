@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { agentHistoryCursor, applyEvents, fromSnapshot, mergeBots, openCallTransport, RpcClient, RpcError, sortBots, withAgentHistory, withHistory, type SessionView } from "@hermesh/her-client";
+import { agentHistoryCursor, agentsToRead, applyEvents, fromSnapshot, mergeBots, openCallTransport, RpcClient, RpcError, sortBots, withAgentHistory, withHistory, type SessionView } from "@hermesh/her-client";
 import type { BotSummary, Event, EventClass, ModelsListResult, SessionNewResult } from "@hermesh/her-protocol";
 import type { HerWaiting, Machine } from "@hermesh/proto/local";
 import { local } from "../api";
@@ -270,6 +270,8 @@ export function useConversation(machine: Machine, bot: BotSummary | undefined, s
           if (stop || !view || view.before !== cursor) return;
           view = withHistory(view, page);
           publish();
+          // The sub-agents this page brought the launch of, whose history her did not send with the snapshot.
+          for (const id of agentsToRead(view)) void agentEarlier.current(id);
         })
         .catch((e) => {
           if (!stop) show(errorText(e));

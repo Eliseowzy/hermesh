@@ -136,6 +136,23 @@ private func inner(_ seq: Int, _ agent: String, _ n: Int, _ event: [String: JSON
     #expect(herAgentHistoryCursor(plain) == nil)
 }
 
+@Test func agentsWhoseLaunchAnEarlierPageBroughtAreReadWhenHerSentNoneOfTheirHistory() {
+    let record = { (id: String, call: String, items: JSON, before: JSON) -> JSON in
+        ["agent_id": .string(id), "name": "w", "description": "", "call_id": .string(call), "status": "completed", "since": 1000,
+         "transcript": ["items": items, "before": before]]
+    }
+    var v = snapshot([said("u2", "next", ts: 3000)], agents: [
+        record("ag1", "c1", [], "ag1/i6"),                              // launched on an earlier page, none of its history sent
+        record("ag2", "c2", [said("m", "work", ts: 1500)], "ag2/i3"),   // some of it sent
+        record("ag3", "c3", [], "ag3/i2"),                              // launched further back still
+    ])
+    #expect(herAgentsToRead(v).isEmpty, "none launched in what is read")
+    v.prepend(history: ["items": [said("u1", "go", ts: 1000), reply("a1", [spawn("c1", "w", "写"), spawn("c2", "w", "写")], ts: 1100), result("c1"), result("c2")], "before": "i4"])
+    #expect(herAgentsToRead(v) == ["ag1"])
+    v.prepend(history: ["items": [said("m1", "first", ts: 1200)], "before": nil], agent: "ag1")
+    #expect(herAgentsToRead(v).isEmpty)
+}
+
 @Test func aRoutinesRunHeadsWhatHerStartsWhenItsReportWakesHer() {
     let v = snapshot([
         said("u1", "hi", ts: 1000),

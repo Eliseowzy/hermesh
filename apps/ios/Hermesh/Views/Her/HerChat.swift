@@ -578,13 +578,24 @@ final class HerChat {
 
     /// Reads the page of the conversation before what it shows (session/history), while there is more and her is up;
     /// one at a time, and a page that comes after the conversation was opened again is dropped.
+    /// A page that failed is asked for again a few times while the connection lasts; the sub-agents it brought the
+    /// launch of, whose history her did not send, are read after it.
     func earlier() async {
         guard !paging, let conv, convUp, let s = live, let cursor = s.before else { return }
         paging = true
         defer { paging = false }
-        guard let page = try? await conv.call("session/history", ["session_id": .string(s.sessionID), "before": .string(cursor), "limit": testWindow]),
-              live?.sessionID == s.sessionID, live?.before == cursor else { return }
+        var page: JSON?
+        for attempt in 0 ..< 3 {
+            if attempt > 0 { try? await Task.sleep(for: .seconds(attempt)) }
+            guard self.conv === conv, live?.sessionID == s.sessionID, live?.before == cursor else { return }
+            if let p = try? await conv.call("session/history", ["session_id": .string(s.sessionID), "before": .string(cursor), "limit": testWindow]) {
+                page = p
+                break
+            }
+        }
+        guard let page, live?.sessionID == s.sessionID, live?.before == cursor else { return }
         live?.prepend(history: page)
+        for id in live.map(herAgentsToRead) ?? [] { await earlier(agent: id) }
     }
 
     /// Reads the page of a sub-agent's own history before what its record shows (session/history with the agent's

@@ -245,6 +245,14 @@ public func herAgentHistoryCursor(_ a: HerAgent) -> String? {
     a.view.before.flatMap { $0.contains("/") ? $0 : nil }
 }
 
+/// The sub-agents to read a page of, as earlier pages of the conversation bring their launch: her sends the history of
+/// only those launched in the last items it opens on (or still running), the rest none of theirs.
+public func herAgentsToRead(_ s: HerSession) -> [String] {
+    var launched = Set<String>()
+    for case .result(let r) in s.entries { launched.insert(r.callID) }
+    return s.agents.filter { $0.view.entries.isEmpty && launched.contains($0.callID) && herAgentHistoryCursor($0) != nil }.map(\.id)
+}
+
 // MARK: A sub-agent's record
 
 /// How a tool call stands. awaiting: it waits for the owner's approval.

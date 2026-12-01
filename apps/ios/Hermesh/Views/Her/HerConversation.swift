@@ -63,6 +63,8 @@ struct HerConversation: View {
                 }
                 // A page read while the top is still near: the next one.
                 .onChange(of: chat.live?.before) { if topSeen || nearTop { Task { await chat.earlier() } } }
+                // Opened again (or for the first time) while the top is near: what could not be read then, now.
+                .onChange(of: chat.convUp) { if chat.convUp, topSeen || nearTop { Task { await chat.earlier() } } }
                 // A run's message, asked for from its page: brought into view and marked a moment.
                 .onChange(of: chat.revealRun, initial: true) {
                     guard let run = chat.revealRun else { return }

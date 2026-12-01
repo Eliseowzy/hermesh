@@ -236,6 +236,15 @@ export function agentHistoryCursor(a: AgentView): string | undefined {
   return a.view.before?.includes("/") ? a.view.before : undefined;
 }
 
+/**
+ * The sub-agents to read a page of, as earlier pages of the session bring their launch: her sends the history of only
+ * those launched in the last items it opens on (or still running), the rest none of theirs.
+ */
+export function agentsToRead(v: SessionView): string[] {
+  const launched = new Set(v.entries.flatMap((e) => (e.type === "tool_result" ? [e.call_id] : [])));
+  return v.agents.filter((a) => a.view.entries.length === 0 && launched.has(a.call_id) && agentHistoryCursor(a)).map((a) => a.id);
+}
+
 /** A sub-agent from a snapshot: its own session shares the main one's settings. */
 function agentFrom(info: SessionInfo, a: AgentSnapshot): AgentView {
   const own: SessionSnapshot = {

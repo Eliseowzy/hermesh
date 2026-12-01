@@ -24,6 +24,7 @@ use her_protocol::api::TaskOutcome;
 use her_protocol::api::ToolState;
 use her_protocol::api::TranscriptItem;
 use her_protocol::api::TranscriptPage;
+use std::collections::HashSet;
 
 /// Progress output kept per running tool.
 const PROGRESS_TAIL: usize = 16 * 1024;
@@ -509,10 +510,24 @@ impl SessionMirror {
         self.active.as_mut()?.tools.iter_mut().find(|t| t.call_id == call_id)
     }
 
-    /// The current state with the last `limit` transcript items (all with `None`).
+    /// The current state with the last `limit` transcript items (all with `None`). With a limit,
+    /// only the sub-agents still running or launched within those items come with their own last
+    /// items; the others with none, their cursor reading on (a long session's agents made its
+    /// snapshot megabytes long).
     pub fn snapshot(&self, limit: Option<usize>) -> SessionSnapshot {
         let end = self.transcript.len();
         let start = limit.map_or(0, |n| end.saturating_sub(n));
+        let in_page: HashSet<&str> = self.transcript[start..end]
+            .iter()
+            .filter_map(|item| match item {
+                TranscriptItem::ToolResult { call_id, .. } => Some(call_id.as_str()),
+                _ => None,
+            })
+            .collect();
+        let agent_limit = |a: &AgentMirror| match limit {
+            Some(_) if a.status != AgentStatus::Running && !in_page.contains(a.call_id.as_str()) => Some(0),
+            _ => limit,
+        };
         SessionSnapshot {
             session: self.info.clone(),
             last_seq: self.last_seq,
@@ -520,7 +535,7 @@ impl SessionMirror {
             active_task: self.active.clone(),
             usage: self.usage.clone(),
             mcp_servers: self.mcp_servers.values().cloned().collect(),
-            agents: self.agents.iter().map(|a| a.snapshot(limit)).collect(),
+            agents: self.agents.iter().map(|a| a.snapshot(agent_limit(a))).collect(),
             queued: self.queued.clone(),
         }
     }
@@ -672,6 +687,90 @@ mod tests {
 
     fn ev(seq: u64, msg: EventMsg) -> Event {
         Event { seq, ts: 0, msg }
+    }
+
+    #[test]
+    fn a_page_of_the_main_session_carries_only_its_own_sub_agents_records() {
+        let launched = |call: &str| TranscriptItem::ToolResult {
+            call_id: call.into(),
+            result: std::sync::Arc::new(her_llm::ToolResultMessage {
+                call_id: call.into(),
+                tool_name: "spawn_agent".into(),
+                content: Vec::new(),
+                is_error: false,
+                details: None,
+                ts: 0,
+                duration_ms: None,
+            }),
+        };
+        let said = |id: &str| TranscriptItem::Message {
+            message_id: id.into(),
+            message: UserMessage::text(id).into(),
+            skills: Vec::new(),
+            mail: None,
+        };
+        // a1 ran long ago, a2 within the last items, a3 long ago and still runs.
+        let mut m = SessionMirror::new(info(), vec![launched("call-a1"), launched("call-a3"), said("u1"), said("u2"), launched("call-a2")]);
+        for (i, agent) in ["a1", "a2", "a3"].into_iter().enumerate() {
+            let seq = i as u64 * 3;
+            m.apply(&ev(
+                seq + 1,
+                EventMsg::AgentStarted {
+                    agent_id: agent.into(),
+                    name: agent.into(),
+                    description: String::new(),
+                    session_file: PathBuf::from("/a"),
+                    call_id: format!("call-{agent}"),
+                },
+            ));
+            m.apply(&ev(
+                seq + 2,
+                EventMsg::AgentEvent {
+                    agent_id: agent.into(),
+                    event: Box::new(ev(
+                        1,
+                        EventMsg::MessageCompleted {
+                            message_id: format!("{agent}-u"),
+                            message: UserMessage::text("work").into(),
+                            mail: None,
+                            skills: Vec::new(),
+                        },
+                    )),
+                },
+            ));
+            if agent != "a3" {
+                m.apply(&ev(
+                    seq + 3,
+                    EventMsg::AgentStatus {
+                        agent_id: agent.into(),
+                        name: agent.into(),
+                        status: AgentStatus::Completed,
+                        summary: None,
+                        usage: None,
+                        error: None,
+                        elapsed_ms: Some(10),
+                    },
+                ));
+            } else {
+                m.apply(&ev(
+                    seq + 3,
+                    EventMsg::AgentEvent {
+                        agent_id: agent.into(),
+                        event: Box::new(ev(2, EventMsg::TaskStarted { task_id: "t".into(), trigger: Default::default() })),
+                    },
+                ));
+            }
+        }
+        let snap = m.snapshot(Some(2));
+        let items = |id: &str| {
+            let a = snap.agents.iter().find(|a| a.agent_id == id).unwrap();
+            (a.transcript.items.len(), a.transcript.before.clone())
+        };
+        assert_eq!(items("a1"), (0, Some("a1/i1".into())), "launched before the page: read later from its cursor");
+        assert_eq!(items("a2"), (1, None), "launched in the page");
+        assert_eq!(items("a3"), (1, None), "still running");
+        assert_eq!(snap.agents.iter().find(|a| a.agent_id == "a1").unwrap().elapsed_ms, Some(10), "its record stays");
+        assert!(m.snapshot(None).agents.iter().all(|a| a.transcript.items.len() == 1), "a whole snapshot has them all");
     }
 
     #[test]

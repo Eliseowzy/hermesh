@@ -4,14 +4,14 @@ import type { Machine } from "@hermesh/proto/local";
 import { dateOf, parseAppLink } from "@hermesh/core";
 import { useSidebarVibrant } from "./appearance";
 import { useWatchPendingAgents } from "./agents";
-import { Icon } from "./icons";
+import { DeviceIcon, Icon } from "./icons";
 import { ToastView } from "./MainWindow";
 import { openPairing } from "./sheets/Pairing";
 import { SheetHost } from "./Sheets";
 import { settingsRoute, settingsUp, type SettingsPage } from "./settingsRoute";
 import { useNow, useStore, type Store } from "./store";
 import { Account } from "./settings/Account";
-import { Environment, addEnvironmentMenu, envItemTitle, envTitle, machineIcon, useDaemon } from "./settings/Environment";
+import { Environment, addEnvironmentMenu, envItemTitle, envTitle, useDaemon } from "./settings/Environment";
 import { General } from "./settings/General";
 import { Grants, GrantsConnect, GrantsHelp } from "./settings/Grants";
 import { Notifications } from "./settings/Notifications";
@@ -137,7 +137,7 @@ export function SettingsWindow() {
           </div>
           {envs.map((e) => (
             <button key={e.id} className={`nav-i ${shown === "env" && envId === e.id ? "sel" : ""}`} aria-current={shown === "env" && envId === e.id ? "page" : undefined} onClick={() => open("env", e.id)}>
-              <Icon name={machineIcon(e.m)} />
+              <DeviceIcon machine={e.m} />
               <span className="nav-n">{envTitle(t, e.m)}</span>
               <EnvState m={e.m} />
             </button>

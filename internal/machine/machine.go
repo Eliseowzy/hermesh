@@ -783,9 +783,10 @@ func (n *Machine) Status() *machinev1.MachineStatus {
 	n.freshHealth()
 	maxMode := n.maxRuntimeMode()
 	n.mu.Lock()
+	deviceKind, deviceModel := hostDevice()
 	st := &machinev1.MachineStatus{Name: n.machineName, ProtocolVersion: transport.ProtocolVersion, Platform: runtime.GOOS + "/" + runtime.GOARCH,
 		MaxSessions: uint32(n.cfg.Limits.MaxConcurrent), Paused: n.paused, Version: Version,
-		MaxRuntimeMode: maxMode}
+		MaxRuntimeMode: maxMode, DeviceKind: deviceKind, DeviceModel: deviceModel}
 	for _, name := range append(AgentNames(), "fake") {
 		// Claude Code and Codex are always listed; other agents when found
 		// (working or not), when their app lacks the CLI, or while their

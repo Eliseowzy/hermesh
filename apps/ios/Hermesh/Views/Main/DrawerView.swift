@@ -493,6 +493,11 @@ struct MenuSessions: View {
             }
         } label: {
             HStack(spacing: 6) {
+                if section.grouping == .machine {
+                    let machine = model.machines.first { $0.machineID == section.key }
+                    MachineDeviceIcon(machine: machine, size: 15)
+                        .opacity(machine?.online == false ? 0.55 : 1)
+                }
                 Text(title(section))
                 Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
                     .rotationEffect(.degrees(open ? 0 : -90))

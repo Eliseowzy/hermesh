@@ -6,7 +6,7 @@ import { displayTitle, isActive, needsAttention } from "@hermesh/core";
 import { agentName, grantColor, Mark, type GrantLook } from "@hermesh/ui";
 import { i18n } from "../../../shared/i18n";
 import { grantFace } from "../components";
-import { Icon } from "../icons";
+import { DeviceIcon, Icon } from "../icons";
 import { machineName, senderLine } from "../Sidebar";
 import { useStore, type Store } from "../store";
 import { FinishedRow, RunningRow, useTeam } from "../team";
@@ -96,7 +96,7 @@ function describe(st: Store, pick: string): { icon: ReactNode; text: string } {
   }
   if (pick.startsWith("m:")) {
     const m = st.machines.find((x) => x.machineId === id);
-    return { icon: <Icon name={m ? machineIcon(m) : "server"} className="sm" />, text: i18n.t("overview:working.onMachine", { machine: m?.local ? i18n.t("overview:thisMac") : machineName(st, id) }) };
+    return { icon: <DeviceIcon machine={m} className="sm" />, text: i18n.t("overview:working.onMachine", { machine: m?.local ? i18n.t("overview:thisMac") : machineName(st, id) }) };
   }
   return { icon: <Icon name="folder" className="sm" />, text: i18n.t("overview:working.inProject", { project: id.split("/").slice(1).join("/") }) };
 }
@@ -110,12 +110,6 @@ function GrantIcon({ c, size }: { c: GrantLook; size: number }) {
       {label.slice(0, 1).toUpperCase()}
     </span>
   );
-}
-
-function machineIcon(m: Machine): string {
-  if (m.local) return "laptop";
-  const p = (m.status?.platform ?? "").toLowerCase();
-  return p.includes("darwin") || p.includes("mac") ? "mini" : "server";
 }
 
 /** Nothing live: the mark at rest, and what will show here. */

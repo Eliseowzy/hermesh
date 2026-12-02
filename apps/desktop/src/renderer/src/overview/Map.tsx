@@ -7,7 +7,7 @@ import { AgentLogo, agentName, grantColor, Mark, type GrantLook } from "@hermesh
 import { i18n } from "../../../shared/i18n";
 import { grantFace } from "../components";
 import { problemShort, problemsOf, severe } from "../health";
-import { Icon } from "../icons";
+import { DeviceIcon, Icon } from "../icons";
 import { hostOf } from "../sheets/Pairing";
 import { useStore } from "../store";
 import { isWindowHidden, onWindowHiddenChange } from "../visibility";
@@ -278,7 +278,7 @@ export function LinkMap({ pick, onPick, now }: { pick: string; onPick: (key: str
               onClick={() => toggle(n.key)}
               onMenu={() => machineMenu(n.machine)}
             >
-              <span className="lm-ic"><Icon name={machineIcon(n.machine)} /></span>
+              <span className="lm-ic"><DeviceIcon machine={n.machine} /></span>
               <span className="lm-t">
                 <b>{n.machine.local ? t("thisMac") : n.machine.machineName}</b>
                 <span className="lm-agents">
@@ -540,9 +540,3 @@ const dot = (t: number) => {
   const r = t ? 2.2 - t * 0.3 : 2.6;
   return { left: -r, top: -r, width: r * 2, height: r * 2 };
 };
-
-function machineIcon(m: Machine): string {
-  if (m.local) return "laptop";
-  const p = (m.status?.platform ?? "").toLowerCase();
-  return p.includes("darwin") || p.includes("mac") ? "mini" : "server";
-}

@@ -132,6 +132,8 @@ export type Bridge = {
   popupMenu(items: MenuItem[], at?: { x: number; y: number }): Promise<string | null>;
   /** Tells the renderer memory is short (webFrame.clearCache): it drops caches and gives back what its allocators keep (renderer/src/memory.ts). */
   releaseMemory(): void;
+  /** macOS: renders an allowlisted system SF Symbol to a PNG data URL ("" elsewhere or when unavailable). */
+  sfSymbol?(name: string): Promise<string>;
   onCommand(cb: (c: Command) => void): () => void;
   /** Tells the app menu what the page shows, so its items enable and check right. */
   setMenuState(state: MenuState): void;

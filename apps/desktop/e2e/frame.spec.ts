@@ -453,11 +453,28 @@ test("a group's heading collapses and opens it, in every grouping, and stays so 
 
   await expect(heading("已结束")).toHaveAttribute("aria-expanded", "true");
   await expect(rows("已结束")).not.toHaveCount(0);
+  const openGap = await list.getByRole("group", { name: "进行中" }).locator(".grp-hrow").evaluate((el) => parseFloat(getComputedStyle(el).paddingTop));
   await heading("已结束").click();
   await expect(heading("已结束")).toHaveAttribute("aria-expanded", "false");
   await expect(rows("已结束")).toHaveCount(0);
   await expect(rows("进行中")).not.toHaveCount(0); // only that group
+  await expect(list.locator(".endrow")).toContainText("没有更早的任务了");
   await snap(page, "sidebar-collapsed");
+
+  // Shutting the rest surfaces each group's most pressing mark at the heading's end, tightens consecutive shut rows,
+  // swaps the mark for the caret on hover, and drops "no earlier tasks" when nothing is open.
+  await heading("需要处理").click();
+  await heading("进行中").click();
+  await page.mouse.move(0, 0);
+  await expect(heading("需要处理").locator(".grp-tail .dot-w")).toBeVisible();
+  await expect(heading("进行中").locator(".grp-tail .busy")).toBeVisible();
+  const shutGap = await list.getByRole("group", { name: "进行中" }).locator(".grp-hrow").evaluate((el) => parseFloat(getComputedStyle(el).paddingTop));
+  expect(shutGap).toBeLessThan(openGap);
+  await heading("进行中").hover();
+  await expect(heading("进行中").locator(".grp-caret")).toHaveCSS("opacity", "1");
+  await expect(heading("进行中").locator(".grp-tail .busy")).toHaveCSS("opacity", "0");
+  await expect(list.locator(".endrow")).not.toContainText("没有更早的任务了");
+  await expect(list.locator(".endrow")).toContainText("显示已归档");
 
   // By date, its groups collapse on their own; the status groups keep theirs.
   await groupBy("按日期");

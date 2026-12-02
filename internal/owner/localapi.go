@@ -341,6 +341,7 @@ func (l *localService) ListMachines(ctx context.Context, _ *localv1.ListMachines
 		}
 		machines := l.o().onlyMachineList(m)
 		l.o().withHer(machines)
+		l.o().withDevice(machines)
 		return &localv1.ListMachinesResponse{Machines: machines}, nil
 	}
 	machines, err := l.o().machines(ctx)
@@ -349,6 +350,7 @@ func (l *localService) ListMachines(ctx context.Context, _ *localv1.ListMachines
 	}
 	l.o().machineStatus(machines)
 	l.o().withHer(machines)
+	l.o().withDevice(machines)
 	return &localv1.ListMachinesResponse{Machines: machines}, nil
 }
 

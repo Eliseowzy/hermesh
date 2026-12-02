@@ -473,7 +473,7 @@ export function SessionPage() {
       (targetMachine?.status?.agents ?? [])
         .map(
           (a) =>
-            `${a.name}:${a.available ? 1 : 0}:${a.loggedIn ? 1 : 0}:${a.disabled ? 1 : 0}:${a.version}:${a.modelsState}:${a.defaults?.model ?? ""}:${a.defaults?.effort ?? ""}:${a.own?.model ?? ""}:${a.own?.effort ?? ""}:${a.models.map((m) => m.id).join(",")}`,
+            `${a.name}:${a.available ? 1 : 0}:${a.loggedIn ? 1 : 0}:${a.disabled ? 1 : 0}:${a.version}:${a.modelsState}:${a.defaults?.model ?? ""}:${a.defaults?.effort ?? ""}:${a.own?.model ?? ""}:${a.own?.effort ?? ""}:${a.models.map((m) => `${m.id}=${m.efforts.join("/")}`).join(",")}`,
         )
         .join("|"),
     [targetMachine?.status?.agents],

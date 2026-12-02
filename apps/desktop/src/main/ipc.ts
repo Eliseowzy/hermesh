@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, shell, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, shell, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from "electron";
 import path from "node:path";
 import type { Command, MenuItem, MenuState, PageRect, Preferences, TerminalCommand } from "../shared/bridge";
 import { i18n } from "../shared/i18n";
@@ -14,6 +14,32 @@ import { checkGitHubStar, starGitHubRepo } from "./star";
 import { refreshTrayLid } from "./tray";
 import { catchUp, check, download, install, openUpdates, returnToApproval, setAutoDownload, snooze, updateInfo } from "./updater";
 import { mainWindow, ours, setMode, setNoticeTarget, settingsWindow, showHerConsole, showMain, showScreenWindow, showSettings, showWhatsNew, sizeUpdates } from "./windows";
+
+const allowedSFSymbols = new Set([
+  "macbook",
+  "laptopcomputer",
+  "macmini.fill",
+  "macstudio.fill",
+  "desktopcomputer",
+  "macpro.gen3.fill",
+  "server.rack",
+]);
+const sfSymbolCache = new Map<string, string>();
+
+function renderSFSymbol(name: string): string {
+  if (process.platform !== "darwin" || !allowedSFSymbols.has(name)) return "";
+  const hit = sfSymbolCache.get(name);
+  if (hit !== undefined) return hit;
+  let url = "";
+  try {
+    const img = nativeImage.createFromNamedImage(name, { pointSize: 32, weight: "medium", scale: "medium" });
+    if (!img.isEmpty()) url = img.toDataURL();
+  } catch {
+    url = "";
+  }
+  sfSymbolCache.set(name, url);
+  return url;
+}
 
 // The page's requests to the main process (see shared/bridge.ts). Each
 // handler checks the request comes from one of our own pages.
@@ -306,6 +332,7 @@ export function registerIPC() {
   });
 
   // Notifications, the menu bar and opening at login (main/notify.ts, main/platform).
+  ipcMain.handle("sf-symbol", (e, name: unknown) => (trusted(e) && typeof name === "string" ? renderSFSymbol(name) : ""));
   ipcMain.handle("preferences", (e) => (trusted(e) ? preferences() : null));
   ipcMain.handle("set-preferences", (e, p: Partial<Preferences>) => (trusted(e) && typeof p === "object" && p !== null ? setPreferences(p) : null));
   ipcMain.handle("login-item", (e) => (trusted(e) ? platform.loginItem() : null));

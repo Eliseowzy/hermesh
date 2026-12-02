@@ -10,6 +10,7 @@ import {
   isAbsolutePath,
   isUnchoosableFolderRoot,
   joinFolderPath,
+  machineDeviceKind,
   modelTitle,
   normalizeBrowserPath,
   platformTitle,
@@ -34,6 +35,19 @@ describe("machines", () => {
     expect(platformTitle("macos")).toBe("macOS");
     expect(platformTitle("plan9/386")).toBe("plan9 · 386");
     expect(platformTitle("")).toBe("");
+  });
+
+  test("machineDeviceKind prefers reported/cached deviceKind and falls back to platform", () => {
+    expect(machineDeviceKind({ local: true, status: { deviceKind: "mac_mini", platform: "darwin/arm64" } })).toBe("mac_mini");
+    expect(machineDeviceKind({ local: false, deviceKind: "mac_studio" })).toBe("mac_studio");
+    expect(machineDeviceKind({ local: false, status: { deviceKind: "imac" } })).toBe("imac");
+    expect(machineDeviceKind({ local: false, status: { deviceKind: "mac_pro" } })).toBe("mac_pro");
+    expect(machineDeviceKind({ local: false, status: { platform: "windows/amd64" } })).toBe("windows");
+    expect(machineDeviceKind({ local: false, status: { platform: "linux/amd64" } })).toBe("linux");
+    expect(machineDeviceKind({ local: true, status: { platform: "darwin/arm64" } })).toBe("macbook");
+    expect(machineDeviceKind({ local: false, status: { platform: "darwin/arm64" } })).toBe("mac_mini");
+    expect(machineDeviceKind({ local: false })).toBe("linux");
+    expect(machineDeviceKind(undefined)).toBe("linux");
   });
 
   test("agent tiles: ready, then not logged in, then the suggested missing ones", () => {

@@ -12,7 +12,7 @@ import { i18n } from "../../shared/i18n";
 import { UpdateReminder } from "./update";
 import { sessions as sessionApi } from "./api";
 import { AppMenuButton } from "./MainWindow";
-import { Icon } from "./icons";
+import { DeviceIcon, Icon } from "./icons";
 import { setSidebar } from "./layout";
 import { syncRunningAnimations, TitleShine } from "./runningMotion";
 import { unreadCount } from "./her/environments";
@@ -819,7 +819,12 @@ function Sessions({ now }: { now: Date }) {
   return (
     <div className="side-list" ref={list} onScroll={() => hoverCtrl.current.dismiss()}>
       <div className="side-sessions" role="list" aria-label={t("sidebar.sessions")} onPointerDown={onRowPointerDown}>
-        {rendered.map(({ sec, id, open, limit, slice }) => (
+        {rendered.map(({ sec, id, open, limit, slice }) => {
+          const groupMachine = sec.grouping === "machine" ? machines.find((m) => m.machineId === sec.key) : undefined;
+          // A shut group keeps its most pressing mark in sight, as a shut tree does; a ring while any of it runs.
+          const shutWork = open ? [] : sec.sessions.flatMap((s) => [s, ...(allTrees.get(s.sessionId) ?? [])]);
+          const mark = shutWork.length ? (treeMark(shutWork[0]!, shutWork.slice(1), st.unreadSessions) ?? (shutWork.some(isActive) ? "running" : undefined)) : undefined;
+          return (
           <div key={id} role="group" aria-label={sectionTitle(st, sec)} data-sec-id={id}>
             <div className="grp-hrow">
               <button
@@ -827,8 +832,14 @@ function Sessions({ now }: { now: Date }) {
                 aria-expanded={open}
                 onClick={() => toggleGroup(id, open)}
               >
-                {sectionTitle(st, sec)}
-                <Icon name="caret" className="sm" />
+                {sec.grouping === "machine" && (
+                  <DeviceIcon machine={groupMachine} className={`grp-dev ${groupMachine && !groupMachine.online ? "off" : ""}`} />
+                )}
+                <span className="grp-t">{sectionTitle(st, sec)}</span>
+                <span className="grp-tail">
+                  {mark === "running" ? <span className="busy" role="img" aria-label={t("status.running")}><i aria-hidden="true" /></span> : mark && <TreeMark mark={mark} />}
+                  <Icon name="caret" className="sm grp-caret" />
+                </span>
               </button>
               <NewInSection sec={sec} />
             </div>
@@ -840,7 +851,8 @@ function Sessions({ now }: { now: Date }) {
               </button>
             )}
           </div>
-        ))}
+          );
+        })}
         {!st.sessionsLoaded ? null : moreSessions ? (
           anyTruncated ? (
             <div className="endrow">
@@ -856,8 +868,8 @@ function Sessions({ now }: { now: Date }) {
           </div>
         ) : (
           <div className="endrow">
-            {t("sidebar.noOlder")}
-            {" · "}
+            {/* With every group shut, nothing says there is no more: the work is only folded away. */}
+            {rendered.some((r) => r.open) && <>{t("sidebar.noOlder")}{" · "}</>}
             <button className="link" onClick={() => st.set({ archived: !st.archived })}>{t(st.archived ? "sidebar.hideArchived" : "sidebar.showArchived")}</button>
           </div>
         )}

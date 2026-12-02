@@ -636,7 +636,7 @@ struct HerChoices: View {
         let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 12))
         return layout {
             HStack(spacing: 12) {
-                Image(systemName: machineIcon(m)).font(.body).frame(width: 36, height: 36)
+                MachineDeviceIcon(machine: m, size: 16).frame(width: 36, height: 36)
                     .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(m.machineName).font(.subheadline.weight(.semibold))

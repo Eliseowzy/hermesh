@@ -7,7 +7,7 @@ import { codingAgentTitle, modelTitle } from "@hermesh/core";
 import { AgentLogo } from "@hermesh/ui";
 import { local } from "../api";
 import { GrantAvatar, PopMenu, type MenuEntry } from "../components";
-import { Icon } from "../icons";
+import { DeviceIcon, Icon } from "../icons";
 import { copy } from "../settings/common";
 import { openRemoteDesktop } from "../screen/ScreenPanel";
 import { canShowRemoteDesktopInMenu } from "../screenModel";
@@ -76,7 +76,7 @@ export function Inspector({
             <span className="dim"><Trans t={t} i18nKey="inspector.runBy" values={{ agent: codingAgentTitle(s.agent) }} components={{ b: <b /> }} /></span>
           </li>
           <li>
-            <Icon name="laptop" />
+            <DeviceIcon machine={m} />
             <span title={machine}>{machine}</span>
             {canRemote && m && (
               <button

@@ -12,7 +12,7 @@ import { useCheckAgents } from "../agents";
 import { local } from "../api";
 import { Problems } from "../health";
 import { herDataKept } from "../her/environments";
-import { Icon } from "../icons";
+import { DeviceIcon, Icon } from "../icons";
 import { machineAnswers } from "../skew";
 import { useNow, useStore, type Store } from "../store";
 import { EnvHer } from "./EnvHer";
@@ -28,11 +28,6 @@ import { screenState } from "../screenModel";
 
 // An environment's page and what opens from it (docs/settings-environments.md §5.3): a machine
 // of the owner's, or this Mac, which may not be one.
-
-export function machineIcon(m?: Machine): string {
-  if (!m || m.local) return "laptop";
-  return m.status?.platform.startsWith("darwin") ? "mini" : "server";
-}
 
 /** "这台 Mac" for this Mac (one or not), else the machine's name. */
 export function envTitle(t: TFunction<"settings">, m?: Machine): string {
@@ -203,7 +198,7 @@ function EnvironmentPage({ m, go }: { m: Machine; go: (sub: string) => void }) {
   return (
     <div className="form set-env">
       <div className="set-hero">
-        <span className="set-tile blue xl"><Icon name={machineIcon(m)} /></span>
+        <span className="set-tile blue xl"><DeviceIcon machine={m} /></span>
         <b>{m.machineName}</b>
         <span className="sub">
           {[m.local ? t("thisMac") : device ? t("machines.trustedDevice") : "", platformTitle(m.status?.platform ?? ""), version ? `Hermesh ${version}` : ""].filter(Boolean).join(" · ")}

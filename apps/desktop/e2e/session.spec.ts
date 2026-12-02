@@ -449,8 +449,9 @@ test("the session card floats over the conversation with what a glance needs, an
   const rows = card.getByRole("listitem");
   const heights = await rows.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
   expect(new Set(heights).size).toBe(1);
-  const icons = await rows.evaluateAll((els) => els.map((el) => el.querySelector("svg, img, .av")!.getBoundingClientRect().width));
+  const icons = await rows.evaluateAll((els) => els.map((el) => el.querySelector(".ic, svg, img, .av")!.getBoundingClientRect().width));
   expect(new Set(icons)).toEqual(new Set([16]));
+  await expect(rows.nth(2).locator("[data-device-kind]")).toHaveAttribute("data-device-kind", /.+/);
   // Under it, the session's context: the model it runs on, and its reasoning effort, which the agent
   // doesn't tell, so it follows the agent's own. The same width and rows, 8 apart.
   const context = page.getByRole("complementary", { name: "上下文" });

@@ -219,9 +219,12 @@ test("only pushed or merged sessions show a sidebar git mark, and hovering shows
   const list = await sessionList(page);
   const qaRow = list.getByRole("listitem").filter({ hasText: "纯审查无改动" });
   await expect(qaRow).toBeVisible();
-  await qaRow.hover();
   const card = page.getByTestId("session-hover-card");
-  await expect(card).toBeVisible();
+  await expect(async () => {
+    await page.locator(".side-h").hover();
+    await qaRow.hover();
+    await expect(card).toBeVisible({ timeout: 3_000 });
+  }).toPass({ timeout: 15_000 });
   await expect(card).toContainText("纯审查无改动");
   await expect(card.locator(".shover-git")).toHaveCount(0);
   await page.locator(".side-h").hover();
@@ -343,8 +346,11 @@ test("a session linked to a GitHub PR shows draft, open, and remote merge states
   await cli("session", "start", "--project", "demo", "--agent", "gemini", "--title", "仅引用外部PR", "--prompt", "say 参考 https://github.com/torvalds/linux/pull/999 的做法即可", "--wait");
   const refRow = list.getByRole("listitem").filter({ hasText: "仅引用外部PR" });
   await expect(refRow).toBeVisible();
-  await refRow.hover();
-  await expect(card).toBeVisible();
+  await expect(async () => {
+    await page.locator(".side-h").hover();
+    await refRow.hover();
+    await expect(card).toBeVisible({ timeout: 3_000 });
+  }).toPass({ timeout: 15_000 });
   await expect(card.locator(".shover-git")).toHaveCount(0);
   await page.locator(".side-h").hover();
   await expect(card).toHaveCount(0);
@@ -371,8 +377,11 @@ test("a session linked to a GitHub PR shows draft, open, and remote merge states
   await page.locator(".side-h").hover();
 
   await expect(prRow.getByRole("img", { name: "草稿 PR" })).toBeVisible({ timeout: 10_000 });
-  await prRow.hover();
-  await expect(card).toContainText("PR #71 · 草稿");
+  await expect(async () => {
+    await page.locator(".side-h").hover();
+    await prRow.hover();
+    await expect(card).toContainText("PR #71 · 草稿", { timeout: 3_000 });
+  }).toPass({ timeout: 15_000 });
   await page.locator(".side-h").hover();
 
   // Ready the PR on GitHub, then focus the app window: row and hover card flip from Draft -> Open.
@@ -387,8 +396,11 @@ test("a session linked to a GitHub PR shows draft, open, and remote merge states
   await page.waitForTimeout(1600);
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(prRow.getByRole("img", { name: "已推送" })).toBeVisible({ timeout: 10_000 });
-  await prRow.hover();
-  await expect(card).toContainText("PR #71 · 已开启");
+  await expect(async () => {
+    await page.locator(".side-h").hover();
+    await prRow.hover();
+    await expect(card).toContainText("PR #71 · 已开启", { timeout: 3_000 });
+  }).toPass({ timeout: 15_000 });
   await expect(card).toContainText("已在 GitHub 开启，等待合并");
   await page.locator(".side-h").hover();
 
@@ -405,8 +417,11 @@ test("a session linked to a GitHub PR shows draft, open, and remote merge states
   await page.waitForTimeout(1600);
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(prRow.getByRole("img", { name: "已合并" })).toBeVisible({ timeout: 10_000 });
-  await prRow.hover();
-  await expect(card).toContainText("PR #71 · 已合并至 main");
+  await expect(async () => {
+    await page.locator(".side-h").hover();
+    await prRow.hover();
+    await expect(card).toContainText("PR #71 · 已合并至 main", { timeout: 3_000 });
+  }).toPass({ timeout: 15_000 });
   await expect(card).toContainText("代码改动已合入 main");
   await page.locator(".side-h").hover();
 

@@ -524,13 +524,9 @@ function Sessions({ now }: { now: Date }) {
     const onVis = () => {
       if (document.visibilityState === "visible") triggerRefresh();
     };
-    const focusedTick = setInterval(() => {
-      if (document.visibilityState === "visible" && document.hasFocus()) triggerRefresh();
-    }, 60_000);
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVis);
     return () => {
-      clearInterval(focusedTick);
       offIpc?.();
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVis);

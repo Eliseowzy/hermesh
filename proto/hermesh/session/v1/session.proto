@@ -449,6 +449,14 @@ enum GitState {
   GIT_STATE_MERGED = 5;
 }
 
+enum PullRequestState {
+  PULL_REQUEST_STATE_UNSPECIFIED = 0;
+  PULL_REQUEST_STATE_OPEN = 1;
+  PULL_REQUEST_STATE_DRAFT = 2;
+  PULL_REQUEST_STATE_MERGED = 3;
+  PULL_REQUEST_STATE_CLOSED = 4;
+}
+
 message GitStatus {
   GitState state = 1;
   string branch = 2;
@@ -457,6 +465,9 @@ message GitStatus {
   uint32 commits_ahead = 5;
   string head_commit = 6;
   string head_subject = 7;
+  string pr_url = 8;
+  uint32 pr_number = 9;
+  PullRequestState pr_state = 10;
 }
 
 // Session is the unified coding-agent session record across all initiators

@@ -394,6 +394,7 @@ body.is-dragging .srow.has-act:hover .smeta{display:inline-flex}
 .gmark{display:inline-flex;align-items:center;justify-content:center;flex:none;opacity:.74}
 .gmark .ic{width:13.5px;height:13.5px;stroke-width:1.35}
 .gmark.pushed{color:var(--gh-push)}
+.gmark.draft{color:var(--l3)}
 .gmark.merged{color:var(--gh-merge)}
 .srow.sel .gmark{opacity:.88}
 .srow.arch .gmark{opacity:.52}

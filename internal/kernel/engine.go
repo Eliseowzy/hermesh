@@ -383,9 +383,11 @@ type Engine struct {
 	archiveTimers    map[string]*time.Timer                                         // session_id -> deferred archive cleanup
 	sessionSubs      map[string]map[*sessionSub]struct{}
 	shellSubs        map[*shellSub]struct{}
+	gh               *vcs.GitHubChecker
 	gitSyncMu        sync.Mutex
 	gitSyncLastAt    map[string]time.Time
 	gitSyncInFlight  map[string]bool
+	prSyncInFlight   map[string]bool
 	gitRefreshFlight *gitRefreshCall
 }
 
@@ -442,8 +444,10 @@ func Open(cfg Config) (*Engine, error) {
 		archiveTimers:    map[string]*time.Timer{},
 		sessionSubs:      map[string]map[*sessionSub]struct{}{},
 		shellSubs:        map[*shellSub]struct{}{},
+		gh:               vcs.NewGitHubChecker(),
 		gitSyncLastAt:    map[string]time.Time{},
 		gitSyncInFlight:  map[string]bool{},
+		prSyncInFlight:   map[string]bool{},
 	}
 	e.sup.SetOnReap(e.onLeaseReaped)
 	e.machineID.Store(cfg.MachineID)
@@ -1270,10 +1274,29 @@ func (e *Engine) inspectSessionGitStatusBatch(ctx context.Context, sess *session
 	if mode == identityv1.Workspace_WORKSPACE_UNSPECIFIED {
 		mode = sess.Workspace
 	}
+	prevGS := sess.GetGitStatus()
 	sessionBranch := cmp.Or(strat.GetBranch(), sess.Branch)
+	if cp == nil && prevGS.GetBranch() != "" {
+		sessionBranch = prevGS.GetBranch()
+	}
 	workdir := ws.Path
 	if mode == identityv1.Workspace_WORKSPACE_WORKTREE {
 		workdir = strat.GetWorktreePath()
+	}
+
+	prURL := prevGS.GetPrUrl()
+	prNum := prevGS.GetPrNumber()
+	prState := prevGS.GetPrState()
+	if cp != nil || prevGS == nil {
+		if ref, ok := e.detectSessionPRFromItems(ctx, sess.SessionId); ok {
+			if ref.URL != prURL || (cp != nil && prState == sessionv1.PullRequestState_PULL_REQUEST_STATE_CLOSED) {
+				prURL = ref.URL
+				prNum = ref.Number
+				prState = sessionv1.PullRequestState_PULL_REQUEST_STATE_OPEN
+			}
+		} else if cp != nil && prState == sessionv1.PullRequestState_PULL_REQUEST_STATE_CLOSED {
+			prState = sessionv1.PullRequestState_PULL_REQUEST_STATE_OPEN
+		}
 	}
 
 	ckpts, _ := e.st.Checkpoints(sess.SessionId)
@@ -1311,23 +1334,26 @@ func (e *Engine) inspectSessionGitStatusBatch(ctx context.Context, sess *session
 	// 2. If its own turns neither modified files in ws.Path nor executed git ref mutations,
 	//    keep it CLEAN (with an empty branch so unrelated shared-folder branches do not bleed onto its card).
 	if mode != identityv1.Workspace_WORKSPACE_WORKTREE {
-		if cp == nil && sess.GetGitStatus().GetState() == sessionv1.GitState_GIT_STATE_CLEAN && !hasChangesHint {
+		if cp == nil && prevGS.GetState() == sessionv1.GitState_GIT_STATE_CLEAN && !hasChangesHint && prURL == "" {
 			return &sessionv1.GitStatus{State: sessionv1.GitState_GIT_STATE_CLEAN}
 		}
 		unchangedCheckpoints := initialTreeOID != "" && latestCp != nil &&
 			latestCp.GitTreeOid == initialTreeOID && latestCp.HeadOid == initialHeadOID && !hasChangesHint
 		if unchangedCheckpoints || !e.inPlaceSessionMutatedRepo(sess.SessionId, ws.Path, initialHeadOID, latestCp) {
+			if prURL != "" {
+				return mergePRIntoGitStatus(&sessionv1.GitStatus{State: sessionv1.GitState_GIT_STATE_CLEAN}, prURL, prNum, prState, prevGS.GetTargetRef(), prevGS.GetBranch())
+			}
 			if !batch.IsRepo(gCtx, ws.Path) {
 				return nil
 			}
 			return &sessionv1.GitStatus{State: sessionv1.GitState_GIT_STATE_CLEAN}
 		}
-		if prevBr := sess.GetGitStatus().GetBranch(); cp == nil && prevBr != "" {
+		if prevBr := prevGS.GetBranch(); cp == nil && prevBr != "" {
 			sessionBranch = prevBr
 		}
 	}
 
-	return e.vcs.InspectGitStatus(gCtx, vcs.GitStatusInput{
+	localGS := e.vcs.InspectGitStatus(gCtx, vcs.GitStatusInput{
 		Workdir:           workdir,
 		RepoPath:          ws.Path,
 		SessionBranch:     sessionBranch,
@@ -1335,13 +1361,121 @@ func (e *Engine) inspectSessionGitStatusBatch(ctx context.Context, sess *session
 		InitialHeadOID:    initialHeadOID,
 		InitialTreeOID:    initialTreeOID,
 		PreExistingDirty:  preExistingDirty,
-		LockSessionBranch: mode != identityv1.Workspace_WORKSPACE_WORKTREE && cp == nil && sess.GetGitStatus().GetBranch() != "",
+		LockSessionBranch: mode != identityv1.Workspace_WORKSPACE_WORKTREE && cp == nil && prevGS.GetBranch() != "",
 		HasChangesHint:    hasChangesHint,
 		Batch:             batch,
 	})
+	return mergePRIntoGitStatus(localGS, prURL, prNum, prState, prevGS.GetTargetRef(), prevGS.GetBranch())
 }
 
-var gitRefMutateRE = regexp.MustCompile(`\bgit\b[^\n;|&]*\b(commit|checkout|switch|merge|rebase|cherry-pick|reset|pull|am|stash|apply)\b`)
+var (
+	gitRefMutateRE       = regexp.MustCompile(`\bgit\b[^\n;|&]*\b(commit|checkout|switch|merge|rebase|cherry-pick|reset|pull|am|stash|apply)\b`)
+	ghPRCreateOrMutateRE = regexp.MustCompile(`\bgh\s+pr\s+(create|edit|merge|reopen|ready)\b`)
+)
+
+func mergePRIntoGitStatus(local *sessionv1.GitStatus, prURL string, prNum uint32, prState sessionv1.PullRequestState, baseRef, headRef string) *sessionv1.GitStatus {
+	if prURL == "" && prNum == 0 {
+		return local
+	}
+	var gs *sessionv1.GitStatus
+	if local != nil {
+		gs = proto.Clone(local).(*sessionv1.GitStatus)
+	} else {
+		gs = &sessionv1.GitStatus{State: sessionv1.GitState_GIT_STATE_CLEAN}
+	}
+	gs.PrUrl = prURL
+	gs.PrNumber = prNum
+	if gs.State == sessionv1.GitState_GIT_STATE_MERGED && prState != sessionv1.PullRequestState_PULL_REQUEST_STATE_CLOSED {
+		prState = sessionv1.PullRequestState_PULL_REQUEST_STATE_MERGED
+	}
+	gs.PrState = prState
+	if gs.Branch == "" && headRef != "" {
+		gs.Branch = headRef
+	}
+	if gs.State != sessionv1.GitState_GIT_STATE_DIRTY && gs.State != sessionv1.GitState_GIT_STATE_UNPUSHED {
+		switch prState {
+		case sessionv1.PullRequestState_PULL_REQUEST_STATE_MERGED:
+			gs.State = sessionv1.GitState_GIT_STATE_MERGED
+			if baseRef != "" {
+				gs.TargetRef = baseRef
+			}
+		case sessionv1.PullRequestState_PULL_REQUEST_STATE_CLOSED:
+			if gs.State == sessionv1.GitState_GIT_STATE_UNSPECIFIED {
+				gs.State = sessionv1.GitState_GIT_STATE_CLEAN
+			}
+			if baseRef != "" && (gs.TargetRef == "" || strings.HasPrefix(gs.TargetRef, "origin/")) {
+				gs.TargetRef = baseRef
+			}
+		default:
+			if gs.State == sessionv1.GitState_GIT_STATE_CLEAN || gs.State == sessionv1.GitState_GIT_STATE_UNSPECIFIED {
+				gs.State = sessionv1.GitState_GIT_STATE_PUSHED
+			}
+			if baseRef != "" && gs.TargetRef == "" {
+				gs.TargetRef = baseRef
+			}
+		}
+	}
+	return gs
+}
+
+func (e *Engine) detectSessionPRFromItems(ctx context.Context, sessionID string) (vcs.GitHubPRRef, bool) {
+	items, err := e.st.TurnItems(sessionID)
+	if err != nil || len(items) == 0 {
+		return vcs.GitHubPRRef{}, false
+	}
+	var wsRepos map[string]bool
+	isWorkspaceRepo := func(r vcs.GitHubRepo) bool {
+		if wsRepos == nil {
+			wsRepos = make(map[string]bool)
+			known := e.gh.KnownHosts()
+			if rows, wErr := e.st.Workspaces(); wErr == nil {
+				for _, w := range rows {
+					if repo, ok := vcs.OriginGitHubRepo(ctx, w.Path, known); ok {
+						wsRepos[strings.ToLower(repo.Host+"/"+repo.Slug())] = true
+					}
+				}
+			}
+		}
+		return wsRepos[strings.ToLower(r.Host+"/"+r.Slug())]
+	}
+
+	for i := len(items) - 1; i >= 0; i-- {
+		it := items[i]
+		switch it.Kind {
+		case sessionv1.TurnItemKind_TURN_ITEM_KIND_COMMAND_EXECUTION:
+			refs := vcs.ExtractGitHubPRURLs(it.Output)
+			isPRCmd := ghPRCreateOrMutateRE.MatchString(it.Command)
+			if len(refs) == 0 && isPRCmd {
+				refs = vcs.ExtractGitHubPRURLs(it.Command)
+			}
+			for j := len(refs) - 1; j >= 0; j-- {
+				if isPRCmd || isWorkspaceRepo(refs[j].Repo) {
+					return refs[j], true
+				}
+			}
+		case sessionv1.TurnItemKind_TURN_ITEM_KIND_TOOL_CALL:
+			refs := vcs.ExtractGitHubPRURLs(it.Output)
+			if len(refs) == 0 {
+				refs = vcs.ExtractGitHubPRURLs(it.Text)
+			}
+			isPRCmd := ghPRCreateOrMutateRE.MatchString(it.Input)
+			if len(refs) == 0 && isPRCmd {
+				refs = vcs.ExtractGitHubPRURLs(it.Input)
+			}
+			if len(refs) == 0 {
+				continue
+			}
+			tn := strings.ToLower(it.ToolName)
+			isPRTool := isPRCmd || strings.Contains(tn, "pull_request") || strings.Contains(tn, "create_pr")
+			for j := len(refs) - 1; j >= 0; j-- {
+				if isPRTool || isWorkspaceRepo(refs[j].Repo) {
+					return refs[j], true
+				}
+			}
+		}
+	}
+	return vcs.GitHubPRRef{}, false
+}
 
 func (e *Engine) inPlaceSessionMutatedRepo(sessionID, repoPath, initialHeadOID string, latestCp *sessionv1.Checkpoint) bool {
 	items, err := e.st.TurnItems(sessionID)
@@ -1457,10 +1591,17 @@ func (e *Engine) maybeTriggerRemoteGitSync(projectID string) {
 		_, _ = e.st.Mutate(func(tx *store.Tx) error {
 			for _, pt := range patches {
 				cur, gErr := tx.GetSession(pt.sessionID)
-				if gErr != nil || cur.ActiveRunId != "" || proto.Equal(cur.GitStatus, pt.gitStatus) {
+				if gErr != nil || cur.ActiveRunId != "" {
 					continue
 				}
-				cur.GitStatus = pt.gitStatus
+				merged := pt.gitStatus
+				if curGS := cur.GetGitStatus(); (curGS.GetPrUrl() != "" || curGS.GetPrNumber() > 0) && merged.GetPrUrl() == "" {
+					merged = mergePRIntoGitStatus(merged, curGS.GetPrUrl(), curGS.GetPrNumber(), curGS.GetPrState(), curGS.GetTargetRef(), curGS.GetBranch())
+				}
+				if proto.Equal(cur.GitStatus, merged) {
+					continue
+				}
+				cur.GitStatus = merged
 				if pErr := tx.PutSessionPreserveUpdatedAt(cur); pErr != nil {
 					return pErr
 				}
@@ -1472,6 +1613,123 @@ func (e *Engine) maybeTriggerRemoteGitSync(projectID string) {
 			e.notifyOutOfBandSessionChanges(changed)
 		}
 	}()
+}
+
+func (e *Engine) maybeTriggerGitHubPRSync(candidates []*sessionv1.Session) {
+	if e.gh == nil || len(candidates) == 0 || e.bgCtx.Err() != nil {
+		return
+	}
+	var pending []*sessionv1.Session
+	e.gitSyncMu.Lock()
+	for _, s := range candidates {
+		if s == nil || s.ActiveRunId != "" || e.prSyncInFlight[s.SessionId] {
+			continue
+		}
+		gs := s.GetGitStatus()
+		if gs == nil {
+			continue
+		}
+		prSt := gs.GetPrState()
+		if prSt == sessionv1.PullRequestState_PULL_REQUEST_STATE_MERGED || prSt == sessionv1.PullRequestState_PULL_REQUEST_STATE_CLOSED {
+			continue
+		}
+		if gs.GetPrUrl() != "" || (gs.GetState() == sessionv1.GitState_GIT_STATE_PUSHED && gs.GetBranch() != "") {
+			e.prSyncInFlight[s.SessionId] = true
+			pending = append(pending, proto.Clone(s).(*sessionv1.Session))
+		}
+	}
+	e.gitSyncMu.Unlock()
+	if len(pending) == 0 {
+		return
+	}
+
+	e.wg.Add(1)
+	go func() {
+		defer e.wg.Done()
+		defer func() {
+			e.gitSyncMu.Lock()
+			for _, s := range pending {
+				delete(e.prSyncInFlight, s.SessionId)
+			}
+			e.gitSyncMu.Unlock()
+		}()
+		syncCtx, cancel := context.WithTimeout(e.bgCtx, 6*time.Second)
+		defer cancel()
+
+		knownHosts := e.gh.KnownHosts()
+		repoByProject := make(map[string]vcs.GitHubRepo)
+		hasRepoByProject := make(map[string]bool)
+		var lookups []vcs.PRLookup
+
+		for _, s := range pending {
+			gs := s.GetGitStatus()
+			if gs.GetPrUrl() != "" {
+				if ref, ok := vcs.ParseGitHubPRURL(gs.GetPrUrl()); ok && isAllowedPRHost(ref.Repo.Host, knownHosts) {
+					lookups = append(lookups, vcs.PRLookup{
+						Key:    s.SessionId,
+						Repo:   ref.Repo,
+						Number: ref.Number,
+					})
+				}
+				continue
+			}
+			br := gs.GetBranch()
+			if br == "" || br == gs.GetTargetRef() {
+				continue
+			}
+			repo, seen := repoByProject[s.ProjectId]
+			ok := hasRepoByProject[s.ProjectId]
+			if !seen {
+				if ws, wErr := e.st.Workspace(s.ProjectId); wErr == nil && ws.Path != "" {
+					repo, ok = vcs.OriginGitHubRepo(syncCtx, ws.Path, knownHosts)
+				}
+				repoByProject[s.ProjectId] = repo
+				hasRepoByProject[s.ProjectId] = ok
+			}
+			if ok {
+				lookups = append(lookups, vcs.PRLookup{
+					Key:    s.SessionId,
+					Repo:   repo,
+					Branch: br,
+				})
+			}
+		}
+		if len(lookups) == 0 || e.bgCtx.Err() != nil {
+			return
+		}
+
+		results := e.gh.QueryBatch(syncCtx, lookups)
+		if len(results) == 0 || e.bgCtx.Err() != nil {
+			return
+		}
+
+		var changed []*sessionv1.Session
+		_, _ = e.st.Mutate(func(tx *store.Tx) error {
+			for sid, info := range results {
+				cur, gErr := tx.GetSession(sid)
+				if gErr != nil || cur.ActiveRunId != "" {
+					continue
+				}
+				next := mergePRIntoGitStatus(cur.GitStatus, info.URL, info.Number, info.State, info.BaseRefName, info.HeadRefName)
+				if proto.Equal(cur.GitStatus, next) {
+					continue
+				}
+				cur.GitStatus = next
+				if pErr := tx.PutSessionPreserveUpdatedAt(cur); pErr != nil {
+					return pErr
+				}
+				changed = append(changed, proto.Clone(cur).(*sessionv1.Session))
+			}
+			return nil
+		})
+		if len(changed) > 0 {
+			e.notifyOutOfBandSessionChanges(changed)
+		}
+	}()
+}
+
+func isAllowedPRHost(host string, knownHosts map[string]bool) bool {
+	return host == "github.com" || knownHosts[host] || strings.HasPrefix(host, "github.") || strings.Contains(host, ".github.")
 }
 
 func (e *Engine) RefreshGitStatus(ctx context.Context, p *Principal, sessionIDs []string) (*sessionv1.RefreshGitStatusResponse, error) {
@@ -1489,6 +1747,7 @@ func (e *Engine) RefreshGitStatus(ctx context.Context, p *Principal, sessionIDs 
 				out = append(out, proto.Clone(s).(*sessionv1.Session))
 			}
 		}
+		e.maybeTriggerGitHubPRSync(out)
 		return &sessionv1.RefreshGitStatusResponse{Sessions: out}, nil
 	}
 
@@ -1514,9 +1773,10 @@ func (e *Engine) RefreshGitStatus(ctx context.Context, p *Principal, sessionIDs 
 	if err != nil {
 		return nil, err
 	}
-	// Only targeted user inspections (hover / click / explicit IDs) trigger the
-	// throttled background remote probe when a session is waiting in PUSHED state.
-	if len(sessionIDs) <= 4 {
+	e.maybeTriggerGitHubPRSync(out)
+	// Trigger throttled background remote ref sync for unsettled PUSHED sessions
+	// on targeted or window-focus refreshes (default focus batch size is 6-20).
+	if len(sessionIDs) <= 20 {
 		for _, cur := range out {
 			if cur.GetGitStatus().GetState() == sessionv1.GitState_GIT_STATE_PUSHED {
 				e.maybeTriggerRemoteGitSync(cur.ProjectId)
@@ -6787,6 +7047,8 @@ func (e *Engine) finishRunCompleted(sessionID, runID, psID string, cp *sessionv1
 		e.publish(events, nil)
 		if nextQueued != nil {
 			e.spawnRun(sessionID, nextQueued.RunId, nextQueued.Intent == sessionv1.DispatchIntent_DISPATCH_INTENT_FRESH_CONTEXT)
+		} else if settled, sErr := e.st.Session(sessionID); sErr == nil {
+			e.maybeTriggerGitHubPRSync([]*sessionv1.Session{settled})
 		}
 	}
 }
@@ -6901,6 +7163,8 @@ func (e *Engine) finishRunInterrupted(sessionID, runID, reason string, cp *sessi
 		e.publish(events, nil)
 		if nextQueued != nil {
 			e.spawnRun(sessionID, nextQueued.RunId, nextQueued.Intent == sessionv1.DispatchIntent_DISPATCH_INTENT_FRESH_CONTEXT)
+		} else if settled, sErr := e.st.Session(sessionID); sErr == nil {
+			e.maybeTriggerGitHubPRSync([]*sessionv1.Session{settled})
 		}
 	}
 }

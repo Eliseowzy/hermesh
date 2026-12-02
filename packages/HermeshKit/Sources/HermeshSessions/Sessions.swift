@@ -10,12 +10,13 @@ public typealias Session = Hermesh_Session_V1_Session
 public typealias SessionEvent = Hermesh_Session_V1_SessionEvent
 public typealias SessionStatus = Hermesh_Session_V1_SessionStatus
 public typealias GitState = Hermesh_Session_V1_GitState
+public typealias PullRequestState = Hermesh_Session_V1_PullRequestState
 public typealias GitStatus = Hermesh_Session_V1_GitStatus
 public typealias Question = Hermesh_Session_V1_Question
 public typealias SessionCursor = Hermesh_Session_V1_SessionCursor
 
 public enum GitMark: String, Equatable, Sendable {
-    case pushed, merged
+    case pushed, draft, merged
 }
 
 public enum DiffBlock: String, Equatable, Sendable {
@@ -84,9 +85,15 @@ public extension Session {
     }
 
     /// The sidebar row's delivered-code mark: shown only when a settled session's
-    /// code has been pushed to a remote or merged into the base branch.
+    /// code has been pushed to a remote, opened as a PR, or merged into the base branch.
     var gitMark: GitMark? {
         guard !needsAttention, !isActive, status != .unspecified, hasGitStatus else { return nil }
+        switch gitStatus.prState {
+        case .closed: return nil
+        case .merged: return .merged
+        case .draft where gitStatus.state == .pushed: return .draft
+        default: break
+        }
         return switch gitStatus.state {
         case .pushed: .pushed
         case .merged: .merged
@@ -215,7 +222,11 @@ public func sessionsNeedingGitRefresh(
             return false
         }
         let st = s.hasGitStatus ? s.gitStatus.state : .unspecified
-        return st == .unspecified || st == .dirty || st == .unpushed || st == .pushed
+        if st == .dirty || st == .unpushed { return true }
+        let prSt = s.hasGitStatus ? s.gitStatus.prState : .unspecified
+        if prSt == .merged || prSt == .closed { return false }
+        if prSt == .open || prSt == .draft { return true }
+        return st == .unspecified || st == .pushed
     }
     var out: [String] = []
     var seen: Set<String> = []

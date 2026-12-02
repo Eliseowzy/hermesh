@@ -663,12 +663,16 @@ private struct SearchSessionRow: View {
 
     @ViewBuilder private var gitBadge: some View {
         if let gitMark = session.gitMark {
-            let color = gitMark == .pushed ? GitPalette.pushed(colorScheme) : GitPalette.merged(colorScheme)
+            let color: Color = switch gitMark {
+            case .pushed: GitPalette.pushed(colorScheme)
+            case .draft: .secondary
+            case .merged: GitPalette.merged(colorScheme)
+            }
             Group {
-                if gitMark == .pushed {
-                    GitPushedIcon().stroke(color, style: StrokeStyle(lineWidth: 1.35, lineCap: .round, lineJoin: .round))
-                } else {
+                if gitMark == .merged {
                     GitMergedIcon().stroke(color, style: StrokeStyle(lineWidth: 1.35, lineCap: .round, lineJoin: .round))
+                } else {
+                    GitPushedIcon().stroke(color, style: StrokeStyle(lineWidth: 1.35, lineCap: .round, lineJoin: .round))
                 }
             }
             .frame(width: 14.5, height: 14.5)

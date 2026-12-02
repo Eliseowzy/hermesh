@@ -1,7 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { GitState, SessionStatus, type Session } from "@hermesh/proto/session";
+import { GitState, PullRequestState, SessionStatus, type Session } from "@hermesh/proto/session";
 import {
   bucketTitle, childrenOf, clockText, HER_SECTION, herChildren, isHerConversation, isQueuePaused, isTreeArchivable, sliceChildren, treeMark, treeStatus, elapsedSeconds, codingAgentShort, codingAgentTitle, createdDate, dateOf, diffBarBlocks, displayTitle, hasGitDeliveryBox, isActive, isArchivable, isFailed, listTime, naturalSectionKey, needsAttention, needsGitRefresh,
   SECTION_EXPAND_STEP, SECTION_INITIAL_LIMIT, sessionGitMark, sessionSections, sessionsNeedingGitRefresh, sliceSectionSessions, statusTitle, teamState, updatedDate, type SessionBucket, type SessionSection, type SessionView,
@@ -509,7 +509,7 @@ function Sessions({ now }: { now: Date }) {
       if (gitRefreshBusy.current || nowMs - gitRefreshLast.current < 1500) return;
       const cur = latest.current;
       const selId = cur.selection.kind === "session" ? cur.selection.id : null;
-      const sessionIds = sessionsNeedingGitRefresh(cur.sessions, selId, 6);
+      const sessionIds = sessionsNeedingGitRefresh(cur.sessions, selId, 12);
       if (sessionIds.length === 0) return;
       gitRefreshBusy.current = true;
       gitRefreshLast.current = nowMs;
@@ -524,9 +524,13 @@ function Sessions({ now }: { now: Date }) {
     const onVis = () => {
       if (document.visibilityState === "visible") triggerRefresh();
     };
+    const focusedTick = setInterval(() => {
+      if (document.visibilityState === "visible" && document.hasFocus()) triggerRefresh();
+    }, 60_000);
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVis);
     return () => {
+      clearInterval(focusedTick);
       offIpc?.();
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVis);
@@ -1422,6 +1426,7 @@ function RowMark({ s, unread }: { s: Session; unread?: boolean }) {
   if (unread) return <span className="dot-u" role="img" aria-label={t("status.unreadCompleted")} />;
   const gitMark = sessionGitMark(s);
   if (gitMark === "pushed") return <span className="gmark pushed" role="img" aria-label={t("git.pushed")}><Icon name="gitPushed" /></span>;
+  if (gitMark === "draft") return <span className="gmark draft" role="img" aria-label={t("git.draft")}><Icon name="gitPushed" /></span>;
   if (gitMark === "merged") return <span className="gmark merged" role="img" aria-label={t("git.merged")}><Icon name="gitMerged" /></span>;
   return null;
 }
@@ -1455,6 +1460,8 @@ function SessionHoverCard({ s, sender, now, anchor }: {
     : listTime(updatedDate(s), now);
   const gs = s.gitStatus;
   const gitState = gs?.state ?? GitState.UNSPECIFIED;
+  const prNum = gs?.prNumber ?? 0;
+  const prState = gs?.prState ?? PullRequestState.UNSPECIFIED;
   const diff = s.progress?.diffStat;
   const ins = diff?.insertions ?? 0;
   const del = diff?.deletions ?? 0;
@@ -1465,27 +1472,42 @@ function SessionHoverCard({ s, sender, now, anchor }: {
   let gitIcon = "check";
   let gitLabel = "";
   let gitHint = "";
-  if (gitState === GitState.PUSHED) {
-    gitTone = "pushed";
-    gitIcon = "gitPushed";
-    gitLabel = t("git.hoverPushed");
-    gitHint = t("git.hintPushed", { target: gs?.targetRef || "origin" });
-  } else if (gitState === GitState.MERGED) {
-    gitTone = "merged";
-    gitIcon = "gitMerged";
-    const target = gs?.targetRef || "main";
-    gitLabel = t("git.hoverMerged", { target });
-    gitHint = t("git.hintMerged", { target });
+  if (gitState === GitState.DIRTY) {
+    gitTone = "dirty";
+    gitIcon = "gitDirty";
+    gitLabel = t("git.hoverDirty", { count: Math.max(1, gs?.dirtyFiles ?? diff?.filesChanged ?? 1) });
+    gitHint = t("git.hintDirty");
   } else if (gitState === GitState.UNPUSHED) {
     gitTone = "unpushed";
     gitIcon = "gitUnpushed";
     gitLabel = t("git.hoverUnpushed", { count: Math.max(1, gs?.commitsAhead ?? 1) });
     gitHint = t("git.hintUnpushed");
-  } else if (gitState === GitState.DIRTY) {
-    gitTone = "dirty";
-    gitIcon = "gitDirty";
-    gitLabel = t("git.hoverDirty", { count: Math.max(1, gs?.dirtyFiles ?? diff?.filesChanged ?? 1) });
-    gitHint = t("git.hintDirty");
+  } else if (prNum > 0 && prState === PullRequestState.CLOSED) {
+    gitTone = "clean";
+    gitIcon = "gitPushed";
+    gitLabel = t("git.prClosed", { number: prNum });
+    gitHint = t("git.hintPrClosed");
+  } else if (gitState === GitState.MERGED || prState === PullRequestState.MERGED) {
+    gitTone = "merged";
+    gitIcon = "gitMerged";
+    const target = gs?.targetRef || "main";
+    gitLabel = prNum > 0 ? t("git.prMerged", { number: prNum, target }) : t("git.hoverMerged", { target });
+    gitHint = t("git.hintMerged", { target });
+  } else if (prNum > 0 && prState === PullRequestState.DRAFT) {
+    gitTone = "clean";
+    gitIcon = "gitPushed";
+    gitLabel = t("git.prDraft", { number: prNum });
+    gitHint = t("git.hintPrOpen");
+  } else if (prNum > 0) {
+    gitTone = "pushed";
+    gitIcon = "gitPushed";
+    gitLabel = t("git.prOpen", { number: prNum });
+    gitHint = t("git.hintPrOpen");
+  } else if (gitState === GitState.PUSHED) {
+    gitTone = "pushed";
+    gitIcon = "gitPushed";
+    gitLabel = t("git.hoverPushed");
+    gitHint = t("git.hintPushed", { target: gs?.targetRef || "origin" });
   }
 
   return createPortal(

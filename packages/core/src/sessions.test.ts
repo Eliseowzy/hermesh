@@ -1,6 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
-import { DiffStatSchema, FailureKind, FailureSchema, GitState, GitStatusSchema, SessionCursorSchema, SessionStatus, UsageSchema, type Session } from "@hermesh/proto/session";
+import { DiffStatSchema, FailureKind, FailureSchema, GitState, GitStatusSchema, PullRequestState, SessionCursorSchema, SessionStatus, UsageSchema, type Session } from "@hermesh/proto/session";
 import { describe, expect, test } from "vitest";
 import {
   createdDate,
@@ -395,6 +395,20 @@ describe("git status marks and diff bar", () => {
     expect(sessionGitMark(mk(SessionStatus.IDLE, GitState.UNPUSHED))).toBeNull();
     expect(sessionGitMark(mk(SessionStatus.IDLE, GitState.PUSHED))).toBe("pushed");
     expect(sessionGitMark(mk(SessionStatus.ARCHIVED, GitState.MERGED))).toBe("merged");
+    const draftPR = mk(SessionStatus.IDLE, GitState.PUSHED);
+    draftPR.gitStatus!.prNumber = 71;
+    draftPR.gitStatus!.prState = PullRequestState.DRAFT;
+    expect(sessionGitMark(draftPR)).toBe("draft");
+    const closedPR = mk(SessionStatus.IDLE, GitState.PUSHED);
+    closedPR.gitStatus!.prNumber = 71;
+    closedPR.gitStatus!.prState = PullRequestState.CLOSED;
+    expect(sessionGitMark(closedPR)).toBeNull();
+    expect(needsGitRefresh(draftPR)).toBe(true);
+    expect(needsGitRefresh(closedPR)).toBe(false);
+    const cleanClosedPR = mk(SessionStatus.IDLE, GitState.CLEAN);
+    cleanClosedPR.gitStatus!.prNumber = 71;
+    cleanClosedPR.gitStatus!.prState = PullRequestState.CLOSED;
+    expect(hasGitDeliveryBox(cleanClosedPR)).toBe(true);
     // Active, waiting, failed, or unreachable sessions keep their primary status mark.
     expect(sessionGitMark(mk(SessionStatus.RUNNING, GitState.PUSHED))).toBeNull();
     expect(sessionGitMark(mk(SessionStatus.WAITING_INPUT, GitState.PUSHED))).toBeNull();

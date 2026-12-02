@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEve
 import { createPortal } from "react-dom";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import { GitState, SessionStatus, type Session } from "@hermesh/proto/session";
+import { GitState, PullRequestState, SessionStatus, type Session } from "@hermesh/proto/session";
 import {
   clockText,
   codingAgentShort,
@@ -579,6 +579,7 @@ function SessionResultRow({
       </span>
       <span className="sres-right">
         {gitMark === "pushed" && <span className="gmark pushed" role="img" aria-label={t("git.pushed")}><Icon name="gitPushed" /></span>}
+        {gitMark === "draft" && <span className="gmark draft" role="img" aria-label={t("git.draft")}><Icon name="gitPushed" /></span>}
         {gitMark === "merged" && <span className="gmark merged" role="img" aria-label={t("git.merged")}><Icon name="gitMerged" /></span>}
         <span className="sres-time">{timeText}</span>
         <span className="sres-enter" aria-hidden="true">↩</span>
@@ -650,6 +651,8 @@ function PreviewPane({
 
   const gs = s.gitStatus;
   const gitState = gs?.state ?? GitState.UNSPECIFIED;
+  const prNum = gs?.prNumber ?? 0;
+  const prState = gs?.prState ?? PullRequestState.UNSPECIFIED;
   const diff = s.progress?.diffStat;
   const ins = diff?.insertions ?? 0;
   const del = diff?.deletions ?? 0;
@@ -658,22 +661,35 @@ function PreviewPane({
   let gitTone = "clean";
   let gitIcon: IconName = "check";
   let gitLabel = "";
-  if (gitState === GitState.PUSHED) {
-    gitTone = "pushed";
-    gitIcon = "gitPushed";
-    gitLabel = t("git.hoverPushed");
-  } else if (gitState === GitState.MERGED) {
-    gitTone = "merged";
-    gitIcon = "gitMerged";
-    gitLabel = t("git.hoverMerged", { target: gs?.targetRef || "main" });
+  if (gitState === GitState.DIRTY) {
+    gitTone = "dirty";
+    gitIcon = "gitDirty";
+    gitLabel = t("git.hoverDirty", { count: Math.max(1, gs?.dirtyFiles ?? diff?.filesChanged ?? 1) });
   } else if (gitState === GitState.UNPUSHED) {
     gitTone = "unpushed";
     gitIcon = "gitUnpushed";
     gitLabel = t("git.hoverUnpushed", { count: Math.max(1, gs?.commitsAhead ?? 1) });
-  } else if (gitState === GitState.DIRTY) {
-    gitTone = "dirty";
-    gitIcon = "gitDirty";
-    gitLabel = t("git.hoverDirty", { count: Math.max(1, gs?.dirtyFiles ?? diff?.filesChanged ?? 1) });
+  } else if (prNum > 0 && prState === PullRequestState.CLOSED) {
+    gitTone = "clean";
+    gitIcon = "gitPushed";
+    gitLabel = t("git.prClosed", { number: prNum });
+  } else if (gitState === GitState.MERGED || prState === PullRequestState.MERGED) {
+    gitTone = "merged";
+    gitIcon = "gitMerged";
+    const target = gs?.targetRef || "main";
+    gitLabel = prNum > 0 ? t("git.prMerged", { number: prNum, target }) : t("git.hoverMerged", { target });
+  } else if (prNum > 0 && prState === PullRequestState.DRAFT) {
+    gitTone = "clean";
+    gitIcon = "gitPushed";
+    gitLabel = t("git.prDraft", { number: prNum });
+  } else if (prNum > 0) {
+    gitTone = "pushed";
+    gitIcon = "gitPushed";
+    gitLabel = t("git.prOpen", { number: prNum });
+  } else if (gitState === GitState.PUSHED) {
+    gitTone = "pushed";
+    gitIcon = "gitPushed";
+    gitLabel = t("git.hoverPushed");
   }
 
   const excerptHeading =

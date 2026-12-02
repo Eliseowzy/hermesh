@@ -4754,6 +4754,16 @@
         }
       }
     },
+    "Closed on GitHub without merging": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该 PR 已在 GitHub 关闭且未合并"
+          }
+        }
+      }
+    },
     "Closes the team panel": {
       "localizations": {
         "zh-Hans": {
@@ -5490,6 +5500,16 @@
         }
       }
     },
+    "Draft PR": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "草稿 PR"
+          }
+        }
+      }
+    },
     "Filter": {
       "localizations": {
         "zh-Hans": {
@@ -5616,6 +5636,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "重新登录前，这台 iPhone 将停止连接与接收通知。管理密钥仍保留在本机，重新登录时无需其他设备批准。"
+          }
+        }
+      }
+    },
+    "PR #%lld · Closed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PR #%lld · 已关闭"
+          }
+        }
+      }
+    },
+    "PR #%lld · Draft": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PR #%lld · 草稿"
+          }
+        }
+      }
+    },
+    "PR #%lld · Merged into %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PR #%lld · 已合并至 %@"
+          }
+        }
+      }
+    },
+    "PR #%lld · Open": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PR #%lld · 已开启"
           }
         }
       }
@@ -20184,6 +20244,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "等待输出…"
+          }
+        }
+      }
+    },
+    "Waiting for review or merge on GitHub": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已在 GitHub 开启，等待合并"
           }
         }
       }

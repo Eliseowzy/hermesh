@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,6 +13,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -64,7 +67,9 @@ type desktopFixture struct {
 	BeforeHerDaemon string `json:"beforeHerDaemon,omitempty"`
 	// ScreenLog is the JSONL file work-mac's hermesh-screen writes viewer input to (TestDesktopRemoteDesktop).
 	ScreenLog string `json:"screenLog,omitempty"`
-	owner     *ownerMac
+	// GitHubMock is the local HTTP server standing in for GitHub's GraphQL API.
+	GitHubMock string `json:"githubMock,omitempty"`
+	owner      *ownerMac
 }
 
 // freshOwner is an owner daemon not set up yet: its socket, a relay of its
@@ -847,6 +852,86 @@ func quotaScripts(t *testing.T) string {
 	return "HERMESH_FAKE_SCRIPTS=" + file
 }
 
+type ghMockPR struct {
+	Key         string `json:"key"`
+	Number      int    `json:"number"`
+	URL         string `json:"url"`
+	State       string `json:"state"`
+	IsDraft     bool   `json:"isDraft"`
+	BaseRefName string `json:"baseRefName"`
+	HeadRefName string `json:"headRefName"`
+}
+
+func startGitHubMock(t *testing.T) string {
+	t.Helper()
+	var mu sync.Mutex
+	prs := map[string]ghMockPR{}
+	repoRe := regexp.MustCompile(`r(\d+):\s*repository\(owner:\s*\$(o\d+),\s*name:\s*\$(n\d+)\)`)
+	prNumRe := regexp.MustCompile(`(q\d+):\s*pullRequest\(number:\s*(\d+)\)`)
+	prBrRe := regexp.MustCompile(`(q\d+):\s*pullRequests\(headRefName:\s*\$(b\d+)`)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/set":
+			var p ghMockPR
+			if err := json.NewDecoder(r.Body).Decode(&p); err != nil || p.Key == "" {
+				http.Error(w, "bad request", http.StatusBadRequest)
+				return
+			}
+			mu.Lock()
+			prs[strings.ToLower(p.Key)] = p
+			mu.Unlock()
+			w.WriteHeader(http.StatusNoContent)
+		case "/graphql":
+			var req struct {
+				Query     string            `json:"query"`
+				Variables map[string]string `json:"variables"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				http.Error(w, "bad request", http.StatusBadRequest)
+				return
+			}
+			matches := repoRe.FindAllStringSubmatchIndex(req.Query, -1)
+			data := make(map[string]map[string]any, len(matches))
+			mu.Lock()
+			for i, m := range matches {
+				end := len(req.Query)
+				if i+1 < len(matches) {
+					end = matches[i+1][0]
+				}
+				rAlias := "r" + req.Query[m[2]:m[3]]
+				owner := req.Variables[req.Query[m[4]:m[5]]]
+				name := req.Variables[req.Query[m[6]:m[7]]]
+				section := req.Query[m[1]:end]
+				rMap := make(map[string]any)
+				for _, pm := range prNumRe.FindAllStringSubmatch(section, -1) {
+					if pr, ok := prs[strings.ToLower(owner+"/"+name+"#"+pm[2])]; ok {
+						rMap[pm[1]] = pr
+					} else {
+						rMap[pm[1]] = nil
+					}
+				}
+				for _, bm := range prBrRe.FindAllStringSubmatch(section, -1) {
+					br := req.Variables[bm[2]]
+					if pr, ok := prs[strings.ToLower(owner+"/"+name+":"+br)]; ok {
+						rMap[bm[1]] = map[string]any{"nodes": []ghMockPR{pr}}
+					} else {
+						rMap[bm[1]] = map[string]any{"nodes": []ghMockPR{}}
+					}
+				}
+				data[rAlias] = rMap
+			}
+			mu.Unlock()
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
 // desktopWorld is an owner Mac with a session in every state the app
 // shows, and (fresh) owner daemons nobody has set up yet for the first run.
 // limited: its hermeshd may start only 80 more processes than the user runs
@@ -855,12 +940,22 @@ func quotaScripts(t *testing.T) string {
 // (settings.spec.ts sets one up).
 func desktopWorld(t *testing.T, fresh, limited, wake bool, titleGen ...bool) desktopFixture {
 	fake := filepath.Join(binaries(t), "fakeacp")
+	ghMock := startGitHubMock(t)
 	// Codex installed, not logged in, offering fakecodex's models: the same
 	// whatever this machine has.
 	codex := filepath.Join(t.TempDir(), "codex")
 	os.WriteFile(codex, []byte(fmt.Sprintf("#!/bin/sh\ncase \"$1\" in --version) echo \"codex-cli 0.48.0\";; login) echo \"Not logged in\"; exit 1;; app-server) exec %q;; esac\n",
 		filepath.Join(binaries(t), "fakecodex"))), 0o755)
-	env := []string{"HERMESH_GEMINI_BIN=" + fake, "FAKE_ACP_STATE=" + filepath.Join(t.TempDir(), "fakeacp"), "FAKE_ACP_MODELS=gemini-3-pro", "HERMESH_INCLUDE_SCRIPTED=1", quotaScripts(t)}
+	env := []string{
+		"HERMESH_GEMINI_BIN=" + fake,
+		"FAKE_ACP_STATE=" + filepath.Join(t.TempDir(), "fakeacp"),
+		"FAKE_ACP_MODELS=gemini-3-pro",
+		"HERMESH_INCLUDE_SCRIPTED=1",
+		"HERMESH_GITHUB_GRAPHQL_URL=" + ghMock + "/graphql",
+		"HERMESH_GITHUB_TEST_TOKEN=gho_e2e",
+		"HERMESH_GITHUB_CACHE_TTL_MS=100",
+		quotaScripts(t),
+	}
 	if len(titleGen) > 0 && titleGen[0] {
 		env = append(env, "HERMESH_FAKE_TITLE_GEN=1")
 	}
@@ -883,7 +978,7 @@ func desktopWorld(t *testing.T, fresh, limited, wake bool, titleGen ...bool) des
 			return !strings.Contains(w.cli(30*time.Second, "project", "list").stdout, "offline")
 		})
 	}
-	f := desktopFixture{Socket: w.sock, Sessions: desktopSessions(t, w), CLI: filepath.Join(w.bin, "hermesh"), CLIEnv: w.cliEnv, owner: w}
+	f := desktopFixture{Socket: w.sock, Sessions: desktopSessions(t, w), CLI: filepath.Join(w.bin, "hermesh"), CLIEnv: w.cliEnv, GitHubMock: ghMock, owner: w}
 	if limited {
 		w.nproc = userProcesses(t) + 80
 		if runtime.GOOS == "linux" { // the limit counts threads there, hermeshd's own among them

@@ -506,6 +506,52 @@ public nonisolated enum Hermesh_Session_V1_GitState: SwiftProtobuf.Enum, Swift.C
 
 }
 
+public nonisolated enum Hermesh_Session_V1_PullRequestState: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case unspecified // = 0
+  case `open` // = 1
+  case draft // = 2
+  case merged // = 3
+  case closed // = 4
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .open
+    case 2: self = .draft
+    case 3: self = .merged
+    case 4: self = .closed
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .open: return 1
+    case .draft: return 2
+    case .merged: return 3
+    case .closed: return 4
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Hermesh_Session_V1_PullRequestState] = [
+    .unspecified,
+    .open,
+    .draft,
+    .merged,
+    .closed,
+  ]
+
+}
+
 public nonisolated enum Hermesh_Session_V1_SessionView: SwiftProtobuf.Enum, Swift.CaseIterable {
   public typealias RawValue = Int
   case unspecified // = 0
@@ -2207,6 +2253,12 @@ public nonisolated struct Hermesh_Session_V1_GitStatus: Sendable {
   public var headCommit: String = String()
 
   public var headSubject: String = String()
+
+  public var prURL: String = String()
+
+  public var prNumber: UInt32 = 0
+
+  public var prState: Hermesh_Session_V1_PullRequestState = .unspecified
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -5338,6 +5390,10 @@ nonisolated extension Hermesh_Session_V1_GitState: SwiftProtobuf._ProtoNameProvi
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0GIT_STATE_UNSPECIFIED\0\u{1}GIT_STATE_CLEAN\0\u{1}GIT_STATE_DIRTY\0\u{1}GIT_STATE_UNPUSHED\0\u{1}GIT_STATE_PUSHED\0\u{1}GIT_STATE_MERGED\0")
 }
 
+nonisolated extension Hermesh_Session_V1_PullRequestState: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0PULL_REQUEST_STATE_UNSPECIFIED\0\u{1}PULL_REQUEST_STATE_OPEN\0\u{1}PULL_REQUEST_STATE_DRAFT\0\u{1}PULL_REQUEST_STATE_MERGED\0\u{1}PULL_REQUEST_STATE_CLOSED\0")
+}
+
 nonisolated extension Hermesh_Session_V1_SessionView: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0SESSION_VIEW_UNSPECIFIED\0\u{1}SESSION_VIEW_BASIC\0\u{1}SESSION_VIEW_FULL\0")
 }
@@ -7080,7 +7136,7 @@ nonisolated extension Hermesh_Session_V1_SessionProgress: SwiftProtobuf.Message,
 
 nonisolated extension Hermesh_Session_V1_GitStatus: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".GitStatus"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}state\0\u{1}branch\0\u{3}target_ref\0\u{3}dirty_files\0\u{3}commits_ahead\0\u{3}head_commit\0\u{3}head_subject\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}state\0\u{1}branch\0\u{3}target_ref\0\u{3}dirty_files\0\u{3}commits_ahead\0\u{3}head_commit\0\u{3}head_subject\0\u{3}pr_url\0\u{3}pr_number\0\u{3}pr_state\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -7095,6 +7151,9 @@ nonisolated extension Hermesh_Session_V1_GitStatus: SwiftProtobuf.Message, Swift
       case 5: try { try decoder.decodeSingularUInt32Field(value: &self.commitsAhead) }()
       case 6: try { try decoder.decodeSingularStringField(value: &self.headCommit) }()
       case 7: try { try decoder.decodeSingularStringField(value: &self.headSubject) }()
+      case 8: try { try decoder.decodeSingularStringField(value: &self.prURL) }()
+      case 9: try { try decoder.decodeSingularUInt32Field(value: &self.prNumber) }()
+      case 10: try { try decoder.decodeSingularEnumField(value: &self.prState) }()
       default: break
       }
     }
@@ -7122,6 +7181,15 @@ nonisolated extension Hermesh_Session_V1_GitStatus: SwiftProtobuf.Message, Swift
     if !self.headSubject.isEmpty {
       try visitor.visitSingularStringField(value: self.headSubject, fieldNumber: 7)
     }
+    if !self.prURL.isEmpty {
+      try visitor.visitSingularStringField(value: self.prURL, fieldNumber: 8)
+    }
+    if self.prNumber != 0 {
+      try visitor.visitSingularUInt32Field(value: self.prNumber, fieldNumber: 9)
+    }
+    if self.prState != .unspecified {
+      try visitor.visitSingularEnumField(value: self.prState, fieldNumber: 10)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -7133,6 +7201,9 @@ nonisolated extension Hermesh_Session_V1_GitStatus: SwiftProtobuf.Message, Swift
     if lhs.commitsAhead != rhs.commitsAhead {return false}
     if lhs.headCommit != rhs.headCommit {return false}
     if lhs.headSubject != rhs.headSubject {return false}
+    if lhs.prURL != rhs.prURL {return false}
+    if lhs.prNumber != rhs.prNumber {return false}
+    if lhs.prState != rhs.prState {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

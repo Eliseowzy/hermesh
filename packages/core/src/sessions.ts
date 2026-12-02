@@ -1,5 +1,5 @@
 import { timestampDate, type Timestamp } from "@bufbuild/protobuf/wkt";
-import { FailureKind, GitState, SessionStatus, type Question, type Session, type SessionCursor } from "@hermesh/proto/session";
+import { FailureKind, GitState, PullRequestState, SessionStatus, type Question, type Session, type SessionCursor } from "@hermesh/proto/session";
 import { codingAgentTitle } from "./agents";
 import { isYesterday, sameDay, withinWeek } from "./calendar";
 import { t } from "./i18n";
@@ -56,14 +56,19 @@ export function isInterruptible(s: Session): boolean {
   return isActive(s) || s.status === SessionStatus.WAITING_INPUT;
 }
 
-export type GitMark = "pushed" | "merged";
+export type GitMark = "pushed" | "draft" | "merged";
 
 /**
  * The sidebar row's delivered-code mark: shown only when a settled session's
- * code has been pushed to a remote or merged into the base branch.
+ * code has been pushed to a remote, opened as a PR, or merged into the base branch.
+ * Unmerged closed PRs suppress the active green mark.
  */
 export function sessionGitMark(s: Session): GitMark | null {
   if (needsAttention(s) || isActive(s) || s.status === SessionStatus.UNSPECIFIED) return null;
+  const prState = s.gitStatus?.prState ?? PullRequestState.UNSPECIFIED;
+  if (prState === PullRequestState.CLOSED) return null;
+  if (prState === PullRequestState.MERGED) return "merged";
+  if (prState === PullRequestState.DRAFT && s.gitStatus?.state === GitState.PUSHED) return "draft";
   switch (s.gitStatus?.state) {
     case GitState.PUSHED:
       return "pushed";
@@ -101,21 +106,26 @@ export function diffBarBlocks(insertions: number, deletions: number): [DiffBlock
 }
 
 /**
- * Whether a settled session is in a non-terminal Git state (dirty, unpushed,
- * pushed, or not yet evaluated) whose delivery status can still advance.
- * Clean Q&A/review sessions and merged sessions are terminal and skipped.
+ * Whether a settled session is in a non-terminal Git/PR state (dirty, unpushed,
+ * pushed, open/draft PR, or not yet evaluated) whose delivery status can still advance.
+ * Clean Q&A/review sessions and merged/closed PR sessions (without new local edits) are terminal and skipped.
  */
 export function needsGitRefresh(s: Session): boolean {
   if (isActive(s) || s.status === SessionStatus.WAITING_INPUT || s.status === SessionStatus.ARCHIVED || s.status === SessionStatus.UNSPECIFIED) return false;
   const st = s.gitStatus?.state ?? GitState.UNSPECIFIED;
-  return st === GitState.UNSPECIFIED || st === GitState.DIRTY || st === GitState.UNPUSHED || st === GitState.PUSHED;
+  if (st === GitState.DIRTY || st === GitState.UNPUSHED) return true;
+  const prState = s.gitStatus?.prState ?? PullRequestState.UNSPECIFIED;
+  if (prState === PullRequestState.MERGED || prState === PullRequestState.CLOSED) return false;
+  if (prState === PullRequestState.OPEN || prState === PullRequestState.DRAFT) return true;
+  return st === GitState.UNSPECIFIED || st === GitState.PUSHED;
 }
 
 /**
  * Whether the hover/preview card should render a Git delivery status box.
- * Pure Q&A or read-only review sessions (CLEAN) omit the noisy Git box.
+ * Pure Q&A or read-only review sessions (CLEAN without a bound PR) omit the noisy Git box.
  */
 export function hasGitDeliveryBox(s: Session): boolean {
+  if ((s.gitStatus?.prNumber ?? 0) > 0) return true;
   const st = s.gitStatus?.state ?? GitState.UNSPECIFIED;
   return st !== GitState.UNSPECIFIED && st !== GitState.CLEAN;
 }

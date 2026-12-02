@@ -557,6 +557,18 @@ func ask(_ s: inout Session) {
     var refreshed = before
     refreshed.gitStatus.state = .pushed
     #expect(mergeSessions([before], [refreshed]).first?.gitMark == .pushed)
+
+    // Draft PR shows .draft, unmerged closed PR suppresses the green mark and becomes terminal in refresh selection.
+    var draftPR = withGit("prDraft", state: .pushed)
+    draftPR.gitStatus.prNumber = 71
+    draftPR.gitStatus.prState = .draft
+    #expect(draftPR.gitMark == .draft)
+
+    var closedPR = withGit("prClosed", state: .pushed)
+    closedPR.gitStatus.prNumber = 71
+    closedPR.gitStatus.prState = .closed
+    #expect(closedPR.gitMark == nil)
+    #expect(sessionsNeedingGitRefresh([draftPR, closedPR]) == ["prDraft"])
 }
 
 @Test func pausedQueueAndDaemonRestartFailureSemantics() {

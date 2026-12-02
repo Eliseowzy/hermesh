@@ -305,6 +305,114 @@ test("only pushed or merged sessions show a sidebar git mark, and hovering shows
   await app.close();
 });
 
+test("a session linked to a GitHub PR shows draft, open, and remote merge states in the sidebar and hover card", async () => {
+  test.setTimeout(120_000);
+  expect(fixture.githubMock).toBeTruthy();
+
+  const setPR = async (body: { key: string; number: number; url: string; state: string; isDraft: boolean; baseRefName: string }) => {
+    const res = await fetch(`${fixture.githubMock}/set`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    expect(res.ok).toBe(true);
+  };
+
+  await setPR({
+    key: "torvalds/linux#999",
+    number: 999,
+    url: "https://github.com/torvalds/linux/pull/999",
+    state: "OPEN",
+    isDraft: false,
+    baseRefName: "master",
+  });
+  await setPR({
+    key: "hermeshai/hermesh#71",
+    number: 71,
+    url: "https://github.com/hermeshai/hermesh/pull/71",
+    state: "OPEN",
+    isDraft: true,
+    baseRefName: "main",
+  });
+
+  const { app, page } = await launch();
+  const list = await sessionList(page);
+  const card = page.getByTestId("session-hover-card");
+
+  // Mentioning an unrelated PR URL in plain conversation does not bind the session to that PR.
+  await cli("session", "start", "--project", "demo", "--agent", "gemini", "--title", "仅引用外部PR", "--prompt", "say 参考 https://github.com/torvalds/linux/pull/999 的做法即可", "--wait");
+  const refRow = list.getByRole("listitem").filter({ hasText: "仅引用外部PR" });
+  await expect(refRow).toBeVisible();
+  await refRow.hover();
+  await expect(card).toBeVisible();
+  await expect(card.locator(".shover-git")).toHaveCount(0);
+  await page.locator(".side-h").hover();
+  await expect(card).toHaveCount(0);
+  await refRow.click();
+  await expect(refRow.locator(".smeta [role=img]")).toHaveCount(0);
+
+  // Creating a PR via `gh pr create` binds the session even when the session's own worktree has 0 commits (cross-repo workflow).
+  await cli(
+    "session",
+    "start",
+    "--project",
+    "demo",
+    "--agent",
+    "gemini",
+    "--title",
+    "跨仓提交PR",
+    "--prompt",
+    "shell echo https://github.com/hermeshai/hermesh/pull/71 && echo gh pr create --fill\nsay PR 已创建",
+    "--wait",
+  );
+  const prRow = list.getByRole("listitem").filter({ hasText: "跨仓提交PR" });
+  await expect(prRow).toBeVisible();
+  await prRow.click();
+  await page.locator(".side-h").hover();
+
+  await expect(prRow.getByRole("img", { name: "草稿 PR" })).toBeVisible({ timeout: 10_000 });
+  await prRow.hover();
+  await expect(card).toContainText("PR #71 · 草稿");
+  await page.locator(".side-h").hover();
+
+  // Ready the PR on GitHub, then focus the app window: row and hover card flip from Draft -> Open.
+  await setPR({
+    key: "hermeshai/hermesh#71",
+    number: 71,
+    url: "https://github.com/hermeshai/hermesh/pull/71",
+    state: "OPEN",
+    isDraft: false,
+    baseRefName: "main",
+  });
+  await page.waitForTimeout(1600);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(prRow.getByRole("img", { name: "已推送" })).toBeVisible({ timeout: 10_000 });
+  await prRow.hover();
+  await expect(card).toContainText("PR #71 · 已开启");
+  await expect(card).toContainText("已在 GitHub 开启，等待合并");
+  await page.locator(".side-h").hover();
+
+  // Merge PR #71 manually on GitHub without touching local git refs, then focus the app window:
+  // row and hover card flip to Merged!
+  await setPR({
+    key: "hermeshai/hermesh#71",
+    number: 71,
+    url: "https://github.com/hermeshai/hermesh/pull/71",
+    state: "MERGED",
+    isDraft: false,
+    baseRefName: "main",
+  });
+  await page.waitForTimeout(1600);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(prRow.getByRole("img", { name: "已合并" })).toBeVisible({ timeout: 10_000 });
+  await prRow.hover();
+  await expect(card).toContainText("PR #71 · 已合并至 main");
+  await expect(card).toContainText("代码改动已合入 main");
+  await page.locator(".side-h").hover();
+
+  await app.close();
+});
+
 test("concurrent active sessions stay in creation order without jumping, support drag reorder and reset, and pin to the top", async () => {
   test.setTimeout(120_000);
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "hmdesk-"));

@@ -2,11 +2,16 @@ package kernel
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -245,5 +250,210 @@ func TestEngineGitStatusTurnSettleAndRefreshPreservesOrder(t *testing.T) {
 		if counts[i] < 4 {
 			t.Fatalf("concurrent RefreshGitStatus[%d] returned %d sessions, want >= 4", i, counts[i])
 		}
+	}
+}
+
+func TestEngineGitHubPRBindingAndRemoteMergeSync(t *testing.T) {
+	ctx := context.Background()
+
+	var mu sync.Mutex
+	pr71State := "OPEN"
+	pr71Draft := true
+	pr72State := "OPEN"
+	var gqlCalls atomic.Int32
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gqlCalls.Add(1)
+		var req struct {
+			Query     string         `json:"query"`
+			Variables map[string]any `json:"variables"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+
+		mu.Lock()
+		s71, d71, s72 := pr71State, pr71Draft, pr72State
+		mu.Unlock()
+
+		// Build response dynamically matching aliases r0..rN / q0..qN.
+		data := map[string]map[string]any{}
+		for _, rawLine := range strings.Split(req.Query, "\n") {
+			line := strings.TrimSpace(rawLine)
+			if strings.HasPrefix(line, "r") && strings.Contains(line, ": repository(") {
+				alias, _, _ := strings.Cut(line, ":")
+				data[strings.TrimSpace(alias)] = map[string]any{}
+			}
+		}
+		curRepo := "r0"
+		for _, rawLine := range strings.Split(req.Query, "\n") {
+			line := strings.TrimSpace(rawLine)
+			if strings.HasPrefix(line, "r") && strings.Contains(line, ": repository(") {
+				curRepo, _, _ = strings.Cut(line, ":")
+				curRepo = strings.TrimSpace(curRepo)
+				continue
+			}
+			if strings.HasPrefix(line, "q") && strings.Contains(line, ": pullRequest(number: 71)") {
+				qAlias, _, _ := strings.Cut(line, ":")
+				data[curRepo][strings.TrimSpace(qAlias)] = map[string]any{
+					"number":      71,
+					"url":         "https://github.com/hermeshai/hermesh/pull/71",
+					"state":       s71,
+					"isDraft":     d71,
+					"baseRefName": "main",
+					"headRefName": "her/routine-failure-ux",
+				}
+			} else if strings.HasPrefix(line, "q") && strings.Contains(line, ": pullRequest(number: 72)") {
+				qAlias, _, _ := strings.Cut(line, ":")
+				data[curRepo][strings.TrimSpace(qAlias)] = map[string]any{
+					"number":      72,
+					"url":         "https://github.com/hermeshai/hermesh-cloud/pull/72",
+					"state":       s72,
+					"isDraft":     false,
+					"baseRefName": "main",
+					"headRefName": "feat/branch-only",
+				}
+			} else if strings.HasPrefix(line, "q") && strings.Contains(line, ": pullRequests(") {
+				qAlias, _, _ := strings.Cut(line, ":")
+				data[curRepo][strings.TrimSpace(qAlias)] = map[string]any{
+					"nodes": []map[string]any{{
+						"number":      72,
+						"url":         "https://github.com/hermeshai/hermesh-cloud/pull/72",
+						"state":       s72,
+						"isDraft":     false,
+						"baseRefName": "main",
+						"headRefName": "feat/branch-only",
+					}},
+				}
+			}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
+	}))
+	defer srv.Close()
+
+	t.Setenv("HERMESH_GITHUB_GRAPHQL_URL", srv.URL)
+	t.Setenv("HERMESH_GITHUB_TEST_TOKEN", "gho_test")
+	t.Setenv("HERMESH_GITHUB_CACHE_TTL_MS", "0")
+
+	eng, _, _ := openTestEngine(t, t.TempDir(), time.Minute)
+	defer eng.Close()
+	owner := OwnerPrincipal("dev_owner", "Owner")
+
+	repo := initGitProject(t)
+	git := func(dir string, args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v in %s: %v\n%s", args, dir, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	origin := filepath.Join(t.TempDir(), "origin.git")
+	git(repo, "init", "--bare", "-b", "main", origin)
+	git(repo, "remote", "add", "origin", origin)
+	git(repo, "push", "-u", "origin", "main")
+	// Configure pushInsteadOf or remote URL? For GitHub branch lookup, set remote URL to github.com while keeping local push target via pushurl!
+	git(repo, "remote", "set-url", "origin", "https://github.com/hermeshai/hermesh-cloud.git")
+	git(repo, "remote", "set-url", "--push", "origin", origin)
+
+	if err := eng.SyncWorkspace("cloud", repo, "main", identityv1.Workspace_WORKSPACE_WORKTREE, "", nil); err != nil {
+		t.Fatal(err)
+	}
+
+	waitCond := func(id string, desc string, pred func(*sessionv1.Session) bool) *sessionv1.Session {
+		t.Helper()
+		deadline := time.Now().Add(8 * time.Second)
+		for {
+			proj, err := eng.GetSession(ctx, owner, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if pred(proj.Session) {
+				return proj.Session
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("timed out waiting for %s on %s: status=%v git=%+v", desc, id, proj.Session.Status, proj.Session.GetGitStatus())
+			}
+			time.Sleep(15 * time.Millisecond)
+		}
+	}
+
+	// Case A: Cross-repo PR created via `gh pr create` while the session's own worktree has 0 commits!
+	crossStart, err := eng.StartSession(ctx, owner, &sessionv1.StartSessionRequest{
+		ProjectId:     "cloud",
+		InitialPrompt: "run gh pr create --fill|https://github.com/hermeshai/hermesh/pull/71\nsay opened PR",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	crossSess := waitCond(crossStart.Session.SessionId, "draft PR #71 bound", func(s *sessionv1.Session) bool {
+		return s.Status == sessionv1.SessionStatus_SESSION_STATUS_IDLE &&
+			s.GetGitStatus().GetPrNumber() == 71 &&
+			s.GetGitStatus().GetPrState() == sessionv1.PullRequestState_PULL_REQUEST_STATE_DRAFT
+	})
+	if crossSess.GetGitStatus().GetState() != sessionv1.GitState_GIT_STATE_PUSHED {
+		t.Fatalf("expected cross-repo draft PR to show PUSHED state, got %+v", crossSess.GetGitStatus())
+	}
+	crossUpdatedBefore := crossSess.UpdatedAt.AsTime()
+
+	// Case B: Session only pushes a branch (`git push`), user opens PR #72 in browser.
+	pushStart, err := eng.StartSession(ctx, owner, &sessionv1.StartSessionRequest{
+		ProjectId:     "cloud",
+		InitialPrompt: "write f.txt hello\nsay wrote file",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pushSess := waitCond(pushStart.Session.SessionId, "idle after write", func(s *sessionv1.Session) bool {
+		return s.Status == sessionv1.SessionStatus_SESSION_STATUS_IDLE
+	})
+	wt := pushSess.GetWorkspaceStrategy().GetWorktreePath()
+	br := pushSess.GetWorkspaceStrategy().GetBranch()
+	git(wt, "-c", "user.name=T", "-c", "user.email=t@h.local", "add", "f.txt")
+	git(wt, "-c", "user.name=T", "-c", "user.email=t@h.local", "commit", "-m", "feat: branch only")
+	// Push into bare origin and create remote-tracking ref so local Git sees PUSHED.
+	git(wt, "push", origin, fmt.Sprintf("HEAD:refs/heads/%s", br))
+	git(wt, "update-ref", "refs/remotes/origin/"+br, "HEAD")
+
+	if _, err := eng.RefreshGitStatus(ctx, owner, []string{pushSess.SessionId}); err != nil {
+		t.Fatal(err)
+	}
+	waitCond(pushSess.SessionId, "branch lookup binds PR #72", func(s *sessionv1.Session) bool {
+		return s.GetGitStatus().GetPrNumber() == 72 &&
+			s.GetGitStatus().GetPrState() == sessionv1.PullRequestState_PULL_REQUEST_STATE_OPEN
+	})
+
+	// Now merge BOTH #71 and #72 remotely on GitHub (without touching local git refs at all!),
+	// and verify a batch focus refresh (> 4 IDs) updates both to MERGED without mutating UpdatedAt.
+	mu.Lock()
+	pr71State = "MERGED"
+	pr71Draft = false
+	pr72State = "MERGED"
+	mu.Unlock()
+
+	if _, err := eng.RefreshGitStatus(ctx, owner, []string{crossSess.SessionId, pushSess.SessionId, "s_dummy1", "s_dummy2", "s_dummy3", "s_dummy4"}); err != nil {
+		t.Fatal(err)
+	}
+	mergedCross := waitCond(crossSess.SessionId, "cross-repo PR #71 merged", func(s *sessionv1.Session) bool {
+		return s.GetGitStatus().GetState() == sessionv1.GitState_GIT_STATE_MERGED &&
+			s.GetGitStatus().GetPrState() == sessionv1.PullRequestState_PULL_REQUEST_STATE_MERGED
+	})
+	if !mergedCross.UpdatedAt.AsTime().Equal(crossUpdatedBefore) {
+		t.Fatalf("PR merge sync mutated UpdatedAt: got %v, want %v", mergedCross.UpdatedAt.AsTime(), crossUpdatedBefore)
+	}
+	waitCond(pushSess.SessionId, "branch PR #72 merged", func(s *sessionv1.Session) bool {
+		return s.GetGitStatus().GetState() == sessionv1.GitState_GIT_STATE_MERGED &&
+			s.GetGitStatus().GetPrState() == sessionv1.PullRequestState_PULL_REQUEST_STATE_MERGED
+	})
+
+	// Terminal state check: subsequent RefreshGitStatus calls must make 0 GitHub GraphQL requests.
+	callsBefore := gqlCalls.Load()
+	if _, err := eng.RefreshGitStatus(ctx, owner, []string{crossSess.SessionId, pushSess.SessionId}); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(60 * time.Millisecond)
+	if gqlCalls.Load() != callsBefore {
+		t.Fatalf("expected 0 GraphQL requests for terminal MERGED PRs, got %d -> %d", callsBefore, gqlCalls.Load())
 	}
 }

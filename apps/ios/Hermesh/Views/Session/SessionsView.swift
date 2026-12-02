@@ -185,13 +185,17 @@ struct MenuSessionRow: View {
         } else if isUnreadCompleted {
             Circle().fill(Color.accentColor).frame(width: 9, height: 9).transition(.opacity).accessibilityHidden(true)
         } else if let gitMark = session.gitMark {
-            let color = gitMark == .pushed ? GitPalette.pushed(colorScheme) : GitPalette.merged(colorScheme)
+            let color: Color = switch gitMark {
+            case .pushed: GitPalette.pushed(colorScheme)
+            case .draft: .secondary
+            case .merged: GitPalette.merged(colorScheme)
+            }
             let opacity = session.status == .archived ? 0.52 : selected ? 0.88 : 0.74
             Group {
-                if gitMark == .pushed {
-                    GitPushedIcon().stroke(color, style: StrokeStyle(lineWidth: 1.35, lineCap: .round, lineJoin: .round))
-                } else {
+                if gitMark == .merged {
                     GitMergedIcon().stroke(color, style: StrokeStyle(lineWidth: 1.35, lineCap: .round, lineJoin: .round))
+                } else {
+                    GitPushedIcon().stroke(color, style: StrokeStyle(lineWidth: 1.35, lineCap: .round, lineJoin: .round))
                 }
             }
             .frame(width: 15, height: 15)
@@ -218,7 +222,11 @@ struct MenuSessionRow: View {
             if isRowRunning { return statusTitle(.running) }
             if isUnreadCompleted { return String(localized: "Completed, unread") }
             if let gitMark = session.gitMark {
-                return gitMark == .pushed ? String(localized: "Pushed") : String(localized: "Merged")
+                return switch gitMark {
+                case .pushed: String(localized: "Pushed")
+                case .draft: String(localized: "Draft PR")
+                case .merged: String(localized: "Merged")
+                }
             }
             return nil
         }
@@ -277,7 +285,7 @@ struct SessionGitPreviewCard: View {
             if showExcerpt, let excerpt = session.searchExcerpt {
                 excerptBox(excerpt)
             }
-            if gitState != .unspecified && gitState != .clean {
+            if (gitState != .unspecified && gitState != .clean) || gs.prNumber > 0 {
                 gitBox(gs: gs, state: gitState)
             } else if showExcerpt && !branch.isEmpty {
                 HStack(spacing: 5) {
@@ -335,9 +343,10 @@ struct SessionGitPreviewCard: View {
         let showDiff = ins > 0 || del > 0
         let boxShape = RoundedRectangle(cornerRadius: 9, style: .continuous)
 
+        let glyphState: GitState = (state == .clean && gs.prNumber > 0) ? (gs.prState == .merged ? .merged : .pushed) : state
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                GitStateGlyph(state: state, color: spec.tone)
+                GitStateGlyph(state: glyphState, color: spec.tone)
                     .frame(width: 14, height: 14)
                     .accessibilityHidden(true)
                 Text(spec.label)
@@ -449,6 +458,40 @@ struct SessionGitPreviewCard: View {
                 label: label,
                 hint: hint
             )
+        }
+        let prNum = Int(gs.prNumber)
+        if state != .dirty && state != .unpushed && prNum > 0 {
+            switch gs.prState {
+            case .closed:
+                return GitBoxSpec(
+                    tone: .secondary,
+                    background: Color.primary.opacity(dark ? 0.05 : 0.04),
+                    border: Color.primary.opacity(0.08),
+                    label: String(localized: "PR #\(prNum) · Closed"),
+                    hint: String(localized: "Closed on GitHub without merging")
+                )
+            case .merged:
+                let target = gs.targetRef.isEmpty ? "main" : gs.targetRef
+                return semantic(
+                    GitPalette.merged(colorScheme),
+                    label: String(localized: "PR #\(prNum) · Merged into \(target)"),
+                    hint: String(localized: "Changes are already in \(target)")
+                )
+            case .draft:
+                return GitBoxSpec(
+                    tone: .secondary,
+                    background: Color.primary.opacity(dark ? 0.05 : 0.04),
+                    border: Color.primary.opacity(0.08),
+                    label: String(localized: "PR #\(prNum) · Draft"),
+                    hint: String(localized: "Waiting for review or merge on GitHub")
+                )
+            default:
+                return semantic(
+                    GitPalette.pushed(colorScheme),
+                    label: String(localized: "PR #\(prNum) · Open"),
+                    hint: String(localized: "Waiting for review or merge on GitHub")
+                )
+            }
         }
         switch state {
         case .pushed:

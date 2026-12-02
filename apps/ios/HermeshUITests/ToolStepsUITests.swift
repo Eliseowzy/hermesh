@@ -172,13 +172,13 @@ final class ToolStepsUITests: ToolStepsCase {
         XCTAssertTrue(card.waitForExistence(timeout: 5), "the card")
         XCTAssertLessThan(card.frame.height, 200, "a small card: \(card.frame.height)")
         sleep(1)
-        let before = summary.frame.minY
+        let before = card.frame.minY
         let from = card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 220)), withVelocity: .slow, thenHoldForDuration: 0.3)
         sleep(1)
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "small-card-dragged"; shot.lifetime = .keepAlways; add(shot)
-        XCTAssertGreaterThan(summary.frame.minY, before + 120, "the page scrolled with the drag: from \(before) to \(summary.frame.minY)")
+        XCTAssertGreaterThan(card.frame.minY, before + 120, "the page scrolled with the drag: from \(before) to \(card.frame.minY)")
     }
 
     /// A long title keeps to its capsule, between the buttons beside it, with where it runs under it.

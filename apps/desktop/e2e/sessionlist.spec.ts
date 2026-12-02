@@ -251,7 +251,7 @@ test("only pushed or merged sessions show a sidebar git mark, and hovering shows
   await expect(row.locator(".smeta [role=img]")).toHaveCount(0);
 
   // Local commit (unpushed) while viewing this session: stays read and unmarked; hover card shows ahead commit summary.
-  await cli("session", "send", started.session_id, "--message", "shell git -c user.name=t -c user.email=t@t add -A && git -c user.name=t -c user.email=t@t commit -m 'feat: add status perception'\nsay 已提交", "--wait");
+  await cli("session", "send", started.session_id, "--message", 'shell git -c user.name=t -c user.email=t@t add -A && git -c user.name=t -c user.email=t@t commit -m "feat: add status perception"\nsay 已提交', "--wait");
   // The row is still settling from the turn that just ended: point at it afresh until its card shows.
   await expect(async () => {
     await page.locator(".side-h").hover();

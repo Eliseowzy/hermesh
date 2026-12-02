@@ -48,8 +48,10 @@ import {
   sessionWork,
   liveReasoningText,
   sessionTranscript,
+  failedWorkspaceSwitch,
   workspaceDetails,
   workspaceFailedRun,
+  workspaceSwitchFailureCopy,
   workspaceTitle,
   type WorkspaceRow,
 } from "./transcript";
@@ -336,6 +338,62 @@ test("the workspace step is a row of its own", () => {
   const swRow: WorkspaceRow = { kind: "workspace", seq: 1n, state: "done", step: sw, failure: "" };
   expect(workspaceTitle(swRow)).toEqual({ text: "切到了分支", code: "feat" });
   expect(workspaceDetails(swRow).map((d) => d.value)).toEqual(["原地", "feat（原来在 main）", "/repo"]);
+});
+
+test("failedWorkspaceSwitch detects in_place switch failure for the active failed run only", () => {
+  const sw = create(WorkspaceStepSchema, {
+    mode: Workspace.IN_PLACE,
+    action: WorkspaceAction.SWITCH,
+    branch: "feat/new",
+    previousBranch: "main",
+    path: "/repo",
+  });
+  const switchFailedProj = create(SessionProjectionSchema, {
+    session: { sessionId: "s" },
+    runs: [{ runId: "r2", ordinal: 2, status: RunStatus.FAILED }],
+    items: [
+      { itemId: "w2", runId: "r2", seq: 1n, kind: TurnItemKind.WORKSPACE, status: "failed", workspace: sw },
+    ],
+  });
+  expect(failedWorkspaceSwitch(switchFailedProj)).toEqual({ currentBranch: "main", targetBranch: "feat/new" });
+  expect(failedWorkspaceSwitch(switchFailedProj, "r2")).toEqual({ currentBranch: "main", targetBranch: "feat/new" });
+  expect(workspaceSwitchFailureCopy({ currentBranch: "main", targetBranch: "feat/new" })).toEqual({
+    headline: "无法切到分支 feat/new",
+    hint: "当前目录位于 main 且有未提交改动。你可以直接留在 main 继续，或手动提交/暂存后再重试。",
+    stayLabel: "留在 main 继续",
+  });
+
+  // A later run failing for a different reason should not resurrect an earlier switch failure.
+  const laterFailedProj = create(SessionProjectionSchema, {
+    session: { sessionId: "s" },
+    runs: [
+      { runId: "r2", ordinal: 2, status: RunStatus.FAILED },
+      { runId: "r3", ordinal: 3, status: RunStatus.COMPLETED },
+      { runId: "r4", ordinal: 4, status: RunStatus.FAILED },
+    ],
+    items: [
+      { itemId: "w2", runId: "r2", seq: 1n, kind: TurnItemKind.WORKSPACE, status: "failed", workspace: sw },
+    ],
+  });
+  expect(failedWorkspaceSwitch(laterFailedProj)).toBeUndefined();
+  expect(failedWorkspaceSwitch(laterFailedProj, "r4")).toBeUndefined();
+
+  // Non-SWITCH workspace failures (e.g. CREATE) or missing previousBranch return undefined.
+  const createFailedProj = create(SessionProjectionSchema, {
+    session: { sessionId: "s" },
+    runs: [{ runId: "r1", ordinal: 1, status: RunStatus.FAILED }],
+    items: [
+      {
+        itemId: "w1",
+        runId: "r1",
+        seq: 1n,
+        kind: TurnItemKind.WORKSPACE,
+        status: "failed",
+        workspace: create(WorkspaceStepSchema, { mode: Workspace.WORKTREE, action: WorkspaceAction.CREATE, branch: "hermesh/s", baseRef: "main" }),
+      },
+    ],
+  });
+  expect(failedWorkspaceSwitch(createFailedProj)).toBeUndefined();
 });
 
   test("user messages preserve their attachments in the transcript, including attachment-only prompts", () => {

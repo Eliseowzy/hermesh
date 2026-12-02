@@ -2125,6 +2125,19 @@ mod tests {
             arguments_error: None,
             provider_data: None,
         };
+        if !her_tools::sandbox::is_supported() {
+            // No OS sandbox (Windows, a Linux without one): auto mode runs nothing unsandboxed on a rule, so an
+            // escalation asks every time, with its justification and no rule to keep.
+            auto.session_rules.push(rule(&["npm", "install"], RuleDecision::Allow, None));
+            match evaluate(&escalated, ToolKind::Mutating, &auto) {
+                Gate::Ask { reason, proposed_rule, .. } => {
+                    assert_eq!(reason.as_deref(), Some("Install zod from npm registry"));
+                    assert_eq!(proposed_rule, None);
+                }
+                other => panic!("expected Ask for escalated call, got {other:?}"),
+            }
+            return;
+        }
         match evaluate(&escalated, ToolKind::Mutating, &auto) {
             Gate::Ask { reason, proposed_rule, .. } => {
                 assert_eq!(reason.as_deref(), Some("Install zod from npm registry"));

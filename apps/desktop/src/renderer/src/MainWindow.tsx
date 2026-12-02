@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isHerConversation, parseAppLink } from "@hermesh/core";
 import { agentName } from "@hermesh/ui";
@@ -92,7 +92,12 @@ export function MainWindow() {
   const { sidebar } = layoutOf(st);
   // A conversation with Her opens her chat (docs/her-conversations.md §3.2).
   const herTask = st.selection.kind === "session" ? st.sessions.find((x) => st.selection.kind === "session" && x.sessionId === st.selection.id && isHerConversation(x)) : undefined;
-  const search = useLeaving(st.searching ? JSON.stringify(st.searchFor) : null);
+  // Reopening during the exit animation starts a fresh palette, with its own selection and focus.
+  const [searchOpening, setSearchOpening] = useState({ open: st.searching, id: 0 });
+  if (st.searching !== searchOpening.open) {
+    setSearchOpening({ open: st.searching, id: searchOpening.id + 1 });
+  }
+  const search = useLeaving(st.searching ? `${searchOpening.id}:${JSON.stringify(st.searchFor)}` : null);
   const mainContent = (
     <>
       {herTask && !st.status?.machineOnly ? (

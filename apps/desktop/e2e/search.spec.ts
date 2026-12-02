@@ -66,9 +66,32 @@ test("↑↓ update both selection and preview pane, popover filters narrow task
   await expect(palette).toHaveCount(0);
 
   await page.locator(".side-top").getByRole("button", { name: "搜索" }).click();
+  const quickAction = options.filter({ hasText: "连接 agent" }).first();
+  await quickAction.hover();
+  await expect(quickAction).toHaveAttribute("aria-selected", "true");
+  // Reopen as soon as the closing palette becomes inert, while its exit animation is still running.
+  await page.evaluate(() => {
+    const palette = document.querySelector(".pal")!;
+    const closeSearch = palette.querySelector<HTMLButtonElement>(".pal-kbd")!;
+    const openSearch = document.querySelector<HTMLButtonElement>(".side-search")!;
+    return new Promise<void>((resolve) => {
+      const closed = new MutationObserver(() => {
+        if (!palette.hasAttribute("inert")) return;
+        closed.disconnect();
+        openSearch.click();
+        resolve();
+      });
+      closed.observe(palette, { attributes: true, attributeFilter: ["inert"] });
+      closeSearch.click();
+    });
+  });
+  await expect(options.first()).toHaveAttribute("aria-selected", "true");
+  await expect(palette.getByRole("textbox", { name: "搜索任务" })).toBeFocused();
   await page.keyboard.press("ArrowDown");
+  await expect(options.nth(1)).toHaveAttribute("aria-selected", "true");
+  const selectedTitle = (await options.nth(1).locator(".t").textContent()) ?? "";
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { name: second })).toBeVisible();
+  await expect(page.getByRole("heading", { name: selectedTitle, exact: true })).toBeVisible();
   await app.close();
 });
 

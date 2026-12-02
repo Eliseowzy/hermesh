@@ -7,7 +7,7 @@ import subprocess
 
 
 FLAGS = ("go", "go_macos", "go_e2e", "linux_docker", "screen_linux", "windows", "windows_arm",
-         "windows_e2e", "app", "desktop_e2e", "her_integration", "windows_app",
+         "windows_e2e", "app", "desktop_e2e", "desktop_her", "her_integration", "windows_app",
          "mac_native", "ios", "hermeshkit", "packaging")
 # Unknown files exercise all component smoke tests. Known files in the same diff
 # can still request a deeper suite, such as a changed desktop or Go E2E test.
@@ -24,7 +24,7 @@ RULES = (
       "apps/desktop/scripts/", "apps/desktop/build/", "scripts/release"), ("packaging",)),
     (("proto/", "gen/", "packages/proto/", "packages/her-protocol/",
       "her/crates/her-protocol/", "internal/preview/testdata/", "internal/owner/testdata/",
-      "packages/her-client/testdata/"), ("go", "app", "her_integration", "ios", "hermeshkit", "mac_native", "windows")),
+      "packages/her-client/testdata/"), ("go", "app", "desktop_her", "her_integration", "ios", "hermeshkit", "mac_native", "windows")),
     (("apps/desktop/src/renderer/src/session/markdown/", "apps/desktop/package.json",
       "pnpm-lock.yaml", "pnpm-workspace.yaml"), ("app", "ios", "windows_app")),
     (("apps/ios/scripts/test-demo.sh",), ("ios", "hermeshkit")),
@@ -34,11 +34,12 @@ RULES = (
     (("apps/signer/macos/", "apps/screen/macos/"), ("mac_native",)),
     (("apps/screen/linux/",), ("screen_linux",)),
     (("e2e/harness", "e2e/main_test.go"), ("go", "go_e2e", "go_macos", "linux_docker", "app", "desktop_e2e",
-                                           "her_integration", "windows", "windows_app", "windows_e2e", "screen_linux")),
+                                           "desktop_her", "her_integration", "windows", "windows_app", "windows_e2e", "screen_linux")),
     (("e2e/desktop_her", "apps/desktop/e2e/her", "e2e/her_", "e2e/coding_consent", "e2e/push_test"),
-     ("go", "go_e2e", "app", "her_integration", "desktop_e2e")),
-    (("apps/desktop/e2e/", "e2e/desktop_"), ("app", "desktop_e2e", "windows_app")),
-    (("apps/desktop/src/renderer/src/her/", "packages/her-client/"), ("app", "her_integration")),
+     ("go", "go_e2e", "app", "desktop_her", "her_integration", "desktop_e2e")),
+    (("apps/desktop/e2e/windows.spec.ts", "e2e/desktop_"), ("app", "desktop_e2e", "windows_app")),
+    (("apps/desktop/e2e/",), ("app", "desktop_e2e")),
+    (("apps/desktop/src/renderer/src/her/", "packages/her-client/"), ("app", "desktop_her", "her_integration")),
     (("apps/desktop/src/main/", "apps/desktop/src/preload/"), ("app", "windows_app")),
     (("apps/desktop/", "packages/core/", "packages/ui/"), ("app",)),
     (("her/apps/console/",), ("app", "her_integration")),

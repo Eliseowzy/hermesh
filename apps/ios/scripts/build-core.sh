@@ -8,7 +8,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../../.."
 OUT=apps/ios/build/HermeshCore.xcframework
 VERSION="${VERSION:-0.0.0-dev}"
-if [[ -d "$OUT" && -z "${FORCE:-}" && ! apps/ios/scripts/build-core.sh -nt "$OUT/Info.plist" ]] && [[ -z "$(find cmd internal pkg gen third_party/pion-ice go.mod go.sum -newer "$OUT/Info.plist" -name '*.go' -o -newer "$OUT/Info.plist" -name 'go.*' | head -1)" ]]; then
+if [[ -d "$OUT" && -z "${FORCE:-}" && ( -n "${SIMULATOR_ONLY:-}" || -d "$OUT/ios-arm64" ) && ! apps/ios/scripts/build-core.sh -nt "$OUT/Info.plist" ]] && [[ -z "$(find cmd/hermesh-mobile internal pkg gen third_party/pion-ice go.mod go.sum -newer "$OUT/Info.plist" \( -name '*.go' ! -name '*_test.go' \) -o -newer "$OUT/Info.plist" -name 'go.*' | head -1)" ]]; then
   echo "› HermeshCore.xcframework is up to date"
   exit 0
 fi
@@ -32,12 +32,13 @@ build() { # sdk, clang target, name
   mv "$dir/libhermeshcore.h" "$dir/Headers/HermeshCore.h"
   printf 'module HermeshCore {\n  header "HermeshCore.h"\n  link "sqlite3"\n  export *\n}\n' > "$dir/Headers/module.modulemap"
 }
-build iphoneos arm64-apple-ios26.0 device
 build iphonesimulator arm64-apple-ios26.0-simulator simulator
+xcargs=(-library "$TMP/simulator/libhermeshcore.a" -headers "$TMP/simulator/Headers")
+if [[ -z "${SIMULATOR_ONLY:-}" ]]; then
+  build iphoneos arm64-apple-ios26.0 device
+  xcargs=(-library "$TMP/device/libhermeshcore.a" -headers "$TMP/device/Headers" "${xcargs[@]}")
+fi
 rm -rf "$OUT"
 mkdir -p "$(dirname "$OUT")"
-xcodebuild -create-xcframework \
-  -library "$TMP/device/libhermeshcore.a" -headers "$TMP/device/Headers" \
-  -library "$TMP/simulator/libhermeshcore.a" -headers "$TMP/simulator/Headers" \
-  -output "$OUT" >/dev/null
+xcodebuild -create-xcframework "${xcargs[@]}" -output "$OUT" >/dev/null
 echo "› $OUT"

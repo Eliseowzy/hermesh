@@ -38,7 +38,7 @@ PRODUCTS="$OUT/derived/Build/Products"
 APP="$PRODUCTS/Release-iphonesimulator/Hermesh.app"
 if [[ -z "${PREBUILT:-}" ]]; then
   echo "› Build Go core"
-  apps/ios/scripts/build-core.sh > "$OUT/core.log" 2>&1
+  SIMULATOR_ONLY=1 apps/ios/scripts/build-core.sh > "$OUT/core.log" 2>&1
   TEST=(-project apps/ios/Hermesh.xcodeproj -scheme Hermesh -configuration Release
         -destination "platform=iOS Simulator,id=$DEVICE" -derivedDataPath "$OUT/derived" CODE_SIGNING_ALLOWED=NO)
   echo "› Build app and UI tests"

@@ -30,6 +30,9 @@ jobs:
       windows_arm: ${{ steps.route.outputs.windows_arm }}
       windows_e2e: ${{ steps.route.outputs.windows_e2e }}
       app: ${{ steps.route.outputs.app }}
+      app_macos: ${{ steps.desktop.outputs.app_macos }}
+      her_job: ${{ steps.desktop.outputs.her_job }}
+      desktop_her: ${{ steps.route.outputs.desktop_her == 'true' }}
       windows_app: ${{ steps.route.outputs.windows_app }}
       ios: ${{ steps.route.outputs.ios }}
       hermeshkit: ${{ steps.route.outputs.hermeshkit }}
@@ -46,9 +49,11 @@ jobs:
       her_integration: ${{ steps.route.outputs.her_integration }}
       console_only: ${{ steps.route.outputs.console_only }}
       desktop_e2e: ${{ steps.route.outputs.desktop_e2e }}
-      # On a pull request the desktop specs that run on Linux too run there
-      # (desktop-linux), and the Mac runs its own; main runs all on the Mac.
-      desktop_linux: ${{ github.event_name == 'pull_request' && (inputs.full || steps.route.outputs.mode == 'full' || steps.route.outputs.desktop_e2e == 'true') }}
+      # On a pull request Linux runs desktop specs (all 4 shards for desktop_e2e,
+      # or a single shell smoke for pure renderer/core changes) so cheap Ubuntu
+      # handles what does not need macOS; main runs macOS directly.
+      desktop_linux: ${{ steps.desktop.outputs.desktop_linux }}
+      desktop_linux_shards: ${{ steps.desktop.outputs.shards }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -99,6 +104,40 @@ jobs:
           fi
           multi=$(jq -r 'length > 1' <<< "$shards")
           printf 'shards=%s\nmulti=%s\n' "$shards" "$multi" | tee -a "$GITHUB_OUTPUT"
+      - name: Desktop and Her job plan
+        id: desktop
+        env:
+          EVENT: ${{ github.event_name }}
+          EXHAUSTIVE: ${{ inputs.full || steps.route.outputs.mode == 'full' }}
+          APP: ${{ steps.route.outputs.app }}
+          DESKTOP_E2E: ${{ steps.route.outputs.desktop_e2e }}
+          HER_INT: ${{ steps.route.outputs.her_integration }}
+          CONSOLE_ONLY: ${{ steps.route.outputs.console_only }}
+        run: |
+          her_job=false
+          if [ "$EXHAUSTIVE" = true ] || [ "$HER_INT" = true ]; then
+            her_job=true
+          fi
+          desktop_linux=false
+          shards='[{"specs":"shell","run":"^TestDesktop$/^shell$","skip":""}]'
+          if [ "$EVENT" = pull_request ] && [ "$CONSOLE_ONLY" != true ]; then
+            if [ "$EXHAUSTIVE" = true ] || [ "$DESKTOP_E2E" = true ]; then
+              desktop_linux=true
+              shards='[{"specs":"clipboard-session","run":"^TestDesktop$/^session$","skip":""},{"specs":"clipboard-settings","run":"^TestDesktop$/^(settings|sheets)$","skip":""},{"specs":"long","run":"^TestDesktop$/^(sessionlist|onboarding|conversation|thread-v2)$","skip":""},{"specs":"others","run":"^TestDesktop$","skip":"^TestDesktop$/^(health|session|settings|sheets|sessionlist|onboarding|conversation|thread-v2)$"}]'
+            elif [ "$APP" = true ]; then
+              desktop_linux=true
+              shards='[{"specs":"shell","run":"^TestDesktop$/^shell$","skip":""}]'
+            fi
+          fi
+          app_macos=false
+          if [ "$CONSOLE_ONLY" != true ]; then
+            if [ "$EXHAUSTIVE" = true ] || [ "$DESKTOP_E2E" = true ]; then
+              app_macos=true
+            elif [ "$EVENT" != pull_request ] && [ "$APP" = true ]; then
+              app_macos=true
+            fi
+          fi
+          printf 'her_job=%s\ndesktop_linux=%s\nshards=%s\napp_macos=%s\n' "$her_job" "$desktop_linux" "$shards" "$app_macos" >> "$GITHUB_OUTPUT"
       - name: Validate Her public content and generated reference
         if: steps.route.outputs.mode == 'full' || steps.route.outputs.her_static == 'true'
         run: |
@@ -134,7 +173,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: apps/ios/build/HermeshCore.xcframework
-          key: ios-core-${{ steps.sdk.outputs.version }}-${{ hashFiles('go.mod', 'go.sum', 'cmd/**/*.go', 'internal/**/*.go', 'pkg/**/*.go', 'gen/**/*.go', 'third_party/pion-ice/**', 'apps/ios/scripts/build-core.sh') }}
+          key: ios-core-sim-${{ steps.sdk.outputs.version }}-${{ hashFiles('go.mod', 'go.sum', 'cmd/hermesh-mobile/**/*.go', 'internal/**/*.go', 'pkg/**/*.go', 'gen/**/*.go', 'third_party/pion-ice/**', '!**/*_test.go', 'apps/ios/scripts/build-core.sh') }}
       - name: Trust the restored Go core
         if: steps.core.outputs.cache-hit == 'true'
         run: touch apps/ios/build/HermeshCore.xcframework/Info.plist
@@ -190,7 +229,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: apps/ios/build/HermeshCore.xcframework
-          key: ios-core-${{ steps.sdk.outputs.version }}-${{ hashFiles('go.mod', 'go.sum', 'cmd/**/*.go', 'internal/**/*.go', 'pkg/**/*.go', 'gen/**/*.go', 'third_party/pion-ice/**', 'apps/ios/scripts/build-core.sh') }}
+          key: ios-core-sim-${{ steps.sdk.outputs.version }}-${{ hashFiles('go.mod', 'go.sum', 'cmd/hermesh-mobile/**/*.go', 'internal/**/*.go', 'pkg/**/*.go', 'gen/**/*.go', 'third_party/pion-ice/**', '!**/*_test.go', 'apps/ios/scripts/build-core.sh') }}
       - name: Trust the restored Go core
         if: steps.core.outputs.cache-hit == 'true'
         run: touch apps/ios/build/HermeshCore.xcframework/Info.plist
@@ -256,7 +295,7 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ fromJSON((needs.changes.outputs.mode == 'full' || needs.changes.outputs.go_macos == 'true') && '["ubuntu-latest","macos-latest"]' || '["ubuntu-latest"]') }}
-        shard: ${{ fromJSON((needs.changes.outputs.exhaustive == 'true' || needs.changes.outputs.go_e2e == 'true') && '[1,2,3]' || '[0]') }}
+        shard: ${{ fromJSON((needs.changes.outputs.exhaustive == 'true' || needs.changes.outputs.go_e2e == 'true') && '[1,2,3,4]' || '[0]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -265,10 +304,10 @@ jobs:
           go-version-file: go.mod
       - name: end-to-end (scripted agents)
         if: matrix.shard != 0
-        run: scripts/ci/e2e-shard.sh ${{ matrix.shard }} 3
+        run: scripts/ci/e2e-shard.sh ${{ matrix.shard }} 4
         env:
-          # Race-detector binaries on one runner: a data race fails the test.
-          HERMESH_E2E_RACE: ${{ matrix.os == 'ubuntu-latest' && '1' || '' }}
+          # Race-detector binaries on main/full runs; PRs stay fast without -race overhead.
+          HERMESH_E2E_RACE: ${{ matrix.os == 'ubuntu-latest' && (github.event_name != 'pull_request' || needs.changes.outputs.exhaustive == 'true') && '1' || '' }}
       - name: Relay, daemon and CLI user journey
         if: matrix.shard == 0
         run: go test ./e2e -run '^Test(UserJourney|MobileNetwork)$' -count=1 -timeout 10m
@@ -370,15 +409,94 @@ jobs:
           cargo build --manifest-path her/Cargo.toml -p her-cli -p her-mock
       - name: end-to-end (scripted agents)
         run: go test ./e2e -count=1 -timeout 30m
-  # Type checks, desktop unit tests and Electron against the real daemon.
-  app:
+  # Pure TypeScript type checks and JS unit tests on Linux (fast, never waits on macOS).
+  app-js:
     needs: changes
     if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.app == 'true'
-    runs-on: ${{ needs.changes.outputs.console_only == 'true' && 'ubuntu-24.04' || 'macos-latest' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - name: pnpm store
+        id: pnpm
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ${{ steps.pnpm.outputs.path }}
+          key: pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-${{ runner.arch }}-
+      - name: Console types
+        if: needs.changes.outputs.console_only == 'true'
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @hermesh/her-console typecheck
+      - name: types and unit tests
+        if: needs.changes.outputs.console_only != 'true'
+        run: make test-app-js
+  # Her integration and console E2E on Linux, off the macOS critical path.
+  her-integration:
+    needs: changes
+    if: needs.changes.outputs.her_job == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         if: needs.changes.outputs.console_only != 'true'
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - name: pnpm store
+        id: pnpm
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ${{ steps.pnpm.outputs.path }}
+          key: pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-${{ runner.arch }}-
+      - run: pnpm install --frozen-lockfile
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: her -> target
+          key: ci-her-linux-${{ hashFiles('her/rust-toolchain.toml', 'her/.cargo/config.toml') }}
+          cache-on-failure: true
+      - name: Build Her for integration tests
+        env:
+          BETTEROFFICE_TOKEN: ${{ secrets.BETTEROFFICE_TOKEN }}
+        run: |
+          if [ -n "$BETTEROFFICE_TOKEN" ]; then
+            git config --global url."https://x-access-token:${BETTEROFFICE_TOKEN}@github.com/Eliseowzy/betteroffice".insteadOf "https://github.com/Eliseowzy/betteroffice"
+            export CARGO_NET_GIT_FETCH_WITH_CLI=true
+          fi
+          cargo build --manifest-path her/Cargo.toml -p her-cli -p her-mock
+      - name: end-to-end (Her consent and coding agents)
+        if: needs.changes.outputs.console_only != 'true'
+        run: |
+          test -x her/target/debug/her
+          test -x her/target/debug/her-mock
+          go test ./e2e -run '^Test(HerConsentRefusalAllowsDirectCodingAndMobileAnswers|HerCodingHandoffRespectsApprovalAndGrant|CodingAgentAnswerRejection|PushHerNotices)$' -count=1 -v -timeout 10m
+      - name: Custom MCP connectors through the owner and execution host
+        if: needs.changes.outputs.console_only != 'true'
+        run: go test ./e2e -run '^TestHerCommandConnector$' -count=1 -v -timeout 5m
+      - name: Console unit tests and connector flows
+        run: |
+          pnpm --filter @hermesh/her-console test
+          pnpm --filter @hermesh/her-console e2e --grep 'custom HTTP and stdio connectors'
+  # macOS Electron end-to-end tests against the real daemon.
+  app:
+    needs: changes
+    if: needs.changes.outputs.app_macos == 'true'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
       - uses: actions/setup-node@v4
@@ -402,23 +520,16 @@ jobs:
             ~/Library/Caches/electron
             ~/AppData/Local/electron/Cache
           key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
-      - name: Console types
-        if: needs.changes.outputs.console_only == 'true'
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm --filter @hermesh/her-console typecheck
-      - name: types and unit tests
-        if: needs.changes.outputs.console_only != 'true'
-        run: make test-app-js
+      - run: pnpm install --frozen-lockfile
       - name: Cache Cargo dependencies
-        if: needs.changes.outputs.exhaustive == 'true' || needs.changes.outputs.her_integration == 'true'
+        if: needs.changes.outputs.exhaustive == 'true' || needs.changes.outputs.desktop_her == 'true'
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: her -> target
           key: ci-app-${{ hashFiles('her/rust-toolchain.toml', 'her/.cargo/config.toml') }}
           cache-on-failure: true
       - name: Build Her for its dedicated desktop fixtures
-        if: needs.changes.outputs.exhaustive == 'true' || needs.changes.outputs.her_integration == 'true'
+        if: needs.changes.outputs.exhaustive == 'true' || needs.changes.outputs.desktop_her == 'true'
         env:
           BETTEROFFICE_TOKEN: ${{ secrets.BETTEROFFICE_TOKEN }}
         run: |
@@ -427,31 +538,17 @@ jobs:
             export CARGO_NET_GIT_FETCH_WITH_CLI=true
           fi
           cargo build --manifest-path her/Cargo.toml -p her-cli -p her-mock
-      - name: end-to-end (Her consent and coding agents)
-        if: needs.changes.outputs.exhaustive == 'true' || needs.changes.outputs.her_integration == 'true' && needs.changes.outputs.console_only != 'true'
-        run: |
-          test -x her/target/debug/her
-          test -x her/target/debug/her-mock
-          go test ./e2e -run '^Test(HerConsentRefusalAllowsDirectCodingAndMobileAnswers|HerCodingHandoffRespectsApprovalAndGrant|CodingAgentAnswerRejection|PushHerNotices)$' -count=1 -v -timeout 10m
-      - name: Custom MCP connectors through the owner and execution host
-        if: needs.changes.outputs.exhaustive == 'true' || needs.changes.outputs.her_integration == 'true' && needs.changes.outputs.console_only != 'true'
-        run: go test ./e2e -run '^TestHerCommandConnector$' -count=1 -v -timeout 5m
-      - name: Console unit tests and connector flows
-        if: needs.changes.outputs.exhaustive == 'true' || needs.changes.outputs.her_integration == 'true'
-        run: |
-          pnpm --filter @hermesh/her-console test
-          pnpm --filter @hermesh/her-console e2e --grep 'custom HTTP and stdio connectors'
       - name: Electron shell against the daemon
-        if: ${{ needs.changes.outputs.exhaustive != 'true' && needs.changes.outputs.desktop_e2e != 'true' && needs.changes.outputs.console_only != 'true' }}
+        if: ${{ needs.changes.outputs.exhaustive != 'true' && needs.changes.outputs.desktop_e2e != 'true' }}
         run: go test ./e2e -run '^TestDesktop$/^shell$' -count=1 -v -timeout 10m
-      - name: end-to-end (desktop app and signer)
+      - name: end-to-end (desktop app)
         if: needs.changes.outputs.exhaustive == 'true' || needs.changes.outputs.desktop_e2e == 'true'
-        run: go test ./e2e -run 'TestDesktop|TestSigner' -count=1 -v -timeout 45m
+        run: go test ./e2e -run '^TestDesktop' -count=1 -v -timeout 45m
         env:
           HERMESH_DESKTOP_LINUX_ELSEWHERE: ${{ needs.changes.outputs.desktop_linux == 'true' && '1' || '' }}
   # TestDesktop's specs that run on Linux too (linuxSpecs), under Xvfb, on
-  # cheaper runners: the clipboard's specs, one at a time, and the others side
-  # by side, at once.
+  # cheaper runners: balanced across 4 shards (or a fast shell smoke when
+  # desktop_e2e is not routed).
   desktop-linux:
     needs: changes
     if: needs.changes.outputs.desktop_linux == 'true'
@@ -460,19 +557,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # health runs on the Mac (e2e/desktop_test.go, TestDesktop).
-          - specs: clipboard
-            run: '^TestDesktop$/^(session|settings|sheets)$'
-            skip: ''
-          # The rest side by side, in two parts: fourteen Electron apps at once starve a
-          # four-core runner, and hover and drag steps time out.
-          - specs: long
-            run: '^TestDesktop$/^(sessionlist|onboarding|conversation|thread-v2)$'
-            skip: ''
-          - specs: others
-            run: '^TestDesktop$'
-            skip: '^TestDesktop$/^(health|session|settings|sheets|sessionlist|onboarding|conversation|thread-v2)$'
+        include: ${{ fromJSON(needs.changes.outputs.desktop_linux_shards) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -567,7 +652,7 @@ jobs:
       - if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.mac_native == 'true'
         run: swift test --package-path apps/signer/macos
       - if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.mac_native == 'true'
-        run: go test ./e2e -run '^TestSignerApp$' -count=1 -v -timeout 10m
+        run: go test ./e2e -run '^TestSigner(App|SeesCaller)$' -count=1 -v -timeout 10m
 
   packaging:
     needs: changes
@@ -602,7 +687,7 @@ jobs:
 
   ci-ok:
     if: always()
-    needs: [changes, go, go-e2e, screen-linux, windows, windows-arm, app, desktop-linux, ios-build, ios-demo, mac-native, packaging]
+    needs: [changes, go, go-e2e, screen-linux, windows, windows-arm, app-js, her-integration, app, desktop-linux, ios-build, ios-demo, mac-native, packaging]
     runs-on: ubuntu-latest
     permissions: {}
     steps:
@@ -621,10 +706,10 @@ jobs:
               elif $mode != "full" and $mode != "routed" then error("Invalid CI mode: \($mode)")
               else
                 ({go: "go", "go-e2e": "go", "screen-linux": "screen_linux", windows: "windows",
-                  "windows-arm": "windows_arm", app: "app", "ios-demo": "ios", "ios-build": "ios_multi",
+                  "windows-arm": "windows_arm", "app-js": "app", "ios-demo": "ios", "ios-build": "ios_multi",
                   "mac-native": "mac_swift", packaging: "packaging"} | to_entries)
                 # Jobs whose flag holds in a full run too.
-                + ({"desktop-linux": "desktop_linux"} | to_entries | map(.exact = true))
+                + ({app: "app_macos", "her-integration": "her_job", "desktop-linux": "desktop_linux"} | to_entries | map(.exact = true))
                 | map(.key as $job | .exact as $exact
                     | $changes.outputs[.value] as $flag
                     | (if $mode == "full" and ($exact | not) or $flag == "true" then "success"

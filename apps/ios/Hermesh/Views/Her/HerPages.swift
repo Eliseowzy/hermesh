@@ -574,6 +574,36 @@ struct HerEnvironmentSettings: View {
     }
 }
 
+/// An environment in a list of them, here and from the name tag: its name, whether it is online and what is unread
+/// there, checked while it shows; a tap goes there.
+struct HerEnvironmentRow: View {
+    let environment: HerMachine
+    let current: Bool
+    let choose: () -> Void
+
+    var body: some View {
+        Button(action: choose) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(environment.machineName).foregroundStyle(.primary)
+                    Text(herEnvironmentDetail(environment)).font(.footnote).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if current { Image(systemName: "checkmark").foregroundStyle(Color.accentColor).fontWeight(.semibold) }
+            }
+            .contentShape(.rect)
+        }
+        .accessibilityAddTraits(current ? .isSelected : [])
+        .accessibilityIdentifier("her-env-\(environment.machineName)")
+    }
+}
+
+/// Whether an environment is online, and what is unread there.
+func herEnvironmentDetail(_ e: HerMachine) -> String {
+    let reach = herReachable(e) ? String(localized: "Online") : String(localized: "Offline")
+    return e.her.unread > 0 ? String(localized: "\(reach) · \(e.her.unread) unread") : reach
+}
+
 private struct HerEnvironmentList: View {
     @Environment(AppModel.self) private var model
     let chat: HerChat
@@ -587,20 +617,7 @@ private struct HerEnvironmentList: View {
         List {
             Section("Runs On") {
                 ForEach(envs, id: \.machineID) { e in
-                    Button { model.her.machine = e.machineID } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(e.machineName).foregroundStyle(.primary)
-                                let reach = herReachable(e) ? String(localized: "Online") : String(localized: "Offline")
-                                Text(e.her.unread > 0 ? String(localized: "\(reach) · \(e.her.unread) unread") : reach).font(.footnote).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            if e.machineID == machine.machineID { Image(systemName: "checkmark").foregroundStyle(Color.accentColor).fontWeight(.semibold) }
-                        }
-                        .contentShape(.rect)
-                    }
-                    .accessibilityAddTraits(e.machineID == machine.machineID ? .isSelected : [])
-                    .accessibilityIdentifier("her-env-\(e.machineName)")
+                    HerEnvironmentRow(environment: e, current: e.machineID == machine.machineID) { model.her.machine = e.machineID }
                 }
                 Button("Turn On Her on Another Machine…") { adding = true }
                     .accessibilityIdentifier("her-env-add")

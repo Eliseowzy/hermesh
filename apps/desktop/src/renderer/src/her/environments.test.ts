@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Machine } from "@hermesh/proto/local";
-import { environments, envState, herChoices, herDataKept, lacksGrant, newServer, otherUnreadCount, pickEnvironment, unreadCount } from "./environments.ts";
+import { environments, envState, herChoices, herDataKept, lacksGrant, neighborEnv, newServer, pickEnvironment, swipeArmed, unreadCount, unreadElsewhere } from "./environments.ts";
 
 type Her = NonNullable<Machine["her"]>;
 
@@ -46,9 +46,37 @@ test("the remembered environment is shown while it is one; else the first", () =
 test("the sidebar's count is every environment's unread, as Watch brings it", () => {
   const list = [machine("m1", "a", { her: { ...ready, unread: 2 } }), machine("m2", "b", { her: { ...ready, unread: 3 } }), machine("m3", "c", { her: { enabled: false, unread: 9 } })];
   assert.equal(unreadCount(list), 5);
-  assert.equal(otherUnreadCount(list, "m1"), 3);
-  assert.equal(otherUnreadCount(list, "m2"), 2);
-  assert.equal(otherUnreadCount(list, "m9"), 5);
+});
+
+test("the next and previous environment follow the menu's order and stop at its ends", () => {
+  const envs = environments([machine("m2", "b", { her: ready }), machine("m1", "this", { local: true, her: ready }), machine("m3", "c", { her: ready })]);
+  assert.equal(neighborEnv(envs, "m1", 1)?.machineId, "m2");
+  assert.equal(neighborEnv(envs, "m2", 1)?.machineId, "m3");
+  assert.equal(neighborEnv(envs, "m2", -1)?.machineId, "m1");
+  assert.equal(neighborEnv(envs, "m1", -1), undefined);
+  assert.equal(neighborEnv(envs, "m3", 1), undefined);
+  assert.equal(neighborEnv(envs, "gone", 1), undefined);
+});
+
+test("the line above the composer names the other environments with something unread, the most first", () => {
+  const envs = [
+    machine("m1", "this", { local: true, her: { ...ready, unread: 4 } }),
+    machine("m2", "b", { her: { ...ready, unread: 1 } }),
+    machine("m3", "c", { her: { ...ready, unread: 3 } }),
+    machine("m4", "d", { her: ready }),
+    machine("m5", "off", { her: { enabled: false, unread: 9 } }),
+  ];
+  assert.deepEqual(unreadElsewhere(envs, "m1").map((m) => m.machineId), ["m3", "m2"]);
+  assert.deepEqual(unreadElsewhere(envs, "m3").map((m) => m.machineId), ["m1", "m2"]);
+});
+
+test("a sideways swipe switches past 22% of the page, and stays set until back under 16%", () => {
+  assert.equal(swipeArmed(-100, 800, false), false);
+  assert.equal(swipeArmed(-180, 800, false), true);
+  assert.equal(swipeArmed(150, 800, false), false);
+  assert.equal(swipeArmed(150, 800, true), true);
+  assert.equal(swipeArmed(120, 800, true), false);
+  assert.equal(swipeArmed(10, 0, false), true);
 });
 
 test("an environment's state: offline with when it was seen, starting, failed, no model, ready; this Mac is never offline", () => {

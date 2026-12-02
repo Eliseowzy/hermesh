@@ -68,6 +68,23 @@ button.her-cap{cursor:pointer}
 /* The capsule is the team's name tag (docs/her-team.md §14.3): a button, its width following what it says. */
 button.her-cap{border:0;background:none;font:inherit;color:inherit;transition:max-width .25s var(--ease-out)}
 button.her-cap:hover::before,button.her-cap.on::before{background:var(--lg-bg)}
+/* While Her runs on several machines the capsule splits (docs/her-env-switch-demo.html): the machine on the left,
+   never covered, opening the environments; what goes on, on the right, opening the team panel. */
+.her-cap.split{gap:0;padding:0 2px}
+.her-cap-l,.her-cap-r{display:flex;align-items:center;gap:6px;height:24px;min-width:0;padding:0 9px;border:0;border-radius:12px;background:none;font:inherit;color:inherit;cursor:pointer}
+.her-cap-l:hover,.her-cap-l.on,.her-cap-r:hover,.her-cap-r.on{background:var(--fill2)}
+.her-cap-caret{color:var(--l3);margin-left:-2px}
+.her-cap-quiet{color:var(--l3)}
+.her-cap-div{flex:none;width:1px;height:14px;background:var(--sep)}
+.her-cap-r>.tag-w:first-child>.her-id-sep{display:none}
+.her-env-keys{display:flex;justify-content:space-between;gap:16px;padding:6px 10px 2px;font-size:12px;color:var(--l2)}
+.her-env-keys kbd{font:inherit}
+/* Come by ⇧⌘[ ⇧⌘] or a swipe, the conversation comes in from that side. */
+.her.enter-right .dwrap{animation:her-in-r .32s cubic-bezier(.2,.8,.2,1)}
+.her.enter-left .dwrap{animation:her-in-l .32s cubic-bezier(.2,.8,.2,1)}
+@keyframes her-in-r{from{opacity:0;transform:translateX(48px)}}
+@keyframes her-in-l{from{opacity:0;transform:translateX(-48px)}}
+@media (prefers-reduced-motion:reduce){.her.enter-right .dwrap,.her.enter-left .dwrap{animation:none}}
 @media (prefers-reduced-motion:reduce){button.her-cap{transition:none}}
 .tag-w{display:inline-flex;align-items:center;gap:6px;min-width:0;font-size:13px;white-space:nowrap}
 .tag-w .her-id-sep{margin:0 2px 0 -2px}
@@ -355,6 +372,12 @@ button.wb-h:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .conn-i{width:15px;height:15px;color:var(--orange);flex:none}
 .conn-ring{width:8px;height:8px;border-radius:50%;border:1.5px solid var(--l2);flex:none}
 @keyframes her-up{from{opacity:0;transform:translateY(10px) scale(.98)}}
+/* Another environment with something unread, above the box: a line that goes there. */
+.her-else{align-self:center;display:flex;align-items:center;gap:7px;max-width:100%;height:28px;padding:0 12px;border:0;border-radius:14px;background:var(--pill);box-shadow:0 0 0 .5px var(--pill-bd),0 4px 14px rgba(0,0,0,.08);font:inherit;font-size:12.5px;color:var(--l1);cursor:pointer;animation:her-up .32s cubic-bezier(.2,0,0,1)}
+.her-else:hover{background:var(--fill2)}
+.her-else>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.her-else-more{color:var(--l2)}
+.her-else .dot-n{flex:none;width:7px;height:7px;border-radius:50%;background:var(--accent)}
 .appr,.knote{background:var(--pill);border-radius:var(--r-lg);box-shadow:0 0 0 .5px var(--pill-bd),0 10px 30px rgba(0,0,0,.12),0 2px 6px rgba(0,0,0,.06);padding:14px 14px 12px 16px;display:flex;flex-direction:column;animation:her-up .32s cubic-bezier(.2,0,0,1)}
 .appr{gap:10px}
 .knote{gap:6px}

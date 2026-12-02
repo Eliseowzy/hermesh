@@ -5,7 +5,7 @@ import { FailureKind, QuestionResolution, type AttachmentRef, type Failure, type
 import {
   agoText, codingAgentTitle, dateOf, failureAdvice, failureHeadline, failureTitle, isArchivable,
   interrupter, isInterruption, settledQuestionRows, stepSummary, toolObject, toolSummary, toolVerb,
-  turnTimeLine, workspaceDetails, workspaceTitle, type Step, type WorkspaceRow,
+  turnTimeLine, workspaceDetails, workspaceSwitchFailureCopy, workspaceTitle, type FailedWorkspaceSwitch, type Step, type WorkspaceRow,
 } from "@hermesh/core";
 import { Mark, agentName } from "@hermesh/ui";
 import { sessions as sessionApi } from "../api";
@@ -1138,7 +1138,7 @@ function sameFailure(a: Failure | undefined, b: Failure | undefined): boolean {
  * is the owner's to fix, and that the agent driving the session goes on
  * from here; then Details (the agent's own words, folded) and Archive.
  */
-export function Failed({ s, failure, grant, onRetry, retrying = false, recovery, resetAt, agent = s.agent }: {
+export function Failed({ s, failure, grant, onRetry, retrying = false, recovery, resetAt, agent = s.agent, switchFail, onStayOnBranch }: {
   s: Session;
   failure: Failure | undefined;
   grant: string;
@@ -1147,23 +1147,33 @@ export function Failed({ s, failure, grant, onRetry, retrying = false, recovery,
   recovery?: ReactNode;
   resetAt?: string;
   agent?: string;
+  switchFail?: FailedWorkspaceSwitch;
+  onStayOnBranch?: () => void;
 }) {
   const { t } = useTranslation("session");
   const st = useStore();
   const message = failure?.message ?? s.error;
   const kind = failure?.kind ?? FailureKind.UNSPECIFIED;
   const advice = failure && !adviceResumes.has(kind) ? failureAdvice(failure) : "";
+  const swCopy = switchFail ? workspaceSwitchFailureCopy(switchFail) : undefined;
   return (
     <FailCard
-      headline={failureHeadline(kind, codingAgentTitle(agent), failure)}
-      hints={kind === FailureKind.QUOTA
-        ? [t("chat.quotaPaused"), resetAt ? t("chat.quotaReset", { time: resetAt }) : ""]
-        : [advice, t("chat.resume", { grant: agentName(grant) })]}
+      headline={swCopy ? swCopy.headline : failureHeadline(kind, codingAgentTitle(agent), failure)}
+      hints={swCopy
+        ? [swCopy.hint]
+        : kind === FailureKind.QUOTA
+          ? [t("chat.quotaPaused"), resetAt ? t("chat.quotaReset", { time: resetAt }) : ""]
+          : [advice, t("chat.resume", { grant: agentName(grant) })]}
       message={message}
       actions={
         <>
+          {swCopy && onStayOnBranch && (
+            <button className="link primary" data-testid="failure-stay-branch-btn" disabled={retrying} onClick={onStayOnBranch}>
+              {swCopy.stayLabel}
+            </button>
+          )}
           {onRetry && (
-            <button className="link primary" data-testid="failure-retry-btn" disabled={retrying} onClick={onRetry}>
+            <button className={swCopy && onStayOnBranch ? "link" : "link primary"} data-testid="failure-retry-btn" disabled={retrying} onClick={onRetry}>
               <Icon name="retry" className="sm" />
               {t("chat.retry")}
             </button>

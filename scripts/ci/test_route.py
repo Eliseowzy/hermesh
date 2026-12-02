@@ -39,12 +39,17 @@ class RouteTests(unittest.TestCase):
             (["e2e/linux_provider_e2e_test.go"], "go linux_docker"),
             (["cmd/hermesh-mobile/main.go"], "go ios"),
             (["cmd/hermesh-signer/panel_windows.go"], "windows windows_arm"),
-            (["packages/her-client/testdata/deliveries.json"], "go app desktop_her her_integration ios hermeshkit mac_native windows"),
+            (["proto/hermesh/session/v1/session.proto"], "go app ios hermeshkit mac_native windows"),
+            (["proto/hermesh/her/v1/her.proto"], "go app desktop_her her_integration ios hermeshkit"),
+            (["packages/her-client/testdata/deliveries.json"], "go app desktop_her her_integration ios hermeshkit"),
             (["e2e/scenario_test.go"], "go go_e2e"),
             (["apps/desktop/e2e/settings.spec.ts"], "app desktop_e2e"),
-            (["apps/desktop/e2e/windows.spec.ts"], "app desktop_e2e windows_app"),
+            (["apps/desktop/e2e/health.spec.ts"], "app desktop_e2e desktop_macos"),
+            (["apps/desktop/e2e/quotes.spec.ts"], "app desktop_e2e desktop_macos"),
+            (["apps/desktop/e2e/windows.spec.ts"], "app windows_app"),
+            (["e2e/desktop_test.go"], "app desktop_e2e desktop_macos windows_app"),
             (["internal/herlink/link.go"], "app her_integration go"),
-            (["apps/desktop/e2e/her.spec.ts"], "go go_e2e app desktop_her her_integration desktop_e2e"),
+            (["apps/desktop/e2e/her.spec.ts"], "go go_e2e app desktop_her her_integration desktop_e2e desktop_macos"),
             (["apps/screen/linux/Cargo.lock"], "screen_linux"),
             (["packages/HermeshKit/Package.resolved"], "ios hermeshkit mac_native"),
             (["apps/signer/macos/A.swift"], "mac_native"),
@@ -140,12 +145,28 @@ class GitRouteTests(unittest.TestCase):
         self.assertEqual(result["ios"], "true")
         self.assertEqual(result["go"], "false")
 
-    def test_session_views_run_both_session_suites(self):
-        file = self.repo / "apps/ios/Hermesh/Views/Session/Tools.swift"
-        file.parent.mkdir(parents=True, exist_ok=True)
-        file.touch()
+    def test_session_views_route_only_relevant_simulator_suites(self):
+        tools = self.repo / "apps/ios/Hermesh/Views/Session/Tools.swift"
+        tools.parent.mkdir(parents=True, exist_ok=True)
+        tools.touch()
         result = self.output(self.merge())
         self.assertEqual(result["ios_suite"], "SessionDetailUITests ToolStepsUITests")
+
+    def test_session_list_and_non_tool_detail_skip_unrelated_ios_suites(self):
+        list_view = self.repo / "apps/ios/Hermesh/Views/Session/SessionsView.swift"
+        list_view.parent.mkdir(parents=True, exist_ok=True)
+        list_view.touch()
+        tip1 = self.commit()
+        res1 = self.output(self.repo, "push", tip1)
+        self.assertEqual(res1["ios"], "true")
+        self.assertNotIn("ios_suite", res1)
+
+        panel = self.repo / "apps/ios/Hermesh/Views/Session/QuestionPanel.swift"
+        panel.touch()
+        tip2 = self.commit()
+        res2 = self.command(sys.executable, "-I", str(ROUTER), "push", tip1, tip2)
+        parsed = dict(line.split("=", 1) for line in res2.splitlines())
+        self.assertEqual(parsed["ios_suite"], "SessionDetailUITests")
 
     def test_console_skips_desktop_only_for_isolated_changes(self):
         file = self.repo / "her/apps/console/src/editor.ts"

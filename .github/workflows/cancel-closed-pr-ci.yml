@@ -1,0 +1,26 @@
+name: cancel-closed-pr-ci
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  actions: write
+
+jobs:
+  cancel:
+    # Only same-repo PRs receive an actions:write token; fork PRs skip cleanly.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cancel unfinished CI runs for closed PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          ids=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?event=pull_request&head_sha=$HEAD_SHA&per_page=20" \
+            --jq '.workflow_runs[] | select(.status == "queued" or .status == "in_progress") | .id')
+          for id in $ids; do
+            echo "Cancelling unfinished CI run $id for closed PR head $HEAD_SHA"
+            gh api -X POST "repos/$REPO/actions/runs/$id/cancel" || true
+          done

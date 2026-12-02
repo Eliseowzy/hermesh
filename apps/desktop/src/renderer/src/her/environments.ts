@@ -25,9 +25,24 @@ export function unreadCount(envs: Pick<Machine, "her">[]): number {
   return envs.reduce((n, m) => n + (m.her?.enabled ? m.her.unread : 0), 0);
 }
 
-/** Unread messages and approvals on Her environments other than `currentId`, for the ⋯ dot. */
-export function otherUnreadCount(envs: Pick<Machine, "machineId" | "her">[], currentId: string): number {
-  return envs.reduce((n, m) => n + (m.machineId !== currentId && m.her?.enabled ? m.her.unread : 0), 0);
+/** The environment `step` places from `currentId`, in the order the name tag's menu lists them; none past either end. */
+export function neighborEnv<M extends Pick<Machine, "machineId">>(envs: M[], currentId: string, step: -1 | 1): M | undefined {
+  const i = envs.findIndex((m) => m.machineId === currentId);
+  return i < 0 ? undefined : envs[i + step];
+}
+
+/** The other environments with something unread, for the line above the composer: the most unread first. */
+export function unreadElsewhere<M extends Pick<Machine, "machineId" | "her">>(envs: M[], currentId: string): M[] {
+  return envs.filter((m) => m.machineId !== currentId && m.her?.enabled && m.her.unread > 0).sort((a, b) => b.her!.unread - a.her!.unread);
+}
+
+/**
+ * Whether a sideways swipe of `dx` across a page `width` wide switches when it ends: past 22% of the width, and once
+ * past, until back under 16%, so it doesn't flicker at the line (as RoleSwipeMath.hapticDetent on the iPhone).
+ */
+export function swipeArmed(dx: number, width: number, armed: boolean): boolean {
+  const share = Math.abs(dx) / Math.max(1, width);
+  return armed ? share > 0.16 : share > 0.22;
 }
 
 /**

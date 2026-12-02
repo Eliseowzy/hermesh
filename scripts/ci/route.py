@@ -7,24 +7,37 @@ import subprocess
 
 
 FLAGS = ("go", "go_macos", "go_e2e", "linux_docker", "screen_linux", "windows", "windows_arm",
-         "windows_e2e", "app", "desktop_e2e", "desktop_her", "her_integration", "windows_app",
+         "windows_e2e", "app", "desktop_e2e", "desktop_macos", "desktop_her", "her_integration", "windows_app",
          "mac_native", "ios", "hermeshkit", "packaging")
 # Unknown files exercise all component smoke tests. Known files in the same diff
 # can still request a deeper suite, such as a changed desktop or Go E2E test.
 COMPONENTS = {"go", "go_macos", "screen_linux", "windows", "windows_arm", "app",
               "windows_app", "mac_native", "ios", "hermeshkit", "packaging"}
 DOC_FILES = {"AGENTS.md", "LICENSE", "README.md", "README.zh-CN.md"}
+# Desktop specs covered on Ubuntu (e2e/desktop_test.go linuxSpecs minus health,
+# which stays on macOS because Linux counts threads against RLIMIT_NPROC).
+LINUX_DESKTOP_SPECS = {
+    f"apps/desktop/e2e/{name}.spec.ts"
+    for name in (
+        "shell", "motion", "search", "overview", "sheets", "settings", "session",
+        "sessionlist", "star", "conversation", "model-catalogs", "onboarding",
+        "language", "menus", "frame", "team", "thread-v2", "title-i18n",
+    )
+}
 # First match wins. Keep shared inputs ahead of the directory that owns them.
 RULES = (
     (("docs/", "her/docs/", "her/README.md", ".github/workflows/her-ci.yml",
       ".github/workflows/her-startup.yml"), ()),
     (("scripts/release-pubkey.pem",), ("packaging", "go", "app", "windows")),
     ((".github/workflows/release.yml", ".github/workflows/promote.yml",
-      ".github/workflows/relay-image.yml", "apps/ios/scripts/testflight.sh",
+      ".github/workflows/relay-image.yml", ".github/workflows/cancel-closed-pr-ci.yml",
+      "apps/ios/scripts/testflight.sh",
       "apps/desktop/scripts/", "apps/desktop/build/", "scripts/release"), ("packaging",)),
-    (("proto/", "gen/", "packages/proto/", "packages/her-protocol/",
-      "her/crates/her-protocol/", "internal/preview/testdata/", "internal/owner/testdata/",
-      "packages/her-client/testdata/"), ("go", "app", "desktop_her", "her_integration", "ios", "hermeshkit", "mac_native", "windows")),
+    (("proto/hermesh/her/", "gen/go/hermesh/her/", "packages/proto/src/gen/hermesh/her/",
+      "packages/her-protocol/", "her/crates/her-protocol/", "packages/her-client/testdata/"),
+     ("go", "app", "desktop_her", "her_integration", "ios", "hermeshkit")),
+    (("proto/", "gen/", "packages/proto/", "internal/preview/testdata/", "internal/owner/testdata/"),
+     ("go", "app", "ios", "hermeshkit", "mac_native", "windows")),
     (("apps/desktop/src/renderer/src/session/markdown/", "apps/desktop/package.json",
       "pnpm-lock.yaml", "pnpm-workspace.yaml"), ("app", "ios", "windows_app")),
     (("apps/ios/scripts/test-demo.sh",), ("ios", "hermeshkit")),
@@ -34,11 +47,12 @@ RULES = (
     (("apps/signer/macos/", "apps/screen/macos/"), ("mac_native",)),
     (("apps/screen/linux/",), ("screen_linux",)),
     (("e2e/harness", "e2e/main_test.go"), ("go", "go_e2e", "go_macos", "linux_docker", "app", "desktop_e2e",
-                                           "desktop_her", "her_integration", "windows", "windows_app", "windows_e2e", "screen_linux")),
+                                           "desktop_macos", "desktop_her", "her_integration", "windows", "windows_app", "windows_e2e", "screen_linux")),
     (("e2e/desktop_her", "apps/desktop/e2e/her", "e2e/her_", "e2e/coding_consent", "e2e/push_test"),
-     ("go", "go_e2e", "app", "desktop_her", "her_integration", "desktop_e2e")),
-    (("apps/desktop/e2e/windows.spec.ts", "e2e/desktop_"), ("app", "desktop_e2e", "windows_app")),
-    (("apps/desktop/e2e/",), ("app", "desktop_e2e")),
+     ("go", "go_e2e", "app", "desktop_her", "her_integration", "desktop_e2e", "desktop_macos")),
+    (("apps/desktop/e2e/windows.spec.ts",), ("app", "windows_app")),
+    (("e2e/desktop_",), ("app", "desktop_e2e", "desktop_macos", "windows_app")),
+    (("apps/desktop/e2e/",), ("app", "desktop_e2e", "desktop_macos")),
     (("apps/desktop/src/renderer/src/her/", "packages/her-client/"), ("app", "desktop_her", "her_integration")),
     (("apps/desktop/src/main/", "apps/desktop/src/preload/"), ("app", "windows_app")),
     (("apps/desktop/", "packages/core/", "packages/ui/"), ("app",)),
@@ -69,6 +83,9 @@ def route(paths):
     selected = set()
     for path in paths:
         if path in DOC_FILES:
+            continue
+        if path in LINUX_DESKTOP_SPECS:
+            selected.update(("app", "desktop_e2e"))
             continue
         for prefixes, jobs in RULES:
             if path.startswith(prefixes):
@@ -131,14 +148,25 @@ def main():
         if any(path.startswith(("her/docs/", "her/apps/console/")) or path == "her/README.md" for path in paths):
             print("her_static=true")
         # These suites run on a fresh simulator without an external fixture server.
+        # Keep the session list (SessionsView.swift) out of the heavy detail/tool-steps suites.
         suites = []
-        for prefix, name in (("apps/ios/Hermesh/Views/Screen/", "ScreenViewportUITests"),
-                             ("apps/ios/Hermesh/Views/Session/", "SessionDetailUITests"),
-                             ("apps/ios/Hermesh/Views/Session/", "ToolStepsUITests"),
-                             ("apps/ios/Hermesh/Views/Her/", "HerReviewUITests")):
-            if any(path.startswith(prefix) or path == f"apps/ios/HermeshUITests/{name}.swift"
-                   for path in paths):
-                suites.append(name)
+        session_detail_files = [
+            path for path in paths
+            if path.startswith("apps/ios/Hermesh/Views/Session/")
+            and path != "apps/ios/Hermesh/Views/Session/SessionsView.swift"
+        ]
+        tool_steps_files = [
+            path for path in session_detail_files
+            if os.path.basename(path) in ("Tools.swift", "SessionPage.swift", "SessionView.swift", "Markdown.swift")
+        ]
+        if any(path.startswith("apps/ios/Hermesh/Views/Screen/") or path == "apps/ios/HermeshUITests/ScreenViewportUITests.swift" for path in paths):
+            suites.append("ScreenViewportUITests")
+        if session_detail_files or "apps/ios/HermeshUITests/SessionDetailUITests.swift" in paths:
+            suites.append("SessionDetailUITests")
+        if tool_steps_files or "apps/ios/HermeshUITests/ToolStepsUITests.swift" in paths:
+            suites.append("ToolStepsUITests")
+        if any(path.startswith("apps/ios/Hermesh/Views/Her/") or path == "apps/ios/HermeshUITests/HerReviewUITests.swift" for path in paths):
+            suites.append("HerReviewUITests")
         if "apps/ios/HermeshUITests/DemoUITests.swift" in paths:
             print("ios_suite=full")
         elif suites:

@@ -1,0 +1,743 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  Her 环境切换的交互原型（iPhone 与 Mac 共用一份状态），设计定稿时的样子。实现与它的差别：
+  - iPhone 上只有顶部（头像与名牌那一带）能左右滑：消息左滑是回复。
+  - 别的环境有事时，输入框上方是一行「某台上有 N 条未读」，点它过去；原型里的提问卡要拿到那台的问题内容，
+    而 App 只连着当前环境，没有做。
+  - 团队安静时，名牌右半是团队图标，团队面板仍点得到。
+-->
+<title>Her 环境切换</title>
+<style>
+/* VOICE work: an app prototype for the team, quiet and exact
+   IDEA the Her screen live on iPhone and Mac; the name tag splits into where (left) and what is happening (right)
+   PICTURE the device itself, fully working, at true size; both share one state like the real apps
+   COLOUR page neutral grey; devices black or white; accent #4a66ff from the app; orange only for "waiting on you"
+   TYPE system SF / PingFang, as the apps ship
+   LAYOUT laptop: phone left, notes right, or the Mac window full width; phone: title, device, controls */
+:root{color-scheme:light dark;--bg:light-dark(#eceef3,#0d0e12);--ink:light-dark(#16171c,#ececf1);--ink2:light-dark(#555866,#a0a2ae);--card:light-dark(#ffffff,#18191f);--line:light-dark(rgba(0,0,0,.09),rgba(255,255,255,.1));--fill:light-dark(rgba(0,0,0,.05),rgba(255,255,255,.07));--acc:light-dark(#3d5bff,#4a66ff)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;text-align:inherit}
+input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.wrap{max-width:1080px;margin:0 auto;padding-block:32px 48px;padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px));display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"phone head" "phone ctl";grid-template-rows:auto 1fr;column-gap:48px;row-gap:24px;align-items:start}
+.wrap[data-dev=mac]{grid-template-columns:minmax(0,1fr);grid-template-areas:"head" "mac" "ctl";grid-template-rows:auto}
+.wrap[data-dev=mac] .phone,.wrap[data-dev=phone] .macbox{display:none}
+.wrap[data-dev=phone] [data-only=mac],.wrap[data-dev=mac] [data-only=phone]{display:none}
+.head{grid-area:head;padding-top:24px;display:flex;flex-direction:column;gap:14px}
+.wrap[data-dev=mac] .head{padding-top:0;flex-direction:row;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;column-gap:32px}
+.head h1{font-size:36px;line-height:1.08;letter-spacing:-.02em;margin:0 0 10px;font-weight:700}
+.head p{margin:0;color:var(--ink2);max-width:34em}
+.ctl{grid-area:ctl;display:flex;flex-direction:column;gap:18px}
+.wrap[data-dev=mac] .ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:24px 40px}
+.knobs{display:flex;flex-direction:column;gap:18px}
+.group{display:flex;flex-direction:column;gap:7px}
+.group>span{font-size:13px;color:var(--ink2)}
+.seg{display:inline-grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);padding:2px;border-radius:10px;background:var(--fill);width:max-content;min-width:200px;max-width:100%}
+.seg button{height:32px;padding:0 14px;border-radius:8px;font-size:14px;font-weight:500;color:var(--ink2);white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--ink);font-weight:600;box-shadow:0 1px 4px rgba(0,0,0,.12),0 0 0 .5px var(--line)}
+.seg button:hover{color:var(--ink)}
+.seg.big button{height:36px;font-size:15px;padding:0 20px}
+.reset{height:36px;padding:0 14px;border-radius:10px;background:var(--fill);font-size:14px;font-weight:500;width:max-content}
+.try{margin:0;padding:16px 18px;border-radius:16px;background:var(--card);box-shadow:0 0 0 .5px var(--line);list-style:none;display:flex;flex-direction:column;gap:10px;align-self:start}
+.try li{display:flex;gap:10px;font-size:14.5px;line-height:1.45}
+.try li::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--acc);margin-top:8px}
+.hlog{margin:0;font-size:14px;min-height:22px}
+.fine{font-size:13px;color:var(--ink2);margin:0}
+kbd{font:inherit;font-size:.92em;padding:0 5px;border-radius:5px;background:var(--fill);box-shadow:0 0 0 .5px var(--line)}
+
+/* ---------- shared by both devices ---------- */
+.view[data-ph=dark]{--p-bg:#000;--p-ink:#fff;--p-ink2:#a1a1a8;--p-bub:#1c1c1e;--p-bub-bd:rgba(255,255,255,.07);--glass:rgba(255,255,255,.09);--glass-bd:rgba(255,255,255,.2);--glass-hi:rgba(255,255,255,.1);--glass-sh:0 0 0 transparent;--p-sheet:#1c1c1e;--p-row:#2c2c2e;--p-row-on:#24306f;--p-sep:rgba(255,255,255,.13);--p-acc:#4a66ff;--p-acc-t:#8fa2ff;--p-or:#ff9f0a;--p-or-t:#ff9f0a;--p-menu:rgba(44,44,48,.88);--p-scrim:rgba(0,0,0,.45);--m-side:#1c1c1f;--m-sel:rgba(255,255,255,.1);--m-line:rgba(255,255,255,.1);--hover:rgba(255,255,255,.08)}
+.view[data-ph=light]{--p-bg:#fff;--p-ink:#000;--p-ink2:#6c6c70;--p-bub:#f0f0f4;--p-bub-bd:rgba(0,0,0,0);--glass:rgba(255,255,255,.72);--glass-bd:rgba(0,0,0,.09);--glass-hi:rgba(255,255,255,.9);--glass-sh:0 4px 16px rgba(0,0,0,.07);--p-sheet:#f2f2f7;--p-row:#fff;--p-row-on:#e3e8ff;--p-sep:rgba(0,0,0,.1);--p-acc:#3d5bff;--p-acc-t:#2f49d6;--p-or:#ff9500;--p-or-t:#b25e00;--p-menu:rgba(250,250,252,.92);--p-scrim:rgba(0,0,0,.2);--m-side:#f3f4f7;--m-sel:rgba(0,0,0,.07);--m-line:rgba(0,0,0,.1);--hover:rgba(0,0,0,.05)}
+.view{background:var(--p-bg);color:var(--p-ink);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",system-ui,sans-serif;user-select:none;-webkit-user-select:none;outline:none}
+.glass{background:var(--glass);-webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);box-shadow:inset 0 0 0 .5px var(--glass-bd),inset 0 1px 0 var(--glass-hi),var(--glass-sh)}
+.top{flex:none;position:relative;display:flex;flex-direction:column;align-items:center;padding:16px 0 4px}
+.more{position:absolute;right:14px;top:16px;width:44px;height:44px;border-radius:22px;display:flex;align-items:center;justify-content:center}
+.avatar{width:72px;height:72px;position:relative;z-index:1;transition:filter .3s,opacity .3s}
+.avatar svg,.rowcat svg,.sitem .ic svg{width:100%;height:100%;display:block}
+.avatar.asleep{opacity:.8;filter:saturate(.6)}
+.tagrow{width:100%;margin-top:-18px;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);column-gap:2px;align-items:center;will-change:transform}
+.nb{display:flex;overflow:hidden;height:44px}
+.nb.l{flex-direction:row-reverse;-webkit-mask-image:linear-gradient(90deg,transparent,#000 70%);mask-image:linear-gradient(90deg,transparent,#000 70%)}
+.nb.r{-webkit-mask-image:linear-gradient(270deg,transparent,#000 70%);mask-image:linear-gradient(270deg,transparent,#000 70%)}
+.nb button{flex:none;height:44px;padding:0 9px;display:flex;align-items:center;gap:5px;font-size:15px;color:var(--p-ink2);white-space:nowrap}
+.nb button:hover{color:var(--p-ink)}
+.dot{flex:none;width:6px;height:6px;border-radius:50%;background:var(--p-or)}
+.dot.new{background:var(--p-acc)}
+.moon{flex:none;width:11px;height:11px}
+.local{flex:none;width:14px;height:14px}
+/* the name tag: left half is where (opens the computers), right half is what is happening (opens the team) */
+.tag{height:36px;padding:0 3px;border-radius:18px;display:flex;align-items:center;white-space:nowrap;max-width:320px}
+.tag>button{height:36px;padding:0 11px;border-radius:18px;display:flex;align-items:center;gap:6px;transition:background .15s}
+.tag>button:hover{background:var(--hover)}
+.tag>button:active{background:var(--glass)}
+.tag b{font-size:17px;font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.tag i{width:1px;height:16px;background:var(--p-sep);flex:none}
+.tag em{font-style:normal;font-size:15px;color:var(--p-ink2)}
+.tag em.wait{color:var(--p-or-t)}
+.caret{display:flex;align-items:center;gap:5px;color:var(--p-ink2)}
+.lgs{display:flex;flex:none}
+.lg{flex:none;width:18px;height:18px;border-radius:50%;font-size:10px;font-weight:700;color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 1.5px var(--p-bg)}
+.lg+.lg{margin-left:-5px}
+.shimmer{background:linear-gradient(90deg,var(--p-ink2) 0%,var(--p-ink2) 40%,var(--p-ink) 50%,var(--p-ink2) 60%,var(--p-ink2) 100%);background-size:240% 100%;-webkit-background-clip:text;background-clip:text;color:transparent!important;animation:sh 2.2s linear infinite}
+@keyframes sh{from{background-position:120% 0}to{background-position:-120% 0}}
+.stage{flex:1;position:relative;overflow:hidden;touch-action:pan-y}
+.conv{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;touch-action:pan-y;overscroll-behavior:contain;display:flex;flex-direction:column;gap:8px;padding:12px 16px;will-change:transform;scrollbar-width:none}
+.conv::-webkit-scrollbar{display:none}
+.conv>:first-child{margin-top:auto}
+.m{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+.m.me{align-items:flex-end}
+.bub{max-width:82%;padding:9px 14px;border-radius:19px;font-size:17px;line-height:1.36;background:var(--p-bub);box-shadow:inset 0 0 0 .5px var(--p-bub-bd);user-select:text;-webkit-user-select:text;overflow-wrap:anywhere}
+.me .bub{background:var(--p-acc);color:#fff;box-shadow:none}
+.queued .bub{opacity:.6}
+.note{font-size:12px;color:var(--p-ink2);padding:0 6px}
+.choices{display:flex;gap:8px;margin-top:4px}
+.choices button,.opts button{height:40px;padding:0 18px;border-radius:20px;font-size:16px;font-weight:600;background:var(--glass);box-shadow:inset 0 0 0 .5px var(--glass-bd)}
+.choices button.pri,.opts button.pri{background:var(--p-acc);color:#fff;box-shadow:none}
+.typing{display:flex;gap:4px;padding:14px 16px;border-radius:19px;background:var(--p-bub)}
+.typing span{width:7px;height:7px;border-radius:50%;background:var(--p-ink2);animation:bl 1.2s infinite}
+.typing span:nth-child(2){animation-delay:.15s}.typing span:nth-child(3){animation-delay:.3s}
+@keyframes bl{0%,60%,100%{opacity:.3}30%{opacity:1}}
+.ask{flex:none;margin:0 12px 10px;padding:12px 14px 14px;border-radius:24px;display:flex;flex-direction:column;gap:10px;animation:up .32s cubic-bezier(.2,.8,.2,1)}
+.ask .h{display:flex;align-items:center;gap:10px;width:100%;min-height:36px;text-align:left}
+.ask .h .rowcat{width:32px;height:32px}
+.ask .who{flex:1;display:flex;flex-direction:column;line-height:1.25}
+.ask .who strong{font-size:15px;font-weight:600}
+.ask .who span{font-size:13px;color:var(--p-or-t)}
+.ask .h>svg{color:var(--p-ink2)}
+.ask p{margin:0;font-size:16px;line-height:1.45;text-wrap:pretty}
+.opts{display:flex;justify-content:flex-end;gap:8px}
+.opts button{height:36px;min-width:84px;padding:0 16px;border-radius:18px;font-size:15px}
+.done{flex:none;align-self:center;min-height:36px;margin-bottom:6px;display:flex;align-items:center;gap:6px;font-size:13px;color:var(--p-ink2);animation:up .3s ease-out}
+@keyframes up{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.composer{flex:none;margin:0 12px 22px;min-height:50px;border-radius:25px;display:flex;align-items:center;gap:4px;padding:3px}
+.plus,.send{flex:none;width:44px;height:44px;display:flex;align-items:center;justify-content:center}
+.plus span{width:36px;height:36px;border-radius:18px;background:var(--glass);box-shadow:inset 0 0 0 .5px var(--glass-bd);display:flex;align-items:center;justify-content:center}
+.composer input{flex:1;height:44px;border:0;background:transparent;font-size:17px;outline:none;padding:0 4px}
+.composer input::placeholder{color:var(--p-ink2)}
+.send span{width:34px;height:34px;border-radius:17px;background:var(--p-acc);display:flex;align-items:center;justify-content:center;transition:transform .2s,opacity .2s}
+.send[disabled] span{opacity:0;transform:scale(.6)}
+.scrim{position:absolute;inset:0;background:var(--p-scrim);opacity:0;pointer-events:none;transition:opacity .25s;z-index:5}
+.scrim.on{opacity:1;pointer-events:auto}
+.menu{position:absolute;right:14px;top:66px;width:248px;padding:6px 0;border-radius:26px;background:var(--p-menu);-webkit-backdrop-filter:blur(40px) saturate(180%);backdrop-filter:blur(40px) saturate(180%);box-shadow:inset 0 0 0 .5px var(--glass-bd),0 20px 50px rgba(0,0,0,.35);z-index:6;transform-origin:92% 0;transform:scale(.6);opacity:0;pointer-events:none;transition:transform .26s cubic-bezier(.2,.9,.3,1.15),opacity .18s}
+.menu.on{transform:none;opacity:1;pointer-events:auto}
+.menu .cap{padding:8px 18px 4px;font-size:13px;color:var(--p-ink2)}
+.menu button{width:100%;min-height:46px;padding:0 18px;display:flex;align-items:center;justify-content:space-between;font-size:17px}
+.menu button[disabled]{color:var(--p-ink2);cursor:default}
+.menu hr{border:0;height:1px;background:var(--p-sep);margin:6px 18px}
+.list{display:flex;flex-direction:column;gap:8px;overflow-y:auto}
+.row{display:flex;align-items:center;gap:12px;width:100%;padding:12px 16px 12px 12px;border-radius:22px;background:var(--p-row);text-align:left}
+.row.on{background:var(--p-row-on)}
+.rowcat{flex:none;width:44px;height:44px}
+.rowcat.asleep{opacity:.65;filter:saturate(.5)}
+.row .t{flex:1;display:flex;flex-direction:column;gap:1px}
+.row .t1{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.row b{font-size:17px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:flex;align-items:center;gap:6px}
+.row small{flex:none;font-size:14px;color:var(--p-ink2)}
+.row small.wait{color:var(--p-or-t)}
+.row small.new{color:var(--p-acc-t)}
+.row .pv{font-size:14px;color:var(--p-ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.add{display:flex;align-items:center;gap:12px;min-height:52px;padding:0 16px;font-size:17px;color:var(--p-acc);margin-top:4px}
+/* the team: what Her has started, wherever it runs */
+.tlist{display:flex;flex-direction:column;gap:8px}
+.trow{display:flex;flex-direction:column;gap:10px;padding:12px 14px;border-radius:20px;background:var(--p-row)}
+.trow .tt{display:flex;align-items:center;gap:10px}
+.trow .lg{width:28px;height:28px;font-size:13px;box-shadow:none}
+.trow .tx{flex:1;display:flex;flex-direction:column;gap:1px}
+.trow b{font-size:16px;font-weight:600}
+.trow small{font-size:13px;color:var(--p-ink2)}
+.trow small.wait{color:var(--p-or-t)}
+.trow p{margin:0;font-size:15px;line-height:1.4}
+.empty{margin:4px 4px 8px;font-size:15px;color:var(--p-ink2)}
+
+/* ---------- iPhone ---------- */
+.phone{grid-area:phone;width:390px;height:844px;border-radius:56px;padding:11px;background:#141519;box-shadow:0 0 0 1px rgba(255,255,255,.06) inset,0 30px 80px rgba(10,15,40,.28),0 8px 24px rgba(10,15,40,.14)}
+.screen{position:relative;width:100%;height:100%;border-radius:46px;overflow:hidden;display:flex;flex-direction:column;touch-action:pan-y}
+.sheet{position:absolute;left:0;right:0;bottom:0;max-height:88%;display:flex;flex-direction:column;padding:8px 16px 26px;border-radius:34px 34px 0 0;background:var(--p-sheet);z-index:6;transform:translateY(105%);transition:transform .38s cubic-bezier(.2,.85,.25,1);touch-action:none}
+.sheet.on{transform:none}
+.grab{align-self:center;width:36px;height:5px;border-radius:3px;background:var(--p-sep);margin-bottom:10px;flex:none}
+.sheet h2{margin:0 4px 12px;font-size:22px;font-weight:700;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sheet h2 small{flex:1;font-size:15px;font-weight:400;color:var(--p-ink2)}
+.sheet h2 button{width:44px;height:44px;margin:-6px -8px -6px 0;display:flex;align-items:center;justify-content:center;border-radius:22px}
+
+/* ---------- Mac ---------- */
+.macbox{grid-area:mac;overflow-x:auto;padding:2px 2px 24px}
+.mac{position:relative;min-width:900px;height:640px;border-radius:12px;overflow:hidden;display:grid;grid-template-columns:216px minmax(0,1fr);box-shadow:0 0 0 .5px var(--m-line),0 26px 70px rgba(10,15,40,.25),0 6px 18px rgba(10,15,40,.12);font-size:13.5px;line-height:1.45}
+.mside{background:var(--m-side);border-right:.5px solid var(--m-line);padding:14px 10px;display:flex;flex-direction:column;gap:2px}
+.lights{display:flex;gap:8px;padding:0 6px 20px}
+.lights i{width:12px;height:12px;border-radius:50%;background:#ff5f57}
+.lights i+i{background:#febc2e}.lights i+i+i{background:#28c840}
+.sitem{height:30px;padding:0 8px;border-radius:7px;display:flex;align-items:center;gap:8px;font-size:13.5px;white-space:nowrap}
+.sitem.on{background:var(--m-sel)}
+.sitem .ic{width:18px;height:18px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--p-ink2)}
+.sitem span{overflow:hidden;text-overflow:ellipsis}
+.sitem small{margin-left:auto;font-size:11.5px;color:var(--p-ink2)}
+.shead{font-size:11.5px;font-weight:600;color:var(--p-ink2);padding:16px 8px 4px}
+.mmain{position:relative;display:flex;flex-direction:column;min-width:0;overflow:hidden}
+.mac .top{padding:14px 0 2px}
+.mac .avatar{width:56px;height:56px}
+.mac .tagrow{margin-top:-14px}
+.mac .nb{visibility:hidden;height:32px}
+.mac .tag{height:30px;border-radius:15px}
+.mac .tag>button{height:30px;padding:0 9px;border-radius:15px}
+.mac .tag b{font-size:14px}
+.mac .tag em{font-size:13px}
+.mac .tag i{height:14px}
+.mac .lg{width:16px;height:16px;font-size:9px}
+.mac .more{width:30px;height:30px;border-radius:8px;top:12px;right:14px}
+.mac .more:not(:hover){background:none;box-shadow:none}
+.mac .conv{padding:12px max(24px,calc((100% - 680px) / 2))}
+.mac .bub{font-size:14.5px;padding:8px 13px;border-radius:16px;max-width:78%}
+.mac .typing{padding:11px 13px}
+.mac .note{font-size:11.5px}
+.mac .choices button,.mac .opts button{height:30px;min-width:72px;padding:0 14px;border-radius:15px;font-size:13.5px}
+.mac .ask,.mac .composer{width:min(680px,calc(100% - 48px));margin-left:auto;margin-right:auto}
+.mac .ask{border-radius:18px;padding:10px 14px 12px;gap:8px}
+.mac .ask .h{min-height:30px}
+.mac .ask .h .rowcat{width:28px;height:28px}
+.mac .ask .who strong{font-size:13.5px}
+.mac .ask .who span{font-size:12px}
+.mac .ask p{font-size:14.5px}
+.mac .composer{margin-bottom:18px;min-height:44px;border-radius:22px}
+.mac .composer input{font-size:14.5px;height:38px}
+.mac .plus,.mac .send{width:38px;height:38px}
+.mac .plus span{width:30px;height:30px}
+.mac .send span{width:28px;height:28px}
+.mac .scrim{background:transparent}
+.mac .menu{top:46px;right:14px;width:232px;border-radius:12px;padding:5px}
+.mac .menu .cap{padding:4px 10px;font-size:12px}
+.mac .menu button{min-height:28px;font-size:13.5px;padding:0 10px;border-radius:6px}
+.mac .menu button:hover:not([disabled]){background:var(--p-acc);color:#fff}
+.mac .menu button svg{width:16px;height:16px}
+.mac .menu hr{margin:5px 10px}
+.pop{position:absolute;top:96px;left:50%;width:380px;margin-left:-190px;padding:8px;border-radius:14px;background:var(--p-menu);-webkit-backdrop-filter:blur(40px) saturate(180%);backdrop-filter:blur(40px) saturate(180%);box-shadow:inset 0 0 0 .5px var(--glass-bd),0 18px 44px rgba(0,0,0,.3);z-index:6;transform-origin:50% 0;transform:scale(.95) translateY(-4px);opacity:0;pointer-events:none;transition:transform .2s cubic-bezier(.2,.9,.3,1.1),opacity .15s}
+.pop.on{transform:none;opacity:1;pointer-events:auto}
+.pop h3{margin:2px 8px 8px;font-size:13px;font-weight:600;display:flex;gap:6px}
+.pop h3 small{font-weight:400;color:var(--p-ink2);font-size:12.5px}
+.pop .list{gap:2px}
+.pop .row{padding:7px 10px;border-radius:9px;background:transparent;gap:10px}
+.pop .row:hover{background:var(--m-sel)}
+.pop .row.on{background:var(--p-row-on)}
+.pop .rowcat{width:32px;height:32px}
+.pop .row b{font-size:14px}
+.pop .row small,.pop .row .pv{font-size:12.5px}
+.pop .add{min-height:32px;font-size:13.5px;padding:0 10px;gap:10px;border-radius:8px}
+.pop .add:hover{background:var(--m-sel)}
+.pop .keys{display:flex;justify-content:space-between;gap:12px;padding:8px 10px 2px;margin-top:6px;border-top:.5px solid var(--p-sep);font-size:12px;color:var(--p-ink2)}
+.pop kbd{background:var(--glass);box-shadow:inset 0 0 0 .5px var(--glass-bd)}
+.pop .tlist{gap:4px}
+.pop .trow{padding:9px 10px;border-radius:10px;gap:8px;background:var(--hover)}
+.pop .trow .lg{width:24px;height:24px;font-size:11px}
+.pop .trow b{font-size:13.5px}
+.pop .trow small{font-size:12px}
+.pop .trow p{font-size:13.5px}
+.pop .empty{font-size:13px;margin:2px 8px 6px}
+
+@media(max-width:780px){
+.wrap{grid-template-columns:minmax(0,1fr);grid-template-areas:"head" "phone" "ctl";padding-block:20px 40px}
+.head{padding-top:0}.head h1{font-size:32px}
+.phone{justify-self:center;width:min(390px,100%);height:min(844px,calc(100svh - 24px));border-radius:48px;padding:9px}
+.screen{border-radius:40px}
+}
+@media(prefers-reduced-motion:reduce){.shimmer{animation:none;color:var(--p-ink2)!important;background:none}.typing span{animation:none;opacity:.6}.sheet,.menu,.scrim,.pop{transition-duration:.01s}.ask,.done{animation:none}}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><radialGradient id="coat" cx="33%" cy="25%" r="84%"><stop offset="0" stop-color="#f1f3ff"/><stop offset=".55" stop-color="#d7ddff"/><stop offset="1" stop-color="#b3bcf2"/></radialGradient></defs></svg>
+
+<div class="wrap" id="wrap" data-dev="phone">
+  <div class="head">
+    <div>
+      <h1>Her 环境切换</h1>
+      <p>一次只和一台电脑上的 Her 说话。名牌左半写着在哪台，点开换电脑；右半写着这台上正在发生什么，点开看团队。别的电脑上有事等你，会在输入框上方找你。</p>
+    </div>
+    <div class="seg big" data-k="dev" role="group" aria-label="设备"><button data-v="phone">iPhone</button><button data-v="mac">Mac</button></div>
+  </div>
+
+  <div class="phone">
+    <div class="screen view" data-view="phone" data-ph="dark" tabindex="0" aria-label="iPhone 上的 Her，左右方向键换环境">
+      <header class="top">
+        <button class="more glass" aria-label="更多" aria-haspopup="menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+        <div class="avatar"></div>
+        <div class="tagrow"><div class="nb l"></div><div class="tag glass"></div><div class="nb r"></div></div>
+      </header>
+      <div class="stage"><div class="conv" aria-live="polite"></div></div>
+      <div class="card"></div>
+      <form class="composer glass" autocomplete="off">
+        <button type="button" class="plus" aria-label="添加附件"><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></button>
+        <label style="flex:1;display:flex"><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">消息</span><input class="msg" type="text" enterkeyhint="send"></label>
+        <button class="send" aria-label="发送" disabled><span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/></svg></span></button>
+      </form>
+      <div class="scrim"></div>
+      <div class="menu" role="menu"></div>
+      <section class="sheet panel" role="dialog" aria-label="环境" aria-modal="true">
+        <div class="grab"></div>
+        <h2>环境<button class="pclose" aria-label="关闭"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></h2>
+        <div class="list"></div>
+        <button class="add pclose"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>添加环境…</button>
+      </section>
+      <section class="sheet team" role="dialog" aria-label="团队" aria-modal="true">
+        <div class="grab"></div>
+        <h2>团队<small class="tsub"></small><button class="pclose" aria-label="关闭"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></h2>
+        <div class="tlist"></div>
+      </section>
+    </div>
+  </div>
+
+  <div class="macbox">
+    <div class="mac view" data-view="mac" data-ph="dark" tabindex="0" aria-label="Mac 上的 Her，⌘⇧[ 和 ⌘⇧] 换环境">
+      <nav class="mside" aria-label="侧栏">
+        <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div class="sitem on"><span class="ic sidecat"></span><span>Her</span></div>
+        <div class="sitem"><span class="ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg></span><span>概览</span><small>⌘1</small></div>
+        <div class="shead">任务</div>
+        <div class="sitem"><span class="ic"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5" fill="#ff9f0a"/></svg></span><span>tidepool：Windows 启动崩溃</span></div>
+        <div class="sitem"><span class="ic"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="2"/></svg></span><span>汇总本周的 PR 和 issue</span></div>
+        <div class="sitem"><span class="ic"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="2"/></svg></span><span>周报草稿</span></div>
+      </nav>
+      <main class="mmain">
+        <header class="top">
+          <button class="more glass" aria-label="更多" aria-haspopup="menu"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+          <div class="avatar"></div>
+          <div class="tagrow"><div class="nb l"></div><div class="tag glass"></div><div class="nb r"></div></div>
+        </header>
+        <div class="stage"><div class="conv" aria-live="polite"></div></div>
+        <div class="card"></div>
+        <form class="composer glass" autocomplete="off">
+          <button type="button" class="plus" aria-label="添加附件"><span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></button>
+          <label style="flex:1;display:flex"><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">消息</span><input class="msg" type="text"></label>
+          <button class="send" aria-label="发送" disabled><span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/></svg></span></button>
+        </form>
+        <div class="scrim"></div>
+        <div class="menu" role="menu"></div>
+        <section class="pop panel" role="dialog" aria-label="环境">
+          <div class="list"></div>
+          <button class="add pclose"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>添加环境…</button>
+          <div class="keys"><span><kbd>⌘⇧[</kbd> 上一台</span><span>触控板双指左右滑</span><span><kbd>⌘⇧]</kbd> 下一台</span></div>
+        </section>
+        <section class="pop team" role="dialog" aria-label="团队">
+          <h3>团队<small class="tsub"></small></h3>
+          <div class="tlist"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div class="ctl">
+    <ul class="try">
+      <li>点名牌<strong>左半</strong>（机器名）换电脑；点<strong>右半</strong>（在忙、等你）看团队，和现在一样。</li>
+      <li data-only="phone">也可以在屏幕上左右滑，或点名牌两边的名字；滑过切换点时轻震一下。</li>
+      <li data-only="mac">也可以触控板双指左右滑，或在窗口里按 ← →（App 里是 <kbd>⌘⇧[</kbd> <kbd>⌘⇧]</kbd>）。带电脑图标的 homebook 是这台 Mac。</li>
+      <li>发一条消息：Her 回复时右半变成「正在回复…」，左半的机器名不动。回复途中切走，回来前那台会标「新回复」。</li>
+      <li>在 homemini 的提问卡上点「现在修」：那边的 Her 派出 Claude Code，名牌旁的 homemini 变成在忙。</li>
+      <li>把下面「homebook 的任务」设成「等你批准」：在 homebook 上看名牌右半，换到别的电脑看提问卡。</li>
+    </ul>
+    <div class="knobs">
+      <div class="group"><span>homebook 的任务</span><div class="seg" data-k="hb"><button data-v="none">没有</button><button data-v="run">在忙</button><button data-v="wait">等你批准</button></div></div>
+      <div class="group"><span>外观</span><div class="seg" data-k="theme"><button data-v="dark">深色</button><button data-v="light">浅色</button></div></div>
+      <div class="group"><span>环境数量</span><div class="seg" data-k="count"><button data-v="1">1 台</button><button data-v="4">4 台</button></div></div>
+      <div class="group"><span>workbook</span><div class="seg" data-k="wb"><button data-v="off">离线</button><button data-v="on">在线</button></div></div>
+      <div class="group"><span data-only="phone">触感（iPhone App 里会震的类型）</span><span data-only="mac">触感（Mac 触控板，只在双指滑动时）</span><p class="hlog" id="hlog">还没有</p></div>
+      <button class="reset" id="reset">重置演示</button>
+      <p class="fine">机器名、对话、任务和状态都是示例；C、X 是 Claude Code、Codex 图标的占位。</p>
+    </div>
+  </div>
+</div>
+
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const cat = (asleep) => `<svg viewBox="8 16 104 104" aria-hidden="true">
+<path d="M30 53L26 25L50 37Z" fill="#cbd3fb" stroke="#cbd3fb" stroke-width="8" stroke-linejoin="round"/>
+<path d="M90 53L94 25L70 37Z" fill="#cbd3fb" stroke="#cbd3fb" stroke-width="8" stroke-linejoin="round"/>
+<path d="M33 45L31.5 33L42.5 38.5Z" fill="#ffa3be" fill-opacity=".55" stroke="#ffa3be" stroke-opacity=".55" stroke-width="3" stroke-linejoin="round"/>
+<path d="M87 45L88.5 33L77.5 38.5Z" fill="#ffa3be" fill-opacity=".55" stroke="#ffa3be" stroke-opacity=".55" stroke-width="3" stroke-linejoin="round"/>
+<circle cx="16" cy="86" r="7.5" fill="url(#coat)"/><circle cx="104" cy="86" r="7.5" fill="url(#coat)"/>
+<path d="M60 30C84 30 100 48 103 72C106 96 92 110 60 110C28 110 14 96 17 72C20 48 36 30 60 30Z" fill="url(#coat)"/>
+<path d="M46 47L74 47C86 47 92 55 92 65.5C92 80 82 88 60 88C38 88 28 80 28 65.5C28 55 34 47 46 47Z" fill="#fafbff"/>
+<ellipse cx="37" cy="73" rx="6.5" ry="4.4" fill="#ffa3be" fill-opacity=".5"/><ellipse cx="83" cy="73" rx="6.5" ry="4.4" fill="#ffa3be" fill-opacity=".5"/>
+${asleep
+  ? '<path d="M44.1 63.4Q48.5 68.2 52.9 63.4M67.1 63.4Q71.5 68.2 75.9 63.4" stroke="#3c2f3a" stroke-width="2.3" stroke-linecap="round" fill="none"/>'
+  : '<ellipse cx="48.5" cy="64" rx="4.1" ry="4.7" fill="#3c2f3a"/><ellipse cx="71.5" cy="64" rx="4.1" ry="4.7" fill="#3c2f3a"/><circle cx="49.8" cy="62.4" r="1.25" fill="#fff"/><circle cx="72.8" cy="62.4" r="1.25" fill="#fff"/>'}
+<path d="M55.2 71.2Q57.6 74.5 60 71.2Q62.4 74.5 64.8 71.2" stroke="#3c2f3a" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>`;
+const moon = '<svg class="moon" viewBox="0 0 24 24" fill="currentColor" role="img" aria-label="离线"><path d="M21 14.2A9 9 0 0 1 9.8 3 9 9 0 1 0 21 14.2z"/></svg>';
+const laptop = '<svg class="local" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="这台 Mac"><rect x="5" y="5.5" width="14" height="9.5" rx="1.5"/><path d="M2.5 18.5h19"/></svg>';
+const chev = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+const down = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+const check = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+/* Placeholders for the agents' own icons (AgentLogo in the apps). */
+const AGENT = { 'Claude Code': ['C', '#b65a37'], 'Codex': ['X', '#2e6b5c'] };
+const logo = (a) => `<span class="lg" style="background:${AGENT[a][1]}" aria-hidden="true">${AGENT[a][0]}</span>`;
+
+const her = (t) => ({ who: 'her', t });
+const me = (t, queued) => ({ who: 'me', t, queued: !!queued });
+const LOCAL = 'homebook';
+const HB = {
+  run: { agent: 'Codex', where: 'workmini', title: '汇总本周的 PR 和 issue', state: 'run' },
+  wait: { agent: 'Codex', where: 'workmini', title: '汇总本周的 PR 和 issue', state: 'wait', ask: '要在 workmini 上运行 pnpm test，允许吗？' }
+};
+const fresh = () => ({
+  cur: 0, count: 4, done: null, hb: 'run',
+  envs: [
+    { id: 'homebook', team: [{ ...HB.run }], msgs: [her('请在浏览器中扫码登录飞书，登录完成后我继续帮你筛选并预订明天广州的高层会议室。'), me('算了，我发给公司的助手处理。'), her('好，那这边就不订了，你那边处理就行。')] },
+    { id: 'homemini', team: [], wait: ['现在修', '先不修'], msgs: [her('今天巡检有一件事：tidepool 在 Windows 上一启动就崩溃，我先让 Codex 复现了。'), her('复现了，是路径分隔符写死了。现在修吗？')] },
+    { id: 'workbook', team: [], off: true, seen: '3 小时前在线', msgs: [me('把周报草稿整理一下，明早发我。'), her('好，明早 9 点前发你。')] },
+    { id: 'workmini', team: [], msgs: [me('早'), her('嗨，早！有什么需要我做的？')] }
+  ]
+});
+let S = fresh();
+let theme = 'dark', dev = 'phone';
+const timers = new Set();
+const later = (ms, fn) => { const t = setTimeout(() => { timers.delete(t); fn(); }, ms); timers.add(t); };
+
+const vis = () => S.envs.slice(0, S.count);
+const cur = () => S.envs[S.cur];
+const lastLine = (e) => e.msgs[e.msgs.length - 1].t;
+const agentWait = (e) => e.team.find((t) => t.state === 'wait');
+const needs = (e) => !!(e.wait || agentWait(e));
+/* The right half of the name tag, most urgent first: Her answering, someone waiting on you, the team at work. */
+function activity(e) {
+  if (e.off) return { t: e.seen, c: '' };
+  if (e.typing) return { t: '正在回复…', c: 'shimmer' };
+  if (e.wait) return { t: '等你回复', c: 'wait' };
+  const w = agentWait(e);
+  if (w) return { t: `${w.agent} 在等你`, c: 'wait', logos: [w.agent] };
+  if (e.team.length) return { t: `${e.team.length} 个在忙`, c: 'shimmer', logos: e.team.map((t) => t.agent) };
+  return null;
+}
+
+const views = [...document.querySelectorAll('.view')].map((root) => ({ root, kind: root.dataset.view, q: (s) => root.querySelector(s) }));
+const V = () => views.find((v) => v.kind === dev);
+const onMac = (v) => v.kind === 'mac';
+
+/* ---------- haptics ---------- */
+/* iPhone, as the app's Haptic.swift names them: selection (UISelectionFeedbackGenerator) for switching, sent (light
+   impact) for a message or a tapped answer, reply (soft impact) for Her's first words after yours. A web page can't
+   drive the Taptic Engine: Safari on iPhone ticks when a switch control flips, so every kind plays that one light tick
+   there; Android gets navigator.vibrate. Mac: NSHapticFeedbackManager's alignment tick, only during a two-finger swipe;
+   a web page can't play it, so it is only logged. */
+const NAMES = { selection: '选择', sent: '发送', reply: '回复', align: '对齐' };
+const heard = { phone: [], mac: [] };
+function haptic(kind) {
+  const d = kind === 'align' ? 'mac' : 'phone';
+  if (d === 'phone') {
+    try { if (navigator.vibrate) navigator.vibrate({ selection: 8, sent: 12, reply: 6 }[kind]); } catch (err) {}
+    try {
+      const l = document.createElement('label');
+      l.setAttribute('aria-hidden', 'true'); l.style.display = 'none';
+      const i = document.createElement('input'); i.type = 'checkbox'; i.setAttribute('switch', '');
+      l.appendChild(i); document.body.appendChild(l); l.click(); l.remove();
+    } catch (err) {}
+  }
+  heard[d].push(NAMES[kind]);
+  if (heard[d].length > 6) heard[d].shift();
+  showHeard();
+}
+const showHeard = () => { $('hlog').textContent = heard[dev].length ? heard[dev].join(' → ') : '还没有'; };
+
+/* ---------- rendering, the same state into both devices ---------- */
+function nbButton(e, k) {
+  const mark = needs(e) ? '<span class="dot"></span>' : e.unread ? '<span class="dot new"></span>' : '';
+  return `<button data-go="${k}" aria-label="${esc(e.id)}${needs(e) ? '，等你' : e.unread ? '，有新回复' : e.off ? '，离线' : ''}">${mark}${e.off ? moon : ''}<span>${esc(e.id)}</span></button>`;
+}
+
+function renderView(v) {
+  const e = cur(), list = vis(), single = list.length === 1, mac = onMac(v), act = activity(e);
+  v.root.dataset.ph = theme;
+  v.q('.avatar').innerHTML = cat(e.off);
+  v.q('.avatar').className = 'avatar' + (e.off ? ' asleep' : '');
+
+  /* the name tag */
+  const loc = mac && e.id === LOCAL && !single;
+  const left = `<button class="tl" aria-haspopup="dialog" aria-label="${single ? 'Her' : esc(e.id) + (loc ? '，这台 Mac' : '') + '，换一台电脑'}">${loc ? laptop : ''}<b>${single ? 'Her' : esc(e.id)}</b>${mac && !single ? `<span class="caret">${down}</span>` : ''}</button>`;
+  const right = act ? `<i></i><button class="tr" aria-haspopup="dialog" aria-label="团队，${esc(act.t)}">${act.logos ? `<span class="lgs">${act.logos.slice(0, 3).map(logo).join('')}</span>` : ''}<em class="${act.c}">${esc(act.t)}</em></button>` : '';
+  v.q('.tag').innerHTML = left + right;
+  v.q('.nb.l').innerHTML = list.slice(0, S.cur).map((x, k) => [x, k]).reverse().map(([x, k]) => nbButton(x, k)).join('');
+  v.q('.nb.r').innerHTML = list.slice(S.cur + 1).map((x, k) => nbButton(x, S.cur + 1 + k)).join('');
+  v.q('.msg').placeholder = e.off ? `${e.id} 离线，消息会排队` : '发消息给 Her';
+
+  /* the conversation */
+  let h = e.msgs.map((m, i) => {
+    const last = i === e.msgs.length - 1;
+    let x = `<div class="m ${m.who}${m.queued ? ' queued' : ''}"><div class="bub">${esc(m.t)}</div>`;
+    if (m.queued && (last || !e.msgs[i + 1].queued)) x += `<div class="note">排队中 · ${esc(e.id)} 上线后送达</div>`;
+    if (last && m.who === 'her' && e.wait) x += `<div class="choices">${e.wait.map((o, j) => `<button class="${j ? '' : 'pri'}" data-ans="${S.cur}" data-kind="her" data-opt="${esc(o)}">${esc(o)}</button>`).join('')}</div>`;
+    return x + '</div>';
+  }).join('');
+  if (e.typing) h += '<div class="m her"><div class="typing" aria-label="Her 正在输入"><span></span><span></span><span></span></div></div>';
+  const conv = v.q('.conv');
+  conv.innerHTML = h;
+  conv.scrollTop = conv.scrollHeight;
+
+  /* another computer waiting on you: Her's question first, else an agent's approval */
+  const k = list.findIndex((x, i) => i !== S.cur && needs(x));
+  let c = '';
+  if (k >= 0) {
+    const w = list[k], aw = agentWait(w);
+    const a = w.wait
+      ? { kind: 'her', head: '在等你回复', q: lastLine(w), opts: w.wait }
+      : { kind: 'agent', head: `${aw.agent} 在等你批准`, q: aw.ask, opts: ['允许', '拒绝'] };
+    c = `<div class="ask glass"><button class="h" data-go="${k}" aria-label="打开 ${esc(w.id)}"><span class="rowcat">${cat(false)}</span><span class="who"><strong>${esc(w.id)}</strong><span>${esc(a.head)}</span></span>${chev}</button>
+      <p>${esc(a.q)}</p>
+      <div class="opts">${a.opts.map((o, j) => `<button class="${j ? '' : 'pri'}" data-ans="${k}" data-kind="${a.kind}" data-opt="${esc(o)}" data-card="1">${esc(o)}</button>`).reverse().join('')}</div></div>`;
+  } else if (S.done) {
+    c = `<div class="done">${check}<span>已回复 ${esc(S.done.id)}：${esc(S.done.opt)}</span></div>`;
+  }
+  v.q('.card').innerHTML = c;
+
+  /* the computers */
+  v.q('.list').innerHTML = list.map((x, i) => {
+    const a = activity(x), l = mac && x.id === LOCAL;
+    let rt = a ? a.t : '', rc = a && a.c === 'wait' ? 'wait' : '';
+    if (!needs(x) && x.unread) { rt = '新回复'; rc = 'new'; }
+    if (l) rt = rt ? '这台 Mac · ' + rt : '这台 Mac';
+    return `<button class="row${i === S.cur ? ' on' : ''}" data-go="${i}" data-close="1" aria-current="${i === S.cur}">
+      <span class="rowcat${x.off ? ' asleep' : ''}">${cat(x.off)}</span>
+      <span class="t"><span class="t1"><b>${l ? laptop : ''}${esc(x.id)}</b><small class="${rc}">${esc(rt)}</small></span><span class="pv">${esc(lastLine(x))}</span></span></button>`;
+  }).join('');
+
+  /* the team: what this Her started, wherever it runs */
+  v.q('.tsub').textContent = single ? '' : e.id;
+  v.q('.tlist').innerHTML = e.team.length ? e.team.map((t) => `<div class="trow"><div class="tt">${logo(t.agent)}<span class="tx"><b>${esc(t.title)}</b><small class="${t.state === 'wait' ? 'wait' : ''}">${esc(t.agent)} · ${esc(t.where)} · ${t.state === 'wait' ? '等你批准' : '进行中'}</small></span></div>${t.state === 'wait' ? `<p>${esc(t.ask)}</p><div class="opts"><button data-ans="${S.cur}" data-kind="agent" data-opt="拒绝">拒绝</button><button class="pri" data-ans="${S.cur}" data-kind="agent" data-opt="允许">允许</button></div>` : ''}</div>`).join('') : `<p class="empty">${single ? 'Her' : esc(e.id) + ' 上的 Her'} 现在没有派出去的任务。</p>`;
+
+  v.q('.menu').innerHTML = `<div class="cap">${single ? 'Her' : esc(e.id)}${e.off ? ' · 离线' : ''}</div>
+    <button role="menuitem" ${e.off ? 'disabled' : ''} data-close="1">远程桌面<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M9 20h6M12 16.5V20"/></svg></button>
+    <button role="menuitem" ${e.off ? 'disabled' : ''} data-close="1">管理配置<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8M11 7H6.5A1.5 1.5 0 0 0 5 8.5v9A1.5 1.5 0 0 0 6.5 19h9a1.5 1.5 0 0 0 1.5-1.5V13"/></svg></button>
+    <hr><button role="menuitem" data-close="1">添加环境…<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button role="menuitem" data-close="1">Her 的设置<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.4"/><circle cx="8" cy="17" r="2.4"/></svg></button>`;
+}
+
+function renderCtl() {
+  const hbT = S.envs[0].team[0];
+  const val = { theme, dev, hb: hbT ? hbT.state : 'none', count: String(S.count), wb: S.envs[2].off ? 'off' : 'on' };
+  document.querySelectorAll('.seg').forEach((s) => s.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === val[s.dataset.k]))));
+  $('wrap').dataset.dev = dev;
+  showHeard();
+}
+
+function render() { views.forEach(renderView); renderCtl(); }
+
+function reply(e, t, ms = 1600) {
+  e.typing = true; render();
+  later(ms, () => {
+    e.typing = false; e.msgs.push(her(t));
+    if (e === cur()) { if (dev === 'phone') haptic('reply'); } else e.unread = true;
+    render();
+  });
+}
+
+function answer(k, kind, opt, fromCard) {
+  const e = vis()[k];
+  if (!e) return;
+  if (kind === 'her') {
+    if (!e.wait) return;
+    e.wait = null;
+    e.msgs.push(me(opt));
+    if (opt === '现在修') e.team.push({ agent: 'Claude Code', where: 'homemini', title: '修复 tidepool 的路径分隔符', state: 'run' });
+    reply(e, opt === '现在修' ? '好，我让 Claude Code 开始修，修好了告诉你。' : '好，先放着，我记在待办里。');
+  } else {
+    const t = agentWait(e);
+    if (!t) return;
+    if (opt === '允许') { t.state = 'run'; delete t.ask; } else e.team = e.team.filter((x) => x !== t);
+    render();
+  }
+  if (dev === 'phone') haptic('sent');
+  if (fromCard) { S.done = { id: e.id, opt }; later(3200, () => { S.done = null; render(); }); render(); }
+}
+
+/* ---------- switching: the conversation follows the finger or the trackpad ---------- */
+let moving = false;
+function go(k, tick = true) {
+  if (k === S.cur || k < 0 || k >= vis().length || moving) return;
+  if (tick && dev === 'phone') haptic('selection');
+  const dir = k > S.cur ? 1 : -1;
+  const land = () => { S.cur = k; cur().unread = false; render(); };
+  if (reduce) { land(); return; }
+  moving = true;
+  const v = V(), conv = v.q('.conv'), row = v.q('.tagrow'), W = v.q('.stage').clientWidth;
+  const ease = 'cubic-bezier(.2,.8,.2,1)';
+  conv.style.transition = `transform .2s ${ease}, opacity .2s`;
+  row.style.transition = 'transform .2s, opacity .16s';
+  conv.style.transform = `translateX(${-dir * Math.min(W * 0.55, 320)}px)`; conv.style.opacity = '0';
+  row.style.transform = `translateX(${-dir * 48}px)`; row.style.opacity = '0';
+  later(190, () => {
+    land();
+    conv.style.transition = row.style.transition = 'none';
+    conv.style.transform = `translateX(${dir * Math.min(W * 0.35, 200)}px)`;
+    row.style.transform = `translateX(${dir * 48}px)`;
+    void conv.offsetWidth;
+    conv.style.transition = `transform .34s ${ease}, opacity .26s`;
+    row.style.transition = `transform .34s ${ease}, opacity .22s`;
+    conv.style.transform = row.style.transform = 'translateX(0)';
+    conv.style.opacity = row.style.opacity = '1';
+    later(340, () => { moving = false; });
+  });
+}
+function paint(v, dx) {
+  const W = v.q('.stage').clientWidth, a = Math.abs(dx), conv = v.q('.conv'), row = v.q('.tagrow');
+  conv.style.transform = `translateX(${dx}px)`;
+  conv.style.opacity = String(1 - Math.min(0.55, a / W * 0.7));
+  row.style.transform = `translateX(${dx * 0.3}px)`;
+  row.style.opacity = String(1 - Math.min(0.5, a / W * 0.6));
+}
+function springBack(v) {
+  const conv = v.q('.conv'), row = v.q('.tagrow');
+  conv.style.transition = row.style.transition = 'transform .3s cubic-bezier(.2,.9,.3,1.2), opacity .2s';
+  conv.style.transform = row.style.transform = 'translateX(0)';
+  conv.style.opacity = row.style.opacity = '1';
+}
+/* One tick when the drag crosses the point where letting go switches, with a deadband (RoleSwipeMath.hapticDetent),
+   one more if it crosses back; none at the ends' rubber band. */
+function track(v, g, raw, tickKind) {
+  const W = v.q('.stage').clientWidth;
+  const can = raw < 0 ? S.cur < vis().length - 1 : S.cur > 0;
+  g.dx = can ? raw : raw * 0.22;
+  const a = Math.abs(g.dx);
+  const armed = can && (g.armed ? a > W * 0.16 : a > W * 0.22);
+  if (armed !== g.armed) { g.armed = armed; haptic(tickKind); }
+  paint(v, g.dx);
+}
+
+/* iPhone: the whole screen drags, name tag included; a drag eats the click that follows it. */
+const phone = views.find((v) => v.kind === 'phone');
+let g = null, eatClickUntil = 0;
+const dragFrom = (t) => !t.closest('input,.composer,.card,.panel,.team,.menu,.more,.scrim');
+phone.root.addEventListener('pointerdown', (ev) => {
+  if (ev.button > 0 || moving || !dragFrom(ev.target)) return;
+  g = { x: ev.clientX, y: ev.clientY, t: performance.now(), dx: 0, mode: null, id: ev.pointerId, armed: false };
+});
+phone.root.addEventListener('pointermove', (ev) => {
+  if (!g || ev.pointerId !== g.id) return;
+  const dx = ev.clientX - g.x, dy = ev.clientY - g.y;
+  if (!g.mode) {
+    if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      g.mode = 'h'; phone.root.setPointerCapture(ev.pointerId);
+      phone.q('.conv').style.transition = phone.q('.tagrow').style.transition = 'none';
+    } else if (Math.abs(dy) > 8) { g = null; return; } else return;
+  }
+  track(phone, g, dx, 'selection');
+});
+const end = () => {
+  if (!g) return;
+  const G = g; g = null;
+  if (G.mode !== 'h') return;
+  eatClickUntil = performance.now() + 350;
+  const v = Math.abs(G.dx) / Math.max(1, performance.now() - G.t);
+  const k = S.cur + (G.dx < 0 ? 1 : -1);
+  if (k >= 0 && k < vis().length && (G.armed || v > 0.5)) go(k, !G.armed); else springBack(phone);
+};
+phone.root.addEventListener('pointerup', end);
+phone.root.addEventListener('pointercancel', end);
+phone.root.addEventListener('click', (ev) => { if (performance.now() < eatClickUntil) { ev.stopPropagation(); ev.preventDefault(); } }, true);
+
+/* Mac: a two-finger swipe on the trackpad arrives as horizontal wheel events; it ends when they stop, and the
+   momentum after a switch is swallowed. Vertical wheel still scrolls the conversation. */
+const mac = views.find((v) => v.kind === 'mac');
+let wg = null, wheelLock = 0;
+mac.q('.mmain').addEventListener('wheel', (ev) => {
+  if (ev.target.closest('.pop,.menu')) return;
+  if (!wg && Math.abs(ev.deltaX) <= Math.abs(ev.deltaY)) return;
+  ev.preventDefault();
+  if (performance.now() < wheelLock || moving) return;
+  if (!wg) { wg = { dx: 0, armed: false }; mac.q('.conv').style.transition = mac.q('.tagrow').style.transition = 'none'; }
+  track(mac, wg, wg.dx - ev.deltaX * (ev.deltaMode === 1 ? 16 : 1), 'align');
+  clearTimeout(wg.t);
+  wg.t = setTimeout(() => {
+    const G = wg; wg = null;
+    if (G.armed) { wheelLock = performance.now() + 600; go(S.cur + (G.dx < 0 ? 1 : -1), false); } else springBack(mac);
+  }, 140);
+}, { passive: false });
+
+/* ---------- layers: the computers, the team, the menu ---------- */
+const layers = (v) => [...v.root.querySelectorAll('.panel,.team,.menu')];
+function openLayer(v, el, on) { layers(v).forEach((x) => x.classList.toggle('on', !!on && x === el)); v.q('.scrim').classList.toggle('on', !!on); }
+const closeAll = (v) => openLayer(v, null, false);
+const toggle = (v, sel) => { const el = v.q(sel); openLayer(v, el, !el.classList.contains('on')); };
+
+views.forEach((v) => {
+  v.q('.more').addEventListener('click', () => toggle(v, '.menu'));
+  v.q('.scrim').addEventListener('click', () => closeAll(v));
+  v.root.querySelectorAll('.pclose').forEach((b) => b.addEventListener('click', () => closeAll(v)));
+  v.root.addEventListener('click', (ev) => {
+    const b = ev.target.closest('button');
+    if (!b) return;
+    if (b.classList.contains('tl')) { toggle(v, vis().length === 1 ? '.team' : '.panel'); return; }
+    if (b.classList.contains('tr')) { toggle(v, '.team'); return; }
+    if (b.dataset.ans) { answer(+b.dataset.ans, b.dataset.kind, b.dataset.opt, !!b.dataset.card); return; }
+    if (b.dataset.go) { const k = +b.dataset.go; if (b.dataset.close) { closeAll(v); later(120, () => go(k)); } else go(k); return; }
+    if (b.dataset.close && b.closest('.menu')) closeAll(v);
+  });
+  v.root.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape') { closeAll(v); return; }
+    if (onMac(v) && ev.metaKey && ev.shiftKey && (ev.key === '[' || ev.key === '{')) { ev.preventDefault(); go(S.cur - 1); return; }
+    if (onMac(v) && ev.metaKey && ev.shiftKey && (ev.key === ']' || ev.key === '}')) { ev.preventDefault(); go(S.cur + 1); return; }
+    if (ev.target.tagName === 'INPUT') return;
+    if (ev.key === 'ArrowLeft') go(S.cur - 1);
+    if (ev.key === 'ArrowRight') go(S.cur + 1);
+  });
+  const input = v.q('.msg'), send = v.q('.send');
+  input.addEventListener('input', () => { send.disabled = !input.value.trim(); });
+  v.q('.composer').addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const t = input.value.trim();
+    if (!t) return;
+    const e = cur();
+    if (dev === 'phone') haptic('sent');
+    e.msgs.push(me(t, e.off));
+    input.value = ''; send.disabled = true;
+    if (e.off) render(); else reply(e, '收到，我来处理。');
+  });
+});
+
+let sg = null;
+const sheet = phone.q('.sheet.panel');
+sheet.addEventListener('pointerdown', (ev) => { if (!ev.target.closest('.grab,h2') || ev.target.closest('button')) return; sg = { y: ev.clientY }; sheet.setPointerCapture(ev.pointerId); sheet.style.transition = 'none'; });
+sheet.addEventListener('pointermove', (ev) => { if (!sg) return; sg.d = Math.max(0, ev.clientY - sg.y); sheet.style.transform = `translateY(${sg.d}px)`; });
+const sheetEnd = () => { if (!sg) return; const d = sg.d || 0; sg = null; sheet.style.transition = ''; sheet.style.transform = ''; if (d > 90) closeAll(phone); };
+sheet.addEventListener('pointerup', sheetEnd);
+sheet.addEventListener('pointercancel', sheetEnd);
+mac.q('.sidecat').innerHTML = cat(false);
+
+/* ---------- controls ---------- */
+function setOnline(on) {
+  const e = S.envs[2];
+  if (e.off === !on) return;
+  e.off = !on;
+  if (on) {
+    const q = e.msgs.filter((m) => m.queued);
+    q.forEach((m) => { m.queued = false; });
+    if (q.length) { reply(e, '收到，刚上线，我来处理。', 1300); return; }
+  }
+  render();
+}
+document.querySelectorAll('.seg').forEach((s) => s.addEventListener('click', (ev) => {
+  const b = ev.target.closest('button'); if (!b) return;
+  const v = b.dataset.v;
+  if (s.dataset.k === 'dev') { views.forEach(closeAll); dev = v; render(); }
+  if (s.dataset.k === 'theme') { theme = v; render(); }
+  if (s.dataset.k === 'hb') { S.envs[0].team = v === 'none' ? [] : [{ ...HB[v] }]; render(); }
+  if (s.dataset.k === 'count') { S.count = +v; if (S.cur >= S.count) S.cur = 0; render(); }
+  if (s.dataset.k === 'wb') setOnline(v === 'on');
+}));
+$('reset').addEventListener('click', () => {
+  timers.forEach(clearTimeout); timers.clear(); moving = false; g = null; wg = null;
+  const keep = S.count; S = fresh(); S.count = keep;
+  views.forEach((v) => { const c = v.q('.conv'), r = v.q('.tagrow'); c.style.transform = r.style.transform = ''; c.style.opacity = r.style.opacity = ''; closeAll(v); });
+  render();
+});
+
+render();
+}
+</script>
+</body>
+</html>

@@ -181,7 +181,7 @@ export type Bridge = {
   /** The compact first-run window, or the main window. */
   setWindowMode(mode: "onboarding" | "main"): void;
   /** Starts the browser sign-in (or opens the browser again for the one under way); the link comes back through onLink. */
-  signIn(center: string, owner?: string): Promise<void>;
+  signIn(center: string, owner?: string, another?: boolean): Promise<void>;
   /** Signs this device in again to the owner it signed out of, with the link code the browser sent back (no Touch ID). */
   completeResume(): Promise<void>;
   /** A browser sign-in is under way (also one started before the app was restarted). */
@@ -204,7 +204,7 @@ export type Bridge = {
   /** Opens the system's User Account Control settings. */
   openElevationSettings(): void;
   /** hermesh:// links the app received (sign-in, join and wake), also those that came before the page subscribed. */
-  onLink(cb: (url: string) => void): () => void;
+  onLink(cb: (url: string, another: boolean) => void): () => void;
   /** What the main process does on its own: notifications and the menu bar (stored in the app's profile). */
   getPreferences(): Promise<Preferences>;
   setPreferences(p: Partial<Preferences>): Promise<Preferences>;

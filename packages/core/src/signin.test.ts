@@ -11,6 +11,7 @@ describe("sign-in", () => {
     expect(appLoginURL("https://hermesh.io/", "abc")).toBe("https://hermesh.io/app-login?challenge=abc");
     expect(appLoginURL(" http://127.0.0.1:8080 ", "a-b_c")).toBe("http://127.0.0.1:8080/app-login?challenge=a-b_c");
     expect(appLoginURL("https://hermesh.io", "abc", ["o_1", "o_2"])).toBe("https://hermesh.io/app-login?challenge=abc&owners=o_1%2Co_2");
+    expect(appLoginURL("https://hermesh.io", "abc", ["o_2"], true)).toBe("https://hermesh.io/app-login?challenge=abc&owners=o_2&another=1");
     expect(() => appLoginURL("hermesh.io", "x")).toThrow("中心地址无效");
     expect(() => appLoginURL("file:///etc", "x")).toThrow("中心地址无效");
   });
@@ -18,6 +19,8 @@ describe("sign-in", () => {
   test("links: a link code, or an owner to join; anything else is not ours", () => {
     expect(parseAppLink("hermesh://link?code=ABCD-EFGH")).toEqual({ kind: "link", code: "ABCD-EFGH" });
     expect(parseAppLink("hermesh://join?owner=o_123")).toEqual({ kind: "join", owner: "o_123" });
+    expect(parseAppLink("hermesh://link?code=ABCD-EFGH&owner=o_123&account=b%40example.com")).toEqual({ kind: "link", code: "ABCD-EFGH", owner: "o_123", account: "b@example.com" });
+    expect(parseAppLink("hermesh://join?owner=o_123&account=b%40example.com")).toEqual({ kind: "join", owner: "o_123", account: "b@example.com" });
     expect(parseAppLink("hermesh://link")).toBeNull();
     expect(parseAppLink("hermesh://join?owner=")).toBeNull();
     expect(parseAppLink("hermesh://wake?code=abc234")).toEqual({ kind: "wake", code: "abc234" });

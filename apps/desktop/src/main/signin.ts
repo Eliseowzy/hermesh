@@ -18,7 +18,7 @@ import { settingsWindow, showMain } from "./windows";
 // verifier stays here in the main process: the page never sees it.
 
 // owner: signing in again to the owner this device signed out of (SignIn), not setting one up.
-type Pending = { center: string; verifier: string; startedAt: number; code?: string; owner?: string };
+type Pending = { center: string; verifier: string; startedAt: number; code?: string; owner?: string; another?: boolean };
 
 // Link codes last 15 minutes; so does a sign-in kept on disk, so the link
 // still works when the browser has to start the app again.
@@ -55,23 +55,27 @@ function current(): Pending | undefined {
  * Starts the browser sign-in at center, or opens the browser again for the one under way. owner:
  * the owner this device signed out of, to sign in to again.
  */
-export async function signIn(center: string, owner?: string, sender?: WebContents): Promise<void> {
-  if (sender) {
-    if (!watchedSenders.has(sender)) {
-      watchedSenders.add(sender);
-      const gone = () => signingIn === sender && (signingIn = undefined);
-      sender.on("destroyed", gone);
-      sender.on("did-start-loading", gone);
-    }
-    signingIn = sender;
+export async function signIn(center: string, owner: string | undefined, another: boolean, sender: WebContents): Promise<void> {
+  if (!watchedSenders.has(sender)) {
+    watchedSenders.add(sender);
+    const gone = () => signingIn === sender && (signingIn = undefined);
+    sender.on("destroyed", gone);
+    sender.on("did-start-loading", gone);
   }
+  signingIn = sender;
   let p = current();
-  if (!p || p.center !== centerBase(center) || p.code || p.owner !== owner) {
-    p = { center: centerBase(center), verifier: randomBytes(32).toString("base64url"), startedAt: Date.now(), ...(owner ? { owner } : {}) };
+  if (!p || p.center !== centerBase(center) || p.code || p.owner !== owner || !!p.another !== another) {
+    p = { center: centerBase(center), verifier: randomBytes(32).toString("base64url"), startedAt: Date.now(), owner, another };
     pending = p;
     save(p);
   }
-  await shell.openExternal(appLoginURL(p.center, await pkceChallenge(p.verifier), p.owner ? [p.owner] : []));
+  let owners = owner ? [owner] : [];
+  if (another) {
+    const [relay, { profiles }] = await Promise.all([connectURL(p.center), localClient().listProfiles({})]);
+    owners = profiles.filter((profile) => profile.ownerId && !profile.machineOnly && profile.relayUrl === relay).map((profile) => profile.ownerId);
+  }
+  const challenge = await pkceChallenge(p.verifier);
+  if (pending === p) await shell.openExternal(appLoginURL(p.center, challenge, owners, another));
 }
 
 export function signInPending(): boolean {
@@ -87,7 +91,7 @@ export function cancelSignIn() {
 // hermesh:// links for the page, kept per target window until taken (a window
 // may still be loading when the browser opens the app with a link, and one
 // window must never drain links meant for the other).
-type QueuedLink = { url: string; to: "main" | "settings" };
+type QueuedLink = { url: string; another: boolean; to: "main" | "settings" };
 const links: QueuedLink[] = [];
 let watchedSettings: BrowserWindow | undefined;
 
@@ -96,8 +100,8 @@ export function receiveLink(url: string) {
   const l = parseAppLink(url);
   // Any other hermesh: link (hermesh://open) brings the app forward, as opening it would.
   if (!l) return void (app.isReady() && showMain());
+  const p = l.kind === "wake" ? undefined : current();
   if (l.kind === "link") {
-    const p = current();
     if (!p) return; // not ours, or not now
     p.code = l.code;
     save(p);
@@ -112,7 +116,7 @@ export function receiveLink(url: string) {
           : null
       : null;
   const toSettings = !!target && !target.isDestroyed() && target === settings;
-  links.push({ url, to: toSettings ? "settings" : "main" });
+  links.push({ url, another: p?.another === true, to: toSettings ? "settings" : "main" });
   if (!app.isReady()) return; // the window opens once ready, and takes it
   if (toSettings && settings) {
     if (watchedSettings !== settings) {
@@ -138,11 +142,14 @@ export function receiveLink(url: string) {
   win.webContents.send("link");
 }
 
-export function takeLinks(fromSettings = false): string[] {
+export function takeLinks(fromSettings = false): { url: string; another: boolean }[] {
   const want = fromSettings ? "settings" : "main";
-  const out: string[] = [];
+  const out: { url: string; another: boolean }[] = [];
   for (let i = links.length - 1; i >= 0; i--) {
-    if (links[i].to === want) out.unshift(links.splice(i, 1)[0].url);
+    if (links[i].to === want) {
+      const [{ url, another }] = links.splice(i, 1);
+      out.unshift({ url, another });
+    }
   }
   return out;
 }
@@ -151,6 +158,11 @@ export function takeLinks(fromSettings = false): string[] {
 export async function connectURL(center: string): Promise<string> {
   const res = await net.fetch(discoveryURL(center), { signal: AbortSignal.timeout(10_000), cache: "no-store" });
   return connectURLFrom(center, res.status, await res.text());
+}
+
+function localClient() {
+  const transport = createConnectTransport({ baseUrl: "http://hermeshd", httpVersion: "1.1", useBinaryFormat: true, nodeOptions: { socketPath: socketPath() } });
+  return createClient(LocalService, transport);
 }
 
 /**
@@ -164,8 +176,7 @@ export async function completeSignIn(o: { localMachine: boolean }): Promise<void
   if (!p?.code) throw new Error(i18n.t("main:signInExpired"));
   const name = await platform.computerName();
   await platform.readySigner();
-  const transport = createConnectTransport({ baseUrl: "http://hermeshd", httpVersion: "1.1", useBinaryFormat: true, nodeOptions: { socketPath: socketPath() } });
-  await createClient(LocalService, transport).setup({
+  await localClient().setup({
     relayUrl: await connectURL(p.center),
     claimCode: p.code,
     claimVerifier: p.verifier,
@@ -183,8 +194,7 @@ export async function completeSignIn(o: { localMachine: boolean }): Promise<void
 export async function completeResume(): Promise<void> {
   const p = current();
   if (!p?.code) throw new Error(i18n.t("main:signInExpired"));
-  const transport = createConnectTransport({ baseUrl: "http://hermeshd", httpVersion: "1.1", useBinaryFormat: true, nodeOptions: { socketPath: socketPath() } });
-  await createClient(LocalService, transport).signIn({ claimCode: p.code, claimVerifier: p.verifier });
+  await localClient().signIn({ claimCode: p.code, claimVerifier: p.verifier });
   cancelSignIn();
 }
 

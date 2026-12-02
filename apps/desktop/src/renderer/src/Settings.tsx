@@ -69,13 +69,13 @@ export function SettingsWindow() {
   useEffect(() => window.hermesh?.onCommand((c) => c.startsWith("pairing:") && openPairing(latest.current, c.slice("pairing:".length))), []);
   useEffect(() => {
     if (!st.status) return;
-    return window.hermesh?.onLink((url) => {
+    return window.hermesh?.onLink((url, another) => {
       const l = parseAppLink(url);
       if (!l || l.kind === "wake") return;
       const cur = latest.current;
       const s = cur.status;
-      if (cur.sheet?.kind !== "signIn" && !s?.machineOnly && (!s?.initialized || s.signedOut)) {
-        cur.set({ sheet: { kind: "signIn", way: "official", link: url } });
+      if (cur.sheet?.kind !== "signIn" && !s?.machineOnly && (another || !s?.initialized || s.signedOut)) {
+        cur.set({ sheet: { kind: "signIn", way: another ? "another" : "official", link: url } });
       }
     });
   }, [!!st.status]);

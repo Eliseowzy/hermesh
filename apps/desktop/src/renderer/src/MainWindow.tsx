@@ -51,7 +51,7 @@ export function MainWindow() {
   const { show } = st;
   useEffect(
     () =>
-      window.hermesh?.onLink((url) => {
+      window.hermesh?.onLink((url, another) => {
         const l = parseAppLink(url);
         if (!l) return;
         if (l.kind === "wake") {
@@ -62,8 +62,8 @@ export function MainWindow() {
           return;
         }
         const s = status.current;
-        if (sheetKind.current !== "signIn" && !s?.machineOnly && (!s?.initialized || s.signedOut)) {
-          set({ sheet: { kind: "signIn", way: "official", link: url } });
+        if (sheetKind.current !== "signIn" && !s?.machineOnly && (another || !s?.initialized || s.signedOut)) {
+          set({ sheet: { kind: "signIn", way: another ? "another" : "official", link: url } });
         }
       }),
     [set, show],

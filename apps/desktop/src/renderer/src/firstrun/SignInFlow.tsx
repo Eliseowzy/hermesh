@@ -18,14 +18,15 @@ import "./signin.css";
 // service, nothing more on a server of one's own. This computer's machine is kept throughout:
 // its sessions and Her go on.
 
-export type Way = "official" | "own" | "join";
+export type Way = "official" | "own" | "join" | "another";
 
+type JoinTarget = { owner: string; center: string; relay?: string; account?: string };
 type Page =
   | { kind: "browser" }
   | { kind: "resuming" }
   | { kind: "own" }
   | { kind: "address" }
-  | { kind: "auth"; join?: { owner: string; center: string; relay?: string } ; relay?: string; claim?: string }
+  | { kind: "auth"; join?: JoinTarget; relay?: string; claim?: string; owner?: string; account?: string }
   | { kind: "wait"; verification: string }
   | { kind: "digits" };
 
@@ -35,12 +36,13 @@ export function SignInFlow({ way, link, close, done }: { way: Way; link?: string
   const { t } = useTranslation("firstrun");
   const st = useStore();
   const s = st.status;
-  const again = !!s?.initialized && !!s.signedOut;
+  const another = way === "another";
+  const again = !another && !!s?.initialized && !!s.signedOut;
   const [center] = useState(savedCenter);
   const initial = link ? parseAppLink(link) : null;
   const [page, setPage] = useState<Page>(() => {
-    if (initial?.kind === "join") return { kind: "auth", join: { owner: initial.owner, center } };
-    if (initial?.kind === "link" && !again) return { kind: "auth" };
+    if (initial?.kind === "join") return { kind: "auth", join: { owner: initial.owner, center, account: initial.account } };
+    if (initial?.kind === "link" && !again) return { kind: "auth", owner: initial.owner, account: initial.account };
     return way === "own" ? { kind: "own" } : way === "join" ? { kind: "address" } : again && !s?.hosted ? { kind: "resuming" } : { kind: "browser" };
   });
   const [relay, setRelay] = useState("");
@@ -51,9 +53,35 @@ export function SignInFlow({ way, link, close, done }: { way: Way; link?: string
   const [error, setError] = useState("");
   // A failure that stops a step: the same sheet as before, its raw cause behind Details.
   const [trouble, setTrouble] = useState<Trouble | null>(null);
-  const join = useRef<{ code: string; abort: AbortController; target: { owner: string; center: string; relay?: string } } | null>(null);
-  const kindOf = (): "official" | "own" => (way === "official" && (s?.hosted ?? true) ? "official" : "own");
+  const join = useRef<{ code: string; abort: AbortController; target: JoinTarget } | null>(null);
+  const switchedFrom = useRef<string | null>(null);
+  const kindOf = (): "official" | "own" => another || (way === "official" && (s?.hosted ?? true)) ? "official" : "own";
   const fail = (e: unknown, title: string) => setTrouble(troubleOf(t, e, title));
+  const openBrowser = () => bridge().signIn(center, again ? s?.ownerId : undefined, another).catch((e: unknown) => fail(e, t("signin.failed")));
+  const restoreProfile = async () => {
+    const id = switchedFrom.current;
+    if (!id) return;
+    await local.switchProfile({ id });
+    switchedFrom.current = null;
+    await st.refresh();
+  };
+  const recover = async (error: unknown, title: string) => {
+    try {
+      await restoreProfile();
+      fail(error, title);
+    } catch (restoreError) {
+      fail(restoreError, t("signin.failed"));
+    }
+    setBusy(false);
+  };
+
+  const cancelJoin = async () => {
+    const pending = join.current;
+    if (!pending) return;
+    join.current = null;
+    pending.abort.abort();
+    await local.confirmJoin({ code: pending.code, accept: false }).catch(() => {});
+  };
 
   const handleLink = (url: string) => {
     const l = parseAppLink(url);
@@ -61,7 +89,7 @@ export function SignInFlow({ way, link, close, done }: { way: Way; link?: string
     setError("");
     setTrouble(null);
     if (l.kind === "link") {
-      if (!again) return setPage({ kind: "auth" });
+      if (!again) return setPage({ kind: "auth", owner: l.owner, account: l.account });
       setBusy(true);
       bridge()
         .completeResume()
@@ -70,7 +98,7 @@ export function SignInFlow({ way, link, close, done }: { way: Way; link?: string
         // The link was just made for this browser's account: it is not the one this Mac belongs to.
         .catch(() => (setBusy(false), setError(t("signin.wrongAccount"))));
     }
-    if (l.kind === "join") setPage({ kind: "auth", join: { owner: l.owner, center } });
+    if (l.kind === "join") setPage({ kind: "auth", join: { owner: l.owner, center, account: l.account } });
   };
 
   // The browser: opened as the page shows (unless opened from an arriving link), its link taken as it comes back.
@@ -82,9 +110,7 @@ export function SignInFlow({ way, link, close, done }: { way: Way; link?: string
       return;
     }
     if (page.kind !== "browser") return;
-    bridge()
-      .signIn(center, again ? s?.ownerId : undefined)
-      .catch((e: unknown) => fail(e, t("signin.failed")));
+    void openBrowser();
   }, [page.kind]);
   useEffect(() => {
     if (busy || page.kind === "resuming" || page.kind === "wait" || page.kind === "digits") return;
@@ -99,13 +125,59 @@ export function SignInFlow({ way, link, close, done }: { way: Way; link?: string
       .then(() => done("own"))
       .catch((e: unknown) => fail(e, t("signin.failed")));
   }, [page.kind]);
-  useEffect(() => () => join.current?.abort.abort(), []);
+  useEffect(() => () => {
+    if (another && join.current) {
+      void cancelJoin().then(restoreProfile).catch(() => {});
+    } else {
+      join.current?.abort.abort();
+    }
+  }, []);
 
-  const cancel = () => {
-    if (page.kind === "browser") void bridge().cancelSignIn();
-    if (join.current) local.confirmJoin({ code: join.current.code, accept: false }).catch(() => {});
-    join.current?.abort.abort();
-    close();
+  const cancel = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (another || page.kind === "browser") await bridge().cancelSignIn();
+      await cancelJoin();
+      await restoreProfile();
+      close();
+    } catch (e) {
+      setBusy(false);
+      fail(e, t("signin.failed"));
+    }
+  };
+  useEffect(() => {
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      e.preventDefault();
+      if (trouble) setTrouble(null);
+      else void cancel();
+    };
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  });
+
+  const selectProfile = async (p: Extract<Page, { kind: "auth" }>) => {
+    const { profiles } = await local.listProfiles({});
+    const current = profiles.find((profile) => profile.current);
+    const owner = p.join?.owner || p.owner;
+    const existing = profiles.find((profile) => owner && profile.ownerId === owner && !profile.machineOnly);
+    if (existing) {
+      if (p.join && existing.signedOut) throw new Error(t("signin.accountUnavailable"));
+      if (!existing.current) {
+        await local.switchProfile({ id: existing.id });
+        if (current?.ownerId) switchedFrom.current = current.id;
+      }
+      if (existing.signedOut) await bridge().completeResume();
+      else await bridge().cancelSignIn();
+      return true;
+    }
+    if (p.owner) throw new Error(t("signin.accountUnavailable"));
+    if (current?.ownerId) {
+      await local.addProfile({});
+      switchedFrom.current = current.id;
+    }
+    return false;
   };
 
   // Continue on the authorization: one Touch ID.
@@ -113,6 +185,12 @@ export function SignInFlow({ way, link, close, done }: { way: Way; link?: string
     setBusy(true);
     setError("");
     try {
+      if (another && await selectProfile(p)) {
+        switchedFrom.current = null;
+        await st.refresh();
+        done("official");
+        return;
+      }
       const name = await bridge().computerName();
       const platform = rootPlatform(bridge().platform);
       if (p.join) return await requestJoin(p.join, name, platform);
@@ -122,14 +200,14 @@ export function SignInFlow({ way, link, close, done }: { way: Way; link?: string
       } else {
         await bridge().completeSignIn({ localMachine: true });
       }
+      switchedFrom.current = null;
       await st.refresh();
       done(kindOf());
     } catch (e) {
-      setBusy(false);
-      fail(e, t("authorize.failed"));
+      await recover(e, t("authorize.failed"));
     }
   };
-  const requestJoin = async (to: { owner: string; center: string; relay?: string }, name: string, platform: string) => {
+  const requestJoin = async (to: JoinTarget, name: string, platform: string) => {
     void bridge().cancelSignIn();
     const abort = new AbortController();
     const relayUrl = to.relay || (await bridge().connectURL(to.center));
@@ -144,9 +222,9 @@ export function SignInFlow({ way, link, close, done }: { way: Way; link?: string
       setPage({ kind: "digits" });
     } catch (e) {
       if (!abort.signal.aborted) {
-        join.current = null;
+        await cancelJoin();
         setPage({ kind: "auth", join: to });
-        fail(e, t("join.failed"));
+        await recover(e, t("join.failed"));
       }
     }
   };
@@ -156,19 +234,25 @@ export function SignInFlow({ way, link, close, done }: { way: Way; link?: string
     try {
       await local.confirmJoin({ code, accept: true, matchCode });
       join.current = null;
+      switchedFrom.current = null;
       await st.refresh();
       done(kindOf());
     } catch (e) {
-      setBusy(false);
-      if (e instanceof ConnectError && e.code === Code.InvalidArgument) setError(t("join.wrongDigits"));
+      if (e instanceof ConnectError && e.code === Code.InvalidArgument) {
+        setBusy(false);
+        setError(t("join.wrongDigits"));
+      }
       else {
         if (fromWait || isTerminalConfirmJoinError(e)) {
           const to = join.current?.target;
-          join.current = null;
+          await cancelJoin();
           setDigits("");
           if (to) setPage({ kind: "auth", join: to });
+          await recover(e, t("join.failed"));
+        } else {
+          setBusy(false);
+          fail(e, t("join.failed"));
         }
-        fail(e, t("join.failed"));
       }
     }
   };
@@ -200,11 +284,11 @@ export function SignInFlow({ way, link, close, done }: { way: Way; link?: string
             {err}
           </div>
           <div className="si-foot">
-            <button className="btn" onClick={cancel}>
+            <button className="btn" disabled={busy} onClick={cancel}>
               {t("cancel")}
             </button>
             {page.kind === "browser" && (
-              <button className="link push" onClick={() => void bridge().signIn(center, again ? s?.ownerId : undefined)}>
+              <button className="link push" disabled={busy} onClick={() => void openBrowser()}>
                 {t("browser.reopen")}
               </button>
             )}
@@ -288,8 +372,10 @@ export function SignInFlow({ way, link, close, done }: { way: Way; link?: string
       return (
         <>
           <div className="si-head">
-            <b>{page.join ? t("signin.authJoinTitle") : t("signin.authTitle")}</b>
-            <span>{page.join ? t("signin.authJoinBody") : t("signin.authBody")}</span>
+            <b>{another ? t("signin.switchTitle") : page.join ? t("signin.authJoinTitle") : t("signin.authTitle")}</b>
+            {another && (page.account || page.join?.account) && <span>{t("signin.switchAccount", { account: page.account || page.join?.account })}</span>}
+            {another && <span>{t("signin.switchImpact")}</span>}
+            {!page.owner && <span>{page.join ? t("signin.authJoinBody") : t("signin.authBody")}</span>}
             {err}
           </div>
           <div className="si-foot">
@@ -312,7 +398,7 @@ export function SignInFlow({ way, link, close, done }: { way: Way; link?: string
             {err}
           </div>
           <div className="si-foot">
-            <button className="btn" onClick={cancel}>
+            <button className="btn" disabled={busy} onClick={cancel}>
               {t("cancel")}
             </button>
           </div>

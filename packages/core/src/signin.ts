@@ -8,7 +8,10 @@ import { t } from "./i18n";
 export const officialCenter = "https://hermesh.io";
 
 /** A hermesh:// link the app was opened with. */
-export type AppLink = { kind: "link"; code: string } | { kind: "join"; owner: string } | { kind: "wake"; code: string };
+export type AppLink =
+  | { kind: "link"; code: string; owner?: string; account?: string }
+  | { kind: "join"; owner: string; account?: string }
+  | { kind: "wake"; code: string };
 
 /**
  * hermesh://link?code=… (the browser sign-in came back with a link code),
@@ -23,13 +26,14 @@ export function parseAppLink(s: string): AppLink | null {
     return null;
   }
   if (u.protocol !== "hermesh:") return null;
+  const owner = u.searchParams.get("owner");
+  const account = u.searchParams.get("account");
   if (u.host === "link") {
     const code = u.searchParams.get("code");
-    return code ? { kind: "link", code } : null;
+    return code ? { kind: "link", code, ...(owner && { owner }), ...(account && { account }) } : null;
   }
   if (u.host === "join") {
-    const owner = u.searchParams.get("owner");
-    return owner ? { kind: "join", owner } : null;
+    return owner ? { kind: "join", owner, ...(account && { account }) } : null;
   }
   if (u.host === "wake") {
     const code = u.searchParams.get("code");
@@ -70,9 +74,9 @@ export function rootPlatform(nodePlatform: string): string {
  * The page the browser sign-in starts on. owners: the owners a device signed out of, to sign
  * in to again (docs/trusted-devices.md §4.8): the center hands the link code straight back for one.
  */
-export function appLoginURL(center: string, challenge: string, owners: string[] = []): string {
+export function appLoginURL(center: string, challenge: string, owners: string[] = [], another = false): string {
   const more = owners.length ? `&owners=${encodeURIComponent(owners.join(","))}` : "";
-  return `${centerBase(center)}/app-login?challenge=${encodeURIComponent(challenge)}${more}`;
+  return `${centerBase(center)}/app-login?challenge=${encodeURIComponent(challenge)}${more}${another ? "&another=1" : ""}`;
 }
 
 /** Where a center publishes its connect URL. */

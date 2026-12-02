@@ -43,10 +43,10 @@ function ColdStart() {
   openState.current = { open: !!way, signedIn };
   useEffect(
     () =>
-      window.hermesh?.onLink((url) => {
+      window.hermesh?.onLink((url, another) => {
         const l = parseAppLink(url);
-        if (!l || l.kind === "wake" || openState.current.open || openState.current.signedIn) return;
-        setWay({ way: "official", link: url });
+        if (!l || l.kind === "wake" || openState.current.open || (!another && openState.current.signedIn)) return;
+        setWay({ way: another ? "another" : "official", link: url });
       }),
     [],
   );

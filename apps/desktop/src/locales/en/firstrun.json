@@ -387,6 +387,10 @@
     "authJoinBody": "Continue, use Touch ID once, then approve it on your other device.",
     "authJoinBody_win": "Continue, use Windows Hello once, then approve it on your other device.",
     "authJoinBody_linux": "Continue, enter your system password once, then approve it on your other device.",
+    "switchTitle": "Switch Hermesh Account",
+    "switchAccount": "Account: {{account}}",
+    "switchImpact": "Switching may interrupt local tasks running under the current account. Projects and history are kept.",
+    "accountUnavailable": "This account’s profile could not be found on this computer. Start sign-in again.",
     "wrongAccount": "This Mac belongs to another Hermesh account. Sign in with that account.",
     "wrongAccount_win": "This PC belongs to another Hermesh account. Sign in with that account.",
     "wrongAccount_linux": "This computer belongs to another Hermesh account. Sign in with that account."

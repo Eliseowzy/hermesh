@@ -170,9 +170,9 @@ export function registerIPC() {
         return { error: errorMessage(err) };
       }
     };
-  ipcMain.handle("sign-in", (e, center: unknown, owner: unknown) => {
+  ipcMain.handle("sign-in", (e, center: unknown, owner: unknown, another: unknown) => {
     if (!trusted(e)) return { error: "not allowed" };
-    return signIn(String(center), typeof owner === "string" && owner ? owner : undefined, e.sender).then(
+    return signIn(String(center), typeof owner === "string" && owner ? owner : undefined, another === true, e.sender).then(
       (value) => ({ value }),
       (err: unknown) => ({ error: errorMessage(err) }),
     );

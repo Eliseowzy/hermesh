@@ -132,6 +132,8 @@ test("without an account: the agents looked for, the sign-in step left for later
   const { settings, main } = await accountPage(app, page);
   await expect(main).toContainText("未登录");
   await expect(main).toContainText(sys("登录后，在任何地方都能连到这台 Mac，并接入云端助手和其他电脑。"));
+  await expect(main.getByRole("button", { name: "登录", exact: true })).toBeVisible();
+  await expect(main.getByRole("button", { name: "使用其他账号…" })).toHaveCount(0);
   await expect(main).toContainText("需要登录");
   await expect(main.getByRole("list", { name: "设备" }).getByRole("listitem")).toHaveCount(1);
   await snap(settings, "settings-account-signed-out");
@@ -266,19 +268,110 @@ test("a server of one's own: its warnings, signing in on the sign-in step, then 
   const ask = settings.getByRole("dialog", { name: "要退出登录吗？" });
   await expect(ask).toContainText(sys("这台 Mac 上的项目、任务和 Her 都会保留。其他设备和 agent 将无法连接这台 Mac。"));
   await ask.getByRole("button", { name: "退出登录" }).click();
-  await expect(main).toContainText("未登录", { timeout: 30_000 });
+  await expect(main).toContainText("已退出登录", { timeout: 30_000 });
   let status = await daemon(fresh.socket).getStatus({});
   expect([status.signedOut, status.localMachineEnabled, status.relayHealth?.phase]).toEqual([true, true, "local"]);
   await expect(page.locator(".side-foot")).toContainText("未登录");
 
   // Signing in again: a server of one's own only checks it; no Touch ID, the same machine.
-  await main.getByRole("button", { name: "登录", exact: true }).click();
+  await main.getByRole("button", { name: "重新登录", exact: true }).click();
   await expect(main).toContainText("已连接", { timeout: 30_000 });
   status = await daemon(fresh.socket).getStatus({});
   expect([status.signedOut, status.initialized]).toEqual([false, true]);
   await expect(page.locator(".side-foot")).toHaveAttribute("data-signed-in", "true");
   await expect(page.locator(".side-foot")).not.toContainText("未登录");
   await app.close();
+});
+
+test("use another account: sign in to a new profile, cancel, and switch back to a saved profile", async () => {
+  const [first, second] = fixture.fresh.slice(14, 16);
+  const api = daemon(first.socket);
+  const a = await api.setup({ relayUrl: first.relayURL, claimCode: first.claimCode, rootLabel: "mac-a", localMachineName: "mac-a", account: "a@example.com" });
+  let relayUrl = second.relayURL;
+  const center = http.createServer((req, res) => {
+    if (req.url !== "/.well-known/hermesh.json") return res.writeHead(404).end();
+    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ connect_url: relayUrl }));
+  });
+  await new Promise<void>((resolve) => center.listen(0, "127.0.0.1", resolve));
+  const centerURL = `http://127.0.0.1:${(center.address() as AddressInfo).port}`;
+  const { app, page } = await launch(first.socket);
+  try {
+    await app.evaluate(({ shell }) => {
+      const opened: string[] = [];
+      Object.assign(globalThis, { opened });
+      shell.openExternal = async (url: string) => void opened.push(url);
+    });
+    await expectMainWindow(app, page);
+    const { settings, main } = await accountPage(app, page);
+    await settings.evaluate((url) => localStorage.setItem("centerURL", url), centerURL);
+    const another = main.getByRole("button", { name: "使用其他账号…" });
+    const openAnother = () => another.click();
+    const signOut = async () => {
+      await main.getByRole("button", { name: "退出登录…" }).click();
+      await settings.getByRole("dialog").getByRole("button", { name: "退出登录", exact: true }).click();
+      await expect(main).toContainText("已退出登录");
+    };
+    const cancel = () => settings.getByRole("button", { name: "取消", exact: true }).click();
+    const link = (url: string) => app.evaluate(({ app }, u) => app.emit("open-url", { preventDefault() {} }, u), url);
+    const opened = () => app.evaluate(() => (globalThis as unknown as { opened: string[] }).opened);
+
+    await expect(another).toHaveCount(0);
+    await signOut();
+    const accountRow = main.locator(".acct-row");
+    await expect(accountRow).toContainText("上次登录 a@example.com");
+    const actions = accountRow.getByRole("button", { name: /^(使用其他账号…|重新登录)$/ });
+    await expect(actions).toHaveText(["使用其他账号…", "重新登录"]);
+    const boxes = await Promise.all([actions.nth(0).boundingBox(), actions.nth(1).boundingBox()]);
+    expect(boxes[0]!.x + boxes[0]!.width).toBeLessThan(boxes[1]!.x);
+    expect(Math.abs(boxes[0]!.y + boxes[0]!.height / 2 - boxes[1]!.y - boxes[1]!.height / 2)).toBeLessThan(1);
+    await openAnother();
+    await expect.poll(opened).toHaveLength(1);
+    const browser = new URL((await opened())[0]);
+    expect([browser.pathname, browser.searchParams.get("another"), browser.searchParams.get("owners")]).toEqual(["/app-login", "1", null]);
+    await link(`hermesh://link?code=${second.claimCode}&account=b%40example.com`);
+    await expect(settings.getByText("账号：b@example.com")).toBeVisible();
+    await cancel();
+    await expect(settings.getByRole("dialog")).toHaveCount(0);
+    expect((await api.listProfiles({})).profiles.map((p) => [p.ownerId, p.current, p.signedOut])).toEqual([[a.ownerId, true, true]]);
+
+    await openAnother();
+    await expect.poll(opened).toHaveLength(2);
+    expect(new URL((await opened())[1]).searchParams.get("challenge")).not.toBe(browser.searchParams.get("challenge"));
+    await link("hermesh://link?code=invalid&account=b%40example.com");
+    await settings.getByRole("button", { name: "继续", exact: true }).click();
+    const trouble = settings.getByRole("alertdialog");
+    await expect(trouble).toBeVisible();
+    expect((await api.listProfiles({})).profiles.map((p) => [p.ownerId, p.current])).toEqual([[a.ownerId, true]]);
+    await trouble.getByRole("button", { name: "好" }).click();
+    await cancel();
+    await expect(settings.getByRole("dialog")).toHaveCount(0);
+
+    await openAnother();
+    await expect.poll(opened).toHaveLength(3);
+    await link(`hermesh://link?code=${second.claimCode}&account=b%40example.com`);
+    await settings.getByRole("button", { name: "继续", exact: true }).click();
+    await expect(settings.getByRole("dialog")).toHaveCount(0);
+    const b = (await api.getStatus({})).ownerId;
+    expect(b).toBeTruthy();
+    expect(b).not.toBe(a.ownerId);
+    expect((await api.listProfiles({})).profiles.map((p) => [p.ownerId, p.current, p.signedOut])).toEqual([[a.ownerId, false, true], [b, true, false]]);
+
+    relayUrl = first.relayURL;
+    await expect(another).toHaveCount(0);
+    await signOut();
+    await openAnother();
+    await expect.poll(opened).toHaveLength(4);
+    expect(new URL((await opened())[3]).searchParams.get("owners")).toBe(a.ownerId);
+    await link(`hermesh://link?code=fixture-resume&owner=${a.ownerId}&account=a%40example.com`);
+    await expect(settings.getByText("账号：a@example.com")).toBeVisible();
+    await settings.getByRole("button", { name: "继续", exact: true }).click();
+    await expect(settings.getByRole("dialog")).toHaveCount(0);
+    expect((await api.listProfiles({})).profiles.map((p) => [p.ownerId, p.current, p.signedOut])).toEqual([[a.ownerId, true, false], [b, false, true]]);
+    await expect(another).toHaveCount(0);
+  } finally {
+    await app.close();
+    center.close();
+  }
 });
 
 test("a Mac with no coding agent: the agents not installed, and on without them", async () => {

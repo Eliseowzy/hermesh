@@ -385,6 +385,10 @@
     "authJoinBody": "继续后按一次 Touch ID，再到你已有的设备上批准。",
     "authJoinBody_win": "继续后用一次 Windows Hello，再到你已有的设备上批准。",
     "authJoinBody_linux": "继续后用一次系统密码，再到你已有的设备上批准。",
+    "switchTitle": "切换 Hermesh 账号",
+    "switchAccount": "账号：{{account}}",
+    "switchImpact": "切换可能中断当前账号正在运行的本机任务。项目和历史记录会保留。",
+    "accountUnavailable": "找不到这个账号的本机配置。请重新开始登录。",
     "wrongAccount": "这台 Mac 属于另一个 Hermesh 账号。请用原来的账号登录。",
     "wrongAccount_win": "这台电脑属于另一个 Hermesh 账号。请用原来的账号登录。",
     "wrongAccount_linux": "这台电脑属于另一个 Hermesh 账号。请用原来的账号登录。"

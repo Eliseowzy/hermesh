@@ -4,7 +4,7 @@ import { AddDeviceSheet, AddMachineSheet, AddProjectSheet } from "./sheets/Add";
 import { ConfirmSheet } from "./sheets/Confirm";
 import { RewindSheet } from "./sheets/Rewind";
 import { NeedSignInSheet } from "./sheets/NeedSignIn";
-import { SignInFlow } from "./firstrun/SignInFlow";
+import { SignInFlow, type Way } from "./firstrun/SignInFlow";
 import { EraseSheet } from "./sheets/Erase";
 import { HerOffSheet } from "./sheets/HerOff";
 import { McpOnSheet } from "./sheets/McpOn";
@@ -44,7 +44,7 @@ export function SheetHost() {
   useLayoutEffect(() => {
     if (!sheet) return;
     // Erasing everything is not left half way: its sheet has its own Cancel.
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && sheet.kind !== "erase" && set({ sheet: null });
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && sheet.kind !== "erase" && sheet.kind !== "signIn" && set({ sheet: null });
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
   }, [sheet, set]);
@@ -99,7 +99,7 @@ function Body({ sheet }: { sheet: Sheet }) {
 }
 
 /** Signing in from the main window or Settings: the first run's pages, in a sheet; a toast once done, and the sheet it was for. */
-function SignInSheet({ way, link, then }: { way: "official" | "own" | "join"; link?: string; then?: "addDevice" }) {
+function SignInSheet({ way, link, then }: { way: Way; link?: string; then?: "addDevice" }) {
   const st = useStore();
   const { t } = useTranslation("settings");
   return <SignInFlow way={way} link={link} close={() => st.set({ sheet: null })} done={(kind) => (st.set({ sheet: then ? { kind: then } : null }), st.show(kind === "official" ? t("account.signedInToast") : t("account.ownToast")))} />;

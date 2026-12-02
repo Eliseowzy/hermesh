@@ -18,7 +18,7 @@ export function Account() {
   const st = useStore();
   const s = st.status;
   if (s?.machineOnly) return <MachineAccount />;
-  const user = window.hermesh?.userName || "—";
+  const user = s?.account || window.hermesh?.userName || "—";
   const relay = s?.relayUrl ?? "";
   const host = URL.canParse(relay) ? new URL(relay).host : relay;
   const addr = s?.connectAddress ?? "";
@@ -67,6 +67,8 @@ export function Account() {
           },
         });
   const signedIn = !!s?.initialized && !s.signedOut;
+  const signedOut = !!s?.initialized && s.signedOut;
+  const canUseAnother = signedOut && !s?.removed;
   const name = useComputerName();
   const others = signedIn ? st.devices.filter((d) => !d.thisDevice) : [];
   return (
@@ -85,13 +87,20 @@ export function Account() {
               <button className="btn sm" onClick={signOut}>{t("account.signOut")}</button>
             </div>
           ) : (
-            <div className="frow acct-row">
+            <div className={canUseAnother ? "frow acct-row acct-return" : "frow acct-row"}>
               <span className="av out" aria-hidden="true"><Icon name="user" /></span>
               <div className="ft">
-                <div className="fn">{t("account.notSignedIn")}</div>
-                <div className="fdesc">{t("account.signedOutBody")}</div>
+                <div className="fn">{t(signedOut ? "account.signedOut" : "account.notSignedIn")}</div>
+                <div className="fdesc">{signedOut && s.account ? t("account.lastAccount", { account: s.account }) : t("account.signedOutBody")}</div>
               </div>
-              <button className="btn sm primary" onClick={() => st.set({ sheet: { kind: "signIn", way: "official" } })}>{t("account.signIn")}</button>
+              <div className="acct-actions">
+                {canUseAnother && (
+                  <button className="link" onClick={() => st.set({ sheet: { kind: "signIn", way: "another" } })}>{t("account.useAnother")}</button>
+                )}
+                <button className="btn sm primary" onClick={() => st.set({ sheet: { kind: "signIn", way: "official" } })}>
+                  {t(signedOut ? "account.signInAgain" : "account.signIn")}
+                </button>
+              </div>
             </div>
           )}
         </div>

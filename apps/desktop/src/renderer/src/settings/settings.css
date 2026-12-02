@@ -269,6 +269,10 @@ html[data-platform=linux] .m-dark{--m-side:#2a2a31;--m-filter:none;--m-side-hi:n
 .acct-row .av.out{background:var(--fill2);color:var(--l2)}
 .acct-row .av.out .ic{width:18px;height:18px}
 .acct-row .ok{color:var(--green);font-size:12.5px;white-space:nowrap}
+.acct-row.acct-return{flex-wrap:wrap}
+.acct-return>.ft{flex-basis:10rem;overflow-wrap:anywhere}
+.acct-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px 10px;margin-left:auto;max-width:100%}
+.acct-actions>.link{font-size:12px}
 .fhead small{font-weight:400;color:var(--l3);margin-left:6px}
 .acct-tile{width:26px;height:26px;border-radius:7px;display:flex;align-items:center;justify-content:center;flex:none;background:var(--fill2);color:var(--l2)}
 .acct-tile .ic{width:15px;height:15px}

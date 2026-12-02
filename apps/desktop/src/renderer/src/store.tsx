@@ -88,7 +88,7 @@ export type Sheet =
   | { kind: "herOff"; machineId: string; machineName: string }
   // Without an account (docs/cold-start-prd.md §6.2): what needs one says so first; then signing in.
   | { kind: "needSignIn"; what: "newGrant" | "addMachine" | "enterCode" }
-  | { kind: "signIn"; way: "official" | "own" | "join"; link?: string; then?: "addDevice" };
+  | { kind: "signIn"; way: "official" | "own" | "join" | "another"; link?: string; then?: "addDevice" };
 
 export type Toast = { text: string; undo?: () => void; failed?: boolean; id: number };
 

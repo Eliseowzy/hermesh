@@ -23,10 +23,10 @@ async function ask<T>(channel: string, ...args: unknown[]): Promise<T> {
   return r?.value as T;
 }
 
-const linkListeners = new Set<(url: string) => void>();
+const linkListeners = new Set<(url: string, another: boolean) => void>();
 const deliverLinks = () => {
   if (linkListeners.size === 0) return;
-  void ask<string[]>("take-links").then((urls) => urls.forEach((u) => [...linkListeners].forEach((cb) => cb(u))));
+  void ask<{ url: string; another: boolean }[]>("take-links").then((links) => links.forEach(({ url, another }) => [...linkListeners].forEach((cb) => cb(url, another))));
 };
 ipcRenderer.on("link", deliverLinks);
 
@@ -89,7 +89,7 @@ const bridge: Bridge = {
   cancelHerConnector: (machineId: string, name: string) => ipcRenderer.send("her-connector-cancel", machineId, name),
   runInTerminal: (c: TerminalCommand) => ipcRenderer.send("run-in-terminal", c),
   setWindowMode: (m: "onboarding" | "main") => ipcRenderer.send("window-mode", m),
-  signIn: (center: string, owner?: string) => ask("sign-in", center, owner ?? ""),
+  signIn: (center: string, owner?: string, another?: boolean) => ask("sign-in", center, owner ?? "", another),
   completeResume: () => ask("complete-resume"),
   signInPending: () => ask("sign-in-pending"),
   cancelSignIn: () => ask("cancel-sign-in"),
@@ -101,7 +101,7 @@ const bridge: Bridge = {
   updateSigner: () => ask("update-signer"),
   elevatesSilently: () => ask("elevates-silently"),
   openElevationSettings: () => ipcRenderer.send("open-elevation-settings"),
-  onLink: (cb: (url: string) => void) => {
+  onLink: (cb) => {
     // Links wait in the main process until taken; fan out to every listener in this window.
     linkListeners.add(cb);
     void deliverLinks();

@@ -8,12 +8,15 @@ import Foundation
 public struct HerRoutineRunBrief: Equatable, Sendable {
     /// When it started, or was due if it was skipped.
     public var started: Date?
+    /// Exact RFC 3339 timestamp string from the server, used to match seen failures.
+    public var startedKey: String?
     /// nil while it runs: "failed", "reported", "quiet", "interrupted" or "skipped".
     public var outcome: String?
     public var delivered: Date?
 
     init(_ j: JSON) {
         started = herDate(j["started"])
+        startedKey = j["started"].string
         outcome = j["outcome"].string
         delivered = herDate(j["delivered"])
     }
@@ -63,6 +66,8 @@ public struct HerRoutineRun: Equatable, Identifiable, Sendable {
     public var scheduled: Date?
     /// nil when it was skipped.
     public var started: Date?
+    /// Exact RFC 3339 timestamp string (`started` or `scheduled`), matching `HerRoutineRunBrief.startedKey`.
+    public var startedKey: String?
     /// nil while it runs.
     public var ended: Date?
     /// nil while it runs: "failed", "reported", "quiet", "interrupted" or "skipped".
@@ -82,6 +87,7 @@ public struct HerRoutineRun: Equatable, Identifiable, Sendable {
         self.id = id
         scheduled = herDate(j["scheduled"])
         started = herDate(j["started"])
+        startedKey = j["started"].string ?? j["scheduled"].string
         ended = herDate(j["ended"])
         outcome = j["outcome"].string
         delivered = herDate(j["delivered"])
@@ -108,11 +114,18 @@ public struct HerRoutineRun: Equatable, Identifiable, Sendable {
     }
 }
 
-/// What marks the routines' button: a run that failed last, else one running.
+/// Whether a routine's latest run failed and the owner has not viewed that failure yet.
+public func herRoutineHasUnseenFailure(_ r: HerRoutine, seen: [String: String] = [:]) -> Bool {
+    guard !r.running, r.lastRun?.outcome == "failed" else { return false }
+    guard let key = r.lastRun?.startedKey else { return true }
+    return seen[r.id] != key
+}
+
+/// What marks the routines' card: an unseen failed run first, else one running.
 public enum HerRoutineDot: Equatable, Sendable { case failed, running }
 
-public func herRoutineDot(_ routines: [HerRoutine]) -> HerRoutineDot? {
-    if routines.contains(where: { $0.lastRun?.outcome == "failed" }) { return .failed }
+public func herRoutineDot(_ routines: [HerRoutine], seen: [String: String] = [:]) -> HerRoutineDot? {
+    if routines.contains(where: { herRoutineHasUnseenFailure($0, seen: seen) }) { return .failed }
     if routines.contains(where: \.running) { return .running }
     return nil
 }
@@ -130,11 +143,25 @@ public enum HerRoutineLine: Equatable, Sendable {
     case when(String)
 }
 
-public func herRoutineLine(_ r: HerRoutine) -> HerRoutineLine {
+public func herRoutineLine(_ r: HerRoutine, seen: [String: String] = [:]) -> HerRoutineLine {
     if r.running { return .running(since: r.lastRun?.started) }
-    if r.lastRun?.outcome == "failed" { return .failed(at: r.lastRun?.started) }
+    if herRoutineHasUnseenFailure(r, seen: seen) { return .failed(at: r.lastRun?.started) }
     if let next = r.nextRun { return .next(when: r.when, at: next) }
     return .when(r.when)
+}
+
+/// A short category for a failed run's raw error text, when a plain hint applies.
+public enum HerRoutineErrorHint: Equatable, Sendable {
+    case timeout, auth, rateLimit, network
+}
+
+public func herRoutineErrorHint(_ report: String?) -> HerRoutineErrorHint? {
+    guard let s = report?.lowercased(), !s.isEmpty else { return nil }
+    if s.contains("timeout") || s.contains("timed out") || s.contains("no response") { return .timeout }
+    if s.range(of: #"\b429\b"#, options: .regularExpression) != nil || s.contains("rate limit") || s.contains("rate_limit") || s.contains("too many requests") { return .rateLimit }
+    if s.range(of: #"\b(401|403)\b"#, options: .regularExpression) != nil || s.contains("unauthorized") || s.contains("authentication") || s.contains("invalid api key") || s.contains("invalid_api_key") { return .auth }
+    if s.contains("econn") || s.contains("enotfound") || s.contains("network") || s.contains("dns") || s.contains("offline") || s.contains("connection refused") { return .network }
+    return nil
 }
 
 /// One line of a routine's runs: a run, or several quiet ones in a row told as one.

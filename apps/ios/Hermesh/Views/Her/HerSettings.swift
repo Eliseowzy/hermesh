@@ -78,7 +78,7 @@ private struct HerPageBody: View {
                     Text(chat.bot?.name ?? "Her").font(.title2.weight(.semibold))
                 }
                 .frame(maxWidth: .infinity)
-                HerTabs(tab: $tab).padding(.top, 8)
+                HerTabs(tab: $tab, workAttention: routineDot == .failed).padding(.top, 8)
                 Group {
                     switch tab {
                     case .work: work
@@ -128,10 +128,15 @@ private struct HerPageBody: View {
 
     // MARK: Work
 
+    private var routineDot: HerRoutineDot? {
+        guard let bot = chat.bot else { return nil }
+        return herRoutineDot(bot.routines, seen: model.her.seenFailures(machineID: machine.machineID, botID: bot.id))
+    }
+
     @ViewBuilder private var work: some View {
         let bot = chat.bot
         let older = herAnswers(machine.her, "deliveries/list") == false
-        let routines: HerEntryStatus? = switch herRoutineDot(bot?.routines ?? []) {
+        let routines: HerEntryStatus? = switch routineDot {
         case .failed: .attention(String(localized: "Last run failed"))
         case .running: .active(String(localized: "Running…"))
         case nil: nil
@@ -306,20 +311,26 @@ private struct HerPageBody: View {
 /// The tabs under her name: a capsule of three, the one shown filled.
 private struct HerTabs: View {
     @Binding var tab: HerTab
+    var workAttention = false
     @Namespace private var pill
 
     var body: some View {
         HStack(spacing: 2) {
             ForEach(HerTab.allCases, id: \.self) { t in
                 Button { tab = t } label: {
-                    Label(title(t), systemImage: symbol(t))
-                        .font(.subheadline.weight(t == tab ? .semibold : .medium))
-                        .foregroundStyle(t == tab ? .primary : .secondary)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .background {
-                            if t == tab { Capsule().fill(Palette.fill3).matchedGeometryEffect(id: "pill", in: pill) }
+                    HStack(spacing: 5) {
+                        Label(title(t), systemImage: symbol(t))
+                        if t == .work && workAttention && tab != .work {
+                            Circle().fill(.orange).frame(width: 7, height: 7).accessibilityHidden(true)
                         }
-                        .contentShape(.capsule)
+                    }
+                    .font(.subheadline.weight(t == tab ? .semibold : .medium))
+                    .foregroundStyle(t == tab ? .primary : .secondary)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background {
+                        if t == tab { Capsule().fill(Palette.fill3).matchedGeometryEffect(id: "pill", in: pill) }
+                    }
+                    .contentShape(.capsule)
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(t == tab ? .isSelected : [])

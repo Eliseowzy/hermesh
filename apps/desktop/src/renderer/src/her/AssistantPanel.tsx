@@ -16,6 +16,7 @@ import { GrantLine } from "./GrantLine";
 import { isEmpty, MemoryPage, useMemory } from "./Memory";
 import { MenuButton, MenuItem } from "./menus";
 import type { FileScope } from "./Messages";
+import { useSeenRoutineFailures } from "./seenFailures";
 import { AvatarChoices, NAME_MAX, pickPicture } from "./sheets";
 
 const modes: PermissionMode[] = ["manual", "accept-edits", "auto", "bypass-permissions"];
@@ -59,6 +60,8 @@ export function AssistantPanel({ bot, view, op, files, onClose }: { bot: BotSumm
       // A convenience: without storage Work shows first.
     }
   };
+  const seenFailures = useSeenRoutineFailures(her.machine.machineId, bot.id);
+  const workAttention = routineDot(bot.routines, seenFailures) === "failed";
   const memoryShown = her.panel?.kind === "settings" && her.panel.page === "memory";
   if (memoryShown) return <MemoryPage bot={bot} files={files} onBack={() => her.setPanel({ kind: "settings" })} onClose={onClose} />;
   // Clearing the chat is asked first, and what stays is said (bot-mode-design §6.5.1).
@@ -87,6 +90,7 @@ export function AssistantPanel({ bot, view, op, files, onClose }: { bot: BotSumm
             <button key={x.id} role="tab" aria-selected={x.id === tab} className={x.id === tab ? "on" : ""} data-testid={`her-tab-${x.id}`} onClick={() => setTab(x.id)}>
               <Icon name={x.icon} />
               {t(`hp.tab.${x.id}`)}
+              {x.id === "work" && workAttention && tab !== "work" && <i className="hp-dot" aria-hidden="true" />}
             </button>
           ))}
         </div>
@@ -206,7 +210,8 @@ function WorkCards({ bot }: { bot: BotSummary }) {
   const her = useHer();
   const older = herAnswers(her.machine, "deliveries/list") === false;
   const fresh = bot.new_deliveries ?? 0;
-  const dot = routineDot(bot.routines);
+  const seenFailures = useSeenRoutineFailures(her.machine.machineId, bot.id);
+  const dot = routineDot(bot.routines, seenFailures);
   // Progress is no card here: a button of her top, as often as it is looked at (docs/her-team.md §15).
   return (
     <Cards>

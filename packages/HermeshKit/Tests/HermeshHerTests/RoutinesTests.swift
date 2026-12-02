@@ -26,23 +26,44 @@ private func run(_ id: String, _ outcome: JSON) -> HerRoutineRun {
     #expect(HerBot(["id": "b1"])!.routines.isEmpty, "a her too old to list them")
 }
 
-@Test func theButtonIsMarkedForAFailureFirst() {
+@Test func theButtonIsMarkedForAnUnseenFailureFirst() {
     let failed = HerRoutine(routine("r1", last: ["started": "2026-11-15T08:00:00Z", "outcome": "failed"]))!
     let running = HerRoutine(routine("r2", running: true, last: ["started": "2026-11-15T09:00:00Z"]))!
     let fine = HerRoutine(routine("r3", last: ["started": "2026-11-15T08:00:00Z", "outcome": "reported"]))!
     #expect(herRoutineDot([fine, running, failed]) == .failed)
+    #expect(herRoutineHasUnseenFailure(failed))
     #expect(herRoutineDot([fine, running]) == .running)
     #expect(herRoutineDot([fine]) == nil)
+
+    let seen = ["r1": "2026-11-15T08:00:00Z"]
+    #expect(!herRoutineHasUnseenFailure(failed, seen: seen))
+    #expect(herRoutineDot([fine, failed], seen: seen) == nil)
+    #expect(herRoutineDot([fine, running, failed], seen: seen) == .running)
+
+    let failedAgain = HerRoutine(routine("r1", last: ["started": "2026-11-16T08:00:00Z", "outcome": "failed"]))!
+    #expect(herRoutineHasUnseenFailure(failedAgain, seen: seen))
+    #expect(herRoutineDot([fine, failedAgain], seen: seen) == .failed)
 }
 
 @Test func aRowSaysTheFirstThingThatHolds() {
     let started = Date(timeIntervalSince1970: 1_794_733_200)
     #expect(herRoutineLine(HerRoutine(routine("r", running: true, last: ["started": "2026-11-15T09:00:00Z", "outcome": "failed"]))!) == .running(since: started))
-    #expect(herRoutineLine(HerRoutine(routine("r", last: ["started": "2026-11-15T09:00:00Z", "outcome": "failed"], next: "2026-11-16T08:00:00Z"))!) == .failed(at: started))
+    let failed = HerRoutine(routine("r", last: ["started": "2026-11-15T09:00:00Z", "outcome": "failed"], next: "2026-11-16T08:00:00Z"))!
+    #expect(herRoutineLine(failed) == .failed(at: started))
+    #expect(herRoutineLine(failed, seen: ["r": "2026-11-15T09:00:00Z"]) == .next(when: "every weekday at 8", at: Date(timeIntervalSince1970: 1_794_816_000)))
     #expect(herRoutineLine(HerRoutine(routine("r", next: "2026-11-16T08:00:00Z"))!) == .next(when: "every weekday at 8", at: Date(timeIntervalSince1970: 1_794_816_000)))
     #expect(herRoutineLine(HerRoutine(routine("r", state: "paused"))!) == .when("every weekday at 8"))
     let groups = herRoutineGroups([HerRoutine(routine("a"))!, HerRoutine(routine("p", state: "paused"))!, HerRoutine(routine("f", state: "finished"))!])
     #expect(groups.active.map(\.id) == ["a"] && groups.paused.map(\.id) == ["p"] && groups.finished.map(\.id) == ["f"])
+}
+
+@Test func routineErrorHintClassifiesCommonErrors() {
+    #expect(herRoutineErrorHint("Error (timeout): no response from the provider within 60s") == .timeout)
+    #expect(herRoutineErrorHint("HTTP 429: rate limit exceeded") == .rateLimit)
+    #expect(herRoutineErrorHint("401 Unauthorized: invalid API key") == .auth)
+    #expect(herRoutineErrorHint("ECONNREFUSED 127.0.0.1:443") == .network)
+    #expect(herRoutineErrorHint("something custom happened") == nil)
+    #expect(herRoutineErrorHint(nil) == nil)
 }
 
 @Test func threeQuietRunsInARowFoldIntoOne() {

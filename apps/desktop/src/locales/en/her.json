@@ -52,8 +52,7 @@
   },
   "head": {
     "settings": "Assistant Settings",
-    "team": "The team: what it is doing",
-    "waiting": "Something is waiting for you"
+    "team": "The team: what it is doing"
   },
   "chat": {
     "log": "Conversation",
@@ -688,7 +687,17 @@
       "report": "Report",
       "why": "Why",
       "steps": "Steps",
-      "showInChat": "Show in Chat"
+      "showInChat": "Show in Chat",
+      "retry": "Run Again",
+      "askHer": "Ask {{name}} to Check",
+      "askDraft": "The scheduled task “{{name}}” failed ({{error}}). Can you check what happened?",
+      "askDraftShort": "The scheduled task “{{name}}” failed. Can you check what happened?",
+      "hint": {
+        "timeout": "The service didn't respond in time, often due to a brief network issue or the computer going to sleep.",
+        "auth": "Authentication failed. Check the model or service sign-in in Settings.",
+        "rate_limit": "The service rate-limited this request. Running it again in a moment usually works.",
+        "network": "Couldn't reach the service. Check that the computer is online."
+      }
     },
     "line": {
       "create": "Created the scheduled task “{{name}}” · {{time}}",

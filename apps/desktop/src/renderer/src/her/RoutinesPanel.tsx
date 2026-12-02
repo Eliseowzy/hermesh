@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { tokensText } from "@hermesh/core";
-import { RpcError, conversation, routineGroups, routineLine, runLate, runRows, runTime, runTook, totals, viewOfRun, type RunRow, type SessionView } from "@hermesh/her-client";
+import { RpcError, conversation, routineErrorHint, routineGroups, routineLine, runLate, runRows, runTime, runTook, totals, viewOfRun, type RoutineSeenFailures, type RunRow, type SessionView } from "@hermesh/her-client";
 import type { BotRoutineRunResult, BotSummary, RoutineDetail, RoutineRunInfo, RoutineSummary, SessionInfo } from "@hermesh/her-protocol";
 import { Icon } from "../icons";
 import { Markdown } from "../session/Markdown";
@@ -9,6 +9,7 @@ import { useNow, useStore } from "../store";
 import { useHer, type RoutinesRoute } from "./context";
 import { durationText, momentText } from "./format";
 import { Process } from "./Process";
+import { markRoutineFailureSeen, useSeenRoutineFailures } from "./seenFailures";
 
 /** A page of a routine's runs. */
 const PAGE = 20;
@@ -31,6 +32,7 @@ export function RoutinesPanel({ bot, view, route, onDraft, onShowBubble, onBack,
 }) {
   const { t } = useTranslation("her");
   const her = useHer();
+  const seenFailures = useSeenRoutineFailures(her.machine.machineId, bot.id);
   const routines = bot.routines ?? [];
   const routine = routines.find((r) => r.id === route.routine);
   const go = (next: RoutinesRoute) => her.setPanel({ kind: "routines", route: next });
@@ -47,14 +49,25 @@ export function RoutinesPanel({ bot, view, route, onDraft, onShowBubble, onBack,
   if (route.routine && route.run) {
     return (
       <Shell title={t("routines.run.title")} back={() => go(routine ? { routine: routine.id } : {})} close={close}>
-        <RunPage key={route.run} bot={bot} routineId={route.routine} lastRun={routine?.last_run} id={route.run} info={view?.info} onShowBubble={onShowBubble} onGone={() => go({})} />
+        <RunPage
+          key={route.run}
+          bot={bot}
+          routineId={route.routine}
+          routine={routine}
+          id={route.run}
+          info={view?.info}
+          onDraft={onDraft}
+          onRetry={() => go(routine ? { routine: routine.id } : {})}
+          onShowBubble={onShowBubble}
+          onGone={() => go({})}
+        />
       </Shell>
     );
   }
   if (routine) {
     return (
       <Shell title={routine.name} back={() => go({})} close={close}>
-        <RoutinePage key={routine.id} bot={bot} routine={routine} onOpenRun={(run) => go({ routine: routine.id, run })} onDraft={onDraft} />
+        <RoutinePage key={routine.id} bot={bot} routine={routine} seenFailures={seenFailures} onOpenRun={(run) => go({ routine: routine.id, run })} onDraft={onDraft} />
       </Shell>
     );
   }
@@ -70,7 +83,7 @@ export function RoutinesPanel({ bot, view, route, onDraft, onShowBubble, onBack,
         </button>
       }
     >
-      <ListPage bot={bot} routines={routines} onOpen={(id) => go({ routine: id })} onCreate={create} />
+      <ListPage bot={bot} routines={routines} seenFailures={seenFailures} onOpen={(id) => go({ routine: id })} onCreate={create} />
     </Shell>
   );
 }
@@ -94,7 +107,7 @@ function Shell({ title, back, action, close, children }: { title: string; back?:
   );
 }
 
-function ListPage({ bot, routines, onOpen, onCreate }: { bot: BotSummary; routines: RoutineSummary[]; onOpen: (id: string) => void; onCreate: () => void }) {
+function ListPage({ bot, routines, seenFailures, onOpen, onCreate }: { bot: BotSummary; routines: RoutineSummary[]; seenFailures: RoutineSeenFailures; onOpen: (id: string) => void; onCreate: () => void }) {
   const { t } = useTranslation("her");
   const her = useHer();
   if (bot.routines_error) {
@@ -125,7 +138,7 @@ function ListPage({ bot, routines, onOpen, onCreate }: { bot: BotSummary; routin
         {title && <h3 className="fhead">{title}</h3>}
         <div className="rtn-rows">
           {rows.map((r) => (
-            <RoutineRow key={r.id} bot={bot} routine={r} onOpen={() => onOpen(r.id)} />
+            <RoutineRow key={r.id} bot={bot} routine={r} seenFailures={seenFailures} onOpen={() => onOpen(r.id)} />
           ))}
         </div>
       </section>
@@ -140,21 +153,21 @@ function ListPage({ bot, routines, onOpen, onCreate }: { bot: BotSummary; routin
   );
 }
 
-function RoutineRow({ bot, routine, onOpen }: { bot: BotSummary; routine: RoutineSummary; onOpen: () => void }) {
+function RoutineRow({ bot, routine, seenFailures, onOpen }: { bot: BotSummary; routine: RoutineSummary; seenFailures: RoutineSeenFailures; onOpen: () => void }) {
   return (
     <div className={`rtn-row ${routine.state !== "active" ? "off" : ""}`} role="button" tabIndex={0} onClick={onOpen} onKeyDown={(e) => e.key === "Enter" && onOpen()}>
       <div className="rtn-t">
         <div className="rtn-n">{routine.name}</div>
-        <SecondLine routine={routine} />
+        <SecondLine routine={routine} seenFailures={seenFailures} />
       </div>
       <EnabledSwitch bot={bot} routine={routine} />
     </div>
   );
 }
 
-function SecondLine({ routine }: { routine: RoutineSummary }) {
+function SecondLine({ routine, seenFailures }: { routine: RoutineSummary; seenFailures: RoutineSeenFailures }) {
   const { t } = useTranslation("her");
-  const line = routineLine(routine);
+  const line = routineLine(routine, seenFailures);
   const now = useNow(line.kind === "running" ? 1000 : 60_000);
   switch (line.kind) {
     case "running":
@@ -164,7 +177,12 @@ function SecondLine({ routine }: { routine: RoutineSummary }) {
         </div>
       );
     case "failed":
-      return <div className="rtn-d warn">{t("routines.lastFailed", { time: momentText(line.at, now) })}</div>;
+      return (
+        <div className="rtn-d warn">
+          <i className="hp-dot" aria-hidden="true" />
+          <span>{t("routines.lastFailed", { time: momentText(line.at, now) })}</span>
+        </div>
+      );
     case "next":
       return <div className="rtn-d">{t("routines.whenNext", { when: line.when, time: momentText(line.at, now) })}</div>;
     case "when":
@@ -192,7 +210,7 @@ function EnabledSwitch({ bot, routine }: { bot: BotSummary; routine: RoutineSumm
   );
 }
 
-function RoutinePage({ bot, routine, onOpenRun, onDraft }: { bot: BotSummary; routine: RoutineSummary; onOpenRun: (run: string) => void; onDraft: (text: string) => void }) {
+function RoutinePage({ bot, routine, seenFailures, onOpenRun, onDraft }: { bot: BotSummary; routine: RoutineSummary; seenFailures: RoutineSeenFailures; onOpenRun: (run: string) => void; onDraft: (text: string) => void }) {
   const { t } = useTranslation("her");
   const st = useStore();
   const her = useHer();
@@ -237,7 +255,7 @@ function RoutinePage({ bot, routine, onOpenRun, onDraft }: { bot: BotSummary; ro
       },
     });
   const upcoming = detail?.upcoming ?? [];
-  const line = routineLine(routine);
+  const line = routineLine(routine, seenFailures);
   return (
     <div className="form">
       <section>
@@ -383,20 +401,30 @@ function OneRun({ run, relaying, onOpen }: { run: RoutineRunInfo; relaying: bool
   );
 }
 
+/** First non-empty line of an error report, trimmed to fit in a chat draft. */
+function errorSnippet(report: string | null | undefined): string {
+  const line = report?.split(/\r?\n/).map((s) => s.trim()).find(Boolean) ?? "";
+  return line.length > 160 ? `${line.slice(0, 159)}…` : line;
+}
+
 /** One run: how it went, what it said, and its steps, which answer "why did it not tell me". */
-function RunPage({ bot, routineId, lastRun, id, info, onShowBubble, onGone }: {
+function RunPage({ bot, routineId, routine, id, info, onDraft, onRetry, onShowBubble, onGone }: {
   bot: BotSummary;
   routineId: string;
-  lastRun: RoutineSummary["last_run"];
+  routine: RoutineSummary | undefined;
   id: string;
   info: SessionInfo | undefined;
+  onDraft: (text: string) => void;
+  onRetry: () => void;
   onShowBubble: (run: string) => void;
   onGone: () => void;
 }) {
   const { t } = useTranslation("her");
   const her = useHer();
   const [found, setFound] = useState<BotRoutineRunResult | null>(null);
+  const [busy, setBusy] = useState(false);
   const now = useNow(found && !found.run.outcome ? 1000 : 60_000);
+  const lastRun = routine?.last_run;
   const changed = JSON.stringify(lastRun);
   useEffect(() => {
     let gone = false;
@@ -409,6 +437,14 @@ function RunPage({ bot, routineId, lastRun, id, info, onShowBubble, onGone }: {
       gone = true;
     };
   }, [id, changed, her.env.rpc]);
+  // Viewing a failed run clears its unread warning dot on the routines card and row.
+  useEffect(() => {
+    if (!found || found.run.outcome !== "failed") return;
+    const started = found.run.started ?? found.run.scheduled;
+    if (!lastRun || lastRun.outcome !== "failed" || lastRun.started === started) {
+      markRoutineFailureSeen(her.machine.machineId, bot.id, routineId, started);
+    }
+  }, [found, her.machine.machineId, bot.id, routineId, lastRun?.outcome, lastRun?.started]);
   const steps = useMemo(() => {
     if (!found) return [];
     const all = conversation(viewOfRun(info ?? NO_INFO, id, found.transcript)).filter((s) => s.kind === "work" || s.kind === "text");
@@ -420,6 +456,21 @@ function RunPage({ bot, routineId, lastRun, id, info, onShowBubble, onGone }: {
   const late = runLate(run);
   const took = runTook(run, now);
   const tokens = run.usage ? totals(run.usage).tokens : 0;
+  const hint = run.outcome === "failed" ? routineErrorHint(run.report) : null;
+  const ask = { bot_id: bot.id, routine_id: routineId };
+  const retry = async () => {
+    setBusy(true);
+    try {
+      if (await her.run(() => her.call("bots/routine_run_now", ask))) onRetry();
+    } finally {
+      setBusy(false);
+    }
+  };
+  const askHer = () => {
+    const taskName = routine?.name || found.routine_name;
+    const snippet = errorSnippet(run.report);
+    onDraft(snippet ? t("routines.run.askDraft", { name: taskName, error: snippet }) : t("routines.run.askDraftShort", { name: taskName }));
+  };
   return (
     <div className="form">
       <section>
@@ -460,9 +511,30 @@ function RunPage({ bot, routineId, lastRun, id, info, onShowBubble, onGone }: {
       {run.report && (
         <section>
           <h3 className="fhead">{run.outcome === "failed" ? t("routines.run.why") : t("routines.run.report")}</h3>
+          {hint && <p className="rtn-hint">{t(`routines.run.hint.${hint}`)}</p>}
           <div className="rtn-prompt md sel-text">
             <Markdown text={run.report} />
           </div>
+        </section>
+      )}
+      {run.outcome === "failed" && (
+        <section className="rtn-acts">
+          {!found.routine_deleted && routine && (
+            routine.running ? (
+              <button className="btn" disabled={busy} onClick={() => void her.run(() => her.call("bots/routine_stop", ask))}>
+                <Icon name="stop" />
+                {t("routines.stop")}
+              </button>
+            ) : (
+              <button className="btn primary" disabled={busy} data-testid="routine-run-retry" onClick={() => void retry()}>
+                <Icon name="play" />
+                {t("routines.run.retry")}
+              </button>
+            )
+          )}
+          <button className="btn" data-testid="routine-run-ask" onClick={askHer}>
+            {t("routines.run.askHer", { name: bot.name })}
+          </button>
         </section>
       )}
       {steps.length > 0 && (

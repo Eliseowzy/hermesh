@@ -125,7 +125,7 @@ private struct RoutineRow: View {
             } label: {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(routine.name).foregroundStyle(routine.state == "active" ? .primary : .secondary)
-                    RoutineSecondLine(routine: routine).font(.subheadline)
+                    RoutineSecondLine(routine: routine, seen: model.her.seenFailures(machineID: chat.machineID, botID: bot.id)).font(.subheadline)
                 }
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(.rect)
@@ -142,13 +142,14 @@ private struct RoutineRow: View {
     }
 }
 
-/// What a task is up to: running, its last run failed, when it runs next, or its schedule.
+/// What a task is up to: running, an unseen failed run, when it runs next, or its schedule.
 private struct RoutineSecondLine: View {
     @Environment(AppModel.self) private var model
     let routine: HerRoutine
+    let seen: [String: String]
 
     var body: some View {
-        switch herRoutineLine(routine) {
+        switch herRoutineLine(routine, seen: seen) {
         case .running(let since):
             if let since {
                 Text("Running · \(Text(since, style: .timer))").foregroundStyle(Color.accentColor)
@@ -156,7 +157,11 @@ private struct RoutineSecondLine: View {
                 Text("Running…").foregroundStyle(Color.accentColor)
             }
         case .failed(let at):
-            Text(at.map { String(localized: "Last run failed · \(momentText($0, now: model.now))") } ?? String(localized: "Last run failed")).foregroundStyle(.red)
+            HStack(spacing: 5) {
+                Circle().fill(.orange).frame(width: 7, height: 7).accessibilityHidden(true)
+                Text(at.map { String(localized: "Last run failed · \(momentText($0, now: model.now))") } ?? String(localized: "Last run failed"))
+            }
+            .foregroundStyle(.orange)
         case .next(let when, let at):
             Text("Next \(momentText(at, now: model.now)) · \(when)").foregroundStyle(.secondary)
         case .when(let when):
@@ -478,6 +483,8 @@ private struct RunDetail: View {
     @State private var routineDeleted = false
     /// The steps the owner opened or folded.
     @State private var chosen: [String: Bool] = [:]
+    @State private var askingRetry = false
+    @State private var busy = false
 
     private struct Reload: Equatable {
         var last: HerRoutineRunBrief?
@@ -503,6 +510,7 @@ private struct RunDetail: View {
         let r = result(run, relaying: bot.typing)
         // Opened from the conversation or Progress, the task it is a run of is a tap away.
         let fromTask = model.path.dropLast().last == .routine(routineID)
+        let hint = run.outcome == "failed" ? herRoutineErrorHint(run.report) : nil
         return List {
             Section {
                 if !fromTask, let routine {
@@ -522,7 +530,7 @@ private struct RunDetail: View {
                 }
                 LabeledContent("Result") {
                     Text(run.delivered.map { "\(r.text) \(momentText($0, now: model.now))" } ?? r.text)
-                        .foregroundStyle(r.warn ? AnyShapeStyle(.red) : run.outcome == nil ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.secondary))
+                        .foregroundStyle(r.warn ? AnyShapeStyle(.orange) : run.outcome == nil ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.secondary))
                 }
                 .accessibilityIdentifier("routine-run-result")
                 if run.delivered != nil {
@@ -544,7 +552,35 @@ private struct RunDetail: View {
             }
             if let report = run.report {
                 Section(run.outcome == "failed" ? "Why" : "Report") {
+                    if let hint {
+                        Text(hintText(hint)).font(.subheadline).foregroundStyle(.secondary)
+                    }
                     MarkdownText(text: report).textSelection(.enabled).padding(.vertical, 4).accessibilityIdentifier("routine-run-report")
+                }
+            }
+            if run.outcome == "failed" {
+                Section {
+                    if !routineDeleted, let routine {
+                        if routine.running {
+                            Button("Stop", systemImage: "stop.fill") { act("bots/routine_stop", navigateToTask: false, fromTask: fromTask) }.disabled(busy)
+                                .accessibilityIdentifier("routine-run-stop")
+                        } else {
+                            Button("Run Again", systemImage: "play.fill") { askingRetry = true }.disabled(busy)
+                                .accessibilityIdentifier("routine-run-retry")
+                                .confirmationDialog(
+                                    String(localized: "Run “\(routine.name)” again?"),
+                                    isPresented: $askingRetry,
+                                    titleVisibility: .visible
+                                ) {
+                                    Button("Run Again") { act("bots/routine_run_now", navigateToTask: true, fromTask: fromTask) }
+                                        .accessibilityIdentifier("routine-run-retry-confirm")
+                                } message: {
+                                    Text("It really does the task, as when its time comes.")
+                                }
+                        }
+                    }
+                    Button(String(localized: "Ask \(bot.name) to Check"), systemImage: "bubble.left") { askHer(run) }
+                        .accessibilityIdentifier("routine-run-ask")
                 }
             }
             if !steps.isEmpty {
@@ -559,6 +595,42 @@ private struct RunDetail: View {
         .accessibilityIdentifier("routine-run-page")
     }
 
+    private func hintText(_ hint: HerRoutineErrorHint) -> String {
+        switch hint {
+        case .timeout: String(localized: "The service didn’t respond in time, often due to a brief network issue or the computer going to sleep.")
+        case .auth: String(localized: "Authentication failed. Check the model or service sign-in in Settings.")
+        case .rateLimit: String(localized: "The service rate-limited this request. Running it again in a moment usually works.")
+        case .network: String(localized: "Couldn’t reach the service. Check that the computer is online.")
+        }
+    }
+
+    private func act(_ method: String, navigateToTask: Bool, fromTask: Bool) {
+        busy = true
+        let params: JSON = ["bot_id": .string(bot.id), "routine_id": .string(routineID)]
+        Task {
+            do {
+                _ = try await chat.call(method, params)
+                if navigateToTask {
+                    if fromTask {
+                        if model.path.last == .routineRun(routineID, runID) { model.path.removeLast() }
+                    } else {
+                        model.path.append(.routine(routineID))
+                    }
+                }
+            } catch { model.show(error.localizedDescription) }
+            busy = false
+        }
+    }
+
+    private func askHer(_ run: HerRoutineRun) {
+        let taskName = routine?.name ?? routineName
+        let snippet = run.report.map(firstLine).map { $0.count > 160 ? "\(String($0.prefix(159)))…" : $0 } ?? ""
+        let text = snippet.isEmpty
+            ? String(localized: "The scheduled task “\(taskName)” failed. Can you check what happened?")
+            : String(localized: "The scheduled task “\(taskName)” failed (\(snippet)). Can you check what happened?")
+        draft(text, chat, model)
+    }
+
     /// A thought shows whole; a call's output, when it is opened.
     private func opensByDefault(_ s: HerStep) -> Bool {
         if case .thinking = s.kind { return true }
@@ -569,11 +641,17 @@ private struct RunDetail: View {
         guard chat.envUp else { return }
         do {
             let r = try await chat.call("bots/routine_run", ["bot_id": .string(bot.id), "routine_id": .string(routineID), "run_id": .string(runID)])
-            run = HerRoutineRun(r["run"])
+            let loaded = HerRoutineRun(r["run"])
+            run = loaded
             routineName = r["routine_name"].string ?? ""
             routineDeleted = r["routine_deleted"].bool ?? false
             steps = herRunSteps(r["transcript"], run: runID)
             failed = nil
+            if let loaded, loaded.outcome == "failed", let started = loaded.startedKey {
+                if routine?.lastRun?.outcome != "failed" || routine?.lastRun?.startedKey == started {
+                    model.her.markRoutineFailureSeen(machineID: chat.machineID, botID: bot.id, routineID: routineID, started: started)
+                }
+            }
         } catch let refused as HerRPCError where refused.kind == "routine_not_found" {
             if run == nil { gone = true }
         } catch {

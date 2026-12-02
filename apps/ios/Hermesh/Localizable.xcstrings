@@ -910,16 +910,6 @@
         }
       }
     },
-    "%@, something is waiting for you": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@，有事在等你"
-          }
-        }
-      }
-    },
     "%@’s %@ %@ limit is at %lld%%": {
       "localizations": {
         "zh-Hans": {
@@ -2224,12 +2214,32 @@
         }
       }
     },
+    "Ask %@ to Check": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "让 %@ 看看"
+          }
+        }
+      }
+    },
     "Ask, or Say Something (Optional)": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "问一句，或说点什么（可不写）"
+          }
+        }
+      }
+    },
+    "Authentication failed. Check the model or service sign-in in Settings.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "鉴权失败，请检查模型或相关服务的登录状态和凭据。"
           }
         }
       }
@@ -5460,6 +5470,16 @@
         }
       }
     },
+    "Couldn’t reach the service. Check that the computer is online.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法连接服务，请确认电脑网络正常。"
+          }
+        }
+      }
+    },
     "Filter": {
       "localizations": {
         "zh-Hans": {
@@ -5650,6 +5670,26 @@
         }
       }
     },
+    "Run Again": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再试一次"
+          }
+        }
+      }
+    },
+    "Run “%@” again?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再运行一次「%@」？"
+          }
+        }
+      }
+    },
     "Signed out of %@ · Reconnect without pairing again": {
       "localizations": {
         "zh-Hans": {
@@ -5686,6 +5726,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "向左轻扫空闲的工作目录即可释放。"
+          }
+        }
+      }
+    },
+    "The scheduled task “%@” failed (%@). Can you check what happened?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "定时任务「%@」上次没做成（%@），帮我看看怎么回事。"
+          }
+        }
+      }
+    },
+    "The scheduled task “%@” failed. Can you check what happened?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "定时任务「%@」上次没做成，帮我看看怎么回事。"
+          }
+        }
+      }
+    },
+    "The service didn’t respond in time, often due to a brief network issue or the computer going to sleep.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务响应超时，通常是网络波动或电脑中途休眠导致的。"
+          }
+        }
+      }
+    },
+    "The service rate-limited this request. Running it again in a moment usually works.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请求触发了服务限流，稍后再试通常可以恢复。"
           }
         }
       }

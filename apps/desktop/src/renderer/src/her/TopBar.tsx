@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { botWorking, herStatus, routineDot, runningAgents, type SessionView } from "@hermesh/her-client";
+import { botWorking, herStatus, runningAgents, type SessionView } from "@hermesh/her-client";
 import { SessionStatus, type Session } from "@hermesh/proto/session";
 import { isArchivable } from "@hermesh/core";
 import { Icon } from "../icons";
@@ -20,10 +20,9 @@ import { useNow, useStore } from "../store";
  * The Her page's top (docs/her-server.md §9.1, docs/her-conversations.md §3.2), shared by Her's main conversation and
  * conversations opened from the task list: Her's avatar in the middle, larger than a bar's, its name on a capsule over
  * the avatar's lower edge, and the conversation scrolling under them. A click on the avatar opens her page beside the
- * conversation (docs/her-panel-demo.html), where her work, her abilities and her settings are; the avatar is marked
- * while a scheduled task's last run failed. The capsule is the team's: it opens the team panel. On the right Progress,
- * looked at often, marked while her work waits or runs; then ⋯: task actions (when in a task conversation), the
- * environments, the environment's console, and another environment.
+ * conversation (docs/her-panel-demo.html), where her work, her abilities and her settings are. The capsule is the
+ * team's: it opens the team panel. On the right Progress, looked at often, marked while her work waits or runs; then
+ * ⋯: task actions (when in a task conversation), the environments, the environment's console, and another environment.
  */
 export function TopBar({ view, task, greet = false, onGreetEnd }: { view?: SessionView | null; task?: Session; greet?: boolean; onGreetEnd?: () => void } = {}) {
   const { t } = useTranslation("her");
@@ -40,9 +39,7 @@ export function TopBar({ view, task, greet = false, onGreetEnd }: { view?: Sessi
     setTeamOpen(false);
     capsule.current?.focus();
   }, []);
-  // A scheduled task's last run failed, which her page's card says; what waits in Progress, its button does.
-  const waits = bot ? routineDot(bot.routines) === "failed" : false;
-  const label = waits ? `${t("head.settings")} · ${t("head.waiting")}` : t("head.settings");
+  const label = t("head.settings");
   const busy = task ? !!(view?.live || (view && runningAgents(view).length > 0)) : bot ? botWorking(bot) : false;
   return (
     <div className="ctool drag her-head">
@@ -50,7 +47,6 @@ export function TopBar({ view, task, greet = false, onGreetEnd }: { view?: Sessi
         {bot ? (
           <button className="her-id-av" title={label} aria-label={label} aria-pressed={!!panel} data-testid="her-avatar" onClick={() => her.setPanel(panel ? null : { kind: "settings" })}>
             <BotAvatar bot={bot} size={56} busy={busy} greet={greet} onGreetEnd={onGreetEnd} />
-            {waits && <i className="her-id-dot" aria-hidden="true" />}
           </button>
         ) : (
           <Avatar spec={{ kind: "mark" }} name="" size={56} greet={greet} onGreetEnd={onGreetEnd} />

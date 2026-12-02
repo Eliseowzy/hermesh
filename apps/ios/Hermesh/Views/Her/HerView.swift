@@ -166,25 +166,15 @@ private struct HerPage: View {
     }
 
     private func avatar(_ chat: HerChat, size: CGFloat) -> some View {
-        // A scheduled task whose last run failed, which her page's card says; what waits in Progress, its button does.
-        let waits = herRoutineDot(chat.bot?.routines ?? []) == .failed
-        return Button {
+        Button {
             // Over the panel, it closes it: her page would open from under it.
             if team { showTeam(false) } else { model.path.append(.herSettings) }
         } label: {
             HerAvatar(size: size, busy: chat.live.map(herBusy) ?? false, greet: true)
                 .background { HerArrival() }
-                .overlay(alignment: .topTrailing) {
-                    if waits {
-                        Circle().fill(.orange).frame(width: size * 0.17, height: size * 0.17)
-                            .overlay(Circle().strokeBorder(Color(.systemBackground), lineWidth: 2.5))
-                            .offset(x: -size * 0.03, y: size * 0.05)
-                            .accessibilityHidden(true)
-                    }
-                }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(waits ? Text("\(chat.bot?.name ?? "Her"), something is waiting for you") : Text(chat.bot?.name ?? "Her"))
+        .accessibilityLabel(Text(chat.bot?.name ?? "Her"))
         .accessibilityHint(team ? Text("Closes the team panel") : Text("Opens Her’s page"))
         .accessibilityIdentifier("her-avatar")
     }
@@ -602,8 +592,7 @@ struct HerConversationPage: View {
     }
 
     private func header(session: Session, machine: HerMachine, chat: HerChat, convID: String) -> some View {
-        let waits = herRoutineDot(chat.bot?.routines ?? []) == .failed
-        return ZStack(alignment: .top) {
+        ZStack(alignment: .top) {
             HStack(spacing: 8) {
                 if !sideBars {
                     if !isRoot {
@@ -642,17 +631,9 @@ struct HerConversationPage: View {
                 } label: {
                     HerAvatar(size: 72, busy: chat.live.map(herBusy) ?? false, greet: true)
                         .background { HerArrival() }
-                        .overlay(alignment: .topTrailing) {
-                            if waits {
-                                Circle().fill(.orange).frame(width: 72 * 0.17, height: 72 * 0.17)
-                                    .overlay(Circle().strokeBorder(Color(.systemBackground), lineWidth: 2.5))
-                                    .offset(x: -72 * 0.03, y: 72 * 0.05)
-                                    .accessibilityHidden(true)
-                            }
-                        }
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(waits ? Text("\(chat.bot?.name ?? "Her"), something is waiting for you") : Text(chat.bot?.name ?? "Her"))
+                .accessibilityLabel(Text(chat.bot?.name ?? "Her"))
                 .accessibilityHint(team ? Text("Closes the team panel") : Text("Opens Her’s page"))
                 .accessibilityIdentifier("her-avatar")
                 .zIndex(1)

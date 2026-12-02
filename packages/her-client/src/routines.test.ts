@@ -2,19 +2,30 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { MailInfo, RoutineRunInfo, RoutineSummary } from "@hermesh/her-protocol";
 import { botChat } from "./botChat.ts";
-import { routineDot, routineGroups, routineLine, runLate, runRows, runTook } from "./routines.ts";
+import { routineDot, routineErrorHint, routineGroups, routineHasUnseenFailure, routineLine, runLate, runRows, runTook } from "./routines.ts";
 import { conversation, reportBody } from "./steps.ts";
 import { fromSnapshot, type SessionView } from "./session.ts";
 
 const routine = (over: Partial<RoutineSummary> = {}): RoutineSummary => ({ id: "r_1", name: "喝水", when: "每天 8 点", state: "active", ...over });
 const run = (id: string, outcome: RoutineRunInfo["outcome"], over: Partial<RoutineRunInfo> = {}): RoutineRunInfo => ({ id, scheduled: "2026-11-05T01:00:00Z", started: "2026-11-05T01:00:01Z", outcome, ...over });
 
-test("the clock's dot: what failed first, then what runs", () => {
+test("the routines dot: unseen failure first, then running; clears once seen and reappears on a newer failure", () => {
   assert.equal(routineDot(undefined), null);
   assert.equal(routineDot([routine()]), null);
   assert.equal(routineDot([routine({ running: true })]), "running");
   const failed = routine({ last_run: { started: "2026-11-05T01:00:00Z", outcome: "failed" } });
-  assert.equal(routineDot([routine({ running: true }), failed]), "failed");
+  const running = routine({ id: "r_2", running: true });
+  assert.equal(routineDot([running, failed]), "failed");
+  assert.equal(routineHasUnseenFailure(failed), true);
+
+  const seen = { r_1: "2026-11-05T01:00:00Z" };
+  assert.equal(routineHasUnseenFailure(failed, seen), false);
+  assert.equal(routineDot([failed], seen), null);
+  assert.equal(routineDot([running, failed], seen), "running");
+
+  const failedAgain = routine({ last_run: { started: "2026-11-06T01:00:00Z", outcome: "failed" } });
+  assert.equal(routineHasUnseenFailure(failedAgain, seen), true);
+  assert.equal(routineDot([failedAgain], seen), "failed");
 });
 
 test("the list's groups keep their order within", () => {
@@ -26,9 +37,20 @@ test("the list's groups keep their order within", () => {
 test("a row's second line says what matters most", () => {
   assert.deepEqual(routineLine(routine({ running: true, last_run: { started: "2026-11-05T01:00:00Z" } })), { kind: "running", since: new Date("2026-11-05T01:00:00Z") });
   assert.deepEqual(routineLine(routine({ running: true })), { kind: "running", since: null });
-  assert.equal(routineLine(routine({ next_run: "2026-11-05T08:00:00Z", last_run: { started: "2026-11-05T01:00:00Z", outcome: "failed" } })).kind, "failed");
+  const failed = routine({ next_run: "2026-11-05T08:00:00Z", last_run: { started: "2026-11-05T01:00:00Z", outcome: "failed" } });
+  assert.equal(routineLine(failed).kind, "failed");
+  assert.deepEqual(routineLine(failed, { r_1: "2026-11-05T01:00:00Z" }), { kind: "next", when: "每天 8 点", at: new Date("2026-11-05T08:00:00Z") });
   assert.deepEqual(routineLine(routine({ next_run: "2026-11-05T08:00:00Z" })), { kind: "next", when: "每天 8 点", at: new Date("2026-11-05T08:00:00Z") });
   assert.deepEqual(routineLine(routine({ state: "paused" })), { kind: "when", when: "每天 8 点" });
+});
+
+test("routineErrorHint classifies common provider failure texts", () => {
+  assert.equal(routineErrorHint("Error (timeout): no response from the provider within 60s (gave up after 22 retries in 613s)"), "timeout");
+  assert.equal(routineErrorHint("HTTP 429: rate limit exceeded"), "rate_limit");
+  assert.equal(routineErrorHint("401 Unauthorized: invalid API key"), "auth");
+  assert.equal(routineErrorHint("ECONNREFUSED 127.0.0.1:443"), "network");
+  assert.equal(routineErrorHint("something custom happened"), null);
+  assert.equal(routineErrorHint(null), null);
 });
 
 test("three or more quiet runs in a row fold into one row, which can be opened", () => {

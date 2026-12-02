@@ -202,6 +202,66 @@ test("Her's page: its tabs, and the pages its cards and rows open beside the con
   await herPage.getByRole("button", { name: "关闭" }).click();
   await expect(herPage).toBeHidden();
 
+  // A failed scheduled task: no dot on Her's avatar; the warning dot lives on Scheduled Tasks and clears once
+  // the owner opens the failed run, where Run Again and Ask Her to Check are right at hand.
+  await composer.fill("[[mock:routine:早报检查|0 8 * * *|fail]] 建个早报检查");
+  await composer.press("Enter");
+  await expect(log.getByRole("button", { name: /已创建定时任务「早报检查」/ })).toBeVisible({ timeout: 60_000 });
+  await page.getByTestId("her-avatar").click();
+  await herPage.getByRole("tab", { name: "工作" }).click();
+  await herPage.getByTestId("her-routines").click();
+  const routines = page.getByRole("complementary", { name: "定时任务" });
+  await routines.locator(".rtn-row").filter({ hasText: "早报检查" }).click();
+  await routines.getByRole("button", { name: "立即运行" }).click();
+  await expect(routines.locator(".rtn-runrow").filter({ hasText: "没做成" })).toHaveCount(1, { timeout: 60_000 });
+  await routines.getByRole("button", { name: "返回" }).click();
+  await expect(routines.locator(".rtn-row").filter({ hasText: "早报检查" }).locator(".rtn-d.warn .hp-dot")).toBeVisible();
+  await routines.getByRole("button", { name: "返回" }).click();
+  await expect(page.getByTestId("her-avatar")).toHaveAttribute("aria-label", "助手设置");
+  await expect(page.getByTestId("her-avatar").locator(".her-id-dot")).toHaveCount(0);
+  await expect(herPage.getByTestId("her-routines")).toHaveAttribute("aria-label", "定时任务，上次没做成");
+  await expect(herPage.getByTestId("her-routines").locator(".hp-dot")).toBeVisible();
+  await herPage.getByRole("tab", { name: "设置" }).click();
+  await expect(herPage.getByRole("tab", { name: "工作" }).locator(".hp-dot")).toBeVisible();
+  await herPage.getByRole("tab", { name: "工作" }).click();
+  await herPage.getByTestId("her-routines").click();
+  await routines.locator(".rtn-row").filter({ hasText: "早报检查" }).click();
+  await routines.locator(".rtn-runrow").filter({ hasText: "没做成" }).first().click();
+  await expect(routines.getByTestId("routine-run-retry")).toBeVisible({ timeout: 30_000 });
+  await expect(routines.getByTestId("routine-run-ask")).toBeVisible();
+  // Viewing the failed run clears the dot on the list row, card, and Work tab immediately.
+  await routines.getByRole("button", { name: "返回" }).click();
+  await routines.getByRole("button", { name: "返回" }).click();
+  await expect(routines.locator(".rtn-row").filter({ hasText: "早报检查" }).locator(".rtn-d.warn")).toHaveCount(0);
+  await routines.getByRole("button", { name: "返回" }).click();
+  await expect(herPage.getByTestId("her-routines")).toHaveAttribute("aria-label", "定时任务");
+  await expect(herPage.getByTestId("her-routines").locator(".hp-dot")).toHaveCount(0);
+  await herPage.getByRole("tab", { name: "设置" }).click();
+  await expect(herPage.getByRole("tab", { name: "工作" }).locator(".hp-dot")).toHaveCount(0);
+  await herPage.getByRole("tab", { name: "工作" }).click();
+  // Run Again from the failed run triggers a fresh run; when that fails too, the dot returns for the new failure.
+  await herPage.getByTestId("her-routines").click();
+  await routines.locator(".rtn-row").filter({ hasText: "早报检查" }).click();
+  await routines.locator(".rtn-runrow").filter({ hasText: "没做成" }).first().click();
+  await routines.getByTestId("routine-run-retry").click();
+  await expect(routines.locator(".rtn-runrow").filter({ hasText: "没做成" })).toHaveCount(2, { timeout: 60_000 });
+  await routines.getByRole("button", { name: "返回" }).click();
+  await expect(routines.locator(".rtn-row").filter({ hasText: "早报检查" }).locator(".rtn-d.warn .hp-dot")).toBeVisible();
+  await routines.locator(".rtn-row").filter({ hasText: "早报检查" }).click();
+  await routines.locator(".rtn-runrow").filter({ hasText: "没做成" }).first().click();
+  await routines.getByTestId("routine-run-ask").click();
+  await expect(routines).toBeHidden();
+  await expect(composer).toContainText("定时任务「早报检查」上次没做成");
+  await composer.fill("");
+  await page.getByTestId("her-avatar").click();
+  await herPage.getByTestId("her-routines").click();
+  await routines.locator(".rtn-row").filter({ hasText: "早报检查" }).click();
+  await routines.getByRole("button", { name: "删除" }).click();
+  await page.getByRole("dialog", { name: "删除定时任务「早报检查」？" }).getByRole("button", { name: "删除" }).click();
+  await expect(routines).toContainText("还没有定时任务", { timeout: 30_000 });
+  await routines.getByRole("button", { name: "关闭" }).click();
+  await expect(routines).toBeHidden();
+
   // Add this Mac (which has browser.extension = true) to verify All Sites Full Access on user's Chrome even under Full Access mode.
   await pickFrom(page.getByTestId("her-more-btn"), page.getByRole("menuitem", { name: "添加环境…", exact: true }));
   const addEnv = page.getByRole("dialog", { name: "添加环境" });

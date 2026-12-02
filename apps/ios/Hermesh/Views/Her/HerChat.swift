@@ -22,6 +22,8 @@ final class HerPlace {
     var aiConsentAccepted: Bool {
         didSet { if persistent { UserDefaults.standard.set(aiConsentAccepted, forKey: "her-ai-consent") } }
     }
+    /// The latest failed routine run already viewed by the owner (`"\(machineID):\(botID)" -> [routineID: startedKey]`).
+    private(set) var seenRoutineFailures: [String: [String: String]] = [:]
     @ObservationIgnored private let persistent: Bool
     @ObservationIgnored private var chats: [String: HerChat] = [:]
 
@@ -29,6 +31,23 @@ final class HerPlace {
         self.persistent = persistent
         machine = persistent ? UserDefaults.standard.string(forKey: "her-env") : nil
         aiConsentAccepted = persistent ? UserDefaults.standard.bool(forKey: "her-ai-consent") : false
+        if persistent, let raw = UserDefaults.standard.dictionary(forKey: "her-seen-routine-failures") as? [String: [String: String]] {
+            seenRoutineFailures = raw
+        }
+    }
+
+    func seenFailures(machineID: String, botID: String) -> [String: String] {
+        seenRoutineFailures["\(machineID):\(botID)"] ?? [:]
+    }
+
+    func markRoutineFailureSeen(machineID: String, botID: String, routineID: String, started: String) {
+        guard !machineID.isEmpty, !botID.isEmpty, !routineID.isEmpty, !started.isEmpty else { return }
+        let scope = "\(machineID):\(botID)"
+        var current = seenRoutineFailures[scope] ?? [:]
+        guard current[routineID] != started else { return }
+        current[routineID] = started
+        seenRoutineFailures[scope] = current
+        if persistent { UserDefaults.standard.set(seenRoutineFailures, forKey: "her-seen-routine-failures") }
     }
 
     private func key(_ machineID: String, _ conversation: String?) -> String {

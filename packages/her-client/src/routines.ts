@@ -5,9 +5,18 @@ import { fromSnapshot, type SessionView } from "./session.ts";
 // from the bot's row and the service's records alone, so it can be checked
 // without a window.
 
-/** The dot on the clock at the top of a bot's page: something failed, else something runs. */
-export function routineDot(routines: RoutineSummary[] | null | undefined): "failed" | "running" | null {
-  if (routines?.some((r) => r.last_run?.outcome === "failed")) return "failed";
+/** The latest failed run already viewed by the owner, keyed by routine id (`last_run.started`). */
+export type RoutineSeenFailures = Readonly<Record<string, string>>;
+
+/** Whether a routine's latest run failed and the owner has not viewed that failure yet. */
+export function routineHasUnseenFailure(r: RoutineSummary, seen?: RoutineSeenFailures): boolean {
+  if (r.running || r.last_run?.outcome !== "failed") return false;
+  return seen?.[r.id] !== r.last_run.started;
+}
+
+/** The status dot for routines: an unseen failed run first, else one currently running. */
+export function routineDot(routines: RoutineSummary[] | null | undefined, seen?: RoutineSeenFailures): "failed" | "running" | null {
+  if (routines?.some((r) => routineHasUnseenFailure(r, seen))) return "failed";
   if (routines?.some((r) => r.running)) return "running";
   return null;
 }
@@ -28,11 +37,24 @@ export type RoutineLine =
   | { kind: "next"; when: string; at: Date }
   | { kind: "when"; when: string };
 
-export function routineLine(r: RoutineSummary): RoutineLine {
+export function routineLine(r: RoutineSummary, seen?: RoutineSeenFailures): RoutineLine {
   if (r.running) return { kind: "running", since: r.last_run ? new Date(r.last_run.started) : null };
-  if (r.last_run?.outcome === "failed") return { kind: "failed", at: new Date(r.last_run.started) };
+  if (routineHasUnseenFailure(r, seen) && r.last_run) return { kind: "failed", at: new Date(r.last_run.started) };
   if (r.next_run) return { kind: "next", when: r.when, at: new Date(r.next_run) };
   return { kind: "when", when: r.when };
+}
+
+/** A short category for a failed run's raw error text, when a plain hint applies. */
+export type RoutineErrorHint = "timeout" | "auth" | "rate_limit" | "network";
+
+export function routineErrorHint(report: string | null | undefined): RoutineErrorHint | null {
+  const s = report?.toLowerCase();
+  if (!s) return null;
+  if (s.includes("timeout") || s.includes("timed out") || s.includes("no response")) return "timeout";
+  if (/\b429\b/.test(s) || s.includes("rate limit") || s.includes("rate_limit") || s.includes("too many requests")) return "rate_limit";
+  if (/\b(401|403)\b/.test(s) || s.includes("unauthorized") || s.includes("authentication") || s.includes("invalid api key") || s.includes("invalid_api_key")) return "auth";
+  if (s.includes("econn") || s.includes("enotfound") || s.includes("network") || s.includes("dns") || s.includes("offline") || s.includes("connection refused")) return "network";
+  return null;
 }
 
 /** One line of a routine's runs: a run, or several quiet ones in a row told as one. */

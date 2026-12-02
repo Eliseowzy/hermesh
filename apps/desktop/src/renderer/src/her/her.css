@@ -528,7 +528,9 @@ button.wb-h:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .rtn-t{flex:1;min-width:0}
 .rtn-n{font-size:13px;line-height:18px;font-weight:500;color:var(--l1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rtn-d{margin-top:2px;font-size:12px;line-height:17px;color:var(--l2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
-.rtn-d.warn{color:var(--orange)}
+.rtn-d.warn{display:flex;align-items:center;gap:5px;color:var(--orange)}
+.rtn-d.warn>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.rtn-hint{margin:0 0 8px;font-size:12.5px;line-height:18px;color:var(--l2)}
 .rtn-num{font-variant-numeric:tabular-nums}
 .rtn-at{white-space:nowrap}
 .rtn-row.off .rtn-t{opacity:.5}
@@ -633,9 +635,8 @@ button.wb-h:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 
 /* Her's page (docs/her-panel-demo.html): three tabs under her name, and under each one kind of thing. Her work and
    her abilities are cards, each only a way in: panes of glass over a field of Her's own colours. Her settings are
-   rows. A mark on her avatar at the top says something of hers waits for the owner. */
+   rows. */
 .her-id-av{position:relative}
-.her-id-dot{position:absolute;top:3px;right:2px;width:11px;height:11px;border-radius:50%;background:var(--orange);box-shadow:0 0 0 2px var(--win)}
 /* Progress, in her top: marked orange while her work waits, blue while it runs */
 .tb.rtn-btn{position:relative}
 .tb .rtn-dot{position:absolute;top:3px;right:3px;width:6px;height:6px;border-radius:50%;background:var(--orange)}

@@ -8878,8 +8878,11 @@ type UpdateSessionRequest struct {
 	// TMPDIR and releasing the Git worktree) so an interactive Undo cancels it
 	// without loss; 0 cleans up immediately.
 	ArchiveGraceSeconds uint32 `protobuf:"varint,14,opt,name=archive_grace_seconds,json=archiveGraceSeconds,proto3" json:"archive_grace_seconds,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// For in_place sessions, adopt a new tracked branch (e.g. stay on the
+	// working tree's current branch after a failed branch switch).
+	WorkspaceBranch string `protobuf:"bytes,15,opt,name=workspace_branch,json=workspaceBranch,proto3" json:"workspace_branch,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *UpdateSessionRequest) Reset() {
@@ -9008,6 +9011,13 @@ func (x *UpdateSessionRequest) GetArchiveGraceSeconds() uint32 {
 		return x.ArchiveGraceSeconds
 	}
 	return 0
+}
+
+func (x *UpdateSessionRequest) GetWorkspaceBranch() string {
+	if x != nil {
+		return x.WorkspaceBranch
+	}
+	return ""
 }
 
 type UpdateSessionResponse struct {
@@ -12154,7 +12164,7 @@ const file_hermesh_session_v1_session_proto_rawDesc = "" +
 	"\x13ManageQueueResponse\x125\n" +
 	"\asession\x18\x01 \x01(\v2\x1b.hermesh.session.v1.SessionR\asession\x128\n" +
 	"\vqueued_runs\x18\x02 \x03(\v2\x17.hermesh.session.v1.RunR\n" +
-	"queuedRuns\"\xd8\x04\n" +
+	"queuedRuns\"\x83\x05\n" +
 	"\x14UpdateSessionRequest\x12\x1d\n" +
 	"\n" +
 	"command_id\x18\x01 \x01(\tR\tcommandId\x12\x1d\n" +
@@ -12174,7 +12184,8 @@ const file_hermesh_session_v1_session_proto_rawDesc = "" +
 	"\x06pinned\x18\v \x01(\bR\x06pinned\x12)\n" +
 	"\x10regenerate_title\x18\f \x01(\bR\x0fregenerateTitle\x12\x16\n" +
 	"\x06locale\x18\r \x01(\tR\x06locale\x122\n" +
-	"\x15archive_grace_seconds\x18\x0e \x01(\rR\x13archiveGraceSeconds\"}\n" +
+	"\x15archive_grace_seconds\x18\x0e \x01(\rR\x13archiveGraceSeconds\x12)\n" +
+	"\x10workspace_branch\x18\x0f \x01(\tR\x0fworkspaceBranch\"}\n" +
 	"\x15UpdateSessionResponse\x125\n" +
 	"\asession\x18\x01 \x01(\v2\x1b.hermesh.session.v1.SessionR\asession\x12-\n" +
 	"\x12transition_applied\x18\x02 \x01(\tR\x11transitionApplied\"\x91\x04\n" +

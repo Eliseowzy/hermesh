@@ -4547,54 +4547,100 @@ public nonisolated struct Hermesh_Session_V1_ManageQueueResponse: Sendable {
   fileprivate var _session: Hermesh_Session_V1_Session? = nil
 }
 
-public nonisolated struct Hermesh_Session_V1_UpdateSessionRequest: Sendable {
+public nonisolated struct Hermesh_Session_V1_UpdateSessionRequest: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var commandID: String = String()
+  public var commandID: String {
+    get {_storage._commandID}
+    set {_uniqueStorage()._commandID = newValue}
+  }
 
-  public var machineID: String = String()
+  public var machineID: String {
+    get {_storage._machineID}
+    set {_uniqueStorage()._machineID = newValue}
+  }
 
-  public var sessionID: String = String()
+  public var sessionID: String {
+    get {_storage._sessionID}
+    set {_uniqueStorage()._sessionID = newValue}
+  }
 
   public var modelSelection: Hermesh_Session_V1_ModelSelection {
-    get {_modelSelection ?? Hermesh_Session_V1_ModelSelection()}
-    set {_modelSelection = newValue}
+    get {_storage._modelSelection ?? Hermesh_Session_V1_ModelSelection()}
+    set {_uniqueStorage()._modelSelection = newValue}
   }
   /// Returns true if `modelSelection` has been explicitly set.
-  public var hasModelSelection: Bool {self._modelSelection != nil}
+  public var hasModelSelection: Bool {_storage._modelSelection != nil}
   /// Clears the value of `modelSelection`. Subsequent reads from it will return its default value.
-  public mutating func clearModelSelection() {self._modelSelection = nil}
+  public mutating func clearModelSelection() {_uniqueStorage()._modelSelection = nil}
 
-  public var runtimeMode: Hermesh_Identity_V1_RuntimeMode = .unspecified
+  public var runtimeMode: Hermesh_Identity_V1_RuntimeMode {
+    get {_storage._runtimeMode}
+    set {_uniqueStorage()._runtimeMode = newValue}
+  }
 
-  public var interactionMode: Hermesh_Session_V1_InteractionMode = .unspecified
+  public var interactionMode: Hermesh_Session_V1_InteractionMode {
+    get {_storage._interactionMode}
+    set {_uniqueStorage()._interactionMode = newValue}
+  }
 
-  public var title: String = String()
+  public var title: String {
+    get {_storage._title}
+    set {_uniqueStorage()._title = newValue}
+  }
 
-  public var hasArchived_p: Bool = false
+  public var hasArchived_p: Bool {
+    get {_storage._hasArchived_p}
+    set {_uniqueStorage()._hasArchived_p = newValue}
+  }
 
-  public var archived: Bool = false
+  public var archived: Bool {
+    get {_storage._archived}
+    set {_uniqueStorage()._archived = newValue}
+  }
 
-  public var hasPinned_p: Bool = false
+  public var hasPinned_p: Bool {
+    get {_storage._hasPinned_p}
+    set {_uniqueStorage()._hasPinned_p = newValue}
+  }
 
-  public var pinned: Bool = false
+  public var pinned: Bool {
+    get {_storage._pinned}
+    set {_uniqueStorage()._pinned = newValue}
+  }
 
-  public var regenerateTitle: Bool = false
+  public var regenerateTitle: Bool {
+    get {_storage._regenerateTitle}
+    set {_uniqueStorage()._regenerateTitle = newValue}
+  }
 
-  public var locale: String = String()
+  public var locale: String {
+    get {_storage._locale}
+    set {_uniqueStorage()._locale = newValue}
+  }
 
   /// Seconds to defer irreversible archive cleanup (stopping daemons, removing
   /// TMPDIR and releasing the Git worktree) so an interactive Undo cancels it
   /// without loss; 0 cleans up immediately.
-  public var archiveGraceSeconds: UInt32 = 0
+  public var archiveGraceSeconds: UInt32 {
+    get {_storage._archiveGraceSeconds}
+    set {_uniqueStorage()._archiveGraceSeconds = newValue}
+  }
+
+  /// For in_place sessions, adopt a new tracked branch (e.g. stay on the
+  /// working tree's current branch after a failed branch switch).
+  public var workspaceBranch: String {
+    get {_storage._workspaceBranch}
+    set {_uniqueStorage()._workspaceBranch = newValue}
+  }
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
-  fileprivate var _modelSelection: Hermesh_Session_V1_ModelSelection? = nil
+  fileprivate var _storage = _StorageClass.defaultInstance
 }
 
 public nonisolated struct Hermesh_Session_V1_UpdateSessionResponse: Sendable {
@@ -11088,98 +11134,167 @@ nonisolated extension Hermesh_Session_V1_ManageQueueResponse: SwiftProtobuf.Mess
 
 nonisolated extension Hermesh_Session_V1_UpdateSessionRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".UpdateSessionRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}command_id\0\u{3}machine_id\0\u{3}session_id\0\u{3}model_selection\0\u{3}runtime_mode\0\u{3}interaction_mode\0\u{1}title\0\u{3}has_archived\0\u{1}archived\0\u{3}has_pinned\0\u{1}pinned\0\u{3}regenerate_title\0\u{1}locale\0\u{3}archive_grace_seconds\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}command_id\0\u{3}machine_id\0\u{3}session_id\0\u{3}model_selection\0\u{3}runtime_mode\0\u{3}interaction_mode\0\u{1}title\0\u{3}has_archived\0\u{1}archived\0\u{3}has_pinned\0\u{1}pinned\0\u{3}regenerate_title\0\u{1}locale\0\u{3}archive_grace_seconds\0\u{3}workspace_branch\0")
+
+  fileprivate class _StorageClass {
+    var _commandID: String = String()
+    var _machineID: String = String()
+    var _sessionID: String = String()
+    var _modelSelection: Hermesh_Session_V1_ModelSelection? = nil
+    var _runtimeMode: Hermesh_Identity_V1_RuntimeMode = .unspecified
+    var _interactionMode: Hermesh_Session_V1_InteractionMode = .unspecified
+    var _title: String = String()
+    var _hasArchived_p: Bool = false
+    var _archived: Bool = false
+    var _hasPinned_p: Bool = false
+    var _pinned: Bool = false
+    var _regenerateTitle: Bool = false
+    var _locale: String = String()
+    var _archiveGraceSeconds: UInt32 = 0
+    var _workspaceBranch: String = String()
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _commandID = source._commandID
+      _machineID = source._machineID
+      _sessionID = source._sessionID
+      _modelSelection = source._modelSelection
+      _runtimeMode = source._runtimeMode
+      _interactionMode = source._interactionMode
+      _title = source._title
+      _hasArchived_p = source._hasArchived_p
+      _archived = source._archived
+      _hasPinned_p = source._hasPinned_p
+      _pinned = source._pinned
+      _regenerateTitle = source._regenerateTitle
+      _locale = source._locale
+      _archiveGraceSeconds = source._archiveGraceSeconds
+      _workspaceBranch = source._workspaceBranch
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    while let fieldNumber = try decoder.nextFieldNumber() {
-      // The use of inline closures is to circumvent an issue where the compiler
-      // allocates stack space for every case branch when no optimizations are
-      // enabled. https://github.com/apple/swift-protobuf/issues/1034
-      switch fieldNumber {
-      case 1: try { try decoder.decodeSingularStringField(value: &self.commandID) }()
-      case 2: try { try decoder.decodeSingularStringField(value: &self.machineID) }()
-      case 3: try { try decoder.decodeSingularStringField(value: &self.sessionID) }()
-      case 4: try { try decoder.decodeSingularMessageField(value: &self._modelSelection) }()
-      case 5: try { try decoder.decodeSingularEnumField(value: &self.runtimeMode) }()
-      case 6: try { try decoder.decodeSingularEnumField(value: &self.interactionMode) }()
-      case 7: try { try decoder.decodeSingularStringField(value: &self.title) }()
-      case 8: try { try decoder.decodeSingularBoolField(value: &self.hasArchived_p) }()
-      case 9: try { try decoder.decodeSingularBoolField(value: &self.archived) }()
-      case 10: try { try decoder.decodeSingularBoolField(value: &self.hasPinned_p) }()
-      case 11: try { try decoder.decodeSingularBoolField(value: &self.pinned) }()
-      case 12: try { try decoder.decodeSingularBoolField(value: &self.regenerateTitle) }()
-      case 13: try { try decoder.decodeSingularStringField(value: &self.locale) }()
-      case 14: try { try decoder.decodeSingularUInt32Field(value: &self.archiveGraceSeconds) }()
-      default: break
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeSingularStringField(value: &_storage._commandID) }()
+        case 2: try { try decoder.decodeSingularStringField(value: &_storage._machineID) }()
+        case 3: try { try decoder.decodeSingularStringField(value: &_storage._sessionID) }()
+        case 4: try { try decoder.decodeSingularMessageField(value: &_storage._modelSelection) }()
+        case 5: try { try decoder.decodeSingularEnumField(value: &_storage._runtimeMode) }()
+        case 6: try { try decoder.decodeSingularEnumField(value: &_storage._interactionMode) }()
+        case 7: try { try decoder.decodeSingularStringField(value: &_storage._title) }()
+        case 8: try { try decoder.decodeSingularBoolField(value: &_storage._hasArchived_p) }()
+        case 9: try { try decoder.decodeSingularBoolField(value: &_storage._archived) }()
+        case 10: try { try decoder.decodeSingularBoolField(value: &_storage._hasPinned_p) }()
+        case 11: try { try decoder.decodeSingularBoolField(value: &_storage._pinned) }()
+        case 12: try { try decoder.decodeSingularBoolField(value: &_storage._regenerateTitle) }()
+        case 13: try { try decoder.decodeSingularStringField(value: &_storage._locale) }()
+        case 14: try { try decoder.decodeSingularUInt32Field(value: &_storage._archiveGraceSeconds) }()
+        case 15: try { try decoder.decodeSingularStringField(value: &_storage._workspaceBranch) }()
+        default: break
+        }
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    // The use of inline closures is to circumvent an issue where the compiler
-    // allocates stack space for every if/case branch local when no optimizations
-    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
-    // https://github.com/apple/swift-protobuf/issues/1182
-    if !self.commandID.isEmpty {
-      try visitor.visitSingularStringField(value: self.commandID, fieldNumber: 1)
-    }
-    if !self.machineID.isEmpty {
-      try visitor.visitSingularStringField(value: self.machineID, fieldNumber: 2)
-    }
-    if !self.sessionID.isEmpty {
-      try visitor.visitSingularStringField(value: self.sessionID, fieldNumber: 3)
-    }
-    try { if let v = self._modelSelection {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
-    } }()
-    if self.runtimeMode != .unspecified {
-      try visitor.visitSingularEnumField(value: self.runtimeMode, fieldNumber: 5)
-    }
-    if self.interactionMode != .unspecified {
-      try visitor.visitSingularEnumField(value: self.interactionMode, fieldNumber: 6)
-    }
-    if !self.title.isEmpty {
-      try visitor.visitSingularStringField(value: self.title, fieldNumber: 7)
-    }
-    if self.hasArchived_p != false {
-      try visitor.visitSingularBoolField(value: self.hasArchived_p, fieldNumber: 8)
-    }
-    if self.archived != false {
-      try visitor.visitSingularBoolField(value: self.archived, fieldNumber: 9)
-    }
-    if self.hasPinned_p != false {
-      try visitor.visitSingularBoolField(value: self.hasPinned_p, fieldNumber: 10)
-    }
-    if self.pinned != false {
-      try visitor.visitSingularBoolField(value: self.pinned, fieldNumber: 11)
-    }
-    if self.regenerateTitle != false {
-      try visitor.visitSingularBoolField(value: self.regenerateTitle, fieldNumber: 12)
-    }
-    if !self.locale.isEmpty {
-      try visitor.visitSingularStringField(value: self.locale, fieldNumber: 13)
-    }
-    if self.archiveGraceSeconds != 0 {
-      try visitor.visitSingularUInt32Field(value: self.archiveGraceSeconds, fieldNumber: 14)
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every if/case branch local when no optimizations
+      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+      // https://github.com/apple/swift-protobuf/issues/1182
+      if !_storage._commandID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._commandID, fieldNumber: 1)
+      }
+      if !_storage._machineID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._machineID, fieldNumber: 2)
+      }
+      if !_storage._sessionID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._sessionID, fieldNumber: 3)
+      }
+      try { if let v = _storage._modelSelection {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+      } }()
+      if _storage._runtimeMode != .unspecified {
+        try visitor.visitSingularEnumField(value: _storage._runtimeMode, fieldNumber: 5)
+      }
+      if _storage._interactionMode != .unspecified {
+        try visitor.visitSingularEnumField(value: _storage._interactionMode, fieldNumber: 6)
+      }
+      if !_storage._title.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._title, fieldNumber: 7)
+      }
+      if _storage._hasArchived_p != false {
+        try visitor.visitSingularBoolField(value: _storage._hasArchived_p, fieldNumber: 8)
+      }
+      if _storage._archived != false {
+        try visitor.visitSingularBoolField(value: _storage._archived, fieldNumber: 9)
+      }
+      if _storage._hasPinned_p != false {
+        try visitor.visitSingularBoolField(value: _storage._hasPinned_p, fieldNumber: 10)
+      }
+      if _storage._pinned != false {
+        try visitor.visitSingularBoolField(value: _storage._pinned, fieldNumber: 11)
+      }
+      if _storage._regenerateTitle != false {
+        try visitor.visitSingularBoolField(value: _storage._regenerateTitle, fieldNumber: 12)
+      }
+      if !_storage._locale.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._locale, fieldNumber: 13)
+      }
+      if _storage._archiveGraceSeconds != 0 {
+        try visitor.visitSingularUInt32Field(value: _storage._archiveGraceSeconds, fieldNumber: 14)
+      }
+      if !_storage._workspaceBranch.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._workspaceBranch, fieldNumber: 15)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Hermesh_Session_V1_UpdateSessionRequest, rhs: Hermesh_Session_V1_UpdateSessionRequest) -> Bool {
-    if lhs.commandID != rhs.commandID {return false}
-    if lhs.machineID != rhs.machineID {return false}
-    if lhs.sessionID != rhs.sessionID {return false}
-    if lhs._modelSelection != rhs._modelSelection {return false}
-    if lhs.runtimeMode != rhs.runtimeMode {return false}
-    if lhs.interactionMode != rhs.interactionMode {return false}
-    if lhs.title != rhs.title {return false}
-    if lhs.hasArchived_p != rhs.hasArchived_p {return false}
-    if lhs.archived != rhs.archived {return false}
-    if lhs.hasPinned_p != rhs.hasPinned_p {return false}
-    if lhs.pinned != rhs.pinned {return false}
-    if lhs.regenerateTitle != rhs.regenerateTitle {return false}
-    if lhs.locale != rhs.locale {return false}
-    if lhs.archiveGraceSeconds != rhs.archiveGraceSeconds {return false}
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._commandID != rhs_storage._commandID {return false}
+        if _storage._machineID != rhs_storage._machineID {return false}
+        if _storage._sessionID != rhs_storage._sessionID {return false}
+        if _storage._modelSelection != rhs_storage._modelSelection {return false}
+        if _storage._runtimeMode != rhs_storage._runtimeMode {return false}
+        if _storage._interactionMode != rhs_storage._interactionMode {return false}
+        if _storage._title != rhs_storage._title {return false}
+        if _storage._hasArchived_p != rhs_storage._hasArchived_p {return false}
+        if _storage._archived != rhs_storage._archived {return false}
+        if _storage._hasPinned_p != rhs_storage._hasPinned_p {return false}
+        if _storage._pinned != rhs_storage._pinned {return false}
+        if _storage._regenerateTitle != rhs_storage._regenerateTitle {return false}
+        if _storage._locale != rhs_storage._locale {return false}
+        if _storage._archiveGraceSeconds != rhs_storage._archiveGraceSeconds {return false}
+        if _storage._workspaceBranch != rhs_storage._workspaceBranch {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

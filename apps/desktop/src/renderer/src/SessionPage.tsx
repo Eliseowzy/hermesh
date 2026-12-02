@@ -41,6 +41,7 @@ import {
   dateOf,
   defaultModelSelectionFor,
   displayTitle,
+  failedWorkspaceSwitch,
   findProviderInstance,
   groupSteps,
   hasAnyReadyAgent,
@@ -1378,15 +1379,25 @@ export function SessionPage() {
     canRecoverHere &&
     (!nonRetryableSameSelection || (selectionChangedSinceFailure && (failure?.kind !== FailureKind.QUOTA || modelSel.instanceId !== failedProvider))),
   );
-  const continueFailedTurn = async (next?: ModelSelection) => {
+  const switchFail = failure ? failedWorkspaceSwitch(activeProjection, failedRun?.runId) : undefined;
+  const continueFailedTurn = async (next?: ModelSelection, stayOnBranch?: string) => {
     if (!activeSessionId || retryingTurn) return;
     const chosen = next ?? (modelSel.instanceId ? modelSel : undefined);
     const runTag = (quotaRun ?? failedRun)?.runId || String(currentSession?.progress?.lastEventSeq ?? 0n);
     const commandId = next && failure?.kind === FailureKind.QUOTA && quotaRun
       ? `continue-quota-${quotaRun.runId}`
-      : `retry-${runTag}-${chosen?.instanceId ?? ""}-${chosen?.model ?? ""}`;
+      : stayOnBranch
+        ? `retry-branch-${runTag}-${stayOnBranch}`
+        : `retry-${runTag}-${chosen?.instanceId ?? ""}-${chosen?.model ?? ""}`;
     setRetryingTurn(true);
     try {
+      if (stayOnBranch) {
+        await sessionApi.updateSession({
+          commandId: `stay-branch-${runTag}-${stayOnBranch}`,
+          sessionId: activeSessionId,
+          workspaceBranch: stayOnBranch,
+        });
+      }
       const res = await sessionApi.dispatchMessage({
         commandId,
         sessionId: activeSessionId,
@@ -2085,6 +2096,8 @@ export function SessionPage() {
                             recovery={recovery}
                             resetAt={resetAt}
                             agent={quotaProvider || failedProvider || undefined}
+                            switchFail={switchFail}
+                            onStayOnBranch={switchFail && canRecoverHere ? () => void continueFailedTurn(undefined, switchFail.currentBranch) : undefined}
                           />
                         )}
                       </>

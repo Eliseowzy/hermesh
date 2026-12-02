@@ -1184,6 +1184,9 @@ message UpdateSessionRequest {
   // TMPDIR and releasing the Git worktree) so an interactive Undo cancels it
   // without loss; 0 cleans up immediately.
   uint32 archive_grace_seconds = 14;
+  // For in_place sessions, adopt a new tracked branch (e.g. stay on the
+  // working tree's current branch after a failed branch switch).
+  string workspace_branch = 15;
 }
 
 message UpdateSessionResponse {

@@ -3512,16 +3512,74 @@ const workspaceErrorCode = "workspace_error"
 // worktree checked out just now.
 func (e *Engine) workdirForRun(ctx context.Context, sess *sessionv1.Session, run *sessionv1.Run, runs []*sessionv1.Run) (workdir string, newWorktree bool, err error) {
 	first := run.Ordinal == 1
+	var prev *sessionv1.Run
 	for _, r := range runs {
-		if r.Ordinal+1 == run.Ordinal && r.ErrorCode == workspaceErrorCode {
-			first = true
+		if r.RunId == run.RunId || r.Ordinal == 0 || r.Ordinal >= run.Ordinal {
+			continue
+		}
+		if r.Status == sessionv1.RunStatus_RUN_STATUS_ROLLED_BACK || r.Status == sessionv1.RunStatus_RUN_STATUS_CANCELLED {
+			continue
+		}
+		if prev == nil || r.Ordinal > prev.Ordinal {
+			prev = r
 		}
 	}
-	if !first {
-		workdir, err = e.resolveWorkdir(sess)
-		return workdir, false, err
+	if prev != nil && prev.ErrorCode == workspaceErrorCode {
+		first = true
 	}
-	return e.prepareWorkspace(ctx, sess, run.RunId)
+	if first {
+		return e.prepareWorkspace(ctx, sess, run.RunId)
+	}
+	if sess.GetWorkspaceStrategy().GetMode() == identityv1.Workspace_WORKSPACE_IN_PLACE {
+		ws, err := e.st.Workspace(sess.ProjectId)
+		if err != nil {
+			return "", false, err
+		}
+		if !vcs.IsGitRepo(ctx, ws.Path) {
+			return ws.Path, false, nil
+		}
+		cur := vcs.CurrentBranch(ctx, ws.Path)
+		target := sess.GetWorkspaceStrategy().GetBranch()
+		if target == "" || target == cur {
+			return ws.Path, false, nil
+		}
+		if !vcs.HasLocalBranch(ctx, ws.Path, target) {
+			if cur != "" {
+				events, mErr := e.st.Mutate(func(tx *store.Tx) error {
+					sNow, err := tx.GetSession(sess.SessionId)
+					if err != nil {
+						return err
+					}
+					if sNow.WorkspaceStrategy == nil {
+						sNow.WorkspaceStrategy = &sessionv1.WorkspaceStrategy{Mode: identityv1.Workspace_WORKSPACE_IN_PLACE}
+					}
+					if sNow.WorkspaceStrategy.Branch == cur {
+						return nil
+					}
+					sNow.WorkspaceStrategy.Branch = cur
+					if err := putSessionSynced(tx, sNow); err != nil {
+						return err
+					}
+					return tx.AppendEvent(&sessionv1.SessionEvent{
+						SessionId: sess.SessionId,
+						Type:      "session.updated",
+						Session:   sNow,
+					})
+				})
+				if mErr == nil {
+					e.publish(events, nil)
+					if sess.WorkspaceStrategy != nil {
+						sess.WorkspaceStrategy.Branch = cur
+					}
+					sess.Branch = cur
+				}
+			}
+			return ws.Path, false, nil
+		}
+		return e.prepareWorkspace(ctx, sess, run.RunId)
+	}
+	workdir, err = e.resolveWorkdir(sess)
+	return workdir, false, err
 }
 
 // prepareWorkspace sets a session's folder up as its owner chose: a worktree made (from its
@@ -6813,11 +6871,31 @@ func (e *Engine) recordSwitchItem(sessionID, runID string, fromSel, toSel *sessi
 	e.publish(evs, nil)
 }
 
+// currentInPlaceBranch returns the working tree's current Git branch for an
+// in_place session so post-turn metadata tracks branches created or switched
+// by the agent.
+func (e *Engine) currentInPlaceBranch(ctx context.Context, sess *sessionv1.Session, cp *sessionv1.Checkpoint, gitStatus *sessionv1.GitStatus) string {
+	if sess == nil || sess.GetWorkspaceStrategy().GetMode() != identityv1.Workspace_WORKSPACE_IN_PLACE {
+		return ""
+	}
+	if cp != nil {
+		if b := strings.TrimSpace(gitStatus.GetBranch()); b != "" {
+			return b
+		}
+	}
+	ws, err := e.st.Workspace(sess.ProjectId)
+	if err != nil || !vcs.IsGitRepo(ctx, ws.Path) {
+		return ""
+	}
+	return strings.TrimSpace(vcs.CurrentBranch(ctx, ws.Path))
+}
+
 func (e *Engine) finishRunCompleted(sessionID, runID, psID string, cp *sessionv1.Checkpoint, cumStat *sessionv1.DiffStat, resultText string, pendingPlan *sessionv1.PlanReviewPayload, pendingQuestion *sessionv1.UserInputPayload) {
 	e.maybeRefineTitleBeforeTurnEnd(sessionID, runID, cp, resultText)
 	unlock := e.lockSession(sessionID)
 	preSess, _ := e.st.Session(sessionID)
 	gitStatus := e.inspectSessionGitStatus(e.bgCtx, preSess, cp, cumStat)
+	syncedBranch := e.currentInPlaceBranch(e.bgCtx, preSess, cp, gitStatus)
 	if pendingPlan != nil {
 		if existing, rErr := e.st.RuntimeRequests(sessionID); rErr == nil {
 			for _, rq := range existing {
@@ -6877,6 +6955,11 @@ func (e *Engine) finishRunCompleted(sessionID, runID, psID string, cp *sessionv1
 			sess.Progress.DiffStat = cumStat
 		}
 		sess.GitStatus = gitStatus
+		if syncedBranch != "" && sess.GetWorkspaceStrategy().GetMode() == identityv1.Workspace_WORKSPACE_IN_PLACE {
+			if sess.WorkspaceStrategy.Branch != syncedBranch {
+				sess.WorkspaceStrategy.Branch = syncedBranch
+			}
+		}
 		if strings.TrimSpace(resultText) != "" {
 			sess.Result = resultText
 			sess.Progress.LastMessageExcerpt = excerptText(resultText, 240)
@@ -7057,6 +7140,7 @@ func (e *Engine) finishRunInterrupted(sessionID, runID, reason string, cp *sessi
 	unlock := e.lockSession(sessionID)
 	preSess, _ := e.st.Session(sessionID)
 	gitStatus := e.inspectSessionGitStatus(e.bgCtx, preSess, cp, cumStat)
+	syncedBranch := e.currentInPlaceBranch(e.bgCtx, preSess, cp, gitStatus)
 	var nextQueued *sessionv1.Run
 	var nextItem *sessionv1.TurnItem
 	events, err := e.st.Mutate(func(tx *store.Tx) error {
@@ -7109,6 +7193,11 @@ func (e *Engine) finishRunInterrupted(sessionID, runID, reason string, cp *sessi
 			sess.Progress.DiffStat = cumStat
 		}
 		sess.GitStatus = gitStatus
+		if syncedBranch != "" && sess.GetWorkspaceStrategy().GetMode() == identityv1.Workspace_WORKSPACE_IN_PLACE {
+			if sess.WorkspaceStrategy.Branch != syncedBranch {
+				sess.WorkspaceStrategy.Branch = syncedBranch
+			}
+		}
 		if err := tx.PutRun(r); err != nil {
 			return err
 		}
@@ -7256,6 +7345,10 @@ func (e *Engine) finishRunFailedWithCheckpoint(sessionID, runID, code, msg strin
 	unlock := e.lockSession(sessionID)
 	preSess, _ := e.st.Session(sessionID)
 	gitStatus := e.inspectSessionGitStatus(e.bgCtx, preSess, cp, cumStat)
+	var syncedBranch string
+	if code != workspaceErrorCode {
+		syncedBranch = e.currentInPlaceBranch(e.bgCtx, preSess, cp, gitStatus)
+	}
 	var protoFail *sessionv1.Failure
 	if f != nil {
 		protoFail = f.Proto()
@@ -7313,6 +7406,11 @@ func (e *Engine) finishRunFailedWithCheckpoint(sessionID, runID, code, msg strin
 			sess.Progress.DiffStat = cumStat
 		}
 		sess.GitStatus = gitStatus
+		if syncedBranch != "" && sess.GetWorkspaceStrategy().GetMode() == identityv1.Workspace_WORKSPACE_IN_PLACE {
+			if sess.WorkspaceStrategy.Branch != syncedBranch {
+				sess.WorkspaceStrategy.Branch = syncedBranch
+			}
+		}
 		if err := tx.PutRun(r); err != nil {
 			return err
 		}
@@ -8880,6 +8978,10 @@ func (e *Engine) UpdateSession(ctx context.Context, p *Principal, req *sessionv1
 	if req.HasArchived && !p.canStopSession(sess) {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("only the client that started the session may archive it"))
 	}
+	workspaceBranch := strings.TrimSpace(req.WorkspaceBranch)
+	if workspaceBranch != "" && sess.GetWorkspaceStrategy().GetMode() != identityv1.Workspace_WORKSPACE_IN_PLACE {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("workspace_branch can only be updated for in_place sessions"))
+	}
 	archivingNow := req.HasArchived && req.Archived && sess.Status != sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED
 	unarchivingNow := req.HasArchived && !req.Archived && sess.Status == sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED
 	if archivingNow && (sess.ActiveRunId != "" || sess.PendingRequestId != "" || sess.ActiveBackgroundCount > 0 ||
@@ -8952,6 +9054,12 @@ func (e *Engine) UpdateSession(ctx context.Context, p *Principal, req *sessionv1
 		if req.HasPinned {
 			sNow.Pinned = req.Pinned
 		}
+		if workspaceBranch != "" {
+			if sNow.WorkspaceStrategy == nil {
+				sNow.WorkspaceStrategy = &sessionv1.WorkspaceStrategy{Mode: identityv1.Workspace_WORKSPACE_IN_PLACE}
+			}
+			sNow.WorkspaceStrategy.Branch = workspaceBranch
+		}
 		var stoppedBg []*sessionv1.BackgroundTask
 		var stoppedItems []*sessionv1.TurnItem
 		if immediateCleanup && sNow.ActiveDaemonCount > 0 {
@@ -8989,6 +9097,7 @@ func (e *Engine) UpdateSession(ctx context.Context, p *Principal, req *sessionv1
 			cleanTitle == "" &&
 			!req.RegenerateTitle &&
 			!req.HasArchived &&
+			workspaceBranch == "" &&
 			req.ModelSelection == nil &&
 			req.RuntimeMode == identityv1.RuntimeMode_RUNTIME_MODE_UNSPECIFIED &&
 			req.InteractionMode == sessionv1.InteractionMode_INTERACTION_MODE_UNSPECIFIED

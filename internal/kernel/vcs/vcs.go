@@ -218,6 +218,15 @@ func CurrentBranch(ctx context.Context, dir string) string {
 	return ""
 }
 
+// HasLocalBranch reports whether a local branch ref exists in dir.
+func HasLocalBranch(ctx context.Context, dir, branch string) bool {
+	if branch == "" {
+		return false
+	}
+	_, err := runGit(ctx, dir, nil, "show-ref", "--verify", "--quiet", "refs/heads/"+branch)
+	return err == nil
+}
+
 func (m *Manager) SwitchBranch(ctx context.Context, dir, branch string) error {
 	unlock := m.lockRepo(dir)
 	defer unlock()

@@ -107,6 +107,38 @@ export function workspaceFailedRun(proj: SessionProjection | null | undefined): 
   return proj?.items.findLast((it) => it.kind === TurnItemKind.WORKSPACE && it.status === "failed")?.runId;
 }
 
+export type FailedWorkspaceSwitch = {
+  currentBranch: string;
+  targetBranch: string;
+};
+
+/** If the latest (or given) run failed while switching an in_place folder's branch, return its current and target branches. */
+export function failedWorkspaceSwitch(
+  proj: SessionProjection | null | undefined,
+  runId?: string,
+): FailedWorkspaceSwitch | undefined {
+  if (!proj) return undefined;
+  const targetRunId = runId ?? proj.runs.findLast(
+    (r) => r.status !== RunStatus.QUEUED && r.status !== RunStatus.ROLLED_BACK && r.status !== RunStatus.CANCELLED,
+  )?.runId;
+  const it = proj.items.findLast(
+    (x) => x.kind === TurnItemKind.WORKSPACE && x.status === "failed" && (!targetRunId || x.runId === targetRunId),
+  );
+  if (!it?.workspace || it.workspace.action !== WorkspaceAction.SWITCH || !it.workspace.previousBranch) {
+    return undefined;
+  }
+  return { currentBranch: it.workspace.previousBranch, targetBranch: it.workspace.branch };
+}
+
+/** Localized headline, advice hint, and primary action label for a failed in_place branch switch. */
+export function workspaceSwitchFailureCopy(sw: FailedWorkspaceSwitch): { headline: string; hint: string; stayLabel: string } {
+  return {
+    headline: t("workspace.switchFailedHeadline", { target: sw.targetBranch }),
+    hint: t("workspace.switchFailedHint", { current: sw.currentBranch }),
+    stayLabel: t("workspace.stayOnBranch", { branch: sw.currentBranch }),
+  };
+}
+
 const itemSeq = (it: TurnItem) => it.seq * 4n;
 
 /** Who an actor is, as a session's created_by and a turn's asker say it: "owner" for the owner (or none told), else its client id. */

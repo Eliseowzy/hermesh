@@ -275,7 +275,7 @@ func TestMCPGateway(t *testing.T) {
 	// closes it, so the agent works under the new name at once (it held
 	// the Mac to the old one, and was refused, for as long as the tunnel
 	// was kept).
-	for _, name := range []string{"the-mac", "owner-mac"} {
+	for _, name := range []string{"工作室 MacBook Pro", "owner-mac"} {
 		if _, err := mac.client.RenameMachine(ctx, &localv1.RenameMachineRequest{MachineId: local.MachineId, MachineName: name}); err != nil {
 			t.Fatal(err)
 		}

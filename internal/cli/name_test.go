@@ -22,3 +22,25 @@ func TestCheckName(t *testing.T) {
 		t.Fatalf("by id: %v", err)
 	}
 }
+
+func TestFindMachine(t *testing.T) {
+	ms := []machineRef{
+		{ID: "m_1", Name: "MacBook Pro"},
+		{ID: "m_2", Name: "工作室 Mac"},
+	}
+	for _, q := range []string{"MacBook Pro", "macbook pro", "MACBOOK PRO", "m_1"} {
+		m, ok := findMachine(ms, q)
+		if !ok || m.ID != "m_1" {
+			t.Errorf("findMachine(%q) = %+v, %v; want m_1", q, m, ok)
+		}
+	}
+	for _, q := range []string{"工作室 Mac", "工作室 mac", "m_2"} {
+		m, ok := findMachine(ms, q)
+		if !ok || m.ID != "m_2" {
+			t.Errorf("findMachine(%q) = %+v, %v; want m_2", q, m, ok)
+		}
+	}
+	if _, ok := findMachine(ms, "nope"); ok {
+		t.Error("findMachine(\"nope\") succeeded, want false")
+	}
+}

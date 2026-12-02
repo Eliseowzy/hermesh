@@ -125,14 +125,14 @@ func TestMachineOnlyMac(t *testing.T) {
 		t.Fatal(err)
 	}
 	st, err := work.GetStatus(ctx, &localv1.GetStatusRequest{})
-	if err != nil || !st.MachineOnly || st.Initialized || st.OwnerId != home.OwnerId || st.LocalMachineName != "work-mac" || st.DeviceKeyId != "" {
+	if err != nil || !st.MachineOnly || st.Initialized || st.OwnerId != home.OwnerId || st.LocalMachineName != "Work Mac" || st.DeviceKeyId != "" {
 		t.Fatalf("work Mac status: %v %v", st, err)
 	}
 	eventually(t, 30*time.Second, "the owner lists the work Mac online", func() bool {
 		res, err := w.app.client.ListMachines(ctx, &localv1.ListMachinesRequest{})
 		for _, m := range res.GetMachines() {
 			if m.MachineId == st.LocalMachineId {
-				return err == nil && m.Online && m.MachineName == "work-mac" && m.DeviceKeyId == ""
+				return err == nil && m.Online && m.MachineName == "Work Mac" && m.DeviceKeyId == ""
 			}
 		}
 		return false
@@ -177,9 +177,9 @@ func TestMachineOnlyMac(t *testing.T) {
 	// The agent, granted all machines, runs a session there.
 	eventually(t, time.Minute, "the agent sees the work Mac's project", func() bool {
 		r := w.cli(30*time.Second, "project", "list")
-		return r.code == 0 && strings.Contains(r.stdout, "work-mac/billing")
+		return r.code == 0 && strings.Contains(r.stdout, "Work Mac/billing")
 	})
-	r := w.cli(2*time.Minute, "session", "start", "--project", "work-mac/billing", "--agent", "gemini", "--wait", "-o", "json", "--prompt", "ask 选哪个颜色|红,蓝")
+	r := w.cli(2*time.Minute, "session", "start", "--project", "Work Mac/billing", "--agent", "gemini", "--wait", "-o", "json", "--prompt", "ask 选哪个颜色|红,蓝")
 	s := firstSession(r.stdout)
 	if s.SessionID == "" {
 		t.Fatalf("start on the work Mac: %+v", r)
@@ -214,7 +214,7 @@ func TestMachineOnlyMac(t *testing.T) {
 		return g.Status == "idle" && strings.Contains(g.Result, "answer: v-红")
 	})
 	// …and stops.
-	long := firstSession(w.cli(2*time.Minute, "session", "start", "--project", "work-mac/billing", "--agent", "gemini", "-o", "json", "--prompt", "shell sleep 1800").stdout)
+	long := firstSession(w.cli(2*time.Minute, "session", "start", "--project", "Work Mac/billing", "--agent", "gemini", "-o", "json", "--prompt", "shell sleep 1800").stdout)
 	eventually(t, time.Minute, "the long session runs", func() bool { return w.get(long.SessionID).Status == "running" })
 	if _, err := workSessions.InterruptSession(ctx, &sessionv1.InterruptSessionRequest{SessionId: long.SessionID}); err != nil {
 		t.Fatalf("stop the session on the work Mac: %v", err)
@@ -292,12 +292,12 @@ func TestMachineOnlyMac(t *testing.T) {
 	// The owner's Mac hears of it at its next poll of the relay.
 	eventually(t, 15*time.Second, "a Mac that left gone from the owner's machines", func() bool { return listed(again.LocalMachineId) == nil })
 
-	// A Mac called like one the owner has gets the next free name.
+	// A Mac called like one the owner has (even differing in case) gets the next free name.
 	typed, typedSock := w.otherMac("typed-mac", env)
-	typedSt := w.joinTyped(typed, home, "Owner Mac")
-	eventually(t, 30*time.Second, "it is named owner-mac-2", func() bool {
+	typedSt := w.joinTyped(typed, home, "Owner-Mac")
+	eventually(t, 30*time.Second, "it is named Owner-Mac-2", func() bool {
 		m := listed(typedSt.LocalMachineId)
-		return m != nil && m.MachineName == "owner-mac-2"
+		return m != nil && m.MachineName == "Owner-Mac-2"
 	})
 
 	// It becomes a trusted device too, as any Mac joins; its machine stays.

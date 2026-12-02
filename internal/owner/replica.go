@@ -1274,7 +1274,7 @@ func (s *sources) state() (*localv1.WatchSessionsResponse, string) {
 			m.Unreachable = append(m.Unreachable, &localv1.Unreachable{MachineId: id, MachineName: f.name, Error: f.err})
 		}
 	}
-	slices.SortFunc(m.Unreachable, func(a, b *localv1.Unreachable) int { return strings.Compare(a.MachineName, b.MachineName) })
+	slices.SortFunc(m.Unreachable, func(a, b *localv1.Unreachable) int { return compareMachineNames(a.MachineName, b.MachineName) })
 	slices.Sort(ready)
 	fp := strings.Join(ready, ",")
 	for _, u := range m.Unreachable {

@@ -2796,6 +2796,16 @@
         }
       }
     },
+    "Agents find projects as “name/project” and will see the new name. Names can’t contain /.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "agent 用“名称/项目”找到项目，改名后它们会看到新名字。名称不能包含 /。"
+          }
+        }
+      }
+    },
     "Agents find projects as “name/project” and will see the new name. Use lowercase letters, digits and -.": {
       "localizations": {
         "zh-Hans": {

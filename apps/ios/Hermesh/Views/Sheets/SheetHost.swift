@@ -471,7 +471,7 @@ struct PairingSheet: View {
             switch p.kind {
             case .machine:
                 Section {
-                    TextField("Machine name", text: $machineName).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    TextField("Machine name", text: $machineName).autocorrectionDisabled()
                         .accessibilityIdentifier("machine-name")
                 } header: {
                     Text("Name this machine")

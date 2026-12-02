@@ -234,7 +234,7 @@ message Signed {
   - in both cases it can only operate on sessions it created.
 
 **Machine names**:
-- Rule: lowercase letters, digits and `-`, length 1–63, unique per owner.
+- Rule: arbitrary UTF-8 (letters of any script, uppercase/lowercase, digits, spaces, symbols), no `/` or control characters, 1–64 bytes, unique per owner (case-insensitively).
 - Defaults to the hostname in the pairing request; can be changed in the app.
 - Written into the MachineCert signed by the owner, so **the relay cannot change it**.
 - Machine names are metadata the relay can see. If a hostname contains a real name, the app suggests renaming it.
@@ -793,7 +793,7 @@ hermesh session diff <session_id> [--turn N] [--stat]
 ```
 
 - Config directory: `~/.config/hermesh/` (overridable with `HERMESH_HOME`), holding the client key, in-progress pairing state, grant and trust anchor.
-- `--project` is written as `machine/project` (e.g. `vps-1/demo`); if the project name exists on only one machine, the project name alone is enough; if several machines have it, it is an error that lists the candidate addresses. Machine names contain only `[a-z0-9-]` and project names only `[a-z0-9._-]`, so `/` is never ambiguous.
+- `--project` is written as `machine/project` (e.g. `vps-1/demo`); if the project name exists on only one machine, the project name alone is enough; if several machines have it, it is an error that lists the candidate addresses. Neither machine names nor project names (`[a-z0-9._-]`) may contain `/`, so `/` is never ambiguous.
 - When a machine is offline its projects cannot be listed (projects are stored only on the machine), so the list shows it as a single row `machine/*` with status `offline` and the last-seen time. Offline is a status in the list, not an error: as long as the relay answers, the list command succeeds; it fails with exit code 4 only when the machine the command needs is offline.
 - The project description is filled in by the owner when adding the project (at most 200 characters) and is delivered to the machine with the signed admin command; adding a project with the same name again changes it.
 - `--machine` (the filter for `projects` and `session list`) accepts either a machine name or a machine_id.

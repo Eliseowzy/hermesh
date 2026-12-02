@@ -242,25 +242,38 @@ func TestUserJourney(t *testing.T) {
 		ps["vps-1/demo"]["active_sessions"] != float64(0) || ps["vps-1/demo"]["running_sessions"] != nil {
 		t.Fatalf("projects json: %v", ps)
 	}
-	// A machine's name is a setting: renaming signs nothing, the agent sees
-	// the new name (from the machine itself) and the old one is gone.
+	// A machine's name is a setting: renaming signs nothing, supports
+	// uppercase, spaces and Unicode, the agent sees the new name (from the
+	// machine itself) and the old one is gone.
 	renameFrom := len(app.signedTypes())
-	if _, err := app.client.RenameMachine(ctx, &localv1.RenameMachineRequest{MachineId: vps1.MachineId, MachineName: "vps-one"}); err != nil {
+	if _, err := app.client.RenameMachine(ctx, &localv1.RenameMachineRequest{MachineId: vps1.MachineId, MachineName: "VPS One"}); err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, 30*time.Second, "the agent sees the new name", func() bool { return listed(grokEnv)["vps-one/demo"] != nil })
+	eventually(t, 30*time.Second, "the agent sees the new name", func() bool { return listed(grokEnv)["VPS One/demo"] != nil })
+	// Case-insensitive lookup finds "VPS One" when passed as "vps one".
+	if r := cli(grokEnv, 30*time.Second, "project", "list", "--machine", "vps one", "--output", "json"); r.code != 0 || !strings.Contains(r.stdout, `"VPS One/demo"`) {
+		t.Fatalf("case-insensitive --machine lookup failed: %+v", r)
+	}
 	// The old name: unknown, or (while the relay's list lags) refused by
 	// the machine itself.
 	if r := cli(grokEnv, 30*time.Second, "session", "start", "--project", "vps-1/demo", "--prompt", "x"); r.code == 0 {
 		t.Fatalf("the old name still resolves: %+v", r)
 	}
+	// Chinese / Unicode names work end to end.
+	if _, err := app.client.RenameMachine(ctx, &localv1.RenameMachineRequest{MachineId: vps1.MachineId, MachineName: "我的电脑"}); err != nil {
+		t.Fatalf("rename to Chinese name: %v", err)
+	}
+	eventually(t, 30*time.Second, "the agent sees the Chinese name", func() bool { return listed(grokEnv)["我的电脑/demo"] != nil })
 	if _, err := app.client.RenameMachine(ctx, &localv1.RenameMachineRequest{MachineId: vps1.MachineId, MachineName: "vps-1"}); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, 30*time.Second, "the name back", func() bool { return listed(grokEnv)["vps-1/demo"] != nil })
-	// A name with nothing usable (all Chinese) is refused, not saved as "machine".
-	if _, err := app.client.RenameMachine(ctx, &localv1.RenameMachineRequest{MachineId: vps1.MachineId, MachineName: "我的电脑"}); connect.CodeOf(err) != connect.CodeInvalidArgument {
-		t.Fatalf("rename to an all-Chinese name: %v", err)
+	// A name with '/' is refused; case-insensitive duplicates are refused.
+	if _, err := app.client.RenameMachine(ctx, &localv1.RenameMachineRequest{MachineId: vps1.MachineId, MachineName: "vps/1"}); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("rename with '/': %v", err)
+	}
+	if _, err := app.client.RenameMachine(ctx, &localv1.RenameMachineRequest{MachineId: vps1.MachineId, MachineName: "OWNER-MAC"}); connect.CodeOf(err) != connect.CodeAlreadyExists {
+		t.Fatalf("case-insensitive duplicate rename: %v", err)
 	}
 	if listed(grokEnv)["vps-1/demo"] == nil {
 		t.Fatal("a refused rename changed the name")

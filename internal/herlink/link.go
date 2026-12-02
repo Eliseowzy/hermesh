@@ -639,7 +639,7 @@ func (l *Link) projectAgent(project string) string {
 				if _, after, ok := strings.Cut(p.Address, "/"); ok {
 					pid = after
 				}
-				if (project == p.Address || project == pid) && len(m.Agents) > 0 {
+				if (strings.EqualFold(project, p.Address) || project == pid) && len(m.Agents) > 0 {
 					ag = m.Agents[0]
 					break
 				}
@@ -657,7 +657,7 @@ func (l *Link) projectAgent(project string) string {
 				if _, after, ok := strings.Cut(p.Address, "/"); ok {
 					pid = after
 				}
-				if project == p.Address || project == pid {
+				if strings.EqualFold(project, p.Address) || project == pid {
 					return lt.Agents[0]
 				}
 			}
@@ -821,7 +821,7 @@ func (l *Link) rememberAgentTopology(doc []byte) bool {
 	before, _ := json.Marshal(l.st.Topology)
 	for _, k := range order {
 		idx := slices.IndexFunc(l.st.Topology.Machines, func(m topoMachine) bool {
-			return (ids[k] != "" && m.ID == ids[k]) || m.Name == names[k]
+			return (ids[k] != "" && m.ID == ids[k]) || strings.EqualFold(m.Name, names[k])
 		})
 		if idx >= 0 {
 			l.st.Topology.Machines[idx].Agents = byMachine[k]

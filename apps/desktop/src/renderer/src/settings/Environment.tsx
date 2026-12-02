@@ -23,6 +23,7 @@ import { RemoteDesktop } from "./RemoteDesktop";
 import { StayOnline } from "./StayOnline";
 import { Storage, useWorkspaces } from "./Storage";
 import { SRow } from "./common";
+import { validateMachineName } from "./machineName";
 import { screenState } from "../screenModel";
 
 // An environment's page and what opens from it (docs/settings-environments.md §5.3): a machine
@@ -76,13 +77,7 @@ export async function addEnvironmentMenu(st: Store, t: TFunction<"settings">) {
 /** Makes this Mac an environment (Touch ID: its machine is signed by the root key). */
 export const addThisMac = (st: Store) => st.run(() => local.setLocalMachine({ enabled: true, machineName: st.status?.localMachineName ?? "" }));
 
-/** A machine name as hermeshd's machine.CleanName makes it: lowercase letters, digits and -, at most 63 bytes; "" when nothing is left. */
-export function cleanName(s: string): string {
-  let n = s.trim().toLowerCase();
-  if (n.endsWith(".local")) n = n.slice(0, -".local".length);
-  n = n.replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
-  return n.length > 63 ? n.slice(0, 63).replace(/^-+|-+$/g, "") : n;
-}
+export { validateMachineName };
 
 /**
  * The environment page, or what opens from it: item is "<machine id>[/providers[/<agent>] |
@@ -281,8 +276,8 @@ function IdentityGroup({ m }: { m: Machine }) {
   const [value, setValue] = useState(m.machineName);
   const canceling = useRef(false);
   useEffect(() => setValue(m.machineName), [m.machineName]);
-  const name = cleanName(value);
-  const hint = !value.trim() || name === value.trim() ? "" : name ? t("machines.nameSavedAs", { name }) : t("machines.nameUnusable");
+  const { name, error } = validateMachineName(value);
+  const hint = error === "slash" ? t("machines.nameNoSlash") : error === "tooLong" ? t("machines.nameTooLong") : "";
   const save = () => {
     if (canceling.current) {
       canceling.current = false;
@@ -298,7 +293,7 @@ function IdentityGroup({ m }: { m: Machine }) {
           <label className="ft" htmlFor="env-name">{t("env.name")}</label>
           <input
             id="env-name"
-            className="field mono set-name"
+            className="field set-name"
             value={value}
             spellCheck={false}
             disabled={!m.online && !m.local}
@@ -318,7 +313,7 @@ function IdentityGroup({ m }: { m: Machine }) {
         </div>
         <MaxModeRow m={m} />
       </div>
-      <p className={`set-foot ${hint && !name ? "warn" : ""}`}>{hint || t("env.nameNote")}</p>
+      <p className={`set-foot ${error ? "warn" : ""}`}>{hint || t("env.nameNote")}</p>
     </div>
   );
 }

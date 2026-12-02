@@ -1093,7 +1093,10 @@ final class AppModel {
         }
         let prevReachable = Set(known.filter { $0.online && $0.unreachable.isEmpty }.map(\.machineID))
         let prevMachineIDs = Set(known.map(\.machineID))
-        machines = upsert(machines, holdingState(r.machines, known: heldKnown, relayConnected: status.relayConnected), removed: r.removedMachineIds, key: \.machineID).sorted { $0.machineName < $1.machineName }
+        machines = upsert(machines, holdingState(r.machines, known: heldKnown, relayConnected: status.relayConnected), removed: r.removedMachineIds, key: \.machineID).sorted {
+            let cmp = $0.machineName.localizedCaseInsensitiveCompare($1.machineName)
+            return cmp == .orderedSame ? $0.machineName < $1.machineName : cmp == .orderedAscending
+        }
         let activeMachineIDs = Set(machines.map(\.machineID))
         knownMachineStatus = knownMachineStatus.filter { activeMachineIDs.contains($0.key) }
         NoticeKey.herEnvironments = machines.filter(\.her.enabled).count

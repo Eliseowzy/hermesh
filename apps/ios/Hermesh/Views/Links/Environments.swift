@@ -329,31 +329,41 @@ struct EnvironmentNameView: View {
     let id: String
     @State private var name = ""
 
+    private var normalizedName: String {
+        name.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    private var nameValid: Bool {
+        let n = normalizedName
+        return !n.isEmpty && !n.contains("/") && n.utf8.count <= 64
+    }
+
     var body: some View {
         let m = model.machines.first { $0.machineID == id }
         List {
             Section {
-                TextField("Name", text: $name).textInputAutocapitalization(.never).autocorrectionDisabled().font(.body.monospaced())
+                TextField("Name", text: $name).autocorrectionDisabled()
                     .submitLabel(.done).onSubmit(save)
                     .accessibilityIdentifier("env-name-field")
             } footer: {
-                Text("Agents find projects as “name/project” and will see the new name. Use lowercase letters, digits and -.")
+                Text("Agents find projects as “name/project” and will see the new name. Names can’t contain /.")
             }
         }
         .navigationTitle("Name")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button("Save", systemImage: "checkmark", role: .confirm, action: save).disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || name == m?.machineName)
+                Button("Save", systemImage: "checkmark", role: .confirm, action: save).disabled(!nameValid || normalizedName == m?.machineName)
             }
         }
         .onAppear { name = m?.machineName ?? "" }
     }
 
     private func save() {
-        guard let m = model.machines.first(where: { $0.machineID == id }), !name.isEmpty, name != m.machineName else { return }
+        let n = normalizedName
+        guard let m = model.machines.first(where: { $0.machineID == id }), nameValid, n != m.machineName else { return }
         Task {
-            await model.rename(m, to: name)
+            await model.rename(m, to: n)
             dismiss()
         }
     }

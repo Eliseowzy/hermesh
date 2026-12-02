@@ -340,7 +340,7 @@ func onlyMachineClients(l *machine.Local) []*localv1.Client {
 
 // onlyThisMachine refuses a machine id other than this one.
 func onlyThisMachine(l *machine.Local, machineID string) error {
-	if info := l.Info(); machineID != "" && machineID != info.MachineId && machineID != info.MachineName {
+	if info := l.Info(); machineID != "" && machineID != info.MachineId && !strings.EqualFold(machineID, info.MachineName) {
 		return connect.NewError(connect.CodeNotFound, fmt.Errorf("no machine %q", machineID))
 	}
 	return nil

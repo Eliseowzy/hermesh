@@ -12,13 +12,14 @@ import (
 	"math"
 	"net/http"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
@@ -349,10 +350,25 @@ func (n *Machine) SetSelfErase(v bool) {
 	n.mu.Unlock()
 }
 
-var nameRE = regexp.MustCompile(`[^a-z0-9-]+`)
+// MaxNameBytes is the longest a machine name may be, in UTF-8 bytes
+// (matching agent labels and relay pairing labels).
+const MaxNameBytes = 64
 
-// SanitizeName turns s into a machine name: lowercase letters, digits and
-// '-', at most 63 bytes ("machine" if nothing is left).
+func collapseName(s string) string {
+	return strings.Join(strings.FieldsFunc(s, func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.IsControl(r)
+	}), " ")
+}
+
+func truncateUTF8(s string, max int) string {
+	for len(s) > max {
+		_, n := utf8.DecodeLastRuneInString(s)
+		s = s[:len(s)-n]
+	}
+	return strings.TrimSpace(s)
+}
+
+// SanitizeName turns s into a valid machine name ("machine" if empty).
 func SanitizeName(s string) string {
 	if s = CleanName(s); s == "" {
 		s = "machine"
@@ -360,15 +376,35 @@ func SanitizeName(s string) string {
 	return s
 }
 
-// CleanName is SanitizeName without the fallback: "" when nothing is left
-// (a name all Chinese, say), which a rename refuses.
+// CleanName normalizes s into a valid machine name: collapses whitespace and
+// control characters, removes '/' (the separator in machine/project addresses),
+// and truncates to MaxNameBytes without splitting UTF-8 runes. Returns "" when
+// nothing is left.
 func CleanName(s string) string {
-	s = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(s)), ".local")
-	s = strings.Trim(nameRE.ReplaceAllString(s, "-"), "-")
-	if len(s) > 63 {
-		s = strings.Trim(s[:63], "-")
+	s = collapseName(s)
+	if strings.ContainsRune(s, '/') {
+		s = strings.Trim(s, "/ ")
+		s = strings.ReplaceAll(s, "/", "-")
+		s = collapseName(s)
 	}
-	return s
+	return truncateUTF8(s, MaxNameBytes)
+}
+
+// ValidateName checks a user-chosen machine name: non-empty, no '/', and at
+// most MaxNameBytes UTF-8 bytes (after collapsing whitespace and control
+// characters).
+func ValidateName(s string) (string, error) {
+	s = collapseName(s)
+	if s == "" {
+		return "", errors.New("machine name cannot be empty")
+	}
+	if strings.ContainsRune(s, '/') {
+		return "", errors.New("machine name cannot contain /")
+	}
+	if len(s) > MaxNameBytes {
+		return "", fmt.Errorf("machine name is at most %d bytes", MaxNameBytes)
+	}
+	return s, nil
 }
 
 // SetName sets the machine's name, a setting: the name it reports and

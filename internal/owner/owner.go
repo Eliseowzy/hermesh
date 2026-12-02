@@ -14,7 +14,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -22,6 +21,7 @@ import (
 	"sync/atomic"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"connectrpc.com/connect"
 	"github.com/oklog/ulid/v2"
@@ -2084,7 +2084,7 @@ func (o *Owner) SetLocalMachine(ctx context.Context, enabled bool, name string) 
 	}
 	o.localStartMu.Unlock()
 	if name == "" {
-		name, _ = os.Hostname()
+		name = machine.HostLabel("")
 	}
 	nc, err := o.localMachineCert(ownerID, rootPub)
 	if err != nil {
@@ -2340,14 +2340,20 @@ func (o *Owner) stopLocalMachineLocked() {
 // SanitizeMachineName turns s into a machine name (see machine.SanitizeName).
 func SanitizeMachineName(s string) string { return machine.SanitizeName(s) }
 
-// renameTo is the name a rename gives: refused when nothing of s is left,
-// rather than turned into "machine" as a pairing's would be.
+// renameTo validates a user-chosen machine name (non-empty, no '/', <= 64 bytes).
 func renameTo(s string) (string, error) {
-	name := machine.CleanName(s)
-	if name == "" {
-		return "", connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("%q has no letter or digit; a machine name uses lowercase letters, digits and -", strings.TrimSpace(s)))
+	name, err := machine.ValidateName(s)
+	if err != nil {
+		return "", connect.NewError(connect.CodeInvalidArgument, err)
 	}
 	return name, nil
+}
+
+func compareMachineNames(a, b string) int {
+	if c := strings.Compare(strings.ToLower(a), strings.ToLower(b)); c != 0 {
+		return c
+	}
+	return strings.Compare(a, b)
 }
 
 // kPendingNames: machine id → a name chosen at approval, to set on the
@@ -2565,8 +2571,14 @@ func (o *Owner) ApproveMachinePairing(ctx context.Context, code, name string) (s
 	}
 	// The machine names itself with the label it asked with; a different
 	// name chosen here is set on it once it connects (a setting).
-	if name = SanitizeMachineName(name); name == "machine" && pr.Label != "" {
-		name = SanitizeMachineName(pr.Label)
+	defName := SanitizeMachineName(pr.Label)
+	if strings.TrimSpace(name) == "" {
+		name = defName
+	} else {
+		var err error
+		if name, err = renameTo(name); err != nil {
+			return "", "", err
+		}
 	}
 	machines, err := o.ListMachines(ctx)
 	if err != nil {
@@ -2576,18 +2588,18 @@ func (o *Owner) ApproveMachinePairing(ctx context.Context, code, name string) (s
 	taken := map[string]bool{}
 	for _, n := range machines {
 		if n.MachineId != machineID {
-			taken[n.MachineName] = true
+			taken[strings.ToLower(n.MachineName)] = true
 		}
 	}
-	if taken[name] {
+	if taken[strings.ToLower(name)] {
 		// The name it asked with is taken (two Macs both called "MacBook
 		// Pro"): the next free one. A name chosen here must be free.
-		if name != SanitizeMachineName(pr.Label) {
+		if !strings.EqualFold(name, defName) {
 			return "", "", connect.NewError(connect.CodeAlreadyExists, fmt.Errorf("a machine named %q already exists", name))
 		}
 		name = freeName(name, taken)
 	}
-	if name != SanitizeMachineName(pr.Label) {
+	if name != defName {
 		o.setPendingName(machineID, name)
 	}
 	if pr.ConfirmMatch {
@@ -2617,17 +2629,27 @@ func (o *Owner) ApproveMachinePairing(ctx context.Context, code, name string) (s
 	return machineID, match, nil
 }
 
-// freeName is name with the first suffix ("-2", "-3", …) not taken, within
-// a machine name's 63 bytes.
+// freeName is name with the first suffix ("-2", "-3", …) not taken
+// (case-insensitively), within a machine name's MaxNameBytes.
 func freeName(name string, taken map[string]bool) string {
+	lowerTaken := make(map[string]bool, len(taken))
+	for k, v := range taken {
+		if v {
+			lowerTaken[strings.ToLower(k)] = true
+		}
+	}
 	for i := 2; ; i++ {
 		suffix := fmt.Sprintf("-%d", i)
 		base := name
-		if len(base)+len(suffix) > 63 {
-			base = strings.TrimRight(base[:63-len(suffix)], "-")
+		maxBase := machine.MaxNameBytes - len(suffix)
+		for len(base) > maxBase {
+			_, n := utf8.DecodeLastRuneInString(base)
+			base = base[:len(base)-n]
 		}
-		if !taken[base+suffix] {
-			return base + suffix
+		base = strings.TrimRight(strings.TrimSpace(base), "-")
+		cand := base + suffix
+		if !lowerTaken[strings.ToLower(cand)] {
+			return cand
 		}
 	}
 }
@@ -2772,7 +2794,7 @@ func (o *Owner) machinesFrom(res *relayv1.ListMachinesResponse) []*localv1.Machi
 		out = append(out, &localv1.Machine{MachineId: nc.MachineId, MachineName: name, Online: e.Online, LastSeen: seen, Version: e.Version,
 			Local: nc.MachineId == local, DeviceKeyId: nc.DeviceKeyId})
 	}
-	slices.SortFunc(out, func(a, b *localv1.Machine) int { return strings.Compare(a.MachineName, b.MachineName) })
+	slices.SortFunc(out, func(a, b *localv1.Machine) int { return compareMachineNames(a.MachineName, b.MachineName) })
 	return out
 }
 
@@ -2888,7 +2910,7 @@ func (o *Owner) withLocal(listed []*localv1.Machine, err error) ([]*localv1.Mach
 			out = append(out, m)
 		}
 	}
-	slices.SortFunc(out, func(a, b *localv1.Machine) int { return strings.Compare(a.MachineName, b.MachineName) })
+	slices.SortFunc(out, func(a, b *localv1.Machine) int { return compareMachineNames(a.MachineName, b.MachineName) })
 	return out, nil
 }
 
@@ -2912,6 +2934,11 @@ func (o *Owner) findMachine(ctx context.Context, idOrName string) (*localv1.Mach
 	}
 	for _, n := range machines {
 		if n.MachineId == idOrName || n.MachineName == idOrName {
+			return n, nil
+		}
+	}
+	for _, n := range machines {
+		if strings.EqualFold(n.MachineName, idOrName) {
 			return n, nil
 		}
 	}
@@ -3086,7 +3113,7 @@ func (o *Owner) RenameMachine(ctx context.Context, machineID, name string) error
 		return err
 	}
 	for _, m := range machines {
-		if m.MachineName == name && m.MachineId != n.MachineId {
+		if strings.EqualFold(m.MachineName, name) && m.MachineId != n.MachineId {
 			return connect.NewError(connect.CodeAlreadyExists, fmt.Errorf("a machine named %q already exists", name))
 		}
 	}
@@ -3179,7 +3206,7 @@ func onlineMachinesFrom(machines []*localv1.Machine, only string) ([]*localv1.Ma
 	var on []*localv1.Machine
 	var off []*localv1.Unreachable
 	for _, n := range machines {
-		if only != "" && n.MachineId != only && n.MachineName != only {
+		if only != "" && n.MachineId != only && !strings.EqualFold(n.MachineName, only) {
 			continue
 		}
 		if n.Online || n.Local {

@@ -266,10 +266,16 @@ func checkName(ref machineRef, n *peer.Machine) error {
 		hint: "it was probably just renamed: run `hermesh project list` again; if this keeps happening, the relay may be tampering"}
 }
 
-// findMachine returns the machine with that name or id.
+// findMachine returns the machine with that name or id (exact match first,
+// then case-insensitive by name).
 func findMachine(machines []machineRef, nameOrID string) (machineRef, bool) {
 	for _, m := range machines {
 		if m.ID == nameOrID || m.Name == nameOrID {
+			return m, true
+		}
+	}
+	for _, m := range machines {
+		if strings.EqualFold(m.Name, nameOrID) {
 			return m, true
 		}
 	}

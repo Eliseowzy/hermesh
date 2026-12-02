@@ -11,9 +11,10 @@ on:
         default: false
 
 concurrency:
-  # A refreshed PR includes its previous changes. Each push has a separate diff.
-  group: ci-${{ github.event_name == 'pull_request' && github.run_attempt == '1' && github.event.action != 'reopened' && format('pr-{0}', github.event.number) || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == '1' && github.event.action == 'synchronize' }}
+  # A refreshed PR includes its previous changes; superseded main pushes are
+  # covered by the newest main tip so back-to-back merges do not flood macOS runners.
+  group: ci-${{ github.event_name == 'pull_request' && github.run_attempt == '1' && github.event.action != 'reopened' && format('pr-{0}', github.event.number) || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && 'main') || github.run_id }}
+  cancel-in-progress: ${{ github.run_attempt == '1' && ((github.event_name == 'pull_request' && github.event.action == 'synchronize') || (github.event_name == 'push' && github.ref == 'refs/heads/main')) }}
 
 permissions:
   contents: read
@@ -97,9 +98,11 @@ jobs:
           if [ "$SELECTED" != true ]; then
             shards='["smoke"]'
           elif [ "$SUITE" = full ]; then
-            shards='["full/1","full/2","full/3","full/4"]'
+            shards='["full/1","full/2","full/3","full/4","full/5"]'
           else
-            shards=$(jq -cn --arg s "$SUITE" '[$s | splits(" +") | select(. != "" and . != "smoke")] as $l
+            shards=$(jq -cn --arg s "$SUITE" '
+              [$s | splits(" +") | select(. != "" and . != "smoke")
+               | if . == "SessionDetailUITests" then ("SessionDetailUITests/1", "SessionDetailUITests/2") else . end] as $l
               | if ($l | length) > 1 then ["smoke " + $l[0]] + $l[1:] else [(["smoke"] + $l) | join(" ")] end')
           fi
           multi=$(jq -r 'length > 1' <<< "$shards")
@@ -111,6 +114,7 @@ jobs:
           EXHAUSTIVE: ${{ inputs.full || steps.route.outputs.mode == 'full' }}
           APP: ${{ steps.route.outputs.app }}
           DESKTOP_E2E: ${{ steps.route.outputs.desktop_e2e }}
+          DESKTOP_MACOS: ${{ steps.route.outputs.desktop_macos }}
           HER_INT: ${{ steps.route.outputs.her_integration }}
           CONSOLE_ONLY: ${{ steps.route.outputs.console_only }}
         run: |
@@ -129,9 +133,11 @@ jobs:
               shards='[{"specs":"shell","run":"^TestDesktop$/^shell$","skip":""}]'
             fi
           fi
+          # Backward-compatible fallback when a PR's base route.py predates desktop_macos.
+          need_macos_e2e="${DESKTOP_MACOS:-$DESKTOP_E2E}"
           app_macos=false
           if [ "$CONSOLE_ONLY" != true ]; then
-            if [ "$EXHAUSTIVE" = true ] || [ "$DESKTOP_E2E" = true ]; then
+            if [ "$EXHAUSTIVE" = true ] || [ "$need_macos_e2e" = true ]; then
               app_macos=true
             elif [ "$EVENT" != pull_request ] && [ "$APP" = true ]; then
               app_macos=true
@@ -177,7 +183,15 @@ jobs:
       - name: Trust the restored Go core
         if: steps.core.outputs.cache-hit == 'true'
         run: touch apps/ios/build/HermeshCore.xcframework/Info.plist
+      - name: Cache SwiftPM packages
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/spm-cache
+          key: ios-spm-${{ hashFiles('apps/ios/Hermesh.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'packages/HermeshKit/Package.swift') }}
+          restore-keys: ios-spm-
       - name: Build the app and its UI tests
+        env:
+          SPM_CACHE_DIR: ${{ runner.temp }}/spm-cache
         run: apps/ios/scripts/test-demo-ui.sh "$RUNNER_TEMP/ios-demo" build
       # An artifact keeps no file modes: the products go as a tarball.
       - name: Pack the products
@@ -233,6 +247,13 @@ jobs:
       - name: Trust the restored Go core
         if: steps.core.outputs.cache-hit == 'true'
         run: touch apps/ios/build/HermeshCore.xcframework/Info.plist
+      - name: Cache SwiftPM packages
+        if: needs.changes.outputs.ios_multi != 'true'
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/spm-cache
+          key: ios-spm-${{ hashFiles('apps/ios/Hermesh.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'packages/HermeshKit/Package.swift') }}
+          restore-keys: ios-spm-
       - uses: actions/download-artifact@v4
         if: needs.changes.outputs.ios_multi == 'true'
         with:
@@ -247,6 +268,7 @@ jobs:
         env:
           SUITE: ${{ matrix.tests }}
           PREBUILT: ${{ needs.changes.outputs.ios_multi == 'true' && '1' || '' }}
+          SPM_CACHE_DIR: ${{ needs.changes.outputs.ios_multi != 'true' && format('{0}/spm-cache', runner.temp) || '' }}
         run: apps/ios/scripts/test-demo-ui.sh "$RUNNER_TEMP/ios-demo" "$SUITE"
       - uses: actions/upload-artifact@v4
         if: always()
@@ -624,7 +646,7 @@ jobs:
           key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
       - run: pnpm install --frozen-lockfile
       - name: end-to-end (desktop app)
-        run: go test ./e2e -run '^TestDesktop$' -count=1 -v -timeout 30m
+        run: go test ./e2e -run "${{ (github.event_name == 'pull_request' && needs.changes.outputs.exhaustive != 'true') && '^TestDesktop$/^(windows|shell)$' || '^TestDesktop$' }}" -count=1 -v -timeout 30m
 
   # The Swift packages: HermeshKit (hermeshkit) and the Mac's screen helper and
   # signer (mac_native), on one Mac, each part when it is routed.

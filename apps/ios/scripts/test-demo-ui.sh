@@ -5,7 +5,7 @@
 #   test-demo-ui.sh <out> build            build only (CI's iOS shards then run on what it left in <out>/derived)
 #   PREBUILT=1 test-demo-ui.sh <out> <tests>
 #                                          run on that build: full/1 (the seeded part of the review suite),
-#                                          full/2…full/4 (its others), or suites as above
+#                                          full/2…full/5 (its others), or suites as above
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 OUT="${1:-$(mktemp -d)}"
@@ -41,6 +41,10 @@ if [[ -z "${PREBUILT:-}" ]]; then
   SIMULATOR_ONLY=1 apps/ios/scripts/build-core.sh > "$OUT/core.log" 2>&1
   TEST=(-project apps/ios/Hermesh.xcodeproj -scheme Hermesh -configuration Release
         -destination "platform=iOS Simulator,id=$DEVICE" -derivedDataPath "$OUT/derived" CODE_SIGNING_ALLOWED=NO)
+  if [[ -n "${SPM_CACHE_DIR:-}" ]]; then
+    mkdir -p "$SPM_CACHE_DIR"
+    TEST+=(-clonedSourcePackagesDirPath "$SPM_CACHE_DIR")
+  fi
   echo "› Build app and UI tests"
   xcodebuild build-for-testing "${TEST[@]}" > "$OUT/build.log" 2>&1
   echo "› Check privacy manifest and binary imports"
@@ -58,6 +62,19 @@ fi
 echo "› Boot simulator"
 wait "$BOOT"
 xcrun simctl bootstatus "$DEVICE" -b >> "$OUT/boot.log"
+session_detail_shard() {
+  python3 - "$1" <<'PYSHARD'
+import re, sys
+from pathlib import Path
+shard = int(sys.argv[1])
+src = Path("apps/ios/HermeshUITests/SessionDetailUITests.swift").read_text(encoding="utf-8")
+tests = re.findall(r"\bfunc\s+(test[A-Za-z0-9_]+)\s*\(", src)
+mid = (len(tests) + 1) // 2
+for name in (tests[:mid] if shard == 1 else tests[mid:]):
+    print(f"SessionDetailUITests/{name}")
+PYSHARD
+}
+
 # The review suite: its first part runs on the real preferences seeded below, the others on their own simulators.
 REVIEW_SEEDED=(DemoUITests/testTaskAndExit DemoUITests/testPrivacyPolicy DemoUITests/testChineseEntry
   DemoUITests/testReviewPersistentSettingsIsolation DemoUITests/testReviewBackgroundAndReset
@@ -66,13 +83,16 @@ case "$SUITE" in
   full) selected=("${REVIEW_SEEDED[@]}" HerReviewUITests ScreenViewportUITests SessionDetailUITests ToolStepsUITests) ;;
   full/1) selected=("${REVIEW_SEEDED[@]}") ;;
   full/2) selected=(HerReviewUITests ScreenViewportUITests) ;;
-  full/3) selected=(SessionDetailUITests) ;;
-  full/4) selected=(ToolStepsUITests) ;;
+  full/3) selected=(); while IFS= read -r t; do selected+=("$t"); done < <(session_detail_shard 1) ;;
+  full/4) selected=(); while IFS= read -r t; do selected+=("$t"); done < <(session_detail_shard 2) ;;
+  full/5) selected=(ToolStepsUITests) ;;
   *)
     selected=()
     for suite in $SUITE; do
       case "$suite" in
         smoke) selected+=(DemoUITests/testTaskAndExit) ;;
+        SessionDetailUITests/1) while IFS= read -r t; do selected+=("$t"); done < <(session_detail_shard 1) ;;
+        SessionDetailUITests/2) while IFS= read -r t; do selected+=("$t"); done < <(session_detail_shard 2) ;;
         ScreenViewportUITests|SessionDetailUITests|ToolStepsUITests|HerReviewUITests) selected+=("$suite") ;;
         *) echo "Unknown demo suite: $suite" >&2; exit 2 ;;
       esac

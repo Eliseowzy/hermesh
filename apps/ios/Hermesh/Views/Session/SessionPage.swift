@@ -136,8 +136,7 @@ struct SessionPage: View {
     /// The session shown; empty on a new one.
     let sessionID: String
     let isRoot: Bool
-    private let askedMachine: String
-    private let askedProject: String
+    private let askedTarget: SectionNewTarget
 
     @State private var machineID = ""
     @State private var projectID = scratchProject
@@ -215,6 +214,7 @@ struct SessionPage: View {
     @State private var savedAgentMachineID = ""
     @State private var savedAgentProjectID = ""
     @State private var userPickedWho = false
+    @State private var pendingAgentID = ""
     @Environment(\.accessibilityReduceMotion) private var still
     /// True once the wide trailing panel has settled open, so the conversation lays out once at rest rather than across every spring frame.
     @State private var trailingSettled = false
@@ -226,18 +226,16 @@ struct SessionPage: View {
     @ScaledMetric(relativeTo: .body) private var composerLineHeight: CGFloat = 20.5
     @FocusState private var focused: Bool
 
-    init(machineID: String, projectID: String) {
+    init(target: SectionNewTarget = SectionNewTarget()) {
         sessionID = ""
         isRoot = true
-        askedMachine = machineID
-        askedProject = projectID
+        askedTarget = target
     }
 
     init(sessionID: String, isRoot: Bool = true) {
         self.sessionID = sessionID
         self.isRoot = isRoot
-        askedMachine = ""
-        askedProject = ""
+        askedTarget = SectionNewTarget()
     }
 
     private var isNew: Bool { sessionID.isEmpty }
@@ -482,6 +480,7 @@ struct SessionPage: View {
                         continueFailedTurn(with: next)
                         return
                     }
+                    if isNew { pendingAgentID = next.instanceID != herAgent ? next.instanceID : "" }
                     selection = next
                     if isNew, next.instanceID == herAgent, !effectiveMachineID.isEmpty, !model.isDemo {
                         if let her = providers.first(where: { $0.instanceID == herAgent }), isDefaultHerSelection(her, next) {
@@ -879,6 +878,7 @@ struct SessionPage: View {
     private func chooseWho(_ next: NewSessionWho) {
         guard isNew, next != who, next != .her || herAt != nil else { return }
         userPickedWho = true
+        pendingAgentID = ""
         NewSessionWho.remember(next, persistent: !model.isDemo)
         rise = true
         if next == .her, let herAt {
@@ -898,10 +898,17 @@ struct SessionPage: View {
 
     /// If no machine has a ready coding agent and Her is available, auto-select Her without overwriting NewSessionWho.
     private func autoSelectHerIfNeeded() {
-        guard isNew, starting == nil, askedMachine.isEmpty, askedProject.isEmpty, !userPickedWho, who == .agent,
+        let explicitAgentIntent = (!askedTarget.projectID.isEmpty && askedTarget.projectID != herSection)
+            || (!askedTarget.agentID.isEmpty && askedTarget.agentID != herAgent)
+        guard isNew, starting == nil, !explicitAgentIntent, !userPickedWho, who == .agent,
               let her = herAt else { return }
-        guard allReachableAgentsKnown(machines: model.machines, currentMachineID: effectiveMachineID, currentPresence: agentPresence),
-              !hasAnyReadyAgent(machines: model.machines, currentMachineID: effectiveMachineID, currentPresence: agentPresence) else { return }
+        if !askedTarget.machineID.isEmpty {
+            guard her.machineID == askedTarget.machineID, effectiveMachineID == askedTarget.machineID,
+                  agentPresence.known, agentPresence.ready.isEmpty, agentPresence.signedOut.isEmpty else { return }
+        } else {
+            guard allReachableAgentsKnown(machines: model.machines, currentMachineID: effectiveMachineID, currentPresence: agentPresence),
+                  !hasAnyReadyAgent(machines: model.machines, currentMachineID: effectiveMachineID, currentPresence: agentPresence) else { return }
+        }
         savedAgentMachineID = machineID
         savedAgentProjectID = projectID
         machineID = her.machineID
@@ -2003,6 +2010,7 @@ struct SessionPage: View {
 
     private func pick(machine id: String) {
         userPickedWho = true
+        pendingAgentID = ""
         machineID = id
         pick(project: projectOnMachine(projects(on: id).list, machineID: id, current: projectID, lastUsed: SessionChoices.mine(id)?.projectID), in: projects(on: id).list)
     }
@@ -2051,18 +2059,43 @@ struct SessionPage: View {
             initialized = false
             projection = nil
             userPickedWho = false
-            let mid = pickAgentMachine(model.machines, askedMachineID: askedMachine, lastMachineID: SessionChoices.lastMachine)?.machineID ?? ""
+            pendingAgentID = (!askedTarget.agentID.isEmpty && askedTarget.agentID != herAgent) ? askedTarget.agentID : ""
+            let mid = pickAgentMachine(
+                model.machines,
+                askedMachineID: askedTarget.machineID,
+                preferredMachineID: askedTarget.preferredMachineID,
+                askedAgentID: askedTarget.agentID,
+                lastMachineID: SessionChoices.lastMachine
+            )?.machineID ?? ""
             let list = projects(on: mid).list
-            let pid = (askedProject.isEmpty || askedProject == herSection) ? projectOnMachine(list, machineID: mid, current: "", lastUsed: SessionChoices.mine(mid)?.projectID) : askedProject
-            let wantsHer = askedProject == herSection || (askedMachine.isEmpty && askedProject.isEmpty && NewSessionWho.remembered(persistent: !model.isDemo) == .her)
-            let her = wantsHer ? herAt : nil
-            machineID = her?.machineID ?? mid
-            pick(project: her != nil ? scratchProject : pid, in: projects(on: her?.machineID ?? mid).list)
-            if her != nil {
-                if askedProject == herSection { NewSessionWho.remember(.her, persistent: !model.isDemo) }
-                selection = herSelection()
-            } else if selection.instanceID == herAgent {
-                selection = Hermesh_Session_V1_ModelSelection()
+            let pid = (!askedTarget.projectID.isEmpty && askedTarget.projectID != herSection)
+                ? askedTarget.projectID
+                : projectOnMachine(
+                    list,
+                    machineID: mid,
+                    current: "",
+                    lastUsed: SessionChoices.mine(mid)?.projectID,
+                    fallback: askedTarget.fallbackProjectID,
+                    agentID: askedTarget.agentID
+                )
+            let explicitHer = askedTarget.projectID == herSection || askedTarget.agentID == herAgent
+            let hasExplicitTarget = !askedTarget.machineID.isEmpty || !askedTarget.preferredMachineID.isEmpty || !askedTarget.projectID.isEmpty || !askedTarget.agentID.isEmpty
+            let wantsHer = explicitHer || (!hasExplicitTarget && NewSessionWho.remembered(persistent: !model.isDemo) == .her)
+            let herPref = !askedTarget.preferredMachineID.isEmpty ? herEnvs.first { $0.machineID == askedTarget.preferredMachineID } : nil
+            let her = wantsHer ? (herPref ?? herAt) : nil
+            let targetMid = her?.machineID ?? mid
+            machineID = targetMid
+            pick(project: her != nil ? scratchProject : pid, in: projects(on: targetMid).list)
+            let knownProviders = (targetMid == providersMachineID && !providers.isEmpty) ? providers : (SessionChoices.lastProviders(targetMid)?.providers ?? [])
+            if let her {
+                if explicitHer { NewSessionWho.remember(.her, persistent: !model.isDemo) }
+                selection = herSelection(providers: knownProviders, machineID: her.machineID)
+            } else if let next = agentSelection(providers: knownProviders, machineID: mid, askedAgent: pendingAgentID) {
+                selection = next
+            } else {
+                var sel = Hermesh_Session_V1_ModelSelection()
+                sel.instanceID = pendingAgentID
+                selection = sel
             }
             isDraggingRole = false
             savedAgentMachineID = ""
@@ -2256,7 +2289,7 @@ struct SessionPage: View {
         // To Her: the model chosen on this page, else the last Her model chosen on this machine, else Her's default.
         if selection.instanceID == herAgent && herAt != nil {
             selection = herSelection(providers: res.providers, machineID: mid, prev: selection)
-        } else if let next = agentSelection(providers: res.providers, machineID: mid, prev: selection) {
+        } else if let next = agentSelection(providers: res.providers, machineID: mid, prev: selection, askedAgent: pendingAgentID) {
             selection = next
         } else {
             selection = Hermesh_Session_V1_ModelSelection()

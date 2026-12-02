@@ -51,11 +51,32 @@ func isDefaultHerSelection(_ her: Hermesh_Session_V1_ProviderInstance, _ sel: He
     return sel.model == def.model && (reasoningOf([her], sel)?.value ?? "") == (reasoningOf([her], def)?.value ?? "")
 }
 
-/// An agent for a new session on the machine: as last time there, else the one already chosen, else Claude, Codex, Gemini, or the first that works.
-func agentSelection(providers: [Hermesh_Session_V1_ProviderInstance], machineID: String, prev: Hermesh_Session_V1_ModelSelection? = nil) -> Hermesh_Session_V1_ModelSelection? {
+/// An agent for a new session on the machine: an explicitly asked provider first, else as last time there, else the one already chosen, else Claude, Codex, Gemini, or the first that works.
+func agentSelection(
+    providers: [Hermesh_Session_V1_ProviderInstance],
+    machineID: String,
+    prev: Hermesh_Session_V1_ModelSelection? = nil,
+    askedAgent: String? = nil
+) -> Hermesh_Session_V1_ModelSelection? {
     let nonHer = providers.filter { $0.instanceID != herAgent }
     let usable = nonHer.filter { providerUnusable($0, projectAgents: []) == nil }
-    if let last = SessionChoices.lastSelection(machineID), last.instanceID != herAgent,
+    let last = SessionChoices.lastSelection(machineID)
+    if let askedAgent, !askedAgent.isEmpty, askedAgent != herAgent {
+        if let last, last.instanceID == askedAgent,
+           let lastInst = usable.first(where: { $0.instanceID == askedAgent }),
+           lastInst.models.contains(where: { $0.slug == last.model }) {
+            return last
+        }
+        if let prev, prev.instanceID == askedAgent, !prev.model.isEmpty,
+           let prevInst = usable.first(where: { $0.instanceID == askedAgent }),
+           prevInst.models.isEmpty || prevInst.models.contains(where: { $0.slug == prev.model }) {
+            return prev
+        }
+        if let askedInst = usable.first(where: { $0.instanceID == askedAgent }) {
+            return defaultSelection(askedInst)
+        }
+    }
+    if let last, last.instanceID != herAgent,
        let lastInst = usable.first(where: { $0.instanceID == last.instanceID }),
        lastInst.models.contains(where: { $0.slug == last.model }) {
         return last

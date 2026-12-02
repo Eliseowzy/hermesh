@@ -27,6 +27,7 @@ import {
   type StartSessionResponse,
 } from "@hermesh/proto/session";
 import {
+  HER_SECTION,
   SCRATCH_PROJECT,
   activeBackgroundTasksOf,
   activeTodoSteps,
@@ -140,17 +141,30 @@ function isDefaultHerSelection(her: ProviderInstance, sel: ModelSelection): bool
   return sel.model === def.model && (reasoningOf([her], sel)?.value ?? "") === (reasoningOf([her], def)?.value ?? "");
 }
 
-/** An agent for a new session on the machine: as last time there, else the one already chosen, else Claude, Codex, Gemini, or the first that works. */
-function agentSelection(providers: ProviderInstance[], machineId: string, prev?: ModelSelection): ModelSelection | undefined {
-  const usable = providers.filter((p) => providerUnusable(p, []) === "" && p.instanceId !== HER);
+/** An agent for a new session on the machine: an explicitly asked provider first, else as last time there, else the one already chosen, else Claude, Codex, Gemini, or the first that works. */
+function agentSelection(providers: ProviderInstance[], machineId: string, prev?: ModelSelection, askedAgent?: string): ModelSelection | undefined {
+  const nonHer = providers.filter((p) => p.instanceId !== HER);
+  const usable = nonHer.filter((p) => providerUnusable(p, []) === "");
   const last = remembered().byMachine[machineId]?.sel;
+  if (askedAgent && askedAgent !== HER) {
+    if (last?.instanceId === askedAgent) {
+      const lastInst = usable.find((p) => p.instanceId === askedAgent);
+      if (lastInst && lastInst.models.some((m) => m.slug === last.model)) return create(ModelSelectionSchema, last);
+    }
+    if (prev?.instanceId === askedAgent && prev.model) {
+      const prevInst = usable.find((p) => p.instanceId === askedAgent);
+      if (prevInst && (prevInst.models.length === 0 || prevInst.models.some((m) => m.slug === prev.model))) return prev;
+    }
+    const askedInst = usable.find((p) => p.instanceId === askedAgent);
+    if (askedInst) return defaultModelSelectionFor(askedInst);
+  }
   const lastInst = last && last.instanceId !== HER && usable.find((p) => p.instanceId === last.instanceId);
   if (lastInst && lastInst.models.some((m) => m.slug === last.model)) return create(ModelSelectionSchema, last);
-  const prevInst = prev?.instanceId ? usable.find((p) => p.instanceId === prev.instanceId) : undefined;
+  const prevInst = prev?.instanceId && prev.instanceId !== HER ? usable.find((p) => p.instanceId === prev.instanceId) : undefined;
   if (prevInst) {
     return prevInst.models.length === 0 || prevInst.models.some((m) => m.slug === prev!.model) ? prev : defaultModelSelectionFor(prevInst);
   }
-  const first = ["claude", "codex", "gemini"].map((id) => usable.find((p) => p.instanceId === id)).find(Boolean) ?? usable[0] ?? findProviderInstance(providers.filter((p) => p.instanceId !== HER && p.enabled));
+  const first = ["claude", "codex", "gemini"].map((id) => usable.find((p) => p.instanceId === id)).find(Boolean) ?? usable[0] ?? findProviderInstance(nonHer.filter((p) => p.enabled));
   return first ? defaultModelSelectionFor(first) : undefined;
 }
 
@@ -288,28 +302,59 @@ export function SessionPage() {
   const [renamingSessionId, setRenamingSessionId] = useState<string | null>(null);
   const [pendingTitle, setPendingTitle] = useState<{ id: string; title: string } | null>(null);
 
-  // Each time a new session opens (and once the machines are known): the machine and project its entry
-  // named, else those used last; a machine that is gone falls back to this Mac.
+  // Each time a new session opens (and once the machines are known): the machine, project and agent its entry
+  // named, else those used last; a machine that is gone falls back to a ready one or this Mac.
   const askedMachine = sel.kind === "newSession" ? sel.machineId : undefined;
+  const preferredMachine = sel.kind === "newSession" ? sel.preferredMachineId : undefined;
   const askedProject = sel.kind === "newSession" ? sel.projectId : undefined;
+  const fallbackProject = sel.kind === "newSession" ? sel.fallbackProjectId : undefined;
+  const askedAgent = sel.kind === "newSession" ? sel.agentId : undefined;
   const machinesKnown = st.machines.length > 0;
-  // Tracks whether the owner manually chose role/environment on this new-session visit so auto-Her fallback does not fight them.
+  // Tracks whether the owner manually chose role/environment/model on this new-session visit so auto-Her fallback or initial agent lock does not fight them.
   const userPickedWhoRef = useRef(false);
+  const pendingAgentRef = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (sel.kind !== "newSession" || !machinesKnown) return;
     userPickedWhoRef.current = false;
+    pendingAgentRef.current = askedAgent && askedAgent !== HER ? askedAgent : undefined;
+    setStarting(null);
     const last = remembered();
-    const mid = pickAgentMachine(st.machines, { askedMachineId: askedMachine, lastMachineId: last.machineId })?.machineId ?? st.machines[0]!.machineId;
-    const pid = askedProject ?? projectOnMachine(projectsOn(mid).list, mid, "", last.byMachine[mid]?.projectId);
-    const her = !askedMachine && !askedProject && rememberedWho() === "her" ? herMachine(st.machines) : undefined;
-    setMachineId(her?.machineId ?? mid);
-    pickProject(her?.machineId ?? mid, her ? SCRATCH_PROJECT : pid);
-    if (her) setModelSel(herSelection());
+    const mid =
+      pickAgentMachine(st.machines, {
+        askedMachineId: askedMachine,
+        preferredMachineId: preferredMachine,
+        askedAgentId: askedAgent,
+        lastMachineId: last.machineId,
+      })?.machineId ?? st.machines[0]!.machineId;
+    const pid =
+      askedProject && askedProject !== HER_SECTION
+        ? askedProject
+        : projectOnMachine(projectsOn(mid).list, mid, "", last.byMachine[mid]?.projectId, {
+            fallback: fallbackProject,
+            agentId: askedAgent,
+          });
+    const explicitHer = askedProject === HER_SECTION || askedAgent === HER;
+    const wantsHer = explicitHer || (!askedMachine && !preferredMachine && !askedProject && !askedAgent && rememberedWho() === "her");
+    const herPref = preferredMachine ? st.machines.find((m) => m.machineId === preferredMachine && m.her?.enabled) : undefined;
+    const her = wantsHer ? (herPref ?? herMachine(st.machines)) : undefined;
+    const targetMid = her?.machineId ?? mid;
+    setMachineId(targetMid);
+    pickProject(targetMid, her ? SCRATCH_PROJECT : pid);
+    const knownProviders = targetMid === providersMachineId && providers.length > 0 ? providers : (lastProviders(targetMid)?.providers ?? []);
+    if (her) {
+      if (explicitHer) rememberWho("her");
+      setModelSel(herSelection(knownProviders, her.machineId));
+    } else {
+      setModelSel(
+        agentSelection(knownProviders, mid, undefined, pendingAgentRef.current) ??
+          create(ModelSelectionSchema, { instanceId: pendingAgentRef.current ?? "", model: "", options: {} }),
+      );
+    }
     const mine = last.byMachine[mid];
     if (mine?.mode) setRuntimeMode(mine.mode);
     setInteractionMode(InteractionMode.CODE);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sel.kind, askedMachine, askedProject, machinesKnown]);
+  }, [sel, machinesKnown]);
 
   /** A project, and whether a session of it gets its own worktree: as last chosen for this project, else as the project works. */
   const findProject = (mid: string, pid: string) =>
@@ -322,6 +367,7 @@ export function SessionPage() {
   };
   const pickMachine = (mid: string) => {
     userPickedWhoRef.current = true;
+    pendingAgentRef.current = undefined;
     setMachineId(mid);
     pickProject(mid, projectOnMachine(projectsOn(mid).list, mid, projectId, remembered().byMachine[mid]?.projectId));
   };
@@ -335,6 +381,7 @@ export function SessionPage() {
   const chooseWho = (next: Who) => {
     if (activeSessionId || next === who || (next === "her" && !herAt)) return;
     userPickedWhoRef.current = true;
+    pendingAgentRef.current = undefined;
     rememberWho(next);
     setRise(true);
     if (next === "her") {
@@ -450,7 +497,12 @@ export function SessionPage() {
       }
       if (activeSessionId) return; // an existing session keeps its own (from GetSession)
       // To Her: the model chosen on this page, else the last Her model chosen on this machine, else Her's default.
-      setModelSel((prev) => (prev.instanceId === HER ? herSelection(res.providers, effectiveMachineId, prev) : agentSelection(res.providers, effectiveMachineId, prev) ?? create(ModelSelectionSchema, { instanceId: "", model: "", options: {} })));
+      setModelSel((prev) =>
+        prev.instanceId === HER
+          ? herSelection(res.providers, effectiveMachineId, prev)
+          : agentSelection(res.providers, effectiveMachineId, prev, pendingAgentRef.current) ??
+            create(ModelSelectionSchema, { instanceId: "", model: "", options: {} }),
+      );
     };
     const fetchNow = () => {
       sessionApi
@@ -760,6 +812,7 @@ export function SessionPage() {
     const nextRm = patch.rm ?? runtimeMode;
     const nextIm = patch.im ?? interactionMode;
     if (patch.sel) {
+      if (!activeSessionId) pendingAgentRef.current = patch.sel.instanceId !== HER ? patch.sel.instanceId : undefined;
       setModelSel(patch.sel);
       if (!activeSessionId && patch.sel.instanceId === HER && effectiveMachineId) {
         const her = providers.find((p) => p.instanceId === HER);
@@ -1035,16 +1088,22 @@ export function SessionPage() {
     [providers, providersMachineId, agentPreviewMachine, who, modelSel.instanceId],
   );
   // If no machine has a ready coding agent and Her is available, auto-select Her without overwriting new-session-who.
+  const hasExplicitAgentIntent = Boolean(askedProject && askedProject !== HER_SECTION) || Boolean(askedAgent && askedAgent !== HER);
   useEffect(() => {
     if (activeSessionId || starting || !machinesKnown || !herAt || who !== "agent") return;
-    if (askedMachine || askedProject || userPickedWhoRef.current) return;
-    if (!allReachableAgentsKnown(st.machines, effectiveMachineId, agentPresence)) return;
-    if (hasAnyReadyAgent(st.machines, effectiveMachineId, agentPresence)) return;
+    if (hasExplicitAgentIntent || userPickedWhoRef.current) return;
+    if (askedMachine) {
+      if (herAt.machineId !== askedMachine || effectiveMachineId !== askedMachine) return;
+      if (!agentPresence.known || agentPresence.ready.length > 0 || agentPresence.signedOut.length > 0) return;
+    } else {
+      if (!allReachableAgentsKnown(st.machines, effectiveMachineId, agentPresence)) return;
+      if (hasAnyReadyAgent(st.machines, effectiveMachineId, agentPresence)) return;
+    }
     setMachineId(herAt.machineId);
     pickProject(herAt.machineId, SCRATCH_PROJECT);
     setModelSel(herSelection(herAt.machineId === effectiveMachineId ? providers : [], herAt.machineId));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeSessionId, starting, machinesKnown, herAt?.machineId, who, askedMachine, askedProject, effectiveMachineId, agentPresence, st.machines, providers]);
+  }, [activeSessionId, starting, machinesKnown, herAt?.machineId, who, askedMachine, hasExplicitAgentIntent, effectiveMachineId, agentPresence, st.machines, providers]);
 
   const bothEmpty = !activeSessionId && !herAt && agentPresence.known && agentPresence.ready.length === 0 && agentPresence.signedOut.length === 0;
   const agentEmpty = !activeSessionId && who === "agent" && agentPresence.known && agentPresence.ready.length === 0;

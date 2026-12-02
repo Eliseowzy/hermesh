@@ -3,8 +3,8 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { GitState, PullRequestState, SessionStatus, type Session } from "@hermesh/proto/session";
 import {
-  bucketTitle, childrenOf, clockText, HER_SECTION, herChildren, isHerConversation, isQueuePaused, isTreeArchivable, sliceChildren, treeMark, treeStatus, elapsedSeconds, codingAgentShort, codingAgentTitle, createdDate, dateOf, diffBarBlocks, displayTitle, hasGitDeliveryBox, isActive, isArchivable, isFailed, listTime, naturalSectionKey, needsAttention, needsGitRefresh,
-  SECTION_EXPAND_STEP, SECTION_INITIAL_LIMIT, sessionGitMark, sessionSections, sessionsNeedingGitRefresh, sliceSectionSessions, statusTitle, teamState, updatedDate, type SessionBucket, type SessionSection, type SessionView,
+  bucketTitle, childrenOf, clockText, HER_AGENT, HER_SECTION, herChildren, isHerConversation, isQueuePaused, isTreeArchivable, sliceChildren, treeMark, treeStatus, elapsedSeconds, codingAgentShort, codingAgentTitle, createdDate, dateOf, diffBarBlocks, displayTitle, hasGitDeliveryBox, isActive, isArchivable, isFailed, listTime, naturalSectionKey, needsAttention, needsGitRefresh,
+  SECTION_EXPAND_STEP, SECTION_INITIAL_LIMIT, sectionNewTarget, sessionGitMark, sessionSections, sessionsNeedingGitRefresh, sliceSectionSessions, statusTitle, teamState, updatedDate, type SessionBucket, type SessionSection, type SessionView,
   SCRATCH_PROJECT,
 } from "@hermesh/core";
 import { AgentLogo } from "@hermesh/ui";
@@ -325,21 +325,26 @@ function NewSessionItem() {
 }
 
 /**
- * ＋ on a project's group: a new session in that project, on the machine of
- * its latest session there (projects of one name may be on several machines;
- * the composer can still change it).
+ * ＋ on an entity group (project, environment, or agent): starts a new session
+ * pre-selecting that group's context (or a conversation with Her for Her groups).
  */
-function NewInProject({ sec }: { sec: SessionSection }) {
+function NewInSection({ sec }: { sec: SessionSection }) {
   const st = useStore();
   const { t } = useTranslation("thread");
-  const latest = sec.sessions.reduce<Session | undefined>((a, b) => (!a || updatedDate(b) > updatedDate(a) ? b : a), undefined);
+  const target = sectionNewTarget(sec);
+  if (!target) return null;
   const name = sectionTitle(st, sec);
+  const label =
+    target.agentId === HER_AGENT ? t("nav.newHer")
+    : sec.grouping === "machine" ? t("nav.newOn", { machine: name })
+    : sec.grouping === "agent" ? t("nav.newWith", { agent: name })
+    : t("nav.newIn", { project: name });
   return (
     <button
       className="tb grp-add"
-      title={t("nav.newIn", { project: name })}
-      aria-label={t("nav.newIn", { project: name })}
-      onClick={() => st.set({ selection: { kind: "newSession", machineId: latest?.machineId, projectId: sec.key } })}
+      title={label}
+      aria-label={label}
+      onClick={() => st.set({ selection: { kind: "newSession", ...target } })}
     >
       <Icon name="plus" />
     </button>
@@ -825,7 +830,7 @@ function Sessions({ now }: { now: Date }) {
                 {sectionTitle(st, sec)}
                 <Icon name="caret" className="sm" />
               </button>
-              {sec.grouping === "project" && <NewInProject sec={sec} />}
+              <NewInSection sec={sec} />
             </div>
             {open && sec.sessions.length === 0 && <div className="side-none">{t("sidebar.noneNow")}</div>}
             {open && slice.visible.map((s) => withTree(s, sec))}

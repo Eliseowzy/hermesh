@@ -175,12 +175,15 @@ public func agentPresenceOf(
     return AgentPresence(ready: ready, signedOut: signedOut, known: known)
 }
 
-/// Picks the initial machine for a generic new coding-agent session:
-/// respects an explicit askedMachineID; else prefers lastMachineID when it has ready agents
-/// (or hasn't reported yet), else an online/local machine with ready agents, else last/local/first.
+/// Picks the initial machine for a new coding-agent session:
+/// respects an explicit askedMachineID; when askedAgentID is given, prefers a machine where that
+/// agent is ready (preferredMachineID first, then last/local/online/any); otherwise prefers
+/// preferredMachineID or lastMachineID when it has ready agents (or hasn't reported yet).
 public func pickAgentMachine(
     _ machines: [Hermesh_Local_V1_Machine],
     askedMachineID: String = "",
+    preferredMachineID: String = "",
+    askedAgentID: String = "",
     lastMachineID: String? = nil
 ) -> Hermesh_Local_V1_Machine? {
     guard !machines.isEmpty else { return nil }
@@ -189,6 +192,20 @@ public func pickAgentMachine(
         return machines.first { $0.machineID == id }
     }
     if let asked = byID(askedMachineID) { return asked }
+
+    if !askedAgentID.isEmpty && askedAgentID != herAgent {
+        func hasAsked(_ m: Hermesh_Local_V1_Machine) -> Bool { machineReadyAgents(m).contains(askedAgentID) }
+        func canTryAsked(_ m: Hermesh_Local_V1_Machine) -> Bool { hasAsked(m) || !machineAgentsKnown(m) }
+        if let pref = byID(preferredMachineID), canTryAsked(pref) { return pref }
+        if let last = byID(lastMachineID), canTryAsked(last) { return last }
+        if let local = machines.first(where: { $0.local && hasAsked($0) }) { return local }
+        if let online = machines.first(where: { ($0.local || $0.online) && hasAsked($0) }) { return online }
+        if let any = machines.first(where: hasAsked) { return any }
+        if let pref = byID(preferredMachineID) { return pref }
+    }
+
+    let pref = byID(preferredMachineID)
+    if let pref, !machineReadyAgents(pref).isEmpty || !machineAgentsKnown(pref) { return pref }
 
     let last = byID(lastMachineID)
     if let last, !machineReadyAgents(last).isEmpty || !machineAgentsKnown(last) { return last }
@@ -202,7 +219,7 @@ public func pickAgentMachine(
     if let anyWithAgent = machines.first(where: { !machineReadyAgents($0).isEmpty }) {
         return anyWithAgent
     }
-    return last ?? local ?? machines.first
+    return pref ?? last ?? local ?? machines.first
 }
 
 /// Whether any machine in the workspace has at least one ready coding agent.
@@ -244,12 +261,33 @@ public func findModels(_ providers: [Hermesh_Session_V1_ProviderInstance], query
     }
 }
 
-/// The project a new session takes on another machine: the same one when that machine has a project of its
-/// name, else the one last used there, else the temporary workspace.
-public func projectOnMachine(_ projects: [Hermesh_Local_V1_Project], machineID: String, current: String, lastUsed: String? = nil) -> String {
-    func has(_ id: String?) -> Bool { guard let id, !id.isEmpty else { return false }; return projects.contains { $0.machineID == machineID && $0.projectID == id } }
-    if has(current) { return current }
-    if has(lastUsed) { return lastUsed! }
+/// The project a new session takes on a machine: the current one when that machine has a project of its
+/// name, else the one last used there, else an optional section fallback, else the temporary workspace.
+/// When `agentID` is given, skips projects whose configured `agents` whitelist excludes it.
+public func projectOnMachine(
+    _ projects: [Hermesh_Local_V1_Project],
+    machineID: String,
+    current: String,
+    lastUsed: String? = nil,
+    fallback: String? = nil,
+    agentID: String = ""
+) -> String {
+    func find(_ id: String?) -> Hermesh_Local_V1_Project? {
+        guard let id, !id.isEmpty else { return nil }
+        return projects.first { $0.machineID == machineID && $0.projectID == id }
+    }
+    func allows(_ p: Hermesh_Local_V1_Project) -> Bool {
+        agentID.isEmpty || agentID == herAgent || p.agents.isEmpty || p.agents.contains(agentID)
+    }
+    func usable(_ id: String?) -> Bool {
+        guard let id, !id.isEmpty else { return false }
+        if id == scratchProject { return true }
+        guard let p = find(id) else { return false }
+        return allows(p)
+    }
+    if !current.isEmpty, let cur = find(current), allows(cur) { return current }
+    if usable(lastUsed) { return lastUsed! }
+    if usable(fallback) { return fallback! }
     return scratchProject
 }
 

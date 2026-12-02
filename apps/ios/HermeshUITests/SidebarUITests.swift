@@ -602,6 +602,98 @@ final class SidebarUITests: XCTestCase {
         byStatus.tap()
     }
 
+    func testGroupHeaderQuickNewSessionAcrossGroupings() {
+        launchDemo(["-DemoSessions", "2", "-DemoMultiProject", "YES"])
+        openDrawer()
+
+        let viewOptions = app.buttons["view-options"]
+        XCTAssertTrue(viewOptions.waitForExistence(timeout: 10), "view-options button")
+
+        func switchGrouping(_ label: String) {
+            if !viewOptions.isHittable { openDrawer() }
+            viewOptions.tap()
+            let groupMenu = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Group")).firstMatch
+            XCTAssertTrue(groupMenu.waitForExistence(timeout: 5), "Group submenu")
+            groupMenu.tap()
+            let option = app.buttons[label]
+            XCTAssertTrue(option.waitForExistence(timeout: 5), "\(label) option")
+            option.tap()
+        }
+
+        // 1. By Status & By Date have no group header ＋ buttons.
+        switchGrouping("By Status")
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'new-in-'")).count, 0)
+        switchGrouping("By Date")
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'new-in-'")).count, 0)
+
+        // 2. By Project: tapping ＋ on alpha selects Mac mini + alpha.
+        switchGrouping("By Project")
+        let newInAlpha = app.buttons["new-in-alpha"]
+        XCTAssertTrue(newInAlpha.waitForExistence(timeout: 5), "alpha ＋ button")
+        XCTAssertEqual(newInAlpha.label, "New Session in alpha")
+        newInAlpha.tap()
+        let machineChip = app.descendants(matching: .any)["thread-machine"].firstMatch
+        let projectChip = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier == 'thread-project' OR identifier == 'project-scratch'")).firstMatch
+        XCTAssertTrue(machineChip.waitForExistence(timeout: 10), "thread-machine chip")
+        XCTAssertTrue(projectChip.waitForExistence(timeout: 10), "project chip")
+        XCTAssertTrue(machineChip.label.contains("Mac mini"), machineChip.label)
+        XCTAssertTrue(projectChip.label.contains("alpha"), projectChip.label)
+
+        // 3. By Machine: tapping ＋ on Linux Studio selects Linux Studio + hello-world; re-tapping after switching to Her resets back.
+        openDrawer()
+        switchGrouping("By Machine")
+        let newOnLinux = app.buttons["new-in-demo-linux"]
+        XCTAssertTrue(newOnLinux.waitForExistence(timeout: 5), "Linux Studio ＋ button")
+        XCTAssertEqual(newOnLinux.label, "New Session on Linux Studio")
+        newOnLinux.tap()
+        XCTAssertTrue(machineChip.waitForExistence(timeout: 10), "thread-machine chip")
+        XCTAssertTrue(machineChip.label.contains("Linux Studio"), machineChip.label)
+        XCTAssertTrue(projectChip.label.contains("hello-world"), projectChip.label)
+
+        // Manually switch role to Her on New Session, then tap the same Linux Studio ＋ again -> snaps back to Agent on Linux Studio.
+        let herRole = app.buttons["presence-her"]
+        let agentRole = app.buttons["presence-agent"]
+        XCTAssertTrue(herRole.waitForExistence(timeout: 5), "presence-her button")
+        herRole.tap()
+        let herSelected = expectation(for: NSPredicate(format: "isSelected == true"), evaluatedWith: herRole)
+        XCTAssertEqual(XCTWaiter.wait(for: [herSelected], timeout: 5), .completed)
+        openDrawer()
+        XCTAssertTrue(newOnLinux.waitForExistence(timeout: 5))
+        newOnLinux.tap()
+        let agentSelected = expectation(for: NSPredicate(format: "isSelected == true"), evaluatedWith: agentRole)
+        let resetMachine = expectation(for: NSPredicate(format: "label CONTAINS %@", "Linux Studio"), evaluatedWith: machineChip)
+        XCTAssertEqual(XCTWaiter.wait(for: [agentSelected, resetMachine], timeout: 5), .completed)
+        XCTAssertTrue(projectChip.label.contains("hello-world"), projectChip.label)
+
+        // 4. By Agent: tapping ＋ on Codex pre-selects Codex (even though Claude is first); sending creates a Codex session.
+        openDrawer()
+        switchGrouping("By Agent")
+        let newWithCodex = app.buttons["new-in-codex"]
+        XCTAssertTrue(newWithCodex.waitForExistence(timeout: 5), "Codex ＋ button")
+        XCTAssertEqual(newWithCodex.label, "New Session with Codex")
+        newWithCodex.tap()
+        let composer = app.descendants(matching: .any)["thread-composer"].firstMatch
+        XCTAssertTrue(composer.waitForExistence(timeout: 10), "composer")
+        composer.tap()
+        composer.typeText("Codex quick start task")
+        let send = app.buttons["thread-send"]
+        XCTAssertTrue(send.waitForExistence(timeout: 5), "send button")
+        send.tap()
+        XCTAssertTrue(app.buttons["session-info"].waitForExistence(timeout: 10), "started session page")
+
+        // Verify the started session appears under Codex (stays visible even when Claude Code's group is collapsed).
+        openDrawer()
+        let claudeGroup = app.buttons["group-Claude Code"]
+        XCTAssertTrue(claudeGroup.waitForExistence(timeout: 5), "Claude Code group header")
+        claudeGroup.tap()
+        XCTAssertTrue(app.buttons["session-Codex quick start task"].waitForExistence(timeout: 10), "listed under Codex")
+        claudeGroup.tap()
+
+        // Restore default By Status grouping.
+        switchGrouping("By Status")
+    }
+
     func testGitStatusMarksAndLongPressPreviewCard() {
         launchDemo(["-DemoGitStatus", "YES"])
         openDrawer()

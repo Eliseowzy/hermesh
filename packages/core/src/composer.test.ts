@@ -111,11 +111,16 @@ describe("the unified session composer", () => {
     const projects = [
       create(ProjectSchema, { machineId: "a", projectId: "hermesh" }),
       create(ProjectSchema, { machineId: "b", projectId: "hermesh" }),
-      create(ProjectSchema, { machineId: "b", projectId: "relay" }),
+      create(ProjectSchema, { machineId: "b", projectId: "relay", agents: ["claude"] }),
+      create(ProjectSchema, { machineId: "b", projectId: "web" }),
     ];
     expect(projectOnMachine(projects, "b", "hermesh")).toBe("hermesh");
     expect(projectOnMachine(projects, "b", "website", "relay")).toBe("relay");
     expect(projectOnMachine(projects, "c", "hermesh", "relay")).toBe("scratch");
+    // Respects remembered scratch over fallback, uses fallback when remembered is unset, and skips projects disallowing asked agent.
+    expect(projectOnMachine(projects, "b", "", "scratch", { fallback: "web" })).toBe("scratch");
+    expect(projectOnMachine(projects, "b", "", undefined, { fallback: "web" })).toBe("web");
+    expect(projectOnMachine(projects, "b", "", "relay", { fallback: "web", agentId: "codex" })).toBe("web");
   });
 
   it("names the grants a new project reaches without a signature", () => {
@@ -271,6 +276,17 @@ describe("the unified session composer", () => {
     expect(pickAgentMachine(machines, { lastMachineId: "m-local" })?.machineId).toBe("m-mini");
     // Explicit machine request always wins.
     expect(pickAgentMachine(machines, { askedMachineId: "m-local", lastMachineId: "m-mini" })?.machineId).toBe("m-local");
+    // Agent-grouped ＋ prefers preferredMachine when it runs that agent, else falls back to a machine where that agent is ready.
+    const claudeLocal = create(MachineSchema, {
+      machineId: "m-claude",
+      local: true,
+      online: true,
+      status: create(MachineStatusSchema, {
+        agents: [create(AgentStatusSchema, { name: "claude", available: true, loggedIn: true })],
+      }),
+    });
+    expect(pickAgentMachine([claudeLocal, remoteMini], { preferredMachineId: "m-mini", askedAgentId: "codex", lastMachineId: "m-claude" })?.machineId).toBe("m-mini");
+    expect(pickAgentMachine([claudeLocal, remoteMini], { preferredMachineId: "m-claude", askedAgentId: "codex", lastMachineId: "m-claude" })?.machineId).toBe("m-mini");
 
     // Cross-machine ready check & settled check.
     const emptyPresence = { ready: [], signedOut: [], known: true };

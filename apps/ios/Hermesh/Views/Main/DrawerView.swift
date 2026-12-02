@@ -74,7 +74,7 @@ struct DrawerView: View {
     private var duoNewBarButton: some View {
         let current: Bool = if case .newSession = model.root { model.path.isEmpty } else { false }
         return Button {
-            model.open(.newSession("", ""))
+            model.open(.newSession())
         } label: {
             Image(systemName: "plus")
         }
@@ -162,7 +162,7 @@ struct DrawerView: View {
     /// New Session, over Her (docs/thread-composer.md §4.6): the composer, on the machine and project used last.
     private var newSessionPlace: some View {
         Button {
-            model.open(.newSession("", ""))
+            model.open(.newSession())
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: "plus").frame(width: 28)
@@ -244,7 +244,7 @@ struct DrawerView: View {
             AccountMenuButton()
             Spacer()
             Button {
-                model.open(.newSession("", ""))
+                model.open(.newSession())
             } label: {
                 Image(systemName: "plus")
                     .font(.title3.weight(.medium))
@@ -454,18 +454,26 @@ struct MenuSessions: View {
     private func heading(_ section: SessionSection, open: Bool) -> some View {
         HStack(spacing: 0) {
             headingToggle(section, open: open)
-            // A project's group: a new session in it, on the machine of its latest session there.
-            if section.grouping == .project {
+            if let target = sectionNewTarget(section, machineFilter: machineFilter) {
+                let name = title(section)
+                let a11y: Text = if target.agentID == herAgent {
+                    Text("New Conversation with Her")
+                } else {
+                    switch section.grouping {
+                    case .machine: Text("New Session on \(name)")
+                    case .agent: Text("New Session with \(name)")
+                    default: Text("New Session in \(name)")
+                    }
+                }
                 Button {
-                    let latest = section.sessions.max { $0.updatedDate < $1.updatedDate }
-                    model.open(.newSession(latest?.machineID ?? "", section.key))
+                    model.open(.newSession(target))
                 } label: {
                     Image(systemName: "plus").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
                         .frame(width: 44, height: 32).contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .padding(.top, 10).padding(.trailing, 10)
-                .accessibilityLabel(Text("New Session in \(title(section))"))
+                .accessibilityLabel(a11y)
                 .accessibilityIdentifier("new-in-\(section.key)")
             }
         }

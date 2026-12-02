@@ -2,7 +2,10 @@
   "nav": {
     "newThread": "New",
     "threads": "Threads",
-    "newIn": "New session in {{project}}"
+    "newIn": "New session in {{project}}",
+    "newOn": "New session on {{machine}}",
+    "newWith": "New session with {{agent}}",
+    "newHer": "New conversation with Her"
   },
   "launch": {
     "title": "New Session",

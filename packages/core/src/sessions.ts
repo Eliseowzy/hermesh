@@ -396,6 +396,62 @@ export interface SessionSection {
   sessions: Session[];
 }
 
+/**
+ * What a section header's ＋ button pre-selects for a new session:
+ * - project (`HER_SECTION`) or agent (`HER_AGENT`): a conversation with Her (`agentId: "her"`)
+ * - project (coding project / scratch): that `projectId`, on the machine of its latest session (or `machineFilter`)
+ * - machine: that `machineId`, with its latest coding session's project as a fallback when no project was remembered there
+ * - agent (coding agent): that `agentId`, preferring the machine and project of its latest session
+ * Returns undefined for status, date, sender, pinned and archived sections.
+ */
+export interface SectionNewTarget {
+  machineId?: string;
+  preferredMachineId?: string;
+  projectId?: string;
+  fallbackProjectId?: string;
+  agentId?: string;
+}
+
+function latestCodingSessionIn(sessions: readonly Session[]): Session | undefined {
+  let best: Session | undefined;
+  for (const s of sessions) {
+    if (isHerConversation(s)) continue;
+    if (!best || updatedDate(s) > updatedDate(best)) best = s;
+  }
+  return best;
+}
+
+export function sectionNewTarget(sec: SessionSection, opts?: { machineFilter?: string }): SectionNewTarget | undefined {
+  const filterMid = opts?.machineFilter || undefined;
+  if (sec.grouping === "project") {
+    if (sec.key === HER_SECTION) {
+      return { agentId: HER_AGENT, ...(filterMid ? { preferredMachineId: filterMid } : {}) };
+    }
+    const latest = latestCodingSessionIn(sec.sessions);
+    const mid = filterMid ?? (latest?.machineId || undefined);
+    return { ...(mid ? { machineId: mid } : {}), projectId: sec.key };
+  }
+  if (sec.grouping === "machine") {
+    const latest = latestCodingSessionIn(sec.sessions);
+    const fallbackPid = latest?.projectId || undefined;
+    return { machineId: sec.key, ...(fallbackPid ? { fallbackProjectId: fallbackPid } : {}) };
+  }
+  if (sec.grouping === "agent") {
+    if (sec.key === HER_AGENT) {
+      return { agentId: HER_AGENT, ...(filterMid ? { preferredMachineId: filterMid } : {}) };
+    }
+    const latest = latestCodingSessionIn(sec.sessions);
+    const prefMid = latest?.machineId || undefined;
+    const fallbackPid = latest?.projectId || undefined;
+    return {
+      agentId: sec.key,
+      ...(filterMid ? { machineId: filterMid } : prefMid ? { preferredMachineId: prefMid } : {}),
+      ...(fallbackPid ? { fallbackProjectId: fallbackPid } : {}),
+    };
+  }
+  return undefined;
+}
+
 function sortWithManualOrder(
   list: Session[],
   timeOf: (s: Session) => number,

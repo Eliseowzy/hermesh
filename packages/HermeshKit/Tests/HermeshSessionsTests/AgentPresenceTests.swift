@@ -75,6 +75,25 @@ import Testing
     #expect(pickAgentMachine(machines, lastMachineID: "m-local")?.machineID == "m-mini")
     #expect(pickAgentMachine(machines, askedMachineID: "m-local", lastMachineID: "m-mini")?.machineID == "m-local")
 
+    let claudeLocal = Hermesh_Local_V1_Machine.with {
+        $0.machineID = "m-claude"
+        $0.local = true
+        $0.online = true
+        $0.status = .with {
+            $0.agents = [.with { $0.name = "claude"; $0.available = true; $0.loggedIn = true }]
+        }
+    }
+    #expect(pickAgentMachine([claudeLocal, readyRemote], preferredMachineID: "m-mini", askedAgentID: "codex", lastMachineID: "m-claude")?.machineID == "m-mini")
+    #expect(pickAgentMachine([claudeLocal, readyRemote], preferredMachineID: "m-claude", askedAgentID: "codex", lastMachineID: "m-claude")?.machineID == "m-mini")
+
+    let projects: [Hermesh_Local_V1_Project] = [
+        .with { $0.machineID = "m-mini"; $0.projectID = "relay"; $0.agents = ["claude"] },
+        .with { $0.machineID = "m-mini"; $0.projectID = "web" },
+    ]
+    #expect(projectOnMachine(projects, machineID: "m-mini", current: "", lastUsed: scratchProject, fallback: "web") == scratchProject)
+    #expect(projectOnMachine(projects, machineID: "m-mini", current: "", lastUsed: nil, fallback: "web") == "web")
+    #expect(projectOnMachine(projects, machineID: "m-mini", current: "", lastUsed: "relay", fallback: "web", agentID: "codex") == "web")
+
     let empty = AgentPresence(ready: [], signedOut: [], known: true)
     #expect(hasAnyReadyAgent(machines: machines, currentMachineID: "m-local", currentPresence: empty))
     #expect(allReachableAgentsKnown(machines: machines, currentMachineID: "m-local", currentPresence: empty))

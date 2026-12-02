@@ -196,18 +196,39 @@ export function agentPresenceOf(opts: {
 }
 
 /**
- * Picks the initial machine for a generic new coding-agent session:
- * respects an explicit askedMachine; else prefers lastMachine if it has ready agents
- * (or hasn't reported yet), else an online/local machine with ready agents, else last/local/first.
+ * Picks the initial machine for a new coding-agent session:
+ * respects an explicit askedMachineId; when askedAgentId is given, prefers a machine where that
+ * agent is ready (preferredMachineId first, then last/local/online/any); otherwise prefers
+ * preferredMachineId or lastMachineId when it has ready agents (or hasn't reported yet).
  */
 export function pickAgentMachine<M extends Pick<Machine, "machineId" | "local" | "online" | "status">>(
   machines: readonly M[],
-  opts: { askedMachineId?: string; lastMachineId?: string },
+  opts: { askedMachineId?: string; preferredMachineId?: string; askedAgentId?: string; lastMachineId?: string },
 ): M | undefined {
   if (machines.length === 0) return undefined;
   const byId = (id?: string) => (id ? machines.find((m) => m.machineId === id) : undefined);
   const asked = byId(opts.askedMachineId);
   if (asked) return asked;
+
+  const wantAgent = opts.askedAgentId && opts.askedAgentId !== "her" ? opts.askedAgentId : undefined;
+  if (wantAgent) {
+    const hasAsked = (m: M) => machineReadyAgents(m).includes(wantAgent);
+    const canTryAsked = (m: M) => hasAsked(m) || !machineAgentsKnown(m);
+    const pref = byId(opts.preferredMachineId);
+    if (pref && canTryAsked(pref)) return pref;
+    const last = byId(opts.lastMachineId);
+    if (last && canTryAsked(last)) return last;
+    const local = machines.find((m) => m.local && hasAsked(m));
+    if (local) return local;
+    const online = machines.find((m) => (m.local || m.online) && hasAsked(m));
+    if (online) return online;
+    const any = machines.find(hasAsked);
+    if (any) return any;
+    if (pref) return pref;
+  }
+
+  const pref = byId(opts.preferredMachineId);
+  if (pref && (machineReadyAgents(pref).length > 0 || !machineAgentsKnown(pref))) return pref;
 
   const last = byId(opts.lastMachineId);
   if (last && (machineReadyAgents(last).length > 0 || !machineAgentsKnown(last))) return last;
@@ -221,7 +242,7 @@ export function pickAgentMachine<M extends Pick<Machine, "machineId" | "local" |
   const anyWithAgent = machines.find((m) => machineReadyAgents(m).length > 0);
   if (anyWithAgent) return anyWithAgent;
 
-  return last ?? local ?? machines[0];
+  return pref ?? last ?? local ?? machines[0];
 }
 
 /** Whether any machine in the workspace has at least one ready coding agent. */
@@ -259,14 +280,31 @@ export function findModels(providers: readonly ProviderInstance[], query: string
 }
 
 /**
- * The project a new session takes on another machine: the same one when that
- * machine has a project of its name, else the one last used there, else the
- * temporary workspace.
+ * The project a new session takes on a machine: the current one when that
+ * machine has a project of its name, else the one last used there, else an
+ * optional section fallback, else the temporary workspace. When `agentId` is
+ * given, skips projects whose configured `agents` whitelist excludes it.
  */
-export function projectOnMachine(projects: readonly Pick<Project, "machineId" | "projectId">[], machineId: string, current: string, lastUsed?: string): string {
-  const has = (id?: string) => !!id && projects.some((p) => p.machineId === machineId && p.projectId === id);
-  if (has(current)) return current;
-  if (has(lastUsed)) return lastUsed!;
+export function projectOnMachine(
+  projects: readonly (Pick<Project, "machineId" | "projectId"> & Partial<Pick<Project, "agents">>)[],
+  machineId: string,
+  current: string,
+  lastUsed?: string,
+  opts?: { fallback?: string; agentId?: string },
+): string {
+  const find = (id?: string) => (id ? projects.find((p) => p.machineId === machineId && p.projectId === id) : undefined);
+  const allows = (p: Partial<Pick<Project, "agents">>) =>
+    !opts?.agentId || opts.agentId === "her" || !p.agents || p.agents.length === 0 || p.agents.includes(opts.agentId);
+  const usable = (id?: string) => {
+    if (!id) return false;
+    if (id === SCRATCH_PROJECT) return true;
+    const p = find(id);
+    return !!p && allows(p);
+  };
+  const cur = current ? find(current) : undefined;
+  if (cur && allows(cur)) return current;
+  if (usable(lastUsed)) return lastUsed!;
+  if (usable(opts?.fallback)) return opts!.fallback!;
   return SCRATCH_PROJECT;
 }
 

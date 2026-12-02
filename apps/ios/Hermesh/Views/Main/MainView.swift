@@ -72,7 +72,7 @@ private struct PageView: View {
         case .sessions: SessionsHubView()
         case .grants: GrantsView()
         case .machines: EnvironmentsView()
-        case .newSession(let machine, let project): SessionPage(machineID: machine, projectID: project).id("new/\(machine)/\(project)")
+        case .newSession(let target): SessionPage(target: target).id("new/\(model.newSessionSeq)")
         case .session(let id): SessionOrHerPage(sessionID: id, isRoot: true).id(id)
         }
     }
@@ -198,7 +198,7 @@ private struct SideMenu: UIViewControllerRepresentable {
 
         tbc.onPick = { id in
             switch id {
-            case "conversations": model.open(.newSession("", ""))
+            case "conversations": model.open(.newSession())
             case "sessions": model.open(.sessions)
             case "her": model.open(.her)
             case "overview": model.open(.overview)

@@ -23,6 +23,7 @@ import {
   searchSessions,
   SECTION_EXPAND_STEP,
   SECTION_INITIAL_LIMIT,
+  sectionNewTarget,
   sessionFilter,
   sessionGitMark,
   sessionSections,
@@ -207,6 +208,54 @@ describe("session list", () => {
     expect(ids(projects[1].sessions)).toEqual(["a", "c"]);
     expect(sessionSections(all, sessionView({ group: "agent" }), { archived: false, now }).map((s) => s.key)).toEqual(["claude", "codex", "gemini"]);
     expect(sessionSections(all, sessionView({ group: "machine" }), { archived: false, now, machines: ["m2", "m1"] }).map((s) => s.key)).toEqual(["m2", "m1", "m3"]);
+  });
+
+  test("section ＋ target resolves project, machine, agent and Her regardless of sort direction", () => {
+    const herConv = session("h1", SessionStatus.IDLE, { project: "scratch", agent: "her", machine: "m1", updated: -5 });
+    const newerWeb = session("a", SessionStatus.IDLE, { project: "web", agent: "codex", machine: "m2", updated: -10 });
+    const olderWeb = session("c", SessionStatus.IDLE, { project: "web", agent: "codex", machine: "m3", updated: -300 });
+    const pinnedItem = session("p1", SessionStatus.IDLE, { project: "api", agent: "claude", machine: "m1", updated: -2 });
+    pinnedItem.pinned = true;
+    const archivedItem = session("ar", SessionStatus.ARCHIVED, { project: "api", agent: "claude", machine: "m1", updated: -1 });
+    const all = [herConv, newerWeb, olderWeb, pinnedItem, archivedItem];
+
+    // Even sorted oldestFirst or manually reordered, ＋ picks the most recently active coding session's context.
+    const byProjectOldest = sessionSections(all, sessionView({ group: "project", newestFirst: false }), {
+      archived: true,
+      now,
+      sectionOrder: { "project:web": ["c", "a"] },
+    });
+    expect(byProjectOldest.find((s) => s.grouping === "pinned") && sectionNewTarget(byProjectOldest.find((s) => s.grouping === "pinned")!)).toBeUndefined();
+    expect(byProjectOldest.find((s) => s.grouping === "archived") && sectionNewTarget(byProjectOldest.find((s) => s.grouping === "archived")!)).toBeUndefined();
+    expect(sectionNewTarget(byProjectOldest.find((s) => s.key === "her")!)).toEqual({ agentId: "her" });
+    expect(sectionNewTarget(byProjectOldest.find((s) => s.key === "web")!)).toEqual({ machineId: "m2", projectId: "web" });
+    expect(sectionNewTarget(byProjectOldest.find((s) => s.key === "web")!, { machineFilter: "m3" })).toEqual({ machineId: "m3", projectId: "web" });
+
+    // By machine: ignores newer Her conversation ("scratch") when deriving fallback coding project.
+    const m1WithCoding = [...all, session("m1c", SessionStatus.IDLE, { project: "hermesh", agent: "claude", machine: "m1", updated: -60 })];
+    const byMachine = sessionSections(m1WithCoding, sessionView({ group: "machine" }), { archived: false, now });
+    expect(sectionNewTarget(byMachine.find((s) => s.key === "m1")!)).toEqual({ machineId: "m1", fallbackProjectId: "hermesh" });
+
+    // By agent: Her -> agentId "her"; coding agent -> agentId + preferred machine & fallback project from latest session.
+    const byAgent = sessionSections(all, sessionView({ group: "agent", newestFirst: false }), { archived: false, now });
+    expect(sectionNewTarget(byAgent.find((s) => s.key === "her")!)).toEqual({ agentId: "her" });
+    expect(sectionNewTarget(byAgent.find((s) => s.key === "codex")!)).toEqual({
+      agentId: "codex",
+      preferredMachineId: "m2",
+      fallbackProjectId: "web",
+    });
+    expect(sectionNewTarget(byAgent.find((s) => s.key === "codex")!, { machineFilter: "m3" })).toEqual({
+      agentId: "codex",
+      machineId: "m3",
+      fallbackProjectId: "web",
+    });
+
+    // Status, date and sender sections never offer ＋.
+    for (const group of ["status", "date", "sender"] as const) {
+      for (const sec of sessionSections(all, sessionView({ group }), { archived: false, now })) {
+        expect(sectionNewTarget(sec)).toBeUndefined();
+      }
+    }
   });
 
   test("entity sections fold past five while status, date and pinned sessions stay visible", () => {

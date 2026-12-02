@@ -313,11 +313,12 @@ button{font:inherit;color:inherit}
 .grp-h:hover{color:var(--l1)}
 .grp-h .ic{width:16px;height:16px;color:var(--l2);transition:transform .15s var(--ease-out)}
 .grp-h.shut .ic{transform:rotate(-90deg)}
-/* A group's header row: its title, and ＋ when it is a project's (a new session in it). */
+/* A group's header row: its title, and ＋ when it is a project, environment or agent group. */
 .grp-hrow{position:sticky;top:0;z-index:2;display:flex;align-items:flex-end;background:var(--side-head)}
 .grp-hrow .grp-h{position:static;flex:1;min-width:0}
-.grp-add{flex:none;height:24px;min-width:24px;margin:0 4px 3px 0;opacity:0;transition:opacity .12s}
-.grp-hrow:hover .grp-add,.grp-add:focus-visible{opacity:1}
+.grp-add{flex:none;width:24px;height:24px;min-width:24px;padding:0;margin:0 2px 2px 0;color:var(--l3);transition:color .12s,background .12s}
+.grp-hrow:hover .grp-add{color:var(--l2)}
+.grp-add:hover,.grp-add:focus-visible{background:var(--fill2);color:var(--l1)}
 .grp-add .ic{width:15px;height:15px}
 html.vibrant .grp-hrow{position:static;background:transparent}
 /* A session: its agent's logo, the title, one mark; 32 high. */

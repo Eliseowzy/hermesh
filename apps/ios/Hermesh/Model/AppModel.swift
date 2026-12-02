@@ -14,8 +14,8 @@ private let appConnLog = Logger(subsystem: "ai.hermesh.app", category: "connecti
 /// Where the side menu leads.
 enum Root: Hashable {
     case her, overview, sessions, grants, machines
-    /// A new session: on a machine and in a project when its entry named them ("" else).
-    case newSession(String, String)
+    /// A new session: what its entry asked for (empty: as last time).
+    case newSession(SectionNewTarget = SectionNewTarget())
     case session(String)
 
     /// A page with a large title (Her's, the overview's, the sessions hub's and a session's are in the bar or custom).
@@ -150,6 +150,7 @@ final class AppModel {
     var phase: Phase = .starting
     var status = StatusResponse()
     let signer = Signer()
+    var newSessionSeq: UInt64 = 0
 
     private struct PendingArchiveState: Equatable {
         var archived: Bool
@@ -1293,6 +1294,7 @@ final class AppModel {
         hideKeyboard()
         accountPresented = false
         drawerOpen = false
+        if case .newSession = r { newSessionSeq &+= 1 }
         root = r
         path = []
         if case .session(let id) = r { reconcileReadState(explicitViewedID: id) }

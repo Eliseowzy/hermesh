@@ -218,18 +218,60 @@ test("a session on another machine: its folder added as a project, the model pic
     await expect(working).toHaveCount(0); // nothing runs: the line goes
     await snap(page, "composer-session");
 
-    // Grouped by project, the project's group starts a new session in it, on work-mac.
-    await page.getByRole("button", { name: "视图选项" }).click();
-    await page.getByRole("menu", { name: "视图选项" }).getByRole("menuitem", { name: /分组/ }).hover();
-    await page.getByRole("menu", { name: "分组" }).getByRole("menuitemradio", { name: "按项目" }).click();
-    await page.keyboard.press("Escape");
-    const group = page.locator(".side-sessions").getByRole("group", { name });
+    // Status groups have no ＋; project, environment and agent groups show ＋ at rest (without hover) and prefill context.
+    const sideList = page.locator(".side-sessions");
+    await expect(sideList.locator(".grp-add")).toHaveCount(0);
+
+    const switchGroup = async (label: string) => {
+      await page.getByRole("button", { name: "视图选项" }).click();
+      await page.getByRole("menu", { name: "视图选项" }).getByRole("menuitem", { name: /分组/ }).hover();
+      await page.getByRole("menu", { name: "分组" }).getByRole("menuitemradio", { name: label }).click();
+      await page.keyboard.press("Escape");
+    };
+
+    // Grouped by project: ＋ is visible at rest, starts a new session in it on work-mac, and re-applies when clicked again.
+    await switchGroup("按项目");
+    const group = sideList.getByRole("group", { name });
     await expect(group.locator("[role=listitem]")).toHaveCount(1);
-    await group.hover();
-    await group.getByRole("button", { name: `在 ${name} 里新建会话` }).click();
+    const newInProj = group.getByRole("button", { name: `在 ${name} 里新建会话` });
+    await expect(newInProj).toBeVisible();
+    expect(Number(await newInProj.evaluate((el) => getComputedStyle(el).opacity))).toBeGreaterThan(0);
+    await newInProj.click();
     await expect(page.getByTestId("thread-launch-card")).toBeVisible();
     await expect(page.getByTestId("launch-machine-chip")).toHaveText("work-mac");
     await expect(page.getByTestId("launch-project-chip")).toHaveText(name);
+    // Manually switch machine on the composer, then click the same project group's ＋ again -> resets back to work-mac.
+    await pickFrom(page.getByRole("button", { name: "环境" }), page.getByTestId("machine-item-owner-mac"));
+    await expect(page.getByTestId("launch-machine-chip")).toHaveText("owner-mac");
+    await newInProj.click();
+    await expect(page.getByTestId("launch-machine-chip")).toHaveText("work-mac");
+    await expect(page.getByTestId("launch-project-chip")).toHaveText(name);
+
+    // Grouped by environment: ＋ on each machine selects that environment and its latest/remembered project.
+    await switchGroup("按环境");
+    await sideList.getByRole("group", { name: "这台 Mac" }).getByRole("button", { name: "在 这台 Mac 上新建会话" }).click();
+    await expect(page.getByTestId("launch-machine-chip")).toHaveText("owner-mac");
+    await expect(page.getByTestId("launch-project-chip")).toHaveText("demo");
+    await sideList.getByRole("group", { name: "work-mac" }).getByRole("button", { name: "在 work-mac 上新建会话" }).click();
+    await expect(page.getByTestId("launch-machine-chip")).toHaveText("work-mac");
+    await expect(page.getByTestId("launch-project-chip")).toHaveText(name);
+
+    // Grouped by agent: ＋ on each coding agent selects that provider and its environment.
+    await switchGroup("按 Agent");
+    await sideList.getByRole("group", { name: "Gemini CLI" }).getByRole("button", { name: "用 Gemini CLI 新建会话" }).click();
+    await expect(page.getByTestId("launch-machine-chip")).toHaveText("owner-mac");
+    await expect(page.getByTestId("model-picker-trigger")).toContainText("Gemini");
+    await sideList.getByRole("group", { name: "scripted" }).getByRole("button", { name: "用 scripted 新建会话" }).click();
+    await expect(page.getByTestId("launch-machine-chip")).toHaveText("work-mac");
+    await expect(page.getByTestId("model-picker-trigger")).toHaveText("Scripted Fast");
+
+    // Date and sender groups never show ＋.
+    await switchGroup("按日期");
+    await expect(sideList.locator(".grp-add")).toHaveCount(0);
+    await switchGroup("按派活的人");
+    await expect(sideList.locator(".grp-add")).toHaveCount(0);
+    await switchGroup("按项目");
+
     // ⌘N afterwards opens on what the last session used: work-mac, the project, the model.
     await page.locator(".side-nav").getByRole("button", { name: /^概览/ }).click();
     await page.getByTestId("nav-new-thread").click();

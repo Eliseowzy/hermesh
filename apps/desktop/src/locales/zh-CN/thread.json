@@ -2,7 +2,10 @@
   "nav": {
     "newThread": "新建",
     "threads": "原生会话",
-    "newIn": "在 {{project}} 里新建会话"
+    "newIn": "在 {{project}} 里新建会话",
+    "newOn": "在 {{machine}} 上新建会话",
+    "newWith": "用 {{agent}} 新建会话",
+    "newHer": "与 Her 新建对话"
   },
   "launch": {
     "title": "新会话",

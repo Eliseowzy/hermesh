@@ -12,6 +12,7 @@ import {
   unreadCompletedSessionIds,
   unreachableMachines,
   withKnownState,
+  type SectionNewTarget,
   type SessionFilter,
   type SessionReadState,
   type SessionView,
@@ -41,7 +42,7 @@ export type Data = {
 
 export type Selection =
   | { kind: "overview" }
-  | { kind: "newSession"; machineId?: string; projectId?: string }
+  | ({ kind: "newSession" } & SectionNewTarget)
   | { kind: "session"; id: string }
   | { kind: "her"; machine?: string }
   | { kind: "progress"; machine?: string; task?: ProgressTaskRef };

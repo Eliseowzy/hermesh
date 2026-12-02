@@ -211,6 +211,10 @@ test("Her conversations: given to Her from a new session, the work she sends nes
   await expect(list.getByRole("group").first()).toHaveAttribute("aria-label", "Her");
   await expect(list.getByRole("group", { name: "Her", exact: true }).locator(`.kids [data-session-id="${child}"]`)).toBeVisible();
   await snap(page, "her-conv-by-project");
+  // Clicking ＋ on the Her group in By Project opens a new conversation with Her (not a coding project named "her").
+  await list.getByRole("group", { name: "Her", exact: true }).getByRole("button", { name: "与 Her 新建对话" }).click();
+  await expect(page.getByTestId("thread-page")).toHaveAttribute("data-who", "her");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("要 Her 做什么？");
 
   // Nesting off: the child goes back to its own project, and by status the parent still stays in 进行中 (not 已结束).
   await view(/显示/, "显示", "嵌套子任务", "menuitemcheckbox");

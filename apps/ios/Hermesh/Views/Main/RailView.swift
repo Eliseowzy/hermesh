@@ -43,7 +43,7 @@ struct RailView: View {
         let waits = work.waiting.count + work.requests
         let isNew: Bool = if case .newSession = model.root { model.path.isEmpty } else { false }
         button(Text("New Session"), id: "rail-new", current: isNew) {
-            model.open(.newSession("", ""))
+            model.open(.newSession())
         } icon: {
             Image(systemName: "plus")
         } mark: {

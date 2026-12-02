@@ -540,6 +540,67 @@ public struct SessionSection: Identifiable {
     public let key: String
     public let sessions: [Session]
     public var id: String { "\(grouping?.rawValue ?? key):\(key)" }
+
+    public init(grouping: SessionGrouping?, key: String, sessions: [Session]) {
+        self.grouping = grouping
+        self.key = key
+        self.sessions = sessions
+    }
+}
+
+/// What a section header's ＋ button pre-selects for a new session (mirrors `@hermesh/core` `SectionNewTarget`).
+public struct SectionNewTarget: Hashable, Sendable {
+    public var machineID: String
+    public var preferredMachineID: String
+    public var projectID: String
+    public var fallbackProjectID: String
+    public var agentID: String
+
+    public init(
+        machineID: String = "",
+        preferredMachineID: String = "",
+        projectID: String = "",
+        fallbackProjectID: String = "",
+        agentID: String = ""
+    ) {
+        self.machineID = machineID
+        self.preferredMachineID = preferredMachineID
+        self.projectID = projectID
+        self.fallbackProjectID = fallbackProjectID
+        self.agentID = agentID
+    }
+}
+
+public func sectionNewTarget(_ section: SessionSection, machineFilter: String? = nil) -> SectionNewTarget? {
+    let filterMid = (machineFilter?.isEmpty == false) ? machineFilter! : ""
+    func latestCoding() -> Session? {
+        section.sessions.filter { !$0.isHerConversation }.max { $0.updatedDate < $1.updatedDate }
+    }
+    switch section.grouping {
+    case .project:
+        if section.key == herSection {
+            return SectionNewTarget(preferredMachineID: filterMid, agentID: herAgent)
+        }
+        let latest = latestCoding()
+        let mid = !filterMid.isEmpty ? filterMid : (latest?.machineID ?? "")
+        return SectionNewTarget(machineID: mid, projectID: section.key)
+    case .machine:
+        let latest = latestCoding()
+        return SectionNewTarget(machineID: section.key, fallbackProjectID: latest?.projectID ?? "")
+    case .agent:
+        if section.key == herAgent {
+            return SectionNewTarget(preferredMachineID: filterMid, agentID: herAgent)
+        }
+        let latest = latestCoding()
+        return SectionNewTarget(
+            machineID: filterMid,
+            preferredMachineID: filterMid.isEmpty ? (latest?.machineID ?? "") : "",
+            fallbackProjectID: latest?.projectID ?? "",
+            agentID: section.key
+        )
+    case .status, .date, nil:
+        return nil
+    }
 }
 
 private func sortWithManualOrder(

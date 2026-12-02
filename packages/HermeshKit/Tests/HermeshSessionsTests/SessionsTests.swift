@@ -116,6 +116,38 @@ func ask(_ s: inout Session) {
     #expect(sessionSections(all, view: SessionListLayout(group: .machine), archived: false, now: now, machines: ["m2", "m1"]).map(\.key) == ["m2", "m1", "m3"])
 }
 
+@Test func sectionPlusTargetResolvesProjectMachineAgentAndHerRegardlessOfSort() {
+    let herConv = session("h1", .idle, updated: -5, project: scratchProject, agent: herAgent, machine: "m1")
+    let newerWeb = session("a", .idle, updated: -10, project: "web", agent: "codex", machine: "m2")
+    let olderWeb = session("c", .idle, updated: -300, project: "web", agent: "codex", machine: "m3")
+    var pinned = session("p1", .idle, updated: -2, project: "api", agent: "claude", machine: "m1")
+    pinned.pinned = true
+    let archived = session("ar", .archived, updated: -1, project: "api", agent: "claude", machine: "m1")
+    let all = [herConv, newerWeb, olderWeb, pinned, archived]
+
+    let byProjectOldest = sessionSections(all, view: SessionListLayout(group: .project, newestFirst: false), archived: true, now: now)
+    #expect(sectionNewTarget(byProjectOldest.first { $0.key == "pinned" }!) == nil)
+    #expect(sectionNewTarget(byProjectOldest.first { $0.key == "archived" }!) == nil)
+    #expect(sectionNewTarget(byProjectOldest.first { $0.key == herSection }!) == SectionNewTarget(agentID: herAgent))
+    #expect(sectionNewTarget(byProjectOldest.first { $0.key == "web" }!) == SectionNewTarget(machineID: "m2", projectID: "web"))
+    #expect(sectionNewTarget(byProjectOldest.first { $0.key == "web" }!, machineFilter: "m3") == SectionNewTarget(machineID: "m3", projectID: "web"))
+
+    let m1WithCoding = all + [session("m1c", .idle, updated: -60, project: "hermesh", agent: "claude", machine: "m1")]
+    let byMachine = sessionSections(m1WithCoding, view: SessionListLayout(group: .machine), archived: false, now: now)
+    #expect(sectionNewTarget(byMachine.first { $0.key == "m1" }!) == SectionNewTarget(machineID: "m1", fallbackProjectID: "hermesh"))
+
+    let byAgent = sessionSections(all, view: SessionListLayout(group: .agent, newestFirst: false), archived: false, now: now)
+    #expect(sectionNewTarget(byAgent.first { $0.key == herAgent }!) == SectionNewTarget(agentID: herAgent))
+    #expect(sectionNewTarget(byAgent.first { $0.key == "codex" }!) == SectionNewTarget(preferredMachineID: "m2", fallbackProjectID: "web", agentID: "codex"))
+    #expect(sectionNewTarget(byAgent.first { $0.key == "codex" }!, machineFilter: "m3") == SectionNewTarget(machineID: "m3", fallbackProjectID: "web", agentID: "codex"))
+
+    for g: SessionGrouping in [.status, .date] {
+        for sec in sessionSections(all, view: SessionListLayout(group: g), archived: false, now: now, calendar: utc) {
+            #expect(sectionNewTarget(sec) == nil)
+        }
+    }
+}
+
 @Test func entitySectionsFoldPastFiveWhileStatusDateAndPinnedStayVisible() {
     let ten = (1 ... 10).map { i in session("s\(i)", .idle, updated: Double(-i * 10)) }
     // Status, date and archived never fold.

@@ -151,6 +151,26 @@ func TestAgentMissingIsCheckedAgainBeforeASession(t *testing.T) {
 	}
 }
 
+// Listing providers asks for every agent's models, often (each time a page's agents change): a missing agent is
+// not checked again for it, which on a Mac with the agents' CLIs installed took seconds each time.
+func TestAgentModelsNeverCheckTheAgent(t *testing.T) {
+	codex := &probe{name: "codex"}
+	n := agentsMachine(t, codex)
+	<-n.CheckAgents(false, AgentsOnce)
+	runs := codex.runs.Load()
+	for range 3 {
+		if _, _, ok := n.agentModelList("codex"); ok {
+			t.Fatal("models of a missing agent")
+		}
+		if _, _, ok := n.agentModelList("never-checked"); ok {
+			t.Fatal("models of an agent never checked")
+		}
+	}
+	if got := codex.runs.Load(); got != runs {
+		t.Fatalf("codex checked %d more times for its models", got-runs)
+	}
+}
+
 type limitsProbe struct {
 	name      string
 	installed atomic.Bool

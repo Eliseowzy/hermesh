@@ -1722,6 +1722,71 @@ final class AppModel {
         } catch { report(error) }
     }
 
+    private static let herProviderInstallsKey = "hermesh.herProviderInstalls.v1"
+    var herProviderInstalls: [String: String] = (UserDefaults.standard.dictionary(forKey: "hermesh.herProviderInstalls.v1") as? [String: String]) ?? [:]
+    private var justStartedHerInstalls: [String: String] = [:]
+
+    func linkedHerInstall(machineID: String, agent: String) -> (sessionID: String, phase: HerProviderInstallPhase)? {
+        let key = linkedHerInstallKey(machineID: machineID, agent: agent)
+        guard let sessionID = herProviderInstalls[key], !sessionID.isEmpty else { return nil }
+        if let session = sessions.first(where: { $0.sessionID == sessionID }) {
+            guard let phase = herProviderInstallPhase(session: session) else { return nil }
+            return (sessionID, phase)
+        }
+        if justStartedHerInstalls[key] == sessionID {
+            return (sessionID, .running)
+        }
+        return nil
+    }
+
+    func startHerProviderInstall(
+        machine: Machine,
+        agent: String,
+        kind: HerProviderInstallKind,
+        docURL: String? = nil,
+        packageSpec: String? = nil,
+        failureDetail: String? = nil,
+        loginCmd: String? = nil
+    ) async -> String? {
+        guard let api, canAskHerToInstall(machine: machine) else { return nil }
+        let locale = Locale.preferredLanguages.first ?? "en"
+        var req = Hermesh_Session_V1_StartSessionRequest()
+        req.machineID = machine.machineID
+        req.projectID = scratchProject
+        var sel = Hermesh_Session_V1_ModelSelection()
+        sel.instanceID = herAgent
+        req.modelSelection = sel
+        req.initialPrompt = herProviderInstallPrompt(
+            kind: kind,
+            agent: agent,
+            machineName: machine.machineName,
+            docURL: docURL,
+            packageSpec: packageSpec,
+            failureDetail: failureDetail,
+            loginCmd: loginCmd,
+            locale: locale
+        )
+        req.commandID = UUID().uuidString
+        req.locale = locale
+        do {
+            let res = try await api.startSession(req)
+            let sessionID = res.session.sessionID
+            guard !sessionID.isEmpty else { return nil }
+            let key = linkedHerInstallKey(machineID: machine.machineID, agent: agent)
+            herProviderInstalls[key] = sessionID
+            UserDefaults.standard.set(herProviderInstalls, forKey: Self.herProviderInstallsKey)
+            justStartedHerInstalls[key] = sessionID
+            if res.hasSession {
+                heldSessions.removeAll { $0.sessionID == sessionID }
+                heldSessions.insert(res.session, at: 0)
+            }
+            return sessionID
+        } catch {
+            report(error)
+            return nil
+        }
+    }
+
     /// What a coding agent's sessions on m run with when the client names
     /// no model.
     func setAgentDefaults(_ m: Machine, _ d: Hermesh_Identity_V1_AgentDefaults) async {

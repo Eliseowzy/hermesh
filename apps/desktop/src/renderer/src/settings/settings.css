@@ -138,6 +138,15 @@ html[data-platform=win] .set-top{padding-right:calc(var(--caption) + 8px)}
 .set-sheet .sheet-foot .push{margin-left:auto}
 .set-sheet .sub .mono{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .set-checking{display:inline-flex;align-items:center;gap:5px}
+.set-her-cat{width:15px;height:15px;display:inline-flex;flex:none}
+.set-her-btn{display:inline-flex;align-items:center;gap:5px}
+.set-her-doc{width:26px;height:26px;padding:0;border:0;border-radius:6px;background:none;color:var(--l2);display:inline-flex;align-items:center;justify-content:center;flex:none;cursor:pointer}
+.set-her-doc:hover{background:var(--fill2);color:var(--l1)}
+.set-her-attn{background:var(--orange-bg);color:var(--orange);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--orange) 38%,transparent)}
+.set-her-attn:hover:not(:disabled){background:color-mix(in srgb,var(--orange-bg) 140%,transparent)}
+.set-her-dot{width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
+.set-her-chatlink{border:0;background:none;padding:0;font:inherit;color:var(--accent-t);display:inline-flex;align-items:center;gap:2px;cursor:pointer}
+.set-her-chatlink:hover{text-decoration:underline}
 
 /* Minimalist Storage page (docs/settings-storage-redesign-demo.html). */
 .st-top-bar{margin-left:auto;display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--l3)}

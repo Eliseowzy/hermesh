@@ -1,0 +1,100 @@
+import Foundation
+import HermeshProto
+import HermeshSessions
+import Testing
+
+@Suite("Her provider installation")
+struct HerProviderInstallTests {
+    @Test func readyRequiresReachableMachineAndReadyHer() {
+        var readyHer = Hermesh_Machine_V1_HerStatus()
+        readyHer.enabled = true
+        readyHer.running = true
+        readyHer.modelReady = true
+
+        var m = Hermesh_Local_V1_Machine()
+        m.online = true
+        m.her = readyHer
+        #expect(canAskHerToInstall(machine: m))
+
+        m.online = false
+        m.local = false
+        #expect(!canAskHerToInstall(machine: m))
+
+        m.local = true
+        #expect(canAskHerToInstall(machine: m))
+
+        m.her.modelReady = false
+        #expect(!canAskHerToInstall(machine: m))
+
+        m.her.modelReady = true
+        m.her.error = "crashed"
+        #expect(!canAskHerToInstall(machine: m))
+
+        var statusHer = readyHer
+        statusHer.error = ""
+        m.status.her = statusHer
+        #expect(canAskHerToInstall(machine: m))
+    }
+
+    @Test func phaseMapsSessionStatuses() {
+        #expect(herProviderInstallPhase(session: nil) == nil)
+
+        var s = Session()
+        s.sessionID = "s1"
+        s.status = .archived
+        #expect(herProviderInstallPhase(session: s) == nil)
+
+        s.status = .preparing
+        #expect(herProviderInstallPhase(session: s) == .running)
+
+        s.status = .running
+        #expect(herProviderInstallPhase(session: s) == .running)
+
+        s.status = .waitingInput
+        #expect(herProviderInstallPhase(session: s) == .attention)
+
+        s.status = .queued
+        s.queueHeld = true
+        #expect(herProviderInstallPhase(session: s) == .attention)
+
+        s.queueHeld = false
+        s.status = .crashed
+        #expect(herProviderInstallPhase(session: s) == .failed)
+
+        s.status = .idle
+        s.progress.lastFailure.kind = .agentCrashed
+        #expect(herProviderInstallPhase(session: s) == .failed)
+
+        s.progress.clearLastFailure()
+        #expect(herProviderInstallPhase(session: s) == .done)
+    }
+
+    @Test func buildsLocalizedPrompts() {
+        let zh = herProviderInstallPrompt(
+            kind: .install,
+            agent: "cursor",
+            machineName: "yee-homebook",
+            docURL: "https://cursor.com/docs/cli/installation",
+            loginCmd: "cursor-agent login",
+            locale: "zh-Hans"
+        )
+        #expect(zh.contains("Cursor"))
+        #expect(zh.contains("https://cursor.com/docs/cli/installation"))
+        #expect(zh.contains("cursor-agent login"))
+        #expect(!zh.contains("机器"))
+
+        let en = herProviderInstallPrompt(
+            kind: .fixManaged,
+            agent: "codex",
+            machineName: "dev-linux",
+            packageSpec: "@openai/codex@0.172.0",
+            failureDetail: "install Node.js and npm",
+            loginCmd: "codex login",
+            locale: "en"
+        )
+        #expect(en.contains("Codex"))
+        #expect(en.contains("@openai/codex@0.172.0"))
+        #expect(en.contains("install Node.js and npm"))
+        #expect(en.contains("codex login"))
+    }
+}

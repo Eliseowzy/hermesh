@@ -21,6 +21,20 @@ let installPage: [String: URL] = [
     "deepseek": URL(string: "https://github.com/deepseek-ai/deepseek-harness")!,
 ]
 
+let providerLoginCommands: [String: String] = [
+    "claude": "claude",
+    "codex": "codex login",
+    "antigravity": "hermesh agent login antigravity",
+    "copilot": "copilot",
+    "opencode": "opencode auth login",
+    "qoder": "qodercli",
+    "qwen": "qwen",
+    "kimi": "kimi",
+    "codebuddy": "codebuddy",
+    "grok": "grok",
+    "auggie": "auggie login",
+]
+
 /// "v1.2.3" or "1.2.3-dev" as [1, 2, 3]; nil for a build with no version.
 func versionParts(_ v: String) -> [Int]? {
     let core = v.trimmingCharacters(in: CharacterSet(charactersIn: "v")).split(separator: "-").first ?? ""

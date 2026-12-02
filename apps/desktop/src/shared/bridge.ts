@@ -123,7 +123,7 @@ export type Bridge = {
   /** Whether this window is visible on screen (not hidden or minimized): now, and whenever it changes. */
   onWindowVisible?(cb: (visible: boolean) => void): () => void;
   /** Shows the main window with its session list narrowed to a grant (its client id) or a machine. */
-  showInMain(filter: { grant: string } | { machine: string }): void;
+  showInMain(filter: { grant: string } | { machine: string } | { session: string }): void;
   /** Shows the main window joining the owner as a trusted device (a machine only becoming one). */
   showUpgrade(): void;
   /** Windows: shows the app menu at x, y (the window's menu bar stays hidden). */

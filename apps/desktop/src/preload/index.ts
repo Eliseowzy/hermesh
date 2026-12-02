@@ -51,7 +51,7 @@ const bridge: Bridge = {
   onSettingsTab: (cb: (tab: string) => void) => listen("settings-tab", cb),
   onWindowFocus: (cb: (focused: boolean) => void) => listen("window-focus", cb),
   onWindowVisible: (cb: (visible: boolean) => void) => listen("window-visible", cb),
-  showInMain: (filter: { grant: string } | { machine: string }) => ipcRenderer.send("show-in-main", filter),
+  showInMain: (filter: { grant: string } | { machine: string } | { session: string }) => ipcRenderer.send("show-in-main", filter),
   showUpgrade: () => ipcRenderer.send("show-upgrade"),
   showAppMenu: (x: number, y: number) => ipcRenderer.send("app-menu", x, y),
   popupMenu: (items: MenuItem[], at?: { x: number; y: number }) => ipcRenderer.invoke("popup-menu", items, at),

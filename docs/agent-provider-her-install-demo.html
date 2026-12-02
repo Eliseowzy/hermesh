@@ -1,0 +1,1372 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent 提供方 × 关联 Her 会话安装 Demo</title>
+<style>
+:root {
+  --font: "Google Sans Flex", "Google Sans", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
+  --mono: "Google Sans Code", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+}
+[data-theme="dark"] {
+  --page: #0c0d12; --page-fg: #ececf2; --page-fg2: #989aa8; --page-bd: rgba(255,255,255,.09);
+  --win: #1e1e22; --win2: #27272c; --win3: #303037; --side: #232328; --main-side: #1b1b20;
+  --grp: #28282d; --grp-bd: rgba(255,255,255,.06);
+  --l1: rgba(255,255,255,.91); --l2: rgba(255,255,255,.57); --l3: rgba(255,255,255,.35); --l4: rgba(255,255,255,.14);
+  --sep: rgba(255,255,255,.08); --fill: rgba(255,255,255,.05); --fill2: rgba(255,255,255,.09); --fill3: rgba(255,255,255,.15);
+  --side-sel: rgba(255,255,255,.10);
+  --accent: #4a66ff; --accent-t: #93a6ff; --accent-bg: rgba(74,102,255,.17);
+  --her: #9aa7ff; --her-strong: #6373ff; --her-bg: rgba(168,179,255,.11); --her-bd: rgba(179,188,242,.24);
+  --green: #3fcf86; --green-bg: rgba(63,207,134,.13);
+  --orange: #f3a847; --orange-bg: rgba(243,168,71,.13);
+  --red: #ff6670; --red-bg: rgba(255,102,112,.13);
+  --btn: rgba(255,255,255,.12); --btn-sh: 0 0 0 .5px rgba(255,255,255,.08);
+  --code: #16161a; --menu: #2b2b31; --menu-bd: rgba(255,255,255,.13);
+  --shadow-win: 0 0 0 .5px rgba(255,255,255,.14), 0 24px 68px rgba(0,0,0,.62), 0 8px 22px rgba(0,0,0,.35);
+  --ios-bg: #000000; --ios-card: #1c1c1e; --bezel: #2b2c33;
+  color-scheme: dark;
+}
+[data-theme="light"] {
+  --page: #e7eaf1; --page-fg: #1a1c23; --page-fg2: #5b5e6b; --page-bd: rgba(0,0,0,.09);
+  --win: #ffffff; --win2: #f4f5f8; --win3: #e9ebf0; --side: #ededf2; --main-side: #f3f3f7;
+  --grp: #f6f6f9; --grp-bd: rgba(0,0,0,.065);
+  --l1: rgba(0,0,0,.88); --l2: rgba(0,0,0,.56); --l3: rgba(0,0,0,.35); --l4: rgba(0,0,0,.14);
+  --sep: rgba(0,0,0,.08); --fill: rgba(0,0,0,.045); --fill2: rgba(0,0,0,.08); --fill3: rgba(0,0,0,.13);
+  --side-sel: rgba(0,0,0,.085);
+  --accent: #3d5bff; --accent-t: #2c49e8; --accent-bg: rgba(61,91,255,.10);
+  --her: #4f5fe8; --her-strong: #4655dc; --her-bg: rgba(109,124,255,.09); --her-bd: rgba(109,124,255,.24);
+  --green: #168f4d; --green-bg: rgba(22,143,77,.11);
+  --orange: #c26708; --orange-bg: rgba(224,122,12,.11);
+  --red: #d4323e; --red-bg: rgba(212,50,62,.10);
+  --btn: #ffffff; --btn-sh: 0 0 0 .5px rgba(0,0,0,.15), 0 1px 2px rgba(0,0,0,.06);
+  --code: #eef0f5; --menu: #ffffff; --menu-bd: rgba(0,0,0,.12);
+  --shadow-win: 0 0 0 .5px rgba(0,0,0,.16), 0 24px 68px rgba(14,22,50,.22), 0 8px 22px rgba(14,22,50,.10);
+  --ios-bg: #f2f2f7; --ios-card: #ffffff; --bezel: #1a1b20;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--page);
+  color: var(--page-fg);
+  font: 13px/1.48 var(--font);
+  -webkit-font-smoothing: antialiased;
+  padding-bottom: 80px;
+}
+button, input, select { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; }
+button:disabled { cursor: default; opacity: .42; }
+svg { display: block; flex: none; }
+p, h1, h2, h3, ul { margin: 0; padding: 0; }
+code, .mono { font-family: var(--mono); font-size: 11.5px; }
+
+/* ---- Page Header & Controls ---- */
+.top {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 22px 24px 0;
+  display: flex;
+  gap: 18px;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.top h1 { font-size: 20px; font-weight: 650; letter-spacing: -.015em; }
+.top p { color: var(--page-fg2); font-size: 13px; margin-top: 5px; max-width: 740px; line-height: 1.58; }
+.top p b { color: var(--page-fg); font-weight: 600; }
+.ctl-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.seg { display: inline-flex; background: var(--fill2); border-radius: 999px; padding: 2px; gap: 1px; border: .5px solid var(--page-bd); }
+.seg button { height: 27px; padding: 0 12px; border-radius: 999px; font-size: 12.5px; color: var(--page-fg2); transition: all .15s; }
+.seg button.on { background: var(--win); color: var(--page-fg); box-shadow: 0 1px 3px rgba(0,0,0,.2); font-weight: 560; }
+
+/* ---- Scenario Bar ---- */
+.simbar {
+  max-width: 1280px;
+  margin: 14px auto 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--win) 68%, transparent);
+  border: .5px solid var(--page-bd);
+  display: flex;
+  gap: 10px 14px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--page-fg2);
+}
+@media (max-width: 1310px) { .simbar { margin-left: 24px; margin-right: 24px; } }
+.sim-left { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.sim-left > b { color: var(--page-fg); font-weight: 600; margin-right: 2px; }
+.chip-btn {
+  height: 25px; padding: 0 10px; border-radius: 999px;
+  background: var(--fill); border: .5px solid var(--page-bd);
+  font-size: 12px; color: var(--page-fg2); display: inline-flex; align-items: center; gap: 5px;
+  transition: all .15s;
+}
+.chip-btn:hover { background: var(--fill2); color: var(--page-fg); }
+.chip-btn.on { background: var(--accent-bg); color: var(--accent-t); border-color: color-mix(in srgb, var(--accent) 36%, transparent); font-weight: 560; }
+.sim-right { margin-left: auto; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.sim-right label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; user-select: none; }
+.sim-sel {
+  height: 25px; border-radius: 6px; border: .5px solid var(--page-bd);
+  background: var(--win); color: var(--page-fg); padding: 0 8px; font-size: 12px;
+}
+
+/* ---- Stage ---- */
+.stage {
+  max-width: 1320px;
+  margin: 18px auto 0;
+  padding: 0 20px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 18px;
+}
+.stage.split-stage {
+  display: grid;
+  grid-template-columns: minmax(490px, 560px) minmax(540px, 690px);
+  justify-content: center;
+  align-items: stretch;
+}
+@media (max-width: 1140px) {
+  .stage.split-stage { grid-template-columns: 1fr; justify-items: center; }
+}
+
+/* ---- Her Cat Avatar ---- */
+.cat-av { display: inline-flex; position: relative; flex: none; }
+.cat-av svg { width: 100%; height: 100%; overflow: visible; }
+@keyframes catBreathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.03, .97); } }
+@keyframes catBlink { 0%, 44%, 48%, 100% { transform: scaleY(1); } 46% { transform: scaleY(.12); } }
+@keyframes catBob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1.8px); } }
+.cat-av .c-body { transform-box: fill-box; transform-origin: 50% 100%; animation: catBreathe 3.4s ease-in-out infinite; }
+.cat-av.busy .c-body { animation: catBob .9s ease-in-out infinite; }
+.cat-av .c-eye { transform-box: fill-box; transform-origin: center; animation: catBlink 4.6s infinite; }
+
+/* ---- Mac Settings Window ---- */
+.win {
+  width: 860px;
+  height: 670px;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: var(--shadow-win);
+  display: grid;
+  grid-template-columns: 196px minmax(0, 1fr);
+  background: var(--win);
+  color: var(--l1);
+  position: relative;
+}
+.split-stage .win {
+  width: 100%;
+  grid-template-columns: 158px minmax(0, 1fr);
+}
+.side {
+  background: var(--side);
+  border-right: .5px solid var(--sep);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.lights { height: 42px; display: flex; gap: 8px; align-items: center; padding: 0 15px; flex: none; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; }
+.lights i:nth-child(1) { background: #ff5f57; }
+.lights i:nth-child(2) { background: #febc2e; }
+.lights i:nth-child(3) { background: #28c840; }
+.nav { padding: 0 9px 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
+.me { display: flex; gap: 9px; align-items: center; padding: 7px; border-radius: 8px; margin-bottom: 6px; }
+.avatar {
+  width: 30px; height: 30px; border-radius: 50%;
+  background: linear-gradient(135deg, #5d6eff, #8a64d6);
+  color: #fff; display: grid; place-items: center; font-weight: 600; font-size: 12.5px; flex: none;
+}
+.me b { display: block; font-size: 12.5px; font-weight: 600; }
+.me small { display: block; font-size: 11px; color: var(--l2); }
+.ni {
+  display: flex; align-items: center; gap: 8px; height: 29px; padding: 0 7px;
+  border-radius: 7px; width: 100%; text-align: left; color: var(--l1); font-size: 12.5px;
+}
+.ni:hover { background: var(--fill); }
+.ni.sel { background: var(--side-sel); font-weight: 560; }
+.ni .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ni .st { font-size: 10.5px; color: var(--l3); display: inline-flex; align-items: center; gap: 4px; }
+.nav-h { font-size: 11px; font-weight: 600; color: var(--l3); padding: 12px 7px 3px; }
+.tile { width: 20px; height: 20px; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; color: #fff; flex: none; }
+
+.s-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--win); position: relative; }
+.bar-top { height: 42px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 16px; border-bottom: .5px solid var(--sep); }
+.bar-top h2 { font-size: 13.5px; font-weight: 600; }
+.bar-sub { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--l2); }
+.her-pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 22px; padding: 0 9px 0 6px; border-radius: 999px;
+  background: var(--her-bg); border: .5px solid var(--her-bd);
+  color: var(--l1); font-size: 11.5px;
+}
+.her-pill.off { background: var(--fill); border-color: var(--sep); color: var(--l3); }
+.body { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 22px 24px; }
+.pane { display: flex; flex-direction: column; gap: 16px; max-width: 540px; margin: 0 auto; }
+
+/* ---- Pure Single-Line Settings Rows (Matching Providers.tsx) ---- */
+.sec-block { display: flex; flex-direction: column; gap: 6px; }
+.ghead { font-size: 12px; font-weight: 560; color: var(--l2); margin: 0 4px; display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.ghead > span:first-child { white-space: nowrap; flex: none; }
+.ghead .sub-note { font-weight: 400; font-size: 11.5px; color: var(--l3); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grp { background: var(--grp); border-radius: 10px; border: .5px solid var(--grp-bd); overflow: hidden; }
+.prov-item { position: relative; transition: background .35s; }
+.prov-item + .prov-item::before { content: ""; position: absolute; top: 0; left: 49px; right: 13px; border-top: .5px solid var(--sep); pointer-events: none; }
+.prov-item.just-promoted { animation: promotedGlow 2.2s var(--ease); }
+@keyframes promotedGlow {
+  0%, 35% { background: var(--green-bg); }
+  100% { background: transparent; }
+}
+.row { display: flex; align-items: center; gap: 11px; min-height: 48px; padding: 8px 13px; }
+.row .t { flex: 1; min-width: 0; }
+.row .t .n { font-size: 13px; font-weight: 500; color: var(--l1); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.row .t .d { font-size: 11.5px; color: var(--l2); margin-top: 2px; line-height: 1.4; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.row.muted .t .n { color: var(--l2); }
+.row .acts-r { display: inline-flex; align-items: center; gap: 8px; flex: none; }
+
+.ag-tile {
+  border-radius: 26%;
+  background: #ffffff;
+  color: #141519;
+  box-shadow: 0 0 0 .5px rgba(0,0,0,.14), 0 1px 2.5px rgba(0,0,0,.10);
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+}
+.ag-tile.gray { filter: grayscale(1); opacity: .48; }
+
+.badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  height: 18px; padding: 0 6px; border-radius: 999px;
+  font-size: 10.5px; font-weight: 560;
+}
+.badge.ok { background: var(--green-bg); color: var(--green); }
+.badge.warn { background: var(--orange-bg); color: var(--orange); }
+.badge.her { background: var(--her-bg); color: var(--her); border: .5px solid var(--her-bd); }
+
+/* Inline Session Status Indicator in Row */
+.sess-state {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 12px; color: var(--l2); white-space: nowrap;
+}
+.sess-state.wait { color: var(--orange); font-weight: 540; }
+.sess-state .s-dot { width: 6.5px; height: 6.5px; border-radius: 50%; background: var(--orange); }
+.inline-link {
+  color: var(--her); font-size: 11.5px; display: inline-flex; align-items: center; gap: 2px;
+}
+.inline-link:hover { text-decoration: underline; }
+.foot-bar { display: flex; align-items: center; justify-content: space-between; padding-top: 2px; }
+.foot-note { font-size: 11.5px; color: var(--l3); margin: 0 4px; }
+
+/* ---- Buttons ---- */
+.btn {
+  height: 26px; padding: 0 10px; border-radius: 6.5px;
+  background: var(--btn); box-shadow: var(--btn-sh);
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  white-space: nowrap; font-size: 12px; color: var(--l1); transition: all .14s;
+}
+.btn:hover:not(:disabled) { filter: brightness(1.08); }
+.btn.primary { background: var(--accent); color: #fff; box-shadow: none; font-weight: 550; }
+.btn.her-btn {
+  background: var(--her-bg);
+  border: .5px solid var(--her-bd);
+  box-shadow: none;
+  color: var(--l1);
+  font-weight: 530;
+  padding: 0 10px 0 7px;
+}
+.btn.her-btn:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--her) 55%, transparent);
+  background: color-mix(in srgb, var(--her-bg) 145%, transparent);
+}
+.btn.attn-btn {
+  background: var(--orange-bg);
+  border: .5px solid color-mix(in srgb, var(--orange) 42%, transparent);
+  box-shadow: none;
+  color: var(--orange);
+  font-weight: 560;
+}
+.btn.attn-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--orange-bg) 145%, transparent);
+}
+.btn.her-solid {
+  background: var(--her-strong);
+  color: #fff;
+  box-shadow: none;
+  font-weight: 560;
+}
+.icon-btn {
+  width: 26px; height: 26px; border-radius: 6px;
+  display: inline-grid; place-items: center; color: var(--l2);
+}
+.icon-btn:hover { background: var(--fill2); color: var(--l1); }
+.ext-link {
+  font-size: 12px; color: var(--l2); display: inline-flex; align-items: center; gap: 3px;
+  padding: 4px 7px; border-radius: 6px;
+}
+.ext-link:hover { background: var(--fill); color: var(--l1); }
+
+@keyframes spin { to { transform: rotate(360deg); } }
+.spin {
+  width: 11.5px; height: 11.5px; border-radius: 50%;
+  border: 1.6px solid var(--l3); border-top-color: var(--her);
+  animation: spin .75s linear infinite; display: inline-block; flex: none;
+}
+
+/* ---- Mac Main Window (Her Conversation Task View) ---- */
+.mwin {
+  width: 860px;
+  height: 670px;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: var(--shadow-win);
+  display: grid;
+  grid-template-columns: 224px minmax(0, 1fr);
+  background: var(--win);
+  color: var(--l1);
+}
+.split-stage .mwin { width: 100%; }
+.mwin.flash-win { animation: winFlash .9s var(--ease); }
+@keyframes winFlash {
+  0%, 35% { box-shadow: 0 0 0 2px var(--her), 0 24px 68px rgba(0,0,0,.62); }
+}
+.mside {
+  background: var(--main-side);
+  border-right: .5px solid var(--sep);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.mside-nav { padding: 4px 8px 8px; display: flex; flex-direction: column; gap: 2px; border-bottom: .5px solid var(--sep); }
+.mnav-row {
+  display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 9px;
+  border-radius: 7px; font-size: 13px; color: var(--l1); text-align: left;
+}
+.mnav-row:hover { background: var(--fill); }
+.mnav-row.sel { background: var(--side-sel); font-weight: 560; }
+.mnav-row .sub-tag { margin-left: auto; font-size: 11px; color: var(--l3); }
+.mtasks { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 2px; }
+.msec { font-size: 11px; font-weight: 600; color: var(--l3); padding: 8px 8px 3px; display: flex; align-items: center; justify-content: space-between; }
+.trow {
+  display: flex; align-items: flex-start; gap: 8px; padding: 7px 9px;
+  border-radius: 8px; text-align: left; width: 100%;
+}
+.trow:hover { background: var(--fill); }
+.trow.sel { background: var(--side-sel); }
+.trow-main { flex: 1; min-width: 0; }
+.trow-title { font-size: 12.5px; color: var(--l1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trow-meta { font-size: 11px; color: var(--l3); margin-top: 1px; display: flex; align-items: center; gap: 5px; }
+.dot { width: 7px; height: 7px; border-radius: 50%; flex: none; margin-top: 5px; }
+.dot.wait { background: var(--orange); }
+.dot.run { background: var(--accent); }
+.dot.ok { background: var(--green); }
+.dot.stop { background: var(--l3); }
+
+.mchat { display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; background: var(--win); }
+.mchat-top {
+  padding: 10px 16px;
+  border-bottom: .5px solid var(--sep);
+  display: flex; align-items: center; gap: 10px;
+}
+.mchat-top .mc-info { flex: 1; min-width: 0; }
+.mchat-top .mc-info b { display: block; font-size: 13.5px; font-weight: 600; }
+.mchat-top .mc-info span { font-size: 11.5px; color: var(--l2); }
+.mchat-log {
+  flex: 1; overflow-y: auto; padding: 16px 18px 18px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.bub-u {
+  align-self: flex-end; max-width: 84%;
+  padding: 9px 13px; border-radius: 15px 15px 4px 15px;
+  background: var(--accent); color: #fff; font-size: 13px; line-height: 1.5;
+}
+.bub-b {
+  align-self: flex-start; max-width: 88%;
+  padding: 9px 13px; border-radius: 15px 15px 15px 4px;
+  background: var(--win2); border: .5px solid var(--sep);
+  color: var(--l1); font-size: 13px; line-height: 1.55;
+}
+.tool-line {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: 6px;
+  font-size: 11.5px; color: var(--l2); padding: 3px 9px; border-radius: 6px;
+  background: var(--fill); font-family: var(--mono);
+}
+.chat-appr {
+  margin: 0 14px 10px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: var(--win2);
+  border: 1px solid var(--her-bd);
+  box-shadow: 0 8px 24px rgba(0,0,0,.22);
+  display: flex; flex-direction: column; gap: 8px;
+}
+.cmd-box {
+  background: var(--code);
+  border: .5px solid var(--sep);
+  border-radius: 7px;
+  padding: 7px 10px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--l1);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+.quick-replies { display: flex; gap: 6px; padding: 0 14px 8px; flex-wrap: wrap; }
+.qr-chip {
+  font-size: 11.5px; padding: 3px 9px; border-radius: 999px;
+  background: var(--fill); border: .5px solid var(--sep); color: var(--l2);
+}
+.qr-chip:hover { color: var(--l1); border-color: var(--her-bd); }
+.mchat-dock {
+  padding: 0 14px 14px;
+  display: flex; gap: 8px;
+}
+.mchat-dock input {
+  flex: 1; height: 35px; border-radius: 10px; border: .5px solid var(--sep);
+  background: var(--win2); padding: 0 12px; font-size: 13px; color: var(--l1); outline: none;
+}
+.mchat-dock input:focus { border-color: var(--her); }
+
+/* ---- iPhone Frame ---- */
+.iphone {
+  width: 392px; height: 740px;
+  border-radius: 48px;
+  background: var(--bezel);
+  padding: 12px;
+  box-shadow: var(--shadow-win);
+  position: relative;
+}
+.ip-screen {
+  width: 100%; height: 100%;
+  border-radius: 38px;
+  background: var(--ios-bg);
+  overflow: hidden;
+  display: flex; flex-direction: column;
+  position: relative;
+  color: var(--l1);
+}
+.ip-island {
+  width: 112px; height: 28px; border-radius: 999px;
+  background: #000; margin: 10px auto 4px; flex: none;
+}
+.ip-nav {
+  height: 42px; padding: 0 14px; display: flex; align-items: center; justify-content: space-between;
+  font-size: 14.5px; font-weight: 600; flex: none; border-bottom: .5px solid var(--sep);
+}
+.ip-nav .ip-back { color: var(--accent-t); font-size: 13.5px; font-weight: 460; display: inline-flex; align-items: center; gap: 2px; }
+.ip-body { flex: 1; overflow-y: auto; padding: 12px 15px 28px; display: flex; flex-direction: column; gap: 16px; }
+.ip-card { background: var(--ios-card); border-radius: 13px; overflow: hidden; border: .5px solid var(--sep); }
+
+/* ---- Modal Sheet (Managed npm Install) ---- */
+.scrim {
+  position: absolute; inset: 0; background: rgba(0,0,0,.44);
+  display: grid; place-items: center; z-index: 30;
+}
+.sheet-box {
+  width: 400px; max-width: calc(100% - 32px);
+  background: var(--menu); border: .5px solid var(--menu-bd);
+  border-radius: 12px; padding: 18px;
+  box-shadow: 0 20px 50px rgba(0,0,0,.45);
+  display: flex; flex-direction: column; gap: 12px;
+}
+.kv { background: var(--fill); border-radius: 8px; padding: 8px 11px; display: flex; flex-direction: column; gap: 5px; font-size: 12px; }
+.kv div { display: flex; justify-content: space-between; gap: 10px; }
+.kv span { color: var(--l2); }
+
+/* ---- Design Notes ---- */
+.notes {
+  max-width: 1280px; margin: 28px auto 0; padding: 0 24px;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px;
+}
+.ncard {
+  background: color-mix(in srgb, var(--win) 76%, transparent);
+  border: .5px solid var(--page-bd);
+  border-radius: 12px; padding: 15px 17px;
+}
+.ncard h3 { font-size: 13.5px; font-weight: 620; margin-bottom: 6px; }
+.ncard p { font-size: 12.5px; color: var(--page-fg2); line-height: 1.56; }
+.ncard p b { color: var(--page-fg); font-weight: 570; }
+
+.toast {
+  position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%);
+  padding: 8px 15px; border-radius: 999px;
+  background: var(--menu); border: .5px solid var(--menu-bd);
+  box-shadow: 0 10px 28px rgba(0,0,0,.35);
+  font-size: 12.5px; color: var(--l1); z-index: 60;
+  opacity: 0; pointer-events: none; transition: opacity .18s;
+}
+.toast.on { opacity: 1; }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div>
+    <h1>Agent 提供方 × 关联 Her 会话安装 Demo（精简版）</h1>
+    <p>保持设置列表的<b>克制单行形态</b>，不在列表里重复造审批器：点击<b>「让 Her 安装」</b>即创建并关联一条独立的 <b>Her 任务会话</b>。列表行只实时映射这条会话的基础进展（<code>进行中</code> → <code>等你确认</code> → <code>已完成自动升入已安装</code>），并提供<b>「查看对话 ↗ / 去确认 ↗」</b>一键跳过去，审批和沟通全部留在原生 Her 会话里完成。</p>
+  </div>
+  <div class="ctl-row">
+    <div class="seg" id="view-seg" role="group" aria-label="演示视图">
+      <button type="button" data-view="split" class="on">Mac 双窗口对照</button>
+      <button type="button" data-view="mac">单窗口切换（设置 ↔ 主窗口）</button>
+      <button type="button" data-view="iphone">iPhone 端跳转</button>
+    </div>
+    <div class="seg" id="theme-seg" role="group" aria-label="主题">
+      <button type="button" data-theme-btn="dark" class="on">深色</button>
+      <button type="button" data-theme-btn="light">浅色</button>
+    </div>
+  </div>
+</header>
+
+<section class="simbar" aria-label="场景切换与控制">
+  <div class="sim-left">
+    <b>场景：</b>
+    <button type="button" class="chip-btn on" data-scene="native">① 原生提供方安装（Cursor / Antigravity / Goose）</button>
+    <button type="button" class="chip-btn" data-scene="npm-fallback">② 托管安装缺 Node.js → 让 Her 修复</button>
+    <button type="button" class="chip-btn" data-scene="app-cli">③ 已装桌面端缺 CLI</button>
+    <button type="button" class="chip-btn" data-scene="no-her">④ 环境未启用 Her（退回文档外链）</button>
+  </div>
+  <div class="sim-right">
+    <label>Her 权限模式
+      <select class="sim-sel" id="her-mode">
+        <option value="manual">默认模式（会话内需确认命令，列表显示「等你确认」）</option>
+        <option value="auto">完全访问（后台一气呵成装完，自动升入已安装）</option>
+      </select>
+    </label>
+    <button type="button" class="chip-btn" id="reset-btn">重置演示</button>
+  </div>
+</section>
+
+<main class="stage split-stage" id="stage"></main>
+
+<section class="notes">
+  <div class="ncard">
+    <h3>1. 设置页只做「状态投射 + 一键跳转」</h3>
+    <p>列表每一行维持标准的单行高度，和现有的 npm 托管安装行视觉完全一致。绑定的 <code>sessionId</code> 只向设置行投射三种基础状态：<b>进行中</b>、<b>等你确认</b>、<b>已结束</b>，点击按钮一键唤起对应会话。</p>
+  </div>
+  <div class="ncard">
+    <h3>2. 复杂交互留在原生 Her 会话里</h3>
+    <p>命令审批、多步排障、或者跟 Her 说一句<code>改用 Homebrew 安装</code>，全部复用主窗口现成的 Her 对话界面，设置窗口无需接入任何 <code>HerService</code> 审批流，开发改动极小且体验统一。</p>
+  </div>
+  <div class="ncard">
+    <h3>3. 会话完成即自动复检闭环</h3>
+    <p>当监听到关联的 Her 会话本轮结束（状态从运行态回到空闲），自动触发一次 <code>checkAgents</code>：检测通过直接升入<b>「已安装」</b>（副标题保留轻量的 <code>安装对话 ↗</code> 入口方便回看或归档）。</p>
+  </div>
+</section>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const ICONS = {
+  ext: '<path d="M14 5h5v5M10 14 19 5M19 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h4"/>',
+  chevL: '<path d="m15 6-6 6 6 6"/>',
+  term: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/>',
+  laptop: '<rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/>',
+  server: '<rect x="4" y="4" width="16" height="7" rx="1.5"/><rect x="4" y="13" width="16" height="7" rx="1.5"/><path d="M8 7.5h.01M8 16.5h.01"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
+  bell: '<path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 21h4"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3M17 6l3 3"/>',
+  archive: '<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/>'
+};
+
+function ic(name, size = 14) {
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
+}
+
+function herCat(size = 18, busy = false) {
+  return `<span class="cat-av ${busy ? 'busy' : ''}" style="width:${size}px;height:${size}px" aria-hidden="true">
+    <svg viewBox="8 16 104 104">
+      <g class="c-body">
+        <path d="M30 53L26 25L50 37Z" fill="#cbd3fb" stroke="#cbd3fb" stroke-width="8" stroke-linejoin="round"/>
+        <g transform="translate(120 0) scale(-1 1)">
+          <path d="M30 53L26 25L50 37Z" fill="#cbd3fb" stroke="#cbd3fb" stroke-width="8" stroke-linejoin="round"/>
+        </g>
+        <path d="M60 30C84 30 100 48 103 72C106 96 92 110 60 110C28 110 14 96 17 72C20 48 36 30 60 30Z" fill="#d7defe"/>
+        <path d="M46 47H74C86 47 92 55 92 65.5C92 80 82 88 60 88C38 88 28 80 28 65.5C28 55 34 47 46 47Z" fill="#eef1ff"/>
+        <ellipse cx="41" cy="71" rx="5.5" ry="3.2" fill="#ffa3be" opacity=".65"/>
+        <ellipse cx="79" cy="71" rx="5.5" ry="3.2" fill="#ffa3be" opacity=".65"/>
+        <g class="c-eye"><ellipse cx="48.5" cy="64" rx="4.3" ry="4.9" fill="#3c2f3a"/><circle cx="49.8" cy="62.4" r="1.3" fill="#fff"/></g>
+        <g class="c-eye"><ellipse cx="71.5" cy="64" rx="4.3" ry="4.9" fill="#3c2f3a"/><circle cx="72.8" cy="62.4" r="1.3" fill="#fff"/></g>
+        <path d="M56.5 72.5Q60 75.5 63.5 72.5" fill="none" stroke="#3c2f3a" stroke-width="2.4" stroke-linecap="round"/>
+      </g>
+    </svg>
+  </span>`;
+}
+
+function agentMark(id, size) {
+  const s = Math.round(size * 0.62);
+  const marks = {
+    claude: `<svg width="${s}" height="${s}" viewBox="0 0 24 24" stroke="#d97757" stroke-width="2.3" stroke-linecap="round"><path d="M12 3.5v17M3.5 12h17M6 6l12 12M18 6 6 18"/></svg>`,
+    codex: `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="#18191e" stroke-width="2"><circle cx="12" cy="12" r="4.2"/><path d="M12 3.5a8.5 8.5 0 1 1-7.4 4.2"/></svg>`,
+    cursor: `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="#18191e"><path d="M12 2.8 20 7.4v9.2l-8 4.6-8-4.6V7.4l8-4.6Zm0 2.4L6.5 8.4 12 11.6l5.5-3.2L12 5.2Zm-1 13.4v-5.2L6 10.5v5.2l5 2.9Z"/></svg>`,
+    antigravity: `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="#3b6cff" stroke-width="2.2" stroke-linecap="round"><path d="M12 3 4.5 19h3.2l1.6-3.6h5.4L16.3 19h3.2L12 3Z"/><circle cx="12" cy="11" r="1.6" fill="#3b6cff"/></svg>`,
+    goose: `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="#18191e"><path d="M14.5 4c2.2 0 3.8 1.6 3.8 3.7 0 1.2-.5 2.3-1.2 3.3l2.4 1.1-2.5 1.4c-.4 3.4-3.1 6-6.9 6-3.6 0-6.1-2-6.1-4.8 0-1.9 1.3-3.2 3.4-3.6 2.3-.4 4-1.8 4.4-4 .3-1.8 1.2-3.1 2.7-3.1Z"/></svg>`,
+    kiro: `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="#7c3aed" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M17 5l-7.5 7L17 19"/></svg>`,
+    copilot: `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="#18191e"><rect x="4" y="6" width="16" height="12" rx="5"/><circle cx="9.2" cy="12" r="1.5" fill="#fff"/><circle cx="14.8" cy="12" r="1.5" fill="#fff"/></svg>`
+  };
+  return marks[id] || `<span style="font-weight:700;font-size:${Math.round(size * .44)}px;color:#222">${id[0].toUpperCase()}</span>`;
+}
+
+function agentTile(id, size = 26, gray = false) {
+  return `<span class="ag-tile ${gray ? 'gray' : ''}" style="width:${size}px;height:${size}px">${agentMark(id, size)}</span>`;
+}
+
+const CATALOG = {
+  claude: {
+    title: 'Claude Code', pkg: '@anthropic-ai/claude-code', ver: '2.1.332', bin: 'claude',
+    loginCmd: 'claude', url: 'https://code.claude.com/docs/en/setup'
+  },
+  codex: {
+    title: 'Codex', pkg: '@openai/codex', ver: '0.172.0', bin: 'codex',
+    loginCmd: 'codex login', url: 'https://github.com/openai/codex',
+    herFixCmd: 'curl -fsSL https://fnm.vercel.app/install | bash && fnm install --lts && npm install -g @openai/codex@0.172.0',
+    herFixBrewCmd: 'brew install node && npm install -g @openai/codex@0.172.0'
+  },
+  copilot: {
+    title: 'Copilot CLI', pkg: '@github/copilot', ver: '1.0.117', bin: 'copilot',
+    loginCmd: 'copilot', url: 'https://docs.github.com/en/copilot'
+  },
+  cursor: {
+    title: 'Cursor', pkg: '', ver: '2026.11.22', bin: 'cursor-agent',
+    loginCmd: 'cursor-agent login', url: 'https://cursor.com/docs/cli/installation',
+    herCmd: 'curl https://cursor.com/install -fsS | bash',
+    herBrewCmd: 'brew install --cask cursor-cli',
+    herAppCliCmd: 'mkdir -p ~/.local/bin && ln -sf "/Applications/Cursor.app/Contents/Resources/app/bin/cursor-agent" ~/.local/bin/cursor-agent'
+  },
+  antigravity: {
+    title: 'Antigravity', pkg: '', ver: '1.5.18', bin: 'agy',
+    loginCmd: 'hermesh agent login antigravity', url: 'https://github.com/google-antigravity/antigravity-cli',
+    herCmd: 'curl -fsSL https://antigravity.google/install.sh | sh',
+    herBrewCmd: 'brew install google-antigravity/tap/agy'
+  },
+  goose: {
+    title: 'Goose', pkg: '', ver: '1.61.1', bin: 'goose',
+    loginCmd: 'goose configure', url: 'https://github.com/aaif-goose/goose',
+    herCmd: 'curl -fsSL https://github.com/aaif-goose/goose/releases/download/stable/download_cli.sh | CONFIGURE=false bash',
+    herBrewCmd: 'brew install block-goose-cli'
+  },
+  kiro: {
+    title: 'Kiro', pkg: '', ver: '3.6.2', bin: 'kiro-cli',
+    loginCmd: 'kiro-cli login', url: 'https://kiro.dev/docs/getting-started/installation/',
+    herCmd: 'curl -fsSL https://cli.kiro.dev/install | bash',
+    herBrewCmd: 'brew install --cask kiro-cli'
+  }
+};
+
+const ORDER = ['claude', 'codex', 'copilot', 'cursor', 'antigravity', 'goose', 'kiro'];
+
+function makeState(scene = 'native', keepView = null, keepMode = null) {
+  const view = keepView || 'split';
+  const herMode = keepMode || 'manual';
+  const base = {
+    view,
+    macWindow: 'settings', // in single-window 'mac' view: 'settings' | 'main'
+    ipTaskPage: null,      // in 'iphone' view: null (settings list) | taskId (conversation screen)
+    flashMain: false,
+    scene,
+    herMode,
+    envId: scene === 'npm-fallback' ? 'linux' : (scene === 'no-her' ? 'vps' : 'mac'),
+    selectedTaskId: 'main-her',
+    npmSheet: null,
+    chatDraft: '',
+    envs: {
+      mac: {
+        id: 'mac', label: '这台 Mac', host: 'yee-homebook', local: true, online: true,
+        os: 'macOS 15 · arm64 · zsh', herReady: true, herModel: 'Claude Sonnet 4.6',
+        missingNode: false,
+        providers: {
+          claude: { installed: true, ver: '2.1.332', loggedIn: true, managed: true },
+          codex:  { installed: true, ver: '0.172.0', loggedIn: true, managed: true }
+        },
+        npmJobs: {},
+        linkedSessions: {} // agent -> taskId
+      },
+      linux: {
+        id: 'linux', label: 'dev-linux', host: 'dev-linux', local: false, online: true,
+        os: 'Ubuntu 24.04 · arm64 · bash', herReady: true, herModel: 'GPT-5.3',
+        missingNode: true,
+        providers: {
+          claude: { installed: true, ver: '2.1.332', loggedIn: true, managed: false }
+        },
+        npmJobs: {},
+        linkedSessions: {}
+      },
+      vps: {
+        id: 'vps', label: 'old-vps', host: 'old-vps', local: false, online: true,
+        os: 'Debian 12 · x86_64', herReady: false, herModel: '',
+        missingNode: false,
+        providers: {
+          codex: { installed: true, ver: '0.172.0', loggedIn: true, managed: true }
+        },
+        npmJobs: {},
+        linkedSessions: {}
+      }
+    },
+    tasks: [] // { id, envId, agent, kind, title, status: 'running'|'waiting'|'done'|'stopped'|'archived', summary, cmd, messages }
+  };
+
+  if (scene === 'npm-fallback') {
+    base.envs.linux.npmJobs.codex = {
+      phase: 'failed',
+      detail: '未找到 Node.js 和 npm，请在目标机器安装'
+    };
+  }
+  if (scene === 'app-cli') {
+    base.envs.mac.providers.cursor = {
+      installed: false,
+      broken: 'appWithoutCli',
+      detail: '已发现 Cursor.app，但尚未配置命令行工具'
+    };
+  }
+  return base;
+}
+
+let S = makeState('native');
+
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('on');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.remove('on'), 2300);
+}
+
+function curEnv() { return S.envs[S.envId]; }
+function linkedTask(env, agent) {
+  const tid = env.linkedSessions[agent];
+  if (!tid) return null;
+  const t = S.tasks.find(x => x.id === tid);
+  return (t && t.status !== 'archived') ? t : null;
+}
+
+/* ---- Start & Link a Her Session ---- */
+function delegateToHer(envId, agent, kind = 'install') {
+  const env = S.envs[envId];
+  const existing = linkedTask(env, agent);
+  if (!env.herReady || (existing && (existing.status === 'running' || existing.status === 'waiting'))) return;
+
+  const cat = CATALOG[agent];
+  const id = 'her-' + agent + '-' + Math.random().toString(36).slice(2, 6);
+
+  let title = `安装 ${cat.title}`;
+  let prompt = `请帮我在当前环境（${env.host}）按官方文档 ${cat.url} 安装 ${cat.title} 命令行工具（${cat.bin}），确保在默认 PATH 下可直接调用并验证 --version。`;
+  let cmd = cat.herCmd || `npm install -g ${cat.pkg}@${cat.ver}`;
+
+  if (kind === 'fix-npm') {
+    title = `配置 Node 并安装 ${cat.title}`;
+    prompt = `托管安装 ${cat.title} (${cat.pkg}@${cat.ver}) 失败了，提示缺少 Node.js 和 npm。请帮我先配置好 Node.js 环境，再完成安装与验证。`;
+    cmd = cat.herFixCmd;
+    delete env.npmJobs[agent];
+  } else if (kind === 'app-cli') {
+    title = `配置 ${cat.title} 命令行工具`;
+    prompt = `本机已安装 ${cat.title}.app，但还缺少 ${cat.bin} 命令行工具。请帮我配置好 CLI 与 PATH 并验证可用。`;
+    cmd = cat.herAppCliCmd;
+  }
+
+  const task = {
+    id, envId, agent, kind, title,
+    status: 'running',
+    summary: kind === 'fix-npm' ? 'Her 正在检查环境依赖…' : 'Her 正在读取安装说明并检查环境…',
+    cmd,
+    messages: [
+      { role: 'user', text: prompt },
+      { role: 'tool', text: kind === 'fix-npm' ? 'shell · uname -m && which node npm' : `web_fetch · ${cat.url}` }
+    ]
+  };
+
+  S.tasks.unshift(task);
+  env.linkedSessions[agent] = id;
+  S.selectedTaskId = id;
+  render();
+
+  setTimeout(() => {
+    if (task.status !== 'running') return;
+    task.messages.push({
+      role: 'bot',
+      text: kind === 'fix-npm'
+        ? `检查了 \`${env.host}\`（${env.os}），尚未安装 Node.js。我将先用 \`fnm\` 安装 Node LTS，再安装 \`${cat.pkg}@${cat.ver}\`。`
+        : kind === 'app-cli'
+          ? `已在 \`/Applications/Cursor.app\` 中找到内置 \`cursor-agent\`，软链至 \`~/.local/bin\` 即可直接使用。`
+          : `已对照官方文档确认当前环境（${env.os}），准备将 \`${cat.bin}\` 安装到 \`~/.local/bin\`。`
+    });
+    if (S.herMode === 'auto') {
+      runTaskExecution(task);
+    } else {
+      task.status = 'waiting';
+      task.summary = 'Her 已准备好安装命令';
+      render();
+    }
+  }, 900);
+}
+
+/* ---- Jump to Linked Session ---- */
+function jumpToSession(taskId) {
+  S.selectedTaskId = taskId;
+  if (S.view === 'mac') {
+    S.macWindow = 'main';
+  } else if (S.view === 'iphone') {
+    S.ipTaskPage = taskId;
+  } else {
+    S.flashMain = true;
+    setTimeout(() => { S.flashMain = false; render(); }, 900);
+  }
+  render();
+}
+
+/* ---- Interact Inside Native Her Session ---- */
+function sendInSession(taskId, text) {
+  const task = S.tasks.find(t => t.id === taskId);
+  if (!task || !text.trim()) return;
+  const cat = CATALOG[task.agent];
+  const msg = text.trim();
+  task.messages.push({ role: 'user', text: msg });
+  task.status = 'running';
+  task.summary = 'Her 正在按你的补充调整方案…';
+  render();
+
+  setTimeout(() => {
+    if (msg.toLowerCase().includes('brew') || msg.includes('Homebrew')) {
+      task.cmd = task.kind === 'fix-npm'
+        ? (cat.herFixBrewCmd || `brew install node && npm install -g ${cat.pkg}@${cat.ver}`)
+        : (cat.herBrewCmd || `brew install ${cat.bin}`);
+      task.messages.push({ role: 'tool', text: 'shell · which brew' });
+      task.messages.push({ role: 'bot', text: `好的，已切换为 Homebrew 安装方案（\`${task.cmd}\`），请确认：` });
+    } else {
+      task.cmd = `${task.cmd} # 按要求执行`;
+      task.messages.push({ role: 'bot', text: `明白，已按「${msg}」调整执行方式，请确认：` });
+    }
+    if (S.herMode === 'auto') {
+      runTaskExecution(task);
+    } else {
+      task.status = 'waiting';
+      task.summary = 'Her 已更新方案，等待你确认';
+      render();
+    }
+  }, 650);
+}
+
+function approveSession(taskId) {
+  const task = S.tasks.find(t => t.id === taskId);
+  if (!task || task.status !== 'waiting') return;
+  runTaskExecution(task);
+}
+
+function denySession(taskId) {
+  const task = S.tasks.find(t => t.id === taskId);
+  if (!task) return;
+  task.status = 'stopped';
+  task.summary = '安装对话已暂停，尚未安装命令行工具';
+  task.messages.push({ role: 'bot', text: '已取消执行该命令。如果你想换一种方式安装，直接告诉我就好。' });
+  render();
+}
+
+function runTaskExecution(task) {
+  const env = S.envs[task.envId];
+  const cat = CATALOG[task.agent];
+  task.status = 'running';
+  task.summary = `Her 正在安装并校验 ${cat.bin}…`;
+  task.messages.push({ role: 'tool', text: `shell · ${task.cmd}` });
+  render();
+
+  setTimeout(() => {
+    if (task.status !== 'running') return;
+    task.messages.push({ role: 'tool', text: `shell · ~/.local/bin/${cat.bin} --version  →  ${cat.ver}` });
+    render();
+  }, 800);
+
+  setTimeout(() => {
+    if (task.status !== 'running') return;
+    task.status = 'done';
+    task.summary = `已完成安装 (${cat.ver})`;
+    if (task.kind === 'fix-npm') env.missingNode = false;
+    env.providers[task.agent] = {
+      installed: true,
+      ver: cat.ver,
+      loggedIn: false,
+      managed: task.kind === 'fix-npm',
+      justPromoted: true
+    };
+    task.messages.push({
+      role: 'bot',
+      text: `✓ **${cat.title} ${cat.ver}** 已安装并验证可用，设置列表已自动刷新为「已安装」。\n下一步运行 \`${cat.loginCmd}\` 登录账号即可开始使用。`
+    });
+    toast(`✓ ${cat.title} ${cat.ver} 已装好并自动移入「已安装」`);
+    render();
+    setTimeout(() => {
+      if (env.providers[task.agent]) {
+        env.providers[task.agent].justPromoted = false;
+        render();
+      }
+    }, 2200);
+  }, 1600);
+}
+
+function archiveTask(taskId) {
+  const t = S.tasks.find(x => x.id === taskId);
+  if (t) t.status = 'archived';
+  if (S.selectedTaskId === taskId) S.selectedTaskId = S.tasks.find(x => x.status !== 'archived')?.id || 'main-her';
+  if (S.ipTaskPage === taskId) S.ipTaskPage = null;
+  toast('已归档该安装对话');
+  render();
+}
+
+function runNpmInstall(envId, agent) {
+  const env = S.envs[envId];
+  const cat = CATALOG[agent];
+  S.npmSheet = null;
+  env.npmJobs[agent] = { phase: 'running', detail: '正在安装到默认全局目录…' };
+  render();
+  setTimeout(() => {
+    if (env.missingNode) {
+      env.npmJobs[agent] = { phase: 'failed', detail: '未找到 Node.js 和 npm，请在目标机器安装' };
+      render();
+      return;
+    }
+    delete env.npmJobs[agent];
+    env.providers[agent] = { installed: true, ver: cat.ver, loggedIn: false, managed: true, justPromoted: true };
+    toast(`✓ 已安装 ${cat.title} ${cat.ver}`);
+    render();
+  }, 800);
+}
+
+/* ---- Render Single-Line Session Status & Jump Control ---- */
+function renderLinkedTaskControls(task) {
+  if (task.status === 'running') {
+    return `
+      <span class="sess-state"><span class="spin"></span> 进行中</span>
+      <button type="button" class="btn" onclick="jumpToSession('${task.id}')">查看对话 ${ic('ext', 12)}</button>
+    `;
+  }
+  if (task.status === 'waiting') {
+    return `
+      <button type="button" class="btn attn-btn" onclick="jumpToSession('${task.id}')"><span class="s-dot" style="width:6px;height:6px;border-radius:50%;background:currentColor"></span> 去对话确认 ${ic('ext', 12)}</button>
+    `;
+  }
+  return `
+    <button type="button" class="btn" onclick="jumpToSession('${task.id}')">查看对话 ${ic('ext', 12)}</button>
+    <button type="button" class="btn her-btn" onclick="delegateToHer('${task.envId}','${task.agent}','${task.kind}')">${herCat(14)} 重新安装</button>
+  `;
+}
+
+function renderProvidersList(env, onIphone = false) {
+  const installed = ORDER.filter(id => env.providers[id]?.installed);
+  const troubled = ORDER.filter(id => env.providers[id] && !env.providers[id].installed && env.providers[id].broken);
+  const missing = ORDER.filter(id => !env.providers[id])
+    .sort((a, b) => Number(!!CATALOG[b].pkg) - Number(!!CATALOG[a].pkg));
+
+  const installedRows = installed.map(id => {
+    const p = env.providers[id];
+    const cat = CATALOG[id];
+    const task = linkedTask(env, id);
+    return `<div class="prov-item ${p.justPromoted ? 'just-promoted' : ''}">
+      <div class="row">
+        ${agentTile(id, 26)}
+        <div class="t">
+          <div class="n">
+            ${cat.title}
+            ${p.justPromoted ? '<span class="badge ok">刚装好</span>' : ''}
+          </div>
+          <div class="d">
+            <span class="mono">${p.ver}</span>
+            ${task ? `<span>·</span><button type="button" class="inline-link" onclick="jumpToSession('${task.id}')">安装对话 ${ic('ext', 11)}</button>` : ''}
+          </div>
+        </div>
+        <div class="acts-r">
+          <span class="badge ${p.loggedIn ? 'ok' : 'warn'}">${p.loggedIn ? '已登录' : '未登录'}</span>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+
+  const troubledRows = troubled.map(id => {
+    const p = env.providers[id];
+    const cat = CATALOG[id];
+    const task = linkedTask(env, id);
+    const sub = task
+      ? (task.status === 'waiting' ? `<span style="color:var(--orange)">${escapeHtml(task.summary)}</span>` : escapeHtml(task.summary))
+      : escapeHtml(p.detail);
+    return `<div class="prov-item">
+      <div class="row">
+        ${agentTile(id, 26)}
+        <div class="t">
+          <div class="n">${cat.title} <span class="badge warn">缺命令行</span></div>
+          <div class="d">${sub}</div>
+        </div>
+        <div class="acts-r">
+          ${task
+            ? renderLinkedTaskControls(task)
+            : env.herReady
+              ? `<button type="button" class="btn her-btn" onclick="delegateToHer('${env.id}','${id}','app-cli')">${herCat(14)} 让 Her 配置</button>`
+              : `<button type="button" class="ext-link" onclick="toast('打开外部文档：${cat.url}')">安装说明 ${ic('ext', 12)}</button>`
+          }
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+
+  const missingRows = missing.map(id => {
+    const cat = CATALOG[id];
+    const canManage = !!cat.pkg;
+    const npmJob = env.npmJobs[id];
+    const task = linkedTask(env, id);
+
+    let sub = '';
+    let right = '';
+
+    if (task) {
+      sub = task.status === 'waiting'
+        ? `<span style="color:var(--orange)">${escapeHtml(task.summary)}</span>`
+        : escapeHtml(task.summary);
+      right = renderLinkedTaskControls(task);
+    } else if (npmJob?.phase === 'running') {
+      sub = npmJob.detail;
+      right = `<span class="sess-state"><span class="spin"></span> 正在安装</span>`;
+    } else if (npmJob?.phase === 'failed') {
+      sub = `<span style="color:var(--orange)">${escapeHtml(npmJob.detail)}</span>`;
+      right = env.herReady
+        ? `<button type="button" class="btn her-btn" onclick="delegateToHer('${env.id}','${id}','fix-npm')">${herCat(14)} 让 Her 修复</button>
+           <button type="button" class="btn" onclick="runNpmInstall('${env.id}','${id}')">重试</button>`
+        : `<button type="button" class="btn" onclick="runNpmInstall('${env.id}','${id}')">重试</button>`;
+    } else if (canManage) {
+      sub = `可由 Hermesh 安装 · npm (${cat.pkg}@${cat.ver})`;
+      right = `<button type="button" class="btn" onclick="openNpmSheet('${env.id}','${id}')">安装…</button>`;
+    } else if (env.herReady) {
+      sub = `可由 Her 按官方文档安装`;
+      right = `<button type="button" class="icon-btn" title="查看官方安装文档 (${cat.url})" onclick="toast('打开官方文档：${cat.url}')">${ic('ext', 13)}</button>
+               <button type="button" class="btn her-btn" onclick="delegateToHer('${env.id}','${id}','install')">${herCat(14)} 让 Her 安装</button>`;
+    } else {
+      sub = `在 ${env.host} 上安装后会自动发现`;
+      right = `<button type="button" class="ext-link" onclick="toast('打开官方文档：${cat.url}')">安装说明 ${ic('ext', 12)}</button>`;
+    }
+
+    const muted = !canManage && !env.herReady && !task;
+    return `<div class="prov-item">
+      <div class="row ${muted ? 'muted' : ''}">
+        ${agentTile(id, 26, muted)}
+        <div class="t">
+          <div class="n">${cat.title}</div>
+          <div class="d">${sub}</div>
+        </div>
+        <div class="acts-r">${right}</div>
+      </div>
+    </div>`;
+  }).join('');
+
+  return `
+    <div class="sec-block">
+      <div class="ghead"><span>已安装</span></div>
+      <div class="${onIphone ? 'ip-card' : 'grp'}">${installedRows}${troubledRows}</div>
+      <p class="foot-note">Hermesh 像你一样在命令行调用它们，不读取 API Key 和 Token。</p>
+    </div>
+    <div class="sec-block">
+      <div class="ghead"><span>未安装</span></div>
+      <div class="${onIphone ? 'ip-card' : 'grp'}">${missingRows}</div>
+    </div>
+    <div class="foot-bar">
+      <span class="foot-note">${env.herReady ? '当前环境的 Her 已就绪，外部提供方可发起新会话交由 Her 安装' : '当前环境未启用 Her'}</span>
+      <button type="button" class="btn" onclick="toast('已重新检测 ${env.host} 上的命令行工具')">重新检测</button>
+    </div>
+  `;
+}
+
+function renderMacSettings() {
+  const env = curEnv();
+  const sheetCat = S.npmSheet ? CATALOG[S.npmSheet.agent] : null;
+  return `<section class="win" aria-label="Mac 设置窗口">
+    <aside class="side">
+      <div class="lights"><i></i><i></i><i></i></div>
+      <div class="nav">
+        <div class="me">
+          <div class="avatar">Y</div>
+          <div><b>yipengfei</b><small>已登录 · 官方服务</small></div>
+        </div>
+        <button type="button" class="ni"><span class="tile" style="background:#6d7688">${ic('gear', 12)}</span><span class="nm">通用</span></button>
+        <button type="button" class="ni"><span class="tile" style="background:#e06b50">${ic('bell', 12)}</span><span class="nm">通知</span></button>
+        <button type="button" class="ni"><span class="tile" style="background:#4f84e8">${ic('key', 12)}</span><span class="nm">授权</span></button>
+        <div class="nav-h">环境</div>
+        ${Object.values(S.envs).map(e => `
+          <button type="button" class="ni ${e.id === S.envId ? 'sel' : ''}" onclick="selectEnv('${e.id}')">
+            <span class="tile" style="background:${e.local ? '#4a66ff' : '#58687c'}">${ic(e.local ? 'laptop' : 'server', 12)}</span>
+            <span class="nm">${e.label}</span>
+            <span class="st">${e.herReady ? herCat(13) : '无 Her'}</span>
+          </button>
+        `).join('')}
+      </div>
+    </aside>
+    <div class="s-main">
+      <div class="bar-top">
+        <h2>${env.label} › Agent 提供方</h2>
+        <div class="bar-sub">
+          <button type="button" class="her-pill ${env.herReady ? '' : 'off'}" onclick="toggleEnvHer('${env.id}')" title="点击切换该环境的 Her 就绪状态">
+            ${herCat(14)}
+            <span>${env.herReady ? 'Her 已就绪' : 'Her 未开启'}</span>
+          </button>
+        </div>
+      </div>
+      <div class="body">
+        <div class="pane">
+          ${renderProvidersList(env, false)}
+        </div>
+      </div>
+      ${S.npmSheet ? `
+        <div class="scrim" onclick="if(event.target===this){S.npmSheet=null;render();}">
+          <div class="sheet-box">
+            <div style="display:flex;gap:12px;align-items:center">
+              ${agentTile(S.npmSheet.agent, 40)}
+              <div>
+                <h3 style="font-size:15px">在「${env.host}」上安装 ${sheetCat.title}？</h3>
+                <p style="font-size:12px;color:var(--l2);margin-top:2px">直接安装到目标环境的默认全局命令行目录</p>
+              </div>
+            </div>
+            <div class="kv">
+              <div><span>目标环境</span><b>${env.host} (${env.os})</b></div>
+              <div><span>安装来源</span><b class="mono">npm · ${sheetCat.pkg}@${sheetCat.ver}</b></div>
+            </div>
+            <div style="display:flex;justify-content:flex-end;gap:8px">
+              <button type="button" class="btn" onclick="S.npmSheet=null;render()">取消</button>
+              <button type="button" class="btn primary" onclick="runNpmInstall('${env.id}','${S.npmSheet.agent}')">安装</button>
+            </div>
+          </div>
+        </div>
+      ` : ''}
+    </div>
+  </section>`;
+}
+
+function renderChatContent(task, showBackToSettings = false) {
+  if (!task) {
+    return `
+      <div class="mchat-top">
+        ${showBackToSettings ? `<button type="button" class="btn" onclick="S.macWindow='settings';render()">${ic('chevL', 13)} 返回设置</button>` : ''}
+        ${herCat(30)}
+        <div class="mc-info">
+          <b>Her（主会话）</b>
+          <span>日常个人助理对话 · 安装任务单独开会话，不弄乱这里</span>
+        </div>
+        <span class="badge her">主会话</span>
+      </div>
+      <div class="mchat-log">
+        <div class="bub-u">下午帮我盯一下 relay 压测结果，跑完提醒我。</div>
+        <div class="bub-b">好的，已经在盯着 <code>bench-relay</code> 了，跑出报告第一时间叫你。</div>
+      </div>
+    `;
+  }
+
+  const env = S.envs[task.envId];
+  return `
+    <div class="mchat-top">
+      ${showBackToSettings ? `<button type="button" class="btn" onclick="S.macWindow='settings';render()">${ic('chevL', 13)} 返回设置</button>` : ''}
+      ${herCat(30, task.status === 'running')}
+      <div class="mc-info">
+        <b>${escapeHtml(task.title)}</b>
+        <span>你 → Her · ${env.host}</span>
+      </div>
+      ${task.status === 'done'
+        ? `<button type="button" class="btn" onclick="archiveTask('${task.id}')">${ic('archive', 13)} 归档</button>`
+        : `<span class="badge ${task.status === 'waiting' ? 'warn' : 'her'}">${task.status === 'waiting' ? '等你确认' : (task.status === 'stopped' ? '已暂停' : '进行中')}</span>`}
+    </div>
+    <div class="mchat-log">
+      ${task.messages.map(m => {
+        if (m.role === 'user') return `<div class="bub-u">${escapeHtml(m.text)}</div>`;
+        if (m.role === 'tool') return `<div class="tool-line">${ic('term', 12)} ${escapeHtml(m.text)}</div>`;
+        return `<div class="bub-b">${formatSimpleMd(m.text)}</div>`;
+      }).join('')}
+    </div>
+    ${task.status === 'waiting' ? `
+      <div class="chat-appr">
+        <div style="display:flex;align-items:center;gap:7px;font-size:12px">
+          ${herCat(16)}
+          <b>运行命令？</b>
+          <span style="color:var(--l2);margin-left:auto;font-size:11px">Her 原生权限审批卡片</span>
+        </div>
+        <div class="cmd-box">${escapeHtml(task.cmd)}</div>
+        <div style="display:flex;gap:6px">
+          <button type="button" class="btn her-solid" onclick="approveSession('${task.id}')">允许一次 ⌘↩</button>
+          <button type="button" class="btn" onclick="denySession('${task.id}')">拒绝</button>
+        </div>
+      </div>
+      <div class="quick-replies">
+        <button type="button" class="qr-chip" onclick="sendInSession('${task.id}','改用 Homebrew 安装')">💬 告诉 Her：改用 Homebrew 安装</button>
+      </div>
+    ` : ''}
+    <div class="mchat-dock">
+      <input type="text" placeholder="发消息给 Her（例如：改用 Homebrew 安装）…" value="${escapeAttr(S.chatDraft)}" oninput="S.chatDraft=this.value" onkeydown="if(event.key==='Enter'&&this.value.trim()){const v=this.value;S.chatDraft='';sendInSession('${task.id}',v);}">
+      <button type="button" class="btn primary" onclick="if(S.chatDraft.trim()){const v=S.chatDraft;S.chatDraft='';sendInSession('${task.id}',v);}">发送</button>
+    </div>
+  `;
+}
+
+function renderMacMainWindow(showBackToSettings = false) {
+  const visibleTasks = S.tasks.filter(t => t.status !== 'archived');
+  const activeTask = visibleTasks.find(t => t.id === S.selectedTaskId) || null;
+
+  return `<section class="mwin ${S.flashMain ? 'flash-win' : ''}" aria-label="Mac 主窗口">
+    <aside class="mside">
+      <div class="lights"><i></i><i></i><i></i></div>
+      <div class="mside-nav">
+        <button type="button" class="mnav-row ${!activeTask ? 'sel' : ''}" onclick="S.selectedTaskId='main-her';render()">
+          ${herCat(18)}
+          <span>Her</span>
+          <span class="sub-tag">主会话</span>
+        </button>
+      </div>
+      <div class="mtasks">
+        <div class="msec"><span>Her 任务</span><span>${visibleTasks.length}</span></div>
+        ${visibleTasks.length === 0 ? `
+          <div style="padding:10px 8px;font-size:12px;color:var(--l3);line-height:1.5">
+            在设置页点<b>「让 Her 安装」</b>后，这里会生成关联的独立会话。
+          </div>
+        ` : visibleTasks.map(t => {
+          const dotCls = t.status === 'waiting' ? 'wait' : (t.status === 'done' ? 'ok' : (t.status === 'stopped' ? 'stop' : 'run'));
+          const statusTxt = t.status === 'waiting' ? '等你确认' : (t.status === 'done' ? '已完成' : (t.status === 'stopped' ? '已暂停' : '进行中'));
+          return `<button type="button" class="trow ${activeTask?.id === t.id ? 'sel' : ''}" onclick="S.selectedTaskId='${t.id}';render()">
+            <span class="dot ${dotCls}"></span>
+            <div class="trow-main">
+              <div class="trow-title">${escapeHtml(t.title)}</div>
+              <div class="trow-meta">${herCat(12)} <span>你 → Her · ${statusTxt}</span></div>
+            </div>
+          </button>`;
+        }).join('')}
+      </div>
+    </aside>
+    <div class="mchat">
+      ${renderChatContent(activeTask, showBackToSettings)}
+    </div>
+  </section>`;
+}
+
+function renderIPhone() {
+  const env = curEnv();
+  const taskPage = S.ipTaskPage ? S.tasks.find(t => t.id === S.ipTaskPage && t.status !== 'archived') : null;
+
+  return `<div class="iphone" aria-label="iPhone 端演示">
+    <div class="ip-screen">
+      <div class="ip-island"></div>
+      ${taskPage ? `
+        <div class="ip-nav">
+          <button type="button" class="ip-back" onclick="S.ipTaskPage=null;render()">${ic('chevL', 15)} Agent 提供方</button>
+          <span>${escapeHtml(taskPage.title)}</span>
+          ${taskPage.status === 'done'
+            ? `<button type="button" class="ip-back" onclick="archiveTask('${taskPage.id}')">归档</button>`
+            : `<span style="width:42px"></span>`}
+        </div>
+        <div class="mchat" style="flex:1;min-height:0">
+          ${renderChatContent(taskPage, false).replace(/<div class="mchat-top">[\s\S]*?<\/div>\s*<div class="mchat-log">/, '<div class="mchat-log">')}
+        </div>
+      ` : `
+        <div class="ip-nav">
+          <span class="ip-back">${ic('chevL', 15)} ${env.label}</span>
+          <span>Agent 提供方</span>
+          <button type="button" class="her-pill ${env.herReady ? '' : 'off'}" onclick="toggleEnvHer('${env.id}')">
+            ${herCat(13)} <span>${env.herReady ? 'Her 就绪' : '无 Her'}</span>
+          </button>
+        </div>
+        <div class="ip-body">
+          <div style="display:flex;gap:6px;justify-content:center">
+            ${Object.values(S.envs).map(e => `
+              <button type="button" class="chip-btn ${e.id === S.envId ? 'on' : ''}" onclick="selectEnv('${e.id}')">${e.label}</button>
+            `).join('')}
+          </div>
+          ${renderProvidersList(env, true)}
+        </div>
+      `}
+    </div>
+  </div>`;
+}
+
+function escapeHtml(s = '') {
+  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function escapeAttr(s = '') { return escapeHtml(s); }
+function formatSimpleMd(s = '') {
+  return escapeHtml(s)
+    .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+    .replace(/`([^`]+)`/g, '<code class="mono" style="background:var(--fill2);padding:1px 5px;border-radius:4px">$1</code>')
+    .replace(/\n/g, '<br>');
+}
+
+window.selectEnv = (id) => { S.envId = id; render(); };
+window.toggleEnvHer = (id) => {
+  const e = S.envs[id];
+  e.herReady = !e.herReady;
+  toast(e.herReady ? `已开启 ${e.label} 上的 Her` : `已关闭 ${e.label} 上的 Her`);
+  render();
+};
+window.openNpmSheet = (envId, agent) => { S.npmSheet = { envId, agent }; render(); };
+window.delegateToHer = delegateToHer;
+window.jumpToSession = jumpToSession;
+window.approveSession = approveSession;
+window.denySession = denySession;
+window.sendInSession = sendInSession;
+window.archiveTask = archiveTask;
+window.runNpmInstall = runNpmInstall;
+
+function syncTopButtons() {
+  document.querySelectorAll('#view-seg button').forEach(b => b.classList.toggle('on', b.dataset.view === S.view));
+  document.querySelectorAll('[data-scene]').forEach(b => b.classList.toggle('on', b.dataset.scene === S.scene));
+}
+
+function render() {
+  const stage = document.getElementById('stage');
+  stage.className = 'stage' + (S.view === 'split' ? ' split-stage' : '');
+  if (S.view === 'split') {
+    stage.innerHTML = renderMacSettings() + renderMacMainWindow(false);
+  } else if (S.view === 'mac') {
+    stage.innerHTML = S.macWindow === 'main' ? renderMacMainWindow(true) : renderMacSettings();
+  } else {
+    stage.innerHTML = renderIPhone();
+  }
+}
+
+document.getElementById('view-seg').addEventListener('click', e => {
+  const btn = e.target.closest('button[data-view]');
+  if (!btn) return;
+  S.view = btn.dataset.view;
+  S.macWindow = 'settings';
+  S.ipTaskPage = null;
+  if (S.view === 'iphone' && S.envId === 'mac') S.envId = 'linux';
+  syncTopButtons();
+  render();
+});
+
+document.getElementById('theme-seg').addEventListener('click', e => {
+  const btn = e.target.closest('button[data-theme-btn]');
+  if (!btn) return;
+  document.documentElement.dataset.theme = btn.dataset.themeBtn;
+  document.querySelectorAll('#theme-seg button').forEach(b => b.classList.toggle('on', b === btn));
+});
+
+document.querySelectorAll('[data-scene]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    S = makeState(btn.dataset.scene, S.view, S.herMode);
+    syncTopButtons();
+    render();
+  });
+});
+
+document.getElementById('her-mode').addEventListener('change', e => {
+  S.herMode = e.target.value;
+  toast(S.herMode === 'auto' ? '完全访问：后台一气呵成装完，自动升入已安装' : '默认模式：列表提示「等你确认」，点「去确认 ↗」进会话审批');
+});
+
+document.getElementById('reset-btn').addEventListener('click', () => {
+  S = makeState(S.scene, S.view, S.herMode);
+  syncTopButtons();
+  render();
+});
+
+document.addEventListener('keydown', e => {
+  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+    const waiting = S.tasks.find(t => t.status === 'waiting');
+    if (waiting) {
+      e.preventDefault();
+      approveSession(waiting.id);
+    }
+  }
+});
+
+render();
+</script>
+</body>
+</html>

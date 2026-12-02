@@ -377,13 +377,17 @@ struct ProvidersView: View {
     @State private var checking = false
     @State private var installTarget: String?
     @State private var cancelling = false
+    @State private var startingHerAgent: String?
+    @State private var prevHerActiveAgents: Set<String> = []
 
     var body: some View {
         let m = model.machines.first { $0.machineID == id }.map(model.providerMachine)
+        let herReady = canAskHerToInstall(machine: m)
         let agents = sortedAgents(m?.status.agents ?? [])
         let capOf = { (name: String) in m?.status.providerMaintenance.first { $0.provider == name } }
         let latestOf = { (name: String) in m?.status.providerOperations.last { $0.request.provider == name } }
         let orderedMissing = agents.missing.sorted { (capOf($0)?.package.isEmpty == false ? 0 : 1) < (capOf($1)?.package.isEmpty == false ? 0 : 1) }
+        let activeHerAgents = Set(codingAgentIDs.filter { model.linkedHerInstall(machineID: id, agent: $0)?.phase.isActive == true })
         List {
             Section {
                 ForEach(agents.installed, id: \.name) { a in
@@ -429,9 +433,20 @@ struct ProvidersView: View {
                     .accessibilityIdentifier("agent-\(a.name)")
                 }
                 ForEach(agents.troubled, id: \.name) { a in
+                    let linked = model.linkedHerInstall(machineID: id, agent: a.name)
                     NavigationLink(value: Route.machineAgent(id, a.name)) {
                         LabeledContent {
-                            Text(a.problem == .appWithoutCli ? String(localized: "Needs CLI") : String(localized: "Cannot run")).foregroundStyle(.orange)
+                            if let linked, linked.phase == .attention {
+                                Text("Confirm in Chat").foregroundStyle(.orange)
+                            } else if let linked, linked.phase == .running {
+                                HStack(spacing: 6) {
+                                    ProgressView()
+                                    Text("In Progress")
+                                }
+                                .font(.subheadline)
+                            } else {
+                                Text(a.problem == .appWithoutCli ? String(localized: "Needs CLI") : String(localized: "Cannot run")).foregroundStyle(.orange)
+                            }
                         } label: {
                             HStack(spacing: 12) {
                                 AgentLogo(id: a.name, size: 30)
@@ -477,6 +492,12 @@ struct ProvidersView: View {
                         let job = latestOf(a)
                         let active = providerOperationActive(job?.phase ?? "")
                         let failed = job?.phase == "failed" || job?.phase == "interrupted"
+                        let url = installPage[a]
+                        let linked = model.linkedHerInstall(machineID: id, agent: a)
+                        let starting = startingHerAgent == a
+                        let herActive = starting || linked?.phase.isActive == true
+                        let canAskHerExternal = !canManage && url != nil && herReady
+                        let bright = canManage || active || herActive || canAskHerExternal
                         LabeledContent {
                             if active {
                                 HStack(spacing: 8) {
@@ -498,25 +519,123 @@ struct ProvidersView: View {
                                         .disabled(cancelling)
                                     }
                                 }
-                            } else if canManage {
-                                Button(failed ? String(localized: "Retry") : String(localized: "Install…")) { installTarget = a }
+                            } else if starting {
+                                HStack(spacing: 6) {
+                                    ProgressView()
+                                    Text("In Progress").font(.subheadline)
+                                }
+                            } else if let linked, linked.phase == .attention {
+                                Button {
+                                    model.open(.session(linked.sessionID))
+                                } label: {
+                                    Label("Confirm in Chat", systemImage: "arrow.up.right")
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(.orange)
+                                .accessibilityIdentifier("her-confirm-\(a)")
+                            } else if let linked, linked.phase == .running {
+                                HStack(spacing: 8) {
+                                    ProgressView()
+                                    Button("View Chat") {
+                                        model.open(.session(linked.sessionID))
+                                    }
                                     .buttonStyle(.bordered)
-                                    .disabled(m?.online != true)
-                                    .accessibilityIdentifier("install-\(a)")
-                            } else if let url = installPage[a] {
+                                    .accessibilityIdentifier("her-chat-\(a)")
+                                }
+                            } else if canManage {
+                                HStack(spacing: 6) {
+                                    if let linked {
+                                        Button("View Chat") {
+                                            model.open(.session(linked.sessionID))
+                                        }
+                                        .buttonStyle(.bordered)
+                                    }
+                                    if failed, herReady, let m {
+                                        Button("Ask Her to Fix") {
+                                            startingHerAgent = a
+                                            Task {
+                                                defer { startingHerAgent = nil }
+                                                _ = await model.startHerProviderInstall(
+                                                    machine: m,
+                                                    agent: a,
+                                                    kind: .fixManaged,
+                                                    docURL: url?.absoluteString,
+                                                    packageSpec: cap.map { "\($0.package)@\($0.targetVersion)" },
+                                                    failureDetail: job?.detail,
+                                                    loginCmd: providerLoginCommands[a]
+                                                )
+                                            }
+                                        }
+                                        .buttonStyle(.bordered)
+                                        .disabled(startingHerAgent != nil)
+                                        .accessibilityIdentifier("her-fix-\(a)")
+                                    }
+                                    Button(failed ? String(localized: "Retry") : String(localized: "Install…")) { installTarget = a }
+                                        .buttonStyle(.bordered)
+                                        .disabled(m?.online != true)
+                                        .accessibilityIdentifier("install-\(a)")
+                                }
+                            } else if canAskHerExternal, let m {
+                                HStack(spacing: 6) {
+                                    if let linked {
+                                        Button("View Chat") {
+                                            model.open(.session(linked.sessionID))
+                                        }
+                                        .buttonStyle(.bordered)
+                                    } else if let url {
+                                        Link(destination: url) {
+                                            Image(systemName: "arrow.up.right.square")
+                                        }
+                                        .accessibilityLabel("How to Install")
+                                    }
+                                    Button {
+                                        startingHerAgent = a
+                                        Task {
+                                            defer { startingHerAgent = nil }
+                                            _ = await model.startHerProviderInstall(
+                                                machine: m,
+                                                agent: a,
+                                                kind: .install,
+                                                docURL: url?.absoluteString,
+                                                loginCmd: providerLoginCommands[a]
+                                            )
+                                        }
+                                    } label: {
+                                        HStack(spacing: 5) {
+                                            HerSmallCat(size: 14)
+                                            Text("Ask Her to Install")
+                                        }
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .disabled(startingHerAgent != nil)
+                                    .accessibilityIdentifier("her-install-\(a)")
+                                }
+                            } else if let url {
                                 Link("How to Install", destination: url).font(.subheadline)
                             }
                         } label: {
                             HStack(spacing: 12) {
-                                AgentLogo(id: a, size: 30).grayscale(canManage || active ? 0 : 1).opacity(canManage || active ? 1 : 0.5)
+                                AgentLogo(id: a, size: 30).grayscale(bright ? 0 : 1).opacity(bright ? 1 : 0.5)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(agentTitle(a))
                                     if active {
                                         Text(job?.detail.isEmpty == false ? job!.detail : String(localized: "Running installer")).font(.caption).foregroundStyle(.secondary)
+                                    } else if starting {
+                                        Text("Starting Her conversation…").font(.caption).foregroundStyle(.secondary)
+                                    } else if let linked, linked.phase == .attention {
+                                        Text("Waiting for your confirmation in chat").font(.caption).foregroundStyle(.orange)
+                                    } else if let linked, linked.phase == .running {
+                                        Text("Her is handling the installation…").font(.caption).foregroundStyle(.secondary)
                                     } else if failed, let detail = job?.detail, !detail.isEmpty {
                                         Text(detail).font(.caption).foregroundStyle(.orange)
+                                    } else if let linked, linked.phase == .failed {
+                                        Text("Her conversation ran into an issue").font(.caption).foregroundStyle(.orange)
+                                    } else if let linked, linked.phase == .done {
+                                        Text("Her conversation ended · CLI not detected yet").font(.caption).foregroundStyle(.secondary)
                                     } else if let cap, canManage {
                                         Text("npm · \(cap.package)@\(cap.targetVersion)").font(.caption.monospaced()).foregroundStyle(.secondary)
+                                    } else if canAskHerExternal {
+                                        Text("Her can install this from the official guide").font(.caption).foregroundStyle(.secondary)
                                     } else {
                                         Text("Not installed").font(.subheadline).foregroundStyle(.secondary)
                                     }
@@ -546,6 +665,14 @@ struct ProvidersView: View {
         }
         .navigationTitle("Agent Providers")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear { prevHerActiveAgents = activeHerAgents }
+        .onChange(of: activeHerAgents) { _, next in
+            let finished = prevHerActiveAgents.subtracting(next)
+            prevHerActiveAgents = next
+            if !finished.isEmpty && m?.online == true {
+                Task { await model.recheck(machine: id) }
+            }
+        }
         .sheet(isPresented: Binding(get: { installTarget != nil }, set: { if !$0 { installTarget = nil } })) {
             if let target = installTarget {
                 ProviderInstallSheet(machineID: id, provider: target)

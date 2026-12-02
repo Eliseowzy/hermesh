@@ -23436,6 +23436,116 @@
           }
         }
       }
+    },
+    "Ask Her to Install": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "让 Her 安装"
+          }
+        }
+      }
+    },
+    "Ask Her to Fix": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "让 Her 修复"
+          }
+        }
+      }
+    },
+    "Confirm in Chat": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "去对话确认"
+          }
+        }
+      }
+    },
+    "View Chat": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看对话"
+          }
+        }
+      }
+    },
+    "Install Chat": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安装对话"
+          }
+        }
+      }
+    },
+    "Starting Her conversation…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在发起 Her 对话…"
+          }
+        }
+      }
+    },
+    "Waiting for your confirmation in chat": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待你在对话中确认"
+          }
+        }
+      }
+    },
+    "Her is handling the installation…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Her 正在处理安装…"
+          }
+        }
+      }
+    },
+    "Her conversation ran into an issue": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安装对话遇到异常"
+          }
+        }
+      }
+    },
+    "Her conversation ended · CLI not detected yet": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次安装对话已结束，尚未检测到命令行工具"
+          }
+        }
+      }
+    },
+    "Her can install this from the official guide": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可由 Her 按官方文档安装"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

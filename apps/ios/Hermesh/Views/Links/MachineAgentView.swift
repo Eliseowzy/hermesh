@@ -57,6 +57,7 @@ struct MachineAgentView: View {
     @State private var testing = false
     @State private var test: Result<Hermesh_Machine_V1_TestAgentResponse, Error>?
     @State private var showInstallSheet = false
+    @State private var startingHer = false
 
     var body: some View {
         Group {
@@ -80,6 +81,8 @@ struct MachineAgentView: View {
         let cap = m.status.providerMaintenance.first { $0.provider == agent }
         let latest = m.status.providerOperations.last { $0.request.provider == agent }
         let activeOp = providerOperationActive(latest?.phase ?? "")
+        let herReady = canAskHerToInstall(machine: m)
+        let linked = model.linkedHerInstall(machineID: machineID, agent: agent)
         return List {
             Section {
                 VStack(spacing: 8) {
@@ -112,39 +115,84 @@ struct MachineAgentView: View {
                 }
             }
             if !a.disabled && !a.available {
+                let canInstallCli = cap?.package.isEmpty == false && cap?.managedVersion.isEmpty == true && a.problem == .appWithoutCli
                 Section {
                     if a.problem == .appWithoutCli {
                         Text("Found the desktop app, but its command-line tool isn’t installed yet.").font(.subheadline)
-                        if let cap, !cap.package.isEmpty && cap.managedVersion.isEmpty {
-                            Button("Install Command-Line Tool…") { showInstallSheet = true }
-                                .disabled(!m.online || activeOp)
-                                .accessibilityIdentifier("install-\(agent)")
-                        } else if let url = installPage[agent] {
-                            Link("How to Install", destination: url)
-                        }
                     } else if !a.detail.isEmpty {
                         Text(a.detail).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    if canInstallCli {
+                        Button("Install Command-Line Tool…") { showInstallSheet = true }
+                            .disabled(!m.online || activeOp)
+                            .accessibilityIdentifier("install-\(agent)")
+                    } else if let linked, linked.phase == .attention {
+                        Button {
+                            model.open(.session(linked.sessionID))
+                        } label: {
+                            Label("Confirm in Chat", systemImage: "arrow.up.right").foregroundStyle(.orange)
+                        }
+                        .accessibilityIdentifier("her-confirm-\(agent)")
+                    } else if let linked, linked.phase == .running {
+                        Button {
+                            model.open(.session(linked.sessionID))
+                        } label: {
+                            HStack {
+                                Label("View Chat", systemImage: "arrow.up.right")
+                                Spacer()
+                                ProgressView()
+                            }
+                        }
+                        .accessibilityIdentifier("her-chat-\(agent)")
+                    } else {
+                        if herReady {
+                            Button {
+                                startingHer = true
+                                Task {
+                                    defer { startingHer = false }
+                                    _ = await model.startHerProviderInstall(
+                                        machine: m,
+                                        agent: agent,
+                                        kind: .fixBroken,
+                                        docURL: installPage[agent]?.absoluteString,
+                                        failureDetail: a.detail.isEmpty ? nil : a.detail,
+                                        loginCmd: providerLoginCommands[agent]
+                                    )
+                                }
+                            } label: {
+                                HStack(spacing: 8) {
+                                    HerSmallCat(size: 16)
+                                    Text("Ask Her to Fix")
+                                    if startingHer { Spacer(); ProgressView() }
+                                }
+                            }
+                            .disabled(startingHer)
+                            .accessibilityIdentifier("her-fix-\(agent)")
+                        }
+                        if let linked {
+                            Button("View Chat") { model.open(.session(linked.sessionID)) }
+                        }
+                        if let url = installPage[agent] {
+                            Link("How to Install", destination: url)
+                        }
                     }
                     Button("Check Again") { Task { await model.recheck(machine: machineID) } }
                         .disabled(!m.online)
                 }
             }
+            if !a.disabled && a.available, let linked {
+                Section {
+                    Button {
+                        model.open(.session(linked.sessionID))
+                    } label: {
+                        Label("Install Chat", systemImage: "arrow.up.right")
+                    }
+                }
+            }
             if !a.disabled && a.available && !a.loggedIn {
                 Section {
                     Label("Sign in to \(title) first so Hermesh can use it.", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
-                    if let command = [
-                        "claude": "claude",
-                        "codex": "codex login",
-                        "antigravity": "hermesh agent login antigravity",
-                        "copilot": "copilot",
-                        "opencode": "opencode auth login",
-                        "qoder": "qodercli",
-                        "qwen": "qwen",
-                        "kimi": "kimi",
-                        "codebuddy": "codebuddy",
-                        "grok": "grok",
-                        "auggie": "auggie login",
-                    ][agent] {
+                    if let command = providerLoginCommands[agent] {
                         Text("On \(m.machineName), run \(Text(command).monospaced()) in Terminal").font(.subheadline).foregroundStyle(.secondary)
                         Text("On a server without a browser, it shows a link: open it on this iPhone.").font(.subheadline).foregroundStyle(.secondary)
                     }

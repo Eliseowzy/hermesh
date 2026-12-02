@@ -67,11 +67,17 @@ const terminalCommands: Record<TerminalCommand, string> = {
 
 export function registerIPC() {
   ipcMain.on("open-settings", (e, tab?: string) => trusted(e) && showSettings(typeof tab === "string" ? tab : undefined));
-  // From the settings window: the main window's search, narrowed to a grant or a machine.
-  ipcMain.on("show-in-main", (e, f: { grant?: unknown; machine?: unknown }) => {
+  // From the settings window: open a session or narrow search in the main window.
+  ipcMain.on("show-in-main", (e, f: { grant?: unknown; machine?: unknown; session?: unknown }) => {
     if (!trusted(e) || typeof f !== "object" || f === null) return;
     const c: Command | undefined =
-      typeof f.grant === "string" ? `searchGrant:${f.grant}` : typeof f.machine === "string" ? `searchMachine:${f.machine}` : undefined;
+      typeof f.session === "string"
+        ? `open:${f.session}`
+        : typeof f.grant === "string"
+          ? `searchGrant:${f.grant}`
+          : typeof f.machine === "string"
+            ? `searchMachine:${f.machine}`
+            : undefined;
     if (!c) return;
     command(c);
   });

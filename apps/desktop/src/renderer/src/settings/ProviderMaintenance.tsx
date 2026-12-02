@@ -1,10 +1,28 @@
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { create } from "@bufbuild/protobuf";
 import { useTranslation } from "react-i18next";
 import type { Machine } from "@hermesh/proto/local";
 import type { ProviderOperation } from "@hermesh/proto/machine";
-import { codingAgentTitle, hasProviderUpdate, platformTitle } from "@hermesh/core";
+import { ModelSelectionSchema, type Session } from "@hermesh/proto/session";
+import {
+  HER_AGENT,
+  SCRATCH_PROJECT,
+  canAskHerToInstall,
+  codingAgentTitle,
+  hasProviderUpdate,
+  herProviderInstallPhase,
+  herProviderInstallPrompt,
+  isHerProviderInstallActive,
+  language,
+  linkedHerInstallKey,
+  platformTitle,
+  readLinkedHerInstalls,
+  writeLinkedHerInstall,
+  type HerProviderInstallKind,
+  type HerProviderInstallPhase,
+} from "@hermesh/core";
 import { AgentTile, Mark } from "@hermesh/ui";
-import { local } from "../api";
+import { local, sessions } from "../api";
 import { useStore } from "../store";
 import { SRow, Switch } from "./common";
 import { runningOn } from "./Environment";
@@ -43,6 +61,123 @@ export function useProviderOperationRunner() {
     }
   };
   return { sending, run };
+}
+
+export type LinkedHerInstall = {
+  sessionId: string;
+  session: Session | undefined;
+  phase: HerProviderInstallPhase;
+};
+
+/** Manages starting, tracking, and jumping to Her conversations that install or repair agent providers on a machine. */
+export function useHerProviderInstall(machine: Machine) {
+  const st = useStore();
+  const [links, setLinks] = useState<Record<string, string>>(() => readLinkedHerInstalls(window.localStorage));
+  const [startingAgent, setStartingAgent] = useState<string | null>(null);
+  const [justStarted, setJustStarted] = useState<Record<string, string>>({});
+  const prevPhases = useRef<Record<string, HerProviderInstallPhase | null>>({});
+
+  useEffect(() => {
+    const onStorage = () => setLinks(readLinkedHerInstalls(window.localStorage));
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
+  const herReady = canAskHerToInstall(machine);
+
+  const linkedOf = useCallback(
+    (agent: string): LinkedHerInstall | null => {
+      const key = linkedHerInstallKey(machine.machineId, agent);
+      const sessionId = links[key];
+      if (!sessionId) return null;
+      const session = st.sessions.find((s) => s.sessionId === sessionId);
+      const phase = herProviderInstallPhase(session);
+      if (phase) return { sessionId, session, phase };
+      if (!session && justStarted[key] === sessionId) return { sessionId, session: undefined, phase: "running" };
+      return null;
+    },
+    [links, justStarted, machine.machineId, st.sessions],
+  );
+
+  // Drop the temporary optimistic entry once Watch has delivered the session.
+  useEffect(() => {
+    const keys = Object.keys(justStarted);
+    if (!keys.length) return;
+    const arrived = keys.filter((k) => st.sessions.some((s) => s.sessionId === justStarted[k]));
+    if (!arrived.length) return;
+    setJustStarted((prev) => {
+      const next = { ...prev };
+      for (const k of arrived) delete next[k];
+      return next;
+    });
+  }, [justStarted, st.sessions]);
+
+  // Auto-recheck providers when a linked Her install conversation finishes its active turn.
+  useEffect(() => {
+    const prefix = `${machine.machineId}\0`;
+    let shouldRecheck = false;
+    const nextPrev: Record<string, HerProviderInstallPhase | null> = {};
+    for (const [key, sessionId] of Object.entries(links)) {
+      if (!key.startsWith(prefix)) continue;
+      const session = st.sessions.find((s) => s.sessionId === sessionId);
+      const phase = herProviderInstallPhase(session) ?? (justStarted[key] === sessionId ? "running" : null);
+      nextPrev[key] = phase;
+      const before = prevPhases.current[key] ?? null;
+      if (isHerProviderInstallActive(before) && phase !== null && !isHerProviderInstallActive(phase)) {
+        shouldRecheck = true;
+      }
+    }
+    prevPhases.current = nextPrev;
+    if (shouldRecheck && (machine.local || machine.online)) {
+      void local.checkAgents({ machineId: machine.machineId }).catch(() => {});
+    }
+  }, [links, justStarted, machine.local, machine.machineId, machine.online, st.sessions]);
+
+  const askHer = useCallback(
+    async (
+      agent: string,
+      opts: { kind: HerProviderInstallKind; docUrl?: string; packageSpec?: string; failureDetail?: string; loginCmd?: string },
+    ) => {
+      if (!herReady || startingAgent) return;
+      setStartingAgent(agent);
+      try {
+        const loc = language();
+        const initialPrompt = herProviderInstallPrompt({
+          ...opts,
+          agent,
+          machineName: machine.machineName,
+          locale: loc,
+        });
+        let createdId = "";
+        const ok = await st.run(async () => {
+          const res = await sessions.startSession({
+            machineId: machine.machineId,
+            projectId: SCRATCH_PROJECT,
+            modelSelection: create(ModelSelectionSchema, { instanceId: HER_AGENT, model: "", options: {} }),
+            initialPrompt,
+            commandId: crypto.randomUUID(),
+            locale: loc,
+          });
+          createdId = res.session?.sessionId ?? "";
+        });
+        if (ok && createdId) {
+          const key = linkedHerInstallKey(machine.machineId, agent);
+          setLinks(writeLinkedHerInstall(window.localStorage, machine.machineId, agent, createdId));
+          setJustStarted((prev) => ({ ...prev, [key]: createdId }));
+          void st.refresh();
+        }
+      } finally {
+        setStartingAgent(null);
+      }
+    },
+    [herReady, machine.machineId, machine.machineName, st, startingAgent],
+  );
+
+  const openSession = useCallback((sessionId: string) => {
+    window.hermesh?.showInMain({ session: sessionId });
+  }, []);
+
+  return { herReady, startingAgent, linkedOf, askHer, openSession };
 }
 
 export function InstallProviderSheet({ machineId, agent }: { machineId: string; agent: string }) {

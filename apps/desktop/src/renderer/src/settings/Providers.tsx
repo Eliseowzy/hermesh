@@ -7,7 +7,8 @@ import { AgentLogo, AgentTile, Mark } from "@hermesh/ui";
 import { BrokenState, Defaults, broken, installUrls, logins, sortAgents, useMissingAgentList, whyBroken } from "../AgentList";
 import { noteLoginStarted, useCheckAgents, useLoginPending } from "../agents";
 import { local } from "../api";
-import { ProviderMaintenance, providerActive, providerPhaseKey, useProviderOperationRunner } from "./ProviderMaintenance";
+import { Cat } from "../her/Cat";
+import { ProviderMaintenance, providerActive, providerPhaseKey, useHerProviderInstall, useProviderOperationRunner } from "./ProviderMaintenance";
 import { SRow, Switch } from "./common";
 import { Icon } from "../icons";
 import { useStore } from "../store";
@@ -20,6 +21,7 @@ export function Providers({ m, open }: { m: Machine; open: (agent: string) => vo
   const { t: f } = useTranslation("firstrun");
   const st = useStore();
   const { sending, run } = useProviderOperationRunner();
+  const herInstall = useHerProviderInstall(m);
   const [pendingEnabled, setPendingEnabled] = useState<Record<string, boolean>>({});
   const live = m.online || m.local;
   const agents = sortAgents(m.status?.agents);
@@ -76,6 +78,7 @@ export function Providers({ m, open }: { m: Machine; open: (agent: string) => vo
             const cap = capOf(a.name);
             const latest = latestOf(a.name);
             const active = providerActive(latest?.phase);
+            const linked = herInstall.linkedOf(a.name);
             const isEnabled = a.name in pendingEnabled ? pendingEnabled[a.name] : !a.disabled;
             const upd = isEnabled && hasProviderUpdate(cap?.managedVersion, cap?.targetVersion);
             const sub = active
@@ -100,6 +103,16 @@ export function Providers({ m, open }: { m: Machine; open: (agent: string) => vo
                   <span className="fv-side">{status}</span>
                   <Icon name="chevR" className="sm chev" />
                 </button>
+                {linked && (
+                  <button
+                    type="button"
+                    className="set-her-chatlink"
+                    style={{ marginRight: 10, fontSize: 12 }}
+                    onClick={() => herInstall.openSession(linked.sessionId)}
+                  >
+                    {t("maintenance.installChat")} <Icon name="ext" className="xs" />
+                  </button>
+                )}
                 <span className="frow-sep" aria-hidden="true" />
                 <Switch
                   on={isEnabled}
@@ -113,10 +126,22 @@ export function Providers({ m, open }: { m: Machine; open: (agent: string) => vo
           {troubled.map((a) => {
             const latest = latestOf(a.name);
             const active = providerActive(latest?.phase);
+            const linked = herInstall.linkedOf(a.name);
+            const herActive = linked?.phase === "running" || linked?.phase === "attention";
             return row(
               a.name,
-              active && m.online ? <span className="set-checking"><Mark size={11} variant="seq" />{t(`maintenance.${providerPhaseKey(latest?.phase)}`)}</span> : <BrokenState a={a} />,
-              active ? (m.online ? t(`maintenance.${providerPhaseKey(latest?.phase)}`) : t("maintenance.offline")) : whyBroken(a, f),
+              active && m.online
+                ? <span className="set-checking"><Mark size={11} variant="seq" />{t(`maintenance.${providerPhaseKey(latest?.phase)}`)}</span>
+                : herActive
+                  ? linked.phase === "attention"
+                    ? <span className="warn">{t("maintenance.confirmInChat")}</span>
+                    : <span className="set-checking"><Mark size={11} variant="seq" />{t("maintenance.herRunningShort")}</span>
+                  : <BrokenState a={a} />,
+              active
+                ? (m.online ? t(`maintenance.${providerPhaseKey(latest?.phase)}`) : t("maintenance.offline"))
+                : herActive
+                  ? t(linked.phase === "attention" ? "maintenance.herAttention" : "maintenance.herRunning")
+                  : whyBroken(a, f),
             );
           })}
           {checking.map((a) => row(a.name, <span className="set-checking"><Mark size={11} variant="seq" />{f("prepare.checking")}</span>, undefined, false))}
@@ -134,20 +159,51 @@ export function Providers({ m, open }: { m: Machine; open: (agent: string) => vo
               const active = providerActive(job?.phase);
               const failed = job?.phase === "failed" || job?.phase === "interrupted";
               const url = installUrls[name];
+              const linked = herInstall.linkedOf(name);
+              const starting = herInstall.startingAgent === name;
+              const herActive = starting || linked?.phase === "running" || linked?.phase === "attention";
+              const canAskHerExternal = !canManage && !!url && herInstall.herReady;
+              const bright = canManage || active || failed || herActive || canAskHerExternal;
+              const startHerExternal = () =>
+                void herInstall.askHer(name, { kind: "install", docUrl: url, loginCmd: logins[name]?.text });
+              const startHerFixManaged = () =>
+                void herInstall.askHer(name, {
+                  kind: "fix_managed",
+                  packageSpec: cap?.package ? `${cap.package}@${cap.targetVersion}` : undefined,
+                  failureDetail: job?.detail,
+                  docUrl: url,
+                  loginCmd: logins[name]?.text,
+                });
+
+              let desc: React.ReactNode;
+              if (active) {
+                desc = m.online ? [t(`maintenance.${providerPhaseKey(job?.phase)}`), job?.detail].filter(Boolean).join(" · ") : t("maintenance.offline");
+              } else if (starting) {
+                desc = t("maintenance.herStarting");
+              } else if (linked?.phase === "attention") {
+                desc = <span className="warn">{t("maintenance.herAttention")}</span>;
+              } else if (linked?.phase === "running") {
+                desc = t("maintenance.herRunning");
+              } else if (failed) {
+                desc = <span className="warn">{job?.detail || t(`maintenance.${providerPhaseKey(job?.phase)}`)}</span>;
+              } else if (linked?.phase === "failed") {
+                desc = <span className="warn">{t("maintenance.herFailed")}</span>;
+              } else if (linked?.phase === "done") {
+                desc = t("maintenance.herDoneMissing");
+              } else if (canManage) {
+                desc = t("maintenance.installableRow", { pkg: cap.package, version: cap.targetVersion });
+              } else if (canAskHerExternal) {
+                desc = t("maintenance.askHerRow");
+              } else {
+                desc = t("maintenance.externalRow", { machine: m.machineName });
+              }
+
               return (
-                <div key={name} className={`frow ${canManage || active || failed ? "" : "muted"}`} role="listitem" aria-label={codingAgentTitle(name)}>
-                  {canManage || active ? <AgentTile agent={name} size={26} /> : <span className="set-gray"><AgentLogo agent={name} size={16} /></span>}
+                <div key={name} className={`frow ${bright ? "" : "muted"}`} role="listitem" aria-label={codingAgentTitle(name)}>
+                  {bright && !(failed && !canManage) ? <AgentTile agent={name} size={26} /> : <span className="set-gray"><AgentLogo agent={name} size={16} /></span>}
                   <div className="ft">
                     <div className="fn">{codingAgentTitle(name)}</div>
-                    <div className="fdesc">
-                      {active
-                        ? (m.online ? [t(`maintenance.${providerPhaseKey(job?.phase)}`), job?.detail].filter(Boolean).join(" · ") : t("maintenance.offline"))
-                        : failed
-                          ? <span className="warn">{job?.detail || t(`maintenance.${providerPhaseKey(job?.phase)}`)}</span>
-                          : canManage
-                            ? t("maintenance.installableRow", { pkg: cap.package, version: cap.targetVersion })
-                            : t("maintenance.externalRow", { machine: m.machineName })}
-                    </div>
+                    <div className="fdesc">{desc}</div>
                   </div>
                   {active ? (
                     <>
@@ -161,14 +217,69 @@ export function Providers({ m, open }: { m: Machine; open: (agent: string) => vo
                         </button>
                       )}
                     </>
+                  ) : starting ? (
+                    <span className="fv-side set-checking">
+                      <Mark size={11} variant="seq" />
+                      {t("maintenance.herRunningShort")}
+                    </span>
+                  ) : linked?.phase === "attention" ? (
+                    <button type="button" className="btn set-her-attn" onClick={() => herInstall.openSession(linked.sessionId)}>
+                      <span className="set-her-dot" aria-hidden="true" />
+                      {t("maintenance.confirmInChat")} <Icon name="ext" className="xs" />
+                    </button>
+                  ) : linked?.phase === "running" ? (
+                    <>
+                      <span className="fv-side set-checking">
+                        <Mark size={11} variant="seq" />
+                        {t("maintenance.herRunningShort")}
+                      </span>
+                      <button type="button" className="btn" onClick={() => herInstall.openSession(linked.sessionId)}>
+                        {t("maintenance.openChat")} <Icon name="ext" className="xs" />
+                      </button>
+                    </>
                   ) : job?.phase === "interrupted" ? (
                     <button type="button" className="btn" disabled={!m.online || sending} onClick={() => void run(m, name, "verify", "", "", job)}>
                       {t("maintenance.reverify")}
                     </button>
                   ) : canManage ? (
-                    <button type="button" className="btn" disabled={!m.online} onClick={() => openInstall(name)}>
-                      {t(failed ? "maintenance.retry" : "maintenance.installPrompt")}
-                    </button>
+                    <>
+                      {linked && (
+                        <button type="button" className="btn" onClick={() => herInstall.openSession(linked.sessionId)}>
+                          {t("maintenance.openChat")} <Icon name="ext" className="xs" />
+                        </button>
+                      )}
+                      {failed && herInstall.herReady && (
+                        <button type="button" className="btn set-her-btn" disabled={herInstall.startingAgent !== null} onClick={startHerFixManaged}>
+                          <span className="set-her-cat"><Cat small /></span>
+                          {t("maintenance.askHerFix")}
+                        </button>
+                      )}
+                      <button type="button" className="btn" disabled={!m.online} onClick={() => openInstall(name)}>
+                        {t(failed ? "maintenance.retry" : "maintenance.installPrompt")}
+                      </button>
+                    </>
+                  ) : canAskHerExternal ? (
+                    <>
+                      {linked ? (
+                        <button type="button" className="btn" onClick={() => herInstall.openSession(linked.sessionId)}>
+                          {t("maintenance.openChat")} <Icon name="ext" className="xs" />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="set-her-doc"
+                          aria-label={t("maintenance.howToInstall")}
+                          title={t("maintenance.howToInstall")}
+                          onClick={() => window.hermesh?.openExternal(url)}
+                        >
+                          <Icon name="ext" className="xs" />
+                        </button>
+                      )}
+                      <button type="button" className="btn set-her-btn" disabled={herInstall.startingAgent !== null} onClick={startHerExternal}>
+                        <span className="set-her-cat"><Cat small /></span>
+                        {t("maintenance.askHerInstall")}
+                      </button>
+                    </>
                   ) : url ? (
                     <button type="button" className="link fv-side" onClick={() => window.hermesh?.openExternal(url)}>
                       {t("maintenance.howToInstall")} <Icon name="ext" className="xs" />
@@ -201,10 +312,13 @@ export function Provider({ m, agent }: { m: Machine; agent: string }) {
   const { t } = useTranslation("settings");
   const { t: f } = useTranslation("firstrun");
   const st = useStore();
+  const herInstall = useHerProviderInstall(m);
   const a = m.status?.agents.find((x) => x.name === agent);
   const cap = m.status?.providerMaintenance.find((c) => c.provider === agent);
   const latest = m.status?.providerOperations.findLast((j) => j.request?.provider === agent);
   const active = providerActive(latest?.phase);
+  const linked = herInstall.linkedOf(agent);
+  const startingHer = herInstall.startingAgent === agent;
   const [rechecking, setRechecking] = useState(false);
   const [pendingEnabled, setPendingEnabled] = useState<boolean | null>(null);
   const live = m.online || m.local;
@@ -281,15 +395,62 @@ export function Provider({ m, agent }: { m: Machine; agent: string }) {
       {isEnabled && a && broken(a) && (
         <div className="set-banner" role="status">
           <div className="ft">
-            <div>{active ? (m.online ? t(`maintenance.${providerPhaseKey(latest?.phase)}`) : t("maintenance.offline")) : whyBroken(a, f)}</div>
+            <div>
+              {active
+                ? (m.online ? t(`maintenance.${providerPhaseKey(latest?.phase)}`) : t("maintenance.offline"))
+                : startingHer
+                  ? t("maintenance.herStarting")
+                  : linked?.phase === "attention"
+                    ? t("maintenance.herAttention")
+                    : linked?.phase === "running"
+                      ? t("maintenance.herRunning")
+                      : whyBroken(a, f)}
+            </div>
           </div>
           {active && m.online ? (
             <span className="fv-side set-checking"><Mark size={11} variant="seq" />{t(`maintenance.${providerPhaseKey(latest?.phase)}`)}</span>
+          ) : startingHer ? (
+            <span className="fv-side set-checking"><Mark size={11} variant="seq" />{t("maintenance.herRunningShort")}</span>
+          ) : linked?.phase === "attention" ? (
+            <button type="button" className="btn set-her-attn" onClick={() => herInstall.openSession(linked.sessionId)}>
+              <span className="set-her-dot" aria-hidden="true" />
+              {t("maintenance.confirmInChat")} <Icon name="ext" className="xs" />
+            </button>
+          ) : linked?.phase === "running" ? (
+            <>
+              <span className="fv-side set-checking"><Mark size={11} variant="seq" />{t("maintenance.herRunningShort")}</span>
+              <button type="button" className="btn" onClick={() => herInstall.openSession(linked.sessionId)}>
+                {t("maintenance.openChat")} <Icon name="ext" className="xs" />
+              </button>
+            </>
           ) : (
             <>
               {canInstallCli && (
                 <button type="button" className="btn primary" disabled={!m.online} onClick={() => st.set({ sheet: { kind: "installProvider", machineId: m.machineId, agent } })}>
                   {t("maintenance.installCliPrompt")}
+                </button>
+              )}
+              {!canInstallCli && herInstall.herReady && (
+                <button
+                  type="button"
+                  className="btn set-her-btn"
+                  disabled={herInstall.startingAgent !== null}
+                  onClick={() =>
+                    void herInstall.askHer(agent, {
+                      kind: "fix_broken",
+                      docUrl: guideUrl,
+                      failureDetail: whyBroken(a, f),
+                      loginCmd: logins[agent]?.text,
+                    })
+                  }
+                >
+                  <span className="set-her-cat"><Cat small /></span>
+                  {t("maintenance.askHerFix")}
+                </button>
+              )}
+              {linked && (
+                <button type="button" className="btn" onClick={() => herInstall.openSession(linked.sessionId)}>
+                  {t("maintenance.openChat")} <Icon name="ext" className="xs" />
                 </button>
               )}
               {!canInstallCli && guideUrl && (

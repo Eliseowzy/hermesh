@@ -469,8 +469,7 @@ struct SessionsHubView: View {
             }
         } label: {
             HStack(spacing: 7) {
-                Image(systemName: machineIcon(m))
-                    .font(.caption.weight(.medium))
+                MachineDeviceIcon(machine: m, size: 12)
                     .foregroundStyle(isMuted ? .secondary : .primary)
                     .overlay(alignment: .topLeading) {
                         pillIndicator(st)

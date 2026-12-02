@@ -199,6 +199,12 @@ message MachineStatus {
   // (a session message's quotes, docs/message-select-reply.md §5.3). A machine
   // without an entry does not do it.
   repeated string abilities = 23;
+  // Hardware/environment kind: "macbook", "mac_mini", "mac_studio", "imac",
+  // "mac_pro", "windows", "linux". Empty for older hermeshd versions.
+  string device_kind = 24;
+  // Human-readable hardware model when available (e.g. "MacBook Pro",
+  // "Mac mini", "Mac Studio").
+  string device_model = 25;
 }
 
 // ScreenStatus is whether the owner's devices can see and operate this

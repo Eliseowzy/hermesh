@@ -1140,7 +1140,13 @@ type MachineStatus struct {
 	// What this hermeshd does that is not a method of its own: "session_quotes"
 	// (a session message's quotes, docs/message-select-reply.md §5.3). A machine
 	// without an entry does not do it.
-	Abilities     []string `protobuf:"bytes,23,rep,name=abilities,proto3" json:"abilities,omitempty"`
+	Abilities []string `protobuf:"bytes,23,rep,name=abilities,proto3" json:"abilities,omitempty"`
+	// Hardware/environment kind: "macbook", "mac_mini", "mac_studio", "imac",
+	// "mac_pro", "windows", "linux". Empty for older hermeshd versions.
+	DeviceKind string `protobuf:"bytes,24,opt,name=device_kind,json=deviceKind,proto3" json:"device_kind,omitempty"`
+	// Human-readable hardware model when available (e.g. "MacBook Pro",
+	// "Mac mini", "Mac Studio").
+	DeviceModel   string `protobuf:"bytes,25,opt,name=device_model,json=deviceModel,proto3" json:"device_model,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1306,6 +1312,20 @@ func (x *MachineStatus) GetAbilities() []string {
 		return x.Abilities
 	}
 	return nil
+}
+
+func (x *MachineStatus) GetDeviceKind() string {
+	if x != nil {
+		return x.DeviceKind
+	}
+	return ""
+}
+
+func (x *MachineStatus) GetDeviceModel() string {
+	if x != nil {
+		return x.DeviceModel
+	}
+	return ""
 }
 
 // ScreenStatus is whether the owner's devices can see and operate this
@@ -3955,7 +3975,7 @@ const file_hermesh_machine_v1_machine_proto_rawDesc = "" +
 	"\n" +
 	"machine_id\x18\x01 \x01(\tR\tmachineId\x12!\n" +
 	"\fmachine_name\x18\x02 \x01(\tR\vmachineName\x129\n" +
-	"\x06status\x18\x03 \x01(\v2!.hermesh.machine.v1.MachineStatusR\x06status\"\xa3\b\n" +
+	"\x06status\x18\x03 \x01(\v2!.hermesh.machine.v1.MachineStatusR\x06status\"\xe7\b\n" +
 	"\rMachineStatus\x12\x12\n" +
 	"\x04name\x18\f \x01(\tR\x04name\x12)\n" +
 	"\x10protocol_version\x18\x01 \x01(\rR\x0fprotocolVersion\x12\x1a\n" +
@@ -3975,7 +3995,10 @@ const file_hermesh_machine_v1_machine_proto_rawDesc = "" +
 	"\amethods\x18\x14 \x03(\tR\amethods\x12Z\n" +
 	"\x14provider_maintenance\x18\x15 \x03(\v2'.hermesh.machine.v1.ProviderMaintenanceR\x13providerMaintenance\x12V\n" +
 	"\x13provider_operations\x18\x16 \x03(\v2%.hermesh.machine.v1.ProviderOperationR\x12providerOperations\x12\x1c\n" +
-	"\tabilities\x18\x17 \x03(\tR\tabilities\x1a;\n" +
+	"\tabilities\x18\x17 \x03(\tR\tabilities\x12\x1f\n" +
+	"\vdevice_kind\x18\x18 \x01(\tR\n" +
+	"deviceKind\x12!\n" +
+	"\fdevice_model\x18\x19 \x01(\tR\vdeviceModel\x1a;\n" +
 	"\rSessionsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\rR\x05value:\x028\x01J\x04\b\b\x10\tJ\x04\b\n" +

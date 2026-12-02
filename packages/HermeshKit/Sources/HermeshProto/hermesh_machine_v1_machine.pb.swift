@@ -674,6 +674,20 @@ public nonisolated struct Hermesh_Machine_V1_MachineStatus: @unchecked Sendable 
     set {_uniqueStorage()._abilities = newValue}
   }
 
+  /// Hardware/environment kind: "macbook", "mac_mini", "mac_studio", "imac",
+  /// "mac_pro", "windows", "linux". Empty for older hermeshd versions.
+  public var deviceKind: String {
+    get {_storage._deviceKind}
+    set {_uniqueStorage()._deviceKind = newValue}
+  }
+
+  /// Human-readable hardware model when available (e.g. "MacBook Pro",
+  /// "Mac mini", "Mac Studio").
+  public var deviceModel: String {
+    get {_storage._deviceModel}
+    set {_uniqueStorage()._deviceModel = newValue}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -2238,7 +2252,7 @@ nonisolated extension Hermesh_Machine_V1_GetInfoResponse: SwiftProtobuf.Message,
 
 nonisolated extension Hermesh_Machine_V1_MachineStatus: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".MachineStatus"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}protocol_version\0\u{1}platform\0\u{1}agents\0\u{3}running_sessions\0\u{3}max_sessions\0\u{1}paused\0\u{1}version\0\u{2}\u{2}sessions\0\u{2}\u{3}name\0\u{1}problems\0\u{1}her\0\u{1}screen\0\u{3}direct_addrs\0\u{3}direct_quic_addrs\0\u{4}\u{2}max_runtime_mode\0\u{1}methods\0\u{3}provider_maintenance\0\u{3}provider_operations\0\u{1}abilities\0\u{b}host\0\u{b}agent_processes\0\u{b}started_at\0\u{b}threads\0\u{c}\u{8}\u{1}\u{c}\u{a}\u{1}\u{c}\u{b}\u{1}\u{c}\u{12}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}protocol_version\0\u{1}platform\0\u{1}agents\0\u{3}running_sessions\0\u{3}max_sessions\0\u{1}paused\0\u{1}version\0\u{2}\u{2}sessions\0\u{2}\u{3}name\0\u{1}problems\0\u{1}her\0\u{1}screen\0\u{3}direct_addrs\0\u{3}direct_quic_addrs\0\u{4}\u{2}max_runtime_mode\0\u{1}methods\0\u{3}provider_maintenance\0\u{3}provider_operations\0\u{1}abilities\0\u{3}device_kind\0\u{3}device_model\0\u{b}host\0\u{b}agent_processes\0\u{b}started_at\0\u{b}threads\0\u{c}\u{8}\u{1}\u{c}\u{a}\u{1}\u{c}\u{b}\u{1}\u{c}\u{12}\u{1}")
 
   fileprivate class _StorageClass {
     var _name: String = String()
@@ -2260,6 +2274,8 @@ nonisolated extension Hermesh_Machine_V1_MachineStatus: SwiftProtobuf.Message, S
     var _providerMaintenance: [Hermesh_Machine_V1_ProviderMaintenance] = []
     var _providerOperations: [Hermesh_Machine_V1_ProviderOperation] = []
     var _abilities: [String] = []
+    var _deviceKind: String = String()
+    var _deviceModel: String = String()
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -2289,6 +2305,8 @@ nonisolated extension Hermesh_Machine_V1_MachineStatus: SwiftProtobuf.Message, S
       _providerMaintenance = source._providerMaintenance
       _providerOperations = source._providerOperations
       _abilities = source._abilities
+      _deviceKind = source._deviceKind
+      _deviceModel = source._deviceModel
     }
   }
 
@@ -2326,6 +2344,8 @@ nonisolated extension Hermesh_Machine_V1_MachineStatus: SwiftProtobuf.Message, S
         case 21: try { try decoder.decodeRepeatedMessageField(value: &_storage._providerMaintenance) }()
         case 22: try { try decoder.decodeRepeatedMessageField(value: &_storage._providerOperations) }()
         case 23: try { try decoder.decodeRepeatedStringField(value: &_storage._abilities) }()
+        case 24: try { try decoder.decodeSingularStringField(value: &_storage._deviceKind) }()
+        case 25: try { try decoder.decodeSingularStringField(value: &_storage._deviceModel) }()
         default: break
         }
       }
@@ -2395,6 +2415,12 @@ nonisolated extension Hermesh_Machine_V1_MachineStatus: SwiftProtobuf.Message, S
       if !_storage._abilities.isEmpty {
         try visitor.visitRepeatedStringField(value: _storage._abilities, fieldNumber: 23)
       }
+      if !_storage._deviceKind.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._deviceKind, fieldNumber: 24)
+      }
+      if !_storage._deviceModel.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._deviceModel, fieldNumber: 25)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -2423,6 +2449,8 @@ nonisolated extension Hermesh_Machine_V1_MachineStatus: SwiftProtobuf.Message, S
         if _storage._providerMaintenance != rhs_storage._providerMaintenance {return false}
         if _storage._providerOperations != rhs_storage._providerOperations {return false}
         if _storage._abilities != rhs_storage._abilities {return false}
+        if _storage._deviceKind != rhs_storage._deviceKind {return false}
+        if _storage._deviceModel != rhs_storage._deviceModel {return false}
         return true
       }
       if !storagesAreEqual {return false}

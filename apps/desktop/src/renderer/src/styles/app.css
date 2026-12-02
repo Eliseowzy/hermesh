@@ -133,12 +133,13 @@ html.vibrant .side{background:var(--side-tint)}
 html.vibrant:has(dialog[open],.sheet-scrim,.scrim,.slb) body{background:var(--win)}
 html.vibrant:has(dialog[open],.sheet-scrim,.scrim,.slb) .side{background:var(--side)}
 html.vibrant .grp-h{position:static;background:transparent}
+html.vibrant .grp-h:hover{background:var(--fill)}
 /* Windows (docs/windows.md §5.2): no traffic lights, and room for the caption buttons Windows draws over the top band's right end. */
 html[data-platform=win]{--caption:calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 138px)))}
 .tl-room{width:62px;flex:none}
 /* Windows 11's type and corners: 14 px body text; 4 px controls and rows, 8 px boxes, cards and panels. */
 html[data-platform=win]{--fs-text:14px;--fs-text-l:14.5px;--r-ctl:4px;--r-box:8px;--r-card:8px;--r-panel:8px}
-html[data-platform=win] .nav-i,html[data-platform=win] .srow,html[data-platform=win] .grp-more,html[data-platform=win] .side-foot{border-radius:4px}
+html[data-platform=win] .nav-i,html[data-platform=win] .srow,html[data-platform=win] .grp-h,html[data-platform=win] .grp-more,html[data-platform=win] .side-foot{border-radius:4px}
 /* The selected row's accent bar, as Windows 11's navigation marks it. */
 html[data-platform=win] .nav-i.sel,html[data-platform=win] .srow.sel{position:relative}
 html[data-platform=win] .nav-i.sel::before,html[data-platform=win] .srow.sel::before{content:"";position:absolute;left:0;top:50%;height:16px;margin-top:-8px;width:3px;border-radius:2px;background:var(--accent)}
@@ -176,6 +177,7 @@ span.shimmer{display:inline-block;max-width:100%;vertical-align:bottom}
 .drag button,.drag input,.drag select,.drag a,.drag .no-drag{-webkit-app-region:no-drag}
 button{font:inherit;color:inherit}
 .ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.25;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+.ic.sf-ic{background-color:currentColor;mask-repeat:no-repeat;mask-position:center;mask-size:contain;-webkit-mask-repeat:no-repeat;-webkit-mask-position:center;-webkit-mask-size:contain}
 .ic.sm{width:13px;height:13px}
 .ic.fill{fill:currentColor;stroke:none}
 /* mark: colours and motion in @hermesh/ui/brand.css */
@@ -306,16 +308,24 @@ button{font:inherit;color:inherit}
 .grp-more:hover{background:var(--fill);color:var(--l1)}
 .side-empty{display:flex;flex-direction:column;gap:3px;text-align:center;padding:60px 14px;color:var(--l3);font-size:12.5px;line-height:1.6}
 .side-empty b{color:var(--l2);font-weight:var(--font-weight-medium);font-size:var(--fs-text)}
-/* A group's heading: its title and ▾ (▸ when collapsed); a click collapses or opens it. */
-.grp-h{position:sticky;top:0;z-index:2;font:inherit;font-size:12px;font-weight:var(--font-weight-medium);line-height:16px;letter-spacing:-.015em;color:var(--l2);padding:14px 10px 5px;margin-bottom:1px;display:flex;align-items:center;gap:6px;background:var(--side-head);border:0;width:100%;text-align:left}
-.side-sessions>[role=group]:first-child .grp-h{padding-top:6px}
-.grp-h:hover{color:var(--l1)}
+/* A group's heading: its title, and at its end a shut group's mark, ▾ (▸ when collapsed) in its place under the pointer; a click collapses or opens it. */
+.grp-h{position:sticky;top:0;z-index:2;font:inherit;font-size:12px;font-weight:var(--font-weight-medium);line-height:16px;letter-spacing:-.015em;color:var(--l2);padding:5px 6px 5px 10px;margin-bottom:1px;display:flex;align-items:center;gap:6px;background:var(--side-head);border:0;border-radius:7px;width:100%;text-align:left}
+.grp-h:hover{color:var(--l1);background:var(--fill)}
 .grp-h .ic{width:16px;height:16px;color:var(--l2);transition:transform .15s var(--ease-out)}
-.grp-h.shut .ic{transform:rotate(-90deg)}
-/* A group's header row: its title, and ＋ when it is a project's (a new session in it). */
-.grp-hrow{position:sticky;top:0;z-index:2;display:flex;align-items:flex-end;background:var(--side-head)}
+.grp-h .grp-dev{width:18px;height:16px;color:var(--l2);transition:none}
+.grp-h .grp-dev.off{opacity:.48}
+.grp-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.grp-tail{margin-left:auto;display:grid;place-items:center;width:16px;height:16px;flex:none}
+.grp-tail>*{grid-area:1/1}
+.grp-h .grp-caret{opacity:0;transition:transform .15s var(--ease-out),opacity .12s}
+.grp-h:hover .grp-caret,.grp-h:focus-visible .grp-caret{opacity:1}
+.grp-h:hover .grp-tail>:not(.grp-caret),.grp-h:focus-visible .grp-tail>:not(.grp-caret){opacity:0}
+.grp-h.shut .grp-caret{transform:rotate(-90deg)}
+/* A group's header row: its title, and ＋ when it is a project's (a new session in it). Groups stand apart; shut ones in a row sit together. */
+.grp-hrow{position:sticky;top:0;z-index:2;display:flex;align-items:flex-end;background:var(--side-head);padding-top:9px}
+.side-sessions>[role=group]:first-child .grp-hrow,.side-sessions>[role=group]:has(.grp-h.shut)+[role=group]:has(.grp-h.shut) .grp-hrow{padding-top:1px}
 .grp-hrow .grp-h{position:static;flex:1;min-width:0}
-.grp-add{flex:none;height:24px;min-width:24px;margin:0 4px 3px 0;opacity:0;transition:opacity .12s}
+.grp-add{flex:none;height:24px;min-width:24px;margin:0 4px 2px 0;opacity:0;transition:opacity .12s}
 .grp-hrow:hover .grp-add,.grp-add:focus-visible{opacity:1}
 .grp-add .ic{width:15px;height:15px}
 html.vibrant .grp-hrow{position:static;background:transparent}

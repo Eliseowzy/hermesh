@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+import { machineDeviceKind, type DeviceKind, type MachineDeviceSource } from "@hermesh/core";
 import { fileAppearance, type FileGlyph } from "@hermesh/her-client";
 
 // Line icons drawn on a 16×16 grid (from the design prototype).
@@ -125,6 +127,109 @@ export type IconName = keyof typeof paths;
 
 export function Icon({ name, className = "" }: { name: string; className?: string }) {
   return <svg className={`ic ${className}`} viewBox="0 0 16 16" aria-hidden="true" dangerouslySetInnerHTML={{ __html: paths[name] ?? "" }} />;
+}
+
+// Solid (.fill) hardware silhouettes on a 16×16 grid: primary glyph for Windows
+// and fallback when native macOS SF Symbols are unavailable.
+const deviceFillGlyphs: Record<DeviceKind, string> = {
+  macbook:
+    `<path fill="currentColor" stroke="none" d="M3.1 2.4h9.8c.6 0 1.1.5 1.1 1.1v7.3H2V3.5c0-.6.5-1.1 1.1-1.1z"/>` +
+    `<path fill="currentColor" stroke="none" d="M.6 11.45h5.95c.13.4.43.6.85.6h1.2c.42 0 .72-.2.85-.6h5.95v.5c0 .65-.55 1.15-1.2 1.15H1.8c-.65 0-1.2-.5-1.2-1.15v-.5z"/>`,
+  mac_mini: `<path fill="currentColor" fill-rule="evenodd" stroke="none" d="M2.4 5.4h11.2c.8 0 1.4.6 1.4 1.4v2.1c0 .8-.6 1.4-1.4 1.4h-.85l-.55.85H3.8l-.55-.85H2.4c-.8 0-1.4-.6-1.4-1.4V6.8c0-.8.6-1.4 1.4-1.4zm9.7 3.1a.65.65 0 1 0 0-1.3.65.65 0 0 0 0 1.3z"/>`,
+  mac_studio: `<path fill="currentColor" fill-rule="evenodd" stroke="none" d="M3.5 2.8h9c.95 0 1.7.75 1.7 1.7v5.8c0 .95-.75 1.7-1.7 1.7h-.7l-.55.95H4.75l-.55-.95h-.7c-.95 0-1.7-.75-1.7-1.7V4.5c0-.95.75-1.7 1.7-1.7zm1 6.55a.42.42 0 0 0-.42.42v.66a.42.42 0 1 0 .84 0v-.66a.42.42 0 0 0-.42-.42zm1.55 0a.42.42 0 0 0-.42.42v.66a.42.42 0 1 0 .84 0v-.66a.42.42 0 0 0-.42-.42zm1.55.35a.38.38 0 0 0 0 .76h1.55a.38.38 0 0 0 0-.76H7.6zm3.9.95a.6.6 0 1 0 0-1.2.6.6 0 0 0 0 1.2z"/>`,
+  imac: `<path fill="currentColor" fill-rule="evenodd" stroke="none" d="M2.6 2h10.8c.7 0 1.3.6 1.3 1.3v6.5c0 .7-.6 1.3-1.3 1.3H9.2l.55 2.1h1.15a.45.45 0 0 1 0 .9H5.1a.45.45 0 0 1 0-.9h1.15l.55-2.1H2.6c-.7 0-1.3-.6-1.3-1.3V3.3c0-.7.6-1.3 1.3-1.3zm-.1 6.75v.55h11v-.55h-11z"/>`,
+  mac_pro: `<path fill="currentColor" stroke="none" d="M5.15 1.7a.55.55 0 0 1 .55.55v1.05h4.6V2.25a.55.55 0 0 1 1.1 0v1.05h1.1c.45 0 .8.35.8.8v8.05c0 .45-.35.8-.8.8h-.9v.85h.65a.4.4 0 0 1 0 .8h-2.2a.4.4 0 0 1 0-.8h.65v-.85H5.3v.85h.65a.4.4 0 0 1 0 .8h-2.2a.4.4 0 0 1 0-.8h.65v-.85h-.9c-.45 0-.8-.35-.8-.8V4.1c0-.45.35-.8.8-.8h1.1V2.25a.55.55 0 0 1 .55-.55z"/>`,
+  windows:
+    `<rect fill="currentColor" stroke="none" x="2" y="2" width="5.4" height="5.4" rx=".65"/>` +
+    `<rect fill="currentColor" stroke="none" x="8.6" y="2" width="5.4" height="5.4" rx=".65"/>` +
+    `<rect fill="currentColor" stroke="none" x="2" y="8.6" width="5.4" height="5.4" rx=".65"/>` +
+    `<rect fill="currentColor" stroke="none" x="8.6" y="8.6" width="5.4" height="5.4" rx=".65"/>`,
+  linux:
+    `<path fill="currentColor" fill-rule="evenodd" stroke="none" d="M2.8 2.4h10.4c.7 0 1.3.6 1.3 1.3v2.3c0 .7-.6 1.3-1.3 1.3H2.8c-.7 0-1.3-.6-1.3-1.3V3.7c0-.7.6-1.3 1.3-1.3zm1.65 3.15a.7.7 0 1 0 0-1.4.7.7 0 0 0 0 1.4zm4.1-1.15a.45.45 0 0 0 0 .9h3.1a.45.45 0 0 0 0-.9h-3.1z"/>` +
+    `<path fill="currentColor" fill-rule="evenodd" stroke="none" d="M2.8 8.7h10.4c.7 0 1.3.6 1.3 1.3v2.3c0 .7-.6 1.3-1.3 1.3H2.8c-.7 0-1.3-.6-1.3-1.3V10c0-.7.6-1.3 1.3-1.3zm1.65 3.15a.7.7 0 1 0 0-1.4.7.7 0 0 0 0 1.4zm4.1-1.15a.45.45 0 0 0 0 .9h3.1a.45.45 0 0 0 0-.9h-3.1z"/>`,
+};
+
+const sfSymbolCandidates: Partial<Record<DeviceKind, readonly string[]>> = {
+  macbook: ["macbook", "laptopcomputer"],
+  mac_mini: ["macmini.fill"],
+  mac_studio: ["macstudio.fill"],
+  imac: ["desktopcomputer"],
+  mac_pro: ["macpro.gen3.fill"],
+  linux: ["server.rack"],
+};
+
+const sfDataCache = new Map<DeviceKind, string>();
+const sfPending = new Map<DeviceKind, Promise<string>>();
+
+function loadSFSymbolForKind(kind: DeviceKind): Promise<string> {
+  const cached = sfDataCache.get(kind);
+  if (cached !== undefined) return Promise.resolve(cached);
+  const inflight = sfPending.get(kind);
+  if (inflight) return inflight;
+  const names = sfSymbolCandidates[kind];
+  const fn = typeof window !== "undefined" ? window.hermesh?.sfSymbol : undefined;
+  if (!names?.length || !fn || window.hermesh?.platform !== "darwin") {
+    sfDataCache.set(kind, "");
+    return Promise.resolve("");
+  }
+  const p = (async () => {
+    for (const name of names) {
+      try {
+        const url = await fn(name);
+        if (url) {
+          sfDataCache.set(kind, url);
+          return url;
+        }
+      } catch {
+        // Fall through to next candidate or SVG fallback.
+      }
+    }
+    sfDataCache.set(kind, "");
+    return "";
+  })();
+  sfPending.set(kind, p);
+  return p;
+}
+
+export function DeviceIcon({ machine, kind: explicitKind, className = "" }: { machine?: MachineDeviceSource; kind?: DeviceKind; className?: string }) {
+  const kind = explicitKind ?? machineDeviceKind(machine);
+  const [sfUrl, setSfUrl] = useState<string>(() => sfDataCache.get(kind) ?? "");
+
+  useEffect(() => {
+    const cached = sfDataCache.get(kind);
+    if (cached !== undefined) {
+      setSfUrl(cached);
+      return;
+    }
+    let alive = true;
+    void loadSFSymbolForKind(kind).then((url) => {
+      if (alive) setSfUrl(url);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [kind]);
+
+  if (sfUrl) {
+    const mask = `url("${sfUrl}")`;
+    return (
+      <span
+        className={`ic sf-ic ${className}`}
+        data-device-kind={kind}
+        aria-hidden="true"
+        style={{ maskImage: mask, WebkitMaskImage: mask }}
+      />
+    );
+  }
+  return (
+    <svg
+      className={`ic ${className}`}
+      data-device-kind={kind}
+      viewBox="0 0 16 16"
+      aria-hidden="true"
+      dangerouslySetInnerHTML={{ __html: deviceFillGlyphs[kind] }}
+    />
+  );
 }
 
 // Scheme A semantic file & directory icons drawn on a 20×20 grid.

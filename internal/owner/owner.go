@@ -140,6 +140,9 @@ type Owner struct {
 	herMu          sync.Mutex
 	herSeen        map[string]*machinev1.HerStatus
 	herKeptVersion atomic.Uint64
+
+	deviceMu   sync.Mutex
+	deviceSeen map[string]machineDeviceInfo
 	// herReach, when set, is how tests reach a machine's HerService.
 	herReach func(ctx context.Context, machineID string) (herMachine, error)
 	// herInfo, when set, is how tests read a machine's status for Her.

@@ -4231,7 +4231,13 @@ type Machine struct {
 	// (docs/her-server.md §5.5). Unset for a machine never seen running Her.
 	Her *v12.HerStatus `protobuf:"bytes,11,opt,name=her,proto3" json:"her,omitempty"`
 	// End-to-end tunnel health for this machine (path, RTT, phase, error).
-	Tunnel        *TunnelHealth `protobuf:"bytes,12,opt,name=tunnel,proto3" json:"tunnel,omitempty"`
+	Tunnel *TunnelHealth `protobuf:"bytes,12,opt,name=tunnel,proto3" json:"tunnel,omitempty"`
+	// Last-known hardware/environment kind ("macbook", "mac_mini", "mac_studio",
+	// "imac", "mac_pro", "windows", "linux"), kept across offline periods.
+	DeviceKind string `protobuf:"bytes,13,opt,name=device_kind,json=deviceKind,proto3" json:"device_kind,omitempty"`
+	// Last-known human-readable hardware model (e.g. "MacBook Pro"), kept across
+	// offline periods.
+	DeviceModel   string `protobuf:"bytes,14,opt,name=device_model,json=deviceModel,proto3" json:"device_model,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4348,6 +4354,20 @@ func (x *Machine) GetTunnel() *TunnelHealth {
 		return x.Tunnel
 	}
 	return nil
+}
+
+func (x *Machine) GetDeviceKind() string {
+	if x != nil {
+		return x.DeviceKind
+	}
+	return ""
+}
+
+func (x *Machine) GetDeviceModel() string {
+	if x != nil {
+		return x.DeviceModel
+	}
+	return ""
 }
 
 type TunnelHealth struct {
@@ -10644,7 +10664,7 @@ const file_hermesh_local_v1_local_proto_rawDesc = "" +
 	"\x04spec\x18\x02 \x01(\v2\x1b.hermesh.local.v1.GrantSpecR\x04spec\"V\n" +
 	"\x1cApproveClientPairingResponse\x12\x1b\n" +
 	"\tclient_id\x18\x01 \x01(\tR\bclientId\x12\x19\n" +
-	"\bgrant_id\x18\x02 \x01(\tR\agrantId\"\xd0\x03\n" +
+	"\bgrant_id\x18\x02 \x01(\tR\agrantId\"\x94\x04\n" +
 	"\aMachine\x12\x1d\n" +
 	"\n" +
 	"machine_id\x18\x01 \x01(\tR\tmachineId\x12!\n" +
@@ -10659,7 +10679,10 @@ const file_hermesh_local_v1_local_proto_rawDesc = "" +
 	"\asyncing\x18\n" +
 	" \x01(\bR\asyncing\x12/\n" +
 	"\x03her\x18\v \x01(\v2\x1d.hermesh.machine.v1.HerStatusR\x03her\x126\n" +
-	"\x06tunnel\x18\f \x01(\v2\x1e.hermesh.local.v1.TunnelHealthR\x06tunnel\"n\n" +
+	"\x06tunnel\x18\f \x01(\v2\x1e.hermesh.local.v1.TunnelHealthR\x06tunnel\x12\x1f\n" +
+	"\vdevice_kind\x18\r \x01(\tR\n" +
+	"deviceKind\x12!\n" +
+	"\fdevice_model\x18\x0e \x01(\tR\vdeviceModel\"n\n" +
 	"\fTunnelHealth\x12\x14\n" +
 	"\x05phase\x18\x01 \x01(\tR\x05phase\x12\x12\n" +
 	"\x04path\x18\x02 \x01(\tR\x04path\x12\x15\n" +

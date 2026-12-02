@@ -268,7 +268,7 @@ struct EnvironmentView: View {
     private func hero(_ m: Machine) -> some View {
         let running = Int(m.status.runningSessions)
         return VStack(spacing: 8) {
-            Image(systemName: machineIcon(m)).font(.system(size: 34)).foregroundStyle(.white)
+            MachineDeviceIcon(machine: m, size: 34).foregroundStyle(.white)
                 .frame(width: 72, height: 72)
                 .background(Color.gray.gradient, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             HStack(spacing: 6) {

@@ -49,8 +49,48 @@ func platformText(_ platform: String) -> String {
     return ([os] + parts.dropFirst()).filter { !$0.isEmpty }.joined(separator: " · ")
 }
 
-func machineIcon(_ m: Machine) -> String {
-    m.status.platform.contains("linux") ? "server.rack" : m.local ? "laptopcomputer" : "desktopcomputer"
+func machineIcon(_ m: Machine?) -> String {
+    machineDeviceKind(m).sfSymbolName
+}
+
+/// Renders a machine's hardware icon using native SF Symbols (.fill) for Apple/Linux
+/// devices and a matching solid 4-pane window glyph for Windows.
+struct MachineDeviceIcon: View {
+    let machine: Machine?
+    var size: CGFloat = 14
+
+    private var kind: MachineDeviceKind { machineDeviceKind(machine) }
+
+    var body: some View {
+        if kind == .windows {
+            WindowsMark(size: size)
+        } else {
+            Image(systemName: kind.sfSymbolName)
+                .font(.system(size: size, weight: .medium))
+        }
+    }
+}
+
+private struct WindowsMark: View {
+    let size: CGFloat
+
+    var body: some View {
+        let gap = max(1, size * 0.09)
+        let cell = (size - gap) / 2
+        let radius = max(0.6, size * 0.05)
+        VStack(spacing: gap) {
+            HStack(spacing: gap) {
+                RoundedRectangle(cornerRadius: radius, style: .continuous).frame(width: cell, height: cell)
+                RoundedRectangle(cornerRadius: radius, style: .continuous).frame(width: cell, height: cell)
+            }
+            HStack(spacing: gap) {
+                RoundedRectangle(cornerRadius: radius, style: .continuous).frame(width: cell, height: cell)
+                RoundedRectangle(cornerRadius: radius, style: .continuous).frame(width: cell, height: cell)
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
 }
 
 /// The green shield of a trusted device.
@@ -74,7 +114,7 @@ struct MachineRow: View {
         let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))
         layout {
             HStack(spacing: 12) {
-                Image(systemName: machineIcon(m)).frame(width: 28, height: 28).foregroundStyle(.secondary)
+                MachineDeviceIcon(machine: m, size: 17).frame(width: 28, height: 28).foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 5) {
                         Text(m.machineName)

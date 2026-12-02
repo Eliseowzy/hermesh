@@ -1982,7 +1982,7 @@ struct SessionPage: View {
         }
     }
 
-    private var m_icon: String { machine?.local == true ? "laptopcomputer" : "server.rack" }
+    private var m_icon: String { machineIcon(machine) }
     private var clamped: Hermesh_Identity_V1_RuntimeMode { clampRuntimeMode(mode, ceiling: ceiling) }
 
     // MARK: Choosing

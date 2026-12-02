@@ -2,6 +2,30 @@ import type { AgentStatus } from "@hermesh/proto/machine";
 
 const osTitles: Record<string, string> = { darwin: "macOS", macos: "macOS", linux: "Linux", windows: "Windows", ios: "iOS" };
 
+export type DeviceKind = "macbook" | "mac_mini" | "mac_studio" | "imac" | "mac_pro" | "windows" | "linux";
+
+const knownDeviceKinds = new Set<string>(["macbook", "mac_mini", "mac_studio", "imac", "mac_pro", "windows", "linux"]);
+
+export interface MachineDeviceSource {
+  local?: boolean;
+  deviceKind?: string;
+  status?: {
+    deviceKind?: string;
+    platform?: string;
+  };
+}
+
+/** Resolves a machine's hardware/environment kind, falling back to platform when older hermeshd omits it. */
+export function machineDeviceKind(m?: MachineDeviceSource): DeviceKind {
+  const raw = m?.status?.deviceKind || m?.deviceKind || "";
+  if (knownDeviceKinds.has(raw)) return raw as DeviceKind;
+  const p = (m?.status?.platform ?? "").toLowerCase();
+  if (p.startsWith("windows")) return "windows";
+  if (p.startsWith("linux")) return "linux";
+  if (p.includes("darwin") || p.includes("mac")) return m?.local ? "macbook" : "mac_mini";
+  return m?.local ? "macbook" : "linux";
+}
+
 /** A machine's "darwin/arm64" as "macOS · arm64"; a trusted device's "macos" as "macOS". */
 export function platformTitle(platform: string): string {
   const [os, arch] = platform.split("/");

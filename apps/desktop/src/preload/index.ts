@@ -56,6 +56,7 @@ const bridge: Bridge = {
   showAppMenu: (x: number, y: number) => ipcRenderer.send("app-menu", x, y),
   popupMenu: (items: MenuItem[], at?: { x: number; y: number }) => ipcRenderer.invoke("popup-menu", items, at),
   releaseMemory: () => webFrame.clearCache(),
+  sfSymbol: (name: string) => ipcRenderer.invoke("sf-symbol", name),
   onCommand: (cb: (c: Command) => void) => listen("command", cb),
   setMenuState: (s: MenuState) => ipcRenderer.send("menu-state", s),
   setNoticeTarget: (target, visible) => ipcRenderer.send("notice-target", target, visible),

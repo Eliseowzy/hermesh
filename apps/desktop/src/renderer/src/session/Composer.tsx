@@ -20,7 +20,7 @@ import {
 import { AgentLogo } from "@hermesh/ui";
 import { i18n } from "../../../shared/i18n";
 import { sessions as sessionApi } from "../api";
-import { Icon } from "../icons";
+import { DeviceIcon, Icon } from "../icons";
 import { MenuButton, menuKeys } from "../her/menus";
 import { Tile, useFileDrop } from "../her/Composer";
 import { ComposerInput } from "../her/ComposerInput";
@@ -399,11 +399,6 @@ function Item({ checked, label, desc, value, disabled, testId, icon, onClick }: 
   );
 }
 
-export function machineIcon(m?: Machine): string {
-  if (!m || m.local) return "laptop";
-  return m.status?.platform.startsWith("darwin") ? "mini" : "server";
-}
-
 /** The thinking level's name: ours for the levels we know, else the provider's. */
 function levelTitle(id: string, label: string): string {
   return i18n.t(`thread:picker.level.${id}`, { defaultValue: label });
@@ -455,7 +450,7 @@ export function MachinePicker({
       title={t("launch.environment")}
       label={
         <>
-          <Icon name={machineIcon(machine)} />
+          <DeviceIcon machine={machine} />
           <span className="lbl" data-testid="launch-machine-chip">{machineName}</span>
           {machine && !machine.online && !machine.local && <i className="th-off" />}
           <Icon name="chevR" />
@@ -469,7 +464,7 @@ export function MachinePicker({
             <Item
               key={m.machineId}
               checked={m.machineId === machineId}
-              icon={<Icon name={machineIcon(m)} />}
+              icon={<DeviceIcon machine={m} />}
               label={m.machineName}
               desc={m.online || m.local ? undefined : t("launch.offlineQueues")}
               testId={`machine-item-${m.machineName}`}

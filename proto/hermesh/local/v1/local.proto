@@ -785,6 +785,12 @@ message Machine {
   hermesh.machine.v1.HerStatus her = 11;
   // End-to-end tunnel health for this machine (path, RTT, phase, error).
   TunnelHealth tunnel = 12;
+  // Last-known hardware/environment kind ("macbook", "mac_mini", "mac_studio",
+  // "imac", "mac_pro", "windows", "linux"), kept across offline periods.
+  string device_kind = 13;
+  // Last-known human-readable hardware model (e.g. "MacBook Pro"), kept across
+  // offline periods.
+  string device_model = 14;
 }
 
 message TunnelHealth {

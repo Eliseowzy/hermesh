@@ -359,3 +359,50 @@ func TestQoderReasoningEffortConfigOption(t *testing.T) {
 		t.Fatalf("runtime turn: native=%+v msg=%q", native, msg)
 	}
 }
+
+func TestPartialLearnDoesNotSkipFullEffortProbe(t *testing.T) {
+	t.Setenv("FAKE_ACP_STATE", t.TempDir())
+	t.Setenv("FAKE_ACP_OPTIONS", "")
+	t.Setenv("FAKE_ACP_CONFIG", "1")
+	t.Setenv("FAKE_ACP_CLOSE", "1")
+	t.Setenv("FAKE_ACP_MODELS", "small,large")
+	t.Setenv("FAKE_ACP_EFFORTS", "small=low,high;large=low,high,xhigh")
+	log := filepath.Join(t.TempDir(), "methods")
+	t.Setenv("FAKE_ACP_LOG", log)
+	p := &Provider{Agent: Agent{Name: "fake", Command: "fakeacp"}, Binary: fakeBin}
+
+	// A live session on the default model learns the model list with efforts
+	// only for the active model ("small"), leaving "large" without efforts.
+	if _, err := runRuntimeTurn(t, p, runtime.StartSpec{Workdir: t.TempDir()}, "settings"); err != nil {
+		t.Fatal(err)
+	}
+	if _, fresh := p.models(modelContext(fakeBin, os.Environ())); fresh {
+		t.Fatal("partial live-session learn must not mark cache fresh before all models are probed")
+	}
+
+	// Discover must still run the full readModels probe to populate efforts for
+	// the remaining models, and then cache the complete result.
+	if err := os.WriteFile(log, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	info := p.Discover(context.Background())
+	if !info.Available || !info.LoggedIn || info.ModelsState != runtime.ModelsKnown ||
+		modelsText(info.Models) != "small(SMALL)low/high large(LARGE)low/high/xhigh" ||
+		info.Own.Model != "small" || info.Own.Effort != "high" {
+		t.Fatalf("discover after partial learn: %+v", info)
+	}
+	firstProbe, _ := os.ReadFile(log)
+	if !strings.Contains(string(firstProbe), "session/set_config_option") {
+		t.Fatalf("expected full probe to query remaining models, got methods: %q", string(firstProbe))
+	}
+
+	// Subsequent Discover must use the cached complete list without re-probing.
+	again := p.Discover(context.Background())
+	secondProbe, _ := os.ReadFile(log)
+	if string(secondProbe) != string(firstProbe) {
+		t.Fatalf("expected second Discover to use cache, got methods: %q", string(secondProbe))
+	}
+	if modelsText(again.Models) != "small(SMALL)low/high large(LARGE)low/high/xhigh" {
+		t.Fatalf("cached discover: %+v", again)
+	}
+}

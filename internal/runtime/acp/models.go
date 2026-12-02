@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"slices"
 	"strconv"
@@ -26,6 +27,16 @@ type modelList struct {
 	own     runtime.Settings
 	state   string
 	at      time.Time
+	seen    map[string]bool
+}
+
+func (l modelList) complete() bool {
+	for _, m := range l.models {
+		if !l.seen[m.ID] {
+			return false
+		}
+	}
+	return true
 }
 
 func modelHash(s string) string {
@@ -197,7 +208,7 @@ func (p *Provider) models(key string) (modelList, bool) {
 	if p.list == nil || p.list.context != key {
 		return modelList{}, false
 	}
-	return *p.list, time.Since(p.list.at) < modelsFresh
+	return *p.list, p.list.complete() && time.Since(p.list.at) < modelsFresh
 }
 
 func (p *Provider) clearModels() {
@@ -236,6 +247,19 @@ func (p *Provider) learn(key string, o sessionOptions, initial bool) {
 	if p.list != nil && p.list.context == key {
 		old = *p.list
 	}
+	seen := maps.Clone(old.seen)
+	if seen == nil {
+		seen = map[string]bool{}
+	}
+	if o.model != nil {
+		if cur := o.model.current(); cur != "" {
+			seen[cur] = true
+		}
+	} else {
+		for _, m := range models {
+			seen[m.ID] = true
+		}
+	}
 	for i, m := range models {
 		if k := slices.IndexFunc(old.models, func(x runtime.Model) bool { return x.ID == m.ID }); k >= 0 && m.Efforts == nil {
 			models[i].Efforts = old.models[k].Efforts
@@ -244,7 +268,21 @@ func (p *Provider) learn(key string, o sessionOptions, initial bool) {
 	if !initial {
 		own = old.own
 	}
-	p.list = &modelList{context: key, models: models, own: own, state: runtime.ModelsKnown, at: time.Now()}
+	p.list = &modelList{context: key, models: models, own: own, state: runtime.ModelsKnown, at: time.Now(), seen: seen}
+}
+
+func (p *Provider) markProbed(key string) {
+	p.modelsMu.Lock()
+	defer p.modelsMu.Unlock()
+	if p.list == nil || p.list.context != key {
+		return
+	}
+	if p.list.seen == nil {
+		p.list.seen = map[string]bool{}
+	}
+	for _, m := range p.list.models {
+		p.list.seen[m.ID] = true
+	}
 }
 
 func (p *Provider) fillModels(ctx context.Context, info *runtime.Info, cmd launch, env []string) {
@@ -252,7 +290,9 @@ func (p *Provider) fillModels(ctx context.Context, info *runtime.Info, cmd launc
 	l, fresh := p.models(key)
 	if !fresh {
 		state := p.readModels(ctx, key, cmd, env)
-		if l, fresh = p.models(key); !fresh {
+		if next, ok := p.models(key); ok {
+			l = next
+		} else if state != runtime.ModelsError || len(l.models) == 0 {
 			l = modelList{state: state, at: time.Now()}
 			if state == runtime.ModelsUnsupported {
 				p.modelsMu.Lock()
@@ -333,6 +373,7 @@ func (p *Provider) readModels(ctx context.Context, key string, cmd launch, env [
 			return runtime.ModelsKnown
 		}
 		p.learn(key, o, true)
+		p.markProbed(key)
 		return ""
 	}
 	res, err = s.call(ctx, "session/new", params)
@@ -367,6 +408,7 @@ func (p *Provider) readModels(ctx context.Context, key string, cmd launch, env [
 			p.learn(key, optionsOf(res), false)
 		}
 	}
+	p.markProbed(key)
 	if offered(caps.Close) {
 		s.call(ctx, "session/close", map[string]any{"sessionId": r.SessionID})
 	}

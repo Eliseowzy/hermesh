@@ -674,6 +674,59 @@ final class DemoUITests: XCTestCase {
         }
     }
 
+    /// Her on two machines (docs/her-env-switch-demo.html): the name tag splits, the machine on its left opening the
+    /// environments and the team on its right; the one beside the tag, and a swipe on the top, go there; the other's
+    /// unread shows above the box, and that line goes there too.
+    func testHerEnvironmentSwitching() {
+        app.terminate()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-DemoTwoHerEnvironments"]
+        app.launch()
+        enterWorkDemo()
+        tap("menu"); tap("her-place")
+        let place = app.buttons["her-env-switch"]
+        XCTAssertTrue(place.waitForExistence(timeout: 15), "the machine on the name tag's left")
+        XCTAssertTrue(app.buttons["her-tag"].exists, "the team on its right")
+        let shows = { (name: String) -> Bool in
+            let deadline = Date().addingTimeInterval(10)
+            while Date() < deadline {
+                if place.exists && place.label == name { return true }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+            }
+            return false
+        }
+
+        // The environments, from the machine's name: Mac mini.
+        place.tap()
+        let mini = app.buttons["her-env-Mac mini"]
+        XCTAssertTrue(mini.waitForExistence(timeout: 10), "Mac mini among the environments")
+        XCTAssertTrue(app.buttons["her-env-Linux Studio"].exists && app.buttons["her-envs-add"].exists)
+        mini.tap()
+        XCTAssertTrue(shows("Mac mini"), place.label)
+
+        // Linux Studio, before it, beside the tag, its unread said above the box; none after the last.
+        let previous = app.buttons["her-env-previous"]
+        XCTAssertTrue(previous.waitForExistence(timeout: 10) && previous.label == "Linux Studio", previous.label)
+        XCTAssertFalse(app.buttons["her-env-next"].exists, "none after the last")
+        let elsewhere = app.buttons["her-elsewhere"]
+        XCTAssertTrue(elsewhere.waitForExistence(timeout: 10) && elsewhere.label.contains("Linux Studio"), elsewhere.label)
+
+        // A swipe on the top to the right goes to the one before; to the left, back.
+        let mark = app.buttons["her-avatar"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        mark.press(forDuration: 0.05, thenDragTo: mark.withOffset(CGVector(dx: 220, dy: 0)))
+        XCTAssertTrue(shows("Linux Studio"), place.label)
+        let mark2 = app.buttons["her-avatar"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        mark2.press(forDuration: 0.05, thenDragTo: mark2.withOffset(CGVector(dx: -220, dy: 0)))
+        XCTAssertTrue(shows("Mac mini"), place.label)
+
+        // The neighbour, and the line above the box, go there too.
+        tap("her-env-previous")
+        XCTAssertTrue(shows("Linux Studio"), place.label)
+        tap("her-env-next")
+        XCTAssertTrue(shows("Mac mini"), place.label)
+        tap("her-elsewhere")
+        XCTAssertTrue(shows("Linux Studio"), place.label)
+    }
+
     /// Multiple concurrent sessions between the same nodes merge into one weighted line, hosted MCP labels show
     /// their short app names, and picking a node filters the overview to its sessions.
     func testLinkMapMergedLinesAndShortNames() {

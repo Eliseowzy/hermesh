@@ -822,6 +822,20 @@ sidebar lists the sessions itself.
   her settings; they become two: the avatar opens the settings panel, the
   capsule opens the team panel. The environment menu in the capsule, when
   Her runs on several machines, moves to the ⋯ menu.
+- **Several environments** (2026-12-02, [her-env-switch-demo.html](her-env-switch-demo.html)):
+  while Her runs on more than one machine, her page splits the capsule.
+  Its left half is the machine shown, never covered by Her's status, with
+  this computer marked; it opens the environments (each online or not, with
+  its unread count, then Add Environment), so they leave ⋯ again. Its right
+  half is what the capsule said before (her status, then the team's words,
+  or the team's mark while quiet) and still opens the team panel. ⇧⌘[ and
+  ⇧⌘] go to the environment before or after, and a two-finger swipe on the
+  page goes there with the conversation following it; on the iPhone the
+  environments before and after show beside the capsule and the top swipes,
+  with a selection tick as the swipe crosses the line (a message swiped left
+  replies to it, so the conversation itself does not). Another environment
+  with something unread shows as a line above the box that goes there, in
+  place of ⋯'s dot. A task's conversation keeps the capsule whole.
 - **The team panel** is a popover under the capsule (§4.3: Needs You with
   answering in place, In Progress, Just Finished, "Today · 11 sessions ›"
   to Work). Esc or a click outside closes it.

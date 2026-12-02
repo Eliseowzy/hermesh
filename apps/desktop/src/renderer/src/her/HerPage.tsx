@@ -1,5 +1,5 @@
 import { useNoticeTarget } from "../useNoticeTarget";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { runningAgents } from "@hermesh/her-client";
 import { useTranslation } from "react-i18next";
 import type { Methods, Op } from "@hermesh/her-protocol";
@@ -16,6 +16,7 @@ import { Conversation, putInComposer, showRun } from "./Conversation";
 import { DeliveriesPanel } from "./Deliveries";
 import { Progress } from "./Progress";
 import { environments, envState, pickEnvironment } from "./environments";
+import { takeEntering, useEnvSwitching } from "./envSwitch";
 import { RoutinesPanel } from "./RoutinesPanel";
 import { BrowserPage, ComputerUsePage, EnvironmentPage, ModelPage, ProviderPage, SearchPage, SkillPage, SkillsPage, StoragePage } from "./HerPages";
 import { FirstRun, Setup } from "./Setup";
@@ -92,6 +93,9 @@ function Environment({ machine, envs, choose, task }: { machine: Machine; envs: 
   const [convProgress, setConvProgress] = useState<{ task?: ProgressTaskRef } | null>(null);
   const [greeted, setGreeted] = useState(false);
   const finishGreet = useCallback(() => setGreeted(true), []);
+  // Come by ⇧⌘[ ⇧⌘] or a swipe: the conversation comes in from that side.
+  const [entering] = useState(takeEntering);
+  const page = useRef<HTMLDivElement>(null);
   const id = machine.machineId;
   // Until her answers, and while the machine is offline: Her and the conversation as this Mac keeps them.
   const bot = env.bots.find((b) => b.default) ?? (task ? undefined : kept?.bot);
@@ -173,12 +177,13 @@ function Environment({ machine, envs, choose, task }: { machine: Machine; envs: 
   const shown = bot && !progress ? panel : null;
   const chatVisible = !progress && !sheet && !st.sheet && !st.searching && !st.peek && !!conv.view;
   useNoticeTarget(chatVisible && bot ? (task ? `session:${task.sessionId}` : `her:${id}:${bot.id}`) : undefined);
+  useEnvSwitching(page, envs, id, choose, !task && !progress && envs.length > 1);
   // Back to Her's page, from a page it opened.
   const home = () => setPanel({ kind: "settings" });
   return (
     <HerContext.Provider value={her}>
-      <div className={`her ${shown ? "bgopen" : ""}`}>
-        <div className="scol">
+      <div className={`her ${shown ? "bgopen" : ""} ${entering ? `enter-${entering}` : ""}`}>
+        <div className="scol" ref={page}>
           {progress ? (
             <Progress bot={bot} conv={conv} op={op} task={progressTask} />
           ) : (

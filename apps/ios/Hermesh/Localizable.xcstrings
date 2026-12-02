@@ -1643,6 +1643,16 @@
         }
       }
     },
+    "%lld unread on %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$@ 上有 %1$lld 条未读"
+          }
+        }
+      }
+    },
     "%lld versions": {
       "localizations": {
         "zh-Hans": {
@@ -5756,6 +5766,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "再运行一次「%@」？"
+          }
+        }
+      }
+    },
+    "Shows Her’s environments": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示 Her 的环境"
           }
         }
       }

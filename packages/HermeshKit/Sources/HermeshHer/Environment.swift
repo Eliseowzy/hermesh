@@ -178,9 +178,24 @@ public func herUnread(_ machines: [HerMachine]) -> Int {
     machines.reduce(0) { $0 + ($1.her.enabled ? Int($1.her.unread) : 0) }
 }
 
-/// Unread messages and approvals on other environments (for the ⋯ menu badge).
-public func herOtherUnread(_ machines: [HerMachine], excluding currentID: String) -> Int {
-    machines.reduce(0) { $0 + ($1.her.enabled && $1.machineID != currentID ? Int($1.her.unread) : 0) }
+/// The other environments with something unread, the most first: the line above Her's box goes to the first
+/// (docs/her-env-switch-demo.html).
+public func herUnreadElsewhere(_ machines: [HerMachine], excluding currentID: String) -> [HerMachine] {
+    machines.filter { $0.her.enabled && $0.machineID != currentID && $0.her.unread > 0 }.sorted { $0.her.unread > $1.her.unread }
+}
+
+/// The environment `step` places from `currentID` in `envs`, as the name tag's neighbours and the swipe go; none past
+/// either end.
+public func herNeighbor(_ envs: [HerMachine], of currentID: String, step: Int) -> HerMachine? {
+    guard let i = envs.firstIndex(where: { $0.machineID == currentID }), envs.indices.contains(i + step) else { return nil }
+    return envs[i + step]
+}
+
+/// Whether a sideways swipe of `dx` across a top `width` wide goes to the next environment when it ends: past 22% of
+/// the width, and once past, until back under 16%, so it doesn't flicker at the line (as the Mac's swipeArmed).
+public func herSwipeArmed(_ dx: Double, width: Double, armed: Bool) -> Bool {
+    let share = abs(dx) / max(1, width)
+    return armed ? share > 0.16 : share > 0.22
 }
 
 /// What an environment's Her is doing.

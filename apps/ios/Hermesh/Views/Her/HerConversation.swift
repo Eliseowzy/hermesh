@@ -15,6 +15,8 @@ struct HerConversation: View {
     let machine: HerMachine
     let state: HerEnvState
     var archived = false
+    /// Her's page, not a task's conversation: another environment with something unread says so above the box.
+    var elsewhere = false
     /// Whether the conversation shows its end, so it follows what comes.
     @State private var atEnd = true
     @State private var scrolling = false
@@ -148,7 +150,10 @@ struct HerConversation: View {
                         if let asking {
                             HerApprovalPanel(chat: chat, approval: asking.approval, agent: asking.agent, waiting: asking.waiting).id(asking.approval.callID)
                         } else {
-                            HerComposer(chat: chat, machine: machine, state: state, noModel: noModel)
+                            VStack(spacing: 8) {
+                                if elsewhere { HerElsewhere(current: machine.machineID) }
+                                HerComposer(chat: chat, machine: machine, state: state, noModel: noModel)
+                            }
                         }
                     }
                 }

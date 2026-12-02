@@ -22,7 +22,7 @@ import { Composer, Tile } from "./Composer";
 import type { Conversation as Conv } from "./connection";
 import { useHer } from "./context";
 import { useMachineTitle } from "../computer";
-import { envState, type EnvState } from "./environments";
+import { envState, unreadElsewhere, type EnvState } from "./environments";
 import { FailureCard, PastFailure } from "./Failure";
 import { messageTime, momentText, timeLine } from "./format";
 import { Question, SentFiles, useSaveFile, type FileScope } from "./Messages";
@@ -956,7 +956,9 @@ function Dock({ bot, conv, op, state, scroller, onWaiting, onHeight, onSpoken }:
     <StateNote icon="clock" title={t("env.starting", { name })} />
   ) : state.kind === "failed" ? (
     <StateNote icon="alert" title={t("env.failed", { name })} body={state.error} />
-  ) : null;
+  ) : (
+    <Elsewhere />
+  );
   return (
     <Composer
       above={what}
@@ -992,6 +994,25 @@ export function herLinkUp(conv: Pick<Conv, "rpc" | "noModel">, state: EnvState):
   if (conv.rpc) return true;
   if (state.kind === "offline") return false;
   return !(state.kind === "ready" && !conv.noModel);
+}
+
+/**
+ * Above Her's box on her page: another environment with something unread, the most first, as a line that goes there
+ * (docs/her-env-switch-demo.html). Nothing on a task's conversation, nor while nothing is unread elsewhere.
+ */
+function Elsewhere() {
+  const { t } = useTranslation("her");
+  const her = useHer();
+  const there = her.conversation ? [] : unreadElsewhere(her.envs, her.machine.machineId);
+  const first = there[0];
+  if (!first) return null;
+  return (
+    <button className="her-else" data-testid="her-elsewhere" onClick={() => her.choose(first.machineId)}>
+      <i className="dot-n" aria-hidden="true" />
+      <span>{t("env.elsewhere", { name: first.machineName, count: first.her!.unread })}</span>
+      {there.length > 1 && <span className="her-else-more">{t("env.elsewhereMore", { count: there.length - 1 })}</span>}
+    </button>
+  );
 }
 
 /** What keeps the environment from answering, above the composer in an approval's shape. */

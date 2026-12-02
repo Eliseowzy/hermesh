@@ -53,6 +53,7 @@ final class DemoService {
             machine("demo-linux", Self.bigUsage ? "Production Linux Build Workstation (us-west-2)" : "Linux Studio", "linux/amd64"),
         ]
         world.machines[0].her = .with { $0.enabled = true; $0.running = true; $0.modelReady = true }
+        if Self.twoHerEnvironments { world.machines[1].her = .with { $0.enabled = true; $0.running = true; $0.modelReady = true; $0.unread = 2 } }
         world.devices = [.with { $0.keyID = "demo-iphone"; $0.label = "iPhone"; $0.platform = "ios"; $0.thisDevice = true }]
         world.projects = world.machines.map { m in .with {
             $0.machineID = m.machineID; $0.projectID = "hello-world"; $0.path = "/Demo/Projects/hello-world"
@@ -448,6 +449,15 @@ final class DemoService {
     private static let holdWorkTaskForUITest: Bool = {
         #if targetEnvironment(simulator)
         ProcessInfo.processInfo.arguments.contains("-HermeshHoldDemoWorkTask")
+        #else
+        false
+        #endif
+    }()
+
+    // Simulator-only fixture for DemoUITests: Her on both demo machines, the second with something unread.
+    static let twoHerEnvironments: Bool = {
+        #if targetEnvironment(simulator)
+        ProcessInfo.processInfo.arguments.contains("-DemoTwoHerEnvironments")
         #else
         false
         #endif

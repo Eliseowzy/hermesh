@@ -11,7 +11,13 @@
     "offlineSeen": "{{name}} 离线 · {{ago}}在线",
     "notConnected": "现在连不上 {{name}}",
     "starting": "Her 正在 {{name}} 上启动…",
-    "failed": "Her 没能在 {{name}} 上启动"
+    "failed": "Her 没能在 {{name}} 上启动",
+    "switch": "{{name}}：换一台电脑",
+    "title": "环境",
+    "previous": "上一台",
+    "next": "下一台",
+    "elsewhere": "{{name}} 上有 {{count}} 条未读",
+    "elsewhereMore": "还有 {{count}} 台"
   },
   "setup": {
     "title": "选择 Her 在哪里运行",

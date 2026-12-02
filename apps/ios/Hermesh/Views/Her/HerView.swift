@@ -40,6 +40,18 @@ private struct HerPage: View {
     @State private var team = false
     /// The add-environment sheet shows from ⋯.
     @State private var addingEnvironment = false
+    /// The environments show, from the left of the name tag (docs/her-env-switch-demo.html).
+    @State private var choosingEnvironment = false
+    /// What the environments sheet goes on to once it is down: another environment, or adding one.
+    @State private var afterChoosing: AfterChoosing?
+    /// How far a sideways swipe on the top has gone, which the conversation follows.
+    @State private var swipe: CGFloat = 0
+    /// Whether letting go of the swipe now goes to the next environment; a tick each time it changes.
+    @State private var swipeArmed = false
+    @State private var swipeEndedAt: TimeInterval = 0
+    @State private var swipeHaptic = UISelectionFeedbackGenerator()
+    /// How wide the top is, which the swipe is measured against.
+    @State private var barWidth: CGFloat = 390
     /// How tall the status bar is, where the conversation fades out.
     @State private var statusBar: CGFloat = 0
     /// How tall the bar under it is (the buttons, her mark and the tag), where the conversation fades out.
@@ -52,7 +64,7 @@ private struct HerPage: View {
         let state = herState(machine)
         Group {
             if chat.bot != nil {
-                HerConversation(chat: chat, machine: machine, state: state)
+                HerConversation(chat: chat, machine: machine, state: state, elsewhere: true)
             } else {
                 HerStatus(machine: machine, state: state)
             }
@@ -60,6 +72,9 @@ private struct HerPage: View {
         // The whole page whatever shows: her mark at the top and the panel's dim over all of it, not around a
         // status as tall as its words.
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // A swipe on the top to another environment: the conversation follows the finger.
+        .offset(x: swipe)
+        .opacity(1 - min(0.5, abs(swipe) / max(barWidth, 1) * 0.7))
         .background(Color(.systemBackground))
         // Scrolled up, the conversation fades out in a short band at the bar's lower edge and is gone under her mark,
         // the buttons and the clock: no blurred message reads behind them, and no line where a blur would stop.
@@ -98,11 +113,6 @@ private struct HerPage: View {
                         herMoreMenuItems
                     } label: {
                         Image(systemName: "ellipsis")
-                            .overlay(alignment: .topTrailing) {
-                                if otherUnread {
-                                    Circle().fill(Color.accentColor).frame(width: 8, height: 8).offset(x: 5, y: -4).accessibilityHidden(true)
-                                }
-                            }
                     }
                     .accessibilityLabel("More")
                     .accessibilityIdentifier("her-more")
@@ -126,9 +136,66 @@ private struct HerPage: View {
         .task(id: [chat.bot?.unread ?? 0, chat.envUp ? 1 : 0, phase == .active ? 1 : 0]) { if phase == .active { await chat.markRead() } }
         .herAISharingAlert(chat)
         .sheet(isPresented: $addingEnvironment) { HerAddSheet().environment(model) }
+        .sheet(isPresented: $choosingEnvironment, onDismiss: {
+            switch afterChoosing {
+            case .go(let id): go(to: id)
+            case .add: addingEnvironment = true
+            case nil: break
+            }
+            afterChoosing = nil
+        }) {
+            HerEnvironmentsSheet(current: machine.machineID) { e in
+                if e.machineID != machine.machineID { afterChoosing = .go(e.machineID) }
+                choosingEnvironment = false
+            } add: {
+                afterChoosing = .add
+                choosingEnvironment = false
+            }
+            .environment(model)
+        }
     }
 
-    private var otherUnread: Bool { herOtherUnread(model.machines, excluding: machine.machineID) > 0 }
+    private enum AfterChoosing { case go(String), add }
+
+    private var envs: [HerMachine] { herEnvironments(model.machines) }
+
+    /// To another environment: its page takes this one's place.
+    private func go(to id: String) {
+        withAnimation(still ? nil : .snappy(duration: 0.3)) { model.her.machine = id }
+    }
+
+    /// A swipe just ended: the tap that may end it too is not one.
+    private var justSwiped: Bool { CACurrentMediaTime() - swipeEndedAt < 0.3 }
+
+    /// A sideways swipe on the top, to the environment before or after this one (docs/her-env-switch-demo.html): the
+    /// conversation follows the finger; past the line letting go goes there, with a tick as it is crossed, either way.
+    private var envSwipe: some Gesture {
+        DragGesture(minimumDistance: 16)
+            .onChanged { v in
+                guard swipe != 0 || abs(v.translation.width) > abs(v.translation.height) else { return }
+                let can = herNeighbor(envs, of: machine.machineID, step: v.translation.width < 0 ? 1 : -1) != nil
+                if swipe == 0 { swipeHaptic.prepare() }
+                swipe = can ? v.translation.width : v.translation.width * 0.22
+                let armed = can && herSwipeArmed(Double(swipe), width: Double(barWidth), armed: swipeArmed)
+                if armed != swipeArmed {
+                    swipeArmed = armed
+                    swipeHaptic.selectionChanged()
+                    swipeHaptic.prepare()
+                }
+            }
+            .onEnded { v in
+                defer { swipeArmed = false }
+                guard swipe != 0 else { return }
+                swipeEndedAt = CACurrentMediaTime()
+                let flung = abs(v.predictedEndTranslation.width) > barWidth * 0.6 && (v.predictedEndTranslation.width < 0) == (swipe < 0)
+                if swipeArmed || flung, let next = herNeighbor(envs, of: machine.machineID, step: swipe < 0 ? 1 : -1) {
+                    if !swipeArmed { swipeHaptic.selectionChanged() }
+                    go(to: next.machineID)
+                } else {
+                    withAnimation(still ? nil : .spring(response: 0.35, dampingFraction: 0.8)) { swipe = 0 }
+                }
+            }
+    }
 
     private func header(_ chat: HerChat, state: HerEnvState) -> some View {
         ZStack(alignment: .top) {
@@ -142,11 +209,6 @@ private struct HerPage: View {
                         herMoreMenuItems
                     } label: {
                         BarIcon(systemImage: "ellipsis")
-                            .overlay(alignment: .topTrailing) {
-                                if otherUnread {
-                                    Circle().fill(Color.accentColor).frame(width: 8, height: 8).offset(x: -9, y: 11).accessibilityHidden(true)
-                                }
-                            }
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("More")
@@ -155,14 +217,61 @@ private struct HerPage: View {
             }
             VStack(spacing: -16) {
                 avatar(chat, size: 72).zIndex(1)
-                tag(chat, state: state)
+                tagRow(chat, state: state)
             }
         }
         // The tag's words grow with the text size, up to what the top has room for.
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .padding(.horizontal, 16).padding(.bottom, 4)
         .keyboardAwayOnTap()
+        // Only the top swipes to another environment: a message swiped left replies to it.
+        .simultaneousGesture(envSwipe, including: envs.count > 1 ? .all : .subviews)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { barWidth = $0 }
+    }
+
+    /// The name tag, and while Her runs on several machines the environments before and after this one beside it,
+    /// fading toward the edges: a tap goes there (docs/her-env-switch-demo.html).
+    private func tagRow(_ chat: HerChat, state: HerEnvState) -> some View {
+        let envs = self.envs
+        let many = envs.count > 1
+        return HStack(spacing: 0) {
+            if many { neighbor(herNeighbor(envs, of: machine.machineID, step: -1), before: true) }
+            tag(chat, state: state, place: many ? machine.machineName : nil)
+            if many { neighbor(herNeighbor(envs, of: machine.machineID, step: 1), before: false) }
+        }
+        .offset(x: swipe * 0.3)
+    }
+
+    private func neighbor(_ e: HerMachine?, before: Bool) -> some View {
+        ZStack(alignment: before ? .trailing : .leading) {
+            Color.clear.frame(height: 44)
+            if let e {
+                Button { go(to: e.machineID) } label: {
+                    HStack(spacing: 5) {
+                        if e.her.unread > 0 { Circle().fill(Color.accentColor).frame(width: 6, height: 6) }
+                        if !herReachable(e) { Image(systemName: "moon.fill").imageScale(.small) }
+                        Text(e.machineName).lineLimit(1)
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+                    .padding(.horizontal, 10)
+                    .frame(height: 44)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(verbatim: e.machineName))
+                .accessibilityValue(Text(verbatim: herEnvironmentDetail(e)))
+                .accessibilityIdentifier(before ? "her-env-previous" : "her-env-next")
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .clipped()
+        .mask {
+            LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.75)],
+                           startPoint: before ? .leading : .trailing, endPoint: before ? .trailing : .leading)
+        }
     }
 
     private func avatar(_ chat: HerChat, size: CGFloat) -> some View {
@@ -179,21 +288,56 @@ private struct HerPage: View {
         .accessibilityIdentifier("her-avatar")
     }
 
-    private func tag(_ chat: HerChat, state: HerEnvState) -> some View {
-        Button {
-            showTeam(true)
-        } label: {
-            HerTag(name: chat.bot?.name ?? "Her",
-                   session: chat.live,
-                   team: teamState(model.sessions, requests: model.pairings.count),
-                   paused: phase != .active)
-                .frame(height: tagHeight)
-                .padding(.horizontal, 14)
+    /// Her's name tag. While Her runs on several machines it splits: the machine on the left, never covered by Her's
+    /// status, opening the environments; what goes on on the right, opening the team panel as before.
+    private func tag(_ chat: HerChat, state: HerEnvState, place: String?) -> some View {
+        let words = HerTag(name: chat.bot?.name ?? "Her",
+                           session: chat.live,
+                           team: teamState(model.sessions, requests: model.pairings.count),
+                           paused: phase != .active,
+                           place: place)
+        return Group {
+            if let place {
+                HStack(spacing: 0) {
+                    Button {
+                        if !justSwiped { choosingEnvironment = true }
+                    } label: {
+                        Text(verbatim: place).font(.headline).lineLimit(1)
+                            .padding(.leading, 14).padding(.trailing, 10)
+                            .frame(height: tagHeight)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(Text("Shows Her’s environments"))
+                    .accessibilityIdentifier("her-env-switch")
+                    Capsule().fill(.tertiary).frame(width: 1, height: 14)
+                    Button {
+                        if !justSwiped { showTeam(true) }
+                    } label: {
+                        words
+                            .frame(height: tagHeight)
+                            .padding(.leading, 10).padding(.trailing, 14)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(Text("Shows what your agents are doing"))
+                    .accessibilityIdentifier("her-tag")
+                }
                 .glassEffect(.regular.interactive(), in: .capsule)
+            } else {
+                Button {
+                    showTeam(true)
+                } label: {
+                    words
+                        .frame(height: tagHeight)
+                        .padding(.horizontal, 14)
+                        .glassEffect(.regular.interactive(), in: .capsule)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(Text("Shows what your agents are doing"))
+                .accessibilityIdentifier("her-tag")
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityHint(Text("Shows what your agents are doing"))
-        .accessibilityIdentifier("her-tag")
         // The panel takes its place.
         .opacity(team ? 0 : 1)
         .allowsHitTesting(!team)
@@ -206,29 +350,15 @@ private struct HerPage: View {
         withAnimation(still ? .easeOut(duration: 0.15) : .snappy(duration: 0.36, extraBounce: 0.08)) { team = on }
     }
 
+    /// ⋯: the environment's Remote Desktop and console, another environment, Her's settings. The environments are the
+    /// name tag's.
     @ViewBuilder private var herMoreMenuItems: some View {
-        let envs = herEnvironments(model.machines)
         if machine.canShowRemoteDesktopInMenu {
             Button("Remote Desktop", systemImage: "display") {
                 model.openRemoteDesktop(machine)
             }
             .accessibilityIdentifier("her-more-remote-desktop")
             Divider()
-        }
-        if envs.count > 1 {
-            Section("Environment") {
-                ForEach(envs, id: \.machineID) { e in
-                    Button {
-                        model.her.machine = e.machineID
-                    } label: {
-                        let reach = herReachable(e) ? String(localized: "Online") : String(localized: "Offline")
-                        let detail = e.her.unread > 0 ? String(localized: "\(reach) · \(e.her.unread) unread") : reach
-                        Text(e.machineName)
-                        Text(detail)
-                        if e.machineID == machine.machineID { Image(systemName: "checkmark") }
-                    }
-                }
-            }
         }
         Section {
             Button("Manage Configuration", systemImage: "arrow.up.right.square") {
@@ -248,9 +378,68 @@ private struct HerPage: View {
     }
 }
 
+/// Her's environments, from the left of her name tag (docs/her-env-switch-demo.html): each with whether it is online
+/// and what is unread there, the one shown checked; a tap goes there. Add Environment last.
+private struct HerEnvironmentsSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let current: String
+    let choose: (HerMachine) -> Void
+    let add: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(herEnvironments(model.machines), id: \.machineID) { e in
+                        HerEnvironmentRow(environment: e, current: e.machineID == current) { choose(e) }
+                    }
+                }
+                Section {
+                    Button("Add Environment…", systemImage: "plus", action: add)
+                        .accessibilityIdentifier("her-envs-add")
+                }
+            }
+            .navigationTitle("Environments")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(role: .close) { dismiss() } } }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
+/// Above Her's box on her page: another environment with something unread, the most first, as a line that goes there
+/// (docs/her-env-switch-demo.html).
+struct HerElsewhere: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var still
+    let current: String
+
+    var body: some View {
+        if let e = herUnreadElsewhere(model.machines, excluding: current).first {
+            Button {
+                withAnimation(still ? nil : .snappy(duration: 0.3)) { model.her.machine = e.machineID }
+            } label: {
+                HStack(spacing: 7) {
+                    Circle().fill(Color.accentColor).frame(width: 7, height: 7)
+                    Text("\(Int(e.her.unread)) unread on \(e.machineName)").lineLimit(1)
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                }
+                .font(.footnote.weight(.medium))
+                .padding(.horizontal, 14)
+                .frame(minHeight: 36)
+                .glassEffect(.regular.interactive(), in: .capsule)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("her-elsewhere")
+        }
+    }
+}
+
 /// Her's name tag under her avatar: her name, and what the team is doing; while Her answers (and isn't awaiting
 /// approval), her live status replaces her name in place. The connection is said in the `···` bubble at the foot of
-/// her conversation (`HerConnectionBubble`).
+/// her conversation (`HerConnectionBubble`). With a `place` (the machine, on the tag's left half), what goes on alone:
+/// her status, the team's words, or quiet, the team's mark.
 private struct HerTag: View {
     @Environment(\.accessibilityReduceMotion) private var still
     let name: String
@@ -258,6 +447,7 @@ private struct HerTag: View {
     let team: TeamState
     /// Nothing turns while the app is not in front.
     let paused: Bool
+    var place: String? = nil
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: session?.live?.retryAt != nil ? 1 : 60)) { tick in
@@ -271,18 +461,23 @@ private struct HerTag: View {
 
     private func content(statusText: String?) -> some View {
         HStack(spacing: 7) {
-            HStack(spacing: 5) {
-                if let statusText {
-                    Text(verbatim: statusText)
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Color(.label))
-                        .shimmer(paused: paused)
-                } else {
-                    Text(name).font(.headline)
+            if place == nil || statusText != nil {
+                HStack(spacing: 5) {
+                    if let statusText {
+                        Text(verbatim: statusText)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(Color(.label))
+                            .shimmer(paused: paused)
+                    } else {
+                        Text(name).font(.headline)
+                    }
                 }
             }
-            if team.tag != .quiet {
-                Capsule().fill(.tertiary).frame(width: 1, height: 14)
+            if team.tag == .quiet {
+                // Quiet beside the machine's name: the team is still a tap away.
+                if place != nil && statusText == nil { Image(systemName: "person.2").foregroundStyle(.tertiary) }
+            } else {
+                if place == nil || statusText != nil { Capsule().fill(.tertiary).frame(width: 1, height: 14) }
                 switch team.tag {
                 case .waiting(let agent):
                     dot(.orange)
@@ -324,7 +519,7 @@ private struct HerTag: View {
 
     /// What the tag says, in words.
     private func spoken(statusText: String?) -> String {
-        var parts = [statusText ?? name]
+        var parts = [statusText ?? (place == nil ? name : String(localized: "Team"))]
         switch team.tag {
         case .waiting(let agent): parts.append(String(localized: "\(agentShortTitle(agent)) is waiting"))
         case .needYou(let n): parts.append(String(localized: "\(n) need you"))

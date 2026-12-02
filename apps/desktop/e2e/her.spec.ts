@@ -519,7 +519,7 @@ test("Her: the first run, a chat, a secure card, the console, a second environme
   }
 
   // A second environment: work-mac, from ⋯ › 添加环境…. The page goes there once Her runs on it, and the
-  // environment shows beside Her's name, as a menu of both.
+  // environment shows on the left of Her's name tag, as a menu of both.
   await page.getByRole("button", { name: "更多", exact: true }).click();
   await page.getByRole("menuitem", { name: "添加环境…" }).click();
   const sheet = page.getByRole("dialog", { name: "添加环境" });
@@ -619,12 +619,20 @@ test("Her: the first run, a chat, a secure card, the console, a second environme
   await expect(log).toContainText("来自 work-mac", { timeout: 60_000 });
 
   // Back to this Mac, its own conversation, with no onboarding of its own; then to work-mac again, which
-  // keeps its line. The ⋯ menu opens under its button, inside the window.
+  // keeps its line. The name tag splits (docs/her-env-switch-demo.html): on its left the machine, which opens the
+  // environments under it, inside the window, this one marked and Add Environment last; on its right the team.
+  const envSwitch = page.getByTestId("her-env-switch");
+  await expect(envSwitch).toHaveText("work-mac");
+  await expect(page.locator(".her-head").getByRole("button", { name: "团队：现在在做什么" })).toBeVisible();
   const envs = await environments(page);
-  const more = page.locator(".her-head").getByRole("button", { name: "更多" });
-  const [button, menu] = await Promise.all([more.boundingBox(), page.getByRole("menu", { name: "更多" }).boundingBox()]);
-  expect(Math.abs(menu!.x + menu!.width - (button!.x + button!.width))).toBeLessThan(2);
-  expect(menu!.x).toBeGreaterThanOrEqual(0);
+  const envMenu = page.getByRole("menu", { name: "环境" });
+  const [button, menu] = await Promise.all([envSwitch.boundingBox(), envMenu.boundingBox()]);
+  expect(Math.abs(menu!.x - button!.x)).toBeLessThan(2);
+  expect(menu!.y).toBeGreaterThanOrEqual(button!.y + button!.height);
+  await expect(envs).toHaveCount(2);
+  await expect(envs.first()).toContainText(/这台(电脑| Mac)/);
+  await expect(envs.filter({ hasText: "work-mac" })).not.toContainText("这台");
+  await expect(envMenu.getByRole("menuitem", { name: "添加环境…" })).toBeVisible();
   await envs.filter({ hasNotText: "work-mac" }).click();
   await readGreeting(30_000);
   await expect(log).not.toContainText("来自 work-mac");
@@ -632,6 +640,28 @@ test("Her: the first run, a chat, a secure card, the console, a second environme
   await (await environments(page)).filter({ hasText: "work-mac" }).click();
   await expect(log).toContainText("来自 work-mac");
   await expect(log).toContainText("已接上 腾讯云 Token Plan");
+  // The keys go there too, in the menu's order: ⇧⌘[ to the one before, ⇧⌘] to the one after, and no further.
+  // A two-finger swipe to the left goes on, the conversation following the fingers until they stop.
+  const mod = process.platform === "darwin" ? "Meta" : "Control";
+  await page.keyboard.press(`${mod}+Shift+BracketLeft`);
+  await expect(envSwitch).not.toHaveText("work-mac");
+  await readGreeting(30_000);
+  await page.keyboard.press(`${mod}+Shift+BracketLeft`);
+  await expect(envSwitch).not.toHaveText("work-mac");
+  await page.keyboard.press(`${mod}+Shift+BracketRight`);
+  await expect(envSwitch).toHaveText("work-mac");
+  await expect(log).toContainText("来自 work-mac", { timeout: 30_000 });
+  await page.keyboard.press(`${mod}+Shift+BracketLeft`);
+  await readGreeting(30_000);
+  await page.locator(".cscroll").filter({ has: log }).hover();
+  for (let i = 0; i < 24; i++) await page.mouse.wheel(24, 0);
+  await expect(envSwitch).toHaveText("work-mac", { timeout: 10_000 });
+  await expect(log).toContainText("来自 work-mac", { timeout: 30_000 });
+  // A short one springs back where it was.
+  await page.waitForTimeout(800);
+  for (let i = 0; i < 3; i++) await page.mouse.wheel(-20, 0);
+  await page.waitForTimeout(800);
+  await expect(envSwitch).toHaveText("work-mac");
   // Connected, no connection bubble shows at the foot of the conversation.
   const conn = page.getByTestId("connection-line");
   await expect(conn).toHaveCount(0);
@@ -640,8 +670,9 @@ test("Her: the first run, a chat, a secure card, the console, a second environme
   expect(await composer.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("none");
   await snap(page, "her-two-environments");
 
-  // Another environment receiving a message while away marks ⋯ with a quiet dot and shows its unread count;
-  // switching back reads it and clears the dot. Drive window focus since the E2E runner keeps windows in the background.
+  // Another environment receiving a message while away says so above the box, and its count shows in the menu;
+  // the line goes there, which reads it, and the line is gone. Drive window focus since the E2E runner keeps
+  // windows in the background.
   await app.evaluate(() => {
     const win = (globalThis as unknown as { hermeshTest: { mainWindow(): { isFocused: () => boolean; webContents: { send(ch: string, v: boolean): void } } } }).hermeshTest.mainWindow();
     win.isFocused = () => true;
@@ -649,22 +680,26 @@ test("Her: the first run, a chat, a secure card, the console, a second environme
   });
   await (await environments(page)).filter({ hasNotText: "work-mac" }).click();
   await readGreeting(30_000);
-  await expect(page.getByTestId("her-more-unread")).toHaveCount(0, { timeout: 30_000 });
+  const elsewhere = page.getByTestId("her-elsewhere");
+  await expect(elsewhere).toHaveCount(0, { timeout: 30_000 });
   await (await environments(page)).filter({ hasText: "work-mac" }).click();
   await expect(log).toContainText("来自 work-mac", { timeout: 30_000 });
-  await expect(page.getByTestId("her-more-unread")).toHaveCount(0, { timeout: 30_000 });
+  await expect(elsewhere).toHaveCount(0, { timeout: 30_000 });
   await send("[[mock:routine:跨环境提醒|in 4s|say:跨环境未读测试]] hi");
   await expect(approval).toContainText("跨环境提醒", { timeout: 60_000 });
   await approval.getByRole("button", { name: /^允许/ }).click();
   await expect(log.getByRole("button", { name: /已创建定时任务「跨环境提醒」/ })).toBeVisible({ timeout: 60_000 });
   await (await environments(page)).filter({ hasNotText: "work-mac" }).click();
   await readGreeting(30_000);
-  await expect(page.getByTestId("her-more-unread")).toBeVisible({ timeout: 60_000 });
+  await expect(elsewhere).toHaveText(/^work-mac 上有 [1-9]\d* 条未读$/, { timeout: 60_000 });
   const workMacUnread = (await environments(page)).filter({ hasText: "work-mac" });
   await expect(workMacUnread.locator(".bbadge")).toHaveText(/^[1-9]\d*$/);
-  await workMacUnread.click();
+  await page.keyboard.press("Escape");
+  await snap(page, "her-unread-elsewhere");
+  await elsewhere.click();
+  await expect(envSwitch).toHaveText("work-mac");
   await expect(log).toContainText("跨环境未读测试", { timeout: 30_000 });
-  await expect(page.getByTestId("her-more-unread")).toHaveCount(0, { timeout: 30_000 });
+  await expect(elsewhere).toHaveCount(0, { timeout: 30_000 });
 
   // work-mac goes offline: what was read stays, and the bubble at the foot of the conversation says so, and what a message does meanwhile.
   process.kill(-fixture.otherMac, "SIGTERM");
@@ -784,15 +819,16 @@ test("Her: the first run, a chat, a secure card, the console, a second environme
   await app.close();
 });
 
-/** Opens the ⋯ menu of Her's page and returns its environments (docs/her-team.md §14.3: no longer in the capsule). */
+/** Opens the environments from the left of Her's name tag and returns them (docs/her-env-switch-demo.html). */
 async function environments(page: Page): Promise<Locator> {
-  const more = page.locator(".her-head").getByRole("button", { name: "更多" });
-  if ((await more.getAttribute("aria-expanded")) !== "true") await more.click();
-  return page.getByRole("menu", { name: "更多" }).getByRole("menuitemradio");
+  const envSwitch = page.getByTestId("her-env-switch");
+  if ((await envSwitch.getAttribute("aria-expanded")) !== "true") await envSwitch.click();
+  return page.getByRole("menu", { name: "环境" }).getByRole("menuitemradio");
 }
 
-/** The environments' names in the ⋯ menu, which is closed again. */
+/** The environments' names in the name tag's menu, which is closed again; none while Her runs on one machine. */
 async function environmentNames(page: Page): Promise<string[]> {
+  if ((await page.getByTestId("her-env-switch").count()) === 0) return [];
   const names = await (await environments(page)).allInnerTexts();
   await page.keyboard.press("Escape");
   return names;

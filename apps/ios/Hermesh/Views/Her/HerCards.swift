@@ -55,10 +55,14 @@ struct HerSecureCard: View {
                     chat.signIn(card)
                 }
             }
-            // Nothing typed stays once the form is gone, disconnected, or app leaves foreground.
+            // Nothing typed stays once the form ends, disconnects, or leaves the screen.
+            // System modals (such as iOS's "Allow Paste" prompt or Face ID) briefly move scenePhase
+            // to `.inactive`, and switching to a password manager to copy a secret moves it to `.background`,
+            // so keep `values` intact across both and only re-mask revealed fields in the background.
             .onChange(of: shown) { if case .form = shown {} else { values = [:]; revealed = [] } }
             .onChange(of: chat.convUp) { if !chat.convUp { values = [:]; revealed = [] } }
-            .onChange(of: scenePhase) { if scenePhase != .active { values = [:]; revealed = [] } }
+            .onChange(of: scenePhase) { if scenePhase == .background { revealed = [] } }
+            .onDisappear { values = [:]; revealed = [] }
         } else {
             Label("Update Hermesh to answer this request", systemImage: "lock").font(.footnote).foregroundStyle(.secondary)
         }
@@ -184,6 +188,7 @@ struct HerSecureCard: View {
                         .textContentType(.oneTimeCode).autocorrectionDisabled().textInputAutocapitalization(.never)
                         .padding(.horizontal, 12).padding(.vertical, 10)
                         .background(Palette.fill2, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .keepKeyboardOnTap()
                         .disabled(busy || !chat.convUp)
                 }
                 if !chat.convUp {
@@ -389,6 +394,7 @@ struct HerSecureCard: View {
                             .padding(.trailing, 6)
                             .padding(.vertical, 7)
                             .background(Palette.fill2, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .keepKeyboardOnTap()
                         } else {
                             TextField(f.label, text: binding)
                                 .keyboardType(f.kind == "email" ? .emailAddress : .default)
@@ -397,6 +403,7 @@ struct HerSecureCard: View {
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 10)
                                 .background(Palette.fill2, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .keepKeyboardOnTap()
                                 .disabled(busy || !chat.convUp)
                         }
                     }

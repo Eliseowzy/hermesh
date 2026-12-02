@@ -1,5 +1,6 @@
 import { shell } from "electron";
 import { execFile } from "node:child_process";
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { StarCheck, StarResult } from "../shared/bridge";
@@ -52,6 +53,7 @@ async function ghEnv(): Promise<NodeJS.ProcessEnv> {
   const merged = [...new Set(parts)].join(path.delimiter);
   return {
     ...process.env,
+    ...(process.platform === "win32" ? { Path: merged } : {}),
     PATH: merged,
     GH_PROMPT_DISABLED: "1",
     GH_DEBUG: "",
@@ -59,9 +61,33 @@ async function ghEnv(): Promise<NodeJS.ProcessEnv> {
   };
 }
 
+function resolveWindowsGh(env: NodeJS.ProcessEnv): string | null {
+  const dirs = (env.PATH || env.Path || "").split(path.delimiter).filter(Boolean);
+  for (const dir of dirs) {
+    for (const name of ["gh.exe", "gh.cmd", "gh.bat"]) {
+      const candidate = path.join(dir, name);
+      if (fs.existsSync(candidate)) return candidate;
+    }
+  }
+  return null;
+}
+
 function runGh(args: string[], env: NodeJS.ProcessEnv): Promise<{ ok: boolean; code?: string | number; output: string }> {
+  let file = "gh";
+  let argv = args;
+  if (process.platform === "win32") {
+    const resolved = resolveWindowsGh(env);
+    if (resolved) {
+      if (/\.(cmd|bat)$/i.test(resolved)) {
+        file = env.ComSpec || process.env.ComSpec || "cmd.exe";
+        argv = ["/d", "/c", resolved, ...args];
+      } else {
+        file = resolved;
+      }
+    }
+  }
   return new Promise((resolve) => {
-    execFile("gh", args, { env, timeout: 8_000 }, (err, stdout, stderr) => {
+    execFile(file, argv, { env, timeout: 8_000 }, (err, stdout, stderr) => {
       if (!err) {
         resolve({ ok: true, output: String(stdout ?? "") });
         return;

@@ -145,6 +145,41 @@ export async function paste(app: ElectronApplication, page: Page, what: { pictur
 }
 
 /**
+ * Right-clicks `target`, captures the native Electron context menu built for it, checks the Paste item
+ * is enabled, and invokes it — exercising the real `context-menu` handler without blocking on NSMenu.
+ */
+export async function contextMenuPaste(app: ElectronApplication, target: Locator, text: string): Promise<{ label: string; enabled: boolean; copyEnabled: boolean }> {
+  await app.evaluate(({ Menu, clipboard }, text) => {
+    clipboard.writeText(text);
+    const orig = Menu.prototype.popup;
+    const g = globalThis as unknown as { __ctxMenu?: Electron.Menu; __restorePopup?: () => void };
+    g.__ctxMenu = undefined;
+    g.__restorePopup = () => { Menu.prototype.popup = orig; };
+    Menu.prototype.popup = function (this: Electron.Menu) {
+      g.__ctxMenu = this;
+    };
+  }, text);
+  try {
+    await target.click({ button: "right" });
+    await expect.poll(() => app.evaluate(() => Boolean((globalThis as unknown as { __ctxMenu?: Electron.Menu }).__ctxMenu))).toBe(true);
+    return await app.evaluate(() => {
+      const m = (globalThis as unknown as { __ctxMenu?: Electron.Menu }).__ctxMenu;
+      const pasteItem = m?.getMenuItemById("ctx-paste");
+      const copyItem = m?.getMenuItemById("ctx-copy");
+      pasteItem?.click();
+      return { label: pasteItem?.label ?? "", enabled: pasteItem?.enabled === true, copyEnabled: copyItem?.enabled === true };
+    });
+  } finally {
+    await app.evaluate(() => {
+      const g = globalThis as unknown as { __ctxMenu?: Electron.Menu; __restorePopup?: () => void };
+      g.__restorePopup?.();
+      g.__restorePopup = undefined;
+      g.__ctxMenu = undefined;
+    });
+  }
+}
+
+/**
  * Drags files over the page's window as from Finder (by name, type and bytes in base64): they are over it once this
  * returns, and `drop` lets go of them there.
  */

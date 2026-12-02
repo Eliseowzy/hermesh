@@ -222,6 +222,7 @@ private struct HerKeyField: View {
                     .submitLabel(.done).onSubmit(save)
                     .padding(.horizontal, 12).padding(.vertical, 10)
                     .background(Palette.fill2, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .keepKeyboardOnTap()
                     .accessibilityLabel(Text("\(name) API key"))
                     .accessibilityIdentifier("her-key")
                 Button(busy ? String(localized: "Checking…") : String(localized: "Save"), action: save)

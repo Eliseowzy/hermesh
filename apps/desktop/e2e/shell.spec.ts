@@ -74,12 +74,38 @@ test("an idle window makes no calls to hermeshd: it follows one Watch", async ()
   expect(before.Watch).toBe(1);
   const quarter = () => Math.floor(Date.now() / 900_000);
   const began = quarter();
+  await page.evaluate(() => {
+    const w = window as unknown as { __idleFocuses?: number; __idleFocusOff?: () => void };
+    w.__idleFocuses = 0;
+    const hit = () => { w.__idleFocuses = (w.__idleFocuses ?? 0) + 1; };
+    const onVis = () => { if (document.visibilityState === "visible") hit(); };
+    const offIpc = window.hermesh?.onWindowFocus((focused) => { if (focused) hit(); });
+    window.addEventListener("focus", hit);
+    document.addEventListener("visibilitychange", onVis);
+    w.__idleFocusOff = () => {
+      offIpc?.();
+      window.removeEventListener("focus", hit);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  });
   await page.waitForTimeout(8000);
   const after = await calls();
+  const focusCount = await page.evaluate(() => {
+    const w = window as unknown as { __idleFocuses?: number; __idleFocusOff?: () => void };
+    w.__idleFocusOff?.();
+    return w.__idleFocuses ?? 0;
+  });
   // At each quarter hour the machine counts the session at work in the new
   // quarter (docs/work-stats.md), and the overview reads the counts again:
   // one QueryWork more when the wait went over one.
   if (quarter() !== began && after.QueryWork === (before.QueryWork ?? 0) + 1) after.QueryWork = before.QueryWork;
+  // On parallel CI desktops another window closing can hand OS focus to this window,
+  // triggering Sidebar's focus-driven git refresh.
+  const gitDelta = (after.RefreshGitStatus ?? 0) - (before.RefreshGitStatus ?? 0);
+  if (focusCount > 0 && gitDelta > 0 && gitDelta <= focusCount) {
+    if (before.RefreshGitStatus === undefined) delete after.RefreshGitStatus;
+    else after.RefreshGitStatus = before.RefreshGitStatus;
+  }
   expect(after).toEqual(before);
   await app.close();
 });

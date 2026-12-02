@@ -696,6 +696,11 @@ extension View {
         gesture(DismissKeyboardTapGesture())
     }
 
+    /// Marks an input's padded container (and its inline controls, like Show/Hide password) so tapping it never dismisses the keyboard.
+    func keepKeyboardOnTap() -> some View {
+        background(KeepKeyboardAnchor())
+    }
+
     /// A quick flick down on the box puts it away. Only a flick: a slow drag (selecting text) leaves it.
     func keyboardAwayOnFlickDown() -> some View {
         simultaneousGesture(DragGesture(minimumDistance: 12).onEnded { v in
@@ -703,6 +708,33 @@ extension View {
             if down > 16, flick > 30, abs(v.translation.width) < down { hideKeyboard() }
         })
     }
+}
+
+private final class KeepKeyboardRegionView: UIView {
+    static let active = NSHashTable<KeepKeyboardRegionView>.weakObjects()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        backgroundColor = .clear
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil {
+            Self.active.add(self)
+        } else {
+            Self.active.remove(self)
+        }
+    }
+}
+
+private struct KeepKeyboardAnchor: UIViewRepresentable {
+    func makeUIView(context: Context) -> KeepKeyboardRegionView { KeepKeyboardRegionView() }
+    func updateUIView(_ uiView: KeepKeyboardRegionView, context: Context) {}
 }
 
 private struct DismissKeyboardTapGesture: UIGestureRecognizerRepresentable {
@@ -728,8 +760,13 @@ private struct DismissKeyboardTapGesture: UIGestureRecognizerRepresentable {
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
             var v: UIView? = touch.view
             while let cur = v {
-                if cur is UITextField || cur is UITextView { return false }
+                if cur is UITextField || cur is UITextView || cur is UIControl { return false }
                 v = cur.superview
+            }
+            if let win = touch.window {
+                for region in KeepKeyboardRegionView.active.allObjects where region.window === win && !region.isHidden && region.alpha > 0 {
+                    if region.bounds.contains(touch.location(in: region)) { return false }
+                }
             }
             return true
         }

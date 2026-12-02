@@ -1,3 +1,5 @@
+import UIKit
+import UniformTypeIdentifiers
 import XCTest
 
 /// Her on the iPhone (docs/her-server.md §9), as a person uses her, against
@@ -291,11 +293,15 @@ extension HermeshUITests {
         XCTAssertTrue(text("把 腾讯云 Token Plan 的 API Key 贴在下面").waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["去 腾讯云 Token Plan 获取 Key"].exists, "the plan's own page")
         XCTAssertTrue(key.waitForExistence(timeout: 10))
-        // Picked, the conversation goes to its end: the key's field is there to tap.
+        // Picked, the conversation goes to its end: the key's field is there to tap and paste into.
         try waitFor("the key's field in view") { key.isHittable ? true : nil }
         herShot("Her: a Token Plan's key")
         key.tap()
-        key.typeText("sk-e2e-plan-key")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "keyboard opens on tapping the key field")
+        // Tapping the padded edge of the field box must keep the keyboard open (not trigger keyboardAwayOnTap).
+        key.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.1)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "tapping the padded border keeps the keyboard open")
+        try herPasteIntoSecretField("sk-e2e-plan-key", field: key)
         tap("her-key-save")
         // Connected: one quiet line above, Her's first words, and the composer opens. The key is in none of it.
         XCTAssertTrue(text("好了，我会用").waitForExistence(timeout: 120), "Her's first words")
@@ -1423,12 +1429,29 @@ extension HermeshUITests {
         XCTAssertTrue(text(finds).waitForExistence(timeout: 30), "what her found: \(finds)")
     }
 
-    /// Types a token into the sheet's token step and connects with it.
+    /// Pastes `text` into a SecureField through the real iOS edit menu ("粘贴" / "Paste").
+    func herPasteIntoSecretField(_ text: String, field: XCUIElement) throws {
+        UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: text]], options: [.localOnly: true])
+        let paste = app.menuItems["粘贴"].exists ? app.menuItems["粘贴"] : app.menuItems["Paste"]
+        let zh = app.menuItems["粘贴"]
+        let en = app.menuItems["Paste"]
+        for _ in 0 ..< 3 where !zh.exists && !en.exists {
+            field.tap()
+            if !zh.waitForExistence(timeout: 2) && !en.exists {
+                field.press(forDuration: 1.2)
+            }
+            _ = zh.waitForExistence(timeout: 2) || en.waitForExistence(timeout: 1)
+        }
+        let target = zh.exists ? zh : (en.exists ? en : paste)
+        XCTAssertTrue(target.exists, "Paste in the edit menu for SecureField")
+        target.tap()
+    }
+
+    /// Pastes a token into the sheet's token step and connects with it.
     func herToken(_ token: String) throws {
         let field = app.secureTextFields["connect-token"]
         XCTAssertTrue(field.waitForExistence(timeout: 10), "the token")
-        field.tap()
-        field.typeText(token)
+        try herPasteIntoSecretField(token, field: field)
         tap("connect-token-go")
     }
 

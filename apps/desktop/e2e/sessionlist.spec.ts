@@ -252,6 +252,8 @@ test("only pushed or merged sessions show a sidebar git mark, and hovering shows
 
   // Local commit (unpushed) while viewing this session: stays read and unmarked; hover card shows ahead commit summary.
   await cli("session", "send", started.session_id, "--message", 'shell git -c user.name=t -c user.email=t@t add -A && git -c user.name=t -c user.email=t@t commit -m "feat: add status perception"\nsay 已提交', "--wait");
+  // Keep this window treated as foreground even when parallel E2E windows steal OS focus on CI.
+  await (await app.browserWindow(page)).evaluate((w) => w.webContents.send("window-focus", true));
   // The row is still settling from the turn that just ended: point at it afresh until its card shows.
   await expect(async () => {
     await page.locator(".side-h").hover();
@@ -260,6 +262,7 @@ test("only pushed or merged sessions show a sidebar git mark, and hovering shows
   }).toPass({ timeout: 20_000 });
   await expect(card).toContainText("feat: add status perception");
   await page.locator(".side-h").hover();
+  await (await app.browserWindow(page)).evaluate((w) => w.webContents.send("window-focus", true));
   await expect(row.locator(".smeta [role=img]")).toHaveCount(0);
 
   const info = await page.evaluate(async (sessionId) => {

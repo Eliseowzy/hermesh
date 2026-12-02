@@ -270,6 +270,7 @@ struct QuestionPanel: View {
                     lineWidth: typing ? 1.3 : (!trimmed.isEmpty ? 1 : 0.5)
                 )
         }
+        .keepKeyboardOnTap()
     }
 
     @ViewBuilder private func actionRow(it: Hermesh_Session_V1_QuestionItem, curAnswered: Bool, nextStep: Int?) -> some View {

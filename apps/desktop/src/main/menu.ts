@@ -1,5 +1,6 @@
-import { app, BrowserWindow, dialog, Menu, shell, type MenuItemConstructorOptions } from "electron";
+import { app, BrowserWindow, dialog, Menu, shell, webContents, type MenuItemConstructorOptions, type WebContents } from "electron";
 import type { Command } from "../shared/bridge";
+import { editContextItems, type EditContextAction } from "../shared/editMenu";
 import { i18n } from "../shared/i18n";
 import { keys, platformKeys } from "../shared/keys";
 import { daemonControlAvailable, daemonListeners, daemonState, quitKeepingDaemon, quitStoppingDaemon, startBackgroundService, stopBackgroundService } from "./daemon";
@@ -19,6 +20,30 @@ import { mainWindow, settingsVisible, showMain, showSettings, showAbout, showWha
 
 const mac = platform.token === "mac";
 
+const contextMenuAttached = new WeakSet<WebContents>();
+
+function attachEditContextMenu(wc: WebContents) {
+  if (contextMenuAttached.has(wc)) return;
+  contextMenuAttached.add(wc);
+  wc.on("context-menu", (_e, params) => {
+    const entries = editContextItems(params);
+    if (entries.length === 0) return;
+    const t = i18n.getFixedT(null, "main", "menu");
+    const run: Record<EditContextAction, () => void> = {
+      cut: () => wc.cut(),
+      copy: () => wc.copy(),
+      paste: () => wc.paste(),
+      selectAll: () => wc.selectAll(),
+    };
+    const items: MenuItemConstructorOptions[] = entries.map((entry) =>
+      entry === "separator"
+        ? { type: "separator" }
+        : { id: `ctx-${entry.action}`, label: t(`edit.${entry.action}`), enabled: entry.enabled, click: run[entry.action] },
+    );
+    Menu.buildFromTemplate(items).popup({ window: BrowserWindow.fromWebContents(wc) ?? undefined });
+  });
+}
+
 export function setAppMenu() {
   build(true);
   const refresh = () => build(false);
@@ -26,6 +51,8 @@ export function setAppMenu() {
   updateListeners.add(refresh);
   daemonListeners.add(refresh);
   worldListeners.add(refresh);
+  webContents.getAllWebContents().forEach(attachEditContextMenu);
+  app.on("web-contents-created", (_e, wc) => attachEditContextMenu(wc));
   app.on("browser-window-created", (_e, w) => {
     if (!mac) w.setMenuBarVisibility(false);
     // The window menu checks the open windows.

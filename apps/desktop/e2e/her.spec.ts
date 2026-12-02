@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fixture, launch, paste, snap, navTo, sessionList, sys, thisComputer, expectWords } from "./app";
+import { contextMenuPaste, fixture, launch, paste, snap, navTo, sessionList, sys, thisComputer, expectWords } from "./app";
 
 // The Her entry (docs/her-server.md §9), as the owner uses it, against her
 // itself with her-mock as its models. Run by TestDesktopHer, not TestDesktop:
@@ -574,7 +574,10 @@ test("Her: the first run, a chat, a secure card, the console, a second environme
   const key = () => log.getByLabel("DeepSeek 的 API Key");
   await expect(key()).toHaveAttribute("type", "password");
   await expect(key()).toHaveAttribute("autocomplete", "off");
-  await key().fill("sk-rejected");
+  // Right-click Paste works in password fields (with Copy disabled on masked secrets).
+  const ctx = await contextMenuPaste(app, key(), "sk-rejected");
+  expect(ctx).toEqual({ label: "粘贴", enabled: true, copyEnabled: false });
+  await expect(key()).toHaveValue("sk-rejected");
   await key().press("Enter");
   await expect(log).toContainText("这个 Key 没通过 DeepSeek 的检查：Authentication Fails, Your api key is invalid。再贴一次？", { timeout: 30_000 });
   await expect(key()).toHaveValue("");
@@ -601,9 +604,11 @@ test("Her: the first run, a chat, a secure card, the console, a second environme
   await snap(page, "her-onboarding-plan");
   await log.getByRole("button", { name: "去 腾讯云 Token Plan 获取 Key" }).click();
   await expect.poll(browser).toContain("https://console.cloud.tencent.com/tokenhub");
-  // One it takes: Her says which model it talks with, the onboarding folds into one line above, and the
+  // One it takes (pasted via Edit › Paste / ⌘V): Her says which model it talks with, the onboarding folds into one line above, and the
   // composer opens. No key is in any of it.
-  await planKey.fill("sk-e2e-plan-key");
+  await planKey.click();
+  await paste(app, page, { text: "sk-e2e-plan-key" });
+  await expect(planKey).toHaveValue("sk-e2e-plan-key");
   await log.getByRole("button", { name: "保存" }).click();
   await expect(log.getByText(/^好了，我会用 .+ 和你聊，想换可以去助手设置。有什么要我做的？$/)).toBeVisible({ timeout: 60_000 });
   await expect(log).toContainText("已接上 腾讯云 Token Plan");

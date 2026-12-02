@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { Trans, useTranslation } from "react-i18next";
 import { RuntimeMode } from "@hermesh/proto/identity";
@@ -45,6 +45,17 @@ async function pastedFile(text: string): Promise<File> {
   return new File([bytes], PASTED_NAME, { type: "text/plain" });
 }
 
+/** Memoized hidden file input so React 19's `updateInput` does not mutate its attributes on unrelated composer re-renders. */
+const HiddenFileInput = memo(function HiddenFileInput({
+  ref,
+  onFiles,
+}: {
+  ref: Ref<HTMLInputElement>;
+  onFiles: RefObject<(files: File[]) => void>;
+}) {
+  return <input ref={ref} type="file" multiple hidden onChange={(e) => (e.target.files && onFiles.current([...e.target.files]), (e.target.value = ""))} />;
+});
+
 /**
  * The box (docs/thread-composer.md §17): the text, growing with what is written, over a row that holds ＋, the model
  * and how hard it thinks, Stop and Send. It is always both: it does not fold to one line while empty.
@@ -85,6 +96,8 @@ export function ThreadComposer({ value, onChange, onSend, onSteer, onQueue, onSt
   const { t } = useTranslation("thread");
   const area = useRef<HTMLDivElement>(null);
   const file = useRef<HTMLInputElement>(null);
+  const attachRef = useRef(onAttach);
+  attachRef.current = onAttach;
   const urls = useSyncExternalStore(subscribeAttachments, attachmentSnapshot);
   useEffect(() => {
     for (const a of attachments) {
@@ -210,7 +223,7 @@ export function ThreadComposer({ value, onChange, onSend, onSteer, onQueue, onSt
           <span className="cmp-drop-hint">{t("composer.dropHint")}</span>
         </div>
       )}
-      <input ref={file} type="file" multiple hidden onChange={(e) => (e.target.files && onAttach([...e.target.files]), (e.target.value = ""))} />
+      <HiddenFileInput ref={file} onFiles={attachRef} />
       {quoted}
       {attachments.length > 0 && (
         <div className="cmp-att">

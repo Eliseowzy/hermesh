@@ -133,8 +133,9 @@ html.vibrant .side{background:var(--side-tint)}
 html.vibrant:has(dialog[open],.sheet-scrim,.scrim,.slb) body{background:var(--win)}
 html.vibrant:has(dialog[open],.sheet-scrim,.scrim,.slb) .side{background:var(--side)}
 html.vibrant .grp-h{position:static;background:transparent}
-/* Windows (docs/windows.md §5.2): no traffic lights, and room for the caption buttons Windows draws over the top band's right end. */
-html[data-platform=win]{--caption:calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 138px)))}
+/* Windows (docs/windows.md §5.2): no traffic lights, and room for the caption buttons Windows draws over the top band's right end.
+   Clamped so emulated viewports wider than the physical monitor do not inflate `100vw - env(titlebar-area-width)`. */
+html[data-platform=win]{--caption:clamp(0px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 138px))), 160px)}
 .tl-room{width:62px;flex:none}
 /* Windows 11's type and corners: 14 px body text; 4 px controls and rows, 8 px boxes, cards and panels. */
 html[data-platform=win]{--fs-text:14px;--fs-text-l:14.5px;--r-ctl:4px;--r-box:8px;--r-card:8px;--r-panel:8px}

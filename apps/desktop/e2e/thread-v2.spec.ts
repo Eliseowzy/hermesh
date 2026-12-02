@@ -334,7 +334,10 @@ test("tracks post-turn background tasks without premature completion, streams au
     expect(Math.round(panelBox.x + panelBox.width)).toBe(viewport.width);
     const toggleBox = (await bgButton.boundingBox())!;
     expect(toggleBox.y + toggleBox.height).toBeLessThanOrEqual(44);
-    expect(toggleBox.x).toBeGreaterThan(panelBox.x + panelBox.width - 60);
+    // On Windows `.bgc-h` reserves right padding for the window caption buttons (`calc(var(--caption) + 8px)`).
+    const padRight = await bgPanel.locator(".bgc-h").evaluate((el) => parseFloat(getComputedStyle(el).paddingRight));
+    expect(toggleBox.x).toBeGreaterThan(panelBox.x + panelBox.width - padRight - 46);
+    expect(toggleBox.x + toggleBox.width).toBeLessThanOrEqual(panelBox.x + panelBox.width - padRight + 2);
 
     // Dragging its left edge widens it, and the width is kept the next time it opens.
     // From the panel's edge itself, which the grip straddles: its centre is off by its half-pixel border.

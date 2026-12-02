@@ -167,7 +167,7 @@ test("grouped by project, long project groups fold to five while keeping active,
   await expect(demo.getByRole("button", { name: `显示更多（${hiddenBefore - 10}）` })).toBeVisible();
 
   // Collapsing and reopening demo resets its fold back to 5 (+ pinned active/attention rows) without draining extra pages.
-  const demoHeading = demo.getByRole("button", { name: /^demo$/ });
+  const demoHeading = demo.getByRole("button", { name: /^demo(\s|$)/ });
   await demoHeading.click();
   await expect(demo.getByRole("listitem")).toHaveCount(0);
   await demoHeading.click();

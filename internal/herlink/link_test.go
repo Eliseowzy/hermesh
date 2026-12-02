@@ -430,10 +430,10 @@ func TestEnvironmentFormattingAndOfflinePreservation(t *testing.T) {
 		{"project":"ubuntu-nas/media-indexer","machine":"ubuntu-nas","machine_id":"m_nas","workspace":"worktree","repo":true,"platform":"linux/amd64","agents":[{"name":"kiro"},{"name":"gemini"}]},
 		{"project":"ubuntu-nas/home-repo","machine":"ubuntu-nas","machine_id":"m_nas","workspace":"in_place","repo":true,"platform":"linux/amd64","agents":[{"name":"kiro"}]}
 	],"offline":[]}`)
-	if !l.rememberProjectTopology(projDoc) {
+	if !l.rememberProjectTopology(projDoc, false) {
 		t.Fatal("expected first remote topology update to report changed")
 	}
-	if l.rememberProjectTopology(projDoc) {
+	if l.rememberProjectTopology(projDoc, false) {
 		t.Fatal("identical project_list should not report topology change")
 	}
 
@@ -441,7 +441,7 @@ func TestEnvironmentFormattingAndOfflinePreservation(t *testing.T) {
 	offlineDoc := []byte(`{"ok":true,"projects":[
 		{"project":"studio-m3/nebula-pay","machine":"studio-m3","machine_id":"m_local","workspace":"worktree","repo":true,"platform":"darwin/arm64","agents":[{"name":"codex"}]}
 	],"offline":[{"machine":"ubuntu-nas","machine_id":"m_nas"}]}`)
-	if l.rememberProjectTopology(offlineDoc) {
+	if l.rememberProjectTopology(offlineDoc, false) {
 		t.Fatal("transient offline state should preserve cached remote projects/agents without churn")
 	}
 	env1 := l.Group().Environment
@@ -453,6 +453,120 @@ func TestEnvironmentFormattingAndOfflinePreservation(t *testing.T) {
 	reloaded := New(machine.HerLinkConfig{DataDir: dir}).(*Link)
 	if !strings.Contains(reloaded.Group().Environment, "ubuntu-nas/home-repo (in_place, git)") {
 		t.Fatalf("reloaded environment lost remote machine:\n%s", reloaded.Group().Environment)
+	}
+}
+
+func TestTopologyOrderStabilityAndFilteredCalls(t *testing.T) {
+	dir := t.TempDir()
+	l := New(machine.HerLinkConfig{
+		DataDir: dir,
+		LocalTopology: func() *machine.HerLocalTopology {
+			return &machine.HerLocalTopology{
+				ID:       "m_local",
+				Name:     "studio-m3",
+				Platform: "darwin/arm64",
+				Agents:   []string{"codex", "antigravity"},
+				Projects: []machine.HerLocalProject{
+					{Address: "studio-m3/hermesh", Workspace: "worktree", Repo: true},
+				},
+			}
+		},
+	}).(*Link)
+
+	// 1. Initial full project_list where relay returns a remote machine BEFORE local:
+	// local must stay pinned at index 0, and new remotes follow deterministically by ID.
+	initialDoc := []byte(`{"ok":true,"projects":[
+		{"project":"zos-box/hermesh","machine":"zos-box","machine_id":"m_z","workspace":"worktree","repo":true,"platform":"linux/amd64","agents":[{"name":"codex"}]},
+		{"project":"studio-m3/hermesh","machine":"studio-m3","machine_id":"m_local","workspace":"worktree","repo":true,"platform":"darwin/arm64","agents":[{"name":"codex"},{"name":"antigravity"}]},
+		{"project":"alpha-nas/media","machine":"alpha-nas","machine_id":"m_a","workspace":"worktree","repo":true,"platform":"linux/amd64","agents":[{"name":"kiro"}]}
+	],"offline":[]}`)
+	if !l.rememberProjectTopology(initialDoc, false) {
+		t.Fatal("expected initial topology discovery to report changed")
+	}
+	baseEnv := l.Group().Environment
+	wantOrder := []string{
+		"- studio-m3 (macos, this computer):",
+		"- alpha-nas (linux):",
+		"- zos-box (linux):",
+	}
+	lastPos := -1
+	for _, marker := range wantOrder {
+		pos := strings.Index(baseEnv, marker)
+		if pos < 0 || pos <= lastPos {
+			t.Fatalf("unexpected machine order for %q in:\n%s", marker, baseEnv)
+		}
+		lastPos = pos
+	}
+
+	// 2. Middle machine (alpha-nas) goes offline, then comes back online:
+	// environment text must stay byte-identical (no reordering to the end!).
+	midOfflineDoc := []byte(`{"ok":true,"projects":[
+		{"project":"zos-box/hermesh","machine":"zos-box","machine_id":"m_z","workspace":"worktree","repo":true,"platform":"linux/amd64","agents":[{"name":"codex"}]},
+		{"project":"studio-m3/hermesh","machine":"studio-m3","machine_id":"m_local","workspace":"worktree","repo":true,"platform":"darwin/arm64","agents":[{"name":"codex"},{"name":"antigravity"}]}
+	],"offline":[{"machine":"alpha-nas","machine_id":"m_a"}]}`)
+	if l.rememberProjectTopology(midOfflineDoc, false) {
+		t.Fatalf("middle machine going offline should not reorder topology:\nbefore:\n%s\nafter:\n%s", baseEnv, l.Group().Environment)
+	}
+	if got := l.Group().Environment; got != baseEnv {
+		t.Fatalf("environment changed when middle machine went offline:\ngot:\n%s\nwant:\n%s", got, baseEnv)
+	}
+	if l.rememberProjectTopology(initialDoc, false) {
+		t.Fatal("middle machine coming back online should not report change")
+	}
+
+	// 3. A zero-project agent-only machine added via coding_agent_list keeps its exact slot
+	// across subsequent project_list refreshes, and a newly added machine appends at the end.
+	agentsDoc := []byte(`{"ok":true,"agents":[
+		{"agent":"codex","machine":"studio-m3","machine_id":"m_local"},
+		{"agent":"antigravity","machine":"studio-m3","machine_id":"m_local"},
+		{"agent":"kiro","machine":"alpha-nas","machine_id":"m_a"},
+		{"agent":"codex","machine":"zos-box","machine_id":"m_z"},
+		{"agent":"claude","machine":"agent-only-vm","machine_id":"m_b_vm"}
+	],"offline":[]}`)
+	if !l.rememberAgentTopology(agentsDoc, "", "") {
+		t.Fatal("expected zero-project machine from agent_list to report changed")
+	}
+	withVMEnv := l.Group().Environment
+	if !strings.Contains(withVMEnv, "- agent-only-vm: agents [claude]; projects [none]") {
+		t.Fatalf("missing zero-project machine:\n%s", withVMEnv)
+	}
+	// Add a brand-new machine m_c AFTER m_b_vm; m_b_vm must stay before m_c even across project_list.
+	expandedProjDoc := []byte(`{"ok":true,"projects":[
+		{"project":"studio-m3/hermesh","machine":"studio-m3","machine_id":"m_local","workspace":"worktree","repo":true,"platform":"darwin/arm64","agents":[{"name":"codex"},{"name":"antigravity"}]},
+		{"project":"alpha-nas/media","machine":"alpha-nas","machine_id":"m_a","workspace":"worktree","repo":true,"platform":"linux/amd64","agents":[{"name":"kiro"}]},
+		{"project":"zos-box/hermesh","machine":"zos-box","machine_id":"m_z","workspace":"worktree","repo":true,"platform":"linux/amd64","agents":[{"name":"codex"}]},
+		{"project":"new-laptop/web","machine":"new-laptop","machine_id":"m_c","workspace":"worktree","repo":true,"platform":"darwin/arm64","agents":[{"name":"claude"}]}
+	],"offline":[]}`)
+	if !l.rememberProjectTopology(expandedProjDoc, false) {
+		t.Fatal("expected new machine m_c to report changed")
+	}
+	expandedEnv := l.Group().Environment
+	if strings.Index(expandedEnv, "- agent-only-vm:") > strings.Index(expandedEnv, "- new-laptop (macos):") {
+		t.Fatalf("zero-project machine jumped after newly added machine:\n%s", expandedEnv)
+	}
+	if l.rememberProjectTopology(expandedProjDoc, false) {
+		t.Fatal("repeated expanded project_list should be idempotent")
+	}
+
+	// 4. Filtered project_list(machine="zos-box") and coding_agent_list(agent="codex") must NOT
+	// drop other machines or wipe other agents on the same machine.
+	filteredProjDoc := []byte(`{"ok":true,"projects":[
+		{"project":"zos-box/hermesh","machine":"zos-box","machine_id":"m_z","workspace":"worktree","repo":true,"platform":"linux/amd64","agents":[{"name":"codex"}]}
+	],"offline":[]}`)
+	if l.rememberProjectTopology(filteredProjDoc, true) {
+		t.Fatal("filtered single-machine project_list with unchanged projects should not report change")
+	}
+	if got := l.Group().Environment; got != expandedEnv {
+		t.Fatalf("filtered project_list altered topology:\ngot:\n%s\nwant:\n%s", got, expandedEnv)
+	}
+	filteredAgentDoc := []byte(`{"ok":true,"agents":[
+		{"agent":"codex","machine":"studio-m3","machine_id":"m_local"}
+	],"offline":[]}`)
+	if l.rememberAgentTopology(filteredAgentDoc, "", "codex") {
+		t.Fatal("agent-filtered coding_agent_list must not overwrite machine agent lists")
+	}
+	if got := l.Group().Environment; got != expandedEnv {
+		t.Fatalf("agent-filtered coding_agent_list altered topology:\ngot:\n%s\nwant:\n%s", got, expandedEnv)
 	}
 }
 

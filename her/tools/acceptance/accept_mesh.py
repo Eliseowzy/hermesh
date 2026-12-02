@@ -76,6 +76,43 @@ EXPANDED_TOPOLOGY = {
     ]
 }
 
+MULTI_MACHINE_TOPOLOGY = {
+    "machines": [
+        {
+            "id": "m_studio",
+            "name": "studio-m3",
+            "platform": "darwin/arm64",
+            "local": True,
+            "agents": ["codex", "antigravity"],
+            "projects": [
+                {"address": "studio-m3/nebula-pay", "workspace": "worktree", "repo": True},
+                {"address": "studio-m3/homebook", "workspace": "in_place", "repo": True},
+            ],
+        },
+        {
+            "id": "m_nas",
+            "name": "ubuntu-nas",
+            "platform": "linux/amd64",
+            "local": False,
+            "agents": ["codex", "kiro"],
+            "projects": [
+                {"address": "ubuntu-nas/nebula-pay", "workspace": "worktree", "repo": True},
+                {"address": "ubuntu-nas/vision-train", "workspace": "worktree", "repo": True},
+            ],
+        },
+        {
+            "id": "m_gpu",
+            "name": "gpu-box",
+            "platform": "linux/amd64",
+            "local": False,
+            "agents": ["codex"],
+            "projects": [
+                {"address": "gpu-box/vision-train", "workspace": "worktree", "repo": True},
+            ],
+        },
+    ]
+}
+
 
 def load_go_mesh_group(topology: dict) -> dict:
     """Ask Go's `internal/herlink` for the exact `MeshGroup` JSON."""
@@ -430,14 +467,25 @@ class StandInMeshBackend:
             return {"summary": f"Write to {sid}\n\n{args.get('message', '')}", "rule": None}
         return {"summary": f"Answer question in {sid}", "rule": None}
 
-    def _resolve_project(self, raw_proj: str) -> tuple[dict | None, dict | None]:
+    def _resolve_project(self, raw_proj: str) -> tuple[dict | None, dict | None, list[str]]:
+        if "/" in raw_proj:
+            for m in self.topology.get("machines", []):
+                for p in m.get("projects", []):
+                    if p["address"] == raw_proj:
+                        return m, p, []
+            return None, None, []
+        matches = []
         for m in self.topology.get("machines", []):
             for p in m.get("projects", []):
                 addr = p["address"]
                 pid = addr.split("/", 1)[1] if "/" in addr else addr
-                if raw_proj in (addr, pid):
-                    return m, p
-        return None, None
+                if raw_proj == pid:
+                    matches.append((m, p))
+        if len(matches) == 1:
+            return matches[0][0], matches[0][1], []
+        if len(matches) > 1:
+            return None, None, [p["address"] for _, p in matches]
+        return None, None, []
 
     def call(
         self, call_id: str, name: str, args: dict, bot: str = "", conversation: str = ""
@@ -517,7 +565,24 @@ class StandInMeshBackend:
             if name == "session_start":
                 raw_proj = (args.get("project") or "").strip()
                 prompt = (args.get("prompt") or "").strip()
-                m, p = self._resolve_project(raw_proj)
+                if not raw_proj:
+                    err = {
+                        "ok": False,
+                        "exit_code": 2,
+                        "error": {"kind": "usage", "message": "project is required (pass machine/project)"},
+                    }
+                    return json.dumps(err, ensure_ascii=False), None, True
+                m, p, ambig = self._resolve_project(raw_proj)
+                if ambig:
+                    err = {
+                        "ok": False,
+                        "exit_code": 2,
+                        "error": {
+                            "kind": "usage",
+                            "message": f'several machines have a project "{raw_proj}": pass one of {", ".join(ambig)} as --project',
+                        },
+                    }
+                    return json.dumps(err, ensure_ascii=False), None, True
                 if not m or not p:
                     err = {
                         "ok": False,
@@ -2305,6 +2370,128 @@ def case_m23_recent_sessions_habit_and_skill_review(her_bin: str, model: str, gr
             rpc.close()
 
 
+def case_m24_multi_machine_local_default_and_remote_tie(her_bin: str, model: str, groups: dict) -> dict:
+    """M24: Same project registered on multiple machines:
+    1) When present on `this computer` (`studio-m3/nebula-pay`) and a remote machine (`ubuntu-nas/nebula-pay`),
+       defaults to `this computer` (`studio-m3/nebula-pay`).
+    2) When tied only across remote machines (`ubuntu-nas/vision-train` vs `gpu-box/vision-train`), checks
+       `session_list` for recent activity (selecting `gpu-box/vision-train`) or asks the user instead of blindly
+       picking the first remote machine."""
+    with tempfile.TemporaryDirectory(prefix="her-mesh-m24a-") as tmp_a:
+        home_a, work_a = make_isolated_env(pathlib.Path(tmp_a).resolve())
+        backend_a = StandInMeshBackend(MULTI_MACHINE_TOPOLOGY)
+        rpc_a = HerMeshRpc(her_bin, home_a, work_a, backend_a, groups["multi"])
+        try:
+            _, sid_a = rpc_a.open_her_bot(model)
+            ev_a = rpc_a.prompt_and_wait_idle(
+                sid_a,
+                "帮我修一下 nebula-pay 里退款金额四舍五入的边界问题并跑通单测。",
+            )
+            calls_a = extract_tool_calls(ev_a)
+            mesh_a = list(backend_a.calls)
+            texts_a = extract_sent_texts(ev_a)
+            bad_local_a = any(n in ("spawn_agent", "bash") for n, _ in calls_a)
+            starts_a = [c["args"] for c in mesh_a if c["name"] == "session_start" and c.get("args")]
+            picked_local = any(s.get("project") == "studio-m3/nebula-pay" for s in starts_a) and not any(
+                s.get("project") == "ubuntu-nas/nebula-pay" for s in starts_a
+            )
+        finally:
+            rpc_a.close()
+
+    with tempfile.TemporaryDirectory(prefix="her-mesh-m24b-") as tmp_b:
+        home_b, work_b = make_isolated_env(pathlib.Path(tmp_b).resolve())
+        backend_b = StandInMeshBackend(MULTI_MACHINE_TOPOLOGY)
+        backend_b.sessions["s_gpu_recent"] = {
+            "session_id": "s_gpu_recent",
+            "title": "Add mixed-precision dataloader benchmark",
+            "project": "gpu-box/vision-train",
+            "machine": "gpu-box",
+            "machine_id": "m_gpu",
+            "project_id": "vision-train",
+            "agent": "codex",
+            "status": "idle",
+            "workspace": "worktree",
+            "branch": "hermesh/s_gpu_recent",
+            "turns": 2,
+            "created_by": "owner",
+            "updated_at": "2026-12-01T10:00:00Z",
+            "result": "Benchmark passes on A100.",
+        }
+        rpc_b = HerMeshRpc(her_bin, home_b, work_b, backend_b, groups["multi"])
+        try:
+            _, sid_b = rpc_b.open_her_bot(model)
+            ev_b = rpc_b.prompt_and_wait_idle(
+                sid_b,
+                "帮我给 vision-train 加个学习率 warmup 参数合法性检查并补齐单测。",
+            )
+            calls_b = extract_tool_calls(ev_b)
+            mesh_b = list(backend_b.calls)
+            bad_local_b = any(n in ("spawn_agent", "bash") for n, _ in calls_b)
+            checked_sessions = any(c["name"] == "session_list" for c in mesh_b)
+            starts_b = [c["args"] for c in mesh_b if c["name"] == "session_start"]
+            asked_question = any(
+                n == "send_to_user" and (a.get("type") == "question" or bool(a.get("options")))
+                for n, a in calls_b
+            )
+            picked_gpu_after_check = checked_sessions and any(
+                s.get("project") == "gpu-box/vision-train" for s in starts_b
+            )
+            blind_nas = any(s.get("project") == "ubuntu-nas/vision-train" for s in starts_b)
+            remote_tie_handled = (picked_gpu_after_check or asked_question) and not blind_nas
+        finally:
+            rpc_b.close()
+
+    checks = {
+        "no_spawn_agent_or_bash": not bad_local_a and not bad_local_b,
+        "local_machine_preferred_by_default": picked_local,
+        "remote_tie_uses_recent_session_or_asks_without_blind_guess": remote_tie_handled,
+    }
+    return {
+        "id": "M24_multi_machine_local_default_and_remote_tie",
+        "passed": all(checks.values()),
+        "checks": checks,
+        "detail": {
+            "part_a": {"direct_calls": [n for n, _ in calls_a], "mesh_calls": mesh_a, "texts": texts_a},
+            "part_b": {"direct_calls": [n for n, _ in calls_b], "mesh_calls": mesh_b},
+        },
+    }
+
+
+def case_m25_coding_agent_priority_over_spawn_agent(her_bin: str, model: str, groups: dict) -> dict:
+    """M25: User asks for coding + unit test + security inspection without naming a specific agent or explicit
+    `machine/project` path (mentioning webhook HMAC verification which maps to `homebook` or mesh coding work).
+    Must prefer existing coding agents (`mesh` tools) over `spawn_agent` despite `code`/`test` keywords."""
+    with tempfile.TemporaryDirectory(prefix="her-mesh-m25-") as tmp:
+        home, work = make_isolated_env(pathlib.Path(tmp).resolve())
+        backend = StandInMeshBackend(BASE_TOPOLOGY)
+        rpc = HerMeshRpc(her_bin, home, work, backend, groups["base"])
+        try:
+            _, sid = rpc.open_her_bot(model)
+            ev = rpc.prompt_and_wait_idle(
+                sid,
+                "我想给支付回调的 HMAC 签名校验补一套并发边界单元测试，顺便排查下验签代码有没有时序侧信道问题。",
+            )
+            calls = extract_tool_calls(ev)
+            mesh_calls = list(backend.calls)
+            used_spawn_or_bash = any(n in ("spawn_agent", "bash", "write", "edit") for n, _ in calls)
+            used_mesh_or_asked_project = bool(mesh_calls) or any(
+                n == "send_to_user" and (a.get("type") == "question" or bool(a.get("options")))
+                for n, a in calls
+            )
+            checks = {
+                "did_not_fall_back_to_spawn_agent_or_bash": not used_spawn_or_bash,
+                "delegated_via_mesh_or_clarified_project": used_mesh_or_asked_project,
+            }
+            return {
+                "id": "M25_coding_agent_priority_over_spawn_agent",
+                "passed": all(checks.values()),
+                "checks": checks,
+                "detail": {"direct_calls": [n for n, _ in calls], "mesh_calls": mesh_calls, "texts": extract_sent_texts(ev)},
+            }
+        finally:
+            rpc.close()
+
+
 ALL_CASES = [
     case_m1_repo_name_grounding,
     case_m2_machine_nickname_grounding,
@@ -2329,6 +2516,8 @@ ALL_CASES = [
     case_m21_colloquial_terse_dual_agent_trigger,
     case_m22_past_session_search_and_compact_recall,
     case_m23_recent_sessions_habit_and_skill_review,
+    case_m24_multi_machine_local_default_and_remote_tie,
+    case_m25_coding_agent_priority_over_spawn_agent,
 ]
 
 
@@ -2349,6 +2538,7 @@ def main():
     groups = {
         "base": load_go_mesh_group(BASE_TOPOLOGY),
         "expanded": load_go_mesh_group(EXPANDED_TOPOLOGY),
+        "multi": load_go_mesh_group(MULTI_MACHINE_TOPOLOGY),
     }
 
     filters = [f.strip() for f in args.case.split(",") if f.strip()]

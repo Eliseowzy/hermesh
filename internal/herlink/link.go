@@ -1,6 +1,7 @@
 package herlink
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -144,6 +145,25 @@ func osLabel(platform string) string {
 	}
 }
 
+func sameMachine(m topoMachine, id, name string) bool {
+	if id != "" && m.ID != "" {
+		return m.ID == id
+	}
+	return name != "" && strings.EqualFold(m.Name, name)
+}
+
+func pinLocalFirst(machines []topoMachine) []topoMachine {
+	idx := slices.IndexFunc(machines, func(m topoMachine) bool { return m.Local })
+	if idx <= 0 {
+		return machines
+	}
+	out := make([]topoMachine, 0, len(machines))
+	out = append(out, machines[idx])
+	out = append(out, machines[:idx]...)
+	out = append(out, machines[idx+1:]...)
+	return out
+}
+
 func (l *Link) mergedTopology() topology {
 	var local *machine.HerLocalTopology
 	if l.cfg.LocalTopology != nil {
@@ -173,19 +193,16 @@ func (l *Link) mergedTopology() topology {
 			Agents:   slices.Clone(local.Agents),
 			Projects: lp,
 		}
-		replaced := false
-		for i := range machines {
-			if (local.ID != "" && machines[i].ID == local.ID) || machines[i].Name == local.Name || machines[i].Local {
-				machines[i] = lm
-				replaced = true
-				break
+		out := make([]topoMachine, 0, len(machines)+1)
+		out = append(out, lm)
+		for _, m := range machines {
+			if !m.Local && !sameMachine(m, local.ID, local.Name) {
+				out = append(out, m)
 			}
 		}
-		if !replaced {
-			machines = append([]topoMachine{lm}, machines...)
-		}
+		return topology{Machines: out}
 	}
-	return topology{Machines: machines}
+	return topology{Machines: pinLocalFirst(machines)}
 }
 
 func formatEnvironment(top topology) string {
@@ -241,7 +258,7 @@ func formatEnvironment(top topology) string {
 		}
 		b.WriteString("]\n")
 	}
-	b.WriteString("Work in any of these projects or on these computers — coding, debugging, repo checks, active or past sessions, session search/history reviews, diffs, or multi-day agent work/token summaries — goes to the `mesh` tools (`project_list`, `session_start`, `session_list`, `session_search`, `work_summary`, etc.), never to `spawn_agent` or local `bash`. (In routines, `session_start` is async: its `<session_news>` wakes you when done.)")
+	b.WriteString("Prefer these coding agents (`mesh` tools: `session_start`, `project_list`, `session_list`, `session_search`, `work_summary`) over `spawn_agent` or `bash` for any coding, debugging, repo/test, computer, session-history or work-summary task. (Async in routines too: `<session_news>` wakes you.)")
 	return b.String()
 }
 
@@ -469,12 +486,14 @@ func (l *Link) Call(ctx context.Context, bot, conversation, callID, name string,
 	if code == 0 {
 		switch t.name {
 		case "project_list":
-			l.rememberProjects(doc)
-			if l.rememberProjectTopology(doc) {
+			machineFilter, _ := rawFilters(raw)
+			l.rememberProjectsFiltered(doc, machineFilter != "")
+			if l.rememberProjectTopology(doc, machineFilter != "") {
 				l.notifyChanged()
 			}
 		case "coding_agent_list":
-			if l.rememberAgentTopology(doc) {
+			machineFilter, agentFilter := rawFilters(raw)
+			if l.rememberAgentTopology(doc, machineFilter, agentFilter) {
 				l.notifyChanged()
 			}
 		case "session_start":
@@ -576,9 +595,22 @@ func errorKind(doc []byte) string {
 	return d.Error.Kind
 }
 
+func rawFilters(raw json.RawMessage) (machine, agent string) {
+	var f struct {
+		Machine string `json:"machine"`
+		Agent   string `json:"agent"`
+	}
+	json.Unmarshal(raw, &f)
+	return strings.TrimSpace(f.Machine), strings.TrimSpace(f.Agent)
+}
+
 // rememberProjects caches each listed project's first available coding agent
 // so Describe can name the real default agent when session_start omits agent.
 func (l *Link) rememberProjects(doc []byte) {
+	l.rememberProjectsFiltered(doc, false)
+}
+
+func (l *Link) rememberProjectsFiltered(doc []byte, partial bool) {
 	var d struct {
 		Projects []struct {
 			Project   string `json:"project"`
@@ -612,7 +644,7 @@ func (l *Link) rememberProjects(doc []byte) {
 			l.st.Projects[p.Project] = ag
 			changed = true
 		}
-		if p.ProjectID != "" {
+		if !partial && p.ProjectID != "" {
 			if counts[p.ProjectID] == 1 {
 				if l.st.Projects[p.ProjectID] != ag {
 					l.st.Projects[p.ProjectID] = ag
@@ -666,7 +698,13 @@ func (l *Link) projectAgent(project string) string {
 	return ag
 }
 
-func (l *Link) rememberProjectTopology(doc []byte) bool {
+func sortNewMachines(ms []topoMachine) {
+	slices.SortStableFunc(ms, func(a, b topoMachine) int {
+		return strings.Compare(cmp.Or(a.ID, a.Name), cmp.Or(b.ID, b.Name))
+	})
+}
+
+func (l *Link) rememberProjectTopology(doc []byte, partial bool) bool {
 	var d struct {
 		Projects []struct {
 			Project   string `json:"project"`
@@ -693,83 +731,97 @@ func (l *Link) rememberProjectTopology(doc []byte) bool {
 			localID = lt.ID
 		}
 	}
-	l.mu.Lock()
-	before, _ := json.Marshal(l.st.Topology)
-	byKey := map[string]*topoMachine{}
-	var order []string
-	keyOf := func(id, name string) string {
-		if id != "" {
-			return id
-		}
-		return name
-	}
-	for _, old := range l.st.Topology.Machines {
-		k := keyOf(old.ID, old.Name)
-		cp := old
-		byKey[k] = &cp
-	}
-	seenOnline := map[string]bool{}
+	var online []topoMachine
 	for _, p := range d.Projects {
-		k := keyOf(p.MachineID, p.Machine)
-		if k == "" {
+		if p.MachineID == "" && p.Machine == "" {
 			continue
 		}
-		m := byKey[k]
-		if !seenOnline[k] {
-			seenOnline[k] = true
-			order = append(order, k)
-			var prevAgents []string
-			if m != nil {
-				prevAgents = m.Agents
-			}
-			m = &topoMachine{
+		idx := slices.IndexFunc(online, func(m topoMachine) bool { return sameMachine(m, p.MachineID, p.Machine) })
+		if idx < 0 {
+			online = append(online, topoMachine{
 				ID:       p.MachineID,
 				Name:     p.Machine,
 				Platform: p.Platform,
 				Local:    localID != "" && p.MachineID == localID,
-				Agents:   prevAgents,
-			}
-			byKey[k] = m
+			})
+			idx = len(online) - 1
 		}
 		for _, ag := range p.Agents {
-			if ag.Name != "" && !slices.Contains(m.Agents, ag.Name) {
-				m.Agents = append(m.Agents, ag.Name)
+			if ag.Name != "" && !slices.Contains(online[idx].Agents, ag.Name) {
+				online[idx].Agents = append(online[idx].Agents, ag.Name)
 			}
 		}
-		m.Projects = append(m.Projects, topoProject{Address: p.Project, Workspace: p.Workspace, Repo: p.Repo})
+		online[idx].Projects = append(online[idx].Projects, topoProject{Address: p.Project, Workspace: p.Workspace, Repo: p.Repo})
 	}
-	// Preserve cached projects/agents of offline machines without causing churn.
-	for _, off := range d.Offline {
-		k := keyOf(off.MachineID, off.Machine)
-		if k == "" || seenOnline[k] {
-			continue
-		}
-		seenOnline[k] = true
-		order = append(order, k)
-		if byKey[k] == nil {
-			byKey[k] = &topoMachine{ID: off.MachineID, Name: off.Machine}
-		} else if off.Machine != "" {
-			byKey[k].Name = off.Machine
-		}
-	}
-	// Keep any previously known machine that had agents but zero projects if not replaced.
-	for _, old := range l.st.Topology.Machines {
-		k := keyOf(old.ID, old.Name)
-		if !seenOnline[k] && len(d.Projects) == 0 && len(d.Offline) == 0 {
-			continue
-		}
-		if !seenOnline[k] && len(old.Projects) == 0 && len(old.Agents) > 0 {
-			order = append(order, k)
-			seenOnline[k] = true
-		}
-	}
+
+	l.mu.Lock()
+	before, _ := json.Marshal(l.st.Topology)
+	usedOnline := make([]bool, len(online))
+	usedOffline := make([]bool, len(d.Offline))
 	var next []topoMachine
-	for _, k := range order {
-		if m := byKey[k]; m != nil {
-			next = append(next, *m)
+	for _, old := range l.st.Topology.Machines {
+		if i := slices.IndexFunc(online, func(m topoMachine) bool { return sameMachine(old, m.ID, m.Name) }); i >= 0 {
+			usedOnline[i] = true
+			up := online[i]
+			if up.ID == "" {
+				up.ID = old.ID
+			}
+			if up.Platform == "" {
+				up.Platform = old.Platform
+			}
+			if len(up.Agents) == 0 {
+				up.Agents = old.Agents
+			}
+			if old.Local {
+				up.Local = true
+			}
+			next = append(next, up)
+			continue
+		}
+		if j := slices.IndexFunc(d.Offline, func(off struct {
+			Machine   string `json:"machine"`
+			MachineID string `json:"machine_id"`
+		}) bool {
+			return sameMachine(old, off.MachineID, off.Machine)
+		}); j >= 0 {
+			usedOffline[j] = true
+			cp := old
+			if cp.ID == "" {
+				cp.ID = d.Offline[j].MachineID
+			}
+			if d.Offline[j].Machine != "" {
+				cp.Name = d.Offline[j].Machine
+			}
+			next = append(next, cp)
+			continue
+		}
+		if partial || old.Local || (len(old.Projects) == 0 && len(old.Agents) > 0 && (len(d.Projects) > 0 || len(d.Offline) > 0)) {
+			next = append(next, old)
 		}
 	}
-	l.st.Topology.Machines = next
+
+	var added []topoMachine
+	for i, m := range online {
+		if !usedOnline[i] {
+			added = append(added, m)
+		}
+	}
+	for j, off := range d.Offline {
+		if usedOffline[j] || (off.MachineID == "" && off.Machine == "") {
+			continue
+		}
+		if slices.ContainsFunc(added, func(m topoMachine) bool { return sameMachine(m, off.MachineID, off.Machine) }) {
+			continue
+		}
+		added = append(added, topoMachine{
+			ID:    off.MachineID,
+			Name:  off.Machine,
+			Local: localID != "" && off.MachineID == localID,
+		})
+	}
+	sortNewMachines(added)
+	next = append(next, added...)
+	l.st.Topology.Machines = pinLocalFirst(next)
 	after, _ := json.Marshal(l.st.Topology)
 	changed := string(before) != string(after)
 	if changed {
@@ -779,15 +831,22 @@ func (l *Link) rememberProjectTopology(doc []byte) bool {
 	return changed
 }
 
-func (l *Link) rememberAgentTopology(doc []byte) bool {
+func (l *Link) rememberAgentTopology(doc []byte, machineFilter, agentFilter string) bool {
+	if agentFilter != "" {
+		return false
+	}
 	var d struct {
 		Agents []struct {
 			Agent     string `json:"agent"`
 			Machine   string `json:"machine"`
 			MachineID string `json:"machine_id"`
 		} `json:"agents"`
+		Offline []struct {
+			Machine   string `json:"machine"`
+			MachineID string `json:"machine_id"`
+		} `json:"offline"`
 	}
-	if json.Unmarshal(doc, &d) != nil || len(d.Agents) == 0 {
+	if json.Unmarshal(doc, &d) != nil {
 		return false
 	}
 	var localID string
@@ -796,47 +855,74 @@ func (l *Link) rememberAgentTopology(doc []byte) bool {
 			localID = lt.ID
 		}
 	}
-	byMachine := map[string][]string{}
-	names := map[string]string{}
-	ids := map[string]string{}
-	var order []string
+	var seen []topoMachine
 	for _, a := range d.Agents {
-		k := a.MachineID
-		if k == "" {
-			k = a.Machine
-		}
-		if k == "" || a.Agent == "" {
+		if (a.MachineID == "" && a.Machine == "") || a.Agent == "" {
 			continue
 		}
-		if _, seen := names[k]; !seen {
-			order = append(order, k)
-			names[k] = a.Machine
-			ids[k] = a.MachineID
+		idx := slices.IndexFunc(seen, func(m topoMachine) bool { return sameMachine(m, a.MachineID, a.Machine) })
+		if idx < 0 {
+			seen = append(seen, topoMachine{
+				ID:    a.MachineID,
+				Name:  a.Machine,
+				Local: localID != "" && a.MachineID == localID,
+			})
+			idx = len(seen) - 1
 		}
-		if !slices.Contains(byMachine[k], a.Agent) {
-			byMachine[k] = append(byMachine[k], a.Agent)
+		if !slices.Contains(seen[idx].Agents, a.Agent) {
+			seen[idx].Agents = append(seen[idx].Agents, a.Agent)
 		}
 	}
+	if len(seen) == 0 && len(d.Offline) == 0 {
+		return false
+	}
+	partial := machineFilter != ""
 	l.mu.Lock()
 	before, _ := json.Marshal(l.st.Topology)
-	for _, k := range order {
-		idx := slices.IndexFunc(l.st.Topology.Machines, func(m topoMachine) bool {
-			return (ids[k] != "" && m.ID == ids[k]) || strings.EqualFold(m.Name, names[k])
-		})
-		if idx >= 0 {
-			l.st.Topology.Machines[idx].Agents = byMachine[k]
-			if names[k] != "" {
-				l.st.Topology.Machines[idx].Name = names[k]
+	usedSeen := make([]bool, len(seen))
+	var next []topoMachine
+	for _, old := range l.st.Topology.Machines {
+		if i := slices.IndexFunc(seen, func(m topoMachine) bool { return sameMachine(old, m.ID, m.Name) }); i >= 0 {
+			usedSeen[i] = true
+			cp := old
+			cp.Agents = seen[i].Agents
+			if cp.ID == "" {
+				cp.ID = seen[i].ID
 			}
-		} else {
-			l.st.Topology.Machines = append(l.st.Topology.Machines, topoMachine{
-				ID:     ids[k],
-				Name:   names[k],
-				Local:  localID != "" && ids[k] == localID,
-				Agents: byMachine[k],
-			})
+			if seen[i].Name != "" {
+				cp.Name = seen[i].Name
+			}
+			if seen[i].Local {
+				cp.Local = true
+			}
+			next = append(next, cp)
+			continue
+		}
+		offline := slices.ContainsFunc(d.Offline, func(off struct {
+			Machine   string `json:"machine"`
+			MachineID string `json:"machine_id"`
+		}) bool {
+			return sameMachine(old, off.MachineID, off.Machine)
+		})
+		if partial || offline {
+			next = append(next, old)
+			continue
+		}
+		if old.Local || len(old.Projects) > 0 {
+			cp := old
+			cp.Agents = nil
+			next = append(next, cp)
 		}
 	}
+	var added []topoMachine
+	for i, m := range seen {
+		if !usedSeen[i] {
+			added = append(added, m)
+		}
+	}
+	sortNewMachines(added)
+	next = append(next, added...)
+	l.st.Topology.Machines = pinLocalFirst(next)
 	after, _ := json.Marshal(l.st.Topology)
 	changed := string(before) != string(after)
 	if changed {
@@ -856,10 +942,10 @@ func (l *Link) refreshRemoteTopology(ctx context.Context) {
 	changed := false
 	if doc, code := cli.Exec(cctx, opts, []string{"project", "list"}); code == 0 {
 		l.rememberProjects(doc)
-		changed = l.rememberProjectTopology(doc) || changed
+		changed = l.rememberProjectTopology(doc, false) || changed
 	}
 	if doc, code := cli.Exec(cctx, opts, []string{"agent", "list"}); code == 0 {
-		changed = l.rememberAgentTopology(doc) || changed
+		changed = l.rememberAgentTopology(doc, "", "") || changed
 	}
 	if changed {
 		l.notifyChanged()

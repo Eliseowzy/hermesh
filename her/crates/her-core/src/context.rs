@@ -113,7 +113,7 @@ pub fn card_message(card: &CardResolvedEntry, ts: Timestamp) -> UserMessage {
 pub fn reply_nudge_message(ts: Timestamp) -> UserMessage {
     UserMessage {
         content: vec![UserContent::Text {
-            text: "<reminder>First step: call send_to_user alone (no other tool in this reply, no text outside it; keep thinking brief and do not plan commands yet). Set end_turn=true only when this message is already the complete final answer. Next step: hand any file, code, test, data, research or multi-step work straight to spawn_agent without calling read or bash first.</reminder>".into(),
+            text: "<reminder>First step: call send_to_user alone (no other tool in this reply, no text outside it; keep thinking brief and do not plan commands yet). Set end_turn=true only when this message is already the complete final answer. Next step: hand the work to the matching tool group first (such as coding sessions when available for code, repos, tests or projects), or to spawn_agent for general research and files in your own folder — never call read or bash first.</reminder>".into(),
         }],
         ts,
     }

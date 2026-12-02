@@ -211,6 +211,11 @@ func TestStorage(t *testing.T) {
 		t.Fatal("missing worktree for offline test session")
 	}
 	write(filepath.Join(offlineWT, "apps", "ios", "build", "offline.bin"), "keep-across-offline")
+	// w.startSession talks to vps-1 via the standalone CLI client; fetch once through the owner
+	// so sessions_cache holds offlineSess before vps-1 stops.
+	if _, err := w.app.sessions.GetSession(ctx, &sessionv1.GetSessionRequest{SessionId: offlineSess.SessionID}); err != nil {
+		t.Fatalf("cache offline session on owner: %v", err)
+	}
 
 	vpsProc.stop()
 	eventually(t, 15*time.Second, "vps-1 offline", func() bool {

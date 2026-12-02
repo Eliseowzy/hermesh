@@ -211,17 +211,25 @@ final class ToolStepsUITests: ToolStepsCase {
         XCTAssertTrue(more.waitForExistence(timeout: 10))
         XCTAssertTrue(back.exists, "the button back")
         sleep(1)
-        let at = capsule.frame
+        let at = capsule.frame, moreAt = more.frame, backAt = back.frame
         for (n, down) in [true, true, false, true].enumerated() {
             if down { app.swipeDown() } else { app.swipeUp() }
             let shot = XCTAttachment(screenshot: app.screenshot())
             shot.name = "bar-while-scrolling-\(n)"; shot.lifetime = .keepAlways; add(shot)
             sleep(1)
-            for (name, e) in [("title", capsule), ("⋯", more), ("back", back)] {
-                XCTAssertTrue(e.exists && e.isHittable, "scroll \(n): \(name) is there")
+            // Scrolled messages pass under safeAreaBar's Liquid Glass, where XCUITest's accessibility hit-point
+            // heuristic can report isHittable == false when a text line crosses a button's midpoint; check exact frames
+            // on every scroll and verify a real coordinate tap on the capsule still reaches the bar below.
+            for (name, e, expected) in [("title", capsule, at), ("⋯", more, moreAt), ("back", back, backAt)] {
+                XCTAssertTrue(e.exists, "scroll \(n): \(name) is there")
+                XCTAssertEqual(e.frame, expected, "scroll \(n): \(name) where it was")
             }
-            XCTAssertEqual(capsule.frame, at, "scroll \(n): the title where it was")
         }
+        capsule.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let infoTitle = element("session-info-title")
+        XCTAssertTrue(infoTitle.waitForExistence(timeout: 10), "tapping the capsule over scrolled text opens Session Info")
+        tap("close")
+        XCTAssertTrue(infoTitle.waitForNonExistence(timeout: 5), "Session Info closed")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
             .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)), withVelocity: 600, thenHoldForDuration: 0.1)
         XCTAssertTrue(app.navigationBars["Overview"].waitForExistence(timeout: 5), "a swipe from the left edge goes back")

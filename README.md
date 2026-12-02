@@ -42,7 +42,7 @@
 
 <p align="center">
   <sub>Runs the agents you already use</sub><br>
-  Claude Code · Codex · Gemini CLI · Cursor · OpenCode · Copilot CLI · Qwen Code · Kimi · DeepSeek · <a href="#supported-agents">more</a>
+  Claude Code · Codex · Antigravity · Cursor · OpenCode · Copilot CLI · Qwen Code · Kimi · DeepSeek · <a href="#supported-agents">more</a>
 </p>
 
 <table>
@@ -81,9 +81,9 @@ In the check Her saw that three GitHub issues and nine posts on X were all the s
 
 You tap **Fix it now**, and the rest is between Her and the team:
 
-<img src="docs/assets/readme/en/relay.png" width="100%" alt="The conversation after you tap Fix it now: Fix #218 is done by Claude on the Mac mini; Check on Windows (Codex, windows-pc) and Check on Linux (Gemini, linux-server) run at once. Her says Windows still crashes and that the log went to Claude; then that a second fix is in and Windows is being checked again. Last: fixed, the PR is #222, checked on all three systems, the three issues are answered, the release notes are attached, the replies to the 9 people on X wait for your go-ahead, and the PR is not merged.">
+<img src="docs/assets/readme/en/relay.png" width="100%" alt="The conversation after you tap Fix it now: Fix #218 is done by Claude on the Mac mini; Check on Windows (Codex, windows-pc) and Check on Linux (Antigravity, linux-server) run at once. Her says Windows still crashes and that the log went to Claude; then that a second fix is in and Windows is being checked again. Last: fixed, the PR is #222, checked on all three systems, the three issues are answered, the release notes are attached, the replies to the 9 people on X wait for your go-ahead, and the PR is not merged.">
 
-- **Routing.** Claude Code fixes it on the Mac mini while Codex on Windows and Gemini on Linux check it at once. Three vendors' agents, three machines.
+- **Routing.** Claude Code fixes it on the Mac mini while Codex on Windows and Antigravity on Linux check it at once. Three vendors' agents, three machines.
 - **Talking.** Windows didn't pass, so Her passed the reason back to Claude for another fix, then had Codex check again. You relayed nothing.
 - **Limits.** Her answers the issues and writes the release notes; merging the PR and replying on X wait for your approval.
 
@@ -126,7 +126,7 @@ They made the always-on personal agent something everyone wants. Her is the same
 | Source code | Closed | All open source, Apache 2.0 |
 | Model | The vendor's choice | Yours: an API key, a subscription you already have, or a local Ollama |
 | Conversations, memory, files | In the vendor's cloud | On that machine; Her's memory is Markdown you can read and edit |
-| Writing code | On its own computer in the cloud | Directs the Claude Code, Codex and Gemini already on your computers, on the subscriptions you already have |
+| Writing code | On its own computer in the cloud | Directs the Claude Code, Codex and Antigravity already on your computers, on the subscriptions you already have |
 | While you're away | Keeps working | Keeps working |
 
 <sub>Compared from what is public about the two products as of November 2026. Nor is it one or the other: Grok Bot and Muse can connect to the mesh below and hand work to the agents on your computers.</sub>
@@ -273,7 +273,7 @@ A Mac or Windows PC can serve as both a trusted device and an execution machine 
 
 **Orchestrating agents (task dispatchers):** Her, and any MCP-compatible assistant (ChatGPT, Claude.ai, Grok Bot, Muse, Cursor) or any agent capable of invoking the [`hermesh` CLI](docs/cli.md).
 
-**Coding agents (task executors):** Claude Code and Codex natively, plus Gemini CLI, Google Antigravity, Cursor, GitHub Copilot CLI, OpenCode, Qwen Code, Goose, Augment, Kimi, Kiro, Qoder, Grok, DeepSeek Harness, and CodeBuddy Code via the [Agent Client Protocol (ACP)](https://agentclientprotocol.com).
+**Coding agents (task executors):** Claude Code and Codex natively, plus Google Antigravity, Cursor, GitHub Copilot CLI, OpenCode, Qwen Code, Goose, Augment, Kimi, Kiro, Qoder, Grok, DeepSeek Harness, and CodeBuddy Code via the [Agent Client Protocol (ACP)](https://agentclientprotocol.com).
 
 <details>
 <summary>How Hermesh integrates with each coding agent</summary>
@@ -282,7 +282,6 @@ A Mac or Windows PC can serve as both a trusted device and an execution machine 
 |---|---|---|
 | `claude` | Claude Code | `claude -p` (`stream-json`) |
 | `codex` | Codex | `codex app-server` |
-| `gemini` | Gemini CLI | `gemini --acp` |
 | `antigravity` | Google Antigravity | Official `agy_acp_server.par` / `.exe`; [install and sign in](docs/antigravity.md) |
 | `cursor` | Cursor | `cursor-agent acp` |
 | `copilot` | GitHub Copilot CLI | `copilot --acp` |

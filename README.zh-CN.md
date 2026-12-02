@@ -42,7 +42,7 @@
 
 <p align="center">
   <sub>调度你日常在用的 Agent</sub><br>
-  Claude Code · Codex · Gemini CLI · Cursor · OpenCode · Copilot CLI · Qwen Code · Kimi · DeepSeek · <a href="#支持的生态">更多</a>
+  Claude Code · Codex · Antigravity · Cursor · OpenCode · Copilot CLI · Qwen Code · Kimi · DeepSeek · <a href="#支持的生态">更多</a>
 </p>
 
 <table>
@@ -81,9 +81,9 @@ Her 巡检时发现 GitHub 上三个 issue 和 X 上九条帖子说的是同一�
 
 你点了「现在修」，剩下的是 Her 和团队的事：
 
-<img src="docs/assets/readme/zh/relay.png" width="100%" alt="你点了「现在修」之后的对话：修复 #218 由 Mac mini 上的 Claude 完成；Windows 验证（Codex · windows-pc）和 Linux 验证（Gemini · linux-server）同时进行。Her 说 Windows 上还是崩，把日志转给了 Claude；又修了一版，Windows 上再验一次。最后说修好了，PR 是 #222，三个系统都验证过，三个 issue 已回复，发布说明在附件里，给 X 上 9 个人的回复等你点头再发，PR 没有合并。">
+<img src="docs/assets/readme/zh/relay.png" width="100%" alt="你点了「现在修」之后的对话：修复 #218 由 Mac mini 上的 Claude 完成；Windows 验证（Codex · windows-pc）和 Linux 验证（Antigravity · linux-server）同时进行。Her 说 Windows 上还是崩，把日志转给了 Claude；又修了一版，Windows 上再验一次。最后说修好了，PR 是 #222，三个系统都验证过，三个 issue 已回复，发布说明在附件里，给 X 上 9 个人的回复等你点头再发，PR 没有合并。">
 
-- **调度**：Claude Code 在 Mac mini 上修，Codex 在 Windows 上、Gemini 在 Linux 上同时验证。三家的 Agent，三台机器。
+- **调度**：Claude Code 在 Mac mini 上修，Codex 在 Windows 上、Antigravity 在 Linux 上同时验证。三家的 Agent，三台机器。
 - **沟通**：Windows 上没过，Her 把原因转回给 Claude 接着修，再让 Codex 复验。你没有传过一句话。
 - **边界**：Her 自己回复 issue、写发布说明；合并 PR 和在 X 上回复，等你点头。
 
@@ -126,7 +126,7 @@ Her 派出去的每个任务都是一张卡片，点开就是完整过程：谁�
 | 源代码 | 闭源 | 全部开源，Apache 2.0 |
 | 用什么模型 | 由厂商决定 | 你选：API Key、已有的订阅，或本地 Ollama |
 | 对话、记忆、文件 | 存在厂商的云上 | 留在那台机器上，记忆是你能读、能改的 Markdown |
-| 写代码 | 在它云端的那台电脑里 | 调度你各台电脑上已有的 Claude Code、Codex、Gemini，用你已有的订阅 |
+| 写代码 | 在它云端的那台电脑里 | 调度你各台电脑上已有的 Claude Code、Codex、Antigravity，用你已有的订阅 |
 | 你不在时 | 照常工作 | 照常工作 |
 
 <sub>对比依据两款产品截至 2026 年 11 月的公开资料。它们和 Her 也不是二选一：Grok Bot 和 Muse 可以接入下面这张网，给你电脑上的 Agent 派活。</sub>
@@ -273,7 +273,7 @@ hermesh message hook claude --install                      # 或 codex：在对�
 
 **负责派活的统筹 Agent：** Her，以及所有支持 MCP 的云端助手或编辑器（如 ChatGPT、Claude.ai、Grok Bot、Muse、Cursor），以及任何能调用 [`hermesh` CLI](docs/cli.md) 的 Agent。
 
-**负责干活的编码 Agent（运行在你的机器上）：** 原生支持 Claude Code 和 Codex；并通过 [Agent Client Protocol (ACP)](https://agentclientprotocol.com) 支持 Gemini CLI、Google Antigravity、Cursor、GitHub Copilot CLI、OpenCode、Qwen Code、Goose、Augment、Kimi、Kiro、Qoder、Grok、DeepSeek Harness 和 CodeBuddy Code。
+**负责干活的编码 Agent（运行在你的机器上）：** 原生支持 Claude Code 和 Codex；并通过 [Agent Client Protocol (ACP)](https://agentclientprotocol.com) 支持 Google Antigravity、Cursor、GitHub Copilot CLI、OpenCode、Qwen Code、Goose、Augment、Kimi、Kiro、Qoder、Grok、DeepSeek Harness 和 CodeBuddy Code。
 
 <details>
 <summary>Hermesh 如何调用各个编码 Agent</summary>
@@ -282,7 +282,6 @@ hermesh message hook claude --install                      # 或 codex：在对�
 |---|---|---|
 | `claude` | Claude Code | `claude -p` (`stream-json`) |
 | `codex` | Codex | `codex app-server` |
-| `gemini` | Gemini CLI | `gemini --acp` |
 | `antigravity` | Google Antigravity | 官方 `agy_acp_server.par` / `.exe`；[安装与登录](docs/antigravity.md) |
 | `cursor` | Cursor | `cursor-agent acp` |
 | `copilot` | GitHub Copilot CLI | `copilot --acp` |

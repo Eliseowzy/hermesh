@@ -19,6 +19,10 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # Fall back on any network error (not only 404/410) when proxy.golang.org times out.
+  GOPROXY: https://proxy.golang.org|https://goproxy.io|direct
+
 jobs:
   changes:
     runs-on: ubuntu-latest

@@ -336,7 +336,7 @@ function GrantDetail({ c }: { c: Client }) {
             <span className="fl">{t("grants.sessions")}</span>
             <span className="fv">
               {t("grants.sessionCount", { today, total: all.length })}
-              <button className="btn sm" disabled={all.length === 0} onClick={() => (window.hermesh?.showInMain({ grant: c.clientId }), window.close())}>
+              <button className="btn sm" disabled={all.length === 0} onClick={() => { window.hermesh?.showInMain({ grant: c.clientId }); setTimeout(() => window.close(), 0); }}>
                 {t("showInMain")}
               </button>
             </span>

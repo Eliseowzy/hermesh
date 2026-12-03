@@ -271,7 +271,7 @@ function MachineAccount() {
         </div>
       </More>
       <div className="set-acts">
-        <button className="btn" onClick={() => (window.hermesh?.showUpgrade(), window.close())}>{f("machineOnly.upgrade")}</button>
+        <button className="btn" onClick={() => { window.hermesh?.showUpgrade(); setTimeout(() => window.close(), 0); }}>{f("machineOnly.upgrade")}</button>
         <button className="btn danger push" onClick={leave}>{f("machineOnly.leave")}</button>
       </div>
     </div>

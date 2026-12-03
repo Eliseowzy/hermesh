@@ -44,7 +44,7 @@ test("settings opens on 账号与设备; 授权 lists the grants, one opens its 
   await expect(side.locator(".set-tile")).toHaveCount(0);
   for (const row of await side.locator(".nav-i").all()) {
     const looks = await row.evaluate((el) => {
-      const ic = el.querySelector(":scope > svg.ic")!;
+      const ic = el.querySelector(":scope > .ic")!;
       return { row: el.getBoundingClientRect().height, ic: ic.getBoundingClientRect().width, colour: getComputedStyle(ic).color === getComputedStyle(el).color };
     });
     expect(looks).toEqual({ row: 32, ic: 18, colour: true });
@@ -129,7 +129,10 @@ test("settings opens on 账号与设备; 授权 lists the grants, one opens its 
 
   // The main window's search, narrowed to this grant.
   await grants.getByRole("button", { name: "更多" }).click();
-  await grants.getByRole("button", { name: "在主窗口里查看" }).click();
+  await Promise.all([
+    settings.waitForEvent("close"),
+    grants.getByRole("button", { name: "在主窗口里查看" }).click(),
+  ]);
   const palette = page.getByRole("dialog", { name: "搜索任务" });
   await expect(palette.getByRole("button", { name: "授权：bot" })).toBeVisible();
   await expect(palette.getByRole("listbox", { name: "搜索结果" }).getByRole("option").first()).toBeVisible();

@@ -709,6 +709,14 @@ html.blurred .ctitle h2,html.blurred .set-top h1,html.blurred .update-title{colo
 /* A time line before a turn, only after a pause: centred, no rule. */
 .tdiv{align-self:center;font-size:11.5px;color:var(--l3);margin:10px 0 2px}
 .tdiv.earlier{display:flex;align-items:center;justify-content:center;height:16px}
+/* A model switch between turns: two hairlines and the models on either side. */
+.msw{display:flex;align-items:center;gap:12px;width:100%;margin:8px 0 4px;user-select:none;min-width:0}
+.msw::before,.msw::after{content:"";flex:1 1 20px;min-width:16px;height:1px;background:var(--sep)}
+.msw-core{display:inline-flex;align-items:center;gap:6px;font-size:12px;line-height:18px;color:var(--l2);white-space:nowrap;max-width:calc(100% - 56px);min-width:0}
+.msw-side{display:inline-flex;align-items:center;gap:5px;min-width:0}
+.msw-from,.msw-to{overflow:hidden;text-overflow:ellipsis}
+.msw-to{color:var(--l1);font-weight:500}
+.msw-arrow{width:12px;height:12px;color:var(--l3);flex:none}
 /* The one who started the session speaks in a quiet raised bubble on the right; the agent writes plain text across the page. */
 .um{position:relative;align-self:flex-end;max-width:80%;margin-top:var(--sp-1)}
 .um .bub{background:var(--bub);color:var(--bub-fg);box-shadow:var(--bub-sh,none);border-radius:var(--r-xl);padding:9px 15px;font-size:var(--chat-size);line-height:1.625;white-space:pre-wrap;overflow-wrap:anywhere}

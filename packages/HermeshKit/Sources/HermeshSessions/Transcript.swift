@@ -60,6 +60,8 @@ public enum TranscriptItem: Equatable {
     /// (docs/agent-messages.md): incoming, written to the session (queued: it
     /// waits for a turn of its own), or written by its coding agent.
     case message(seq: UInt64, incoming: Bool, name: String, text: String, queued: Bool)
+    /// A model or provider switch recorded between turns (`MODEL_SWITCH` or cross-provider `HANDOFF`).
+    case modelSwitch(ModelSwitchRow)
     /// Where the session works, set up by its first turn: a worktree made, a branch switched to, or the folder kept.
     case workspace(WorkspaceRow)
 
@@ -68,9 +70,59 @@ public enum TranscriptItem: Equatable {
         case .turn(let s, _, _, _), .user(let s, _, _, _, _, _, _, _, _), .agent(let s, _, _), .question(let s, _, _),
              .planReview(let s, _, _, _), .turnEnd(let s, _, _), .error(let s, _), .message(let s, _, _, _, _): s
         case .tool(let t): t.seq
+        case .modelSwitch(let m): m.seq
         case .workspace(let w): w.seq
         }
     }
+}
+
+/// A model switch between records, showing the previous and target model selections.
+public struct ModelSwitchRow: Equatable, Sendable {
+    public var seq: UInt64
+    public var from: Hermesh_Session_V1_ModelSelection
+    public var to: Hermesh_Session_V1_ModelSelection
+    public var at: Date?
+
+    public init(seq: UInt64, from: Hermesh_Session_V1_ModelSelection, to: Hermesh_Session_V1_ModelSelection, at: Date? = nil) {
+        self.seq = seq
+        self.from = from
+        self.to = to
+        self.at = at
+    }
+}
+
+private func normModelSlug(_ raw: String) -> String {
+    let s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    return s == "default" ? "" : s
+}
+
+private func isModelSwitchItem(_ it: Hermesh_Session_V1_TurnItem) -> Bool {
+    guard it.kind == .modelSwitch || it.kind == .handoff, it.hasFromSelection, it.hasToSelection else { return false }
+    let f = it.fromSelection, t = it.toSelection
+    if f.instanceID.isEmpty && t.instanceID.isEmpty && normModelSlug(f.model).isEmpty && normModelSlug(t.model).isEmpty {
+        return false
+    }
+    return f.instanceID != t.instanceID || normModelSlug(f.model) != normModelSlug(t.model)
+}
+
+/// Human-readable endpoint label for one side of a model switch divider.
+public func switchEndpointLabel(
+    _ sel: Hermesh_Session_V1_ModelSelection,
+    crossProvider: Bool,
+    providers: [Hermesh_Session_V1_ProviderInstance] = [],
+    agents: [Hermesh_Machine_V1_AgentStatus] = []
+) -> String {
+    let inst = providers.first { $0.instanceID == sel.instanceID }
+    let providerTitle = (inst?.displayName).flatMap { $0.isEmpty ? nil : $0 } ?? agentTitle(sel.instanceID)
+    let slug = normModelSlug(sel.model)
+    if slug.isEmpty { return providerTitle }
+    let mName: String
+    if let entry = inst?.models.first(where: { $0.slug == slug }) {
+        mName = !entry.shortName.isEmpty ? entry.shortName : (!entry.name.isEmpty ? entry.name : slug)
+    } else {
+        mName = modelTitle(slug, agents.first(where: { $0.name == sel.instanceID })?.models ?? [])
+    }
+    return crossProvider && !providerTitle.isEmpty ? "\(providerTitle) · \(mName)" : mName
 }
 
 /// A session's first turn setting its folder up (a WORKSPACE item), as its row shows it.
@@ -317,6 +369,10 @@ public func sessionTranscript(_ proj: Hermesh_Session_V1_SessionProjection?) -> 
             out.append(.message(seq: seq, incoming: true, name: it.mailName.isEmpty ? it.mailAddress : it.mailName, text: it.text, queued: !startedOwnTurn && it.mailDelivered == "queued"))
         case .messageSent:
             out.append(.message(seq: seq, incoming: false, name: it.mailName.isEmpty ? it.mailAddress : it.mailName, text: it.text, queued: false))
+        case .modelSwitch, .handoff:
+            if isModelSwitchItem(it) {
+                out.append(.modelSwitch(ModelSwitchRow(seq: seq, from: it.fromSelection, to: it.toSelection, at: dateOf(it.createdAt, set: it.hasCreatedAt))))
+            }
         case .workspace:
             let state: WorkspaceRow.State = it.status == "completed" ? .done : it.status == "running" ? .running : .failed
             out.append(.workspace(WorkspaceRow(seq: seq, state: state, step: it.workspace,

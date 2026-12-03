@@ -2962,6 +2962,10 @@ func (e *Engine) DispatchMessage(ctx context.Context, p *Principal, req *session
 		if err := tx.SetRunGrantCeiling(startedRun.RunId, p.GrantCeiling); err != nil {
 			return err
 		}
+		swItem, err := maybeRecordModelSwitchBeforeRunTx(tx, sNow.SessionId, startedRun)
+		if err != nil {
+			return err
+		}
 		userItem := &sessionv1.TurnItem{
 			ItemId:      newID("itm"),
 			SessionId:   sNow.SessionId,
@@ -2986,6 +2990,17 @@ func (e *Engine) DispatchMessage(ctx context.Context, p *Principal, req *session
 				Session:   sNow,
 				Item:      supersededItem,
 				Request:   supersededReq,
+			}); err != nil {
+				return err
+			}
+		}
+		if swItem != nil {
+			if err := tx.AppendEvent(&sessionv1.SessionEvent{
+				SessionId: sNow.SessionId,
+				Type:      "item.updated",
+				Session:   sNow,
+				Run:       startedRun,
+				Item:      swItem,
 			}); err != nil {
 				return err
 			}
@@ -3336,6 +3351,10 @@ func (e *Engine) DeliverInboundMail(ctx context.Context, p *Principal, sessionID
 		if err := tx.SetRunGrantCeiling(startedRun.RunId, p.GrantCeiling); err != nil {
 			return err
 		}
+		swItem, err := maybeRecordModelSwitchBeforeRunTx(tx, sessionID, startedRun)
+		if err != nil {
+			return err
+		}
 		mailItem := &sessionv1.TurnItem{
 			ItemId:        newID("mail"),
 			SessionId:     sessionID,
@@ -3365,6 +3384,15 @@ func (e *Engine) DeliverInboundMail(ctx context.Context, p *Principal, sessionID
 				Session:   sNow,
 				Item:      supItem,
 				Request:   supReq,
+			})
+		}
+		if swItem != nil {
+			_ = tx.AppendEvent(&sessionv1.SessionEvent{
+				SessionId: sessionID,
+				Type:      "item.updated",
+				Session:   sNow,
+				Run:       startedRun,
+				Item:      swItem,
 			})
 		}
 		return tx.AppendEvent(&sessionv1.SessionEvent{
@@ -3964,7 +3992,7 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 			if liveLease != nil {
 				activeLease = liveLease
 				activePS = currentPS
-				if plan.ModelChanged || plan.OptionsChanged {
+				if plan.ModelChanged {
 					e.recordSwitchItem(sessionID, runID, prevSel, curRun.ModelSelection, "", "")
 				}
 			}
@@ -6842,14 +6870,61 @@ func summarizeDiffFiles(files []*sessionv1.CheckpointFile) *sessionv1.DiffStat {
 	return st
 }
 
+func normSelectionModel(m string) string {
+	m = strings.TrimSpace(m)
+	if m == "default" {
+		return ""
+	}
+	return m
+}
+
+func sameModelAndInstance(a, b *sessionv1.ModelSelection) bool {
+	return a.GetInstanceId() == b.GetInstanceId() && normSelectionModel(a.GetModel()) == normSelectionModel(b.GetModel())
+}
+
+func maybeRecordModelSwitchBeforeRunTx(tx *store.Tx, sessionID string, run *sessionv1.Run) (*sessionv1.TurnItem, error) {
+	if run == nil || run.Ordinal <= 1 || run.ModelSelection == nil {
+		return nil, nil
+	}
+	prior, err := tx.PriorRun(sessionID, run.Ordinal)
+	if err != nil || prior == nil || prior.ModelSelection == nil {
+		return nil, nil
+	}
+	if sameModelAndInstance(prior.ModelSelection, run.ModelSelection) {
+		return nil, nil
+	}
+	it := &sessionv1.TurnItem{
+		ItemId:        "sw_" + run.RunId,
+		SessionId:     sessionID,
+		RunId:         run.RunId,
+		Kind:          sessionv1.TurnItemKind_TURN_ITEM_KIND_MODEL_SWITCH,
+		Status:        "completed",
+		FromSelection: proto.Clone(prior.ModelSelection).(*sessionv1.ModelSelection),
+		ToSelection:   proto.Clone(run.ModelSelection).(*sessionv1.ModelSelection),
+	}
+	if err := tx.PutTurnItem(it); err != nil {
+		return nil, err
+	}
+	return it, nil
+}
+
 func (e *Engine) recordSwitchItem(sessionID, runID string, fromSel, toSel *sessionv1.ModelSelection, handoffStrategy, summary string) {
 	kind := sessionv1.TurnItemKind_TURN_ITEM_KIND_MODEL_SWITCH
 	if handoffStrategy != "" {
 		kind = sessionv1.TurnItemKind_TURN_ITEM_KIND_HANDOFF
 	}
+	itemID := "sw_" + runID
 	evs, _ := e.st.Mutate(func(tx *store.Tx) error {
+		if existing, err := tx.GetTurnItem(sessionID, itemID); err == nil && existing != nil {
+			if existing.FromSelection != nil {
+				fromSel = existing.FromSelection
+			}
+			if handoffStrategy == "" && existing.Kind == kind {
+				return nil
+			}
+		}
 		it := &sessionv1.TurnItem{
-			ItemId:          newID("sw"),
+			ItemId:          itemID,
 			SessionId:       sessionID,
 			RunId:           runID,
 			Kind:            kind,
@@ -7262,6 +7337,17 @@ func appendRunStarted(tx *store.Tx, sess *sessionv1.Session, run *sessionv1.Run,
 	if run == nil {
 		return nil
 	}
+	if swItem, err := tx.GetTurnItem(sess.SessionId, "sw_"+run.RunId); err == nil && swItem != nil {
+		if err := tx.AppendEvent(&sessionv1.SessionEvent{
+			SessionId: sess.SessionId,
+			Type:      "item.updated",
+			Session:   sess,
+			Run:       run,
+			Item:      swItem,
+		}); err != nil {
+			return err
+		}
+	}
 	return tx.AppendEvent(&sessionv1.SessionEvent{
 		SessionId: sess.SessionId,
 		Type:      "run.started",
@@ -7275,6 +7361,7 @@ func appendRunStarted(tx *store.Tx, sess *sessionv1.Session, run *sessionv1.Run,
 // Inbound mail runs reuse their existing MESSAGE_RECEIVED item (re-sequenced to the start of the
 // turn) instead of creating a duplicate USER_MESSAGE bubble.
 func activateQueuedRunItemTx(tx *store.Tx, sessionID string, run *sessionv1.Run, now *timestamppb.Timestamp) *sessionv1.TurnItem {
+	_, _ = maybeRecordModelSwitchBeforeRunTx(tx, sessionID, run)
 	if items, err := tx.RunTurnItems(sessionID, run.RunId); err == nil {
 		for _, existing := range items {
 			if existing.Kind == sessionv1.TurnItemKind_TURN_ITEM_KIND_MESSAGE_RECEIVED {
@@ -8779,6 +8866,17 @@ func (e *Engine) ManageQueue(ctx context.Context, p *Principal, req *sessionv1.M
 				var it *sessionv1.TurnItem
 				if i == 0 {
 					it = startedItem
+					if startedItem != nil && ur != nil {
+						if swItem, sErr := tx.GetTurnItem(req.SessionId, "sw_"+ur.RunId); sErr == nil && swItem != nil {
+							_ = tx.AppendEvent(&sessionv1.SessionEvent{
+								SessionId: req.SessionId,
+								Type:      "item.updated",
+								Session:   sNow,
+								Run:       ur,
+								Item:      swItem,
+							})
+						}
+					}
 				}
 				if err := tx.AppendEvent(&sessionv1.SessionEvent{
 					SessionId: req.SessionId,

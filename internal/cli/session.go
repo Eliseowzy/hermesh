@@ -1433,7 +1433,53 @@ func projectionEvents(proj *sessionv1.SessionProjection, compact bool) []synthEv
 				},
 				txt: strings.TrimSpace(txt) + "\n",
 			})
-		case sessionv1.TurnItemKind_TURN_ITEM_KIND_SYSTEM_NOTICE, sessionv1.TurnItemKind_TURN_ITEM_KIND_HANDOFF:
+		case sessionv1.TurnItemKind_TURN_ITEM_KIND_MODEL_SWITCH, sessionv1.TurnItemKind_TURN_ITEM_KIND_HANDOFF:
+			from, to := it.GetFromSelection(), it.GetToSelection()
+			fromModel, toModel := strings.TrimSpace(from.GetModel()), strings.TrimSpace(to.GetModel())
+			if fromModel == "default" {
+				fromModel = ""
+			}
+			if toModel == "default" {
+				toModel = ""
+			}
+			if from != nil && to != nil && (from.InstanceId != to.InstanceId || fromModel != toModel) {
+				cross := from.InstanceId != to.InstanceId
+				fmtSide := func(inst, m string) string {
+					if m == "" {
+						return inst
+					}
+					if cross && inst != "" {
+						return inst + "/" + m
+					}
+					return m
+				}
+				fromLabel, toLabel := fmtSide(from.InstanceId, fromModel), fmtSide(to.InstanceId, toModel)
+				all = append(all, rawEv{
+					at: t, ord: 2,
+					obj: func(seq uint64) object {
+						return object{
+							{"seq", seq}, {"ts", tsJSON(it.CreatedAt)}, {"turn", turn},
+							{"type", "model_switch"},
+							{"from", object{{"agent", from.InstanceId}, {"model", from.Model}}},
+							{"to", object{{"agent", to.InstanceId}, {"model", to.Model}}},
+						}
+					},
+					txt: fmt.Sprintf("── %s → %s ──\n", fromLabel, toLabel),
+				})
+				continue
+			}
+			if it.Kind == sessionv1.TurnItemKind_TURN_ITEM_KIND_MODEL_SWITCH || strings.TrimSpace(it.Text) == "" {
+				continue
+			}
+			txt := it.Text
+			all = append(all, rawEv{
+				at: t, ord: 2,
+				obj: func(seq uint64) object {
+					return object{{"seq", seq}, {"ts", tsJSON(it.CreatedAt)}, {"turn", turn}, {"type", "notice"}, {"text", txt}}
+				},
+				txt: fmt.Sprintf("ℹ %s\n", strings.TrimSpace(txt)),
+			})
+		case sessionv1.TurnItemKind_TURN_ITEM_KIND_SYSTEM_NOTICE:
 			txt := it.Text
 			all = append(all, rawEv{
 				at: t, ord: 2,

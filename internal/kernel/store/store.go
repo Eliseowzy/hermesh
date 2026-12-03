@@ -1060,6 +1060,30 @@ func (tx *Tx) QueuedRuns(sessionID string) ([]*sessionv1.Run, error) {
 	return out, rows.Err()
 }
 
+func (tx *Tx) PriorRun(sessionID string, beforeOrdinal uint32) (*sessionv1.Run, error) {
+	if beforeOrdinal <= 1 {
+		return nil, ErrNotFound
+	}
+	var b []byte
+	err := tx.tx.QueryRow(
+		`SELECT payload FROM runs
+		 WHERE session_id = ? AND ordinal > 0 AND ordinal < ? AND status NOT IN (?, ?, ?)
+		 ORDER BY ordinal DESC LIMIT 1`,
+		sessionID, beforeOrdinal,
+		int32(sessionv1.RunStatus_RUN_STATUS_QUEUED),
+		int32(sessionv1.RunStatus_RUN_STATUS_CANCELLED),
+		int32(sessionv1.RunStatus_RUN_STATUS_ROLLED_BACK),
+	).Scan(&b)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	r := &sessionv1.Run{}
+	return r, proto.Unmarshal(b, r)
+}
+
 func (s *Store) Runs(sessionID string) ([]*sessionv1.Run, error) {
 	rows, err := s.reader.Query(`SELECT payload FROM runs WHERE session_id = ? ORDER BY ordinal ASC, queue_order ASC`, sessionID)
 	if err != nil {

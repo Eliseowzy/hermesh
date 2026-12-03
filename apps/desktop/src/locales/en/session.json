@@ -46,6 +46,7 @@
     "messageFrom": "Message from {{name}}",
     "messageTo": "Message to {{name}}",
     "messageQueued": "queued for next turn",
+    "modelSwitched": "Switched from {{from}} to {{to}}",
     "taskFinished": "{{title}} finished",
     "unread": {
       "offline": "{{name}} is offline",

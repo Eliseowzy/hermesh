@@ -153,6 +153,8 @@ struct StepView: View {
                          note: note, turn: turn, turnActions: turnActions, seq: item.seq, quotes: quotes) { EmptyView() }
         case .workspace(let row):
             WorkspaceLine(row: row)
+        case .modelSwitch(let row):
+            ModelSwitchLine(row: row, machineID: session.machineID)
         case .agent(let seq, let text, let runID):
             AgentWords(seq: seq, text: text, live: live)
                 .environment(\.filesRun, runID)
@@ -345,6 +347,48 @@ private struct TurnTimeLine: View {
                 .padding(.top, 8)
                 .accessibilityIdentifier("turn-time-line")
         }
+    }
+}
+
+/// Minimalist hairline divider shown between records when a session switches models or providers.
+private struct ModelSwitchLine: View {
+    @Environment(AppModel.self) private var model
+    let row: ModelSwitchRow
+    let machineID: String
+
+    var body: some View {
+        let agents = model.machines.first { $0.machineID == machineID }?.status.agents ?? []
+        let cross = row.from.instanceID != row.to.instanceID
+        let fromLabel = switchEndpointLabel(row.from, crossProvider: cross, agents: agents)
+        let toLabel = switchEndpointLabel(row.to, crossProvider: cross, agents: agents)
+        HStack(spacing: 10) {
+            Rectangle().fill(Palette.separator).frame(height: 0.5)
+            HStack(spacing: 5) {
+                if !row.from.instanceID.isEmpty {
+                    AgentLogo(id: row.from.instanceID, size: 13.5)
+                }
+                Text(verbatim: fromLabel)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Image(systemName: "arrow.right")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+                if cross && !row.to.instanceID.isEmpty {
+                    AgentLogo(id: row.to.instanceID, size: 13.5)
+                }
+                Text(verbatim: toLabel)
+                    .fontWeight(.medium)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+            }
+            .font(.caption)
+            .layoutPriority(1)
+            Rectangle().fill(Palette.separator).frame(height: 0.5)
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(String(localized: "Switched from \(fromLabel) to \(toLabel)"))
+        .accessibilityIdentifier("model-switch-line")
     }
 }
 

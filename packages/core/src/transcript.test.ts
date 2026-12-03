@@ -34,6 +34,7 @@ import {
   parseTransientRetry,
   sessionWaitKind,
   shouldShowStepWait,
+  switchEndpointLabel,
 } from "./transcript";
 import {
   activeTodoSteps,
@@ -842,4 +843,55 @@ test("queued inbound mail stays out of mid-turn transcript while queued and rend
     text: "please commit and push",
     delivered: "turn",
   });
+});
+
+test("modelSwitch rows appear between records for model/provider changes and skip same-model handoffs or effort-only switches", () => {
+  const proj = create(SessionProjectionSchema, {
+    session: create(SessionSchema, { sessionId: "s_msw", status: SessionStatus.IDLE }),
+    runs: [
+      create(RunSchema, { runId: "r1", ordinal: 1, status: RunStatus.COMPLETED }),
+      create(RunSchema, { runId: "r2", ordinal: 2, status: RunStatus.COMPLETED }),
+      create(RunSchema, { runId: "r3", ordinal: 3, status: RunStatus.COMPLETED }),
+      create(RunSchema, { runId: "r4", ordinal: 4, status: RunStatus.COMPLETED }),
+    ],
+    items: [
+      item(1, "r1", TurnItemKind.USER_MESSAGE, { text: "turn 1" }),
+      item(2, "r1", TurnItemKind.ASSISTANT_MESSAGE, { text: "reply 1" }),
+      // Same provider model switch before Turn 2 user message:
+      item(3, "r2", TurnItemKind.MODEL_SWITCH, {
+        fromSelection: { instanceId: "claude", model: "claude-sonnet-4-6" },
+        toSelection: { instanceId: "claude", model: "claude-opus-4-6" },
+      }),
+      item(4, "r2", TurnItemKind.USER_MESSAGE, { text: "turn 2" }),
+      item(5, "r2", TurnItemKind.ASSISTANT_MESSAGE, { text: "reply 2" }),
+      // Same-model handoff (e.g. unresumable restart) must NOT draw a false switch divider:
+      item(6, "r3", TurnItemKind.HANDOFF, {
+        fromSelection: { instanceId: "claude", model: "claude-opus-4-6" },
+        toSelection: { instanceId: "claude", model: "claude-opus-4-6" },
+        handoffStrategy: "transcript_pack",
+      }),
+      item(7, "r3", TurnItemKind.USER_MESSAGE, { text: "turn 3" }),
+      // Cross-provider handoff before Turn 4 user message:
+      item(8, "r4", TurnItemKind.HANDOFF, {
+        fromSelection: { instanceId: "claude", model: "claude-opus-4-6" },
+        toSelection: { instanceId: "codex", model: "gpt-5.4" },
+        handoffStrategy: "cross_provider_summary",
+      }),
+      item(9, "r4", TurnItemKind.USER_MESSAGE, { text: "turn 4" }),
+    ],
+  });
+
+  const rows = sessionTranscript(proj);
+  expect(rows.map((r) => r.kind)).toEqual([
+    "turn", "user", "agent",
+    "turn", "modelSwitch", "user", "agent",
+    "turn", "user",
+    "turn", "modelSwitch", "user",
+  ]);
+  const switches = rows.filter((r) => r.kind === "modelSwitch");
+  expect(switches).toHaveLength(2);
+  expect(switchEndpointLabel(switches[0].from, false)).toBe("Sonnet 4.6");
+  expect(switchEndpointLabel(switches[0].to, false)).toBe("Opus 4.6");
+  expect(switchEndpointLabel(switches[1].from, true)).toBe("Claude Code · Opus 4.6");
+  expect(switchEndpointLabel(switches[1].to, true)).toBe("Codex · gpt-5.4");
 });

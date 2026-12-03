@@ -1809,6 +1809,62 @@ test("switching across providers in an active session asks for confirmation befo
   }
 });
 
+test("switching models between turns draws a minimalist divider between the records and coalesces idle multi-clicks", async () => {
+  const { app, page } = await launch();
+  try {
+    await page.getByTestId("nav-new-thread").click();
+    const bar = page.getByTestId("composer-bar");
+    const modelBtn = bar.getByRole("button", { name: "模型" });
+    const panel = page.getByTestId("model-traits-popover");
+    await pickFrom(modelBtn, panel.getByTestId("picker-model-scripted-fast"));
+
+    const input = page.getByTestId("thread-composer-input");
+    const log = page.getByRole("log", { name: "对话" });
+
+    // Turn 1 on Scripted Fast: no switch divider yet.
+    await input.fill("say 第一轮快速定位");
+    await input.press("Enter");
+    const reply1 = log.locator(".am").filter({ hasText: "第一轮快速定位" });
+    await expect(reply1).toBeVisible({ timeout: 15_000 });
+    await expect(log.getByTestId("model-switch-line")).toHaveCount(0);
+
+    // Multi-click while idle (Pro -> Fast -> Pro): coalesces into a single divider before Turn 2's prompt bubble.
+    await pickFrom(modelBtn, panel.getByTestId("picker-model-scripted-pro"));
+    await pickFrom(modelBtn, panel.getByTestId("picker-model-scripted-fast"));
+    await pickFrom(modelBtn, panel.getByTestId("picker-model-scripted-pro"));
+    await input.fill("say 第二轮深度重构");
+    await input.press("Enter");
+    const reply2 = log.locator(".am").filter({ hasText: "第二轮深度重构" });
+    await expect(reply2).toBeVisible({ timeout: 15_000 });
+
+    const dividers = log.getByTestId("model-switch-line");
+    await expect(dividers).toHaveCount(1);
+    await expect(dividers.first()).toContainText("Scripted Fast");
+    await expect(dividers.first()).toContainText("Scripted Pro");
+
+    const r1Box = (await reply1.boundingBox())!;
+    const sw1Box = (await dividers.first().boundingBox())!;
+    const u2Box = (await log.locator(".um").nth(1).boundingBox())!;
+    expect(sw1Box.y).toBeGreaterThan(r1Box.y);
+    expect(sw1Box.y).toBeLessThan(u2Box.y);
+
+    // Cross-provider switch (Scripted Pro -> Gemini 3 Pro) draws both provider names on the divider before Turn 3.
+    await pickFrom(modelBtn, panel.getByTestId("picker-model-gemini-3-pro"));
+    const confirm = page.getByRole("dialog", { name: "切换到 Gemini CLI？" });
+    await confirm.getByRole("button", { name: "切换到 Gemini CLI" }).click();
+    await expect(confirm).toBeHidden();
+    await input.fill("say 第三轮跨Agent接手");
+    await input.press("Enter");
+    await expect(log.locator(".am").filter({ hasText: "第三轮跨Agent接手" })).toBeVisible({ timeout: 15_000 });
+
+    await expect(dividers).toHaveCount(2);
+    await expect(dividers.nth(1)).toContainText("Scripted Agent · Scripted Pro");
+    await expect(dividers.nth(1)).toContainText("Gemini CLI · Gemini 3 Pro");
+  } finally {
+    await app.close();
+  }
+});
+
 test("live chain-of-thought peeks three lines while thinking, expands on click, and disappears when thinking ends", async () => {
   const { app, page } = await launch();
   try {

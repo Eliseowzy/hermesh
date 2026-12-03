@@ -1151,3 +1151,154 @@ func TestDaemonRestartActiveTurnAndHeldQueueRecovery(t *testing.T) {
 			afterCancel.Session.QueueHeld, afterCancel.Session.Status)
 	}
 }
+
+func TestModelSwitchRecordedBetweenTurnsWithDebounceAndOrdering(t *testing.T) {
+	ctx := context.Background()
+	eng, _, _ := openTestEngine(t, t.TempDir(), time.Minute)
+	defer eng.Close()
+	repo := initGitProject(t)
+	_ = eng.SyncWorkspace("repo", repo, "main", identityv1.Workspace_WORKSPACE_IN_PLACE, "", nil)
+	owner := OwnerPrincipal("dev_owner", "Owner")
+
+	// Turn 1 starts on scripted-fast.
+	started, err := eng.StartSession(ctx, owner, &sessionv1.StartSessionRequest{
+		ProjectId:      "repo",
+		ModelSelection: &sessionv1.ModelSelection{InstanceId: "scripted", Model: "scripted-fast"},
+		InitialPrompt:  "say turn1",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid := started.Session.SessionId
+	waitForSessionStatus(t, eng, owner, sid, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+
+	// 1. Multi-click idle UpdateSession (fast -> mini -> pro): must coalesce into ONE MODEL_SWITCH (fast -> pro)
+	// placed strictly BEFORE Turn 2's USER_MESSAGE!
+	for _, m := range []string{"scripted-mini", "scripted-pro"} {
+		if _, err := eng.UpdateSession(ctx, owner, &sessionv1.UpdateSessionRequest{
+			SessionId:      sid,
+			ModelSelection: &sessionv1.ModelSelection{InstanceId: "scripted", Model: m},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r2, err := eng.DispatchMessage(ctx, owner, &sessionv1.DispatchMessageRequest{
+		SessionId: sid,
+		Text:      "say turn2",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p2 := waitForSessionStatus(t, eng, owner, sid, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+
+	var switches []*sessionv1.TurnItem
+	var turn1ReplySeq, turn2UserSeq uint64
+	for _, it := range p2.Items {
+		if it.Kind == sessionv1.TurnItemKind_TURN_ITEM_KIND_ASSISTANT_MESSAGE && it.RunId == started.InitialRun.RunId {
+			turn1ReplySeq = it.Seq
+		}
+		if it.Kind == sessionv1.TurnItemKind_TURN_ITEM_KIND_USER_MESSAGE && it.RunId == r2.Run.RunId {
+			turn2UserSeq = it.Seq
+		}
+		if it.Kind == sessionv1.TurnItemKind_TURN_ITEM_KIND_MODEL_SWITCH || it.Kind == sessionv1.TurnItemKind_TURN_ITEM_KIND_HANDOFF {
+			switches = append(switches, it)
+		}
+	}
+	if len(switches) != 1 {
+		t.Fatalf("expected 1 coalesced MODEL_SWITCH item after idle multi-click, got %d: %+v", len(switches), switches)
+	}
+	sw1 := switches[0]
+	if sw1.GetFromSelection().GetModel() != "scripted-fast" || sw1.GetToSelection().GetModel() != "scripted-pro" {
+		t.Fatalf("unexpected switch models: from=%+v to=%+v", sw1.GetFromSelection(), sw1.GetToSelection())
+	}
+	if !(sw1.Seq > turn1ReplySeq && sw1.Seq < turn2UserSeq) {
+		t.Fatalf("expected switch item strictly between turn1 reply (%d) and turn2 user (%d), got seq=%d", turn1ReplySeq, turn2UserSeq, sw1.Seq)
+	}
+
+	// 2. Switching away and BACK to scripted-pro + changing reasoning effort only: must record ZERO new switches!
+	_, _ = eng.UpdateSession(ctx, owner, &sessionv1.UpdateSessionRequest{
+		SessionId:      sid,
+		ModelSelection: &sessionv1.ModelSelection{InstanceId: "scripted", Model: "scripted-fast"},
+	})
+	_, _ = eng.UpdateSession(ctx, owner, &sessionv1.UpdateSessionRequest{
+		SessionId: sid,
+		ModelSelection: &sessionv1.ModelSelection{
+			InstanceId: "scripted",
+			Model:      "scripted-pro",
+			Options: map[string]*sessionv1.OptionValue{
+				"reasoningEffort": {Kind: &sessionv1.OptionValue_StringValue{StringValue: "high"}},
+			},
+		},
+	})
+	_, err = eng.DispatchMessage(ctx, owner, &sessionv1.DispatchMessageRequest{
+		SessionId: sid,
+		Text:      "say turn3",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p3 := waitForSessionStatus(t, eng, owner, sid, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+	swCount := 0
+	for _, it := range p3.Items {
+		if it.Kind == sessionv1.TurnItemKind_TURN_ITEM_KIND_MODEL_SWITCH || it.Kind == sessionv1.TurnItemKind_TURN_ITEM_KIND_HANDOFF {
+			swCount++
+		}
+	}
+	if swCount != 1 {
+		t.Fatalf("switching back to same model or changing effort only must not add switch items, got %d", swCount)
+	}
+
+	// 3. Cold SpawnAndResume after idle reap with a new model: must still record MODEL_SWITCH before Turn 4 user message!
+	eng.Supervisor().ReapIdle(time.Now().Add(5 * time.Minute))
+	r4, err := eng.DispatchMessage(ctx, owner, &sessionv1.DispatchMessageRequest{
+		SessionId:      sid,
+		ModelSelection: &sessionv1.ModelSelection{InstanceId: "scripted", Model: "scripted-fast"},
+		Text:           "say turn4",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p4 := waitForSessionStatus(t, eng, owner, sid, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+
+	// 4. Cross-provider handoff (scripted-fast -> alt-agent/alt-1): upgrades sw_<runID> in place to HANDOFF before Turn 5 user message!
+	r5, err := eng.DispatchMessage(ctx, owner, &sessionv1.DispatchMessageRequest{
+		SessionId:      sid,
+		ModelSelection: &sessionv1.ModelSelection{InstanceId: "alt-agent", Model: "alt-1"},
+		Text:           "say turn5",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p5 := waitForSessionStatus(t, eng, owner, sid, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+
+	var sw4, u4, sw5, u5 *sessionv1.TurnItem
+	totalSwitches := 0
+	for _, it := range p4.Items {
+		if it.RunId == r4.Run.RunId && it.Kind == sessionv1.TurnItemKind_TURN_ITEM_KIND_MODEL_SWITCH {
+			sw4 = it
+		}
+		if it.RunId == r4.Run.RunId && it.Kind == sessionv1.TurnItemKind_TURN_ITEM_KIND_USER_MESSAGE {
+			u4 = it
+		}
+	}
+	for _, it := range p5.Items {
+		if it.Kind == sessionv1.TurnItemKind_TURN_ITEM_KIND_MODEL_SWITCH || it.Kind == sessionv1.TurnItemKind_TURN_ITEM_KIND_HANDOFF {
+			totalSwitches++
+		}
+		if it.RunId == r5.Run.RunId && it.Kind == sessionv1.TurnItemKind_TURN_ITEM_KIND_HANDOFF {
+			sw5 = it
+		}
+		if it.RunId == r5.Run.RunId && it.Kind == sessionv1.TurnItemKind_TURN_ITEM_KIND_USER_MESSAGE {
+			u5 = it
+		}
+	}
+	if sw4 == nil || u4 == nil || sw4.Seq >= u4.Seq || sw4.GetFromSelection().GetModel() != "scripted-pro" || sw4.GetToSelection().GetModel() != "scripted-fast" {
+		t.Fatalf("cold SpawnAndResume switch malformed: sw4=%+v u4=%+v", sw4, u4)
+	}
+	if sw5 == nil || u5 == nil || sw5.Seq >= u5.Seq || sw5.GetFromSelection().GetInstanceId() != "scripted" || sw5.GetToSelection().GetInstanceId() != "alt-agent" || sw5.Text == "" {
+		t.Fatalf("cross-provider handoff switch malformed: sw5=%+v u5=%+v", sw5, u5)
+	}
+	if totalSwitches != 3 {
+		t.Fatalf("expected exactly 3 total switch/handoff items across 5 turns, got %d", totalSwitches)
+	}
+}

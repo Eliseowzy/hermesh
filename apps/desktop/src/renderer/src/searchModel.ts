@@ -81,6 +81,13 @@ export type SessionExcerptInput = {
 
 const cleanExcerpt = (raw: string | undefined): string => (raw ? raw.replace(/\s+/g, " ").trim() : "");
 
+export type PointerPos = { x: number; y: number };
+
+/** Returns true when a mousemove actually moved the pointer, filtering browser-synthesized hover events on mount/scroll/animation. */
+export function hasPointerMoved(prev: PointerPos | null, x: number, y: number): boolean {
+  return prev === null || prev.x !== x || prev.y !== y;
+}
+
 export function buildSessionExcerpt(s: SessionExcerptInput): SessionExcerpt | null {
   if (s.waiting) {
     const text = cleanExcerpt(s.progress?.pendingQuestion?.items?.[0]?.text || s.progress?.lastMessageExcerpt);

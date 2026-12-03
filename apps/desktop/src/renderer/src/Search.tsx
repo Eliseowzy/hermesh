@@ -37,10 +37,12 @@ import { keys } from "./platform";
 import {
   buildSessionExcerpt,
   hasActiveSearchFilter,
+  hasPointerMoved,
   sessionBranch,
   shouldShowActions,
   splitHighlight,
   visibleFilterKeys,
+  type PointerPos,
 } from "./searchModel";
 import { grantLabel, machineName, senderName } from "./Sidebar";
 import { useStore, type Store } from "./store";
@@ -790,6 +792,19 @@ function PreviewPane({
   );
 }
 
+// Track the last real pointer coordinates across palette remounts so browser-synthesized
+// mousemove events fired during mount, animation, or keyboard scrolling cannot steal selection.
+let lastSearchPointer: PointerPos | null = null;
+if (typeof window !== "undefined") {
+  window.addEventListener(
+    "mousemove",
+    (e) => {
+      lastSearchPointer = { x: e.clientX, y: e.clientY };
+    },
+    { passive: true },
+  );
+}
+
 function PaletteRow({
   className = "",
   on,
@@ -810,7 +825,15 @@ function PaletteRow({
       aria-selected={on}
       tabIndex={-1}
       onClick={onPick}
-      onMouseMove={on ? undefined : onHover}
+      onMouseMove={
+        on
+          ? undefined
+          : (e) => {
+              if (!hasPointerMoved(lastSearchPointer, e.clientX, e.clientY)) return;
+              lastSearchPointer = { x: e.clientX, y: e.clientY };
+              onHover();
+            }
+      }
     >
       {children}
     </button>

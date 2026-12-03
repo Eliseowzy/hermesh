@@ -1,13 +1,13 @@
 import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Client, Machine } from "@hermesh/proto/local";
-import { FailureKind, QuestionResolution, type AttachmentRef, type Failure, type MessageQuote, type Session, type ToolCall, type ToolResult } from "@hermesh/proto/session";
+import { FailureKind, QuestionResolution, type AttachmentRef, type Failure, type MessageQuote, type ProviderInstance, type Session, type ToolCall, type ToolResult } from "@hermesh/proto/session";
 import {
   agoText, codingAgentTitle, dateOf, failureAdvice, failureHeadline, failureTitle, isArchivable,
-  interrupter, isInterruption, settledQuestionRows, stepSummary, toolObject, toolSummary, toolVerb,
-  turnTimeLine, workspaceDetails, workspaceSwitchFailureCopy, workspaceTitle, type FailedWorkspaceSwitch, type Step, type WorkspaceRow,
+  interrupter, isInterruption, settledQuestionRows, stepSummary, switchEndpointLabel, toolObject, toolSummary, toolVerb,
+  turnTimeLine, workspaceDetails, workspaceSwitchFailureCopy, workspaceTitle, type FailedWorkspaceSwitch, type ModelSwitchRow, type Step, type WorkspaceRow,
 } from "@hermesh/core";
-import { Mark, agentName } from "@hermesh/ui";
+import { AgentLogo, Mark, agentName } from "@hermesh/ui";
 import { sessions as sessionApi } from "../api";
 import { GrantAvatar, PopMenu, type MenuEntry } from "../components";
 import { Tile } from "../her/Composer";
@@ -361,7 +361,7 @@ function previousTurn(items: Step[], i: number): Date | undefined {
 export type ChatRow = VirtualRow & { it: Step; end: boolean; live: boolean; previous: Date | undefined };
 
 /** Each kind's height until rows of it are measured: only how long the scrollbar is depends on it. */
-export const rowHeights: Record<string, number> = { turn: 30, user: 64, agent: 220, tools: 32, question: 80, turnEnd: 36, message: 100, error: 36, workspace: 32 };
+export const rowHeights: Record<string, number> = { turn: 30, user: 64, agent: 220, tools: 32, question: 80, turnEnd: 36, message: 100, error: 36, workspace: 32, modelSwitch: 30 };
 
 /**
  * The rows the conversation draws, in order: the items but those that draw nothing (a time line within half an hour of
@@ -401,6 +401,7 @@ type RowProps = {
   live: boolean;
   sessionId: string;
   machineId?: string;
+  providers?: ProviderInstance[];
   clients: Client[];
   starter: string;
   previous: Date | undefined;
@@ -418,7 +419,7 @@ export const Row = memo(
   RowView,
   (a, b) =>
     sameStep(a.it, b.it) && a.rowKey === b.rowKey && a.end === b.end && a.live === b.live && a.sessionId === b.sessionId &&
-    a.machineId === b.machineId && a.clients === b.clients && a.starter === b.starter &&
+    a.machineId === b.machineId && a.providers === b.providers && a.clients === b.clients && a.starter === b.starter &&
     a.previous?.getTime() === b.previous?.getTime() && a.onOpenWakeTask === b.onOpenWakeTask &&
     a.onRewindTurn === b.onRewindTurn && a.onForkTurn === b.onForkTurn,
 );
@@ -444,12 +445,16 @@ function sameStep(a: Step, b: Step): boolean {
       return a.resolution === (b as typeof a).resolution;
     case "workspace":
       return a.state === (b as typeof a).state && a.step === (b as typeof a).step && a.failure === (b as typeof a).failure;
+    case "modelSwitch": {
+      const s = b as typeof a;
+      return a.from.instanceId === s.from.instanceId && a.from.model === s.from.model && a.to.instanceId === s.to.instanceId && a.to.model === s.to.model;
+    }
     default:
       return true;
   }
 }
 
-function RowView({ it, rowKey, end, live, sessionId, machineId, clients, starter, previous, onOpenWakeTask, onRewindTurn, onForkTurn }: RowProps) {
+function RowView({ it, rowKey, end, live, sessionId, machineId, providers, clients, starter, previous, onOpenWakeTask, onRewindTurn, onForkTurn }: RowProps) {
   const { t } = useTranslation("session");
   switch (it.kind) {
     case "turn":
@@ -561,6 +566,8 @@ function RowView({ it, rowKey, end, live, sessionId, machineId, clients, starter
       );
     case "workspace":
       return <WorkspaceLine id={rowKey} row={it} />;
+    case "modelSwitch":
+      return <ModelSwitchLine row={it} machineId={machineId} providers={providers} />;
     case "error": {
       const e = it.error;
       // Stopped before its turn began (queued or starting): an interruption, not a failure.
@@ -761,6 +768,38 @@ function InterruptNote({ failure, clients }: { failure: Failure | undefined; cli
   if (by === "owner") return <div className="tnote">{t("chat.interruptedByYou")}</div>;
   const label = clients.find((c) => c.clientId === by)?.label;
   return <div className="tnote">{label ? t("chat.interruptedBy", { name: agentName(label) }) : t("chat.interrupted")}</div>;
+}
+
+/** A minimalist hairline divider between records where the session switched models or providers. */
+function ModelSwitchLine({ row, machineId, providers }: { row: ModelSwitchRow; machineId?: string; providers?: ProviderInstance[] }) {
+  const { t } = useTranslation("session");
+  const st = useStore();
+  const agents = st.machines.find((x) => x.machineId === machineId)?.status?.agents;
+  const cross = row.from.instanceId !== row.to.instanceId;
+  const fromLabel = switchEndpointLabel(row.from, cross, { providers, agents });
+  const toLabel = switchEndpointLabel(row.to, cross, { providers, agents });
+  const fromRaw = cross ? `${row.from.instanceId}/${row.from.model || "default"}` : (row.from.model || "default");
+  const toRaw = cross ? `${row.to.instanceId}/${row.to.model || "default"}` : (row.to.model || "default");
+  return (
+    <div
+      className="msw"
+      role="separator"
+      aria-label={t("chat.modelSwitched", { from: fromLabel, to: toLabel })}
+      data-testid="model-switch-line"
+    >
+      <div className="msw-core" title={`${fromRaw} → ${toRaw}`}>
+        <span className="msw-side">
+          {row.from.instanceId !== "" && <AgentLogo agent={row.from.instanceId} size={14} />}
+          <span className="msw-from">{fromLabel}</span>
+        </span>
+        <Icon name="arrowR" className="msw-arrow" />
+        <span className="msw-side">
+          {cross && row.to.instanceId !== "" && <AgentLogo agent={row.to.instanceId} size={14} />}
+          <span className="msw-to">{toLabel}</span>
+        </span>
+      </div>
+    </div>
+  );
 }
 
 /** A time line before a turn, only for the first one and after a pause. */

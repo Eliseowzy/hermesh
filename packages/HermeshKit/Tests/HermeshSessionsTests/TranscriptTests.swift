@@ -55,6 +55,7 @@ private func kind(_ it: TranscriptItem) -> String {
     case .turnEnd: "turnEnd"
     case .error: "error"
     case .message: "message"
+    case .modelSwitch: "modelSwitch"
     case .workspace: "workspace"
     }
 }
@@ -736,4 +737,52 @@ private func kind(_ it: TranscriptItem) -> String {
     #expect(doneMsgs == [
         .message(seq: 16, incoming: true, name: "Her on yee-homebook", text: "please commit and push", queued: false),
     ])
+}
+
+@Test func modelSwitchRowsAppearBetweenTurnsAndSkipSameModelHandoffs() {
+    let proj: Hermesh_Session_V1_SessionProjection = .with {
+        $0.session = .with { $0.sessionID = "s_msw"; $0.status = .idle }
+        $0.runs = [
+            .with { $0.runID = "r1"; $0.ordinal = 1; $0.status = .completed },
+            .with { $0.runID = "r2"; $0.ordinal = 2; $0.status = .completed },
+            .with { $0.runID = "r3"; $0.ordinal = 3; $0.status = .completed },
+            .with { $0.runID = "r4"; $0.ordinal = 4; $0.status = .completed },
+        ]
+        $0.items = [
+            item(1, "r1", .userMessage) { $0.text = "turn 1" },
+            item(2, "r1", .assistantMessage) { $0.text = "reply 1" },
+            item(3, "r2", .modelSwitch) {
+                $0.fromSelection = .with { $0.instanceID = "claude"; $0.model = "claude-sonnet-4-6" }
+                $0.toSelection = .with { $0.instanceID = "claude"; $0.model = "claude-opus-4-6" }
+            },
+            item(4, "r2", .userMessage) { $0.text = "turn 2" },
+            item(5, "r3", .handoff) {
+                $0.fromSelection = .with { $0.instanceID = "claude"; $0.model = "claude-opus-4-6" }
+                $0.toSelection = .with { $0.instanceID = "claude"; $0.model = "claude-opus-4-6" }
+                $0.handoffStrategy = "transcript_pack"
+            },
+            item(6, "r3", .userMessage) { $0.text = "turn 3" },
+            item(7, "r4", .handoff) {
+                $0.fromSelection = .with { $0.instanceID = "claude"; $0.model = "claude-opus-4-6" }
+                $0.toSelection = .with { $0.instanceID = "codex"; $0.model = "gpt-5.4" }
+                $0.handoffStrategy = "cross_provider_summary"
+            },
+            item(8, "r4", .userMessage) { $0.text = "turn 4" },
+        ]
+    }
+    let rows = sessionTranscript(proj)
+    #expect(rows.map(kind) == [
+        "turn", "user", "agent",
+        "turn", "modelSwitch", "user",
+        "turn", "user",
+        "turn", "modelSwitch", "user",
+    ])
+    let switches = rows.compactMap { row -> ModelSwitchRow? in
+        if case .modelSwitch(let m) = row { return m } else { return nil }
+    }
+    #expect(switches.count == 2)
+    #expect(switchEndpointLabel(switches[0].from, crossProvider: false) == "Sonnet 4.6")
+    #expect(switchEndpointLabel(switches[0].to, crossProvider: false) == "Opus 4.6")
+    #expect(switchEndpointLabel(switches[1].from, crossProvider: true) == "Claude Code · Opus 4.6")
+    #expect(switchEndpointLabel(switches[1].to, crossProvider: true) == "Codex · gpt-5.4")
 }

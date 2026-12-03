@@ -1,5 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { Workspace } from "@hermesh/proto/identity";
+import type { AgentStatus } from "@hermesh/proto/machine";
 import {
   ActorKind,
   ApprovalDecision,
@@ -27,6 +28,8 @@ import {
   type MessageQuote,
   type ErrorEvent,
   type Failure,
+  type ModelSelection,
+  type ProviderInstance,
   type Question,
   type QuestionItem,
   type QuestionResolved,
@@ -40,7 +43,9 @@ import {
   type TurnItem,
   type WorkspaceStep,
 } from "@hermesh/proto/session";
+import { codingAgentTitle } from "./agents";
 import { t } from "./i18n";
+import { modelTitle } from "./machines";
 import { dateOf } from "./sessions";
 import { elapsedSeconds } from "./text";
 import { activeBackgroundItemIdsOf, activeBackgroundTasksOf } from "./threads";
@@ -62,8 +67,44 @@ export type TranscriptItem =
   | { kind: "turnEnd"; seq: bigint; end: TurnCompleted }
   | { kind: "error"; seq: bigint; error: ErrorEvent }
   | { kind: "message"; seq: bigint; direction: "in" | "out"; name: string; address: string; text: string; delivered: string }
+  /** A model or provider switch recorded between turns (`MODEL_SWITCH` or cross-provider `HANDOFF`). */
+  | ModelSwitchRow
   /** Where the session works, set up by its first turn: a worktree made, a branch switched to, or the folder kept. */
   | WorkspaceRow;
+
+/** A model switch between records, showing the previous and target model selections. */
+export type ModelSwitchRow = { kind: "modelSwitch"; seq: bigint; from: ModelSelection; to: ModelSelection; at: Date | undefined };
+
+function normModelSlug(m: string): string {
+  const s = m.trim();
+  return s === "default" ? "" : s;
+}
+
+function isModelSwitchItem(it: TurnItem): boolean {
+  if (it.kind !== TurnItemKind.MODEL_SWITCH && it.kind !== TurnItemKind.HANDOFF) return false;
+  const from = it.fromSelection;
+  const to = it.toSelection;
+  if (!from || !to) return false;
+  if (from.instanceId === "" && to.instanceId === "" && normModelSlug(from.model) === "" && normModelSlug(to.model) === "") return false;
+  return from.instanceId !== to.instanceId || normModelSlug(from.model) !== normModelSlug(to.model);
+}
+
+/** Human-readable endpoint label for one side of a model switch divider. */
+export function switchEndpointLabel(
+  sel: ModelSelection,
+  crossProvider: boolean,
+  opts?: { providers?: readonly ProviderInstance[]; agents?: readonly AgentStatus[] },
+): string {
+  const inst = opts?.providers?.find((p) => p.instanceId === sel.instanceId);
+  const agentName = inst?.displayName || codingAgentTitle(sel.instanceId);
+  const slug = normModelSlug(sel.model);
+  if (slug === "") return agentName;
+  const fromCatalog = inst?.models.find((m) => m.slug === slug);
+  const mName = fromCatalog
+    ? fromCatalog.shortName || fromCatalog.name || slug
+    : modelTitle(slug, opts?.agents?.find((a) => a.name === sel.instanceId)?.models);
+  return crossProvider && agentName !== "" ? `${agentName} · ${mName}` : mName;
+}
 
 /** A session's first turn setting its folder up (a WORKSPACE item), as its row shows it. failure: why, as the machine said. */
 export type WorkspaceRow = { kind: "workspace"; seq: bigint; state: "running" | "done" | "failed"; step: WorkspaceStep; failure: string };
@@ -412,6 +453,12 @@ export function sessionTranscript(proj: SessionProjection | null | undefined): T
           text: it.text,
           delivered: "",
         });
+        break;
+      case TurnItemKind.MODEL_SWITCH:
+      case TurnItemKind.HANDOFF:
+        if (isModelSwitchItem(it)) {
+          out.push({ kind: "modelSwitch", seq, from: it.fromSelection!, to: it.toSelection!, at });
+        }
         break;
       case TurnItemKind.WORKSPACE:
         if (it.workspace) {

@@ -4,6 +4,7 @@ import type { SessionFilter } from "@hermesh/core";
 import {
   buildSessionExcerpt,
   hasActiveSearchFilter,
+  hasPointerMoved,
   sessionBranch,
   shouldShowActions,
   splitHighlight,
@@ -112,5 +113,12 @@ describe("searchModel", () => {
       }),
       { kind: "latest", text: "已完成主题对齐" },
     );
+  });
+
+  it("ignores stationary synthetic mousemove coordinates while allowing real pointer movement", () => {
+    assert.equal(hasPointerMoved(null, 320, 240), true);
+    assert.equal(hasPointerMoved({ x: 320, y: 240 }, 320, 240), false);
+    assert.equal(hasPointerMoved({ x: 320, y: 240 }, 321, 240), true);
+    assert.equal(hasPointerMoved({ x: 320, y: 240 }, 320, 241), true);
   });
 });

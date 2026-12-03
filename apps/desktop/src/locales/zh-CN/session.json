@@ -46,6 +46,7 @@
     "messageFrom": "来自 {{name}} 的消息",
     "messageTo": "发给 {{name}} 的消息",
     "messageQueued": "将在下一轮处理",
+    "modelSwitched": "模型已从 {{from}} 切换为 {{to}}",
     "taskFinished": "{{title}} 已完成",
     "unread": {
       "offline": "{{name}} 离线了",

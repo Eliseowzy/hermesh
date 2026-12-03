@@ -752,7 +752,7 @@ html.blurred .ctitle h2,html.blurred .set-top h1,html.blurred .update-title{colo
 .insp-facts .insp-gear:hover .ic{color:var(--l1)}
 .ilinks{display:flex;flex-direction:column;gap:5px;align-items:flex-start;font-size:12px}
 /* A centered 728px conversation with 52px gutters, inset 20px inside the 768px composer column (32px gutters) at every width. */
-.dbody{max-width:calc(var(--conversation-width) + 2 * var(--chat-gutter));margin:0 auto;padding:24px var(--chat-gutter) 40px}
+.dbody{max-width:calc(var(--conversation-width) + 2 * var(--chat-gutter));margin:0 auto;padding:24px clamp(18px,7%,var(--chat-gutter)) 40px}
 .tr{display:flex;flex-direction:column;gap:var(--sp-2)}
 /* A conversation row's own box (useVirtualRows measures it): its parts (a time line and a message) as far apart
    as rows are. The space for rows not drawn is never what the browser keeps in place while things above change. */

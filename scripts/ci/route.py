@@ -8,11 +8,11 @@ import subprocess
 
 FLAGS = ("go", "go_macos", "go_e2e", "linux_docker", "screen_linux", "windows", "windows_arm",
          "windows_e2e", "app", "desktop_e2e", "desktop_macos", "desktop_her", "her_integration", "windows_app",
-         "mac_native", "ios", "hermeshkit", "packaging")
+         "mac_screen", "mac_signer", "ios", "hermeshkit", "packaging")
 # Unknown files exercise all component smoke tests. Known files in the same diff
 # can still request a deeper suite, such as a changed desktop or Go E2E test.
 COMPONENTS = {"go", "go_macos", "screen_linux", "windows", "windows_arm", "app",
-              "windows_app", "mac_native", "ios", "hermeshkit", "packaging"}
+              "windows_app", "mac_screen", "mac_signer", "ios", "hermeshkit", "packaging"}
 DOC_FILES = {"AGENTS.md", "LICENSE", "README.md", "README.zh-CN.md"}
 # Desktop specs covered on Ubuntu (e2e/desktop_test.go linuxSpecs minus health,
 # which stays on macOS because Linux counts threads against RLIMIT_NPROC).
@@ -37,14 +37,15 @@ RULES = (
       "packages/her-protocol/", "her/crates/her-protocol/", "packages/her-client/testdata/"),
      ("go", "app", "desktop_her", "her_integration", "ios", "hermeshkit")),
     (("proto/", "gen/", "packages/proto/", "internal/preview/testdata/", "internal/owner/testdata/"),
-     ("go", "app", "ios", "hermeshkit", "mac_native", "windows")),
-    (("apps/desktop/src/renderer/src/session/markdown/", "apps/desktop/package.json",
+     ("go", "app", "ios", "hermeshkit", "mac_signer", "windows")),
+    (("apps/desktop/src/renderer/src/session/markdown/theme.ts", "apps/desktop/package.json",
       "pnpm-lock.yaml", "pnpm-workspace.yaml"), ("app", "ios", "windows_app")),
     (("apps/ios/scripts/test-demo.sh",), ("ios", "hermeshkit")),
     (("apps/ios/",), ("ios",)),
     (("packages/HermeshKit/Tests/", "packages/HermeshKit/test.sh"), ("hermeshkit",)),
-    (("packages/HermeshKit/",), ("ios", "hermeshkit", "mac_native")),
-    (("apps/signer/macos/", "apps/screen/macos/"), ("mac_native",)),
+    (("packages/HermeshKit/",), ("ios", "hermeshkit", "mac_signer")),
+    (("apps/signer/macos/",), ("mac_signer",)),
+    (("apps/screen/macos/",), ("mac_screen",)),
     (("apps/screen/linux/",), ("screen_linux",)),
     (("e2e/harness", "e2e/main_test.go"), ("go", "go_e2e", "go_macos", "linux_docker", "app", "desktop_e2e",
                                            "desktop_macos", "desktop_her", "her_integration", "windows", "windows_app", "windows_e2e", "screen_linux")),

@@ -45,18 +45,19 @@ jobs:
       ios_shards: ${{ steps.ios.outputs.shards }}
       ios_multi: ${{ steps.ios.outputs.multi }}
       packaging: ${{ steps.route.outputs.packaging }}
-      mac_native: ${{ steps.route.outputs.mac_native }}
-      # The hermeshkit and mac_native checks share one Mac.
-      mac_swift: ${{ steps.route.outputs.hermeshkit == 'true' || steps.route.outputs.mac_native == 'true' }}
+      mac_screen: ${{ steps.route.outputs.mac_screen || steps.route.outputs.mac_native || 'false' }}
+      mac_signer: ${{ steps.route.outputs.mac_signer || steps.route.outputs.mac_native || 'false' }}
+      # The hermeshkit, mac_screen and mac_signer checks share one Mac.
+      mac_swift: ${{ steps.route.outputs.hermeshkit == 'true' || steps.route.outputs.mac_screen == 'true' || steps.route.outputs.mac_signer == 'true' || steps.route.outputs.mac_native == 'true' }}
       go_macos: ${{ steps.route.outputs.go_macos }}
       go_e2e: ${{ steps.route.outputs.go_e2e }}
+      go_e2e_job: ${{ steps.desktop.outputs.go_e2e_job }}
       linux_docker: ${{ steps.route.outputs.linux_docker }}
       her_integration: ${{ steps.route.outputs.her_integration }}
       console_only: ${{ steps.route.outputs.console_only }}
       desktop_e2e: ${{ steps.route.outputs.desktop_e2e }}
-      # On a pull request Linux runs desktop specs (all 4 shards for desktop_e2e,
-      # or a single shell smoke for pure renderer/core changes) so cheap Ubuntu
-      # handles what does not need macOS; main runs macOS directly.
+      # On main/full runs Linux handles Linux-capable desktop specs in 4 parallel shards
+      # so macOS app stays fast; pull requests stay on fast compile + unit tests (app-js).
       desktop_linux: ${{ steps.desktop.outputs.desktop_linux }}
       desktop_linux_shards: ${{ steps.desktop.outputs.shards }}
     steps:
@@ -90,16 +91,20 @@ jobs:
             decision="$result"
           fi
           printf '%s\n' "$decision" | tee -a "$GITHUB_OUTPUT"
-      # The review suite, or two or more suites, run on simulators of their own
-      # with one build (ios-build); the demo task alone or one suite runs in one
-      # job, where the build's upload and another Mac would cost more than they save.
+      # Pull requests run a fast single-job Debug compile check (app + UI tests) with no
+      # simulator boot. Main and manual full runs build Release once (ios-build) and shard
+      # the simulator review suites across simulators.
       - name: iOS UI test shards
         id: ios
         env:
+          EVENT: ${{ github.event_name }}
+          FULL: ${{ inputs.full }}
           SUITE: ${{ (inputs.full || steps.route.outputs.mode == 'full') && 'full' || steps.route.outputs.ios_suite || 'smoke' }}
           SELECTED: ${{ inputs.full || steps.route.outputs.mode == 'full' || steps.route.outputs.ios == 'true' }}
         run: |
-          if [ "$SELECTED" != true ]; then
+          if [ "$EVENT" = pull_request ] && [ "$FULL" != true ]; then
+            shards='["compile"]'
+          elif [ "$SELECTED" != true ]; then
             shards='["smoke"]'
           elif [ "$SUITE" = full ]; then
             shards='["full/1","full/2","full/3","full/4","full/5"]'
@@ -111,43 +116,42 @@ jobs:
           fi
           multi=$(jq -r 'length > 1' <<< "$shards")
           printf 'shards=%s\nmulti=%s\n' "$shards" "$multi" | tee -a "$GITHUB_OUTPUT"
-      - name: Desktop and Her job plan
+      - name: Desktop, Go E2E and Her job plan
         id: desktop
         env:
           EVENT: ${{ github.event_name }}
           EXHAUSTIVE: ${{ inputs.full || steps.route.outputs.mode == 'full' }}
+          GO: ${{ steps.route.outputs.go }}
           APP: ${{ steps.route.outputs.app }}
           DESKTOP_E2E: ${{ steps.route.outputs.desktop_e2e }}
-          DESKTOP_MACOS: ${{ steps.route.outputs.desktop_macos }}
           HER_INT: ${{ steps.route.outputs.her_integration }}
           CONSOLE_ONLY: ${{ steps.route.outputs.console_only }}
         run: |
+          go_e2e_job=false
           her_job=false
-          if [ "$EXHAUSTIVE" = true ] || [ "$HER_INT" = true ]; then
-            her_job=true
-          fi
           desktop_linux=false
-          shards='[{"specs":"shell","run":"^TestDesktop$/^shell$","skip":""}]'
-          if [ "$EVENT" = pull_request ] && [ "$CONSOLE_ONLY" != true ]; then
-            if [ "$EXHAUSTIVE" = true ] || [ "$DESKTOP_E2E" = true ]; then
-              desktop_linux=true
-              shards='[{"specs":"clipboard-session","run":"^TestDesktop$/^session$","skip":""},{"specs":"clipboard-settings","run":"^TestDesktop$/^(settings|sheets)$","skip":""},{"specs":"long","run":"^TestDesktop$/^(sessionlist|onboarding|conversation|thread-v2)$","skip":""},{"specs":"others","run":"^TestDesktop$","skip":"^TestDesktop$/^(health|session|settings|sheets|sessionlist|onboarding|conversation|thread-v2)$"}]'
-            elif [ "$APP" = true ]; then
-              desktop_linux=true
-              shards='[{"specs":"shell","run":"^TestDesktop$/^shell$","skip":""}]'
-            fi
-          fi
-          # Backward-compatible fallback when a PR's base route.py predates desktop_macos.
-          need_macos_e2e="${DESKTOP_MACOS:-$DESKTOP_E2E}"
           app_macos=false
-          if [ "$CONSOLE_ONLY" != true ]; then
-            if [ "$EXHAUSTIVE" = true ] || [ "$need_macos_e2e" = true ]; then
-              app_macos=true
-            elif [ "$EVENT" != pull_request ] && [ "$APP" = true ]; then
-              app_macos=true
+          shards='[{"specs":"shell","run":"^TestDesktop$/^shell$","skip":""}]'
+          # Pull requests stop at fast compile, lint, and unit checks; full E2E and
+          # integration suites run on main pushes and manual workflow_dispatch runs.
+          if [ "$EVENT" != pull_request ]; then
+            if [ "$EXHAUSTIVE" = true ] || [ "$GO" = true ]; then
+              go_e2e_job=true
+            fi
+            if [ "$EXHAUSTIVE" = true ] || [ "$HER_INT" = true ]; then
+              her_job=true
+            fi
+            if [ "$CONSOLE_ONLY" != true ]; then
+              if [ "$EXHAUSTIVE" = true ] || [ "$DESKTOP_E2E" = true ]; then
+                desktop_linux=true
+                shards='[{"specs":"clipboard-session","run":"^TestDesktop$/^session$","skip":""},{"specs":"clipboard-settings","run":"^TestDesktop$/^(settings|sheets)$","skip":""},{"specs":"long","run":"^TestDesktop$/^(sessionlist|onboarding|conversation|thread-v2)$","skip":""},{"specs":"others","run":"^TestDesktop$","skip":"^TestDesktop$/^(health|session|settings|sheets|sessionlist|onboarding|conversation|thread-v2)$"}]'
+                app_macos=true
+              elif [ "$APP" = true ]; then
+                app_macos=true
+              fi
             fi
           fi
-          printf 'her_job=%s\ndesktop_linux=%s\nshards=%s\napp_macos=%s\n' "$her_job" "$desktop_linux" "$shards" "$app_macos" >> "$GITHUB_OUTPUT"
+          printf 'go_e2e_job=%s\nher_job=%s\ndesktop_linux=%s\nshards=%s\napp_macos=%s\n' "$go_e2e_job" "$her_job" "$desktop_linux" "$shards" "$app_macos" >> "$GITHUB_OUTPUT"
       - name: Validate Her public content and generated reference
         if: steps.route.outputs.mode == 'full' || steps.route.outputs.her_static == 'true'
         run: |
@@ -187,7 +191,19 @@ jobs:
       - name: Trust the restored Go core
         if: steps.core.outputs.cache-hit == 'true'
         run: touch apps/ios/build/HermeshCore.xcframework/Info.plist
+      - name: Cache iOS web bundles
+        id: web_bundles
+        uses: actions/cache@v4
+        with:
+          path: |
+            apps/ios/build/Highlighter
+            apps/ios/build/Diagram
+          key: ios-web-bundles-${{ hashFiles('apps/ios/scripts/highlighter/**', 'apps/desktop/src/renderer/src/session/markdown/theme.ts', 'apps/ios/scripts/diagram/**', 'pnpm-lock.yaml') }}
+      - name: Trust the restored iOS web bundles
+        if: steps.web_bundles.outputs.cache-hit == 'true'
+        run: touch apps/ios/build/Highlighter/highlighter.js apps/ios/build/Diagram/mermaid.min.js
       - name: Cache SwiftPM packages
+        id: spm
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/spm-cache
@@ -196,6 +212,7 @@ jobs:
       - name: Build the app and its UI tests
         env:
           SPM_CACHE_DIR: ${{ runner.temp }}/spm-cache
+          SPM_CACHE_HIT: ${{ steps.spm.outputs.cache-hit == 'true' && '1' || '' }}
         run: apps/ios/scripts/test-demo-ui.sh "$RUNNER_TEMP/ios-demo" build
       # An artifact keeps no file modes: the products go as a tarball.
       - name: Pack the products
@@ -251,8 +268,21 @@ jobs:
       - name: Trust the restored Go core
         if: steps.core.outputs.cache-hit == 'true'
         run: touch apps/ios/build/HermeshCore.xcframework/Info.plist
+      - name: Cache iOS web bundles
+        if: needs.changes.outputs.ios_multi != 'true'
+        id: web_bundles
+        uses: actions/cache@v4
+        with:
+          path: |
+            apps/ios/build/Highlighter
+            apps/ios/build/Diagram
+          key: ios-web-bundles-${{ hashFiles('apps/ios/scripts/highlighter/**', 'apps/desktop/src/renderer/src/session/markdown/theme.ts', 'apps/ios/scripts/diagram/**', 'pnpm-lock.yaml') }}
+      - name: Trust the restored iOS web bundles
+        if: steps.web_bundles.outputs.cache-hit == 'true'
+        run: touch apps/ios/build/Highlighter/highlighter.js apps/ios/build/Diagram/mermaid.min.js
       - name: Cache SwiftPM packages
         if: needs.changes.outputs.ios_multi != 'true'
+        id: spm
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/spm-cache
@@ -273,9 +303,10 @@ jobs:
           SUITE: ${{ matrix.tests }}
           PREBUILT: ${{ needs.changes.outputs.ios_multi == 'true' && '1' || '' }}
           SPM_CACHE_DIR: ${{ needs.changes.outputs.ios_multi != 'true' && format('{0}/spm-cache', runner.temp) || '' }}
+          SPM_CACHE_HIT: ${{ steps.spm.outputs.cache-hit == 'true' && '1' || '' }}
         run: apps/ios/scripts/test-demo-ui.sh "$RUNNER_TEMP/ios-demo" "$SUITE"
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: failure() || (always() && matrix.tests != 'compile')
         with:
           name: ios-demo-release-${{ strategy.job-index }}
           path: |
@@ -304,18 +335,21 @@ jobs:
         run: go tool buf breaking --against '.git#branch=origin/main'
       - name: unit tests
         run: make test
+      - name: compile e2e tests
+        if: matrix.os == 'ubuntu-latest' && github.event_name == 'pull_request'
+        run: go test -c -o /dev/null ./e2e
       - name: installer terminal interaction
         run: python3 scripts/test_install.py
       - name: Linux installer and systemd containers
-        if: matrix.os == 'ubuntu-latest' && (needs.changes.outputs.exhaustive == 'true' || needs.changes.outputs.linux_docker == 'true')
+        if: github.event_name != 'pull_request' && matrix.os == 'ubuntu-latest' && (needs.changes.outputs.exhaustive == 'true' || needs.changes.outputs.linux_docker == 'true')
         run: go test ./e2e -run '^(TestLinuxMachineInDocker|TestLinuxFirstInstall|TestLinuxUninstall|TestLinuxUpdate|TestLinuxInstallAndProviderSessions)$' -count=1 -v -timeout 15m
         env:
           HERMESH_DOCKER: "1"
-  # The Go end-to-end tests beside go's unit tests, on the same systems: all of them in three
-  # shards when routing asks for them (make e2e locally), else the relay, daemon and CLI journey.
+  # The Go end-to-end tests on main/full runs: all of them in four shards when
+  # routing asks for them (make e2e locally), else the relay, daemon and CLI journey.
   go-e2e:
     needs: changes
-    if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.go == 'true'
+    if: needs.changes.outputs.go_e2e_job == 'true'
     strategy:
       # Each shard says what failed in its own tests, whatever another's do.
       fail-fast: false
@@ -349,11 +383,14 @@ jobs:
         with:
           go-version-file: go.mod
       - name: lint and unit tests
+        env:
+          RELEASE_FLAG: ${{ github.event_name == 'pull_request' && '' || '--release' }}
         run: |
           toolchain="$(sed -n 's/^channel = "\(.*\)"/\1/p' apps/screen/linux/rust-toolchain.toml)"
-          docker run --rm -v "$PWD/apps/screen/linux:/src" -w /src -e RUSTFLAGS="-C target-feature=-crt-static" "rust:$toolchain-alpine" \
-            sh -c 'apk add --no-cache build-base nasm >/dev/null && cargo fmt --check && cargo clippy --locked --release --all-targets -- -D warnings && cargo test --locked --release'
+          docker run --rm -v "$PWD/apps/screen/linux:/src" -w /src -e RUSTFLAGS="-C target-feature=-crt-static" -e RELEASE_FLAG "rust:$toolchain-alpine" \
+            sh -c 'apk add --no-cache build-base nasm >/dev/null && cargo fmt --check && cargo clippy --locked $RELEASE_FLAG --all-targets -- -D warnings && cargo test --locked $RELEASE_FLAG'
       - name: end to end
+        if: github.event_name != 'pull_request'
         run: go test ./e2e -run TestLinuxScreen -count=1 -v -timeout 30m
         env:
           HERMESH_DOCKER: "1"
@@ -381,6 +418,7 @@ jobs:
           path: ${{ runner.temp }}/panel
           if-no-files-found: ignore
       - name: install.ps1 and the signer
+        if: github.event_name != 'pull_request'
         run: go test ./e2e -run '^(TestWindowsInstall|TestWindowsSigner)$' -count=1 -v
   # Windows on Arm: the signer, whose panel draws through Windows' own APIs.
   windows-arm:
@@ -406,7 +444,7 @@ jobs:
   # failures do not fail the run yet.
   windows-e2e:
     needs: changes
-    if: needs.changes.outputs.exhaustive == 'true' || needs.changes.outputs.windows_e2e == 'true'
+    if: github.event_name != 'pull_request' && (needs.changes.outputs.exhaustive == 'true' || needs.changes.outputs.windows_e2e == 'true')
     runs-on: windows-latest
     continue-on-error: true
     steps:
@@ -454,14 +492,19 @@ jobs:
           path: ${{ steps.pnpm.outputs.path }}
           key: pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: pnpm-${{ runner.os }}-${{ runner.arch }}-
-      - name: Console types
+      - name: Console types and unit tests
         if: needs.changes.outputs.console_only == 'true'
         run: |
           pnpm install --frozen-lockfile
           pnpm --filter @hermesh/her-console typecheck
+          pnpm --filter @hermesh/her-console test
       - name: types and unit tests
         if: needs.changes.outputs.console_only != 'true'
-        run: make test-app-js
+        run: |
+          make test-app-js
+          if [ "${{ needs.changes.outputs.mode == 'full' || needs.changes.outputs.her_integration == 'true' }}" = true ]; then
+            pnpm --filter @hermesh/her-console test
+          fi
   # Her integration and console E2E on Linux, off the macOS critical path.
   her-integration:
     needs: changes
@@ -619,7 +662,7 @@ jobs:
           SKIP: ${{ matrix.skip }}
   windows-app:
     needs: changes
-    if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.windows_app == 'true'
+    if: github.event_name != 'pull_request' && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.windows_app == 'true')
     runs-on: windows-latest
     continue-on-error: true
     steps:
@@ -653,7 +696,7 @@ jobs:
         run: go test ./e2e -run "${{ (github.event_name == 'pull_request' && needs.changes.outputs.exhaustive != 'true') && '^TestDesktop$/^(windows|shell)$' || '^TestDesktop$' }}" -count=1 -v -timeout 30m
 
   # The Swift packages: HermeshKit (hermeshkit) and the Mac's screen helper and
-  # signer (mac_native), on one Mac, each part when it is routed.
+  # signer (mac_screen / mac_signer), on one Mac, each part when it is routed.
   mac-native:
     needs: changes
     if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.mac_swift == 'true'
@@ -662,6 +705,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Swift package tests and offline demo checks
         if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.hermeshkit == 'true'
+        env:
+          SWIFT_BUILD_CONFIG: ${{ github.event_name == 'pull_request' && 'debug' || 'release' }}
         run: packages/HermeshKit/test.sh "$RUNNER_TEMP/hermeshkit"
       - uses: actions/upload-artifact@v4
         if: always() && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.hermeshkit == 'true')
@@ -670,14 +715,14 @@ jobs:
           path: ${{ runner.temp }}/hermeshkit/*.log
           if-no-files-found: ignore
       - uses: actions/setup-go@v5
-        if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.mac_native == 'true'
+        if: github.event_name != 'pull_request' && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.mac_signer == 'true')
         with:
           go-version-file: go.mod
-      - if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.mac_native == 'true'
+      - if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.mac_screen == 'true'
         run: swift test --package-path apps/screen/macos
-      - if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.mac_native == 'true'
+      - if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.mac_signer == 'true'
         run: swift test --package-path apps/signer/macos
-      - if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.mac_native == 'true'
+      - if: github.event_name != 'pull_request' && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.mac_signer == 'true')
         run: go test ./e2e -run '^TestSigner(App|SeesCaller)$' -count=1 -v -timeout 10m
 
   packaging:
@@ -731,11 +776,12 @@ jobs:
             | if $changes.result != "success" then error("changes: \($changes.result)")
               elif $mode != "full" and $mode != "routed" then error("Invalid CI mode: \($mode)")
               else
-                ({go: "go", "go-e2e": "go", "screen-linux": "screen_linux", windows: "windows",
-                  "windows-arm": "windows_arm", "app-js": "app", "ios-demo": "ios", "ios-build": "ios_multi",
+                ({go: "go", "screen-linux": "screen_linux", windows: "windows",
+                  "windows-arm": "windows_arm", "app-js": "app", "ios-demo": "ios",
                   "mac-native": "mac_swift", packaging: "packaging"} | to_entries)
-                # Jobs whose flag holds in a full run too.
-                + ({app: "app_macos", "her-integration": "her_job", "desktop-linux": "desktop_linux"} | to_entries | map(.exact = true))
+                # Jobs whose flag holds in a full run too (and on PRs where heavy E2E/builds are skipped).
+                + ({"go-e2e": "go_e2e_job", "ios-build": "ios_multi", app: "app_macos",
+                    "her-integration": "her_job", "desktop-linux": "desktop_linux"} | to_entries | map(.exact = true))
                 | map(.key as $job | .exact as $exact
                     | $changes.outputs[.value] as $flag
                     | (if $mode == "full" and ($exact | not) or $flag == "true" then "success"

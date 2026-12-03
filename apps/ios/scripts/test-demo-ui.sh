@@ -2,7 +2,8 @@
 # Release reviewer path on a new, disposable simulator. Never uses a user's signed-in simulator or device.
 #   test-demo-ui.sh <out> [full]           build, then the review suite, with the real preferences seeded and checked
 #   test-demo-ui.sh <out> "smoke Suite…"   build, then the demo task (smoke) and/or the named suites
-#   test-demo-ui.sh <out> build            build only (CI's iOS shards then run on what it left in <out>/derived)
+#   test-demo-ui.sh <out> build            Release build only (CI's iOS shards then run on what it left in <out>/derived)
+#   test-demo-ui.sh <out> compile          Debug compile check only (app + UI tests for iOS Simulator, no simulator boot)
 #   PREBUILT=1 test-demo-ui.sh <out> <tests>
 #                                          run on that build: full/1 (the seeded part of the review suite),
 #                                          full/2…full/5 (its others), or suites as above
@@ -15,9 +16,11 @@ OUT="$(cd "$OUT" && pwd)"
 DEVICE=""
 cleanup() {
   local status=$?
-  # The job's log says which tests failed and why; the rest is in the artifact.
+  # The job's log says which tests or build commands failed and why; the rest is in the artifact.
   if [[ $status -ne 0 && -f "$OUT/ui.log" ]]; then
     grep -E ": error: |^Failing tests:|^	[A-Za-z]+UITests\.|^Testing failed:|CoreSimulator\.SimError|Failed to install or launch the test runner|Unable to lookup in current state:" "$OUT/ui.log" >&2 || true
+  elif [[ $status -ne 0 && -f "$OUT/build.log" ]]; then
+    grep -E ": error: |^xcodebuild: error:|\*\* TEST BUILD FAILED \*\*" "$OUT/build.log" >&2 || true
   fi
   if [[ -n "$DEVICE" ]]; then
     xcrun simctl shutdown "$DEVICE" >/dev/null 2>&1 || true
@@ -46,27 +49,44 @@ recreate_simulator() {
   xcrun simctl bootstatus "$DEVICE" -b >> "$OUT/boot.log"
 }
 
-echo "› Prepare simulator"
-RUNTIME="$(xcrun simctl list runtimes -j | python3 -c 'import json,sys; print(next(r["identifier"] for r in json.load(sys.stdin)["runtimes"] if r["isAvailable"] and r["identifier"].startswith("com.apple.CoreSimulator.SimRuntime.iOS-")))')"
-DEVICE="$(xcrun simctl create 'Hermesh Release Review' com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro "$RUNTIME")"
-if [[ "$SUITE" != build ]]; then
-  # It boots while the core and the app build (minutes each); the tests wait for it.
-  xcrun simctl boot "$DEVICE" > "$OUT/boot.log" 2>&1 &
-  BOOT=$!
+if [[ "$SUITE" != compile ]]; then
+  echo "› Prepare simulator"
+  RUNTIME="$(xcrun simctl list runtimes -j | python3 -c 'import json,sys; print(next(r["identifier"] for r in json.load(sys.stdin)["runtimes"] if r["isAvailable"] and r["identifier"].startswith("com.apple.CoreSimulator.SimRuntime.iOS-")))')"
+  DEVICE="$(xcrun simctl create 'Hermesh Release Review' com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro "$RUNTIME")"
+  if [[ "$SUITE" != build ]]; then
+    # It boots while the core and the app build (minutes each); the tests wait for it.
+    xcrun simctl boot "$DEVICE" > "$OUT/boot.log" 2>&1 &
+    BOOT=$!
+  fi
 fi
 PRODUCTS="$OUT/derived/Build/Products"
 APP="$PRODUCTS/Release-iphonesimulator/Hermesh.app"
 if [[ -z "${PREBUILT:-}" ]]; then
   echo "› Build Go core"
   SIMULATOR_ONLY=1 apps/ios/scripts/build-core.sh > "$OUT/core.log" 2>&1
-  TEST=(-project apps/ios/Hermesh.xcodeproj -scheme Hermesh -configuration Release
-        -derivedDataPath "$OUT/derived" CODE_SIGNING_ALLOWED=NO)
+  CONFIG=Release
+  DEST="platform=iOS Simulator,id=$DEVICE"
+  EXTRA_BUILD_ARGS=()
+  if [[ "$SUITE" == compile ]]; then
+    CONFIG=Debug
+    DEST="generic/platform=iOS Simulator"
+    EXTRA_BUILD_ARGS=(ARCHS=arm64 ONLY_ACTIVE_ARCH=YES)
+  fi
+  TEST=(-project apps/ios/Hermesh.xcodeproj -scheme Hermesh -configuration "$CONFIG"
+        -derivedDataPath "$OUT/derived" CODE_SIGNING_ALLOWED=NO
+        -onlyUsePackageVersionsFromResolvedFile)
   if [[ -n "${SPM_CACHE_DIR:-}" ]]; then
     mkdir -p "$SPM_CACHE_DIR"
     TEST+=(-clonedSourcePackagesDirPath "$SPM_CACHE_DIR")
+    if [[ "${SPM_CACHE_HIT:-}" == "1" ]]; then
+      TEST+=(-skipPackageUpdates)
+    fi
   fi
-  echo "› Build app and UI tests"
-  xcodebuild build-for-testing "${TEST[@]}" -destination "platform=iOS Simulator,id=$DEVICE" > "$OUT/build.log" 2>&1
+  echo "› Build app and UI tests ($CONFIG)"
+  SIMULATOR_ONLY=1 xcodebuild build-for-testing "${TEST[@]}" -destination "$DEST" "${EXTRA_BUILD_ARGS[@]}" > "$OUT/build.log" 2>&1
+  if [[ "$SUITE" == compile ]]; then
+    exit 0
+  fi
   echo "› Check privacy manifest and binary imports"
   plutil -lint "$APP/PrivacyInfo.xcprivacy"
   DISK_IMPORTS="$(xcrun nm -u "$APP/Hermesh" | awk '$NF ~ /^_f?stat(fs|vfs)(\$.*)?$/ {print $NF}')"

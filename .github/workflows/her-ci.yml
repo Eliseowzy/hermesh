@@ -39,7 +39,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15]
+        # PRs run on cheap Linux to stay fast and avoid contending for macOS runners;
+        # main pushes and manual runs cover both Ubuntu and macOS.
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-24.04"]' || '["ubuntu-24.04","macos-15"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -93,8 +95,10 @@ jobs:
       - name: Browser extension tests
         run: node --test apps/chrome-extension/src/*.test.js
 
-  # Windows, being ported (docs/windows.md): its failures do not fail the run yet.
+  # Windows, being ported (docs/windows.md): runs on main/manual dispatches;
+  # its failures do not fail the run yet.
   windows:
+    if: github.event_name != 'pull_request'
     runs-on: windows-latest
     continue-on-error: true
     timeout-minutes: 90

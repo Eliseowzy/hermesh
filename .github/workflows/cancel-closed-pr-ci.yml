@@ -1,6 +1,7 @@
 name: cancel-closed-pr-ci
 on:
-  pull_request:
+  # pull_request_target gives actions:write for fork PRs too; this job never checks out PR code.
+  pull_request_target:
     types: [closed]
 
 permissions:
@@ -8,19 +9,29 @@ permissions:
 
 jobs:
   cancel:
-    # Only same-repo PRs receive an actions:write token; fork PRs skip cleanly.
-    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - name: Cancel unfinished CI runs for closed PR
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          SELF_RUN_ID: ${{ github.run_id }}
         run: |
-          ids=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?event=pull_request&head_sha=$HEAD_SHA&per_page=20" \
-            --jq '.workflow_runs[] | select(.status == "queued" or .status == "in_progress") | .id')
-          for id in $ids; do
-            echo "Cancelling unfinished CI run $id for closed PR head $HEAD_SHA"
-            gh api -X POST "repos/$REPO/actions/runs/$id/cancel" || true
-          done
+          cancel_runs() {
+            ids=$(gh api "repos/$REPO/actions/runs?event=pull_request&per_page=100" | \
+              jq -r --arg sha "$HEAD_SHA" --argjson pr "$PR_NUMBER" --argjson self "$SELF_RUN_ID" '
+                .workflow_runs[]
+                | select(.id != $self and .status != "completed")
+                | select(.head_sha == $sha or ((.pull_requests // []) | any(.number == $pr)))
+                | .id')
+            for id in $ids; do
+              echo "Cancelling unfinished PR #$PR_NUMBER CI run $id (head $HEAD_SHA)"
+              gh api -X POST "repos/$REPO/actions/runs/$id/cancel" || true
+            done
+          }
+          cancel_runs
+          # Catch runs that were still registering when the PR closed/merged.
+          sleep 10
+          cancel_runs

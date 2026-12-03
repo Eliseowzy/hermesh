@@ -11,14 +11,6 @@ on:
       - 'her/tools/bench/**'
       - 'her/tools/kernel-simulation.sh'
       - '.github/workflows/her-startup.yml'
-  pull_request:
-    paths:
-      - 'her/crates/**'
-      - 'her/Cargo.*'
-      - 'her/rust-toolchain.toml'
-      - 'her/tools/bench/**'
-      - 'her/tools/kernel-simulation.sh'
-      - '.github/workflows/her-startup.yml'
 
 permissions:
   contents: read

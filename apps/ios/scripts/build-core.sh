@@ -8,6 +8,11 @@ set -euo pipefail
 cd "$(dirname "$0")/../../.."
 OUT=apps/ios/build/HermeshCore.xcframework
 VERSION="${VERSION:-0.0.0-dev}"
+# Xcode simulator builds set PLATFORM_NAME=iphonesimulator; keep them simulator-only
+# so a cached or prebuilt simulator xcframework is not rebuilt for device too.
+if [[ "${PLATFORM_NAME:-}" == "iphonesimulator" ]]; then
+  SIMULATOR_ONLY=1
+fi
 if [[ -d "$OUT" && -z "${FORCE:-}" && ( -n "${SIMULATOR_ONLY:-}" || -d "$OUT/ios-arm64" ) && ! apps/ios/scripts/build-core.sh -nt "$OUT/Info.plist" ]] && [[ -z "$(find cmd/hermesh-mobile internal pkg gen third_party/pion-ice go.mod go.sum -newer "$OUT/Info.plist" \( -name '*.go' ! -name '*_test.go' \) -o -newer "$OUT/Info.plist" -name 'go.*' | head -1)" ]]; then
   echo "› HermeshCore.xcframework is up to date"
   exit 0

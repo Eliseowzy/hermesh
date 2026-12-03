@@ -873,6 +873,8 @@ func startGitHubMock(t *testing.T) string {
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
+		case "/probe":
+			w.WriteHeader(http.StatusOK)
 		case "/set":
 			var p ghMockPR
 			if err := json.NewDecoder(r.Body).Decode(&p); err != nil || p.Key == "" {
@@ -955,6 +957,7 @@ func desktopWorld(t *testing.T, fresh, limited, wake bool, titleGen ...bool) des
 		"HERMESH_GITHUB_GRAPHQL_URL=" + ghMock + "/graphql",
 		"HERMESH_GITHUB_TEST_TOKEN=gho_e2e",
 		"HERMESH_GITHUB_CACHE_TTL_MS=100",
+		"HERMESH_TEST_PROXY_PROBE_URL=" + ghMock + "/probe",
 		quotaScripts(t),
 	}
 	if len(titleGen) > 0 && titleGen[0] {

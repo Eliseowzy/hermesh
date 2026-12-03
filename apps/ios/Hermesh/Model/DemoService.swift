@@ -1103,7 +1103,7 @@ final class DemoService {
                 world.clients[i].grantVersion += 1
             }
             publish()
-        case "RenameMachine", "SetMachinePaused", "SetAgentDefaults", "SetAgentEnabled", "RemoveMachine", "CheckAgents":
+        case "RenameMachine", "SetMachinePaused", "SetAgentDefaults", "SetAgentEnabled", "SetNetworkProxy", "RemoveMachine", "CheckAgents":
             let mid = string("machineId")
             if let i = world.machines.firstIndex(where: { $0.machineID == mid }) {
                 switch rpc {
@@ -1115,6 +1115,25 @@ final class DemoService {
                 case "SetAgentEnabled":
                     let req = try Hermesh_Local_V1_SetAgentEnabledRequest(jsonUTF8Data: data, options: dec)
                     if let a = world.machines[i].status.agents.firstIndex(where: { $0.name == req.agent }) { world.machines[i].status.agents[a].disabled = !req.enabled }
+                case "SetNetworkProxy":
+                    let req = try Hermesh_Local_V1_SetNetworkProxyRequest(jsonUTF8Data: data, options: dec)
+                    let cfg = req.config
+                    let st = Hermesh_Machine_V1_NetworkProxyStatus.with {
+                        $0.mode = cfg.mode
+                        $0.url = cfg.url
+                        $0.username = cfg.username
+                        $0.hasPassword_p = !cfg.username.isEmpty && (!cfg.password.isEmpty || cfg.keepPassword)
+                        $0.bypassList = cfg.bypassList
+                    }
+                    if req.agent.isEmpty {
+                        world.machines[i].status.networkProxy = st
+                    } else if let a = world.machines[i].status.agents.firstIndex(where: { $0.name == req.agent }) {
+                        if cfg.mode == .unspecified {
+                            world.machines[i].status.agents[a].clearNetworkProxy()
+                        } else {
+                            world.machines[i].status.agents[a].networkProxy = st
+                        }
+                    }
                 case "RemoveMachine":
                     for session in world.sessions where session.machineID == mid && session.isInterruptible { stopTask(session.sessionID) }
                     world.machines.remove(at: i); world.projects.removeAll { $0.machineID == mid }
@@ -1122,6 +1141,12 @@ final class DemoService {
                 }
             }
             publish()
+        case "TestNetworkProxy":
+            return try encoded(Hermesh_Machine_V1_TestNetworkProxyResponse.with {
+                $0.ok = true
+                $0.millis = 86
+                $0.detail = "HTTP Proxy"
+            })
         case "RemoveDevice": world.devices.removeAll { $0.keyID == string("keyId") }; publish()
         case "AddProject":
             let request = try Hermesh_Local_V1_AddProjectRequest(jsonUTF8Data: data, options: dec)

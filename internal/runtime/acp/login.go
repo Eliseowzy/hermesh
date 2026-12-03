@@ -22,7 +22,7 @@ func (p *Provider) Login(ctx context.Context, method string, output io.Writer) e
 	if cmd.bin == "" {
 		return errors.New(p.notFoundDetail() + "; install the official Antigravity CLI (agy) or standalone ACP archive (see docs/antigravity.md)")
 	}
-	proc, err := runtime.StartProc(ctx, cmd.bin, cmd.acpArgs(), "", append(runtime.ProbeEnv(p.PathEnv), cmd.env...))
+	proc, err := runtime.StartProc(ctx, cmd.bin, cmd.acpArgs(), "", append(p.probeEnv(), cmd.env...))
 	if err != nil {
 		return err
 	}

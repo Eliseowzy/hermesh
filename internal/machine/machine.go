@@ -30,6 +30,7 @@ import (
 	"github.com/hermeshai/hermesh/internal/flock"
 	"github.com/hermeshai/hermesh/internal/herhost"
 	"github.com/hermeshai/hermesh/internal/kernel"
+	"github.com/hermeshai/hermesh/internal/netproxy"
 	"github.com/hermeshai/hermesh/internal/paths"
 	rt "github.com/hermeshai/hermesh/internal/runtime"
 	screenhost "github.com/hermeshai/hermesh/internal/screen"
@@ -101,35 +102,37 @@ type Machine struct {
 	autoReleaseEvery time.Duration
 	testNotice       func(*sessionv1.Session, *sessionv1.SessionEvent)
 
-	mu          sync.Mutex
-	trust       *identity.Trust
-	ownerID     string
-	relayURL    string
-	machineCert *identityv1.Signed
-	machineName string
-	revocations *identityv1.RevocationList
-	grants      []*identityv1.Grant         // the grants that cover this machine (grants.go)
-	health      []*machinev1.MachineProblem // what keeps it from working (health.go)
-	healthAt    time.Time                   // when it was read
-	paused      bool
-	infos       map[string]rt.Info       // what the last check of each coding agent found
-	checked     time.Time                // when the last check of all of them ended
-	pending     map[string]chan struct{} // per-agent channel closed when its check under way ends
-	again       map[string]bool          // force-recheck requested while an agent's check was running
-	defaults    map[string]*identityv1.AgentDefaults
-	disabled    map[string]bool
-	limits      map[string]*machinev1.AgentLimits
-	maxMode     identityv1.RuntimeMode
-	maxModeSet  bool
-	modelCache  map[string]cachedAgentModels
-	moveFailed  []string // the moves of earlier data that failed at this start (sessions.go); read only after Open
-	tunnels     map[*tunnel]struct{}
-	connected   bool
-	refused     bool       // the relay refused admission when last connecting
-	erased      bool       // the owner's erase order came (SelfErase)
-	goneSaid    bool       // the log said the owner is gone and how to pair again
-	clientsMu   sync.Mutex // rememberClient
-	adminSeen   map[string]time.Time
+	mu            sync.Mutex
+	trust         *identity.Trust
+	ownerID       string
+	relayURL      string
+	machineCert   *identityv1.Signed
+	machineName   string
+	revocations   *identityv1.RevocationList
+	grants        []*identityv1.Grant         // the grants that cover this machine (grants.go)
+	health        []*machinev1.MachineProblem // what keeps it from working (health.go)
+	healthAt      time.Time                   // when it was read
+	paused        bool
+	infos         map[string]rt.Info       // what the last check of each coding agent found
+	checked       time.Time                // when the last check of all of them ended
+	pending       map[string]chan struct{} // per-agent channel closed when its check under way ends
+	again         map[string]bool          // force-recheck requested while an agent's check was running
+	defaults      map[string]*identityv1.AgentDefaults
+	disabled      map[string]bool
+	proxy         *netproxy.Manager
+	proxyDraining atomic.Bool
+	limits        map[string]*machinev1.AgentLimits
+	maxMode       identityv1.RuntimeMode
+	maxModeSet    bool
+	modelCache    map[string]cachedAgentModels
+	moveFailed    []string // the moves of earlier data that failed at this start (sessions.go); read only after Open
+	tunnels       map[*tunnel]struct{}
+	connected     bool
+	refused       bool       // the relay refused admission when last connecting
+	erased        bool       // the owner's erase order came (SelfErase)
+	goneSaid      bool       // the log said the owner is gone and how to pair again
+	clientsMu     sync.Mutex // rememberClient
+	adminSeen     map[string]time.Time
 	// grantSeen caches the highest version of each grant recorded in the
 	// store, so only first sight and upgrades touch the database.
 	grantSeen  map[string]uint64
@@ -222,11 +225,12 @@ func Open(cfg Config) (*Machine, error) {
 		return nil, err
 	}
 	n := &Machine{cfg: cfg, log: cfg.Logger, st: st, key: key, lock: lock, inboxWake: make(chan struct{}, 1), machineID: identity.MachineID(identity.MarshalPublicKey(key.Public())),
-		infos: map[string]rt.Info{}, defaults: map[string]*identityv1.AgentDefaults{}, disabled: map[string]bool{}, tunnels: map[*tunnel]struct{}{}, adminSeen: map[string]time.Time{}, grantSeen: map[string]uint64{},
+		infos: map[string]rt.Info{}, defaults: map[string]*identityv1.AgentDefaults{}, disabled: map[string]bool{}, proxy: netproxy.NewManager(), tunnels: map[*tunnel]struct{}{}, adminSeen: map[string]time.Time{}, grantSeen: map[string]uint64{},
 		statusKick: make(chan struct{}, 1), meshWake: make(chan struct{}, 1), revocations: &identityv1.RevocationList{MinGrantVersions: map[string]uint64{}}}
 	n.keyPtr.Store(key)
 	n.idVal.Store(n.machineID)
-	n.her = herhost.New(herhost.Config{Bin: cfg.HerBin, ConsoleDir: cfg.HerConsole, Socket: paths.Her(cfg.DataDir), Env: shellenv.Environ,
+	n.bindDiscovererProxy()
+	n.her = herhost.New(herhost.Config{Bin: cfg.HerBin, ConsoleDir: cfg.HerConsole, Socket: paths.Her(cfg.DataDir), Env: n.workloadEnviron,
 		Version: Version, Logger: n.log, ExtensionHost: cfg.HerExtensionHost, Notice: n.herNotice, OnDefaultBotChanged: n.herDeltaChanged, Mesh: n.herMeshNow,
 		Prompting: n.herPrompting})
 	n.openHerMesh()
@@ -250,6 +254,7 @@ func Open(cfg Config) (*Machine, error) {
 func (n *Machine) loadState() error {
 	n.loadDefaults()
 	n.loadDisabled()
+	n.loadNetworkProxy()
 	n.loadLimits()
 	on, _ := n.st.Get(kHer)
 	n.herOn = string(on) == "1"
@@ -308,6 +313,9 @@ func (n *Machine) Close() error {
 	n.her.Stop()
 	if n.sessions != nil {
 		_ = n.sessions.Close()
+	}
+	if n.proxy != nil {
+		n.proxy.Close()
 	}
 	err := n.st.Close()
 	n.audit.Close()
@@ -782,28 +790,37 @@ func (n *Machine) Discover(ctx context.Context) map[string]rt.Info {
 func (n *Machine) Status() *machinev1.MachineStatus {
 	n.freshHealth()
 	maxMode := n.maxRuntimeMode()
+	var envProxy *machinev1.NetworkProxyStatus
+	if !n.cfg.TestBeforeHer && n.proxy != nil {
+		envProxy = n.proxy.EnvStatus(shellenv.Environ())
+	}
 	n.mu.Lock()
 	deviceKind, deviceModel := hostDevice()
 	st := &machinev1.MachineStatus{Name: n.machineName, ProtocolVersion: transport.ProtocolVersion, Platform: runtime.GOOS + "/" + runtime.GOARCH,
 		MaxSessions: uint32(n.cfg.Limits.MaxConcurrent), Paused: n.paused, Version: Version,
-		MaxRuntimeMode: maxMode, DeviceKind: deviceKind, DeviceModel: deviceModel}
+		MaxRuntimeMode: maxMode, DeviceKind: deviceKind, DeviceModel: deviceModel, NetworkProxy: envProxy}
 	for _, name := range append(AgentNames(), "fake") {
 		// Claude Code and Codex are always listed; other agents when found
 		// (working or not), when their app lacks the CLI, or while their
 		// first check is under way. Keep a missing provider visible when
-		// the owner has configured its session defaults or disabled it on this machine.
+		// the owner has configured its session defaults, proxy exception, or disabled it on this machine.
 		i, ok := n.infos[name]
 		d := n.defaults[name]
 		disabled := n.disabled[name]
 		checking := n.pending[name] != nil
-		configured := d.GetModel() != "" || d.GetEffort() != "" || d.GetSpeed() != 0
-		if (ok && (i.Available || i.Problem != rt.ProblemNotFound || name == "claude" || name == "codex" || configured || disabled)) || (!ok && (checking || disabled)) {
+		var agentProxy *machinev1.NetworkProxyStatus
+		if !n.cfg.TestBeforeHer && n.proxy != nil {
+			agentProxy = n.proxy.AgentStatus(name)
+		}
+		hasProxy := agentProxy != nil
+		configured := d.GetModel() != "" || d.GetEffort() != "" || d.GetSpeed() != 0 || hasProxy
+		if (ok && (i.Available || i.Problem != rt.ProblemNotFound || name == "claude" || name == "codex" || configured || disabled)) || (!ok && (checking || disabled || hasProxy)) {
 			var lim *machinev1.AgentLimits
 			if !disabled {
 				lim = n.limits[name]
 			}
 			a := &machinev1.AgentStatus{Name: name, Available: i.Available, Version: i.Version,
-				LoggedIn: i.LoggedIn, Detail: i.Detail, Checking: checking, Problem: machinev1.AgentProblem(i.Problem), Binary: i.Binary, Limits: lim, Disabled: disabled}
+				LoggedIn: i.LoggedIn, Detail: i.Detail, Checking: checking, Problem: machinev1.AgentProblem(i.Problem), Binary: i.Binary, Limits: lim, Disabled: disabled, NetworkProxy: agentProxy}
 			n.agentModels(a, i)
 			st.Agents = append(st.Agents, a)
 		}
@@ -825,7 +842,7 @@ func (n *Machine) Status() *machinev1.MachineStatus {
 	st.Methods = adminMethods()
 	// What a hermeshd from before Her (TestBeforeHer) can't do, it doesn't say: quotes came after.
 	if !n.cfg.TestBeforeHer {
-		st.Abilities = []string{"session_quotes"}
+		st.Abilities = []string{"session_quotes", "network_proxy"}
 	}
 	n.providerStatus(st)
 	return st

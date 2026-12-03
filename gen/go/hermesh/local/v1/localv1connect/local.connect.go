@@ -125,6 +125,15 @@ const (
 	// LocalServiceSetAgentEnabledProcedure is the fully-qualified name of the LocalService's
 	// SetAgentEnabled RPC.
 	LocalServiceSetAgentEnabledProcedure = "/hermesh.local.v1.LocalService/SetAgentEnabled"
+	// LocalServiceSetNetworkProxyProcedure is the fully-qualified name of the LocalService's
+	// SetNetworkProxy RPC.
+	LocalServiceSetNetworkProxyProcedure = "/hermesh.local.v1.LocalService/SetNetworkProxy"
+	// LocalServiceTestNetworkProxyProcedure is the fully-qualified name of the LocalService's
+	// TestNetworkProxy RPC.
+	LocalServiceTestNetworkProxyProcedure = "/hermesh.local.v1.LocalService/TestNetworkProxy"
+	// LocalServiceResolveTerminalProxyEnvProcedure is the fully-qualified name of the LocalService's
+	// ResolveTerminalProxyEnv RPC.
+	LocalServiceResolveTerminalProxyEnvProcedure = "/hermesh.local.v1.LocalService/ResolveTerminalProxyEnv"
 	// LocalServiceRemoveMachineProcedure is the fully-qualified name of the LocalService's
 	// RemoveMachine RPC.
 	LocalServiceRemoveMachineProcedure = "/hermesh.local.v1.LocalService/RemoveMachine"
@@ -329,6 +338,12 @@ type LocalServiceClient interface {
 	SetAgentDefaults(context.Context, *v1.SetAgentDefaultsRequest) (*v1.SetAgentDefaultsResponse, error)
 	// Turns a coding agent provider on or off on a machine (a setting, no Touch ID).
 	SetAgentEnabled(context.Context, *v1.SetAgentEnabledRequest) (*v1.SetAgentEnabledResponse, error)
+	// Sets a machine's default workload network proxy or a provider exception (a setting, no Touch ID).
+	SetNetworkProxy(context.Context, *v1.SetNetworkProxyRequest) (*v1.SetNetworkProxyResponse, error)
+	// Tests outbound connectivity through a draft or system proxy configuration on a machine.
+	TestNetworkProxy(context.Context, *v1.TestNetworkProxyRequest) (*v11.TestNetworkProxyResponse, error)
+	// Resolves the effective proxy environment delta for running a local provider login in Terminal.
+	ResolveTerminalProxyEnv(context.Context, *v1.ResolveTerminalProxyEnvRequest) (*v1.ResolveTerminalProxyEnvResponse, error)
 	RemoveMachine(context.Context, *v1.RemoveMachineRequest) (*v1.RemoveMachineResponse, error)
 	// Checks this Mac's coding agents again (installed, version, signed in),
 	// in the background: they are only checked when something needs them.
@@ -646,6 +661,24 @@ func NewLocalServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(localServiceMethods.ByName("SetAgentEnabled")),
 			connect.WithClientOptions(opts...),
 		),
+		setNetworkProxy: connect.NewClient[v1.SetNetworkProxyRequest, v1.SetNetworkProxyResponse](
+			httpClient,
+			baseURL+LocalServiceSetNetworkProxyProcedure,
+			connect.WithSchema(localServiceMethods.ByName("SetNetworkProxy")),
+			connect.WithClientOptions(opts...),
+		),
+		testNetworkProxy: connect.NewClient[v1.TestNetworkProxyRequest, v11.TestNetworkProxyResponse](
+			httpClient,
+			baseURL+LocalServiceTestNetworkProxyProcedure,
+			connect.WithSchema(localServiceMethods.ByName("TestNetworkProxy")),
+			connect.WithClientOptions(opts...),
+		),
+		resolveTerminalProxyEnv: connect.NewClient[v1.ResolveTerminalProxyEnvRequest, v1.ResolveTerminalProxyEnvResponse](
+			httpClient,
+			baseURL+LocalServiceResolveTerminalProxyEnvProcedure,
+			connect.WithSchema(localServiceMethods.ByName("ResolveTerminalProxyEnv")),
+			connect.WithClientOptions(opts...),
+		),
 		removeMachine: connect.NewClient[v1.RemoveMachineRequest, v1.RemoveMachineResponse](
 			httpClient,
 			baseURL+LocalServiceRemoveMachineProcedure,
@@ -948,6 +981,9 @@ type localServiceClient struct {
 	maintainProvider         *connect.Client[v1.MaintainProviderRequest, v1.MaintainProviderResponse]
 	setAgentDefaults         *connect.Client[v1.SetAgentDefaultsRequest, v1.SetAgentDefaultsResponse]
 	setAgentEnabled          *connect.Client[v1.SetAgentEnabledRequest, v1.SetAgentEnabledResponse]
+	setNetworkProxy          *connect.Client[v1.SetNetworkProxyRequest, v1.SetNetworkProxyResponse]
+	testNetworkProxy         *connect.Client[v1.TestNetworkProxyRequest, v11.TestNetworkProxyResponse]
+	resolveTerminalProxyEnv  *connect.Client[v1.ResolveTerminalProxyEnvRequest, v1.ResolveTerminalProxyEnvResponse]
 	removeMachine            *connect.Client[v1.RemoveMachineRequest, v1.RemoveMachineResponse]
 	checkAgents              *connect.Client[v1.CheckAgentsRequest, v1.CheckAgentsResponse]
 	listMachineRepos         *connect.Client[v1.ListMachineReposRequest, v1.ListMachineReposResponse]
@@ -1277,6 +1313,33 @@ func (c *localServiceClient) SetAgentDefaults(ctx context.Context, req *v1.SetAg
 // SetAgentEnabled calls hermesh.local.v1.LocalService.SetAgentEnabled.
 func (c *localServiceClient) SetAgentEnabled(ctx context.Context, req *v1.SetAgentEnabledRequest) (*v1.SetAgentEnabledResponse, error) {
 	response, err := c.setAgentEnabled.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// SetNetworkProxy calls hermesh.local.v1.LocalService.SetNetworkProxy.
+func (c *localServiceClient) SetNetworkProxy(ctx context.Context, req *v1.SetNetworkProxyRequest) (*v1.SetNetworkProxyResponse, error) {
+	response, err := c.setNetworkProxy.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// TestNetworkProxy calls hermesh.local.v1.LocalService.TestNetworkProxy.
+func (c *localServiceClient) TestNetworkProxy(ctx context.Context, req *v1.TestNetworkProxyRequest) (*v11.TestNetworkProxyResponse, error) {
+	response, err := c.testNetworkProxy.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// ResolveTerminalProxyEnv calls hermesh.local.v1.LocalService.ResolveTerminalProxyEnv.
+func (c *localServiceClient) ResolveTerminalProxyEnv(ctx context.Context, req *v1.ResolveTerminalProxyEnvRequest) (*v1.ResolveTerminalProxyEnvResponse, error) {
+	response, err := c.resolveTerminalProxyEnv.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -1753,6 +1816,12 @@ type LocalServiceHandler interface {
 	SetAgentDefaults(context.Context, *v1.SetAgentDefaultsRequest) (*v1.SetAgentDefaultsResponse, error)
 	// Turns a coding agent provider on or off on a machine (a setting, no Touch ID).
 	SetAgentEnabled(context.Context, *v1.SetAgentEnabledRequest) (*v1.SetAgentEnabledResponse, error)
+	// Sets a machine's default workload network proxy or a provider exception (a setting, no Touch ID).
+	SetNetworkProxy(context.Context, *v1.SetNetworkProxyRequest) (*v1.SetNetworkProxyResponse, error)
+	// Tests outbound connectivity through a draft or system proxy configuration on a machine.
+	TestNetworkProxy(context.Context, *v1.TestNetworkProxyRequest) (*v11.TestNetworkProxyResponse, error)
+	// Resolves the effective proxy environment delta for running a local provider login in Terminal.
+	ResolveTerminalProxyEnv(context.Context, *v1.ResolveTerminalProxyEnvRequest) (*v1.ResolveTerminalProxyEnvResponse, error)
 	RemoveMachine(context.Context, *v1.RemoveMachineRequest) (*v1.RemoveMachineResponse, error)
 	// Checks this Mac's coding agents again (installed, version, signed in),
 	// in the background: they are only checked when something needs them.
@@ -2064,6 +2133,24 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 		LocalServiceSetAgentEnabledProcedure,
 		svc.SetAgentEnabled,
 		connect.WithSchema(localServiceMethods.ByName("SetAgentEnabled")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceSetNetworkProxyHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceSetNetworkProxyProcedure,
+		svc.SetNetworkProxy,
+		connect.WithSchema(localServiceMethods.ByName("SetNetworkProxy")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceTestNetworkProxyHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceTestNetworkProxyProcedure,
+		svc.TestNetworkProxy,
+		connect.WithSchema(localServiceMethods.ByName("TestNetworkProxy")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceResolveTerminalProxyEnvHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceResolveTerminalProxyEnvProcedure,
+		svc.ResolveTerminalProxyEnv,
+		connect.WithSchema(localServiceMethods.ByName("ResolveTerminalProxyEnv")),
 		connect.WithHandlerOptions(opts...),
 	)
 	localServiceRemoveMachineHandler := connect.NewUnaryHandlerSimple(
@@ -2398,6 +2485,12 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 			localServiceSetAgentDefaultsHandler.ServeHTTP(w, r)
 		case LocalServiceSetAgentEnabledProcedure:
 			localServiceSetAgentEnabledHandler.ServeHTTP(w, r)
+		case LocalServiceSetNetworkProxyProcedure:
+			localServiceSetNetworkProxyHandler.ServeHTTP(w, r)
+		case LocalServiceTestNetworkProxyProcedure:
+			localServiceTestNetworkProxyHandler.ServeHTTP(w, r)
+		case LocalServiceResolveTerminalProxyEnvProcedure:
+			localServiceResolveTerminalProxyEnvHandler.ServeHTTP(w, r)
 		case LocalServiceRemoveMachineProcedure:
 			localServiceRemoveMachineHandler.ServeHTTP(w, r)
 		case LocalServiceCheckAgentsProcedure:
@@ -2625,6 +2718,18 @@ func (UnimplementedLocalServiceHandler) SetAgentDefaults(context.Context, *v1.Se
 
 func (UnimplementedLocalServiceHandler) SetAgentEnabled(context.Context, *v1.SetAgentEnabledRequest) (*v1.SetAgentEnabledResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.local.v1.LocalService.SetAgentEnabled is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) SetNetworkProxy(context.Context, *v1.SetNetworkProxyRequest) (*v1.SetNetworkProxyResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.local.v1.LocalService.SetNetworkProxy is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) TestNetworkProxy(context.Context, *v1.TestNetworkProxyRequest) (*v11.TestNetworkProxyResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.local.v1.LocalService.TestNetworkProxy is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) ResolveTerminalProxyEnv(context.Context, *v1.ResolveTerminalProxyEnvRequest) (*v1.ResolveTerminalProxyEnvResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.local.v1.LocalService.ResolveTerminalProxyEnv is not implemented"))
 }
 
 func (UnimplementedLocalServiceHandler) RemoveMachine(context.Context, *v1.RemoveMachineRequest) (*v1.RemoveMachineResponse, error) {

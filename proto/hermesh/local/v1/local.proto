@@ -101,6 +101,12 @@ service LocalService {
   rpc SetAgentDefaults(SetAgentDefaultsRequest) returns (SetAgentDefaultsResponse);
   // Turns a coding agent provider on or off on a machine (a setting, no Touch ID).
   rpc SetAgentEnabled(SetAgentEnabledRequest) returns (SetAgentEnabledResponse);
+  // Sets a machine's default workload network proxy or a provider exception (a setting, no Touch ID).
+  rpc SetNetworkProxy(SetNetworkProxyRequest) returns (SetNetworkProxyResponse);
+  // Tests outbound connectivity through a draft or system proxy configuration on a machine.
+  rpc TestNetworkProxy(TestNetworkProxyRequest) returns (hermesh.machine.v1.TestNetworkProxyResponse);
+  // Resolves the effective proxy environment delta for running a local provider login in Terminal.
+  rpc ResolveTerminalProxyEnv(ResolveTerminalProxyEnvRequest) returns (ResolveTerminalProxyEnvResponse);
   rpc RemoveMachine(RemoveMachineRequest) returns (RemoveMachineResponse);
   // Checks this Mac's coding agents again (installed, version, signed in),
   // in the background: they are only checked when something needs them.
@@ -844,6 +850,29 @@ message SetAgentEnabledRequest {
 }
 
 message SetAgentEnabledResponse {}
+
+message SetNetworkProxyRequest {
+  string machine_id = 1;
+  string agent = 2;
+  hermesh.identity.v1.NetworkProxyConfig config = 3;
+}
+
+message SetNetworkProxyResponse {}
+
+message TestNetworkProxyRequest {
+  string machine_id = 1;
+  string agent = 2;
+  hermesh.identity.v1.NetworkProxyConfig config = 3;
+}
+
+message ResolveTerminalProxyEnvRequest {
+  string agent = 1;
+}
+
+message ResolveTerminalProxyEnvResponse {
+  map<string, string> set_env = 1;
+  repeated string unset_env = 2;
+}
 
 message CheckAgentsRequest {
   // A machine of the owner to check, end to end, waiting for it; empty:

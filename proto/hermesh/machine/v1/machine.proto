@@ -205,6 +205,9 @@ message MachineStatus {
   // Human-readable hardware model when available (e.g. "MacBook Pro",
   // "Mac mini", "Mac Studio").
   string device_model = 25;
+  // Outbound network proxy for workloads spawned on this machine (never used
+  // by hermeshd's own relay or P2P control plane). The owner's only.
+  NetworkProxyStatus network_proxy = 26;
 }
 
 // ScreenStatus is whether the owner's devices can see and operate this
@@ -381,6 +384,24 @@ message AgentStatus {
   // Turned off by the owner on this machine (SetAgentEnabled): hidden from
   // model pickers, mesh, MCP and CLI, and refused for new tasks.
   bool disabled = 17;
+  // Per-provider network proxy exception on this machine, when configured
+  // (nil when following the environment's Default Connection). The owner's only.
+  NetworkProxyStatus network_proxy = 18;
+}
+
+message NetworkProxyStatus {
+  hermesh.identity.v1.ProxyMode mode = 1;
+  // Credential-free server URL (e.g. "socks5://203.0.113.8:1080").
+  string url = 2;
+  string username = 3;
+  // True when a non-empty password is stored on hermeshd; the password itself
+  // is never returned.
+  bool has_password = 4;
+  repeated string bypass_list = 5;
+  // Credential-redacted proxy URL currently detected from OS settings or the
+  // login shell on this machine, populated on MachineStatus.network_proxy so
+  // switching to "System" immediately shows what was detected.
+  string detected_system_url = 6;
 }
 
 // An agent's rate limits as it said them.
@@ -495,6 +516,12 @@ service MachineAdminService {
   // One short fixed turn of a coding agent in a scratch folder, to prove it
   // is installed and signed in: no session, project or grant is involved.
   rpc TestAgent(TestAgentRequest) returns (TestAgentResponse) {
+    option (hermesh.options.v1.access) = ACCESS_WRITE;
+  }
+  // Probes outbound HTTPS connectivity through a draft or system proxy
+  // configuration on this machine, returning round-trip latency without
+  // saving the configuration.
+  rpc TestNetworkProxy(TestNetworkProxyRequest) returns (TestNetworkProxyResponse) {
     option (hermesh.options.v1.access) = ACCESS_WRITE;
   }
   // Gives this machine's Her her grant (docs/her-mesh.md §3.3). The owner's
@@ -648,6 +675,20 @@ message TestAgentResponse {
   // The coding agent's answer, or why it gave none.
   string reply = 2;
   uint32 millis = 3;
+}
+
+message TestNetworkProxyRequest {
+  // Scope for resolving keep_password ("": default connection; "<agent>":
+  // provider exception).
+  string agent = 1;
+  hermesh.identity.v1.NetworkProxyConfig config = 2;
+}
+
+message TestNetworkProxyResponse {
+  bool ok = 1;
+  uint32 millis = 2;
+  // Credential-redacted protocol summary on success, or error reason on failure.
+  string detail = 3;
 }
 
 message ApplyAdminCommandRequest {

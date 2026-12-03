@@ -62,6 +62,9 @@ const (
 	// MachineAdminServiceTestAgentProcedure is the fully-qualified name of the MachineAdminService's
 	// TestAgent RPC.
 	MachineAdminServiceTestAgentProcedure = "/hermesh.machine.v1.MachineAdminService/TestAgent"
+	// MachineAdminServiceTestNetworkProxyProcedure is the fully-qualified name of the
+	// MachineAdminService's TestNetworkProxy RPC.
+	MachineAdminServiceTestNetworkProxyProcedure = "/hermesh.machine.v1.MachineAdminService/TestNetworkProxy"
 	// MachineAdminServiceSetHerGrantProcedure is the fully-qualified name of the MachineAdminService's
 	// SetHerGrant RPC.
 	MachineAdminServiceSetHerGrantProcedure = "/hermesh.machine.v1.MachineAdminService/SetHerGrant"
@@ -298,6 +301,10 @@ type MachineAdminServiceClient interface {
 	// One short fixed turn of a coding agent in a scratch folder, to prove it
 	// is installed and signed in: no session, project or grant is involved.
 	TestAgent(context.Context, *v1.TestAgentRequest) (*v1.TestAgentResponse, error)
+	// Probes outbound HTTPS connectivity through a draft or system proxy
+	// configuration on this machine, returning round-trip latency without
+	// saving the configuration.
+	TestNetworkProxy(context.Context, *v1.TestNetworkProxyRequest) (*v1.TestNetworkProxyResponse, error)
 	// Gives this machine's Her her grant (docs/her-mesh.md §3.3). The owner's
 	// devices only; the grant is root-signed and checked by the machine: for
 	// its own Her key, with its own machine id.
@@ -353,6 +360,12 @@ func NewMachineAdminServiceClient(httpClient connect.HTTPClient, baseURL string,
 			connect.WithSchema(machineAdminServiceMethods.ByName("TestAgent")),
 			connect.WithClientOptions(opts...),
 		),
+		testNetworkProxy: connect.NewClient[v1.TestNetworkProxyRequest, v1.TestNetworkProxyResponse](
+			httpClient,
+			baseURL+MachineAdminServiceTestNetworkProxyProcedure,
+			connect.WithSchema(machineAdminServiceMethods.ByName("TestNetworkProxy")),
+			connect.WithClientOptions(opts...),
+		),
 		setHerGrant: connect.NewClient[v1.SetHerGrantRequest, v1.SetHerGrantResponse](
 			httpClient,
 			baseURL+MachineAdminServiceSetHerGrantProcedure,
@@ -381,6 +394,7 @@ type machineAdminServiceClient struct {
 	listRepos         *connect.Client[v1.ListReposRequest, v1.ListReposResponse]
 	listFolders       *connect.Client[v1.ListFoldersRequest, v1.ListFoldersResponse]
 	testAgent         *connect.Client[v1.TestAgentRequest, v1.TestAgentResponse]
+	testNetworkProxy  *connect.Client[v1.TestNetworkProxyRequest, v1.TestNetworkProxyResponse]
 	setHerGrant       *connect.Client[v1.SetHerGrantRequest, v1.SetHerGrantResponse]
 	listWorkspaces    *connect.Client[v1.ListWorkspacesRequest, v1.ListWorkspacesResponse]
 	releaseWorkspaces *connect.Client[v1.ReleaseWorkspacesRequest, v1.ReleaseWorkspacesResponse]
@@ -431,6 +445,15 @@ func (c *machineAdminServiceClient) TestAgent(ctx context.Context, req *v1.TestA
 	return nil, err
 }
 
+// TestNetworkProxy calls hermesh.machine.v1.MachineAdminService.TestNetworkProxy.
+func (c *machineAdminServiceClient) TestNetworkProxy(ctx context.Context, req *v1.TestNetworkProxyRequest) (*v1.TestNetworkProxyResponse, error) {
+	response, err := c.testNetworkProxy.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // SetHerGrant calls hermesh.machine.v1.MachineAdminService.SetHerGrant.
 func (c *machineAdminServiceClient) SetHerGrant(ctx context.Context, req *v1.SetHerGrantRequest) (*v1.SetHerGrantResponse, error) {
 	response, err := c.setHerGrant.CallUnary(ctx, connect.NewRequest(req))
@@ -472,6 +495,10 @@ type MachineAdminServiceHandler interface {
 	// One short fixed turn of a coding agent in a scratch folder, to prove it
 	// is installed and signed in: no session, project or grant is involved.
 	TestAgent(context.Context, *v1.TestAgentRequest) (*v1.TestAgentResponse, error)
+	// Probes outbound HTTPS connectivity through a draft or system proxy
+	// configuration on this machine, returning round-trip latency without
+	// saving the configuration.
+	TestNetworkProxy(context.Context, *v1.TestNetworkProxyRequest) (*v1.TestNetworkProxyResponse, error)
 	// Gives this machine's Her her grant (docs/her-mesh.md §3.3). The owner's
 	// devices only; the grant is root-signed and checked by the machine: for
 	// its own Her key, with its own machine id.
@@ -523,6 +550,12 @@ func NewMachineAdminServiceHandler(svc MachineAdminServiceHandler, opts ...conne
 		connect.WithSchema(machineAdminServiceMethods.ByName("TestAgent")),
 		connect.WithHandlerOptions(opts...),
 	)
+	machineAdminServiceTestNetworkProxyHandler := connect.NewUnaryHandlerSimple(
+		MachineAdminServiceTestNetworkProxyProcedure,
+		svc.TestNetworkProxy,
+		connect.WithSchema(machineAdminServiceMethods.ByName("TestNetworkProxy")),
+		connect.WithHandlerOptions(opts...),
+	)
 	machineAdminServiceSetHerGrantHandler := connect.NewUnaryHandlerSimple(
 		MachineAdminServiceSetHerGrantProcedure,
 		svc.SetHerGrant,
@@ -553,6 +586,8 @@ func NewMachineAdminServiceHandler(svc MachineAdminServiceHandler, opts ...conne
 			machineAdminServiceListFoldersHandler.ServeHTTP(w, r)
 		case MachineAdminServiceTestAgentProcedure:
 			machineAdminServiceTestAgentHandler.ServeHTTP(w, r)
+		case MachineAdminServiceTestNetworkProxyProcedure:
+			machineAdminServiceTestNetworkProxyHandler.ServeHTTP(w, r)
 		case MachineAdminServiceSetHerGrantProcedure:
 			machineAdminServiceSetHerGrantHandler.ServeHTTP(w, r)
 		case MachineAdminServiceListWorkspacesProcedure:
@@ -586,6 +621,10 @@ func (UnimplementedMachineAdminServiceHandler) ListFolders(context.Context, *v1.
 
 func (UnimplementedMachineAdminServiceHandler) TestAgent(context.Context, *v1.TestAgentRequest) (*v1.TestAgentResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.machine.v1.MachineAdminService.TestAgent is not implemented"))
+}
+
+func (UnimplementedMachineAdminServiceHandler) TestNetworkProxy(context.Context, *v1.TestNetworkProxyRequest) (*v1.TestNetworkProxyResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.machine.v1.MachineAdminService.TestNetworkProxy is not implemented"))
 }
 
 func (UnimplementedMachineAdminServiceHandler) SetHerGrant(context.Context, *v1.SetHerGrantRequest) (*v1.SetHerGrantResponse, error) {

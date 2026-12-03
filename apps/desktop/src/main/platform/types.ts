@@ -1,8 +1,11 @@
 import type { BrowserWindow, BrowserWindowConstructorOptions, Rectangle } from "electron";
 import type { LidSleep, LoginItem, TerminalCommand } from "../../shared/bridge";
+import { formatPosixProxyLines, formatPowerShellProxyPrefix, type TerminalProxyEnv } from "../../shared/terminalProxy";
 
 /** The kinds of window, for their frames. */
 export type WindowKind = "main" | "onboarding" | "settings" | "auxiliary" | "panel";
+
+export { formatPosixProxyLines, formatPowerShellProxyPrefix, type TerminalProxyEnv };
 
 /**
  * What differs between the systems the app runs on (docs/windows.md §5.1, docs/linux.md §7.1):
@@ -54,7 +57,7 @@ export interface Platform {
   /** The system's settings for that (User Account Control). */
   openElevationSettings(): void;
   /** Runs one of a fixed set of commands in a terminal window of the system's. */
-  runInTerminal(c: TerminalCommand, command: string): void;
+  runInTerminal(c: TerminalCommand, command: string, proxyEnv?: TerminalProxyEnv): void;
   /** Opens a folder in the system's file browser (Finder, File Explorer) or a terminal there; anything but a folder, not at all. */
   openFolder(dir: string, to: "files" | "terminal"): void;
   /** Opens the system's list of processes (Activity Monitor, Task Manager). */

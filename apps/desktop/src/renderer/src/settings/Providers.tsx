@@ -10,6 +10,8 @@ import { local, sessions as sessionApi } from "../api";
 import { agentOf, dismissImport, importAgent, resumeImport, stopImport, summaryOf, useImportable, useImportables, useImporters, useImportJob, waiting } from "../importJobs";
 import { Cat } from "../her/Cat";
 import { ProviderMaintenance, providerActive, providerPhaseKey, useHerProviderInstall, useProviderOperationRunner } from "./ProviderMaintenance";
+import { ProviderNetworkSection } from "./Network";
+import { providerOverrideBadge } from "./networkModel";
 import { SRow, Switch } from "./common";
 import { Icon } from "../icons";
 import { errorText, useStore } from "../store";
@@ -90,13 +92,17 @@ export function Providers({ m, open }: { m: Machine; open: (agent: string) => vo
             const isEnabled = a.name in pendingEnabled ? pendingEnabled[a.name] : !a.disabled;
             const upd = isEnabled && hasProviderUpdate(cap?.managedVersion, cap?.targetVersion);
             const waitingHere = isEnabled && a.loggedIn ? importableOf(a.name) : 0;
-            const sub = active
+            const routeBadge = providerOverrideBadge(t, a.networkProxy);
+            const baseSub = active
               ? <>{a.version && <span className="mono">{a.version} · </span>}{m.online ? t(`maintenance.${providerPhaseKey(latest?.phase)}`) : t("maintenance.offline")}</>
               : upd
                 ? <>{a.version && <span className="mono">{a.version} · </span>}{t("maintenance.canUpdate", { version: cap!.targetVersion })}</>
                 : waitingHere
                   ? <>{a.version && <span className="mono">{a.version} · </span>}<span data-testid={`provider-importable-${a.name}`}>{t("providers.importableCount", { count: waitingHere })}</span></>
                   : a.version && <span className="mono">{a.version}</span>;
+            const sub = baseSub && routeBadge
+              ? <>{baseSub}<span className="mono"> · {routeBadge}</span></>
+              : baseSub || (routeBadge ? <span className="mono">{routeBadge}</span> : undefined);
             const status = !isEnabled
               ? <span>{t("providers.disabled")}</span>
               : active && m.online
@@ -523,6 +529,7 @@ export function Provider({ m, agent }: { m: Machine; agent: string }) {
         </section>
       )}
       {isEnabled && a?.loggedIn && <SessionImport m={m} agent={agent} />}
+      {isEnabled && <ProviderNetworkSection m={m} a={a} />}
       {isEnabled && <ProviderMaintenance machine={m} agent={agent} />}
     </div>
   );

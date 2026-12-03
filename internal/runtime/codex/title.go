@@ -51,7 +51,7 @@ func (d *Driver) GenerateTitle(ctx context.Context, cfg *sessionv1.ProviderInsta
 	if cfg != nil {
 		instEnv = cfg.Env
 	}
-	env := runtime.BuildEnv(d.PathEnv, instEnv)
+	env := d.buildEnv(instEnv)
 	modelHint := strings.TrimSpace(req.ModelHint)
 	if modelHint == "default" {
 		modelHint = ""

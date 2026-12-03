@@ -4,7 +4,6 @@ package shellenv
 
 import (
 	"context"
-	"net"
 	"os/exec"
 	"strings"
 	"sync"
@@ -119,39 +118,4 @@ func parseScutilProxy(out string) []string {
 	noProxy := buildNoProxy(exceptions)
 	res = append(res, "NO_PROXY="+noProxy, "no_proxy="+noProxy)
 	return res
-}
-
-func proxyEndpoint(scheme, enabled, host, port string) string {
-	if enabled != "1" || host == "" || port == "" || port == "0" {
-		return ""
-	}
-	host = strings.TrimPrefix(strings.TrimSuffix(host, "]"), "[")
-	return scheme + "://" + net.JoinHostPort(host, port)
-}
-
-func buildNoProxy(exceptions []string) string {
-	base := []string{"127.0.0.1", "localhost", "::1"}
-	seen := map[string]bool{}
-	var out []string
-	add := func(item string) {
-		item = strings.TrimSpace(item)
-		if item == "" || item == "<local>" {
-			return
-		}
-		if strings.HasPrefix(item, "*.") {
-			item = item[1:] // "*.local" -> ".local" for Go/Node/curl NO_PROXY compatibility
-		}
-		key := strings.ToLower(item)
-		if !seen[key] {
-			seen[key] = true
-			out = append(out, item)
-		}
-	}
-	for _, b := range base {
-		add(b)
-	}
-	for _, ex := range exceptions {
-		add(ex)
-	}
-	return strings.Join(out, ",")
 }

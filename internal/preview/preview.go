@@ -438,6 +438,18 @@ func admin(c *identityv1.AdminCommand, h Hints, typ string, w words) (Card, erro
 			return Card{Title: w.f("Enable %s on %s", agentTitle(a.Agent), target), Why: w.f("It becomes available again in model pickers, mesh, MCP and CLI.")}, nil
 		}
 		return Card{Title: w.f("Disable %s on %s", agentTitle(a.Agent), target), Why: w.f("It is hidden from model pickers, mesh, MCP and CLI, and refused for new tasks.")}, nil
+	case *identityv1.AdminCommand_SetNetworkProxy:
+		p := x.SetNetworkProxy
+		scope := target
+		if p.GetAgent() != "" {
+			scope = agentTitle(p.GetAgent()) + " on " + target
+		}
+		mode := p.GetConfig().GetMode().String()
+		var lines []string
+		if p.GetConfig().GetUrl() != "" {
+			lines = append(lines, w.f("Proxy: %s", p.GetConfig().GetUrl()))
+		}
+		return Card{Title: w.f("Update network proxy for %s (%s)", scope, mode), Lines: lines}, nil
 	case *identityv1.AdminCommand_CreateFolder:
 		f := x.CreateFolder
 		lines := []string{w.f("In: %s", cmpOr(f.Parent, "~"))}

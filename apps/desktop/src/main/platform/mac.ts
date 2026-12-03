@@ -12,7 +12,7 @@ import { settleInApplications } from "../install";
 import { activePalette } from "../notify";
 import { testDataDir } from "../paths";
 import { signerWatching, wakeSigner } from "../signer";
-import type { Platform, WindowKind } from "./types";
+import { formatPosixProxyLines, type Platform, type TerminalProxyEnv, type WindowKind } from "./types";
 
 // The installed app runs hermeshd as a LaunchAgent (its plist in
 // Contents/Library/LaunchAgents, with RunAtLoad=false and KeepAlive only on
@@ -221,7 +221,7 @@ export const mac: Platform = {
   },
   openElevationSettings() {},
 
-  runInTerminal(c: TerminalCommand, command: string) {
+  runInTerminal(c: TerminalCommand, command: string, proxyEnv?: TerminalProxyEnv) {
     if (c === "antigravityLogin" && app.isPackaged) {
       const bin = path.join(process.resourcesPath, "..", "Helpers", "hermesh");
       command = `'${bin.replaceAll("'", "'\\''")}' agent login antigravity`;
@@ -230,7 +230,7 @@ export const mac: Platform = {
     const dir = path.join(os.homedir(), "Library", "Caches", "Hermesh");
     fs.mkdirSync(dir, { recursive: true });
     const file = path.join(dir, `${c}.command`);
-    fs.writeFileSync(file, `#!/bin/zsh -l\n${appCLIs}\n${command}\nexec "\${SHELL:-/bin/zsh}" -l\n`, { mode: 0o700 });
+    fs.writeFileSync(file, `#!/bin/zsh -l\n${appCLIs}\n${formatPosixProxyLines(proxyEnv)}${command}\nexec "\${SHELL:-/bin/zsh}" -l\n`, { mode: 0o700 });
     shell.openPath(file);
   },
 

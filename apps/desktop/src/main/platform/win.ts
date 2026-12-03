@@ -14,7 +14,7 @@ import { i18n } from "../../shared/i18n";
 import { newer } from "../../shared/update";
 import { activePalette } from "../notify";
 import { dataDir, socketPath, testDataDir } from "../paths";
-import type { Platform, WindowKind } from "./types";
+import { formatPowerShellProxyPrefix, type Platform, type TerminalProxyEnv, type WindowKind } from "./types";
 
 // Setup.exe (Squirrel.Windows, docs/windows.md §6.1) installs the app for
 // this user into %LOCALAPPDATA%\HermeshApp: a folder per version, app-<version>,
@@ -377,9 +377,9 @@ export const win: Platform = {
     spawn("UserAccountControlSettings.exe", [], { detached: true, stdio: "ignore" }).unref();
   },
 
-  runInTerminal(_c, command) {
+  runInTerminal(_c, command, proxyEnv?: TerminalProxyEnv) {
     // A tab of Windows Terminal, else a PowerShell window; either stays when the command ends.
-    const powershell = ["powershell.exe", "-NoExit", "-Command", command];
+    const powershell = ["powershell.exe", "-NoExit", "-Command", `${formatPowerShellProxyPrefix(proxyEnv)}${command}`];
     const wt = spawn("wt.exe", powershell, { detached: true, stdio: "ignore" });
     wt.on("error", () => spawn("cmd.exe", ["/c", "start", "", ...powershell], { detached: true, stdio: "ignore", windowsHide: true }).unref());
     wt.unref();

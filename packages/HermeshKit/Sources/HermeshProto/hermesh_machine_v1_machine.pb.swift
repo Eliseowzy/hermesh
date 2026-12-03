@@ -688,6 +688,17 @@ public nonisolated struct Hermesh_Machine_V1_MachineStatus: @unchecked Sendable 
     set {_uniqueStorage()._deviceModel = newValue}
   }
 
+  /// Outbound network proxy for workloads spawned on this machine (never used
+  /// by hermeshd's own relay or P2P control plane). The owner's only.
+  public var networkProxy: Hermesh_Machine_V1_NetworkProxyStatus {
+    get {_storage._networkProxy ?? Hermesh_Machine_V1_NetworkProxyStatus()}
+    set {_uniqueStorage()._networkProxy = newValue}
+  }
+  /// Returns true if `networkProxy` has been explicitly set.
+  public var hasNetworkProxy: Bool {_storage._networkProxy != nil}
+  /// Clears the value of `networkProxy`. Subsequent reads from it will return its default value.
+  public mutating func clearNetworkProxy() {_uniqueStorage()._networkProxy = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1064,11 +1075,50 @@ public nonisolated struct Hermesh_Machine_V1_AgentStatus: @unchecked Sendable {
     set {_uniqueStorage()._disabled = newValue}
   }
 
+  /// Per-provider network proxy exception on this machine, when configured
+  /// (nil when following the environment's Default Connection). The owner's only.
+  public var networkProxy: Hermesh_Machine_V1_NetworkProxyStatus {
+    get {_storage._networkProxy ?? Hermesh_Machine_V1_NetworkProxyStatus()}
+    set {_uniqueStorage()._networkProxy = newValue}
+  }
+  /// Returns true if `networkProxy` has been explicitly set.
+  public var hasNetworkProxy: Bool {_storage._networkProxy != nil}
+  /// Clears the value of `networkProxy`. Subsequent reads from it will return its default value.
+  public mutating func clearNetworkProxy() {_uniqueStorage()._networkProxy = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
   fileprivate var _storage = _StorageClass.defaultInstance
+}
+
+public nonisolated struct Hermesh_Machine_V1_NetworkProxyStatus: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var mode: Hermesh_Identity_V1_ProxyMode = .unspecified
+
+  /// Credential-free server URL (e.g. "socks5://203.0.113.8:1080").
+  public var url: String = String()
+
+  public var username: String = String()
+
+  /// True when a non-empty password is stored on hermeshd; the password itself
+  /// is never returned.
+  public var hasPassword_p: Bool = false
+
+  public var bypassList: [String] = []
+
+  /// Credential-redacted proxy URL currently detected from OS settings or the
+  /// login shell on this machine, populated on MachineStatus.network_proxy so
+  /// switching to "System" immediately shows what was detected.
+  public var detectedSystemURL: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
 }
 
 /// An agent's rate limits as it said them.
@@ -1535,20 +1585,62 @@ public nonisolated struct Hermesh_Machine_V1_TestAgentResponse: Sendable {
   public init() {}
 }
 
-public nonisolated struct Hermesh_Machine_V1_ApplyAdminCommandRequest: Sendable {
+public nonisolated struct Hermesh_Machine_V1_TestNetworkProxyRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// Scope for resolving keep_password ("": default connection; "<agent>":
+  /// provider exception).
+  public var agent: String = String()
+
+  public var config: Hermesh_Identity_V1_NetworkProxyConfig {
+    get {_config ?? Hermesh_Identity_V1_NetworkProxyConfig()}
+    set {_config = newValue}
+  }
+  /// Returns true if `config` has been explicitly set.
+  public var hasConfig: Bool {self._config != nil}
+  /// Clears the value of `config`. Subsequent reads from it will return its default value.
+  public mutating func clearConfig() {self._config = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _config: Hermesh_Identity_V1_NetworkProxyConfig? = nil
+}
+
+public nonisolated struct Hermesh_Machine_V1_TestNetworkProxyResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var ok: Bool = false
+
+  public var millis: UInt32 = 0
+
+  /// Credential-redacted protocol summary on success, or error reason on failure.
+  public var detail: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Hermesh_Machine_V1_ApplyAdminCommandRequest: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
   /// Signed AdminCommand.
   public var command: Hermesh_Identity_V1_Signed {
-    get {_command ?? Hermesh_Identity_V1_Signed()}
-    set {_command = newValue}
+    get {_storage._command ?? Hermesh_Identity_V1_Signed()}
+    set {_uniqueStorage()._command = newValue}
   }
   /// Returns true if `command` has been explicitly set.
-  public var hasCommand: Bool {self._command != nil}
+  public var hasCommand: Bool {_storage._command != nil}
   /// Clears the value of `command`. Subsequent reads from it will return its default value.
-  public mutating func clearCommand() {self._command = nil}
+  public mutating func clearCommand() {_uniqueStorage()._command = nil}
 
   /// Or, for the machine's settings, the command itself: adding or removing
   /// a project and pausing are configuration, not permissions (a grant is
@@ -1556,20 +1648,19 @@ public nonisolated struct Hermesh_Machine_V1_ApplyAdminCommandRequest: Sendable 
   /// owner's trusted devices send them over their own connection without a
   /// root signature. Renaming still needs a signed machine cert.
   public var settings: Hermesh_Identity_V1_AdminCommand {
-    get {_settings ?? Hermesh_Identity_V1_AdminCommand()}
-    set {_settings = newValue}
+    get {_storage._settings ?? Hermesh_Identity_V1_AdminCommand()}
+    set {_uniqueStorage()._settings = newValue}
   }
   /// Returns true if `settings` has been explicitly set.
-  public var hasSettings: Bool {self._settings != nil}
+  public var hasSettings: Bool {_storage._settings != nil}
   /// Clears the value of `settings`. Subsequent reads from it will return its default value.
-  public mutating func clearSettings() {self._settings = nil}
+  public mutating func clearSettings() {_uniqueStorage()._settings = nil}
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
-  fileprivate var _command: Hermesh_Identity_V1_Signed? = nil
-  fileprivate var _settings: Hermesh_Identity_V1_AdminCommand? = nil
+  fileprivate var _storage = _StorageClass.defaultInstance
 }
 
 public nonisolated struct Hermesh_Machine_V1_ApplyAdminCommandResponse: Sendable {
@@ -2252,7 +2343,7 @@ nonisolated extension Hermesh_Machine_V1_GetInfoResponse: SwiftProtobuf.Message,
 
 nonisolated extension Hermesh_Machine_V1_MachineStatus: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".MachineStatus"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}protocol_version\0\u{1}platform\0\u{1}agents\0\u{3}running_sessions\0\u{3}max_sessions\0\u{1}paused\0\u{1}version\0\u{2}\u{2}sessions\0\u{2}\u{3}name\0\u{1}problems\0\u{1}her\0\u{1}screen\0\u{3}direct_addrs\0\u{3}direct_quic_addrs\0\u{4}\u{2}max_runtime_mode\0\u{1}methods\0\u{3}provider_maintenance\0\u{3}provider_operations\0\u{1}abilities\0\u{3}device_kind\0\u{3}device_model\0\u{b}host\0\u{b}agent_processes\0\u{b}started_at\0\u{b}threads\0\u{c}\u{8}\u{1}\u{c}\u{a}\u{1}\u{c}\u{b}\u{1}\u{c}\u{12}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}protocol_version\0\u{1}platform\0\u{1}agents\0\u{3}running_sessions\0\u{3}max_sessions\0\u{1}paused\0\u{1}version\0\u{2}\u{2}sessions\0\u{2}\u{3}name\0\u{1}problems\0\u{1}her\0\u{1}screen\0\u{3}direct_addrs\0\u{3}direct_quic_addrs\0\u{4}\u{2}max_runtime_mode\0\u{1}methods\0\u{3}provider_maintenance\0\u{3}provider_operations\0\u{1}abilities\0\u{3}device_kind\0\u{3}device_model\0\u{3}network_proxy\0\u{b}host\0\u{b}agent_processes\0\u{b}started_at\0\u{b}threads\0\u{c}\u{8}\u{1}\u{c}\u{a}\u{1}\u{c}\u{b}\u{1}\u{c}\u{12}\u{1}")
 
   fileprivate class _StorageClass {
     var _name: String = String()
@@ -2276,6 +2367,7 @@ nonisolated extension Hermesh_Machine_V1_MachineStatus: SwiftProtobuf.Message, S
     var _abilities: [String] = []
     var _deviceKind: String = String()
     var _deviceModel: String = String()
+    var _networkProxy: Hermesh_Machine_V1_NetworkProxyStatus? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -2307,6 +2399,7 @@ nonisolated extension Hermesh_Machine_V1_MachineStatus: SwiftProtobuf.Message, S
       _abilities = source._abilities
       _deviceKind = source._deviceKind
       _deviceModel = source._deviceModel
+      _networkProxy = source._networkProxy
     }
   }
 
@@ -2346,6 +2439,7 @@ nonisolated extension Hermesh_Machine_V1_MachineStatus: SwiftProtobuf.Message, S
         case 23: try { try decoder.decodeRepeatedStringField(value: &_storage._abilities) }()
         case 24: try { try decoder.decodeSingularStringField(value: &_storage._deviceKind) }()
         case 25: try { try decoder.decodeSingularStringField(value: &_storage._deviceModel) }()
+        case 26: try { try decoder.decodeSingularMessageField(value: &_storage._networkProxy) }()
         default: break
         }
       }
@@ -2421,6 +2515,9 @@ nonisolated extension Hermesh_Machine_V1_MachineStatus: SwiftProtobuf.Message, S
       if !_storage._deviceModel.isEmpty {
         try visitor.visitSingularStringField(value: _storage._deviceModel, fieldNumber: 25)
       }
+      try { if let v = _storage._networkProxy {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 26)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -2451,6 +2548,7 @@ nonisolated extension Hermesh_Machine_V1_MachineStatus: SwiftProtobuf.Message, S
         if _storage._abilities != rhs_storage._abilities {return false}
         if _storage._deviceKind != rhs_storage._deviceKind {return false}
         if _storage._deviceModel != rhs_storage._deviceModel {return false}
+        if _storage._networkProxy != rhs_storage._networkProxy {return false}
         return true
       }
       if !storagesAreEqual {return false}
@@ -2887,7 +2985,7 @@ nonisolated extension Hermesh_Machine_V1_ProviderOperation: SwiftProtobuf.Messag
 
 nonisolated extension Hermesh_Machine_V1_AgentStatus: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".AgentStatus"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}name\0\u{1}available\0\u{1}version\0\u{3}logged_in\0\u{2}\u{2}detail\0\u{1}checking\0\u{1}models\0\u{1}defaults\0\u{1}own\0\u{1}problem\0\u{1}binary\0\u{3}model_catalogs\0\u{3}models_state\0\u{3}models_observed_at_unix_ms\0\u{1}limits\0\u{1}disabled\0\u{b}sandbox_available\0\u{c}\u{5}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}name\0\u{1}available\0\u{1}version\0\u{3}logged_in\0\u{2}\u{2}detail\0\u{1}checking\0\u{1}models\0\u{1}defaults\0\u{1}own\0\u{1}problem\0\u{1}binary\0\u{3}model_catalogs\0\u{3}models_state\0\u{3}models_observed_at_unix_ms\0\u{1}limits\0\u{1}disabled\0\u{3}network_proxy\0\u{b}sandbox_available\0\u{c}\u{5}\u{1}")
 
   fileprivate class _StorageClass {
     var _name: String = String()
@@ -2906,6 +3004,7 @@ nonisolated extension Hermesh_Machine_V1_AgentStatus: SwiftProtobuf.Message, Swi
     var _modelsObservedAtUnixMs: Int64 = 0
     var _limits: Hermesh_Machine_V1_AgentLimits? = nil
     var _disabled: Bool = false
+    var _networkProxy: Hermesh_Machine_V1_NetworkProxyStatus? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -2932,6 +3031,7 @@ nonisolated extension Hermesh_Machine_V1_AgentStatus: SwiftProtobuf.Message, Swi
       _modelsObservedAtUnixMs = source._modelsObservedAtUnixMs
       _limits = source._limits
       _disabled = source._disabled
+      _networkProxy = source._networkProxy
     }
   }
 
@@ -2966,6 +3066,7 @@ nonisolated extension Hermesh_Machine_V1_AgentStatus: SwiftProtobuf.Message, Swi
         case 15: try { try decoder.decodeSingularInt64Field(value: &_storage._modelsObservedAtUnixMs) }()
         case 16: try { try decoder.decodeSingularMessageField(value: &_storage._limits) }()
         case 17: try { try decoder.decodeSingularBoolField(value: &_storage._disabled) }()
+        case 18: try { try decoder.decodeSingularMessageField(value: &_storage._networkProxy) }()
         default: break
         }
       }
@@ -3026,6 +3127,9 @@ nonisolated extension Hermesh_Machine_V1_AgentStatus: SwiftProtobuf.Message, Swi
       if _storage._disabled != false {
         try visitor.visitSingularBoolField(value: _storage._disabled, fieldNumber: 17)
       }
+      try { if let v = _storage._networkProxy {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 18)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -3051,10 +3155,66 @@ nonisolated extension Hermesh_Machine_V1_AgentStatus: SwiftProtobuf.Message, Swi
         if _storage._modelsObservedAtUnixMs != rhs_storage._modelsObservedAtUnixMs {return false}
         if _storage._limits != rhs_storage._limits {return false}
         if _storage._disabled != rhs_storage._disabled {return false}
+        if _storage._networkProxy != rhs_storage._networkProxy {return false}
         return true
       }
       if !storagesAreEqual {return false}
     }
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Machine_V1_NetworkProxyStatus: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".NetworkProxyStatus"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}mode\0\u{1}url\0\u{1}username\0\u{3}has_password\0\u{3}bypass_list\0\u{3}detected_system_url\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularEnumField(value: &self.mode) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.url) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.username) }()
+      case 4: try { try decoder.decodeSingularBoolField(value: &self.hasPassword_p) }()
+      case 5: try { try decoder.decodeRepeatedStringField(value: &self.bypassList) }()
+      case 6: try { try decoder.decodeSingularStringField(value: &self.detectedSystemURL) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.mode != .unspecified {
+      try visitor.visitSingularEnumField(value: self.mode, fieldNumber: 1)
+    }
+    if !self.url.isEmpty {
+      try visitor.visitSingularStringField(value: self.url, fieldNumber: 2)
+    }
+    if !self.username.isEmpty {
+      try visitor.visitSingularStringField(value: self.username, fieldNumber: 3)
+    }
+    if self.hasPassword_p != false {
+      try visitor.visitSingularBoolField(value: self.hasPassword_p, fieldNumber: 4)
+    }
+    if !self.bypassList.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.bypassList, fieldNumber: 5)
+    }
+    if !self.detectedSystemURL.isEmpty {
+      try visitor.visitSingularStringField(value: self.detectedSystemURL, fieldNumber: 6)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Machine_V1_NetworkProxyStatus, rhs: Hermesh_Machine_V1_NetworkProxyStatus) -> Bool {
+    if lhs.mode != rhs.mode {return false}
+    if lhs.url != rhs.url {return false}
+    if lhs.username != rhs.username {return false}
+    if lhs.hasPassword_p != rhs.hasPassword_p {return false}
+    if lhs.bypassList != rhs.bypassList {return false}
+    if lhs.detectedSystemURL != rhs.detectedSystemURL {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -3973,9 +4133,9 @@ nonisolated extension Hermesh_Machine_V1_TestAgentResponse: SwiftProtobuf.Messag
   }
 }
 
-nonisolated extension Hermesh_Machine_V1_ApplyAdminCommandRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
-  public static let protoMessageName: String = _protobuf_package + ".ApplyAdminCommandRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}command\0\u{1}settings\0")
+nonisolated extension Hermesh_Machine_V1_TestNetworkProxyRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".TestNetworkProxyRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}agent\0\u{1}config\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -3983,8 +4143,8 @@ nonisolated extension Hermesh_Machine_V1_ApplyAdminCommandRequest: SwiftProtobuf
       // allocates stack space for every case branch when no optimizations are
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
-      case 1: try { try decoder.decodeSingularMessageField(value: &self._command) }()
-      case 2: try { try decoder.decodeSingularMessageField(value: &self._settings) }()
+      case 1: try { try decoder.decodeSingularStringField(value: &self.agent) }()
+      case 2: try { try decoder.decodeSingularMessageField(value: &self._config) }()
       default: break
       }
     }
@@ -3995,18 +4155,135 @@ nonisolated extension Hermesh_Machine_V1_ApplyAdminCommandRequest: SwiftProtobuf
     // allocates stack space for every if/case branch local when no optimizations
     // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
     // https://github.com/apple/swift-protobuf/issues/1182
-    try { if let v = self._command {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
-    } }()
-    try { if let v = self._settings {
+    if !self.agent.isEmpty {
+      try visitor.visitSingularStringField(value: self.agent, fieldNumber: 1)
+    }
+    try { if let v = self._config {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
     } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
+  public static func ==(lhs: Hermesh_Machine_V1_TestNetworkProxyRequest, rhs: Hermesh_Machine_V1_TestNetworkProxyRequest) -> Bool {
+    if lhs.agent != rhs.agent {return false}
+    if lhs._config != rhs._config {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Machine_V1_TestNetworkProxyResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".TestNetworkProxyResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}ok\0\u{1}millis\0\u{1}detail\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBoolField(value: &self.ok) }()
+      case 2: try { try decoder.decodeSingularUInt32Field(value: &self.millis) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.detail) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.ok != false {
+      try visitor.visitSingularBoolField(value: self.ok, fieldNumber: 1)
+    }
+    if self.millis != 0 {
+      try visitor.visitSingularUInt32Field(value: self.millis, fieldNumber: 2)
+    }
+    if !self.detail.isEmpty {
+      try visitor.visitSingularStringField(value: self.detail, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Machine_V1_TestNetworkProxyResponse, rhs: Hermesh_Machine_V1_TestNetworkProxyResponse) -> Bool {
+    if lhs.ok != rhs.ok {return false}
+    if lhs.millis != rhs.millis {return false}
+    if lhs.detail != rhs.detail {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Machine_V1_ApplyAdminCommandRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ApplyAdminCommandRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}command\0\u{1}settings\0")
+
+  fileprivate class _StorageClass {
+    var _command: Hermesh_Identity_V1_Signed? = nil
+    var _settings: Hermesh_Identity_V1_AdminCommand? = nil
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _command = source._command
+      _settings = source._settings
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeSingularMessageField(value: &_storage._command) }()
+        case 2: try { try decoder.decodeSingularMessageField(value: &_storage._settings) }()
+        default: break
+        }
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every if/case branch local when no optimizations
+      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+      // https://github.com/apple/swift-protobuf/issues/1182
+      try { if let v = _storage._command {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+      } }()
+      try { if let v = _storage._settings {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+      } }()
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
   public static func ==(lhs: Hermesh_Machine_V1_ApplyAdminCommandRequest, rhs: Hermesh_Machine_V1_ApplyAdminCommandRequest) -> Bool {
-    if lhs._command != rhs._command {return false}
-    if lhs._settings != rhs._settings {return false}
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._command != rhs_storage._command {return false}
+        if _storage._settings != rhs_storage._settings {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

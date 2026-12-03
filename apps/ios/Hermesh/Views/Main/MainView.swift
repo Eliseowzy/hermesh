@@ -104,6 +104,7 @@ struct SessionOrHerPage: View {
     case .machineAgent(let machine, let agent): MachineAgentView(machineID: machine, agent: agent).syncSubtitle()
     case .environmentName(let id): EnvironmentNameView(id: id)
     case .providers(let id): ProvidersView(id: id)
+    case .network(let id): EnvironmentNetworkView(id: id)
     case .projects(let id): ProjectsView(id: id)
     case .project(let machine, let project): ProjectView(machineID: machine, projectID: project)
     case .environmentHer(let id): EnvironmentHerView(id: id)

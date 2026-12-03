@@ -209,3 +209,41 @@ func TestQueryBatchRichTieredCacheTTL(t *testing.T) {
 		t.Fatalf("expected CLOSED to re-query after 5m TTL, hits=%d", hits.Load())
 	}
 }
+
+func TestGitHubCheckerHonorsDynamicWorkloadProxy(t *testing.T) {
+	var proxyHits atomic.Int32
+	proxySrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		proxyHits.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprint(w, `{"data":{"r0":{"q0":{"number":88,"url":"https://github.com/hermeshai/hermesh/pull/88","state":"OPEN","isDraft":false,"baseRefName":"main","headRefName":"feat/proxy"}}}}`)
+	}))
+	defer proxySrv.Close()
+
+	var currentEnv []string
+	checker := NewGitHubChecker()
+	checker.SetCacheTTL(0)
+	checker.tokenFn = func(_ context.Context, _ string) (string, error) { return "test-tok", nil }
+	checker.graphqlURL = func(_ string) string { return "http://github-api.proxy-test.invalid/graphql" }
+	checker.SetEnv(func() []string { return currentEnv })
+
+	lookup := []PRLookup{{Key: "k1", Repo: GitHubRepo{"github.com", "hermeshai", "hermesh"}, Number: 88}}
+
+	// 1. Under Direct mode (NO_PROXY=*), unresolvable host fails without hitting proxySrv.
+	currentEnv = []string{"NO_PROXY=*", "no_proxy=*"}
+	if got := checker.QueryBatch(context.Background(), lookup); len(got) != 0 || proxyHits.Load() != 0 {
+		t.Fatalf("expected Direct mode to bypass proxy and fail DNS, got=%+v hits=%d", got, proxyHits.Load())
+	}
+
+	// 2. Switching workload env to HTTP_PROXY routes GraphQL batch query through proxySrv.
+	currentEnv = []string{"HTTP_PROXY=" + proxySrv.URL, "NO_PROXY=127.0.0.1,localhost"}
+	got := checker.QueryBatch(context.Background(), lookup)
+	if got["k1"].State != sessionv1.PullRequestState_PULL_REQUEST_STATE_OPEN || proxyHits.Load() != 1 {
+		t.Fatalf("expected proxied GraphQL lookup to resolve PR #88 OPEN, got=%+v hits=%d", got, proxyHits.Load())
+	}
+
+	// 3. Matching NO_PROXY rule (*.proxy-test.invalid -> .proxy-test.invalid) bypasses proxySrv.
+	currentEnv = []string{"HTTP_PROXY=" + proxySrv.URL, "NO_PROXY=127.0.0.1,.proxy-test.invalid"}
+	if gotBypass := checker.QueryBatch(context.Background(), lookup); len(gotBypass) != 0 || proxyHits.Load() != 1 {
+		t.Fatalf("expected NO_PROXY domain match to bypass proxySrv, got=%+v hits=%d", gotBypass, proxyHits.Load())
+	}
+}

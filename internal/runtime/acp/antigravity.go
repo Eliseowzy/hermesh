@@ -68,7 +68,7 @@ func antigravityReady(info runtime.Info) bool {
 
 func (p *Provider) discoverAntigravity(ctx context.Context) runtime.Info {
 	candidates := p.antigravityCandidates(ctx)
-	env := runtime.ProbeEnv(p.PathEnv)
+	env := p.probeEnv()
 	info, _ := p.selectAntigravity(ctx, candidates, env)
 	return info
 }
@@ -162,7 +162,7 @@ func (p *Provider) resolveAntigravityStart(ctx context.Context, env []string) la
 	}
 	probeEnv := env
 	if probeEnv == nil {
-		probeEnv = runtime.ProbeEnv(p.PathEnv)
+		probeEnv = p.probeEnv()
 	}
 	stamp := antigravityCandidatesStamp(candidates, probeEnv)
 	if chosen, ok := p.getChosen(stamp); ok {
@@ -285,7 +285,7 @@ func (p *Provider) agySupportsACP(ctx context.Context, bin string) (bool, error)
 	}
 	probeCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	stdout, stderr, err := runtime.RunCommand(probeCtx, bin, []string{"acp", "--help"}, "", runtime.ProbeEnv(p.PathEnv))
+	stdout, stderr, err := runtime.RunCommand(probeCtx, bin, []string{"acp", "--help"}, "", p.probeEnv())
 	if err != nil {
 		if probeErr := probeCtx.Err(); probeErr != nil {
 			if errors.Is(probeErr, context.DeadlineExceeded) {

@@ -91,6 +91,7 @@ export type Sheet =
   | { kind: "installProvider"; machineId: string; agent: string }
   // An agent's own conversations in a project's folder, to import (docs/session-import.md).
   | { kind: "importSessions"; machineId: string; agents: ImportAgent[]; instanceId?: string; projectId?: string }
+  | { kind: "providerProxy"; machineId: string; agent: string }
   | { kind: "erase" }
   | { kind: "herOff"; machineId: string; machineName: string }
   // Without an account (docs/cold-start-prd.md §6.2): what needs one says so first; then signing in.

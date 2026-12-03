@@ -31,9 +31,25 @@ import (
 type Driver struct {
 	PathEnv string
 	Binary  string
+	BaseEnv func() []string
 }
 
 func NewDriver(pathEnv string) *Driver { return &Driver{PathEnv: pathEnv} }
+
+func (d *Driver) probeEnv() []string {
+	if d != nil && d.BaseEnv != nil {
+		return d.BaseEnv()
+	}
+	var pathEnv string
+	if d != nil {
+		pathEnv = d.PathEnv
+	}
+	return runtime.ProbeEnv(pathEnv)
+}
+
+func (d *Driver) buildEnv(layers ...map[string]string) []string {
+	return runtime.BuildEnvFrom(d.probeEnv(), layers...)
+}
 
 func (d *Driver) Kind() string { return "codex" }
 
@@ -99,7 +115,7 @@ func (d *Driver) Discover(ctx context.Context) runtime.Info {
 	info.Binary = bin
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	env := runtime.ProbeEnv(d.PathEnv)
+	env := d.probeEnv()
 	out, problem, detail := runtime.Probe(ctx, env, bin, "--version")
 	if problem != runtime.ProblemNone {
 		info.Problem, info.Detail = problem, detail
@@ -285,7 +301,7 @@ func (d *Driver) Archive(ctx context.Context, ref string, archived bool) error {
 	if archived {
 		method = "thread/archive"
 	}
-	return appServer(ctx, runtime.ProbeEnv(d.PathEnv), bin, func(call func(string, any, any) error) error {
+	return appServer(ctx, d.probeEnv(), bin, func(call func(string, any, any) error) error {
 		err := call(method, map[string]any{"threadId": ref}, &struct{}{})
 		if err != nil && strings.Contains(err.Error(), "rollout found") {
 			return nil
@@ -413,7 +429,7 @@ func (d *Driver) Probe(ctx context.Context, cfg *sessionv1.ProviderInstanceConfi
 			args = slices.Clone(cfg.LaunchArgs)
 		}
 	}
-	env := runtime.BuildEnv(d.PathEnv, instEnv)
+	env := d.buildEnv(instEnv)
 	out, prob, detail := runtime.Probe(pctx, env, bin, "--version")
 	if prob != runtime.ProblemNone {
 		return runtime.ProbeResult{
@@ -475,7 +491,7 @@ func (d *Driver) StartSession(ctx context.Context, spec runtime.StartSpec) (runt
 			args = slices.Clone(spec.Instance.LaunchArgs)
 		}
 	}
-	env := runtime.BuildEnv(d.PathEnv, instEnv, spec.ExtraEnv)
+	env := d.buildEnv(instEnv, spec.ExtraEnv)
 	spec.Timeline.Mark("resolve")
 	proc, err := runtime.StartProc(ctx, bin, args, spec.Workdir, env)
 	if err != nil {

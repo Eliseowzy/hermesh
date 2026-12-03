@@ -23846,6 +23846,376 @@
           }
         }
       }
+    },
+    "%lld exceptions": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 项例外"
+          }
+        }
+      }
+    },
+    "%u ms": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%u ms"
+          }
+        }
+      }
+    },
+    "**Priority** Provider exceptions always win, even when Default is System or Direct.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "**优先级** 下方例外始终生效，不受上方切换影响。"
+          }
+        }
+      }
+    },
+    "**SOCKS5** Automatically bridged locally to HTTP for Claude Code compatibility.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "**SOCKS5** 自动在本地转为 HTTP 代理，兼容 Claude Code。"
+          }
+        }
+      }
+    },
+    "**Safe link** Never affects Hermesh’s own encrypted relay connection to this environment.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "**连接安全** 不影响此环境与 Hermesh 的远程连接。"
+          }
+        }
+      }
+    },
+    "About Network": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关于网络"
+          }
+        }
+      }
+    },
+    "Add host or CIDR…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加域名或网段…"
+          }
+        }
+      }
+    },
+    "All providers, CLI installs, and Git on this environment use this proxy.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此环境上的全部提供方、CLI 安装与 Git 均使用此代理。"
+          }
+        }
+      }
+    },
+    "Always Direct": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "始终直连"
+          }
+        }
+      }
+    },
+    "Authentication": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要密码"
+          }
+        }
+      }
+    },
+    "Bypass": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "忽略地址"
+          }
+        }
+      }
+    },
+    "Custom Proxy": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "独立代理"
+          }
+        }
+      }
+    },
+    "Custom Proxy…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "独立代理…"
+          }
+        }
+      }
+    },
+    "Default Connection": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "默认连接"
+          }
+        }
+      }
+    },
+    "Detected": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统状态"
+          }
+        }
+      }
+    },
+    "Direct": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "直连"
+          }
+        }
+      }
+    },
+    "Except for the %lld provider exceptions below, all other providers, CLI installs, and Git use this proxy.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "除下方 %lld 项提供方例外外，其余提供方、CLI 安装与 Git 均使用此代理。"
+          }
+        }
+      }
+    },
+    "Except for the %lld provider exceptions below, everything else connects directly.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "除下方 %lld 项提供方例外仍独立生效外，其余全部强制直连。"
+          }
+        }
+      }
+    },
+    "Except for the %lld provider exceptions below, everything else follows system settings.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "除下方 %lld 项提供方例外仍独立生效外，其余均跟随系统网络，不作干预。"
+          }
+        }
+      }
+    },
+    "Follow Default": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复跟随默认"
+          }
+        }
+      }
+    },
+    "Follow Default (%@)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跟随默认 (%@)"
+          }
+        }
+      }
+    },
+    "Ignores system proxy; all providers and Git on this environment connect directly.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "忽略系统代理，此环境上的全部提供方与 Git 均强制直连。"
+          }
+        }
+      }
+    },
+    "Invalid": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "格式无效"
+          }
+        }
+      }
+    },
+    "Mode": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "方式"
+          }
+        }
+      }
+    },
+    "Network": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网络"
+          }
+        }
+      }
+    },
+    "No extra intervention; everything follows this environment’s system and shell settings.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不作额外干预，全部跟随此环境的系统与终端网络设置。"
+          }
+        }
+      }
+    },
+    "No proxy (Direct)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无代理（直连）"
+          }
+        }
+      }
+    },
+    "None — all providers use Default Connection": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无例外，全部使用上方默认连接"
+          }
+        }
+      }
+    },
+    "Password": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "密码"
+          }
+        }
+      }
+    },
+    "Provider Exceptions · Always overrides default": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提供方例外 · 始终优先于默认连接"
+          }
+        }
+      }
+    },
+    "Proxy": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指定代理"
+          }
+        }
+      }
+    },
+    "Save Proxy Settings": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "存储代理设置"
+          }
+        }
+      }
+    },
+    "Server": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务器"
+          }
+        }
+      }
+    },
+    "Update Hermesh on %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新 %@ 上的 Hermesh"
+          }
+        }
+      }
+    },
+    "Update Hermesh on “%@” to configure its network proxy.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要更新「%@」上的 Hermesh，才能配置网络代理。"
+          }
+        }
+      }
+    },
+    "Username": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用户名"
+          }
+        }
+      }
+    },
+    "· %lld bypass": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· 忽略 %lld 项"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

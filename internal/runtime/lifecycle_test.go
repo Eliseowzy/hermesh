@@ -7,6 +7,9 @@ import (
 	stdruntime "runtime"
 	"testing"
 	"time"
+
+	identityv1 "github.com/hermeshai/hermesh/gen/go/hermesh/identity/v1"
+	sessionv1 "github.com/hermeshai/hermesh/gen/go/hermesh/session/v1"
 )
 
 func TestTurnStepTrackerStateMachine(t *testing.T) {
@@ -166,5 +169,64 @@ func TestProcBaselineAndActiveDescendants(t *testing.T) {
 	}
 	if p.HasActiveDescendants() {
 		t.Fatal("expected HasActiveDescendants=false after tool child exited (sidecar still ignored)")
+	}
+}
+
+type fakeRetireSession struct {
+	closed bool
+}
+
+func (f *fakeRetireSession) Events() <-chan Event                                  { return nil }
+func (f *fakeRetireSession) StartTurn(context.Context, TurnInput) error            { return nil }
+func (f *fakeRetireSession) Steer(context.Context, string, []TurnAttachment) error { return nil }
+func (f *fakeRetireSession) SetSelection(context.Context, *sessionv1.ModelSelection) error {
+	return nil
+}
+func (f *fakeRetireSession) SetModes(context.Context, identityv1.RuntimeMode, sessionv1.InteractionMode) error {
+	return nil
+}
+func (f *fakeRetireSession) Interrupt(context.Context) error { return nil }
+func (f *fakeRetireSession) ForceStop() error                { f.closed = true; return nil }
+func (f *fakeRetireSession) Alive() bool                     { return !f.closed }
+func (f *fakeRetireSession) Close() error                    { f.closed = true; return nil }
+
+func TestSupervisorRetireOnIdle(t *testing.T) {
+	sup := NewSupervisor(10 * time.Minute)
+	defer sup.Close()
+
+	idleSess := &fakeRetireSession{}
+	busySess := &fakeRetireSession{}
+
+	sup.Register(&LeaseEntry{
+		ProviderSessionID: "ps-idle",
+		InstanceID:        "codex",
+		Session:           idleSess,
+	})
+	busyLease := &LeaseEntry{
+		ProviderSessionID: "ps-busy",
+		InstanceID:        "codex",
+		Session:           busySess,
+	}
+	sup.Register(busyLease)
+	busyLease.SetInTurn(true)
+
+	reaped := sup.ReapIdleMatching(func(e *LeaseEntry) bool {
+		return e.InstanceID == "codex"
+	})
+	if reaped != 1 || !idleSess.closed || busySess.closed {
+		t.Fatalf("expected only idle session reaped immediately: reaped=%d idleClosed=%v busyClosed=%v", reaped, idleSess.closed, busySess.closed)
+	}
+	if !sup.HasRetiring() || busyLease.ShouldRetireNow(time.Now()) {
+		t.Fatal("expected busy session marked retiring while still in-turn")
+	}
+
+	// Once the active turn finishes, ShouldRetireNow immediately turns true and
+	// ReapIdle reaps it without waiting for the 10-minute idleTTL.
+	busyLease.SetInTurn(false)
+	if !busyLease.ShouldRetireNow(time.Now()) {
+		t.Fatal("expected ShouldRetireNow=true immediately after SetInTurn(false)")
+	}
+	if n := sup.ReapIdle(time.Now()); n != 1 || !busySess.closed || sup.HasRetiring() {
+		t.Fatalf("expected retiring session reaped on idle: n=%d closed=%v hasRetiring=%v", n, busySess.closed, sup.HasRetiring())
 	}
 }

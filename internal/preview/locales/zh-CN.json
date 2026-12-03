@@ -143,5 +143,7 @@
   "Enable %s on %s": "在%[2]s上启用 %[1]s",
   "It becomes available again in model pickers, mesh, MCP and CLI.": "它将在模型选择、Mesh、MCP 和 CLI 中恢复可见并可用。",
   "Disable %s on %s": "在%[2]s上禁用 %[1]s",
-  "It is hidden from model pickers, mesh, MCP and CLI, and refused for new tasks.": "它将从模型选择、Mesh、MCP 和 CLI 中隐藏，且不再接受新任务。"
+  "It is hidden from model pickers, mesh, MCP and CLI, and refused for new tasks.": "它将从模型选择、Mesh、MCP 和 CLI 中隐藏，且不再接受新任务。",
+  "Update network proxy for %s (%s)": "更新 %[1]s 的网络代理（%[2]s）",
+  "Proxy: %s": "代理服务器：%s"
 }

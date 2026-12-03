@@ -228,6 +228,13 @@ func (s *adminService) TestAgent(ctx context.Context, req *machinev1.TestAgentRe
 	return s.n.TestAgent(ctx, req.Agent)
 }
 
+func (s *adminService) TestNetworkProxy(ctx context.Context, req *machinev1.TestNetworkProxyRequest) (*machinev1.TestNetworkProxyResponse, error) {
+	if principalFrom(ctx).Kind != PrincipalOwner {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("owner only"))
+	}
+	return s.n.TestNetworkProxy(ctx, req.Agent, req.Config)
+}
+
 // ApplyAdminCommand verifies a root-signed command and executes it.
 func (n *Machine) ApplyAdminCommand(ctx context.Context, signed *identityv1.Signed) (string, error) {
 	trust := n.currentTrust()
@@ -249,7 +256,8 @@ func (n *Machine) ApplyAdminCommand(ctx context.Context, signed *identityv1.Sign
 func (n *Machine) ApplySettings(ctx context.Context, cmd *identityv1.AdminCommand) (string, error) {
 	switch cmd.Command.(type) {
 	case *identityv1.AdminCommand_AddProject, *identityv1.AdminCommand_RemoveProject, *identityv1.AdminCommand_SetPaused, *identityv1.AdminCommand_SetName,
-		*identityv1.AdminCommand_SetAgentDefaults, *identityv1.AdminCommand_SetAgentEnabled, *identityv1.AdminCommand_CreateFolder, *identityv1.AdminCommand_SetMaxRuntimeMode, *identityv1.AdminCommand_SetWorkspacePolicy,
+		*identityv1.AdminCommand_SetAgentDefaults, *identityv1.AdminCommand_SetAgentEnabled, *identityv1.AdminCommand_SetNetworkProxy,
+		*identityv1.AdminCommand_CreateFolder, *identityv1.AdminCommand_SetMaxRuntimeMode, *identityv1.AdminCommand_SetWorkspacePolicy,
 		*identityv1.AdminCommand_SetScreenPolicy:
 	default:
 		n.audit.Log(AuditRecord{Kind: "admin", Decision: "deny", Reason: "unsigned command that is not a setting"})
@@ -397,6 +405,14 @@ func (n *Machine) execAdmin(ctx context.Context, cmd *identityv1.AdminCommand) (
 			return "", connect.NewError(connect.CodeInvalidArgument, err)
 		}
 		return fmt.Sprintf("agent %s enabled=%t", c.SetAgentEnabled.Agent, c.SetAgentEnabled.Enabled), nil
+	case *identityv1.AdminCommand_SetNetworkProxy:
+		if err := n.setNetworkProxy(c.SetNetworkProxy); err != nil {
+			return "", connect.NewError(connect.CodeInvalidArgument, err)
+		}
+		if c.SetNetworkProxy.GetAgent() != "" {
+			return "network proxy updated for " + c.SetNetworkProxy.GetAgent(), nil
+		}
+		return "network proxy updated", nil
 	case *identityv1.AdminCommand_SetPaused:
 		n.mu.Lock()
 		n.paused = c.SetPaused.Paused

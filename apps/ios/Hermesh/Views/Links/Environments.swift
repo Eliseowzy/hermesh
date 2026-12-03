@@ -146,6 +146,15 @@ struct EnvironmentView: View {
                         Text(verbatim: "—")
                     }
                 }
+                entry("Network", symbol: "globe", color: .cyan, route: .network(m.machineID), id: "env-network", off: !m.online) {
+                    if !m.online {
+                        Text(verbatim: "—")
+                    } else if machineAnswers(m, "TestNetworkProxy") == false {
+                        Text("Needs Update")
+                    } else {
+                        Text(networkSummaryText(m))
+                    }
+                }
                 entry("Projects", symbol: "folder.fill", color: .teal, route: .projects(m.machineID), id: "env-projects", off: !m.online) {
                     Text(m.online ? "\(projects)" : "—")
                 }
@@ -413,10 +422,12 @@ struct ProvidersView: View {
                                 AgentLogo(id: a.name, size: 30).grayscale(a.disabled ? 1 : 0).opacity(a.disabled ? 0.45 : 1)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(agentTitle(a.name)).foregroundStyle(a.disabled ? .secondary : .primary)
+                                    let proxyBadge = providerProxyBadge(a)
+                                    let proxySuffix = proxyBadge.isEmpty ? "" : " · \(proxyBadge)"
                                     if hasUpdate, let target = cap?.targetVersion {
-                                        Text("\(a.version) · \(String(localized: "Update \(target) available"))").font(.caption.monospaced()).foregroundStyle(.secondary)
+                                        Text("\(a.version) · \(String(localized: "Update \(target) available"))\(proxySuffix)").font(.caption.monospaced()).foregroundStyle(.secondary)
                                     } else {
-                                        Text(a.version).font(.caption.monospaced()).foregroundStyle(.secondary)
+                                        Text("\(a.version)\(proxySuffix)").font(.caption.monospaced()).foregroundStyle(.secondary)
                                     }
                                 }
                             }

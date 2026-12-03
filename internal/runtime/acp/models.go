@@ -83,6 +83,11 @@ func modelContext(bin string, env []string) string {
 			values[k] = modelHash(v)
 		}
 	}
+	for _, k := range []string{"HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "NO_PROXY"} {
+		if v := strings.TrimSpace(runtime.EnvValueFold(env, k)); v != "" {
+			values["proxy:"+k] = modelHash(v)
+		}
+	}
 	stamp := bin
 	if st, err := os.Stat(bin); err == nil {
 		stamp += ":" + strconv.FormatInt(st.Size(), 10) + ":" + strconv.FormatInt(st.ModTime().UnixNano(), 10)

@@ -494,6 +494,22 @@ extension AppAPI {
         let _: Hermesh_Local_V1_SetAgentEnabledResponse = try await call("SetAgentEnabled", r)
     }
 
+    func setNetworkProxy(_ id: String, agent: String = "", config: Hermesh_Identity_V1_NetworkProxyConfig) async throws {
+        var r = Hermesh_Local_V1_SetNetworkProxyRequest()
+        r.machineID = id
+        r.agent = agent
+        r.config = config
+        let _: Hermesh_Local_V1_SetNetworkProxyResponse = try await call("SetNetworkProxy", r)
+    }
+
+    func testNetworkProxy(_ id: String, agent: String = "", config: Hermesh_Identity_V1_NetworkProxyConfig) async throws -> Hermesh_Machine_V1_TestNetworkProxyResponse {
+        var r = Hermesh_Local_V1_TestNetworkProxyRequest()
+        r.machineID = id
+        r.agent = agent
+        r.config = config
+        return try await call("TestNetworkProxy", r, timeout: 15)
+    }
+
     /// eraseHer: Her's data there is erased first (docs/her-server.md §5.6).
     func removeMachine(_ id: String, eraseHer: Bool) async throws {
         var r = Hermesh_Local_V1_RemoveMachineRequest()

@@ -416,11 +416,12 @@ type LeaseEntry struct {
 	InteractionMode   sessionv1.InteractionMode
 	Session           Session
 
-	mu         sync.Mutex
-	lastActive time.Time
-	inTurn     bool
-	awaitedBg  int
-	daemonBg   int
+	mu           sync.Mutex
+	lastActive   time.Time
+	inTurn       bool
+	awaitedBg    int
+	daemonBg     int
+	retireOnIdle bool
 }
 
 func (l *LeaseEntry) Touch() {
@@ -434,6 +435,26 @@ func (l *LeaseEntry) SetInTurn(v bool) {
 	l.inTurn = v
 	l.lastActive = time.Now()
 	l.mu.Unlock()
+}
+
+func (l *LeaseEntry) MarkRetireOnIdle() {
+	l.mu.Lock()
+	l.retireOnIdle = true
+	l.mu.Unlock()
+}
+
+func (l *LeaseEntry) Retiring() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.retireOnIdle
+}
+
+func (l *LeaseEntry) ShouldRetireNow(now time.Time) bool {
+	if !l.Retiring() {
+		return false
+	}
+	idle, _ := l.IdleFor(now)
+	return idle
 }
 
 func (l *LeaseEntry) SetBackgroundCounts(awaited, daemon int) {
@@ -551,7 +572,38 @@ func (s *Supervisor) ActiveCount() int {
 	return n
 }
 
+func (s *Supervisor) Done() <-chan struct{} {
+	return s.stopCh
+}
+
+func (s *Supervisor) HasRetiring() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id, e := range s.sessions {
+		if !e.Session.Alive() {
+			delete(s.sessions, id)
+			continue
+		}
+		if e.Retiring() {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Supervisor) ReapIdle(now time.Time) int {
+	return s.reapWhere(now, s.idleTTL, nil, false)
+}
+
+// ReapIdleMatching immediately closes idle warm sessions matched by match (or
+// all idle sessions when match is nil), while marking any matched session
+// currently in a turn or holding active background tasks to retire as soon as
+// it becomes idle.
+func (s *Supervisor) ReapIdleMatching(match func(*LeaseEntry) bool) int {
+	return s.reapWhere(time.Now(), 0, match, true)
+}
+
+func (s *Supervisor) reapWhere(now time.Time, minIdle time.Duration, match func(*LeaseEntry) bool, retireBusy bool) int {
 	var expired []*LeaseEntry
 	s.mu.Lock()
 	onReap := s.onReap
@@ -560,9 +612,19 @@ func (s *Supervisor) ReapIdle(now time.Time) int {
 			delete(s.sessions, id)
 			continue
 		}
-		if idle, d := e.IdleFor(now); idle && d >= s.idleTTL {
+		if match != nil && !match(e) {
+			continue
+		}
+		entryMinIdle := minIdle
+		if e.Retiring() {
+			entryMinIdle = 0
+		}
+		idle, d := e.IdleFor(now)
+		if idle && d >= entryMinIdle {
 			delete(s.sessions, id)
 			expired = append(expired, e)
+		} else if !idle && retireBusy {
+			e.MarkRetireOnIdle()
 		}
 	}
 	s.mu.Unlock()

@@ -31,9 +31,25 @@ import (
 type Driver struct {
 	PathEnv string
 	Binary  string
+	BaseEnv func() []string
 }
 
 func NewDriver(pathEnv string) *Driver { return &Driver{PathEnv: pathEnv} }
+
+func (d *Driver) probeEnv() []string {
+	if d != nil && d.BaseEnv != nil {
+		return d.BaseEnv()
+	}
+	var pathEnv string
+	if d != nil {
+		pathEnv = d.PathEnv
+	}
+	return runtime.ProbeEnv(pathEnv)
+}
+
+func (d *Driver) buildEnv(layers ...map[string]string) []string {
+	return runtime.BuildEnvFrom(d.probeEnv(), layers...)
+}
 
 func (d *Driver) Kind() string { return "claude" }
 func (d *Driver) Name() string { return "claude" }
@@ -128,7 +144,7 @@ func (d *Driver) Discover(ctx context.Context) runtime.Info {
 	info.Binary = bin
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	env := runtime.ProbeEnv(d.PathEnv)
+	env := d.probeEnv()
 	out, problem, detail := runtime.Probe(ctx, env, bin, "--version")
 	if problem != runtime.ProblemNone {
 		info.Problem, info.Detail = problem, detail
@@ -438,7 +454,7 @@ func (d *Driver) Probe(ctx context.Context, cfg *sessionv1.ProviderInstanceConfi
 	if cfg != nil {
 		instEnv = cfg.Env
 	}
-	env := runtime.BuildEnv(d.PathEnv, instEnv)
+	env := d.buildEnv(instEnv)
 	out, prob, detail := runtime.Probe(pctx, env, bin, "--version")
 	if prob != runtime.ProblemNone {
 		return runtime.ProbeResult{
@@ -523,7 +539,7 @@ func (d *Driver) StartSession(ctx context.Context, spec runtime.StartSpec) (runt
 	if spec.Instance != nil {
 		instEnv = spec.Instance.Env
 	}
-	env := runtime.BuildEnv(d.PathEnv, instEnv, spec.ExtraEnv)
+	env := d.buildEnv(instEnv, spec.ExtraEnv)
 	spec.Timeline.Mark("resolve")
 	// Open in Claude Code elsewhere (the app, a terminal): two programs would write the same
 	// transcript, so this goes on in a copy of it (docs/session-import.md §2.6).

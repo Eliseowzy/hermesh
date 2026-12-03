@@ -16,6 +16,8 @@ import { DeviceIcon, Icon } from "../icons";
 import { machineAnswers } from "../skew";
 import { useNow, useStore, type Store } from "../store";
 import { EnvHer } from "./EnvHer";
+import { Network } from "./Network";
+import { networkEntrySummary } from "./networkModel";
 import { Projects } from "./Projects";
 import { ProviderHistory } from "./ProviderMaintenance";
 import { Providers, Provider } from "./Providers";
@@ -39,6 +41,7 @@ export function envItemTitle(t: TFunction<"settings">, item: string, m?: Machine
   const [, sub, x] = item.split("/");
   if (sub === "providers" && x === "history") return t("maintenance.history");
   if (sub === "providers") return x ? codingAgentTitle(x) : t("env.providers");
+  if (sub === "network") return t("env.network");
   if (sub === "projects") return t("env.projects");
   if (sub === "her") return t("env.her");
   if (sub === "screen") return t("env.screen");
@@ -86,6 +89,7 @@ export function Environment({ item, go, openGrants }: { item: string; go: (item:
   if (sub === "providers" && x === "history") return <ProviderHistory m={m} />;
   if (sub === "providers" && x) return <Provider key={m.machineId + x} m={m} agent={x} />;
   if (sub === "providers") return <Providers m={m} open={(a) => go(`${id}/providers/${a}`)} />;
+  if (sub === "network") return <Network m={m} />;
   if (sub === "projects") return <Projects m={m} openGrants={openGrants} />;
   if (sub === "her") return <EnvHer m={m} go={(s) => go(`${id}/${s}`)} />;
   if (sub === "screen") return <RemoteDesktop m={m} onOpenScreen={(mid) => window.hermesh?.openRemoteDesktop?.(mid)} />;
@@ -221,6 +225,14 @@ function EnvironmentPage({ m, go }: { m: Machine; go: (sub: string) => void }) {
       <div className="fgroup" role="list" aria-label={m.machineName}>
         <EntryRow icon="code" tone="slate" title={t("env.providers")} off={!live} onClick={() => go("providers")}
           value={!live ? "—" : <>{t("env.available", { count: ready })}{unsigned > 0 && <span className="warn"> · {t("env.notSignedIn", { count: unsigned })}</span>}{disabledCount > 0 && <> · {t("env.disabledCount", { count: disabledCount })}</>}</>} />
+        <EntryRow
+          icon="web"
+          tone="teal"
+          title={t("env.network")}
+          off={!live}
+          value={!live ? "—" : machineAnswers(m, "TestNetworkProxy") === false ? t("env.needsUpdate") : networkEntrySummary(t, m)}
+          onClick={() => go("network")}
+        />
         <EntryRow
           icon="folder"
           tone="sage"

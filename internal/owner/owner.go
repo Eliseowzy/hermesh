@@ -2961,7 +2961,8 @@ func (o *Owner) admin(ctx context.Context, machineID string, build func(*identit
 	req := &machinev1.ApplyAdminCommandRequest{}
 	switch cmd.Command.(type) {
 	case *identityv1.AdminCommand_AddProject, *identityv1.AdminCommand_RemoveProject, *identityv1.AdminCommand_SetPaused, *identityv1.AdminCommand_SetName,
-		*identityv1.AdminCommand_SetAgentDefaults, *identityv1.AdminCommand_SetAgentEnabled, *identityv1.AdminCommand_CreateFolder, *identityv1.AdminCommand_SetMaxRuntimeMode, *identityv1.AdminCommand_SetWorkspacePolicy,
+		*identityv1.AdminCommand_SetAgentDefaults, *identityv1.AdminCommand_SetAgentEnabled, *identityv1.AdminCommand_SetNetworkProxy,
+		*identityv1.AdminCommand_CreateFolder, *identityv1.AdminCommand_SetMaxRuntimeMode, *identityv1.AdminCommand_SetWorkspacePolicy,
 		*identityv1.AdminCommand_SetScreenPolicy:
 		if l := o.local(); l != nil && l.MachineID() == machineID {
 			return l.ApplySettings(ctx, build) // this device's own machine, in process
@@ -3056,6 +3057,20 @@ func (o *Owner) TestMachineAgent(ctx context.Context, machineID, agent string) (
 	return n.Admin.TestAgent(ctx, &machinev1.TestAgentRequest{Agent: agent})
 }
 
+// TestNetworkProxy probes outbound connectivity through a draft or system proxy
+// configuration on a machine.
+func (o *Owner) TestNetworkProxy(ctx context.Context, machineID, agent string, cfg *identityv1.NetworkProxyConfig) (*machinev1.TestNetworkProxyResponse, error) {
+	if l := o.local(); l != nil && (machineID == "" || l.MachineID() == machineID) {
+		return l.TestNetworkProxy(ctx, agent, cfg)
+	}
+	n, err := o.machineClient(ctx, machineID)
+	if err != nil {
+		return nil, err
+	}
+	res, err := n.Admin.TestNetworkProxy(ctx, &machinev1.TestNetworkProxyRequest{Agent: agent, Config: cfg})
+	return res, olderMachine(err)
+}
+
 // MachineWorkspaces lists a machine's sessions' checkouts
 // (docs/settings-environments.md §5.7); this device's own in process.
 func (o *Owner) MachineWorkspaces(ctx context.Context, machineID string, cached bool) (*machinev1.ListWorkspacesResponse, error) {
@@ -3147,6 +3162,15 @@ func (o *Owner) SetAgentDefaults(ctx context.Context, machineID string, d *ident
 func (o *Owner) SetAgentEnabled(ctx context.Context, machineID, agent string, enabled bool) error {
 	_, err := o.admin(ctx, machineID, func(c *identityv1.AdminCommand) {
 		c.Command = &identityv1.AdminCommand_SetAgentEnabled{SetAgentEnabled: &identityv1.SetAgentEnabled{Agent: agent, Enabled: enabled}}
+	})
+	return err
+}
+
+// SetNetworkProxy configures a machine's default workload proxy or a provider
+// exception: a setting (no Touch ID).
+func (o *Owner) SetNetworkProxy(ctx context.Context, machineID, agent string, cfg *identityv1.NetworkProxyConfig) error {
+	_, err := o.admin(ctx, machineID, func(c *identityv1.AdminCommand) {
+		c.Command = &identityv1.AdminCommand_SetNetworkProxy{SetNetworkProxy: &identityv1.SetNetworkProxy{Agent: agent, Config: cfg}}
 	})
 	return err
 }

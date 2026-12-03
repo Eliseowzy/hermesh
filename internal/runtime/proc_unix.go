@@ -77,6 +77,8 @@ func startSpawn(bin string, args []string, dir string, env []string) (*Proc, err
 	}
 	if env == nil {
 		env = os.Environ()
+	} else {
+		env = DedupEnv(env)
 	}
 	inW, inR, err := spawn.Pipe(false)
 	if err != nil {
@@ -142,6 +144,11 @@ func startSpawn(bin string, args []string, dir string, env []string) (*Proc, err
 
 // runSpawned is RunCommandInput through the spawn helpers.
 func runSpawned(ctx context.Context, bin string, args []string, dir string, env []string, stdin string) (stdout, stderr []byte, err error) {
+	if env == nil {
+		env = os.Environ()
+	} else {
+		env = DedupEnv(env)
+	}
 	if !strings.Contains(bin, "/") {
 		if bin, err = exec.LookPath(bin); err != nil {
 			return nil, nil, err

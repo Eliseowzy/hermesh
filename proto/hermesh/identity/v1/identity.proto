@@ -270,6 +270,7 @@ message AdminCommand {
     SetScreenPolicy set_screen_policy = 23;
     OpenScreen open_screen = 24;
     SetAgentEnabled set_agent_enabled = 25;
+    SetNetworkProxy set_network_proxy = 26;
   }
   reserved 12;
   reserved "rename_machine";
@@ -382,6 +383,42 @@ message AgentDefaults {
 message SetAgentEnabled {
   string agent = 1;
   bool enabled = 2;
+}
+
+enum ProxyMode {
+  // Environment: same as SYSTEM. Provider exception: remove the exception and
+  // follow the environment's Default Connection.
+  PROXY_MODE_UNSPECIFIED = 0;
+  // Follow this machine's OS system proxy and login shell environment.
+  PROXY_MODE_SYSTEM = 1;
+  // Route outbound workload traffic through the configured proxy server.
+  PROXY_MODE_CUSTOM = 2;
+  // Force direct connections by stripping inherited and system proxy variables.
+  PROXY_MODE_DIRECT = 3;
+}
+
+message NetworkProxyConfig {
+  ProxyMode mode = 1;
+  // Scheme + host + port without credentials (e.g. "http://127.0.0.1:7890",
+  // "socks5://203.0.113.8:1080"). Required when mode is PROXY_MODE_CUSTOM.
+  string url = 2;
+  // Optional proxy authentication username; empty disables authentication.
+  string username = 3;
+  // Cleartext password when setting or changing credentials; leave empty with
+  // keep_password = true to retain the stored password for the same url+username.
+  string password = 4;
+  bool keep_password = 5;
+  // Additional bypass hosts, domain suffixes, or CIDRs; hermeshd always
+  // prepends 127.0.0.1, localhost, ::1.
+  repeated string bypass_list = 6;
+}
+
+// SetNetworkProxy configures a machine's default workload proxy (agent empty)
+// or a per-provider exception (agent set, e.g. "claude", "deepseek"): a
+// setting, it grants nothing and never affects hermeshd's own control plane.
+message SetNetworkProxy {
+  string agent = 1;
+  NetworkProxyConfig config = 2;
 }
 
 enum AgentSpeed {

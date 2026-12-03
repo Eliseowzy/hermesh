@@ -192,6 +192,7 @@ type Config struct {
 	MCPServers       func(sessionID string) []runtime.MCPServer
 	ReadDirs         func(projectID string) []string
 	ExtraEnv         func(sessionID string) map[string]string
+	WorkloadEnv      func() []string
 	ResolveSelection func(instanceID string, sel *sessionv1.ModelSelection) (*sessionv1.ModelSelection, error)
 	ReleaseOnArchive func(ctx context.Context, sess *sessionv1.Session) (kept bool)
 	OnNotice         NoticeHook
@@ -454,6 +455,10 @@ func Open(cfg Config) (*Engine, error) {
 		prSyncInFlight:   map[string]bool{},
 	}
 	e.sup.SetOnReap(e.onLeaseReaped)
+	if cfg.WorkloadEnv != nil {
+		e.vcs.SetRemoteEnv(cfg.WorkloadEnv)
+		e.gh.SetEnv(cfg.WorkloadEnv)
+	}
 	e.machineID.Store(cfg.MachineID)
 	e.maxMode.Store(int32(cfg.MachineMaxMode))
 	if err := e.seedDefaults(); err != nil {
@@ -3816,7 +3821,7 @@ func (e *Engine) prepareWorkspace(ctx context.Context, sess *sessionv1.Session, 
 	if strat.GetFromRemote() && !strings.HasPrefix(base, "origin/") {
 		step.Action = sessionv1.WorkspaceAction_WORKSPACE_ACTION_FETCH
 		put("running")
-		fetched, err := vcs.FetchBase(ctx, ws.Path, base)
+		fetched, err := e.vcs.FetchBase(ctx, ws.Path, base)
 		if err != nil {
 			return fail(err)
 		}
@@ -4083,6 +4088,9 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 		var liveLease *runtime.LeaseEntry
 		if allowWarmLease && currentPS != nil {
 			liveLease = e.sup.Get(currentPS.ProviderSessionId)
+			if liveLease != nil && liveLease.ShouldRetireNow(time.Now()) {
+				liveLease = nil
+			}
 		}
 
 		plan := DecideTransition(TransitionInput{
@@ -6753,8 +6761,8 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 				continue
 			}
 			capturedCp, cumStat := e.captureTurnCheckpoint(sessionID, cur.runID, cur.ordinal, cur.workdir, cur.prevTreeOID)
-			e.finishRunCompleted(sessionID, cur.runID, psID, capturedCp, cumStat, resultText, planToReview, questionToAsk)
 			pump.lease.SetInTurn(false)
+			e.finishRunCompleted(sessionID, cur.runID, psID, capturedCp, cumStat, resultText, planToReview, questionToAsk)
 			cur.closeDone()
 
 		case runtime.EventTurnInterrupted:
@@ -6792,8 +6800,8 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 			}
 			resetTurnBuffers()
 			cp, cumStat := e.captureTurnCheckpoint(sessionID, cur.runID, cur.ordinal, cur.workdir, cur.prevTreeOID)
-			e.finishRunInterrupted(sessionID, cur.runID, "interrupted", cp, cumStat)
 			pump.lease.SetInTurn(false)
+			e.finishRunInterrupted(sessionID, cur.runID, "interrupted", cp, cumStat)
 			cur.closeDone()
 
 		case runtime.EventTurnFailed:
@@ -6856,8 +6864,8 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 			}
 			if cur != nil {
 				cp, cumStat := e.captureTurnCheckpoint(sessionID, cur.runID, cur.ordinal, cur.workdir, cur.prevTreeOID)
-				e.finishRunFailedWithCheckpoint(sessionID, cur.runID, ev.ErrorCode, ev.ErrorMessage, ev.Failure, cp, cumStat)
 				pump.lease.SetInTurn(false)
+				e.finishRunFailedWithCheckpoint(sessionID, cur.runID, ev.ErrorCode, ev.ErrorMessage, ev.Failure, cp, cumStat)
 				cur.closeDone()
 			} else {
 				pump.lease.SetInTurn(false)
@@ -6956,8 +6964,8 @@ func (e *Engine) scheduleWakeupHandoffCheck(pump *leasePump, runID string, delay
 		questionToAsk := cur.heldQuestion
 		pump.mu.Unlock()
 		capturedCp, cumStat := e.captureTurnCheckpoint(sessionID, cur.runID, cur.ordinal, cur.workdir, cur.prevTreeOID)
-		e.finishRunCompleted(sessionID, cur.runID, psID, capturedCp, cumStat, resultText, planToReview, questionToAsk)
 		pump.lease.SetInTurn(false)
+		e.finishRunCompleted(sessionID, cur.runID, psID, capturedCp, cumStat, resultText, planToReview, questionToAsk)
 		cur.closeDone()
 	})
 	pump.mu.Unlock()

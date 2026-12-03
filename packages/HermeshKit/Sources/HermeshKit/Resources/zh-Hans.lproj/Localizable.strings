@@ -205,3 +205,5 @@
 "That server can act as those connections within what you approve. If it is compromised, so can an attacker." = "这台服务器可以在你批准的范围内代表这些连接操作。它被攻破时，攻击者也能做到。";
 "Turn off MCP connections" = "关闭 MCP 连接";
 "Nothing reaches your machines by MCP any more: every MCP connection is disconnected. Agents connected by the CLI are not affected." = "关闭后，任何应用都不能再通过 MCP 访问你的电脑：所有 MCP 连接立即断开。通过 CLI 连接的 agent 不受影响。";
+"Proxy: %@" = "代理：%@";
+"Update network proxy for %@ (%@)" = "更新 %1$@ 的网络代理（%2$@）";

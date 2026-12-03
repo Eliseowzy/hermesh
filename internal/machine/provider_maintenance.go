@@ -252,7 +252,7 @@ func (n *Machine) openProviderManager() error {
 			id := j.Request.Provider
 			if pending := m.state.Pending[id]; pending != "" {
 				pctx, cancel := context.WithTimeout(m.ctx, 5*time.Second)
-				out, _, runErr := rt.RunCommand(pctx, pending, []string{"--version"}, os.TempDir(), providerInstallEnv())
+				out, _, runErr := rt.RunCommand(pctx, pending, []string{"--version"}, os.TempDir(), n.providerInstallEnvFor(id))
 				cancel()
 				if runErr == nil && providerVersion.FindString(string(out)) == j.Request.TargetVersion {
 					m.state.Managed[id] = j.Request.TargetVersion
@@ -602,7 +602,7 @@ func (n *Machine) runProviderOperation(parent context.Context, job *mv.ProviderO
 		if err := n.providerPhase(job, "verifying", ""); err != nil {
 			return err
 		}
-		if err := verifyProvider(ctx, id, info.Binary, providerPath(n.cfg.DataDir), false); err != nil {
+		if err := n.verifyProvider(ctx, id, info.Binary, providerPath(n.cfg.DataDir), false); err != nil {
 			return err
 		}
 		n.setAgentInfo(id, info)
@@ -616,7 +616,7 @@ func (n *Machine) runProviderOperation(parent context.Context, job *mv.ProviderO
 	if free, _, ok := diskSpace(n.cfg.DataDir); ok && free == 0 {
 		return errors.New("target disk is full")
 	}
-	env := providerInstallEnv()
+	env := n.providerInstallEnvFor(id)
 	r := providerRecipes[id]
 	cmdName := r.command(id)
 	var prefix string
@@ -683,7 +683,7 @@ func (n *Machine) runProviderOperation(parent context.Context, job *mv.ProviderO
 	if err := n.providerPhase(job, "verifying", ""); err != nil {
 		return err
 	}
-	if err := verifyProvider(ctx, id, bin, providerPath(n.cfg.DataDir), true); err != nil {
+	if err := n.verifyProvider(ctx, id, bin, providerPath(n.cfg.DataDir), true); err != nil {
 		return err
 	}
 	if err := ctx.Err(); err != nil {
@@ -720,16 +720,29 @@ func (n *Machine) runProviderOperation(parent context.Context, job *mv.ProviderO
 }
 
 func providerInstallEnv() []string {
+	shell := shellenv.Environ()
 	env := []string{"PATH=" + shellenv.Path(), "CI=1", "COPILOT_AUTO_UPDATE=false"}
-	for _, k := range []string{"HOME", "TMPDIR", "LANG", "NPM_CONFIG_PREFIX", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS"} {
-		if v := os.Getenv(k); v != "" {
+	for _, k := range []string{"HOME", "TMPDIR", "LANG", "NPM_CONFIG_PREFIX", "HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "NO_PROXY", "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS"} {
+		v := os.Getenv(k)
+		if v == "" && strings.Contains(k, "PROXY") {
+			v = rt.EnvValueFold(shell, k)
+		}
+		if v != "" {
 			env = append(env, k+"="+v)
 		}
 	}
 	return env
 }
 
-func verifyProvider(parent context.Context, id, bin, path string, staged bool) error {
+func (n *Machine) providerInstallEnvFor(id string) []string {
+	env := providerInstallEnv()
+	if n != nil && n.proxy != nil {
+		return n.proxy.ApplyEnv(env, id)
+	}
+	return env
+}
+
+func (n *Machine) verifyProvider(parent context.Context, id, bin, path string, staged bool) error {
 	ctx, cancel := context.WithTimeout(parent, 45*time.Second)
 	defer cancel()
 	args := []string{"app-server"}
@@ -737,6 +750,9 @@ func verifyProvider(parent context.Context, id, bin, path string, staged bool) e
 	env := rt.ProbeEnv(path)
 	if staged {
 		env = providerInstallEnv()
+	}
+	if n != nil && n.proxy != nil {
+		env = n.proxy.ApplyEnv(env, id)
 	}
 	switch id {
 	case "claude":

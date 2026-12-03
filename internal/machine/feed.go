@@ -156,6 +156,7 @@ func (n *Machine) Watch(ctx context.Context, p *Principal, req *machinev1.WatchR
 			first.DeletedSessionIds = n.deletedSince(p, req.HeldAt.AsTime())
 		}
 	}
+	n.CheckAgents(false, AgentsOnce)
 	status := n.statusFor(p)
 	first.Status = status
 	work := n.st.WorkSeq()

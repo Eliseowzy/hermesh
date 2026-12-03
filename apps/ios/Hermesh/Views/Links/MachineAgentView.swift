@@ -223,6 +223,7 @@ struct MachineAgentView: View {
                         Text("Default Model")
                     }
                 }
+                ProviderNetworkSection(machine: m, info: a)
                 ProviderMaintenanceSection(
                     machine: m,
                     agent: agent,

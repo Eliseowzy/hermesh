@@ -525,6 +525,20 @@ public enum SigningPreview {
                        why: String(localized: "It becomes available again in model pickers, mesh, MCP, and CLI.", bundle: .hermeshKit))
                 : Card(type: type, title: String(localized: "Disable \(agent) on \(target)", bundle: .hermeshKit), who: who, lines: [],
                        why: String(localized: "It is hidden from model pickers, mesh, MCP, and CLI, and refused for new tasks.", bundle: .hermeshKit))
+        case .setNetworkProxy(let p):
+            let scope = p.agent.isEmpty ? target : "\(codingAgentTitle(p.agent)) on \(target)"
+            let mode: String
+            switch p.config.mode {
+            case .unspecified, .system: mode = "PROXY_MODE_SYSTEM"
+            case .custom: mode = "PROXY_MODE_CUSTOM"
+            case .direct: mode = "PROXY_MODE_DIRECT"
+            case .UNRECOGNIZED: throw Refusal.unsupported(type)
+            }
+            var lines: [String] = []
+            if !p.config.url.isEmpty {
+                lines.append(String(localized: "Proxy: \(p.config.url)", bundle: .hermeshKit))
+            }
+            return Card(type: type, title: String(localized: "Update network proxy for \(scope) (\(mode))", bundle: .hermeshKit), who: who, lines: lines, why: "")
         case .setHer(let h):
             if h.enabled && h.erase { throw Refusal.unsupported(type) }
             if h.erase {

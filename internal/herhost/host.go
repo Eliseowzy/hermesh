@@ -69,6 +69,7 @@ type Host struct {
 	meshJSON string             // last marshaled MeshGroup sent on meshConn
 	err      string             // why her is not running although Her is on
 	off      bool               // turned off (Off), so what her was doing ends with errOff
+	envDirty bool               // proxy/env changed while busy; restart once idle
 	conns    map[string]*conn   // the connections Open streams and console event streams hold
 }
 
@@ -108,6 +109,53 @@ func (h *Host) Stop() {
 	h.op.Lock()
 	defer h.op.Unlock()
 	h.halt()
+}
+
+// RefreshEnv restarts her with the latest workload environment when she is
+// idle, or marks her to restart as soon as active assistant work finishes.
+func (h *Host) RefreshEnv() {
+	h.mu.Lock()
+	running := h.stop != nil && !h.off
+	busy := h.snap != nil && h.snap.busy() > 0
+	if !running {
+		h.envDirty = false
+		h.mu.Unlock()
+		return
+	}
+	if busy {
+		h.envDirty = true
+		h.mu.Unlock()
+		return
+	}
+	h.envDirty = false
+	h.mu.Unlock()
+
+	go h.restartIfRunning()
+}
+
+func (h *Host) restartIfRunning() {
+	h.op.Lock()
+	defer h.op.Unlock()
+	h.mu.Lock()
+	active := h.stop != nil && !h.off
+	if active && h.snap != nil && h.snap.busy() > 0 {
+		h.envDirty = true
+		h.mu.Unlock()
+		return
+	}
+	h.envDirty = false
+	h.mu.Unlock()
+	if !active {
+		return
+	}
+	h.halt()
+	h.mu.Lock()
+	if !h.off && h.stop == nil {
+		ctx, cancel := context.WithCancel(context.Background())
+		h.stop, h.done = cancel, make(chan struct{})
+		go h.supervise(ctx, h.done)
+	}
+	h.mu.Unlock()
 }
 
 // Off stops her for Her turned off: the browsers no longer start her for
@@ -347,7 +395,14 @@ func (h *Host) watch(ctx context.Context, mon *conn, p *rt.Proc) error {
 					prevDef, hadPrev := snap.bots[changedDefID]
 					news := snap.changed(parsed, c.Deleted, time.Now())
 					curDef := snap.bots[changedDefID]
+					restartNow := h.envDirty && snap.busy() == 0
+					if restartNow {
+						h.envDirty = false
+					}
 					h.mu.Unlock()
+					if restartNow {
+						go h.restartIfRunning()
+					}
 					if news != nil && h.cfg.Notice != nil {
 						h.cfg.Notice(news)
 					}

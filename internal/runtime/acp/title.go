@@ -22,7 +22,7 @@ func (d *Driver) GenerateTitle(ctx context.Context, cfg *sessionv1.ProviderInsta
 	if cfg != nil {
 		instEnv = cfg.Env
 	}
-	baseEnv := runtime.BuildEnv(d.PathEnv, instEnv)
+	baseEnv := d.buildEnv(cfg, instEnv)
 	prov, cmd := d.resolveLaunch(ctx, cfg, baseEnv)
 	if cmd.probeErr != nil {
 		return runtime.TitleGenResult{}, cmd.probeErr

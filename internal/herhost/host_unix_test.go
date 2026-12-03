@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -426,4 +428,171 @@ func TestConsoleWithHer(t *testing.T) {
 	if status, out = rpc("", `{"jsonrpc":"2.0","id":11,"method":"models/list"}`); status != 200 || out["result"] == nil {
 		t.Fatalf("%d %s", status, out)
 	}
+}
+
+func TestHerFakeServeHelperProcess(t *testing.T) {
+	if os.Getenv("HER_FAKE_SERVE_HELPER") != "1" {
+		return
+	}
+	var sock string
+	for i := 0; i < len(os.Args); i++ {
+		if os.Args[i] == "--listen" && i+1 < len(os.Args) {
+			sock = strings.TrimPrefix(os.Args[i+1], "unix://")
+		}
+	}
+	if sock == "" {
+		os.Exit(2)
+	}
+	if logPath := os.Getenv("HER_ENV_LOG"); logPath != "" {
+		line := strings.Join([]string{
+			os.Getenv("HTTPS_PROXY"),
+			os.Getenv("NO_PROXY"),
+		}, "|") + "\n"
+		f, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+		if err == nil {
+			_, _ = f.WriteString(line)
+			_ = f.Close()
+		}
+	}
+
+	_ = os.Remove(sock)
+	lockFile := filepath.Join(filepath.Dir(sock), "her.lock")
+	lockJSON, _ := json.Marshal(map[string]int{"pid": os.Getpid()})
+	_ = os.WriteFile(lockFile, lockJSON, 0o600)
+
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		os.Exit(3)
+	}
+	defer ln.Close()
+
+	busyMarker := os.Getenv("HER_BUSY_MARKER")
+	for {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		go func(nc net.Conn) {
+			defer nc.Close()
+			var wmu sync.Mutex
+			writeLine := func(s string) {
+				wmu.Lock()
+				_, _ = nc.Write([]byte(s + "\n"))
+				wmu.Unlock()
+			}
+			sc := bufio.NewScanner(nc)
+			for sc.Scan() {
+				var req map[string]any
+				if json.Unmarshal(sc.Bytes(), &req) != nil {
+					return
+				}
+				switch req["method"] {
+				case "initialize":
+					writeLine(`{"jsonrpc":"2.0","id":1,"result":{"protocol_version":2,"server_info":{"name":"her","version":"9.9"},"capabilities":{"methods":["bots/subscribe","models/list"]}}}`)
+				case "bots/subscribe":
+					isBusy := false
+					if busyMarker != "" {
+						if _, err := os.Stat(busyMarker); err == nil {
+							isBusy = true
+						}
+					}
+					idRaw, _ := json.Marshal(req["id"])
+					if isBusy {
+						writeLine(`{"jsonrpc":"2.0","id":` + string(idRaw) + `,"result":{"bots":[{"id":"b1","name":"Her","default":true,"typing":true}]}}`)
+						go func() {
+							for {
+								if _, err := os.Stat(busyMarker); err != nil {
+									writeLine(`{"jsonrpc":"2.0","method":"bots/changed","params":{"bots":[{"id":"b1","name":"Her","default":true,"typing":false}]}}`)
+									return
+								}
+								time.Sleep(20 * time.Millisecond)
+							}
+						}()
+					} else {
+						writeLine(`{"jsonrpc":"2.0","id":` + string(idRaw) + `,"result":{"bots":[{"id":"b1","name":"Her","default":true,"typing":false}]}}`)
+					}
+				case "models/list":
+					idRaw, _ := json.Marshal(req["id"])
+					writeLine(`{"jsonrpc":"2.0","id":` + string(idRaw) + `,"result":{"models":[{"id":"mock-1","ready":true}]}}`)
+				default:
+					if req["id"] != nil {
+						idRaw, _ := json.Marshal(req["id"])
+						writeLine(`{"jsonrpc":"2.0","id":` + string(idRaw) + `,"error":{"code":-32601,"message":"method not found"}}`)
+					}
+				}
+			}
+		}(c)
+	}
+}
+
+func TestHostRefreshEnvHotReload(t *testing.T) {
+	dir := t.TempDir()
+	envLog := filepath.Join(dir, "her-env.log")
+	busyMarker := filepath.Join(dir, "her-busy")
+	if err := os.WriteFile(busyMarker, []byte("1"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wrapper := filepath.Join(dir, "her-wrap")
+	script := "#!/bin/sh\nexport HER_FAKE_SERVE_HELPER=1\nexport HER_ENV_LOG=\"" + envLog + "\"\nexport HER_BUSY_MARKER=\"" + busyMarker + "\"\nexec \"" + os.Args[0] + "\" -test.run=^TestHerFakeServeHelperProcess$ -- \"$@\"\n"
+	if err := os.WriteFile(wrapper, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	var mu sync.Mutex
+	curProxy := "http://127.0.0.1:7890"
+	curNoProxy := "127.0.0.1,localhost,::1"
+	sock := shortSocket(t)
+	h := New(Config{
+		Bin:     wrapper,
+		Socket:  sock,
+		Version: "test",
+		Env: func() []string {
+			mu.Lock()
+			p, np := curProxy, curNoProxy
+			mu.Unlock()
+			return append(os.Environ(), "HTTPS_PROXY="+p, "NO_PROXY="+np)
+		},
+	})
+	h.Start()
+	t.Cleanup(h.Stop)
+	eventually(t, func() bool { return h.Status().Running && h.Busy() == 1 })
+	pid1 := lockPID(t, sock)
+
+	// 1. While Her is busy (in-flight turn), RefreshEnv must defer restart without killing pid1.
+	mu.Lock()
+	curProxy = "http://127.0.0.1:9090"
+	curNoProxy = "127.0.0.1,localhost,::1,*.corp"
+	mu.Unlock()
+	h.RefreshEnv()
+	time.Sleep(150 * time.Millisecond)
+	if got := lockPID(t, sock); got != pid1 {
+		t.Fatalf("RefreshEnv killed busy Her mid-turn: pid %d -> %d", pid1, got)
+	}
+
+	// 2. Completing the busy turn triggers automatic restart with the queued proxy env!
+	_ = os.Remove(busyMarker)
+	var pid2 int
+	eventually(t, func() bool {
+		pid2 = lockPID(t, sock)
+		if !h.Status().Running || pid2 == 0 || pid2 == pid1 {
+			return false
+		}
+		b, _ := os.ReadFile(envLog)
+		return strings.Contains(string(b), "http://127.0.0.1:9090|127.0.0.1,localhost,::1,*.corp\n")
+	})
+
+	// 3. While Her is idle (Busy == 0), switching to Direct restarts Her immediately with NO_PROXY=*.
+	mu.Lock()
+	curProxy = ""
+	curNoProxy = "*"
+	mu.Unlock()
+	h.RefreshEnv()
+	eventually(t, func() bool {
+		pid3 := lockPID(t, sock)
+		if !h.Status().Running || pid3 == 0 || pid3 == pid2 {
+			return false
+		}
+		b, _ := os.ReadFile(envLog)
+		return strings.Contains(string(b), "|*\n")
+	})
 }

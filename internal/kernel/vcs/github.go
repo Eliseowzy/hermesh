@@ -20,6 +20,7 @@ import (
 	sessionv1 "github.com/hermeshai/hermesh/gen/go/hermesh/session/v1"
 	rt "github.com/hermeshai/hermesh/internal/runtime"
 	"github.com/hermeshai/hermesh/internal/shellenv"
+	"golang.org/x/net/http/httpproxy"
 )
 
 const (
@@ -212,6 +213,7 @@ type GitHubChecker struct {
 	graphqlURL func(host string) string
 	nowFn      func() time.Time
 	cacheTTL   time.Duration
+	envFn      func() []string
 
 	mu             sync.Mutex
 	tokens         map[string]cachedToken
@@ -225,14 +227,13 @@ type GitHubChecker struct {
 // NewGitHubChecker creates a new GitHub PR status checker.
 func NewGitHubChecker() *GitHubChecker {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.Proxy = shellenvProxy
 	ttl := ghResultCacheTTL
 	if raw := strings.TrimSpace(os.Getenv("HERMESH_GITHUB_CACHE_TTL_MS")); raw != "" {
 		if ms, err := strconv.Atoi(raw); err == nil && ms >= 0 {
 			ttl = time.Duration(ms) * time.Millisecond
 		}
 	}
-	return &GitHubChecker{
+	c := &GitHubChecker{
 		httpClient:     &http.Client{Timeout: ghHTTPTimeout, Transport: transport},
 		tokenFn:        defaultGhAuthToken,
 		graphqlURL:     defaultGraphQLURL,
@@ -243,6 +244,36 @@ func NewGitHubChecker() *GitHubChecker {
 		rateLimitUntil: make(map[string]time.Time),
 		cache:          make(map[string]cachedPRResult),
 	}
+	transport.Proxy = c.proxyForRequest
+	return c
+}
+
+// SetEnv configures the workload environment supplier used to resolve outbound
+// proxy settings for GitHub GraphQL requests.
+func (c *GitHubChecker) SetEnv(fn func() []string) {
+	c.mu.Lock()
+	c.envFn = fn
+	c.mu.Unlock()
+}
+
+func (c *GitHubChecker) proxyForRequest(req *http.Request) (*url.URL, error) {
+	c.mu.Lock()
+	fn := c.envFn
+	c.mu.Unlock()
+	if fn == nil {
+		return shellenvProxy(req)
+	}
+	env := fn()
+	cfg := httpproxy.Config{
+		HTTPProxy:  rt.EnvValueFold(env, "HTTP_PROXY"),
+		HTTPSProxy: rt.EnvValueFold(env, "HTTPS_PROXY"),
+		NoProxy:    rt.EnvValueFold(env, "NO_PROXY"),
+	}
+	if cfg.HTTPProxy == "" && cfg.HTTPSProxy == "" {
+		all := rt.EnvValueFold(env, "ALL_PROXY")
+		cfg.HTTPProxy, cfg.HTTPSProxy = all, all
+	}
+	return cfg.ProxyFunc()(req.URL)
 }
 
 // SetCacheTTL overrides the per-PR result cache TTL (intended for tests).

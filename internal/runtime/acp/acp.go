@@ -61,6 +61,7 @@ type Provider struct {
 	Agent
 	PathEnv      string
 	Binary       string
+	BaseEnv      func() []string
 	drv          *Driver
 	modelsMu     sync.Mutex
 	list         *modelList
@@ -72,6 +73,20 @@ type Provider struct {
 	chosenStamp  string
 	chosenLaunch launch
 	startSem     chan struct{}
+}
+
+func (p *Provider) probeEnv() []string {
+	if p != nil && p.BaseEnv != nil {
+		return p.BaseEnv()
+	}
+	if p != nil && p.drv != nil && p.drv.BaseEnv != nil {
+		return p.drv.BaseEnv(p.Name())
+	}
+	var pathEnv string
+	if p != nil {
+		pathEnv = p.PathEnv
+	}
+	return runtime.ProbeEnv(pathEnv)
 }
 
 type launch struct {
@@ -245,7 +260,7 @@ func (p *Provider) Discover(ctx context.Context) runtime.Info {
 	if p.Name() == "antigravity" {
 		return p.discoverAntigravity(ctx)
 	}
-	return p.discoverLaunch(ctx, p.resolve(ctx), runtime.ProbeEnv(p.PathEnv))
+	return p.discoverLaunch(ctx, p.resolve(ctx), p.probeEnv())
 }
 
 func (p *Provider) discoverLaunch(ctx context.Context, cmd launch, baseEnv []string) runtime.Info {
@@ -326,6 +341,7 @@ func newProbeSession(proc *runtime.Proc, ctx context.Context) *session {
 
 type Driver struct {
 	PathEnv string
+	BaseEnv func(agent string) []string
 	// Optional overrides for deterministic tests; zero uses production defaults.
 	PostPromptMergeWindow  time.Duration
 	OutOfTurnToolWait      time.Duration
@@ -532,12 +548,38 @@ func (d *Driver) resolveLaunch(ctx context.Context, cfg *sessionv1.ProviderInsta
 	return p, l
 }
 
+func flavorOf(cfg *sessionv1.ProviderInstanceConfig) string {
+	if cfg != nil {
+		if cfg.AcpFlavor != "" {
+			return cfg.AcpFlavor
+		}
+		if cfg.InstanceId != "" {
+			return cfg.InstanceId
+		}
+	}
+	return "gemini"
+}
+
+func (d *Driver) buildEnv(cfg *sessionv1.ProviderInstanceConfig, layers ...map[string]string) []string {
+	var base []string
+	if d != nil && d.BaseEnv != nil {
+		base = d.BaseEnv(flavorOf(cfg))
+	} else {
+		var pathEnv string
+		if d != nil {
+			pathEnv = d.PathEnv
+		}
+		base = runtime.ProbeEnv(pathEnv)
+	}
+	return runtime.BuildEnvFrom(base, layers...)
+}
+
 func (d *Driver) Probe(ctx context.Context, cfg *sessionv1.ProviderInstanceConfig, _ string) runtime.ProbeResult {
 	var instEnv map[string]string
 	if cfg != nil {
 		instEnv = cfg.Env
 	}
-	env := runtime.BuildEnv(d.PathEnv, instEnv)
+	env := d.buildEnv(cfg, instEnv)
 	prov, cmd := d.resolveLaunch(ctx, cfg, env)
 	if !runtime.Exists(cmd.bin) {
 		return runtime.ProbeResult{
@@ -593,7 +635,7 @@ func (d *Driver) StartSession(ctx context.Context, spec runtime.StartSpec) (runt
 	if spec.Instance != nil {
 		instEnv = spec.Instance.Env
 	}
-	env := runtime.BuildEnv(d.PathEnv, instEnv, spec.ExtraEnv)
+	env := d.buildEnv(spec.Instance, instEnv, spec.ExtraEnv)
 	prov, cmd := d.resolveLaunch(ctx, spec.Instance, env)
 	spec.Timeline.Mark("resolve")
 	return prov.startRuntimeSession(ctx, cmd, env, spec)

@@ -444,6 +444,45 @@ func (l *localService) SetAgentEnabled(ctx context.Context, req *localv1.SetAgen
 	return &localv1.SetAgentEnabledResponse{}, err
 }
 
+func (l *localService) SetNetworkProxy(ctx context.Context, req *localv1.SetNetworkProxyRequest) (*localv1.SetNetworkProxyResponse, error) {
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err == nil {
+			err = onlyMachineSettings(ctx, m, req.MachineId, func(c *identityv1.AdminCommand) {
+				c.Command = &identityv1.AdminCommand_SetNetworkProxy{SetNetworkProxy: &identityv1.SetNetworkProxy{Agent: req.Agent, Config: req.Config}}
+			})
+		}
+		return &localv1.SetNetworkProxyResponse{}, err
+	}
+	err := l.o().SetNetworkProxy(ctx, req.MachineId, req.Agent, req.Config)
+	l.o().wrote(ctx, err, false, req.MachineId)
+	return &localv1.SetNetworkProxyResponse{}, err
+}
+
+func (l *localService) TestNetworkProxy(ctx context.Context, req *localv1.TestNetworkProxyRequest) (*machinev1.TestNetworkProxyResponse, error) {
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err != nil {
+			return nil, err
+		}
+		if req.MachineId != "" && m.MachineID() != req.MachineId {
+			return nil, connect.NewError(connect.CodeNotFound, errors.New("unknown machine"))
+		}
+		return m.TestNetworkProxy(ctx, req.Agent, req.Config)
+	}
+	return l.o().TestNetworkProxy(ctx, req.MachineId, req.Agent, req.Config)
+}
+
+func (l *localService) ResolveTerminalProxyEnv(_ context.Context, req *localv1.ResolveTerminalProxyEnvRequest) (*localv1.ResolveTerminalProxyEnvResponse, error) {
+	m, ok, _ := l.o().onlyMachine()
+	if !ok {
+		m = l.o().local()
+	}
+	if m == nil {
+		return &localv1.ResolveTerminalProxyEnvResponse{}, nil
+	}
+	setEnv, unsetEnv := m.ResolveTerminalProxyEnv(req.Agent)
+	return &localv1.ResolveTerminalProxyEnvResponse{SetEnv: setEnv, UnsetEnv: unsetEnv}, nil
+}
+
 // CheckAgents checks a machine's coding agents again: another machine end
 // to end, waiting for it; this device's own in the background.
 func (l *localService) CheckAgents(ctx context.Context, req *localv1.CheckAgentsRequest) (*localv1.CheckAgentsResponse, error) {

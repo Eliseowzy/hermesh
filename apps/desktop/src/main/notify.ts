@@ -291,6 +291,18 @@ export function wakeWatch() {
   wakeRetry = undefined;
 }
 
+export async function resolveTerminalProxyEnv(agent: string): Promise<{ setEnv: Record<string, string>; unsetEnv: string[] } | undefined> {
+  if (!agent) return undefined;
+  try {
+    const transport = createConnectTransport({ baseUrl: "http://hermeshd", httpVersion: "1.1", useBinaryFormat: true, nodeOptions: { socketPath: socketPath() } });
+    const local = createClient(LocalService, transport);
+    const res = await local.resolveTerminalProxyEnv({ agent }, { timeoutMs: 1500 });
+    return { setEnv: res.setEnv, unsetEnv: res.unsetEnv };
+  } catch {
+    return undefined;
+  }
+}
+
 export function setWatchPaused(paused: boolean) {
   pauseWatch = paused;
   if (paused) {

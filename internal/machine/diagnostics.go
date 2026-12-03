@@ -46,6 +46,9 @@ func (l *Local) Diagnostics() string {
 	} else {
 		w("  shell PATH read from %s", shellenv.Source())
 	}
+	if n.proxy != nil {
+		w("  proxy      %s", formatProxyDiagnostic(n.proxy.EnvStatus(shellenv.Environ())))
+	}
 	w("\nPATH\n  %s", shellenv.Path())
 
 	n.mu.Lock()
@@ -69,7 +72,13 @@ func (l *Local) Diagnostics() string {
 			if n.disabled[name] {
 				disabled = " · disabled"
 			}
-			w("  %-10s %s · %s%s · %s", name, i.Version, login, disabled, i.Binary)
+			proxyNote := ""
+			if n.proxy != nil {
+				if pst := n.proxy.AgentStatus(name); pst != nil {
+					proxyNote = " · proxy=" + formatProxyDiagnostic(pst)
+				}
+			}
+			w("  %-10s %s · %s%s%s · %s", name, i.Version, login, disabled, proxyNote, i.Binary)
 		case i.Problem == rt.ProblemNotFound:
 			w("  %-10s not found", name)
 		default:

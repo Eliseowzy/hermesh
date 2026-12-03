@@ -171,6 +171,7 @@ func buildRuntimeDrivers(cfg Config) (map[string]rt.Driver, bool) {
 
 func (n *Machine) openSessions() error {
 	drivers, includeScripted := buildRuntimeDrivers(n.cfg)
+	n.bindRuntimeDriverProxy(drivers)
 	// Her's conversations besides her main one are sessions of hers (docs/her-conversations.md).
 	if _, ok := drivers["her"]; !ok && n.cfg.Drivers == nil && n.her != nil {
 		drivers["her"] = rther.NewDriver(n.her.Conversations())
@@ -206,6 +207,7 @@ func (n *Machine) openSessions() error {
 		DefaultAgent:          n.defaultAgent,
 		AgentReady:            n.agentReady,
 		MCPServers:            n.mcpServers,
+		WorkloadEnv:           n.workloadEnviron,
 		AgentModels:           n.agentModelList,
 		AgentAuth:             n.agentAuth,
 		PrimaryTitleGenerator: n.her,

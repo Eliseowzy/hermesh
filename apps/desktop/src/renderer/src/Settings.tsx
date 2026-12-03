@@ -15,6 +15,7 @@ import { Environment, addEnvironmentMenu, envItemTitle, envTitle, useDaemon } fr
 import { General } from "./settings/General";
 import { Grants, GrantsConnect, GrantsHelp } from "./settings/Grants";
 import { Notifications } from "./settings/Notifications";
+import { NetworkHelp } from "./settings/Network";
 import { ProjectsHelp } from "./settings/Projects";
 import { StorageRefresh } from "./settings/Storage";
 import "./settings/settings.css";
@@ -153,6 +154,7 @@ export function SettingsWindow() {
             <Icon name="chevR" />
           </button>
           <h1>{label}</h1>
+          {shown === "env" && resolved.split("/")[1] === "network" && <NetworkHelp />}
           {shown === "env" && resolved.split("/")[1] === "projects" && <ProjectsHelp />}
           {shown === "env" && resolved.split("/")[1] === "storage" && <StorageRefresh machineId={envId} />}
           {shown === "grants" && !item && <GrantsHelp />}

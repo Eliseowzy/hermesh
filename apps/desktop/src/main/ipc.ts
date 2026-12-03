@@ -5,7 +5,7 @@ import { i18n } from "../shared/i18n";
 import { openComputerPermission } from "./computer";
 import { daemonInfo, quitForRelaunch, startBackgroundService, stopBackgroundService } from "./daemon";
 import { cancelHerChatGpt, cancelHerConnector, herConsoleURL, herFilesKept, reopenHerChatGpt, reopenHerConnector, readHerFile, saveHerFile, signInHerChatGpt, signInHerConnector } from "./her";
-import { preferences, setPreferences, world } from "./notify";
+import { preferences, resolveTerminalProxyEnv, setPreferences, world } from "./notify";
 import { sendScreenMessage, startScreenStream, stopScreenStream } from "./screen";
 import { closeSessionPage, openCheckedFolder, openSessionFolder, openSessionPage, openSessionPageInBrowser, placeSessionPage, quickLookSessionFile, refOf, revealSessionFile, saveSessionFile } from "./sessionFiles";
 import { platform } from "./platform";
@@ -188,7 +188,9 @@ export function registerIPC() {
     });
   });
   ipcMain.on("run-in-terminal", (e, c: TerminalCommand) => {
-    if (trusted(e) && c in terminalCommands) platform.runInTerminal(c, terminalCommands[c]);
+    if (!trusted(e) || !(c in terminalCommands)) return;
+    const agent = c.replace(/Login$/, "");
+    void resolveTerminalProxyEnv(agent).then((proxyEnv) => platform.runInTerminal(c, terminalCommands[c], proxyEnv));
   });
 
   // Signing in (main/signin.ts). Failures come back as { error } with a

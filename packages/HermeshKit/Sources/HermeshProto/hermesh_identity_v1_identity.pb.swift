@@ -293,6 +293,57 @@ public nonisolated enum Hermesh_Identity_V1_RuntimeMode: SwiftProtobuf.Enum, Swi
 
 }
 
+public nonisolated enum Hermesh_Identity_V1_ProxyMode: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+
+  /// Environment: same as SYSTEM. Provider exception: remove the exception and
+  /// follow the environment's Default Connection.
+  case unspecified // = 0
+
+  /// Follow this machine's OS system proxy and login shell environment.
+  case system // = 1
+
+  /// Route outbound workload traffic through the configured proxy server.
+  case custom // = 2
+
+  /// Force direct connections by stripping inherited and system proxy variables.
+  case direct // = 3
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .system
+    case 2: self = .custom
+    case 3: self = .direct
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .system: return 1
+    case .custom: return 2
+    case .direct: return 3
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Hermesh_Identity_V1_ProxyMode] = [
+    .unspecified,
+    .system,
+    .custom,
+    .direct,
+  ]
+
+}
+
 public nonisolated enum Hermesh_Identity_V1_AgentSpeed: SwiftProtobuf.Enum, Swift.CaseIterable {
   public typealias RawValue = Int
 
@@ -925,6 +976,14 @@ public nonisolated struct Hermesh_Identity_V1_AdminCommand: Sendable {
     set {command = .setAgentEnabled(newValue)}
   }
 
+  public var setNetworkProxy: Hermesh_Identity_V1_SetNetworkProxy {
+    get {
+      if case .setNetworkProxy(let v)? = command {return v}
+      return Hermesh_Identity_V1_SetNetworkProxy()
+    }
+    set {command = .setNetworkProxy(newValue)}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public nonisolated enum OneOf_Command: Equatable, Sendable {
@@ -943,6 +1002,7 @@ public nonisolated struct Hermesh_Identity_V1_AdminCommand: Sendable {
     case setScreenPolicy(Hermesh_Identity_V1_SetScreenPolicy)
     case openScreen(Hermesh_Identity_V1_OpenScreen)
     case setAgentEnabled(Hermesh_Identity_V1_SetAgentEnabled)
+    case setNetworkProxy(Hermesh_Identity_V1_SetNetworkProxy)
 
   }
 
@@ -1184,6 +1244,61 @@ public nonisolated struct Hermesh_Identity_V1_SetAgentEnabled: Sendable {
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
+}
+
+public nonisolated struct Hermesh_Identity_V1_NetworkProxyConfig: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var mode: Hermesh_Identity_V1_ProxyMode = .unspecified
+
+  /// Scheme + host + port without credentials (e.g. "http://127.0.0.1:7890",
+  /// "socks5://203.0.113.8:1080"). Required when mode is PROXY_MODE_CUSTOM.
+  public var url: String = String()
+
+  /// Optional proxy authentication username; empty disables authentication.
+  public var username: String = String()
+
+  /// Cleartext password when setting or changing credentials; leave empty with
+  /// keep_password = true to retain the stored password for the same url+username.
+  public var password: String = String()
+
+  public var keepPassword: Bool = false
+
+  /// Additional bypass hosts, domain suffixes, or CIDRs; hermeshd always
+  /// prepends 127.0.0.1, localhost, ::1.
+  public var bypassList: [String] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// SetNetworkProxy configures a machine's default workload proxy (agent empty)
+/// or a per-provider exception (agent set, e.g. "claude", "deepseek"): a
+/// setting, it grants nothing and never affects hermeshd's own control plane.
+public nonisolated struct Hermesh_Identity_V1_SetNetworkProxy: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var agent: String = String()
+
+  public var config: Hermesh_Identity_V1_NetworkProxyConfig {
+    get {_config ?? Hermesh_Identity_V1_NetworkProxyConfig()}
+    set {_config = newValue}
+  }
+  /// Returns true if `config` has been explicitly set.
+  public var hasConfig: Bool {self._config != nil}
+  /// Clears the value of `config`. Subsequent reads from it will return its default value.
+  public mutating func clearConfig() {self._config = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _config: Hermesh_Identity_V1_NetworkProxyConfig? = nil
 }
 
 /// RevocationList only ever reduces permissions, so machines accept it from the
@@ -1549,6 +1664,10 @@ nonisolated extension Hermesh_Identity_V1_TaskVisibility: SwiftProtobuf._ProtoNa
 
 nonisolated extension Hermesh_Identity_V1_RuntimeMode: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0RUNTIME_MODE_UNSPECIFIED\0\u{1}RUNTIME_MODE_SUPERVISED\0\u{1}RUNTIME_MODE_AUTO_EDITS\0\u{1}RUNTIME_MODE_AUTO\0\u{1}RUNTIME_MODE_FULL_ACCESS\0")
+}
+
+nonisolated extension Hermesh_Identity_V1_ProxyMode: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0PROXY_MODE_UNSPECIFIED\0\u{1}PROXY_MODE_SYSTEM\0\u{1}PROXY_MODE_CUSTOM\0\u{1}PROXY_MODE_DIRECT\0")
 }
 
 nonisolated extension Hermesh_Identity_V1_AgentSpeed: SwiftProtobuf._ProtoNameProviding {
@@ -2259,7 +2378,7 @@ nonisolated extension Hermesh_Identity_V1_EraseAck: SwiftProtobuf.Message, Swift
 
 nonisolated extension Hermesh_Identity_V1_AdminCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".AdminCommand"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}owner_id\0\u{3}command_id\0\u{3}target_machine_id\0\u{3}expires_at\0\u{4}\u{6}add_project\0\u{3}remove_project\0\u{4}\u{2}set_paused\0\u{3}set_name\0\u{3}set_agent_defaults\0\u{3}set_her\0\u{3}set_her_assistant_mode\0\u{3}set_her_command_connector\0\u{3}create_folder\0\u{3}set_max_runtime_mode\0\u{3}set_workspace_policy\0\u{3}maintain_provider\0\u{3}set_screen_policy\0\u{3}open_screen\0\u{3}set_agent_enabled\0\u{b}rename_machine\0\u{c}\u{c}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}owner_id\0\u{3}command_id\0\u{3}target_machine_id\0\u{3}expires_at\0\u{4}\u{6}add_project\0\u{3}remove_project\0\u{4}\u{2}set_paused\0\u{3}set_name\0\u{3}set_agent_defaults\0\u{3}set_her\0\u{3}set_her_assistant_mode\0\u{3}set_her_command_connector\0\u{3}create_folder\0\u{3}set_max_runtime_mode\0\u{3}set_workspace_policy\0\u{3}maintain_provider\0\u{3}set_screen_policy\0\u{3}open_screen\0\u{3}set_agent_enabled\0\u{3}set_network_proxy\0\u{b}rename_machine\0\u{c}\u{c}\u{1}")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2466,6 +2585,19 @@ nonisolated extension Hermesh_Identity_V1_AdminCommand: SwiftProtobuf.Message, S
           self.command = .setAgentEnabled(v)
         }
       }()
+      case 26: try {
+        var v: Hermesh_Identity_V1_SetNetworkProxy?
+        var hadOneofValue = false
+        if let current = self.command {
+          hadOneofValue = true
+          if case .setNetworkProxy(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.command = .setNetworkProxy(v)
+        }
+      }()
       default: break
       }
     }
@@ -2548,6 +2680,10 @@ nonisolated extension Hermesh_Identity_V1_AdminCommand: SwiftProtobuf.Message, S
     case .setAgentEnabled?: try {
       guard case .setAgentEnabled(let v)? = self.command else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 25)
+    }()
+    case .setNetworkProxy?: try {
+      guard case .setNetworkProxy(let v)? = self.command else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 26)
     }()
     case nil: break
     }
@@ -3034,6 +3170,100 @@ nonisolated extension Hermesh_Identity_V1_SetAgentEnabled: SwiftProtobuf.Message
   public static func ==(lhs: Hermesh_Identity_V1_SetAgentEnabled, rhs: Hermesh_Identity_V1_SetAgentEnabled) -> Bool {
     if lhs.agent != rhs.agent {return false}
     if lhs.enabled != rhs.enabled {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Identity_V1_NetworkProxyConfig: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".NetworkProxyConfig"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}mode\0\u{1}url\0\u{1}username\0\u{1}password\0\u{3}keep_password\0\u{3}bypass_list\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularEnumField(value: &self.mode) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.url) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.username) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.password) }()
+      case 5: try { try decoder.decodeSingularBoolField(value: &self.keepPassword) }()
+      case 6: try { try decoder.decodeRepeatedStringField(value: &self.bypassList) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.mode != .unspecified {
+      try visitor.visitSingularEnumField(value: self.mode, fieldNumber: 1)
+    }
+    if !self.url.isEmpty {
+      try visitor.visitSingularStringField(value: self.url, fieldNumber: 2)
+    }
+    if !self.username.isEmpty {
+      try visitor.visitSingularStringField(value: self.username, fieldNumber: 3)
+    }
+    if !self.password.isEmpty {
+      try visitor.visitSingularStringField(value: self.password, fieldNumber: 4)
+    }
+    if self.keepPassword != false {
+      try visitor.visitSingularBoolField(value: self.keepPassword, fieldNumber: 5)
+    }
+    if !self.bypassList.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.bypassList, fieldNumber: 6)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Identity_V1_NetworkProxyConfig, rhs: Hermesh_Identity_V1_NetworkProxyConfig) -> Bool {
+    if lhs.mode != rhs.mode {return false}
+    if lhs.url != rhs.url {return false}
+    if lhs.username != rhs.username {return false}
+    if lhs.password != rhs.password {return false}
+    if lhs.keepPassword != rhs.keepPassword {return false}
+    if lhs.bypassList != rhs.bypassList {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Identity_V1_SetNetworkProxy: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SetNetworkProxy"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}agent\0\u{1}config\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.agent) }()
+      case 2: try { try decoder.decodeSingularMessageField(value: &self._config) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.agent.isEmpty {
+      try visitor.visitSingularStringField(value: self.agent, fieldNumber: 1)
+    }
+    try { if let v = self._config {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Identity_V1_SetNetworkProxy, rhs: Hermesh_Identity_V1_SetNetworkProxy) -> Bool {
+    if lhs.agent != rhs.agent {return false}
+    if lhs._config != rhs._config {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

@@ -30,7 +30,7 @@ func (d *Driver) GenerateTitle(ctx context.Context, cfg *sessionv1.ProviderInsta
 	if cfg != nil {
 		instEnv = cfg.Env
 	}
-	env := runtime.BuildEnv(d.PathEnv, instEnv)
+	env := d.buildEnv(instEnv)
 	model := cmp.Or(strings.TrimSpace(req.ModelHint), "haiku")
 
 	imageStdin := buildClaudeImagePromptLine(req.Prompt, req.Images)

@@ -14,7 +14,7 @@ import type { TerminalCommand } from "../../shared/bridge";
 import { i18n } from "../../shared/i18n";
 import { activePalette } from "../notify";
 import { socketPath, testDataDir } from "../paths";
-import type { Platform, WindowKind } from "./types";
+import { formatPosixProxyLines, type Platform, type TerminalProxyEnv, type WindowKind } from "./types";
 
 // The installed app (a package, docs/linux.md §7.2) runs hermeshd as the
 // systemd user service it is on every Linux machine, so it keeps running
@@ -208,13 +208,13 @@ export const linux: Platform = {
   },
   openElevationSettings() {},
 
-  runInTerminal(c: TerminalCommand, command: string) {
+  runInTerminal(c: TerminalCommand, command: string, proxyEnv?: TerminalProxyEnv) {
     if (c === "antigravityLogin" && app.isPackaged) command = `'${bundled("hermesh").replaceAll("'", "'\\''")}' agent login antigravity`;
     // A script the terminal runs in the person's login shell, which stays open when the command ends.
     const dir = path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache"), "hermesh");
     fs.mkdirSync(dir, { recursive: true });
     const file = path.join(dir, `${c}.sh`);
-    fs.writeFileSync(file, `#!/bin/sh\nexport PATH="$PATH:$HOME/.local/bin"\n${command}\nexec "\${SHELL:-/bin/sh}" -l\n`, { mode: 0o700 });
+    fs.writeFileSync(file, `#!/bin/sh\nexport PATH="$PATH:$HOME/.local/bin"\n${formatPosixProxyLines(proxyEnv)}${command}\nexec "\${SHELL:-/bin/sh}" -l\n`, { mode: 0o700 });
     first(terminal(["sh", "-lc", `exec '${file.replaceAll("'", "'\\''")}'`]));
   },
 

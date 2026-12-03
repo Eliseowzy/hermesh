@@ -28,9 +28,27 @@ import (
 type Manager struct {
 	worktreesRoot string
 	explicitRoot  bool
+	remoteEnvFn   func() []string
 	mu            sync.Mutex
 	repoLocks     map[string]*sync.Mutex
 	worktreeLocks map[string]*worktreeLock
+}
+
+// SetRemoteEnv configures the environment used for remote git operations (fetch / ls-remote).
+func (m *Manager) SetRemoteEnv(fn func() []string) {
+	m.mu.Lock()
+	m.remoteEnvFn = fn
+	m.mu.Unlock()
+}
+
+func (m *Manager) remoteEnv() []string {
+	m.mu.Lock()
+	fn := m.remoteEnvFn
+	m.mu.Unlock()
+	if fn != nil {
+		return fn()
+	}
+	return shellenv.Environ()
 }
 
 type worktreeLock struct {
@@ -244,6 +262,16 @@ func (m *Manager) SwitchBranch(ctx context.Context, dir, branch string) error {
 		return fmt.Errorf("switch %s to %s: %w", dir, branch, err)
 	}
 	return nil
+}
+
+func (m *Manager) FetchBase(ctx context.Context, dir, base string) (string, error) {
+	if base == "" || base == "HEAD" {
+		base = CurrentBranch(ctx, dir)
+	}
+	if _, err := m.runGitRemote(ctx, dir, "fetch", "origin", base); err != nil {
+		return "", fmt.Errorf("fetch %s from origin: %w", base, err)
+	}
+	return "origin/" + base, nil
 }
 
 func FetchBase(ctx context.Context, dir, base string) (string, error) {
@@ -497,7 +525,7 @@ func (m *Manager) FetchRef(ctx context.Context, repo, baseRef string) (local, re
 	gitRemote := func(args ...string) (string, error) {
 		rctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		defer cancel()
-		return runGit(rctx, repo, shellenv.Environ(), args...)
+		return m.runGitRemote(rctx, repo, args...)
 	}
 	fetch := func(r, refspec string) bool {
 		_, fErr := gitRemote("fetch", "--quiet", "--no-tags", "--no-recurse-submodules", r, refspec)
@@ -889,11 +917,23 @@ var gitBinary = sync.OnceValue(func() string {
 	return "git"
 })
 
+func (m *Manager) runGitRemote(ctx context.Context, dir string, args ...string) (string, error) {
+	base := append([]string(nil), m.remoteEnv()...)
+	base = append(base, "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0")
+	return runGitFullEnv(ctx, dir, rt.DedupEnv(base), "", args...)
+}
+
 func runGit(ctx context.Context, dir string, extraEnv []string, args ...string) (string, error) {
 	return runGitWithStdin(ctx, dir, extraEnv, "", args...)
 }
 
 func runGitWithStdin(ctx context.Context, dir string, extraEnv []string, stdin string, args ...string) (string, error) {
+	env := append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0")
+	env = append(env, extraEnv...)
+	return runGitFullEnv(ctx, dir, rt.DedupEnv(env), stdin, args...)
+}
+
+func runGitFullEnv(ctx context.Context, dir string, env []string, stdin string, args ...string) (string, error) {
 	cctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 	fullArgs := append([]string{
@@ -902,8 +942,6 @@ func runGitWithStdin(ctx context.Context, dir string, extraEnv []string, stdin s
 		"-c", "gc.auto=0",
 		"-c", "maintenance.auto=false",
 	}, args...)
-	env := append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0")
-	env = append(env, extraEnv...)
 	stdout, stderr, err := rt.RunCommandInput(cctx, gitBinary(), fullArgs, dir, env, stdin)
 	if err != nil {
 		return string(stdout), fmt.Errorf("git %s: %w (%s)", strings.Join(args, " "), err, strings.TrimSpace(string(stderr)))

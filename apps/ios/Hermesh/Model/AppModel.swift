@@ -44,6 +44,7 @@ enum Route: Hashable {
     case machineAgent(String, String) // machine id, agent provider
     case environmentName(String) // machine id
     case providers(String) // machine id
+    case network(String) // machine id
     case projects(String) // machine id
     case project(String, String) // machine id, project id
     case environmentHer(String) // machine id
@@ -1806,6 +1807,20 @@ final class AppModel {
             try await api.setAgentEnabled(m.machineID, agent: agent, enabled: enabled)
             machines = (try? await api.machines()) ?? machines
         } catch { report(error) }
+    }
+
+    /// Updates the outbound network proxy for m (agent == "") or a specific provider exception on m.
+    @discardableResult
+    func setNetworkProxy(_ m: Machine, agent: String = "", config: Hermesh_Identity_V1_NetworkProxyConfig) async -> Bool {
+        guard let api else { return false }
+        do {
+            try await api.setNetworkProxy(m.machineID, agent: agent, config: config)
+            machines = (try? await api.machines()) ?? machines
+            return true
+        } catch {
+            report(error)
+            return false
+        }
     }
 
     /// Adds a project (or again, to change it), as the person just asked.

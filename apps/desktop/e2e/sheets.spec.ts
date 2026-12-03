@@ -101,6 +101,12 @@ test("connecting an agent: the message to send, its request, what it may use, ap
   await command(app, page, "newGrant");
   const sheet = page.getByRole("dialog", { name: "连接你的 Agent" });
   await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "取消", exact: true })).toHaveCount(0);
+  await expect(sheet.locator(".sheet-foot")).toHaveCount(0);
+  await sheet.getByRole("button", { name: "关闭", exact: true }).click();
+  await expect(sheet).toBeHidden();
+  await command(app, page, "newGrant");
+  await expect(sheet).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(sheet).toBeHidden();
   // As in the first run: the apps in a row, the first one picked, its message below.

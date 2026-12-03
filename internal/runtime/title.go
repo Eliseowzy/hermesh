@@ -101,29 +101,29 @@ func ResolveLocale(candidates ...string) string {
 	return DefaultLocaleFromEnv()
 }
 
-// LocaleDisplayName returns the English language name and length guidance used
+// LocalePromptSpec returns the English language name and length guidance used
 // in title generation prompts for a normalized BCP 47 locale.
 func LocalePromptSpec(locale string) (langName string, lengthRule string) {
 	loc := NormalizeLocale(locale)
 	switch loc {
 	case "zh-CN":
-		return "Simplified Chinese (简体中文)", "6-16 个汉字（中英混排 ≤ 22 字符；简单或宏观任务 6-10 字即可，含具体端/模块/现象时写 10-16 字）"
+		return "Simplified Chinese (简体中文)", "纯中文 4-10 个汉字的短名词短语（含英文/代码标识符时汉字控制在 2-7 字，整体视觉宽度不超过 12 个汉字宽；宁短勿长）"
 	case "zh-TW":
-		return "Traditional Chinese (繁體中文)", "6-16 個漢字（中英混排 ≤ 22 字元；簡單或宏觀任務 6-10 字即可，含具體端/模組/現象時寫 10-16 字）"
+		return "Traditional Chinese (繁體中文)", "純中文 4-10 個漢字的短名詞片語（含英文/程式碼識別符時漢字控制在 2-7 字，整體視覺寬度不超過 12 個漢字寬；寧短勿長）"
 	case "ja":
-		return "Japanese (日本語)", "8-20 characters (簡潔なタスクは短く、具体的な対象・現象がある場合は明記)"
+		return "Japanese (日本語)", "6-14 characters, short noun phrase (動詞で終わらせず体言止めにする)"
 	case "ko":
-		return "Korean (한국어)", "2-6 words, 8-22 characters (단순 작업은 간결하게, 구체적 대상·증상이 있으면 명시)"
+		return "Korean (한국어)", "2-4 words, 6-14 characters, short noun phrase (동사로 끝내지 말고 명사구로 작성)"
 	case "fr":
-		return "French (français)", "3-8 words, max 46 characters"
+		return "French (français)", "2-5 words, max 32 characters"
 	case "de":
-		return "German (Deutsch)", "3-7 words, max 46 characters"
+		return "German (Deutsch)", "2-5 words, max 32 characters"
 	case "es":
-		return "Spanish (español)", "3-8 words, max 46 characters"
+		return "Spanish (español)", "2-5 words, max 32 characters"
 	case "en", "":
-		return "English", "3-8 words, max 44 characters (sentence case)"
+		return "English", "2-5 words, max 30 characters (sentence case: capitalize only the first word, proper nouns, acronyms, and code identifiers)"
 	default:
-		return fmt.Sprintf("the language of locale %q", loc), "3-8 words, max 44 characters"
+		return fmt.Sprintf("the language of locale %q", loc), "2-5 words, max 30 characters"
 	}
 }
 
@@ -341,7 +341,7 @@ func canShortCircuitTitle(seed, rawPrompt string, attachments []*sessionv1.Attac
 	runes := utf8.RuneCountInString(seed)
 	switch locale {
 	case "zh-CN", "zh-TW":
-		if hanCount < 2 || hanCount > 16 || runes < 4 || runes > 22 || kanaHangulCount > 0 || nonASCIILetterCount > 0 {
+		if hanCount < 2 || hanCount > 10 || runes < 4 || runes > 18 || kanaHangulCount > 0 || nonASCIILetterCount > 0 {
 			return false
 		}
 		if vagueZHRE.MatchString(seed) || conversationalZHRE.MatchString(seed) {
@@ -353,7 +353,7 @@ func canShortCircuitTitle(seed, rawPrompt string, attachments []*sessionv1.Attac
 			return false
 		}
 		words := strings.Fields(seed)
-		if len(words) < 2 || len(words) > 6 || runes < 6 || runes > 38 {
+		if len(words) < 2 || len(words) > 5 || runes < 6 || runes > 28 {
 			return false
 		}
 		if vagueENRE.MatchString(seed) || conversationalENRE.MatchString(seed) {

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -343,8 +344,45 @@ func TestRealSmallModelTitleGeneralization(t *testing.T) {
 			t.Fatalf("meta-investigation title latched onto quoted payload %q: got %q", bad, metaTitle)
 		}
 	}
-	if !strings.Contains(metaTitle, "标题") {
-		t.Fatalf("expected meta-investigation title to mention 标题, got %q", metaTitle)
+	if !strings.Contains(metaTitle, "标题") || utf8.RuneCountInString(metaTitle) > 16 {
+		t.Fatalf("expected concise meta-investigation title (<=16 runes) mentioning 标题, got %q", metaTitle)
 	}
-	t.Logf("real model titles: release=%q meta=%q", releaseTitle, metaTitle)
+
+	// 3. Verbose symptom/question prompts (mixed CJK+identifier and pure CJK):
+	// must produce compact subject-first noun phrases (<=11 Hanzi, display width
+	// <=26 columns so they fit narrow desktop/mobile lists without folding) and
+	// drop verb/meta-noun suffixes ("...分析" / "...修复方案" / "...排查").
+	visualCols := func(s string) (han int, cols int) {
+		for _, r := range s {
+			if unicode.Is(unicode.Han, r) {
+				han++
+				cols += 2
+			} else if r > unicode.MaxASCII {
+				cols += 2
+			} else {
+				cols++
+			}
+		}
+		return han, cols
+	}
+	turnstileTitle := awaitTitle("有遇到过这个问题吗 公司电脑就无法邮箱登录\n\nChrome 里的 Hermesh 登录页反复报 [Cloudflare Turnstile] Error: 300010，卡在邮箱登录的人机校验这一步。这是一个用户的反馈，你来分析一下，可能是什么原因导致的。")
+	popoverTitle := awaitTitle("新会话选择项目这个浮层，很容易滑动被隐藏掉，我也不确定怎么复现，但人工感受上会有这种现象，能从技术上分析一下。")
+	for _, tc := range []struct {
+		name  string
+		title string
+	}{
+		{"turnstile", turnstileTitle},
+		{"popover", popoverTitle},
+	} {
+		han, cols := visualCols(tc.title)
+		if han > 11 || cols > 26 {
+			t.Fatalf("%s: expected compact noun-phrase title (han<=11, cols<=26), got %q (han=%d, cols=%d)", tc.name, tc.title, han, cols)
+		}
+		for _, fillerSuffix := range []string{"排查", "分析", "修复方案", "设计方案", "研究", "评估"} {
+			if strings.HasSuffix(tc.title, fillerSuffix) {
+				t.Fatalf("%s: title kept verb/meta-noun filler suffix %q: got %q", tc.name, fillerSuffix, tc.title)
+			}
+		}
+	}
+	t.Logf("real model titles: release=%q meta=%q turnstile=%q popover=%q", releaseTitle, metaTitle, turnstileTitle, popoverTitle)
 }

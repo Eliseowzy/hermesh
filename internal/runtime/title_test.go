@@ -87,18 +87,21 @@ func TestDeriveSeedTitleLocaleShortCircuit(t *testing.T) {
 		"帮我对外发布一个新版了。",
 		"当前版本稳定了，对外发布新版",
 		"标题不对劲，你研究看看",
+		"批量替换文档与云平台中的Gemini CLI命名",
+		"新会话项目选择浮层滑动自动消失分析",
 	} {
 		if _, final := DeriveSeedTitle(nonFinalZH, nil, "zh-CN"); final {
-			t.Fatalf("conversational/vague zh-CN prompt %q should not short-circuit", nonFinalZH)
+			t.Fatalf("conversational/vague/long zh-CN prompt %q should not short-circuit", nonFinalZH)
 		}
 	}
 	for _, nonFinalEN := range []string{
 		"Fix this failing test",
 		"Please cut a new stable release",
 		"Build is stable, cut a new release",
+		"Replace legacy Gemini CLI naming across docs",
 	} {
 		if _, final := DeriveSeedTitle(nonFinalEN, nil, "en"); final {
-			t.Fatalf("conversational/vague en prompt %q should not short-circuit", nonFinalEN)
+			t.Fatalf("conversational/vague/long en prompt %q should not short-circuit", nonFinalEN)
 		}
 	}
 	// Crisp direct phrases without conversational filler still short-circuit at T0.

@@ -370,3 +370,69 @@ func TestInspectGitStatusSquashMergeBaselineDirtyAndRemoteSync(t *testing.T) {
 		t.Fatalf("after remote squash merge sync got %+v, want MERGED into main", stAfter)
 	}
 }
+
+func TestInspectGitStatusRepoURL(t *testing.T) {
+	ctx := context.Background()
+	repo := initTestRepo(t)
+	mgr := NewManager(filepath.Join(t.TempDir(), "worktrees"))
+
+	// Local bare path remote -> non-GitHub, RepoUrl stays empty.
+	bare := filepath.Join(t.TempDir(), "origin.git")
+	runGitTest(t, repo, "init", "--bare", "-b", "main", bare)
+	runGitTest(t, repo, "remote", "add", "origin", bare)
+	runGitTest(t, repo, "push", "-u", "origin", "main")
+	initialHead := runGitTest(t, repo, "rev-parse", "HEAD")
+
+	wtPath, wtBranch, _, err := mgr.PrepareWorktree(ctx, repo, "sess-repo-url", "main", "")
+	if err != nil {
+		t.Fatalf("PrepareWorktree: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(wtPath, "a.txt"), []byte("hello\n"), 0o644); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	runGitTest(t, wtPath, "add", "a.txt")
+	runGitTest(t, wtPath, "commit", "-m", "feat: add a")
+	runGitTest(t, wtPath, "push", "-u", "origin", wtBranch)
+
+	stLocal := mgr.InspectGitStatus(ctx, GitStatusInput{
+		Workdir:        wtPath,
+		RepoPath:       repo,
+		SessionBranch:  wtBranch,
+		BaseRef:        "main",
+		InitialHeadOID: initialHead,
+		Batch:          NewBatchCache(),
+	})
+	if stLocal == nil || stLocal.State != sessionv1.GitState_GIT_STATE_PUSHED || stLocal.RepoUrl != "" {
+		t.Fatalf("local bare remote got %+v, want PUSHED with empty RepoUrl", stLocal)
+	}
+
+	// Point origin URL to a GitHub SSH remote (without pushing again; tracking ref already exists).
+	runGitTest(t, repo, "remote", "set-url", "origin", "git@github.com:hermeshai/hermesh.git")
+	batch := NewBatchCache()
+	stGH := mgr.InspectGitStatus(ctx, GitStatusInput{
+		Workdir:        wtPath,
+		RepoPath:       repo,
+		SessionBranch:  wtBranch,
+		BaseRef:        "main",
+		InitialHeadOID: initialHead,
+		Batch:          batch,
+	})
+	if stGH == nil || stGH.State != sessionv1.GitState_GIT_STATE_PUSHED || stGH.RepoUrl != "https://github.com/hermeshai/hermesh" {
+		t.Fatalf("GitHub SSH remote got %+v, want RepoUrl=https://github.com/hermeshai/hermesh", stGH)
+	}
+
+	// Point origin URL to a known GitHub Enterprise HTTPS remote with credentials stripped.
+	runGitTest(t, repo, "remote", "set-url", "origin", "https://x-access-token:secret@git.corp.example/team/app.git")
+	stGHE := mgr.InspectGitStatus(ctx, GitStatusInput{
+		Workdir:          wtPath,
+		RepoPath:         repo,
+		SessionBranch:    wtBranch,
+		BaseRef:          "main",
+		InitialHeadOID:   initialHead,
+		KnownGitHubHosts: map[string]bool{"git.corp.example": true},
+		Batch:            NewBatchCache(),
+	})
+	if stGHE == nil || stGHE.RepoUrl != "https://git.corp.example/team/app" {
+		t.Fatalf("GHE remote got %+v, want RepoUrl=https://git.corp.example/team/app", stGHE)
+	}
+}

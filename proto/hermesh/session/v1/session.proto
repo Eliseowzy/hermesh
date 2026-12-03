@@ -468,6 +468,7 @@ message GitStatus {
   string pr_url = 8;
   uint32 pr_number = 9;
   PullRequestState pr_state = 10;
+  string repo_url = 11;
 }
 
 // Session is the unified coding-agent session record across all initiators

@@ -410,16 +410,29 @@ body.is-dragging .srow.has-act:hover .smeta{display:inline-flex}
 .gmark.merged{color:var(--gh-merge)}
 .srow.sel .gmark{opacity:.88}
 .srow.arch .gmark{opacity:.52}
-/* Read-only hover card anchored outside the sidebar's right edge (portal to body so .side overflow never clips it). */
-.shover-card{position:fixed;z-index:25;width:296px;pointer-events:none;background:color-mix(in srgb,var(--menu-solid) 92%,transparent);backdrop-filter:blur(22px) saturate(1.5);-webkit-backdrop-filter:blur(22px) saturate(1.5);border-radius:var(--r-card);box-shadow:0 0 0 .5px var(--menu-bd),0 14px 36px rgba(0,0,0,.20),0 2px 6px rgba(0,0,0,.08);padding:11px 12px;display:flex;flex-direction:column;gap:9px;animation:shover-in .14s cubic-bezier(.2,0,0,1)}
+/* Interactive hover card anchored outside the sidebar's right edge (portal to body so .side overflow never clips it). */
+.shover-card{position:fixed;z-index:25;width:312px;max-width:calc(100vw - 16px);pointer-events:auto;background:color-mix(in srgb,var(--menu-solid) 92%,transparent);backdrop-filter:blur(22px) saturate(1.5);-webkit-backdrop-filter:blur(22px) saturate(1.5);border-radius:var(--r-card);box-shadow:0 0 0 .5px var(--menu-bd),0 14px 36px rgba(0,0,0,.20),0 2px 6px rgba(0,0,0,.08);padding:11px 12px;display:flex;flex-direction:column;gap:9px;animation:shover-in .14s cubic-bezier(.2,0,0,1)}
+/* Invisible hover bridge across the gap between the sidebar and the card so the pointer glides in without dismissing it. */
+.shover-card::before{content:"";position:absolute;top:-6px;bottom:-6px;left:-14px;width:14px}
+.shover-card.no-bridge::before{display:none}
 @keyframes shover-in{from{opacity:0;transform:translateX(-4px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.shover-card{animation:none}}
-.shover-head{display:flex;align-items:flex-start;gap:8px}
+.shover-head{display:flex;align-items:flex-start;gap:8px;min-width:0}
+.shover-head.is-clickable{margin:-4px -5px;padding:4px 5px;border-radius:var(--r-md);cursor:pointer;transition:background .12s}
+.shover-head.is-clickable:hover{background:var(--fill)}
+.shover-head.is-clickable:focus-visible{outline:1.5px solid var(--accent);outline-offset:1px}
 .shover-logo{display:flex;flex:none;margin-top:1px}
 .shover-hmain{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
-.shover-title{font-size:13px;font-weight:var(--font-weight-semibold);line-height:1.35;color:var(--l1);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+.shover-title{font-size:13px;font-weight:var(--font-weight-semibold);line-height:1.35;color:var(--l1);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;word-break:break-word;user-select:text}
 .shover-sub{font-size:11.5px;line-height:1.3;color:var(--l2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
-.shover-git{--git-c:var(--l2);border-radius:var(--r-md);padding:8px 9px;background:var(--fill);box-shadow:inset 0 0 0 .5px var(--sep);display:flex;flex-direction:column;gap:5px}
+.shover-ex{min-width:0;overflow:hidden;border-radius:var(--r-md);padding:7px 9px;background:var(--fill);box-shadow:inset 0 0 0 .5px var(--sep);display:flex;flex-direction:column;gap:3px}
+.shover-ex.waiting{background:var(--orange-bg);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--orange) 22%,transparent)}
+.shover-ex.failed{background:var(--red-bg);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--red) 22%,transparent)}
+.shover-ex-h{font-size:10.5px;font-weight:var(--font-weight-semibold);line-height:1.25;color:var(--l3)}
+.shover-ex.waiting .shover-ex-h{color:var(--orange)}
+.shover-ex.failed .shover-ex-h{color:var(--red)}
+.shover-ex-t{font-size:11.5px;line-height:1.4;color:var(--l1);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;word-break:break-word;user-select:text}
+.shover-git{--git-c:var(--l2);min-width:0;overflow:hidden;border-radius:var(--r-md);padding:8px 9px;background:var(--fill);box-shadow:inset 0 0 0 .5px var(--sep);display:flex;flex-direction:column;gap:5px}
 .shover-git.pushed{--git-c:var(--gh-push);background:var(--gh-push-bg);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--gh-push) 16%,transparent)}
 .shover-git.merged{--git-c:var(--gh-merge);background:var(--gh-merge-bg);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--gh-merge) 16%,transparent)}
 .shover-git.unpushed{--git-c:var(--gh-ahead);background:var(--gh-ahead-bg);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--gh-ahead) 16%,transparent)}
@@ -427,7 +440,11 @@ body.is-dragging .srow.has-act:hover .smeta{display:inline-flex}
 .shover-git-top{display:flex;align-items:center;gap:6px;min-width:0}
 .shover-git-top>.ic{width:14px;height:14px;stroke-width:1.4;color:var(--git-c);flex:none}
 .shover-state{font-size:12px;font-weight:var(--font-weight-semibold);color:var(--git-c);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.shover-diff{display:inline-flex;align-items:center;gap:4px;font-family:var(--mono);font-size:11px;font-weight:500;flex:none;font-variant-numeric:tabular-nums}
+.shover-state-link{flex:0 1 auto;display:inline-flex;align-items:center;gap:3px;max-width:100%;text-decoration:none;cursor:pointer;border-radius:4px;outline-offset:2px}
+.shover-state-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shover-state-link:hover .shover-state-t{text-decoration:underline;text-underline-offset:2px}
+.shover-state-link:hover .shover-ext{opacity:1;transform:translate(.5px,-.5px)}
+.shover-diff{margin-left:auto;display:inline-flex;align-items:center;gap:4px;font-family:var(--mono);font-size:11px;font-weight:500;flex:none;font-variant-numeric:tabular-nums}
 .shover-add{color:var(--gh-push)}
 .shover-del{color:color-mix(in srgb,var(--del-fg) 84%,var(--l2))}
 .shover-dbar{display:inline-flex;gap:1.5px;margin-left:1px}
@@ -436,11 +453,36 @@ body.is-dragging .srow.has-act:hover .smeta{display:inline-flex}
 .shover-sq.del{background:color-mix(in srgb,var(--del-fg) 84%,var(--l2))}
 .shover-row{display:flex;align-items:center;gap:5px;font-size:11.5px;line-height:16px;color:var(--l2);min-width:0}
 .shover-row>.ic{width:12.5px;height:12.5px;color:var(--l3);flex:none}
-.shover-ref{font-family:var(--mono);font-size:11px;color:var(--l1);background:color-mix(in srgb,var(--win) 55%,var(--fill2));padding:0 4px;border-radius:4px;max-width:118px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.shover-row-commit{align-items:flex-start}
+.shover-row-commit>.ic{margin-top:2px}
+.shover-ref{display:inline-flex;align-items:center;gap:3px;font-family:var(--mono);font-size:11px;line-height:18px;height:18px;color:var(--l1);background:color-mix(in srgb,var(--win) 55%,var(--fill2));padding:0 5px;border-radius:4px;flex:0 1 auto;min-width:0;max-width:100%;text-decoration:none;transition:background .12s,color .12s,box-shadow .12s}
+.shover-ref-target{flex-shrink:0;max-width:44%}
+.shover-ref-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shover-ref-mid{display:inline-flex;min-width:0;max-width:100%;overflow:hidden}
+.shover-ref-head{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shover-ref-tail{flex:0 0 auto;white-space:nowrap}
+.shover-ref.is-link{cursor:pointer}
+.shover-ref.is-link:hover{background:color-mix(in srgb,var(--git-c) 14%,var(--fill2));color:var(--l1);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--git-c) 34%,transparent)}
+.shover-ref.is-link:hover .shover-ext{opacity:1;color:var(--git-c);transform:translate(.5px,-.5px)}
+.shover-remote{font-family:var(--mono);font-size:10.5px;color:var(--l3);flex:none;white-space:nowrap}
 .shover-arr{color:var(--l3);flex:none;font-size:11px}
-.shover-sha{font-family:var(--mono);font-size:11px;color:var(--l2);flex:none}
-.shover-subj{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--l1)}
-.shover-hint{font-size:11px;line-height:1.35;color:var(--l2)}
+.shover-copy{margin-left:auto;flex:none;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;padding:0;border:0;border-radius:4px;background:none;color:var(--l3);opacity:.55;cursor:pointer;transition:opacity .12s,background .12s,color .12s}
+.shover-row:hover .shover-copy,.shover-copy:focus-visible,.shover-copy.copied{opacity:1}
+.shover-copy:hover{background:var(--fill2);color:var(--l1)}
+.shover-copy.copied{color:var(--gh-push)}
+.shover-copy .ic{width:11px;height:11px;stroke-width:1.5}
+.shover-sha{font-family:var(--mono);font-size:11px;line-height:16px;color:var(--l2);flex:none}
+.shover-sha.is-link{display:inline-flex;align-items:center;gap:2px;text-decoration:none;cursor:pointer;border-radius:3px;padding:0 2px;margin:0 -2px;transition:color .12s,background .12s}
+.shover-sha.is-link:hover{color:var(--l1);background:var(--fill2);text-decoration:underline;text-underline-offset:2px}
+.shover-sha.is-link:hover .shover-ext{opacity:1;transform:translate(.5px,-.5px)}
+.shover-ext{width:10px;height:10px;stroke-width:1.65;flex:none;opacity:.58;transition:opacity .12s,transform .12s,color .12s}
+.shover-state-link:focus-visible,.shover-ref.is-link:focus-visible,.shover-sha.is-link:focus-visible,.shover-action-link:focus-visible,.shover-copy:focus-visible{outline:1.5px solid var(--accent);outline-offset:1px}
+.shover-subj{flex:1;min-width:0;line-height:1.38;color:var(--l1);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;word-break:break-word;user-select:text}
+.shover-foot{display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-width:0}
+.shover-hint{flex:1;min-width:0;font-size:11px;line-height:1.35;color:var(--l2);overflow-wrap:anywhere;word-break:break-word;user-select:text}
+.shover-action-link{margin-left:auto;flex:none;display:inline-flex;align-items:center;gap:2.5px;font-size:11px;font-weight:var(--font-weight-medium);line-height:1.35;color:var(--git-c);text-decoration:none;cursor:pointer;white-space:nowrap;border-radius:4px;padding:0 3px;margin-right:-3px;transition:background .12s}
+.shover-action-link:hover{background:color-mix(in srgb,var(--git-c) 12%,transparent);text-decoration:underline;text-underline-offset:2px}
+.shover-action-link:hover .shover-ext{opacity:1;transform:translate(.5px,-.5px)}
 .sl2{display:flex;align-items:baseline;gap:8px;font-size:12px;line-height:16px;color:color-mix(in srgb,var(--l2) 78%,transparent);margin-top:2px}
 .sl2t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .stime{flex:none;font-size:12px;font-variant-numeric:tabular-nums}

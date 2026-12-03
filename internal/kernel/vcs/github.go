@@ -42,6 +42,14 @@ func (r GitHubRepo) Slug() string {
 	return r.Owner + "/" + r.Name
 }
 
+// WebURL returns the canonical HTTPS repository URL on GitHub or GitHub Enterprise.
+func (r GitHubRepo) WebURL() string {
+	if r.Host == "" || r.Owner == "" || r.Name == "" {
+		return ""
+	}
+	return fmt.Sprintf("https://%s/%s/%s", r.Host, r.Owner, r.Name)
+}
+
 // GitHubPRRef identifies a pull request extracted from a URL or session status.
 type GitHubPRRef struct {
 	Repo   GitHubRepo
@@ -159,16 +167,24 @@ func normalizeHost(h string) string {
 	return h
 }
 
-// OriginGitHubRepo resolves the GitHub repository pointed to by `origin` in dir.
-func OriginGitHubRepo(ctx context.Context, dir string, knownHosts map[string]bool) (GitHubRepo, bool) {
+// RemoteGitHubRepo resolves the GitHub repository pointed to by the named Git remote in dir.
+func RemoteGitHubRepo(ctx context.Context, dir, remote string, knownHosts map[string]bool) (GitHubRepo, bool) {
 	if dir == "" || !dirExists(dir) {
 		return GitHubRepo{}, false
 	}
-	out, err := runGit(ctx, dir, nil, "remote", "get-url", "origin")
+	if remote == "" {
+		remote = "origin"
+	}
+	out, err := runGit(ctx, dir, nil, "remote", "get-url", remote)
 	if err != nil {
 		return GitHubRepo{}, false
 	}
 	return ParseGitHubRemote(out, knownHosts)
+}
+
+// OriginGitHubRepo resolves the GitHub repository pointed to by `origin` in dir.
+func OriginGitHubRepo(ctx context.Context, dir string, knownHosts map[string]bool) (GitHubRepo, bool) {
+	return RemoteGitHubRepo(ctx, dir, "origin", knownHosts)
 }
 
 type cachedToken struct {

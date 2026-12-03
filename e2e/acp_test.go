@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -282,6 +283,69 @@ func TestAntigravityQuotaNotice(t *testing.T) {
 	s, r = w.send(time.Minute, s.SessionID, "say "+notice+" This is an example.")
 	if r.code != 0 || !strings.Contains(s.Result, "This is an example.") {
 		t.Fatalf("ordinary response: %+v", r)
+	}
+}
+
+func TestAntigravityEntityNotFoundAutoRetry(t *testing.T) {
+	if testing.Short() {
+		t.Skip("e2e")
+	}
+	env, _ := antigravityEnv(t)
+	scripts := filepath.Join(t.TempDir(), "scripts.json")
+	b, _ := json.Marshal(map[string]string{
+		"[Hermesh] Your last reply was interrupted by a transient network error. This is an automatic retry: continue from where you stopped.": "say recovered after 404",
+	})
+	if err := os.WriteFile(scripts, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	env = append(env, "FAKE_ACP_STATE="+t.TempDir(), "FAKE_ACP_RESUME=resume", "HERMESH_FAKE_SCRIPTS="+scripts)
+	w := newOwnerMac(t, env, &localv1.GrantSpec{Agents: []string{"antigravity"}}, "--retry-delay", "200ms")
+
+	const banner = "⚠ NOT_FOUND (code 404): Requested entity was not found."
+	s, r := w.startSession(time.Minute, "--agent", "antigravity", "--wait", "--prompt", "write partial.txt kept\nstream "+banner)
+	if r.code != 0 || s.Status != "idle" || s.LastFailure != nil || s.Result != "recovered after 404" || s.Ref == "" {
+		t.Fatalf("expected automatic in-turn recovery after 404 banner: s=%+v r=%+v", s, r)
+	}
+	if d := w.cli(time.Minute, "session", "diff", s.SessionID); !strings.Contains(d.stdout, "+kept") {
+		t.Fatalf("partial file edit missing: %+v", d)
+	}
+	var page struct {
+		Events []struct {
+			Type    string
+			Message string
+			IsError bool `json:"is_error"`
+			Failure *struct{ Kind string }
+		}
+	}
+	json.Unmarshal([]byte(w.cli(time.Minute, "session", "events", s.SessionID, "--limit", "1000", "-o", "json").stdout), &page)
+	var retryErrs, started, completed int
+	for _, e := range page.Events {
+		if e.Type != "error" && strings.Contains(e.Message, "NOT_FOUND") {
+			t.Fatalf("404 banner leaked into non-error event: %+v", e)
+		}
+		switch e.Type {
+		case "turn_started":
+			started++
+		case "turn_completed":
+			if e.IsError {
+				t.Fatalf("expected non-error turn_completed, got %+v", e)
+			}
+			completed++
+		case "error":
+			if e.Failure == nil || e.Failure.Kind != "network" || e.Message != banner+" (retrying in 200ms, 1 of 3)" {
+				t.Fatalf("unexpected retry error event: %+v", e)
+			}
+			retryErrs++
+		}
+	}
+	if retryErrs != 1 || started != 1 || completed != 1 {
+		t.Fatalf("expected 1 retry error in 1 completed turn, got errs=%d started=%d completed=%d (%+v)", retryErrs, started, completed, page.Events)
+	}
+
+	// A response quoting the banner and explaining more must still stream normally.
+	s2, r := w.send(time.Minute, s.SessionID, "say "+banner+" This is an example.")
+	if r.code != 0 || s2.Ref != s.Ref || !strings.Contains(s2.Result, "This is an example.") {
+		t.Fatalf("ordinary response quoting 404 banner: s=%+v r=%+v", s2, r)
 	}
 }
 

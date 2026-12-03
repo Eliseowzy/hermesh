@@ -124,3 +124,37 @@ func TestRedact(t *testing.T) {
 		}
 	}
 }
+
+func TestAntigravityStreamedFailure(t *testing.T) {
+	for _, c := range []struct {
+		text   string
+		want   sessionv1.FailureKind
+		status int
+	}{
+		{"⚠ NOT_FOUND (code 404): Requested entity was not found.", sessionv1.FailureKind_FAILURE_KIND_NETWORK, 404},
+		{"⚠️ NOT_FOUND (code 404): Requested entity was not found.", sessionv1.FailureKind_FAILURE_KIND_NETWORK, 404},
+		{"⚠ DEADLINE_EXCEEDED (code 504): Deadline expired before operation could complete.", sessionv1.FailureKind_FAILURE_KIND_NETWORK, 504},
+		{"⚠ RESOURCE_EXHAUSTED (code 429): Too many requests. Please try again later.", sessionv1.FailureKind_FAILURE_KIND_RATE_LIMIT, 429},
+		{"⚠ RESOURCE_EXHAUSTED (code 429): Resource has been exhausted (e.g. check quota).", sessionv1.FailureKind_FAILURE_KIND_QUOTA, 429},
+		{"⚠ UNAUTHENTICATED (code 401): Request had invalid authentication credentials. Expected OAuth 2 access token.", sessionv1.FailureKind_FAILURE_KIND_AUTH, 401},
+		{"⚠ NOT_FOUND (code 404): Model models/gemini-99-pro is not found for API version v1beta.", sessionv1.FailureKind_FAILURE_KIND_MODEL_UNAVAILABLE, 404},
+		{"⚠ NOT_FOUND (code 404): Resource projects/p/items/x was not found.", sessionv1.FailureKind_FAILURE_KIND_PROVIDER_ERROR, 404},
+		{"⚠ INTERNAL (code 500): Internal error encountered.", sessionv1.FailureKind_FAILURE_KIND_PROVIDER_ERROR, 500},
+		{"⚠ agent executor error: expected tool step at index 195, got CORTEX_STEP_TYPE_UNSPECIFIED", sessionv1.FailureKind_FAILURE_KIND_PROVIDER_ERROR, 0},
+	} {
+		got := AntigravityStreamedFailure(c.text)
+		if got == nil || got.Kind != c.want || got.HTTPStatus != c.status {
+			t.Errorf("AntigravityStreamedFailure(%q) = %+v, want kind=%v status=%d", c.text, got, c.want, c.status)
+		}
+	}
+
+	for _, ordinary := range []string{
+		"⚠ Heads up: port 8080 is already in use.",
+		"⚠ NOT_FOUND (code 404): Requested entity was not found. This is an example.",
+		"⚠ NOT_FOUND (code 404): Requested entity was not found.\nReason: transient backend miss.",
+	} {
+		if got := AntigravityStreamedFailure(ordinary); got != nil {
+			t.Errorf("AntigravityStreamedFailure(%q) = %+v, want nil", ordinary, got)
+		}
+	}
+}

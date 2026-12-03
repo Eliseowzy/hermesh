@@ -999,6 +999,7 @@ func TestAntigravityStreamedQuotaBannerAndAuthInvalidation(t *testing.T) {
 		"⚠ Heads up: port 8080 is already in use.",
 		"⚠ Individual quota reached. Please upgrade your subscription to increase your limits.\\nReason: old account.",
 		"⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 97h47m55s. This is an example.",
+		"⚠ NOT_FOUND (code 404): Requested entity was not found. This is an example.",
 	} {
 		evsMsg, err := runRuntimeTurn(t, p, runtime.StartSpec{Workdir: t.TempDir()}, "stream "+msg)
 		if err != nil {
@@ -1024,10 +1025,13 @@ func TestAntigravityStreamedQuotaBannerAndAuthInvalidation(t *testing.T) {
 	for _, tc := range []struct {
 		banner string
 		want   sessionv1.FailureKind
+		status int
 	}{
-		{"⚠ There was a network issue connecting to the server, please try again.", sessionv1.FailureKind_FAILURE_KIND_NETWORK},
-		{"⚠️ There was a network issue connecting to the server, please try again.", sessionv1.FailureKind_FAILURE_KIND_NETWORK},
-		{"⚠ Our servers are experiencing high traffic right now, please try again in a minute.", sessionv1.FailureKind_FAILURE_KIND_RATE_LIMIT},
+		{"⚠ There was a network issue connecting to the server, please try again.", sessionv1.FailureKind_FAILURE_KIND_NETWORK, 0},
+		{"⚠️ There was a network issue connecting to the server, please try again.", sessionv1.FailureKind_FAILURE_KIND_NETWORK, 0},
+		{"⚠ Our servers are experiencing high traffic right now, please try again in a minute.", sessionv1.FailureKind_FAILURE_KIND_RATE_LIMIT, 0},
+		{"⚠ NOT_FOUND (code 404): Requested entity was not found.", sessionv1.FailureKind_FAILURE_KIND_NETWORK, 404},
+		{"⚠ agent executor error: expected tool step at index 195, got CORTEX_STEP_TYPE_UNSPECIFIED", sessionv1.FailureKind_FAILURE_KIND_PROVIDER_ERROR, 0},
 	} {
 		work := t.TempDir()
 		evsMid, err := runRuntimeTurn(t, p, runtime.StartSpec{Workdir: work}, "write demo.html <h1>ok</h1>\nstream "+tc.banner)
@@ -1050,8 +1054,8 @@ func TestAntigravityStreamedQuotaBannerAndAuthInvalidation(t *testing.T) {
 		if !sawTool {
 			t.Fatalf("expected tool activity before mid-turn failure on %q, got %+v", tc.banner, evsMid)
 		}
-		if fail == nil || fail.Kind != tc.want || !runtime.Retryable(fail.Kind) {
-			t.Fatalf("banner %q: got failure %+v, want retryable kind %v", tc.banner, fail, tc.want)
+		if fail == nil || fail.Kind != tc.want || fail.HTTPStatus != tc.status || !runtime.Retryable(fail.Kind) {
+			t.Fatalf("banner %q: got failure %+v, want retryable kind %v status %d", tc.banner, fail, tc.want, tc.status)
 		}
 	}
 }

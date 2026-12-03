@@ -3130,6 +3130,7 @@ func (s *session) onPromptResult(r rpcRes) {
 		}
 		failure := &runtime.Failure{Kind: kind, Message: r.err.Error()}
 		if fe != nil {
+			failure.HTTPStatus = fe.HTTPStatus
 			failure.RetryAfter = fe.RetryAfter
 		}
 		s.emit(runtime.Event{

@@ -52,8 +52,12 @@ final class DemoService {
             machine("demo-mac", "Mac mini", "darwin/arm64"),
             machine("demo-linux", Self.bigUsage ? "Production Linux Build Workstation (us-west-2)" : "Linux Studio", "linux/amd64"),
         ]
-        world.machines[0].her = .with { $0.enabled = true; $0.running = true; $0.modelReady = true }
-        if Self.twoHerEnvironments { world.machines[1].her = .with { $0.enabled = true; $0.running = true; $0.modelReady = true; $0.unread = 2 } }
+        world.machines[0].her = .with { $0.enabled = true; $0.running = true; $0.modelReady = true; $0.data = true }
+        world.machines[0].status.her.data = true
+        if Self.twoHerEnvironments {
+            world.machines[1].her = .with { $0.enabled = true; $0.running = true; $0.modelReady = true; $0.data = true; $0.unread = 2 }
+            world.machines[1].status.her.data = true
+        }
         world.devices = [.with { $0.keyID = "demo-iphone"; $0.label = "iPhone"; $0.platform = "ios"; $0.thisDevice = true }]
         world.projects = world.machines.map { m in .with {
             $0.machineID = m.machineID; $0.projectID = "hello-world"; $0.path = "/Demo/Projects/hello-world"
@@ -236,6 +240,7 @@ final class DemoService {
             $0.machineID = id; $0.machineName = name; $0.online = true; $0.version = "Demo"
             $0.status = .with {
                 $0.name = name; $0.platform = platform; $0.maxSessions = 4
+                $0.her = .init()
                 $0.screen = .with {
                     $0.available = true
                     $0.way = platform.hasPrefix("darwin") ? "darwin" : "x11"
@@ -1154,6 +1159,22 @@ final class DemoService {
                 world.machines[i].status.screen.available = request.enabled
                 publish()
             }
+        case "SetHer":
+            let request = try Hermesh_Local_V1_SetHerRequest(jsonUTF8Data: data, options: dec)
+            if let i = world.machines.firstIndex(where: { $0.machineID == request.machineID }) {
+                world.machines[i].her.enabled = request.enabled
+                world.machines[i].her.running = request.enabled
+                world.machines[i].her.modelReady = request.enabled
+                if request.enabled {
+                    world.machines[i].her.data = true
+                    world.machines[i].status.her.data = true
+                } else if request.erase {
+                    world.machines[i].her.data = false
+                    world.machines[i].status.her.data = false
+                }
+                publish()
+            }
+            return try encoded(Hermesh_Local_V1_SetHerResponse())
         case "RemoveProject": world.projects.removeAll { $0.machineID == string("machineId") && $0.projectID == string("projectId") }; publish()
         case "ListMachineRepos": return try object(["repos": [["path": "~/Projects/hello-world", "branch": "main"], ["path": "~/Projects/playground", "branch": "main"]]])
         case "ListMachineFolders":

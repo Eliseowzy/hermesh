@@ -8386,6 +8386,16 @@
         }
       }
     },
+    "Go to Her Chat": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前往 Her 对话"
+          }
+        }
+      }
+    },
     "Good, I’ll get you to merge it.": {
       "localizations": {
         "zh-Hans": {
@@ -8984,6 +8994,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Her 的助手、对话和设置都保存在这个环境里。"
+          }
+        }
+      }
+    },
+    "Her’s assistants, conversations and settings are kept in this environment. Turning Her off asks whether to keep them for next time or erase them. Turning Her on or off requires Face ID.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Her 的助手、对话和设置都保存在这个环境里。关闭时会问你是保留到下次，还是清空。开启或关闭需要 Face ID。"
+          }
+        }
+      }
+    },
+    "Her’s assistants, conversations and settings will be kept in this environment. Her can use all your computers: start coding agents in any project, read their sessions and answer them. This doesn’t expire. Turn Her off to end it. Turning Her on requires Face ID.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Her 的助手、对话和设置会保存在这个环境里。Her 可以使用你所有的电脑：在任意项目里启动编码 agent、查看并回复它们的会话。这项授权不会过期，关闭 Her 后即终止。开启需要 Face ID。"
           }
         }
       }
@@ -15068,6 +15098,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "运行演示任务"
+          }
+        }
+      }
+    },
+    "Run Her in This Environment": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在这个环境运行 Her"
           }
         }
       }

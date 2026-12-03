@@ -462,6 +462,53 @@ final class DemoUITests: XCTestCase {
         back(); back(); tap("close"); tap("exit-demo")
     }
 
+    func testEnvironmentHerToggleAndChat() {
+        enterWorkDemo()
+        // Settings › Environments › Linux Studio (Her off) › Her: turn on, jump to chat, turn off keeping data, then erase.
+        openMachines(); tap("machine-Linux Studio")
+        reach("env-her"); tap("env-her")
+        let toggle = app.switches["env-her-toggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        let chat = app.buttons["env-her-chat"]
+        XCTAssertFalse(chat.exists, "Go to Her Chat hidden while Her is off")
+        (toggle.switches.firstMatch.exists ? toggle.switches.firstMatch : toggle).tap()
+        XCTAssertTrue(chat.waitForExistence(timeout: 10), "Go to Her Chat appears once Her is turned on")
+        chat.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["her-composer"].firstMatch.waitForExistence(timeout: 10), "navigated to Her chat")
+
+        openMachines(); tap("machine-Linux Studio")
+        reach("env-her"); tap("env-her")
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        (toggle.switches.firstMatch.exists ? toggle.switches.firstMatch : toggle).tap()
+        let keep = app.buttons["Turn Off, Keep Her Data"]
+        XCTAssertTrue(keep.waitForExistence(timeout: 5), "turning Her off asks whether to keep or erase data")
+        keep.tap()
+        XCTAssertTrue(chat.waitForNonExistence(timeout: 10), "Go to Her Chat hidden again once Her is off")
+        let erase = app.buttons["machine-erase-her"]
+        XCTAssertTrue(erase.waitForExistence(timeout: 10), "Erase Her's Data shown when Her is off with data kept")
+        erase.tap()
+        tap("Erase")
+        XCTAssertTrue(erase.waitForNonExistence(timeout: 10), "Erase Her's Data gone after erasing")
+        back(); back(); tap("close"); tap("exit-demo")
+    }
+
+    private func openMachines() {
+        if app.descendants(matching: .any)["drawer-dim"].isHittable { tap("drawer-dim") }
+        backToOverview()
+        if !app.descendants(matching: .any)["drawer-dim"].isHittable { tap("menu") }
+        if !app.descendants(matching: .any)["drawer"].firstMatch.waitForExistence(timeout: 3) { tap("menu") }
+        tap("account")
+        let byID = app.buttons["account-settings-open"]
+        let byLabel = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Settings")).firstMatch
+        if byID.waitForExistence(timeout: 2) {
+            byID.tap()
+        } else {
+            XCTAssertTrue(byLabel.waitForExistence(timeout: 10), "account-settings-open")
+            byLabel.tap()
+        }
+        reachInSheet("account-machines")
+    }
+
     func testReviewFreeAnswerAndInterrupt() {
         let holdTask = "-HermeshHoldDemoWorkTask"
         app.terminate()

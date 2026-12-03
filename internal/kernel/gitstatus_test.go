@@ -530,4 +530,24 @@ func TestDetectSessionPRFromItemsIgnoresReadOnlyAndFailedCommands(t *testing.T) 
 	if !ok || ref2.Number != 95 {
 		t.Fatalf("create_pull_request tool got (%+v, %v), want PR #95", ref2, ok)
 	}
+
+	// 4. Merging a cross-repo PR into a DIRTY workspace preserves the local RepoUrl so
+	//    branch/commit links and cross-repo badges stay aligned with the local repo.
+	dirtyLocal := &sessionv1.GitStatus{
+		State:      sessionv1.GitState_GIT_STATE_DIRTY,
+		Branch:     "main",
+		DirtyFiles: 1,
+		RepoUrl:    "https://github.com/hermeshai/hermesh-cloud",
+	}
+	mergedDirty := mergePRIntoGitStatus(
+		dirtyLocal,
+		"https://github.com/hermeshai/hermesh/pull/94",
+		94,
+		sessionv1.PullRequestState_PULL_REQUEST_STATE_OPEN,
+		"main",
+		"feat/session-hover-card-ux",
+	)
+	if mergedDirty.GetRepoUrl() != "https://github.com/hermeshai/hermesh-cloud" || mergedDirty.GetPrNumber() != 94 {
+		t.Fatalf("dirty cross-repo merge got repo=%q pr=%d, want hermesh-cloud + #94", mergedDirty.GetRepoUrl(), mergedDirty.GetPrNumber())
+	}
 }

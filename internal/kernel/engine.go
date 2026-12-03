@@ -1391,11 +1391,6 @@ func mergePRIntoGitStatus(local *sessionv1.GitStatus, prURL string, prNum uint32
 	}
 	gs.PrUrl = prURL
 	gs.PrNumber = prNum
-	if ref, ok := vcs.ParseGitHubPRURL(prURL); ok {
-		if u := ref.Repo.WebURL(); u != "" {
-			gs.RepoUrl = u
-		}
-	}
 	if gs.State == sessionv1.GitState_GIT_STATE_MERGED && prState != sessionv1.PullRequestState_PULL_REQUEST_STATE_CLOSED {
 		prState = sessionv1.PullRequestState_PULL_REQUEST_STATE_MERGED
 	}
@@ -1404,6 +1399,11 @@ func mergePRIntoGitStatus(local *sessionv1.GitStatus, prURL string, prNum uint32
 		gs.Branch = headRef
 	}
 	if gs.State != sessionv1.GitState_GIT_STATE_DIRTY && gs.State != sessionv1.GitState_GIT_STATE_UNPUSHED {
+		if ref, ok := vcs.ParseGitHubPRURL(prURL); ok {
+			if u := ref.Repo.WebURL(); u != "" {
+				gs.RepoUrl = u
+			}
+		}
 		switch prState {
 		case sessionv1.PullRequestState_PULL_REQUEST_STATE_MERGED:
 			gs.State = sessionv1.GitState_GIT_STATE_MERGED

@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { FailureKind, FailureSchema, SessionStatus } from "@hermesh/proto/session";
 import { describe, expect, test } from "vitest";
-import { agoText, clockText, elapsedSeconds, failureAdvice, failureHeadline, listTime, minutesLeft, phaseText, shortTime, tokensText, toolSummary } from "./text";
+import { agoText, clockText, elapsedSeconds, failureAdvice, failureHeadline, failureTitle, listTime, minutesLeft, phaseText, shortTime, tokensText, toolSummary } from "./text";
 import { at, now, progressOf, session } from "./testing";
 
 describe("text", () => {
@@ -82,6 +82,45 @@ describe("text", () => {
     expect(failureHeadline(restart.kind, "Antigravity", restart)).toBe("Hermesh 后台服务重启，本轮已中断");
     const regularCrash = create(FailureSchema, { kind: FailureKind.AGENT_CRASHED, message: "signal: segmentation fault" });
     expect(failureHeadline(regularCrash.kind, "Antigravity", regularCrash)).toBe("Antigravity 意外退出了");
+  });
+
+  test("service busy failures say service busy instead of rate limited", () => {
+    const agy503 = create(FailureSchema, {
+      kind: FailureKind.RATE_LIMIT,
+      httpStatus: 503,
+      message: "UNAVAILABLE (code 503): No capacity available for model gemini-4-neon-high on the server",
+    });
+    expect(failureTitle(agy503.kind, agy503)).toBe("服务繁忙");
+    expect(failureHeadline(agy503.kind, "Antigravity", agy503)).toBe("Antigravity 服务繁忙");
+
+    const claude529 = create(FailureSchema, {
+      kind: FailureKind.RATE_LIMIT,
+      message: "API Error: 529 Overloaded",
+    });
+    expect(failureTitle(claude529.kind, claude529)).toBe("服务繁忙");
+    expect(failureHeadline(claude529.kind, "Claude Code", claude529)).toBe("Claude Code 服务繁忙");
+
+    const http503 = create(FailureSchema, {
+      kind: FailureKind.PROVIDER_ERROR,
+      httpStatus: 503,
+      message: "Service Unavailable",
+    });
+    expect(failureTitle(http503.kind, http503)).toBe("服务繁忙");
+
+    const true429 = create(FailureSchema, {
+      kind: FailureKind.RATE_LIMIT,
+      httpStatus: 429,
+      message: "Too Many Requests",
+    });
+    expect(failureTitle(true429.kind, true429)).toBe("限流");
+    expect(failureHeadline(true429.kind, "Codex", true429)).toBe("Codex 触发了限流");
+
+    const server500 = create(FailureSchema, {
+      kind: FailureKind.PROVIDER_ERROR,
+      httpStatus: 500,
+      message: "Internal server error",
+    });
+    expect(failureTitle(server500.kind, server500)).toBe("模型服务出错");
   });
 
   test("a tool with nothing after its name", () => {

@@ -381,3 +381,43 @@ func TestSteer(t *testing.T) {
 		t.Fatalf("expected clean turn completion without interruption, got %+v", ev)
 	}
 }
+
+func TestTaskFailedMapsStructuredErrorKind(t *testing.T) {
+	cases := []struct {
+		jsonErr    string
+		wantKind   sessionv1.FailureKind
+		wantStatus int
+		wantBusy   bool
+	}{
+		{`{"kind":"overloaded","message":"上游模型繁忙"}`, sessionv1.FailureKind_FAILURE_KIND_PROVIDER_ERROR, 503, true},
+		{`{"kind":"overloaded","message":"overloaded","status":529}`, sessionv1.FailureKind_FAILURE_KIND_PROVIDER_ERROR, 529, true},
+		{`{"kind":"rate_limited","message":"too many requests","status":429}`, sessionv1.FailureKind_FAILURE_KIND_RATE_LIMIT, 429, false},
+		{`{"kind":"quota_exceeded","message":"额度不足"}`, sessionv1.FailureKind_FAILURE_KIND_QUOTA, 0, false},
+		{`{"kind":"auth","message":"invalid key","status":401}`, sessionv1.FailureKind_FAILURE_KIND_AUTH, 401, false},
+		{`{"kind":"context_overflow","message":"context too long"}`, sessionv1.FailureKind_FAILURE_KIND_CONTEXT_OVERFLOW, 0, false},
+		{`{"kind":"network","message":"connection reset"}`, sessionv1.FailureKind_FAILURE_KIND_NETWORK, 0, false},
+		{`{"kind":"timeout","message":"request timed out"}`, sessionv1.FailureKind_FAILURE_KIND_TIMEOUT, 0, false},
+		{`{"kind":"content_filtered","message":"blocked"}`, sessionv1.FailureKind_FAILURE_KIND_REFUSED, 0, false},
+		{`{"kind":"unknown","message":"HTTP 503 Service Unavailable","status":503}`, sessionv1.FailureKind_FAILURE_KIND_PROVIDER_ERROR, 503, true},
+	}
+	b := newFakeBridge()
+	s, c := start(t, b, nil, "")
+	for _, tc := range cases {
+		if err := s.StartTurn(context.Background(), runtime.TurnInput{RunID: "run_err", Prompt: "go"}); err != nil {
+			t.Fatal(err)
+		}
+		_ = op(t, c)
+		c.say(t, `{"type":"task_started","task_id":"t_err"}`)
+		c.say(t, `{"type":"task_failed","task_id":"t_err","error":`+tc.jsonErr+`}`)
+		ev := next(t, s)
+		if ev.Kind != runtime.EventTurnFailed || ev.Failure == nil {
+			t.Fatalf("case %s: expected EventTurnFailed with Failure, got %+v", tc.jsonErr, ev)
+		}
+		if ev.Failure.Kind != tc.wantKind || ev.Failure.HTTPStatus != tc.wantStatus {
+			t.Fatalf("case %s: got kind=%v status=%d, want kind=%v status=%d", tc.jsonErr, ev.Failure.Kind, ev.Failure.HTTPStatus, tc.wantKind, tc.wantStatus)
+		}
+		if gotBusy := runtime.IsServiceBusyFailure(ev.Failure); gotBusy != tc.wantBusy {
+			t.Fatalf("case %s: IsServiceBusyFailure=%v, want %v", tc.jsonErr, gotBusy, tc.wantBusy)
+		}
+	}
+}

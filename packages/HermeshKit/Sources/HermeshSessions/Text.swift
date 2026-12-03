@@ -96,9 +96,25 @@ public func isDaemonRestartFailure(_ f: Failure?) -> Bool {
     return f.kind == .agentCrashed && f.message.hasPrefix("hermeshd restarted")
 }
 
+public func isServiceBusyFailure(_ f: Failure?) -> Bool {
+    guard let f else { return false }
+    guard f.kind == .rateLimit || f.kind == .providerError else { return false }
+    if f.httpStatus == 502 || f.httpStatus == 503 || f.httpStatus == 504 || f.httpStatus == 529 {
+        return true
+    }
+    let lower = f.message.lowercased()
+    if lower.range(of: #"(?:^|[^0-9])(502|503|504|529)(?:[^0-9]|$)"#, options: .regularExpression) != nil {
+        return true
+    }
+    return lower.range(of: #"no capacity|at capacity|over capacity|capacity exceeded|overloaded|serveroverloaded|experiencing high traffic|high traffic|service unavailable|temporarily unavailable|currently unavailable|server busy|service busy|bad gateway|gateway timeout"#, options: .regularExpression) != nil
+}
+
 public func failureTitle(_ k: FailureKind, failure: Failure? = nil) -> String {
     if isDaemonRestartFailure(failure) {
         return String(localized: "Hermesh restarted", bundle: .module)
+    }
+    if isServiceBusyFailure(failure) {
+        return String(localized: "Service busy", bundle: .module)
     }
     return switch k {
     case .auth: String(localized: "Not signed in", bundle: .module)
@@ -126,6 +142,9 @@ public func failureTitle(_ k: FailureKind, failure: Failure? = nil) -> String {
 public func failureHeadline(_ k: FailureKind, agent: String, failure: Failure? = nil) -> String {
     if isDaemonRestartFailure(failure) {
         return String(localized: "Hermesh restarted during this turn", bundle: .module)
+    }
+    if isServiceBusyFailure(failure) {
+        return String(localized: "\(agent)’s service is busy", bundle: .module)
     }
     return switch k {
     case .auth: String(localized: "\(agent) isn’t signed in", bundle: .module)

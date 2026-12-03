@@ -588,3 +588,18 @@ func TestDeclinedCommandFails(t *testing.T) {
 	}
 	t.Fatal("no completion for the command")
 }
+
+func TestWillRetryNoticeNormalizedAndSurfaced(t *testing.T) {
+	s := &session{}
+	s.handleNotification("error", json.RawMessage(`{"willRetry":true,"error":{"message":"Selected model is at capacity. Please try a different model."}}`))
+	got, _ := s.retryNotice.Load().(string)
+	if runtime.TransientNoticeFromStderr(got) == "" || !strings.Contains(got, "at capacity") {
+		t.Fatalf("expected capacity notice to survive TransientNoticeFromStderr, got %q", got)
+	}
+
+	s.handleNotification("error", json.RawMessage(`{"willRetry":true,"error":{"message":"Connection reset by peer"}}`))
+	got, _ = s.retryNotice.Load().(string)
+	if notice := runtime.TransientNoticeFromStderr(got); !strings.Contains(notice, "Connection reset by peer") || !strings.Contains(notice, "retrying") {
+		t.Fatalf("expected plain willRetry message to gain retrying marker, got %q (notice=%q)", got, notice)
+	}
+}

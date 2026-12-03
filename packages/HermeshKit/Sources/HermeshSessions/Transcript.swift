@@ -760,13 +760,13 @@ public func parseTransientRetry(_ text: String?) -> TransientRetryInfo? {
     guard let raw = text?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
         return nil
     }
-    let transientPattern = #"\b(retrying|retry in|reconnecting|overloaded|rate[ _]limit|too many requests|429|503|529|temporarily unavailable|service is currently unavailable)\b"#
+    let transientPattern = #"\b(retrying|retry in|reconnecting|overloaded|no capacity|at capacity|over capacity|capacity exceeded|high traffic|server busy|service busy|rate[ _]limit|too many requests|429|503|529|temporarily unavailable|service is currently unavailable)\b"#
     guard raw.range(of: transientPattern, options: [.regularExpression, .caseInsensitive]) != nil else {
         return nil
     }
 
     var attempt: Int? = nil
-    for pat in [#"\battempt\s+(\d+)\b"#, #"\breconnecting\.*\s*(\d+)\s*/\s*\d+"#] {
+    for pat in [#"\battempt\s+(\d+)\b"#, #"\breconnecting\.*\s*(\d+)\s*/\s*\d+"#, #"\((\d+)\s+of\s+\d+\)"#] {
         if let rx = try? NSRegularExpression(pattern: pat, options: [.caseInsensitive]),
            let m = rx.firstMatch(in: raw, range: NSRange(raw.startIndex..., in: raw)),
            let r = Range(m.range(at: 1), in: raw),
@@ -778,10 +778,10 @@ public func parseTransientRetry(_ text: String?) -> TransientRetryInfo? {
 
     let lower = raw.lowercased()
     let kind: TransientRetryKind
-    if lower.range(of: #"\b429\b|rate[ _]limit|too many requests|capacity|quota"#, options: .regularExpression) != nil {
-        kind = .rateLimit
-    } else if lower.range(of: #"\b(500|502|503|504|529)\b|overloaded|unavailable|bad gateway|gateway timeout|server error"#, options: .regularExpression) != nil {
+    if lower.range(of: #"\b(500|502|503|504|529)\b|overloaded|no capacity|at capacity|over capacity|capacity exceeded|high traffic|server busy|service busy|unavailable|bad gateway|gateway timeout|server error"#, options: .regularExpression) != nil {
         kind = .server
+    } else if lower.range(of: #"\b429\b|rate[ _]limit|too many requests|quota|resource[ _]exhausted"#, options: .regularExpression) != nil {
+        kind = .rateLimit
     } else if lower.range(of: #"\beof\b|connection|disconnect|reconnecting|reset|refused|timeout|timed out|network|tls|dns|stream|sending request|fetch failed|socket|post\s+"?https?:"#, options: .regularExpression) != nil {
         kind = .network
     } else {

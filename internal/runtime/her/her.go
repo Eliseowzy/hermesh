@@ -353,6 +353,7 @@ type herEvent struct {
 	Error       struct {
 		Kind    string `json:"kind"`
 		Message string `json:"message"`
+		Status  int    `json:"status"`
 	} `json:"error"`
 	Result struct {
 		ToolName string `json:"tool_name"`
@@ -465,7 +466,12 @@ func (s *session) take(ev herEvent) {
 		s.emit(runtime.Event{Kind: runtime.EventTurnCompleted})
 	case "task_failed":
 		s.endTask()
-		s.emit(runtime.Event{Kind: runtime.EventTurnFailed, ErrorCode: "her_" + ev.Error.Kind, ErrorMessage: ev.Error.Message})
+		s.emit(runtime.Event{
+			Kind:         runtime.EventTurnFailed,
+			ErrorCode:    "her_" + ev.Error.Kind,
+			ErrorMessage: ev.Error.Message,
+			Failure:      herFailure(ev.Error.Kind, ev.Error.Message, ev.Error.Status),
+		})
 	case "task_interrupted":
 		s.endTask()
 		s.emit(runtime.Event{Kind: runtime.EventTurnInterrupted})
@@ -485,6 +491,43 @@ func (s *session) endTask() {
 	s.inTask = false
 	s.turnPending = false
 	s.mu.Unlock()
+}
+
+func herFailure(kind, msg string, status int) *runtime.Failure {
+	var fk sessionv1.FailureKind
+	switch strings.ToLower(strings.TrimSpace(kind)) {
+	case "auth":
+		fk = sessionv1.FailureKind_FAILURE_KIND_AUTH
+	case "quota_exceeded":
+		fk = sessionv1.FailureKind_FAILURE_KIND_QUOTA
+	case "rate_limited":
+		fk = sessionv1.FailureKind_FAILURE_KIND_RATE_LIMIT
+	case "overloaded":
+		fk = sessionv1.FailureKind_FAILURE_KIND_PROVIDER_ERROR
+		if status == 0 {
+			status = 503
+		}
+	case "server", "protocol":
+		fk = sessionv1.FailureKind_FAILURE_KIND_PROVIDER_ERROR
+	case "network":
+		fk = sessionv1.FailureKind_FAILURE_KIND_NETWORK
+	case "timeout":
+		fk = sessionv1.FailureKind_FAILURE_KIND_TIMEOUT
+	case "context_overflow":
+		fk = sessionv1.FailureKind_FAILURE_KIND_CONTEXT_OVERFLOW
+	case "invalid_request":
+		fk = sessionv1.FailureKind_FAILURE_KIND_INVALID_REQUEST
+	case "content_filtered":
+		fk = sessionv1.FailureKind_FAILURE_KIND_REFUSED
+	default:
+		fk = runtime.Classify(msg)
+		if fk == sessionv1.FailureKind_FAILURE_KIND_UNKNOWN && status > 0 {
+			if fromHTTP := runtime.FromHTTPStatus(status, msg); fromHTTP != sessionv1.FailureKind_FAILURE_KIND_UNSPECIFIED {
+				fk = fromHTTP
+			}
+		}
+	}
+	return &runtime.Failure{Kind: fk, Message: msg, HTTPStatus: status}
 }
 
 func (s *session) takeAgentStatus(ev herEvent) {

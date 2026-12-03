@@ -545,6 +545,34 @@ func TestTransientNetworkAutoRetryAndForegroundToolTimeoutWindow(t *testing.T) {
 		t.Fatalf("expected silent foreground tool to complete under ToolTimeout, got result=%q failure=%+v",
 			settledTool.GetSession().GetResult(), settledTool.GetSession().GetProgress().GetLastFailure())
 	}
+
+	// 6c. Transient HTTP 503 Service Unavailable (classified as PROVIDER_ERROR) also auto-retries
+	// and recovers in the same turn, whereas deterministic HTTP 500 Internal Server Error does not.
+	if _, err := eng.DispatchMessage(ctx, owner, &sessionv1.DispatchMessageRequest{
+		SessionId: sid,
+		Text:      "fail-times 1 HTTP 503 Service Unavailable\nsay busy_recovered_ok",
+		Intent:    sessionv1.DispatchIntent_DISPATCH_INTENT_AUTO,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	settledBusy := waitForSessionStatus(t, eng, owner, sid, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+	if settledBusy.GetSession().GetResult() != "busy_recovered_ok" {
+		t.Fatalf("expected HTTP 503 Service Unavailable to auto-retry and recover, got result=%q failure=%+v",
+			settledBusy.GetSession().GetResult(), settledBusy.GetSession().GetProgress().GetLastFailure())
+	}
+
+	if _, err := eng.DispatchMessage(ctx, owner, &sessionv1.DispatchMessageRequest{
+		SessionId: sid,
+		Text:      "fail-times 1 API Error: 500 Internal server error\nsay should_not_retry_500",
+		Intent:    sessionv1.DispatchIntent_DISPATCH_INTENT_AUTO,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	settled500 := waitForSessionStatus(t, eng, owner, sid, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+	if settled500.GetSession().GetProgress().GetLastFailure().GetKind() != sessionv1.FailureKind_FAILURE_KIND_PROVIDER_ERROR {
+		t.Fatalf("expected HTTP 500 to fail without auto-retry, got result=%q failure=%+v",
+			settled500.GetSession().GetResult(), settled500.GetSession().GetProgress().GetLastFailure())
+	}
 }
 
 // 7. Reasoning blocks with an explicit completion boundary (HoldUntilComplete, e.g. Claude

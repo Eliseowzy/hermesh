@@ -694,10 +694,12 @@ func (s *session) Alive() bool                  { return s.alive.Load() }
 func (s *session) Diagnose() runtime.Diagnosis {
 	d := s.proc.Diagnose()
 	notice, _ := s.retryNotice.Load().(string)
-	if notice != "" && runtime.TransientNoticeFromStderr(d.Stderr) == "" {
+	if notice != "" {
 		notice = runtime.Redact(notice)
 		if d.Stderr != "" {
-			d.Stderr += "\n" + notice
+			if !strings.HasSuffix(d.Stderr, notice) {
+				d.Stderr += "\n" + notice
+			}
 		} else {
 			d.Stderr = notice
 		}

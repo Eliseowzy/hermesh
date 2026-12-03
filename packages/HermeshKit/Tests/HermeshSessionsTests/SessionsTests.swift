@@ -630,6 +630,26 @@ func ask(_ s: inout Session) {
     regularCrash.kind = .agentCrashed
     regularCrash.message = "signal: killed"
     #expect(failureHeadline(regularCrash.kind, agent: "Antigravity", failure: regularCrash) == "Antigravity quit unexpectedly")
+
+    var busy503 = Failure()
+    busy503.kind = .rateLimit
+    busy503.httpStatus = 503
+    busy503.message = "UNAVAILABLE (code 503): No capacity available for model gemini-4-neon-high on the server"
+    #expect(failureTitle(busy503.kind, failure: busy503) == "Service busy")
+    #expect(failureHeadline(busy503.kind, agent: "Antigravity", failure: busy503) == "Antigravity’s service is busy")
+
+    var true429 = Failure()
+    true429.kind = .rateLimit
+    true429.httpStatus = 429
+    true429.message = "Too Many Requests"
+    #expect(failureTitle(true429.kind, failure: true429) == "Rate limited")
+    #expect(failureHeadline(true429.kind, agent: "Codex", failure: true429) == "Codex was rate limited")
+
+    var server500 = Failure()
+    server500.kind = .providerError
+    server500.httpStatus = 500
+    server500.message = "Internal server error"
+    #expect(failureTitle(server500.kind, failure: server500) == "Model service error")
 }
 
 // The same table as @hermesh/core's team.test.ts (docs/her-team.md §17), so both apps say the same.

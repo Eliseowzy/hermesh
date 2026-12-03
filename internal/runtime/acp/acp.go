@@ -3536,13 +3536,13 @@ func (s *session) ForceStop() error {
 
 func (s *session) Diagnose() runtime.Diagnosis {
 	d := s.proc.Diagnose()
-	if runtime.TransientNoticeFromStderr(d.Stderr) == "" {
-		if notice := s.recentAgyRetryNotice(); notice != "" {
-			if d.Stderr != "" {
+	if notice := s.recentAgyRetryNotice(); notice != "" {
+		if d.Stderr != "" {
+			if !strings.HasSuffix(d.Stderr, notice) {
 				d.Stderr += "\n" + notice
-			} else {
-				d.Stderr = notice
 			}
+		} else {
+			d.Stderr = notice
 		}
 	}
 	return d

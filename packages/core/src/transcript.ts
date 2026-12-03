@@ -853,9 +853,10 @@ export interface TransientRetryInfo {
 }
 
 const TRANSIENT_RETRY_RE =
-  /\b(retrying|retry in|reconnecting|overloaded|rate[ _]limit|too many requests|429|503|529|temporarily unavailable|service is currently unavailable)\b/i;
+  /\b(retrying|retry in|reconnecting|overloaded|no capacity|at capacity|over capacity|capacity exceeded|high traffic|server busy|service busy|rate[ _]limit|too many requests|429|503|529|temporarily unavailable|service is currently unavailable)\b/i;
 const ATTEMPT_NUM_RE = /\battempt\s+(\d+)\b/i;
 const RECONNECT_NUM_RE = /\breconnecting\.*\s*(\d+)\s*\/\s*\d+/i;
+const OF_TOTAL_NUM_RE = /\((\d+)\s+of\s+\d+\)/i;
 
 /**
  * Classifies a raw transient stderr/log retry hint into a structured cause + attempt number
@@ -866,7 +867,7 @@ export function parseTransientRetry(text: string | null | undefined): TransientR
   if (!s || !TRANSIENT_RETRY_RE.test(s)) return null;
 
   let attempt: number | undefined;
-  const mAttempt = ATTEMPT_NUM_RE.exec(s) ?? RECONNECT_NUM_RE.exec(s);
+  const mAttempt = ATTEMPT_NUM_RE.exec(s) ?? RECONNECT_NUM_RE.exec(s) ?? OF_TOTAL_NUM_RE.exec(s);
   if (mAttempt?.[1]) {
     const n = Number.parseInt(mAttempt[1], 10);
     if (Number.isFinite(n) && n > 0) attempt = n;
@@ -874,10 +875,14 @@ export function parseTransientRetry(text: string | null | undefined): TransientR
 
   const lower = s.toLowerCase();
   let kind: TransientRetryKind = "generic";
-  if (/\b429\b|rate[ _]limit|too many requests|capacity|quota/.test(lower)) {
-    kind = "rate_limit";
-  } else if (/\b(500|502|503|504|529)\b|overloaded|unavailable|bad gateway|gateway timeout|server error/.test(lower)) {
+  if (
+    /\b(500|502|503|504|529)\b|overloaded|no capacity|at capacity|over capacity|capacity exceeded|high traffic|server busy|service busy|unavailable|bad gateway|gateway timeout|server error/.test(
+      lower,
+    )
+  ) {
     kind = "server";
+  } else if (/\b429\b|rate[ _]limit|too many requests|quota|resource[ _]exhausted/.test(lower)) {
+    kind = "rate_limit";
   } else if (
     /\beof\b|connection|disconnect|reconnecting|reset|refused|timeout|timed out|network|tls|dns|stream|sending request|fetch failed|socket|post\s+"?https?:/.test(
       lower,

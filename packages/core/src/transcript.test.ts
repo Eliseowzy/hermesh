@@ -684,6 +684,30 @@ test("parseTransientRetry classifies network, rate_limit, server, and generic re
   expect(parseTransientRetry("HTTP 503 Service Unavailable, retrying in 4s")).toEqual({
     kind: "server",
   });
+  expect(
+    parseTransientRetry(
+      "attempt 3 failed (transport error (Unavailable, HTTP 503): No capacity available for model gemini-4-neon-high on the server: UNAVAILABLE (code 503): No capacity…",
+    ),
+  ).toEqual({ kind: "server", attempt: 3 });
+  expect(parseTransientRetry("attempt 2 failed (HTTP 529 overloaded_error), retrying in 4.0s")).toEqual({
+    kind: "server",
+    attempt: 2,
+  });
+  expect(parseTransientRetry("Selected model is at capacity. Please try a different model.")).toEqual({
+    kind: "server",
+  });
+  expect(parseTransientRetry("service busy, retrying in 15s (2 of 3)")).toEqual({
+    kind: "server",
+    attempt: 2,
+  });
+  expect(parseTransientRetry("rate limited, retrying in 15s (1 of 3)")).toEqual({
+    kind: "rate_limit",
+    attempt: 1,
+  });
+  expect(parseTransientRetry("connection interrupted, retrying in 5s (1 of 3)")).toEqual({
+    kind: "network",
+    attempt: 1,
+  });
   expect(parseTransientRetry("API error, retrying in 2s")).toEqual({
     kind: "generic",
   });

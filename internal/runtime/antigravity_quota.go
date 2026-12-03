@@ -18,7 +18,7 @@ const (
 )
 
 var (
-	antigravityErrorBannerRE    = regexp.MustCompile(`(?i)^⚠\s*(?:there was a (?:network|server|connection) (?:issue|error)[^\r\n]*|(?:rate limit|server overloaded|service unavailable)[^\r\n]*please try again\.?)$`)
+	antigravityErrorBannerRE    = regexp.MustCompile(`(?i)^⚠\s*(?:there was a (?:network|server|connection) (?:issue|error)[^\r\n]*|(?:rate limit|server overloaded|service unavailable|no capacity|at capacity)[^\r\n]*please try again\.?)$`)
 	antigravityGRPCBannerRE     = regexp.MustCompile(`^⚠\s*(CANCELLED|UNKNOWN|INVALID_ARGUMENT|DEADLINE_EXCEEDED|NOT_FOUND|ALREADY_EXISTS|PERMISSION_DENIED|RESOURCE_EXHAUSTED|FAILED_PRECONDITION|ABORTED|OUT_OF_RANGE|UNIMPLEMENTED|INTERNAL|UNAVAILABLE|DATA_LOSS|UNAUTHENTICATED)\s+\(code\s+([1-5][0-9]{2})\):\s*((?:[^.!\r\n]|\.\S|\b(?:e\.g|i\.e)\.)+[.!]?(?:\s+(?:[Pp]lease|[Tt]ry|[Ww]ait|[Cc]ontact|[Ee]xpected)\b(?:[^.!\r\n]|\.\S)+[.!]?)?)$`)
 	antigravityExecutorBannerRE = regexp.MustCompile(`(?i)^⚠\s*agent executor error:\s*(?:[^.!\r\n]|\.\S)+[.!]?$`)
 )

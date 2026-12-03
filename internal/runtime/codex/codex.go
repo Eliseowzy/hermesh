@@ -784,10 +784,12 @@ func (s *session) Alive() bool                  { return s.alive.Load() }
 func (s *session) Diagnose() runtime.Diagnosis {
 	d := s.proc.Diagnose()
 	notice, _ := s.retryNotice.Load().(string)
-	if notice != "" && runtime.TransientNoticeFromStderr(d.Stderr) == "" {
+	if notice != "" {
 		notice = runtime.Redact(notice)
 		if d.Stderr != "" {
-			d.Stderr += "\n" + notice
+			if !strings.HasSuffix(d.Stderr, notice) {
+				d.Stderr += "\n" + notice
+			}
 		} else {
 			d.Stderr = notice
 		}
@@ -2012,7 +2014,11 @@ func (s *session) handleNotification(method string, params json.RawMessage) {
 		}
 		if json.Unmarshal(params, &p) == nil && p.Error.Message != "" {
 			if p.WillRetry {
-				s.retryNotice.Store(p.Error.Message)
+				msg := strings.TrimSpace(p.Error.Message)
+				if runtime.TransientNoticeFromStderr(msg) == "" {
+					msg += ", retrying"
+				}
+				s.retryNotice.Store(msg)
 			} else {
 				s.mu.Lock()
 				s.lastTurnErr = p.Error.Message

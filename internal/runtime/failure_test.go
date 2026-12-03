@@ -140,6 +140,8 @@ func TestAntigravityStreamedFailure(t *testing.T) {
 		{"⚠ NOT_FOUND (code 404): Model models/gemini-99-pro is not found for API version v1beta.", sessionv1.FailureKind_FAILURE_KIND_MODEL_UNAVAILABLE, 404},
 		{"⚠ NOT_FOUND (code 404): Resource projects/p/items/x was not found.", sessionv1.FailureKind_FAILURE_KIND_PROVIDER_ERROR, 404},
 		{"⚠ INTERNAL (code 500): Internal error encountered.", sessionv1.FailureKind_FAILURE_KIND_PROVIDER_ERROR, 500},
+		{"⚠ UNAVAILABLE (code 503): No capacity available for model gemini-4-neon-high on the server", sessionv1.FailureKind_FAILURE_KIND_RATE_LIMIT, 503},
+		{"⚠ No capacity available for model gemini-4-neon-high right now, please try again.", sessionv1.FailureKind_FAILURE_KIND_RATE_LIMIT, 0},
 		{"⚠ agent executor error: expected tool step at index 195, got CORTEX_STEP_TYPE_UNSPECIFIED", sessionv1.FailureKind_FAILURE_KIND_PROVIDER_ERROR, 0},
 	} {
 		got := AntigravityStreamedFailure(c.text)
@@ -155,6 +157,27 @@ func TestAntigravityStreamedFailure(t *testing.T) {
 	} {
 		if got := AntigravityStreamedFailure(ordinary); got != nil {
 			t.Errorf("AntigravityStreamedFailure(%q) = %+v, want nil", ordinary, got)
+		}
+	}
+}
+
+func TestIsServiceBusyFailure(t *testing.T) {
+	for _, c := range []struct {
+		f    *Failure
+		want bool
+	}{
+		{&Failure{Kind: sessionv1.FailureKind_FAILURE_KIND_RATE_LIMIT, HTTPStatus: 503, Message: "No capacity available for model gemini-4-neon-high on the server"}, true},
+		{&Failure{Kind: sessionv1.FailureKind_FAILURE_KIND_RATE_LIMIT, Message: "API Error: 529 Overloaded"}, true},
+		{&Failure{Kind: sessionv1.FailureKind_FAILURE_KIND_RATE_LIMIT, Message: "Selected model is at capacity. Please try a different model."}, true},
+		{&Failure{Kind: sessionv1.FailureKind_FAILURE_KIND_PROVIDER_ERROR, HTTPStatus: 503, Message: "Service Unavailable"}, true},
+		{&Failure{Kind: sessionv1.FailureKind_FAILURE_KIND_PROVIDER_ERROR, Message: "502 Bad Gateway"}, true},
+		{&Failure{Kind: sessionv1.FailureKind_FAILURE_KIND_RATE_LIMIT, HTTPStatus: 429, Message: "Too Many Requests"}, false},
+		{&Failure{Kind: sessionv1.FailureKind_FAILURE_KIND_PROVIDER_ERROR, HTTPStatus: 500, Message: "Internal server error"}, false},
+		{&Failure{Kind: sessionv1.FailureKind_FAILURE_KIND_QUOTA, HTTPStatus: 503, Message: "quota exceeded"}, false},
+		{nil, false},
+	} {
+		if got := IsServiceBusyFailure(c.f); got != c.want {
+			t.Errorf("IsServiceBusyFailure(%+v) = %v, want %v", c.f, got, c.want)
 		}
 	}
 }

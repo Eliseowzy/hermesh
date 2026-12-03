@@ -80,6 +80,28 @@ var kinds = map[sessionv1.FailureKind]kindInfo{
 // Retryable reports whether retrying the same request later may succeed.
 func Retryable(k sessionv1.FailureKind) bool { return kinds[k].retryable }
 
+// IsServiceBusyFailure reports whether f represents temporary upstream capacity
+// or availability pressure (such as HTTP 503/529, no capacity, overloaded, or
+// high traffic) rather than a caller rate limit or deterministic server bug.
+func IsServiceBusyFailure(f *Failure) bool {
+	if f == nil {
+		return false
+	}
+	if f.Kind != sessionv1.FailureKind_FAILURE_KIND_RATE_LIMIT && f.Kind != sessionv1.FailureKind_FAILURE_KIND_PROVIDER_ERROR {
+		return false
+	}
+	if f.HTTPStatus == 502 || f.HTTPStatus == 503 || f.HTTPStatus == 504 || f.HTTPStatus == 529 {
+		return true
+	}
+	lower := strings.ToLower(f.Message)
+	return codeServiceBusy.MatchString(lower) || containsAny(lower,
+		"no capacity", "at capacity", "over capacity", "capacity exceeded",
+		"overloaded", "serveroverloaded", "experiencing high traffic", "high traffic",
+		"service unavailable", "temporarily unavailable", "currently unavailable",
+		"server busy", "service busy", "bad gateway", "gateway timeout",
+	)
+}
+
 // Proto converts f for the API, redacting and truncating the message.
 func (f *Failure) Proto() *sessionv1.Failure {
 	if f == nil {
@@ -130,12 +152,13 @@ const concurrentLimit = "concurrent request limit"
 
 // HTTP status codes only when not part of a longer number ("402913 tokens").
 var (
-	codeAuth     = regexp.MustCompile(`(^|[^0-9])(401|403)([^0-9]|$)`)
-	codeForbid   = regexp.MustCompile(`(^|[^0-9])403([^0-9]|$)`)
-	codeQuota    = regexp.MustCompile(`(^|[^0-9])402([^0-9]|$)`)
-	codeCapacity = regexp.MustCompile(`(^|[^0-9])(429|529)([^0-9]|$)`)
-	code5xx      = regexp.MustCompile(`(^|[^0-9])5[0-9]{2}([^0-9]|$)`)
-	code400      = regexp.MustCompile(`(^|[^0-9])400([^0-9]|$)`)
+	codeAuth        = regexp.MustCompile(`(^|[^0-9])(401|403)([^0-9]|$)`)
+	codeForbid      = regexp.MustCompile(`(^|[^0-9])403([^0-9]|$)`)
+	codeQuota       = regexp.MustCompile(`(^|[^0-9])402([^0-9]|$)`)
+	codeCapacity    = regexp.MustCompile(`(^|[^0-9])(429|529)([^0-9]|$)`)
+	codeServiceBusy = regexp.MustCompile(`(^|[^0-9])(502|503|504|529)([^0-9]|$)`)
+	code5xx         = regexp.MustCompile(`(^|[^0-9])5[0-9]{2}([^0-9]|$)`)
+	code400         = regexp.MustCompile(`(^|[^0-9])400([^0-9]|$)`)
 )
 
 func isContextOverflow(lower string) bool {

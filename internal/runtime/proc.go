@@ -483,6 +483,13 @@ func TransientNoticeFromStderr(stderr string) string {
 				strings.Contains(lower, "retry in") ||
 				strings.Contains(lower, "reconnecting") ||
 				strings.Contains(lower, "overloaded") ||
+				strings.Contains(lower, "no capacity") ||
+				strings.Contains(lower, "at capacity") ||
+				strings.Contains(lower, "over capacity") ||
+				strings.Contains(lower, "capacity exceeded") ||
+				strings.Contains(lower, "high traffic") ||
+				strings.Contains(lower, "server busy") ||
+				strings.Contains(lower, "service busy") ||
 				strings.Contains(lower, "rate limit") ||
 				strings.Contains(lower, "rate_limit") ||
 				strings.Contains(lower, "too many requests") ||

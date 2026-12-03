@@ -85,8 +85,21 @@ export function isDaemonRestartFailure(f: Failure | undefined): boolean {
   return f?.kind === FailureKind.AGENT_CRASHED && f.message.startsWith("hermeshd restarted");
 }
 
+const SERVICE_BUSY_STATUS_RE = /(?:^|[^0-9])(502|503|504|529)(?:[^0-9]|$)/;
+const SERVICE_BUSY_TEXT_RE =
+  /no capacity|at capacity|over capacity|capacity exceeded|overloaded|serveroverloaded|experiencing high traffic|high traffic|service unavailable|temporarily unavailable|currently unavailable|server busy|service busy|bad gateway|gateway timeout/;
+
+export function isServiceBusyFailure(f: Failure | undefined): boolean {
+  if (!f) return false;
+  if (f.kind !== FailureKind.RATE_LIMIT && f.kind !== FailureKind.PROVIDER_ERROR) return false;
+  if (f.httpStatus === 502 || f.httpStatus === 503 || f.httpStatus === 504 || f.httpStatus === 529) return true;
+  const lower = f.message.toLowerCase();
+  return SERVICE_BUSY_STATUS_RE.test(lower) || SERVICE_BUSY_TEXT_RE.test(lower);
+}
+
 export function failureTitle(k: FailureKind, f?: Failure): string {
   if (isDaemonRestartFailure(f)) return t("failure.daemonRestarted");
+  if (isServiceBusyFailure(f)) return t("failure.serviceBusy");
   switch (k) {
     case FailureKind.AUTH:
       return t("failure.auth");
@@ -150,6 +163,7 @@ const headlines: Partial<Record<FailureKind, Headline>> = {
 /** A failure told of the coding agent, in a sentence ("Codex couldn’t start"): the title of the card a failed session ends with. */
 export function failureHeadline(k: FailureKind, agent: string, f?: Failure): string {
   if (isDaemonRestartFailure(f)) return t("headline.daemonRestarted");
+  if (isServiceBusyFailure(f)) return t("headline.serviceBusy", { agent });
   return t(`headline.${headlines[k] ?? "other"}`, { agent });
 }
 

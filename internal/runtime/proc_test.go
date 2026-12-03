@@ -386,4 +386,17 @@ func TestTransientNoticeFromStderrCleansGlogAndRedactsSecrets(t *testing.T) {
 	if r := TransientNoticeFromStderr("info | Reconnecting... 3/5"); r != "Reconnecting... 3/5" {
 		t.Fatalf("expected reconnecting notice, got %q", r)
 	}
+	for _, sample := range []string{
+		"Selected model is at capacity. Please try a different model.",
+		"No capacity available for model gemini-4-neon-high on the server",
+		"Our servers are experiencing high traffic right now",
+		"service busy, retrying in 15s (1 of 3)",
+	} {
+		if got := TransientNoticeFromStderr("booted | " + sample); got != sample {
+			t.Fatalf("TransientNoticeFromStderr(%q) = %q, want %q", sample, got, sample)
+		}
+	}
+	if got := TransientNoticeFromStderr("allocated buffer capacity 1024"); got != "" {
+		t.Fatalf("benign capacity mention should not match, got %q", got)
+	}
 }

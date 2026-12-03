@@ -254,8 +254,9 @@ type Config struct {
 var turnRetryFactors = []time.Duration{1, 4, 10}
 
 const (
-	rateLimitRetryNote = "[Hermesh] Your last reply was stopped by a rate limit or capacity error from the model provider. This is an automatic retry: continue from where you stopped."
-	networkRetryNote   = "[Hermesh] Your last reply was interrupted by a transient network error. This is an automatic retry: continue from where you stopped."
+	rateLimitRetryNote   = "[Hermesh] Your last reply was stopped by a rate limit or capacity error from the model provider. This is an automatic retry: continue from where you stopped."
+	serviceBusyRetryNote = "[Hermesh] Your last reply was stopped because the model provider's servers were temporarily busy or unavailable. This is an automatic retry: continue from where you stopped."
+	networkRetryNote     = "[Hermesh] Your last reply was interrupted by a transient network error. This is an automatic retry: continue from where you stopped."
 )
 
 func (e *Engine) streamIdleSettle() time.Duration {
@@ -4291,7 +4292,7 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 					return
 				}
 				startFail := runtime.FailureOf(startErr, sessionv1.FailureKind_FAILURE_KIND_START_FAILED)
-				if maxAtt := e.turnRetryMaxAttempts(startFail.Kind, time.Since(startAt)); maxAtt > 0 && retryCount < maxAtt {
+				if maxAtt := e.turnRetryMaxAttempts(startFail, time.Since(startAt)); maxAtt > 0 && retryCount < maxAtt {
 					nextNote, ok := e.waitTurnAutoRetry(runCtx, sessionID, runID, curRun.Ordinal, workdir, prevTreeOID, startFail, startErr.Error(), retryCount, maxAtt)
 					if !ok {
 						return
@@ -4446,7 +4447,7 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 			if reusedWarmLease && allowWarmLease && runCtx.Err() == nil && e.bgCtx.Err() == nil && (isCredentialFailureKind(f.GetKind()) || f.GetKind() == sessionv1.FailureKind_FAILURE_KIND_NETWORK) {
 				continue
 			}
-			if maxAtt := e.turnRetryMaxAttempts(f.GetKind(), 0); maxAtt > 0 && retryCount < maxAtt && runCtx.Err() == nil && e.bgCtx.Err() == nil {
+			if maxAtt := e.turnRetryMaxAttempts(f, 0); maxAtt > 0 && retryCount < maxAtt && runCtx.Err() == nil && e.bgCtx.Err() == nil {
 				nextNote, ok := e.waitTurnAutoRetry(runCtx, sessionID, runID, curRun.Ordinal, workdir, prevTreeOID, f, err.Error(), retryCount, maxAtt)
 				if !ok {
 					return
@@ -4471,7 +4472,7 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 				if f == nil {
 					f = runtime.FailureOf(errors.New(turn.retryErrorMsg), sessionv1.FailureKind_FAILURE_KIND_UNKNOWN)
 				}
-				maxAtt := max(1, e.turnRetryMaxAttempts(f.GetKind(), time.Since(turn.attemptStartedAt)))
+				maxAtt := max(1, e.turnRetryMaxAttempts(f, time.Since(turn.attemptStartedAt)))
 				nextNote, ok := e.waitTurnAutoRetry(runCtx, sessionID, runID, curRun.Ordinal, workdir, prevTreeOID, f, turn.retryErrorMsg, retryCount, maxAtt)
 				if !ok {
 					return
@@ -4665,8 +4666,13 @@ func isCredentialFailureKind(k sessionv1.FailureKind) bool {
 	return k == sessionv1.FailureKind_FAILURE_KIND_QUOTA || k == sessionv1.FailureKind_FAILURE_KIND_AUTH
 }
 
-func isAutoRetryableTurnFailure(k sessionv1.FailureKind) bool {
-	return k == sessionv1.FailureKind_FAILURE_KIND_RATE_LIMIT || k == sessionv1.FailureKind_FAILURE_KIND_NETWORK
+func isAutoRetryableTurnFailure(f *runtime.Failure) bool {
+	if f == nil {
+		return false
+	}
+	return f.Kind == sessionv1.FailureKind_FAILURE_KIND_RATE_LIMIT ||
+		f.Kind == sessionv1.FailureKind_FAILURE_KIND_NETWORK ||
+		runtime.IsServiceBusyFailure(f)
 }
 
 func isPreservedResumeFailureKind(k sessionv1.FailureKind) bool {
@@ -4693,11 +4699,11 @@ func shouldRecycleLeaseOnFailure(k sessionv1.FailureKind) bool {
 	}
 }
 
-func (e *Engine) turnRetryMaxAttempts(k sessionv1.FailureKind, attemptElapsed time.Duration) int {
-	if e.retryDelay() <= 0 || !isAutoRetryableTurnFailure(k) {
+func (e *Engine) turnRetryMaxAttempts(f *runtime.Failure, attemptElapsed time.Duration) int {
+	if e.retryDelay() <= 0 || !isAutoRetryableTurnFailure(f) {
 		return 0
 	}
-	if k == sessionv1.FailureKind_FAILURE_KIND_NETWORK && attemptElapsed >= 2*time.Minute {
+	if f.GetKind() == sessionv1.FailureKind_FAILURE_KIND_NETWORK && attemptElapsed >= 2*time.Minute {
 		return 1
 	}
 	return len(turnRetryFactors)
@@ -4721,7 +4727,7 @@ func (e *Engine) shouldAutoRetryTurn(cur *activeTurnHandle, f *runtime.Failure) 
 	if !cur.canAutoRetry {
 		return false
 	}
-	maxAtt := e.turnRetryMaxAttempts(f.Kind, time.Since(cur.attemptStartedAt))
+	maxAtt := e.turnRetryMaxAttempts(f, time.Since(cur.attemptStartedAt))
 	return maxAtt > 0 && cur.retryCount < maxAtt
 }
 
@@ -4765,6 +4771,14 @@ func (e *Engine) waitTurnAutoRetry(runCtx context.Context, sessionID, runID stri
 	pf := f.Proto()
 	pf.Hint = "the machine retries the turn by itself; wait for the turn to end instead of sending the message again"
 	statusHint := fmt.Sprintf("retrying in %s (%d of %d)", in, retryCount+1, maxRetries)
+	switch {
+	case runtime.IsServiceBusyFailure(f):
+		statusHint = fmt.Sprintf("service busy, retrying in %s (%d of %d)", in, retryCount+1, maxRetries)
+	case f.GetKind() == sessionv1.FailureKind_FAILURE_KIND_RATE_LIMIT:
+		statusHint = fmt.Sprintf("rate limited, retrying in %s (%d of %d)", in, retryCount+1, maxRetries)
+	case f.GetKind() == sessionv1.FailureKind_FAILURE_KIND_NETWORK:
+		statusHint = fmt.Sprintf("connection interrupted, retrying in %s (%d of %d)", in, retryCount+1, maxRetries)
+	}
 
 	evs, _ := e.st.Mutate(func(tx *store.Tx) error {
 		sNow, err := tx.GetSession(sessionID)
@@ -4850,7 +4864,10 @@ func (e *Engine) waitTurnAutoRetry(runCtx context.Context, sessionID, runID stri
 	})
 	e.publish(clearEvs, nil)
 
-	if f.Kind == sessionv1.FailureKind_FAILURE_KIND_RATE_LIMIT {
+	if runtime.IsServiceBusyFailure(f) {
+		return serviceBusyRetryNote, true
+	}
+	if f.GetKind() == sessionv1.FailureKind_FAILURE_KIND_RATE_LIMIT {
 		return rateLimitRetryNote, true
 	}
 	return networkRetryNote, true

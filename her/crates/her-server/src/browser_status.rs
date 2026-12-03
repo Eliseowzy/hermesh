@@ -6,6 +6,7 @@ use her_protocol::Op;
 use her_protocol::api::BrowserAssignTabParams;
 use her_protocol::api::BrowserCloseTabsParams;
 use her_protocol::api::BrowserControl;
+use her_protocol::api::BrowserInstallProgress;
 use her_protocol::api::BrowserRequest;
 use her_protocol::api::BrowserRevealParams;
 use her_protocol::api::BrowserSiteIconParams;
@@ -73,6 +74,8 @@ impl Server {
             waiting: pool.waiting(),
             os: std::env::consts::OS.to_string(),
             program: pool.program(),
+            system_program: her_browser::launch::find_executable(),
+            install: self.0.browser_install.lock().clone(),
             window: pool.shows_window(),
         }
     }
@@ -491,6 +494,51 @@ impl Server {
         let dir = self.0.home.site_icons_dir();
         let stored = if params.cached { her_mcp::icon::load(&dir, origin) } else { her_mcp::icon::site(&dir, origin).await };
         BrowserSiteIconResult { icon: stored.and_then(|s| s.data_uri()) }
+    }
+
+    /// Installs Her's own Chrome for Testing under `~/.her/browser/chromium`, reporting download
+    /// progress through `browser/changed` so clients can show a live progress bar.
+    pub(crate) async fn install_browser(&self) -> Result<(), RpcError> {
+        {
+            let mut slot = self.0.browser_install.lock();
+            if slot.is_some() {
+                return Err(RpcError::invalid_request("a browser installation is already in progress"));
+            }
+            *slot = Some(BrowserInstallProgress { received: 0, total: None });
+        }
+        struct Reset(Server);
+        impl Drop for Reset {
+            fn drop(&mut self) {
+                *self.0.0.browser_install.lock() = None;
+                self.0.browser_changed();
+            }
+        }
+        let _guard = Reset(self.clone());
+        self.browser_changed();
+
+        let dir = self.0.home.browser_dir();
+        let server = self.clone();
+        let last = std::sync::Mutex::new(std::time::Instant::now());
+        her_core::browser_install::install(&dir, move |received, total| {
+            let now = std::time::Instant::now();
+            let done = total.is_some_and(|t| received >= t);
+            let should_send = {
+                let mut prev = last.lock().unwrap_or_else(|e| e.into_inner());
+                if done || now.duration_since(*prev) >= std::time::Duration::from_millis(200) {
+                    *prev = now;
+                    true
+                } else {
+                    false
+                }
+            };
+            if should_send {
+                *server.0.browser_install.lock() = Some(BrowserInstallProgress { received, total });
+                server.browser_changed();
+            }
+        })
+        .await
+        .map(|_| ())
+        .map_err(|err| RpcError::internal(err.to_string()))
     }
 }
 

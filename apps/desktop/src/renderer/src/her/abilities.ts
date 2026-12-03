@@ -69,16 +69,32 @@ export type SiteLevel = (typeof siteLevels)[number];
 /** The owner's Chrome: not connected and not used; connected, not used yet; used; used but not connected now; too old on one side. */
 export type Yours = "off" | "ready" | "on" | "lost" | "outdated";
 
+/** Recognised Chromium-family browser brand for icons and labels. */
+export type BrowserBrand = "chrome" | "edge" | "brave" | "chromium" | "other";
+
+export type BrowserInstallState = {
+  received: number;
+  total: number | null;
+};
+
 export type Browsers = {
-  /** Her controls browsers: as set, else where a desktop app shows them or the owner's Chrome is used. */
+  /** Her controls browsers: as set, else where a desktop app shows them or the owner's browser is used. */
   controlling: boolean;
   yours: Yours;
-  /** New pages open in the owner's Chrome: only while Her uses it and it is connected. */
+  /** New pages open in the owner's browser: only while Her uses it and it is connected. */
   opensInYours: boolean;
-  /** The connected Chrome, as it named itself. */
+  /** The connected browser, as it named itself. */
   chrome: string | null;
   /** The browser the built-in browser starts, when there is one. */
   program: string | null;
+  /** A Chromium-family browser installed on this machine (excluding Her's own Chrome for Testing). */
+  systemProgram: string | null;
+  /** Human-readable name of the connected or detected browser (e.g. "Google Chrome", "Microsoft Edge"). */
+  detectedName: string | null;
+  /** Brand key for the connected or detected browser icon. */
+  brand: BrowserBrand;
+  /** Active download progress while `browser/install` is running, if any. */
+  install: BrowserInstallState | null;
   window: boolean;
   os: "macos" | "linux";
   /** "All sites": ask, navigate or act. */
@@ -89,6 +105,31 @@ export type Browsers = {
   legacyBackend: boolean;
 };
 
+const isTestingChrome = (path: string) => /chrome for testing/i.test(path);
+
+/** Human-readable browser name from an executable path when no extension has reported one yet. */
+export function programBrowserName(path: string | null): string | null {
+  if (!path) return null;
+  const s = path.toLowerCase();
+  if (s.includes("edge") || s.includes("msedge")) return "Microsoft Edge";
+  if (s.includes("brave")) return "Brave";
+  if (s.includes("chromium")) return "Chromium";
+  if (s.includes("canary")) return "Google Chrome Canary";
+  if (s.includes("chrome")) return "Google Chrome";
+  return null;
+}
+
+/** Recognised Chromium-family brand from a browser name or executable path. */
+export function browserBrand(nameOrPath: string | null): BrowserBrand {
+  if (!nameOrPath) return "other";
+  const s = nameOrPath.toLowerCase();
+  if (s.includes("edge") || s.includes("msedge")) return "edge";
+  if (s.includes("brave")) return "brave";
+  if (s.includes("chromium")) return "chromium";
+  if (s.includes("chrome")) return "chrome";
+  return "other";
+}
+
 export function browsers(status: BrowserStatus, config: unknown): Browsers {
   const b = ((config as Record<string, unknown> | null)?.browser ?? {}) as Record<string, unknown>;
   const legacyBackend = b.backend === "extension";
@@ -98,12 +139,21 @@ export function browsers(status: BrowserStatus, config: unknown): Browsers {
   const yours: Yours = problem ? "outdated" : connected ? (used ? "on" : "ready") : used ? "lost" : "off";
   const sites = Object.entries((b.sites ?? {}) as Record<string, unknown>).filter((e): e is [string, SiteLevel] => siteLevels.includes(e[1] as SiteLevel));
   const all = sites.find(([o]) => o === "*")?.[1];
+  const program = status.program ?? null;
+  const systemProgram = status.system_program !== undefined ? (status.system_program ?? null) : program && !isTestingChrome(program) ? program : null;
+  const chrome = connected ? (status.extension?.browser ?? null) : null;
+  const detectedName = chrome ? chromeName(chrome) : programBrowserName(systemProgram);
+  const install = status.install ? { received: status.install.received, total: status.install.total ?? null } : null;
   return {
     controlling: typeof b.enabled === "boolean" ? b.enabled : status.embedded || used,
     yours,
     opensInYours: b.default === "yours" && yours === "on",
-    chrome: connected ? (status.extension?.browser ?? null) : null,
-    program: status.program ?? null,
+    chrome,
+    program,
+    systemProgram,
+    detectedName,
+    brand: browserBrand(detectedName ?? systemProgram),
+    install,
     window: status.window,
     os: status.os === "linux" ? "linux" : "macos",
     allSites: all === "navigate" || all === "act" ? all : "ask",

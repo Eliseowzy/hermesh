@@ -66,6 +66,14 @@ test("the browsers as they stand, from browser/status and [browser]", () => {
   const old = browsers({ embedded: true, window: false, extension: { problem: "update_extension" } } as BrowserStatus, { browser: { backend: "extension" } });
   assert.equal(old.yours, "outdated");
   assert.equal(old.legacyBackend, true);
+  // System browser brand detection & Her's own Chrome for Testing fallback.
+  const edge = browsers({ embedded: false, window: true, program: "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge", system_program: "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge" } as BrowserStatus, {});
+  assert.equal(edge.detectedName, "Microsoft Edge");
+  assert.equal(edge.brand, "edge");
+  const testingOnly = browsers({ embedded: false, window: true, program: "/Users/me/.her/browser/chromium/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing", system_program: null } as BrowserStatus, {});
+  assert.equal(testingOnly.systemProgram, null);
+  assert.equal(testingOnly.brand, "other");
+  assert.ok(testingOnly.program);
   assert.deepEqual(allSitesEdits("ask"), [{ key_path: 'browser.sites."*"', value: null }]);
   assert.deepEqual(siteEdits("https://github.com", "act"), [{ key_path: 'browser.sites."https://github.com"', value: "act" }]);
   assert.deepEqual(extensionEdits(true, true), [{ key_path: "browser.extension", value: true }, { key_path: "browser.backend", value: null }]);

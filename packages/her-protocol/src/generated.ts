@@ -484,6 +484,14 @@ export type BrowserHostResult = {
   problem?: ExtensionProblem | null;
 };
 
+/** Download progress while `browser/install` is running. */
+export type BrowserInstallProgress = {
+  /** Bytes downloaded so far. */
+  received: number;
+  /** Total bytes to download, when known. */
+  total?: number | null;
+};
+
 /** Parameters of `browser/open_setup`. */
 export type BrowserOpenSetupParams = {
   what: BrowserSetupPlace;
@@ -537,6 +545,8 @@ export type BrowserStatus = {
   extension?: ExtensionStatus | null;
   /** Every extension connected, oldest first, when there is more than one. */
   extensions?: ExtensionStatus[];
+  /** Download progress while `browser/install` is installing Her's own Chrome for Testing. */
+  install?: BrowserInstallProgress | null;
   /** The system the agent runs on (`macos`, `linux`): where the user's own browser is, so a client can say how to add the extension there. */
   os?: string;
   /** The browser the built-in browser starts where `browser.executable` names none: a Chromium-family browser installed there, else her's own; absent when there is none. */
@@ -545,6 +555,8 @@ export type BrowserStatus = {
   refused?: string | null;
   /** Sessions the user took their browser back from. */
   revoked?: string[];
+  /** A Chromium-family browser installed on this machine (excluding her's own Chrome for Testing), absent when none is found. */
+  system_program?: string | null;
   /** Each session's tabs in the user's own browser. */
   tabs?: { [key: string]: YoursTab[] };
   /** Sessions waiting for the user's own browser to connect. */
@@ -5225,6 +5237,7 @@ export interface Methods {
   "browser/cancel_wait": [BrowserSessionParams, Empty];
   "browser/close_tabs": [BrowserCloseTabsParams, Empty];
   "browser/host": [BrowserHostParams, BrowserHostResult];
+  "browser/install": [Record<string, never>, Empty];
   "browser/open_setup": [BrowserOpenSetupParams, Empty];
   "browser/reveal": [BrowserRevealParams, Empty];
   "browser/site_icon": [BrowserSiteIconParams, BrowserSiteIconResult];

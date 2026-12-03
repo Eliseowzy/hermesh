@@ -475,8 +475,13 @@ body.is-dragging .srow.has-act:hover .smeta{display:inline-flex}
 .shover-sha.is-link{display:inline-flex;align-items:center;gap:2px;text-decoration:none;cursor:pointer;border-radius:3px;padding:0 2px;margin:0 -2px;transition:color .12s,background .12s}
 .shover-sha.is-link:hover{color:var(--l1);background:var(--fill2);text-decoration:underline;text-underline-offset:2px}
 .shover-sha.is-link:hover .shover-ext{opacity:1;transform:translate(.5px,-.5px)}
+.shover-row-pr .shover-pr-link{display:inline-flex;align-items:center;gap:4px;min-width:0;max-width:100%;color:var(--l1);text-decoration:none;cursor:pointer;border-radius:4px;outline-offset:2px}
+.shover-row-pr .shover-pr-link:hover .shover-pr-label{text-decoration:underline;text-underline-offset:2px}
+.shover-row-pr .shover-pr-link:hover .shover-ext{opacity:1;transform:translate(.5px,-.5px)}
+.shover-pr-label{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.shover-pr-repo{font-family:var(--mono);font-size:10.5px;color:var(--l2);background:color-mix(in srgb,var(--win) 55%,var(--fill2));padding:0 4px;border-radius:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:120px;flex:0 1 auto}
 .shover-ext{width:10px;height:10px;stroke-width:1.65;flex:none;opacity:.58;transition:opacity .12s,transform .12s,color .12s}
-.shover-state-link:focus-visible,.shover-ref.is-link:focus-visible,.shover-sha.is-link:focus-visible,.shover-action-link:focus-visible,.shover-copy:focus-visible{outline:1.5px solid var(--accent);outline-offset:1px}
+.shover-state-link:focus-visible,.shover-ref.is-link:focus-visible,.shover-sha.is-link:focus-visible,.shover-pr-link:focus-visible,.shover-action-link:focus-visible,.shover-copy:focus-visible{outline:1.5px solid var(--accent);outline-offset:1px}
 .shover-subj{flex:1;min-width:0;line-height:1.38;color:var(--l1);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;word-break:break-word;user-select:text}
 .shover-foot{display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-width:0}
 .shover-hint{flex:1;min-width:0;font-size:11px;line-height:1.35;color:var(--l2);overflow-wrap:anywhere;word-break:break-word;user-select:text}

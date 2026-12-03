@@ -499,6 +499,41 @@ test("a session linked to a GitHub PR shows draft, open, and remote merge states
   await expect(card).toContainText("代码改动已合入 main");
   await page.locator(".side-h").hover();
 
+  // A dirty session with a linked cross-repo PR keeps the uncommitted warning as primary
+  // status (no pushed mark on the row) while still showing the linked PR row + repo slug.
+  await setPR({
+    key: "hermeshai/hermesh#94",
+    number: 94,
+    url: "https://github.com/hermeshai/hermesh/pull/94",
+    state: "OPEN",
+    isDraft: false,
+    baseRefName: "main",
+  });
+  await cli(
+    "session",
+    "start",
+    "--project",
+    "demo",
+    "--agent",
+    "gemini",
+    "--title",
+    "本地未提交但已建PR",
+    "--prompt",
+    "write local-wip.txt wip\nshell echo https://github.com/hermeshai/hermesh/pull/94 && echo gh pr create --fill\nsay 已建 PR 94",
+    "--wait",
+  );
+  const dirtyPrRow = list.getByRole("listitem").filter({ hasText: "本地未提交但已建PR" });
+  await expect(dirtyPrRow).toBeVisible();
+  await expect(dirtyPrRow.locator(".gmark")).toHaveCount(0);
+  await expect(async () => {
+    await page.locator(".side-h").hover();
+    await dirtyPrRow.hover();
+    await expect(card).toContainText("1 个文件改动未提交", { timeout: 3_000 });
+  }).toPass({ timeout: 15_000 });
+  await expect(card.locator(".shover-row-pr")).toContainText("PR #94 · 已开启");
+  await expect(card.locator(".shover-row-pr")).toContainText("hermeshai/hermesh");
+  await page.locator(".side-h").hover();
+
   await app.close();
 });
 

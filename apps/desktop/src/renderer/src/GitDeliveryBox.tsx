@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { diffBarBlocks, hasGitDeliveryBox } from "@hermesh/core";
 import { GitState, PullRequestState, type Session } from "@hermesh/proto/session";
 import { Icon, type IconName } from "./icons";
-import { resolveGitDisplay, resolveGitLinks, splitMiddleEllipsis, type GitDeliveryKind, type PullRequestKind } from "./gitLinks";
+import { resolveGitDisplay, resolveGitLinks, resolvePendingLinkedPr, splitMiddleEllipsis, type GitDeliveryKind, type PullRequestKind } from "./gitLinks";
 
 function RefLabel({ text, render }: { text: string; render?: (s: string) => ReactNode }) {
   if (render) return <span className="shover-ref-t">{render(text)}</span>;
@@ -93,6 +93,14 @@ export function GitDeliveryBox({
   };
   const refDisplay = resolveGitDisplay(linkInput);
   const links = resolveGitLinks(linkInput);
+  const linkedPr = resolvePendingLinkedPr({
+    kind: linkInput.kind,
+    prNumber: prNum,
+    prKind: linkInput.prKind,
+    prUrl: gs?.prUrl,
+    repoUrl: gs?.repoUrl,
+    projectId: s.projectId,
+  });
 
   let gitTone = "clean";
   let gitIcon: IconName = "check";
@@ -155,11 +163,21 @@ export function GitDeliveryBox({
 
   const filesChanged = diff?.filesChanged ?? 0;
 
+  const linkedPrLabel = linkedPr
+    ? linkedPr.kind === "closed"
+      ? t("git.prClosed", { number: linkedPr.number })
+      : linkedPr.kind === "merged"
+        ? t("git.prMerged", { number: linkedPr.number, target: gs?.targetRef || "main" })
+        : linkedPr.kind === "draft"
+          ? t("git.prDraft", { number: linkedPr.number })
+          : t("git.prOpen", { number: linkedPr.number })
+    : "";
+
   return (
     <div className={`shover-git ${gitTone}`}>
       <div className="shover-git-top">
         <Icon name={gitIcon} />
-        {links.prUrl ? (
+        {links.prUrl && !linkedPr ? (
           <a
             className="shover-state shover-state-link"
             href={links.prUrl}
@@ -184,6 +202,27 @@ export function GitDeliveryBox({
           </span>
         )}
       </div>
+      {linkedPr && (
+        <div className="shover-row shover-row-pr">
+          <Icon name={linkedPr.kind === "merged" ? "gitMerged" : "gitPushed"} className="sm" />
+          {linkedPr.url ? (
+            <a
+              className="shover-pr-link"
+              href={linkedPr.url}
+              target="_blank"
+              rel="noreferrer"
+              title={t("git.openPrOnGitHub", { number: linkedPr.number })}
+              onClick={(e) => openExternal(e, linkedPr.url!)}
+            >
+              <span className="shover-pr-label">{linkedPrLabel}</span>
+              {linkedPr.crossRepo && linkedPr.repoSlug && <code className="shover-pr-repo">{linkedPr.repoSlug}</code>}
+              <Icon name="ext" className="shover-ext" />
+            </a>
+          ) : (
+            <span className="shover-pr-label">{linkedPrLabel}</span>
+          )}
+        </div>
+      )}
       {refDisplay.branchLabel && (
         <div className="shover-row shover-row-branch">
           <Icon name="branch" className="sm" />

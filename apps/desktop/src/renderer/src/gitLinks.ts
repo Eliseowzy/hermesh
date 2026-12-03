@@ -36,7 +36,15 @@ export type GitLinks = {
   compareUrl?: string;
 };
 
-const PR_REPO_RE = /^(https:\/\/[^/\s]+\/[^/\s]+\/[^/\s]+)\/pull\/[1-9]\d*(?:\/.*)?$/;
+export type PendingLinkedPr = {
+  number: number;
+  kind: Exclude<PullRequestKind, "none">;
+  url?: string;
+  repoSlug?: string;
+  crossRepo: boolean;
+};
+
+const PR_REPO_RE = /^(https:\/\/[^/\s]+\/([^/\s]+)\/([^/\s]+))\/pull\/[1-9]\d*(?:\/.*)?$/;
 const COMMIT_SHA_RE = /^[0-9a-f]{7,40}$/i;
 const DEFAULT_BRANCHES = new Set(["main", "master"]);
 
@@ -140,7 +148,12 @@ export function resolveGitLinks(input: GitLinkInput): GitLinks {
   const targetRef = input.targetRef?.trim() ?? "";
   const headCommit = input.headCommit?.trim() ?? "";
   const prUrl = sanitizeHttpsUrl(input.prUrl);
-  const repoUrl = normalizeRepoUrl(input.repoUrl) ?? deriveRepoUrlFromPrUrl(prUrl);
+  const localRepoUrl = normalizeRepoUrl(input.repoUrl);
+  const prRepoUrl = deriveRepoUrlFromPrUrl(prUrl);
+  const isCrossRepoPr = Boolean(
+    localRepoUrl && prRepoUrl && localRepoUrl.toLowerCase() !== prRepoUrl.toLowerCase(),
+  );
+  const repoUrl = localRepoUrl ?? prRepoUrl;
 
   if (!repoUrl) {
     return prUrl ? { prUrl } : {};
@@ -150,7 +163,8 @@ export function resolveGitLinks(input: GitLinkInput): GitLinks {
   const targetBranch = extractRemoteBranch(targetRef, branch, input.kind, input.prKind);
 
   const branchOnRemote =
-    input.kind === "pushed" || input.prKind === "open" || input.prKind === "draft";
+    input.kind === "pushed" ||
+    (!isCrossRepoPr && Boolean(localRepoUrl) && (input.prKind === "open" || input.prKind === "draft"));
   let remoteBranch: string | undefined;
   let branchUrl: string | undefined;
   if (branch && branchOnRemote) {
@@ -193,5 +207,41 @@ export function resolveGitLinks(input: GitLinkInput): GitLinks {
     ...(targetUrl ? { targetUrl } : {}),
     ...(commitUrl ? { commitUrl } : {}),
     ...(compareUrl ? { compareUrl } : {}),
+  };
+}
+
+/**
+ * Secondary PR metadata surfaced on DIRTY/UNPUSHED cards so the primary local
+ * warning stays visible without hiding an already-linked pull request.
+ */
+export function resolvePendingLinkedPr(input: {
+  kind: GitDeliveryKind;
+  prNumber?: number;
+  prKind: PullRequestKind;
+  prUrl?: string;
+  repoUrl?: string;
+  projectId?: string;
+}): PendingLinkedPr | null {
+  if (input.kind !== "dirty" && input.kind !== "unpushed") return null;
+  const num = input.prNumber ?? 0;
+  if (num <= 0) return null;
+  const kind: Exclude<PullRequestKind, "none"> = input.prKind === "none" ? "open" : input.prKind;
+  const url = sanitizeHttpsUrl(input.prUrl);
+  const localRepoUrl = normalizeRepoUrl(input.repoUrl);
+  const m = url ? PR_REPO_RE.exec(url) : null;
+  const prRepoUrl = m ? m[1] : undefined;
+  const repoName = m ? m[3].replace(/\.git$/i, "") : undefined;
+  const repoSlug = m && repoName ? `${m[2]}/${repoName}` : undefined;
+  const project = input.projectId?.trim().toLowerCase();
+  const crossRepo =
+    localRepoUrl && prRepoUrl
+      ? localRepoUrl.toLowerCase() !== prRepoUrl.toLowerCase()
+      : Boolean(repoSlug && project && repoName && repoName.toLowerCase() !== project);
+  return {
+    number: num,
+    kind,
+    ...(url ? { url } : {}),
+    ...(repoSlug ? { repoSlug } : {}),
+    crossRepo,
   };
 }

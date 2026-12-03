@@ -86,7 +86,7 @@
 .th-pick .lbl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:420px}
 .th-pick .ic{width:16px;height:16px;color:var(--l3);flex:none}
 .th-on{height:28px;border:0;border-radius:var(--r-sm);background:none;padding:0 8px;display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--l2);white-space:nowrap}
-.th-on:hover,.th-on[aria-expanded="true"]{background:var(--fill);color:var(--l1)}
+button.th-on:hover,button.th-on[aria-expanded="true"]{background:var(--fill);color:var(--l1)}
 .th-on .ic{width:14px;height:14px;flex:none}
 .th-on .lbl{max-width:260px;overflow:hidden;text-overflow:ellipsis}
 /* The box (Composer.tsx): Her's surface (her.css .cmp), always two parts: the text, at least two lines of it and

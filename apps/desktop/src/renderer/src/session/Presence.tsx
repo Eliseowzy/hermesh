@@ -3,9 +3,10 @@ import { Trans, useTranslation } from "react-i18next";
 import type { Machine } from "@hermesh/proto/local";
 import { codingAgentTitle, type AgentPresence } from "@hermesh/core";
 import { AgentLogo, AgentTile } from "@hermesh/ui";
-import { Icon } from "../icons";
+import { DeviceIcon, Icon } from "../icons";
 import { Cat } from "../her/Cat";
 import { environments, pickEnvironment, reachable } from "../her/environments";
+import { MenuButton } from "../her/menus";
 import { nextWhoForKey, type Who } from "./presenceKeys";
 import "./presence.css";
 
@@ -43,6 +44,15 @@ export function herMachine(machines: Machine[]): Machine | undefined {
     last = undefined;
   }
   return pickEnvironment(environments(machines), last);
+}
+
+/** Remember which Her environment the owner picked, shared with HerPage. */
+export function rememberHerMachine(machineId: string) {
+  try {
+    localStorage.setItem("her-env", machineId);
+  } catch {
+    // A convenience: without storage the first environment shows.
+  }
 }
 
 /** The light behind the page, in the colours of who is chosen. */
@@ -253,19 +263,81 @@ export function Presence({
 }
 
 /** What a new conversation with Her asks, and where she is; offline, that the message waits for her machine. */
-export function HerAsk({ top, machine, rise }: { top: ReactNode; machine: Machine; rise: boolean }) {
+export function HerAsk({
+  top,
+  machine,
+  envs,
+  rise,
+  onMachine,
+}: {
+  top: ReactNode;
+  machine: Machine;
+  envs: Machine[];
+  rise: boolean;
+  onMachine: (id: string) => void;
+}) {
   const { t } = useTranslation("thread");
+  const label = (
+    <>
+      <Cat small />
+      <span className="lbl">{t("launch.herWhere", { machine: machine.machineName })}</span>
+      {!reachable(machine) && <span className="pr-off">· {t("launch.offlineQueues")}</span>}
+    </>
+  );
   return (
     <div className="th-ask">
       {top}
       <h1 key="her" className={rise ? "pr-rise" : undefined}>
         {t("launch.herAsk")}
       </h1>
-      <span className={`th-on pr-where ${rise ? "pr-rise" : ""}`} style={{ "--d": "90ms" } as CSSProperties} data-testid="launch-her-where">
-        <Cat small />
-        {t("launch.herWhere", { machine: machine.machineName })}
-        {!reachable(machine) && <span className="pr-off">· {t("launch.offlineQueues")}</span>}
-      </span>
+      {envs.length > 1 ? (
+        <MenuButton
+          className={`th-on pr-where ${rise ? "pr-rise" : ""}`}
+          style={{ "--d": "90ms" } as CSSProperties}
+          below
+          title={t("launch.environment")}
+          testid="launch-her-where"
+          label={
+            <>
+              {label}
+              <Icon name="chevR" />
+            </>
+          }
+        >
+          {(close) => (
+            <>
+              <div className="mgh">{t("launch.environment")}</div>
+              {envs.map((m) => (
+                <button
+                  key={m.machineId}
+                  className="mi"
+                  role="menuitemradio"
+                  aria-checked={m.machineId === machine.machineId}
+                  tabIndex={-1}
+                  data-testid={`machine-item-${m.machineName}`}
+                  onMouseMove={(e) => e.currentTarget.focus()}
+                  onClick={() => (close(), onMachine(m.machineId))}
+                >
+                  <span className="ck">{m.machineId === machine.machineId && <Icon name="check" className="sm" />}</span>
+                  <DeviceIcon machine={m} />
+                  {reachable(m) ? (
+                    <span>{m.machineName}</span>
+                  ) : (
+                    <span className="two">
+                      {m.machineName}
+                      <span>{t("launch.offlineQueues")}</span>
+                    </span>
+                  )}
+                </button>
+              ))}
+            </>
+          )}
+        </MenuButton>
+      ) : (
+        <span className={`th-on pr-where ${rise ? "pr-rise" : ""}`} style={{ "--d": "90ms" } as CSSProperties} data-testid="launch-her-where">
+          {label}
+        </span>
+      )}
     </div>
   );
 }

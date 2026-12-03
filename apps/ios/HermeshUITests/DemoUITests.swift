@@ -1397,13 +1397,25 @@ final class DemoUITests: XCTestCase {
         let any = app.descendants(matching: .any)
         let tip = any["her-switch-tip"].firstMatch
         XCTAssertTrue(tip.waitForExistence(timeout: 10), "first-time Her switch tip appears above Her on New Session")
+        let agentRole = app.buttons["presence-agent"]
+        let herRole = app.buttons["presence-her"]
+        XCTAssertTrue(agentRole.exists && herRole.exists, "role avatars remain visible under the tip")
+        XCTAssertTrue(
+            wait(2) {
+                let tf = tip.frame
+                let af = agentRole.frame
+                let hf = herRole.frame
+                return tf.height > 40 && tf.minY >= 0 && tf.maxY <= af.minY + 4 && tf.maxY <= hf.minY + 4
+            },
+            "tip sits cleanly above Agent and Her avatars without covering them (tip=\(tip.frame), agent=\(agentRole.frame), her=\(herRole.frame))"
+        )
+        XCTAssertTrue(herRole.isHittable, "Her avatar stays tappable while the tip is shown")
         let tryBtn = app.buttons["her-switch-tip-try"]
         let dismissBtn = app.buttons["her-switch-tip-dismiss"]
         XCTAssertTrue(tryBtn.exists && dismissBtn.exists, "tip offers Try Her and Got it actions")
 
         // Tapping "Try Her" switches to Her and permanently dismisses the tip.
         tryBtn.tap()
-        let herRole = app.buttons["presence-her"]
         XCTAssertTrue(herRole.wait(for: \.isSelected, toEqual: true, timeout: 5), "Try Her switches to Her")
         XCTAssertTrue(wait(3) { !tip.exists }, "tip disappears after switching to Her")
 

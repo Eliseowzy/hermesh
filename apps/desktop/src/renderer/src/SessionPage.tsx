@@ -121,7 +121,8 @@ import { FilesHomeContext, type FilesHome } from "./session/files/files";
 import { preloadCodeView } from "./session/files/FileView";
 import { SidePanel } from "./session/files/SidePanel";
 import { panelOf, setOpen as setPanelOpen, usePanelOpen } from "./session/files/panel";
-import { AgentEmptyAsk, Aurora, BothEmptyAsk, HerAsk, herMachine, nextWhoForKey, Presence, rememberedWho, rememberWho, type Who } from "./session/Presence";
+import { environments } from "./her/environments";
+import { AgentEmptyAsk, Aurora, BothEmptyAsk, HerAsk, herMachine, nextWhoForKey, Presence, rememberedWho, rememberHerMachine, rememberWho, type Who } from "./session/Presence";
 import { markHerSwitchHintSeen, recordHerSwitchHintIgnoredSend, recordHerSwitchHintShown, shouldShowHerSwitchHint } from "./session/herSwitchHint";
 import "./session/composer.css";
 
@@ -382,11 +383,28 @@ export function SessionPage() {
     setMachineId(mid);
     pickProject(mid, projectOnMachine(projectsOn(mid).list, mid, projectId, remembered().byMachine[mid]?.projectId));
   };
+  const pickHerMachine = (mid: string) => {
+    userPickedWhoRef.current = true;
+    rememberHerMachine(mid);
+    if (mid === effectiveMachineId) return;
+    setMachineId(mid);
+    pickProject(mid, SCRATCH_PROJECT);
+    setModelSel(herSelection([], mid));
+  };
 
   // Who a new session goes to (docs/her-conversations.md §3.1): Her while her model is chosen, else an agent. Her is
   // there to choose while she is on somewhere.
+  const herEnvs = environments(st.machines);
   const herAt = herMachine(st.machines);
   const who: Who = !activeSessionId && modelSel.instanceId === HER && !!herAt ? "her" : "agent";
+  const hasSelectedHerEnv = herEnvs.some((m) => m.machineId === machineId);
+  useEffect(() => {
+    if (activeSessionId || who !== "her" || !herAt || hasSelectedHerEnv) return;
+    setMachineId(herAt.machineId);
+    pickProject(herAt.machineId, SCRATCH_PROJECT);
+    setModelSel(herSelection([], herAt.machineId));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeSessionId, who, herAt?.machineId, hasSelectedHerEnv]);
   // The headline rises once the owner switched, not as the page opens.
   const [rise, setRise] = useState(false);
   const chooseWho = (next: Who) => {
@@ -1224,7 +1242,13 @@ export function SessionPage() {
   const ask = bothEmpty ? (
     <BothEmptyAsk machinePicker={machinePickerNode} onSetupAgent={openAgentSetup} onEnableHer={openHerSetup} />
   ) : who === "her" && herAt ? (
-    <HerAsk top={presence} machine={st.machines.find((m) => m.machineId === effectiveMachineId) ?? herAt} rise={rise} />
+    <HerAsk
+      top={presence}
+      machine={herEnvs.find((m) => m.machineId === effectiveMachineId) ?? herAt}
+      envs={herEnvs}
+      rise={rise}
+      onMachine={pickHerMachine}
+    />
   ) : agentEmpty ? (
     <AgentEmptyAsk
       top={presence}

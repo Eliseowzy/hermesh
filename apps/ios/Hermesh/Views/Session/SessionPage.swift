@@ -218,6 +218,7 @@ struct SessionPage: View {
     /// First-time Scheme B tip introducing Her switching on New Session.
     @State private var herTipVisible = false
     @State private var herTipShownThisVisit = false
+    @State private var herTipHeight: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var still
     /// True once the wide trailing panel has settled open, so the conversation lays out once at rest rather than across every spring frame.
     @State private var trailingSettled = false
@@ -566,6 +567,19 @@ struct SessionPage: View {
         askSpace <= 0 || askHeight <= 0 || askSpace >= askHeight + 24
     }
 
+    private var herTipOpen: Bool {
+        herTipVisible && herAt != nil && who == .agent && !agentEmpty && starting == nil && !bothEmpty
+    }
+
+    /// Nudges the centered New Session prompt downward on compact screens (such as iPhone Duo's cover display)
+    /// when the first-time Her tip needs more headroom above `NewSessionPresence` than half the spare vertical space.
+    private var herTipOffsetY: CGFloat {
+        guard herTipOpen, askSpace > 0, askHeight > 0 else { return 0 }
+        let halfMargin = max(0, (askSpace - askHeight) / 2)
+        let neededAbove = (herTipHeight > 0 ? herTipHeight : 136) + 12
+        return min(max(0, neededAbove - halfMargin), max(0, halfMargin - 12))
+    }
+
     private var newSession: some View {
         ScrollView {
             Color.clear
@@ -575,6 +589,8 @@ struct SessionPage: View {
                     ask
                         .fixedSize(horizontal: false, vertical: true)
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { askHeight = $0 }
+                        .offset(y: herTipOffsetY)
+                        .animation(still ? .easeOut(duration: 0.18) : .spring(response: 0.34, dampingFraction: 0.82), value: herTipOffsetY)
                         .opacity(askFits ? 1 : 0)
                         .animation(.easeOut(duration: 0.18), value: askFits)
                         .allowsHitTesting(askFits)
@@ -728,7 +744,7 @@ struct SessionPage: View {
                     machinePickerMenu(targetMachineID: machineID, isActive: true)
                 }
             } else if herAt != nil {
-                let tipOpen = herTipVisible && who == .agent && !agentPreviewEmpty && starting == nil
+                let tipOpen = herTipOpen
                 let tipMuted = !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isDraggingRole || roleProgress > 0.02
                 NewSessionPresence(
                     who: who,
@@ -739,16 +755,22 @@ struct SessionPage: View {
                     onWho: tapWho
                 )
                 .overlay(alignment: .top) {
-                    if tipOpen {
-                        HerSwitchTipCard(
-                            muted: tipMuted,
-                            onTryHer: { tapWho(.her) },
-                            onDismiss: dismissHerTip
-                        )
-                        .alignmentGuide(.top) { d in d[.bottom] + 8 }
-                        .offset(x: 12)
-                        .transition(still ? .opacity : .opacity.combined(with: .scale(scale: 0.92, anchor: UnitPoint(x: 0.78, y: 1))))
-                    }
+                    Color.clear
+                        .frame(height: 0)
+                        .overlay(alignment: .bottom) {
+                            if tipOpen {
+                                HerSwitchTipCard(
+                                    muted: tipMuted,
+                                    onTryHer: { tapWho(.her) },
+                                    onDismiss: dismissHerTip
+                                )
+                                .fixedSize()
+                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { herTipHeight = $0 }
+                                .padding(.bottom, 2)
+                                .offset(x: 6)
+                                .transition(still ? .opacity : .opacity.combined(with: .scale(scale: 0.92, anchor: UnitPoint(x: 0.78, y: 1))))
+                            }
+                        }
                 }
                 ZStack(alignment: .top) {
                     Group {
@@ -773,10 +795,13 @@ struct SessionPage: View {
                     .allowsHitTesting(!isDraggingRole && who == .agent)
                     .accessibilityHidden(who != .agent)
 
-                    if let herTarget = (who == .her ? machine : nil) ?? herAt {
+                    if let herTarget = (who == .her ? herEnvs.first { $0.machineID == machineID } : nil) ?? herAt {
                         HerNewSessionAsk(machine: herTarget, envs: herEnvs, reachable: reachable, isActive: who == .her) { nextMachine in
-                            machineID = nextMachine
+                            userPickedWho = true
                             model.her.machine = nextMachine
+                            guard nextMachine != machineID else { return }
+                            machineID = nextMachine
+                            selection = herSelection(providers: [], machineID: nextMachine)
                         }
                         .modifier(RolePromptEffect(progress: roleProgress, isHer: true, reduceMotion: still))
                         .allowsHitTesting(!isDraggingRole && who == .her)

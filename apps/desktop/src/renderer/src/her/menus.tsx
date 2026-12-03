@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { modelGroups } from "@hermesh/her-client";
@@ -30,8 +30,9 @@ export function menuKeys(e: KeyboardEvent, menu: HTMLElement | null, close: () =
 }
 
 /** A button that opens a menu over it (or under it, `below`), aligned to its left or right edge. */
-export function MenuButton({ className, title, label, align = "left", below, disabled, testid, children }: {
+export function MenuButton({ className, style, title, label, align = "left", below, disabled, testid, children }: {
   className: string;
+  style?: CSSProperties;
   title: string;
   label: ReactNode;
   align?: "left" | "right";
@@ -69,6 +70,7 @@ export function MenuButton({ className, title, label, align = "left", below, dis
         ref={btn}
         type="button"
         className={className}
+        style={style}
         title={title}
         aria-label={title}
         aria-haspopup="menu"

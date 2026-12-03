@@ -7,7 +7,9 @@ import {
   ListProvidersResponseSchema,
   ModelCatalogEntrySchema,
   ProviderInstanceSchema,
+  SessionSchema,
   SessionService,
+  StartSessionResponseSchema,
 } from "@hermesh/proto/session";
 import fs from "node:fs";
 import http from "node:http";
@@ -20,6 +22,7 @@ type ScenarioMachine = {
   local: boolean;
   online: boolean;
   herEnabled?: boolean;
+  herModel?: { slug: string; name: string; shortName: string };
   readyAgents?: string[];
   signedOutAgents?: string[];
 };
@@ -90,6 +93,7 @@ function makeProviders(m: ScenarioMachine) {
     ),
   ];
   if (m.herEnabled) {
+    const hm = m.herModel ?? { slug: "her-default", name: "Claude Sonnet 4.6", shortName: "Sonnet 4.6" };
     list.push(
       create(ProviderInstanceSchema, {
         instanceId: "her",
@@ -98,7 +102,7 @@ function makeProviders(m: ScenarioMachine) {
         enabled: true,
         installed: true,
         authenticated: true,
-        models: [create(ModelCatalogEntrySchema, { slug: "her-default", name: "Claude Sonnet 4.6", shortName: "Sonnet 4.6", isDefault: true })],
+        models: [create(ModelCatalogEntrySchema, { slug: hm.slug, name: hm.name, shortName: hm.shortName, isDefault: true })],
       }),
     );
   }
@@ -107,6 +111,7 @@ function makeProviders(m: ScenarioMachine) {
 
 async function startStubDaemon(initial: Scenario) {
   let scenario = initial;
+  const startedSessions: { machineId: string; instanceId: string; model: string }[] = [];
   const dir = fs.mkdtempSync(path.join(process.platform === "win32" ? os.tmpdir() : "/tmp", "hm-pres-"));
   const socket = path.join(dir, "d.sock");
 
@@ -150,6 +155,20 @@ async function startStubDaemon(initial: Scenario) {
             providers: m ? makeProviders(m) : [],
           });
         },
+        startSession: (req) => {
+          startedSessions.push({
+            machineId: req.machineId,
+            instanceId: req.modelSelection?.instanceId ?? "",
+            model: req.modelSelection?.model ?? "",
+          });
+          return create(StartSessionResponseSchema, {
+            session: create(SessionSchema, {
+              sessionId: "s-her-picked",
+              machineId: req.machineId,
+              agent: req.modelSelection?.instanceId || "her",
+            }),
+          });
+        },
       });
     },
   });
@@ -158,6 +177,7 @@ async function startStubDaemon(initial: Scenario) {
   await new Promise<void>((resolve) => server.listen(socket, resolve));
   return {
     socket,
+    startedSessions,
     setScenario(next: Scenario) {
       scenario = next;
     },
@@ -440,5 +460,133 @@ test("new session first-time Her switch tip: shows on first Agent visit, fades w
     }
   } finally {
     await stub.close();
+  }
+});
+
+test("new session Her machine picker: static with one Her env, clickable menu to switch among multiple Her envs", async () => {
+  test.setTimeout(120_000);
+
+  // 1. Only one machine has Her enabled (even when another machine exists without Her) -> static indicator, not clickable.
+  {
+    const stub = await startStubDaemon({
+      machines: [
+        { machineId: "m-home", machineName: "homebook", local: true, online: true, herEnabled: true, readyAgents: ["claude"] },
+        { machineId: "m-other", machineName: "no-her-box", local: false, online: true, herEnabled: false, readyAgents: ["codex"] },
+      ],
+    });
+    const { app, page, profile } = await launchWithStub(stub.socket);
+    try {
+      await page.getByTestId("nav-new-thread").click();
+      await page.getByTestId("presence").getByRole("button", { name: "Her" }).click();
+      const where = page.getByTestId("launch-her-where");
+      await expect(where).toHaveText("Her 在 homebook");
+      await expect(page.locator("button[data-testid='launch-her-where']")).toHaveCount(0);
+      await where.click();
+      await expect(page.getByRole("menu", { name: "环境" })).toHaveCount(0);
+    } finally {
+      await app.close();
+      await stub.close();
+      fs.rmSync(profile, { recursive: true, force: true });
+    }
+  }
+
+  // 2. Multiple Her-enabled machines (online + offline) plus a non-Her machine -> clickable menu switches Her env,
+  //    persists her-env, loads target Her model, and starts the conversation on the selected Her machine.
+  {
+    const stub = await startStubDaemon({
+      machines: [
+        {
+          machineId: "m-home",
+          machineName: "homebook",
+          local: true,
+          online: true,
+          herEnabled: true,
+          herModel: { slug: "her-sonnet", name: "Claude Sonnet 4.6", shortName: "Sonnet 4.6" },
+          readyAgents: ["claude"],
+        },
+        {
+          machineId: "m-studio",
+          machineName: "studio-mac",
+          local: false,
+          online: true,
+          herEnabled: true,
+          herModel: { slug: "her-opus", name: "Claude Opus 4.6", shortName: "Opus 4.6" },
+          readyAgents: ["codex"],
+        },
+        {
+          machineId: "m-linux",
+          machineName: "linux-box",
+          local: false,
+          online: false,
+          herEnabled: true,
+          readyAgents: [],
+        },
+        {
+          machineId: "m-agent-only",
+          machineName: "no-her-box",
+          local: false,
+          online: true,
+          herEnabled: false,
+          readyAgents: ["gemini"],
+        },
+      ],
+    });
+    const { app, page, profile } = await launchWithStub(stub.socket);
+    try {
+      await page.getByTestId("nav-new-thread").click();
+      const presence = page.getByTestId("presence");
+      await presence.getByRole("button", { name: "Her" }).click();
+
+      const picker = page.locator("button[data-testid='launch-her-where']");
+      await expect(picker).toBeVisible();
+      await expect(picker).toContainText("Her 在 homebook");
+      await expect(page.getByTestId("model-picker-trigger")).toContainText("Sonnet 4.6");
+
+      // Open Her environment menu: only Her-enabled machines appear, with offline note on linux-box.
+      await picker.click();
+      const menu = page.getByRole("menu", { name: "环境" });
+      await expect(menu).toBeVisible();
+      await expect(menu.getByTestId("machine-item-homebook")).toHaveAttribute("aria-checked", "true");
+      await expect(menu.getByTestId("machine-item-studio-mac")).toHaveAttribute("aria-checked", "false");
+      await expect(menu.getByTestId("machine-item-linux-box")).toContainText("离线");
+      await expect(menu.getByTestId("machine-item-no-her-box")).toHaveCount(0);
+
+      // Switch to studio-mac -> label, localStorage["her-env"], and model chip all update to studio-mac.
+      await menu.getByTestId("machine-item-studio-mac").click();
+      await expect(picker).toContainText("Her 在 studio-mac");
+      expect(await page.evaluate(() => localStorage.getItem("her-env"))).toBe("m-studio");
+      await expect(page.getByTestId("model-picker-trigger")).toContainText("Opus 4.6");
+
+      // Toggling Agent -> Her remembers studio-mac.
+      await presence.getByRole("button", { name: "Agent" }).click();
+      await presence.getByRole("button", { name: "Her" }).click();
+      await expect(picker).toContainText("Her 在 studio-mac");
+
+      // Switching to offline linux-box shows offline indicator inline.
+      await picker.click();
+      await page.getByRole("menu", { name: "环境" }).getByTestId("machine-item-linux-box").click();
+      await expect(picker).toContainText("Her 在 linux-box");
+      await expect(picker).toContainText("离线");
+
+      // Switch back to studio-mac and send a message -> StartSession targets m-studio with Her's studio model.
+      await picker.click();
+      await page.getByRole("menu", { name: "环境" }).getByTestId("machine-item-studio-mac").click();
+      await expect(page.getByTestId("model-picker-trigger")).toContainText("Opus 4.6");
+      const box = page.getByTestId("thread-launch-card").getByRole("textbox");
+      await box.fill("hello remote her");
+      await box.press("Enter");
+      await expect
+        .poll(() => stub.startedSessions.length, { timeout: 15_000 })
+        .toBe(1);
+      expect(stub.startedSessions[0]).toEqual({
+        machineId: "m-studio",
+        instanceId: "her",
+        model: "her-opus",
+      });
+    } finally {
+      await app.close();
+      await stub.close();
+      fs.rmSync(profile, { recursive: true, force: true });
+    }
   }
 });

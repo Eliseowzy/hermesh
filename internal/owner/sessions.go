@@ -215,15 +215,40 @@ func (o *Owner) putHotProjectionLocked(sessionID string, proj *sessionv1.Session
 	}
 }
 
+// mergeSessionHeaderIntoProjection refreshes proj.Session with header metadata
+// (title, status, git_status, archive/pin flags) from sess without advancing
+// Progress.LastEventSeq beyond the events actually stored in proj. Otherwise a
+// header-only cacheSession(sess, nil) (e.g. RefreshGitStatus or ListSessions)
+// would trick GetSession(cachedOnly) / SubscribeSession(afterSeq) into skipping
+// unsynced turns between proj's watermark and sess's watermark.
+func mergeSessionHeaderIntoProjection(proj *sessionv1.SessionProjection, sess *sessionv1.Session) {
+	if proj == nil || sess == nil {
+		return
+	}
+	projSeq := proj.GetSession().GetProgress().GetLastEventSeq()
+	if proj.Session == nil {
+		for _, it := range proj.Items {
+			if it.GetSeq() > projSeq {
+				projSeq = it.GetSeq()
+			}
+		}
+	}
+	merged := proto.CloneOf(sess)
+	if merged.Progress != nil && merged.Progress.LastEventSeq > projSeq {
+		merged.Progress.LastEventSeq = projSeq
+	}
+	proj.Session = merged
+}
+
 func (o *Owner) updateHotSessionLocked(sess *sessionv1.Session) {
 	if sess == nil || sess.SessionId == "" {
 		return
 	}
 	if p := o.projCache[sess.SessionId]; p != nil {
-		p.Session = proto.CloneOf(sess)
+		mergeSessionHeaderIntoProjection(p, sess)
 	}
 	if d, ok := o.projDirty[sess.SessionId]; ok && d.proj != nil {
-		d.proj.Session = proto.CloneOf(sess)
+		mergeSessionHeaderIntoProjection(d.proj, sess)
 		o.projDirty[sess.SessionId] = d
 	}
 }
@@ -352,7 +377,7 @@ func (o *Owner) cacheSession(sess *sessionv1.Session, proj *sessionv1.SessionPro
 			delete(o.projDirty, sess.SessionId)
 		}
 		o.projCacheMu.Unlock()
-		pb, _ = proto.Marshal(proj)
+		pb, _ = proto.Marshal(cloned)
 	} else {
 		o.projCacheMu.Lock()
 		o.updateHotSessionLocked(sess)
@@ -483,7 +508,7 @@ func (o *Owner) cachedProjectionOnly(sessionID string) *sessionv1.SessionProject
 	if len(sb) > 0 {
 		sess := &sessionv1.Session{}
 		if proto.Unmarshal(sb, sess) == nil {
-			proj.Session = sess
+			mergeSessionHeaderIntoProjection(proj, sess)
 		}
 	}
 	o.projCacheMu.Lock()
@@ -509,7 +534,7 @@ func (o *Owner) cachedProjection(sessionID string) *sessionv1.SessionProjection 
 			if len(sb) > 0 {
 				sess := &sessionv1.Session{}
 				if proto.Unmarshal(sb, sess) == nil {
-					proj.Session = sess
+					mergeSessionHeaderIntoProjection(proj, sess)
 				}
 			}
 			o.projCacheMu.Lock()

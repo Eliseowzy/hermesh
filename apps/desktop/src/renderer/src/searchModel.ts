@@ -83,9 +83,13 @@ const cleanExcerpt = (raw: string | undefined): string => (raw ? raw.replace(/\s
 
 export type PointerPos = { x: number; y: number };
 
-/** Returns true when a mousemove actually moved the pointer, filtering browser-synthesized hover events on mount/scroll/animation. */
+/**
+ * Returns true when a pointer event moved by at least 1 CSS pixel from the last
+ * anchored position, filtering browser-synthesized hover recomputations and
+ * subpixel X11/CDP float-to-int rounding jitter during animations or remounts.
+ */
 export function hasPointerMoved(prev: PointerPos | null, x: number, y: number): boolean {
-  return prev === null || prev.x !== x || prev.y !== y;
+  return prev === null || Math.abs(prev.x - x) >= 1 || Math.abs(prev.y - y) >= 1;
 }
 
 export function buildSessionExcerpt(s: SessionExcerptInput): SessionExcerpt | null {

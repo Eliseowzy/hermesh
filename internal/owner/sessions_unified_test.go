@@ -436,3 +436,66 @@ func TestWatchedEventsFoldIntoTheCachedConversation(t *testing.T) {
 		t.Fatalf("cached items %v after the watch went on: want i1,i2,i3,i4", ids)
 	}
 }
+
+func TestHeaderOnlyCacheUpdatePreservesProjectionEventWatermark(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "owner")
+	d, err := Open(Config{DataDir: dir, NoLocalMachine: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := d.owner()
+
+	sid := "s_remote_01watermark"
+	sess22 := &sessionv1.Session{
+		SessionId: sid,
+		MachineId: "m_remote",
+		Title:     "排查办公网远程连接卡死",
+		Progress:  &sessionv1.SessionProgress{TurnCount: 22, LastEventSeq: 154},
+	}
+	o.cacheSession(sess22, &sessionv1.SessionProjection{
+		Session: sess22,
+		Items: []*sessionv1.TurnItem{
+			{ItemId: "a_22", SessionId: sid, Seq: 154, Text: "第 22 轮结论"},
+		},
+	})
+
+	// Simulate RefreshGitStatus / ListSessions writing a newer session header (seq=168)
+	// without fetching the missing Turn 23..24 projection items yet.
+	sess24 := &sessionv1.Session{
+		SessionId: sid,
+		MachineId: "m_remote",
+		Title:     "排查办公网远程连接卡死（已更新）",
+		GitStatus: &sessionv1.GitStatus{PrNumber: 102, PrTitle: "Fix watermark"},
+		Progress:  &sessionv1.SessionProgress{TurnCount: 24, LastEventSeq: 168},
+	}
+	o.cacheSession(sess24, nil)
+
+	// 1. Hot in-memory projection gets fresh header metadata while keeping LastEventSeq=154.
+	hot := o.cachedProjectionOnly(sid)
+	if hot == nil || hot.GetSession().GetProgress().GetLastEventSeq() != 154 {
+		t.Fatalf("hot projection watermark = %d, want 154", hot.GetSession().GetProgress().GetLastEventSeq())
+	}
+	if hot.GetSession().GetGitStatus().GetPrNumber() != 102 || hot.GetSession().GetTitle() != sess24.Title {
+		t.Fatalf("hot projection metadata not updated: %+v", hot.GetSession())
+	}
+	// Sidebar session list cache still exposes the true latest remote LastEventSeq=168.
+	listed := o.cachedSessions(false)
+	if len(listed) != 1 || listed[0].GetProgress().GetLastEventSeq() != 168 {
+		t.Fatalf("listed cachedSessions = %+v, want seq=168", listed)
+	}
+
+	// 2. Restarting Owner reloads from SQLite sessions_cache and preserves the same invariant.
+	d.Close()
+	d2, err := Open(Config{DataDir: dir, NoLocalMachine: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d2.Close()
+	cold := d2.owner().cachedProjectionOnly(sid)
+	if cold == nil || cold.GetSession().GetProgress().GetLastEventSeq() != 154 {
+		t.Fatalf("cold SQLite projection watermark = %d, want 154", cold.GetSession().GetProgress().GetLastEventSeq())
+	}
+	if cold.GetSession().GetGitStatus().GetPrNumber() != 102 || cold.GetSession().GetTitle() != sess24.Title {
+		t.Fatalf("cold SQLite projection metadata not updated: %+v", cold.GetSession())
+	}
+}

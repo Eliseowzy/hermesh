@@ -724,7 +724,9 @@ if (typeof window !== "undefined") {
   window.addEventListener(
     "pointermove",
     (e) => {
-      lastSearchPointer = { x: e.clientX, y: e.clientY };
+      if (hasPointerMoved(lastSearchPointer, e.clientX, e.clientY)) {
+        lastSearchPointer = { x: e.clientX, y: e.clientY };
+      }
     },
     { passive: true },
   );

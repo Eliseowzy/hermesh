@@ -9,7 +9,6 @@ test("office relay: 860KB remote session renders local SQLite cache immediately,
 
     // 1. Clicking the session renders cached Turn 22 history from local SQLite almost immediately (< 2.5s),
     //    without waiting for the ~7.5s 300ms-RTT / 1-Mbps Relay transfer or showing any "暂时没有回应" banner.
-    await row.hover();
     await row.click();
     const t0 = Date.now();
     const log = page.getByRole("log", { name: "对话" });

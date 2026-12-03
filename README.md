@@ -16,6 +16,7 @@
 
 <p align="center">
   <a href="https://github.com/hermeshai/hermesh/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/hermeshai/hermesh?include_prereleases&sort=semver&label=release&color=3D5BFF"></a>
+  <a href="https://github.com/hermeshai/hermesh/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/hermeshai/hermesh?label=stars&color=3D5BFF"></a>
   <a href="https://github.com/hermeshai/hermesh/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/hermeshai/hermesh/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-3D5BFF"></a>
   <img alt="Runs on macOS, Windows, iPhone and Linux" src="https://img.shields.io/badge/runs%20on-macOS%20%C2%B7%20Windows%20%C2%B7%20iPhone%20%C2%B7%20Linux-555">
@@ -183,7 +184,10 @@ The app holds your owner key (used to approve machines and agents) and displays 
 | **Linux** | x64: [.deb](https://github.com/hermeshai/hermesh/releases/latest/download/Hermesh-linux-x64.deb) · [.rpm](https://github.com/hermeshai/hermesh/releases/latest/download/Hermesh-linux-x64.rpm) · ARM64: [.deb](https://github.com/hermeshai/hermesh/releases/latest/download/Hermesh-linux-arm64.deb) · [.rpm](https://github.com/hermeshai/hermesh/releases/latest/download/Hermesh-linux-arm64.rpm) | Ubuntu 24.04, Debian 13, Fedora 41 or later, with systemd and polkit |
 | **iPhone** | Coming to the App Store | iOS 26 or later |
 
-Open the app and start: no account is needed. Hermesh finds the Claude Code, Codex and other agents already installed and signed in on this computer, and you can send a first task right away. Note that the Windows installer is not code-signed yet—click **More info › Run anyway** if SmartScreen prompts you.
+Open the app and start: no account is needed. Hermesh finds the Claude Code, Codex and other agents already installed and signed in on this computer, and you can send a first task right away.
+
+> [!NOTE]
+> The Windows installer is not code-signed yet—click **More info › Run anyway** if SmartScreen prompts you.
 
 ### 2. Turn Her on
 
@@ -329,7 +333,8 @@ The more agents you connect, the more the boundaries matter. Hermesh's relay for
 
 For the complete cryptographic protocol and a red-team threat analysis of a compromised relay, see: [technical design](docs/technical-design.md) · [trusted devices](docs/trusted-devices.md) · [agent messages](docs/agent-messages.md) · [MCP gateway](docs/mcp-gateway.md) · [Windows TPM signer](docs/windows.md).
 
-Found a security vulnerability? Please report it privately to [service@hermesh.io](mailto:service@hermesh.io) rather than opening a public issue.
+> [!IMPORTANT]
+> Found a security vulnerability? Please report it privately to [service@hermesh.io](mailto:service@hermesh.io) rather than opening a public issue.
 
 ## Run your own server
 
@@ -359,7 +364,8 @@ hermesh auth login relay.example.com/o_xxxxxxxx
 
 **What the server stores:** The relay database stores public keys and signed grants for your trusted devices, machines, and agents; revocation lists; pending pairing requests (10-minute TTL); connection metadata (30-day retention); and encrypted inbox messages until acknowledged. Online machine presence is kept in memory only. The relay never possesses session plaintext or the keys required to decrypt CLI sessions. When the MCP gateway is enabled, it holds the keys for those MCP connections, just as hermesh.io does.
 
-**Push notifications:** A self-hosted server cannot send Apple Push Notifications to the iPhone app because APNs requires Apple's private signing key for the app bundle. Instead, the iPhone app syncs updates whenever you open it.
+> [!NOTE]
+> **Push notifications:** A self-hosted server cannot send Apple Push Notifications to the iPhone app because APNs requires Apple's private signing key for the app bundle. Instead, the iPhone app syncs updates whenever you open it.
 
 <details>
 <summary>Running without a domain, reverse proxies, updates, and backups</summary>
@@ -472,6 +478,18 @@ See [docs/development.md](docs/development.md) for full build instructions and t
 | [desktop-app.md](docs/desktop-app.md) · [iphone-app.md](docs/iphone-app.md) · [windows.md](docs/windows.md) | Desktop and mobile app architecture, plus Windows TPM integration |
 | [machine-updates.md](docs/machine-updates.md) | Signed auto-updates for machines |
 | [development.md](docs/development.md) | Building, testing, and cutting releases |
+
+## Star History
+
+<p align="center">
+  <a href="https://www.star-history.com/#hermeshai/hermesh&Date">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=hermeshai/hermesh&type=Date&theme=dark">
+      <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=hermeshai/hermesh&type=Date">
+      <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=hermeshai/hermesh&type=Date">
+    </picture>
+  </a>
+</p>
 
 ## License
 

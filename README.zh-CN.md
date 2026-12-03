@@ -16,6 +16,7 @@
 
 <p align="center">
   <a href="https://github.com/hermeshai/hermesh/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/hermeshai/hermesh?include_prereleases&sort=semver&label=release&color=3D5BFF"></a>
+  <a href="https://github.com/hermeshai/hermesh/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/hermeshai/hermesh?label=stars&color=3D5BFF"></a>
   <a href="https://github.com/hermeshai/hermesh/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/hermeshai/hermesh/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-3D5BFF"></a>
   <img alt="Runs on macOS, Windows, iPhone and Linux" src="https://img.shields.io/badge/runs%20on-macOS%20%C2%B7%20Windows%20%C2%B7%20iPhone%20%C2%B7%20Linux-555">
@@ -183,7 +184,10 @@ Her 调度团队靠的是 **Hermesh** 网络，一张专为 AI Agent 搭的通�
 | **Linux** | x64：[.deb](https://github.com/hermeshai/hermesh/releases/latest/download/Hermesh-linux-x64.deb) · [.rpm](https://github.com/hermeshai/hermesh/releases/latest/download/Hermesh-linux-x64.rpm) · ARM64：[.deb](https://github.com/hermeshai/hermesh/releases/latest/download/Hermesh-linux-arm64.deb) · [.rpm](https://github.com/hermeshai/hermesh/releases/latest/download/Hermesh-linux-arm64.rpm) | Ubuntu 24.04、Debian 13、Fedora 41 及以上，需 systemd 和 polkit |
 | **iPhone** | 即将上架 App Store | iOS 26 及以上 |
 
-打开应用就能用，不需要注册：Hermesh 会自己找到这台电脑上已经装好并登录的 Claude Code、Codex 等 Agent，马上可以发第一个任务。Windows 安装包目前尚未进行代码签名，若弹出 SmartScreen 提示，点击 **更多信息 › 仍要运行** 即可完成安装。
+打开应用就能用，不需要注册：Hermesh 会自己找到这台电脑上已经装好并登录的 Claude Code、Codex 等 Agent，马上可以发第一个任务。
+
+> [!NOTE]
+> Windows 安装包目前尚未进行代码签名，若弹出 SmartScreen 提示，点击 **更多信息 › 仍要运行** 即可完成安装。
 
 ### 2. 开启 Her
 
@@ -329,7 +333,8 @@ Antigravity 需要安装独立的官方 ACP 服务，并在机器上运行 `herm
 
 完整的密码学协议设计，以及针对“假设中继服务器已被攻破”的红队威胁核对清单，请参阅：[技术架构设计](docs/technical-design.md) · [可信设备](docs/trusted-devices.md) · [Agent 消息机制](docs/agent-messages.md) · [MCP 网关](docs/mcp-gateway.md) · [Windows TPM 签名器](docs/windows.md)。
 
-如果发现安全漏洞，请勿公开提交 Issue，请发送邮件至 [service@hermesh.io](mailto:service@hermesh.io) 私密报告。
+> [!IMPORTANT]
+> 如果发现安全漏洞，请勿公开提交 Issue，请发送邮件至 [service@hermesh.io](mailto:service@hermesh.io) 私密报告。
 
 ## 自建服务器
 
@@ -359,7 +364,8 @@ hermesh auth login relay.example.com/o_xxxxxxxx
 
 **服务器存储的数据：** 数据库仅保存你的可信设备、机器与 Agent 的公钥及你签名的授权凭证、撤销列表、有效期 10 分钟的配对请求、保留 30 天的连接元数据，以及尚未取走的加密消息；机器在线状态仅保存在内存中。服务器从不保存会话内容，也不持有可解密 CLI 会话的密钥。开启 MCP 网关时，服务器会像 hermesh.io 一样保管这些 MCP 连接的密钥。
 
-**与官方服务的一点区别：** 自建服务器无法向 iPhone 发送 APNs 推送通知（Apple 仅接受由 App 专属私钥签名的推送）。打开 iPhone 客户端时会立即同步最新状态。
+> [!NOTE]
+> **与官方服务的一点区别：** 自建服务器无法向 iPhone 发送 APNs 推送通知（Apple 仅接受由 App 专属私钥签名的推送）。打开 iPhone 客户端时会立即同步最新状态。
 
 <details>
 <summary>无域名试用、版本更新、反向代理及数据备份</summary>
@@ -472,6 +478,18 @@ make app                          # 构建并签名 dist/Hermesh.app
 | [desktop-app.md](docs/desktop-app.md) · [iphone-app.md](docs/iphone-app.md) · [windows.md](docs/windows.md) | 桌面端与移动端设计，以及 Windows 平台安全机制 |
 | [machine-updates.md](docs/machine-updates.md) | 执行机器的签名校验与自动更新机制 |
 | [development.md](docs/development.md) | 编译、测试与版本发布流程 |
+
+## Star 趋势
+
+<p align="center">
+  <a href="https://www.star-history.com/#hermeshai/hermesh&Date">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=hermeshai/hermesh&type=Date&theme=dark">
+      <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=hermeshai/hermesh&type=Date">
+      <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=hermeshai/hermesh&type=Date">
+    </picture>
+  </a>
+</p>
 
 ## 开源许可
 

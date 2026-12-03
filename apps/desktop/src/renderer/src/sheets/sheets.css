@@ -1,4 +1,7 @@
 /* Sheets: what app.css (the prototype's CSS) has inline in the prototype's markup. */
+.sheet .sheet-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px}
+.sheet .sheet-top h3{margin:0}
+.sheet .sheet-top .tb{margin:-4px -6px -4px 0;padding:0}
 .sheet .sheet-q{margin:6px 0 10px;font-size:14px;font-weight:600}
 .sheet .sheet-note{font-size:12px;margin:10px 0 0;line-height:1.55}
 .sheet .sheet-err{color:var(--red);font-size:12.5px;margin:10px 0 0;line-height:1.5;user-select:text;-webkit-user-select:text}

@@ -40,7 +40,12 @@ export function NewGrantSheet({ method }: { method?: ConnectMethod }) {
 
   return (
     <>
-      <h3 id="sheet-title">{t("newGrant.title")}</h3>
+      <div className="sheet-top">
+        <h3 id="sheet-title">{t("newGrant.title")}</h3>
+        <button type="button" className="tb" aria-label={t("close")} title={t("close")} onClick={() => st.set({ sheet: null })}>
+          <Icon name="x" />
+        </button>
+      </div>
       {done ? (
         <div className="big-ok">
           <span className="okc"><Icon name="check" /></span>
@@ -157,14 +162,16 @@ export function NewGrantSheet({ method }: { method?: ConnectMethod }) {
           )}
         </>
       )}
-      <div className="sheet-foot">
-        {!done && request && !act.busy && <button className="btn left" onClick={() => c.deny(request, t("newGrant.denied"))}>{t("deny")}</button>}
-        <button className="btn" onClick={() => st.set({ sheet: null })}>{done ? t("done") : t("cancel")}</button>
-        {!done && request && !act.busy && <button className="btn primary" disabled={!scopeComplete(c.scope)} onClick={() => approve(request)}>
-          <Icon name="lock" />
-          {t("approve")}
-        </button>}
-      </div>
+      {(done || request) && (
+        <div className="sheet-foot">
+          {!done && request && !act.busy && <button className="btn left" onClick={() => c.deny(request, t("newGrant.denied"))}>{t("deny")}</button>}
+          <button className="btn" onClick={() => st.set({ sheet: null })}>{done ? t("done") : t("cancel")}</button>
+          {!done && request && !act.busy && <button className="btn primary" disabled={!scopeComplete(c.scope)} onClick={() => approve(request)}>
+            <Icon name="lock" />
+            {t("approve")}
+          </button>}
+        </div>
+      )}
     </>
   );
 }

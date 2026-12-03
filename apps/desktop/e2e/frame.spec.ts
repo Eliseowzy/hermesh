@@ -470,9 +470,12 @@ test("a group's heading collapses and opens it, in every grouping, and stays so 
   await expect(heading("进行中").locator(".grp-tail .busy")).toBeVisible();
   const shutGap = await list.getByRole("group", { name: "进行中" }).locator(".grp-hrow").evaluate((el) => parseFloat(getComputedStyle(el).paddingTop));
   expect(shutGap).toBeLessThan(openGap);
-  await heading("进行中").hover();
-  await expect(heading("进行中").locator(".grp-caret")).toHaveCSS("opacity", "1");
-  await expect(heading("进行中").locator(".grp-tail .busy")).toHaveCSS("opacity", "0");
+  // The shut rows tighten with a transition, moving the heading under the pointer: hover once it has settled.
+  await expect(async () => {
+    await heading("进行中").hover();
+    await expect(heading("进行中").locator(".grp-caret")).toHaveCSS("opacity", "1", { timeout: 1_000 });
+    await expect(heading("进行中").locator(".grp-tail .busy")).toHaveCSS("opacity", "0", { timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
   await expect(list.locator(".endrow")).not.toContainText("没有更早的任务了");
   await expect(list.locator(".endrow")).toContainText("显示已归档");
 

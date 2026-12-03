@@ -687,6 +687,7 @@ test("drag-and-drop places sessions into any slot across done, attention, projec
   const targetSel = rowIn("已结束", "完成 3");
   await targetSel.click();
   await expect(targetSel).toHaveClass(/\bsel\b/);
+  await targetSel.evaluate((el) => el.scrollIntoView({ block: "center" }));
 
   const sideBox = (await page.locator(".side").boundingBox())!;
   const d5Before = (await rowIn("已结束", "完成 5").boundingBox())!;
@@ -757,8 +758,10 @@ test("drag-and-drop places sessions into any slot across done, attention, projec
 
   // 4. Pin via .pin-dropzone, pin into middle/bottom of 置顶, reorder within 置顶, and drag OUT of 置顶 into a specific middle slot of 已结束!
   const listBox = (await page.locator(".side-list").boundingBox())!;
-  // Pin "完成 2" via top pin-dropzone.
-  const pinSrcBox = (await rowIn("已结束", "完成 2").boundingBox())!;
+  // Pin "完成 2" via top pin-dropzone (scroll source row into view first so short viewports never click past the list footer).
+  const pinSrc = rowIn("已结束", "完成 2");
+  await pinSrc.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  const pinSrcBox = (await pinSrc.boundingBox())!;
   await page.mouse.move(pinSrcBox.x + 80, pinSrcBox.y + pinSrcBox.height / 2);
   await page.mouse.down();
   await page.mouse.move(pinSrcBox.x + 80, listBox.y + 12, { steps: 10 });

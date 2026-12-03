@@ -674,6 +674,7 @@ function Sessions({ now }: { now: Date }) {
 
       const listRect = listEl.getBoundingClientRect();
       if (pinDropEl) {
+        pinDropEl.style.top = `${listEl.scrollTop + 2}px`;
         const pr = pinDropEl.getBoundingClientRect();
         if (clientY >= listRect.top - 12 && clientY <= pr.bottom) {
           pinDropEl.classList.add("over");
@@ -779,6 +780,7 @@ function Sessions({ now }: { now: Date }) {
         if (!sObj.pinned && !container.querySelector('[data-sec-id="pinned:pinned"]')) {
           pinDropEl = document.createElement("div");
           pinDropEl.className = "pin-dropzone";
+          pinDropEl.style.top = `${listEl.scrollTop + 2}px`;
           pinDropEl.textContent = i18n.t("common:sidebar.pinDrop");
           listEl.appendChild(pinDropEl);
         }

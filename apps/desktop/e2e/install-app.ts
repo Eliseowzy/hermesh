@@ -31,13 +31,38 @@ export type Hook = {
 };
 const instances: { app: ElectronApplication; home: string; closed: boolean }[] = [];
 
-test.afterEach(async () => {
-  for (const { app, home, closed } of instances.splice(0)) {
-    if (!closed) {
-      await app.evaluate(({ app }) => app.exit(0)).catch(() => {});
-      await app.close().catch(() => {});
+async function forceCloseInstance(instance: { app: ElectronApplication; closed: boolean }) {
+  if (instance.closed) return;
+  const proc = instance.app.process();
+  const exited = new Promise<void>((resolve) => {
+    if (instance.closed || proc.exitCode !== null) {
+      resolve();
+      return;
     }
-    fs.rmSync(home, { recursive: true, force: true });
+    instance.app.once("close", () => resolve());
+    proc.once("exit", () => resolve());
+  });
+  await instance.app
+    .evaluate(({ app }) => {
+      setImmediate(() => app.exit(0));
+    })
+    .catch(() => {});
+  const killTimer = setTimeout(() => {
+    try {
+      proc.kill("SIGKILL");
+    } catch {
+      // Already exited.
+    }
+  }, 3_000);
+  await exited;
+  clearTimeout(killTimer);
+  instance.closed = true;
+}
+
+test.afterEach(async () => {
+  for (const instance of instances.splice(0)) {
+    await forceCloseInstance(instance);
+    fs.rmSync(instance.home, { recursive: true, force: true });
   }
 });
 
@@ -199,10 +224,7 @@ export async function installer(
 
 export async function restartInstaller(app: ElectronApplication) {
   const instance = instances.find((i) => i.app === app)!;
-  if (!instance.closed) {
-    await app.evaluate(({ app }) => app.exit(0)).catch(() => {});
-    await app.close().catch(() => {});
-  }
+  await forceCloseInstance(instance);
   const next = await electron.launch({ args: ["-r", background, path.join(instance.home, "start.cjs")] });
   instance.app = next;
   instance.closed = false;

@@ -3,6 +3,24 @@
     "improvements": [],
     "fixes": []
   },
+  "0.5.0": {
+    "improvements": [
+      "Import existing conversations from Codex, Claude Code, Qoder, Qoder CN, Antigravity and ACP agents directly into Hermesh and continue them seamlessly. On Desktop, a unified sidebar reminder and tabbed import sheet support single or batch imports with combined progress, auto-importing new sessions, and management from Settings or project menus.",
+      "Outbound network proxy settings per environment and per agent provider (Environment → Network on Desktop and iPhone): choose System, Custom (HTTP/HTTPS/SOCKS5) or Direct mode with bypass rules and an inline connectivity test. Applies to coding agents, Her, Git remotes, GitHub PR checks and terminal logins without disrupting Hermesh's relay or peer connections.",
+      "Sessions detect and sync linked GitHub PR status (draft, open, merged or closed) in the sidebar and interactive hover cards. On Desktop, conversations render rich GitHub links with PR status icons, auto-linked owner/repo#num and #num references, and styled branch, compare and commit links.",
+      "Her's conversation capsule now focuses on the tasks in the current conversation, cycling to waiting or failed cards with one-click answers. When Her runs on multiple machines, an environment switcher sits right above her composer (and on New Session) on Desktop and iPhone.",
+      "Her can install or repair coding agent providers through linked conversations on Desktop and iPhone. On Desktop, Her's browser settings are redesigned with built-in browser installation; on iPhone, Her can be toggled with Face ID in Environment Settings. Scheduled task failure badges stay scoped to Scheduled Tasks, clear on view, and offer failed-run actions.",
+      "On Desktop, switch between Hermesh accounts directly. Environment names now support uppercase letters, spaces and Unicode characters, and the session list and inspector display hardware device icons for each environment.",
+      "Start a new session straight from project, machine or agent group headers on Desktop and iPhone. Conversations show subtle dividers between turns when you switch models, and generate shorter titles that fit narrow sidebars."
+    ],
+    "fixes": [
+      "Codex 0.173 compatibility: MCP tool approvals, form questions, file and network permission approvals, withdrawn requests, sandbox policies, and per-turn token and context usage are now handled in the format Codex 0.173 expects.",
+      "Agent model lists read cached results from the last check instead of running CLIs synchronously on demand, preventing empty model pickers under load. ACP agents now probe all reasoning efforts after partial live-session discovery, and Antigravity classifies streamed gRPC banners and auto-retries transient 404 errors.",
+      "Fixed pasting into password and secret input fields on Desktop and iPhone.",
+      "Fixed branch picker truncation and overflow on Desktop and iPhone, and polished Desktop interactions: hover cards no longer overflow, the new-session project menu stays open and scrollable across rerenders, mark cards and pin dropzones position accurately, and the search palette ignores pointer jitter and resets cleanly when reopened.",
+      "In-place sessions now track branch changes and recover from dirty branch switches; baseline dirty checks respect .gitignore, and linked GitHub PRs display accurately on dirty, unpushed and cross-repo sessions."
+    ]
+  },
   "0.4.0": {
     "improvements": [
       "Her has a new Auto permission mode: commands run in an OS sandbox confined to the workspace with local-only networking (Seatbelt on Mac, bubblewrap on Linux), and ask, with a reason, before running outside it. Bypass Permissions now stops far fewer routine commands, such as loops, xargs cleanups and relative deletes, while still guarding critical paths.",

@@ -69,7 +69,7 @@ var hidden = []string{"as", "idempotency_key", "wait", "timeout", "subject", "re
 var params = map[string]string{
 	"project":          "Target machine/project address (prefer machine/project when multiple computers have the project), or a unique project name",
 	"prompt":           "Required: full task instructions in the user's language (all the coding agent sees)",
-	"title":            "Short title in the user's UI language (omit to auto-generate)",
+	"title":            "Short noun-phrase title in the user's UI language (2-5 words / 4-10 Hanzi, subject-first, no Fix/Investigate verbs; omit to auto-generate)",
 	"agent":            "Coding agent name offered on that project (omit for project default)",
 	"model":            "Model id from coding_agent_list (omit for agent default)",
 	"effort":           "Reasoning effort from coding_agent_list (omit for default)",

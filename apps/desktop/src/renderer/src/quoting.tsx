@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import type { ReplyQuote } from "@hermesh/her-client";
@@ -178,8 +178,7 @@ export function MarkCard({ quote, x, y, onDone, onCancel }: { quote: Quote; x: n
   const card = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const [place, setPlace] = useState({ left: x, top: y });
-  useEffect(() => {
-    field.current?.focus();
+  useLayoutEffect(() => {
     const el = card.current;
     if (!el) return;
     // Within the window: under the words when it fits, else over them.
@@ -187,6 +186,11 @@ export function MarkCard({ quote, x, y, onDone, onCancel }: { quote: Quote; x: n
     const left = Math.min(Math.max(x - r.width / 2, 12), innerWidth - r.width - 12);
     const top = y + r.height > innerHeight - 12 ? Math.max(12, y - r.height - 52) : y;
     setPlace({ left, top });
+  }, [x, y]);
+  useEffect(() => {
+    field.current?.focus();
+    const el = card.current;
+    if (!el) return;
     const outside = (e: MouseEvent) => !el.contains(e.target as Node) && onCancel();
     document.addEventListener("mousedown", outside, true);
     return () => document.removeEventListener("mousedown", outside, true);

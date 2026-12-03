@@ -741,10 +741,6 @@ button.hp-card:active{transform:scale(.985)}
 .hp-grip .ic{width:14px;height:14px}
 /* Browser settings page (BrowserPage in HerPages.tsx). */
 .hp-browser-form,.hp-browser-body{display:flex;flex-direction:column;gap:18px}
-.hp-browser-body{transition:opacity .2s var(--ease-out)}
-.hp-sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:0 4px 7px}
-.hp-sec-head .fhead{margin:0}
-.hp-sec-hint{font-size:11px;color:var(--l3)}
 .hp-eng-group,.hp-sites-group{overflow:hidden;box-shadow:inset 0 0 0 .5px var(--sep)}
 .hp-eng{position:relative;display:flex;align-items:center;gap:10px;padding:11px 14px;border-top:.5px solid var(--sep);transition:background .14s}
 .hp-eng.has-sub{align-items:flex-start}

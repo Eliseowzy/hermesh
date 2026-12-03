@@ -964,15 +964,14 @@ export function BrowserPage({ onBack, onClose }: { onBack: () => void; onClose: 
               <Switch on={b.controlling} label={t("hp.control")} testid="her-browser-on" onChange={(v) => void write(controlEdits(v))} />
             </div>
           </div>
+          {!b.controlling && <p className="set-note">{t("hp.controlOffNote")}</p>}
         </section>
 
-        <div className={`hp-browser-body ${b.controlling ? "" : "hp-off"}`} inert={!b.controlling}>
-          <section>
-            <div className="hp-sec-head">
-              <h3 className="fhead">{t("hp.browser")}</h3>
-              {bothAvailable && <span className="hp-sec-hint">{t("hp.clickToSwitchDefault")}</span>}
-            </div>
-            <div className="fgroup hp-eng-group">
+        {b.controlling && (
+          <div className="hp-browser-body">
+            <section>
+              <h3 className="fhead">{t("hp.defaultBrowser")}</h3>
+              <div className="fgroup hp-eng-group">
               <div
                 className={`hp-eng ${yoursHasSub ? "has-sub" : ""} ${bothAvailable ? "selectable" : ""} ${bothAvailable && yoursDefault ? "is-default" : ""} ${yoursWarn ? "is-warn" : ""} ${noSystemBrowser ? "is-muted" : ""}`}
                 onClick={() => setDefaultBrowser(true)}
@@ -1122,9 +1121,7 @@ export function BrowserPage({ onBack, onClose }: { onBack: () => void; onClose: 
           </section>
 
           <section>
-            <div className="hp-sec-head">
-              <h3 className="fhead">{t("hp.sites")}</h3>
-            </div>
+            <h3 className="fhead">{t("hp.sites")}</h3>
             <div className="fgroup hp-sites-group">
               <div className="frow">
                 <span className="ft">
@@ -1196,7 +1193,8 @@ export function BrowserPage({ onBack, onClose }: { onBack: () => void; onClose: 
               </div>
             </div>
           </section>
-        </div>
+          </div>
+        )}
       </div>
     </Shell>
   );

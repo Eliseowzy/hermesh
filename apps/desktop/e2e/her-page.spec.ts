@@ -94,8 +94,14 @@ test("Her's page: its tabs, and the pages its cards and rows open beside the con
   const browser = page.getByTestId("her-browser-page");
   const control = browser.getByTestId("her-browser-on");
   await expect(control).toHaveAttribute("aria-checked", "false", { timeout: 30_000 });
+  await expect(browser).toContainText("开启后，Her 可以打开网页并协助你完成浏览与页面操作。");
+  await expect(browser).not.toContainText("你的浏览器");
+  await expect(browser).not.toContainText("网站权限");
   await control.click();
   await expect(control).toHaveAttribute("aria-checked", "true", { timeout: 30_000 });
+  await expect(browser).not.toContainText("开启后，Her 可以打开网页并协助你完成浏览与页面操作。");
+  await expect(browser).toContainText("默认浏览器");
+  await expect(browser).not.toContainText("点击可切换默认");
   await expect(browser).toContainText("你的浏览器");
   await browser.getByRole("button", { name: "去连接…" }).click();
   const chromeDialog = page.getByTestId("her-chrome-connect");

@@ -951,6 +951,8 @@
     },
     "control": "允许 Her 控制浏览器",
     "controlNote": "Her 打开网页并在里面操作。哪些网站不用问你，见下方的网站权限。",
+    "controlOffNote": "开启后，Her 可以打开网页并协助你完成浏览与页面操作。关闭时不会访问或控制任何浏览器。",
+    "defaultBrowser": "默认浏览器",
     "builtin": "内置浏览器",
     "yoursName": "{{name}}（你的浏览器）",
     "defaultNote": "智能体没有指定浏览器时，新网页在这里打开。",
@@ -958,7 +960,6 @@
     "yours": "你的浏览器",
     "defaultTag": "默认",
     "setDefault": "设为默认",
-    "clickToSwitchDefault": "点击可切换默认",
     "yoursMissing": "安装 Chrome、Edge 等浏览器后可连接",
     "yoursLostShort": "请确认 {{name}} 已打开且 Hermesh 扩展已启用",
     "yoursOutdatedShort": "扩展版本不匹配，请更新",
@@ -987,7 +988,7 @@
     "allSitesDesc": {
       "ask": "每个网站首次用到时先问你",
       "navigate": "直接打开网页，操作前先问你",
-      "act": "直接打开并操作，不再询问"
+      "act": "直接操作，不再询问"
     },
     "exceptions": "按网站设置",
     "sitePlaceholder": "输入域名，例如 example.com",

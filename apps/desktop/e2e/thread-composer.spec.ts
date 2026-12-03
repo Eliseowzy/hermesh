@@ -12,6 +12,9 @@ import { fixture, gitRepo, launch, pickFrom, snap, expectWords } from "./app";
 // group in the list starts the next one.
 
 test("a session on another machine: its folder added as a project, the model picked, started, continued, and started again from the project's group", async () => {
+  // A project added, three turns (one sleeping 12 s on purpose) and the sidebar regrouped: on CI's Macs it took
+  // up to 53 s when it passed, too near the 60 s every test has.
+  test.setTimeout(120_000);
   const repo = gitRepo(`remote-app-${process.pid}`);
   const name = path.basename(repo);
   const { app, page } = await launch();

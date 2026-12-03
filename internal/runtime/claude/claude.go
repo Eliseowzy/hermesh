@@ -525,6 +525,12 @@ func (d *Driver) StartSession(ctx context.Context, spec runtime.StartSpec) (runt
 	}
 	env := runtime.BuildEnv(d.PathEnv, instEnv, spec.ExtraEnv)
 	spec.Timeline.Mark("resolve")
+	// Open in Claude Code elsewhere (the app, a terminal): two programs would write the same
+	// transcript, so this goes on in a copy of it (docs/session-import.md §2.6).
+	forked := spec.ResumeCursor != "" && !spec.ForkOnResume && openElsewhere(env, spec.ResumeCursor)
+	if forked {
+		spec.ForkOnResume = true
+	}
 	proc, err := runtime.StartProc(ctx, bin, BuildArgs(spec), spec.Workdir, env)
 	if err != nil {
 		return nil, err
@@ -545,6 +551,9 @@ func (d *Driver) StartSession(ctx context.Context, spec runtime.StartSpec) (runt
 		turnCtx:         sessCtx,
 	}
 	s.alive.Store(true)
+	if forked {
+		s.emit(runtime.Event{Kind: runtime.EventNotice, Text: "Session is open in another Claude Code program; continued in a copy of the conversation.", ErrorCode: "forked_copy"})
+	}
 	go s.readLoop()
 
 	initMsg := map[string]any{

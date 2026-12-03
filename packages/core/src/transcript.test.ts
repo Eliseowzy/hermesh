@@ -301,6 +301,20 @@ describe("unified session transcript", () => {
 });
 
 // A first turn's WORKSPACE item is a row of its own, never in a group of tools; a failed one says why itself, so the
+// An imported session that went on in a copy says so; other notices are not rows yet.
+test("a forked copy's notice is a row", () => {
+  const proj = create(SessionProjectionSchema, {
+    session: { sessionId: "s" },
+    runs: [{ runId: "r1", ordinal: 1 }],
+    items: [
+      { itemId: "u", runId: "r1", seq: 1n, kind: TurnItemKind.USER_MESSAGE, text: "hi" },
+      { itemId: "n", runId: "r1", seq: 2n, kind: TurnItemKind.SYSTEM_NOTICE, code: "forked_copy", text: "forked" },
+      { itemId: "o", runId: "r1", seq: 3n, kind: TurnItemKind.SYSTEM_NOTICE, text: "other" },
+    ],
+  });
+  expect(sessionTranscript(proj).map((s) => s.kind)).toEqual(["turn", "user", "notice"]);
+});
+
 // run's own error is not a row too.
 test("the workspace step is a row of its own", () => {
   const step = create(WorkspaceStepSchema, { mode: Workspace.WORKTREE, action: WorkspaceAction.CREATE, branch: "hermesh/s", baseRef: "main", path: "/wt/s" });

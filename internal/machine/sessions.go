@@ -191,6 +191,7 @@ func (n *Machine) openSessions() error {
 		DataDir:               n.cfg.DataDir,
 		WorktreesDir:          n.cfg.WorktreesDir,
 		MachineID:             n.machineID,
+		AutoImportEvery:       autoImportEvery(),
 		Logger:                n.log,
 		Drivers:               drivers,
 		IncludeScripted:       includeScripted,
@@ -728,4 +729,11 @@ func (n *Machine) Janitor(ctx context.Context) {
 			}
 		}
 	}
+}
+
+// autoImportEvery is how often new conversations are imported for the instances that import by
+// themselves; HERMESH_AUTO_IMPORT_EVERY (a duration) shortens it for tests.
+func autoImportEvery() time.Duration {
+	d, _ := time.ParseDuration(os.Getenv("HERMESH_AUTO_IMPORT_EVERY"))
+	return d
 }

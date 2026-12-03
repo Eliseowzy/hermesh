@@ -100,11 +100,13 @@ test("an idle window makes no calls to hermeshd: it follows one Watch", async ()
   // one QueryWork more when the wait went over one.
   if (quarter() !== began && after.QueryWork === (before.QueryWork ?? 0) + 1) after.QueryWork = before.QueryWork;
   // On parallel CI desktops another window closing can hand OS focus to this window,
-  // triggering Sidebar's focus-driven git refresh.
-  const gitDelta = (after.RefreshGitStatus ?? 0) - (before.RefreshGitStatus ?? 0);
-  if (focusCount > 0 && gitDelta > 0 && gitDelta <= focusCount) {
-    if (before.RefreshGitStatus === undefined) delete after.RefreshGitStatus;
-    else after.RefreshGitStatus = before.RefreshGitStatus;
+  // triggering Sidebar's focus-driven reads: the git refresh, and an import job begun elsewhere.
+  for (const call of ["RefreshGitStatus", "GetImportJob"]) {
+    const delta = (after[call] ?? 0) - (before[call] ?? 0);
+    if (focusCount > 0 && delta > 0 && delta <= focusCount) {
+      if (before[call] === undefined) delete after[call];
+      else after[call] = before[call];
+    }
   }
   expect(after).toEqual(before);
   await app.close();

@@ -341,6 +341,9 @@ type Driver struct {
 
 	mu        sync.Mutex
 	providers map[string]*Provider
+	// The sessions an instance's agent listed last, by "<instance>\x00<id>": an import reads
+	// one without listing them all again (import_protocol.go).
+	listed sync.Map
 }
 
 func (d *Driver) taskLogPollInterval() time.Duration {

@@ -15,6 +15,8 @@ var Agents = []Agent{
 	{Name: "kimi", Command: "kimi", Args: []string{"acp"}},
 	{Name: "kiro", Command: "kiro-cli", Args: []string{"acp"}, DesktopApps: []string{"Kiro.app"}},
 	{Name: "qoder", Command: "qodercli", Args: []string{"--acp"}, DesktopApps: []string{"Qoder.app"}},
+	// Qoder's China edition: its own CLI, account and data (~/.qoder-cn).
+	{Name: "qoder-cn", Command: "qoderclicn", Args: []string{"--acp"}, DesktopApps: []string{"Qoder CN.app"}},
 	{Name: "deepseek", Command: "dsh", Args: []string{"--profile", "acp"}, Apps: []App{
 		{Bundle: "DSH Desktop.app", Exec: "Contents/MacOS/DSH Desktop", Script: "Contents/Resources/app.asar.unpacked/lib/desktop-cli.js"},
 		{Bundle: "DeepSeek Harness", Exec: "DeepSeek Harness.exe", Script: "resources/app.asar/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js"},

@@ -56,6 +56,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -133,6 +134,10 @@ func ask(method string, params any) msg {
 
 type history struct {
 	Turns []string `json:"turns"`
+	// For session/list: where the session works, its title and when it last changed.
+	Cwd       string `json:"cwd,omitempty"`
+	Title     string `json:"title,omitempty"`
+	UpdatedAt string `json:"updatedAt,omitempty"`
 }
 
 // load reads a session's history. Another process of the session may be
@@ -153,6 +158,10 @@ func load(sid string) (h *history, err error) {
 }
 
 func save(sid string, h *history) {
+	if h.Cwd == "" {
+		h.Cwd = cwd
+	}
+	h.UpdatedAt = time.Now().UTC().Format(time.RFC3339Nano)
 	b, _ := json.Marshal(h)
 	os.WriteFile(filepath.Join(stateDir, sid+".json"), b, 0o600)
 }
@@ -288,6 +297,9 @@ func handle(m msg) {
 		if fakeSetting("FAKE_ACP_CLOSE", "fakeacp.close") == "1" {
 			sessionCaps["close"] = map[string]any{}
 		}
+		if os.Getenv("FAKE_ACP_LIST") == "1" {
+			sessionCaps["list"] = map[string]any{}
+		}
 		caps["sessionCapabilities"] = sessionCaps
 		caps["promptCapabilities"] = map[string]any{"image": os.Getenv("FAKE_ACP_IMAGES") == "1"}
 		var auth []any
@@ -395,6 +407,40 @@ func handle(m msg) {
 			res["models"] = map[string]any{"availableModels": available, "currentModelId": curModel}
 		}
 		reply(m.ID, res)
+	case "session/list":
+		// The sessions kept, the most recently updated first, two a page; signed in only.
+		if needAuth {
+			replyErr(m.ID, -32000, "Authentication required: Authentication is required.")
+			return
+		}
+		var lp struct {
+			Cursor string `json:"cursor"`
+		}
+		json.Unmarshal(m.Params, &lp)
+		files, _ := filepath.Glob(filepath.Join(stateDir, "*.json"))
+		type listed struct {
+			SessionID string `json:"sessionId"`
+			Cwd       string `json:"cwd"`
+			Title     string `json:"title,omitempty"`
+			UpdatedAt string `json:"updatedAt"`
+		}
+		var all []listed
+		for _, f := range files {
+			sid := strings.TrimSuffix(filepath.Base(f), ".json")
+			if h, err := load(sid); err == nil {
+				all = append(all, listed{sid, h.Cwd, h.Title, h.UpdatedAt})
+			}
+		}
+		sort.Slice(all, func(i, j int) bool { return all[i].UpdatedAt > all[j].UpdatedAt })
+		from, _ := strconv.Atoi(lp.Cursor)
+		page := all[min(from, len(all)):]
+		res := map[string]any{}
+		if len(page) > 2 {
+			page = page[:2]
+			res["nextCursor"] = strconv.Itoa(from + 2)
+		}
+		res["sessions"] = page
+		reply(m.ID, res)
 	case "session/load", "session/resume":
 		if needAuth {
 			replyErr(m.ID, -32000, "Authentication required")
@@ -424,13 +470,27 @@ func handle(m msg) {
 		if m.Method == "session/load" { // replay the conversation
 			for _, t := range h.Turns {
 				update(p.SessionID, map[string]any{"sessionUpdate": "user_message_chunk", "content": map[string]any{"type": "text", "text": t}})
-				update(p.SessionID, map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": "replayed " + t}})
+				// Streamed in two chunks, as agents do.
+				update(p.SessionID, map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": "replayed "}})
+				update(p.SessionID, map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": t}})
 				update(p.SessionID, map[string]any{"sessionUpdate": "tool_call", "toolCallId": "old", "title": "old", "kind": "edit", "status": "completed"})
 			}
 		}
 		res := map[string]any{}
 		if os.Getenv("FAKE_ACP_CONFIG") == "1" {
 			res["configOptions"] = modelConfig()
+		}
+		if os.Getenv("FAKE_ACP_LIST") == "1" {
+			// The model it answers with, and those it has (FAKE_ACP_MODELS; none: an unknown one).
+			current := "fake-model"
+			var available []any
+			for _, x := range strings.Split(os.Getenv("FAKE_ACP_MODELS"), ",") {
+				if x != "" {
+					available = append(available, map[string]any{"modelId": x, "name": strings.ToUpper(x)})
+					current = cmp.Or(os.Getenv("FAKE_ACP_LOAD_MODEL"), x)
+				}
+			}
+			res["models"] = map[string]any{"availableModels": available, "currentModelId": current}
 		}
 		reply(m.ID, res)
 	case "session/set_config_option":

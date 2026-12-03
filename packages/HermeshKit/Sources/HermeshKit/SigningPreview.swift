@@ -711,6 +711,7 @@ public func codingAgentTitle(_ name: String) -> String {
     case "kimi": return "Kimi"
     case "kiro": return "Kiro"
     case "qoder": return "Qoder"
+    case "qoder-cn": return "Qoder CN"
     case "deepseek": return "DeepSeek Harness"
     case "codebuddy": return "CodeBuddy Code"
     case "grok": return "Grok"

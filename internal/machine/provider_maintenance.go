@@ -44,6 +44,7 @@ var providerRecipes = map[string]providerRecipe{
 	"auggie":    {pkg: "@augmentcode/auggie", version: "1.2.3"},
 	"kimi":      {pkg: "@moonshot-ai/kimi-code", version: "2.8.1"},
 	"qoder":     {pkg: "@qoder-ai/qodercli", version: "1.1.100", bin: "qodercli"},
+	"qoder-cn":  {pkg: "@qodercn-ai/qoderclicn", version: "1.1.104", bin: "qoderclicn"},
 	"codebuddy": {pkg: "@tencent-ai/codebuddy-code", version: "2.187.0"},
 	"grok":      {pkg: "@xai-official/grok", version: "1.0.92"},
 }

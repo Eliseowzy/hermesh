@@ -207,6 +207,7 @@ export const logins: Record<string, { key: TerminalCommand; text: string }> = {
   copilot: { key: "copilotLogin", text: "copilot" },
   opencode: { key: "opencodeLogin", text: "opencode auth login" },
   qoder: { key: "qoderLogin", text: "qodercli" },
+  "qoder-cn": { key: "qoderCnLogin", text: "qoderclicn" },
   qwen: { key: "qwenLogin", text: "qwen" },
   kimi: { key: "kimiLogin", text: "kimi" },
   codebuddy: { key: "codebuddyLogin", text: "codebuddy" },

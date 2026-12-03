@@ -25,6 +25,10 @@ func TestMain(m *testing.M) {
 		runScriptedAppServer(log)
 		return
 	}
+	if log := os.Getenv("HERMESH_TEST_CODEX_THREADS"); log != "" {
+		runThreadStore(log)
+		return
+	}
 	os.Exit(m.Run())
 }
 

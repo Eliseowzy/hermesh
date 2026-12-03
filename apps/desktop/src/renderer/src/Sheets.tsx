@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { AddDeviceSheet, AddMachineSheet, AddProjectSheet } from "./sheets/Add";
 import { ConfirmSheet } from "./sheets/Confirm";
 import { RewindSheet } from "./sheets/Rewind";
+import { ImportSessionsSheet } from "./sheets/ImportSessions";
 import { NeedSignInSheet } from "./sheets/NeedSignIn";
 import { SignInFlow, type Way } from "./firstrun/SignInFlow";
 import { EraseSheet } from "./sheets/Erase";
@@ -21,7 +22,7 @@ import "./sheets/sheets.css";
 // pairing approval, scope, an agent's wake, confirm, erase everything, turning Her off. One at a time, in st.sheet (the app
 // menu's commands open them through commands.ts).
 
-const widths: Record<Sheet["kind"], number> = { newGrant: 620, mcpOn: 500, addMachine: 560, addProject: 540, addDevice: 520, enterCode: 420, pairing: 500, scope: 560, wake: 480, confirm: 440, rewind: 480, installProvider: 440, erase: 520, herOff: 460, needSignIn: 300, signIn: 480 };
+const widths: Record<Sheet["kind"], number> = { newGrant: 620, mcpOn: 500, addMachine: 560, addProject: 540, addDevice: 520, enterCode: 420, pairing: 500, scope: 560, wake: 480, confirm: 440, rewind: 480, importSessions: 680, installProvider: 440, erase: 520, herOff: 460, needSignIn: 300, signIn: 480 };
 
 /** Whether this computer belongs to an owner and is signed in. */
 export function signedIn(st: Store): boolean {
@@ -54,7 +55,7 @@ export function SheetHost() {
   return (
     <>
       <div className={`sheet-scrim ${leaving ? "leaving" : ""}`} />
-      <div className={`sheet ${leaving ? "leaving" : ""}`} inert={leaving} role="dialog" aria-modal="true" aria-labelledby="sheet-title" style={{ width: widths[shown.kind], ...(shown.kind === "signIn" ? { padding: 0 } : {}) }}>
+      <div className={`sheet ${leaving ? "leaving" : ""}`} inert={leaving} role="dialog" aria-modal="true" aria-labelledby="sheet-title" style={{ width: widths[shown.kind], ...(shown.kind === "signIn" || shown.kind === "importSessions" ? { padding: 0 } : {}) }}>
         <Body key={shown.kind === "pairing" ? `pairing:${shown.code}` : shown.kind} sheet={shown} />
       </div>
     </>
@@ -85,6 +86,8 @@ function Body({ sheet }: { sheet: Sheet }) {
       return <ConfirmSheet sheet={sheet} />;
     case "rewind":
       return <RewindSheet sheet={sheet} />;
+    case "importSessions":
+      return <ImportSessionsSheet sheet={sheet} />;
     case "installProvider":
       return <InstallProviderSheet machineId={sheet.machineId} agent={sheet.agent} />;
     case "erase":

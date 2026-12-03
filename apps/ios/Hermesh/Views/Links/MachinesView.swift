@@ -28,6 +28,7 @@ let providerLoginCommands: [String: String] = [
     "copilot": "copilot",
     "opencode": "opencode auth login",
     "qoder": "qodercli",
+    "qoder-cn": "qoderclicn",
     "qwen": "qwen",
     "kimi": "kimi",
     "codebuddy": "codebuddy",

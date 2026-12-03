@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -2284,6 +2285,161 @@ func (s *ownerSessionService) ForkSession(ctx context.Context, req *sessionv1.Fo
 		o.cacheSession(res.GetSession(), nil)
 	}
 	return res, err
+}
+
+func (s *ownerSessionService) ListImportableSessions(ctx context.Context, req *sessionv1.ListImportableSessionsRequest) (*sessionv1.ListImportableSessionsResponse, error) {
+	o := s.o()
+	if eng, _ := o.localEngineFor(req.MachineId); eng != nil {
+		return eng.ListImportableSessions(ctx, o.ownerPrincipal(), req)
+	}
+	pm, err := o.dialRemoteSessionMachine(ctx, req.MachineId)
+	if err != nil {
+		return nil, err
+	}
+	return pm.Session.ListImportableSessions(ctx, req)
+}
+
+func (s *ownerSessionService) ImportSession(ctx context.Context, req *sessionv1.ImportSessionRequest) (*sessionv1.ImportSessionResponse, error) {
+	o := s.o()
+	if req.CommandId == "" {
+		req.CommandId = "cmd_" + strings.ToLower(ulid.Make().String())
+	}
+	if req.ProjectId == "" {
+		item := &sessionv1.ImportItem{Folder: req.Folder}
+		if err := o.addImportProjects(ctx, req.MachineId, []*sessionv1.ImportItem{item}); err != nil {
+			return nil, err
+		}
+		req.ProjectId = item.ProjectId
+	}
+	if eng, _ := o.localEngineFor(req.MachineId); eng != nil {
+		return eng.ImportSession(ctx, o.ownerPrincipal(), req)
+	}
+	pm, err := o.dialRemoteSessionMachine(ctx, req.MachineId)
+	if err != nil {
+		return nil, err
+	}
+	res, err := pm.Session.ImportSession(ctx, req)
+	if err == nil {
+		o.cacheSession(res.GetSession(), nil)
+	}
+	return res, err
+}
+
+func (s *ownerSessionService) ImportSessions(ctx context.Context, req *sessionv1.ImportSessionsRequest) (*sessionv1.ImportSessionsResponse, error) {
+	o := s.o()
+	if req.CommandId == "" {
+		req.CommandId = "cmd_" + strings.ToLower(ulid.Make().String())
+	}
+	if err := o.addImportProjects(ctx, req.MachineId, req.Items); err != nil {
+		return nil, err
+	}
+	if eng, _ := o.localEngineFor(req.MachineId); eng != nil {
+		return eng.ImportSessions(ctx, o.ownerPrincipal(), req)
+	}
+	pm, err := o.dialRemoteSessionMachine(ctx, req.MachineId)
+	if err != nil {
+		return nil, err
+	}
+	return pm.Session.ImportSessions(ctx, req)
+}
+
+func (s *ownerSessionService) GetImportJob(ctx context.Context, req *sessionv1.GetImportJobRequest) (*sessionv1.ImportJob, error) {
+	o := s.o()
+	if eng, _ := o.localEngineFor(req.MachineId); eng != nil {
+		return eng.GetImportJob(ctx, o.ownerPrincipal(), req)
+	}
+	pm, err := o.dialRemoteSessionMachine(ctx, req.MachineId)
+	if err != nil {
+		return nil, err
+	}
+	return pm.Session.GetImportJob(ctx, req)
+}
+
+func (s *ownerSessionService) StopImportJob(ctx context.Context, req *sessionv1.StopImportJobRequest) (*sessionv1.ImportJob, error) {
+	o := s.o()
+	if eng, _ := o.localEngineFor(req.MachineId); eng != nil {
+		return eng.StopImportJob(ctx, o.ownerPrincipal(), req)
+	}
+	pm, err := o.dialRemoteSessionMachine(ctx, req.MachineId)
+	if err != nil {
+		return nil, err
+	}
+	return pm.Session.StopImportJob(ctx, req)
+}
+
+func (s *ownerSessionService) SetAutoImport(ctx context.Context, req *sessionv1.SetAutoImportRequest) (*sessionv1.SetAutoImportResponse, error) {
+	o := s.o()
+	if eng, _ := o.localEngineFor(req.MachineId); eng != nil {
+		return eng.SetAutoImport(ctx, o.ownerPrincipal(), req)
+	}
+	pm, err := o.dialRemoteSessionMachine(ctx, req.MachineId)
+	if err != nil {
+		return nil, err
+	}
+	return pm.Session.SetAutoImport(ctx, req)
+}
+
+// addImportProjects adds a project, named after its folder, for each item whose folder is
+// none yet: an imported session is in a project (docs/session-import.md §3).
+func (o *Owner) addImportProjects(ctx context.Context, machineID string, items []*sessionv1.ImportItem) error {
+	var missing []*sessionv1.ImportItem
+	for _, it := range items {
+		if it.ProjectId == "" {
+			if strings.TrimSpace(it.Folder) == "" {
+				return connect.NewError(connect.CodeInvalidArgument, errors.New("a project or a folder is required"))
+			}
+			missing = append(missing, it)
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	res, err := o.ListProjects(ctx, machineID)
+	if err != nil {
+		return err
+	}
+	taken, byPath := map[string]bool{}, map[string]string{}
+	for _, p := range res.GetProjects() {
+		taken[p.ProjectId] = true
+		byPath[filepath.Clean(p.Path)] = p.ProjectId
+	}
+	for _, it := range missing {
+		dir := filepath.Clean(it.Folder)
+		if id := byPath[dir]; id != "" {
+			it.ProjectId = id
+			continue
+		}
+		id := importProjectID(dir, taken)
+		if err := o.AddProject(ctx, &localv1.AddProjectRequest{MachineId: machineID, ProjectId: id, Path: dir}); err != nil {
+			return err
+		}
+		taken[id], byPath[dir], it.ProjectId = true, id, id
+	}
+	return nil
+}
+
+// importProjectID names a project after its folder, as a project id may be (lowercase letters,
+// digits, '.', '_', '-'), and unlike the names taken.
+func importProjectID(dir string, taken map[string]bool) string {
+	base := strings.Map(func(r rune) rune {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '.', r == '_', r == '-':
+			return r
+		case r >= 'A' && r <= 'Z':
+			return r + 'a' - 'A'
+		}
+		return '-'
+	}, filepath.Base(dir))
+	base = strings.TrimLeft(base, "._-")
+	if base == "" || base == kernel.ScratchProjectID {
+		base = "project"
+	}
+	base = base[:min(len(base), 56)]
+	id := base
+	for i := 2; taken[id]; i++ {
+		id = fmt.Sprintf("%s-%d", base, i)
+	}
+	return id
 }
 
 func (s *ownerSessionService) DeleteSession(ctx context.Context, req *sessionv1.DeleteSessionRequest) (*sessionv1.DeleteSessionResponse, error) {

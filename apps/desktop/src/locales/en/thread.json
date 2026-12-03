@@ -22,6 +22,7 @@
     "environment": "Environment",
     "projectsOn": "Projects on {{machine}}",
     "addProject": "Add Project…",
+    "importSessions": "Import Sessions…",
     "offlineQueues": "Offline · messages wait until it’s back",
     "worktreeHint": "Each task gets its own branch; the files you’re changing are left alone",
     "notRepo": "Not a git repository: works in place only",

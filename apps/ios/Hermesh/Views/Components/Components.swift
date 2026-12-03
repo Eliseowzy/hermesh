@@ -32,6 +32,7 @@ struct AgentLogo: View {
         let byName = ["Claude": "claude", "Claude Code": "claude", "ChatGPT": "codex", "Codex": "codex", "Grok Bot": "grokbot", "Grok": "grok",
                       "Muse": "muse", "OpenClaw": "openclaw", "Cursor": "cursor", "Gemini": "gemini"]
         if known.contains(id) { return id }
+        if id == "qoder-cn" { return "qoder" } // Qoder's China edition wears Qoder's logo
         // A hosted connection is "Name (host)": its app's logo only from the app's own domain, as any app can call itself Muse.
         if id.hasSuffix(")"), let open = id.range(of: " (", options: .backwards) {
             let name = String(id[..<open.lowerBound])

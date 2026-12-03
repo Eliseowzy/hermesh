@@ -435,6 +435,8 @@ type Pickers = {
   onMachine: (id: string) => void;
   onProject: (id: string) => void;
   onAddProject: () => void;
+  /** Agents keeping conversations of their own that the project's folder has: importing them (docs/session-import.md). */
+  importFrom?: { count: number; open: () => void };
 };
 
 /** A new session's question: the pickers, and under them what happens once it is sent (`after`, kept out of the layout). */
@@ -494,7 +496,7 @@ export function MachinePicker({
  * A new session's question, in the middle of its page: "What should we build in <project>?", and under it the
  * environment it runs on. Both are menus (opening below), set as last time (choices.ts).
  */
-export function LaunchAsk({ machines, projects, projectsStale, choice, onMachine, onProject, onAddProject, after, top, rise }: LaunchAskProps) {
+export function LaunchAsk({ machines, projects, projectsStale, choice, onMachine, onProject, onAddProject, importFrom, after, top, rise }: LaunchAskProps) {
   const { t } = useTranslation("thread");
   const machine = machines.find((m) => m.machineId === choice.machineId);
   const machineName = machine?.machineName ?? choice.machineId;
@@ -525,6 +527,9 @@ export function LaunchAsk({ machines, projects, projectsStale, choice, onMachine
           <Item checked={choice.projectId === SCRATCH_PROJECT} label={t("launch.scratch")} testId="project-item-scratch" onClick={() => (close(), onProject(SCRATCH_PROJECT))} />
           <div className="msep" role="separator" />
           <Item icon={<Icon name="plus" />} label={t("launch.addProject")} disabled={!canAdd} testId="project-add" onClick={() => (close(), onAddProject())} />
+          {importFrom && (
+            <Item icon={<Icon name="tray" />} label={t("launch.importSessions")} value={importFrom.count || undefined} disabled={!canAdd} testId="project-import" onClick={() => (close(), importFrom.open())} />
+          )}
         </>
       )}
     </MenuButton>

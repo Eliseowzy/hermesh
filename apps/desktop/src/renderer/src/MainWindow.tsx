@@ -198,6 +198,9 @@ export function ToastView() {
       {toast.undo && (
         <button className="btn sm" onClick={() => (st.set({ toast: null }), toast.undo?.())}>{t("window.undo")}</button>
       )}
+      {toast.action && (
+        <button className="btn sm" onClick={() => (st.set({ toast: null }), toast.action?.run())}>{toast.action.label}</button>
+      )}
     </div>
   );
 }

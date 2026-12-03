@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Machine } from "@hermesh/proto/local";
 import { AgentProblem } from "@hermesh/proto/machine";
@@ -6,12 +6,13 @@ import { codingAgentTitle, hasProviderUpdate } from "@hermesh/core";
 import { AgentLogo, AgentTile, Mark } from "@hermesh/ui";
 import { BrokenState, Defaults, broken, installUrls, logins, sortAgents, useMissingAgentList, whyBroken } from "../AgentList";
 import { noteLoginStarted, useCheckAgents, useLoginPending } from "../agents";
-import { local } from "../api";
+import { local, sessions as sessionApi } from "../api";
+import { agentOf, dismissImport, importAgent, resumeImport, stopImport, summaryOf, useImportable, useImportables, useImporters, useImportJob, waiting } from "../importJobs";
 import { Cat } from "../her/Cat";
 import { ProviderMaintenance, providerActive, providerPhaseKey, useHerProviderInstall, useProviderOperationRunner } from "./ProviderMaintenance";
 import { SRow, Switch } from "./common";
 import { Icon } from "../icons";
-import { useStore } from "../store";
+import { errorText, useStore } from "../store";
 
 // An environment's agent providers (docs/settings-environments.md §5.5): each installed one
 // opening its page, the ones not installed after them (managed one-click installs first, external guides after).
@@ -27,6 +28,13 @@ export function Providers({ m, open }: { m: Machine; open: (agent: string) => vo
   const agents = sortAgents(m.status?.agents);
   const { installed, troubled, checking, missing, known } = agents;
   const missingList = useMissingAgentList(agents);
+  // How many of each agent's own conversations wait to be imported: said quietly on its row (docs/session-import.md §2.1).
+  const importers = useImporters(live ? m.machineId : undefined);
+  const importables = useImportables(m.machineId, (importers ?? []).map((p) => p.instanceId), !!importers?.length);
+  const importableOf = (name: string) => {
+    const p = importers?.find((x) => agentOf(x) === name);
+    return p ? waiting(importables?.get(p.instanceId)) : 0;
+  };
   const rootAccount = !!m.status?.providerMaintenance.length &&
     m.status.providerMaintenance.some((c) => c.account === "root") &&
     m.status.providerMaintenance.every((c) => !c.package);
@@ -81,11 +89,14 @@ export function Providers({ m, open }: { m: Machine; open: (agent: string) => vo
             const linked = herInstall.linkedOf(a.name);
             const isEnabled = a.name in pendingEnabled ? pendingEnabled[a.name] : !a.disabled;
             const upd = isEnabled && hasProviderUpdate(cap?.managedVersion, cap?.targetVersion);
+            const waitingHere = isEnabled && a.loggedIn ? importableOf(a.name) : 0;
             const sub = active
               ? <>{a.version && <span className="mono">{a.version} · </span>}{m.online ? t(`maintenance.${providerPhaseKey(latest?.phase)}`) : t("maintenance.offline")}</>
               : upd
                 ? <>{a.version && <span className="mono">{a.version} · </span>}{t("maintenance.canUpdate", { version: cap!.targetVersion })}</>
-                : a.version && <span className="mono">{a.version}</span>;
+                : waitingHere
+                  ? <>{a.version && <span className="mono">{a.version} · </span>}<span data-testid={`provider-importable-${a.name}`}>{t("providers.importableCount", { count: waitingHere })}</span></>
+                  : a.version && <span className="mono">{a.version}</span>;
             const status = !isEnabled
               ? <span>{t("providers.disabled")}</span>
               : active && m.online
@@ -511,7 +522,89 @@ export function Provider({ m, agent }: { m: Machine; agent: string }) {
           <p className="set-foot">{f("prepare.models.unsupported", { agent: title })}</p>
         </section>
       )}
+      {isEnabled && a?.loggedIn && <SessionImport m={m} agent={agent} />}
       {isEnabled && <ProviderMaintenance machine={m} agent={agent} />}
     </div>
+  );
+}
+
+/**
+ * Importing an agent's own conversations, after the one reminder (docs/session-import.md §2.4, §2.5):
+ * how many are left, the import sheet, and importing new ones as they come.
+ */
+function SessionImport({ m, agent: driver }: { m: Machine; agent: string }) {
+  const { t } = useTranslation("settings");
+  const { t: ts } = useTranslation("sheets");
+  const st = useStore();
+  const live = m.online || m.local;
+  const importers = useImporters(live ? m.machineId : undefined);
+  const inst = importers?.find((p) => agentOf(p) === driver);
+  // A job going on (begun here, in the main window or elsewhere): this window has no sidebar to show it.
+  const tracked = useImportJob();
+  const job = tracked?.machineId === m.machineId ? summaryOf(tracked) : undefined;
+  useEffect(() => {
+    if (inst) resumeImport(m.machineId);
+  }, [inst, m.machineId]);
+  useEffect(() => {
+    if (!job || job.running || st.sheet?.kind === "importSessions") return;
+    dismissImport();
+    if (job.failed) st.show(ts("importSessions.failedCard", { done: job.done, failed: job.failed }), undefined, true);
+    else if (job.stopped) st.show(ts("importSessions.stoppedToast", { done: job.done, left: job.left }));
+    else st.show(ts("importSessions.doneToast", { count: job.done }));
+  }, [tracked?.job.jobId, job?.running]);
+  const importable = useImportable(m.machineId, inst?.instanceId ?? "", !!inst);
+  const [auto, setAuto] = useState<boolean>();
+  const agent = inst?.displayName || codingAgentTitle(driver);
+  const on = auto ?? importable?.autoImport ?? false;
+  const work = importable?.folders.filter((f) => !f.temporary) ?? [];
+  const left = waiting(importable);
+  const done = importable?.folders.reduce((n, f) => n + f.imported, 0) ?? 0;
+  const desc = !live
+    ? t("providers.importOffline")
+    : !importable
+      ? t("providers.importReading", { agent })
+      : (left ? t("providers.importLeft", { count: left, folders: work.filter((f) => f.count > f.imported).length, machine: m.machineName }) : t("providers.importNone")) +
+        t("providers.importDone", { count: done });
+  const setAutoImport = async (enabled: boolean) => {
+    if (!inst) return;
+    setAuto(enabled);
+    const ok = await st.run(() => sessionApi.setAutoImport({ commandId: crypto.randomUUID(), machineId: m.machineId, instanceId: inst.instanceId, enabled }));
+    if (!ok) setAuto(!enabled);
+  };
+  // Not an agent imported from, or one that cannot be (it does not list its sessions).
+  if ((importers && !inst) || importable === null) return null;
+  return (
+    <section aria-label={t("providers.importHead")} data-testid="session-import-settings">
+      <div className="fhead">{t("providers.importHead")}</div>
+      <div className="fgroup">
+        <SRow
+          title={t("providers.importTitle", { agent })}
+          desc={
+            job?.running
+              ? `${ts("importSessions.progress", { done: job.done + job.failed, total: job.total })} · ${job.steps > 1 ? ts("importSessions.progressStep", { agent: job.agent, step: job.step, steps: job.steps }) : ts("importSessions.progressSub")}`
+              : desc
+          }
+        >
+          {job?.running ? (
+            <button type="button" className="btn" data-testid="session-import-stop" onClick={() => void stopImport().catch((e) => st.show(errorText(e), undefined, true))}>
+              {ts("importSessions.stop")}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn"
+              data-testid="session-import-open"
+              disabled={!inst}
+              onClick={() => inst && st.set({ sheet: { kind: "importSessions", machineId: m.machineId, agents: [importAgent(inst)] } })}
+            >
+              {t("providers.importGo")}
+            </button>
+          )}
+        </SRow>
+        <SRow title={t("providers.autoTitle")} desc={t("providers.autoDesc", { agent })}>
+          <Switch on={on} label={t("providers.autoTitle")} disabled={!inst || !importable} set={(v) => void setAutoImport(v)} />
+        </SRow>
+      </div>
+    </section>
   );
 }

@@ -6,6 +6,7 @@ import { AgentLogo, Mark } from "@hermesh/ui";
 import { logins, ready, sortAgents, useMissingAgentList } from "../AgentList";
 import { noteLoginStarted, useCheckAgents, useRecheckAgents } from "../agents";
 import { Icon } from "../icons";
+import { ImportCards } from "./ImportCard";
 import { rise } from "./Stage";
 
 // 2 Agent providers (docs/cold-start-prd.md §5.4): this Mac's, looked for (at least 2.2s, the
@@ -100,6 +101,7 @@ export function Team({ m, next }: { m: Machine; next: () => void }) {
           ))}
         </div>
         {none && missingList.toggle}
+        {!none && <ImportCards m={m} />}
       </div>
       <div className="fr-end in" style={rise(5)}>
         <p className="fr-note">

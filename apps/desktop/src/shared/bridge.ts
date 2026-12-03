@@ -62,6 +62,7 @@ export type TerminalCommand =
   | "copilotLogin"
   | "opencodeLogin"
   | "qoderLogin"
+  | "qoderCnLogin"
   | "qwenLogin"
   | "kimiLogin"
   | "codebuddyLogin"

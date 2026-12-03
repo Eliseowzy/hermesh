@@ -152,6 +152,30 @@ func (s *Service) ForkSession(ctx context.Context, req *sessionv1.ForkSessionReq
 	return s.engine.ForkSession(ctx, s.principal(ctx), req)
 }
 
+func (s *Service) ListImportableSessions(ctx context.Context, req *sessionv1.ListImportableSessionsRequest) (*sessionv1.ListImportableSessionsResponse, error) {
+	return s.engine.ListImportableSessions(ctx, s.principal(ctx), req)
+}
+
+func (s *Service) ImportSession(ctx context.Context, req *sessionv1.ImportSessionRequest) (*sessionv1.ImportSessionResponse, error) {
+	return s.engine.ImportSession(ctx, s.principal(ctx), req)
+}
+
+func (s *Service) ImportSessions(ctx context.Context, req *sessionv1.ImportSessionsRequest) (*sessionv1.ImportSessionsResponse, error) {
+	return s.engine.ImportSessions(ctx, s.principal(ctx), req)
+}
+
+func (s *Service) GetImportJob(ctx context.Context, req *sessionv1.GetImportJobRequest) (*sessionv1.ImportJob, error) {
+	return s.engine.GetImportJob(ctx, s.principal(ctx), req)
+}
+
+func (s *Service) StopImportJob(ctx context.Context, req *sessionv1.StopImportJobRequest) (*sessionv1.ImportJob, error) {
+	return s.engine.StopImportJob(ctx, s.principal(ctx), req)
+}
+
+func (s *Service) SetAutoImport(ctx context.Context, req *sessionv1.SetAutoImportRequest) (*sessionv1.SetAutoImportResponse, error) {
+	return s.engine.SetAutoImport(ctx, s.principal(ctx), req)
+}
+
 func (s *Service) DeleteSession(ctx context.Context, req *sessionv1.DeleteSessionRequest) (*sessionv1.DeleteSessionResponse, error) {
 	return &sessionv1.DeleteSessionResponse{}, s.engine.DeleteSession(ctx, s.principal(ctx), req.SessionId)
 }

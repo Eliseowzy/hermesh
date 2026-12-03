@@ -165,6 +165,7 @@ func DefaultInstances(includeScripted bool) []*sessionv1.ProviderInstanceConfig 
 		"kimi":        "Kimi",
 		"kiro":        "Kiro",
 		"qoder":       "Qoder",
+		"qoder-cn":    "Qoder CN",
 		"deepseek":    "DeepSeek",
 		"codebuddy":   "CodeBuddy",
 		"grok":        "Grok",

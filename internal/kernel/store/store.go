@@ -179,7 +179,47 @@ CREATE TABLE turn_image_blobs (
 );
 CREATE INDEX idx_turn_image_blobs_session ON turn_image_blobs(session_id);
 `,
+}, {
+	Version:     2,
+	Description: "auto_imports",
+	// The provider instances whose agent's new conversations are imported by themselves,
+	// and since when (docs/session-import.md §2.5).
+	SQL: `
+CREATE TABLE auto_imports (
+  instance_id TEXT PRIMARY KEY,
+  since INTEGER NOT NULL
+);
+`,
 }}
+
+// AutoImports: the instances that import their agent's new conversations, and since when.
+func (s *Store) AutoImports() (map[string]time.Time, error) {
+	rows, err := s.reader.Query(`SELECT instance_id, since FROM auto_imports`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]time.Time{}
+	for rows.Next() {
+		var id string
+		var since int64
+		if err := rows.Scan(&id, &since); err != nil {
+			return nil, err
+		}
+		out[id] = time.UnixMilli(since)
+	}
+	return out, rows.Err()
+}
+
+// SetAutoImport turns an instance's auto-import on from since, or off when since is zero.
+func (tx *Tx) SetAutoImport(instanceID string, since time.Time) error {
+	if since.IsZero() {
+		_, err := tx.tx.Exec(`DELETE FROM auto_imports WHERE instance_id = ?`, instanceID)
+		return err
+	}
+	_, err := tx.tx.Exec(`INSERT INTO auto_imports(instance_id, since) VALUES(?, ?) ON CONFLICT(instance_id) DO NOTHING`, instanceID, since.UnixMilli())
+	return err
+}
 
 type TurnImageBlob struct {
 	AskedPath  string

@@ -78,6 +78,29 @@ service SessionService {
   rpc DeleteSession(DeleteSessionRequest) returns (DeleteSessionResponse) {
     option (hermesh.options.v1.access) = ACCESS_WRITE;
   }
+  // Conversations an agent keeps itself, outside Hermesh, in a project's folder, that the
+  // owner can bring in as sessions to go on with (docs/session-import.md).
+  rpc ListImportableSessions(ListImportableSessionsRequest) returns (ListImportableSessionsResponse) {
+    option (hermesh.options.v1.access) = ACCESS_READ;
+  }
+  rpc ImportSession(ImportSessionRequest) returns (ImportSessionResponse) {
+    option (hermesh.options.v1.access) = ACCESS_WRITE;
+  }
+  // Imports many in the background, as a job of the machine's; the owner adds a project for
+  // each folder that has none first.
+  rpc ImportSessions(ImportSessionsRequest) returns (ImportSessionsResponse) {
+    option (hermesh.options.v1.access) = ACCESS_WRITE;
+  }
+  rpc GetImportJob(GetImportJobRequest) returns (ImportJob) {
+    option (hermesh.options.v1.access) = ACCESS_READ;
+  }
+  rpc StopImportJob(StopImportJobRequest) returns (ImportJob) {
+    option (hermesh.options.v1.access) = ACCESS_WRITE;
+  }
+  // Imports the agent's new conversations by itself from now on (docs/session-import.md §2.5).
+  rpc SetAutoImport(SetAutoImportRequest) returns (SetAutoImportResponse) {
+    option (hermesh.options.v1.access) = ACCESS_WRITE;
+  }
 
   rpc UploadBlob(UploadBlobRequest) returns (UploadBlobResponse) {
     option (hermesh.options.v1.access) = ACCESS_WRITE;
@@ -524,6 +547,17 @@ message Session {
   TitleState title_state = 42;
   uint64 title_seq = 43;
   GitStatus git_status = 44;
+  // Imported from a conversation the agent kept itself (docs/session-import.md).
+  ImportedFrom imported_from = 45;
+}
+
+message ImportedFrom {
+  // The agent's driver ("codex").
+  string driver = 1;
+  // Only its latest turns were copied; the agent still has the earlier ones.
+  bool earlier_omitted = 2;
+  // The agent's own id of the conversation imported (the session may go on in a copy later).
+  string native_id = 3;
 }
 
 enum SessionView {
@@ -793,6 +827,9 @@ message TurnItem {
   uint64 input_size = 41;
   // A user message: what it quotes or marks, as its run had them.
   repeated MessageQuote quotes = 42;
+  // A system notice's kind, for clients to word it: "forked_copy" (the agent went on in a copy
+  // of its conversation, which another program of its had open).
+  string code = 43;
 }
 
 // What a session's first turn did to the project's folder before the agent started: a
@@ -1283,6 +1320,165 @@ message ForkSessionRequest {
 
 message ForkSessionResponse {
   Session session = 1;
+}
+
+// How far back to look for conversations to import.
+enum ImportWindow {
+  IMPORT_WINDOW_UNSPECIFIED = 0; // 30 days
+  IMPORT_WINDOW_30_DAYS = 1;
+  IMPORT_WINDOW_90_DAYS = 2;
+  IMPORT_WINDOW_ALL = 3;
+}
+
+message ListImportableSessionsRequest {
+  string machine_id = 1;
+  // Only the conversations in this project's folder.
+  string project_id = 2;
+  string instance_id = 3;
+  ImportWindow window = 4;
+  // Conversations whose title has these words, in every folder.
+  string query = 5;
+  // A page of one folder's conversations: from offset, at most limit.
+  string folder = 6;
+  uint32 offset = 7;
+  uint32 limit = 8;
+}
+
+// A conversation the agent keeps itself (a Codex thread).
+message ImportableSession {
+  string native_id = 1;
+  string title = 2;
+  // Its first words, usually the owner's first message.
+  string preview = 3;
+  google.protobuf.Timestamp updated_at = 4;
+  // The session it was imported as, if it was.
+  string session_id = 5;
+  // The folder it was in.
+  string folder = 6;
+}
+
+// A folder the agent's conversations were in.
+message ImportableFolder {
+  string path = 1;
+  string name = 2;
+  // The project it is, if it is one.
+  string project_id = 3;
+  // A temporary place (the system's temporary folders, a worktree of the agent's or Hermesh's,
+  // a folder no longer there), not chosen by default.
+  bool temporary = 4;
+  // Conversations in the window, imported ones too.
+  uint32 count = 5;
+  uint32 imported = 6;
+  google.protobuf.Timestamp updated_at = 7;
+  // Its latest few.
+  repeated ImportableSession sessions = 8;
+  // The folder is no longer there (moved or deleted): its conversations cannot go on, so
+  // they are not offered (temporary too).
+  bool missing = 9;
+}
+
+message ListImportableSessionsResponse {
+  // A folder's page, or what a query found; the most recently updated first.
+  repeated ImportableSession sessions = 1;
+  // Without a folder or a query: every folder, the most recently updated first.
+  repeated ImportableFolder folders = 2;
+  // Conversations in the window; capped: there were more than were read.
+  uint32 total = 3;
+  bool capped = 4;
+  bool auto_import = 5;
+}
+
+message ImportItem {
+  string folder = 1;
+  // The folder's project; empty: the owner adds one first.
+  string project_id = 2;
+  // Every conversation of the folder in the window not imported yet, but those excepted.
+  bool whole_folder = 3;
+  repeated string native_ids = 4;
+  repeated string except_native_ids = 5;
+}
+
+message ImportSessionsRequest {
+  string command_id = 1;
+  string machine_id = 2;
+  string instance_id = 3;
+  ImportWindow window = 4;
+  repeated ImportItem items = 5;
+}
+
+message ImportSessionsResponse {
+  ImportJob job = 1;
+}
+
+enum ImportState {
+  IMPORT_STATE_UNSPECIFIED = 0;
+  IMPORT_STATE_WAITING = 1;
+  IMPORT_STATE_RUNNING = 2;
+  IMPORT_STATE_DONE = 3;
+  IMPORT_STATE_FAILED = 4;
+  IMPORT_STATE_STOPPED = 5;
+}
+
+message ImportStatus {
+  string native_id = 1;
+  string title = 2;
+  ImportState state = 3;
+  string session_id = 4;
+  // Why it failed; code is the error's connect code ("unavailable", "failed_precondition").
+  string message = 5;
+  string code = 6;
+  // The project it goes into: a retry names it.
+  string project_id = 7;
+}
+
+message ImportJob {
+  string job_id = 1;
+  string instance_id = 2;
+  uint32 total = 3;
+  uint32 done = 4;
+  uint32 failed = 5;
+  bool running = 6;
+  bool stopped = 7;
+  // Each conversation's, for a job of at most 100; and those that failed, for any.
+  repeated ImportStatus items = 8;
+  google.protobuf.Timestamp started_at = 9;
+}
+
+message GetImportJobRequest {
+  string machine_id = 1;
+  // Empty: the machine's latest job.
+  string job_id = 2;
+}
+
+message StopImportJobRequest {
+  string command_id = 1;
+  string machine_id = 2;
+  string job_id = 3;
+}
+
+message SetAutoImportRequest {
+  string command_id = 1;
+  string machine_id = 2;
+  string instance_id = 3;
+  bool enabled = 4;
+}
+
+message SetAutoImportResponse {}
+
+message ImportSessionRequest {
+  string command_id = 1;
+  string machine_id = 2;
+  // The project of the conversation's folder; empty: the owner adds one for folder first.
+  string project_id = 3;
+  string instance_id = 4;
+  string native_id = 5;
+  string folder = 6;
+}
+
+message ImportSessionResponse {
+  Session session = 1;
+  // It had been imported already: session is that one.
+  bool already_imported = 2;
 }
 
 message DeleteSessionRequest {

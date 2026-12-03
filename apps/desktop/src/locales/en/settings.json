@@ -451,7 +451,20 @@
     "disabled": "Disabled",
     "toggleLabel": "Enable or disable {{agent}}",
     "enableTitle": "Use {{agent}}",
-    "enableDesc": "When off, {{machine}} hides this provider from model pickers, mesh, MCP, and CLI, and refuses new tasks"
+    "enableDesc": "When off, {{machine}} hides this provider from model pickers, mesh, MCP, and CLI, and refuses new tasks",
+    "importHead": "Import Sessions",
+    "importTitle": "Import {{agent}} Sessions",
+    "importLeft_one": "{{machine}} has {{count}} session from the last 30 days to import, in {{folders}} folders; ",
+    "importLeft_other": "{{machine}} has {{count}} sessions from the last 30 days to import, in {{folders}} folders; ",
+    "importNone": "No sessions from the last 30 days to import; ",
+    "importDone": "{{count}} imported. Imported sessions continue where they left off.",
+    "importReading": "Reading {{agent}}'s sessions…",
+    "importGo": "Import…",
+    "autoTitle": "Import New Sessions Automatically",
+    "autoDesc": "When on, sessions started in {{agent}} in folders that are projects show up in Hermesh on their own, without a reminder. Temporary and new folders are left out.",
+    "importOffline": "Shown once the environment is online",
+    "importableCount_one": "{{count}} session to import",
+    "importableCount_other": "{{count}} sessions to import"
   },
   "projects": {
     "none": "No projects yet",

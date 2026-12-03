@@ -67,10 +67,17 @@ export function Inspector({
       <aside className="insp" aria-label={t("inspector.label")}>
         <h3 className="insp-h">{t("inspector.title")}</h3>
         <ul className="insp-facts">
-          <li>
-            <GrantAvatar c={st.clients.find((c) => c.clientId === s.createdBy) ?? { label: grant }} size="sm" />
-            <span className="dim" title={grant}><Trans t={t} i18nKey="inspector.startedBy" values={{ grant }} components={{ b: <b /> }} /></span>
-          </li>
+          {s.importedFrom ? (
+            <li>
+              <AgentLogo agent={s.importedFrom.driver} size={16} />
+              <span className="dim"><Trans t={t} i18nKey="inspector.importedFrom" values={{ agent: codingAgentTitle(s.importedFrom.driver) }} components={{ b: <b /> }} /></span>
+            </li>
+          ) : (
+            <li>
+              <GrantAvatar c={st.clients.find((c) => c.clientId === s.createdBy) ?? { label: grant }} size="sm" />
+              <span className="dim" title={grant}><Trans t={t} i18nKey="inspector.startedBy" values={{ grant }} components={{ b: <b /> }} /></span>
+            </li>
+          )}
           <li>
             <AgentLogo agent={s.agent} size={16} />
             <span className="dim"><Trans t={t} i18nKey="inspector.runBy" values={{ agent: codingAgentTitle(s.agent) }} components={{ b: <b /> }} /></span>

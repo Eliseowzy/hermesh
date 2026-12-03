@@ -58,6 +58,9 @@ export type RewindTurnChoice = {
   hasGitCheckpoint: boolean;
 };
 
+/** An agent whose own conversations the import sheet offers (docs/session-import.md §2.2). */
+export type ImportAgent = { instanceId: string; driver: string; name: string };
+
 export type Sheet =
   | { kind: "newGrant"; method?: ConnectMethod }
   // Turning MCP connections on (docs/connect-methods.md); then: the sheet it was asked from.
@@ -86,13 +89,17 @@ export type Sheet =
       onDone?: (mode: RewindMode, chosen: { turn: number; text: string; attachments: AttachmentRef[] }) => void;
     }
   | { kind: "installProvider"; machineId: string; agent: string }
+  // An agent's own conversations in a project's folder, to import (docs/session-import.md).
+  | { kind: "importSessions"; machineId: string; agents: ImportAgent[]; instanceId?: string; projectId?: string }
   | { kind: "erase" }
   | { kind: "herOff"; machineId: string; machineName: string }
   // Without an account (docs/cold-start-prd.md §6.2): what needs one says so first; then signing in.
   | { kind: "needSignIn"; what: "newGrant" | "addMachine" | "enterCode" }
   | { kind: "signIn"; way: "official" | "own" | "join" | "another"; link?: string; then?: "addDevice" };
 
-export type Toast = { text: string; undo?: () => void; failed?: boolean; id: number };
+export type Toast = { text: string; undo?: () => void; failed?: boolean; action?: ToastAction; id: number };
+/** A toast's own button besides Undo (e.g. Open). */
+export type ToastAction = { label: string; run: () => void };
 
 export const defaultView = () => sessionView({ metadata: false });
 
@@ -139,7 +146,7 @@ export type Store = Data &
     select: (id: string) => void;
     refresh: () => Promise<void>;
     run: (action: () => Promise<unknown>, done?: string) => Promise<boolean>;
-    show: (text: string, undo?: () => void, failed?: boolean) => void;
+    show: (text: string, undo?: () => void, failed?: boolean, action?: ToastAction) => void;
     setPendingArchived: (ids: readonly string[], archived: boolean | null) => void;
     noteArchiveCleanup: (id: string, title: string | null) => void;
   };
@@ -345,10 +352,10 @@ export function HermeshProvider({ children }: { children: ReactNode }) {
     setUI((u) => ({ ...u, ...patch }));
   }, []);
 
-  const show = useCallback((text: string, undo?: () => void, failed?: boolean) => {
+  const show = useCallback((text: string, undo?: () => void, failed?: boolean, action?: ToastAction) => {
     clearTimeout(toastTimer.current);
     const id = Date.now();
-    setUI((u) => ({ ...u, toast: { text, undo, failed, id } }));
+    setUI((u) => ({ ...u, toast: { text, undo, failed, action, id } }));
     toastTimer.current = setTimeout(() => setUI((u) => (u.toast?.id === id ? { ...u, toast: null } : u)), 5200);
   }, []);
 

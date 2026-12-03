@@ -214,6 +214,9 @@ type Config struct {
 	// CachedAgentModels returns an agent's already-cached model list in memory
 	// without triggering any subprocess or network discovery.
 	CachedAgentModels func(agent string) []runtime.Model
+	// AutoImportEvery is how often the agents' new conversations are imported, for the
+	// instances that import by themselves; zero uses 2 minutes (docs/session-import.md §2.5).
+	AutoImportEvery time.Duration
 	// GitRemoteSyncCooldown throttles on-demand background remote ref probes per
 	// repository; zero uses the production default (60s).
 	GitRemoteSyncCooldown time.Duration
@@ -389,6 +392,7 @@ type Engine struct {
 	gitSyncInFlight  map[string]bool
 	prSyncInFlight   map[string]bool
 	gitRefreshFlight *gitRefreshCall
+	imports          importState
 }
 
 type gitRefreshCall struct {
@@ -463,6 +467,8 @@ func Open(cfg Config) (*Engine, error) {
 	if err := e.recoverOrphans(); err != nil {
 		e.log.Warn("orphan recovery warning", "err", err)
 	}
+	e.wg.Add(1)
+	go e.autoImportLoop()
 	return e, nil
 }
 
@@ -2429,6 +2435,26 @@ func isSubagent(req *sessionv1.StartSessionRequest) bool {
 	return req.ParentSessionId != "" && req.ParentRelationship != "her"
 }
 
+// completeSelection fills in a new session's model selection: the instance, and the model and
+// options the owner set for it, else its default.
+func (e *Engine) completeSelection(ctx context.Context, instCfg *sessionv1.ProviderInstanceConfig, dir string, sel *sessionv1.ModelSelection) (*sessionv1.ModelSelection, error) {
+	if sel.InstanceId == "" {
+		sel.InstanceId = instCfg.InstanceId
+	}
+	if e.cfg.ResolveSelection != nil {
+		return e.cfg.ResolveSelection(sel.InstanceId, sel)
+	}
+	if sel.Model == "" {
+		resolvedInst := e.cat.ResolveInstance(ctx, instCfg, dir, false)
+		def := catalog.DefaultSelection(resolvedInst)
+		sel.Model = def.Model
+		if len(sel.Options) == 0 {
+			sel.Options = def.Options
+		}
+	}
+	return sel, nil
+}
+
 func (e *Engine) StartSession(ctx context.Context, p *Principal, req *sessionv1.StartSessionRequest) (*sessionv1.StartSessionResponse, error) {
 	if p == nil {
 		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("missing principal"))
@@ -2482,22 +2508,8 @@ func (e *Engine) StartSession(ctx context.Context, p *Principal, req *sessionv1.
 	if err := e.projectAllowsInstance(projectID, instCfg.InstanceId); err != nil {
 		return nil, err
 	}
-	if sel.InstanceId == "" {
-		sel.InstanceId = instCfg.InstanceId
-	}
-	if e.cfg.ResolveSelection != nil {
-		var sErr error
-		sel, sErr = e.cfg.ResolveSelection(sel.InstanceId, sel)
-		if sErr != nil {
-			return nil, sErr
-		}
-	} else if sel.Model == "" {
-		resolvedInst := e.cat.ResolveInstance(ctx, instCfg, ws.Path, false)
-		def := catalog.DefaultSelection(resolvedInst)
-		sel.Model = def.Model
-		if len(sel.Options) == 0 {
-			sel.Options = def.Options
-		}
+	if sel, err = e.completeSelection(ctx, instCfg, ws.Path, sel); err != nil {
+		return nil, err
 	}
 
 	reqRuntimeMode := defaultRuntimeModeFor(p, req.RuntimeMode)
@@ -6628,6 +6640,7 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 						Kind:      sessionv1.TurnItemKind_TURN_ITEM_KIND_SYSTEM_NOTICE,
 						Status:    "completed",
 						Text:      text,
+						Code:      ev.ErrorCode,
 					}
 					if err := tx.PutTurnItem(it); err != nil {
 						return err

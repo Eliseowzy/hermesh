@@ -84,6 +84,7 @@ const terminalCommands: Record<TerminalCommand, string> = {
   copilotLogin: "copilot",
   opencodeLogin: "opencode auth login",
   qoderLogin: "qodercli",
+  qoderCnLogin: "qoderclicn",
   qwenLogin: "qwen",
   kimiLogin: "kimi",
   codebuddyLogin: "codebuddy",

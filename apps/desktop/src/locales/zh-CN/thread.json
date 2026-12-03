@@ -22,6 +22,7 @@
     "environment": "环境",
     "projectsOn": "{{machine}} 上的项目",
     "addProject": "添加项目…",
+    "importSessions": "导入会话…",
     "offlineQueues": "离线 · 消息会排队到它上线",
     "worktreeHint": "每个任务一个分支，不碰你正在改的文件",
     "notRepo": "不是 git 仓库，只能原地工作",

@@ -306,6 +306,59 @@ type Deleter interface {
 	Delete(ctx context.Context, ref string) error
 }
 
+// NativeSession is a conversation an agent keeps itself, outside Hermesh (a Codex thread).
+type NativeSession struct {
+	ID        string
+	Title     string
+	Preview   string
+	Cwd       string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	// The model and reasoning effort it last used, when the agent records them: it goes on with them.
+	Model  string
+	Effort string
+}
+
+// NativeListOptions narrows ListNativeSessions.
+type NativeListOptions struct {
+	// Since: only those updated since; zero, all.
+	Since time.Time
+	// Max: at most so many (the rest make capped).
+	Max int
+}
+
+// NativeConversation is a NativeSession read back: its latest turns, oldest first.
+type NativeConversation struct {
+	NativeSession
+	Turns []NativeTurn
+	// Earlier: turns before these were left out.
+	Earlier bool
+}
+
+// NativeTurn is one turn of a NativeSession: the owner's words and the agent's replies.
+type NativeTurn struct {
+	ID          string
+	Prompt      string
+	Replies     []string
+	Status      sessionv1.RunStatus
+	StartedAt   time.Time
+	CompletedAt time.Time
+}
+
+// ErrNotImportable: the instance's agent neither lists nor reads back the conversations it keeps
+// (an ACP agent without session/list and session/load).
+var ErrNotImportable = errors.New("this agent's own sessions cannot be imported")
+
+// SessionImporter is implemented by a Driver whose agent lists the conversations it keeps
+// and reads them back, for the owner to import them as sessions (docs/session-import.md).
+type SessionImporter interface {
+	// ListNativeSessions: the owner's conversations, the most recently updated first,
+	// leaving out those Hermesh started; capped: there were more than opts.Max.
+	ListNativeSessions(ctx context.Context, cfg *sessionv1.ProviderInstanceConfig, opts NativeListOptions) (sessions []NativeSession, capped bool, err error)
+	// ReadNativeSession: the conversation and its latest turns, at most maxTurns.
+	ReadNativeSession(ctx context.Context, cfg *sessionv1.ProviderInstanceConfig, id string, maxTurns int) (*NativeConversation, error)
+}
+
 // BackgroundController is optionally implemented by Sessions that can stop a
 // running background task (either individually or session-wide).
 type BackgroundController interface {

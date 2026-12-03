@@ -95,6 +95,24 @@ const (
 	// SessionServiceDeleteSessionProcedure is the fully-qualified name of the SessionService's
 	// DeleteSession RPC.
 	SessionServiceDeleteSessionProcedure = "/hermesh.session.v1.SessionService/DeleteSession"
+	// SessionServiceListImportableSessionsProcedure is the fully-qualified name of the SessionService's
+	// ListImportableSessions RPC.
+	SessionServiceListImportableSessionsProcedure = "/hermesh.session.v1.SessionService/ListImportableSessions"
+	// SessionServiceImportSessionProcedure is the fully-qualified name of the SessionService's
+	// ImportSession RPC.
+	SessionServiceImportSessionProcedure = "/hermesh.session.v1.SessionService/ImportSession"
+	// SessionServiceImportSessionsProcedure is the fully-qualified name of the SessionService's
+	// ImportSessions RPC.
+	SessionServiceImportSessionsProcedure = "/hermesh.session.v1.SessionService/ImportSessions"
+	// SessionServiceGetImportJobProcedure is the fully-qualified name of the SessionService's
+	// GetImportJob RPC.
+	SessionServiceGetImportJobProcedure = "/hermesh.session.v1.SessionService/GetImportJob"
+	// SessionServiceStopImportJobProcedure is the fully-qualified name of the SessionService's
+	// StopImportJob RPC.
+	SessionServiceStopImportJobProcedure = "/hermesh.session.v1.SessionService/StopImportJob"
+	// SessionServiceSetAutoImportProcedure is the fully-qualified name of the SessionService's
+	// SetAutoImport RPC.
+	SessionServiceSetAutoImportProcedure = "/hermesh.session.v1.SessionService/SetAutoImport"
 	// SessionServiceUploadBlobProcedure is the fully-qualified name of the SessionService's UploadBlob
 	// RPC.
 	SessionServiceUploadBlobProcedure = "/hermesh.session.v1.SessionService/UploadBlob"
@@ -151,6 +169,17 @@ type SessionServiceClient interface {
 	GetDiff(context.Context, *v1.GetDiffRequest) (*v1.GetDiffResponse, error)
 	ForkSession(context.Context, *v1.ForkSessionRequest) (*v1.ForkSessionResponse, error)
 	DeleteSession(context.Context, *v1.DeleteSessionRequest) (*v1.DeleteSessionResponse, error)
+	// Conversations an agent keeps itself, outside Hermesh, in a project's folder, that the
+	// owner can bring in as sessions to go on with (docs/session-import.md).
+	ListImportableSessions(context.Context, *v1.ListImportableSessionsRequest) (*v1.ListImportableSessionsResponse, error)
+	ImportSession(context.Context, *v1.ImportSessionRequest) (*v1.ImportSessionResponse, error)
+	// Imports many in the background, as a job of the machine's; the owner adds a project for
+	// each folder that has none first.
+	ImportSessions(context.Context, *v1.ImportSessionsRequest) (*v1.ImportSessionsResponse, error)
+	GetImportJob(context.Context, *v1.GetImportJobRequest) (*v1.ImportJob, error)
+	StopImportJob(context.Context, *v1.StopImportJobRequest) (*v1.ImportJob, error)
+	// Imports the agent's new conversations by itself from now on (docs/session-import.md §2.5).
+	SetAutoImport(context.Context, *v1.SetAutoImportRequest) (*v1.SetAutoImportResponse, error)
 	UploadBlob(context.Context, *v1.UploadBlobRequest) (*v1.UploadBlobResponse, error)
 	DownloadBlob(context.Context, *v1.DownloadBlobRequest) (*v1.DownloadBlobResponse, error)
 	ListOutbox(context.Context, *v1.ListOutboxRequest) (*v1.ListOutboxResponse, error)
@@ -305,6 +334,42 @@ func NewSessionServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(sessionServiceMethods.ByName("DeleteSession")),
 			connect.WithClientOptions(opts...),
 		),
+		listImportableSessions: connect.NewClient[v1.ListImportableSessionsRequest, v1.ListImportableSessionsResponse](
+			httpClient,
+			baseURL+SessionServiceListImportableSessionsProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("ListImportableSessions")),
+			connect.WithClientOptions(opts...),
+		),
+		importSession: connect.NewClient[v1.ImportSessionRequest, v1.ImportSessionResponse](
+			httpClient,
+			baseURL+SessionServiceImportSessionProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("ImportSession")),
+			connect.WithClientOptions(opts...),
+		),
+		importSessions: connect.NewClient[v1.ImportSessionsRequest, v1.ImportSessionsResponse](
+			httpClient,
+			baseURL+SessionServiceImportSessionsProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("ImportSessions")),
+			connect.WithClientOptions(opts...),
+		),
+		getImportJob: connect.NewClient[v1.GetImportJobRequest, v1.ImportJob](
+			httpClient,
+			baseURL+SessionServiceGetImportJobProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("GetImportJob")),
+			connect.WithClientOptions(opts...),
+		),
+		stopImportJob: connect.NewClient[v1.StopImportJobRequest, v1.ImportJob](
+			httpClient,
+			baseURL+SessionServiceStopImportJobProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("StopImportJob")),
+			connect.WithClientOptions(opts...),
+		),
+		setAutoImport: connect.NewClient[v1.SetAutoImportRequest, v1.SetAutoImportResponse](
+			httpClient,
+			baseURL+SessionServiceSetAutoImportProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("SetAutoImport")),
+			connect.WithClientOptions(opts...),
+		),
 		uploadBlob: connect.NewClient[v1.UploadBlobRequest, v1.UploadBlobResponse](
 			httpClient,
 			baseURL+SessionServiceUploadBlobProcedure,
@@ -391,6 +456,12 @@ type sessionServiceClient struct {
 	getDiff                *connect.Client[v1.GetDiffRequest, v1.GetDiffResponse]
 	forkSession            *connect.Client[v1.ForkSessionRequest, v1.ForkSessionResponse]
 	deleteSession          *connect.Client[v1.DeleteSessionRequest, v1.DeleteSessionResponse]
+	listImportableSessions *connect.Client[v1.ListImportableSessionsRequest, v1.ListImportableSessionsResponse]
+	importSession          *connect.Client[v1.ImportSessionRequest, v1.ImportSessionResponse]
+	importSessions         *connect.Client[v1.ImportSessionsRequest, v1.ImportSessionsResponse]
+	getImportJob           *connect.Client[v1.GetImportJobRequest, v1.ImportJob]
+	stopImportJob          *connect.Client[v1.StopImportJobRequest, v1.ImportJob]
+	setAutoImport          *connect.Client[v1.SetAutoImportRequest, v1.SetAutoImportResponse]
 	uploadBlob             *connect.Client[v1.UploadBlobRequest, v1.UploadBlobResponse]
 	downloadBlob           *connect.Client[v1.DownloadBlobRequest, v1.DownloadBlobResponse]
 	listOutbox             *connect.Client[v1.ListOutboxRequest, v1.ListOutboxResponse]
@@ -584,6 +655,60 @@ func (c *sessionServiceClient) DeleteSession(ctx context.Context, req *v1.Delete
 	return nil, err
 }
 
+// ListImportableSessions calls hermesh.session.v1.SessionService.ListImportableSessions.
+func (c *sessionServiceClient) ListImportableSessions(ctx context.Context, req *v1.ListImportableSessionsRequest) (*v1.ListImportableSessionsResponse, error) {
+	response, err := c.listImportableSessions.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// ImportSession calls hermesh.session.v1.SessionService.ImportSession.
+func (c *sessionServiceClient) ImportSession(ctx context.Context, req *v1.ImportSessionRequest) (*v1.ImportSessionResponse, error) {
+	response, err := c.importSession.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// ImportSessions calls hermesh.session.v1.SessionService.ImportSessions.
+func (c *sessionServiceClient) ImportSessions(ctx context.Context, req *v1.ImportSessionsRequest) (*v1.ImportSessionsResponse, error) {
+	response, err := c.importSessions.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// GetImportJob calls hermesh.session.v1.SessionService.GetImportJob.
+func (c *sessionServiceClient) GetImportJob(ctx context.Context, req *v1.GetImportJobRequest) (*v1.ImportJob, error) {
+	response, err := c.getImportJob.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// StopImportJob calls hermesh.session.v1.SessionService.StopImportJob.
+func (c *sessionServiceClient) StopImportJob(ctx context.Context, req *v1.StopImportJobRequest) (*v1.ImportJob, error) {
+	response, err := c.stopImportJob.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// SetAutoImport calls hermesh.session.v1.SessionService.SetAutoImport.
+func (c *sessionServiceClient) SetAutoImport(ctx context.Context, req *v1.SetAutoImportRequest) (*v1.SetAutoImportResponse, error) {
+	response, err := c.setAutoImport.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // UploadBlob calls hermesh.session.v1.SessionService.UploadBlob.
 func (c *sessionServiceClient) UploadBlob(ctx context.Context, req *v1.UploadBlobRequest) (*v1.UploadBlobResponse, error) {
 	response, err := c.uploadBlob.CallUnary(ctx, connect.NewRequest(req))
@@ -695,6 +820,17 @@ type SessionServiceHandler interface {
 	GetDiff(context.Context, *v1.GetDiffRequest) (*v1.GetDiffResponse, error)
 	ForkSession(context.Context, *v1.ForkSessionRequest) (*v1.ForkSessionResponse, error)
 	DeleteSession(context.Context, *v1.DeleteSessionRequest) (*v1.DeleteSessionResponse, error)
+	// Conversations an agent keeps itself, outside Hermesh, in a project's folder, that the
+	// owner can bring in as sessions to go on with (docs/session-import.md).
+	ListImportableSessions(context.Context, *v1.ListImportableSessionsRequest) (*v1.ListImportableSessionsResponse, error)
+	ImportSession(context.Context, *v1.ImportSessionRequest) (*v1.ImportSessionResponse, error)
+	// Imports many in the background, as a job of the machine's; the owner adds a project for
+	// each folder that has none first.
+	ImportSessions(context.Context, *v1.ImportSessionsRequest) (*v1.ImportSessionsResponse, error)
+	GetImportJob(context.Context, *v1.GetImportJobRequest) (*v1.ImportJob, error)
+	StopImportJob(context.Context, *v1.StopImportJobRequest) (*v1.ImportJob, error)
+	// Imports the agent's new conversations by itself from now on (docs/session-import.md §2.5).
+	SetAutoImport(context.Context, *v1.SetAutoImportRequest) (*v1.SetAutoImportResponse, error)
 	UploadBlob(context.Context, *v1.UploadBlobRequest) (*v1.UploadBlobResponse, error)
 	DownloadBlob(context.Context, *v1.DownloadBlobRequest) (*v1.DownloadBlobResponse, error)
 	ListOutbox(context.Context, *v1.ListOutboxRequest) (*v1.ListOutboxResponse, error)
@@ -845,6 +981,42 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 		connect.WithSchema(sessionServiceMethods.ByName("DeleteSession")),
 		connect.WithHandlerOptions(opts...),
 	)
+	sessionServiceListImportableSessionsHandler := connect.NewUnaryHandlerSimple(
+		SessionServiceListImportableSessionsProcedure,
+		svc.ListImportableSessions,
+		connect.WithSchema(sessionServiceMethods.ByName("ListImportableSessions")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sessionServiceImportSessionHandler := connect.NewUnaryHandlerSimple(
+		SessionServiceImportSessionProcedure,
+		svc.ImportSession,
+		connect.WithSchema(sessionServiceMethods.ByName("ImportSession")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sessionServiceImportSessionsHandler := connect.NewUnaryHandlerSimple(
+		SessionServiceImportSessionsProcedure,
+		svc.ImportSessions,
+		connect.WithSchema(sessionServiceMethods.ByName("ImportSessions")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sessionServiceGetImportJobHandler := connect.NewUnaryHandlerSimple(
+		SessionServiceGetImportJobProcedure,
+		svc.GetImportJob,
+		connect.WithSchema(sessionServiceMethods.ByName("GetImportJob")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sessionServiceStopImportJobHandler := connect.NewUnaryHandlerSimple(
+		SessionServiceStopImportJobProcedure,
+		svc.StopImportJob,
+		connect.WithSchema(sessionServiceMethods.ByName("StopImportJob")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sessionServiceSetAutoImportHandler := connect.NewUnaryHandlerSimple(
+		SessionServiceSetAutoImportProcedure,
+		svc.SetAutoImport,
+		connect.WithSchema(sessionServiceMethods.ByName("SetAutoImport")),
+		connect.WithHandlerOptions(opts...),
+	)
 	sessionServiceUploadBlobHandler := connect.NewUnaryHandlerSimple(
 		SessionServiceUploadBlobProcedure,
 		svc.UploadBlob,
@@ -949,6 +1121,18 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 			sessionServiceForkSessionHandler.ServeHTTP(w, r)
 		case SessionServiceDeleteSessionProcedure:
 			sessionServiceDeleteSessionHandler.ServeHTTP(w, r)
+		case SessionServiceListImportableSessionsProcedure:
+			sessionServiceListImportableSessionsHandler.ServeHTTP(w, r)
+		case SessionServiceImportSessionProcedure:
+			sessionServiceImportSessionHandler.ServeHTTP(w, r)
+		case SessionServiceImportSessionsProcedure:
+			sessionServiceImportSessionsHandler.ServeHTTP(w, r)
+		case SessionServiceGetImportJobProcedure:
+			sessionServiceGetImportJobHandler.ServeHTTP(w, r)
+		case SessionServiceStopImportJobProcedure:
+			sessionServiceStopImportJobHandler.ServeHTTP(w, r)
+		case SessionServiceSetAutoImportProcedure:
+			sessionServiceSetAutoImportHandler.ServeHTTP(w, r)
 		case SessionServiceUploadBlobProcedure:
 			sessionServiceUploadBlobHandler.ServeHTTP(w, r)
 		case SessionServiceDownloadBlobProcedure:
@@ -1060,6 +1244,30 @@ func (UnimplementedSessionServiceHandler) ForkSession(context.Context, *v1.ForkS
 
 func (UnimplementedSessionServiceHandler) DeleteSession(context.Context, *v1.DeleteSessionRequest) (*v1.DeleteSessionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.session.v1.SessionService.DeleteSession is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) ListImportableSessions(context.Context, *v1.ListImportableSessionsRequest) (*v1.ListImportableSessionsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.session.v1.SessionService.ListImportableSessions is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) ImportSession(context.Context, *v1.ImportSessionRequest) (*v1.ImportSessionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.session.v1.SessionService.ImportSession is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) ImportSessions(context.Context, *v1.ImportSessionsRequest) (*v1.ImportSessionsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.session.v1.SessionService.ImportSessions is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) GetImportJob(context.Context, *v1.GetImportJobRequest) (*v1.ImportJob, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.session.v1.SessionService.GetImportJob is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) StopImportJob(context.Context, *v1.StopImportJobRequest) (*v1.ImportJob, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.session.v1.SessionService.StopImportJob is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) SetAutoImport(context.Context, *v1.SetAutoImportRequest) (*v1.SetAutoImportResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.session.v1.SessionService.SetAutoImport is not implemented"))
 }
 
 func (UnimplementedSessionServiceHandler) UploadBlob(context.Context, *v1.UploadBlobRequest) (*v1.UploadBlobResponse, error) {

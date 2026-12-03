@@ -30,6 +30,13 @@
 //	                         <thread>.busy), as Codex 0.169 does, which
 //	                         thread/fork still copies; each of these calls
 //	                         is appended to calls in it
+//	FAKE_CODEX_HISTORY       a JSON file of threads Codex keeps, the most
+//	                         recently updated first, as [{"id","cwd","name",
+//	                         "preview","originator","created" (unix seconds;
+//	                         default an hour ago),"turns":[{"id","prompt",
+//	                         "reply"}]}]: thread/list (by cwd, if asked),
+//	                         thread/read and thread/turns/list (summary view,
+//	                         newest first) answer from it
 //
 // model/list offers gpt-fake-big (the default) and gpt-fake-small;
 // config/read answers FAKE_CODEX_CONFIG, a JSON object (default {});
@@ -151,6 +158,69 @@ func threads(m msg) bool {
 	return true
 }
 
+// history answers thread/list, thread/read and thread/turns/list from FAKE_CODEX_HISTORY,
+// as Codex 0.173 does. It reports whether it answered.
+func history(m msg) bool {
+	file := os.Getenv("FAKE_CODEX_HISTORY")
+	if file == "" || (m.Method != "thread/list" && m.Method != "thread/read" && m.Method != "thread/turns/list") {
+		return false
+	}
+	type turn struct{ ID, Prompt, Reply string }
+	var threads []struct {
+		ID, Cwd, Name, Preview string
+		Originator             *string
+		Created                int64
+		Turns                  []turn
+	}
+	b, _ := os.ReadFile(file)
+	json.Unmarshal(b, &threads)
+	var p struct {
+		Cwd      string `json:"cwd"`
+		ThreadID string `json:"threadId"`
+	}
+	json.Unmarshal(m.Params, &p)
+	now := time.Now().Unix()
+	thread := func(i int) map[string]any {
+		t := threads[i]
+		created := cmp.Or(t.Created, now-3600)
+		return map[string]any{"id": t.ID, "cwd": t.Cwd, "name": t.Name, "preview": t.Preview, "originator": t.Originator,
+			"updatedAt": max(now-int64(i)*60, created), "createdAt": created, "parentThreadId": nil, "ephemeral": false}
+	}
+	switch m.Method {
+	case "thread/list":
+		data := []any{}
+		for i, t := range threads {
+			if p.Cwd == "" || t.Cwd == p.Cwd {
+				data = append(data, thread(i))
+			}
+		}
+		reply(m.ID, map[string]any{"data": data, "nextCursor": nil, "backwardsCursor": nil})
+		return true
+	}
+	for i, t := range threads {
+		if t.ID != p.ThreadID {
+			continue
+		}
+		if m.Method == "thread/read" {
+			reply(m.ID, map[string]any{"thread": thread(i)})
+			return true
+		}
+		data := []any{}
+		for j := len(t.Turns) - 1; j >= 0; j-- {
+			tu := t.Turns[j]
+			at := now - 3600 + int64(j)*60
+			data = append(data, map[string]any{"id": tu.ID, "status": "completed", "startedAt": at, "completedAt": at + 30, "itemsView": "summary", "items": []any{
+				map[string]any{"type": "userMessage", "id": tu.ID + "_u", "content": []any{map[string]any{"type": "text", "text": tu.Prompt, "text_elements": []any{}}}},
+				map[string]any{"type": "agentMessage", "id": tu.ID + "_a", "text": tu.Reply, "phase": "final_answer"},
+			}})
+		}
+		reply(m.ID, map[string]any{"data": data, "nextCursor": nil, "backwardsCursor": nil})
+		return true
+	}
+	fail(m.ID, "thread not found: "+p.ThreadID)
+	return true
+}
+
 type state struct {
 	mu       sync.Mutex
 	thread   string
@@ -207,6 +277,9 @@ func main() {
 			if threads(m) {
 				continue
 			}
+		}
+		if history(m) {
+			continue
 		}
 		switch m.Method {
 		case "initialize":

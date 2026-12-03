@@ -146,7 +146,7 @@ func TestDesktop(t *testing.T) {
 	specs, _ := filepath.Glob(filepath.Join(dir, "e2e", "*.spec.ts"))
 	for _, spec := range specs {
 		name := strings.TrimSuffix(filepath.Base(spec), ".spec.ts")
-		if name == "provider-maintenance" || name == "provider-versions" || name == "provider-install-login" { // Uses dedicated provider maintenance fixtures.
+		if name == "provider-maintenance" || name == "provider-versions" || name == "provider-install-login" || name == "session-import" || name == "session-import-first" { // Uses dedicated fixtures (TestDesktopSessionImport and TestDesktopFirstRunImport have their own).
 			continue
 		}
 		if name == "packaged" || name == "update" || name == "her" || name == "her-notifications" || name == "her-chatgpt" || name == "her-older" || name == "her-before" || name == "her-reply" || name == "progress" || name == "her-deliveries" || name == "her-page" || name == "her-conversations" || name == "her-provider-install" || name == "her-long" || name == "coldstart" || name == "remote-desktop" || name == "office-relay" { // TestDesktopPackaged, TestDesktopUpdate, TestDesktopHer, TestDesktopHerChatGPT, TestDesktopHerOlder, TestDesktopHerBeforeHer, TestDesktopHerReply, TestDesktopHerProgress, TestDesktopHerDeliveries, TestDesktopHerPage, TestDesktopHerConversations, TestDesktopHerProviderInstall, TestDesktopHerLong, TestDesktopColdStart, TestDesktopRemoteDesktop, TestDesktopOfficeRelay

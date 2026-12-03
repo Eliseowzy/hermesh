@@ -17,14 +17,20 @@ export function useUpdate(): UpdateInfo | undefined {
   return info;
 }
 
-/** Quiet, version-scoped reminder above the account; opening it never restarts. */
-export function UpdateReminder() {
+/** Whether an update is to be told of now (not snoozed). */
+const reminds = (info: UpdateInfo | undefined, now: number) => {
+  const u = info?.update;
+  if (!info || !u || (u.state !== "ready" && u.state !== "available")) return false;
+  return !(info.snoozedVersion === u.version && info.snoozedUntil > now);
+};
+
+/** Quiet, version-scoped reminder above the account; opening it never restarts. Other reminders wait for it (`other`). */
+export function UpdateReminder({ other }: { other?: React.ReactNode }) {
   const { t } = useTranslation("updates");
   const info = useUpdate();
   const now = useNow(60_000).getTime();
   const u = info?.update;
-  if (!info || !u || (u.state !== "ready" && u.state !== "available")) return null;
-  if (info.snoozedVersion === u.version && info.snoozedUntil > now) return null;
+  if (!reminds(info, now) || !u || (u.state !== "ready" && u.state !== "available")) return <>{other}</>;
   return (
     <button className="update-reminder" onClick={() => window.hermesh?.openUpdates()}>
       <Icon name="arrowD" />

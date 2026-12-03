@@ -214,6 +214,39 @@ html[data-ob="ink"]{color-scheme:dark;background:#09090b}
 .fr-gains div{font-size:11.5px;color:var(--l2);line-height:1.5;padding-left:10px;border-left:1.5px solid var(--aurora-1)}
 .fr-gains b{display:block;font-size:12.5px;color:var(--l1);font-weight:600}
 
+/* 2 Agent providers: importing Codex's own conversations (ImportCard.tsx, docs/session-import.md §2.1). */
+.fr-imp{position:relative;overflow:hidden;width:100%;margin-top:12px;display:flex;align-items:center;gap:12px;min-height:56px;padding:10px 14px 10px 12px;border-radius:10px;background:var(--grp);border:.5px solid var(--grp-bd);text-align:left}
+.fr-imp.in{animation:fr-drop .5s var(--ob-ease) .4s both}
+.fr-imp .t{flex:1;min-width:0}
+.fr-imp .t b{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600}
+.fr-imp .t small{display:block;margin-top:1px;font-size:11.5px;color:var(--l2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fr-imp .ok{display:inline-flex;color:var(--green)}
+.fr-imp .ok .ic{width:13px;height:13px}
+.fr-imp-bar{position:absolute;left:0;bottom:0;height:2px;background:linear-gradient(90deg,var(--aurora-0),var(--aurora-1),var(--aurora-2));transition:width .6s var(--ob-ease)}
+.fr-imp-spin{width:14px;height:14px;flex:none;border-radius:50%;border:1.6px solid var(--l4);border-top-color:var(--accent-t);animation:spin .8s linear infinite}
+.fr-imp-sheet .sb{max-height:368px;overflow-y:auto;gap:0}
+.fr-imp-sheet .fr-grp{margin-bottom:6px}
+.fr-imp-gh{display:flex;align-items:center;gap:7px;padding:8px 2px 6px;font-size:11.5px;color:var(--l2)}
+.fr-imp-gh .ic{width:13px;height:13px}
+.fr-imp-gh b{color:var(--l1);font-weight:600;font-size:12px}
+.fr-imp-gh .path{min-width:0;font:11px var(--mono);color:var(--l3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fr-imp-gh .newp{flex:none;display:inline-flex;align-items:center;height:17px;padding:0 6px;border-radius:5px;background:var(--fill2);font-size:10.5px;color:var(--l2)}
+.fr-imp-row{width:100%;display:flex;align-items:center;gap:11px;min-height:40px;padding:8px 12px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;position:relative}
+.fr-imp-row+.fr-imp-row::before{content:"";position:absolute;left:41px;right:0;top:0;border-top:.5px solid var(--sep)}
+.fr-imp-row:hover{background:var(--fill)}
+.fr-imp-row .n{flex:1;min-width:0;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fr-imp-row .n small{display:block;font:11px var(--mono);color:var(--l3);overflow:hidden;text-overflow:ellipsis}
+.fr-imp-row .w{flex:none;font-size:11.5px;color:var(--l3);font-variant-numeric:tabular-nums}
+.fr-imp-rd{width:18px;height:18px;flex:none;border-radius:50%;box-shadow:inset 0 0 0 1.4px var(--l4);display:grid;place-items:center;color:#fff}
+.fr-imp-rd .ic{width:11px;height:11px;stroke-width:2}
+.fr-imp-rd.on{background:var(--accent);box-shadow:none}
+.fr-imp-cap{margin:10px 2px 6px;font-size:11.5px;color:var(--l3)}
+.fr-imp-wait{display:grid;place-items:center;height:120px}
+.fr-imp-note{display:flex;align-items:center;gap:7px;margin:8px 18px 0;font-size:11.5px;color:var(--l3)}
+.fr-imp-note .ic{width:12px;height:12px}
+.fr-imp-err{margin:8px 18px 0;font-size:12px;color:var(--red)}
+.fr-imp-left{margin-right:auto;font-size:12px;color:var(--l2)}
+
 /* Sheets over the first run (§4.3, §5.6.3). */
 .fr-scrim{position:absolute;inset:0;background:var(--scrim);display:flex;align-items:flex-start;justify-content:center;z-index:6;animation:fr-fade .2s ease both}
 .fr-sheet{margin-top:44px;width:480px;max-height:calc(100% - 64px);overflow:auto;display:flex;flex-direction:column;background:var(--win);border-radius:12px;box-shadow:var(--shadow-win);animation:fr-drop .35s var(--ob-ease) both}

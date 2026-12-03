@@ -607,8 +607,9 @@ func (d *Driver) StartSession(ctx context.Context, spec runtime.StartSpec) (runt
 	})
 	if forked {
 		s.emit(runtime.Event{
-			Kind: runtime.EventNotice,
-			Text: "Thread is open in another Codex program; continued in a copy of the conversation.",
+			Kind:      runtime.EventNotice,
+			Text:      "Thread is open in another Codex program; continued in a copy of the conversation.",
+			ErrorCode: "forked_copy",
 		})
 	}
 	if method == "thread/resume" {

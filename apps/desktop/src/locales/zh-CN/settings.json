@@ -440,7 +440,19 @@
     "disabled": "已禁用",
     "toggleLabel": "启用或禁用 {{agent}}",
     "enableTitle": "启用 {{agent}}",
-    "enableDesc": "禁用后，{{machine}} 上的该提供方会从模型选择、Mesh、MCP 和 CLI 中完全隐藏，也不再接受新任务"
+    "enableDesc": "禁用后，{{machine}} 上的该提供方会从模型选择、Mesh、MCP 和 CLI 中完全隐藏，也不再接受新任务",
+    "importHead": "会话导入",
+    "importTitle": "导入 {{agent}} 会话",
+    "importLeft_one": "{{machine}} 上最近 30 天有 {{count}} 个会话可以导入，在 {{folders}} 个文件夹里；",
+    "importLeft_other": "{{machine}} 上最近 30 天有 {{count}} 个会话可以导入，在 {{folders}} 个文件夹里；",
+    "importNone": "最近 30 天没有可导入的会话；",
+    "importDone": "已导入 {{count}} 个。导入后接着原来的对话继续。",
+    "importReading": "正在读取 {{agent}} 的会话…",
+    "importGo": "导入…",
+    "autoTitle": "自动导入新会话",
+    "autoDesc": "打开后，{{agent}} 里在已是项目的文件夹中新开始的会话会自动出现在 Hermesh，不再提醒。临时目录和新文件夹不包括在内。",
+    "importOffline": "环境离线，连上后显示",
+    "importableCount_other": "{{count}} 个会话可导入"
   },
   "projects": {
     "none": "还没有项目",

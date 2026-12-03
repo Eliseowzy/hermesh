@@ -87,6 +87,7 @@ import { openRemoteDesktop } from "./screen/ScreenPanel";
 import { canShowRemoteDesktopInMenu } from "./screenModel";
 import { TitleInput, archive, archiveMenuLabel, canArchive, confirmDelete, grantLabel, togglePin, unarchive } from "./Sidebar";
 import { errorText, useStore, type RewindTurnChoice } from "./store";
+import { importAgent, importsFrom, useImportables, waiting } from "./importJobs";
 import { Background, BackgroundLine, openBackground } from "./session/Background";
 import { ChatFrame, Failed, PromptNote, QuoteShow, Row, Stale, Unread, UserBubble, rowHeights, rowsOf, type ChatRow } from "./session/Chat";
 import { addQuote, flashWords, MarkedWords, QuotesTray, SelectionPill, sendsAlone, type Quote } from "./quoting";
@@ -779,6 +780,10 @@ export function SessionPage() {
     ? (projection?.session?.sessionId === activeSessionId ? projection : keptProjections.get(activeSessionId) ?? null)
     : null;
   const activeInst = findProviderInstance(providers, modelSel.instanceId);
+  // Agents keeping conversations of their own on the machine, whichever is chosen: importing them (docs/session-import.md §2.4).
+  const importers = providers.filter((p) => importsFrom(p) && providerUnusable(p, []) === "");
+  const importsHere = importers.length > 0 && effectiveProjectId !== SCRATCH_PROJECT;
+  const importables = useImportables(effectiveMachineId, importers.map((p) => p.instanceId), isNewSession && importsHere, effectiveProjectId);
   const clampedMode = clampRuntimeMode(runtimeMode, maxCeiling);
   const queuedRuns = useMemo(() => queuedRunsOf(activeProjection), [activeProjection]);
   const pendingReq = useMemo(() => pendingRequestOf(activeProjection), [activeProjection]);
@@ -1243,6 +1248,19 @@ export function SessionPage() {
       choice={choice}
       onMachine={pickMachine}
       onProject={(pid) => pickProject(machineId, pid)}
+      importFrom={
+        importsHere && importables?.size
+          ? (() => {
+              // One entry for every agent: the sheet shows those with conversations here, or all to say none.
+              const answered = importers.filter((p) => importables.has(p.instanceId));
+              const some = answered.filter((p) => importables.get(p.instanceId)!.total > 0);
+              return {
+                count: answered.reduce((n, p) => n + waiting(importables.get(p.instanceId)), 0),
+                open: () => st.set({ sheet: { kind: "importSessions", machineId: effectiveMachineId, projectId: effectiveProjectId, agents: (some.length ? some : answered).map(importAgent) } }),
+              };
+            })()
+          : undefined
+      }
       after={<ConnectionLine machine={targetMachine} linkUp={reachable} work={busySend ? { text: t("work.starting") } : undefined} delayWork />}
       onAddProject={() =>
         st.set({
@@ -2239,13 +2257,21 @@ export function SessionPage() {
                     )
                   }
                   head={
-                    archived && session && (
-                      <div className="anote">
-                        <Icon name="archive" className="sm" />
-                        {ts(session.workspaceStrategy?.worktreeKept ? "chat.archivedKept" : "chat.archived")}
-                        <button className="link" onClick={() => unarchive(st, session)}>{ts("chat.unarchive")}</button>
-                      </div>
-                    )
+                    <>
+                      {archived && session && (
+                        <div className="anote">
+                          <Icon name="archive" className="sm" />
+                          {ts(session.workspaceStrategy?.worktreeKept ? "chat.archivedKept" : "chat.archived")}
+                          <button className="link" onClick={() => unarchive(st, session)}>{ts("chat.unarchive")}</button>
+                        </div>
+                      )}
+                      {session?.importedFrom && (
+                        <div className="tnote" data-testid="imported-from">
+                          {ts("chat.importedFrom", { agent: codingAgentTitle(session.importedFrom.driver) })}
+                          {session.importedFrom.earlierOmitted && <> · {ts("chat.earlierOmitted", { agent: codingAgentTitle(session.importedFrom.driver) })}</>}
+                        </div>
+                      )}
+                    </>
                   }
                   foot={
                     session && (

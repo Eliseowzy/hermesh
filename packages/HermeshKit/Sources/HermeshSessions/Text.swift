@@ -224,6 +224,7 @@ public func agentTitle(_ id: String) -> String {
     case "kimi": "Kimi"
     case "kiro": "Kiro"
     case "qoder": "Qoder"
+    case "qoder-cn": "Qoder CN"
     case "deepseek": "DeepSeek Harness"
     case "codebuddy": "CodeBuddy Code"
     case "grok": "Grok"

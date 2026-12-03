@@ -118,6 +118,7 @@ import { preloadCodeView } from "./session/files/FileView";
 import { SidePanel } from "./session/files/SidePanel";
 import { panelOf, setOpen as setPanelOpen, usePanelOpen } from "./session/files/panel";
 import { AgentEmptyAsk, Aurora, BothEmptyAsk, HerAsk, herMachine, nextWhoForKey, Presence, rememberedWho, rememberWho, type Who } from "./session/Presence";
+import { markHerSwitchHintSeen, recordHerSwitchHintIgnoredSend, recordHerSwitchHintShown, shouldShowHerSwitchHint } from "./session/herSwitchHint";
 import "./session/composer.css";
 
 /**
@@ -313,6 +314,12 @@ export function SessionPage() {
   // Tracks whether the owner manually chose role/environment/model on this new-session visit so auto-Her fallback or initial agent lock does not fight them.
   const userPickedWhoRef = useRef(false);
   const pendingAgentRef = useRef<string | undefined>(undefined);
+  const [herTipVisible, setHerTipVisible] = useState(false);
+  const herTipShownVisitRef = useRef(false);
+  useEffect(() => {
+    herTipShownVisitRef.current = false;
+    setHerTipVisible(false);
+  }, [sel.kind, askedMachine, askedProject, askedAgent]);
   useEffect(() => {
     if (sel.kind !== "newSession" || !machinesKnown) return;
     userPickedWhoRef.current = false;
@@ -385,6 +392,8 @@ export function SessionPage() {
     rememberWho(next);
     setRise(true);
     if (next === "her") {
+      markHerSwitchHintSeen();
+      setHerTipVisible(false);
       setMachineId(herAt!.machineId);
       pickProject(herAt!.machineId, SCRATCH_PROJECT);
       setModelSel(herSelection(herAt!.machineId === effectiveMachineId ? providers : [], herAt!.machineId));
@@ -814,10 +823,14 @@ export function SessionPage() {
     if (patch.sel) {
       if (!activeSessionId) pendingAgentRef.current = patch.sel.instanceId !== HER ? patch.sel.instanceId : undefined;
       setModelSel(patch.sel);
-      if (!activeSessionId && patch.sel.instanceId === HER && effectiveMachineId) {
-        const her = providers.find((p) => p.instanceId === HER);
-        if (her && isDefaultHerSelection(her, patch.sel)) forgetHer(effectiveMachineId);
-        else rememberHer(effectiveMachineId, patch.sel);
+      if (!activeSessionId && patch.sel.instanceId === HER) {
+        markHerSwitchHintSeen();
+        setHerTipVisible(false);
+        if (effectiveMachineId) {
+          const her = providers.find((p) => p.instanceId === HER);
+          if (her && isDefaultHerSelection(her, patch.sel)) forgetHer(effectiveMachineId);
+          else rememberHer(effectiveMachineId, patch.sel);
+        }
       }
     }
     if (patch.rm) setRuntimeMode(patch.rm);
@@ -926,7 +939,9 @@ export function SessionPage() {
       // An agent's choices are kept for the next session; Her's stay hers (rememberWho).
       if (start.req.modelSelection?.instanceId === HER) {
         rememberWho("her");
+        markHerSwitchHintSeen();
       } else {
+        if (herTipShownVisitRef.current) recordHerSwitchHintIgnoredSend();
         const mid = start.req.machineId ?? "";
         const pid = start.req.projectId ?? "";
         const pr = findProject(mid, pid);
@@ -1110,6 +1125,38 @@ export function SessionPage() {
   const signedOutAgentId = agentEmpty ? agentPresence.signedOut[0] : undefined;
   const newSessionMood = bothEmpty ? "empty" : who === "her" && herAt ? "her" : agentEmpty ? (signedOutAgentId ? "signedOut" : "empty") : "agent";
 
+  // First-time Scheme B tip introducing Her switching on New Session (shows once per eligible visit, up to 3 visits or 2 ignored sends).
+  useEffect(() => {
+    if (activeSessionId || starting || bothEmpty || !herAt || who !== "agent" || agentEmpty) {
+      setHerTipVisible(false);
+      return;
+    }
+    if (!agentPresence.known || herTipShownVisitRef.current) return;
+    if (
+      !shouldShowHerSwitchHint({
+        hasHer: true,
+        who,
+        agentKnown: agentPresence.known,
+        agentEmpty,
+        rememberedWho: rememberedWho(),
+      })
+    ) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (herTipShownVisitRef.current) return;
+      herTipShownVisitRef.current = true;
+      recordHerSwitchHintShown();
+      setHerTipVisible(true);
+    }, 220);
+    return () => clearTimeout(timer);
+  }, [activeSessionId, starting, bothEmpty, herAt, who, agentEmpty, agentPresence.known]);
+
+  const dismissHerTip = () => {
+    markHerSwitchHintSeen();
+    setHerTipVisible(false);
+  };
+
   const openAgentSetup = () => window.hermesh?.openSettings(effectiveMachineId ? `env/${effectiveMachineId}/providers` : "env");
   const openAgentLogin = (agentId: string) => window.hermesh?.openSettings(effectiveMachineId ? `env/${effectiveMachineId}/providers/${agentId}` : "env");
   const openHerSetup = () => st.set({ selection: { kind: "her" } });
@@ -1155,7 +1202,15 @@ export function SessionPage() {
   };
   const placeRow = !activeSessionId && who === "agent" && !agentEmpty && (project?.repo || project?.workspace === Workspace.WORKTREE) && <ComposerPlace place={place} branches={branches} onPlace={handlePlace} />;
   const presence = !activeSessionId && !bothEmpty ? (
-    <Presence who={who} onWho={chooseWho} presence={agentPresence} hasHer={Boolean(herAt)} />
+    <Presence
+      who={who}
+      onWho={chooseWho}
+      presence={agentPresence}
+      hasHer={Boolean(herAt)}
+      showHerTip={herTipVisible && who === "agent" && !agentEmpty && !starting}
+      herTipMuted={prompt.trim().length > 0}
+      onDismissHerTip={dismissHerTip}
+    />
   ) : undefined;
   const machinePickerNode = <MachinePicker machines={st.machines} machineId={effectiveMachineId} rise={rise} onMachine={pickMachine} />;
   const ask = bothEmpty ? (

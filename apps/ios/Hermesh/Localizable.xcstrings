@@ -23666,6 +23666,56 @@
           }
         }
       }
+    },
+    "Dismiss tip": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭提示"
+          }
+        }
+      }
+    },
+    "Got it": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "知道了"
+          }
+        }
+      }
+    },
+    "Tap Her’s avatar or swipe left to start a separate Her conversation without cluttering her main chat.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点击右侧头像或左右轻滑，新开一条独立的 Her 对话，不打乱主会话。"
+          }
+        }
+      }
+    },
+    "Try Her": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "试试交给 Her"
+          }
+        }
+      }
+    },
+    "You can start with Her too": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "也能发起 Her 对话"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

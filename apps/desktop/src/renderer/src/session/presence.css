@@ -1,9 +1,9 @@
 /* Who a new session goes to (Presence.tsx, docs/her-conversations.md §3.1). The light is the first run's
    (firstrun/ink.css .fr-aurora), the cat's motion her own (her/cat.css), the rise the first run's fr-rise. */
 @property --pr-c{syntax:"<color>";inherits:false;initial-value:transparent}
-.th-new{--pr-ease:cubic-bezier(.2,.8,.2,1);--pr-spring:cubic-bezier(.3,1.35,.5,1);--pr-ghost-bg:rgba(255,255,255,.08);--pr-ghost-bd:rgba(255,255,255,.32);--pr-badge-bg:rgba(38,39,46,.88);--pr-badge-bd:rgba(255,255,255,.18);--pr-badge-fg:rgba(255,255,255,.9);overflow:hidden}
-:root[data-theme=light] .th-new{--pr-ghost-bg:rgba(0,0,0,.045);--pr-ghost-bd:rgba(0,0,0,.26);--pr-badge-bg:rgba(255,255,255,.92);--pr-badge-bd:rgba(0,0,0,.14);--pr-badge-fg:rgba(0,0,0,.82)}
-@media (prefers-color-scheme:light){:root:not([data-theme=dark]) .th-new{--pr-ghost-bg:rgba(0,0,0,.045);--pr-ghost-bd:rgba(0,0,0,.26);--pr-badge-bg:rgba(255,255,255,.92);--pr-badge-bd:rgba(0,0,0,.14);--pr-badge-fg:rgba(0,0,0,.82)}}
+.th-new{--pr-ease:cubic-bezier(.2,.8,.2,1);--pr-spring:cubic-bezier(.3,1.35,.5,1);--pr-ghost-bg:rgba(255,255,255,.08);--pr-ghost-bd:rgba(255,255,255,.32);--pr-badge-bg:rgba(38,39,46,.88);--pr-badge-bd:rgba(255,255,255,.18);--pr-badge-fg:rgba(255,255,255,.9);--pr-tip-bg:rgba(36,37,46,.92);--pr-tip-bd:rgba(179,188,242,.28);--pr-tip-fg:#cfd6ff;--pr-tip-sh:0 12px 32px rgba(0,0,0,.46),0 2px 8px rgba(0,0,0,.26),inset 0 .5px 0 rgba(255,255,255,.12);overflow:hidden}
+:root[data-theme=light] .th-new{--pr-ghost-bg:rgba(0,0,0,.045);--pr-ghost-bd:rgba(0,0,0,.26);--pr-badge-bg:rgba(255,255,255,.92);--pr-badge-bd:rgba(0,0,0,.14);--pr-badge-fg:rgba(0,0,0,.82);--pr-tip-bg:rgba(255,255,255,.95);--pr-tip-bd:rgba(104,116,214,.24);--pr-tip-fg:#5362cc;--pr-tip-sh:0 12px 30px rgba(20,24,52,.13),0 2px 8px rgba(20,24,52,.07),inset 0 .5px 0 rgba(255,255,255,.9)}
+@media (prefers-color-scheme:light){:root:not([data-theme=dark]) .th-new{--pr-ghost-bg:rgba(0,0,0,.045);--pr-ghost-bd:rgba(0,0,0,.26);--pr-badge-bg:rgba(255,255,255,.92);--pr-badge-bd:rgba(0,0,0,.14);--pr-badge-fg:rgba(0,0,0,.82);--pr-tip-bg:rgba(255,255,255,.95);--pr-tip-bd:rgba(104,116,214,.24);--pr-tip-fg:#5362cc;--pr-tip-sh:0 12px 30px rgba(20,24,52,.13),0 2px 8px rgba(20,24,52,.07),inset 0 .5px 0 rgba(255,255,255,.9)}}
 .th-new[data-who=her]{--pr-mode:#b3bcf2}
 .th-new[data-who=agent]{--pr-mode:var(--accent)}
 .th-new[data-mood=empty]{--pr-mode:#7c8ca8}
@@ -61,7 +61,27 @@
 .pr-pair[data-who=her] .pr-her,.pr-pair[data-who=agent] .pr-agent{transform:none;cursor:default;z-index:2}
 .pr-pair[data-who=her] .pr-agent{transform:translateX(-92px) scale(.46);opacity:.54;filter:saturate(.45);z-index:1}
 .pr-pair[data-who=agent] .pr-her{transform:translateX(92px) scale(.46);opacity:.5;filter:saturate(.4);z-index:1}
+.pr-pair[data-who=agent].pr-tip-perk .pr-her{transform:translateX(92px) scale(.56);opacity:.95;filter:none}
+.pr-pair[data-who=agent].pr-tip-perk .pr-her:hover{transform:translateX(92px) scale(.62);opacity:1}
 .pr-pair .pr-a[aria-pressed=false]:hover{opacity:.92;filter:none}
+
+/* First-time Her switch Tip popover (Scheme B) */
+.pr-tip{position:absolute;bottom:calc(100% + 4px);right:-32px;width:256px;z-index:22;padding:12px 13px 11px;border-radius:14px;background:var(--pr-tip-bg);border:1px solid var(--pr-tip-bd);box-shadow:var(--pr-tip-sh);backdrop-filter:blur(24px) saturate(1.5);-webkit-backdrop-filter:blur(24px) saturate(1.5);text-align:left;transform-origin:78% bottom;animation:pr-tip-in .34s var(--pr-spring) both;transition:opacity .22s ease,transform .22s var(--pr-ease)}
+.pr-tip::before{content:"";position:absolute;right:54px;bottom:-5.5px;width:10px;height:10px;transform:rotate(45deg);background:var(--pr-tip-bg);border-right:1px solid var(--pr-tip-bd);border-bottom:1px solid var(--pr-tip-bd);border-radius:1.5px}
+.pr-tip.muted{opacity:0;transform:translateY(4px) scale(.97);pointer-events:none}
+.pr-tip-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
+.pr-tip-title{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:var(--fw-sb,600);color:var(--l1)}
+.pr-tip-cat{width:16px;height:16px;flex:none}
+.pr-tip-x{width:18px;height:18px;border:0;padding:0;border-radius:50%;background:none;display:grid;place-items:center;color:var(--l3);font-size:13px;line-height:1;cursor:pointer;transition:background .14s ease,color .14s ease}
+.pr-tip-x:hover{background:var(--fill2);color:var(--l1)}
+.pr-tip-body{margin:0;font-size:12px;line-height:1.5;color:var(--l2)}
+.pr-tip-body kbd{font:550 10.5px/1 var(--mono);padding:1.5px 4.5px;border-radius:4px;background:var(--fill2);border:.5px solid var(--sep);color:var(--l1)}
+.pr-tip-foot{display:flex;align-items:center;justify-content:space-between;margin-top:9px;padding-top:8px;border-top:.5px solid var(--sep)}
+.pr-tip-try{border:0;padding:0;background:none;font:inherit;font-size:12px;font-weight:var(--fw-sb,600);color:var(--pr-tip-fg);display:inline-flex;align-items:center;gap:2px;cursor:pointer}
+.pr-tip-try:hover{text-decoration:underline}
+.pr-tip-ok{border:0;background:none;font:inherit;font-size:12px;color:var(--l3);padding:2px 6px;border-radius:5px;cursor:pointer;transition:background .14s ease,color .14s ease}
+.pr-tip-ok:hover{background:var(--fill2);color:var(--l1)}
+@keyframes pr-tip-in{from{opacity:0;transform:translateY(8px) scale(.92)}to{opacity:1;transform:none}}
 .pr-pair.pr-dual-asleep .pr-agent{transform:translateX(-46px) scale(.86);opacity:.94;cursor:pointer}
 .pr-pair.pr-dual-asleep .pr-her{transform:translateX(46px) scale(.86);opacity:.94;cursor:pointer}
 .pr-pair.pr-dual-asleep .pr-agent:hover{transform:translateX(-46px) scale(.92);opacity:1}
@@ -104,8 +124,10 @@
 @media (prefers-reduced-motion:reduce){
   .pr-aura{animation:none}
   .pr-a,.pr-tiles>*{transition:opacity .2s ease,filter .2s ease}
-  .pr-rise{animation:none}
+  .pr-rise,.pr-tip{animation:none}
 }
 @media (max-width:600px){
   .pr-setup-cards{grid-template-columns:1fr}
+  .pr-tip{right:-12px;width:min(256px,calc(100vw - 40px))}
+  .pr-tip::before{right:34px}
 }

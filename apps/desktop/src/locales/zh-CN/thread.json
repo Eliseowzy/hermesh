@@ -63,7 +63,12 @@
     "setupHerCardDesc": "你的跨设备个人助理，能聊天、记事，也能调派 Agent",
     "setupHerCardGo": "去开启",
     "configureProviderChip": "未接入 Agent · 去配置",
-    "signInProviderChip": "{{agent}} · 未登录"
+    "signInProviderChip": "{{agent}} · 未登录",
+    "herTipTitle": "也能发起 Her 对话",
+    "herTipBody": "点击右侧头像或按 <kbd>{{keys}}</kbd>，在新会话里直接交给 Her，不打乱主会话。",
+    "herTipTry": "试试交给 Her",
+    "herTipDismiss": "知道了",
+    "herTipClose": "关闭提示"
   },
   "header": {
     "archive": "归档",

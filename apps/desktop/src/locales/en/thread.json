@@ -63,7 +63,12 @@
     "setupHerCardDesc": "Your personal assistant across devices—chats, remembers, and dispatches agents",
     "setupHerCardGo": "Turn on",
     "configureProviderChip": "No Agent · Set up",
-    "signInProviderChip": "{{agent}} · Sign in"
+    "signInProviderChip": "{{agent}} · Sign in",
+    "herTipTitle": "You can start with Her too",
+    "herTipBody": "Click Her’s avatar or press <kbd>{{keys}}</kbd> to start a separate Her conversation without cluttering her main chat.",
+    "herTipTry": "Try Her",
+    "herTipDismiss": "Got it",
+    "herTipClose": "Dismiss tip"
   },
   "header": {
     "archive": "Archive",

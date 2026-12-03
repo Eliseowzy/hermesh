@@ -1350,6 +1350,31 @@ final class DemoUITests: XCTestCase {
         XCTAssertTrue(agentRole.wait(for: \.isSelected, toEqual: true, timeout: 5), "tap switches back to Agent")
     }
 
+    func testNewSessionFirstTimeHerTip() {
+        tap("try-demo")
+        tap("menu")
+        tap("new-session-place")
+
+        let any = app.descendants(matching: .any)
+        let tip = any["her-switch-tip"].firstMatch
+        XCTAssertTrue(tip.waitForExistence(timeout: 10), "first-time Her switch tip appears above Her on New Session")
+        let tryBtn = app.buttons["her-switch-tip-try"]
+        let dismissBtn = app.buttons["her-switch-tip-dismiss"]
+        XCTAssertTrue(tryBtn.exists && dismissBtn.exists, "tip offers Try Her and Got it actions")
+
+        // Tapping "Try Her" switches to Her and permanently dismisses the tip.
+        tryBtn.tap()
+        let herRole = app.buttons["presence-her"]
+        XCTAssertTrue(herRole.wait(for: \.isSelected, toEqual: true, timeout: 5), "Try Her switches to Her")
+        XCTAssertTrue(wait(3) { !tip.exists }, "tip disappears after switching to Her")
+
+        // Switching back to Agent does not re-show the tip.
+        app.buttons["presence-agent"].tap()
+        XCTAssertTrue(app.buttons["presence-agent"].wait(for: \.isSelected, toEqual: true, timeout: 5))
+        Thread.sleep(forTimeInterval: 0.4)
+        XCTAssertFalse(tip.exists, "tip stays dismissed after user learned Her switching")
+    }
+
     private func back() {
         let own = app.buttons["BackButton"]
         (own.exists && own.isHittable ? own : app.navigationBars.buttons.element(boundBy: 0)).tap()

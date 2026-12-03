@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import type { Machine } from "@hermesh/proto/local";
 import { codingAgentTitle, type AgentPresence } from "@hermesh/core";
 import { AgentLogo, AgentTile } from "@hermesh/ui";
@@ -124,14 +124,21 @@ export function Presence({
   onWho,
   presence,
   hasHer,
+  showHerTip = false,
+  herTipMuted = false,
+  onDismissHerTip,
 }: {
   who: Who;
   onWho: (who: Who) => void;
   presence: AgentPresence;
   hasHer: boolean;
+  showHerTip?: boolean;
+  herTipMuted?: boolean;
+  onDismissHerTip?: () => void;
 }) {
   const { t } = useTranslation("thread");
   const shortcut = "Tab";
+  const tipOpen = hasHer && who === "agent" && showHerTip;
   const agentTooltip = presence.ready.length > 0
     ? presence.ready.map(codingAgentTitle).join(" · ")
     : undefined;
@@ -164,7 +171,58 @@ export function Presence({
 
   return (
     <div className="pr" data-testid="presence">
-      <div className="pr-pair" data-who={who}>
+      <div className={`pr-pair${tipOpen && !herTipMuted ? " pr-tip-perk" : ""}`} data-who={who}>
+        {tipOpen && (
+          <div
+            className={`pr-tip${herTipMuted ? " muted" : ""}`}
+            role="region"
+            aria-label={t("launch.herTipTitle")}
+            aria-hidden={herTipMuted || undefined}
+            data-testid="her-switch-tip"
+          >
+            <div className="pr-tip-top">
+              <span className="pr-tip-title">
+                <span className="pr-tip-cat">
+                  <Cat small />
+                </span>
+                {t("launch.herTipTitle")}
+              </span>
+              <button
+                type="button"
+                className="pr-tip-x"
+                aria-label={t("launch.herTipClose")}
+                tabIndex={herTipMuted ? -1 : 0}
+                onClick={onDismissHerTip}
+              >
+                ×
+              </button>
+            </div>
+            <p className="pr-tip-body">
+              <Trans t={t} i18nKey="launch.herTipBody" values={{ keys: shortcut }} components={{ kbd: <kbd /> }} />
+            </p>
+            <div className="pr-tip-foot">
+              <button
+                type="button"
+                className="pr-tip-try"
+                data-testid="her-switch-tip-try"
+                tabIndex={herTipMuted ? -1 : 0}
+                onClick={() => onWho("her")}
+              >
+                {t("launch.herTipTry")}
+                <Icon name="chevR" className="sm" />
+              </button>
+              <button
+                type="button"
+                className="pr-tip-ok"
+                data-testid="her-switch-tip-dismiss"
+                tabIndex={herTipMuted ? -1 : 0}
+                onClick={onDismissHerTip}
+              >
+                {t("launch.herTipDismiss")}
+              </button>
+            </div>
+          </div>
+        )}
         <button
           className="pr-a pr-agent"
           data-who="agent"

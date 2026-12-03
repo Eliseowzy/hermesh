@@ -332,10 +332,113 @@ test("new session presence: dynamic provider logos (1, 5+N, active reorder), aut
       await expect(page.locator(".pr-her")).toHaveCount(0);
       await expect(page.locator(".pr-agent .pr-tiles")).toHaveAttribute("data-n", "2");
       await expect(page.locator(".pr-agent .pr-tiles")).toHaveAttribute("data-providers", "gemini,cursor");
+      await expect(page.getByTestId("her-switch-tip")).toHaveCount(0);
     } finally {
       await app.close();
       await stub.close();
       fs.rmSync(profile, { recursive: true, force: true });
     }
+  }
+});
+
+test("new session first-time Her switch tip: shows on first Agent visit, fades while typing, switches via CTA or Tab, dismisses permanently, and retires after 3 visits", async () => {
+  test.setTimeout(180_000);
+  const stub = await startStubDaemon({
+    machines: [{ machineId: "m-local", machineName: "MacBook Pro", local: true, online: true, herEnabled: true, readyAgents: ["claude", "codex"] }],
+  });
+
+  try {
+    // 1. First visit shows tip; typing fades it politely; clearing restores it; "Try Her" switches & permanently marks seen.
+    {
+      const { app, page, profile } = await launchWithStub(stub.socket);
+      try {
+        await page.getByTestId("nav-new-thread").click();
+        const tip = page.getByTestId("her-switch-tip");
+        await expect(tip).toBeVisible();
+        await expect(page.locator(".pr-pair.pr-tip-perk")).toBeVisible();
+
+        // Typing politely mutes the tip without blocking the composer; clearing brings it back.
+        const box = page.getByTestId("thread-launch-card").getByRole("textbox");
+        await box.fill("hello");
+        await expect(tip).toHaveClass(/\bmuted\b/);
+        await box.fill("");
+        await expect(tip).not.toHaveClass(/\bmuted\b/);
+
+        // Clicking "Try Her" switches to Her and permanently dismisses the tip.
+        await page.getByTestId("her-switch-tip-try").click();
+        await expect(page.getByTestId("thread-page")).toHaveAttribute("data-who", "her");
+        await expect(tip).toHaveCount(0);
+        expect(await page.evaluate(() => localStorage.getItem("new-session-her-hint-seen"))).toBe("1");
+
+        // Switching back to Agent does not re-show the tip.
+        await page.getByTestId("presence").getByRole("button", { name: "Agent" }).click();
+        await expect(page.getByTestId("thread-page")).toHaveAttribute("data-who", "agent");
+        await page.waitForTimeout(350);
+        await expect(tip).toHaveCount(0);
+      } finally {
+        await app.close();
+        fs.rmSync(profile, { recursive: true, force: true });
+      }
+    }
+
+    // 2. Tab still switches to Her while tip is open, and marks seen permanently.
+    {
+      const { app, page, profile } = await launchWithStub(stub.socket);
+      try {
+        await page.getByTestId("nav-new-thread").click();
+        const tip = page.getByTestId("her-switch-tip");
+        await expect(tip).toBeVisible();
+        await page.keyboard.press("Tab");
+        await expect(page.getByTestId("thread-page")).toHaveAttribute("data-who", "her");
+        await expect(tip).toHaveCount(0);
+        expect(await page.evaluate(() => localStorage.getItem("new-session-her-hint-seen"))).toBe("1");
+      } finally {
+        await app.close();
+        fs.rmSync(profile, { recursive: true, force: true });
+      }
+    }
+
+    // 3. Clicking "Got it" dismisses permanently across subsequent New Session visits.
+    {
+      const { app, page, profile } = await launchWithStub(stub.socket);
+      try {
+        await page.getByTestId("nav-new-thread").click();
+        const tip = page.getByTestId("her-switch-tip");
+        await expect(tip).toBeVisible();
+        await page.getByTestId("her-switch-tip-dismiss").click();
+        await expect(tip).toHaveCount(0);
+        expect(await page.evaluate(() => localStorage.getItem("new-session-her-hint-seen"))).toBe("1");
+
+        // Leave to Overview and return to New Session -> stays dismissed.
+        await page.locator(".side-nav").getByRole("button", { name: /概览|Overview/ }).click();
+        await page.getByTestId("nav-new-thread").click();
+        await page.waitForTimeout(350);
+        await expect(tip).toHaveCount(0);
+      } finally {
+        await app.close();
+        fs.rmSync(profile, { recursive: true, force: true });
+      }
+    }
+
+    // 4. Auto-retires after 3 unacted visits (4th visit stays quiet).
+    {
+      const { app, page, profile } = await launchWithStub(stub.socket);
+      try {
+        const tip = page.getByTestId("her-switch-tip");
+        for (let visit = 1; visit <= 3; visit++) {
+          await page.getByTestId("nav-new-thread").click();
+          await expect(tip).toBeVisible();
+          await page.locator(".side-nav").getByRole("button", { name: /概览|Overview/ }).click();
+        }
+        await page.getByTestId("nav-new-thread").click();
+        await page.waitForTimeout(350);
+        await expect(tip).toHaveCount(0);
+      } finally {
+        await app.close();
+        fs.rmSync(profile, { recursive: true, force: true });
+      }
+    }
+  } finally {
+    await stub.close();
   }
 });

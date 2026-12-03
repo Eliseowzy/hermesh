@@ -215,6 +215,9 @@ struct SessionPage: View {
     @State private var savedAgentProjectID = ""
     @State private var userPickedWho = false
     @State private var pendingAgentID = ""
+    /// First-time Scheme B tip introducing Her switching on New Session.
+    @State private var herTipVisible = false
+    @State private var herTipShownThisVisit = false
     @Environment(\.accessibilityReduceMotion) private var still
     /// True once the wide trailing panel has settled open, so the conversation lays out once at rest rather than across every spring frame.
     @State private var trailingSettled = false
@@ -482,11 +485,15 @@ struct SessionPage: View {
                     }
                     if isNew { pendingAgentID = next.instanceID != herAgent ? next.instanceID : "" }
                     selection = next
-                    if isNew, next.instanceID == herAgent, !effectiveMachineID.isEmpty, !model.isDemo {
-                        if let her = providers.first(where: { $0.instanceID == herAgent }), isDefaultHerSelection(her, next) {
-                            SessionChoices.forgetHer(machine: effectiveMachineID)
-                        } else {
-                            SessionChoices.rememberHer(machine: effectiveMachineID, selection: next)
+                    if isNew, next.instanceID == herAgent {
+                        HerSwitchHintStore.markSeen(persistent: !model.isDemo)
+                        herTipVisible = false
+                        if !effectiveMachineID.isEmpty, !model.isDemo {
+                            if let her = providers.first(where: { $0.instanceID == herAgent }), isDefaultHerSelection(her, next) {
+                                SessionChoices.forgetHer(machine: effectiveMachineID)
+                            } else {
+                                SessionChoices.rememberHer(machine: effectiveMachineID, selection: next)
+                            }
                         }
                     }
                     if !isNew { update { $0.modelSelection = next } }
@@ -609,6 +616,9 @@ struct SessionPage: View {
         .onChange(of: agentPresence) { _, _ in
             autoSelectHerIfNeeded()
         }
+        .task(id: herTipTriggerID) {
+            await evaluateHerTip()
+        }
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.always)
         .scrollDismissesKeyboard(.immediately)
@@ -718,7 +728,28 @@ struct SessionPage: View {
                     machinePickerMenu(targetMachineID: machineID, isActive: true)
                 }
             } else if herAt != nil {
-                NewSessionPresence(who: who, progress: roleProgress, presence: agentPresence, hasHer: true, onWho: tapWho)
+                let tipOpen = herTipVisible && who == .agent && !agentPreviewEmpty && starting == nil
+                let tipMuted = !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isDraggingRole || roleProgress > 0.02
+                NewSessionPresence(
+                    who: who,
+                    progress: roleProgress,
+                    presence: agentPresence,
+                    hasHer: true,
+                    perkHer: tipOpen && !tipMuted,
+                    onWho: tapWho
+                )
+                .overlay(alignment: .top) {
+                    if tipOpen {
+                        HerSwitchTipCard(
+                            muted: tipMuted,
+                            onTryHer: { tapWho(.her) },
+                            onDismiss: dismissHerTip
+                        )
+                        .alignmentGuide(.top) { d in d[.bottom] + 8 }
+                        .offset(x: 12)
+                        .transition(still ? .opacity : .opacity.combined(with: .scale(scale: 0.92, anchor: UnitPoint(x: 0.78, y: 1))))
+                    }
+                }
                 ZStack(alignment: .top) {
                     Group {
                         if agentPreviewEmpty {
@@ -882,6 +913,8 @@ struct SessionPage: View {
         NewSessionWho.remember(next, persistent: !model.isDemo)
         rise = true
         if next == .her, let herAt {
+            HerSwitchHintStore.markSeen(persistent: !model.isDemo)
+            herTipVisible = false
             savedAgentMachineID = machineID
             savedAgentProjectID = projectID
             machineID = herAt.machineID
@@ -917,6 +950,43 @@ struct SessionPage: View {
         var t = Transaction()
         t.disablesAnimations = true
         withTransaction(t) { roleProgress = 1 }
+    }
+
+    private var herTipTriggerID: String {
+        "\(isNew):\(initialized):\(starting == nil):\(bothEmpty):\(herAt != nil):\(who == .agent):\(agentPresence.known):\(agentEmpty)"
+    }
+
+    private func evaluateHerTip() async {
+        guard isNew, initialized, starting == nil, !bothEmpty, herAt != nil, who == .agent, !agentEmpty else {
+            herTipVisible = false
+            return
+        }
+        guard agentPresence.known, !herTipShownThisVisit else { return }
+        let persistent = !model.isDemo
+        guard HerSwitchHintStore.shouldShow(
+            persistent: persistent,
+            hasHer: true,
+            isHerSelected: false,
+            agentKnown: agentPresence.known,
+            agentEmpty: agentEmpty,
+            rememberedHer: NewSessionWho.remembered(persistent: persistent) == .her
+        ) else { return }
+        try? await Task.sleep(for: .milliseconds(220))
+        guard !Task.isCancelled, isNew, initialized, starting == nil, !bothEmpty, herAt != nil, who == .agent, !agentEmpty, !herTipShownThisVisit else {
+            return
+        }
+        herTipShownThisVisit = true
+        HerSwitchHintStore.recordShown(persistent: persistent)
+        withAnimation(still ? .easeOut(duration: 0.18) : .spring(response: 0.36, dampingFraction: 0.78)) {
+            herTipVisible = true
+        }
+    }
+
+    private func dismissHerTip() {
+        HerSwitchHintStore.markSeen(persistent: !model.isDemo)
+        withAnimation(.easeOut(duration: 0.16)) {
+            herTipVisible = false
+        }
     }
 
     // MARK: A session starting
@@ -2060,6 +2130,8 @@ struct SessionPage: View {
             projection = nil
             userPickedWho = false
             pendingAgentID = (!askedTarget.agentID.isEmpty && askedTarget.agentID != herAgent) ? askedTarget.agentID : ""
+            herTipShownThisVisit = false
+            herTipVisible = false
             let mid = pickAgentMachine(
                 model.machines,
                 askedMachineID: askedTarget.machineID,
@@ -2531,7 +2603,11 @@ struct SessionPage: View {
             // An agent's choices are kept for the next session; Her's stay hers (NewSessionWho).
             if st.request.modelSelection.instanceID == herAgent {
                 NewSessionWho.remember(.her, persistent: !model.isDemo)
+                HerSwitchHintStore.markSeen(persistent: !model.isDemo)
             } else {
+                if herTipShownThisVisit {
+                    HerSwitchHintStore.recordIgnoredSend(persistent: !model.isDemo)
+                }
                 let pr = findProject(machine: st.request.machineID, project: st.request.projectID)
                 let canWt = pr?.repo == true || pr?.workspace == .worktree
                 SessionChoices.remember(

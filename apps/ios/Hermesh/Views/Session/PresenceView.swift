@@ -28,6 +28,60 @@ enum NewSessionWho: String {
     }
 }
 
+/// Persists first-time Her switch tip state in UserDefaults (or process-local memory in Demo mode).
+@MainActor
+enum HerSwitchHintStore {
+    private static var demoState = HerSwitchHint.State()
+
+    static func load(persistent: Bool) -> HerSwitchHint.State {
+        persistent ? HerSwitchHint.load() : demoState
+    }
+
+    static func save(_ state: HerSwitchHint.State, persistent: Bool) {
+        if persistent {
+            HerSwitchHint.save(state)
+        } else {
+            demoState = state
+        }
+    }
+
+    static func shouldShow(
+        persistent: Bool,
+        hasHer: Bool,
+        isHerSelected: Bool,
+        agentKnown: Bool,
+        agentEmpty: Bool,
+        rememberedHer: Bool
+    ) -> Bool {
+        HerSwitchHint.shouldShow(
+            state: load(persistent: persistent),
+            hasHer: hasHer,
+            isHerSelected: isHerSelected,
+            agentKnown: agentKnown,
+            agentEmpty: agentEmpty,
+            rememberedHer: rememberedHer
+        )
+    }
+
+    static func recordShown(persistent: Bool) {
+        var state = load(persistent: persistent)
+        HerSwitchHint.recordShown(&state)
+        save(state, persistent: persistent)
+    }
+
+    static func recordIgnoredSend(persistent: Bool) {
+        var state = load(persistent: persistent)
+        HerSwitchHint.recordIgnoredSend(&state)
+        save(state, persistent: persistent)
+    }
+
+    static func markSeen(persistent: Bool) {
+        var state = load(persistent: persistent)
+        HerSwitchHint.markSeen(&state)
+        save(state, persistent: persistent)
+    }
+}
+
 /// A new conversation with Her: the model chosen on this page, else the last Her model chosen on this machine, else Her's configured default; none known yet, hers to pick.
 func herSelection(providers: [Hermesh_Session_V1_ProviderInstance] = [], machineID: String = "", prev: Hermesh_Session_V1_ModelSelection? = nil) -> Hermesh_Session_V1_ModelSelection {
     let her = providers.first { $0.instanceID == herAgent && providerUnusable($0, projectAgents: []) == nil }
@@ -282,6 +336,7 @@ struct NewSessionPresence: View {
     let progress: CGFloat
     let presence: AgentPresence
     let hasHer: Bool
+    var perkHer: Bool = false
     let onWho: (NewSessionWho) -> Void
     @Environment(\.accessibilityReduceMotion) private var still
 
@@ -304,7 +359,7 @@ struct NewSessionPresence: View {
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .modifier(RoleIconEffect(progress: progress, isHer: false))
+                    .modifier(RoleIconEffect(progress: progress, isHer: false, perked: false))
                     .accessibilityLabel(Text("Agent"))
                     .accessibilityAddTraits(who == .agent ? .isSelected : [])
                     .accessibilityIdentifier("presence-agent")
@@ -318,7 +373,7 @@ struct NewSessionPresence: View {
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .modifier(RoleIconEffect(progress: progress, isHer: true))
+                    .modifier(RoleIconEffect(progress: progress, isHer: true, perked: perkHer))
                     .accessibilityLabel(Text("Her"))
                     .accessibilityAddTraits(who == .her ? .isSelected : [])
                     .accessibilityIdentifier("presence-her")
@@ -378,6 +433,7 @@ struct NewSessionPresence: View {
 private struct RoleIconEffect: ViewModifier, Animatable {
     var progress: CGFloat
     let isHer: Bool
+    let perked: Bool
 
     var animatableData: CGFloat {
         get { progress }
@@ -389,12 +445,130 @@ private struct RoleIconEffect: ViewModifier, Animatable {
         let active = isHer ? clamped : (1 - clamped)
         let spacing = CGFloat(RoleSwipeMath.spacing)
         let offsetX = isHer ? spacing * (1 - progress) : -spacing * progress
+        let minScale: CGFloat = (isHer && perked) ? 0.56 : 0.46
+        let minOpacity: Double = (isHer && perked) ? 0.95 : 0.50
+        let minSaturation: Double = (isHer && perked) ? 1.0 : 0.40
         content
-            .scaleEffect(0.46 + 0.54 * active)
-            .opacity(0.50 + 0.50 * active)
-            .saturation(0.40 + 0.60 * active)
+            .scaleEffect(minScale + (1 - minScale) * active)
+            .opacity(minOpacity + (1 - minOpacity) * active)
+            .saturation(minSaturation + (1 - minSaturation) * active)
             .offset(x: offsetX)
             .zIndex(active >= 0.5 ? 1 : 0)
+    }
+}
+
+/// First-time native Tip popover anchored cleanly above Her's avatar on New Session (Scheme B).
+struct HerSwitchTipCard: View {
+    let muted: Bool
+    let onTryHer: () -> Void
+    let onDismiss: () -> Void
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    private var borderColor: Color {
+        scheme == .dark ? Color(hex: "b3bcf2").opacity(0.28) : Color(hex: "6874d6").opacity(0.24)
+    }
+
+    private var accentTint: Color {
+        scheme == .dark ? Color(hex: "cfd6ff") : Color(hex: "5362cc")
+    }
+
+    private var cardSurface: Color {
+        scheme == .dark ? Color(red: 0.145, green: 0.149, blue: 0.184).opacity(0.92) : Color.white.opacity(0.95)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                HerAvatar(size: 16)
+                Text("You can start with Her too")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                Spacer(minLength: 4)
+                Button(action: onDismiss) {
+                    Image(systemName: "xmark")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                        .frame(width: 22, height: 22)
+                        .contentShape(.circle)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("Dismiss tip"))
+            }
+
+            Text("Tap Her’s avatar or swipe left to start a separate Her conversation without cluttering her main chat.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Divider()
+                .overlay(Color.primary.opacity(0.08))
+                .padding(.top, 2)
+
+            HStack {
+                Button(action: onTryHer) {
+                    HStack(spacing: 2) {
+                        Text("Try Her")
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.semibold))
+                    }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(accentTint)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("her-switch-tip-try")
+
+                Spacer()
+
+                Button("Got it", action: onDismiss)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("her-switch-tip-dismiss")
+            }
+        }
+        .padding(.horizontal, 13)
+        .padding(.top, 11)
+        .padding(.bottom, 10)
+        .frame(width: 254, alignment: .leading)
+        .background {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(.ultraThinMaterial)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(cardSurface)
+                )
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(borderColor, lineWidth: 1)
+        }
+        .overlay(alignment: .bottomTrailing) {
+            // Downward caret pointing directly at Her's avatar (+86pt from center).
+            RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                .fill(cardSurface)
+                .frame(width: 10, height: 10)
+                .overlay(alignment: .bottomTrailing) {
+                    Path { p in
+                        p.move(to: CGPoint(x: 10, y: 0))
+                        p.addLine(to: CGPoint(x: 10, y: 10))
+                        p.addLine(to: CGPoint(x: 0, y: 10))
+                    }
+                    .stroke(borderColor, lineWidth: 1)
+                }
+                .rotationEffect(.degrees(45))
+                .offset(x: -40, y: 5)
+                .allowsHitTesting(false)
+        }
+        .shadow(color: Color.black.opacity(scheme == .dark ? 0.42 : 0.12), radius: 14, y: 6)
+        .opacity(muted ? 0 : 1)
+        .scaleEffect(muted ? 0.96 : 1, anchor: UnitPoint(x: 0.78, y: 1))
+        .offset(y: muted ? 4 : 0)
+        .allowsHitTesting(!muted)
+        .accessibilityHidden(muted)
+        .animation(still ? .easeOut(duration: 0.18) : .spring(response: 0.34, dampingFraction: 0.78), value: muted)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("her-switch-tip")
     }
 }
 

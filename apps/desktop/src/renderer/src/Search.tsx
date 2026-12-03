@@ -717,12 +717,12 @@ function PreviewPane({
   );
 }
 
-// Track the last real pointer coordinates across palette remounts so browser-synthesized
-// mousemove events fired during mount, animation, or keyboard scrolling cannot steal selection.
+// Track the last real pointer coordinates across palette remounts and listen to pointermove
+// (not mousemove) so browser-synthesized layout/animation hover mousemove events cannot steal selection.
 let lastSearchPointer: PointerPos | null = null;
 if (typeof window !== "undefined") {
   window.addEventListener(
-    "mousemove",
+    "pointermove",
     (e) => {
       lastSearchPointer = { x: e.clientX, y: e.clientY };
     },
@@ -750,7 +750,7 @@ function PaletteRow({
       aria-selected={on}
       tabIndex={-1}
       onClick={onPick}
-      onMouseMove={
+      onPointerMove={
         on
           ? undefined
           : (e) => {

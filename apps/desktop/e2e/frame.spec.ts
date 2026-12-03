@@ -537,12 +537,18 @@ test("a row's ⋯ menu renames in place, archives, and deletes once confirmed, i
   await page.emulateMedia({ colorScheme: "light" });
 
   // Quick archive moves the row out; showing archived reveals quick unarchive to restore it.
-  await quickArchive.click();
+  // Re-hover if emulateMedia / list settling dropped :hover and hid the row action button.
+  await expect(async () => {
+    await idleRow.hover();
+    await quickArchive.click({ timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
   await expect(idleRow).toHaveCount(0);
   await list.getByRole("button", { name: "显示已归档" }).click();
   await expect(idleRow).toBeVisible();
-  await idleRow.hover();
-  await idleRow.getByRole("button", { name: "取消归档" }).click();
+  await expect(async () => {
+    await idleRow.hover();
+    await idleRow.getByRole("button", { name: "取消归档" }).click({ timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
   await list.getByRole("button", { name: "隐藏已归档" }).click();
   await expect(idleRow).toBeVisible();
 

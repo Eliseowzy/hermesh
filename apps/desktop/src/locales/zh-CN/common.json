@@ -327,7 +327,15 @@
     "hintMerged": "代码改动已合入 {{target}}",
     "hintUnpushed": "已完成本地 commit，尚未推送至远端",
     "hintDirty": "工作区存在未提交改动",
-    "hintClean": "工作区干净，本次任务未产生提交"
+    "hintClean": "工作区干净，本次任务未产生提交",
+    "copyBranch": "复制分支名",
+    "copiedBranch": "已复制分支名",
+    "openPrOnGitHub": "在 GitHub 打开 PR #{{number}}",
+    "openBranchOnGitHub": "在 GitHub 打开分支",
+    "openCommitOnGitHub": "在 GitHub 查看提交",
+    "createPr": "创建 PR",
+    "createPrOnGitHub": "在 GitHub 对比并创建 PR",
+    "diffFiles_other": "改动 {{count}} 个文件"
   },
   "quoting": {
     "reply": "回复",

@@ -36,12 +36,14 @@ type BatchCache struct {
 	mu      sync.Mutex
 	repos   map[string]bool
 	targets map[targetBranchCacheKey]targetBranchCacheEntry
+	remotes map[string]string
 }
 
 func NewBatchCache() *BatchCache {
 	return &BatchCache{
 		repos:   make(map[string]bool),
 		targets: make(map[targetBranchCacheKey]targetBranchCacheEntry),
+		remotes: make(map[string]string),
 	}
 }
 
@@ -101,6 +103,38 @@ func (b *BatchCache) resolveTarget(ctx context.Context, gitDir, repoPath, baseRe
 	return display, candidates, oids
 }
 
+func (b *BatchCache) remoteRepoURL(ctx context.Context, gitDir, repoPath, remote string, knownHosts map[string]bool) string {
+	if remote == "" {
+		remote = "origin"
+	}
+	probeDir := gitDir
+	if repoPath != "" && dirExists(repoPath) && b.isGitRepo(ctx, repoPath) {
+		probeDir = repoPath
+	}
+	if b == nil {
+		if repo, ok := RemoteGitHubRepo(ctx, probeDir, remote, knownHosts); ok {
+			return repo.WebURL()
+		}
+		return ""
+	}
+	key := probeDir + "\x00" + remote
+	b.mu.Lock()
+	if u, exists := b.remotes[key]; exists {
+		b.mu.Unlock()
+		return u
+	}
+	b.mu.Unlock()
+
+	var url string
+	if repo, ok := RemoteGitHubRepo(ctx, probeDir, remote, knownHosts); ok {
+		url = repo.WebURL()
+	}
+	b.mu.Lock()
+	b.remotes[key] = url
+	b.mu.Unlock()
+	return url
+}
+
 // GitStatusInput describes the session workspace and baseline references needed
 // to classify a session's local Git working tree and branch delivery state
 // without making network requests.
@@ -114,6 +148,7 @@ type GitStatusInput struct {
 	PreExistingDirty  map[string]bool
 	LockSessionBranch bool
 	HasChangesHint    bool
+	KnownGitHubHosts  map[string]bool
 	Batch             *BatchCache
 }
 
@@ -252,6 +287,19 @@ func (m *Manager) InspectGitStatus(ctx context.Context, in GitStatusInput) *sess
 	}
 
 	targetDisplay, targetCandidates, targetOIDs := in.Batch.resolveTarget(ctx, gitDir, in.RepoPath, in.BaseRef)
+	repoURLFor := func(remoteRef string) string {
+		remote := "origin"
+		if r, _, ok := strings.Cut(remoteRef, "/"); ok && r != "" {
+			remote = r
+		}
+		if u := in.Batch.remoteRepoURL(ctx, gitDir, in.RepoPath, remote, in.KnownGitHubHosts); u != "" {
+			return u
+		}
+		if remote != "origin" {
+			return in.Batch.remoteRepoURL(ctx, gitDir, in.RepoPath, "origin", in.KnownGitHubHosts)
+		}
+		return ""
+	}
 
 	if headOID == "" {
 		if dirtyFiles > 0 {
@@ -260,6 +308,7 @@ func (m *Manager) InspectGitStatus(ctx context.Context, in GitStatusInput) *sess
 				Branch:     branch,
 				TargetRef:  targetDisplay,
 				DirtyFiles: dirtyFiles,
+				RepoUrl:    repoURLFor(""),
 			}
 		}
 		return &sessionv1.GitStatus{
@@ -308,6 +357,7 @@ func (m *Manager) InspectGitStatus(ctx context.Context, in GitStatusInput) *sess
 			DirtyFiles:  dirtyFiles,
 			HeadCommit:  headCommit,
 			HeadSubject: headSubject,
+			RepoUrl:     repoURLFor(""),
 		}
 	}
 
@@ -341,6 +391,7 @@ func (m *Manager) InspectGitStatus(ctx context.Context, in GitStatusInput) *sess
 						TargetRef:   targetDisplay,
 						HeadCommit:  headCommit,
 						HeadSubject: headSubject,
+						RepoUrl:     repoURLFor(""),
 					}
 				}
 			}
@@ -356,6 +407,7 @@ func (m *Manager) InspectGitStatus(ctx context.Context, in GitStatusInput) *sess
 				TargetRef:   upstream,
 				HeadCommit:  headCommit,
 				HeadSubject: headSubject,
+				RepoUrl:     repoURLFor(upstream),
 			}
 		}
 		return &sessionv1.GitStatus{
@@ -365,6 +417,7 @@ func (m *Manager) InspectGitStatus(ctx context.Context, in GitStatusInput) *sess
 			CommitsAhead: upstreamAhead,
 			HeadCommit:   headCommit,
 			HeadSubject:  headSubject,
+			RepoUrl:      repoURLFor(upstream),
 		}
 	}
 
@@ -375,6 +428,7 @@ func (m *Manager) InspectGitStatus(ctx context.Context, in GitStatusInput) *sess
 			TargetRef:   remoteRef,
 			HeadCommit:  headCommit,
 			HeadSubject: headSubject,
+			RepoUrl:     repoURLFor(remoteRef),
 		}
 	}
 
@@ -387,6 +441,7 @@ func (m *Manager) InspectGitStatus(ctx context.Context, in GitStatusInput) *sess
 		CommitsAhead: ahead,
 		HeadCommit:   headCommit,
 		HeadSubject:  headSubject,
+		RepoUrl:      repoURLFor(""),
 	}
 }
 

@@ -3832,6 +3832,7 @@ type GitStatus struct {
 	PrUrl         string                 `protobuf:"bytes,8,opt,name=pr_url,json=prUrl,proto3" json:"pr_url,omitempty"`
 	PrNumber      uint32                 `protobuf:"varint,9,opt,name=pr_number,json=prNumber,proto3" json:"pr_number,omitempty"`
 	PrState       PullRequestState       `protobuf:"varint,10,opt,name=pr_state,json=prState,proto3,enum=hermesh.session.v1.PullRequestState" json:"pr_state,omitempty"`
+	RepoUrl       string                 `protobuf:"bytes,11,opt,name=repo_url,json=repoUrl,proto3" json:"repo_url,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3934,6 +3935,13 @@ func (x *GitStatus) GetPrState() PullRequestState {
 		return x.PrState
 	}
 	return PullRequestState_PULL_REQUEST_STATE_UNSPECIFIED
+}
+
+func (x *GitStatus) GetRepoUrl() string {
+	if x != nil {
+		return x.RepoUrl
+	}
+	return ""
 }
 
 // Session is the unified coding-agent session record across all initiators
@@ -11606,7 +11614,7 @@ const file_hermesh_session_v1_session_proto_rawDesc = "" +
 	"\x0fturn_started_at\x18\n" +
 	" \x01(\v2\x1a.google.protobuf.TimestampR\rturnStartedAt\x12;\n" +
 	"\vquiet_since\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"quietSince\"\xf5\x02\n" +
+	"quietSince\"\x90\x03\n" +
 	"\tGitStatus\x122\n" +
 	"\x05state\x18\x01 \x01(\x0e2\x1c.hermesh.session.v1.GitStateR\x05state\x12\x16\n" +
 	"\x06branch\x18\x02 \x01(\tR\x06branch\x12\x1d\n" +
@@ -11621,7 +11629,8 @@ const file_hermesh_session_v1_session_proto_rawDesc = "" +
 	"\x06pr_url\x18\b \x01(\tR\x05prUrl\x12\x1b\n" +
 	"\tpr_number\x18\t \x01(\rR\bprNumber\x12?\n" +
 	"\bpr_state\x18\n" +
-	" \x01(\x0e2$.hermesh.session.v1.PullRequestStateR\aprState\"\x97\x10\n" +
+	" \x01(\x0e2$.hermesh.session.v1.PullRequestStateR\aprState\x12\x19\n" +
+	"\brepo_url\x18\v \x01(\tR\arepoUrl\"\x97\x10\n" +
 	"\aSession\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x1d\n" +

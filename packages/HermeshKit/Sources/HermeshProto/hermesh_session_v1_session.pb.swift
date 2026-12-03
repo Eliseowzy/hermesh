@@ -2260,6 +2260,8 @@ public nonisolated struct Hermesh_Session_V1_GitStatus: Sendable {
 
   public var prState: Hermesh_Session_V1_PullRequestState = .unspecified
 
+  public var repoURL: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -7182,7 +7184,7 @@ nonisolated extension Hermesh_Session_V1_SessionProgress: SwiftProtobuf.Message,
 
 nonisolated extension Hermesh_Session_V1_GitStatus: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".GitStatus"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}state\0\u{1}branch\0\u{3}target_ref\0\u{3}dirty_files\0\u{3}commits_ahead\0\u{3}head_commit\0\u{3}head_subject\0\u{3}pr_url\0\u{3}pr_number\0\u{3}pr_state\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}state\0\u{1}branch\0\u{3}target_ref\0\u{3}dirty_files\0\u{3}commits_ahead\0\u{3}head_commit\0\u{3}head_subject\0\u{3}pr_url\0\u{3}pr_number\0\u{3}pr_state\0\u{3}repo_url\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -7200,6 +7202,7 @@ nonisolated extension Hermesh_Session_V1_GitStatus: SwiftProtobuf.Message, Swift
       case 8: try { try decoder.decodeSingularStringField(value: &self.prURL) }()
       case 9: try { try decoder.decodeSingularUInt32Field(value: &self.prNumber) }()
       case 10: try { try decoder.decodeSingularEnumField(value: &self.prState) }()
+      case 11: try { try decoder.decodeSingularStringField(value: &self.repoURL) }()
       default: break
       }
     }
@@ -7236,6 +7239,9 @@ nonisolated extension Hermesh_Session_V1_GitStatus: SwiftProtobuf.Message, Swift
     if self.prState != .unspecified {
       try visitor.visitSingularEnumField(value: self.prState, fieldNumber: 10)
     }
+    if !self.repoURL.isEmpty {
+      try visitor.visitSingularStringField(value: self.repoURL, fieldNumber: 11)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -7250,6 +7256,7 @@ nonisolated extension Hermesh_Session_V1_GitStatus: SwiftProtobuf.Message, Swift
     if lhs.prURL != rhs.prURL {return false}
     if lhs.prNumber != rhs.prNumber {return false}
     if lhs.prState != rhs.prState {return false}
+    if lhs.repoURL != rhs.repoURL {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

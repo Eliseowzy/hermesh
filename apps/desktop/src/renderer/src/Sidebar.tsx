@@ -1,14 +1,17 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { GitState, PullRequestState, SessionStatus, type Session } from "@hermesh/proto/session";
+import { SessionStatus, type Session } from "@hermesh/proto/session";
 import {
-  bucketTitle, childrenOf, clockText, HER_AGENT, HER_SECTION, herChildren, isHerConversation, isQueuePaused, isTreeArchivable, sliceChildren, treeMark, treeStatus, elapsedSeconds, codingAgentShort, codingAgentTitle, createdDate, dateOf, diffBarBlocks, displayTitle, hasGitDeliveryBox, isActive, isArchivable, isFailed, listTime, naturalSectionKey, needsAttention, needsGitRefresh,
+  bucketTitle, childrenOf, clockText, HER_AGENT, HER_SECTION, herChildren, isHerConversation, isQueuePaused, isTreeArchivable, sliceChildren, treeMark, treeStatus, elapsedSeconds, codingAgentShort, codingAgentTitle, createdDate, dateOf, displayTitle, hasGitDeliveryBox, isActive, isArchivable, isFailed, listTime, naturalSectionKey, needsAttention, needsGitRefresh,
   SECTION_EXPAND_STEP, SECTION_INITIAL_LIMIT, sectionNewTarget, sessionGitMark, sessionSections, sessionsNeedingGitRefresh, sliceSectionSessions, statusTitle, teamState, updatedDate, type SessionBucket, type SessionSection, type SessionView,
   SCRATCH_PROJECT,
 } from "@hermesh/core";
 import { AgentLogo } from "@hermesh/ui";
 import { i18n } from "../../shared/i18n";
+import { GitDeliveryBox } from "./GitDeliveryBox";
+import { isMovingTowardRect, type Point, type Rect } from "./hoverIntent";
+import { buildSessionExcerpt } from "./searchModel";
 import { UpdateReminder } from "./update";
 import { sessions as sessionApi } from "./api";
 import { AppMenuButton } from "./MainWindow";
@@ -441,11 +444,31 @@ function Sessions({ now }: { now: Date }) {
   const hoveredRef = useRef(hovered);
   hoveredRef.current = hovered;
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cardRectRef = useRef<Rect | null>(null);
+  const lastPointerRef = useRef<Point | null>(null);
   const hoverCtrl = useRef<RowHoverController>({
-    enter(sessionId, rowEl) {
-      if (hoverTimer.current) clearTimeout(hoverTimer.current);
-      const delay = hoveredRef.current ? 30 : 180;
+    enter(sessionId, rowEl, pt) {
+      if (closeTimer.current) {
+        clearTimeout(closeTimer.current);
+        closeTimer.current = null;
+      }
+      if (hoverTimer.current) {
+        clearTimeout(hoverTimer.current);
+        hoverTimer.current = null;
+      }
+      const prevPt = lastPointerRef.current;
+      if (pt) lastPointerRef.current = pt;
+      if (hoveredRef.current?.sessionId === sessionId) return;
+      // Safe triangle: if a card is open and the pointer is heading diagonally
+      // toward it across a neighboring row, hold off switching so the pointer can
+      // glide into the card; otherwise switch crisply when browsing vertically.
+      const headingToCard = Boolean(
+        hoveredRef.current && pt && isMovingTowardRect(prevPt, pt, cardRectRef.current),
+      );
+      const delay = hoveredRef.current ? (headingToCard ? 260 : 35) : 180;
       hoverTimer.current = setTimeout(() => {
+        hoverTimer.current = null;
         const cur = latest.current;
         if (cur.renaming || cur.searching || cur.sheet || document.body.classList.contains("is-dragging")) return;
         const sideRect = rowEl.closest(".side")?.getBoundingClientRect();
@@ -458,30 +481,75 @@ function Sessions({ now }: { now: Date }) {
         });
       }, delay);
     },
-    leave(sessionId) {
+    leave(sessionId, pt) {
+      if (pt) lastPointerRef.current = pt;
       if (hoverTimer.current) {
         clearTimeout(hoverTimer.current);
         hoverTimer.current = null;
       }
-      setHovered((cur) => (cur?.sessionId === sessionId ? null : cur));
+      if (hoveredRef.current?.sessionId !== sessionId) return;
+      if (closeTimer.current) clearTimeout(closeTimer.current);
+      closeTimer.current = setTimeout(() => {
+        closeTimer.current = null;
+        setHovered((cur) => (cur?.sessionId === sessionId ? null : cur));
+      }, 160);
+    },
+    cardEnter() {
+      if (closeTimer.current) {
+        clearTimeout(closeTimer.current);
+        closeTimer.current = null;
+      }
+      if (hoverTimer.current) {
+        clearTimeout(hoverTimer.current);
+        hoverTimer.current = null;
+      }
+    },
+    cardLeave() {
+      if (closeTimer.current) clearTimeout(closeTimer.current);
+      closeTimer.current = setTimeout(() => {
+        closeTimer.current = null;
+        setHovered(null);
+      }, 140);
     },
     dismiss() {
       if (hoverTimer.current) {
         clearTimeout(hoverTimer.current);
         hoverTimer.current = null;
       }
+      if (closeTimer.current) {
+        clearTimeout(closeTimer.current);
+        closeTimer.current = null;
+      }
+      cardRectRef.current = null;
       setHovered(null);
     },
   });
+  useEffect(() => {
+    if (!hovered) {
+      cardRectRef.current = null;
+      return;
+    }
+    const onMove = (e: MouseEvent) => {
+      lastPointerRef.current = { x: e.clientX, y: e.clientY };
+    };
+    window.addEventListener("mousemove", onMove, { passive: true });
+    return () => window.removeEventListener("mousemove", onMove);
+  }, [hovered]);
   useEffect(() => {
     if (st.renaming || st.searching || st.sheet) hoverCtrl.current.dismiss();
   }, [st.renaming, st.searching, st.sheet]);
   useEffect(() => {
     const onBlur = () => hoverCtrl.current.dismiss();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && hoveredRef.current) hoverCtrl.current.dismiss();
+    };
     window.addEventListener("blur", onBlur);
+    window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("blur", onBlur);
+      window.removeEventListener("keydown", onKey);
       if (hoverTimer.current) clearTimeout(hoverTimer.current);
+      if (closeTimer.current) clearTimeout(closeTimer.current);
     };
   }, []);
 
@@ -878,8 +946,16 @@ function Sessions({ now }: { now: Date }) {
         <SessionHoverCard
           s={hoveredSession}
           sender={senderName(st, hoveredSession.createdBy)}
+          machine={machines.length > 1 && hoveredSession.machineId && hoveredSession.machineId !== st.status?.localMachineId ? machineName(st, hoveredSession.machineId) : undefined}
           now={now}
           anchor={hovered}
+          onMeasure={(rect) => { cardRectRef.current = rect; }}
+          onOpen={() => {
+            hoverCtrl.current.dismiss();
+            st.select(hoveredSession.sessionId);
+          }}
+          onMouseEnter={() => hoverCtrl.current.cardEnter()}
+          onMouseLeave={() => hoverCtrl.current.cardLeave()}
         />
       )}
     </div>
@@ -1022,8 +1098,10 @@ function AccountAvatar({ model, broken, onError }: { model: AccountFootModel; br
 }
 
 type RowHoverController = {
-  enter: (sessionId: string, rowEl: HTMLElement) => void;
-  leave: (sessionId: string) => void;
+  enter: (sessionId: string, rowEl: HTMLElement, pt?: Point) => void;
+  leave: (sessionId: string, pt?: Point) => void;
+  cardEnter: () => void;
+  cardLeave: () => void;
   dismiss: () => void;
 };
 
@@ -1121,8 +1199,8 @@ export const SessionRow = memo(function SessionRow({ s, sel, unread, sender, met
       data-child={child || undefined}
       aria-current={sel || undefined}
       tabIndex={0}
-      onMouseEnter={(e) => !renaming && !menu && hover?.current.enter(s.sessionId, e.currentTarget)}
-      onMouseLeave={() => hover?.current.leave(s.sessionId)}
+      onMouseEnter={(e) => !renaming && !menu && hover?.current.enter(s.sessionId, e.currentTarget, { x: e.clientX, y: e.clientY })}
+      onMouseLeave={(e) => hover?.current.leave(s.sessionId, { x: e.clientX, y: e.clientY })}
       onClick={() => {
         hover?.current.dismiss();
         if (!renaming) store.current.select(s.sessionId);
@@ -1445,130 +1523,101 @@ function RowMark({ s, unread }: { s: Session; unread?: boolean }) {
 }
 
 /**
- * Pure read-only hover card anchored beside the sidebar: full title, metadata,
- * and local Git delivery status (branch, diff bar, latest session commit).
+ * Interactive hover card anchored beside the sidebar: clickable header to jump
+ * into the session, metadata, live/attention excerpt preview, and Git delivery
+ * status with clickable GitHub PR/branch/commit/compare links and branch copy.
  */
-function SessionHoverCard({ s, sender, now, anchor }: {
+function SessionHoverCard({ s, sender, machine, now, anchor, onMeasure, onOpen, onMouseEnter, onMouseLeave }: {
   s: Session;
   sender: string;
+  machine?: string;
   now: Date;
   anchor: { top: number; left: number };
+  onMeasure: (rect: Rect) => void;
+  onOpen: () => void;
+  onMouseEnter: () => void;
+  onMouseLeave: () => void;
 }) {
   const { t } = useTranslation("common");
   const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState({ left: anchor.left, top: anchor.top - 4 });
+  const [pos, setPos] = useState({ left: anchor.left, top: anchor.top - 4, clamped: false });
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const h = el.offsetHeight;
     const w = el.offsetWidth;
-    setPos({
-      left: Math.max(8, Math.min(anchor.left, innerWidth - w - 8)),
-      top: Math.max(8, Math.min(anchor.top - 4, innerHeight - h - 8)),
-    });
+    const left = Math.max(8, Math.min(anchor.left, innerWidth - w - 8));
+    const top = Math.max(8, Math.min(anchor.top - 4, innerHeight - h - 8));
+    setPos({ left, top, clamped: left < anchor.left - 4 });
+    onMeasure({ left, right: left + w, top, bottom: top + h });
   }, [anchor.left, anchor.top, s]);
 
   const timeText = s.status === SessionStatus.RUNNING
     ? clockText(elapsedSeconds(dateOf(s.progress?.turnStartedAt) ?? createdDate(s), now))
     : listTime(updatedDate(s), now);
-  const gs = s.gitStatus;
-  const gitState = gs?.state ?? GitState.UNSPECIFIED;
-  const prNum = gs?.prNumber ?? 0;
-  const prState = gs?.prState ?? PullRequestState.UNSPECIFIED;
-  const diff = s.progress?.diffStat;
-  const ins = diff?.insertions ?? 0;
-  const del = diff?.deletions ?? 0;
-  const showDiff = ins > 0 || del > 0;
-  const blocks = showDiff ? diffBarBlocks(ins, del) : null;
+  const title = displayTitle(s);
+  const excerpt = buildSessionExcerpt({
+    waiting: s.status === SessionStatus.WAITING_INPUT || isQueuePaused(s),
+    failed: isFailed(s),
+    active: isActive(s),
+    error: s.error,
+    result: s.result,
+    progress: s.progress,
+  });
+  const showExcerpt = Boolean(excerpt && (excerpt.kind !== "latest" || !hasGitDeliveryBox(s)));
+  const excerptHeading =
+    excerpt?.kind === "waiting" ? t("search.excerptWaiting")
+    : excerpt?.kind === "failed" ? t("search.excerptFailed")
+    : excerpt?.kind === "running" ? t("search.excerptRunning")
+    : t("search.excerptLatest");
+  const subParts = [
+    isHerConversation(s) ? t("sidebar.sentToHer") : `${sender} → ${codingAgentShort(s.agent)}`,
+    !isHerConversation(s) && s.projectId ? s.projectId : "",
+    machine ?? "",
+    timeText,
+  ].filter(Boolean);
 
-  let gitTone = "clean";
-  let gitIcon = "check";
-  let gitLabel = "";
-  let gitHint = "";
-  if (gitState === GitState.DIRTY) {
-    gitTone = "dirty";
-    gitIcon = "gitDirty";
-    gitLabel = t("git.hoverDirty", { count: Math.max(1, gs?.dirtyFiles ?? diff?.filesChanged ?? 1) });
-    gitHint = t("git.hintDirty");
-  } else if (gitState === GitState.UNPUSHED) {
-    gitTone = "unpushed";
-    gitIcon = "gitUnpushed";
-    gitLabel = t("git.hoverUnpushed", { count: Math.max(1, gs?.commitsAhead ?? 1) });
-    gitHint = t("git.hintUnpushed");
-  } else if (prNum > 0 && prState === PullRequestState.CLOSED) {
-    gitTone = "clean";
-    gitIcon = "gitPushed";
-    gitLabel = t("git.prClosed", { number: prNum });
-    gitHint = t("git.hintPrClosed");
-  } else if (gitState === GitState.MERGED || prState === PullRequestState.MERGED) {
-    gitTone = "merged";
-    gitIcon = "gitMerged";
-    const target = gs?.targetRef || "main";
-    gitLabel = prNum > 0 ? t("git.prMerged", { number: prNum, target }) : t("git.hoverMerged", { target });
-    gitHint = t("git.hintMerged", { target });
-  } else if (prNum > 0 && prState === PullRequestState.DRAFT) {
-    gitTone = "clean";
-    gitIcon = "gitPushed";
-    gitLabel = t("git.prDraft", { number: prNum });
-    gitHint = t("git.hintPrOpen");
-  } else if (prNum > 0) {
-    gitTone = "pushed";
-    gitIcon = "gitPushed";
-    gitLabel = t("git.prOpen", { number: prNum });
-    gitHint = t("git.hintPrOpen");
-  } else if (gitState === GitState.PUSHED) {
-    gitTone = "pushed";
-    gitIcon = "gitPushed";
-    gitLabel = t("git.hoverPushed");
-    gitHint = t("git.hintPushed", { target: gs?.targetRef || "origin" });
-  }
+  const openIfNotSelecting = () => {
+    if (window.getSelection()?.toString().trim()) return;
+    onOpen();
+  };
 
   return createPortal(
-    <div className="shover-card" data-testid="session-hover-card" ref={ref} style={pos} role="tooltip">
-      <div className="shover-head">
+    <div
+      className={`shover-card ${pos.clamped ? "no-bridge" : ""}`}
+      data-testid="session-hover-card"
+      ref={ref}
+      style={{ left: pos.left, top: pos.top }}
+      role="region"
+      aria-label={title}
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
+    >
+      <div
+        className="shover-head is-clickable"
+        role="button"
+        tabIndex={0}
+        onClick={openIfNotSelecting}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onOpen();
+          }
+        }}
+      >
         <span className="shover-logo"><AgentLogo agent={s.agent} size={18} /></span>
         <div className="shover-hmain">
-          <div className="shover-title">{displayTitle(s)}</div>
-          <div className="shover-sub">{isHerConversation(s) ? t("sidebar.sentToHer") : `${sender} → ${codingAgentShort(s.agent)} · ${s.projectId}`} · {timeText}</div>
+          <div className="shover-title">{title}</div>
+          <div className="shover-sub">{subParts.join(" · ")}</div>
         </div>
       </div>
-      {hasGitDeliveryBox(s) && (
-        <div className={`shover-git ${gitTone}`}>
-          <div className="shover-git-top">
-            <Icon name={gitIcon} />
-            <span className="shover-state">{gitLabel}</span>
-            {blocks && (
-              <span className="shover-diff">
-                <span className="shover-add">+{ins}</span>
-                <span className="shover-del">−{del}</span>
-                <span className="shover-dbar" aria-hidden="true">
-                  {blocks.map((b, i) => <i key={i} className={`shover-sq ${b === "empty" ? "" : b}`} />)}
-                </span>
-              </span>
-            )}
-          </div>
-          {gs?.branch && (
-            <div className="shover-row">
-              <Icon name="branch" className="sm" />
-              <code className="shover-ref">{gs.branch}</code>
-              {gs.targetRef && gs.targetRef !== gs.branch && (
-                <>
-                  <span className="shover-arr">→</span>
-                  <code className="shover-ref">{gs.targetRef}</code>
-                </>
-              )}
-            </div>
-          )}
-          {gs?.headCommit && (
-            <div className="shover-row">
-              <Icon name="gitCommit" className="sm" />
-              <code className="shover-sha">{gs.headCommit}</code>
-              {gs.headSubject && <span className="shover-subj">{gs.headSubject}</span>}
-            </div>
-          )}
-          <div className="shover-hint">{gitHint}</div>
+      {showExcerpt && excerpt && (
+        <div className={`shover-ex ${excerpt.kind}`}>
+          {excerpt.kind !== "latest" && <div className="shover-ex-h">{excerptHeading}</div>}
+          <div className="shover-ex-t">{excerpt.text}</div>
         </div>
       )}
+      <GitDeliveryBox s={s} />
     </div>,
     document.body,
   );

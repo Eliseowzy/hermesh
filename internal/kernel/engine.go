@@ -1353,6 +1353,10 @@ func (e *Engine) inspectSessionGitStatusBatch(ctx context.Context, sess *session
 		}
 	}
 
+	var knownGitHubHosts map[string]bool
+	if e.gh != nil {
+		knownGitHubHosts = e.gh.KnownHosts()
+	}
 	localGS := e.vcs.InspectGitStatus(gCtx, vcs.GitStatusInput{
 		Workdir:           workdir,
 		RepoPath:          ws.Path,
@@ -1363,6 +1367,7 @@ func (e *Engine) inspectSessionGitStatusBatch(ctx context.Context, sess *session
 		PreExistingDirty:  preExistingDirty,
 		LockSessionBranch: mode != identityv1.Workspace_WORKSPACE_WORKTREE && cp == nil && prevGS.GetBranch() != "",
 		HasChangesHint:    hasChangesHint,
+		KnownGitHubHosts:  knownGitHubHosts,
 		Batch:             batch,
 	})
 	return mergePRIntoGitStatus(localGS, prURL, prNum, prState, prevGS.GetTargetRef(), prevGS.GetBranch())
@@ -1385,6 +1390,11 @@ func mergePRIntoGitStatus(local *sessionv1.GitStatus, prURL string, prNum uint32
 	}
 	gs.PrUrl = prURL
 	gs.PrNumber = prNum
+	if ref, ok := vcs.ParseGitHubPRURL(prURL); ok {
+		if u := ref.Repo.WebURL(); u != "" {
+			gs.RepoUrl = u
+		}
+	}
 	if gs.State == sessionv1.GitState_GIT_STATE_MERGED && prState != sessionv1.PullRequestState_PULL_REQUEST_STATE_CLOSED {
 		prState = sessionv1.PullRequestState_PULL_REQUEST_STATE_MERGED
 	}

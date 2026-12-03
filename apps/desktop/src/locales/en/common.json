@@ -347,7 +347,16 @@
     "hintMerged": "Changes are already in {{target}}",
     "hintUnpushed": "Committed locally; push when ready",
     "hintDirty": "Modified in working tree, not yet committed",
-    "hintClean": "Working tree clean, no new commits"
+    "hintClean": "Working tree clean, no new commits",
+    "copyBranch": "Copy branch name",
+    "copiedBranch": "Branch name copied",
+    "openPrOnGitHub": "Open PR #{{number}} on GitHub",
+    "openBranchOnGitHub": "Open branch on GitHub",
+    "openCommitOnGitHub": "Open commit on GitHub",
+    "createPr": "Open PR",
+    "createPrOnGitHub": "Compare & create pull request on GitHub",
+    "diffFiles_one": "{{count}} file changed",
+    "diffFiles_other": "{{count}} files changed"
   },
   "quoting": {
     "reply": "Reply",

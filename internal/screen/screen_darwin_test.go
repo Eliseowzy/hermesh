@@ -124,27 +124,42 @@ func TestSessionRecoversInterruptedRestart(t *testing.T) {
 	}
 }
 
+var (
+	helperBinOnce sync.Once
+	helperBinPath string
+	helperBinErr  error
+)
+
 // helperBin is the helper to test with: $HERMESH_SCREEN_BIN, else the one
-// built here from apps/screen/macos.
+// built once from apps/screen/macos.
 func helperBin(t *testing.T) string {
 	t.Helper()
 	if bin := os.Getenv("HERMESH_SCREEN_BIN"); bin != "" {
 		return bin
 	}
-	dir, err := filepath.Abs("../../apps/screen/macos")
-	if err != nil {
-		t.Fatal(err)
+	helperBinOnce.Do(func() {
+		dir, err := filepath.Abs("../../apps/screen/macos")
+		if err != nil {
+			helperBinErr = err
+			return
+		}
+		build := exec.Command("swift", "build", "--product", "hermesh-screen")
+		build.Dir = dir
+		if out, err := build.CombinedOutput(); err != nil {
+			helperBinErr = fmt.Errorf("building the helper: %w\n%s", err, out)
+			return
+		}
+		out, err := exec.Command("swift", "build", "--show-bin-path", "--package-path", dir).Output()
+		if err != nil {
+			helperBinErr = err
+			return
+		}
+		helperBinPath = filepath.Join(strings.TrimSpace(string(out)), "hermesh-screen")
+	})
+	if helperBinErr != nil {
+		t.Fatal(helperBinErr)
 	}
-	build := exec.Command("swift", "build", "-c", "release", "--product", "hermesh-screen")
-	build.Dir = dir
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("building the helper: %v\n%s", err, out)
-	}
-	out, err := exec.Command("swift", "build", "-c", "release", "--show-bin-path", "--package-path", dir).Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return filepath.Join(strings.TrimSpace(string(out)), "hermesh-screen")
+	return helperBinPath
 }
 
 func waitFor(t *testing.T, what string, ok func() bool) {

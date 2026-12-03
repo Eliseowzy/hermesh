@@ -169,13 +169,6 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - run: corepack enable
       # The Go core is rebuilt only when what it is built from changed. build-core.sh
       # trusts its framework when newer than every source: a restored one is,
       # once touched, as the key covers those sources.
@@ -191,6 +184,10 @@ jobs:
       - name: Trust the restored Go core
         if: steps.core.outputs.cache-hit == 'true'
         run: touch apps/ios/build/HermeshCore.xcframework/Info.plist
+      - uses: actions/setup-go@v5
+        if: steps.core.outputs.cache-hit != 'true'
+        with:
+          go-version-file: go.mod
       - name: Cache iOS web bundles
         id: web_bundles
         uses: actions/cache@v4
@@ -202,6 +199,12 @@ jobs:
       - name: Trust the restored iOS web bundles
         if: steps.web_bundles.outputs.cache-hit == 'true'
         run: touch apps/ios/build/Highlighter/highlighter.js apps/ios/build/Diagram/mermaid.min.js
+      - uses: actions/setup-node@v4
+        if: steps.web_bundles.outputs.cache-hit != 'true'
+        with:
+          node-version: 24
+      - if: steps.web_bundles.outputs.cache-hit != 'true'
+        run: corepack enable
       - name: Cache SwiftPM packages
         id: spm
         uses: actions/cache@v4
@@ -242,15 +245,6 @@ jobs:
         tests: ${{ fromJSON(needs.changes.outputs.ios_shards) }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-      - uses: actions/setup-node@v4
-        if: needs.changes.outputs.ios_multi != 'true'
-        with:
-          node-version: 24
-      - if: needs.changes.outputs.ios_multi != 'true'
-        run: corepack enable
       # The Go core is rebuilt only when what it is built from changed. build-core.sh
       # trusts its framework when newer than every source: a restored one is,
       # once touched, as the key covers those sources.
@@ -268,6 +262,10 @@ jobs:
       - name: Trust the restored Go core
         if: steps.core.outputs.cache-hit == 'true'
         run: touch apps/ios/build/HermeshCore.xcframework/Info.plist
+      - uses: actions/setup-go@v5
+        if: (needs.changes.outputs.ios_multi != 'true' && steps.core.outputs.cache-hit != 'true') || matrix.tests == 'full' || matrix.tests == 'full/1'
+        with:
+          go-version-file: go.mod
       - name: Cache iOS web bundles
         if: needs.changes.outputs.ios_multi != 'true'
         id: web_bundles
@@ -280,6 +278,12 @@ jobs:
       - name: Trust the restored iOS web bundles
         if: steps.web_bundles.outputs.cache-hit == 'true'
         run: touch apps/ios/build/Highlighter/highlighter.js apps/ios/build/Diagram/mermaid.min.js
+      - uses: actions/setup-node@v4
+        if: needs.changes.outputs.ios_multi != 'true' && steps.web_bundles.outputs.cache-hit != 'true'
+        with:
+          node-version: 24
+      - if: needs.changes.outputs.ios_multi != 'true' && steps.web_bundles.outputs.cache-hit != 'true'
+        run: corepack enable
       - name: Cache SwiftPM packages
         if: needs.changes.outputs.ios_multi != 'true'
         id: spm
@@ -323,7 +327,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          # Note: string '0' (not numeric 0, which is falsy in GitHub Actions expressions).
+          fetch-depth: ${{ matrix.os == 'ubuntu-latest' && '0' || '1' }}
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -331,8 +336,15 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: make lint
       - name: contract compatibility
-        if: github.event_name == 'pull_request'
+        if: matrix.os == 'ubuntu-latest' && github.event_name == 'pull_request'
         run: go tool buf breaking --against '.git#branch=origin/main'
+      - name: Cache macOS screen helper build
+        if: matrix.os == 'macos-latest'
+        uses: actions/cache@v4
+        with:
+          path: apps/screen/macos/.build
+          key: swift-screen-macos-${{ hashFiles('apps/screen/macos/Package.swift', 'apps/screen/macos/Sources/**') }}
+          restore-keys: swift-screen-macos-
       - name: unit tests
         run: make test
       - name: compile e2e tests
@@ -703,6 +715,17 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Swift version
+        id: swift
+        run: echo "version=$(swift --version | head -n 1 | shasum -a 256 | cut -c1-12)" >> "$GITHUB_OUTPUT"
+      - name: Cache HermeshKit build
+        if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.hermeshkit == 'true'
+        uses: actions/cache@v4
+        with:
+          path: packages/HermeshKit/.build
+          key: swift-hermeshkit-${{ steps.swift.outputs.version }}-${{ github.event_name == 'pull_request' && 'debug' || 'release' }}-${{ hashFiles('packages/HermeshKit/Package.swift', 'packages/HermeshKit/Package.resolved') }}
+          restore-keys: |
+            swift-hermeshkit-${{ steps.swift.outputs.version }}-${{ github.event_name == 'pull_request' && 'debug' || 'release' }}-
       - name: Swift package tests and offline demo checks
         if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.hermeshkit == 'true'
         env:
@@ -718,6 +741,16 @@ jobs:
         if: github.event_name != 'pull_request' && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.mac_signer == 'true')
         with:
           go-version-file: go.mod
+      - name: Cache macOS native builds
+        if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.mac_screen == 'true' || needs.changes.outputs.mac_signer == 'true'
+        uses: actions/cache@v4
+        with:
+          path: |
+            apps/screen/macos/.build
+            apps/signer/macos/.build
+          key: swift-mac-native-${{ steps.swift.outputs.version }}-${{ hashFiles('apps/screen/macos/Package.swift', 'apps/signer/macos/Package.swift', 'apps/signer/macos/Package.resolved', 'packages/HermeshKit/Package.swift') }}
+          restore-keys: |
+            swift-mac-native-${{ steps.swift.outputs.version }}-
       - if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.mac_screen == 'true'
         run: swift test --package-path apps/screen/macos
       - if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.mac_signer == 'true'

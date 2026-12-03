@@ -1,0 +1,1638 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Her 浏览器控制设置 · 交互设计原型</title>
+<style>
+/* ==========================================================================
+   Theme tokens (aligned with apps/desktop/src/renderer/src/styles/app.css)
+   ========================================================================== */
+:root{
+  --font:"Google Sans Flex","SF Pro Text",-apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans SC",system-ui,sans-serif;
+  --mono:"SF Mono",ui-monospace,Menlo,Monaco,Consolas,monospace;
+  --r-ctl:7px;--r-box:10px;--r-card:12px;--r-panel:14px;
+  --ease-out:cubic-bezier(.2,0,0,1);
+}
+
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --page:#0b0c10;
+  --page-card:#15161c;
+  --page-bd:rgba(255,255,255,.08);
+  --win:#1e1e21;
+  --win2:#27272b;
+  --win3:#323237;
+  --l1:rgba(255,255,255,.90);
+  --l2:rgba(255,255,255,.56);
+  --l3:rgba(255,255,255,.34);
+  --sep:rgba(255,255,255,.085);
+  --fill:rgba(255,255,255,.05);
+  --fill2:rgba(255,255,255,.09);
+  --fill3:rgba(255,255,255,.14);
+  --accent:#5b79ff;
+  --accent-t:#96abff;
+  --accent-bg:rgba(91,121,255,.16);
+  --accent-bd:rgba(91,121,255,.38);
+  --green:#3fcf86;
+  --green-bg:rgba(63,207,134,.14);
+  --orange:#ffab3d;
+  --orange-bg:rgba(255,171,61,.14);
+  --red:#ff6670;
+  --red-bg:rgba(255,102,112,.14);
+  --btn:rgba(255,255,255,.11);
+  --btn-h:rgba(255,255,255,.16);
+  --btn-sh:0 0 0 .5px rgba(255,255,255,.09);
+  --field:rgba(255,255,255,.055);
+  --field-bd:rgba(255,255,255,.15);
+  --panel-sh:0 0 0 .5px rgba(255,255,255,.12),0 24px 64px rgba(0,0,0,.55);
+}
+
+:root[data-theme="black"]{
+  color-scheme:dark;
+  --page:#030305;
+  --page-card:#0e0e12;
+  --page-bd:rgba(255,255,255,.07);
+  --win:#070709;
+  --win2:#131317;
+  --win3:#1f1f24;
+  --l1:#f5f5f7;
+  --l2:#a9abb5;
+  --l3:#72747d;
+  --sep:rgba(255,255,255,.07);
+  --fill:rgba(255,255,255,.045);
+  --fill2:rgba(255,255,255,.08);
+  --fill3:rgba(255,255,255,.13);
+  --accent:#2f71e3;
+  --accent-t:#8ab4f8;
+  --accent-bg:rgba(47,113,227,.16);
+  --accent-bd:rgba(47,113,227,.42);
+  --green:#7aae66;
+  --green-bg:rgba(122,174,102,.14);
+  --orange:#f3c949;
+  --orange-bg:rgba(243,201,73,.14);
+  --red:#de5555;
+  --red-bg:rgba(222,85,85,.14);
+  --btn:#24252a;
+  --btn-h:#2f3037;
+  --btn-sh:inset 0 1px 0 rgba(255,255,255,.07),0 0 0 .5px rgba(255,255,255,.09);
+  --field:#0d0d11;
+  --field-bd:rgba(255,255,255,.13);
+  --panel-sh:0 0 0 .5px rgba(255,255,255,.10),0 24px 64px rgba(0,0,0,.7);
+}
+
+:root[data-theme="light"]{
+  color-scheme:light;
+  --page:#e6e8ef;
+  --page-card:#ffffff;
+  --page-bd:rgba(0,0,0,.08);
+  --win:#f6f7f9;
+  --win2:#ffffff;
+  --win3:#ebedf2;
+  --l1:#1c1d22;
+  --l2:#5f626e;
+  --l3:#8a8d98;
+  --sep:rgba(28,29,34,.08);
+  --fill:rgba(28,29,34,.04);
+  --fill2:rgba(28,29,34,.07);
+  --fill3:rgba(28,29,34,.11);
+  --accent:#3d5bff;
+  --accent-t:#2c48d8;
+  --accent-bg:rgba(61,91,255,.10);
+  --accent-bd:rgba(61,91,255,.34);
+  --green:#17924f;
+  --green-bg:rgba(23,146,79,.11);
+  --orange:#d0700a;
+  --orange-bg:rgba(230,126,10,.12);
+  --red:#d7333f;
+  --red-bg:rgba(215,51,63,.10);
+  --btn:#ffffff;
+  --btn-h:#f1f2f6;
+  --btn-sh:0 0 0 .5px rgba(0,0,0,.14),0 1px 2px rgba(0,0,0,.06);
+  --field:#ffffff;
+  --field-bd:rgba(0,0,0,.15);
+  --panel-sh:0 0 0 .5px rgba(0,0,0,.10),0 20px 56px rgba(18,24,48,.14);
+}
+
+*{box-sizing:border-box;min-width:0}
+body{
+  margin:0;
+  background:var(--page);
+  color:var(--l1);
+  font:13px/1.45 var(--font);
+  -webkit-font-smoothing:antialiased;
+  min-height:100vh;
+}
+button,input,select{font:inherit;color:inherit}
+button{border:0;background:none;padding:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* ==========================================================================
+   Demo Stage Layout
+   ========================================================================== */
+.stage{
+  max-width:1180px;
+  margin:0 auto;
+  padding:28px 24px 56px;
+  display:grid;
+  grid-template-columns:minmax(0,1fr) 310px;
+  gap:32px;
+  align-items:start;
+}
+@media (max-width:960px){
+  .stage{grid-template-columns:1fr;padding:20px 16px 48px}
+}
+
+.header{
+  grid-column:1 / -1;
+  display:flex;
+  flex-wrap:wrap;
+  align-items:flex-end;
+  justify-content:space-between;
+  gap:16px;
+  padding-bottom:6px;
+}
+.header h1{margin:0 0 6px;font-size:24px;font-weight:700;letter-spacing:-.02em}
+.header p{margin:0;font-size:13.5px;color:var(--l2);max-width:52em}
+
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.seg{
+  display:inline-flex;
+  padding:2px;
+  border-radius:9px;
+  background:var(--fill2);
+  box-shadow:inset 0 0 0 .5px var(--sep);
+}
+.seg button{
+  height:28px;
+  padding:0 11px;
+  border-radius:7px;
+  font-size:12px;
+  font-weight:500;
+  color:var(--l2);
+  white-space:nowrap;
+  transition:background .15s,color .15s;
+}
+.seg button[aria-pressed="true"]{
+  background:var(--win2);
+  color:var(--l1);
+  font-weight:600;
+  box-shadow:0 1px 3px rgba(0,0,0,.16),0 0 0 .5px var(--sep);
+}
+.seg button:hover:not([aria-pressed="true"]){color:var(--l1)}
+
+/* Panels Canvas */
+.canvas{
+  display:flex;
+  flex-wrap:wrap;
+  gap:28px;
+  justify-content:center;
+  align-items:flex-start;
+}
+.col{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:10px;
+}
+.col-tag{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  font-size:12px;
+  font-weight:600;
+  color:var(--l2);
+  padding:3px 10px;
+  border-radius:999px;
+  background:var(--fill);
+  box-shadow:inset 0 0 0 .5px var(--sep);
+}
+.col-tag.new{
+  color:var(--accent-t);
+  background:var(--accent-bg);
+  box-shadow:inset 0 0 0 .5px var(--accent-bd);
+}
+
+/* ==========================================================================
+   Real 340px Her Panel Shell
+   ========================================================================== */
+.her-panel{
+  width:340px;
+  min-height:660px;
+  display:flex;
+  flex-direction:column;
+  background:var(--win);
+  border-radius:16px;
+  box-shadow:var(--panel-sh);
+  overflow:hidden;
+  position:relative;
+}
+.her-panel-top{
+  height:44px;
+  flex:none;
+  display:flex;
+  align-items:center;
+  gap:6px;
+  padding:0 12px 0 10px;
+  border-bottom:.5px solid transparent;
+}
+.her-panel-top.scrolled{border-bottom-color:var(--sep)}
+.tb{
+  width:28px;height:28px;
+  border-radius:7px;
+  display:inline-flex;align-items:center;justify-content:center;
+  color:var(--l2);
+  flex:none;
+  transition:background .12s,color .12s;
+}
+.tb:hover{background:var(--fill2);color:var(--l1)}
+.her-panel-title{
+  flex:1;
+  font-size:14.5px;
+  font-weight:650;
+  color:var(--l1);
+  letter-spacing:-.01em;
+}
+.her-panel-body{
+  flex:1;
+  min-height:0;
+  overflow-y:auto;
+  padding:6px 16px 24px;
+  scrollbar-width:thin;
+}
+
+/* Toast inside panel */
+.panel-toast{
+  position:absolute;
+  left:16px;right:16px;bottom:14px;
+  padding:8px 12px;
+  border-radius:10px;
+  background:var(--win3);
+  color:var(--l1);
+  font-size:12px;
+  font-weight:500;
+  box-shadow:0 0 0 .5px var(--sep),0 8px 24px rgba(0,0,0,.35);
+  display:flex;align-items:center;gap:8px;
+  opacity:0;
+  transform:translateY(8px);
+  pointer-events:none;
+  transition:opacity .18s var(--ease-out),transform .18s var(--ease-out);
+  z-index:10;
+}
+.panel-toast.show{opacity:1;transform:none}
+.panel-toast .dot{width:6px;height:6px;border-radius:50%;background:var(--accent);flex:none}
+
+/* ==========================================================================
+   Shared Controls (Switch, Select, Button, Input)
+   ========================================================================== */
+.switch{
+  width:38px;height:22px;
+  border-radius:11px;
+  background:var(--fill3);
+  position:relative;
+  flex:none;
+  transition:background .18s var(--ease-out);
+}
+.switch::after{
+  content:"";
+  position:absolute;
+  top:2px;left:2px;
+  width:18px;height:18px;
+  border-radius:50%;
+  background:#fff;
+  box-shadow:0 1px 3px rgba(0,0,0,.28);
+  transition:transform .18s var(--ease-out);
+}
+.switch[aria-checked="true"]{background:var(--accent)}
+.switch[aria-checked="true"]::after{transform:translateX(16px)}
+
+.btn{
+  height:28px;
+  padding:0 11px;
+  border-radius:7px;
+  background:var(--btn);
+  box-shadow:var(--btn-sh);
+  font-size:12px;
+  font-weight:550;
+  color:var(--l1);
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  white-space:nowrap;
+  flex:none;
+  transition:background .12s,opacity .12s,transform .08s;
+}
+.btn:hover:not(:disabled){background:var(--btn-h)}
+.btn:active:not(:disabled){transform:scale(.98)}
+.btn:disabled{opacity:.38;cursor:default}
+.btn.primary{
+  background:var(--accent);
+  color:#fff;
+  box-shadow:none;
+}
+.btn.primary:hover:not(:disabled){filter:brightness(1.08);background:var(--accent)}
+.btn.ghost{
+  background:transparent;
+  box-shadow:none;
+  color:var(--l2);
+  padding:0 8px;
+  height:24px;
+  font-size:11.5px;
+}
+.btn.ghost:hover:not(:disabled){background:var(--fill2);color:var(--l1)}
+.btn.subtle-danger{
+  background:var(--fill2);
+  box-shadow:none;
+  color:var(--l2);
+  height:26px;
+  padding:0 9px;
+  font-size:11.5px;
+}
+.btn.subtle-danger:hover{background:var(--red-bg);color:var(--red)}
+
+.psel{
+  appearance:none;
+  -webkit-appearance:none;
+  height:28px;
+  padding:0 24px 0 10px;
+  border:0;
+  border-radius:7px;
+  background-color:var(--btn);
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1.5 1.2L5 4.7L8.5 1.2' fill='none' stroke='%23999' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;
+  background-position:right 8px center;
+  box-shadow:var(--btn-sh);
+  font-size:12px;
+  font-weight:500;
+  color:var(--l1);
+  cursor:pointer;
+  max-width:100%;
+  transition:background-color .12s;
+}
+.psel:hover:not(:disabled){background-color:var(--btn-h)}
+.psel:disabled{opacity:.45;cursor:default}
+.psel.sm{height:26px;padding:0 22px 0 8px;font-size:11.5px;background-position:right 7px center}
+.psel.deny{color:var(--red);background-color:var(--red-bg);box-shadow:none}
+.psel.act-warn{box-shadow:inset 0 0 0 .5px rgba(255,171,61,.35),var(--btn-sh)}
+
+.field{
+  height:32px;
+  padding:0 10px;
+  border-radius:8px;
+  border:1px solid var(--field-bd);
+  background:var(--field);
+  font-size:12.5px;
+  color:var(--l1);
+  width:100%;
+  outline:none;
+  transition:border-color .14s,box-shadow .14s;
+}
+.field::placeholder{color:var(--l3)}
+.field:focus{border-color:var(--accent);box-shadow:0 0 0 2.5px var(--accent-bg)}
+
+/* ==========================================================================
+   NEW DESIGN: User-Centered 3-Section Layout
+   ========================================================================== */
+.new-form{
+  display:flex;
+  flex-direction:column;
+  gap:18px;
+}
+.new-off-wrap{
+  display:flex;
+  flex-direction:column;
+  gap:18px;
+  transition:opacity .2s var(--ease-out);
+}
+.new-off-wrap.is-off{
+  opacity:.42;
+  pointer-events:none;
+}
+
+.sec-head{
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:8px;
+  margin:0 4px 7px;
+}
+.sec-head h3{
+  margin:0;
+  font-size:12px;
+  font-weight:600;
+  color:var(--l2);
+  letter-spacing:.01em;
+}
+.sec-head .sec-hint{
+  font-size:11px;
+  color:var(--l3);
+}
+
+.card{
+  background:var(--win2);
+  border-radius:var(--r-card);
+  box-shadow:inset 0 0 0 .5px var(--sep);
+  overflow:hidden;
+}
+
+.sec-note{
+  margin:8px 6px 0;
+  font-size:11.5px;
+  line-height:1.5;
+  color:var(--l2);
+}
+.sec-note.shield{
+  display:flex;
+  align-items:flex-start;
+  gap:6px;
+}
+.sec-note.shield svg{
+  width:13px;height:13px;
+  flex:none;
+  margin-top:2px;
+  color:var(--l3);
+}
+
+/* Master Toggle Row */
+.master-row{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  padding:11px 14px;
+}
+.master-row .title{
+  font-size:13.5px;
+  font-weight:550;
+  color:var(--l1);
+}
+
+/* Browser Engine Rows (Symmetric, Scannable, Click-to-Set-Default) */
+.eng-item{
+  position:relative;
+  display:flex;
+  align-items:center;
+  gap:10px;
+  padding:11px 14px;
+  border-top:.5px solid var(--sep);
+  transition:background .14s;
+}
+.eng-item.has-sub{align-items:flex-start}
+.eng-item:first-child{border-top:0}
+.eng-item.selectable{cursor:pointer}
+.eng-item.selectable:hover{background:var(--fill)}
+.eng-item.is-default{
+  background:color-mix(in srgb,var(--accent) 7%,transparent);
+}
+.eng-item.is-default::before{
+  content:"";
+  position:absolute;
+  left:0;top:9px;bottom:9px;
+  width:2.5px;
+  border-radius:0 2px 2px 0;
+  background:var(--accent);
+}
+.eng-item.is-default.selectable:hover{
+  background:color-mix(in srgb,var(--accent) 10%,transparent);
+}
+
+.eng-icon{
+  width:30px;height:30px;
+  border-radius:8.5px;
+  background:var(--fill2);
+  color:var(--l2);
+  display:grid;place-items:center;
+  flex:none;
+  transition:background .15s,color .15s;
+}
+.eng-item.has-sub .eng-icon{margin-top:1px}
+.eng-item.is-default .eng-icon{
+  background:var(--accent-bg);
+  color:var(--accent-t);
+}
+.eng-item.is-default .eng-icon.brand{
+  background:var(--fill2);
+}
+.eng-item.is-warn .eng-icon{
+  background:var(--orange-bg);
+  color:var(--orange);
+}
+.eng-item.is-muted .eng-icon,
+.eng-item.is-muted .eng-name{
+  opacity:.62;
+}
+.eng-item.is-muted .eng-desc{
+  color:var(--l3);
+}
+.eng-sep{
+  color:var(--l3);
+  opacity:.55;
+  font-size:11px;
+}
+.eng-brand-name{
+  font-size:11.5px;
+  color:var(--l2);
+}
+
+.eng-main{
+  flex:1;
+  min-width:0;
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+}
+.eng-top{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  min-height:24px;
+}
+.eng-name-wrap{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  min-width:0;
+}
+.eng-name{
+  font-size:13px;
+  font-weight:600;
+  color:var(--l1);
+  white-space:nowrap;
+}
+.pill{
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  height:18px;
+  padding:0 6px;
+  border-radius:999px;
+  font-size:10.5px;
+  font-weight:600;
+  line-height:1;
+  background:var(--fill2);
+  color:var(--l2);
+  white-space:nowrap;
+}
+.pill.ok{background:var(--green-bg);color:var(--green)}
+.pill.ok::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor}
+.pill.def{background:var(--accent-bg);color:var(--accent-t);padding:0 7px;height:20px;font-size:11px}
+.pill.ready{background:var(--accent-bg);color:var(--accent-t)}
+.pill.warn{background:var(--orange-bg);color:var(--orange)}
+
+.set-def-btn{
+  font-size:11.5px;
+  font-weight:500;
+  color:var(--l3);
+  padding:2px 7px;
+  border-radius:6px;
+  white-space:nowrap;
+  transition:background .12s,color .12s;
+}
+.eng-item.selectable:hover .set-def-btn{
+  background:var(--fill2);
+  color:var(--l1);
+}
+
+.eng-desc{
+  font-size:12px;
+  line-height:1.45;
+  color:var(--l2);
+}
+.eng-desc.warn{color:var(--orange)}
+
+.eng-foot{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  margin-top:3px;
+}
+.eng-link{
+  font-size:11.5px;
+  color:var(--l3);
+  display:inline-flex;align-items:center;gap:3px;
+  padding:1px 0;
+  transition:color .12s;
+}
+.eng-link:hover{color:var(--l1)}
+.eng-link.danger:hover{color:var(--red)}
+.eng-actions{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  flex:none;
+}
+
+/* Built-in browser install progress */
+.install-prog{
+  margin-top:6px;
+  display:flex;
+  flex-direction:column;
+  gap:5px;
+}
+.install-bar{
+  height:5px;
+  border-radius:999px;
+  background:var(--fill3);
+  overflow:hidden;
+}
+.install-bar>i{
+  display:block;
+  height:100%;
+  border-radius:999px;
+  background:var(--accent);
+  transition:width .16s linear;
+}
+.install-meta{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  font-size:11px;
+  color:var(--l2);
+  font-variant-numeric:tabular-nums;
+}
+
+/* Site Permissions Unified Card */
+.perm-default{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  padding:12px 14px;
+}
+.perm-default-l{
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+  min-width:0;
+}
+.perm-default-l .t{
+  font-size:13px;
+  font-weight:600;
+  color:var(--l1);
+  display:flex;align-items:center;gap:6px;
+}
+.perm-default-l .d{
+  font-size:11.5px;
+  line-height:1.4;
+  color:var(--l2);
+}
+.perm-default-l .d.open-hint{color:var(--orange)}
+
+.exc-subhead{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:10px 14px 8px;
+  border-top:.5px solid var(--sep);
+  font-size:11.5px;
+  font-weight:600;
+  color:var(--l2);
+}
+.exc-count{
+  font-size:10.5px;
+  padding:1px 6px;
+  border-radius:999px;
+  background:var(--fill2);
+  color:var(--l2);
+}
+
+.exc-empty{
+  padding:2px 14px 10px;
+  font-size:11.5px;
+  line-height:1.45;
+  color:var(--l3);
+}
+
+.exc-list{
+  display:flex;
+  flex-direction:column;
+}
+.exc-row{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  padding:7px 10px 7px 14px;
+  border-top:.5px solid var(--sep);
+}
+.exc-row:first-child{border-top:0}
+.exc-host{
+  flex:1;
+  min-width:0;
+  font-size:12.5px;
+  font-weight:500;
+  color:var(--l1);
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.exc-rm{
+  width:24px;height:24px;
+  border-radius:6px;
+  display:grid;place-items:center;
+  color:var(--l3);
+  flex:none;
+  transition:background .12s,color .12s;
+}
+.exc-rm:hover{background:var(--red-bg);color:var(--red)}
+
+/* Spacious 2-line Add Exception Area */
+.exc-add{
+  padding:2px 14px 12px;
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+}
+.exc-list+.exc-add{
+  padding:10px 14px 12px;
+  border-top:.5px solid var(--sep);
+  background:var(--fill);
+}
+.exc-add-bar{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+}
+
+/* ==========================================================================
+   OLD DESIGN (Faithful Recreation of Current Screenshot for Side-by-Side)
+   ========================================================================== */
+.old-form{display:flex;flex-direction:column;gap:16px}
+.old-fgroup{background:var(--win2);border-radius:12px}
+.old-frow{display:flex;align-items:center;gap:14px;padding:9px 14px;min-height:38px;border-top:.5px solid var(--sep)}
+.old-frow:first-child{border-top:0}
+.old-fl{flex:1;color:var(--l1);font-size:13px}
+.old-ft{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start}
+.old-fn{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--l1)}
+.old-fdesc{font-size:11.5px;color:var(--l2);margin-top:2px;line-height:1.45}
+.old-fhead{font-size:12px;font-weight:600;color:var(--l2);margin:0 0 6px 4px}
+.old-note{margin:8px 4px 0;color:var(--l2);font-size:12px;line-height:1.45}
+.old-badge{font-size:10.5px;font-weight:600;padding:1px 6px;border-radius:7px;background:var(--fill2);color:var(--l2)}
+.old-badge.ok{background:var(--accent-bg);color:var(--accent-t)}
+.old-about{font-size:12px;line-height:1.5;color:var(--l2);word-break:break-all}
+.old-add{display:flex;align-items:center;gap:8px;padding:9px 14px;border-top:.5px solid var(--sep)}
+.old-add .field{flex:1;min-width:0;height:28px;font-size:12px}
+.old-off{opacity:.5;pointer-events:none}
+
+/* ==========================================================================
+   Right Control Sidebar (Scenario Switcher & Design Notes)
+   ========================================================================== */
+.sidebar{
+  display:flex;
+  flex-direction:column;
+  gap:16px;
+}
+.box{
+  background:var(--page-card);
+  border-radius:14px;
+  padding:16px;
+  box-shadow:inset 0 0 0 .5px var(--page-bd);
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+}
+.box h2{
+  margin:0;
+  font-size:13px;
+  font-weight:650;
+  color:var(--l1);
+}
+.preset-list{
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+}
+.preset{
+  text-align:left;
+  padding:9px 11px;
+  border-radius:9px;
+  background:var(--fill);
+  box-shadow:inset 0 0 0 .5px transparent;
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+  transition:background .12s,box-shadow .12s;
+}
+.preset:hover{background:var(--fill2)}
+.preset.active{
+  background:var(--accent-bg);
+  box-shadow:inset 0 0 0 1px var(--accent-bd);
+}
+.preset b{font-size:12.5px;font-weight:600;color:var(--l1)}
+.preset.active b{color:var(--accent-t)}
+.preset span{font-size:11.5px;color:var(--l2);line-height:1.35}
+
+.notes{
+  margin:0;
+  padding:0;
+  list-style:none;
+  display:flex;
+  flex-direction:column;
+  gap:9px;
+}
+.notes li{
+  display:flex;
+  gap:8px;
+  font-size:12px;
+  line-height:1.45;
+  color:var(--l2);
+}
+.notes li::before{
+  content:"";
+  width:5px;height:5px;
+  border-radius:50%;
+  background:var(--accent);
+  margin-top:6px;
+  flex:none;
+}
+.notes b{color:var(--l1);font-weight:600}
+
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+
+<div class="stage">
+  <header class="header">
+    <div>
+      <h1>Her 浏览器控制设置 · 优化原型</h1>
+      <p>站在用户心智重构的 340px 侧栏卡片：收拢为「总开关 / 浏览器 / 网站权限」三段。面板内所有控件均可直接点击体验。</p>
+    </div>
+    <div class="toolbar">
+      <div class="seg" role="group" aria-label="视图模式">
+        <button id="view-compare" aria-pressed="true">并排对比</button>
+        <button id="view-new" aria-pressed="false">仅看优化版</button>
+      </div>
+      <div class="seg" role="group" aria-label="主题">
+        <button data-set-theme="dark" aria-pressed="true">深色</button>
+        <button data-set-theme="black" aria-pressed="false">暗黑</button>
+        <button data-set-theme="light" aria-pressed="false">浅色</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="canvas">
+    <!-- OLD PANEL (Current) -->
+    <div class="col" id="col-old">
+      <span class="col-tag">当前版本（截图还原）</span>
+      <section class="her-panel" aria-label="当前版本">
+        <div class="her-panel-top">
+          <button class="tb" aria-label="返回" tabindex="-1">
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M8.8 3L4.8 7l4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <span class="her-panel-title">浏览器</span>
+          <button class="tb" aria-label="关闭" tabindex="-1">
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+        <div class="her-panel-body" id="old-mount"></div>
+      </section>
+    </div>
+
+    <!-- NEW PANEL (Proposed) -->
+    <div class="col" id="col-new">
+      <span class="col-tag new">优化方案（可交互）</span>
+      <section class="her-panel" aria-label="优化方案">
+        <div class="her-panel-top" id="new-top">
+          <button class="tb" aria-label="返回" onclick="toast('返回 Her 主面板')">
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M8.8 3L4.8 7l4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <span class="her-panel-title">浏览器</span>
+          <button class="tb" aria-label="关闭" onclick="toast('关闭侧栏')">
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+        <div class="her-panel-body" id="new-mount"></div>
+        <div class="panel-toast" id="panel-toast"><span class="dot"></span><span id="toast-text"></span></div>
+      </section>
+    </div>
+  </main>
+
+  <aside class="sidebar">
+    <div class="box">
+      <h2>切换用户场景</h2>
+      <div class="preset-list" id="presets"></div>
+    </div>
+
+    <div class="box">
+      <h2>模拟实际浏览器内核</h2>
+      <div class="seg" role="group" aria-label="实际浏览器" style="width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))">
+        <button data-set-brand="Google Chrome" aria-pressed="true" style="padding:0 4px">Chrome</button>
+        <button data-set-brand="Microsoft Edge" aria-pressed="false" style="padding:0 4px">Edge</button>
+        <button data-set-brand="Brave" aria-pressed="false" style="padding:0 4px">Brave</button>
+        <button data-set-brand="Chromium" aria-pressed="false" style="padding:0 4px">Chromium</button>
+      </div>
+    </div>
+
+    <div class="box">
+      <h2>从用户视角做了哪些改变</h2>
+      <ul class="notes">
+        <li><span><b>修复间距粘连</b>：去掉破坏 flex gap 的外层包裹问题，三段区块各有清晰呼吸感。</span></li>
+        <li><span><b>「你的浏览器」+ 实际品牌图标</b>：不再写死“你的 Chrome”，按实际连接/检测到的浏览器动态展示 Chrome / Edge / Brave / Chromium 图标。</span></li>
+        <li><span><b>零废话极简文案</b>：去掉所有说明书式冗长文案和无用的程序位置，仅在未安装或断连时给出简短提示。</span></li>
+        <li><span><b>未装浏览器可一键安装</b>：无可用浏览器时，隐藏「去连接…」并改为提示；内置浏览器直接提供「安装浏览器」按钮下载 Her 专用 Chrome。</span></li>
+        <li><span><b>默认选择融入卡片</b>：两个浏览器都启用时，直接点选即可切换默认；网站权限与「按网站设置」收进同一卡片。</span></li>
+      </ul>
+    </div>
+  </aside>
+</div>
+
+<script>
+/* ==========================================================================
+   State & Presets
+   ========================================================================== */
+const PRESETS = [
+  {
+    id: "screenshot",
+    name: "当前截图态（Chrome 使用中）",
+    desc: "已连 Chrome 并设为默认，全站打开和操作，无例外",
+    state: {
+      controlling: true,
+      yours: "on",          // "on" | "ready" | "off" | "lost" | "outdated"
+      opensInYours: true,
+      chromeName: "Google Chrome",
+      systemBrowser: true,
+      program: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+      window: true,
+      allSites: "act",      // "ask" | "navigate" | "act"
+      exceptions: [],
+    }
+  },
+  {
+    id: "new-user",
+    name: "新用户（未连 Chrome）",
+    desc: "仅用内置浏览器，所有网站首次先问，界面更轻",
+    state: {
+      controlling: true,
+      yours: "off",
+      opensInYours: false,
+      chromeName: "Google Chrome",
+      systemBrowser: true,
+      program: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+      window: true,
+      allSites: "ask",
+      exceptions: [],
+    }
+  },
+  {
+    id: "with-exceptions",
+    name: "有多个例外网站",
+    desc: "默认先问我，针对常用/敏感站点分别放行或禁止",
+    state: {
+      controlling: true,
+      yours: "on",
+      opensInYours: false,
+      chromeName: "Google Chrome",
+      systemBrowser: true,
+      program: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+      window: true,
+      allSites: "ask",
+      exceptions: [
+        ["https://github.com", "act"],
+        ["https://mail.google.com", "navigate"],
+        ["https://bank.example.com", "deny"],
+      ],
+    }
+  },
+  {
+    id: "ready",
+    name: "扩展已连接、待启用",
+    desc: "Chrome 扩展刚连上，一键「开始使用」",
+    state: {
+      controlling: true,
+      yours: "ready",
+      opensInYours: false,
+      chromeName: "Google Chrome",
+      systemBrowser: true,
+      program: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+      window: true,
+      allSites: "navigate",
+      exceptions: [["https://docs.google.com", "act"]],
+    }
+  },
+  {
+    id: "no-browser",
+    name: "未安装浏览器（无 Chrome）",
+    desc: "系统无 Chrome / Edge，支持一键安装 Her 专用 Chrome",
+    state: {
+      controlling: true,
+      yours: "off",
+      opensInYours: false,
+      chromeName: "Google Chrome",
+      systemBrowser: false,
+      program: null,
+      window: true,
+      allSites: "ask",
+      exceptions: [],
+    }
+  },
+  {
+    id: "trouble",
+    name: "异常态（扩展断连 / 需更新）",
+    desc: "检测异常状态下的警示与排查引导",
+    state: {
+      controlling: true,
+      yours: "lost",
+      opensInYours: true,
+      chromeName: "Google Chrome",
+      systemBrowser: true,
+      program: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+      window: false,
+      allSites: "ask",
+      exceptions: [],
+    }
+  },
+  {
+    id: "off",
+    name: "总开关已关闭",
+    desc: "关闭浏览器控制时的整体柔和置灰效果",
+    state: {
+      controlling: false,
+      yours: "on",
+      opensInYours: true,
+      chromeName: "Google Chrome",
+      systemBrowser: true,
+      program: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+      window: true,
+      allSites: "act",
+      exceptions: [],
+    }
+  }
+];
+
+let activePreset = "screenshot";
+let state = structuredClone(PRESETS[0].state);
+let draftSite = "";
+let draftLevel = "act";
+let toastTimer = null;
+let installState = null; // null | { pct: number, mb: number, totalMb: number, phase: "downloading" | "unpacking" }
+let installTimer = null;
+
+function stopInstallSim(){
+  clearInterval(installTimer);
+  installTimer = null;
+  installState = null;
+}
+
+function startInstallSim(){
+  if(installState) return;
+  const totalMb = 168;
+  installState = { pct: 4, mb: 7, totalMb, phase: "downloading" };
+  renderNew();
+  installTimer = setInterval(() => {
+    if(!installState) return;
+    if(installState.phase === "downloading"){
+      installState.pct = Math.min(100, installState.pct + Math.floor(8 + Math.random() * 11));
+      installState.mb = Math.round((installState.pct / 100) * totalMb);
+      if(installState.pct >= 100){
+        installState.phase = "unpacking";
+      }
+      renderNew();
+    } else {
+      stopInstallSim();
+      state.program = "~/.her/browser/chromium/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing";
+      toast("Her 专用 Chrome 已安装，内置浏览器已就绪");
+      renderAll();
+    }
+  }, 260);
+}
+
+const LEVELS = {
+  act: "打开和操作",
+  navigate: "只打开",
+  ask: "先问我",
+  deny: "禁止",
+};
+
+const ALL_SITE_DESC = {
+  ask: "每个网站首次用到时先问你",
+  navigate: "直接打开网页，操作前先问你",
+  act: "直接打开并操作，不再询问",
+};
+
+const YOURS_BADGE = {
+  on: { text: "使用中", cls: "ok" },
+  ready: { text: "已连接", cls: "ready" },
+  off: { text: "未连接", cls: "" },
+  lost: { text: "未连上", cls: "warn" },
+  outdated: { text: "需更新", cls: "warn" },
+};
+
+const YOURS_DESC_OLD = {
+  on: "Her 打开的标签页放在「Hermesh」分组里，在后台操作。关掉 Chrome 顶部的“正在调试”提示条，就能收回某个标签页。",
+  ready: "扩展已连接，Her 还没有使用。",
+  off: "需要登录的网站，让 Her 用你自己的 Chrome 打开，就在 Her 所在的那台Mac 电脑上。",
+  lost: "扩展没有连上。确认 Her 所在的那台Mac 电脑上 Chrome 是打开的，并且它的扩展程序页面里 Hermesh 是打开的。",
+  outdated: "Her 所在的那台Mac 电脑上，扩展和 Hermesh 的版本对不上，旧的那个需要更新。",
+};
+
+/* Icons */
+const IC = {
+  globe: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.3"/><ellipse cx="8" cy="8" rx="2.8" ry="6" stroke="currentColor" stroke-width="1.2"/><path d="M2.3 6.2h11.4M2.3 9.8h11.4" stroke="currentColor" stroke-width="1.15"/></svg>`,
+  chrome: `<svg width="19" height="19" viewBox="0 0 24 24" fill="none"><defs><clipPath id="c-clip"><circle cx="12" cy="12" r="10"/></clipPath></defs><g clip-path="url(#c-clip)"><path d="M12 2h10v10H12z" fill="#EA4335"/><path d="M2 2h10v6l-4.5 7.5L2 6z" fill="#EA4335"/><path d="M12 7.2h10v14.8H12z" fill="#FBBC04"/><path d="M2 6l5.8 9.9L12 22H2z" fill="#34A853"/><path d="M12 16.8L16.2 9.5H22V22H9.2z" fill="#FBBC04"/><path d="M2 5.8L7.8 15.8L12 16.8L9.2 22H2z" fill="#34A853"/><path d="M2.8 7.1A10 10 0 0 1 20.8 7.2H12A4.8 4.8 0 0 0 7.8 9.6z" fill="#EA4335"/></g><circle cx="12" cy="12" r="4.8" fill="#fff"/><circle cx="12" cy="12" r="3.7" fill="#1A73E8"/></svg>`,
+  edge: `<svg width="19" height="19" viewBox="0 0 24 24" fill="none"><defs><linearGradient id="eg1" x1="3" y1="18" x2="21" y2="10" gradientUnits="userSpaceOnUse"><stop stop-color="#0C59A4"/><stop offset="1" stop-color="#114A8B"/></linearGradient><linearGradient id="eg2" x1="4" y1="6" x2="20" y2="16" gradientUnits="userSpaceOnUse"><stop stop-color="#35C1F1"/><stop offset="1" stop-color="#1B9CE2"/></linearGradient><linearGradient id="eg3" x1="6" y1="20" x2="18" y2="14" gradientUnits="userSpaceOnUse"><stop stop-color="#29C76F"/><stop offset="1" stop-color="#1493DF"/></linearGradient></defs><path d="M20.9 15.8c-.7 2.8-3.8 5.9-8.8 5.9-5.4 0-9.6-4.2-9.6-9.5 0-5.4 4.3-9.7 9.8-9.7 5.2 0 9.4 3.8 9.4 8.7 0 2.6-1.4 4.3-3.9 4.3-1.6 0-2.7-.7-2.7-1.9 0-.4.1-.8.3-1.2.4-.7.6-1.2.6-1.8 0-1.6-1.3-2.9-3.1-2.9-2.2 0-3.9 1.9-3.9 4.3 0 2.8 2.2 4.8 5.4 4.8 1.9 0 3.7-.6 5.2-1.6.7-.4 1.5.1 1.3.6z" fill="url(#eg2)"/><path d="M12.1 21.7c-5.4 0-9.6-4.2-9.6-9.5 0-2.6 1-5 2.7-6.7-.9 1.5-1.3 3.1-1.3 4.8 0 4.5 3.6 7.8 8.3 7.8 2.6 0 4.7-.8 6.4-2.1 1-.7 2.4-.1 2.1.8-.9 2.7-3.9 4.9-8.6 4.9z" fill="url(#eg3)"/><path d="M6.8 17.5c-2.6-1.5-4.3-4.2-4.3-7.4 0-1.9.6-3.6 1.6-5-.2.9-.3 1.8-.2 2.8.4 4.4 3.7 7.6 7.6 8.3-1.8.8-3.3 1.6-4.7 1.3z" fill="url(#eg1)" opacity=".85"/></svg>`,
+  brave: `<svg width="19" height="19" viewBox="0 0 24 24" fill="none"><defs><linearGradient id="br1" x1="12" y1="2" x2="12" y2="22" gradientUnits="userSpaceOnUse"><stop stop-color="#FB542B"/><stop offset="1" stop-color="#D93215"/></linearGradient></defs><path d="M12 2.2L17.4 4l1.5 1.8 1.5.6-.7 3.7.7 1.9-1.7 5.6L12 21.8 5.3 17.6 3.6 12l.7-1.9-.7-3.7 1.5-.6L6.6 4 12 2.2z" fill="url(#br1)"/><path d="M12 5.4l3.6 1.5 1.1 2.9-2.2 1.6 1.3 1.7-3.8 5.3-3.8-5.3 1.3-1.7-2.2-1.6 1.1-2.9L12 5.4z" fill="#fff"/><path d="M12 10.6l1.7 1.3-.7 1.7h-2l-.7-1.7L12 10.6z" fill="#FB542B"/></svg>`,
+  chromium: `<svg width="19" height="19" viewBox="0 0 24 24" fill="none"><defs><clipPath id="cm-clip"><circle cx="12" cy="12" r="10"/></clipPath></defs><g clip-path="url(#cm-clip)"><path d="M12 2h10v10H12z" fill="#396BD7"/><path d="M2 2h10v6l-4.5 7.5L2 6z" fill="#396BD7"/><path d="M12 7.2h10v14.8H12z" fill="#A6C8FF"/><path d="M2 6l5.8 9.9L12 22H2z" fill="#6BA2F7"/><path d="M12 16.8L16.2 9.5H22V22H9.2z" fill="#A6C8FF"/><path d="M2 5.8L7.8 15.8L12 16.8L9.2 22H2z" fill="#6BA2F7"/><path d="M2.8 7.1A10 10 0 0 1 20.8 7.2H12A4.8 4.8 0 0 0 7.8 9.6z" fill="#396BD7"/></g><circle cx="12" cy="12" r="4.8" fill="#fff"/><circle cx="12" cy="12" r="3.7" fill="#4688F4"/></svg>`,
+  window: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="2" y="2.8" width="12" height="10.4" rx="2.2" stroke="currentColor" stroke-width="1.35"/><path d="M2 6h12" stroke="currentColor" stroke-width="1.2"/><circle cx="4.3" cy="4.4" r=".6" fill="currentColor"/><circle cx="6.2" cy="4.4" r=".6" fill="currentColor"/></svg>`,
+  shield: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M7 1.5l4.5 1.8v3.5c0 2.9-1.9 4.8-4.5 5.7-2.6-.9-4.5-2.8-4.5-5.7V3.3L7 1.5z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M5.1 7l1.3 1.3L9 5.7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  x: `<svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`,
+  check: `<svg width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M2 5.3L4.1 7.4L8.2 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+};
+
+function browserIcon(name, detected){
+  if(!detected) return { svg: IC.globe, brand: false };
+  const s = (name || "").toLowerCase();
+  if(s.includes("edge")) return { svg: IC.edge, brand: true };
+  if(s.includes("brave")) return { svg: IC.brave, brand: true };
+  if(s === "chromium") return { svg: IC.chromium, brand: true };
+  if(s.includes("chrome")) return { svg: IC.chrome, brand: true };
+  return { svg: IC.globe, brand: false };
+}
+
+function esc(s){
+  return String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+
+function toast(msg){
+  const el = document.getElementById("panel-toast");
+  document.getElementById("toast-text").textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 2000);
+}
+
+function normalizeOrigin(raw){
+  const t = raw.trim();
+  if(!t) return null;
+  try{
+    const u = new URL(/^https?:\/\//i.test(t) ? t : "https://" + t);
+    if(!u.hostname.includes(".")) return null;
+    return u.origin;
+  }catch{
+    return null;
+  }
+}
+
+/* ==========================================================================
+   Render NEW (Redesigned) Panel
+   ========================================================================== */
+function renderNew(){
+  const b = state;
+  const noSystemBrowser = !b.systemBrowser && b.yours === "off";
+  const builtinMissing = !b.program;
+  const builtinInstalling = builtinMissing && Boolean(installState);
+  const bothAvailable = b.yours === "on" && !builtinMissing;
+  const yoursDefault = b.yours === "on" && (builtinMissing || b.opensInYours);
+  const builtinDefault = !builtinMissing && !yoursDefault;
+  const badge = noSystemBrowser ? { text: "未检测到", cls: "" } : YOURS_BADGE[b.yours];
+  const yoursWarn = b.yours === "lost" || b.yours === "outdated";
+
+  const yoursTopRight =
+    noSystemBrowser
+      ? ``
+      : b.yours === "on"
+      ? (bothAvailable
+          ? (yoursDefault
+              ? `<span class="pill def">${IC.check} 默认</span>`
+              : `<span class="set-def-btn">设为默认</span>`)
+          : ``)
+      : b.yours === "ready"
+      ? `<button class="btn primary" data-act="use-yours">开始使用</button>`
+      : b.yours === "off" || b.yours === "outdated"
+      ? `<button class="btn ${b.yours === "outdated" ? "primary" : ""}" data-act="connect-yours">${b.yours === "outdated" ? "去更新…" : "去连接…"}</button>`
+      : `<button class="btn subtle-danger" data-act="stop-yours">停止使用</button>`;
+
+  const yoursSubMsg =
+    noSystemBrowser
+      ? { text: "安装 Chrome、Edge 等浏览器后可连接", warn: false }
+      : b.yours === "lost"
+      ? { text: `请确认 ${b.chromeName || "浏览器"} 已打开且 Hermesh 扩展已启用`, warn: true }
+      : b.yours === "outdated"
+      ? { text: "扩展版本不匹配，请更新", warn: true }
+      : null;
+
+  const builtinWarnMsg = builtinMissing && !builtinInstalling
+    ? "未检测到可用浏览器，可安装 Her 专用 Chrome"
+    : "";
+
+  const yoursIcon = browserIcon(b.chromeName, !noSystemBrowser);
+  const yoursHasSub = b.yours === "on" || Boolean(yoursSubMsg);
+  const builtinHasSub = Boolean(builtinWarnMsg) || builtinInstalling;
+
+  const builtinTopRight = builtinInstalling
+    ? `<button class="btn" disabled>安装中…</button>`
+    : builtinMissing
+    ? `<button class="btn primary" data-act="install-builtin">安装浏览器</button>`
+    : bothAvailable
+    ? (builtinDefault
+        ? `<span class="pill def">${IC.check} 默认</span>`
+        : `<span class="set-def-btn">设为默认</span>`)
+    : ``;
+
+  const excRows = b.exceptions.map(([origin, lvl], idx) => `
+    <div class="exc-row">
+      <span class="exc-host" title="${esc(origin)}">${esc(origin.replace(/^https?:\/\//, ""))}</span>
+      <select class="psel sm ${lvl === "deny" ? "deny" : ""}" data-exc-idx="${idx}" aria-label="${esc(origin)} 权限">
+        ${["act","navigate","ask","deny"].map(k => `<option value="${k}" ${lvl===k?"selected":""}>${LEVELS[k]}</option>`).join("")}
+      </select>
+      <button class="exc-rm" data-exc-rm="${idx}" title="移除 ${esc(origin)}" aria-label="移除">${IC.x}</button>
+    </div>
+  `).join("");
+
+  const mount = document.getElementById("new-mount");
+  mount.innerHTML = `
+    <div class="new-form">
+      <!-- ① 总开关 -->
+      <section>
+        <div class="card">
+          <div class="master-row">
+            <span class="title">允许 Her 控制浏览器</span>
+            <button class="switch" role="switch" aria-checked="${b.controlling}" aria-label="允许 Her 控制浏览器" data-act="toggle-master"></button>
+          </div>
+        </div>
+      </section>
+
+      <div class="new-off-wrap ${b.controlling ? "" : "is-off"}" ${b.controlling ? "" : "inert"}>
+        <!-- ② 浏览器（合并“默认选择 + 你的 Chrome + 内置浏览器”） -->
+        <section>
+          <div class="sec-head">
+            <h3>浏览器</h3>
+            ${bothAvailable ? `<span class="sec-hint">点击可切换默认</span>` : ``}
+          </div>
+
+          <div class="card">
+            <!-- 你的浏览器 -->
+            <div class="eng-item ${yoursHasSub ? "has-sub" : ""} ${bothAvailable ? "selectable" : ""} ${bothAvailable && yoursDefault ? "is-default" : ""} ${yoursWarn ? "is-warn" : ""} ${noSystemBrowser ? "is-muted" : ""}" ${bothAvailable ? `data-set-default="yours"` : ""}>
+              <div class="eng-icon ${yoursIcon.brand ? "brand" : ""}" title="${esc(noSystemBrowser ? "未检测到浏览器" : (b.chromeName || "你的浏览器"))}">${yoursIcon.svg}</div>
+              <div class="eng-main">
+                <div class="eng-top">
+                  <div class="eng-name-wrap">
+                    <span class="eng-name">你的浏览器</span>
+                    <span class="pill ${badge.cls}">${badge.text}</span>
+                  </div>
+                  <div class="eng-actions">${yoursTopRight}</div>
+                </div>
+                ${yoursSubMsg ? `<div class="eng-desc ${yoursSubMsg.warn ? "warn" : ""}">${yoursSubMsg.text}</div>` : ``}
+                ${b.yours === "on" ? `
+                  <div class="eng-foot">
+                    ${b.chromeName ? `<span class="eng-brand-name">${esc(b.chromeName)}</span><span class="eng-sep">·</span>` : ``}
+                    <button class="eng-link danger" data-act="stop-yours">停止使用</button>
+                  </div>
+                ` : ``}
+              </div>
+            </div>
+
+            <!-- 内置浏览器 -->
+            <div class="eng-item ${builtinHasSub ? "has-sub" : ""} ${bothAvailable ? "selectable" : ""} ${bothAvailable && builtinDefault ? "is-default" : ""} ${builtinMissing && !builtinInstalling ? "is-warn" : ""}" ${bothAvailable ? `data-set-default="builtin"` : ""}>
+              <div class="eng-icon">${IC.window}</div>
+              <div class="eng-main">
+                <div class="eng-top">
+                  <div class="eng-name-wrap">
+                    <span class="eng-name">内置浏览器</span>
+                    ${builtinInstalling
+                      ? `<span class="pill ready">安装中</span>`
+                      : builtinMissing
+                      ? `<span class="pill warn">未安装</span>`
+                      : !bothAvailable
+                      ? `<span class="pill ok">使用中</span>`
+                      : ``}
+                  </div>
+                  <div class="eng-actions">${builtinTopRight}</div>
+                </div>
+                ${builtinWarnMsg ? `<div class="eng-desc warn">${builtinWarnMsg}</div>` : ``}
+                ${builtinInstalling ? `
+                  <div class="install-prog">
+                    <div class="install-bar"><i style="width:${installState.pct}%"></i></div>
+                    <div class="install-meta">
+                      <span>${installState.phase === "unpacking" ? "正在解压配置 Her 专用 Chrome…" : "正在下载 Her 专用 Chrome…"}</span>
+                      <span>${installState.phase === "unpacking" ? "完成中" : `${installState.mb} / ${installState.totalMb} MB`}</span>
+                    </div>
+                  </div>
+                ` : ``}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ③ 网站权限（全局规则 + 例外合一） -->
+        <section>
+          <div class="sec-head">
+            <h3>网站权限</h3>
+          </div>
+
+          <div class="card">
+            <div class="perm-default">
+              <div class="perm-default-l">
+                <span class="t">所有网站</span>
+                <span class="d ${b.allSites === "act" ? "open-hint" : ""}">${ALL_SITE_DESC[b.allSites]}</span>
+              </div>
+              <select class="psel ${b.allSites === "act" ? "act-warn" : ""}" data-act="all-sites" aria-label="所有网站权限">
+                ${["ask","navigate","act"].map(k => `<option value="${k}" ${b.allSites===k?"selected":""}>${LEVELS[k]}</option>`).join("")}
+              </select>
+            </div>
+
+            <div class="exc-subhead">
+              <span>按网站设置</span>
+              ${b.exceptions.length > 0 ? `<span class="exc-count">${b.exceptions.length}</span>` : ``}
+            </div>
+
+            ${b.exceptions.length > 0 ? `<div class="exc-list">${excRows}</div>` : ``}
+
+            <div class="exc-add">
+              <input class="field" id="new-site-input" placeholder="输入域名，例如 example.com" value="${esc(draftSite)}" spellcheck="false" autocomplete="off">
+              <div class="exc-add-bar">
+                <select class="psel sm" id="new-site-level" aria-label="网站权限">
+                  ${["act","navigate","ask","deny"].map(k => `<option value="${k}" ${draftLevel===k?"selected":""}>${LEVELS[k]}</option>`).join("")}
+                </select>
+                <button class="btn ${draftSite.trim() ? "primary" : ""}" id="new-site-add" ${draftSite.trim() ? "" : "disabled"}>添加</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  `;
+
+  bindNewEvents(mount);
+}
+
+function bindNewEvents(root){
+  root.querySelector('[data-act="toggle-master"]')?.addEventListener("click", () => {
+    state.controlling = !state.controlling;
+    toast(state.controlling ? "已允许 Her 控制浏览器" : "已关闭浏览器控制");
+    renderAll();
+  });
+
+  root.querySelectorAll("[data-set-default]").forEach(el => {
+    el.addEventListener("click", (e) => {
+      if(e.target.closest("button, select, input")) return;
+      const target = el.getAttribute("data-set-default") === "yours";
+      if(state.opensInYours === target) return;
+      state.opensInYours = target;
+      toast(target ? `默认浏览器已切换为 ${state.chromeName || "你的浏览器"}` : "默认浏览器已切换为内置浏览器");
+      renderAll();
+    });
+  });
+
+  root.querySelector('[data-act="stop-yours"]')?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    state.yours = "ready";
+    state.opensInYours = false;
+    toast("已停止使用你的浏览器，将改用内置浏览器");
+    renderAll();
+  });
+
+  root.querySelector('[data-act="use-yours"]')?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    state.yours = "on";
+    state.opensInYours = true;
+    toast(`已开始使用 ${state.chromeName || "你的浏览器"}，并设为默认`);
+    renderAll();
+  });
+
+  root.querySelector('[data-act="connect-yours"]')?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    state.yours = "on";
+    state.opensInYours = true;
+    toast(`模拟完成 ${state.chromeName || "浏览器"} 扩展连接`);
+    renderAll();
+  });
+
+  root.querySelector('[data-act="install-builtin"]')?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    toast("开始下载 Her 专用 Chrome…");
+    startInstallSim();
+  });
+
+  root.querySelector('[data-act="all-sites"]')?.addEventListener("change", (e) => {
+    state.allSites = e.target.value;
+    toast(`所有网站：${LEVELS[state.allSites]}`);
+    renderAll();
+  });
+
+  root.querySelectorAll("[data-exc-idx]").forEach(sel => {
+    sel.addEventListener("change", () => {
+      const i = Number(sel.getAttribute("data-exc-idx"));
+      state.exceptions[i][1] = sel.value;
+      toast(`${state.exceptions[i][0].replace(/^https?:\/\//,"")}：${LEVELS[sel.value]}`);
+      renderAll();
+    });
+  });
+
+  root.querySelectorAll("[data-exc-rm]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const i = Number(btn.getAttribute("data-exc-rm"));
+      const removed = state.exceptions.splice(i, 1)[0];
+      toast(`已移除 ${removed[0].replace(/^https?:\/\//,"")}`);
+      renderAll();
+    });
+  });
+
+  const inp = root.querySelector("#new-site-input");
+  const lvlSel = root.querySelector("#new-site-level");
+  const addBtn = root.querySelector("#new-site-add");
+
+  const doAdd = () => {
+    const origin = normalizeOrigin(draftSite);
+    if(!origin){
+      toast("请输入有效域名，例如 example.com");
+      inp?.focus();
+      return;
+    }
+    const existing = state.exceptions.findIndex(([o]) => o === origin);
+    if(existing >= 0) state.exceptions[existing][1] = draftLevel;
+    else state.exceptions.push([origin, draftLevel]);
+    draftSite = "";
+    toast(`已添加 ${origin.replace(/^https?:\/\//,"")}：${LEVELS[draftLevel]}`);
+    renderAll();
+  };
+
+  inp?.addEventListener("input", () => {
+    draftSite = inp.value;
+    const has = Boolean(draftSite.trim());
+    addBtn.disabled = !has;
+    addBtn.classList.toggle("primary", has);
+  });
+  inp?.addEventListener("keydown", (e) => { if(e.key === "Enter") doAdd(); });
+  lvlSel?.addEventListener("change", () => { draftLevel = lvlSel.value; });
+  addBtn?.addEventListener("click", doAdd);
+}
+
+/* ==========================================================================
+   Render OLD (Faithful Current Version) for Comparison
+   ========================================================================== */
+function renderOld(){
+  const b = state;
+  const badgeText = b.yours === "on" ? "使用中" : b.yours === "ready" ? "已连接" : b.yours === "outdated" ? "需要更新" : "未连接";
+  const actionLabel = b.yours === "ready" ? "开始使用" : (b.yours === "off" || b.yours === "outdated") ? "去连接…" : "停止使用";
+  const builtinText = b.program
+    ? `Her 在它所在的那台Mac 电脑上用它自己的 ${b.program} 打开网页，不带你的登录状态，${b.window ? "会显示窗口。" : "不显示窗口。"}`
+    : "Her 所在的那台Mac 电脑上没有 Chrome。在那台电脑上装好 Google Chrome，Her 会自己找到。";
+
+  document.getElementById("old-mount").innerHTML = `
+    <div class="old-form">
+      <section>
+        <div class="old-fgroup">
+          <div class="old-frow">
+            <span class="old-fl">允许 Her 控制浏览器</span>
+            <button class="switch" role="switch" aria-checked="${b.controlling}" tabindex="-1"></button>
+          </div>
+        </div>
+        <p class="old-note">Her 打开网页并在里面操作。哪些网站不用问你，见下方的网站权限。</p>
+      </section>
+
+      <!-- Note: intentionally reproducing the real non-flex wrapper div bug -->
+      <div class="${b.controlling ? "" : "old-off"}">
+        <section>
+          <div class="old-fgroup">
+            <div class="old-frow">
+              <span class="old-fl">默认使用的浏览器</span>
+              <select class="psel" disabled>
+                <option>${b.yours === "on" && b.opensInYours ? b.chromeName : "内置浏览器"}</option>
+              </select>
+            </div>
+          </div>
+          <p class="old-note">${b.yours === "on" ? "智能体没有指定浏览器时，新网页在这里打开。" : "连接你的 Chrome 后可以选它。在那之前，新网页都在内置浏览器里打开。"}</p>
+        </section>
+
+        <section>
+          <h3 class="old-fhead">你的 Chrome</h3>
+          <div class="old-fgroup">
+            <div class="old-frow">
+              <span class="old-ft">
+                <span class="old-fn">你的 Chrome <span class="old-badge ${b.yours === "on" ? "ok" : ""}">${badgeText}</span></span>
+                <span class="old-fdesc">${YOURS_DESC_OLD[b.yours]}</span>
+              </span>
+              <button class="btn ${b.yours === "ready" ? "primary" : ""}" tabindex="-1">${actionLabel}</button>
+            </div>
+          </div>
+        </section>
+
+        <section>
+          <h3 class="old-fhead">内置浏览器</h3>
+          <div class="old-fgroup">
+            <div class="old-frow old-about">${esc(builtinText)}</div>
+          </div>
+        </section>
+
+        <section>
+          <h3 class="old-fhead">网站权限</h3>
+          <div class="old-fgroup">
+            <div class="old-frow">
+              <span class="old-ft">
+                <span class="old-fn">所有网站</span>
+                <span class="old-fdesc">${ALL_SITE_DESC[b.allSites].replace("所有网页直接打开并操作，不再询问","网站直接打开和操作，不再问你")}</span>
+              </span>
+              <select class="psel" disabled><option>${LEVELS[b.allSites]}</option></select>
+            </div>
+          </div>
+        </section>
+
+        <section>
+          <h3 class="old-fhead">例外</h3>
+          <div class="old-fgroup">
+            ${b.exceptions.length === 0
+              ? `<div class="old-frow old-fdesc">还没有例外。在对话里选“始终允许”会加到这里。</div>`
+              : b.exceptions.map(([o, l]) => `
+                <div class="old-frow">
+                  <span class="old-fl">${esc(o.replace(/^https?:\/\//,""))}</span>
+                  <select class="psel sm" disabled><option>${LEVELS[l]}</option></select>
+                </div>
+              `).join("")
+            }
+            <div class="old-add">
+              <input class="field" placeholder="example.com" disabled>
+              <select class="psel sm" disabled><option>打开和操作</option></select>
+              <button class="btn" disabled>添加</button>
+            </div>
+          </div>
+          <p class="old-note">两个浏览器共用。内网地址不跟随“所有网站”，每个第一次用到时都会先问你。</p>
+        </section>
+      </div>
+    </div>
+  `;
+}
+
+/* ==========================================================================
+   Presets & Shell Controls
+   ========================================================================== */
+function renderPresets(){
+  const box = document.getElementById("presets");
+  box.innerHTML = PRESETS.map(p => `
+    <button class="preset ${p.id === activePreset ? "active" : ""}" data-preset="${p.id}">
+      <b>${p.name}</b>
+      <span>${p.desc}</span>
+    </button>
+  `).join("");
+  box.querySelectorAll("[data-preset]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      stopInstallSim();
+      const keptBrand = state.chromeName;
+      activePreset = btn.getAttribute("data-preset");
+      const found = PRESETS.find(p => p.id === activePreset);
+      state = structuredClone(found.state);
+      state.chromeName = keptBrand;
+      draftSite = "";
+      renderAll();
+    });
+  });
+}
+
+function renderAll(){
+  renderNew();
+  renderOld();
+  renderPresets();
+}
+
+// View mode toggle
+document.getElementById("view-compare").addEventListener("click", (e) => {
+  e.currentTarget.setAttribute("aria-pressed", "true");
+  document.getElementById("view-new").setAttribute("aria-pressed", "false");
+  document.getElementById("col-old").classList.remove("hidden");
+});
+document.getElementById("view-new").addEventListener("click", (e) => {
+  e.currentTarget.setAttribute("aria-pressed", "true");
+  document.getElementById("view-compare").setAttribute("aria-pressed", "false");
+  document.getElementById("col-old").classList.add("hidden");
+});
+
+// Brand switcher
+document.querySelectorAll("[data-set-brand]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const brand = btn.getAttribute("data-set-brand");
+    state.chromeName = brand;
+    document.querySelectorAll("[data-set-brand]").forEach(b => b.setAttribute("aria-pressed", String(b === btn)));
+    renderAll();
+  });
+});
+
+// Theme toggle
+document.querySelectorAll("[data-set-theme]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const theme = btn.getAttribute("data-set-theme");
+    document.documentElement.setAttribute("data-theme", theme);
+    document.querySelectorAll("[data-set-theme]").forEach(b => b.setAttribute("aria-pressed", String(b === btn)));
+  });
+});
+
+// Subtle top border when scrolling new panel
+document.getElementById("new-mount").addEventListener("scroll", (e) => {
+  document.getElementById("new-top").classList.toggle("scrolled", e.currentTarget.scrollTop > 4);
+});
+
+const params = new URLSearchParams(location.search);
+const initialPreset = params.get("preset");
+const initialFound = PRESETS.find(p => p.id === initialPreset);
+if(initialFound){
+  activePreset = initialFound.id;
+  state = structuredClone(initialFound.state);
+}
+const initialBrand = params.get("brand");
+if(initialBrand){
+  state.chromeName = initialBrand;
+  document.querySelectorAll("[data-set-brand]").forEach(b => b.setAttribute("aria-pressed", String(b.getAttribute("data-set-brand") === initialBrand)));
+}
+
+renderAll();
+</script>
+</body>
+</html>

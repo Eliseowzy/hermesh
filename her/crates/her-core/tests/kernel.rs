@@ -1710,7 +1710,9 @@ async fn auto_mode_escalate_prompts_user_and_remembers_session_rule() {
         .await
         .unwrap();
 
-    // e2 proposes `["cargo", "--version"]`; approving for session lets e3 run without asking.
+    // e2 proposes `["cargo", "--version"]` when an OS sandbox is available; approving for
+    // session lets e3 run without asking. Without an OS sandbox (Windows, or Linux without
+    // bwrap), auto mode asks every time for escalated commands and offers no rule to keep.
     let events = until(&mut h.kernel, |m| matches!(m, EventMsg::ApprovalRequested { .. })).await;
     let EventMsg::ApprovalRequested {
         call_id,
@@ -1721,22 +1723,54 @@ async fn auto_mode_escalate_prompts_user_and_remembers_session_rule() {
         panic!()
     };
     assert_eq!(call_id, "e2");
-    assert!(proposed_rule.is_some());
-    h.kernel
-        .submit(Op::Approval {
-            call_id: call_id.clone(),
-            decision: ApprovalDecision::ApproveForSession {
-                grant: None,
-                persist: false,
-            },
-        })
-        .await
-        .unwrap();
+    if her_tools::sandbox::is_supported() {
+        assert!(proposed_rule.is_some());
+        h.kernel
+            .submit(Op::Approval {
+                call_id: call_id.clone(),
+                decision: ApprovalDecision::ApproveForSession {
+                    grant: None,
+                    persist: false,
+                },
+            })
+            .await
+            .unwrap();
 
-    let rest = until(&mut h.kernel, |m| matches!(m, EventMsg::TaskCompleted { .. })).await;
-    assert!(
-        !rest.iter().any(|e| matches!(e.msg, EventMsg::ApprovalRequested { .. })),
-        "e3 matched session rule and ran without prompting"
-    );
+        let rest = until(&mut h.kernel, |m| matches!(m, EventMsg::TaskCompleted { .. })).await;
+        assert!(
+            !rest.iter().any(|e| matches!(e.msg, EventMsg::ApprovalRequested { .. })),
+            "e3 matched session rule and ran without prompting"
+        );
+    } else {
+        assert!(proposed_rule.is_none());
+        h.kernel
+            .submit(Op::Approval {
+                call_id: call_id.clone(),
+                decision: ApprovalDecision::Approve,
+            })
+            .await
+            .unwrap();
+
+        let events = until(&mut h.kernel, |m| matches!(m, EventMsg::ApprovalRequested { .. })).await;
+        let EventMsg::ApprovalRequested {
+            call_id,
+            proposed_rule,
+            ..
+        } = &events.last().unwrap().msg
+        else {
+            panic!()
+        };
+        assert_eq!(call_id, "e3");
+        assert!(proposed_rule.is_none());
+        h.kernel
+            .submit(Op::Approval {
+                call_id: call_id.clone(),
+                decision: ApprovalDecision::Approve,
+            })
+            .await
+            .unwrap();
+
+        let _ = until(&mut h.kernel, |m| matches!(m, EventMsg::TaskCompleted { .. })).await;
+    }
     assert_eq!(std::fs::read_to_string(&target).unwrap(), "exported_ok");
 }

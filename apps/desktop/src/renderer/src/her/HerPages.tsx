@@ -14,7 +14,6 @@ import {
   brokenSkills,
   browsers,
   bySize,
-  chromeName,
   controlEdits,
   defaultEdits,
   extensionEdits,
@@ -27,6 +26,7 @@ import {
   siteLevels,
   siteOrigin,
   skillItems,
+  type BrowserBrand,
   type Browsers,
   type SiteLevel,
   type SkillItem,
@@ -766,9 +766,101 @@ export function SearchPage({ onBack, onClose }: { onBack: () => void; onClose: (
 
 // ---- Browser ----
 
+function BrowserBrandIcon({ brand, detected }: { brand: BrowserBrand; detected: boolean }) {
+  if (!detected || brand === "other") {
+    return (
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.3" />
+        <ellipse cx="8" cy="8" rx="2.8" ry="6" stroke="currentColor" strokeWidth="1.2" />
+        <path d="M2.3 6.2h11.4M2.3 9.8h11.4" stroke="currentColor" strokeWidth="1.15" />
+      </svg>
+    );
+  }
+  if (brand === "edge") {
+    return (
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="hb-eg1" x1="3" y1="18" x2="21" y2="10" gradientUnits="userSpaceOnUse">
+            <stop stopColor="#0C59A4" />
+            <stop offset="1" stopColor="#114A8B" />
+          </linearGradient>
+          <linearGradient id="hb-eg2" x1="4" y1="6" x2="20" y2="16" gradientUnits="userSpaceOnUse">
+            <stop stopColor="#35C1F1" />
+            <stop offset="1" stopColor="#1B9CE2" />
+          </linearGradient>
+          <linearGradient id="hb-eg3" x1="6" y1="20" x2="18" y2="14" gradientUnits="userSpaceOnUse">
+            <stop stopColor="#29C76F" />
+            <stop offset="1" stopColor="#1493DF" />
+          </linearGradient>
+        </defs>
+        <path d="M20.9 15.8c-.7 2.8-3.8 5.9-8.8 5.9-5.4 0-9.6-4.2-9.6-9.5 0-5.4 4.3-9.7 9.8-9.7 5.2 0 9.4 3.8 9.4 8.7 0 2.6-1.4 4.3-3.9 4.3-1.6 0-2.7-.7-2.7-1.9 0-.4.1-.8.3-1.2.4-.7.6-1.2.6-1.8 0-1.6-1.3-2.9-3.1-2.9-2.2 0-3.9 1.9-3.9 4.3 0 2.8 2.2 4.8 5.4 4.8 1.9 0 3.7-.6 5.2-1.6.7-.4 1.5.1 1.3.6z" fill="url(#hb-eg2)" />
+        <path d="M12.1 21.7c-5.4 0-9.6-4.2-9.6-9.5 0-2.6 1-5 2.7-6.7-.9 1.5-1.3 3.1-1.3 4.8 0 4.5 3.6 7.8 8.3 7.8 2.6 0 4.7-.8 6.4-2.1 1-.7 2.4-.1 2.1.8-.9 2.7-3.9 4.9-8.6 4.9z" fill="url(#hb-eg3)" />
+        <path d="M6.8 17.5c-2.6-1.5-4.3-4.2-4.3-7.4 0-1.9.6-3.6 1.6-5-.2.9-.3 1.8-.2 2.8.4 4.4 3.7 7.6 7.6 8.3-1.8.8-3.3 1.6-4.7 1.3z" fill="url(#hb-eg1)" opacity=".85" />
+      </svg>
+    );
+  }
+  if (brand === "brave") {
+    return (
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="hb-br1" x1="12" y1="2" x2="12" y2="22" gradientUnits="userSpaceOnUse">
+            <stop stopColor="#FB542B" />
+            <stop offset="1" stopColor="#D93215" />
+          </linearGradient>
+        </defs>
+        <path d="M12 2.2L17.4 4l1.5 1.8 1.5.6-.7 3.7.7 1.9-1.7 5.6L12 21.8 5.3 17.6 3.6 12l.7-1.9-.7-3.7 1.5-.6L6.6 4 12 2.2z" fill="url(#hb-br1)" />
+        <path d="M12 5.4l3.6 1.5 1.1 2.9-2.2 1.6 1.3 1.7-3.8 5.3-3.8-5.3 1.3-1.7-2.2-1.6 1.1-2.9L12 5.4z" fill="#fff" />
+        <path d="M12 10.6l1.7 1.3-.7 1.7h-2l-.7-1.7L12 10.6z" fill="#FB542B" />
+      </svg>
+    );
+  }
+  if (brand === "chromium") {
+    return (
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <defs>
+          <clipPath id="hb-cm-clip">
+            <circle cx="12" cy="12" r="10" />
+          </clipPath>
+        </defs>
+        <g clipPath="url(#hb-cm-clip)">
+          <path d="M12 2h10v10H12z" fill="#396BD7" />
+          <path d="M2 2h10v6l-4.5 7.5L2 6z" fill="#396BD7" />
+          <path d="M12 7.2h10v14.8H12z" fill="#A6C8FF" />
+          <path d="M2 6l5.8 9.9L12 22H2z" fill="#6BA2F7" />
+          <path d="M12 16.8L16.2 9.5H22V22H9.2z" fill="#A6C8FF" />
+          <path d="M2 5.8L7.8 15.8L12 16.8L9.2 22H2z" fill="#6BA2F7" />
+          <path d="M2.8 7.1A10 10 0 0 1 20.8 7.2H12A4.8 4.8 0 0 0 7.8 9.6z" fill="#396BD7" />
+        </g>
+        <circle cx="12" cy="12" r="4.8" fill="#fff" />
+        <circle cx="12" cy="12" r="3.7" fill="#4688F4" />
+      </svg>
+    );
+  }
+  return (
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <defs>
+        <clipPath id="hb-ch-clip">
+          <circle cx="12" cy="12" r="10" />
+        </clipPath>
+      </defs>
+      <g clipPath="url(#hb-ch-clip)">
+        <path d="M12 2h10v10H12z" fill="#EA4335" />
+        <path d="M2 2h10v6l-4.5 7.5L2 6z" fill="#EA4335" />
+        <path d="M12 7.2h10v14.8H12z" fill="#FBBC04" />
+        <path d="M2 6l5.8 9.9L12 22H2z" fill="#34A853" />
+        <path d="M12 16.8L16.2 9.5H22V22H9.2z" fill="#FBBC04" />
+        <path d="M2 5.8L7.8 15.8L12 16.8L9.2 22H2z" fill="#34A853" />
+        <path d="M2.8 7.1A10 10 0 0 1 20.8 7.2H12A4.8 4.8 0 0 0 7.8 9.6z" fill="#EA4335" />
+      </g>
+      <circle cx="12" cy="12" r="4.8" fill="#fff" />
+      <circle cx="12" cy="12" r="3.7" fill="#1A73E8" />
+    </svg>
+  );
+}
+
 /**
- * Whether Her controls browsers and where new pages open; the owner's Chrome on her machine (connected there, on the
- * console's Browser page) and the built-in browser; and the sites she may open and act on without asking.
+ * Whether Her controls browsers and where new pages open; the owner's browser on her machine and the built-in browser;
+ * and the sites she may open and act on without asking.
  */
 export function BrowserPage({ onBack, onClose }: { onBack: () => void; onClose: () => void }) {
   const { t } = useTranslation("her");
@@ -782,6 +874,7 @@ export function BrowserPage({ onBack, onClose }: { onBack: () => void; onClose: 
   const write = useWrite(again);
   const [site, setSite] = useState("");
   const [level, setLevel] = useState<SiteLevel>("act");
+  const [installingLocal, setInstallingLocal] = useState(false);
   if (!b) {
     return (
       <Shell title={t("hp.browser")} back={onBack} close={onClose} testid="her-browser-page">
@@ -789,16 +882,81 @@ export function BrowserPage({ onBack, onClose }: { onBack: () => void; onClose: 
       </Shell>
     );
   }
-  const computer = t(b.os === "linux" ? "hp.linux" : "hp.mac");
   const add = () => {
     const origin = siteOrigin(site);
     if (!origin) return st.show(t("hp.badSite"));
     void write(siteEdits(origin, level), `${origin.replace(/^https:\/\//, "")}: ${t(`hp.level.${level}`)}`).then(() => setSite(""));
   };
-  const badge = b.yours === "on" ? "hp.badge.on" : b.yours === "ready" ? "hp.badge.ready" : b.yours === "outdated" ? "hp.badge.outdated" : "hp.badge.off";
+  const installBuiltin = async () => {
+    if (installingLocal || b.install) return;
+    setInstallingLocal(true);
+    try {
+      await her.call("browser/install", {});
+      st.show(t("hp.installDone"));
+      again();
+    } catch (e) {
+      st.show(errorText(e));
+    } finally {
+      setInstallingLocal(false);
+    }
+  };
+
+  const noSystemBrowser = !b.systemProgram && b.yours === "off";
+  const builtinMissing = !b.program;
+  const builtinInstalling = builtinMissing && (installingLocal || b.install !== null);
+  const canInstallBuiltin = herAnswers(her.machine, "browser/install") !== false;
+  const bothAvailable = b.yours === "on" && !builtinMissing;
+  const yoursDefault = b.yours === "on" && (builtinMissing || b.opensInYours);
+  const builtinDefault = !builtinMissing && !yoursDefault;
+  const yoursWarn = b.yours === "lost" || b.yours === "outdated";
+
+  const badgeKey = noSystemBrowser
+    ? "hp.badge.missing"
+    : b.yours === "on"
+      ? "hp.badge.on"
+      : b.yours === "ready"
+        ? "hp.badge.ready"
+        : b.yours === "lost"
+          ? "hp.badge.lost"
+          : b.yours === "outdated"
+            ? "hp.badge.outdated"
+            : "hp.badge.off";
+  const badgeCls = noSystemBrowser
+    ? ""
+    : b.yours === "on"
+      ? "ok"
+      : b.yours === "ready"
+        ? "ready"
+        : yoursWarn
+          ? "warn"
+          : "";
+
+  const yoursSubMsg = noSystemBrowser
+    ? { text: t("hp.yoursMissing"), warn: false }
+    : b.yours === "lost"
+      ? { text: t("hp.yoursLostShort", { name: b.detectedName ?? t("hp.browser") }), warn: true }
+      : b.yours === "outdated"
+        ? { text: t("hp.yoursOutdatedShort"), warn: true }
+        : null;
+
+  const builtinWarnMsg = builtinMissing && !builtinInstalling ? t("hp.installMissingHint") : "";
+  const yoursHasSub = b.yours === "on" || Boolean(yoursSubMsg);
+  const builtinHasSub = Boolean(builtinWarnMsg) || builtinInstalling;
+
+  const installProg = b.install;
+  const installPct = installProg?.total ? Math.min(100, Math.round((installProg.received / installProg.total) * 100)) : 8;
+  const installUnpacking = Boolean(installProg?.total && installProg.received >= installProg.total);
+  const installMb = installProg ? Math.round(installProg.received / 1_048_576) : 0;
+  const installTotalMb = installProg?.total ? Math.round(installProg.total / 1_048_576) : null;
+
+  const setDefaultBrowser = (yours: boolean) => {
+    if (!bothAvailable || b.opensInYours === yours) return;
+    void write(defaultEdits(yours));
+  };
+
   return (
     <Shell title={t("hp.browser")} back={onBack} close={onClose} testid="her-browser-page">
-      <div className="form">
+      <div className="form hp-browser-form">
         <section>
           <div className="fgroup">
             <div className="frow">
@@ -806,65 +964,169 @@ export function BrowserPage({ onBack, onClose }: { onBack: () => void; onClose: 
               <Switch on={b.controlling} label={t("hp.control")} testid="her-browser-on" onChange={(v) => void write(controlEdits(v))} />
             </div>
           </div>
-          <p className="set-note">{t("hp.controlNote")}</p>
+          {!b.controlling && <p className="set-note">{t("hp.controlOffNote")}</p>}
         </section>
-        <div className={b.controlling ? "" : "hp-off"} inert={!b.controlling}>
-          <section>
-            <div className="fgroup">
-              <div className="frow">
-                <span className="fl">{t("hp.default")}</span>
-                <span className="fv">
-                  <select className="psel" value={b.opensInYours ? "yours" : "builtin"} disabled={b.yours !== "on"} onChange={(e) => void write(defaultEdits(e.target.value === "yours"))}>
-                    <option value="builtin">{t("hp.builtin")}</option>
-                    {b.yours === "on" && <option value="yours">{t("hp.yoursName", { name: b.chrome ? chromeName(b.chrome) : "Chrome" })}</option>}
-                  </select>
-                </span>
+
+        {b.controlling && (
+          <div className="hp-browser-body">
+            <section>
+              <h3 className="fhead">{t("hp.defaultBrowser")}</h3>
+              <div className="fgroup hp-eng-group">
+              <div
+                className={`hp-eng ${yoursHasSub ? "has-sub" : ""} ${bothAvailable ? "selectable" : ""} ${bothAvailable && yoursDefault ? "is-default" : ""} ${yoursWarn ? "is-warn" : ""} ${noSystemBrowser ? "is-muted" : ""}`}
+                onClick={() => setDefaultBrowser(true)}
+              >
+                <div className={`hp-eng-ic ${!noSystemBrowser && b.brand !== "other" ? "brand" : ""}`}>
+                  <BrowserBrandIcon brand={b.brand} detected={!noSystemBrowser} />
+                </div>
+                <div className="hp-eng-main">
+                  <div className="hp-eng-top">
+                    <div className="hp-eng-name-wrap">
+                      <span className="hp-eng-name">{t("hp.yours")}</span>
+                      <span className={`hp-pill ${badgeCls}`}>{t(badgeKey)}</span>
+                    </div>
+                    <div className="hp-eng-acts">
+                      {!noSystemBrowser &&
+                        (b.yours === "on" ? (
+                          bothAvailable ? (
+                            yoursDefault ? (
+                              <span className="hp-pill def">
+                                <Icon name="check" />
+                                {t("hp.defaultTag")}
+                              </span>
+                            ) : (
+                              <span className="hp-set-def">{t("hp.setDefault")}</span>
+                            )
+                          ) : null
+                        ) : b.yours === "ready" ? (
+                          <button
+                            className="btn primary"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void write(extensionEdits(true, b.legacyBackend));
+                            }}
+                          >
+                            {t("hp.use2")}
+                          </button>
+                        ) : b.yours === "off" || b.yours === "outdated" ? (
+                          <button
+                            className={`btn ${b.yours === "outdated" ? "primary" : ""}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              her.setSheet({ kind: "chrome" });
+                            }}
+                          >
+                            {t(b.yours === "outdated" ? "hp.update" : "hp.connect")}
+                          </button>
+                        ) : (
+                          <button
+                            className="btn"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void write(extensionEdits(false, b.legacyBackend));
+                            }}
+                          >
+                            {t("hp.stopUsing")}
+                          </button>
+                        ))}
+                    </div>
+                  </div>
+                  {yoursSubMsg && <div className={`hp-eng-desc ${yoursSubMsg.warn ? "warn" : ""}`}>{yoursSubMsg.text}</div>}
+                  {b.yours === "on" && (
+                    <div className="hp-eng-foot">
+                      {b.detectedName && (
+                        <>
+                          <span className="hp-eng-brand">{b.detectedName}</span>
+                          <span className="hp-eng-sep">·</span>
+                        </>
+                      )}
+                      <button
+                        className="hp-eng-link danger"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void write(extensionEdits(false, b.legacyBackend));
+                        }}
+                      >
+                        {t("hp.stopUsing")}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div
+                className={`hp-eng ${builtinHasSub ? "has-sub" : ""} ${bothAvailable ? "selectable" : ""} ${bothAvailable && builtinDefault ? "is-default" : ""} ${builtinMissing && !builtinInstalling ? "is-warn" : ""}`}
+                onClick={() => setDefaultBrowser(false)}
+              >
+                <div className="hp-eng-ic">
+                  <Icon name="window" />
+                </div>
+                <div className="hp-eng-main">
+                  <div className="hp-eng-top">
+                    <div className="hp-eng-name-wrap">
+                      <span className="hp-eng-name">{t("hp.builtin")}</span>
+                      {builtinInstalling ? (
+                        <span className="hp-pill ready">{t("hp.badge.installing")}</span>
+                      ) : builtinMissing ? (
+                        <span className="hp-pill warn">{t("hp.badge.notInstalled")}</span>
+                      ) : !bothAvailable ? (
+                        <span className="hp-pill ok">{t("hp.badge.on")}</span>
+                      ) : null}
+                    </div>
+                    <div className="hp-eng-acts">
+                      {builtinInstalling ? (
+                        <button className="btn" disabled>
+                          {t("hp.installing")}
+                        </button>
+                      ) : builtinMissing ? (
+                        canInstallBuiltin && (
+                          <button
+                            className="btn primary"
+                            data-testid="her-browser-install"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void installBuiltin();
+                            }}
+                          >
+                            {t("hp.installBrowser")}
+                          </button>
+                        )
+                      ) : bothAvailable ? (
+                        builtinDefault ? (
+                          <span className="hp-pill def">
+                            <Icon name="check" />
+                            {t("hp.defaultTag")}
+                          </span>
+                        ) : (
+                          <span className="hp-set-def">{t("hp.setDefault")}</span>
+                        )
+                      ) : null}
+                    </div>
+                  </div>
+                  {builtinWarnMsg && <div className="hp-eng-desc warn">{builtinWarnMsg}</div>}
+                  {builtinInstalling && (
+                    <div className="hp-install-prog">
+                      <div className="hp-install-bar">
+                        <i style={{ width: `${installPct}%` }} />
+                      </div>
+                      <div className="hp-install-meta">
+                        <span>{t(installUnpacking ? "hp.installingUnpack" : "hp.installingDownload")}</span>
+                        <span>{installUnpacking ? t("hp.installingFinishing") : installTotalMb ? `${installMb} / ${installTotalMb} MB` : `${installMb} MB`}</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
-            <p className="set-note">{t(b.yours === "on" ? "hp.defaultNote" : "hp.defaultLocked")}</p>
           </section>
-          <section>
-            <h3 className="fhead">{t("hp.yours")}</h3>
-            <div className="fgroup">
-              <div className="frow">
-                <span className="ft">
-                  <span className="fn">
-                    {t("hp.yours")}
-                    <span className={`badge ${b.yours === "on" ? "ok" : ""}`}>{t(badge)}</span>
-                  </span>
-                  <span className="fdesc">{t(`hp.yoursNote.${b.yours}`, { computer })}</span>
-                </span>
-                {b.yours === "ready" ? (
-                  <button className="btn primary" onClick={() => void write(extensionEdits(true, b.legacyBackend))}>
-                    {t("hp.use2")}
-                  </button>
-                ) : b.yours === "off" || b.yours === "outdated" ? (
-                  <button className="btn" onClick={() => her.setSheet({ kind: "chrome" })}>
-                    {t("hp.connect")}
-                  </button>
-                ) : (
-                  <button className="btn" onClick={() => void write(extensionEdits(false, b.legacyBackend))}>
-                    {t("hp.stopUsing")}
-                  </button>
-                )}
-              </div>
-            </div>
-          </section>
-          <section>
-            <h3 className="fhead">{t("hp.builtin")}</h3>
-            <div className="fgroup">
-              <div className="frow fdesc hp-about">
-                {b.program ? t(b.window ? "hp.builtinWindow" : "hp.builtinNoWindow", { program: b.program, computer }) : t("hp.noChrome", { computer })}
-              </div>
-            </div>
-          </section>
+
           <section>
             <h3 className="fhead">{t("hp.sites")}</h3>
-            <div className="fgroup">
+            <div className="fgroup hp-sites-group">
               <div className="frow">
                 <span className="ft">
                   <span className="fn">{t("hp.allSites")}</span>
-                  <span className="fdesc">{t(`hp.allSitesDesc.${b.allSites}`)}</span>
+                  <span className={`fdesc ${b.allSites === "act" ? "warn" : ""}`}>{t(`hp.allSitesDesc.${b.allSites}`)}</span>
                 </span>
                 <span className="fv">
                   <select className="psel" data-testid="her-browser-all-sites" value={b.allSites} onChange={(e) => void write(allSitesEdits(e.target.value as SiteLevel))}>
@@ -876,46 +1138,63 @@ export function BrowserPage({ onBack, onClose }: { onBack: () => void; onClose: 
                   </select>
                 </span>
               </div>
-            </div>
-          </section>
-          <section>
-            <h3 className="fhead">{t("hp.exceptions")}</h3>
-            <div className="fgroup">
-              {b.exceptions.length === 0 && <div className="frow fdesc">{t("hp.noExceptions")}</div>}
-              {b.exceptions.map(([origin, l]) => (
-                <div key={origin} className="frow">
-                  <span className="fl">{origin.replace(/^https:\/\//, "")}</span>
-                  <span className="fv">
-                    <select className="psel" value={l} onChange={(e) => void write(siteEdits(origin, e.target.value as SiteLevel))}>
-                      {siteLevels.map((x) => (
-                        <option key={x} value={x}>
-                          {t(`hp.level.${x}`)}
-                        </option>
-                      ))}
-                    </select>
-                    <button className="tb" title={t("hp.removeSite", { site: origin })} aria-label={t("hp.removeSite", { site: origin })} onClick={() => void write(siteEdits(origin, null))}>
-                      <Icon name="x" />
-                    </button>
-                  </span>
-                </div>
-              ))}
-              <div className="frow hp-add-site">
-                <input className="field" placeholder="example.com" value={site} spellCheck={false} data-testid="her-browser-site" onChange={(e) => setSite(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
-                <select className="psel" value={level} onChange={(e) => setLevel(e.target.value as SiteLevel)}>
-                  {siteLevels.map((x) => (
-                    <option key={x} value={x}>
-                      {t(`hp.level.${x}`)}
-                    </option>
+
+              <div className="hp-exc-subhead">
+                <span>{t("hp.exceptions")}</span>
+                {b.exceptions.length > 0 && <span className="hp-exc-count">{b.exceptions.length}</span>}
+              </div>
+
+              {b.exceptions.length > 0 && (
+                <div className="hp-exc-list">
+                  {b.exceptions.map(([origin, l]) => (
+                    <div key={origin} className="frow hp-exc-row">
+                      <span className="fl hp-exc-host" title={origin}>
+                        {origin.replace(/^https?:\/\//, "")}
+                      </span>
+                      <span className="fv">
+                        <select className={`psel ${l === "deny" ? "hp-deny" : ""}`} value={l} onChange={(e) => void write(siteEdits(origin, e.target.value as SiteLevel))}>
+                          {siteLevels.map((x) => (
+                            <option key={x} value={x}>
+                              {t(`hp.level.${x}`)}
+                            </option>
+                          ))}
+                        </select>
+                        <button className="tb hp-exc-rm" title={t("hp.removeSite", { site: origin })} aria-label={t("hp.removeSite", { site: origin })} onClick={() => void write(siteEdits(origin, null))}>
+                          <Icon name="x" />
+                        </button>
+                      </span>
+                    </div>
                   ))}
-                </select>
-                <button className="btn" disabled={!site.trim()} data-testid="her-browser-site-add" onClick={add}>
-                  {t("hp.add")}
-                </button>
+                </div>
+              )}
+
+              <div className={`hp-exc-add ${b.exceptions.length > 0 ? "with-list" : ""}`}>
+                <input
+                  className="field"
+                  placeholder={t("hp.sitePlaceholder")}
+                  value={site}
+                  spellCheck={false}
+                  data-testid="her-browser-site"
+                  onChange={(e) => setSite(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && add()}
+                />
+                <div className="hp-exc-add-bar">
+                  <select className="psel" value={level} onChange={(e) => setLevel(e.target.value as SiteLevel)}>
+                    {siteLevels.map((x) => (
+                      <option key={x} value={x}>
+                        {t(`hp.level.${x}`)}
+                      </option>
+                    ))}
+                  </select>
+                  <button className={`btn ${site.trim() ? "primary" : ""}`} disabled={!site.trim()} data-testid="her-browser-site-add" onClick={add}>
+                    {t("hp.add")}
+                  </button>
+                </div>
               </div>
             </div>
-            <p className="set-note">{t("hp.sitesNote")}</p>
           </section>
-        </div>
+          </div>
+        )}
       </div>
     </Shell>
   );

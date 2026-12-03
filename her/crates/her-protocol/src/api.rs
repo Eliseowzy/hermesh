@@ -288,6 +288,8 @@ pub mod method {
     pub const BROWSER_USE_EXTENSION: &str = "browser/use_extension";
     /// Opens, on the computer her runs on, what adding the extension by hand takes there.
     pub const BROWSER_OPEN_SETUP: &str = "browser/open_setup";
+    /// Install Her's own Chrome for Testing under `~/.her/browser/chromium`.
+    pub const BROWSER_INSTALL: &str = "browser/install";
     /// Gives a tab the user offered from their browser to a session.
     pub const BROWSER_ASSIGN_TAB: &str = "browser/assign_tab";
     /// What the extension says, from its host's connection.
@@ -668,6 +670,16 @@ pub struct YoursTab {
     pub attached: bool,
 }
 
+/// Download progress while `browser/install` is running.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct BrowserInstallProgress {
+    /// Bytes downloaded so far.
+    pub received: u64,
+    /// Total bytes to download, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total: Option<u64>,
+}
+
 /// The result of `browser/status`, and the parameters of `browser/changed`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct BrowserStatus {
@@ -700,6 +712,13 @@ pub struct BrowserStatus {
     /// Chromium-family browser installed there, else her's own; absent when there is none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub program: Option<PathBuf>,
+    /// A Chromium-family browser installed on this machine (excluding her's own Chrome for
+    /// Testing), absent when none is found.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub system_program: Option<PathBuf>,
+    /// Download progress while `browser/install` is installing Her's own Chrome for Testing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub install: Option<BrowserInstallProgress>,
     /// Whether the built-in browser shows a window where `browser.headless` is auto: there is a
     /// display, and no remote shell started the agent.
     #[serde(default)]

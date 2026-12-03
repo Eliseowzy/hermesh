@@ -2601,6 +2601,30 @@
       },
       "type": "object"
     },
+    "BrowserInstallProgress": {
+      "description": "Download progress while `browser/install` is running.",
+      "properties": {
+        "received": {
+          "description": "Bytes downloaded so far.",
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "total": {
+          "description": "Total bytes to download, when known.",
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "received"
+      ],
+      "type": "object"
+    },
     "BrowserOpenSetupParams": {
       "description": "Parameters of `browser/open_setup`.",
       "properties": {
@@ -2767,6 +2791,17 @@
           },
           "type": "array"
         },
+        "install": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/BrowserInstallProgress"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Download progress while `browser/install` is installing Her's own Chrome for Testing."
+        },
         "os": {
           "description": "The system the agent runs on (`macos`, `linux`): where the user's own browser is, so a client can say how to add the extension there.",
           "type": "string"
@@ -2791,6 +2826,13 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "system_program": {
+          "description": "A Chromium-family browser installed on this machine (excluding her's own Chrome for Testing), absent when none is found.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "tabs": {
           "additionalProperties": {
@@ -22379,6 +22421,9 @@
       "params": "BrowserHostParams",
       "result": "BrowserHostResult"
     },
+    "browser/install": {
+      "result": "Empty"
+    },
     "browser/open_setup": {
       "params": "BrowserOpenSetupParams",
       "result": "Empty"
@@ -22951,6 +22996,7 @@
       "browser/cancel_wait": "experimental",
       "browser/close_tabs": "experimental",
       "browser/host": "internal",
+      "browser/install": "experimental",
       "browser/open_setup": "experimental",
       "browser/reveal": "experimental",
       "browser/site_icon": "experimental",

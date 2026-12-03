@@ -257,7 +257,7 @@ pub fn seatbelt_profile(sandbox: &ExecSandbox) -> String {
     profile
 }
 
-#[cfg(any(target_os = "linux", test))]
+#[cfg(any(target_os = "linux", all(unix, test)))]
 fn bwrap_args(sandbox: &ExecSandbox, shell: &str, shell_args: Vec<String>) -> Vec<String> {
     let mut args = vec![
         "--die-with-parent".into(),
@@ -311,7 +311,7 @@ fn bwrap_args(sandbox: &ExecSandbox, shell: &str, shell_args: Vec<String>) -> Ve
     args
 }
 
-#[cfg(test)]
+#[cfg(all(unix, test))]
 mod tests {
     use super::*;
 

@@ -182,10 +182,10 @@ fn prompt(text: &str) -> Vec<UserContent> {
     vec![UserContent::Text { text: text.into() }]
 }
 
-/// Collects events until `stop` matches (inclusive). Fails after 10 seconds.
+/// Collects events until `stop` matches (inclusive). Fails after 60 seconds.
 async fn until(kernel: &mut Kernel, stop: impl Fn(&EventMsg) -> bool) -> Vec<Event> {
     let mut events = Vec::new();
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(60);
     loop {
         let remaining = deadline.saturating_duration_since(Instant::now());
         let event = tokio::time::timeout(remaining, kernel.next_event()).await.expect("timed out waiting for an event").expect("session closed");

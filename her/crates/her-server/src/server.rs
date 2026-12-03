@@ -120,6 +120,7 @@ pub(crate) struct Inner {
     pub(crate) browser_watchers: Mutex<HashMap<crate::conn::ConnId, ConnHandle>>,
     pub(crate) extensions: Mutex<Vec<crate::browser_status::ExtensionEntry>>,
     pub(crate) host_refused: Mutex<Option<String>>,
+    pub(crate) browser_install: Mutex<Option<her_protocol::api::BrowserInstallProgress>>,
     /// Model lists and the catalog (crate::models).
     pub(crate) model_upkeep: crate::models::Upkeep,
     pub(crate) home: HerHome,
@@ -208,6 +209,7 @@ impl Server {
             browser_watchers: Mutex::new(HashMap::new()),
             extensions: Mutex::new(Vec::new()),
             host_refused: Mutex::new(None),
+            browser_install: Mutex::new(None),
             model_upkeep: crate::models::Upkeep::new(workspace.config.models_network),
             feed: Arc::new(ListFeed::default()),
             bots,

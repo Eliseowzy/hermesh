@@ -70,7 +70,7 @@ final class SidebarUITests: XCTestCase {
 
         // Open the native pull-up menu from the avatar button: pairing items and Settings exist, redundant places do not.
         account.tap()
-        XCTAssertTrue(app.buttons["account-settings-open"].waitForExistence(timeout: 5), "expected account-settings-open in account menu")
+        XCTAssertTrue(app.accountSettingsItem.waitForExistence(timeout: 5), "expected account-settings-open in account menu")
         for redundant in ["account-menu-new", "account-menu-her", "account-menu-overview"] {
             XCTAssertFalse(app.buttons[redundant].exists, "redundant \(redundant) should not appear in account menu")
         }
@@ -971,7 +971,7 @@ final class SidebarUITests: XCTestCase {
         XCTAssertTrue(account.waitForExistence(timeout: 10), "account button")
         XCTAssertTrue(account.isHittable, "account button hittable")
         account.tap()
-        let openSettings = app.buttons["account-settings-open"]
+        let openSettings = app.accountSettingsItem
         XCTAssertTrue(openSettings.waitForExistence(timeout: 5), "account-settings-open in menu")
         openSettings.tap()
         // Appearance is a page of the account sheet's own.

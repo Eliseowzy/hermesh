@@ -52,22 +52,24 @@ final class ToolStepsUITests: ToolStepsCase {
         // It stops growing at seven and a half rows, and lays out only the rows near what is in sight.
         XCTAssertLessThanOrEqual(card.frame.height, 240, "capped")
         XCTAssertGreaterThan(card.frame.height, 190, "not shrunk")
-        let rowHeight = try XCTUnwrap(card.buttons.allElementsBoundByIndex.map(\.frame.height).filter { $0 > 20 }.min(), "a row")
+        // Read as one snapshot: element by element, hundreds of rows timed out on a slow runner.
+        let rows = try buttons(in: card)
+        let rowHeight = try XCTUnwrap(rows.map(\.frame.height).filter { $0 > 20 }.min(), "a row")
         XCTAssertEqual(card.frame.height / rowHeight, 7.5, accuracy: 0.5, "seven and a half rows: \(card.frame.height) / \(rowHeight)")
-        let drawn = card.buttons.count
+        let drawn = rows.count
         XCTAssertLessThan(drawn, 80, "rows laid out: \(drawn) of 600")
         XCTAssertGreaterThan(drawn, 6, "the rows in sight")
         // It opens at the newest step: the last command's row (call 597; the two after it are an edit and a search) is in the card.
-        let last = card.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Test597 ")).firstMatch
-        XCTAssertTrue(last.exists && card.frame.contains(CGPoint(x: last.frame.midX, y: last.frame.midY)), "at the newest step")
+        let last = rows.first { $0.label.contains("Test597 ") }
+        XCTAssertTrue(last.map { card.frame.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) } ?? false, "at the newest step")
         // A finished turn: no arrow back.
         XCTAssertFalse(element("steps-to-end").exists)
 
         // A step opened in the card shows its output there, in view.
         XCTAssertTrue(card.waitForExistence(timeout: 5))
-        let step = card.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Ran")).allElementsBoundByIndex.last { card.frame.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
-        let ran = try XCTUnwrap(step, "a command in sight")
-        ran.tap()
+        let inSight = try buttons(in: card).last { $0.label.hasPrefix("Ran") && card.frame.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
+        let ran = try XCTUnwrap(inSight, "a command in sight")
+        card.buttons.matching(NSPredicate(format: "label == %@", ran.label)).firstMatch.tap()
         let output = card.descendants(matching: .any)["tool-output"].firstMatch
         XCTAssertTrue(output.waitForExistence(timeout: 5), "its output")
         sleep(1)
@@ -89,10 +91,11 @@ final class ToolStepsUITests: ToolStepsCase {
         let page = app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.4))
         page.press(forDuration: 0.05, thenDragTo: page.withOffset(CGVector(dx: 0, dy: -300)), withVelocity: .fast, thenHoldForDuration: 0.1)
         sleep(1)
-        // Steps come every second; the card stays at the newest, with no arrow back.
+        // Steps come every second; the card stays at the newest, with no arrow back. (It follows a step after it
+        // comes: on a slow runner a moment's look can fall between the two.)
         sleep(3)
         XCTAssertFalse(element("steps-to-end").exists, "following")
-        XCTAssertTrue(newestInSight(card), "the newest step in sight")
+        XCTAssertTrue(newestInSight(card, within: 5), "the newest step in sight")
 
         // Scrolled up, it stays where the owner left it as steps come, and offers the way back.
         card.swipeDown(velocity: .slow)
@@ -104,7 +107,7 @@ final class ToolStepsUITests: ToolStepsCase {
         XCTAssertTrue(back.waitForNonExistence(timeout: 5), "back at the newest")
         sleep(3)
         XCTAssertFalse(element("steps-to-end").exists, "following again")
-        XCTAssertTrue(newestInSight(card), "the newest step in sight again")
+        XCTAssertTrue(newestInSight(card, within: 5), "the newest step in sight again")
     }
 
     /// A card scrolled to its top lets go: a drag down that starts on it scrolls the page, not the card's bounce.
@@ -237,9 +240,29 @@ final class ToolStepsUITests: ToolStepsCase {
     }
 
     /// Whether the step under way (its verb, "…ing") is in the card's sight.
-    private func newestInSight(_ card: XCUIElement) -> Bool {
-        let doing = card.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reading' OR label BEGINSWITH 'Searching' OR label BEGINSWITH 'Editing' OR label BEGINSWITH 'Running'"))
-        return doing.allElementsBoundByIndex.contains { card.frame.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
+    /// Whether the step under way is in the card's sight; with `within`, whether it is at some point before then.
+    private func newestInSight(_ card: XCUIElement, within: TimeInterval = 0) -> Bool {
+        let deadline = Date().addingTimeInterval(within)
+        repeat {
+            let doing = (try? buttons(in: card)) ?? []
+            if doing.contains(where: { row in
+                ["Reading", "Searching", "Editing", "Running"].contains { row.label.hasPrefix($0) }
+                    && card.frame.contains(CGPoint(x: row.frame.midX, y: row.frame.midY))
+            }) { return true }
+            if Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.25)) }
+        } while Date() < deadline
+        return false
+    }
+
+    /// The card's buttons, their words and frames, read as one snapshot rather than one query each.
+    private func buttons(in card: XCUIElement) throws -> [(label: String, frame: CGRect)] {
+        var out: [(label: String, frame: CGRect)] = []
+        func walk(_ s: XCUIElementSnapshot) {
+            if s.elementType == .button { out.append((s.label, s.frame)) }
+            s.children.forEach(walk)
+        }
+        walk(try card.snapshot())
+        return out
     }
 }
 

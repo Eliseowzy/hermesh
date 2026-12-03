@@ -551,3 +551,116 @@ func TestDetectSessionPRFromItemsIgnoresReadOnlyAndFailedCommands(t *testing.T) 
 		t.Fatalf("dirty cross-repo merge got repo=%q pr=%d, want hermesh-cloud + #94", mergedDirty.GetRepoUrl(), mergedDirty.GetPrNumber())
 	}
 }
+
+func TestEngineResolvePullRequestsBatchHostAllowlistAndTitleSync(t *testing.T) {
+	ctx := context.Background()
+	var gqlCalls atomic.Int32
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gqlCalls.Add(1)
+		var req struct {
+			Query string `json:"query"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		data := map[string]map[string]any{}
+		curRepo := "r0"
+		for _, rawLine := range strings.Split(req.Query, "\n") {
+			line := strings.TrimSpace(rawLine)
+			if strings.HasPrefix(line, "r") && strings.Contains(line, ": repository(") {
+				alias, _, _ := strings.Cut(line, ":")
+				curRepo = strings.TrimSpace(alias)
+				data[curRepo] = map[string]any{}
+				continue
+			}
+			if strings.HasPrefix(line, "q") && strings.Contains(line, ": pullRequest(number: 95)") {
+				qAlias, _, _ := strings.Cut(line, ":")
+				data[curRepo][strings.TrimSpace(qAlias)] = map[string]any{
+					"number":      95,
+					"url":         "https://github.com/acme-corp/orbit-engine/pull/95",
+					"title":       "Fix sidebar PR binding & status sync",
+					"state":       "OPEN",
+					"isDraft":     false,
+					"baseRefName": "main",
+					"headRefName": "fix/pr-status",
+				}
+			} else if strings.HasPrefix(line, "q") && strings.Contains(line, ": pullRequest(number: 97)") {
+				qAlias, _, _ := strings.Cut(line, ":")
+				data[curRepo][strings.TrimSpace(qAlias)] = map[string]any{
+					"number":      97,
+					"url":         "https://github.com/acme-corp/orbit-engine/pull/97",
+					"title":       "Desktop e2e: hover a shut project",
+					"state":       "MERGED",
+					"isDraft":     false,
+					"baseRefName": "main",
+					"headRefName": "fix/hover-e2e",
+				}
+			} else if strings.HasPrefix(line, "q") && strings.Contains(line, ": pullRequest(number: 404)") {
+				qAlias, _, _ := strings.Cut(line, ":")
+				data[curRepo][strings.TrimSpace(qAlias)] = nil
+			}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
+	}))
+	defer srv.Close()
+
+	t.Setenv("HERMESH_GITHUB_GRAPHQL_URL", srv.URL)
+	t.Setenv("HERMESH_GITHUB_TEST_TOKEN", "gho_test")
+
+	eng, _, _ := openTestEngine(t, t.TempDir(), time.Minute)
+	defer eng.Close()
+	owner := OwnerPrincipal("dev_owner", "Owner")
+
+	// 1. Unauthenticated callers are rejected.
+	if _, err := eng.ResolvePullRequests(ctx, nil, &sessionv1.ResolvePullRequestsRequest{}); err == nil {
+		t.Fatalf("expected unauthenticated error when principal is nil")
+	}
+
+	// 2. Batch resolution deduplicates identical refs, rejects untrusted hosts (SSRF guard),
+	//    and returns rich titles, states, and Found=false for non-existent PRs in 1 GraphQL call.
+	res, err := eng.ResolvePullRequests(ctx, owner, &sessionv1.ResolvePullRequestsRequest{
+		Refs: []*sessionv1.PullRequestRef{
+			{Host: "github.com", Owner: "acme-corp", Repo: "orbit-engine", Number: 95},
+			{Host: "", Owner: "ACME-CORP", Repo: "orbit-engine.git", Number: 95}, // duplicate after normalization
+			{Host: "github.com", Owner: "acme-corp", Repo: "orbit-engine", Number: 97},
+			{Host: "github.com", Owner: "acme-corp", Repo: "orbit-engine", Number: 404},
+			{Host: "evil.example.test", Owner: "acme-corp", Repo: "orbit-engine", Number: 1}, // untrusted host skipped
+			{Host: "127.0.0.1", Owner: "acme-corp", Repo: "orbit-engine", Number: 2},         // loopback skipped
+		},
+	})
+	if err != nil {
+		t.Fatalf("ResolvePullRequests failed: %v", err)
+	}
+	if gqlCalls.Load() != 1 {
+		t.Fatalf("expected 1 coalesced GraphQL call, got %d", gqlCalls.Load())
+	}
+	if len(res.GetPullRequests()) != 3 {
+		t.Fatalf("expected 3 deduplicated valid PR results, got %d: %+v", len(res.GetPullRequests()), res.GetPullRequests())
+	}
+	byNum := map[uint32]*sessionv1.ResolvedPullRequest{}
+	for _, pr := range res.GetPullRequests() {
+		byNum[pr.Number] = pr
+	}
+	if pr95 := byNum[95]; pr95 == nil || !pr95.Found || pr95.State != sessionv1.PullRequestState_PULL_REQUEST_STATE_OPEN || pr95.Title != "Fix sidebar PR binding & status sync" {
+		t.Fatalf("unexpected PR #95: %+v", pr95)
+	}
+	if pr97 := byNum[97]; pr97 == nil || !pr97.Found || pr97.State != sessionv1.PullRequestState_PULL_REQUEST_STATE_MERGED || pr97.Title != "Desktop e2e: hover a shut project" {
+		t.Fatalf("unexpected PR #97: %+v", pr97)
+	}
+	if pr404 := byNum[404]; pr404 == nil || pr404.Found {
+		t.Fatalf("expected PR #404 Found=false, got %+v", pr404)
+	}
+
+	// 3. Subsequent call hits tiered cache with 0 additional GraphQL calls.
+	res2, err := eng.ResolvePullRequests(ctx, owner, &sessionv1.ResolvePullRequestsRequest{
+		Refs: []*sessionv1.PullRequestRef{
+			{Host: "github.com", Owner: "acme-corp", Repo: "orbit-engine", Number: 97},
+		},
+	})
+	if err != nil || len(res2.GetPullRequests()) != 1 || !res2.PullRequests[0].Found {
+		t.Fatalf("cached ResolvePullRequests failed: err=%v res=%+v", err, res2)
+	}
+	if gqlCalls.Load() != 1 {
+		t.Fatalf("expected 0 GraphQL calls on cache hit, got %d", gqlCalls.Load())
+	}
+}

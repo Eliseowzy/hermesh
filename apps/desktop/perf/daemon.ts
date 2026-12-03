@@ -5,18 +5,31 @@ import { connectNodeAdapter } from "@connectrpc/connect-node";
 import { RuntimeMode } from "@hermesh/proto/identity";
 import { LocalService, QueryWorkResponseSchema, WatchResponseSchema, WatchSessionsResponseSchema, type WatchResponse, type WatchSessionsResponse } from "@hermesh/proto/local";
 import {
-  GetSessionResponseSchema, ListProvidersResponseSchema, ProviderInstanceSchema,
+  FileContentKind, FileNow, FileRefKind, GetSessionResponseSchema, ListProvidersResponseSchema, ProviderInstanceSchema,
+  PullRequestState, ReadFileResponseSchema, ResolveFilesResponseSchema, ResolvePullRequestsResponseSchema,
   SessionCursorSchema, SessionEventSchema, SessionSchema, SessionService, TurnItemKind, TurnItemSchema,
   type Session, type SessionCursor, type SessionEvent, type SessionProjection,
 } from "@hermesh/proto/session";
 import fs from "node:fs";
 import http from "node:http";
-import { ids, smallConversation, sizes, world, type World } from "./world";
+import { ids, richStreamPieces, richTurns, rng, smallConversation, sizes, world, type World } from "./world";
+
+// 1x1 transparent PNG so session image slots resolve deterministically in benchmarks.
+const TINY_PNG = Uint8Array.from(
+  Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"),
+);
+const delay = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 // A stand-in for hermeshd on a Unix socket, serving the benchmark's world
 // (world.ts) with the calls the main window makes (Watch + SessionService).
 
-export type Daemon = { socket: string; world: World; live: (on: boolean) => void; close: () => Promise<void> };
+export type Daemon = {
+  socket: string;
+  world: World;
+  live: (on: boolean) => void;
+  stats: () => { prBatches: number; prRefs: number; fileBatches: number };
+  close: () => Promise<void>;
+};
 
 const tsMs = (s: Session) => (s.updatedAt ? timestampDate(s.updatedAt).getTime() : 0);
 const newestFirst = (a: Session, b: Session) => tsMs(b) - tsMs(a) || (a.sessionId < b.sessionId ? 1 : -1);
@@ -78,6 +91,10 @@ export async function startDaemon(socket: string): Promise<Daemon> {
     ],
   });
 
+  let prBatches = 0;
+  let prRefs = 0;
+  let fileBatches = 0;
+
   const routes = (router: ConnectRouter) => {
     router.service(LocalService, {
       getStatus: () => w.status,
@@ -122,6 +139,81 @@ export async function startDaemon(socket: string): Promise<Daemon> {
     router.service(SessionService, {
       listProviders: () => providers,
       getSession: (req) => create(GetSessionResponseSchema, { projection: projection(req.sessionId) }),
+      async resolveFiles(req) {
+        fileBatches++;
+        await delay(12);
+        const turn = req.runId ? Number(req.runId.replace(/\D+/g, "")) || 1 : 0;
+        return create(ResolveFilesResponseSchema, {
+          folder: "/workspace/orbit-engine",
+          files: req.paths.map((asked) => {
+            const clean = asked.replace(/^\/+/, "");
+            const missing = clean.includes("missing_");
+            const isDir = clean.endsWith("/");
+            return {
+              asked,
+              kind: missing ? FileRefKind.MISSING : isDir ? FileRefKind.FOLDER : FileRefKind.FILE,
+              path: clean,
+              size: missing || isDir ? 0n : 4096n,
+              turn,
+            };
+          }),
+        });
+      },
+      async resolvePullRequests(req) {
+        prBatches++;
+        prRefs += req.refs.length;
+        await delay(15);
+        const states = [
+          PullRequestState.OPEN,
+          PullRequestState.MERGED,
+          PullRequestState.DRAFT,
+          PullRequestState.CLOSED,
+        ];
+        return create(ResolvePullRequestsResponseSchema, {
+          knownHosts: ["github.com"],
+          pullRequests: req.refs.map((r) => {
+            const host = r.host || "github.com";
+            const st = states[r.number % states.length]!;
+            return {
+              host,
+              owner: r.owner,
+              repo: r.repo,
+              number: r.number,
+              url: `https://${host}/${r.owner}/${r.repo}/pull/${r.number}`,
+              state: st,
+              title: `Perf PR #${r.number}: optimize entity router & batching`,
+              baseRef: "main",
+              headRef: `feat/pr-${r.number}`,
+              found: true,
+            };
+          }),
+        });
+      },
+      async readFile(req) {
+        await delay(8);
+        if (/\.(png|jpe?g|webp|gif)$/i.test(req.path)) {
+          return create(ReadFileResponseSchema, {
+            path: req.path,
+            size: BigInt(TINY_PNG.byteLength),
+            kind: FileContentKind.IMAGE,
+            image: TINY_PNG,
+            mimeType: "image/png",
+            turn: 1,
+            now: FileNow.SAME,
+            folder: "/workspace/orbit-engine",
+          });
+        }
+        return create(ReadFileResponseSchema, {
+          path: req.path,
+          size: 128n,
+          kind: FileContentKind.TEXT,
+          text: "// benchmark fixture\n",
+          encoding: "utf-8",
+          turn: 1,
+          now: FileNow.SAME,
+          folder: "/workspace/orbit-engine",
+        });
+      },
       async *subscribeSession(req, ctx) {
         const ch = channel<SessionEvent>(ctx.signal);
         const set = followers.get(req.sessionId) ?? new Set();
@@ -139,7 +231,13 @@ export async function startDaemon(socket: string): Promise<Daemon> {
   await new Promise<void>((r) => server.listen(socket, r));
 
   // Live changes.
-  const running = [...w.sessions.values()].filter((s) => s.progress?.turnStartedAt && s.sessionId !== ids.bigLive).map((s) => s.sessionId);
+  const running = [...w.sessions.values()]
+    .filter((s) => s.progress?.turnStartedAt && s.sessionId !== ids.bigLive && s.sessionId !== ids.richLive)
+    .map((s) => s.sessionId);
+  const richPieces = richStreamPieces(rng(2026));
+  let richIdx = 0;
+  let richDraftId = "";
+  let richDraftText = "";
   let timers: NodeJS.Timeout[] = [];
   let turn = 0;
   let step = 0;
@@ -242,6 +340,58 @@ export async function startDaemon(socket: string): Promise<Daemon> {
         followers.get(ids.bigLive)?.forEach((f) => f(ev));
         dirty.add(ids.bigLive);
       }, 250),
+      setInterval(() => {
+        const subs = followers.get(ids.richLive);
+        if (!subs || subs.size === 0) return;
+        const proj = projection(ids.richLive);
+        if (richIdx >= richPieces.length) {
+          if (richDraftId) {
+            const last = proj.items.find((x) => x.itemId === richDraftId);
+            richDraftId = "";
+            richDraftText = "";
+            richIdx = 0;
+            if (last) {
+              last.streaming = false;
+              last.status = "completed";
+              last.updatedAt = timestampFromMs(Date.now());
+              const seq = (proj.items.at(-1)?.seq ?? 0n) + 1n;
+              const ev = create(SessionEventSchema, { seq, sessionId: ids.richLive, type: "item.updated", item: last, occurredAt: timestampFromMs(Date.now()) });
+              subs.forEach((f) => f(ev));
+              dirty.add(ids.richLive);
+              return;
+            }
+          }
+          richIdx = 0;
+        }
+        const piece = richPieces[richIdx++]!;
+        if (!richDraftId) {
+          const seq = (proj.items.at(-1)?.seq ?? 0n) + 1n;
+          richDraftId = `i-rich-draft-${seq}`;
+          richDraftText = piece;
+          const item = create(TurnItemSchema, {
+            itemId: richDraftId,
+            sessionId: ids.richLive,
+            runId: `r-${richTurns}`,
+            seq,
+            kind: TurnItemKind.ASSISTANT_MESSAGE,
+            text: richDraftText,
+            streaming: true,
+            status: "running",
+            createdAt: timestampFromMs(Date.now()),
+            updatedAt: timestampFromMs(Date.now()),
+          });
+          proj.items.push(item);
+          const ev = create(SessionEventSchema, { seq, sessionId: ids.richLive, type: "item.updated", item, occurredAt: timestampFromMs(Date.now()) });
+          subs.forEach((f) => f(ev));
+          return;
+        }
+        richDraftText += piece;
+        const last = proj.items.find((x) => x.itemId === richDraftId);
+        if (last) last.text = richDraftText;
+        const seq = (proj.items.at(-1)?.seq ?? 0n) + 1n;
+        const ev = create(SessionEventSchema, { seq, sessionId: ids.richLive, type: "item.delta", targetItemId: richDraftId, textDelta: piece, occurredAt: timestampFromMs(Date.now()) });
+        subs.forEach((f) => f(ev));
+      }, 75),
     );
   };
 
@@ -249,6 +399,7 @@ export async function startDaemon(socket: string): Promise<Daemon> {
     socket,
     world: w,
     live,
+    stats: () => ({ prBatches, prRefs, fileBatches }),
     close: () => {
       live(false);
       server.closeAllConnections();

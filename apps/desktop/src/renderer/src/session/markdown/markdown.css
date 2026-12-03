@@ -31,6 +31,16 @@
 .md .md-callout[data-kind=caution]{border-inline-start-color:var(--danger)}
 .md .md-callout[data-kind=tip]{border-inline-start-color:var(--ok)}
 .md a{color:var(--md-link);text-underline-offset:3px}
+.md a.gh-ref{display:inline;text-decoration:none;color:var(--md-link);cursor:pointer}
+.md a.gh-ref .gh-ref-ic{display:inline-block;width:1em;height:1em;margin-inline-end:.26em;vertical-align:-.155em;color:var(--l2)}
+.md a.gh-ref .gh-ref-ic>.ic{width:100%;height:100%;stroke-width:1.4;display:block}
+.md a.gh-ref[data-gh-state=open] .gh-ref-ic,.md a.gh-ref[data-gh-state=branch] .gh-ref-ic{color:var(--gh-push)}
+.md a.gh-ref[data-gh-state=merged] .gh-ref-ic{color:var(--gh-merge)}
+.md a.gh-ref[data-gh-state=closed] .gh-ref-ic{color:var(--del-fg)}
+.md a.gh-ref[data-gh-state=draft] .gh-ref-ic{color:var(--l3)}
+.md a.gh-ref .gh-ref-t{text-decoration:underline;text-underline-offset:3px;text-decoration-color:color-mix(in srgb,var(--md-link) 46%,transparent)}
+.md a.gh-ref:hover .gh-ref-t{text-decoration-color:var(--md-link)}
+.md a.gh-ref .gh-ref-t.mono{font-family:var(--mono);font-size:.91em}
 .md a:focus-visible,.md summary:focus-visible,.md-tools button:focus-visible,.md-table-scroll:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .md code{font-weight:400;font-variation-settings:normal;font-size:.9em;box-decoration-break:clone;-webkit-box-decoration-break:clone;overflow-wrap:anywhere}
 .md pre code{font-size:var(--md-code-size);line-height:1.6;overflow-wrap:normal}

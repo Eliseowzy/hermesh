@@ -176,7 +176,16 @@
     "waitingOutput": "等待输出…",
     "noOutput": "（无输出）",
     "sentResultHeader": "运行结果（退出码 {{code}}）：",
-    "sentStoppedHeader": "运行已手动停止，当前输出："
+    "sentStoppedHeader": "运行已手动停止，当前输出：",
+    "openInBrowser": "在浏览器中打开",
+    "copyLink": "拷贝链接",
+    "copyGitRef": "拷贝 {{ref}}",
+    "copyBranch": "拷贝分支名",
+    "copyCommit": "拷贝提交哈希",
+    "prOpen": "开启中",
+    "prDraft": "草稿",
+    "prMerged": "已合并",
+    "prClosed": "已关闭"
   },
   "files": {
     "open": "打开",

@@ -1,7 +1,7 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "../../icons";
-import { useStore } from "../../store";
+import { useStoreRef } from "../../store";
 import { tableMenu } from "../content";
 import { DraftContext } from "../scope";
 import { Dialog } from "./Dialog";
@@ -11,7 +11,7 @@ const tsvCell = (value: string) => /[\t\n"]/.test(value) ? `"${value.replaceAll(
 /** A table as wide as its content, from the prose's left edge: columns only grow while it is being written, so finishing moves nothing. */
 export function MarkdownTable({ children, source }: { children: ReactNode; source: string }) {
   const { t } = useTranslation("session");
-  const st = useStore();
+  const stRef = useStoreRef();
   const draft = useContext(DraftContext);
   const scroll = useRef<HTMLDivElement>(null);
   const widths = useRef<number[]>([]);
@@ -57,7 +57,7 @@ export function MarkdownTable({ children, source }: { children: ReactNode; sourc
       await navigator.clipboard.write([new ClipboardItem({ "text/plain": new Blob([tsv], { type: "text/plain" }), "text/html": new Blob([rich.outerHTML], { type: "text/html" }) })]);
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
-    } catch { st.show(t("markdown.copyFailed")); }
+    } catch { stRef.current.show(t("markdown.copyFailed")); }
   };
   const table = <div ref={scroll} className="md-table-scroll" role={overflow ? "region" : undefined} aria-label={overflow ? t("markdown.table") : undefined} tabIndex={overflow ? 0 : undefined}><table>{children}</table></div>;
   const controls = <div className="md-tools md-table-tools">
@@ -70,7 +70,7 @@ export function MarkdownTable({ children, source }: { children: ReactNode; sourc
       if (draft) return;
       e.preventDefault();
       e.stopPropagation();
-      void tableMenu(st, () => void copy(), source);
+      void tableMenu(stRef.current, () => void copy(), source);
     }}
   >
     {expanded

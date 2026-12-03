@@ -2262,6 +2262,8 @@ public nonisolated struct Hermesh_Session_V1_GitStatus: Sendable {
 
   public var repoURL: String = String()
 
+  public var prTitle: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -5398,6 +5400,84 @@ public nonisolated struct Hermesh_Session_V1_RefreshGitStatusResponse: Sendable 
   public init() {}
 }
 
+public nonisolated struct Hermesh_Session_V1_PullRequestRef: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var host: String = String()
+
+  public var owner: String = String()
+
+  public var repo: String = String()
+
+  public var number: UInt32 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Hermesh_Session_V1_ResolvedPullRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var host: String = String()
+
+  public var owner: String = String()
+
+  public var repo: String = String()
+
+  public var number: UInt32 = 0
+
+  public var url: String = String()
+
+  public var state: Hermesh_Session_V1_PullRequestState = .unspecified
+
+  public var title: String = String()
+
+  public var baseRef: String = String()
+
+  public var headRef: String = String()
+
+  public var found: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Hermesh_Session_V1_ResolvePullRequestsRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var machineID: String = String()
+
+  public var sessionID: String = String()
+
+  public var refs: [Hermesh_Session_V1_PullRequestRef] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Hermesh_Session_V1_ResolvePullRequestsResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var pullRequests: [Hermesh_Session_V1_ResolvedPullRequest] = []
+
+  public var knownHosts: [String] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 // MARK: - Code below here is support for the SwiftProtobuf runtime.
 
 fileprivate nonisolated let _protobuf_package = "hermesh.session.v1"
@@ -7184,7 +7264,7 @@ nonisolated extension Hermesh_Session_V1_SessionProgress: SwiftProtobuf.Message,
 
 nonisolated extension Hermesh_Session_V1_GitStatus: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".GitStatus"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}state\0\u{1}branch\0\u{3}target_ref\0\u{3}dirty_files\0\u{3}commits_ahead\0\u{3}head_commit\0\u{3}head_subject\0\u{3}pr_url\0\u{3}pr_number\0\u{3}pr_state\0\u{3}repo_url\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}state\0\u{1}branch\0\u{3}target_ref\0\u{3}dirty_files\0\u{3}commits_ahead\0\u{3}head_commit\0\u{3}head_subject\0\u{3}pr_url\0\u{3}pr_number\0\u{3}pr_state\0\u{3}repo_url\0\u{3}pr_title\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -7203,6 +7283,7 @@ nonisolated extension Hermesh_Session_V1_GitStatus: SwiftProtobuf.Message, Swift
       case 9: try { try decoder.decodeSingularUInt32Field(value: &self.prNumber) }()
       case 10: try { try decoder.decodeSingularEnumField(value: &self.prState) }()
       case 11: try { try decoder.decodeSingularStringField(value: &self.repoURL) }()
+      case 12: try { try decoder.decodeSingularStringField(value: &self.prTitle) }()
       default: break
       }
     }
@@ -7242,6 +7323,9 @@ nonisolated extension Hermesh_Session_V1_GitStatus: SwiftProtobuf.Message, Swift
     if !self.repoURL.isEmpty {
       try visitor.visitSingularStringField(value: self.repoURL, fieldNumber: 11)
     }
+    if !self.prTitle.isEmpty {
+      try visitor.visitSingularStringField(value: self.prTitle, fieldNumber: 12)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -7257,6 +7341,7 @@ nonisolated extension Hermesh_Session_V1_GitStatus: SwiftProtobuf.Message, Swift
     if lhs.prNumber != rhs.prNumber {return false}
     if lhs.prState != rhs.prState {return false}
     if lhs.repoURL != rhs.repoURL {return false}
+    if lhs.prTitle != rhs.prTitle {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -12920,6 +13005,201 @@ nonisolated extension Hermesh_Session_V1_RefreshGitStatusResponse: SwiftProtobuf
 
   public static func ==(lhs: Hermesh_Session_V1_RefreshGitStatusResponse, rhs: Hermesh_Session_V1_RefreshGitStatusResponse) -> Bool {
     if lhs.sessions != rhs.sessions {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Session_V1_PullRequestRef: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".PullRequestRef"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}host\0\u{1}owner\0\u{1}repo\0\u{1}number\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.host) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.owner) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.repo) }()
+      case 4: try { try decoder.decodeSingularUInt32Field(value: &self.number) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.host.isEmpty {
+      try visitor.visitSingularStringField(value: self.host, fieldNumber: 1)
+    }
+    if !self.owner.isEmpty {
+      try visitor.visitSingularStringField(value: self.owner, fieldNumber: 2)
+    }
+    if !self.repo.isEmpty {
+      try visitor.visitSingularStringField(value: self.repo, fieldNumber: 3)
+    }
+    if self.number != 0 {
+      try visitor.visitSingularUInt32Field(value: self.number, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Session_V1_PullRequestRef, rhs: Hermesh_Session_V1_PullRequestRef) -> Bool {
+    if lhs.host != rhs.host {return false}
+    if lhs.owner != rhs.owner {return false}
+    if lhs.repo != rhs.repo {return false}
+    if lhs.number != rhs.number {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Session_V1_ResolvedPullRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ResolvedPullRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}host\0\u{1}owner\0\u{1}repo\0\u{1}number\0\u{1}url\0\u{1}state\0\u{1}title\0\u{3}base_ref\0\u{3}head_ref\0\u{1}found\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.host) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.owner) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.repo) }()
+      case 4: try { try decoder.decodeSingularUInt32Field(value: &self.number) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.url) }()
+      case 6: try { try decoder.decodeSingularEnumField(value: &self.state) }()
+      case 7: try { try decoder.decodeSingularStringField(value: &self.title) }()
+      case 8: try { try decoder.decodeSingularStringField(value: &self.baseRef) }()
+      case 9: try { try decoder.decodeSingularStringField(value: &self.headRef) }()
+      case 10: try { try decoder.decodeSingularBoolField(value: &self.found) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.host.isEmpty {
+      try visitor.visitSingularStringField(value: self.host, fieldNumber: 1)
+    }
+    if !self.owner.isEmpty {
+      try visitor.visitSingularStringField(value: self.owner, fieldNumber: 2)
+    }
+    if !self.repo.isEmpty {
+      try visitor.visitSingularStringField(value: self.repo, fieldNumber: 3)
+    }
+    if self.number != 0 {
+      try visitor.visitSingularUInt32Field(value: self.number, fieldNumber: 4)
+    }
+    if !self.url.isEmpty {
+      try visitor.visitSingularStringField(value: self.url, fieldNumber: 5)
+    }
+    if self.state != .unspecified {
+      try visitor.visitSingularEnumField(value: self.state, fieldNumber: 6)
+    }
+    if !self.title.isEmpty {
+      try visitor.visitSingularStringField(value: self.title, fieldNumber: 7)
+    }
+    if !self.baseRef.isEmpty {
+      try visitor.visitSingularStringField(value: self.baseRef, fieldNumber: 8)
+    }
+    if !self.headRef.isEmpty {
+      try visitor.visitSingularStringField(value: self.headRef, fieldNumber: 9)
+    }
+    if self.found != false {
+      try visitor.visitSingularBoolField(value: self.found, fieldNumber: 10)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Session_V1_ResolvedPullRequest, rhs: Hermesh_Session_V1_ResolvedPullRequest) -> Bool {
+    if lhs.host != rhs.host {return false}
+    if lhs.owner != rhs.owner {return false}
+    if lhs.repo != rhs.repo {return false}
+    if lhs.number != rhs.number {return false}
+    if lhs.url != rhs.url {return false}
+    if lhs.state != rhs.state {return false}
+    if lhs.title != rhs.title {return false}
+    if lhs.baseRef != rhs.baseRef {return false}
+    if lhs.headRef != rhs.headRef {return false}
+    if lhs.found != rhs.found {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Session_V1_ResolvePullRequestsRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ResolvePullRequestsRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}machine_id\0\u{3}session_id\0\u{1}refs\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.machineID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.sessionID) }()
+      case 3: try { try decoder.decodeRepeatedMessageField(value: &self.refs) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.machineID.isEmpty {
+      try visitor.visitSingularStringField(value: self.machineID, fieldNumber: 1)
+    }
+    if !self.sessionID.isEmpty {
+      try visitor.visitSingularStringField(value: self.sessionID, fieldNumber: 2)
+    }
+    if !self.refs.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.refs, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Session_V1_ResolvePullRequestsRequest, rhs: Hermesh_Session_V1_ResolvePullRequestsRequest) -> Bool {
+    if lhs.machineID != rhs.machineID {return false}
+    if lhs.sessionID != rhs.sessionID {return false}
+    if lhs.refs != rhs.refs {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Session_V1_ResolvePullRequestsResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ResolvePullRequestsResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}pull_requests\0\u{3}known_hosts\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedMessageField(value: &self.pullRequests) }()
+      case 2: try { try decoder.decodeRepeatedStringField(value: &self.knownHosts) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.pullRequests.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.pullRequests, fieldNumber: 1)
+    }
+    if !self.knownHosts.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.knownHosts, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Session_V1_ResolvePullRequestsResponse, rhs: Hermesh_Session_V1_ResolvePullRequestsResponse) -> Bool {
+    if lhs.pullRequests != rhs.pullRequests {return false}
+    if lhs.knownHosts != rhs.knownHosts {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

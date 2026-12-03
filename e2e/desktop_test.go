@@ -856,6 +856,7 @@ type ghMockPR struct {
 	Key         string `json:"key"`
 	Number      int    `json:"number"`
 	URL         string `json:"url"`
+	Title       string `json:"title,omitempty"`
 	State       string `json:"state"`
 	IsDraft     bool   `json:"isDraft"`
 	BaseRefName string `json:"baseRefName"`

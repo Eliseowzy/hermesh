@@ -66,6 +66,7 @@ func TestGitHubCheckerBatchCoalescingAndFallback(t *testing.T) {
 					"q0": {
 						"number": 71,
 						"url": "https://github.com/hermeshai/hermesh/pull/71",
+						"title": "Her: polish routine failure copy",
 						"state": "MERGED",
 						"isDraft": false,
 						"baseRefName": "main",
@@ -73,8 +74,8 @@ func TestGitHubCheckerBatchCoalescingAndFallback(t *testing.T) {
 					},
 					"q1": {
 						"nodes": [
-							{"number": 69, "url": "https://github.com/hermeshai/hermesh/pull/69", "state": "CLOSED", "isDraft": false, "baseRefName": "main", "headRefName": "feat/retry"},
-							{"number": 72, "url": "https://github.com/hermeshai/hermesh/pull/72", "state": "OPEN", "isDraft": true, "baseRefName": "main", "headRefName": "feat/retry"}
+							{"number": 69, "url": "https://github.com/hermeshai/hermesh/pull/69", "title": "Old retry", "state": "CLOSED", "isDraft": false, "baseRefName": "main", "headRefName": "feat/retry"},
+							{"number": 72, "url": "https://github.com/hermeshai/hermesh/pull/72", "title": "Feat: exponential retry", "state": "OPEN", "isDraft": true, "baseRefName": "main", "headRefName": "feat/retry"}
 						]
 					}
 				},
@@ -108,11 +109,11 @@ func TestGitHubCheckerBatchCoalescingAndFallback(t *testing.T) {
 	if hits.Load() != 1 {
 		t.Fatalf("expected 1 batched GraphQL request, got %d", hits.Load())
 	}
-	if res["s1"].State != sessionv1.PullRequestState_PULL_REQUEST_STATE_MERGED || res["s1"].BaseRefName != "main" {
+	if res["s1"].State != sessionv1.PullRequestState_PULL_REQUEST_STATE_MERGED || res["s1"].BaseRefName != "main" || res["s1"].Title != "Her: polish routine failure copy" {
 		t.Fatalf("unexpected s1: %+v", res["s1"])
 	}
 	// Branch lookup prefers OPEN/DRAFT (#72) over historical CLOSED (#69).
-	if res["s2"].Number != 72 || res["s2"].State != sessionv1.PullRequestState_PULL_REQUEST_STATE_DRAFT {
+	if res["s2"].Number != 72 || res["s2"].State != sessionv1.PullRequestState_PULL_REQUEST_STATE_DRAFT || res["s2"].Title != "Feat: exponential retry" {
 		t.Fatalf("unexpected s2: %+v", res["s2"])
 	}
 	if res["s3"].State != sessionv1.PullRequestState_PULL_REQUEST_STATE_CLOSED {
@@ -144,5 +145,67 @@ func TestGitHubCheckerMissingTokenNegativeCache(t *testing.T) {
 	_ = checker.QueryBatch(context.Background(), lookups)
 	if tokenCalls.Load() != 1 {
 		t.Fatalf("expected missing gh token to be negative-cached for 5m, got %d calls", tokenCalls.Load())
+	}
+}
+
+func TestQueryBatchRichTieredCacheTTL(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{
+			"data": {
+				"r0": {
+					"q0": {"number": 10, "url": "https://github.com/acme-corp/orbit-engine/pull/10", "title": "Merged feature", "state": "MERGED", "isDraft": false, "baseRefName": "main", "headRefName": "feat/merged"},
+					"q1": {"number": 11, "url": "https://github.com/acme-corp/orbit-engine/pull/11", "title": "Closed spike", "state": "CLOSED", "isDraft": false, "baseRefName": "main", "headRefName": "spike/closed"},
+					"q2": {"number": 12, "url": "https://github.com/acme-corp/orbit-engine/pull/12", "title": "Open work", "state": "OPEN", "isDraft": false, "baseRefName": "main", "headRefName": "feat/open"},
+					"q3": null
+				}
+			}
+		}`))
+	}))
+	defer srv.Close()
+
+	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	checker := NewGitHubChecker()
+	checker.nowFn = func() time.Time { return now }
+	checker.tokenFn = func(_ context.Context, _ string) (string, error) { return "test-tok", nil }
+	checker.graphqlURL = func(_ string) string { return srv.URL }
+
+	repo := GitHubRepo{Host: "github.com", Owner: "acme-corp", Name: "orbit-engine"}
+	all := []PRLookup{
+		{Key: "merged", Repo: repo, Number: 10},
+		{Key: "closed", Repo: repo, Number: 11},
+		{Key: "open", Repo: repo, Number: 12},
+		{Key: "miss", Repo: repo, Number: 999},
+	}
+	res := checker.QueryBatchRich(context.Background(), all)
+	if hits.Load() != 1 || len(res) != 3 {
+		t.Fatalf("initial QueryBatchRich hits=%d len=%d, want 1 and 3", hits.Load(), len(res))
+	}
+
+	// At +45s: OPEN, CLOSED, MERGED, and negative-cached miss all remain cached -> 0 HTTP requests.
+	now = now.Add(45 * time.Second)
+	_ = checker.QueryBatchRich(context.Background(), all)
+	if hits.Load() != 1 {
+		t.Fatalf("expected all entries cached at +45s, hits=%d", hits.Load())
+	}
+
+	// At +2m: MERGED (15m) and CLOSED (5m) remain cached; querying only them makes 0 HTTP requests.
+	now = now.Add(75 * time.Second) // total +2m
+	_ = checker.QueryBatchRich(context.Background(), all[:2])
+	if hits.Load() != 1 {
+		t.Fatalf("expected MERGED and CLOSED cached at +2m, hits=%d", hits.Load())
+	}
+
+	// At +6m: MERGED (15m) remains cached; querying only MERGED makes 0 HTTP requests, while CLOSED re-queries.
+	now = now.Add(4 * time.Minute) // total +6m
+	_ = checker.QueryBatchRich(context.Background(), all[:1])
+	if hits.Load() != 1 {
+		t.Fatalf("expected MERGED cached at +6m, hits=%d", hits.Load())
+	}
+	_ = checker.QueryBatchRich(context.Background(), all[1:2])
+	if hits.Load() != 2 {
+		t.Fatalf("expected CLOSED to re-query after 5m TTL, hits=%d", hits.Load())
 	}
 }

@@ -1,23 +1,30 @@
 import { Component, createContext, lazy, memo, Suspense, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import ReactMarkdown, { type Components } from "react-markdown";
-import remarkGfm from "remark-gfm";
 import remend from "remend";
-import remarkMath from "remark-math";
-import remarkDirective from "remark-directive";
 import type { PluggableList } from "unified";
 import type { Root as HtmlRoot, Element as HtmlElement, RootContent as HtmlContent } from "hast";
 import { resolveDocPath, sameImagePath, sessionImageRef } from "@hermesh/her-client";
-import { createMarkdownSlices, pendingText, unwrapCarousels } from "./markdown/parse";
-import { anchors, contentExtensions } from "./markdown/plugins";
+import {
+  createMarkdownSlices,
+  FEAT_IMAGE_OR_LINK,
+  FEAT_MATH,
+  pendingText,
+  prepareSessionBlocks,
+  unwrapCarousels,
+} from "./markdown/parse";
+import { selectRemarkPlugins, type GitAutolinkContext } from "./markdown/entities";
+import { anchors } from "./markdown/plugins";
 import { silkWipe, useStreamText, type SilkWipeState } from "./markdown/stream";
-import { texMath } from "./markdown/tex";
 import { MarkdownTable } from "./markdown/Table";
 import { CodeBlock, InlineCode, Link } from "./content";
 import { FilesHomeContext } from "./files/files";
-import { extractPureImageSlice, ReplyImagesContext, scanReplyImages, type ReplyImageItem } from "./files/images";
+import { ReplyImagesContext, type ReplyImageItem } from "./files/images";
 import { SessionImageSlot } from "./files/InlineImages";
-import { DraftContext, StreamContext } from "./scope";
+import { knownGitHubHosts } from "./githubRefs";
+import { DraftContext, GitMarkdownContext, StreamContext } from "./scope";
+
+export { GitMarkdownContext };
 
 const MermaidBlock = lazy(() => import("./markdown/Mermaid"));
 const SourceContext = createContext("");
@@ -31,75 +38,39 @@ const BasePathContext = createContext("");
  * on its way (docs/reply-streaming.md); document-scoped references take the whole-document path.
  */
 export function Markdown({ text, streaming = false, mode = "chat", basePath = "" }: { text: string; streaming?: boolean; mode?: "chat" | "document" | "compact"; basePath?: string }) {
+  const { t } = useTranslation("session");
+  const footnoteLabel = t("markdown.footnotes");
+  const footnoteBackLabel = t("markdown.backToReference");
   const prefix = useId();
   const home = useContext(FilesHomeContext);
+  const gitCtx = useContext(GitMarkdownContext);
+  const fallbackLearnedRef = useRef<Map<number, string> | null>(null);
+  const effectiveGitCtx = useMemo<GitAutolinkContext | null>(() => {
+    if (gitCtx) return gitCtx;
+    if (mode !== "chat") return null;
+    if (!fallbackLearnedRef.current) fallbackLearnedRef.current = new Map();
+    return {
+      host: "github.com",
+      knownHosts: knownGitHubHosts(),
+      learnedPrs: fallbackLearnedRef.current,
+    };
+  }, [gitCtx, mode]);
   const inSession = Boolean(home) && (mode === "chat" || mode === "document");
   const normalized = useMemo(() => unwrapCarousels(text), [text]);
   const { shown, animate } = useStreamText(normalized, streaming);
   const split = useRef(createMarkdownSlices());
   const blocks = useMemo(() => split.current(shown, streaming), [shown, streaming]);
-  const replyImages = useMemo(() => (inSession ? scanReplyImages(shown, basePath) : null), [shown, inSession, basePath]);
-  const explicitKey = replyImages ? replyImages.explicit.join("\0") : "";
-  // Pre-compute per-block claimed link paths so `[shot.png](p)` repeated across two blocks in one reply only expands once.
-  const blockAllowedLinks = useMemo(() => {
-    if (!inSession || !replyImages) return blocks.map(() => "");
-    const claimed = [...replyImages.explicit];
-    return blocks.map((b) => {
-      if (b.pending) return "";
-      const local = scanReplyImages(b.text, basePath);
-      const allowed: string[] = [];
-      for (const g of local.gallery) {
-        if (local.explicit.some((e) => sameImagePath(e, g.path))) continue;
-        if (claimed.some((c) => sameImagePath(c, g.path))) continue;
-        claimed.push(g.path);
-        allowed.push(g.path);
-      }
-      return allowed.join("\0");
-    });
-  }, [blocks, inSession, replyImages, basePath]);
-
-  const renderedEntries = useMemo(() => {
-    type Entry =
-      | { kind: "block"; block: (typeof blocks)[number]; idx: number }
-      | { kind: "images"; id: number; raw: string };
-    if (!inSession) return blocks.map((block, idx): Entry => ({ kind: "block", block, idx }));
-    const entries: Entry[] = [];
-    let i = 0;
-    while (i < blocks.length) {
-      const cur = blocks[i]!;
-      const firstPure = !cur.pending ? extractPureImageSlice(cur.text, basePath) : null;
-      if (!firstPure) {
-        entries.push({ kind: "block", block: cur, idx: i });
-        i++;
-        continue;
-      }
-      const merged: ReplyImageItem[] = [...firstPure.items];
-      let j = i + 1;
-      while (j < blocks.length && !blocks[j]!.pending) {
-        const nextPure = extractPureImageSlice(blocks[j]!.text, basePath);
-        if (!nextPure) break;
-        for (const it of nextPure.items) {
-          if (!merged.some((x) => sameImagePath(x.path, it.path))) merged.push(it);
-        }
-        j++;
-      }
-      const span = j - i;
-      if (span >= 2 || (firstPure.fromList && merged.length >= 2)) {
-        entries.push({ kind: "images", id: cur.id, raw: JSON.stringify({ items: merged, fromLinks: false }) });
-      } else {
-        entries.push({ kind: "block", block: cur, idx: i });
-      }
-      i = j;
-    }
-    return entries;
-  }, [blocks, inSession, basePath]);
+  const prepared = useMemo(
+    () => prepareSessionBlocks(blocks, inSession, basePath),
+    [blocks, inSession, basePath],
+  );
 
   return (
     <StreamContext.Provider value={animate}>
       <BasePathContext.Provider value={basePath}>
-        <ReplyImagesContext.Provider value={replyImages}>
+        <ReplyImagesContext.Provider value={prepared.replyImages}>
           <div className="md sel-text" data-mode={mode}>
-            {renderedEntries.map((entry) =>
+            {prepared.entries.map((entry) =>
               entry.kind === "images" ? (
                 <SessionImageSlot key={`imgs:${entry.id}`} raw={entry.raw} />
               ) : (
@@ -107,14 +78,18 @@ export function Markdown({ text, streaming = false, mode = "chat", basePath = ""
                   key={entry.block.id}
                   text={entry.block.text}
                   pending={entry.block.pending}
+                  features={entry.features}
                   animate={animate}
                   prefix={prefix}
                   offset={entry.block.id}
                   mode={mode}
                   inSession={inSession}
                   basePath={basePath}
-                  explicitKey={explicitKey}
-                  allowedLinksKey={blockAllowedLinks[entry.idx] ?? ""}
+                  explicitKey={prepared.explicitKey}
+                  allowedLinksKey={prepared.blockAllowedLinks[entry.idx] ?? ""}
+                  gitCtx={effectiveGitCtx}
+                  footnoteLabel={footnoteLabel}
+                  footnoteBackLabel={footnoteBackLabel}
                 />
               ),
             )}
@@ -132,6 +107,7 @@ export function DraftMarkdown({ text }: { text: string }) {
 const Block = memo(function Block({
   text,
   pending,
+  features,
   animate,
   prefix,
   offset,
@@ -140,9 +116,13 @@ const Block = memo(function Block({
   basePath,
   explicitKey,
   allowedLinksKey,
+  gitCtx,
+  footnoteLabel,
+  footnoteBackLabel,
 }: {
   text: string;
   pending: boolean;
+  features: number;
   animate: boolean;
   prefix: string;
   offset: number;
@@ -151,15 +131,17 @@ const Block = memo(function Block({
   basePath: string;
   explicitKey: string;
   allowedLinksKey: string;
+  gitCtx: GitAutolinkContext | null;
+  footnoteLabel: string;
+  footnoteBackLabel: string;
 }) {
-  const { t } = useTranslation("session");
   const [mathPlugin, setMathPlugin] = useState<PluggableList>([]);
   const [, setSettled] = useState(0);
   const wipeState = useRef<SilkWipeState>({ seen: animate ? 0 : Infinity, waves: [] });
   if (!animate && wipeState.current.waves.length === 0) {
     wipeState.current.seen = Infinity;
   }
-  const hasMath = /\$\$|```math|~~~math|\\[([]/.test(text);
+  const hasMath = (features & FEAT_MATH) !== 0;
   useEffect(() => {
     if (!hasMath) return;
     let live = true;
@@ -172,9 +154,15 @@ const Block = memo(function Block({
       live = false;
     };
   }, [hasMath]);
-  const shown = pending ? remend(pendingText(text), { linkMode: "text-only", katex: true }) : text;
+  const shown = pending ? remend(pendingText(text), { linkMode: "text-only", katex: hasMath }) : text;
+  const remarkPlugins = useMemo(
+    () => selectRemarkPlugins(mode, features, pending, gitCtx),
+    [mode, features, pending, gitCtx],
+  );
   const rehypePlugins: PluggableList = [...mathPlugin, [anchors, { prefix, block: offset }]];
-  if (inSession) rehypePlugins.push([rehypeSessionImages, { pending, explicitKey, allowedLinksKey, basePath }]);
+  if (inSession && (features & FEAT_IMAGE_OR_LINK) !== 0) {
+    rehypePlugins.push([rehypeSessionImages, { pending, explicitKey, allowedLinksKey, basePath }]);
+  }
   if (animate || wipeState.current.waves.length > 0) rehypePlugins.push([silkWipe, { state: wipeState.current }]);
   useEffect(() => {
     const waves = wipeState.current.waves;
@@ -192,11 +180,11 @@ const Block = memo(function Block({
       <SourceContext.Provider value={text}>
         <RenderBoundary source={text}>
           <ReactMarkdown
-            remarkPlugins={mode === "document" ? documentPlugins : plugins}
+            remarkPlugins={remarkPlugins}
             rehypePlugins={rehypePlugins}
             components={components}
             urlTransform={asWritten}
-            remarkRehypeOptions={{ footnoteLabel: t("markdown.footnotes"), footnoteBackLabel: t("markdown.backToReference") }}
+            remarkRehypeOptions={{ footnoteLabel, footnoteBackLabel }}
           >
             {shown}
           </ReactMarkdown>
@@ -259,48 +247,7 @@ const components: Components = {
   details: ({ children, node }) => <Disclosure title={String(node?.properties?.dataTitle ?? node?.properties?.["data-title"] ?? "")}>{children}</Disclosure>,
 };
 
-type Node = { type: string; value?: string; url?: string; children?: Node[] };
-
-/** Chinese text and punctuation: a bare link ends before them ("见 https://x.io，然后" links https://x.io). */
-const wide = /[　-〿㐀-鿿＀-￯]/;
-
-/**
- * Agents write for chat: a single newline is a line break, and a bare link
- * stops where Chinese text starts (GFM would carry it to the next space).
- */
-function chatText() {
-  return (tree: Node) => {
-    const walk = (n: Node) => {
-      if (!n.children) return;
-      const out: Node[] = [];
-      for (const c of n.children) {
-        if (c.type === "text" && c.value?.includes("\n")) {
-          c.value.split("\n").forEach((v, i) => {
-            if (i > 0) out.push({ type: "break" });
-            if (v) out.push({ type: "text", value: v });
-          });
-          continue;
-        }
-        const label = c.type === "link" && c.children?.length === 1 && c.children[0].type === "text" ? (c.children[0].value ?? "") : "";
-        const cut = label.search(wide);
-        if (cut > 0 && (web.test(label) || label.startsWith("www."))) {
-          const shown = label.slice(0, cut);
-          out.push({ ...c, url: web.test(shown) ? shown : `http://${shown}`, children: [{ type: "text", value: shown }] });
-          out.push({ type: "text", value: label.slice(cut) });
-          continue;
-        }
-        walk(c);
-        out.push(c);
-      }
-      n.children = out;
-    };
-    walk(tree);
-  };
-}
-
-// A Markdown file reads as written: its single line breaks are not a chat's.
-const documentPlugins: PluggableList = [[remarkGfm, { singleTilde: false }], [remarkMath, { singleDollarTextMath: false }], remarkDirective, texMath, contentExtensions];
-const plugins: PluggableList = [...documentPlugins, chatText];
+// Legacy chatText + documentPlugins/plugins replaced by single-pass selectRemarkPlugins in ./markdown/entities.ts.
 
 function makeImageSlot(items: ReplyImageItem[], fromLinks: boolean): HtmlElement {
   return {

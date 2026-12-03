@@ -144,6 +144,10 @@ func (s *Service) RefreshGitStatus(ctx context.Context, req *sessionv1.RefreshGi
 	return s.engine.RefreshGitStatus(ctx, s.principal(ctx), req.SessionIds)
 }
 
+func (s *Service) ResolvePullRequests(ctx context.Context, req *sessionv1.ResolvePullRequestsRequest) (*sessionv1.ResolvePullRequestsResponse, error) {
+	return s.engine.ResolvePullRequests(ctx, s.principal(ctx), req)
+}
+
 func (s *Service) ForkSession(ctx context.Context, req *sessionv1.ForkSessionRequest) (*sessionv1.ForkSessionResponse, error) {
 	return s.engine.ForkSession(ctx, s.principal(ctx), req)
 }

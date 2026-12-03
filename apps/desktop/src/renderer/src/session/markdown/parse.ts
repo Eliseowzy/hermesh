@@ -9,44 +9,247 @@ import { texMath } from "./tex.ts";
 export type ReplyImageItem = { path: string; caption: string };
 export type ReplyImages = { explicit: string[]; gallery: ReplyImageItem[] };
 
-// The same grammar as the renderer. Keep the last AST block open: a paragraph can
-// become a heading/table, and lists/quotes can continue after a blank line.
-const parser = unified().use(remarkParse).use(remarkGfm, { singleTilde: false }).use(remarkMath, { singleDollarTextMath: false }).use(remarkDirective).use(texMath);
+export const FEAT_MATH = 1 << 0;
+export const FEAT_DIRECTIVE = 1 << 1;
+export const FEAT_CALLOUT = 1 << 2;
+export const FEAT_IMAGE_OR_LINK = 1 << 3;
+export const FEAT_GIT_CANDIDATE = 1 << 4;
+
+/** Fast O(N) C++ substring gate so plain prose skips unused tokenizers, AST walks, and regex scans. */
+export function sliceFeatures(text: string): number {
+  let mask = 0;
+  if (
+    text.includes("$$") ||
+    text.includes("\\(") ||
+    text.includes("\\[") ||
+    ((text.includes("```") || text.includes("~~~")) && /(?:`{3,}|~{3,})\s*math\b/.test(text))
+  ) {
+    mask |= FEAT_MATH;
+  }
+  if (text.includes(":::")) mask |= FEAT_DIRECTIVE;
+  if (text.includes("[!")) mask |= FEAT_CALLOUT;
+  if (text.includes("](")) mask |= FEAT_IMAGE_OR_LINK;
+  if (
+    text.includes("#") ||
+    text.includes("/pull/") ||
+    text.includes("/tree/") ||
+    text.includes("/commit/") ||
+    text.includes("/compare/")
+  ) {
+    mask |= FEAT_GIT_CANDIDATE;
+  }
+  return mask;
+}
+
+// Fast GFM-only parser for the ~98% of blocks without math or container directives;
+// full grammar parser when math or `:::` directives appear.
+const plainParser = unified().use(remarkParse).use(remarkGfm, { singleTilde: false });
+const richParser = unified()
+  .use(remarkParse)
+  .use(remarkGfm, { singleTilde: false })
+  .use(remarkMath, { singleDollarTextMath: false })
+  .use(remarkDirective)
+  .use(texMath);
+
+const pickParser = (text: string) =>
+  (sliceFeatures(text) & (FEAT_MATH | FEAT_DIRECTIVE)) !== 0 ? richParser : plainParser;
+
 export type MarkdownSlice = { id: number; text: string; pending: boolean };
+
+export type SliceMeta = {
+  basePath: string;
+  features: number;
+  pureImage: { items: ReplyImageItem[]; fromList: boolean } | null;
+  images: ReplyImages;
+};
+
+const EMPTY_IMAGES: ReplyImages = { explicit: [], gallery: [] };
+const sliceMetaMap = new WeakMap<MarkdownSlice, SliceMeta>();
+
+export function getSliceMeta(slice: MarkdownSlice, basePath = ""): SliceMeta {
+  if (!slice.pending) {
+    const cached = sliceMetaMap.get(slice);
+    if (cached && cached.basePath === basePath) return cached;
+  }
+  const features = sliceFeatures(slice.text);
+  const hasLinksOrImages = (features & FEAT_IMAGE_OR_LINK) !== 0;
+  const meta: SliceMeta = {
+    basePath,
+    features,
+    pureImage: !slice.pending && hasLinksOrImages ? extractPureImageSlice(slice.text, basePath) : null,
+    images: hasLinksOrImages ? scanReplyImages(slice.text, basePath) : EMPTY_IMAGES,
+  };
+  if (!slice.pending) sliceMetaMap.set(slice, meta);
+  return meta;
+}
+
+export type PreparedSessionBlocks = {
+  replyImages: ReplyImages | null;
+  explicitKey: string;
+  blockAllowedLinks: string[];
+  entries: (
+    | { kind: "block"; block: MarkdownSlice; idx: number; features: number }
+    | { kind: "images"; id: number; raw: string }
+  )[];
+};
+
+/**
+ * Aggregates image gallery claims and pure-image carousels from cached per-slice metadata,
+ * keeping per-wave streaming work O(blocks) instead of re-running regexes over the whole reply.
+ */
+export function prepareSessionBlocks(
+  blocks: readonly MarkdownSlice[],
+  inSession: boolean,
+  basePath = "",
+): PreparedSessionBlocks {
+  if (!inSession) {
+    return {
+      replyImages: null,
+      explicitKey: "",
+      blockAllowedLinks: blocks.map(() => ""),
+      entries: blocks.map((block, idx) => ({
+        kind: "block" as const,
+        block,
+        idx,
+        features: getSliceMeta(block, basePath).features,
+      })),
+    };
+  }
+
+  const metas = blocks.map((b) => getSliceMeta(b, basePath));
+  const explicit: string[] = [];
+  const gallery: ReplyImageItem[] = [];
+
+  for (const m of metas) {
+    for (const e of m.images.explicit) {
+      if (!explicit.some((p) => sameImagePath(p, e))) explicit.push(e);
+    }
+  }
+  for (const m of metas) {
+    for (const g of m.images.gallery) {
+      const isExplicit = m.images.explicit.some((p) => sameImagePath(p, g.path));
+      if (!isExplicit && explicit.some((p) => sameImagePath(p, g.path))) continue;
+      if (gallery.some((x) => sameImagePath(x.path, g.path))) continue;
+      gallery.push(g);
+    }
+  }
+
+  const claimed = [...explicit];
+  const blockAllowedLinks = blocks.map((b, idx) => {
+    if (b.pending) return "";
+    const local = metas[idx]!.images;
+    if (local.gallery.length === 0) return "";
+    const allowed: string[] = [];
+    for (const g of local.gallery) {
+      if (local.explicit.some((e) => sameImagePath(e, g.path))) continue;
+      if (claimed.some((c) => sameImagePath(c, g.path))) continue;
+      claimed.push(g.path);
+      allowed.push(g.path);
+    }
+    return allowed.join("\0");
+  });
+
+  const entries: PreparedSessionBlocks["entries"] = [];
+  let i = 0;
+  while (i < blocks.length) {
+    const cur = blocks[i]!;
+    const curMeta = metas[i]!;
+    const firstPure = !cur.pending ? curMeta.pureImage : null;
+    if (!firstPure) {
+      entries.push({ kind: "block", block: cur, idx: i, features: curMeta.features });
+      i++;
+      continue;
+    }
+    const merged: ReplyImageItem[] = [...firstPure.items];
+    let j = i + 1;
+    while (j < blocks.length && !blocks[j]!.pending) {
+      const nextPure = metas[j]!.pureImage;
+      if (!nextPure) break;
+      for (const it of nextPure.items) {
+        if (!merged.some((x) => sameImagePath(x.path, it.path))) merged.push(it);
+      }
+      j++;
+    }
+    const span = j - i;
+    if (span >= 2 || (firstPure.fromList && merged.length >= 2)) {
+      entries.push({ kind: "images", id: cur.id, raw: JSON.stringify({ items: merged, fromLinks: false }) });
+    } else {
+      entries.push({ kind: "block", block: cur, idx: i, features: curMeta.features });
+    }
+    i = j;
+  }
+
+  return {
+    replyImages: { explicit, gallery },
+    explicitKey: explicit.join("\0"),
+    blockAllowedLinks,
+    entries,
+  };
+}
 
 // A definition, not a use, is what ties blocks together: `[a]` or `arr[0]` means
 // nothing across blocks until `[a]: url` or `[^a]: note` exists. Every finished block
-// is then parsed again together, however far above the definition it sits. A line
-// that only looks like one costs that parse, so containers may lead and code may match.
+// is then parsed again together, however far above the definition it sits.
 const definition = /^[\s>]*(?:(?:[-+*]|\d+[.)])\s+)?\[[^\]\n]+\]:/;
-function hasDefinitions(text: string) {
-  if (!text.includes("]:")) return false;
-  let fence = "";
-  for (const line of text.split("\n")) {
-    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
-    if (marker && !fence && !(marker[1][0] === "`" && marker[2].includes("`"))) { fence = marker[1]; continue; }
-    if (fence) {
-      if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length && !marker[2].trim()) fence = "";
-      continue;
-    }
-    if (definition.test(line)) return true;
-  }
-  return false;
-}
+const fenceLine = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 
 export function createMarkdownSlices() {
   let previous = "";
   let prefix: MarkdownSlice[] = [];
   let offset = 0;
+  // Incremental line-by-line definition scanner state across streaming prefixes.
+  let defFound = false;
+  let defCommittedTo = 0;
+  let defFence = "";
+
+  function checkDefinitionsIncremental(text: string): boolean {
+    if (defFound) return true;
+    if (!text.includes("]:", defCommittedTo)) {
+      // Advance committed line cursor up to the last complete newline if no fences changed?
+      // Wait: fences CAN open/close on lines without "]:", so advance line-by-line cleanly!
+    }
+    let pos = defCommittedTo;
+    let fence = defFence;
+    while (pos < text.length) {
+      const nl = text.indexOf("\n", pos);
+      const complete = nl >= 0;
+      const lineEnd = complete ? nl : text.length;
+      const line = text.slice(pos, lineEnd);
+      const marker = fenceLine.exec(line);
+      if (marker && !fence && !(marker[1]![0] === "`" && marker[2]!.includes("`"))) {
+        fence = marker[1]!;
+      } else if (fence) {
+        if (marker && marker[1]![0] === fence[0] && marker[1]!.length >= fence.length && !marker[2]!.trim()) {
+          fence = "";
+        }
+      } else if (line.includes("]:") && definition.test(line)) {
+        if (complete) defFound = true;
+        return true;
+      }
+      if (!complete) break;
+      pos = nl + 1;
+      defCommittedTo = pos;
+      defFence = fence;
+    }
+    return false;
+  }
+
   return (text: string, streaming: boolean): MarkdownSlice[] => {
-    if (!text.startsWith(previous)) { prefix = []; offset = 0; }
+    if (!text.startsWith(previous)) {
+      prefix = [];
+      offset = 0;
+      defFound = false;
+      defCommittedTo = 0;
+      defFence = "";
+    }
     previous = text;
-    if (hasDefinitions(text)) {
-      prefix = []; offset = 0;
+    if (checkDefinitionsIncremental(text)) {
+      prefix = [];
+      offset = 0;
       return [{ id: 0, text, pending: streaming }];
     }
     const tail = text.slice(offset);
-    const nodes = parser.parse(tail).children;
+    const nodes = pickParser(tail).parse(tail).children;
     // Retain two AST nodes for lookbehind: an arriving "2" is initially a
     // paragraph, but "2. next" can still join the preceding loose list.
     const keepFrom = Math.max(0, nodes.length - 2);
@@ -67,7 +270,8 @@ export function createMarkdownSlices() {
  * delimiter row is whole a table is a paragraph's last lines, its header and the
  * part of that row written: those lines, each starting with a pipe, wait. */
 export function pendingText(text: string): string {
-  const nodes = parser.parse(text).children;
+  if (!text.includes("|")) return text;
+  const nodes = pickParser(text).parse(text).children;
   const last = nodes.at(-1);
   if (last?.type !== "paragraph") return text;
   const start = last.position!.start.offset!;
@@ -80,9 +284,9 @@ export function pendingText(text: string): string {
   return cut === 0 ? text.slice(0, start) : text.slice(0, start) + cutLines.join("\n");
 }
 
-const fenceLine = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const standaloneImage = /^!\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\]\((?:<[^>\n]+>|(?:[^()\n]|\([^()\n]*\))+)\)$/;
 const localDestPrefix = /^(?:\/|~\/|\.\.?\/|file:\/\/|[A-Za-z]:[\\/])/i;
+const spacedLocalDestHint = /\][(]\s*(?:\/|~\/|\.\.?\/|file:\/\/|[A-Za-z]:[\\/])[^)\n]* /i;
 
 function findClosingParen(line: string, start: number): number {
   let depth = 1;
@@ -163,7 +367,7 @@ function splitCarouselSlides(lines: string[]): string[] {
  * carousel strip + Lightbox; mixed code/prose slides separate with horizontal rules.
  */
 export function unwrapCarousels(text: string): string {
-  if (!/carousel/i.test(text) && !(text.includes("](") && text.includes(" "))) return text;
+  if (!/carousel/i.test(text) && !spacedLocalDestHint.test(text)) return text;
   const lines = text.split("\n");
   const out: string[] = [];
   let outer = "";
@@ -237,6 +441,7 @@ const plainListItem = /^ {0,3}(?:[-+*]|\d+[.)])\s+(?!\[[ xX]\]\s)(.+)$/;
  * so consecutive blank-line-separated image blocks merge cleanly with zero false positives.
  */
 export function extractPureImageSlice(text: string, basePath = ""): { items: ReplyImageItem[]; fromList: boolean } | null {
+  if (!text.includes("![")) return null;
   const nonEmpty = text.split("\n").filter((l) => l.trim() !== "");
   if (nonEmpty.length === 0) return null;
   let fromList: boolean | null = null;
@@ -302,6 +507,7 @@ export function shortImageTag(caption: string, fileName: string): string {
  * images and ordered unique gallery items so `[label](path)` never duplicates `![alt](path)`.
  */
 export function scanReplyImages(text: string, basePath = ""): ReplyImages {
+  if (!text.includes("](")) return EMPTY_IMAGES;
   const stripped = text
     .replace(/^(?:`{3,}|~{3,})[\s\S]*?^(?:`{3,}|~{3,})/gm, "")
     .replace(/`[^`\n]+`/g, "");
@@ -314,6 +520,7 @@ export function scanReplyImages(text: string, basePath = ""): ReplyImages {
     const path = rawPath ? resolveDocPath(basePath, rawPath) : null;
     if (path) found.push({ bang: m[1] === "!", label: m[2]!.trim(), path });
   }
+  if (found.length === 0) return EMPTY_IMAGES;
   const explicit: string[] = [];
   for (const f of found) {
     if (f.bang && !explicit.some((p) => sameImagePath(p, f.path))) explicit.push(f.path);

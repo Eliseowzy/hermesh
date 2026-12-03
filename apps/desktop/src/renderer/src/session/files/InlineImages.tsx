@@ -4,7 +4,7 @@ import { sameImagePath } from "@hermesh/her-client";
 import { FileRefKind } from "@hermesh/proto/session";
 import { Icon } from "../../icons";
 import { machineName } from "../../Sidebar";
-import { useStore } from "../../store";
+import { useStoreRef } from "../../store";
 import { DraftContext } from "../scope";
 import { FileTag } from "./FileTag";
 import { baseName, FilesHomeContext, FilesRunContext, sizeText, useFileInfo, type FilesHome, type SessionFile } from "./files";
@@ -148,7 +148,7 @@ function SessionImageStage({
   onOpen: (item: ReplyImageItem, resolvedPath: string) => void;
 }) {
   const { t } = useTranslation("session");
-  const st = useStore();
+  const stRef = useStoreRef();
   const barRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const progScrollUntilRef = useRef(0);
@@ -198,8 +198,7 @@ function SessionImageStage({
   };
 
   const info = useFileInfo(activeItem.path);
-  const machine = st.machines.find((m) => m.machineId === home.machine);
-  const online = home.local || (st.status?.relayConnected !== false && (machine?.online ?? false));
+  const online = home.local || (home.online ?? (stRef.current.status?.relayConnected !== false && Boolean(stRef.current.machines.find((m) => m.machineId === home.machine)?.online)));
   const goneByInfo = info?.kind === FileRefKind.MISSING || info?.kind === FileRefKind.OUTSIDE;
   const effectivePath = info && !goneByInfo && info.path ? info.path : activeItem.path;
   const activeFile: SessionFile = { session: home.session, run, path: effectivePath };
@@ -394,7 +393,7 @@ function SessionImageStage({
           ) : activeState?.status === "offline" ? (
             <div className="simg-offline" data-testid="session-image-offline" data-path={effectivePath}>
               <Icon name="cloudOff" />
-              <span>{t("files.imageOffline", { machine: machineName(st, home.machine) })}</span>
+              <span>{t("files.imageOffline", { machine: home.machineName || machineName(stRef.current, home.machine) })}</span>
             </div>
           ) : activeState?.status === "tooLarge" ? (
             <div className="simg-offline" data-path={effectivePath}>
@@ -417,7 +416,7 @@ function SessionImageStage({
               onContextMenu={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                void sessionImageMenu(st, home, { session: home.session, run, path: activeResolvedPath }, activeFolder, {
+                void sessionImageMenu(stRef.current, home, { session: home.session, run, path: activeResolvedPath }, activeFolder, {
                   onOpen: () => onOpen(activeItem, activeResolvedPath),
                 });
               }}
@@ -524,7 +523,7 @@ function SessionStripCard({
   onOpen: (resolvedPath: string) => void;
 }) {
   const { t } = useTranslation("session");
-  const st = useStore();
+  const stRef = useStoreRef();
   const info = useFileInfo(item.path);
   const goneByInfo = info?.kind === FileRefKind.MISSING || info?.kind === FileRefKind.OUTSIDE;
   const effectivePath = info && !goneByInfo && info.path ? info.path : item.path;
@@ -543,7 +542,7 @@ function SessionStripCard({
     return (
       <div className="simg-offline" data-strip-idx={idx} data-testid="session-image-offline" data-path={effectivePath}>
         <Icon name="cloudOff" />
-        <span>{t("files.imageOffline", { machine: machineName(st, home.machine) })}</span>
+        <span>{t("files.imageOffline", { machine: home.machineName || machineName(stRef.current, home.machine) })}</span>
       </div>
     );
   }
@@ -588,7 +587,7 @@ function SessionStripCard({
         onContextMenu={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          void sessionImageMenu(st, home, { session: home.session, run, path: resolvedPath }, folder, {
+          void sessionImageMenu(stRef.current, home, { session: home.session, run, path: resolvedPath }, folder, {
             onOpen: () => onOpen(resolvedPath),
           });
         }}
@@ -655,10 +654,9 @@ function SessionImageCard({
   onOpen: (resolvedPath: string) => void;
 }) {
   const { t } = useTranslation("session");
-  const st = useStore();
+  const stRef = useStoreRef();
   const info = useFileInfo(item.path);
-  const machine = st.machines.find((m) => m.machineId === home.machine);
-  const online = home.local || (st.status?.relayConnected !== false && (machine?.online ?? false));
+  const online = home.local || (home.online ?? (stRef.current.status?.relayConnected !== false && Boolean(stRef.current.machines.find((m) => m.machineId === home.machine)?.online)));
   const goneByInfo = info?.kind === FileRefKind.MISSING || info?.kind === FileRefKind.OUTSIDE;
   const effectivePath = info && !goneByInfo && info.path ? info.path : item.path;
   const file: SessionFile = { session: home.session, run, path: effectivePath };
@@ -680,7 +678,7 @@ function SessionImageCard({
     return (
       <div className="simg-offline" data-testid="session-image-offline" data-path={effectivePath}>
         <Icon name="cloudOff" />
-        <span>{t("files.imageOffline", { machine: machineName(st, home.machine) })}</span>
+        <span>{t("files.imageOffline", { machine: home.machineName || machineName(stRef.current, home.machine) })}</span>
       </div>
     );
   }
@@ -732,7 +730,7 @@ function SessionImageCard({
         onContextMenu={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          void sessionImageMenu(st, home, { session: home.session, run, path: resolvedPath }, folder, {
+          void sessionImageMenu(stRef.current, home, { session: home.session, run, path: resolvedPath }, folder, {
             onOpen: () => onOpen(resolvedPath),
           });
         }}

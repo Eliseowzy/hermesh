@@ -6,7 +6,7 @@ import {
 } from "@hermesh/proto/local";
 import { AgentStatusSchema, MachineStatusSchema } from "@hermesh/proto/machine";
 import {
-  ActorKind, ActorSchema, FailureKind, RunSchema, RunStatus,
+  ActorKind, ActorSchema, FailureKind, GitState, PullRequestState, RunSchema, RunStatus,
   SessionProjectionSchema, SessionSchema, SessionStatus, TurnItemKind, TurnItemSchema,
   type Run, type Session, type SessionProjection, type TurnItem,
 } from "@hermesh/proto/session";
@@ -21,8 +21,25 @@ export type UsageDay = { date: string; agent: string; inputTokens: bigint; outpu
 export const sizes = { sessions: 400, running: 10, waiting: 2, failed: 3, archived: 40, bigTurns: 40, callsPerTurn: 30 };
 
 /** Ids of the sessions the benchmark opens. */
-export const ids = { bigIdle: "s-big-idle", bigLive: "s-big-live", smallA: "s-0100", smallB: "s-0101", manyTools: "s-many-tools" };
-export const titles = { bigIdle: "重构会话同步层（长）", bigLive: "迁移构建系统（进行中）", smallA: "会话 100", smallB: "会话 101", manyTools: "一轮几百步工具" };
+export const ids = {
+  bigIdle: "s-big-idle",
+  bigLive: "s-big-live",
+  smallA: "s-0100",
+  smallB: "s-0101",
+  manyTools: "s-many-tools",
+  richIdle: "s-rich-idle",
+  richLive: "s-rich-live",
+};
+export const titles = {
+  bigIdle: "重构会话同步层（长）",
+  bigLive: "迁移构建系统（进行中）",
+  smallA: "会话 100",
+  smallB: "会话 101",
+  manyTools: "一轮几百步工具",
+  richIdle: "富文本混合压力页（静态）",
+  richLive: "富文本流式与并发压力（进行中）",
+};
+export const richTurns = 50;
 /** How many tool calls the one turn of the many-tools session makes in a row, with nothing said between them. */
 export const manyToolCalls = 600;
 
@@ -205,6 +222,63 @@ export function world(now = Date.now()): World {
     sessions.set(ids.manyTools, s);
     projections.set(ids.manyTools, proj);
   }
+  const makeRich = (id: string, title: string, running: boolean, seed: number) => {
+    const s = create(SessionSchema, {
+      sessionId: id,
+      machineId: "m-local",
+      projectId: "hermesh",
+      agent: "claude",
+      status: running ? SessionStatus.RUNNING : SessionStatus.IDLE,
+      activeRunId: running ? `r-${richTurns}` : "",
+      createdBy: "owner",
+      title,
+      branch: running ? "feat/rich-live-stream" : "feat/entity-router",
+      createdAt: ts(now - 90 * minute),
+      updatedAt: ts(running ? now - 500 : now - 1500),
+      gitStatus: {
+        state: GitState.PUSHED,
+        branch: running ? "feat/rich-live-stream" : "feat/entity-router",
+        targetRef: "origin/main",
+        headCommit: "3629b9e",
+        headSubject: "Desktop: unify inline entity router and GitHub PR chips",
+        prUrl: "https://github.com/acme-corp/orbit-engine/pull/95",
+        prNumber: 95,
+        prState: PullRequestState.OPEN,
+        repoUrl: "https://github.com/acme-corp/orbit-engine",
+      },
+      progress: {
+        turnCount: running ? richTurns - 1 : richTurns,
+        lastEventSeq: 0n,
+        diffStat: { filesChanged: 28, insertions: 1420, deletions: 530 },
+        usage: { inputTokens: 12_000_000n, outputTokens: 980_000n, costUsd: 22.4 },
+        turnStartedAt: running ? ts(now - 2 * minute) : undefined,
+      },
+    });
+    const proj = richConversation(s, rng(seed), richTurns, now - 90 * minute, running);
+    s.progress!.lastEventSeq = proj.items.at(-1)?.seq ?? 0n;
+    sessions.set(id, s);
+    projections.set(id, proj);
+  };
+  makeRich(ids.richIdle, titles.richIdle, false, 991);
+  makeRich(ids.richLive, titles.richLive, true, 997);
+  // Seed sidebar sessions with realistic PR bindings so L1 memory cache & cross-session PR lookups both occur.
+  for (let k = 0; k < 16; k++) {
+    const sid = `s-${String(10 + k).padStart(4, "0")}`;
+    const target = sessions.get(sid);
+    if (!target) continue;
+    const prNum = 100 + k;
+    target.gitStatus = create(SessionSchema, {
+      gitStatus: {
+        state: k % 3 === 0 ? GitState.MERGED : GitState.PUSHED,
+        branch: `feat/mod-${k}`,
+        targetRef: "main",
+        prUrl: `https://github.com/acme-corp/orbit-engine/pull/${prNum}`,
+        prNumber: prNum,
+        prState: k % 3 === 0 ? PullRequestState.MERGED : k % 4 === 1 ? PullRequestState.DRAFT : PullRequestState.OPEN,
+        repoUrl: "https://github.com/acme-corp/orbit-engine",
+      },
+    }).gitStatus;
+  }
 
   const usage: UsageDay[] = [];
   for (let d = 0; d < 371; d++) {
@@ -383,4 +457,110 @@ export function manyTools(session: Session, r: () => number, calls: number, star
 export function smallConversation(s: Session): SessionProjection {
   const n = Number(s.sessionId.slice(2)) || 1;
   return conversation(s, rng(n), Math.max(1, s.progress?.turnCount ?? 1), 6, Number(s.createdAt?.seconds ?? 0n) * 1000, false);
+}
+
+/** Complex mixed Markdown reply exercising FileTags, CodeBlocks, GFM tables, Callouts, color chips, images, and GitHub PR/branch/commit links. */
+export function richReply(r: () => number, turn: number): string {
+  const prLocal = 100 + (turn % 24);
+  const prRemote = 200 + (turn % 12);
+  const sha = `${(0x10000000 + Math.floor(r() * 0x7fffffff)).toString(16)}9b8e707cca9d8ea91ceab200000000`.slice(0, 40);
+  const lines = [
+    `### 第 ${turn} 轮排查结论与改动核对`,
+    "",
+    `已完成核心链路梳理：主入口在 [SessionPage.tsx:412](apps/desktop/src/renderer/src/SessionPage.tsx#L412-L438) 与 [engine.go:1280](internal/kernel/engine.go#L1280)，配套渲染位于 \`apps/desktop/src/renderer/src/session/Markdown.tsx\`、\`apps/desktop/src/renderer/src/session/content.tsx\` 及 \`internal/kernel/vcs/github.go\`。状态色采用 \`#45CF8E\`（Open）与 \`#B589F2\`（Merged），缺失路径示例 \`internal/legacy/missing_${turn}.go\`。`,
+    "",
+    `- 主仓库当前关联：https://github.com/acme-corp/orbit-engine/pull/95 （最新提交 https://github.com/acme-corp/orbit-engine/commit/${sha} ，对比视图 https://github.com/acme-corp/orbit-engine/compare/main...feat/turn-${turn} ）`,
+    `- 历史与子路径核对：https://github.com/acme-corp/orbit-engine/pull/${prLocal} （变更列表见 https://github.com/acme-corp/orbit-engine/pull/95/files ），正文中再次引用 #95 与 PR #${prLocal} 保持一致。`,
+    `- 跨仓库协同与分支：[acme-corp/cloud-gateway#${prRemote} · Gateway batching sync](https://github.com/acme-corp/cloud-gateway/pull/${prRemote})，远端分支 https://github.com/acme-corp/orbit-engine/tree/feat/turn-${turn} ，后续联动 acme-corp/cloud-gateway#${prRemote} 。`,
+    "",
+    "> [!IMPORTANT] 边界检查说明",
+    `> 当轮次 \`turn=${turn}\` 处于流式输出阶段时，所有异步探测均须在块定稿后按帧合并执行，复杂度保持 \\(O(1)\\) 增量开销。`,
+    "",
+    "| 模块路径 | 关联 PR / 分支 | 变更行数 | 状态 |",
+    "|---|---|---:|---|",
+    `| \`apps/desktop/src/renderer/src/gitLinks.ts\` | #95 | +128 / -14 | 已验证 |`,
+    `| \`internal/kernel/vcs/gitstatus.go\` | PR #${prLocal} | +86 / -22 | 已回归 |`,
+    `| [files.ts](apps/desktop/src/renderer/src/session/files/files.ts) | \`feat/turn-${turn}\` | +64 / -19 | 通过 |`,
+    "",
+    "```ts",
+    `export function verifyTurnBatch_${turn}(keys: readonly string[], limit = 24): string[][] {`,
+    "  const unique = [...new Set(keys)];",
+    "  const batches: string[][] = [];",
+    "  for (let i = 0; i < unique.length; i += limit) batches.push(unique.slice(i, i + limit));",
+    `  return batches; // seed=${Math.floor(r() * 1e6)}`,
+    "}",
+    "```",
+    "",
+    "```bash",
+    `go test -count=1 ./internal/kernel/... && pnpm --filter @hermesh/desktop test`,
+    "```",
+  ];
+  if (turn % 4 === 0) {
+    lines.push("", `![第 ${turn} 轮渲染快照对比](docs/bench-shot-${(turn % 4) + 1}.png)`);
+  }
+  return lines.join("\n");
+}
+
+/** Multi-section ~12 KB streaming payload split into small pieces for live streaming stress tests. */
+export function richStreamPieces(r: () => number): string[] {
+  const full = Array.from({ length: 10 }, (_, idx) => richReply(r, 60 + idx)).join("\n\n---\n\n");
+  const out: string[] = [];
+  for (let i = 0; i < full.length; i += 72) {
+    out.push(full.slice(i, i + 72));
+  }
+  return out;
+}
+
+export function richConversation(session: Session, r: () => number, turns: number, start: number, running: boolean): SessionProjection {
+  const runs: Run[] = [];
+  const items: TurnItem[] = [];
+  let seq = 0n;
+  let t = start;
+  const author = create(ActorSchema, { kind: ActorKind.OWNER, id: "owner" });
+  const add = (runId: string, partial: MessageInitShape<typeof TurnItemSchema>) => {
+    t += 1500 + r() * 3500;
+    const itemSeq = ++seq;
+    items.push(
+      create(TurnItemSchema, {
+        itemId: `ir-${session.sessionId}-${itemSeq}`,
+        sessionId: session.sessionId,
+        runId,
+        seq: itemSeq,
+        createdAt: ts(t),
+        updatedAt: ts(t),
+        ...partial,
+      }),
+    );
+  };
+  for (let turn = 1; turn <= turns; turn++) {
+    const runId = `r-${turn}`;
+    const last = running && turn === turns;
+    const prompt = `第 ${turn} 轮：请核对 PR #95 与分支 feat/turn-${turn} 的渲染及文件改动影响。`;
+    const runStart = t + 500;
+    add(runId, { kind: TurnItemKind.USER_MESSAGE, actor: author, text: prompt, status: "completed" });
+    add(runId, {
+      kind: TurnItemKind.TOOL_CALL,
+      toolName: "Read",
+      filePath: `apps/desktop/src/renderer/src/SessionPage.tsx`,
+      output: "ok\n",
+      status: "completed",
+    });
+    if (!last) {
+      add(runId, { kind: TurnItemKind.ASSISTANT_MESSAGE, text: richReply(r, turn), status: "completed" });
+    }
+    runs.push(
+      create(RunSchema, {
+        runId,
+        sessionId: session.sessionId,
+        ordinal: turn,
+        status: last ? RunStatus.RUNNING : RunStatus.COMPLETED,
+        author,
+        prompt,
+        createdAt: ts(runStart),
+        startedAt: ts(runStart),
+        completedAt: last ? undefined : ts(t),
+      }),
+    );
+  }
+  return create(SessionProjectionSchema, { session, runs, items });
 }

@@ -117,6 +117,8 @@ const paths: Record<string, string> = {
   pulse: "<path d=\"M1.8 8.4h2.8l1.9-4.8 3 8.8 1.9-4h2.8\"/>",
   // GitHub Primer Octicon-style repository state glyphs on 16×16.
   gitPushed: "<circle cx=\"4.5\" cy=\"3.8\" r=\"1.55\"/><circle cx=\"4.5\" cy=\"12.2\" r=\"1.55\"/><circle cx=\"11.5\" cy=\"12.2\" r=\"1.55\"/><path d=\"M4.5 5.4v5.2M11.5 10.6V5.6c0-1.1-.9-1.8-2-1.8H8\"/><path d=\"M9.5 2.2L7.8 3.8l1.7 1.6\"/>",
+  gitPrDraft: "<circle cx=\"4.5\" cy=\"3.8\" r=\"1.55\"/><circle cx=\"4.5\" cy=\"12.2\" r=\"1.55\"/><circle cx=\"11.5\" cy=\"12.2\" r=\"1.55\"/><path d=\"M4.5 5.4v5.2\"/><circle cx=\"11.5\" cy=\"4.2\" r=\".95\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"11.5\" cy=\"7.5\" r=\".95\" fill=\"currentColor\" stroke=\"none\"/>",
+  gitPrClosed: "<circle cx=\"4.5\" cy=\"3.8\" r=\"1.55\"/><circle cx=\"4.5\" cy=\"12.2\" r=\"1.55\"/><circle cx=\"11.5\" cy=\"12.2\" r=\"1.55\"/><path d=\"M4.5 5.4v5.2M11.5 10.6V7\"/><path d=\"M10 2.7l3 3M13 2.7l-3 3\"/>",
   gitMerged: "<circle cx=\"4.5\" cy=\"3.8\" r=\"1.55\"/><circle cx=\"4.5\" cy=\"12.2\" r=\"1.55\"/><circle cx=\"11.8\" cy=\"8.8\" r=\"1.55\"/><path d=\"M4.5 5.4v5.2M4.5 5.4c0 2.5 2.4 3.4 5.7 3.4\"/>",
   gitUnpushed: "<circle cx=\"8\" cy=\"11.6\" r=\"1.75\"/><path d=\"M3.2 11.6h3M9.8 11.6h3M8 8.2V2.6M5.5 5.1L8 2.6l2.5 2.5\"/>",
   gitDirty: "<rect x=\"2.4\" y=\"2.4\" width=\"11.2\" height=\"11.2\" rx=\"2.4\"/><circle cx=\"8\" cy=\"8\" r=\"2.1\" fill=\"currentColor\" stroke=\"none\"/>",

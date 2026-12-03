@@ -2607,6 +2607,111 @@ func (s *ownerSessionService) RefreshGitStatus(ctx context.Context, req *session
 	return &sessionv1.RefreshGitStatusResponse{Sessions: out}, nil
 }
 
+func (s *ownerSessionService) ResolvePullRequests(ctx context.Context, req *sessionv1.ResolvePullRequestsRequest) (*sessionv1.ResolvePullRequestsResponse, error) {
+	o := s.o()
+	if eng, _ := o.localEngineFor(""); eng != nil {
+		res, err := eng.ResolvePullRequests(ctx, o.ownerPrincipal(), req)
+		if err == nil {
+			allFound := true
+			for _, pr := range res.GetPullRequests() {
+				if !pr.Found {
+					allFound = false
+					break
+				}
+			}
+			if allFound || (req.GetMachineId() == "" && req.GetSessionId() == "") {
+				return res, nil
+			}
+			// Fall back to the target remote machine only when a ref missed locally (e.g. remote-only GHE host).
+			var remoteMid string
+			if req.GetMachineId() != "" {
+				if _, isLocal := o.localEngineFor(req.MachineId); isLocal == "" {
+					remoteMid = req.MachineId
+				}
+			} else if req.GetSessionId() != "" {
+				if remEng, mid, mErr := o.resolveMachineForSession(ctx, req.SessionId); mErr == nil && remEng == nil {
+					remoteMid = mid
+				}
+			}
+			if remoteMid == "" {
+				return res, nil
+			}
+			rCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			defer cancel()
+			pm, dErr := o.dialRemoteSessionMachine(rCtx, remoteMid)
+			if dErr != nil {
+				return res, nil
+			}
+			remRes, rErr := pm.Session.ResolvePullRequests(rCtx, req)
+			if rErr != nil {
+				return res, nil
+			}
+			byKey := make(map[string]*sessionv1.ResolvedPullRequest, len(remRes.PullRequests))
+			for _, pr := range remRes.PullRequests {
+				if pr.Found {
+					k := fmt.Sprintf("%s/%s/%s#%d", strings.ToLower(pr.Host), strings.ToLower(pr.Owner), strings.ToLower(pr.Repo), pr.Number)
+					byKey[k] = pr
+				}
+			}
+			for i, pr := range res.PullRequests {
+				if !pr.Found {
+					k := fmt.Sprintf("%s/%s/%s#%d", strings.ToLower(pr.Host), strings.ToLower(pr.Owner), strings.ToLower(pr.Repo), pr.Number)
+					if hit, ok := byKey[k]; ok {
+						res.PullRequests[i] = hit
+					}
+				}
+			}
+			hosts := make(map[string]bool, len(res.KnownHosts)+len(remRes.KnownHosts))
+			for _, h := range res.KnownHosts {
+				hosts[h] = true
+			}
+			for _, h := range remRes.KnownHosts {
+				hosts[h] = true
+			}
+			mergedHosts := make([]string, 0, len(hosts))
+			for h := range hosts {
+				mergedHosts = append(mergedHosts, h)
+			}
+			slices.Sort(mergedHosts)
+			res.KnownHosts = mergedHosts
+			return res, nil
+		}
+	}
+
+	// No local engine (e.g. mobile / pure client device): ask the target remote machine or first online machine.
+	var targetMid string
+	if req.GetMachineId() != "" {
+		targetMid = req.MachineId
+	} else if req.GetSessionId() != "" {
+		if _, mid, err := o.resolveMachineForSession(ctx, req.SessionId); err == nil {
+			targetMid = mid
+		}
+	}
+	if targetMid == "" {
+		machines, _ := o.ListMachines(ctx)
+		for _, m := range machines {
+			if m.Online {
+				targetMid = m.MachineId
+				break
+			}
+		}
+	}
+	if targetMid == "" {
+		return &sessionv1.ResolvePullRequestsResponse{}, nil
+	}
+	rCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	pm, err := o.dialRemoteSessionMachine(rCtx, targetMid)
+	if err != nil {
+		return &sessionv1.ResolvePullRequestsResponse{}, nil
+	}
+	res, err := pm.Session.ResolvePullRequests(rCtx, req)
+	if err != nil {
+		return &sessionv1.ResolvePullRequestsResponse{}, nil
+	}
+	return res, nil
+}
+
 // broadcastLocalSessionChange notifies WatchSessions and Watch screens when an
 // offline-queued session changes locally.
 func (r *replica) broadcastLocalSessionChange(sessions []*sessionv1.Session, deleted []string) {

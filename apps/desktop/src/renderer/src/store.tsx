@@ -24,6 +24,7 @@ import { useWorld } from "./useWorld";
 import { i18n } from "../../shared/i18n";
 import { needsUpdate, signingErrorKey, workspaceKeptError } from "./skew";
 import { noteRelay } from "./connection";
+import { syncKnownPrsFromSessions } from "./session/githubRefs";
 
 // What the window knows: the owner's world as hermeshd pushes it
 // (useWorld: no polling), plus the window's own state (selection, list
@@ -144,11 +145,22 @@ export type Store = Data &
   };
 
 const Ctx = createContext<Store | null>(null);
+const StoreRefCtx = createContext<{ readonly current: Store } | null>(null);
 
 export function useStore(): Store {
   const s = useContext(Ctx);
   if (!s) throw new Error("useStore outside HermeshProvider");
   return s;
+}
+
+/**
+ * Stable imperative handle to the latest Store that NEVER triggers consumer
+ * re-renders when background sessions, window width, or toasts change.
+ */
+export function useStoreRef(): { readonly current: Store } {
+  const ref = useContext(StoreRefCtx);
+  if (!ref) throw new Error("useStoreRef outside HermeshProvider");
+  return ref;
 }
 
 export function errorText(e: unknown): string {
@@ -236,6 +248,7 @@ export function HermeshProvider({ children }: { children: ReactNode }) {
   const status = world.down ? null : world.loaded ? world.status : undefined;
   const relayUp = status === undefined || status?.relayConnected === true;
   useEffect(() => noteRelay(relayUp), [relayUp]);
+  useEffect(() => syncKnownPrsFromSessions(world.sessions), [world.sessions]);
   const data = useMemo<Data>(
     () => ({ status, clients: world.clients, machines: world.machines, projects: world.projects, projectsUnreachable: unreachable, pairings: world.pairings, devices: world.devices }),
     [status, world.clients, world.machines, world.projects, unreachable, world.pairings, world.devices],
@@ -504,7 +517,13 @@ export function HermeshProvider({ children }: { children: ReactNode }) {
     }),
     [data, sessions, unreadSessions, sessionsLoaded, world.next, world.loadOlder, world.workVersion, ui, width, set, select, refresh, run, show, setPendingArchived, noteArchiveCleanup],
   );
-  return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
+  const storeRef = useRef<Store>(store);
+  storeRef.current = store;
+  return (
+    <StoreRefCtx.Provider value={storeRef}>
+      <Ctx.Provider value={store}>{children}</Ctx.Provider>
+    </StoreRefCtx.Provider>
+  );
 }
 
 export function useNow(interval = 1000): Date {

@@ -1287,9 +1287,13 @@ func (e *Engine) inspectSessionGitStatusBatch(ctx context.Context, sess *session
 	prURL := prevGS.GetPrUrl()
 	prNum := prevGS.GetPrNumber()
 	prState := prevGS.GetPrState()
+	prTitle := prevGS.GetPrTitle()
 	if cp != nil || prevGS == nil {
 		if ref, ok := e.detectSessionPRFromItems(ctx, sess.SessionId); ok {
 			if ref.URL != prURL || (cp != nil && prState == sessionv1.PullRequestState_PULL_REQUEST_STATE_CLOSED) {
+				if ref.URL != prURL {
+					prTitle = ""
+				}
 				prURL = ref.URL
 				prNum = ref.Number
 				prState = sessionv1.PullRequestState_PULL_REQUEST_STATE_OPEN
@@ -1341,7 +1345,11 @@ func (e *Engine) inspectSessionGitStatusBatch(ctx context.Context, sess *session
 			latestCp.GitTreeOid == initialTreeOID && latestCp.HeadOid == initialHeadOID && !hasChangesHint
 		if unchangedCheckpoints || !e.inPlaceSessionMutatedRepo(sess.SessionId, ws.Path, initialHeadOID, latestCp) {
 			if prURL != "" {
-				return mergePRIntoGitStatus(&sessionv1.GitStatus{State: sessionv1.GitState_GIT_STATE_CLEAN}, prURL, prNum, prState, prevGS.GetTargetRef(), prevGS.GetBranch())
+				out := mergePRIntoGitStatus(&sessionv1.GitStatus{State: sessionv1.GitState_GIT_STATE_CLEAN}, prURL, prNum, prState, prevGS.GetTargetRef(), prevGS.GetBranch())
+				if prTitle != "" && out != nil {
+					out.PrTitle = prTitle
+				}
+				return out
 			}
 			if !batch.IsRepo(gCtx, ws.Path) {
 				return nil
@@ -1370,7 +1378,11 @@ func (e *Engine) inspectSessionGitStatusBatch(ctx context.Context, sess *session
 		KnownGitHubHosts:  knownGitHubHosts,
 		Batch:             batch,
 	})
-	return mergePRIntoGitStatus(localGS, prURL, prNum, prState, prevGS.GetTargetRef(), prevGS.GetBranch())
+	out := mergePRIntoGitStatus(localGS, prURL, prNum, prState, prevGS.GetTargetRef(), prevGS.GetBranch())
+	if prTitle != "" && out != nil && out.PrTitle == "" {
+		out.PrTitle = prTitle
+	}
+	return out
 }
 
 var (
@@ -1593,6 +1605,9 @@ func (e *Engine) maybeTriggerRemoteGitSync(projectID string) {
 				merged := pt.gitStatus
 				if curGS := cur.GetGitStatus(); (curGS.GetPrUrl() != "" || curGS.GetPrNumber() > 0) && merged.GetPrUrl() == "" {
 					merged = mergePRIntoGitStatus(merged, curGS.GetPrUrl(), curGS.GetPrNumber(), curGS.GetPrState(), curGS.GetTargetRef(), curGS.GetBranch())
+					if curGS.GetPrTitle() != "" && merged != nil {
+						merged.PrTitle = curGS.GetPrTitle()
+					}
 				}
 				if proto.Equal(cur.GitStatus, merged) {
 					continue
@@ -1707,6 +1722,13 @@ func (e *Engine) maybeTriggerGitHubPRSync(candidates []*sessionv1.Session) {
 					continue
 				}
 				next := mergePRIntoGitStatus(cur.GitStatus, info.URL, info.Number, info.State, info.BaseRefName, info.HeadRefName)
+				if next != nil {
+					if info.Title != "" {
+						next.PrTitle = info.Title
+					} else if cur.GetGitStatus().GetPrUrl() == info.URL && cur.GetGitStatus().GetPrTitle() != "" {
+						next.PrTitle = cur.GetGitStatus().GetPrTitle()
+					}
+				}
 				if proto.Equal(cur.GitStatus, next) {
 					continue
 				}
@@ -1726,6 +1748,113 @@ func (e *Engine) maybeTriggerGitHubPRSync(candidates []*sessionv1.Session) {
 
 func isAllowedPRHost(host string, knownHosts map[string]bool) bool {
 	return host == "github.com" || knownHosts[host] || strings.HasPrefix(host, "github.") || strings.Contains(host, ".github.")
+}
+
+const maxResolvePullRequestsBatch = 32
+
+func (e *Engine) ResolvePullRequests(ctx context.Context, p *Principal, req *sessionv1.ResolvePullRequestsRequest) (*sessionv1.ResolvePullRequestsResponse, error) {
+	if p == nil {
+		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("missing principal"))
+	}
+	if e.gh == nil {
+		return &sessionv1.ResolvePullRequestsResponse{}, nil
+	}
+	knownHosts := e.gh.KnownHosts()
+	hostList := make([]string, 0, len(knownHosts))
+	for h, ok := range knownHosts {
+		if ok && h != "" {
+			hostList = append(hostList, h)
+		}
+	}
+	slices.Sort(hostList)
+	if len(req.GetRefs()) == 0 {
+		return &sessionv1.ResolvePullRequestsResponse{KnownHosts: hostList}, nil
+	}
+
+	limit := min(len(req.Refs), maxResolvePullRequestsBatch)
+	lookups := make([]vcs.PRLookup, 0, limit)
+	type indexedRef struct {
+		host   string
+		owner  string
+		repo   string
+		number uint32
+		key    string
+	}
+	validRefs := make([]indexedRef, 0, limit)
+	seen := make(map[string]bool, limit)
+
+	for i := 0; i < limit; i++ {
+		r := req.Refs[i]
+		host := strings.ToLower(strings.TrimSpace(r.GetHost()))
+		if host == "" {
+			host = "github.com"
+		}
+		owner := strings.TrimSpace(r.GetOwner())
+		repo := strings.TrimSuffix(strings.TrimSpace(r.GetRepo()), ".git")
+		num := r.GetNumber()
+		if owner == "" || repo == "" || num == 0 || !isAllowedPRHost(host, knownHosts) {
+			continue
+		}
+		key := fmt.Sprintf("%s/%s/%s#%d", host, strings.ToLower(owner), strings.ToLower(repo), num)
+		if !seen[key] {
+			seen[key] = true
+			lookups = append(lookups, vcs.PRLookup{
+				Key:    key,
+				Repo:   vcs.GitHubRepo{Host: host, Owner: owner, Name: repo},
+				Number: num,
+			})
+		}
+		validRefs = append(validRefs, indexedRef{
+			host:   host,
+			owner:  owner,
+			repo:   repo,
+			number: num,
+			key:    key,
+		})
+	}
+
+	if len(lookups) == 0 {
+		return &sessionv1.ResolvePullRequestsResponse{KnownHosts: hostList}, nil
+	}
+
+	qCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	resolved := e.gh.QueryBatchRich(qCtx, lookups)
+
+	out := make([]*sessionv1.ResolvedPullRequest, 0, len(validRefs))
+	emitted := make(map[string]bool, len(validRefs))
+	for _, vr := range validRefs {
+		if emitted[vr.key] {
+			continue
+		}
+		emitted[vr.key] = true
+		if info, ok := resolved[vr.key]; ok {
+			out = append(out, &sessionv1.ResolvedPullRequest{
+				Host:    vr.host,
+				Owner:   vr.owner,
+				Repo:    vr.repo,
+				Number:  info.Number,
+				Url:     info.URL,
+				State:   info.State,
+				Title:   info.Title,
+				BaseRef: info.BaseRefName,
+				HeadRef: info.HeadRefName,
+				Found:   true,
+			})
+		} else {
+			out = append(out, &sessionv1.ResolvedPullRequest{
+				Host:   vr.host,
+				Owner:  vr.owner,
+				Repo:   vr.repo,
+				Number: vr.number,
+				Found:  false,
+			})
+		}
+	}
+	return &sessionv1.ResolvePullRequestsResponse{
+		PullRequests: out,
+		KnownHosts:   hostList,
+	}, nil
 }
 
 func (e *Engine) RefreshGitStatus(ctx context.Context, p *Principal, sessionIDs []string) (*sessionv1.RefreshGitStatusResponse, error) {

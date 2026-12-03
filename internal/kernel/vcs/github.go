@@ -26,9 +26,13 @@ const (
 	ghTokenTTL         = 30 * time.Minute
 	ghMissingBackoff   = 5 * time.Minute
 	ghResultCacheTTL   = 10 * time.Second
+	ghRichOpenTTL      = 60 * time.Second
+	ghRichClosedTTL    = 5 * time.Minute
+	ghRichMergedTTL    = 15 * time.Minute
 	ghDefaultRateDelay = time.Minute
 	ghHTTPTimeout      = 4 * time.Second
-	maxPRBatchPerHost  = 24
+	maxPRBatchPerHost  = 32
+	maxPRCacheEntries  = 4096
 )
 
 // GitHubRepo identifies a repository on github.com or a GitHub Enterprise host.
@@ -69,6 +73,7 @@ type PRLookup struct {
 type PRInfo struct {
 	Number      uint32
 	URL         string
+	Title       string
 	State       sessionv1.PullRequestState
 	BaseRefName string
 	HeadRefName string
@@ -487,6 +492,16 @@ func (c *GitHubChecker) evictToken(host, badToken string) {
 // QueryBatch resolves pull request states for multiple lookups, coalescing all
 // lookups per GitHub host into a single GraphQL request.
 func (c *GitHubChecker) QueryBatch(ctx context.Context, lookups []PRLookup) map[string]PRInfo {
+	return c.queryBatchInternal(ctx, lookups, false)
+}
+
+// QueryBatchRich resolves pull request states and titles for conversation links,
+// applying longer state-aware cache TTLs (15m merged, 5m closed, 60s open/draft).
+func (c *GitHubChecker) QueryBatchRich(ctx context.Context, lookups []PRLookup) map[string]PRInfo {
+	return c.queryBatchInternal(ctx, lookups, true)
+}
+
+func (c *GitHubChecker) queryBatchInternal(ctx context.Context, lookups []PRLookup, tieredTTL bool) map[string]PRInfo {
 	if c == nil || len(lookups) == 0 {
 		return nil
 	}
@@ -517,11 +532,11 @@ func (c *GitHubChecker) QueryBatch(ctx context.Context, lookups []PRLookup) map[
 		if !ok {
 			continue
 		}
-		res, authFailed := c.queryHostBatch(ctx, host, tok, list)
+		res, authFailed := c.queryHostBatch(ctx, host, tok, list, tieredTTL)
 		if authFailed {
 			c.evictToken(host, tok)
 			if freshTok, ok2 := c.getToken(ctx, host); ok2 && freshTok != tok {
-				res, _ = c.queryHostBatch(ctx, host, freshTok, list)
+				res, _ = c.queryHostBatch(ctx, host, freshTok, list, tieredTTL)
 			}
 		}
 		for k, v := range res {
@@ -534,13 +549,37 @@ func (c *GitHubChecker) QueryBatch(ctx context.Context, lookups []PRLookup) map[
 type gqlPRNode struct {
 	Number      uint32 `json:"number"`
 	URL         string `json:"url"`
+	Title       string `json:"title"`
 	State       string `json:"state"`
 	IsDraft     bool   `json:"isDraft"`
 	BaseRefName string `json:"baseRefName"`
 	HeadRefName string `json:"headRefName"`
 }
 
-func (c *GitHubChecker) queryHostBatch(ctx context.Context, host, token string, list []PRLookup) (map[string]PRInfo, bool) {
+func (c *GitHubChecker) entryTTL(state sessionv1.PullRequestState, found, tiered bool) time.Duration {
+	if !tiered {
+		return c.cacheTTL
+	}
+	var want time.Duration
+	if !found {
+		want = ghRichOpenTTL
+	} else {
+		switch state {
+		case sessionv1.PullRequestState_PULL_REQUEST_STATE_MERGED:
+			want = ghRichMergedTTL
+		case sessionv1.PullRequestState_PULL_REQUEST_STATE_CLOSED:
+			want = ghRichClosedTTL
+		default:
+			want = ghRichOpenTTL
+		}
+	}
+	if c.cacheTTL > want {
+		return c.cacheTTL
+	}
+	return want
+}
+
+func (c *GitHubChecker) queryHostBatch(ctx context.Context, host, token string, list []PRLookup, tieredTTL bool) (map[string]PRInfo, bool) {
 	type repoGroup struct {
 		owner string
 		name  string
@@ -572,12 +611,12 @@ func (c *GitHubChecker) queryHostBatch(ctx context.Context, host, token string, 
 		for _, li := range g.items {
 			l := list[li]
 			if l.Number > 0 {
-				fmt.Fprintf(&body, "    q%d: pullRequest(number: %d) { number url state isDraft baseRefName headRefName }\n", li, l.Number)
+				fmt.Fprintf(&body, "    q%d: pullRequest(number: %d) { number url title state isDraft baseRefName headRefName }\n", li, l.Number)
 			} else {
 				bVar := fmt.Sprintf("b%d", li)
 				varDecls = append(varDecls, fmt.Sprintf("$%s: String!", bVar))
 				vars[bVar] = l.Branch
-				fmt.Fprintf(&body, "    q%d: pullRequests(headRefName: $%s, first: 5, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { number url state isDraft baseRefName headRefName } }\n", li, bVar)
+				fmt.Fprintf(&body, "    q%d: pullRequests(headRefName: $%s, first: 5, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { number url title state isDraft baseRefName headRefName } }\n", li, bVar)
 			}
 		}
 		body.WriteString("  }\n")
@@ -626,7 +665,7 @@ func (c *GitHubChecker) queryHostBatch(ctx context.Context, host, token string, 
 	out := make(map[string]PRInfo, len(list))
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	ttl := c.cacheTTL
+	missTTL := c.entryTTL(sessionv1.PullRequestState_PULL_REQUEST_STATE_UNSPECIFIED, false, tieredTTL)
 
 	for gi, g := range groups {
 		repoMap := parsed.Data[fmt.Sprintf("r%d", gi)]
@@ -635,7 +674,7 @@ func (c *GitHubChecker) queryHostBatch(ctx context.Context, host, token string, 
 			ck := lookupCacheKey(l)
 			rawField, exists := repoMap[fmt.Sprintf("q%d", li)]
 			if !exists || len(rawField) == 0 || string(rawField) == "null" {
-				c.cache[ck] = cachedPRResult{found: false, expiresAt: now.Add(ttl)}
+				c.putCacheLocked(ck, cachedPRResult{found: false, expiresAt: now.Add(missTTL)}, now)
 				continue
 			}
 			var chosen *gqlPRNode
@@ -653,25 +692,49 @@ func (c *GitHubChecker) queryHostBatch(ctx context.Context, host, token string, 
 				}
 			}
 			if chosen == nil {
-				c.cache[ck] = cachedPRResult{found: false, expiresAt: now.Add(ttl)}
+				c.putCacheLocked(ck, cachedPRResult{found: false, expiresAt: now.Add(missTTL)}, now)
 				continue
 			}
+			st := mapGraphQLPRState(chosen.State, chosen.IsDraft)
+			ttl := c.entryTTL(st, true, tieredTTL)
 			info := PRInfo{
 				Number:      chosen.Number,
 				URL:         chosen.URL,
-				State:       mapGraphQLPRState(chosen.State, chosen.IsDraft),
+				Title:       strings.TrimSpace(chosen.Title),
+				State:       st,
 				BaseRefName: chosen.BaseRefName,
 				HeadRefName: chosen.HeadRefName,
 			}
-			c.cache[ck] = cachedPRResult{info: info, found: true, expiresAt: now.Add(ttl)}
+			c.putCacheLocked(ck, cachedPRResult{info: info, found: true, expiresAt: now.Add(ttl)}, now)
 			out[l.Key] = info
 			if l.Number == 0 && info.Number > 0 {
 				numKey := lookupCacheKey(PRLookup{Repo: l.Repo, Number: info.Number})
-				c.cache[numKey] = cachedPRResult{info: info, found: true, expiresAt: now.Add(ttl)}
+				c.putCacheLocked(numKey, cachedPRResult{info: info, found: true, expiresAt: now.Add(ttl)}, now)
 			}
 		}
 	}
 	return out, false
+}
+
+func (c *GitHubChecker) putCacheLocked(ck string, entry cachedPRResult, now time.Time) {
+	if _, exists := c.cache[ck]; !exists && len(c.cache) >= maxPRCacheEntries {
+		var oldestKey string
+		var oldestExp time.Time
+		for k, v := range c.cache {
+			if !now.Before(v.expiresAt) {
+				delete(c.cache, k)
+				continue
+			}
+			if oldestKey == "" || v.expiresAt.Before(oldestExp) {
+				oldestKey = k
+				oldestExp = v.expiresAt
+			}
+		}
+		if len(c.cache) >= maxPRCacheEntries && oldestKey != "" {
+			delete(c.cache, oldestKey)
+		}
+	}
+	c.cache[ck] = entry
 }
 
 // pickBestBranchPR prefers an open/draft PR over a merged PR, and a merged PR

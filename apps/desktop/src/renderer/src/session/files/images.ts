@@ -1,4 +1,4 @@
-import { createContext, useEffect, useSyncExternalStore } from "react";
+import { createContext, useCallback, useEffect, useSyncExternalStore } from "react";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { sameImagePath } from "@hermesh/her-client";
 import { FileContentKind } from "@hermesh/proto/session";
@@ -42,16 +42,26 @@ const MAX_ENTRIES = 80;
 const MAX_IN_FLIGHT = 3;
 
 const store = new Map<string, ImageState>();
-const listeners = new Set<() => void>();
+const keyListeners = new Map<string, Set<() => void>>();
+const prefixListeners = new Map<string, Set<() => void>>();
 const queue: { key: string; file: SessionFile }[] = [];
 const queuedKeys = new Set<string>();
 const inFlightKeys = new Set<string>();
 let activeCount = 0;
 
 const keyOf = (f: SessionFile) => `${f.session}\0${f.run}\0${f.path}`;
+const prefixOfKey = (key: string) => {
+  const first = key.indexOf("\0");
+  const second = first >= 0 ? key.indexOf("\0", first + 1) : -1;
+  return second >= 0 ? key.slice(0, second + 1) : "";
+};
 
-function notify() {
-  for (const l of listeners) l();
+function notifyKey(key: string) {
+  const subs = keyListeners.get(key);
+  if (subs) for (const l of subs) l();
+  const prefix = prefixOfKey(key);
+  const pSubs = prefix ? prefixListeners.get(prefix) : undefined;
+  if (pSubs) for (const l of pSubs) l();
 }
 
 function touchLRU(key: string, value: ImageState) {
@@ -123,7 +133,7 @@ async function loadOne(key: string, file: SessionFile) {
       touchLRU(key, { status: "error", message: err.rawMessage });
     }
   }
-  notify();
+  notifyKey(key);
 }
 
 export function requestSessionImage(file: SessionFile, retryOffline = false, urgent = false) {
@@ -158,16 +168,29 @@ export function requestSessionImage(file: SessionFile, retryOffline = false, urg
   queuedKeys.add(key);
   if (urgent) queue.unshift({ key, file });
   else queue.push({ key, file });
-  notify();
+  notifyKey(key);
   pump();
 }
 
 export function useSessionImage(file: SessionFile | null, active: boolean, online: boolean, urgent = false): ImageState | undefined {
   const key = file ? keyOf(file) : "";
-  const state = useSyncExternalStore(
-    (l) => (listeners.add(l), () => listeners.delete(l)),
-    () => (key ? store.get(key) : undefined),
-  );
+  const subscribe = useCallback((l: () => void) => {
+    if (!key) return () => {};
+    let set = keyListeners.get(key);
+    if (!set) {
+      set = new Set();
+      keyListeners.set(key, set);
+    }
+    set.add(l);
+    return () => {
+      const cur = keyListeners.get(key);
+      if (!cur) return;
+      cur.delete(l);
+      if (cur.size === 0) keyListeners.delete(key);
+    };
+  }, [key]);
+  const snapshot = useCallback(() => (key ? store.get(key) : undefined), [key]);
+  const state = useSyncExternalStore(subscribe, snapshot);
   useEffect(() => {
     if (!file || !active) return;
     requestSessionImage(file, state?.status === "offline" && online, urgent);
@@ -176,11 +199,26 @@ export function useSessionImage(file: SessionFile | null, active: boolean, onlin
 }
 
 export function useAnyTallSessionImage(session: string, run: string, paths: string[]): boolean {
+  const prefix = session ? `${session}\0${run}\0` : "";
+  const subscribe = useCallback((l: () => void) => {
+    if (!prefix) return () => {};
+    let set = prefixListeners.get(prefix);
+    if (!set) {
+      set = new Set();
+      prefixListeners.set(prefix, set);
+    }
+    set.add(l);
+    return () => {
+      const cur = prefixListeners.get(prefix);
+      if (!cur) return;
+      cur.delete(l);
+      if (cur.size === 0) prefixListeners.delete(prefix);
+    };
+  }, [prefix]);
   return useSyncExternalStore(
-    (l) => (listeners.add(l), () => listeners.delete(l)),
+    subscribe,
     () => {
-      if (!session || paths.length === 0) return false;
-      const prefix = `${session}\0${run}\0`;
+      if (!prefix || paths.length === 0) return false;
       for (const p of paths) {
         const direct = store.get(`${prefix}${p}`);
         if (direct?.status === "ready" && isTallStageImage(direct.width, direct.height)) return true;

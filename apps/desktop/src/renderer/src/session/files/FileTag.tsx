@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { FileRef } from "@hermesh/her-client";
 import { FileRefKind } from "@hermesh/proto/session";
 import { FileIcon } from "../../icons";
-import { useStore } from "../../store";
+import { useStoreRef } from "../../store";
 import { FilesHomeContext, FilesRunContext, useFileInfo } from "./files";
 import { ReplyImagesContext } from "./images";
 import { fileMenu, openSessionFile, openSessionFolder } from "./open";
@@ -16,7 +16,7 @@ import { fileMenu, openSessionFile, openSessionFolder } from "./open";
  */
 export function FileTag({ target, code, children }: { target: FileRef; code?: string; children?: ReactNode }) {
   const { t } = useTranslation("session");
-  const st = useStore();
+  const stRef = useStoreRef();
   const home = useContext(FilesHomeContext);
   const run = useContext(FilesRunContext);
   const replyImages = useContext(ReplyImagesContext);
@@ -33,7 +33,7 @@ export function FileTag({ target, code, children }: { target: FileRef; code?: st
   const open = () => {
     if (missing || outside) return;
     if (folder) return openSessionFolder(home, path);
-    openSessionFile(st, home, file, { line: target.line, endLine: target.endLine, gallery: replyImages?.gallery });
+    openSessionFile(stRef.current, home, file, { line: target.line, endLine: target.endLine, gallery: replyImages?.gallery });
   };
   return (
     <span
@@ -56,7 +56,7 @@ export function FileTag({ target, code, children }: { target: FileRef; code?: st
         e.preventDefault();
         e.stopPropagation();
         if (missing || outside || folder) return;
-        void fileMenu(st, home, file, info?.folder ?? "", { open, line: target.line });
+        void fileMenu(stRef.current, home, file, info?.folder ?? "", { open, line: target.line });
       }}
     >
       <FileIcon name={path} dir={folder} />

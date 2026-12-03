@@ -374,7 +374,7 @@ test("a session linked to a GitHub PR shows draft, open, and remote merge states
   test.setTimeout(120_000);
   expect(fixture.githubMock).toBeTruthy();
 
-  const setPR = async (body: { key: string; number: number; url: string; state: string; isDraft: boolean; baseRefName: string }) => {
+  const setPR = async (body: { key: string; number: number; url: string; title?: string; state: string; isDraft: boolean; baseRefName: string }) => {
     const res = await fetch(`${fixture.githubMock}/set`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -484,6 +484,7 @@ test("a session linked to a GitHub PR shows draft, open, and remote merge states
     key: "hermeshai/hermesh#71",
     number: 71,
     url: "https://github.com/hermeshai/hermesh/pull/71",
+    title: "Desktop e2e: hover a shut project",
     state: "MERGED",
     isDraft: false,
     baseRefName: "main",
@@ -533,6 +534,83 @@ test("a session linked to a GitHub PR shows draft, open, and remote merge states
   await expect(card.locator(".shover-row-pr")).toContainText("PR #94 · 已开启");
   await expect(card.locator(".shover-row-pr")).toContainText("hermeshai/hermesh");
   await page.locator(".side-h").hover();
+
+  // Conversation content renders GitHub PR status icons (open, merged, draft, closed),
+  // autolinks `owner/repo#num` and subsequent `#num` mentions, and styles branch & commit links.
+  await setPR({
+    key: "acme-corp/capsule#96",
+    number: 96,
+    url: "https://github.com/acme-corp/capsule/pull/96",
+    title: "Capsule environment switch",
+    state: "OPEN",
+    isDraft: false,
+    baseRefName: "main",
+  });
+  await setPR({
+    key: "acme-corp/capsule#98",
+    number: 98,
+    url: "https://github.com/acme-corp/capsule/pull/98",
+    title: "WIP draft prototype",
+    state: "OPEN",
+    isDraft: true,
+    baseRefName: "main",
+  });
+  await setPR({
+    key: "acme-corp/capsule#99",
+    number: 99,
+    url: "https://github.com/acme-corp/capsule/pull/99",
+    title: "Superseded spike",
+    state: "CLOSED",
+    isDraft: false,
+    baseRefName: "main",
+  });
+
+  await cli(
+    "session",
+    "start",
+    "--project",
+    "demo",
+    "--agent",
+    "gemini",
+    "--title",
+    "富链接状态展示",
+    "--prompt",
+    [
+      "say 汇总：acme-corp/capsule#96 与复核 #96；已合并 https://github.com/hermeshai/hermesh/pull/71 及 #71；草稿 acme-corp/capsule#98；关闭 acme-corp/capsule#99；分支 https://github.com/acme-corp/capsule/tree/feat/rich-links；提交 https://github.com/acme-corp/capsule/commit/631a0159abcdef",
+    ].join("\n"),
+    "--wait",
+  );
+  const richRow = list.getByRole("listitem").filter({ hasText: "富链接状态展示" });
+  await expect(richRow).toBeVisible();
+  await richRow.click();
+
+  const log = page.getByRole("log", { name: "对话" });
+  const ghLinks = log.getByTestId("github-link");
+  await expect(ghLinks).toHaveCount(8);
+
+  // Batch ResolvePullRequests transitions all PR chips to their exact GitHub states:
+  await expect(ghLinks.nth(0)).toHaveAttribute("data-gh-state", "open", { timeout: 10_000 });
+  await expect(ghLinks.nth(0)).toContainText("acme-corp/capsule#96");
+  await expect(ghLinks.nth(1)).toHaveAttribute("data-gh-state", "open");
+  await expect(ghLinks.nth(1)).toHaveText("#96");
+
+  // PR #71 was already synced via L1 session gitStatus with its title, so it shows title on frame 0 with merged state!
+  await expect(ghLinks.nth(2)).toHaveAttribute("data-gh-state", "merged");
+  await expect(ghLinks.nth(2)).toContainText("hermeshai/hermesh#71 · Desktop e2e: hover a shut project");
+  await expect(ghLinks.nth(3)).toHaveAttribute("data-gh-state", "merged");
+  await expect(ghLinks.nth(3)).toHaveText("#71");
+
+  await expect(ghLinks.nth(4)).toHaveAttribute("data-gh-state", "draft");
+  await expect(ghLinks.nth(5)).toHaveAttribute("data-gh-state", "closed");
+  await expect(ghLinks.nth(6)).toHaveAttribute("data-gh-kind", "branch");
+  await expect(ghLinks.nth(6)).toHaveText("feat/rich-links");
+  await expect(ghLinks.nth(7)).toHaveAttribute("data-gh-kind", "commit");
+  await expect(ghLinks.nth(7)).toHaveText("631a015");
+
+  await ghLinks.nth(1).click();
+  await expect.poll(() => app.evaluate(() => (globalThis as { __prOpened?: string[] }).__prOpened ?? [])).toContain(
+    "https://github.com/acme-corp/capsule/pull/96",
+  );
 
   await app.close();
 });

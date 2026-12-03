@@ -245,3 +245,321 @@ export function resolvePendingLinkedPr(input: {
     crossRepo,
   };
 }
+
+export type ParsedGitRepo = {
+  host: string;
+  owner: string;
+  repo: string;
+  slug: string;
+  canonicalUrl: string;
+};
+
+export type GitHubPrSubview = "files" | "commits" | "checks" | "comment" | "review";
+
+export type ParsedGitHubRef =
+  | {
+      kind: "pr";
+      host: string;
+      owner: string;
+      repo: string;
+      slug: string;
+      number: number;
+      canonicalPrUrl: string;
+      href: string;
+      subview?: GitHubPrSubview;
+    }
+  | {
+      kind: "branch";
+      host: string;
+      owner: string;
+      repo: string;
+      slug: string;
+      branch: string;
+      href: string;
+    }
+  | {
+      kind: "compare";
+      host: string;
+      owner: string;
+      repo: string;
+      slug: string;
+      spec: string;
+      href: string;
+    }
+  | {
+      kind: "commit";
+      host: string;
+      owner: string;
+      repo: string;
+      slug: string;
+      sha: string;
+      shortSha: string;
+      href: string;
+    };
+
+export type FormattedGitHubLink = {
+  /** Compact replacement text, or `null` to preserve custom Markdown children. */
+  text: string | null;
+  /** Whether the compact text should render in monospace (e.g. commit SHA). */
+  mono: boolean;
+  /** Value copied by the secondary context-menu action (`#95`, branch name, or SHA). */
+  copyRef: string;
+};
+
+const REPO_SEG_RE = /^[A-Za-z0-9_.-]+$/;
+const PR_NUM_RE = /^[1-9]\d{0,8}$/;
+const QUALIFIED_PR_LABEL_RE = /^([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)#([1-9]\d{0,8})$/;
+const SHORT_PR_LABEL_RE = /^#([1-9]\d{0,8})$/;
+const HTTPS_URL_PARTS_RE = /^https:\/\/([A-Za-z0-9.-]+)(?::443)?(\/[^\s?#]*)(?:\?[^\s#]*)?(#[^\s]*)?$/i;
+
+export function isAllowedGitHost(
+  host: string,
+  knownHosts?: ReadonlySet<string>,
+  sessionHost?: string,
+): boolean {
+  const h = host.trim().toLowerCase();
+  if (!h) return false;
+  if (h === "github.com" || h.startsWith("github.") || h.includes(".github.")) return true;
+  if (sessionHost && h === sessionHost.toLowerCase()) return true;
+  return Boolean(knownHosts?.has(h));
+}
+
+export function parseGitRepoUrl(raw?: string): ParsedGitRepo | null {
+  const trimmed = raw?.trim();
+  if (!trimmed || !trimmed.startsWith("https://")) return null;
+  const m = HTTPS_URL_PARTS_RE.exec(trimmed);
+  if (!m) return null;
+  const host = m[1]!.toLowerCase();
+  const parts = m[2]!.split("/").filter(Boolean);
+  if (parts.length < 2) return null;
+  const owner = parts[0]!;
+  const repo = parts[1]!.replace(/\.git$/i, "");
+  if (!REPO_SEG_RE.test(owner) || !REPO_SEG_RE.test(repo)) return null;
+  return {
+    host,
+    owner,
+    repo,
+    slug: `${owner}/${repo}`,
+    canonicalUrl: `https://${host}/${owner}/${repo}`,
+  };
+}
+
+function decodePathSegments(segments: readonly string[]): string | null {
+  const joined = segments.join("/");
+  if (!joined) return null;
+  if (!joined.includes("%")) return joined;
+  try {
+    return segments.map((s) => decodeURIComponent(s)).join("/") || null;
+  } catch {
+    return joined;
+  }
+}
+
+export function parseGitHubConversationUrl(
+  rawHref: string,
+  knownHosts?: ReadonlySet<string>,
+  sessionHost?: string,
+): ParsedGitHubRef | null {
+  const safe = rawHref.trim();
+  if (!safe.startsWith("https://")) return null;
+  const m = HTTPS_URL_PARTS_RE.exec(safe);
+  if (!m) return null;
+  const host = m[1]!.toLowerCase();
+  if (!isAllowedGitHost(host, knownHosts, sessionHost)) return null;
+
+  const segs = m[2]!.split("/").filter(Boolean);
+  if (segs.length < 4) return null;
+  const owner = segs[0]!;
+  const repo = segs[1]!.replace(/\.git$/i, "");
+  const route = segs[2]!;
+  if (!REPO_SEG_RE.test(owner) || !REPO_SEG_RE.test(repo)) return null;
+  const slug = `${owner}/${repo}`;
+
+  if (route === "pull") {
+    const numStr = segs[3]!;
+    if (!PR_NUM_RE.test(numStr)) return null;
+    const number = Number(numStr);
+    const sub = segs[4]?.toLowerCase();
+    const hash = (m[3] ?? "").toLowerCase();
+    let subview: GitHubPrSubview | undefined;
+    if (sub === "files" || sub === "changes") subview = "files";
+    else if (sub === "commits" && segs.length === 5) subview = "commits";
+    else if (sub === "commits" && segs[5] && COMMIT_SHA_RE.test(segs[5])) {
+      const sha = segs[5];
+      return {
+        kind: "commit",
+        host,
+        owner,
+        repo,
+        slug,
+        sha,
+        shortSha: sha.slice(0, 7),
+        href: safe,
+      };
+    } else if (sub === "checks") subview = "checks";
+    else if (hash.startsWith("#issuecomment-")) subview = "comment";
+    else if (hash.startsWith("#discussion_r") || hash.startsWith("#pullrequestreview-")) subview = "review";
+
+    return {
+      kind: "pr",
+      host,
+      owner,
+      repo,
+      slug,
+      number,
+      canonicalPrUrl: `https://${host}/${owner}/${repo}/pull/${number}`,
+      href: safe,
+      ...(subview ? { subview } : {}),
+    };
+  }
+
+  if (route === "commit" && segs.length === 4 && COMMIT_SHA_RE.test(segs[3]!)) {
+    const sha = segs[3]!;
+    return {
+      kind: "commit",
+      host,
+      owner,
+      repo,
+      slug,
+      sha,
+      shortSha: sha.slice(0, 7),
+      href: safe,
+    };
+  }
+
+  if (route === "tree") {
+    const branch = decodePathSegments(segs.slice(3));
+    if (!branch) return null;
+    return {
+      kind: "branch",
+      host,
+      owner,
+      repo,
+      slug,
+      branch,
+      href: safe,
+    };
+  }
+
+  if (route === "compare") {
+    const spec = decodePathSegments(segs.slice(3));
+    if (!spec) return null;
+    return {
+      kind: "compare",
+      host,
+      owner,
+      repo,
+      slug,
+      spec,
+      href: safe,
+    };
+  }
+
+  return null;
+}
+
+export function truncatePrTitle(title: string, maxChars = 34): string {
+  const clean = title.replace(/\s+/g, " ").trim();
+  if (!clean) return "";
+  const chars = Array.from(clean);
+  if (chars.length <= maxChars) return clean;
+  const slice = chars.slice(0, maxChars - 1).join("");
+  const minWordBreak = Math.floor((maxChars - 1) * 0.6);
+  const lastSpace = slice.lastIndexOf(" ");
+  const cut = lastSpace >= minWordBreak ? slice.slice(0, lastSpace).trimEnd() : slice.trimEnd();
+  return `${cut}…`;
+}
+
+function stripQueryHashAndSlash(s: string): string {
+  const q = s.indexOf("?");
+  const h = s.indexOf("#");
+  const cut = q >= 0 && h >= 0 ? Math.min(q, h) : q >= 0 ? q : h;
+  const base = cut >= 0 ? s.slice(0, cut) : s;
+  return base.replace(/\/+$/, "");
+}
+
+function isUrlMatchingRef(label: string, href: string, canonical?: string): boolean {
+  const norm = label.trim();
+  if (!norm.startsWith("https://") && !norm.startsWith("http://")) return false;
+  const normClean = stripQueryHashAndSlash(norm).toLowerCase();
+  if (normClean === stripQueryHashAndSlash(href).toLowerCase()) return true;
+  return Boolean(canonical && normClean === stripQueryHashAndSlash(canonical).toLowerCase());
+}
+
+export function formatGitHubLinkLabel(
+  ref: ParsedGitHubRef,
+  rawLabelText: string | null,
+  opts?: { sessionRepoSlug?: string; latchedTitle?: string },
+): FormattedGitHubLink | null {
+  const trimmed = rawLabelText?.trim() ?? null;
+  const sameRepo = Boolean(
+    opts?.sessionRepoSlug && opts.sessionRepoSlug.toLowerCase() === ref.slug.toLowerCase(),
+  );
+
+  if (ref.kind === "pr") {
+    const copyRef = sameRepo ? `#${ref.number}` : `${ref.slug}#${ref.number}`;
+    if (trimmed !== null) {
+      if (isUrlMatchingRef(trimmed, ref.href, ref.canonicalPrUrl)) {
+        const base = sameRepo ? `#${ref.number}` : `${ref.slug}#${ref.number}`;
+        if (ref.subview) {
+          return { text: `${base} (${ref.subview})`, mono: false, copyRef };
+        }
+        const title = opts?.latchedTitle ? truncatePrTitle(opts.latchedTitle) : "";
+        return { text: title ? `${base} · ${title}` : base, mono: false, copyRef };
+      }
+      const shortMatch = SHORT_PR_LABEL_RE.exec(trimmed);
+      if (shortMatch && Number(shortMatch[1]) === ref.number) {
+        return { text: `#${ref.number}`, mono: false, copyRef: `#${ref.number}` };
+      }
+      const qualMatch = QUALIFIED_PR_LABEL_RE.exec(trimmed);
+      if (
+        qualMatch &&
+        Number(qualMatch[3]) === ref.number &&
+        `${qualMatch[1]}/${qualMatch[2]!.replace(/\.git$/i, "")}`.toLowerCase() === ref.slug.toLowerCase()
+      ) {
+        const base = `${ref.slug}#${ref.number}`;
+        const title = !ref.subview && opts?.latchedTitle ? truncatePrTitle(opts.latchedTitle) : "";
+        return { text: title ? `${base} · ${title}` : base, mono: false, copyRef: base };
+      }
+    }
+    return { text: null, mono: false, copyRef };
+  }
+
+  if (ref.kind === "branch") {
+    if (trimmed !== null) {
+      if (isUrlMatchingRef(trimmed, ref.href)) {
+        const text = sameRepo || !opts?.sessionRepoSlug ? ref.branch : `${ref.slug}@${ref.branch}`;
+        return { text, mono: false, copyRef: ref.branch };
+      }
+      if (
+        trimmed === ref.branch ||
+        trimmed === `origin/${ref.branch}` ||
+        trimmed.toLowerCase() === `${ref.slug}@${ref.branch}`.toLowerCase()
+      ) {
+        return { text: trimmed, mono: false, copyRef: ref.branch };
+      }
+    }
+    // Custom prose pointing to `/tree/...` (e.g. `[docs folder](.../tree/main/docs)`) stays a plain web link.
+    return null;
+  }
+
+  if (ref.kind === "compare") {
+    if (trimmed !== null && isUrlMatchingRef(trimmed, ref.href)) {
+      const text = sameRepo || !opts?.sessionRepoSlug ? ref.spec : `${ref.slug}@${ref.spec}`;
+      return { text, mono: false, copyRef: ref.spec };
+    }
+    return { text: null, mono: false, copyRef: ref.spec };
+  }
+
+  // Commit link
+  if (trimmed !== null) {
+    if (isUrlMatchingRef(trimmed, ref.href)) {
+      const text = sameRepo || !opts?.sessionRepoSlug ? ref.shortSha : `${ref.slug}@${ref.shortSha}`;
+      return { text, mono: true, copyRef: ref.sha };
+    }
+    if (COMMIT_SHA_RE.test(trimmed) && ref.sha.toLowerCase().startsWith(trimmed.toLowerCase())) {
+      return { text: trimmed.slice(0, Math.max(7, Math.min(8, trimmed.length))), mono: true, copyRef: ref.sha };
+    }
+  }
+  return { text: null, mono: false, copyRef: ref.sha };
+}

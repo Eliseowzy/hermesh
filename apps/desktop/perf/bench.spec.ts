@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { startDaemon, type Daemon } from "./daemon";
-import { titles } from "./world";
+import { richTurns, titles } from "./world";
 
 // The main window's performance against a heavy owner's world (world.ts),
 // as docs/desktop-performance.md defines the metrics: startup, how fast
@@ -362,6 +362,104 @@ async function toolsBench(c: Ctx) {
 }
 
 /**
+ * High-density rich content benchmark: 50 turns of mixed FileTags, CodeBlocks, tables, callouts,
+ * session images, and GitHub PR/branch/commit references under quiet, 10 Hz background session
+ * churn, live multi-KB streaming, 120 Hz scroll, and layout-shift (CLS) observation.
+ */
+async function richBench(c: Ctx, daemon: Daemon) {
+  const { page } = c;
+  const steadyMs = Math.min(window, 8_000);
+
+  // 1. Measure open latency + async entity CLS on fresh open, then median open time across reps.
+  const opens: number[] = [];
+  let maxAnchorShiftPx = 0;
+  for (let i = 0; i < reps; i++) {
+    await toOverview(page);
+    await page.locator(".wk-list .tm-row").first().waitFor();
+    await sleep(350);
+    await row(page, titles.richIdle).scrollIntoViewIfNeeded();
+    const openMs = await timed(
+      page,
+      () => row(page, titles.richIdle).click(),
+      { sel: ".tr > :last-child", text: `第 ${richTurns} 轮排查结论` },
+    );
+    opens.push(openMs);
+    if (i === 0) {
+      // Right after initial paint, track bounding-box top drift of an inline link paragraph while async RPCs settle.
+      const drift = await page.evaluate(async () => {
+        const target = document.querySelector(".tr .am:last-of-type ul li");
+        if (!target) return 0;
+        const h0 = target.getBoundingClientRect().height;
+        let maxDelta = 0;
+        for (let k = 0; k < 20; k++) {
+          await new Promise((r) => setTimeout(r, 25));
+          maxDelta = Math.max(maxDelta, Math.abs(target.getBoundingClientRect().height - h0));
+        }
+        return maxDelta;
+      });
+      maxAnchorShiftPx = Math.max(maxAnchorShiftPx, drift);
+    }
+    await sleep(300);
+  }
+  record("open.rich.ms", median(opens));
+  record("rich.cls.px", maxAnchorShiftPx);
+  record("rich.fileTags", await page.locator("[data-testid='file-tag']").count());
+  record("rich.githubLinks", await page.locator("[data-testid='github-link']").count());
+  record("rich.prRpcBatches", daemon.stats().prBatches);
+  record("rich.prRpcRefs", daemon.stats().prRefs);
+
+  // 2. Quiet rich page: nothing changing anywhere.
+  await sleep(1000);
+  await steady(c, "rich.quiet", steadyMs);
+
+  // 3. Settled rich page WHILE 10 background sessions churn at 10 Hz: isolates Context-penetration re-renders!
+  daemon.live(true);
+  await sleep(1000);
+  await steady(c, "rich.bgChurn", steadyMs);
+  daemon.live(false);
+
+  // 4. Scrolling across dense rich content at 120 Hz.
+  const chatBox = await page.locator(".cscroll").first().boundingBox();
+  if (chatBox) {
+    await page.mouse.move(chatBox.x + chatBox.width / 2, chatBox.y + chatBox.height / 2);
+  }
+  const scrollTask = (async () => {
+    for (let i = 0; i < 60; i++) {
+      await page.mouse.wheel(0, i < 30 ? -420 : 420);
+      await sleep(42);
+    }
+  })();
+  await frames(c, "rich.scroll", 2500);
+  await scrollTask;
+
+  // 5. Active rich streaming + 10 Hz background session churn concurrently.
+  await row(page, titles.richLive).scrollIntoViewIfNeeded();
+  await row(page, titles.richLive).click();
+  await page.locator("[data-testid='thread-composer']").first().waitFor();
+  daemon.live(true);
+  await sleep(1000);
+  await steady(c, "rich.live", steadyMs);
+  await frames(c, "rich.live", 3000);
+  daemon.live(false);
+
+  // 6. Session switch & GC memory footprint on rich pages.
+  await memory(c, "rich.beforeVisit");
+  for (let i = 0; i < 10; i++) {
+    const item = row(page, `#${12 + i}`);
+    await item.scrollIntoViewIfNeeded();
+    await item.click();
+    await page.locator(".tr .am").first().waitFor();
+  }
+  await row(page, titles.richIdle).scrollIntoViewIfNeeded();
+  await row(page, titles.richIdle).click();
+  await page.locator(".tr .am").first().waitFor();
+  await sleep(1000);
+  await memory(c, "rich.visited");
+  record("rich.leak.heap.MB", results["rich.visited.heap.MB"] - results["rich.beforeVisit.heap.MB"]);
+  record("rich.leak.domNodes", results["rich.visited.domNodes"] - results["rich.beforeVisit.domNodes"]);
+}
+
+/**
  * Background / occluded / menu-bar-only idle baselines (launched WITHOUT
  * --disable-backgrounding-occluded-windows so Chromium throttles hidden pages
  * as in real daily use).
@@ -427,6 +525,15 @@ test("benchmark", async () => {
       await ready(c, [".srow"]);
       await sleep(2000);
       await toolsBench(c);
+      await c.app.close();
+      return;
+    }
+    // PERF_ONLY=rich: dense rich Markdown content, background churn, streaming, scroll, and CLS.
+    if (process.env.PERF_ONLY === "rich") {
+      const c = await launch(main, socket, path.join(tmp, "rich"));
+      await ready(c, overviewReady);
+      await sleep(1500);
+      await richBench(c, daemon);
       await c.app.close();
       return;
     }

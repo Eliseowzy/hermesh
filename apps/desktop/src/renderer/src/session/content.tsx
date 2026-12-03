@@ -2,8 +2,9 @@ import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type
 import { useTranslation } from "react-i18next";
 import type { MenuItem } from "../../../shared/bridge";
 import { i18n } from "../../../shared/i18n";
+import { formatGitHubLinkLabel, parseGitHubConversationUrl, type FormattedGitHubLink, type ParsedGitHubRef } from "../gitLinks";
 import { Icon } from "../icons";
-import { useStore, type Store } from "../store";
+import { useStoreRef, type Store } from "../store";
 import { fileOfCode, fileOfLink } from "@hermesh/her-client";
 import { Code, PlainWipeCode } from "./Code";
 import {
@@ -16,8 +17,9 @@ import {
 } from "./codeBlockRuns";
 import { FileTag } from "./files/FileTag";
 import { FilesHomeContext, type FilesHome } from "./files/files";
+import { getCachedPrSync, knownGitHubHosts, prEntityKey, usePullRequestInfo } from "./githubRefs";
 import { useWipeLines } from "./markdown/stream";
-import { DraftContext, SessionRunContext, StreamContext, type SessionCodeActions } from "./scope";
+import { DraftContext, GitMarkdownContext, SessionRunContext, StreamContext, type SessionCodeActions } from "./scope";
 import {
   cleanShellCommand,
   effectiveCodeLang,
@@ -97,18 +99,246 @@ export async function tableMenu(st: Store, copyTable: () => void, markdown: stri
   else if (id === "markdown") copy(st, markdown, t("content.copied"));
 }
 
+/** A GitHub PR / branch / commit link's native context menu. */
+async function gitLinkMenu(st: Store, gitRef: ParsedGitHubRef, copyRef: string) {
+  const refLabel =
+    gitRef.kind === "pr"
+      ? t("content.copyGitRef", { ref: copyRef })
+      : gitRef.kind === "commit"
+        ? t("content.copyCommit")
+        : t("content.copyBranch");
+  const id = await popup(st, [
+    { id: "open", label: t("content.openInBrowser") },
+    { id: "copyLink", label: t("content.copyLink") },
+    { id: "copyRef", label: refLabel },
+  ]);
+  if (id === "open") window.hermesh?.openExternal(gitRef.href);
+  else if (id === "copyLink") copy(st, gitRef.href, t("content.copied"));
+  else if (id === "copyRef") copy(st, copyRef, t("content.copied"));
+}
+
+function plainChildText(children: ReactNode): string | null {
+  if (typeof children === "string") return children;
+  if (typeof children === "number") return String(children);
+  if (Array.isArray(children) && children.length === 1 && typeof children[0] === "string") return children[0];
+  return null;
+}
+
 const web = /^https?:\/\//i;
+
+// Pre-hoisted SVG element trees so mounting dozens of inline GitHub chips never invokes HTML/SVG string parsing.
+type GitGlyphKind = "open" | "draft" | "closed" | "merged" | "branch" | "commit";
+const GIT_REF_GLYPHS: Record<GitGlyphKind, ReactNode> = {
+  open: (
+    <svg className="ic" viewBox="0 0 16 16" aria-hidden="true">
+      <circle cx="4.5" cy="3.8" r="1.55" />
+      <circle cx="4.5" cy="12.2" r="1.55" />
+      <circle cx="11.5" cy="12.2" r="1.55" />
+      <path d="M4.5 5.4v5.2M11.5 10.6V5.6c0-1.1-.9-1.8-2-1.8H8" />
+      <path d="M9.5 2.2L7.8 3.8l1.7 1.6" />
+    </svg>
+  ),
+  draft: (
+    <svg className="ic" viewBox="0 0 16 16" aria-hidden="true">
+      <circle cx="4.5" cy="3.8" r="1.55" />
+      <circle cx="4.5" cy="12.2" r="1.55" />
+      <circle cx="11.5" cy="12.2" r="1.55" />
+      <path d="M4.5 5.4v5.2" />
+      <circle cx="11.5" cy="4.2" r=".95" fill="currentColor" stroke="none" />
+      <circle cx="11.5" cy="7.5" r=".95" fill="currentColor" stroke="none" />
+    </svg>
+  ),
+  closed: (
+    <svg className="ic" viewBox="0 0 16 16" aria-hidden="true">
+      <circle cx="4.5" cy="3.8" r="1.55" />
+      <circle cx="4.5" cy="12.2" r="1.55" />
+      <circle cx="11.5" cy="12.2" r="1.55" />
+      <path d="M4.5 5.4v5.2M11.5 10.6V7" />
+      <path d="M10 2.7l3 3M13 2.7l-3 3" />
+    </svg>
+  ),
+  merged: (
+    <svg className="ic" viewBox="0 0 16 16" aria-hidden="true">
+      <circle cx="4.5" cy="3.8" r="1.55" />
+      <circle cx="4.5" cy="12.2" r="1.55" />
+      <circle cx="11.8" cy="8.8" r="1.55" />
+      <path d="M4.5 5.4v5.2M4.5 5.4c0 2.5 2.4 3.4 5.7 3.4" />
+    </svg>
+  ),
+  branch: (
+    <svg className="ic" viewBox="0 0 16 16" aria-hidden="true">
+      <circle cx="4.8" cy="3.8" r="1.5" />
+      <circle cx="4.8" cy="12.2" r="1.5" />
+      <circle cx="11.2" cy="5.4" r="1.5" />
+      <path d="M4.8 5.3v5.4M11.2 6.9c0 2.4-2.2 3-6.4 3.7" />
+    </svg>
+  ),
+  commit: (
+    <svg className="ic" viewBox="0 0 16 16" aria-hidden="true">
+      <circle cx="8" cy="8" r="2.3" />
+      <path d="M1.8 8h3.9M10.3 8h3.9" />
+    </svg>
+  ),
+};
+
+function GitHubAnchor({
+  gitRef,
+  formatted,
+  glyph,
+  stateAttr,
+  tip,
+  children,
+}: {
+  gitRef: ParsedGitHubRef;
+  formatted: FormattedGitHubLink;
+  glyph: GitGlyphKind;
+  stateAttr: string;
+  tip: string;
+  children?: ReactNode;
+}) {
+  const stRef = useStoreRef();
+  return (
+    <a
+      className="gh-ref"
+      data-testid="github-link"
+      data-gh-kind={gitRef.kind}
+      data-gh-state={stateAttr}
+      href={gitRef.href}
+      target="_blank"
+      rel="noreferrer"
+      title={tip}
+      onClick={(e) => {
+        const sel = window.getSelection();
+        if (sel && !sel.isCollapsed && sel.containsNode(e.currentTarget, true)) {
+          e.preventDefault();
+          return;
+        }
+        if (window.hermesh?.openExternal) {
+          e.preventDefault();
+          e.stopPropagation();
+          window.hermesh.openExternal(gitRef.href);
+        }
+      }}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        void gitLinkMenu(stRef.current, gitRef, formatted.copyRef);
+      }}
+    >
+      <span className="gh-ref-ic" aria-hidden="true">
+        {GIT_REF_GLYPHS[glyph]}
+      </span>
+      <span className={formatted.mono ? "gh-ref-t mono" : "gh-ref-t"}>
+        {formatted.text ?? children}
+      </span>
+    </a>
+  );
+}
+
+function PullRequestGitHubLink({
+  gitRef,
+  sessionRepoSlug,
+  children,
+}: {
+  gitRef: Extract<ParsedGitHubRef, { kind: "pr" }>;
+  sessionRepoSlug?: string;
+  children?: ReactNode;
+}) {
+  const files = useContext(FilesHomeContext);
+  const prKey = prEntityKey(gitRef.host, gitRef.owner, gitRef.repo, gitRef.number);
+
+  // Zero-CLS rule: latch any title already present in L1/L2 memory on frame 0; never lengthen inline text asynchronously after mount.
+  const latchedRef = useRef<{ key: string; title: string } | null>(null);
+  if (!latchedRef.current || latchedRef.current.key !== prKey) {
+    latchedRef.current = { key: prKey, title: getCachedPrSync(prKey)?.title ?? "" };
+  }
+
+  const prReq = useMemo(
+    () => ({ host: gitRef.host, owner: gitRef.owner, repo: gitRef.repo, number: gitRef.number }),
+    [gitRef.host, gitRef.owner, gitRef.repo, gitRef.number],
+  );
+  const prInfo = usePullRequestInfo(prReq, files?.session ?? "", files?.machine ?? "");
+
+  const formatted = formatGitHubLinkLabel(gitRef, plainChildText(children), {
+    sessionRepoSlug,
+    latchedTitle: latchedRef.current.title,
+  })!;
+
+  const prTone = prInfo?.found ? prInfo.state : "unknown";
+  const glyph: GitGlyphKind =
+    prTone === "merged"
+      ? "merged"
+      : prTone === "draft"
+        ? "draft"
+        : prTone === "closed"
+          ? "closed"
+          : "open";
+
+  let tip = gitRef.href;
+  if (prInfo?.found) {
+    const stateWord =
+      prTone === "merged"
+        ? t("content.prMerged")
+        : prTone === "draft"
+          ? t("content.prDraft")
+          : prTone === "closed"
+            ? t("content.prClosed")
+            : t("content.prOpen");
+    tip = prInfo.title
+      ? `${gitRef.slug}#${gitRef.number} · ${prInfo.title} (${stateWord})`
+      : `${gitRef.slug}#${gitRef.number} (${stateWord})`;
+  }
+
+  return (
+    <GitHubAnchor gitRef={gitRef} formatted={formatted} glyph={glyph} stateAttr={prTone} tip={tip}>
+      {children}
+    </GitHubAnchor>
+  );
+}
 
 /**
  * A Markdown link: a web page (http and https only); in a session's reply, a file of the session as a
- * tag (files/FileTag); else, or while it is still being written, its words alone.
+ * tag (files/FileTag) or a GitHub PR / branch / commit reference; else, or while still being written, its words alone.
  */
 export function Link({ href, children }: { href?: string; children?: ReactNode }) {
   const draft = useContext(DraftContext);
   const files = useContext(FilesHomeContext);
+  const gitCtx = useContext(GitMarkdownContext);
   const file = !draft && files && href ? fileOfLink(href, window.hermesh?.platform === "win32") : null;
   if (file) return <FileTag target={file}>{children}</FileTag>;
   if (!draft && href && web.test(href)) {
+    if (href.startsWith("https://")) {
+      const ghRef = parseGitHubConversationUrl(href, gitCtx?.knownHosts ?? knownGitHubHosts(), gitCtx?.host);
+      if (ghRef) {
+        if (ghRef.kind === "pr") {
+          return (
+            <PullRequestGitHubLink gitRef={ghRef} sessionRepoSlug={gitCtx?.repoSlug}>
+              {children}
+            </PullRequestGitHubLink>
+          );
+        }
+        const formatted = formatGitHubLinkLabel(ghRef, plainChildText(children), {
+          sessionRepoSlug: gitCtx?.repoSlug,
+        });
+        if (formatted) {
+          const glyph: GitGlyphKind =
+            ghRef.kind === "branch" ? "branch" : ghRef.kind === "commit" ? "commit" : "open";
+          const stateAttr =
+            ghRef.kind === "branch" ? "branch" : ghRef.kind === "commit" ? "commit" : "open";
+          const tip =
+            ghRef.kind === "branch"
+              ? `${ghRef.slug}@${ghRef.branch}`
+              : ghRef.kind === "commit"
+                ? `${ghRef.slug}@${ghRef.sha}`
+                : `${ghRef.slug}: ${ghRef.spec}`;
+          return (
+            <GitHubAnchor gitRef={ghRef} formatted={formatted} glyph={glyph} stateAttr={stateAttr} tip={tip}>
+              {children}
+            </GitHubAnchor>
+          );
+        }
+      }
+    }
     return (
       <a href={href} target="_blank" rel="noreferrer">
         {children}
@@ -316,7 +546,7 @@ function InlineTerminalDrawer({
  */
 export function CodeBlock({ lang, text }: { lang: string; text: string }) {
   const { t } = useTranslation("session");
-  const st = useStore();
+  const stRef = useStoreRef();
   const draft = useContext(DraftContext);
   const home = useContext(FilesHomeContext);
   const actions = useContext(SessionRunContext);
@@ -359,7 +589,7 @@ export function CodeBlock({ lang, text }: { lang: string; text: string }) {
         if (draft) return;
         e.preventDefault();
         e.stopPropagation();
-        void codeMenu(st, copyTarget, eff.shell, plan, actions && plan ? triggerRun : null, home);
+        void codeMenu(stRef.current, copyTarget, eff.shell, plan, actions && plan ? triggerRun : null, home);
       }}
     >
       <div className="cb-h">

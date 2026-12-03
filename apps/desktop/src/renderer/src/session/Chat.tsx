@@ -14,7 +14,7 @@ import { Tile } from "../her/Composer";
 import { Icon } from "../icons";
 import { HEAVY_ROWS, releaseAfterLeaving } from "../memory";
 import { archive, machineName, senderName } from "../Sidebar";
-import { useNow, useStore } from "../store";
+import { useNow, useStore, useStoreRef } from "../store";
 import { attachmentSnapshot, isImageAttachment, loadAttachmentBlob, opensInApp, subscribeAttachments } from "./attachments";
 import { openBackground } from "./Background";
 import { openAttachmentLightbox } from "./files/ImageLightbox";
@@ -773,8 +773,8 @@ function InterruptNote({ failure, clients }: { failure: Failure | undefined; cli
 /** A minimalist hairline divider between records where the session switched models or providers. */
 function ModelSwitchLine({ row, machineId, providers }: { row: ModelSwitchRow; machineId?: string; providers?: ProviderInstance[] }) {
   const { t } = useTranslation("session");
-  const st = useStore();
-  const agents = st.machines.find((x) => x.machineId === machineId)?.status?.agents;
+  const stRef = useStoreRef();
+  const agents = stRef.current.machines.find((x) => x.machineId === machineId)?.status?.agents;
   const cross = row.from.instanceId !== row.to.instanceId;
   const fromLabel = switchEndpointLabel(row.from, cross, { providers, agents });
   const toLabel = switchEndpointLabel(row.to, cross, { providers, agents });
@@ -812,7 +812,7 @@ export function TimeLine({ at, previous }: { at: Date | undefined; previous: Dat
 /** A background task that finished and woke this continuation turn; clicking opens its background record. */
 function WakeLine({ reason, onOpen }: { reason: string; onOpen?: (reason: string) => void }) {
   const { t } = useTranslation("session");
-  const st = useStore();
+  const stRef = useStoreRef();
   const label = t("chat.taskFinished", { title: reason });
   return (
     <button
@@ -820,7 +820,7 @@ function WakeLine({ reason, onOpen }: { reason: string; onOpen?: (reason: string
       className="tg-h wake-h"
       data-testid="thread-wake-line"
       title={label}
-      onClick={() => (onOpen ? onOpen(reason) : openBackground(st))}
+      onClick={() => (onOpen ? onOpen(reason) : openBackground(stRef.current))}
     >
       <span className="wake-t">{label}</span>
       <Icon name="caret" className="chev" />

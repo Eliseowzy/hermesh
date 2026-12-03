@@ -113,6 +113,9 @@ service SessionService {
   rpc RefreshGitStatus(RefreshGitStatusRequest) returns (RefreshGitStatusResponse) {
     option (hermesh.options.v1.access) = ACCESS_READ;
   }
+  rpc ResolvePullRequests(ResolvePullRequestsRequest) returns (ResolvePullRequestsResponse) {
+    option (hermesh.options.v1.access) = ACCESS_READ;
+  }
 }
 
 enum SessionStatus {
@@ -469,6 +472,7 @@ message GitStatus {
   uint32 pr_number = 9;
   PullRequestState pr_state = 10;
   string repo_url = 11;
+  string pr_title = 12;
 }
 
 // Session is the unified coding-agent session record across all initiators
@@ -1496,4 +1500,35 @@ message RefreshGitStatusRequest {
 
 message RefreshGitStatusResponse {
   repeated Session sessions = 1;
+}
+
+message PullRequestRef {
+  string host = 1;
+  string owner = 2;
+  string repo = 3;
+  uint32 number = 4;
+}
+
+message ResolvedPullRequest {
+  string host = 1;
+  string owner = 2;
+  string repo = 3;
+  uint32 number = 4;
+  string url = 5;
+  PullRequestState state = 6;
+  string title = 7;
+  string base_ref = 8;
+  string head_ref = 9;
+  bool found = 10;
+}
+
+message ResolvePullRequestsRequest {
+  string machine_id = 1;
+  string session_id = 2;
+  repeated PullRequestRef refs = 3;
+}
+
+message ResolvePullRequestsResponse {
+  repeated ResolvedPullRequest pull_requests = 1;
+  repeated string known_hosts = 2;
 }

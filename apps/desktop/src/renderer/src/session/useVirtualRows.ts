@@ -184,7 +184,7 @@ export function useVirtualRows({ scroller, list, rows, initial }: {
   const landRef = useRef(land);
   landRef.current = land;
 
-  // After each render: what was drawn, where the window should go (rows came or changed), a jump that waited for its row.
+  // After each render whose rows or window changed: update drawn bounds, place the window, and land any pending jump.
   useLayoutEffect(() => {
     kept.drawn = [first, end];
     kept.placed = false;
@@ -192,7 +192,7 @@ export function useVirtualRows({ scroller, list, rows, initial }: {
     const jump = kept.jump;
     const el = jump && kept.elements.get(jump.key);
     if (el) landRef.current(el);
-  });
+  }, [rows, first, end, pins, gap, scroller, list, schedule]);
 
   useLayoutEffect(() => {
     if (list) setGap(parseFloat(getComputedStyle(list).rowGap) || 0);

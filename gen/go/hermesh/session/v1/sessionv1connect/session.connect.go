@@ -121,6 +121,9 @@ const (
 	// SessionServiceRefreshGitStatusProcedure is the fully-qualified name of the SessionService's
 	// RefreshGitStatus RPC.
 	SessionServiceRefreshGitStatusProcedure = "/hermesh.session.v1.SessionService/RefreshGitStatus"
+	// SessionServiceResolvePullRequestsProcedure is the fully-qualified name of the SessionService's
+	// ResolvePullRequests RPC.
+	SessionServiceResolvePullRequestsProcedure = "/hermesh.session.v1.SessionService/ResolvePullRequests"
 )
 
 // SessionServiceClient is a client for the hermesh.session.v1.SessionService service.
@@ -162,6 +165,7 @@ type SessionServiceClient interface {
 	// Cancelling the stream terminates the command's process group immediately.
 	RunCommand(context.Context, *v1.RunCommandRequest) (*connect.ServerStreamForClient[v1.RunCommandEvent], error)
 	RefreshGitStatus(context.Context, *v1.RefreshGitStatusRequest) (*v1.RefreshGitStatusResponse, error)
+	ResolvePullRequests(context.Context, *v1.ResolvePullRequestsRequest) (*v1.ResolvePullRequestsResponse, error)
 }
 
 // NewSessionServiceClient constructs a client for the hermesh.session.v1.SessionService service. By
@@ -355,6 +359,12 @@ func NewSessionServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(sessionServiceMethods.ByName("RefreshGitStatus")),
 			connect.WithClientOptions(opts...),
 		),
+		resolvePullRequests: connect.NewClient[v1.ResolvePullRequestsRequest, v1.ResolvePullRequestsResponse](
+			httpClient,
+			baseURL+SessionServiceResolvePullRequestsProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("ResolvePullRequests")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -390,6 +400,7 @@ type sessionServiceClient struct {
 	readFileBytes          *connect.Client[v1.ReadFileBytesRequest, v1.ReadFileBytesResponse]
 	runCommand             *connect.Client[v1.RunCommandRequest, v1.RunCommandEvent]
 	refreshGitStatus       *connect.Client[v1.RefreshGitStatusRequest, v1.RefreshGitStatusResponse]
+	resolvePullRequests    *connect.Client[v1.ResolvePullRequestsRequest, v1.ResolvePullRequestsResponse]
 }
 
 // ListProviders calls hermesh.session.v1.SessionService.ListProviders.
@@ -650,6 +661,15 @@ func (c *sessionServiceClient) RefreshGitStatus(ctx context.Context, req *v1.Ref
 	return nil, err
 }
 
+// ResolvePullRequests calls hermesh.session.v1.SessionService.ResolvePullRequests.
+func (c *sessionServiceClient) ResolvePullRequests(ctx context.Context, req *v1.ResolvePullRequestsRequest) (*v1.ResolvePullRequestsResponse, error) {
+	response, err := c.resolvePullRequests.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // SessionServiceHandler is an implementation of the hermesh.session.v1.SessionService service.
 type SessionServiceHandler interface {
 	ListProviders(context.Context, *v1.ListProvidersRequest) (*v1.ListProvidersResponse, error)
@@ -689,6 +709,7 @@ type SessionServiceHandler interface {
 	// Cancelling the stream terminates the command's process group immediately.
 	RunCommand(context.Context, *v1.RunCommandRequest, *connect.ServerStream[v1.RunCommandEvent]) error
 	RefreshGitStatus(context.Context, *v1.RefreshGitStatusRequest) (*v1.RefreshGitStatusResponse, error)
+	ResolvePullRequests(context.Context, *v1.ResolvePullRequestsRequest) (*v1.ResolvePullRequestsResponse, error)
 }
 
 // NewSessionServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -878,6 +899,12 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 		connect.WithSchema(sessionServiceMethods.ByName("RefreshGitStatus")),
 		connect.WithHandlerOptions(opts...),
 	)
+	sessionServiceResolvePullRequestsHandler := connect.NewUnaryHandlerSimple(
+		SessionServiceResolvePullRequestsProcedure,
+		svc.ResolvePullRequests,
+		connect.WithSchema(sessionServiceMethods.ByName("ResolvePullRequests")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/hermesh.session.v1.SessionService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case SessionServiceListProvidersProcedure:
@@ -940,6 +967,8 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 			sessionServiceRunCommandHandler.ServeHTTP(w, r)
 		case SessionServiceRefreshGitStatusProcedure:
 			sessionServiceRefreshGitStatusHandler.ServeHTTP(w, r)
+		case SessionServiceResolvePullRequestsProcedure:
+			sessionServiceResolvePullRequestsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1067,4 +1096,8 @@ func (UnimplementedSessionServiceHandler) RunCommand(context.Context, *v1.RunCom
 
 func (UnimplementedSessionServiceHandler) RefreshGitStatus(context.Context, *v1.RefreshGitStatusRequest) (*v1.RefreshGitStatusResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.session.v1.SessionService.RefreshGitStatus is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) ResolvePullRequests(context.Context, *v1.ResolvePullRequestsRequest) (*v1.ResolvePullRequestsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.session.v1.SessionService.ResolvePullRequests is not implemented"))
 }

@@ -176,7 +176,16 @@
     "waitingOutput": "Waiting for output…",
     "noOutput": "(no output)",
     "sentResultHeader": "Command result (exit code {{code}}):",
-    "sentStoppedHeader": "Command stopped manually; output so far:"
+    "sentStoppedHeader": "Command stopped manually; output so far:",
+    "openInBrowser": "Open in Browser",
+    "copyLink": "Copy Link",
+    "copyGitRef": "Copy {{ref}}",
+    "copyBranch": "Copy Branch Name",
+    "copyCommit": "Copy Commit Hash",
+    "prOpen": "Open",
+    "prDraft": "Draft",
+    "prMerged": "Merged",
+    "prClosed": "Closed"
   },
   "files": {
     "open": "Open",

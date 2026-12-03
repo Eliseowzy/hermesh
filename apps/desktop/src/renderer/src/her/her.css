@@ -117,7 +117,7 @@
 .her-tasks-f{display:flex;gap:14px;padding:6px 9px 3px;margin-top:4px;border-top:.5px solid var(--sep);font-size:11.5px;color:var(--l2)}
 .her-tasks-f kbd{font:inherit}
 @media (prefers-reduced-motion:reduce){.her-tasks,.her-cap-tip,.her-cap-chip{animation:none}.her-cap-chev .ic{transition:none}}
-/* Come by ⇧⌘[ ⇧⌘] or a swipe, the conversation comes in from that side. */
+/* Come by ⇧⌘[ ⇧⌘], the conversation comes in from that side. */
 .her.enter-right .dwrap{animation:her-in-r .32s cubic-bezier(.2,.8,.2,1)}
 .her.enter-left .dwrap{animation:her-in-l .32s cubic-bezier(.2,.8,.2,1)}
 @keyframes her-in-r{from{opacity:0;transform:translateX(48px)}}

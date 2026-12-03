@@ -323,9 +323,18 @@ test("a new session's branch: a worktree from another branch, and the project's 
   const repo = gitRepo(`branches-app-${process.pid}`);
   const name = path.basename(repo);
   const git = (...args: string[]) => execFileSync("git", args, { cwd: repo, env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } }).toString().trim();
+  const longBranch = "feat/very-long-branch-name-that-must-truncate-cleanly-without-horizontal-scroll";
   git("checkout", "-q", "-b", "feat/x");
   git("commit", "-q", "--allow-empty", "-m", "on feat/x");
+  git("branch", longBranch);
   git("checkout", "-q", "main");
+  // >200 hermesh/* session branches alphabetically before main must never push main out of the picker.
+  const headSha = git("rev-parse", "HEAD");
+  const hermeshRefs = path.join(repo, ".git", "refs", "heads", "hermesh");
+  fs.mkdirSync(hermeshRefs, { recursive: true });
+  for (let i = 0; i < 210; i++) {
+    fs.writeFileSync(path.join(hermeshRefs, `old_${String(i).padStart(4, "0")}`), `${headSha}\n`);
+  }
   const { app, page } = await launch();
   try {
     await page.getByTestId("nav-new-thread").click();
@@ -339,6 +348,10 @@ test("a new session's branch: a worktree from another branch, and the project's 
     const panel = page.getByTestId("branch-panel");
     await expect(panel.getByTestId("branch-item-main")).toContainText("当前 · 默认");
     await expect(panel.getByTestId("branch-item-feat/x")).toBeVisible();
+    await expect(panel.getByTestId(`branch-item-${longBranch}`)).toHaveAttribute("title", longBranch);
+    // Long branch names truncate cleanly with ellipsis and never introduce a horizontal scrollbar.
+    const overflow = await panel.locator(".th-brlist").evaluate((el) => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }));
+    expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth);
     await expect(panel.getByTestId("branch-remote")).toBeVisible();
     await panel.getByTestId("branch-find").fill("feat");
     await expect(panel.getByTestId("branch-item-main")).toHaveCount(0);
@@ -352,7 +365,7 @@ test("a new session's branch: a worktree from another branch, and the project's 
     await expect(page.getByRole("log").locator(".am").first()).toContainText("from_feat_base", { timeout: 30_000 });
     // Said in the conversation, on a line of its own: the worktree's branch, from feat/x.
     await expect(page.getByTestId("thread-workspace")).toContainText(/从 feat\/x 新建了分支\s*hermesh\//);
-    const sessionBranch = git("branch", "--list", "hermesh/*", "--format=%(refname:short)");
+    const sessionBranch = git("branch", "--list", "hermesh/*", "--format=%(refname:short)").split("\n").find((b) => !b.startsWith("hermesh/old_")) ?? "";
     expect(sessionBranch).not.toBe("");
     expect(git("log", "-1", "--format=%s", sessionBranch)).toBe("on feat/x");
     expect(git("branch", "--show-current")).toBe("main");
@@ -386,6 +399,11 @@ test("a new session's branch: a worktree from another branch, and the project's 
     await expect(page.getByTestId("launch-project-chip")).toHaveText(name);
     await expect(page.getByTestId("launch-worktree")).toHaveText("当前目录");
     await expect(page.getByTestId("branch-trigger")).toHaveText("feat/x");
+    // In checkout mode on a non-main branch, main is still searchable and selectable despite >200 hermesh/* refs.
+    await page.getByRole("button", { name: "在哪个分支上工作" }).click();
+    await panel.getByTestId("branch-find").fill("main");
+    await expect(panel.getByTestId("branch-item-main")).toBeVisible();
+    await page.keyboard.press("Escape");
     await pickFrom(page.getByRole("button", { name: "项目" }), page.locator('[data-testid^="project-item-remote-app-"]'));
     await expect(page.getByTestId("launch-worktree")).toHaveText("独立 worktree");
     await pickFrom(page.getByRole("button", { name: "项目" }), page.getByTestId(`project-item-${name}`));

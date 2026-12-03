@@ -10,7 +10,7 @@ import {
 import { AgentLogo } from "@hermesh/ui";
 import { i18n } from "../../shared/i18n";
 import { GitDeliveryBox } from "./GitDeliveryBox";
-import { isMovingTowardRect, type Point, type Rect } from "./hoverIntent";
+import { createHoverController, type HoverCardState, type HoverController, type Rect } from "./hoverIntent";
 import { buildSessionExcerpt } from "./searchModel";
 import { UpdateReminder } from "./update";
 import { ImportReminder } from "./importReminder";
@@ -441,101 +441,46 @@ function Sessions({ now }: { now: Date }) {
   const latest = useRef(st);
   latest.current = st;
 
-  const [hovered, setHovered] = useState<{ sessionId: string; top: number; left: number } | null>(null);
+  const [hovered, setHovered] = useState<HoverCardState | null>(null);
   const hoveredRef = useRef(hovered);
   hoveredRef.current = hovered;
-  const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const cardRectRef = useRef<Rect | null>(null);
-  const lastPointerRef = useRef<Point | null>(null);
-  const hoverCtrl = useRef<RowHoverController>({
-    enter(sessionId, rowEl, pt) {
-      if (closeTimer.current) {
-        clearTimeout(closeTimer.current);
-        closeTimer.current = null;
-      }
-      if (hoverTimer.current) {
-        clearTimeout(hoverTimer.current);
-        hoverTimer.current = null;
-      }
-      const prevPt = lastPointerRef.current;
-      if (pt) lastPointerRef.current = pt;
-      if (hoveredRef.current?.sessionId === sessionId) return;
-      // Safe triangle: if a card is open and the pointer is heading diagonally
-      // toward it across a neighboring row, hold off switching so the pointer can
-      // glide into the card; otherwise switch crisply when browsing vertically.
-      const headingToCard = Boolean(
-        hoveredRef.current && pt && isMovingTowardRect(prevPt, pt, cardRectRef.current),
-      );
-      const delay = hoveredRef.current ? (headingToCard ? 260 : 35) : 180;
-      hoverTimer.current = setTimeout(() => {
-        hoverTimer.current = null;
-        const cur = latest.current;
-        if (cur.renaming || cur.searching || cur.sheet || document.body.classList.contains("is-dragging")) return;
+  const hoverCtrlRef = useRef<RowHoverController | null>(null);
+  if (!hoverCtrlRef.current) {
+    hoverCtrlRef.current = createHoverController<HTMLElement>({
+      onChange: setHovered,
+      measureRow: (rowEl) => {
+        if (!rowEl.isConnected) return null;
         const sideRect = rowEl.closest(".side")?.getBoundingClientRect();
         const rowRect = rowEl.getBoundingClientRect();
-        if (rowRect.width === 0 && rowRect.height === 0) return;
-        setHovered({
-          sessionId,
+        if (rowRect.width === 0 && rowRect.height === 0) return null;
+        return {
           top: rowRect.top,
           left: (sideRect ? sideRect.right : rowRect.right) + 8,
-        });
-      }, delay);
-    },
-    leave(sessionId, pt) {
-      if (pt) lastPointerRef.current = pt;
-      if (hoverTimer.current) {
-        clearTimeout(hoverTimer.current);
-        hoverTimer.current = null;
-      }
-      if (hoveredRef.current?.sessionId !== sessionId) return;
-      if (closeTimer.current) clearTimeout(closeTimer.current);
-      closeTimer.current = setTimeout(() => {
-        closeTimer.current = null;
-        setHovered((cur) => (cur?.sessionId === sessionId ? null : cur));
-      }, 160);
-    },
-    cardEnter() {
-      if (closeTimer.current) {
-        clearTimeout(closeTimer.current);
-        closeTimer.current = null;
-      }
-      if (hoverTimer.current) {
-        clearTimeout(hoverTimer.current);
-        hoverTimer.current = null;
-      }
-    },
-    cardLeave() {
-      if (closeTimer.current) clearTimeout(closeTimer.current);
-      closeTimer.current = setTimeout(() => {
-        closeTimer.current = null;
-        setHovered(null);
-      }, 140);
-    },
-    dismiss() {
-      if (hoverTimer.current) {
-        clearTimeout(hoverTimer.current);
-        hoverTimer.current = null;
-      }
-      if (closeTimer.current) {
-        clearTimeout(closeTimer.current);
-        closeTimer.current = null;
-      }
-      cardRectRef.current = null;
-      setHovered(null);
-    },
-  });
+        };
+      },
+      canOpen: () => {
+        const cur = latest.current;
+        return !cur.renaming && !cur.searching && !cur.sheet && !document.body.classList.contains("is-dragging");
+      },
+    });
+  }
+  const hoverCtrl = hoverCtrlRef as RefObject<RowHoverController>;
+  const hoverOpen = Boolean(hovered && !hovered.closing);
   useEffect(() => {
-    if (!hovered) {
-      cardRectRef.current = null;
-      return;
-    }
+    if (!hoverOpen) return;
     const onMove = (e: MouseEvent) => {
-      lastPointerRef.current = { x: e.clientX, y: e.clientY };
+      const t = e.target;
+      if (t instanceof Element && t.closest(".srow[data-session-id], .shover-card")) return;
+      hoverCtrl.current.outsideMove({ x: e.clientX, y: e.clientY });
     };
+    const onDocLeave = () => hoverCtrl.current.windowLeave();
     window.addEventListener("mousemove", onMove, { passive: true });
-    return () => window.removeEventListener("mousemove", onMove);
-  }, [hovered]);
+    document.documentElement.addEventListener("mouseleave", onDocLeave);
+    return () => {
+      window.removeEventListener("mousemove", onMove);
+      document.documentElement.removeEventListener("mouseleave", onDocLeave);
+    };
+  }, [hoverOpen]);
   useEffect(() => {
     if (st.renaming || st.searching || st.sheet) hoverCtrl.current.dismiss();
   }, [st.renaming, st.searching, st.sheet]);
@@ -549,8 +494,7 @@ function Sessions({ now }: { now: Date }) {
     return () => {
       window.removeEventListener("blur", onBlur);
       window.removeEventListener("keydown", onKey);
-      if (hoverTimer.current) clearTimeout(hoverTimer.current);
-      if (closeTimer.current) clearTimeout(closeTimer.current);
+      hoverCtrl.current.dismiss();
     };
   }, []);
 
@@ -572,10 +516,12 @@ function Sessions({ now }: { now: Date }) {
     if (!st.sessionsLoaded) return;
     refreshSingleSessionGit(selectedId);
   }, [st.sessionsLoaded, selectedId]);
+  const activeHoverSessionId = hovered && !hovered.closing ? hovered.sessionId : undefined;
   useEffect(() => {
-    if (!st.sessionsLoaded) return;
-    refreshSingleSessionGit(hovered?.sessionId);
-  }, [st.sessionsLoaded, hovered?.sessionId]);
+    if (!st.sessionsLoaded || !activeHoverSessionId) return;
+    const t = setTimeout(() => refreshSingleSessionGit(activeHoverSessionId), 150);
+    return () => clearTimeout(t);
+  }, [st.sessionsLoaded, activeHoverSessionId]);
   useEffect(() => {
     if (!st.sessionsLoaded) return;
     const triggerRefresh = () => {
@@ -952,13 +898,13 @@ function Sessions({ now }: { now: Date }) {
           machine={machines.length > 1 && hoveredSession.machineId && hoveredSession.machineId !== st.status?.localMachineId ? machineName(st, hoveredSession.machineId) : undefined}
           now={now}
           anchor={hovered}
-          onMeasure={(rect) => { cardRectRef.current = rect; }}
+          onMeasure={(rect) => hoverCtrl.current.setCardRect(rect)}
           onOpen={() => {
             hoverCtrl.current.dismiss();
             st.select(hoveredSession.sessionId);
           }}
           onMouseEnter={() => hoverCtrl.current.cardEnter()}
-          onMouseLeave={() => hoverCtrl.current.cardLeave()}
+          onMouseLeave={(e) => hoverCtrl.current.cardLeave({ x: e.clientX, y: e.clientY })}
         />
       )}
     </div>
@@ -1100,13 +1046,7 @@ function AccountAvatar({ model, broken, onError }: { model: AccountFootModel; br
   return <span className="av server" aria-hidden="true"><Icon name="server" /></span>;
 }
 
-type RowHoverController = {
-  enter: (sessionId: string, rowEl: HTMLElement, pt?: Point) => void;
-  leave: (sessionId: string, pt?: Point) => void;
-  cardEnter: () => void;
-  cardLeave: () => void;
-  dismiss: () => void;
-};
+type RowHoverController = HoverController<HTMLElement>;
 
 type SideListRunTracker = {
   add: (el: HTMLElement) => void;
@@ -1189,6 +1129,11 @@ export const SessionRow = memo(function SessionRow({ s, sel, unread, sender, met
     tracker.add(el);
     return () => tracker.remove(el);
   }, [running]);
+  useEffect(() => {
+    const el = rowElRef.current;
+    if (!el || !hover) return;
+    return () => hover.current.unmount(s.sessionId, el);
+  }, [hover, s.sessionId]);
   // Where the ⋯ menu opens (under its button), while it is open.
   const [menu, setMenu] = useState<{ x: number; y: number; key: boolean } | null>(null);
   const [pendingTitle, setPendingTitle] = useState<string | null>(null);
@@ -1203,6 +1148,7 @@ export const SessionRow = memo(function SessionRow({ s, sel, unread, sender, met
       aria-current={sel || undefined}
       tabIndex={0}
       onMouseEnter={(e) => !renaming && !menu && hover?.current.enter(s.sessionId, e.currentTarget, { x: e.clientX, y: e.clientY })}
+      onMouseMove={(e) => !renaming && !menu && hover?.current.move(s.sessionId, e.currentTarget, { x: e.clientX, y: e.clientY })}
       onMouseLeave={(e) => hover?.current.leave(s.sessionId, { x: e.clientX, y: e.clientY })}
       onClick={() => {
         hover?.current.dismiss();
@@ -1535,25 +1481,37 @@ function SessionHoverCard({ s, sender, machine, now, anchor, onMeasure, onOpen, 
   sender: string;
   machine?: string;
   now: Date;
-  anchor: { top: number; left: number };
+  anchor: HoverCardState;
   onMeasure: (rect: Rect) => void;
   onOpen: () => void;
   onMouseEnter: () => void;
-  onMouseLeave: () => void;
+  onMouseLeave: (e: React.MouseEvent<HTMLDivElement>) => void;
 }) {
   const { t } = useTranslation("common");
   const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState({ left: anchor.left, top: anchor.top - 4, clamped: false });
+  const sizeRef = useRef({ w: 312, h: 132 });
+  const [clampedOverride, setClampedOverride] = useState<{ key: string; left: number; top: number; clamped: boolean } | null>(null);
+  const anchorKey = `${s.sessionId}:${anchor.left}:${anchor.top}`;
+  const defaultLeft = Math.max(8, Math.min(anchor.left, innerWidth - sizeRef.current.w - 8));
+  const defaultTop = Math.max(8, Math.min(anchor.top - 4, innerHeight - sizeRef.current.h - 8));
+  const pos = clampedOverride?.key === anchorKey
+    ? clampedOverride
+    : { left: defaultLeft, top: defaultTop, clamped: defaultLeft < anchor.left - 4 };
+
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const h = el.offsetHeight;
     const w = el.offsetWidth;
+    sizeRef.current = { w, h };
     const left = Math.max(8, Math.min(anchor.left, innerWidth - w - 8));
     const top = Math.max(8, Math.min(anchor.top - 4, innerHeight - h - 8));
-    setPos({ left, top, clamped: left < anchor.left - 4 });
+    const clamped = left < anchor.left - 4;
+    if (left !== pos.left || top !== pos.top || clamped !== pos.clamped) {
+      setClampedOverride({ key: anchorKey, left, top, clamped });
+    }
     onMeasure({ left, right: left + w, top, bottom: top + h });
-  }, [anchor.left, anchor.top, s]);
+  }, [anchor.left, anchor.top, anchorKey, pos.clamped, pos.left, pos.top, s]);
 
   const timeText = s.status === SessionStatus.RUNNING
     ? clockText(elapsedSeconds(dateOf(s.progress?.turnStartedAt) ?? createdDate(s), now))
@@ -1587,7 +1545,7 @@ function SessionHoverCard({ s, sender, machine, now, anchor, onMeasure, onOpen, 
 
   return createPortal(
     <div
-      className={`shover-card ${pos.clamped ? "no-bridge" : ""}`}
+      className={`shover-card${pos.clamped ? " no-bridge" : ""}${anchor.gliding ? " gliding" : ""}${anchor.closing ? " closing" : ""}`}
       data-testid="session-hover-card"
       ref={ref}
       style={{ left: pos.left, top: pos.top }}

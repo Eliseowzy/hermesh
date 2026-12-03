@@ -376,11 +376,12 @@ export function ThreadComposer({ value, onChange, onSend, onSteer, onQueue, onSt
 }
 
 /** A menu row: a check, its words (and a line under them), a value at its right. */
-function Item({ checked, label, desc, value, disabled, testId, icon, onClick }: {
+function Item({ checked, label, desc, value, title, disabled, testId, icon, onClick }: {
   checked?: boolean;
   label: ReactNode;
   desc?: string;
   value?: ReactNode;
+  title?: string;
   disabled?: boolean;
   testId?: string;
   icon?: ReactNode;
@@ -391,6 +392,7 @@ function Item({ checked, label, desc, value, disabled, testId, icon, onClick }: 
       className="mi"
       role={checked === undefined ? "menuitem" : "menuitemradio"}
       aria-checked={checked}
+      title={title}
       tabIndex={-1}
       disabled={disabled}
       data-testid={testId}
@@ -627,7 +629,7 @@ export function ComposerPlace({ place, branches, onPlace }: { place: Place; bran
           {(close) => {
             const q = find.trim().toLowerCase();
             const order = (n: string) => (n === branches.current ? 0 : n === branches.default ? 1 : 2);
-            const list = [...new Set([branches.current, ...branches.all])]
+            const list = [...new Set([branches.current, branches.default, ...branches.all])]
               .filter((n) => n && !n.startsWith("hermesh/") && (!q || n.toLowerCase().includes(q)))
               .sort((a, b) => order(a) - order(b) || a.localeCompare(b));
             return (
@@ -661,6 +663,7 @@ export function ComposerPlace({ place, branches, onPlace }: { place: Place; bran
                         icon={<Icon name="branch" />}
                         label={<span className="th-mono">{n}</span>}
                         desc={blocked ? t("branch.inWorktree") : tags.join(" · ") || undefined}
+                        title={n}
                         disabled={blocked}
                         testId={`branch-item-${n}`}
                         onClick={() => {

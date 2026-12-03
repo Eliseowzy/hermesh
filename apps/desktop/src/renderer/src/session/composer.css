@@ -162,11 +162,21 @@ button.th-on:hover,button.th-on[aria-expanded="true"]{background:var(--fill);col
 .th-seg:has(button:focus-visible) .th-seg-plate{box-shadow:0 0 0 2px var(--accent-bg),0 0 0 .5px var(--accent)}
 @media (prefers-reduced-motion:reduce){.th-seg-plate{transition:none}}
 /* The branch panel: a search, starting from the remote, the branches. */
-.th-branches{width:340px;display:flex;flex-direction:column}
-.th-branches>.mgh,.th-branches>.mi,.th-branches>.th-brlist{margin:0 5px}
+.th-branches{width:min(360px,calc(100vw - 16px));display:flex;flex-direction:column}
+.th-branches>.mgh,.th-branches>.mi{width:auto;margin:0 5px}
+.th-branches>.th-brlist{margin:0 5px}
 .th-branches>.mgh{margin-top:4px}
-.th-brlist{max-height:min(260px,40vh);overflow-y:auto;padding-bottom:5px}
-.th-brlist .mi .ic{color:var(--l2)}
+.th-brlist{max-height:min(260px,40vh);overflow-x:hidden;overflow-y:auto;padding-bottom:5px;scrollbar-width:thin}
+.th-brlist::-webkit-scrollbar{width:7px;height:0;background:transparent}
+.th-brlist::-webkit-scrollbar-track{background:transparent}
+.th-brlist::-webkit-scrollbar-thumb{background-color:transparent;border-radius:999px;border:2px solid transparent;background-clip:padding-box;min-height:28px}
+.th-brlist:hover::-webkit-scrollbar-thumb{background-color:var(--l4)}
+.th-brlist::-webkit-scrollbar-thumb:hover{background-color:var(--l3)}
+.th-brlist .mi{overflow:hidden}
+.th-brlist .mi .ic{flex:none;color:var(--l2)}
+.th-brlist .mi>span:not(.ck):not(.val){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.th-brlist .mi .two{flex:1;min-width:0;overflow:hidden}
+.th-brlist .mi .two>span,.th-brlist .mi .th-mono{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .th-brnote{margin:2px 14px 4px;font-size:11.5px;line-height:16px;color:var(--orange)}
 .sw.th-sw{margin-left:auto;flex:none}
 /* Rows with a line under them grow, as her.css means for its menus (app.css fixes .vmenu rows at 28px). */

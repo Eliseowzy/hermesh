@@ -37,15 +37,6 @@ export function unreadElsewhere<M extends Pick<Machine, "machineId" | "her">>(en
 }
 
 /**
- * Whether a sideways swipe of `dx` across a page `width` wide switches when it ends: past 22% of the width, and once
- * past, until back under 16%, so it doesn't flicker at the line (as RoleSwipeMath.hapticDetent on the iPhone).
- */
-export function swipeArmed(dx: number, width: number, armed: boolean): boolean {
-  const share = Math.abs(dx) / Math.max(1, width);
-  return armed ? share > 0.16 : share > 0.22;
-}
-
-/**
  * Her on without her grant (docs/her-mesh.md §3.4): her machine keeps a key for her (its software knows
  * the mesh), and the owner has not let her use the computers yet, or revoked it.
  */

@@ -260,6 +260,16 @@ test("only pushed or merged sessions show a sidebar git mark, and hovering shows
   await expect(card.getByRole("button", { name: "已复制分支名" })).toBeVisible();
   await page.locator(".side-h").hover();
   await expect(card).toHaveCount(0);
+
+  // Sweeping diagonally across a neighboring row into the content area must never leave the card orphaned.
+  const rowBox = (await row.boundingBox())!;
+  const qaBox = (await qaRow.boundingBox())!;
+  await page.mouse.move(rowBox.x + 80, rowBox.y + rowBox.height / 2);
+  await expect(card).toBeVisible();
+  await page.mouse.move(qaBox.x + 120, qaBox.y + qaBox.height / 2);
+  await page.mouse.move(qaBox.x + qaBox.width + 420, qaBox.y + 180);
+  await expect(card).toHaveCount(0);
+
   await row.click();
   // Dirty worktree once viewed: no sidebar row icon.
   await expect(row.locator(".smeta [role=img]")).toHaveCount(0);

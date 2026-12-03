@@ -3321,8 +3321,9 @@ private struct BranchSheet: View {
         let chosen = place.chosen(branches)
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
         let order = { (n: String) in n == branches.current ? 0 : n == branches.default ? 1 : 2 }
-        let list = ([branches.current] + branches.all.filter { $0 != branches.current })
-            .filter { !$0.isEmpty && !$0.hasPrefix("hermesh/") && (q.isEmpty || $0.lowercased().contains(q)) }
+        var seen = Set<String>()
+        let list = ([branches.current, branches.default] + branches.all)
+            .filter { !$0.isEmpty && !$0.hasPrefix("hermesh/") && seen.insert($0).inserted && (q.isEmpty || $0.lowercased().contains(q)) }
             .sorted { order($0) != order($1) ? order($0) < order($1) : $0 < $1 }
         NavigationStack {
             List {

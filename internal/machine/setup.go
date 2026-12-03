@@ -188,8 +188,9 @@ func ListFolders(path string, hidden bool) (*machinev1.ListFoldersResponse, erro
 		res.FullPath = real
 	}
 	if r := repoAt(home, dir); r != nil {
-		res.Repo, res.Branch, res.Branches = true, r.Branch, repoBranches(dir)
-		res.DefaultBranch = repoDefaultBranch(dir, res.Branches)
+		all := repoBranches(dir)
+		res.DefaultBranch = repoDefaultBranch(dir, all)
+		res.Repo, res.Branch, res.Branches = true, r.Branch, capBranches(all, branchLimit, r.Branch, res.DefaultBranch)
 		res.WorktreeBranches = repoWorktreeBranches(dir)
 	}
 	for _, e := range entries {
@@ -235,8 +236,9 @@ func homePath(home, path string) string {
 	return path
 }
 
-// repoBranches lists a repository's local branches by name, from its refs
-// and packed-refs: no git process.
+// repoBranches lists a repository's user-facing local branches by name, from
+// its refs and packed-refs: no git process. Session worktree branches
+// ("hermesh/…") are skipped so they never crowd out real branches.
 func repoBranches(repo string) []string {
 	git := filepath.Join(repo, ".git")
 	names := map[string]bool{}
@@ -244,7 +246,9 @@ func repoBranches(repo string) []string {
 	filepath.WalkDir(heads, func(p string, d fs.DirEntry, err error) error {
 		if err == nil && !d.IsDir() {
 			if rel, err := filepath.Rel(heads, p); err == nil {
-				names[filepath.ToSlash(rel)] = true
+				if name := filepath.ToSlash(rel); !strings.HasPrefix(name, "hermesh/") {
+					names[name] = true
+				}
 			}
 		}
 		return nil
@@ -252,14 +256,40 @@ func repoBranches(repo string) []string {
 	if b, err := os.ReadFile(filepath.Join(git, "packed-refs")); err == nil {
 		for _, line := range strings.Split(string(b), "\n") {
 			if _, ref, ok := strings.Cut(strings.TrimSpace(line), " "); ok {
-				if name, ok := strings.CutPrefix(ref, "refs/heads/"); ok {
+				if name, ok := strings.CutPrefix(ref, "refs/heads/"); ok && !strings.HasPrefix(name, "hermesh/") {
 					names[name] = true
 				}
 			}
 		}
 	}
-	out := slices.Sorted(maps.Keys(names))
-	return out[:min(len(out), branchLimit)]
+	return slices.Sorted(maps.Keys(names))
+}
+
+// capBranches limits a sorted branch list to at most limit entries while
+// always keeping any existing branch named in keep (such as the current or
+// default branch).
+func capBranches(branches []string, limit int, keep ...string) []string {
+	if len(branches) <= limit {
+		return branches
+	}
+	pinned := make(map[string]bool, len(keep))
+	var out []string
+	for _, k := range keep {
+		if k != "" && !pinned[k] && slices.Contains(branches, k) {
+			pinned[k] = true
+			out = append(out, k)
+		}
+	}
+	for _, b := range branches {
+		if len(out) >= limit {
+			break
+		}
+		if !pinned[b] {
+			out = append(out, b)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // repoDefaultBranch is a repository's default branch: the one origin/HEAD
@@ -293,7 +323,7 @@ func repoWorktreeBranches(repo string) []string {
 		if err != nil {
 			continue
 		}
-		if name, ok := strings.CutPrefix(strings.TrimSpace(string(head)), "ref: refs/heads/"); ok && !slices.Contains(out, name) {
+		if name, ok := strings.CutPrefix(strings.TrimSpace(string(head)), "ref: refs/heads/"); ok && !strings.HasPrefix(name, "hermesh/") && !slices.Contains(out, name) {
 			out = append(out, name)
 		}
 	}

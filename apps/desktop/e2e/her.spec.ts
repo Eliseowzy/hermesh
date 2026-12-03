@@ -682,27 +682,20 @@ test("Her: the first run, a chat, a secure card, the console, a second environme
   await expect(log).toContainText("来自 work-mac");
   await expect(log).toContainText("已接上 腾讯云 Token Plan");
   // The keys go there too, in the menu's order: ⇧⌘[ to the one before, ⇧⌘] to the one after, and no further.
-  // A two-finger swipe to the left goes on, the conversation following the fingers until they stop.
+  // Horizontal trackpad swipes do NOT switch environments (environment selection lives in the bar over the box).
   const mod = process.platform === "darwin" ? "Meta" : "Control";
   await page.keyboard.press(`${mod}+Shift+BracketLeft`);
   await expect(runsOn).not.toContainText("work-mac");
   await readGreeting(30_000);
+  await page.locator(".cscroll").filter({ has: log }).hover();
+  for (let i = 0; i < 24; i++) await page.mouse.wheel(24, 0);
+  await page.waitForTimeout(300);
+  await expect(runsOn).not.toContainText("work-mac");
   await page.keyboard.press(`${mod}+Shift+BracketLeft`);
   await expect(runsOn).not.toContainText("work-mac");
   await page.keyboard.press(`${mod}+Shift+BracketRight`);
   await expect(runsOn).toContainText("work-mac");
   await expect(log).toContainText("来自 work-mac", { timeout: 30_000 });
-  await page.keyboard.press(`${mod}+Shift+BracketLeft`);
-  await readGreeting(30_000);
-  await page.locator(".cscroll").filter({ has: log }).hover();
-  for (let i = 0; i < 24; i++) await page.mouse.wheel(24, 0);
-  await expect(runsOn).toContainText("work-mac", { timeout: 10_000 });
-  await expect(log).toContainText("来自 work-mac", { timeout: 30_000 });
-  // A short one springs back where it was.
-  await page.waitForTimeout(800);
-  for (let i = 0; i < 3; i++) await page.mouse.wheel(-20, 0);
-  await page.waitForTimeout(800);
-  await expect(runsOn).toContainText("work-mac");
   // Connected, no connection bubble shows at the foot of the conversation.
   const conn = page.getByTestId("connection-line");
   await expect(conn).toHaveCount(0);

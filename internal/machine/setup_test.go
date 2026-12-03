@@ -2,10 +2,12 @@ package machine
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -162,5 +164,76 @@ func TestFindReposIncludesProjectVolumes(t *testing.T) {
 	}
 	if countB != 1 {
 		t.Fatalf("duplicate entries for linked volume repo: %v", paths)
+	}
+}
+
+func TestListFoldersSkipsHermeshAndKeepsMainAndCurrent(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	write := func(rel, content string) {
+		p := filepath.Join(home, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Case 1: >branchLimit hermesh/* session branches alphabetically before main must not push main out.
+	write("repo1/.git/HEAD", "ref: refs/heads/ci/fast-pr-checks\n")
+	write("repo1/.git/refs/heads/ci/fast-pr-checks", "0\n")
+	write("repo1/.git/refs/heads/main", "0\n")
+	var packed strings.Builder
+	for i := range branchLimit + 20 {
+		name := fmt.Sprintf("hermesh/s_%04d", i)
+		if i%2 == 0 {
+			write("repo1/.git/refs/heads/"+name, "0\n")
+		} else {
+			fmt.Fprintf(&packed, "0 refs/heads/%s\n", name)
+		}
+	}
+	write("repo1/.git/packed-refs", packed.String())
+	write("repo1/.git/worktrees/s_0000/HEAD", "ref: refs/heads/hermesh/s_0000\n")
+	write("repo1/.git/worktrees/other/HEAD", "ref: refs/heads/fix/other\n")
+
+	r1, err := ListFolders(filepath.Join(home, "repo1"), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(r1.Branches, []string{"ci/fast-pr-checks", "main"}) {
+		t.Fatalf("repo1 branches = %v, want [ci/fast-pr-checks main]", r1.Branches)
+	}
+	if r1.DefaultBranch != "main" {
+		t.Fatalf("repo1 default = %q, want main", r1.DefaultBranch)
+	}
+	if !slices.Equal(r1.WorktreeBranches, []string{"fix/other"}) {
+		t.Fatalf("repo1 worktree branches = %v, want [fix/other]", r1.WorktreeBranches)
+	}
+
+	// Case 2: >branchLimit user branches before main & z-current; cap at branchLimit while preserving both.
+	write("repo2/.git/HEAD", "ref: refs/heads/z-current\n")
+	write("repo2/.git/refs/heads/main", "0\n")
+	write("repo2/.git/refs/heads/z-current", "0\n")
+	for i := range branchLimit + 15 {
+		write(fmt.Sprintf("repo2/.git/refs/heads/a-%04d", i), "0\n")
+	}
+
+	r2, err := ListFolders(filepath.Join(home, "repo2"), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r2.Branches) != branchLimit {
+		t.Fatalf("repo2 branch count = %d, want %d", len(r2.Branches), branchLimit)
+	}
+	if r2.DefaultBranch != "main" {
+		t.Fatalf("repo2 default = %q, want main", r2.DefaultBranch)
+	}
+	if !slices.Contains(r2.Branches, "main") || !slices.Contains(r2.Branches, "z-current") {
+		t.Fatalf("repo2 branches missing main or z-current: tail=%v", r2.Branches[len(r2.Branches)-5:])
+	}
+	if !slices.IsSorted(r2.Branches) {
+		t.Fatalf("repo2 branches not sorted")
 	}
 }

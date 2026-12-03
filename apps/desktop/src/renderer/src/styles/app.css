@@ -413,12 +413,15 @@ body.is-dragging .srow.has-act:hover .smeta{display:inline-flex}
 .srow.sel .gmark{opacity:.88}
 .srow.arch .gmark{opacity:.52}
 /* Interactive hover card anchored outside the sidebar's right edge (portal to body so .side overflow never clips it). */
-.shover-card{position:fixed;z-index:25;width:312px;max-width:calc(100vw - 16px);pointer-events:auto;background:color-mix(in srgb,var(--menu-solid) 92%,transparent);backdrop-filter:blur(22px) saturate(1.5);-webkit-backdrop-filter:blur(22px) saturate(1.5);border-radius:var(--r-card);box-shadow:0 0 0 .5px var(--menu-bd),0 14px 36px rgba(0,0,0,.20),0 2px 6px rgba(0,0,0,.08);padding:11px 12px;display:flex;flex-direction:column;gap:9px;animation:shover-in .14s cubic-bezier(.2,0,0,1)}
-/* Invisible hover bridge across the gap between the sidebar and the card so the pointer glides in without dismissing it. */
-.shover-card::before{content:"";position:absolute;top:-6px;bottom:-6px;left:-14px;width:14px}
-.shover-card.no-bridge::before{display:none}
-@keyframes shover-in{from{opacity:0;transform:translateX(-4px)}to{opacity:1;transform:none}}
-@media (prefers-reduced-motion:reduce){.shover-card{animation:none}}
+.shover-card{position:fixed;z-index:25;width:312px;max-width:calc(100vw - 16px);pointer-events:auto;will-change:transform,opacity;background:color-mix(in srgb,var(--menu-solid) 92%,transparent);backdrop-filter:blur(22px) saturate(1.5);-webkit-backdrop-filter:blur(22px) saturate(1.5);border-radius:var(--r-card);box-shadow:0 0 0 .5px var(--menu-bd),0 14px 36px rgba(0,0,0,.20),0 2px 6px rgba(0,0,0,.08);padding:11px 12px;display:flex;flex-direction:column;gap:9px;animation:shover-in .13s cubic-bezier(.2,0,0,1)}
+.shover-card.gliding{transition:top .11s cubic-bezier(.2,0,0,1)}
+.shover-card.closing{pointer-events:none;animation:shover-out .11s cubic-bezier(.4,0,1,1) forwards}
+/* Invisible hover bridge across the 8px gap between the sidebar and the card so the pointer glides in without dismissing it. */
+.shover-card::before{content:"";position:absolute;top:-4px;bottom:-4px;left:-9px;width:9px}
+.shover-card.no-bridge::before,.shover-card.closing::before{display:none}
+@keyframes shover-in{from{opacity:0;transform:translate3d(-4px,0,0) scale(.99)}to{opacity:1;transform:none}}
+@keyframes shover-out{from{opacity:1;transform:none}to{opacity:0;transform:translate3d(-3px,0,0) scale(.99)}}
+@media (prefers-reduced-motion:reduce){.shover-card,.shover-card.gliding,.shover-card.closing{animation:none;transition:none}}
 .shover-head{display:flex;align-items:flex-start;gap:8px;min-width:0}
 .shover-head.is-clickable{margin:-4px -5px;padding:4px 5px;border-radius:var(--r-md);cursor:pointer;transition:background .12s}
 .shover-head.is-clickable:hover{background:var(--fill)}

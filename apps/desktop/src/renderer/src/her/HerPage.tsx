@@ -1,5 +1,5 @@
 import { useNoticeTarget } from "../useNoticeTarget";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { runningAgents } from "@hermesh/her-client";
 import { useTranslation } from "react-i18next";
 import type { Methods, Op } from "@hermesh/her-protocol";
@@ -108,9 +108,8 @@ function Environment({ machine, envs, choose: go, task }: { machine: Machine; en
   const [convProgress, setConvProgress] = useState<{ task?: ProgressTaskRef } | null>(null);
   const [greeted, setGreeted] = useState(false);
   const finishGreet = useCallback(() => setGreeted(true), []);
-  // Come by ⇧⌘[ ⇧⌘] or a swipe: the conversation comes in from that side.
+  // Come by ⇧⌘[ ⇧⌘]: the conversation comes in from that side.
   const [entering] = useState(takeEntering);
-  const page = useRef<HTMLDivElement>(null);
   const id = machine.machineId;
   // Until her answers, and while the machine is offline: Her and the conversation as this Mac keeps them.
   const bot = env.bots.find((b) => b.default) ?? (task ? undefined : kept?.bot);
@@ -192,13 +191,13 @@ function Environment({ machine, envs, choose: go, task }: { machine: Machine; en
   const shown = bot && !progress ? panel : null;
   const chatVisible = !progress && !sheet && !st.sheet && !st.searching && !st.peek && !!conv.view;
   useNoticeTarget(chatVisible && bot ? (task ? `session:${task.sessionId}` : `her:${id}:${bot.id}`) : undefined);
-  useEnvSwitching(page, envs, id, choose, !task && !progress && envs.length > 1);
+  useEnvSwitching(envs, id, choose, !task && !progress && envs.length > 1);
   // Back to Her's page, from a page it opened.
   const home = () => setPanel({ kind: "settings" });
   return (
     <HerContext.Provider value={her}>
       <div className={`her ${shown ? "bgopen" : ""} ${entering ? `enter-${entering}` : ""}`}>
-        <div className="scol" ref={page}>
+        <div className="scol">
           {progress ? (
             <Progress bot={bot} conv={conv} op={op} task={progressTask} />
           ) : (

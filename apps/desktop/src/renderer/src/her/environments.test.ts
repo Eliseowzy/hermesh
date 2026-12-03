@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Machine } from "@hermesh/proto/local";
-import { environments, envState, herChoices, herDataKept, lacksGrant, neighborEnv, newServer, pickEnvironment, swipeArmed, unreadCount, unreadElsewhere } from "./environments.ts";
+import { environments, envState, herChoices, herDataKept, lacksGrant, neighborEnv, newServer, pickEnvironment, unreadCount, unreadElsewhere } from "./environments.ts";
 
 type Her = NonNullable<Machine["her"]>;
 
@@ -68,15 +68,6 @@ test("the line above the composer names the other environments with something un
   ];
   assert.deepEqual(unreadElsewhere(envs, "m1").map((m) => m.machineId), ["m3", "m2"]);
   assert.deepEqual(unreadElsewhere(envs, "m3").map((m) => m.machineId), ["m1", "m2"]);
-});
-
-test("a sideways swipe switches past 22% of the page, and stays set until back under 16%", () => {
-  assert.equal(swipeArmed(-100, 800, false), false);
-  assert.equal(swipeArmed(-180, 800, false), true);
-  assert.equal(swipeArmed(150, 800, false), false);
-  assert.equal(swipeArmed(150, 800, true), true);
-  assert.equal(swipeArmed(120, 800, true), false);
-  assert.equal(swipeArmed(10, 0, false), true);
 });
 
 test("an environment's state: offline with when it was seen, starting, failed, no model, ready; this Mac is never offline", () => {

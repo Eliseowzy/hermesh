@@ -14,10 +14,10 @@
     "failed": "Her couldn't start on {{name}}",
     "switch": "{{name}}: switch computers",
     "title": "Environments",
-    "previous": "Previous",
-    "next": "Next",
     "elsewhere": "{{count}} unread on {{name}}",
-    "elsewhereMore": "+{{count}} more"
+    "elsewhereMore": "+{{count}} more",
+    "switchShort": "Switch computers",
+    "unreadElsewhere": "Unread in another environment"
   },
   "setup": {
     "title": "Choose where Her runs",
@@ -57,8 +57,7 @@
     "allInProgress": "See All in Progress"
   },
   "head": {
-    "settings": "Assistant Settings",
-    "team": "The team: what it is doing"
+    "settings": "Assistant Settings"
   },
   "chat": {
     "log": "Conversation",
@@ -1085,5 +1084,9 @@
       "allReady": "Both permissions are ready",
       "done": "Done"
     }
+  },
+  "cap": {
+    "offline": "Offline",
+    "offlineSeen": "Offline · seen {{ago}}"
   }
 }

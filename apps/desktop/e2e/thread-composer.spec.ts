@@ -234,8 +234,13 @@ test("a session on another machine: its folder added as a project, the model pic
     await expect(menu).toHaveCount(0);
     await expect(submit).toBeFocused();
 
-    await submit.click({ delay: 400 });
+    // Held, it opens the menu: hold until it shows, however long a busy page takes to get there (a fixed hold
+    // ran out before the page's 280 ms on a slow runner, and let go as a click).
+    const at = (await submit.boundingBox())!;
+    await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+    await page.mouse.down();
     await expect(menu).toBeVisible();
+    await page.mouse.up();
     await expectWords(input, "say after_the_stop");
     await page.getByTestId("composer-send-queue").click();
     await expect(page.getByTestId("queued-run-0")).toContainText("say after_the_stop");

@@ -1149,6 +1149,16 @@
         }
       }
     },
+    "%lld in progress": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个进行中"
+          }
+        }
+      }
+    },
     "%lld local commits unpushed": {
       "localizations": {
         "zh-Hans": {
@@ -4774,6 +4784,16 @@
         }
       }
     },
+    "Closes the task list": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收起任务列表"
+          }
+        }
+      }
+    },
     "Closes the team panel": {
       "localizations": {
         "zh-Hans": {
@@ -5590,6 +5610,26 @@
         }
       }
     },
+    "Go to Card": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "到卡片"
+          }
+        }
+      }
+    },
+    "Goes to the most urgent task": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跳到最急的任务卡片"
+          }
+        }
+      }
+    },
     "Local Changes (%lld)": {
       "localizations": {
         "zh-Hans": {
@@ -5646,6 +5686,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "重新登录前，这台 iPhone 将停止连接与接收通知。管理密钥仍保留在本机，重新登录时无需其他设备批准。"
+          }
+        }
+      }
+    },
+    "Open Task": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开任务"
+          }
+        }
+      }
+    },
+    "Open to Answer": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开任务回答"
           }
         }
       }
@@ -5770,6 +5830,16 @@
         }
       }
     },
+    "Runs on": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行在"
+          }
+        }
+      }
+    },
     "Shows Her’s environments": {
       "localizations": {
         "zh-Hans": {
@@ -5816,6 +5886,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "向左轻扫空闲的工作目录即可释放。"
+          }
+        }
+      }
+    },
+    "Tasks from This Conversation": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本对话的任务"
           }
         }
       }
@@ -9013,7 +9093,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Her 的助手、对话和设置会保存在这个环境里。Her 可以使用你所有的电脑：在任意项目里启动编码 agent、查看并回复它们的会话。这项授权不会过期，关闭 Her 后即终止。开启需要 Face ID。"
+            "value": "Her 的助手、对话和设置会保存在这个环境里。Her 可以使用你所有的电脑：在任意项目里启动 Agent、查看并回复它们的会话。这项授权不会过期，关闭 Her 后即终止。开启需要 Face ID。"
           }
         }
       }
@@ -20254,6 +20334,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "火山方舟 Coding Plan"
+          }
+        }
+      }
+    },
+    "Waiting": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在等你"
           }
         }
       }

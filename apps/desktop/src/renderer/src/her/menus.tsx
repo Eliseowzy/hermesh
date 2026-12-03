@@ -30,13 +30,14 @@ export function menuKeys(e: KeyboardEvent, menu: HTMLElement | null, close: () =
 }
 
 /** A button that opens a menu over it (or under it, `below`), aligned to its left or right edge. */
-export function MenuButton({ className, title, label, align = "left", below, disabled, children }: {
+export function MenuButton({ className, title, label, align = "left", below, disabled, testid, children }: {
   className: string;
   title: string;
   label: ReactNode;
   align?: "left" | "right";
   below?: boolean;
   disabled?: boolean;
+  testid?: string;
   children: (close: () => void) => ReactNode;
 }) {
   const [at, setAt] = useState<{ x: number; y: number; key: boolean } | null>(null);
@@ -73,6 +74,7 @@ export function MenuButton({ className, title, label, align = "left", below, dis
         aria-haspopup="menu"
         aria-expanded={!!at}
         disabled={disabled}
+        data-testid={testid}
         onClick={(e) => {
           if (at) return close();
           const r = e.currentTarget.getBoundingClientRect();

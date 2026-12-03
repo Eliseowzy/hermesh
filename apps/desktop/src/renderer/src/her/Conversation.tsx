@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { botChat, busyBubble, pendingApproval, replyOf, runningAgents, type BotItem, type ReplyQuote } from "@hermesh/her-client";
+import { botChat, busyBubble, pendingApproval, replyOf, runningAgents, type BotItem, type ReplyQuote, type SessionView } from "@hermesh/her-client";
 import type { BotSummary } from "@hermesh/her-protocol";
 import type { HerWaiting } from "@hermesh/proto/local";
 import { agoText, language } from "@hermesh/core";
@@ -22,7 +22,8 @@ import { Composer, Tile } from "./Composer";
 import type { Conversation as Conv } from "./connection";
 import { useHer } from "./context";
 import { useMachineTitle } from "../computer";
-import { envState, unreadElsewhere, type EnvState } from "./environments";
+import { envState, type EnvState } from "./environments";
+import { EnvPlace } from "./EnvPlace";
 import { FailureCard, PastFailure } from "./Failure";
 import { messageTime, momentText, timeLine } from "./format";
 import { Question, SentFiles, useSaveFile, type FileScope } from "./Messages";
@@ -58,6 +59,20 @@ const messageShowers = new Map<string, (key: string, session: string) => void>()
 
 /** Brings a message of an environment's conversation into view, and flashes it: Show in Conversation. */
 export const showMessage = (machineId: string, key: string, session: string) => messageShowers.get(machineId)?.(key, session);
+
+/** How the conversation on screen brings a session's card into view and rings it, by environment (docs/her-team.md §17). */
+const cardShowers = new Map<string, (session: string) => void>();
+
+/** Brings a session's card in an environment's conversation into view, and rings it: a click on the capsule. */
+export const showCard = (machineId: string, session: string) => cardShowers.get(machineId)?.(session);
+
+/** A conversation as its rows, read once a view: the page and the capsule over it both read it. */
+const chats = new WeakMap<SessionView, BotItem[]>();
+export function chatOf(view: SessionView): BotItem[] {
+  let chat = chats.get(view);
+  if (!chat) chats.set(view, (chat = botChat(view)));
+  return chat;
+}
 
 /** Puts a reply in the composer of an environment's conversation (docs/her-reply.md), from beside it. */
 export const replyInComposer = (machineId: string, reply: ReplyQuote) => composerReply.get(machineId)?.(reply);
@@ -200,7 +215,7 @@ function BotChat({ bot, conv, op, state, waiting, onWaiting }: {
   const st = useStore();
   const her = useHer();
   const { view, session } = conv;
-  const chat = useMemo(() => (view ? botChat(view).filter((i) => i.kind !== "deck_edit") : []), [view]);
+  const chat = useMemo(() => (view ? chatOf(view).filter((i) => i.kind !== "deck_edit") : []), [view]);
   const sent = useOutbox(her.key);
   const owners = useMemo(() => chat.flatMap((i) => (i.kind === "user" ? [{ key: i.key, text: i.text, ts: i.ts }] : [])), [chat]);
   const kept = useMemo(() => outboxFor(waiting, bot.id, owners, sent.filter((m) => m.botId === bot.id)), [waiting, bot.id, owners, sent]);
@@ -275,7 +290,9 @@ function BotChat({ bot, conv, op, state, waiting, onWaiting }: {
   const fromEnd = useRef<number | null>(null);
   const lastFirst = useRef(firstKey);
   if (firstKey !== lastFirst.current && scroll.current) fromEnd.current = scroll.current.scrollHeight - scroll.current.scrollTop;
-  const notice = useConnectionNotice(her.machine, herLinkUp(conv, state));
+  // The machine offline is the capsule's to say (docs/her-team.md §17); the link's own troubles stay here.
+  const link = useConnectionNotice(her.machine, herLinkUp(conv, state));
+  const notice = link === "offline" ? null : link;
   useLayoutEffect(() => {
     const el = scroll.current;
     lastFirst.current = firstKey;
@@ -361,6 +378,25 @@ function BotChat({ bot, conv, op, state, waiting, onWaiting }: {
       if (runShowers.get(key) === show) runShowers.delete(key);
     };
   }, [key, items, scrollToKey]);
+  // A session's card asked for by the capsule: into view, ringed a moment.
+  useEffect(() => {
+    const show = (id: string) => {
+      atEnd.current = false;
+      scrollToKey(`session:${id}`, {
+        then: (el) => {
+          const card = el.querySelector<HTMLElement>(".hc-box, .her-card") ?? el;
+          card.classList.remove("hc-flash");
+          void card.offsetWidth;
+          card.classList.add("hc-flash");
+          setTimeout(() => card.classList.remove("hc-flash"), 1700);
+        },
+      });
+    };
+    cardShowers.set(key, show);
+    return () => {
+      if (cardShowers.get(key) === show) cardShowers.delete(key);
+    };
+  }, [key, scrollToKey]);
   // A message asked for from beside the conversation (the files Her sent): into view, marked a moment, once the
   // history holds it; earlier pages are read until it does, or until there are none.
   const seeking = useRef<{ key: string; pages: number } | null>(null);
@@ -957,7 +993,7 @@ function Dock({ bot, conv, op, state, scroller, onWaiting, onHeight, onSpoken }:
   ) : state.kind === "failed" ? (
     <StateNote icon="alert" title={t("env.failed", { name })} body={state.error} />
   ) : (
-    <Elsewhere />
+    <EnvPlace />
   );
   return (
     <Composer
@@ -994,25 +1030,6 @@ export function herLinkUp(conv: Pick<Conv, "rpc" | "noModel">, state: EnvState):
   if (conv.rpc) return true;
   if (state.kind === "offline") return false;
   return !(state.kind === "ready" && !conv.noModel);
-}
-
-/**
- * Above Her's box on her page: another environment with something unread, the most first, as a line that goes there
- * (docs/her-env-switch-demo.html). Nothing on a task's conversation, nor while nothing is unread elsewhere.
- */
-function Elsewhere() {
-  const { t } = useTranslation("her");
-  const her = useHer();
-  const there = her.conversation ? [] : unreadElsewhere(her.envs, her.machine.machineId);
-  const first = there[0];
-  if (!first) return null;
-  return (
-    <button className="her-else" data-testid="her-elsewhere" onClick={() => her.choose(first.machineId)}>
-      <i className="dot-n" aria-hidden="true" />
-      <span>{t("env.elsewhere", { name: first.machineName, count: first.her!.unread })}</span>
-      {there.length > 1 && <span className="her-else-more">{t("env.elsewhereMore", { count: there.length - 1 })}</span>}
-    </button>
-  );
 }
 
 /** What keeps the environment from answering, above the composer in an approval's shape. */

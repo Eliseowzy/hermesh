@@ -255,6 +255,8 @@ button{font:inherit;color:inherit}
 .mainwrap.noside{grid-template-columns:0 minmax(0,1fr)}
 /* Hidden, the sidebar leaves its toggle where it was, over the page's toolbar, which makes room for it. */
 .side-float{position:absolute;top:0;left:0;z-index:6;height:44px;display:flex;align-items:center;gap:2px;padding-left:79px}
+.side-float-tb{position:relative}
+.side-float-dot{position:absolute;top:4px;right:3px;width:7px;height:7px;border-radius:50%;background:var(--orange);box-shadow:0 0 0 1.5px var(--win)}
 .noside .ctool{padding-left:117px}
 /* Edge to edge: the sidebar fills the window from top to bottom and left to its edge, one hairline from the content. */
 .side{background:var(--side);border-right:.5px solid var(--sep);display:flex;flex-direction:column;min-height:0;overflow:hidden}

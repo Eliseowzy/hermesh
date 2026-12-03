@@ -631,3 +631,30 @@ func ask(_ s: inout Session) {
     regularCrash.message = "signal: killed"
     #expect(failureHeadline(regularCrash.kind, agent: "Antigravity", failure: regularCrash) == "Antigravity quit unexpectedly")
 }
+
+// The same table as @hermesh/core's team.test.ts (docs/her-team.md §17), so both apps say the same.
+@Test func aConversationsTasksAreThoseWithACardInIt() {
+    var w1 = session("w1", .waitingInput, updated: -50, agent: "codex"), other = session("other", .waitingInput, updated: -5)
+    ask(&w1)
+    ask(&other)
+    var f1 = session("f1", .idle, updated: -30)
+    f1.progress.lastFailure.kind = .contextOverflow
+    let all = [w1, other, f1, session("r1", .running, updated: -395, created: -400), session("r2", .running, updated: -95, created: -100, agent: "codex"),
+               session("d1", .idle, updated: -20), session("old", .idle, updated: -25 * 3600), session("gone", .archived)]
+
+    let c = conversationTasks(all, ids: ["w1", "f1", "r1", "r2", "d1", "old", "gone"], now: now)
+    #expect(c.team.waiting.map(\.sessionID) == ["w1"] && c.team.failed.map(\.sessionID) == ["f1"])
+    #expect(c.team.running.map(\.sessionID) == ["r2", "r1"])
+    #expect(c.team.finished.map(\.sessionID) == ["d1"], "what finished, for 24 hours; archived ones are no part of it")
+    #expect(c.team.requests == 0 && c.team.tag == .waiting(agent: "codex"))
+
+    let order = conversationTasks(all, ids: ["d1", "r1", "f1", "w1", "r2"], now: now)
+    #expect(order.active.map(\.sessionID) == ["w1", "f1", "r2", "r1"])
+    #expect(order.list.map(\.sessionID) == ["w1", "f1", "r2", "r1", "d1"])
+
+    #expect(conversationTasks(all, ids: ["f1", "r1"], now: now).team.tag == .failed(1))
+    #expect(conversationTasks(all, ids: ["r1", "r2"], now: now).team.tag == .working(2))
+    #expect(conversationTasks(all, ids: ["r1", "r2"], now: now).team.runningAgents == ["codex", "claude"])
+    #expect(conversationTasks(all, ids: ["d1", "old"], now: now).team.tag == .quiet)
+    #expect(conversationTasks(all, ids: [], now: now).list.isEmpty)
+}

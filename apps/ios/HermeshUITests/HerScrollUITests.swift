@@ -23,7 +23,7 @@ final class HerScrollUITests: XCTestCase {
     }
 
     func testKeyboardKeepsHeaderStill() {
-        let avatar = app.buttons["her-avatar"], tag = app.buttons["her-tag"]
+        let avatar = app.buttons["her-avatar"], tag = app.descendants(matching: .any)["her-cap"].firstMatch
         let avatarFrame = avatar.frame, tagFrame = tag.frame
         XCTAssertGreaterThan(avatarFrame.height, 60)
         for _ in 0..<3 {
@@ -33,9 +33,9 @@ final class HerScrollUITests: XCTestCase {
             XCTAssertEqual(avatar.frame.midY, avatarFrame.midY, accuracy: 1)
             XCTAssertEqual(tag.frame.midY, tagFrame.midY, accuracy: 1)
             XCTAssertLessThanOrEqual(composer.frame.maxY, app.keyboards.firstMatch.frame.minY + 1)
-            tap("her-tag")
+            // A tap on the top, on the capsule (her name alone, nothing to press), puts the keyboard away.
+            tag.tap()
             XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
-            tap("her-avatar")
             XCTAssertEqual(avatar.frame.height, avatarFrame.height, accuracy: 1)
             XCTAssertEqual(tag.frame.midY, tagFrame.midY, accuracy: 1)
         }

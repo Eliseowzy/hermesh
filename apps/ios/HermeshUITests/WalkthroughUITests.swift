@@ -133,7 +133,6 @@ extension HermeshUITests {
         tap("sign-approve")
         _ = text("Her 正在 owner-mac 上启动").waitForExistence(timeout: 20)
         shot("her starting")
-        if go("her-tag") { shot("her starting, team panel"); closeTeam() }
         if app.descendants(matching: .any)["her-starting-long"].firstMatch.waitForExistence(timeout: 20) { shot("her starting, longer than usual") }
         _ = try control("her-slow", method: "DELETE")
         XCTAssertTrue(text("开始之前，我需要接上一个模型").waitForExistence(timeout: 180))
@@ -183,9 +182,9 @@ extension HermeshUITests {
         dismissKeyboard()
         if app.buttons["to-end"].exists { tap("to-end") }
         shot("her work card")
-        if go("her-tag") {
+        if go("her-cap-list") {
             sleep(1)
-            shot("her team panel")
+            shot("her capsule list")
             closeTeam()
         }
         // Progress, over her conversation.
@@ -229,10 +228,10 @@ extension HermeshUITests {
         if go("account"), go(app.accountSettingsItem) {
             _ = go("appearance-dark")
             dismiss()
-            if go("her-place") || go("her-tag") {
+            if go("her-place") {
                 sleep(2)
                 shot("her, dark")
-                if go("her-tag") { shot("her team panel, dark"); closeTeam() }
+                if go("her-cap-list") { shot("her capsule list, dark"); closeTeam() }
             }
             openMenu()
             shot("menu, dark")
@@ -277,10 +276,10 @@ extension HermeshUITests {
         sleep(1)
     }
 
-    /// Closes the team panel by a tap on the dim just under it (on a small iPhone, a strip at the foot: the panel
-    /// scrolls, so swiping its heading up scrolls it).
+    /// Closes the capsule's list by a tap just under it (on a small iPhone, a strip at the foot: the list scrolls, so
+    /// swiping it up scrolls it).
     private func closeTeam() {
-        let panel = app.descendants(matching: .any)["team-panel"].firstMatch
+        let panel = app.descendants(matching: .any)["her-tasks"].firstMatch
         guard panel.exists else { return }
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: panel.frame.midX, dy: panel.frame.maxY + 10)).tap()
         sleep(1)

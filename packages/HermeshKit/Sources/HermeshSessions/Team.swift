@@ -59,6 +59,31 @@ public func teamState(_ sessions: [Session], requests: Int) -> TeamState {
         finished: visible.filter { !$0.isActive && !$0.needsAttention && !childUnsettled($0) }.sorted { $0.updatedDate > $1.updatedDate })
 }
 
+/// How long a finished task of a conversation stays in its list.
+public let conversationFinishedWindow: TimeInterval = 24 * 3600
+
+/// The tasks of one Her conversation, as the capsule under her avatar and its list show them (docs/her-team.md §17).
+public struct ConversationTasks: Equatable {
+    /// The team's state over them alone: no requests to connect, and only what finished in the last 24 hours.
+    public var team: TeamState
+    /// What a tap on the capsule goes through, the most urgent first: what waits, what failed, what runs.
+    public var active: [Session] { team.waiting + team.failed + team.running }
+    /// The list's rows: the active ones, then what finished, the latest first.
+    public var list: [Session] { active + team.finished }
+}
+
+/// The tasks of the conversation that holds a card of each of `ids` (Her started them there, or asked more of them
+/// there): the team's state as the whole team's is drawn, so a task whose own Her sub-agents work still runs, kept to
+/// those. What else waits, failed or runs is the sidebar's. The same as @hermesh/core's conversationTasks.
+public func conversationTasks(_ sessions: [Session], ids: some Sequence<String>, now: Date) -> ConversationTasks {
+    let mine = Set(ids)
+    let all = teamState(sessions, requests: 0)
+    func of(_ list: [Session]) -> [Session] { list.filter { mine.contains($0.sessionID) } }
+    return ConversationTasks(team: TeamState(
+        waiting: of(all.waiting), requests: 0, failed: of(all.failed), running: of(all.running),
+        finished: of(all.finished).filter { now.timeIntervalSince($0.updatedDate) < conversationFinishedWindow }))
+}
+
 /// The sessions at hand by coding agent, as the menu's rail shows them (docs/her-team.md §16): those waiting for
 /// the owner, then those that failed, then those at work, each kind in teamState's order; each agent once, in the
 /// order of its first session, with its sessions in that order. The same as @hermesh/core's liveByAgent.

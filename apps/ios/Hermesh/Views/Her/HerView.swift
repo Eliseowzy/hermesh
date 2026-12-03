@@ -23,11 +23,11 @@ struct HerView: View {
     }
 }
 
-/// One environment's Her: the menu button, her mark large in the middle with her name tag over its lower edge, and
-/// the conversation scrolling under them, fading as it reaches them. The tag says what the team is doing
-/// (docs/her-team.md §4.2) and opens the team panel; her mark opens her page (docs/her-panel-demo.html), where her
-/// work, her abilities and her settings are, or closes the panel while it shows; it is marked while something of hers
-/// waits for the owner. The header keeps its size and position while the keyboard opens.
+/// One environment's Her: the menu button, her mark large in the middle with the capsule over its lower edge, and
+/// the conversation scrolling under them, fading as it reaches them. The capsule says what goes on in this
+/// conversation (docs/her-team.md §17); her mark opens her page (docs/her-panel-demo.html), where her work, her
+/// abilities, her settings and the machine she runs on are, or closes ⌄'s list while it shows. The header keeps its
+/// size and position while the keyboard opens.
 private struct HerPage: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var phase
@@ -36,22 +36,8 @@ private struct HerPage: View {
     @Environment(\.barsOnTheSide) private var sideBars
     @Environment(\.menuCoversPage) private var menuCoversPage
     let machine: HerMachine
-    /// The team panel shows.
+    /// The capsule's list of this conversation's tasks shows.
     @State private var team = false
-    /// The add-environment sheet shows from ⋯.
-    @State private var addingEnvironment = false
-    /// The environments show, from the left of the name tag (docs/her-env-switch-demo.html).
-    @State private var choosingEnvironment = false
-    /// What the environments sheet goes on to once it is down: another environment, or adding one.
-    @State private var afterChoosing: AfterChoosing?
-    /// How far a sideways swipe on the top has gone, which the conversation follows.
-    @State private var swipe: CGFloat = 0
-    /// Whether letting go of the swipe now goes to the next environment; a tick each time it changes.
-    @State private var swipeArmed = false
-    @State private var swipeEndedAt: TimeInterval = 0
-    @State private var swipeHaptic = UISelectionFeedbackGenerator()
-    /// How wide the top is, which the swipe is measured against.
-    @State private var barWidth: CGFloat = 390
     /// How tall the status bar is, where the conversation fades out.
     @State private var statusBar: CGFloat = 0
     /// How tall the bar under it is (the buttons, her mark and the tag), where the conversation fades out.
@@ -72,9 +58,6 @@ private struct HerPage: View {
         // The whole page whatever shows: her mark at the top and the panel's dim over all of it, not around a
         // status as tall as its words.
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // A swipe on the top to another environment: the conversation follows the finger.
-        .offset(x: swipe)
-        .opacity(1 - min(0.5, abs(swipe) / max(barWidth, 1) * 0.7))
         .background(Color(.systemBackground))
         // Scrolled up, the conversation fades out in a short band at the bar's lower edge and is gone under her mark,
         // the buttons and the clock: no blurred message reads behind them, and no line where a blur would stop.
@@ -84,23 +67,9 @@ private struct HerPage: View {
         .overlay(alignment: .top) {
             HerTopFade(height: max(statusBar + barHeight - fade, statusBar), fade: fade)
         }
-        // Over the conversation and its composer, under her mark: the panel grows from where the tag is.
+        // Over the conversation and its composer, under the capsule, not dimming them: the list grows from the capsule.
         .overlay(alignment: .top) {
-            if team {
-                ZStack(alignment: .top) {
-                    Color.black.opacity(0.22).ignoresSafeArea()
-                        .onTapGesture { showTeam(false) }
-                        .accessibilityElement()
-                        .accessibilityLabel("Close")
-                        .accessibilityAddTraits(.isButton)
-                        .accessibilityAction { showTeam(false) }
-                        .accessibilityIdentifier("team-close")
-                    TeamPanel { showTeam(false) }
-                        .padding(.top, -tagHeight - 4)
-                        .transition(still ? .opacity : .scale(scale: 0.3, anchor: .top).combined(with: .opacity))
-                }
-                .transition(.opacity)
-            }
+            if team { HerTaskListOverlay(chat: chat) { showTeam(false) } }
         }
         .toolbar(sideBars && !menuCoversPage ? .visible : .hidden, for: .navigationBar)
         // With the bars on the side (iPhone Duo), the menu button and Progress are in the system's bar while in view.
@@ -135,66 +104,6 @@ private struct HerPage: View {
         // Nothing is unread while the owner looks.
         .task(id: [chat.bot?.unread ?? 0, chat.envUp ? 1 : 0, phase == .active ? 1 : 0]) { if phase == .active { await chat.markRead() } }
         .herAISharingAlert(chat)
-        .sheet(isPresented: $addingEnvironment) { HerAddSheet().environment(model) }
-        .sheet(isPresented: $choosingEnvironment, onDismiss: {
-            switch afterChoosing {
-            case .go(let id): go(to: id)
-            case .add: addingEnvironment = true
-            case nil: break
-            }
-            afterChoosing = nil
-        }) {
-            HerEnvironmentsSheet(current: machine.machineID) { e in
-                if e.machineID != machine.machineID { afterChoosing = .go(e.machineID) }
-                choosingEnvironment = false
-            } add: {
-                afterChoosing = .add
-                choosingEnvironment = false
-            }
-            .environment(model)
-        }
-    }
-
-    private enum AfterChoosing { case go(String), add }
-
-    private var envs: [HerMachine] { herEnvironments(model.machines) }
-
-    /// To another environment: its page takes this one's place.
-    private func go(to id: String) {
-        withAnimation(still ? nil : .snappy(duration: 0.3)) { model.her.machine = id }
-    }
-
-    /// A swipe just ended: the tap that may end it too is not one.
-    private var justSwiped: Bool { CACurrentMediaTime() - swipeEndedAt < 0.3 }
-
-    /// A sideways swipe on the top, to the environment before or after this one (docs/her-env-switch-demo.html): the
-    /// conversation follows the finger; past the line letting go goes there, with a tick as it is crossed, either way.
-    private var envSwipe: some Gesture {
-        DragGesture(minimumDistance: 16)
-            .onChanged { v in
-                guard swipe != 0 || abs(v.translation.width) > abs(v.translation.height) else { return }
-                let can = herNeighbor(envs, of: machine.machineID, step: v.translation.width < 0 ? 1 : -1) != nil
-                if swipe == 0 { swipeHaptic.prepare() }
-                swipe = can ? v.translation.width : v.translation.width * 0.22
-                let armed = can && herSwipeArmed(Double(swipe), width: Double(barWidth), armed: swipeArmed)
-                if armed != swipeArmed {
-                    swipeArmed = armed
-                    swipeHaptic.selectionChanged()
-                    swipeHaptic.prepare()
-                }
-            }
-            .onEnded { v in
-                defer { swipeArmed = false }
-                guard swipe != 0 else { return }
-                swipeEndedAt = CACurrentMediaTime()
-                let flung = abs(v.predictedEndTranslation.width) > barWidth * 0.6 && (v.predictedEndTranslation.width < 0) == (swipe < 0)
-                if swipeArmed || flung, let next = herNeighbor(envs, of: machine.machineID, step: swipe < 0 ? 1 : -1) {
-                    if !swipeArmed { swipeHaptic.selectionChanged() }
-                    go(to: next.machineID)
-                } else {
-                    withAnimation(still ? nil : .spring(response: 0.35, dampingFraction: 0.8)) { swipe = 0 }
-                }
-            }
     }
 
     private func header(_ chat: HerChat, state: HerEnvState) -> some View {
@@ -217,61 +126,14 @@ private struct HerPage: View {
             }
             VStack(spacing: -16) {
                 avatar(chat, size: 72).zIndex(1)
-                tagRow(chat, state: state)
+                HerCapsule(chat: chat, machine: machine, name: chat.bot?.name ?? "Her", listing: Binding(get: { team }, set: { showTeam($0) }))
             }
         }
         // The tag's words grow with the text size, up to what the top has room for.
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .padding(.horizontal, 16).padding(.bottom, 4)
         .keyboardAwayOnTap()
-        // Only the top swipes to another environment: a message swiped left replies to it.
-        .simultaneousGesture(envSwipe, including: envs.count > 1 ? .all : .subviews)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { barWidth = $0 }
-    }
-
-    /// The name tag, and while Her runs on several machines the environments before and after this one beside it,
-    /// fading toward the edges: a tap goes there (docs/her-env-switch-demo.html).
-    private func tagRow(_ chat: HerChat, state: HerEnvState) -> some View {
-        let envs = self.envs
-        let many = envs.count > 1
-        return HStack(spacing: 0) {
-            if many { neighbor(herNeighbor(envs, of: machine.machineID, step: -1), before: true) }
-            tag(chat, state: state, place: many ? machine.machineName : nil)
-            if many { neighbor(herNeighbor(envs, of: machine.machineID, step: 1), before: false) }
-        }
-        .offset(x: swipe * 0.3)
-    }
-
-    private func neighbor(_ e: HerMachine?, before: Bool) -> some View {
-        ZStack(alignment: before ? .trailing : .leading) {
-            Color.clear.frame(height: 44)
-            if let e {
-                Button { go(to: e.machineID) } label: {
-                    HStack(spacing: 5) {
-                        if e.her.unread > 0 { Circle().fill(Color.accentColor).frame(width: 6, height: 6) }
-                        if !herReachable(e) { Image(systemName: "moon.fill").imageScale(.small) }
-                        Text(e.machineName).lineLimit(1)
-                    }
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .fixedSize()
-                    .padding(.horizontal, 10)
-                    .frame(height: 44)
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Text(verbatim: e.machineName))
-                .accessibilityValue(Text(verbatim: herEnvironmentDetail(e)))
-                .accessibilityIdentifier(before ? "her-env-previous" : "her-env-next")
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .clipped()
-        .mask {
-            LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.75)],
-                           startPoint: before ? .leading : .trailing, endPoint: before ? .trailing : .leading)
-        }
     }
 
     private func avatar(_ chat: HerChat, size: CGFloat) -> some View {
@@ -284,74 +146,17 @@ private struct HerPage: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(chat.bot?.name ?? "Her"))
-        .accessibilityHint(team ? Text("Closes the team panel") : Text("Opens Her’s page"))
+        .accessibilityHint(team ? Text("Closes the task list") : Text("Opens Her’s page"))
         .accessibilityIdentifier("her-avatar")
     }
-
-    /// Her's name tag. While Her runs on several machines it splits: the machine on the left, never covered by Her's
-    /// status, opening the environments; what goes on on the right, opening the team panel as before.
-    private func tag(_ chat: HerChat, state: HerEnvState, place: String?) -> some View {
-        let words = HerTag(name: chat.bot?.name ?? "Her",
-                           session: chat.live,
-                           team: teamState(model.sessions, requests: model.pairings.count),
-                           paused: phase != .active,
-                           place: place)
-        return Group {
-            if let place {
-                HStack(spacing: 0) {
-                    Button {
-                        if !justSwiped { choosingEnvironment = true }
-                    } label: {
-                        Text(verbatim: place).font(.headline).lineLimit(1)
-                            .padding(.leading, 14).padding(.trailing, 10)
-                            .frame(height: tagHeight)
-                            .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint(Text("Shows Her’s environments"))
-                    .accessibilityIdentifier("her-env-switch")
-                    Capsule().fill(.tertiary).frame(width: 1, height: 14)
-                    Button {
-                        if !justSwiped { showTeam(true) }
-                    } label: {
-                        words
-                            .frame(height: tagHeight)
-                            .padding(.leading, 10).padding(.trailing, 14)
-                            .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint(Text("Shows what your agents are doing"))
-                    .accessibilityIdentifier("her-tag")
-                }
-                .glassEffect(.regular.interactive(), in: .capsule)
-            } else {
-                Button {
-                    showTeam(true)
-                } label: {
-                    words
-                        .frame(height: tagHeight)
-                        .padding(.horizontal, 14)
-                        .glassEffect(.regular.interactive(), in: .capsule)
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint(Text("Shows what your agents are doing"))
-                .accessibilityIdentifier("her-tag")
-            }
-        }
-        // The panel takes its place.
-        .opacity(team ? 0 : 1)
-        .allowsHitTesting(!team)
-    }
-
-    private let tagHeight: CGFloat = 36
 
     private func showTeam(_ on: Bool) {
         if on { hideKeyboard() }
         withAnimation(still ? .easeOut(duration: 0.15) : .snappy(duration: 0.36, extraBounce: 0.08)) { team = on }
     }
 
-    /// ⋯: the environment's Remote Desktop and console, another environment, Her's settings. The environments are the
-    /// name tag's.
+    /// ⋯: the environment's Remote Desktop and console, Her's settings. The environments are her page's
+    /// (docs/her-team.md §17).
     @ViewBuilder private var herMoreMenuItems: some View {
         if machine.canShowRemoteDesktopInMenu {
             Button("Remote Desktop", systemImage: "display") {
@@ -366,10 +171,6 @@ private struct HerPage: View {
             }
             .disabled(!herReachable(machine))
             .accessibilityIdentifier("her-more-console")
-            Button("Add Environment…", systemImage: "plus") {
-                addingEnvironment = true
-            }
-            .accessibilityIdentifier("her-more-add-environment")
             Button("Her’s Settings", systemImage: "gearshape") {
                 model.path.append(.herSettings)
             }
@@ -378,215 +179,73 @@ private struct HerPage: View {
     }
 }
 
-/// Her's environments, from the left of her name tag (docs/her-env-switch-demo.html): each with whether it is online
-/// and what is unread there, the one shown checked; a tap goes there. Add Environment last.
-private struct HerEnvironmentsSheet: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    let current: String
-    let choose: (HerMachine) -> Void
-    let add: () -> Void
-
-    var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    ForEach(herEnvironments(model.machines), id: \.machineID) { e in
-                        HerEnvironmentRow(environment: e, current: e.machineID == current) { choose(e) }
-                    }
-                }
-                Section {
-                    Button("Add Environment…", systemImage: "plus", action: add)
-                        .accessibilityIdentifier("her-envs-add")
-                }
-            }
-            .navigationTitle("Environments")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(role: .close) { dismiss() } } }
-        }
-        .presentationDetents([.medium, .large])
-    }
-}
-
-/// Above Her's box on her page: another environment with something unread, the most first, as a line that goes there
-/// (docs/her-env-switch-demo.html).
-struct HerElsewhere: View {
+/// Over Her's box while she runs on more than one machine (docs/her-team.md §17), as a new session's box shows its
+/// branch: the machine shown ("· Offline" while it is), opening the environments (each with whether it is online and
+/// what is unread there, the one shown checked, then Add Environment); beside it another one with something unread,
+/// the most first, which goes there.
+struct HerEnvPlace: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var still
-    let current: String
+    let machine: HerMachine
+    @State private var adding = false
 
     var body: some View {
-        if let e = herUnreadElsewhere(model.machines, excluding: current).first {
-            Button {
-                withAnimation(still ? nil : .snappy(duration: 0.3)) { model.her.machine = e.machineID }
-            } label: {
-                HStack(spacing: 7) {
-                    Circle().fill(Color.accentColor).frame(width: 7, height: 7)
-                    Text("\(Int(e.her.unread)) unread on \(e.machineName)").lineLimit(1)
-                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
-                }
-                .font(.footnote.weight(.medium))
-                .padding(.horizontal, 14)
-                .frame(minHeight: 36)
-                .glassEffect(.regular.interactive(), in: .capsule)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("her-elsewhere")
-        }
-    }
-}
-
-/// Her's name tag under her avatar: her name, and what the team is doing; while Her answers (and isn't awaiting
-/// approval), her live status replaces her name in place. The connection is said in the `···` bubble at the foot of
-/// her conversation (`HerConnectionBubble`). With a `place` (the machine, on the tag's left half), what goes on alone:
-/// her status, the team's words, or quiet, the team's mark.
-private struct HerTag: View {
-    @Environment(\.accessibilityReduceMotion) private var still
-    let name: String
-    let session: HerSession?
-    let team: TeamState
-    /// Nothing turns while the app is not in front.
-    let paused: Bool
-    var place: String? = nil
-
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: session?.live?.retryAt != nil ? 1 : 60)) { tick in
-            let status = session.flatMap { herStatus($0, now: tick.date.timeIntervalSince1970 * 1000) }
-            let statusText = status.map(Self.words(for:))
-            content(statusText: statusText)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(verbatim: spoken(statusText: statusText)))
-        }
-    }
-
-    private func content(statusText: String?) -> some View {
-        HStack(spacing: 7) {
-            if place == nil || statusText != nil {
-                HStack(spacing: 5) {
-                    if let statusText {
-                        Text(verbatim: statusText)
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(Color(.label))
-                            .shimmer(paused: paused)
-                    } else {
-                        Text(name).font(.headline)
+        let envs = herEnvironments(model.machines)
+        if envs.count > 1 {
+            HStack(spacing: 6) {
+                Menu {
+                    Section {
+                        ForEach(envs, id: \.machineID) { e in
+                            Button { go(e.machineID) } label: {
+                                Text(e.machineName)
+                                Text(herEnvironmentDetail(e))
+                                if e.machineID == machine.machineID { Image(systemName: "checkmark") }
+                            }
+                            .accessibilityIdentifier("her-env-\(e.machineName)")
+                        }
                     }
-                }
-            }
-            if team.tag == .quiet {
-                // Quiet beside the machine's name: the team is still a tap away.
-                if place != nil && statusText == nil { Image(systemName: "person.2").foregroundStyle(.tertiary) }
-            } else {
-                if place == nil || statusText != nil { Capsule().fill(.tertiary).frame(width: 1, height: 14) }
-                switch team.tag {
-                case .waiting(let agent):
-                    dot(.orange)
-                    Text("\(agentShortTitle(agent)) is waiting").foregroundStyle(.orange)
-                case .needYou(let n):
-                    dot(.orange)
-                    Text("\(n) need you").foregroundStyle(.orange)
-                case .failed(let n):
-                    dot(.red)
-                    Text("\(n) failed")
-                case .working(let n):
-                    HStack(spacing: -5) {
-                        ForEach(team.runningAgents.prefix(3), id: \.self) { AgentLogo(id: $0, size: 18) }
-                    }
-                    Text("\(n) working").foregroundStyle(.secondary).shimmer(paused: paused)
-                case .quiet:
-                    EmptyView()
-                }
-                if !team.running.isEmpty {
-                    if case .working = team.tag {} else {
-                        Text("\(team.running.count) working").foregroundStyle(.secondary).monospacedDigit().shimmer(paused: paused)
-                    }
-                }
-            }
-        }
-        .font(.subheadline.weight(.medium))
-        .lineLimit(1)
-        .animation(still ? nil : .snappy, value: team.tag)
-        .animation(still ? nil : .easeInOut(duration: 0.2), value: statusText)
-    }
-
-    fileprivate static func words(for status: HermeshHer.HerStatus) -> String {
-        switch status {
-        case .typing: String(localized: "Typing…")
-        case .compacting: String(localized: "Compacting…")
-        case .retrying: String(localized: "Retrying…")
-        }
-    }
-
-    /// What the tag says, in words.
-    private func spoken(statusText: String?) -> String {
-        var parts = [statusText ?? (place == nil ? name : String(localized: "Team"))]
-        switch team.tag {
-        case .waiting(let agent): parts.append(String(localized: "\(agentShortTitle(agent)) is waiting"))
-        case .needYou(let n): parts.append(String(localized: "\(n) need you"))
-        case .failed(let n): parts.append(String(localized: "\(n) failed"))
-        case .working(let n): parts.append(String(localized: "\(n) working"))
-        case .quiet: break
-        }
-        if case .working = team.tag {} else if team.tag != .quiet && !team.running.isEmpty { parts.append(String(localized: "\(team.running.count) working")) }
-        return parts.joined(separator: ", ")
-    }
-
-    private func dot(_ color: Color) -> some View { Circle().fill(color).frame(width: 9, height: 9) }
-}
-
-/// The team panel (docs/her-team.md §4.3): what needs the owner, answered in place where one tap can, what
-/// runs and what ended last, on glass under Her's mark; its head leads to Work.
-private struct TeamPanel: View {
-    @Environment(AppModel.self) private var model
-    let close: () -> Void
-
-    var body: some View {
-        let team = teamState(model.sessions, requests: model.pairings.count)
-        let today = model.work[.today]?.sessions
-        // As tall as what it lists, and scrolling once that is taller than the page.
-        ViewThatFits(in: .vertical) {
-            content(team, today: today)
-            ScrollView { content(team, today: today) }.scrollIndicators(.hidden)
-        }
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 34, style: .continuous))
-        // Short of the composer's row however much it lists: the dim to tap stays in sight on a small iPhone.
-        .padding(.horizontal, 10).padding(.bottom, 88)
-        .task { await model.loadWork(.today) }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("team-panel")
-    }
-
-    private func content(_ team: TeamState, today: Int?) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Team").font(.title2.bold())
-                Spacer()
-                Button {
-                    close()
-                    model.open(.overview)
+                    Button("Add Environment…", systemImage: "plus") { adding = true }
+                        .accessibilityIdentifier("her-env-add")
                 } label: {
-                    HStack(spacing: 3) {
-                        if let today { Text("Today · \(today) sessions") } else { Text("Overview") }
-                        Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                    HStack(spacing: 5) {
+                        MachineDeviceIcon(machine: machine, size: 13).foregroundStyle(.secondary)
+                        Text(machine.machineName).foregroundStyle(.primary).lineLimit(1).truncationMode(.middle)
+                        if !herReachable(machine) { Text(verbatim: "· \(String(localized: "Offline"))").foregroundStyle(.tertiary) }
+                        Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
                     }
-                    .font(.subheadline).foregroundStyle(.secondary)
-                    .frame(minHeight: 44).contentShape(.rect)
+                    .font(.footnote.weight(.medium))
+                    .padding(.horizontal, 10).frame(height: 32)
+                    // Solid: the conversation scrolls under this row unblurred, and must not read through it.
+                    .background(Color(.secondarySystemBackground), in: Capsule())
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("team-work")
+                .tint(.primary)
+                .accessibilityLabel(Text(verbatim: machine.machineName))
+                .accessibilityHint(Text("Shows Her’s environments"))
+                .accessibilityIdentifier("her-env")
+                if let e = herUnreadElsewhere(model.machines, excluding: machine.machineID).first {
+                    Button { go(e.machineID) } label: {
+                        HStack(spacing: 5) {
+                            Circle().fill(Color.accentColor).frame(width: 6, height: 6)
+                            Text("\(Int(e.her.unread)) unread on \(e.machineName)").lineLimit(1)
+                        }
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .padding(.horizontal, 10).frame(height: 30)
+                        .background(Color(.secondarySystemBackground), in: Capsule())
+                    }
+                    .tint(.primary)
+                    .accessibilityIdentifier("her-elsewhere")
+                }
+                Spacer(minLength: 0)
             }
-            .padding(.horizontal, 8)
-            .contentShape(.rect)
-            .simultaneousGesture(DragGesture(minimumDistance: 20).onEnded { drag in
-                if drag.translation.height < -30 && abs(drag.translation.height) > abs(drag.translation.width) { close() }
-            })
-            if team.waiting.isEmpty && team.running.isEmpty && team.failed.isEmpty && model.pairings.isEmpty {
-                Text("Nothing is running now.").font(.callout).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity).padding(.vertical, 18)
-            }
-            TeamLists(team: team, pairings: model.pairings, finished: 2, finishedTitle: "Just Finished", fill: AnyShapeStyle(Color(.secondarySystemGroupedBackground).opacity(0.72)))
+            .padding(.horizontal, 18)
+            .padding(.bottom, 8)
+            .sheet(isPresented: $adding) { HerAddSheet().environment(model) }
         }
-        .padding(.horizontal, 12).padding(.top, 30).padding(.bottom, 14)
+    }
+
+    private func go(_ id: String) {
+        guard id != machine.machineID else { return }
+        withAnimation(still ? nil : .snappy(duration: 0.3)) { model.her.machine = id }
     }
 }
 
@@ -620,16 +279,17 @@ private struct HerConnections: ViewModifier {
 }
 
 /// A conversation of the owner's with Her besides her main one, opened from the task list (docs/her-conversations.md §3.2):
-/// Her's chat on that conversation, under the same Her header as her main page (her large animated mark, her floating name
-/// and team capsule, and Progress on the right), plus ⋯ for this conversation's actions and Her's settings.
+/// Her's chat on that conversation, under the same Her header as her main page (her large animated mark, the capsule
+/// saying what goes on in this conversation, and Progress on the right), plus ⋯ for this conversation's actions and
+/// Her's settings.
 struct HerConversationPage: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.barsOnTheSide) private var sideBars
     @Environment(\.menuCoversPage) private var menuCoversPage
     let sessionID: String
     var isRoot = true
+    /// The capsule's list of this conversation's tasks shows.
     @State private var team = false
     @State private var statusBar: CGFloat = 0
     @State private var barHeight: CGFloat = 0
@@ -639,7 +299,6 @@ struct HerConversationPage: View {
     @State private var offlinePrompt: (text: String, sent: Date?, attachments: [Hermesh_Session_V1_AttachmentRef])?
 
     private let fade: CGFloat = 20
-    private let tagHeight: CGFloat = 36
 
     private var session: Session? { model.session(sessionID) }
     private var machine: HerMachine? { session.flatMap { s in model.machines.first { $0.machineID == s.machineID } } }
@@ -701,7 +360,9 @@ struct HerConversationPage: View {
         .overlay(alignment: .top) {
             HerTopFade(height: max(statusBar + barHeight - fade, statusBar), fade: fade)
         }
-        .overlay(alignment: .top) { teamOverlay }
+        .overlay(alignment: .top) {
+            if team { HerTaskListOverlay(chat: chat) { showTeam(false) } }
+        }
         .safeAreaBar(edge: .top) {
             VStack(spacing: 6) {
                 header(session: session, machine: machine, chat: chat, convID: convID)
@@ -713,24 +374,6 @@ struct HerConversationPage: View {
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 }
         }
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { statusBar = $0 }
-    }
-
-    @ViewBuilder private var teamOverlay: some View {
-        if team {
-            ZStack(alignment: .top) {
-                Color.black.opacity(0.22).ignoresSafeArea()
-                    .onTapGesture { showTeam(false) }
-                    .accessibilityElement()
-                    .accessibilityLabel("Close")
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityAction { showTeam(false) }
-                    .accessibilityIdentifier("team-close")
-                TeamPanel { showTeam(false) }
-                    .padding(.top, -tagHeight - 4)
-                    .transition(still ? .opacity : .scale(scale: 0.3, anchor: .top).combined(with: .opacity))
-            }
-            .transition(.opacity)
-        }
     }
 
     @ToolbarContentBuilder
@@ -829,26 +472,11 @@ struct HerConversationPage: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text(chat.bot?.name ?? "Her"))
-                .accessibilityHint(team ? Text("Closes the team panel") : Text("Opens Her’s page"))
+                .accessibilityHint(team ? Text("Closes the task list") : Text("Opens Her’s page"))
                 .accessibilityIdentifier("her-avatar")
                 .zIndex(1)
 
-                Button {
-                    showTeam(true)
-                } label: {
-                    HerTag(name: chat.bot?.name ?? "Her",
-                           session: chat.live,
-                           team: teamState(model.sessions, requests: model.pairings.count),
-                           paused: phase != .active)
-                        .frame(height: tagHeight)
-                        .padding(.horizontal, 14)
-                        .glassEffect(.regular.interactive(), in: .capsule)
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint(Text("Shows what your agents are doing"))
-                .accessibilityIdentifier("her-tag")
-                .opacity(team ? 0 : 1)
-                .allowsHitTesting(!team)
+                HerCapsule(chat: chat, machine: machine, name: chat.bot?.name ?? "Her", listing: Binding(get: { team }, set: { showTeam($0) }))
             }
         }
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)

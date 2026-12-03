@@ -1,5 +1,6 @@
 import HermeshHer
 import HermeshKit
+import HermeshProto
 import HermeshSessions
 import QuickLook
 import SwiftUI
@@ -54,7 +55,9 @@ struct HerConversation: View {
         let rows = herWithOnboarding(said + waiting, place, at: chat.flow?.at ?? .now)
         let busy = chat.live.flatMap(herBusyBubble)
         let asking = chat.convUp ? chat.live.flatMap(herPendingApproval) : nil
-        FollowingConnection(machine: machine, linkUp: herLinkUp(chat, state: state), chat: chat, state: state) { notice, openDiagnostics in
+        FollowingConnection(machine: machine, linkUp: herLinkUp(chat, state: state), chat: chat, state: state) { link, openDiagnostics in
+            // The machine offline is the capsule's to say (docs/her-team.md §17); the link's own troubles stay here.
+            let notice = link == .offline ? nil : link
             ScrollViewReader { proxy in
                 ScrollView {
                     HerRows(chat: chat, rows: rows, earlier: chat.live?.before != nil, busy: busy, notice: notice,
@@ -127,6 +130,9 @@ struct HerConversation: View {
                 }
                 .onChange(of: rows.count) { scheduleAlign() }
                 .onChange(of: rows.last?.key) { scheduleAlign() }
+                // The connection's bubble at the foot comes and goes with an animation: once it has settled, what
+                // was last is still in view, above the row and the box (not under them).
+                .onChange(of: notice) { alignAfterGrowing() }
                 .scrollDismissesKeyboard(.interactively)
                 .keyboardAwayOnTap()
                 .overlay {
@@ -134,6 +140,12 @@ struct HerConversation: View {
                         HerEmpty(chat: chat, machine: machine, loading: noModel || (chat.session == nil && state == .ready),
                                  notice: notice, openDiagnostics: openDiagnostics)
                     }
+                }
+                // The machines over the box (docs/her-team.md §17): an inset of its own, not part of the bar, so the
+                // bar's soft edge stays on the box alone and what scrolls under this row is not blurred; and "to the
+                // end", laid out past it, keeps its place over the box.
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if !archived && asking == nil && elsewhere { HerEnvPlace(machine: machine) }
                 }
                 .overlay(alignment: .bottom) {
                     if !archived {
@@ -150,10 +162,7 @@ struct HerConversation: View {
                         if let asking {
                             HerApprovalPanel(chat: chat, approval: asking.approval, agent: asking.agent, waiting: asking.waiting).id(asking.approval.callID)
                         } else {
-                            VStack(spacing: 8) {
-                                if elsewhere { HerElsewhere(current: machine.machineID) }
-                                HerComposer(chat: chat, machine: machine, state: state, noModel: noModel)
-                            }
+                            HerComposer(chat: chat, machine: machine, state: state, noModel: noModel)
                         }
                     }
                 }
@@ -239,6 +248,15 @@ extension HerConversation {
         alignTask = Task { @MainActor in
             await Task.yield()
             guard !Task.isCancelled else { return }
+            alignScroll()
+        }
+    }
+
+    /// As scheduleAlign, and once more after what grew at the foot has finished animating in.
+    private func alignAfterGrowing() {
+        scheduleAlign()
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(350))
             alignScroll()
         }
     }
@@ -442,14 +460,25 @@ private struct HerRow: View {
                     .environment(\.messageMarks, chat.markedWords[row.key] ?? [])
                     .environment(\.messageFlash, chat.quoteFlash?.key == row.key ? chat.quoteFlash?.text : nil)
             }
-            .padding(marked ? 8 : 0)
-            .background(marked ? Color.yellow.opacity(0.22) : .clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .padding(marked ? -8 : 0)
+            .padding(marked && !isCard ? 8 : 0)
+            .background(marked && !isCard ? Color.yellow.opacity(0.22) : .clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .padding(marked && !isCard ? -8 : 0)
+            // A session's card the capsule went to (docs/her-team.md §17): ringed, the ring fading.
+            .overlay {
+                if isCard {
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .strokeBorder(Color.accentColor, lineWidth: 2)
+                        .opacity(marked ? 1 : 0)
+                        .allowsHitTesting(false)
+                }
+            }
         }
         .padding(.top, previous.map { herGap(joined: !timed && row.side != nil && row.side == $0.side) } ?? 0)
     }
 
     private func date(_ ms: Double) -> Date { Date(timeIntervalSince1970: ms / 1000) }
+
+    private var isCard: Bool { if case .session = row.kind { true } else { false } }
 
     /// One of the owner's files, from where it was uploaded on Her's machine.
     private func open(_ path: String) {
@@ -819,16 +848,81 @@ extension View {
 
 /// A coding session Her started or works on, where she last did (docs/her-team.md §4.4): the agent, the title, where it
 /// runs, and how it stands now, kept current from the sessions the app holds; it opens the session's page. One the
-/// app holds no more (deleted, or older than what it keeps) shows as the call named it, without a state. It
-/// answers no question: news of her own sessions goes to Her first.
+/// app holds no more (deleted, or older than what it keeps) shows as the call named it, without a state. While it
+/// waits for the owner, its question under it: answered here when one tap can (docs/her-team.md §17), else a way to
+/// the session to answer it there.
 struct HerSessionCard: View {
     @Environment(AppModel.self) private var model
     let started: HerStarted
+    @State private var sending = false
 
     var body: some View {
         let s = model.session(started.sessionID)
+        if let s, s.status == .waitingInput, let q = s.pendingQuestion {
+            VStack(alignment: .leading, spacing: 0) {
+                card(s)
+                question(s, q)
+            }
+            .herReply()
+            .herSide()
+            // No identifier out here: an outer one would take the answers' own (quick-answer-…).
+            .accessibilityElement(children: .contain)
+        } else {
+            card(s).herReply().herSide()
+        }
+    }
+
+    private func question(_ s: Session, _ q: Question) -> some View {
+        let choice = quickChoice(q)
+        let item = choice ?? q.items.first
+        return VStack(alignment: .leading, spacing: 10) {
+            if let item, !(item.text.isEmpty && item.header.isEmpty) {
+                Text(item.text.isEmpty ? item.header : item.text).font(.callout).lineLimit(2)
+                    .accessibilityIdentifier("her-card-question")
+            }
+            if let choice {
+                let options = choice.options.map(\.label)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { answers(s, options, item: choice.id) }
+                    VStack(spacing: 8) { answers(s, options, item: choice.id) }
+                }
+                .disabled(sending)
+            } else {
+                Button { model.openSession(s.sessionID) } label: {
+                    HStack(spacing: 3) {
+                        Text("Open to Answer")
+                        Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.accentColor)
+                .accessibilityIdentifier("her-card-open-to-answer")
+            }
+        }
+        .padding(.leading, 52).padding(.trailing, 12).padding(.bottom, 12)
+    }
+
+    private func answers(_ s: Session, _ options: [String], item: String) -> some View {
+        ForEach(options, id: \.self) { o in
+            Button {
+                sending = true
+                Task {
+                    _ = await model.answer(s, answers: [Answer.with { $0.itemID = item; $0.selected = [o] }], decline: false)
+                    sending = false
+                }
+            } label: {
+                Text(o).lineLimit(1).frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.glass)
+            .accessibilityIdentifier("quick-answer-\(o)")
+        }
+    }
+
+    private func card(_ s: Session?) -> some View {
         let agent = s?.agent ?? started.agent
-        Button { model.openSession(started.sessionID) } label: {
+        return Button { model.openSession(started.sessionID) } label: {
             HStack(alignment: .top, spacing: 10) {
                 AgentLogo(id: agent, size: 30)
                 VStack(alignment: .leading, spacing: 2) {
@@ -846,8 +940,6 @@ struct HerSessionCard: View {
         }
         .buttonStyle(.plain)
         .disabled(s == nil)
-        .herReply()
-        .herSide()
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("her-session-\(s?.displayTitle ?? started.title)")
     }

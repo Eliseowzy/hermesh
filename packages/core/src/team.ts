@@ -44,6 +44,10 @@ export function teamState(sessions: Session[], requests: number): TeamState {
     .filter((s) => isActive(s) || (!needsAttention(s) && childActive(s)))
     .sort((a, b) => createdDate(b).getTime() - createdDate(a).getTime());
   const finished = latest(visible.filter((s) => !isActive(s) && !needsAttention(s) && !childUnsettled(s)));
+  return withTag(waiting, requests, failed, running, finished);
+}
+
+function withTag(waiting: Session[], requests: number, failed: Session[], running: Session[], finished: Session[]): TeamState {
   const tag: TeamTag =
     waiting.length === 1 && requests === 0 ? { kind: "waiting", agent: waiting[0].agent }
     : waiting.length + requests > 0 ? { kind: "needYou", count: waiting.length + requests }
@@ -51,6 +55,34 @@ export function teamState(sessions: Session[], requests: number): TeamState {
     : running.length > 0 ? { kind: "working", count: running.length }
     : { kind: "quiet" };
   return { waiting, requests, failed, running, finished, tag, runningAgents: [...new Set(running.map((s) => s.agent))] };
+}
+
+/** How long a finished task of a conversation stays in its list. */
+export const CONVERSATION_FINISHED_MS = 24 * 60 * 60 * 1000;
+
+/** The tasks of one Her conversation, as the capsule under her avatar and its list show them (docs/her-team.md §17). */
+export interface ConversationTasks {
+  /** The team's state over them alone: no requests to connect, and only what finished in the last 24 hours. */
+  team: TeamState;
+  /** What a click on the capsule goes through, the most urgent first: what waits, what failed, what runs. */
+  active: Session[];
+  /** The list's rows: the active ones, then what finished, the latest first. */
+  list: Session[];
+}
+
+/**
+ * The tasks of the conversation that holds a card of each of `ids` (Her started them there, or asked more of them
+ * there): the team's state as the whole team's is drawn, so a task whose own Her sub-agents work still runs, kept to
+ * those. What else waits, failed or runs is the sidebar's.
+ */
+export function conversationTasks(sessions: Session[], ids: Iterable<string>, now: Date): ConversationTasks {
+  const mine = new Set(ids);
+  const all = teamState(sessions, 0);
+  const of = (list: Session[]) => list.filter((s) => mine.has(s.sessionId));
+  const finished = of(all.finished).filter((s) => now.getTime() - updatedDate(s).getTime() < CONVERSATION_FINISHED_MS);
+  const team = withTag(of(all.waiting), 0, of(all.failed), of(all.running), finished);
+  const active = [...team.waiting, ...team.failed, ...team.running];
+  return { team, active, list: [...active, ...finished] };
 }
 
 /**

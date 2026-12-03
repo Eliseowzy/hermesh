@@ -85,6 +85,14 @@ test("The overview: what waits is listed and one click answers a simple question
   await expect(needs.getByRole("listitem").filter({ hasText: "限流" })).toBeVisible();
   await expect(page.getByRole("region", { name: "最近完成" })).toContainText("写 hello");
   await snap(page, "team-work");
+  // With the sidebar hidden, its toggle says something there needs the owner, as the iPhone's menu button does
+  // (docs/her-team.md §17): an orange dot, and the count in its name.
+  await page.getByRole("button", { name: "隐藏边栏" }).click();
+  const show = page.getByTestId("show-sidebar");
+  await expect(show.locator(".side-float-dot")).toBeVisible();
+  await expect(show).toHaveAccessibleName(/^显示边栏 · \d+ 项需要处理$/);
+  await snap(page, "sidebar-hidden-needs-you");
+  await show.click();
 
   await question.getByRole("button", { name: "蓝", exact: true }).click();
   await expect(page.locator(".toast")).toHaveText("已回答：蓝");

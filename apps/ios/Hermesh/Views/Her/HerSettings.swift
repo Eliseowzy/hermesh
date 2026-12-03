@@ -76,6 +76,7 @@ private struct HerPageBody: View {
                 VStack(spacing: 10) {
                     HerAvatar(size: 88, busy: chat.live.map(herBusy) ?? false)
                     Text(chat.bot?.name ?? "Her").font(.title2.weight(.semibold))
+                    HerRunsOn(machine: machine).padding(.top, -4)
                 }
                 .frame(maxWidth: .infinity)
                 HerTabs(tab: $tab, workAttention: routineDot == .failed).padding(.top, 8)

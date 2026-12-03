@@ -2,7 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { FailureKind, FailureSchema, QuestionItemSchema, QuestionSchema, SessionStatus, type Session } from "@hermesh/proto/session";
 import { describe, expect, test } from "vitest";
 import { sessionSections, sessionView } from "./sessions";
-import { quickChoice, teamState } from "./team";
+import { conversationTasks, quickChoice, teamState } from "./team";
 import { ask, now, progressOf, session } from "./testing";
 
 const ids = (list: Session[]) => list.map((s) => s.sessionId);
@@ -96,5 +96,40 @@ describe("the list by who sent the work", () => {
     expect(ids(secs[2].sessions)).toEqual(["g2", "g1"]);
     // Without Her, the agents and the owner alone.
     expect(sessionSections(all, sessionView({ group: "sender" }), { archived: false, now }).map((s) => s.key)).toEqual(["c_chat", "c_grok", "c_her", "owner"]);
+  });
+});
+
+// The same table as HermeshKit's SessionsTests (docs/her-team.md §17), so both apps say the same.
+describe("a conversation's tasks", () => {
+  const waiting = (id: string, updated: number, agent = "codex") => {
+    const s = session(id, SessionStatus.WAITING_INPUT, { updated, agent });
+    ask(s);
+    return s;
+  };
+  const running = (id: string, created: number, agent = "claude") => session(id, SessionStatus.RUNNING, { created, updated: created + 5, agent });
+  const all = [
+    waiting("w1", -50), waiting("other", -5), failed("f1", -30), running("r1", -400), running("r2", -100, "codex"),
+    session("d1", SessionStatus.IDLE, { updated: -20 }), session("old", SessionStatus.IDLE, { updated: -25 * 3600 }), session("gone", SessionStatus.ARCHIVED),
+  ];
+
+  test("only those with a card in it; no requests to connect; what finished, for 24 hours", () => {
+    const c = conversationTasks(all, ["w1", "f1", "r1", "r2", "d1", "old", "gone"], now);
+    expect([ids(c.team.waiting), ids(c.team.failed), ids(c.team.running), ids(c.team.finished)]).toEqual([["w1"], ["f1"], ["r2", "r1"], ["d1"]]);
+    expect(c.team.requests).toBe(0);
+    expect(c.team.tag).toEqual({ kind: "waiting", agent: "codex" });
+  });
+
+  test("a click goes through what waits, what failed, what runs; the list adds what finished", () => {
+    const c = conversationTasks(all, ["d1", "r1", "f1", "w1", "r2"], now);
+    expect(ids(c.active)).toEqual(["w1", "f1", "r2", "r1"]);
+    expect(ids(c.list)).toEqual(["w1", "f1", "r2", "r1", "d1"]);
+  });
+
+  test("one state, the first that holds, and quiet once all are done", () => {
+    expect(conversationTasks(all, ["f1", "r1"], now).team.tag).toEqual({ kind: "failed", count: 1 });
+    expect(conversationTasks(all, ["r1", "r2"], now).team.tag).toEqual({ kind: "working", count: 2 });
+    expect(conversationTasks(all, ["r1", "r2"], now).team.runningAgents).toEqual(["codex", "claude"]);
+    expect(conversationTasks(all, ["d1", "old"], now).team.tag).toEqual({ kind: "quiet" });
+    expect(conversationTasks(all, [], now).list).toEqual([]);
   });
 });

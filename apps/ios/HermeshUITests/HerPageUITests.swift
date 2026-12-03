@@ -5,9 +5,9 @@ import XCTest
 /// her. In the largest text sizes, a machine's name keeps the row's width, on Machines and where Her is turned on, and
 /// the signing sheet's buttons are one over the other, in sight unscrolled (as Approve is at the usual size). Turned on where she takes a while to start
 /// (TestIPhone's her waits while the test says so, POST /her-slow), her page is the whole screen: her mark at the top,
-/// the team panel down from there over a dimmed page; past the usual while, it says so and offers her settings or
-/// another machine, and so does it when she couldn't start. Running: the panel stops short of the composer, and her
-/// mark over it closes it; while the keyboard is up her header stays in place, and the conversation
+/// the capsule under it her name alone; past the usual while, it says so and offers her settings or another machine,
+/// and so does it when she couldn't start. Running, with a task she started at work: the capsule's list stops short of
+/// the composer, and her mark over it closes it; while the keyboard is up her header stays in place, and the conversation
 /// fades as it reaches the top instead of reading under the clock.
 ///
 ///     HERMESH_IPHONE_E2E=1 HERMESH_IPHONE_GREP=testHerPage go test ./e2e -run 'TestIPhone$' -v -timeout 40m
@@ -31,7 +31,7 @@ extension HermeshUITests {
             try herStartingSlowly()
         }
         try herOnboarding()
-        try XCTContext.runActivity(named: "the panel stops short of the composer; her mark closes it") { _ in try herPanelRoom() }
+        try XCTContext.runActivity(named: "the capsule's list stops short of the composer; her mark closes it") { _ in try herPanelRoom() }
         try XCTContext.runActivity(named: "typing: the header stays in place, the conversation fading at the top") { _ in try herTypingRoom() }
     }
 
@@ -91,17 +91,10 @@ extension HermeshUITests {
             XCTAssertTrue(e.exists, id)
             XCTAssertLessThan(e.frame.minY, screen.height * 0.2, "\(id) at the top: \(e.frame) in \(screen)")
         }
-        tap("her-tag")
-        let panel = app.descendants(matching: .any)["team-panel"].firstMatch
-        XCTAssertTrue(panel.waitForExistence(timeout: 10), "the team panel")
-        sleep(1) // grown out of the tag
-        herShot("Her: starting, the team panel")
-        XCTAssertLessThan(panel.frame.minY, screen.height * 0.2, "the panel from the top: \(panel.frame)")
-        // The dimmed page under it, all of the screen: a tap under the panel closes it.
-        let dim = app.descendants(matching: .any)["team-close"].firstMatch
-        XCTAssertGreaterThan(dim.frame.maxY, screen.height * 0.9, "the dim to the foot: \(dim.frame)")
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: screen.midX, dy: panel.frame.maxY + 40)).tap()
-        XCTAssertTrue(panel.waitForNonExistence(timeout: 5), "closed by a tap under it")
+        // The capsule under her mark: nothing goes on in this conversation yet, so her name, which is no button.
+        let cap = app.descendants(matching: .any)["her-cap"].firstMatch
+        XCTAssertTrue(cap.exists && cap.frame.minY < screen.height * 0.2, "the capsule at the top: \(cap.frame)")
+        XCTAssertFalse(app.buttons["her-cap-go"].exists || app.buttons["her-cap-list"].exists, "nothing to press")
         // Past the usual while: it says so, and where to go meanwhile.
         XCTAssertTrue(app.descendants(matching: .any)["her-starting-long"].firstMatch.waitForExistence(timeout: 20), "taking longer than usual")
         XCTAssertTrue(app.buttons["her-status-settings"].isHittable && app.buttons["her-status-another"].isHittable, "her settings, another machine")
@@ -120,24 +113,31 @@ extension HermeshUITests {
     }
 
     func herPanelRoom() throws {
-        // Her's page with a model: the panel ends above the composer's row, the plus and Send still under the dim.
+        // Her's page with a model, and a task she starts that works a while: the capsule says so, and ⌄ (big enough
+        // to tap: 44 points) opens its list, which ends above the composer's row and dims nothing.
         let attach = app.descendants(matching: .any)["her-attach"].firstMatch
         XCTAssertTrue(attach.waitForExistence(timeout: 30), "the composer")
-        tap("her-tag")
-        let panel = app.descendants(matching: .any)["team-panel"].firstMatch
-        XCTAssertTrue(panel.waitForExistence(timeout: 10))
+        herSend(#"[[mock:mesh:session_start:{"project":"owner-mac/demo","agent":"gemini","prompt":"sleep 60s\nsay 做完了","title":"慢慢做"}]] 开工"#)
+        tap("her-allow-once", timeout: 60)
+        let go = app.buttons["her-cap-go"], chevron = app.buttons["her-cap-list"]
+        XCTAssertTrue(waitUntil(timeout: 60) { go.exists && go.label.contains("进行中") }, go.exists ? go.label : "no state")
+        XCTAssertGreaterThanOrEqual(chevron.frame.height, 43, "⌄ takes a 44-point tap: \(chevron.frame)")
+        herShot("Her: the capsule, a task at work")
+        chevron.tap()
+        let list = app.descendants(matching: .any)["her-tasks"].firstMatch
+        XCTAssertTrue(list.waitForExistence(timeout: 10))
         sleep(1)
-        XCTAssertLessThanOrEqual(panel.frame.maxY, attach.frame.minY + 1, "short of the composer: \(panel.frame), \(attach.frame)")
-        herShot("Her: the team panel, short of the composer")
+        XCTAssertLessThanOrEqual(list.frame.maxY, attach.frame.minY + 1, "short of the composer: \(list.frame), \(attach.frame)")
+        herShot("Her: the capsule's list, short of the composer")
         // Her mark, over it, closes it; her page stays shut.
         tap("her-avatar")
-        XCTAssertTrue(panel.waitForNonExistence(timeout: 5), "her mark closes the panel")
+        XCTAssertTrue(list.waitForNonExistence(timeout: 5), "her mark closes the list")
         XCTAssertFalse(app.buttons["her-tab-work"].exists, "not her page")
     }
 
     func herTypingRoom() throws {
         let avatar = app.buttons["her-avatar"]
-        let tag = app.buttons["her-tag"]
+        let tag = app.descendants(matching: .any)["her-cap"].firstMatch
         XCTAssertGreaterThan(avatar.frame.height, 60, "her mark large: \(avatar.frame)")
         let avatarFrame = avatar.frame
         let tagFrame = tag.frame
@@ -155,7 +155,7 @@ extension HermeshUITests {
         XCTAssertEqual(avatar.frame.midY, avatarFrame.midY, accuracy: 1)
         XCTAssertEqual(tag.frame.midY, tagFrame.midY, accuracy: 1)
         let menu = app.buttons["menu"]
-        XCTAssertTrue(tag.isHittable && tag.label.hasPrefix("Her"), tag.label)
+        XCTAssertTrue(tag.exists, "the capsule stays")
         herShot("Her: typing")
         // The owner's message scrolled up under the clock: gone there, not read over it.
         let bubble = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "我的这条消息很长")).firstMatch

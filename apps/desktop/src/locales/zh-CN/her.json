@@ -14,10 +14,10 @@
     "failed": "Her 没能在 {{name}} 上启动",
     "switch": "{{name}}：换一台电脑",
     "title": "环境",
-    "previous": "上一台",
-    "next": "下一台",
     "elsewhere": "{{name}} 上有 {{count}} 条未读",
-    "elsewhereMore": "还有 {{count}} 台"
+    "elsewhereMore": "还有 {{count}} 台",
+    "switchShort": "换一台电脑",
+    "unreadElsewhere": "别的环境有未读"
   },
   "setup": {
     "title": "选择 Her 在哪里运行",
@@ -56,8 +56,7 @@
     "allInProgress": "在「进展」中查看全部"
   },
   "head": {
-    "settings": "助手设置",
-    "team": "团队：现在在做什么"
+    "settings": "助手设置"
   },
   "chat": {
     "log": "对话",
@@ -1053,5 +1052,9 @@
       "allReady": "两项权限均已就绪",
       "done": "完成"
     }
+  },
+  "cap": {
+    "offline": "离线",
+    "offlineSeen": "离线 · {{ago}}在线"
   }
 }

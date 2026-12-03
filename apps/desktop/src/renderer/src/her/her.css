@@ -45,13 +45,14 @@
 .bav.busy .ch{will-change:opacity;animation:live-breathe 2.4s ease-in-out infinite}
 @media (prefers-reduced-motion:reduce){.bav.busy>svg,.bav.busy .ch{animation:none}}
 
-/* The page's top, as on the iPhone: Her's avatar in the middle, larger than a bar's, and its name on a glass capsule
-   over the avatar's lower edge; in the capsule the environment, a quiet menu, when Her runs on more than one machine. They hang below
-   the window's band, and the conversation scrolls under them, fading out. The buttons sit at the bar's right end.
-   Centred without a transform: one would hold the environment's fixed menu, which then opened that far to the right. */
+/* The page's top, as on the iPhone: Her's avatar in the middle, larger than a bar's, and the capsule on glass over the
+   avatar's lower edge (docs/her-team.md §17). They hang below the window's band, and the conversation scrolls under
+   them, fading out. The buttons sit at the bar's right end. Centred without a transform, so what opens from the
+   capsule is placed from it alone. The head is a container: the capsule's words give way as the page narrows. */
+.her-head{container-type:inline-size;container-name:her-head}
 .her-id{position:absolute;top:4px;left:0;right:0;width:fit-content;margin:0 auto;display:flex;flex-direction:column;align-items:center;max-width:calc(100% - 300px);min-width:0;color:var(--l1)}
 .her-cap{position:relative;z-index:1;display:flex;align-items:center;gap:8px;height:28px;max-width:100%;min-width:0;margin-top:-13px;padding:0 13px;border-radius:14px}
-/* The glass is a layer of its own: on the capsule itself, the blur would hold the environment's fixed menu too. */
+/* The glass is a layer of its own: on the capsule itself, the blur would hold what opens from it too. */
 .her-cap::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:var(--glass);box-shadow:var(--glass-sh);-webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6)}
 .her .dwrap{border-top:0}
 .her .dmain::before{content:"";position:absolute;z-index:1;top:0;left:0;right:0;height:44px;background:linear-gradient(var(--win),transparent);pointer-events:none}
@@ -60,39 +61,86 @@
 .her .her-note+.cscroll>.dbody{padding-top:24px}
 .her-id-n{flex:none;font-size:14px;font-weight:500;white-space:nowrap}
 .her-id-st{color:var(--l2);--shine-track:160px}
-/* Her's avatar opens her settings, the capsule the team panel: the hand says they can be clicked, as the owner asked. */
+/* Her's avatar opens her page: the hand says it can be clicked, as the owner asked. */
 .her-id-av{display:flex;padding:0;border:0;border-radius:50%;background:none;cursor:pointer}
-button.her-cap{cursor:pointer}
-.her-id-sep{flex:none;margin:0 -2px;color:var(--l3)}
 .bhead-gap{flex:1}
-/* The capsule is the team's name tag (docs/her-team.md §14.3): a button, its width following what it says. */
-button.her-cap{border:0;background:none;font:inherit;color:inherit;transition:max-width .25s var(--ease-out)}
-button.her-cap:hover::before,button.her-cap.on::before{background:var(--lg-bg)}
-/* While Her runs on several machines the capsule splits (docs/her-env-switch-demo.html): the machine on the left,
-   never covered, opening the environments; what goes on, on the right, opening the team panel. */
-.her-cap.split{gap:0;padding:0 2px}
-.her-cap-l,.her-cap-r{display:flex;align-items:center;gap:6px;height:24px;min-width:0;padding:0 9px;border:0;border-radius:12px;background:none;font:inherit;color:inherit;cursor:pointer}
-.her-cap-l:hover,.her-cap-l.on,.her-cap-r:hover,.her-cap-r.on{background:var(--fill2)}
-.her-cap-caret{color:var(--l3);margin-left:-2px}
-.her-cap-quiet{color:var(--l3)}
-.her-cap-div{flex:none;width:1px;height:14px;background:var(--sep)}
-.her-cap-r>.tag-w:first-child>.her-id-sep{display:none}
-.her-env-keys{display:flex;justify-content:space-between;gap:16px;padding:6px 10px 2px;font-size:12px;color:var(--l2)}
-.her-env-keys kbd{font:inherit}
+/* The capsule (docs/her-team.md §17, docs/her-task-capsule-demo.html): one thing at a time. Still (offline, Her's
+   status, her name) it is words on glass; with a state of the tasks two inner pills, each pressed on its own: the
+   state, to the most urgent card, and ⌄, the list. */
+.her-cap-w{position:relative;display:flex;justify-content:center;max-width:100%;min-width:0;-webkit-app-region:no-drag}
+.her-cap.seg{gap:0;padding:0 2px}
+.her-cap.off{gap:6px;padding:0 13px 0 10px;color:var(--l2)}
+.her-cap-dev{width:16px;height:15px;color:var(--l1);opacity:.48}
+.her-cap-t{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.her-cap-go,.her-cap-chev{display:flex;align-items:center;height:24px;min-width:0;border:0;border-radius:12px;background:none;font:inherit;color:inherit;cursor:pointer;transition:background .12s,transform .12s var(--ease-out)}
+.her-cap-go{padding:0 11px}
+.her-cap-chev{flex:none;justify-content:center;width:24px;padding:0;color:var(--l2)}
+.her-cap-chev .ic{transition:transform .2s var(--ease-out)}
+.her-cap-go:hover,.her-cap-chev:hover,.her-cap-chev.on{background:var(--fill2)}
+.her-cap-chev.on .ic{transform:rotate(180deg)}
+.her-cap-go:active,.her-cap-chev:active{transform:scale(.96)}
+.her-cap-go:focus-visible,.her-cap-chev:focus-visible{outline:2px solid var(--accent);outline-offset:-1px}
+.her-cap.seg:has(:hover)::before{box-shadow:0 0 0 .5px var(--menu-bd),0 4px 14px rgba(0,0,0,.18)}
+.her-cap .tag-t{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.her-cap .vs{display:none}
+/* A narrow page: the logos overlap, then the agent's name goes ("Waiting"); last the words truncate. Dots, numbers
+   and ⌄ never do. */
+@container her-head (max-width:560px){.her-cap .tag-logos{gap:0}.her-cap .tag-logos>*+*{margin-left:-5px}}
+@container her-head (max-width:480px){.her-cap .vf{display:none}.her-cap .vs{display:inline}}
+/* Where a click goes, after the pointer rests; which card it went to, after a click. */
+.her-cap-tip,.her-cap-chip{position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);z-index:3;display:flex;align-items:center;gap:6px;max-width:320px;height:26px;padding:0 10px;border-radius:13px;white-space:nowrap;font-size:12px;pointer-events:none;animation:cap-pop .14s var(--ease-out)}
+.her-cap-tip{background:var(--tip,rgba(30,30,34,.92));color:var(--tip-fg,#fff)}
+.her-cap-chip{background:var(--menu-solid);box-shadow:0 0 0 .5px var(--menu-bd),0 6px 18px rgba(0,0,0,.16);color:var(--l1)}
+.her-cap-chip .n{color:var(--l2);font-variant-numeric:tabular-nums}
+.her-cap-chip b{font-weight:500;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.her-cap-tip{overflow:hidden;text-overflow:ellipsis;display:block;line-height:26px}
+@keyframes cap-pop{from{opacity:0;transform:translate(-50%,-3px)}}
+/* ⌄: the conversation's tasks, grown from the capsule, not modal. */
+.her-tasks{position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);z-index:3;width:360px;max-width:calc(100vw - 40px);padding:5px;border-radius:var(--r-card);background:var(--menu-solid);box-shadow:0 0 0 .5px var(--menu-bd),0 12px 32px rgba(0,0,0,.24),0 2px 6px rgba(0,0,0,.08);outline:none;text-align:left;user-select:none;animation:tasks-in .16s var(--ease-out);transform-origin:top center}
+@keyframes tasks-in{from{opacity:0;transform:translate(-50%,-4px) scale(.98)}}
+.her-tasks-h{display:flex;align-items:baseline;gap:6px;padding:5px 9px 4px;font-size:12px;color:var(--l2)}
+.her-tasks-h b{font-weight:600;color:var(--l1)}
+.her-tasks-b{max-height:min(380px,55vh);overflow-y:auto}
+.her-tasks-sep{height:.5px;margin:4px 9px;background:var(--sep)}
+.her-tasks-r{display:flex;align-items:center;gap:8px;width:100%;height:30px;padding:0 9px;border:0;border-radius:var(--r-ctl);background:none;font:inherit;font-size:13px;color:var(--l1);text-align:left;outline:none;cursor:default}
+.her-tasks-r:focus{background:var(--fill2)}
+.her-tasks-r.cur{background:var(--accent-bg,var(--fill))}
+.her-tasks-r .mk{flex:none;width:16px;display:flex;justify-content:center}
+.her-tasks-r b{flex:1;min-width:0;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.her-tasks-r .rt{flex:none;display:flex;align-items:center;font-size:12px;color:var(--l2);font-variant-numeric:tabular-nums}
+.her-tasks-r .s{display:inline-flex;align-items:center;gap:5px}
+.her-tasks-r .s.w{color:var(--orange)}
+.her-tasks-r .s.f{color:var(--red)}
+.her-tasks-r .op{display:none;align-items:center;gap:3px;color:var(--accent-t,var(--accent));cursor:pointer}
+.her-tasks-r:focus .s{display:none}
+.her-tasks-r:focus .op{display:inline-flex}
+.her-tasks-f{display:flex;gap:14px;padding:6px 9px 3px;margin-top:4px;border-top:.5px solid var(--sep);font-size:11.5px;color:var(--l2)}
+.her-tasks-f kbd{font:inherit}
+@media (prefers-reduced-motion:reduce){.her-tasks,.her-cap-tip,.her-cap-chip{animation:none}.her-cap-chev .ic{transition:none}}
 /* Come by ⇧⌘[ ⇧⌘] or a swipe, the conversation comes in from that side. */
 .her.enter-right .dwrap{animation:her-in-r .32s cubic-bezier(.2,.8,.2,1)}
 .her.enter-left .dwrap{animation:her-in-l .32s cubic-bezier(.2,.8,.2,1)}
 @keyframes her-in-r{from{opacity:0;transform:translateX(48px)}}
 @keyframes her-in-l{from{opacity:0;transform:translateX(-48px)}}
 @media (prefers-reduced-motion:reduce){.her.enter-right .dwrap,.her.enter-left .dwrap{animation:none}}
-@media (prefers-reduced-motion:reduce){button.her-cap{transition:none}}
 .tag-w{display:inline-flex;align-items:center;gap:6px;min-width:0;font-size:13px;white-space:nowrap}
-.tag-w .her-id-sep{margin:0 2px 0 -2px}
 .tag-wait{color:var(--orange)}
 .tag-logos{display:inline-flex;gap:2px}
 /* Her's cards in her conversation: a coding session she started, the team's work she counted. */
 .her-card{display:flex;gap:10px;width:100%;max-width:460px;padding:12px 14px;border:0;border-radius:16px;background:var(--fill);box-shadow:inset 0 0 0 .5px var(--sep);text-align:left;font:inherit;color:var(--l1)}
 .her-card:hover:not(:disabled){background:var(--fill2)}
+/* A card that waits for the owner: its question under it, answered here when one click can (docs/her-team.md §17). */
+.hc-box{width:100%;max-width:460px;border-radius:16px;background:var(--fill);box-shadow:inset 0 0 0 .5px var(--sep)}
+.hc-box>.her-card{background:none;box-shadow:none}
+.hc-box>.her-card:hover:not(:disabled){background:none}
+.hc-q{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:0 14px 12px 54px}
+.hc-qt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:13px;line-height:1.45}
+.hc-q .qa{padding:0}
+.hc-answer{display:inline-flex;align-items:center;gap:2px}
+/* The card a click on the capsule went to: ringed, the ring fading. */
+.hc-flash{animation:hc-flash 1.7s var(--ease-out)}
+@keyframes hc-flash{0%,35%{box-shadow:inset 0 0 0 .5px var(--sep),0 0 0 2px var(--accent)}100%{box-shadow:inset 0 0 0 .5px var(--sep),0 0 0 2px transparent}}
+@media (prefers-reduced-motion:reduce){.hc-flash{animation:none}}
 .her-card:disabled{opacity:1}
 .hc-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
 .hc-main>b{font-size:14px;font-weight:var(--font-weight-semibold);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -129,6 +177,12 @@ html.blurred .her-id-n{color:var(--l2)}
 .bpn-av:hover .bpn-av-edit,.bpn-av:focus-visible .bpn-av-edit{opacity:1}
 .bpn-name,.bpn-rename{width:100%;height:30px;margin:0;font:inherit;font-size:17px;font-weight:600;line-height:30px;text-align:center;color:var(--l1)}
 .bpn-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;user-select:none}
+/* Runs on <machine>, under her name (docs/her-team.md §17): words; the environments are over her box. */
+.bpn-runs{display:inline-flex;align-items:center;gap:5px;max-width:100%;height:22px;margin-top:-10px;font-size:12.5px;color:var(--l2);white-space:nowrap}
+.bpn-runs-n{min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--l1);font-weight:500}
+.bpn-runs-ic,.bpn-runs-off{flex:none}
+.bpn-runs-ic{color:var(--l2)}
+.bpn-runs-off{color:var(--l3)}
 .bpn-rename{padding:0 8px;border:0;outline:0;background:var(--fill);border-radius:var(--r-sm)}
 .her-panel .frow>.fl{width:auto}
 .her-panel .frow>.fv{flex-wrap:nowrap}
@@ -373,11 +427,17 @@ button.wb-h:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .conn-ring{width:8px;height:8px;border-radius:50%;border:1.5px solid var(--l2);flex:none}
 @keyframes her-up{from{opacity:0;transform:translateY(10px) scale(.98)}}
 /* Another environment with something unread, above the box: a line that goes there. */
-.her-else{align-self:center;display:flex;align-items:center;gap:7px;max-width:100%;height:28px;padding:0 12px;border:0;border-radius:14px;background:var(--pill);box-shadow:0 0 0 .5px var(--pill-bd),0 4px 14px rgba(0,0,0,.08);font:inherit;font-size:12.5px;color:var(--l1);cursor:pointer;animation:her-up .32s cubic-bezier(.2,0,0,1)}
-.her-else:hover{background:var(--fill2)}
-.her-else>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.her-else-more{color:var(--l2)}
-.her-else .dot-n{flex:none;width:7px;height:7px;border-radius:50%;background:var(--accent)}
+/* Over Her's box while she runs on more than one machine (docs/her-team.md §17), as a new session's box shows its
+   branch (.th-place): the machine shown, opening the environments; another with something unread, which goes there. */
+.her-place{display:flex;align-items:center;gap:2px;min-width:0;padding:0 10px;margin-bottom:-4px}
+.her-place .mb{height:26px;padding:0 7px;gap:5px;font:inherit;font-size:12.5px;cursor:default}
+.her-place .mb .lbl{max-width:240px}
+.her-env-btn .lbl{color:var(--l1);font-weight:500}
+.her-env-btn>.ic{width:11px;height:11px;color:var(--l3)}
+.her-env-dev{width:14px;height:13px;color:var(--l2);flex:none}
+.her-env-off{color:var(--l3);flex:none}
+.her-else .dot-u{width:6px;height:6px}
+.her-else-more{color:var(--l3);flex:none}
 .appr,.knote{background:var(--pill);border-radius:var(--r-lg);box-shadow:0 0 0 .5px var(--pill-bd),0 10px 30px rgba(0,0,0,.12),0 2px 6px rgba(0,0,0,.06);padding:14px 14px 12px 16px;display:flex;flex-direction:column;animation:her-up .32s cubic-bezier(.2,0,0,1)}
 .appr{gap:10px}
 .knote{gap:6px}

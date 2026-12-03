@@ -16,7 +16,8 @@
     "showSidebar": "显示边栏",
     "hideSidebar": "隐藏边栏",
     "undo": "撤销",
-    "menu": "菜单"
+    "menu": "菜单",
+    "showSidebarNeeds_other": "显示边栏 · {{count}} 项需要处理"
   },
   "status": {
     "failed": "出错",
@@ -259,21 +260,14 @@
     "listLabel": "问题"
   },
   "team": {
-    "title": "团队",
-    "today_other": "今天 · {{count}} 个任务",
-    "close": "关闭团队面板",
-    "nothingRunning": "现在没有在跑的活。",
-    "needsYou": "需要你处理",
     "inProgress": "进行中",
-    "justFinished": "刚完成",
     "recentlyFinished": "最近完成",
     "seeAll": "查看全部",
     "waiting": "{{agent}} 在等你",
     "needYou_other": "{{count}} 个在等你",
     "failed_other": "{{count}} 个失败",
-    "working_other": "{{count}} 个在忙",
+    "working_other": "{{count}} 个进行中",
     "answered": "已回答：{{answer}}",
-    "wantsToConnect": "请求连接",
     "lastTurnFailed": "上一轮失败了",
     "changed_other": "{{count}} 个文件 · +{{add}} −{{del}}",
     "noChanges": "没有改动",
@@ -286,7 +280,18 @@
     "workSummary": "已完成 {{done}} · {{turns}} 轮 · {{tokens}} token",
     "openWork": "打开概览",
     "herOff": "Her 还没启用",
-    "turnHerOn": "选择 Her 在哪里运行…"
+    "turnHerOn": "选择 Her 在哪里运行…",
+    "waitingShort": "在等你",
+    "goMost": "跳到最急的任务卡片",
+    "listTitle": "本对话的任务",
+    "jumpTo": "跳到 {{title}}",
+    "statusWaiting": "在等你",
+    "statusFailed": "失败",
+    "open": "打开",
+    "keySelect": "选择",
+    "keyCard": "到卡片",
+    "keyOpen": "打开任务",
+    "openToAnswer": "打开任务回答"
   },
   "needsUpdate": {
     "mark": "需更新",

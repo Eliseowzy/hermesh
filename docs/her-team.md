@@ -115,6 +115,9 @@ soon as a machine runs Her.
 
 ### 4.2 Her's name tag
 
+> Superseded on 2026-12-03 by §17: the capsule speaks of the conversation
+> on screen alone, one state at a time, and opens no panel.
+
 The capsule under Her's avatar carries her name and, beside it, the
 team's state. It is drawn from `model.sessions` (not archived) and
 `model.pairings`, so it works while Her's machine is offline.
@@ -139,6 +142,10 @@ tag opens the team panel.
 Reduce Motion it changes at once.
 
 ### 4.3 The team panel
+
+> Superseded on 2026-12-03 by §17: the capsule goes to the cards, and ⌄
+> lists the conversation's tasks. What else needs the owner is the task
+> list's (the sidebar, the iPhone's menu) and Work's.
 
 A glass panel that grows out of the tag, under the avatar, over a dimmed
 conversation. It closes by a tap outside, a tap on the avatar, a swipe up,
@@ -180,9 +187,11 @@ began.
 | Last turn failed, or crashed | A red dot and the failure in words |
 | Not on the phone (deleted, or older than what the phone holds) | Title, agent and machine from the call's result, no state |
 
-A tap opens the session's page. The card never answers a question: news of
-her own sessions goes to Her first ([her-mesh.md](her-mesh.md) §6.5), and
-two answers would race.
+A tap opens the session's page. Since 2026-12-03 (§17) a card that waits
+for the owner shows its question under it, answered there in one tap when
+one tap can (as the panel did, §4.3), else a way to the session to answer
+it there. Before, the card answered nothing, lest it race Her; the panel
+answered the same questions already, so the race was there either way.
 
 **How the app knows.** No new data. `herChat` already walks every reply's
 tool calls. It adds a row kind for a call whose tool is `session_start`
@@ -297,6 +306,8 @@ Once a machine runs her, Her wakes and writes first, as today.
 
 ### 4.10 Her's machine offline
 
+Since 2026-12-03 (§17) the capsule says it, before anything else, and
+the bubble at the foot of the conversation no longer does. Otherwise
 Her's page shows what it shows today. The name tag, the panel, the menu
 and Work keep working: they read the other machines' sessions directly and
 ask Her nothing. This is why the team's state is drawn by the app and not
@@ -817,12 +828,12 @@ sidebar lists the sessions itself.
 
 ### 14.3 Her's page
 
-- **The name tag.** The capsule under the avatar carries the team's state
+- **The name tag** (superseded on 2026-12-03 by §17). The capsule under the avatar carries the team's state
   (§4.2, same words and order). Today the avatar and the name both open
   her settings; they become two: the avatar opens the settings panel, the
   capsule opens the team panel. The environment menu in the capsule, when
   Her runs on several machines, moves to the ⋯ menu.
-- **Several environments** (2026-12-02, [her-env-switch-demo.html](her-env-switch-demo.html)):
+- **Several environments** (2026-12-02, [her-env-switch-demo.html](her-env-switch-demo.html); superseded on 2026-12-03 by §17, the environments on her page):
   while Her runs on more than one machine, her page splits the capsule.
   Its left half is the machine shown, never covered by Her's status, with
   this computer marked; it opens the environments (each online or not, with
@@ -836,7 +847,7 @@ sidebar lists the sessions itself.
   replies to it, so the conversation itself does not). Another environment
   with something unread shows as a line above the box that goes there, in
   place of ⋯'s dot. A task's conversation keeps the capsule whole.
-- **The team panel** is a popover under the capsule (§4.3: Needs You with
+- **The team panel** (gone on 2026-12-03, §17) is a popover under the capsule (§4.3: Needs You with
   answering in place, In Progress, Just Finished, "Today · 11 sessions ›"
   to Work). Esc or a click outside closes it.
 - **Cards in her conversation.** The session card (§4.4) and the work card
@@ -1269,3 +1280,96 @@ the expanded sidebar alone 832 px.
   `testTheIPhoneApp`, `DemoUITests.testReviewHerAndHerTeam`,
   `WideUITests.testTheMenuBesideThePage`.
 
+## 17. The capsule, and where Her's environments are (2026-12-03)
+
+Decided with the owner over the demos
+[her-task-capsule-demo.html](her-task-capsule-demo.html) and
+[her-env-placement-demo.html](her-env-placement-demo.html). The capsule
+under Her's avatar showed every session of the owner's, which the task
+list shows too; it now speaks of the conversation on screen alone, and
+her environments moved out of it to her page.
+
+### 17.1 What the capsule says
+
+One thing at a time, the first that holds, on Mac and iPhone alike:
+
+| | The capsule | Pressed |
+|---|---|---|
+| Her's machine offline | That machine's device icon, faded as the task list fades an offline machine's group (Mac 48 %, iPhone 55 %), and "离线 · 2 小时前在线" (no name: her page says it) | No |
+| Her types, compacts or retries | "正在输入…", "整理对话中…", "正在重试…", shimmering | No |
+| A task of this conversation waits | Orange dot, "Codex 在等你", or "2 个在等你" | Yes |
+| One failed | Red dot, "1 个失败" | Yes |
+| Some run | Their agents' logos, "2 个进行中", shimmering ("在忙" became "进行中") | Yes |
+| Nothing of the above | Her's name | No |
+
+The state alone: no running count after a wait or a failure (the owner
+found two marks messy). Nothing reminds of what just finished: the card's
+check and the task list's blue dot do. The capsule holds no machine.
+
+**This conversation's tasks** are the sessions it holds a card of (§4.4):
+those Her started there, or asked more of there. They are read from the
+conversation the app shows (`botChat` / `herChat`), so no lineage is
+needed (a main-conversation dispatch records none); history is read a
+page at a time, so a card not read yet counts once it is. Finished ones
+count for 24 hours. Requests to connect, sessions others started, and
+waits elsewhere are the task list's: on the iPhone the menu button's
+orange dot says so, and on the Mac, while the sidebar is hidden, the
+Show Sidebar button now carries the same dot. `conversationTasks` in
+`@hermesh/core` and HermeshSessions.
+
+### 17.2 Pressing it
+
+- **The state** goes to the most urgent card (what waits, then what
+  failed, then what runs), scrolls it into view and rings it for 1.7 s,
+  with "1 / 3 · title" under the capsule for 2 s. Each press within 5 s
+  goes to the next; after that, the first again. Mac: resting on it
+  0.45 s says "跳到 <title>".
+- **⌄** opens the conversation's tasks, grown from the capsule, not modal
+  and not dimming: one row each, what waits or failed, what runs, what
+  finished, between hairlines, the state or time on the right. A row goes
+  to its card. Mac: the row under the pointer says "打开 ↗" for its time,
+  which opens the task; ↑↓ move, ↩ goes to the card, ⌘↩ opens the task,
+  Esc or a click elsewhere closes it. iPhone: a long press offers 到卡片
+  and 打开任务; ⌄ is a tinted pill of its own, 34×30, its tap 44×44.
+- Each pressable part is an inner pill: Mac hover lightens it, a press
+  shrinks it to 96 %, the keyboard shows a ring.
+- A narrow Mac window: the logos overlap, then the agent's name goes
+  ("在等你"), then the words truncate; dots, numbers and ⌄ never do.
+
+### 17.3 The environments
+
+Over Her's box, only while she runs on more than one machine, as a new
+session's box shows its branch (`ComposerPlace`, the same small button):
+the machine shown, with its device icon and "· 离线" while it is, opening
+the environments over it (each with 这台 Mac, online or not and its unread
+count, the one shown checked, Add Environment; ⇧⌘[ and ⇧⌘] still work on
+the Mac, not listed there).
+Beside it, in the same row, another environment with something unread
+("hermesh-cloud 上有 2 条未读", the line that was centred over the box
+before), which goes there. Not on a task's conversation, which is one
+machine's. The owner chose this over a menu on her page (too deep, and the
+machine was out of sight); her page says "运行在 yee-homebook" in words
+(`hp.runsOn`).
+
+The sidebar is unchanged (the owner did not want machines listed there).
+⋯ no longer adds an environment; the menu over the box and Settings › 环境
+on her page do. ⇧⌘[ ⇧⌘] and the Mac's two-finger swipe stay. The iPhone's
+environments beside the capsule are gone, and so is its swipe on the top
+(the owner found it needless once the row over the box was there; a swipe
+to the right there opened the menu besides).
+
+### 17.4 Code and tests
+
+- `packages/core/src/team.ts` and `Team.swift`: `conversationTasks`,
+  with the same table in `team.test.ts` and `SessionsTests.swift`.
+- Mac: `her/Capsule.tsx` (the capsule, its list, the jump), `her/EnvPlace.tsx`
+  (the row over the box, and "Runs on" on `AssistantPanel`'s hero), `her/TeamCards.tsx` (the card's question),
+  `her/Conversation.tsx` (`showCard`, no offline bubble), `MainWindow.tsx`
+  (the Show Sidebar dot). The team panel and the capsule's `EnvSwitch` went.
+- iPhone: `Her/HerCapsule.swift` (`HerCapsule`, `HerTaskList`, `HerRunsOn`),
+  `HerView.swift` (`HerEnvPlace` over the box), `HerConversation.swift` (the card's question and ring,
+  no offline bubble), `HerSettings.swift`.
+- e2e: `her.spec.ts` (quiet, at work, going to the card, the list, the
+  card answering, the environments on her page, offline), `her-page.spec.ts`,
+  `her-conversations.spec.ts`; iPhone `testHerTeam`, `herOffline`,
+  `testHerPage`, `testHerConversations`, `DemoUITests.testHerEnvironmentSwitching`.

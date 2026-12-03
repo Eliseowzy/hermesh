@@ -269,7 +269,13 @@ test("Her's page: its tabs, and the pages its cards and rows open beside the con
   await expect(routines).toBeHidden();
 
   // Add this Mac (which has browser.extension = true) to verify All Sites Full Access on user's Chrome even under Full Access mode.
-  await pickFrom(page.getByTestId("her-more-btn"), page.getByRole("menuitem", { name: "添加环境…", exact: true }));
+  // Her runs on one machine, so her page says where in words, with no menu; ⋯ no longer adds one
+  // (docs/her-team.md §17). Settings › Environment does.
+  await page.getByTestId("her-avatar").click();
+  expect(await herPage.getByTestId("her-runs-on").evaluate((e) => e.tagName)).toBe("SPAN");
+  await herPage.getByRole("tab", { name: "设置" }).click();
+  await herPage.getByTestId("her-environment").click();
+  await page.getByTestId("her-env-add").click();
   const addEnv = page.getByRole("dialog", { name: "添加环境" });
   await addEnv.getByRole("listitem").filter({ hasText: "这台 Mac" }).getByRole("button", { name: "开启 Her" }).click();
   await expect(addEnv).toBeHidden({ timeout: 60_000 });
@@ -306,7 +312,7 @@ test("Her's page: its tabs, and the pages its cards and rows open beside the con
     const enPage = en.page;
     await enPage.locator(".side-nav").getByRole("button", { name: /^Her/ }).click();
     // A new profile shows this Mac first; Hy3 is work-mac's, from its Token Plan.
-    await pickFrom(enPage.getByTestId("her-env-switch"), enPage.getByRole("menuitemradio", { name: /^work-mac/ }));
+    await pickFrom(enPage.getByTestId("her-env"), enPage.getByRole("menuitemradio", { name: /^work-mac/ }));
     const enLog = enPage.getByRole("log", { name: "Conversation" });
     const enComposer = enPage.getByRole("textbox", { name: "Message" });
     await expect(enComposer).toBeEnabled({ timeout: 60_000 });

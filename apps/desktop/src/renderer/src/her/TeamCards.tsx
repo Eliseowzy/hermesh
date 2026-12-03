@@ -1,12 +1,13 @@
 import { useTranslation } from "react-i18next";
 import type { StartedSession, TeamWork } from "@hermesh/her-client";
 import { SessionStatus } from "@hermesh/proto/session";
-import { clockText, codingAgentShort, createdDate, dateOf, displayTitle, elapsedSeconds, isActive, isFailed, tokensText } from "@hermesh/core";
+import { clockText, codingAgentShort, createdDate, dateOf, displayTitle, elapsedSeconds, isActive, isFailed, pendingQuestion, quickChoice, tokensText } from "@hermesh/core";
 import { AgentLogo } from "@hermesh/ui";
 import { GrantAvatar } from "../components";
 import { Icon } from "../icons";
 import { machineName, senderName } from "../Sidebar";
 import { useNow, useStore } from "../store";
+import { QuickAnswer, questionWords } from "../team";
 
 // Her's cards in her conversation (docs/her-team.md §4.4, §6.3, §14.3), drawn as on the iPhone at the
 // conversation's width.
@@ -14,7 +15,8 @@ import { useNow, useStore } from "../store";
 /**
  * A coding session Her started or works on, where she last did: the agent, the title, where it runs, and how it stands now,
  * kept current from the sessions the window holds; it opens the session. One the window holds no more shows as the
- * call named it, without a state. It answers no question: news of her own sessions goes to Her first.
+ * call named it, without a state. While it waits for the owner, its question under it: answered here when one click
+ * can (docs/her-team.md §17), else a way to the session to answer it there. The capsule's click rings it (hc-flash).
  */
 export function SessionCard({ started }: { started: StartedSession }) {
   const { t } = useTranslation("common");
@@ -43,7 +45,7 @@ export function SessionCard({ started }: { started: StartedSession }) {
     : isFailed(s) ? <i className="dot-f" aria-hidden="true" />
     : isActive(s) ? <span className="busy" aria-hidden="true"><i /></span>
     : <Icon name="check" className="tm-ok" />;
-  return (
+  const card = (
     <button className="her-card hc-session" disabled={!s} onClick={() => s && st.select(s.sessionId)} aria-label={title}>
       <AgentLogo agent={agent} size={30} />
       <span className="hc-main">
@@ -53,6 +55,25 @@ export function SessionCard({ started }: { started: StartedSession }) {
       </span>
       {mark && <span className="hc-mark">{mark}</span>}
     </button>
+  );
+  const q = s?.status === SessionStatus.WAITING_INPUT ? pendingQuestion(s) : undefined;
+  if (!s || !q) return card;
+  const words = questionWords(q, t);
+  return (
+    <div className="hc-box" data-testid="her-card-question">
+      {card}
+      <div className="hc-q">
+        {words && <span className="hc-qt" title={words}>{words}</span>}
+        {quickChoice(q) ? (
+          <QuickAnswer s={s} />
+        ) : (
+          <button className="link hc-answer" onClick={() => st.select(s.sessionId)}>
+            {t("team.openToAnswer")}
+            <Icon name="chevR" className="sm" />
+          </button>
+        )}
+      </div>
+    </div>
   );
 }
 

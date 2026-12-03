@@ -118,13 +118,13 @@ test("Her conversations: given to Her from a new session, the work she sends nes
   await expect(panel.getByTestId("picker-provider-her")).toContainText("默认");
   await page.keyboard.press("Escape");
 
-  // Sent: the conversation opens on Her's chat under the same Her header (avatar + team capsule + Progress) as entering Her.
+  // Sent: the conversation opens on Her's chat under the same Her header (avatar + capsule + Progress) as entering Her.
   await box.fill(`[[mock:mesh:session_start:${JSON.stringify({ project: "owner-mac/demo", prompt: "sleep 25s\nsay 做完了", title: "对话派的活" })}]] 开工`);
   await box.press("Enter");
   await expect(page.getByTestId("her-avatar")).toBeVisible({ timeout: 60_000 });
   const convTopCat = page.getByTestId("her-avatar").locator(".cat");
   await expect(convTopCat).toHaveClass(/\bgreet\b/);
-  await expect(page.getByRole("button", { name: "团队" })).toBeVisible();
+  await expect(page.getByTestId("her-cap")).toBeVisible();
   await expect(page.getByTestId("her-progress")).toBeVisible();
   const log = page.getByRole("log", { name: "对话" });
   const approval = page.getByRole("region", { name: "等你批准" });
@@ -136,6 +136,8 @@ test("Her conversations: given to Her from a new session, the work she sends nes
   await snap(page, "her-conv-approval");
   await approval.getByRole("button", { name: /^允许/ }).click();
   await expect(log.getByRole("button", { name: "对话派的活" })).toBeVisible({ timeout: 60_000 });
+  // The capsule speaks of this conversation's tasks (docs/her-team.md §17): the one it sent, at work.
+  await expect(page.getByTestId("her-cap-go")).toContainText("1 个进行中", { timeout: 60_000 });
 
   // In the task list: the conversation, and the work it sent under it.
   let conv = "";

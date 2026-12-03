@@ -719,57 +719,51 @@ final class DemoUITests: XCTestCase {
         }
     }
 
-    /// Her on two machines (docs/her-env-switch-demo.html): the name tag splits, the machine on its left opening the
-    /// environments and the team on its right; the one beside the tag, and a swipe on the top, go there; the other's
-    /// unread shows above the box, and that line goes there too.
+    /// Her on two machines (docs/her-team.md §17): no machine on the top; over her box the machine shown, as a new
+    /// session's box shows its branch, a menu of the environments (each with what is unread there, then Add
+    /// Environment); beside it the other's unread, which goes there. No swipe on the top: a swipe to the right there
+    /// is the menu's.
     func testHerEnvironmentSwitching() {
         app.terminate()
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-DemoTwoHerEnvironments"]
         app.launch()
         enterWorkDemo()
         tap("menu"); tap("her-place")
-        let place = app.buttons["her-env-switch"]
-        XCTAssertTrue(place.waitForExistence(timeout: 15), "the machine on the name tag's left")
-        XCTAssertTrue(app.buttons["her-tag"].exists, "the team on its right")
+        let cap = app.descendants(matching: .any)["her-cap"].firstMatch
+        XCTAssertTrue(cap.waitForExistence(timeout: 15), "the capsule")
+        for id in ["her-env-switch", "her-env-previous", "her-env-next"] { XCTAssertFalse(app.buttons[id].exists, "no machine on the top: \(id)") }
+        let env = app.buttons["her-env"]
+        XCTAssertTrue(env.waitForExistence(timeout: 10), "the machine over her box")
         let shows = { (name: String) -> Bool in
             let deadline = Date().addingTimeInterval(10)
             while Date() < deadline {
-                if place.exists && place.label == name { return true }
+                if env.exists && env.label == name { return true }
                 RunLoop.current.run(until: Date().addingTimeInterval(0.2))
             }
             return false
         }
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Her: the machine over her box"; shot.lifetime = .keepAlways; add(shot)
 
-        // The environments, from the machine's name: Mac mini.
-        place.tap()
-        let mini = app.buttons["her-env-Mac mini"]
+        // The environments, from the machine's name: Mac mini. (A menu's two-line items keep their words, not an
+        // identifier.)
+        env.tap()
+        let item = { (name: String) in self.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name + ",")).firstMatch }
+        let mini = item("Mac mini")
         XCTAssertTrue(mini.waitForExistence(timeout: 10), "Mac mini among the environments")
-        XCTAssertTrue(app.buttons["her-env-Linux Studio"].exists && app.buttons["her-envs-add"].exists)
+        XCTAssertTrue(item("Linux Studio").exists && app.buttons["her-env-add"].exists)
         mini.tap()
-        XCTAssertTrue(shows("Mac mini"), place.label)
+        XCTAssertTrue(shows("Mac mini"), env.label)
 
-        // Linux Studio, before it, beside the tag, its unread said above the box; none after the last.
-        let previous = app.buttons["her-env-previous"]
-        XCTAssertTrue(previous.waitForExistence(timeout: 10) && previous.label == "Linux Studio", previous.label)
-        XCTAssertFalse(app.buttons["her-env-next"].exists, "none after the last")
+        // Linux Studio's unread, beside it.
         let elsewhere = app.buttons["her-elsewhere"]
         XCTAssertTrue(elsewhere.waitForExistence(timeout: 10) && elsewhere.label.contains("Linux Studio"), elsewhere.label)
+        XCTAssertEqual(elsewhere.frame.midY, env.frame.midY, accuracy: 2, "in the same row")
 
-        // A swipe on the top to the right goes to the one before; to the left, back.
-        let mark = app.buttons["her-avatar"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        mark.press(forDuration: 0.05, thenDragTo: mark.withOffset(CGVector(dx: 220, dy: 0)))
-        XCTAssertTrue(shows("Linux Studio"), place.label)
-        let mark2 = app.buttons["her-avatar"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        mark2.press(forDuration: 0.05, thenDragTo: mark2.withOffset(CGVector(dx: -220, dy: 0)))
-        XCTAssertTrue(shows("Mac mini"), place.label)
-
-        // The neighbour, and the line above the box, go there too.
-        tap("her-env-previous")
-        XCTAssertTrue(shows("Linux Studio"), place.label)
-        tap("her-env-next")
-        XCTAssertTrue(shows("Mac mini"), place.label)
+        // The unread beside it goes there too.
         tap("her-elsewhere")
-        XCTAssertTrue(shows("Linux Studio"), place.label)
+        XCTAssertTrue(shows("Linux Studio"), env.label)
+        // (Her's page in the demo is its own list, without "Runs on".)
     }
 
     /// Multiple concurrent sessions between the same nodes merge into one weighted line, hosted MCP labels show

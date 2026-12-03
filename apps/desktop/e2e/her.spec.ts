@@ -96,24 +96,27 @@ test("Her: the first run, a chat, a secure card, the console, a second environme
   // As on the iPhone: Her's cat in the middle, larger than a bar's, its name on a capsule over the cat's lower
   // edge, and the greeting clear of both, with no second avatar in the page.
   const cat = await page.locator(".her-id .bav.cat-av").boundingBox();
-  const cap = await page.locator(".her-cap").boundingBox();
+  const capBox = await page.locator(".her-cap").boundingBox();
   const hello = await page.getByText(/^你好，我是 .+，在 .+ 上为你做事/).boundingBox();
   expect(cat!.width).toBe(56);
-  expect(cap!.y).toBeLessThan(cat!.y + cat!.height);
-  expect(cap!.y + cap!.height).toBeGreaterThan(cat!.y + cat!.height);
-  expect(Math.abs(cat!.x + cat!.width / 2 - (cap!.x + cap!.width / 2))).toBeLessThan(1);
-  expect(hello!.y).toBeGreaterThan(cap!.y + cap!.height);
+  expect(capBox!.y).toBeLessThan(cat!.y + cat!.height);
+  expect(capBox!.y + capBox!.height).toBeGreaterThan(cat!.y + cat!.height);
+  expect(Math.abs(cat!.x + cat!.width / 2 - (capBox!.x + capBox!.width / 2))).toBeLessThan(1);
+  expect(hello!.y).toBeGreaterThan(capBox!.y + capBox!.height);
   await expect(page.locator(".dbody .bav")).toHaveCount(0);
   await snap(page, "her-greeting");
-  // Her's page, beside the conversation, as on the iPhone (docs/her-panel-demo.html): the avatar opens it (no
-  // button of its own in the bar, nor Progress, Files or Scheduled Tasks there); the capsule under it is the team's
-  // name tag, which opens the team panel (docs/her-team.md §14.3). Both with the hand. Three tabs, Work first: a new
-  // assistant remembers nothing yet, has no connectors, and asks before risky steps.
+  // Her's page, beside the conversation, as on the iPhone (docs/her-panel-demo.html): the avatar opens it, with the
+  // hand (no button of its own in the bar, nor Progress, Files or Scheduled Tasks there). The capsule under it says
+  // what goes on in this conversation (docs/her-team.md §17): nothing yet, so her name alone, which is no button.
+  // Three tabs, Work first: a new assistant remembers nothing yet, has no connectors, and asks before risky steps.
   const avatar = page.getByRole("button", { name: "助手设置", exact: true });
-  const tag = page.getByRole("button", { name: "团队：现在在做什么" });
+  const cap = page.getByTestId("her-cap");
+  const go = page.getByTestId("her-cap-go");
   await expect(avatar.locator(".bav.cat-av")).toBeVisible();
   await expect(page.locator(".her-head").getByRole("button", { name: "助手设置" })).toHaveCount(1);
-  for (const el of [avatar, tag]) expect(await el.evaluate((e) => getComputedStyle(e).cursor)).toBe("pointer");
+  expect(await avatar.evaluate((e) => getComputedStyle(e).cursor)).toBe("pointer");
+  await expect(cap).toHaveText("Her");
+  await expect(cap.getByRole("button")).toHaveCount(0);
   // Progress, looked at often, is a button of her top; her files and scheduled tasks are on her page.
   await expect(page.locator(".her-head").getByRole("button", { name: /^进展/ })).toHaveCount(1);
   await expect(page.locator(".her-head").getByRole("button", { name: /^(文件|定时任务)/ })).toHaveCount(0);
@@ -132,15 +135,12 @@ test("Her: the first run, a chat, a secure card, the console, a second environme
   await settings.getByRole("tab", { name: "设置" }).click();
   await expect(settings).toContainText("询问权限");
   await expect(settings.getByTestId("her-environment")).toContainText("环境");
+  // Under her name, where she runs: one machine, so words, not a menu.
+  await expect(settings.getByTestId("her-runs-on")).toHaveText(/^运行在\s*\S/);
+  expect(await settings.getByTestId("her-runs-on").evaluate((e) => e.tagName)).toBe("SPAN");
   await snap(page, "her-page-settings");
   await avatar.click();
   await expect(settings).toBeHidden();
-  await tag.click();
-  const team = page.getByRole("dialog", { name: "团队" });
-  await expect(team).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(team).toBeHidden();
-  await expect(tag).toBeFocused();
 
   // A chat: desktop sends directly without a backend AI-sharing consent modal,
   // and the Model page exposes no user-facing AI sharing review or revoke entry.
@@ -227,7 +227,7 @@ test("Her: the first run, a chat, a secure card, the console, a second environme
   await expect(chrome).toBeHidden({ timeout: 30_000 });
 
   // Her starts a coding session on this Mac, asked first (docs/her-team.md §14.3): a card where she started it,
-  // kept current, which the team panel lists once it is done, and which opens the session.
+  // kept current, which opens the session. Once it is done the capsule is her name again: no reminder of it there.
   await send(`[[mock:mesh:session_start:${JSON.stringify({ project: "owner-mac/demo", prompt: "say 做完了", title: "Her 派的活" })}]] 开工`);
   // Asked first, in words that name the agent and the project.
   const approval = page.getByRole("region", { name: "等你批准" });
@@ -244,10 +244,8 @@ test("Her: the first run, a chat, a secure card, the console, a second environme
   await expect(told).toBeVisible({ timeout: 90_000 });
   await expect.poll(async () => ((await sessionCard.boundingBox())?.y ?? 0) - ((b) => (b ? b.y + b.height : Infinity))(await told.boundingBox())).toBeGreaterThanOrEqual(0);
   await expect(sessionCard).toHaveCount(1);
-  await tag.click();
-  await expect(team.getByRole("region", { name: "刚完成" })).toContainText("Her 派的活");
-  await expect(team.getByRole("region", { name: "刚完成" })).toContainText("Her → Claude · demo");
-  await page.keyboard.press("Escape");
+  await expect(cap).toHaveText("Her", { timeout: 60_000 });
+  await expect(go).toHaveCount(0);
   await sessionCard.click();
   await expect(page.getByRole("heading", { name: "Her 派的活" })).toBeVisible();
   await navTo(page, /^Her/);
@@ -276,7 +274,20 @@ test("Her: the first run, a chat, a secure card, the console, a second environme
   await expect(sessionCard.locator(".hc-run")).toBeVisible({ timeout: 60_000 });
   await expect(sessionCard.locator(".busy")).toBeVisible();
   await expect(sessionCard.locator(".hc-fail")).toHaveCount(0);
-  await expect(tag).toContainText("1 个在忙");
+  // At work again: the capsule says so (docs/her-team.md §17); a click goes to its card, ringed, and says which of how
+  // many; ⌄ lists this conversation's tasks, a row going to its card. Neither is modal.
+  await expect(go).toContainText("1 个进行中", { timeout: 30_000 });
+  await go.click();
+  await expect(sessionCard).toHaveClass(/hc-flash/);
+  await expect(page.getByTestId("her-cap-chip")).toContainText("1 / 1");
+  await expect(page.getByTestId("her-cap-chip")).toContainText("Her 派的活");
+  await page.getByTestId("her-cap-list").click();
+  const tasks = page.getByRole("menu", { name: "本对话的任务" });
+  await expect(tasks.getByRole("menuitem")).toHaveCount(1);
+  await expect(tasks.getByRole("menuitem")).toContainText("Her 派的活");
+  await snap(page, "her-capsule-list");
+  await page.keyboard.press("Escape");
+  await expect(tasks).toBeHidden();
   await expect(list.getByRole("group", { name: "进行中" })).toContainText("Her 派的活");
   await expect(list.getByRole("group", { name: "需要处理" })).toHaveCount(0);
   await expect(sideRow.getByRole("img", { name: "运行中" })).toBeVisible();
@@ -284,6 +295,21 @@ test("Her: the first run, a chat, a secure card, the console, a second environme
   await expect(sessionCard).toContainText("完成", { timeout: 60_000 });
   await expect(list.getByRole("group", { name: "已结束" })).toContainText("Her 派的活", { timeout: 60_000 });
   await expect(log.locator(".bm").filter({ hasText: "接着做完了" })).toBeVisible({ timeout: 90_000 });
+
+  // Her asks more of it and it asks the owner: the capsule says who waits, a click goes to the card, and the card
+  // answers it in one click (docs/her-team.md §17). Answered, it goes on and is done: her name again.
+  await send(`[[mock:mesh:session_send:${JSON.stringify({ session_id: herSessionId, message: "ask 部署|要继续吗|是,否\nsay 继续了" })}]] 问问它`);
+  await expect(approval).toContainText("Her 派的活", { timeout: 60_000 });
+  await approval.getByRole("button", { name: /^允许/ }).click();
+  await expect(go).toContainText("Claude Code 在等你", { timeout: 60_000 });
+  await go.click();
+  const asking = log.getByTestId("her-card-question");
+  await expect(asking).toHaveClass(/hc-flash/);
+  await expect(asking).toContainText("要继续吗");
+  await snap(page, "her-card-question");
+  await asking.getByRole("button", { name: "是", exact: true }).click();
+  await expect(page.locator(".toast")).toHaveText("已回答：是");
+  await expect(cap).toHaveText("Her", { timeout: 60_000 });
 
   // Her notes a rule (her-mock's remember), with no approval asked; her settings show it on the memory page,
   // as written (a list, Markdown), and clear it there, after asking.
@@ -518,10 +544,13 @@ test("Her: the first run, a chat, a secure card, the console, a second environme
     await expect(log.locator(".bm .bbub").last()).toHaveText(reply, { timeout: 30_000 });
   }
 
-  // A second environment: work-mac, from ⋯ › 添加环境…. The page goes there once Her runs on it, and the
-  // environment shows on the left of Her's name tag, as a menu of both.
-  await page.getByRole("button", { name: "更多", exact: true }).click();
-  await page.getByRole("menuitem", { name: "添加环境…" }).click();
+  // A second environment: work-mac, from her page's Settings › 环境 › 添加环境… (⋯ adds none: docs/her-team.md §17).
+  // The page goes there once Her runs on it, and "Runs on" under her name becomes a menu of both.
+  await herPage(page);
+  const herSettings = page.getByRole("complementary", { name: "助手设置" });
+  await herSettings.getByRole("tab", { name: "设置" }).click();
+  await herSettings.getByTestId("her-environment").click();
+  await page.getByTestId("her-env-add").click();
   const sheet = page.getByRole("dialog", { name: "添加环境" });
   await sheet.getByRole("listitem").filter({ hasText: "work-mac" }).getByRole("button", { name: "开启 Her" }).click();
   await expect(sheet).toBeHidden();
@@ -624,16 +653,22 @@ test("Her: the first run, a chat, a secure card, the console, a second environme
   await expect(log).toContainText("来自 work-mac", { timeout: 60_000 });
 
   // Back to this Mac, its own conversation, with no onboarding of its own; then to work-mac again, which
-  // keeps its line. The name tag splits (docs/her-env-switch-demo.html): on its left the machine, which opens the
-  // environments under it, inside the window, this one marked and Add Environment last; on its right the team.
-  const envSwitch = page.getByTestId("her-env-switch");
-  await expect(envSwitch).toHaveText("work-mac");
-  await expect(page.locator(".her-head").getByRole("button", { name: "团队：现在在做什么" })).toBeVisible();
+  // keeps its line. No machine in the capsule (docs/her-team.md §17): over Her's box, now that there are two, the
+  // machine shown, as a new session's box shows its branch; it opens the environments over it, this one marked and
+  // Add Environment last. Her's page says where she runs in words.
+  await expect(page.getByTestId("her-cap")).not.toContainText("work-mac");
+  const runsOn = page.getByTestId("her-env");
+  await expect(runsOn).toHaveText(/work-mac/);
+  const [button, box] = await Promise.all([runsOn.boundingBox(), composer.boundingBox()]);
+  expect(button!.y + button!.height).toBeLessThanOrEqual(box!.y);
+  await herPage(page);
+  await expect(page.getByTestId("her-runs-on")).toHaveText(/^运行在\s*work-mac$/);
+  expect(await page.getByTestId("her-runs-on").evaluate((e) => e.tagName)).toBe("SPAN");
   const envs = await environments(page);
-  const envMenu = page.getByRole("menu", { name: "环境" });
-  const [button, menu] = await Promise.all([envSwitch.boundingBox(), envMenu.boundingBox()]);
-  expect(Math.abs(menu!.x - button!.x)).toBeLessThan(2);
-  expect(menu!.y).toBeGreaterThanOrEqual(button!.y + button!.height);
+  const envMenu = page.getByRole("menu", { name: /换一台电脑$/ });
+  const [envAt, menu] = await Promise.all([runsOn.boundingBox(), envMenu.boundingBox()]);
+  expect(Math.abs(menu!.x - envAt!.x)).toBeLessThan(2);
+  expect(menu!.y + menu!.height).toBeLessThanOrEqual(envAt!.y);
   await expect(envs).toHaveCount(2);
   await expect(envs.first()).toContainText(/这台(电脑| Mac)/);
   await expect(envs.filter({ hasText: "work-mac" })).not.toContainText("这台");
@@ -642,6 +677,7 @@ test("Her: the first run, a chat, a secure card, the console, a second environme
   await readGreeting(30_000);
   await expect(log).not.toContainText("来自 work-mac");
   await expect(log).not.toContainText("已接上");
+  await expect(runsOn).not.toContainText("work-mac");
   await (await environments(page)).filter({ hasText: "work-mac" }).click();
   await expect(log).toContainText("来自 work-mac");
   await expect(log).toContainText("已接上 腾讯云 Token Plan");
@@ -649,24 +685,24 @@ test("Her: the first run, a chat, a secure card, the console, a second environme
   // A two-finger swipe to the left goes on, the conversation following the fingers until they stop.
   const mod = process.platform === "darwin" ? "Meta" : "Control";
   await page.keyboard.press(`${mod}+Shift+BracketLeft`);
-  await expect(envSwitch).not.toHaveText("work-mac");
+  await expect(runsOn).not.toContainText("work-mac");
   await readGreeting(30_000);
   await page.keyboard.press(`${mod}+Shift+BracketLeft`);
-  await expect(envSwitch).not.toHaveText("work-mac");
+  await expect(runsOn).not.toContainText("work-mac");
   await page.keyboard.press(`${mod}+Shift+BracketRight`);
-  await expect(envSwitch).toHaveText("work-mac");
+  await expect(runsOn).toContainText("work-mac");
   await expect(log).toContainText("来自 work-mac", { timeout: 30_000 });
   await page.keyboard.press(`${mod}+Shift+BracketLeft`);
   await readGreeting(30_000);
   await page.locator(".cscroll").filter({ has: log }).hover();
   for (let i = 0; i < 24; i++) await page.mouse.wheel(24, 0);
-  await expect(envSwitch).toHaveText("work-mac", { timeout: 10_000 });
+  await expect(runsOn).toContainText("work-mac", { timeout: 10_000 });
   await expect(log).toContainText("来自 work-mac", { timeout: 30_000 });
   // A short one springs back where it was.
   await page.waitForTimeout(800);
   for (let i = 0; i < 3; i++) await page.mouse.wheel(-20, 0);
   await page.waitForTimeout(800);
-  await expect(envSwitch).toHaveText("work-mac");
+  await expect(runsOn).toContainText("work-mac");
   // Connected, no connection bubble shows at the foot of the conversation.
   const conn = page.getByTestId("connection-line");
   await expect(conn).toHaveCount(0);
@@ -697,21 +733,26 @@ test("Her: the first run, a chat, a secure card, the console, a second environme
   await (await environments(page)).filter({ hasNotText: "work-mac" }).click();
   await readGreeting(30_000);
   await expect(elsewhere).toHaveText(/^work-mac 上有 [1-9]\d* 条未读$/, { timeout: 60_000 });
+  // Beside the machine, in the same row; and the count in the menu.
+  expect(Math.abs((await elsewhere.boundingBox())!.y - (await runsOn.boundingBox())!.y)).toBeLessThan(2);
   const workMacUnread = (await environments(page)).filter({ hasText: "work-mac" });
   await expect(workMacUnread.locator(".bbadge")).toHaveText(/^[1-9]\d*$/);
   await page.keyboard.press("Escape");
   await snap(page, "her-unread-elsewhere");
   await elsewhere.click();
-  await expect(envSwitch).toHaveText("work-mac");
+  await expect(runsOn).toContainText("work-mac");
   await expect(log).toContainText("跨环境未读测试", { timeout: 30_000 });
   await expect(elsewhere).toHaveCount(0, { timeout: 30_000 });
 
-  // work-mac goes offline: what was read stays, and the bubble at the foot of the conversation says so, and what a message does meanwhile.
+  // work-mac goes offline: what was read stays, and the capsule under Her's avatar says so, before anything else
+  // (docs/her-team.md §17): the machine's icon, faded, and when it was last seen. No bubble at the foot says it again;
+  // Her's page says it by its name.
   process.kill(-fixture.otherMac, "SIGTERM");
-  await expect(log.locator(".wbub").getByTestId("connection-line")).toHaveText("work-mac 离线 · 消息会排队到它上线", { timeout: 90_000 });
-  await expect(page.locator(".cmp-col").getByTestId("connection-line")).toHaveCount(0);
-  const [connBox, boxBox] = await Promise.all([conn.boundingBox(), composer.boundingBox()]);
-  expect(connBox!.y + connBox!.height).toBeLessThanOrEqual(boxBox!.y);
+  await expect(cap).toHaveText(/^离线( · .+在线)?$/, { timeout: 90_000 });
+  await expect(cap.locator(".her-cap-dev")).toBeVisible();
+  await expect(cap.getByRole("button")).toHaveCount(0);
+  await expect(conn).toHaveCount(0);
+  await expect(runsOn).toHaveText(/work-mac\s*· 离线/);
   await expect(log).toContainText("来自 work-mac");
   await snap(page, "her-offline");
   // Written meanwhile, a message waits on this Mac until work-mac is back; discarded, it goes.
@@ -724,11 +765,11 @@ test("Her: the first run, a chat, a secure card, the console, a second environme
   await expect(waiting).toBeHidden();
 
   // The app restarts while work-mac is away: what was said there still shows, as this Mac's hermeshd
-  // keeps it, with the same bubble at the foot of the conversation.
+  // keeps it, with the same capsule.
   await app.close();
   ({ app, page } = await launch(fixture.socket, { profile }));
   await page.locator(".side-nav").getByRole("button", { name: /^Her/ }).click();
-  await expect(page.getByTestId("connection-line")).toHaveText("work-mac 离线 · 消息会排队到它上线", { timeout: 30_000 });
+  await expect(page.getByTestId("her-cap")).toHaveText(/^离线( · .+在线)?$/, { timeout: 30_000 });
   await expect(page.getByRole("log", { name: "对话" })).toContainText("来自 work-mac");
   await snap(page, "her-offline-restarted");
 
@@ -737,7 +778,7 @@ test("Her: the first run, a chat, a secure card, the console, a second environme
   // once turned on again from its switch; there, her data erased, she starts anew, asking for a model.
   await (await environments(page)).filter({ hasNotText: "work-mac" }).click();
   await readGreeting(30_000);
-  await page.getByRole("button", { name: "助手设置", exact: true }).click();
+  await herPage(page);
   await page.getByRole("complementary", { name: "助手设置" }).getByRole("tab", { name: "设置" }).click();
   await page.getByTestId("her-environment").click();
   await page.getByRole("complementary", { name: "环境" }).getByRole("button", { name: /^在 .+ 上关闭 Her…$/ }).click();
@@ -755,7 +796,7 @@ test("Her: the first run, a chat, a secure card, the console, a second environme
   await expect(off).toBeHidden({ timeout: 30_000 });
   await expect(page.locator(".toast")).toHaveText(/^已在「.+」上关闭 Her$/);
   // Her runs on work-mac alone now: the page is its, and no menu of environments shows.
-  await expect(page.getByTestId("connection-line")).toHaveText("work-mac 离线 · 消息会排队到它上线", { timeout: 30_000 });
+  await expect(page.getByTestId("her-cap")).toHaveText(/^离线( · .+在线)?$/, { timeout: 30_000 });
   expect(await environmentNames(page)).toEqual([]);
 
   const [win] = await Promise.all([app.waitForEvent("window"), page.evaluate(() => window.hermesh?.openSettings("env/this/her"))]);
@@ -824,16 +865,25 @@ test("Her: the first run, a chat, a secure card, the console, a second environme
   await app.close();
 });
 
-/** Opens the environments from the left of Her's name tag and returns them (docs/her-env-switch-demo.html). */
-async function environments(page: Page): Promise<Locator> {
-  const envSwitch = page.getByTestId("her-env-switch");
-  if ((await envSwitch.getAttribute("aria-expanded")) !== "true") await envSwitch.click();
-  return page.getByRole("menu", { name: "环境" }).getByRole("menuitemradio");
+/** Her's page, opened from her avatar when it is not open. Returns whether it was. */
+async function herPage(page: Page): Promise<boolean> {
+  const panel = page.getByRole("complementary", { name: "助手设置" });
+  if (await panel.isVisible()) return true;
+  await page.getByRole("button", { name: "助手设置", exact: true }).click();
+  await expect(panel).toBeVisible();
+  return false;
 }
 
-/** The environments' names in the name tag's menu, which is closed again; none while Her runs on one machine. */
+/** Opens the environments from the machine over Her's box and returns them (docs/her-team.md §17). */
+async function environments(page: Page): Promise<Locator> {
+  const env = page.getByTestId("her-env");
+  if ((await env.getAttribute("aria-expanded")) !== "true") await env.click();
+  return page.getByRole("menu", { name: /换一台电脑$/ }).getByRole("menuitemradio");
+}
+
+/** The environments' names in that menu, closed again; none while Her runs on one machine (no machine over her box). */
 async function environmentNames(page: Page): Promise<string[]> {
-  if ((await page.getByTestId("her-env-switch").count()) === 0) return [];
+  if ((await page.getByTestId("her-env").count()) === 0) return [];
   const names = await (await environments(page)).allInnerTexts();
   await page.keyboard.press("Escape");
   return names;

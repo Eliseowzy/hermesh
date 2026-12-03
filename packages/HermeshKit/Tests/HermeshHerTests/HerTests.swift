@@ -252,14 +252,8 @@ import Testing
     #expect(herUnreadElsewhere([on, machine("m13", "disabled", her: { var h = $0; h.unread = 5; return h })], excluding: "m1").isEmpty)
     let third = machine("m14", "mini", her: { var h = $0; h.enabled = true; h.unread = 4; return h })
     #expect(herUnreadElsewhere([away, on, third], excluding: "none").map(\.machineID) == ["m14", "m1", "m2"])
-    // The name tag's neighbours, and the swipe, in the environments' order; none past either end.
-    let envs = herEnvironments([away, on, third])
-    #expect(envs.map(\.machineName) == ["cloud", "mini", "studio"])
-    #expect(herNeighbor(envs, of: "m14", step: -1)?.machineID == "m2" && herNeighbor(envs, of: "m14", step: 1)?.machineID == "m1")
-    #expect(herNeighbor(envs, of: "m2", step: -1) == nil && herNeighbor(envs, of: "m1", step: 1) == nil && herNeighbor(envs, of: "gone", step: 1) == nil)
-    // A swipe switches past 22% of the top's width, and stays set until back under 16%.
-    #expect(!herSwipeArmed(-60, width: 390, armed: false) && herSwipeArmed(-90, width: 390, armed: false))
-    #expect(herSwipeArmed(70, width: 390, armed: true) && !herSwipeArmed(60, width: 390, armed: true))
+    // The environments' order, as the menu over Her's box lists them.
+    #expect(herEnvironments([away, on, third]).map(\.machineName) == ["cloud", "mini", "studio"])
     // Her's grant (docs/her-mesh.md §3.4): missing only while she is on and her machine keeps a key for her.
     let keyed = machine("m7", "mini", her: { var h = $0; h.enabled = true; h.clientPublicKey = Data([1, 2, 3]); return h })
     let held = machine("m8", "held", her: { var h = $0; h.enabled = true; h.clientPublicKey = Data([1, 2, 3]); h.mesh = true; return h })

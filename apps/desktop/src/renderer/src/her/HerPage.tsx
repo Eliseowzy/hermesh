@@ -77,7 +77,10 @@ export function HerConversationPage({ session }: { session: Session }) {
   return <Environment key={`${machine.machineId}/${session.sessionId}`} machine={machine} envs={envs} choose={choose} task={session} />;
 }
 
-function Environment({ machine, envs, choose, task }: { machine: Machine; envs: Machine[]; choose: (machineId: string) => void; task?: Session }) {
+/** Her's page, open while she went to another environment: open there too (docs/her-team.md §17). */
+let carried: Panel = null;
+
+function Environment({ machine, envs, choose: go, task }: { machine: Machine; envs: Machine[]; choose: (machineId: string) => void; task?: Session }) {
   const { t } = useTranslation("her");
   const st = useStore();
   const { show, set } = st;
@@ -88,7 +91,19 @@ function Environment({ machine, envs, choose, task }: { machine: Machine; envs: 
   const conversation = task ? task.providerSessionRef || "" : undefined;
   const mine = conversation ?? "";
   const waiting = useMemo(() => ({ ...allWaiting, list: allWaiting.list.filter((w) => w.conversation === mine) }), [allWaiting, mine]);
-  const [panel, setPanel] = useState<Panel>(null);
+  const [panel, setPanel] = useState<Panel>(() => {
+    const was = carried;
+    carried = null;
+    return was;
+  });
+  // To another environment: her page, open on its first view, stays open there, showing that one's.
+  const choose = useCallback(
+    (machineId: string) => {
+      carried = machineId !== machine.machineId && panel?.kind === "settings" && !panel.page ? panel : null;
+      go(machineId);
+    },
+    [go, machine.machineId, panel],
+  );
   const [sheet, setSheet] = useState<HerSheet>(null);
   const [convProgress, setConvProgress] = useState<{ task?: ProgressTaskRef } | null>(null);
   const [greeted, setGreeted] = useState(false);

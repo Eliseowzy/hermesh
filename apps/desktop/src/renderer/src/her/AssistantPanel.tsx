@@ -11,6 +11,7 @@ import { useStore } from "../store";
 import type { SendOp } from "./Approval";
 import { BotAvatar } from "./Avatar";
 import { useHer } from "./context";
+import { RunsOn } from "./EnvPlace";
 import { modelTitle, permissionDesc, permissionTitle, thinkingTitle } from "./format";
 import { GrantLine } from "./GrantLine";
 import { isEmpty, MemoryPage, useMemory } from "./Memory";
@@ -390,6 +391,7 @@ function BotHero({ bot }: { bot: BotSummary }) {
         </span>
       </button>
       <BotName bot={bot} />
+      <RunsOn />
       {picking && (
         <div className="fgroup bpn-pick">
           <AvatarChoices avatar={spec} hue={hue} name={bot.name} mark={bot.default} onChoose={(a) => void save(a)} />

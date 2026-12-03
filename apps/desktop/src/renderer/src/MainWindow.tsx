@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isHerConversation, parseAppLink } from "@hermesh/core";
+import { SessionStatus } from "@hermesh/proto/session";
 import { agentName } from "@hermesh/ui";
 import { local } from "./api";
 import { useWatchPendingAgents } from "./agents";
@@ -147,15 +148,21 @@ export function MainWindow() {
   );
 }
 
-/** The sidebar hidden: its toggle stays where the sidebar had it, after the traffic lights (or the app menu). */
+/**
+ * The sidebar hidden: its toggle stays where the sidebar had it, after the traffic lights (or the app menu), marked
+ * orange while something there needs the owner, as the iPhone's menu button is (docs/her-team.md §17).
+ */
 function SidebarToggle() {
   const st = useStore();
   const { t } = useTranslation("common");
+  const needs = st.sessions.filter((s) => s.status === SessionStatus.WAITING_INPUT).length + st.pairings.length;
+  const label = needs > 0 ? t("window.showSidebarNeeds", { count: needs }) : t("window.showSidebar");
   return (
     <div className="side-float drag">
       <AppMenuButton />
-      <button className="tb" onClick={() => setSidebar(st, true)} title={`${t("window.showSidebar")} ${keys(ownKeys.toggleSidebar)}`} aria-label={t("window.showSidebar")}>
+      <button className="tb side-float-tb" onClick={() => setSidebar(st, true)} title={`${label} ${keys(ownKeys.toggleSidebar)}`} aria-label={label} data-testid="show-sidebar">
         <Icon name="sidebar" />
+        {needs > 0 && <i className="side-float-dot" aria-hidden="true" />}
       </button>
     </div>
   );

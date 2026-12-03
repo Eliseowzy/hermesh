@@ -131,7 +131,7 @@ import plistlib,shutil,sqlite3,sys,tempfile
 from pathlib import Path
 values={"appearance":"light", "her-env":"real-env-sentinel", "herTab":"settings", "workPeriod":"today",
         "sessions.showArchived":b'true', "sessions.collapsed":b'["sentinel"]',
-        "sessions.listView":b'{"group":"agent","newestFirst":false,"metadata":true}', "recentSearches":["real-search-sentinel"], "showHiddenFolders":True}
+        "sessions.listView":b'{"group":"agent","sort":"default","newestFirst":false,"metadata":true,"nest":true}', "recentSearches":["real-search-sentinel"], "showHiddenFolders":True}
 p=Path(sys.argv[1])/"Library/Preferences/io.hermesh.ios.plist"
 p.parent.mkdir(parents=True,exist_ok=True)
 p.write_bytes(plistlib.dumps(values))

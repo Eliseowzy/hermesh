@@ -77,7 +77,7 @@ extension HermeshUITests {
 
         let avatar = app.buttons["her-avatar"]
         XCTAssertTrue(avatar.waitForExistence(timeout: 60), "HerConversationPage shares Her's animated avatar")
-        XCTAssertTrue(app.buttons["her-tag"].exists, "HerConversationPage shares Her's floating team capsule")
+        XCTAssertTrue(any["her-cap"].firstMatch.exists, "HerConversationPage shares Her's capsule")
         XCTAssertTrue(waitUntil(timeout: 30) { app.buttons["her-progress"].exists }, "HerConversationPage shows Progress button")
 
         let approval = any["her-approval"].firstMatch
@@ -87,6 +87,9 @@ extension HermeshUITests {
 
         let card = any["her-session-对话派的活"].firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 60), "the started coding session's card in Her's conversation")
+        // The capsule speaks of this conversation's tasks (docs/her-team.md §17): the one it sent, at work.
+        let go = app.buttons["her-cap-go"]
+        XCTAssertTrue(waitUntil(timeout: 60) { go.exists && go.label.contains("进行中") }, go.exists ? go.label : "no state")
         XCTAssertTrue(any["her-reply"].firstMatch.waitForExistence(timeout: 30), "Her's turn finishes after starting the child")
 
         // 5. In the drawer: the Her conversation and its nested child under 进行中, folding and unfolding.

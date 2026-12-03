@@ -698,10 +698,10 @@ extension HermeshUITests {
     }
 
     func herSettings() throws {
-        // Her's mark and name tag over the conversation, which scrolls under them; beside them Progress alone, looked at
-        // often: the rest of her work is on her page, which her mark opens (the tag, the team panel: herTeam).
+        // Her's mark and capsule over the conversation, which scrolls under them; beside them Progress alone, looked at
+        // often: the rest of her work is on her page, which her mark opens (the capsule: herTeam).
         let name = app.buttons["her-avatar"]
-        XCTAssertTrue(name.exists && name.label.contains("Her") && app.buttons["her-tag"].exists, name.label)
+        XCTAssertTrue(name.exists && name.label.contains("Her") && app.descendants(matching: .any)["her-cap"].firstMatch.exists, name.label)
         XCTAssertTrue(app.buttons["her-progress"].exists, "Progress beside them")
         for id in ["her-settings", "her-files", "her-routines"] { XCTAssertFalse(app.buttons[id].exists, "no \(id) beside them") }
         name.tap()
@@ -921,46 +921,51 @@ extension HermeshUITests {
         try waitFor("back at the end") { done.isHittable && !toEnd.exists ? true : nil }
     }
 
-    /// Her and her team (docs/her-team.md §4.2 to §4.4, §4.8): her name tag says what the owner's agents are
-    /// doing, the panel it opens answers a question where it is listed, a session Her starts is a card in her
-    /// conversation that follows it, and the session's page says she sent the work.
+    /// Her and her team (docs/her-team.md §4.4, §4.8, §17): the capsule under her mark says what goes on in this
+    /// conversation alone, a session Her starts is a card that follows it, a tap on the capsule goes to the card, which
+    /// answers its question in one tap, ⌄ lists the conversation's tasks, and the session's page says she sent the work.
     func herTeam() throws {
-        // 选颜色 waits for an answer: the tag says so.
-        let tag = app.buttons["her-tag"]
-        try waitFor("the tag says a session waits") { tag.label.contains("在等你") ? true : nil }
-        herShot("Her: the name tag, a session waits")
-        tag.tap()
-        let panel = app.descendants(matching: .any)["team-panel"].firstMatch
-        XCTAssertTrue(panel.waitForExistence(timeout: 10), "the team panel")
-        XCTAssertTrue(text("团队").exists && text("需要你处理").exists, "what needs the owner, listed")
-        herShot("Her: the team panel")
-        // A label's default swipe can be shorter than the dismissal threshold; drag out of the heading.
-        let heading = text("团队").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        heading.press(forDuration: 0.05, thenDragTo: heading.withOffset(CGVector(dx: 0, dy: -90)))
-        XCTAssertTrue(panel.waitForNonExistence(timeout: 5), "swiping the panel's heading up closes it")
-        tag.tap()
-        XCTAssertTrue(panel.waitForExistence(timeout: 5))
-        // One tap answers it, there.
-        tap("quick-answer-蓝")
-        XCTAssertTrue(toast(containing: "已回答"))
-        try waitFor("the question is answered") { try self.sessionStatus("选颜色") != "waiting_input" ? true : nil }
-        // A tap beside it closes it: under the panel, where the dimmed conversation shows.
-        app.descendants(matching: .any)["team-close"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.96)).tap()
-        XCTAssertTrue(panel.waitForNonExistence(timeout: 5), "the panel closes")
-        try waitFor("the tag no longer says it waits") { !tag.label.contains("在等你") ? true : nil }
-        tag.tap()
-        tap("team-work")
-        XCTAssertTrue(app.navigationBars["概览"].waitForExistence(timeout: 10), "the panel's count opens Work")
-        XCTAssertFalse(app.buttons["quick-answer-蓝"].exists, "Work no longer offers the answered question")
-        openMenu()
-        tap("her-place")
-        // Her starts a coding session (asking first, in her default mode): a card where she started it.
-        herSend(#"[[mock:mesh:session_start:{"project":"owner-mac/demo","agent":"gemini","prompt":"say 做完了","title":"Her 派的活"}]] 开工"#)
+        // 选颜色 waits for an answer, but Her sent it from no conversation: the capsule is her name, and the menu
+        // button carries the orange dot (it is the task list's).
+        let cap = app.descendants(matching: .any)["her-cap"].firstMatch
+        XCTAssertTrue(cap.waitForExistence(timeout: 30), "the capsule")
+        XCTAssertEqual(cap.label, "Her")
+        XCTAssertFalse(app.buttons["her-cap-go"].exists, "nothing of this conversation's to go to")
+        try waitFor("the menu says something needs the owner") { self.app.buttons["menu"].label.contains("need you") || self.app.buttons["menu"].label.contains("在等你") || self.app.buttons["menu"].label.contains("需要") ? true : nil }
+        herShot("Her: the capsule, quiet; the menu marked")
+        // Her starts a coding session (asking first, in her default mode): a card where she started it. It asks
+        // the owner at once.
+        herSend(#"[[mock:mesh:session_start:{"project":"owner-mac/demo","agent":"gemini","prompt":"ask 要继续吗|是,否\nsay 做完了","title":"Her 派的活"}]] 开工"#)
         XCTAssertTrue(app.descendants(matching: .any)["her-approval"].firstMatch.waitForExistence(timeout: 60), "Her asks before she starts it")
         tap("her-allow-once")
         let card = app.descendants(matching: .any)["her-session-Her 派的活"].firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 60), "the session's card")
+        // It waits: the capsule says who waits; a tap goes to its card, which says which of how many.
+        let go = app.buttons["her-cap-go"]
+        try waitFor("the capsule says it waits", timeout: 90) { go.exists && go.label.contains("在等你") ? true : nil }
+        herShot("Her: the capsule, a task of hers waits")
+        go.tap()
+        let chip = app.descendants(matching: .any)["her-cap-chip"].firstMatch
+        XCTAssertTrue(chip.waitForExistence(timeout: 5) && chip.label.contains("1 / 1"), chip.label)
+        let asking = app.descendants(matching: .any)["her-card-question"].firstMatch
+        XCTAssertTrue(asking.waitForExistence(timeout: 10) && asking.isHittable, "the card, in view, with its question")
+        herShot("Her: the card a tap on the capsule went to")
+        // ⌄ lists this conversation's tasks, not dimming the page; a row goes to its card.
+        tap("her-cap-list")
+        let list = app.descendants(matching: .any)["her-tasks"].firstMatch
+        XCTAssertTrue(list.waitForExistence(timeout: 5), "the list")
+        XCTAssertTrue(app.descendants(matching: .any)["her-task-Her 派的活"].firstMatch.exists, "the task, listed")
+        XCTAssertFalse(app.descendants(matching: .any)["her-task-选颜色"].firstMatch.exists, "not what Her sent from no conversation")
+        herShot("Her: the capsule's list")
+        tap("her-task-Her 派的活")
+        XCTAssertTrue(list.waitForNonExistence(timeout: 5), "a row goes to its card, and the list closes")
+        // One tap answers it, on the card.
+        tap("quick-answer-是")
+        XCTAssertTrue(toast(containing: "已回答"))
+        try waitFor("the question is answered") { try self.sessionStatus("Her 派的活") != "waiting_input" ? true : nil }
         try waitFor("the card says the session is done", timeout: 90) { card.label.contains("完成") || card.label.contains("个文件") ? true : nil }
+        // Done: the capsule is her name again, with nothing to press.
+        try waitFor("the capsule is quiet again", timeout: 90) { cap.exists && cap.label == "Her" ? true : nil }
         // The scripted model echoes the tool result under the card, then the session's news, which she tells the
         // owner of: the card moves down under that, where the owner reads now (docs/her-team.md §4.4). One card.
         let words = app.descendants(matching: .any).matching(identifier: "her-reply")
@@ -980,9 +985,11 @@ extension HermeshUITests {
         let sender = app.descendants(matching: .any)["prompt-sender"].firstMatch
         XCTAssertTrue(sender.waitForExistence(timeout: 20), "who sent the prompt")
         XCTAssertEqual(sender.label, "Her 派的活")
-        XCTAssertFalse(app.staticTexts["Her 派的活"].exists, "a face, not a line of text")
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(tag.waitForExistence(timeout: 10), "back on Her's page")
+        // (The title may show elsewhere on the page, as the question it asked does; not beside the prompt.)
+        let named = app.staticTexts.matching(NSPredicate(format: "label == %@", "Her 派的活")).allElementsBoundByIndex
+        XCTAssertFalse(named.contains { abs($0.frame.midY - sender.frame.midY) < 30 }, "a face, not a line of text")
+        tap("BackButton")
+        XCTAssertTrue(cap.waitForExistence(timeout: 10), "back on Her's page")
         // What the team did today, as she counted it (docs/her-team.md §6.3): a card, which opens Work. Reading
         // asks nothing.
         herSend("[[mock:mesh:work_summary:{}]] 今天团队干了什么")
@@ -997,26 +1004,22 @@ extension HermeshUITests {
         XCTAssertTrue(app.navigationBars["概览"].waitForExistence(timeout: 10), "the work card opens Work")
         openMenu()
         tap("her-place")
-        XCTAssertTrue(tag.waitForExistence(timeout: 10), "back on Her's page")
+        XCTAssertTrue(cap.waitForExistence(timeout: 10), "back on Her's page")
     }
 
     func herTeamAppearanceAndRestart() {
         app.terminate()
         app.launch()
-        XCTAssertTrue(app.buttons["her-tag"].waitForExistence(timeout: 30), "Her is the start page once enabled")
+        let cap = app.descendants(matching: .any)["her-cap"].firstMatch
+        XCTAssertTrue(cap.waitForExistence(timeout: 30), "Her is the start page once enabled")
         openMenu()
         tap("account"); app.openAccountSettings()
         reach("appearance-dark")
         tap("appearance-dark")
         tap("close")
         tap("her-place")
-        tap("her-tag")
-        let panel = app.descendants(matching: .any)["team-panel"].firstMatch
-        XCTAssertTrue(panel.waitForExistence(timeout: 10))
-        herShot("Her: the team panel in dark appearance")
-        let heading = text("团队").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        heading.press(forDuration: 0.05, thenDragTo: heading.withOffset(CGVector(dx: 0, dy: -90)))
-        XCTAssertTrue(panel.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(cap.waitForExistence(timeout: 10))
+        herShot("Her: her page in dark appearance")
         openMenu()
         tap("account"); app.openAccountSettings()
         tap("appearance-light")
@@ -1025,14 +1028,16 @@ extension HermeshUITests {
     }
 
     func herOffline() throws {
-        // Connected, no connection bubble at the foot; the Mac offline, the bubble at the foot says so, and what sending does.
+        // Connected, no connection bubble at the foot; the Mac offline, the capsule under her mark says so, before
+        // anything else (docs/her-team.md §17), and the foot says it no more. Then what sending does.
         let line = app.descendants(matching: .any)["connection-line"].firstMatch
+        let cap = app.descendants(matching: .any)["her-cap"].firstMatch
         XCTAssertFalse(line.exists, "nothing said while the Mac answers")
         _ = try control("machine?up=0", method: "POST")
-        XCTAssertTrue(line.waitForExistence(timeout: 120), "the line that says the Mac is offline")
-        // First it may say the Mac isn't responding (hermeshd can't reach it), until the relay has it offline.
-        XCTAssertTrue(waitUntil(timeout: 120) { line.label.contains("owner-mac 离线 · 消息会排队到它上线") }, line.label)
-        XCTAssertTrue(app.buttons["her-tag"].exists, "her name tag stays hers")
+        // First the foot may say the Mac isn't responding (hermeshd can't reach it), until the relay has it offline.
+        XCTAssertTrue(waitUntil(timeout: 180) { cap.label.hasPrefix("离线") }, cap.label)
+        XCTAssertFalse(app.buttons["her-cap-go"].exists, "nothing to press")
+        XCTAssertTrue(line.waitForNonExistence(timeout: 30), "the foot does not say it again")
         XCTAssertTrue(app.staticTexts["你好，主人"].exists, "what was said stays")
         herSend("[[mock:send:回来了]] hi")
         let waiting = app.descendants(matching: .any)["her-waiting"].firstMatch
@@ -1042,7 +1047,7 @@ extension HermeshUITests {
         _ = try control("machine?up=1", method: "POST")
         XCTAssertTrue(app.staticTexts["回来了"].waitForExistence(timeout: 180), "delivered once the Mac is back, and answered")
         XCTAssertTrue(waiting.waitForNonExistence(timeout: 60))
-        XCTAssertTrue(line.waitForNonExistence(timeout: 30), "the line goes once the Mac is back")
+        XCTAssertTrue(waitUntil(timeout: 30) { !cap.label.hasPrefix("离线") }, "the capsule leaves offline once the Mac is back: \(cap.label)")
     }
 
     func herEarlier() throws {
@@ -1268,7 +1273,7 @@ extension HermeshUITests {
         // While Her herself answers, her top capsule says "正在输入…" and the busy bubble stays clean (never mixing her status with sub-agents, nor naming her call).
         herSend("[[mock:bash:sleep 8]] 看看")
         tap("her-allow-once", timeout: 60)
-        let tag = app.buttons["her-tag"]
+        let tag = app.descendants(matching: .any)["her-cap"].firstMatch
         try waitFor("Her's capsule says typing (\(tag.exists ? tag.label : "none"))", timeout: 30) { tag.exists && tag.label.hasPrefix("正在输入…") ? true : nil }
         XCTAssertFalse(typing.firstMatch.label.hasPrefix("正在输入…"), "busy bubble no longer prefixes Her's typing status")
         XCTAssertFalse(typing.firstMatch.label.contains("sleep"), "never what she does")

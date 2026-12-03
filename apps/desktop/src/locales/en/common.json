@@ -16,7 +16,9 @@
     "showSidebar": "Show Sidebar",
     "hideSidebar": "Hide Sidebar",
     "undo": "Undo",
-    "menu": "Menu"
+    "menu": "Menu",
+    "showSidebarNeeds_one": "Show Sidebar · {{count}} needs you",
+    "showSidebarNeeds_other": "Show Sidebar · {{count}} need you"
   },
   "status": {
     "failed": "Failed",
@@ -270,14 +272,7 @@
     "listLabel": "Problems"
   },
   "team": {
-    "title": "Team",
-    "today_one": "Today · {{count}} task",
-    "today_other": "Today · {{count}} tasks",
-    "close": "Close the team panel",
-    "nothingRunning": "Nothing is running now.",
-    "needsYou": "Needs You",
     "inProgress": "In Progress",
-    "justFinished": "Just Finished",
     "recentlyFinished": "Recently Finished",
     "seeAll": "See All",
     "waiting": "{{agent}} is waiting",
@@ -285,10 +280,9 @@
     "needYou_other": "{{count}} need you",
     "failed_one": "{{count}} failed",
     "failed_other": "{{count}} failed",
-    "working_one": "{{count}} working",
-    "working_other": "{{count}} working",
+    "working_one": "{{count}} in progress",
+    "working_other": "{{count}} in progress",
     "answered": "Answered: {{answer}}",
-    "wantsToConnect": "Wants to connect",
     "lastTurnFailed": "Its last turn failed",
     "changed_one": "{{count}} file · +{{add}} −{{del}}",
     "changed_other": "{{count}} files · +{{add}} −{{del}}",
@@ -304,7 +298,18 @@
     "workSummary": "Done {{done}} · {{turns}} turns · {{tokens}} tokens",
     "openWork": "Open Overview",
     "herOff": "Her isn't on",
-    "turnHerOn": "Choose where she runs…"
+    "turnHerOn": "Choose where she runs…",
+    "waitingShort": "Waiting",
+    "goMost": "Go to the most urgent task",
+    "listTitle": "Tasks from This Conversation",
+    "jumpTo": "Go to {{title}}",
+    "statusWaiting": "Waiting",
+    "statusFailed": "Failed",
+    "open": "Open",
+    "keySelect": "Select",
+    "keyCard": "Go to Card",
+    "keyOpen": "Open Task",
+    "openToAnswer": "Open to Answer"
   },
   "needsUpdate": {
     "mark": "Needs update",

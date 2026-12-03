@@ -6,22 +6,21 @@ On the Mac, §14 (2026-11-26) replaces the preview over the window (§3.2, §3.3
 (§3.4) with the side panel's tabs.
 
 Scope: coding sessions, on the Mac and the iPhone, for a session on any of
-the owner's machines. What the owner sees comes from FinxWork
-(`~/CodeSpace/finxwork`, the owner's own, and where this app's session
-page came from); what is behind it is new, because a FinxWork file is on
-the same Mac and a hermesh file is on a machine that may be another one.
+the owner's machines. A session's files may live on a remote machine rather
+than the local Mac, so resolution, listing and byte reads go through the
+session's machine over the owner layer.
 Her's conversation has its own (her-deliverables.md) and does not change.
 
 ## 0. Summary
 
-| | What | From |
-|---|---|---|
-| A file a reply names | A **tag** in the line: icon, name, `:42`. From a link always (grey when it is not there), from inline code only when it is there | FinxWork `FileTag` |
-| Clicking a result (Markdown, picture, PDF, page) | A **preview over the window**, one button from the side panel | FinxWork `FilePreview` |
-| Clicking code, or anything with a line | The **file panel** on the session's right: tabs, the file at that line, the folder tree | FinxWork `FilePanel`, `Tree`, `Editor` |
-| A page (`.html`) | Runs in a view of its own, in a process apart from the app | FinxWork `pagePreview.ts` |
-| The iPhone | The same tags and rules; a file is a pushed page, the tree a pushed list | New, on Her's `HerFilePage` and Quick Look |
-| Where the bytes come from | Three requests to the session's machine, routed and kept by the owner layer both apps share; a file read as it was when its turn ended | New (§6) |
+| | What |
+|---|---|
+| A file a reply names | A **tag** in the line: icon, name, `:42`. From a link always (grey when it is not there), from inline code only when it is there |
+| Clicking a result (Markdown, picture, PDF, page) | A **preview over the window**, one button from the side panel |
+| Clicking code, or anything with a line | The **file panel** on the session's right: tabs, the file at that line, the folder tree |
+| A page (`.html`) | Runs in a view of its own, in a process apart from the app |
+| The iPhone | The same tags and rules; a file is a pushed page, the tree a pushed list |
+| Where the bytes come from | Three requests to the session's machine, routed and kept by the owner layer both apps share; a file read as it was when its turn ended (§6) |
 
 Nothing is fetched to draw a reply but one small question per reply ("which
 of these are files"). Content moves when a file is opened.
@@ -43,39 +42,19 @@ What each app can show today:
 | A page | Nothing: no frame or view for one | Quick Look, which lays it out and runs none of its scripts (not checked on a device) |
 | A file tree, a side panel, a diff | Nothing | Nothing |
 
-## 2. Where it comes from
+## 2. Design shape
 
-**FinxWork** is the same stack (Electron, React 19.3.1, pdf.js 5.4.394,
-shiki 4.5.0), and hermesh's session page is its page with the file parts
-taken out: `session/content.tsx` here is 142 lines to its 232, `scope.ts` 9
-of its 91, `her/preview/FilePreview.tsx` its preview without the page, the
-document and the picture. `packages/her-client/src/refs.ts` (`fileOfLink`,
-`fileOfCode`, with tests) and `files.ts` (`FileDoc`) came along and are
-unused. Its designs are `docs/desktop/file-panel-design.md` and
-`content-actions-design.md` (§3.6, §4, DD-157, DD-161); both are built and
-tested there (`e2e/file-panel.mjs`, `content-actions.mjs`).
-
-What cannot be copied as it is:
-
-| FinxWork | Why not here | Here |
-|---|---|---|
-| `pathInfo`: the main process `stat`s the paths | The file may be on another machine | `Resolve` (§6) |
-| `files/list`, `files/read` to its own kernel | Coding sessions are hermeshd's, not her's | `List`, `Read`, same shapes |
-| A page loaded from `file://` | Not on this disk | A scheme of the app's, answered from `ReadBytes` |
-| PDF and tables through its `docs/*` kernel (`finx-docs`, `finx-sheet`) | Not in hermeshd | PDF by hermesh's own `PdfView` from bytes; tables later |
-| Word and slides editors | Not this feature | Left out |
-| No iPhone app | | §4 |
-
-**t3code** (pingdotgg/t3code, read 2026-11-25) confirms the shape: tags
-drawn by the client, everything read at the click, a page served for its
-folder under a sandbox. It reads the file as it is now; hermesh can read it
-as it was (§6.2).
+Tags are parsed and drawn by the client (`packages/her-client/src/refs.ts`),
+file content is fetched only on click, and HTML pages are served for their own
+folder under an isolated custom scheme (`hermesh-file://`) backed by
+`ReadBytes` instead of `file://`. Unlike local-only viewers, hermesh can also
+read a file as it was when its turn ended (§6.2).
 
 ## 3. The Mac
 
 ### 3.1 The tag
 
-As FinxWork (content-actions §4.1), class `fref`:
+Inline file reference tag, class `fref`:
 
 - Icon (file or folder), name, grey `:42`. From a link: the link's words.
   From inline code: the code as written, in the code face.
@@ -88,8 +67,7 @@ As FinxWork (content-actions §4.1), class `fref`:
 
 ### 3.2 What a click does
 
-FinxWork's rule (DD-161): work is read beside the conversation, a result is
-read wide.
+Work is read beside the conversation; a result is read wide.
 
 | Clicked | Opens |
 |---|---|
@@ -101,7 +79,7 @@ read wide.
 
 ### 3.3 The preview over the window
 
-FinxWork's `FilePreview` (`.fpv`), which Her's preview already is:
+The preview overlay (`.fpv`), shared with Her's preview:
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
@@ -116,17 +94,16 @@ FinxWork's `FilePreview` (`.fpv`), which Her's preview already is:
 └─────────────────────────────────────────────────────────────┘
 ```
 
-A page runs as FinxWork's does (`main/browser/pagePreview.ts`): a
-`WebContentsView` placed over the dialog's room, a process of its own, a
-partition kept only in memory, every permission refused, downloads
-cancelled, Esc handed back to the dialog. The one change: it loads
+A page runs in a `WebContentsView` placed over the dialog's room, a process of
+its own, a partition kept only in memory, every permission refused, downloads
+cancelled, Esc handed back to the dialog. It loads
 `hermesh-file://<session>.<run>/<path>`, which that partition answers from
 `ReadBytes`, the page's folder and below and web kinds only. No change to
 the app's own CSP, and no frame in the app's page.
 
 ### 3.4 The file panel
 
-FinxWork's `FilePanel` (file-panel-design §3), on the session's right:
+The file panel (`FilePanel`), on the session's right:
 
 ```
 ┌ conversation ───────────────┬ [engine.go] [erase.go] [demo.html]   </> ⋯ 🌲 │ ⤢ [📁] ┐
@@ -167,15 +144,15 @@ FinxWork's `FilePanel` (file-panel-design §3), on the session's right:
   more; a level read when opened, kept per folder, only rows in sight
   drawn; folders first, names in number order; `.git` and `.DS_Store`
   hidden; the open file marked. Arrows, Return, the tag's menu.
-- **The bar at the foot** is FinxWork's notice bar, used here for the
+- **The bar at the foot** is the notice bar, used here for the
   version (§6.2) and for "<machine> 现在连不上".
 - **Kept fresh:** read again when a turn of the session ends and when the
-  window comes back, as FinxWork rechecks its tags. No watching in the
+  window comes back, rechecking tags. No watching in the
   first version.
 
 ## 4. The iPhone
 
-No FinxWork to copy; the same rules on the phone's own parts.
+The same rules on the phone's own native components:
 
 - **The tag:** the same in a reply: glyph, name, `:42`, grey when missing.
   Touch opens; touch and hold: 预览, 拷贝路径, 分享.
@@ -199,21 +176,20 @@ No FinxWork to copy; the same rules on the phone's own parts.
 
 ## 5. The front end, file by file
 
-| FinxWork | Lines | Goes to | Change |
-|---|---|---|---|
-| `packages/client/src/refs.ts` | (here already) | `packages/core` | Moved from `her-client`; its cases shared with Swift |
-| `session/scope.ts` | 91 | `session/scope.ts` | `useFileInfo` asks `Resolve` in one batch per reply, kept per session and turn |
-| `session/content.tsx` (`FileTag`) | 232 | `session/content.tsx` | The tag; `Link` and `InlineCode` hand it their targets |
-| `session/contentMenus.ts` | 232 | `session/contentMenus.ts` | Without the browser and the editors' list off the session's Mac |
-| `preview/FilePreview.tsx`, `context.ts` | 247 | `session/FilePreview.tsx` | Joined with Her's; reads through a `FilesSource` (below); no tables |
-| `main/browser/pagePreview.ts` | 113 | `main/pagePreview.ts` | The scheme in place of `file://` |
-| `files/FilePanel.tsx` | 366 | `session/files/FilePanel.tsx` | Without Word, slides, tables; the version bar |
-| `files/Tree.tsx` | 111 | `session/files/Tree.tsx` | As it is (`@tanstack/react-virtual` added) |
-| `files/state.ts` | 576 | `session/files/state.ts` | About half: tabs, folders, targets; no documents, no watching yet |
-| `files/Editor.tsx` | 239 | `session/files/Editor.tsx` | Read-only first (CodeMirror 6 added, loaded on demand) |
-| `files/ImageView.tsx`, `FileCard.tsx`, `kind.ts` | 204 | `session/files/` | Card's buttons by whether the session is on this Mac |
-| `panelWidth.ts`, `styles/files.css` | 290 | the same | Tokens are already the same |
-| `main/files.ts` (`openFile`, `reveal`, editors) | 103 | `main/files.ts` | Only for a session on this Mac |
+| Module | Notes |
+|---|---|
+| `packages/her-client/src/refs.ts` | File reference parser (`fileOfLink`, `fileOfCode`), cases shared with Swift |
+| `session/scope.ts` | `useFileInfo` asks `Resolve` in one batch per reply, kept per session and turn |
+| `session/content.tsx` (`FileTag`) | The tag; `Link` and `InlineCode` hand it their targets |
+| `session/contentMenus.ts` | Context menu actions; local reveal/open only when the session is on this Mac |
+| `session/FilePreview.tsx` | Shared preview reading through `FilesSource` (below); no tables |
+| `main/sessionFiles.ts` | `WebContentsView` page preview with `hermesh-file://` scheme, Quick Look, Save, reveal |
+| `session/files/FilePanel.tsx` | Right-side panel with tabs, file views, and the version bar |
+| `session/files/Tree.tsx` | Virtualized folder tree (`@tanstack/react-virtual`) |
+| `session/files/panel.ts` | Tabs, folders, targets per session |
+| `session/files/CodeView.tsx` | Read-only CodeMirror 6 viewer, loaded on demand |
+| `session/files/ImageView.tsx`, `FileCard.tsx`, `kind.ts` | Card actions gated by whether the session is on this Mac |
+| `session/files/panelWidth.ts`, `files.css` | Resizable width persistence and shared tokens |
 
 **`FilesSource`** is the one seam: `resolve`, `list`, `read`, `bytes`,
 given a session and a turn. Its hermesh form calls `SessionFiles`; Her's
@@ -229,21 +205,21 @@ Quick Look wrapper moved out of `Views/Her` to be shared.
 
 ### 6.1 `SessionFiles`
 
-`proto/hermesh/session/v1/files.proto`, served by the kernel. FinxWork's
-methods with a turn added, so the copied state reads the shapes it knows:
+`proto/hermesh/session/v1/files.proto`, served by the kernel, with an optional
+`run` (turn) parameter on each read request:
 
-| FinxWork | Here | What |
-|---|---|---|
-| `pathInfo(base, paths)` | `Resolve(session, run, paths[])` | For each: file, folder or nothing; its path within the folder; its size |
-| `files/list` | `List(session, run, dir)` | Entries (`name`, `dir`, `link`, `size`), folders first, at most 5,000, `truncated` |
-| `files/read` | `Read(session, run, path)` | `kind` (text, image, binary, too large), `size`, `hash`, the text decoded (UTF-8 with or without a mark; UTF-16 and GB18030 read-only), `encoding`. Text to 5 MB |
-| (a page from `file://`) | `ReadBytes(session, run, path, offset, length)` | A range, at most 4 MiB: pages, PDF, pictures, video, Save |
-| `files/write` | Later: `Write` with `base_hash` | Step 3 |
-| `files/watch`, `files/changed` | Later: a stream | Step 3 |
+| Method | What |
+|---|---|
+| `Resolve(session, run, paths[])` | For each: file, folder or nothing; its path within the folder; its size |
+| `List(session, run, dir)` | Entries (`name`, `dir`, `link`, `size`), folders first, at most 5,000, `truncated` |
+| `Read(session, run, path)` | `kind` (text, image, binary, too large), `size`, `hash`, the text decoded (UTF-8 with or without a mark; UTF-16 and GB18030 read-only), `encoding`. Text to 5 MB |
+| `ReadBytes(session, run, path, offset, length)` | A range, at most 4 MiB: pages, PDF, pictures, video, Save |
+| Later: `Write` with `base_hash` | Step 3 |
+| Later: a stream of file changes | Step 3 |
 
 `run` empty means the folder as it is now. Who may: `canViewSession`, as
-`GetDiff`. The listing, the text decoding and the hash are a port of
-`finx-core/src/files.rs` (350 lines, with its seven tests) to Go.
+`GetDiff`. Directory ordering, text decoding, and hashing live in Go under
+`internal/kernel/files.go`.
 
 ### 6.2 As it was: the checkpoint
 
@@ -295,7 +271,7 @@ back end, both apps, its tests.
 ## 8. Not in this version
 
 - Files outside the session's folder.
-- Word, slides and table views; FinxWork's built-in browser.
+- Word, slides, table views, and a built-in web browser.
 - Choosing a default editor; searching the folder for a bare name.
 - A `send_file` tool for an agent to hand a file over with its own words.
 
@@ -310,7 +286,7 @@ back end, both apps, its tests.
   would otherwise reach that device's network, which the agent's own shell
   cannot.
 - Opening with an app, Finder, the editor: only for a session on this Mac,
-  and FinxWork's rule that a file that runs when opened is only shown.
+  and executable files are only revealed in Finder rather than launched.
 
 ## 10. Tests
 
@@ -320,8 +296,7 @@ back end, both apps, its tests.
   the owner routing to another machine, a second read from what was kept,
   the machine away.
 - TypeScript and Swift: `refs` cases, shared.
-- End to end, from FinxWork's `file-panel.mjs` and `content-actions.mjs`,
-  with the session on a second machine: a scripted agent writes
+- End to end, with the session on a second machine: a scripted agent writes
   `docs/demo.html` and `demo.js`, links them and `main.go:12`, and changes
   all three the next turn. The Mac (Playwright): the tags; the page opens
   over the window, its button works, its `fetch` fails; `main.go:12` opens
@@ -332,14 +307,14 @@ back end, both apps, its tests.
 
 ## 11. The owner's decisions
 
-1. **The click rule is FinxWork's**: results over the window, code in the
+1. **The click rule**: results over the window, code in the
    panel. Recommended.
 2. **The panel is read-only at first**; editing is step 3. Recommended:
    here the agent is the one changing files, the folder may be on another
-   machine, and no lock is shared with Claude Code or Codex as FinxWork's
-   kernel shares one with its own tools. The other way: editing in step 2.
+   machine, and no file lock is shared with external coding agents like
+   Claude Code or Codex. The other way: editing in step 2.
 3. **A page has no network**; 在浏览器中打开 on the session's own Mac.
-   Recommended. FinxWork lets a page reach the network, on the same Mac.
+   Recommended.
 4. **A tag opens the file as it was at its turn**, the bar offering the
    current one. Recommended. The other way: always the current file.
 5. **Steps 1 and 2 as two releases**, or together.
@@ -351,9 +326,9 @@ back end, both apps, its tests.
 | Part | Where |
 |---|---|
 | Requests | `session.proto`: `ResolveFiles`, `ListFiles`, `ReadFile`, `ReadFileBytes` on `SessionService` (read access) |
-| The machine | `internal/kernel/files.go`: the scope (folder, checkpoint tree, owner or grant), reading a turn's tree or the folder, FinxWork's order and decoding; `vcs/tree.go`: `TreeEntries`, `ReadBlob`, `Prefix`, `Ignored`, `RemoveCheckpoints` (a deleted session's refs go) |
+| The machine | `internal/kernel/files.go`: the scope (folder, checkpoint tree, owner or grant), reading a turn's tree or the folder, deterministic ordering and decoding; `vcs/tree.go`: `TreeEntries`, `ReadBlob`, `Prefix`, `Ignored`, `RemoveCheckpoints` (a deleted session's refs go) |
 | The owner layer | `internal/owner/files.go`: routing as `GetDiff`; every answer kept (`session_files_kept`, 200 MB, least recently used first), served when the machine is away; a turn's bytes served from what is kept |
-| The rule both apps share | `packages/her-client/src/refs.ts` (FinxWork's, already here), `fileView.ts`; `HermeshSessions/FileRefs.swift`; cases in `packages/her-client/testdata/file-refs.json` |
+| The rule both apps share | `packages/her-client/src/refs.ts`, `fileView.ts`; `HermeshSessions/FileRefs.swift`; cases in `packages/her-client/testdata/file-refs.json` |
 | The Mac | `session/files/`: the tag (`FileTag`), the preview over the window (`FileView`), the panel (`FilePanel`, `Tree`, `panel.ts`, `panelWidth.ts`), the code (`CodeView`, CodeMirror read-only); `main/sessionFiles.ts`: the page's view and the `hermesh-file` scheme, Quick Look, Save, Finder, Open in Browser |
 | The iPhone | `Views/Session/SessionFiles.swift`: the tag, the file's page (code, Markdown, a page in `WKWebView` through a scheme handler, Quick Look), the folder's pages; ⋯ › 项目文件 |
 | Agents | `internal/machine/messagemcp.go`: one sentence: link the files, do not open them on the machine |

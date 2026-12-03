@@ -8,8 +8,8 @@ import { Decoration, drawSelection, EditorView, highlightActiveLineGutter, highl
 import { tags } from "@lezer/highlight";
 import { i18n } from "../../../../shared/i18n";
 
-// A file's text as code (docs/session-files.md §3.4): FinxWork's CodeMirror editor (files/Editor.tsx),
-// read-only here, loaded the first time a file is opened. The lines a reply pointed at are marked and
+// A file's text as code (docs/session-files.md §3.4): read-only CodeMirror viewer,
+// loaded the first time a file is opened. The lines a reply pointed at are marked and
 // brought into view; ⌘F finds in it.
 
 const colours = HighlightStyle.define([

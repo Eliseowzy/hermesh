@@ -301,8 +301,8 @@ integration test failed before that change and passes with bidirectional
 connectivity checks.
 
 ICE-TCP, media pacing/FEC and nearby TURN deployment remain outstanding.
-Subsequent bounded UDP work is described below. A live 5G test is required
-before claiming parity with UU.
+Subsequent bounded UDP work is described below. A live 5G test is still
+required for cellular direct acceptance.
 
 ### 2.7 Bounded enhanced UDP attempts and device acceptance
 
@@ -318,8 +318,7 @@ for reproduced defects and device evidence.
 Controlled WebRTC tests verify frames and input before and after socket
 adoption. Actual 5G direct acceptance is still pending. The 1124 device test
 used a different Mac Wi-Fi with destination-dependent mapping at both ends;
-its pool received no probe and it remained relayed. UU also appeared to use
-UDP relay there. The earlier Wi-Fi, where UU established UDP P2P, has not
+its pool received no probe and it remained relayed. The earlier Wi-Fi has not
 yet been retested with the new pool. These environments must stay separate
 in success-rate claims.
 

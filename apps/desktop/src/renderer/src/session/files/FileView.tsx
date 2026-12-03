@@ -41,8 +41,8 @@ function CodeBlock(props: CodeViewProps) {
   );
 }
 
-// What a side panel's tab shows of a session's file (docs/session-files.md §3.3, FinxWork's
-// preview/FilePreview): a page as it runs, a PDF as its pages, a picture, Markdown as it reads, code at
+// What a side panel's tab shows of a session's file (docs/session-files.md §3.3):
+// a page as it runs, a PDF as its pages, a picture, Markdown as it reads, code at
 // the lines a reply pointed at; the bar at its foot says when a reply's file is different now.
 
 /** Why a file could not be read, as the owner reads it. */

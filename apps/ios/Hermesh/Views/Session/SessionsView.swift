@@ -541,7 +541,7 @@ struct SessionGitPreviewCard: View {
     }
 }
 
-/// Muted semantic Git palette harmonized with Mac's desaturated FinxWork / Onyx tokens (`app.css` `--gh-*`).
+/// Muted semantic Git palette harmonized with Mac's desaturated Onyx tokens (`app.css` `--gh-*`).
 enum GitPalette {
     static func pushed(_ scheme: ColorScheme) -> Color {
         scheme == .dark

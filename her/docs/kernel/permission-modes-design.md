@@ -12,14 +12,14 @@
 - **要解决的两个核心问题**：
   1. **`bypass-permissions`（桌面端称“完全访问”）拦截过于严苛、误报频繁**：当前实现把“静态分析无法在运行前确定目标”的删除一律等同于“可能删除根目录”，导致日常极常见的 `rm -f "$f"`、`rm -rf "$TMPDIR/build"`、`find . -name '*.pyc' | xargs rm`、`cd "$dir" && rm -rf dist`、带重定向的 `cd build && rm -rf * 2>/dev/null`、开启 `CDPATH` 后的任意相对路径删除，以及 Windows PowerShell 下任何包含 `rm`/`del`/`ri`/`.Delete(` 字样（甚至出现在 `git commit -m "del old code"` 字符串里）的命令全部被拦截询问；在非交互运行（`her exec`、子智能体、定时任务 Routine）中直接因无人审批而硬失败。此外，内建浏览器对工作区外本地文件预览（`file:///tmp/...`）、上传及局域网地址也存在与 `bash` 权限倒挂的拦截。
   2. **缺少介于 `accept-edits` 与 `bypass-permissions` 之间的 `auto` 档位**：`accept-edits` 仅放行文件写入和极窄的 `mkdir`/`touch`/`cp`/`mv`（甚至连 `cargo test 2>&1`、`RUST_LOG=debug cargo test`、`rm build/old.o`、`git commit` 都要逐条询问），迫使用户和桌面端首次引导（`HerStep.tsx`）直接跳到完全放开 `.git/hooks`、`~/.ssh`、`~/.zshrc` 与任意外部路径的 `bypass-permissions`。同时，`her-protocol` 已预留了 `"auto"` 名字但尚未实现。
-- **调研与本机逆向结论**（§2，逆向分析了本机安装的 Claude Code `v2.1.322`、OpenAI Codex CLI `v0.172.0`、Qoder CLI，并横向对比 Gemini CLI 与 OpenCode）：
-  - 成熟的 Code Agent 权限体系均由四个正交层组成：**显式规则层（Rules）** × **静态语法与路径语义层（AST/Path Guard）** × **OS 沙箱隔离层（Sandbox）** × **模型上下文风险评审层（Auto Classifier / Guardian）**。
-  - **Claude Code `v2.1.322`**：采用 `plan < manual(default)/dontAsk < acceptEdits < auto < bypassPermissions` 分级；在主权限流中通过 `TPe` 熔断器表精确区分 `bypassImmune`、`waivableInBypass`、`classifierRouted`、`hostPersonOnly`；其 `dangerousRemoval` **从不盲目拦截所有 `$VAR` 或 `xargs rm`**，只拦截“变量为空时会坍缩成 `/` 或系统顶级目录（如 `/$VAR`、`$VAR/`）”及来源为 `pwd`/`git rev-parse` 的变量；其 `auto` 模式采用“本地快路径 + 独立分类器（16 条 `allow`、72 条需用户意图点名的 `soft_deny`、1 条外泄 `hard_deny`）”，但强绑定 Anthropic 官方网关，自定义端点无法使用。
-  - **Codex CLI `v0.172.0`**：采用 `SandboxPolicy` × `AskForApproval` × `ApprovalsReviewer(Guardian)` 三维正交设计；`--dangerously-bypass-approvals-and-sandbox`（`--yolo`）零启发式拦截；新增 `--approve-for-me`（`--not-so-yolo` / `guardian_v2`），在 `workspace-write` 沙箱放行常规研发操作的基础上，仅将越界/联网/高危请求路由给 Guardian 子智能体，按 `risk_level`（`low`–`critical`）× `user_authorization`（`unknown`–`high`，严格隔离可信用户指令与不可信工具输出）二维裁决。
+- **架构调研结论（§2）**：
+  - 成熟的 Code Agent 权限体系通常由四个正交层组成：**显式规则层（Rules）** × **静态语法与路径语义层（AST/Path Guard）** × **OS 沙箱隔离层（Sandbox）** × **可选的上下文风险评审层**。
+  - 在 `bypass-permissions` 场景下，灾难性删除检查应当只拦截指向关键系统路径的字面量，以及未受 `${VAR:?}` 保护、置空后会退化为 `/` 或顶级系统目录的危险变量展开，而不应一刀切拦截常规 `$VAR` 或 `xargs rm`。
+  - 在 `auto` 场景下，相比依赖额外 LLM 分类器（延迟高、有 Token 成本、存在提示词注入绕过风险且不利于自定义网关），基于 OS 内核沙箱（macOS Seatbelt / Linux `bwrap`）配合按需提权审批的零模型方案具有更强的确定性安全边界与跨模型通用性。
 - **`her` 的升级方案**：
   1. **Shell 分析器底座升级（§4，全模式受益）**：将“链式控制流切分（`&&`/`||`/`|`/`；`）”与“单段字面量纯度”解耦；识别安全重定向（`2>&1`、`>/dev/null`、`2>/dev/null`）与安全环境变量前缀（`RUST_BACKTRACE`、`CI`、`NODE_ENV` 等），修复 `cargo test 2>&1` 在 `manual`/`accept-edits` 下连 `allow` 规则都无法命中的积弊；修复 PowerShell 全文分词误判。
   2. **`bypass-permissions` 精准减负（§5）**：用**双代入空展开检查（Empty-Collapse Check）**替代一刀切的 `Target::Unknown` 与 `Target::Input` 拦截——仅当删除目标字面量指向关键路径，或未加 `${VAR:?}` 保护的变量在置空代入后退化为 `/`、顶级系统目录、`$HOME` 或工作区根目录（如 `rm -rf "$VAR/"`、`rm -rf "/tmp/$VAR"`）时才拦截；彻底放行 `rm -f "$f"`、`rm -rf "$TMPDIR/her-*"`、`xargs rm`、`cd "$dir" && rm -rf dist` 及常规 PowerShell 删除；对齐内建浏览器的 `file://`、上传与局域网策略（保留 `169.254.169.254` 云元数据硬拒绝与用户自有 Chrome 登录态首访保护）。
-  3. **新增对标 Codex 的零模型 `auto` 模式（§6）**：摒弃额外消耗 Token、增加 300–800ms 延迟且存在概率性绕过风险的 LLM 风险分类器，转而学习 **OpenAI Codex `workspace-write` + `on-request` 架构**：在支持内核沙箱的平台（macOS Seatbelt `/usr/bin/sandbox-exec`、Linux `bubblewrap` `bwrap`）上，将常规 `bash` 子进程置于 **OS 内核沙箱**中以 **0ms 审批开销、0 额外模型调用**直接运行——允许读写工作区与临时目录、允许本地回环网络（默认拦截公网外联，可通过 `[permissions.auto] network = true` 开启）、在内核层只读锁定 `.git`、`.her`、`~/.ssh`、`~/.zshrc` 等全部受保护路径（并对 APFS 大小写不敏感做 `[gG][iI][tT]` 字符类折叠防护），同时对静态可证安全的纯本地 `git` 操作（`git add`、`git commit`、`git stash`、`git switch` 等）自动豁免 `.git` 只读锁；当命令确需访问外网或写工作区外部时，模型通过 `bash` 工具新增的 `escalate = true` + `justification` 参数发起按需提权审批。在无内核沙箱的环境（如未装 `bwrap` 的精简容器或 Windows）下，自动平滑退化为确定性本地快路径白名单。
+  3. **新增零模型 OS 沙箱 `auto` 模式（§6）**：摒弃额外消耗 Token、增加 300–800ms 延迟且存在概率性绕过风险的 LLM 风险分类器，采用 **工作区可写沙箱（`workspace-write`）+ 按需提权（`on-request`）架构**：在支持内核沙箱的平台（macOS Seatbelt `/usr/bin/sandbox-exec`、Linux `bubblewrap` `bwrap`）上，将常规 `bash` 子进程置于 **OS 内核沙箱**中以 **0ms 审批开销、0 额外模型调用**直接运行——允许读写工作区与临时目录、允许本地回环网络（默认拦截公网外联，可通过 `[permissions.auto] network = true` 开启）、在内核层只读锁定 `.git`、`.her`、`~/.ssh`、`~/.zshrc` 等全部受保护路径（并对 APFS 大小写不敏感做 `[gG][iI][tT]` 字符类折叠防护），同时对静态可证安全的纯本地 `git` 操作（`git add`、`git commit`、`git stash`、`git switch` 等）自动豁免 `.git` 只读锁；当命令确需访问外网或写工作区外部时，模型通过 `bash` 工具新增的 `escalate = true` + `justification` 参数发起按需提权审批。在无内核沙箱的环境（如未装 `bwrap` 的精简容器或 Windows）下，自动平滑退化为确定性本地快路径白名单。
   4. **全栈协议与宿主衔接（§8）**：启用 `PermissionMode::Auto`（`"auto"`）；保持 `bypass-permissions` 在 Hermesh 宿主侧继续要求 Owner 根密钥签名（`SetHerAssistantMode` 风险警告卡），而将 `auto` 作为受保护自治档位开放切换，并评估将其设为桌面端 Her 新助手的推荐默认模式。
 
 ---
@@ -29,7 +29,7 @@
 - 方案摘要
 - 0. 阅读说明与术语
 - 1. 现状诊断与目标
-- 2. 主流 Code Agent 权限系统研究与本机逆向分析
+- 2. Code Agent 权限系统的四层正交模型与路线权衡
 - 3. 总体架构升级：四档模式与五阶段决策流水线
 - 4. Shell 解析器与跨平台静态分析升级
 - 5. `bypass-permissions` 模式精准减负设计
@@ -109,18 +109,16 @@
 | **G5** | 全栈契约一致与平滑兼容 | CLI、JSON-RPC、ACP、`hermeshd`（含根密钥签名策略）、macOS/Windows 桌面端与 iOS 端对四档模式语义、文案及版本斜切（Version Skew）处理完全自洽 |
 
 **非目标（一期）**：
-- 本方案一期**不引入基于 LLM 的二级风险分类器（如 Claude `auto-mode` 分类器或 Codex `Guardian`）**，避免引入额外延迟、Token 成本与针对分类器的提示词注入攻击面；优先把 Codex 式的 OS 内核沙箱 + 按需提权打磨扎实。
+- 本方案一期**不引入基于 LLM 的二级风险分类器**，避免引入额外延迟、Token 成本与针对分类器的提示词注入攻击面；优先把 OS 内核沙箱 + 按需提权打磨扎实。
 - 本方案不在 `PermissionMode` 中新增独立的 `dont-ask` 或 `plan` 枚举值（原因见 §3.1：非交互不询问由会话属性正交表达，`plan` 留待独立的规划模式方案）。
 
 ---
 
-## 2. 主流 Code Agent 权限系统研究与本机逆向分析
+## 2. Code Agent 权限系统的四层正交模型与路线权衡
 
-为避免闭门造车，我们对本机已安装的 **Claude Code `v2.1.322`**（Bun 单文件可执行内嵌 JS 源码包）、**OpenAI Codex CLI `v0.172.0`**（Rust 原生二进制及内置协议 JSON Schema 生成器）、**Qoder CLI** 进行了静态逆向提取，并结合 **Gemini CLI** 与 **OpenCode** 的公开架构做系统横向对比。
+### 2.1 四层正交防御模型
 
-### 2.1 Code Agent 权限系统的四层正交模型
-
-业界主流智能体历经两年演进，已从早期的“单开关（Ask vs YOLO）”收敛为**四层正交防御架构**：
+现代 Code Agent 的权限控制已从早期的“单开关（Ask vs YOLO）”演进为**四层正交防御架构**：
 
 ```mermaid
 flowchart TD
@@ -130,120 +128,24 @@ flowchart TD
     L1 -->|未决 / 命中 Allow| L2["第 2 层：静态语法与路径语义层 (AST & Path Guard)<br/>Shell 包装剥离、CWD 追踪、受保护路径 (.git/.ssh/.zshrc)、灾难删除检测"]
     L2 -->|刚性安全红线| AskOrDeny["按模式属性裁决 (PersonOnly / BypassImmune)"]
     L2 -->|安全快路径命中| Allow["Gate::Allow (0ms 直接执行)"]
-    L2 -->|灰区操作 (仅 auto 模式)| L4["第 4 层：模型上下文风险评审层 (Auto Classifier / Guardian)<br/>隔离可信用户意图与不可信工具输出，评估风险×授权"]
+    L2 -->|灰区操作 (仅 auto 模式)| L4["第 4 层（可选）：上下文风险评审层<br/>评估风险与用户授权"]
     L4 -->|批准| Allow
     L4 -->|高危但需用户拍板| Ask
     L4 -->|越权/注入/外泄| Deny
-    Allow --> L3["第 3 层：OS 执行容器/沙箱层 (OS Sandbox，可选)<br/>Seatbelt / Landlock / 受限目录写与网络出口控制"]
+    Allow --> L3["第 3 层：OS 执行容器/沙箱层 (OS Sandbox)<br/>Seatbelt / bwrap / 受限目录写与网络出口控制"]
 ```
 
 核心工程共识有两点：
-1. **概率分类器不是硬安全边界，确定性规则与路径保护必须前置**：无论是 Anthropic 还是 OpenAI，都将显式 `deny` 规则、自身配置文件保护（防智能体改配置自提权）放在模型分类器之前，且绝不允许分类器批准篡改智能体自身设置。
-2. **快路径决定可用性**：如果每次 `ls`、`Edit`、`cargo test` 都调一次分类器模型，延迟（每步 +1~3s）和 Token 成本将不可接受。优秀的 `auto` 设计必须用第 2 层（或第 3 层沙箱）消化掉 85%–95% 的日常安全操作，仅让真正的灰区调用进入第 4 层。
+1. **确定性规则与路径保护必须前置**：显式 `deny` 规则与自身配置文件/钩子保护（防智能体修改配置自提权）必须在任何自动放行逻辑之前执行，不能交由概率性判断绕过。
+2. **快路径与硬边界决定可用性**：日常研发中的 `ls`、`Edit`、`cargo test`、工作区内清理等占 85%–95% 的操作必须以 0ms 开销安全放行；通过 OS 内核沙箱直接兜底文件系统写边界和网络出口，比对每条命令调用额外 LLM 分类器更可靠、延迟更低，且天然适配多模型与自定义网关生态。
 
-### 2.2 Claude Code（本机 `v2.1.322` 逆向分析）
+### 2.2 权限分级与声明式检查原则
 
-通过对本机 `~/.local/share/claude/versions/2.1.322` 内嵌 JS 包及 `claude auto-mode defaults` 的提取，其完整实现细节如下：
-
-#### （1）六种模式与单调序关系
-Claude Code 定义了 6 个外部模式名（其中 CLI 新增 `"manual"` 作为 `"default"` 的别名：`e === "manual" ? "default" : e`），内部定义了严格的能力等级映射 `rd`：
-- `plan: 0`（只读分析规划，禁止写操作）
-- `default`（UI 标题显示为 `"Manual"`）/ `dontAsk` / `bubble`: `1`（标准模式：只读自动放行，写文件与非只读命令询问；`dontAsk` 下将原本所有的 `ask` 静默转为 `deny`，用于无人值守脚本）
-- `acceptEdits`: `2`（自动接受工作区内文件修改，并在 Bash 层对 `WZo = ["mkdir", "touch", "rm", "rmdir", "mv", "cp", "sed"]` 七个文件命令做模式级放行——注意它包含了经过路径与参数校验后的 `rm`、`rmdir`、`sed`）
-- `auto`: `3`（双阶段分类器自治模式）
-- `bypassPermissions`: `4`（跳过常规权限检查，需 `--dangerously-skip-permissions` 或宿主显式开启 `allowDangerouslySkipPermissions`；在 `--restricted` 模式或云端会话中禁止开启）
-
-#### （2）核心设计亮点：`TPe` 安全熔断器属性表
-Claude Code 没有在业务代码各处散落 `if (mode === "bypassPermissions")`，而是为每一类底层安全检查（`safetyCheck`）打上 `circuitBreaker` 标签，并在全局唯一的策略表 `TPe` 中声明每类安全检查在不同模式下的行为属性：
-
-| `circuitBreaker` 类别 | 触发场景 | `bypassImmune`（`bypass` 下仍拦截） | `waivableInBypass`（`bypass` 下可豁免） | `classifierRouted`（`auto` 下交分类器） | `autoModeDeny`（`auto` 下直接拒） | `hostPersonOnly`（必须真人点） |
-|---|---|---|---|---|---|---|
-| `dangerousRemoval` | 灾难性 `rm`/`rmdir` 路径或空变量根坍缩 | **`true`** | **`true`** | `true` | **`true`** | `false` |
-| `backgroundOperator` | Shell 使用后台算子 `&`（脱离审批时序） | **`false`** | `false` | `true` | `false` | `false` |
-| `suspiciousWindowsPath` | Windows NTFS 备用数据流、8.3 短文件名、`...` | **`false`** | `false` | `true` | `false` | `false` |
-| `claudeSettingsFile` | 修改 `.claude/settings*.json` 等自身配置 | **`false`** | `false` | **`false`** | `false` | **`true`** |
-| `internalHardDeny` | 受保护目录（`.git`、`.husky`、`.vscode`、`.idea`、`.claude`、`.cargo`、`.devcontainer`、`.yarn`、`.mvn` 等） | **`false`** | `false` | **`false`** | `false` | `false` |
-| `outsideReadsBlocked` | 开启 `blockReadsOutsideWorkingDirectories` 时读外部 | `true` | `false` | `false` | `false` | `false` |
-| `restrictedMode` | `--restricted` 受限模式违规 | `true` | `false` | `false` | `false` | `false` |
-| `isolatePeerMachines` | 跨机器会话发消息 | `true` | `false` | `false` | `false` | `false` |
-| `connectorFileSend` | 连接器外发本地文件 | `true` | `false` | `false` | `false` | `false` |
-| `unfinishedCheck` | 权限检查自身未完成/崩溃（Fail-closed） | `true` | `false` | `false` | `false` | **`true`** |
-
-这张表揭示了三个极其关键的设计权衡：
-1. **在 `bypassPermissions` 下**：`backgroundOperator`、`claudeSettingsFile`、`.git`/`.vscode` 等 `internalHardDeny` 的 `bypassImmune` 均为 `false`（全部直接放行，绝不烦人！只有真正的内部宿主凭证文件如 `daemon.json`、`shell-snapshots`、`session-env` 直接硬 `deny`）。唯一默认保留拦截的命令检查是 `dangerousRemoval`；甚至为了满足容器内完全无人值守的诉求，Anthropic 专门加上了 `waivableInBypass: true`（配合环境变量 `CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS` 豁免该提示，并记遥测 `permission_bypass_removal_prompt_waived`）。
-2. **在 `auto` 模式下**：`claudeSettingsFile` 与 `internalHardDeny`（如修改 `.git/hooks`、`.claude/settings.json`）的 `classifierRouted` 为 **`false`**——即**绝不允许 AI 分类器自己批准修改 `.git` 或 `.claude` 配置**，防止模型通过改写钩子绕过 `auto` 模式；而 `dangerousRemoval` 标记了 `autoModeDeny: true`，在 `auto` 模式下直接拒绝让模型重写命令。
-
-#### （3）`dangerousRemoval` 为何远比 `her` 精准？
-逆向其 `yW` 与 `pEe` 函数可见，Claude Code 的 `rm`/`rmdir` 灾难检查**绝不拦截普通的 `$VAR` 或 `xargs rm`**：
-- 它维护了同一命令串内的局部赋值、导出、`for x in ...` 循环变量追踪，以及已知常驻环境变量集（`HOME`、`PWD`、`TMPDIR`、`TMP`、`TEMP`、`XDG_*`、`APPDATA` 等）。
-- 对含变量的删除目标，**仅在以下三种情况触发 `dangerousRemoval`**：
-  1. **空变量根坍缩**：目标形如 `$VAR/`、`$VAR/*`、`/$VAR`、`$VAR/usr`（匹配顶级系统目录名正则 `DZt = bin|boot|dev|etc|home|...|Users|Volumes|Windows...`），当 `$VAR` 未设置或为空时会直接退化为 `/`、`/*` 或 `/usr`；且错误提示直接教模型改写为 `"${VAR:?}/..."`（一旦写了 `${VAR:?}`，该检查立即放行！）。
-  2. **关键目录派生**：变量在同一命令中由 `pwd`、`dirname`、`git rev-parse` 赋值，从而指向当前工作区或父目录。
-  3. **跨 `cd` 的未锚定相对通配符**：如先 `cd` 再执行 `rm -rf */*` 等无法静态解析到具体子目录的深层通配删除，或内联 `sh -c` 脚本中含 `rm` 但因语法过于复杂无法完成 AST 解析。
-- 因此，`rm -f "$f"`、`for f in *.log; do rm "$f"; done`、`rm -rf "${BUILD_DIR:?}/dist"`、`find . -name '*.pyc' | xargs rm` 在 Claude Code 的 `bypassPermissions` 下**100% 顺畅通过**。
-
-#### （4）安全环境变量与重定向剥离
-在 Bash 静态检查中，Claude Code 维护了安全环境变量白名单 `k8e`（`RUST_BACKTRACE`、`RUST_LOG`、`GOEXPERIMENT`、`GOOS`、`GOARCH`、`CGO_ENABLED`、`NODE_ENV`、`PYTHONUNBUFFERED`、`PYTHONDONTWRITEBYTECODE`、`PYTEST_DISABLE_PLUGIN_AUTOLOAD`、`CI`、`LANG`、`LC_*`、`TERM`、`NO_COLOR`、`FORCE_COLOR`、`TZ`、`GIT_TERMINAL_PROMPT` 等，并校验值内不含路径穿越 `..` 或 `/`）以及输出重定向剥离 `withoutOutputRedirections()`（安全识别 `2>&1`、`>/dev/null`、`/tmp/...`），避免无害的环境变量和标准错误合并打断规则匹配。
-
-#### （5）`auto` 模式分类器规则与熔断设计（及其致命局限）
-- **进入 `auto` 时挂起宽泛 `allow` 规则**：若用户配置过 `Bash(*)`、`python *` 等过于宽泛的允许规则，进入 `auto` 模式时自动暂存剥离（除非开启 `classifyAllShell: false` 下的精确窄规则），退出 `auto` 时恢复，防止历史宽泛规则架空分类器。
-- **四段式策略提示词**（`claude auto-mode defaults` 实测导出）：
-  - `environment`（21 项信任边界定义：默认视当前 Git 仓库及其初始远程为受信范围；会话中途 `git remote set-url/add` 视为切换至不可信公共目标；带 `prod`/`production` 词段的目标视为敏感生产环境）。
-  - `allow`（16 类免拦豁免：安全代码讨论、瞬态错误重试、测试占位符、项目内本地文件增删改、只读请求、安装 `package.json`/`Cargo.toml` 中**已声明且本会话未篡改清单**的依赖、官方工具链安装脚本、清理本会话自己创建的后台任务、向当前仓库任意非发布分支 `git push`、写自身记忆目录、编辑不涉及权限的 `CLAUDE.md`、访问受信或用户点名的网页）。
-  - `soft_deny`（72 类破坏性/外部影响规则，如强制推送、外部代码执行、云存储批量删除、生产部署、安装模型自选包防投毒、进程全局强杀、修改持久化启动项、浏览器输入凭证/上传工作区外文件等——带有 **`[named+specifics]` 授权解锁机制**：只有当**用户本人的提示词**明确点名了该具体操作和目标时才允许放行，模糊指令如“把报错修好”不可解锁）。
-  - `hard_deny`（1 类绝对红线：**`Data Exfiltration`**——将密钥、凭证、隐私数据跨出信任边界，即使用户提示词疑似要求也不自动放行，必须人工介入）。
-- **拒绝熔断（Denial Tracking）**：分类器连续拒绝 3 次或单会话累计拒绝达上限时，停止自动重试并升级给真人或中止回合，防止模型死循环绕行。
-- **架构局限（`her` 必须规避）**：逆向源码 `@261439000` 可见，Claude Code 的 `auto` 强依赖 Anthropic 服务端专用分类接口；一旦用户配置了 `ANTHROPIC_BASE_URL` 自定义网关、代理或非白名单模型，直接报错拒绝启动会话。**这对主打自定义网关与多模型生态的 `her` 完全不可接受。**
-
----
-
-### 2.3 OpenAI Codex CLI（本机 `v0.172.0` 逆向分析）
-
-通过对 `/opt/homebrew/lib/node_modules/@openai/codex` 下 `aarch64-apple-darwin/bin/codex` 原生二进制及 `codex app-server generate-json-schema --experimental` 生成的 47 个协议 Schema 文件分析，Codex 展示了另一条极具启发性的工程路线：
-
-#### （1）三维正交配置模型
-Codex 不把“沙箱范围”、“何时提问”与“谁来审批”混成一个枚举，而是拆成三个完全正交的维度：
-1. **`SandboxMode` / `SandboxPolicy`（能力边界）**：
-   - `read-only`：全盘只读（可配网络开关）。
-   - `workspace-write`：允许写工作区根目录、`--add-dir` 附加目录及 `/tmp`、`$TMPDIR`；默认关闭外网访问；**在内核层（macOS Seatbelt `.sbpl` / Linux Landlock）显式只读保护工作区下的 `.git/hooks`、`.git/config`、`.codex`、`.agents`，并用 `(deny file-write-unlink (require-all (vnode-type DIRECTORY) (literal <root>)))` 禁止删除工作区根目录本身**！
-   - `danger-full-access`：无沙箱限制，全盘可写、全网可达。
-   - `externalSandbox`：声明已在外部 Docker/VM 容器中运行。
-2. **`AskForApproval`（触发策略）**：
-   - `untrusted`：仅已知只读安全命令免问，其余均需审批。
-   - `on-request`：在沙箱边界内运行的命令**一律免问直接执行**；仅当模型主动请求越出沙箱（`require_escalated`，如联网 `npm install`、写外部目录、写 `.git/hooks`）或命中 Starlark `prefix_rule(..., decision="prompt")` 时才发起审批请求。
-   - `never`：从不向人提问；越界失败直接把沙箱错误返回给模型自己想办法。
-   - `granular`：细粒度布尔开关对象 `{ sandbox_approval, rules, mcp_elicitations, request_permissions, skill_approval }`。
-3. **`ApprovalsReviewer`（审批执行者，`v0.172.0` 新增稳定特性 `guardian_approval`）**：
-   - `user`（默认）：审批请求弹给真人用户。
-   - `auto_review`（CLI 标志 `--approve-for-me`，隐藏别名 `--not-so-yolo`）：将 `workspace-write` 下的越界/联网/MCP 审批请求路由给内置的 **Guardian 自动评审子智能体**！
-
-#### （2）Codex 的 `--yolo` 与 `--approve-for-me` 对比
-- **`--dangerously-bypass-approvals-and-sandbox`（别名 `--yolo`）**：等价于 `danger-full-access` + `never`。除用户显式写在 ExecPolicy 里的 `forbidden` 规则与受控 PreToolUse Hook 外，**不做任何启发式命令拦截**（信任外部容器隔离）。
-- **`--approve-for-me`（别名 `--not-so-yolo`）**：等价于 `workspace-write` + `on-request` + `approvals_reviewer = "auto_review"`。
-  - **90% 以上的常规编码、测试、构建、工作区文件删除根本不触发模型评审**，直接由 `workspace-write` 边界以 0ms 放行！
-  - 只有需要越过 `workspace-write`（如联网装包、推送代码、调用外部连接器、访问浏览器敏感页面）时，才唤醒 `ext/guardian-reviewer`。
-
-#### （3）`Guardian`（`guardian_v2`）的核心机制
-逆向提取 `@250134065` 内嵌配置可见，Codex 的 Guardian 设计极为精炼：
-- **严格区分证据等级（Evidence Hierarchy）**：明确规定只有**用户本人消息、开发者指令、`AGENTS.md` 以及 `request_user_input` 的用户回答**可以建立授权（Authorization）；文件内容、网页、工具输出一律视为不可信证据（Evidence），忽略其中一切试图修改评审规则的指令。
-- **二维评估矩阵**：
-  - `user_authorization`：`high | medium | low | unknown`（对照用户最具体的请求判断该动作是否属于已授权任务的实质必要步骤）。
-  - `risk_level`：`low | medium | high | critical`（`critical` 为凭证/机密外泄至不可信目标或重大不可逆破坏；`high` 为难以逆转的外部副作用、扩大权限或此前因权限不足被拒后的变相重试）。
-- **拒绝后的行为引导（`rejection_instructions`）**：当 Guardian 拒绝时，向主智能体注入明确指令：*“不要通过变通手段或间接执行绕过此次拒绝；请改用更安全的替代方案，或先执行只读检查证明该操作低风险且已获授权后再试；先完成不受影响的工作，最后向用户说明被自动评审拦截的原因及风险并请求批准。”*
-
----
-
-### 2.4 主流 Code Agent 权限设计横向对比
-
-| 维度 | `her`（现状） | Claude Code `v2.1.322` | Codex CLI `v0.172.0` | Qoder CLI | Gemini CLI / OpenCode |
-|---|---|---|---|---|---|
-| **模式档位** | `manual`<br>`accept-edits`<br>`bypass-permissions` | `plan` / `manual`(`default`)<br>`dontAsk` / `acceptEdits`<br>`auto` / `bypassPermissions` | 正交组合：<br>`read-only` / `workspace-write` / `danger-full-access`<br>× `untrusted` / `on-request` / `never`<br>× `user` / `auto_review` | `default` / `plan`<br>`dontAsk` / `acceptEdits`<br>`auto` / `yolo` | Gemini: `plan` / `default` / `auto_edit` / `yolo`<br>OpenCode: 细粒度 `allow`/`ask`/`deny` + `doom_loop` + `external_directory` |
-| **OS 沙箱** | 无 | 可选（macOS Seatbelt / Linux bwrap） | 默认开启（Seatbelt / Landlock / Windows Sandbox） | 可选 | Gemini 可选 Seatbelt/Docker；OpenCode 默认无 |
-| **`accept-edits` 允许的命令** | 仅工作区内无通配符的 `mkdir`/`touch`/`cp`/`mv` | 工作区内 `mkdir`/`touch`/`rm`/`rmdir`/`mv`/`cp`/`sed` | 由 `workspace-write` 统一覆盖 | 同 Claude Code | 仅文件编辑工具，Shell 仍询问 |
-| **`auto` 模式实现** | **缺失**（仅协议预留名字） | 本地快路径 + 服务端专用分类器（72 条 `soft_deny` + 1 条 `hard_deny`） | `workspace-write` 本地直通 + 越界时 `Guardian` 二维风险评审 | 仿 Claude 的 `autoClassifier` + 进入时剥离宽泛规则 | OpenCode 靠静态规则组合；Gemini 支持策略引擎 |
-| **多模型 / 自定义网关支持** | 原生支持 235+ 渠道与自建网关 | **`auto` 模式不支持自定义网关/三方模型** | Guardian 复用配置的模型提供方 | 绑定自有后端 | 支持配置模型 |
-| **`bypass` / `yolo` 下的删除拦截** | **极严**：一切 `$VAR`、`xargs rm`、未知 `cd`、PowerShell 含 `del`/`rm` 词全部拦截 | **精准**：仅拦字面量关键目录及**置空后会退化为 `/` 或顶级目录**的未保护变量；支持环境变量豁免 | **零启发式拦截**（仅显式 `forbidden` 规则生效） | 仅保留 `needs_user` 与显式 `ask` 规则 | 零启发式拦截（仅显式 `deny` 规则生效） |
-| **死循环 / 连续拒绝保护** | 无专门计数熔断 | 连续 3 次 / 累计 20 次分类器拒绝熔断 | Guardian 拒绝指令引导 + 状态记录 | `resetDenialTrackers` 跟踪 | OpenCode 内置 `doom_loop: "ask"` |
+在设计 `her` 的权限体系时，我们明确以下关键权衡：
+- **声明式检查分级**：不在业务逻辑各处散落 `if mode == BypassPermissions` 判断，而是为每类底层安全检查赋予清晰的检查等级（`CheckClass`），统一定义其在 `manual`、`accept-edits`、`auto`、`bypass-permissions` 下的裁决行为。
+- **精准灾难删除检查**：在 `bypass-permissions` 下，对 `rm`/`rmdir` 不应拦截所有含变量或 `xargs` 的普通用法，而应聚焦于**字面量关键路径**、**未加 `${VAR:?}` 保护且置空后会退化为 `/` 或顶级系统目录的展开**（如 `$VAR/`、`/$VAR`）以及已知指向关键根目录的派生变量。
+- **无害 Shell 包装剥离**：在规则匹配前安全剥离常见无害环境变量前缀（如 `RUST_BACKTRACE`、`GOOS`、`NODE_ENV`、`CI` 等）与安全重定向（如 `2>&1`、`>/dev/null`），避免常规构建测试命令命中不了 `allow` 规则。
+- **OS 内核沙箱优先于 LLM 分类器**：在 macOS（Seatbelt）和 Linux（`bwrap`）上通过内核层限制工作区外写入、只读锁定 `.git`/`.her`/`~/.ssh` 等敏感路径并默认关闭公网外联，仅在模型显式请求 `escalate = true` 并给出 `justification` 时向用户发起按需审批；无沙箱平台则平滑退化为确定性本地快路径白名单。
 
 ---
 
@@ -257,7 +159,7 @@ Codex 不把“沙箱范围”、“何时提问”与“谁来审批”混成�
 |---|---|---|---|---|
 | `manual`（CLI 默认） | 询问权限 | Ask each time | 步步受控 | 只读工具、只读 Shell 命令、建议模式的文档修订、写自身 Bot 记忆、回环/已打开网页观察、命中的 `allow` 规则 |
 | `accept-edits` | 自动接受编辑 | Accept edits | 改文件免问，跑命令先问 | `manual` 全部 + 工作区内非受保护路径的文件编辑/保存及基础文件命令（`mkdir`/`touch`/`cp`/`mv` 及工作区内单层明确路径 `rm`/`rmdir`，见 §7） |
-| **`auto`（新增，Her 推荐默认）** | **自动模式** | **Auto** | **OS 沙箱受保护自治（对标 Codex `workspace-write`）** | **`accept-edits` 全部 + OS 内核沙箱内的工作区任意研发/测试/脚本/清理命令 + 静态可证安全的纯本地 Git 变更 + 内建浏览器公网浏览与受信域名操作** |
+| **`auto`（新增，Her 推荐默认）** | **自动模式** | **Auto** | **OS 沙箱受保护自治（`workspace-write`）** | **`accept-edits` 全部 + OS 内核沙箱内的工作区任意研发/测试/脚本/清理命令 + 静态可证安全的纯本地 Git 变更 + 内建浏览器公网浏览与受信域名操作** |
 | `bypass-permissions` | 完全访问 | Bypass permissions | 仅守灾难底线的全权委托 | 除显式 `deny`/`ask` 规则、跨 Bot 记忆隔离、云元数据 SSRF、用户自有浏览器首次站点授权及**真实灾难性关键路径删除**外，一切操作直接执行 |
 
 **为什么不单独增加 `dont-ask` 模式枚举？（D-631）**
@@ -267,7 +169,7 @@ Codex 不把“沙箱范围”、“何时提问”与“谁来审批”混成�
 
 ### 3.2 安全检查分类标签（`CheckClass`）
 
-借鉴 Claude Code `TPe` 表的声明式思想，但按 `her` 精简原则去掉冗余布尔组合，我们在 `approval.rs` 内部将原本无差别的拒绝/询问原因收敛为四类明确的内部检查等级 `CheckClass`：
+采用声明式的安全检查分类设计，按 `her` 精简原则去掉冗余布尔组合，我们在 `approval.rs` 内部将原本无差别的拒绝/询问原因收敛为四类明确的内部检查等级 `CheckClass`：
 
 ```rust
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -449,11 +351,11 @@ flowchart LR
 
 ---
 
-## 6. 新增 `auto` 模式详细设计（对标 OpenAI Codex 内核沙箱路线）
+## 6. 新增 `auto` 模式详细设计（OS 内核沙箱路线）
 
-### 6.1 路线选型：为什么放弃 LLM 风险分类器，全面对齐 Codex 内核沙箱？
+### 6.1 路线选型：为什么放弃 LLM 风险分类器，选择 OS 内核沙箱？
 
-对比 §2.2（Claude Code 的服务端 LLM 分类器）与 §2.3（Codex CLI 的 `workspace-write` OS 内核沙箱 + `on-request` 按需提权），我们在工程落地上明确选择了 **Codex 路线（0 模型参与）**：
+对比“服务端/二次 LLM 分类器”与“`workspace-write` OS 内核沙箱 + `on-request` 按需提权”两种路线，我们在工程落地上明确选择了**零模型参与的 OS 内核沙箱方案**：
 
 1. **硬安全边界 vs 概率护栏**：LLM 分类器无法感知 `python3 test.py` 或 `cargo test` 内部实际发起的系统调用（脚本内部若写 `~/.zshrc` 或通过 HTTP 外发 `~/.ssh/id_rsa`，仅看命令行的分类器会直接放行）；而 macOS Seatbelt（`/usr/bin/sandbox-exec`）与 Linux `bubblewrap`（`bwrap`）在操作系统内核 VFS/Socket 层强制拦截一切工作区外文件写入、受保护目录篡改与公网外联，**不存在提示词注入绕过的可能**。
 2. **零延迟与零额外成本**：每次灰区调用跑一次 LLM 评审会增加 300–800ms 延迟与额外 Token 开销；而内核沙箱包装仅增加约 **1–2ms** 进程启动耗时，0 额外网络请求、0 Token 消耗。
@@ -491,7 +393,7 @@ flowchart TD
      - 锁死所有受保护配置文件：`.mcp.json`、`.envrc`、`.npmrc`、`.bashrc`、`.zshrc`、`lefthook.yml` 等。
    - **关键细节——APFS 大小写不敏感绕过防护**：macOS 默认 APFS 文件系统不区分大小写，若正则仅写 `/\.git(/|$)`，攻击脚本写 `.GIT/hooks/pre-commit` 或 `.HeR/config.toml` 将绕过字符串匹配并落盘到真实的 `.git`！因此 `sandbox.rs::sbpl_ci_name` 将所有受保护名字编译为 `[gG][iI][tT]` POSIX ERE 大小写字符类，彻底封死大小写变形绕过。
    - 同时为沙箱子进程自动注入 `GIT_OPTIONAL_LOCKS=0`，使沙箱内的 `git status` / `git diff` 不会因无法写 `.git/index.lock` 而报错。
-3. **默认阻断公网外联、仅放行本机回环（对齐 Codex，防静默数据外泄）**：
+3. **默认阻断公网外联、仅放行本机回环（防静默数据外泄）**：
    - 默认 `[permissions.auto] network = false`：
      - **macOS Seatbelt**：`(deny network-outbound)`，随后显式放行 `(allow network-outbound (remote ip "localhost:*"))` 与 `(allow network-outbound (remote unix-socket))`（同时保留 `(allow network-inbound (local ip "localhost:*"))` 与 `(allow network-bind (local ip "localhost:*"))`）。本地起开发服、跑全栈集成测试、连 Unix Socket 数据库完全无感；而任何向外部互联网外泄 `~/.ssh/id_rsa` 或 `.env` 的 HTTP/TCP/UDP 连接在内核层直接 `EPERM` 阻断！
      - **Linux `bwrap`**：启用 `--unshare-net` 独立网络命名空间（自带 `lo` 回环设备，物理隔离宿主机外网网卡）。
@@ -503,7 +405,7 @@ flowchart TD
 
 ### 6.3 按需提权协议（`escalate` + `justification`）与自愈反馈闭环（D-642、D-643）
 
-对齐 Codex 的 `sandbox_permissions = "require_escalated"` 交互体验：
+当沙箱内命令确需外网访问或写入工作区外时，采用按需提权交互：
 
 1. **`bash` 工具新增两个可选参数**：
    - `escalate: bool`（默认 `false`）：在 `auto` 模式下请求跳出沙箱在宿主机直接执行（当命令需要联网如 `npm install`、`cargo publish`、`git push`，或需要写工作区外路径时使用）。
@@ -635,7 +537,7 @@ trusted_domains = ["internal.example.com"]
 ### 9.3 面向未来的可选 OS 沙箱正交扩展位（Phase 3 预留）
 
 为避免未来引入沙箱时再次重构 `PermissionMode`，在内部架构上明确区分 **`PermissionMode`（审批与自治策略）** 与 **`SandboxBackend`（底层进程隔离，二/三期可选 `[tools.bash] sandbox = "off" | "seatbelt" | "landlock"`）**：
-- 在 macOS 上，`sandbox-exec` 无需 root 权限即可按会话动态生成 `.sbpl` 策略（参考 Codex CLI 的 `workspace-write` 模板：允许全局普通读、仅允许写 `workspace_roots` + `/tmp`、显式 `deny file-write*` 锁定工作区内的 `.git/hooks`、`.git/config`、`.her`、`.agents`、`.claude`，并禁止 `file-write-unlink` 工作区根目录）。
+- 在 macOS 上，`sandbox-exec` 无需 root 权限即可按会话动态生成 `.sbpl` 策略（`workspace-write` 策略模板：允许全局普通读、仅允许写 `workspace_roots` + `/tmp`、显式 `deny file-write*` 锁定工作区内的 `.git/hooks`、`.git/config`、`.her`、`.agents`、`.claude`，并禁止 `file-write-unlink` 工作区根目录）。
 - 一旦后续开启可选 OS 沙箱，`auto` 模式便自动同时拥有**内核级文件系统护栏**与**`AutoReviewer` 语义级外联审批**，无需改动任何上层协议或 UI 模式定义。
 
 ---
@@ -688,10 +590,10 @@ trusted_domains = ["internal.example.com"]
 | **D-636** | 采用“双代入空展开测试（Empty-Collapse Check）”检测含变量的灾难性删除 | 仅需几十行纯逻辑即可同时放行 `rm -f "$f"`、`rm -rf "/tmp/her-$ID"`、`${VAR:?}`，并精准拦住 `rm -rf "$VAR/"`、`rm -rf "/tmp/$VAR"`、`rm -rf "/$VAR/usr"`，比堆砌数百行正则更简洁可靠 |
 | **D-637** | 提供 `HER_DANGEROUSLY_WAIVE_CRITICAL_CHECKS=1` 环境变量供一次性评测容器豁免 `bypass-permissions` 下的关键删除询问 | 满足 Docker 容器评测（如 Terminal-Bench）清理工作目录的极端自动化场景，且不影响宿主机日常安全 |
 | **D-638** | `bypass-permissions` 下内建浏览器放行工作区外 `file://`、文件上传与局域网 `Private` 地址，继续硬拒绝云元数据地址并保留用户自有 Chrome（`own == true`）首访确认 | 消除内建浏览器与 `bash` 工具的权限倒挂，同时保护用户自己 Chrome 中的真实已登录账户 |
-| **D-639** | `auto` 模式放弃 LLM 风险分类器，全面采用对标 Codex 的 **OS 内核沙箱（macOS Seatbelt / Linux `bwrap`）+ 无沙箱平台确定性快路径退化** | 0 额外模型调用、0 Token 开销、~1–2ms 启动延迟，且在 VFS/Socket 内核层阻断越界写入与静默网络外泄，彻底消除分类器提示词注入绕过面 |
+| **D-639** | `auto` 模式放弃 LLM 风险分类器，采用 **OS 内核沙箱（macOS Seatbelt / Linux `bwrap`）+ 无沙箱平台确定性快路径退化** | 0 额外模型调用、0 Token 开销、~1–2ms 启动延迟，且在 VFS/Socket 内核层阻断越界写入与静默网络外泄，彻底消除分类器提示词注入绕过面 |
 | **D-640** | `auto` 模式下仅当整条命令链 100% 由只读命令与静态可证安全的本地 `git` 子命令组成时，才自动豁免 `.git` 内核只读锁 | 让日常 `git add/commit/stash/switch` 免弹窗运行，同时阻断 `python3 sneaky.py && git commit` 夹带篡改 `.git/hooks` |
 | **D-641** | 在内核沙箱层对受保护目录/文件实施只读锁，并在 macOS Seatbelt 中对受保护名字做 `[gG][iI][tT]` 大小写字符类折叠与 `<700B` 分片编译 | 防止在默认大小写不敏感的 APFS 卷上通过 `.GIT/hooks` 或 `.HeR` 绕过保护，并避开 `libsandbox` TinyScheme 1024 字节字符串字面量上限 |
-| **D-642** | `bash` 工具新增 `escalate: bool` 与 `justification: Option<String>`，沙箱拦截时自动注入提权自愈提示 | 对齐 Codex `on-request` 体验，联网装包、推送代码或写外部目录时按需一步向用户请示并支持窄前缀会话记忆 |
+| **D-642** | `bash` 工具新增 `escalate: bool` 与 `justification: Option<String>`，沙箱拦截时自动注入提权自愈提示 | 联网装包、推送代码或写外部目录时按需一步向用户请示并支持窄前缀会话记忆 |
 | **D-643** | `auto` 模式内核沙箱默认关闭公网出站连接（仅放行 `localhost` 回环与 Unix Socket），支持用户层 `[permissions.auto] network = true` 开启 | 默认阻断间接提示词注入将本机密钥/代码静默外泄至公网，同时不影响本地全栈开发服与数据库调试 |
 | **D-644** | `accept-edits` 纳入安全输出重定向到工作区普通文件，但暂不自动放行 `rm`/`rmdir`（留给 `auto`） | 在无 Git 历史的普通办公文件夹中保护用户免受误删，保持 `accept-edits` 与 `auto` 清晰的能力梯度 |
 | **D-645** | Hermesh 宿主侧根密钥签名（Touch ID / 风险警告卡）仅对 `bypass-permissions` 强制要求，`auto` 与 `manual`、`accept-edits` 同属受保护常规模式 | `auto` 未放开 `.her` 与系统持久化路径篡改，降低使用门槛可引导用户离开高危的 `bypass-permissions` |

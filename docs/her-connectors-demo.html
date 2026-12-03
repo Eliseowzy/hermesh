@@ -326,7 +326,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 </style>
 </head>
 <body>
-<div class="top"><h1>Her 连接器 · 原型</h1><span>管理页沿用 FinXWork 的设计（我的 / 发现 / 添加 / 详情），入口按 Her 这个 Bot 重新放。底部切换平台、屏幕和情况；页面里的按钮也能点。</span></div>
+<div class="top"><h1>Her 连接器 · 原型</h1><span>连接器管理页原型（我的 / 发现 / 添加 / 详情），入口按 Her 这个 Bot 编排。底部切换平台、屏幕和情况；页面里的按钮也能点。</span></div>
 <div class="wrap"><div id="stage"></div><aside class="notes" id="notes"></aside></div>
 <div class="ctl" id="ctl"></div>
 
@@ -433,13 +433,13 @@ const NOTES = {
   <li><b>不放顶栏</b>：顶栏是进展、定时任务这些每天看的；连接器装好就很少动。</li></ul>
   <div class="q">Mac 上同理：在 Her 设置面板里加同样一行；⋯ ›“管理此环境”（Web 控制台）保留，作为模型、技能等其余环境设置的入口。</div>`,
   plus:`<h3>入口三：输入框 ＋ 菜单</h3>
-  <ul><li>沿用 FinXWork：＋ 菜单里，照片、文件之后一条线，然后是“连接器”，右边是开着几个。</li>
+  <ul><li>＋ 菜单里，照片、文件之后一条线，然后是“连接器”，右边是开着几个。</li>
   <li>iPhone 上点它弹出半屏：每个连接器一个开关，下面是“管理连接器”“添加连接器…”。Mac 上是二级菜单。</li>
   <li>用途是<b>临时关掉</b>：比如这会儿不想让 Her 碰 GitHub。开关对 Her 的下一步就生效，菜单不关。</li>
   <li>开关就是环境里的配置，和管理页、详情页是同一个开关。</li></ul>`,
   list:`<h3>连接器 · 我的</h3>
-  <ul><li>结构照 FinXWork“自定义 › 连接器 › 我的”：一行一个，logo、名字、状态，右边开关。手机上去掉地址那一行，地址放到详情页。</li>
-  <li>状态的词与 FinXWork 一致：可用 · N 个工具、需要登录、连接失败、已停用、正在检测…、等待授权…</li>
+  <ul><li>结构为“自定义 › 连接器 › 我的”：一行一个，logo、名字、状态，右边开关。手机上去掉地址那一行，地址放到详情页。</li>
+  <li>状态文案统一为：可用 · N 个工具、需要登录、连接失败、已停用、正在检测…、等待授权…</li>
   <li>要处理的（需要登录、连接失败）排在最前，行内直接给“登录”“重试”。</li>
   <li>分组：远程的和内置的（飞书、钉钉、企业微信，由 Her 托管）在“已添加”；在 Mac mini 上运行的本地命令单独一组，因为它们以你的身份在那台机器上跑。</li>
   <li>Mac mini 离线：显示上次的状态，开关不能动，顶部一条说明。</li></ul>`,
@@ -450,13 +450,13 @@ const NOTES = {
   <li>底部固定一行“添加自定义连接器…”：粘贴任何 MCP 地址。</li></ul>
   <div class="q">Gmail 先不放进目录：要等选好 Gmail 的 MCP 服务器，并确认 Google 受限权限的审核。</div>`,
   add:`<h3>添加连接器</h3>
-  <ul><li>流程照 FinXWork §10.9：名称和地址 → 三步检测（连接服务器、查找登录设置、检查登录服务）→ 设置（方式默认选检测到的那种）→ 登录 → 完成。</li>
+  <ul><li>流程：名称和地址 → 三步检测（连接服务器、查找登录设置、检查登录服务）→ 设置（方式默认选检测到的那种）→ 登录 → 完成。</li>
   <li>手机上用全屏 sheet，每一步一屏；Mac 上是居中的弹窗。</li>
   <li><b>登录在这台设备的浏览器里完成，令牌存在 Mac mini 上</b>，脚注写明，不出现“注册”“身份”这类词。</li>
   <li>完成页写“Her 现在就能用”：Bot 只有一个长期对话，新连接器要推到这个打开的对话里，不能只对“新会话”生效。</li>
   <li>本地命令：在 Mac mini 上以你的身份运行，所以要用 Face ID / Touch ID 签名（SetHerCommandConnector，已实现）。</li></ul>`,
   detail:`<h3>连接器详情</h3>
-  <ul><li>照 FinXWork §10.12：标题行带开关和 ⋯；一行事实（状态、账号或令牌、地址）；要处理时一条提示；工具列表和“重新检测”。</li>
+  <ul><li>布局：标题行带开关和 ⋯；一行事实（状态、账号或令牌、地址）；要处理时一条提示；工具列表和“重新检测”。</li>
   <li><span class="tag">Bot 新增</span><b>用到它的定时任务</b>：定时任务在你不在的时候跑，关掉或删掉连接器，它们会悄悄失败。这里列出来，停用、删除时再提醒一次。</li>
   <li>⋯：编辑配置、重新检测、复制地址、退出登录、删除连接器（删除带 5 秒撤销）。</li></ul>
   <div class="q">“用到它的定时任务”需要内核记下定时任务用过哪些连接器（目前没有），可以先按定时任务的提示词里点名的连接器来算。</div>`,
@@ -678,7 +678,7 @@ function mFrame(main, overlay){
   return `<div class="mac"><div class="mside"><div class="lights"><i></i><i></i><i></i></div>
     <button class="it">${I.grid}概览</button><button class="it">${I.search}搜索</button><button class="it on" data-go="chat">${I.heart}Her</button>
     <div class="gh">会话</div>
-    <div class="ses"><i></i>hermesh · 修复 relay 重连</div><div class="ses"><i style="background:var(--warn)"></i>finxwork · 表格导出</div><div class="ses"><i style="background:var(--l4)"></i>Her 的 PR 汇总</div>
+    <div class="ses"><i></i>hermesh · 修复 relay 重连</div><div class="ses"><i style="background:var(--warn)"></i>web-console · 表格导出</div><div class="ses"><i style="background:var(--l4)"></i>Her 的 PR 汇总</div>
     </div><div class="mmain">${main}</div>${overlay||""}${S.toast?`<div class="mtoast">${S.toast}</div>`:""}</div>`;
 }
 function mTop(settingsOn){

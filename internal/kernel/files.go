@@ -30,8 +30,8 @@ import (
 
 // A session's files, read when opened (docs/session-files.md §6): as a turn left
 // them, from its checkpoint's tree, or as they are in the session's folder now.
-// Nothing outside the folder is read, and never `.git`'s insides. The listing's
-// order and the text's decoding are FinxWork's (finx-core/src/files.rs).
+// Nothing outside the folder is read, and never `.git`'s insides. Directory
+// entries use deterministic natural ordering and text decoding supports UTF-8/UTF-16/GB18030.
 
 const (
 	// Text over this is only described.

@@ -6,7 +6,7 @@ import { FileIcon, Icon } from "../../icons";
 import { sizeText } from "./files";
 import { listDir, openFromTree, toggleDir, type Panel } from "./panel";
 
-// The session's folder as a tree (FinxWork's files/Tree.tsx): each folder read when it is opened,
+// The session's folder as a tree: each folder read when it is opened,
 // the rows to show worked out from what is open, and only the rows in sight drawn. The folder as
 // it is now; when the worktree is gone, as the last turn left it.
 

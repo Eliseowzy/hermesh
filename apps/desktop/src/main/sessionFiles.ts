@@ -14,10 +14,9 @@ import { platform } from "./platform";
 
 // A coding session's files for the page (docs/session-files.md §3): a page in the side panel, read
 // from the session's machine through this computer's hermeshd; a file in Quick Look, saved to
-// Downloads, shown in Finder when the session works on this Mac. The page runs as FinxWork's page
-// preview does (main/browser/pagePreview.ts): a view of its own, a process apart from the app, a
-// session that keeps nothing and grants nothing; and here with no network at all. It reads only
-// its own folder, through the hermesh-file scheme.
+// Downloads, shown in Finder when the session works on this Mac. The page runs in a view of its
+// own, a process apart from the app, a session that keeps nothing and grants nothing, with no
+// network at all. It reads only its own folder, through the hermesh-file scheme.
 
 export const FILE_SCHEME = "hermesh-file";
 const HOST = "files";
@@ -153,7 +152,7 @@ export async function openSessionFolder(sessionId: string, to: "files" | "termin
   return false;
 }
 
-/** The kinds a page may load from its folder (FinxWork's and t3code's rule): no dotfiles, nothing else. */
+/** The kinds a page may load from its folder: static web assets only, no dotfiles. */
 const webKinds = /\.(html?|css|js|mjs|json|map|png|jpe?g|gif|webp|svg|ico|avif|woff2?|ttf|otf|mp4|webm|mp3|wav|m4a|ogg|txt|csv|wasm)$/i;
 const isPage = (p: string) => /\.html?$/i.test(p);
 const dirOf = (p: string) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/") + 1) : "");

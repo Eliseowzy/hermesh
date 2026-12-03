@@ -26,7 +26,7 @@ export function resolvePalette(prefs: AppearancePrefs, dark: boolean): Palette {
   return dark ? (prefs.preferredDark ?? "dark") : (prefs.preferredLight ?? "light");
 }
 
-/** Only Crisp Light ("light") and Soft Dark ("dark") use OS sidebar vibrancy / Mica; FinxWork Soft & Black are matte solid. */
+/** Only Crisp Light ("light") and Soft Dark ("dark") use OS sidebar vibrancy / Mica; Soft & Black palettes are matte solid. */
 export function usesSidebarMaterial(palette: Palette): boolean {
   return palette === "light" || palette === "dark";
 }

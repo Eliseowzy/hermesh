@@ -1291,7 +1291,7 @@ test("an agent's Markdown shows as GitHub shows it, without HTML, images or unsa
   await expect(md.locator("img")).toHaveCount(0);
   await expect(md).toContainText("图");
   await expect(md).toContainText("<b>原样</b>");
-  // The agent's words are 14.5 on 1.625, in Google Sans Flex, with finxwork's heading scale, link colour and code surface.
+  // The agent's words are 14.5 on 1.625, in Google Sans Flex, with the unified heading scale, link colour and code surface.
   expect(await md.evaluate((el) => [getComputedStyle(el).fontSize, getComputedStyle(el).lineHeight])).toEqual(["14.5px", "23.5625px"]);
   expect(await md.evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/^"Google Sans Flex"/);
   expect(await md.getByRole("heading", { name: "结论" }).evaluate((el) => [getComputedStyle(el).fontSize, getComputedStyle(el).lineHeight])).toEqual(["18px", "28px"]);

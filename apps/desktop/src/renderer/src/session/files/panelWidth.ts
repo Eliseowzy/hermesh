@@ -1,6 +1,6 @@
 import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 
-// The width of the file panel on the window's right (FinxWork's panelWidth.ts), dragged by its
+// The width of the file panel on the window's right, dragged by its
 // left edge or moved by the arrow keys there, and kept for next time. The conversation keeps
 // `room` beside it at least; the panel keeps `min` (360 unless it says).
 

@@ -110,8 +110,8 @@ func TestDeriveSeedTitleLocaleShortCircuit(t *testing.T) {
 	}
 
 	// 6. URL & path compaction + attachment localized fallbacks.
-	urlSeed, final := DeriveSeedTitle("Review https://github.com/pingdotgg/t3code/pull/10462", nil, "zh-CN")
-	if urlSeed != "Review t3code#10462" || final {
+	urlSeed, final := DeriveSeedTitle("Review https://github.com/acme/widget/pull/10462", nil, "zh-CN")
+	if urlSeed != "Review widget#10462" || final {
 		t.Fatalf("URL seed compaction: got (%q, %v)", urlSeed, final)
 	}
 	imgSeed, final := DeriveSeedTitle("", []*sessionv1.AttachmentRef{{Name: "bug.png", MimeType: "image/png"}}, "zh-CN")
@@ -211,14 +211,14 @@ func TestExploratoryAndWorkflowChatterHelpers(t *testing.T) {
 
 	later := []string{
 		"进展如何",
-		"把 FinxWork 的思维链展示抄到桌面和 iOS 端，结束就消失",
+		"把思维链展示统一到桌面和 iOS 端，结束就消失",
 		"好的，继续",
 		"桌面和 iOS 保持一致，折叠最多显示三行",
 		"Approved. Proceed.",
 		"把代码提交推送，合并到远程主干。",
 	}
 	got := SelectSubstantiveLaterPrompts(later)
-	if len(got) != 2 || !strings.Contains(got[0], "FinxWork") || !strings.Contains(got[1], "折叠最多显示三行") {
+	if len(got) != 2 || !strings.Contains(got[0], "思维链展示") || !strings.Contains(got[1], "折叠最多显示三行") {
 		t.Fatalf("SelectSubstantiveLaterPrompts filtered unexpectedly: %#v", got)
 	}
 }

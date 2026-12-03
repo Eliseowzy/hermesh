@@ -1164,7 +1164,7 @@ final class DemoUITests: XCTestCase {
         composer.tap()
         let keyboard = app.keyboards.firstMatch
         XCTAssertTrue(keyboard.waitForExistence(timeout: 10))
-        composer.typeText("https://github.com/pingdotgg/t3code\nstudy how session titles are generated\nand summarize the approach")
+        composer.typeText("https://github.com/acme/widget\nstudy how session titles are generated\nand summarize the approach")
         sleep(1)
         if app.frame.height <= 700 {
             XCTAssertTrue(title.waitForNonExistence(timeout: 5), "compact height: ask fades out when composer expands")

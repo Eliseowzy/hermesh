@@ -9,7 +9,7 @@ import { ReplyImagesContext } from "./images";
 import { fileMenu, openSessionFile, openSessionFolder } from "./open";
 
 /**
- * A file or folder a reply points at, as a tag (FinxWork's content-actions §4.1): its icon, name and
+ * A file or folder a reply points at, as an inline tag: its icon, name and
  * lines; a click opens it, a secondary click offers the rest. From inline code it shows only once
  * the machine says the path is there; from a link it shows anyway, grey when there is nothing there
  * or it is outside the session's folder.

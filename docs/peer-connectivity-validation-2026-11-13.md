@@ -6,8 +6,7 @@ The user's main checkout and Claude's checkout were not changed.
 
 Installed pair at the end of this traversal round: **Mac peerfix17 / Duo 1125**. Cellular direct
 acceptance remains outstanding. The peerfix16 test on the new Wi-Fi stayed
-relayed at 400–500 ms; UU also appeared to relay there. The earlier Wi-Fi,
-where UU had proven UDP P2P, cannot be retested until the user returns.
+relayed at 400–500 ms. The earlier Wi-Fi cannot be retested until the user returns.
 Later sections distinguish each build, network and automated result.
 
 Subsequent home-Wi-Fi startup work and peerfix18/19 installations are recorded
@@ -233,9 +232,7 @@ option where available ([Tailscale's NAT traversal description](https://tailscal
 - Pacing/FEC and nearby TURN deployment remain unimplemented. ICE-TCP is
   still deferred at the user's request. RPC peerlink extraction is deferred.
 
-[UU analysis](uu-connectivity-analysis.md) remains evidence and inspiration;
-its entire feature set has **not** been implemented. No raw packet capture
-was made during this turn, and no proxy rules were modified.
+No raw packet capture was made during this turn, and no proxy rules were modified.
 
 Artifacts: `/tmp/hermesh-peerfix10-20261113` (installed 1120, UI xcresult,
 source and binary hashes, first real attempt) and
@@ -407,9 +404,7 @@ socket mapped to 37564 at STUN and 9760 at the relay allocation, with another
 socket giving 37567 / 9763. The previous Wi-Fi had preserved the observed
 port across these destinations. These measurements establish destination-
 dependent mapping in this sample, not a complete filtering classification.
-The user also reports that UU now appears to show UDP high-speed relay.
-UU's earlier P-to-P result therefore does not establish direct reachability
-on this new network. Testing peerfix16 on the earlier Wi-Fi remains pending.
+Testing peerfix16 on the earlier Wi-Fi remains pending.
 
 The initial 55-second phone metadata window preceded the session and matched
 zero packets; it is not negative evidence for this session. A second window

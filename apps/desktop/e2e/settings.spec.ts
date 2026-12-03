@@ -867,7 +867,7 @@ test("通用's 外观 follows the system (remembering the chosen light and dark 
   await expect(appearance().getByRole("button", { name: "暗黑" })).toHaveAttribute("aria-pressed", "true");
   await expect(settings.locator(".set-main")).toHaveCSS("background-color", "rgb(7, 7, 9)");
 
-  // FinxWork soft paper light ("柔白"): opaque #eef0f4 sidebar, #f4f5f7 ground, persisted across restarts.
+  // Soft paper light ("柔白"): opaque #eef0f4 sidebar, #f4f5f7 ground, persisted across restarts.
   await page.locator(`.side .srow[data-session-id="${sessionId}"]`).click();
   await appearance().getByRole("button", { name: "柔白" }).click();
   await expect(appearance().getByRole("button", { name: "柔白" })).toHaveAttribute("aria-pressed", "true");

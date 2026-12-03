@@ -5,7 +5,7 @@ import { sessions } from "../../api";
 import { createKeyedSingleflight } from "../singleflight";
 import { baseName, type SessionFile } from "./files";
 
-// The side panel's tabs (docs/session-files.md §3.4, FinxWork's files/state.ts), by session: each
+// The side panel's tabs (docs/session-files.md §3.4), by session: each
 // tab a kind, and the folders of the tree, the folder as it is now. Kept outside the components, so a
 // panel that is closed, or a session left for another, finds them as they were.
 

@@ -1,6 +1,6 @@
 # 导入 agent 现有会话
 
-定稿 · 2026-12-03。用户在 Hermesh 之外用 Codex、Claude Code、Antigravity（命令行 `agy`）或 Qoder（含 Qoder CN）开过的会话，可以导入成 Hermesh 会话接着往下聊。下文以 Codex 举例，其他 agent 的不同之处见 §3.1–§3.3。交互见 [Demo](session-import-demo.html)，本文是它的实现约定。参考了 t3code（`apps/server/src/project/AgentSessionScanner.ts`、`AgentSessionImporter.ts`）。
+定稿 · 2026-12-03。用户在 Hermesh 之外用 Codex、Claude Code、Antigravity（命令行 `agy`）或 Qoder（含 Qoder CN）开过的会话，可以导入成 Hermesh 会话接着往下聊。下文以 Codex 举例，其他 agent 的不同之处见 §3.1–§3.3。交互见 [Demo](session-import-demo.html)，本文是它的实现约定。
 
 ## 1. 原理
 

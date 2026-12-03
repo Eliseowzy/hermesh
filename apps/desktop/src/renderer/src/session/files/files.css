@@ -1,5 +1,5 @@
-/* A session's files (docs/session-files.md §3): the tag in a reply, the file over the window.
-   The syntax colours and the marked lines are FinxWork's (styles/files.css). */
+/* A session's files (docs/session-files.md §3): the tag in a reply, the file over the window,
+   syntax colours and marked lines. */
 :root {
   --syn-keyword: #1B36D9;
   --syn-string: #087F78;
@@ -111,7 +111,7 @@ html[data-theme=dark] {
 .sfv-bar{flex:none;display:flex;align-items:center;gap:12px;min-height:40px;box-sizing:border-box;padding:6px 12px 6px 16px;border-top:.5px solid var(--sep);font-size:12px;color:var(--l2)}
 .sfv-bar span{flex:1;min-width:0}
 
-/* The side panel (docs/session-files.md §3.4, FinxWork's files.css): a column on the session's right,
+/* The side panel (docs/session-files.md §3.4): a column on the session's right,
    flush with the conversation; its tabs on top, the tab's own bar under them; a file on the left and
    the tree on its right, or the tree alone (项目文件), or a page. */
 .sfp{flex:none;position:relative;display:flex;flex-direction:column;min-height:0;width:clamp(420px,56%,960px);background:var(--win);border-left:.5px solid var(--sep);container-type:inline-size}

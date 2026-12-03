@@ -348,7 +348,7 @@ svg { display: block; flex: none; }
 .dev-caption b { color: var(--page-fg); font-weight: 600; }
 
 /* ==========================================================================
-   CORE: LiveThinking (1:1 Port from finxwork Steps.tsx + app.css)
+   CORE: LiveThinking (collapsible live thinking stream)
    ========================================================================== */
 .th-work {
   display: flex;
@@ -403,7 +403,7 @@ svg { display: block; flex: none; }
   font-variant-numeric: tabular-nums;
 }
 
-/* The 3-line bottom-anchored live thinking peek (finxwork .tk-peek) */
+/* The 3-line bottom-anchored live thinking peek (.tk-peek) */
 .tk-peek {
   margin-top: 3px;
   max-height: 60px; /* exact 3 lines at 20px line-height */
@@ -771,7 +771,7 @@ svg { display: block; flex: none; }
 <header class="page-head">
   <h1>
     <span>会话「思考中」实时思维链预览 · Mac &amp; iPhone 交互原型</span>
-    <span class="tag-pill">参考 finxwork LiveThinking · 结束即消失</span>
+    <span class="tag-pill">LiveThinking · 结束即消失</span>
   </h1>
   <p class="lead">
     只在 Provider 编码会话处于「思考中」状态时，在底部工作行下方展示最新 <strong>3 行实时思维链</strong>（新词从底部涌入，超出 3 行时顶部柔和渐隐）；<strong>点击「思考中…」可原位展开完整思维链</strong>（支持滚动与选字，展开默认吸底、上滑暂停吸底）。思考一旦结束转为工具或回复，整块思维链立即消失，不在历史对话中留痕。

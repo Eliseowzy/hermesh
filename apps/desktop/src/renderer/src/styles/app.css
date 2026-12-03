@@ -40,7 +40,7 @@
   color-scheme:light;
 }
 @media (prefers-color-scheme:light){
-/* Soft paper light ("柔白", from finxwork): low-glare cool mist surfaces, graphite ink and elevated white controls. */
+/* Soft paper light ("柔白"): low-glare cool mist surfaces, graphite ink and elevated white controls. */
 :root[data-light-style="soft"]{
   --page:#e4e6ec;--page-fg:#202127;--page-fg2:#60636d;--page-btn:rgba(32,33,39,.07);
   --accent:#2f6fd6;--accent-fg:#285fb8;--accent-t:var(--accent-fg);--accent-bg:rgba(47,111,214,.09);
@@ -96,7 +96,7 @@ html[data-light-style="soft"] :is(.srename,.crename){background:var(--field)}}
   --scrim:rgba(0,0,0,.4);--lg-bg:rgba(52,52,58,.58);--lg-hi:rgba(255,255,255,.14);--lg-edge:rgba(255,255,255,.12);
   color-scheme:dark;
 }
-/* Onyx deep black ("暗黑模式", from finxwork): cool near-black grounds, raised neutral surfaces and crisp contrast. */
+/* Onyx deep black ("暗黑模式"): cool near-black grounds, raised neutral surfaces and crisp contrast. */
 :root[data-dark-style="black"]{
   --page:#050507;--page-fg:#f5f5f7;--page-fg2:#87888f;--page-btn:rgba(255,255,255,.075);
   --accent:#2f71e3;--accent-fg:#8ab4f8;--accent-t:var(--accent-fg);--accent-bg:rgba(47,113,227,.14);

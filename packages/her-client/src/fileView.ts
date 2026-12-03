@@ -50,7 +50,7 @@ export function fileView(path: string): FileView {
 
 /**
  * A result to look at (a page, a picture, a PDF, Markdown), or code and text and anything a reply
- * points at a line of; what the app does not show itself goes to Quick Look (FinxWork's DD-161).
+ * points at a line of; what the app does not show itself goes to Quick Look.
  * On the Mac both of the first open in a side panel tab (a picture in the Lightbox).
  */
 export function fileOpens(path: string, line?: number): FileOpen {

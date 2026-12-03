@@ -581,7 +581,7 @@ func TestTitleGenDeicticImageAttachmentAndExploratoryTurn2Refine(t *testing.T) {
 	_, err = eng.DispatchMessage(context.Background(), owner, &sessionv1.DispatchMessageRequest{
 		CommandId: "cmd_exp_t2",
 		SessionId: sExp.Session.SessionId,
-		Text:      "say 把 FinxWork 的思维链展示抄到桌面和 iOS 端，结束就消失",
+		Text:      "say 把思维链展示统一到桌面和 iOS 端，结束就消失",
 		Locale:    "zh-CN",
 	})
 	if err != nil {
@@ -629,7 +629,7 @@ func TestTitleGenDeicticImageAttachmentAndExploratoryTurn2Refine(t *testing.T) {
 	mu.Lock()
 	lastReq := capturedReqs[len(capturedReqs)-1]
 	mu.Unlock()
-	if !strings.Contains(lastReq.Prompt, "USER (later): say 把 FinxWork") || strings.Contains(lastReq.Prompt, "USER (later): say 把代码提交推送") {
+	if !strings.Contains(lastReq.Prompt, "USER (later): say 把思维链展示") || strings.Contains(lastReq.Prompt, "USER (later): say 把代码提交推送") {
 		t.Fatalf("expected regenerate prompt to keep substantive Turn 2 and skip commit chatter:\n%s", lastReq.Prompt)
 	}
 	for _, forbidden := range []string{"桌面侧边栏", "手机端会话列表", "desktop sidebar", "mobile list", "Previous title:"} {

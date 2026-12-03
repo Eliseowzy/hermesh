@@ -226,6 +226,7 @@ func (m *Manager) InspectGitStatus(ctx context.Context, in GitStatusInput) *sess
 		if err != nil {
 			return nil
 		}
+		var pendingBaselineDirs []string
 		for _, line := range strings.Split(out, "\n") {
 			if line == "" {
 				continue
@@ -256,10 +257,24 @@ func (m *Manager) InspectGitStatus(ctx context.Context, in GitStatusInput) *sess
 			case '1', '2', 'u', '?':
 				if len(line) > 1 && line[1] == ' ' {
 					p := porcelainPath(line)
-					if p != "" && len(in.PreExistingDirty) > 0 && in.InitialTreeOID != "" &&
-						unchangedFromBaseline(ctx, in.Workdir, in.InitialTreeOID, p, in.PreExistingDirty) {
-						continue
+					if p != "" && len(in.PreExistingDirty) > 0 && in.InitialTreeOID != "" {
+						if strings.HasSuffix(p, "/") {
+							if hasPrefixInSet(in.PreExistingDirty, p) {
+								pendingBaselineDirs = append(pendingBaselineDirs, p)
+								continue
+							}
+						} else if unchangedFromBaseline(ctx, in.Workdir, in.InitialTreeOID, p, in.PreExistingDirty) {
+							continue
+						}
 					}
+					dirtyFiles++
+				}
+			}
+		}
+		if len(pendingBaselineDirs) > 0 {
+			dirFiles, listErr := listUntrackedFilesInDirs(ctx, in.Workdir, pendingBaselineDirs)
+			for _, dir := range pendingBaselineDirs {
+				if listErr != nil || !unchangedDirFromBaseline(ctx, in.Workdir, in.InitialTreeOID, dir, dirFiles[dir], in.PreExistingDirty) {
 					dirtyFiles++
 				}
 			}
@@ -500,47 +515,71 @@ func porcelainPath(line string) string {
 	return ""
 }
 
-func unchangedFromBaseline(ctx context.Context, workdir, initialTreeOID, relPath string, preDirty map[string]bool) bool {
-	if strings.HasSuffix(relPath, "/") {
-		prefix := relPath
-		wantCount := 0
-		for k := range preDirty {
-			if strings.HasPrefix(k, prefix) {
-				wantCount++
+func hasPrefixInSet(set map[string]bool, prefix string) bool {
+	for k := range set {
+		if strings.HasPrefix(k, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// listUntrackedFilesInDirs asks Git to expand untracked directories with the
+// same ignore and nested-repository rules that CaptureCheckpoint's `git add -A`
+// uses, batching all candidate directories into one subprocess.
+func listUntrackedFilesInDirs(ctx context.Context, workdir string, dirs []string) (map[string][]string, error) {
+	args := make([]string, 0, len(dirs)+6)
+	args = append(args, "-c", "core.quotepath=false", "ls-files", "--others", "--exclude-standard", "-z", "--")
+	for _, d := range dirs {
+		args = append(args, strings.TrimSuffix(d, "/"))
+	}
+	out, err := runGit(ctx, workdir, nil, args...)
+	if err != nil {
+		return nil, err
+	}
+	grouped := make(map[string][]string, len(dirs))
+	for _, entry := range strings.Split(out, "\x00") {
+		if entry == "" {
+			continue
+		}
+		for _, prefix := range dirs {
+			if strings.HasPrefix(entry, prefix) {
+				grouped[prefix] = append(grouped[prefix], entry)
+				break
 			}
 		}
-		if wantCount == 0 {
+	}
+	return grouped, nil
+}
+
+func unchangedDirFromBaseline(ctx context.Context, workdir, initialTreeOID, prefix string, files []string, preDirty map[string]bool) bool {
+	wantCount := 0
+	for k := range preDirty {
+		if strings.HasPrefix(k, prefix) {
+			wantCount++
+		}
+	}
+	if wantCount == 0 || len(files) != wantCount {
+		return false
+	}
+	for _, slashRel := range files {
+		if strings.HasSuffix(slashRel, "/") {
 			return false
 		}
-		root := filepath.Join(workdir, filepath.FromSlash(strings.TrimSuffix(relPath, "/")))
-		seen := 0
-		allMatch := true
-		_ = filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
-			if err != nil {
-				allMatch = false
-				return filepath.SkipAll
-			}
-			if d.IsDir() {
-				return nil
-			}
-			seen++
-			if seen > wantCount {
-				allMatch = false
-				return filepath.SkipAll
-			}
-			rel, rErr := filepath.Rel(workdir, p)
-			if rErr != nil {
-				allMatch = false
-				return filepath.SkipAll
-			}
-			slashRel := filepath.ToSlash(rel)
-			if !preDirty[slashRel] || !unchangedFileFromBaseline(ctx, workdir, initialTreeOID, slashRel) {
-				allMatch = false
-				return filepath.SkipAll
-			}
-			return nil
-		})
-		return allMatch && seen == wantCount
+		if !preDirty[slashRel] || !unchangedFileFromBaseline(ctx, workdir, initialTreeOID, slashRel) {
+			return false
+		}
+	}
+	return true
+}
+
+func unchangedFromBaseline(ctx context.Context, workdir, initialTreeOID, relPath string, preDirty map[string]bool) bool {
+	if strings.HasSuffix(relPath, "/") {
+		dirFiles, err := listUntrackedFilesInDirs(ctx, workdir, []string{relPath})
+		if err != nil {
+			return false
+		}
+		return unchangedDirFromBaseline(ctx, workdir, initialTreeOID, relPath, dirFiles[relPath], preDirty)
 	}
 	if !preDirty[relPath] {
 		return false

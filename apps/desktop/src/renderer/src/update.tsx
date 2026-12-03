@@ -116,7 +116,7 @@ export function UpdatesWindow() {
       </div>
     </div></div>
     <footer className="update-actions">
-      <button className="btn" onClick={ready || available ? later : () => window.close()}>{t(ready || available ? "later" : busy || state === "error" ? "close" : "done")}</button>
+      <button className="btn" onClick={ready || available ? later : () => setTimeout(() => window.close(), 0)}>{t(ready || available ? "later" : busy || state === "error" ? "close" : "done")}</button>
       {blocked ? <button className="btn primary" onClick={() => window.hermesh?.returnToApproval()}>{t("returnToApproval")}</button>
         : ready ? <button className="btn primary" onClick={() => window.hermesh?.installUpdate()}>{t("restart")}</button>
         : available ? <button className="btn primary" onClick={() => window.hermesh?.downloadUpdate()}>{t("download")}</button>
@@ -135,7 +135,7 @@ export function WhatsNewWindow() {
       {info?.notes.length ? info.notes.map((n) => <ReleaseSummary key={n.version} note={n} />) : <p>{t("noHistory")}</p>}
       <div className="update-links"><button className="link" onClick={() => window.hermesh?.openExternal("https://github.com/hermeshai/hermesh/releases")}>{t("fullHistory")} <Icon name="ext" /></button></div>
     </div></div>
-    <footer className="update-actions"><button className="btn" onClick={() => window.close()}>{t("done")}</button></footer>
+    <footer className="update-actions"><button className="btn" onClick={() => setTimeout(() => window.close(), 0)}>{t("done")}</button></footer>
   </main>;
 }
 

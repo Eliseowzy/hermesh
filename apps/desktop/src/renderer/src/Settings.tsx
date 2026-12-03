@@ -91,7 +91,7 @@ export function SettingsWindow() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
-      if (!st.sheet) window.close();
+      if (!st.sheet) setTimeout(() => window.close(), 0);
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);

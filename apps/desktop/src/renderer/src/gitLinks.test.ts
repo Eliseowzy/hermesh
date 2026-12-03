@@ -5,6 +5,7 @@ import {
   encodeGitRefPath,
   resolveGitDisplay,
   resolveGitLinks,
+  resolvePendingLinkedPr,
   sanitizeHttpsUrl,
   splitMiddleEllipsis,
 } from "./gitLinks.ts";
@@ -157,5 +158,81 @@ describe("gitLinks", () => {
       headCommit: "deadbee",
     });
     assert.deepEqual(localOnly, {});
+  });
+
+  it("does not forge a local branch link from a cross-repo PR when the workspace is dirty", () => {
+    const links = resolveGitLinks({
+      kind: "dirty",
+      prKind: "open",
+      branch: "feat/local-wip",
+      targetRef: "main",
+      prUrl: "https://github.com/hermeshai/hermesh/pull/94",
+      repoUrl: "https://github.com/hermeshai/hermesh-cloud",
+    });
+    assert.deepEqual(links, {
+      repoUrl: "https://github.com/hermeshai/hermesh-cloud",
+      prUrl: "https://github.com/hermeshai/hermesh/pull/94",
+      targetUrl: "https://github.com/hermeshai/hermesh-cloud/tree/main",
+    });
+  });
+});
+
+describe("resolvePendingLinkedPr", () => {
+  it("surfaces linked PR metadata with crossRepo detection for dirty/unpushed states", () => {
+    assert.deepEqual(
+      resolvePendingLinkedPr({
+        kind: "dirty",
+        prNumber: 94,
+        prKind: "open",
+        prUrl: "https://github.com/hermeshai/hermesh/pull/94",
+        repoUrl: "https://github.com/hermeshai/hermesh-cloud",
+        projectId: "hermesh-cloud",
+      }),
+      {
+        number: 94,
+        kind: "open",
+        url: "https://github.com/hermeshai/hermesh/pull/94",
+        repoSlug: "hermeshai/hermesh",
+        crossRepo: true,
+      },
+    );
+
+    assert.deepEqual(
+      resolvePendingLinkedPr({
+        kind: "unpushed",
+        prNumber: 12,
+        prKind: "draft",
+        prUrl: "https://github.com/hermeshai/hermesh/pull/12",
+        repoUrl: "https://github.com/hermeshai/hermesh",
+        projectId: "hermesh",
+      }),
+      {
+        number: 12,
+        kind: "draft",
+        url: "https://github.com/hermeshai/hermesh/pull/12",
+        repoSlug: "hermeshai/hermesh",
+        crossRepo: false,
+      },
+    );
+  });
+
+  it("returns null for non-pending states or missing PR numbers", () => {
+    assert.equal(
+      resolvePendingLinkedPr({
+        kind: "pushed",
+        prNumber: 94,
+        prKind: "open",
+        prUrl: "https://github.com/hermeshai/hermesh/pull/94",
+      }),
+      null,
+    );
+    assert.equal(
+      resolvePendingLinkedPr({
+        kind: "dirty",
+        prNumber: 0,
+        prKind: "none",
+      }),
+      null,
+    );
   });
 });

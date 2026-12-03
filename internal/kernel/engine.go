@@ -1375,7 +1375,8 @@ func (e *Engine) inspectSessionGitStatusBatch(ctx context.Context, sess *session
 
 var (
 	gitRefMutateRE       = regexp.MustCompile(`\bgit\b[^\n;|&]*\b(commit|checkout|switch|merge|rebase|cherry-pick|reset|pull|am|stash|apply)\b`)
-	ghPRCreateOrMutateRE = regexp.MustCompile(`\bgh\s+pr\s+(create|edit|merge|reopen|ready)\b`)
+	ghPRCreateOrMutateRE = regexp.MustCompile(`\bgh\b[^\n;|&]*\bpr\s+(create|edit|merge|reopen|ready)\b`)
+	prMutateToolNameRE   = regexp.MustCompile(`(^|[^a-z0-9])((create|open|edit|update|merge|reopen)[_-]?(pr|pull[_-]?request)|(pr|pull[_-]?request)[_-]?(create|open|edit|update|merge|reopen))([^a-z0-9]|$)`)
 )
 
 func mergePRIntoGitStatus(local *sessionv1.GitStatus, prURL string, prNum uint32, prState sessionv1.PullRequestState, baseRef, headRef string) *sessionv1.GitStatus {
@@ -1390,11 +1391,6 @@ func mergePRIntoGitStatus(local *sessionv1.GitStatus, prURL string, prNum uint32
 	}
 	gs.PrUrl = prURL
 	gs.PrNumber = prNum
-	if ref, ok := vcs.ParseGitHubPRURL(prURL); ok {
-		if u := ref.Repo.WebURL(); u != "" {
-			gs.RepoUrl = u
-		}
-	}
 	if gs.State == sessionv1.GitState_GIT_STATE_MERGED && prState != sessionv1.PullRequestState_PULL_REQUEST_STATE_CLOSED {
 		prState = sessionv1.PullRequestState_PULL_REQUEST_STATE_MERGED
 	}
@@ -1403,6 +1399,11 @@ func mergePRIntoGitStatus(local *sessionv1.GitStatus, prURL string, prNum uint32
 		gs.Branch = headRef
 	}
 	if gs.State != sessionv1.GitState_GIT_STATE_DIRTY && gs.State != sessionv1.GitState_GIT_STATE_UNPUSHED {
+		if ref, ok := vcs.ParseGitHubPRURL(prURL); ok {
+			if u := ref.Repo.WebURL(); u != "" {
+				gs.RepoUrl = u
+			}
+		}
 		switch prState {
 		case sessionv1.PullRequestState_PULL_REQUEST_STATE_MERGED:
 			gs.State = sessionv1.GitState_GIT_STATE_MERGED
@@ -1428,59 +1429,44 @@ func mergePRIntoGitStatus(local *sessionv1.GitStatus, prURL string, prNum uint32
 	return gs
 }
 
-func (e *Engine) detectSessionPRFromItems(ctx context.Context, sessionID string) (vcs.GitHubPRRef, bool) {
+func (e *Engine) detectSessionPRFromItems(_ context.Context, sessionID string) (vcs.GitHubPRRef, bool) {
 	items, err := e.st.TurnItems(sessionID)
 	if err != nil || len(items) == 0 {
 		return vcs.GitHubPRRef{}, false
 	}
-	var wsRepos map[string]bool
-	isWorkspaceRepo := func(r vcs.GitHubRepo) bool {
-		if wsRepos == nil {
-			wsRepos = make(map[string]bool)
-			known := e.gh.KnownHosts()
-			if rows, wErr := e.st.Workspaces(); wErr == nil {
-				for _, w := range rows {
-					if repo, ok := vcs.OriginGitHubRepo(ctx, w.Path, known); ok {
-						wsRepos[strings.ToLower(repo.Host+"/"+repo.Slug())] = true
-					}
-				}
-			}
-		}
-		return wsRepos[strings.ToLower(r.Host+"/"+r.Slug())]
-	}
 
 	for i := len(items) - 1; i >= 0; i-- {
 		it := items[i]
+		if it.ExitCode != 0 || it.Status == "failed" || it.Status == "error" {
+			continue
+		}
 		switch it.Kind {
 		case sessionv1.TurnItemKind_TURN_ITEM_KIND_COMMAND_EXECUTION:
+			if !ghPRCreateOrMutateRE.MatchString(it.Command) {
+				continue
+			}
 			refs := vcs.ExtractGitHubPRURLs(it.Output)
-			isPRCmd := ghPRCreateOrMutateRE.MatchString(it.Command)
-			if len(refs) == 0 && isPRCmd {
+			if len(refs) == 0 {
 				refs = vcs.ExtractGitHubPRURLs(it.Command)
 			}
-			for j := len(refs) - 1; j >= 0; j-- {
-				if isPRCmd || isWorkspaceRepo(refs[j].Repo) {
-					return refs[j], true
-				}
+			if len(refs) > 0 {
+				return refs[len(refs)-1], true
 			}
 		case sessionv1.TurnItemKind_TURN_ITEM_KIND_TOOL_CALL:
+			isPRCmd := ghPRCreateOrMutateRE.MatchString(it.Input)
+			isPRTool := isPRCmd || prMutateToolNameRE.MatchString(strings.ToLower(it.ToolName))
+			if !isPRTool {
+				continue
+			}
 			refs := vcs.ExtractGitHubPRURLs(it.Output)
 			if len(refs) == 0 {
 				refs = vcs.ExtractGitHubPRURLs(it.Text)
 			}
-			isPRCmd := ghPRCreateOrMutateRE.MatchString(it.Input)
 			if len(refs) == 0 && isPRCmd {
 				refs = vcs.ExtractGitHubPRURLs(it.Input)
 			}
-			if len(refs) == 0 {
-				continue
-			}
-			tn := strings.ToLower(it.ToolName)
-			isPRTool := isPRCmd || strings.Contains(tn, "pull_request") || strings.Contains(tn, "create_pr")
-			for j := len(refs) - 1; j >= 0; j-- {
-				if isPRTool || isWorkspaceRepo(refs[j].Repo) {
-					return refs[j], true
-				}
+			if len(refs) > 0 {
+				return refs[len(refs)-1], true
 			}
 		}
 	}

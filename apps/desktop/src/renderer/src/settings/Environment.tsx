@@ -125,7 +125,7 @@ function StatePill({ m }: { m: Machine }) {
       {n > 0 && (
         <>
           {" · "}
-          <button className="link" onClick={() => (window.hermesh?.showInMain({ machine: m.machineId }), window.close())}>{t("env.running", { count: n })}</button>
+          <button className="link" onClick={() => { window.hermesh?.showInMain({ machine: m.machineId }); setTimeout(() => window.close(), 0); }}>{t("env.running", { count: n })}</button>
         </>
       )}
     </span>

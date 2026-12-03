@@ -17,6 +17,7 @@ import (
 
 	identityv1 "github.com/hermeshai/hermesh/gen/go/hermesh/identity/v1"
 	sessionv1 "github.com/hermeshai/hermesh/gen/go/hermesh/session/v1"
+	"github.com/hermeshai/hermesh/internal/kernel/store"
 )
 
 func TestEngineGitStatusTurnSettleAndRefreshPreservesOrder(t *testing.T) {
@@ -455,5 +456,98 @@ func TestEngineGitHubPRBindingAndRemoteMergeSync(t *testing.T) {
 	time.Sleep(60 * time.Millisecond)
 	if gqlCalls.Load() != callsBefore {
 		t.Fatalf("expected 0 GraphQL requests for terminal MERGED PRs, got %d -> %d", callsBefore, gqlCalls.Load())
+	}
+}
+
+func TestDetectSessionPRFromItemsIgnoresReadOnlyAndFailedCommands(t *testing.T) {
+	ctx := context.Background()
+	eng, _, _ := openTestEngine(t, t.TempDir(), time.Minute)
+	defer eng.Close()
+
+	putItems := func(sid string, items []*sessionv1.TurnItem) {
+		t.Helper()
+		_, err := eng.st.Mutate(func(tx *store.Tx) error {
+			for i, it := range items {
+				it.SessionId = sid
+				it.ItemId = fmt.Sprintf("%s_item_%d", sid, i+1)
+				it.Seq = uint64(i + 1)
+				if err := tx.PutTurnItem(it); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// 1. Read-only commands/tools mentioning PR URLs and failed gh pr create must not bind a PR.
+	putItems("s_ro", []*sessionv1.TurnItem{
+		{
+			Kind:    sessionv1.TurnItemKind_TURN_ITEM_KIND_COMMAND_EXECUTION,
+			Command: "gh pr view 94",
+			Output:  "https://github.com/hermeshai/hermesh/pull/94",
+		},
+		{
+			Kind:     sessionv1.TurnItemKind_TURN_ITEM_KIND_TOOL_CALL,
+			ToolName: "mcp__github__get_pull_request",
+			Output:   "https://github.com/hermeshai/hermesh/pull/94",
+		},
+		{
+			Kind:     sessionv1.TurnItemKind_TURN_ITEM_KIND_COMMAND_EXECUTION,
+			Command:  "gh pr create --fill",
+			ExitCode: 1,
+			Output:   "a pull request for branch already exists: https://github.com/hermeshai/hermesh/pull/94",
+		},
+	})
+	if ref, ok := eng.detectSessionPRFromItems(ctx, "s_ro"); ok {
+		t.Fatalf("read-only/failed items unexpectedly bound PR: %+v", ref)
+	}
+
+	// 2. Successful `gh -R ... pr create` binds the PR.
+	putItems("s_create", []*sessionv1.TurnItem{
+		{
+			Kind:    sessionv1.TurnItemKind_TURN_ITEM_KIND_COMMAND_EXECUTION,
+			Command: "gh -R hermeshai/hermesh pr create --base main --head feat/ux",
+			Output:  "https://github.com/hermeshai/hermesh/pull/94\n",
+		},
+	})
+	ref, ok := eng.detectSessionPRFromItems(ctx, "s_create")
+	if !ok || ref.Number != 94 || ref.URL != "https://github.com/hermeshai/hermesh/pull/94" {
+		t.Fatalf("gh -R ... pr create got (%+v, %v), want PR #94", ref, ok)
+	}
+
+	// 3. Successful MCP PR creation tool binds the PR.
+	putItems("s_mcp", []*sessionv1.TurnItem{
+		{
+			Kind:     sessionv1.TurnItemKind_TURN_ITEM_KIND_TOOL_CALL,
+			ToolName: "mcp__github__create_pull_request",
+			Output:   `{"html_url":"https://github.com/hermeshai/hermesh/pull/95"}`,
+		},
+	})
+	ref2, ok := eng.detectSessionPRFromItems(ctx, "s_mcp")
+	if !ok || ref2.Number != 95 {
+		t.Fatalf("create_pull_request tool got (%+v, %v), want PR #95", ref2, ok)
+	}
+
+	// 4. Merging a cross-repo PR into a DIRTY workspace preserves the local RepoUrl so
+	//    branch/commit links and cross-repo badges stay aligned with the local repo.
+	dirtyLocal := &sessionv1.GitStatus{
+		State:      sessionv1.GitState_GIT_STATE_DIRTY,
+		Branch:     "main",
+		DirtyFiles: 1,
+		RepoUrl:    "https://github.com/hermeshai/hermesh-cloud",
+	}
+	mergedDirty := mergePRIntoGitStatus(
+		dirtyLocal,
+		"https://github.com/hermeshai/hermesh/pull/94",
+		94,
+		sessionv1.PullRequestState_PULL_REQUEST_STATE_OPEN,
+		"main",
+		"feat/session-hover-card-ux",
+	)
+	if mergedDirty.GetRepoUrl() != "https://github.com/hermeshai/hermesh-cloud" || mergedDirty.GetPrNumber() != 94 {
+		t.Fatalf("dirty cross-repo merge got repo=%q pr=%d, want hermesh-cloud + #94", mergedDirty.GetRepoUrl(), mergedDirty.GetPrNumber())
 	}
 }

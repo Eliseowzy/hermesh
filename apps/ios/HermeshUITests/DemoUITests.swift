@@ -348,20 +348,11 @@ final class DemoUITests: XCTestCase {
         checkpoint("grant-renewed")
         reach("Change What It Can Use…"); tap("Change What It Can Use…")
         tap("scope-projects")
-        let all = app.switches["All projects (including ones added later)"]
-        (all.switches.firstMatch.exists ? all.switches.firstMatch : all).tap()
+        turnOff(app.switches["All projects (including ones added later)"], until: app.descendants(matching: .any)["hello-world"].firstMatch)
         tap("hello-world")
         back(); tap("Coding agents")
         // All coding agents first, as on the Mac: turned off, none is chosen, and Claude Code alone is.
-        let agentsAll = app.switches["all-agents"]
-        let claude = app.descendants(matching: .any)["scope-agent-claude"].firstMatch
-        // The agents listed are those ready on the machines, read as the page opens: on a slow runner the switch's
-        // tap may not land, or the list may still be filling. Turn it off until it is, and wait for Claude Code.
-        for _ in 0..<3 where !claude.exists {
-            let toggle = agentsAll.switches.firstMatch.exists ? agentsAll.switches.firstMatch : agentsAll
-            if (toggle.value as? String) != "0" { toggle.tap() }
-            _ = claude.waitForExistence(timeout: 10)
-        }
+        turnOff(app.switches["all-agents"], until: app.descendants(matching: .any)["scope-agent-claude"].firstMatch)
         tap("scope-agent-claude"); back(); tap("Save")
         XCTAssertTrue(app.buttons["scope-projects"].waitForNonExistence(timeout: 5))
         for _ in 0..<3 where !contains("hello-world").exists { app.swipeDown() }
@@ -1462,6 +1453,17 @@ final class DemoUITests: XCTestCase {
         tap("try-demo")
         tap("menu")
         tap("overview-place")
+    }
+
+    /// Turns an "All …" switch off and waits for what it lists (the projects, the agents ready on the machines): on a
+    /// slow runner the tap may not land, or the list may still be filling. Up to three rounds of 10 s.
+    private func turnOff(_ all: XCUIElement, until item: XCUIElement) {
+        XCTAssertTrue(all.waitForExistence(timeout: 10), all.debugDescription)
+        for _ in 0..<3 where !item.exists {
+            let toggle = all.switches.firstMatch.exists ? all.switches.firstMatch : all
+            if (toggle.value as? String) != "0" { toggle.tap() }
+            _ = item.waitForExistence(timeout: 10)
+        }
     }
 
     private func tap(_ identifier: String) {

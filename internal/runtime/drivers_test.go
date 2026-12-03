@@ -686,7 +686,7 @@ func runMockCodex() {
 						"item": map[string]any{
 							"id":                "col_spawn_1",
 							"type":              "collabAgentToolCall",
-							"tool":              "spawn_agent",
+							"tool":              "spawnAgent",
 							"prompt":            "Audit auth module",
 							"receiverThreadIds": []string{"sub_cx_1"},
 						},

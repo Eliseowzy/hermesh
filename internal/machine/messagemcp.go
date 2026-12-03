@@ -86,7 +86,8 @@ func ServeMessageMCP(ctx context.Context) error {
 		})
 	s.AddTool(&mcp.Tool{Name: "message_contacts", Title: "The owner's agents",
 		Description: "List the owner's agents this session can write to, with their names and addresses.",
-		InputSchema: map[string]any{"type": "object", "additionalProperties": false, "properties": map[string]any{}}},
+		InputSchema: map[string]any{"type": "object", "additionalProperties": false, "properties": map[string]any{}},
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}},
 		func(ctx context.Context, _ *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			var list []ToolContact
 			if err := call(ctx, "/contacts", ToolRequest{}, &list); err != nil {

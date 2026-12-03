@@ -10,6 +10,10 @@
 //	FAKE_CODEX_MESSAGES      agent messages between commands (default 0)
 //	FAKE_CODEX_BALLAST_MB    resident memory to hold, like a real CLI (default 0)
 //	FAKE_CODEX_REJECT_ANSWER  ask an async question and reject input sent to answer it
+//	FAKE_CODEX_MCP_APPROVAL  call the hermesh MCP server's message_send with
+//	                         the prompt, asking first as Codex 0.173 does (an
+//	                         mcpServer/elicitation/request), and end the turn
+//	                         with what came of it
 //	FAKE_CODEX_LOG           file to append each thread/start's params to
 //	FAKE_CODEX_START_MS      time thread/start takes to answer (default 0)
 //	FAKE_CODEX_FAIL_START    a file: while it exists, thread/start removes
@@ -67,6 +71,7 @@ type msg struct {
 	ID     json.RawMessage `json:"id,omitempty"`
 	Method string          `json:"method,omitempty"`
 	Params json.RawMessage `json:"params,omitempty"`
+	Result json.RawMessage `json:"result,omitempty"`
 }
 
 var (
@@ -153,6 +158,19 @@ type state struct {
 	turn     int
 	cancel   chan struct{}
 	nextItem int
+	asks     map[string]chan json.RawMessage // our requests to the client, by id, awaiting its answer
+}
+
+// ask sends the client a request and waits for its answer.
+func (st *state) ask(method string, params any) json.RawMessage {
+	st.mu.Lock()
+	st.nextItem++
+	id := fmt.Sprintf("req_%d", st.nextItem)
+	ch := make(chan json.RawMessage, 1)
+	st.asks[id] = ch
+	st.mu.Unlock()
+	send(map[string]any{"id": id, "method": method, "params": params})
+	return <-ch
 }
 
 func main() {
@@ -165,12 +183,23 @@ func main() {
 			ballast[i] = 1
 		}
 	}
-	st := &state{}
+	st := &state{asks: map[string]chan json.RawMessage{}}
 	sc := bufio.NewScanner(os.Stdin)
 	sc.Buffer(make([]byte, 64<<10), 32<<20)
 	for sc.Scan() {
 		var m msg
 		if json.Unmarshal(sc.Bytes(), &m) != nil {
+			continue
+		}
+		if m.Method == "" && len(m.ID) > 0 { // the client's answer to our request
+			var id string
+			json.Unmarshal(m.ID, &id)
+			st.mu.Lock()
+			if ch := st.asks[id]; ch != nil {
+				delete(st.asks, id)
+				ch <- m.Result
+			}
+			st.mu.Unlock()
 			continue
 		}
 		switch m.Method {
@@ -310,6 +339,10 @@ func runTurn(st *state, turnID, prompt string, cancel chan struct{}) {
 		interrupted()
 		return
 	}
+	if os.Getenv("FAKE_CODEX_MCP_APPROVAL") == "1" {
+		mcpApproval(st, turnID, prompt)
+		return
+	}
 	output := strings.Repeat("x", outBytes)
 	for i := 0; i < commands; i++ {
 		id := st.item()
@@ -371,6 +404,43 @@ func runTurn(st *state, turnID, prompt string, cancel chan struct{}) {
 	final := "done: " + prompt
 	notify("item/completed", map[string]any{"item": map[string]any{"id": msgID, "type": "agentMessage", "text": final}})
 	notify("thread/tokenUsage/updated", map[string]any{"tokenUsage": map[string]any{"total": map[string]any{"inputTokens": 100, "outputTokens": 50}}})
+	notify("turn/completed", map[string]any{"turn": map[string]any{"id": turnID, "status": "completed"}})
+}
+
+// mcpApproval calls message_send as Codex 0.173 does a tool that is not
+// read-only (core/src/mcp_tool_call.rs): it asks with a form elicitation
+// that has no fields, marked in _meta, runs the tool on accept and reports
+// a decline as the user's refusal.
+func mcpApproval(st *state, turnID, prompt string) {
+	st.mu.Lock()
+	thread := st.thread
+	st.mu.Unlock()
+	id := st.item()
+	args := map[string]any{"message": prompt}
+	item := map[string]any{"id": id, "type": "mcpToolCall", "server": "hermesh", "tool": "message_send", "arguments": args, "status": "inProgress"}
+	notify("item/started", map[string]any{"item": item})
+	var res struct {
+		Action string `json:"action"`
+	}
+	json.Unmarshal(st.ask("mcpServer/elicitation/request", map[string]any{
+		"threadId": thread, "turnId": turnID, "serverName": "hermesh", "mode": "form",
+		"message":         `Allow the hermesh MCP server to run tool "message_send"?`,
+		"requestedSchema": map[string]any{"type": "object", "properties": map[string]any{}},
+		"_meta":           map[string]any{"codex_approval_kind": "mcp_tool_call", "persist": []string{"session", "always"}, "tool_name": "message_send", "tool_params": args},
+	}), &res)
+	outcome := "sent"
+	switch res.Action {
+	case "accept":
+		item["status"], item["result"] = "completed", map[string]any{"content": []any{map[string]any{"type": "text", "text": "Sent msg_1."}}}
+	case "decline":
+		item["status"], item["error"] = "failed", map[string]any{"message": "user rejected MCP tool call"}
+		outcome = "the user rejected it"
+	default:
+		item["status"], item["error"] = "failed", map[string]any{"message": "user cancelled MCP tool call"}
+		outcome = "cancelled"
+	}
+	notify("item/completed", map[string]any{"item": item})
+	notify("item/completed", map[string]any{"item": map[string]any{"id": st.item(), "type": "agentMessage", "text": "message_send: " + outcome}})
 	notify("turn/completed", map[string]any{"turn": map[string]any{"id": turnID, "status": "completed"}})
 }
 

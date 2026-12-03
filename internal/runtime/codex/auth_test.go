@@ -21,6 +21,10 @@ func TestMain(m *testing.M) {
 		runFakeCodexCLI()
 		return
 	}
+	if log := os.Getenv("HERMESH_TEST_CODEX_SCRIPT"); log != "" {
+		runScriptedAppServer(log)
+		return
+	}
 	os.Exit(m.Run())
 }
 

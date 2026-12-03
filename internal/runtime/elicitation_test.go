@@ -1,4 +1,4 @@
-package acp
+package runtime
 
 import (
 	"encoding/json"
@@ -52,7 +52,7 @@ func TestParseElicitationForm_AntigravityMultiQuestion(t *testing.T) {
 		}
 	}`)
 
-	items, metas, ok := parseElicitationForm(raw)
+	items, form, ok := ParseElicitationForm(raw)
 	if !ok {
 		t.Fatalf("expected valid elicitation form")
 	}
@@ -70,7 +70,7 @@ func TestParseElicitationForm_AntigravityMultiQuestion(t *testing.T) {
 		t.Fatalf("unexpected item[2]: %+v", items[2])
 	}
 
-	content := buildElicitationContent(metas, map[string]*sessionv1.QuestionAnswer{
+	content := form.Content(map[string]*sessionv1.QuestionAnswer{
 		"q0": {CustomText: "先做 P0 再看效果"},
 		"q1": {SelectedOptions: []string{"等待决策时", "任务失败时"}},
 		"q2": {SelectedOptions: []string{"(Recommended) 零配置自动选择"}},
@@ -110,7 +110,7 @@ func TestParseElicitationForm_PreservesGenericFormFields(t *testing.T) {
 		}
 	}`)
 
-	items, metas, ok := parseElicitationForm(raw)
+	items, form, ok := ParseElicitationForm(raw)
 	if !ok || len(items) != 2 {
 		t.Fatalf("expected 2 items for generic form, got ok=%v items=%+v", ok, items)
 	}
@@ -120,7 +120,7 @@ func TestParseElicitationForm_PreservesGenericFormFields(t *testing.T) {
 	if items[1].Header != "Note" || items[1].Text != "Anything else" || !items[1].Optional || !items[1].AllowOther {
 		t.Fatalf("unexpected note item: %+v", items[1])
 	}
-	content := buildElicitationContent(metas, map[string]*sessionv1.QuestionAnswer{
+	content := form.Content(map[string]*sessionv1.QuestionAnswer{
 		"choice": {SelectedOptions: []string{"红"}},
 	})
 	if content["choice"] != "v-红" {

@@ -491,6 +491,9 @@ func (d *Driver) StartSession(ctx context.Context, spec runtime.StartSpec) (runt
 		runningCmds:     map[string]*codexCmdState{},
 		bgCmds:          map[string]*codexCmdState{},
 		bgSubagents:     map[string]*codexSubagentState{},
+		sandboxes:       map[string]json.RawMessage{},
+		fileChanges:     map[string][]fileChange{},
+		serverReqs:      map[string]context.CancelFunc{},
 		selection:       proto.Clone(spec.Selection).(*sessionv1.ModelSelection),
 		effectiveMode:   spec.EffectiveMode,
 		interactionMode: spec.InteractionMode,
@@ -502,8 +505,11 @@ func (d *Driver) StartSession(ctx context.Context, spec runtime.StartSpec) (runt
 	go s.readLoop()
 
 	startCtx := cmp.Or(spec.StartCtx, ctx)
+	// thread/backgroundTerminals/list and terminate are experimental: without
+	// experimentalApi Codex refuses them.
 	if _, err := s.call(startCtx, "initialize", map[string]any{
-		"clientInfo": map[string]any{"name": "hermesh", "version": "2.0.0"},
+		"clientInfo":   map[string]any{"name": "hermesh", "version": "2.0.0"},
+		"capabilities": map[string]any{"experimentalApi": true},
 	}); err != nil {
 		proc.Stop(time.Second)
 		return nil, fmt.Errorf("codex initialize: %w", err)
@@ -570,8 +576,9 @@ func (d *Driver) StartSession(ctx context.Context, spec runtime.StartSpec) (runt
 		Thread struct {
 			ID string `json:"id"`
 		} `json:"thread"`
-		Model           string `json:"model"`
-		ReasoningEffort string `json:"reasoningEffort"`
+		Model           string          `json:"model"`
+		ReasoningEffort string          `json:"reasoningEffort"`
+		Sandbox         json.RawMessage `json:"sandbox"`
 	}
 	_ = json.Unmarshal(raw, &tr)
 	if tr.Thread.ID == "" {
@@ -579,6 +586,10 @@ func (d *Driver) StartSession(ctx context.Context, spec runtime.StartSpec) (runt
 		return nil, errors.New("codex returned empty thread id")
 	}
 	s.codexThreadID = tr.Thread.ID
+	s.sandbox = sandbox
+	if len(tr.Sandbox) > 0 && string(tr.Sandbox) != "null" {
+		s.sandboxes[sandbox] = tr.Sandbox
+	}
 	if spec.ResumeCursor != "" {
 		spec.Timeline.Mark("session_resume")
 	} else {
@@ -720,6 +731,23 @@ type session struct {
 	selection       *sessionv1.ModelSelection
 	effectiveMode   identityv1.RuntimeMode
 	interactionMode sessionv1.InteractionMode
+	sandbox         string                        // the sandbox mode the thread runs with
+	sandboxes       map[string]json.RawMessage    // sandbox mode -> the policy Codex answered for it
+	fileChanges     map[string][]fileChange       // fileChange itemId -> its changes, for its approval
+	serverReqs      map[string]context.CancelFunc // Codex's pending requests to us, by id
+	usage, turnBase tokenCounts                   // the thread's token totals: now, and when this turn started
+}
+
+type fileChange struct {
+	Path string `json:"path"`
+	Diff string `json:"diff"`
+}
+
+type tokenCounts struct {
+	TotalTokens       uint64 `json:"totalTokens"`
+	InputTokens       uint64 `json:"inputTokens"`
+	CachedInputTokens uint64 `json:"cachedInputTokens"`
+	OutputTokens      uint64 `json:"outputTokens"`
 }
 
 func (s *session) gateCtx() context.Context {
@@ -882,14 +910,18 @@ func (s *session) StartTurn(ctx context.Context, in runtime.TurnInput) error {
 	s.msgUsed = false
 	s.lastTurnErr = ""
 	s.turnCompleted = false
+	s.turnBase = s.usage
+	curSandbox := s.sandbox
 	s.mu.Unlock()
 
 	sandbox, approval := mapSandboxAndPolicy(rm, im)
 	params := map[string]any{
 		"threadId":       s.codexThreadID,
 		"input":          buildTurnInput(in.Prompt, in.Attachments),
-		"sandbox":        sandbox,
 		"approvalPolicy": approval,
+	}
+	if sandbox != curSandbox {
+		params["sandboxPolicy"] = s.sandboxPolicy(ctx, sandbox)
 	}
 	applyTurnSelectionParams(params, sel)
 
@@ -897,6 +929,9 @@ func (s *session) StartTurn(ctx context.Context, in runtime.TurnInput) error {
 	if err != nil {
 		return err
 	}
+	s.mu.Lock()
+	s.sandbox = sandbox
+	s.mu.Unlock()
 	var tr struct {
 		Turn struct {
 			ID string `json:"id"`
@@ -916,6 +951,46 @@ func (s *session) StartTurn(ctx context.Context, in runtime.TurnInput) error {
 		})
 	}
 	return nil
+}
+
+// sandboxPolicy is turn/start's sandboxPolicy for a sandbox mode, as turn/start
+// takes no mode: the policy Codex answered for that mode when the thread
+// started, else the mode's own, a workspace-write one with the
+// sandbox_workspace_write settings thread/start would have applied.
+func (s *session) sandboxPolicy(ctx context.Context, mode string) any {
+	s.mu.Lock()
+	p, ok := s.sandboxes[mode]
+	s.mu.Unlock()
+	if ok {
+		return p
+	}
+	switch mode {
+	case "danger-full-access":
+		return map[string]any{"type": "dangerFullAccess"}
+	case "read-only":
+		return map[string]any{"type": "readOnly"}
+	}
+	policy := map[string]any{"type": "workspaceWrite"}
+	var cfg struct {
+		Config struct {
+			WorkspaceWrite *struct {
+				WritableRoots       []string `json:"writable_roots"`
+				NetworkAccess       bool     `json:"network_access"`
+				ExcludeTmpdirEnvVar bool     `json:"exclude_tmpdir_env_var"`
+				ExcludeSlashTmp     bool     `json:"exclude_slash_tmp"`
+			} `json:"sandbox_workspace_write"`
+		} `json:"config"`
+	}
+	if raw, err := s.call(ctx, "config/read", map[string]any{"cwd": s.spec.Workdir}); err == nil && json.Unmarshal(raw, &cfg) == nil && cfg.Config.WorkspaceWrite != nil {
+		w := cfg.Config.WorkspaceWrite
+		if len(w.WritableRoots) > 0 {
+			policy["writableRoots"] = w.WritableRoots
+		}
+		policy["networkAccess"] = w.NetworkAccess
+		policy["excludeTmpdirEnvVar"] = w.ExcludeTmpdirEnvVar
+		policy["excludeSlashTmp"] = w.ExcludeSlashTmp
+	}
+	return policy
 }
 
 func (s *session) Steer(ctx context.Context, text string, atts []runtime.TurnAttachment) error {
@@ -1176,74 +1251,155 @@ func (s *session) readLoop() {
 				ch <- r
 			}
 		case m.ID != nil:
-			go s.handleServerRequest(*m.ID, m.Method, m.Params)
+			// Codex gives up on a request itself (serverRequest/resolved) when
+			// its turn ends or a question resolves on its own: the owner's
+			// goes with it. Known before the next line is read.
+			ctx, cancel := context.WithCancel(s.gateCtx())
+			s.mu.Lock()
+			s.serverReqs[string(*m.ID)] = cancel
+			s.mu.Unlock()
+			go s.handleServerRequest(ctx, *m.ID, m.Method, m.Params)
 		default:
 			s.handleNotification(m.Method, m.Params)
 		}
 	})
 }
 
-func (s *session) handleServerRequest(id json.RawMessage, method string, params json.RawMessage) {
-	tctx := s.gateCtx()
+// handleServerRequest answers Codex's requests to us, each in the shape its
+// method's response takes (Codex reads any other answer as a refusal).
+func (s *session) handleServerRequest(ctx context.Context, id json.RawMessage, method string, params json.RawMessage) {
+	defer func() {
+		s.mu.Lock()
+		cancel := s.serverReqs[string(id)]
+		delete(s.serverReqs, string(id))
+		s.mu.Unlock()
+		if cancel != nil {
+			cancel()
+		}
+	}()
 
 	reply := func(res any) {
 		_ = s.writeJSON(map[string]any{"id": id, "result": res})
 	}
-	if s.spec.Gate == nil {
-		reply(map[string]any{"decision": "accept"})
-		return
+	gate := s.spec.Gate
+	if gate == nil {
+		gate = func(context.Context, runtime.ToolGateRequest) (runtime.ToolGateResult, error) {
+			return runtime.ToolGateResult{Allowed: true}, nil
+		}
+	}
+	approve := func(a *sessionv1.ToolApprovalPayload) string {
+		res, err := gate(ctx, runtime.ToolGateRequest{Kind: sessionv1.RuntimeRequestKind_RUNTIME_REQUEST_KIND_TOOL_APPROVAL, Approval: a})
+		switch {
+		case err != nil || res.CancelTurn:
+			return "cancel"
+		case !res.Allowed:
+			return "decline"
+		}
+		return "accept"
 	}
 
 	switch method {
 	case "item/commandExecution/requestApproval":
 		var p struct {
-			Command string `json:"command"`
-			Reason  string `json:"reason"`
+			Command                string `json:"command"`
+			Reason                 string `json:"reason"`
+			NetworkApprovalContext *struct {
+				Host string `json:"host"`
+			} `json:"networkApprovalContext"`
 		}
 		_ = json.Unmarshal(params, &p)
-		res, err := s.spec.Gate(tctx, runtime.ToolGateRequest{
-			Kind: sessionv1.RuntimeRequestKind_RUNTIME_REQUEST_KIND_TOOL_APPROVAL,
-			Approval: &sessionv1.ToolApprovalPayload{
-				ToolCategory: "command",
-				ToolName:     "CommandExecution",
-				Command:      p.Command,
-				Reason:       p.Reason,
-			},
-		})
-		if err != nil || res.CancelTurn {
-			reply(map[string]any{"decision": "cancel"})
-			return
+		a := &sessionv1.ToolApprovalPayload{ToolCategory: "command", ToolName: "CommandExecution", Command: p.Command, Reason: p.Reason}
+		if n := p.NetworkApprovalContext; n != nil {
+			// Not the command, which already runs: the host it reaches.
+			a = &sessionv1.ToolApprovalPayload{ToolCategory: "network", ToolName: "NetworkAccess", DiffPreview: n.Host, Reason: cmp.Or(p.Reason, "Network access to "+n.Host)}
 		}
-		if !res.Allowed {
-			reply(map[string]any{"decision": "decline"})
-			return
-		}
-		reply(map[string]any{"decision": "accept"})
+		reply(map[string]any{"decision": approve(a)})
 
 	case "item/fileChange/requestApproval":
 		var p struct {
-			Reason string `json:"reason"`
-			Path   string `json:"path"`
+			ItemID    string `json:"itemId"`
+			Reason    string `json:"reason"`
+			GrantRoot string `json:"grantRoot"`
 		}
 		_ = json.Unmarshal(params, &p)
-		res, err := s.spec.Gate(tctx, runtime.ToolGateRequest{
-			Kind: sessionv1.RuntimeRequestKind_RUNTIME_REQUEST_KIND_TOOL_APPROVAL,
-			Approval: &sessionv1.ToolApprovalPayload{
-				ToolCategory: "file_write",
-				ToolName:     "FileChange",
-				TargetPath:   p.Path,
-				Reason:       p.Reason,
-			},
+		// The request names no file: its item, started just before, does.
+		s.mu.Lock()
+		changes := s.fileChanges[p.ItemID]
+		s.mu.Unlock()
+		a := &sessionv1.ToolApprovalPayload{ToolCategory: "file_write", ToolName: "FileChange", TargetPath: p.GrantRoot, Reason: p.Reason}
+		var diffs []string
+		for _, c := range changes {
+			diffs = append(diffs, c.Path+"\n"+c.Diff)
+		}
+		// The path the policy judges: one outside the workspace, if any is.
+		if a.TargetPath == "" && len(changes) > 0 {
+			a.TargetPath = changes[0].Path
+			for _, c := range changes {
+				if !within(s.spec.Workdir, c.Path) {
+					a.TargetPath = c.Path
+					break
+				}
+			}
+		}
+		a.DiffPreview, _ = runtime.KeepOutput(strings.Join(diffs, "\n"))
+		reply(map[string]any{"decision": approve(a)})
+
+	case "mcpServer/elicitation/request":
+		var p struct {
+			ServerName string `json:"serverName"`
+			Message    string `json:"message"`
+			Meta       struct {
+				Kind       string          `json:"codex_approval_kind"`
+				ToolName   string          `json:"tool_name"`
+				ToolParams json.RawMessage `json:"tool_params"`
+			} `json:"_meta"`
+		}
+		_ = json.Unmarshal(params, &p)
+		if p.Meta.Kind == "mcp_tool_call" {
+			// Codex asks to run an MCP tool as a form with no fields: accept runs it.
+			action := approve(&sessionv1.ToolApprovalPayload{
+				ToolCategory: "mcp",
+				ToolName:     "mcp__" + p.ServerName + "__" + p.Meta.ToolName,
+				DiffPreview:  runtime.FormatToolJSON(p.Meta.ToolParams),
+				Reason:       p.Message,
+			})
+			reply(map[string]any{"action": action, "content": map[string]any{}})
+			return
+		}
+		qItems, form, ok := runtime.ParseElicitationForm(params)
+		if !ok { // a URL to open, or a mode Hermesh cannot show
+			reply(map[string]any{"action": "decline"})
+			return
+		}
+		res, err := gate(ctx, runtime.ToolGateRequest{
+			Kind:      sessionv1.RuntimeRequestKind_RUNTIME_REQUEST_KIND_USER_INPUT,
+			UserInput: &sessionv1.UserInputPayload{Questions: qItems},
 		})
-		if err != nil || res.CancelTurn {
-			reply(map[string]any{"decision": "cancel"})
-			return
+		switch {
+		case err != nil || res.CancelTurn:
+			reply(map[string]any{"action": "cancel"})
+		case !res.Allowed:
+			reply(map[string]any{"action": "decline"})
+		default:
+			reply(map[string]any{"action": "accept", "content": form.Content(res.Answers)})
 		}
-		if !res.Allowed {
-			reply(map[string]any{"decision": "decline"})
-			return
+
+	case "item/permissions/requestApproval":
+		var p struct {
+			Reason      string          `json:"reason"`
+			Permissions json.RawMessage `json:"permissions"`
 		}
-		reply(map[string]any{"decision": "accept"})
+		_ = json.Unmarshal(params, &p)
+		granted := json.RawMessage(`{}`)
+		if approve(&sessionv1.ToolApprovalPayload{
+			ToolCategory: "permissions",
+			ToolName:     "RequestPermissions",
+			DiffPreview:  runtime.FormatToolJSON(p.Permissions),
+			Reason:       p.Reason,
+		}) == "accept" && len(p.Permissions) > 0 {
+			granted = p.Permissions
+		}
+		reply(map[string]any{"permissions": granted, "scope": "turn"})
 
 	case "item/tool/requestUserInput":
 		var p struct {
@@ -1251,6 +1407,7 @@ func (s *session) handleServerRequest(id json.RawMessage, method string, params 
 				ID       string `json:"id"`
 				Header   string `json:"header"`
 				Question string `json:"question"`
+				IsOther  bool   `json:"isOther"`
 				IsSecret bool   `json:"isSecret"`
 				Options  []struct {
 					Label       string `json:"label"`
@@ -1263,7 +1420,7 @@ func (s *session) handleServerRequest(id json.RawMessage, method string, params 
 			return
 		}
 		if len(p.Questions) == 1 && p.Questions[0].IsSecret {
-			res, err := s.spec.Gate(tctx, runtime.ToolGateRequest{
+			res, err := gate(ctx, runtime.ToolGateRequest{
 				Kind: sessionv1.RuntimeRequestKind_RUNTIME_REQUEST_KIND_SECRET_INPUT,
 				Secret: &sessionv1.SecretInputPayload{
 					Label:    p.Questions[0].Header,
@@ -1293,11 +1450,11 @@ func (s *session) handleServerRequest(id json.RawMessage, method string, params 
 				Header:     q.Header,
 				Text:       q.Question,
 				Options:    opts,
-				AllowOther: true,
+				AllowOther: q.IsOther || len(opts) == 0,
 				Optional:   false,
 			})
 		}
-		res, err := s.spec.Gate(tctx, runtime.ToolGateRequest{
+		res, err := gate(ctx, runtime.ToolGateRequest{
 			Kind:      sessionv1.RuntimeRequestKind_RUNTIME_REQUEST_KIND_USER_INPUT,
 			UserInput: &sessionv1.UserInputPayload{Questions: qItems},
 		})
@@ -1307,7 +1464,7 @@ func (s *session) handleServerRequest(id json.RawMessage, method string, params 
 		}
 		answersOut := map[string]any{}
 		for _, q := range p.Questions {
-			var list []string
+			list := []string{}
 			if ans := res.Answers[q.ID]; ans != nil {
 				list = append(list, ans.SelectedOptions...)
 				if ans.CustomText != "" {
@@ -1319,7 +1476,9 @@ func (s *session) handleServerRequest(id json.RawMessage, method string, params 
 		reply(map[string]any{"answers": answersOut})
 
 	default:
-		reply(map[string]any{"decision": "decline"})
+		// Dynamic tools, ChatGPT token refresh and attestation are only asked
+		// of clients that offer them; Hermesh offers none.
+		_ = s.writeJSON(map[string]any{"id": id, "error": map[string]any{"code": -32601, "message": "hermesh does not handle " + method}})
 	}
 }
 
@@ -1351,6 +1510,19 @@ func (r rateLimits) limits() (runtime.Limits, bool) {
 
 func (s *session) handleNotification(method string, params json.RawMessage) {
 	switch method {
+	case "serverRequest/resolved":
+		var p struct {
+			RequestID json.RawMessage `json:"requestId"`
+		}
+		if json.Unmarshal(params, &p) == nil {
+			s.mu.Lock()
+			cancel := s.serverReqs[string(p.RequestID)]
+			s.mu.Unlock()
+			if cancel != nil {
+				cancel()
+			}
+		}
+
 	case "account/rateLimits/updated":
 		var p struct {
 			RateLimits rateLimits `json:"rateLimits"`
@@ -1510,11 +1682,8 @@ func (s *session) handleNotification(method string, params json.RawMessage) {
 				Error             *struct {
 					Message string `json:"message"`
 				} `json:"error"`
-				Changes []struct {
-					Path string `json:"path"`
-					Diff string `json:"diff"`
-				} `json:"changes"`
-				Delivery  string `json:"delivery"`
+				Changes   []fileChange `json:"changes"`
+				Delivery  string       `json:"delivery"`
 				Questions []struct {
 					Title   string   `json:"title"`
 					Options []string `json:"options"`
@@ -1625,7 +1794,7 @@ func (s *session) handleNotification(method string, params json.RawMessage) {
 				exit := int32(0)
 				if p.Item.ExitCode != nil {
 					exit = int32(*p.Item.ExitCode)
-				} else if p.Item.Status == "failed" {
+				} else if p.Item.Status == "failed" || p.Item.Status == "declined" {
 					exit = 1
 				}
 				s.mu.Lock()
@@ -1701,7 +1870,7 @@ func (s *session) handleNotification(method string, params json.RawMessage) {
 				var subEvents []runtime.Event
 				s.mu.Lock()
 				switch p.Item.Tool {
-				case "spawn_agent":
+				case "spawnAgent":
 					for _, cid := range p.Item.ReceiverThreadIDs {
 						if cid == "" {
 							continue
@@ -1722,7 +1891,7 @@ func (s *session) handleNotification(method string, params json.RawMessage) {
 							BackgroundAwaited:   false,
 						})
 					}
-				case "wait", "close_agent":
+				case "wait", "closeAgent":
 					targets := p.Item.ReceiverThreadIDs
 					if len(targets) == 0 {
 						for cid := range s.bgSubagents {
@@ -1733,7 +1902,7 @@ func (s *session) handleNotification(method string, params json.RawMessage) {
 						if sub := s.bgSubagents[cid]; sub != nil && sub.running {
 							sub.running = false
 							st := sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED
-							if p.Item.Tool == "close_agent" {
+							if p.Item.Tool == "closeAgent" {
 								st = sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_STOPPED
 							} else if exit != 0 {
 								st = sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_FAILED
@@ -1792,7 +1961,15 @@ func (s *session) handleNotification(method string, params json.RawMessage) {
 			}
 		case "fileChange":
 			s.advanceFallbackMsgID()
+			s.mu.Lock()
 			if done {
+				delete(s.fileChanges, p.Item.ID)
+			} else {
+				s.fileChanges[p.Item.ID] = p.Item.Changes
+			}
+			s.mu.Unlock()
+			// A declined or failed patch changed nothing.
+			if done && (p.Item.Status == "completed" || p.Item.Status == "") {
 				for _, ch := range p.Item.Changes {
 					s.emit(runtime.Event{Kind: runtime.EventFileChanged, ItemID: p.Item.ID + "_" + ch.Path, FilePath: ch.Path, Diff: ch.Diff})
 				}
@@ -1827,24 +2004,32 @@ func (s *session) handleNotification(method string, params json.RawMessage) {
 		}
 
 	case "thread/tokenUsage/updated":
+		// total is the whole thread's, last the latest model call's: what the
+		// context holds now, as Codex itself counts it.
 		var p struct {
+			TurnID     string `json:"turnId"`
 			TokenUsage struct {
-				Total struct {
-					InputTokens  uint64 `json:"inputTokens"`
-					OutputTokens uint64 `json:"outputTokens"`
-				} `json:"total"`
+				Total, Last        tokenCounts
+				ModelContextWindow uint64 `json:"modelContextWindow"`
 			} `json:"tokenUsage"`
 		}
 		if json.Unmarshal(params, &p) == nil {
-			inTok := p.TokenUsage.Total.InputTokens
-			outTok := p.TokenUsage.Total.OutputTokens
+			s.mu.Lock()
+			if p.TurnID != "" && p.TurnID != s.turnID {
+				s.turnBase = p.TokenUsage.Total // another turn's, as a resumed thread's: spent before this one
+			}
+			s.usage = p.TokenUsage.Total
+			base := s.turnBase
+			s.mu.Unlock()
+			used := cmp.Or(p.TokenUsage.Last.TotalTokens, p.TokenUsage.Last.InputTokens+p.TokenUsage.Last.OutputTokens)
 			s.emit(runtime.Event{
 				Kind: runtime.EventUsage,
 				Usage: &sessionv1.ContextWindowUsage{
-					InputTokens:        inTok,
-					OutputTokens:       outTok,
-					ContextUsedTokens:  inTok + outTok,
-					ContextLimitTokens: 272000,
+					InputTokens:        since(p.TokenUsage.Total.InputTokens, base.InputTokens),
+					OutputTokens:       since(p.TokenUsage.Total.OutputTokens, base.OutputTokens),
+					CacheReadTokens:    since(p.TokenUsage.Total.CachedInputTokens, base.CachedInputTokens),
+					ContextUsedTokens:  used,
+					ContextLimitTokens: cmp.Or(p.TokenUsage.ModelContextWindow, 272000),
 				},
 			})
 		}
@@ -1918,6 +2103,23 @@ func (s *session) advanceFallbackMsgID() {
 		s.msgUsed = false
 	}
 	s.mu.Unlock()
+}
+
+// since is how far a running total grew from base; none if it shrank, as a reverted thread's can.
+func since(total, base uint64) uint64 {
+	if total < base {
+		return 0
+	}
+	return total - base
+}
+
+// within reports whether path is root or under it; a relative path is the workspace's.
+func within(root, path string) bool {
+	if !filepath.IsAbs(path) {
+		return true
+	}
+	rel, err := filepath.Rel(root, path)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 func codexCmdInput(cmd, cwd string) string {

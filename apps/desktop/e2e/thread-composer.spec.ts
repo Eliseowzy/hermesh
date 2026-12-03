@@ -102,6 +102,30 @@ test("a session on another machine: its folder added as a project, the model pic
     await expect(page.getByTestId("branch-trigger")).toHaveText("main");
     await pickFrom(page.getByRole("button", { name: "项目" }), page.getByTestId("project-item-scratch"));
     await pickFrom(page.getByRole("button", { name: "项目" }), page.getByTestId(`project-item-${name}`));
+    // Regression: the project menu stays open across parent re-renders (e.g. window resize / live store updates)
+    // and scrolls within maxHeight instead of overflowing unscrollably.
+    await page.getByRole("button", { name: "项目" }).click();
+    const projectMenu = page.getByRole("menu", { name: "项目" });
+    await expect(projectMenu).toBeVisible();
+    await expect(projectMenu).toHaveCSS("overflow-y", "auto");
+    const origSize = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getSize());
+    const widthBefore = await page.evaluate(() => window.innerWidth);
+    await app.evaluate(({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0].setSize(w - 40, h), origSize);
+    await expect.poll(() => page.evaluate(() => window.innerWidth)).not.toBe(widthBefore);
+    await expect(projectMenu).toBeVisible();
+    // Scrolling inside the menu works when constrained by viewport height and does not dismiss it.
+    await projectMenu.evaluate((el) => {
+      el.style.maxHeight = "90px";
+    });
+    const boxMenu = await projectMenu.boundingBox();
+    expect(await projectMenu.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+    await page.mouse.move(boxMenu!.x + boxMenu!.width / 2, boxMenu!.y + boxMenu!.height / 2);
+    await page.mouse.wheel(0, 120);
+    await expect.poll(() => projectMenu.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    await expect(projectMenu).toBeVisible();
+    await app.evaluate(({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0].setSize(w, h), origSize);
+    await page.keyboard.press("Escape");
+    await expect(projectMenu).toBeHidden();
     await expect(page.getByTestId("launch-worktree")).toHaveText("当前目录");
     await page.getByRole("button", { name: /工作目录/ }).click();
     await expect(page.getByTestId("launch-worktree")).toHaveText("独立 worktree");

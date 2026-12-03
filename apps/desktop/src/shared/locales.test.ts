@@ -153,3 +153,11 @@ test("Chinese calls a machine an environment (环境) and a coding agent an Agen
   const preview = JSON.parse(fs.readFileSync(path.join(repo, "internal/preview/locales/zh-CN.json"), "utf8")) as Record<string, string>;
   for (const [key, v] of Object.entries(preview)) assert.doesNotMatch(v, old, `internal/preview: ${key}`);
 });
+
+test("launch.ask has a single self-closing <project/> slot in every language for direct JSX splitting", () => {
+  for (const lng of ["en", ...languages]) {
+    const thread = JSON.parse(fs.readFileSync(path.join(desktop, lng, "thread.json"), "utf8")) as { launch: { ask: string } };
+    const parts = thread.launch.ask.split(/<project\s*\/>/);
+    assert.equal(parts.length, 2, `${lng}/thread.json launch.ask must contain exactly one <project/> placeholder`);
+  }
+});

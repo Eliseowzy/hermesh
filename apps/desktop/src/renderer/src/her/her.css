@@ -467,6 +467,7 @@ button.wb-h:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 
 /* The Her page's menus: the app's opaque menu, with a model list (each provider's name over its models, held at the
    top while they scroll; a search over a long one) and two-line items. */
+.her-menu{overflow-x:hidden;overflow-y:auto}
 .her-menu.down{animation-name:her-menu-down}
 @keyframes her-menu-down{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
 .her-menu .mi{min-height:28px;height:auto}

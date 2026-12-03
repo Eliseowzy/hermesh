@@ -109,7 +109,7 @@ function useMenu(edge: "left" | "right") {
   const [open, setOpen] = useState<false | "mouse" | "key">(false);
   const btn = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  const [at, setAt] = useState<{ left?: number; right?: number; top: number }>({ top: 0 });
+  const [at, setAt] = useState<{ left?: number; right?: number; top: number; maxHeight?: number }>({ top: 0 });
   useEffect(() => {
     if (!open) return;
     (open === "key" ? menu.current?.querySelector<HTMLElement>("[role^=menuitem]") : menu.current)?.focus();
@@ -125,7 +125,9 @@ function useMenu(edge: "left" | "right") {
   const toggle = (e: { currentTarget: HTMLElement; detail: number }) => {
     if (open) return setOpen(false);
     const r = e.currentTarget.getBoundingClientRect();
-    setAt(edge === "left" ? { left: r.left, top: r.bottom + 4 } : { right: innerWidth - r.right, top: r.bottom + 4 });
+    const top = r.bottom + 4;
+    const maxHeight = innerHeight - top - 8;
+    setAt(edge === "left" ? { left: r.left, top, maxHeight } : { right: innerWidth - r.right, top, maxHeight });
     setOpen(e.detail ? "mouse" : "key");
   };
   const close = () => setOpen(false);

@@ -529,11 +529,17 @@ export function LaunchAsk({ machines, projects, projectsStale, choice, onMachine
       )}
     </MenuButton>
   );
+  // Split around <project/> directly rather than passing a stateful <MenuButton> with children through <Trans>:
+  // react-i18next wraps self-closing tags whose component has children in a fresh inline Componentized() each render,
+  // unmounting the open menu whenever SessionPage re-renders.
+  const [askBefore, askAfter = ""] = t("launch.ask").split(/<project\s*\/>/);
   return (
     <div className="th-ask">
       {top}
       <h1 key="agent" className={rise ? "pr-rise" : undefined}>
-        <Trans t={t} i18nKey="launch.ask" components={{ project }} />
+        {askBefore}
+        {project}
+        {askAfter}
       </h1>
       <MachinePicker machines={machines} machineId={choice.machineId} rise={rise} onMachine={onMachine} />
       {after && <div className="th-ask-after">{after}</div>}

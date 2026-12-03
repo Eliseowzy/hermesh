@@ -354,7 +354,14 @@ final class DemoUITests: XCTestCase {
         back(); tap("Coding agents")
         // All coding agents first, as on the Mac: turned off, none is chosen, and Claude Code alone is.
         let agentsAll = app.switches["all-agents"]
-        (agentsAll.switches.firstMatch.exists ? agentsAll.switches.firstMatch : agentsAll).tap()
+        let claude = app.descendants(matching: .any)["scope-agent-claude"].firstMatch
+        // The agents listed are those ready on the machines, read as the page opens: on a slow runner the switch's
+        // tap may not land, or the list may still be filling. Turn it off until it is, and wait for Claude Code.
+        for _ in 0..<3 where !claude.exists {
+            let toggle = agentsAll.switches.firstMatch.exists ? agentsAll.switches.firstMatch : agentsAll
+            if (toggle.value as? String) != "0" { toggle.tap() }
+            _ = claude.waitForExistence(timeout: 10)
+        }
         tap("scope-agent-claude"); back(); tap("Save")
         XCTAssertTrue(app.buttons["scope-projects"].waitForNonExistence(timeout: 5))
         for _ in 0..<3 where !contains("hello-world").exists { app.swipeDown() }

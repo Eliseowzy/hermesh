@@ -1913,15 +1913,15 @@ final class AppModel {
         } catch { report(error) }
     }
 
-    /// Erases Her's data on a machine where she is off (SetHer off with erase, docs/her-server.md §5.6). The owner
-    /// chose it in a dialog, so Face ID asks at once.
-    func eraseHer(_ m: Machine) async -> Bool {
+    /// Turns Her on or off on a machine (SetHer, docs/her-server.md §5.6 / §9.2). Called from a sheet or after a
+    /// confirmation alert, so Face ID asks at once.
+    func setHer(_ m: Machine, enabled: Bool, erase: Bool = false) async -> Bool {
         guard let api else { return false }
-        signer.expect(.types([SigningPreview.adminCommand]))
+        signer.expect(.types(enabled ? [SigningPreview.adminCommand, SigningPreview.grant] : [SigningPreview.adminCommand]))
         var r = Hermesh_Local_V1_SetHerRequest()
         r.machineID = m.machineID
-        r.enabled = false
-        r.erase = true
+        r.enabled = enabled
+        r.erase = erase
         do {
             let _: Hermesh_Local_V1_SetHerResponse = try await api.call("SetHer", r, timeout: signingTimeout)
             return true
@@ -1929,6 +1929,12 @@ final class AppModel {
             report(error)
             return false
         }
+    }
+
+    /// Erases Her's data on a machine where she is off (SetHer off with erase, docs/her-server.md §5.6). The owner
+    /// chose it in a dialog, so Face ID asks at once.
+    func eraseHer(_ m: Machine) async -> Bool {
+        await setHer(m, enabled: false, erase: true)
     }
 
     /// Check Again: that machine looks at its coding agents now.

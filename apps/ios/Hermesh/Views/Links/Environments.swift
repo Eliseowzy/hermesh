@@ -801,25 +801,61 @@ struct ProjectView: View {
     }
 }
 
-/// An environment's Her: running there or not; where she is off with her data kept, erasing it.
+/// An environment's Her: running her there with Face ID, opening her chat, and erasing her kept data when off.
 struct EnvironmentHerView: View {
     @Environment(AppModel.self) private var model
     let id: String
+    @State private var pending: Bool?
+    @State private var turningOff = false
     @State private var erasing = false
 
     var body: some View {
         let m = model.machines.first { $0.machineID == id }
         List {
             if let m {
+                let on = pending ?? m.her.enabled
+                let beforeHer = m.hasStatus && !m.status.hasHer
+                let unsupported = beforeHer ? "" : (m.hasStatus ? m.status.her.unsupported : m.her.unsupported)
+                let windows = unsupported == "windows"
+                let cantTurnOn = beforeHer || windows || !unsupported.isEmpty
                 Section {
-                    LabeledContent("Status") { Text(m.her.enabled ? "On" : "Off").foregroundStyle(m.her.enabled ? .green : .secondary) }
-                    if m.her.enabled {
-                        Button("Open Her") { model.open(.her) }
-                    }
+                    Toggle("Run Her in This Environment", isOn: Binding(
+                        get: { on },
+                        set: { next in
+                            if next {
+                                turnOn(m)
+                            } else {
+                                turningOff = true
+                            }
+                        }
+                    ))
+                    .disabled(pending != nil || (!on && cantTurnOn) || !herReachable(m))
+                    .accessibilityIdentifier("env-her-toggle")
                 } footer: {
-                    Text(m.her.enabled ? "Her’s assistants, conversations and settings are kept in this environment." : "Turn Her on here from Her’s page: Turn On Her on Another Machine…")
+                    if beforeHer {
+                        Text("Hermesh on this computer is older. Update it there to run Her")
+                    } else if windows {
+                        Text("Update Hermesh on this PC to run Her")
+                    } else if !unsupported.isEmpty {
+                        Text("Can’t run Her: \(unsupported)")
+                    } else if m.her.enabled {
+                        Text("Her’s assistants, conversations and settings are kept in this environment. Turning Her off asks whether to keep them for next time or erase them. Turning Her on or off requires Face ID.")
+                    } else {
+                        Text("Her’s assistants, conversations and settings will be kept in this environment. Her can use all your computers: start coding agents in any project, read their sessions and answer them. This doesn’t expire. Turn Her off to end it. Turning Her on requires Face ID.")
+                    }
                 }
-                if !m.her.enabled && herData(m) && herReachable(m) {
+                if m.her.enabled {
+                    Section {
+                        Button {
+                            model.her.machine = m.machineID
+                            model.open(.her)
+                        } label: {
+                            Label("Go to Her Chat", systemImage: "bubble.left.and.text.bubble.right")
+                        }
+                        .accessibilityIdentifier("env-her-chat")
+                    }
+                }
+                if !on && !m.her.enabled && herData(m) && herReachable(m) {
                     Section {
                         Button("Erase Her’s Data…", role: .destructive) { erasing = true }
                             .accessibilityIdentifier("machine-erase-her")
@@ -831,6 +867,13 @@ struct EnvironmentHerView: View {
         }
         .navigationTitle("Her")
         .navigationBarTitleDisplayMode(.inline)
+        .alert("Turn off Her on “\(m?.machineName ?? "")”?", isPresented: $turningOff) {
+            Button("Cancel", role: .cancel) {}
+            Button("Turn Off, Keep Her Data") { if let m { turnOff(m, erase: false) } }
+            Button("Turn Off and Erase Her Data", role: .destructive) { if let m { turnOff(m, erase: true) } }
+        } message: {
+            Text("Her stops there and can no longer use your computers. Kept, her data stays, and she carries on when you turn her on again. Erasing deletes her assistants, conversations, memory, routines, files, connectors and model logins on \(m?.machineName ?? ""), and can’t be undone.")
+        }
         .alert("Erase Her’s data on “\(m?.machineName ?? "")”?", isPresented: $erasing) {
             Button("Cancel", role: .cancel) {}
             Button("Erase", role: .destructive) {
@@ -839,6 +882,24 @@ struct EnvironmentHerView: View {
             }
         } message: {
             Text("Her’s assistants, conversations, memory, routines, files, connectors and model logins on \(m?.machineName ?? "") are deleted. This can’t be undone.")
+        }
+    }
+
+    private func turnOn(_ m: Machine) {
+        pending = true
+        Task {
+            _ = await model.setHer(m, enabled: true)
+            pending = nil
+        }
+    }
+
+    private func turnOff(_ m: Machine, erase: Bool) {
+        pending = false
+        Task {
+            if await model.setHer(m, enabled: false, erase: erase) {
+                model.show(erase ? String(localized: "Her is off on \(m.machineName), and her data is erased") : String(localized: "Her is off on \(m.machineName)"))
+            }
+            pending = nil
         }
     }
 }

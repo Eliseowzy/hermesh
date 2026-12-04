@@ -1,0 +1,18 @@
+/* HermeshHer's text in Korean, by its English (the source, in the code). */
+
+/* A machine's her older than this app lacks what was asked (docs/version-skew.md) */
+"Hermesh on that computer is older and doesn’t have this yet. Update Hermesh there, then try again." = "해당 컴퓨터의 Hermesh 버전이 오래되어 아직 이 기능을 지원하지 않습니다. 그 컴퓨터에서 Hermesh를 업데이트한 후 다시 시도하세요.";
+
+// Public review demo.
+"Delegate a sample task" = "샘플 작업 위임";
+"Simulate a failure" = "실패 시뮬레이션";
+"Retry sample task" = "샘플 작업 다시 시도";
+"Show sample result" = "샘플 결과 보기";
+"Explore Her with sample data. I can delegate a coding task, follow its checks and report back. Nothing is sent to a model or computer. Choose a sample below, or type a message to start the same simulated task." = "샘플 데이터로 Her를 체험해 보세요. 코딩 작업을 위임하고 점검 과정을 추적한 뒤 결과를 보고합니다. 모델이나 컴퓨터로 아무 데이터도 전송되지 않습니다. 아래에서 샘플을 선택하거나 메시지를 입력해 동일한 시뮬레이션 작업을 시작하세요.";
+"This demo uses sample tasks only. No real model, account, file or service is connected." = "이 데모는 샘플 작업만 사용합니다. 실제 모델, 계정, 파일 또는 서비스에는 연결되지 않습니다.";
+"Start a sample coding task?\nCodex · Linux Studio · hello-world\nSimulated only; no computer or agent will be contacted." = "샘플 코딩 작업을 시작할까요?\nCodex · Linux Studio · hello-world\n시뮬레이션 전용이며 컴퓨터나 에이전트에 연결하지 않습니다.";
+"Permission denied. No sample task was started. You can try again; nothing was changed on a computer." = "권한이 거부되어 샘플 작업이 시작되지 않았습니다. 컴퓨터의 내용은 변경되지 않았으며 언제든 다시 시도할 수 있습니다.";
+"The sample coding task is in progress. Inspect its card or Progress, stop it, or choose Show sample result to finish the simulation when you are ready." = "샘플 코딩 작업이 진행 중입니다. 작업 카드나 ‘진행 상황’을 확인하거나 작업을 중지할 수 있으며, 준비되면 ‘샘플 결과 보기’를 선택해 시뮬레이션을 마칠 수 있습니다.";
+"The sample check failed. This is an intentional simulated error; no live task ran." = "샘플 점검에 실패했습니다. 의도된 시뮬레이션 오류이며 실제 작업은 실행되지 않았습니다.";
+"Sample task complete. The preset change and two simulated tests passed. No code ran, no PR was created and nothing was pushed or merged." = "샘플 작업이 완료되었습니다. 사전 설정된 변경 사항과 두 개의 시뮬레이션 테스트를 통과했습니다. 코드 실행, PR 생성, 푸시 또는 병합은 이루어지지 않았습니다.";
+"The simulated task was stopped. Try again when you are ready." = "시뮬레이션 작업이 중지되었습니다. 준비되면 다시 시도하세요.";

@@ -124,6 +124,10 @@ html[data-light-style="soft"] :is(.srename,.crename){background:var(--field)}}
 html[data-dark-style="black"] .side :is(.nav-i,.srow).sel{box-shadow:var(--side-sel-sh)}}
 *{box-sizing:border-box}
 html,body{height:100%}
+:root:lang(ja){--font:"Google Sans Flex","Google Sans",system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI","Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Yu Gothic","Meiryo","Noto Sans CJK JP","Noto Sans JP",sans-serif}
+:root:lang(ko){--font:"Google Sans Flex","Google Sans",system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI","Apple SD Gothic Neo","Malgun Gothic","Noto Sans CJK KR","Noto Sans KR",sans-serif}
+html:lang(ja){line-break:strict}
+html:lang(ko){word-break:keep-all;overflow-wrap:break-word}
 body{margin:0;background:var(--win);color:var(--l1);font-family:var(--font);font-size:var(--fs-text);font-weight:var(--font-weight-normal);font-variation-settings:var(--font-axes);font-optical-sizing:auto;font-variant-ligatures:no-contextual;line-height:1.38;-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none;cursor:default;overflow:hidden}
 #root{height:100%}
 /* macOS: the window's sidebar material shows through the sidebar; everything else stays opaque. */
@@ -1004,7 +1008,7 @@ html[data-platform=win] .spage.bgopen .ctool{padding-right:14px}
 .fgroup{background:var(--win2);border-radius:var(--r-card)}
 .frow{display:flex;align-items:center;gap:16px;padding:9px 14px;min-height:38px;border-top:.5px solid var(--sep)}
 .frow:first-child{border-top:0}
-.frow>label,.frow>.fl{flex:none;width:120px;color:var(--l1)}
+.frow>label,.frow>.fl{flex:none;min-width:120px;width:auto;max-width:48%;color:var(--l1)}
 .frow>.fv{flex:1;min-width:0;display:flex;align-items:center;gap:8px;justify-content:flex-end;color:var(--l2);text-align:right;flex-wrap:wrap}
 .frow>.fv.left{justify-content:flex-start;text-align:left}
 .frow .fdesc{font-size:11.5px;color:var(--l2);margin-top:2px}
@@ -1216,7 +1220,7 @@ html[data-platform=win] .pal{border-radius:10px}
 .srow2{padding:11px 14px;border-top:.5px solid var(--sep)}
 .srow2:first-child{border-top:0}
 .srow2 .top{display:flex;align-items:center;gap:12px}
-.srow2 .top .k{width:84px;flex:none}
+.srow2 .top .k{min-width:84px;width:auto;flex:none}
 .srow2 .top .v{flex:1;color:var(--l2);min-width:0}
 .srow2 .opts{display:flex;flex-direction:column;gap:7px;padding:10px 0 2px 96px}
 .big-ok{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;padding:10px 0 4px}

@@ -437,11 +437,15 @@ func ask(_ s: inout Session) {
     let generic = failureHeadline(.unspecified, agent: "Codex")
     let kinds = FailureKind.allCases.filter { ![.unspecified, .unknown, .interrupted].contains($0) }
     #expect(kinds.filter { failureHeadline($0, agent: "Codex") == generic }.isEmpty)
-    // Every one has its Chinese.
-    let zh = Bundle.module.path(forResource: "zh-Hans", ofType: "lproj").flatMap(Bundle.init(path:))
-    for k in kinds + [.unspecified] {
-        let en = failureHeadline(k, agent: "%@")
-        #expect(zh?.localizedString(forKey: en, value: nil, table: nil) != en, "no Chinese for \(en)")
+    // Every one has its Chinese, Japanese, and Korean.
+    for locale in ["zh-Hans", "ja", "ko"] {
+        let lang = Bundle.module.localizations.first { $0.lowercased() == locale.lowercased() }
+        let b = lang.flatMap { Bundle.module.path(forResource: $0, ofType: "lproj") }.flatMap(Bundle.init(path:))
+        #expect(b != nil, "missing bundle for \(locale)")
+        for k in kinds + [.unspecified] {
+            let en = failureHeadline(k, agent: "%@")
+            #expect(b?.localizedString(forKey: en, value: nil, table: nil) != en, "no \(locale) for \(en)")
+        }
     }
 }
 

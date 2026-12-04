@@ -268,9 +268,13 @@ fn tools_line((base, groups): &(usize, Vec<&'static str>)) -> String {
     let groups = groups.join(", ");
     match (groups.is_empty(), lang::current()) {
         (true, Lang::Zh) => format!("基础 {base} 个"),
-        (true, _) => format!("{base} basic"),
+        (true, Lang::Ja) => format!("基本 {base} 個"),
+        (true, Lang::Ko) => format!("기본 {base}개"),
+        (true, Lang::En) => format!("{base} basic"),
         (false, Lang::Zh) => format!("基础 {base} 个，按需 {groups}"),
-        (false, _) => format!("{base} basic, on demand {groups}"),
+        (false, Lang::Ja) => format!("基本 {base} 個、オンデマンド {groups}"),
+        (false, Lang::Ko) => format!("기본 {base}개, 필요 시 로드 {groups}"),
+        (false, Lang::En) => format!("{base} basic, on demand {groups}"),
     }
 }
 
@@ -292,7 +296,7 @@ pub fn tools(overrides: &[String], name: Option<&str>, all: bool, as_json: bool)
         println!("{}  ({})", tool.name, tool.group);
         println!("\n{}\n", tool.description);
         if let Some(needs) = &tool.needs {
-            println!("{}: {needs}\n", lang::say("Needs", "需要"));
+            println!("{}: {needs}\n", lang::say("Needs", "需要", "要件", "필요 조건"));
         }
         println!("{}", serde_json::to_string_pretty(&tool.parameters)?);
         return Ok(0);
@@ -315,7 +319,9 @@ pub fn tools(overrides: &[String], name: Option<&str>, all: bool, as_json: bool)
                     tool.group.clone(),
                     match lang::current() {
                         Lang::Zh => format!("{count} 个工具"),
-                        _ => format!("{count} tools"),
+                        Lang::Ja => format!("{count} 個のツール"),
+                        Lang::Ko => format!("도구 {count}개"),
+                        Lang::En => format!("{count} tools"),
                     },
                     state_of(tool),
                 ]);
@@ -331,7 +337,7 @@ pub fn tools(overrides: &[String], name: Option<&str>, all: bool, as_json: bool)
         rows.push([
             format!("mcp__{}__*", server.name),
             "mcp".to_string(),
-            lang::say("known once connected", "连接后才知道").to_string(),
+            lang::say("known once connected", "连接后才知道", "接続後に判明", "연결 후 확인 가능").to_string(),
             format!("her mcp get {}", server.name),
         ]);
     }
@@ -345,7 +351,11 @@ pub fn tools(overrides: &[String], name: Option<&str>, all: bool, as_json: bool)
 }
 
 fn state_of(tool: &ToolEntry) -> String {
-    let word = if tool.available { lang::say("available", "可用") } else { lang::say("off", "未开启") };
+    let word = if tool.available {
+        lang::say("available", "可用", "利用可能", "사용 가능")
+    } else {
+        lang::say("off", "未开启", "オフ", "꺼짐")
+    };
     match &tool.needs {
         Some(needs) => format!("{word}: {needs}"),
         None => word.to_string(),

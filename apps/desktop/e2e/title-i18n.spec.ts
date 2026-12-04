@@ -43,4 +43,27 @@ test("generates titles in the client's active UI language", async () => {
   } finally {
     await en.app.close();
   }
+
+  // 3. Launch app in Japanese (ja) and Korean (ko) and verify target-locale titles.
+  for (const [sys, projBtn, modelBtn, prompt, expectedTitle] of [
+    ["ja-JP", "プロジェクト", "モデル", "say Fix session bug in ja_guard.ts", "ja_guard.ts の修正"],
+    ["ko-KR", "프로젝트", "모델", "say Fix session bug in ko_guard.ts", "ko_guard.ts 문제 수정"],
+  ] as const) {
+    const inst = await launch(undefined, { systemLanguages: [sys] });
+    try {
+      await inst.page.setViewportSize({ width: 1440, height: 800 });
+      await inst.page.getByTestId("nav-new-thread").click();
+      await expect(inst.page.getByTestId("thread-page")).toBeVisible();
+
+      await pickDemoAndScripted(inst.page, projBtn, modelBtn);
+      await inst.page.getByTestId("thread-composer-input").fill(prompt);
+      await inst.page.getByTestId("composer-submit-btn").click();
+
+      const list = await sessionList(inst.page);
+      await expect(list.getByRole("listitem").filter({ hasText: expectedTitle })).toBeVisible({ timeout: 15_000 });
+      await expect(inst.page.getByRole("heading", { name: expectedTitle })).toBeVisible({ timeout: 15_000 });
+    } finally {
+      await inst.app.close();
+    }
+  }
 });

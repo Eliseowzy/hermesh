@@ -48,7 +48,10 @@ export interface HerProviderInstallPromptOptions {
 /** Builds a clear, self-contained prompt for a new Her conversation to install or repair an agent provider CLI. */
 export function herProviderInstallPrompt(opts: HerProviderInstallPromptOptions): string {
   const title = codingAgentTitle(opts.agent);
-  const zh = (opts.locale ?? "").toLowerCase().startsWith("zh");
+  const low = (opts.locale ?? "").toLowerCase();
+  const zh = low.startsWith("zh");
+  const ja = low.startsWith("ja");
+  const ko = low.startsWith("ko");
   const env = opts.machineName.trim();
   const doc = opts.docUrl?.trim();
   const detail = opts.failureDetail?.trim();
@@ -77,6 +80,54 @@ export function herProviderInstallPrompt(opts: HerProviderInstallPromptOptions):
       parts.push(`如果还需要账号登录，完成后提醒我运行 \`${login}\`。`);
     }
     return parts.join("");
+  }
+
+  if (ja) {
+    const parts: string[] = [];
+    if (opts.kind === "fix_managed") {
+      parts.push(
+        `この環境${env ? `（${env}）` : ""}での ${title}${pkg ? `（npm パッケージ ${pkg}）` : ""} の自動インストールに失敗しました${detail ? `：${detail}` : ""}。`,
+        `不足している依存関係や環境の問題を調査・修正し、${title} の CLI ツールをインストールしてください。`,
+      );
+    } else if (opts.kind === "fix_broken") {
+      parts.push(
+        `この環境${env ? `（${env}）` : ""}の ${title} CLI ツールが現在正常に動作しません${detail ? `：${detail}` : ""}。`,
+        `原因を調査して ${title} の CLI ツールをセットアップしてください${doc ? `（公式ドキュメント：${doc}）` : ""}。`,
+      );
+    } else {
+      parts.push(
+        `この環境${env ? `（${env}）` : ""}に ${title} の CLI ツールをインストールしてください${doc ? `（公式ドキュメント：${doc}）` : ""}。`,
+      );
+    }
+    parts.push("インストール後、実行ファイルがデフォルトの PATH で利用できることと --version の出力を確認してください。");
+    if (login) {
+      parts.push(`アカウントへのログインが必要な場合は、完了後に \`${login}\` を実行するよう案内してください。`);
+    }
+    return parts.join("");
+  }
+
+  if (ko) {
+    const parts: string[] = [];
+    if (opts.kind === "fix_managed") {
+      parts.push(
+        `현재 환경${env ? `(${env})` : ""}에서 ${title}${pkg ? `(npm 패키지 ${pkg})` : ""} 자동 설치에 실패했습니다${detail ? `: ${detail}` : ""}.`,
+        `누락된 필수 구성 요소나 환경 문제를 진단하여 해결한 뒤 ${title} CLI 도구를 설치해 주세요.`,
+      );
+    } else if (opts.kind === "fix_broken") {
+      parts.push(
+        `현재 환경${env ? `(${env})` : ""}의 ${title} CLI 도구가 정상적으로 실행되지 않습니다${detail ? `: ${detail}` : ""}.`,
+        `원인을 확인하고 ${title} CLI 도구를 올바르게 설정해 주세요${doc ? `(공식 문서: ${doc})` : ""}.`,
+      );
+    } else {
+      parts.push(
+        `현재 환경${env ? `(${env})` : ""}에 ${title} CLI 도구를 설치해 주세요${doc ? `(공식 문서: ${doc})` : ""}.`,
+      );
+    }
+    parts.push("설치 후 실행 파일이 기본 PATH에서 인식되는지 확인하고 --version 출력을 점검해 주세요.");
+    if (login) {
+      parts.push(`이후 계정 로그인이 필요하다면 완료 후 \`${login}\` 실행을 안내해 주세요.`);
+    }
+    return parts.join(" ");
   }
 
   const parts: string[] = [];

@@ -258,6 +258,30 @@ func TestSignerApp(t *testing.T) {
 		t.Fatalf("rejection reported as %+v", r)
 	}
 
+	// Verify Japanese and Korean resource bundles in Hermesh Signer.app as well.
+	for _, lc := range []struct {
+		appleLang string
+		bot       string
+		wantTitle string
+		wantCall  string
+	}{
+		{"(ja)", "bot3ja", "「bot3ja」のコンピュータへの接続を承認", filepath.Base(exe) + "からのリクエスト"},
+		{"(ko)", "bot3ko", "컴퓨터에 ‘bot3ko’ 연결 승인", "요청 프로그램: " + filepath.Base(exe)},
+	} {
+		rejecting.kill()
+		rejecting = start(t, "signer rejecting "+lc.appleLang, nil, bin, "--socket", w.sock, "--parent-pid", strconv.Itoa(parent.Process.Pid),
+			"--test-key", keyFile, "--test-decision", "reject", "--test-report", report, "-AppleLanguages", lc.appleLang)
+		w.logs = append(w.logs, rejecting)
+		loginLC := start(t, "login "+lc.bot, []string{"HERMESH_HOME=" + filepath.Join(w.tmp, lc.bot)}, hermesh, "auth", "login", w.addr, "--name", lc.bot)
+		_, err = w.app.client.ApproveClientPairing(ctx, &localv1.ApproveClientPairingRequest{Code: loginLC.pairingCode(t), Spec: &localv1.GrantSpec{Label: lc.bot}})
+		if err == nil || !strings.Contains(err.Error(), "declined") {
+			t.Fatalf("approval the signer rejected (%s): %v", lc.appleLang, err)
+		}
+		if r := lastSignerReport(t, report); r.Decision != "reject" || r.titles()[0] != lc.wantTitle || r.Caller != lc.wantCall {
+			t.Fatalf("rejection (%s) reported as %+v, want title %q caller %q", lc.appleLang, r, lc.wantTitle, lc.wantCall)
+		}
+	}
+
 	// When the caller cancels or times out while the panel is open, hermeshd
 	// cancels the batch and Hermesh Signer.app dismisses its panel and clears
 	// its busy state.

@@ -1,0 +1,131 @@
+{
+  "extDescription": {
+    "message": "Hermesh의 어시스턴트 Her가 내 Chrome에서 탭을 열고 로그인 상태를 활용해 작업할 수 있게 합니다. 다른 탭은 절대 볼 수 없습니다."
+  },
+  "statusConnected": {
+    "message": "연결됨"
+  },
+  "statusStandby": {
+    "message": "사용 안 함"
+  },
+  "statusConnecting": {
+    "message": "연결 중…"
+  },
+  "statusNotOpen": {
+    "message": "Her가 실행 중이 아닙니다"
+  },
+  "statusMissing": {
+    "message": "이 컴퓨터에 설정되지 않음"
+  },
+  "hintMissing": {
+    "message": "Hermesh를 설치하고 이 컴퓨터에서 Her를 켜세요."
+  },
+  "hintStandby": {
+    "message": "Her가 다른 브라우저나 프로필을 사용 중입니다."
+  },
+  "hintNotOpen": {
+    "message": "Her가 이 브라우저를 사용할 수 있도록 Hermesh를 여세요."
+  },
+  "openApp": {
+    "message": "Hermesh 열기"
+  },
+  "useThis": {
+    "message": "이 브라우저 사용"
+  },
+  "tabs": {
+    "message": "탭 $1개"
+  },
+  "oneTab": {
+    "message": "탭 1개"
+  },
+  "working": {
+    "message": "작업 중"
+  },
+  "approval": {
+    "message": "Hermesh에서 승인 대기 중"
+  },
+  "finished": {
+    "message": "완료됨"
+  },
+  "back": {
+    "message": "대화로 돌아가기"
+  },
+  "done": {
+    "message": "완료했습니다"
+  },
+  "stop": {
+    "message": "중지"
+  },
+  "offer": {
+    "message": "이 탭을 Her에게 넘기기"
+  },
+  "offerNote": {
+    "message": "Her가 이 탭을 읽고 조작할 수 있게 됩니다."
+  },
+  "groupWaiting": {
+    "message": "대기 중 · $1"
+  },
+  "titleConnected": {
+    "message": "Hermesh: 연결됨"
+  },
+  "titleStandby": {
+    "message": "Hermesh: 사용 안 함"
+  },
+  "titleConnecting": {
+    "message": "Hermesh: 연결 중"
+  },
+  "titleNotOpen": {
+    "message": "Hermesh: Her가 실행 중이 아닙니다"
+  },
+  "titleMissing": {
+    "message": "이 컴퓨터에 Hermesh가 설정되지 않았습니다"
+  },
+  "titleOutdated": {
+    "message": "Hermesh: 업데이트 필요"
+  },
+  "titleWaiting": {
+    "message": "Her가 기다리고 있습니다"
+  },
+  "statusStuck": {
+    "message": "Her에 연결할 수 없음"
+  },
+  "statusUpdateExtension": {
+    "message": "확장 프로그램 업데이트 필요"
+  },
+  "statusUpdateHer": {
+    "message": "Hermesh 업데이트 필요"
+  },
+  "hintStuck": {
+    "message": "Hermesh를 열면 연결이 복구됩니다. 그런 다음 다시 시도하세요."
+  },
+  "hintUpdateExtension": {
+    "message": "업데이트 후 자동으로 다시 연결되며, 열려 있는 탭은 그대로 유지됩니다."
+  },
+  "hintUpdateHer": {
+    "message": "Hermesh를 열어 업데이트하세요. 완료 후 자동으로 다시 연결됩니다."
+  },
+  "retry": {
+    "message": "다시 시도"
+  },
+  "update": {
+    "message": "확장 프로그램 업데이트"
+  },
+  "waitingOne": {
+    "message": "확인이 필요한 항목 1개"
+  },
+  "waiting": {
+    "message": "확인이 필요한 항목 $1개"
+  },
+  "titleStuck": {
+    "message": "Hermesh: 연결할 수 없음"
+  },
+  "statusNoAnswer": {
+    "message": "확장 프로그램이 응답하지 않음"
+  },
+  "hintNoAnswer": {
+    "message": "확장 프로그램을 다시 로드하면 복구됩니다. 열려 있는 탭은 그대로 유지됩니다."
+  },
+  "reload": {
+    "message": "확장 프로그램 다시 로드"
+  }
+}

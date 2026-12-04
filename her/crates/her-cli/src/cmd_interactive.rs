@@ -269,7 +269,12 @@ pub async fn interactive(overrides: &[String], start: Start) -> anyhow::Result<u
             let model = match setup::session_model(&rt, run.model.clone()) {
                 Ok(model) if setup::check_credentials(&rt, &model).is_ok() => model,
                 _ => {
-                    eprintln!("{}", her_core::lang::say("No model is set up yet. Let's connect one.", "还没有可用的模型，先接一个。"));
+                    eprintln!("{}", her_core::lang::say(
+                        "No model is set up yet. Let's connect one.",
+                        "还没有可用的模型，先接一个。",
+                        "利用可能なモデルがまだ設定されていません。まず接続しましょう。",
+                        "아직 설정된 모델이 없습니다. 먼저 모델을 연결해 보겠습니다.",
+                    ));
                     crate::cmd_login::login(overrides, Default::default()).await?;
                     rt = setup::init(cwd.clone(), &all_overrides)?;
                     let model = setup::session_model(&rt, run.model.clone())?;
@@ -394,11 +399,21 @@ fn ask_about_trust(cwd: &Path) -> anyhow::Result<()> {
         return Ok(());
     }
     let say = her_core::lang::say;
-    println!("{}", say("This project brings its own configuration:", "这个项目带了配置："));
+    println!("{}", say(
+        "This project brings its own configuration:",
+        "这个项目带了配置：",
+        "このプロジェクトには固有の設定が含まれています：",
+        "이 프로젝트에는 자체 설정이 포함되어 있습니다:",
+    ));
     for line in &brings {
         println!("  {line}");
     }
-    print!("{} [y/N] ", say("Trust it? These programs would then run on your computer.", "信任它们吗？信任后这些程序会在你的电脑上运行。"));
+    print!("{} [y/N] ", say(
+        "Trust it? These programs would then run on your computer.",
+        "信任它们吗？信任后这些程序会在你的电脑上运行。",
+        "信頼しますか？信頼すると、これらのプログラムがお使いのコンピュータで実行されます。",
+        "신뢰하시겠습니까? 신뢰하면 이 프로그램들이 내 컴퓨터에서 실행됩니다.",
+    ));
     std::io::stdout().flush()?;
     let mut line = String::new();
     std::io::stdin().read_line(&mut line)?;
@@ -478,7 +493,9 @@ async fn update_notice(home: her_core::paths::HerHome) -> Option<String> {
     let latest = latest?;
     release::is_newer(&latest, release::VERSION).then(|| match her_core::lang::current() {
         her_core::lang::Lang::Zh => format!("her {latest} 可用，运行 her upgrade"),
-        _ => format!("her {latest} is available: run her upgrade"),
+        her_core::lang::Lang::Ja => format!("her {latest} が利用可能です。her upgrade を実行してください"),
+        her_core::lang::Lang::Ko => format!("her {latest} 버전을 사용할 수 있습니다: her upgrade 실행"),
+        her_core::lang::Lang::En => format!("her {latest} is available: run her upgrade"),
     })
 }
 
@@ -587,8 +604,8 @@ impl App {
         for queued in &self.queue {
             let text = render::truncate(&user_text(&queued.message.content), size.0.saturating_sub(24).max(16));
             let label = match queued.mode {
-                PromptMode::Steer => her_core::lang::say("next step", "下一步送达"),
-                PromptMode::FollowUp => her_core::lang::say("after this task", "任务结束后"),
+                PromptMode::Steer => her_core::lang::say("next step", "下一步送达", "次のステップで送信", "다음 단계에 전달"),
+                PromptMode::FollowUp => her_core::lang::say("after this task", "任务结束后", "タスク完了後", "이 작업 완료 후"),
             };
             lines.push(self.style.dim(&format!("↳ {label}: {text}")));
         }
@@ -600,7 +617,16 @@ impl App {
                 if let Some(hint) = asking.hint {
                     lines.push(format!("  {hint}"));
                 }
-                let prefix = if asking.feedback { her_core::lang::say("feedback (optional): ", "给模型的说明（可不填）：") } else { "> " };
+                let prefix = if asking.feedback {
+                    her_core::lang::say(
+                        "feedback (optional): ",
+                        "给模型的说明（可不填）：",
+                        "モデルへの補足（任意）：",
+                        "모델에 전달할 의견(선택): ",
+                    )
+                } else {
+                    "> "
+                };
                 let (_, column) = asking.answer.cursor_position();
                 lines.push(format!("{prefix}{}", asking.answer.text()));
                 (lines.len() - 1, live::width(prefix) + column)
@@ -610,9 +636,16 @@ impl App {
                     lines.push(self.style.dim(her_core::lang::say(
                         "Sending replaces that message and what came after it. Ctrl+C keeps them.",
                         "发送后，这条消息和它之后的内容会被替换。Ctrl+C 取消。",
+                        "送信すると、そのメッセージ以降の内容が置き換えられます。Ctrl+C でキャンセル。",
+                        "전송하면 해당 메시지와 이후 내용이 대체됩니다. Ctrl+C로 취소합니다.",
                     )));
                 } else if !self.choosing.is_empty() {
-                    lines.push(self.style.dim(her_core::lang::say("A number picks the message. Ctrl+C keeps them all.", "输入序号选择消息。Ctrl+C 取消。")));
+                    lines.push(self.style.dim(her_core::lang::say(
+                        "A number picks the message. Ctrl+C keeps them all.",
+                        "输入序号选择消息。Ctrl+C 取消。",
+                        "番号を入力してメッセージを選択します。Ctrl+C でキャンセル。",
+                        "번호를 입력해 메시지를 선택하세요. Ctrl+C로 취소합니다.",
+                    )));
                 }
                 let first = lines.len();
                 let (line, column) = self.editor.cursor_position();
@@ -630,12 +663,12 @@ impl App {
         let started = self.running?;
         let say = her_core::lang::say;
         let what = if !self.asking.is_empty() {
-            say("waiting for you", "等你回答")
+            say("waiting for you", "等你回答", "応答待ち", "응답 대기 중")
         } else {
             match self.phase {
-                Phase::Replying => say("replying", "正在回复"),
-                Phase::Thinking => say("thinking", "正在思考"),
-                Phase::Tool => say("running a tool", "正在运行工具"),
+                Phase::Replying => say("replying", "正在回复", "返信中", "응답 중"),
+                Phase::Thinking => say("thinking", "正在思考", "思考中", "생각 중"),
+                Phase::Tool => say("running a tool", "正在运行工具", "ツール実行中", "도구 실행 중"),
             }
         };
         let mut line = format!("{} {what} · {}s", SPINNER[self.frame % SPINNER.len()], started.elapsed().as_secs());
@@ -645,7 +678,9 @@ impl App {
         if let Some(percent) = self.context_percent {
             line.push_str(&match her_core::lang::current() {
                 her_core::lang::Lang::Zh => format!(" · 上下文 {percent}%"),
-                _ => format!(" · context {percent}%"),
+                her_core::lang::Lang::Ja => format!(" · コンテキスト {percent}%"),
+                her_core::lang::Lang::Ko => format!(" · 컨텍스트 {percent}%"),
+                her_core::lang::Lang::En => format!(" · context {percent}%"),
             });
         }
         Some(self.style.dim(&line))
@@ -811,9 +846,9 @@ impl App {
     async fn decide(&mut self, decision: ApprovalDecision) {
         let asking = self.asking.remove(0);
         let word = match &decision {
-            ApprovalDecision::Approve | ApprovalDecision::ApproveForSession { .. } => her_core::lang::say("allowed", "已允许"),
-            ApprovalDecision::Deny { .. } => her_core::lang::say("denied", "已拒绝"),
-            ApprovalDecision::Abort => her_core::lang::say("stopped", "已停止"),
+            ApprovalDecision::Approve | ApprovalDecision::ApproveForSession { .. } => her_core::lang::say("allowed", "已允许", "許可済み", "허용됨"),
+            ApprovalDecision::Deny { .. } => her_core::lang::say("denied", "已拒绝", "拒否済み", "거부됨"),
+            ApprovalDecision::Abort => her_core::lang::say("stopped", "已停止", "停止済み", "중지됨"),
         };
         let shown = format!("  {word}: {} {}", asking.name, render::tool_summary(&asking.name, &asking.args));
         self.print(self.style.dim(&shown));
@@ -953,7 +988,7 @@ impl App {
             return;
         }
         self.last_interrupt = Some(Instant::now());
-        self.print(self.style.dim(her_core::lang::say("Ctrl-C again to quit", "再按一次 Ctrl-C 退出")));
+        self.print(self.style.dim(her_core::lang::say("Ctrl-C again to quit", "再按一次 Ctrl-C 退出", "もう一度 Ctrl-C を押すと終了します", "종료하려면 Ctrl-C를 한 번 더 누르세요")));
     }
 
     /// Ctrl-Z: the terminal comes back while stopped, and goes raw again on `fg`. Windows has
@@ -983,7 +1018,7 @@ impl App {
                     self.replacing = Some(id);
                     self.editor.set(&words);
                 }
-                None => self.print(self.style.yellow(her_core::lang::say("no such number", "没有这个序号"))),
+                None => self.print(self.style.yellow(her_core::lang::say("no such number", "没有这个序号", "その番号はありません", "해당 번호가 없습니다"))),
             }
             return Ok(());
         }
@@ -1138,7 +1173,12 @@ impl App {
             Slash::Login => self.outside(|overrides| async move { crate::cmd_login::login(&overrides, Default::default()).await }).await?,
             Slash::Rewind => self.begin_rewind(),
             Slash::New | Slash::Resume(Some(_)) if self.running.is_some() => {
-                self.print(self.style.yellow(her_core::lang::say("A task is running: Ctrl+C stops it first.", "任务还在运行，先按 Ctrl+C 停止。")));
+                self.print(self.style.yellow(her_core::lang::say(
+                    "A task is running: Ctrl+C stops it first.",
+                    "任务还在运行，先按 Ctrl+C 停止。",
+                    "タスクが実行中です。まず Ctrl+C で停止してください。",
+                    "작업이 실행 중입니다. 먼저 Ctrl+C로 중지하세요.",
+                )));
             }
             Slash::New => self.switch_session(None).await?,
             Slash::Resume(Some(session)) => self.switch_session(Some(session.to_string())).await?,
@@ -1154,7 +1194,12 @@ impl App {
         let workspace = setup::workspace(&self.cwd);
         let sessions = store.list(20, Some(&workspace))?;
         if sessions.is_empty() {
-            self.print(self.style.dim(her_core::lang::say("No sessions yet in this project.", "这个项目还没有会话。")));
+            self.print(self.style.dim(her_core::lang::say(
+                "No sessions yet in this project.",
+                "这个项目还没有会话。",
+                "このプロジェクトにはまだセッションがありません。",
+                "이 프로젝트에는 아직 세션이 없습니다.",
+            )));
         }
         for session in sessions {
             let title = session.title.clone().or(session.first_message.clone()).unwrap_or_default();
@@ -1173,7 +1218,12 @@ impl App {
             }
         }
         if choices.is_empty() {
-            self.print(self.style.dim(her_core::lang::say("Nothing to go back to yet.", "还没有可以回退的消息。")));
+            self.print(self.style.dim(her_core::lang::say(
+                "Nothing to go back to yet.",
+                "还没有可以回退的消息。",
+                "巻き戻せるメッセージがまだありません。",
+                "아직 되돌릴 메시지가 없습니다.",
+            )));
             return;
         }
         for (index, (_, text)) in choices.iter().enumerate() {

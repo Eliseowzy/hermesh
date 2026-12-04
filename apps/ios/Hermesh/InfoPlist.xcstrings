@@ -24,7 +24,8 @@
             "value" : "Hermesh"
           }
         }
-      }
+      },
+      "shouldTranslate" : false
     },
     "NSCameraUsageDescription" : {
       "comment" : "Privacy - Camera Usage Description",
@@ -36,9 +37,21 @@
             "value" : "Hermesh uses the camera to scan the code a machine shows when you add it."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "環境を追加するときに表示されるペアリングコードをスキャンするためにカメラを使用します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "환경을 추가할 때 표시되는 페어링 코드를 스캔하기 위해 카메라를 사용합니다."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Hermesh 用相机扫描你添加的环境显示的配对码。"
           }
         }
@@ -54,9 +67,21 @@
             "value" : "Hermesh uses Face ID to approve connections and changes with your owner key."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オーナーキーによる接続や変更を承認するためにFace IDを使用します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "소유자 키로 연결 및 변경 사항을 승인하기 위해 Face ID를 사용합니다."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Hermesh 用面容 ID 确认你用管理密钥批准的连接和修改。"
           }
         }
@@ -72,9 +97,21 @@
             "value" : "Hermesh uses the local network for low-latency connections and screen control with your machines."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リモートデスクトップ利用時に同じネットワーク上の環境へ直接接続し、低遅延で画面を操作するためにローカルネットワークを使用します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "원격 데스크톱 사용 시 같은 네트워크의 환경에 직접 연결해 낮은 지연 시간으로 화면을 제어하기 위해 로컬 네트워크를 사용합니다."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Hermesh 在你用远程桌面时直接连接同一网络里的电脑，画面不必绕道中转。"
           }
         }
@@ -88,6 +125,18 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Hermesh saves session screenshots and pictures to your photo library when you ask it to."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選択したセッションのスクリーンショットや画像を写真ライブラリに保存するために使用します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "선택한 세션의 스크린샷과 이미지를 사진 보관함에 저장하기 위해 사용합니다."
           }
         },
         "zh-Hans" : {

@@ -472,3 +472,26 @@ final class FakeSignIn: @unchecked Sendable {
     #expect(herReturnedReply(failed) == HerReply(ref: "c1", own: false, text: "the second hotel", partial: true))
     #expect(herReturnedReply(["type": "task_completed"]) == nil)
 }
+
+@Test func herStringsAreLocalizedInChineseJapaneseAndKorean() throws {
+    let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    func loadStrings(_ locale: String) throws -> [String: String] {
+        let url = root.appendingPathComponent("Sources/HermeshHer/Resources/\(locale).lproj/Localizable.strings")
+        return try #require(PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil) as? [String: String])
+    }
+    func specifiers(_ s: String) -> [String] { s.matches(of: #/%(?:\d+\$)?(@|lld)/#).map { String($0.output.1) }.sorted() }
+    let zh = try loadStrings("zh-Hans")
+    #expect(!zh.isEmpty)
+    for locale in ["zh-Hans", "ja", "ko"] {
+        let entries = try loadStrings(locale)
+        #expect(Set(entries.keys) == Set(zh.keys), "\(locale)")
+        for (k, v) in entries {
+            #expect(!v.isEmpty, "\(locale): \(k)")
+            #expect(specifiers(v) == specifiers(k), "\(locale): \(k)")
+        }
+        let lang = try #require(Bundle.module.localizations.first { $0.lowercased() == locale.lowercased() })
+        let path = try #require(Bundle.module.path(forResource: lang, ofType: "lproj"))
+        let b = try #require(Bundle(path: path))
+        #expect(b.localizedString(forKey: "Delegate a sample task", value: nil, table: nil) != "Delegate a sample task")
+    }
+}

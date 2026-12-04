@@ -48,10 +48,18 @@ const look = EditorView.theme({
 });
 
 /** The search panel's words in the app's language (CodeMirror's own are English). */
-const phrases = (): Extension =>
-  i18n.language.startsWith("zh")
-    ? EditorState.phrases.of({ Find: "查找", next: "下一个", previous: "上一个", all: "全部", "match case": "区分大小写", regexp: "正则表达式", "by word": "全词匹配", close: "关闭", "Go to line": "跳到行", go: "前往", "Fold line": "折叠", "Unfold line": "展开" })
-    : [];
+const phrases = (): Extension => {
+  if (i18n.language.startsWith("zh")) {
+    return EditorState.phrases.of({ Find: "查找", next: "下一个", previous: "上一个", all: "全部", "match case": "区分大小写", regexp: "正则表达式", "by word": "全词匹配", close: "关闭", "Go to line": "跳到行", go: "前往", "Fold line": "折叠", "Unfold line": "展开" });
+  }
+  if (i18n.language.startsWith("ja")) {
+    return EditorState.phrases.of({ Find: "検索", next: "次へ", previous: "前へ", all: "すべて", "match case": "大文字・小文字を区別", regexp: "正規表現", "by word": "単語単位", close: "閉じる", "Go to line": "行へ移動", go: "移動", "Fold line": "折りたたむ", "Unfold line": "展開" });
+  }
+  if (i18n.language.startsWith("ko")) {
+    return EditorState.phrases.of({ Find: "찾기", next: "다음", previous: "이전", all: "모두", "match case": "대소문자 구분", regexp: "정규식", "by word": "단어 단위", close: "닫기", "Go to line": "줄로 이동", go: "이동", "Fold line": "접기", "Unfold line": "펼치기" });
+  }
+  return [];
+};
 
 /** The lines a reply pointed at. */
 const mark = StateEffect.define<{ from: number; to: number }>();

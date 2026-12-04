@@ -86,6 +86,33 @@ func TestInternationalizedSessionTitles(t *testing.T) {
 		t.Fatalf("unexpected zh->en state: %+v", s2)
 	}
 
+	// 2b. English prompt on ja and ko clients -> Japanese and Korean titles.
+	enPromptToJA, err := w.app.sessions.StartSession(ctx, &sessionv1.StartSessionRequest{
+		ProjectId:     "demo",
+		InitialPrompt: "say Fix retry bug in ja_client.go",
+		Locale:        "ja",
+	})
+	if err != nil {
+		t.Fatalf("start en->ja: %v", err)
+	}
+	sJA := waitSettled(enPromptToJA.Session.SessionId, "ja_client.go の修正")
+	if sJA.TitleLocale != "ja" || sJA.TitleState != sessionv1.TitleState_TITLE_STATE_FINAL {
+		t.Fatalf("unexpected en->ja state: %+v", sJA)
+	}
+
+	enPromptToKO, err := w.app.sessions.StartSession(ctx, &sessionv1.StartSessionRequest{
+		ProjectId:     "demo",
+		InitialPrompt: "say Fix retry bug in ko_client.go",
+		Locale:        "ko",
+	})
+	if err != nil {
+		t.Fatalf("start en->ko: %v", err)
+	}
+	sKO := waitSettled(enPromptToKO.Session.SessionId, "ko_client.go 문제 수정")
+	if sKO.TitleLocale != "ko" || sKO.TitleState != sessionv1.TitleState_TITLE_STATE_FINAL {
+		t.Fatalf("unexpected en->ko state: %+v", sKO)
+	}
+
 	// 3. Clean short prompt already in zh-CN -> 0ms short-circuit at T0.
 	shortRes, err := w.app.sessions.StartSession(ctx, &sessionv1.StartSessionRequest{
 		ProjectId:     "demo",

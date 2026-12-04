@@ -501,7 +501,7 @@ export function AddProjectSheet({ machineId, agent, then }: { machineId?: string
 
 /** Agents by name, as the lists name them (Her by hers). */
 function names(clients: { label: string; herMachineId: string }[]): string {
-  const sep = i18n.language.startsWith("zh") ? "、" : ", ";
+  const sep = i18n.language.startsWith("zh") || i18n.language.startsWith("ja") ? "、" : ", ";
   return [...new Set(clients.map((c) => (c.herMachineId ? "Her" : c.label)))].join(sep);
 }
 

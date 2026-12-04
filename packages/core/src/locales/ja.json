@@ -1,0 +1,202 @@
+{
+  "bucket": {
+    "pinned": "ピン留め",
+    "attention": "要対応",
+    "active": "進行中",
+    "done": "完了",
+    "today": "今日",
+    "yesterday": "昨日",
+    "week": "今週",
+    "earlier": "以前",
+    "archived": "アーカイブ済み"
+  },
+  "time": {
+    "justNow": "たった今",
+    "minutesAgo": "{{count}} 分前",
+    "hoursAgo": "{{count}} 時間前",
+    "today": "今日",
+    "yesterday": "昨日",
+    "minutesLeft": "残り {{count}} 分"
+  },
+  "status": {
+    "queued": "待機中",
+    "queuePaused": "キュー一時停止",
+    "preparing": "準備中",
+    "running": "実行中",
+    "idle": "待機",
+    "archived": "アーカイブ済み",
+    "crashed": "クラッシュ（メッセージ送信で再開）",
+    "waitingInput": "回答待ち",
+    "unknown": "状態不明"
+  },
+  "phase": {
+    "preparing": "worktree を準備中…",
+    "thinking": "思考中",
+    "editing": "{{target}} を編集中",
+    "running": "{{target}} を実行中"
+  },
+  "failure": {
+    "auth": "未ログイン",
+    "quota": "利用枠の上限",
+    "rateLimit": "レート制限",
+    "serviceBusy": "サービス混雑",
+    "providerError": "モデルサービスエラー",
+    "network": "ネットワークエラー",
+    "contextOverflow": "コンテキスト上限",
+    "modelUnavailable": "モデル利用不可",
+    "invalidRequest": "リクエスト拒否",
+    "refused": "モデルが拒否",
+    "limitReached": "ステップ上限に到達",
+    "resumeRejected": "タスクを再開できません",
+    "agentCrashed": "エージェントが予期せず終了",
+    "daemonRestarted": "Hermesh が再起動しました",
+    "stalled": "長時間進行なし",
+    "timeout": "制限時間を超過",
+    "startFailed": "エージェントを起動できません",
+    "baseRefUnavailable": "ベース参照が見つかりません",
+    "other": "失敗"
+  },
+  "advice": {
+    "auth": "対象の環境で同じユーザーとして対応する CLI を一度実行し、ログインしてください。",
+    "quota": "利用枠がリセットされてから再試行するか、別のエージェントやモデルに切り替えてください。",
+    "transient": "一時的な問題です。少し待ってからもう一度メッセージを送信してください。",
+    "newContext": "次のメッセージを送信すると新しいコンテキストで続行します。worktree 内の変更はそのまま保持されます。",
+    "modelUnavailable": "別のモデルを選択して新しいタスクを開始してください。",
+    "limitReached": "「続けて」と送信すると処理を続行できます。",
+    "resume": "メッセージをもう一度送信するとタスクを再開できます。",
+    "startFailed": "Hermesh の設定から該当する環境のページを開き、エージェントを起動できない原因を確認してください。",
+    "baseRefUnavailable": "ベース参照名と、プロジェクトのリモートリポジトリに該当のブランチまたはタグが存在するか確認してください（環境はそこから取得します）。その後、このタスクでもう一度メッセージを送信して再試行してください。"
+  },
+  "headline": {
+    "auth": "{{agent}} にログインしていません",
+    "quota": "{{agent}} の利用枠を使い切りました",
+    "rateLimit": "{{agent}} がレート制限に達しました",
+    "serviceBusy": "{{agent}} のサービスが混雑しています",
+    "providerError": "{{agent}} のモデルサービスでエラーが発生しました",
+    "network": "{{agent}} のネットワーク接続が切れました",
+    "contextOverflow": "{{agent}} のコンテキストが上限に達しました",
+    "modelUnavailable": "{{agent}} ではこのモデルを利用できません",
+    "invalidRequest": "{{agent}} のリクエストが拒否されました",
+    "refused": "モデルがこのタスクを拒否しました",
+    "limitReached": "{{agent}} がステップ数の上限に達しました",
+    "resumeRejected": "{{agent}} は以前の会話を再開できませんでした",
+    "agentCrashed": "{{agent}} が予期せず終了しました",
+    "daemonRestarted": "Hermesh のバックグラウンドサービスが再起動したため中断されました",
+    "stalled": "{{agent}} が長時間進行しませんでした",
+    "timeout": "このターンは制限時間を超過しました",
+    "startFailed": "{{agent}} を起動できませんでした",
+    "baseRefUnavailable": "worktree のベース参照が見つかりませんでした",
+    "other": "{{agent}} でエラーが発生しました"
+  },
+  "notice": {
+    "startedTitle": "新しいタスク · {{grant}} が開始",
+    "startedTitleAnon": "新しいタスク",
+    "questionTitle": "回答を待っています",
+    "requestTitle": "確認が必要です",
+    "requestCommandTitle": "コマンド実行の許可リクエスト",
+    "requestToolTitle": "ツール権限のリクエスト",
+    "requestPlanTitle": "プランの確認リクエスト",
+    "requestSecretTitle": "シークレットの入力が必要",
+    "requestBody": "セッションを開いてリクエストを確認してください。",
+    "failedTitle": "失敗 · {{reason}}",
+    "failedFallback": "セッションを開いて詳細を確認してください。",
+    "turnDoneTitle": "完了",
+    "turnDoneTitleDiff": "完了 · +{{insertions}} −{{deletions}}",
+    "youSaid": "あなた: {{text}}",
+    "herName": "Her",
+    "herTitle": "{{name}} · {{environment}}",
+    "herApprovalTitle": "{{name}} · 承認待ち",
+    "herQuestionTitle": "{{name}} · 回答待ち",
+    "pairingMachine": "環境としての参加リクエスト",
+    "pairingDevice": "信頼済みデバイスへの登録リクエスト",
+    "pairingClient": "接続リクエスト",
+    "pairingSubtitle": "{{label}} · 確認コード {{code}}",
+    "pairingBody": "確認コードが一致する場合のみ承認し、心当たりがなければ拒否してください。"
+  },
+  "pairing": {
+    "machine": "「{{label}}」が環境として参加を求めています",
+    "device": "「{{label}}」が信頼済みデバイスへの登録を求めています",
+    "client": "「{{label}}」が接続を求めています"
+  },
+  "signin": {
+    "badCenter": "無効なサーバーアドレスです: {{center}}",
+    "httpStatus": "{{url}}: HTTP {{status}}",
+    "notJson": "{{url}}: 有効な JSON ではありません",
+    "badConnectURL": "サーバーから無効な接続アドレスが返されました: {{url}}"
+  },
+  "resolution": {
+    "answeredByYou": "あなたの回答: {{answers}}",
+    "answeredBy": "{{name}} の回答: {{answers}}",
+    "declinedByYou": "質問をスキップしました",
+    "declinedBy": "{{name}} が質問をスキップしました",
+    "timedOut": "応答がなかったため、エージェントが自律的に続行しました",
+    "withdrawn": "質問は取り下げられました",
+    "skipped": "スキップ済み",
+    "separator": " / "
+  },
+  "steps": {
+    "read": {
+      "done": "読み取り完了",
+      "doing": "読み取り中",
+      "count_other": "{{count}} 個のファイルを読み取り"
+    },
+    "search": {
+      "done": "検索完了",
+      "doing": "検索中",
+      "count_other": "{{count}} 回検索"
+    },
+    "edit": {
+      "done": "編集完了",
+      "doing": "編集中",
+      "count_other": "{{count}} 個のファイルを編集"
+    },
+    "shell": {
+      "done": "実行完了",
+      "doing": "実行中",
+      "count_other": "{{count}} 件のコマンドを実行"
+    },
+    "network": {
+      "done": "アクセス完了",
+      "doing": "アクセス中",
+      "count_other": "{{count}} ページにアクセス"
+    },
+    "mcp": {
+      "done": "呼び出し完了",
+      "doing": "呼び出し中",
+      "count_other": "{{count}} 個のツールを呼び出し"
+    },
+    "other": {
+      "done": "使用完了",
+      "doing": "使用中",
+      "count_other": "{{count}} 個のツールを使用"
+    },
+    "deny": {
+      "done": "拒否済み",
+      "count_other": "{{count}} 件の操作を拒否"
+    },
+    "separator": "、"
+  },
+  "workspace": {
+    "fetching": "リモートから取得中",
+    "fetchFailed": "リモートから取得できませんでした",
+    "creating": "worktree を作成中 · 派生元",
+    "created": "{{base}} から新しいブランチを作成",
+    "createFailed": "worktree を作成できませんでした",
+    "switching": "ブランチを切り替え中",
+    "switched": "ブランチを切り替えました",
+    "switchFailed": "ブランチを切り替えられませんでした",
+    "switchFailedHeadline": "{{target}} に切り替えられませんでした",
+    "switchFailedHint": "現在のフォルダは {{current}} にあり、未コミットの変更があります。このまま {{current}} で続けるか、変更をコミットまたは stash してから再試行してください。",
+    "stayOnBranch": "{{branch}} のまま続行",
+    "kept": "現在のディレクトリで作業中 · ブランチ",
+    "why": "理由",
+    "where": "作業場所",
+    "worktree": "独立した worktree",
+    "inPlace": "現在のディレクトリ",
+    "branch": "ブランチ",
+    "was": "{{branch}}（変更前: {{previous}}）",
+    "from": "派生元",
+    "folder": "フォルダ",
+    "stopped": "完了前に停止しました"
+  }
+}

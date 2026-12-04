@@ -96,5 +96,37 @@ struct HerProviderInstallTests {
         #expect(en.contains("@openai/codex@0.172.0"))
         #expect(en.contains("install Node.js and npm"))
         #expect(en.contains("codex login"))
+
+        let ja = herProviderInstallPrompt(
+            kind: .install,
+            agent: "cursor",
+            machineName: "yee-homebook",
+            docURL: "https://cursor.com/docs/cli/installation",
+            loginCmd: "cursor-agent login",
+            locale: "ja-JP"
+        )
+        #expect(ja.contains("Cursor"))
+        #expect(ja.contains("yee-homebook"))
+        #expect(ja.contains("https://cursor.com/docs/cli/installation"))
+        #expect(ja.contains("cursor-agent login"))
+        #expect(ja.contains("環境"))
+        #expect(!ja.contains("マシン"))
+
+        let ko = herProviderInstallPrompt(
+            kind: .fixBroken,
+            agent: "claude",
+            machineName: "dev-mac",
+            docURL: "https://docs.anthropic.com/claude-code",
+            failureDetail: "binary not executable",
+            loginCmd: "claude login",
+            locale: "ko-KR"
+        )
+        #expect(ko.contains("Claude Code"))
+        #expect(ko.contains("dev-mac"))
+        #expect(ko.contains("https://docs.anthropic.com/claude-code"))
+        #expect(ko.contains("binary not executable"))
+        #expect(ko.contains("claude login"))
+        #expect(ko.contains("환경"))
+        #expect(!ko.contains("머신"))
     }
 }

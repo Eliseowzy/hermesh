@@ -37,7 +37,7 @@ type MdNode = {
 };
 
 const webScheme = /^https?:\/\//i;
-const wideChar = /[　-〿㐀-鿿＀-￯]/;
+const wideChar = /[\u1100-\u11ff\u3000-\u318f\u3400-\u9fff\uac00-\ud7af\uff00-\uffef]/;
 const calloutMark = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:[ \t]+|\n|$)/i;
 
 const prUrlInLinkRE = /^https:\/\/([A-Za-z0-9.-]+)\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/pull\/([1-9]\d{0,8})(?:[/?#]|$)/i;

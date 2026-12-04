@@ -27,11 +27,88 @@ test("the first preferred language the app has wins; Traditional Chinese isn't S
   for (const [system, want] of [
     [["zh-Hant-TW", "en"], "en"],
     [["fr-FR", "zh-Hans-CN", "en"], "zh-CN"],
-    [["ja"], "en"],
+    [["ja-JP", "en"], "ja"],
+    [["ko-KR", "en"], "ko"],
+    [["fr-FR"], "en"],
   ] as const) {
     const { app, page } = await launch(undefined, { systemLanguages: [...system] });
     await expect.poll(() => lang(page), { message: system.join(", ") }).toBe(want);
     await app.close();
+  }
+});
+
+async function expectNoClippedControls(page: Page, context: string) {
+  const clipped = await page.evaluate(() => {
+    const bad: string[] = [];
+    for (const el of document.querySelectorAll<HTMLElement>("button, [role=tab], .frow > label, .frow > .fl, .seg button, .look-cap")) {
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) continue;
+      const cs = getComputedStyle(el);
+      if (cs.textOverflow === "ellipsis" || cs.overflowX === "auto" || cs.overflowX === "scroll") continue;
+      if (el.scrollWidth > el.clientWidth + 2) {
+        bad.push(`${el.tagName.toLowerCase()}.${el.className}: "${(el.textContent ?? "").trim().slice(0, 30)}" (${el.scrollWidth} > ${el.clientWidth})`);
+      }
+    }
+    return bad;
+  });
+  expect(clipped, `clipped controls in ${context}`).toEqual([]);
+}
+
+test("on Japanese and Korean systems the app renders menus, pages, and settings without layout overflow", async () => {
+  for (const c of [
+    {
+      sys: "ja-JP",
+      code: "ja",
+      menus: ["ファイル", "編集", "表示", "タスク", "ウィンドウ", "ヘルプ"],
+      overview: "概要",
+      usage: "使用量",
+      settingsNav: "設定",
+      pages: ["一般", "通知", "アクセス権", "アカウントとデバイス"],
+    },
+    {
+      sys: "ko-KR",
+      code: "ko",
+      menus: ["파일", "편집", "보기", "작업", "창", "도움말"],
+      overview: "개요",
+      usage: "사용량",
+      settingsNav: "설정",
+      pages: ["일반", "알림", "액세스 권한", "계정 및 기기"],
+    },
+  ] as const) {
+    const { app, page } = await launch(undefined, { systemLanguages: [c.sys] });
+    try {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await expect.poll(() => lang(page)).toBe(c.code);
+      await expect.poll(() => menus(app)).toEqual([...appMenu, ...c.menus]);
+      await expect(page.getByRole("heading", { name: c.overview, level: 1 })).toBeVisible();
+      await expectNoClippedControls(page, `${c.code} overview`);
+
+      await page.getByRole("tab", { name: c.usage }).click();
+      await expectNoClippedControls(page, `${c.code} usage`);
+
+      await page.getByTestId("nav-new-thread").click();
+      await expect(page.getByTestId("thread-page")).toBeVisible();
+      await expectNoClippedControls(page, `${c.code} new-thread`);
+
+      const [settings] = await Promise.all([app.waitForEvent("window"), page.evaluate(() => window.hermesh?.openSettings())]);
+      await settings.waitForLoadState();
+      await expect.poll(() => lang(settings)).toBe(c.code);
+      const nav = settings.getByRole("navigation", { name: c.settingsNav });
+      await expect(nav).toBeVisible();
+      await expectNoClippedControls(settings, `${c.code} settings:initial`);
+      for (const tab of c.pages) {
+        await nav.getByRole("button", { name: new RegExp(`^${tab}`) }).click();
+        await expectNoClippedControls(settings, `${c.code} settings:${tab}`);
+      }
+      const envRows = settings.locator(".set-side .nav-i");
+      const count = await envRows.count();
+      for (let i = 0; i < count; i++) {
+        await envRows.nth(i).click();
+        await expectNoClippedControls(settings, `${c.code} settings:row-${i}`);
+      }
+    } finally {
+      await app.close();
+    }
   }
 });
 
@@ -45,6 +122,8 @@ test("a language chosen in settings takes over from the next start", async () =>
   const select = general.getByRole("combobox", { name: "Language" });
   await expect(select).toHaveValue("system");
   await expect(select.getByRole("option", { name: "System (English)" })).toBeAttached();
+  await expect(select.getByRole("option", { name: "日本語" })).toBeAttached();
+  await expect(select.getByRole("option", { name: "한국어" })).toBeAttached();
   await expect(general.getByRole("button", { name: "Restart Now" })).toHaveCount(0);
 
   await select.selectOption("zh-CN");

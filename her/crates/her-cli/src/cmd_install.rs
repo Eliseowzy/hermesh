@@ -56,6 +56,8 @@ pub async fn install(component: &str) -> anyhow::Result<u8> {
         println!("{}", her_core::lang::say(
             "It also needs Accessibility and Screen Recording for the terminal app that runs her: System Settings › Privacy & Security.",
             "还要给运行 her 的终端程序授予辅助功能和屏幕录制权限：系统设置 › 隐私与安全性。",
+            "her を実行するターミナルアプリに「アクセシビリティ」と「画面収録」の権限も付与してください：システム設定 › プライバシーとセキュリティ。",
+            "her를 실행하는 터미널 앱에 손쉬운 사용 및 화면 기록 권한도 부여해야 합니다: 시스템 설정 › 개인정보 보호 및 보안.",
         ));
     }
     Ok(0)

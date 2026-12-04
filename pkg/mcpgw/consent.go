@@ -219,8 +219,19 @@ func hmacEqual(a, b string) bool { return a != "" && hmac.Equal([]byte(a), []byt
 // errorPage shows a problem in the browser; it never redirects.
 func (g *Gateway) errorPage(w http.ResponseWriter, r *http.Request, status int, msg string) {
 	lang, t := strings_(r)
-	if zh, ok := zhErrors[msg]; ok && lang == "zh" {
-		msg = zh
+	switch lang {
+	case "zh":
+		if zh, ok := zhErrors[msg]; ok {
+			msg = zh
+		}
+	case "ja":
+		if ja, ok := jaErrors[msg]; ok {
+			msg = ja
+		}
+	case "ko":
+		if ko, ok := koErrors[msg]; ok {
+			msg = ko
+		}
 	}
 	w.WriteHeader(status)
 	g.render(w, errorPageTmpl, consentData{T: t, Lang: lang, Message: msg})
@@ -245,6 +256,10 @@ func strings_(r *http.Request) (string, map[string]string) {
 		switch {
 		case strings.HasPrefix(tag, "zh"):
 			return "zh", zhText
+		case strings.HasPrefix(tag, "ja"):
+			return "ja", jaText
+		case strings.HasPrefix(tag, "ko"):
+			return "ko", koText
 		case strings.HasPrefix(tag, "en"):
 			return "en", enText
 		}
@@ -282,14 +297,44 @@ func (g *Gateway) device(ownerID, lang string) string {
 			}
 		}
 	}
-	zh := lang == "zh"
-	switch {
-	case ios && !mac:
-		return map[bool]string{false: "your iPhone", true: "iPhone"}[zh]
-	case mac && !ios:
-		return map[bool]string{false: "your Mac", true: "Mac"}[zh]
+	switch lang {
+	case "zh":
+		switch {
+		case ios && !mac:
+			return "iPhone"
+		case mac && !ios:
+			return "Mac"
+		default:
+			return "iPhone 或 Mac"
+		}
+	case "ja":
+		switch {
+		case ios && !mac:
+			return "iPhone"
+		case mac && !ios:
+			return "Mac"
+		default:
+			return "iPhone または Mac"
+		}
+	case "ko":
+		switch {
+		case ios && !mac:
+			return "iPhone"
+		case mac && !ios:
+			return "Mac"
+		default:
+			return "iPhone 또는 Mac"
+		}
+	default:
+		switch {
+		case ios && !mac:
+			return "your iPhone"
+		case mac && !ios:
+			return "your Mac"
+		default:
+			return "your iPhone or Mac"
+		}
 	}
-	return map[bool]string{false: "your iPhone or Mac", true: "iPhone 或 Mac"}[zh]
 }
 
 var enText = map[string]string{
@@ -374,6 +419,104 @@ var zhErrors = map[string]string{
 	"Something went wrong. Try connecting again.":                                                       "出了点问题，请重新连接。",
 }
 
+var jaText = map[string]string{
+	"title":         "%s を Hermesh に接続",
+	"verified":      "確認済みのアプリ",
+	"unverified":    "Hermesh はこのアプリを確認できませんでした。今 %s から接続を開始した場合のみ続行してください。",
+	"returns":       "完了後、%s に戻ります。",
+	"loopback":      "このアプリはお使いのコンピュータ上のプログラムに戻ります。どのプログラムもこのアプリを名乗れるため、ご自身で今開始した場合のみ接続してください。",
+	"account":       "アカウント",
+	"server":        "サーバー",
+	"can":           "{device} で承認すると、次の操作が可能になります：",
+	"can1":          "環境・プロジェクト・タスクの表示。",
+	"can2":          "Claude Code または Codex のタスクを開始して対話すること。選択したプロジェクト内ではフル権限で動作します。",
+	"custodian":     "この接続の鍵は %s が保管します。承認した範囲内でこのアプリとして動作でき、アプリがアクセスするタスクを閲覧できます。これらをご自身のコンピュータ内だけに留めるには、自前の Hermesh サーバーを運用してください。",
+	"nextApprove":   "次に、{device} の Hermesh で承認します。",
+	"nextMCPOff":    "Hermesh で MCP 接続がオフになっています。次に、{device} の Hermesh で「設定 › アクセス権」からオンにし、そこで承認してください。",
+	"mcpOffBody":    "Hermesh で MCP 接続がオフになっています。{device} の Hermesh で「設定 › アクセス権」からオンにし、そこで %s を承認してください。承認後すぐにアプリが使えるようになり、再接続は不要です。",
+	"nextSetup":     "Hermesh はまだセットアップされていません。今このまま接続しておき、iPhone または Mac で Hermesh をセットアップした後にアプリを承認できます。",
+	"connect":       "接続",
+	"cancel":        "キャンセル",
+	"approveTitle":  "{device} で承認",
+	"approveBody":   "{device} の Hermesh に %s の承認リクエストが届いています。そちらで承認してください。",
+	"waiting":       "{device} での承認を待っています…",
+	"later":         "後で完了する",
+	"connected":     "接続完了",
+	"connectedBody": "%s から Hermesh を利用できるようになりました。",
+	"oneMore":       "接続されました（あと 1 ステップ）",
+	"setupBody":     "iPhone または Mac に Hermesh をインストールし、このアカウントでセットアップして、表示されたら %s を承認してください。承認後すぐに使えるようになり、再接続は不要です。",
+	"download":      "Hermesh を入手",
+	"offlineBody":   "次回 {device} で Hermesh を開いたときに %s を承認してください。承認後すぐに使えるようになり、再接続は不要です。",
+	"continue":      "%s に戻る",
+	"ended":         "この接続は終了しました",
+	"errorTitle":    "接続できません",
+}
+
+var jaErrors = map[string]string{
+	"This page needs the link the app opened.":                                                          "このページを開くには、アプリから開かれたリンクが必要です。",
+	"Open the connection from the app again, in this browser.":                                          "このブラウザで、アプリからもう一度接続を開始してください。",
+	"This connection request has expired. Connect from the app again.":                                  "接続リクエストの有効期限が切れました。アプリからもう一度接続してください。",
+	"This connection request belongs to another account. Connect from the app again.":                   "この接続リクエストは別のアカウントのものです。アプリからもう一度接続してください。",
+	"The app could not be identified. Connect from the app again.":                                      "アプリを識別できませんでした。アプリからもう一度接続してください。",
+	"Something went wrong. Connect from the app again.":                                                 "問題が発生しました。アプリからもう一度接続してください。",
+	"This request came from another site.":                                                              "別のサイトからのリクエストです。",
+	"Sign in again, then connect from the app again.":                                                   "もう一度ログインしてから、アプリから再接続してください。",
+	"You have connected as many apps as Hermesh allows. Disconnect one in Hermesh, then connect again.": "接続可能なアプリ数の上限に達しています。Hermesh でいずれかを切断してから再接続してください。",
+	"The app's request is missing client_id or redirect_uri.":                                           "アプリのリクエストに client_id または redirect_uri がありません。",
+	"The app is not registered here. Remove the connection in the app and add it again.":                "このアプリはここに登録されていません。アプリ側で接続を削除してから再度追加してください。",
+	"The app asked to return to an address it did not register.":                                        "登録されていないアドレスへのリダイレクトが要求されました。",
+	"Something went wrong. Try connecting again.":                                                       "問題が発生しました。もう一度接続してみてください。",
+}
+
+var koText = map[string]string{
+	"title":         "%s 앱을 Hermesh에 연결",
+	"verified":      "확인된 앱",
+	"unverified":    "Hermesh에서 이 앱을 확인할 수 없습니다. 방금 %s에서 직접 연결을 시작한 경우에만 계속하세요.",
+	"returns":       "완료 후 %s 주소로 돌아갑니다.",
+	"loopback":      "이 앱은 내 컴퓨터의 프로그램으로 돌아갑니다. 컴퓨터의 어떤 프로그램이든 이 앱을 사칭할 수 있으므로, 방금 직접 시작한 경우에만 연결하세요.",
+	"account":       "계정",
+	"server":        "서버",
+	"can":           "{device}에서 승인하면 다음 작업을 수행할 수 있습니다:",
+	"can1":          "내 환경, 프로젝트, 작업 목록 조회.",
+	"can2":          "Claude Code 또는 Codex 작업을 시작하고 대화하기. 선택한 프로젝트 내에서 전체 권한으로 실행됩니다.",
+	"custodian":     "%s 서버가 이 연결의 키를 보관합니다. 승인한 범위 안에서 앱을 대신해 동작할 수 있으며 앱이 접근하는 작업을 볼 수 있습니다. 모든 데이터를 내 컴퓨터에만 두려면 자체 Hermesh 서버를 운영하세요.",
+	"nextApprove":   "다음 단계로, {device}의 Hermesh에서 승인합니다.",
+	"nextMCPOff":    "Hermesh에서 MCP 연결이 꺼져 있습니다. 다음 단계로 {device}의 Hermesh에서 ‘설정 › 액세스 권한’으로 이동해 MCP 연결을 켠 뒤 승인하세요.",
+	"mcpOffBody":    "Hermesh에서 MCP 연결이 꺼져 있습니다. {device}의 Hermesh에서 ‘설정 › 액세스 권한’으로 이동해 MCP 연결을 켠 뒤 %s 연결을 승인하세요. 승인 즉시 작동하며 다시 연결할 필요가 없습니다.",
+	"nextSetup":     "아직 Hermesh가 설정되지 않았습니다. 지금 먼저 연결해 두고, 나중에 iPhone이나 Mac에서 Hermesh를 설정한 뒤 앱을 승인할 수 있습니다.",
+	"connect":       "연결",
+	"cancel":        "취소",
+	"approveTitle":  "{device}에서 승인",
+	"approveBody":   "{device}의 Hermesh에서 %s 승인을 요청하고 있습니다. 해당 기기에서 승인해 주세요.",
+	"waiting":       "{device}의 승인을 기다리는 중…",
+	"later":         "나중에 완료",
+	"connected":     "연결됨",
+	"connectedBody": "이제 %s에서 Hermesh를 사용할 수 있습니다.",
+	"oneMore":       "연결 완료, 한 단계만 더 진행하세요",
+	"setupBody":     "iPhone이나 Mac에 Hermesh를 설치하고 이 계정으로 설정한 뒤, 요청이 표시되면 %s 연결을 승인하세요. 승인 즉시 작동하며 다시 연결할 필요가 없습니다.",
+	"download":      "Hermesh 다운로드",
+	"offlineBody":   "다음에 {device}에서 Hermesh를 열 때 %s 연결을 승인하세요. 승인 즉시 작동하며 다시 연결할 필요가 없습니다.",
+	"continue":      "%s 앱으로 돌아가기",
+	"ended":         "이 연결이 종료되었습니다",
+	"errorTitle":    "연결할 수 없음",
+}
+
+var koErrors = map[string]string{
+	"This page needs the link the app opened.":                                                          "이 페이지는 앱에서 연 링크를 통해 접속해야 합니다.",
+	"Open the connection from the app again, in this browser.":                                          "이 브라우저에서 앱을 통해 연결을 다시 시작해 주세요.",
+	"This connection request has expired. Connect from the app again.":                                  "이 연결 요청이 만료되었습니다. 앱에서 다시 연결해 주세요.",
+	"This connection request belongs to another account. Connect from the app again.":                   "이 연결 요청은 다른 계정에 속해 있습니다. 앱에서 다시 연결해 주세요.",
+	"The app could not be identified. Connect from the app again.":                                      "앱을 식별할 수 없습니다. 앱에서 다시 연결해 주세요.",
+	"Something went wrong. Connect from the app again.":                                                 "문제가 발생했습니다. 앱에서 다시 연결해 주세요.",
+	"This request came from another site.":                                                              "다른 사이트에서 보낸 요청입니다.",
+	"Sign in again, then connect from the app again.":                                                   "다시 로그인한 다음 앱에서 다시 연결해 주세요.",
+	"You have connected as many apps as Hermesh allows. Disconnect one in Hermesh, then connect again.": "연결 가능한 최대 앱 수에 도달했습니다. Hermesh에서 기존 앱 하나를 연결 해제한 뒤 다시 시도해 주세요.",
+	"The app's request is missing client_id or redirect_uri.":                                           "앱 요청에 client_id 또는 redirect_uri가 누락되었습니다.",
+	"The app is not registered here. Remove the connection in the app and add it again.":                "이곳에 등록되지 않은 앱입니다. 앱에서 연결을 삭제한 후 다시 추가해 주세요.",
+	"The app asked to return to an address it did not register.":                                        "앱이 등록되지 않은 주소로 돌아가도록 요청했습니다.",
+	"Something went wrong. Try connecting again.":                                                       "문제가 발생했습니다. 다시 연결해 보세요.",
+}
+
 var funcs = template.FuncMap{
 	"f": func(format string, a ...any) string { return fmt.Sprintf(format, a...) },
 }
@@ -384,6 +527,8 @@ const pageHead = `<!doctype html><html lang="{{.Lang}}"><head><meta charset="utf
 :root{--ink:#1d1d1f;--muted:#6e6e73;--line:#e5e5ea;--bg:#f5f5f7;--card:#fff;--accent:#2f6fde;--warn:#b25000}
 @media (prefers-color-scheme:dark){:root{--ink:#f5f5f7;--muted:#a1a1a6;--line:#38383a;--bg:#000;--card:#1c1c1e;--accent:#5b8ff0;--warn:#ff9f0a}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Inter","PingFang SC",sans-serif}
+html:lang(ja) body{font-family:-apple-system,BlinkMacSystemFont,"Inter","Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Meiryo","Noto Sans JP",sans-serif;line-break:strict}
+html:lang(ko) body{font-family:-apple-system,BlinkMacSystemFont,"Inter","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;word-break:keep-all;overflow-wrap:break-word}
 main{max-width:440px;margin:8vh auto;padding:0 16px}.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:28px}
 h1{font-size:20px;font-weight:600;margin:0 0 8px}p{margin:8px 0}.muted{color:var(--muted);font-size:13px}.warn{color:var(--warn);font-size:13px}
 ul{margin:8px 0 8px 18px;padding:0}li{margin:4px 0}.row{display:flex;gap:8px;margin-top:20px}

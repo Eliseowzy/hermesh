@@ -727,3 +727,69 @@ func TestHerClientMetadataDocument(t *testing.T) {
 		t.Fatalf("authorize: %d\n%s", res.StatusCode, page)
 	}
 }
+
+func TestConsentLocalization(t *testing.T) {
+	for lang, table := range map[string]map[string]string{"zh": zhText, "ja": jaText, "ko": koText} {
+		for k := range enText {
+			if strings.TrimSpace(table[k]) == "" {
+				t.Errorf("%sText missing key %q", lang, k)
+			}
+		}
+		for k := range table {
+			if _, ok := enText[k]; !ok {
+				t.Errorf("%sText has unknown key %q", lang, k)
+			}
+		}
+	}
+	for lang, errs := range map[string]map[string]string{"zh": zhErrors, "ja": jaErrors, "ko": koErrors} {
+		if len(errs) != len(zhErrors) {
+			t.Errorf("%sErrors has %d entries, want %d", lang, len(errs), len(zhErrors))
+		}
+		for k, v := range errs {
+			if strings.TrimSpace(v) == "" {
+				t.Errorf("%sErrors[%q] is empty", lang, k)
+			}
+		}
+	}
+
+	f := newFixture(t, func(c *Config) { c.Issuer = "https://hermesh.test" })
+	for _, tc := range []struct {
+		accept   string
+		lang     string
+		title    string
+		verified string
+		errWant  string
+	}{
+		{"ja-JP,ja;q=0.9,en;q=0.8", `lang="ja"`, "Her を Hermesh に接続", "確認済みのアプリ", "このページを開くには、アプリから開かれたリンクが必要です。"},
+		{"ko-KR,ko;q=0.9,en;q=0.8", `lang="ko"`, "Her 앱을 Hermesh에 연결", "확인된 앱", "이 페이지는 앱에서 연 링크를 통해 접속해야 합니다."},
+	} {
+		b := f.browser()
+		req, _ := http.NewRequest(http.MethodGet, f.authorizeURL("https://hermesh.test/oauth/client.json", "http://127.0.0.1:63251/callback", nil), nil)
+		req.Header.Set("Accept-Language", tc.accept)
+		res, err := b.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		page := string(raw)
+		for _, want := range []string{tc.lang, tc.title, tc.verified} {
+			if !strings.Contains(page, want) {
+				t.Fatalf("consent (%s) missing %q:\n%s", tc.accept, want, page)
+			}
+		}
+
+		errReq, _ := http.NewRequest(http.MethodGet, f.srv.URL+"/oauth/consent", nil)
+		errReq.Header.Set("Accept-Language", tc.accept)
+		errRes, err := b.Do(errReq)
+		if err != nil {
+			t.Fatal(err)
+		}
+		errRaw, _ := io.ReadAll(errRes.Body)
+		errRes.Body.Close()
+		errPage := string(errRaw)
+		if errRes.StatusCode != 400 || !strings.Contains(errPage, tc.lang) || !strings.Contains(errPage, tc.errWant) {
+			t.Fatalf("error page (%s): %d\n%s", tc.accept, errRes.StatusCode, errPage)
+		}
+	}
+}

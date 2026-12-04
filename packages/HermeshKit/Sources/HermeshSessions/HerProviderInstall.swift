@@ -52,14 +52,14 @@ public func herProviderInstallPrompt(
     locale: String = Locale.preferredLanguages.first ?? "en"
 ) -> String {
     let title = agentTitle(agent)
-    let zh = locale.lowercased().hasPrefix("zh")
+    let lower = locale.lowercased()
     let env = machineName.trimmingCharacters(in: .whitespacesAndNewlines)
     let doc = docURL?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     let detail = failureDetail?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     let pkg = packageSpec?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     let login = loginCmd?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
 
-    if zh {
+    if lower.hasPrefix("zh") {
         var parts: [String] = []
         switch kind {
         case .fixManaged:
@@ -84,6 +84,60 @@ public func herProviderInstallPrompt(
             parts.append("如果还需要账号登录，完成后提醒我运行 `\(login)`。")
         }
         return parts.joined()
+    }
+
+    if lower.hasPrefix("ja") {
+        var parts: [String] = []
+        switch kind {
+        case .fixManaged:
+            let envPart = env.isEmpty ? "" : "（\(env)）"
+            let pkgPart = pkg.isEmpty ? "" : "（npmパッケージ \(pkg)）"
+            let detailPart = detail.isEmpty ? "" : "：\(detail)"
+            parts.append("この環境\(envPart)で\(title)\(pkgPart)の自動インストールに失敗しました\(detailPart)。")
+            parts.append("不足している依存関係や環境の問題を診断・修復し、\(title) CLIのインストールを完了してください。")
+        case .fixBroken:
+            let envPart = env.isEmpty ? "" : "（\(env)）"
+            let detailPart = detail.isEmpty ? "" : "：\(detail)"
+            let docPart = doc.isEmpty ? "" : "（公式ドキュメント：\(doc)）"
+            parts.append("この環境\(envPart)上の\(title) CLIが現在正常に動作していません\(detailPart)。")
+            parts.append("原因を調査して\(title) CLIをセットアップしてください\(docPart)。")
+        case .install:
+            let envPart = env.isEmpty ? "" : "（\(env)）"
+            let docPart = doc.isEmpty ? "" : "（公式ドキュメント：\(doc)）"
+            parts.append("この環境\(envPart)に\(title) CLIをインストールしてください\(docPart)。")
+        }
+        parts.append("インストール後は、実行ファイルがデフォルトのPATHで利用可能であることを確認し、--versionの出力をチェックしてください。")
+        if !login.isEmpty {
+            parts.append("その後にアカウントへのサインインが必要な場合は、`\(login)` を実行するよう案内してください。")
+        }
+        return parts.joined()
+    }
+
+    if lower.hasPrefix("ko") {
+        var parts: [String] = []
+        switch kind {
+        case .fixManaged:
+            let envPart = env.isEmpty ? "" : "(\(env))"
+            let pkgPart = pkg.isEmpty ? "" : "(npm 패키지 \(pkg))"
+            let detailPart = detail.isEmpty ? "" : ": \(detail)"
+            parts.append("현재 환경\(envPart)에서 \(title)\(pkgPart) 자동 설치에 실패했습니다\(detailPart).")
+            parts.append("누락된 필수 구성 요소나 환경 문제를 진단하고 해결한 뒤 \(title) CLI 설치를 완료해 주세요.")
+        case .fixBroken:
+            let envPart = env.isEmpty ? "" : "(\(env))"
+            let detailPart = detail.isEmpty ? "" : ": \(detail)"
+            let docPart = doc.isEmpty ? "" : " (공식 문서: \(doc))"
+            parts.append("현재 환경\(envPart)의 \(title) CLI가 정상적으로 실행되지 않습니다\(detailPart).")
+            parts.append("원인을 파악하고 \(title) CLI를 설정해 주세요\(docPart).")
+        case .install:
+            let envPart = env.isEmpty ? "" : "(\(env))"
+            let docPart = doc.isEmpty ? "" : " (공식 설치 문서: \(doc))"
+            parts.append("현재 환경\(envPart)에 \(title) CLI를 설치해 주세요\(docPart).")
+        }
+        parts.append("설치 후에는 기본 PATH에서 실행 파일을 사용할 수 있는지 확인하고 --version 출력을 점검해 주세요.")
+        if !login.isEmpty {
+            parts.append("이후 계정 로그인이 필요하면 `\(login)` 명령을 실행하도록 알려 주세요.")
+        }
+        return parts.joined(separator: " ")
     }
 
     var parts: [String] = []

@@ -598,8 +598,8 @@ private func item(_ i: ListItem, claimed: inout [String], basePath: String) -> M
 }
 
 private let web = #/^https?:\/\//#.ignoresCase()
-/// Chinese text and punctuation: a bare link ends before them.
-private let wide = #/[\x{3000}-\x{303F}\x{3400}-\x{9FFF}\x{FF00}-\x{FFEF}]/#
+/// CJK and Hangul text and punctuation: a bare link ends before them.
+private let wide = #/[\x{3000}-\x{30FF}\x{3130}-\x{318F}\x{3400}-\x{9FFF}\x{AC00}-\x{D7AF}\x{FF00}-\x{FFEF}]/#
 
 private func inlines(_ m: Markup, basePath: String) -> AttributedString {
     m.children.reduce(into: AttributedString()) { $0 += inline($1, basePath: basePath) }
@@ -656,7 +656,7 @@ private func inline(_ m: Markup, basePath: String) -> AttributedString {
 private func bareLinks(_ text: String) -> AttributedString {
     var out = AttributedString()
     var rest = text[...]
-    while let m = rest.firstMatch(of: #/(?:https?:\/\/|www\.)[^\s<>\x{3000}-\x{303F}\x{3400}-\x{9FFF}\x{FF00}-\x{FFEF}]+/#.ignoresCase()) {
+    while let m = rest.firstMatch(of: #/(?:https?:\/\/|www\.)[^\s<>\x{3000}-\x{30FF}\x{3130}-\x{318F}\x{3400}-\x{9FFF}\x{AC00}-\x{D7AF}\x{FF00}-\x{FFEF}]+/#.ignoresCase()) {
         var url = m.output[...]
         while let last = url.last, ".,:;!?'\")*_~".contains(last) { url = url.dropLast() }
         out += AttributedString(String(rest[..<m.range.lowerBound]))
@@ -862,7 +862,7 @@ private struct BlockView: View {
         if let hit = longestWordCache[key] { return hit }
         var font = UIFont.preferredFont(forTextStyle: style.tableSize)
         if head, let bold = font.fontDescriptor.withSymbolicTraits(.traitBold) { font = UIFont(descriptor: bold, size: 0) }
-        let words = plain.split { c in c.isWhitespace || c.unicodeScalars.contains { (0x3000 ... 0x9FFF).contains($0.value) || (0xFF00 ... 0xFFEF).contains($0.value) } }
+        let words = plain.split { c in c.isWhitespace || c.unicodeScalars.contains { (0x3000 ... 0x9FFF).contains($0.value) || (0xAC00 ... 0xD7AF).contains($0.value) || (0xFF00 ... 0xFFEF).contains($0.value) } }
         let width = words.map { ceil(String($0).size(withAttributes: [.font: font]).width) }.max() ?? 0
         if longestWordCache.count > 4000 { longestWordCache.removeAll(keepingCapacity: true) }
         longestWordCache[key] = width

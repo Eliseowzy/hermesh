@@ -7,6 +7,8 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import enNotes from "../locales/en/releases.json";
+import jaNotes from "../locales/ja/releases.json";
+import koNotes from "../locales/ko/releases.json";
 import zhNotes from "../locales/zh-CN/releases.json";
 import { feedNotes, nextCheckDelay, nextUpdate, releaseCatalog, squirrelFailure, type ReleaseNote, type Update, type UpdateEvent, type UpdateInfo } from "../shared/update";
 import { prepareUpdateQuit } from "./daemon";
@@ -43,7 +45,7 @@ let linuxPackages: { deb?: LinuxPackage; rpm?: LinuxPackage } | undefined;
 let linuxDownloaded: { file: string; kind: "deb" | "rpm" } | undefined;
 let update: Update = { state: supported ? "idle" : "unsupported" };
 export const updateListeners = new Set<() => void>();
-const bundled = releaseCatalog(enNotes, zhNotes, __HERMESH_RELEASE_VERSION__);
+const bundled = releaseCatalog(enNotes, zhNotes, __HERMESH_RELEASE_VERSION__, jaNotes, koNotes);
 let notes: ReleaseNote[] = bundled;
 
 type Settings = {

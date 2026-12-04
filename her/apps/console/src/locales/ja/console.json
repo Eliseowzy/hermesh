@@ -1,0 +1,57 @@
+{
+  "nav": {
+    "label": "ページ",
+    "models": "モデル",
+    "connectors": "コネクタ",
+    "skills": "スキル",
+    "search": "Web 検索",
+    "browser": "ブラウザ",
+    "storage": "ストレージ"
+  },
+  "conn": {
+    "connecting": "Her に接続中…",
+    "unreachable": "このコンピュータ上の Her に接続できません。再試行しています…"
+  },
+  "back": "{{page}}に戻る",
+  "failedRead": "読み込めませんでした: {{error}}",
+  "undo": "取り消す",
+  "cancel": "キャンセル",
+  "close": "閉じる",
+  "error": {
+    "disconnected": "Her との接続が切断されました",
+    "notConnected": "まだ Her に接続されていません",
+    "signinTimedOut": "10 分以内にサインインが完了しませんでした。もう一度やり直してください。"
+  },
+  "time": {
+    "justNow": "たった今",
+    "minutesAgo_other": "{{count}} 分前",
+    "hoursAgo_other": "{{count}} 時間前",
+    "yesterday": "昨日"
+  },
+  "browser": {
+    "sites": "サイトの権限",
+    "allSites": "すべてのサイト",
+    "allSitesDesc": {
+      "ask": "各サイトを初めて使うときに確認します",
+      "navigate": "サイトはそのまま開き、操作する前に確認します",
+      "act": "確認せずにサイトを開いて操作します"
+    },
+    "siteLevel": "{{site}} の権限",
+    "level": {
+      "act": "開いて操作",
+      "navigate": "開くのみ",
+      "ask": "毎回確認",
+      "deny": "拒否"
+    },
+    "removeSite": "{{site}} を削除",
+    "exceptions": "例外",
+    "exceptionsEmpty": "例外はまだありません。会話で「常に許可」を選ぶとここに追加されます。",
+    "sitesNote": "両方のブラウザで共有されます。プライベートネットワーク上のアドレスは「すべてのサイト」の設定に従わず、初回使用時に毎回確認します。",
+    "addLabel": "追加するサイト",
+    "addLevel": "追加するサイトの権限",
+    "addPlaceholder": "example.com",
+    "add": "追加",
+    "badSite": "example.com や https://example.com のようにサイトを入力してください。",
+    "added": "{{site}}: {{level}}"
+  }
+}

@@ -1,0 +1,37 @@
+/* The signer's text in Japanese, by its English (the source, in the code). */
+
+/* A card row: its label and its value */
+"%@: %@" = "%1$@: %2$@";
+"Approve (Test)" = "承認（テスト）";
+"Approve with Touch ID" = "Touch IDで承認";
+"Denied: Hermesh can’t show this request in full" = "拒否されました: Hermeshはこのリクエストの全体を表示できません";
+"Deny" = "拒否";
+"Details" = "詳細";
+"Done" = "完了";
+"Enter on the new device" = "新しいデバイスで入力";
+"Enter on the new machine" = "新しい環境で入力";
+"Enter on “%@”" = "「%@」で入力";
+"Enter these two digits on the new device" = "新しいデバイスでこの2桁の数字を入力してください";
+"Enter these two digits on the new machine" = "新しい環境でこの2桁の数字を入力してください";
+"Enter these two digits on “%@”" = "「%@」でこの2桁の数字を入力してください";
+"Enter your login password to approve" = "ログインパスワードを入力して承認";
+"Hermesh Approval" = "Hermeshの承認";
+"Hermesh didn’t start this. It may come from the command line or another program on this Mac. If you didn’t start it, deny it." = "このリクエストはHermeshから開始されたものではありません。コマンドラインまたはこのMac上の別のプログラムから送信された可能性があります。心当たりがない場合は拒否してください。";
+"Hide Details" = "詳細を隠す";
+/* Where the program that made the request is */
+"Location: %@" = "場所: %@";
+"Must match the other side" = "相手側の表示と一致する必要があります";
+"Needs your confirmation" = "確認が必要です";
+"Nothing Was Signed" = "署名は行われませんでした";
+"OK" = "OK";
+"Once you do, it becomes a trusted device, just like this Mac." = "入力すると、このMacと同じように信頼済みデバイスになります。";
+"Once you do, it joins as a machine: it runs tasks and approves nothing." = "入力すると、実行環境として追加されます。タスクの実行のみを行い、承認権限は持ちません。";
+"Signing didn’t finish: %@" = "署名を完了できませんでした: %@";
+"Signing…" = "署名中…";
+"Technical Details" = "技術的な詳細";
+"Try Again" = "再試行";
+"Two digits" = "2桁の数字";
+"Use Password…" = "パスワードを使用…";
+"Verification code" = "確認コード";
+"Verification wasn’t completed." = "認証が完了しませんでした。";
+"Who: %@" = "要求元: %@";

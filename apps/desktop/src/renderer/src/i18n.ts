@@ -1,5 +1,5 @@
 import { pickLanguage } from "@hermesh/core";
-import { languages, setLanguage, useSystemWords, type Language } from "../../shared/i18n";
+import { i18n, languages, setLanguage, useSystemWords, type Language } from "../../shared/i18n";
 import { platform } from "./platform";
 
 // The page's language: the one the main process chose for this run, or (a
@@ -10,3 +10,6 @@ const lng: Language = chosen && languages.includes(chosen) ? chosen : pickLangua
 setLanguage(lng);
 if (platform !== "mac") useSystemWords(platform);
 document.documentElement.lang = lng;
+i18n.on("languageChanged", (next) => {
+  document.documentElement.lang = next;
+});

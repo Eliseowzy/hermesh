@@ -1,0 +1,318 @@
+{
+  "models": {
+    "subscription": "구독 사용",
+    "subscriptionNote": "각 계정의 구독 한도를 사용하며, API 키는 별도로 과금됩니다.",
+    "chatgpt": {
+      "forget": "계정 지우기",
+      "note": "ChatGPT 계정으로 로그인",
+      "waiting": "브라우저에서 로그인을 기다리는 중…",
+      "expired": "로그아웃되었습니다. 다시 로그인하세요.",
+      "openBrowser": "브라우저 열기",
+      "origin": "ChatGPT 구독",
+      "signedIn": "ChatGPT에 로그인됨",
+      "notStarted": "로그인이 시작되지 않았습니다"
+    },
+    "api": "API 및 사용자 지정 서비스",
+    "add": "서비스 추가",
+    "close": "닫기",
+    "connect": "로그인",
+    "disconnect": "연결 해제",
+    "remove": "제거",
+    "confirmRemove": "제거",
+    "cancel": "취소",
+    "setKey": "키 설정…",
+    "replaceKey": "키 교체…",
+    "state": {
+      "readyShown": "연결됨 · 모델 {{count}}개 중 {{shown}}개 표시"
+    },
+    "source": {
+      "stored": "자격 증명 저장소",
+      "env": "환경 변수 {{env}}",
+      "config": "models.toml",
+      "command": "명령어로 제공됨"
+    },
+    "elsewhere": {
+      "env": "이 컴퓨터의 her 환경에 설정되어 있습니다. 제거하려면 거기서 {{env}} 변수를 삭제하세요",
+      "config": "이 컴퓨터의 ~/.her/models.toml에 설정되어 있습니다. 제거하려면 해당 파일을 편집하세요"
+    },
+    "shownOf": "모델 {{count}}개 중 {{shown}}개 표시",
+    "manage": {
+      "open": "모델 관리",
+      "title": "{{name}} 모델",
+      "search": "모델 검색",
+      "refresh": "목록 새로고침",
+      "refreshing": "새로고침 중…",
+      "updated": "{{when}} 업데이트됨",
+      "shownOf": "메뉴에 {{count}}개 중 {{shown}}개 표시",
+      "source": {
+        "provider": "제공자의 모델 목록에서 가져옴",
+        "catalog": "공개 모델 카탈로그에서 가져옴",
+        "unsupported": "제공자가 모델 목록을 지원하지 않음",
+        "config": "models.toml에서 가져옴"
+      },
+      "failed": "마지막 새로고침 실패: {{message}}",
+      "unknown": "세부 정보 알 수 없음",
+      "deprecated": "종료됨",
+      "new": "신규",
+      "context": "{{size}} 컨텍스트",
+      "price": "백만 토큰당 {{price}}",
+      "inMenu": "모델 메뉴에 {{name}} 표시",
+      "none": "일치하는 모델 없음",
+      "like": "{{name}} 기반",
+      "guessed": "이름으로 추정: {{name}} 기반",
+      "configure": "세부 정보 설정",
+      "likeLabel": "유사한 기준 모델",
+      "likePlaceholder": "모델 검색, 예: gpt-4o",
+      "orFill": "또는 직접 입력",
+      "contextLabel": "컨텍스트 윈도우(토큰)",
+      "contextPlaceholder": "예: 128000",
+      "imagesLabel": "이미지 입력 지원",
+      "reasoningLabel": "추론(생각하기) 지원",
+      "save": "저장",
+      "clear": "자동 감지로 되돌리기",
+      "saved": "저장됨"
+    },
+    "plans": {
+      "title": "Token Plan",
+      "added": "연결됨",
+      "subtitle": "구독 중인 모델 플랜을 연결합니다",
+      "connect": "Token Plan 연결",
+      "chooseNote": "구독 중인 서비스를 선택한 다음 API 키를 입력하세요.",
+      "details": "연결 세부 정보",
+      "endpoint": "엔드포인트",
+      "protocol": "프로토콜",
+      "catalog": "모델",
+      "dynamicCatalog": "플랜 서비스에서 불러옴, 새로고침 가능",
+      "seedCatalog": "플랜 기본 목록, Her와 함께 업데이트됨",
+      "catalogNote": "기본 제공 모델 목록이 계정의 사용 권한을 보장하지는 않습니다. 실제 사용 가능 여부는 구독 플랜에 따릅니다.",
+      "getKey": "API 키 발급",
+      "keyPlaceholder": "이 플랜의 API 키 붙여넣기",
+      "removeNote": "이 환경에서 저장된 키만 제거하며, 제공자 측 구독은 그대로 유지됩니다.",
+      "unverified": "API 키가 저장되었으나 아직 연결을 확인하지 못했습니다. 첫 모델 요청 시 확인합니다.",
+      "replaced": "API 키가 교체되었습니다",
+      "replaceTitle": "키 교체",
+      "products": {
+        "bailian-token-plan": {
+          "name": "Bailian Token Plan",
+          "note": "Alibaba Cloud · 멀티 모델"
+        },
+        "tencent-token-plan": {
+          "name": "Tencent Cloud Token Plan",
+          "note": "일반 및 Hy 플랜 키 공유"
+        },
+        "volcengine-agent-plan": {
+          "name": "Volcengine Ark Agent Plan",
+          "note": "Agent Plan 전용 키"
+        },
+        "volcengine-coding-plan": {
+          "name": "Volcengine Ark Coding Plan",
+          "note": "Coding Plan 전용 키"
+        },
+        "zai-coding-plan": {
+          "name": "Z.ai GLM Coding Plan",
+          "note": "글로벌 계정"
+        },
+        "zhipu-coding-plan": {
+          "name": "Zhipu GLM Coding Plan",
+          "note": "중국 계정"
+        }
+      }
+    },
+    "custom": {
+      "tile": "사용자 지정 서비스",
+      "tileNote": "OpenAI 또는 Anthropic 호환",
+      "title": "사용자 지정 서비스",
+      "subtitle": "사내 게이트웨이, 프록시 또는 로컬 추론 서버",
+      "url": "주소",
+      "urlPlaceholder": "https://llm.example.com/v1",
+      "key": "API 키",
+      "keyOptional": "선택 사항, 로컬 서버는 보통 필요 없음",
+      "name": "이름",
+      "namePlaceholder": "비워 두면 호스트 이름 사용",
+      "advanced": "고급 설정",
+      "protocol": "프로토콜",
+      "protocolAuto": "자동 감지",
+      "models": "모델 이름",
+      "modelsNote": "서버가 모델 목록을 반환하지 않습니다. 사용할 모델 이름을 쉼표로 구분해 입력하세요",
+      "connect": "연결",
+      "detecting": "확인 중…",
+      "found": "모델 {{count}}개 발견, {{known}}개 세부 정보 확인됨",
+      "foundManual": "입력한 모델 이름으로 연결됨",
+      "protocols": "프로토콜: {{list}}",
+      "listSep": ", ",
+      "claudeMessages": "Claude 모델은 Anthropic Messages를, 나머지는 Chat Completions를 사용합니다",
+      "done": "완료",
+      "manage": "모델 관리",
+      "insecure": "암호화되지 않은 주소이므로 키가 평문으로 전송됩니다",
+      "builtin": "{{name}} 공식 주소입니다. 내장 연결을 사용하면 전용 추론 옵션과 요금 정보를 지원받을 수 있습니다",
+      "unsure": "Anthropic 프로토콜 지원 여부를 확인할 수 없습니다. 지원한다면 ‘고급 설정’에서 직접 선택하세요",
+      "note": {
+        "azure_deployments": "Azure 요청은 배포 이름을 사용합니다. 모델 이름과 다른 경우 ‘모델 관리’에서 추가하세요",
+        "bedrock_models": "Bedrock은 여기서 모델 목록을 제공하지 않으므로 모델 이름을 직접 입력하세요",
+        "vertex_token": "Vertex는 매시간 만료되는 토큰이 필요합니다. models.toml에서 api_key_command를 사용하세요",
+        "portkey_headers": "Portkey는 x-portkey-* 헤더로 라우팅합니다. models.toml의 headers에 추가하세요"
+      },
+      "error": {
+        "unreachable": "이 주소에 연결할 수 없습니다. 주소, 네트워크 또는 서비스 실행 여부를 확인하세요",
+        "tls": "이 주소의 인증서가 올바르지 않습니다",
+        "not_a_model_service": "모델 서비스가 아닌 것으로 보입니다. OpenAI 또는 Anthropic 호환 인터페이스를 찾지 못했습니다",
+        "key_required": "이 서비스는 API 키가 필요합니다",
+        "invalid_url": "사용할 수 없는 주소입니다: {{message}}",
+        "no_models": "모델 목록을 반환하지 않습니다. 모델 이름을 직접 입력하세요",
+        "key_rejected": "키가 거부되었습니다: {{message}}"
+      },
+      "details": "연결 세부 정보",
+      "address": "주소",
+      "recheck": "다시 확인",
+      "rechecked": "다시 확인됨",
+      "removeNote": "모델이 메뉴에서 사라지며 저장된 키도 함께 삭제됩니다",
+      "setKeyTitle": "키 설정",
+      "keySaved": "키 저장됨"
+    }
+  },
+  "key": {
+    "subtitle": "이 제공자의 API 키를 붙여넣으세요",
+    "where": "이 환경의 컴퓨터에 보관되며 Her만 읽을 수 있습니다",
+    "back": "뒤로",
+    "save": "저장",
+    "saving": "저장 중…",
+    "placeholder": "{{env}} 붙여넣기",
+    "fromEnv": "환경 변수 {{env}}에서 키를 찾았습니다. 여기에 저장한 키는 해당 변수가 설정되지 않았을 때만 사용됩니다.",
+    "rejected": "키가 거부되었습니다: {{message}}",
+    "unverified": "지금 제공자 측에서 키를 확인할 수 없지만 우선 저장했습니다",
+    "models_other": "모델 {{count}}개"
+  },
+  "search": {
+    "master": "모델의 웹 검색 허용",
+    "masterNote": "필요할 때 모델이 스스로 검색합니다. 검색어는 아래 서비스로 전송됩니다.",
+    "masterOn": "웹 검색이 켜졌습니다",
+    "masterOff": "웹 검색이 꺼졌습니다",
+    "services": "검색 서비스",
+    "intro": "위에서 아래 순서로 사용 가능한 첫 서비스를 먼저 쓰며, 실패하면 다음 서비스로 넘어갑니다. 드래그하여 순서를 바꾸세요.",
+    "current": "사용 중",
+    "noneLeft": "모든 서비스가 꺼져 있어 지금 모델이 검색할 수 없습니다.",
+    "grip": "드래그하거나 위아래 방향키로 {{name}} 순서 변경",
+    "gripTitle": "드래그하여 순서 변경",
+    "use": "{{name}} 사용",
+    "usedTitle": "검색에 사용함",
+    "skippedTitle": "검색 시 건너뜀",
+    "connect": "연결",
+    "addKey": "키 추가",
+    "more": "더보기",
+    "test": "검색 테스트",
+    "replaceKey": "키 교체",
+    "removeKey": "키 제거",
+    "needsAccount": "먼저 ‘모델’에서 {{name}} 계정을 연결하세요",
+    "fromEnv": "환경 변수 {{env}}의 키 사용",
+    "failed": "{{what}} · {{when}}",
+    "usedNext": ". 다음 서비스를 사용했습니다",
+    "failure": {
+      "auth_failed": "키 거부됨",
+      "quota_exhausted": "할당량 소진",
+      "rate_limited": "요청 제한됨",
+      "unreachable": "연결할 수 없음",
+      "bad_response": "응답을 읽을 수 없음"
+    },
+    "why": {
+      "auth_failed": "키 거부됨",
+      "quota_exhausted": "할당량 소진",
+      "rate_limited": "요청 제한 중",
+      "unreachable": "연결할 수 없음",
+      "bad_response": "응답을 읽을 수 없음"
+    },
+    "worked_other": "{{name}} 정상 작동 · 결과 {{count}}건 · {{seconds}}초",
+    "testFailed": "{{name}} 작동 실패: {{why}}",
+    "movedFirst": ", 맨 위로 이동됨",
+    "savedUntested": "키는 저장되었으나 테스트 요청이 통과하지 못했습니다",
+    "refused": "{{name}}에서 이 키를 거부하여 저장하지 않았습니다.",
+    "removeTitle": "{{name}} 키를 제거할까요?",
+    "removeNote": "자격 증명 저장소에서 키가 삭제되며 검색 시 이 서비스를 건너뜁니다.",
+    "removeNoteFree": "자격 증명 저장소에서 키가 삭제되며 이후 무료 등급으로 계속 검색합니다.",
+    "remove": "제거",
+    "removed": "키를 제거했습니다. 검색 시 {{name}} 서비스는 건너뜁니다",
+    "removedFree": "키를 제거했습니다. 무료 등급으로 계속 검색합니다",
+    "addTitle": "{{name}} 키 추가",
+    "replaceTitle": "{{name}} 키 교체",
+    "apiKey": "API 키",
+    "getKey": "{{name}}에서 발급받기",
+    "keychain": "자격 증명 저장소에 보관됨",
+    "cancel": "취소",
+    "saveAndTest": "저장 및 테스트",
+    "testing": "테스트 중…",
+    "sources": {
+      "deepseek": {
+        "desc": "모델 키 공유 · 1,000회당 $0.75"
+      },
+      "exa": {
+        "desc": "무료 등급, 키 필요 없음",
+        "keyed": "키 추가됨 · 1,000회당 $4, 매월 $10 무료",
+        "sheet": "키 없이도 작동합니다. 키를 등록하면 내 크레딧을 사용하며 한도가 높아집니다."
+      },
+      "parallel": {
+        "desc": "무료 등급, 키 필요 없음",
+        "keyed": "키 추가됨, 더 높은 한도",
+        "sheet": "키 없이도 작동합니다. 키를 등록하면 한도가 높아집니다."
+      },
+      "tavily": {
+        "desc": "월 1,000회 무료, 키 필요",
+        "keyed": "키 추가됨 · 월 1,000회 무료",
+        "sheet": "월 1,000회까지 무료이며 이후 건당 약 $0.008입니다."
+      },
+      "brave": {
+        "desc": "월 $5 무료 크레딧, 키 필요",
+        "keyed": "키 추가됨 · 월 $5 무료 크레딧",
+        "sheet": "월 $5 무료 크레딧(약 1,000회 검색)을 제공합니다. 가입 시 카드 등록이 필요합니다."
+      },
+      "bocha": {
+        "desc": "중국어 콘텐츠, 키 필요",
+        "keyed": "키 추가됨",
+        "sheet": "중국어 콘텐츠에 특화된 검색 서비스입니다."
+      }
+    }
+  },
+  "storage": {
+    "location": "위치",
+    "default": "기본 위치",
+    "custom": "HER_HOME으로 지정됨",
+    "copy": "경로 복사",
+    "copied": "경로 복사됨",
+    "onlyCopy": "이 폴더는 Her의 어시스턴트, 대화, 메모리 및 생성된 파일이 보관되는 유일한 사본입니다. 릴레이 서버나 다른 기기에는 보관되지 않으므로 이 컴퓨터의 백업에 포함하세요. Her 데이터를 지우면 함께 삭제됩니다.",
+    "usage": "보관 항목",
+    "total": "총 {{size}}",
+    "countedNote": "이 페이지를 열 때마다 집계합니다.",
+    "kind": {
+      "files": {
+        "name": "파일",
+        "desc": "어시스턴트와 대화가 만든 파일"
+      },
+      "sent": {
+        "name": "내게 보낸 파일",
+        "desc": "어시스턴트가 보낸 당시 상태 그대로의 파일 사본(같은 내용은 한 번만 보관)"
+      },
+      "conversations": {
+        "name": "대화",
+        "desc": "모든 대화 및 도구의 전체 출력"
+      },
+      "trash": {
+        "name": "삭제된 대화",
+        "desc": "삭제 시 별도로 옮겨지며 자동으로 지워지지 않음"
+      },
+      "memory": {
+        "name": "메모리",
+        "desc": "각 어시스턴트가 사용자와 업무에 대해 기억하는 내용"
+      },
+      "browser": {
+        "name": "브라우저",
+        "desc": "내장 브라우저의 로그인 정보 및 다운로드"
+      },
+      "cache": {
+        "name": "캐시",
+        "desc": "모델 목록, 커넥터 도구, 아이콘 및 로그(지워지면 다시 가져옴)"
+      },
+      "other": {
+        "name": "설정 및 기타",
+        "desc": "설정, 스킬, 루틴 등"
+      }
+    }
+  }
+}

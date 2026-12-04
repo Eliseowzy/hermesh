@@ -5,6 +5,8 @@
 import { headline, isWaiting, listed, offersTab } from "./panel.js";
 
 const msg = (name, ...args) => chrome.i18n.getMessage(name, args.map(String)) || name;
+const uiLang = chrome?.i18n?.getUILanguage?.();
+if (uiLang && document?.documentElement) document.documentElement.lang = uiLang.replace(/_/g, "-");
 const root = document.getElementById("root");
 
 function el(tag, props = {}, ...children) {

@@ -1,0 +1,143 @@
+{
+  "menu": {
+    "app": {
+      "about": "Hermesh について",
+      "services": "サービス",
+      "hide": "Hermesh を非表示",
+      "hideOthers": "ほかを非表示",
+      "unhide": "すべてを表示",
+      "quit": "Hermesh を終了"
+    },
+    "settings": "設定…",
+    "update": {
+      "install": "再起動してアップデート",
+      "check": "アップデートを確認…",
+      "details": "アップデートの詳細を表示…"
+    },
+    "file": {
+      "title": "ファイル",
+      "newGrant": "エージェントを接続…",
+      "addMachine": "環境を追加…",
+      "addProject": "プロジェクトを追加…",
+      "enterCode": "ペアリングコードを入力…",
+      "close": "ウィンドウを閉じる"
+    },
+    "edit": {
+      "title": "編集",
+      "undo": "取り消す",
+      "redo": "やり直す",
+      "cut": "カット",
+      "copy": "コピー",
+      "paste": "ペースト",
+      "selectAll": "すべてを選択",
+      "find": "タスクを検索…",
+      "search": "検索"
+    },
+    "view": {
+      "title": "表示",
+      "overview": "概要",
+      "nextAttention": "次の対応が必要なタスク",
+      "nextActive": "次の進行中のタスク",
+      "showInspector": "情報パネルを表示",
+      "hideInspector": "情報パネルを非表示",
+      "showSidebar": "サイドバーを表示",
+      "hideSidebar": "サイドバーを非表示",
+      "fullScreen": "フルスクリーンにする"
+    },
+    "session": {
+      "title": "タスク",
+      "answer": "質問に回答",
+      "interrupt": "このターンを中断",
+      "copyId": "タスク ID をコピー",
+      "archive": "アーカイブ",
+      "unarchive": "アーカイブを解除"
+    },
+    "window": {
+      "title": "ウィンドウ",
+      "minimize": "しまう",
+      "zoom": "拡大/縮小",
+      "settings": "設定"
+    },
+    "help": {
+      "title": "ヘルプ",
+      "help": "Hermesh ヘルプ",
+      "shortcuts": "キーボードショートカット",
+      "report": "問題を報告…",
+      "whatsNew": "新機能"
+    }
+  },
+  "settingsWindow": "設定",
+  "disconnectedGrant": "切断されたエージェント",
+  "anAgent": "エージェント",
+  "signInExpired": "サインインの有効期限が切れました。もう一度サインインしてください。",
+  "move": {
+    "title": "Hermesh を「アプリケーション」フォルダに移動しますか？",
+    "body": "バックグラウンドでの実行と自動アップデートを行うには、Hermesh を「アプリケーション」フォルダに配置する必要があります。移動後にそこから開き直します。",
+    "move": "「アプリケーション」フォルダに移動",
+    "quit": "終了",
+    "failedTitle": "Hermesh を「アプリケーション」フォルダに移動できませんでした",
+    "failedBody": "Finder で Hermesh を「アプリケーション」フォルダにドラッグし、そこから開いてください。",
+    "ok": "OK"
+  },
+  "tray": {
+    "open": "Hermesh を開く"
+  },
+  "signer": {
+    "declined": "Hermesh 署名ツールのセットアップ許可が Windows で承認されませんでした。署名ツールがないと、この PC にオーナーキーを保存できません。",
+    "notAdmin": "この PC を信頼済みデバイスにするには管理者アカウントが必要です。実行環境としてのみ参加するか、他のデバイスで承認してください。",
+    "uacOff": "ユーザー アカウント制御（UAC）が無効になっているため、他のプログラムがキーにアクセスできる状態です。この PC を信頼済みデバイスにするには UAC を有効にしてください。",
+    "noTPM": "この PC にはオーナーキーを保管するための TPM 2.0 セキュリティチップがありません。",
+    "failed": "Hermesh 署名ツールをセットアップできませんでした（エラー {{code}}）。",
+    "notRunning": "Hermesh 署名ツールが起動しませんでした。もう一度お試しください。",
+    "noService": "このコンピュータには Hermesh 署名ツールがインストールされていません。信頼済みデバイスにするにはパッケージ（.deb または .rpm）から Hermesh をインストールするか、実行環境としてのみ参加してください。",
+    "openSudo": "現在のアカウントはパスワード確認なしで root 権限を実行できる設定（sudo NOPASSWD）になっており、他のプログラムがキーにアクセスできる状態です。信頼済みデバイスにするには sudo でパスワードを要求するよう設定してください。",
+    "noPolkit": "このコンピュータにはパスワード確認を行うための polkit がありません。信頼済みデバイスにするには polkit をインストールしてください。",
+    "notYours": "Hermesh 署名ツールはこの Hermesh を監視できません：ソケットの所有者が一致しません。"
+  },
+  "herConsole": "Her コンソール — {{name}}",
+  "screenWindow": "リモートデスクトップ — {{name}}",
+  "herConsoleBad": "このコンソールアドレスは Hermesh で開ける対象ではありません。",
+  "daemon": {
+    "status": {
+      "running": "バックグラウンドサービス：実行中",
+      "stopped": "バックグラウンドサービス：停止中",
+      "starting": "バックグラウンドサービス：起動中…",
+      "stopping": "バックグラウンドサービス：停止処理中…",
+      "unavailable": "バックグラウンドサービス：未実行"
+    },
+    "stopMenu": "バックグラウンドサービスを停止…",
+    "startMenu": "バックグラウンドサービスを起動",
+    "startingMenu": "バックグラウンドサービスを起動中…",
+    "stoppingMenu": "バックグラウンドサービスを停止中…",
+    "lidAwakeMenu": "画面を閉じても実行を維持",
+    "quitKeepMenu": "ウィンドウのみ閉じる（バックグラウンドサービスを維持）",
+    "quitAndStopMenu": "終了してバックグラウンドサービスも停止…",
+    "stopTitle": "Hermesh のバックグラウンドサービスを停止しますか？",
+    "stopButton": "バックグラウンドサービスを停止",
+    "quitTitle": "Hermesh を終了するとバックグラウンドサービスも停止します",
+    "quitActiveTitle": "Hermesh を終了してバックグラウンドサービスを停止しますか？",
+    "quitAndStop": "サービスを停止して終了",
+    "quitKeepBackground": "バックグラウンドで実行を維持",
+    "cancel": "キャンセル",
+    "titleSeparator": "、",
+    "impactRunning_other": "• この Mac で実行中の {{count}} 件のタスクが中断されます（履歴は残り、現在のターンが停止します）。",
+    "impactRunning_win_other": "• この PC で実行中の {{count}} 件のタスクが中断されます（履歴は残り、現在のターンが停止します）。",
+    "impactRunning_linux_other": "• このコンピュータで実行中の {{count}} 件のタスクが中断されます（履歴は残り、現在のターンが停止します）。",
+    "impactRunningNamed_other": "• この Mac で実行中の {{count}} 件のタスクが中断されます（履歴は残り、現在のターンが停止します）：{{titles}}。",
+    "impactRunningNamed_win_other": "• この PC で実行中の {{count}} 件のタスクが中断されます（履歴は残り、現在のターンが停止します）：{{titles}}。",
+    "impactRunningNamed_linux_other": "• このコンピュータで実行中の {{count}} 件のタスクが中断されます（履歴は残り、現在のターンが停止します）：{{titles}}。",
+    "impactWaiting_other": "• この Mac で回答待ちの {{count}} 件のタスクは現在のターンを終了します。",
+    "impactWaiting_win_other": "• この PC で回答待ちの {{count}} 件のタスクは現在のターンを終了します。",
+    "impactWaiting_linux_other": "• このコンピュータで回答待ちの {{count}} 件のタスクは現在のターンを終了します。",
+    "impactScreen": "• {{viewer}} がこの Mac の画面を操作中です。セッションはただちに切断されます。",
+    "impactScreen_win": "• {{viewer}} がこの PC の画面を操作中です。セッションはただちに切断されます。",
+    "impactScreen_linux": "• {{viewer}} がこのコンピュータの画面を操作中です。セッションはただちに切断されます。",
+    "impactHer": "• この Mac 上の Her が停止し、返信と定期タスクが一時停止します。",
+    "impactHer_win": "• この PC 上の Her が停止し、返信と定期タスクが一時停止します。",
+    "impactHer_linux": "• このコンピュータ上の Her が停止し、返信と定期タスクが一時停止します。",
+    "impactApprovals_other": "• 保留中の接続または署名の承認リクエスト {{count}} 件がキャンセルされます。",
+    "impactOffline": "• サービスを再起動するまで、他のデバイス（iPhone など）やリモートエージェントからこの Mac に接続できなくなります。",
+    "impactOffline_win": "• サービスを再起動するまで、他のデバイス（iPhone など）やリモートエージェントからこの PC に接続できなくなります。",
+    "impactOffline_linux": "• サービスを再起動するまで、他のデバイス（iPhone など）やリモートエージェントからこのコンピュータに接続できなくなります。"
+  }
+}

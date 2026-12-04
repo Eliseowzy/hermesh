@@ -29,7 +29,9 @@
   <a href="#why-her">Why Her</a> ·
   <a href="#security">Security</a> ·
   <a href="https://hermesh.io">hermesh.io</a> ·
-  <a href="README.zh-CN.md">简体中文</a>
+  <a href="README.zh-CN.md">简体中文</a> ·
+  <a href="README.ja.md">日本語</a> ·
+  <a href="README.ko.md">한국어</a>
 </p>
 
 <p align="center">

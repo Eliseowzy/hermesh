@@ -208,7 +208,7 @@
 .cz-gap{margin-top:10px}
 .cz-broken{display:flex;flex-direction:column;gap:8px}
 .cz-sheet .fgroup .frow{gap:12px;padding:9px 13px}
-.cz-sheet .fgroup .frow>.fl{width:72px;color:var(--l2);font-size:12.5px}
+.cz-sheet .fgroup .frow>.fl{min-width:72px;width:auto;color:var(--l2);font-size:12.5px}
 .cz-sheet .fgroup .frow>.fv{justify-content:flex-start;text-align:left;color:var(--l1);overflow-wrap:anywhere}
 .cz-sheet .fgroup .frow>.fv.mono{font-size:12px}
 .cz-sheet .sub .mono{font-size:11.5px}
@@ -226,7 +226,7 @@
 /* The settings: a grouped form, a label on the left and its control on the right, rows on a hairline. */
 .cz-gh{font-size:12px;color:var(--l2);margin:var(--sp-3) 2px 6px}
 .cz-add .fgroup .frow{gap:var(--sp-2);padding:7px 13px;min-height:40px}
-.cz-add .frow>.fl{width:96px;color:var(--l1);white-space:nowrap}
+.cz-add .frow>.fl{min-width:96px;width:auto;color:var(--l1);white-space:nowrap}
 .cz-add .fgroup .frow>.fv{flex-wrap:nowrap;justify-content:flex-end;text-align:right}
 .cz-add .frow>.fv .field{max-width:260px}
 .cz-add .frow.stack{flex-direction:column;align-items:stretch;gap:var(--sp-1);padding:10px 13px}

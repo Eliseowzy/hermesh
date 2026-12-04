@@ -17,7 +17,7 @@ route = rules["route"]
 class RouteTests(unittest.TestCase):
     def test_components(self):
         cases = [
-            (["docs/x.md", "README.md", "README.zh-CN.md", "her/docs/x.md"], ""),
+            (["docs/x.md", "README.md", "README.zh-CN.md", "README.ja.md", "README.ko.md", "her/docs/x.md"], ""),
             (["docs/a b.md", "docs/中文.md", "docs/$(touch x)\nnotes.md"], ""),
             (["packages/HermeshKit/Tests/HermeshHerTests/ChatTests.swift"], "hermeshkit"),
             (["packages/HermeshKit/test.sh", "docs/x.md"], "hermeshkit"),

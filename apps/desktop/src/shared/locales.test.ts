@@ -9,7 +9,7 @@ import { test } from "node:test";
 
 const desktop = path.join(import.meta.dirname, "..", "locales");
 const core = path.join(import.meta.dirname, "..", "..", "..", "..", "packages", "core", "src", "locales");
-const languages = ["zh-CN"];
+const languages = ["zh-CN", "ja", "ko"];
 
 /** The files of each namespace, by language: core's, and the desktop app's. */
 function namespaces(): { ns: string; file: (lng: string) => string }[] {
@@ -90,7 +90,7 @@ test("a Windows or Linux variant stands in for a key that exists, and takes its 
       // What Windows words differently, Linux does too: neither is a Mac, nor the other.
       if (key.endsWith("_win")) assert.ok(keys.has(`${key.slice(0, -4)}_linux`), `${ns}: ${key} has no Linux variant`);
     }
-    for (const lang of ["en", "zh-CN"]) {
+    for (const lang of ["en", "zh-CN", "ja", "ko"]) {
       for (const [key, text] of texts(file(lang))) if (key.endsWith("_linux")) assert.doesNotMatch(String(text), /Windows|\bPC\b|Touch ID|\bMac\b|TPM/, `${ns} ${lang}: ${key}`);
     }
   }
@@ -102,8 +102,12 @@ test("a Windows or Linux variant stands in for a key that exists, and takes its 
 test("iPhone first-use Her local AI consent covers provider, model, data and purpose in EN and ZH while desktop has no backend consent gate", () => {
   const enHer = JSON.parse(fs.readFileSync(path.join(desktop, "en", "her.json"), "utf8"));
   const zhHer = JSON.parse(fs.readFileSync(path.join(desktop, "zh-CN", "her.json"), "utf8"));
+  const jaHer = JSON.parse(fs.readFileSync(path.join(desktop, "ja", "her.json"), "utf8"));
+  const koHer = JSON.parse(fs.readFileSync(path.join(desktop, "ko", "her.json"), "utf8"));
   assert.equal(enHer.aiSharing, undefined);
   assert.equal(zhHer.aiSharing, undefined);
+  assert.equal(jaHer.aiSharing, undefined);
+  assert.equal(koHer.aiSharing, undefined);
 
   const iosStringsPath = path.join(import.meta.dirname, "..", "..", "..", "ios", "Hermesh", "Localizable.xcstrings");
   const xc = JSON.parse(fs.readFileSync(iosStringsPath, "utf8")).strings as Record<string, { localizations?: Record<string, { stringUnit?: { value?: string } }> }>;
@@ -128,6 +132,24 @@ test("iPhone first-use Her local AI consent covers provider, model, data and pur
   const zhIOSFallback = xc[iosFallbackKey]?.localizations?.["zh-Hans"]?.stringUnit?.value ?? "";
   assert.match(zhIOSFallback, /数据：/);
   assert.match(zhIOSFallback, /用途：/);
+
+  const jaIOS = xc[iosKey]?.localizations?.ja?.stringUnit?.value ?? "";
+  assert.match(jaIOS, /プロバイダ:\s*%1\$@/);
+  assert.match(jaIOS, /モデル:\s*%2\$@/);
+  assert.match(jaIOS, /データ:/);
+  assert.match(jaIOS, /目的:/);
+  const jaIOSFallback = xc[iosFallbackKey]?.localizations?.ja?.stringUnit?.value ?? "";
+  assert.match(jaIOSFallback, /データ:/);
+  assert.match(jaIOSFallback, /目的:/);
+
+  const koIOS = xc[iosKey]?.localizations?.ko?.stringUnit?.value ?? "";
+  assert.match(koIOS, /프로바이더:\s*%1\$@/);
+  assert.match(koIOS, /모델:\s*%2\$@/);
+  assert.match(koIOS, /데이터:/);
+  assert.match(koIOS, /목적:/);
+  const koIOSFallback = xc[iosFallbackKey]?.localizations?.ko?.stringUnit?.value ?? "";
+  assert.match(koIOSFallback, /데이터:/);
+  assert.match(koIOSFallback, /목적:/);
 });
 
 test("Chinese calls a machine an environment (环境) and a coding agent an Agent provider (Agent 提供方)", () => {
@@ -152,6 +174,29 @@ test("Chinese calls a machine an environment (环境) and a coding agent an Agen
   for (const line of kit.split("\n").filter((l) => l.includes(" = "))) assert.doesNotMatch(line.split(" = ")[1], old, `HermeshKit: ${line}`);
   const preview = JSON.parse(fs.readFileSync(path.join(repo, "internal/preview/locales/zh-CN.json"), "utf8")) as Record<string, string>;
   for (const [key, v] of Object.entries(preview)) assert.doesNotMatch(v, old, `internal/preview: ${key}`);
+
+  for (const [lng, kitDir, forbidden] of [
+    ["ja", "ja.lproj", /マシン/],
+    ["ko", "ko.lproj", /머신/],
+  ] as const) {
+    for (const { ns, file } of namespaces().filter((n) => n.ns !== "releases")) {
+      for (const [key, forms] of texts(file(lng))) {
+        for (const s of forms) assert.doesNotMatch(s, forbidden, `${lng}/${ns}: ${key}`);
+      }
+    }
+    const kitStrings = fs.readFileSync(path.join(repo, `packages/HermeshKit/Sources/HermeshKit/Resources/${kitDir}/Localizable.strings`), "utf8");
+    for (const line of kitStrings.split("\n").filter((l) => l.includes(" = "))) assert.doesNotMatch(line.split(" = ")[1], forbidden, `HermeshKit ${lng}: ${line}`);
+    const prev = JSON.parse(fs.readFileSync(path.join(repo, `internal/preview/locales/${lng}.json`), "utf8")) as Record<string, string>;
+    for (const [key, v] of Object.entries(prev)) assert.doesNotMatch(v, forbidden, `internal/preview ${lng}: ${key}`);
+    for (const f of ["apps/ios/Hermesh/Localizable.xcstrings", "apps/ios/Hermesh/InfoPlist.xcstrings"]) {
+      type Unit = { stringUnit?: { value?: string }; variations?: { plural?: Record<string, Unit> } };
+      const strings = JSON.parse(fs.readFileSync(path.join(repo, f), "utf8")).strings as Record<string, { localizations?: Record<string, Unit> }>;
+      const values = (u: Unit | undefined): string[] => (u ? [u.stringUnit?.value ?? "", ...Object.values(u.variations?.plural ?? {}).flatMap(values)] : []);
+      for (const [key, s] of Object.entries(strings)) {
+        for (const v of values(s.localizations?.[lng])) assert.doesNotMatch(v, forbidden, `${f} (${lng}): ${key}`);
+      }
+    }
+  }
 });
 
 test("launch.ask has a single self-closing <project/> slot in every language for direct JSX splitting", () => {

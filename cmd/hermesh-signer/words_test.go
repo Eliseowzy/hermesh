@@ -10,7 +10,7 @@ import (
 // Every language has every word, with the same %-verbs.
 func TestWords(t *testing.T) {
 	en := loadWords("en")
-	for _, lang := range []string{"en", "zh-CN"} {
+	for _, lang := range []string{"en", "zh-CN", "ja", "ko"} {
 		b, err := locales.ReadFile("locales/" + lang + ".json")
 		if err != nil {
 			t.Fatal(err)

@@ -1,0 +1,318 @@
+{
+  "models": {
+    "subscription": "サブスクリプションを使用",
+    "subscriptionNote": "各アカウントのサブスクリプション利用枠を使用します。API キーは別途課金されます。",
+    "chatgpt": {
+      "forget": "アカウントの登録を解除",
+      "note": "ChatGPT アカウントでサインイン",
+      "waiting": "ブラウザでのサインインを待っています…",
+      "expired": "サインアウトされました。もう一度サインインしてください。",
+      "openBrowser": "ブラウザを開く",
+      "origin": "ChatGPT サブスクリプション",
+      "signedIn": "ChatGPT にサインイン済み",
+      "notStarted": "サインインを開始できませんでした"
+    },
+    "api": "API とカスタムサービス",
+    "add": "サービスを追加",
+    "close": "閉じる",
+    "connect": "サインイン",
+    "disconnect": "切断",
+    "remove": "削除",
+    "confirmRemove": "削除",
+    "cancel": "キャンセル",
+    "setKey": "キーを設定…",
+    "replaceKey": "キーを変更…",
+    "state": {
+      "readyShown": "接続済み · {{count}} 個中 {{shown}} 個のモデルを表示"
+    },
+    "source": {
+      "stored": "資格情報ストア",
+      "env": "環境変数 {{env}}",
+      "config": "models.toml",
+      "command": "コマンドから取得"
+    },
+    "elsewhere": {
+      "env": "このコンピュータ上の her の環境で設定されています。削除するにはそちらで {{env}} を削除してください",
+      "config": "このコンピュータの ~/.her/models.toml で設定されています。削除するにはそのファイルを編集してください"
+    },
+    "shownOf": "{{count}} 個中 {{shown}} 個のモデルを表示",
+    "manage": {
+      "open": "モデルを管理",
+      "title": "{{name}} のモデル",
+      "search": "モデルを検索",
+      "refresh": "一覧を更新",
+      "refreshing": "更新中…",
+      "updated": "更新: {{when}}",
+      "shownOf": "メニューに {{count}} 個中 {{shown}} 個を表示",
+      "source": {
+        "provider": "プロバイダのモデル一覧から取得",
+        "catalog": "公開モデルカタログから取得",
+        "unsupported": "プロバイダがモデル一覧を提供していません",
+        "config": "models.toml から取得"
+      },
+      "failed": "前回の更新に失敗しました: {{message}}",
+      "unknown": "詳細不明",
+      "deprecated": "廃止",
+      "new": "新着",
+      "context": "{{size}} コンテキスト",
+      "price": "100 万トークンあたり {{price}}",
+      "inMenu": "{{name}} をモデルメニューに表示",
+      "none": "一致するモデルがありません",
+      "like": "{{name}} と同等",
+      "guessed": "名前から推測: {{name}} と同等",
+      "configure": "詳細を設定",
+      "likeLabel": "どのモデルに近いか",
+      "likePlaceholder": "モデルを検索（例: gpt-4o）",
+      "orFill": "または直接入力",
+      "contextLabel": "コンテキストウィンドウ（トークン）",
+      "contextPlaceholder": "例: 128000",
+      "imagesLabel": "画像入力に対応",
+      "reasoningLabel": "思考（推論）に対応",
+      "save": "保存",
+      "clear": "自動判別に戻す",
+      "saved": "保存しました"
+    },
+    "plans": {
+      "title": "Token Plan",
+      "added": "接続済み",
+      "subtitle": "契約中のモデルプランを接続します",
+      "connect": "Token Plan を接続",
+      "chooseNote": "契約中のプランを選択し、API キーを入力してください。",
+      "details": "接続の詳細",
+      "endpoint": "エンドポイント",
+      "protocol": "プロトコル",
+      "catalog": "モデル",
+      "dynamicCatalog": "プランのサービスから取得（更新可能）",
+      "seedCatalog": "プランのプリセット（Her とともに更新）",
+      "catalogNote": "プリセットのモデルはアカウントの利用権限を保証するものではありません。実際に利用できる範囲はご契約のプランに準じます。",
+      "getKey": "API キーを取得",
+      "keyPlaceholder": "このプランの API キーを貼り付け",
+      "removeNote": "この環境から保存済みのキーを削除します。プロバイダ側のサブスクリプション契約はそのまま継続されます。",
+      "unverified": "API キーを保存しました（接続は未確認です。最初のモデルリクエスト時に確認されます）。",
+      "replaced": "API キーを変更しました",
+      "replaceTitle": "キーを変更",
+      "products": {
+        "bailian-token-plan": {
+          "name": "Bailian Token Plan",
+          "note": "Alibaba Cloud · マルチモデル"
+        },
+        "tencent-token-plan": {
+          "name": "Tencent Cloud Token Plan",
+          "note": "汎用プランと Hy で同じキーを使用"
+        },
+        "volcengine-agent-plan": {
+          "name": "Volcengine Ark Agent Plan",
+          "note": "Agent Plan 専用キー"
+        },
+        "volcengine-coding-plan": {
+          "name": "Volcengine Ark Coding Plan",
+          "note": "Coding Plan 専用キー"
+        },
+        "zai-coding-plan": {
+          "name": "Z.ai GLM Coding Plan",
+          "note": "グローバル版アカウント"
+        },
+        "zhipu-coding-plan": {
+          "name": "Zhipu GLM Coding Plan",
+          "note": "中国版アカウント"
+        }
+      }
+    },
+    "custom": {
+      "tile": "カスタムサービス",
+      "tileNote": "OpenAI / Anthropic 互換",
+      "title": "カスタムサービス",
+      "subtitle": "社内ゲートウェイ、中継サービス、またはローカル推論サーバ",
+      "url": "アドレス",
+      "urlPlaceholder": "https://llm.example.com/v1",
+      "key": "API キー",
+      "keyOptional": "任意（ローカルサーバでは通常不要）",
+      "name": "名前",
+      "namePlaceholder": "空欄の場合はホスト名を使用",
+      "advanced": "詳細設定",
+      "protocol": "プロトコル",
+      "protocolAuto": "自動検出",
+      "models": "モデル名",
+      "modelsNote": "モデル一覧を取得できませんでした。使用するモデル名をカンマ区切りで入力してください",
+      "connect": "接続",
+      "detecting": "確認中…",
+      "found": "{{count}} 個のモデルを検出（うち {{known}} 個は詳細を認識済み）",
+      "foundManual": "指定されたモデル名で接続しました",
+      "protocols": "プロトコル: {{list}}",
+      "listSep": "、",
+      "claudeMessages": "Claude モデルは Anthropic Messages、それ以外は Chat Completions を使用します",
+      "done": "完了",
+      "manage": "モデルを管理",
+      "insecure": "このアドレスは暗号化されていないため、キーが平文で送信されます",
+      "builtin": "これは {{name}} の公式アドレスです。内蔵の接続を使うと、専用の思考オプションや料金情報が利用できます",
+      "unsure": "Anthropic プロトコルに対応しているか判別できませんでした。対応している場合は「詳細設定」から選択してください",
+      "note": {
+        "azure_deployments": "Azure のリクエストではデプロイ名を指定します。モデル名と異なる場合は「モデルを管理」から追加してください",
+        "bedrock_models": "Bedrock はモデル一覧を返さないため、モデル名を入力してください",
+        "vertex_token": "Vertex は 1 時間ごとに期限切れになるトークンが必要です。models.toml で api_key_command を使用してください",
+        "portkey_headers": "Portkey は x-portkey-* ヘッダでルーティングします。models.toml の headers に追加してください"
+      },
+      "error": {
+        "unreachable": "このアドレスに接続できません。アドレス、ネットワーク、またはサービスが起動しているか確認してください",
+        "tls": "このアドレスの証明書が無効です",
+        "not_a_model_service": "モデルサービスではないようです（OpenAI または Anthropic 互換のインターフェースが見つかりませんでした）",
+        "key_required": "このサービスには API キーが必要です",
+        "invalid_url": "使用できないアドレスです: {{message}}",
+        "no_models": "モデル一覧を取得できませんでした。モデル名を入力してください",
+        "key_rejected": "キーが受け付けられませんでした: {{message}}"
+      },
+      "details": "接続の詳細",
+      "address": "アドレス",
+      "recheck": "再確認",
+      "rechecked": "再確認しました",
+      "removeNote": "モデルがメニューから削除され、保存済みのキーも一緒に削除されます",
+      "setKeyTitle": "キーを設定",
+      "keySaved": "キーを保存しました"
+    }
+  },
+  "key": {
+    "subtitle": "このプロバイダの API キーを貼り付け",
+    "where": "この環境のコンピュータに保存され、Her のみが読み取ります",
+    "back": "戻る",
+    "save": "保存",
+    "saving": "保存中…",
+    "placeholder": "{{env}} を貼り付け",
+    "fromEnv": "環境変数 {{env}} にキーが見つかりました。ここで保存したキーは、その環境変数が設定されていないときにのみ使われます。",
+    "rejected": "キーが拒否されました: {{message}}",
+    "unverified": "現在プロバイダでキーを確認できませんでしたが、保存しました",
+    "models_other": "{{count}} 個のモデル"
+  },
+  "search": {
+    "master": "モデルに Web 検索を許可",
+    "masterNote": "モデルが必要に応じて自動で検索します。検索キーワードは以下のサービスに送信されます。",
+    "masterOn": "Web 検索をオンにしました",
+    "masterOff": "Web 検索をオフにしました",
+    "services": "検索サービス",
+    "intro": "上から順に、利用可能な最初のサービスを使い、失敗したら次を試します。ドラッグして順序を変更できます。",
+    "current": "使用中",
+    "noneLeft": "すべてのサービスがオフになっているため、現在モデルは検索できません。",
+    "grip": "ドラッグまたは上下キーで {{name}} の順序を変更",
+    "gripTitle": "ドラッグして順序を変更",
+    "use": "{{name}} を使用",
+    "usedTitle": "検索で使用します",
+    "skippedTitle": "検索でスキップします",
+    "connect": "接続",
+    "addKey": "キーを追加",
+    "more": "その他",
+    "test": "検索をテスト",
+    "replaceKey": "キーを変更",
+    "removeKey": "キーを削除",
+    "needsAccount": "先に「モデル」で {{name}} を接続してください",
+    "fromEnv": "環境変数 {{env}} のキーを使用",
+    "failed": "{{what}} · {{when}}",
+    "usedNext": "。次のサービスを使用しました",
+    "failure": {
+      "auth_failed": "キーが拒否されました",
+      "quota_exhausted": "利用枠の上限に達しました",
+      "rate_limited": "リクエスト制限中",
+      "unreachable": "接続できませんでした",
+      "bad_response": "応答を読み取れませんでした"
+    },
+    "why": {
+      "auth_failed": "キーが拒否されました",
+      "quota_exhausted": "利用枠の上限に達しました",
+      "rate_limited": "リクエスト制限中",
+      "unreachable": "接続できませんでした",
+      "bad_response": "応答を読み取れませんでした"
+    },
+    "worked_other": "{{name}} 利用可能 · {{count}} 件の結果 · {{seconds}} 秒",
+    "testFailed": "{{name}} は動作しませんでした: {{why}}",
+    "movedFirst": "、最上位に移動しました",
+    "savedUntested": "キーを保存しましたが、テスト通信は完了しませんでした",
+    "refused": "{{name}} がこのキーを拒否したため、保存されませんでした。",
+    "removeTitle": "{{name}} のキーを削除しますか？",
+    "removeNote": "キーは資格情報ストアから削除され、検索時にこのサービスはスキップされます。",
+    "removeNoteFree": "キーは資格情報ストアから削除され、今後は無料枠で検索を続けます。",
+    "remove": "削除",
+    "removed": "キーを削除しました。検索時に {{name}} はスキップされます",
+    "removedFree": "キーを削除しました。今後は無料枠で検索を続けます",
+    "addTitle": "{{name}} のキーを追加",
+    "replaceTitle": "{{name}} のキーを変更",
+    "apiKey": "API キー",
+    "getKey": "{{name}} で取得",
+    "keychain": "資格情報ストアに保存",
+    "cancel": "キャンセル",
+    "saveAndTest": "保存してテスト",
+    "testing": "テスト中…",
+    "sources": {
+      "deepseek": {
+        "desc": "モデルのキーを共有 · 1,000 回あたり $0.75"
+      },
+      "exa": {
+        "desc": "無料枠あり・キー不要",
+        "keyed": "キー追加済み · 1,000 回あたり $4、毎月 $10 無料",
+        "sheet": "キーなしでも動作します。キーを設定するとご自身のクレジットを使用し、上限が引き上げられます。"
+      },
+      "parallel": {
+        "desc": "無料枠あり・キー不要",
+        "keyed": "キー追加済み・上限引き上げ",
+        "sheet": "キーなしでも動作します。キーを設定すると上限が引き上げられます。"
+      },
+      "tavily": {
+        "desc": "月 1,000 回まで無料・キーが必要",
+        "keyed": "キー追加済み · 月 1,000 回まで無料",
+        "sheet": "月 1,000 回の検索まで無料、以降は 1 回あたり約 $0.008 です。"
+      },
+      "brave": {
+        "desc": "月 $5 分の無料枠・キーが必要",
+        "keyed": "キー追加済み · 月 $5 分の無料枠",
+        "sheet": "月 $5 分（約 1,000 回）まで無料です。登録にはカードが必要です。"
+      },
+      "bocha": {
+        "desc": "中国語コンテンツ向け・キーが必要",
+        "keyed": "キー追加済み",
+        "sheet": "中国語コンテンツ向けの検索サービスです。"
+      }
+    }
+  },
+  "storage": {
+    "location": "保存場所",
+    "default": "デフォルトの場所",
+    "custom": "HER_HOME で指定",
+    "copy": "パスをコピー",
+    "copied": "パスをコピーしました",
+    "onlyCopy": "このフォルダは Her のアシスタント、会話、メモリ、および作成されたファイルの唯一の保存場所です。リレーや他のデバイスには保存されないため、このコンピュータのバックアップ対象に含めてください。Her のデータを消去すると削除されます。",
+    "usage": "保存内容",
+    "total": "合計 {{size}}",
+    "countedNote": "このページを開くたびに集計されます。",
+    "kind": {
+      "files": {
+        "name": "ファイル",
+        "desc": "アシスタントと会話が作成したファイル"
+      },
+      "sent": {
+        "name": "送信されたファイル",
+        "desc": "アシスタントが送信した時点のファイルの控え（同一内容は 1 つだけ保持）"
+      },
+      "conversations": {
+        "name": "会話",
+        "desc": "すべての会話とツールの完全な出力"
+      },
+      "trash": {
+        "name": "削除済みの会話",
+        "desc": "削除時に退避された会話（自動では消去されません）"
+      },
+      "memory": {
+        "name": "メモリ",
+        "desc": "各アシスタントが記憶しているあなたと仕事に関する情報"
+      },
+      "browser": {
+        "name": "ブラウザ",
+        "desc": "内蔵ブラウザのサインイン情報とダウンロード"
+      },
+      "cache": {
+        "name": "キャッシュ",
+        "desc": "モデル一覧、コネクタのツール、アイコン、ログ（削除されても再取得されます）"
+      },
+      "other": {
+        "name": "設定とその他",
+        "desc": "設定、スキル、ルーチンなど"
+      }
+    }
+  }
+}

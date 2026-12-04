@@ -68,8 +68,15 @@ type panel struct {
 func newPanel() *panel {
 	procSetProcessDpiAwarenessContext.Call(^uintptr(3)) // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 (-4)
 	lang := "en"
-	if id, _, _ := procGetUserDefaultUILanguage.Call(); id&0x3ff == 0x04 { // LANG_CHINESE
-		lang = "zh-CN"
+	if id, _, _ := procGetUserDefaultUILanguage.Call(); id != 0 {
+		switch id & 0x3ff {
+		case 0x04: // LANG_CHINESE
+			lang = "zh-CN"
+		case 0x11: // LANG_JAPANESE
+			lang = "ja"
+		case 0x12: // LANG_KOREAN
+			lang = "ko"
+		}
 	}
 	return &panel{w: loadWords(lang)}
 }

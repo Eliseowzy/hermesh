@@ -1,0 +1,187 @@
+{
+  "title": "概要",
+  "views": {
+    "label": "表示",
+    "live": "ライブ",
+    "usage": "使用量",
+    "limits": "利用枠"
+  },
+  "day": "{{date}}（{{weekday}}）",
+  "listSeparator": "、",
+  "thisMac": "この Mac",
+  "thisMac_win": "この PC",
+  "thisMac_linux": "このコンピュータ",
+  "add": {
+    "newGrant": "エージェントを接続…",
+    "addMachine": "環境を追加…",
+    "addProject": "プロジェクトを追加…",
+    "enterCode": "ペアリングコードを入力…"
+  },
+  "unreachable": {
+    "offline": "<b>{{name}} はオフラインです</b>。この環境のタスクは現在表示できません",
+    "notResponding": "<b>{{name}} が応答していません</b>。一部のタスクが表示されていない可能性があります",
+    "many": "<b>{{count}} 件の環境に接続できません</b>。これらのタスクは現在表示できません",
+    "retrying": "再試行中",
+    "lastOnline": "最終オンライン {{ago}} · 再接続後に表示されます",
+    "reconnect": "再接続後に表示されます"
+  },
+  "attention": {
+    "title": "要確認",
+    "pairingDetail": "{{device}} · 確認コード <code>{{code}}</code>",
+    "verify": "確認",
+    "review": "表示",
+    "expires_other": "「{{label}}」のアクセス権はあと {{count}} 日で期限切れになります",
+    "expiresDetail": "期限切れ後は環境を使用できなくなり、実行中のタスクは中断されます",
+    "renew": "更新…",
+    "pairingDevice": "「{{label}}」が信頼済みデバイスへの追加を求めています",
+    "pairingClient": "「{{label}}」があなたのコンピュータへの接続を求めています",
+    "pairingMachine": "「{{label}}」が環境としての参加を求めています",
+    "signer": "Hermesh Signer の新しいバージョンがあります",
+    "signerDetail": "この PC には {{version}} が入っています。このバージョンの Hermesh のリクエストに署名できるよう更新してください。Windows から一度だけ許可を求められます",
+    "updateSigner": "アップデート…",
+    "signerUpdated": "署名ツールを更新しました",
+    "open": "開く"
+  },
+  "map": {
+    "title": "接続マップ",
+    "moreGrants_other": "他 {{count}} 件のエージェント",
+    "moreMachines_other": "他 {{count}} 件の環境",
+    "moreProjects_other": "他 {{count}} 件のプロジェクト",
+    "backToAll": "すべてのタスクに戻る",
+    "encrypted": "エンドツーエンド暗号化",
+    "notSignedIn": "未サインイン",
+    "paused": "一時停止中",
+    "offline": "オフライン",
+    "personalAgent": "パーソナルエージェント",
+    "expiresToday": "本日期限切れ",
+    "expiresIn_other": "あと {{count}} 日で期限切れ",
+    "machineSettings": "環境設定…",
+    "notYet": "タスクはまだありません",
+    "accepting": "新規タスク受付中"
+  },
+  "working": {
+    "manageAccess": "アクセス権を管理…",
+    "noneThrough": "ここを経由するタスクはありません。",
+    "matches": "· {{count}} 件",
+    "showAll": "すべて表示",
+    "disconnected": "切断されたエージェント",
+    "byGrant": "{{label}} が開始したタスク",
+    "byYou": "あなたが開始したタスク",
+    "onMachine": "{{machine}} 上のタスク",
+    "inProject": "プロジェクト {{project}} のタスク",
+    "waiting": "確認待ち",
+    "crashed": "クラッシュ",
+    "failed": "失敗",
+    "nothingRuns": "実行中のタスクはありません",
+    "nothingRunsHint": "エージェントが作業を開始すると、ここにタスクが表示され、接続マップが点灯します。"
+  },
+  "usage": {
+    "title": "使用量",
+    "cells": "過去 1 年間で {{tokens}} トークンを使用（稼働 {{active}} 日）",
+    "less": "少",
+    "more": "多",
+    "noUsage": "使用量なし",
+    "syncing": "{{machines}} の集計を同期中…",
+    "behind": "{{machines}} の集計は {{time}} 時点",
+    "range": {
+      "today": "今日",
+      "week": "7 日間",
+      "month": "30 日間"
+    },
+    "filter": {
+      "range": "期間",
+      "agent": "エージェントプロバイダ",
+      "place": "環境 / プロジェクト",
+      "client": "送信元",
+      "all": "すべて",
+      "allProjects": "すべてのプロジェクト",
+      "counts_other": "{{count}} タスク · {{tokens}} トークン",
+      "none": "タスクなし"
+    },
+    "group": {
+      "label": "グループ",
+      "agent": "エージェントプロバイダ",
+      "place": "環境 / プロジェクト",
+      "total": "なし",
+      "other": "その他"
+    },
+    "sessions": {
+      "title": "タスク",
+      "unit_other": "件のタスクを実行",
+      "done": "完了",
+      "failed": "失敗",
+      "failedTurns_other": "{{count}} ターン",
+      "busy": "稼働時間"
+    },
+    "tokens": {
+      "title": "トークン",
+      "unit": "トークン",
+      "input": "入力",
+      "output": "出力"
+    },
+    "delta": {
+      "today": "昨日の同時刻比",
+      "week": "前 7 日間比",
+      "month": "前 30 日間比"
+    },
+    "duration": {
+      "under": "1 分未満",
+      "minutes": "{{m}} 分",
+      "hours": "{{h}} 時間",
+      "hoursMinutes": "{{h}} 時間 {{m}} 分"
+    },
+    "year": {
+      "title": "過去 1 年間",
+      "summary": "稼働 {{active}} 日 · {{streak}} 日連続"
+    },
+    "now": "現在",
+    "today": "今日",
+    "hour": "{{h}}:00",
+    "tip": {
+      "sessions_other": "{{count}} 件のタスクを実行",
+      "tokens": "{{tokens}} トークン"
+    },
+    "cache": "入力には各プロバイダのキャッシュ読み書きが含まれます。"
+  },
+  "card": {
+    "ownKey": "パーソナルエージェント · 自身が鍵を保持",
+    "custodian": "{{host}} が鍵を保管",
+    "fullAccess": "フルアクセス許可済み：以下のプロジェクト内で、ターミナルでの操作と同様にファイルの読み書きやコマンドの実行が可能です。",
+    "projects": "対象プロジェクト",
+    "allProjects": "すべてのプロジェクト",
+    "agents": "エージェントプロバイダ",
+    "allAgents": "すべてのエージェントプロバイダ",
+    "expiry": "有効期限",
+    "daysLeft_other": "残り {{count}} 日 · {{date}}",
+    "noExpiry": "無期限",
+    "here": "この Mac",
+    "here_win": "この PC",
+    "here_linux": "このコンピュータ",
+    "seen_other": "今日 {{count}} 件のタスク · 最終稼働 {{ago}}",
+    "revokeElsewhere": "アクセス権を取り消すには、信頼済みデバイスから操作してください。"
+  },
+  "limits": {
+    "title": "利用枠",
+    "left": "残り",
+    "allowance": "利用枠",
+    "time": "時間",
+    "reported": "{{machine}} から取得 · {{ago}}",
+    "window": {
+      "m300": "5 時間枠",
+      "m10080": "週間枠",
+      "hours_other": "{{count}} 時間枠",
+      "days_other": "{{count}} 日間枠"
+    },
+    "resets": "{{time}} にリセット",
+    "resetsOn": "{{day}} {{time}} にリセット",
+    "untilHours": "残り {{h}} 時間 {{m}} 分",
+    "untilWholeHours_other": "残り {{count}} 時間",
+    "untilMinutes_other": "残り {{count}} 分",
+    "none": "利用枠の情報は提供されていません",
+    "noCompliantQuery": "公式の利用枠照会にはまだ対応していません",
+    "notYet": "未取得です。サブスクリプションでサインインすると表示されます",
+    "stale": "利用枠はリセット済みです。次回の確認または実行後に更新されます",
+    "notStarted": "初回使用時からカウントが始まります",
+    "foot": "利用枠は各プロバイダから取得されます。このページを開くとこの Mac 上の Claude Code や Codex に照会し、タスク実行時にも更新されます。Hermesh は値を中継するだけで、アカウント情報は読み取りません。他のコンピュータについては、最後に報告された値を表示しています。"
+  }
+}

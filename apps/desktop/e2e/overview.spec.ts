@@ -166,6 +166,8 @@ test("the same token usage follows the overview language", async () => {
   const body = Array.from(toBinary(QueryWorkResponseSchema, create(QueryWorkResponseSchema, { turns: [turn], rangeTurns: [turn] })));
   for (const [language, tab, title, total, facts] of [
     ["zh-CN", "用量", "Token", "1万亿", "输入9990亿输出10亿"],
+    ["ja", "使用量", "トークン", "1兆", "入力9990億出力10億"],
+    ["ko", "사용량", "토큰", "1조", "입력9990억출력10억"],
     ["en", "Usage", "Tokens", "1T", "Input999BOutput1B"],
   ]) {
     const { app, page } = await launch(undefined, { systemLanguages: [language] });

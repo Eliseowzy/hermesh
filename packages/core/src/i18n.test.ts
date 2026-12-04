@@ -84,6 +84,50 @@ describe("English", () => {
   });
 });
 
+describe("Japanese", () => {
+  beforeAll(async () => {
+    await i18n.changeLanguage("ja");
+  });
+  afterAll(async () => {
+    await i18n.changeLanguage("zh-CN");
+  });
+
+  test("failures, times, token counts and steps", () => {
+    expect(failureTitle(FailureKind.CONTEXT_OVERFLOW)).toBe("コンテキスト上限");
+    expect(failureHeadline(FailureKind.START_FAILED, "Codex")).toBe("Codex を起動できませんでした");
+    const kinds = Object.values(FailureKind).filter((k): k is FailureKind => typeof k === "number" && k !== FailureKind.UNSPECIFIED && k !== FailureKind.INTERRUPTED && k !== FailureKind.UNKNOWN);
+    expect(kinds.filter((k) => failureHeadline(k, "Codex") === "Codex でエラーが発生しました")).toEqual([]);
+    expect(agoText(at(-30), now)).toBe("たった今");
+    expect(agoText(at(-12 * 60), now)).toBe("12 分前");
+    expect(minutesLeft(at(21 * 60 + 5), now)).toBe("残り 22 分");
+    expect([999, 1500, 9950, 412_000, 100_000_000, 1_000_000_000_000].map(tokensText)).toEqual(["999", "1.5千", "1万", "41.2万", "1億", "1兆"]);
+    const call = (kind: string) => ({ call: create(ToolCallSchema, { kind }) });
+    expect(stepSummary([call("read"), call("read"), call("shell")])).toBe("2 個のファイルを読み取り、1 件のコマンドを実行");
+  });
+});
+
+describe("Korean", () => {
+  beforeAll(async () => {
+    await i18n.changeLanguage("ko");
+  });
+  afterAll(async () => {
+    await i18n.changeLanguage("zh-CN");
+  });
+
+  test("failures, times, token counts and steps", () => {
+    expect(failureTitle(FailureKind.CONTEXT_OVERFLOW)).toBe("컨텍스트 가득 참");
+    expect(failureHeadline(FailureKind.START_FAILED, "Codex")).toBe("Codex 실행에 실패했습니다");
+    const kinds = Object.values(FailureKind).filter((k): k is FailureKind => typeof k === "number" && k !== FailureKind.UNSPECIFIED && k !== FailureKind.INTERRUPTED && k !== FailureKind.UNKNOWN);
+    expect(kinds.filter((k) => failureHeadline(k, "Codex") === "Codex 실행 중 오류가 발생했습니다")).toEqual([]);
+    expect(agoText(at(-30), now)).toBe("방금");
+    expect(agoText(at(-12 * 60), now)).toBe("12분 전");
+    expect(minutesLeft(at(21 * 60 + 5), now)).toBe("22분 남음");
+    expect([999, 1500, 9950, 412_000, 100_000_000, 1_000_000_000_000].map(tokensText)).toEqual(["999", "1.5천", "1만", "41.2만", "1억", "1조"]);
+    const call = (kind: string) => ({ call: create(ToolCallSchema, { kind }) });
+    expect(stepSummary([call("read"), call("read"), call("shell")])).toBe("파일 2개 읽음 · 명령어 1개 실행함");
+  });
+});
+
 test("the language for the system's preferred languages", () => {
   const cases: [string[], string][] = [
     [["zh-Hans-CN"], "zh-CN"],
@@ -91,6 +135,14 @@ test("the language for the system's preferred languages", () => {
     [["zh"], "zh-CN"],
     [["zh-Hant-TW", "en"], "en"],
     [["zh-HK"], "en"],
+    [["ja-JP"], "ja"],
+    [["ja_JP"], "ja"],
+    [["ja"], "ja"],
+    [["ko-KR"], "ko"],
+    [["ko_KR"], "ko"],
+    [["ko"], "ko"],
+    [["zh-Hant-TW", "ja-JP"], "ja"],
+    [["fr-FR", "ko-KR"], "ko"],
     [["en-GB"], "en"],
     [["fr-FR", "zh-Hans"], "zh-CN"],
     [["fr"], "en"],

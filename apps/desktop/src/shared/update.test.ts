@@ -95,6 +95,8 @@ test("localized history includes skipped versions, with the current release firs
   assert.deepEqual(catalog.map((n) => n.version), ["0.1.0-rc8", "0.1.0-rc7"]);
   const feed = releaseFeed({ version: "0.1.0-rc8", url: "https://example.com/app.zip", date: new Date(), notes: catalog });
   assert.deepEqual(feedNotes(feed.hermeshNotes), catalog);
+  const fullCatalog = releaseCatalog(source, source, "0.1.0-rc8", source, source);
+  assert.deepEqual(feedNotes(releaseFeed({ version: "0.1.0-rc8", url: "https://example.com/app.zip", date: new Date(), notes: fullCatalog }).hermeshNotes), fullCatalog);
   assert.equal(feed.releases[0].updateTo.notes, "https://github.com/hermeshai/hermesh/releases/tag/v0.1.0-rc8");
   assert.deepEqual(feedNotes([{ version: "0.1.0", summary: { en: summary } }, null, { version: "wrong" }]), []);
   assert.deepEqual(feedNotes(undefined), []);

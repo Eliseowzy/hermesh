@@ -139,15 +139,26 @@ function rfc3339(d: Date): string {
 }
 
 export type ReleaseSummary = { improvements: string[]; fixes: string[] };
-export type ReleaseNote = { version: string; summary: { en: ReleaseSummary; "zh-CN": ReleaseSummary } };
+export type ReleaseNote = { version: string; summary: { en: ReleaseSummary; "zh-CN": ReleaseSummary; ja?: ReleaseSummary; ko?: ReleaseSummary } };
 
 /** Localized history is bundled for offline reading and included in the Squirrel feed. */
-export function releaseCatalog(en: Record<string, ReleaseSummary>, zh: Record<string, ReleaseSummary>, version: string): ReleaseNote[] {
+export function releaseCatalog(
+  en: Record<string, ReleaseSummary>,
+  zh: Record<string, ReleaseSummary>,
+  version: string,
+  ja?: Record<string, ReleaseSummary>,
+  ko?: Record<string, ReleaseSummary>,
+): ReleaseNote[] {
   const versions = new Set(Object.keys(en).filter((v) => v !== "unreleased" && (!version || !newer(v, version))));
   if (version) versions.add(version);
   return [...versions].sort((a, b) => newer(a, b) ? -1 : newer(b, a) ? 1 : 0).map((v) => ({
     version: v,
-    summary: { en: en[v] ?? en.unreleased, "zh-CN": zh[v] ?? zh.unreleased },
+    summary: {
+      en: en[v] ?? en.unreleased,
+      "zh-CN": zh[v] ?? zh.unreleased,
+      ...(ja && { ja: ja[v] ?? ja.unreleased }),
+      ...(ko && { ko: ko[v] ?? ko.unreleased }),
+    },
   }));
 }
 
@@ -156,10 +167,18 @@ export function releaseCatalog(en: Record<string, ReleaseSummary>, zh: Record<st
  * the version's own highlights, at least one line, within what the update
  * window takes (feedNotes).
  */
-export function releaseNotesProblem(en: Record<string, ReleaseSummary>, zh: Record<string, ReleaseSummary>, version: string): string {
-  for (const [lang, catalog] of [["en", en], ["zh-CN", zh]] as const) {
+export function releaseNotesProblem(
+  en: Record<string, ReleaseSummary>,
+  zh: Record<string, ReleaseSummary>,
+  version: string,
+  extra?: Partial<Record<"ja" | "ko", Record<string, ReleaseSummary>>>,
+): string {
+  const catalogs: (readonly [string, Record<string, ReleaseSummary>])[] = [["en", en], ["zh-CN", zh]];
+  if (extra?.ja) catalogs.push(["ja", extra.ja]);
+  if (extra?.ko) catalogs.push(["ko", extra.ko]);
+  for (const [lang, catalog] of catalogs) {
     const s = catalog[version];
-    if (!s) return `${lang}/releases.json has no "${version}": move "unreleased" there (both languages) and write what changed for users`;
+    if (!s) return `${lang}/releases.json has no "${version}": move "unreleased" there (all languages) and write what changed for users`;
     const lines = [...s.improvements, ...s.fixes];
     if (lines.length === 0) return `${lang}/releases.json lists nothing for "${version}"`;
     if (s.improvements.length > 10 || s.fixes.length > 10 || lines.some((l) => !l.trim() || l.length > 1000)) return `${lang}/releases.json: "${version}" has more than 10 lines in a list, or an empty or over-long line`;
@@ -204,8 +223,8 @@ export function feedNotes(value: unknown): ReleaseNote[] {
       const improvements = list(s.improvements), fixes = list(s.fixes);
       return improvements && fixes ? { improvements, fixes } : undefined;
     };
-    const en = summary(n.summary?.en), zh = summary(n.summary?.["zh-CN"]);
-    return en && zh ? [{ version: n.version, summary: { en, "zh-CN": zh } }] : [];
+    const en = summary(n.summary?.en), zh = summary(n.summary?.["zh-CN"]), ja = summary(n.summary?.ja), ko = summary(n.summary?.ko);
+    return en && zh ? [{ version: n.version, summary: { en, "zh-CN": zh, ...(ja && { ja }), ...(ko && { ko }) } }] : [];
   });
 }
 

@@ -99,7 +99,7 @@ export function RemoteFields({ s, probed, probing, host, saved }: { s: RemoteSta
   ];
   // What the check found, then what saving does with the choice made.
   const found = probing ? null : !reached ? (probed ? t("addc.found.unreached") : null) : !reached.auth?.required ? t("addc.found.open") : oauthFound ? t(ownRequired ? "addc.found.oauthOwn" : "addc.found.oauth", { issuer }) : t("addc.found.token");
-  // Sentences run on without a space in Chinese, with one in English.
+  // Sentences run on without a space in Chinese and Japanese, with one in English and Korean.
   const sep = t("addc.sep");
   const what = s.auth === "oauth" ? t("addc.oauthDesc", { issuer }) : s.auth === "token" ? t("addc.what.token") : null;
   const lead = (text: string | null) => (found ? sep + text : text);

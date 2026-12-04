@@ -1,0 +1,187 @@
+{
+  "title": "개요",
+  "views": {
+    "label": "보기",
+    "live": "실시간",
+    "usage": "사용량",
+    "limits": "한도"
+  },
+  "day": "{{date}} {{weekday}}",
+  "listSeparator": ", ",
+  "thisMac": "이 Mac",
+  "thisMac_win": "이 PC",
+  "thisMac_linux": "이 컴퓨터",
+  "add": {
+    "newGrant": "에이전트 연결…",
+    "addMachine": "환경 추가…",
+    "addProject": "프로젝트 추가…",
+    "enterCode": "페어링 코드 입력…"
+  },
+  "unreachable": {
+    "offline": "<b>{{name}} 환경이 오프라인입니다</b>. 해당 환경의 작업을 지금은 표시할 수 없습니다",
+    "notResponding": "<b>{{name}} 환경이 응답하지 않습니다</b>. 일부 작업이 누락되었을 수 있습니다",
+    "many": "<b>{{count}}개 환경에 연결할 수 없습니다</b>. 해당 작업들을 지금은 표시할 수 없습니다",
+    "retrying": "재시도 중",
+    "lastOnline": "마지막 온라인 {{ago}} · 다시 연결되면 표시됩니다",
+    "reconnect": "다시 연결되면 표시됩니다"
+  },
+  "attention": {
+    "title": "확인 필요",
+    "pairingDetail": "{{device}} · 확인 코드 <code>{{code}}</code>",
+    "verify": "확인",
+    "review": "검토",
+    "expires_other": "“{{label}}”의 액세스 권한이 {{count}}일 후 만료됩니다",
+    "expiresDetail": "만료되면 환경을 사용할 수 없으며 실행 중인 작업이 중단됩니다",
+    "renew": "갱신…",
+    "pairingDevice": "“{{label}}” 기기가 신뢰할 수 있는 기기로 등록을 요청합니다",
+    "pairingClient": "“{{label}}”에서 컴퓨터 연결을 요청합니다",
+    "pairingMachine": "“{{label}}”에서 환경으로 추가를 요청합니다",
+    "signer": "Hermesh Signer의 새 버전이 있습니다",
+    "signerDetail": "이 PC에는 {{version}} 버전이 설치되어 있습니다. 현재 버전의 Hermesh 요청에 서명할 수 있도록 업데이트하세요. Windows에서 한 번 권한을 요청합니다",
+    "updateSigner": "업데이트…",
+    "signerUpdated": "서명 도구가 업데이트되었습니다",
+    "open": "열기"
+  },
+  "map": {
+    "title": "연결 맵",
+    "moreGrants_other": "에이전트 {{count}}개 더",
+    "moreMachines_other": "환경 {{count}}개 더",
+    "moreProjects_other": "프로젝트 {{count}}개 더",
+    "backToAll": "모든 작업으로 돌아가기",
+    "encrypted": "종단간 암호화",
+    "notSignedIn": "로그인 안 됨",
+    "paused": "일시 정지됨",
+    "offline": "오프라인",
+    "personalAgent": "개인 에이전트",
+    "expiresToday": "오늘 만료",
+    "expiresIn_other": "{{count}}일 후 만료",
+    "machineSettings": "환경 설정…",
+    "notYet": "아직 작업 없음",
+    "accepting": "새 작업 수락 중"
+  },
+  "working": {
+    "manageAccess": "액세스 권한 관리…",
+    "noneThrough": "여기를 거치는 작업이 없습니다.",
+    "matches": "· {{count}}개",
+    "showAll": "모두 보기",
+    "disconnected": "연결 해제된 에이전트",
+    "byGrant": "{{label}}에서 시작한 작업",
+    "byYou": "내가 시작한 작업",
+    "onMachine": "{{machine}}의 작업",
+    "inProject": "{{project}} 프로젝트의 작업",
+    "waiting": "응답 대기 중",
+    "crashed": "비정상 종료됨",
+    "failed": "실패",
+    "nothingRuns": "실행 중인 작업 없음",
+    "nothingRunsHint": "에이전트가 작업을 시작하면 여기에 표시되고 연결 맵이 활성화됩니다."
+  },
+  "usage": {
+    "title": "사용량",
+    "cells": "지난 1년간 {{tokens}} 토큰 사용 (활동일 {{active}}일)",
+    "less": "적음",
+    "more": "많음",
+    "noUsage": "사용량 없음",
+    "syncing": "{{machines}}의 작업 내역 동기화 중…",
+    "behind": "{{machines}} 집계 기준: {{time}}",
+    "range": {
+      "today": "오늘",
+      "week": "7일",
+      "month": "30일"
+    },
+    "filter": {
+      "range": "기간",
+      "agent": "에이전트 프로바이더",
+      "place": "환경 / 프로젝트",
+      "client": "발신자",
+      "all": "전체",
+      "allProjects": "모든 프로젝트",
+      "counts_other": "작업 {{count}}개 · {{tokens}} 토큰",
+      "none": "작업 없음"
+    },
+    "group": {
+      "label": "그룹",
+      "agent": "에이전트 프로바이더",
+      "place": "환경 / 프로젝트",
+      "total": "없음",
+      "other": "기타"
+    },
+    "sessions": {
+      "title": "작업",
+      "unit_other": "개 작업 실행됨",
+      "done": "완료",
+      "failed": "실패",
+      "failedTurns_other": "{{count}}턴",
+      "busy": "작업 시간"
+    },
+    "tokens": {
+      "title": "토큰",
+      "unit": "토큰",
+      "input": "입력",
+      "output": "출력"
+    },
+    "delta": {
+      "today": "어제 같은 시각 대비",
+      "week": "직전 7일 대비",
+      "month": "직전 30일 대비"
+    },
+    "duration": {
+      "under": "1분 미만",
+      "minutes": "{{m}}분",
+      "hours": "{{h}}시간",
+      "hoursMinutes": "{{h}}시간 {{m}}분"
+    },
+    "year": {
+      "title": "지난 1년",
+      "summary": "활동 {{active}}일 · {{streak}}일 연속"
+    },
+    "now": "지금",
+    "today": "오늘",
+    "hour": "{{h}}:00",
+    "tip": {
+      "sessions_other": "작업 {{count}}개 실행됨",
+      "tokens": "{{tokens}} 토큰"
+    },
+    "cache": "입력에는 각 프로바이더의 캐시 읽기 및 쓰기가 포함됩니다."
+  },
+  "card": {
+    "ownKey": "개인 에이전트 · 자체 키 보유",
+    "custodian": "{{host}}에서 키 보관",
+    "fullAccess": "전체 권한 부여됨: 아래 프로젝트에서 터미널에서 직접 작업하듯 파일을 읽고 쓰며 명령을 실행할 수 있습니다.",
+    "projects": "사용 가능한 프로젝트",
+    "allProjects": "모든 프로젝트",
+    "agents": "에이전트 프로바이더",
+    "allAgents": "모든 에이전트 프로바이더",
+    "expiry": "유효 기간",
+    "daysLeft_other": "{{count}}일 남음 · {{date}}",
+    "noExpiry": "만료 없음",
+    "here": "이 Mac",
+    "here_win": "이 PC",
+    "here_linux": "이 컴퓨터",
+    "seen_other": "오늘 작업 {{count}}개 · 최근 활동 {{ago}}",
+    "revokeElsewhere": "액세스 권한을 취소하려면 신뢰할 수 있는 기기에서 진행하세요."
+  },
+  "limits": {
+    "title": "한도",
+    "left": "남음",
+    "allowance": "사용 한도",
+    "time": "시간",
+    "reported": "{{machine}} 보고 · {{ago}}",
+    "window": {
+      "m300": "5시간 주기",
+      "m10080": "주간 주기",
+      "hours_other": "{{count}}시간 주기",
+      "days_other": "{{count}}일 주기"
+    },
+    "resets": "{{time}} 초기화",
+    "resetsOn": "{{day}} {{time}} 초기화",
+    "untilHours": "{{h}}시간 {{m}}분 남음",
+    "untilWholeHours_other": "{{count}}시간 남음",
+    "untilMinutes_other": "{{count}}분 남음",
+    "none": "한도 정보를 제공하지 않습니다",
+    "noCompliantQuery": "아직 공식 한도 조회를 지원하지 않습니다",
+    "notYet": "아직 확인되지 않았습니다. 구독 계정으로 로그인하면 표시됩니다",
+    "stale": "주기가 초기화되었습니다. 다음 확인 또는 실행 후 업데이트됩니다",
+    "notStarted": "첫 사용 시부터 계산이 시작됩니다",
+    "foot": "한도는 각 프로바이더에서 제공합니다. 이 페이지를 열면 이 Mac의 Claude Code와 Codex에 조회하며, 작업 실행 시에도 업데이트됩니다. Hermesh는 전달만 할 뿐 계정을 읽지 않습니다. 다른 컴퓨터의 수치는 마지막으로 보고된 값입니다."
+  }
+}

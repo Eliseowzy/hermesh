@@ -91,16 +91,18 @@ test("the signed disk image opens read-only with an Applications shortcut and a 
   }
 });
 
-test("the packaged app offers macOS its two languages, the signer too", () => {
+test("the packaged app offers macOS its four languages, the signer too", () => {
   test.skip(!bundle, "set HERMESH_DESKTOP_APP");
   const lproj = (dir: string) => fs.readdirSync(dir).filter((f) => f.endsWith(".lproj")).sort();
   const plist = (file: string, key: string) => execFileSync("plutil", ["-extract", key, "json", "-o", "-", file], { encoding: "utf8" });
   const contents = path.join(bundle!, "Contents");
-  expect(lproj(path.join(contents, "Resources"))).toEqual(["en.lproj", "zh_CN.lproj"]);
-  expect(JSON.parse(plist(path.join(contents, "Info.plist"), "CFBundleLocalizations"))).toEqual(["en", "zh_CN"]);
+  expect(lproj(path.join(contents, "Resources"))).toEqual(["en.lproj", "ja.lproj", "ko.lproj", "zh_CN.lproj"]);
+  expect(JSON.parse(plist(path.join(contents, "Info.plist"), "CFBundleLocalizations"))).toEqual(["en", "zh_CN", "ja", "ko"]);
   const signer = path.join(contents, "Helpers", "Hermesh Signer.app", "Contents");
-  expect(JSON.parse(plist(path.join(signer, "Info.plist"), "CFBundleLocalizations"))).toEqual(["en", "zh-Hans"]);
+  expect(JSON.parse(plist(path.join(signer, "Info.plist"), "CFBundleLocalizations"))).toEqual(["en", "zh-Hans", "ja", "ko"]);
   // SwiftPM's older build system lays the resource bundle out flat and names the folder zh-hans.lproj.
-  const strings = fs.readdirSync(path.join(signer, "Resources", "HermeshSigner_HermeshSigner.bundle"), { recursive: true }).map(String);
-  expect(strings.map((f) => f.toLowerCase())).toContainEqual(expect.stringMatching(/(^|\/)zh-hans\.lproj\/localizable\.strings$/));
+  const strings = fs.readdirSync(path.join(signer, "Resources", "HermeshSigner_HermeshSigner.bundle"), { recursive: true }).map(String).map((f) => f.toLowerCase());
+  for (const dir of ["zh-hans", "ja", "ko"]) {
+    expect(strings).toContainEqual(expect.stringMatching(new RegExp(`(^|/)${dir}\\.lproj/localizable\\.strings$`)));
+  }
 });

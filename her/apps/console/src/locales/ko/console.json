@@ -1,0 +1,57 @@
+{
+  "nav": {
+    "label": "페이지",
+    "models": "모델",
+    "connectors": "커넥터",
+    "skills": "스킬",
+    "search": "웹 검색",
+    "browser": "브라우저",
+    "storage": "스토리지"
+  },
+  "conn": {
+    "connecting": "Her에 연결하는 중…",
+    "unreachable": "이 컴퓨터의 Her에 연결할 수 없습니다. 다시 시도하는 중…"
+  },
+  "back": "{{page}} 페이지로 돌아가기",
+  "failedRead": "읽어오지 못했습니다: {{error}}",
+  "undo": "실행 취소",
+  "cancel": "취소",
+  "close": "닫기",
+  "error": {
+    "disconnected": "Her와의 연결이 끊어졌습니다",
+    "notConnected": "아직 Her에 연결되지 않았습니다",
+    "signinTimedOut": "10분 이내에 로그인이 완료되지 않았습니다. 다시 로그인을 시작하세요."
+  },
+  "time": {
+    "justNow": "방금",
+    "minutesAgo_other": "{{count}}분 전",
+    "hoursAgo_other": "{{count}}시간 전",
+    "yesterday": "어제"
+  },
+  "browser": {
+    "sites": "사이트 권한",
+    "allSites": "모든 사이트",
+    "allSitesDesc": {
+      "ask": "각 사이트를 처음 사용할 때 먼저 물어봅니다",
+      "navigate": "사이트는 바로 열고, 조작하기 전에 먼저 물어봅니다",
+      "act": "확인 없이 사이트를 열고 조작합니다"
+    },
+    "siteLevel": "{{site}} 권한",
+    "level": {
+      "act": "열기 및 조작",
+      "navigate": "열기만 허용",
+      "ask": "먼저 묻기",
+      "deny": "차단"
+    },
+    "removeSite": "{{site}} 제거",
+    "exceptions": "예외",
+    "exceptionsEmpty": "아직 예외가 없습니다. 대화에서 ‘항상 허용’을 선택하면 여기에 추가됩니다.",
+    "sitesNote": "두 브라우저에 공통으로 적용됩니다. 사설 네트워크 주소는 ‘모든 사이트’ 설정을 따르지 않고 처음 사용할 때 항상 먼저 물어봅니다.",
+    "addLabel": "추가할 사이트",
+    "addLevel": "추가할 사이트의 권한",
+    "addPlaceholder": "example.com",
+    "add": "추가",
+    "badSite": "example.com 또는 https://example.com 형식으로 사이트를 입력하세요.",
+    "added": "{{site}}: {{level}}"
+  }
+}

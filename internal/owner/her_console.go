@@ -199,15 +199,29 @@ func (s *herSignin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		result["error"] = "the sign-in came back without a code"
 	}
-	page := signinPage("en", "You can close this window and go back to Hermesh.")
-	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(r.Header.Get("Accept-Language"))), "zh") {
-		page = signinPage("zh-Hans", "现在可以关闭这个窗口，回到 Hermesh。")
-	}
+	page := signinPageFor(r.Header.Get("Accept-Language"))
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	io.WriteString(w, page)
 	s.ln.Close()                            // the port is free for the next sign-in
 	go s.srv.Shutdown(context.Background()) // once this answer is out
 	s.finish(result)
+}
+
+func signinPageFor(accept string) string {
+	for _, part := range strings.Split(accept, ",") {
+		tag := strings.ToLower(strings.TrimSpace(strings.SplitN(part, ";", 2)[0]))
+		switch {
+		case strings.HasPrefix(tag, "zh"):
+			return signinPage("zh-Hans", "现在可以关闭这个窗口，回到 Hermesh。")
+		case strings.HasPrefix(tag, "ja"):
+			return signinPage("ja", "このウィンドウを閉じて Hermesh に戻ることができます。")
+		case strings.HasPrefix(tag, "ko"):
+			return signinPage("ko", "이제 이 창을 닫고 Hermesh로 돌아가도 됩니다.")
+		case strings.HasPrefix(tag, "en"):
+			return signinPage("en", "You can close this window and go back to Hermesh.")
+		}
+	}
+	return signinPage("en", "You can close this window and go back to Hermesh.")
 }
 
 func signinPage(lang, text string) string {

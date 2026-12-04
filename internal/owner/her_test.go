@@ -875,6 +875,18 @@ func TestHerSignin(t *testing.T) {
 	if _, got := s.poll(id); fmt.Sprint(got) != fmt.Sprint(map[string]any{"error": "access_denied", "error_description": "No thanks"}) {
 		t.Fatalf("a refusal: %v", got)
 	}
+	for _, tc := range []struct {
+		accept string
+		want   string
+	}{
+		{"ja-JP,ja;q=0.9,en;q=0.8", "このウィンドウを閉じて Hermesh に戻ることができます。"},
+		{"ko-KR,ko;q=0.9,en;q=0.8", "이제 이 창을 닫고 Hermesh로 돌아가도 됩니다."},
+		{"en-US,ja;q=0.9", "You can close this window and go back to Hermesh."},
+	} {
+		if page := signinPageFor(tc.accept); !strings.Contains(page, tc.want) {
+			t.Fatalf("signinPageFor(%q) = %s, want %q", tc.accept, page, tc.want)
+		}
+	}
 	_, redirect = s.start("/cb")
 	if resp, err := http.Get(strings.TrimSuffix(redirect, "/cb") + "/favicon.ico"); err != nil || resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("another path: %v %v", resp, err)

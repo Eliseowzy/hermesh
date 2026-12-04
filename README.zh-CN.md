@@ -29,7 +29,9 @@
   <a href="#为什么是-her">为什么是 Her</a> ·
   <a href="#安全架构">安全架构</a> ·
   <a href="https://hermesh.io">hermesh.io</a> ·
-  <a href="README.md">English</a>
+  <a href="README.md">English</a> ·
+  <a href="README.ja.md">日本語</a> ·
+  <a href="README.ko.md">한국어</a>
 </p>
 
 <p align="center">

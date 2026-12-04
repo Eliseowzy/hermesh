@@ -122,6 +122,14 @@ func TestDeriveSeedTitleLocaleShortCircuit(t *testing.T) {
 	if imgSeedEN != "Attached Image" {
 		t.Fatalf("en image fallback: got %q", imgSeedEN)
 	}
+	imgSeedJA, _ := DeriveSeedTitle("", []*sessionv1.AttachmentRef{{Name: "bug.png", MimeType: "image/png"}}, "ja")
+	if imgSeedJA != "画像タスク" {
+		t.Fatalf("ja image fallback: got %q", imgSeedJA)
+	}
+	imgSeedKO, _ := DeriveSeedTitle("", []*sessionv1.AttachmentRef{{Name: "bug.png", MimeType: "image/png"}}, "ko")
+	if imgSeedKO != "이미지 작업" {
+		t.Fatalf("ko image fallback: got %q", imgSeedKO)
+	}
 }
 
 func TestParseTitleGenOutput(t *testing.T) {
@@ -135,10 +143,22 @@ func TestParseTitleGenOutput(t *testing.T) {
 	if _, err := ParseTitleGenOutput(`{"title": "title", "provisional": false}`); err == nil {
 		t.Fatalf("expected placeholder 'title' to be rejected")
 	}
-	for _, meta := range []string{"会话标题", "任务标题", "单行标题", "Session title", "Task Title"} {
+	for _, meta := range []string{"会话标题", "任务标题", "单行标题", "Session title", "Task Title", "セッションタイトル", "タスクのタイトル", "세션 제목", "작업 제목"} {
 		if _, err := ParseTitleGenOutput(`{"intent":"x","title":"` + meta + `","provisional":false}`); err == nil {
 			t.Fatalf("expected meta placeholder %q to be rejected", meta)
 		}
+	}
+	fakeJA := FakeGenerateTitle(TitleGenRequest{
+		Prompt: "Target locale: ja\nMode: initial\n\n<input>\nUser message:\nFix login button\n</input>\n",
+	})
+	if fakeJA.Title != "login の修正" {
+		t.Fatalf("FakeGenerateTitle(ja) = %q", fakeJA.Title)
+	}
+	fakeKO := FakeGenerateTitle(TitleGenRequest{
+		Prompt: "Target locale: ko\nMode: initial\n\n<input>\nUser message:\nFix login button\n</input>\n",
+	})
+	if fakeKO.Title != "login 문제 수정" {
+		t.Fatalf("FakeGenerateTitle(ko) = %q", fakeKO.Title)
 	}
 	withIntent, err := ParseTitleGenOutput(`{"intent":"排查会话标题与原文不符的原因","title":"标题生成异常分析","provisional":false}`)
 	if err != nil || withIntent.Title != "标题生成异常分析" || withIntent.Intent == "" || withIntent.Provisional {
@@ -188,6 +208,8 @@ func TestPickSmallModelIDAndNeedsAttachment(t *testing.T) {
 		"你仔细看现在手机上的这个截图，有些文字显示不完整，还是被折叠起来了",
 		"这个地方既然只有一个选项，我觉得可以不做下拉选项，点一下切换比较好",
 		"Please inspect this area in the attached screenshot and make it a single line",
+		"添付したスクリーンショットのこのエラーを確認してください",
+		"첨부한 스크린샷에서 이 오류 원인을 확인해 주세요",
 	} {
 		if !NeedsAttachmentForTitle(deictic) {
 			t.Fatalf("expected deictic screenshot prompt to include attachment: %q", deictic)
@@ -204,6 +226,12 @@ func TestExploratoryAndWorkflowChatterHelpers(t *testing.T) {
 	}
 	if !IsExploratoryTitlePrompt("Does the sidebar cache session titles across reconnects?") {
 		t.Fatalf("expected English question to return true")
+	}
+	if !IsExploratoryTitlePrompt("サイドバーは再接続時にタイトルをキャッシュしていますか？") {
+		t.Fatalf("expected Japanese exploratory question to return true")
+	}
+	if !IsExploratoryTitlePrompt("사이드바가 재연결 시 제목을 캐시하나요?") {
+		t.Fatalf("expected Korean exploratory question to return true")
 	}
 	if IsExploratoryTitlePrompt("Mac 侧边栏展开时把收起按钮移到最右侧") {
 		t.Fatalf("expected direct directive not to be flagged exploratory")

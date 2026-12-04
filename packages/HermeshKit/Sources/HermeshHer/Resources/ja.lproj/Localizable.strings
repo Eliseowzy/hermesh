@@ -1,0 +1,18 @@
+/* HermeshHer's text in Japanese, by its English (the source, in the code). */
+
+/* A machine's her older than this app lacks what was asked (docs/version-skew.md) */
+"Hermesh on that computer is older and doesn’t have this yet. Update Hermesh there, then try again." = "そのコンピュータのHermeshはバージョンが古いため、この機能にまだ対応していません。Hermeshをアップデートしてからもう一度お試しください。";
+
+// Public review demo.
+"Delegate a sample task" = "サンプルタスクを委任";
+"Simulate a failure" = "失敗をシミュレート";
+"Retry sample task" = "サンプルタスクを再試行";
+"Show sample result" = "サンプル結果を表示";
+"Explore Her with sample data. I can delegate a coding task, follow its checks and report back. Nothing is sent to a model or computer. Choose a sample below, or type a message to start the same simulated task." = "サンプルデータでHerを体験できます。コーディングタスクの委任、チェックの追跡、結果の報告を試せます。モデルやコンピュータにデータは送信されません。下のサンプルを選ぶか、メッセージを入力して同じシミュレーションタスクを開始してください。";
+"This demo uses sample tasks only. No real model, account, file or service is connected." = "このデモではサンプルタスクのみを使用します。実際のモデル、アカウント、ファイル、サービスには接続されません。";
+"Start a sample coding task?\nCodex · Linux Studio · hello-world\nSimulated only; no computer or agent will be contacted." = "サンプルのコーディングタスクを開始しますか？\nCodex · Linux Studio · hello-world\nシミュレーションのみであり、コンピュータやエージェントには接続しません。";
+"Permission denied. No sample task was started. You can try again; nothing was changed on a computer." = "権限が拒否されました。サンプルタスクは開始されていません。コンピュータ上の内容は変更されておらず、もう一度試すことができます。";
+"The sample coding task is in progress. Inspect its card or Progress, stop it, or choose Show sample result to finish the simulation when you are ready." = "サンプルのコーディングタスクを実行中です。タスクカードや「進捗」の確認、タスクの停止、または準備ができたら「サンプル結果を表示」を選んでシミュレーションを完了できます。";
+"The sample check failed. This is an intentional simulated error; no live task ran." = "サンプルチェックが失敗しました。これは意図的にシミュレートされたエラーであり、実際のタスクは実行されていません。";
+"Sample task complete. The preset change and two simulated tests passed. No code ran, no PR was created and nothing was pushed or merged." = "サンプルタスクが完了しました。プリセットの変更と2件のシミュレーションテストが通過しました。コードの実行、PRの作成、プッシュやマージは行われていません。";
+"The simulated task was stopped. Try again when you are ready." = "シミュレーションタスクを停止しました。準備ができたらもう一度お試しください。";

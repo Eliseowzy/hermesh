@@ -30,7 +30,9 @@ type polkitOwner struct {
 }
 
 func newPolkitOwner(uid, pid int, language string) signer.Owner {
-	if language != "zh-CN" {
+	switch language {
+	case "zh-CN", "ja", "ko":
+	default:
 		language = "en"
 	}
 	return &polkitOwner{uid: uid, pid: pid, w: loadWords(language)}

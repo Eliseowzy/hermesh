@@ -117,6 +117,37 @@ describe("herProviderInstallPrompt", () => {
     });
     expect(zhBroken).toContain("Found Cursor.app without CLI");
     expect(zhBroken).toContain("https://cursor.com/docs/cli/installation");
+
+    const jaInstall = herProviderInstallPrompt({
+      kind: "install",
+      agent: "cursor",
+      machineName: "mac-studio",
+      docUrl: "https://cursor.com/docs/cli/installation",
+      loginCmd: "cursor-agent login",
+      locale: "ja-JP",
+    });
+    expect(jaInstall).toContain("この環境（mac-studio）");
+    expect(jaInstall).toContain("Cursor");
+    expect(jaInstall).toContain("https://cursor.com/docs/cli/installation");
+    expect(jaInstall).toContain("--version");
+    expect(jaInstall).toContain("cursor-agent login");
+    expect(jaInstall).not.toContain("マシン");
+
+    const koFix = herProviderInstallPrompt({
+      kind: "fix_managed",
+      agent: "codex",
+      machineName: "dev-linux",
+      packageSpec: "@openai/codex@0.172.0",
+      failureDetail: "install Node.js and npm",
+      loginCmd: "codex login",
+      locale: "ko-KR",
+    });
+    expect(koFix).toContain("현재 환경(dev-linux)");
+    expect(koFix).toContain("Codex");
+    expect(koFix).toContain("@openai/codex@0.172.0");
+    expect(koFix).toContain("install Node.js and npm");
+    expect(koFix).toContain("codex login");
+    expect(koFix).not.toContain("머신");
   });
 });
 

@@ -192,6 +192,10 @@
 "Disable automatic updates for %@ on %@" = "关闭 %1$@ 的自动更新（%2$@）";
 "Cancel maintenance of %@ on %@" = "取消 %1$@ 的维护任务（%2$@）";
 "Hermesh runs this operation as the machine’s user." = "Hermesh 将以目标环境上的用户身份执行此操作。";
+"Enable %@ on %@" = "启用 %1$@（%2$@）";
+"It becomes available again in model pickers, mesh, MCP, and CLI." = "批准后，它将重新显示在模型选择器中，并可在 mesh、MCP 和 CLI 中使用。";
+"Disable %@ on %@" = "停用 %1$@（%2$@）";
+"It is hidden from model pickers, mesh, MCP, and CLI, and refused for new tasks." = "批准后，它将从模型选择器、mesh、MCP 和 CLI 中隐藏，且拒绝新任务。";
 "Turn on Remote Desktop for %@" = "开启%@的远程桌面";
 "Your trusted devices can see and operate its screen." = "你的可信设备可以查看并操作它的屏幕。";
 "Turn off Remote Desktop for %@" = "关闭%@的远程桌面";

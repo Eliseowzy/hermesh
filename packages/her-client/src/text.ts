@@ -21,16 +21,25 @@ export function clockText(seconds: number): string {
 }
 
 const chineseUnits = [[1000n, "千"], [10_000n, "万"], [100_000_000n, "亿"], [1_000_000_000_000n, "万亿"]] as const;
+const japaneseUnits = [[1000n, "千"], [10_000n, "万"], [100_000_000n, "億"], [1_000_000_000_000n, "兆"]] as const;
+const koreanUnits = [[1000n, "천"], [10_000n, "만"], [100_000_000n, "억"], [1_000_000_000_000n, "조"]] as const;
 const englishUnits = [[1_000_000n, "M"], [1_000_000_000n, "B"], [1_000_000_000_000n, "T"]] as const;
+
+const myriadUnits: Record<string, readonly (readonly [bigint, string])[]> = {
+  zh: chineseUnits,
+  ja: japaneseUnits,
+  ko: koreanUnits,
+};
 
 /** A token count in the interface language, compact enough for a chart label. */
 export function tokensText(n: number | bigint, language = "en"): string {
   if (n < 1000) return String(n);
-  const chinese = language.split("-")[0] === "zh";
-  if (!chinese && n < 1_000_000) return `${Math.trunc(Number(n) / 1000)}K`;
+  const lang = language.toLowerCase().split(/[-_]/)[0];
+  const cjk = myriadUnits[lang];
+  if (!cjk && n < 1_000_000) return `${Math.trunc(Number(n) / 1000)}K`;
 
   const count = typeof n === "bigint" ? n : BigInt(Math.trunc(n));
-  const units = chinese ? chineseUnits : englishUnits;
+  const units = cjk ?? englishUnits;
   let unit: readonly [bigint, string] = units[0];
   for (const next of units) {
     // Promote when rounding to one decimal would reach the next unit.

@@ -62,4 +62,27 @@ describe("remarkEntityRouter GitHub autolinking", () => {
     const links = extractLinks("Streaming acme-corp/orbit-engine#95 and #95", git, true);
     assert.deepEqual(links, []);
   });
+
+  it("stops bare URLs before Chinese, Japanese kana, and Korean Hangul particles and autolinks PRs in ja/ko prose", () => {
+    const git: GitAutolinkContext = {
+      repoSlug: "acme-corp/orbit-engine",
+      host: "github.com",
+      knownHosts: new Set(["github.com"]),
+      learnedPrs: new Map(),
+    };
+    const md = [
+      "见 https://x.io，然后",
+      "https://github.com/acme-corp/orbit-engine/pull/98を見てから #98 を確認",
+      "https://x.ioデータの確認",
+      "https://x.io를 확인하고 PR #99도 검토하세요",
+    ].join("\n");
+    assert.deepEqual(extractLinks(md, git, false), [
+      { url: "https://x.io", text: "https://x.io" },
+      { url: "https://github.com/acme-corp/orbit-engine/pull/98", text: "https://github.com/acme-corp/orbit-engine/pull/98" },
+      { url: "https://github.com/acme-corp/orbit-engine/pull/98", text: "#98" },
+      { url: "https://x.io", text: "https://x.io" },
+      { url: "https://x.io", text: "https://x.io" },
+      { url: "https://github.com/acme-corp/orbit-engine/pull/99", text: "#99" },
+    ]);
+  });
 });

@@ -5,13 +5,15 @@ import SwiftProtobuf
 import Testing
 @testable import HermeshKit
 
-/// The Chinese strings file: English key → Chinese.
-private func chinese() throws -> [String: String] {
+/// A strings file by locale: English key → localized text.
+private func kitStrings(_ locale: String) throws -> [String: String] {
     let url = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Sources/HermeshKit/Resources/zh-Hans.lproj/Localizable.strings")
+        .appendingPathComponent("Sources/HermeshKit/Resources/\(locale).lproj/Localizable.strings")
     return try #require(PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil) as? [String: String])
 }
+
+private func chinese() throws -> [String: String] { try kitStrings("zh-Hans") }
 
 private func specifiers(_ s: String) -> [String] {
     s.matches(of: #/%(?:\d+\$)?(@|lld)/#).map { String($0.output.1) }.sorted()
@@ -20,17 +22,23 @@ private func specifiers(_ s: String) -> [String] {
 @Test func everyStringHasAChineseTranslation() throws {
     let entries = try chinese()
     #expect(!entries.isEmpty)
-    for (key, zh) in entries {
-        #expect(!zh.isEmpty, "\(key)")
-        #expect(specifiers(zh) == specifiers(key), "\(key)")
+    for locale in ["zh-Hans", "ja", "ko"] {
+        let localized = try kitStrings(locale)
+        #expect(Set(localized.keys) == Set(entries.keys), "\(locale)")
+        for (key, text) in localized {
+            #expect(!text.isEmpty, "\(locale): \(key)")
+            #expect(specifiers(text) == specifiers(key), "\(locale): \(key)")
+        }
     }
 }
 
 @Test func everyMacStringHasItsIPhoneWording() throws {
-    let entries = try chinese()
-    for key in entries.keys where key.contains("this Mac") && !key.contains("agents on this Mac") && !key.contains("Share the agents") {
-        let iPhone = key.replacingOccurrences(of: "Mac", with: "iPhone").replacingOccurrences(of: "Touch ID", with: "Face ID")
-        #expect(entries[iPhone] != nil, "\(iPhone)")
+    for locale in ["zh-Hans", "ja", "ko"] {
+        let entries = try kitStrings(locale)
+        for key in entries.keys where key.contains("this Mac") && !key.contains("agents on this Mac") && !key.contains("Share the agents") {
+            let iPhone = key.replacingOccurrences(of: "Mac", with: "iPhone").replacingOccurrences(of: "Touch ID", with: "Face ID")
+            #expect(entries[iPhone] != nil, "\(locale): \(iPhone)")
+        }
     }
 }
 
@@ -55,14 +63,25 @@ private func request<M: SwiftProtobuf.Message>(_ m: M) -> SigningRequest {
     #expect(SigningPreview.firstSetupSummary.contains("Face ID"))
 }
 
-@Test func theBundleHasTheChineseStrings() throws {
+private func localizedKitBundle(_ locale: String) throws -> Bundle {
     let bundle = HermeshKitResources.bundle
-    let lang = try #require(bundle.localizations.first { $0.lowercased() == "zh-hans" })
+    let lang = try #require(bundle.localizations.first { $0.lowercased() == locale.lowercased() })
     let path = try #require(bundle.path(forResource: lang, ofType: "lproj"))
-    let zh = try #require(Bundle(path: path))
-    let title = zh.localizedString(forKey: "Approve “%@” to connect to your computer", value: nil, table: nil)
-    #expect(String(format: title, "bot") == "批准「bot」连接你的电脑")
+    return try #require(Bundle(path: path))
+}
+
+@Test func theBundleHasTheChineseStrings() throws {
+    let zh = try localizedKitBundle("zh-Hans")
+    #expect(String(format: zh.localizedString(forKey: "Approve “%@” to connect to your computer", value: nil, table: nil), "bot") == "批准「bot」连接你的电脑")
     #expect(zh.localizedString(forKey: "Add this iPhone to your Hermesh", value: nil, table: nil) == "让这台 iPhone 加入你的 Hermesh")
+
+    let ja = try localizedKitBundle("ja")
+    #expect(String(format: ja.localizedString(forKey: "Approve “%@” to connect to your computer", value: nil, table: nil), "bot") == "「bot」のコンピュータへの接続を承認")
+    #expect(ja.localizedString(forKey: "Add this iPhone to your Hermesh", value: nil, table: nil) == "このiPhoneをHermeshに追加")
+
+    let ko = try localizedKitBundle("ko")
+    #expect(String(format: ko.localizedString(forKey: "Approve “%@” to connect to your computer", value: nil, table: nil), "bot") == "컴퓨터에 ‘bot’ 연결 승인")
+    #expect(ko.localizedString(forKey: "Add this iPhone to your Hermesh", value: nil, table: nil) == "이 iPhone을 Hermesh에 추가")
 }
 
 @Test func errorsComeFromTheConnectBody() {
@@ -77,11 +96,10 @@ private func request<M: SwiftProtobuf.Message>(_ m: M) -> SigningRequest {
     let e = LocalAPI.parseError(Data(#"{"code":"unimplemented","message":"her's \"bots/memory\" is not open to the owner's devices"}"#.utf8), status: 501, headers: [:])
     #expect(e.code == "unimplemented" && e.message == APIError.needsUpdateText)
     #expect(LocalAPI.parseError(Data(#"{"code":"permission_denied","message":"no"}"#.utf8), status: 403, headers: [:]).message == "no")
-    let bundle = HermeshKitResources.bundle
-    let lang = try #require(bundle.localizations.first { $0.lowercased() == "zh-hans" })
-    let path = try #require(bundle.path(forResource: lang, ofType: "lproj"))
-    let zh = try #require(Bundle(path: path))
-    #expect(zh.localizedString(forKey: "Hermesh on that computer is older and doesn’t have this yet. Update Hermesh there, then try again.", value: nil, table: nil).hasPrefix("那台电脑上的 Hermesh 版本较旧"))
+    let key = "Hermesh on that computer is older and doesn’t have this yet. Update Hermesh there, then try again."
+    #expect(try localizedKitBundle("zh-Hans").localizedString(forKey: key, value: nil, table: nil).hasPrefix("那台电脑上的 Hermesh 版本较旧"))
+    #expect(try localizedKitBundle("ja").localizedString(forKey: key, value: nil, table: nil).hasPrefix("そのコンピュータのHermeshはバージョンが古いため"))
+    #expect(try localizedKitBundle("ko").localizedString(forKey: key, value: nil, table: nil).hasPrefix("해당 컴퓨터의 Hermesh 버전이 오래되어"))
 }
 
 /// A notice Go sealed (identity.SealNotice) opens here: the same HPKE suite on both sides.

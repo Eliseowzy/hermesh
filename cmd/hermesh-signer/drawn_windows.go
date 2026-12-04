@@ -497,7 +497,7 @@ func (v *view) confirmContent(c *canvas) (int, []op) {
 				along = append(along, cd.Title)
 			}
 			lines = append(lines, v.p.w.Along+"："+strings.Join(along, "、"))
-			if v.p.w.lang != "zh-CN" {
+			if v.p.w.lang != "zh-CN" && v.p.w.lang != "ja" {
 				lines[len(lines)-1] = v.p.w.Along + ": " + strings.Join(along, ", ")
 			}
 		}

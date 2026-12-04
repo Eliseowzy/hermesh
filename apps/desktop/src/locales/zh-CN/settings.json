@@ -57,7 +57,9 @@
     "system": "跟随系统（{{name}}）",
     "names": {
       "en": "English",
-      "zh-CN": "简体中文"
+      "zh-CN": "简体中文",
+      "ja": "日本語",
+      "ko": "한국어"
     },
     "restartHint": "重新启动 Hermesh 后生效。",
     "restartNow": "立即重新启动"

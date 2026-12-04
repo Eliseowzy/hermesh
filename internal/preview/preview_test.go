@@ -255,24 +255,32 @@ func TestWords(t *testing.T) {
 		}
 		used[k] = true
 	}
-	zh := wordsFor("zh-CN")
 	verbs := regexp.MustCompile(`%(\[\d+\])?[sd]`)
-	for k := range used {
-		v, ok := zh[k]
-		if !ok {
-			t.Errorf("no Chinese for %q", k)
-		} else if len(verbs.FindAllString(v, -1)) != len(verbs.FindAllString(k, -1)) {
-			t.Errorf("%q: %q has other verbs", k, v)
+	for _, lang := range []string{"zh-CN", "ja", "ko"} {
+		dict := wordsFor(lang)
+		for k := range used {
+			v, ok := dict[k]
+			if !ok {
+				t.Errorf("%s: missing %q", lang, k)
+			} else if len(verbs.FindAllString(v, -1)) != len(verbs.FindAllString(k, -1)) {
+				t.Errorf("%s: %q -> %q has other verbs", lang, k, v)
+			}
 		}
-	}
-	for k := range zh {
-		if !used[k] {
-			t.Errorf("unused: %q", k)
+		for k := range dict {
+			if !used[k] {
+				t.Errorf("%s: unused %q", lang, k)
+			}
 		}
 	}
 	add := &identityv1.AdminCommand{TargetMachineId: "m_1", Command: &identityv1.AdminCommand_AddProject{AddProject: &identityv1.AddProject{ProjectId: "app", Path: "~/app"}}}
 	if cs, err := Cards([]*localv1.SigningRequest{request(t, add)}, Hints{MachineNames: map[string]string{"m_1": "vps-1"}}, "zh-CN"); err != nil || cs[0].Title != "给环境 vps-1添加项目“app”" {
 		t.Fatalf("in Chinese: %+v %v", cs, err)
+	}
+	if cs, err := Cards([]*localv1.SigningRequest{request(t, add)}, Hints{MachineNames: map[string]string{"m_1": "vps-1"}}, "ja"); err != nil || cs[0].Title != "環境 vps-1 にプロジェクト「app」を追加" {
+		t.Fatalf("in Japanese: %+v %v", cs, err)
+	}
+	if cs, err := Cards([]*localv1.SigningRequest{request(t, add)}, Hints{MachineNames: map[string]string{"m_1": "vps-1"}}, "ko"); err != nil || cs[0].Title != "환경 vps-1에 프로젝트 “app” 추가" {
+		t.Fatalf("in Korean: %+v %v", cs, err)
 	}
 }
 

@@ -52,12 +52,16 @@ public func listTime(_ d: Date, now: Date, calendar: Calendar = .current) -> Str
 /// A token count in the app's display language, independent of its region.
 public func tokensText(_ n: UInt64, language: String = Bundle.main.preferredLocalizations.first ?? "en") -> String {
     guard n >= 1000 else { return String(n) }
-    let chinese = language.split(separator: "-").first == "zh"
-    if !chinese && n < 1_000_000 { return "\(n / 1000)K" }
+    let lang = language.lowercased().split(separator: "-").first.map { String($0.split(separator: "_").first ?? $0) } ?? "en"
+    let cjkUnits: [(UInt64, String)]? = switch lang {
+    case "zh": [(1000, "千"), (10_000, "万"), (100_000_000, "亿"), (1_000_000_000_000, "万亿")]
+    case "ja": [(1000, "千"), (10_000, "万"), (100_000_000, "億"), (1_000_000_000_000, "兆")]
+    case "ko": [(1000, "천"), (10_000, "만"), (100_000_000, "억"), (1_000_000_000_000, "조")]
+    default: nil
+    }
+    if cjkUnits == nil && n < 1_000_000 { return "\(n / 1000)K" }
 
-    let units: [(UInt64, String)] = chinese
-        ? [(1000, "千"), (10_000, "万"), (100_000_000, "亿"), (1_000_000_000_000, "万亿")]
-        : [(1_000_000, "M"), (1_000_000_000, "B"), (1_000_000_000_000, "T")]
+    let units: [(UInt64, String)] = cjkUnits ?? [(1_000_000, "M"), (1_000_000_000, "B"), (1_000_000_000_000, "T")]
     var (scale, suffix) = units[0]
     for (next, unit) in units.dropFirst() {
         if n < next - scale / 20 { break }

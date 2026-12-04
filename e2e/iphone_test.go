@@ -299,8 +299,13 @@ func startMCPTools(t *testing.T) []string {
 }
 
 // checkIPhoneStrings: every string the build found in the app and its
-// notification extension has its Chinese in the target's String Catalog.
+// notification extension has its Chinese, Japanese and Korean in the target's String Catalog.
 func checkIPhoneStrings(t *testing.T, dir, derived string) {
+	langs := []struct{ code, name string }{
+		{"zh-Hans", "Chinese"},
+		{"ja", "Japanese"},
+		{"ko", "Korean"},
+	}
 	for _, target := range []string{"Hermesh", "HermeshNotifications"} {
 		var catalog struct {
 			Strings map[string]struct {
@@ -328,10 +333,15 @@ func checkIPhoneStrings(t *testing.T, dir, derived string) {
 			for _, entries := range data.Tables {
 				for _, e := range entries {
 					c, ok := catalog.Strings[e.Key]
-					if ok && (c.ShouldTranslate != nil && !*c.ShouldTranslate || c.Localizations["zh-Hans"].StringUnit.Value != "") {
+					if ok && c.ShouldTranslate != nil && !*c.ShouldTranslate {
 						continue
 					}
-					t.Errorf("%s: no Chinese for %q", target, e.Key)
+					for _, l := range langs {
+						if ok && c.Localizations[l.code].StringUnit.Value != "" {
+							continue
+						}
+						t.Errorf("%s: no %s for %q", target, l.name, e.Key)
+					}
 				}
 			}
 		}

@@ -569,3 +569,66 @@ test.describe("in Chinese", () => {
     await expect(page.locator(".yours")).toContainText(process.platform === "linux" ? "就在 Her 所在的那台 Linux 电脑上" : "就在 Her 所在的那台 Mac 电脑上");
   });
 });
+
+async function expectNoClippedConsoleControls(page: import("@playwright/test").Page, context: string) {
+  const clipped = await page.evaluate(() => {
+    const bad: string[] = [];
+    for (const el of document.querySelectorAll<HTMLElement>("button, .frow > label, .frow > .fl, .seg button")) {
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) continue;
+      const cs = getComputedStyle(el);
+      if (cs.textOverflow === "ellipsis" || cs.overflowX === "auto" || cs.overflowX === "scroll") continue;
+      if (el.scrollWidth > el.clientWidth + 2) {
+        bad.push(`${el.tagName.toLowerCase()}.${el.className}: "${(el.textContent ?? "").trim().slice(0, 30)}" (${el.scrollWidth} > ${el.clientWidth})`);
+      }
+    }
+    return bad;
+  });
+  expect(clipped, `clipped controls in ${context}`).toEqual([]);
+}
+
+test.describe("in Japanese", () => {
+  test.use({ locale: "ja-JP" });
+  test("the console speaks Japanese from browser locale and ?lang=ja without layout overflow", async ({ page }) => {
+    await page.goto(site.url);
+    const navBar = page.getByRole("navigation", { name: "ページ" });
+    await expect(page.locator("html")).toHaveAttribute("lang", "ja");
+    for (const label of ["モデル", "コネクタ", "スキル", "Web 検索", "ブラウザ", "ストレージ"]) {
+      const btn = navBar.getByRole("button", { name: label, exact: true });
+      await expect(btn).toBeVisible();
+      await btn.click();
+      await expectNoClippedConsoleControls(page, `ja console:${label}`);
+    }
+    await navBar.getByRole("button", { name: "ブラウザ" }).click();
+    await expect(page.locator(".yours")).toContainText(process.platform === "linux" ? "Her が動作している Linux コンピュータ" : "Her が動作している Mac");
+
+    const embedded = new URL(site.url);
+    embedded.searchParams.set("lang", "ko");
+    await page.goto(embedded.href);
+    await expect(page.locator("html")).toHaveAttribute("lang", "ko");
+    await expect(page.getByRole("navigation", { name: "페이지" }).getByRole("button", { name: "커넥터" })).toBeVisible();
+  });
+});
+
+test.describe("in Korean", () => {
+  test.use({ locale: "ko-KR" });
+  test("the console speaks Korean from browser locale and ?lang=ko without layout overflow", async ({ page }) => {
+    await page.goto(site.url);
+    const navBar = page.getByRole("navigation", { name: "페이지" });
+    await expect(page.locator("html")).toHaveAttribute("lang", "ko");
+    for (const label of ["모델", "커넥터", "스킬", "웹 검색", "브라우저", "스토리지"]) {
+      const btn = navBar.getByRole("button", { name: label, exact: true });
+      await expect(btn).toBeVisible();
+      await btn.click();
+      await expectNoClippedConsoleControls(page, `ko console:${label}`);
+    }
+    await navBar.getByRole("button", { name: "브라우저" }).click();
+    await expect(page.locator(".yours")).toContainText(process.platform === "linux" ? "Her가 실행 중인 Linux 컴퓨터" : "Her가 실행 중인 Mac");
+
+    const embedded = new URL(site.url);
+    embedded.searchParams.set("lang", "ja");
+    await page.goto(embedded.href);
+    await expect(page.locator("html")).toHaveAttribute("lang", "ja");
+    await expect(page.getByRole("navigation", { name: "ページ" }).getByRole("button", { name: "コネクタ" })).toBeVisible();
+  });
+});

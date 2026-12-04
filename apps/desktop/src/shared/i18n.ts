@@ -7,10 +7,31 @@ import enMain from "../locales/en/main.json" with { type: "json" };
 import enOverview from "../locales/en/overview.json" with { type: "json" };
 import enSession from "../locales/en/session.json" with { type: "json" };
 import enSettings from "../locales/en/settings.json" with { type: "json" };
+import enSheets from "../locales/en/sheets.json" with { type: "json" };
 import enThread from "../locales/en/thread.json" with { type: "json" };
 import enUpdates from "../locales/en/updates.json" with { type: "json" };
-import zhUpdates from "../locales/zh-CN/updates.json" with { type: "json" };
-import enSheets from "../locales/en/sheets.json" with { type: "json" };
+import jaCommon from "../locales/ja/common.json" with { type: "json" };
+import jaComputer from "../locales/ja/computer.json" with { type: "json" };
+import jaFirstrun from "../locales/ja/firstrun.json" with { type: "json" };
+import jaHer from "../locales/ja/her.json" with { type: "json" };
+import jaMain from "../locales/ja/main.json" with { type: "json" };
+import jaOverview from "../locales/ja/overview.json" with { type: "json" };
+import jaSession from "../locales/ja/session.json" with { type: "json" };
+import jaSettings from "../locales/ja/settings.json" with { type: "json" };
+import jaSheets from "../locales/ja/sheets.json" with { type: "json" };
+import jaThread from "../locales/ja/thread.json" with { type: "json" };
+import jaUpdates from "../locales/ja/updates.json" with { type: "json" };
+import koCommon from "../locales/ko/common.json" with { type: "json" };
+import koComputer from "../locales/ko/computer.json" with { type: "json" };
+import koFirstrun from "../locales/ko/firstrun.json" with { type: "json" };
+import koHer from "../locales/ko/her.json" with { type: "json" };
+import koMain from "../locales/ko/main.json" with { type: "json" };
+import koOverview from "../locales/ko/overview.json" with { type: "json" };
+import koSession from "../locales/ko/session.json" with { type: "json" };
+import koSettings from "../locales/ko/settings.json" with { type: "json" };
+import koSheets from "../locales/ko/sheets.json" with { type: "json" };
+import koThread from "../locales/ko/thread.json" with { type: "json" };
+import koUpdates from "../locales/ko/updates.json" with { type: "json" };
 import zhCommon from "../locales/zh-CN/common.json" with { type: "json" };
 import zhComputer from "../locales/zh-CN/computer.json" with { type: "json" };
 import zhFirstrun from "../locales/zh-CN/firstrun.json" with { type: "json" };
@@ -21,15 +42,18 @@ import zhSession from "../locales/zh-CN/session.json" with { type: "json" };
 import zhSettings from "../locales/zh-CN/settings.json" with { type: "json" };
 import zhSheets from "../locales/zh-CN/sheets.json" with { type: "json" };
 import zhThread from "../locales/zh-CN/thread.json" with { type: "json" };
+import zhUpdates from "../locales/zh-CN/updates.json" with { type: "json" };
 import { systemWords } from "./words";
 
 // The desktop app's text, by namespace: main (the main process: menus,
 // notifications, dialogs), common (what several pages share), and one per
-// part of the app. English holds every key; zh-CN translates them.
+// part of the app. English holds every key; zh-CN, ja and ko translate them.
 
 export const resources = {
   en: { main: enMain, common: enCommon, firstrun: enFirstrun, her: enHer, overview: enOverview, session: enSession, settings: enSettings, sheets: enSheets, updates: enUpdates, computer: enComputer, thread: enThread },
   "zh-CN": { main: zhMain, common: zhCommon, firstrun: zhFirstrun, her: zhHer, overview: zhOverview, session: zhSession, settings: zhSettings, sheets: zhSheets, updates: zhUpdates, computer: zhComputer, thread: zhThread },
+  ja: { main: jaMain, common: jaCommon, firstrun: jaFirstrun, her: jaHer, overview: jaOverview, session: jaSession, settings: jaSettings, sheets: jaSheets, updates: jaUpdates, computer: jaComputer, thread: jaThread },
+  ko: { main: koMain, common: koCommon, firstrun: koFirstrun, her: koHer, overview: koOverview, session: koSession, settings: koSettings, sheets: koSheets, updates: koUpdates, computer: koComputer, thread: koThread },
 } satisfies Record<Language, Record<string, object>>;
 
 for (const lng of languages) {

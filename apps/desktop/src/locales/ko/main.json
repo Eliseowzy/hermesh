@@ -1,0 +1,143 @@
+{
+  "menu": {
+    "app": {
+      "about": "Hermesh에 관하여",
+      "services": "서비스",
+      "hide": "Hermesh 가리기",
+      "hideOthers": "기타 가리기",
+      "unhide": "모두 보기",
+      "quit": "Hermesh 종료"
+    },
+    "settings": "설정…",
+    "update": {
+      "install": "다시 시작하여 업데이트",
+      "check": "업데이트 확인…",
+      "details": "업데이트 세부사항 보기…"
+    },
+    "file": {
+      "title": "파일",
+      "newGrant": "에이전트 연결…",
+      "addMachine": "환경 추가…",
+      "addProject": "프로젝트 추가…",
+      "enterCode": "페어링 코드 입력…",
+      "close": "창 닫기"
+    },
+    "edit": {
+      "title": "편집",
+      "undo": "실행 취소",
+      "redo": "다시 실행",
+      "cut": "오려두기",
+      "copy": "복사하기",
+      "paste": "붙여넣기",
+      "selectAll": "전체 선택",
+      "find": "작업 찾기…",
+      "search": "검색"
+    },
+    "view": {
+      "title": "보기",
+      "overview": "개요",
+      "nextAttention": "확인이 필요한 다음 작업",
+      "nextActive": "진행 중인 다음 작업",
+      "showInspector": "정보 패널 보기",
+      "hideInspector": "정보 패널 가리기",
+      "showSidebar": "사이드바 보기",
+      "hideSidebar": "사이드바 가리기",
+      "fullScreen": "전체 화면 진입"
+    },
+    "session": {
+      "title": "작업",
+      "answer": "질문에 답변",
+      "interrupt": "현재 턴 중단",
+      "copyId": "작업 ID 복사",
+      "archive": "보관",
+      "unarchive": "보관 해제"
+    },
+    "window": {
+      "title": "창",
+      "minimize": "최소화",
+      "zoom": "확대/축소",
+      "settings": "설정"
+    },
+    "help": {
+      "title": "도움말",
+      "help": "Hermesh 도움말",
+      "shortcuts": "키보드 단축키",
+      "report": "문제 신고…",
+      "whatsNew": "새로운 기능"
+    }
+  },
+  "settingsWindow": "설정",
+  "disconnectedGrant": "연결 해제된 에이전트",
+  "anAgent": "에이전트",
+  "signInExpired": "로그인이 만료되었습니다. 다시 로그인해 주세요.",
+  "move": {
+    "title": "Hermesh를 '응용 프로그램' 폴더로 이동할까요?",
+    "body": "백그라운드에서 실행되고 자동 업데이트를 받으려면 Hermesh가 '응용 프로그램' 폴더에 있어야 합니다. 이동 후 해당 위치에서 다시 열립니다.",
+    "move": "'응용 프로그램' 폴더로 이동",
+    "quit": "종료",
+    "failedTitle": "Hermesh를 '응용 프로그램' 폴더로 이동하지 못했습니다",
+    "failedBody": "Finder에서 Hermesh를 '응용 프로그램' 폴더로 드래그한 다음 그곳에서 여세요.",
+    "ok": "확인"
+  },
+  "tray": {
+    "open": "Hermesh 열기"
+  },
+  "signer": {
+    "declined": "Hermesh 서명 도구 설치 권한이 Windows에서 허용되지 않았습니다. 서명 도구 없이는 이 PC에 소유자 키를 보관할 수 없습니다.",
+    "notAdmin": "관리자 계정만 이 PC를 신뢰할 수 있는 기기로 설정할 수 있습니다. 실행 환경으로만 참여하거나 다른 기기에서 승인하세요.",
+    "uacOff": "사용자 계정 컨트롤(UAC)이 꺼져 있어 다른 프로그램이 키에 접근할 수 있습니다. 이 PC를 신뢰할 수 있는 기기로 만들려면 UAC를 켜세요.",
+    "noTPM": "이 PC에는 소유자 키를 보관할 TPM 2.0 보안 칩이 없습니다.",
+    "failed": "Hermesh 서명 도구를 설정하지 못했습니다 (오류 {{code}}).",
+    "notRunning": "Hermesh 서명 도구가 시작되지 않았습니다. 다시 시도해 주세요.",
+    "noService": "이 컴퓨터에 Hermesh 서명 도구가 설치되어 있지 않습니다. 신뢰할 수 있는 기기로 만들려면 패키지(.deb 또는 .rpm)로 Hermesh를 설치하거나, 실행 환경으로만 참여하세요.",
+    "openSudo": "현재 계정이 비밀번호 확인 없이 root 권한을 실행할 수 있어(sudo NOPASSWD) 다른 프로그램이 키에 접근할 수 있습니다. 이 컴퓨터를 신뢰할 수 있는 기기로 만들려면 sudo 실행 시 비밀번호를 묻도록 설정하세요.",
+    "noPolkit": "이 컴퓨터에 비밀번호 확인을 위한 polkit이 없습니다. 신뢰할 수 있는 기기로 만들려면 polkit을 설치하세요.",
+    "notYours": "Hermesh 서명 도구가 이 Hermesh를 관리할 수 없습니다: 소켓 소유자가 다릅니다."
+  },
+  "herConsole": "Her 콘솔 — {{name}}",
+  "screenWindow": "원격 데스크톱 — {{name}}",
+  "herConsoleBad": "콘솔 주소가 Hermesh에서 열 수 있는 주소가 아닙니다.",
+  "daemon": {
+    "status": {
+      "running": "백그라운드 서비스: 실행 중",
+      "stopped": "백그라운드 서비스: 중지됨",
+      "starting": "백그라운드 서비스: 시작 중…",
+      "stopping": "백그라운드 서비스: 중지 중…",
+      "unavailable": "백그라운드 서비스: 실행 안 됨"
+    },
+    "stopMenu": "백그라운드 서비스 중지…",
+    "startMenu": "백그라운드 서비스 시작",
+    "startingMenu": "백그라운드 서비스 시작 중…",
+    "stoppingMenu": "백그라운드 서비스 중지 중…",
+    "lidAwakeMenu": "덮개를 닫아도 계속 실행",
+    "quitKeepMenu": "창만 닫기 (백그라운드 서비스 유지)",
+    "quitAndStopMenu": "종료 및 백그라운드 서비스 중지…",
+    "stopTitle": "Hermesh 백그라운드 서비스를 중지할까요?",
+    "stopButton": "백그라운드 서비스 중지",
+    "quitTitle": "Hermesh를 종료하면 백그라운드 서비스도 중지됩니다",
+    "quitActiveTitle": "Hermesh를 종료하고 백그라운드 서비스를 중지할까요?",
+    "quitAndStop": "서비스 중지 및 종료",
+    "quitKeepBackground": "백그라운드에서 계속 실행",
+    "cancel": "취소",
+    "titleSeparator": ", ",
+    "impactRunning_other": "• 이 Mac에서 실행 중인 작업 {{count}}개가 중단됩니다 (기록은 유지되며 현재 턴만 멈춥니다).",
+    "impactRunning_win_other": "• 이 PC에서 실행 중인 작업 {{count}}개가 중단됩니다 (기록은 유지되며 현재 턴만 멈춥니다).",
+    "impactRunning_linux_other": "• 이 컴퓨터에서 실행 중인 작업 {{count}}개가 중단됩니다 (기록은 유지되며 현재 턴만 멈춥니다).",
+    "impactRunningNamed_other": "• 이 Mac에서 실행 중인 작업 {{count}}개가 중단됩니다 (기록은 유지되며 현재 턴만 멈춥니다): {{titles}}.",
+    "impactRunningNamed_win_other": "• 이 PC에서 실행 중인 작업 {{count}}개가 중단됩니다 (기록은 유지되며 현재 턴만 멈춥니다): {{titles}}.",
+    "impactRunningNamed_linux_other": "• 이 컴퓨터에서 실행 중인 작업 {{count}}개가 중단됩니다 (기록은 유지되며 현재 턴만 멈춥니다): {{titles}}.",
+    "impactWaiting_other": "• 이 Mac에서 응답 대기 중인 작업 {{count}}개의 현재 턴이 종료됩니다.",
+    "impactWaiting_win_other": "• 이 PC에서 응답 대기 중인 작업 {{count}}개의 현재 턴이 종료됩니다.",
+    "impactWaiting_linux_other": "• 이 컴퓨터에서 응답 대기 중인 작업 {{count}}개의 현재 턴이 종료됩니다.",
+    "impactScreen": "• {{viewer}} 측에서 이 Mac의 화면을 제어 중이며 세션이 즉시 연결 해제됩니다.",
+    "impactScreen_win": "• {{viewer}} 측에서 이 PC의 화면을 제어 중이며 세션이 즉시 연결 해제됩니다.",
+    "impactScreen_linux": "• {{viewer}} 측에서 이 컴퓨터의 화면을 제어 중이며 세션이 즉시 연결 해제됩니다.",
+    "impactHer": "• 이 Mac의 Her가 실행을 멈추며 답장과 예약 작업이 일시정지됩니다.",
+    "impactHer_win": "• 이 PC의 Her가 실행을 멈추며 답장과 예약 작업이 일시정지됩니다.",
+    "impactHer_linux": "• 이 컴퓨터의 Her가 실행을 멈추며 답장과 예약 작업이 일시정지됩니다.",
+    "impactApprovals_other": "• 대기 중인 연결 또는 서명 승인 요청 {{count}}개가 취소됩니다.",
+    "impactOffline": "• 서비스를 다시 시작할 때까지 다른 기기(예: iPhone) 및 원격 에이전트에서 이 Mac에 연결할 수 없습니다.",
+    "impactOffline_win": "• 서비스를 다시 시작할 때까지 다른 기기(예: iPhone) 및 원격 에이전트에서 이 PC에 연결할 수 없습니다.",
+    "impactOffline_linux": "• 서비스를 다시 시작할 때까지 다른 기기(예: iPhone) 및 원격 에이전트에서 이 컴퓨터에 연결할 수 없습니다."
+  }
+}

@@ -76,7 +76,7 @@
 .lm-card-sub{margin:2px 0 10px 36px;color:var(--l2);font-size:11.5px}
 .lm-card-full{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border-radius:9px;background:var(--fill);color:var(--l2);font-size:11.5px;line-height:1.5}
 .lm-card-full .ic{margin-top:1px}
-.lm-card-kv{display:grid;grid-template-columns:78px minmax(0,1fr);gap:6px 10px;margin:10px 0 0;padding-top:10px;border-top:.5px solid var(--sep)}
+.lm-card-kv{display:grid;grid-template-columns:minmax(78px,auto) minmax(0,1fr);gap:6px 10px;margin:10px 0 0;padding-top:10px;border-top:.5px solid var(--sep)}
 .lm-card-kv dt{color:var(--l2)}
 .lm-card-kv dd{margin:0}
 .lm-chips{display:inline-flex;gap:4px;flex-wrap:wrap}

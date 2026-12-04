@@ -1,0 +1,81 @@
+{
+  "title": "내 Chrome",
+  "control": {
+    "title": "Her의 브라우저 제어 허용",
+    "desc": "Her가 웹 페이지를 열고 그 안에서 작업합니다. 확인 없이 사용할 수 있는 사이트는 아래에서 설정합니다.",
+    "default": "기본 브라우저",
+    "defaultDesc": "어시스턴트가 브라우저를 지정하지 않으면 새 페이지를 여기서 엽니다.",
+    "defaultLocked": "내 Chrome을 연결하면 선택할 수 있습니다. 그전까지는 새 페이지가 내장 브라우저에서 열립니다.",
+    "builtin": "내장 브라우저",
+    "yours": "{{name}} (내 브라우저)"
+  },
+  "computer": {
+    "macos": "Mac",
+    "linux": "Linux 컴퓨터"
+  },
+  "connectTitle": "내 Chrome 연결",
+  "badge": {
+    "on": "사용 중",
+    "chosen": "선택됨",
+    "ready": "연결됨",
+    "lost": "연결 안 됨",
+    "outdated": "업데이트 필요"
+  },
+  "off": "로그인이 필요한 사이트를 Her가 실행 중인 {{computer}}의 내 Chrome에서 열 수 있게 합니다.",
+  "on": "Her가 여는 탭은 ‘Hermesh’ 탭 그룹에 모이며 백그라운드에서 작동합니다. Chrome 상단의 ‘디버깅’ 표시줄을 닫으면 해당 탭의 제어권을 되찾을 수 있습니다.",
+  "ready": "확장 프로그램이 연결되었지만 Her가 아직 사용하지 않고 있습니다.",
+  "lost": "확장 프로그램이 연결되지 않았습니다. Her가 실행 중인 {{computer}}에서 Chrome이 열려 있고 확장 프로그램 페이지에서 Hermesh가 켜져 있는지 확인하세요.",
+  "noChrome": "Her가 실행 중인 {{computer}}에 Chrome이 없어 내 Chrome을 연결할 수 없습니다.",
+  "refused": "Hermesh가 방금 업데이트되어 확장 프로그램이 새 버전으로 전환 중입니다. 몇 초 안에 자동으로 연결됩니다.",
+  "refusedStuck": "확장 프로그램이 아직 이전 버전으로 실행 중입니다. Chrome 확장 프로그램 페이지에서 새로고침 버튼을 클릭하세요.",
+  "outdated": {
+    "extension": "{{name}}의 확장 프로그램 버전이 너무 오래되었습니다. 자동으로 업데이트되지만, 지금 바로 업데이트하려면 확장 프로그램 메뉴에서 ‘확장 프로그램 업데이트’를 선택하세요.",
+    "her": "확장 프로그램이 현재 Hermesh보다 최신 버전입니다. Her가 실행 중인 {{computer}}에서 Hermesh를 업데이트하세요."
+  },
+  "connect": "연결",
+  "use": "사용하기",
+  "reconnect": "다시 연결…",
+  "disconnect": "연결 해제",
+  "useThis": "이 브라우저 사용",
+  "guide": {
+    "title": "내 Chrome 연결",
+    "close": "닫기",
+    "steps": {
+      "install": "확장 프로그램 추가",
+      "wait": "연결"
+    },
+    "store": "Her가 실행 중인 {{computer}}의 Chrome에 Hermesh 확장 프로그램을 추가하세요. 처음 한 번만 하면 됩니다.",
+    "addToChrome": "Chrome에 추가",
+    "install": "Her가 실행 중인 {{computer}}의 Chrome에 Hermesh 확장 프로그램을 추가하세요(처음 한 번만 하면 됨):",
+    "howto": {
+      "open": "Chrome에서 확장 프로그램 페이지를 엽니다:",
+      "openPage": "열기",
+      "developer": "페이지 오른쪽 상단의 ‘개발자 모드’를 켜고 켜 둔 채로 유지하세요. 끄면 Chrome이 확장 프로그램을 비활성화할 수 있습니다.",
+      "drag": "Hermesh가 확장 프로그램을 보관하는 폴더를 확장 프로그램 페이지에 끌어다 놓습니다:",
+      "reveal": "폴더 보기",
+      "load": {
+        "macos": "또는 ‘압축해제된 항목 로드’를 클릭하고 열린 창에서 ⇧⌘G를 누른 뒤 이 폴더 경로를 붙여넣으세요:",
+        "linux": "또는 ‘압축해제된 항목 로드’를 클릭하고 열린 창에서 Ctrl+L을 누른 뒤 이 폴더 경로를 붙여넣으세요:"
+      }
+    },
+    "already": "이전에 추가한 적이 있나요? 확장 프로그램 페이지에서 Hermesh를 찾아 새로고침 버튼을 클릭하세요.",
+    "added": "추가했습니다",
+    "waiting": "Chrome 확장 프로그램 연결을 기다리는 중…",
+    "countdown": "{{count}}초",
+    "waitHint": "아직 연결되지 않았나요? Chrome이 열려 있는지 확인한 다음, 확장 프로그램 페이지에서 Hermesh 스위치가 켜져 있는지 확인하고 새로고침 버튼을 클릭하세요.",
+    "back": "뒤로",
+    "done": "{{name}}에 연결됨",
+    "doneHint": "모든 대화의 다음 단계부터 사이트가 여기서 열립니다. 언제든 이 페이지에서 연결을 해제할 수 있으며, Chrome 상단의 ‘디버깅’ 표시줄을 닫아 탭 제어권을 되찾을 수도 있습니다.",
+    "finish": "완료",
+    "asDefault": "기본 브라우저로 설정"
+  },
+  "builtin": {
+    "title": "내장 브라우저",
+    "none": "Chrome을 찾을 수 없음",
+    "desc": "Her가 실행 중인 {{computer}}에서 내 로그인 정보 없이 전용 {{program}} 브라우저로 {{how}} 페이지를 엽니다.",
+    "window": "창을 띄워",
+    "noWindow": "창 없이",
+    "missing": "Her가 실행 중인 {{computer}}에 Chrome이 없습니다. 해당 컴퓨터에 Google Chrome을 설치하면 Her가 자동으로 찾습니다.",
+    "linuxInstall": "Ubuntu 또는 Debian에서는 해당 컴퓨터의 터미널에서 다음 명령을 실행하세요:"
+  }
+}

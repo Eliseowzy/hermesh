@@ -42,7 +42,8 @@ export function UpdateReminder({ other }: { other?: React.ReactNode }) {
 
 function ReleaseSummary({ note }: { note: ReleaseNote }) {
   const { t, i18n } = useTranslation("updates");
-  const summary = note.summary[i18n.language === "zh-CN" ? "zh-CN" : "en"];
+  const lang = i18n.language as keyof typeof note.summary;
+  const summary = note.summary[lang] ?? note.summary.en;
   return <article className="release-summary">
     <h2>{t("version", { version: note.version })}</h2>
     {(["improvements", "fixes"] as const).map((group) => summary[group].length > 0 && <section key={group}>

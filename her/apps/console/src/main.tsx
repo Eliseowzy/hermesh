@@ -10,6 +10,9 @@ import { App } from "./App";
 import { HerProvider } from "./her";
 
 document.documentElement.lang = i18n.language;
+i18n.on("languageChanged", (lng) => {
+  document.documentElement.lang = lng;
+});
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <HerProvider>

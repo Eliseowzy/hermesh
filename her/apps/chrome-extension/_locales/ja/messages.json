@@ -1,0 +1,131 @@
+{
+  "extDescription": {
+    "message": "Hermesh のアシスタント Her が、あなたの Chrome でタブを開き、サインイン状態を使って作業できるようにします。他のタブを見ることはありません。"
+  },
+  "statusConnected": {
+    "message": "接続済み"
+  },
+  "statusStandby": {
+    "message": "未使用"
+  },
+  "statusConnecting": {
+    "message": "接続中…"
+  },
+  "statusNotOpen": {
+    "message": "Her が起動していません"
+  },
+  "statusMissing": {
+    "message": "このコンピュータで未設定"
+  },
+  "hintMissing": {
+    "message": "Hermesh をインストールし、このコンピュータで Her をオンにしてください。"
+  },
+  "hintStandby": {
+    "message": "Her は別のブラウザまたはプロファイルを使用しています。"
+  },
+  "hintNotOpen": {
+    "message": "Her がこのブラウザを使えるように Hermesh を開いてください。"
+  },
+  "openApp": {
+    "message": "Hermesh を開く"
+  },
+  "useThis": {
+    "message": "このブラウザを使う"
+  },
+  "tabs": {
+    "message": "$1 個のタブ"
+  },
+  "oneTab": {
+    "message": "1 個のタブ"
+  },
+  "working": {
+    "message": "作業中"
+  },
+  "approval": {
+    "message": "Hermesh で承認を待っています"
+  },
+  "finished": {
+    "message": "完了"
+  },
+  "back": {
+    "message": "会話に戻る"
+  },
+  "done": {
+    "message": "完了しました"
+  },
+  "stop": {
+    "message": "停止"
+  },
+  "offer": {
+    "message": "このタブを Her に渡す"
+  },
+  "offerNote": {
+    "message": "Her がこのタブを読み取り、操作できるようになります。"
+  },
+  "groupWaiting": {
+    "message": "待機中 · $1"
+  },
+  "titleConnected": {
+    "message": "Hermesh: 接続済み"
+  },
+  "titleStandby": {
+    "message": "Hermesh: 未使用"
+  },
+  "titleConnecting": {
+    "message": "Hermesh: 接続中"
+  },
+  "titleNotOpen": {
+    "message": "Hermesh: Her が起動していません"
+  },
+  "titleMissing": {
+    "message": "このコンピュータで Hermesh が設定されていません"
+  },
+  "titleOutdated": {
+    "message": "Hermesh: アップデートが必要です"
+  },
+  "titleWaiting": {
+    "message": "Her があなたの操作を待っています"
+  },
+  "statusStuck": {
+    "message": "Her に接続できません"
+  },
+  "statusUpdateExtension": {
+    "message": "拡張機能のアップデートが必要です"
+  },
+  "statusUpdateHer": {
+    "message": "Hermesh のアップデートが必要です"
+  },
+  "hintStuck": {
+    "message": "Hermesh を開くと接続が修復されます。その後にもう一度お試しください。"
+  },
+  "hintUpdateExtension": {
+    "message": "更新後は自動で再接続され、開いているタブはそのまま残ります。"
+  },
+  "hintUpdateHer": {
+    "message": "Hermesh を開いてアップデートしてください。完了後に自動で再接続されます。"
+  },
+  "retry": {
+    "message": "再試行"
+  },
+  "update": {
+    "message": "拡張機能を更新"
+  },
+  "waitingOne": {
+    "message": "1 件の操作待ちがあります"
+  },
+  "waiting": {
+    "message": "$1 件の操作待ちがあります"
+  },
+  "titleStuck": {
+    "message": "Hermesh: 接続できません"
+  },
+  "statusNoAnswer": {
+    "message": "拡張機能が応答していません"
+  },
+  "hintNoAnswer": {
+    "message": "拡張機能を再読み込みすると復帰します。開いているタブはそのまま残ります。"
+  },
+  "reload": {
+    "message": "拡張機能を再読み込み"
+  }
+}

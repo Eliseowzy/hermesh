@@ -378,8 +378,16 @@ var (
 		"this error", "this bug", "this area", "this section", "this button",
 		"this page", "this card", "this dialog", "this popup", "as shown", "look at this",
 	}
-	exploratoryPromptRE = regexp.MustCompile(`(?i)(吗[？?。.]*$|什么原因|什么规则|怎么定义|来源|为什么|能否|是否支持|可以收到|会不会|how does|why is|why does|does it support|what is the rule|can it\b)`)
-	workflowChatterRE   = regexp.MustCompile(`(?i)^(继续|好的|可以|行|同意|确认|没什么问题|进展|提交|推送|合并|approved\b|ok\b|okay\b|done\b|continue\b|push\b|commit\b|merge\b|lgtm\b)`)
+	attachmentDeicticJA = []string{
+		"スクショ", "スクリーンショット", "添付", "この画像", "画像の",
+		"このエラー", "このバグ", "この画面", "このページ", "このボタン", "このカード", "このダイアログ",
+	}
+	attachmentDeicticKO = []string{
+		"스크린샷", "스샷", "첨부", "이 이미지", "사진 속",
+		"이 오류", "이 에러", "이 버그", "이 화면", "이 페이지", "이 버튼", "이 카드", "이 팝업",
+	}
+	exploratoryPromptRE = regexp.MustCompile(`(?i)(吗[？?。.]*$|什么原因|什么规则|怎么定义|来源|为什么|能否|是否支持|可以收到|会不会|ですか[？?。.]*$|ますか[？?。.]*$|なぜ|どうして|仕組み|인가요[？?。.]*$|나요[？?。.]*$|할까요[？?。.]*$|왜\s|어떻게\s|how does|why is|why does|does it support|what is the rule|can it\b)`)
+	workflowChatterRE   = regexp.MustCompile(`(?i)^(继续|好的|可以|行|同意|确认|没什么问题|进展|提交|推送|合并|続けて|続行|了解|はい|問題ない|コミット|プッシュ|マージ|進捗|계속|네|좋아요|확인|커밋|푸시|머지|병합|진행 상황|approved\b|ok\b|okay\b|done\b|continue\b|push\b|commit\b|merge\b|lgtm\b)`)
 	workflowChatterSub  = []string{
 		"提交推送", "合并到主干", "合并到远程", "推入远程", "推到远程", "推主干",
 		"刚才重启", "刚才硬盘满", "进展怎么样", "进展如何", "合入 main", "合并 main",
@@ -414,6 +422,16 @@ func NeedsAttachmentForTitle(prompt string) bool {
 	}
 	for _, kw := range attachmentDeicticEN {
 		if strings.Contains(low, kw) {
+			return true
+		}
+	}
+	for _, kw := range attachmentDeicticJA {
+		if strings.Contains(head, kw) {
+			return true
+		}
+	}
+	for _, kw := range attachmentDeicticKO {
+		if strings.Contains(head, kw) {
 			return true
 		}
 	}
@@ -608,7 +626,7 @@ func isMetaOrPlaceholderTitle(t string) bool {
 		return true
 	}
 	switch strings.ToLower(strings.TrimSpace(t)) {
-	case "title", "session title", "task title", "会话标题", "任务标题", "单行标题", "單行標題":
+	case "title", "session title", "task title", "会话标题", "任务标题", "单行标题", "單行標題", "タイトル", "セッションタイトル", "セッションのタイトル", "タスクタイトル", "タスクのタイトル", "제목", "세션 제목", "작업 제목":
 		return true
 	}
 	return false
@@ -771,10 +789,22 @@ func formatFakeTitle(locale, subject string, vague, hasImage bool) string {
 		if subject != "" {
 			return subject + " の修正"
 		}
+		if hasImage {
+			return "画面スクリーンショットの調査"
+		}
+		if vague {
+			return "報告された問題の調査"
+		}
 		return "タスクの調査と修正"
 	case "ko":
 		if subject != "" {
 			return subject + " 문제 수정"
+		}
+		if hasImage {
+			return "화면 스크린샷 문제 조사"
+		}
+		if vague {
+			return "보고된 문제 원인 파악"
 		}
 		return "작업 조사 및 수정"
 	default:

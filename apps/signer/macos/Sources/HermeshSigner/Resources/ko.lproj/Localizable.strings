@@ -1,0 +1,37 @@
+/* The signer's text in Korean, by its English (the source, in the code). */
+
+/* A card row: its label and its value */
+"%@: %@" = "%1$@: %2$@";
+"Approve (Test)" = "승인(테스트)";
+"Approve with Touch ID" = "Touch ID로 승인";
+"Denied: Hermesh can’t show this request in full" = "거부됨: Hermesh에서 이 요청 전체를 표시할 수 없습니다";
+"Deny" = "거부";
+"Details" = "세부사항";
+"Done" = "완료";
+"Enter on the new device" = "새 기기에서 입력";
+"Enter on the new machine" = "새 환경에서 입력";
+"Enter on “%@”" = "‘%@’에서 입력";
+"Enter these two digits on the new device" = "새 기기에서 이 두 자리 숫자를 입력하세요";
+"Enter these two digits on the new machine" = "새 환경에서 이 두 자리 숫자를 입력하세요";
+"Enter these two digits on “%@”" = "‘%@’에서 이 두 자리 숫자를 입력하세요";
+"Enter your login password to approve" = "승인하려면 로그인 암호를 입력하세요";
+"Hermesh Approval" = "Hermesh 승인";
+"Hermesh didn’t start this. It may come from the command line or another program on this Mac. If you didn’t start it, deny it." = "이 요청은 Hermesh에서 시작되지 않았습니다. 명령줄이나 이 Mac의 다른 프로그램에서 보낸 것일 수 있습니다. 직접 시작한 작업이 아니라면 거부하세요.";
+"Hide Details" = "세부사항 가리기";
+/* Where the program that made the request is */
+"Location: %@" = "위치: %@";
+"Must match the other side" = "상대방 화면과 일치해야 합니다";
+"Needs your confirmation" = "확인이 필요합니다";
+"Nothing Was Signed" = "서명되지 않음";
+"OK" = "확인";
+"Once you do, it becomes a trusted device, just like this Mac." = "입력하면 이 Mac과 같은 신뢰할 수 있는 기기가 됩니다.";
+"Once you do, it joins as a machine: it runs tasks and approves nothing." = "입력하면 실행 환경으로 추가됩니다. 작업만 실행하며 승인 권한은 없습니다.";
+"Signing didn’t finish: %@" = "서명을 완료하지 못했습니다: %@";
+"Signing…" = "서명 중…";
+"Technical Details" = "기술 세부사항";
+"Try Again" = "다시 시도";
+"Two digits" = "두 자리 숫자";
+"Use Password…" = "암호 사용…";
+"Verification code" = "확인 코드";
+"Verification wasn’t completed." = "인증이 완료되지 않았습니다.";
+"Who: %@" = "요청 주체: %@";

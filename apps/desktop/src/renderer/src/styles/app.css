@@ -302,6 +302,8 @@ button{font:inherit;color:inherit}
 .side-h .tb{margin-left:auto}
 .side-list{position:relative;flex:1;overflow-y:auto;min-height:0;padding:0 8px 8px;scrollbar-width:thin}
 .side-sessions>[role=group]{display:flex;flex-direction:column;gap:1px}
+/* A group's sessions sit a step in from its heading, so they read as its own. */
+.side-sessions>[role=group]>:not(.grp-hrow){margin-left:14px;width:auto}
 /* An empty group's line starts where its sessions' logos would; "Show more" starts under their titles. */
 .side-none{font-size:13px;color:var(--l3);padding:5px 9px 8px}
 .grp-more{border:0;background:none;border-radius:8px;padding:5px 9px 5px 33px;width:100%;text-align:left;font:inherit;font-size:12.5px;line-height:18px;color:var(--l2)}
@@ -322,15 +324,15 @@ button{font:inherit;color:inherit}
 .grp-h:hover .grp-tail>:not(.grp-caret),.grp-h:focus-visible .grp-tail>:not(.grp-caret){opacity:0}
 .grp-h.shut .grp-caret{transform:rotate(-90deg)}
 /* A group's header row: its title, and ＋ when it is a project's (a new session in it). Groups stand apart; shut ones in a row sit together. */
-.grp-hrow{position:sticky;top:0;z-index:2;display:flex;align-items:flex-end;background:var(--side-head);padding-top:9px}
+.grp-hrow{position:sticky;top:0;z-index:2;display:flex;align-items:flex-end;background:var(--side-head);padding-top:14px}
 .side-sessions>[role=group]:first-child .grp-hrow,.side-sessions>[role=group]:has(.grp-h.shut)+[role=group]:has(.grp-h.shut) .grp-hrow{padding-top:1px}
 .grp-hrow .grp-h{position:static;flex:1;min-width:0}
 .grp-add{flex:none;height:24px;min-width:24px;margin:0 4px 2px 0;opacity:0;transition:opacity .12s}
 .grp-hrow:hover .grp-add,.grp-add:focus-visible{opacity:1}
 .grp-add .ic{width:15px;height:15px}
 html.vibrant .grp-hrow{position:static;background:transparent}
-/* A session: its agent's logo, the title, one mark; 32 high. */
-.srow{display:flex;gap:8px;padding:6px 9px;border-radius:8px;align-items:flex-start;border:0;background:none;width:100%;text-align:left;font-size:14px;color:var(--side-fg)}
+/* A session: its agent's logo, the title, one mark; 30 high. */
+.srow{display:flex;gap:8px;padding:5px 9px;border-radius:8px;align-items:flex-start;border:0;background:none;width:100%;text-align:left;font-size:14px;color:var(--side-fg)}
 .slogo{position:relative;display:flex;align-items:center;justify-content:center;width:16px;height:16px;flex:none;margin-top:2px}
 .slogo>:not(.slogo-orbit){position:relative;z-index:1;border-radius:4.1px}
 .slogo.run>svg{transform:scale(.86)}
@@ -348,7 +350,7 @@ html.vibrant .grp-hrow{position:static;background:transparent}
 .stree.drag-ghost .srow.dragging-src{opacity:1}
 /* A conversation with Her and the work it sent (docs/her-conversations.md §3.4): the work indented under a line, a little tighter. */
 .srow.tree{position:relative}
-.twist{position:absolute;left:-6px;top:9px;width:14px;height:16px;border:0;padding:0;background:none;color:var(--l2);display:grid;place-items:center}
+.twist{position:absolute;left:-6px;top:8px;width:14px;height:16px;border:0;padding:0;background:none;color:var(--l2);display:grid;place-items:center}
 .twist:hover{color:var(--l1)}
 .twist .ic{width:12px;height:12px;transition:transform .12s}
 .twist.shut .ic{transform:rotate(-90deg)}
@@ -367,7 +369,7 @@ html.vibrant .grp-hrow{position:static;background:transparent}
 .srow.menu-open .rowact[aria-expanded="true"]{background:var(--fill2);color:var(--l1)}
 .pin-dropzone{position:absolute;top:2px;left:8px;right:8px;height:24px;z-index:15;padding:0 10px;border-radius:7px;border:1px dashed var(--l3);background:var(--menu-solid);color:var(--l2);font-size:12px;display:flex;align-items:center;justify-content:center;pointer-events:none;transition:background .12s,border-color .12s,color .12s}
 .pin-dropzone.over{z-index:1001;background:color-mix(in srgb,var(--accent) 14%,var(--menu-solid));border-color:var(--accent);border-style:solid;color:var(--accent-t);font-weight:var(--font-weight-medium)}
-.drop-line{position:absolute;left:16px;right:10px;height:2px;margin-top:-1px;background:var(--accent);border-radius:2px;pointer-events:none;z-index:1001}
+.drop-line{position:absolute;left:30px;right:10px;height:2px;margin-top:-1px;background:var(--accent);border-radius:2px;pointer-events:none;z-index:1001}
 .drop-line::before{content:"";position:absolute;left:-5px;top:-2px;width:6px;height:6px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 1.5px var(--side)}
 .srow.drag-ghost{position:fixed;z-index:999;margin:0;pointer-events:none;background:var(--menu-solid);color:var(--l1);border-radius:8px;box-shadow:0 0 0 .5px var(--menu-bd),0 10px 28px rgba(0,0,0,.22),0 2px 6px rgba(0,0,0,.08)}
 body.is-dragging,body.is-dragging *{cursor:grabbing !important}

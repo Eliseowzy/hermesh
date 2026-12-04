@@ -3,6 +3,24 @@
     "improvements": [],
     "fixes": []
   },
+  "0.6.0": {
+    "improvements": [
+      "Auf dem iPhone wird das Telefon bei einer laufenden Aufgabe nicht mehr heiß: Animationen, die sichtbar bleiben, während ein Agent arbeitet (Fortschrittszeichen, Hers Katze, Aktivitätsbalken, Ladeplatzhalter), spielt jetzt das System ab, ohne die App zu belasten; gestreamte Antworten aktualisieren die Seite in gleichmäßigen Schritten, und eine Layout-Schleife in langen Her-Unterhaltungen mit breiten Tabellen ist behoben. In unseren Messungen braucht die App bei einer offenen Her-Unterhaltung oder einer ruhenden Aufgabe etwa ein Zehntel der CPU, beim Streamen einer Antwort etwa die Hälfte – bei gleichem Aussehen.",
+      "MiniMax Code ist als Agent-Anbieter dabei: Anmeldung mit API-Schlüssel und Region, Installation und Updates durch Hermesh, Ausführung über ACP sowie Import bestehender Sitzungen zum Weiterarbeiten – auf Desktop und iPhone.",
+      "Hermesh spricht jetzt Japanisch, Koreanisch und Deutsch – auf Desktop, iPhone, in Her und im Signer, mit an jede Sprache angepasster Schrift und Zeilenumbrüchen; die englischen, japanischen und koreanischen Texte wurden durchgehend überarbeitet.",
+      "Her kann einen Browser auf einem entfernten Linux-Server ohne Bildschirm steuern: Chrome for Testing mit einem Klick installieren, die Seite per Live-Ansicht auf Desktop und iPhone verfolgen und übernehmen sowie QR-Codes aus ihren Screenshots scannen.",
+      "Neue Aufgaben merken sich deine Auswahl sofort und pro Projekt: Umgebung, Agent, Modell, Denkaufwand, Berechtigungsmodus, Arbeitskopie und Branch.",
+      "Git- und Pull-Request-Status werden nach Priorität aktualisiert: Die Aufgaben, die du gerade ansiehst, zuerst und zuverlässiger – auf Mac und iPhone; Ziehen zum Aktualisieren wartet auf die Antwort von GitHub.",
+      "Auf dem Desktop hat die Seitenleiste eine Schaltfläche zum Aktualisieren von Dateien, HTML-Prototypen und dem Projektbaum, und eine offene Frage oder Freigabe nimmt den Platz des Eingabefelds ein – mit eigener Stopp-Schaltfläche."
+    ],
+    "fixes": [
+      "Ein überlasteter Agent-Dienst wird jetzt als „Dienst ausgelastet“ statt als Ratenlimit angezeigt, und Wiederholungshinweise von Claude Code, Codex, Antigravity, ACP-Agenten und Her kommen zuverlässig an.",
+      "Antigravity-Subagenten bleiben nicht mehr „aktiv“, nachdem sie fertig sind, fehlschlagen, gestoppt werden oder der Server neu startet.",
+      "Vollzugriff für Her gilt jetzt für alle ihre Unterhaltungen und Subagenten, und bereits wartende Freigaben werden sofort erledigt.",
+      "Eine abgebrochene oder zurückgesetzte Frage oder Freigabe verschwindet sofort, statt stehen zu bleiben.",
+      "Auf dem Desktop bleibt die Unterhaltung beim Öffnen der Seitenleiste lesbar, Freigabe-Schaltflächen brechen um statt überzulaufen, und nichts aus der Unterhaltung überdeckt die Seitenleiste."
+    ]
+  },
   "0.5.0": {
     "improvements": [
       "Bestehende Unterhaltungen aus Codex, Claude Code, Qoder, Qoder CN, Antigravity und ACP-Agenten direkt in Hermesh importieren und nahtlos fortsetzen. Auf dem Desktop unterstützen ein Hinweis in der Seitenleiste und ein Importdialog mit Tabs Einzel- und Stapelimporte, automatischen Import neuer Sitzungen sowie die Verwaltung über die Einstellungen oder Projektmenüs.",

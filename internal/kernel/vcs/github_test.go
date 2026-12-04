@@ -146,6 +146,43 @@ func TestGitHubCheckerMissingTokenNegativeCache(t *testing.T) {
 	if tokenCalls.Load() != 1 {
 		t.Fatalf("expected missing gh token to be negative-cached for 5m, got %d calls", tokenCalls.Load())
 	}
+
+	// Explicit force (bypassCache) penetrates the negative cache immediately once gh is logged in.
+	okSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprint(w, `{"data":{}}`)
+	}))
+	defer okSrv.Close()
+	checker.graphqlURL = func(_ string) string { return okSrv.URL }
+	checker.tokenFn = func(_ context.Context, _ string) (string, error) {
+		tokenCalls.Add(1)
+		return "fresh-tok", nil
+	}
+	_ = checker.QueryBatchOptions(context.Background(), lookups, true)
+	if tokenCalls.Load() != 2 {
+		t.Fatalf("expected bypassCache=true to retry token lookup immediately, got %d calls", tokenCalls.Load())
+	}
+}
+
+func TestGitHubCheckerTimeoutDoesNotTriggerMissingBackoff(t *testing.T) {
+	var tokenCalls atomic.Int32
+	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	checker := NewGitHubChecker()
+	checker.nowFn = func() time.Time { return now }
+	checker.tokenFn = func(_ context.Context, _ string) (string, error) {
+		n := tokenCalls.Add(1)
+		if n == 1 {
+			return "", context.DeadlineExceeded
+		}
+		return "", fmt.Errorf("transient timeout: %w", context.DeadlineExceeded)
+	}
+	lookups := []PRLookup{{Key: "s1", Repo: GitHubRepo{"github.com", "hermeshai", "hermesh"}, Number: 71}}
+	_ = checker.QueryBatch(context.Background(), lookups)
+	now = now.Add(2 * time.Second)
+	_ = checker.QueryBatch(context.Background(), lookups)
+	if tokenCalls.Load() != 2 {
+		t.Fatalf("expected transient token timeout NOT to trigger 5m missing backoff, got %d calls", tokenCalls.Load())
+	}
 }
 
 func TestQueryBatchRichTieredCacheTTL(t *testing.T) {

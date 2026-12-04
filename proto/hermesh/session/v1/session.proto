@@ -1692,6 +1692,8 @@ message RunCommandEvent {
 message RefreshGitStatusRequest {
   string machine_id = 1;
   repeated string session_ids = 2;
+  bool sync_remote = 3;
+  bool force = 4;
 }
 
 message RefreshGitStatusResponse {

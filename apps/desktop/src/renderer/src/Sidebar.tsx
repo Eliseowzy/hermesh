@@ -3,8 +3,8 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { SessionStatus, type Session } from "@hermesh/proto/session";
 import {
-  bucketTitle, childrenOf, clockText, HER_AGENT, HER_SECTION, herChildren, isHerConversation, isQueuePaused, isTreeArchivable, sliceChildren, treeMark, treeStatus, elapsedSeconds, codingAgentShort, codingAgentTitle, createdDate, dateOf, displayTitle, hasGitDeliveryBox, isActive, isArchivable, isFailed, listTime, naturalSectionKey, needsAttention, needsGitRefresh,
-  SECTION_EXPAND_STEP, SECTION_INITIAL_LIMIT, sectionNewTarget, sessionGitMark, sessionSections, sessionsNeedingGitRefresh, sliceSectionSessions, statusTitle, teamState, updatedDate, type SessionBucket, type SessionSection, type SessionView,
+  bucketTitle, childrenOf, clockText, HER_AGENT, HER_SECTION, herChildren, isHerConversation, isQueuePaused, isTreeArchivable, sliceChildren, treeMark, treeStatus, elapsedSeconds, codingAgentShort, codingAgentTitle, createdDate, dateOf, displayTitle, hasGitDeliveryBox, isActive, isArchivable, isFailed, listTime, naturalSectionKey, needsAttention,
+  SECTION_EXPAND_STEP, SECTION_INITIAL_LIMIT, sectionNewTarget, sessionGitMark, sessionSections, sliceSectionSessions, statusTitle, teamState, updatedDate, type SessionBucket, type SessionSection, type SessionView,
   SCRATCH_PROJECT,
 } from "@hermesh/core";
 import { AgentLogo } from "@hermesh/ui";
@@ -508,60 +508,45 @@ function Sessions({ now }: { now: Date }) {
     };
   }, []);
 
-  // Refresh Git delivery state on demand when inspecting a specific unsettled code
-  // session (hovering its card or selecting it), plus a small local check on focus.
-  const gitRefreshBusy = useRef(false);
-  const gitRefreshLast = useRef(0);
-  const gitRefreshedPerSession = useRef(new Map<string, number>());
-  const refreshSingleSessionGit = (sessionId: string | null | undefined) => {
-    if (!sessionId) return;
-    const s = latest.current.sessions.find((x) => x.sessionId === sessionId);
-    if (!s || !needsGitRefresh(s)) return;
-    const nowMs = Date.now();
-    if (nowMs - (gitRefreshedPerSession.current.get(sessionId) ?? 0) < 5000) return;
-    gitRefreshedPerSession.current.set(sessionId, nowMs);
-    sessionApi.refreshGitStatus({ sessionIds: [sessionId] }).catch(() => {});
-  };
+  // Sync visible sidebar rows to the shared priority scheduler, and immediately
+  // inspect newly revealed rows (section expand / Show more) or hovered cards.
+  const visibleSidebarIds = useMemo(() => {
+    const out = new Set<string>();
+    for (const r of rendered) {
+      if (!r.open) continue;
+      for (const s of r.slice.visible) {
+        out.add(s.sessionId);
+        const kids = trees.get(s.sessionId);
+        if (kids?.length && !st.collapsed.includes(`tree:${s.sessionId}`)) {
+          const shown = sliceChildren(kids, allKids.has(s.sessionId), selectedId);
+          for (const k of shown.visible) out.add(k.sessionId);
+        }
+      }
+    }
+    return out;
+  }, [rendered, trees, st.collapsed, allKids, selectedId]);
+
+  const prevVisibleRef = useRef<ReadonlySet<string> | null>(null);
   useEffect(() => {
-    if (!st.sessionsLoaded) return;
-    refreshSingleSessionGit(selectedId);
-  }, [st.sessionsLoaded, selectedId]);
+    st.setVisibleSessionIds(visibleSidebarIds);
+    const prev = prevVisibleRef.current;
+    prevVisibleRef.current = visibleSidebarIds;
+    if (!st.sessionsLoaded || !prev) return;
+    const newlyRevealed: string[] = [];
+    for (const id of visibleSidebarIds) {
+      if (!prev.has(id)) newlyRevealed.push(id);
+    }
+    if (newlyRevealed.length > 0) {
+      st.inspectSessionsGit(newlyRevealed);
+    }
+  }, [st.sessionsLoaded, st.setVisibleSessionIds, st.inspectSessionsGit, visibleSidebarIds]);
+
   const activeHoverSessionId = hovered && !hovered.closing ? hovered.sessionId : undefined;
   useEffect(() => {
     if (!st.sessionsLoaded || !activeHoverSessionId) return;
-    const t = setTimeout(() => refreshSingleSessionGit(activeHoverSessionId), 150);
+    const t = setTimeout(() => st.inspectSessionsGit(activeHoverSessionId), 150);
     return () => clearTimeout(t);
-  }, [st.sessionsLoaded, activeHoverSessionId]);
-  useEffect(() => {
-    if (!st.sessionsLoaded) return;
-    const triggerRefresh = () => {
-      const nowMs = Date.now();
-      if (gitRefreshBusy.current || nowMs - gitRefreshLast.current < 1500) return;
-      const cur = latest.current;
-      const selId = cur.selection.kind === "session" ? cur.selection.id : null;
-      const sessionIds = sessionsNeedingGitRefresh(cur.sessions, selId, 12);
-      if (sessionIds.length === 0) return;
-      gitRefreshBusy.current = true;
-      gitRefreshLast.current = nowMs;
-      sessionApi.refreshGitStatus({ sessionIds }).catch(() => {}).finally(() => {
-        gitRefreshBusy.current = false;
-      });
-    };
-    const offIpc = window.hermesh?.onWindowFocus((focused) => {
-      if (focused) triggerRefresh();
-    });
-    const onFocus = () => triggerRefresh();
-    const onVis = () => {
-      if (document.visibilityState === "visible") triggerRefresh();
-    };
-    window.addEventListener("focus", onFocus);
-    document.addEventListener("visibilitychange", onVis);
-    return () => {
-      offIpc?.();
-      window.removeEventListener("focus", onFocus);
-      document.removeEventListener("visibilitychange", onVis);
-    };
-  }, [st.sessionsLoaded]);
+  }, [st.sessionsLoaded, st.inspectSessionsGit, activeHoverSessionId]);
 
   // Older sessions load as the end of the list comes into view (again after each page, until the list is full or there are no more).
   // While an open group hides rows behind "Show more", ask on demand instead of pulling page after page into a folded tail.

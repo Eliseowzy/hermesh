@@ -12628,6 +12628,8 @@ type RefreshGitStatusRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	MachineId     string                 `protobuf:"bytes,1,opt,name=machine_id,json=machineId,proto3" json:"machine_id,omitempty"`
 	SessionIds    []string               `protobuf:"bytes,2,rep,name=session_ids,json=sessionIds,proto3" json:"session_ids,omitempty"`
+	SyncRemote    bool                   `protobuf:"varint,3,opt,name=sync_remote,json=syncRemote,proto3" json:"sync_remote,omitempty"`
+	Force         bool                   `protobuf:"varint,4,opt,name=force,proto3" json:"force,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -12674,6 +12676,20 @@ func (x *RefreshGitStatusRequest) GetSessionIds() []string {
 		return x.SessionIds
 	}
 	return nil
+}
+
+func (x *RefreshGitStatusRequest) GetSyncRemote() bool {
+	if x != nil {
+		return x.SyncRemote
+	}
+	return false
+}
+
+func (x *RefreshGitStatusRequest) GetForce() bool {
+	if x != nil {
+		return x.Force
+	}
+	return false
 }
 
 type RefreshGitStatusResponse struct {
@@ -14174,12 +14190,15 @@ const file_hermesh_session_v1_session_proto_rawDesc = "" +
 	"\vduration_ms\x18\x04 \x01(\x04R\n" +
 	"durationMs\x12\x1b\n" +
 	"\ttimed_out\x18\x05 \x01(\bR\btimedOut\x12\x1c\n" +
-	"\ttruncated\x18\x06 \x01(\bR\ttruncated\"Y\n" +
+	"\ttruncated\x18\x06 \x01(\bR\ttruncated\"\x90\x01\n" +
 	"\x17RefreshGitStatusRequest\x12\x1d\n" +
 	"\n" +
 	"machine_id\x18\x01 \x01(\tR\tmachineId\x12\x1f\n" +
 	"\vsession_ids\x18\x02 \x03(\tR\n" +
-	"sessionIds\"S\n" +
+	"sessionIds\x12\x1f\n" +
+	"\vsync_remote\x18\x03 \x01(\bR\n" +
+	"syncRemote\x12\x14\n" +
+	"\x05force\x18\x04 \x01(\bR\x05force\"S\n" +
 	"\x18RefreshGitStatusResponse\x127\n" +
 	"\bsessions\x18\x01 \x03(\v2\x1b.hermesh.session.v1.SessionR\bsessions\"f\n" +
 	"\x0ePullRequestRef\x12\x12\n" +

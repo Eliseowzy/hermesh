@@ -208,41 +208,20 @@ public func diffBarBlocks(insertions: UInt32, deletions: UInt32) -> [DiffBlock] 
     return out
 }
 
-/// Settled non-archived sessions whose local Git status may have advanced
-/// outside Hermesh (e.g. manual commit/push/merge in terminal or IDE).
+/// Settled non-archived sessions whose Git/PR status may have advanced
+/// outside Hermesh, ordered by priority tier and newest activity first.
 public func sessionsNeedingGitRefresh(
     _ sessions: [Session],
     selectedID: String? = nil,
     unreachable: Set<String> = [],
-    limit: Int = 20
+    limit: Int = gitRefreshBudget
 ) -> [String] {
-    guard limit > 0 else { return [] }
-    func eligible(_ s: Session) -> Bool {
-        if s.isActive || s.status == .archived || s.status == .unspecified || unreachable.contains(s.machineID) {
-            return false
-        }
-        let st = s.hasGitStatus ? s.gitStatus.state : .unspecified
-        if st == .dirty || st == .unpushed { return true }
-        let prSt = s.hasGitStatus ? s.gitStatus.prState : .unspecified
-        if prSt == .merged || prSt == .closed { return false }
-        if prSt == .open || prSt == .draft { return true }
-        return st == .unspecified || st == .pushed
-    }
-    var out: [String] = []
-    var seen: Set<String> = []
-    if let selectedID, let sel = sessions.first(where: { $0.sessionID == selectedID }), eligible(sel) {
-        seen.insert(sel.sessionID)
-        out.append(sel.sessionID)
-    }
-    for s in sessions {
-        if out.count >= limit { break }
-        if seen.contains(s.sessionID) { continue }
-        if eligible(s) {
-            seen.insert(s.sessionID)
-            out.append(s.sessionID)
-        }
-    }
-    return out
+    selectGitRefreshBatch(
+        sessions,
+        selectedID: selectedID,
+        unreachable: unreachable,
+        limit: limit
+    )
 }
 
 /// The list with changes applied (a page, or what a watch pushed): each

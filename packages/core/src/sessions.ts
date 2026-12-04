@@ -105,20 +105,24 @@ export function diffBarBlocks(insertions: number, deletions: number): [DiffBlock
   return out as [DiffBlock, DiffBlock, DiffBlock, DiffBlock, DiffBlock];
 }
 
-/**
- * Whether a settled session is in a non-terminal Git/PR state (dirty, unpushed,
- * pushed, open/draft PR, or not yet evaluated) whose delivery status can still advance.
- * Clean Q&A/review sessions and merged/closed PR sessions (without new local edits) are terminal and skipped.
- */
-export function needsGitRefresh(s: Session): boolean {
-  if (isActive(s) || s.status === SessionStatus.WAITING_INPUT || s.status === SessionStatus.ARCHIVED || s.status === SessionStatus.UNSPECIFIED) return false;
-  const st = s.gitStatus?.state ?? GitState.UNSPECIFIED;
-  if (st === GitState.DIRTY || st === GitState.UNPUSHED) return true;
-  const prState = s.gitStatus?.prState ?? PullRequestState.UNSPECIFIED;
-  if (prState === PullRequestState.MERGED || prState === PullRequestState.CLOSED) return false;
-  if (prState === PullRequestState.OPEN || prState === PullRequestState.DRAFT) return true;
-  return st === GitState.UNSPECIFIED || st === GitState.PUSHED;
-}
+export {
+  GIT_REFRESH_BUDGET,
+  GIT_REFRESH_COALESCE_MS,
+  GIT_REFRESH_INSPECT_COOLDOWN_MS,
+  GIT_REFRESH_LOCAL_RECENCY_MS,
+  GIT_REFRESH_REMOTE_RECENCY_MS,
+  GIT_REFRESH_SWEEP_THROTTLE_MS,
+  createGitRefreshScheduler,
+  isRemotePendingGit,
+  needsGitRefresh,
+  selectGitRefreshBatch,
+  sessionsNeedingGitRefresh,
+  type GitRefreshRpcParams,
+  type GitRefreshScheduler,
+  type GitRefreshSchedulerOptions,
+  type GitRefreshSelectionOptions,
+  type GitRefreshSnapshot,
+} from "./gitRefresh";
 
 /**
  * Whether the hover/preview card should render a Git delivery status box.
@@ -128,31 +132,6 @@ export function hasGitDeliveryBox(s: Session): boolean {
   if ((s.gitStatus?.prNumber ?? 0) > 0) return true;
   const st = s.gitStatus?.state ?? GitState.UNSPECIFIED;
   return st !== GitState.UNSPECIFIED && st !== GitState.CLEAN;
-}
-
-/**
- * Settled non-archived sessions whose local Git status may have advanced
- * outside Hermesh (e.g. manual commit/push/merge in terminal or IDE).
- */
-export function sessionsNeedingGitRefresh(sessions: readonly Session[], selectedId?: string | null, limit = 20): string[] {
-  const out: string[] = [];
-  const seen = new Set<string>();
-  if (selectedId) {
-    const sel = sessions.find((s) => s.sessionId === selectedId);
-    if (sel && needsGitRefresh(sel)) {
-      seen.add(sel.sessionId);
-      out.push(sel.sessionId);
-    }
-  }
-  for (const s of sessions) {
-    if (out.length >= limit) break;
-    if (seen.has(s.sessionId)) continue;
-    if (needsGitRefresh(s)) {
-      seen.add(s.sessionId);
-      out.push(s.sessionId);
-    }
-  }
-  return out;
 }
 
 export function isArchivable(s: Session): boolean {

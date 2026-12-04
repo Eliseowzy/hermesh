@@ -345,6 +345,9 @@ struct SearchSheet: View {
             } header: {
                 sectionHeader("Recent")
             }
+            .onChange(of: Array(latest.prefix(8).map(\.sessionID)), initial: true) { _, ids in
+                model.inspectSessionsGit(ids)
+            }
         }
     }
 
@@ -435,6 +438,9 @@ struct SearchSheet: View {
                 }
             } header: {
                 sectionHeader("\(found.count) results")
+            }
+            .onChange(of: Array(found.prefix(8).map(\.sessionID)), initial: true) { _, ids in
+                model.inspectSessionsGit(ids)
             }
         }
     }
@@ -555,7 +561,7 @@ private struct SearchSessionRow: View {
             Divider()
             SessionActions(session: session, renaming: $renaming, archiving: $archiving, deleting: $deleting)
         } preview: {
-            SessionGitPreviewCard(session: session, senderLine: sender, now: now, showExcerpt: true)
+            SessionGitPreviewCard(session: session, senderLine: sender, now: now, showExcerpt: true, model: model)
                 .environment(\.colorScheme, colorScheme)
                 .preferredColorScheme(colorScheme)
         }

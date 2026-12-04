@@ -73,7 +73,7 @@ struct SessionsHubView: View {
                         .padding(.bottom, 8)
                         .plainRow()
                 }
-                MenuSessions(machineFilter: selectedMachineID, metadataOverride: hubMetadata) { session in
+                MenuSessions(isHub: true, machineFilter: selectedMachineID, metadataOverride: hubMetadata) { session in
                     model.openSession(session.sessionID)
                 }
             }

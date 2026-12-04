@@ -317,6 +317,7 @@ struct AccountMenuButton: View {
 /// archived ones on request. Shared by `DrawerView` and iPhone Duo's standalone `SessionsHubView`.
 struct MenuSessions: View {
     @Environment(AppModel.self) private var model
+    var isHub = false
     var machineFilter: String? = nil
     var metadataOverride: Bool? = nil
     var onOpen: ((Session) -> Void)? = nil
@@ -385,6 +386,23 @@ struct MenuSessions: View {
             let slice = sliceSectionSessions(section.sessions, grouping: section.grouping, limit: limit, selectedID: model.chosenSession, trees: allTrees)
             return RenderedSection(section: section, open: open, limit: limit, slice: slice)
         }
+        let surfaceVisible: Bool = isHub
+            ? (!model.drawerOpen && ((model.root == .sessions && model.path.isEmpty) || model.path.last == .sessions))
+            : (model.drawerOpen || model.menuInView)
+        let visibleIDs: Set<String> = {
+            guard surfaceVisible else { return [] }
+            var out: Set<String> = []
+            for item in rendered where item.open {
+                for r in sectionRows(item.slice.visible, trees: trees, allTrees: allTrees) {
+                    switch r {
+                    case .session(let s, _, _): out.insert(s.sessionID)
+                    case .child(let k, _, _): out.insert(k.sessionID)
+                    case .moreKids: break
+                    }
+                }
+            }
+            return out
+        }()
         let anyTruncated = rendered.contains { $0.slice.hiddenCount > 0 }
         ForEach(rendered) { item in
             let section = item.section
@@ -448,6 +466,11 @@ struct MenuSessions: View {
         }
         .frame(maxWidth: .infinity)
         .plainRow()
+        .onChange(of: visibleIDs, initial: true) { _, ids in
+            if surfaceVisible {
+                model.updateVisibleSessions(ids)
+            }
+        }
     }
 
     /// A group's heading: its title and ▾ (▸ when collapsed), a row of its own; a tap collapses or opens it.

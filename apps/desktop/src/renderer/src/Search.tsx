@@ -16,7 +16,6 @@ import {
   isFailed,
   isHerConversation,
   isQueuePaused,
-  needsGitRefresh,
   SCRATCH_PROJECT,
   searchSessions,
   sessionFilter,
@@ -27,7 +26,6 @@ import {
 } from "@hermesh/core";
 import { AgentLogo } from "@hermesh/ui";
 import { i18n } from "../../shared/i18n";
-import { sessions as sessionApi } from "./api";
 import { GitDeliveryBox } from "./GitDeliveryBox";
 import { Icon, type IconName } from "./icons";
 import { reachable } from "./her/environments";
@@ -161,17 +159,20 @@ export function SearchPalette({ leaving = false }: { leaving?: boolean }) {
     }
   };
 
-  // Refresh unsettled Git status on demand for the currently previewed session.
+  // Refresh unsettled Git status on demand for the previewed session and top visible results.
   const selectedSession = clampedIndex < sessions.length ? sessions[clampedIndex] : undefined;
-  const gitRefreshed = useRef(new Map<string, number>());
+  const topSearchIdsKey = sessions
+    .slice(0, 8)
+    .map((s) => s.sessionId)
+    .join(",");
   useEffect(() => {
-    if (!selectedSession || !needsGitRefresh(selectedSession)) return;
-    const id = selectedSession.sessionId;
-    const nowMs = Date.now();
-    if (nowMs - (gitRefreshed.current.get(id) ?? 0) < 5000) return;
-    gitRefreshed.current.set(id, nowMs);
-    sessionApi.refreshGitStatus({ sessionIds: [id] }).catch(() => {});
-  }, [selectedSession?.sessionId]);
+    if (!topSearchIdsKey) return;
+    st.inspectSessionsGit(topSearchIdsKey.split(","));
+  }, [st.inspectSessionsGit, topSearchIdsKey]);
+  useEffect(() => {
+    if (!selectedSession) return;
+    st.inspectSessionsGit(selectedSession.sessionId);
+  }, [st.inspectSessionsGit, selectedSession?.sessionId]);
 
   // Capture keyboard while open; when a filter menu is open, let it handle its own keys first.
   useLayoutEffect(() => {

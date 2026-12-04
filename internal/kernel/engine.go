@@ -391,8 +391,8 @@ type Engine struct {
 	gh               *vcs.GitHubChecker
 	gitSyncMu        sync.Mutex
 	gitSyncLastAt    map[string]time.Time
-	gitSyncInFlight  map[string]bool
-	prSyncInFlight   map[string]bool
+	gitSyncInFlight  map[string]chan struct{}
+	prSyncInFlight   map[string]chan struct{}
 	gitRefreshFlight *gitRefreshCall
 	imports          importState
 }
@@ -425,6 +425,8 @@ func Open(cfg Config) (*Engine, error) {
 		wtRoot = filepath.Clean(cfg.WorktreesDir)
 		explicitWT = true
 	}
+	gh := vcs.NewGitHubChecker()
+	gh.SetLogger(cfg.Logger)
 	e := &Engine{
 		cfg:              cfg,
 		log:              cfg.Logger,
@@ -450,10 +452,10 @@ func Open(cfg Config) (*Engine, error) {
 		archiveTimers:    map[string]*time.Timer{},
 		sessionSubs:      map[string]map[*sessionSub]struct{}{},
 		shellSubs:        map[*shellSub]struct{}{},
-		gh:               vcs.NewGitHubChecker(),
+		gh:               gh,
 		gitSyncLastAt:    map[string]time.Time{},
-		gitSyncInFlight:  map[string]bool{},
-		prSyncInFlight:   map[string]bool{},
+		gitSyncInFlight:  map[string]chan struct{}{},
+		prSyncInFlight:   map[string]chan struct{}{},
 	}
 	e.sup.SetOnReap(e.onLeaseReaped)
 	if cfg.WorkloadEnv != nil {
@@ -1277,16 +1279,22 @@ func (e *Engine) inspectSessionGitStatusBatch(ctx context.Context, sess *session
 	if sess == nil {
 		return nil
 	}
+	if sess.Agent == "her" || sess.GetModelSelection().GetInstanceId() == "her" || sess.ProjectId == "" {
+		return nil
+	}
+	prevGS := sess.GetGitStatus()
 	ws, err := e.st.Workspace(sess.ProjectId)
 	if err != nil {
-		return nil
+		if cp == nil && prevGS.GetState() == sessionv1.GitState_GIT_STATE_MERGED {
+			return proto.Clone(prevGS).(*sessionv1.GitStatus)
+		}
+		return mergePRIntoGitStatus(&sessionv1.GitStatus{State: sessionv1.GitState_GIT_STATE_CLEAN}, prevGS.GetPrUrl(), prevGS.GetPrNumber(), prevGS.GetPrState(), prevGS.GetTargetRef(), prevGS.GetBranch())
 	}
 	strat := sess.GetWorkspaceStrategy()
 	mode := strat.GetMode()
 	if mode == identityv1.Workspace_WORKSPACE_UNSPECIFIED {
 		mode = sess.Workspace
 	}
-	prevGS := sess.GetGitStatus()
 	sessionBranch := cmp.Or(strat.GetBranch(), sess.Branch)
 	if cp == nil && prevGS.GetBranch() != "" {
 		sessionBranch = prevGS.GetBranch()
@@ -1363,9 +1371,6 @@ func (e *Engine) inspectSessionGitStatusBatch(ctx context.Context, sess *session
 				}
 				return out
 			}
-			if !batch.IsRepo(gCtx, ws.Path) {
-				return nil
-			}
 			return &sessionv1.GitStatus{State: sessionv1.GitState_GIT_STATE_CLEAN}
 		}
 		if prevBr := prevGS.GetBranch(); cp == nil && prevBr != "" {
@@ -1390,6 +1395,13 @@ func (e *Engine) inspectSessionGitStatusBatch(ctx context.Context, sess *session
 		KnownGitHubHosts:  knownGitHubHosts,
 		Batch:             batch,
 	})
+	if localGS == nil {
+		if cp == nil && prevGS.GetState() == sessionv1.GitState_GIT_STATE_MERGED {
+			localGS = proto.Clone(prevGS).(*sessionv1.GitStatus)
+		} else {
+			localGS = &sessionv1.GitStatus{State: sessionv1.GitState_GIT_STATE_CLEAN}
+		}
+	}
 	out := mergePRIntoGitStatus(localGS, prURL, prNum, prState, prevGS.GetTargetRef(), prevGS.GetBranch())
 	if prTitle != "" && out != nil && out.PrTitle == "" {
 		out.PrTitle = prTitle
@@ -1554,16 +1566,25 @@ func (e *Engine) gitRemoteSyncCooldown() time.Duration {
 }
 
 func (e *Engine) maybeTriggerRemoteGitSync(projectID string) {
+	_ = e.startRemoteGitSync(projectID, false)
+}
+
+func (e *Engine) startRemoteGitSync(projectID string, force bool) <-chan struct{} {
 	if projectID == "" || e.bgCtx.Err() != nil {
-		return
+		return nil
 	}
 	now := time.Now()
 	e.gitSyncMu.Lock()
-	if e.gitSyncInFlight[projectID] || now.Sub(e.gitSyncLastAt[projectID]) < e.gitRemoteSyncCooldown() {
+	if waitCh := e.gitSyncInFlight[projectID]; waitCh != nil {
 		e.gitSyncMu.Unlock()
-		return
+		return waitCh
 	}
-	e.gitSyncInFlight[projectID] = true
+	if !force && now.Sub(e.gitSyncLastAt[projectID]) < e.gitRemoteSyncCooldown() {
+		e.gitSyncMu.Unlock()
+		return nil
+	}
+	done := make(chan struct{})
+	e.gitSyncInFlight[projectID] = done
 	e.gitSyncLastAt[projectID] = now
 	e.gitSyncMu.Unlock()
 
@@ -1572,8 +1593,11 @@ func (e *Engine) maybeTriggerRemoteGitSync(projectID string) {
 		defer e.wg.Done()
 		defer func() {
 			e.gitSyncMu.Lock()
-			delete(e.gitSyncInFlight, projectID)
+			if e.gitSyncInFlight[projectID] == done {
+				delete(e.gitSyncInFlight, projectID)
+			}
 			e.gitSyncMu.Unlock()
+			close(done)
 		}()
 		ws, err := e.st.Workspace(projectID)
 		if err != nil || ws.Path == "" {
@@ -1636,16 +1660,32 @@ func (e *Engine) maybeTriggerRemoteGitSync(projectID string) {
 			e.notifyOutOfBandSessionChanges(changed)
 		}
 	}()
+	return done
 }
 
 func (e *Engine) maybeTriggerGitHubPRSync(candidates []*sessionv1.Session) {
+	_ = e.startGitHubPRSync(candidates, false)
+}
+
+func (e *Engine) startGitHubPRSync(candidates []*sessionv1.Session, force bool) []<-chan struct{} {
 	if e.gh == nil || len(candidates) == 0 || e.bgCtx.Err() != nil {
-		return
+		return nil
 	}
 	var pending []*sessionv1.Session
+	var waits []<-chan struct{}
+	waitSeen := make(map[<-chan struct{}]bool)
+	var batchDone chan struct{}
+
 	e.gitSyncMu.Lock()
 	for _, s := range candidates {
-		if s == nil || s.ActiveRunId != "" || e.prSyncInFlight[s.SessionId] {
+		if s == nil || s.ActiveRunId != "" {
+			continue
+		}
+		if waitCh := e.prSyncInFlight[s.SessionId]; waitCh != nil {
+			if !waitSeen[waitCh] {
+				waitSeen[waitCh] = true
+				waits = append(waits, waitCh)
+			}
 			continue
 		}
 		gs := s.GetGitStatus()
@@ -1657,13 +1697,17 @@ func (e *Engine) maybeTriggerGitHubPRSync(candidates []*sessionv1.Session) {
 			continue
 		}
 		if gs.GetPrUrl() != "" || (gs.GetState() == sessionv1.GitState_GIT_STATE_PUSHED && gs.GetBranch() != "") {
-			e.prSyncInFlight[s.SessionId] = true
+			if batchDone == nil {
+				batchDone = make(chan struct{})
+				waits = append(waits, batchDone)
+			}
+			e.prSyncInFlight[s.SessionId] = batchDone
 			pending = append(pending, proto.Clone(s).(*sessionv1.Session))
 		}
 	}
 	e.gitSyncMu.Unlock()
 	if len(pending) == 0 {
-		return
+		return waits
 	}
 
 	e.wg.Add(1)
@@ -1672,11 +1716,14 @@ func (e *Engine) maybeTriggerGitHubPRSync(candidates []*sessionv1.Session) {
 		defer func() {
 			e.gitSyncMu.Lock()
 			for _, s := range pending {
-				delete(e.prSyncInFlight, s.SessionId)
+				if e.prSyncInFlight[s.SessionId] == batchDone {
+					delete(e.prSyncInFlight, s.SessionId)
+				}
 			}
 			e.gitSyncMu.Unlock()
+			close(batchDone)
 		}()
-		syncCtx, cancel := context.WithTimeout(e.bgCtx, 6*time.Second)
+		syncCtx, cancel := context.WithTimeout(e.bgCtx, 10*time.Second)
 		defer cancel()
 
 		knownHosts := e.gh.KnownHosts()
@@ -1721,7 +1768,7 @@ func (e *Engine) maybeTriggerGitHubPRSync(candidates []*sessionv1.Session) {
 			return
 		}
 
-		results := e.gh.QueryBatch(syncCtx, lookups)
+		results := e.gh.QueryBatchOptions(syncCtx, lookups, force)
 		if len(results) == 0 || e.bgCtx.Err() != nil {
 			return
 		}
@@ -1756,6 +1803,20 @@ func (e *Engine) maybeTriggerGitHubPRSync(candidates []*sessionv1.Session) {
 			e.notifyOutOfBandSessionChanges(changed)
 		}
 	}()
+	return waits
+}
+
+func waitSyncChannels(ctx context.Context, chs []<-chan struct{}) {
+	for _, ch := range chs {
+		if ch == nil {
+			continue
+		}
+		select {
+		case <-ch:
+		case <-ctx.Done():
+			return
+		}
+	}
 }
 
 func isAllowedPRHost(host string, knownHosts map[string]bool) bool {
@@ -1870,9 +1931,64 @@ func (e *Engine) ResolvePullRequests(ctx context.Context, p *Principal, req *ses
 }
 
 func (e *Engine) RefreshGitStatus(ctx context.Context, p *Principal, sessionIDs []string) (*sessionv1.RefreshGitStatusResponse, error) {
+	return e.RefreshGitStatusWithOptions(ctx, p, &sessionv1.RefreshGitStatusRequest{SessionIds: sessionIDs})
+}
+
+func (e *Engine) RefreshGitStatusWithOptions(ctx context.Context, p *Principal, req *sessionv1.RefreshGitStatusRequest) (*sessionv1.RefreshGitStatusResponse, error) {
 	if p == nil {
 		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("missing principal"))
 	}
+	var sessionIDs []string
+	var syncRemote, force bool
+	if req != nil {
+		sessionIDs = req.SessionIds
+		syncRemote = req.SyncRemote
+		force = req.Force
+	}
+	reloadSessions := func(list []*sessionv1.Session) {
+		for i, cur := range list {
+			if cur == nil {
+				continue
+			}
+			if fresh, gErr := e.st.Session(cur.SessionId); gErr == nil && p.canViewSession(fresh) {
+				list[i] = fresh
+			}
+		}
+	}
+	awaitRemote := func(out []*sessionv1.Session, prWaits, remoteWaits []<-chan struct{}) {
+		if !syncRemote || (len(prWaits) == 0 && (!force || len(remoteWaits) == 0)) {
+			return
+		}
+		wCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		if len(prWaits) > 0 {
+			waitSyncChannels(wCtx, prWaits)
+			reloadSessions(out)
+			if force && wCtx.Err() == nil {
+				if extra := e.startGitHubPRSync(out, true); len(extra) > 0 {
+					waitSyncChannels(wCtx, extra)
+					reloadSessions(out)
+				}
+			}
+		}
+		if force && len(remoteWaits) > 0 && wCtx.Err() == nil {
+			stillPushed := false
+			for _, cur := range out {
+				gs := cur.GetGitStatus()
+				if gs.GetState() == sessionv1.GitState_GIT_STATE_PUSHED &&
+					gs.GetPrState() != sessionv1.PullRequestState_PULL_REQUEST_STATE_MERGED &&
+					gs.GetPrState() != sessionv1.PullRequestState_PULL_REQUEST_STATE_CLOSED {
+					stillPushed = true
+					break
+				}
+			}
+			if stillPushed {
+				waitSyncChannels(wCtx, remoteWaits)
+				reloadSessions(out)
+			}
+		}
+	}
+
 	if len(sessionIDs) == 0 {
 		all, err := e.refreshAllSettledGitStatus(ctx)
 		if err != nil {
@@ -1884,7 +2000,8 @@ func (e *Engine) RefreshGitStatus(ctx context.Context, p *Principal, sessionIDs 
 				out = append(out, proto.Clone(s).(*sessionv1.Session))
 			}
 		}
-		e.maybeTriggerGitHubPRSync(out)
+		prWaits := e.startGitHubPRSync(out, force)
+		awaitRemote(out, prWaits, nil)
 		return &sessionv1.RefreshGitStatusResponse{Sessions: out}, nil
 	}
 
@@ -1910,16 +2027,20 @@ func (e *Engine) RefreshGitStatus(ctx context.Context, p *Principal, sessionIDs 
 	if err != nil {
 		return nil, err
 	}
-	e.maybeTriggerGitHubPRSync(out)
-	// Trigger throttled background remote ref sync for unsettled PUSHED sessions
-	// on targeted or window-focus refreshes (default focus batch size is 6-20).
-	if len(sessionIDs) <= 20 {
+	prWaits := e.startGitHubPRSync(out, force)
+	var remoteWaits []<-chan struct{}
+	if len(sessionIDs) <= 20 || force {
+		seenProj := make(map[string]bool)
 		for _, cur := range out {
-			if cur.GetGitStatus().GetState() == sessionv1.GitState_GIT_STATE_PUSHED {
-				e.maybeTriggerRemoteGitSync(cur.ProjectId)
+			if cur.GetGitStatus().GetState() == sessionv1.GitState_GIT_STATE_PUSHED && !seenProj[cur.ProjectId] {
+				seenProj[cur.ProjectId] = true
+				if ch := e.startRemoteGitSync(cur.ProjectId, force); ch != nil {
+					remoteWaits = append(remoteWaits, ch)
+				}
 			}
 		}
 	}
+	awaitRemote(out, prWaits, remoteWaits)
 	return &sessionv1.RefreshGitStatusResponse{Sessions: out}, nil
 }
 

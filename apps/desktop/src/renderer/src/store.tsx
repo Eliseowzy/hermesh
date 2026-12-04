@@ -6,17 +6,20 @@ import type { Client, Device, GetStatusResponse, Machine, PairingDetails, Projec
 import type { ConnectMethod } from "@hermesh/ui";
 import { RewindMode, SessionSchema, SessionStatus, type AttachmentRef, type Session } from "@hermesh/proto/session";
 import {
+  createGitRefreshScheduler,
   parseSessionReadState,
   reconcileSessionReadState,
   sessionView,
   unreadCompletedSessionIds,
   unreachableMachines,
   withKnownState,
+  type GitRefreshScheduler,
   type SectionNewTarget,
   type SessionFilter,
   type SessionReadState,
   type SessionView,
 } from "@hermesh/core";
+import { sessions as sessionApi } from "./api";
 import type { Peek } from "./layout";
 import { useFirstRunDone, useProgress } from "./firstrun/progress";
 import { notNow, setNotNow, startPage } from "./start";
@@ -150,6 +153,8 @@ export type Store = Data &
     show: (text: string, undo?: () => void, failed?: boolean, action?: ToastAction) => void;
     setPendingArchived: (ids: readonly string[], archived: boolean | null) => void;
     noteArchiveCleanup: (id: string, title: string | null) => void;
+    inspectSessionsGit: (ids: string | Iterable<string>, opts?: { force?: boolean }) => void;
+    setVisibleSessionIds: (ids: ReadonlySet<string>) => void;
   };
 
 const Ctx = createContext<Store | null>(null);
@@ -486,6 +491,101 @@ export function HermeshProvider({ children }: { children: ReactNode }) {
   const sessionsRef = useRef(sessions);
   sessionsRef.current = sessions;
 
+  const visibleSessionIdsRef = useRef<ReadonlySet<string>>(new Set());
+  const gitSnapRef = useRef({
+    ready: false,
+    sessions,
+    selectedId: viewedSessionId,
+    unreachableSet: new Set<string>(),
+  });
+  gitSnapRef.current = {
+    ready: sessionsLoaded && !isAuxiliaryWindow,
+    sessions,
+    selectedId: viewedSessionId,
+    unreachableSet: new Set(unreachable.map((u) => u.machineId)),
+  };
+  const applySessionsRef = useRef(world.applySessions);
+  applySessionsRef.current = world.applySessions;
+
+  const gitSchedulerRef = useRef<GitRefreshScheduler | null>(null);
+  if (gitSchedulerRef.current === null) {
+    gitSchedulerRef.current = createGitRefreshScheduler({
+      getSnapshot: () => ({
+        ready: gitSnapRef.current.ready,
+        sessions: gitSnapRef.current.sessions,
+        selectedId: gitSnapRef.current.selectedId,
+        visibleIds: visibleSessionIdsRef.current,
+        unreachable: gitSnapRef.current.unreachableSet,
+      }),
+      runRpc: async ({ sessionIds, syncRemote, force }) => {
+        const res = await sessionApi.refreshGitStatus({ sessionIds, syncRemote, force });
+        applySessionsRef.current(res.sessions);
+        return res.sessions.map((s) => s.sessionId);
+      },
+    });
+  }
+  useEffect(() => () => gitSchedulerRef.current?.dispose(), []);
+
+  const inspectSessionsGit = useCallback((ids: string | Iterable<string>, opts?: { force?: boolean }) => {
+    void gitSchedulerRef.current?.inspect(ids, opts);
+  }, []);
+
+  const setVisibleSessionIds = useCallback((ids: ReadonlySet<string>) => {
+    visibleSessionIdsRef.current = ids;
+  }, []);
+
+  // Initial load sweep + P0 inspect on viewed session + focus/visibility sweeps + per-machine reconnect sweeps.
+  const didInitialGitSweepRef = useRef(false);
+  useEffect(() => {
+    if (!sessionsLoaded || isAuxiliaryWindow) return;
+    if (!didInitialGitSweepRef.current) {
+      didInitialGitSweepRef.current = true;
+      void gitSchedulerRef.current?.sweep();
+    }
+  }, [sessionsLoaded, isAuxiliaryWindow]);
+
+  useEffect(() => {
+    if (!sessionsLoaded || isAuxiliaryWindow || !viewedSessionId) return;
+    void gitSchedulerRef.current?.inspect(viewedSessionId);
+  }, [sessionsLoaded, isAuxiliaryWindow, viewedSessionId]);
+
+  const prevReachableMachinesRef = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!sessionsLoaded || isAuxiliaryWindow) return;
+    const nowReachable = new Set(
+      world.machines.filter((m) => m.online && !m.unreachable && !m.syncing).map((m) => m.machineId),
+    );
+    const prev = prevReachableMachinesRef.current;
+    prevReachableMachinesRef.current = nowReachable;
+    if (!prev) return;
+    for (const mid of nowReachable) {
+      if (!prev.has(mid)) {
+        void gitSchedulerRef.current?.sweep({ machineId: mid });
+      }
+    }
+  }, [sessionsLoaded, isAuxiliaryWindow, world.machines]);
+
+  useEffect(() => {
+    if (!sessionsLoaded || isAuxiliaryWindow) return;
+    const triggerFocusSweep = () => {
+      void gitSchedulerRef.current?.sweep({ resetCooldown: true });
+    };
+    const offIpc = window.hermesh?.onWindowFocus((focused) => {
+      if (focused) triggerFocusSweep();
+    });
+    const onFocus = () => triggerFocusSweep();
+    const onVis = () => {
+      if (document.visibilityState === "visible") triggerFocusSweep();
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      offIpc?.();
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, [sessionsLoaded, isAuxiliaryWindow]);
+
   const select = useCallback((id: string) => {
     setUI((u) => ({ ...u, selection: { kind: "session", id } }));
     const target = sessionsRef.current.find((s) => s.sessionId === id);
@@ -522,8 +622,10 @@ export function HermeshProvider({ children }: { children: ReactNode }) {
       show,
       setPendingArchived,
       noteArchiveCleanup,
+      inspectSessionsGit,
+      setVisibleSessionIds,
     }),
-    [data, sessions, unreadSessions, sessionsLoaded, world.next, world.loadOlder, world.workVersion, ui, width, set, select, refresh, run, show, setPendingArchived, noteArchiveCleanup],
+    [data, sessions, unreadSessions, sessionsLoaded, world.next, world.loadOlder, world.workVersion, ui, width, set, select, refresh, run, show, setPendingArchived, noteArchiveCleanup, inspectSessionsGit, setVisibleSessionIds],
   );
   const storeRef = useRef<Store>(store);
   storeRef.current = store;

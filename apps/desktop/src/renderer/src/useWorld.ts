@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { applyWatch, emptyWorld, mergeSessions, type World } from "@hermesh/core";
-import { SessionView } from "@hermesh/proto/session";
+import { SessionView, type Session } from "@hermesh/proto/session";
 import { local } from "./api";
 import { forgetSessionDraft } from "./session/draftMemory";
 
@@ -19,7 +19,11 @@ export type WorldState = World & {
   loadingOlder: boolean;
 };
 
-export function useWorld(): WorldState & { loadOlder: () => void; refreshStatus: () => Promise<void> } {
+export function useWorld(): WorldState & {
+  loadOlder: () => void;
+  refreshStatus: () => Promise<void>;
+  applySessions: (updated: Session[]) => void;
+} {
   const [state, setState] = useState<WorldState>({ ...emptyWorld, down: false, loadingOlder: false });
   const current = useRef(state);
   current.current = state;
@@ -72,5 +76,13 @@ export function useWorld(): WorldState & { loadOlder: () => void; refreshStatus:
     }
   }, []);
 
-  return useMemo(() => ({ ...state, loadOlder, refreshStatus }), [state, loadOlder, refreshStatus]);
+  const applySessions = useCallback((updated: Session[]) => {
+    if (updated.length === 0) return;
+    setState((s) => {
+      const next = mergeSessions(s.sessions, updated);
+      return next === s.sessions ? s : { ...s, sessions: next };
+    });
+  }, []);
+
+  return useMemo(() => ({ ...state, loadOlder, refreshStatus, applySessions }), [state, loadOlder, refreshStatus, applySessions]);
 }

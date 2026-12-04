@@ -1,6 +1,7 @@
 export * from "./agents";
 export { hourMinute, monthDay, sameDay, weekday } from "./calendar";
 export * from "./diff";
+export * from "./gitRefresh";
 export * from "./machines";
 export * from "./notices";
 export * from "./scope";

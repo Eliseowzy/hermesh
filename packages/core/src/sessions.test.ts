@@ -4,6 +4,7 @@ import { DiffStatSchema, FailureKind, FailureSchema, GitState, GitStatusSchema, 
 import { describe, expect, test } from "vitest";
 import {
   createdDate,
+  createGitRefreshScheduler,
   currentTurn,
   dateOf,
   dayOf,
@@ -24,6 +25,7 @@ import {
   SECTION_EXPAND_STEP,
   SECTION_INITIAL_LIMIT,
   sectionNewTarget,
+  selectGitRefreshBatch,
   sessionFilter,
   sessionGitMark,
   sessionSections,
@@ -499,29 +501,42 @@ describe("git status marks and diff bar", () => {
     expect(diffBarBlocks(1, 50)).toEqual(["add", "del", "del", "del", "del"]);
   });
 
-  test("sessionsNeedingGitRefresh picks non-terminal git states and prioritizes selected session", () => {
+  test("sessionsNeedingGitRefresh prioritizes PR/pushed over local states, newest-first, and excludes Her/projectless", () => {
     const clean = session("clean", SessionStatus.IDLE);
     clean.gitStatus = create(GitStatusSchema, { state: GitState.CLEAN });
     const merged = session("merged", SessionStatus.IDLE);
     merged.gitStatus = create(GitStatusSchema, { state: GitState.MERGED });
-    const dirty = session("dirty", SessionStatus.IDLE);
+    const dirty = session("dirty", SessionStatus.IDLE, { updated: -120 });
     dirty.gitStatus = create(GitStatusSchema, { state: GitState.DIRTY });
-    const unpushed = session("unpushed", SessionStatus.IDLE);
+    const unpushed = session("unpushed", SessionStatus.IDLE, { updated: -90 });
     unpushed.gitStatus = create(GitStatusSchema, { state: GitState.UNPUSHED });
-    const pushed = session("pushed", SessionStatus.IDLE);
+    const pushed = session("pushed", SessionStatus.IDLE, { updated: -300 });
     pushed.gitStatus = create(GitStatusSchema, { state: GitState.PUSHED });
-    const unset = session("unset", SessionStatus.IDLE);
+    const newPrAtTail = session("pr113", SessionStatus.IDLE, { updated: -10 });
+    newPrAtTail.gitStatus = create(GitStatusSchema, {
+      state: GitState.PUSHED,
+      prNumber: 113,
+      prState: PullRequestState.OPEN,
+    });
+    const unset = session("unset", SessionStatus.IDLE, { updated: -200 });
+    const her = session("herChat", SessionStatus.IDLE, { agent: "her", project: "" });
+    const projectless = session("noProj", SessionStatus.IDLE, { project: "" });
     const running = session("run", SessionStatus.RUNNING);
 
-    expect(sessionsNeedingGitRefresh([clean, merged, dirty, unpushed, pushed, unset, running], "pushed")).toEqual([
-      "pushed",
-      "dirty",
-      "unpushed",
-      "unset",
-    ]);
+    // Even when `newPrAtTail` is appended at the very end of `sessions` (as mergeSessions does),
+    // it outranks older dirty/unset sessions at the head.
+    expect(
+      sessionsNeedingGitRefresh(
+        [clean, merged, her, projectless, dirty, unpushed, pushed, unset, running, newPrAtTail],
+        "dirty",
+      ),
+    ).toEqual(["dirty", "pr113", "pushed", "unpushed", "unset"]);
+
     expect(needsGitRefresh(clean)).toBe(false);
     expect(needsGitRefresh(merged)).toBe(false);
     expect(needsGitRefresh(running)).toBe(false);
+    expect(needsGitRefresh(her)).toBe(false);
+    expect(needsGitRefresh(projectless)).toBe(false);
     expect(needsGitRefresh(pushed)).toBe(true);
     expect(needsGitRefresh(dirty)).toBe(true);
 
@@ -531,5 +546,101 @@ describe("git status marks and diff bar", () => {
     expect(hasGitDeliveryBox(unpushed)).toBe(true);
     expect(hasGitDeliveryBox(pushed)).toBe(true);
     expect(hasGitDeliveryBox(merged)).toBe(true);
+  });
+
+  test("selectGitRefreshBatch enforces 7d/48h recency windows for off-screen sweeps while promoting visible & focused items", () => {
+    const stalePR = session("stalePR", SessionStatus.IDLE, { updated: -10 * 86400 });
+    stalePR.gitStatus = create(GitStatusSchema, { state: GitState.PUSHED, prNumber: 50, prState: PullRequestState.OPEN });
+
+    const staleDirty = session("staleDirty", SessionStatus.IDLE, { updated: -3 * 86400 });
+    staleDirty.gitStatus = create(GitStatusSchema, { state: GitState.DIRTY });
+
+    const recentPR = session("recentPR", SessionStatus.IDLE, { updated: -600 });
+    recentPR.gitStatus = create(GitStatusSchema, { state: GitState.PUSHED, prNumber: 113, prState: PullRequestState.OPEN });
+
+    const recentDirty = session("recentDirty", SessionStatus.IDLE, { updated: -3600 });
+    recentDirty.gitStatus = create(GitStatusSchema, { state: GitState.DIRTY });
+
+    // Ambient off-screen sweep skips >7d PR and >48h dirty sessions.
+    expect(
+      selectGitRefreshBatch([stalePR, staleDirty, recentDirty, recentPR], {
+        now,
+        applyRecency: true,
+      }),
+    ).toEqual(["recentPR", "recentDirty"]);
+
+    // Once scrolled into view (`visibleIds`) or actively inspected (`focusedIds`), even old sessions are refreshed first!
+    expect(
+      selectGitRefreshBatch([stalePR, staleDirty, recentDirty, recentPR], {
+        now,
+        applyRecency: true,
+        visibleIds: ["stalePR"],
+        focusedIds: ["staleDirty"],
+      }),
+    ).toEqual(["staleDirty", "stalePR", "recentPR", "recentDirty"]);
+  });
+
+  test("createGitRefreshScheduler coalesces bursts, never drops work while busy, and rolls back failed cooldowns", async () => {
+    let clockMs = now.getTime();
+    const calls: Array<{ sessionIds: string[]; syncRemote: boolean; force: boolean }> = [];
+    let releaseFirstRpc: (() => void) | null = null;
+    let shouldFail = false;
+
+    const pr1 = session("pr1", SessionStatus.IDLE, { updated: -30, machine: "m1" });
+    pr1.gitStatus = create(GitStatusSchema, { state: GitState.PUSHED, prNumber: 1, prState: PullRequestState.OPEN });
+    const pr2 = session("pr2", SessionStatus.IDLE, { updated: -60, machine: "m2" });
+    pr2.gitStatus = create(GitStatusSchema, { state: GitState.PUSHED, prNumber: 2, prState: PullRequestState.OPEN });
+
+    const sched = createGitRefreshScheduler({
+      nowFn: () => clockMs,
+      coalesceMs: 10,
+      getSnapshot: () => ({
+        ready: true,
+        sessions: [pr1, pr2],
+      }),
+      runRpc: async (params) => {
+        calls.push(params);
+        if (releaseFirstRpc) {
+          const wait = new Promise<void>((r) => {
+            releaseFirstRpc = r;
+          });
+          await wait;
+          releaseFirstRpc = null;
+        }
+        if (shouldFail) throw new Error("offline");
+        return params.sessionIds;
+      },
+    });
+
+    releaseFirstRpc = () => {};
+    const p1 = sched.inspect("pr1");
+    await new Promise((r) => setTimeout(r, 25));
+    expect(calls).toEqual([{ sessionIds: ["pr1"], syncRemote: true, force: false }]);
+
+    // Queue a sweep for m2 while pr1 RPC is still in flight — must NOT be dropped!
+    const p2 = sched.sweep({ machineId: "m2" });
+    releaseFirstRpc();
+    await Promise.all([p1, p2]);
+    expect(calls).toEqual([
+      { sessionIds: ["pr1"], syncRemote: true, force: false },
+      { sessionIds: ["pr2"], syncRemote: false, force: false },
+    ]);
+
+    // Within 5s cooldown, inspecting pr1 again is a no-op; failed RPC rolls back cooldown.
+    clockMs += 1000;
+    await sched.inspect("pr1");
+    expect(calls.length).toBe(2);
+
+    clockMs += 6000;
+    shouldFail = true;
+    await sched.inspect("pr1");
+    expect(calls.length).toBe(3);
+
+    // Immediately retryable after failure without waiting 5s!
+    shouldFail = false;
+    clockMs += 100;
+    await sched.inspect("pr1");
+    expect(calls.length).toBe(4);
+    sched.dispose();
   });
 });

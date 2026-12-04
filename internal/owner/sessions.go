@@ -2655,12 +2655,19 @@ func (s *ownerSessionService) RunCommand(ctx context.Context, req *sessionv1.Run
 
 func (s *ownerSessionService) RefreshGitStatus(ctx context.Context, req *sessionv1.RefreshGitStatusRequest) (*sessionv1.RefreshGitStatusResponse, error) {
 	o := s.o()
+	remoteTimeout := 5 * time.Second
+	if req.GetSyncRemote() {
+		remoteTimeout = 8 * time.Second
+	}
 	if len(req.SessionIds) == 0 {
 		if req.MachineId != "" {
 			if eng, _ := o.localEngineFor(req.MachineId); eng != nil {
-				return eng.RefreshGitStatus(ctx, o.ownerPrincipal(), nil)
+				return eng.RefreshGitStatusWithOptions(ctx, o.ownerPrincipal(), &sessionv1.RefreshGitStatusRequest{
+					SyncRemote: req.SyncRemote,
+					Force:      req.Force,
+				})
 			}
-			rCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			rCtx, cancel := context.WithTimeout(ctx, remoteTimeout)
 			defer cancel()
 			pm, err := o.dialRemoteSessionMachine(rCtx, req.MachineId)
 			if err != nil {
@@ -2687,7 +2694,10 @@ func (s *ownerSessionService) RefreshGitStatus(ctx context.Context, req *session
 		var wg sync.WaitGroup
 		if eng, _ := o.localEngineFor(""); eng != nil {
 			wg.Go(func() {
-				if res, err := eng.RefreshGitStatus(ctx, o.ownerPrincipal(), nil); err == nil {
+				if res, err := eng.RefreshGitStatusWithOptions(ctx, o.ownerPrincipal(), &sessionv1.RefreshGitStatusRequest{
+					SyncRemote: req.SyncRemote,
+					Force:      req.Force,
+				}); err == nil {
 					mu.Lock()
 					out = append(out, res.Sessions...)
 					mu.Unlock()
@@ -2701,13 +2711,17 @@ func (s *ownerSessionService) RefreshGitStatus(ctx context.Context, req *session
 			}
 			mid := m.MachineId
 			wg.Go(func() {
-				rCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+				rCtx, cancel := context.WithTimeout(ctx, remoteTimeout)
 				defer cancel()
 				pm, err := o.dialRemoteSessionMachine(rCtx, mid)
 				if err != nil {
 					return
 				}
-				res, err := pm.Session.RefreshGitStatus(rCtx, &sessionv1.RefreshGitStatusRequest{MachineId: mid})
+				res, err := pm.Session.RefreshGitStatus(rCtx, &sessionv1.RefreshGitStatusRequest{
+					MachineId:  mid,
+					SyncRemote: req.SyncRemote,
+					Force:      req.Force,
+				})
 				if err != nil {
 					return
 				}
@@ -2753,7 +2767,11 @@ func (s *ownerSessionService) RefreshGitStatus(ctx context.Context, req *session
 	var wg sync.WaitGroup
 	if localEng != nil && len(localIDs) > 0 {
 		wg.Go(func() {
-			if res, err := localEng.RefreshGitStatus(ctx, o.ownerPrincipal(), localIDs); err == nil {
+			if res, err := localEng.RefreshGitStatusWithOptions(ctx, o.ownerPrincipal(), &sessionv1.RefreshGitStatusRequest{
+				SessionIds: localIDs,
+				SyncRemote: req.SyncRemote,
+				Force:      req.Force,
+			}); err == nil {
 				mu.Lock()
 				out = append(out, res.Sessions...)
 				mu.Unlock()
@@ -2763,7 +2781,7 @@ func (s *ownerSessionService) RefreshGitStatus(ctx context.Context, req *session
 	for mid, ids := range remoteByMachine {
 		mid, ids := mid, ids
 		wg.Go(func() {
-			rCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			rCtx, cancel := context.WithTimeout(ctx, remoteTimeout)
 			defer cancel()
 			pm, err := o.dialRemoteSessionMachine(rCtx, mid)
 			if err != nil {
@@ -2772,6 +2790,8 @@ func (s *ownerSessionService) RefreshGitStatus(ctx context.Context, req *session
 			res, err := pm.Session.RefreshGitStatus(rCtx, &sessionv1.RefreshGitStatusRequest{
 				MachineId:  mid,
 				SessionIds: ids,
+				SyncRemote: req.SyncRemote,
+				Force:      req.Force,
 			})
 			if err != nil {
 				return

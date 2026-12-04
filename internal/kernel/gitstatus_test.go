@@ -664,3 +664,108 @@ func TestEngineResolvePullRequestsBatchHostAllowlistAndTitleSync(t *testing.T) {
 		t.Fatalf("expected 0 GraphQL calls on cache hit, got %d", gqlCalls.Load())
 	}
 }
+
+func TestEngineGitStatusSyncRemoteWaitForceAndNonRepoConvergence(t *testing.T) {
+	ctx := context.Background()
+
+	var mu sync.Mutex
+	prState := "OPEN"
+	var gqlCalls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gqlCalls.Add(1)
+		time.Sleep(40 * time.Millisecond)
+		mu.Lock()
+		st := prState
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintf(w, `{"data":{"r0":{"q0":{"number":113,"url":"https://github.com/hermeshai/hermesh/pull/113","state":%q,"isDraft":false,"baseRefName":"main","headRefName":"feat/sync-remote"}}}}`, st)
+	}))
+	defer srv.Close()
+
+	t.Setenv("HERMESH_GITHUB_GRAPHQL_URL", srv.URL)
+	t.Setenv("HERMESH_GITHUB_TEST_TOKEN", "gho_test")
+	t.Setenv("HERMESH_GITHUB_CACHE_TTL_MS", "60000") // 60s cache to verify Force=true bypasses it
+
+	eng, _, _ := openTestEngine(t, t.TempDir(), time.Minute)
+	defer eng.Close()
+	owner := OwnerPrincipal("dev_owner", "Owner")
+
+	// 1. Plain non-Git folder project must converge to CLEAN (not UNSPECIFIED nil) so clients never re-poll it.
+	plainDir := filepath.Join(t.TempDir(), "plain-notes")
+	if err := os.MkdirAll(plainDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := eng.SyncWorkspace("notes", plainDir, "", identityv1.Workspace_WORKSPACE_IN_PLACE, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	plainStart, err := eng.StartSession(ctx, owner, &sessionv1.StartSessionRequest{
+		ProjectId:     "notes",
+		InitialPrompt: "write memo.txt hi\nsay saved memo",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(8 * time.Second)
+	for {
+		p, gErr := eng.GetSession(ctx, owner, plainStart.Session.SessionId)
+		if gErr != nil {
+			t.Fatal(gErr)
+		}
+		if p.Session.Status == sessionv1.SessionStatus_SESSION_STATUS_IDLE {
+			if p.Session.GetGitStatus().GetState() != sessionv1.GitState_GIT_STATE_CLEAN {
+				t.Fatalf("non-git workspace session git_status = %+v, want CLEAN", p.Session.GetGitStatus())
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("plain session did not settle")
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+
+	// 2. SyncRemote=true + Force=true synchronously returns MERGED in RefreshGitStatusResponse even within cache TTL.
+	repo := initGitProject(t)
+	if err := eng.SyncWorkspace("code", repo, "main", identityv1.Workspace_WORKSPACE_WORKTREE, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	prStart, err := eng.StartSession(ctx, owner, &sessionv1.StartSessionRequest{
+		ProjectId:     "code",
+		InitialPrompt: "run gh pr create --fill|https://github.com/hermeshai/hermesh/pull/113\nsay opened 113",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var prSessID = prStart.Session.SessionId
+	for {
+		p, gErr := eng.GetSession(ctx, owner, prSessID)
+		if gErr != nil {
+			t.Fatal(gErr)
+		}
+		if p.Session.Status == sessionv1.SessionStatus_SESSION_STATUS_IDLE &&
+			p.Session.GetGitStatus().GetPrState() == sessionv1.PullRequestState_PULL_REQUEST_STATE_OPEN {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("PR #113 session did not bind OPEN: %+v", p.Session.GetGitStatus())
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+
+	// Merge PR #113 on GitHub immediately (well within the 60s cache TTL!), then call SyncRemote+Force.
+	mu.Lock()
+	prState = "MERGED"
+	mu.Unlock()
+
+	res, err := eng.RefreshGitStatusWithOptions(ctx, owner, &sessionv1.RefreshGitStatusRequest{
+		SessionIds: []string{prSessID},
+		SyncRemote: true,
+		Force:      true,
+	})
+	if err != nil || len(res.Sessions) != 1 {
+		t.Fatalf("RefreshGitStatusWithOptions failed: %v, %+v", err, res)
+	}
+	if res.Sessions[0].GetGitStatus().GetPrState() != sessionv1.PullRequestState_PULL_REQUEST_STATE_MERGED ||
+		res.Sessions[0].GetGitStatus().GetState() != sessionv1.GitState_GIT_STATE_MERGED {
+		t.Fatalf("expected immediate synchronous MERGED state in RPC response, got %+v", res.Sessions[0].GetGitStatus())
+	}
+}

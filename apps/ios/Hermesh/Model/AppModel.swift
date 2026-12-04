@@ -494,8 +494,9 @@ final class AppModel {
     @ObservationIgnored private var foregroundAt: Date?
     @ObservationIgnored private var loggedFirstReset = false
     @ObservationIgnored private var knownMachineStatus: [String: Hermesh_Machine_V1_MachineStatus] = [:]
-    @ObservationIgnored private var gitRefreshBusy = false
-    @ObservationIgnored private var gitRefreshLast = Date.distantPast
+    @ObservationIgnored private var gitScheduler: GitRefreshScheduler?
+    @ObservationIgnored private var visibleSessionIDs: Set<String> = []
+    @ObservationIgnored private var hadVisibleSnapshot = false
     @ObservationIgnored private var drawerGitRefreshTask: Task<Void, Never>?
     @ObservationIgnored private var syncedBadgeItems: Set<String>?
     @ObservationIgnored private var lookedUpPairings: [String: PairingDetails] = [:]
@@ -562,7 +563,7 @@ final class AppModel {
             isBackgroundPaused = false
             begin()
             her.resume()
-            Task { await refreshGitStatus() }
+            sweepGitStatus(resetCooldown: true)
             return
         }
         // Short app switch (< 15 s): streams and Go core stayed live during the grace window!
@@ -570,7 +571,7 @@ final class AppModel {
             flushNetworkChange()
             begin()
             her.resume()
-            Task { await refreshGitStatus() }
+            sweepGitStatus(resetCooldown: true)
             appConnLog.info("app.foreground instant_grace=true")
             return
         }
@@ -596,7 +597,8 @@ final class AppModel {
             flushNetworkChange()
             begin()
             her.resume()
-            Task { await refreshGitStatus() }
+            // Queues a foreground sweep; flushed once `watch()` delivers its initial `reset` snapshot.
+            sweepGitStatus(resetCooldown: true)
             Task { await askForNotifications() }
         }
     }
@@ -806,6 +808,10 @@ final class AppModel {
         drawerOpen = false
         path = []
         saveTask?.cancel()
+        gitScheduler?.dispose()
+        gitScheduler = nil
+        visibleSessionIDs = []
+        hadVisibleSnapshot = false
         heldSessions = []
         machines = []
         knownMachineStatus = [:]
@@ -1013,29 +1019,71 @@ final class AppModel {
         heldSessions = mergeSessions(heldSessions, page.sessions)
     }
 
-    /// Refreshes local Git delivery state for settled sessions whose worktrees may have
-    /// been committed, pushed, or merged outside Hermesh since their last turn ended.
-    func refreshGitStatus(force: Bool = false) async {
-        guard phase == .ready, active, let api, !gitRefreshBusy else { return }
-        let now = Date()
-        guard force || now.timeIntervalSince(gitRefreshLast) >= 1.5 else { return }
-        let ids = sessionsNeedingGitRefresh(
-            heldSessions,
-            selectedID: chosenSession,
-            unreachable: Set(unreachable.map(\.machineID)),
-            limit: 20
-        )
-        guard !ids.isEmpty else { return }
-        gitRefreshBusy = true
-        gitRefreshLast = now
-        defer { gitRefreshBusy = false }
-        if let res = try? await api.refreshGitStatus(ids), !res.sessions.isEmpty {
-            let next = mergeSessions(heldSessions, res.sessions)
-            if next != heldSessions {
-                heldSessions = next
-                if watched { saveSoon() }
-                syncBadge()
+    private func ensureGitScheduler() -> GitRefreshScheduler {
+        if let s = gitScheduler { return s }
+        let s = GitRefreshScheduler(
+            getSnapshot: { [weak self] in
+                guard let self else {
+                    return GitRefreshSnapshot(ready: false, sessions: [])
+                }
+                let isReady = self.phase == .ready && self.active && (self.watched || self.isDemo) && self.api != nil
+                return GitRefreshSnapshot(
+                    ready: isReady,
+                    sessions: self.heldSessions,
+                    selectedID: self.chosenSession,
+                    visibleIDs: self.visibleSessionIDs,
+                    unreachable: Set(self.unreachable.map(\.machineID))
+                )
+            },
+            runRPC: { [weak self] params in
+                guard let self, let api = self.api else { return [] }
+                let res = try await api.refreshGitStatus(
+                    params.sessionIDs,
+                    syncRemote: params.syncRemote,
+                    force: params.force
+                )
+                if !res.sessions.isEmpty {
+                    let next = mergeSessions(self.heldSessions, res.sessions)
+                    if next != self.heldSessions {
+                        self.heldSessions = next
+                        if self.watched { self.saveSoon() }
+                        self.syncBadge()
+                    }
+                }
+                return res.sessions.map(\.sessionID)
             }
+        )
+        gitScheduler = s
+        return s
+    }
+
+    /// Budgeted priority sweep of settled Git/PR sessions (awaited by pull-to-refresh).
+    func refreshGitStatus(force: Bool = false) async {
+        await ensureGitScheduler().sweep(force: force, resetCooldown: force)
+    }
+
+    /// Non-blocking priority sweep on foreground, view transitions, or machine recovery.
+    func sweepGitStatus(machineID: String? = nil, resetCooldown: Bool = false) {
+        Task { await ensureGitScheduler().sweep(machineID: machineID, resetCooldown: resetCooldown) }
+    }
+
+    /// High-priority on-demand refresh for actively inspected session(s) (preview card, open session, search).
+    func inspectSessionsGit(_ ids: [String], force: Bool = false) {
+        guard !ids.isEmpty else { return }
+        Task { await ensureGitScheduler().inspect(ids, force: force) }
+    }
+
+    /// Updates viewport-visible session IDs from the active list surface and inspects newly revealed rows.
+    func updateVisibleSessions(_ ids: Set<String>) {
+        let prev = visibleSessionIDs
+        visibleSessionIDs = ids
+        if !hadVisibleSnapshot {
+            hadVisibleSnapshot = true
+            return
+        }
+        let newlyRevealed = ids.subtracting(prev)
+        if !newlyRevealed.isEmpty {
+            inspectSessionsGit(Array(newlyRevealed))
         }
     }
 
@@ -1094,6 +1142,7 @@ final class AppModel {
             return m
         }
         let prevReachable = Set(known.filter { $0.online && $0.unreachable.isEmpty }.map(\.machineID))
+        let prevSyncedReady = Set(known.filter { $0.online && $0.unreachable.isEmpty && !$0.syncing }.map(\.machineID))
         let prevMachineIDs = Set(known.map(\.machineID))
         machines = upsert(machines, holdingState(r.machines, known: heldKnown, relayConnected: status.relayConnected), removed: r.removedMachineIds, key: \.machineID).sorted {
             let cmp = $0.machineName.localizedCaseInsensitiveCompare($1.machineName)
@@ -1109,6 +1158,9 @@ final class AppModel {
         for m in machines where m.online && m.unreachable.isEmpty && !prevReachable.contains(m.machineID) {
             her.wakeRetries(for: m.machineID)
         }
+        let newlyReadyMachineIDs = machines
+            .filter { $0.online && $0.unreachable.isEmpty && !$0.syncing && !prevSyncedReady.contains($0.machineID) }
+            .map(\.machineID)
         clients = upsert(clients, r.clients, removed: r.removedGrantIds, key: \.grantID).sorted { $0.label < $1.label }
         devices = upsert(devices, r.devices, removed: r.removedDeviceKeyIds, key: \.keyID)
         projects = upsert(projects, r.projects, removed: r.removedProjects.map { "\($0.machineID)/\($0.projectID)" }, key: { "\($0.machineID)/\($0.projectID)" })
@@ -1133,12 +1185,17 @@ final class AppModel {
             reconcileArchiveUpdates(r.sessions)
             reconcileReadState(deletedIDs: r.deletedSessionIds)
             if active {
-                Task { await refreshGitStatus(force: true) }
+                sweepGitStatus(resetCooldown: true)
             }
         } else if !r.sessions.isEmpty || !r.deletedSessionIds.isEmpty {
             heldSessions = mergeSessions(heldSessions, r.sessions, deleted: r.deletedSessionIds)
             reconcileArchiveUpdates(r.sessions)
             reconcileReadState(deletedIDs: r.deletedSessionIds)
+        }
+        if !r.reset && active {
+            for mid in newlyReadyMachineIDs {
+                sweepGitStatus(machineID: mid)
+            }
         }
         if r.workVersion != 0 && r.workVersion != workVersion {
             workVersion = r.workVersion
@@ -1298,12 +1355,21 @@ final class AppModel {
         if case .newSession = r { newSessionSeq &+= 1 }
         root = r
         path = []
-        if case .session(let id) = r { reconcileReadState(explicitViewedID: id) }
+        switch r {
+        case .session(let id):
+            reconcileReadState(explicitViewedID: id)
+            inspectSessionsGit([id])
+        case .sessions:
+            sweepGitStatus()
+        default:
+            break
+        }
     }
 
     func openSession(_ id: String) {
         hideKeyboard()
         accountPresented = false
+        inspectSessionsGit([id])
         if case .session(let cur) = root, cur == id, path.isEmpty {
             reconcileReadState(explicitViewedID: id)
             return

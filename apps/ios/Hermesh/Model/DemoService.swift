@@ -199,6 +199,9 @@ final class DemoService {
         if UserDefaults.standard.bool(forKey: "DemoGitStatus") || ProcessInfo.processInfo.arguments.contains("-DemoGitStatus") {
             seedGitStatusDemo()
         }
+        if ProcessInfo.processInfo.arguments.contains("-DemoGitRemoteMerge") {
+            seedGitRemoteMergeDemo()
+        }
         if Self.questionFlow {
             seedQuestionFlow()
         }
@@ -682,6 +685,52 @@ final class DemoService {
             syncSession(s.sessionID)
         }
     }
+
+    private static let gitRemoteMergeDemo = ProcessInfo.processInfo.arguments.contains("-DemoGitRemoteMerge")
+
+    private func seedGitRemoteMergeDemo() {
+        // Prepend 25 older Her & stale dirty sessions ahead of PR #113 to verify budget & priority scheduling.
+        for idx in 0..<25 {
+            var old = session("demo-old-zombie-\(idx)", title: "Historical Note \(idx)", machine: "demo-mac", status: .idle)
+            if idx % 2 == 0 {
+                old.agent = "her"
+                old.projectID = ""
+            } else {
+                old.agent = "claude"
+                old.gitStatus = .with {
+                    $0.state = .dirty
+                    $0.branch = "hermesh/stale-\(idx)"
+                    $0.dirtyFiles = 1
+                }
+            }
+            old.updatedAt = .init(date: .now.addingTimeInterval(-Double(4 + idx) * 86_400))
+            world.sessions.insert(old, at: 0)
+            syncSession(old.sessionID)
+        }
+
+        // Append PR #113 at the tail (just like `mergeSessions` appends newly created sessions).
+        var pr = session("demo-pr-113", title: "PR 113 Session", machine: "demo-mac", status: .idle)
+        pr.agent = "claude"
+        pr.branch = "hermesh/pr-113"
+        pr.updatedAt = .init(date: .now.addingTimeInterval(-10))
+        pr.progress.diffStat = .with {
+            $0.filesChanged = 6
+            $0.insertions = 1836
+            $0.deletions = 272
+        }
+        pr.gitStatus = .with {
+            $0.state = .pushed
+            $0.branch = "hermesh/pr-113"
+            $0.targetRef = "origin/hermesh/pr-113"
+            $0.headCommit = "db74e8d1"
+            $0.headSubject = "Desktop/iOS: persist new-session choices"
+            $0.prURL = "https://github.com/hermeshai/hermesh/pull/113"
+            $0.prNumber = 113
+            $0.prState = .open
+        }
+        world.sessions.append(pr)
+        syncSession(pr.sessionID)
+    }
     #endif
 
     private func demoWorkspaces(_ machine: String) -> [Hermesh_Machine_V1_Workspace] {
@@ -727,6 +776,18 @@ final class DemoService {
         case "RefreshGitStatus":
             let req = (try? Hermesh_Session_V1_RefreshGitStatusRequest(jsonUTF8Data: data, options: dec)) ?? .init()
             let wanted = Set(req.sessionIds)
+            #if targetEnvironment(simulator)
+            if Self.gitRemoteMergeDemo && (req.syncRemote || req.force) && (wanted.isEmpty || wanted.contains("demo-pr-113")) {
+                if let idx = world.sessions.firstIndex(where: { $0.sessionID == "demo-pr-113" }),
+                   world.sessions[idx].gitStatus.prState != .merged
+                {
+                    world.sessions[idx].gitStatus.state = .merged
+                    world.sessions[idx].gitStatus.prState = .merged
+                    world.sessions[idx].gitStatus.targetRef = "main"
+                    syncSession("demo-pr-113")
+                }
+            }
+            #endif
             let matched = world.sessions.filter {
                 (wanted.isEmpty || wanted.contains($0.sessionID)) && (req.machineID.isEmpty || $0.machineID == req.machineID)
             }

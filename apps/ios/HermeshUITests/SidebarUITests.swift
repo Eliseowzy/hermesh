@@ -772,6 +772,33 @@ final class SidebarUITests: XCTestCase {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.12)).tap()
     }
 
+    func testLongPressPreviewRefreshesOpenPRToMergedLive() {
+        launchDemo(["-DemoGitStatus", "YES", "-DemoGitRemoteMerge", "YES"])
+        openDrawer()
+
+        let prRow = app.buttons["session-PR 113 Session"]
+        XCTAssertTrue(prRow.waitForExistence(timeout: 10), "expected PR 113 Session at top despite 25 older sessions")
+        XCTAssertEqual(prRow.value as? String, "Pushed")
+
+        // Long-pressing triggers P0 `inspect` with `syncRemote: true`, flipping the open preview card live to Merged.
+        prRow.press(forDuration: 0.85)
+        let preview = app.otherElements["Preview"].firstMatch
+        XCTAssertTrue(preview.waitForExistence(timeout: 5), "long-press Git status preview card")
+
+        let mergedHeadline = preview.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == %@", "PR #113 · Merged into main"))
+            .firstMatch
+        XCTAssertTrue(mergedHeadline.waitForExistence(timeout: 5), "expected preview card to live-refresh to PR #113 · Merged into main")
+        let mergedHint = preview.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == %@", "Changes are already in main"))
+            .firstMatch
+        XCTAssertTrue(mergedHint.exists, "expected merged hint in refreshed preview card")
+
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.12)).tap()
+        XCTAssertTrue(app.buttons["Rename"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(prRow.value as? String, "Merged", "sidebar row glyph must also update to Merged")
+    }
+
     /// Keyboard dismissal across compact drawer (standard iPhone) and cover (iPhone Duo closed):
     /// opening the sidebar by button or swipe, opening Session Info, and sending a message all dismiss the keyboard.
     func testKeyboardDismissesOnSidebarAndSend() {

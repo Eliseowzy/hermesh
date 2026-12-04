@@ -56,7 +56,7 @@ struct SessionListRow: View {
             .contextMenu {
                 SessionActions(session: session, isChild: isChild, renaming: $renaming, archiving: $archiving, deleting: $deleting)
             } preview: {
-                SessionGitPreviewCard(session: session, senderLine: sender, now: now)
+                SessionGitPreviewCard(session: session, senderLine: sender, now: now, model: model)
                     .environment(\.colorScheme, colorScheme)
                     .preferredColorScheme(colorScheme)
             }
@@ -251,24 +251,31 @@ struct SessionGitPreviewCard: View {
     let senderLine: String
     let now: Date
     var showExcerpt = false
+    var model: AppModel? = nil
+
+    private var liveSession: Session {
+        model?.session(session.sessionID) ?? session
+    }
 
     private var timeText: String {
-        if session.status == .running {
-            let start = session.turnStartedDate ?? session.createdDate
+        let s = liveSession
+        if s.status == .running {
+            let start = s.turnStartedDate ?? s.createdDate
             return clockText(max(0, now.timeIntervalSince(start)))
         }
-        return listTime(session.updatedDate, now: now)
+        return listTime(s.updatedDate, now: now)
     }
 
     var body: some View {
-        let gs = session.gitStatus
-        let gitState = session.hasGitStatus ? gs.state : .unspecified
-        let branch = session.effectiveBranch
+        let s = liveSession
+        let gs = s.gitStatus
+        let gitState = s.hasGitStatus ? gs.state : .unspecified
+        let branch = s.effectiveBranch
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 10) {
-                AgentLogo(id: session.agent, size: 20).padding(.top, 1)
+                AgentLogo(id: s.agent, size: 20).padding(.top, 1)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(session.displayTitle)
+                    Text(s.displayTitle)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(3)
@@ -282,11 +289,11 @@ struct SessionGitPreviewCard: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if showExcerpt, let excerpt = session.searchExcerpt {
+            if showExcerpt, let excerpt = s.searchExcerpt {
                 excerptBox(excerpt)
             }
             if (gitState != .unspecified && gitState != .clean) || gs.prNumber > 0 {
-                gitBox(gs: gs, state: gitState)
+                gitBox(s: s, gs: gs, state: gitState)
             } else if showExcerpt && !branch.isEmpty {
                 HStack(spacing: 5) {
                     GitBranchIcon()
@@ -301,6 +308,9 @@ struct SessionGitPreviewCard: View {
         .padding(.vertical, 13)
         .frame(width: 308, alignment: .leading)
         .background(Color(uiColor: .secondarySystemGroupedBackground))
+        .task(id: session.sessionID) {
+            model?.inspectSessionsGit([session.sessionID])
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("session-git-preview")
     }
@@ -335,15 +345,23 @@ struct SessionGitPreviewCard: View {
         .overlay { boxShape.strokeBorder(border, lineWidth: 0.5) }
     }
 
-    @ViewBuilder private func gitBox(gs: GitStatus, state: GitState) -> some View {
+    @ViewBuilder private func gitBox(s: Session, gs: GitStatus, state: GitState) -> some View {
         let spec = gitSpec(gs: gs, state: state)
-        let diff = session.progress.diffStat
+        let diff = s.progress.diffStat
         let ins = diff.insertions
         let del = diff.deletions
         let showDiff = ins > 0 || del > 0
         let boxShape = RoundedRectangle(cornerRadius: 9, style: .continuous)
 
-        let glyphState: GitState = (state == .clean && gs.prNumber > 0) ? (gs.prState == .merged ? .merged : .pushed) : state
+        let glyphState: GitState = if state == .dirty || state == .unpushed {
+            state
+        } else if gs.prState == .merged || state == .merged {
+            .merged
+        } else if gs.prNumber > 0 {
+            .pushed
+        } else {
+            state
+        }
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 GitStateGlyph(state: glyphState, color: spec.tone)

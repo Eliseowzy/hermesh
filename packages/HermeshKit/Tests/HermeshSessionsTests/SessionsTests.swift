@@ -589,9 +589,20 @@ func ask(_ s: inout Session) {
     #expect(diffBarBlocks(insertions: 1, deletions: 99) == [.add, .del, .del, .del, .del])
     #expect(diffBarBlocks(insertions: 50, deletions: 50) == [.add, .add, .add, .del, .del])
 
-    // Refresh candidates prioritize selectedID, include unspecified/dirty/unpushed/pushed, and skip clean/merged/active/archived/unreachable.
+    // Refresh candidates prioritize selectedID, then remote-pending PR/pushed over local states, newest-first, and skip Her/projectless/clean/merged/active/archived/unreachable.
+    var herChat = session("herChat", .idle, agent: "her")
+    herChat.projectID = ""
+    var noProj = session("noProj", .idle)
+    noProj.projectID = ""
+    var newPRAtTail = session("pr113", .idle, updated: -5)
+    newPRAtTail.gitStatus.state = .pushed
+    newPRAtTail.gitStatus.prNumber = 113
+    newPRAtTail.gitStatus.prState = .open
+
     let candidates = [
         withGit("clean", state: .clean),
+        herChat,
+        noProj,
         withGit("dirty", state: .dirty),
         withGit("unpushed", state: .unpushed),
         withGit("pushed", state: .pushed),
@@ -600,14 +611,46 @@ func ask(_ s: inout Session) {
         withGit("running", status: .running, state: .dirty),
         withGit("archived", status: .archived, state: .dirty),
         withGit("offline", state: .dirty, machine: "m_off"),
+        newPRAtTail,
     ]
     #expect(
-        sessionsNeedingGitRefresh(candidates, selectedID: "pushed", unreachable: ["m_off"], limit: 3)
-            == ["pushed", "dirty", "unpushed"]
+        sessionsNeedingGitRefresh(candidates, selectedID: "dirty", unreachable: ["m_off"], limit: 3)
+            == ["dirty", "pr113", "pushed"]
     )
     #expect(
         sessionsNeedingGitRefresh(candidates, unreachable: ["m_off"])
-            == ["dirty", "unpushed", "pushed", "unspec"]
+            == ["pr113", "pushed", "dirty", "unpushed", "unspec"]
+    )
+
+    // Recency windows skip >7d remote PRs and >48h local dirty sessions in off-screen sweeps, while promoting visible & focused items.
+    var stalePR = session("stalePR", .idle, updated: -10 * 86_400)
+    stalePR.gitStatus.state = .pushed
+    stalePR.gitStatus.prNumber = 50
+    stalePR.gitStatus.prState = .open
+
+    var staleDirty = session("staleDirty", .idle, updated: -3 * 86_400)
+    staleDirty.gitStatus.state = .dirty
+
+    var recentPR = session("recentPR", .idle, updated: -600)
+    recentPR.gitStatus.state = .pushed
+    recentPR.gitStatus.prNumber = 114
+    recentPR.gitStatus.prState = .open
+
+    var recentDirty = session("recentDirty", .idle, updated: -3_600)
+    recentDirty.gitStatus.state = .dirty
+
+    #expect(
+        selectGitRefreshBatch([stalePR, staleDirty, recentDirty, recentPR], now: now, applyRecency: true)
+            == ["recentPR", "recentDirty"]
+    )
+    #expect(
+        selectGitRefreshBatch(
+            [stalePR, staleDirty, recentDirty, recentPR],
+            focusedIDs: ["staleDirty"],
+            visibleIDs: ["stalePR"],
+            now: now,
+            applyRecency: true
+        ) == ["staleDirty", "stalePR", "recentPR", "recentDirty"]
     )
 
     // Merging a RefreshGitStatus result with identical seq and updatedAt replaces gitStatus in place.
@@ -703,4 +746,79 @@ func ask(_ s: inout Session) {
     #expect(conversationTasks(all, ids: ["r1", "r2"], now: now).team.runningAgents == ["codex", "claude"])
     #expect(conversationTasks(all, ids: ["d1", "old"], now: now).team.tag == .quiet)
     #expect(conversationTasks(all, ids: [], now: now).list.isEmpty)
+}
+
+@MainActor
+@Test func gitRefreshSchedulerQueuesWhileBusyAndRollsBackFailure() async {
+    struct OfflineError: Error {}
+    var clock = now
+    var calls: [GitRefreshRequestParams] = []
+    var shouldFail = false
+    var gate: CheckedContinuation<Void, Never>?
+
+    var pr1 = session("pr1", .idle, updated: -30, machine: "m1")
+    pr1.gitStatus.state = .pushed
+    pr1.gitStatus.prNumber = 1
+    pr1.gitStatus.prState = .open
+
+    var pr2 = session("pr2", .idle, updated: -60, machine: "m2")
+    pr2.gitStatus.state = .pushed
+    pr2.gitStatus.prNumber = 2
+    pr2.gitStatus.prState = .open
+
+    var blockFirst = true
+    let scheduler = GitRefreshScheduler(
+        coalesceInterval: .milliseconds(10),
+        nowFn: { clock },
+        getSnapshot: {
+            GitRefreshSnapshot(ready: true, sessions: [pr1, pr2])
+        },
+        runRPC: { params in
+            calls.append(params)
+            if blockFirst {
+                blockFirst = false
+                await withCheckedContinuation { cont in
+                    gate = cont
+                }
+            }
+            if shouldFail { throw OfflineError() }
+            return params.sessionIDs
+        }
+    )
+
+    let t1 = Task { await scheduler.inspect(["pr1"]) }
+    for _ in 0..<40 where gate == nil {
+        try? await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(calls == [GitRefreshRequestParams(sessionIDs: ["pr1"], syncRemote: true, force: false)])
+
+    // Queue a machine-reconnect sweep while pr1 is still in flight: must NOT be dropped!
+    let t2 = Task { await scheduler.sweep(machineID: "m2") }
+    try? await Task.sleep(for: .milliseconds(15))
+    gate?.resume()
+    gate = nil
+    await t1.value
+    await t2.value
+
+    #expect(calls == [
+        GitRefreshRequestParams(sessionIDs: ["pr1"], syncRemote: true, force: false),
+        GitRefreshRequestParams(sessionIDs: ["pr2"], syncRemote: false, force: false),
+    ])
+
+    // Cooldown skips repeated inspect within 5s.
+    clock = clock.addingTimeInterval(1)
+    await scheduler.inspect(["pr1"])
+    #expect(calls.count == 2)
+
+    // Failed RPC rolls back cooldown so immediate retry succeeds.
+    clock = clock.addingTimeInterval(6)
+    shouldFail = true
+    await scheduler.inspect(["pr1"])
+    #expect(calls.count == 3)
+
+    shouldFail = false
+    clock = clock.addingTimeInterval(0.1)
+    await scheduler.inspect(["pr1"])
+    #expect(calls.count == 4)
+    scheduler.dispose()
 }

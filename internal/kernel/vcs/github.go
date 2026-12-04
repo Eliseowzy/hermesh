@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -31,7 +33,8 @@ const (
 	ghRichClosedTTL    = 5 * time.Minute
 	ghRichMergedTTL    = 15 * time.Minute
 	ghDefaultRateDelay = time.Minute
-	ghHTTPTimeout      = 4 * time.Second
+	ghHTTPTimeout      = 8 * time.Second
+	ghTokenCmdTimeout  = 4 * time.Second
 	maxPRBatchPerHost  = 32
 	maxPRCacheEntries  = 4096
 )
@@ -214,6 +217,7 @@ type GitHubChecker struct {
 	nowFn      func() time.Time
 	cacheTTL   time.Duration
 	envFn      func() []string
+	log        *slog.Logger
 
 	mu             sync.Mutex
 	tokens         map[string]cachedToken
@@ -239,6 +243,7 @@ func NewGitHubChecker() *GitHubChecker {
 		graphqlURL:     defaultGraphQLURL,
 		nowFn:          time.Now,
 		cacheTTL:       ttl,
+		log:            slog.Default(),
 		tokens:         make(map[string]cachedToken),
 		tokInFlight:    make(map[string]chan struct{}),
 		rateLimitUntil: make(map[string]time.Time),
@@ -274,6 +279,16 @@ func (c *GitHubChecker) proxyForRequest(req *http.Request) (*url.URL, error) {
 		cfg.HTTPProxy, cfg.HTTPSProxy = all, all
 	}
 	return cfg.ProxyFunc()(req.URL)
+}
+
+// SetLogger configures the diagnostic logger for GitHub PR lookups.
+func (c *GitHubChecker) SetLogger(l *slog.Logger) {
+	if c == nil || l == nil {
+		return
+	}
+	c.mu.Lock()
+	c.log = l
+	c.mu.Unlock()
 }
 
 // SetCacheTTL overrides the per-PR result cache TTL (intended for tests).
@@ -362,10 +377,13 @@ func defaultGhAuthToken(ctx context.Context, host string) (string, error) {
 	if ghBin == "" {
 		return "", fmt.Errorf("gh CLI not found")
 	}
-	cctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	cctx, cancel := context.WithTimeout(ctx, ghTokenCmdTimeout)
 	defer cancel()
 	stdout, _, err := rt.RunCommandInput(cctx, ghBin, []string{"auth", "token", "--hostname", host}, "", env, "")
 	if err != nil {
+		if cctx.Err() != nil {
+			return "", cctx.Err()
+		}
 		return "", err
 	}
 	tok := strings.TrimSpace(string(stdout))
@@ -460,7 +478,7 @@ func lookupCacheKey(l PRLookup) string {
 	return fmt.Sprintf("%s/%s/%s@%s", l.Repo.Host, strings.ToLower(l.Repo.Owner), strings.ToLower(l.Repo.Name), l.Branch)
 }
 
-func (c *GitHubChecker) getToken(ctx context.Context, host string) (string, bool) {
+func (c *GitHubChecker) getToken(ctx context.Context, host string, bypassNegative bool) (string, bool) {
 	for {
 		now := c.nowFn()
 		c.mu.Lock()
@@ -474,7 +492,7 @@ func (c *GitHubChecker) getToken(ctx context.Context, host string) (string, bool
 			c.mu.Unlock()
 			return tok, true
 		}
-		if now.Before(entry.missingUntil) {
+		if !bypassNegative && now.Before(entry.missingUntil) {
 			c.mu.Unlock()
 			return "", false
 		}
@@ -497,13 +515,18 @@ func (c *GitHubChecker) getToken(ctx context.Context, host string) (string, bool
 		tok, err := c.tokenFn(ctx, host)
 		finNow := c.nowFn()
 		c.mu.Lock()
+		log := c.log
 		delete(c.tokInFlight, host)
 		close(doneCh)
 		if err != nil || tok == "" {
-			if ctx.Err() == nil {
+			timedOut := errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) || ctx.Err() != nil
+			if !timedOut {
 				c.tokens[host] = cachedToken{missingUntil: finNow.Add(ghMissingBackoff)}
 			}
 			c.mu.Unlock()
+			if log != nil && err != nil {
+				log.Debug("github token lookup skipped", "host", host, "timed_out", timedOut, "err", err)
+			}
 			return "", false
 		}
 		c.tokens[host] = cachedToken{token: tok, expiresAt: finNow.Add(ghTokenTTL)}
@@ -523,16 +546,22 @@ func (c *GitHubChecker) evictToken(host, badToken string) {
 // QueryBatch resolves pull request states for multiple lookups, coalescing all
 // lookups per GitHub host into a single GraphQL request.
 func (c *GitHubChecker) QueryBatch(ctx context.Context, lookups []PRLookup) map[string]PRInfo {
-	return c.queryBatchInternal(ctx, lookups, false)
+	return c.queryBatchInternal(ctx, lookups, false, false)
 }
 
 // QueryBatchRich resolves pull request states and titles for conversation links,
 // applying longer state-aware cache TTLs (15m merged, 5m closed, 60s open/draft).
 func (c *GitHubChecker) QueryBatchRich(ctx context.Context, lookups []PRLookup) map[string]PRInfo {
-	return c.queryBatchInternal(ctx, lookups, true)
+	return c.queryBatchInternal(ctx, lookups, true, false)
 }
 
-func (c *GitHubChecker) queryBatchInternal(ctx context.Context, lookups []PRLookup, tieredTTL bool) map[string]PRInfo {
+// QueryBatchOptions resolves pull request states and optionally bypasses the
+// short-lived per-PR result and missing-token caches on explicit user refresh.
+func (c *GitHubChecker) QueryBatchOptions(ctx context.Context, lookups []PRLookup, bypassCache bool) map[string]PRInfo {
+	return c.queryBatchInternal(ctx, lookups, false, bypassCache)
+}
+
+func (c *GitHubChecker) queryBatchInternal(ctx context.Context, lookups []PRLookup, tieredTTL, bypassCache bool) map[string]PRInfo {
 	if c == nil || len(lookups) == 0 {
 		return nil
 	}
@@ -545,12 +574,14 @@ func (c *GitHubChecker) queryBatchInternal(ctx context.Context, lookups []PRLook
 		if l.Key == "" || l.Repo.Host == "" || l.Repo.Owner == "" || l.Repo.Name == "" || (l.Number == 0 && l.Branch == "") {
 			continue
 		}
-		ck := lookupCacheKey(l)
-		if hit, ok := c.cache[ck]; ok && now.Before(hit.expiresAt) {
-			if hit.found {
-				out[l.Key] = hit.info
+		if !bypassCache {
+			ck := lookupCacheKey(l)
+			if hit, ok := c.cache[ck]; ok && now.Before(hit.expiresAt) {
+				if hit.found {
+					out[l.Key] = hit.info
+				}
+				continue
 			}
-			continue
 		}
 		if len(byHost[l.Repo.Host]) < maxPRBatchPerHost {
 			byHost[l.Repo.Host] = append(byHost[l.Repo.Host], l)
@@ -559,14 +590,14 @@ func (c *GitHubChecker) queryBatchInternal(ctx context.Context, lookups []PRLook
 	c.mu.Unlock()
 
 	for host, list := range byHost {
-		tok, ok := c.getToken(ctx, host)
+		tok, ok := c.getToken(ctx, host, bypassCache)
 		if !ok {
 			continue
 		}
 		res, authFailed := c.queryHostBatch(ctx, host, tok, list, tieredTTL)
 		if authFailed {
 			c.evictToken(host, tok)
-			if freshTok, ok2 := c.getToken(ctx, host); ok2 && freshTok != tok {
+			if freshTok, ok2 := c.getToken(ctx, host, true); ok2 && freshTok != tok {
 				res, _ = c.queryHostBatch(ctx, host, freshTok, list, tieredTTL)
 			}
 		}
@@ -669,6 +700,12 @@ func (c *GitHubChecker) queryHostBatch(ctx context.Context, host, token string, 
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
+		c.mu.Lock()
+		log := c.log
+		c.mu.Unlock()
+		if log != nil && ctx.Err() == nil {
+			log.Debug("github graphql request failed", "host", host, "lookups", len(list), "err", err)
+		}
 		return nil, false
 	}
 	defer resp.Body.Close()
@@ -678,6 +715,12 @@ func (c *GitHubChecker) queryHostBatch(ctx context.Context, host, token string, 
 		return nil, true
 	}
 	if resp.StatusCode != http.StatusOK {
+		c.mu.Lock()
+		log := c.log
+		c.mu.Unlock()
+		if log != nil {
+			log.Debug("github graphql non-200 response", "host", host, "status", resp.StatusCode, "lookups", len(list))
+		}
 		return nil, false
 	}
 

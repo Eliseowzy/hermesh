@@ -622,6 +622,53 @@ test("a session linked to a GitHub PR shows draft, open, and remote merge states
     "https://github.com/acme-corp/capsule/pull/96",
   );
 
+  // Direct attention (hovering an open PR without any window focus event) also refreshes it to Merged live.
+  await setPR({
+    key: "hermeshai/hermesh#113",
+    number: 113,
+    url: "https://github.com/hermeshai/hermesh/pull/113",
+    state: "OPEN",
+    isDraft: false,
+    baseRefName: "main",
+  });
+  await cli(
+    "session",
+    "start",
+    "--project",
+    "demo",
+    "--agent",
+    "gemini",
+    "--title",
+    "悬停实时刷新PR",
+    "--prompt",
+    "shell echo https://github.com/hermeshai/hermesh/pull/113 && echo gh pr create --fill\nsay PR 113 已创建",
+    "--wait",
+  );
+  const hoverPrRow = list.getByRole("listitem").filter({ hasText: "悬停实时刷新PR" });
+  await expect(hoverPrRow).toBeVisible();
+  await hoverPrRow.click();
+  await refRow.click();
+  await page.locator(".side-h").hover();
+  await expect(hoverPrRow.getByRole("img", { name: "已推送" })).toBeVisible({ timeout: 10_000 });
+
+  await setPR({
+    key: "hermeshai/hermesh#113",
+    number: 113,
+    url: "https://github.com/hermeshai/hermesh/pull/113",
+    state: "MERGED",
+    isDraft: false,
+    baseRefName: "main",
+  });
+  // Wait past the 5s per-session inspect cooldown if needed, then hover directly (no window focus event!).
+  await page.waitForTimeout(5200);
+  await expect(async () => {
+    await page.locator(".side-h").hover();
+    await hoverPrRow.hover();
+    await expect(card).toContainText("PR #113 · 已合并至 main", { timeout: 4_000 });
+  }).toPass({ timeout: 15_000 });
+  await page.locator(".side-h").hover();
+  await expect(hoverPrRow.getByRole("img", { name: "已合并" })).toBeVisible({ timeout: 5_000 });
+
   await app.close();
 });
 

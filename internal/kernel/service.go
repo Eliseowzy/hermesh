@@ -141,7 +141,7 @@ func (s *Service) RunCommand(ctx context.Context, req *sessionv1.RunCommandReque
 }
 
 func (s *Service) RefreshGitStatus(ctx context.Context, req *sessionv1.RefreshGitStatusRequest) (*sessionv1.RefreshGitStatusResponse, error) {
-	return s.engine.RefreshGitStatus(ctx, s.principal(ctx), req.SessionIds)
+	return s.engine.RefreshGitStatusWithOptions(ctx, s.principal(ctx), req)
 }
 
 func (s *Service) ResolvePullRequests(ctx context.Context, req *sessionv1.ResolvePullRequestsRequest) (*sessionv1.ResolvePullRequestsResponse, error) {

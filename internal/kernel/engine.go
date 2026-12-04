@@ -177,15 +177,17 @@ func defaultRuntimeModeFor(p *Principal, requested identityv1.RuntimeMode) ident
 type NoticeHook func(sess *sessionv1.Session, ev *sessionv1.SessionEvent)
 
 type Config struct {
-	DataDir          string
-	WorktreesDir     string
-	MachineID        string
-	Logger           *slog.Logger
-	Drivers          map[string]runtime.Driver
-	IncludeScripted  bool
-	IdleTTL          time.Duration
-	QuestionTimeout  time.Duration
-	MachineMaxMode   identityv1.RuntimeMode
+	DataDir         string
+	WorktreesDir    string
+	MachineID       string
+	Logger          *slog.Logger
+	Drivers         map[string]runtime.Driver
+	IncludeScripted bool
+	IdleTTL         time.Duration
+	QuestionTimeout time.Duration
+	MachineMaxMode  identityv1.RuntimeMode
+	// DiskFree returns available disk space in bytes for path (or its nearest existing parent).
+	DiskFree         func(path string) (uint64, bool)
 	IsPaused         func() bool
 	DefaultAgent     func(projectID string) string
 	AgentReady       func(instanceID string) bool
@@ -389,6 +391,9 @@ type Engine struct {
 	gitSyncInFlight  map[string]bool
 	prSyncInFlight   map[string]bool
 	gitRefreshFlight *gitRefreshCall
+	migrating        map[string]string                // source session_id -> active migration_id
+	migrationSources map[string]*migrationSourceState // migration_id -> prepared source state
+	migrationTargets map[string]*migrationTargetState // migration_id -> prepared target state
 }
 
 type gitRefreshCall struct {
@@ -448,6 +453,9 @@ func Open(cfg Config) (*Engine, error) {
 		gitSyncLastAt:    map[string]time.Time{},
 		gitSyncInFlight:  map[string]bool{},
 		prSyncInFlight:   map[string]bool{},
+		migrating:        map[string]string{},
+		migrationSources: map[string]*migrationSourceState{},
+		migrationTargets: map[string]*migrationTargetState{},
 	}
 	e.sup.SetOnReap(e.onLeaseReaped)
 	e.machineID.Store(cfg.MachineID)
@@ -2044,6 +2052,9 @@ func (e *Engine) publish(events []*sessionv1.SessionEvent, deletedSessionIDs []s
 		for sub := range e.shellSubs {
 			var filtered []*sessionv1.Session
 			for _, s := range updatedSessions {
+				if s.Status == sessionv1.SessionStatus_SESSION_STATUS_MIGRATED {
+					continue
+				}
 				if sub.includeArchived || s.Status != sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED {
 					filtered = append(filtered, s)
 				}
@@ -2638,6 +2649,10 @@ func (e *Engine) DispatchMessage(ctx context.Context, p *Principal, req *session
 	if sess.Status == sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED {
 		unlock()
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("archived session is read-only; unarchive first"))
+	}
+	if sess.Status == sessionv1.SessionStatus_SESSION_STATUS_MIGRATED {
+		unlock()
+		return nil, migratedSessionError(sess)
 	}
 	if e.cfg.IsPaused != nil && e.cfg.IsPaused() {
 		unlock()
@@ -8887,6 +8902,9 @@ func (e *Engine) UpdateSession(ctx context.Context, p *Principal, req *sessionv1
 	if !p.canViewSession(sess) {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("permission denied"))
 	}
+	if sess.Status == sessionv1.SessionStatus_SESSION_STATUS_MIGRATED {
+		return nil, migratedSessionError(sess)
+	}
 
 	nextSel := proto.Clone(sess.ModelSelection).(*sessionv1.ModelSelection)
 	if req.ModelSelection != nil && req.ModelSelection.InstanceId != "" {
@@ -9557,6 +9575,9 @@ func (e *Engine) RollbackCheckpoint(ctx context.Context, p *Principal, req *sess
 	if preSess.Status == sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("cannot rollback an archived session"))
 	}
+	if preSess.Status == sessionv1.SessionStatus_SESSION_STATUS_MIGRATED {
+		return nil, migratedSessionError(preSess)
+	}
 
 	if req.InterruptActive && (preSess.ActiveRunId != "" || preSess.PendingRequestId != "" || preSess.ActiveBackgroundCount > 0) {
 		_, _ = e.InterruptSession(ctx, p, &sessionv1.InterruptSessionRequest{
@@ -10001,6 +10022,9 @@ func (e *Engine) ForkSession(ctx context.Context, p *Principal, req *sessionv1.F
 	}
 	if isHerConversation(srcProj.Session) {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("conversation fork is not supported for Her"))
+	}
+	if srcProj.Session.Status == sessionv1.SessionStatus_SESSION_STATUS_MIGRATED {
+		return nil, migratedSessionError(srcProj.Session)
 	}
 
 	upTo := req.UpToRunOrdinal

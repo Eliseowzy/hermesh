@@ -182,6 +182,7 @@ func BuildContextHandoffWithDetails(items []*sessionv1.TurnItem, checkpoints []*
 	}
 
 	var latestPlan string
+	var latestMigration *sessionv1.EnvironmentMigrationInfo
 	var entries []string
 	for _, it := range items {
 		switch it.Kind {
@@ -237,9 +238,14 @@ func BuildContextHandoffWithDetails(items []*sessionv1.TurnItem, checkpoints []*
 					entries = append(entries, qa)
 				}
 			}
+		case sessionv1.TurnItemKind_TURN_ITEM_KIND_ENVIRONMENT_MIGRATION:
+			if m := it.GetMigration(); m != nil {
+				latestMigration = m
+				entries = append(entries, fmt.Sprintf("[Environment Migrated]: %s -> %s", m.FromMachineName, m.ToMachineName))
+			}
 		}
 	}
-	if len(entries) == 0 && latestPlan == "" {
+	if len(entries) == 0 && latestPlan == "" && latestMigration == nil {
 		return ""
 	}
 
@@ -266,6 +272,22 @@ func BuildContextHandoffWithDetails(items []*sessionv1.TurnItem, checkpoints []*
 	var b strings.Builder
 	b.WriteString("<context_handoff>\n")
 	b.WriteString("[Hermesh] The earlier conversation is summarized below. Continue seamlessly without repeating work already completed.\n\n")
+	if latestMigration != nil {
+		b.WriteString("<environment_handoff>\n")
+		b.WriteString(fmt.Sprintf("This session was migrated from %q to %q.\n",
+			latestMigration.FromMachineName, latestMigration.ToMachineName))
+		if latestMigration.Branch != "" {
+			b.WriteString(fmt.Sprintf("Restored branch: %s (all local commits, staged, unstaged, and untracked files have been restored).\n", latestMigration.Branch))
+		}
+		if len(latestMigration.SkippedLargeFiles) > 0 {
+			b.WriteString(fmt.Sprintf("Large files intentionally skipped during migration: %s\n", strings.Join(latestMigration.SkippedLargeFiles, ", ")))
+		}
+		if len(latestMigration.SkippedIgnoredFiles) > 0 && !latestMigration.IgnoredFilesSynced {
+			b.WriteString(fmt.Sprintf("Git-ignored files not automatically copied: %s\n", strings.Join(latestMigration.SkippedIgnoredFiles, ", ")))
+		}
+		b.WriteString("Previous shell PIDs, localhost ports, and absolute paths from the old machine are no longer valid.\n")
+		b.WriteString("</environment_handoff>\n\n")
+	}
 	if len(changedFiles) > 0 {
 		b.WriteString("Modified files in workspace:\n- ")
 		b.WriteString(strings.Join(changedFiles, "\n- "))

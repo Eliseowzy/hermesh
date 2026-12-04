@@ -143,6 +143,7 @@ struct SessionPage: View {
     @State private var ceiling: Hermesh_Identity_V1_RuntimeMode = .unspecified
     @State private var composerState = SessionComposerState()
     @State private var renderCache = SessionRenderCache()
+    @State private var rowActions = SessionRowActions()
     @State private var sending = false
     @State private var attached: [Attached] = []
     /// What the next message quotes or marks (docs/message-select-reply.md), and the mark whose sheet is open.
@@ -172,6 +173,8 @@ struct SessionPage: View {
     @State private var loadingEarlierItems = false
     @State private var earlierBlockedOffline = false
     private static let pageItemLimit: UInt32 = 80
+    /// The least time between two changes of the page made by the session's events (see followSession).
+    private static let streamPace: Duration = .milliseconds(80)
     private static let initialStepWindow = 24
     private static let earlierStepChunk = 24
     @State private var renaming = false
@@ -1121,6 +1124,35 @@ struct SessionPage: View {
         let firstVisibleStepID = visibleSteps.first?.element.id
         let lastVisibleStepID = visibleSteps.last?.element.id
         let contentVersion = "\(steps.count):\(visibleStart):\(lastVisibleStepID ?? 0):\(queued.count):\(activeBgTasks.count)"
+        // What the rows act with: given to rowActions, whose own values the rows keep (SessionRowActions).
+        rowActions.code = codeActions
+        rowActions.openBackgroundTasks = { reason in presentBackgroundTasks(focus: reason) }
+        rowActions.turn = PromptTurnActions(
+            rewind: { turn, text, atts in openRewindSheet(turn: turn, text: text, attachments: atts) },
+            fork: { turn, text, atts in forkFromTurn(turn: turn, text: text, attachments: atts) }
+        )
+        rowActions.openURL = { url in
+            guard let route = FileRefLink.route(url, session: s.sessionID) else { return .systemAction }
+            if case .sessionFile(_, let r, let p, let line, _) = route, isSessionImage(p, line: line > 0 ? line : nil) {
+                files.openLightbox(run: r, path: p, machineID: s.machineID)
+                return .handled
+            }
+            // A wide screen: a tab of the side panel, the menu shrinking to its rail to give it room.
+            if model.wide != nil {
+                switch route {
+                case .sessionFile(_, let r, let p, let line, let end):
+                    files.openTab(run: r, path: p, line: line > 0 ? line : nil, endLine: end > 0 ? end : nil)
+                case .sessionFolder(_, let dir):
+                    files.reveal("\(dir)/x")
+                    files.openProject()
+                default: model.path.append(route)
+                }
+                model.menuRail = true
+                return .handled
+            }
+            model.path.append(route)
+            return .handled
+        }
         // Enlarged, the panel covers the conversation, which keeps its width and place underneath. On iPhone Duo
         // (`sideBars`), the split aligns with the physical center fold (`screenWidth / 2`).
         return GeometryReader { geo in
@@ -1136,40 +1168,16 @@ struct SessionPage: View {
                         .padding(.bottom, 4)
                 }
                 ForEach(visibleSteps, id: \.element.id) { i, step in
-                    StepView(step: step, session: s, previousTurn: previousTurns[i], live: writing.contains(step.id))
+                    StepView(step: step, session: s, previousTurn: previousTurns[i], live: writing.contains(step.id)).equatable()
                 }
                 .environment(\.sessionFiles, files)
-                .environment(\.sessionCodeActions, codeActions)
-                .environment(\.openBackgroundTasks) { reason in presentBackgroundTasks(focus: reason) }
+                .environment(\.sessionCodeActions, rowActions.codeActions)
+                .environment(\.openBackgroundTasks, rowActions.backgroundTasks)
                 .environment(\.sessionQuoting, quoting)
                 .environment(\.promptTurnActions, (!s.isHerConversation && s.status != .archived && !s.offlineQueued && online)
-                    ? PromptTurnActions(
-                        rewind: { turn, text, atts in openRewindSheet(turn: turn, text: text, attachments: atts) },
-                        fork: { turn, text, atts in forkFromTurn(turn: turn, text: text, attachments: atts) }
-                    )
+                    ? rowActions.turnActions
                     : nil)
-                .environment(\.openURL, OpenURLAction { url in
-                    guard let route = FileRefLink.route(url, session: s.sessionID) else { return .systemAction }
-                    if case .sessionFile(_, let r, let p, let line, _) = route, isSessionImage(p, line: line > 0 ? line : nil) {
-                        files.openLightbox(run: r, path: p, machineID: s.machineID)
-                        return .handled
-                    }
-                    // A wide screen: a tab of the side panel, the menu shrinking to its rail to give it room.
-                    if model.wide != nil {
-                        switch route {
-                        case .sessionFile(_, let r, let p, let line, let end):
-                            files.openTab(run: r, path: p, line: line > 0 ? line : nil, endLine: end > 0 ? end : nil)
-                        case .sessionFolder(_, let dir):
-                            files.reveal("\(dir)/x")
-                            files.openProject()
-                        default: model.path.append(route)
-                        }
-                        model.menuRail = true
-                        return .handled
-                    }
-                    model.path.append(route)
-                    return .handled
-                })
+                .environment(\.openURL, rowActions.url)
                 if let req = pendingReq, req.kind == .userInput {
                     inlineQuestionPanel(req, s)
                 } else if let req = pendingReq, req.kind == .planReview {
@@ -2428,6 +2436,10 @@ struct SessionPage: View {
                     if let lastModeEv = batch.last(where: { $0.hasSession && $0.session.interactionMode != .unspecified }) {
                         plan = lastModeEv.session.interactionMode == .plan
                     }
+                    // What came is on the page at once; what comes within the next moment is one change of the page,
+                    // not one each. A reply is let out a row at a time (StreamingMarkdownText), slower than this, so
+                    // it reads the same, and the page is laid out a dozen times a second instead of at every token.
+                    try await Task.sleep(for: Self.streamPace)
                 }
             } catch let e as APIError where e.code == "not_found" {
                 if !Task.isCancelled {
@@ -4153,7 +4165,6 @@ private struct BackgroundTaskStatusText: View {
 /// Circular subtle stop ring (`◎`) with rotating active progress arc and inner rounded square.
 private struct BackgroundStopRingButton: View {
     let action: () -> Void
-    @State private var spinning = false
 
     var body: some View {
         Button(action: action) {
@@ -4161,12 +4172,20 @@ private struct BackgroundStopRingButton: View {
                 Circle()
                     .stroke(Color.primary.opacity(0.24), lineWidth: 1.6)
                     .frame(width: 26, height: 26)
-                Circle()
-                    .trim(from: 0, to: 0.28)
-                    .stroke(Color.primary.opacity(0.86), style: StrokeStyle(lineWidth: 1.7, lineCap: .round))
-                    .frame(width: 26, height: 26)
-                    .rotationEffect(.degrees(spinning ? 360 : 0))
-                    .animation(.linear(duration: 2.4).repeatForever(autoreverses: false), value: spinning)
+                // The arc going round is the render server's (LayerLoop).
+                LayerLoop { c in
+                    let arc = CAShapeLayer()
+                    arc.frame = CGRect(origin: .zero, size: c.size)
+                    arc.path = UIBezierPath(arcCenter: CGPoint(x: c.size.width / 2, y: c.size.height / 2), radius: c.size.width / 2,
+                                            startAngle: 0, endAngle: 0.28 * 2 * .pi, clockwise: true).cgPath
+                    arc.fillColor = nil
+                    arc.strokeColor = c.color(UIColor.label.withAlphaComponent(0.86))
+                    arc.lineWidth = 1.7
+                    arc.lineCap = .round
+                    c.host.addSublayer(arc)
+                    c.loop(c.basic("transform.rotation.z", from: 0, to: 2 * Double.pi, duration: 2.4, timing: .linear), on: arc, key: "spin", period: 2.4)
+                }
+                .frame(width: 26, height: 26)
                 RoundedRectangle(cornerRadius: 2, style: .continuous)
                     .fill(Color.primary)
                     .frame(width: 7.5, height: 7.5)
@@ -4175,7 +4194,6 @@ private struct BackgroundStopRingButton: View {
             .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .onAppear { spinning = true }
     }
 }
 
@@ -4623,25 +4641,36 @@ private struct SessionTodoSpine: View {
     }
 }
 
-/// A step in progress: a dot, breathing (still, with Reduce Motion on).
+/// A step in progress: a dot, a ring going out from it and fading, every 1.6 s (still, with Reduce Motion on). The
+/// ring is the render server's (LayerLoop): the checklist stays on the page for as long as the agent works.
 private struct TodoRunningDot: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var out = false
 
     var body: some View {
         Circle()
             .fill(Color.accentColor)
             .frame(width: 6, height: 6)
             .overlay {
-                Circle()
-                    .strokeBorder(Color.accentColor, lineWidth: 1)
+                if reduceMotion {
+                    Circle()
+                        .strokeBorder(Color.accentColor, lineWidth: 1)
+                        .frame(width: 14, height: 14)
+                        .opacity(0.4)
+                } else {
+                    LayerLoop { c in
+                        let ring = CAShapeLayer()
+                        ring.frame = CGRect(origin: .zero, size: c.size)
+                        ring.path = UIBezierPath(ovalIn: ring.bounds.insetBy(dx: 0.5, dy: 0.5)).cgPath
+                        ring.fillColor = nil
+                        ring.strokeColor = c.color(c.accent)
+                        ring.lineWidth = 1
+                        ring.opacity = c.moving ? 0 : 0.4
+                        c.host.addSublayer(ring)
+                        c.loop(c.basic("transform.scale", from: 0.55, to: 1.1, duration: 1.6, timing: .easeOut), on: ring, key: "grow", period: 1.6)
+                        c.loop(c.basic("opacity", from: 0.9, to: 0, duration: 1.6, timing: .easeOut), on: ring, key: "fade", period: 1.6)
+                    }
                     .frame(width: 14, height: 14)
-                    .scaleEffect(reduceMotion ? 1 : out ? 1.1 : 0.55)
-                    .opacity(reduceMotion ? 0.4 : out ? 0 : 0.9)
-            }
-            .onAppear {
-                guard !reduceMotion else { return }
-                withAnimation(.easeOut(duration: 1.6).repeatForever(autoreverses: false)) { out = true }
+                }
             }
     }
 }
@@ -4691,6 +4720,36 @@ private struct SessionNearTop: Equatable {
     let earliestSeq: UInt64
     let reveal: Bool
     let fetch: Bool
+}
+
+/// What the conversation's rows act with, handed to them through the environment as the same values for the page's
+/// life. Closures made at each drawing of the page are new values each time, and every row that reads one was drawn
+/// again at every word that streamed in; these stay, and call what the page gave last.
+@MainActor private final class SessionRowActions {
+    var code: SessionCodeActions?
+    var openBackgroundTasks: (String) -> Void = { _ in }
+    var turn: PromptTurnActions?
+    var openURL: (URL) -> OpenURLAction.Result = { _ in .systemAction }
+
+    private(set) lazy var backgroundTasks: (String) -> Void = { [weak self] in self?.openBackgroundTasks($0) }
+    private(set) lazy var turnActions = PromptTurnActions(
+        rewind: { [weak self] in self?.turn?.rewind($0, $1, $2) },
+        fork: { [weak self] in self?.turn?.fork($0, $1, $2) }
+    )
+    private(set) lazy var url = OpenURLAction { [weak self] in self?.openURL($0) ?? .systemAction }
+    private var codeGiven: SessionCodeActions?
+    /// `code`, as one value for as long as it is for one session.
+    var codeActions: SessionCodeActions? {
+        guard let code else { return nil }
+        if codeGiven?.sessionID != code.sessionID {
+            codeGiven = SessionCodeActions(
+                sessionID: code.sessionID,
+                runStream: { [weak self] in self?.code?.runStream($0) ?? AsyncThrowingStream { $0.finish() } },
+                sendOutputToChat: { [weak self] in self?.code?.sendOutputToChat($0, $1, $2, $3) }
+            )
+        }
+        return codeGiven
+    }
 }
 
 /// Memoizes reduced transcript steps, O(N) `previousTurns` dates, live reply IDs, and todo steps across non-transcript UI updates.

@@ -98,10 +98,7 @@ struct MathBlock: View {
     var body: some View {
         if let picture = MathSetter.picture(tex, display: true, size: MathSetter.size(style.size)) {
             let math = Image(uiImage: picture.image)
-            ViewThatFits(in: .horizontal) {
-                math
-                ScrollView(.horizontal, showsIndicators: false) { math }
-            }
+            SidewaysWhenWide { math }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 6)
             .accessibilityElement()

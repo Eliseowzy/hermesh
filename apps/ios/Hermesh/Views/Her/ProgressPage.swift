@@ -366,7 +366,6 @@ private struct Well<Content: View>: View {
 private struct StepBeat: View {
     let count: Int
     @Environment(\.accessibilityReduceMotion) private var still
-    @State private var low = false
     private static let heights: [CGFloat] = [8, 12, 8, 16, 11, 8, 16, 12, 16, 11, 8, 14]
 
     var body: some View {
@@ -374,17 +373,27 @@ private struct StepBeat: View {
         HStack(alignment: .bottom, spacing: 3) {
             ForEach(0..<n, id: \.self) { i in
                 let last = i == n - 1
-                Capsule().fill(Color.accentColor.opacity(last ? 1 : 0.34))
-                    .frame(width: 4, height: Self.heights[(count - n + i + Self.heights.count) % Self.heights.count])
-                    .scaleEffect(x: 1, y: last && low ? 0.45 : 1, anchor: .bottom)
+                let height = Self.heights[(count - n + i + Self.heights.count) % Self.heights.count]
+                if last && !still {
+                    // The beat is the render server's (LayerLoop): the page shows it for as long as she works.
+                    LayerLoop { c in
+                        let bar = CALayer()
+                        bar.backgroundColor = c.color(c.accent)
+                        bar.cornerRadius = c.size.width / 2
+                        bar.anchorPoint = CGPoint(x: 0.5, y: 1)
+                        bar.bounds = CGRect(origin: .zero, size: c.size)
+                        bar.position = CGPoint(x: c.size.width / 2, y: c.size.height)
+                        c.host.addSublayer(bar)
+                        c.loop(c.basic("transform.scale.y", from: 1, to: 0.45, duration: 0.9, timing: .easeInOut, reverses: true), on: bar, key: "beat", period: 1.8)
+                    }
+                    .frame(width: 4, height: height)
+                } else {
+                    Capsule().fill(Color.accentColor.opacity(last ? 1 : 0.34)).frame(width: 4, height: height)
+                }
             }
         }
         .frame(height: 18, alignment: .bottom)
         .accessibilityHidden(true)
-        .onAppear {
-            guard !still else { return }
-            withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { low = true }
-        }
     }
 }
 

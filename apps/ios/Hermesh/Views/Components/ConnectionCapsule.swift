@@ -331,19 +331,23 @@ struct HerConnectionBubble: View {
         Button(action: openDiagnostics) {
             HStack(spacing: 10) {
                 if notice.retrying {
-                    TimelineView(.animation(paused: phase != .active || still)) { t in
-                        let swept = t.date.timeIntervalSinceReferenceDate / Self.sweep
-                        let sweepPhase = swept - swept.rounded(.down)
-                        HStack(spacing: 8) {
-                            HStack(spacing: 3) {
-                                ForEach(0 ..< 3, id: \.self) { _ in Circle().fill(.secondary).frame(width: 5, height: 5) }
-                            }
-                            connectionNoticeWords(notice, machine: machine)
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
+                    HStack(spacing: 8) {
+                        HStack(spacing: 3) {
+                            ForEach(0 ..< 3, id: \.self) { _ in Circle().fill(.secondary).frame(width: 5, height: 5) }
                         }
-                        .mask { if phase != .active || still { Rectangle() } else { sweepLight(at: sweepPhase) } }
+                        connectionNoticeWords(notice, machine: machine)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    // The light is the render server's (SweepLoop): retrying may go on for as long as a machine is away.
+                    .mask {
+                        if phase != .active || still {
+                            Rectangle()
+                        } else {
+                            SweepLoop(stops: [(.black, 0.38), (UIColor.black.withAlphaComponent(0.28), 0.5), (.black, 0.62)],
+                                      band: 3, from: -2, to: 0, duration: Self.sweep)
+                        }
                     }
                 } else {
                     HStack(spacing: 8) {
@@ -366,16 +370,6 @@ struct HerConnectionBubble: View {
         .accessibilityHint(Text("Opens connection diagnostics"))
         .accessibilityIdentifier("connection-line")
         .transition(.opacity)
-    }
-
-    private func sweepLight(at phase: Double) -> some View {
-        GeometryReader { g in
-            let w = g.size.width
-            LinearGradient(stops: [.init(color: .black, location: 0.38), .init(color: .black.opacity(0.28), location: 0.5), .init(color: .black, location: 0.62)],
-                           startPoint: .leading, endPoint: .trailing)
-                .frame(width: w * 3)
-                .offset(x: -2 * w + 2 * w * phase)
-        }
     }
 }
 

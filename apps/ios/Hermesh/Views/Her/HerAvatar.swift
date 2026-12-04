@@ -10,20 +10,27 @@ struct HerAvatar: View {
     var asleep = false
     var greet = false
     @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.displayScale) private var displayScale
     @State private var greeted = false
     @State private var greetStart: TimeInterval?
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: greetStart != nil ? 1 / 60 : 1 / 30, paused: still)) { timeline in
-            let t = still ? nil : timeline.date.timeIntervalSinceReferenceDate
-            let wave: Double? = if let start = greetStart, let t, !asleep {
-                t >= start && t - start < HerCat.greetDuration ? (t - start) / HerCat.greetDuration : nil
+        Group {
+            if let start = greetStart, !still {
+                // Her hello, a second and a quarter long, is drawn as it goes.
+                TimelineView(.animation(minimumInterval: 1 / 60)) { timeline in
+                    let t = timeline.date.timeIntervalSinceReferenceDate
+                    let wave: Double? = !asleep && t >= start && t - start < HerCat.greetDuration ? (t - start) / HerCat.greetDuration : nil
+                    Canvas { ctx, _ in HerCat.draw(&ctx, size: size, time: t, busy: busy, asleep: asleep, wave: wave) }
+                }
             } else {
-                nil
+                // The rest of the time she is three pictures that the render server moves (LayerLoop): her breathing,
+                // her blink and her looking around go on for as long as she is on the page, which is hours on her own.
+                HerCatLoop(size: size, scale: displayScale, busy: busy, asleep: asleep, still: still)
             }
-            Canvas { ctx, _ in HerCat.draw(&ctx, size: size, time: t, busy: busy, asleep: asleep, wave: wave) }
         }
         .frame(width: size, height: size)
+        .contentShape(Rectangle()) // all of her square is pressed, as the canvas she was drawn in
         .onAppear {
             if greet && !greeted && !asleep && !still {
                 greeted = true
@@ -45,6 +52,79 @@ struct HerAvatar: View {
             if !Task.isCancelled { greetStart = nil }
         }
         .accessibilityHidden(true)
+    }
+}
+
+/// Her cat as layers: the shadow she sits on, her body breathing from the ground up, and on it her eyes, which
+/// blink every 4.8 s and, busy, look from side to side. Each is drawn once (HerCat.draw, by its parts) and kept.
+private struct HerCatLoop: View {
+    let size: CGFloat
+    let scale: CGFloat
+    let busy: Bool
+    let asleep: Bool
+    let still: Bool
+
+    private struct Pictures {
+        let shadow: CGImage?
+        let body: CGImage?
+        let eyes: CGImage?
+    }
+
+    private static var made: [String: Pictures] = [:]
+
+    private static func pictures(size: CGFloat, scale: CGFloat, asleep: Bool) -> Pictures {
+        let key = "\(size)/\(scale)/\(asleep)"
+        if let p = made[key] { return p }
+        func picture(_ parts: HerCat.Parts) -> CGImage? {
+            let renderer = ImageRenderer(content: Canvas { ctx, _ in HerCat.draw(&ctx, size: size, time: nil, busy: false, asleep: asleep, parts: parts) }
+                .frame(width: size, height: size))
+            renderer.scale = scale
+            return renderer.cgImage
+        }
+        let p = Pictures(shadow: picture(.shadow), body: picture(.body), eyes: picture(.eyes))
+        if made.count > 24 { made.removeAll() }
+        made[key] = p
+        return p
+    }
+
+    var body: some View {
+        let p = Self.pictures(size: size, scale: scale, asleep: asleep)
+        LayerLoop(key: [size, scale, busy ? 1 : 0, asleep ? 1 : 0], paused: still) { c in
+            c.host.masksToBounds = true // as the canvas she was drawn in
+            let k = c.size.width / 104 // as HerCat.draw: a 120 grid of which the box 8 16 104 104 shows
+            let box = CGRect(origin: .zero, size: c.size)
+            let shadow = CALayer(), body = CALayer(), eyes = CALayer()
+            shadow.frame = box
+            shadow.contents = p.shadow
+            // She breathes about the ground under her (60, 110), and her eyes shut about their middle (y 64).
+            body.anchorPoint = CGPoint(x: 52.0 / 104, y: 94.0 / 104)
+            body.bounds = box
+            body.position = CGPoint(x: 52 * k, y: 94 * k)
+            body.contents = p.body
+            eyes.anchorPoint = CGPoint(x: 0.5, y: 48.0 / 104)
+            eyes.bounds = box
+            eyes.position = CGPoint(x: 52 * k, y: 48 * k + (busy && c.moving ? -2.5 * k : 0))
+            eyes.contents = p.eyes
+            c.host.addSublayer(shadow)
+            c.host.addSublayer(body)
+            body.addSublayer(eyes)
+
+            let period: CFTimeInterval = busy ? 0.8 : asleep ? 5 : 3.4
+            let breath = c.basic("transform", from: CATransform3DIdentity,
+                                 to: CATransform3DMakeScale(1 + (busy ? 0.03 : 0.02), 1 - (busy ? 0.04 : 0.025), 1),
+                                 duration: period / 2, timing: .sine, reverses: true)
+            c.loop(breath, on: body, key: "breath", period: period)
+            guard !asleep else { return }
+            let blink = CAKeyframeAnimation(keyPath: "transform.scale.y")
+            blink.values = [1, 1, 0.1, 1, 1]
+            blink.keyTimes = [0, 0.45, 0.47, 0.49, 1]
+            blink.duration = 4.8
+            c.loop(blink, on: eyes, key: "blink", period: 4.8)
+            if busy {
+                let look = c.basic("transform.translation.x", from: -2.5 * k, to: 2.5 * k, duration: 1.2, timing: .sine, reverses: true)
+                c.loop(look, on: eyes, key: "look", period: 2.4)
+            }
+        }
     }
 }
 
@@ -145,8 +225,15 @@ enum HerCat {
     private static let blush = Color(hex: "ffa3be")
     private static let ink = Color(hex: "3c2f3a")
 
+    /// What of her to draw, for the pictures HerCatLoop moves: the shadow under her, her eyes, and the rest.
+    struct Parts: OptionSet {
+        let rawValue: Int
+        static let shadow = Parts(rawValue: 1), body = Parts(rawValue: 2), eyes = Parts(rawValue: 4)
+        static let all: Parts = [.shadow, .body, .eyes]
+    }
+
     /// Draws her in a square of `size`; `time` nil holds her still; `wave` (0..<1) plays her greeting; `small` draws body, ears, face and larger eyes alone.
-    static func draw(_ ctx: inout GraphicsContext, size: CGFloat, time: Double?, busy: Bool, asleep: Bool = false, small: Bool = false, wave: Double? = nil) {
+    static func draw(_ ctx: inout GraphicsContext, size: CGFloat, time: Double?, busy: Bool, asleep: Bool = false, small: Bool = false, wave: Double? = nil, parts: Parts = .all) {
         let k = size / 104
         ctx.scaleBy(x: k, y: k)
         ctx.translateBy(x: -8, y: -16)
@@ -171,7 +258,9 @@ enum HerCat {
                 draw(&layer)
             }
         }
-        soft(1.1) { $0.fill(Path(ellipseIn: CGRect(x: 26, y: 107.4, width: 68, height: 7.2)), with: .color(Color(hex: "4b4660").opacity(0.12))) }
+        if parts.contains(.shadow) {
+            soft(1.1) { $0.fill(Path(ellipseIn: CGRect(x: 26, y: 107.4, width: 68, height: 7.2)), with: .color(Color(hex: "4b4660").opacity(0.12))) }
+        }
 
         // She breathes from the ground up; greeting, she perks and tilts; busy, a quicker bob.
         let t = time ?? 0
@@ -191,6 +280,7 @@ enum HerCat {
             ctx.translateBy(x: -60, y: -110)
         }
 
+        if parts.contains(.body) {
         let earLRot = wave.map { sample($0, [(0, 0), (0.22, -5), (0.58, -3), (0.80, 0), (1, 0)]) * .pi / 180 } ?? 0
         let earRRot = wave.map { sample($0, [(0, 0), (0.20, 7), (0.38, -3), (0.56, 6), (0.76, 0), (1, 0)]) * .pi / 180 } ?? 0
         for (isRight, side) in [(false, CGAffineTransform.identity), (true, mirror)] {
@@ -221,9 +311,12 @@ enum HerCat {
         soft(2.4) {
             for x in [37.0, 83.0] { $0.fill(Path(ellipseIn: CGRect(x: x - 6.5, y: 68.6, width: 13, height: 8.8)), with: .color(blush.opacity(blushAlpha))) }
         }
+        ctx.stroke(mouth, with: .color(ink), style: StrokeStyle(lineWidth: 2.1, lineCap: .round, lineJoin: .round))
+        }
 
         // The eyes: a blink every 4.8 s; greeting, smiling arcs between two quick blinks; busy, looking from side to side.
-        if let u = wave {
+        if !parts.contains(.eyes) {
+        } else if let u = wave {
             let smiling = u >= 0.10 && u < 0.84
             for x in [48.5, 71.5] {
                 var eye = ctx
@@ -263,7 +356,6 @@ enum HerCat {
                 eye.fill(Path(ellipseIn: CGRect(x: 0.05, y: -2.85, width: 2.5, height: 2.5)), with: .color(.white))
             }
         }
-        ctx.stroke(mouth, with: .color(ink), style: StrokeStyle(lineWidth: 2.1, lineCap: .round, lineJoin: .round))
 
         // Raised waving paw, feathered seamlessly at the shoulder (94, 79) with a soft pink paw pad.
         if let u = wave {

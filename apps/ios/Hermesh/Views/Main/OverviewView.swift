@@ -346,37 +346,25 @@ struct RunningTiles: View {
     }
 }
 
-/// A bar that says something is at work: a run of it going across, moved by
-/// the render server (an offset, animated once).
+/// A bar that says something is at work: a run of it going across every 1.7 s, moved by the render server
+/// (LayerLoop: a SwiftUI offset animated for ever is the app's to play, at every frame); still, it rests in the middle.
 private struct ActivityBar: View {
     var paused = false
     @Environment(\.accessibilityReduceMotion) private var still
-    @State private var across = false
 
     var body: some View {
-        GeometryReader { geo in
-            Capsule().fill(Color.live)
-                .frame(width: geo.size.width * 0.38)
-                .offset(x: (still || paused) ? geo.size.width * 0.31 : across ? geo.size.width : -geo.size.width * 0.38)
+        LayerLoop(paused: still || paused) { c in
+            let w = c.size.width, run = CALayer()
+            run.backgroundColor = c.color(.live)
+            run.bounds = CGRect(x: 0, y: 0, width: w * 0.38, height: c.size.height)
+            run.cornerRadius = c.size.height / 2
+            run.position = CGPoint(x: w * 0.5, y: c.size.height / 2)
+            c.host.addSublayer(run)
+            c.loop(c.basic("position.x", from: -w * 0.19, to: w * 1.19, duration: 1.7, timing: .easeInOut), on: run, key: "across", period: 1.7)
         }
         .frame(height: 3)
         .background(Color(.tertiarySystemFill), in: Capsule())
         .clipShape(Capsule())
-        .onAppear {
-            guard !still, !paused else { return }
-            withAnimation(.easeInOut(duration: 1.7).repeatForever(autoreverses: false)) { across = true }
-        }
-        .onChange(of: paused) { _, isPaused in
-            guard !still else { return }
-            if isPaused {
-                var tx = Transaction()
-                tx.disablesAnimations = true
-                withTransaction(tx) { across = false }
-            } else {
-                across = false
-                withAnimation(.easeInOut(duration: 1.7).repeatForever(autoreverses: false)) { across = true }
-            }
-        }
     }
 }
 

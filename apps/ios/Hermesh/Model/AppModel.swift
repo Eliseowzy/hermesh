@@ -1144,10 +1144,13 @@ final class AppModel {
         let prevReachable = Set(known.filter { $0.online && $0.unreachable.isEmpty }.map(\.machineID))
         let prevSyncedReady = Set(known.filter { $0.online && $0.unreachable.isEmpty && !$0.syncing }.map(\.machineID))
         let prevMachineIDs = Set(known.map(\.machineID))
-        machines = upsert(machines, holdingState(r.machines, known: heldKnown, relayConnected: status.relayConnected), removed: r.removedMachineIds, key: \.machineID).sorted {
+        // Each list is set only when it changed: setting one has every view that reads it drawn again, changed or
+        // not, and a message comes at every event of a session that is running.
+        let nextMachines = upsert(machines, holdingState(r.machines, known: heldKnown, relayConnected: status.relayConnected), removed: r.removedMachineIds, key: \.machineID).sorted {
             let cmp = $0.machineName.localizedCaseInsensitiveCompare($1.machineName)
             return cmp == .orderedSame ? $0.machineName < $1.machineName : cmp == .orderedAscending
         }
+        if nextMachines != machines { machines = nextMachines }
         let activeMachineIDs = Set(machines.map(\.machineID))
         knownMachineStatus = knownMachineStatus.filter { activeMachineIDs.contains($0.key) }
         NoticeKey.herEnvironments = machines.filter(\.her.enabled).count
@@ -1161,9 +1164,12 @@ final class AppModel {
         let newlyReadyMachineIDs = machines
             .filter { $0.online && $0.unreachable.isEmpty && !$0.syncing && !prevSyncedReady.contains($0.machineID) }
             .map(\.machineID)
-        clients = upsert(clients, r.clients, removed: r.removedGrantIds, key: \.grantID).sorted { $0.label < $1.label }
-        devices = upsert(devices, r.devices, removed: r.removedDeviceKeyIds, key: \.keyID)
-        projects = upsert(projects, r.projects, removed: r.removedProjects.map { "\($0.machineID)/\($0.projectID)" }, key: { "\($0.machineID)/\($0.projectID)" })
+        let nextClients = upsert(clients, r.clients, removed: r.removedGrantIds, key: \.grantID).sorted { $0.label < $1.label }
+        if nextClients != clients { clients = nextClients }
+        let nextDevices = upsert(devices, r.devices, removed: r.removedDeviceKeyIds, key: \.keyID)
+        if nextDevices != devices { devices = nextDevices }
+        let nextProjects = upsert(projects, r.projects, removed: r.removedProjects.map { "\($0.machineID)/\($0.projectID)" }, key: { "\($0.machineID)/\($0.projectID)" })
+        if nextProjects != projects { projects = nextProjects }
         for p in r.pairings { lookedUpPairings.removeValue(forKey: p.code) }
         for code in r.removedPairingCodes { lookedUpPairings.removeValue(forKey: code) }
         lookedUpPairings = lookedUpPairings.filter { !$0.value.hasExpiresAt || $0.value.expiresAt.date > Date() }
@@ -1171,14 +1177,16 @@ final class AppModel {
         for p in lookedUpPairings.values where !nextPairings.contains(where: { $0.code == p.code }) {
             nextPairings.append(p)
         }
-        pairings = nextPairings.filter { !dismissedPairings.contains($0.code) }
-        unreachable = machines.filter { !$0.unreachable.isEmpty }.map { m in
+        nextPairings = nextPairings.filter { !dismissedPairings.contains($0.code) }
+        if nextPairings != pairings { pairings = nextPairings }
+        let nextUnreachable = machines.filter { !$0.unreachable.isEmpty }.map { m in
             var u = Unreachable()
             u.machineID = m.machineID
             u.machineName = m.machineName
             u.error = m.unreachable
             return u
         }
+        if nextUnreachable != unreachable { unreachable = nextUnreachable }
         if r.reset {
             let readNow = Set(machines.filter { $0.online && $0.unreachable.isEmpty && !$0.syncing }.map(\.machineID))
             heldSessions = mergeSessions(resetSessions(heldSessions, r.sessions, next: r.hasNext ? r.next : nil, readNow: readNow), [], deleted: r.deletedSessionIds)

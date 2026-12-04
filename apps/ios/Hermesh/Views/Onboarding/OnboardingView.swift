@@ -53,6 +53,8 @@ struct OnboardingView: View {
     @State private var titleShown = OnboardingView.launchedOnce
     @Namespace private var markSpace
     @State private var showingDemo = false
+    /// The sample workspace has risen over the page (it is back under it before the workspace goes down again).
+    @State private var demoCovers = false
     @State private var scanning = false
     @State private var otherWays = false
     /// What a step explains on request (how joining works, what the key does).
@@ -79,11 +81,15 @@ struct OnboardingView: View {
 
     var body: some View {
         ZStack {
-            page(step)
-                .id(step)
-                .transition(.opacity.animation(.easeOut(duration: 0.16)))
+            // Under the sample workspace nothing of the first run shows, so nothing of it is kept moving: its story
+            // loops and its marks redraw every frame otherwise, for as long as the demo is open.
+            if !demoCovers {
+                page(step)
+                    .id(step)
+                    .transition(.opacity.animation(.easeOut(duration: 0.16)))
+            }
         }
-        .background { InkBackground(spot: spot) }
+        .background { if demoCovers { Ink.background.ignoresSafeArea() } else { InkBackground(spot: spot) } }
         .environment(\.ink, true)
         .environment(\.colorScheme, .dark)
         .overlay(alignment: .bottom) {
@@ -120,6 +126,11 @@ struct OnboardingView: View {
             DemoView(connect: { showingDemo = false; scanning = true })
         }
         .onChange(of: showingDemo, initial: true) { _, shown in model.inDemo = shown }
+        .task(id: showingDemo) {
+            guard showingDemo else { demoCovers = false; return }
+            try? await Task.sleep(for: .milliseconds(700))
+            if !Task.isCancelled { demoCovers = true }
+        }
     }
 
     /// Where the light behind the page sits.

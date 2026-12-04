@@ -81,7 +81,7 @@ struct SessionQuoteFlash: Equatable {
 /// One row of the conversation, as on the Mac: the owner on the right in a
 /// blue bubble, the agent's words across the page, its tool calls as quiet
 /// grey lines folded until opened.
-struct StepView: View {
+struct StepView: View, Equatable {
     @Environment(AppModel.self) private var model
     @Environment(\.openBackgroundTasks) private var openBackgroundTasks
     @Environment(\.promptTurnActions) private var promptTurnActions
@@ -89,6 +89,16 @@ struct StepView: View {
     let session: Session
     let previousTurn: Date?
     var live = false
+
+    /// The same row while its step is, and what it reads of the session: the session itself is another value at
+    /// every event (its last event's number), and every row was drawn again at each word that streamed in.
+    nonisolated static func == (a: StepView, b: StepView) -> Bool {
+        let (s, t) = (a.session, b.session)
+        return a.step == b.step && a.previousTurn == b.previousTurn && a.live == b.live
+            && s.sessionID == t.sessionID && s.machineID == t.machineID && s.status == t.status && s.createdBy == t.createdBy
+            && s.offlineQueued == t.offlineQueued && s.isHerConversation == t.isHerConversation
+            && s.progress.hasLastFailure == t.progress.hasLastFailure && s.progress.lastFailure == t.progress.lastFailure
+    }
 
     var body: some View {
         switch step {
@@ -1655,15 +1665,9 @@ private struct RawMessage: View {
 struct Breathing<Content: View>: View {
     @ViewBuilder let content: () -> Content
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var dim = false
 
     var body: some View {
-        content()
-            .opacity(dim ? 0.45 : 1)
-            .onAppear {
-                guard !reduceMotion else { return }
-                withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) { dim = true }
-            }
+        content().breathes(to: 0.45, duration: 1.2, on: !reduceMotion)
     }
 }
 

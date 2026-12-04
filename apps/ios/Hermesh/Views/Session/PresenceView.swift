@@ -169,21 +169,22 @@ struct NewSessionAurora: View {
     var mood: NewSessionMood = .agent
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var still
-    @State private var drift = false
+    @Environment(\.scenePhase) private var phase
 
     var body: some View {
         let baseOpacity = scheme == .dark ? 0.20 : 0.16
         let opacity = (mood == .empty || mood == .signedOut) ? baseOpacity * 0.72 : baseOpacity
-        AuroraLayer(progress: progress, mood: mood, opacity: opacity)
-            .offset(x: still ? 0 : (drift ? 12 : -12), y: still ? 0 : (drift ? -6 : 6))
-            .onAppear {
-                guard !still else { return }
-                withAnimation(.easeInOut(duration: 12).repeatForever(autoreverses: true)) {
-                    drift = true
-                }
-            }
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+        // It drifts two points a second, 12 s each way: placed ten times a second (a step under a pixel), not at
+        // every frame of the display as an animation that repeats for ever is.
+        TimelineView(.animation(minimumInterval: 0.1, paused: still || phase != .active)) { timeline in
+            let turn = (timeline.date.timeIntervalSinceReferenceDate / 12).truncatingRemainder(dividingBy: 2)
+            let x = turn > 1 ? 2 - turn : turn
+            let drift = still ? 0.5 : x < 0.5 ? 2 * x * x : 1 - 2 * (1 - x) * (1 - x)
+            AuroraLayer(progress: progress, mood: mood, opacity: opacity)
+                .offset(x: -12 + 24 * drift, y: 6 - 12 * drift)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

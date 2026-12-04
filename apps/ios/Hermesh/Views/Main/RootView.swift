@@ -46,8 +46,11 @@ struct RootView: View {
             }
         }
         #if targetEnvironment(simulator)
-        // ToolStepsUITests & PerfStressUITests frame/CPU/memory meter in Simulator fixtures only.
-        .overlay(alignment: .leading) { if DemoService.manyTools || DemoService.perfSuite { FrameMeterView() } }
+        // ToolStepsUITests & PerfStressUITests frame/CPU/memory meter in Simulator fixtures only. PowerUITests leaves
+        // it out (-DemoPowerProbe): the meter draws every frame, and what a still page costs is read from outside.
+        .overlay(alignment: .leading) {
+            if (DemoService.manyTools || DemoService.perfSuite) && !ProcessInfo.processInfo.arguments.contains("-DemoPowerProbe") { FrameMeterView() }
+        }
         #endif
         // Signing: the confirmation for a batch the app had not asked for,
         // and the digits to type on a device just approved.

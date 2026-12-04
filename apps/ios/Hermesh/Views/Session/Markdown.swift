@@ -169,46 +169,79 @@ struct StreamingMarkdownText: View {
     }
 }
 
-/// One-shot 300% horizontal alpha mask wipe matching `.md-wipe` on the Mac; removes its mask once settled.
+/// One-shot 300% horizontal alpha mask wipe matching `.md-wipe` on the Mac. A row once wiped keeps its mask, opaque
+/// from then on, for as long as the reply streams (finished, the reply is MarkdownText, with none): taking the mask
+/// off is another view to SwiftUI, and each row, a table or a code block as much as a line, was made a second time
+/// two thirds of a second after the first.
 private struct SilkWipeEffect: ViewModifier {
     let active: Bool
     @Environment(\.accessibilityReduceMotion) private var still
-    @State private var progress: CGFloat = 0
-    @State private var settled = false
+    @State private var wiped = false
 
     func body(content: Content) -> some View {
-        if !active || still || settled {
+        if still || !(active || wiped) {
             content
         } else {
             content
-                .mask {
-                    GeometryReader { geo in
-                        let w = max(1, geo.size.width)
-                        LinearGradient(
-                            stops: [
-                                .init(color: .black, location: 0),
-                                .init(color: .black, location: 0.335),
-                                .init(color: .black.opacity(0.72), location: 0.43),
-                                .init(color: .black.opacity(0.22), location: 0.56),
-                                .init(color: .clear, location: 0.665),
-                                .init(color: .clear, location: 1),
-                            ],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                        .frame(width: w * 3, height: geo.size.height)
-                        .offset(x: -2 * w * (1 - progress))
-                    }
-                }
-                .onAppear {
-                    withAnimation(.timingCurve(0.24, 0.86, 0.28, 1, duration: 0.68)) {
-                        progress = 1
-                    }
-                    Task { @MainActor in
-                        try? await Task.sleep(for: .milliseconds(710))
-                        settled = true
-                    }
-                }
+                .mask { SilkWipeMask() }
+                .onAppear { wiped = true }
+        }
+    }
+}
+
+/// The wipe's mask: a band three times the row's width, opaque over its first third and clear over its last, drawn
+/// from the left until its opaque third lies over the row. The render server moves it: animated by SwiftUI, each
+/// row let out had the whole page drawn at every frame of the display for its two thirds of a second, which while a
+/// reply streams is all the time.
+private struct SilkWipeMask: UIViewRepresentable {
+    func makeUIView(context: Context) -> Band { Band() }
+    func updateUIView(_ view: Band, context: Context) {}
+
+    final class Band: UIView {
+        private static let duration: CFTimeInterval = 0.68
+        private let band = CAGradientLayer()
+        private var began: CFTimeInterval?
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isUserInteractionEnabled = false
+            band.colors = [1, 1, 0.72, 0.22, 0, 0].map { UIColor.black.withAlphaComponent($0).cgColor }
+            band.locations = [0, 0.335, 0.43, 0.56, 0.665, 1]
+            band.startPoint = CGPoint(x: 0, y: 0.5)
+            band.endPoint = CGPoint(x: 1, y: 0.5)
+            band.anchorPoint = CGPoint(x: 0, y: 0.5)
+            layer.addSublayer(band)
+        }
+
+        required init?(coder: NSCoder) { fatalError() }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            setNeedsLayout()
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            let width = max(1, bounds.width)
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            band.bounds = CGRect(x: 0, y: 0, width: width * 3, height: bounds.height)
+            band.position = CGPoint(x: 0, y: bounds.midY)
+            CATransaction.commit()
+            // Once, from when the row first shows; a row that changes size on its way goes on from where it was.
+            guard window != nil, bounds.height > 0 else { return }
+            let now = CACurrentMediaTime()
+            let start = began ?? now
+            began = start
+            band.removeAnimation(forKey: "wipe")
+            guard now - start < Self.duration else { return }
+            let wipe = CABasicAnimation(keyPath: "position.x")
+            wipe.fromValue = -2 * width
+            wipe.toValue = 0
+            wipe.duration = Self.duration
+            wipe.timingFunction = CAMediaTimingFunction(controlPoints: 0.24, 0.86, 0.28, 1)
+            wipe.beginTime = band.convertTime(start, from: nil)
+            band.add(wipe, forKey: "wipe")
         }
     }
 }
@@ -784,10 +817,7 @@ private struct BlockView: View {
             }
             .font(style.table).monospacedDigit()
             // The box is the page's part the table shows in, as on the Mac: a table scrolled sideways keeps both its edges.
-            ViewThatFits(in: .horizontal) {
-                table
-                ScrollView(.horizontal, showsIndicators: false) { table }
-            }
+            SidewaysWhenWide { table }
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Palette.separator, lineWidth: 0.5))
         case .rule:
@@ -893,6 +923,31 @@ private struct BlockView: View {
             }
         }
         return out
+    }
+}
+
+/// What is as wide as it is while that fits the page, and scrolls sideways once it does not. Not ViewThatFits between
+/// the two: that chooses again each time it is measured, and a parent that asks how wide it would like to be (Her's
+/// bubble does, to know whether her words fit on a line) had it make one and then the other at every layout, each
+/// asking for the next: a wide table in Her's conversation kept a third of a core busy with nothing moving. Here the
+/// choice follows the widths it was laid out with, and a measurement changes nothing.
+struct SidewaysWhenWide<Content: View>: View {
+    @ViewBuilder let content: Content
+    /// How wide it came out, and how wide the part of the page it shows in.
+    @State private var own: CGFloat = 0
+    @State private var page: CGFloat = 0
+
+    var body: some View {
+        let measured = content.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { own = $0 }
+        Group {
+            if own > page + 0.5 {
+                ScrollView(.horizontal, showsIndicators: false) { measured }
+            } else {
+                // No wider than the page has for it: cut there for the moment before it scrolls.
+                measured.frame(minWidth: 0, alignment: .leading).clipped()
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { page = $0 }
     }
 }
 

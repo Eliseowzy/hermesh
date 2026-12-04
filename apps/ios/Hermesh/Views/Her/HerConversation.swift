@@ -838,11 +838,21 @@ extension View {
 
     /// Words that wrap take the whole of Her's side, so her bubbles of more than a line all end on one edge rather
     /// than at each one's longest line; words that fit on a line keep a bubble as wide as they are.
-    func herFill() -> some View {
-        ViewThatFits(in: .horizontal) {
-            self
-            frame(maxWidth: .infinity, alignment: .leading)
-        }
+    func herFill() -> some View { FillWhenWrapping { self } }
+}
+
+/// herFill's layout, of the one copy of the words. Not ViewThatFits between the words and the words made wide: that
+/// keeps two copies of all she said, and measures both at every layout.
+private struct FillWhenWrapping: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let words = subviews.first else { return .zero }
+        let size = words.sizeThatFits(proposal)
+        guard let width = proposal.width, words.sizeThatFits(ProposedViewSize(width: nil, height: proposal.height)).width > width else { return size }
+        return CGSize(width: max(width, size.width), height: size.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: proposal)
     }
 }
 

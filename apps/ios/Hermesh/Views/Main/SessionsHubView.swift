@@ -599,8 +599,8 @@ private extension View {
     }
 }
 
-/// Timeline-driven breathing indicator dot for machines that are connecting, reconnecting, or syncing inside `List`
-/// (uses `TimelineView` rather than implicit `.repeatForever` so collection-view cell reuse never freezes the pulse).
+/// Breathing indicator dot for machines that are connecting, reconnecting, or syncing inside `List`: the render
+/// server's (LayerLoop), which starts again whenever a reused cell puts it back in the window.
 private struct PulsingMachineDot: View {
     let color: Color
     let paused: Bool
@@ -613,18 +613,26 @@ private struct PulsingMachineDot: View {
                 .frame(width: 7, height: 7)
                 .overlay { Circle().strokeBorder(Color(.systemBackground), lineWidth: 1.4) }
         } else {
-            TimelineView(.animation) { timeline in
-                let t = timeline.date.timeIntervalSinceReferenceDate
-                let p = (sin(t * .pi * 1.6) + 1) * 0.5 // smooth 1.25s breathing cycle
-                ZStack {
-                    Circle()
-                        .fill(color.opacity(0.32 * (1 - p)))
-                        .frame(width: 7 + 5 * p, height: 7 + 5 * p)
-                    Circle()
-                        .fill(color.opacity(0.45 + 0.55 * p))
-                        .frame(width: 7, height: 7)
-                        .overlay { Circle().strokeBorder(Color(.systemBackground), lineWidth: 1.3) }
+            // A smooth 1.25 s breathing cycle: a halo going out and fading while the dot brightens, and back.
+            LayerLoop(key: UIColor(color)) { c in
+                let dot = CGRect(x: (c.size.width - 7) / 2, y: (c.size.height - 7) / 2, width: 7, height: 7)
+                let fill = c.color(UIColor(color))
+                let halo = CAShapeLayer(), core = CAShapeLayer(), edge = CAShapeLayer()
+                for l in [halo, core, edge] {
+                    l.frame = dot
+                    l.path = UIBezierPath(ovalIn: l.bounds).cgPath
+                    c.host.addSublayer(l)
                 }
+                halo.fillColor = fill
+                halo.opacity = 0
+                core.fillColor = fill
+                edge.path = UIBezierPath(ovalIn: edge.bounds.insetBy(dx: 0.65, dy: 0.65)).cgPath
+                edge.fillColor = nil
+                edge.strokeColor = c.color(.systemBackground)
+                edge.lineWidth = 1.3
+                c.loop(c.basic("transform.scale", from: 1, to: 12.0 / 7, duration: 0.625, timing: .sine, reverses: true), on: halo, key: "grow", period: 1.25)
+                c.loop(c.basic("opacity", from: 0.32, to: 0, duration: 0.625, timing: .sine, reverses: true), on: halo, key: "fade", period: 1.25)
+                c.loop(c.basic("opacity", from: 0.45, to: 1, duration: 0.625, timing: .sine, reverses: true), on: core, key: "glow", period: 1.25)
             }
             .frame(width: 12, height: 12)
         }

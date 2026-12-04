@@ -175,7 +175,7 @@ extension View {
 
 /// Anchors a repeating CoreAnimation to the most recent global multiple of `period`
 /// in the layer's time space so independently mounted or recycled rows share one phase.
-private func syncedBeginTime(for layer: CALayer, period: CFTimeInterval) -> CFTimeInterval {
+func syncedBeginTime(for layer: CALayer, period: CFTimeInterval) -> CFTimeInterval {
     let now = layer.convertTime(CACurrentMediaTime(), from: nil)
     let aligned = floor(now / period) * period
     return aligned > 0 ? aligned : 1e-6

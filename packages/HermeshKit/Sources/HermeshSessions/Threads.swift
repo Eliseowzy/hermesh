@@ -417,9 +417,10 @@ public func queuedRunSender(of projection: Hermesh_Session_V1_SessionProjection?
 
 public func pendingRequest(of projection: Hermesh_Session_V1_SessionProjection?) -> Hermesh_Session_V1_RuntimeRequest? {
     guard let projection else { return nil }
-    let pid = projection.session.pendingRequestID
-    if !pid.isEmpty, let found = projection.requests.first(where: { $0.requestID == pid && $0.status == .pending }) {
-        return found
+    if projection.hasSession {
+        let pid = projection.session.pendingRequestID
+        guard !pid.isEmpty else { return nil }
+        return projection.requests.first(where: { $0.requestID == pid && $0.status == .pending })
     }
     return projection.requests.first(where: { $0.status == .pending })
 }

@@ -137,11 +137,11 @@ export function activeBackgroundItemIdsOf(proj?: SessionProjection | null): Set<
 
 export function pendingRequestOf(proj?: SessionProjection | null): RuntimeRequest | undefined {
   if (!proj) return undefined;
-  if (proj.session?.pendingRequestId) {
-    const exact = proj.requests.find(
+  if (proj.session) {
+    if (!proj.session.pendingRequestId) return undefined;
+    return proj.requests.find(
       (r) => r.requestId === proj.session?.pendingRequestId && r.status === RuntimeRequestStatus.PENDING,
     );
-    if (exact) return exact;
   }
   return proj.requests.find((r) => r.status === RuntimeRequestStatus.PENDING);
 }
@@ -316,6 +316,7 @@ export function applySessionEvent(
     backgroundTasks = upsertBy(backgroundTasks, ev.backgroundTask, (t) => t.taskId);
   }
   let hasEarlierItems = base.hasEarlierItems;
+  let requests = base.requests;
   if (ev.type === "session.rolled_back" && ev.checkpoint) {
     const maxOrd = ev.checkpoint.runOrdinal;
     const removedRunIds = new Set(
@@ -326,11 +327,11 @@ export function applySessionEvent(
     runs = runs.map((r) => (removedRunIds.has(r.runId) ? { ...r, status: RunStatus.ROLLED_BACK } : r));
     items = items.filter((it) => !removedRunIds.has(it.runId));
     backgroundTasks = backgroundTasks.filter((bt) => !removedRunIds.has(bt.runId));
+    requests = requests.filter((r) => !removedRunIds.has(r.runId));
     if (maxOrd === 0) {
       hasEarlierItems = false;
     }
   }
-  let requests = base.requests;
   if (ev.request) {
     requests = upsertBy(requests, ev.request, (r) => r.requestId);
   }

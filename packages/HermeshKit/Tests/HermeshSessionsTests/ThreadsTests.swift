@@ -74,6 +74,11 @@ import Testing
     #expect(pendingRequest(of: state)?.requestID == "req_1")
     #expect(state.session.status == .waitingInput)
 
+    // Clearing session.pendingRequestID must immediately clear pendingRequest(of:) even if a stale pending entry remains.
+    var cleared = state
+    cleared.session.pendingRequestID = ""
+    #expect(pendingRequest(of: cleared) == nil)
+
     var resEv = Hermesh_Session_V1_SessionEvent()
     resEv.sessionID = "s_mac_1"
     resEv.seq = 4

@@ -1673,6 +1673,194 @@ func runMockACP() {
 						},
 					})
 				}()
+			} else if len(p.Prompt) > 0 && strings.Contains(p.Prompt[0].Text, "agy_subagent_real_e2e") {
+				brainDir := os.Getenv("MOCK_AGY_BRAIN_DIR")
+				sysDir := filepath.Join(brainDir, ".system_generated")
+				msgsDir := filepath.Join(sysDir, "messages")
+				subsDir := filepath.Join(sysDir, "subagents")
+				_ = os.MkdirAll(msgsDir, 0o755)
+				_ = os.MkdirAll(subsDir, 0o755)
+
+				// Subagent 1: split chunks + real Created At / Completed At headers:
+				_ = os.WriteFile(filepath.Join(subsDir, "sub-e2e-1.json"), []byte(`{"conversationId":"sub-e2e-1","subagentDescriptor":{"typeName":"self","role":"Apple Swift & iOS Syncer"},"state":"SUBAGENT_STATE_ALIVE","spawnStepIndex":10}`), 0o644)
+				write(map[string]any{
+					"jsonrpc": "2.0",
+					"method":  "session/update",
+					"params": map[string]any{
+						"update": map[string]any{
+							"sessionUpdate": "tool_call",
+							"toolCallId":    "tc_e2e_sub_1",
+							"title":         "invoke_subagent",
+							"kind":          "other",
+							"status":        "in_progress",
+							"rawInput": map[string]any{
+								"TypeName": "self",
+								"Role":     "Apple Swift & iOS Syncer",
+								"Prompt":   "Sync Apple strings",
+							},
+						},
+					},
+				})
+				write(map[string]any{
+					"jsonrpc": "2.0",
+					"method":  "session/update",
+					"params": map[string]any{
+						"update": map[string]any{
+							"sessionUpdate": "tool_call_update",
+							"toolCallId":    "tc_e2e_sub_1",
+							"content": []any{
+								map[string]any{
+									"type": "content",
+									"content": map[string]any{
+										"type": "text",
+										"text": "Created At: 2026-12-04T09:43:07+08:00\nCompleted At: 2026-12-04T09:43:09+08:00\nCreated the following subagent:\n{\n  \"conversationId\":  \"sub-e2e-1\"\n}\nThe subagent will send you a message when it has completed its task.",
+									},
+								},
+							},
+						},
+					},
+				})
+				write(map[string]any{
+					"jsonrpc": "2.0",
+					"method":  "session/update",
+					"params": map[string]any{
+						"update": map[string]any{
+							"sessionUpdate": "tool_call_update",
+							"toolCallId":    "tc_e2e_sub_1",
+							"status":        "completed",
+						},
+					},
+				})
+
+				// Subagent 2: NO conversationId sent over ACP wire, only .system_generated/subagents/sub-e2e-2.json:
+				_ = os.WriteFile(filepath.Join(subsDir, "sub-e2e-2.json"), []byte(`{"conversationId":"sub-e2e-2","subagentDescriptor":{"typeName":"self","role":"Desktop & Core Locales Syncer"},"state":"SUBAGENT_STATE_ALIVE","spawnStepIndex":11}`), 0o644)
+				write(map[string]any{
+					"jsonrpc": "2.0",
+					"method":  "session/update",
+					"params": map[string]any{
+						"update": map[string]any{
+							"sessionUpdate": "tool_call",
+							"toolCallId":    "tc_e2e_sub_2",
+							"title":         "invoke_subagent",
+							"kind":          "other",
+							"status":        "in_progress",
+							"rawInput": map[string]any{
+								"TypeName": "self",
+								"Role":     "Desktop & Core Locales Syncer",
+								"Prompt":   "Sync Desktop JSONs",
+							},
+						},
+					},
+				})
+				write(map[string]any{
+					"jsonrpc": "2.0",
+					"method":  "session/update",
+					"params": map[string]any{
+						"update": map[string]any{
+							"sessionUpdate": "tool_call_update",
+							"toolCallId":    "tc_e2e_sub_2",
+							"status":        "completed",
+						},
+					},
+				})
+
+				write(map[string]any{
+					"jsonrpc": "2.0",
+					"method":  "session/update",
+					"params": map[string]any{
+						"update": map[string]any{
+							"sessionUpdate": "agent_message_chunk",
+							"content":       map[string]any{"type": "text", "text": "Launched 2 locale sync subagents."},
+						},
+					},
+				})
+				write(map[string]any{
+					"jsonrpc": "2.0",
+					"id":      promptReqID,
+					"result":  map[string]any{"stopReason": "end_turn"},
+				})
+
+				go func() {
+					waitGate := func(name string) bool {
+						gp := filepath.Join(brainDir, name)
+						for i := 0; i < 400; i++ {
+							if _, err := os.Stat(gp); err == nil {
+								return true
+							}
+							time.Sleep(15 * time.Millisecond)
+						}
+						return false
+					}
+					if !waitGate("sub_step_check_running") {
+						return
+					}
+					// manage_task(list) + manage_subagents(list) while sub-e2e-2 is still running:
+					write(map[string]any{
+						"jsonrpc": "2.0",
+						"method":  "session/update",
+						"params": map[string]any{
+							"update": map[string]any{
+								"sessionUpdate": "tool_call",
+								"toolCallId":    "tc_e2e_mt_empty",
+								"title":         "manage_task",
+								"kind":          "other",
+								"status":        "completed",
+								"rawInput":      map[string]any{"Action": "list"},
+								"rawOutput":     "No background tasks are currently running.",
+							},
+						},
+					})
+					write(map[string]any{
+						"jsonrpc": "2.0",
+						"method":  "session/update",
+						"params": map[string]any{
+							"update": map[string]any{
+								"sessionUpdate": "tool_call",
+								"toolCallId":    "tc_e2e_ms_running",
+								"title":         "manage_subagents",
+								"kind":          "other",
+								"status":        "completed",
+								"rawInput":      map[string]any{"Action": "list"},
+								"rawOutput": "You have 3 active subagent(s):\n" +
+									`[{"role":"Old Helper","type":"self","conversationId":"sub-old-0","state":"idle"},` +
+									`{"role":"Apple Swift & iOS Syncer","type":"self","conversationId":"sub-e2e-1","state":"idle"},` +
+									`{"role":"Desktop & Core Locales Syncer","type":"self","conversationId":"sub-e2e-2","state":"running","stateDetail":"thinking"}]`,
+							},
+						},
+					})
+					write(map[string]any{
+						"jsonrpc": "2.0",
+						"method":  "session/update",
+						"params":  map[string]any{"update": map[string]any{"sessionUpdate": "usage_update", "used": 1100, "size": 200000}},
+					})
+
+					if !waitGate("sub_step_all_idle") {
+						return
+					}
+					write(map[string]any{
+						"jsonrpc": "2.0",
+						"method":  "session/update",
+						"params": map[string]any{
+							"update": map[string]any{
+								"sessionUpdate": "tool_call",
+								"toolCallId":    "tc_e2e_ms_idle",
+								"title":         "manage_subagents",
+								"kind":          "other",
+								"status":        "completed",
+								"rawInput":      map[string]any{"Action": "list"},
+								"rawOutput": "Created At: 2026-12-04T11:41:24+08:00\nCompleted At: 2026-12-04T11:41:26+08:00\nYou have 3 active subagent(s):\n" +
+									`[{"role":"Old Helper","type":"self","conversationId":"sub-old-0","state":"idle"},` +
+									`{"role":"Apple Swift & iOS Syncer","type":"self","conversationId":"sub-e2e-1","state":"idle"},` +
+									`{"role":"Desktop & Core Locales Syncer","type":"self","conversationId":"sub-e2e-2","state":"idle"}]`,
+							},
+						},
+					})
+					write(map[string]any{
+						"jsonrpc": "2.0",
+						"method":  "session/update",
+						"params":  map[string]any{"update": map[string]any{"sessionUpdate": "usage_update", "used": 1200, "size": 200000}},
+					})
+				}()
 			} else if len(p.Prompt) > 0 && strings.Contains(p.Prompt[0].Text, "agy_schedule_lifecycle") {
 				sysDir := filepath.Join(os.Getenv("MOCK_AGY_BRAIN_DIR"), ".system_generated")
 				tasksDir := filepath.Join(sysDir, "tasks")
@@ -3728,6 +3916,140 @@ func TestAntigravityACPRealWireScheduleAndManageTaskReconciliation(t *testing.T)
 			p.GetSession().GetActiveRunId() == "" &&
 			p.GetSession().GetStatus() == sessionv1.SessionStatus_SESSION_STATUS_IDLE &&
 			bgByID(p, "tc_still_alive").GetStatus() == sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED
+	})
+}
+
+func TestAntigravityRealSubagentLifecycleAndIdleListE2E(t *testing.T) {
+	ctx := context.Background()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	geminiDir := t.TempDir()
+	brainDir := filepath.Join(geminiDir, "antigravity-cli", "brain", "acp_sess_42")
+	msgsDir := filepath.Join(brainDir, ".system_generated", "messages")
+	if err := os.MkdirAll(msgsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	drv := acp.NewDriver("")
+	drv.PostPromptMergeWindow = 30 * time.Millisecond
+	drv.OutOfTurnDebounce = 30 * time.Millisecond
+	drv.OutOfTurnToolWait = 40 * time.Millisecond
+	drv.TaskLogPollInterval = 20 * time.Millisecond
+
+	eng, err := kernel.Open(kernel.Config{
+		DataDir:   t.TempDir(),
+		MachineID: "m_agy_sub_e2e",
+		Drivers:   map[string]runtime.Driver{"acp": drv},
+		IdleTTL:   time.Minute,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer eng.Close()
+
+	owner := kernel.OwnerPrincipal("dev_owner", "Owner")
+	if _, err := eng.UpsertProviderInstance(ctx, owner, &sessionv1.ProviderInstanceConfig{
+		InstanceId:  "antigravity",
+		Driver:      "acp",
+		AcpFlavor:   "antigravity",
+		DisplayName: "Antigravity",
+		Enabled:     true,
+		BinaryPath:  exe,
+		LaunchArgs:  []string{"-test.run=TestHelperMockCLI", "--", "acp"},
+		Env: map[string]string{
+			"HERMESH_MOCK_DRIVER": "acp",
+			"GEMINI_HOME":         geminiDir,
+			"MOCK_AGY_BRAIN_DIR":  brainDir,
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	launched, err := eng.StartSession(ctx, owner, &sessionv1.StartSessionRequest{
+		ModelSelection: &sessionv1.ModelSelection{InstanceId: "antigravity", Model: "default"},
+		InitialPrompt:  "agy_subagent_real_e2e",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid := launched.Session.SessionId
+
+	waitProj := func(label string, pred func(*sessionv1.SessionProjection) bool) *sessionv1.SessionProjection {
+		t.Helper()
+		deadline := time.Now().Add(8 * time.Second)
+		var last *sessionv1.SessionProjection
+		for time.Now().Before(deadline) {
+			p, gErr := eng.GetSession(ctx, owner, sid)
+			if gErr == nil {
+				last = p
+				if pred(p) {
+					return p
+				}
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		t.Fatalf("timed out waiting for %s (session=%+v bgs=%+v)", label, last.GetSession(), last.GetBackgroundTasks())
+		return nil
+	}
+	bgByID := func(p *sessionv1.SessionProjection, id string) *sessionv1.BackgroundTask {
+		for _, bt := range p.GetBackgroundTasks() {
+			if bt.TaskId == id {
+				return bt
+			}
+		}
+		return nil
+	}
+
+	// 1. Both subagents register as RUNNING with ActiveBackgroundCount == 2:
+	waitProj("2 running subagents", func(p *sessionv1.SessionProjection) bool {
+		return p.GetSession().GetActiveBackgroundCount() == 2 &&
+			bgByID(p, "tc_e2e_sub_1").GetStatus() == sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_RUNNING &&
+			bgByID(p, "tc_e2e_sub_2").GetStatus() == sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_RUNNING
+	})
+
+	// 2. Subagent 1 sends its completion message into .system_generated/messages -> ActiveBackgroundCount drops to 1:
+	if err := os.WriteFile(filepath.Join(msgsDir, "m_sub1_done.json"), []byte(`{"sender":"sub-e2e-1","content":"Apple Swift & iOS strings synced cleanly.","sourceMetadata":{"tool":{"toolCall":{"id":"call_sub1_send"}}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p2 := waitProj("subagent 1 settled via message file", func(p *sessionv1.SessionProjection) bool {
+		return p.GetSession().GetActiveBackgroundCount() == 1 &&
+			bgByID(p, "tc_e2e_sub_1").GetStatus() == sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED
+	})
+	if !strings.Contains(bgByID(p2, "tc_e2e_sub_1").GetOutputTail(), "Apple Swift & iOS strings synced cleanly.") {
+		t.Fatalf("expected subagent 1 completion message in OutputTail, got %q", bgByID(p2, "tc_e2e_sub_1").GetOutputTail())
+	}
+
+	// 3. manage_task(list) ("No background tasks...") + manage_subagents(list) (sub-e2e-2 still state:"running") must keep ActiveBackgroundCount == 1:
+	if err := os.WriteFile(filepath.Join(brainDir, "sub_step_check_running"), []byte("1"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	waitProj("wakeup with subagent 2 still running", func(p *sessionv1.SessionProjection) bool {
+		for _, it := range p.GetItems() {
+			if strings.Contains(it.GetItemId(), "tc_e2e_ms_running") && it.GetStatus() == "completed" {
+				return true
+			}
+		}
+		return false
+	})
+	p3, err := eng.GetSession(ctx, owner, sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p3.GetSession().GetActiveBackgroundCount() != 1 || bgByID(p3, "tc_e2e_sub_2").GetStatus() != sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_RUNNING {
+		t.Fatalf("expected subagent 2 (state:running) to stay RUNNING, got count=%d bg=%+v", p3.GetSession().GetActiveBackgroundCount(), bgByID(p3, "tc_e2e_sub_2"))
+	}
+
+	// 4. manage_subagents(list) reports sub-e2e-2 as state:"idle" -> settles subagent 2 and clears ActiveBackgroundCount to 0!
+	if err := os.WriteFile(filepath.Join(brainDir, "sub_step_all_idle"), []byte("1"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	waitProj("manage_subagents(list) state:idle settles subagent 2 to 0 active tasks", func(p *sessionv1.SessionProjection) bool {
+		return p.GetSession().GetActiveBackgroundCount() == 0 &&
+			p.GetSession().GetActiveRunId() == "" &&
+			p.GetSession().GetStatus() == sessionv1.SessionStatus_SESSION_STATUS_IDLE &&
+			bgByID(p, "tc_e2e_sub_2").GetStatus() == sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED
 	})
 }
 

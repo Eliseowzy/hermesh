@@ -383,6 +383,14 @@ func (s *session) defaultAntigravityMessagesDir() string {
 	}
 	brainDir := filepath.Join(root, "brain", sid)
 	if st, err := os.Stat(brainDir); err != nil || !st.IsDir() {
+		if !isAgyBinary(s.bin) {
+			if home := geminiHome(s.env); home != "" {
+				alt := filepath.Join(home, antigravityACPDir, "brain", sid)
+				if st2, err2 := os.Stat(alt); err2 == nil && st2.IsDir() {
+					return filepath.Join(alt, ".system_generated", "messages")
+				}
+			}
+		}
 		return ""
 	}
 	return filepath.Join(brainDir, ".system_generated", "messages")

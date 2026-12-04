@@ -1463,3 +1463,240 @@ func TestAntigravityTaskFinishedBeforeItWasKnown(t *testing.T) {
 		t.Fatalf("settled twice: %+v", evs)
 	}
 }
+
+func TestAntigravitySubagentLaunchAndIdleReconcile(t *testing.T) {
+	_, gemini, _ := isolateAntigravityEnv(t)
+	convID := "conv-sub-reconcile-1"
+	brainDir := filepath.Join(gemini, "antigravity-cli", "brain", convID)
+	sysDir := filepath.Join(brainDir, ".system_generated")
+	msgsDir := filepath.Join(sysDir, "messages")
+	subsDir := filepath.Join(sysDir, "subagents")
+	if err := os.MkdirAll(msgsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(subsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// Pre-existing subagent and message from before session resume must be ignored:
+	if err := os.WriteFile(filepath.Join(subsDir, "sub-old.json"), []byte(`{"conversationId":"sub-old","subagentDescriptor":{"typeName":"self","role":"Silent Worker"},"state":"SUBAGENT_STATE_ALIVE","spawnStepIndex":12}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(msgsDir, "msg-old.json"), []byte(`{"sender":"sub-old","content":"stale completion"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	drv := NewDriver("")
+	drv.TaskLogPollInterval = 15 * time.Millisecond
+	s := &session{
+		drv:           drv,
+		prov:          &Provider{Agent: antigravityAgent("darwin")},
+		sessionID:     convID,
+		env:           os.Environ(),
+		events:        make(chan runtime.Event, 128),
+		tools:         map[string]*acpToolState{},
+		bgTasks:       map[string]*acpBgTask{},
+		terminals:     map[string]*managedTerm{},
+		agentTerms:    map[string]*acpAgentTerm{},
+		sessionCtx:    ctx,
+		sessionCancel: cancel,
+		turnCtx:       ctx,
+		inPrompt:      true,
+		turnSeq:       1,
+	}
+	s.alive.Store(true)
+	s.initAntigravitySession(true)
+
+	sendUpdate := func(u map[string]any) {
+		t.Helper()
+		raw, err := json.Marshal(map[string]any{"update": u})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.handleSessionUpdate(raw)
+	}
+
+	// 1. Split ACP updates with real Antigravity Created At / Completed At headers:
+	sendUpdate(map[string]any{
+		"sessionUpdate": "tool_call",
+		"toolCallId":    "call_sub_split",
+		"title":         "invoke_subagent",
+		"kind":          "other",
+		"status":        "in_progress",
+		"rawInput": map[string]any{
+			"TypeName": "self",
+			"Role":     "Apple Swift & iOS Syncer",
+			"Prompt":   "Sync iOS strings",
+		},
+	})
+	sendUpdate(map[string]any{
+		"sessionUpdate": "tool_call_update",
+		"toolCallId":    "call_sub_split",
+		"content": []any{
+			map[string]any{
+				"type": "content",
+				"content": map[string]any{
+					"type": "text",
+					"text": "Created At: 2026-12-04T09:43:07+08:00\nCompleted At: 2026-12-04T09:43:09+08:00\nCreated the following subagent:\n{\n  \"conversationId\":  \"sub-ios-1\",\n  \"logAbsoluteUri\":  \"file:///tmp/sub-ios-1/transcript.jsonl\"\n}\nThe subagent will send you a message when it has completed its task or requires guidance.",
+				},
+			},
+		},
+	})
+	sendUpdate(map[string]any{
+		"sessionUpdate": "tool_call_update",
+		"toolCallId":    "call_sub_split",
+		"status":        "completed",
+	})
+
+	// 2. Blank pending placeholder -> single completed update with Created At / Completed At:
+	sendUpdate(map[string]any{
+		"sessionUpdate": "tool_call",
+		"toolCallId":    "call_sub_single",
+		"title":         "Run invoke_subagent",
+		"kind":          "other",
+		"status":        "pending",
+		"rawInput":      map[string]any{},
+	})
+	sendUpdate(map[string]any{
+		"sessionUpdate": "tool_call_update",
+		"toolCallId":    "call_sub_single",
+		"status":        "completed",
+		"rawInput": map[string]any{
+			"TypeName": "self",
+			"Role":     "Desktop & Core Locales Syncer",
+			"Prompt":   "Sync Desktop locales",
+		},
+		"content": []any{
+			map[string]any{
+				"type": "content",
+				"content": map[string]any{
+					"type": "text",
+					"text": "Created At: 2026-12-04T09:42:59+08:00\nCompleted At: 2026-12-04T09:43:09+08:00\nCreated the following subagent:\n{\n  \"conversationId\":  \"sub-desk-2\"\n}\nThe subagent will send you a message when it has completed its task.",
+				},
+			},
+		},
+	})
+
+	// 3. Subagent with NO conversationId over ACP (bound via .system_generated/subagents/*.json):
+	if err := os.WriteFile(filepath.Join(subsDir, "sub-silent-3.json"), []byte(`{"conversationId":"sub-silent-3","subagentDescriptor":{"typeName":"self","role":"Silent Worker"},"state":"SUBAGENT_STATE_ALIVE","spawnStepIndex":700}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sendUpdate(map[string]any{
+		"sessionUpdate": "tool_call",
+		"toolCallId":    "call_sub_silent",
+		"title":         "invoke_subagent",
+		"kind":          "other",
+		"status":        "in_progress",
+		"rawInput": map[string]any{
+			"TypeName": "self",
+			"Role":     "Silent Worker",
+			"Prompt":   "Work quietly",
+		},
+	})
+	sendUpdate(map[string]any{
+		"sessionUpdate": "tool_call_update",
+		"toolCallId":    "call_sub_silent",
+		"status":        "completed",
+	})
+
+	// 4. Synchronous git grep printing subagent output and failed invoke_subagent must NEVER become BackgroundTasks:
+	sendUpdate(map[string]any{
+		"sessionUpdate": "tool_call",
+		"toolCallId":    "call_grep_sub",
+		"title":         "run_command",
+		"kind":          "execute",
+		"status":        "completed",
+		"rawInput":      map[string]any{"CommandLine": "git grep 'Created the following subagent'"},
+		"rawOutput":     "Created At: 2026-12-04T10:00:00+08:00\nCompleted At: 2026-12-04T10:00:01+08:00\nCommand exited with code 0.\n\nCommand output:\nCreated the following subagent:\n{\"conversationId\": \"sub-fake\"}\n",
+	})
+	sendUpdate(map[string]any{
+		"sessionUpdate": "tool_call",
+		"toolCallId":    "call_sub_err",
+		"title":         "invoke_subagent",
+		"kind":          "other",
+		"status":        "completed",
+		"rawInput":      map[string]any{"TypeName": "nonexistent", "Role": "Broken Subagent", "Prompt": "Fail"},
+		"rawOutput":     "Encountered error in tool execution: unknown subagent type \"nonexistent\"",
+	})
+	// Unbound subagent (no conversationId on wire and no .system_generated/subagents/*.json) reconciled by role via manage_subagents(list):
+	sendUpdate(map[string]any{
+		"sessionUpdate": "tool_call",
+		"toolCallId":    "call_sub_role_only",
+		"title":         "invoke_subagent",
+		"kind":          "other",
+		"status":        "completed",
+		"rawInput":      map[string]any{"TypeName": "self", "Role": "Role-Matched Syncer", "Prompt": "Sync"},
+	})
+
+	s.mu.Lock()
+	for _, id := range []string{"call_sub_split", "call_sub_single", "call_sub_silent", "call_sub_role_only"} {
+		if bg := s.bgTasks[id]; bg == nil || !bg.running {
+			s.mu.Unlock()
+			t.Fatalf("expected %s to be registered and RUNNING after launch ack, got %+v", id, bg)
+		}
+	}
+	for _, badID := range []string{"call_grep_sub", "call_sub_err"} {
+		if bad := s.bgTasks[badID]; bad != nil {
+			s.mu.Unlock()
+			t.Fatalf("%s must not register as BackgroundTask: %+v", badID, bad)
+		}
+	}
+	s.mu.Unlock()
+
+	// 5. Deliver send_message completion for sub-ios-1 -> settles call_sub_split with message content:
+	if err := os.WriteFile(filepath.Join(msgsDir, "done_ios.json"), []byte(`{"sender":"sub-ios-1","content":"Apple/iOS localization sync complete.","sourceMetadata":{"tool":{"toolCall":{"id":"call_inner_send"}}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	waitBg := func(taskID string, want sessionv1.BackgroundTaskStatus) runtime.Event {
+		t.Helper()
+		deadline := time.After(2 * time.Second)
+		for {
+			select {
+			case ev := <-s.events:
+				if ev.Kind == runtime.EventBackgroundTask && ev.TaskID == taskID && ev.BackgroundStatus == want {
+					return ev
+				}
+			case <-deadline:
+				t.Fatalf("timed out waiting for %s -> %v", taskID, want)
+			}
+		}
+	}
+	iosDone := waitBg("call_sub_split", sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED)
+	if !strings.Contains(iosDone.Output, "Apple/iOS localization sync complete.") {
+		t.Fatalf("expected subagent final message in output, got %q", iosDone.Output)
+	}
+
+	// 6. manage_subagents(list) with sub-desk-2 + Role-Matched Syncer idle and sub-silent-3 still running:
+	sendUpdate(map[string]any{
+		"sessionUpdate": "tool_call",
+		"toolCallId":    "call_ms_list_1",
+		"title":         "manage_subagents",
+		"kind":          "other",
+		"status":        "completed",
+		"rawInput":      map[string]any{"Action": "list"},
+		"rawOutput": "Created At: 2026-12-04T09:53:10+08:00\nCompleted At: 2026-12-04T09:53:10+08:00\nYou have 4 active subagent(s):\n" +
+			`[{"role":"Silent Worker","type":"self","conversationId":"sub-old","state":"idle"},` +
+			`{"role":"Desktop & Core Locales Syncer","type":"self","conversationId":"sub-desk-2","state":"idle"},` +
+			`{"role":"Role-Matched Syncer","type":"self","conversationId":"sub-unseen-4","state":"idle"},` +
+			`{"role":"Silent Worker","type":"self","conversationId":"sub-silent-3","state":"running","stateDetail":"thinking"}]`,
+	})
+	waitBg("call_sub_single", sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED)
+	waitBg("call_sub_role_only", sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED)
+	s.mu.Lock()
+	if !s.bgTasks["call_sub_silent"].running {
+		s.mu.Unlock()
+		t.Fatalf("expected call_sub_silent (state:running) to stay RUNNING after partial manage_subagents(list)")
+	}
+	s.mu.Unlock()
+
+	// 7. Antigravity server restart system message settles remaining running subagents as STOPPED:
+	if err := os.WriteFile(filepath.Join(msgsDir, "sys_restart.json"), []byte(`{"sender":"system","hideFromUser":true,"content":"[Notice] All your subagents and background tasks have been stopped due to server restart."}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	restartEv := waitBg("call_sub_silent", sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_STOPPED)
+	if restartEv.Text != "server restarted" {
+		t.Fatalf("expected summary 'server restarted', got %q", restartEv.Text)
+	}
+}

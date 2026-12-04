@@ -606,7 +606,7 @@ var canElicit bool
 func isFakeDirective(line string) bool {
 	cmd, _, _ := strings.Cut(strings.TrimSpace(line), " ")
 	switch cmd {
-	case "settings", "model-options", "say", "stream", "images", "ask", "ask3", "history", "write", "read", "shell", "focus", "steps", "run-summary", "think", "stderr", "sleep", "crash", "fail", "fail-code", "echo-prompt":
+	case "settings", "model-options", "say", "stream", "images", "ask", "ask3", "history", "write", "read", "shell", "focus", "steps", "run-summary", "agy-subagent-launch", "agy-subagent-reply", "think", "stderr", "sleep", "crash", "fail", "fail-code", "echo-prompt":
 		return true
 	}
 	return false
@@ -878,6 +878,82 @@ func runPromptLines(sid, text string, images []string) bool {
 			}
 			update(sid, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": cid, "status": st,
 				"content": []any{map[string]any{"type": "content", "content": map[string]any{"type": "text", "text": outTxt}}}})
+		case "agy-subagent-launch":
+			// Format: <convID>|<role>|<typeName>
+			parts := strings.SplitN(arg, "|", 3)
+			if len(parts) == 3 {
+				subID, role, typeName := strings.TrimSpace(parts[0]), strings.TrimSpace(parts[1]), strings.TrimSpace(parts[2])
+				callN++
+				cid := fmt.Sprintf("call-%d", callN)
+				update(sid, map[string]any{
+					"sessionUpdate": "tool_call",
+					"toolCallId":    cid,
+					"title":         "invoke_subagent",
+					"kind":          "other",
+					"status":        "in_progress",
+					"rawInput": map[string]any{
+						"Role":     role,
+						"TypeName": typeName,
+						"Prompt":   "Research " + role,
+					},
+				})
+				// Omit conversationId in tool_call_update output, matching Antigravity ACP.
+				update(sid, map[string]any{
+					"sessionUpdate": "tool_call_update",
+					"toolCallId":    cid,
+					"status":        "completed",
+				})
+				if gemHome := os.Getenv("GEMINI_HOME"); gemHome != "" {
+					subDir := filepath.Join(gemHome, "antigravity-cli", "brain", sid, ".system_generated", "subagents")
+					_ = os.MkdirAll(subDir, 0o755)
+					b, _ := json.Marshal(map[string]any{
+						"conversationId": subID,
+						"state":          "SUBAGENT_STATE_ALIVE",
+						"spawnStepIndex": callN,
+						"subagentDescriptor": map[string]any{
+							"role":     role,
+							"typeName": typeName,
+						},
+					})
+					_ = os.WriteFile(filepath.Join(subDir, subID+".json"), b, 0o644)
+				}
+			}
+		case "agy-subagent-reply":
+			// Format: <convID>|<role>|<typeName>|<content>
+			parts := strings.SplitN(arg, "|", 4)
+			if len(parts) == 4 {
+				subID, role, typeName, content := strings.TrimSpace(parts[0]), strings.TrimSpace(parts[1]), strings.TrimSpace(parts[2]), strings.TrimSpace(parts[3])
+				if gemHome := os.Getenv("GEMINI_HOME"); gemHome != "" {
+					msgDir := filepath.Join(gemHome, "antigravity-cli", "brain", sid, ".system_generated", "messages")
+					_ = os.MkdirAll(msgDir, 0o755)
+					msgID := fmt.Sprintf("msg-%s-%d", subID, time.Now().UnixNano())
+					b, _ := json.Marshal(map[string]any{
+						"id":        msgID,
+						"recipient": sid,
+						"sender":    subID,
+						"content":   content,
+						"renderDetails": map[string]any{
+							"messageTitle": fmt.Sprintf("Message from %s (%s)", role, typeName),
+						},
+						"sourceMetadata": map[string]any{
+							"tool": map[string]any{
+								"toolCall": map[string]any{"id": "sub_call_" + subID, "name": "send_message"},
+							},
+						},
+					})
+					_ = os.WriteFile(filepath.Join(msgDir, msgID+".json"), b, 0o644)
+					// Mark message read as Antigravity does when consuming subagent replies in-turn.
+					readPath := filepath.Join(msgDir, "read.json")
+					readMap := map[string]bool{}
+					if prev, err := os.ReadFile(readPath); err == nil {
+						_ = json.Unmarshal(prev, &readMap)
+					}
+					readMap[msgID] = true
+					if rb, err := json.Marshal(readMap); err == nil {
+						_ = os.WriteFile(readPath, rb, 0o644)
+					}
+				}
+			}
 		case "think":
 			update(sid, map[string]any{"sessionUpdate": "agent_thought_chunk", "content": map[string]any{"type": "text", "text": strings.ReplaceAll(arg, `\n`, "\n")}})
 		case "stderr":

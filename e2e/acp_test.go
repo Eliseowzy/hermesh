@@ -12,6 +12,7 @@ import (
 	"time"
 
 	localv1 "github.com/hermeshai/hermesh/gen/go/hermesh/local/v1"
+	sessionv1 "github.com/hermeshai/hermesh/gen/go/hermesh/session/v1"
 	"github.com/hermeshai/hermesh/internal/runtime/acp"
 )
 
@@ -650,5 +651,77 @@ func TestAntigravityQuotaAccountSwitch(t *testing.T) {
 	resumed2, r := w.send(time.Minute, s1.SessionID, "history")
 	if r.code != 0 || resumed2.LastFailure != nil || resumed2.Ref != s1.Ref || resumed2.Result != "history: 3 turns" {
 		t.Fatalf("expected transparent warm-lease refresh to acct-c, got s=%+v r=%+v", resumed2, r)
+	}
+}
+
+// TestAntigravitySubagentInTurnCompletionE2E reproduces Antigravity launching
+// multiple subagents in two batches inside a single session/prompt turn without
+// returning conversationId in ACP tool_call_update output, verifying that
+// hermeshd binds and settles every subagent from .system_generated/{subagents,messages}
+// so the session returns to IDLE with zero running background tasks.
+func TestAntigravitySubagentInTurnCompletionE2E(t *testing.T) {
+	if testing.Short() {
+		t.Skip("e2e")
+	}
+	env, _ := antigravityEnv(t)
+	w := newOwnerMac(t, env, &localv1.GrantSpec{Agents: []string{"antigravity"}})
+
+	prompt := strings.Join([]string{
+		"agy-subagent-launch sub-1|Core Harness Researcher|research",
+		"agy-subagent-launch sub-2|Eval Module Persistence Researcher|research",
+		"agy-subagent-launch sub-3|Relay Transport Researcher|research",
+		"agy-subagent-launch sub-4|Core Harness Researcher|research",
+		"agy-subagent-reply sub-1|Core Harness Researcher|research|Core harness report ready",
+		"agy-subagent-reply sub-2|Eval Module Persistence Researcher|research|Eval persistence report ready",
+		"agy-subagent-reply sub-3|Relay Transport Researcher|research|Relay transport report ready",
+		"agy-subagent-reply sub-4|Core Harness Researcher|research|Core harness second pass ready",
+		"agy-subagent-launch sub-5|Eval Module Persistence Researcher|research",
+		"agy-subagent-launch sub-6|UI Timeline Researcher|research",
+		"agy-subagent-reply sub-5|Eval Module Persistence Researcher|research|Eval batch 2 report ready",
+		"agy-subagent-reply sub-6|UI Timeline Researcher|research|UI timeline report ready",
+		"say Synthesized all 6 research reports.",
+	}, "\n")
+
+	s, r := w.startSession(time.Minute, "--agent", "antigravity", "--wait", "--prompt", prompt)
+	if r.code != 0 || s.Status != "idle" || !strings.Contains(s.Result, "Synthesized all 6 research reports.") {
+		t.Fatalf("expected completed idle session after in-turn subagents, got s=%+v r=%+v", s, r)
+	}
+
+	projRes, err := w.app.sessions.GetSession(context.Background(), &sessionv1.GetSessionRequest{SessionId: s.SessionID})
+	if err != nil {
+		t.Fatalf("GetSession: %v", err)
+	}
+	proj := projRes.GetProjection()
+	if got := proj.GetSession(); got.GetStatus() != sessionv1.SessionStatus_SESSION_STATUS_IDLE || got.GetActiveBackgroundCount() != 0 {
+		t.Fatalf("expected IDLE with ActiveBackgroundCount=0, got status=%v activeBg=%d", got.GetStatus(), got.GetActiveBackgroundCount())
+	}
+	runs := proj.GetRuns()
+	if len(runs) != 1 || runs[0].GetStatus() != sessionv1.RunStatus_RUN_STATUS_COMPLETED {
+		t.Fatalf("expected 1 COMPLETED run, got %+v", runs)
+	}
+	bgs := proj.GetBackgroundTasks()
+	if len(bgs) != 6 {
+		t.Fatalf("expected 6 background tasks, got %d: %+v", len(bgs), bgs)
+	}
+	for _, bt := range bgs {
+		if bt.GetStatus() != sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED {
+			t.Fatalf("expected COMPLETED background task, got %+v", bt)
+		}
+		if !strings.Contains(bt.GetOutputTail(), "report ready") && !strings.Contains(bt.GetOutputTail(), "pass ready") {
+			t.Fatalf("expected subagent reply tail on settled task %s, got %q", bt.GetTaskId(), bt.GetOutputTail())
+		}
+	}
+
+	// Follow-up prompt must start a brand-new run rather than steering into a stuck awaiting_background run.
+	s2, r2 := w.send(time.Minute, s.SessionID, "history")
+	if r2.code != 0 || s2.Status != "idle" || s2.Result != "history: 2 turns" {
+		t.Fatalf("expected clean follow-up turn after subagent settlement, got s=%+v r=%+v", s2, r2)
+	}
+	projRes2, err := w.app.sessions.GetSession(context.Background(), &sessionv1.GetSessionRequest{SessionId: s.SessionID})
+	if err != nil {
+		t.Fatalf("GetSession after follow-up: %v", err)
+	}
+	if len(projRes2.GetProjection().GetRuns()) != 2 {
+		t.Fatalf("expected 2 runs after follow-up message, got %d", len(projRes2.GetProjection().GetRuns()))
 	}
 }

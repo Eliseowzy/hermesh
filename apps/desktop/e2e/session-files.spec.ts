@@ -164,12 +164,25 @@ test("a reply's files are tags opening side panel tabs; a page runs there offlin
   await panel.getByTestId("side-panel-new").click();
   await expect(tabs).toHaveCount(3);
   await expect(panel.locator(".sfp-tab.on")).toHaveText("项目文件");
+  const folder = (await panel.locator(".sfp-path").getAttribute("title"))!;
   await expect(tree.locator('.sft-row[data-path="README.md"] .sft-size')).toHaveText("7 B");
   await snap(page, "files-panel-tree");
-  // A file picked there opens in that tab.
+  // A file picked there opens in that tab, and Refresh re-reads it from the remote machine in place.
   await tree.locator('.sft-row[data-path="README.md"]').click();
   await expect(tabs).toHaveCount(3);
   await expect(panel.locator(".sfp-tab.on")).toHaveText("README.md");
+  await expect(panel.getByTestId("file-markdown")).toContainText("site");
+  fs.writeFileSync(path.join(folder, "README.md"), "# site refreshed\n");
+  await panel.getByRole("button", { name: "刷新" }).click();
+  await expect(panel.getByTestId("file-markdown")).toContainText("site refreshed");
+
+  // Refreshing a page tab reloads the HTML prototype and its title from the remote machine without reopening.
+  await panel.locator('.sfp-tab[data-path="docs/demo.html"]').click();
+  await expect.poll(() => inPage<string>(app, "document.getElementById('t')?.textContent ?? ''"), { timeout: 20_000 }).toBe("第二版");
+  fs.writeFileSync(path.join(folder, "docs", "demo.html"), "<html><head><title>第三版标题</title></head><body><p id=t>第三版</p></body></html>");
+  await panel.getByRole("button", { name: "刷新" }).click();
+  await expect.poll(() => inPage<string>(app, "document.getElementById('t')?.textContent ?? ''"), { timeout: 20_000 }).toBe("第三版");
+  await expect(panel.locator(".sfp-tab.on")).toHaveText("第三版标题");
 
   // Put away, its tabs stay for next time; every tab closed, the panel goes, and comes back with 项目文件.
   await page.getByTestId("toolbar-panel-btn").click();

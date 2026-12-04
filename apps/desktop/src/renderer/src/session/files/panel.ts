@@ -35,6 +35,8 @@ export type Tab = {
   replyRun: string;
   /** The tree beside the file (a files tab). */
   tree: boolean;
+  /** Bumped on manual refresh so in-flight reads don't overwrite newer ones and views remount cleanly. */
+  reload: number;
   /** An attachment's size, as sent. */
   size?: bigint;
 };
@@ -133,21 +135,22 @@ export function setPageTitle(p: Panel, tab: Tab, title: string) {
 
 async function read(p: Panel, tab: Tab) {
   const file = tab.file;
+  const reload = tab.reload;
   let got: Tab["read"];
   try {
     got = { res: await sessions.readFile({ sessionId: file.session, runId: file.run, path: file.path }) };
   } catch (error) {
     got = { error };
   }
-  // The tab may have gone on to another file meanwhile.
-  if (tab.file !== file) return;
+  // The tab may have gone on to another file or been refreshed meanwhile.
+  if (tab.file !== file || tab.reload !== reload) return;
   tab.read = got;
   changed(p);
 }
 
 /** A new tab, after the one in front. */
 function add(p: Panel, kind: TabKind, file: SessionFile, tree: boolean): Tab {
-  const tab: Tab = { key: `t${++tabs}`, kind, file, name: baseName(file.path), pageTitle: "", read: null, target: null, preview: true, replyRun: file.run, tree };
+  const tab: Tab = { key: `t${++tabs}`, kind, file, name: baseName(file.path), pageTitle: "", read: null, target: null, preview: true, replyRun: file.run, tree, reload: 0 };
   const at = p.tabs.findIndex((t) => t.key === p.active);
   p.tabs.splice(at < 0 ? p.tabs.length : at + 1, 0, tab);
   if (file.path && kind !== "attachment") void read(p, tab);
@@ -210,6 +213,18 @@ export function switchRun(p: Panel, tab: Tab, run: string) {
   if (existing) p.active = existing.key;
   else go(p, tab, file);
   changed(p);
+}
+
+/** Reads the tab's file again from the session's machine (and its tree if shown). */
+export function refreshTab(p: Panel, tab: Tab) {
+  if (!tab.file.path) return refreshTree(p);
+  if (tab.kind === "attachment") return;
+  tab.reload++;
+  tab.pageTitle = "";
+  tab.read = null;
+  if (tab.tree) refreshTree(p);
+  changed(p);
+  void read(p, tab);
 }
 
 export function activate(p: Panel, key: string) {

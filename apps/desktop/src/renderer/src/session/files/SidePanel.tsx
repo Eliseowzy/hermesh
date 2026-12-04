@@ -7,7 +7,7 @@ import { useStore } from "../../store";
 import { FilesHomeContext, FilesRunContext, sizeText, type FilesHome } from "./files";
 import { AttachmentBody, Card, fileError, Loading, PageBody, PdfBody, preloadCodeView, TextBody, VersionBar } from "./FileView";
 import { fileMenu } from "./open";
-import { activate, closeTab, markOrRefreshTree, openProject, setMax, setOpen, setPageTitle, setPreview, setTree, switchRun, usePanel, type Panel, type Tab } from "./panel";
+import { activate, closeTab, markOrRefreshTree, openProject, refreshTab, refreshTree, setMax, setOpen, setPageTitle, setPreview, setTree, switchRun, usePanel, type Panel, type Tab } from "./panel";
 import { usePanelWidth } from "./panelWidth";
 import { Tree } from "./Tree";
 
@@ -142,7 +142,16 @@ function Bar({ home, p, tab }: { home: FilesHome; p: Panel; tab: Tab }) {
   const st = useStore();
   const path = tab.file.path;
   const folder = p.dirs.get("")?.list?.folder ?? "";
-  if (!path) return <div className="sfp-bar"><span className="sfp-path" title={folder}><span dir="ltr">{folder}</span></span></div>;
+  if (!path) {
+    return (
+      <div className="sfp-bar">
+        <span className="sfp-path" title={folder}><span dir="ltr">{folder}</span></span>
+        <button className="tb" aria-label={t("files.refresh")} title={t("files.refresh")} onClick={() => refreshTree(p)}>
+          <Icon name="retry" />
+        </button>
+      </div>
+    );
+  }
   const view = fileView(path);
   if (tab.kind === "attachment") {
     return (
@@ -176,6 +185,11 @@ function Bar({ home, p, tab }: { home: FilesHome; p: Panel; tab: Tab }) {
       <b>{tab.name}</b>
     </span>
   );
+  const refresh = (
+    <button className="tb" aria-label={t("files.refresh")} title={t("files.refresh")} disabled={tab.read === null} onClick={() => refreshTab(p, tab)}>
+      <Icon name="retry" />
+    </button>
+  );
   const more = (
     <button className="tb" aria-label={t("files.more")} title={t("files.more")} onClick={() => void fileMenu(st, home, tab.file, tab.read && "res" in tab.read ? tab.read.res.folder : "", { line: tab.target?.line })}>
       <Icon name="more" />
@@ -185,6 +199,7 @@ function Bar({ home, p, tab }: { home: FilesHome; p: Panel; tab: Tab }) {
     return (
       <div className="sfp-bar">
         <span className="sfp-addr" title={path}>{where}</span>
+        {refresh}
         <button className="tb" aria-label={t("files.openBrowser")} title={t("files.openBrowser")} onClick={() => void window.hermesh?.openSessionPageInBrowser(tab.file)}>
           <Icon name="web" />
         </button>
@@ -195,6 +210,7 @@ function Bar({ home, p, tab }: { home: FilesHome; p: Panel; tab: Tab }) {
   return (
     <div className="sfp-bar">
       <span className="sfp-path" title={path}>{where}</span>
+      {refresh}
       {(view === "markdown" || view === "svg") && (
         <button className={`tb ${tab.preview ? "" : "on"}`} aria-label={t("files.source")} title={tab.preview ? t("files.source") : t("files.preview")} aria-pressed={!tab.preview} onClick={() => setPreview(p, tab, !tab.preview)}>
           <Icon name="code" />
@@ -230,10 +246,10 @@ function FileBody({ home, tab, open, onTitle }: { home: FilesHome; tab: Tab; ope
   if (!tab.read) return <Loading />;
   if ("error" in tab.read) return <Card name={tab.name} text={fileError(tab.read.error, machineName(st, home.machine))} />;
   const view = fileView(tab.file.path);
-  if (view === "pdf") return <PdfBody key={tab.file.path} file={tab.file} name={tab.name} />;
-  if (view === "page") return <PageBody file={tab.file} open={open} onTitle={onTitle} />;
+  if (view === "pdf") return <PdfBody key={`${tab.file.path}\0${tab.reload}`} file={tab.file} name={tab.name} />;
+  if (view === "page") return <PageBody key={tab.reload} file={tab.file} open={open} onTitle={onTitle} />;
   return (
-    <div className="sfp-file" key={`${tab.file.run}\0${tab.file.path}\0${tab.target?.seq ?? 0}`}>
+    <div className="sfp-file" key={`${tab.file.run}\0${tab.file.path}\0${tab.reload}\0${tab.target?.seq ?? 0}`}>
       <TextBody res={tab.read.res} file={tab.file} name={tab.name} line={tab.target?.line} endLine={tab.target?.endLine} source={!tab.preview} />
     </div>
   );

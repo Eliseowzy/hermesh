@@ -12,7 +12,7 @@
 
 /* Edge to edge: the conversation with Her takes the page, its top the window's 44 px band; Her's settings and
    routines open beside it, one hairline apart. */
-.her .scol{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0;position:relative}
+.her .scol{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0;position:relative;overflow-x:clip;isolation:isolate}
 .her-head{position:relative;z-index:2}
 .her .set-note{margin:8px 4px 0;color:var(--l2);font-size:12px}
 .her .form>.set-note{margin-top:-13px}

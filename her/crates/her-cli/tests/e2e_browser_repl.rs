@@ -239,6 +239,7 @@ async fn real_repl_worker_process_paginates_extracts_and_protects_password_in_ch
             executable: None,
             profile: "default".into(),
             headless: Headless::On,
+            ..BrowserConfig::default()
         })
         .await
         .unwrap();

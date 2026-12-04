@@ -74,6 +74,11 @@ test("the browsers as they stand, from browser/status and [browser]", () => {
   assert.equal(testingOnly.systemProgram, null);
   assert.equal(testingOnly.brand, "other");
   assert.ok(testingOnly.program);
+  const linuxArm = browsers({ embedded: false, window: false, os: "linux", arch: "aarch64", can_install: false, program: null, system_program: null } as BrowserStatus, { browser: { enabled: true } });
+  assert.equal(linuxArm.os, "linux");
+  assert.equal(linuxArm.arch, "aarch64");
+  assert.equal(linuxArm.canInstall, false);
+  assert.equal(linuxArm.window, false);
   assert.deepEqual(allSitesEdits("ask"), [{ key_path: 'browser.sites."*"', value: null }]);
   assert.deepEqual(siteEdits("https://github.com", "act"), [{ key_path: 'browser.sites."https://github.com"', value: "act" }]);
   assert.deepEqual(extensionEdits(true, true), [{ key_path: "browser.extension", value: true }, { key_path: "browser.backend", value: null }]);

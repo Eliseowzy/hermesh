@@ -73,6 +73,10 @@ pub struct BrowserConfig {
     pub executable: Option<PathBuf>,
     pub profile: String,
     pub headless: Headless,
+    /// Automatically shut down an idle headless managed browser after this duration (`None` disables).
+    pub idle_timeout: Option<Duration>,
+    /// Maximum open tabs per session (0 = unlimited).
+    pub max_tabs: usize,
 }
 
 impl Default for BrowserConfig {
@@ -82,6 +86,8 @@ impl Default for BrowserConfig {
             executable: None,
             profile: "default".into(),
             headless: Headless::Auto,
+            idle_timeout: Some(Duration::from_secs(600)),
+            max_tabs: 12,
         }
     }
 }
@@ -152,6 +158,8 @@ pub struct BrowserPool {
     extension_launcher: Mutex<Option<Arc<dyn Fn(Option<&str>) -> bool + Send + Sync>>>,
     /// A client follows the browsers' status, and can tell the user what is awaited.
     watched: AtomicBool,
+    /// Whether a remote interactive Live View host (`her-server`) can show a headless tab to the owner.
+    live_view_available: AtomicBool,
     /// Sessions waiting for the extension, and how many calls of each.
     waiting: Mutex<HashMap<String, usize>>,
     /// Sessions whose wait the user called off.
@@ -207,6 +215,7 @@ impl BrowserPool {
             last_extension_launch: Mutex::new(None),
             extension_launcher: Mutex::new(None),
             watched: AtomicBool::new(false),
+            live_view_available: AtomicBool::new(false),
             waiting: Mutex::new(HashMap::new()),
             declined: Mutex::new(HashSet::new()),
             revoked: Mutex::new(HashSet::new()),
@@ -400,6 +409,15 @@ impl BrowserPool {
         self.watched.store(watched, Ordering::Relaxed);
     }
 
+    /// Marks whether this process can stream a headless browser tab to a remote client (Live View).
+    pub fn set_live_view_available(&self, available: bool) {
+        self.live_view_available.store(available, Ordering::Relaxed);
+    }
+
+    pub fn has_live_view(&self) -> bool {
+        self.live_view_available.load(Ordering::Relaxed)
+    }
+
     /// Waits for an extension the agent can use, for as long as a client can tell the user;
     /// else for as long as one may come back by itself.
     pub async fn wait_for_extension(&self, label: &str) -> ExtensionWait {
@@ -588,32 +606,71 @@ impl BrowserPool {
                 .then(|| crate::launch::installed_executable(&self.root))
                 .flatten()
         });
-        let options = LaunchOptions {
+        let mut options = LaunchOptions {
             executable,
             user_data_dir: user_data_dir.clone(),
             headless,
-        };
-        let launched = match self.launcher.launch(&options).await {
-            Ok(launched) => launched,
-            Err(err) => {
-                if temporary {
-                    let dir = user_data_dir.clone();
-                    let _ = tokio::task::spawn_blocking(move || std::fs::remove_dir_all(dir)).await;
-                }
-                return Err(err);
-            }
+            no_sandbox: false,
         };
         let downloads = self.root.join("downloads").join(format!("{}-{}", std::process::id(), short_key(&user_data_dir)));
-        let router = Router::start(launched.conn.clone(), launched.events, downloads.clone(), false, false);
-        router.init().await?;
+        let (conn, child, router) = {
+            let mut attempt = 0u8;
+            loop {
+                attempt += 1;
+                let launched = match self.launcher.launch(&options).await {
+                    Ok(launched) => launched,
+                    Err(err) => {
+                        if temporary {
+                            let dir = user_data_dir.clone();
+                            let _ = tokio::task::spawn_blocking(move || std::fs::remove_dir_all(dir)).await;
+                        }
+                        return Err(err);
+                    }
+                };
+                let crate::launch::Launched {
+                    conn,
+                    events,
+                    child,
+                    stderr_tail,
+                } = launched;
+                let router = Router::start(conn.clone(), events, downloads.clone(), false, false);
+                match router.init().await {
+                    Ok(()) => break (conn, child, router),
+                    Err(err) => {
+                        // Give the stderr reader a moment to drain the child's exit message.
+                        tokio::time::sleep(Duration::from_millis(80)).await;
+                        let stderr = stderr_tail
+                            .as_ref()
+                            .map(|b| String::from_utf8_lossy(&b.lock()).trim().to_string())
+                            .unwrap_or_default();
+                        if cfg!(target_os = "linux")
+                            && attempt == 1
+                            && !options.no_sandbox
+                            && crate::launch::is_sandbox_failure(&stderr)
+                        {
+                            tracing::warn!("Chromium sandbox refused on Linux; retrying with --no-sandbox");
+                            drop(child);
+                            options.no_sandbox = true;
+                            continue;
+                        }
+                        if temporary {
+                            let dir = user_data_dir.clone();
+                            let _ = tokio::task::spawn_blocking(move || std::fs::remove_dir_all(dir)).await;
+                        }
+                        return Err(enrich_launch_error(err, &stderr));
+                    }
+                }
+            }
+        };
+        router.set_max_tabs(config.max_tabs);
         let (done_tx, _) = watch::channel(false);
-        Ok(Arc::new(Browser {
-            conn: launched.conn,
+        let browser = Arc::new(Browser {
+            conn,
             router,
             note,
             kind: BrowserKind::Managed,
             close: Mutex::new(Some(Closing {
-                child: launched.child,
+                child,
                 lock,
                 temporary: temporary.then_some(user_data_dir),
                 downloads,
@@ -622,7 +679,31 @@ impl BrowserPool {
                 key: config.profile.clone(),
             })),
             runtime: tokio::runtime::Handle::current(),
-        }))
+        });
+        if headless
+            && let Some(idle) = config.idle_timeout
+            && !idle.is_zero()
+        {
+            let weak = Arc::downgrade(&browser);
+            let tick = idle.min(Duration::from_secs(30)).max(Duration::from_millis(50));
+            tokio::spawn(async move {
+                loop {
+                    tokio::time::sleep(tick).await;
+                    let Some(b) = weak.upgrade() else {
+                        break;
+                    };
+                    if b.is_dead() {
+                        break;
+                    }
+                    if b.conn.idle_secs() >= idle.as_secs() && !b.router.is_pinned() {
+                        tracing::info!(idle_secs = b.conn.idle_secs(), "closing idle headless browser");
+                        b.shut_down();
+                        break;
+                    }
+                }
+            });
+        }
+        Ok(browser)
     }
 }
 
@@ -679,6 +760,18 @@ fn short_key(path: &std::path::Path) -> String {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     path.hash(&mut hasher);
     format!("{:x}", hasher.finish() & 0xffff_ffff)
+}
+
+fn enrich_launch_error(err: BrowserError, stderr: &str) -> BrowserError {
+    let stderr = stderr.trim();
+    if stderr.is_empty() {
+        return err;
+    }
+    if let Some(hint) = crate::launch::diagnostic_hint(stderr) {
+        return BrowserError::Launch(format!("{err}: {hint}"));
+    }
+    let snippet: String = stderr.lines().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join(" | ");
+    BrowserError::Launch(format!("{err} (stderr: {snippet})"))
 }
 
 /// Whether a window can be shown: a desktop session, not a remote shell.

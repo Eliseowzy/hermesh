@@ -139,6 +139,7 @@ async fn a_session_drives_the_users_chrome_through_the_extension() {
             executable: Some(wrapper),
             user_data_dir: profile.clone(),
             headless: true,
+            no_sandbox: false,
         })
         .await
         .expect("Chrome starts");
@@ -654,6 +655,7 @@ async fn chrome_with_folder(env: &TestEnv, profile: &Path, chrome_exe: &Path, fo
             executable: Some(wrapper),
             user_data_dir: profile.to_path_buf(),
             headless: true,
+            no_sandbox: false,
         })
         .await
         .expect("Chrome starts");

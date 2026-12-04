@@ -40,6 +40,7 @@ pub use transport::serve_unix;
 
 mod bots;
 mod browser_host;
+mod browser_live;
 mod browser_setup;
 mod cards;
 mod browser_status;

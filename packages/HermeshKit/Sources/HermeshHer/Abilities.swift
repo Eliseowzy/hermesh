@@ -237,8 +237,17 @@ public struct HerBrowsers: Equatable, Sendable {
     public var window: Bool
     /// "macos" or "linux".
     public var os: String
+    /// CPU architecture (`x86_64`, `aarch64`, etc.).
+    public var arch: String
+    /// Whether `browser/install` has a Chrome for Testing build for this machine.
+    public var canInstall: Bool
     /// The browser the built-in browser starts, when there is one.
     public var program: String?
+    /// A Chromium-family browser installed on this machine (excluding Her's own Chrome for Testing).
+    public var systemProgram: String?
+    /// Download progress while `browser/install` is running: `(received, total)`.
+    public var installReceived: Int64?
+    public var installTotal: Int64?
     /// The connected Chrome, as it named itself ("Google Chrome 141.0.7390.54").
     public var chrome: String?
     public var yours: Yours
@@ -249,7 +258,9 @@ public struct HerBrowsers: Equatable, Sendable {
 
     public static func == (a: Self, b: Self) -> Bool {
         a.control == b.control && a.legacyBackend == b.legacyBackend && a.prefersYours == b.prefersYours && a.extensionUsed == b.extensionUsed && a.embedded == b.embedded && a.window == b.window
-            && a.os == b.os && a.program == b.program && a.chrome == b.chrome && a.yours == b.yours && a.allSites == b.allSites
+            && a.os == b.os && a.arch == b.arch && a.canInstall == b.canInstall && a.program == b.program && a.systemProgram == b.systemProgram
+            && a.installReceived == b.installReceived && a.installTotal == b.installTotal
+            && a.chrome == b.chrome && a.yours == b.yours && a.allSites == b.allSites
             && a.exceptions.map(\.origin) == b.exceptions.map(\.origin) && a.exceptions.map(\.level) == b.exceptions.map(\.level)
     }
 
@@ -263,7 +274,17 @@ public struct HerBrowsers: Equatable, Sendable {
         embedded = status["embedded"].bool ?? false
         window = status["window"].bool ?? false
         os = status["os"].string == "linux" ? "linux" : "macos"
+        arch = status["arch"].string ?? ""
+        canInstall = status["can_install"].bool ?? true
         program = status["program"].text
+        systemProgram = status["system_program"].text
+        if let inst = status["install"].object {
+            installReceived = inst["received"]?.number.map(Int64.init)
+            installTotal = inst["total"]?.number.map(Int64.init)
+        } else {
+            installReceived = nil
+            installTotal = nil
+        }
         let ext = status["extension"]
         // "update_extension" or "update_her": connected, but one side must be updated before it can be used.
         let problem = ext["problem"].string != nil
@@ -317,6 +338,53 @@ public func herSiteOrigin(_ text: String) -> String? {
           let host = u.host?.lowercased(), !host.isEmpty, u.user == nil, u.password == nil else { return nil }
     let port = u.port.map { (scheme == "https" && $0 == 443) || (scheme == "http" && $0 == 80) ? "" : ":\($0)" } ?? ""
     return "\(scheme)://\(host)\(port)"
+}
+
+/// One JPEG frame received from `browser/live_frame` during a remote headless Live View session.
+public struct HerLiveFrame: Equatable, Sendable {
+    public var sessionID: String
+    public var tab: String
+    public var data: String
+    public var width: Int
+    public var height: Int
+    public var url: String
+    public var title: String
+
+    public init?(_ j: JSON) {
+        guard let sessionID = j["session_id"].string,
+              let tab = j["tab"].string,
+              let data = j["data"].string
+        else { return nil }
+        self.sessionID = sessionID
+        self.tab = tab
+        self.data = data
+        width = Int(j["width"].number ?? 0)
+        height = Int(j["height"].number ?? 0)
+        url = j["url"].string ?? ""
+        title = j["title"].string ?? ""
+    }
+}
+
+/// Maps a touch point inside a container rendering an aspect-fit frame to CSS pixel coordinates of the remote page.
+public func herMapLivePoint(
+    x: Double,
+    y: Double,
+    containerWidth: Double,
+    containerHeight: Double,
+    pageWidth: Int,
+    pageHeight: Int
+) -> (x: Double, y: Double)? {
+    guard containerWidth > 0, containerHeight > 0, pageWidth > 0, pageHeight > 0 else { return nil }
+    let pw = Double(pageWidth)
+    let ph = Double(pageHeight)
+    let scale = min(containerWidth / pw, containerHeight / ph)
+    let renderedW = pw * scale
+    let renderedH = ph * scale
+    let offsetX = (containerWidth - renderedW) / 2
+    let offsetY = (containerHeight - renderedH) / 2
+    let rx = max(0, min(1, (x - offsetX) / renderedW))
+    let ry = max(0, min(1, (y - offsetY) / renderedH))
+    return ((rx * pw).rounded(), (ry * ph).rounded())
 }
 
 // MARK: Storage
@@ -498,6 +566,10 @@ public struct HerAbilityCalls: Sendable {
         async let status = call("browser/status", [:])
         async let config = call("config/read", [:])
         return HerBrowsers(status: try await status, config: try await config["config"])
+    }
+
+    public func installBrowser() async throws {
+        _ = try await call("browser/install", [:])
     }
 
     public func storage() async throws -> HerStorage { HerStorage(try await call("storage/usage", [:])) }

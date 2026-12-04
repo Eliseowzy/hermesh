@@ -501,6 +501,27 @@ pub(crate) fn is_sensitive_active(label: &str) -> bool {
     shared.is_some_and(|s| s.is_active())
 }
 
+/// Finds a live built-in `BrowserSession` owned by `label` (either the main session or one of its
+/// sub-agents), preferring the one that holds `tab` if specified.
+pub fn live_builtin_browser(label: &str, tab: Option<&str>) -> Option<Arc<BrowserSession>> {
+    let shared = {
+        let mut all = root_sensitive_map().lock();
+        all.retain(|_, shared| shared.strong_count() > 0);
+        all.get(label).and_then(Weak::upgrade)
+    }?;
+    let live: Vec<Arc<BrowserSession>> = shared
+        .live_sessions()
+        .into_iter()
+        .filter(|s| s.browser_kind() == her_browser::BrowserKind::Managed)
+        .collect();
+    if let Some(tab_id) = tab
+        && let Some(found) = live.iter().find(|s| s.tab_handle(tab_id).is_some())
+    {
+        return Some(found.clone());
+    }
+    live.into_iter().rev().find(|s| !s.tabs().is_empty())
+}
+
 /// Checks live `[browser]` settings and `SitePolicy` (without waiting for the next model turn).
 fn live_site_login_allowed(handle: &BrowserHandle, own: bool, url: &str) -> Result<(), &'static str> {
     let settings = handle.system.get();
@@ -1454,9 +1475,14 @@ async fn prepare_site_login(args: &ActArgs, ctx: &ToolCtx) -> Result<ToolOutput,
         return prepare_chrome_takeover(args, ctx, &cards, &refs).await;
     }
     if refs.is_empty() {
-        return Err(ToolError::InvalidArgs(
-            "ask_owner needs refs (1 to 3 sensitive input refs from browser_snapshot, such as password, verification code, PIN, or sign-in fields). If the inputs are on a password/code tab or inside a same-site HTTPS iframe, switch tabs or call browser_snapshot {frame: \"<iframe_ref>\"} first; for manual takeover (QR code, Passkey, CAPTCHA, third-party SSO), call browser_wait {user} instead.".into(),
-        ));
+        let handle = handle(ctx)?;
+        let headless = !handle.pool.shows_window() && !handle.pool.has_host();
+        let hint = if headless && !handle.pool.has_live_view() {
+            "ask_owner needs refs (1 to 3 sensitive input refs from browser_snapshot, such as password, verification code, PIN, or sign-in fields). This browser is headless with no interactive window: for QR codes, take a browser_screenshot of the QR element and send it via send_to_user, then wait with browser_wait."
+        } else {
+            "ask_owner needs refs (1 to 3 sensitive input refs from browser_snapshot, such as password, verification code, PIN, or sign-in fields). If the inputs are on a password/code tab or inside a same-site HTTPS iframe, switch tabs or call browser_snapshot {frame: \"<iframe_ref>\"} first; for manual takeover (QR code, Passkey, CAPTCHA, third-party SSO), call browser_wait {user} instead."
+        };
+        return Err(ToolError::InvalidArgs(hint.into()));
     }
     let handle = handle(ctx)?;
     if which == Which::Yours && !handle.pool.has_extension() {
@@ -1864,7 +1890,7 @@ impl TypedTool for BrowserScreenshot {
             Some(reference) => Some(session.element(reference).await.map_err(failed)?),
             None => None,
         };
-        let (png, report) = match session.screenshot(args.tab.as_deref(), args.full_page, element.as_ref()).await {
+        let (image_bytes, mime_type, report) = match session.screenshot(args.tab.as_deref(), args.full_page, element.as_ref()).await {
             Ok(captured) => captured,
             Err(err) if which == Which::Yours && args.reference.is_none() && is_lost_connection(&session, &err).await => {
                 forget(&ctx.session_state, which);
@@ -1877,9 +1903,10 @@ impl TypedTool for BrowserScreenshot {
             Err(err) => return Err(failed_or_probe(&session, err).await),
         };
         // Kept as a file for user interfaces; events carry the path, not the image.
-        let path = ctx.output_dir.join(format!("{}.png", ctx.call_id));
+        let ext = if mime_type == "image/jpeg" { "jpg" } else { "png" };
+        let path = ctx.output_dir.join(format!("{}.{ext}", ctx.call_id));
         let saved = std::fs::create_dir_all(&ctx.output_dir)
-            .and_then(|()| std::fs::write(&path, &png))
+            .and_then(|()| std::fs::write(&path, &image_bytes))
             .is_ok();
         let mut details = json!({ "url": report.url, "title": report.title, "tab_id": report.tab });
         // The path goes to the model too: a bot sends the user a screenshot by it (bot-design §3.12).
@@ -1892,8 +1919,8 @@ impl TypedTool for BrowserScreenshot {
             content: vec![
                 UserContent::Text { text },
                 UserContent::Image {
-                    mime_type: "image/png".into(),
-                    data: base64::engine::general_purpose::STANDARD.encode(&png),
+                    mime_type: mime_type.into(),
+                    data: base64::engine::general_purpose::STANDARD.encode(&image_bytes),
                 },
             ],
             details: Some(details),
@@ -1956,6 +1983,19 @@ impl TypedTool for BrowserWait {
             return observe(ctx, args.tab.as_deref(), args.tab.as_deref()).await;
         };
         let which = pick(ctx, None, args.tab.as_deref())?;
+        let handle = handle(ctx)?;
+        if which == Which::Builtin
+            && !handle.pool.shows_window()
+            && !handle.pool.has_host()
+            && !handle.pool.has_live_view()
+        {
+            return Err(ToolError::Failed(
+                "This built-in browser is headless with no interactive window, so the user cannot act in it directly. \
+                 For passwords or verification codes, use browser_act {action: \"ask_owner\", refs: [...]}; \
+                 for QR codes, take a browser_screenshot and send it with send_to_user, then wait with browser_wait {url or text}."
+                    .into(),
+            ));
+        }
         // A page to hand over.
         ensure(ctx, which).await?.page(args.tab.as_deref()).map_err(failed)?;
         Ok(vec![Authority::UserStep { what: what.clone(), own: which.own() }])

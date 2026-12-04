@@ -46,6 +46,10 @@ func init() {
 		// The console's guide to the owner's Chrome: its extensions page, and the
 		// extension's folder, opened on that computer.
 		"browser/open_setup",
+		// One-click installation of Her's own Chrome for Testing into ~/.her/browser/chromium.
+		"browser/install",
+		// On-demand remote interactive Live View for headless built-in browser tabs.
+		"browser/live_start", "browser/live_stop", "browser/live_input",
 		// The console's Storage page: where her data is, and how much of it.
 		"storage/usage",
 	} {

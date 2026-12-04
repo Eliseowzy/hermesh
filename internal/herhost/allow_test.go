@@ -28,6 +28,10 @@ func TestCheck(t *testing.T) {
 		{"which Chrome Her uses", "browser/use_extension", `{"instance":"i"}`, 0},
 		{"going on without the owner's Chrome", "browser/cancel_wait", `{"session_id":"s"}`, 0},
 		{"the guide's extensions page and folder", "browser/open_setup", `{"what":"extensions_page"}`, 0},
+		{"installing Her's own Chrome for Testing", "browser/install", `{}`, 0},
+		{"starting remote Live View", "browser/live_start", `{"session_id":"s"}`, 0},
+		{"stopping remote Live View", "browser/live_stop", `{"session_id":"s"}`, 0},
+		{"forwarding input to remote Live View", "browser/live_input", `{"session_id":"s","event":{"type":"mouse_down","x":10,"y":20}}`, 0},
 		{"computer use's permissions", "desktop/status", ``, 0},
 		{"where her data is, and its size", "storage/usage", ``, 0},
 

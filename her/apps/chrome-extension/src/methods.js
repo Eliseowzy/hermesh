@@ -2,7 +2,7 @@
 // HER_UPDATE_SNAPSHOTS=1 cargo test -p her-browser methods.
 
 /** The version of what her needs from the extension: BRIDGE in methods.rs (D-219). */
-export const bridge = 2;
+export const bridge = 3;
 
 /** Browser-level commands, which the browser end answers itself. */
 export const browserMethods = Object.freeze([
@@ -49,8 +49,11 @@ export const pageMethods = Object.freeze([
   "Page.navigate",
   "Page.navigateToHistoryEntry",
   "Page.reload",
+  "Page.screencastFrameAck",
   "Page.setInterceptFileChooserDialog",
+  "Page.startScreencast",
   "Page.stopLoading",
+  "Page.stopScreencast",
   "Runtime.callFunctionOn",
   "Runtime.enable",
   "Runtime.evaluate",

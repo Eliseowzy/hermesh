@@ -222,6 +222,7 @@ mod tests {
                 executable: Some(executable),
                 user_data_dir: dir.path().join("profile"),
                 headless: true,
+                no_sandbox: false,
             })
             .await
             .unwrap();

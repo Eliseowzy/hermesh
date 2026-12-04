@@ -714,6 +714,12 @@ impl Server {
             Some(browser) => format!("{origin} in {browser} (tab {})", binding.tab),
             None => origin.to_string(),
         };
+        let headless_remote = !binding.own_browser && !self.0.browser_pool.shows_window() && !self.0.browser_pool.has_host();
+        let manual_hint = if headless_remote {
+            "call browser_wait with user so the owner can open the remote browser view and finish sign-in directly"
+        } else {
+            "call browser_wait with user so the owner can check or finish sign-in directly"
+        };
         match outcome {
             Ok(SiteLoginFillOutcome::SubmittedAndAdvanced) => (
                 CardState::Done,
@@ -724,7 +730,7 @@ impl Server {
             Ok(SiteLoginFillOutcome::FilledStayedOnPage) => (
                 CardState::Done,
                 Some(format!(
-                    "Filled and attempted to submit the sign-in form on {place}, but the page stayed on the sign-in form (for example: wrong credentials, extra verification, or a custom submit control). Page observation stays blocked until the page moves on; call browser_wait with user so the owner can check or finish sign-in directly.{agent_suffix}"
+                    "Filled and attempted to submit the sign-in form on {place}, but the page stayed on the sign-in form (for example: wrong credentials, extra verification, or a custom submit control). Page observation stays blocked until the page moves on; {manual_hint}.{agent_suffix}"
                 )),
             ),
             Err(BrowserError::Cdp(her_browser::CdpError::Closed)) => (

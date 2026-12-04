@@ -741,6 +741,7 @@ private struct HerBrowserList: View {
     let machine: HerMachine
     @State private var browser: HerBrowsers?
     @State private var failed: String?
+    @State private var installing = false
     @State private var site = ""
     @State private var level = HerSiteLevel.act
 
@@ -754,33 +755,66 @@ private struct HerBrowserList: View {
                 } footer: {
                     Text("Her opens web pages and acts in them. Which sites she may use without asking is below.")
                 }
+                let headlessLinux = b.os == "linux" && !b.window && b.systemProgram == nil && b.yours == .off
+                let canInstall = herAnswers(machine.her, "browser/install") != false && b.canInstall
                 Group {
-                    Section {
-                        Picker("Default Browser", selection: Binding(get: { b.opensInYours }, set: { write(HerBrowsers.defaultEdits(yours: $0)) })) {
-                            Text("Built-in Browser").tag(false)
-                            if b.yours == .on { Text("\(b.chrome.map(herChromeName) ?? "Chrome") (Your Browser)").tag(true) }
+                    if !headlessLinux {
+                        Section {
+                            Picker("Default Browser", selection: Binding(get: { b.opensInYours }, set: { write(HerBrowsers.defaultEdits(yours: $0)) })) {
+                                Text("Built-in Browser").tag(false)
+                                if b.yours == .on { Text("\(b.chrome.map(herChromeName) ?? "Chrome") (Your Browser)").tag(true) }
+                            }
+                            .disabled(b.yours != .on)
+                        } footer: {
+                            Text(b.yours == .on ? "When the agent doesn’t name a browser, new pages open here." : "Connect your Chrome to choose it. Until then, new pages open in the built-in browser.")
                         }
-                        .disabled(b.yours != .on)
-                    } footer: {
-                        Text(b.yours == .on ? "When the agent doesn’t name a browser, new pages open here." : "Connect your Chrome to choose it. Until then, new pages open in the built-in browser.")
-                    }
-                    Section {
-                        HStack {
-                            Text("Your Chrome")
-                            Spacer()
-                            Text(badge(b.yours)).font(.footnote.weight(.semibold))
-                                .foregroundStyle(b.yours == .on ? Color.green : b.yours == .outdated || b.yours == .lost ? .orange : .secondary)
+                        Section {
+                            HStack {
+                                Text("Your Chrome")
+                                Spacer()
+                                Text(badge(b.yours)).font(.footnote.weight(.semibold))
+                                    .foregroundStyle(b.yours == .on ? Color.green : b.yours == .outdated || b.yours == .lost ? .orange : .secondary)
+                            }
+                            if b.yours == .ready {
+                                Button("Use") { write(b.extensionEdits(true)) }.accessibilityIdentifier("her-browser-use")
+                            } else if b.yours == .on || b.yours == .lost {
+                                Button("Stop Using", role: .destructive) { write(b.extensionEdits(false)) }
+                            }
+                        } footer: {
+                            Text(yoursNote(b, computer: computer))
                         }
-                        if b.yours == .ready {
-                            Button("Use") { write(b.extensionEdits(true)) }.accessibilityIdentifier("her-browser-use")
-                        } else if b.yours == .on || b.yours == .lost {
-                            Button("Stop Using", role: .destructive) { write(b.extensionEdits(false)) }
-                        }
-                    } footer: {
-                        Text(yoursNote(b, computer: computer))
                     }
                     Section("Built-in Browser") {
                         Text(builtinNote(b, computer: computer)).foregroundStyle(.secondary)
+                        if b.program == nil {
+                            if installing || b.installReceived != nil {
+                                HStack(spacing: 10) {
+                                    ProgressView()
+                                    if let rec = b.installReceived {
+                                        let mb = rec / 1_048_576
+                                        if let tot = b.installTotal, tot > 0 {
+                                            Text("Installing… \(mb) / \(tot / 1_048_576) MB").foregroundStyle(.secondary)
+                                        } else {
+                                            Text("Installing… \(mb) MB").foregroundStyle(.secondary)
+                                        }
+                                    } else {
+                                        Text("Installing…").foregroundStyle(.secondary)
+                                    }
+                                }
+                            } else if canInstall {
+                                Button("Install Browser") {
+                                    installing = true
+                                    Task {
+                                        defer { installing = false }
+                                        do {
+                                            try await chat.abilities.installBrowser()
+                                            await load()
+                                        } catch { failed = error.localizedDescription }
+                                    }
+                                }
+                                .accessibilityIdentifier("her-browser-install")
+                            }
+                        }
                     }
                     Section {
                         Picker("All Sites", selection: Binding(get: { b.allSites }, set: { write(HerBrowsers.allSitesEdits($0)) })) {

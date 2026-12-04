@@ -299,6 +299,14 @@ pub mod method {
     /// Server notification to connections that called `browser/status`: the extension asks
     /// the app for something.
     pub const BROWSER_REQUEST: &str = "browser/request";
+    /// Start streaming JPEG frames of a headless built-in browser tab for remote interactive takeover.
+    pub const BROWSER_LIVE_START: &str = "browser/live_start";
+    /// Stop an active remote Live View stream on this connection.
+    pub const BROWSER_LIVE_STOP: &str = "browser/live_stop";
+    /// Forward a remote user mouse/wheel/keyboard event into an active Live View tab.
+    pub const BROWSER_LIVE_INPUT: &str = "browser/live_input";
+    /// Server notification carrying one JPEG frame of an active Live View tab.
+    pub const BROWSER_LIVE_FRAME: &str = "browser/live_frame";
 }
 
 /// Application error codes, shared with the ACP projection. The `data` of these errors
@@ -708,6 +716,12 @@ pub struct BrowserStatus {
     /// client can say how to add the extension there.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub os: String,
+    /// CPU architecture of the machine (`x86_64`, `aarch64`, etc.).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub arch: String,
+    /// Whether `browser/install` has a Chrome for Testing build for this OS and architecture.
+    #[serde(default)]
+    pub can_install: bool,
     /// The browser the built-in browser starts where `browser.executable` names none: a
     /// Chromium-family browser installed there, else her's own; absent when there is none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -723,6 +737,117 @@ pub struct BrowserStatus {
     /// display, and no remote shell started the agent.
     #[serde(default)]
     pub window: bool,
+}
+
+/// Parameters of `browser/live_start`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct BrowserLiveStartParams {
+    pub session_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tab: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_width: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_height: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quality: Option<u8>,
+}
+
+/// Result of `browser/live_start`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct BrowserLiveStartResult {
+    pub tab: String,
+    pub url: String,
+    pub title: String,
+}
+
+/// Parameters of `browser/live_stop`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct BrowserLiveStopParams {
+    pub session_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tab: Option<String>,
+}
+
+/// One user input event forwarded via `browser/live_input`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum BrowserLiveInputEvent {
+    MouseDown {
+        x: f64,
+        y: f64,
+        #[serde(default = "default_mouse_button")]
+        button: String,
+        #[serde(default = "default_click_count")]
+        click_count: i64,
+    },
+    MouseUp {
+        x: f64,
+        y: f64,
+        #[serde(default = "default_mouse_button")]
+        button: String,
+        #[serde(default = "default_click_count")]
+        click_count: i64,
+    },
+    MouseMove {
+        x: f64,
+        y: f64,
+    },
+    Wheel {
+        x: f64,
+        y: f64,
+        delta_x: f64,
+        delta_y: f64,
+    },
+    KeyDown {
+        key: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        code: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        text: Option<String>,
+        #[serde(default)]
+        modifiers: i64,
+    },
+    KeyUp {
+        key: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        code: Option<String>,
+        #[serde(default)]
+        modifiers: i64,
+    },
+    InsertText {
+        text: String,
+    },
+}
+
+fn default_mouse_button() -> String {
+    "left".to_string()
+}
+
+fn default_click_count() -> i64 {
+    1
+}
+
+/// Parameters of `browser/live_input`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct BrowserLiveInputParams {
+    pub session_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tab: Option<String>,
+    pub event: BrowserLiveInputEvent,
+}
+
+/// Server notification `browser/live_frame`: one JPEG frame from an active Live View tab.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct BrowserLiveFrame {
+    pub session_id: String,
+    pub tab: String,
+    /// Base64-encoded JPEG frame.
+    pub data: String,
+    pub width: u32,
+    pub height: u32,
+    pub url: String,
+    pub title: String,
 }
 
 /// The result of `desktop/status`: whether computer use can work where her runs.

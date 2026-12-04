@@ -333,6 +333,18 @@ struct SensitiveTab {
     discard_logs: bool,
 }
 
+/// Input event forwarded from a remote Live View client (Desktop or iOS) into a headless tab.
+#[derive(Clone, Debug, PartialEq)]
+pub enum LiveInput {
+    MouseDown { x: f64, y: f64, button: String, click_count: i64 },
+    MouseUp { x: f64, y: f64, button: String, click_count: i64 },
+    MouseMove { x: f64, y: f64 },
+    Wheel { x: f64, y: f64, delta_x: f64, delta_y: f64 },
+    KeyDown { key: String, code: Option<String>, text: Option<String>, modifiers: i64 },
+    KeyUp { key: String, code: Option<String>, modifiers: i64 },
+    InsertText { text: String },
+}
+
 pub struct BrowserSession {
     browser: Arc<Browser>,
     owner: OwnerId,
@@ -351,6 +363,8 @@ pub struct BrowserSession {
     /// Filled tabs adopted on reconnect before their `main_frame` was seeded (`tab.id -> origin`);
     /// fail-closed until `main_frame` arrives and promotes to `sensitive` or proves a new origin.
     filled_unseeded: Mutex<HashMap<String, String>>,
+    /// Tabs currently streamed to a remote Live View client (isolated from model observation).
+    live_tabs: Mutex<HashSet<String>>,
     /// Keeps a sub-agent's browser tabs alive across `settle()` when a `site_login` fill succeeded
     /// and cleared `sensitive` *before* the sub-agent finished its turn after messaging `main`.
     keep_after_fill: std::sync::atomic::AtomicBool,
@@ -382,6 +396,7 @@ impl BrowserSession {
             pending_note,
             sensitive: Mutex::new(HashMap::new()),
             filled_unseeded: Mutex::new(HashMap::new()),
+            live_tabs: Mutex::new(HashSet::new()),
             keep_after_fill: std::sync::atomic::AtomicBool::new(false),
         }
     }
@@ -896,6 +911,9 @@ impl BrowserSession {
     }
 
     fn sensitive_active(&self, tab: &Tab) -> Option<HashSet<i64>> {
+        if self.live_tabs.lock().contains(&tab.id) {
+            return Some(HashSet::new());
+        }
         let mut sensitive = self.sensitive.lock();
         let mut unseeded = self.filled_unseeded.lock();
         if tab.is_closed() {
@@ -3090,9 +3108,163 @@ impl BrowserSession {
         Ok(())
     }
 
+    // ---- Remote Live View (Screencast + Input) ----
+
+    /// Starts streaming JPEG frames from `tab` (or the current tab) for remote interactive takeover.
+    /// Returns `(tab_id, initial_url, initial_title, frame_receiver)`.
+    pub async fn start_live_view(
+        &self,
+        tab: Option<&str>,
+        max_width: u32,
+        max_height: u32,
+        quality: u8,
+    ) -> Result<(String, String, String, tokio::sync::mpsc::Receiver<crate::router::ScreencastFrame>), BrowserError> {
+        let tab = self.resolve_tab(tab)?;
+        if self.sensitive_active(&tab).is_some() && !self.live_tabs.lock().contains(&tab.id) {
+            return Err(BrowserError::failed(
+                "Live View cannot start while a sensitive sign-in card is active on this tab.",
+            ));
+        }
+        self.activate(&tab).await;
+        let (tx, rx) = tokio::sync::mpsc::channel(2);
+        self.browser.router.set_screencast(tab.session.clone(), tx);
+        let inserted = self.live_tabs.lock().insert(tab.id.clone());
+        if inserted {
+            self.browser.router.pin();
+        }
+        let params = json!({
+            "format": "jpeg",
+            "quality": quality.clamp(30, 95),
+            "maxWidth": max_width.clamp(320, 1920),
+            "maxHeight": max_height.clamp(240, 1440),
+            "everyNthFrame": 2,
+        });
+        if let Err(err) = self.conn().send(Some(&tab.session), "Page.startScreencast", params).await {
+            self.browser.router.clear_screencast(&tab.session);
+            if inserted {
+                self.live_tabs.lock().remove(&tab.id);
+                self.browser.router.unpin();
+            }
+            return Err(err.into());
+        }
+        let (url, title) = {
+            let s = tab.state.lock();
+            (s.url.clone(), s.title.clone())
+        };
+        Ok((tab.id.clone(), url, title, rx))
+    }
+
+    /// Stops an active Live View stream on `tab` and releases the observation isolation lock.
+    pub async fn stop_live_view(&self, tab: Option<&str>) {
+        let Ok(tab) = self.resolve_tab(tab) else {
+            return;
+        };
+        self.browser.router.clear_screencast(&tab.session);
+        let _ = self
+            .conn()
+            .send_with_timeout(Some(&tab.session), "Page.stopScreencast", json!({}), Duration::from_secs(2))
+            .await;
+        if self.live_tabs.lock().remove(&tab.id) {
+            self.browser.router.unpin();
+        }
+    }
+
+    /// Dispatches one remote user mouse, wheel, or keyboard event into an active Live View tab.
+    pub async fn dispatch_live_input(&self, tab: Option<&str>, event: LiveInput) -> Result<(), BrowserError> {
+        let tab = self.resolve_tab(tab)?;
+        if !self.live_tabs.lock().contains(&tab.id) {
+            return Err(BrowserError::failed("Live View is not active on this tab."));
+        }
+        let s = Some(tab.session.as_str());
+        match event {
+            LiveInput::MouseDown { x, y, button, click_count } => {
+                self.conn()
+                    .send(
+                        s,
+                        "Input.dispatchMouseEvent",
+                        json!({
+                            "type": "mousePressed",
+                            "x": x,
+                            "y": y,
+                            "button": button,
+                            "clickCount": click_count.max(1),
+                        }),
+                    )
+                    .await?;
+            }
+            LiveInput::MouseUp { x, y, button, click_count } => {
+                self.conn()
+                    .send(
+                        s,
+                        "Input.dispatchMouseEvent",
+                        json!({
+                            "type": "mouseReleased",
+                            "x": x,
+                            "y": y,
+                            "button": button,
+                            "clickCount": click_count.max(1),
+                        }),
+                    )
+                    .await?;
+            }
+            LiveInput::MouseMove { x, y } => {
+                self.conn()
+                    .send(
+                        s,
+                        "Input.dispatchMouseEvent",
+                        json!({ "type": "mouseMoved", "x": x, "y": y }),
+                    )
+                    .await?;
+            }
+            LiveInput::Wheel { x, y, delta_x, delta_y } => {
+                self.conn()
+                    .send(
+                        s,
+                        "Input.dispatchMouseEvent",
+                        json!({
+                            "type": "mouseWheel",
+                            "x": x,
+                            "y": y,
+                            "deltaX": delta_x,
+                            "deltaY": delta_y,
+                        }),
+                    )
+                    .await?;
+            }
+            LiveInput::KeyDown { key, code, text, modifiers } => {
+                let mut params = json!({ "type": "keyDown", "key": key, "modifiers": modifiers });
+                if let Some(code) = code {
+                    params["code"] = json!(code);
+                }
+                if let Some(text) = text {
+                    params["text"] = json!(text);
+                }
+                self.conn().send(s, "Input.dispatchKeyEvent", params).await?;
+            }
+            LiveInput::KeyUp { key, code, modifiers } => {
+                let mut params = json!({ "type": "keyUp", "key": key, "modifiers": modifiers });
+                if let Some(code) = code {
+                    params["code"] = json!(code);
+                }
+                self.conn().send(s, "Input.dispatchKeyEvent", params).await?;
+            }
+            LiveInput::InsertText { text } => {
+                self.conn()
+                    .send(s, "Input.insertText", json!({ "text": text }))
+                    .await?;
+            }
+        }
+        Ok(())
+    }
+
     // ---- Observing ----
 
-    pub async fn screenshot(&self, tab: Option<&str>, full_page: bool, element: Option<&ElementTarget>) -> Result<(Vec<u8>, Report), BrowserError> {
+    pub async fn screenshot(
+        &self,
+        tab: Option<&str>,
+        full_page: bool,
+        element: Option<&ElementTarget>,
+    ) -> Result<(Vec<u8>, &'static str, Report), BrowserError> {
         let tab = match element {
             Some(element) => self.tab(&element.page.tab)?,
             None => self.resolve_tab(tab)?,
@@ -3105,7 +3277,13 @@ impl BrowserSession {
         }
         self.activate(&tab).await;
         let s = Some(tab.session.as_str());
-        let mut params = json!({ "format": "png" });
+        // Element screenshots keep lossless PNG (sharp QR codes / CAPTCHAs / small controls);
+        // viewport and full-page screenshots use JPEG quality 80 to cut bandwidth & vision tokens.
+        let (mut params, mime_type) = if element.is_some() {
+            (json!({ "format": "png" }), "image/png")
+        } else {
+            (json!({ "format": "jpeg", "quality": 80 }), "image/jpeg")
+        };
         if let Some(element) = element {
             let (x, y, w, h) = self.element_box(&tab, element).await?;
             params["clip"] = json!({ "x": x, "y": y, "width": w, "height": h, "scale": 1 });
@@ -3113,8 +3291,8 @@ impl BrowserSession {
         } else if full_page {
             let metrics = self.conn().send(s, "Page.getLayoutMetrics", json!({})).await?;
             let size = &metrics["cssContentSize"];
-            let w = size["width"].as_f64().unwrap_or(800.0).min(4000.0);
-            let h = size["height"].as_f64().unwrap_or(600.0).min(16000.0);
+            let w = size["width"].as_f64().unwrap_or(800.0).min(2000.0);
+            let h = size["height"].as_f64().unwrap_or(600.0).min(8000.0);
             params["clip"] = json!({ "x": 0, "y": 0, "width": w, "height": h, "scale": 1 });
             params["captureBeyondViewport"] = json!(true);
         }
@@ -3125,7 +3303,7 @@ impl BrowserSession {
         self.refresh(&tab).await;
         drop(_busy);
         let header = self.header(&tab);
-        Ok((bytes, self.finish(&tab, header)))
+        Ok((bytes, mime_type, self.finish(&tab, header)))
     }
 
     async fn element_box(&self, tab: &Tab, element: &ElementTarget) -> Result<(f64, f64, f64, f64), BrowserError> {

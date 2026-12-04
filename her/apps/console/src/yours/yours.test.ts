@@ -6,7 +6,7 @@ import { browserName, builtin, builtinConfig, controlConfig, controlEdits, contr
 // What the Browser section makes of browser/status and `[browser]`.
 
 const chrome: ExtensionStatus = { browser: "Google Chrome 142.0.7444.60", extension_version: "0.2.1", instance: "a", in_use: true };
-const status = (over: Partial<BrowserStatus> = {}): BrowserStatus => ({ embedded: false, window: false, ...over });
+const status = (over: Partial<BrowserStatus> = {}): BrowserStatus => ({ embedded: false, window: false, can_install: true, ...over });
 
 test("the row's state: connected or not, used or not, or one side too old", () => {
   const on = yoursConfig({ browser: { extension: true } });

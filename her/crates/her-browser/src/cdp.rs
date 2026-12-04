@@ -46,7 +46,14 @@ pub struct Conn {
     pending: Mutex<HashMap<u64, (String, Reply)>>,
     next_id: AtomicU64,
     closed: AtomicBool,
+    last_activity: AtomicU64,
     timeout: Duration,
+}
+
+fn unix_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
 }
 
 impl Conn {
@@ -61,6 +68,7 @@ impl Conn {
             pending: Mutex::new(HashMap::new()),
             next_id: AtomicU64::new(1),
             closed: AtomicBool::new(false),
+            last_activity: AtomicU64::new(unix_secs()),
             timeout,
         });
         let (tx, rx) = mpsc::unbounded_channel();
@@ -70,6 +78,14 @@ impl Conn {
 
     pub fn is_closed(&self) -> bool {
         self.closed.load(Ordering::Acquire)
+    }
+
+    pub fn touch(&self) {
+        self.last_activity.store(unix_secs(), Ordering::Relaxed);
+    }
+
+    pub fn idle_secs(&self) -> u64 {
+        unix_secs().saturating_sub(self.last_activity.load(Ordering::Relaxed))
     }
 
     /// Sends a command to `session` (the browser when `None`) and waits for its result.
@@ -87,6 +103,7 @@ impl Conn {
         if self.is_closed() {
             return Err(CdpError::Closed);
         }
+        self.touch();
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let mut message = json!({ "id": id, "method": method, "params": params });
         if let Some(session) = session {

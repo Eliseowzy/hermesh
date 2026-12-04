@@ -418,7 +418,7 @@ button.wb-h:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 
 /* The composer's zone: the bottom of the page, at least 32px from the edges and 20px wider on each side than the
    conversation's column. The conversation scrolls under it and fades out above it; an approval sits over the composer. */
-.cmp-zone{position:absolute;left:0;right:0;bottom:0;z-index:4;pointer-events:none;padding:28px var(--cmp-gutter) 16px;background:linear-gradient(to bottom,transparent,var(--win) 28px)}
+.cmp-zone{position:absolute;left:0;right:0;bottom:0;z-index:4;pointer-events:none;padding:28px clamp(16px,6%,var(--cmp-gutter)) 16px;background:linear-gradient(to bottom,transparent,var(--win) 28px)}
 .cmp-col{pointer-events:auto;max-width:var(--composer-width);margin:0 auto;display:flex;flex-direction:column;gap:10px}
 /* Inline connection notice glyphs and words (ConnectionCapsule.tsx), shared by session WorkLine and Her's foot bubble. */
 .conn-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -456,10 +456,10 @@ button.wb-h:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .appr-pre .add{background:var(--add-bg);color:var(--add-fg)}
 .appr-pre .del{background:var(--del-bg);color:var(--del-fg)}
 .appr-pre .more{display:block;color:var(--l3)}
-.appr-f{display:flex;align-items:center;gap:8px}
+.appr-f{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;min-width:0}
 .appr-f .btn{height:30px;padding:0 14px}
-.appr-f .field{flex:1;height:30px;border-radius:var(--r-sm)}
-.appr-sp{flex:1}
+.appr-f .field{flex:1 1 140px;min-width:0;height:30px;border-radius:var(--r-sm)}
+.appr-sp{flex:1 0 0;min-width:0}
 .appr-keep{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--l2)}
 .knote-i{width:16px;height:16px;flex:none;color:var(--l2)}
 .knote-b{margin:0 0 4px 24px;font-size:12.5px;line-height:19px;color:var(--l2);overflow-wrap:anywhere}
@@ -926,3 +926,85 @@ button.hp-card:active{transform:scale(.985)}
 .cap-sheet-in .sheet-foot{margin-top:4px}
 .cap-sheet-in .sheet-foot .cap-ok{margin-right:auto}
 .cap-sheet-in .sheet-foot .push{margin-left:auto}
+
+/* ---- Remote Live View modal (headless Linux browser takeover) ---- */
+.live-browser-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(0, 0, 0, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.live-browser-modal {
+  width: min(1100px, 94vw);
+  height: min(780px, 90vh);
+  background: var(--bg-2, #1b1d22);
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
+}
+.live-browser-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+}
+.live-browser-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.live-browser-task {
+  font-size: 12px;
+  color: var(--fg-2, #9aa0a6);
+}
+.live-browser-url {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono, monospace);
+  font-size: 12px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--bg-1, rgba(0, 0, 0, 0.25));
+  color: var(--fg-2, #c4c7cc);
+}
+.live-browser-acts {
+  display: flex;
+  gap: 8px;
+}
+.live-browser-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0f1115;
+  outline: none;
+  overflow: hidden;
+}
+.live-browser-img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  user-select: none;
+  cursor: pointer;
+}
+.live-browser-msg {
+  font-size: 13px;
+  color: var(--fg-2, #9aa0a6);
+  padding: 20px;
+}
+.live-browser-msg.warn {
+  color: var(--warn, #f59e0b);
+}

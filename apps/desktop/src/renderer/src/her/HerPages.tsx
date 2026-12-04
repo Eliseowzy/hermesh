@@ -902,9 +902,10 @@ export function BrowserPage({ onBack, onClose }: { onBack: () => void; onClose: 
   };
 
   const noSystemBrowser = !b.systemProgram && b.yours === "off";
+  const headlessLinuxServer = b.os === "linux" && !b.window && noSystemBrowser;
   const builtinMissing = !b.program;
   const builtinInstalling = builtinMissing && (installingLocal || b.install !== null);
-  const canInstallBuiltin = herAnswers(her.machine, "browser/install") !== false;
+  const canInstallBuiltin = herAnswers(her.machine, "browser/install") !== false && b.canInstall;
   const bothAvailable = b.yours === "on" && !builtinMissing;
   const yoursDefault = b.yours === "on" && (builtinMissing || b.opensInYours);
   const builtinDefault = !builtinMissing && !yoursDefault;
@@ -939,7 +940,9 @@ export function BrowserPage({ onBack, onClose }: { onBack: () => void; onClose: 
         ? { text: t("hp.yoursOutdatedShort"), warn: true }
         : null;
 
-  const builtinWarnMsg = builtinMissing && !builtinInstalling ? t("hp.installMissingHint") : "";
+  const builtinWarnMsg = builtinMissing && !builtinInstalling
+    ? (b.canInstall ? t("hp.installMissingHint") : t("hp.installUnsupportedArch", { arch: b.arch || "Linux" }))
+    : "";
   const yoursHasSub = b.yours === "on" || Boolean(yoursSubMsg);
   const builtinHasSub = Boolean(builtinWarnMsg) || builtinInstalling;
 
@@ -972,6 +975,7 @@ export function BrowserPage({ onBack, onClose }: { onBack: () => void; onClose: 
             <section>
               <h3 className="fhead">{t("hp.defaultBrowser")}</h3>
               <div className="fgroup hp-eng-group">
+              {!headlessLinuxServer && (
               <div
                 className={`hp-eng ${yoursHasSub ? "has-sub" : ""} ${bothAvailable ? "selectable" : ""} ${bothAvailable && yoursDefault ? "is-default" : ""} ${yoursWarn ? "is-warn" : ""} ${noSystemBrowser ? "is-muted" : ""}`}
                 onClick={() => setDefaultBrowser(true)}
@@ -1053,6 +1057,7 @@ export function BrowserPage({ onBack, onClose }: { onBack: () => void; onClose: 
                   )}
                 </div>
               </div>
+              )}
 
               <div
                 className={`hp-eng ${builtinHasSub ? "has-sub" : ""} ${bothAvailable ? "selectable" : ""} ${bothAvailable && builtinDefault ? "is-default" : ""} ${builtinMissing && !builtinInstalling ? "is-warn" : ""}`}

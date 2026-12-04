@@ -285,6 +285,7 @@ struct HerApprovalPanel: View {
     let waiting: Int
     @State private var scope: ApprovalScope = .once
     @State private var busy = false
+    @State private var liveSheet = false
 
     /// A website's grants are a site's or every site's; an app's start with this (a Mac's desktop tools).
     private var site: String? {
@@ -295,6 +296,11 @@ struct HerApprovalPanel: View {
 
     private var canOfferFullAccess: Bool {
         !model.isDemo && chat.bot != nil && chat.live?.permissionMode != "bypass-permissions"
+    }
+
+    private var canOpenLiveBrowser: Bool {
+        let m = model.machines.first { $0.machineID == chat.machineID }
+        return m.flatMap { herAnswers($0.her, "browser/live_start") } != false
     }
 
     private var scopes: [ApprovalScope] {
@@ -364,6 +370,30 @@ struct HerApprovalPanel: View {
                         .foregroundStyle(activeScope == .fullAccess ? Color.orange : Color.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 3)
+                }
+                if target.name == "browser_wait", target.args["user"].string != nil,
+                   canOpenLiveBrowser,
+                   let sid = chat.live?.sessionID
+                {
+                    Button {
+                        liveSheet = true
+                    } label: {
+                        Label("Open Remote Page", systemImage: "globe")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 38)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("her-approval-live-browser")
+                    .sheet(isPresented: $liveSheet) {
+                        HerLiveBrowserSheet(
+                            chat: chat,
+                            sessionID: sid,
+                            initialTab: target.args["tab"].string,
+                            taskLabel: target.args["user"].string
+                        ) {
+                            give(["type": "approve"])
+                        }
+                    }
                 }
                 ApprovalPrimaryButton(
                     title: primaryTitle,

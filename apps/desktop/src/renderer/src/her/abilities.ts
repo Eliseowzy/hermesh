@@ -97,6 +97,10 @@ export type Browsers = {
   install: BrowserInstallState | null;
   window: boolean;
   os: "macos" | "linux";
+  /** CPU architecture of the machine (`x86_64`, `aarch64`, etc.). */
+  arch: string;
+  /** Whether `browser/install` has a Chrome for Testing build for this machine. */
+  canInstall: boolean;
   /** "All sites": ask, navigate or act. */
   allSites: Exclude<SiteLevel, "deny">;
   /** The sites set apart from "All sites", by origin. */
@@ -156,6 +160,8 @@ export function browsers(status: BrowserStatus, config: unknown): Browsers {
     install,
     window: status.window,
     os: status.os === "linux" ? "linux" : "macos",
+    arch: status.arch ?? "",
+    canInstall: status.can_install !== undefined ? status.can_install : true,
     allSites: all === "navigate" || all === "act" ? all : "ask",
     exceptions: sites.filter(([o]) => o !== "*").sort(([a], [b]) => a.localeCompare(b)),
     legacyBackend,

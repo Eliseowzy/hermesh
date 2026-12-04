@@ -18,6 +18,8 @@ use crate::cdp::Conn;
 
 /// How long one CDP command may take before it counts as lost.
 pub const COMMAND_TIMEOUT: Duration = Duration::from_secs(30);
+/// Maximum bytes of child stderr kept for startup diagnostics.
+const STDERR_TAIL_MAX: usize = 4096;
 
 #[derive(Clone, Debug)]
 pub struct LaunchOptions {
@@ -25,6 +27,8 @@ pub struct LaunchOptions {
     pub executable: Option<PathBuf>,
     pub user_data_dir: PathBuf,
     pub headless: bool,
+    /// Explicitly pass `--no-sandbox` (e.g. Linux fallback when user namespaces are restricted).
+    pub no_sandbox: bool,
 }
 
 /// A started browser: the connection, its events, and the process when there is one.
@@ -32,6 +36,48 @@ pub struct Launched {
     pub conn: Arc<Conn>,
     pub events: mpsc::UnboundedReceiver<CdpEvent>,
     pub child: Option<tokio::process::Child>,
+    /// Last bytes written to the child's stderr, for diagnosing startup failures.
+    pub stderr_tail: Option<Arc<parking_lot::Mutex<Vec<u8>>>>,
+}
+
+impl Launched {
+    pub fn stderr_text(&self) -> String {
+        let Some(tail) = &self.stderr_tail else {
+            return String::new();
+        };
+        let bytes = tail.lock();
+        String::from_utf8_lossy(&bytes).trim().to_string()
+    }
+}
+
+/// True when Chromium's stderr indicates a Linux sandbox / user-namespace refusal.
+pub fn is_sandbox_failure(stderr: &str) -> bool {
+    let lower = stderr.to_ascii_lowercase();
+    lower.contains("no usable sandbox")
+        || lower.contains("suid sandbox")
+        || lower.contains("user namespaces")
+        || lower.contains("setuid sandbox")
+        || lower.contains("zygote_host_impl_linux")
+}
+
+/// Actionable hint derived from Chromium startup stderr on Linux.
+pub fn diagnostic_hint(stderr: &str) -> Option<String> {
+    if stderr.contains("error while loading shared libraries") {
+        let lib = stderr
+            .lines()
+            .find(|l| l.contains("error while loading shared libraries"))
+            .map(str::trim)
+            .unwrap_or(stderr);
+        return Some(format!(
+            "missing system shared library ({lib}); install Chromium's runtime dependencies (e.g. libnss3, libgbm1, libasound2, libatk1.0-0)"
+        ));
+    }
+    if is_sandbox_failure(stderr) {
+        return Some(
+            "Chromium sandbox was refused by the OS/container (AppArmor or restricted user namespaces)".into(),
+        );
+    }
+    None
 }
 
 #[async_trait]
@@ -267,7 +313,7 @@ const KEPT_ENV: &[&str] = &[
 
 /// The browser's arguments; `root`: her runs as root on Linux (a server's), where Chrome won't
 /// start with its sandbox.
-fn arguments(options: &LaunchOptions, root: bool) -> Vec<String> {
+fn arguments(options: &LaunchOptions, linux: bool, root: bool) -> Vec<String> {
     let mut args = vec![
         "--remote-debugging-pipe".to_string(),
         format!("--user-data-dir={}", options.user_data_dir.display()),
@@ -286,10 +332,14 @@ fn arguments(options: &LaunchOptions, root: bool) -> Vec<String> {
         "--password-store=basic".into(),
         "--use-mock-keychain".into(),
     ];
+    if linux {
+        // Containers and small Linux servers often have a 64MB /dev/shm that crashes renderers.
+        args.push("--disable-dev-shm-usage".into());
+    }
     if options.headless {
         args.push("--headless=new".into());
     }
-    if root {
+    if root || options.no_sandbox {
         args.push("--no-sandbox".into());
     }
     args.push("about:blank".into());
@@ -324,13 +374,17 @@ fn spawn(executable: &Path, options: &LaunchOptions) -> Result<Launched, Browser
     let mut command = tokio::process::Command::new(executable);
     command
         // SAFETY: geteuid(2) only reads the process's effective user ID.
-        .args(arguments(options, cfg!(target_os = "linux") && unsafe { libc::geteuid() } == 0))
+        .args(arguments(
+            options,
+            cfg!(target_os = "linux"),
+            cfg!(target_os = "linux") && unsafe { libc::geteuid() } == 0,
+        ))
         .env_clear()
         .envs(KEPT_ENV.iter().filter_map(|name| std::env::var_os(name).map(|value| (name, value))))
         .envs(crate::pool::session_display())
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
         .kill_on_drop(true);
     // SAFETY: only async-signal-safe calls (dup2) between fork and exec. Both descriptors are
     // at 10 or above, so moving them to 3 and 4 cannot overwrite one with the other; dup2
@@ -343,9 +397,29 @@ fn spawn(executable: &Path, options: &LaunchOptions) -> Result<Launched, Browser
             Ok(())
         });
     }
-    let child = command
+    let mut child = command
         .spawn()
         .map_err(|e| BrowserError::Launch(format!("cannot start {}: {e}", executable.display())))?;
+    let stderr_tail = child.stderr.take().map(|mut err| {
+        let buf = Arc::new(parking_lot::Mutex::new(Vec::<u8>::new()));
+        let out = buf.clone();
+        tokio::spawn(async move {
+            use tokio::io::AsyncReadExt;
+            let mut chunk = [0u8; 1024];
+            while let Ok(n) = err.read(&mut chunk).await {
+                if n == 0 {
+                    break;
+                }
+                let mut guard = out.lock();
+                guard.extend_from_slice(&chunk[..n]);
+                if guard.len() > STDERR_TAIL_MAX {
+                    let drop_n = guard.len() - STDERR_TAIL_MAX;
+                    guard.drain(..drop_n);
+                }
+            }
+        });
+        buf
+    });
     drop(browser_reads);
     drop(browser_writes);
     let reader = tokio::net::unix::pipe::Receiver::from_owned_fd(nonblocking(we_read).map_err(launch_error)?)
@@ -357,6 +431,7 @@ fn spawn(executable: &Path, options: &LaunchOptions) -> Result<Launched, Browser
         conn,
         events,
         child: Some(child),
+        stderr_tail,
     })
 }
 
@@ -429,7 +504,7 @@ async fn spawn(executable: &Path, options: &LaunchOptions) -> Result<Launched, B
     // The other ends are open already: this only tells tokio's pipes so.
     we_write.connect().await.map_err(launch_error)?;
     we_read.connect().await.map_err(launch_error)?;
-    let mut args = arguments(options, false);
+    let mut args = arguments(options, false, false);
     args.insert(
         1,
         format!(
@@ -455,6 +530,7 @@ async fn spawn(executable: &Path, options: &LaunchOptions) -> Result<Launched, B
         conn,
         events,
         child: Some(child),
+        stderr_tail: None,
     })
 }
 
@@ -544,18 +620,39 @@ mod tests {
             executable: None,
             user_data_dir: PathBuf::from("/tmp/p"),
             headless: true,
+            no_sandbox: false,
         };
-        let args = arguments(&options, false);
+        let args = arguments(&options, false, false);
         assert!(args.contains(&"--remote-debugging-pipe".to_string()));
         assert!(args.contains(&"--user-data-dir=/tmp/p".to_string()));
         assert!(args.contains(&"--headless=new".to_string()));
         assert!(!args.iter().any(|a| a.starts_with("--remote-debugging-port")));
         assert!(!args.contains(&"--no-sandbox".to_string()));
-        // As root, without the sandbox Chrome refuses to start in.
-        assert!(arguments(&options, true).contains(&"--no-sandbox".to_string()));
+        assert!(!args.contains(&"--disable-dev-shm-usage".to_string()));
+        // On Linux: always adds --disable-dev-shm-usage; adds --no-sandbox as root or when requested.
+        let linux_args = arguments(&options, true, false);
+        assert!(linux_args.contains(&"--disable-dev-shm-usage".to_string()));
+        assert!(!linux_args.contains(&"--no-sandbox".to_string()));
+        assert!(arguments(&options, true, true).contains(&"--no-sandbox".to_string()));
+        let mut fallback = options.clone();
+        fallback.no_sandbox = true;
+        assert!(arguments(&fallback, true, false).contains(&"--no-sandbox".to_string()));
         assert!(args.contains(&"--disable-background-timer-throttling".to_string()));
         assert!(args.contains(&"--disable-backgrounding-occluded-windows".to_string()));
         assert!(args.contains(&"--disable-renderer-backgrounding".to_string()));
+    }
+
+    #[test]
+    fn linux_stderr_diagnostics() {
+        let missing = "/home/u/.her/browser/chromium/chrome: error while loading shared libraries: libnss3.so: cannot open shared object file";
+        assert!(!is_sandbox_failure(missing));
+        let hint = diagnostic_hint(missing).expect("missing library hint");
+        assert!(hint.contains("libnss3.so"), "{hint}");
+
+        let sandbox = "FATAL:zygote_host_impl_linux.cc(127)] No usable sandbox! Update your kernel or see docs.";
+        assert!(is_sandbox_failure(sandbox));
+        let hint = diagnostic_hint(sandbox).expect("sandbox hint");
+        assert!(hint.contains("sandbox"), "{hint}");
     }
 
     #[test]

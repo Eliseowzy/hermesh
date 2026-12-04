@@ -8,7 +8,9 @@ import { Code } from "../session/Code";
 import { useStore } from "../store";
 import { meshProject, summaryParts } from "./approvalWords";
 import { useHer } from "./context";
+import { herAnswers } from "../skew";
 import { toolDo } from "./format";
+import { LiveBrowserModal } from "./LiveBrowserModal";
 
 /** How a page reaches its assistant's conversation: session/op, true when it went. */
 export type SendOp = (op: Op) => Promise<boolean>;
@@ -39,7 +41,12 @@ export function Approval({ view, op }: { view: SessionView; op: SendOp }) {
   const [feedback, setFeedback] = useState("");
   const [busy, setBusy] = useState(false);
   const [remember, setRemember] = useState(false);
+  const [liveOpen, setLiveOpen] = useState(false);
   const field = useRef<HTMLInputElement>(null);
+  const canOpenLive =
+    target.name === "browser_wait" &&
+    typeof target.args.user === "string" &&
+    herAnswers(her.machine, "browser/live_start") !== false;
 
   const give = async (decision: ApprovalDecision) => {
     if (busy) return;
@@ -53,7 +60,7 @@ export function Approval({ view, op }: { view: SessionView; op: SendOp }) {
   const script = grants.find((g) => g.authority === "script");
   const site = grants.length > 0 && !script && !grants.some((g) => g.origin.startsWith(APP_ORIGIN));
   const keys = useRef({ give, denying, blocked: false, grants: false, site: false });
-  keys.current = { give, denying, blocked: st.sheet !== null || st.searching || her.sheet !== null, grants: grants.length > 0, site };
+  keys.current = { give, denying, blocked: st.sheet !== null || st.searching || her.sheet !== null || liveOpen, grants: grants.length > 0, site };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const k = keys.current;
@@ -203,6 +210,11 @@ export function Approval({ view, op }: { view: SessionView; op: SendOp }) {
                     {project ? t("approval.project", { project }) : t("approval.session")}
                   </button>
                 )}
+            {canOpenLive && (
+              <button type="button" className="btn" disabled={busy} onClick={() => setLiveOpen(true)} data-testid="her-approval-live-browser">
+                {t("liveBrowser.openButton")}
+              </button>
+            )}
             <button className="btn primary" disabled={busy} onClick={() => void give({ type: "approve" })}>
               {t("approval.once")}
               <span className="kret">⌘↩</span>
@@ -210,6 +222,18 @@ export function Approval({ view, op }: { view: SessionView; op: SendOp }) {
           </>
         )}
       </div>
+      {liveOpen && (
+        <LiveBrowserModal
+          sessionId={view.info.session_id}
+          tab={typeof target.args.tab === "string" ? target.args.tab : undefined}
+          taskLabel={typeof target.args.user === "string" ? target.args.user : undefined}
+          onClose={() => setLiveOpen(false)}
+          onDone={() => {
+            setLiveOpen(false);
+            void give({ type: "approve" });
+          }}
+        />
+      )}
     </div>
   );
 }

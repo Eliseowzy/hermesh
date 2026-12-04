@@ -1221,3 +1221,62 @@ async fn a_bot_starts_with_thinking_off_when_offered_and_keeps_explicit_choice()
     let reopened = client.request("bots/open", json!({"bot_id": bot})).await.unwrap();
     assert_eq!(reopened["snapshot"]["session"]["thinking"], "xhigh", "explicitly enabled thinking is kept across clear");
 }
+
+/// Changing a bot's permission mode applies across all of its conversations (loaded and unloaded)
+/// and their sub-agents.
+#[tokio::test]
+async fn permission_mode_applies_to_all_bot_conversations_and_sub_agents() {
+    let env = TestEnv::new("manual", "").await;
+    let (bot, c1, c2);
+    {
+        let (mut child, client, incoming) = env.spawn_rpc(&["serve", "--stdio"]);
+        native_init(&client).await;
+        let _wire = route(incoming);
+        let listed = client.request("bots/subscribe", Value::Null).await.unwrap();
+        bot = listed["bots"][0]["id"].as_str().unwrap().to_string();
+        let _main = open(&client, &bot).await;
+        c1 = client.request("bots/conversation_new", json!({"bot_id": bot})).await.unwrap()["session_id"].as_str().unwrap().to_string();
+        c2 = client.request("bots/conversation_new", json!({"bot_id": bot})).await.unwrap()["session_id"].as_str().unwrap().to_string();
+        client.request("server/shutdown", json!({})).await.unwrap();
+        common::exit_code(&mut child).await;
+    }
+
+    // Restart so `c2` is unloaded on disk while `main` and `c1` are loaded.
+    let (_child, client, incoming) = env.spawn_rpc(&["serve", "--stdio"]);
+    native_init(&client).await;
+    let mut wire = route(incoming);
+    let main = open(&client, &bot).await;
+    let opened_c1 = client
+        .request("bots/open", json!({"bot_id": bot, "conversation": c1, "events": {"exclude": ["text_delta", "thinking_delta", "tool_call_delta", "tool_progress"]}}))
+        .await
+        .unwrap();
+    assert_eq!(opened_c1["snapshot"]["session"]["permission_mode"], "manual");
+
+    // SetHerAssistantMode changes mode on `main`; loaded `c1` and unloaded `c2` must both follow.
+    client
+        .request("session/op", json!({"session_id": main, "op": {"type": "set_permission_mode", "mode": "bypass-permissions"}}))
+        .await
+        .unwrap();
+
+    let snap_c1 = client.request("bots/open", json!({"bot_id": bot, "conversation": c1, "history_limit": 0})).await.unwrap();
+    assert_eq!(snap_c1["snapshot"]["session"]["permission_mode"], "bypass-permissions");
+
+    say(&client, &c1, "[[mock:relay_run:touch c1_sub.txt]] 交给子代理").await;
+    loop {
+        let events = until_event(&mut wire, ended).await;
+        assert!(
+            events.iter().all(|e| e["type"] != "approval_requested" && !(e["type"] == "agent_event" && e["event"]["type"] == "approval_requested")),
+            "sub-agent in c1 asked for approval after bypass-permissions: {events:?}"
+        );
+        if sent(&events).iter().any(|s| s.starts_with("做完了：")) {
+            break;
+        }
+    }
+
+    // Now load `c2` (which was unloaded when the mode changed): it must also open in bypass-permissions.
+    let opened_c2 = client
+        .request("bots/open", json!({"bot_id": bot, "conversation": c2, "events": {"exclude": ["text_delta", "thinking_delta", "tool_call_delta", "tool_progress"]}}))
+        .await
+        .unwrap();
+    assert_eq!(opened_c2["snapshot"]["session"]["permission_mode"], "bypass-permissions");
+}

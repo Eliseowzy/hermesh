@@ -8,6 +8,7 @@ use her_protocol::ApprovalDecision;
 use her_protocol::Event;
 use her_protocol::EventMsg;
 use her_protocol::Op;
+use her_protocol::PermissionMode;
 use her_protocol::api::DetachReason;
 use her_protocol::api::EventClass;
 use her_protocol::api::EventFilter;
@@ -147,6 +148,17 @@ pub(crate) enum HubCmd {
     ConnGone {
         conn: ConnId,
     },
+    /// Checks whether `conn` may submit an operation right now, before side effects run.
+    CheckSubmit {
+        conn: ConnId,
+        require_idle: bool,
+        reply: oneshot::Sender<Result<(), RpcError>>,
+    },
+    /// Propagates a bot-wide permission mode change to a sibling conversation.
+    SetPermissionMode {
+        mode: PermissionMode,
+        reply: Option<oneshot::Sender<()>>,
+    },
     /// A metadata operation (title, archive) from the server, which needs no attached connection.
     Meta {
         op: Op,
@@ -230,6 +242,8 @@ pub(crate) enum Listing {
         bots: Arc<crate::bots::Registry>,
         routines: Arc<crate::routines::Routines>,
         deliveries: Arc<crate::deliveries::Deliveries>,
+        /// Propagates a permission mode change to the bot's other loaded conversations.
+        sync_mode: Box<dyn Fn(&str, PermissionMode) + Send + Sync>,
         /// The session list, not to be listed in: its observer tells the extension.
         sessions: Arc<ListFeed>,
     },
@@ -351,6 +365,7 @@ struct Hub {
     closing: bool,
     close_reason: DetachReason,
     close_waiters: Vec<oneshot::Sender<()>>,
+    mode_waiters: Vec<(PermissionMode, Option<oneshot::Sender<()>>)>,
     /// Called with the session's last summary once it is closed.
     on_exit: Option<Box<dyn FnOnce(SessionSummary) + Send>>,
     done: watch::Sender<bool>,
@@ -446,6 +461,7 @@ pub(crate) fn spawn(
         closing: false,
         close_reason: DetachReason::Closed,
         close_waiters: Vec::new(),
+        mode_waiters: Vec::new(),
         on_exit: Some(on_exit),
         done: done_tx,
         listing,
@@ -572,6 +588,10 @@ impl Hub {
             }
             self.recent.push_back(event.clone());
         }
+        let settings_mode = match &event.msg {
+            EventMsg::SettingsChanged { permission_mode, .. } => Some(*permission_mode),
+            _ => None,
+        };
         if !self.subscribers.is_empty() {
             let frame = Arc::new(EventFrame::new(self.shared.session.clone(), event));
             let class = frame.class();
@@ -592,6 +612,23 @@ impl Hub {
                 }
             }
             self.count_attached();
+        }
+        if let Some(mode) = settings_mode {
+            self.mode_waiters.retain_mut(|(target, reply)| {
+                if *target == mode {
+                    if let Some(tx) = reply.take() {
+                        let _ = tx.send(());
+                    }
+                    false
+                } else {
+                    true
+                }
+            });
+            if let Listing::Bot { id, bots, sync_mode, .. } = &self.listing
+                && bots.note_permission_mode(id, mode)
+            {
+                sync_mode(&self.shared.session.id, mode);
+            }
         }
         self.update_idle();
     }
@@ -855,6 +892,22 @@ impl Hub {
                 };
                 let _ = reply.send(recorded);
             }
+            HubCmd::CheckSubmit { conn, require_idle, reply } => {
+                let _ = reply.send(self.can_submit(conn, require_idle));
+            }
+            HubCmd::SetPermissionMode { mode, reply } => {
+                if self.closing {
+                    if let Some(tx) = reply {
+                        let _ = tx.send(());
+                    }
+                } else if self.forward(Op::SetPermissionMode { mode }).is_ok() {
+                    if let Some(tx) = reply {
+                        self.mode_waiters.push((mode, Some(tx)));
+                    }
+                } else if let Some(tx) = reply {
+                    let _ = tx.send(());
+                }
+            }
             HubCmd::Meta { op, reply } => {
                 let result = if self.closing {
                     Err(errors::session_closed(&self.shared.session.id))
@@ -866,11 +919,22 @@ impl Hub {
         }
     }
 
-    fn submit(&mut self, conn: ConnId, op: Op, require_idle: bool) -> Result<(), RpcError> {
+    fn can_submit(&self, conn: ConnId, require_idle: bool) -> Result<(), RpcError> {
         let id = &self.shared.session.id;
         if !self.subscribers.iter().any(|s| s.conn.id == conn) {
             return Err(errors::not_attached(id));
         }
+        if self.closing {
+            return Err(errors::session_closed(id));
+        }
+        if require_idle && self.mirror.busy() {
+            return Err(errors::prompt_in_progress(id));
+        }
+        Ok(())
+    }
+
+    fn submit(&mut self, conn: ConnId, op: Op, require_idle: bool) -> Result<(), RpcError> {
+        self.can_submit(conn, require_idle)?;
         self.apply(op, require_idle)
     }
 
@@ -1001,6 +1065,11 @@ impl Hub {
             let mut last = summary_of(&self.mirror, &self.base, false, 0);
             last.task_started_at = None;
             on_exit(last);
+        }
+        for (_, waiter) in self.mode_waiters.drain(..) {
+            if let Some(tx) = waiter {
+                let _ = tx.send(());
+            }
         }
         for waiter in self.close_waiters.drain(..) {
             let _ = waiter.send(());

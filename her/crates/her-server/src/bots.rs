@@ -241,6 +241,40 @@ impl Registry {
         self.with(|bots| bots.get(id).map(|b| b.file.name.clone()))
     }
 
+    /// The bot's permission mode when explicitly set, for a conversation being loaded.
+    pub(crate) fn permission_mode(&self, id: &str) -> Option<PermissionMode> {
+        self.with(|bots| bots.get(id).and_then(|b| b.file.permission_mode))
+    }
+
+    /// The bot that owns `session` (its main conversation or one of its others).
+    pub(crate) fn bot_of(&self, session: &str) -> Option<String> {
+        self.with(|bots| {
+            bots.values()
+                .find(|b| b.file.session_id.as_deref() == Some(session) || b.file.conversations.iter().any(|c| c == session))
+                .map(|b| b.file.id.clone())
+        })
+    }
+
+    /// Saves `mode` as the bot's permission mode on disk. Blocking I/O.
+    pub(crate) fn set_permission_mode(&self, id: &str, mode: PermissionMode) -> Result<bool, RpcError> {
+        let changed = self.with_bot(id, |bot| std::mem::replace(&mut bot.file.permission_mode, Some(mode)) != Some(mode))?;
+        if changed {
+            self.save(id)?;
+        }
+        Ok(changed)
+    }
+
+    /// Notes a permission mode change observed from a conversation's events without blocking the hub.
+    pub(crate) fn note_permission_mode(self: &Arc<Self>, id: &str, mode: PermissionMode) -> bool {
+        let changed = self.with(|bots| {
+            bots.get_mut(id).is_some_and(|bot| std::mem::replace(&mut bot.file.permission_mode, Some(mode)) != Some(mode))
+        });
+        if changed {
+            self.save_later(id);
+        }
+        changed
+    }
+
     /// Reads the list now, if it was not read yet. Blocking I/O.
     pub(crate) fn load(&self) {
         self.with(|_| ());
@@ -646,7 +680,8 @@ impl Server {
             Some(session) => self.conversation_settings(session).await.map(|info| (Some(info.model), Some(info.thinking), Some(info.permission_mode))),
             None => None,
         };
-        let (main_model, main_thinking, permission_mode) = settings.unwrap_or(defaults);
+        let (main_model, main_thinking, main_mode) = settings.unwrap_or(defaults.clone());
+        let permission_mode = registry.permission_mode(id).or(defaults.2).or(main_mode);
         let start = (model.or(main_model), thinking.or(main_thinking), permission_mode);
         let session = self.start_bot_session(id, name, start, None, false).await?;
         registry.with_bot(id, |bot| bot.file.conversations.push(session.clone()))?;
@@ -708,6 +743,18 @@ impl Server {
     /// The bot's conversations that are loaded, its main one first.
     pub(crate) fn bot_hubs(&self, id: &str) -> Vec<HubHandle> {
         self.bots().conversations_of(id).iter().filter_map(|session| self.hub(session)).collect()
+    }
+
+    /// The bot's loaded conversations paired with their session ids, its main one first.
+    pub(crate) fn bot_hubs_named(&self, id: &str) -> Vec<(String, HubHandle)> {
+        self.bots()
+            .conversations_of(id)
+            .into_iter()
+            .filter_map(|session| {
+                let hub = self.hub(&session)?;
+                Some((session, hub))
+            })
+            .collect()
     }
 
     pub(crate) fn bot_exists(&self, id: &str) -> Result<(), RpcError> {

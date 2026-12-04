@@ -27,6 +27,7 @@ use std::time::Duration;
 use std::time::Instant;
 use tokio::sync::OwnedMutexGuard;
 use tokio::sync::oneshot;
+use tokio::sync::watch;
 
 use crate::context::NOT_EXECUTED;
 use crate::hooks::Gate;
@@ -55,7 +56,7 @@ enum Prepared {
 }
 
 enum Approval {
-    Granted,
+    Granted { user_approved: bool },
     Denied(Option<String>),
     /// Carries the reason the call needed approval.
     NoApprover(Option<String>),
@@ -113,7 +114,7 @@ pub(crate) async fn execute_batch(
                 continue;
             }
         };
-        let Some((verdict, _asking)) = judge(session, task, &call, tool.as_ref(), &authorities).await else {
+        let Some((verdict, _asking, perms)) = judge(session, task, &call, tool.as_ref(), &authorities).await else {
             prepared.push(Prepared::Done(immediate(session, &call, NOT_EXECUTED)));
             continue;
         };
@@ -154,14 +155,14 @@ pub(crate) async fn execute_batch(
                     grants: proposed_grants,
                     own_browser,
                 };
-                match request_approval(session, task, &call, summary, reason, proposal).await {
-                    Approval::Granted => {
+                match request_approval(session, task, &call, tool.as_ref(), &authorities, perms, summary, reason, proposal).await {
+                    Approval::Granted { user_approved } => {
                         runs_before = true;
                         prepared.push(Prepared::Run {
                             tool,
                             call,
                             authorities,
-                            user_approved: true,
+                            user_approved,
                         });
                     }
                     Approval::Denied(feedback) => {
@@ -248,6 +249,7 @@ async fn authorities(session: &Session, task: &TaskCtx, tool: &dyn Tool, call: &
 }
 
 async fn gate(session: &Session, call: &ToolCall, tool: &dyn Tool, authorities: &[Authority]) -> Gate {
+    session.follow_main();
     let view = session.view();
     for hook in &session.hooks {
         match hook.before_tool(call, tool, authorities, &view).await {
@@ -267,8 +269,10 @@ async fn judge(
     call: &ToolCall,
     tool: &dyn Tool,
     authorities: &[Authority],
-) -> Option<(Gate, Option<OwnedMutexGuard<()>>)> {
+) -> Option<(Gate, Option<OwnedMutexGuard<()>>, watch::Receiver<u64>)> {
     let turn = task.turn();
+    let mut perms = session.permissions_seq.subscribe();
+    let _ = perms.borrow_and_update();
     // A gate may ask a tool's host what the call would do: a stop does not wait for its answer.
     let verdict = tokio::select! {
         biased;
@@ -276,24 +280,24 @@ async fn judge(
         verdict = gate(session, call, tool, authorities) => verdict,
     };
     if !matches!(verdict, Gate::Ask { .. }) || !session.interactive_approvals {
-        return Some((verdict, None));
+        return Some((verdict, None, perms));
     }
     if let Ok(asking) = session.approval_line.clone().try_lock_owned() {
-        return Some((verdict, Some(asking)));
+        return Some((verdict, Some(asking), perms));
     }
     let asking = tokio::select! {
         biased;
         _ = turn.cancelled() => return None,
         asking = session.approval_line.clone().lock_owned() => asking,
     };
-    session.follow_main();
+    let _ = perms.borrow_and_update();
     let refreshed = gate(session, call, tool, authorities).await;
     let verdict = match refreshed {
         Gate::Allow => Gate::Allow,
         Gate::Deny(reason) => Gate::Deny(reason),
         Gate::Ask { .. } => verdict,
     };
-    Some((verdict, Some(asking)))
+    Some((verdict, Some(asking), perms))
 }
 
 /// What approving for the session would keep, and where the call works.
@@ -304,10 +308,14 @@ struct Proposal {
     own_browser: bool,
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn request_approval(
     session: &Session,
     task: &TaskCtx,
     call: &ToolCall,
+    tool: &dyn Tool,
+    authorities: &[Authority],
+    mut perms: watch::Receiver<u64>,
     summary: String,
     reason: Option<String>,
     proposal: Proposal,
@@ -321,7 +329,7 @@ async fn request_approval(
         });
         return Approval::NoApprover(reason);
     }
-    let (tx, rx) = oneshot::channel();
+    let (tx, mut rx) = oneshot::channel();
     session.state.lock().pending_approvals.insert(call.id.clone(), tx);
     session.emit(EventMsg::ApprovalRequested {
         call_id: call.id.clone(),
@@ -334,17 +342,44 @@ async fn request_approval(
         proposed_grants: proposal.grants.clone(),
         own_browser: proposal.own_browser,
     });
-    let decision = tokio::select! {
-        decision = rx => decision.unwrap_or(ApprovalDecision::Abort),
-        _ = task.cancel.cancelled() => ApprovalDecision::Abort,
+    let (decision, user_approved) = loop {
+        tokio::select! {
+            biased;
+            decision = &mut rx => break (decision.unwrap_or(ApprovalDecision::Abort), true),
+            _ = task.cancel.cancelled() => break (ApprovalDecision::Abort, false),
+            changed = perms.changed() => {
+                if changed.is_err() {
+                    break (ApprovalDecision::Abort, false);
+                }
+                let verdict = tokio::select! {
+                    biased;
+                    _ = task.cancel.cancelled() => break (ApprovalDecision::Abort, false),
+                    verdict = gate(session, call, tool, authorities) => verdict,
+                };
+                match verdict {
+                    Gate::Allow => break (ApprovalDecision::Approve, false),
+                    Gate::Deny(reason) => break (ApprovalDecision::Deny { feedback: Some(reason) }, false),
+                    Gate::Ask { .. } => {}
+                }
+            }
+        }
     };
-    session.state.lock().pending_approvals.remove(&call.id);
+    {
+        let mut state = session.state.lock();
+        state.pending_approvals.remove(&call.id);
+        if !user_approved && !matches!(decision, ApprovalDecision::Abort) {
+            if state.settled_approvals.len() >= 64 {
+                state.settled_approvals.pop_front();
+            }
+            state.settled_approvals.push_back(call.id.clone());
+        }
+    }
     session.emit(EventMsg::ApprovalResolved {
         call_id: call.id.clone(),
         decision: decision.clone(),
     });
     match decision {
-        ApprovalDecision::Approve => Approval::Granted,
+        ApprovalDecision::Approve => Approval::Granted { user_approved },
         ApprovalDecision::ApproveForSession { grant, persist } => {
             // What is kept is the main session's: the whole tree follows it.
             let main = session.main_session();
@@ -366,7 +401,7 @@ async fn request_approval(
             }
             // The call goes on now, before the change reaches a sub-agent by itself.
             session.follow_main();
-            Approval::Granted
+            Approval::Granted { user_approved: true }
         }
         ApprovalDecision::Deny { feedback } => Approval::Denied(feedback),
         ApprovalDecision::Abort => Approval::Aborted,
@@ -400,6 +435,7 @@ async fn run_tool(
 ) -> Arc<ToolResultMessage> {
     let started = Instant::now();
     let _slot = session.tool_slots.acquire().await.ok();
+    session.follow_main();
     let view = session.view();
     let sandbox = (view.permission_mode == PermissionMode::Auto
         && !user_approved

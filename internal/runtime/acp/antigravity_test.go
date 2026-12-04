@@ -1649,14 +1649,24 @@ func TestAntigravitySubagentLaunchAndIdleReconcile(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(msgsDir, "done_ios.json"), []byte(`{"sender":"sub-ios-1","content":"Apple/iOS localization sync complete.","sourceMetadata":{"tool":{"toolCall":{"id":"call_inner_send"}}}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	var seenBg []runtime.Event
 	waitBg := func(taskID string, want sessionv1.BackgroundTaskStatus) runtime.Event {
 		t.Helper()
+		for i, ev := range seenBg {
+			if ev.TaskID == taskID && ev.BackgroundStatus == want {
+				seenBg = append(seenBg[:i], seenBg[i+1:]...)
+				return ev
+			}
+		}
 		deadline := time.After(2 * time.Second)
 		for {
 			select {
 			case ev := <-s.events:
-				if ev.Kind == runtime.EventBackgroundTask && ev.TaskID == taskID && ev.BackgroundStatus == want {
-					return ev
+				if ev.Kind == runtime.EventBackgroundTask {
+					if ev.TaskID == taskID && ev.BackgroundStatus == want {
+						return ev
+					}
+					seenBg = append(seenBg, ev)
 				}
 			case <-deadline:
 				t.Fatalf("timed out waiting for %s -> %v", taskID, want)

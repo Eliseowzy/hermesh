@@ -1529,3 +1529,187 @@ async fn sub_agents_can_be_turned_off() {
     assert_eq!(names, ["read", "write", "edit", "bash", "tool_search", "call_tool"]);
     assert!(!api.requests()[0].system.contains("- agents:"), "no agents, nothing to check on");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn full_access_and_approve_stops_sub_agent_batch_from_asking_again() {
+    for round in 0..32 {
+        let mut h = Harness::start(PermissionMode::Manual, true).await;
+        h.script(ROOT, spawn("c1", "worker", "Write two files.", false));
+        h.script(ROOT, Script::text("started"));
+        h.script(
+            "worker",
+            Script::default()
+                .then_tool_call("w1", "write", json!({ "path": "a.txt", "content": "1" }))
+                .then_tool_call("w2", "write", json!({ "path": "b.txt", "content": "2" })),
+        );
+        h.script("worker", Script::text("done"));
+        h.prompt("go").await;
+
+        let events = h
+            .until(|m| {
+                matches!(
+                    m,
+                    EventMsg::AgentEvent { event, .. }
+                        if matches!(&event.msg, EventMsg::ApprovalRequested { call_id, .. } if call_id == "w1")
+                )
+            })
+            .await;
+        let agent_id = events
+            .iter()
+            .find_map(|e| match &e.msg {
+                EventMsg::AgentEvent { agent_id, event }
+                    if matches!(&event.msg, EventMsg::ApprovalRequested { call_id, .. } if call_id == "w1") =>
+                {
+                    Some(agent_id.clone())
+                }
+                _ => None,
+            })
+            .expect("sub-agent approval requested");
+
+        // Exact sequence of "Turn On Full Access & Allow" on iOS / Desktop:
+        h.kernel
+            .submit(Op::SetPermissionMode {
+                mode: PermissionMode::BypassPermissions,
+            })
+            .await
+            .unwrap();
+        h.kernel
+            .submit(Op::AgentApproval {
+                agent: agent_id,
+                call_id: "w1".into(),
+                decision: ApprovalDecision::Approve,
+            })
+            .await
+            .unwrap();
+
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            let event = tokio::time::timeout(remaining, h.kernel.next_event())
+                .await
+                .unwrap_or_else(|_| panic!("round {round}: timed out (sub-agent likely stuck waiting for approval)"))
+                .expect("session closed");
+            if let EventMsg::Warning { message, .. } = &event.msg
+                && message.contains("no approval is pending")
+            {
+                panic!("round {round}: unexpected warning on follow-up approve: {message}");
+            }
+            if let EventMsg::AgentEvent { event, .. } = &event.msg
+                && let EventMsg::Warning { message, .. } = &event.msg
+                && message.contains("no approval is pending")
+            {
+                panic!("round {round}: unexpected sub-agent warning on follow-up approve: {message}");
+            }
+            if let EventMsg::AgentEvent { event, .. } = &event.msg
+                && let EventMsg::ApprovalRequested { call_id, summary, .. } = &event.msg
+            {
+                panic!("round {round}: sub-agent asked for approval again after Full Access ({call_id}: {summary})");
+            }
+            if matches!(event.msg, EventMsg::Idle) {
+                break;
+            }
+        }
+        assert_eq!(std::fs::read_to_string(h.work.join("a.txt")).unwrap(), "1");
+        assert_eq!(std::fs::read_to_string(h.work.join("b.txt")).unwrap(), "2");
+    }
+}
+
+#[tokio::test]
+async fn switching_to_bypass_permissions_settles_pending_sub_agent_approval() {
+    let mut h = Harness::start(PermissionMode::Manual, true).await;
+    h.script(ROOT, spawn("c1", "worker", "Write ok.txt.", false));
+    h.script(ROOT, Script::text("started"));
+    h.script(
+        "worker",
+        Script::tool_call("w1", "write", json!({ "path": "ok.txt", "content": "ok" })),
+    );
+    h.script("worker", Script::text("done"));
+    h.prompt("go").await;
+
+    h.until(|m| {
+        matches!(
+            m,
+            EventMsg::AgentEvent { event, .. }
+                if matches!(&event.msg, EventMsg::ApprovalRequested { call_id, .. } if call_id == "w1")
+        )
+    })
+    .await;
+
+    // Switching to bypass-permissions (e.g. from Her Settings, or before explicit approve arrives)
+    // should let a now-allowed pending sub-agent tool call proceed without staying stuck.
+    h.kernel
+        .submit(Op::SetPermissionMode {
+            mode: PermissionMode::BypassPermissions,
+        })
+        .await
+        .unwrap();
+
+    let settled = tokio::time::timeout(Duration::from_secs(3), h.until_idle()).await;
+    assert!(settled.is_ok(), "sub-agent remained stuck waiting for approval after switching to bypass-permissions");
+    assert_eq!(std::fs::read_to_string(h.work.join("ok.txt")).unwrap(), "ok");
+}
+
+#[tokio::test]
+async fn switching_to_bypass_permissions_keeps_critical_deletion_pending_in_sub_agent() {
+    let mut h = Harness::start(PermissionMode::Manual, true).await;
+    h.script(ROOT, spawn("c1", "worker", "Clean up.", false));
+    h.script(ROOT, Script::text("started"));
+    h.script(
+        "worker",
+        Script::tool_call("rm1", "bash", json!({ "command": "rm -rf ~" })),
+    );
+    h.script("worker", Script::text("stopped"));
+    h.prompt("go").await;
+
+    let events = h
+        .until(|m| {
+            matches!(
+                m,
+                EventMsg::AgentEvent { event, .. }
+                    if matches!(&event.msg, EventMsg::ApprovalRequested { call_id, .. } if call_id == "rm1")
+            )
+        })
+        .await;
+    let agent_id = events
+        .iter()
+        .find_map(|e| match &e.msg {
+            EventMsg::AgentEvent { agent_id, event }
+                if matches!(&event.msg, EventMsg::ApprovalRequested { call_id, .. } if call_id == "rm1") =>
+            {
+                Some(agent_id.clone())
+            }
+            _ => None,
+        })
+        .unwrap();
+
+    h.kernel
+        .submit(Op::SetPermissionMode {
+            mode: PermissionMode::BypassPermissions,
+        })
+        .await
+        .unwrap();
+
+    // Wait until bypass-permissions is applied; `rm -rf ~` must still wait for an explicit answer.
+    h.until(|m| {
+        matches!(
+            m,
+            EventMsg::SettingsChanged {
+                permission_mode: PermissionMode::BypassPermissions,
+                ..
+            }
+        )
+    })
+    .await;
+    let auto_settled = tokio::time::timeout(Duration::from_millis(200), h.until_idle()).await;
+    assert!(auto_settled.is_err(), "critical deletion must not auto-approve in bypass-permissions");
+
+    h.kernel
+        .submit(Op::AgentApproval {
+            agent: agent_id,
+            call_id: "rm1".into(),
+            decision: ApprovalDecision::Deny { feedback: None },
+        })
+        .await
+        .unwrap();
+    h.until_idle().await;
+}

@@ -112,6 +112,9 @@ pub(crate) struct SessionState {
     /// Goes ahead when the running task has ended.
     pub(crate) pending_resend: Option<Resend>,
     pub(crate) pending_approvals: HashMap<String, oneshot::Sender<ApprovalDecision>>,
+    /// Approvals settled automatically when permissions changed, so a follow-up explicit answer
+    /// for the same call does not emit a warning.
+    pub(crate) settled_approvals: VecDeque<String>,
     pub(crate) pending_model: Option<(Arc<Model>, ThinkingLevel)>,
     pub(crate) usage: UsageTotals,
     pub(crate) next_task_no: u32,
@@ -190,6 +193,7 @@ impl SessionState {
             taken_inputs: HashSet::new(),
             pending_resend: None,
             pending_approvals: HashMap::new(),
+            settled_approvals: VecDeque::new(),
             pending_model: None,
             usage: UsageTotals::default(),
             next_task_no: 0,
@@ -358,6 +362,8 @@ pub(crate) struct Session {
     pub(crate) tool_state: Arc<her_tools::SessionState>,
     /// Bumped whenever input is queued during a task; tools waiting for a sub-agent watch it.
     pub(crate) input_seq: watch::Sender<u64>,
+    /// Bumped whenever permission mode, session rules or site grants change; pending approvals watch it.
+    pub(crate) permissions_seq: watch::Sender<u64>,
     /// Never held across an await, and no I/O happens under it.
     pub(crate) state: Mutex<SessionState>,
 }
@@ -908,11 +914,23 @@ impl Session {
     }
 
     pub(crate) fn resolve_approval(&self, call_id: &str, decision: ApprovalDecision) {
-        let sender = self.state.lock().pending_approvals.remove(call_id);
+        let (sender, settled) = {
+            let mut state = self.state.lock();
+            let sender = state.pending_approvals.remove(call_id);
+            let settled = sender.is_none()
+                && state
+                    .settled_approvals
+                    .iter()
+                    .position(|id| id == call_id)
+                    .and_then(|i| state.settled_approvals.remove(i))
+                    .is_some();
+            (sender, settled)
+        };
         match sender {
             Some(tx) => {
                 let _ = tx.send(decision);
             }
+            None if settled => {}
             None => self.warn(format!("no approval is pending for call {call_id}")),
         }
     }
@@ -1009,24 +1027,33 @@ impl Session {
         if mode == PermissionMode::BypassPermissions && previous != mode {
             self.warn_bypass();
         }
+        if previous != mode {
+            self.bump_permissions();
+        }
         self.share_permissions();
     }
 
     /// A rule from "approve for this session".
     pub(crate) fn add_session_rule(&self, rule: CommandRule) {
         self.state.lock().session_rules.push(rule);
+        self.bump_permissions();
         self.share_permissions();
     }
 
     /// A site permission from "approve for this session".
     pub(crate) fn add_site_grant(&self, grant: SiteGrant) {
-        {
+        let added = {
             let mut state = self.state.lock();
-            if !state.site_grants.contains(&grant) {
+            let added = !state.site_grants.contains(&grant);
+            if added {
                 state.site_grants.push(grant);
             }
+            added
+        };
+        if added {
+            self.sync_browser_grants();
+            self.bump_permissions();
         }
-        self.sync_browser_grants();
         self.share_permissions();
     }
 
@@ -1075,22 +1102,34 @@ impl Session {
         }
     }
 
+    fn bump_permissions(&self) {
+        self.permissions_seq.send_modify(|n| *n += 1);
+    }
+
     /// A sub-agent takes over the main session's permissions.
     pub(crate) fn apply_permissions(&self, mode: PermissionMode, rules: Vec<CommandRule>, grants: Vec<SiteGrant>) {
-        let changed = {
+        let (mode_changed, rules_changed, grants_changed) = {
             let mut state = self.state.lock();
+            let rules_changed = state.session_rules != rules;
+            let grants_changed = state.site_grants != grants;
+            let mode_changed = std::mem::replace(&mut state.permission_mode, mode) != mode;
             state.session_rules = rules;
             state.site_grants = grants;
-            std::mem::replace(&mut state.permission_mode, mode) != mode
+            (mode_changed, rules_changed, grants_changed)
         };
-        self.sync_browser_grants();
-        if changed {
+        if grants_changed {
+            self.sync_browser_grants();
+        }
+        if mode_changed {
             self.record(EntryKind::Settings {
                 model: None,
                 thinking: None,
                 permission_mode: Some(mode),
             });
             self.emit_settings();
+        }
+        if mode_changed || rules_changed || grants_changed {
+            self.bump_permissions();
         }
     }
 

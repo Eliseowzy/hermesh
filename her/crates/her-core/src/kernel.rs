@@ -348,6 +348,7 @@ fn launch(launch: Launch) -> (Kernel, Arc<Session>) {
         approval_line: launch.approval_line,
         tool_state,
         input_seq: watch::channel(0).0,
+        permissions_seq: watch::channel(0).0,
         config: launch.config,
         state: Mutex::new(launch.state),
     });
@@ -358,7 +359,10 @@ fn launch(launch: Launch) -> (Kernel, Arc<Session>) {
             let weak = weak.clone();
             Box::pin(async move {
                 match weak.upgrade() {
-                    Some(session) => crate::site_policy::evaluate(&authorities, &session.view()).await,
+                    Some(session) => {
+                        session.follow_main();
+                        crate::site_policy::evaluate(&authorities, &session.view()).await
+                    }
                     None => crate::hooks::Gate::Deny("the session has ended".into()),
                 }
             })
@@ -903,6 +907,7 @@ impl Kernel {
             Some(level) => resolved.model.resolve_thinking(level),
             None => crate::models::thinking_for(&deps.llm, &resolved.model, thinking.unwrap_or(opts.config.thinking)),
         };
+        let recorded_mode = permission_mode;
         let permission_mode = opts.permission_mode.or(permission_mode).unwrap_or(opts.config.permission_mode);
         let mut warnings = loaded.warnings;
         warnings.extend(replaced);
@@ -975,7 +980,9 @@ impl Kernel {
         });
         let routines = deps.routines.clone();
         let model_ref = state.model.reference();
-        let overridden = opts.model.is_some() || opts.thinking.is_some() || opts.permission_mode.is_some();
+        let overridden = opts.model.is_some()
+            || opts.thinking.is_some()
+            || (opts.permission_mode.is_some() && recorded_mode != Some(permission_mode));
         let (mut kernel, session) = launch(Launch {
             id: loaded.header.id.clone(),
             root_id: loaded.header.id.clone(),

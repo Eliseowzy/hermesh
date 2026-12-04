@@ -434,14 +434,27 @@ impl Server {
             }
         });
         let listing = match bot {
-            Some((id, main)) => hub::Listing::Bot {
-                id,
-                main,
-                bots: self.0.bots.clone(),
-                routines: self.0.routines.clone(),
-                deliveries: self.0.deliveries.clone(),
-                sessions: self.0.feed.clone(),
-            },
+            Some((id, main)) => {
+                let sync_server = Arc::downgrade(&self.0);
+                let sync_bot = id.clone();
+                hub::Listing::Bot {
+                    id,
+                    main,
+                    bots: self.0.bots.clone(),
+                    routines: self.0.routines.clone(),
+                    deliveries: self.0.deliveries.clone(),
+                    sync_mode: Box::new(move |source: &str, mode: PermissionMode| {
+                        let Some(inner) = sync_server.upgrade() else { return };
+                        let server = Server(inner);
+                        for (other_id, hub) in server.bot_hubs_named(&sync_bot) {
+                            if other_id != source {
+                                let _ = hub.tx.try_send(Box::new(HubCmd::SetPermissionMode { mode, reply: None }));
+                            }
+                        }
+                    }),
+                    sessions: self.0.feed.clone(),
+                }
+            }
             None => hub::Listing::Sessions(self.0.feed.clone()),
         };
         // Hold the table lock while the hub starts, so `on_exit` cannot run first.
@@ -630,7 +643,9 @@ impl Server {
             session: SessionRef::Path(location),
             model: overrides.model,
             thinking: overrides.thinking,
-            permission_mode: overrides.permission_mode,
+            permission_mode: overrides
+                .permission_mode
+                .or_else(|| header.bot.as_ref().and_then(|bot| self.0.bots.permission_mode(&bot.id))),
             home: self.0.home.clone(),
             project_root: workspace.project_root.clone(),
             trusted: workspace.trusted,
@@ -763,14 +778,57 @@ impl Server {
         require_idle: bool,
         respond: OpResponder,
     ) -> Result<(), RpcError> {
-        self.loaded(id)?
-            .send(HubCmd::Op {
-                conn,
-                op,
+        let hub = self.loaded(id)?;
+        if let Op::SetPermissionMode { mode } = &op
+            && let Some(bot_id) = self.0.bots.bot_of(id)
+        {
+            let mode = *mode;
+            let (check_tx, check_rx) = oneshot::channel();
+            hub.send(HubCmd::CheckSubmit {
+                conn: conn.id,
                 require_idle,
-                respond,
+                reply: check_tx,
             })
-            .await
+            .await?;
+            if let Err(err) = check_rx.await.map_err(|_| errors::session_closed(id))? {
+                conn.queue.push_all(respond(Err(err)));
+                return Ok(());
+            }
+            let siblings = {
+                let _loading = self.0.loading.lock().await;
+                let registry = self.0.bots.clone();
+                let saving_bot = bot_id.clone();
+                tokio::task::spawn_blocking(move || registry.set_permission_mode(&saving_bot, mode))
+                    .await
+                    .map_err(|e| RpcError::internal(e.to_string()))??;
+                self.bot_hubs_named(&bot_id)
+            };
+            let mut waits = Vec::new();
+            for (other_id, other_hub) in siblings {
+                if other_id == id {
+                    continue;
+                }
+                let (tx, rx) = oneshot::channel();
+                if other_hub
+                    .tx
+                    .send(Box::new(HubCmd::SetPermissionMode { mode, reply: Some(tx) }))
+                    .await
+                    .is_ok()
+                {
+                    waits.push(rx);
+                }
+            }
+            for rx in waits {
+                let _ = rx.await;
+            }
+        }
+        hub.send(HubCmd::Op {
+            conn,
+            op,
+            require_idle,
+            respond,
+        })
+        .await
     }
 
     pub async fn history(

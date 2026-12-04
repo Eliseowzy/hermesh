@@ -1,6 +1,6 @@
 import { useNoticeTarget } from "../useNoticeTarget";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { runningAgents } from "@hermesh/her-client";
+import { RpcError, runningAgents } from "@hermesh/her-client";
 import { useTranslation } from "react-i18next";
 import type { Methods, Op } from "@hermesh/her-protocol";
 import type { Machine } from "@hermesh/proto/local";
@@ -173,6 +173,9 @@ function Environment({ machine, envs, choose: go, task }: { machine: Machine; en
         await conv.rpc.request("session/op", { session_id: conv.session, op: o });
         return true;
       } catch (e) {
+        if ((o.type === "approval" || o.type === "agent_approval") && e instanceof RpcError && e.kind === "approval_not_pending") {
+          return true;
+        }
         show(errorText(e));
         return false;
       }

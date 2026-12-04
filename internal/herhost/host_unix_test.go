@@ -596,3 +596,178 @@ func TestHostRefreshEnvHotReload(t *testing.T) {
 		return strings.Contains(string(b), "|*\n")
 	})
 }
+
+func TestFullAccessCoversTopicConversationsAndSubAgents(t *testing.T) {
+	h, _, _ := startHost(t)
+	ctx := context.Background()
+	eventually(t, func() bool { return h.Status().ModelReady })
+
+	listed := call(t, h, "", "bots/subscribe", nil)
+	botID := defaultBot(t, listed)
+
+	// Start two topic conversations while Her is still in manual mode.
+	var c1, c2 struct {
+		SessionID string `json:"session_id"`
+	}
+	json.Unmarshal(call(t, h, "", "bots/conversation_new", map[string]any{"bot_id": botID}), &c1)
+	json.Unmarshal(call(t, h, "", "bots/conversation_new", map[string]any{"bot_id": botID}), &c2)
+	if c1.SessionID == "" || c2.SessionID == "" {
+		t.Fatalf("conversations: %q %q", c1.SessionID, c2.SessionID)
+	}
+
+	events := make(chan *herv1.OpenEvent, 4096)
+	octx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	openParams, _ := json.Marshal(map[string]any{"bot_id": botID, "conversation": c1.SessionID})
+	go func() {
+		_ = h.Open(octx, &herv1.OpenRequest{Setup: []*herv1.Request{{Method: "bots/open", Params: openParams}}}, func(e *herv1.OpenEvent) error {
+			events <- e
+			return nil
+		})
+	}()
+	opened := (<-events).GetOpened()
+	connID := opened.GetConnectionId()
+
+	// 1. Trigger an approval card in topic conversation c1 (exact screenshot flow: Her runs a bash command).
+	call(t, h, connID, "session/op", map[string]any{
+		"session_id": c1.SessionID,
+		"op": map[string]any{
+			"type":  "prompt",
+			"input": []any{map[string]string{"type": "text", "text": "[[mock:confirm:touch first.txt]] check agy"}},
+		},
+	})
+
+	var firstCallID string
+	for deadline := time.After(15 * time.Second); firstCallID == ""; {
+		select {
+		case e := <-events:
+			n := e.GetNotification()
+			if n == nil || n.Method != "session/event" {
+				continue
+			}
+			var p struct {
+				SessionID string `json:"session_id"`
+				Event     struct {
+					Type   string `json:"type"`
+					CallID string `json:"call_id"`
+				} `json:"event"`
+			}
+			if json.Unmarshal(n.Params, &p) == nil && p.SessionID == c1.SessionID && p.Event.Type == "approval_requested" {
+				firstCallID = p.Event.CallID
+			}
+		case <-deadline:
+			t.Fatal("timed out waiting for initial approval_requested")
+		}
+	}
+
+	// 2. User taps "Turn On Full Access & Allow" (SetHerAssistantMode + approve once).
+	// Enabling Full Access may already settle the pending command before the follow-up approve op arrives,
+	// so `approval_not_pending` is accepted cleanly just as HerChat.swift and HerPage.tsx do.
+	if err := h.AssistantMode(ctx, botID, "bypass-permissions"); err != nil {
+		t.Fatal(err)
+	}
+	approveParams, _ := json.Marshal(map[string]any{
+		"session_id": c1.SessionID,
+		"op": map[string]any{
+			"type":     "approval",
+			"call_id":  firstCallID,
+			"decision": map[string]string{"type": "approve"},
+		},
+	})
+	approveRes, err := h.Call(ctx, &herv1.CallRequest{
+		ConnectionId: connID,
+		Request:      &herv1.Request{Method: "session/op", Params: approveParams},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rpcErr := approveRes.GetResponse().GetError(); rpcErr != nil && rpcErr.GetCode() != -32015 {
+		t.Fatalf("unexpected error on follow-up approve: %d %s (%s)", rpcErr.GetCode(), rpcErr.GetMessage(), rpcErr.GetData())
+	}
+
+	// Wait for the first turn to finish.
+	for deadline := time.After(15 * time.Second); ; {
+		select {
+		case e := <-events:
+			n := e.GetNotification()
+			if n == nil || n.Method != "session/event" {
+				continue
+			}
+			var p struct {
+				SessionID string `json:"session_id"`
+				Event     struct {
+					Type string `json:"type"`
+				} `json:"event"`
+			}
+			if json.Unmarshal(n.Params, &p) == nil && p.SessionID == c1.SessionID && p.Event.Type == "idle" {
+				goto firstDone
+			}
+		case <-deadline:
+			t.Fatal("timed out waiting for first turn idle")
+		}
+	}
+firstDone:
+
+	// 3. Now in topic conversation c1, Her spawns sub-agents ([[mock:relay_run:...]]) that run bash commands.
+	// Neither Her nor the sub-agents may ask for approval!
+	call(t, h, connID, "session/op", map[string]any{
+		"session_id": c1.SessionID,
+		"op": map[string]any{
+			"type":  "prompt",
+			"input": []any{map[string]string{"type": "text", "text": "[[mock:relay_run:touch sub1.txt|touch sub2.txt]]帮我处理"}},
+		},
+	})
+
+	sawReport := false
+	for deadline := time.After(20 * time.Second); !sawReport; {
+		select {
+		case e := <-events:
+			n := e.GetNotification()
+			if n == nil || n.Method != "session/event" {
+				continue
+			}
+			var p struct {
+				SessionID string `json:"session_id"`
+				Event     struct {
+					Type  string `json:"type"`
+					Event struct {
+						Type    string `json:"type"`
+						Summary string `json:"summary"`
+					} `json:"event"`
+					Summary string `json:"summary"`
+					Args    struct {
+						Text string `json:"text"`
+					} `json:"args"`
+					Name string `json:"name"`
+				} `json:"event"`
+			}
+			if json.Unmarshal(n.Params, &p) != nil || p.SessionID != c1.SessionID {
+				continue
+			}
+			if p.Event.Type == "approval_requested" {
+				t.Fatalf("Her still asked for approval in c1 after Full Access: %s", p.Event.Summary)
+			}
+			if p.Event.Type == "agent_event" && p.Event.Event.Type == "approval_requested" {
+				t.Fatalf("sub-agent still asked for approval in c1 after Full Access: %s", p.Event.Event.Summary)
+			}
+			if p.Event.Type == "tool_started" && p.Event.Name == "send_to_user" && strings.HasPrefix(p.Event.Args.Text, "做完了：") {
+				sawReport = true
+			}
+		case <-deadline:
+			t.Fatal("timed out waiting for sub-agent report in c1")
+		}
+	}
+
+	// 4. And sibling conversation c2 (created before Full Access) must also have bypass-permissions!
+	var snap2 struct {
+		Snapshot struct {
+			Session struct {
+				PermissionMode string `json:"permission_mode"`
+			} `json:"session"`
+		} `json:"snapshot"`
+	}
+	json.Unmarshal(call(t, h, "", "bots/open", map[string]any{"bot_id": botID, "conversation": c2.SessionID, "history_limit": 0}), &snap2)
+	if snap2.Snapshot.Session.PermissionMode != "bypass-permissions" {
+		t.Fatalf("sibling topic conversation c2 mode = %q, want bypass-permissions", snap2.Snapshot.Session.PermissionMode)
+	}
+}

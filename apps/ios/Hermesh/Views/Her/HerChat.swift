@@ -701,6 +701,8 @@ final class HerChat {
         do {
             _ = try await conv.call("session/op", ["session_id": .string(id), "op": o])
             return true
+        } catch let rpc as HerRPCError where rpc.kind == "approval_not_pending" && (o["type"].string == "approval" || o["type"].string == "agent_approval") {
+            return true
         } catch {
             report(error)
             return false

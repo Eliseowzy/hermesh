@@ -1508,7 +1508,13 @@ export function SessionPage() {
   };
 
   const requestCard = activeSessionId && session && pendingReq && (
-    <SessionRequest key={pendingReq.requestId} s={session} req={pendingReq} onResponded={() => setSpoken((n) => n + 1)} />
+    <SessionRequest
+      key={pendingReq.requestId}
+      s={session}
+      req={pendingReq}
+      onResponded={() => setSpoken((n) => n + 1)}
+      onStop={running ? handleStop : undefined}
+    />
   );
   const queueCard = activeSessionId && queuedRuns.length > 0 && (
     <div className="knote" data-testid="queued-runs-strip">
@@ -2460,40 +2466,45 @@ export function SessionPage() {
                   }
                   control={archived ? undefined : (onHeight) => (
                     <ComposerZone onHeight={onHeight}>
-                      {requestCard}
                       {queueCard}
-                      {slashRow}
-                      <ThreadComposer
-                        {...composerProps}
-                        value={prompt}
-                        onChange={(v) => {
-                          setDraftText(draftKey, v);
-                          setSlashOpenKey(v.startsWith("/") && !v.includes(" ") ? draftKey : null);
-                        }}
-                        onSend={() => submitMessage()}
-                        onSteer={() => submitMessage(DispatchIntent.STEER)}
-                        onQueue={() => submitMessage(DispatchIntent.QUEUE)}
-                        onStop={handleStop}
-                        running={running}
-                        liveSteer={canLiveSteer}
-                        waitingInput={waitingInput}
-                        sending={busySend}
-                        placeholder={running ? (canLiveSteer ? t("composer.placeholderSteer") : t("composer.placeholderRunning")) : t("composer.placeholderIdle")}
-                        attachments={attachments}
-                        onAttach={handleAttachFiles}
-                        onRemove={(sha) => removeDraftAttachment(draftKey, sha)}
-                        offline={!machineOnline}
-                        quoted={
-                          <QuotesTray
-                            quotes={quotes}
-                            onChange={setQuotes}
-                            replyLabel={quotes[0]?.own ? tc("quoting.quotingYours") : tc("quoting.quotingTheirs", { name: agentLabel })}
-                            who={(q) => (q.own ? tc("quoting.yours") : tc("quoting.theirs", { name: agentLabel }))}
-                            onFocus={() => document.querySelector<HTMLElement>('[data-testid="thread-composer-input"]')?.focus()}
+                      {requestCard ? (
+                        requestCard
+                      ) : (
+                        <>
+                          {slashRow}
+                          <ThreadComposer
+                            {...composerProps}
+                            value={prompt}
+                            onChange={(v) => {
+                              setDraftText(draftKey, v);
+                              setSlashOpenKey(v.startsWith("/") && !v.includes(" ") ? draftKey : null);
+                            }}
+                            onSend={() => submitMessage()}
+                            onSteer={() => submitMessage(DispatchIntent.STEER)}
+                            onQueue={() => submitMessage(DispatchIntent.QUEUE)}
+                            onStop={handleStop}
+                            running={running}
+                            liveSteer={canLiveSteer}
+                            waitingInput={waitingInput}
+                            sending={busySend}
+                            placeholder={running ? (canLiveSteer ? t("composer.placeholderSteer") : t("composer.placeholderRunning")) : t("composer.placeholderIdle")}
+                            attachments={attachments}
+                            onAttach={handleAttachFiles}
+                            onRemove={(sha) => removeDraftAttachment(draftKey, sha)}
+                            offline={!machineOnline}
+                            quoted={
+                              <QuotesTray
+                                quotes={quotes}
+                                onChange={setQuotes}
+                                replyLabel={quotes[0]?.own ? tc("quoting.quotingYours") : tc("quoting.quotingTheirs", { name: agentLabel })}
+                                who={(q) => (q.own ? tc("quoting.yours") : tc("quoting.theirs", { name: agentLabel }))}
+                                onFocus={() => document.querySelector<HTMLElement>('[data-testid="thread-composer-input"]')?.focus()}
+                              />
+                            }
+                            sendsAlone={sendsAlone(quotes)}
                           />
-                        }
-                        sendsAlone={sendsAlone(quotes)}
-                      />
+                        </>
+                      )}
                     </ComposerZone>
                   )}
                 />

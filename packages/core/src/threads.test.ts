@@ -145,6 +145,19 @@ describe("unified session domain helpers & event reducer", () => {
     );
     expect(pendingRequestOf(proj)?.requestId).toBe("req_1");
 
+    // If session.pendingRequestId is cleared even while a stale PENDING request remains in proj.requests,
+    // pendingRequestOf must not resurface the stale card.
+    const cleared = applySessionEvent(
+      proj,
+      create(SessionEventSchema, {
+        sessionId: "s_1",
+        seq: 6n,
+        type: "run.interrupted",
+        session: create(SessionSchema, { sessionId: "s_1", status: SessionStatus.IDLE, pendingRequestId: "" }),
+      }),
+    );
+    expect(pendingRequestOf(cleared)).toBeUndefined();
+
     proj = applySessionEvent(
       proj,
       create(SessionEventSchema, {
@@ -156,6 +169,8 @@ describe("unified session domain helpers & event reducer", () => {
       }),
     );
     expect(proj.items.map((i) => i.itemId)).toEqual(["i1"]);
+    expect(proj.requests).toHaveLength(0);
+    expect(pendingRequestOf(proj)).toBeUndefined();
     expect(queuedRunsOf(proj).map((r) => r.runId)).toEqual(["q1", "q2"]);
 
     const bumped = create(SessionProjectionSchema, {

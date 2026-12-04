@@ -29,7 +29,7 @@ const AUTO_ADVANCE_MS = 180;
  * advance automatically to the next unanswered item; the top pager and
  * segmented track let the owner revisit and revise any item before answering.
  */
-export function QuestionPanel({ s, q, answer }: { s: Session; q: Question; answer?: (answers: QuestionAnswers, decline: boolean) => Promise<unknown> }) {
+export function QuestionPanel({ s, q, answer, onStop }: { s: Session; q: Question; answer?: (answers: QuestionAnswers, decline: boolean) => Promise<unknown>; onStop?: () => void }) {
   const { t } = useTranslation("session");
   const st = useStore();
   const draftKey = `answer-draft:${s.sessionId}:${q.questionId}`;
@@ -299,6 +299,19 @@ export function QuestionPanel({ s, q, answer }: { s: Session; q: Question; answe
       </div>
 
       <div className="qx-in">
+        {onStop && (
+          <button
+            type="button"
+            className="th-stop"
+            title={t("composer.stop", { ns: "thread" })}
+            aria-label={t("composer.stop", { ns: "thread" })}
+            data-testid="composer-stop-btn"
+            disabled={busy}
+            onClick={onStop}
+          >
+            <Icon name="stop" />
+          </button>
+        )}
         <span style={{ flex: 1 }} />
         <button className="btn" title={t("question.declineTitle")} disabled={busy} onClick={() => void send(true)}>{t("question.decline")}</button>
         {complete ? (

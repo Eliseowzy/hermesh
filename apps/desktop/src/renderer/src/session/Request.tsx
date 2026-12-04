@@ -5,6 +5,7 @@ import { ApprovalDecision, QuestionAnswerSchema, RuntimeRequestKind, type Runtim
 import { codingAgentTitle, sessionQuestion } from "@hermesh/core";
 import { AgentLogo } from "@hermesh/ui";
 import { sessions as sessionApi } from "../api";
+import { Icon } from "../icons";
 import { Preview } from "../her/Approval";
 import { QuestionPanel } from "./Question";
 import { errorText, useStore } from "../store";
@@ -12,7 +13,7 @@ import { errorText, useStore } from "../store";
 type Answer = { decision?: ApprovalDecision; feedback?: string; approvePlan?: boolean; secretValue?: string };
 
 /** The pending runtime request of session `s`: tool approval, plan review, secret input, or structured question. */
-export function SessionRequest({ s, req, onResponded }: { s: Session; req: RuntimeRequest; onResponded?: () => void }) {
+export function SessionRequest({ s, req, onResponded, onStop }: { s: Session; req: RuntimeRequest; onResponded?: () => void; onStop?: () => void }) {
   const st = useStore();
   const respond = async (a: Answer) => {
     try {
@@ -26,17 +27,18 @@ export function SessionRequest({ s, req, onResponded }: { s: Session; req: Runti
   };
   switch (req.kind) {
     case RuntimeRequestKind.TOOL_APPROVAL:
-      return <ToolApproval s={s} req={req} respond={respond} />;
+      return <ToolApproval s={s} req={req} respond={respond} onStop={onStop} />;
     case RuntimeRequestKind.PLAN_REVIEW:
-      return <PlanReview s={s} req={req} respond={respond} />;
+      return <PlanReview s={s} req={req} respond={respond} onStop={onStop} />;
     case RuntimeRequestKind.SECRET_INPUT:
-      return <SecretInput s={s} req={req} respond={respond} />;
+      return <SecretInput s={s} req={req} respond={respond} onStop={onStop} />;
     case RuntimeRequestKind.USER_INPUT:
       return (
         <div className="appr qx-card" data-testid="pending-question-banner">
           <QuestionPanel
             s={s}
             q={sessionQuestion(req)}
+            onStop={onStop}
             answer={async (answers, decline) => {
               const res = await sessionApi.respondRuntimeRequest({
                 sessionId: s.sessionId,
@@ -60,7 +62,7 @@ export function SessionRequest({ s, req, onResponded }: { s: Session; req: Runti
 
 type Respond = (a: Answer) => Promise<boolean>;
 
-function Card({ s, title, hover, why, tag, testId, preview, deny, denyLabel, children }: {
+function Card({ s, title, hover, why, tag, testId, preview, deny, denyLabel, onStop, children }: {
   s: Session;
   title: string;
   hover?: string;
@@ -70,6 +72,7 @@ function Card({ s, title, hover, why, tag, testId, preview, deny, denyLabel, chi
   preview?: ReactNode;
   deny: (feedback: string) => Promise<unknown>;
   denyLabel: string;
+  onStop?: () => void;
   children: (busy: boolean, run: (f: () => Promise<unknown>) => void) => ReactNode;
 }) {
   const { t } = useTranslation("thread");
@@ -119,6 +122,19 @@ function Card({ s, title, hover, why, tag, testId, preview, deny, denyLabel, chi
           </>
         ) : (
           <>
+            {onStop && (
+              <button
+                type="button"
+                className="th-stop"
+                title={t("composer.stop")}
+                aria-label={t("composer.stop")}
+                data-testid="composer-stop-btn"
+                disabled={busy}
+                onClick={onStop}
+              >
+                <Icon name="stop" />
+              </button>
+            )}
             <button className="btn" disabled={busy} data-testid="decline-open-btn" onClick={() => setDenying(true)}>{denyLabel}…</button>
             <span className="appr-sp" />
             {children(busy, run)}
@@ -146,7 +162,7 @@ function useAllowKey(allow: () => void) {
   }, []);
 }
 
-function ToolApproval({ s, req, respond }: { s: Session; req: RuntimeRequest; respond: Respond }) {
+function ToolApproval({ s, req, respond, onStop }: { s: Session; req: RuntimeRequest; respond: Respond; onStop?: () => void }) {
   const { t } = useTranslation("thread");
   const a = req.approval;
   const command = a?.command ?? "";
@@ -166,6 +182,7 @@ function ToolApproval({ s, req, respond }: { s: Session; req: RuntimeRequest; re
       preview={body !== "" && <Preview p={command !== "" ? { kind: "command", text: command } : { kind: "args", text: body }} />}
       deny={(feedback) => respond({ decision: ApprovalDecision.DECLINE, feedback })}
       denyLabel={t("request.deny")}
+      onStop={onStop}
     >
       {(busy, run) => (
         <>
@@ -182,7 +199,7 @@ function ToolApproval({ s, req, respond }: { s: Session; req: RuntimeRequest; re
   );
 }
 
-function PlanReview({ s, req, respond }: { s: Session; req: RuntimeRequest; respond: Respond }) {
+function PlanReview({ s, req, respond, onStop }: { s: Session; req: RuntimeRequest; respond: Respond; onStop?: () => void }) {
   const { t } = useTranslation("thread");
   const approve = () => respond({ approvePlan: true });
   useAllowKey(() => void approve());
@@ -194,6 +211,7 @@ function PlanReview({ s, req, respond }: { s: Session; req: RuntimeRequest; resp
       testId="pending-plan-banner"
       deny={(feedback) => respond({ approvePlan: false, feedback })}
       denyLabel={t("request.revisePlan")}
+      onStop={onStop}
     >
       {(busy, run) => (
         <button className="btn primary" disabled={busy} data-testid="approve-plan-btn" onClick={() => run(approve)}>
@@ -205,7 +223,7 @@ function PlanReview({ s, req, respond }: { s: Session; req: RuntimeRequest; resp
   );
 }
 
-function SecretInput({ s, req, respond }: { s: Session; req: RuntimeRequest; respond: Respond }) {
+function SecretInput({ s, req, respond, onStop }: { s: Session; req: RuntimeRequest; respond: Respond; onStop?: () => void }) {
   const { t } = useTranslation("thread");
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
@@ -225,6 +243,19 @@ function SecretInput({ s, req, respond }: { s: Session; req: RuntimeRequest; res
       </div>
       <p className="knote-b">{t("request.secretNote")}</p>
       <div className="appr-f">
+        {onStop && (
+          <button
+            type="button"
+            className="th-stop"
+            title={t("composer.stop")}
+            aria-label={t("composer.stop")}
+            data-testid="composer-stop-btn"
+            disabled={busy}
+            onClick={onStop}
+          >
+            <Icon name="stop" />
+          </button>
+        )}
         <input
           className="field"
           type="password"

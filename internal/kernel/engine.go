@@ -7590,11 +7590,25 @@ func (e *Engine) finishRunInterrupted(sessionID, runID, reason string, cp *sessi
 				sess.Status = sessionv1.SessionStatus_SESSION_STATUS_IDLE
 			}
 		}
-		_, _, _ = dismissPendingRequestTx(tx, sess, nil)
+		supReq, supItem, dErr := dismissPendingRequestTx(tx, sess, nil)
+		if dErr != nil {
+			return dErr
+		}
 		sess.PendingRequestId = ""
 		sess.Progress.PendingQuestion = nil
 		if err := putSessionSynced(tx, sess); err != nil {
 			return err
+		}
+		if supReq != nil {
+			if err := tx.AppendEvent(&sessionv1.SessionEvent{
+				SessionId: sessionID,
+				Type:      "request.resolved",
+				Session:   sess,
+				Item:      supItem,
+				Request:   supReq,
+			}); err != nil {
+				return err
+			}
 		}
 		if err := tx.AppendEvent(&sessionv1.SessionEvent{
 			SessionId: sessionID,
@@ -7796,7 +7810,14 @@ func (e *Engine) finishRunFailedWithCheckpoint(sessionID, runID, code, msg strin
 		}
 		_ = tx.PutTurnItem(errItem)
 		queued, _ := tx.QueuedRuns(sessionID)
+		var supReq *sessionv1.RuntimeRequest
+		var supItem *sessionv1.TurnItem
 		if sess.ActiveRunId == runID {
+			var dErr error
+			supReq, supItem, dErr = dismissPendingRequestTx(tx, sess, nil)
+			if dErr != nil {
+				return dErr
+			}
 			sess.PendingRequestId = ""
 			sess.Progress.PendingQuestion = nil
 			isStall := protoFail.GetKind() == sessionv1.FailureKind_FAILURE_KIND_STALLED
@@ -7841,6 +7862,17 @@ func (e *Engine) finishRunFailedWithCheckpoint(sessionID, runID, code, msg strin
 		}
 		if err := putSessionSynced(tx, sess); err != nil {
 			return err
+		}
+		if supReq != nil {
+			if err := tx.AppendEvent(&sessionv1.SessionEvent{
+				SessionId: sessionID,
+				Type:      "request.resolved",
+				Session:   sess,
+				Item:      supItem,
+				Request:   supReq,
+			}); err != nil {
+				return err
+			}
 		}
 		if err := tx.AppendEvent(&sessionv1.SessionEvent{
 			SessionId: sessionID,
@@ -8065,18 +8097,45 @@ func (e *Engine) makeGate(sessionID, workdir string) runtime.GateFunc {
 
 		expirePending := func() {
 			if e.bgCtx.Err() == nil {
-				_, _ = e.st.Mutate(func(tx *store.Tx) error {
+				expEvs, _ := e.st.Mutate(func(tx *store.Tx) error {
 					cur, err := tx.GetRuntimeRequest(reqID)
-					if err == nil && cur.Status == sessionv1.RuntimeRequestStatus_RUNTIME_REQUEST_STATUS_PENDING {
-						cur.Status = sessionv1.RuntimeRequestStatus_RUNTIME_REQUEST_STATUS_EXPIRED
-						if cur.Kind == sessionv1.RuntimeRequestKind_RUNTIME_REQUEST_KIND_USER_INPUT {
-							cur.QuestionResolution = sessionv1.QuestionResolution_QUESTION_RESOLUTION_CANCELLED
-						}
-						cur.ResolvedAt = timestamppb.Now()
-						_ = tx.PutRuntimeRequest(cur)
+					if err != nil || cur.Status != sessionv1.RuntimeRequestStatus_RUNTIME_REQUEST_STATUS_PENDING {
+						return nil
 					}
-					return nil
+					cur.Status = sessionv1.RuntimeRequestStatus_RUNTIME_REQUEST_STATUS_DISMISSED
+					if cur.Kind == sessionv1.RuntimeRequestKind_RUNTIME_REQUEST_KIND_USER_INPUT {
+						cur.QuestionResolution = sessionv1.QuestionResolution_QUESTION_RESOLUTION_CANCELLED
+					}
+					cur.ResolvedAt = timestamppb.Now()
+					if err := tx.PutRuntimeRequest(cur); err != nil {
+						return err
+					}
+					reqItem := &sessionv1.TurnItem{
+						ItemId:    "reqitm_" + reqID,
+						SessionId: sessionID,
+						RunId:     cur.RunId,
+						Kind:      sessionv1.TurnItemKind_TURN_ITEM_KIND_RUNTIME_REQUEST,
+						Status:    "dismissed",
+						RequestId: reqID,
+					}
+					_ = tx.PutTurnItem(reqItem)
+					sNow, sErr := tx.GetSession(sessionID)
+					if sErr == nil && !req.Delegated && sNow.PendingRequestId == reqID {
+						sNow.PendingRequestId = ""
+						if sNow.Progress != nil {
+							sNow.Progress.PendingQuestion = nil
+						}
+						_ = putSessionSynced(tx, sNow)
+					}
+					return tx.AppendEvent(&sessionv1.SessionEvent{
+						SessionId: sessionID,
+						Type:      "request.resolved",
+						Session:   sNow,
+						Item:      reqItem,
+						Request:   cur,
+					})
 				})
+				e.publish(expEvs, nil)
 			}
 		}
 
@@ -10229,7 +10288,10 @@ func (e *Engine) RollbackCheckpoint(ctx context.Context, p *Principal, req *sess
 		if sNow.Progress == nil {
 			sNow.Progress = &sessionv1.SessionProgress{}
 		}
-		_, _, _ = dismissPendingRequestTx(tx, sNow, p.Actor)
+		supReq, supItem, dErr := dismissPendingRequestTx(tx, sNow, p.Actor)
+		if dErr != nil {
+			return dErr
+		}
 		removedRuns := map[string]bool{}
 		var cancelledQueued []*sessionv1.Run
 		now := timestamppb.Now()
@@ -10322,6 +10384,17 @@ func (e *Engine) RollbackCheckpoint(ctx context.Context, p *Principal, req *sess
 		}
 		if err := putSessionSynced(tx, sNow); err != nil {
 			return err
+		}
+		if supReq != nil {
+			if err := tx.AppendEvent(&sessionv1.SessionEvent{
+				SessionId: req.SessionId,
+				Type:      "request.resolved",
+				Session:   sNow,
+				Item:      supItem,
+				Request:   supReq,
+			}); err != nil {
+				return err
+			}
 		}
 		for _, cr := range cancelledQueued {
 			if err := tx.AppendEvent(&sessionv1.SessionEvent{

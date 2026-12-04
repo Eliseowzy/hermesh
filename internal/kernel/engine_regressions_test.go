@@ -2059,3 +2059,67 @@ func TestQueuedInboundMailReusesMessageItemWithoutDuplicateUserMessage(t *testin
 		t.Fatalf("expected 0 remaining items for cancelled queued mail run, got %d", q2Items)
 	}
 }
+
+// Regression: interrupting a run that is waiting on a RuntimeRequest must emit a
+// `request.resolved` event (with DISMISSED status) so live clients clear the card
+// instead of leaving a stale PENDING request that fails with "already resolved".
+func TestInterruptPendingQuestionEmitsRequestResolved(t *testing.T) {
+	ctx := context.Background()
+	eng, _, _ := openTestEngine(t, t.TempDir(), time.Minute)
+	defer eng.Close()
+	repo := initGitProject(t)
+	_ = eng.SyncWorkspace("repo", repo, "main", identityv1.Workspace_WORKSPACE_IN_PLACE, "", nil)
+	owner := OwnerPrincipal("dev_owner", "Owner")
+
+	l, err := eng.StartSession(ctx, owner, &sessionv1.StartSessionRequest{
+		ProjectId:     "repo",
+		RuntimeMode:   identityv1.RuntimeMode_RUNTIME_MODE_FULL_ACCESS,
+		InitialPrompt: "ask q1|Card|Which card?|Image,Markdown",
+	})
+	if err != nil {
+		t.Fatalf("StartSession: %v", err)
+	}
+	sid := l.Session.SessionId
+	waiting := waitForSessionStatus(t, eng, owner, sid, sessionv1.SessionStatus_SESSION_STATUS_WAITING_INPUT)
+	reqID := waiting.GetSession().GetPendingRequestId()
+	if reqID == "" {
+		t.Fatalf("expected pending request id while waiting for question")
+	}
+	seqBefore := waiting.GetSession().GetProgress().GetLastEventSeq()
+
+	// Dispatching a new message while waiting on a question interrupts the active run via waitingGateSteer.
+	if _, err := eng.DispatchMessage(ctx, owner, &sessionv1.DispatchMessageRequest{
+		SessionId:   sid,
+		Text:        "say hello",
+		Intent:      sessionv1.DispatchIntent_DISPATCH_INTENT_AUTO,
+		RuntimeMode: identityv1.RuntimeMode_RUNTIME_MODE_FULL_ACCESS,
+	}); err != nil {
+		t.Fatalf("DispatchMessage: %v", err)
+	}
+
+	settled := waitForSessionStatus(t, eng, owner, sid, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+	if settled.GetSession().GetPendingRequestId() != "" {
+		t.Fatalf("expected PendingRequestId cleared after steer interrupt, got %q", settled.GetSession().GetPendingRequestId())
+	}
+
+	evs, err := eng.st.EventsAfter(sid, seqBefore)
+	if err != nil {
+		t.Fatalf("EventsAfter: %v", err)
+	}
+	var resolvedEv *sessionv1.SessionEvent
+	for _, ev := range evs {
+		if ev.GetType() == "request.resolved" && ev.GetRequest().GetRequestId() == reqID {
+			resolvedEv = ev
+			break
+		}
+	}
+	if resolvedEv == nil {
+		t.Fatalf("expected request.resolved event for %s after run interruption; got %d events", reqID, len(evs))
+	}
+	if resolvedEv.GetRequest().GetStatus() != sessionv1.RuntimeRequestStatus_RUNTIME_REQUEST_STATUS_DISMISSED {
+		t.Fatalf("expected DISMISSED status on request.resolved, got %v", resolvedEv.GetRequest().GetStatus())
+	}
+	if resolvedEv.GetRequest().GetQuestionResolution() != sessionv1.QuestionResolution_QUESTION_RESOLUTION_CANCELLED {
+		t.Fatalf("expected QUESTION_RESOLUTION_CANCELLED, got %v", resolvedEv.GetRequest().GetQuestionResolution())
+	}
+}

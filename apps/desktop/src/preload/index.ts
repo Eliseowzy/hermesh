@@ -145,6 +145,7 @@ const bridge: Bridge = {
   traySize: (height: number) => ipcRenderer.send("tray-size", height),
   checkGitHubStar: () => ipcRenderer.invoke("github-star-check"),
   starGitHubRepo: (preferWeb = false) => ipcRenderer.invoke("github-star-put", preferWeb === true),
+  setMigrationPowerHold: (active: boolean) => ipcRenderer.send("migration-power-hold", active === true),
 };
 
 window.addEventListener("online", () => ipcRenderer.send("updates-online"));

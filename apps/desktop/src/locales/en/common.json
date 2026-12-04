@@ -384,5 +384,25 @@
     "quotingYours": "Quoting part of your message",
     "gone": "The message this replies to isn’t here anymore",
     "needsUpdate": "Update Hermesh on {{name}} to reply to and mark its words"
+  },
+  "migration": {
+    "emptyMachineDrop": "No tasks yet · Drop a task here to move it",
+    "menuTitle": "Move to Environment",
+    "menuItem": "Move to {{name}}",
+    "dropReady": "Drop to move to {{name}}",
+    "dropResolve": "Drop to confirm moving to {{name}}",
+    "dropBlockedOffline": "{{name}} is offline",
+    "dropBlockedNoProject": "{{name}} doesn’t have this project",
+    "dropBlockedNoAgent": "No available agent on {{name}}",
+    "dropBlockedHer": "Her conversations can’t be moved yet",
+    "dropBlockedArchived": "Archived tasks can’t be moved",
+    "dropBlockedUnsupported": "Update Hermesh on {{name}} to move tasks",
+    "dropBlockedDisk": "Not enough free space on {{name}}",
+    "rowMovingOut": "Moving to {{name}}…",
+    "rowMovingIn": "Receiving {{pct}}%",
+    "rowPreparingIn": "Preparing…",
+    "rowRestoringIn": "Restoring…",
+    "rowCancel": "Cancel",
+    "rowFailed": "Move failed"
   }
 }

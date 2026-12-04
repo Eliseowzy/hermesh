@@ -784,3 +784,11 @@ func (l *localService) WatchSessions(ctx context.Context, _ *localv1.WatchSessio
 	}
 	return l.o().WatchSessions(ctx, stream.Send)
 }
+
+func (l *localService) MigrateSession(ctx context.Context, req *localv1.MigrateSessionRequest, stream *connect.ServerStream[localv1.MigrateSessionProgress]) error {
+	return l.o().MigrateSession(ctx, req, stream.Send)
+}
+
+func (l *localService) CancelSessionMigration(ctx context.Context, req *localv1.CancelSessionMigrationRequest) (*localv1.CancelSessionMigrationResponse, error) {
+	return l.o().CancelSessionMigration(ctx, req)
+}

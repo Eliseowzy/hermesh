@@ -189,20 +189,24 @@ func (n *Machine) openSessions() error {
 		toolTimeout = -1
 	}
 	eng, err := kernel.Open(kernel.Config{
-		DataDir:               n.cfg.DataDir,
-		WorktreesDir:          n.cfg.WorktreesDir,
-		MachineID:             n.machineID,
-		AutoImportEvery:       autoImportEvery(),
-		Logger:                n.log,
-		Drivers:               drivers,
-		IncludeScripted:       includeScripted,
-		IdleTTL:               idleTTL,
-		StallTimeout:          stallTimeout,
-		ToolTimeout:           toolTimeout,
-		TurnTimeout:           n.cfg.Limits.TurnTimeout,
-		RetryDelay:            n.cfg.Limits.RetryDelay,
-		QuestionTimeout:       30 * time.Minute,
-		MachineMaxMode:        n.maxRuntimeMode(),
+		DataDir:         n.cfg.DataDir,
+		WorktreesDir:    n.cfg.WorktreesDir,
+		MachineID:       n.machineID,
+		AutoImportEvery: autoImportEvery(),
+		Logger:          n.log,
+		Drivers:         drivers,
+		IncludeScripted: includeScripted,
+		IdleTTL:         idleTTL,
+		StallTimeout:    stallTimeout,
+		ToolTimeout:     toolTimeout,
+		TurnTimeout:     n.cfg.Limits.TurnTimeout,
+		RetryDelay:      n.cfg.Limits.RetryDelay,
+		QuestionTimeout: 30 * time.Minute,
+		MachineMaxMode:  n.maxRuntimeMode(),
+		DiskFree: func(path string) (uint64, bool) {
+			free, _, ok := diskSpaceNearest(path)
+			return free, ok
+		},
 		IsPaused:              n.isPaused,
 		DefaultAgent:          n.defaultAgent,
 		AgentReady:            n.agentReady,

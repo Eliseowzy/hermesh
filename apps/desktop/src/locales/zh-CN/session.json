@@ -236,5 +236,27 @@
   "panel": {
     "title": "侧边面板",
     "newTab": "新建标签页"
+  },
+  "migration": {
+    "waitingTitle": "等待当前回答完成后迁移到「{{name}}」…",
+    "movingTitle": "正在迁移到「{{name}}」",
+    "stepPrepare": "准备改动",
+    "stepTransfer": "传送到「{{name}}」",
+    "stepRestore": "恢复工作区",
+    "doneTitle": "已迁移到「{{name}}」",
+    "failedTitle": "未能迁至「{{name}}」：{{reason}}",
+    "cancelledTitle": "已取消迁移，原任务和改动完好保留",
+    "queuedHint": "迁移完成后将自动发送排队中的消息",
+    "composerPlaceholder": "迁移中也可直接发指令，完成后自动在「{{name}}」继续…",
+    "cancel": "取消",
+    "retry": "重试",
+    "close": "关闭",
+    "dividerMoved": "已从「{{from}}」迁移到「{{to}}」",
+    "dividerAgent": "改用 {{agent}}",
+    "dividerIgnored": "未同步 {{files}}",
+    "dividerSyncAction": "同步过来",
+    "dividerSyncing": "正在同步…",
+    "dividerSynced": "已同步本地配置",
+    "envPillLabel": "迁移到其他环境"
   }
 }

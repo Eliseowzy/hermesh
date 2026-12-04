@@ -236,5 +236,27 @@
   "panel": {
     "title": "Side Panel",
     "newTab": "New Tab"
+  },
+  "migration": {
+    "waitingTitle": "Waiting for current reply before moving to {{name}}…",
+    "movingTitle": "Moving to {{name}}",
+    "stepPrepare": "Prepare changes",
+    "stepTransfer": "Send to {{name}}",
+    "stepRestore": "Restore workspace",
+    "doneTitle": "Moved to {{name}}",
+    "failedTitle": "Couldn’t move to {{name}}: {{reason}}",
+    "cancelledTitle": "Move cancelled. Your task and changes are untouched.",
+    "queuedHint": "Queued message will send automatically once moved",
+    "composerPlaceholder": "Send a message now — it will run on {{name}} once moved…",
+    "cancel": "Cancel",
+    "retry": "Retry",
+    "close": "Close",
+    "dividerMoved": "Moved from {{from}} to {{to}}",
+    "dividerAgent": "Switched to {{agent}}",
+    "dividerIgnored": "{{files}} not synced",
+    "dividerSyncAction": "Sync over",
+    "dividerSyncing": "Syncing…",
+    "dividerSynced": "Local config synced",
+    "envPillLabel": "Move to another environment"
   }
 }

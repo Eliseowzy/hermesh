@@ -86,10 +86,12 @@ import { keys, ownKeys } from "./platform";
 import { openRemoteDesktop } from "./screen/ScreenPanel";
 import { canShowRemoteDesktopInMenu } from "./screenModel";
 import { TitleInput, archive, archiveMenuLabel, canArchive, confirmDelete, grantLabel, togglePin, unarchive } from "./Sidebar";
+import { isMigrationActivePhase, migrationDropBadgeText, preflightForDesktop } from "./migration";
 import { errorText, useStore, type RewindTurnChoice } from "./store";
 import { importAgent, importsFrom, useImportables, waiting } from "./importJobs";
 import { Background, BackgroundLine, openBackground } from "./session/Background";
 import { ChatFrame, Failed, PromptNote, QuoteShow, Row, Stale, Unread, UserBubble, rowHeights, rowsOf, type ChatRow } from "./session/Chat";
+import { MigrationBanner } from "./session/MigrationBanner";
 import { addQuote, flashWords, MarkedWords, QuotesTray, SelectionPill, sendsAlone, type Quote } from "./quoting";
 import type { VirtualRows } from "./session/useVirtualRows";
 import { keepAttachmentBlob } from "./session/attachments";
@@ -337,6 +339,7 @@ export function SessionPage() {
   const [managingRunId, setManagingRunId] = useState<string>("");
   const [retryingTurn, setRetryingTurn] = useState<boolean>(false);
   const [moreMenu, setMoreMenu] = useState<{ anchor: HTMLElement; keyboard: boolean } | null>(null);
+  const [envMenu, setEnvMenu] = useState<{ anchor: HTMLElement; keyboard: boolean } | null>(null);
   useEffect(() => {
     setEditingRunId("");
     setEditingText("");
@@ -1001,6 +1004,13 @@ export function SessionPage() {
     const sentQuotes = activeSessionId ? (quotesBy[activeSessionId] ?? []) : [];
     if (!text && attachments.length === 0 && !sendsAlone(sentQuotes)) return;
     if (activeSessionId) {
+      const liveMig = st.migrations[activeSessionId];
+      if (isMigrationActivePhase(liveMig?.phase) && text) {
+        clearDraft(sessionDraftKey(activeSessionId));
+        setSlashOpenKey(null);
+        st.queueMigrationPrompt(activeSessionId, text);
+        return;
+      }
       if (text === "/rewind" && attachments.length === 0 && canRewindOrFork && rewindTurnChoices.length > 0) {
         clearDraft(sessionDraftKey(activeSessionId));
         setSlashOpenKey(null);
@@ -2137,12 +2147,60 @@ export function SessionPage() {
             {activeSessionId ? "…" : starting ? (firstLine(starting.req.initialPrompt ?? "") || t("launch.title")) : t("launch.title")}
           </h2>
         )}
-        {activeSessionId && currentSession && (
-          <span className="th-where" data-testid="session-where">
-            <Icon name={targetMachine?.local ? "laptop" : "server"} />
-            {targetMachine?.machineName ?? currentSession.machineId} · {currentSession.projectId === SCRATCH_PROJECT ? t("launch.scratch") : currentSession.projectId}
-          </span>
-        )}
+        {activeSessionId && currentSession && (() => {
+          const otherMachines = st.machines.filter((m) => m.machineId !== currentSession.machineId);
+          const canSwitchEnv = !archived && otherMachines.length > 0;
+          return (
+            <span className="th-where" data-testid="session-where">
+              {canSwitchEnv ? (
+                <button
+                  type="button"
+                  className="th-env-btn no-drag"
+                  aria-haspopup="menu"
+                  aria-expanded={Boolean(envMenu)}
+                  title={ts("migration.envPillLabel")}
+                  data-testid="toolbar-env-pill"
+                  onClick={(e) => setEnvMenu(envMenu ? null : { anchor: e.currentTarget, keyboard: e.detail === 0 })}
+                >
+                  <Icon name={targetMachine?.local ? "laptop" : "server"} />
+                  <span>{targetMachine?.machineName ?? currentSession.machineId}</span>
+                  <span className="th-env-caret" aria-hidden="true">▾</span>
+                </button>
+              ) : (
+                <>
+                  <Icon name={targetMachine?.local ? "laptop" : "server"} />
+                  {targetMachine?.machineName ?? currentSession.machineId}
+                </>
+              )}
+              {" · "}
+              {currentSession.projectId === SCRATCH_PROJECT ? t("launch.scratch") : currentSession.projectId}
+            </span>
+          );
+        })()}
+        {envMenu && activeSessionId && currentSession && (() => {
+          const others = st.machines.filter((m) => m.machineId !== currentSession.machineId);
+          const envItems: MenuEntry[] = others.map((m) => {
+            const pre = preflightForDesktop(currentSession, m.machineId, st.machines, st.projects);
+            const name = m.machineName || m.machineId;
+            return {
+              id: `env:${m.machineId}`,
+              label: tc("migration.menuItem", { name }),
+              disabled: pre.level === "blocked",
+              title: pre.level === "blocked" ? migrationDropBadgeText(pre, name) : undefined,
+              run: () => st.requestMigrateSession(currentSession, m.machineId),
+            };
+          });
+          return (
+            <PopMenu
+              anchor={envMenu.anchor}
+              keyboard={envMenu.keyboard}
+              align="left"
+              label={ts("migration.envPillLabel")}
+              items={envItems}
+              onClose={() => setEnvMenu(null)}
+            />
+          );
+        })()}
       </div>
       {activeSessionId && allBgTasks.length > 0 && !background && (
         <button
@@ -2322,10 +2380,33 @@ export function SessionPage() {
     );
   }
 
+  const activeMigration = activeSessionId ? st.migrations[activeSessionId] : undefined;
+  const isMigratingNow = isMigrationActivePhase(activeMigration?.phase);
+
   return (
     <div className={`spage ${filesOpen || background ? "bgopen" : ""}`}>
       <div className="scol">
         <GlassBar className="ctool drag" flat={!activeSessionId || !underBar}>{header}</GlassBar>
+        {activeMigration && (
+          <MigrationBanner
+            job={activeMigration}
+            onCancel={() => void st.cancelMigration(activeMigration.migrationId)}
+            onRetry={() => {
+              if (!currentSession) return;
+              st.startMigration({
+                session: currentSession,
+                targetMachineId: activeMigration.targetMachineId,
+                targetProjectId: activeMigration.targetProjectId,
+                targetModel: activeMigration.targetModel,
+                runningPolicy: activeMigration.runningPolicy,
+                excludePaths: activeMigration.excludePaths,
+                allowLargeTransfer: activeMigration.allowLargeTransfer,
+                queuedPrompt: activeMigration.queuedPrompt,
+              });
+            }}
+            onDismiss={() => st.dismissMigration(activeSessionId!)}
+          />
+        )}
         {!activeSessionId && starting ? (
           // From Send until the machine answers, as the session's page will be: the owner's message, faded, with where it
           // is under it ("Sending…" once that takes 400 ms), or why it was not sent, with Try Again and Edit.
@@ -2487,7 +2568,13 @@ export function SessionPage() {
                             liveSteer={canLiveSteer}
                             waitingInput={waitingInput}
                             sending={busySend}
-                            placeholder={running ? (canLiveSteer ? t("composer.placeholderSteer") : t("composer.placeholderRunning")) : t("composer.placeholderIdle")}
+                            placeholder={
+                              isMigratingNow && activeMigration
+                                ? ts("migration.composerPlaceholder", { name: activeMigration.targetMachineName })
+                                : running
+                                  ? (canLiveSteer ? t("composer.placeholderSteer") : t("composer.placeholderRunning"))
+                                  : t("composer.placeholderIdle")
+                            }
                             attachments={attachments}
                             onAttach={handleAttachFiles}
                             onRemove={(sha) => removeDraftAttachment(draftKey, sha)}

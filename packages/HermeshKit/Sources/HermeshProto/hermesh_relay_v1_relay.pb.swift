@@ -3474,7 +3474,7 @@ nonisolated extension Hermesh_Relay_V1_MachineUpdate: SwiftProtobuf.Message, Swi
         var hadOneofValue = false
         if let current = self.update {
           hadOneofValue = true
-          if case .rootChain(let m) = current {v = m}
+          if case .rootChain(let m) = current {v = m; self.update = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -3487,7 +3487,7 @@ nonisolated extension Hermesh_Relay_V1_MachineUpdate: SwiftProtobuf.Message, Swi
         var hadOneofValue = false
         if let current = self.update {
           hadOneofValue = true
-          if case .revocations(let m) = current {v = m}
+          if case .revocations(let m) = current {v = m; self.update = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -3500,7 +3500,7 @@ nonisolated extension Hermesh_Relay_V1_MachineUpdate: SwiftProtobuf.Message, Swi
         var hadOneofValue = false
         if let current = self.update {
           hadOneofValue = true
-          if case .machineCert(let m) = current {v = m}
+          if case .machineCert(let m) = current {v = m; self.update = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -3513,7 +3513,7 @@ nonisolated extension Hermesh_Relay_V1_MachineUpdate: SwiftProtobuf.Message, Swi
         var hadOneofValue = false
         if let current = self.update {
           hadOneofValue = true
-          if case .pushTargets(let m) = current {v = m}
+          if case .pushTargets(let m) = current {v = m; self.update = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -3526,7 +3526,7 @@ nonisolated extension Hermesh_Relay_V1_MachineUpdate: SwiftProtobuf.Message, Swi
         var hadOneofValue = false
         if let current = self.update {
           hadOneofValue = true
-          if case .grants(let m) = current {v = m}
+          if case .grants(let m) = current {v = m; self.update = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -3539,7 +3539,7 @@ nonisolated extension Hermesh_Relay_V1_MachineUpdate: SwiftProtobuf.Message, Swi
         var hadOneofValue = false
         if let current = self.update {
           hadOneofValue = true
-          if case .syncTargets(let m) = current {v = m}
+          if case .syncTargets(let m) = current {v = m; self.update = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {

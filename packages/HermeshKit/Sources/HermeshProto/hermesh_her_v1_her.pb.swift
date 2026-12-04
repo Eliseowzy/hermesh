@@ -507,7 +507,7 @@ nonisolated extension Hermesh_Her_V1_OpenEvent: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.kind {
           hadOneofValue = true
-          if case .opened(let m) = current {v = m}
+          if case .opened(let m) = current {v = m; self.kind = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -520,7 +520,7 @@ nonisolated extension Hermesh_Her_V1_OpenEvent: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.kind {
           hadOneofValue = true
-          if case .notification(let m) = current {v = m}
+          if case .notification(let m) = current {v = m; self.kind = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -722,7 +722,7 @@ nonisolated extension Hermesh_Her_V1_UploadRequest: SwiftProtobuf.Message, Swift
         var hadOneofValue = false
         if let current = self.part {
           hadOneofValue = true
-          if case .start(let m) = current {v = m}
+          if case .start(let m) = current {v = m; self.part = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -889,7 +889,7 @@ nonisolated extension Hermesh_Her_V1_DownloadResponse: SwiftProtobuf.Message, Sw
         var hadOneofValue = false
         if let current = self.part {
           hadOneofValue = true
-          if case .start(let m) = current {v = m}
+          if case .start(let m) = current {v = m; self.part = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {

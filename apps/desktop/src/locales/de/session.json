@@ -236,5 +236,27 @@
   "panel": {
     "title": "Seitenleiste",
     "newTab": "Neuer Tab"
+  },
+  "migration": {
+    "waitingTitle": "Warte auf aktuelle Antwort vor dem Verschieben nach „{{name}}“…",
+    "movingTitle": "Wird nach „{{name}}“ verschoben",
+    "stepPrepare": "Änderungen vorbereiten",
+    "stepTransfer": "An „{{name}}“ senden",
+    "stepRestore": "Arbeitsbereich wiederherstellen",
+    "doneTitle": "Nach „{{name}}“ verschoben",
+    "failedTitle": "Verschieben nach „{{name}}“ fehlgeschlagen: {{reason}}",
+    "cancelledTitle": "Verschieben abgebrochen. Aufgabe und Änderungen bleiben unverändert.",
+    "queuedHint": "Wartende Nachricht wird nach dem Verschieben automatisch gesendet",
+    "composerPlaceholder": "Jetzt Nachricht senden – sie startet nach dem Verschieben auf „{{name}}“…",
+    "cancel": "Abbrechen",
+    "retry": "Erneut versuchen",
+    "close": "Schließen",
+    "dividerMoved": "Von „{{from}}“ nach „{{to}}“ verschoben",
+    "dividerAgent": "Gewechselt zu {{agent}}",
+    "dividerIgnored": "{{files}} nicht synchronisiert",
+    "dividerSyncAction": "Synchronisieren",
+    "dividerSyncing": "Synchronisiere…",
+    "dividerSynced": "Lokale Konfiguration synchronisiert",
+    "envPillLabel": "In andere Umgebung verschieben"
   }
 }

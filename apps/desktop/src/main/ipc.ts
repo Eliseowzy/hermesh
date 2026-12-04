@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, shell, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerSaveBlocker, shell, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from "electron";
 import path from "node:path";
 import type { Command, MenuItem, MenuState, PageRect, Preferences, TerminalCommand } from "../shared/bridge";
 import { i18n } from "../shared/i18n";
@@ -414,4 +414,24 @@ export function registerIPC() {
   ipcMain.handle("set-auto-download", (e, on: unknown) => (trusted(e) && typeof on === "boolean" ? setAutoDownload(on) : null));
   ipcMain.handle("github-star-check", (e) => (trusted(e) ? checkGitHubStar() : "offline"));
   ipcMain.handle("github-star-put", (e, preferWeb: unknown) => (trusted(e) ? starGitHubRepo(preferWeb === true) : "opened"));
+
+  // Prevent app suspension while cross-environment session migration is actively transferring.
+  let migrationPowerBlockerId: number | null = null;
+  const releaseMigrationPowerHold = () => {
+    if (migrationPowerBlockerId !== null && powerSaveBlocker.isStarted(migrationPowerBlockerId)) {
+      powerSaveBlocker.stop(migrationPowerBlockerId);
+    }
+    migrationPowerBlockerId = null;
+  };
+  app.on("before-quit", releaseMigrationPowerHold);
+  ipcMain.on("migration-power-hold", (e, active: unknown) => {
+    if (!trusted(e)) return;
+    if (active === true) {
+      if (migrationPowerBlockerId === null || !powerSaveBlocker.isStarted(migrationPowerBlockerId)) {
+        migrationPowerBlockerId = powerSaveBlocker.start("prevent-app-suspension");
+      }
+    } else {
+      releaseMigrationPowerHold();
+    }
+  });
 }

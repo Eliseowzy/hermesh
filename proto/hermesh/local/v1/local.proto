@@ -217,6 +217,10 @@ service LocalService {
   // push token and notice key, signed with its device key and sent to the
   // relay, which hands them to the owner's machines.
   rpc RegisterPush(RegisterPushRequest) returns (RegisterPushResponse);
+
+  // Cross-environment session migration (docs/session-migration.md).
+  rpc MigrateSession(MigrateSessionRequest) returns (stream MigrateSessionProgress);
+  rpc CancelSessionMigration(CancelSessionMigrationRequest) returns (CancelSessionMigrationResponse);
 }
 
 message WatchRequest {}
@@ -949,6 +953,8 @@ message Project {
   string path = 7;
   // Its folder is a git repository (hermesh.machine.v1.Project.repo).
   bool repo = 8;
+  // Normalized Git repository fingerprint for cross-environment matching.
+  hermesh.machine.v1.RepoIdentity repo_identity = 9;
 }
 
 message ListProjectsRequest {
@@ -1521,3 +1527,77 @@ message OpenScreenTicketResponse {
   uint32 port = 1;
   string token = 2;
 }
+
+enum MigrationRunningPolicy {
+  MIGRATION_RUNNING_POLICY_UNSPECIFIED = 0;
+  MIGRATION_RUNNING_POLICY_WAIT_TURN_END = 1;
+  MIGRATION_RUNNING_POLICY_INTERRUPT_NOW = 2;
+}
+
+enum MigrationPhase {
+  MIGRATION_PHASE_UNSPECIFIED = 0;
+  MIGRATION_PHASE_WAITING_TURN = 1;
+  MIGRATION_PHASE_PREPARING = 2;
+  MIGRATION_PHASE_TRANSFERRING = 3;
+  MIGRATION_PHASE_RESTORING = 4;
+  MIGRATION_PHASE_FINALIZING = 5;
+  MIGRATION_PHASE_COMPLETED = 6;
+  MIGRATION_PHASE_CANCELLED = 7;
+  MIGRATION_PHASE_FAILED = 8;
+  MIGRATION_PHASE_NEEDS_DECISION = 9;
+}
+
+enum MigrationDecisionKind {
+  MIGRATION_DECISION_KIND_UNSPECIFIED = 0;
+  MIGRATION_DECISION_KIND_OVERSIZE_FILES = 1;
+  MIGRATION_DECISION_KIND_LARGE_TRANSFER = 2;
+  MIGRATION_DECISION_KIND_DISK_FULL = 3;
+}
+
+message MigrationDecision {
+  MigrationDecisionKind kind = 1;
+  uint64 effective_limit_bytes = 2;
+  uint64 base_changes_bytes = 3;
+  uint64 total_transfer_bytes = 4;
+  uint64 disk_free_bytes = 5;
+  uint64 disk_required_bytes = 6;
+  string disk_machine_name = 7;
+  repeated hermesh.session.v1.MigrationFileInfo oversize_files = 8;
+}
+
+message MigrateSessionRequest {
+  string migration_id = 1;
+  string source_session_id = 2;
+  string target_machine_id = 3;
+  // Optional: resolved automatically from repo_identity when empty.
+  string target_project_id = 4;
+  // Optional: inherits source model/agent when empty.
+  hermesh.session.v1.ModelSelection target_model = 5;
+  MigrationRunningPolicy running_policy = 6;
+  // Optional: queued first message to dispatch immediately once migration commits.
+  string queued_prompt = 7;
+  // Relative paths excluded from the migration snapshot (e.g. oversized files skipped by user).
+  repeated string exclude_paths = 8;
+  // User explicitly confirmed a large transfer (>50 MiB desktop / >20 MiB mobile).
+  bool allow_large_transfer = 9;
+  // Initiated from a mobile device (uses tighter 20 MiB soft-confirm threshold).
+  bool mobile_initiator = 10;
+}
+
+message MigrateSessionProgress {
+  string migration_id = 1;
+  MigrationPhase phase = 2;
+  uint64 bytes_transferred = 3;
+  uint64 bytes_total = 4;
+  string new_session_id = 5;
+  string error = 6;
+  repeated string skipped_ignored_files = 7;
+  repeated string skipped_large_files = 8;
+  MigrationDecision decision = 9;
+}
+
+message CancelSessionMigrationRequest {
+  string migration_id = 1;
+}
+
+message CancelSessionMigrationResponse {}

@@ -25,6 +25,7 @@ import { expiringClients } from "./overview/Attention";
 import { keys, ownKeys } from "./platform";
 import { openRemoteDesktop } from "./screen/ScreenPanel";
 import { canShowRemoteDesktopInMenu } from "./screenModel";
+import { isMigrationActivePhase, migrationDropBadgeText, preflightForDesktop, type MigrationJob } from "./migration";
 import { useNow, useStore, type Store } from "./store";
 import { forgetSessionDraft } from "./session/draftMemory";
 import { accountFootModel, type AccountFootModel } from "./accountFoot";
@@ -227,6 +228,7 @@ export function listSections(
     machines,
     her: herClients(st),
     alwaysActive: true,
+    includeEmptyMachines: st.view.group === "machine",
     pinnedOrder: st.pinnedOrder,
     activeOrder: st.activeOrder,
     sectionOrder: st.sectionOrder,
@@ -413,6 +415,7 @@ function Sessions({ now }: { now: Date }) {
         unread={st.unreadSessions.has(s.sessionId)}
         sender={senderName(st, s.createdBy)}
         meta={view.metadata}
+        migration={st.migrations[s.sessionId]}
         renaming={st.renaming === s.sessionId}
         store={latest}
         hover={hoverCtrl}
@@ -589,18 +592,40 @@ function Sessions({ now }: { now: Date }) {
     let started = false;
     let scrollRaf = 0;
     let ghost: HTMLElement | null = null;
+    let ghostBadge: HTMLElement | null = null;
     let dropLine: HTMLElement | null = null;
     let pinDropEl: HTMLElement | null = null;
+    let envHoverEl: HTMLElement | null = null;
+    let pendingEnvId: string | null = null;
+    let envHoverTimer: ReturnType<typeof setTimeout> | null = null;
     type DropTarget =
       | { kind: "pin-dropzone" }
       | { kind: "unpin" }
       | { kind: "section"; secId: string; slot: number }
+      | { kind: "migrate-machine"; machineId: string; status: "ready" | "resolve" | "blocked" }
       | null;
     let target: DropTarget = null;
+
+    const clearEnvHighlight = () => {
+      if (envHoverTimer) {
+        clearTimeout(envHoverTimer);
+        envHoverTimer = null;
+      }
+      pendingEnvId = null;
+      if (envHoverEl) {
+        envHoverEl.classList.remove("drop-ready", "drop-resolve", "drop-blocked");
+        envHoverEl = null;
+      }
+      if (ghostBadge) {
+        ghostBadge.style.display = "none";
+        ghostBadge.className = "drag-badge";
+      }
+    };
 
     const hideIndicators = () => {
       if (dropLine) dropLine.style.display = "none";
       pinDropEl?.classList.remove("over");
+      clearEnvHighlight();
       target = null;
     };
 
@@ -674,6 +699,52 @@ function Sessions({ now }: { now: Date }) {
 
       const curKids = sentFrom(latest.current, sObj);
       const natSecId = naturalSectionKey(latest.current.view, sObj, new Date(), curKids);
+
+      // Cross-environment drag-and-drop when grouped by machine (3-state preflight + 140ms hover debounce).
+      if (latest.current.view.group === "machine") {
+        const machineGroups = [...container.querySelectorAll<HTMLElement>('[data-sec-id^="machine:"]')];
+        const hitGroup = machineGroups.find((g) => {
+          const gr = g.getBoundingClientRect();
+          return clientY >= gr.top && clientY <= gr.bottom;
+        });
+        if (hitGroup) {
+          const hitSecId = hitGroup.dataset.secId!;
+          const targetMachineId = hitSecId.slice("machine:".length);
+          if (targetMachineId && targetMachineId !== sObj.machineId) {
+            dropLine.style.display = "none";
+            const pre = preflightForDesktop(sObj, targetMachineId, latest.current.machines, latest.current.projects);
+            if (pre.level === "same") return;
+            const targetName = latest.current.machines.find((m) => m.machineId === targetMachineId)?.machineName || targetMachineId;
+            target = { kind: "migrate-machine", machineId: targetMachineId, status: pre.level };
+            const applyHighlight = () => {
+              if (envHoverEl && envHoverEl !== hitGroup) {
+                envHoverEl.classList.remove("drop-ready", "drop-resolve", "drop-blocked");
+              }
+              envHoverEl = hitGroup;
+              hitGroup.classList.remove("drop-ready", "drop-resolve", "drop-blocked");
+              hitGroup.classList.add(`drop-${pre.level}`);
+              if (ghostBadge) {
+                ghostBadge.textContent = migrationDropBadgeText(pre, targetName);
+                ghostBadge.className = `drag-badge ${pre.level}`;
+                ghostBadge.style.display = "inline-flex";
+              }
+            };
+            if (envHoverEl === hitGroup) {
+              applyHighlight();
+            } else if (pendingEnvId !== targetMachineId) {
+              clearEnvHighlight();
+              pendingEnvId = targetMachineId;
+              envHoverTimer = setTimeout(() => {
+                envHoverTimer = null;
+                if (pendingEnvId === targetMachineId) applyHighlight();
+              }, 140);
+            }
+            return;
+          }
+        }
+      }
+      clearEnvHighlight();
+
       const natGroup = container.querySelector<HTMLElement>(`[data-sec-id="${CSS.escape(natSecId)}"]`);
       if (natGroup && !natGroup.querySelector(".grp-h.shut")) {
         const gRect = natGroup.getBoundingClientRect();
@@ -733,6 +804,10 @@ function Sessions({ now }: { now: Date }) {
         ghost.style.width = `${rect.width}px`;
         ghost.style.left = `${rect.left}px`;
         ghost.style.top = `${rect.top}px`;
+        ghostBadge = document.createElement("div");
+        ghostBadge.className = "drag-badge";
+        ghostBadge.style.display = "none";
+        ghost.appendChild(ghostBadge);
         document.body.appendChild(ghost);
 
         dropLine = document.createElement("div");
@@ -755,6 +830,7 @@ function Sessions({ now }: { now: Date }) {
       if (!started) return;
       document.body.classList.remove("is-dragging");
       dragEl.classList.remove("dragging-src");
+      clearEnvHighlight();
       ghost?.remove();
       dropLine?.remove();
       pinDropEl?.remove();
@@ -776,6 +852,14 @@ function Sessions({ now }: { now: Date }) {
     const finish = () => {
       const wasStarted = started;
       const chosen = target;
+      const flyBackGhost = chosen?.kind === "migrate-machine" && chosen.status === "blocked" ? ghost : null;
+      if (flyBackGhost) {
+        ghost = null;
+        flyBackGhost.classList.add("drag-flyback");
+        flyBackGhost.style.top = `${rect.top}px`;
+        flyBackGhost.style.left = `${rect.left}px`;
+        setTimeout(() => flyBackGhost.remove(), 220);
+      }
       cleanup();
       if (!wasStarted) return;
       const swallowClick = (ce: MouseEvent) => {
@@ -788,6 +872,13 @@ function Sessions({ now }: { now: Date }) {
       const curSt = latest.current;
       const curSess = curSt.sessions.find((x) => x.sessionId === id);
       if (!curSess || !chosen) return;
+
+      if (chosen.kind === "migrate-machine") {
+        if (chosen.status !== "blocked") {
+          curSt.requestMigrateSession(curSess, chosen.machineId);
+        }
+        return;
+      }
 
       const curSections = listSections(curSt, new Date());
       if (chosen.kind === "pin-dropzone") {
@@ -855,7 +946,69 @@ function Sessions({ now }: { now: Date }) {
               </button>
               <NewInSection sec={sec} />
             </div>
-            {open && sec.sessions.length === 0 && <div className="side-none">{t("sidebar.noneNow")}</div>}
+            {open && sec.grouping === "machine" && (() => {
+              const incoming = Object.values(st.migrations).filter(
+                (m) => m.targetMachineId === sec.key && isMigrationActivePhase(m.phase),
+              );
+              if (incoming.length === 0) return null;
+              return incoming.map((job) => {
+                const srcSess = sessions.find((x) => x.sessionId === job.sourceSessionId);
+                const title = srcSess ? displayTitle(srcSess) : job.sourceSessionId;
+                const pct =
+                  job.phase === "transferring"
+                    ? Math.min(82, 15 + Math.round((job.bytesTransferred / Math.max(job.bytesTotal, 1)) * 67))
+                    : job.phase === "restoring"
+                      ? 90
+                      : job.phase === "finalizing"
+                        ? 96
+                        : 12;
+                const sub =
+                  job.phase === "waiting" || job.phase === "preparing"
+                    ? t("migration.rowPreparingIn")
+                    : job.phase === "restoring" || job.phase === "finalizing"
+                      ? t("migration.rowRestoringIn")
+                      : t("migration.rowMovingIn", { pct });
+                const isSel = sel.kind === "session" && sel.id === job.sourceSessionId;
+                return (
+                  <div
+                    key={`mig-in:${job.migrationId}`}
+                    className={`srow mig-in ${isSel ? "sel" : ""}`}
+                    role="listitem"
+                    data-testid="migration-incoming-row"
+                    onClick={() => st.select(job.sourceSessionId)}
+                  >
+                    <span className="slogo">
+                      <span className="mig-row-spin" aria-hidden="true" />
+                    </span>
+                    <div className="smain">
+                      <div className="sl1">
+                        <span className="stitle">{title}</span>
+                        {job.phase !== "finalizing" && (
+                          <button
+                            type="button"
+                            className="mig-in-cancel"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void st.cancelMigration(job.migrationId);
+                            }}
+                          >
+                            {t("migration.rowCancel")}
+                          </button>
+                        )}
+                      </div>
+                      <div className="sl2">
+                        <span className="sl2t mig-in-sub">{sub}</span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              });
+            })()}
+            {open && sec.sessions.length === 0 && !(sec.grouping === "machine" && Object.values(st.migrations).some((m) => m.targetMachineId === sec.key && isMigrationActivePhase(m.phase))) && (
+              <div className="side-none">
+                {sec.grouping === "machine" ? t("migration.emptyMachineDrop") : t("sidebar.noneNow")}
+              </div>
+            )}
             {open && slice.visible.map((s) => withTree(s, sec))}
             {open && slice.hiddenCount > 0 && (
               <button className="grp-more" onClick={() => showMore(id, limit, slice.hiddenCount)}>
@@ -1097,7 +1250,7 @@ function sideListTrackerFor(scroller: Element): SideListRunTracker {
  * metadata, who sent the work to which agent, the project and the time. Quick archive/unarchive (when applicable)
  * and ⋯ in the mark's place on hover; right-click for the native menu.
  */
-export const SessionRow = memo(function SessionRow({ s, sel, unread, sender, meta, renaming, store, hover, child, twist, treeRunning, treeMark, onTwist }: {
+export const SessionRow = memo(function SessionRow({ s, sel, unread, sender, meta, renaming, store, hover, child, twist, treeRunning, treeMark, onTwist, migration }: {
   s: Session; sel: boolean; unread?: boolean; sender: string; meta: boolean; renaming: boolean; store: RefObject<Store>; hover?: RefObject<RowHoverController>;
   /** Work under a conversation with Her: no pin of its own, and it goes where the conversation goes. */
   child?: boolean;
@@ -1106,6 +1259,7 @@ export const SessionRow = memo(function SessionRow({ s, sel, unread, sender, met
   treeRunning?: boolean;
   treeMark?: "waiting" | "failed" | "unread";
   onTwist?: (id: string) => void;
+  migration?: MigrationJob;
 }) {
   const { t } = useTranslation("common");
   const archived = s.status === SessionStatus.ARCHIVED;
@@ -1133,10 +1287,12 @@ export const SessionRow = memo(function SessionRow({ s, sel, unread, sender, met
   const [menu, setMenu] = useState<{ x: number; y: number; key: boolean } | null>(null);
   const [pendingTitle, setPendingTitle] = useState<string | null>(null);
   const shownTitle = pendingTitle ?? displayTitle(s);
+  const migActive = isMigrationActivePhase(migration?.phase);
+  const migFailed = migration?.phase === "failed";
   return (
     <div
       ref={rowElRef}
-      className={`srow ${renaming ? "renaming" : "has-act"} ${sel ? "sel" : ""} ${menu ? "menu-open" : ""} ${archived ? "arch" : ""} ${twist ? "tree" : ""}`}
+      className={`srow ${renaming ? "renaming" : "has-act"} ${sel ? "sel" : ""} ${menu ? "menu-open" : ""} ${archived ? "arch" : ""} ${twist ? "tree" : ""} ${migActive ? "migrating" : ""} ${migFailed ? "mig-failed" : ""}`}
       role="listitem"
       data-session-id={s.sessionId}
       data-child={child || undefined}
@@ -1249,12 +1405,20 @@ export const SessionRow = memo(function SessionRow({ s, sel, unread, sender, met
           )}
           {menu && <RowMenu s={s} at={menu} store={store} onClose={() => setMenu(null)} />}
         </div>
-        {meta && (
+        {(meta || migActive || migFailed) && (
           <div className="sl2">
-            <span className="sl2t">
-              {isHerConversation(s) ? t("sidebar.sentToHer") : child ? `${codingAgentShort(s.agent)} · ${s.projectId}` : `${sender} → ${codingAgentShort(s.agent)} · ${s.projectId}`}
+            <span className={`sl2t ${migFailed ? "mig-err" : ""}`}>
+              {migActive && migration
+                ? t("migration.rowMovingOut", { name: migration.targetMachineName })
+                : migFailed
+                  ? t("migration.rowFailed")
+                  : isHerConversation(s)
+                    ? t("sidebar.sentToHer")
+                    : child
+                      ? `${codingAgentShort(s.agent)} · ${s.projectId}`
+                      : `${sender} → ${codingAgentShort(s.agent)} · ${s.projectId}`}
             </span>
-            <RowTime s={s} />
+            {meta && !migActive && !migFailed && <RowTime s={s} />}
           </div>
         )}
       </div>
@@ -1268,9 +1432,25 @@ async function sessionMenu(st: Store, s: Session) {
   const child = !!st.view.nest && [...childrenOf(st.sessions, st.view).values()].some((kids) => kids.includes(s));
   const m = st.machines.find((x) => x.machineId === s.machineId);
   const canRemote = canShowRemoteDesktopInMenu(m, Boolean(st.status?.initialized) && !st.status?.machineOnly);
+  const migTargets = !archived && !child && !isHerConversation(s)
+    ? st.machines.filter((x) => x.machineId !== s.machineId)
+    : [];
   const id = await window.hermesh?.popupMenu([
     { id: "open", label: i18n.t("common:sessionMenu.open") },
     ...(canRemote ? [{ id: "remoteDesktop", label: i18n.t("common:sessionMenu.remoteDesktop") }] : []),
+    ...(migTargets.length > 0
+      ? [
+          { separator: true as const },
+          ...migTargets.map((tm) => {
+            const pre = preflightForDesktop(s, tm.machineId, st.machines, st.projects);
+            return {
+              id: `migrate:${tm.machineId}`,
+              label: i18n.t("common:migration.menuItem", { name: tm.machineName || tm.machineId }),
+              enabled: pre.level !== "blocked",
+            };
+          }),
+        ]
+      : []),
     { separator: true },
     ...(!archived && !child ? [{ id: s.pinned ? "unpin" : "pin", label: i18n.t(s.pinned ? "common:sessionMenu.unpin" : "common:sessionMenu.pin") }] : []),
     { id: "rename", label: i18n.t("common:sessionMenu.rename") },
@@ -1298,6 +1478,10 @@ async function sessionMenu(st: Store, s: Session) {
       return confirmDelete(st, s);
     case "copy":
       return navigator.clipboard.writeText(s.sessionId);
+    default:
+      if (id?.startsWith("migrate:")) {
+        return st.requestMigrateSession(s, id.slice("migrate:".length));
+      }
   }
 }
 
@@ -1317,8 +1501,27 @@ function RowMenu({ s, at, store, onClose }: { s: Session; at: { x: number; y: nu
   const waits = !archived && isArchivable(s) && !canArchive(st, s);
   const m = st.machines.find((x) => x.machineId === s.machineId);
   const canRemote = canShowRemoteDesktopInMenu(m, Boolean(st.status?.initialized) && !st.status?.machineOnly);
+  const migTargets = !archived && !child && !isHerConversation(s)
+    ? st.machines.filter((x) => x.machineId !== s.machineId)
+    : [];
   const items: ({ id: string; label: string; icon?: string; run: () => void; disabled?: boolean; danger?: boolean; title?: string } | null)[] = [
     ...(canRemote ? [{ id: "remoteDesktop", label: t("sessionMenu.remoteDesktop"), icon: "display", run: () => openRemoteDesktop(store.current, s.machineId) }, null] : []),
+    ...(migTargets.length > 0
+      ? [
+          ...migTargets.map((tm) => {
+            const pre = preflightForDesktop(s, tm.machineId, st.machines, st.projects);
+            const name = tm.machineName || tm.machineId;
+            return {
+              id: `migrate:${tm.machineId}`,
+              label: t("migration.menuItem", { name }),
+              disabled: pre.level === "blocked",
+              title: pre.level === "blocked" ? migrationDropBadgeText(pre, name) : undefined,
+              run: () => store.current.requestMigrateSession(s, tm.machineId),
+            };
+          }),
+          null,
+        ]
+      : []),
     ...(!archived && !child ? [{ id: s.pinned ? "unpin" : "pin", label: t(s.pinned ? "sessionMenu.unpin" : "sessionMenu.pin"), run: () => togglePin(store.current, s) }] : []),
     { id: "rename", label: t("sessionMenu.rename"), run: () => store.current.set({ renaming: s.sessionId }) },
     archived

@@ -800,7 +800,7 @@ nonisolated extension Hermesh_Screen_V1_Input: SwiftProtobuf.Message, SwiftProto
         var hadOneofValue = false
         if let current = self.event {
           hadOneofValue = true
-          if case .move(let m) = current {v = m}
+          if case .move(let m) = current {v = m; self.event = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -813,7 +813,7 @@ nonisolated extension Hermesh_Screen_V1_Input: SwiftProtobuf.Message, SwiftProto
         var hadOneofValue = false
         if let current = self.event {
           hadOneofValue = true
-          if case .button(let m) = current {v = m}
+          if case .button(let m) = current {v = m; self.event = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -826,7 +826,7 @@ nonisolated extension Hermesh_Screen_V1_Input: SwiftProtobuf.Message, SwiftProto
         var hadOneofValue = false
         if let current = self.event {
           hadOneofValue = true
-          if case .wheel(let m) = current {v = m}
+          if case .wheel(let m) = current {v = m; self.event = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -839,7 +839,7 @@ nonisolated extension Hermesh_Screen_V1_Input: SwiftProtobuf.Message, SwiftProto
         var hadOneofValue = false
         if let current = self.event {
           hadOneofValue = true
-          if case .key(let m) = current {v = m}
+          if case .key(let m) = current {v = m; self.event = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -852,7 +852,7 @@ nonisolated extension Hermesh_Screen_V1_Input: SwiftProtobuf.Message, SwiftProto
         var hadOneofValue = false
         if let current = self.event {
           hadOneofValue = true
-          if case .text(let m) = current {v = m}
+          if case .text(let m) = current {v = m; self.event = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -865,7 +865,7 @@ nonisolated extension Hermesh_Screen_V1_Input: SwiftProtobuf.Message, SwiftProto
         var hadOneofValue = false
         if let current = self.event {
           hadOneofValue = true
-          if case .showPointer(let m) = current {v = m}
+          if case .showPointer(let m) = current {v = m; self.event = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -878,7 +878,7 @@ nonisolated extension Hermesh_Screen_V1_Input: SwiftProtobuf.Message, SwiftProto
         var hadOneofValue = false
         if let current = self.event {
           hadOneofValue = true
-          if case .clipboard(let m) = current {v = m}
+          if case .clipboard(let m) = current {v = m; self.event = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -1237,7 +1237,7 @@ nonisolated extension Hermesh_Screen_V1_ScreenEvent: SwiftProtobuf.Message, Swif
         var hadOneofValue = false
         if let current = self.event {
           hadOneofValue = true
-          if case .format(let m) = current {v = m}
+          if case .format(let m) = current {v = m; self.event = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -1250,7 +1250,7 @@ nonisolated extension Hermesh_Screen_V1_ScreenEvent: SwiftProtobuf.Message, Swif
         var hadOneofValue = false
         if let current = self.event {
           hadOneofValue = true
-          if case .state(let m) = current {v = m}
+          if case .state(let m) = current {v = m; self.event = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -1263,7 +1263,7 @@ nonisolated extension Hermesh_Screen_V1_ScreenEvent: SwiftProtobuf.Message, Swif
         var hadOneofValue = false
         if let current = self.event {
           hadOneofValue = true
-          if case .clipboard(let m) = current {v = m}
+          if case .clipboard(let m) = current {v = m; self.event = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {

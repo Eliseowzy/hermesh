@@ -768,6 +768,13 @@ func (tx *Tx) DeleteSession(sessionID string) error {
 			return err
 		}
 	}
+	return tx.MarkSessionDeletedTombstone(sessionID, projectID, createdBy)
+}
+
+// MarkSessionDeletedTombstone inserts a deletion tombstone into deleted_sessions
+// without removing the session's rows (used when a session transitions to
+// SESSION_STATUS_MIGRATED so incremental watchers remove it from active lists).
+func (tx *Tx) MarkSessionDeletedTombstone(sessionID, projectID, createdBy string) error {
 	_, err := tx.tx.Exec(
 		`INSERT OR REPLACE INTO deleted_sessions(session_id, project_id, created_by, deleted_at) VALUES(?, ?, ?, ?)`,
 		sessionID, projectID, createdBy, time.Now().UnixMilli(),
@@ -927,8 +934,12 @@ func (s *Store) QuerySessions(f SessionFilter) ([]*sessionv1.Session, error) {
 	if f.Status != sessionv1.SessionStatus_SESSION_STATUS_UNSPECIFIED {
 		q += ` AND status = ?`
 		args = append(args, int32(f.Status))
-	} else if !f.IncludeArchived {
-		q += ` AND archived = 0`
+	} else {
+		q += ` AND status != ?`
+		args = append(args, int32(sessionv1.SessionStatus_SESSION_STATUS_MIGRATED))
+		if !f.IncludeArchived {
+			q += ` AND archived = 0`
+		}
 	}
 	if !f.Since.IsZero() {
 		q += ` AND updated_at > ?`

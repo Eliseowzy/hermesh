@@ -139,6 +139,35 @@ service SessionService {
   rpc ResolvePullRequests(ResolvePullRequestsRequest) returns (ResolvePullRequestsResponse) {
     option (hermesh.options.v1.access) = ACCESS_READ;
   }
+
+  // Cross-environment session migration RPCs (owner-only, docs/session-migration.md).
+  rpc PrepareMigrationSnapshot(PrepareMigrationSnapshotRequest) returns (PrepareMigrationSnapshotResponse) {
+    option (hermesh.options.v1.access) = ACCESS_WRITE;
+  }
+  rpc PrepareMigrationTarget(PrepareMigrationTargetRequest) returns (PrepareMigrationTargetResponse) {
+    option (hermesh.options.v1.access) = ACCESS_WRITE;
+  }
+  rpc GitSendPack(GitSendPackRequest) returns (stream GitWireChunk) {
+    option (hermesh.options.v1.access) = ACCESS_WRITE;
+  }
+  rpc GitReceivePack(stream GitWireChunk) returns (GitReceivePackResponse) {
+    option (hermesh.options.v1.access) = ACCESS_WRITE;
+  }
+  rpc ExportSessionRecords(ExportSessionRecordsRequest) returns (stream SessionRecordChunk) {
+    option (hermesh.options.v1.access) = ACCESS_WRITE;
+  }
+  rpc CommitSessionMigration(stream SessionRecordChunk) returns (CommitSessionMigrationResponse) {
+    option (hermesh.options.v1.access) = ACCESS_WRITE;
+  }
+  rpc FinalizeSessionMigration(FinalizeSessionMigrationRequest) returns (FinalizeSessionMigrationResponse) {
+    option (hermesh.options.v1.access) = ACCESS_WRITE;
+  }
+  rpc AbortSessionMigration(AbortSessionMigrationRequest) returns (AbortSessionMigrationResponse) {
+    option (hermesh.options.v1.access) = ACCESS_WRITE;
+  }
+  rpc SyncMigrationIgnoredFiles(SyncMigrationIgnoredFilesRequest) returns (SyncMigrationIgnoredFilesResponse) {
+    option (hermesh.options.v1.access) = ACCESS_WRITE;
+  }
 }
 
 enum SessionStatus {
@@ -154,6 +183,8 @@ enum SessionStatus {
   SESSION_STATUS_CRASHED = 8;
   // A run is paused waiting on a RuntimeRequest (approval, question, plan, or secret).
   SESSION_STATUS_WAITING_INPUT = 9;
+  // Migrated to another environment: frozen read-only and hidden from regular session lists.
+  SESSION_STATUS_MIGRATED = 10;
 }
 
 // FailureKind classifies why a run or session failed.
@@ -344,6 +375,11 @@ message SessionLineage {
   uint32 forked_from_run_ordinal = 2;
   string relationship = 3;
   bool controllable = 4;
+  string migrated_from_session_id = 5;
+  string migrated_from_machine_id = 6;
+  string migrated_from_machine_name = 7;
+  string migrated_to_session_id = 8;
+  string migrated_to_machine_id = 9;
 }
 
 message ContextWindowUsage {
@@ -775,6 +811,8 @@ enum TurnItemKind {
   TURN_ITEM_KIND_MESSAGE_SENT = 16;
   // Where the session works, set up at its first turn (TurnItem.workspace).
   TURN_ITEM_KIND_WORKSPACE = 17;
+  // Cross-environment migration divider (TurnItem.migration).
+  TURN_ITEM_KIND_ENVIRONMENT_MIGRATION = 18;
 }
 
 message TodoStep {
@@ -830,6 +868,22 @@ message TurnItem {
   // A system notice's kind, for clients to word it: "forked_copy" (the agent went on in a copy
   // of its conversation, which another program of its had open).
   string code = 43;
+  // Cross-environment migration divider payload (when kind == TURN_ITEM_KIND_ENVIRONMENT_MIGRATION).
+  EnvironmentMigrationInfo migration = 44;
+}
+
+message EnvironmentMigrationInfo {
+  string from_machine_id = 1;
+  string from_machine_name = 2;
+  string to_machine_id = 3;
+  string to_machine_name = 4;
+  string from_agent = 5;
+  string to_agent = 6;
+  repeated string skipped_ignored_files = 7;
+  repeated string skipped_large_files = 8;
+  bool ignored_files_synced = 9;
+  string branch = 10;
+  string from_session_id = 11;
 }
 
 // What a session's first turn did to the project's folder before the agent started: a
@@ -1729,4 +1783,188 @@ message ResolvePullRequestsRequest {
 message ResolvePullRequestsResponse {
   repeated ResolvedPullRequest pull_requests = 1;
   repeated string known_hosts = 2;
+}
+
+enum MigrationSessionKind {
+  MIGRATION_SESSION_KIND_UNSPECIFIED = 0;
+  MIGRATION_SESSION_KIND_CODING = 1;
+  // Reserved extension slot for V2 Her conversation migration.
+  MIGRATION_SESSION_KIND_HER_CONVERSATION = 2;
+}
+
+message MigrationFileInfo {
+  string path = 1;
+  uint64 size_bytes = 2;
+}
+
+message MigrationBlobMeta {
+  string sha256 = 1;
+  string name = 2;
+  string mime_type = 3;
+  uint64 size_bytes = 4;
+}
+
+message PrepareMigrationSnapshotRequest {
+  string migration_id = 1;
+  string session_id = 2;
+  repeated string exclude_paths = 3;
+  // If true, only scan dirty/untracked sizes and disk headroom without writing Git objects.
+  bool dry_run = 4;
+}
+
+message PrepareMigrationSnapshotResponse {
+  MigrationSessionKind session_kind = 1;
+  string project_id = 2;
+  bool is_git_repo = 3;
+  string branch = 4;
+  string head_oid = 5;
+  string snapshot_ref = 6;
+  repeated string checkpoint_refs = 7;
+  uint64 dirty_bytes = 8;
+  uint64 base_changes_bytes = 9;
+  uint64 untracked_file_count = 10;
+  repeated MigrationFileInfo large_files = 11;
+  repeated string skipped_ignored_files = 12;
+  repeated MigrationBlobMeta blobs = 13;
+  uint64 history_bytes = 14;
+  uint64 src_disk_free_bytes = 15;
+  bool has_conflicts = 16;
+  bool has_dirty_submodules = 17;
+  bool has_case_collision = 18;
+  string case_collision_detail = 19;
+  string src_platform = 20;
+  string src_workdir = 21;
+}
+
+message PrepareMigrationTargetRequest {
+  string migration_id = 1;
+  string target_project_id = 2;
+  bool is_git_repo = 3;
+  string preferred_branch = 4;
+  uint64 dirty_bytes = 5;
+  uint64 history_bytes = 6;
+  repeated MigrationBlobMeta blobs = 7;
+  bool check_case_collision = 8;
+}
+
+message PrepareMigrationTargetResponse {
+  string target_project_id = 1;
+  string new_session_id = 2;
+  // Git Smart HTTP receive-pack advertisement (empty for non-Git scratch sessions).
+  bytes git_info_refs = 3;
+  repeated string missing_blob_sha256s = 4;
+  uint64 target_free_budget_bytes = 5;
+  uint64 disk_free_bytes = 6;
+  uint64 disk_required_bytes = 7;
+  bool disk_insufficient = 8;
+  bool case_insensitive_fs = 9;
+  string target_platform = 10;
+}
+
+message GitSendPackRequest {
+  string migration_id = 1;
+  string session_id = 2;
+  bytes target_info_refs = 3;
+  // Refspecs to push, e.g. "+refs/hermesh/migrate/<id>:refs/hermesh/migrate/<id>".
+  repeated string refspecs = 4;
+}
+
+message GitWireChunk {
+  // Sent on the first chunk of GitReceivePack to route to the target project.
+  string migration_id = 1;
+  string target_project_id = 2;
+  bytes data = 3;
+}
+
+message GitReceivePackResponse {
+  uint64 bytes_received = 1;
+}
+
+message ExportSessionRecordsRequest {
+  string migration_id = 1;
+  string session_id = 2;
+  repeated string blob_sha256s = 3;
+  bool include_scratch_tar = 4;
+  repeated string exclude_paths = 5;
+}
+
+message MigrationSessionEnvelope {
+  string migration_id = 1;
+  MigrationSessionKind session_kind = 2;
+  string target_project_id = 3;
+  string new_session_id = 4;
+  string from_machine_id = 5;
+  string from_machine_name = 6;
+  string to_machine_name = 7;
+  string src_platform = 8;
+  string src_workdir = 9;
+  string snapshot_ref = 10;
+  string branch = 11;
+  ModelSelection target_model = 12;
+  repeated string skipped_ignored_files = 13;
+  repeated string skipped_large_files = 14;
+  Session session = 15;
+  repeated Run runs = 16;
+  repeated TurnItem items = 17;
+  repeated Checkpoint checkpoints = 18;
+  repeated RuntimeRequest runtime_requests = 19;
+  repeated string allow_rule_keys = 20;
+}
+
+message MigrationBlobChunk {
+  string sha256 = 1;
+  string name = 2;
+  string mime_type = 3;
+  uint64 total_size = 4;
+  bytes data = 5;
+  bool eof = 6;
+}
+
+message SessionRecordChunk {
+  oneof payload {
+    MigrationSessionEnvelope envelope = 1;
+    MigrationBlobChunk blob = 2;
+    bytes scratch_tar_chunk = 3;
+  }
+}
+
+message CommitSessionMigrationResponse {
+  Session session = 1;
+}
+
+message FinalizeSessionMigrationRequest {
+  string migration_id = 1;
+  string session_id = 2;
+  string migrated_to_session_id = 3;
+  string migrated_to_machine_id = 4;
+}
+
+message FinalizeSessionMigrationResponse {}
+
+message AbortSessionMigrationRequest {
+  string migration_id = 1;
+  string session_id = 2;
+}
+
+message AbortSessionMigrationResponse {}
+
+message SyncMigrationIgnoredFilesRequest {
+  string machine_id = 1;
+  string session_id = 2;
+  string from_machine_id = 3;
+  string from_session_id = 4;
+  repeated string paths = 5;
+  // Populated by Owner when delivering files to target; empty when requesting export from source.
+  repeated SyncedIgnoredFile files = 6;
+}
+
+message SyncedIgnoredFile {
+  string path = 1;
+  bytes data = 2;
+  uint32 mode = 3;
+}
+
+message SyncMigrationIgnoredFilesResponse {
+  repeated SyncedIgnoredFile files = 1;
+  uint32 synced_count = 2;
 }

@@ -5,7 +5,7 @@ import { FailureKind, QuestionResolution, type AttachmentRef, type Failure, type
 import {
   agoText, codingAgentTitle, dateOf, failureAdvice, failureHeadline, failureTitle, isArchivable,
   interrupter, isInterruption, settledQuestionRows, stepSummary, switchEndpointLabel, toolObject, toolSummary, toolVerb,
-  turnTimeLine, workspaceDetails, workspaceSwitchFailureCopy, workspaceTitle, type FailedWorkspaceSwitch, type ModelSwitchRow, type Step, type WorkspaceRow,
+  turnTimeLine, workspaceDetails, workspaceSwitchFailureCopy, workspaceTitle, type FailedWorkspaceSwitch, type MigrationRow, type ModelSwitchRow, type Step, type WorkspaceRow,
 } from "@hermesh/core";
 import { AgentLogo, Mark, agentName } from "@hermesh/ui";
 import { sessions as sessionApi } from "../api";
@@ -361,7 +361,7 @@ function previousTurn(items: Step[], i: number): Date | undefined {
 export type ChatRow = VirtualRow & { it: Step; end: boolean; live: boolean; previous: Date | undefined };
 
 /** Each kind's height until rows of it are measured: only how long the scrollbar is depends on it. */
-export const rowHeights: Record<string, number> = { turn: 30, user: 64, agent: 220, tools: 32, question: 80, turnEnd: 36, message: 100, error: 36, workspace: 32, notice: 32, modelSwitch: 30 };
+export const rowHeights: Record<string, number> = { turn: 30, user: 64, agent: 220, tools: 32, question: 80, turnEnd: 36, message: 100, error: 36, workspace: 32, notice: 32, modelSwitch: 30, migration: 40 };
 
 /**
  * The rows the conversation draws, in order: the items but those that draw nothing (a time line within half an hour of
@@ -448,6 +448,10 @@ function sameStep(a: Step, b: Step): boolean {
     case "modelSwitch": {
       const s = b as typeof a;
       return a.from.instanceId === s.from.instanceId && a.from.model === s.from.model && a.to.instanceId === s.to.instanceId && a.to.model === s.to.model;
+    }
+    case "migration": {
+      const m = b as typeof a;
+      return a.info === m.info || (a.info.ignoredFilesSynced === m.info.ignoredFilesSynced && a.info.skippedIgnoredFiles.length === m.info.skippedIgnoredFiles.length);
     }
     default:
       return true;
@@ -570,6 +574,8 @@ function RowView({ it, rowKey, end, live, sessionId, machineId, providers, clien
       return <div className="tnote">{t("chat.forkedCopy")}</div>;
     case "modelSwitch":
       return <ModelSwitchLine row={it} machineId={machineId} providers={providers} />;
+    case "migration":
+      return <MigrationDivider row={it} sessionId={sessionId} />;
     case "error": {
       const e = it.error;
       // Stopped before its turn began (queued or starting): an interruption, not a failure.
@@ -577,6 +583,61 @@ function RowView({ it, rowKey, end, live, sessionId, machineId, providers, clien
       return <FailLine id={rowKey} title={e.failure ? t("chat.failedWith", { title: failureTitle(e.failure.kind, e.failure) }) : t("chat.failed")} message={e.message} />;
     }
   }
+}
+
+function MigrationDivider({ row, sessionId }: { row: MigrationRow; sessionId: string }) {
+  const { t } = useTranslation("session");
+  const st = useStore();
+  const [syncing, setSyncing] = useState(false);
+  const [syncedLocal, setSyncedLocal] = useState(false);
+  const info = row.info;
+  const from = info.fromMachineName || info.fromMachineId;
+  const to = info.toMachineName || info.toMachineId;
+  const switchedAgent = Boolean(info.fromAgent && info.toAgent && info.fromAgent !== info.toAgent);
+  const synced = info.ignoredFilesSynced || syncedLocal;
+  const pendingIgnored = synced ? [] : info.skippedIgnoredFiles;
+  const ignoredLabel = pendingIgnored.length <= 2 ? pendingIgnored.join("、") : `${pendingIgnored.slice(0, 2).join("、")}…`;
+
+  const syncIgnored = async () => {
+    if (syncing || pendingIgnored.length === 0) return;
+    setSyncing(true);
+    try {
+      await sessionApi.syncMigrationIgnoredFiles({
+        sessionId,
+        fromMachineId: info.fromMachineId,
+        fromSessionId: info.fromSessionId,
+        paths: pendingIgnored,
+      });
+      setSyncedLocal(true);
+    } catch (e) {
+      st.show(e instanceof Error ? e.message : String(e), undefined, true);
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  return (
+    <div className="mig-divider" role="status" data-testid="migration-divider">
+      <span className="mig-div-line" aria-hidden="true" />
+      <span className="mig-div-body">
+        <span className="mig-div-ok" aria-hidden="true">✓</span>
+        <span>{t("migration.dividerMoved", { from, to })}</span>
+        {switchedAgent && <span> · {t("migration.dividerAgent", { agent: agentName(info.toAgent) })}</span>}
+        {pendingIgnored.length > 0 && (
+          <>
+            <span className="mig-div-muted"> · {t("migration.dividerIgnored", { files: ignoredLabel })}</span>
+            <button type="button" className="link mig-div-sync" disabled={syncing} onClick={() => void syncIgnored()}>
+              {syncing ? t("migration.dividerSyncing") : t("migration.dividerSyncAction")}
+            </button>
+          </>
+        )}
+        {synced && info.skippedIgnoredFiles.length === 0 && syncedLocal && (
+          <span className="mig-div-muted"> · {t("migration.dividerSynced")}</span>
+        )}
+      </span>
+      <span className="mig-div-line" aria-hidden="true" />
+    </div>
+  );
 }
 
 /** Who sent work in when it isn't the owner: Her, or another of the owner's agents (its grant, while still known). */

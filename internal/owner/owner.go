@@ -118,7 +118,11 @@ type Owner struct {
 	seen        string
 	localCancel context.CancelFunc
 	localDone   chan struct{} // closed once the local machine stopped and closed
-	runCtx      context.Context
+
+	migMu      sync.Mutex
+	migCancels map[string]context.CancelFunc // migration_id -> cancel func
+	migHealed  map[string]bool               // old_session_id -> proxy finalize in-flight or done
+	runCtx     context.Context
 
 	// erasing: the erase this device started, until FinishErase (erase.go).
 	erasing *eraseRun
@@ -3312,7 +3316,7 @@ func (o *Owner) listProjectsOnline(ctx context.Context, on []*localv1.Machine, o
 		defer mu.Unlock()
 		for _, p := range res.Projects {
 			out.Projects = append(out.Projects, &localv1.Project{MachineId: meta.MachineId, ProjectId: p.ProjectId, DefaultBaseRef: p.DefaultBaseRef, Workspace: p.Workspace,
-				Description: p.Description, Agents: p.Agents, Path: p.Path, Repo: p.Repo})
+				Description: p.Description, Agents: p.Agents, Path: p.Path, Repo: p.Repo, RepoIdentity: p.RepoIdentity})
 		}
 	}
 	bad, err := o.fanOut(ctx, ask, func(l *machine.Local, meta *localv1.Machine) error {
@@ -3696,6 +3700,11 @@ func (o *Owner) ListSessions(ctx context.Context, req *localv1.ListSessionsReque
 			cs = machine.BasicSession(cs)
 		}
 		out.Sessions = append(out.Sessions, cs)
+	}
+	var heals []migrationFinalizeHeal
+	out.Sessions, heals = convergeMigratedSessionsWithHeals(out.Sessions)
+	if len(heals) > 0 {
+		o.healDanglingMigrations(heals)
 	}
 	if req.Limit > 0 {
 		out.Sessions, out.Next = onePage(out.Sessions, int(req.Limit), req.Before, more)

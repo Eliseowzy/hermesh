@@ -117,6 +117,152 @@ public nonisolated enum Hermesh_Local_V1_WorkDimension: SwiftProtobuf.Enum, Swif
 
 }
 
+public nonisolated enum Hermesh_Local_V1_MigrationRunningPolicy: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case unspecified // = 0
+  case waitTurnEnd // = 1
+  case interruptNow // = 2
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .waitTurnEnd
+    case 2: self = .interruptNow
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .waitTurnEnd: return 1
+    case .interruptNow: return 2
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Hermesh_Local_V1_MigrationRunningPolicy] = [
+    .unspecified,
+    .waitTurnEnd,
+    .interruptNow,
+  ]
+
+}
+
+public nonisolated enum Hermesh_Local_V1_MigrationPhase: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case unspecified // = 0
+  case waitingTurn // = 1
+  case preparing // = 2
+  case transferring // = 3
+  case restoring // = 4
+  case finalizing // = 5
+  case completed // = 6
+  case cancelled // = 7
+  case failed // = 8
+  case needsDecision // = 9
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .waitingTurn
+    case 2: self = .preparing
+    case 3: self = .transferring
+    case 4: self = .restoring
+    case 5: self = .finalizing
+    case 6: self = .completed
+    case 7: self = .cancelled
+    case 8: self = .failed
+    case 9: self = .needsDecision
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .waitingTurn: return 1
+    case .preparing: return 2
+    case .transferring: return 3
+    case .restoring: return 4
+    case .finalizing: return 5
+    case .completed: return 6
+    case .cancelled: return 7
+    case .failed: return 8
+    case .needsDecision: return 9
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Hermesh_Local_V1_MigrationPhase] = [
+    .unspecified,
+    .waitingTurn,
+    .preparing,
+    .transferring,
+    .restoring,
+    .finalizing,
+    .completed,
+    .cancelled,
+    .failed,
+    .needsDecision,
+  ]
+
+}
+
+public nonisolated enum Hermesh_Local_V1_MigrationDecisionKind: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case unspecified // = 0
+  case oversizeFiles // = 1
+  case largeTransfer // = 2
+  case diskFull // = 3
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .oversizeFiles
+    case 2: self = .largeTransfer
+    case 3: self = .diskFull
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .oversizeFiles: return 1
+    case .largeTransfer: return 2
+    case .diskFull: return 3
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Hermesh_Local_V1_MigrationDecisionKind] = [
+    .unspecified,
+    .oversizeFiles,
+    .largeTransfer,
+    .diskFull,
+  ]
+
+}
+
 public nonisolated struct Hermesh_Local_V1_WatchRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -2134,9 +2280,21 @@ public nonisolated struct Hermesh_Local_V1_Project: Sendable {
   /// Its folder is a git repository (hermesh.machine.v1.Project.repo).
   public var repo: Bool = false
 
+  /// Normalized Git repository fingerprint for cross-environment matching.
+  public var repoIdentity: Hermesh_Machine_V1_RepoIdentity {
+    get {_repoIdentity ?? Hermesh_Machine_V1_RepoIdentity()}
+    set {_repoIdentity = newValue}
+  }
+  /// Returns true if `repoIdentity` has been explicitly set.
+  public var hasRepoIdentity: Bool {self._repoIdentity != nil}
+  /// Clears the value of `repoIdentity`. Subsequent reads from it will return its default value.
+  public mutating func clearRepoIdentity() {self._repoIdentity = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
+
+  fileprivate var _repoIdentity: Hermesh_Machine_V1_RepoIdentity? = nil
 }
 
 public nonisolated struct Hermesh_Local_V1_ListProjectsRequest: Sendable {
@@ -3778,6 +3936,136 @@ public nonisolated struct Hermesh_Local_V1_OpenScreenTicketResponse: Sendable {
   public init() {}
 }
 
+public nonisolated struct Hermesh_Local_V1_MigrationDecision: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var kind: Hermesh_Local_V1_MigrationDecisionKind = .unspecified
+
+  public var effectiveLimitBytes: UInt64 = 0
+
+  public var baseChangesBytes: UInt64 = 0
+
+  public var totalTransferBytes: UInt64 = 0
+
+  public var diskFreeBytes: UInt64 = 0
+
+  public var diskRequiredBytes: UInt64 = 0
+
+  public var diskMachineName: String = String()
+
+  public var oversizeFiles: [Hermesh_Session_V1_MigrationFileInfo] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Hermesh_Local_V1_MigrateSessionRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var migrationID: String = String()
+
+  public var sourceSessionID: String = String()
+
+  public var targetMachineID: String = String()
+
+  /// Optional: resolved automatically from repo_identity when empty.
+  public var targetProjectID: String = String()
+
+  /// Optional: inherits source model/agent when empty.
+  public var targetModel: Hermesh_Session_V1_ModelSelection {
+    get {_targetModel ?? Hermesh_Session_V1_ModelSelection()}
+    set {_targetModel = newValue}
+  }
+  /// Returns true if `targetModel` has been explicitly set.
+  public var hasTargetModel: Bool {self._targetModel != nil}
+  /// Clears the value of `targetModel`. Subsequent reads from it will return its default value.
+  public mutating func clearTargetModel() {self._targetModel = nil}
+
+  public var runningPolicy: Hermesh_Local_V1_MigrationRunningPolicy = .unspecified
+
+  /// Optional: queued first message to dispatch immediately once migration commits.
+  public var queuedPrompt: String = String()
+
+  /// Relative paths excluded from the migration snapshot (e.g. oversized files skipped by user).
+  public var excludePaths: [String] = []
+
+  /// User explicitly confirmed a large transfer (>50 MiB desktop / >20 MiB mobile).
+  public var allowLargeTransfer: Bool = false
+
+  /// Initiated from a mobile device (uses tighter 20 MiB soft-confirm threshold).
+  public var mobileInitiator: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _targetModel: Hermesh_Session_V1_ModelSelection? = nil
+}
+
+public nonisolated struct Hermesh_Local_V1_MigrateSessionProgress: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var migrationID: String = String()
+
+  public var phase: Hermesh_Local_V1_MigrationPhase = .unspecified
+
+  public var bytesTransferred: UInt64 = 0
+
+  public var bytesTotal: UInt64 = 0
+
+  public var newSessionID: String = String()
+
+  public var error: String = String()
+
+  public var skippedIgnoredFiles: [String] = []
+
+  public var skippedLargeFiles: [String] = []
+
+  public var decision: Hermesh_Local_V1_MigrationDecision {
+    get {_decision ?? Hermesh_Local_V1_MigrationDecision()}
+    set {_decision = newValue}
+  }
+  /// Returns true if `decision` has been explicitly set.
+  public var hasDecision: Bool {self._decision != nil}
+  /// Clears the value of `decision`. Subsequent reads from it will return its default value.
+  public mutating func clearDecision() {self._decision = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _decision: Hermesh_Local_V1_MigrationDecision? = nil
+}
+
+public nonisolated struct Hermesh_Local_V1_CancelSessionMigrationRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var migrationID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Hermesh_Local_V1_CancelSessionMigrationResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 // MARK: - Code below here is support for the SwiftProtobuf runtime.
 
 fileprivate nonisolated let _protobuf_package = "hermesh.local.v1"
@@ -3788,6 +4076,18 @@ nonisolated extension Hermesh_Local_V1_WorkBucket: SwiftProtobuf._ProtoNameProvi
 
 nonisolated extension Hermesh_Local_V1_WorkDimension: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0WORK_DIMENSION_UNSPECIFIED\0\u{1}WORK_DIMENSION_CLIENT\0\u{1}WORK_DIMENSION_AGENT\0\u{1}WORK_DIMENSION_MACHINE\0\u{1}WORK_DIMENSION_PROJECT\0")
+}
+
+nonisolated extension Hermesh_Local_V1_MigrationRunningPolicy: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0MIGRATION_RUNNING_POLICY_UNSPECIFIED\0\u{1}MIGRATION_RUNNING_POLICY_WAIT_TURN_END\0\u{1}MIGRATION_RUNNING_POLICY_INTERRUPT_NOW\0")
+}
+
+nonisolated extension Hermesh_Local_V1_MigrationPhase: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0MIGRATION_PHASE_UNSPECIFIED\0\u{1}MIGRATION_PHASE_WAITING_TURN\0\u{1}MIGRATION_PHASE_PREPARING\0\u{1}MIGRATION_PHASE_TRANSFERRING\0\u{1}MIGRATION_PHASE_RESTORING\0\u{1}MIGRATION_PHASE_FINALIZING\0\u{1}MIGRATION_PHASE_COMPLETED\0\u{1}MIGRATION_PHASE_CANCELLED\0\u{1}MIGRATION_PHASE_FAILED\0\u{1}MIGRATION_PHASE_NEEDS_DECISION\0")
+}
+
+nonisolated extension Hermesh_Local_V1_MigrationDecisionKind: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0MIGRATION_DECISION_KIND_UNSPECIFIED\0\u{1}MIGRATION_DECISION_KIND_OVERSIZE_FILES\0\u{1}MIGRATION_DECISION_KIND_LARGE_TRANSFER\0\u{1}MIGRATION_DECISION_KIND_DISK_FULL\0")
 }
 
 nonisolated extension Hermesh_Local_V1_WatchRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
@@ -7584,7 +7884,7 @@ nonisolated extension Hermesh_Local_V1_RemoveMachineResponse: SwiftProtobuf.Mess
 
 nonisolated extension Hermesh_Local_V1_Project: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Project"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}machine_id\0\u{3}project_id\0\u{3}default_base_ref\0\u{1}workspace\0\u{1}description\0\u{1}agents\0\u{1}path\0\u{1}repo\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}machine_id\0\u{3}project_id\0\u{3}default_base_ref\0\u{1}workspace\0\u{1}description\0\u{1}agents\0\u{1}path\0\u{1}repo\0\u{3}repo_identity\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -7600,12 +7900,17 @@ nonisolated extension Hermesh_Local_V1_Project: SwiftProtobuf.Message, SwiftProt
       case 6: try { try decoder.decodeRepeatedStringField(value: &self.agents) }()
       case 7: try { try decoder.decodeSingularStringField(value: &self.path) }()
       case 8: try { try decoder.decodeSingularBoolField(value: &self.repo) }()
+      case 9: try { try decoder.decodeSingularMessageField(value: &self._repoIdentity) }()
       default: break
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
     if !self.machineID.isEmpty {
       try visitor.visitSingularStringField(value: self.machineID, fieldNumber: 1)
     }
@@ -7630,6 +7935,9 @@ nonisolated extension Hermesh_Local_V1_Project: SwiftProtobuf.Message, SwiftProt
     if self.repo != false {
       try visitor.visitSingularBoolField(value: self.repo, fieldNumber: 8)
     }
+    try { if let v = self._repoIdentity {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 9)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -7642,6 +7950,7 @@ nonisolated extension Hermesh_Local_V1_Project: SwiftProtobuf.Message, SwiftProt
     if lhs.agents != rhs.agents {return false}
     if lhs.path != rhs.path {return false}
     if lhs.repo != rhs.repo {return false}
+    if lhs._repoIdentity != rhs._repoIdentity {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -10829,6 +11138,273 @@ nonisolated extension Hermesh_Local_V1_OpenScreenTicketResponse: SwiftProtobuf.M
   public static func ==(lhs: Hermesh_Local_V1_OpenScreenTicketResponse, rhs: Hermesh_Local_V1_OpenScreenTicketResponse) -> Bool {
     if lhs.port != rhs.port {return false}
     if lhs.token != rhs.token {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Local_V1_MigrationDecision: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".MigrationDecision"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}kind\0\u{3}effective_limit_bytes\0\u{3}base_changes_bytes\0\u{3}total_transfer_bytes\0\u{3}disk_free_bytes\0\u{3}disk_required_bytes\0\u{3}disk_machine_name\0\u{3}oversize_files\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularEnumField(value: &self.kind) }()
+      case 2: try { try decoder.decodeSingularUInt64Field(value: &self.effectiveLimitBytes) }()
+      case 3: try { try decoder.decodeSingularUInt64Field(value: &self.baseChangesBytes) }()
+      case 4: try { try decoder.decodeSingularUInt64Field(value: &self.totalTransferBytes) }()
+      case 5: try { try decoder.decodeSingularUInt64Field(value: &self.diskFreeBytes) }()
+      case 6: try { try decoder.decodeSingularUInt64Field(value: &self.diskRequiredBytes) }()
+      case 7: try { try decoder.decodeSingularStringField(value: &self.diskMachineName) }()
+      case 8: try { try decoder.decodeRepeatedMessageField(value: &self.oversizeFiles) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.kind != .unspecified {
+      try visitor.visitSingularEnumField(value: self.kind, fieldNumber: 1)
+    }
+    if self.effectiveLimitBytes != 0 {
+      try visitor.visitSingularUInt64Field(value: self.effectiveLimitBytes, fieldNumber: 2)
+    }
+    if self.baseChangesBytes != 0 {
+      try visitor.visitSingularUInt64Field(value: self.baseChangesBytes, fieldNumber: 3)
+    }
+    if self.totalTransferBytes != 0 {
+      try visitor.visitSingularUInt64Field(value: self.totalTransferBytes, fieldNumber: 4)
+    }
+    if self.diskFreeBytes != 0 {
+      try visitor.visitSingularUInt64Field(value: self.diskFreeBytes, fieldNumber: 5)
+    }
+    if self.diskRequiredBytes != 0 {
+      try visitor.visitSingularUInt64Field(value: self.diskRequiredBytes, fieldNumber: 6)
+    }
+    if !self.diskMachineName.isEmpty {
+      try visitor.visitSingularStringField(value: self.diskMachineName, fieldNumber: 7)
+    }
+    if !self.oversizeFiles.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.oversizeFiles, fieldNumber: 8)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Local_V1_MigrationDecision, rhs: Hermesh_Local_V1_MigrationDecision) -> Bool {
+    if lhs.kind != rhs.kind {return false}
+    if lhs.effectiveLimitBytes != rhs.effectiveLimitBytes {return false}
+    if lhs.baseChangesBytes != rhs.baseChangesBytes {return false}
+    if lhs.totalTransferBytes != rhs.totalTransferBytes {return false}
+    if lhs.diskFreeBytes != rhs.diskFreeBytes {return false}
+    if lhs.diskRequiredBytes != rhs.diskRequiredBytes {return false}
+    if lhs.diskMachineName != rhs.diskMachineName {return false}
+    if lhs.oversizeFiles != rhs.oversizeFiles {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Local_V1_MigrateSessionRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".MigrateSessionRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}migration_id\0\u{3}source_session_id\0\u{3}target_machine_id\0\u{3}target_project_id\0\u{3}target_model\0\u{3}running_policy\0\u{3}queued_prompt\0\u{3}exclude_paths\0\u{3}allow_large_transfer\0\u{3}mobile_initiator\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.migrationID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.sourceSessionID) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.targetMachineID) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.targetProjectID) }()
+      case 5: try { try decoder.decodeSingularMessageField(value: &self._targetModel) }()
+      case 6: try { try decoder.decodeSingularEnumField(value: &self.runningPolicy) }()
+      case 7: try { try decoder.decodeSingularStringField(value: &self.queuedPrompt) }()
+      case 8: try { try decoder.decodeRepeatedStringField(value: &self.excludePaths) }()
+      case 9: try { try decoder.decodeSingularBoolField(value: &self.allowLargeTransfer) }()
+      case 10: try { try decoder.decodeSingularBoolField(value: &self.mobileInitiator) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.migrationID.isEmpty {
+      try visitor.visitSingularStringField(value: self.migrationID, fieldNumber: 1)
+    }
+    if !self.sourceSessionID.isEmpty {
+      try visitor.visitSingularStringField(value: self.sourceSessionID, fieldNumber: 2)
+    }
+    if !self.targetMachineID.isEmpty {
+      try visitor.visitSingularStringField(value: self.targetMachineID, fieldNumber: 3)
+    }
+    if !self.targetProjectID.isEmpty {
+      try visitor.visitSingularStringField(value: self.targetProjectID, fieldNumber: 4)
+    }
+    try { if let v = self._targetModel {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
+    } }()
+    if self.runningPolicy != .unspecified {
+      try visitor.visitSingularEnumField(value: self.runningPolicy, fieldNumber: 6)
+    }
+    if !self.queuedPrompt.isEmpty {
+      try visitor.visitSingularStringField(value: self.queuedPrompt, fieldNumber: 7)
+    }
+    if !self.excludePaths.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.excludePaths, fieldNumber: 8)
+    }
+    if self.allowLargeTransfer != false {
+      try visitor.visitSingularBoolField(value: self.allowLargeTransfer, fieldNumber: 9)
+    }
+    if self.mobileInitiator != false {
+      try visitor.visitSingularBoolField(value: self.mobileInitiator, fieldNumber: 10)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Local_V1_MigrateSessionRequest, rhs: Hermesh_Local_V1_MigrateSessionRequest) -> Bool {
+    if lhs.migrationID != rhs.migrationID {return false}
+    if lhs.sourceSessionID != rhs.sourceSessionID {return false}
+    if lhs.targetMachineID != rhs.targetMachineID {return false}
+    if lhs.targetProjectID != rhs.targetProjectID {return false}
+    if lhs._targetModel != rhs._targetModel {return false}
+    if lhs.runningPolicy != rhs.runningPolicy {return false}
+    if lhs.queuedPrompt != rhs.queuedPrompt {return false}
+    if lhs.excludePaths != rhs.excludePaths {return false}
+    if lhs.allowLargeTransfer != rhs.allowLargeTransfer {return false}
+    if lhs.mobileInitiator != rhs.mobileInitiator {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Local_V1_MigrateSessionProgress: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".MigrateSessionProgress"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}migration_id\0\u{1}phase\0\u{3}bytes_transferred\0\u{3}bytes_total\0\u{3}new_session_id\0\u{1}error\0\u{3}skipped_ignored_files\0\u{3}skipped_large_files\0\u{1}decision\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.migrationID) }()
+      case 2: try { try decoder.decodeSingularEnumField(value: &self.phase) }()
+      case 3: try { try decoder.decodeSingularUInt64Field(value: &self.bytesTransferred) }()
+      case 4: try { try decoder.decodeSingularUInt64Field(value: &self.bytesTotal) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.newSessionID) }()
+      case 6: try { try decoder.decodeSingularStringField(value: &self.error) }()
+      case 7: try { try decoder.decodeRepeatedStringField(value: &self.skippedIgnoredFiles) }()
+      case 8: try { try decoder.decodeRepeatedStringField(value: &self.skippedLargeFiles) }()
+      case 9: try { try decoder.decodeSingularMessageField(value: &self._decision) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.migrationID.isEmpty {
+      try visitor.visitSingularStringField(value: self.migrationID, fieldNumber: 1)
+    }
+    if self.phase != .unspecified {
+      try visitor.visitSingularEnumField(value: self.phase, fieldNumber: 2)
+    }
+    if self.bytesTransferred != 0 {
+      try visitor.visitSingularUInt64Field(value: self.bytesTransferred, fieldNumber: 3)
+    }
+    if self.bytesTotal != 0 {
+      try visitor.visitSingularUInt64Field(value: self.bytesTotal, fieldNumber: 4)
+    }
+    if !self.newSessionID.isEmpty {
+      try visitor.visitSingularStringField(value: self.newSessionID, fieldNumber: 5)
+    }
+    if !self.error.isEmpty {
+      try visitor.visitSingularStringField(value: self.error, fieldNumber: 6)
+    }
+    if !self.skippedIgnoredFiles.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.skippedIgnoredFiles, fieldNumber: 7)
+    }
+    if !self.skippedLargeFiles.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.skippedLargeFiles, fieldNumber: 8)
+    }
+    try { if let v = self._decision {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 9)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Local_V1_MigrateSessionProgress, rhs: Hermesh_Local_V1_MigrateSessionProgress) -> Bool {
+    if lhs.migrationID != rhs.migrationID {return false}
+    if lhs.phase != rhs.phase {return false}
+    if lhs.bytesTransferred != rhs.bytesTransferred {return false}
+    if lhs.bytesTotal != rhs.bytesTotal {return false}
+    if lhs.newSessionID != rhs.newSessionID {return false}
+    if lhs.error != rhs.error {return false}
+    if lhs.skippedIgnoredFiles != rhs.skippedIgnoredFiles {return false}
+    if lhs.skippedLargeFiles != rhs.skippedLargeFiles {return false}
+    if lhs._decision != rhs._decision {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Local_V1_CancelSessionMigrationRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".CancelSessionMigrationRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}migration_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.migrationID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.migrationID.isEmpty {
+      try visitor.visitSingularStringField(value: self.migrationID, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Local_V1_CancelSessionMigrationRequest, rhs: Hermesh_Local_V1_CancelSessionMigrationRequest) -> Bool {
+    if lhs.migrationID != rhs.migrationID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Local_V1_CancelSessionMigrationResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".CancelSessionMigrationResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Local_V1_CancelSessionMigrationResponse, rhs: Hermesh_Local_V1_CancelSessionMigrationResponse) -> Bool {
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

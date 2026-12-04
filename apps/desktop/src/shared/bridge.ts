@@ -266,6 +266,8 @@ export type Bridge = {
   checkGitHubStar(): Promise<StarCheck>;
   /** Stars Hermesh in one click via local `gh`, or opens the GitHub repository in the default browser. */
   starGitHubRepo(preferWeb?: boolean): Promise<StarResult>;
+  /** Holds or releases a system sleep blocker while cross-environment session migration is in flight. */
+  setMigrationPowerHold(active: boolean): void;
 };
 
 export type Preferences = {

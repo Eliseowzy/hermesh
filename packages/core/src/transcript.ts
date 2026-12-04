@@ -25,6 +25,7 @@ import {
   WorkspaceAction,
   type Actor,
   type AttachmentRef,
+  type EnvironmentMigrationInfo,
   type MessageQuote,
   type ErrorEvent,
   type Failure,
@@ -72,7 +73,12 @@ export type TranscriptItem =
   /** A model or provider switch recorded between turns (`MODEL_SWITCH` or cross-provider `HANDOFF`). */
   | ModelSwitchRow
   /** Where the session works, set up by its first turn: a worktree made, a branch switched to, or the folder kept. */
-  | WorkspaceRow;
+  | WorkspaceRow
+  /** Quiet single-line divider recording an environment migration. */
+  | MigrationRow;
+
+/** Quiet divider emitted when a session is migrated between environments. */
+export type MigrationRow = { kind: "migration"; seq: bigint; itemId: string; info: EnvironmentMigrationInfo };
 
 /** A model switch between records, showing the previous and target model selections. */
 export type ModelSwitchRow = { kind: "modelSwitch"; seq: bigint; from: ModelSelection; to: ModelSelection; at: Date | undefined };
@@ -470,6 +476,11 @@ export function sessionTranscript(proj: SessionProjection | null | undefined): T
         break;
       case TurnItemKind.SYSTEM_NOTICE:
         if (it.code === "forked_copy") out.push({ kind: "notice", seq, code: it.code });
+        break;
+      case TurnItemKind.ENVIRONMENT_MIGRATION:
+        if (it.migration) {
+          out.push({ kind: "migration", seq, itemId: it.itemId, info: it.migration });
+        }
         break;
       case TurnItemKind.ERROR:
         if (it.runId === setupFailed) break;

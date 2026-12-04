@@ -142,6 +142,33 @@ const (
 	// SessionServiceResolvePullRequestsProcedure is the fully-qualified name of the SessionService's
 	// ResolvePullRequests RPC.
 	SessionServiceResolvePullRequestsProcedure = "/hermesh.session.v1.SessionService/ResolvePullRequests"
+	// SessionServicePrepareMigrationSnapshotProcedure is the fully-qualified name of the
+	// SessionService's PrepareMigrationSnapshot RPC.
+	SessionServicePrepareMigrationSnapshotProcedure = "/hermesh.session.v1.SessionService/PrepareMigrationSnapshot"
+	// SessionServicePrepareMigrationTargetProcedure is the fully-qualified name of the SessionService's
+	// PrepareMigrationTarget RPC.
+	SessionServicePrepareMigrationTargetProcedure = "/hermesh.session.v1.SessionService/PrepareMigrationTarget"
+	// SessionServiceGitSendPackProcedure is the fully-qualified name of the SessionService's
+	// GitSendPack RPC.
+	SessionServiceGitSendPackProcedure = "/hermesh.session.v1.SessionService/GitSendPack"
+	// SessionServiceGitReceivePackProcedure is the fully-qualified name of the SessionService's
+	// GitReceivePack RPC.
+	SessionServiceGitReceivePackProcedure = "/hermesh.session.v1.SessionService/GitReceivePack"
+	// SessionServiceExportSessionRecordsProcedure is the fully-qualified name of the SessionService's
+	// ExportSessionRecords RPC.
+	SessionServiceExportSessionRecordsProcedure = "/hermesh.session.v1.SessionService/ExportSessionRecords"
+	// SessionServiceCommitSessionMigrationProcedure is the fully-qualified name of the SessionService's
+	// CommitSessionMigration RPC.
+	SessionServiceCommitSessionMigrationProcedure = "/hermesh.session.v1.SessionService/CommitSessionMigration"
+	// SessionServiceFinalizeSessionMigrationProcedure is the fully-qualified name of the
+	// SessionService's FinalizeSessionMigration RPC.
+	SessionServiceFinalizeSessionMigrationProcedure = "/hermesh.session.v1.SessionService/FinalizeSessionMigration"
+	// SessionServiceAbortSessionMigrationProcedure is the fully-qualified name of the SessionService's
+	// AbortSessionMigration RPC.
+	SessionServiceAbortSessionMigrationProcedure = "/hermesh.session.v1.SessionService/AbortSessionMigration"
+	// SessionServiceSyncMigrationIgnoredFilesProcedure is the fully-qualified name of the
+	// SessionService's SyncMigrationIgnoredFiles RPC.
+	SessionServiceSyncMigrationIgnoredFilesProcedure = "/hermesh.session.v1.SessionService/SyncMigrationIgnoredFiles"
 )
 
 // SessionServiceClient is a client for the hermesh.session.v1.SessionService service.
@@ -195,6 +222,16 @@ type SessionServiceClient interface {
 	RunCommand(context.Context, *v1.RunCommandRequest) (*connect.ServerStreamForClient[v1.RunCommandEvent], error)
 	RefreshGitStatus(context.Context, *v1.RefreshGitStatusRequest) (*v1.RefreshGitStatusResponse, error)
 	ResolvePullRequests(context.Context, *v1.ResolvePullRequestsRequest) (*v1.ResolvePullRequestsResponse, error)
+	// Cross-environment session migration RPCs (owner-only, docs/session-migration.md).
+	PrepareMigrationSnapshot(context.Context, *v1.PrepareMigrationSnapshotRequest) (*v1.PrepareMigrationSnapshotResponse, error)
+	PrepareMigrationTarget(context.Context, *v1.PrepareMigrationTargetRequest) (*v1.PrepareMigrationTargetResponse, error)
+	GitSendPack(context.Context, *v1.GitSendPackRequest) (*connect.ServerStreamForClient[v1.GitWireChunk], error)
+	GitReceivePack(context.Context) (*connect.ClientStreamForClientSimple[v1.GitWireChunk, v1.GitReceivePackResponse], error)
+	ExportSessionRecords(context.Context, *v1.ExportSessionRecordsRequest) (*connect.ServerStreamForClient[v1.SessionRecordChunk], error)
+	CommitSessionMigration(context.Context) (*connect.ClientStreamForClientSimple[v1.SessionRecordChunk, v1.CommitSessionMigrationResponse], error)
+	FinalizeSessionMigration(context.Context, *v1.FinalizeSessionMigrationRequest) (*v1.FinalizeSessionMigrationResponse, error)
+	AbortSessionMigration(context.Context, *v1.AbortSessionMigrationRequest) (*v1.AbortSessionMigrationResponse, error)
+	SyncMigrationIgnoredFiles(context.Context, *v1.SyncMigrationIgnoredFilesRequest) (*v1.SyncMigrationIgnoredFilesResponse, error)
 }
 
 // NewSessionServiceClient constructs a client for the hermesh.session.v1.SessionService service. By
@@ -430,48 +467,111 @@ func NewSessionServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(sessionServiceMethods.ByName("ResolvePullRequests")),
 			connect.WithClientOptions(opts...),
 		),
+		prepareMigrationSnapshot: connect.NewClient[v1.PrepareMigrationSnapshotRequest, v1.PrepareMigrationSnapshotResponse](
+			httpClient,
+			baseURL+SessionServicePrepareMigrationSnapshotProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("PrepareMigrationSnapshot")),
+			connect.WithClientOptions(opts...),
+		),
+		prepareMigrationTarget: connect.NewClient[v1.PrepareMigrationTargetRequest, v1.PrepareMigrationTargetResponse](
+			httpClient,
+			baseURL+SessionServicePrepareMigrationTargetProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("PrepareMigrationTarget")),
+			connect.WithClientOptions(opts...),
+		),
+		gitSendPack: connect.NewClient[v1.GitSendPackRequest, v1.GitWireChunk](
+			httpClient,
+			baseURL+SessionServiceGitSendPackProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("GitSendPack")),
+			connect.WithClientOptions(opts...),
+		),
+		gitReceivePack: connect.NewClient[v1.GitWireChunk, v1.GitReceivePackResponse](
+			httpClient,
+			baseURL+SessionServiceGitReceivePackProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("GitReceivePack")),
+			connect.WithClientOptions(opts...),
+		),
+		exportSessionRecords: connect.NewClient[v1.ExportSessionRecordsRequest, v1.SessionRecordChunk](
+			httpClient,
+			baseURL+SessionServiceExportSessionRecordsProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("ExportSessionRecords")),
+			connect.WithClientOptions(opts...),
+		),
+		commitSessionMigration: connect.NewClient[v1.SessionRecordChunk, v1.CommitSessionMigrationResponse](
+			httpClient,
+			baseURL+SessionServiceCommitSessionMigrationProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("CommitSessionMigration")),
+			connect.WithClientOptions(opts...),
+		),
+		finalizeSessionMigration: connect.NewClient[v1.FinalizeSessionMigrationRequest, v1.FinalizeSessionMigrationResponse](
+			httpClient,
+			baseURL+SessionServiceFinalizeSessionMigrationProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("FinalizeSessionMigration")),
+			connect.WithClientOptions(opts...),
+		),
+		abortSessionMigration: connect.NewClient[v1.AbortSessionMigrationRequest, v1.AbortSessionMigrationResponse](
+			httpClient,
+			baseURL+SessionServiceAbortSessionMigrationProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("AbortSessionMigration")),
+			connect.WithClientOptions(opts...),
+		),
+		syncMigrationIgnoredFiles: connect.NewClient[v1.SyncMigrationIgnoredFilesRequest, v1.SyncMigrationIgnoredFilesResponse](
+			httpClient,
+			baseURL+SessionServiceSyncMigrationIgnoredFilesProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("SyncMigrationIgnoredFiles")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // sessionServiceClient implements SessionServiceClient.
 type sessionServiceClient struct {
-	listProviders          *connect.Client[v1.ListProvidersRequest, v1.ListProvidersResponse]
-	upsertProviderInstance *connect.Client[v1.UpsertProviderInstanceRequest, v1.UpsertProviderInstanceResponse]
-	removeProviderInstance *connect.Client[v1.RemoveProviderInstanceRequest, v1.RemoveProviderInstanceResponse]
-	startSession           *connect.Client[v1.StartSessionRequest, v1.StartSessionResponse]
-	getSession             *connect.Client[v1.GetSessionRequest, v1.GetSessionResponse]
-	listSessions           *connect.Client[v1.ListSessionsRequest, v1.ListSessionsResponse]
-	searchSessions         *connect.Client[v1.SearchSessionsRequest, v1.SearchSessionsResponse]
-	watchSessions          *connect.Client[v1.WatchSessionsRequest, v1.WatchSessionsResponse]
-	subscribeSession       *connect.Client[v1.SubscribeSessionRequest, v1.SessionEvent]
-	dispatchMessage        *connect.Client[v1.DispatchMessageRequest, v1.DispatchMessageResponse]
-	deliverMessage         *connect.Client[v1.DeliverMessageRequest, v1.DeliverMessageResponse]
-	interruptSession       *connect.Client[v1.InterruptSessionRequest, v1.InterruptSessionResponse]
-	stopBackgroundTask     *connect.Client[v1.StopBackgroundTaskRequest, v1.StopBackgroundTaskResponse]
-	manageQueue            *connect.Client[v1.ManageQueueRequest, v1.ManageQueueResponse]
-	updateSession          *connect.Client[v1.UpdateSessionRequest, v1.UpdateSessionResponse]
-	respondRuntimeRequest  *connect.Client[v1.RespondRuntimeRequestRequest, v1.RespondRuntimeRequestResponse]
-	listCheckpoints        *connect.Client[v1.ListCheckpointsRequest, v1.ListCheckpointsResponse]
-	rollbackCheckpoint     *connect.Client[v1.RollbackCheckpointRequest, v1.RollbackCheckpointResponse]
-	getDiff                *connect.Client[v1.GetDiffRequest, v1.GetDiffResponse]
-	forkSession            *connect.Client[v1.ForkSessionRequest, v1.ForkSessionResponse]
-	deleteSession          *connect.Client[v1.DeleteSessionRequest, v1.DeleteSessionResponse]
-	listImportableSessions *connect.Client[v1.ListImportableSessionsRequest, v1.ListImportableSessionsResponse]
-	importSession          *connect.Client[v1.ImportSessionRequest, v1.ImportSessionResponse]
-	importSessions         *connect.Client[v1.ImportSessionsRequest, v1.ImportSessionsResponse]
-	getImportJob           *connect.Client[v1.GetImportJobRequest, v1.ImportJob]
-	stopImportJob          *connect.Client[v1.StopImportJobRequest, v1.ImportJob]
-	setAutoImport          *connect.Client[v1.SetAutoImportRequest, v1.SetAutoImportResponse]
-	uploadBlob             *connect.Client[v1.UploadBlobRequest, v1.UploadBlobResponse]
-	downloadBlob           *connect.Client[v1.DownloadBlobRequest, v1.DownloadBlobResponse]
-	listOutbox             *connect.Client[v1.ListOutboxRequest, v1.ListOutboxResponse]
-	resolveFiles           *connect.Client[v1.ResolveFilesRequest, v1.ResolveFilesResponse]
-	listFiles              *connect.Client[v1.ListFilesRequest, v1.ListFilesResponse]
-	readFile               *connect.Client[v1.ReadFileRequest, v1.ReadFileResponse]
-	readFileBytes          *connect.Client[v1.ReadFileBytesRequest, v1.ReadFileBytesResponse]
-	runCommand             *connect.Client[v1.RunCommandRequest, v1.RunCommandEvent]
-	refreshGitStatus       *connect.Client[v1.RefreshGitStatusRequest, v1.RefreshGitStatusResponse]
-	resolvePullRequests    *connect.Client[v1.ResolvePullRequestsRequest, v1.ResolvePullRequestsResponse]
+	listProviders             *connect.Client[v1.ListProvidersRequest, v1.ListProvidersResponse]
+	upsertProviderInstance    *connect.Client[v1.UpsertProviderInstanceRequest, v1.UpsertProviderInstanceResponse]
+	removeProviderInstance    *connect.Client[v1.RemoveProviderInstanceRequest, v1.RemoveProviderInstanceResponse]
+	startSession              *connect.Client[v1.StartSessionRequest, v1.StartSessionResponse]
+	getSession                *connect.Client[v1.GetSessionRequest, v1.GetSessionResponse]
+	listSessions              *connect.Client[v1.ListSessionsRequest, v1.ListSessionsResponse]
+	searchSessions            *connect.Client[v1.SearchSessionsRequest, v1.SearchSessionsResponse]
+	watchSessions             *connect.Client[v1.WatchSessionsRequest, v1.WatchSessionsResponse]
+	subscribeSession          *connect.Client[v1.SubscribeSessionRequest, v1.SessionEvent]
+	dispatchMessage           *connect.Client[v1.DispatchMessageRequest, v1.DispatchMessageResponse]
+	deliverMessage            *connect.Client[v1.DeliverMessageRequest, v1.DeliverMessageResponse]
+	interruptSession          *connect.Client[v1.InterruptSessionRequest, v1.InterruptSessionResponse]
+	stopBackgroundTask        *connect.Client[v1.StopBackgroundTaskRequest, v1.StopBackgroundTaskResponse]
+	manageQueue               *connect.Client[v1.ManageQueueRequest, v1.ManageQueueResponse]
+	updateSession             *connect.Client[v1.UpdateSessionRequest, v1.UpdateSessionResponse]
+	respondRuntimeRequest     *connect.Client[v1.RespondRuntimeRequestRequest, v1.RespondRuntimeRequestResponse]
+	listCheckpoints           *connect.Client[v1.ListCheckpointsRequest, v1.ListCheckpointsResponse]
+	rollbackCheckpoint        *connect.Client[v1.RollbackCheckpointRequest, v1.RollbackCheckpointResponse]
+	getDiff                   *connect.Client[v1.GetDiffRequest, v1.GetDiffResponse]
+	forkSession               *connect.Client[v1.ForkSessionRequest, v1.ForkSessionResponse]
+	deleteSession             *connect.Client[v1.DeleteSessionRequest, v1.DeleteSessionResponse]
+	listImportableSessions    *connect.Client[v1.ListImportableSessionsRequest, v1.ListImportableSessionsResponse]
+	importSession             *connect.Client[v1.ImportSessionRequest, v1.ImportSessionResponse]
+	importSessions            *connect.Client[v1.ImportSessionsRequest, v1.ImportSessionsResponse]
+	getImportJob              *connect.Client[v1.GetImportJobRequest, v1.ImportJob]
+	stopImportJob             *connect.Client[v1.StopImportJobRequest, v1.ImportJob]
+	setAutoImport             *connect.Client[v1.SetAutoImportRequest, v1.SetAutoImportResponse]
+	uploadBlob                *connect.Client[v1.UploadBlobRequest, v1.UploadBlobResponse]
+	downloadBlob              *connect.Client[v1.DownloadBlobRequest, v1.DownloadBlobResponse]
+	listOutbox                *connect.Client[v1.ListOutboxRequest, v1.ListOutboxResponse]
+	resolveFiles              *connect.Client[v1.ResolveFilesRequest, v1.ResolveFilesResponse]
+	listFiles                 *connect.Client[v1.ListFilesRequest, v1.ListFilesResponse]
+	readFile                  *connect.Client[v1.ReadFileRequest, v1.ReadFileResponse]
+	readFileBytes             *connect.Client[v1.ReadFileBytesRequest, v1.ReadFileBytesResponse]
+	runCommand                *connect.Client[v1.RunCommandRequest, v1.RunCommandEvent]
+	refreshGitStatus          *connect.Client[v1.RefreshGitStatusRequest, v1.RefreshGitStatusResponse]
+	resolvePullRequests       *connect.Client[v1.ResolvePullRequestsRequest, v1.ResolvePullRequestsResponse]
+	prepareMigrationSnapshot  *connect.Client[v1.PrepareMigrationSnapshotRequest, v1.PrepareMigrationSnapshotResponse]
+	prepareMigrationTarget    *connect.Client[v1.PrepareMigrationTargetRequest, v1.PrepareMigrationTargetResponse]
+	gitSendPack               *connect.Client[v1.GitSendPackRequest, v1.GitWireChunk]
+	gitReceivePack            *connect.Client[v1.GitWireChunk, v1.GitReceivePackResponse]
+	exportSessionRecords      *connect.Client[v1.ExportSessionRecordsRequest, v1.SessionRecordChunk]
+	commitSessionMigration    *connect.Client[v1.SessionRecordChunk, v1.CommitSessionMigrationResponse]
+	finalizeSessionMigration  *connect.Client[v1.FinalizeSessionMigrationRequest, v1.FinalizeSessionMigrationResponse]
+	abortSessionMigration     *connect.Client[v1.AbortSessionMigrationRequest, v1.AbortSessionMigrationResponse]
+	syncMigrationIgnoredFiles *connect.Client[v1.SyncMigrationIgnoredFilesRequest, v1.SyncMigrationIgnoredFilesResponse]
 }
 
 // ListProviders calls hermesh.session.v1.SessionService.ListProviders.
@@ -795,6 +895,71 @@ func (c *sessionServiceClient) ResolvePullRequests(ctx context.Context, req *v1.
 	return nil, err
 }
 
+// PrepareMigrationSnapshot calls hermesh.session.v1.SessionService.PrepareMigrationSnapshot.
+func (c *sessionServiceClient) PrepareMigrationSnapshot(ctx context.Context, req *v1.PrepareMigrationSnapshotRequest) (*v1.PrepareMigrationSnapshotResponse, error) {
+	response, err := c.prepareMigrationSnapshot.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// PrepareMigrationTarget calls hermesh.session.v1.SessionService.PrepareMigrationTarget.
+func (c *sessionServiceClient) PrepareMigrationTarget(ctx context.Context, req *v1.PrepareMigrationTargetRequest) (*v1.PrepareMigrationTargetResponse, error) {
+	response, err := c.prepareMigrationTarget.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// GitSendPack calls hermesh.session.v1.SessionService.GitSendPack.
+func (c *sessionServiceClient) GitSendPack(ctx context.Context, req *v1.GitSendPackRequest) (*connect.ServerStreamForClient[v1.GitWireChunk], error) {
+	return c.gitSendPack.CallServerStream(ctx, connect.NewRequest(req))
+}
+
+// GitReceivePack calls hermesh.session.v1.SessionService.GitReceivePack.
+func (c *sessionServiceClient) GitReceivePack(ctx context.Context) (*connect.ClientStreamForClientSimple[v1.GitWireChunk, v1.GitReceivePackResponse], error) {
+	return c.gitReceivePack.CallClientStreamSimple(ctx)
+}
+
+// ExportSessionRecords calls hermesh.session.v1.SessionService.ExportSessionRecords.
+func (c *sessionServiceClient) ExportSessionRecords(ctx context.Context, req *v1.ExportSessionRecordsRequest) (*connect.ServerStreamForClient[v1.SessionRecordChunk], error) {
+	return c.exportSessionRecords.CallServerStream(ctx, connect.NewRequest(req))
+}
+
+// CommitSessionMigration calls hermesh.session.v1.SessionService.CommitSessionMigration.
+func (c *sessionServiceClient) CommitSessionMigration(ctx context.Context) (*connect.ClientStreamForClientSimple[v1.SessionRecordChunk, v1.CommitSessionMigrationResponse], error) {
+	return c.commitSessionMigration.CallClientStreamSimple(ctx)
+}
+
+// FinalizeSessionMigration calls hermesh.session.v1.SessionService.FinalizeSessionMigration.
+func (c *sessionServiceClient) FinalizeSessionMigration(ctx context.Context, req *v1.FinalizeSessionMigrationRequest) (*v1.FinalizeSessionMigrationResponse, error) {
+	response, err := c.finalizeSessionMigration.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// AbortSessionMigration calls hermesh.session.v1.SessionService.AbortSessionMigration.
+func (c *sessionServiceClient) AbortSessionMigration(ctx context.Context, req *v1.AbortSessionMigrationRequest) (*v1.AbortSessionMigrationResponse, error) {
+	response, err := c.abortSessionMigration.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// SyncMigrationIgnoredFiles calls hermesh.session.v1.SessionService.SyncMigrationIgnoredFiles.
+func (c *sessionServiceClient) SyncMigrationIgnoredFiles(ctx context.Context, req *v1.SyncMigrationIgnoredFilesRequest) (*v1.SyncMigrationIgnoredFilesResponse, error) {
+	response, err := c.syncMigrationIgnoredFiles.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // SessionServiceHandler is an implementation of the hermesh.session.v1.SessionService service.
 type SessionServiceHandler interface {
 	ListProviders(context.Context, *v1.ListProvidersRequest) (*v1.ListProvidersResponse, error)
@@ -846,6 +1011,16 @@ type SessionServiceHandler interface {
 	RunCommand(context.Context, *v1.RunCommandRequest, *connect.ServerStream[v1.RunCommandEvent]) error
 	RefreshGitStatus(context.Context, *v1.RefreshGitStatusRequest) (*v1.RefreshGitStatusResponse, error)
 	ResolvePullRequests(context.Context, *v1.ResolvePullRequestsRequest) (*v1.ResolvePullRequestsResponse, error)
+	// Cross-environment session migration RPCs (owner-only, docs/session-migration.md).
+	PrepareMigrationSnapshot(context.Context, *v1.PrepareMigrationSnapshotRequest) (*v1.PrepareMigrationSnapshotResponse, error)
+	PrepareMigrationTarget(context.Context, *v1.PrepareMigrationTargetRequest) (*v1.PrepareMigrationTargetResponse, error)
+	GitSendPack(context.Context, *v1.GitSendPackRequest, *connect.ServerStream[v1.GitWireChunk]) error
+	GitReceivePack(context.Context, *connect.ClientStream[v1.GitWireChunk]) (*v1.GitReceivePackResponse, error)
+	ExportSessionRecords(context.Context, *v1.ExportSessionRecordsRequest, *connect.ServerStream[v1.SessionRecordChunk]) error
+	CommitSessionMigration(context.Context, *connect.ClientStream[v1.SessionRecordChunk]) (*v1.CommitSessionMigrationResponse, error)
+	FinalizeSessionMigration(context.Context, *v1.FinalizeSessionMigrationRequest) (*v1.FinalizeSessionMigrationResponse, error)
+	AbortSessionMigration(context.Context, *v1.AbortSessionMigrationRequest) (*v1.AbortSessionMigrationResponse, error)
+	SyncMigrationIgnoredFiles(context.Context, *v1.SyncMigrationIgnoredFilesRequest) (*v1.SyncMigrationIgnoredFilesResponse, error)
 }
 
 // NewSessionServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -1077,6 +1252,60 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 		connect.WithSchema(sessionServiceMethods.ByName("ResolvePullRequests")),
 		connect.WithHandlerOptions(opts...),
 	)
+	sessionServicePrepareMigrationSnapshotHandler := connect.NewUnaryHandlerSimple(
+		SessionServicePrepareMigrationSnapshotProcedure,
+		svc.PrepareMigrationSnapshot,
+		connect.WithSchema(sessionServiceMethods.ByName("PrepareMigrationSnapshot")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sessionServicePrepareMigrationTargetHandler := connect.NewUnaryHandlerSimple(
+		SessionServicePrepareMigrationTargetProcedure,
+		svc.PrepareMigrationTarget,
+		connect.WithSchema(sessionServiceMethods.ByName("PrepareMigrationTarget")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sessionServiceGitSendPackHandler := connect.NewServerStreamHandlerSimple(
+		SessionServiceGitSendPackProcedure,
+		svc.GitSendPack,
+		connect.WithSchema(sessionServiceMethods.ByName("GitSendPack")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sessionServiceGitReceivePackHandler := connect.NewClientStreamHandlerSimple(
+		SessionServiceGitReceivePackProcedure,
+		svc.GitReceivePack,
+		connect.WithSchema(sessionServiceMethods.ByName("GitReceivePack")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sessionServiceExportSessionRecordsHandler := connect.NewServerStreamHandlerSimple(
+		SessionServiceExportSessionRecordsProcedure,
+		svc.ExportSessionRecords,
+		connect.WithSchema(sessionServiceMethods.ByName("ExportSessionRecords")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sessionServiceCommitSessionMigrationHandler := connect.NewClientStreamHandlerSimple(
+		SessionServiceCommitSessionMigrationProcedure,
+		svc.CommitSessionMigration,
+		connect.WithSchema(sessionServiceMethods.ByName("CommitSessionMigration")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sessionServiceFinalizeSessionMigrationHandler := connect.NewUnaryHandlerSimple(
+		SessionServiceFinalizeSessionMigrationProcedure,
+		svc.FinalizeSessionMigration,
+		connect.WithSchema(sessionServiceMethods.ByName("FinalizeSessionMigration")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sessionServiceAbortSessionMigrationHandler := connect.NewUnaryHandlerSimple(
+		SessionServiceAbortSessionMigrationProcedure,
+		svc.AbortSessionMigration,
+		connect.WithSchema(sessionServiceMethods.ByName("AbortSessionMigration")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sessionServiceSyncMigrationIgnoredFilesHandler := connect.NewUnaryHandlerSimple(
+		SessionServiceSyncMigrationIgnoredFilesProcedure,
+		svc.SyncMigrationIgnoredFiles,
+		connect.WithSchema(sessionServiceMethods.ByName("SyncMigrationIgnoredFiles")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/hermesh.session.v1.SessionService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case SessionServiceListProvidersProcedure:
@@ -1153,6 +1382,24 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 			sessionServiceRefreshGitStatusHandler.ServeHTTP(w, r)
 		case SessionServiceResolvePullRequestsProcedure:
 			sessionServiceResolvePullRequestsHandler.ServeHTTP(w, r)
+		case SessionServicePrepareMigrationSnapshotProcedure:
+			sessionServicePrepareMigrationSnapshotHandler.ServeHTTP(w, r)
+		case SessionServicePrepareMigrationTargetProcedure:
+			sessionServicePrepareMigrationTargetHandler.ServeHTTP(w, r)
+		case SessionServiceGitSendPackProcedure:
+			sessionServiceGitSendPackHandler.ServeHTTP(w, r)
+		case SessionServiceGitReceivePackProcedure:
+			sessionServiceGitReceivePackHandler.ServeHTTP(w, r)
+		case SessionServiceExportSessionRecordsProcedure:
+			sessionServiceExportSessionRecordsHandler.ServeHTTP(w, r)
+		case SessionServiceCommitSessionMigrationProcedure:
+			sessionServiceCommitSessionMigrationHandler.ServeHTTP(w, r)
+		case SessionServiceFinalizeSessionMigrationProcedure:
+			sessionServiceFinalizeSessionMigrationHandler.ServeHTTP(w, r)
+		case SessionServiceAbortSessionMigrationProcedure:
+			sessionServiceAbortSessionMigrationHandler.ServeHTTP(w, r)
+		case SessionServiceSyncMigrationIgnoredFilesProcedure:
+			sessionServiceSyncMigrationIgnoredFilesHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1308,4 +1555,40 @@ func (UnimplementedSessionServiceHandler) RefreshGitStatus(context.Context, *v1.
 
 func (UnimplementedSessionServiceHandler) ResolvePullRequests(context.Context, *v1.ResolvePullRequestsRequest) (*v1.ResolvePullRequestsResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.session.v1.SessionService.ResolvePullRequests is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) PrepareMigrationSnapshot(context.Context, *v1.PrepareMigrationSnapshotRequest) (*v1.PrepareMigrationSnapshotResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.session.v1.SessionService.PrepareMigrationSnapshot is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) PrepareMigrationTarget(context.Context, *v1.PrepareMigrationTargetRequest) (*v1.PrepareMigrationTargetResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.session.v1.SessionService.PrepareMigrationTarget is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) GitSendPack(context.Context, *v1.GitSendPackRequest, *connect.ServerStream[v1.GitWireChunk]) error {
+	return connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.session.v1.SessionService.GitSendPack is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) GitReceivePack(context.Context, *connect.ClientStream[v1.GitWireChunk]) (*v1.GitReceivePackResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.session.v1.SessionService.GitReceivePack is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) ExportSessionRecords(context.Context, *v1.ExportSessionRecordsRequest, *connect.ServerStream[v1.SessionRecordChunk]) error {
+	return connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.session.v1.SessionService.ExportSessionRecords is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) CommitSessionMigration(context.Context, *connect.ClientStream[v1.SessionRecordChunk]) (*v1.CommitSessionMigrationResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.session.v1.SessionService.CommitSessionMigration is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) FinalizeSessionMigration(context.Context, *v1.FinalizeSessionMigrationRequest) (*v1.FinalizeSessionMigrationResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.session.v1.SessionService.FinalizeSessionMigration is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) AbortSessionMigration(context.Context, *v1.AbortSessionMigrationRequest) (*v1.AbortSessionMigrationResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.session.v1.SessionService.AbortSessionMigration is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) SyncMigrationIgnoredFiles(context.Context, *v1.SyncMigrationIgnoredFilesRequest) (*v1.SyncMigrationIgnoredFilesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.session.v1.SessionService.SyncMigrationIgnoredFiles is not implemented"))
 }

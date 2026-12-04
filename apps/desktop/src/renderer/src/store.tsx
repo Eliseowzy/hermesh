@@ -2,9 +2,12 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { clone } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { ConnectError } from "@connectrpc/connect";
-import type { Client, Device, GetStatusResponse, Machine, PairingDetails, Project, Unreachable, Wake } from "@hermesh/proto/local";
+import type { Client, Device, GetStatusResponse, Machine, MigrationDecision, MigrationRunningPolicy, PairingDetails, Project, Unreachable, Wake } from "@hermesh/proto/local";
+import { MigrationPhase } from "@hermesh/proto/local";
 import type { ConnectMethod } from "@hermesh/ui";
-import { RewindMode, SessionSchema, SessionStatus, type AttachmentRef, type Session } from "@hermesh/proto/session";
+import { RewindMode, SessionSchema, SessionStatus, type AttachmentRef, type ModelSelection, type Session } from "@hermesh/proto/session";
+import { local, sessions as sessionApi } from "./api";
+import { isMigrationActivePhase, migrationDropBadgeText, preflightForDesktop, type MigrationJob, type MigrationJobPhase } from "./migration";
 import {
   createGitRefreshScheduler,
   parseSessionReadState,
@@ -19,7 +22,6 @@ import {
   type SessionReadState,
   type SessionView,
 } from "@hermesh/core";
-import { sessions as sessionApi } from "./api";
 import type { Peek } from "./layout";
 import { useFirstRunDone, useProgress } from "./firstrun/progress";
 import { notNow, setNotNow, startPage } from "./start";
@@ -99,7 +101,28 @@ export type Sheet =
   | { kind: "herOff"; machineId: string; machineName: string }
   // Without an account (docs/cold-start-prd.md §6.2): what needs one says so first; then signing in.
   | { kind: "needSignIn"; what: "newGrant" | "addMachine" | "enterCode" }
-  | { kind: "signIn"; way: "official" | "own" | "join" | "another"; link?: string; then?: "addDevice" };
+  | { kind: "signIn"; way: "official" | "own" | "join" | "another"; link?: string; then?: "addDevice" }
+  | {
+      kind: "migrate";
+      sessionId: string;
+      targetMachineId: string;
+      initialDecision?: MigrationDecision;
+      excludePaths?: string[];
+      targetModel?: ModelSelection;
+      runningPolicy?: MigrationRunningPolicy;
+      queuedPrompt?: string;
+    };
+
+export type StartMigrationParams = {
+  session: Session;
+  targetMachineId: string;
+  targetProjectId?: string;
+  targetModel?: ModelSelection;
+  runningPolicy?: MigrationRunningPolicy;
+  excludePaths?: string[];
+  allowLargeTransfer?: boolean;
+  queuedPrompt?: string;
+};
 
 export type Toast = { text: string; undo?: () => void; failed?: boolean; action?: ToastAction; id: number };
 /** A toast's own button besides Undo (e.g. Open). */
@@ -151,6 +174,12 @@ export type Store = Data &
     refresh: () => Promise<void>;
     run: (action: () => Promise<unknown>, done?: string) => Promise<boolean>;
     show: (text: string, undo?: () => void, failed?: boolean, action?: ToastAction) => void;
+    migrations: Record<string, MigrationJob>;
+    requestMigrateSession: (session: Session, targetMachineId: string) => void;
+    startMigration: (params: StartMigrationParams) => void;
+    cancelMigration: (migrationId: string) => Promise<void>;
+    dismissMigration: (sessionId: string) => void;
+    queueMigrationPrompt: (sessionId: string, text: string) => void;
     setPendingArchived: (ids: readonly string[], archived: boolean | null) => void;
     noteArchiveCleanup: (id: string, title: string | null) => void;
     inspectSessionsGit: (ids: string | Iterable<string>, opts?: { force?: boolean }) => void;
@@ -490,6 +519,258 @@ export function HermeshProvider({ children }: { children: ReactNode }) {
   );
   const sessionsRef = useRef(sessions);
   sessionsRef.current = sessions;
+  const dataRef = useRef(data);
+  dataRef.current = data;
+  const uiRef = useRef(ui);
+  uiRef.current = ui;
+
+  const [migrations, setMigrations] = useState<Record<string, MigrationJob>>({});
+  const migrationsRef = useRef(migrations);
+  migrationsRef.current = migrations;
+  const migrationTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+
+  const hasActiveMigration = useMemo(
+    () => Object.values(migrations).some((m) => isMigrationActivePhase(m.phase)),
+    [migrations],
+  );
+  useEffect(() => {
+    window.hermesh?.setMigrationPowerHold(hasActiveMigration);
+    return () => {
+      if (hasActiveMigration) window.hermesh?.setMigrationPowerHold(false);
+    };
+  }, [hasActiveMigration]);
+
+  const clearMigrationTimer = useCallback((key: string) => {
+    const old = migrationTimers.current.get(key);
+    if (old) {
+      clearTimeout(old);
+      migrationTimers.current.delete(key);
+    }
+  }, []);
+
+  const dismissMigration = useCallback(
+    (sessionId: string) => {
+      clearMigrationTimer(sessionId);
+      setMigrations((prev) => {
+        if (!prev[sessionId]) return prev;
+        const next = { ...prev };
+        delete next[sessionId];
+        return next;
+      });
+    },
+    [clearMigrationTimer],
+  );
+
+  const scheduleMigrationCollapse = useCallback(
+    (sessionId: string, delayMs: number) => {
+      clearMigrationTimer(sessionId);
+      const t = setTimeout(() => {
+        migrationTimers.current.delete(sessionId);
+        setMigrations((prev) => {
+          if (!prev[sessionId]) return prev;
+          const next = { ...prev };
+          delete next[sessionId];
+          return next;
+        });
+      }, delayMs);
+      migrationTimers.current.set(sessionId, t);
+    },
+    [clearMigrationTimer],
+  );
+
+  const queueMigrationPrompt = useCallback((sessionId: string, text: string) => {
+    const clean = text.trim();
+    if (!clean) return;
+    setMigrations((prev) => {
+      const cur = prev[sessionId];
+      if (!cur) return prev;
+      return {
+        ...prev,
+        [sessionId]: { ...cur, queuedPrompt: cur.queuedPrompt ? `${cur.queuedPrompt}\n${clean}` : clean, updatedAt: Date.now() },
+      };
+    });
+  }, []);
+
+  const cancelMigration = useCallback(async (migrationId: string) => {
+    try {
+      await local.cancelSessionMigration({ migrationId });
+    } catch { /* stream will settle on its own */ }
+  }, []);
+
+  const startMigration = useCallback(
+    (params: StartMigrationParams) => {
+      const { session, targetMachineId, targetProjectId, targetModel, runningPolicy, excludePaths = [], allowLargeTransfer = false, queuedPrompt = "" } = params;
+      const sourceSessionId = session.sessionId;
+      const targetMachine = dataRef.current.machines.find((m) => m.machineId === targetMachineId);
+      const targetMachineName = targetMachine?.machineName || targetMachineId;
+      const migrationId = `mig_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+
+      clearMigrationTimer(sourceSessionId);
+      const initialJob: MigrationJob = {
+        migrationId,
+        sourceSessionId,
+        targetMachineId,
+        targetMachineName,
+        targetProjectId,
+        targetModel,
+        runningPolicy,
+        excludePaths,
+        allowLargeTransfer,
+        queuedPrompt,
+        queuedPromptDispatchedByServer: Boolean(queuedPrompt.trim()),
+        phase: "preparing",
+        bytesTransferred: 0,
+        bytesTotal: 1,
+        updatedAt: Date.now(),
+      };
+      setMigrations((prev) => ({ ...prev, [sourceSessionId]: initialJob }));
+
+      void (async () => {
+        const phaseMap: Partial<Record<MigrationPhase, MigrationJobPhase>> = {
+          [MigrationPhase.WAITING_TURN]: "waiting",
+          [MigrationPhase.PREPARING]: "preparing",
+          [MigrationPhase.TRANSFERRING]: "transferring",
+          [MigrationPhase.RESTORING]: "restoring",
+          [MigrationPhase.FINALIZING]: "finalizing",
+          [MigrationPhase.COMPLETED]: "completed",
+          [MigrationPhase.CANCELLED]: "cancelled",
+          [MigrationPhase.FAILED]: "failed",
+        };
+        try {
+          for await (const prog of local.migrateSession({
+            migrationId,
+            sourceSessionId,
+            targetMachineId,
+            targetProjectId: targetProjectId ?? "",
+            targetModel,
+            runningPolicy,
+            queuedPrompt,
+            excludePaths,
+            allowLargeTransfer,
+            mobileInitiator: false,
+          })) {
+            if (prog.phase === MigrationPhase.NEEDS_DECISION && prog.decision) {
+              dismissMigration(sourceSessionId);
+              set({
+                sheet: {
+                  kind: "migrate",
+                  sessionId: sourceSessionId,
+                  targetMachineId,
+                  initialDecision: prog.decision,
+                  excludePaths,
+                  targetModel,
+                  runningPolicy,
+                  queuedPrompt: migrationsRef.current[sourceSessionId]?.queuedPrompt || queuedPrompt,
+                },
+              });
+              return;
+            }
+
+            const mapped = phaseMap[prog.phase];
+            if (!mapped) continue;
+
+            if (mapped === "completed") {
+              const newId = prog.newSessionId || sourceSessionId;
+              const liveJob = migrationsRef.current[sourceSessionId];
+              const extraPrompt = liveJob && !liveJob.queuedPromptDispatchedByServer ? liveJob.queuedPrompt.trim() : "";
+
+              setMigrations((prev) => {
+                const cur = prev[sourceSessionId] ?? initialJob;
+                const next = { ...prev };
+                delete next[sourceSessionId];
+                next[newId] = {
+                  ...cur,
+                  phase: "completed",
+                  newSessionId: newId,
+                  bytesTransferred: Number(prog.bytesTotal || cur.bytesTotal),
+                  bytesTotal: Number(prog.bytesTotal || cur.bytesTotal),
+                  skippedIgnoredFiles: prog.skippedIgnoredFiles,
+                  updatedAt: Date.now(),
+                };
+                return next;
+              });
+
+              if (uiRef.current.selection.kind === "session" && uiRef.current.selection.id === sourceSessionId && newId !== sourceSessionId) {
+                setUI((u) => ({ ...u, selection: { kind: "session", id: newId } }));
+              }
+              scheduleMigrationCollapse(newId, 3000);
+
+              if (extraPrompt && newId) {
+                void sessionApi.dispatchMessage({ sessionId: newId, text: extraPrompt }).catch(() => {});
+              }
+              return;
+            }
+
+            if (mapped === "cancelled") {
+              setMigrations((prev) => {
+                const cur = prev[sourceSessionId] ?? initialJob;
+                return { ...prev, [sourceSessionId]: { ...cur, phase: "cancelled", updatedAt: Date.now() } };
+              });
+              scheduleMigrationCollapse(sourceSessionId, 2500);
+              return;
+            }
+
+            if (mapped === "failed") {
+              setMigrations((prev) => {
+                const cur = prev[sourceSessionId] ?? initialJob;
+                return {
+                  ...prev,
+                  [sourceSessionId]: { ...cur, phase: "failed", error: prog.error || "migration failed", updatedAt: Date.now() },
+                };
+              });
+              return;
+            }
+
+            setMigrations((prev) => {
+              const cur = prev[sourceSessionId] ?? initialJob;
+              return {
+                ...prev,
+                [sourceSessionId]: {
+                  ...cur,
+                  phase: mapped,
+                  bytesTransferred: Number(prog.bytesTransferred),
+                  bytesTotal: Math.max(Number(prog.bytesTotal), 1),
+                  newSessionId: prog.newSessionId || cur.newSessionId,
+                  updatedAt: Date.now(),
+                },
+              };
+            });
+          }
+        } catch (e) {
+          setMigrations((prev) => {
+            const cur = prev[sourceSessionId] ?? initialJob;
+            return {
+              ...prev,
+              [sourceSessionId]: { ...cur, phase: "failed", error: errorText(e), updatedAt: Date.now() },
+            };
+          });
+        }
+      })();
+    },
+    [clearMigrationTimer, dismissMigration, scheduleMigrationCollapse, set],
+  );
+
+  const requestMigrateSession = useCallback(
+    (session: Session, targetMachineId: string) => {
+      const pre = preflightForDesktop(session, targetMachineId, dataRef.current.machines, dataRef.current.projects);
+      if (pre.level === "same") return;
+      if (pre.level === "blocked") {
+        const name = dataRef.current.machines.find((m) => m.machineId === targetMachineId)?.machineName || targetMachineId;
+        show(migrationDropBadgeText(pre, name), undefined, true);
+        return;
+      }
+      if (pre.level === "resolve") {
+        set({ sheet: { kind: "migrate", sessionId: session.sessionId, targetMachineId } });
+        return;
+      }
+      startMigration({
+        session,
+        targetMachineId,
+        targetProjectId: pre.targetProjectId,
+      });
+    },
+    [set, show, startMigration],
+  );
 
   const visibleSessionIdsRef = useRef<ReadonlySet<string>>(new Set());
   const gitSnapRef = useRef({
@@ -620,12 +901,18 @@ export function HermeshProvider({ children }: { children: ReactNode }) {
       refresh,
       run,
       show,
+      migrations,
+      requestMigrateSession,
+      startMigration,
+      cancelMigration,
+      dismissMigration,
+      queueMigrationPrompt,
       setPendingArchived,
       noteArchiveCleanup,
       inspectSessionsGit,
       setVisibleSessionIds,
     }),
-    [data, sessions, unreadSessions, sessionsLoaded, world.next, world.loadOlder, world.workVersion, ui, width, set, select, refresh, run, show, setPendingArchived, noteArchiveCleanup, inspectSessionsGit, setVisibleSessionIds],
+    [data, sessions, unreadSessions, sessionsLoaded, world.next, world.loadOlder, world.workVersion, ui, width, set, select, refresh, run, show, migrations, requestMigrateSession, startMigration, cancelMigration, dismissMigration, queueMigrationPrompt, setPendingArchived, noteArchiveCleanup, inspectSessionsGit, setVisibleSessionIds],
   );
   const storeRef = useRef<Store>(store);
   storeRef.current = store;

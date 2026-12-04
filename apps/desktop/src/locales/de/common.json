@@ -384,5 +384,25 @@
     "quotingYours": "Zitiert aus deiner Nachricht",
     "gone": "Die zitierte Nachricht ist nicht mehr vorhanden",
     "needsUpdate": "Aktualisiere Hermesh auf {{name}}, um Textstellen zu markieren und darauf zu antworten"
+  },
+  "migration": {
+    "emptyMachineDrop": "Noch keine Aufgaben · Zum Verschieben hier ablegen",
+    "menuTitle": "In Umgebung verschieben",
+    "menuItem": "Nach „{{name}}“ verschieben",
+    "dropReady": "Loslassen, um nach „{{name}}“ zu verschieben",
+    "dropResolve": "Loslassen zum Bestätigen für „{{name}}“",
+    "dropBlockedOffline": "„{{name}}“ ist offline",
+    "dropBlockedNoProject": "Dieses Projekt fehlt auf „{{name}}“",
+    "dropBlockedNoAgent": "Kein verfügbarer Agent auf „{{name}}“",
+    "dropBlockedHer": "Her-Gespräche können noch nicht verschoben werden",
+    "dropBlockedArchived": "Archivierte Aufgaben können nicht verschoben werden",
+    "dropBlockedUnsupported": "Aktualisiere Hermesh auf „{{name}}“, um Aufgaben zu verschieben",
+    "dropBlockedDisk": "Nicht genug Speicherplatz auf „{{name}}“",
+    "rowMovingOut": "Wird nach „{{name}}“ verschoben…",
+    "rowMovingIn": "Empfange {{pct}} %",
+    "rowPreparingIn": "Vorbereitung…",
+    "rowRestoringIn": "Arbeitsbereich wird wiederhergestellt…",
+    "rowCancel": "Abbrechen",
+    "rowFailed": "Verschieben fehlgeschlagen"
   }
 }

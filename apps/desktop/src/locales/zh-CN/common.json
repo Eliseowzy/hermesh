@@ -361,5 +361,25 @@
     "quotingYours": "引用自己的一段",
     "gone": "原消息不在这里了",
     "needsUpdate": "{{name}} 上的 Hermesh 需要更新，更新后就能回复和标记"
+  },
+  "migration": {
+    "emptyMachineDrop": "暂无任务 · 可直接拖入会话",
+    "menuTitle": "迁移到环境",
+    "menuItem": "迁移到「{{name}}」",
+    "dropReady": "松手迁移到「{{name}}」",
+    "dropResolve": "松手确认后迁移到「{{name}}」",
+    "dropBlockedOffline": "「{{name}}」离线，无法迁移",
+    "dropBlockedNoProject": "「{{name}}」没有这个项目",
+    "dropBlockedNoAgent": "「{{name}}」没有可用的 Agent",
+    "dropBlockedHer": "Her 对话暂不支持迁移",
+    "dropBlockedArchived": "已归档的任务无法迁移",
+    "dropBlockedUnsupported": "需要更新「{{name}}」上的 Hermesh",
+    "dropBlockedDisk": "「{{name}}」的储存空间不足",
+    "rowMovingOut": "正在迁往「{{name}}」…",
+    "rowMovingIn": "正在传送 {{pct}}%",
+    "rowPreparingIn": "正在准备…",
+    "rowRestoringIn": "正在恢复工作区…",
+    "rowCancel": "取消",
+    "rowFailed": "迁移失败"
   }
 }

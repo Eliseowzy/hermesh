@@ -361,5 +361,25 @@
     "quotingYours": "自分のメッセージを一部引用",
     "gone": "返信元のメッセージはもうありません",
     "needsUpdate": "発言への返信やマークを使うには、{{name}} 上の Hermesh をアップデートしてください"
+  },
+  "migration": {
+    "emptyMachineDrop": "タスクはまだありません · ここにドロップして移動",
+    "menuTitle": "環境を移動",
+    "menuItem": "「{{name}}」に移動",
+    "dropReady": "離して「{{name}}」に移動",
+    "dropResolve": "離して確認後に「{{name}}」へ移動",
+    "dropBlockedOffline": "「{{name}}」はオフラインです",
+    "dropBlockedNoProject": "「{{name}}」にこのプロジェクトがありません",
+    "dropBlockedNoAgent": "「{{name}}」に利用可能なエージェントがありません",
+    "dropBlockedHer": "Her の会話はまだ移動できません",
+    "dropBlockedArchived": "アーカイブ済みのタスクは移動できません",
+    "dropBlockedUnsupported": "移動するには「{{name}}」の Hermesh をアップデートしてください",
+    "dropBlockedDisk": "「{{name}}」の空き容量が不足しています",
+    "rowMovingOut": "「{{name}}」に移動中…",
+    "rowMovingIn": "送信中 {{pct}}%",
+    "rowPreparingIn": "準備中…",
+    "rowRestoringIn": "ワークスペースを復元中…",
+    "rowCancel": "キャンセル",
+    "rowFailed": "移動に失敗しました"
   }
 }

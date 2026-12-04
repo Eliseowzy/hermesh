@@ -476,5 +476,27 @@
     "reminderAgents_one": "Aus {{count}} Agenten",
     "reminderAgents_other": "Aus {{count}} Agenten",
     "dismissedToastMany": "Du kannst sie später unter Einstellungen › Agent-Anbieter importieren"
+  },
+  "migrate": {
+    "title": "Nach „{{machine}}“ verschieben",
+    "runningSub": "Diese Aufgabe läuft gerade. Wähle, wann sie verschoben werden soll:",
+    "waitTurn": "Auf Abschluss der aktuellen Antwort warten",
+    "waitTurnDesc": "Verschiebt automatisch, sobald diese Antwort fertig ist.",
+    "interruptNow": "Jetzt stoppen und verschieben",
+    "interruptNowDesc": "Stoppt die aktuelle Antwort sofort und verschiebt den gespeicherten Stand.",
+    "agentSub": "{{fromAgent}} ist auf „{{machine}}“ nicht verfügbar. Wähle einen Agenten zum Fortsetzen:",
+    "moveBtn": "Nach „{{machine}}“ verschieben",
+    "largeTitle": "Nach „{{machine}}“ verschieben?",
+    "largeSub": "Etwa {{size}} an Arbeitsbereichsänderungen werden übertragen. Dies kann einen Moment dauern.",
+    "continueBtn": "Fortfahren",
+    "diskTitle": "Nicht genug Speicherplatz auf „{{machine}}“",
+    "diskSub": "Es werden etwa {{needed}} freier Speicherplatz benötigt, um diese Aufgabe zu verschieben.",
+    "oversizeTitle": "Einige Dateien sind zu groß zum Verschieben",
+    "oversizeSub": "Überspringe große Dateien unten, um das Limit von {{limit}} für „{{machine}}“ einzuhalten. Übersprungene Dateien bleiben auf dem aktuellen Gerät erhalten.",
+    "skipFile": "Überspringen",
+    "keepFile": "Behalten",
+    "remainingSummary": "Verbleibend zum Verschieben: {{remaining}} (Limit {{limit}})",
+    "skipAllAndMove": "{{count}} Dateien überspringen und verschieben",
+    "moveRemaining": "Übrige Änderungen verschieben ({{size}})"
   }
 }

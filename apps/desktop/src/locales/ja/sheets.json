@@ -460,5 +460,27 @@
     "reminderMany_other": "{{count}} 件のセッションをインポート",
     "reminderAgents_other": "{{count}} 個のエージェントから",
     "dismissedToastMany": "あとから「設定 › エージェントプロバイダ」でインポートできます"
+  },
+  "migrate": {
+    "title": "「{{machine}}」に移動",
+    "runningSub": "このタスクは実行中です。移動のタイミングを選択してください：",
+    "waitTurn": "現在の応答が終わってから移動",
+    "waitTurnDesc": "この応答が完了すると自動的に移動が始まります。",
+    "interruptNow": "今すぐ停止して移動",
+    "interruptNowDesc": "現在の応答を直ちに停止し、保存済みの進捗を移動します。",
+    "agentSub": "「{{machine}}」では {{fromAgent}} を利用できません。引き継ぐエージェントを選択してください：",
+    "moveBtn": "「{{machine}}」に移動",
+    "largeTitle": "「{{machine}}」に移動しますか？",
+    "largeSub": "約 {{size}} のワークスペース変更を転送します。少し時間がかかる場合があります。",
+    "continueBtn": "続行",
+    "diskTitle": "「{{machine}}」の空き容量が不足しています",
+    "diskSub": "このタスクを受け入れるには、さらに約 {{needed}} の空き容量が必要です。",
+    "oversizeTitle": "大きすぎるファイルがあります",
+    "oversizeSub": "「{{machine}}」の上限 {{limit}} 以内に収めるため、下の大きなファイルをスキップできます。スキップしたファイルは元の環境にそのまま残ります。",
+    "skipFile": "スキップ",
+    "keepFile": "残す",
+    "remainingSummary": "残りの移動サイズ：{{remaining}}（上限 {{limit}}）",
+    "skipAllAndMove": "{{count}} 件をスキップして移動",
+    "moveRemaining": "残りの変更を移動（{{size}}）"
   }
 }

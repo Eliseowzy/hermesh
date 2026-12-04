@@ -933,3 +933,36 @@ test("modelSwitch rows appear between records for model/provider changes and ski
   expect(switchEndpointLabel(switches[1].from, true)).toBe("Claude Code · Opus 4.6");
   expect(switchEndpointLabel(switches[1].to, true)).toBe("Codex · gpt-5.4");
 });
+
+test("sessionTranscript emits quiet migration divider row for ENVIRONMENT_MIGRATION", () => {
+  const proj = create(SessionProjectionSchema, {
+    session: create(SessionSchema, { sessionId: "s_dst_1", status: SessionStatus.IDLE }),
+    items: [
+      item(1, "r1", TurnItemKind.USER_MESSAGE, { text: "start" }),
+      item(2, "", TurnItemKind.ENVIRONMENT_MIGRATION, {
+        migration: {
+          fromMachineId: "m_a",
+          fromMachineName: "MacBook",
+          toMachineId: "m_b",
+          toMachineName: "Cloud VPS",
+          fromAgent: "claude",
+          toAgent: "codex",
+          skippedIgnoredFiles: [".env"],
+        },
+      }),
+    ],
+  });
+  const rows = sessionTranscript(proj);
+  const migRows = rows.filter((r) => r.kind === "migration");
+  expect(migRows).toHaveLength(1);
+  expect(migRows[0]).toMatchObject({
+    kind: "migration",
+    info: {
+      fromMachineName: "MacBook",
+      toMachineName: "Cloud VPS",
+      fromAgent: "claude",
+      toAgent: "codex",
+      skippedIgnoredFiles: [".env"],
+    },
+  });
+});

@@ -12,119 +12,108 @@ import UniformTypeIdentifiers
 
 /// What a new session used last, and what each machine had when last read, kept on this iPhone.
 enum SessionChoices {
-    struct Mine: Codable {
-        var projectID: String?
-        var selection: Data?
-        var herSelection: Data?
-        var mode: Int?
-        var worktrees: [String: Bool]?
+    private static let store = SessionChoiceStore()
+
+    static var lastMachine: String? { store.lastMachine }
+    static var projectMachines: [String: String] { store.projectMachines }
+    static var effort: String? { store.effort }
+    static func projectMachine(_ project: String) -> String? { store.projectMachine(project) }
+    static func mine(_ machine: String) -> SessionChoiceStore.Mine? { store.mine(machine) }
+    static func rememberTarget(machine: String, project: String) { store.rememberTarget(machine: machine, project: project) }
+    static func selection(machine: String, project: String = "") -> Hermesh_Session_V1_ModelSelection? {
+        store.selection(machine: machine, project: project)
     }
-
-    private struct Kept: Codable {
-        var machineID: String?
-        var byMachine: [String: Mine] = [:]
-        var projects: [String: [Data]] = [:]
-        var providers: [String: Data] = [:]
-    }
-
-    private static let key = "threadComposer"
-
-    private static var kept: Kept {
-        get { UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(Kept.self, from: $0) } ?? Kept() }
-        set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: key) }
-    }
-
-    static var lastMachine: String? { kept.machineID }
-    static func mine(_ machine: String) -> Mine? { kept.byMachine[machine] }
     static func lastSelection(_ machine: String) -> Hermesh_Session_V1_ModelSelection? {
-        mine(machine)?.selection.flatMap { try? Hermesh_Session_V1_ModelSelection(serializedBytes: $0) }
+        store.lastSelection(machine)
     }
+    static func rememberSelection(machine: String, project: String, selection: Hermesh_Session_V1_ModelSelection, effort: String? = nil) {
+        store.rememberSelection(machine: machine, project: project, selection: selection, effort: effort)
+    }
+    static func rememberEffort(_ effort: String) { store.rememberEffort(effort) }
 
     static func lastHerSelection(_ machine: String) -> Hermesh_Session_V1_ModelSelection? {
-        mine(machine)?.herSelection.flatMap { try? Hermesh_Session_V1_ModelSelection(serializedBytes: $0) }
+        store.lastHerSelection(machine)
     }
-
     static func rememberHer(machine: String, selection: Hermesh_Session_V1_ModelSelection) {
-        guard !machine.isEmpty, !selection.model.isEmpty else { return }
-        var k = kept
-        var m = k.byMachine[machine] ?? Mine()
-        m.herSelection = try? selection.serializedData()
-        k.byMachine[machine] = m
-        kept = k
+        store.rememberHer(machine: machine, selection: selection)
     }
-
     static func forgetHer(machine: String) {
-        guard !machine.isEmpty else { return }
-        var k = kept
-        guard var m = k.byMachine[machine], m.herSelection != nil else { return }
-        m.herSelection = nil
-        k.byMachine[machine] = m
-        kept = k
+        store.forgetHer(machine: machine)
     }
 
     static func worktree(machine: String, project: String) -> Bool? {
-        guard !machine.isEmpty, !project.isEmpty, project != scratchProject else { return nil }
-        return mine(machine)?.worktrees?[project]
+        store.worktree(machine: machine, project: project)
     }
-
     static func rememberWorktree(machine: String, project: String, worktree: Bool) {
-        guard !machine.isEmpty, !project.isEmpty, project != scratchProject else { return }
-        var k = kept
-        var m = k.byMachine[machine] ?? Mine()
-        var w = m.worktrees ?? [:]
-        w[project] = worktree
-        m.worktrees = w
-        k.byMachine[machine] = m
-        kept = k
+        store.rememberWorktree(machine: machine, project: project, worktree: worktree)
     }
-
     static func forgetWorktree(machine: String, project: String) {
-        guard !machine.isEmpty, !project.isEmpty else { return }
-        var k = kept
-        guard var m = k.byMachine[machine], var w = m.worktrees, w.removeValue(forKey: project) != nil else { return }
-        m.worktrees = w.isEmpty ? nil : w
-        k.byMachine[machine] = m
-        kept = k
+        store.forgetWorktree(machine: machine, project: project)
     }
 
-    static func remember(machine: String, project: String, selection: Hermesh_Session_V1_ModelSelection, mode: Hermesh_Identity_V1_RuntimeMode, worktree: Bool? = nil) {
-        guard !machine.isEmpty else { return }
-        var k = kept
-        var m = k.byMachine[machine] ?? Mine()
-        m.projectID = project
-        m.selection = try? selection.serializedData()
-        m.mode = mode.rawValue
-        if !project.isEmpty, project != scratchProject, let worktree {
-            var w = m.worktrees ?? [:]
-            w[project] = worktree
-            m.worktrees = w
-        }
-        k.machineID = machine
-        k.byMachine[machine] = m
-        kept = k
+    static func branch(machine: String, project: String) -> SessionChoiceStore.ProjectBranch {
+        store.branch(machine: machine, project: project)
+    }
+    static func rememberBranch(machine: String, project: String, base: String? = nil, fromRemote: Bool? = nil) {
+        store.rememberBranch(machine: machine, project: project, base: base, fromRemote: fromRemote)
+    }
+    static func clearBranchBase(machine: String, project: String) {
+        store.clearBranchBase(machine: machine, project: project)
+    }
+
+    static func pendingCheckoutBranch(machine: String, project: String) -> String {
+        store.pendingCheckoutBranch(machine: machine, project: project)
+    }
+    static func setPendingCheckoutBranch(machine: String, project: String, branch: String) {
+        store.setPendingCheckoutBranch(machine: machine, project: project, branch: branch)
+    }
+    static func clearPendingCheckoutBranch(machine: String, project: String) {
+        store.clearPendingCheckoutBranch(machine: machine, project: project)
+    }
+
+    static func mode(machine: String, project: String) -> Hermesh_Identity_V1_RuntimeMode? {
+        store.mode(machine: machine, project: project)
+    }
+    static func rememberMode(machine: String, project: String, mode: Hermesh_Identity_V1_RuntimeMode) {
+        store.rememberMode(machine: machine, project: project, mode: mode)
+    }
+    static func forgetProjectChoices(machine: String, project: String) {
+        store.forgetProjectChoices(machine: machine, project: project)
+    }
+
+    static func remember(
+        machine: String,
+        project: String,
+        selection: Hermesh_Session_V1_ModelSelection,
+        mode: Hermesh_Identity_V1_RuntimeMode,
+        worktree: Bool? = nil,
+        base: String? = nil,
+        fromRemote: Bool? = nil,
+        effort: String? = nil
+    ) {
+        store.remember(
+            machine: machine,
+            project: project,
+            selection: selection,
+            mode: mode,
+            worktree: worktree,
+            base: base,
+            fromRemote: fromRemote,
+            effort: effort
+        )
     }
 
     static func keepProjects(_ projects: [Project], machines: [Machine]) {
-        var k = kept
-        for m in machines where m.online || m.local {
-            let its = projects.filter { $0.machineID == m.machineID }
-            if !its.isEmpty { k.projects[m.machineID] = its.compactMap { try? $0.serializedData() } }
-        }
-        kept = k
+        store.keepProjects(projects, machines: machines)
     }
-
     static func lastProjects(_ machine: String) -> [Project] {
-        (kept.projects[machine] ?? []).compactMap { try? Project(serializedBytes: $0) }
+        store.lastProjects(machine)
     }
-
     static func keepProviders(_ machine: String, _ res: Hermesh_Session_V1_ListProvidersResponse) {
-        var k = kept
-        k.providers[machine] = try? res.serializedData()
-        kept = k
+        store.keepProviders(machine, res)
     }
-
     static func lastProviders(_ machine: String) -> Hermesh_Session_V1_ListProvidersResponse? {
-        kept.providers[machine].flatMap { try? Hermesh_Session_V1_ListProvidersResponse(serializedBytes: $0) }
+        store.lastProviders(machine)
     }
 }
 
@@ -141,7 +130,6 @@ struct SessionPage: View {
     @State private var machineID = ""
     @State private var projectID = scratchProject
     @State private var place = SessionPlace()
-    @State private var placeEdited = false
     @State private var worktreeTurns: Double = 0
     @State private var branches: SessionBranches?
     @State private var pickingBranch = false
@@ -457,16 +445,26 @@ struct SessionPage: View {
         .task(id: "\(effectiveMachineID)/\(effectiveProjectID)/\(machine?.status.agents.map { "\($0.name):\($0.available ? 1 : 0):\($0.loggedIn ? 1 : 0):\($0.disabled ? 1 : 0)" }.joined(separator: ",") ?? "")") { await loadProviders() }
         .onChange(of: model.projects) {
             SessionChoices.keepProjects(model.projects, machines: model.machines)
-            if isNew, !placeEdited, let pr = model.projects.first(where: { $0.machineID == machineID && $0.projectID == projectID }) {
+            if isNew, let pr = model.projects.first(where: { $0.machineID == machineID && $0.projectID == projectID }) {
                 let want = projectWorktree(pr, remembered: SessionChoices.worktree(machine: machineID, project: projectID))
                 if place.worktree != want { place.worktree = want }
             }
         }
         .onChange(of: model.addedProject) {
             guard let added = model.addedProject, added.machineID == machineID else { return }
-            placeEdited = true
+            userPickedWho = true
+            pendingAgentID = ""
+            if !model.isDemo {
+                NewSessionWho.remember(.agent, persistent: true)
+                SessionChoices.rememberTarget(machine: machineID, project: added.projectID)
+            }
             projectID = added.projectID
             place = SessionPlace(worktree: added.worktree)
+            mode = .auto
+            let knownProviders = (machineID == providersMachineID && !providers.isEmpty) ? providers : (SessionChoices.lastProviders(machineID)?.providers ?? [])
+            if let next = agentSelection(providers: knownProviders, machineID: machineID, projectID: added.projectID) {
+                selection = next
+            }
             model.addedProject = nil
         }
         .onDisappear { if !isNew, let projection, projection.session.sessionID == sessionID { model.conversations.keep(sessionID, projection) } }
@@ -487,6 +485,8 @@ struct SessionPage: View {
                     if isNew { pendingAgentID = next.instanceID != herAgent ? next.instanceID : "" }
                     selection = next
                     if isNew, next.instanceID == herAgent {
+                        userPickedWho = true
+                        NewSessionWho.remember(.her, persistent: !model.isDemo)
                         HerSwitchHintStore.markSeen(persistent: !model.isDemo)
                         herTipVisible = false
                         if !effectiveMachineID.isEmpty, !model.isDemo {
@@ -496,14 +496,26 @@ struct SessionPage: View {
                                 SessionChoices.rememberHer(machine: effectiveMachineID, selection: next)
                             }
                         }
+                    } else if isNew, !next.instanceID.isEmpty {
+                        userPickedWho = true
+                        NewSessionWho.remember(.agent, persistent: !model.isDemo)
+                        if !effectiveMachineID.isEmpty, !model.isDemo {
+                            SessionChoices.rememberSelection(machine: effectiveMachineID, project: effectiveProjectID, selection: next)
+                        }
                     }
                     if !isNew { update { $0.modelSelection = next } }
                 }
             ), projection: isNew ? nil : activeProjection,
             hasActiveBackgroundTasks: !activeBgTasks.isEmpty, continuing: pickingContinuation,
-            stale: providersStale, machineName: machine?.machineName ?? "",
+            stale: providersStale, preferredEffort: isNew && who != .her ? SessionChoices.effort : nil,
+            machineName: machine?.machineName ?? "",
             projectAgents: who == .her ? [] : projects(on: effectiveMachineID).list.first { $0.projectID == effectiveProjectID }?.agents ?? [],
-            levelTitle: levelTitle) { changed in
+            levelTitle: levelTitle,
+            onExplicitEffort: { level in
+                if isNew, who != .her, !model.isDemo {
+                    SessionChoices.rememberEffort(level)
+                }
+            }) { changed in
                 model.show(String(localized: "\(modelTitle) has no “\(levelTitle(changed.from))” level; thinking is now “\(levelTitle(changed.to))”"))
             }
         }
@@ -511,7 +523,7 @@ struct SessionPage: View {
             AttachSheet(mode: clamped, ceiling: ceiling, modeTitle: modeTitle, modeHint: modeHint, onMode: setMode) { photos in add(photos: photos) }
         }
         .sheet(isPresented: $pickingBranch) {
-            if let branches { BranchSheet(place: $place, branches: branches) }
+            if let branches { BranchSheet(place: Binding(get: { place }, set: { applyPlace($0) }), branches: branches) }
         }
         .sheet(isPresented: Binding(
             get: { showingBackgroundTasks && model.wide == nil && !allBgTasks.isEmpty },
@@ -843,12 +855,12 @@ struct SessionPage: View {
                     Menu {
                         Section(stale ? String(localized: "Projects on \(targetMachine?.machineName ?? "") · last known") : String(localized: "Projects on \(targetMachine?.machineName ?? "")")) {
                             ForEach(here, id: \.projectID) { p in
-                                Button { pick(project: p.projectID, in: here) } label: {
+                                Button { selectProject(p.projectID) } label: {
                                     Label { Text(p.projectID); Text(p.path) } icon: { if p.projectID == targetProjectID { Image(systemName: "checkmark") } }
                                 }
                                 .accessibilityIdentifier("project-\(p.projectID)")
                             }
-                            Button { pick(project: scratchProject, in: here) } label: {
+                            Button { selectProject(scratchProject) } label: {
                                 Label { Text("Temporary Workspace") } icon: { if targetProjectID == scratchProject { Image(systemName: "checkmark") } }
                             }
                         }
@@ -944,22 +956,24 @@ struct SessionPage: View {
             savedAgentProjectID = projectID
             machineID = herAt.machineID
             projectID = scratchProject
+            place = SessionPlace(worktree: false)
+            mode = .auto
             selection = herSelection(providers: herAt.machineID == effectiveMachineID ? providers : [], machineID: herAt.machineID)
             return
         }
         let target = agentPreviewTarget
         machineID = target.machineID
-        let list = projects(on: target.machineID).list
-        pick(project: target.projectID, in: list)
-        selection = (target.machineID == effectiveMachineID ? agentSelection(providers: providers, machineID: target.machineID) : nil) ?? Hermesh_Session_V1_ModelSelection()
+        let knownProviders = (target.machineID == effectiveMachineID && !providers.isEmpty) ? providers : (SessionChoices.lastProviders(target.machineID)?.providers ?? [])
+        applyProject(machine: target.machineID, project: target.projectID, knownProviders: knownProviders)
     }
 
     /// If no machine has a ready coding agent and Her is available, auto-select Her without overwriting NewSessionWho.
     private func autoSelectHerIfNeeded() {
         let explicitAgentIntent = (!askedTarget.projectID.isEmpty && askedTarget.projectID != herSection)
             || (!askedTarget.agentID.isEmpty && askedTarget.agentID != herAgent)
-        guard isNew, starting == nil, !explicitAgentIntent, !userPickedWho, who == .agent,
-              let her = herAt else { return }
+        guard isNew, starting == nil, !explicitAgentIntent, !userPickedWho,
+              !NewSessionWho.hasRemembered(persistent: !model.isDemo), SessionChoices.lastMachine == nil,
+              who == .agent, let her = herAt else { return }
         if !askedTarget.machineID.isEmpty {
             guard her.machineID == askedTarget.machineID, effectiveMachineID == askedTarget.machineID,
                   agentPresence.known, agentPresence.ready.isEmpty, agentPresence.signedOut.isEmpty else { return }
@@ -2077,6 +2091,16 @@ struct SessionPage: View {
                     }
                     .tint(.primary)
                     .accessibilityIdentifier("thread-branch")
+                } else if place.worktree && !place.base.isEmpty {
+                    HStack(spacing: 4) {
+                        Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
+                        Text("From \(Text(verbatim: (place.fromRemote ? "origin/" : "") + place.base).font(.footnote.monospaced()).foregroundStyle(.primary))").lineLimit(1)
+                    }
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .padding(.horizontal, 10).frame(height: 30)
+                    .background(Palette.fill, in: Capsule())
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("thread-branch")
                 }
                 Spacer(minLength: 0)
             }
@@ -2090,36 +2114,98 @@ struct SessionPage: View {
     // MARK: Choosing
 
     private func setWorktree(_ next: Bool) {
-        placeEdited = true
         guard place.worktree != next else { return }
         withAnimation(.spring(duration: 0.3, bounce: 0.25)) {
             worktreeTurns += 1
             place.worktree = next
         }
-        SessionChoices.rememberWorktree(machine: machineID, project: projectID, worktree: next)
+        if !model.isDemo {
+            SessionChoices.rememberWorktree(machine: machineID, project: projectID, worktree: next)
+        }
+    }
+
+    private func applyPlace(_ next: SessionPlace) {
+        if !model.isDemo {
+            if next.worktree != place.worktree {
+                SessionChoices.rememberWorktree(machine: machineID, project: projectID, worktree: next.worktree)
+            }
+            if next.base != place.base || next.fromRemote != place.fromRemote {
+                SessionChoices.rememberBranch(machine: machineID, project: projectID, base: next.base, fromRemote: next.fromRemote)
+            }
+            if next.on != place.on {
+                SessionChoices.setPendingCheckoutBranch(machine: machineID, project: projectID, branch: next.on)
+            }
+        }
+        place = next
     }
 
     private func findProject(machine id: String, project pid: String) -> Project? {
         projects(on: id).list.first { $0.projectID == pid } ?? SessionChoices.lastProjects(id).first { $0.projectID == pid }
     }
 
+    private func applyProject(
+        machine mid: String,
+        project pid: String,
+        knownProviders: [Hermesh_Session_V1_ProviderInstance],
+        askedAgent: String = ""
+    ) {
+        projectID = pid
+        let pr = findProject(machine: mid, project: pid)
+        let br = SessionChoices.branch(machine: mid, project: pid)
+        place = SessionPlace(
+            worktree: projectWorktree(pr, remembered: SessionChoices.worktree(machine: mid, project: pid)),
+            base: br.base ?? "",
+            on: SessionChoices.pendingCheckoutBranch(machine: mid, project: pid),
+            fromRemote: br.fromRemote ?? false
+        )
+        mode = SessionChoices.mode(machine: mid, project: pid) ?? .auto
+        if let next = agentSelection(
+            providers: knownProviders,
+            machineID: mid,
+            projectID: pid,
+            projectAgents: pr?.agents ?? [],
+            askedAgent: askedAgent
+        ) {
+            selection = next
+        } else {
+            var sel = Hermesh_Session_V1_ModelSelection()
+            sel.instanceID = askedAgent
+            selection = sel
+        }
+    }
+
     private func pick(machine id: String) {
         userPickedWho = true
         pendingAgentID = ""
+        let pid = projectOnMachine(projects(on: id).list, machineID: id, current: projectID, lastUsed: SessionChoices.mine(id)?.projectID)
+        if !model.isDemo {
+            NewSessionWho.remember(.agent, persistent: true)
+            SessionChoices.rememberTarget(machine: id, project: pid)
+        }
         machineID = id
-        pick(project: projectOnMachine(projects(on: id).list, machineID: id, current: projectID, lastUsed: SessionChoices.mine(id)?.projectID), in: projects(on: id).list)
+        let knownProviders = (id == providersMachineID && !providers.isEmpty) ? providers : (SessionChoices.lastProviders(id)?.providers ?? [])
+        applyProject(machine: id, project: pid, knownProviders: knownProviders)
     }
 
-    private func pick(project id: String, in list: [Project]) {
-        projectID = id
-        placeEdited = false
-        let pr = list.first { $0.projectID == id } ?? SessionChoices.lastProjects(machineID).first { $0.projectID == id }
-        place = SessionPlace(worktree: projectWorktree(pr, remembered: SessionChoices.worktree(machine: machineID, project: id)))
+    private func selectProject(_ id: String) {
+        userPickedWho = true
+        pendingAgentID = ""
+        if !model.isDemo {
+            NewSessionWho.remember(.agent, persistent: true)
+            SessionChoices.rememberTarget(machine: machineID, project: id)
+        }
+        let knownProviders = (machineID == providersMachineID && !providers.isEmpty) ? providers : (SessionChoices.lastProviders(machineID)?.providers ?? [])
+        applyProject(machine: machineID, project: id, knownProviders: knownProviders)
     }
 
     private func setMode(_ m: Hermesh_Identity_V1_RuntimeMode) {
         mode = m
-        guard !isNew else { return }
+        if isNew {
+            if who != .her, !effectiveMachineID.isEmpty, !model.isDemo {
+                SessionChoices.rememberMode(machine: effectiveMachineID, project: effectiveProjectID, mode: m)
+            }
+            return
+        }
         update { $0.runtimeMode = m }
     }
 
@@ -2157,9 +2243,19 @@ struct SessionPage: View {
             pendingAgentID = (!askedTarget.agentID.isEmpty && askedTarget.agentID != herAgent) ? askedTarget.agentID : ""
             herTipShownThisVisit = false
             herTipVisible = false
+            let projectMid: String? = (askedTarget.machineID.isEmpty && !askedTarget.projectID.isEmpty && askedTarget.projectID != herSection)
+                ? SessionChoices.projectMachine(askedTarget.projectID)
+                : nil
+            let validProjectMid: String = if let projectMid,
+                model.machines.contains(where: { $0.machineID == projectMid }),
+                askedTarget.projectID == scratchProject || projects(on: projectMid).list.contains(where: { $0.projectID == askedTarget.projectID }) {
+                projectMid
+            } else {
+                ""
+            }
             let mid = pickAgentMachine(
                 model.machines,
-                askedMachineID: askedTarget.machineID,
+                askedMachineID: !askedTarget.machineID.isEmpty ? askedTarget.machineID : validProjectMid,
                 preferredMachineID: askedTarget.preferredMachineID,
                 askedAgentID: askedTarget.agentID,
                 lastMachineID: SessionChoices.lastMachine
@@ -2176,23 +2272,27 @@ struct SessionPage: View {
                     agentID: askedTarget.agentID
                 )
             let explicitHer = askedTarget.projectID == herSection || askedTarget.agentID == herAgent
-            let hasExplicitTarget = !askedTarget.machineID.isEmpty || !askedTarget.preferredMachineID.isEmpty || !askedTarget.projectID.isEmpty || !askedTarget.agentID.isEmpty
-            let wantsHer = explicitHer || (!hasExplicitTarget && NewSessionWho.remembered(persistent: !model.isDemo) == .her)
+            let hasExplicitAgentTarget = !askedTarget.machineID.isEmpty || !askedTarget.preferredMachineID.isEmpty
+                || (!askedTarget.projectID.isEmpty && askedTarget.projectID != herSection)
+                || (!askedTarget.agentID.isEmpty && askedTarget.agentID != herAgent)
+            let wantsHer = explicitHer || (!hasExplicitAgentTarget && NewSessionWho.remembered(persistent: !model.isDemo) == .her)
             let herPref = !askedTarget.preferredMachineID.isEmpty ? herEnvs.first { $0.machineID == askedTarget.preferredMachineID } : nil
             let her = wantsHer ? (herPref ?? herAt) : nil
             let targetMid = her?.machineID ?? mid
             machineID = targetMid
-            pick(project: her != nil ? scratchProject : pid, in: projects(on: targetMid).list)
             let knownProviders = (targetMid == providersMachineID && !providers.isEmpty) ? providers : (SessionChoices.lastProviders(targetMid)?.providers ?? [])
             if let her {
                 if explicitHer { NewSessionWho.remember(.her, persistent: !model.isDemo) }
+                projectID = scratchProject
+                place = SessionPlace(worktree: false)
+                mode = .auto
                 selection = herSelection(providers: knownProviders, machineID: her.machineID)
-            } else if let next = agentSelection(providers: knownProviders, machineID: mid, askedAgent: pendingAgentID) {
-                selection = next
             } else {
-                var sel = Hermesh_Session_V1_ModelSelection()
-                sel.instanceID = pendingAgentID
-                selection = sel
+                if hasExplicitAgentTarget, !model.isDemo {
+                    NewSessionWho.remember(.agent, persistent: true)
+                    SessionChoices.rememberTarget(machine: targetMid, project: pid)
+                }
+                applyProject(machine: targetMid, project: pid, knownProviders: knownProviders, askedAgent: pendingAgentID)
             }
             isDraggingRole = false
             savedAgentMachineID = ""
@@ -2200,7 +2300,6 @@ struct SessionPage: View {
             var t = Transaction()
             t.disablesAnimations = true
             withTransaction(t) { roleProgress = her != nil ? 1 : 0 }
-            if let m = SessionChoices.mine(mid)?.mode, let saved = Hermesh_Identity_V1_RuntimeMode(rawValue: m) { mode = saved }
             SessionChoices.keepProjects(model.projects, machines: model.machines)
             autoSelectHerIfNeeded()
             initialized = true
@@ -2358,9 +2457,23 @@ struct SessionPage: View {
 
     private func loadBranches() async {
         branches = nil
-        guard isNew, online, let path = projects(on: machineID).list.first(where: { $0.projectID == projectID && $0.repo })?.path,
-              let res = try? await model.api?.folders(machine: machineID, path: path), res.repo else { return }
+        let targetMachine = machineID
+        let targetProject = projectID
+        guard isNew, online, let path = projects(on: targetMachine).list.first(where: { $0.projectID == targetProject && $0.repo })?.path,
+              let res = try? await model.api?.folders(machine: targetMachine, path: path), res.repo,
+              targetMachine == machineID, targetProject == projectID else { return }
+        let known = Set(([res.branch, res.defaultBranch] + res.branches).filter { !$0.isEmpty })
         branches = SessionBranches(current: res.branch, default: res.defaultBranch, all: res.branches, inWorktrees: res.worktreeBranches)
+        if !place.base.isEmpty, !known.contains(place.base) {
+            place.base = ""
+            if !model.isDemo {
+                SessionChoices.clearBranchBase(machine: targetMachine, project: targetProject)
+            }
+        }
+        if !place.on.isEmpty, !known.contains(place.on) || (res.worktreeBranches.contains(place.on) && place.on != res.branch) {
+            place.on = ""
+            SessionChoices.setPendingCheckoutBranch(machine: targetMachine, project: targetProject, branch: "")
+        }
     }
 
     private func loadProviders() async {
@@ -2384,9 +2497,10 @@ struct SessionPage: View {
         if res.maxRuntimeMode != .unspecified { ceiling = res.maxRuntimeMode }
         guard isNew else { return }
         // To Her: the model chosen on this page, else the last Her model chosen on this machine, else Her's default.
+        let pr = findProject(machine: mid, project: pid)
         if selection.instanceID == herAgent && herAt != nil {
             selection = herSelection(providers: res.providers, machineID: mid, prev: selection)
-        } else if let next = agentSelection(providers: res.providers, machineID: mid, prev: selection, askedAgent: pendingAgentID) {
+        } else if let next = agentSelection(providers: res.providers, machineID: mid, projectID: pid, projectAgents: pr?.agents ?? [], prev: selection, askedAgent: pendingAgentID) {
             selection = next
         } else {
             selection = Hermesh_Session_V1_ModelSelection()
@@ -2635,13 +2749,20 @@ struct SessionPage: View {
                 }
                 let pr = findProject(machine: st.request.machineID, project: st.request.projectID)
                 let canWt = pr?.repo == true || pr?.workspace == .worktree
-                SessionChoices.remember(
-                    machine: st.request.machineID,
-                    project: st.request.projectID,
-                    selection: selection,
-                    mode: clamped,
-                    worktree: canWt ? st.request.workspace.mode == .worktree : nil
-                )
+                let isWt = st.request.workspace.mode == .worktree
+                SessionChoices.clearPendingCheckoutBranch(machine: st.request.machineID, project: st.request.projectID)
+                if !model.isDemo {
+                    NewSessionWho.remember(.agent, persistent: true)
+                    SessionChoices.remember(
+                        machine: st.request.machineID,
+                        project: st.request.projectID,
+                        selection: selection,
+                        mode: clamped,
+                        worktree: canWt ? isWt : nil,
+                        base: canWt && isWt ? place.base : nil,
+                        fromRemote: canWt && isWt ? place.fromRemote : nil
+                    )
+                }
             }
             // "Sending…", once shown (at 400 ms), stays half a second.
             let took = Date.now.timeIntervalSince(began)
@@ -3233,7 +3354,12 @@ struct SessionPlace: Equatable {
     var on = ""
     var fromRemote = false
 
-    init(worktree: Bool = true) { self.worktree = worktree }
+    init(worktree: Bool = true, base: String = "", on: String = "", fromRemote: Bool = false) {
+        self.worktree = worktree
+        self.base = base
+        self.on = on
+        self.fromRemote = fromRemote
+    }
 
     func chosen(_ b: SessionBranches) -> String {
         worktree ? (base.isEmpty ? (b.default.isEmpty ? b.current : b.default) : base) : (on.isEmpty ? b.current : on)
@@ -3413,9 +3539,11 @@ private struct ModelSheet: View {
     let hasActiveBackgroundTasks: Bool
     let continuing: Bool
     let stale: Bool
+    let preferredEffort: String?
     let machineName: String
     let projectAgents: [String]
     let levelTitle: (String, String) -> String
+    let onExplicitEffort: (String) -> Void
     let changed: ((from: String, to: String)) -> Void
     @State private var query = ""
     @State private var pendingSwitch: PendingProviderSwitch?
@@ -3447,7 +3575,10 @@ private struct ModelSheet: View {
                         if !continuing, query.isEmpty, let r = reasoningOf(providers, selection), r.choices.count > 1 {
                             Section {
                                 ThinkingSlider(levels: r.choices.map { ($0.id, levelTitle($0.id, $0.label)) },
-                                               value: Binding(get: { r.value }, set: { selection = withReasoning(selection, id: r.id, value: $0) }))
+                                               value: Binding(get: { r.value }, set: { nextLevel in
+                                                   onExplicitEffort(nextLevel)
+                                                   selection = withReasoning(selection, id: r.id, value: nextLevel)
+                                               }))
                             }
                         }
                         ForEach(groups, id: \.provider.instanceID) { g in
@@ -3505,7 +3636,7 @@ private struct ModelSheet: View {
 
     private func row(_ p: Hermesh_Session_V1_ProviderInstance, _ m: Hermesh_Session_V1_ModelCatalogEntry) -> some View {
         Button {
-            let r = selectModel(providers, from: selection, instanceID: p.instanceID, slug: m.slug)
+            let r = selectModel(providers, from: selection, instanceID: p.instanceID, slug: m.slug, preferredEffort: preferredEffort)
             let crossFrom: String? = continuing
                 ? (p.instanceID != selection.instanceID && !selection.instanceID.isEmpty ? selection.instanceID : nil)
                 : crossProviderSwitchFrom(projection, current: selection, next: r.selection)

@@ -22,6 +22,11 @@ enum NewSessionWho: String {
         return UserDefaults.standard.string(forKey: key) == "her" ? .her : .agent
     }
 
+    static func hasRemembered(persistent: Bool) -> Bool {
+        guard persistent else { return false }
+        return UserDefaults.standard.object(forKey: key) != nil
+    }
+
     static func remember(_ who: NewSessionWho, persistent: Bool) {
         guard persistent else { return }
         UserDefaults.standard.set(who.rawValue, forKey: key)
@@ -105,21 +110,26 @@ func isDefaultHerSelection(_ her: Hermesh_Session_V1_ProviderInstance, _ sel: He
     return sel.model == def.model && (reasoningOf([her], sel)?.value ?? "") == (reasoningOf([her], def)?.value ?? "")
 }
 
-/// An agent for a new session on the machine: an explicitly asked provider first, else as last time there, else the one already chosen, else Claude, Codex, Gemini, or the first that works.
+/// An agent for a new session on the machine: an explicitly asked provider first, else as last time in this project or on this machine, else the one already chosen, else Claude, Codex, Gemini, or the first that works.
 func agentSelection(
     providers: [Hermesh_Session_V1_ProviderInstance],
     machineID: String,
+    projectID: String = "",
+    projectAgents: [String] = [],
     prev: Hermesh_Session_V1_ModelSelection? = nil,
     askedAgent: String? = nil
 ) -> Hermesh_Session_V1_ModelSelection? {
     let nonHer = providers.filter { $0.instanceID != herAgent }
-    let usable = nonHer.filter { providerUnusable($0, projectAgents: []) == nil }
-    let last = SessionChoices.lastSelection(machineID)
+    let usable = nonHer.filter { providerUnusable($0, projectAgents: projectAgents) == nil }
+    let projLast = !projectID.isEmpty ? SessionChoices.selection(machine: machineID, project: projectID) : nil
+    let machLast = SessionChoices.lastSelection(machineID)
+    let candidates = [projLast, machLast].compactMap { $0 }
     if let askedAgent, !askedAgent.isEmpty, askedAgent != herAgent {
-        if let last, last.instanceID == askedAgent,
-           let lastInst = usable.first(where: { $0.instanceID == askedAgent }),
-           lastInst.models.contains(where: { $0.slug == last.model }) {
-            return last
+        for cand in candidates where cand.instanceID == askedAgent {
+            if let lastInst = usable.first(where: { $0.instanceID == askedAgent }),
+               lastInst.models.contains(where: { $0.slug == cand.model }) {
+                return cand
+            }
         }
         if let prev, prev.instanceID == askedAgent, !prev.model.isEmpty,
            let prevInst = usable.first(where: { $0.instanceID == askedAgent }),
@@ -130,15 +140,18 @@ func agentSelection(
             return defaultSelection(askedInst)
         }
     }
-    if let last, last.instanceID != herAgent,
-       let lastInst = usable.first(where: { $0.instanceID == last.instanceID }),
-       lastInst.models.contains(where: { $0.slug == last.model }) {
-        return last
+    for cand in candidates where cand.instanceID != herAgent {
+        if let lastInst = usable.first(where: { $0.instanceID == cand.instanceID }),
+           lastInst.models.contains(where: { $0.slug == cand.model }) {
+            return cand
+        }
     }
-    if let prev, !prev.instanceID.isEmpty, prev.instanceID != herAgent, usable.contains(where: { $0.instanceID == prev.instanceID }) {
-        return prev
+    if let prev, !prev.instanceID.isEmpty, prev.instanceID != herAgent,
+       let prevInst = usable.first(where: { $0.instanceID == prev.instanceID }) {
+        return prevInst.models.isEmpty || prevInst.models.contains(where: { $0.slug == prev.model }) ? prev : defaultSelection(prevInst)
     }
-    if let first = preferredProvider(nonHer) {
+    let allowedNonHer = nonHer.filter { providerUnusable($0, projectAgents: projectAgents) != .notForProject }
+    if let first = preferredProvider(usable.isEmpty ? allowedNonHer : usable) {
         return defaultSelection(first)
     }
     return nil

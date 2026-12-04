@@ -54,16 +54,19 @@ public func withReasoning(_ sel: Hermesh_Session_V1_ModelSelection, id: String, 
 /// Another model: its own default options, with how hard it thinks kept when it offers that level. changed
 /// names the level that could not be kept and the one it became.
 public func selectModel(
-    _ providers: [Hermesh_Session_V1_ProviderInstance], from prev: Hermesh_Session_V1_ModelSelection, instanceID: String, slug: String
+    _ providers: [Hermesh_Session_V1_ProviderInstance], from prev: Hermesh_Session_V1_ModelSelection, instanceID: String, slug: String,
+    preferredEffort: String? = nil
 ) -> (selection: Hermesh_Session_V1_ModelSelection, changed: (from: String, to: String)?) {
     guard let inst = providerInstance(providers, instanceID), let entry = inst.models.first(where: { $0.slug == slug }) else { return (prev, nil) }
     var sel = Hermesh_Session_V1_ModelSelection()
     sel.instanceID = inst.instanceID
     sel.model = entry.slug
     for d in entry.optionDescriptors where d.hasCurrentValue { sel.options[d.id] = d.currentValue }
-    guard let before = reasoningOf(providers, prev), let after = reasoningOf(providers, sel), before.value != after.value else { return (sel, nil) }
-    if after.choices.contains(where: { $0.id == before.value }) { return (withReasoning(sel, id: after.id, value: before.value), nil) }
-    return (sel, (before.value, after.value))
+    let before = reasoningOf(providers, prev)
+    let wanted = before?.value ?? (preferredEffort?.isEmpty == false ? preferredEffort : nil)
+    guard let wanted, let after = reasoningOf(providers, sel), wanted != after.value else { return (sel, nil) }
+    if after.choices.contains(where: { $0.id == wanted }) { return (withReasoning(sel, id: after.id, value: wanted), nil) }
+    return (sel, before.map { ($0.value, after.value) })
 }
 
 /// The selection a provider starts with: its default model and that model's own options.
@@ -177,8 +180,9 @@ public func agentPresenceOf(
 
 /// Picks the initial machine for a new coding-agent session:
 /// respects an explicit askedMachineID; when askedAgentID is given, prefers a machine where that
-/// agent is ready (preferredMachineID first, then last/local/online/any); otherwise prefers
-/// preferredMachineID or lastMachineID when it has ready agents (or hasn't reported yet).
+/// agent is ready (preferredMachineID first, then last/local/online/any); otherwise keeps
+/// preferredMachineID or lastMachineID whenever that machine is still paired (even while offline
+/// or signed out), falling back to a machine with ready agents only when nothing was remembered.
 public func pickAgentMachine(
     _ machines: [Hermesh_Local_V1_Machine],
     askedMachineID: String = "",
@@ -204,11 +208,8 @@ public func pickAgentMachine(
         if let pref = byID(preferredMachineID) { return pref }
     }
 
-    let pref = byID(preferredMachineID)
-    if let pref, !machineReadyAgents(pref).isEmpty || !machineAgentsKnown(pref) { return pref }
-
-    let last = byID(lastMachineID)
-    if let last, !machineReadyAgents(last).isEmpty || !machineAgentsKnown(last) { return last }
+    if let pref = byID(preferredMachineID) { return pref }
+    if let last = byID(lastMachineID) { return last }
 
     let local = machines.first(where: \.local)
     if let local, !machineReadyAgents(local).isEmpty { return local }
@@ -219,7 +220,7 @@ public func pickAgentMachine(
     if let anyWithAgent = machines.first(where: { !machineReadyAgents($0).isEmpty }) {
         return anyWithAgent
     }
-    return pref ?? last ?? local ?? machines.first
+    return local ?? machines.first
 }
 
 /// Whether any machine in the workspace has at least one ready coding agent.

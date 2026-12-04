@@ -70,9 +70,20 @@ import Testing
             $0.agents = [.with { $0.name = "codex"; $0.available = true; $0.loggedIn = true }]
         }
     }
-    let machines = [emptyLocal, readyRemote]
+    let offlineSignedOut = Hermesh_Local_V1_Machine.with {
+        $0.machineID = "m-devbox"
+        $0.local = false
+        $0.online = false
+        $0.status = .with {
+            $0.agents = [.with { $0.name = "claude"; $0.available = true; $0.loggedIn = false; $0.checking = false }]
+        }
+    }
+    let machines = [emptyLocal, readyRemote, offlineSignedOut]
 
-    #expect(pickAgentMachine(machines, lastMachineID: "m-local")?.machineID == "m-mini")
+    #expect(pickAgentMachine(machines)?.machineID == "m-mini")
+    #expect(pickAgentMachine(machines, lastMachineID: "m-local")?.machineID == "m-local")
+    #expect(pickAgentMachine(machines, lastMachineID: "m-devbox")?.machineID == "m-devbox")
+    #expect(pickAgentMachine(machines, lastMachineID: "m-removed")?.machineID == "m-mini")
     #expect(pickAgentMachine(machines, askedMachineID: "m-local", lastMachineID: "m-mini")?.machineID == "m-local")
 
     let claudeLocal = Hermesh_Local_V1_Machine.with {

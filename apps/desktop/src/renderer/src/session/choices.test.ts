@@ -1,7 +1,32 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { RuntimeMode } from "@hermesh/proto/identity";
-import { forgetHer, forgetWorktree, remember, remembered, rememberedHer, rememberedWorktree, rememberHer, rememberWorktree, type ChoiceStore } from "./choiceMemory.ts";
+import {
+  clearBranchBase,
+  clearPendingCheckoutBranch,
+  forgetHer,
+  forgetProjectChoices,
+  forgetWorktree,
+  pendingCheckoutBranch,
+  remember,
+  rememberBranch,
+  rememberEffort,
+  rememberHer,
+  rememberMode,
+  rememberSelection,
+  rememberTarget,
+  rememberWorktree,
+  remembered,
+  rememberedBranch,
+  rememberedEffort,
+  rememberedHer,
+  rememberedMode,
+  rememberedProjectMachine,
+  rememberedSelection,
+  rememberedWorktree,
+  setPendingCheckoutBranch,
+  type ChoiceStore,
+} from "./choiceMemory.ts";
 
 function memStore(): ChoiceStore {
   const map = new Map<string, string>();
@@ -43,6 +68,7 @@ test("remembering a started session preserves other projects' working copy choic
 
   assert.equal(remembered(s).machineId, "mac-1");
   assert.equal(remembered(s).byMachine["mac-1"]?.projectId, "website");
+  assert.equal(rememberedProjectMachine("website", s), "mac-1");
   assert.equal(rememberedWorktree("mac-1", "hermesh", s), false);
   assert.equal(rememberedWorktree("mac-1", "website", s), true);
 
@@ -63,4 +89,62 @@ test("Her model choice is remembered per machine independently of coding agent c
   forgetHer("mac-1", s);
   assert.equal(rememberedHer("mac-1", s), undefined);
   assert.equal(remembered(s).byMachine["mac-1"]?.sel?.model, "opus");
+});
+
+test("clicking machine, project, branch, model, effort and permission mode persists immediately per project", () => {
+  const s = memStore();
+
+  rememberTarget("devbox", "hermesh", s);
+  assert.equal(remembered(s).machineId, "devbox");
+  assert.equal(remembered(s).byMachine["devbox"]?.projectId, "hermesh");
+  assert.equal(rememberedProjectMachine("hermesh", s), "devbox");
+
+  // Switching to scratch updates active machine/project without binding scratch in byProject.
+  rememberTarget("mac-1", "scratch", s);
+  assert.equal(remembered(s).machineId, "mac-1");
+  assert.equal(remembered(s).byMachine["mac-1"]?.projectId, "scratch");
+  assert.equal(rememberedProjectMachine("scratch", s), undefined);
+  assert.equal(rememberedProjectMachine("hermesh", s), "devbox");
+
+  // Worktree base branch & fromRemote are stored per (machine, project); clearing stale base keeps fromRemote.
+  rememberBranch("devbox", "hermesh", { base: "develop", fromRemote: true }, s);
+  rememberBranch("devbox", "website", { base: "release", fromRemote: false }, s);
+  rememberBranch("devbox", "scratch", { base: "main", fromRemote: true }, s);
+  assert.deepEqual(rememberedBranch("devbox", "hermesh", s), { base: "develop", fromRemote: true });
+  assert.deepEqual(rememberedBranch("devbox", "website", s), { base: "release", fromRemote: false });
+  assert.deepEqual(rememberedBranch("devbox", "scratch", s), { base: undefined, fromRemote: undefined });
+
+  clearBranchBase("devbox", "hermesh", s);
+  assert.deepEqual(rememberedBranch("devbox", "hermesh", s), { base: undefined, fromRemote: true });
+
+  // Checkout branch (`on`) stays only for the unsent draft and clears once started.
+  setPendingCheckoutBranch("devbox", "hermesh", "feat/login");
+  assert.equal(pendingCheckoutBranch("devbox", "hermesh"), "feat/login");
+  assert.equal(pendingCheckoutBranch("devbox", "website"), "");
+  clearPendingCheckoutBranch("devbox", "hermesh");
+  assert.equal(pendingCheckoutBranch("devbox", "hermesh"), "");
+
+  // Model selection is remembered per project with machine-level fallback for unconfigured projects.
+  rememberSelection("devbox", "hermesh", { instanceId: "codex", model: "gpt-5.4", options: {} }, "high", s);
+  rememberSelection("devbox", "website", { instanceId: "claude", model: "sonnet", options: {} }, undefined, s);
+  assert.equal(rememberedSelection("devbox", "hermesh", s)?.model, "gpt-5.4");
+  assert.equal(rememberedSelection("devbox", "website", s)?.model, "sonnet");
+  assert.equal(rememberedSelection("devbox", "fresh-repo", s)?.model, "sonnet");
+  assert.equal(rememberedEffort(s), "high");
+  rememberEffort("low", s);
+  assert.equal(rememberedEffort(s), "low");
+
+  // Permission mode is isolated per (machine, project) so Full Access on scratch never leaks to production repos.
+  rememberMode("devbox", "scratch", 4 as RuntimeMode, s);
+  assert.equal(rememberedMode("devbox", "scratch", s), 4 as RuntimeMode);
+  assert.equal(rememberedMode("devbox", "hermesh", s), undefined);
+  rememberMode("devbox", "hermesh", 1 as RuntimeMode, s);
+  assert.equal(rememberedMode("devbox", "hermesh", s), 1 as RuntimeMode);
+
+  // Removing a project forgets all remembered settings and preferred-machine mapping for it.
+  forgetProjectChoices("devbox", "hermesh", s);
+  assert.equal(rememberedProjectMachine("hermesh", s), undefined);
+  assert.equal(rememberedMode("devbox", "hermesh", s), undefined);
+  assert.deepEqual(rememberedBranch("devbox", "hermesh", s), { base: undefined, fromRemote: undefined });
+  assert.equal(rememberedMode("devbox", "scratch", s), 4 as RuntimeMode);
 });

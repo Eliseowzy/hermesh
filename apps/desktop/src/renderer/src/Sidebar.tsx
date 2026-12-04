@@ -12,6 +12,7 @@ import { i18n } from "../../shared/i18n";
 import { GitDeliveryBox } from "./GitDeliveryBox";
 import { createHoverController, type HoverCardState, type HoverController, type Rect } from "./hoverIntent";
 import { buildSessionExcerpt } from "./searchModel";
+import { lastProjects, remembered } from "./session/choices";
 import { UpdateReminder } from "./update";
 import { ImportReminder } from "./importReminder";
 import { sessions as sessionApi } from "./api";
@@ -348,7 +349,16 @@ function NewInSection({ sec }: { sec: SessionSection }) {
       className="tb grp-add"
       title={label}
       aria-label={label}
-      onClick={() => st.set({ selection: { kind: "newSession", ...target } })}
+      onClick={() => {
+        const offlineProjects = st.machines.filter((m) => !m.online && !m.local).flatMap((m) => lastProjects(m.machineId));
+        const resolved =
+          sectionNewTarget(sec, {
+            projectMachines: remembered().byProject,
+            projects: [...st.projects, ...offlineProjects],
+            machines: st.machines,
+          }) ?? target;
+        st.set({ selection: { kind: "newSession", ...resolved } });
+      }}
     >
       <Icon name="plus" />
     </button>

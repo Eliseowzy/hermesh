@@ -1838,7 +1838,7 @@ final class AppModel {
     func removeProject(machine: String, project: String) async throws {
         signer.expect(.types([SigningPreview.adminCommand]))
         try await api?.removeProject(machine: machine, project: project)
-        SessionChoices.forgetWorktree(machine: machine, project: project)
+        SessionChoices.forgetProjectChoices(machine: machine, project: project)
     }
 
     /// Adds p again, working another way (adding again changes it). A project is for every agent provider

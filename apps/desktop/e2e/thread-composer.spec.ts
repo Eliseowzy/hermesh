@@ -359,6 +359,34 @@ test("a new session's branch: a worktree from another branch, and the project's 
     await panel.getByTestId("branch-item-feat/x").click();
     await expect(page.getByTestId("branch-trigger")).toHaveText("基于 feat/x");
 
+    // Every choice made on New Session sticks at once, before sending, and permission mode is isolated per project.
+    const bar = page.getByTestId("composer-bar");
+    await bar.getByRole("button", { name: "模型" }).click();
+    const modelPanel = page.getByTestId("model-traits-popover");
+    await modelPanel.getByTestId("picker-model-scripted-fast").click();
+    await bar.getByRole("button", { name: "模型" }).click();
+    await page.getByTestId("picker-level-low").click();
+    await page.keyboard.press("Escape");
+    await bar.getByRole("button", { name: "添加附件" }).click();
+    const plus = page.getByTestId("composer-plus-menu");
+    await plus.getByRole("menuitemradio", { name: /受控审批/ }).click();
+    await pickFrom(page.getByRole("button", { name: "项目" }), page.getByTestId("project-item-scratch"));
+    await bar.getByRole("button", { name: "添加附件" }).click();
+    await expect(plus.getByRole("menuitemradio", { checked: true })).toContainText("智能自动");
+    await plus.getByRole("menuitemradio", { name: /完全权限/ }).click();
+    await pickFrom(page.getByRole("button", { name: "项目" }), page.getByTestId(`project-item-${name}`));
+    await page.locator(".side-nav").getByRole("button", { name: /^概览/ }).click();
+    await page.getByTestId("nav-new-thread").click();
+    await expect(page.getByTestId("launch-machine-chip")).toHaveText("work-mac");
+    await expect(page.getByTestId("launch-project-chip")).toHaveText(name);
+    await expect(page.getByTestId("launch-worktree")).toHaveText("独立 worktree");
+    await expect(page.getByTestId("branch-trigger")).toHaveText("基于 feat/x");
+    await expect(page.getByTestId("model-picker-trigger")).toHaveText("Scripted Fast");
+    await expect(page.getByTestId("thinking-trigger")).toHaveText("低");
+    await bar.getByRole("button", { name: "添加附件" }).click();
+    await expect(plus.getByRole("menuitemradio", { checked: true })).toContainText("受控审批");
+    await plus.getByRole("menuitemradio", { name: /智能自动/ }).click();
+
     // Started: its worktree's branch starts at feat/x's commit, and the folder stays on main.
     await input.fill("say from_feat_base");
     await input.press("Enter");
@@ -374,12 +402,17 @@ test("a new session's branch: a worktree from another branch, and the project's 
     await page.getByTestId("nav-new-thread").click();
     await expect(page.getByTestId("launch-project-chip")).toHaveText(name);
     await expect(page.getByTestId("launch-worktree")).toHaveText("独立 worktree");
+    await expect(page.getByTestId("branch-trigger")).toHaveText("基于 feat/x");
     await page.getByRole("button", { name: /工作目录/ }).click();
     await expect(page.getByTestId("launch-worktree")).toHaveText("当前目录");
     await expect(page.getByTestId("branch-trigger")).toHaveText("main");
     await page.getByRole("button", { name: "在哪个分支上工作" }).click();
     await expect(panel.getByTestId("branch-remote")).toHaveCount(0);
     await panel.getByTestId("branch-item-feat/x").click();
+    await expect(page.getByTestId("branch-trigger")).toHaveText("feat/x");
+    // Unsent checkout branch stays while checking Overview, before sending.
+    await page.locator(".side-nav").getByRole("button", { name: /^概览/ }).click();
+    await page.getByTestId("nav-new-thread").click();
     await expect(page.getByTestId("branch-trigger")).toHaveText("feat/x");
     await page.getByRole("button", { name: "在哪个分支上工作" }).click();
     await expect(panel).toContainText("开始前会把项目目录切到这个分支");
@@ -406,8 +439,19 @@ test("a new session's branch: a worktree from another branch, and the project's 
     await page.keyboard.press("Escape");
     await pickFrom(page.getByRole("button", { name: "项目" }), page.locator('[data-testid^="project-item-remote-app-"]'));
     await expect(page.getByTestId("launch-worktree")).toHaveText("独立 worktree");
+    await expect(page.getByTestId("branch-trigger")).toHaveText("基于 main");
     await pickFrom(page.getByRole("button", { name: "项目" }), page.getByTestId(`project-item-${name}`));
     await expect(page.getByTestId("launch-worktree")).toHaveText("当前目录");
+    // Toggling back to worktree restores this project's remembered base branch; if a remembered base branch is deleted, it falls back to default.
+    await page.getByRole("button", { name: /工作目录/ }).click();
+    await expect(page.getByTestId("branch-trigger")).toHaveText("基于 feat/x");
+    await page.getByRole("button", { name: "基于分支" }).click();
+    await panel.getByTestId(`branch-item-${longBranch}`).click();
+    await expect(page.getByTestId("branch-trigger")).toHaveText(`基于 ${longBranch}`);
+    git("branch", "-D", longBranch);
+    await page.locator(".side-nav").getByRole("button", { name: /^概览/ }).click();
+    await page.getByTestId("nav-new-thread").click();
+    await expect(page.getByTestId("branch-trigger")).toHaveText("基于 main");
   } finally {
     await app.close();
   }

@@ -111,7 +111,33 @@ import {
 import { ComposerPlace, LaunchAsk, MachinePicker, ModelButtons, ThreadComposer, type Branches, type Place } from "./session/Composer";
 import { Inspector } from "./session/Inspector";
 import { SessionRequest } from "./session/Request";
-import { forgetHer, keepProjects, keepProviders, lastProjects, lastProviders, remembered, rememberedHer, rememberedWorktree, remember, rememberHer, rememberWorktree } from "./session/choices";
+import {
+  clearBranchBase,
+  clearPendingCheckoutBranch,
+  forgetHer,
+  keepProjects,
+  keepProviders,
+  lastProjects,
+  lastProviders,
+  pendingCheckoutBranch,
+  remember,
+  rememberBranch,
+  rememberEffort,
+  rememberHer,
+  rememberMode,
+  rememberSelection,
+  rememberTarget,
+  rememberWorktree,
+  remembered,
+  rememberedBranch,
+  rememberedEffort,
+  rememberedHer,
+  rememberedMode,
+  rememberedProjectMachine,
+  rememberedSelection,
+  rememberedWorktree,
+  setPendingCheckoutBranch,
+} from "./session/choices";
 import { parseGitRepoUrl } from "./gitLinks";
 import { knownGitHubHosts, seedSessionGitStatus } from "./session/githubRefs";
 import type { GitAutolinkContext } from "./session/markdown/entities";
@@ -122,7 +148,7 @@ import { preloadCodeView } from "./session/files/FileView";
 import { SidePanel } from "./session/files/SidePanel";
 import { panelOf, setOpen as setPanelOpen, usePanelOpen } from "./session/files/panel";
 import { environments } from "./her/environments";
-import { AgentEmptyAsk, Aurora, BothEmptyAsk, HerAsk, herMachine, nextWhoForKey, Presence, rememberedWho, rememberHerMachine, rememberWho, type Who } from "./session/Presence";
+import { AgentEmptyAsk, Aurora, BothEmptyAsk, hasRememberedWho, HerAsk, herMachine, nextWhoForKey, Presence, rememberedWho, rememberHerMachine, rememberWho, type Who } from "./session/Presence";
 import { markHerSwitchHintSeen, recordHerSwitchHintIgnoredSend, recordHerSwitchHintShown, shouldShowHerSwitchHint } from "./session/herSwitchHint";
 import "./session/composer.css";
 
@@ -147,15 +173,25 @@ function isDefaultHerSelection(her: ProviderInstance, sel: ModelSelection): bool
   return sel.model === def.model && (reasoningOf([her], sel)?.value ?? "") === (reasoningOf([her], def)?.value ?? "");
 }
 
-/** An agent for a new session on the machine: an explicitly asked provider first, else as last time there, else the one already chosen, else Claude, Codex, Gemini, or the first that works. */
-function agentSelection(providers: ProviderInstance[], machineId: string, prev?: ModelSelection, askedAgent?: string): ModelSelection | undefined {
+/** An agent for a new session on the machine: an explicitly asked provider first, else as last time in this project or on this machine, else the one already chosen, else Claude, Codex, Gemini, or the first that works. */
+function agentSelection(
+  providers: ProviderInstance[],
+  machineId: string,
+  projectId: string,
+  projectAgents: readonly string[] = [],
+  prev?: ModelSelection,
+  askedAgent?: string,
+): ModelSelection | undefined {
   const nonHer = providers.filter((p) => p.instanceId !== HER);
-  const usable = nonHer.filter((p) => providerUnusable(p, []) === "");
-  const last = remembered().byMachine[machineId]?.sel;
+  const usable = nonHer.filter((p) => providerUnusable(p, projectAgents) === "");
+  const projLast = rememberedSelection(machineId, projectId);
+  const machLast = rememberedSelection(machineId);
   if (askedAgent && askedAgent !== HER) {
-    if (last?.instanceId === askedAgent) {
-      const lastInst = usable.find((p) => p.instanceId === askedAgent);
-      if (lastInst && lastInst.models.some((m) => m.slug === last.model)) return create(ModelSelectionSchema, last);
+    for (const cand of [projLast, machLast]) {
+      if (cand?.instanceId === askedAgent) {
+        const lastInst = usable.find((p) => p.instanceId === askedAgent);
+        if (lastInst && lastInst.models.some((m) => m.slug === cand.model)) return create(ModelSelectionSchema, cand);
+      }
     }
     if (prev?.instanceId === askedAgent && prev.model) {
       const prevInst = usable.find((p) => p.instanceId === askedAgent);
@@ -164,13 +200,18 @@ function agentSelection(providers: ProviderInstance[], machineId: string, prev?:
     const askedInst = usable.find((p) => p.instanceId === askedAgent);
     if (askedInst) return defaultModelSelectionFor(askedInst);
   }
-  const lastInst = last && last.instanceId !== HER && usable.find((p) => p.instanceId === last.instanceId);
-  if (lastInst && lastInst.models.some((m) => m.slug === last.model)) return create(ModelSelectionSchema, last);
+  for (const cand of [projLast, machLast]) {
+    const lastInst = cand && cand.instanceId !== HER && usable.find((p) => p.instanceId === cand.instanceId);
+    if (lastInst && lastInst.models.some((m) => m.slug === cand.model)) return create(ModelSelectionSchema, cand);
+  }
   const prevInst = prev?.instanceId && prev.instanceId !== HER ? usable.find((p) => p.instanceId === prev.instanceId) : undefined;
   if (prevInst) {
     return prevInst.models.length === 0 || prevInst.models.some((m) => m.slug === prev!.model) ? prev : defaultModelSelectionFor(prevInst);
   }
-  const first = ["claude", "codex", "gemini"].map((id) => usable.find((p) => p.instanceId === id)).find(Boolean) ?? usable[0] ?? findProviderInstance(nonHer.filter((p) => p.enabled));
+  const first =
+    ["claude", "codex", "gemini"].map((id) => usable.find((p) => p.instanceId === id)).find(Boolean) ??
+    usable[0] ??
+    findProviderInstance(nonHer.filter((p) => p.enabled && providerUnusable(p, projectAgents) !== "notForProject"));
   return first ? defaultModelSelectionFor(first) : undefined;
 }
 
@@ -251,9 +292,8 @@ export function SessionPage() {
   // A new session's where: as the entry asked (a project group's ＋), else as last time (choices.ts).
   const [machineId, setMachineId] = useState<string>("");
   const [projectId, setProjectId] = useState<string>(SCRATCH_PROJECT);
-  // Working copy is remembered per (machine, project); branch selection applies only to this session.
+  // Working copy and worktree base/remote are remembered per (machine, project); checkout branch applies to the current unsent draft.
   const [place, setPlace] = useState<Place>({ worktree: true, base: "", on: "", fromRemote: false });
-  const placeEdited = useRef(false);
   const [branches, setBranches] = useState<Branches | undefined>();
 
   // Composer controls
@@ -325,15 +365,42 @@ export function SessionPage() {
     herTipShownVisitRef.current = false;
     setHerTipVisible(false);
   }, [sel.kind, askedMachine, askedProject, askedAgent]);
+  /** A project, and its remembered working copy, worktree base/remote, model, and permission mode. */
+  const findProject = (mid: string, pid: string) =>
+    projectsOn(mid).list.find((p) => p.projectId === pid) ?? lastProjects(mid).find((p) => p.projectId === pid);
+  const applyProject = (mid: string, pid: string, knownProviders: ProviderInstance[], askedAgentId?: string) => {
+    setProjectId(pid);
+    const pr = findProject(mid, pid);
+    const br = rememberedBranch(mid, pid);
+    setPlace({
+      worktree: projectWorktree(pr, rememberedWorktree(mid, pid)),
+      base: br.base ?? "",
+      on: pendingCheckoutBranch(mid, pid),
+      fromRemote: br.fromRemote ?? false,
+    });
+    setRuntimeMode(rememberedMode(mid, pid) ?? RuntimeMode.AUTO);
+    setModelSel(
+      agentSelection(knownProviders, mid, pid, pr?.agents ?? [], undefined, askedAgentId) ??
+        create(ModelSelectionSchema, { instanceId: askedAgentId ?? "", model: "", options: {} }),
+    );
+  };
   useEffect(() => {
     if (sel.kind !== "newSession" || !machinesKnown) return;
     userPickedWhoRef.current = false;
     pendingAgentRef.current = askedAgent && askedAgent !== HER ? askedAgent : undefined;
     setStarting(null);
     const last = remembered();
+    const projectMid =
+      !askedMachine && askedProject && askedProject !== HER_SECTION ? rememberedProjectMachine(askedProject) : undefined;
+    const validProjectMid =
+      projectMid &&
+      st.machines.some((m) => m.machineId === projectMid) &&
+      (askedProject === SCRATCH_PROJECT || projectsOn(projectMid).list.some((p) => p.projectId === askedProject))
+        ? projectMid
+        : undefined;
     const mid =
       pickAgentMachine(st.machines, {
-        askedMachineId: askedMachine,
+        askedMachineId: askedMachine ?? validProjectMid,
         preferredMachineId: preferredMachine,
         askedAgentId: askedAgent,
         lastMachineId: last.machineId,
@@ -346,49 +413,57 @@ export function SessionPage() {
             agentId: askedAgent,
           });
     const explicitHer = askedProject === HER_SECTION || askedAgent === HER;
-    const wantsHer = explicitHer || (!askedMachine && !preferredMachine && !askedProject && !askedAgent && rememberedWho() === "her");
+    const hasExplicitAgentTarget = Boolean(
+      askedMachine || preferredMachine || (askedProject && askedProject !== HER_SECTION) || (askedAgent && askedAgent !== HER),
+    );
+    const wantsHer = explicitHer || (!hasExplicitAgentTarget && rememberedWho() === "her");
     const herPref = preferredMachine ? st.machines.find((m) => m.machineId === preferredMachine && m.her?.enabled) : undefined;
     const her = wantsHer ? (herPref ?? herMachine(st.machines)) : undefined;
     const targetMid = her?.machineId ?? mid;
     setMachineId(targetMid);
-    pickProject(targetMid, her ? SCRATCH_PROJECT : pid);
     const knownProviders = targetMid === providersMachineId && providers.length > 0 ? providers : (lastProviders(targetMid)?.providers ?? []);
     if (her) {
       if (explicitHer) rememberWho("her");
+      setProjectId(SCRATCH_PROJECT);
+      setPlace({ worktree: false, base: "", on: "", fromRemote: false });
+      setRuntimeMode(RuntimeMode.AUTO);
       setModelSel(herSelection(knownProviders, her.machineId));
     } else {
-      setModelSel(
-        agentSelection(knownProviders, mid, undefined, pendingAgentRef.current) ??
-          create(ModelSelectionSchema, { instanceId: pendingAgentRef.current ?? "", model: "", options: {} }),
-      );
+      if (hasExplicitAgentTarget) {
+        rememberWho("agent");
+        rememberTarget(targetMid, pid);
+      }
+      applyProject(targetMid, pid, knownProviders, pendingAgentRef.current);
     }
-    const mine = last.byMachine[mid];
-    if (mine?.mode) setRuntimeMode(mine.mode);
     setInteractionMode(InteractionMode.CODE);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sel, machinesKnown]);
 
-  /** A project, and whether a session of it gets its own worktree: as last chosen for this project, else as the project works. */
-  const findProject = (mid: string, pid: string) =>
-    projectsOn(mid).list.find((p) => p.projectId === pid) ?? lastProjects(mid).find((p) => p.projectId === pid);
-  const pickProject = (mid: string, pid: string) => {
-    setProjectId(pid);
-    placeEdited.current = false;
-    const pr = findProject(mid, pid);
-    setPlace({ worktree: projectWorktree(pr, rememberedWorktree(mid, pid)), base: "", on: "", fromRemote: false });
+  const selectProject = (mid: string, pid: string) => {
+    userPickedWhoRef.current = true;
+    pendingAgentRef.current = undefined;
+    rememberWho("agent");
+    rememberTarget(mid, pid);
+    const knownProviders = mid === providersMachineId && providers.length > 0 ? providers : (lastProviders(mid)?.providers ?? []);
+    applyProject(mid, pid, knownProviders);
   };
   const pickMachine = (mid: string) => {
     userPickedWhoRef.current = true;
     pendingAgentRef.current = undefined;
+    rememberWho("agent");
+    const pid = projectOnMachine(projectsOn(mid).list, mid, projectId, remembered().byMachine[mid]?.projectId);
+    rememberTarget(mid, pid);
     setMachineId(mid);
-    pickProject(mid, projectOnMachine(projectsOn(mid).list, mid, projectId, remembered().byMachine[mid]?.projectId));
+    const knownProviders = mid === providersMachineId && providers.length > 0 ? providers : (lastProviders(mid)?.providers ?? []);
+    applyProject(mid, pid, knownProviders);
   };
   const pickHerMachine = (mid: string) => {
     userPickedWhoRef.current = true;
     rememberHerMachine(mid);
     if (mid === effectiveMachineId) return;
     setMachineId(mid);
-    pickProject(mid, SCRATCH_PROJECT);
+    setProjectId(SCRATCH_PROJECT);
+    setPlace({ worktree: false, base: "", on: "", fromRemote: false });
     setModelSel(herSelection([], mid));
   };
 
@@ -401,7 +476,8 @@ export function SessionPage() {
   useEffect(() => {
     if (activeSessionId || who !== "her" || !herAt || hasSelectedHerEnv) return;
     setMachineId(herAt.machineId);
-    pickProject(herAt.machineId, SCRATCH_PROJECT);
+    setProjectId(SCRATCH_PROJECT);
+    setPlace({ worktree: false, base: "", on: "", fromRemote: false });
     setModelSel(herSelection([], herAt.machineId));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeSessionId, who, herAt?.machineId, hasSelectedHerEnv]);
@@ -417,15 +493,18 @@ export function SessionPage() {
       markHerSwitchHintSeen();
       setHerTipVisible(false);
       setMachineId(herAt!.machineId);
-      pickProject(herAt!.machineId, SCRATCH_PROJECT);
+      setProjectId(SCRATCH_PROJECT);
+      setPlace({ worktree: false, base: "", on: "", fromRemote: false });
+      setRuntimeMode(RuntimeMode.AUTO);
       setModelSel(herSelection(herAt!.machineId === effectiveMachineId ? providers : [], herAt!.machineId));
       return;
     }
     const last = remembered();
     const mid = pickAgentMachine(st.machines, { lastMachineId: last.machineId })?.machineId ?? st.machines[0]!.machineId;
+    const pid = projectOnMachine(projectsOn(mid).list, mid, "", last.byMachine[mid]?.projectId);
     setMachineId(mid);
-    pickProject(mid, projectOnMachine(projectsOn(mid).list, mid, "", last.byMachine[mid]?.projectId));
-    setModelSel((mid === effectiveMachineId && agentSelection(providers, mid)) || create(ModelSelectionSchema, { instanceId: "", model: "", options: {} }));
+    const knownProviders = mid === effectiveMachineId && providers.length > 0 ? providers : (lastProviders(mid)?.providers ?? []);
+    applyProject(mid, pid, knownProviders);
   };
   const whoNow = useRef(chooseWho);
   whoNow.current = chooseWho;
@@ -482,7 +561,21 @@ export function SessionPage() {
       .listMachineFolders({ machineId: effectiveMachineId, path: projectPath })
       .then((res) => {
         if (cancelled || !res.repo) return;
+        const known = new Set([res.branch, res.defaultBranch, ...res.branches].filter(Boolean));
         setBranches({ current: res.branch, default: res.defaultBranch, all: res.branches, inWorktrees: res.worktreeBranches });
+        setPlace((prev) => {
+          let nextBase = prev.base;
+          let nextOn = prev.on;
+          if (nextBase && !known.has(nextBase)) {
+            nextBase = "";
+            clearBranchBase(effectiveMachineId, effectiveProjectId);
+          }
+          if (nextOn && (!known.has(nextOn) || (res.worktreeBranches.includes(nextOn) && nextOn !== res.branch))) {
+            nextOn = "";
+            setPendingCheckoutBranch(effectiveMachineId, effectiveProjectId, "");
+          }
+          return nextBase === prev.base && nextOn === prev.on ? prev : { ...prev, base: nextBase, on: nextOn };
+        });
       })
       .catch(() => {});
     return () => {
@@ -528,10 +621,11 @@ export function SessionPage() {
       }
       if (activeSessionId) return; // an existing session keeps its own (from GetSession)
       // To Her: the model chosen on this page, else the last Her model chosen on this machine, else Her's default.
+      const pr = findProject(effectiveMachineId, effectiveProjectId);
       setModelSel((prev) =>
         prev.instanceId === HER
           ? herSelection(res.providers, effectiveMachineId, prev)
-          : agentSelection(res.providers, effectiveMachineId, prev, pendingAgentRef.current) ??
+          : agentSelection(res.providers, effectiveMachineId, effectiveProjectId, pr?.agents ?? [], prev, pendingAgentRef.current) ??
             create(ModelSelectionSchema, { instanceId: "", model: "", options: {} }),
       );
     };
@@ -829,6 +923,15 @@ export function SessionPage() {
           const next = cycleReasoningSelection(providers, prev);
           if (activeSessionId) {
             sessionApi.updateSession({ sessionId: activeSessionId, modelSelection: next }).catch(() => {});
+          } else if (effectiveMachineId) {
+            const level = reasoningOf(providers, next)?.value;
+            if (next.instanceId === HER) {
+              const her = providers.find((p) => p.instanceId === HER);
+              if (her && isDefaultHerSelection(her, next)) forgetHer(effectiveMachineId);
+              else rememberHer(effectiveMachineId, next);
+            } else if (next.instanceId) {
+              rememberSelection(effectiveMachineId, effectiveProjectId, next, level);
+            }
           }
           return next;
         });
@@ -836,12 +939,13 @@ export function SessionPage() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [providers, activeSessionId]);
+  }, [providers, activeSessionId, effectiveMachineId, effectiveProjectId]);
 
   const applyConfigUpdate = async (patch: {
     sel?: ModelSelection;
     rm?: RuntimeMode;
     im?: InteractionMode;
+    explicitEffort?: string;
   }) => {
     const nextSel = patch.sel ?? modelSel;
     const nextRm = patch.rm ?? runtimeMode;
@@ -850,6 +954,8 @@ export function SessionPage() {
       if (!activeSessionId) pendingAgentRef.current = patch.sel.instanceId !== HER ? patch.sel.instanceId : undefined;
       setModelSel(patch.sel);
       if (!activeSessionId && patch.sel.instanceId === HER) {
+        userPickedWhoRef.current = true;
+        rememberWho("her");
         markHerSwitchHintSeen();
         setHerTipVisible(false);
         if (effectiveMachineId) {
@@ -857,9 +963,18 @@ export function SessionPage() {
           if (her && isDefaultHerSelection(her, patch.sel)) forgetHer(effectiveMachineId);
           else rememberHer(effectiveMachineId, patch.sel);
         }
+      } else if (!activeSessionId && patch.sel.instanceId && effectiveMachineId) {
+        userPickedWhoRef.current = true;
+        rememberWho("agent");
+        rememberSelection(effectiveMachineId, effectiveProjectId, patch.sel, patch.explicitEffort);
       }
     }
-    if (patch.rm) setRuntimeMode(patch.rm);
+    if (patch.rm !== undefined) {
+      setRuntimeMode(patch.rm);
+      if (!activeSessionId && who !== "her" && effectiveMachineId) {
+        rememberMode(effectiveMachineId, effectiveProjectId, patch.rm);
+      }
+    }
     if (patch.im) setInteractionMode(patch.im);
     if (activeSessionId) {
       try {
@@ -972,11 +1087,16 @@ export function SessionPage() {
         const pid = start.req.projectId ?? "";
         const pr = findProject(mid, pid);
         const canWorktree = Boolean(pr?.repo || pr?.workspace === Workspace.WORKTREE);
+        const isWt = start.req.workspace?.mode === Workspace.WORKTREE;
+        clearPendingCheckoutBranch(mid, pid);
+        rememberWho("agent");
         remember(mid, {
           projectId: pid,
           sel: modelSel,
           mode: clampedMode,
-          worktree: canWorktree ? start.req.workspace?.mode === Workspace.WORKTREE : undefined,
+          worktree: canWorktree ? isWt : undefined,
+          base: canWorktree && isWt ? place.base : undefined,
+          fromRemote: canWorktree && isWt ? place.fromRemote : undefined,
         });
       }
       // "Sending…", once shown (at 400 ms), stays half a second.
@@ -1078,18 +1198,23 @@ export function SessionPage() {
   const projectsHere = [...st.projects.filter((p) => p.machineId !== effectiveMachineId), ...projectsOn(effectiveMachineId).list];
   const project = projectsHere.find((p) => p.machineId === effectiveMachineId && p.projectId === effectiveProjectId);
   useEffect(() => {
-    if (activeSessionId || !project || placeEdited.current) return;
+    if (activeSessionId || !project) return;
     const want = projectWorktree(project, rememberedWorktree(effectiveMachineId, effectiveProjectId));
     setPlace((prev) => (prev.worktree === want ? prev : { ...prev, worktree: want }));
   }, [activeSessionId, effectiveMachineId, effectiveProjectId, project?.repo, project?.workspace]);
   const handlePlace = (next: Place) => {
-    placeEdited.current = true;
     if (next.worktree !== place.worktree) {
       rememberWorktree(effectiveMachineId, effectiveProjectId, next.worktree);
     }
+    if (next.base !== place.base || next.fromRemote !== place.fromRemote) {
+      rememberBranch(effectiveMachineId, effectiveProjectId, { base: next.base, fromRemote: next.fromRemote });
+    }
+    if (next.on !== place.on) {
+      setPendingCheckoutBranch(effectiveMachineId, effectiveProjectId, next.on);
+    }
     setPlace(next);
   };
-  const handlePickModel = (next: ModelSelection, afterApply?: () => void) => {
+  const handlePickModel = (next: ModelSelection, afterApply?: () => void, explicitEffort?: string) => {
     const fromId = activeSessionId ? crossProviderSwitchFrom(activeProjection, modelSel, next) : undefined;
     if (fromId) {
       const fromName = findProviderInstance(providers, fromId)?.displayName || fromId;
@@ -1102,14 +1227,14 @@ export function SessionPage() {
           message: t(activeBgTasks.length > 0 ? "picker.switchProviderBgMessage" : "picker.switchProviderMessage", { from: fromName, to: toName }),
           button: t("picker.switchProviderConfirm", { to: toName }),
           run: async () => {
-            await applyConfigUpdate({ sel: next });
+            await applyConfigUpdate({ sel: next, explicitEffort });
             afterApply?.();
           },
         },
       });
       return;
     }
-    void applyConfigUpdate({ sel: next }).then(() => afterApply?.());
+    void applyConfigUpdate({ sel: next, explicitEffort }).then(() => afterApply?.());
   };
   const choice = { machineId: effectiveMachineId, projectId: effectiveProjectId, worktree: place.worktree, sel: modelSel, mode: clampedMode, plan: false };
   const forHer = !activeSessionId && !!herAt && who === "her";
@@ -1132,7 +1257,7 @@ export function SessionPage() {
   const hasExplicitAgentIntent = Boolean(askedProject && askedProject !== HER_SECTION) || Boolean(askedAgent && askedAgent !== HER);
   useEffect(() => {
     if (activeSessionId || starting || !machinesKnown || !herAt || who !== "agent") return;
-    if (hasExplicitAgentIntent || userPickedWhoRef.current) return;
+    if (hasExplicitAgentIntent || userPickedWhoRef.current || hasRememberedWho() || Boolean(remembered().machineId)) return;
     if (askedMachine) {
       if (herAt.machineId !== askedMachine || effectiveMachineId !== askedMachine) return;
       if (!agentPresence.known || agentPresence.ready.length > 0 || agentPresence.signedOut.length > 0) return;
@@ -1141,7 +1266,8 @@ export function SessionPage() {
       if (hasAnyReadyAgent(st.machines, effectiveMachineId, agentPresence)) return;
     }
     setMachineId(herAt.machineId);
-    pickProject(herAt.machineId, SCRATCH_PROJECT);
+    setProjectId(SCRATCH_PROJECT);
+    setPlace({ worktree: false, base: "", on: "", fromRemote: false });
     setModelSel(herSelection(herAt.machineId === effectiveMachineId ? providers : [], herAt.machineId));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeSessionId, starting, machinesKnown, herAt?.machineId, who, askedMachine, hasExplicitAgentIntent, effectiveMachineId, agentPresence, st.machines, providers]);
@@ -1214,6 +1340,7 @@ export function SessionPage() {
       providers={providersForRole(providers, forHer)}
       sel={modelSel}
       stale={providersStale}
+      preferredEffort={!activeSessionId && !forHer ? rememberedEffort() : undefined}
       machineName={targetMachine?.machineName ?? effectiveMachineId}
       projectAgents={forHer ? [] : project?.agents ?? []}
       onModel={handlePickModel}
@@ -1271,7 +1398,7 @@ export function SessionPage() {
       projectsStale={projectsOn(effectiveMachineId).stale}
       choice={choice}
       onMachine={pickMachine}
-      onProject={(pid) => pickProject(machineId, pid)}
+      onProject={(pid) => selectProject(machineId, pid)}
       importFrom={
         importsHere && importables?.size
           ? (() => {
@@ -1292,9 +1419,18 @@ export function SessionPage() {
             kind: "addProject",
             machineId,
             then: (pid, wt) => {
-              placeEdited.current = true;
+              userPickedWhoRef.current = true;
+              pendingAgentRef.current = undefined;
+              rememberWho("agent");
+              rememberTarget(machineId, pid);
               setProjectId(pid);
               setPlace({ worktree: wt, base: "", on: "", fromRemote: false });
+              setRuntimeMode(RuntimeMode.AUTO);
+              const knownProviders = machineId === providersMachineId && providers.length > 0 ? providers : (lastProviders(machineId)?.providers ?? []);
+              setModelSel(
+                agentSelection(knownProviders, machineId, pid, []) ??
+                  create(ModelSelectionSchema, { instanceId: "", model: "", options: {} }),
+              );
             },
           },
         })

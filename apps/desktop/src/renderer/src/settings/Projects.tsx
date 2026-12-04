@@ -8,7 +8,7 @@ import { folderName, grantsReaching, projectIdFromFolder } from "@hermesh/core";
 import { agentName } from "@hermesh/ui";
 import { local } from "../api";
 import { Icon } from "../icons";
-import { forgetWorktree } from "../session/choices";
+import { forgetProjectChoices, forgetWorktree } from "../session/choices";
 import { useStore } from "../store";
 import { useDismiss } from "./common";
 
@@ -146,7 +146,7 @@ export function Projects({ m, openGrants }: { m: Machine; openGrants?: () => voi
         button: t("projects.removeButton"),
         run: async () => {
           await local.removeProject({ machineId: m.machineId, projectId: p.projectId });
-          forgetWorktree(p.machineId, p.projectId);
+          forgetProjectChoices(m.machineId, p.projectId);
           setSelected("");
           if (nudgeId === p.projectId) setNudgeId("");
         },

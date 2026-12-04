@@ -58,6 +58,7 @@ export function selectModel(
   prev: ModelSelection,
   instanceId: string,
   slug: string,
+  preferredEffort?: string,
 ): { sel: ModelSelection; changed?: { from: string; to: string } } {
   const inst = findProviderInstance(providers, instanceId);
   const entry = inst?.models.find((m) => m.slug === slug);
@@ -66,10 +67,11 @@ export function selectModel(
   for (const d of entry.optionDescriptors) if (d.currentValue) options[d.id] = d.currentValue;
   const sel = create(ModelSelectionSchema, { instanceId: inst.instanceId, model: entry.slug, options });
   const before = reasoningOf(providers, prev);
+  const wanted = before?.value || preferredEffort || "";
   const after = reasoningOf(providers, sel);
-  if (!before || !after || before.value === after.value) return { sel };
-  if (after.choices.some((c) => c.id === before.value)) return { sel: withReasoning(sel, after.id, before.value) };
-  return { sel, changed: { from: before.value, to: after.value } };
+  if (!wanted || !after || wanted === after.value) return { sel };
+  if (after.choices.some((c) => c.id === wanted)) return { sel: withReasoning(sel, after.id, wanted) };
+  return { sel, changed: before ? { from: before.value, to: after.value } : undefined };
 }
 
 /** The model's name as the composer shows it. */
@@ -198,8 +200,9 @@ export function agentPresenceOf(opts: {
 /**
  * Picks the initial machine for a new coding-agent session:
  * respects an explicit askedMachineId; when askedAgentId is given, prefers a machine where that
- * agent is ready (preferredMachineId first, then last/local/online/any); otherwise prefers
- * preferredMachineId or lastMachineId when it has ready agents (or hasn't reported yet).
+ * agent is ready (preferredMachineId first, then last/local/online/any); otherwise keeps
+ * preferredMachineId or lastMachineId whenever that machine is still paired (even while offline
+ * or signed out), falling back to a machine with ready agents only when nothing was remembered.
  */
 export function pickAgentMachine<M extends Pick<Machine, "machineId" | "local" | "online" | "status">>(
   machines: readonly M[],
@@ -228,10 +231,10 @@ export function pickAgentMachine<M extends Pick<Machine, "machineId" | "local" |
   }
 
   const pref = byId(opts.preferredMachineId);
-  if (pref && (machineReadyAgents(pref).length > 0 || !machineAgentsKnown(pref))) return pref;
+  if (pref) return pref;
 
   const last = byId(opts.lastMachineId);
-  if (last && (machineReadyAgents(last).length > 0 || !machineAgentsKnown(last))) return last;
+  if (last) return last;
 
   const local = machines.find((m) => m.local);
   if (local && machineReadyAgents(local).length > 0) return local;
@@ -242,7 +245,7 @@ export function pickAgentMachine<M extends Pick<Machine, "machineId" | "local" |
   const anyWithAgent = machines.find((m) => machineReadyAgents(m).length > 0);
   if (anyWithAgent) return anyWithAgent;
 
-  return pref ?? last ?? local ?? machines[0];
+  return local ?? machines[0];
 }
 
 /** Whether any machine in the workspace has at least one ready coding agent. */

@@ -466,7 +466,15 @@ struct MenuSessions: View {
                     }
                 }
                 Button {
-                    model.open(.newSession(target))
+                    let offlineProjects = model.machines.filter { !$0.online && !$0.local }.flatMap { SessionChoices.lastProjects($0.machineID) }
+                    let resolved = sectionNewTarget(
+                        section,
+                        machineFilter: machineFilter,
+                        projectMachines: SessionChoices.projectMachines,
+                        projects: model.projects + offlineProjects,
+                        machines: model.machines
+                    ) ?? target
+                    model.open(.newSession(resolved))
                 } label: {
                     Image(systemName: "plus").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
                         .frame(width: 44, height: 32).contentShape(.rect)

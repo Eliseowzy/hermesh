@@ -571,7 +571,13 @@ public struct SectionNewTarget: Hashable, Sendable {
     }
 }
 
-public func sectionNewTarget(_ section: SessionSection, machineFilter: String? = nil) -> SectionNewTarget? {
+public func sectionNewTarget(
+    _ section: SessionSection,
+    machineFilter: String? = nil,
+    projectMachines: [String: String] = [:],
+    projects: [Hermesh_Local_V1_Project] = [],
+    machines: [Hermesh_Local_V1_Machine] = []
+) -> SectionNewTarget? {
     let filterMid = (machineFilter?.isEmpty == false) ? machineFilter! : ""
     func latestCoding() -> Session? {
         section.sessions.filter { !$0.isHerConversation }.max { $0.updatedDate < $1.updatedDate }
@@ -582,7 +588,11 @@ public func sectionNewTarget(_ section: SessionSection, machineFilter: String? =
             return SectionNewTarget(preferredMachineID: filterMid, agentID: herAgent)
         }
         let latest = latestCoding()
-        let mid = !filterMid.isEmpty ? filterMid : (latest?.machineID ?? "")
+        let rememberedMid = projectMachines[section.key] ?? ""
+        let machineValid = machines.isEmpty || machines.contains { $0.machineID == rememberedMid }
+        let hasProjectOnRemembered = !rememberedMid.isEmpty && machineValid &&
+            (section.key == scratchProject || projects.contains { $0.machineID == rememberedMid && $0.projectID == section.key })
+        let mid = !filterMid.isEmpty ? filterMid : (hasProjectOnRemembered ? rememberedMid : (latest?.machineID ?? ""))
         return SectionNewTarget(machineID: mid, projectID: section.key)
     case .machine:
         let latest = latestCoding()

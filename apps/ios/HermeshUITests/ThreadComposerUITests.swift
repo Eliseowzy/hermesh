@@ -119,6 +119,15 @@ extension HermeshUITests {
         tap("model-done")
         openBox()
         XCTAssertTrue(chip("thread-model", contains: "Scripted Fast"), app.buttons["thread-model"].label)
+        // Leaving to Overview before sending keeps the chosen machine, project, working copy and model at once.
+        showOverview()
+        openMenu()
+        tap("new-session-place")
+        XCTAssertTrue(chip("thread-machine", contains: "work-mac"), app.buttons["thread-machine"].label)
+        XCTAssertTrue(chip("thread-project", contains: "fresh-app"), app.buttons["thread-project"].label)
+        XCTAssertTrue(chip("thread-worktree", contains: "独立 worktree"), app.buttons["thread-worktree"].label)
+        openBox()
+        XCTAssertTrue(chip("thread-model", contains: "Scripted Fast"), app.buttons["thread-model"].label)
 
         // The keyboard goes as on Messages, with no button for it: the page dragged down, or a flick down on the box.
         let keyboard = app.keyboards.firstMatch

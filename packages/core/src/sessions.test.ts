@@ -230,6 +230,32 @@ describe("session list", () => {
     expect(sectionNewTarget(byProjectOldest.find((s) => s.key === "her")!)).toEqual({ agentId: "her" });
     expect(sectionNewTarget(byProjectOldest.find((s) => s.key === "web")!)).toEqual({ machineId: "m2", projectId: "web" });
     expect(sectionNewTarget(byProjectOldest.find((s) => s.key === "web")!, { machineFilter: "m3" })).toEqual({ machineId: "m3", projectId: "web" });
+    // Remembered machine for a project wins over a newer session on another machine while that project still exists there.
+    expect(
+      sectionNewTarget(byProjectOldest.find((s) => s.key === "web")!, {
+        projectMachines: { web: "m3" },
+        projects: [
+          { machineId: "m2", projectId: "web" },
+          { machineId: "m3", projectId: "web" },
+        ],
+        machines: [{ machineId: "m2" }, { machineId: "m3" }],
+      }),
+    ).toEqual({ machineId: "m3", projectId: "web" });
+    // Falls back to latest session's machine when project was removed from remembered machine or machineFilter overrides.
+    expect(
+      sectionNewTarget(byProjectOldest.find((s) => s.key === "web")!, {
+        projectMachines: { web: "m3" },
+        projects: [{ machineId: "m2", projectId: "web" }],
+        machines: [{ machineId: "m2" }, { machineId: "m3" }],
+      }),
+    ).toEqual({ machineId: "m2", projectId: "web" });
+    expect(
+      sectionNewTarget(byProjectOldest.find((s) => s.key === "web")!, {
+        machineFilter: "m1",
+        projectMachines: { web: "m3" },
+        projects: [{ machineId: "m3", projectId: "web" }],
+      }),
+    ).toEqual({ machineId: "m1", projectId: "web" });
 
     // By machine: ignores newer Her conversation ("scratch") when deriving fallback coding project.
     const m1WithCoding = [...all, session("m1c", SessionStatus.IDLE, { project: "hermesh", agent: "claude", machine: "m1", updated: -60 })];

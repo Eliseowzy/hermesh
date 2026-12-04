@@ -78,12 +78,19 @@ describe("the unified session composer", () => {
     expect(reasoningOf(providers, withReasoning(sel("sonnet"), "effort", "high"))?.value).toBe("high");
   });
 
-  it("keeps the thinking level on another model when it has it, else says what it became", () => {
+  it("keeps the thinking level on another model when it has it, including across level-less models via preferredEffort", () => {
     expect(reasoningOf(providers, selectModel(providers, sel("opus", "low"), "claude", "sonnet").sel)?.value).toBe("low");
     const r = selectModel(providers, sel("opus", "max"), "claude", "sonnet");
     expect(r.changed).toEqual({ from: "max", to: "medium" });
     expect(reasoningOf(providers, r.sel)?.value).toBe("medium");
-    expect(selectModel(providers, sel("opus", "max"), "claude", "haiku").changed).toBeUndefined();
+    const toHaiku = selectModel(providers, sel("opus", "high"), "claude", "haiku");
+    expect(toHaiku.changed).toBeUndefined();
+    const backToSonnet = selectModel(providers, toHaiku.sel, "claude", "sonnet", "high");
+    expect(reasoningOf(providers, backToSonnet.sel)?.value).toBe("high");
+    expect(backToSonnet.changed).toBeUndefined();
+    const unofferedPreferred = selectModel(providers, toHaiku.sel, "claude", "sonnet", "max");
+    expect(reasoningOf(providers, unofferedPreferred.sel)?.value).toBe("medium");
+    expect(unofferedPreferred.changed).toBeUndefined();
   });
 
   it("finds models across providers by name or provider", () => {
@@ -253,7 +260,7 @@ describe("the unified session composer", () => {
     expect(checking).toEqual({ ready: [], signedOut: [], known: false });
   });
 
-  it("prefers a machine with ready coding agents when opening a generic new session, while respecting explicit machine choice", () => {
+  it("prefers a machine with ready coding agents on first open, while keeping any remembered machine even when offline or signed out", () => {
     const emptyMac = create(MachineSchema, {
       machineId: "m-local",
       local: true,
@@ -270,10 +277,22 @@ describe("the unified session composer", () => {
         agents: [create(AgentStatusSchema, { name: "codex", available: true, loggedIn: true })],
       }),
     });
-    const machines = [emptyMac, remoteMini];
+    const offlineSignedOut = create(MachineSchema, {
+      machineId: "m-devbox",
+      local: false,
+      online: false,
+      status: create(MachineStatusSchema, {
+        agents: [create(AgentStatusSchema, { name: "claude", available: true, loggedIn: false, checking: false })],
+      }),
+    });
+    const machines = [emptyMac, remoteMini, offlineSignedOut];
 
-    // Generic open: skips empty local Mac (even if remembered) and picks online remote machine with ready agents.
-    expect(pickAgentMachine(machines, { lastMachineId: "m-local" })?.machineId).toBe("m-mini");
+    // Fresh open (no remembered machine): skips empty local Mac and picks online remote machine with ready agents.
+    expect(pickAgentMachine(machines, {})?.machineId).toBe("m-mini");
+    // Once remembered, keeps the chosen machine (even empty, offline, or signed-out) until unpaired.
+    expect(pickAgentMachine(machines, { lastMachineId: "m-local" })?.machineId).toBe("m-local");
+    expect(pickAgentMachine(machines, { lastMachineId: "m-devbox" })?.machineId).toBe("m-devbox");
+    expect(pickAgentMachine(machines, { lastMachineId: "m-removed" })?.machineId).toBe("m-mini");
     // Explicit machine request always wins.
     expect(pickAgentMachine(machines, { askedMachineId: "m-local", lastMachineId: "m-mini" })?.machineId).toBe("m-local");
     // Agent-grouped ＋ prefers preferredMachine when it runs that agent, else falls back to a machine where that agent is ready.

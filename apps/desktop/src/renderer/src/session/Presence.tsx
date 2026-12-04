@@ -27,6 +27,14 @@ export function rememberedWho(): Who {
   }
 }
 
+export function hasRememberedWho(): boolean {
+  try {
+    return localStorage.getItem(whoKey) !== null;
+  } catch {
+    return false;
+  }
+}
+
 export function rememberWho(who: Who) {
   try {
     localStorage.setItem(whoKey, who);

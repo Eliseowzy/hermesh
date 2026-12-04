@@ -421,14 +421,28 @@ function latestCodingSessionIn(sessions: readonly Session[]): Session | undefine
   return best;
 }
 
-export function sectionNewTarget(sec: SessionSection, opts?: { machineFilter?: string }): SectionNewTarget | undefined {
+export function sectionNewTarget(
+  sec: SessionSection,
+  opts?: {
+    machineFilter?: string;
+    projectMachines?: Readonly<Record<string, string>>;
+    projects?: readonly { machineId: string; projectId: string }[];
+    machines?: readonly { machineId: string }[];
+  },
+): SectionNewTarget | undefined {
   const filterMid = opts?.machineFilter || undefined;
   if (sec.grouping === "project") {
     if (sec.key === HER_SECTION) {
       return { agentId: HER_AGENT, ...(filterMid ? { preferredMachineId: filterMid } : {}) };
     }
     const latest = latestCodingSessionIn(sec.sessions);
-    const mid = filterMid ?? (latest?.machineId || undefined);
+    const rememberedMid = opts?.projectMachines?.[sec.key];
+    const machineValid = !opts?.machines || opts.machines.some((m) => m.machineId === rememberedMid);
+    const hasProjectOnRemembered =
+      Boolean(rememberedMid) &&
+      machineValid &&
+      (sec.key === "scratch" || Boolean(opts?.projects?.some((p) => p.machineId === rememberedMid && p.projectId === sec.key)));
+    const mid = filterMid ?? (hasProjectOnRemembered ? rememberedMid : latest?.machineId || undefined);
     return { ...(mid ? { machineId: mid } : {}), projectId: sec.key };
   }
   if (sec.grouping === "machine") {

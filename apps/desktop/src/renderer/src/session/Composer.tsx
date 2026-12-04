@@ -612,7 +612,7 @@ export function ComposerPlace({ place, branches, onPlace }: { place: Place; bran
           <span>· {switchHint}</span>
         </div>
       </div>
-      {branches && (
+      {branches ? (
         <MenuButton
           className="mb"
           title={t(place.worktree ? "branch.base" : "branch.workOn")}
@@ -680,7 +680,14 @@ export function ComposerPlace({ place, branches, onPlace }: { place: Place; bran
             );
           }}
         </MenuButton>
-      )}
+      ) : place.worktree && place.base ? (
+        <span className="mb" aria-disabled="true">
+          <Icon name="branch" />
+          <span className="lbl th-br" data-testid="branch-trigger">
+            <Trans t={t} i18nKey="branch.from" values={{ branch: (place.fromRemote ? "origin/" : "") + place.base }} components={{ b: <b /> }} />
+          </span>
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -689,14 +696,15 @@ export function ComposerPlace({ place, branches, onPlace }: { place: Place; bran
  * In the box's bottom row: the model, its provider's logo and name, and how hard it thinks after it in grey, when it
  * has levels. One panel holds both: the level at its top, the models under it.
  */
-export function ModelButtons({ providers, sel, stale, machineName, projectAgents, onModel, onNotice, label }: {
+export function ModelButtons({ providers, sel, stale, preferredEffort, machineName, projectAgents, onModel, onNotice, label }: {
   label?: string;
   providers: ProviderInstance[];
   sel: ModelSelection;
   stale?: boolean;
+  preferredEffort?: string;
   machineName: string;
   projectAgents: string[];
-  onModel: (sel: ModelSelection, afterApply?: () => void) => void;
+  onModel: (sel: ModelSelection, afterApply?: () => void, explicitEffort?: string) => void;
   onNotice: (text: string) => void;
 }) {
   const { t } = useTranslation("thread");
@@ -725,10 +733,11 @@ export function ModelButtons({ providers, sel, stale, machineName, projectAgents
           providers={providers}
           sel={sel}
           stale={stale}
+          preferredEffort={preferredEffort}
           hideEffort={Boolean(label)}
           machineName={machineName}
           projectAgents={projectAgents}
-          onLevel={(id) => reasoning && onModel(withReasoning(sel, reasoning.id, id))}
+          onLevel={(id) => reasoning && onModel(withReasoning(sel, reasoning.id, id), undefined, id)}
           onSel={(next, changed) => {
             close();
             onModel(
@@ -814,10 +823,11 @@ function Effort({ reasoning, onLevel }: { reasoning: Reasoning; onLevel: (id: st
  * The model: one column (§16). A search over every provider; the providers that can be used one under another, a
  * model a row; those not installed, turned off or not for this project left out. Choosing closes it.
  */
-function ModelPanel({ providers, sel, stale, hideEffort = false, machineName, projectAgents, onSel, onLevel }: {
+function ModelPanel({ providers, sel, stale, preferredEffort, hideEffort = false, machineName, projectAgents, onSel, onLevel }: {
   providers: ProviderInstance[];
   sel: ModelSelection;
   stale?: boolean;
+  preferredEffort?: string;
   hideEffort?: boolean;
   machineName: string;
   projectAgents: string[];
@@ -873,7 +883,7 @@ function ModelPanel({ providers, sel, stale, hideEffort = false, machineName, pr
                   }
                   testId={`picker-model-${m.slug}`}
                   onClick={() => {
-                    const r = selectModel(providers, sel, g.inst.instanceId, m.slug);
+                    const r = selectModel(providers, sel, g.inst.instanceId, m.slug, preferredEffort);
                     onSel(r.sel, r.changed);
                   }}
                 />

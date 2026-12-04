@@ -1,16 +1,24 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import { create } from "@bufbuild/protobuf";
 import { connectNodeAdapter } from "@connectrpc/connect-node";
-import { LocalService, GetStatusResponseSchema, MachineSchema, WatchResponseSchema, ListSessionsResponseSchema, ListProjectsResponseSchema } from "@hermesh/proto/local";
+import { RuntimeMode, Workspace } from "@hermesh/proto/identity";
+import { LocalService, GetStatusResponseSchema, MachineSchema, ProjectSchema, WatchResponseSchema, ListSessionsResponseSchema, ListProjectsResponseSchema, type Project } from "@hermesh/proto/local";
 import { AgentStatusSchema, HerStatusSchema, MachineStatusSchema } from "@hermesh/proto/machine";
 import {
   ListProvidersResponseSchema,
   ModelCatalogEntrySchema,
+  OptionChoiceSchema,
+  OptionDescriptorSchema,
+  OptionDescriptorType,
+  OptionValueSchema,
   ProviderInstanceSchema,
   SessionSchema,
   SessionService,
+  SessionStatus,
   StartSessionResponseSchema,
+  type Session,
 } from "@hermesh/proto/session";
+import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -27,8 +35,20 @@ type ScenarioMachine = {
   signedOutAgents?: string[];
 };
 
+type ScenarioFolder = {
+  repo: boolean;
+  branch: string;
+  defaultBranch: string;
+  branches: string[];
+  worktreeBranches?: string[];
+};
+
 type Scenario = {
   machines: ScenarioMachine[];
+  projects?: Project[];
+  sessions?: Session[];
+  folders?: Record<string, ScenarioFolder>;
+  withEffort?: boolean;
 };
 
 const TITLES: Record<string, string> = {
@@ -67,7 +87,17 @@ function makeMachine(m: ScenarioMachine) {
   });
 }
 
-function makeProviders(m: ScenarioMachine) {
+function makeEffortDescriptor(def = "medium") {
+  return create(OptionDescriptorSchema, {
+    id: "effort",
+    role: "reasoning",
+    type: OptionDescriptorType.SELECT,
+    choices: ["low", "medium", "high"].map((id) => create(OptionChoiceSchema, { id, label: id, isDefault: id === def })),
+    currentValue: create(OptionValueSchema, { kind: { case: "stringValue", value: def } }),
+  });
+}
+
+function makeProviders(m: ScenarioMachine, withEffort = false) {
   const list = [
     ...(m.readyAgents ?? []).map((id) =>
       create(ProviderInstanceSchema, {
@@ -77,7 +107,15 @@ function makeProviders(m: ScenarioMachine) {
         enabled: true,
         installed: true,
         authenticated: true,
-        models: [create(ModelCatalogEntrySchema, { slug: `${id}-default`, name: `${TITLES[id] ?? id} Model`, shortName: `${TITLES[id] ?? id} Model`, isDefault: true })],
+        models: [
+          create(ModelCatalogEntrySchema, {
+            slug: `${id}-default`,
+            name: `${TITLES[id] ?? id} Model`,
+            shortName: `${TITLES[id] ?? id} Model`,
+            isDefault: true,
+            optionDescriptors: withEffort ? [makeEffortDescriptor("medium")] : [],
+          }),
+        ],
       }),
     ),
     ...(m.signedOutAgents ?? []).map((id) =>
@@ -111,6 +149,7 @@ function makeProviders(m: ScenarioMachine) {
 
 async function startStubDaemon(initial: Scenario) {
   let scenario = initial;
+  const watchers = new Set<() => void>();
   const startedSessions: { machineId: string; instanceId: string; model: string }[] = [];
   const dir = fs.mkdtempSync(path.join(process.platform === "win32" ? os.tmpdir() : "/tmp", "hm-pres-"));
   const socket = path.join(dir, "d.sock");
@@ -121,38 +160,66 @@ async function startStubDaemon(initial: Scenario) {
       relayConnected: true,
     });
 
+  const snapshot = () =>
+    create(WatchResponseSchema, {
+      reset: true,
+      status: statusResp(),
+      clients: [],
+      machines: scenario.machines.map(makeMachine),
+      projects: scenario.projects ?? [],
+      sessions: scenario.sessions ?? [],
+      pairings: [],
+      devices: [],
+    });
+
   const handler = connectNodeAdapter({
     routes(router) {
       router.service(LocalService, {
         getStatus: () => statusResp(),
         listClients: () => ({ clients: [] }),
         listMachines: () => ({ machines: scenario.machines.map(makeMachine) }),
-        listProjects: () => create(ListProjectsResponseSchema, { projects: [] }),
-        listSessions: () => create(ListSessionsResponseSchema, { sessions: [] }),
+        listProjects: () => create(ListProjectsResponseSchema, { projects: scenario.projects ?? [] }),
+        listSessions: () => create(ListSessionsResponseSchema, { sessions: scenario.sessions ?? [] }),
         listDevices: () => ({ devices: [] }),
         listWakes: () => ({ wakes: [] }),
-        listMachineFolders: () => ({ repo: false, entries: [], branches: [], worktreeBranches: [] }),
+        listMachineFolders: (req) => {
+          const m = scenario.machines.find((x) => x.machineId === req.machineId);
+          if (m && !m.local && !m.online) throw new Error("machine offline");
+          const hit = scenario.folders?.[`${req.machineId}:${req.path}`];
+          if (hit) {
+            return {
+              repo: hit.repo,
+              branch: hit.branch,
+              defaultBranch: hit.defaultBranch,
+              branches: hit.branches,
+              worktreeBranches: hit.worktreeBranches ?? [],
+              entries: [],
+            };
+          }
+          return { repo: false, entries: [], branches: [], worktreeBranches: [] };
+        },
         async *watch(_req, ctx) {
-          yield create(WatchResponseSchema, {
-            reset: true,
-            status: statusResp(),
-            clients: [],
-            machines: scenario.machines.map(makeMachine),
-            projects: [],
-            sessions: [],
-            pairings: [],
-            devices: [],
-          });
-          await new Promise<void>((resolve) => {
-            ctx.signal.addEventListener("abort", () => resolve(), { once: true });
-          });
+          yield snapshot();
+          while (!ctx.signal.aborted) {
+            await new Promise<void>((resolve) => {
+              const wake = () => {
+                watchers.delete(wake);
+                resolve();
+              };
+              watchers.add(wake);
+              ctx.signal.addEventListener("abort", wake, { once: true });
+            });
+            if (!ctx.signal.aborted) yield snapshot();
+          }
         },
       });
       router.service(SessionService, {
         listProviders: (req) => {
           const m = scenario.machines.find((x) => x.machineId === req.machineId) ?? scenario.machines[0];
+          if (m && !m.local && !m.online) throw new Error("machine offline");
           return create(ListProvidersResponseSchema, {
-            providers: m ? makeProviders(m) : [],
+            providers: m ? makeProviders(m, Boolean(scenario.withEffort)) : [],
+            maxRuntimeMode: RuntimeMode.FULL_ACCESS,
           });
         },
         startSession: (req) => {
@@ -180,6 +247,7 @@ async function startStubDaemon(initial: Scenario) {
     startedSessions,
     setScenario(next: Scenario) {
       scenario = next;
+      for (const wake of [...watchers]) wake();
     },
     async close() {
       await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -195,6 +263,7 @@ async function launchWithStub(socket: string): Promise<{ app: ElectronApplicatio
   delete cleanEnv.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({
     args: [
+      ...(process.env.HERMESH_HEADLESS === "1" ? ["--ozone-platform=headless"] : []),
       "-r",
       background,
       path.join(process.env.HERMESH_DESKTOP_OUT || path.join(import.meta.dirname, "..", "out"), "main", "index.js"),
@@ -204,6 +273,7 @@ async function launchWithStub(socket: string): Promise<{ app: ElectronApplicatio
     env: {
       ...cleanEnv,
       HERMESH_SOCKET: socket,
+      ...(process.platform !== "darwin" ? { HERMESH_TEST_LANGUAGES: "zh-Hans" } : {}),
       HERMESH_USER_DATA: profile,
     },
   });
@@ -588,5 +658,152 @@ test("new session Her machine picker: static with one Her env, clickable menu to
       await stub.close();
       fs.rmSync(profile, { recursive: true, force: true });
     }
+  }
+});
+
+test("new session choice memory: click-to-remember before sending, per-project worktree/branch/model/mode isolation, and project-machine stickiness including offline", async () => {
+  test.setTimeout(120_000);
+  const now = new Date();
+  const projects = [
+    create(ProjectSchema, { machineId: "m-mac", projectId: "hermesh", path: "/Users/me/hermesh", repo: true, workspace: Workspace.WORKTREE }),
+    create(ProjectSchema, { machineId: "m-devbox", projectId: "hermesh", path: "/home/me/hermesh", repo: true, workspace: Workspace.WORKTREE }),
+    create(ProjectSchema, { machineId: "m-devbox", projectId: "website", path: "/home/me/website", repo: true, workspace: Workspace.IN_PLACE }),
+  ];
+  const sessions = [
+    // Newer session on m-mac, older session on m-devbox for the same project "hermesh".
+    create(SessionSchema, {
+      sessionId: "s-mac-newer",
+      title: "Mac hermesh task",
+      machineId: "m-mac",
+      projectId: "hermesh",
+      agent: "claude",
+      status: SessionStatus.IDLE,
+      createdAt: timestampFromDate(new Date(now.getTime() - 10_000)),
+      updatedAt: timestampFromDate(new Date(now.getTime() - 10_000)),
+    }),
+    create(SessionSchema, {
+      sessionId: "s-devbox-older",
+      title: "Devbox hermesh task",
+      machineId: "m-devbox",
+      projectId: "hermesh",
+      agent: "codex",
+      status: SessionStatus.IDLE,
+      createdAt: timestampFromDate(new Date(now.getTime() - 600_000)),
+      updatedAt: timestampFromDate(new Date(now.getTime() - 600_000)),
+    }),
+  ];
+  const folders: Record<string, ScenarioFolder> = {
+    "m-mac:/Users/me/hermesh": { repo: true, branch: "main", defaultBranch: "main", branches: ["main", "develop"] },
+    "m-devbox:/home/me/hermesh": { repo: true, branch: "main", defaultBranch: "main", branches: ["main", "develop", "feat/ui"] },
+    "m-devbox:/home/me/website": { repo: true, branch: "main", defaultBranch: "main", branches: ["main", "staging"] },
+  };
+  const baseMachines: ScenarioMachine[] = [
+    { machineId: "m-mac", machineName: "MacBook Pro", local: true, online: true, herEnabled: false, readyAgents: ["claude", "codex"] },
+    { machineId: "m-devbox", machineName: "devbox", local: false, online: true, herEnabled: false, readyAgents: ["claude", "codex"] },
+  ];
+
+  const stub = await startStubDaemon({ machines: baseMachines, projects, sessions, folders, withEffort: true });
+  const { app, page, profile } = await launchWithStub(stub.socket);
+  try {
+    await page.getByTestId("nav-new-thread").click();
+
+    // 1. Pick devbox + hermesh + base branch origin/develop + Codex (high) + Supervised WITHOUT sending.
+    await page.getByRole("button", { name: "环境" }).click();
+    await page.getByTestId("machine-item-devbox").click();
+    await expect(page.getByTestId("launch-machine-chip")).toHaveText("devbox");
+
+    await page.getByRole("button", { name: "项目" }).click();
+    await page.getByTestId("project-item-hermesh").click();
+    await expect(page.getByTestId("launch-project-chip")).toHaveText("hermesh");
+    await expect(page.getByTestId("launch-worktree")).toHaveText("独立 worktree");
+    await expect(page.getByTestId("branch-trigger")).toHaveText("基于 main");
+
+    await page.getByRole("button", { name: "基于分支" }).click();
+    const branchPanel = page.getByTestId("branch-panel");
+    await branchPanel.getByTestId("branch-remote").click();
+    await branchPanel.getByTestId("branch-item-develop").click();
+    await expect(page.getByTestId("branch-trigger")).toHaveText("基于 origin/develop");
+
+    const bar = page.getByTestId("composer-bar");
+    await bar.getByRole("button", { name: "模型" }).click();
+    await page.getByTestId("picker-model-codex-default").click();
+    await bar.getByRole("button", { name: "模型" }).click();
+    await page.getByTestId("picker-level-high").click();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("model-picker-trigger")).toHaveText("Codex Model");
+    await expect(page.getByTestId("thinking-trigger")).toHaveText("高");
+
+    await bar.getByRole("button", { name: "添加附件" }).click();
+    const plus = page.getByTestId("composer-plus-menu");
+    await plus.getByRole("menuitemradio", { name: /受控审批/ }).click();
+
+    // Leave to Overview and come back WITHOUT sending -> every clicked choice was remembered immediately.
+    await page.locator(".side-nav").getByRole("button", { name: /概览|Overview/ }).click();
+    await page.getByTestId("nav-new-thread").click();
+    await expect(page.getByTestId("launch-machine-chip")).toHaveText("devbox");
+    await expect(page.getByTestId("launch-project-chip")).toHaveText("hermesh");
+    await expect(page.getByTestId("launch-worktree")).toHaveText("独立 worktree");
+    await expect(page.getByTestId("branch-trigger")).toHaveText("基于 origin/develop");
+    await expect(page.getByTestId("model-picker-trigger")).toHaveText("Codex Model");
+    await expect(page.getByTestId("thinking-trigger")).toHaveText("高");
+    await bar.getByRole("button", { name: "添加附件" }).click();
+    await expect(plus.getByRole("menuitemradio", { checked: true })).toContainText("受控审批");
+    await page.keyboard.press("Escape");
+
+    // 2. Per-project isolation: website & scratch keep their own working copy, model/effort, and permission mode.
+    await page.getByRole("button", { name: "项目" }).click();
+    await page.getByTestId("project-item-website").click();
+    await expect(page.getByTestId("launch-worktree")).toHaveText("当前目录");
+    await expect(page.getByTestId("branch-trigger")).toHaveText("main");
+    await bar.getByRole("button", { name: "添加附件" }).click();
+    await expect(plus.getByRole("menuitemradio", { checked: true })).toContainText("智能自动");
+    await plus.getByRole("menuitemradio", { name: /自动接受编辑/ }).click();
+    await bar.getByRole("button", { name: "模型" }).click();
+    await page.getByTestId("picker-model-claude-default").click();
+    await bar.getByRole("button", { name: "模型" }).click();
+    await page.getByTestId("picker-level-low").click();
+    await page.keyboard.press("Escape");
+
+    // Switch back to hermesh -> restores devbox + hermesh's worktree, origin/develop, Codex (high), and Supervised.
+    await page.getByRole("button", { name: "项目" }).click();
+    await page.getByTestId("project-item-hermesh").click();
+    await expect(page.getByTestId("launch-worktree")).toHaveText("独立 worktree");
+    await expect(page.getByTestId("branch-trigger")).toHaveText("基于 origin/develop");
+    await expect(page.getByTestId("model-picker-trigger")).toHaveText("Codex Model");
+    await expect(page.getByTestId("thinking-trigger")).toHaveText("高");
+    await bar.getByRole("button", { name: "添加附件" }).click();
+    await expect(plus.getByRole("menuitemradio", { checked: true })).toContainText("受控审批");
+    await page.keyboard.press("Escape");
+
+    // 3. Project group ＋ keeps hermesh's remembered machine (devbox) even though MacBook Pro has a newer session in hermesh.
+    await page.getByRole("button", { name: "视图选项" }).click();
+    await page.getByRole("menu", { name: "视图选项" }).getByRole("menuitem", { name: /分组/ }).hover();
+    await page.getByRole("menu", { name: "分组" }).getByRole("menuitemradio", { name: "按项目" }).click();
+    await page.keyboard.press("Escape");
+    await page.locator(".side-sessions").getByRole("group", { name: "hermesh" }).getByRole("button", { name: "在 hermesh 里新建会话" }).click();
+    await expect(page.getByTestId("launch-machine-chip")).toHaveText("devbox");
+    await expect(page.getByTestId("launch-project-chip")).toHaveText("hermesh");
+
+    // 4. When devbox goes offline, New Session stays on devbox + hermesh (does not jump to MacBook Pro) and still shows origin/develop.
+    stub.setScenario({
+      machines: [
+        baseMachines[0]!,
+        { ...baseMachines[1]!, online: false, readyAgents: [] },
+      ],
+      projects: [projects[0]!],
+      sessions,
+      folders,
+      withEffort: true,
+    });
+    await page.locator(".side-nav").getByRole("button", { name: /概览|Overview/ }).click();
+    await page.getByTestId("nav-new-thread").click();
+    await expect(page.getByTestId("launch-machine-chip")).toHaveText("devbox");
+    await expect(page.getByTestId("launch-project-chip")).toHaveText("hermesh");
+    await expect(page.getByTestId("launch-worktree")).toHaveText("独立 worktree");
+    await expect(page.getByTestId("branch-trigger")).toHaveText("基于 origin/develop");
+  } finally {
+    await app.close();
+    await stub.close();
+    fs.rmSync(profile, { recursive: true, force: true });
   }
 });

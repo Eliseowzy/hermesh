@@ -131,6 +131,28 @@ func ask(_ s: inout Session) {
     #expect(sectionNewTarget(byProjectOldest.first { $0.key == herSection }!) == SectionNewTarget(agentID: herAgent))
     #expect(sectionNewTarget(byProjectOldest.first { $0.key == "web" }!) == SectionNewTarget(machineID: "m2", projectID: "web"))
     #expect(sectionNewTarget(byProjectOldest.first { $0.key == "web" }!, machineFilter: "m3") == SectionNewTarget(machineID: "m3", projectID: "web"))
+    #expect(
+        sectionNewTarget(
+            byProjectOldest.first { $0.key == "web" }!,
+            projectMachines: ["web": "m3"],
+            projects: [
+                .with { $0.machineID = "m2"; $0.projectID = "web" },
+                .with { $0.machineID = "m3"; $0.projectID = "web" },
+            ],
+            machines: [
+                .with { $0.machineID = "m2" },
+                .with { $0.machineID = "m3" },
+            ]
+        ) == SectionNewTarget(machineID: "m3", projectID: "web")
+    )
+    #expect(
+        sectionNewTarget(
+            byProjectOldest.first { $0.key == "web" }!,
+            projectMachines: ["web": "m3"],
+            projects: [.with { $0.machineID = "m2"; $0.projectID = "web" }],
+            machines: [.with { $0.machineID = "m2" }, .with { $0.machineID = "m3" }]
+        ) == SectionNewTarget(machineID: "m2", projectID: "web")
+    )
 
     let m1WithCoding = all + [session("m1c", .idle, updated: -60, project: "hermesh", agent: "claude", machine: "m1")]
     let byMachine = sessionSections(m1WithCoding, view: SessionListLayout(group: .machine), archived: false, now: now)

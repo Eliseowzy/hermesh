@@ -22,7 +22,7 @@ private func specifiers(_ s: String) -> [String] {
 @Test func everyStringHasAChineseTranslation() throws {
     let entries = try chinese()
     #expect(!entries.isEmpty)
-    for locale in ["zh-Hans", "ja", "ko"] {
+    for locale in ["zh-Hans", "ja", "ko", "de"] {
         let localized = try kitStrings(locale)
         #expect(Set(localized.keys) == Set(entries.keys), "\(locale)")
         for (key, text) in localized {
@@ -33,7 +33,7 @@ private func specifiers(_ s: String) -> [String] {
 }
 
 @Test func everyMacStringHasItsIPhoneWording() throws {
-    for locale in ["zh-Hans", "ja", "ko"] {
+    for locale in ["zh-Hans", "ja", "ko", "de"] {
         let entries = try kitStrings(locale)
         for key in entries.keys where key.contains("this Mac") && !key.contains("agents on this Mac") && !key.contains("Share the agents") {
             let iPhone = key.replacingOccurrences(of: "Mac", with: "iPhone").replacingOccurrences(of: "Touch ID", with: "Face ID")
@@ -82,6 +82,10 @@ private func localizedKitBundle(_ locale: String) throws -> Bundle {
     let ko = try localizedKitBundle("ko")
     #expect(String(format: ko.localizedString(forKey: "Approve “%@” to connect to your computer", value: nil, table: nil), "bot") == "컴퓨터에 ‘bot’ 연결 승인")
     #expect(ko.localizedString(forKey: "Add this iPhone to your Hermesh", value: nil, table: nil) == "이 iPhone을 Hermesh에 추가")
+
+    let de = try localizedKitBundle("de")
+    #expect(String(format: de.localizedString(forKey: "Approve “%@” to connect to your computer", value: nil, table: nil), "bot") == "Verbindung von „bot“ mit deinem Computer genehmigen")
+    #expect(de.localizedString(forKey: "Add this iPhone to your Hermesh", value: nil, table: nil) == "Dieses iPhone zu deinem Hermesh hinzufügen")
 }
 
 @Test func errorsComeFromTheConnectBody() {
@@ -100,6 +104,7 @@ private func localizedKitBundle(_ locale: String) throws -> Bundle {
     #expect(try localizedKitBundle("zh-Hans").localizedString(forKey: key, value: nil, table: nil).hasPrefix("那台电脑上的 Hermesh 版本较旧"))
     #expect(try localizedKitBundle("ja").localizedString(forKey: key, value: nil, table: nil).hasPrefix("そのコンピュータのHermeshはバージョンが古いため"))
     #expect(try localizedKitBundle("ko").localizedString(forKey: key, value: nil, table: nil).hasPrefix("해당 컴퓨터의 Hermesh 버전이 오래되어"))
+    #expect(try localizedKitBundle("de").localizedString(forKey: key, value: nil, table: nil).hasPrefix("Auf diesem Computer läuft eine ältere Version von Hermesh"))
 }
 
 /// A notice Go sealed (identity.SealNotice) opens here: the same HPKE suite on both sides.

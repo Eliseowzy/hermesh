@@ -157,6 +157,14 @@ test("numbers as the window shows them", () => {
   assert.equal(tokensText(1500), "1K");
   assert.equal(tokensText(412_000), "412K");
   assert.equal(tokensText(1_800_000), "1.8M");
+  assert.equal(tokensText(1_500, "de-DE"), "1K");
+  assert.equal(tokensText(999_999, "de"), "999K");
+  assert.equal(tokensText(1_000_000, "de"), "1 Mio.");
+  assert.equal(tokensText(1_800_000, "de-DE"), "1,8 Mio.");
+  assert.equal(tokensText(999_950_000, "de"), "1 Mrd.");
+  assert.equal(tokensText(1_500_000_000, "de"), "1,5 Mrd.");
+  assert.equal(tokensText(999_950_000_000, "de"), "1 Bio.");
+  assert.equal(tokensText(1_200_000_000_000, "de"), "1,2 Bio.");
   assert.equal(costText({ currency: "CNY", total: 0.42 }), "¥0.42");
   assert.equal(costText({ currency: "USD", total: 0.004 }), "$0.0040");
 });

@@ -1,0 +1,131 @@
+{
+  "extDescription": {
+    "message": "Lässt Her in Hermesh in selbst geöffneten Chrome-Tabs mit deinen Anmeldungen arbeiten. Deine anderen Tabs sieht sie nie."
+  },
+  "statusConnected": {
+    "message": "Verbunden"
+  },
+  "statusStandby": {
+    "message": "Nicht aktiv"
+  },
+  "statusConnecting": {
+    "message": "Verbinde…"
+  },
+  "statusNotOpen": {
+    "message": "Her läuft nicht"
+  },
+  "statusMissing": {
+    "message": "Auf diesem Computer nicht eingerichtet"
+  },
+  "hintMissing": {
+    "message": "Installiere Hermesh und aktiviere Her für diesen Computer."
+  },
+  "hintStandby": {
+    "message": "Her nutzt einen anderen Browser oder ein anderes Profil."
+  },
+  "hintNotOpen": {
+    "message": "Öffne Hermesh, damit Her diesen Browser nutzen kann."
+  },
+  "openApp": {
+    "message": "Hermesh öffnen"
+  },
+  "useThis": {
+    "message": "Diesen Browser nutzen"
+  },
+  "tabs": {
+    "message": "$1 Tabs"
+  },
+  "oneTab": {
+    "message": "1 Tab"
+  },
+  "working": {
+    "message": "Aktiv"
+  },
+  "approval": {
+    "message": "Wartet in Hermesh auf deine Freigabe"
+  },
+  "finished": {
+    "message": "Fertig"
+  },
+  "back": {
+    "message": "Zur Unterhaltung"
+  },
+  "done": {
+    "message": "Fertig"
+  },
+  "stop": {
+    "message": "Stopp"
+  },
+  "offer": {
+    "message": "Diesen Tab an Her übergeben"
+  },
+  "offerNote": {
+    "message": "Her kann diesen Tab lesen und bedienen."
+  },
+  "groupWaiting": {
+    "message": "Wartet · $1"
+  },
+  "titleConnected": {
+    "message": "Hermesh: verbunden"
+  },
+  "titleStandby": {
+    "message": "Hermesh: nicht aktiv"
+  },
+  "titleConnecting": {
+    "message": "Hermesh: verbinde"
+  },
+  "titleNotOpen": {
+    "message": "Hermesh: Her läuft nicht"
+  },
+  "titleMissing": {
+    "message": "Hermesh ist auf diesem Computer nicht eingerichtet"
+  },
+  "titleOutdated": {
+    "message": "Hermesh: Update nötig"
+  },
+  "titleWaiting": {
+    "message": "Her wartet auf dich"
+  },
+  "statusStuck": {
+    "message": "Her nicht erreichbar"
+  },
+  "statusUpdateExtension": {
+    "message": "Erweiterung benötigt ein Update"
+  },
+  "statusUpdateHer": {
+    "message": "Hermesh benötigt ein Update"
+  },
+  "hintStuck": {
+    "message": "Das Öffnen von Hermesh repariert die Verbindung. Versuche es danach erneut."
+  },
+  "hintUpdateExtension": {
+    "message": "Sie verbindet sich danach von selbst neu; deine Tabs bleiben erhalten."
+  },
+  "hintUpdateHer": {
+    "message": "Öffne und aktualisiere Hermesh. Danach verbindet sie sich von selbst neu."
+  },
+  "retry": {
+    "message": "Erneut versuchen"
+  },
+  "update": {
+    "message": "Erweiterung aktualisieren"
+  },
+  "waitingOne": {
+    "message": "1 Rückfrage wartet auf dich"
+  },
+  "waiting": {
+    "message": "$1 Rückfragen warten auf dich"
+  },
+  "titleStuck": {
+    "message": "Hermesh: keine Verbindung"
+  },
+  "statusNoAnswer": {
+    "message": "Die Erweiterung reagiert nicht"
+  },
+  "hintNoAnswer": {
+    "message": "Neu laden startet die Erweiterung wieder. Deine Tabs bleiben erhalten."
+  },
+  "reload": {
+    "message": "Erweiterung neu laden"
+  }
+}

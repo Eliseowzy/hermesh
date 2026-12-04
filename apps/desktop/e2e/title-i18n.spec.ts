@@ -44,10 +44,11 @@ test("generates titles in the client's active UI language", async () => {
     await en.app.close();
   }
 
-  // 3. Launch app in Japanese (ja) and Korean (ko) and verify target-locale titles.
+  // 3. Launch app in Japanese (ja), Korean (ko), and German (de) and verify target-locale titles.
   for (const [sys, projBtn, modelBtn, prompt, expectedTitle] of [
     ["ja-JP", "プロジェクト", "モデル", "say Fix session bug in ja_guard.ts", "ja_guard.ts の修正"],
     ["ko-KR", "프로젝트", "모델", "say Fix session bug in ko_guard.ts", "ko_guard.ts 문제 수정"],
+    ["de-DE", "Projekt", "Modell", "say Fix session bug in de_guard.ts", "Fehler in de_guard.ts beheben"],
   ] as const) {
     const inst = await launch(undefined, { systemLanguages: [sys] });
     try {

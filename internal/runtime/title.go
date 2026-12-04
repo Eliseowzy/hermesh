@@ -25,6 +25,7 @@ var (
 	vagueENRE          = regexp.MustCompile(`(?i)^(please\s+)?(fix|check|look at|debug|investigate|resolve|update|help with)\s+(this|that|it|these|those|here)(\s+(bug|error|issue|problem|test|failing test|crash|page|thing))?[?!.]*$`)
 	vagueJARE          = regexp.MustCompile(`^(ちょっと)?(これ|それ|ここ|そこ)(の)?(エラー|バグ|問題|テスト|画面|ページ|箇所)?(を)?(直して|修正して|見て|確認して|調べて|解決して)(ください|くれ|ほしい)?[？?！!。.]*$`)
 	vagueKORE          = regexp.MustCompile(`^(좀\s*)?(이거|그거|이것|그것|여기|거기)(\s*(오류|에러|버그|문제|테스트|화면|페이지))?(를|을)?\s*(좀\s*)?(고쳐|수정해|봐|확인해|해결해)\s*(줘|주세요|봐|줄래)?[？?！!。.]*$`)
+	vagueDERE          = regexp.MustCompile(`(?i)^(bitte\s+)?(behebe|repariere|prüfe|pruefe|schau(\s+dir)?|untersuche|löse|loese)\s+(das|dies|diesen|diese|dieses|hier)(\s+(fehler|bug|problem|test|absturz|seite))?(\s+an|\s+mal)?[?!.]*$`)
 	conversationalZHRE = regexp.MustCompile(`(帮我|请你|麻烦你?|需要你|你看看|研究看看|看看吧|怎么回事|不对劲|你觉得)`)
 	conversationalENRE = regexp.MustCompile(`(?i)\b(please|can you|could you|help me|take a look|look into|what do you think)\b`)
 )
@@ -73,6 +74,8 @@ func NormalizeLocale(raw string) string {
 		return "ja"
 	case "ko":
 		return "ko"
+	case "de":
+		return "de"
 	default:
 		if len(rest) > 0 && len(rest[0]) == 2 {
 			return lang + "-" + strings.ToUpper(rest[0])
@@ -144,6 +147,8 @@ func LocalizedSeedFallback(locale, kind, name string) string {
 			return "画像タスク"
 		case "ko":
 			return "이미지 작업"
+		case "de":
+			return "Angehängtes Bild"
 		default:
 			return "Attached Image"
 		}
@@ -161,6 +166,8 @@ func LocalizedSeedFallback(locale, kind, name string) string {
 			return CleanTitle("ファイル: " + clean)
 		case "ko":
 			return CleanTitle("파일: " + clean)
+		case "de":
+			return CleanTitle("Datei: " + clean)
 		default:
 			return CleanTitle("File: " + clean)
 		}
@@ -176,6 +183,8 @@ func LocalizedSeedFallback(locale, kind, name string) string {
 			return CleanTitle(base + " (フォーク)")
 		case "ko":
 			return CleanTitle(base + " (포크)")
+		case "de":
+			return CleanTitle(base + " (Fork)")
 		default:
 			return CleanTitle(base + " (fork)")
 		}
@@ -189,6 +198,8 @@ func LocalizedSeedFallback(locale, kind, name string) string {
 			return "新しいタスク"
 		case "ko":
 			return "새 작업"
+		case "de":
+			return "Neue Aufgabe"
 		default:
 			return "New Task"
 		}
@@ -198,7 +209,7 @@ func LocalizedSeedFallback(locale, kind, name string) string {
 // IsPlaceholderSeedTitle reports whether title is a default empty placeholder.
 func IsPlaceholderSeedTitle(title string) bool {
 	switch strings.TrimSpace(title) {
-	case "", "New Session", "New Task", "New thread", "新任务", "新任務", "新しいタスク", "새 작업":
+	case "", "New Session", "New Task", "New thread", "新任务", "新任務", "新しいタスク", "새 작업", "Neue Aufgabe", "Neue Sitzung":
 		return true
 	}
 	return false
@@ -388,8 +399,13 @@ var (
 		"스크린샷", "스샷", "첨부", "이 이미지", "사진 속",
 		"이 오류", "이 에러", "이 버그", "이 화면", "이 페이지", "이 버튼", "이 카드", "이 팝업",
 	}
-	exploratoryPromptRE = regexp.MustCompile(`(?i)(吗[？?。.]*$|什么原因|什么规则|怎么定义|来源|为什么|能否|是否支持|可以收到|会不会|ですか[？?。.]*$|ますか[？?。.]*$|なぜ|どうして|仕組み|인가요[？?。.]*$|나요[？?。.]*$|할까요[？?。.]*$|왜\s|어떻게\s|how does|why is|why does|does it support|what is the rule|can it\b)`)
-	workflowChatterRE   = regexp.MustCompile(`(?i)^(继续|好的|可以|行|同意|确认|没什么问题|进展|提交|推送|合并|続けて|続行|了解|はい|問題ない|コミット|プッシュ|マージ|進捗|계속|네|좋아요|확인|커밋|푸시|머지|병합|진행 상황|approved\b|ok\b|okay\b|done\b|continue\b|push\b|commit\b|merge\b|lgtm\b)`)
+	attachmentDeicticDE = []string{
+		"screenshot", "bildschirmfoto", "angehängt", "im bild", "dieses bild",
+		"dieser fehler", "diesen fehler", "dieser bug", "diesen bug", "dieser bereich", "diesen bereich",
+		"diese seite", "dieser button", "diese schaltfläche", "diese karte", "dieser dialog",
+	}
+	exploratoryPromptRE = regexp.MustCompile(`(?i)(吗[？?。.]*$|什么原因|什么规则|怎么定义|来源|为什么|能否|是否支持|可以收到|会不会|ですか[？?。.]*$|ますか[？?。.]*$|なぜ|どうして|仕組み|인가요[？?。.]*$|나요[？?。.]*$|할까요[？?。.]*$|왜\s|어떻게\s|wie funktioniert|warum ist|warum wird|wieso\s|unterstützt es|was ist die regel|how does|why is|why does|does it support|what is the rule|can it\b)`)
+	workflowChatterRE   = regexp.MustCompile(`(?i)^(继续|好的|可以|行|同意|确认|没什么问题|进展|提交|推送|合并|続けて|続行|了解|はい|問題ない|コミット|プッシュ|マージ|進捗|계속|네|좋아요|확인|커밋|푸시|머지|병합|진행 상황|weiter\b|ok\b|okay\b|passt\b|erledigt\b|committen\b|pushen\b|mergen\b|fortfahren\b|approved\b|done\b|continue\b|push\b|commit\b|merge\b|lgtm\b)`)
 	workflowChatterSub  = []string{
 		"提交推送", "合并到主干", "合并到远程", "推入远程", "推到远程", "推主干",
 		"刚才重启", "刚才硬盘满", "进展怎么样", "进展如何", "合入 main", "合并 main",
@@ -409,7 +425,7 @@ func NeedsAttachmentForTitle(prompt string) bool {
 		return true
 	}
 	runes := utf8.RuneCountInString(seed)
-	if runes < 10 || vagueZHRE.MatchString(seed) || vagueENRE.MatchString(seed) || vagueJARE.MatchString(seed) || vagueKORE.MatchString(seed) {
+	if runes < 10 || vagueZHRE.MatchString(seed) || vagueENRE.MatchString(seed) || vagueJARE.MatchString(seed) || vagueKORE.MatchString(seed) || vagueDERE.MatchString(seed) {
 		return true
 	}
 	// Inspect up to the first 240 runes of the raw prompt (not the 40-rune
@@ -434,6 +450,11 @@ func NeedsAttachmentForTitle(prompt string) bool {
 	}
 	for _, kw := range attachmentDeicticKO {
 		if strings.Contains(head, kw) {
+			return true
+		}
+	}
+	for _, kw := range attachmentDeicticDE {
+		if strings.Contains(low, kw) {
 			return true
 		}
 	}
@@ -607,7 +628,7 @@ func SanitizeGeneratedTitle(raw string) (string, error) {
 		t = mdEm.ReplaceAllString(t, "$1$2")
 		t = strings.ReplaceAll(t, "`", "")
 		t = mdSpace.ReplaceAllString(strings.TrimSpace(t), " ")
-		t = strings.TrimSpace(strings.Trim(t, "\"'“”‘’「」『』"))
+		t = strings.TrimSpace(strings.Trim(t, "\"'“”‘’„‚«»「」『』"))
 		t = strings.TrimSpace(strings.TrimRight(t, "。.!！?？;；,，"))
 		if t == "" {
 			continue
@@ -628,7 +649,7 @@ func isMetaOrPlaceholderTitle(t string) bool {
 		return true
 	}
 	switch strings.ToLower(strings.TrimSpace(t)) {
-	case "title", "session title", "task title", "会话标题", "任务标题", "单行标题", "單行標題", "タイトル", "セッションタイトル", "セッションのタイトル", "タスクタイトル", "タスクのタイトル", "제목", "세션 제목", "작업 제목":
+	case "title", "session title", "task title", "会话标题", "任务标题", "单行标题", "單行標題", "タイトル", "セッションタイトル", "セッションのタイトル", "タスクタイトル", "タスクのタイトル", "제목", "세션 제목", "작업 제목", "titel", "sitzungstitel", "aufgabentitel":
 		return true
 	}
 	return false
@@ -809,6 +830,17 @@ func formatFakeTitle(locale, subject string, vague, hasImage bool) string {
 			return "보고된 문제 원인 파악"
 		}
 		return "작업 조사 및 수정"
+	case "de":
+		if subject != "" {
+			return "Fehler in " + subject + " beheben"
+		}
+		if hasImage {
+			return "UI-Screenshot untersuchen"
+		}
+		if vague {
+			return "Gemeldetes Problem untersuchen"
+		}
+		return "Projektlogik aktualisieren"
 	default:
 		if subject != "" {
 			return "Fix " + subject + " issue"

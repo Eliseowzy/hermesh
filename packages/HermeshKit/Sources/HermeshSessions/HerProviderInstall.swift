@@ -140,6 +140,33 @@ public func herProviderInstallPrompt(
         return parts.joined(separator: " ")
     }
 
+    if lower.hasPrefix("de") {
+        var parts: [String] = []
+        switch kind {
+        case .fixManaged:
+            let envPart = env.isEmpty ? "" : " (\(env))"
+            let pkgPart = pkg.isEmpty ? "" : " (npm-Paket \(pkg))"
+            let detailPart = detail.isEmpty ? "" : ": \(detail)"
+            parts.append("Die automatische Installation von \(title)\(pkgPart) auf dieser Umgebung\(envPart) ist fehlgeschlagen\(detailPart).")
+            parts.append("Bitte analysiere und behebe die fehlenden Abhängigkeiten oder das Umgebungsproblem und installiere anschließend die \(title)-CLI.")
+        case .fixBroken:
+            let envPart = env.isEmpty ? "" : " (\(env))"
+            let detailPart = detail.isEmpty ? "" : ": \(detail)"
+            let docPart = doc.isEmpty ? "" : " (offizielle Dokumentation: \(doc))"
+            parts.append("Die \(title)-CLI auf dieser Umgebung\(envPart) lässt sich derzeit nicht ausführen\(detailPart).")
+            parts.append("Bitte prüfe die Ursache und richte die \(title)-CLI ein\(docPart).")
+        case .install:
+            let envPart = env.isEmpty ? "" : " (\(env))"
+            let docPart = doc.isEmpty ? "" : " gemäß der offiziellen Anleitung: \(doc)"
+            parts.append("Bitte installiere die \(title)-CLI auf dieser Umgebung\(envPart)\(docPart).")
+        }
+        parts.append("Prüfe nach der Installation, ob die ausführbare Datei im Standard-PATH verfügbar ist, und kontrolliere die Ausgabe von --version.")
+        if !login.isEmpty {
+            parts.append("Falls danach eine Anmeldung erforderlich ist, erinnere mich daran, `\(login)` auszuführen.")
+        }
+        return parts.joined(separator: " ")
+    }
+
     var parts: [String] = []
     switch kind {
     case .fixManaged:

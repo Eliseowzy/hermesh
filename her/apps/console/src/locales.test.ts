@@ -25,8 +25,9 @@ function flat(t: Tree, prefix = ""): Map<string, string> {
 
 const marks = (s: string) => [...s.matchAll(/\{\{\s*(\w+)\s*\}\}|<(\/?\w+)\/?>/g)].map((m) => m[1] ?? m[2]).sort();
 
-test("the console speaks English, Japanese, Korean and Simplified Chinese", () => {
-  assert.deepEqual(languages.sort(), ["en", "ja", "ko", "zh-CN"]);
+test("the console speaks English, German, Japanese, Korean and Simplified Chinese", () => {
+  assert.deepEqual(languages.sort(), ["de", "en", "ja", "ko", "zh-CN"]);
+  assert.equal(pickLanguage(["de-DE", "en-US"]), "de");
   assert.equal(pickLanguage(["ja-JP", "en-US"]), "ja");
   assert.equal(pickLanguage(["ko_KR", "en-US"]), "ko");
   assert.equal(pickLanguage(["zh-Hans-CN", "en"]), "zh-CN");
@@ -52,5 +53,5 @@ test("Names from before the rename, and the UI machine's Finder and keychain, ar
   for (const lng of languages)
     for (const file of readdirSync(path.join(dir, lng)))
       for (const [k, v] of flat(JSON.parse(readFileSync(path.join(dir, lng, file), "utf8"))))
-        assert.doesNotMatch(v, /finx|Finder|访达|钥匙串|keychain|ファインダー|キーチェーン|파인더|키체인|マシン|머신/i, `${lng}/${file} ${k}`);
+        assert.doesNotMatch(v, /finx|Finder|访达|钥匙串|keychain|ファインダー|キーチェーン|파인더|키체인|マシン|머신|Schlüsselbund|\bMaschinen?\b/i, `${lng}/${file} ${k}`);
 });

@@ -59,7 +59,8 @@
       "en": "English",
       "zh-CN": "简体中文",
       "ja": "日本語",
-      "ko": "한국어"
+      "ko": "한국어",
+      "de": "Deutsch"
     },
     "restartHint": "重新启动 Hermesh 后生效。",
     "restartNow": "立即重新启动"

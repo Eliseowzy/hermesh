@@ -1,0 +1,320 @@
+{
+  "models": {
+    "subscription": "Abo nutzen",
+    "subscriptionNote": "Nutzt das Kontingent des jeweiligen Abonnements. API-Schlüssel werden separat abgerechnet.",
+    "chatgpt": {
+      "forget": "Konto entfernen",
+      "note": "Mit deinem ChatGPT-Konto anmelden",
+      "waiting": "Warte auf Anmeldung im Browser…",
+      "expired": "Abgemeldet. Bitte erneut anmelden.",
+      "openBrowser": "Browser öffnen",
+      "origin": "ChatGPT-Abo",
+      "signedIn": "Bei ChatGPT angemeldet",
+      "notStarted": "Die Anmeldung wurde nicht gestartet"
+    },
+    "api": "API & eigene Dienste",
+    "add": "Dienst hinzufügen",
+    "close": "Schließen",
+    "connect": "Anmelden",
+    "disconnect": "Trennen",
+    "remove": "Entfernen",
+    "confirmRemove": "Entfernen",
+    "cancel": "Abbrechen",
+    "setKey": "Schlüssel festlegen…",
+    "replaceKey": "Schlüssel ersetzen…",
+    "state": {
+      "readyShown": "Verbunden · {{shown}} von {{count}} Modellen angezeigt"
+    },
+    "source": {
+      "stored": "Anmeldedatenspeicher",
+      "env": "Umgebungsvariable {{env}}",
+      "config": "models.toml",
+      "command": "Aus einem Befehl"
+    },
+    "elsewhere": {
+      "env": "In Hers Prozessumgebung auf dieser Umgebung gesetzt; entferne dort {{env}}, um ihn zu löschen",
+      "config": "In ~/.her/models.toml auf diesem Computer gesetzt; bearbeite diese Datei, um ihn zu löschen"
+    },
+    "shownOf": "{{shown}} von {{count}} Modellen angezeigt",
+    "manage": {
+      "open": "Modelle verwalten",
+      "title": "{{name}}-Modelle",
+      "search": "Modelle suchen",
+      "refresh": "Liste aktualisieren",
+      "refreshing": "Wird aktualisiert…",
+      "updated": "aktualisiert {{when}}",
+      "shownOf": "{{shown}} von {{count}} im Menü",
+      "source": {
+        "provider": "aus der Modellliste des Anbieters",
+        "catalog": "aus dem öffentlichen Modellkatalog",
+        "unsupported": "der Anbieter stellt keine Modellliste bereit",
+        "config": "aus models.toml"
+      },
+      "failed": "Letzte Aktualisierung fehlgeschlagen: {{message}}",
+      "unknown": "Details unbekannt",
+      "deprecated": "Veraltet",
+      "new": "Neu",
+      "context": "{{size}} Kontext",
+      "price": "{{price}} pro Mio. Token",
+      "inMenu": "{{name}} im Modellmenü anzeigen",
+      "none": "Keine passenden Modelle",
+      "like": "Wie {{name}}",
+      "guessed": "Anhand des Namens geschätzt: wie {{name}}",
+      "configure": "Details festlegen",
+      "likeLabel": "Welchem Modell ähnelt es",
+      "likePlaceholder": "Modelle suchen, z. B. gpt-4o",
+      "orFill": "Oder direkt eingeben",
+      "contextLabel": "Kontextfenster (Token)",
+      "contextPlaceholder": "z. B. 128000",
+      "imagesLabel": "Bildeingabe",
+      "reasoningLabel": "Reasoning",
+      "save": "Speichern",
+      "clear": "Zurück auf Automatisch",
+      "saved": "Gespeichert"
+    },
+    "plans": {
+      "title": "Token Plan",
+      "added": "Hinzugefügt",
+      "subtitle": "Bestehendes Modellpaket verbinden",
+      "connect": "Token Plan verbinden",
+      "chooseNote": "Wähle dein Abonnement und gib anschließend den API-Schlüssel ein.",
+      "details": "Verbindungsdetails",
+      "endpoint": "Endpunkt",
+      "protocol": "Protokoll",
+      "catalog": "Modelle",
+      "dynamicCatalog": "Vom Paketdienst abgerufen; aktualisierbar",
+      "seedCatalog": "Paket-Vorlagen, werden mit Her aktualisiert",
+      "catalogNote": "Vorausgewählte Modelle bestätigen noch keinen Kontozugriff. Die Verfügbarkeit hängt von deinem Abo ab.",
+      "getKey": "API-Schlüssel abrufen",
+      "keyPlaceholder": "API-Schlüssel für dieses Paket einfügen",
+      "removeNote": "Entfernt den gespeicherten Schlüssel aus dieser Umgebung. Dein Abonnement beim Anbieter bleibt aktiv.",
+      "unverified": "API-Schlüssel gespeichert, Verbindung noch nicht geprüft; wird bei der ersten Modellanfrage verifiziert.",
+      "replaced": "API-Schlüssel ersetzt",
+      "replaceTitle": "Schlüssel ersetzen",
+      "products": {
+        "bailian-token-plan": {
+          "name": "Bailian Token Plan",
+          "note": "Alibaba Cloud · Multi-Modell"
+        },
+        "tencent-token-plan": {
+          "name": "Tencent Cloud Token Plan",
+          "note": "Allgemein- und Hunyuan-Pakete teilen sich einen Schlüssel"
+        },
+        "volcengine-agent-plan": {
+          "name": "Volcengine Ark Agent Plan",
+          "note": "Nur für Agent-Plan-Schlüssel"
+        },
+        "volcengine-coding-plan": {
+          "name": "Volcengine Ark Coding Plan",
+          "note": "Nur für Coding-Plan-Schlüssel"
+        },
+        "zai-coding-plan": {
+          "name": "Z.ai GLM Coding Plan",
+          "note": "Internationales Konto"
+        },
+        "zhipu-coding-plan": {
+          "name": "Zhipu GLM Coding Plan",
+          "note": "China-Konto"
+        }
+      }
+    },
+    "custom": {
+      "tile": "Eigener Dienst",
+      "tileNote": "OpenAI- oder Anthropic-kompatibel",
+      "title": "Eigener Dienst",
+      "subtitle": "Firmen-Gateway, Relay oder lokaler Inferenzserver",
+      "url": "Adresse",
+      "urlPlaceholder": "https://llm.example.com/v1",
+      "key": "API-Schlüssel",
+      "keyOptional": "Optional; lokale Server benötigen meist keinen",
+      "name": "Name",
+      "namePlaceholder": "Hostname, falls leer",
+      "advanced": "Erweitert",
+      "protocol": "Protokoll",
+      "protocolAuto": "Automatisch erkennen",
+      "models": "Modellnamen",
+      "modelsNote": "Keine Modellliste vorhanden: gib die gewünschten Modelle kommagetrennt an",
+      "connect": "Verbinden",
+      "detecting": "Wird geprüft…",
+      "found": "{{count}} Modelle gefunden, {{known}} mit bekannten Details",
+      "foundManual": "Mit den angegebenen Modellen verbunden",
+      "protocols": "Protokolle: {{list}}",
+      "listSep": ", ",
+      "claudeMessages": "Claude-Modelle nutzen Anthropic Messages, alle anderen Chat Completions",
+      "done": "Fertig",
+      "manage": "Modelle verwalten",
+      "insecure": "Diese Adresse ist unverschlüsselt: der Schlüssel wird im Klartext übertragen",
+      "builtin": "Das ist die offizielle Adresse von {{name}}: die integrierte Anbindung enthält passende Reasoning-Optionen und Preise",
+      "unsure": "Unklar, ob dieser Dienst das Anthropic-Protokoll spricht; wähle es bei Bedarf unter „Erweitert“ aus",
+      "note": {
+        "azure_deployments": "Azure-Anfragen verwenden Deployment-Namen: falls sie von den Modellnamen abweichen, ergänze sie unter „Modelle verwalten“",
+        "bedrock_models": "Bedrock liefert hier keine Modellliste: gib die Namen manuell an",
+        "vertex_token": "Vertex benötigt ein stündlich ablaufendes Token: verwende api_key_command in models.toml",
+        "portkey_headers": "Portkey routet über x-portkey-*-Header: füge sie als headers in models.toml hinzu"
+      },
+      "error": {
+        "unreachable": "Adresse nicht erreichbar: prüfe die URL, das Netzwerk oder ob der Dienst läuft",
+        "tls": "Das Zertifikat dieser Adresse ist ungültig",
+        "not_a_model_service": "Diese Adresse sieht nicht nach einem Modelldienst aus: keine OpenAI- oder Anthropic-kompatible Schnittstelle gefunden",
+        "key_required": "Dieser Dienst benötigt einen API-Schlüssel",
+        "invalid_url": "Ungültige Adresse: {{message}}",
+        "no_models": "Keine Modellliste vorhanden: gib die Modellnamen an",
+        "key_rejected": "Der Schlüssel wurde abgelehnt: {{message}}"
+      },
+      "details": "Verbindungsdetails",
+      "address": "Adresse",
+      "recheck": "Erneut prüfen",
+      "rechecked": "Erneut geprüft",
+      "removeNote": "Die Modelle verschwinden aus dem Menü und der gespeicherte Schlüssel wird gelöscht",
+      "setKeyTitle": "Schlüssel festlegen",
+      "keySaved": "Schlüssel gespeichert"
+    }
+  },
+  "key": {
+    "subtitle": "API-Schlüssel dieses Anbieters einfügen",
+    "where": "Auf dem Computer dieser Umgebung gespeichert; nur Her liest ihn",
+    "back": "Zurück",
+    "save": "Speichern",
+    "saving": "Wird gespeichert…",
+    "placeholder": "{{env}} einfügen",
+    "fromEnv": "Ein Schlüssel wurde in {{env}} gefunden; ein hier gespeicherter Schlüssel wird nur genutzt, wenn diese Variable nicht gesetzt ist.",
+    "rejected": "Der Schlüssel wurde abgelehnt: {{message}}",
+    "unverified": "Der Schlüssel konnte gerade nicht beim Anbieter geprüft werden, wurde aber gespeichert",
+    "models_one": "{{count}} Modell",
+    "models_other": "{{count}} Modelle"
+  },
+  "search": {
+    "master": "Dem Modell die Websuche erlauben",
+    "masterNote": "Das Modell sucht bei Bedarf selbstständig. Suchanfragen werden an die unten aufgeführten Dienste gesendet.",
+    "masterOn": "Websuche ist aktiviert",
+    "masterOff": "Websuche ist deaktiviert",
+    "services": "Suchdienste",
+    "intro": "Werden von oben nach unten probiert; bei einem Fehler springt der nächste aktivierte Dienst ein. Zum Sortieren ziehen.",
+    "current": "Aktiv",
+    "noneLeft": "Alle Dienste sind deaktiviert – das Modell kann derzeit nicht im Web suchen.",
+    "grip": "Ziehen, um {{name}} zu verschieben, oder Pfeiltasten nutzen",
+    "gripTitle": "Ziehen, um die Reihenfolge zu ändern",
+    "use": "{{name}} verwenden",
+    "usedTitle": "Wird bei Suchen genutzt",
+    "skippedTitle": "Wird bei Suchen übersprungen",
+    "connect": "Verbinden",
+    "addKey": "Schlüssel hinzufügen",
+    "more": "Mehr",
+    "test": "Suche testen",
+    "replaceKey": "Schlüssel ersetzen",
+    "removeKey": "Schlüssel entfernen",
+    "needsAccount": "Verbinde {{name}} zuerst unter „Modelle“",
+    "fromEnv": "Schlüssel aus der Umgebungsvariable {{env}}",
+    "failed": "{{what}} · {{when}}",
+    "usedNext": ". Der nächste Dienst wurde verwendet",
+    "failure": {
+      "auth_failed": "Schlüssel abgelehnt",
+      "quota_exhausted": "Kontingent erschöpft",
+      "rate_limited": "Anfragelimit erreicht",
+      "unreachable": "Nicht erreichbar",
+      "bad_response": "Unlesbare Antwort"
+    },
+    "why": {
+      "auth_failed": "Schlüssel abgelehnt",
+      "quota_exhausted": "Kontingent erschöpft",
+      "rate_limited": "Anfragelimit erreicht",
+      "unreachable": "nicht erreichbar",
+      "bad_response": "unlesbare Antwort"
+    },
+    "worked_one": "{{name}} funktioniert · {{count}} Ergebnis · {{seconds}} s",
+    "worked_other": "{{name}} funktioniert · {{count}} Ergebnisse · {{seconds}} s",
+    "testFailed": "{{name}} hat nicht funktioniert: {{why}}",
+    "movedFirst": ", nach oben verschoben",
+    "savedUntested": "Schlüssel gespeichert, aber der Test schlug fehl",
+    "refused": "{{name}} hat diesen Schlüssel abgelehnt. Er wurde nicht gespeichert.",
+    "removeTitle": "Schlüssel für {{name}} entfernen?",
+    "removeNote": "Der Schlüssel wird aus dem Anmeldedatenspeicher gelöscht und dieser Dienst bei Suchen übersprungen.",
+    "removeNoteFree": "Der Schlüssel wird aus dem Anmeldedatenspeicher gelöscht; Suchen laufen weiter über das kostenlose Kontingent.",
+    "remove": "Entfernen",
+    "removed": "Schlüssel entfernt. Suchen überspringen {{name}}",
+    "removedFree": "Schlüssel entfernt. Suchen nutzen weiter das kostenlose Kontingent",
+    "addTitle": "{{name}}-Schlüssel hinzufügen",
+    "replaceTitle": "{{name}}-Schlüssel ersetzen",
+    "apiKey": "API-Schlüssel",
+    "getKey": "Bei {{name}} abrufen",
+    "keychain": "Im Anmeldedatenspeicher abgelegt",
+    "cancel": "Abbrechen",
+    "saveAndTest": "Speichern und testen",
+    "testing": "Wird getestet…",
+    "sources": {
+      "deepseek": {
+        "desc": "Teilt deinen Modellschlüssel · $0,75 pro 1.000"
+      },
+      "exa": {
+        "desc": "Kostenloses Kontingent, kein Schlüssel nötig",
+        "keyed": "Schlüssel hinterlegt · $4 pro 1.000, $10/Monat frei",
+        "sheet": "Funktioniert ohne Schlüssel. Mit eigenem Schlüssel gilt dein Guthaben mit höheren Limits."
+      },
+      "parallel": {
+        "desc": "Kostenloses Kontingent, kein Schlüssel nötig",
+        "keyed": "Schlüssel hinterlegt, höhere Limits",
+        "sheet": "Funktioniert ohne Schlüssel. Mit eigenem Schlüssel sind die Limits höher."
+      },
+      "tavily": {
+        "desc": "1.000/Monat frei, Schlüssel nötig",
+        "keyed": "Schlüssel hinterlegt · 1.000/Monat frei",
+        "sheet": "1.000 Suchanfragen pro Monat kostenlos, danach ca. $0,008 pro Suche."
+      },
+      "brave": {
+        "desc": "$5/Monat frei, Schlüssel nötig",
+        "keyed": "Schlüssel hinterlegt · $5/Monat frei",
+        "sheet": "$5 pro Monat kostenlos (ca. 1.000 Suchanfragen). Registrierung erfordert eine Zahlungskarte."
+      },
+      "bocha": {
+        "desc": "Chinesische Inhalte, Schlüssel nötig",
+        "keyed": "Schlüssel hinterlegt",
+        "sheet": "Ein Suchdienst speziell für chinesischsprachige Inhalte."
+      }
+    }
+  },
+  "storage": {
+    "location": "Speicherort",
+    "default": "Standardspeicherort",
+    "custom": "Über HER_HOME festgelegt",
+    "copy": "Pfad kopieren",
+    "copied": "Pfad kopiert",
+    "onlyCopy": "Dieser Ordner ist die einzige Kopie von Hers Assistenten, Unterhaltungen, Erinnerungen und den erstellten Dateien. Weder das Relay noch deine anderen Geräte speichern sie – nimm ihn daher in das Backup dieses Computers auf. Beim Löschen von Hers Daten wird er entfernt.",
+    "usage": "Speicherbelegung",
+    "total": "{{size}} insgesamt",
+    "countedNote": "Wird bei jedem Öffnen dieser Seite berechnet.",
+    "kind": {
+      "files": {
+        "name": "Dateien",
+        "desc": "Von Assistenten und in Unterhaltungen erstellte Dateien"
+      },
+      "sent": {
+        "name": "An dich gesendete Dateien",
+        "desc": "Je eine Kopie jeder Datei im Zustand beim Senden; identische Inhalte werden nur einmal gespeichert"
+      },
+      "conversations": {
+        "name": "Unterhaltungen",
+        "desc": "Alle Unterhaltungen samt vollständiger Tool-Ausgaben"
+      },
+      "trash": {
+        "name": "Gelöschte Unterhaltungen",
+        "desc": "Beim Löschen hierher verschoben; werden nicht automatisch entfernt"
+      },
+      "memory": {
+        "name": "Erinnerungen",
+        "desc": "Was sich die einzelnen Assistenten über dich und deine Arbeit merken"
+      },
+      "browser": {
+        "name": "Browser",
+        "desc": "Anmeldungen und Downloads des integrierten Browsers"
+      },
+      "cache": {
+        "name": "Cache",
+        "desc": "Modelllisten, Konnektor-Tools, Icons und Protokolle; werden bei Bedarf neu geladen"
+      },
+      "other": {
+        "name": "Einstellungen und Sonstiges",
+        "desc": "Einstellungen, Skills, Geplante Aufgaben und der Rest"
+      }
+    }
+  }
+}

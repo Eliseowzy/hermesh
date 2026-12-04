@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import deNotes from "../locales/de/releases.json";
 import enNotes from "../locales/en/releases.json";
 import jaNotes from "../locales/ja/releases.json";
 import koNotes from "../locales/ko/releases.json";
@@ -45,7 +46,7 @@ let linuxPackages: { deb?: LinuxPackage; rpm?: LinuxPackage } | undefined;
 let linuxDownloaded: { file: string; kind: "deb" | "rpm" } | undefined;
 let update: Update = { state: supported ? "idle" : "unsupported" };
 export const updateListeners = new Set<() => void>();
-const bundled = releaseCatalog(enNotes, zhNotes, __HERMESH_RELEASE_VERSION__, jaNotes, koNotes);
+const bundled = releaseCatalog(enNotes, zhNotes, __HERMESH_RELEASE_VERSION__, jaNotes, koNotes, deNotes);
 let notes: ReleaseNote[] = bundled;
 
 type Settings = {

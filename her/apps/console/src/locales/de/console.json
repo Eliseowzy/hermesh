@@ -1,0 +1,59 @@
+{
+  "nav": {
+    "label": "Seiten",
+    "models": "Modelle",
+    "connectors": "Konnektoren",
+    "skills": "Skills",
+    "search": "Websuche",
+    "browser": "Browser",
+    "storage": "Speicher"
+  },
+  "conn": {
+    "connecting": "Verbinde mit Her…",
+    "unreachable": "Her ist auf diesem Computer nicht erreichbar. Neuer Versuch…"
+  },
+  "back": "Zurück zu {{page}}",
+  "failedRead": "Konnte nicht gelesen werden: {{error}}",
+  "undo": "Rückgängig",
+  "cancel": "Abbrechen",
+  "close": "Schließen",
+  "error": {
+    "disconnected": "Die Verbindung zu Her wurde getrennt",
+    "notConnected": "Noch nicht mit Her verbunden",
+    "signinTimedOut": "Zeitüberschreitung bei der Anmeldung nach 10 Minuten. Bitte starte die Anmeldung erneut."
+  },
+  "time": {
+    "justNow": "gerade eben",
+    "minutesAgo_one": "vor {{count}} Min.",
+    "minutesAgo_other": "vor {{count}} Min.",
+    "hoursAgo_one": "vor {{count}} Std.",
+    "hoursAgo_other": "vor {{count}} Std.",
+    "yesterday": "gestern"
+  },
+  "browser": {
+    "sites": "Website-Berechtigungen",
+    "allSites": "Alle Websites",
+    "allSitesDesc": {
+      "ask": "Bei jeder Website wird beim ersten Mal nachgefragt",
+      "navigate": "Websites öffnen ohne Nachfrage; vor Aktionen wird gefragt",
+      "act": "Websites werden ohne Nachfrage geöffnet und bedient"
+    },
+    "siteLevel": "Berechtigung für {{site}}",
+    "level": {
+      "act": "Öffnen und agieren",
+      "navigate": "Nur öffnen",
+      "ask": "Zuerst fragen",
+      "deny": "Blockieren"
+    },
+    "removeSite": "{{site}} entfernen",
+    "exceptions": "Ausnahmen",
+    "exceptionsEmpty": "Noch keine Ausnahmen. „Immer erlauben“ in einer Unterhaltung fügt eine Website hier hinzu.",
+    "sitesNote": "Gilt für beide Browser. Adressen im privaten Netzwerk folgen nicht „Alle Websites“ – dort wird beim ersten Mal immer gefragt.",
+    "addLabel": "Website hinzufügen",
+    "addLevel": "Berechtigung für die neue Website",
+    "addPlaceholder": "example.com",
+    "add": "Hinzufügen",
+    "badSite": "Gib eine Website wie example.com oder https://example.com ein.",
+    "added": "{{site}}: {{level}}"
+  }
+}

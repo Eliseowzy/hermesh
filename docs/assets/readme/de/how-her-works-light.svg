@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 430" width="1000" height="430" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+<title>Wie Her funktioniert</title>
+<defs>
+<linearGradient id="rim" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0891B2"/><stop offset="0.5" stop-color="#2F6BF0"/><stop offset="1" stop-color="#6D3CF0"/></linearGradient>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#2F6BF0"/></marker>
+<marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#59636e"/></marker>
+</defs>
+<rect x="20" y="96" width="204" height="84" rx="14" fill="#f6f8fa" stroke="#d0d7de"/>
+<text x="122.0" y="134.0" text-anchor="middle" font-size="18" font-weight="600" fill="#1f2328">Du</text>
+<text x="122.0" y="156.0" text-anchor="middle" font-size="12.5" fill="#59636e">iPhone · Mac · Windows · Linux</text>
+<line x1="230" y1="124" x2="334" y2="124" stroke="#2F6BF0" stroke-width="2" marker-end="url(#a)"/>
+<text x="282" y="114" text-anchor="middle" font-size="12.5" fill="#59636e">ein Satz</text>
+<line x1="334" y1="154" x2="230" y2="154" stroke="#2F6BF0" stroke-width="2" marker-end="url(#a)"/>
+<text x="282" y="174" text-anchor="middle" font-size="12.5" fill="#59636e">Ergebnis, Dateien</text>
+<rect x="342" y="40" width="278" height="200" rx="28" fill="#ffffff" stroke="url(#rim)" stroke-width="2"/>
+<svg x="366" y="64" width="44" height="44" viewBox="0.05 0 99.9 100"><defs><linearGradient id="lighthm1" gradientUnits="userSpaceOnUse" x1="-37" y1="10" x2="37" y2="10"><stop offset="0" stop-color="#0891B2"/><stop offset="0.125" stop-color="#008CC2"/><stop offset="0.25" stop-color="#0084D3"/><stop offset="0.375" stop-color="#0079E3"/><stop offset="0.5" stop-color="#2F6BF0"/><stop offset="0.625" stop-color="#4361F2"/><stop offset="0.75" stop-color="#5356F3"/><stop offset="0.875" stop-color="#614AF2"/><stop offset="1" stop-color="#6D3CF0"/></linearGradient><linearGradient id="lighthm2" gradientUnits="userSpaceOnUse" x1="-27.16" y1="-27.043" x2="9.84" y2="37.043"><stop offset="0" stop-color="#0891B2"/><stop offset="0.125" stop-color="#008CC2"/><stop offset="0.25" stop-color="#0084D3"/><stop offset="0.375" stop-color="#0079E3"/><stop offset="0.5" stop-color="#2F6BF0"/><stop offset="0.625" stop-color="#4361F2"/><stop offset="0.75" stop-color="#5356F3"/><stop offset="0.875" stop-color="#614AF2"/><stop offset="1" stop-color="#6D3CF0"/></linearGradient><linearGradient id="lighthm3" gradientUnits="userSpaceOnUse" x1="9.84" y1="-37.043" x2="-27.16" y2="27.043"><stop offset="0" stop-color="#0891B2"/><stop offset="0.125" stop-color="#008CC2"/><stop offset="0.25" stop-color="#0084D3"/><stop offset="0.375" stop-color="#0079E3"/><stop offset="0.5" stop-color="#2F6BF0"/><stop offset="0.625" stop-color="#4361F2"/><stop offset="0.75" stop-color="#5356F3"/><stop offset="0.875" stop-color="#614AF2"/><stop offset="1" stop-color="#6D3CF0"/></linearGradient></defs><g transform="translate(50 50) scale(1.162)" style="isolation:isolate"><path d="M-37 10L37 10" fill="none" stroke="url(#lighthm1)" stroke-width="12" stroke-linecap="round" opacity="0.72" style="mix-blend-mode:multiply"/><path d="M-27.16 -27.043L9.84 37.043" fill="none" stroke="url(#lighthm2)" stroke-width="12" stroke-linecap="round" opacity="0.72" style="mix-blend-mode:multiply"/><path d="M9.84 -37.043L-27.16 27.043" fill="none" stroke="url(#lighthm3)" stroke-width="12" stroke-linecap="round" opacity="0.72" style="mix-blend-mode:multiply"/></g></svg>
+<text x="422" y="84" font-size="22" font-weight="700" fill="#1f2328">Her</text>
+<text x="422" y="105" font-size="12.5" fill="#59636e">auf deinem Mac oder Linux</text>
+<rect x="358" y="132" width="88" height="26" rx="13" fill="#eef2ff"/><text x="402.0" y="149.5" text-anchor="middle" font-size="12.5" fill="#3b4bd8">Gedächtnis</text>
+<rect x="454" y="132" width="78" height="26" rx="13" fill="#eef2ff"/><text x="493.0" y="149.5" text-anchor="middle" font-size="12.5" fill="#3b4bd8">Zeitpläne</text>
+<rect x="540" y="132" width="64" height="26" rx="13" fill="#eef2ff"/><text x="572.0" y="149.5" text-anchor="middle" font-size="12.5" fill="#3b4bd8">Dateien</text>
+<rect x="358" y="166" width="74" height="26" rx="13" fill="#eef2ff"/><text x="395.0" y="183.5" text-anchor="middle" font-size="12.5" fill="#3b4bd8">Browser</text>
+<rect x="440" y="166" width="98" height="26" rx="13" fill="#eef2ff"/><text x="489.0" y="183.5" text-anchor="middle" font-size="12.5" fill="#3b4bd8">Konnektoren</text>
+<text x="481" y="222" text-anchor="middle" font-size="12.5" fill="#59636e">Erledigt direkt, was sie selbst kann</text>
+<rect x="716" y="24" width="264" height="330" rx="18" fill="none" stroke="#d0d7de" stroke-dasharray="5 5"/>
+<text x="734" y="52" font-size="15" font-weight="600" fill="#1f2328">Hers Team</text><text x="734" y="71" font-size="12" fill="#59636e">Coding-Agenten in deinen Umgebungen</text>
+<rect x="732" y="86" width="232" height="70" rx="14" fill="#f6f8fa" stroke="#d0d7de"/>
+<text x="848.0" y="117.0" text-anchor="middle" font-size="15" font-weight="600" fill="#1f2328">Claude Code</text>
+<text x="848.0" y="139.0" text-anchor="middle" font-size="13" fill="#59636e">Mac mini</text>
+<rect x="732" y="172" width="232" height="70" rx="14" fill="#f6f8fa" stroke="#d0d7de"/>
+<text x="848.0" y="203.0" text-anchor="middle" font-size="15" font-weight="600" fill="#1f2328">Codex</text>
+<text x="848.0" y="225.0" text-anchor="middle" font-size="13" fill="#59636e">MacBook Pro</text>
+<rect x="732" y="258" width="232" height="70" rx="14" fill="#f6f8fa" stroke="#d0d7de"/>
+<text x="848.0" y="289.0" text-anchor="middle" font-size="15" font-weight="600" fill="#1f2328">Antigravity · Cursor …</text>
+<text x="848.0" y="311.0" text-anchor="middle" font-size="13" fill="#59636e">Linux-Server</text>
+<line x1="626" y1="124" x2="708" y2="124" stroke="#2F6BF0" stroke-width="2" marker-end="url(#a)"/>
+<text x="667" y="114" text-anchor="middle" font-size="12.5" fill="#59636e">übergibt</text>
+<line x1="708" y1="154" x2="626" y2="154" stroke="#2F6BF0" stroke-width="2" marker-end="url(#a)"/>
+<text x="667" y="174" text-anchor="middle" font-size="12.5" fill="#59636e">berichtet</text>
+<rect x="20" y="278" width="204" height="76" rx="14" fill="#f6f8fa" stroke="#d0d7de"/>
+<text x="122.0" y="312.0" text-anchor="middle" font-size="16" font-weight="600" fill="#1f2328">Cloud-Assistenten</text>
+<text x="122.0" y="334.0" text-anchor="middle" font-size="12.5" fill="#59636e">Grok Bot · ChatGPT · Claude.ai</text>
+<line x1="230" y1="316" x2="706" y2="316" stroke="#59636e" stroke-width="1.5" stroke-dasharray="6 5" marker-end="url(#g)"/>
+<text x="468" y="306" text-anchor="middle" font-size="13" fill="#59636e">können ebenfalls Aufgaben ans Team übergeben</text>
+<text x="500" y="404" text-anchor="middle" font-size="12.5" fill="#59636e">🔒 Ende-zu-Ende-verschlüsselt · das Relay leitet nur verschlüsselte Bytes weiter · jede Umgebung und jeder Agent wird per Gerätesignatur freigegeben</text>
+</svg>

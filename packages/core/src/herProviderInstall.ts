@@ -52,6 +52,7 @@ export function herProviderInstallPrompt(opts: HerProviderInstallPromptOptions):
   const zh = low.startsWith("zh");
   const ja = low.startsWith("ja");
   const ko = low.startsWith("ko");
+  const de = low.startsWith("de");
   const env = opts.machineName.trim();
   const doc = opts.docUrl?.trim();
   const detail = opts.failureDetail?.trim();
@@ -126,6 +127,30 @@ export function herProviderInstallPrompt(opts: HerProviderInstallPromptOptions):
     parts.push("설치 후 실행 파일이 기본 PATH에서 인식되는지 확인하고 --version 출력을 점검해 주세요.");
     if (login) {
       parts.push(`이후 계정 로그인이 필요하다면 완료 후 \`${login}\` 실행을 안내해 주세요.`);
+    }
+    return parts.join(" ");
+  }
+
+  if (de) {
+    const parts: string[] = [];
+    if (opts.kind === "fix_managed") {
+      parts.push(
+        `Die automatische Installation von ${title}${pkg ? ` (npm-Paket ${pkg})` : ""} auf dieser Umgebung${env ? ` (${env})` : ""} ist fehlgeschlagen${detail ? `: ${detail}` : ""}.`,
+        `Bitte analysiere und behebe die fehlenden Abhängigkeiten oder das Umgebungsproblem und installiere anschließend die ${title}-CLI.`,
+      );
+    } else if (opts.kind === "fix_broken") {
+      parts.push(
+        `Die ${title}-CLI auf dieser Umgebung${env ? ` (${env})` : ""} lässt sich derzeit nicht ausführen${detail ? `: ${detail}` : ""}.`,
+        `Bitte prüfe die Ursache und richte die ${title}-CLI ein${doc ? ` (offizielle Dokumentation: ${doc})` : ""}.`,
+      );
+    } else {
+      parts.push(
+        `Bitte installiere die ${title}-CLI auf dieser Umgebung${env ? ` (${env})` : ""}${doc ? ` gemäß der offiziellen Anleitung: ${doc}` : ""}.`,
+      );
+    }
+    parts.push("Prüfe nach der Installation, ob die ausführbare Datei im Standard-PATH verfügbar ist, und kontrolliere die Ausgabe von --version.");
+    if (login) {
+      parts.push(`Falls danach eine Anmeldung erforderlich ist, erinnere mich daran, \`${login}\` auszuführen.`);
     }
     return parts.join(" ");
   }

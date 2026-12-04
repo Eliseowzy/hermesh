@@ -148,6 +148,21 @@ describe("herProviderInstallPrompt", () => {
     expect(koFix).toContain("install Node.js and npm");
     expect(koFix).toContain("codex login");
     expect(koFix).not.toContain("머신");
+
+    const deInstall = herProviderInstallPrompt({
+      kind: "install",
+      agent: "cursor",
+      machineName: "dev-linux",
+      docUrl: "https://cursor.com/docs/cli/installation",
+      loginCmd: "cursor-agent login",
+      locale: "de-DE",
+    });
+    expect(deInstall).toContain("dieser Umgebung (dev-linux)");
+    expect(deInstall).toContain("Cursor");
+    expect(deInstall).toContain("https://cursor.com/docs/cli/installation");
+    expect(deInstall).toContain("--version");
+    expect(deInstall).toContain("cursor-agent login");
+    expect(deInstall).not.toContain("Maschine");
   });
 });
 

@@ -1,4 +1,15 @@
 import { i18n, languages, pickLanguage, type CoreResources, type Language } from "@hermesh/core";
+import deCommon from "../locales/de/common.json" with { type: "json" };
+import deComputer from "../locales/de/computer.json" with { type: "json" };
+import deFirstrun from "../locales/de/firstrun.json" with { type: "json" };
+import deHer from "../locales/de/her.json" with { type: "json" };
+import deMain from "../locales/de/main.json" with { type: "json" };
+import deOverview from "../locales/de/overview.json" with { type: "json" };
+import deSession from "../locales/de/session.json" with { type: "json" };
+import deSettings from "../locales/de/settings.json" with { type: "json" };
+import deSheets from "../locales/de/sheets.json" with { type: "json" };
+import deThread from "../locales/de/thread.json" with { type: "json" };
+import deUpdates from "../locales/de/updates.json" with { type: "json" };
 import enCommon from "../locales/en/common.json" with { type: "json" };
 import enComputer from "../locales/en/computer.json" with { type: "json" };
 import enFirstrun from "../locales/en/firstrun.json" with { type: "json" };
@@ -54,6 +65,7 @@ export const resources = {
   "zh-CN": { main: zhMain, common: zhCommon, firstrun: zhFirstrun, her: zhHer, overview: zhOverview, session: zhSession, settings: zhSettings, sheets: zhSheets, updates: zhUpdates, computer: zhComputer, thread: zhThread },
   ja: { main: jaMain, common: jaCommon, firstrun: jaFirstrun, her: jaHer, overview: jaOverview, session: jaSession, settings: jaSettings, sheets: jaSheets, updates: jaUpdates, computer: jaComputer, thread: jaThread },
   ko: { main: koMain, common: koCommon, firstrun: koFirstrun, her: koHer, overview: koOverview, session: koSession, settings: koSettings, sheets: koSheets, updates: koUpdates, computer: koComputer, thread: koThread },
+  de: { main: deMain, common: deCommon, firstrun: deFirstrun, her: deHer, overview: deOverview, session: deSession, settings: deSettings, sheets: deSheets, updates: deUpdates, computer: deComputer, thread: deThread },
 } satisfies Record<Language, Record<string, object>>;
 
 for (const lng of languages) {

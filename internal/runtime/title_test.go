@@ -43,6 +43,8 @@ func TestNormalizeLocale(t *testing.T) {
 		"en-GB":       "en",
 		"ja_JP":       "ja",
 		"ko-KR":       "ko",
+		"de_DE.UTF-8": "de",
+		"de-AT":       "de",
 		"fr_FR":       "fr-FR",
 		"C":           "",
 		"POSIX":       "",
@@ -130,6 +132,10 @@ func TestDeriveSeedTitleLocaleShortCircuit(t *testing.T) {
 	if imgSeedKO != "이미지 작업" {
 		t.Fatalf("ko image fallback: got %q", imgSeedKO)
 	}
+	imgSeedDE, _ := DeriveSeedTitle("", []*sessionv1.AttachmentRef{{Name: "bug.png", MimeType: "image/png"}}, "de")
+	if imgSeedDE != "Angehängtes Bild" {
+		t.Fatalf("de image fallback: got %q", imgSeedDE)
+	}
 }
 
 func TestParseTitleGenOutput(t *testing.T) {
@@ -143,7 +149,7 @@ func TestParseTitleGenOutput(t *testing.T) {
 	if _, err := ParseTitleGenOutput(`{"title": "title", "provisional": false}`); err == nil {
 		t.Fatalf("expected placeholder 'title' to be rejected")
 	}
-	for _, meta := range []string{"会话标题", "任务标题", "单行标题", "Session title", "Task Title", "セッションタイトル", "タスクのタイトル", "세션 제목", "작업 제목"} {
+	for _, meta := range []string{"会话标题", "任务标题", "单行标题", "Session title", "Task Title", "セッションタイトル", "タスクのタイトル", "세션 제목", "작업 제목", "Sitzungstitel", "Aufgabentitel"} {
 		if _, err := ParseTitleGenOutput(`{"intent":"x","title":"` + meta + `","provisional":false}`); err == nil {
 			t.Fatalf("expected meta placeholder %q to be rejected", meta)
 		}
@@ -159,6 +165,12 @@ func TestParseTitleGenOutput(t *testing.T) {
 	})
 	if fakeKO.Title != "login 문제 수정" {
 		t.Fatalf("FakeGenerateTitle(ko) = %q", fakeKO.Title)
+	}
+	fakeDE := FakeGenerateTitle(TitleGenRequest{
+		Prompt: "Target locale: de\nMode: initial\n\n<input>\nUser message:\nFix login button\n</input>\n",
+	})
+	if fakeDE.Title != "Fehler in login beheben" {
+		t.Fatalf("FakeGenerateTitle(de) = %q", fakeDE.Title)
 	}
 	withIntent, err := ParseTitleGenOutput(`{"intent":"排查会话标题与原文不符的原因","title":"标题生成异常分析","provisional":false}`)
 	if err != nil || withIntent.Title != "标题生成异常分析" || withIntent.Intent == "" || withIntent.Provisional {

@@ -3,6 +3,12 @@
   "strings": {
     "Answer": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antworten"
+          }
+        },
         "ja": {
           "stringUnit": {
             "state": "translated",
@@ -25,6 +31,12 @@
     },
     "Answer…": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antworten…"
+          }
+        },
         "ja": {
           "stringUnit": {
             "state": "translated",

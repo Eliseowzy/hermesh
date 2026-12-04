@@ -632,3 +632,26 @@ test.describe("in Korean", () => {
     await expect(page.getByRole("navigation", { name: "ページ" }).getByRole("button", { name: "コネクタ" })).toBeVisible();
   });
 });
+
+test.describe("in German", () => {
+  test.use({ locale: "de-DE" });
+  test("the console speaks German from browser locale and ?lang=de without layout overflow", async ({ page }) => {
+    await page.goto(site.url);
+    const navBar = page.getByRole("navigation", { name: "Seiten" });
+    await expect(page.locator("html")).toHaveAttribute("lang", "de");
+    for (const label of ["Modelle", "Konnektoren", "Skills", "Websuche", "Browser", "Speicher"]) {
+      const btn = navBar.getByRole("button", { name: label, exact: true });
+      await expect(btn).toBeVisible();
+      await btn.click();
+      await expectNoClippedConsoleControls(page, `de console:${label}`);
+    }
+    await navBar.getByRole("button", { name: "Browser" }).click();
+    await expect(page.locator(".yours")).toContainText(process.platform === "linux" ? "auf dem Linux-Computer öffnen, auf dem Her läuft" : "auf dem Mac öffnen, auf dem Her läuft");
+
+    const embedded = new URL(site.url);
+    embedded.searchParams.set("lang", "de");
+    await page.goto(embedded.href);
+    await expect(page.locator("html")).toHaveAttribute("lang", "de");
+    await expect(page.getByRole("navigation", { name: "Seiten" }).getByRole("button", { name: "Konnektoren" })).toBeVisible();
+  });
+});

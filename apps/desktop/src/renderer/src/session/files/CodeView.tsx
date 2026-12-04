@@ -58,6 +58,9 @@ const phrases = (): Extension => {
   if (i18n.language.startsWith("ko")) {
     return EditorState.phrases.of({ Find: "찾기", next: "다음", previous: "이전", all: "모두", "match case": "대소문자 구분", regexp: "정규식", "by word": "단어 단위", close: "닫기", "Go to line": "줄로 이동", go: "이동", "Fold line": "접기", "Unfold line": "펼치기" });
   }
+  if (i18n.language.startsWith("de")) {
+    return EditorState.phrases.of({ Find: "Suchen", next: "Weiter", previous: "Zurück", all: "Alle", "match case": "Groß-/Kleinschreibung", regexp: "Regulärer Ausdruck", "by word": "Ganzes Wort", close: "Schließen", "Go to line": "Gehe zu Zeile", go: "Los", "Fold line": "Einklappen", "Unfold line": "Ausklappen" });
+  }
   return [];
 };
 

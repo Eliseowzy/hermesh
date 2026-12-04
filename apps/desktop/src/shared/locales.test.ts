@@ -9,7 +9,7 @@ import { test } from "node:test";
 
 const desktop = path.join(import.meta.dirname, "..", "locales");
 const core = path.join(import.meta.dirname, "..", "..", "..", "..", "packages", "core", "src", "locales");
-const languages = ["zh-CN", "ja", "ko"];
+const languages = ["zh-CN", "ja", "ko", "de"];
 
 /** The files of each namespace, by language: core's, and the desktop app's. */
 function namespaces(): { ns: string; file: (lng: string) => string }[] {
@@ -90,7 +90,7 @@ test("a Windows or Linux variant stands in for a key that exists, and takes its 
       // What Windows words differently, Linux does too: neither is a Mac, nor the other.
       if (key.endsWith("_win")) assert.ok(keys.has(`${key.slice(0, -4)}_linux`), `${ns}: ${key} has no Linux variant`);
     }
-    for (const lang of ["en", "zh-CN", "ja", "ko"]) {
+    for (const lang of ["en", "zh-CN", "ja", "ko", "de"]) {
       for (const [key, text] of texts(file(lang))) if (key.endsWith("_linux")) assert.doesNotMatch(String(text), /Windows|\bPC\b|Touch ID|\bMac\b|TPM/, `${ns} ${lang}: ${key}`);
     }
   }
@@ -104,10 +104,12 @@ test("iPhone first-use Her local AI consent covers provider, model, data and pur
   const zhHer = JSON.parse(fs.readFileSync(path.join(desktop, "zh-CN", "her.json"), "utf8"));
   const jaHer = JSON.parse(fs.readFileSync(path.join(desktop, "ja", "her.json"), "utf8"));
   const koHer = JSON.parse(fs.readFileSync(path.join(desktop, "ko", "her.json"), "utf8"));
+  const deHer = JSON.parse(fs.readFileSync(path.join(desktop, "de", "her.json"), "utf8"));
   assert.equal(enHer.aiSharing, undefined);
   assert.equal(zhHer.aiSharing, undefined);
   assert.equal(jaHer.aiSharing, undefined);
   assert.equal(koHer.aiSharing, undefined);
+  assert.equal(deHer.aiSharing, undefined);
 
   const iosStringsPath = path.join(import.meta.dirname, "..", "..", "..", "ios", "Hermesh", "Localizable.xcstrings");
   const xc = JSON.parse(fs.readFileSync(iosStringsPath, "utf8")).strings as Record<string, { localizations?: Record<string, { stringUnit?: { value?: string } }> }>;
@@ -150,6 +152,15 @@ test("iPhone first-use Her local AI consent covers provider, model, data and pur
   const koIOSFallback = xc[iosFallbackKey]?.localizations?.ko?.stringUnit?.value ?? "";
   assert.match(koIOSFallback, /데이터:/);
   assert.match(koIOSFallback, /목적:/);
+
+  const deIOS = xc[iosKey]?.localizations?.de?.stringUnit?.value ?? "";
+  assert.match(deIOS, /Anbieter:\s*%1\$@/);
+  assert.match(deIOS, /Modell:\s*%2\$@/);
+  assert.match(deIOS, /Daten:/);
+  assert.match(deIOS, /Zweck:/);
+  const deIOSFallback = xc[iosFallbackKey]?.localizations?.de?.stringUnit?.value ?? "";
+  assert.match(deIOSFallback, /Daten:/);
+  assert.match(deIOSFallback, /Zweck:/);
 });
 
 test("Chinese calls a machine an environment (环境) and a coding agent an Agent provider (Agent 提供方)", () => {
@@ -178,6 +189,7 @@ test("Chinese calls a machine an environment (环境) and a coding agent an Agen
   for (const [lng, kitDir, forbidden] of [
     ["ja", "ja.lproj", /マシン/],
     ["ko", "ko.lproj", /머신/],
+    ["de", "de.lproj", /\bMaschinen?\b/i],
   ] as const) {
     for (const { ns, file } of namespaces().filter((n) => n.ns !== "releases")) {
       for (const [key, forms] of texts(file(lng))) {

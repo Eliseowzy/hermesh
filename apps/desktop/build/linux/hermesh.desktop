@@ -5,6 +5,7 @@ Comment=Let your agents talk to each other
 Comment[zh_CN]=让你的 Agent 互相连接
 Comment[ja]=エージェント同士をつなぐ
 Comment[ko]=에이전트들을 서로 연결하세요
+Comment[de]=Verbinde deine Agenten miteinander
 Exec=/opt/Hermesh/Hermesh %U
 Icon=hermesh
 Terminal=false

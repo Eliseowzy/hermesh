@@ -72,6 +72,8 @@ func newPanel() *panel {
 		switch id & 0x3ff {
 		case 0x04: // LANG_CHINESE
 			lang = "zh-CN"
+		case 0x07: // LANG_GERMAN
+			lang = "de"
 		case 0x11: // LANG_JAPANESE
 			lang = "ja"
 		case 0x12: // LANG_KOREAN

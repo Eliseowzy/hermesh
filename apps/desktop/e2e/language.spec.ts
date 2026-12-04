@@ -29,6 +29,7 @@ test("the first preferred language the app has wins; Traditional Chinese isn't S
     [["fr-FR", "zh-Hans-CN", "en"], "zh-CN"],
     [["ja-JP", "en"], "ja"],
     [["ko-KR", "en"], "ko"],
+    [["de-DE", "en"], "de"],
     [["fr-FR"], "en"],
   ] as const) {
     const { app, page } = await launch(undefined, { systemLanguages: [...system] });
@@ -54,7 +55,7 @@ async function expectNoClippedControls(page: Page, context: string) {
   expect(clipped, `clipped controls in ${context}`).toEqual([]);
 }
 
-test("on Japanese and Korean systems the app renders menus, pages, and settings without layout overflow", async () => {
+test("on Japanese, Korean, and German systems the app renders menus, pages, and settings without layout overflow", async () => {
   for (const c of [
     {
       sys: "ja-JP",
@@ -73,6 +74,15 @@ test("on Japanese and Korean systems the app renders menus, pages, and settings 
       usage: "사용량",
       settingsNav: "설정",
       pages: ["일반", "알림", "액세스 권한", "계정 및 기기"],
+    },
+    {
+      sys: "de-DE",
+      code: "de",
+      menus: ["Datei", "Bearbeiten", "Ansicht", "Aufgabe", "Fenster", "Hilfe"],
+      overview: "Übersicht",
+      usage: "Nutzung",
+      settingsNav: "Einstellungen",
+      pages: ["Allgemein", "Mitteilungen", "Zugriff", "Konto & Geräte"],
     },
   ] as const) {
     const { app, page } = await launch(undefined, { systemLanguages: [c.sys] });
@@ -124,6 +134,7 @@ test("a language chosen in settings takes over from the next start", async () =>
   await expect(select.getByRole("option", { name: "System (English)" })).toBeAttached();
   await expect(select.getByRole("option", { name: "日本語" })).toBeAttached();
   await expect(select.getByRole("option", { name: "한국어" })).toBeAttached();
+  await expect(select.getByRole("option", { name: "Deutsch" })).toBeAttached();
   await expect(general.getByRole("button", { name: "Restart Now" })).toHaveCount(0);
 
   await select.selectOption("zh-CN");

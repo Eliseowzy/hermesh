@@ -31,7 +31,8 @@
   <a href="https://hermesh.io">hermesh.io</a> ·
   <a href="README.md">English</a> ·
   <a href="README.zh-CN.md">简体中文</a> ·
-  <a href="README.ko.md">한국어</a>
+  <a href="README.ko.md">한국어</a> ·
+  <a href="README.de.md">Deutsch</a>
 </p>
 
 <p align="center">

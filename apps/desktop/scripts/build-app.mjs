@@ -51,6 +51,7 @@ import path from "node:path";
 import { agentDesktopBinaries, agentDesktopFiles, agentDesktopRelease } from "./agent-desktop.mjs";
 import { minimalPdf, pdfiumFor, pdfiumLibrary, pdfiumRelease } from "./pdfium.mjs";
 import { releaseCatalog, releaseFeed } from "../src/shared/update.ts";
+import deNotes from "../src/locales/de/releases.json" with { type: "json" };
 import enNotes from "../src/locales/en/releases.json" with { type: "json" };
 import jaNotes from "../src/locales/ja/releases.json" with { type: "json" };
 import koNotes from "../src/locales/ko/releases.json" with { type: "json" };
@@ -176,7 +177,7 @@ const [built] = await packager({
   overwrite: true,
   protocols: [{ name: "Hermesh link", schemes: ["hermesh"] }],
   // The app's languages (src/locales), which macOS offers in System Settings' per-app language.
-  extendInfo: { CFBundleIconName: "AppIcon", LSMinimumSystemVersion: "14.0", NSHumanReadableCopyright: "Hermesh", CFBundleDevelopmentRegion: "en", CFBundleLocalizations: ["en", "zh_CN", "ja", "ko"] },
+  extendInfo: { CFBundleIconName: "AppIcon", LSMinimumSystemVersion: "14.0", NSHumanReadableCopyright: "Hermesh", CFBundleDevelopmentRegion: "en", CFBundleLocalizations: ["en", "zh_CN", "ja", "ko", "de"] },
 });
 const app = path.join(dist, "Hermesh.app");
 fs.rmSync(app, { recursive: true, force: true });
@@ -186,7 +187,7 @@ const contents = path.join(app, "Contents");
 // Electron brings a folder for each language Chromium speaks; macOS takes
 // them for the app's languages, so only the app's own stay.
 for (const f of fs.readdirSync(path.join(contents, "Resources"))) {
-  if (f.endsWith(".lproj") && !["en.lproj", "zh_CN.lproj", "ja.lproj", "ko.lproj"].includes(f)) fs.rmSync(path.join(contents, "Resources", f), { recursive: true });
+  if (f.endsWith(".lproj") && !["en.lproj", "zh_CN.lproj", "ja.lproj", "ko.lproj", "de.lproj"].includes(f)) fs.rmSync(path.join(contents, "Resources", f), { recursive: true });
 }
 
 step("adding hermeshd, her, the signer and the LaunchAgent");
@@ -323,7 +324,7 @@ if (arch !== "universal") {
   // The app reads the feed of its own architecture (main/updater.ts).
   const releaseURL = process.env.HERMESH_RELEASE_URL || `https://github.com/hermeshai/hermesh/releases/download/v${version}`;
   const feed = path.join(dist, `RELEASES-darwin-${arch}.json`);
-  fs.writeFileSync(feed, JSON.stringify(releaseFeed({ version, url: `${releaseURL}/${path.basename(zip)}`, date: new Date(), notes: releaseCatalog(enNotes, zhNotes, version, jaNotes, koNotes) }), null, 2));
+  fs.writeFileSync(feed, JSON.stringify(releaseFeed({ version, url: `${releaseURL}/${path.basename(zip)}`, date: new Date(), notes: releaseCatalog(enNotes, zhNotes, version, jaNotes, koNotes, deNotes) }), null, 2));
   console.log(`✓ ${feed}`);
 }
 if (identity === "-") console.warn("⚠️  ad-hoc signature: the LaunchAgent (SMAppService) and Gatekeeper need a Developer ID signature.");

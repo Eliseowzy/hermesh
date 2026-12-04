@@ -9,6 +9,7 @@ pub enum Lang {
     Zh,
     Ja,
     Ko,
+    De,
 }
 
 fn from_values(values: impl IntoIterator<Item = Option<String>>) -> Lang {
@@ -17,6 +18,7 @@ fn from_values(values: impl IntoIterator<Item = Option<String>>) -> Lang {
         Some(value) if value.starts_with("zh") => Lang::Zh,
         Some(value) if value.starts_with("ja") => Lang::Ja,
         Some(value) if value.starts_with("ko") => Lang::Ko,
+        Some(value) if value.starts_with("de") => Lang::De,
         _ => Lang::En,
     }
 }
@@ -36,16 +38,18 @@ pub fn format_tokens(n: u64, english: impl FnOnce(u64) -> String) -> String {
 fn tokens_in(language: Lang, n: u64, english: impl FnOnce(u64) -> String) -> String {
     match language {
         Lang::En if n < 999_950_000 => english(n),
-        Lang::En => compact_tokens(n, &[(1_000_000_000, "B"), (1_000_000_000_000, "T")]),
-        Lang::Zh => compact_tokens(n, &[(1000, "千"), (10_000, "万"), (100_000_000, "亿"), (1_000_000_000_000, "万亿")]),
-        Lang::Ja => compact_tokens(n, &[(1000, "千"), (10_000, "万"), (100_000_000, "億"), (1_000_000_000_000, "兆")]),
+        Lang::En => compact_tokens(n, &[(1_000_000_000, "B"), (1_000_000_000_000, "T")], '.'),
+        Lang::De if n < 999_950 => english(n),
+        Lang::De => compact_tokens(n, &[(1_000_000, " Mio."), (1_000_000_000, " Mrd."), (1_000_000_000_000, " Bio.")], ','),
+        Lang::Zh => compact_tokens(n, &[(1000, "千"), (10_000, "万"), (100_000_000, "亿"), (1_000_000_000_000, "万亿")], '.'),
+        Lang::Ja => compact_tokens(n, &[(1000, "千"), (10_000, "万"), (100_000_000, "億"), (1_000_000_000_000, "兆")], '.'),
         Lang::Ko if n < 1000 => n.to_string(),
         Lang::Ko if n < 10_000 => format!("{},{:03}", n / 1000, n % 1000),
-        Lang::Ko => compact_tokens(n, &[(10_000, "만"), (100_000_000, "억"), (1_000_000_000_000, "조")]),
+        Lang::Ko => compact_tokens(n, &[(10_000, "만"), (100_000_000, "억"), (1_000_000_000_000, "조")], '.'),
     }
 }
 
-fn compact_tokens(n: u64, units: &[(u64, &str)]) -> String {
+fn compact_tokens(n: u64, units: &[(u64, &str)], decimal: char) -> String {
     if n < 1000 {
         return n.to_string();
     }
@@ -61,7 +65,7 @@ fn compact_tokens(n: u64, units: &[(u64, &str)]) -> String {
     if tenths.is_multiple_of(10) {
         format!("{}{suffix}", tenths / 10)
     } else {
-        format!("{}.{}{suffix}", tenths / 10, tenths % 10)
+        format!("{}{decimal}{}{suffix}", tenths / 10, tenths % 10)
     }
 }
 
@@ -70,12 +74,13 @@ pub fn token_count(n: u64) -> String {
 }
 
 /// The words in the current language.
-pub fn say(en: &'static str, zh: &'static str, ja: &'static str, ko: &'static str) -> &'static str {
+pub fn say(en: &'static str, zh: &'static str, ja: &'static str, ko: &'static str, de: &'static str) -> &'static str {
     match current() {
         Lang::En => en,
         Lang::Zh => zh,
         Lang::Ja => ja,
         Lang::Ko => ko,
+        Lang::De => de,
     }
 }
 
@@ -117,12 +122,30 @@ mod tests {
     }
 
     #[test]
+    fn german_token_counts_use_long_scale_units() {
+        assert_eq!(tokens_in(Lang::De, 128_000, |n| n.to_string()), "128000");
+        for (n, expected) in [
+            (999_950, "1 Mio."),
+            (1_500_000, "1,5 Mio."),
+            (999_950_000, "1 Mrd."),
+            (1_500_000_000, "1,5 Mrd."),
+            (999_000_000_000, "999 Mrd."),
+            (999_950_000_000, "1 Bio."),
+            (1_200_000_000_000, "1,2 Bio."),
+        ] {
+            assert_eq!(tokens_in(Lang::De, n, |_| unreachable!()), expected);
+        }
+    }
+
+    #[test]
     fn the_first_set_value_decides() {
         let some = |text: &str| Some(text.to_string());
         assert_eq!(from_values([None, None]), Lang::En);
         assert_eq!(from_values([some("zh_CN.UTF-8")]), Lang::Zh);
         assert_eq!(from_values([some("ja_JP.UTF-8")]), Lang::Ja);
         assert_eq!(from_values([some("ko_KR.UTF-8")]), Lang::Ko);
+        assert_eq!(from_values([some("de_DE.UTF-8")]), Lang::De);
+        assert_eq!(from_values([some("de-AT")]), Lang::De);
         assert_eq!(from_values([some("ja")]), Lang::Ja);
         assert_eq!(from_values([some("ko-KR")]), Lang::Ko);
         assert_eq!(from_values([some("en"), some("zh_CN.UTF-8")]), Lang::En, "HER_LANG comes first");

@@ -1,0 +1,153 @@
+{
+  "menu": {
+    "app": {
+      "about": "Über Hermesh",
+      "services": "Dienste",
+      "hide": "Hermesh ausblenden",
+      "hideOthers": "Andere ausblenden",
+      "unhide": "Alle einblenden",
+      "quit": "Hermesh beenden"
+    },
+    "settings": "Einstellungen…",
+    "update": {
+      "install": "Zum Aktualisieren neu starten",
+      "check": "Nach Updates suchen…",
+      "details": "Update-Details anzeigen…"
+    },
+    "file": {
+      "title": "Datei",
+      "newGrant": "Agent verbinden…",
+      "addMachine": "Umgebung hinzufügen…",
+      "addProject": "Projekt hinzufügen…",
+      "enterCode": "Kopplungscode eingeben…",
+      "close": "Fenster schließen"
+    },
+    "edit": {
+      "title": "Bearbeiten",
+      "undo": "Widerrufen",
+      "redo": "Wiederholen",
+      "cut": "Ausschneiden",
+      "copy": "Kopieren",
+      "paste": "Einfügen",
+      "selectAll": "Alles auswählen",
+      "find": "Aufgabe suchen…",
+      "search": "Suchen"
+    },
+    "view": {
+      "title": "Ansicht",
+      "overview": "Übersicht",
+      "nextAttention": "Nächste Aufgabe, die dich braucht",
+      "nextActive": "Nächste laufende Aufgabe",
+      "showInspector": "Infobereich einblenden",
+      "hideInspector": "Infobereich ausblenden",
+      "showSidebar": "Seitenleiste einblenden",
+      "hideSidebar": "Seitenleiste ausblenden",
+      "fullScreen": "Vollbildmodus"
+    },
+    "session": {
+      "title": "Aufgabe",
+      "answer": "Frage beantworten",
+      "interrupt": "Diesen Durchlauf abbrechen",
+      "copyId": "Aufgaben-ID kopieren",
+      "archive": "Archivieren",
+      "unarchive": "Aus Archiv holen"
+    },
+    "window": {
+      "title": "Fenster",
+      "minimize": "Minimieren",
+      "zoom": "Zoomen",
+      "settings": "Einstellungen"
+    },
+    "help": {
+      "title": "Hilfe",
+      "help": "Hermesh-Hilfe",
+      "shortcuts": "Tastaturkurzbefehle",
+      "report": "Problem melden…",
+      "whatsNew": "Neuigkeiten"
+    }
+  },
+  "settingsWindow": "Einstellungen",
+  "disconnectedGrant": "Getrennter Agent",
+  "anAgent": "Ein Agent",
+  "signInExpired": "Deine Anmeldung ist abgelaufen. Bitte melde dich erneut an.",
+  "move": {
+    "title": "Hermesh in den Ordner „Programme“ bewegen?",
+    "body": "Hermesh muss im Ordner „Programme“ liegen, um im Hintergrund zu laufen und automatisch aktualisiert zu werden. Es wird von dort neu geöffnet.",
+    "move": "In den Ordner „Programme“ bewegen",
+    "quit": "Beenden",
+    "failedTitle": "Hermesh konnte nicht in den Ordner „Programme“ bewegt werden",
+    "failedBody": "Ziehe Hermesh im Finder in den Ordner „Programme“ und öffne es von dort.",
+    "ok": "OK"
+  },
+  "tray": {
+    "open": "Hermesh öffnen"
+  },
+  "signer": {
+    "declined": "Windows hat um Erlaubnis zum Einrichten des Signierdienstes von Hermesh gebeten, aber sie wurde nicht erteilt. Ohne ihn kann dieser PC deinen Eigentümerschlüssel nicht speichern.",
+    "notAdmin": "Nur ein Administratorkonto kann diesen PC als vertrauenswürdiges Gerät einrichten. Tritt nur als Umgebung bei oder genehmige auf einem anderen Gerät.",
+    "uacOff": "Die Benutzerkontensteuerung ist deaktiviert, sodass andere Programme auf deinen Schlüssel zugreifen könnten. Aktiviere sie, um diesen PC als vertrauenswürdiges Gerät einzurichten.",
+    "noTPM": "Dieser PC verfügt über keinen TPM-2.0-Sicherheitschip zum Speichern deines Eigentümerschlüssels.",
+    "failed": "Der Signierdienst von Hermesh konnte nicht eingerichtet werden (Fehler {{code}}).",
+    "notRunning": "Der Signierdienst von Hermesh ist nicht gestartet. Bitte versuche es erneut.",
+    "noService": "Der Signierdienst von Hermesh ist auf diesem Computer nicht installiert. Installiere Hermesh über das Paket (.deb oder .rpm), um diesen Computer als vertrauenswürdiges Gerät einzurichten, oder tritt nur als Umgebung bei.",
+    "openSudo": "Dein Konto darf ohne Passwortabfrage alles als root ausführen (sudo NOPASSWD), sodass andere Programme auf deinen Schlüssel zugreifen könnten. Konfiguriere sudo mit Passwortabfrage, um diesen Computer als vertrauenswürdiges Gerät einzurichten.",
+    "noPolkit": "Auf diesem Computer fehlt polkit für die Passwortabfrage. Installiere polkit, um diesen Computer als vertrauenswürdiges Gerät einzurichten.",
+    "notYours": "Hermesh Signer konnte keine Verbindung herstellen, da der lokale Socket einem anderen Benutzer gehört."
+  },
+  "herConsole": "Her-Konsole — {{name}}",
+  "screenWindow": "Remote-Desktop — {{name}}",
+  "herConsoleBad": "Hermesh hat das Öffnen einer unbekannten Konsolen-URL blockiert.",
+  "daemon": {
+    "status": {
+      "running": "Hintergrunddienst: Läuft",
+      "stopped": "Hintergrunddienst: Gestoppt",
+      "starting": "Hintergrunddienst: Wird gestartet…",
+      "stopping": "Hintergrunddienst: Wird gestoppt…",
+      "unavailable": "Hintergrunddienst: Läuft nicht"
+    },
+    "stopMenu": "Hintergrunddienst stoppen…",
+    "startMenu": "Hintergrunddienst starten",
+    "startingMenu": "Hintergrunddienst wird gestartet…",
+    "stoppingMenu": "Hintergrunddienst wird gestoppt…",
+    "lidAwakeMenu": "Bei geschlossenem Deckel weiterlaufen",
+    "quitKeepMenu": "Nur Fenster schließen (Hintergrunddienst beibehalten)",
+    "quitAndStopMenu": "Beenden & Hintergrunddienst stoppen…",
+    "stopTitle": "Hintergrunddienst von Hermesh stoppen?",
+    "stopButton": "Hintergrunddienst stoppen",
+    "quitTitle": "Beim Beenden von Hermesh wird auch der Hintergrunddienst gestoppt",
+    "quitActiveTitle": "Hermesh beenden und Hintergrunddienst stoppen?",
+    "quitAndStop": "Dienst stoppen & beenden",
+    "quitKeepBackground": "Im Hintergrund weiterlaufen",
+    "cancel": "Abbrechen",
+    "titleSeparator": ", ",
+    "impactRunning_one": "• {{count}} auf diesem Mac laufende Aufgabe wird unterbrochen (Verlauf bleibt erhalten, der aktuelle Durchlauf stoppt).",
+    "impactRunning_other": "• {{count}} auf diesem Mac laufende Aufgaben werden unterbrochen (Verlauf bleibt erhalten, die aktuellen Durchläufe stoppen).",
+    "impactRunning_win_one": "• {{count}} auf diesem PC laufende Aufgabe wird unterbrochen (Verlauf bleibt erhalten, der aktuelle Durchlauf stoppt).",
+    "impactRunning_win_other": "• {{count}} auf diesem PC laufende Aufgaben werden unterbrochen (Verlauf bleibt erhalten, die aktuellen Durchläufe stoppen).",
+    "impactRunning_linux_one": "• {{count}} auf diesem Computer laufende Aufgabe wird unterbrochen (Verlauf bleibt erhalten, der aktuelle Durchlauf stoppt).",
+    "impactRunning_linux_other": "• {{count}} auf diesem Computer laufende Aufgaben werden unterbrochen (Verlauf bleibt erhalten, die aktuellen Durchläufe stoppen).",
+    "impactRunningNamed_one": "• {{count}} auf diesem Mac laufende Aufgabe wird unterbrochen (Verlauf bleibt erhalten, der aktuelle Durchlauf stoppt): {{titles}}.",
+    "impactRunningNamed_other": "• {{count}} auf diesem Mac laufende Aufgaben werden unterbrochen (Verlauf bleibt erhalten, die aktuellen Durchläufe stoppen): {{titles}}.",
+    "impactRunningNamed_win_one": "• {{count}} auf diesem PC laufende Aufgabe wird unterbrochen (Verlauf bleibt erhalten, der aktuelle Durchlauf stoppt): {{titles}}.",
+    "impactRunningNamed_win_other": "• {{count}} auf diesem PC laufende Aufgaben werden unterbrochen (Verlauf bleibt erhalten, die aktuellen Durchläufe stoppen): {{titles}}.",
+    "impactRunningNamed_linux_one": "• {{count}} auf diesem Computer laufende Aufgabe wird unterbrochen (Verlauf bleibt erhalten, der aktuelle Durchlauf stoppt): {{titles}}.",
+    "impactRunningNamed_linux_other": "• {{count}} auf diesem Computer laufende Aufgaben werden unterbrochen (Verlauf bleibt erhalten, die aktuellen Durchläufe stoppen): {{titles}}.",
+    "impactWaiting_one": "• {{count}} Aufgabe auf diesem Mac, die auf eine Antwort wartet, beendet ihren aktuellen Durchlauf.",
+    "impactWaiting_other": "• {{count}} Aufgaben auf diesem Mac, die auf eine Antwort warten, beenden ihre aktuellen Durchläufe.",
+    "impactWaiting_win_one": "• {{count}} Aufgabe auf diesem PC, die auf eine Antwort wartet, beendet ihren aktuellen Durchlauf.",
+    "impactWaiting_win_other": "• {{count}} Aufgaben auf diesem PC, die auf eine Antwort warten, beenden ihre aktuellen Durchläufe.",
+    "impactWaiting_linux_one": "• {{count}} Aufgabe auf diesem Computer, die auf eine Antwort wartet, beendet ihren aktuellen Durchlauf.",
+    "impactWaiting_linux_other": "• {{count}} Aufgaben auf diesem Computer, die auf eine Antwort warten, beenden ihre aktuellen Durchläufe.",
+    "impactScreen": "• {{viewer}} steuert den Bildschirm dieses Macs; die Sitzung wird sofort getrennt.",
+    "impactScreen_win": "• {{viewer}} steuert den Bildschirm dieses PCs; die Sitzung wird sofort getrennt.",
+    "impactScreen_linux": "• {{viewer}} steuert den Bildschirm dieses Computers; die Sitzung wird sofort getrennt.",
+    "impactHer": "• Her auf diesem Mac wird gestoppt; Antworten und geplante Aufgaben pausieren.",
+    "impactHer_win": "• Her auf diesem PC wird gestoppt; Antworten und geplante Aufgaben pausieren.",
+    "impactHer_linux": "• Her auf diesem Computer wird gestoppt; Antworten und geplante Aufgaben pausieren.",
+    "impactApprovals_one": "• {{count}} ausstehende Verbindungs- oder Signiergenehmigung wird abgebrochen.",
+    "impactApprovals_other": "• {{count}} ausstehende Verbindungs- oder Signiergenehmigungen werden abgebrochen.",
+    "impactOffline": "• Deine anderen Geräte (wie dein iPhone) und entfernte Agenten können diesen Mac erst wieder erreichen, wenn der Dienst neu gestartet wird.",
+    "impactOffline_win": "• Deine anderen Geräte (wie dein iPhone) und entfernte Agenten können diesen PC erst wieder erreichen, wenn der Dienst neu gestartet wird.",
+    "impactOffline_linux": "• Deine anderen Geräte (wie dein iPhone) und entfernte Agenten können diesen Computer erst wieder erreichen, wenn der Dienst neu gestartet wird."
+  }
+}

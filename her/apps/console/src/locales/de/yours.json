@@ -1,0 +1,81 @@
+{
+  "title": "Dein Chrome",
+  "control": {
+    "title": "Her die Browsersteuerung erlauben",
+    "desc": "Her öffnet Webseiten und agiert darin. Welche Websites sie ohne Nachfrage nutzen darf, legst du unten fest.",
+    "default": "Standardbrowser",
+    "defaultDesc": "Wenn kein bestimmter Browser angegeben ist, werden neue Seiten hier geöffnet.",
+    "defaultLocked": "Verbinde deinen Chrome, um ihn auszuwählen. Bis dahin öffnen neue Seiten im integrierten Browser.",
+    "builtin": "Integrierter Browser",
+    "yours": "{{name}} (Dein Browser)"
+  },
+  "computer": {
+    "macos": "Mac",
+    "linux": "Linux-Computer"
+  },
+  "connectTitle": "Deinen Chrome verbinden",
+  "badge": {
+    "on": "Aktiv",
+    "chosen": "Ausgewählt",
+    "ready": "Verbunden",
+    "lost": "Nicht verbunden",
+    "outdated": "Update nötig"
+  },
+  "off": "Lass Her Websites, die deine Anmeldungen benötigen, in deinem eigenen Chrome auf dem {{computer}} öffnen, auf dem Her läuft.",
+  "on": "Hers Tabs liegen in einer Tab-Gruppe „Hermesh“ und arbeiten im Hintergrund. Schließt du oben in Chrome die „Debugging“-Leiste, übernimmst du den Tab wieder selbst.",
+  "ready": "Die Erweiterung ist verbunden, wird von Her aber noch nicht genutzt.",
+  "lost": "Die Erweiterung ist nicht verbunden. Prüfe, ob Chrome auf dem {{computer}}, auf dem Her läuft, geöffnet und Hermesh auf der Erweiterungsseite aktiviert ist.",
+  "noChrome": "Auf dem {{computer}}, auf dem Her läuft, ist kein Chrome installiert – daher kann dein Chrome dort nicht verbunden werden.",
+  "refused": "Hermesh wurde gerade aktualisiert; die Erweiterung wechselt auf die neue Version und verbindet sich in wenigen Sekunden.",
+  "refusedStuck": "Die Erweiterung führt noch die alte Version aus. Klicke auf der Erweiterungsseite von Chrome auf „Neu laden“.",
+  "outdated": {
+    "extension": "Die Erweiterung in {{name}} ist veraltet. Sie aktualisiert sich automatisch; für ein sofortiges Update wähle „Erweiterung aktualisieren“ in ihrem Menü.",
+    "her": "Die Erweiterung ist neuer als dieses Hermesh; aktualisiere Hermesh auf dem {{computer}}, auf dem Her läuft."
+  },
+  "connect": "Verbinden",
+  "use": "Verwenden",
+  "reconnect": "Neu verbinden…",
+  "disconnect": "Trennen",
+  "useThis": "Diesen nutzen",
+  "guide": {
+    "title": "Deinen Chrome verbinden",
+    "close": "Schließen",
+    "steps": {
+      "install": "Erweiterung hinzufügen",
+      "wait": "Verbinden"
+    },
+    "store": "Füge die Hermesh-Erweiterung zu Chrome auf dem {{computer}} hinzu, auf dem Her läuft. Das ist nur einmal nötig.",
+    "addToChrome": "Hinzufügen",
+    "install": "Füge die Hermesh-Erweiterung zu Chrome auf dem {{computer}} hinzu, auf dem Her läuft. Das ist nur einmal nötig:",
+    "howto": {
+      "open": "Öffne in Chrome die Erweiterungsseite:",
+      "openPage": "Öffnen",
+      "developer": "Aktiviere oben rechts den „Entwicklermodus“ und lass ihn eingeschaltet – ohne ihn deaktiviert Chrome die Erweiterung möglicherweise.",
+      "drag": "Ziehe den Ordner, in dem Hermesh die Erweiterung ablegt, auf die Erweiterungsseite:",
+      "reveal": "Ordner zeigen",
+      "load": {
+        "macos": "Oder klicke auf „Entpackte Erweiterung laden“, drücke im geöffneten Fenster ⇧⌘G und füge diesen Ordner ein:",
+        "linux": "Oder klicke auf „Entpackte Erweiterung laden“, drücke im geöffneten Fenster Strg+L und füge diesen Ordner ein:"
+      }
+    },
+    "already": "Schon hinzugefügt? Suche Hermesh auf der Erweiterungsseite und klicke auf das Symbol zum Neu laden.",
+    "added": "Hinzugefügt",
+    "waiting": "Warte auf Verbindung der Chrome-Erweiterung…",
+    "countdown": "{{count}} s",
+    "waitHint": "Noch nicht verbunden? Prüfe, ob Chrome geöffnet ist, suche Hermesh auf der Erweiterungsseite, stelle sicher, dass der Schalter aktiviert ist, und klicke auf „Neu laden“.",
+    "back": "Zurück",
+    "done": "Mit {{name}} verbunden",
+    "doneHint": "Ab dem nächsten Schritt jeder Unterhaltung öffnen Websites hier. Du kannst die Verbindung jederzeit auf dieser Seite trennen; auch das Schließen der „Debugging“-Leiste oben in Chrome gibt dir einen Tab sofort zurück.",
+    "finish": "Fertig",
+    "asDefault": "Als Standardbrowser festlegen"
+  },
+  "builtin": {
+    "title": "Integrierter Browser",
+    "none": "Kein Chrome gefunden",
+    "desc": "Her öffnet Seiten in ihrem eigenen {{program}} auf dem {{computer}}, auf dem sie läuft – ohne deine Anmeldungen und {{how}}.",
+    "window": "in einem eigenen Fenster",
+    "noWindow": "ohne sichtbares Fenster",
+    "missing": "Auf dem {{computer}}, auf dem Her läuft, ist kein Chrome installiert. Installiere dort Google Chrome – Her findet ihn automatisch.",
+    "linuxInstall": "Unter Ubuntu oder Debian im dortigen Terminal:"
+  }
+}

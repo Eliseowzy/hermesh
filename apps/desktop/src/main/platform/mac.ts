@@ -196,7 +196,7 @@ export const mac: Platform = {
   // signed; it speaks the app's language (-AppleLanguages, as macOS reads it).
   signer(language) {
     const bin = !app.isPackaged ? process.env.HERMESH_SIGNER || undefined : path.join(process.resourcesPath, "..", "Helpers", "Hermesh Signer.app", "Contents", "MacOS", "HermeshSigner");
-    const names: Record<string, string> = { en: "en", "zh-CN": "zh-Hans", ja: "ja", ko: "ko" };
+    const names: Record<string, string> = { en: "en", "zh-CN": "zh-Hans", ja: "ja", ko: "ko", de: "de" };
     return bin ? { bin, args: ["-AppleLanguages", `(${names[language] ?? "en"})`] } : undefined;
   },
 

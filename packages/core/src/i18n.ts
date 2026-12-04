@@ -1,4 +1,5 @@
 import i18next from "i18next";
+import de from "./locales/de.json" with { type: "json" };
 import en from "./locales/en.json" with { type: "json" };
 import ja from "./locales/ja.json" with { type: "json" };
 import ko from "./locales/ko.json" with { type: "json" };
@@ -10,7 +11,7 @@ import zhCN from "./locales/zh-CN.json" with { type: "json" };
 // The language is chosen once per process, before anything is shown
 // (main/language.ts), so text is never computed at a module's top level.
 
-export const languages = ["en", "zh-CN", "ja", "ko"] as const;
+export const languages = ["en", "zh-CN", "ja", "ko", "de"] as const;
 export type Language = (typeof languages)[number];
 /** The core namespace's text, by key (the desktop app types its keys with it). */
 export type CoreResources = typeof en;
@@ -20,7 +21,7 @@ i18n.init({
   lng: "en",
   fallbackLng: "en",
   supportedLngs: languages,
-  resources: { en: { core: en }, "zh-CN": { core: zhCN }, ja: { core: ja }, ko: { core: ko } },
+  resources: { en: { core: en }, "zh-CN": { core: zhCN }, ja: { core: ja }, ko: { core: ko }, de: { core: de } },
   ns: ["core"],
   defaultNS: "core",
   initAsync: false,
@@ -47,6 +48,7 @@ export function pickLanguage(preferred: readonly string[]): Language {
     if (lang === "en") return "en";
     if (lang === "ja") return "ja";
     if (lang === "ko") return "ko";
+    if (lang === "de") return "de";
     if (lang === "zh") {
       const script = rest.find((s) => s === "hans" || s === "hant");
       if (script === "hans" || (!script && !rest.some((r) => ["tw", "hk", "mo"].includes(r)))) return "zh-CN";

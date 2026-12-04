@@ -16,12 +16,16 @@ import koConsole from "./locales/ko/console.json" with { type: "json" };
 import koCustomize from "./locales/ko/customize.json" with { type: "json" };
 import koSettings from "./locales/ko/settings.json" with { type: "json" };
 import koYours from "./locales/ko/yours.json" with { type: "json" };
+import deConsole from "./locales/de/console.json" with { type: "json" };
+import deCustomize from "./locales/de/customize.json" with { type: "json" };
+import deSettings from "./locales/de/settings.json" with { type: "json" };
+import deYours from "./locales/de/yours.json" with { type: "json" };
 
 // The console's text, by namespace: console (the frame, Browser), customize (Connectors and
 // Skills), settings (Models, Web search and Storage) and yours (the owner's Chrome, on the Browser page).
 // English holds every key; the other locales translate them (locales.test.ts). The host app supplies its language when embedded, otherwise the browser chooses.
 
-export const languages = ["zh-CN", "en", "ja", "ko"] as const;
+export const languages = ["zh-CN", "en", "ja", "ko", "de"] as const;
 export type Language = (typeof languages)[number];
 
 export const resources = {
@@ -29,6 +33,7 @@ export const resources = {
   "zh-CN": { console: zhConsole, customize: zhCustomize, settings: zhSettings, yours: zhYours },
   ja: { console: jaConsole, customize: jaCustomize, settings: jaSettings, yours: jaYours },
   ko: { console: koConsole, customize: koCustomize, settings: koSettings, yours: koYours },
+  de: { console: deConsole, customize: deCustomize, settings: deSettings, yours: deYours },
 } satisfies Record<Language, Record<string, object>>;
 
 declare module "i18next" {
@@ -50,6 +55,7 @@ export function pickLanguage(preferred: readonly string[]): Language {
     if (lang === "en") return "en";
     if (lang === "ja") return "ja";
     if (lang === "ko") return "ko";
+    if (lang === "de") return "de";
     if (lang === "zh") {
       const script = rest.find((s) => s === "hans" || s === "hant");
       if (script === "hans" || (!script && !rest.some((r) => ["tw", "hk", "mo"].includes(r)))) return "zh-CN";

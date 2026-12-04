@@ -1,0 +1,35 @@
+/* The signer's text in German, by its English (the source, in the code). */
+
+"%@: %@" = "%1$@: %2$@";
+"Approve (Test)" = "Genehmigen (Test)";
+"Approve with Touch ID" = "Mit Touch ID genehmigen";
+"Denied: Hermesh can’t show this request in full" = "Abgelehnt: Hermesh kann diese Anfrage nicht vollständig anzeigen";
+"Deny" = "Ablehnen";
+"Details" = "Details";
+"Done" = "Fertig";
+"Enter on the new device" = "Auf dem neuen Gerät eingeben";
+"Enter on the new machine" = "Auf der neuen Umgebung eingeben";
+"Enter on “%@”" = "Auf „%@“ eingeben";
+"Enter these two digits on the new device" = "Gib diese zwei Ziffern auf dem neuen Gerät ein";
+"Enter these two digits on the new machine" = "Gib diese zwei Ziffern auf der neuen Umgebung ein";
+"Enter these two digits on “%@”" = "Gib diese zwei Ziffern auf „%@“ ein";
+"Enter your login password to approve" = "Anmeldepasswort zum Genehmigen eingeben";
+"Hermesh Approval" = "Hermesh-Genehmigung";
+"Hermesh didn’t start this. It may come from the command line or another program on this Mac. If you didn’t start it, deny it." = "Dies wurde nicht von Hermesh gestartet. Es stammt möglicherweise von der Befehlszeile oder einem anderen Programm auf diesem Mac. Wenn du es nicht selbst gestartet hast, lehne es ab.";
+"Hide Details" = "Details ausblenden";
+"Location: %@" = "Pfad: %@";
+"Must match the other side" = "Muss mit der Gegenseite übereinstimmen";
+"Needs your confirmation" = "Bestätigung erforderlich";
+"Nothing Was Signed" = "Nichts wurde signiert";
+"OK" = "OK";
+"Once you do, it becomes a trusted device, just like this Mac." = "Danach wird es genau wie dieser Mac zu einem vertrauenswürdigen Gerät.";
+"Once you do, it joins as a machine: it runs tasks and approves nothing." = "Danach tritt die Umgebung bei – sie führt nur Aufgaben aus und kann nichts genehmigen.";
+"Signing didn’t finish: %@" = "Signieren nicht abgeschlossen: %@";
+"Signing…" = "Signieren…";
+"Technical Details" = "Technische Details";
+"Try Again" = "Erneut versuchen";
+"Two digits" = "Zwei Ziffern";
+"Use Password…" = "Passwort verwenden…";
+"Verification code" = "Prüfcode";
+"Verification wasn’t completed." = "Die Überprüfung wurde nicht abgeschlossen.";
+"Who: %@" = "Angefordert von: %@";

@@ -297,7 +297,7 @@ mod tests {
     #[test]
     fn reads_as_text() {
         let text = text(&report("p/m".into(), usage(400), fixed(), 30, 1.0, true));
-        let window = crate::lang::say("1k", "1千", "1千", "1,000");
+        let window = crate::lang::say("1k", "1千", "1千", "1,000", "1k");
         assert!(text.starts_with(&format!("Context · p/m\n40.0% used · 400 / {window} tokens\n")), "{text}");
         assert!(text.contains("  Messages           200   20.0%\n"), "{text}");
         assert!(text.contains("  Free               400   40.0%\n"), "{text}");

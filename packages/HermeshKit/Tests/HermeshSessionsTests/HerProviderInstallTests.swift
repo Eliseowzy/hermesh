@@ -128,5 +128,20 @@ struct HerProviderInstallTests {
         #expect(ko.contains("claude login"))
         #expect(ko.contains("환경"))
         #expect(!ko.contains("머신"))
+
+        let de = herProviderInstallPrompt(
+            kind: .install,
+            agent: "cursor",
+            machineName: "dev-linux",
+            docURL: "https://cursor.com/docs/cli/installation",
+            loginCmd: "cursor-agent login",
+            locale: "de-DE"
+        )
+        #expect(de.contains("Cursor"))
+        #expect(de.contains("dev-linux"))
+        #expect(de.contains("https://cursor.com/docs/cli/installation"))
+        #expect(de.contains("cursor-agent login"))
+        #expect(de.contains("Umgebung"))
+        #expect(!de.contains("Maschine"))
     }
 }

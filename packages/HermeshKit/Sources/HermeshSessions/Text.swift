@@ -66,19 +66,27 @@ public func tokensText(_ n: UInt64, language: String = Bundle.main.preferredLoca
     }
     if cjkUnits == nil && n < 1_000_000 { return "\(n / 1000)K" }
 
-    let units: [(UInt64, String)] = cjkUnits ?? [(1_000_000, "M"), (1_000_000_000, "B"), (1_000_000_000_000, "T")]
+    let units: [(UInt64, String)] = if let cjkUnits {
+        cjkUnits
+    } else if lang == "de" {
+        [(1_000_000, " Mio."), (1_000_000_000, " Mrd."), (1_000_000_000_000, " Bio.")]
+    } else {
+        [(1_000_000, "M"), (1_000_000_000, "B"), (1_000_000_000_000, "T")]
+    }
     var (scale, suffix) = units[0]
     for (next, unit) in units.dropFirst() {
         if n < next - scale / 20 { break }
         (scale, suffix) = (next, unit)
     }
-    if suffix == "M" {
+    if suffix == "M" || suffix == " Mio." {
         let millions = String(format: "%.1f", Double(n) / 1e6)
-        return (millions.hasSuffix(".0") ? String(millions.dropLast(2)) : millions) + "M"
+        let num = millions.hasSuffix(".0") ? String(millions.dropLast(2)) : millions
+        return (lang == "de" ? num.replacingOccurrences(of: ".", with: ",") : num) + suffix
     }
     let step = scale / 10
     let tenths = n / step + (n % step >= step / 2 ? 1 : 0)
-    return (tenths % 10 == 0 ? "\(tenths / 10)" : "\(tenths / 10).\(tenths % 10)") + suffix
+    let sep = lang == "de" ? "," : "."
+    return (tenths % 10 == 0 ? "\(tenths / 10)" : "\(tenths / 10)\(sep)\(tenths % 10)") + suffix
 }
 
 /// "22 min left" until a question expires.

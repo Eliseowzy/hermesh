@@ -274,6 +274,7 @@ pub async fn interactive(overrides: &[String], start: Start) -> anyhow::Result<u
                         "还没有可用的模型，先接一个。",
                         "利用可能なモデルがまだ設定されていません。まず接続しましょう。",
                         "아직 설정된 모델이 없습니다. 먼저 모델을 연결해 보겠습니다.",
+                        "Es ist noch kein Modell eingerichtet. Verbinden wir zuerst eines.",
                     ));
                     crate::cmd_login::login(overrides, Default::default()).await?;
                     rt = setup::init(cwd.clone(), &all_overrides)?;
@@ -404,6 +405,7 @@ fn ask_about_trust(cwd: &Path) -> anyhow::Result<()> {
         "这个项目带了配置：",
         "このプロジェクトには固有の設定が含まれています：",
         "이 프로젝트에는 자체 설정이 포함되어 있습니다:",
+        "Dieses Projekt bringt eine eigene Konfiguration mit:",
     ));
     for line in &brings {
         println!("  {line}");
@@ -413,6 +415,7 @@ fn ask_about_trust(cwd: &Path) -> anyhow::Result<()> {
         "信任它们吗？信任后这些程序会在你的电脑上运行。",
         "信頼しますか？信頼すると、これらのプログラムがお使いのコンピュータで実行されます。",
         "이 프로젝트를 신뢰할까요? 신뢰하면 이 프로그램들이 내 컴퓨터에서 실행됩니다.",
+        "Diesem Projekt vertrauen? Diese Programme werden dann auf deinem Computer ausgeführt.",
     ));
     std::io::stdout().flush()?;
     let mut line = String::new();
@@ -495,6 +498,7 @@ async fn update_notice(home: her_core::paths::HerHome) -> Option<String> {
         her_core::lang::Lang::Zh => format!("her {latest} 可用，运行 her upgrade"),
         her_core::lang::Lang::Ja => format!("her {latest} が利用可能です。her upgrade を実行してください"),
         her_core::lang::Lang::Ko => format!("her {latest} 버전을 사용할 수 있습니다: her upgrade 실행"),
+        her_core::lang::Lang::De => format!("her {latest} ist verfügbar: führe her upgrade aus"),
         her_core::lang::Lang::En => format!("her {latest} is available: run her upgrade"),
     })
 }
@@ -604,8 +608,8 @@ impl App {
         for queued in &self.queue {
             let text = render::truncate(&user_text(&queued.message.content), size.0.saturating_sub(24).max(16));
             let label = match queued.mode {
-                PromptMode::Steer => her_core::lang::say("next step", "下一步送达", "次のステップで送信", "다음 단계에 전달"),
-                PromptMode::FollowUp => her_core::lang::say("after this task", "任务结束后", "タスク完了後", "이 작업 완료 후"),
+                PromptMode::Steer => her_core::lang::say("next step", "下一步送达", "次のステップで送信", "다음 단계에 전달", "nächster Schritt"),
+                PromptMode::FollowUp => her_core::lang::say("after this task", "任务结束后", "タスク完了後", "이 작업 완료 후", "nach dieser Aufgabe"),
             };
             lines.push(self.style.dim(&format!("↳ {label}: {text}")));
         }
@@ -623,6 +627,7 @@ impl App {
                         "给模型的说明（可不填）：",
                         "モデルへの補足（任意）：",
                         "모델에 전달할 의견(선택): ",
+                        "Hinweis ans Modell (optional): ",
                     )
                 } else {
                     "> "
@@ -638,6 +643,7 @@ impl App {
                         "发送后，这条消息和它之后的内容会被替换。Ctrl+C 取消。",
                         "送信すると、そのメッセージ以降の内容が置き換えられます。Ctrl+C でキャンセル。",
                         "전송하면 해당 메시지와 이후 내용이 대체됩니다. Ctrl+C로 취소합니다.",
+                        "Durch Senden werden diese Nachricht und alles danach ersetzt. Ctrl+C bricht ab.",
                     )));
                 } else if !self.choosing.is_empty() {
                     lines.push(self.style.dim(her_core::lang::say(
@@ -645,6 +651,7 @@ impl App {
                         "输入序号选择消息。Ctrl+C 取消。",
                         "番号を入力してメッセージを選択します。Ctrl+C でキャンセル。",
                         "번호를 입력해 메시지를 선택하세요. Ctrl+C로 취소합니다.",
+                        "Gib eine Nummer ein, um die Nachricht auszuwählen. Ctrl+C bricht ab.",
                     )));
                 }
                 let first = lines.len();
@@ -663,12 +670,12 @@ impl App {
         let started = self.running?;
         let say = her_core::lang::say;
         let what = if !self.asking.is_empty() {
-            say("waiting for you", "等你回答", "応答待ち", "응답 대기 중")
+            say("waiting for you", "等你回答", "応答待ち", "응답 대기 중", "wartet auf dich")
         } else {
             match self.phase {
-                Phase::Replying => say("replying", "正在回复", "返信中", "응답 중"),
-                Phase::Thinking => say("thinking", "正在思考", "思考中", "생각 중"),
-                Phase::Tool => say("running a tool", "正在运行工具", "ツール実行中", "도구 실행 중"),
+                Phase::Replying => say("replying", "正在回复", "返信中", "응답 중", "antwortet"),
+                Phase::Thinking => say("thinking", "正在思考", "思考中", "생각 중", "denkt nach"),
+                Phase::Tool => say("running a tool", "正在运行工具", "ツール実行中", "도구 실행 중", "führt Tool aus"),
             }
         };
         let mut line = format!("{} {what} · {}s", SPINNER[self.frame % SPINNER.len()], started.elapsed().as_secs());
@@ -680,6 +687,7 @@ impl App {
                 her_core::lang::Lang::Zh => format!(" · 上下文 {percent}%"),
                 her_core::lang::Lang::Ja => format!(" · コンテキスト {percent}%"),
                 her_core::lang::Lang::Ko => format!(" · 컨텍스트 {percent}%"),
+                her_core::lang::Lang::De => format!(" · Kontext {percent}%"),
                 her_core::lang::Lang::En => format!(" · context {percent}%"),
             });
         }
@@ -846,9 +854,9 @@ impl App {
     async fn decide(&mut self, decision: ApprovalDecision) {
         let asking = self.asking.remove(0);
         let word = match &decision {
-            ApprovalDecision::Approve | ApprovalDecision::ApproveForSession { .. } => her_core::lang::say("allowed", "已允许", "許可済み", "허용됨"),
-            ApprovalDecision::Deny { .. } => her_core::lang::say("denied", "已拒绝", "拒否済み", "거부됨"),
-            ApprovalDecision::Abort => her_core::lang::say("stopped", "已停止", "停止済み", "중지됨"),
+            ApprovalDecision::Approve | ApprovalDecision::ApproveForSession { .. } => her_core::lang::say("allowed", "已允许", "許可済み", "허용됨", "erlaubt"),
+            ApprovalDecision::Deny { .. } => her_core::lang::say("denied", "已拒绝", "拒否済み", "거부됨", "abgelehnt"),
+            ApprovalDecision::Abort => her_core::lang::say("stopped", "已停止", "停止済み", "중지됨", "gestoppt"),
         };
         let shown = format!("  {word}: {} {}", asking.name, render::tool_summary(&asking.name, &asking.args));
         self.print(self.style.dim(&shown));
@@ -988,7 +996,7 @@ impl App {
             return;
         }
         self.last_interrupt = Some(Instant::now());
-        self.print(self.style.dim(her_core::lang::say("Ctrl-C again to quit", "再按一次 Ctrl-C 退出", "もう一度 Ctrl-C を押すと終了します", "종료하려면 Ctrl-C를 한 번 더 누르세요")));
+        self.print(self.style.dim(her_core::lang::say("Ctrl-C again to quit", "再按一次 Ctrl-C 退出", "もう一度 Ctrl-C を押すと終了します", "종료하려면 Ctrl-C를 한 번 더 누르세요", "Nochmals Ctrl-C zum Beenden drücken")));
     }
 
     /// Ctrl-Z: the terminal comes back while stopped, and goes raw again on `fg`. Windows has
@@ -1018,7 +1026,7 @@ impl App {
                     self.replacing = Some(id);
                     self.editor.set(&words);
                 }
-                None => self.print(self.style.yellow(her_core::lang::say("no such number", "没有这个序号", "その番号はありません", "해당 번호가 없습니다"))),
+                None => self.print(self.style.yellow(her_core::lang::say("no such number", "没有这个序号", "その番号はありません", "해당 번호가 없습니다", "ungültige Nummer"))),
             }
             return Ok(());
         }
@@ -1178,6 +1186,7 @@ impl App {
                     "任务还在运行，先按 Ctrl+C 停止。",
                     "タスクが実行中です。まず Ctrl+C で停止してください。",
                     "작업이 실행 중입니다. 먼저 Ctrl+C로 중지하세요.",
+                    "Eine Aufgabe läuft gerade: Drücke zuerst Ctrl+C zum Stoppen.",
                 )));
             }
             Slash::New => self.switch_session(None).await?,
@@ -1199,6 +1208,7 @@ impl App {
                 "这个项目还没有会话。",
                 "このプロジェクトにはまだセッションがありません。",
                 "이 프로젝트에는 아직 세션이 없습니다.",
+                "In diesem Projekt gibt es noch keine Sitzungen.",
             )));
         }
         for session in sessions {
@@ -1223,6 +1233,7 @@ impl App {
                 "还没有可以回退的消息。",
                 "巻き戻せるメッセージがまだありません。",
                 "아직 되돌릴 메시지가 없습니다.",
+                "Noch keine Nachrichten zum Zurückspulen vorhanden.",
             )));
             return;
         }

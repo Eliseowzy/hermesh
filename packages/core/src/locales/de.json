@@ -1,0 +1,210 @@
+{
+  "bucket": {
+    "pinned": "Angepinnt",
+    "attention": "Braucht dich",
+    "active": "In Bearbeitung",
+    "done": "Erledigt",
+    "today": "Heute",
+    "yesterday": "Gestern",
+    "week": "Früher diese Woche",
+    "earlier": "Älter",
+    "archived": "Archiviert"
+  },
+  "time": {
+    "justNow": "gerade eben",
+    "minutesAgo": "vor {{count}} Min.",
+    "hoursAgo": "vor {{count}} Std.",
+    "today": "Heute",
+    "yesterday": "Gestern",
+    "minutesLeft": "noch {{count}} Min."
+  },
+  "status": {
+    "queued": "In Warteschlange",
+    "queuePaused": "Warteschlange pausiert",
+    "preparing": "Wird vorbereitet",
+    "running": "Läuft",
+    "idle": "Inaktiv",
+    "archived": "Archiviert",
+    "crashed": "Abgestürzt (Nachricht senden zum Fortsetzen)",
+    "waitingInput": "Wartet auf dich",
+    "unknown": "Status unbekannt"
+  },
+  "phase": {
+    "preparing": "Worktree wird vorbereitet…",
+    "thinking": "Denken",
+    "editing": "Bearbeitet {{target}}",
+    "running": "Führt {{target}} aus"
+  },
+  "failure": {
+    "auth": "Nicht angemeldet",
+    "quota": "Kontingent erschöpft",
+    "rateLimit": "Ratenlimit erreicht",
+    "serviceBusy": "Dienst ausgelastet",
+    "providerError": "Modelldienst fehlgeschlagen",
+    "network": "Netzwerkfehler",
+    "contextOverflow": "Kontext voll",
+    "modelUnavailable": "Modell nicht verfügbar",
+    "invalidRequest": "Anfrage abgelehnt",
+    "refused": "Vom Modell abgelehnt",
+    "limitReached": "Schrittlimit erreicht",
+    "resumeRejected": "Aufgabe nicht fortsetzbar",
+    "agentCrashed": "Agent-Prozess unerwartet beendet",
+    "daemonRestarted": "Hermesh neu gestartet",
+    "stalled": "Lange kein Fortschritt",
+    "timeout": "Zeitlimit überschritten",
+    "startFailed": "Agent konnte nicht starten",
+    "baseRefUnavailable": "Basis-Ref nicht gefunden",
+    "other": "Fehlgeschlagen"
+  },
+  "advice": {
+    "auth": "Führe die passende CLI einmal in dieser Umgebung unter demselben Benutzer aus, um dich anzumelden.",
+    "quota": "Versuche es erneut, sobald das Kontingent zurückgesetzt wird, oder wechsle Agent bzw. Modell.",
+    "transient": "Vorübergehendes Problem. Sende die Nachricht gleich noch einmal.",
+    "newContext": "Sende eine weitere Nachricht, um in einem frischen Kontext fortzufahren. Deine Änderungen im Worktree bleiben erhalten.",
+    "modelUnavailable": "Starte eine neue Aufgabe mit einem anderen Modell.",
+    "limitReached": "Sende „Weiter“, um fortzufahren.",
+    "resume": "Sende eine weitere Nachricht, um die Aufgabe fortzusetzen.",
+    "startFailed": "Öffne die Seite dieser Umgebung in den Hermesh-Einstellungen, um zu prüfen, warum keine Agenten gestartet werden können.",
+    "baseRefUnavailable": "Prüfe den Namen der Basis-Ref und stelle sicher, dass der Branch oder Tag im Remote-Repository des Projekts existiert (die Umgebung ruft ihn von dort ab). Sende danach eine weitere Nachricht in dieser Aufgabe, um die ursprüngliche Anfrage erneut zu versuchen."
+  },
+  "headline": {
+    "auth": "{{agent}} ist nicht angemeldet",
+    "quota": "Das Kontingent von {{agent}} ist erschöpft",
+    "rateLimit": "{{agent}} hat das Ratenlimit erreicht",
+    "serviceBusy": "Der Dienst von {{agent}} ist ausgelastet",
+    "providerError": "Der Modelldienst von {{agent}} ist fehlgeschlagen",
+    "network": "{{agent}} hat die Netzwerkverbindung verloren",
+    "contextOverflow": "Der Kontext von {{agent}} ist voll",
+    "modelUnavailable": "Dieses Modell ist für {{agent}} nicht verfügbar",
+    "invalidRequest": "Die Anfrage von {{agent}} wurde abgelehnt",
+    "refused": "Das Modell hat diese Aufgabe abgelehnt",
+    "limitReached": "{{agent}} hat das Schrittlimit erreicht",
+    "resumeRejected": "{{agent}} konnte das Gespräch nicht fortsetzen",
+    "agentCrashed": "{{agent}} wurde unerwartet beendet",
+    "daemonRestarted": "Hermesh wurde während dieses Durchlaufs neu gestartet",
+    "stalled": "{{agent}} macht seit Längerem keinen Fortschritt",
+    "timeout": "Dieser Durchlauf hat das Zeitlimit überschritten",
+    "startFailed": "{{agent}} konnte nicht gestartet werden",
+    "baseRefUnavailable": "Die Basis-Ref für den Worktree wurde nicht gefunden",
+    "other": "Bei {{agent}} ist ein Fehler aufgetreten"
+  },
+  "notice": {
+    "startedTitle": "Neue Aufgabe · gestartet von {{grant}}",
+    "startedTitleAnon": "Neue Aufgabe",
+    "questionTitle": "Wartet auf deine Antwort",
+    "requestTitle": "Wartet auf deine Prüfung",
+    "requestCommandTitle": "Möchte einen Befehl ausführen",
+    "requestToolTitle": "Benötigt Tool-Berechtigung",
+    "requestPlanTitle": "Plan bereit zur Prüfung",
+    "requestSecretTitle": "Geheimer Wert benötigt",
+    "requestBody": "Öffne die Aufgabe, um die Anfrage zu prüfen.",
+    "failedTitle": "Fehlgeschlagen · {{reason}}",
+    "failedFallback": "Öffne die Aufgabe für Details.",
+    "turnDoneTitle": "Erledigt",
+    "turnDoneTitleDiff": "Erledigt · +{{insertions}} −{{deletions}}",
+    "youSaid": "Du: {{text}}",
+    "herName": "Her",
+    "herTitle": "{{name}} · {{environment}}",
+    "herApprovalTitle": "{{name}} · Wartet auf deine Genehmigung",
+    "herQuestionTitle": "{{name}} · Wartet auf deine Antwort",
+    "pairingMachine": "Möchte als Umgebung beitreten",
+    "pairingDevice": "Möchte vertrauenswürdiges Gerät werden",
+    "pairingClient": "Möchte sich verbinden",
+    "pairingSubtitle": "{{label}} · Code {{code}}",
+    "pairingBody": "Nur genehmigen, wenn der Code übereinstimmt; bei Unbekanntem ablehnen."
+  },
+  "pairing": {
+    "machine": "„{{label}}“ möchte als Umgebung beitreten",
+    "device": "„{{label}}“ möchte dein vertrauenswürdiges Gerät sein",
+    "client": "„{{label}}“ möchte sich verbinden"
+  },
+  "signin": {
+    "badCenter": "Ungültige Serveradresse: {{center}}",
+    "httpStatus": "{{url}}: HTTP {{status}}",
+    "notJson": "{{url}}: kein gültiges JSON",
+    "badConnectURL": "Der Server hat eine ungültige Verbindungsadresse zurückgegeben: {{url}}"
+  },
+  "resolution": {
+    "answeredByYou": "Deine Antwort: {{answers}}",
+    "answeredBy": "Antwort von {{name}}: {{answers}}",
+    "declinedByYou": "Du hast die Frage übersprungen",
+    "declinedBy": "{{name}} hat die Frage übersprungen",
+    "timedOut": "Keine Antwort erhalten; der Agent hat selbstständig weitergemacht",
+    "withdrawn": "Frage zurückgezogen",
+    "skipped": "Übersprungen",
+    "separator": "; "
+  },
+  "steps": {
+    "read": {
+      "done": "Gelesen",
+      "doing": "Lesen",
+      "count_one": "{{count}} Datei gelesen",
+      "count_other": "{{count}} Dateien gelesen"
+    },
+    "search": {
+      "done": "Gesucht",
+      "doing": "Suchen",
+      "count_one": "{{count}}-mal gesucht",
+      "count_other": "{{count}}-mal gesucht"
+    },
+    "edit": {
+      "done": "Bearbeitet",
+      "doing": "Bearbeiten",
+      "count_one": "{{count}} Datei bearbeitet",
+      "count_other": "{{count}} Dateien bearbeitet"
+    },
+    "shell": {
+      "done": "Ausgeführt",
+      "doing": "Ausführen",
+      "count_one": "{{count}} Befehl ausgeführt",
+      "count_other": "{{count}} Befehle ausgeführt"
+    },
+    "network": {
+      "done": "Besucht",
+      "doing": "Besuchen",
+      "count_one": "{{count}} Seite besucht",
+      "count_other": "{{count}} Seiten besucht"
+    },
+    "mcp": {
+      "done": "Aufgerufen",
+      "doing": "Aufrufen",
+      "count_one": "{{count}} Tool aufgerufen",
+      "count_other": "{{count}} Tools aufgerufen"
+    },
+    "other": {
+      "done": "Verwendet",
+      "doing": "Verwenden",
+      "count_one": "{{count}} Tool verwendet",
+      "count_other": "{{count}} Tools verwendet"
+    },
+    "deny": {
+      "done": "Abgelehnt",
+      "count_one": "{{count}} Aktion abgelehnt",
+      "count_other": "{{count}} Aktionen abgelehnt"
+    },
+    "separator": " · "
+  },
+  "workspace": {
+    "fetching": "Vom Remote abrufen:",
+    "fetchFailed": "Abruf vom Remote fehlgeschlagen:",
+    "creating": "Worktree wird erstellt aus",
+    "created": "Neuer Branch aus {{base}}:",
+    "createFailed": "Worktree konnte nicht erstellt werden",
+    "switching": "Wechsel zu Branch",
+    "switched": "Gewechselt zu Branch",
+    "switchFailed": "Wechsel fehlgeschlagen zu Branch",
+    "switchFailedHeadline": "Wechsel zu {{target}} fehlgeschlagen",
+    "switchFailedHint": "Der Ordner ist auf {{current}} und enthält uncommittete Änderungen. Bleibe auf {{current}}, um fortzufahren, oder committe bzw. stashe die Änderungen und versuche es erneut.",
+    "stayOnBranch": "Auf {{branch}} fortfahren",
+    "kept": "Direkt im Ordner, Branch",
+    "why": "Ursache",
+    "where": "Modus",
+    "worktree": "Separater Worktree",
+    "inPlace": "Direkt im Ordner",
+    "branch": "Branch",
+    "was": "{{branch}} (vorher {{previous}})",
+    "from": "Basis",
+    "folder": "Ordner",
+    "stopped": "Vor Abschluss gestoppt"
+  }
+}

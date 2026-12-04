@@ -11,10 +11,12 @@
     <description xml:lang="zh_CN">以你的 Hermesh 可信设备签名</description>
     <description xml:lang="ja">Hermesh の信頼済みデバイスとして署名</description>
     <description xml:lang="ko">Hermesh 신뢰할 수 있는 기기로 서명</description>
+    <description xml:lang="de">Als vertrauenswürdiges Hermesh-Gerät signieren</description>
     <message>Hermesh asks to sign as your trusted device</message>
     <message xml:lang="zh_CN">Hermesh 请求以你的可信设备签名</message>
     <message xml:lang="ja">Hermesh が信頼済みデバイスとしての署名を求めています</message>
     <message xml:lang="ko">Hermesh에서 신뢰할 수 있는 기기로 서명을 요청합니다</message>
+    <message xml:lang="de">Hermesh bittet darum, als dein vertrauenswürdiges Gerät zu signieren</message>
     <defaults>
       <allow_any>no</allow_any>
       <allow_inactive>no</allow_inactive>

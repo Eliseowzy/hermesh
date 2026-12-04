@@ -1,0 +1,303 @@
+{
+  "unreleased": {
+    "improvements": [],
+    "fixes": []
+  },
+  "0.5.0": {
+    "improvements": [
+      "Bestehende Unterhaltungen aus Codex, Claude Code, Qoder, Qoder CN, Antigravity und ACP-Agenten direkt in Hermesh importieren und nahtlos fortsetzen. Auf dem Desktop unterstützen ein Hinweis in der Seitenleiste und ein Importdialog mit Tabs Einzel- und Stapelimporte, automatischen Import neuer Sitzungen sowie die Verwaltung über die Einstellungen oder Projektmenüs.",
+      "Ausgehende Netzwerk-Proxy-Einstellungen pro Umgebung und Agent-Anbieter (Umgebung → Netzwerk auf Desktop und iPhone): System, Eigener Proxy (HTTP/HTTPS/SOCKS5) oder Direktverbindung mit Ausnahmeregeln und integriertem Verbindungstest — wirksam für Agenten, Her, Git-Remotes, GitHub-PR-Prüfungen und Terminal-Logins ohne Beeinträchtigung der Hermesh-Relay- oder Direktverbindungen.",
+      "Aufgaben erkennen und synchronisieren den Status verknüpfter GitHub-PRs (Entwurf, offen, gemergt oder geschlossen) in der Seitenleiste und auf Hover-Karten. Auf dem Desktop werden GitHub-Links mit PR-Statussymbolen, automatisch verlinkten owner/repo#num- und #num-Verweisen sowie gestalteten Branch-, Vergleichs- und Commit-Links dargestellt.",
+      "Hers Gesprächskapsel konzentriert sich jetzt auf die Aufgaben der aktuellen Unterhaltung und springt per Klick zu wartenden oder fehlgeschlagenen Karten. Läuft Her in mehreren Umgebungen, erscheint direkt über dem Eingabefeld (sowie unter „Neue Aufgabe“) auf Desktop und iPhone ein Umgebungswechsler.",
+      "Her kann Agent-Anbieter über verknüpfte Unterhaltungen auf Desktop und iPhone installieren oder reparieren. Auf dem Desktop wurden Hers Browsereinstellungen inklusive Installation des integrierten Browsers überarbeitet; auf dem iPhone lässt sich Her in den Umgebungseinstellungen per Face ID umschalten. Fehler-Badges geplanter Aufgaben bleiben auf „Geplante Aufgaben“ begrenzt.",
+      "Direkter Kontowechsel in Hermesh auf dem Desktop. Umgebungsnamen unterstützen jetzt Großbuchstaben, Leerzeichen und Unicode-Zeichen, und Aufgabenliste sowie Infobereich zeigen passende Gerätesymbole für jede Umgebung.",
+      "Neue Aufgaben direkt über die Gruppenköpfe für Projekt, Umgebung oder Agent auf Desktop und iPhone starten. Unterhaltungen zeigen dezente Trennlinien bei Modellwechseln und erzeugen kürzere Titel für schmale Seitenleisten."
+    ],
+    "fixes": [
+      "Kompatibilität mit Codex 0.173: MCP-Tool-Freigaben, Formularfragen, Datei- und Netzwerkberechtigungen, zurückgezogene Anfragen, Sandbox-Richtlinien sowie Token- und Kontextnutzung pro Durchlauf werden im von Codex 0.173 erwarteten Format verarbeitet.",
+      "Modelllisten lesen zwischengespeicherte Ergebnisse der letzten Prüfung statt CLIs synchron bei Bedarf zu starten, wodurch leere Modellmenüs unter Last vermieden werden. ACP-Agenten prüfen alle Stufen des Denkaufwands nach Live-Erkennung, und Antigravity wiederholt vorübergehende 404-Fehler automatisch.",
+      "Einfügen in Passwort- und Geheimnisfelder auf Desktop und iPhone behoben.",
+      "Abschneiden und Überlaufen im Branch-Auswahlmenü auf Desktop und iPhone behoben sowie Desktop-Interaktionen verfeinert: Hover-Karten laufen nicht mehr über, das Projektmenü bleibt beim Neurendern offen und scrollbar, und die Suchpalette ignoriert Mauszittern.",
+      "Sitzungen direkt im Ordner verfolgen Branch-Wechsel und erholen sich von uncommitteten Branch-Wechseln; Dirty-Prüfungen beachten .gitignore, und verknüpfte GitHub-PRs werden zuverlässig angezeigt."
+    ]
+  },
+  "0.4.0": {
+    "improvements": [
+      "Her bietet einen neuen Berechtigungsmodus „Auto“: Befehle laufen in einer auf den Arbeitsbereich beschränkten System-Sandbox mit rein lokalem Netzwerk (Seatbelt auf dem Mac, bubblewrap unter Linux) und fragen außerhalb davon mit Begründung nach. „Vollzugriff“ unterbricht deutlich weniger Routinebefehle, schützt aber weiterhin kritische Systempfade.",
+      "Auf dem Mac verhindert Hermesh den Ruhezustand bei aktiven Hintergrundaufgaben und Relay-Verbindungen; ein MacBook kann auch bei geschlossenem Deckel weiterarbeiten (Einstellungen, Menüleiste oder Dock) und schaltet bei niedrigem Akkustand (≤ 20 %) oder Überhitzung automatisch ab.",
+      "Textstellen in Nachrichten auf dem Mac markieren, um gezielt darauf zu antworten oder Anmerkungen über dem Eingabefeld zu sammeln. Auf dem iPhone lassen sich Textstellen durch langes Drücken direkt auswählen.",
+      "Überarbeiteter Begrüßungsbildschirm mit Kontoanmeldung auf dem iPhone, kompakte Berechtigungskarten mit schnellem Moduswechsel sowie nach Verfügbarkeit sortierte Umgebungen.",
+      "Auf dem Mac öffnen die Einstellungen direkt bei „Konto & Geräte“, das Umbenennen von Umgebungen läuft flüssiger und die Statusleiste unter Hers Eingabefeld entfällt."
+    ],
+    "fixes": [
+      "Lange Her-Unterhaltungen öffnen deutlich schneller, besonders auf dem iPhone über das Relay: Ältere Teil-Agenten-Verläufe werden erst beim Hinscrollen nachgeladen.",
+      "Nach dem Abmelden vom gehosteten Dienst auf dem iPhone öffnet „Anmelden“ wieder zuverlässig die Anmeldeseite.",
+      "ACP-Agenten mit einstellbarem Denkaufwand zeigen diesen als Denkstufe statt als separates Modell an.",
+      "Auf dem Mac erhält der Touch-ID-Dialog des Signierdienstes zuverlässig den Fokus und bietet alternativ das Passwort an.",
+      "Nicht mehr reagierende Umgebungen gelten trotz offener Keep-Alive-Pakete nicht mehr fälschlich als online; unter Windows gibt das Archivieren einer Sitzung deren Worktree auch bei noch offenen Handles frei."
+    ]
+  },
+  "0.3.0": {
+    "improvements": [
+      "Gezielt auf Textstellen antworten: Wörter in einer Unterhaltung auswählen, zitieren oder anmerken — die Zitate gehen mit der nächsten Nachricht an den Agenten.",
+      "Agent-Anbieter lassen sich pro Umgebung deaktivieren. Codex, Claude und ACP-Agenten unterstützen API-Schlüssel und eigene Endpunkte; neu angemeldete Anbieter zeigen ihre Modelle sofort an.",
+      "„Neue Aufgabe“ auf Mac und iPhone zeigt die Logos verbundener Anbieter je Umgebung und führt bei fehlender Einrichtung direkt zur Anmeldung oder zu Her.",
+      "Her steuert Browser über eine JavaScript-REPL, führt nach der Modelleinrichtung durch Vollzugriff, Browser- und Computersteuerung und startet standardmäßig mit ausgeschaltetem Denken.",
+      "Bei Verbindungen lässt sich zwischen CLI und MCP wählen; MCP-Verbindungen sind standardmäßig hinter einem Schalter deaktiviert.",
+      "Projekte können auch oberhalb des Benutzerordners angelegt werden; Worktrees auf externen Laufwerken bleiben auf demselben Laufwerk (--worktrees-dir).",
+      "Auf dem iPhone beim ersten Start per QR-Code koppeln; lange eingefügte Texte werden auf Mac und iPhone automatisch als Textdatei angehängt."
+    ],
+    "fixes": [
+      "Stabilere Verbindungen in langsamen Netzwerken mit hoher Latenz: Tunnel bleiben bestehen, Sitzungslisten laden seitenweise und IPv6-ULA-Pfade (NAT66) werden gemieden.",
+      "Her verarbeitet parallele Tool-Aufrufe von Gemini- und OpenAI-kompatiblen Modellen zuverlässig.",
+      "Laufend entdeckte Sitzungen zeigen nach Abschluss ihren Ungelesen-Punkt auf Mac und iPhone; neue Gemini-Sitzungen schlagen nicht mehr wegen fehlender Denkstufen fehl.",
+      "Kopplungsanfragen verschwinden beim Öffnen über eine iPhone-Mitteilung nicht mehr kurzzeitig, und eingereihte Nachrichten werden nicht doppelt zugestellt."
+    ]
+  },
+  "0.2.0": {
+    "improvements": [
+      "Einstellungen auf Mac und iPhone sind rund um Umgebungen aufgebaut: Konto oben, gefolgt von Allgemein, Mitteilungen und Zugriff sowie je einer Seite pro Umgebung. Autostart und Hintergrunddienst sind im Schalter „Online bleiben“ vereint.",
+      "Coding-Agenten heißen jetzt Agent-Anbieter und lassen sich von Mac und iPhone aus installieren, aktualisieren und prüfen. Alle angemeldeten Anbieter einer Umgebung können in deren Projekten arbeiten.",
+      "Neue Speicherseite auf Mac und iPhone: Speicherbelegung lokaler Aufgaben-Worktrees prüfen, ungenutzte Worktrees gesammelt oder automatisch nach 7 Tagen freigeben.",
+      "Hermesh lokal ohne vorherige Kontoanmeldung nutzen und später jederzeit anmelden, um iPhone oder weitere Computer zu verbinden.",
+      "Überarbeitetes Eingabefeld auf Mac und iPhone mit Umgebung, Projekt, Arbeitsmodus, Branch-Auswahl, Modell und Denkstufe direkt im Feld sowie Entwurfsspeicherung und Live-Lenkung.",
+      "Sitzungen auf frühere Nachrichten zurücksetzen oder abzweigen; Live-Schrittlisten, einklappbares Denken, Planprüfung auf dem iPhone, Code-Ausführung mit Terminal-Ansicht und Dateibrowser.",
+      "Übersicht mit Nutzungs- und Kontingentansichten auf Mac und iPhone, geteilter Suchpalette auf dem Mac, angepinnten Aufgaben, Git-Badges sowie den Designs „Sanftes Hell“ und „Tiefschwarz“.",
+      "Mehrere parallele Unterhaltungen mit Her auf Mac und iPhone, eigenständiger Remote-Desktop pro Umgebung und Hintergrundaufgaben in einer rechten Seitenleiste.",
+      "Klarere Mitteilungstitel mit Fortschrittszusammenfassung sowie automatische Wiederholung bei Netzwerk- und Ratenlimit-Fehlern."
+    ],
+    "fixes": [
+      "Höhere Sitzungsstabilität über alle Anbieter: Daemon-Neustarts stellen laufende Durchläufe wieder her, macOS-Proxy-Einstellungen werden korrekt übergeben und das Löschen auf dem iPhone läuft nicht mehr in Zeitüberschreitungen.",
+      "Deutlich geringere CPU- und UI-Last in Daemon, Desktop-App und auf dem iPhone.",
+      "Auf dem iPhone doppelte Seitenleisten-Schaltflächen und Einfrieren auf breiten Bildschirmen behoben sowie das Offline-Banner durch eine dezente Anzeige ersetzt.",
+      "Offene Gerätekopplungen überstehen App-Neustarts; der macOS-Signierdienst löst gebündelte Ressourcen zuverlässig auf.",
+      "Spitze Klammern in Mermaid-Diagrammen werden maskiert, Seitenleisten-Transparenz und abgeschnittene Titel auf dem Mac korrigiert.",
+      "Zuverlässigere Linux-Installation und Dienstverwaltung."
+    ]
+  },
+  "0.1.9": {
+    "improvements": [
+      "Her nutzt dieselben sicheren Eingabekarten für Websites und Desktop-Apps, um Anmeldedaten oder Bestätigungscodes gezielt einzutragen.",
+      "Website-Karten unterstützen Einmalcodes und eingebettete Anmeldeformulare; Werte lassen sich vor dem Absenden einblenden.",
+      "Auf dem iPhone erläutert Her vor der ersten Nachricht, welche Daten an den konfigurierten KI-Dienst gesendet werden."
+    ],
+    "fixes": [
+      "Her stellt Browser-Sitzungen zuverlässiger wieder her, wenn Chrome-Tabs oder -Fenster geschlossen wurden.",
+      "Browser-Tabs bleiben nach der Anmeldung eines Teil-Agenten über eine sichere Karte geöffnet."
+    ]
+  },
+  "0.1.8": {
+    "improvements": [
+      "Her kann im Gespräch um Anmeldung auf einer Website bitten und öffnet dafür ein isoliertes Chrome-Fenster.",
+      "Her unterstützt lokale MCP-Programme per Befehl oder JSON-Import sowie den Schlüsseltausch über sichere Karten.",
+      "Hermesh nutzt Ende-zu-Ende-verschlüsseltes QUIC mit direkten IPv6-Pfaden; Netzwerkdiagnose und Offline-Demo auf dem iPhone.",
+      "Flüssiges Zoomen und Verschieben im Remote-Desktop auf dem iPhone.",
+      "Eigene Modell-Endpunkte für Her, Standardmodelle für Agent-Anbieter und Unterstützung für die offizielle agy-CLI."
+    ],
+    "fixes": [
+      "Antigravity stellt Sitzungen bei behebbaren Fortsetzungsfehlern automatisch wieder her.",
+      "Auf dem Desktop sendet Her Mitteilungen, sobald ihre Unterhaltung nicht sichtbar ist.",
+      "Wiederverbinden auf dem iPhone stellt stockende Aufgaben-Updates wieder her; Migration auf System-SQLite.",
+      "Zuverlässigere Wiederverbindung der Chrome-Erweiterung und automatische Reparatur fehlender Her-Komponenten unter Linux."
+    ]
+  },
+  "0.1.7": {
+    "improvements": [
+      "Ende-zu-Ende-verschlüsseltes QUIC für Mobil- und Desktop-Verbindungen inklusive verschlüsseltem Relay-Postfach für Her.",
+      "Netzwerkdiagnose auf dem iPhone sowie Statusanzeige für Teil-Agenten auf Desktop und iPhone.",
+      "Eigene Modelldienste per Endpunktadresse hinzufügen und Datenfreigaben prüfen oder widerrufen.",
+      "Standardmodelle für Agenten, agy-CLI-Unterstützung und Speicherübersicht für lokale Worktrees.",
+      "Offline-Demo unter „Zuerst ausprobieren“ auf dem iPhone sowie integriertes Datenschutzmanifest."
+    ],
+    "fixes": [
+      "Zuverlässigere Relay-Wiederverbindung und flüssigere Seitenlisten auf dem iPhone.",
+      "Migration bestehender Datenbanken auf System-SQLite unter iOS.",
+      "Stabilere Zuordnung von Antworten in Hers Chrome-Erweiterung.",
+      "Fortgesetzte Aufgaben werden während der Vorbereitung nicht mehr als fehlgeschlagen angezeigt.",
+      "Bildschirmfreigabe auf dem Mac erholt sich bei kurzer Display-Neuerkennung; Update-Hinweis für ältere Signierdienste.",
+      "Klarere Startdiagnosen unter Linux und Textcursor in Hers Nachrichten auf dem Desktop."
+    ]
+  },
+  "0.1.6": {
+    "improvements": [
+      "Vereinte Seitenleiste für Her, Übersicht und alle Aufgaben mit Gruppierungs- und Sortieroptionen.",
+      "Tabs für Unterhaltung, Dateien und Einstellungen auf Hers Seite auf Mac und iPhone.",
+      "Direktes Antworten und Zitieren in Hers Unterhaltung sowie Aufgaben- und Fortschrittskarten für Teil-Agenten.",
+      "Her läuft jetzt auch unter Windows inklusive Computersteuerung und Chrome-Erweiterung.",
+      "Linux-Desktop-Pakete (.deb, .rpm, .tar.gz) sowie Unterstützung für Computersteuerung, PDFs und Terminal-Chat."
+    ],
+    "fixes": [
+      "Ruhigere Kopfzeile beim Fokussieren des Eingabefelds auf dem iPhone und aufgeräumtere Einstellungen.",
+      "Stabile Scrollposition beim Nachladen älterer Nachrichten auf Mac und iPhone.",
+      "Sauberer Zeilenumbruch für Markdown-Tabellen und Fußnoten auf dem iPhone.",
+      "Angenommene Nachrichten bleiben nicht mehr bei „Wird gesendet…“ hängen.",
+      "Codex arbeitet bei bereits geöffnetem Thread in einer Kopie weiter; Antigravity erkennt Modelle ohne offenen Prompt.",
+      "Verständlicher Update-Hinweis beim Aktivieren von Her auf älteren Umgebungen."
+    ]
+  },
+  "0.1.5": {
+    "improvements": [
+      "Her ist direkt in Hermesh auf Mac und iPhone integriert.",
+      "Her startet und begleitet Entwicklungsaufgaben im Team mit anderen Agenten.",
+      "Dienste per Anmeldekarte verbinden und über die Chrome-Erweiterung in eigenen Tab-Gruppen arbeiten.",
+      "Gesprächsübergreifendes Gedächtnis für Her mit Verwaltungs- und Löschoptionen.",
+      "Remote-Desktop auf dem iPhone für Mac- und Linux-Computer mit Direkt-Touch, Trackpad-Modus und Zwischenablage.",
+      "Eigene Seite für geplante Aufgaben auf dem iPhone sowie Unterstützung für Formeln, Mermaid-Diagramme und PDFs.",
+      "Neues Leselayout und adaptive Seitenleisten für schmale Fenster auf dem Mac."
+    ],
+    "fixes": [
+      "Schnellere Erkennung abgebrochener Verbindungen nach dem Ruhezustand.",
+      "Automatische Wiederholung bei Ratenlimits in Entwicklungsaufgaben.",
+      "Sofortiges Trennen beim Entfernen eines Kontos und sauberes Schließen alter Verbindungen beim Umbenennen.",
+      "Klare Hinweise bei Versionsunterschieden zwischen App und Hintergrunddienst.",
+      "Sicherheitsprüfung des Datenordners beim Löschen von Hers Daten.",
+      "Korrekte Auswahl schneller Relay-Server unter Windows."
+    ]
+  },
+  "0.1.4": {
+    "improvements": [
+      "Aufgabenliste nach Projekt gruppierbar auf Mac und iPhone.",
+      "Simulierter Arbeitsbereich unter „Zuerst ausprobieren“ auf dem iPhone.",
+      "Einheitliche Darstellung aller Sitzungen auf iPhone und Mac.",
+      "Auswahl erlaubter Agent-Anbieter auf dem iPhone wie auf dem Mac.",
+      "Neue Berechtigungen umfassen standardmäßig auch später installierte Agent-Anbieter.",
+      "`agent list` zeigt verfügbare Modelle und Denkstufen; `session start` unterstützt `--effort`.",
+      "„Bei neuen Nachrichten wecken“ erscheint direkt auf der Agentenseite auf Mac, Windows und iPhone.",
+      "Unterstützung für `dsh` und über Volta installierte Agenten unter Windows."
+    ],
+    "fixes": [
+      "Normale Prozesspriorität für den Hintergrunddienst auf dem Mac verhindert verzögerte Starts unter Last.",
+      "Neue ChatGPT-Verbindungen zum MCP-Gateway funktionieren wieder.",
+      "Während des Starts abgebrochene Sitzungen werden korrekt als abgebrochen statt fehlgeschlagen markiert.",
+      "Auswahl aller Agent-Anbieter auf dem iPhone bleibt erhalten."
+    ]
+  },
+  "0.1.3": {
+    "improvements": [
+      "Detaillierte Diagnose bei hängenden Agenten oder Zeitüberschreitungen inklusive laufender Teilprozesse und letzter Logzeilen."
+    ],
+    "fixes": [
+      "Noch nicht lokal vorhandene Basis-Branches oder Tags werden automatisch vom Remote abgerufen.",
+      "Unbekannte Fehlercodes neuerer Umgebungen werden sauber als `unknown` dargestellt."
+    ]
+  },
+  "0.1.2": {
+    "improvements": [
+      "Unterstützung für Google Antigravity über den offiziellen ACP-Server.",
+      "Auswahl des Datenverzeichnisses mit Anzeige des freien Speicherplatzes bei der Linux-Installation (inkl. Synology NAS).",
+      "Überarbeitete Begrüßungsseite auf dem iPhone und Kartenanzeige für zweistellige Kopplungscodes.",
+      "Klarere Formulierungen in Mac-App, iPhone-App und CLI."
+    ],
+    "fixes": [
+      "Anzeige des zweistelligen Bestätigungscodes auf vertrauenswürdigen Windows-PCs.",
+      "Kompatibilität mit älteren Linux-Systemen wie Synology DSM 7 sowie Übernahme von Umgebungsvariablen aus `~/.profile`.",
+      "Sofortiger Stopp mit Lösungshinweis bei fehlendem Basis-Branch oder Tag."
+    ]
+  },
+  "0.1.1": {
+    "improvements": [
+      "Hermesh für Windows 11 mit Installer, Windows-Hello-Freigabe und PowerShell-Einrichtung.",
+      "Automatische Hintergrund-Updates für Umgebungen im Leerlauf (`hermeshd update`).",
+      "Nutzungsübersicht für heute, 7 Tage und 30 Tage auf dem iPhone.",
+      "Geführte Ersteinrichtung auf dem iPhone inklusive Eigentümerschlüssel und Mitteilungen.",
+      "Formatierte Antworten, farbiger Code und eingeklappte Tool-Aufrufe auf dem iPhone.",
+      "Mitteilungen beim Start neuer Aufgaben auf Mac und iPhone.",
+      "Systemauswahl beim Hinzufügen einer Umgebung und Ordnerauswahl auf dem iPhone.",
+      "Individuelle Namen und Icons für verbundene Agenten.",
+      "Einfacher Betrieb eines eigenen Relay-Servers per `docker run` (auch auf ARM und ohne Domain).",
+      "Übernahme von Dateien aus `.worktreeinclude` (wie `.env`) in neue Worktrees."
+    ],
+    "fixes": [
+      "Startfehler des Server-Docker-Images behoben.",
+      "Unbestätigte App-Verbindungen auf eigenen Servern laufen nach einem Tag ungenutzt ab.",
+      "Langsame Sitzungsstarts auf ausgelasteten Systemen werden nicht mehr vorzeitig abgebrochen.",
+      "Fehlende Worktrees werden automatisch aus ihrem Branch wiederhergestellt.",
+      "Offline-Hinweis mit bisherigem Verlauf statt leerer Seite.",
+      "Zuverlässiges Wiederverbinden nach dem Öffnen der iPhone-App.",
+      "Vereinfachte Einrichtung für Macs, die einem bestehenden Konto beitreten."
+    ]
+  },
+  "0.1.1-beta.5": {
+    "improvements": [
+      "„Alles löschen“ setzt Hermesh auf allen Geräten gleichzeitig per Touch ID oder Face ID zurück.",
+      "Vollständige Einrichtung von Hermesh allein mit der iPhone-App möglich.",
+      "Linux-Server mit einem Befehl hinzufügen und per QR-Code koppeln; `hermeshd doctor` prüft die Installation.",
+      "Agent-Anbieter auf dem iPhone prüfen, testen und Projekte auswählen.",
+      "Linux-Computer ohne Agenten als reines Freigabegerät einrichten (`--device`).",
+      "Dreistufige Webhook-Einrichtung zum Aufwecken von Bots bei neuen Nachrichten.",
+      "Automatische App-Logos und Anzeige der letzten Nutzung unter „Zugriff“.",
+      "Agenten unter Einstellungen → Zugriff umbenennen.",
+      "Verständliche Statusmeldungen von Bots ohne technische Sitzungs-IDs.",
+      "Syntaxhervorhebung für Codeblöcke und ruhigere Seitenleiste in der Mac-App."
+    ],
+    "fixes": [
+      "„Bei neuen Nachrichten wecken“ erscheint nach einem Hintergrund-Update sofort wieder.",
+      "Archivieren gibt temporäre Dateien frei.",
+      "`hermeshd doctor` und `hermeshd status` funktionieren unter Linux bei laufendem Hintergrunddienst.",
+      "Verbindungshinweise auf dem iPhone erscheinen in der Titelleiste statt über dem Inhalt.",
+      "Schnellere Antworten verbundener Agenten durch wiederverwendete Verbindungen."
+    ]
+  },
+  "0.1.1-beta.4": {
+    "improvements": [
+      "Rückmeldungen beendeter oder wartender Sitzungen sowie direkter Nachrichtenaustausch zwischen Agenten.",
+      "Getrennte Postfächer für mehrere Bots auf derselben Agent-Verbindung.",
+      "Webhook-Benachrichtigung unter Einstellungen → Zugriff („Bei neuen Nachrichten wecken“).",
+      "Ursachendiagnose und „Diagnose kopieren“, falls ein Agent auf dem Mac nicht starten kann.",
+      "Eingeklappte Tool-Details und dezenter Schimmereffekt für laufende Sitzungen in der Seitenleiste.",
+      "Sofortiges Öffnen langer Tool-Ausgaben."
+    ],
+    "fixes": [
+      "Über npm installierte Codex- und Claude-Code-Versionen werden zuverlässig erkannt.",
+      "Undurchsichtiger Hintergrund für das Kontomenü."
+    ]
+  },
+  "0.1.1-beta.3": {
+    "improvements": [
+      "Als reine Umgebung gekoppelte Macs verwalten in den Einstellungen gezielt ihre eigenen Agenten, Projekte und ihr Konto.",
+      "Übersicht zeigt alle zur Nutzung dieses Macs berechtigten Agenten.",
+      "Kein erzwungener Beispieltext mehr auf der Übersichtsseite."
+    ],
+    "fixes": [
+      "Synchron laufende Sitzungsuhren in Übersicht und Seitenleiste."
+    ]
+  },
+  "0.1.1-beta.2": {
+    "improvements": [
+      "Modell, Denkaufwand und Geschwindigkeit für Claude Code und Codex direkt für Hermesh-Sitzungen wählen.",
+      "Eigene Einstellungsseite pro Agent-Anbieter.",
+      "Live-Streaming von Agenten-Antworten.",
+      "Bessere Lesbarkeit durch GitHub-Markdown, ruhigere Tool-Schritte und Infokarte.",
+      "Ansichtsmenü zum Gruppieren, Einklappen, Umbenennen und Löschen von Sitzungen.",
+      "Darstellungsmodi System, Hell und Dunkel in den Einstellungen.",
+      "Getrennte Datenhaltung beim Wechsel zwischen Konten auf demselben Mac.",
+      "Schnelleres Öffnen von Listen aus dem lokalen Cache."
+    ],
+    "fixes": [
+      "Erneute Mitteilung für offene Fragen beim Start von Hermesh.",
+      "Update-Anzeige in der Menüleiste erst bei installationsbereitem Update.",
+      "Sofortiger Tastaturfokus beim Öffnen der Suchpalette.",
+      "Plattformtypischer Mauszeiger unter macOS."
+    ]
+  },
+  "0.1.1-beta.1": {
+    "improvements": [
+      "Update-Suche im Hermesh-Menü und dezenter Hinweis in der Seitenleiste.",
+      "Versionshinweise direkt in der App lesen und Zeitpunkt für Download oder Neustart wählen.",
+      "Ausgewählte Sitzung und ungesendete Antworten bleiben bei einem Neustart erhalten."
+    ],
+    "fixes": [
+      "Zuverlässige Update-Prüfung nach dem Ruhezustand ohne wiederholte Nachfragen.",
+      "Neustart für Updates wartet auf laufende Freigaben."
+    ]
+  },
+  "0.1.0-rc7": {
+    "improvements": [
+      "Installation über ein signiertes Disk-Image mit Verknüpfung zum Ordner „Programme“.",
+      "Unterstützung beim Verschieben in den Ordner „Programme“ vor dem Einrichten der Hintergrunddienste."
+    ],
+    "fixes": [
+      "Verständliche Wiederherstellungshinweise und optionale technische Details bei Update-Fehlern."
+    ]
+  }
+}

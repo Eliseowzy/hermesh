@@ -232,6 +232,10 @@ func (g *Gateway) errorPage(w http.ResponseWriter, r *http.Request, status int, 
 		if ko, ok := koErrors[msg]; ok {
 			msg = ko
 		}
+	case "de":
+		if de, ok := deErrors[msg]; ok {
+			msg = de
+		}
 	}
 	w.WriteHeader(status)
 	g.render(w, errorPageTmpl, consentData{T: t, Lang: lang, Message: msg})
@@ -260,6 +264,8 @@ func strings_(r *http.Request) (string, map[string]string) {
 			return "ja", jaText
 		case strings.HasPrefix(tag, "ko"):
 			return "ko", koText
+		case strings.HasPrefix(tag, "de"):
+			return "de", deText
 		case strings.HasPrefix(tag, "en"):
 			return "en", enText
 		}
@@ -312,6 +318,8 @@ func (g *Gateway) device(ownerID, lang string) string {
 		switch lang {
 		case "zh":
 			names = append(names, "Windows 电脑")
+		case "de":
+			names = append(names, "Windows-PC")
 		default:
 			names = append(names, "Windows PC")
 		}
@@ -324,6 +332,8 @@ func (g *Gateway) device(ownerID, lang string) string {
 			names = append(names, "Linux コンピュータ")
 		case "ko":
 			names = append(names, "Linux 컴퓨터")
+		case "de":
+			names = append(names, "Linux-Computer")
 		default:
 			names = append(names, "Linux computer")
 		}
@@ -336,6 +346,8 @@ func (g *Gateway) device(ownerID, lang string) string {
 			return "信頼済みデバイス"
 		case "ko":
 			return "신뢰할 수 있는 기기"
+		case "de":
+			return "deinem vertrauenswürdigen Gerät"
 		default:
 			return "your trusted device"
 		}
@@ -356,6 +368,14 @@ func (g *Gateway) device(ownerID, lang string) string {
 			return "신뢰할 수 있는 기기"
 		}
 		return strings.Join(names, " 또는 ")
+	case "de":
+		if len(names) > 2 {
+			return "deinem vertrauenswürdigen Gerät"
+		}
+		if len(names) == 1 {
+			return "deinem " + names[0]
+		}
+		return "deinem " + names[0] + " oder " + names[1]
 	default:
 		if len(names) > 2 {
 			return "your trusted device"
@@ -447,6 +467,55 @@ var zhErrors = map[string]string{
 	"The app is not registered here. Remove the connection in the app and add it again.":                "这个应用没有在此注册。请在应用里移除这个连接后重新添加。",
 	"The app asked to return to an address it did not register.":                                        "应用要求返回到一个它没有登记的地址。",
 	"Something went wrong. Try connecting again.":                                                       "出了点问题，请重新连接。",
+}
+
+var deText = map[string]string{
+	"title":         "%s mit Hermesh verbinden",
+	"verified":      "Verifizierte App",
+	"unverified":    "Hermesh konnte diese App nicht verifizieren. Fahre nur fort, wenn du diese Verbindung gerade selbst aus %s gestartet hast.",
+	"returns":       "Anschließend kehrst du zu %s zurück.",
+	"loopback":      "Diese App kehrt zu einem Programm auf deinem Computer zurück. Jedes lokale Programm könnte sich als diese App ausgeben – verbinde nur, wenn du dies gerade selbst gestartet hast.",
+	"account":       "Konto",
+	"server":        "Server",
+	"can":           "Sobald du die Verbindung auf {device} genehmigst, kann die App:",
+	"can1":          "Deine Umgebungen, Projekte und Aufgaben einsehen.",
+	"can2":          "Aufgaben mit Claude Code oder Codex starten und mit ihnen interagieren. Diese Agenten laufen in den ausgewählten Projekten mit vollen Berechtigungen.",
+	"custodian":     "%s verwahrt den Schlüssel dieser Verbindung: Der Server kann im genehmigten Rahmen als diese App handeln und sieht die Aufgaben, auf die sie zugreift. Um alles ausschließlich auf deinen eigenen Computern zu belassen, betreibe deinen eigenen Hermesh-Server.",
+	"nextApprove":   "Genehmige die Anfrage als Nächstes in Hermesh auf {device}.",
+	"nextMCPOff":    "MCP-Verbindungen sind in deinem Hermesh deaktiviert. Aktiviere sie als Nächstes in Hermesh auf {device} unter Einstellungen › Zugriff und genehmige die Anfrage dort.",
+	"mcpOffBody":    "MCP-Verbindungen sind in deinem Hermesh deaktiviert. Aktiviere sie in Hermesh auf {device} unter Einstellungen › Zugriff und genehmige %s dort. Die App funktioniert danach sofort, ohne erneutes Verbinden.",
+	"nextSetup":     "Hermesh ist noch nicht eingerichtet. Du kannst jetzt verbinden und die App genehmigen, sobald du Hermesh auf deinem iPhone oder Mac eingerichtet hast.",
+	"connect":       "Verbinden",
+	"cancel":        "Abbrechen",
+	"approveTitle":  "Auf {device} genehmigen",
+	"approveBody":   "Hermesh auf {device} bittet dich, %s zu genehmigen. Bestätige die Anfrage dort.",
+	"waiting":       "Warten auf Genehmigung auf {device}…",
+	"later":         "Später abschließen",
+	"connected":     "Verbunden",
+	"connectedBody": "%s kann Hermesh jetzt verwenden.",
+	"oneMore":       "Verbunden – noch ein Schritt",
+	"setupBody":     "Installiere Hermesh auf deinem iPhone oder Mac, richte es mit diesem Konto ein und genehmige %s, sobald du gefragt wirst. Die App funktioniert danach sofort, ohne erneutes Verbinden.",
+	"download":      "Hermesh herunterladen",
+	"offlineBody":   "Genehmige %s beim nächsten Öffnen von Hermesh auf {device}. Die App funktioniert danach sofort, ohne erneutes Verbinden.",
+	"continue":      "Weiter zu %s",
+	"ended":         "Diese Verbindung wurde beendet",
+	"errorTitle":    "Verbindung nicht möglich",
+}
+
+var deErrors = map[string]string{
+	"This page needs the link the app opened.":                                                          "Diese Seite muss über den von der App geöffneten Link aufgerufen werden.",
+	"Open the connection from the app again, in this browser.":                                          "Starte die Verbindung erneut aus der App in diesem Browser.",
+	"This connection request has expired. Connect from the app again.":                                  "Diese Verbindungsanfrage ist abgelaufen. Verbinde erneut aus der App.",
+	"This connection request belongs to another account. Connect from the app again.":                   "Diese Verbindungsanfrage gehört zu einem anderen Konto. Verbinde erneut aus der App.",
+	"The app could not be identified. Connect from the app again.":                                      "Die App konnte nicht identifiziert werden. Verbinde erneut aus der App.",
+	"Something went wrong. Connect from the app again.":                                                 "Etwas ist schiefgelaufen. Verbinde erneut aus der App.",
+	"This request came from another site.":                                                              "Diese Anfrage stammt von einer anderen Website.",
+	"Sign in again, then connect from the app again.":                                                   "Melde dich erneut an und starte die Verbindung dann nochmals aus der App.",
+	"You have connected as many apps as Hermesh allows. Disconnect one in Hermesh, then connect again.": "Du hast die maximale Anzahl an Apps verbunden. Trenne zuerst eine Verbindung in Hermesh und versuche es erneut.",
+	"The app's request is missing client_id or redirect_uri.":                                           "In der Anfrage der App fehlt client_id oder redirect_uri.",
+	"The app is not registered here. Remove the connection in the app and add it again.":                "Die App ist hier nicht registriert. Entferne die Verbindung in der App und füge sie erneut hinzu.",
+	"The app asked to return to an address it did not register.":                                        "Die App hat eine nicht registrierte Rücksprungadresse angefordert.",
+	"Something went wrong. Try connecting again.":                                                       "Etwas ist schiefgelaufen. Bitte versuche erneut, eine Verbindung herzustellen.",
 }
 
 var jaText = map[string]string{

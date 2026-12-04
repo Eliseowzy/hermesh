@@ -482,7 +482,7 @@ final class FakeSignIn: @unchecked Sendable {
     func specifiers(_ s: String) -> [String] { s.matches(of: #/%(?:\d+\$)?(@|lld)/#).map { String($0.output.1) }.sorted() }
     let zh = try loadStrings("zh-Hans")
     #expect(!zh.isEmpty)
-    for locale in ["zh-Hans", "ja", "ko"] {
+    for locale in ["zh-Hans", "ja", "ko", "de"] {
         let entries = try loadStrings(locale)
         #expect(Set(entries.keys) == Set(zh.keys), "\(locale)")
         for (k, v) in entries {

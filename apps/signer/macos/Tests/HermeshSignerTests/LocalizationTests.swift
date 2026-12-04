@@ -21,7 +21,7 @@ private func specifiers(_ s: String) -> [String] {
 @Test func everyStringHasAChineseTranslation() throws {
     let entries = try chinese()
     #expect(!entries.isEmpty)
-    for locale in ["zh-Hans", "ja", "ko"] {
+    for locale in ["zh-Hans", "ja", "ko", "de"] {
         let localized = try strings(locale)
         #expect(Set(localized.keys) == Set(entries.keys), "\(locale)")
         for (key, text) in localized {
@@ -45,6 +45,8 @@ private func localizedBundle(_ parent: Bundle, _ locale: String) throws -> Bundl
     #expect(ja.localizedString(forKey: "Deny", value: nil, table: nil) == "拒否")
     let ko = try localizedBundle(.signer, "ko")
     #expect(ko.localizedString(forKey: "Deny", value: nil, table: nil) == "거부")
+    let de = try localizedBundle(.signer, "de")
+    #expect(de.localizedString(forKey: "Deny", value: nil, table: nil) == "Ablehnen")
 
     // The cards' text comes from HermeshKit's bundle, which the signer app carries too.
     let kit = HermeshKitResources.bundle
@@ -54,4 +56,6 @@ private func localizedBundle(_ parent: Bundle, _ locale: String) throws -> Bundl
     #expect(String(format: kitJa.localizedString(forKey: "Add project “%@” to %@", value: nil, table: nil), "demo", "環境「box」") == "環境「box」にプロジェクト「demo」を追加")
     let kitKo = try localizedBundle(kit, "ko")
     #expect(String(format: kitKo.localizedString(forKey: "Add project “%@” to %@", value: nil, table: nil), "demo", "환경 ‘box’") == "환경 ‘box’에 프로젝트 ‘demo’ 추가")
+    let kitDe = try localizedBundle(kit, "de")
+    #expect(String(format: kitDe.localizedString(forKey: "Add project “%@” to %@", value: nil, table: nil), "demo", "Umgebung „box“") == "Projekt „demo“ zu Umgebung „box“ hinzufügen")
 }

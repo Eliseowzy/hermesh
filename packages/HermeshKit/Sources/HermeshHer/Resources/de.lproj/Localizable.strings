@@ -1,0 +1,15 @@
+/* HermeshHer's text in German, by its English (the source, in the code). */
+
+"Hermesh on that computer is older and doesn’t have this yet. Update Hermesh there, then try again." = "Auf diesem Computer läuft eine ältere Version von Hermesh, die diese Funktion noch nicht unterstützt. Aktualisiere Hermesh dort und versuche es erneut.";
+"Delegate a sample task" = "Beispielaufgabe delegieren";
+"Simulate a failure" = "Fehler simulieren";
+"Retry sample task" = "Beispielaufgabe wiederholen";
+"Show sample result" = "Beispielergebnis anzeigen";
+"Explore Her with sample data. I can delegate a coding task, follow its checks and report back. Nothing is sent to a model or computer. Choose a sample below, or type a message to start the same simulated task." = "Entdecke Her mit Beispieldaten. Ich kann eine Coding-Aufgabe delegieren, ihre Prüfungen verfolgen und Bericht erstatten. Es wird nichts an ein Modell oder einen Computer gesendet. Wähle unten ein Beispiel aus oder gib eine Nachricht ein, um dieselbe simulierte Aufgabe zu starten.";
+"This demo uses sample tasks only. No real model, account, file or service is connected." = "Diese Demo nutzt nur Beispielaufgaben. Es sind keine echten Modelle, Konten, Dateien oder Dienste verbunden.";
+"Start a sample coding task?\nCodex · Linux Studio · hello-world\nSimulated only; no computer or agent will be contacted." = "Beispiel-Coding-Aufgabe starten?\nCodex · Linux Studio · hello-world\nNur simuliert; es wird kein Computer oder Agent kontaktiert.";
+"Permission denied. No sample task was started. You can try again; nothing was changed on a computer." = "Berechtigung abgelehnt. Es wurde keine Beispielaufgabe gestartet. Du kannst es erneut versuchen; auf keinem Computer wurde etwas geändert.";
+"The sample coding task is in progress. Inspect its card or Progress, stop it, or choose Show sample result to finish the simulation when you are ready." = "Die Beispiel-Coding-Aufgabe läuft. Sieh dir die Aufgabenkarte oder „Fortschritt“ an, stoppe sie oder wähle „Beispielergebnis anzeigen“, um die Simulation abzuschließen, sobald du bereit bist.";
+"The sample check failed. This is an intentional simulated error; no live task ran." = "Die Beispielprüfung ist fehlgeschlagen. Dies ist ein beabsichtigter simulierter Fehler; es wurde keine echte Aufgabe ausgeführt.";
+"Sample task complete. The preset change and two simulated tests passed. No code ran, no PR was created and nothing was pushed or merged." = "Beispielaufgabe abgeschlossen. Die vorgegebene Änderung und zwei simulierte Tests waren erfolgreich. Es wurde kein Code ausgeführt, kein PR erstellt und nichts gepusht oder gemergt.";
+"The simulated task was stopped. Try again when you are ready." = "Die simulierte Aufgabe wurde gestoppt. Versuche es erneut, sobald du bereit bist.";

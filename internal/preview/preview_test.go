@@ -256,7 +256,7 @@ func TestWords(t *testing.T) {
 		used[k] = true
 	}
 	verbs := regexp.MustCompile(`%(\[\d+\])?[sd]`)
-	for _, lang := range []string{"zh-CN", "ja", "ko"} {
+	for _, lang := range []string{"zh-CN", "ja", "ko", "de"} {
 		dict := wordsFor(lang)
 		for k := range used {
 			v, ok := dict[k]
@@ -281,6 +281,9 @@ func TestWords(t *testing.T) {
 	}
 	if cs, err := Cards([]*localv1.SigningRequest{request(t, add)}, Hints{MachineNames: map[string]string{"m_1": "vps-1"}}, "ko"); err != nil || cs[0].Title != "환경 vps-1에 프로젝트 “app” 추가" {
 		t.Fatalf("in Korean: %+v %v", cs, err)
+	}
+	if cs, err := Cards([]*localv1.SigningRequest{request(t, add)}, Hints{MachineNames: map[string]string{"m_1": "vps-1"}}, "de"); err != nil || cs[0].Title != "Projekt „app“ zu Umgebung vps-1 hinzufügen" {
+		t.Fatalf("in German: %+v %v", cs, err)
 	}
 }
 
@@ -339,6 +342,7 @@ func TestGrantRuntimeModeCeiling(t *testing.T) {
 		{"zh-CN", "更新 环境 vps-1上的 Codex 的网络代理（自定义代理）", "速度：快速"},
 		{"ja", "環境 vps-1 上の Codex のネットワークプロキシを更新（カスタムプロキシ）", "速度：高速"},
 		{"ko", "환경 vps-1의 Codex의 네트워크 프록시 업데이트 (사용자 지정 프록시)", "속도: 빠름"},
+		{"de", "Netzwerk-Proxy für Codex auf Umgebung vps-1 aktualisieren (Eigener Proxy)", "Geschwindigkeit: Schnell"},
 	} {
 		got, err := Cards([]*localv1.SigningRequest{request(t, proxyCmd), request(t, defaultsCmd)}, h, tc.lang)
 		if err != nil || got[0].Title != tc.wantProxy || !slices.Contains(got[1].Lines, tc.wantSpeed) {

@@ -30,6 +30,13 @@ body:lang(ko) {
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
+body:lang(de) {
+  width: 308px;
+}
+body:lang(de) :is(.hint, .line.whole) {
+  hyphens: auto;
+  overflow-wrap: break-word;
+}
 /* Holds the size of one line until the first answer, so the popup opens once rather than twice. */
 #root { min-height: 42px; padding: 4px; }
 #root.in { animation: in .14s var(--ease-out); }

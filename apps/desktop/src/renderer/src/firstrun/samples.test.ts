@@ -33,7 +33,7 @@ test("Her's show: 10 frames 2.1s apart, three acts starting at frames 0, 4 and 8
 
 test("Her's show: every wire it lights exists, and every word it says is in both languages", () => {
   for (const f of show) for (const [card] of f.go ?? []) assert.ok(showWires[card], card);
-  for (const lang of ["en", "zh-CN", "ja", "ko"]) {
+  for (const lang of ["en", "zh-CN", "ja", "ko", "de"]) {
     const s = words(lang).herStep.show;
     for (const f of show) {
       assert.ok(s[f.say], `${lang} herStep.show.${f.say}`);
@@ -56,7 +56,7 @@ test("the connection map: 7 messages 2.4s apart, along wires that exist, in both
   assert.deepEqual(messages[0].wires, [["you-cx", false]]);
   assert.deepEqual(messages[1].wires, [["you-cx", true]]);
   for (const m of messages) for (const [w] of m.wires) assert.ok(meshWires[w], w);
-  for (const lang of ["en", "zh-CN", "ja", "ko"]) {
+  for (const lang of ["en", "zh-CN", "ja", "ko", "de"]) {
     const n = words(lang).net;
     for (const m of messages) {
       assert.ok(n[m.say], `${lang} net.${m.say}`);

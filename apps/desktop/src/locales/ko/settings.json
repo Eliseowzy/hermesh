@@ -59,7 +59,8 @@
       "en": "English",
       "zh-CN": "简体中文",
       "ja": "日本語",
-      "ko": "한국어"
+      "ko": "한국어",
+      "de": "Deutsch"
     },
     "restartHint": "Hermesh를 다시 시작하면 적용됩니다.",
     "restartNow": "지금 다시 시작"

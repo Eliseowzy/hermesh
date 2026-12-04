@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 250" width="1000" height="250" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+<title>Was der Server sieht</title>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#2F6BF0"/></marker>
+<linearGradient id="rim" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0891B2"/><stop offset="0.5" stop-color="#2F6BF0"/><stop offset="1" stop-color="#6D3CF0"/></linearGradient></defs>
+<rect x="16" y="30" width="264" height="150" rx="16" fill="#f6f8fa" stroke="#d0d7de"/>
+<text x="34" y="62" font-size="15" font-weight="600" fill="#1f2328">Her · Mac mini</text><text x="34" y="83" font-size="13" fill="#59636e">sendet</text>
+<rect x="34" y="104" width="228" height="46" rx="14" fill="#3D5BFF"/><text x="148" y="132" text-anchor="middle" font-size="14" fill="#ffffff">#218 beheben und PR öffnen</text>
+<rect x="720" y="30" width="264" height="150" rx="16" fill="#f6f8fa" stroke="#d0d7de"/>
+<text x="738" y="62" font-size="15" font-weight="600" fill="#1f2328">Claude Code · MacBook Pro</text><text x="738" y="83" font-size="13" fill="#59636e">empfängt</text>
+<rect x="738" y="104" width="228" height="46" rx="14" fill="#3D5BFF"/><text x="852" y="132" text-anchor="middle" font-size="14" fill="#ffffff">#218 beheben und PR öffnen</text>
+<rect x="385" y="20" width="230" height="170" rx="16" fill="#ffffff" stroke="url(#rim)" stroke-width="2"/>
+<text x="500" y="50" text-anchor="middle" font-size="15" font-weight="600" fill="#1f2328">Relay-Server</text><text x="500" y="70" text-anchor="middle" font-size="12" fill="#59636e">sieht nur dies und leitet weiter</text>
+<text x="500" y="100" text-anchor="middle" font-size="13" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="#8c959f">29 8a eb 4c ad 0e 6f d0 31</text>
+<text x="500" y="122" text-anchor="middle" font-size="13" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="#8c959f">92 f3 54 b5 16 77 d8 39 9a</text>
+<text x="500" y="144" text-anchor="middle" font-size="13" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="#8c959f">fb 5c bd 1e 7f e0 41 a2 03</text>
+<text x="500" y="166" text-anchor="middle" font-size="13" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="#8c959f">64 c5 26 87 e8 49 aa 0b 6c</text>
+<line x1="286" y1="127" x2="378" y2="127" stroke="#2F6BF0" stroke-width="2" marker-end="url(#a)"/><text x="332.0" y="116" text-anchor="middle" font-size="11.5" fill="#59636e">🔒 Ende-zu-Ende</text>
+<line x1="622" y1="127" x2="714" y2="127" stroke="#2F6BF0" stroke-width="2" marker-end="url(#a)"/><text x="668.0" y="116" text-anchor="middle" font-size="11.5" fill="#59636e">🔒 Ende-zu-Ende</text>
+<text x="500" y="228" text-anchor="middle" font-size="13" fill="#59636e">Ob hermesh.io oder eigener Server: Er kann nichts mitlesen und keinen Befehl fälschen</text></svg>

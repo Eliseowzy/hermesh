@@ -43,6 +43,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createWindowsInstaller } from "electron-winstaller";
 import { releaseCatalog } from "../src/shared/update.ts";
+import deNotes from "../src/locales/de/releases.json" with { type: "json" };
 import enNotes from "../src/locales/en/releases.json" with { type: "json" };
 import jaNotes from "../src/locales/ja/releases.json" with { type: "json" };
 import koNotes from "../src/locales/ko/releases.json" with { type: "json" };
@@ -151,7 +152,7 @@ const [built] = await packager({
 });
 fs.renameSync(built, layout);
 // Chromium's own words: only the app's languages stay.
-for (const f of fs.readdirSync(path.join(layout, "locales"))) if (!["en-US.pak", "zh-CN.pak", "ja.pak", "ko.pak"].includes(f)) fs.rmSync(path.join(layout, "locales", f));
+for (const f of fs.readdirSync(path.join(layout, "locales"))) if (!["en-US.pak", "zh-CN.pak", "ja.pak", "ko.pak", "de.pak"].includes(f)) fs.rmSync(path.join(layout, "locales", f));
 
 step("flipping Electron fuses");
 // As on the Mac (packager embeds the asar's digest in Hermesh.exe).
@@ -236,7 +237,7 @@ if (onWindows) {
   const feed = path.join(dist, `RELEASES-win32-${arch}.json`);
   fs.writeFileSync(feed, JSON.stringify({
     currentRelease: version,
-    hermeshNotes: releaseCatalog(enNotes, zhNotes, version, jaNotes, koNotes),
+    hermeshNotes: releaseCatalog(enNotes, zhNotes, version, jaNotes, koNotes, deNotes),
     package: { url: `${releaseURL}/${path.basename(nupkg)}`, sha256: createHash("sha256").update(fs.readFileSync(nupkg)).digest("hex"), releases },
   }, null, 2));
   if (process.env.RELEASE_SIGNING_KEY_FILE) fs.writeFileSync(`${feed}.sig`, sign("sha256", fs.readFileSync(feed), fs.readFileSync(process.env.RELEASE_SIGNING_KEY_FILE, "utf8")));

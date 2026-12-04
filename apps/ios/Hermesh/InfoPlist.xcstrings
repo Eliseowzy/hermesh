@@ -31,6 +31,12 @@
       "comment" : "Privacy - Camera Usage Description",
       "extractionState" : "extracted_with_value",
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hermesh nutzt die Kamera, um den Kopplungscode zu scannen, den eine Umgebung beim Hinzufügen anzeigt."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "new",
@@ -61,6 +67,12 @@
       "comment" : "Privacy - Face ID Usage Description",
       "extractionState" : "extracted_with_value",
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hermesh nutzt Face ID, um Verbindungen und Änderungen mit deinem Eigentümerschlüssel zu genehmigen."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "new",
@@ -91,6 +103,12 @@
       "comment" : "Privacy - Local Network Usage Description",
       "extractionState" : "extracted_with_value",
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hermesh nutzt das lokale Netzwerk für latenzarme Direktverbindungen und die Bildschirmsteuerung deiner Umgebungen."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "new",
@@ -121,6 +139,12 @@
       "comment" : "Privacy - Photo Library Additions Usage Description",
       "extractionState" : "extracted_with_value",
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hermesh sichert ausgewählte Bildschirmfotos und Bilder aus Sitzungen auf deinen Wunsch in deiner Fotomediathek."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "new",

@@ -59,7 +59,8 @@
       "en": "English",
       "zh-CN": "简体中文",
       "ja": "日本語",
-      "ko": "한국어"
+      "ko": "한국어",
+      "de": "Deutsch"
     },
     "restartHint": "Hermesh の再起動後に反映されます。",
     "restartNow": "今すぐ再起動"

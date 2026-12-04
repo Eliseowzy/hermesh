@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
   <key>CFBundleDevelopmentRegion</key><string>en</string>
-  <key>CFBundleLocalizations</key><array><string>en</string><string>zh-Hans</string><string>ja</string><string>ko</string></array>
+  <key>CFBundleLocalizations</key><array><string>en</string><string>zh-Hans</string><string>ja</string><string>ko</string><string>de</string></array>
   <key>CFBundleIdentifier</key><string>com.hermesh.app.signer</string>
   <key>CFBundleName</key><string>Hermesh Signer</string>
   <key>CFBundleDisplayName</key><string>Hermesh Signer</string>

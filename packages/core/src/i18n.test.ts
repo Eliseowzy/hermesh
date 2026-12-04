@@ -128,6 +128,28 @@ describe("Korean", () => {
   });
 });
 
+describe("German", () => {
+  beforeAll(async () => {
+    await i18n.changeLanguage("de");
+  });
+  afterAll(async () => {
+    await i18n.changeLanguage("zh-CN");
+  });
+
+  test("failures, times, token counts and steps", () => {
+    expect(failureTitle(FailureKind.CONTEXT_OVERFLOW)).toBe("Kontext voll");
+    expect(failureHeadline(FailureKind.START_FAILED, "Codex")).toBe("Codex konnte nicht gestartet werden");
+    const kinds = Object.values(FailureKind).filter((k): k is FailureKind => typeof k === "number" && k !== FailureKind.UNSPECIFIED && k !== FailureKind.INTERRUPTED && k !== FailureKind.UNKNOWN);
+    expect(kinds.filter((k) => failureHeadline(k, "Codex") === "Bei Codex ist ein Fehler aufgetreten")).toEqual([]);
+    expect(agoText(at(-30), now)).toBe("gerade eben");
+    expect(agoText(at(-12 * 60), now)).toBe("vor 12 Min.");
+    expect(minutesLeft(at(21 * 60 + 5), now)).toBe("noch 22 Min.");
+    expect([999, 1500, 999_999, 1_000_000, 1_500_000, 999_000_000_000n, 1_000_000_000_000n].map(tokensText)).toEqual(["999", "1K", "999K", "1 Mio.", "1,5 Mio.", "999 Mrd.", "1 Bio."]);
+    const call = (kind: string) => ({ call: create(ToolCallSchema, { kind }) });
+    expect(stepSummary([call("read"), call("read"), call("shell")])).toBe("2 Dateien gelesen · 1 Befehl ausgeführt");
+  });
+});
+
 test("the language for the system's preferred languages", () => {
   const cases: [string[], string][] = [
     [["zh-Hans-CN"], "zh-CN"],
@@ -141,6 +163,10 @@ test("the language for the system's preferred languages", () => {
     [["ko-KR"], "ko"],
     [["ko_KR"], "ko"],
     [["ko"], "ko"],
+    [["de-DE"], "de"],
+    [["de_AT"], "de"],
+    [["de"], "de"],
+    [["fr-FR", "de-CH"], "de"],
     [["zh-Hant-TW", "ja-JP"], "ja"],
     [["fr-FR", "ko-KR"], "ko"],
     [["en-GB"], "en"],

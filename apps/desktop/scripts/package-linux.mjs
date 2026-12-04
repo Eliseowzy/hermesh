@@ -35,6 +35,7 @@ import { createHash, sign } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { releaseCatalog } from "../src/shared/update.ts";
+import deNotes from "../src/locales/de/releases.json" with { type: "json" };
 import enNotes from "../src/locales/en/releases.json" with { type: "json" };
 import jaNotes from "../src/locales/ja/releases.json" with { type: "json" };
 import koNotes from "../src/locales/ko/releases.json" with { type: "json" };
@@ -129,7 +130,7 @@ const [built] = await packager({
 });
 fs.renameSync(built, layout);
 // Chromium's own words: only the app's languages stay.
-for (const f of fs.readdirSync(path.join(layout, "locales"))) if (!["en-US.pak", "zh-CN.pak", "ja.pak", "ko.pak"].includes(f)) fs.rmSync(path.join(layout, "locales", f));
+for (const f of fs.readdirSync(path.join(layout, "locales"))) if (!["en-US.pak", "zh-CN.pak", "ja.pak", "ko.pak", "de.pak"].includes(f)) fs.rmSync(path.join(layout, "locales", f));
 
 step("flipping Electron fuses");
 // As on the Mac and Windows, but for cookie encryption: on Linux its key is the desktop keyring's, and
@@ -265,7 +266,7 @@ const releaseURL = process.env.HERMESH_RELEASE_URL || `https://github.com/hermes
 const feed = path.join(dist, `RELEASES-linux-${arch}.json`);
 fs.writeFileSync(feed, JSON.stringify({
   currentRelease: version,
-  hermeshNotes: releaseCatalog(enNotes, zhNotes, version, jaNotes, koNotes),
+  hermeshNotes: releaseCatalog(enNotes, zhNotes, version, jaNotes, koNotes, deNotes),
   packages: Object.fromEntries(Object.entries(packages).map(([kind, file]) => [kind, {
     url: `${releaseURL}/${path.basename(file)}`,
     sha256: createHash("sha256").update(fs.readFileSync(file)).digest("hex"),

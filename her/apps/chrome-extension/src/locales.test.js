@@ -9,7 +9,8 @@ const en = JSON.parse(read("../_locales/en/messages.json"));
 const zh = JSON.parse(read("../_locales/zh_CN/messages.json"));
 const ja = JSON.parse(read("../_locales/ja/messages.json"));
 const ko = JSON.parse(read("../_locales/ko/messages.json"));
-const all = { en, zh_CN: zh, ja, ko };
+const de = JSON.parse(read("../_locales/de/messages.json"));
+const all = { en, zh_CN: zh, ja, ko, de };
 const placeholders = (s) => [...s.matchAll(/\$\d+/g)].map((m) => m[0]).sort();
 
 test("every language has every message and placeholder", () => {
@@ -40,7 +41,7 @@ test("every message the manifest, the page and the worker name is there", () => 
 test("they speak of Her and Hermesh, as the apps do", () => {
   for (const [lang, messages] of Object.entries(all)) {
     for (const [name, { message }] of Object.entries(messages)) {
-      assert.doesNotMatch(message, /finx|agent|智能体|エージェント|에이전트|マシン|머신/i, `${lang}: ${name}`);
+      assert.doesNotMatch(message, /finx|agent|智能体|エージェント|에이전트|マシン|머신|\bMaschinen?\b/i, `${lang}: ${name}`);
     }
   }
 });

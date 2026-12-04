@@ -40,7 +40,7 @@ test("every name the page shows is in each language", async () => {
   const names = [null, ...["connecting", "not_open", "missing", "outdated"].map((host) => state({ host })), state({ host: "connecting", stuck: true }), state({ inUse: false })]
     .map(headline)
     .flatMap((l) => [l.title, l.hint, l.action?.label].filter(Boolean));
-  for (const lang of ["en", "zh_CN", "ja", "ko"]) {
+  for (const lang of ["en", "zh_CN", "ja", "ko", "de"]) {
     const messages = JSON.parse(readFileSync(new URL(`../_locales/${lang}/messages.json`, import.meta.url), "utf8"));
     for (const name of names) assert.ok(messages[name]?.message, `${lang}: ${name}`);
   }

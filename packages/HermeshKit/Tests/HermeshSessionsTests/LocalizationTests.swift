@@ -12,10 +12,13 @@ import Testing
     let zh = try loadStrings("zh-Hans")
     let ja = try loadStrings("ja")
     let ko = try loadStrings("ko")
+    let de = try loadStrings("de")
     #expect(Set(ja.keys) == Set(zh.keys))
     #expect(Set(ko.keys) == Set(zh.keys))
+    #expect(Set(de.keys) == Set(zh.keys))
     #expect(ja[", "] == "、")
     #expect(ko[", "] == ", ")
+    #expect(de[", "] == ", ")
 
     let sources = try FileManager.default.contentsOfDirectory(at: root.appendingPathComponent("Sources/HermeshSessions"), includingPropertiesForKeys: nil)
         .filter { $0.pathExtension == "swift" }
@@ -32,7 +35,7 @@ import Testing
     }
     #expect(keys.count > 80)
     func specifiers(_ s: String) -> [String] { s.matches(of: #/%(?:\d+\$)?(@|lld)/#).map { String($0.output.1) }.sorted() }
-    for (locale, table) in [("zh-Hans", zh), ("ja", ja), ("ko", ko)] {
+    for (locale, table) in [("zh-Hans", zh), ("ja", ja), ("ko", ko), ("de", de)] {
         for k in keys {
             guard let t = table[k] else { Issue.record("no \(locale) for \(k)"); continue }
             #expect(!t.isEmpty, "\(locale): \(k)")
@@ -58,4 +61,8 @@ import Testing
     let ko = try bundle(for: "ko")
     #expect(ko.localizedString(forKey: "verb.running", value: nil, table: nil) == "실행 중")
     #expect(ko.localizedString(forKey: "Running", value: nil, table: nil) == "실행 중")
+
+    let de = try bundle(for: "de")
+    #expect(de.localizedString(forKey: "verb.running", value: nil, table: nil) == "Läuft")
+    #expect(de.localizedString(forKey: "Running", value: nil, table: nil) == "Läuft")
 }

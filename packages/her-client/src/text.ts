@@ -23,6 +23,7 @@ export function clockText(seconds: number): string {
 const chineseUnits = [[1000n, "千"], [10_000n, "万"], [100_000_000n, "亿"], [1_000_000_000_000n, "万亿"]] as const;
 const japaneseUnits = [[1000n, "千"], [10_000n, "万"], [100_000_000n, "億"], [1_000_000_000_000n, "兆"]] as const;
 const koreanUnits = [[10_000n, "만"], [100_000_000n, "억"], [1_000_000_000_000n, "조"]] as const;
+const germanUnits = [[1_000_000n, " Mio."], [1_000_000_000n, " Mrd."], [1_000_000_000_000n, " Bio."]] as const;
 const englishUnits = [[1_000_000n, "M"], [1_000_000_000n, "B"], [1_000_000_000_000n, "T"]] as const;
 
 const myriadUnits: Record<string, readonly (readonly [bigint, string])[]> = {
@@ -43,7 +44,7 @@ export function tokensText(n: number | bigint, language = "en"): string {
   if (!cjk && n < 1_000_000) return `${Math.trunc(Number(n) / 1000)}K`;
 
   const count = typeof n === "bigint" ? n : BigInt(Math.trunc(n));
-  const units = cjk ?? englishUnits;
+  const units = cjk ?? (lang === "de" ? germanUnits : englishUnits);
   let unit: readonly [bigint, string] = units[0];
   for (const next of units) {
     // Promote when rounding to one decimal would reach the next unit.
@@ -51,14 +52,16 @@ export function tokensText(n: number | bigint, language = "en"): string {
     unit = next;
   }
   const [scale, suffix] = unit;
-  if (suffix === "M") {
+  if (suffix === "M" || suffix === " Mio.") {
     // Match the native overview's printf rounding at an exact x.25 million tie.
     const v = Number(count);
     const millions = v % 1_000_000 === 250_000 ? `${Math.trunc(v / 1e6)}.2` : (v / 1e6).toFixed(1);
-    return `${millions.replace(/\.0$/, "")}M`;
+    const num = millions.replace(/\.0$/, "");
+    return `${lang === "de" ? num.replace(".", ",") : num}${suffix}`;
   }
   const tenths = (count + scale / 20n) / (scale / 10n);
-  return `${Number(tenths) / 10}${suffix}`;
+  const formatted = String(Number(tenths) / 10);
+  return `${lang === "de" ? formatted.replace(".", ",") : formatted}${suffix}`;
 }
 
 /** ¥0.42, $1.20; small amounts keep enough digits to show they are not nothing. */

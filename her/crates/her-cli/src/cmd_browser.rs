@@ -509,6 +509,7 @@ const EXTENSION_FILES: &[(&str, &[u8])] = &[
     extension_file!("icons/32.png"),
     extension_file!("icons/48.png"),
     extension_file!("icons/128.png"),
+    extension_file!("_locales/de/messages.json"),
     extension_file!("_locales/en/messages.json"),
     extension_file!("_locales/ja/messages.json"),
     extension_file!("_locales/ko/messages.json"),

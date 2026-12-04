@@ -1,0 +1,202 @@
+{
+  "title": "Übersicht",
+  "views": {
+    "label": "Ansicht",
+    "live": "Live",
+    "usage": "Nutzung",
+    "limits": "Limits"
+  },
+  "day": "{{weekday}}, {{date}}",
+  "listSeparator": ", ",
+  "thisMac": "Dieser Mac",
+  "thisMac_win": "Dieser PC",
+  "thisMac_linux": "Dieser Computer",
+  "add": {
+    "newGrant": "Agent verbinden…",
+    "addMachine": "Umgebung hinzufügen…",
+    "addProject": "Projekt hinzufügen…",
+    "enterCode": "Kopplungscode eingeben…"
+  },
+  "unreachable": {
+    "offline": "<b>{{name}} ist offline</b>; die Aufgaben dort können derzeit nicht angezeigt werden",
+    "notResponding": "<b>{{name}} reagiert nicht</b>; Aufgaben fehlen möglicherweise",
+    "many": "<b>{{count}} Umgebungen nicht erreichbar</b>; ihre Aufgaben können derzeit nicht angezeigt werden",
+    "retrying": "Neuer Versuch",
+    "lastOnline": "Zuletzt online {{ago}} · erscheinen wieder, sobald verbunden",
+    "reconnect": "Erscheinen wieder, sobald verbunden"
+  },
+  "attention": {
+    "title": "Braucht dich",
+    "pairingDetail": "{{device}} · Bestätigungscode <code>{{code}}</code>",
+    "verify": "Prüfen",
+    "review": "Prüfen",
+    "expires_one": "Zugriff für „{{label}}“ läuft in {{count}} Tag ab",
+    "expires_other": "Zugriff für „{{label}}“ läuft in {{count}} Tagen ab",
+    "expiresDetail": "Danach kann der Agent deine Umgebungen nicht mehr nutzen und laufende Aufgaben werden unterbrochen",
+    "renew": "Verlängern…",
+    "pairingDevice": "„{{label}}“ möchte dein vertrauenswürdiges Gerät werden",
+    "pairingClient": "„{{label}}“ möchte sich mit deinem Computer verbinden",
+    "pairingMachine": "„{{label}}“ möchte als Umgebung beitreten",
+    "signer": "Neue Version von Hermesh Signer",
+    "signerDetail": "Dieser PC nutzt {{version}}. Aktualisiere ihn, damit er Anfragen für diese Version von Hermesh signieren kann. Windows fragt einmal nach deiner Zustimmung",
+    "updateSigner": "Aktualisieren…",
+    "signerUpdated": "Signer aktualisiert",
+    "open": "Öffnen"
+  },
+  "map": {
+    "title": "Verbindungen",
+    "moreGrants_one": "{{count}} weiterer Agent",
+    "moreGrants_other": "{{count}} weitere Agenten",
+    "moreMachines_one": "{{count}} weitere Umgebung",
+    "moreMachines_other": "{{count}} weitere Umgebungen",
+    "moreProjects_one": "{{count}} weiteres Projekt",
+    "moreProjects_other": "{{count}} weitere Projekte",
+    "backToAll": "Zurück zu allen Aufgaben",
+    "encrypted": "Ende-zu-Ende-verschlüsselt",
+    "notSignedIn": "Nicht angemeldet",
+    "paused": "Pausiert",
+    "offline": "Offline",
+    "personalAgent": "Persönlicher Agent",
+    "expiresToday": "Läuft heute ab",
+    "expiresIn_one": "Läuft in {{count}} Tag ab",
+    "expiresIn_other": "Läuft in {{count}} Tagen ab",
+    "machineSettings": "Umgebungseinstellungen…",
+    "notYet": "Noch keine Aufgaben",
+    "accepting": "Nimmt Aufgaben an"
+  },
+  "working": {
+    "manageAccess": "Zugriff verwalten…",
+    "noneThrough": "Keine aktiven Aufgaben für diese Auswahl.",
+    "matches": "· {{count}}",
+    "showAll": "Alle anzeigen",
+    "disconnected": "Getrennter Agent",
+    "byGrant": "Aufgaben gestartet von {{label}}",
+    "byYou": "Von dir gestartete Aufgaben",
+    "onMachine": "Aufgaben auf {{machine}}",
+    "inProject": "Aufgaben im Projekt {{project}}",
+    "waiting": "Wartet auf dich",
+    "crashed": "Abgestürzt",
+    "failed": "Fehlgeschlagen",
+    "nothingRuns": "Keine aktiven Aufgaben",
+    "nothingRunsHint": "Sobald ein Agent arbeitet, erscheinen seine Aufgaben hier und die Verbindungskarte leuchtet auf."
+  },
+  "usage": {
+    "title": "Nutzung",
+    "cells": "{{tokens}} Tokens im letzten Jahr, aktiv an {{active}} Tagen",
+    "less": "Weniger",
+    "more": "Mehr",
+    "noUsage": "Keine Nutzung",
+    "syncing": "Synchronisiere Daten von {{machines}}…",
+    "behind": "{{machines}} gezählt bis {{time}}",
+    "range": {
+      "today": "Heute",
+      "week": "7 Tage",
+      "month": "30 Tage"
+    },
+    "filter": {
+      "range": "Zeitraum",
+      "agent": "Agent-Anbieter",
+      "place": "Umgebung / Projekt",
+      "client": "Absender",
+      "all": "Alle",
+      "allProjects": "Alle Projekte",
+      "counts_one": "{{count}} Aufgabe · {{tokens}} Tokens",
+      "counts_other": "{{count}} Aufgaben · {{tokens}} Tokens",
+      "none": "Keine Aufgaben"
+    },
+    "group": {
+      "label": "Gruppieren",
+      "agent": "Agent-Anbieter",
+      "place": "Umgebung / Projekt",
+      "total": "Keine",
+      "other": "Sonstige"
+    },
+    "sessions": {
+      "title": "Aufgaben",
+      "unit_one": "Aufgabe ausgeführt",
+      "unit_other": "Aufgaben ausgeführt",
+      "done": "Erledigt",
+      "failed": "Fehlgeschlagen",
+      "failedTurns_one": "{{count}} Durchlauf",
+      "failedTurns_other": "{{count}} Durchläufe",
+      "busy": "Arbeitszeit"
+    },
+    "tokens": {
+      "title": "Tokens",
+      "unit": "Tokens",
+      "input": "Eingabe",
+      "output": "Ausgabe"
+    },
+    "delta": {
+      "today": "ggü. gestern um diese Zeit",
+      "week": "ggü. den 7 Tagen davor",
+      "month": "ggü. den 30 Tagen davor"
+    },
+    "duration": {
+      "under": "Unter 1 Min.",
+      "minutes": "{{m}} Min.",
+      "hours": "{{h}} Std.",
+      "hoursMinutes": "{{h}} Std. {{m}} Min."
+    },
+    "year": {
+      "title": "Letztes Jahr",
+      "summary": "{{active}} aktive Tage · {{streak}} Tage in Folge"
+    },
+    "now": "Jetzt",
+    "today": "Heute",
+    "hour": "{{h}}:00",
+    "tip": {
+      "sessions_one": "{{count}} Aufgabe ausgeführt",
+      "sessions_other": "{{count}} Aufgaben ausgeführt",
+      "tokens": "{{tokens}} Tokens"
+    },
+    "cache": "Die Eingabe umfasst auch Tokens, die jeder Anbieter aus seinem Cache gelesen oder dorthin geschrieben hat."
+  },
+  "card": {
+    "ownKey": "Persönlicher Agent · behält eigenen Schlüssel",
+    "custodian": "Schlüssel verwaltet von {{host}}",
+    "fullAccess": "Vollzugriff gewährt: In diesen Projekten darf er Dateien lesen und ändern sowie Befehle ausführen — genau wie du im Terminal.",
+    "projects": "Projekte hier",
+    "allProjects": "Alle Projekte",
+    "agents": "Agent-Anbieter",
+    "allAgents": "Alle Agent-Anbieter",
+    "expiry": "Ablauf",
+    "daysLeft_one": "Noch {{count}} Tag · {{date}}",
+    "daysLeft_other": "Noch {{count}} Tage · {{date}}",
+    "noExpiry": "Unbegrenzt gültig",
+    "here": "Auf diesem Mac",
+    "here_win": "Auf diesem PC",
+    "here_linux": "Auf diesem Computer",
+    "seen_one": "{{count}} Aufgabe heute · zuletzt aktiv {{ago}}",
+    "seen_other": "{{count}} Aufgaben heute · zuletzt aktiv {{ago}}",
+    "revokeElsewhere": "Um den Zugriff zu entziehen, verwende eines deiner vertrauenswürdigen Geräte."
+  },
+  "limits": {
+    "title": "Limits",
+    "left": "übrig",
+    "allowance": "Kontingent",
+    "time": "Zeit",
+    "reported": "Gemeldet von {{machine}} · {{ago}}",
+    "window": {
+      "m300": "5-Stunden-Fenster",
+      "m10080": "Wochenfenster",
+      "hours_one": "{{count}}-Stunden-Fenster",
+      "hours_other": "{{count}}-Stunden-Fenster",
+      "days_one": "{{count}}-Tage-Fenster",
+      "days_other": "{{count}}-Tage-Fenster"
+    },
+    "resets": "Wird um {{time}} zurückgesetzt",
+    "resetsOn": "Wird {{day}} um {{time}} zurückgesetzt",
+    "untilHours": "Noch {{h}} Std. {{m}} Min.",
+    "untilWholeHours_one": "Noch {{count}} Std.",
+    "untilWholeHours_other": "Noch {{count}} Std.",
+    "untilMinutes_one": "Noch {{count}} Min.",
+    "untilMinutes_other": "Noch {{count}} Min.",
+    "none": "Meldet keine Kontingentdaten",
+    "noCompliantQuery": "Nutzungslimits sind noch nicht über eine offizielle API abrufbar",
+    "notYet": "Noch nicht gelesen; erscheint nach Anmeldung mit einem Abonnement",
+    "stale": "Zeitfenster zurückgesetzt; aktualisiert sich bei der nächsten Prüfung oder Ausführung",
+    "notStarted": "Zählung beginnt bei der ersten Nutzung",
+    "foot": "Jeder Anbieter meldet seine eigenen Limits: Beim Öffnen dieser Seite fragt Hermesh Claude Code und Codex auf diesem Mac ab, und auch das Ausführen einer Aufgabe aktualisiert sie. Hermesh reicht die Werte nur weiter und liest deine Konten nicht aus. Für andere Computer werden die zuletzt gemeldeten Werte angezeigt."
+  }
+}

@@ -122,6 +122,9 @@ Protocol version 2. Generated from `her protocol schema` by `tools/gen-protocol-
 | `browser/cancel_wait` | `BrowserSessionParams` | `Empty` | Parameters of `browser/allow` and `browser/cancel_wait`. |
 | `browser/close_tabs` | `BrowserCloseTabsParams` | `Empty` | Parameters of `browser/close_tabs`. |
 | `browser/install` | — | `Empty` | The result of methods that return nothing: `{}`. |
+| `browser/live_input` | `BrowserLiveInputParams` | `Empty` | Parameters of `browser/live_input`. |
+| `browser/live_start` | `BrowserLiveStartParams` | `BrowserLiveStartResult` | Parameters of `browser/live_start`. |
+| `browser/live_stop` | `BrowserLiveStopParams` | `Empty` | Parameters of `browser/live_stop`. |
 | `browser/open_setup` | `BrowserOpenSetupParams` | `Empty` | Parameters of `browser/open_setup`. |
 | `browser/reveal` | `BrowserRevealParams` | `Empty` | Parameters of `browser/reveal`. |
 | `browser/site_icon` | `BrowserSiteIconParams` | `BrowserSiteIconResult` | Parameters of `browser/site_icon`. |
@@ -182,6 +185,7 @@ Protocol version 2. Generated from `her protocol schema` by `tools/gen-protocol-
 | `ai/action_progress` | `AiActionProgress` | stable |
 | `bots/changed` | `BotsChangedParams` | experimental |
 | `browser/changed` | `BrowserStatus` | experimental |
+| `browser/live_frame` | `BrowserLiveFrame` | experimental |
 | `config/changed` | `ConfigChangedParams` | stable |
 | `deck/changed` | `DeckChangedParams` | stable |
 | `deck/proposal` | `DeckProposalEvent` | stable |

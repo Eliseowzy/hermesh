@@ -263,6 +263,7 @@ public func agentTitle(_ id: String) -> String {
     case "qoder-cn": "Qoder CN"
     case "deepseek": "DeepSeek Harness"
     case "codebuddy": "CodeBuddy Code"
+    case "minimax": "MiniMax Code"
     case "grok": "Grok"
     // Her, the provider of her own conversations (docs/her-conversations.md).
     case "her": "Her"
@@ -278,6 +279,7 @@ public func agentShortTitle(_ id: String) -> String {
     case "codebuddy": "CodeBuddy"
     case "deepseek": "DeepSeek"
     case "gemini": "Gemini"
+    case "minimax": "MiniMax"
     default: agentTitle(id)
     }
 }

@@ -88,6 +88,7 @@ const terminalCommands: Record<TerminalCommand, string> = {
   qwenLogin: "qwen",
   kimiLogin: "kimi",
   codebuddyLogin: "codebuddy",
+  minimaxLogin: "mcode login",
   grokLogin: "grok",
   auggieLogin: "auggie login",
 };

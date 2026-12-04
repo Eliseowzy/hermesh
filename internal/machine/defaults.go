@@ -35,7 +35,7 @@ const (
 )
 
 var (
-	modelRE  = regexp.MustCompile(`^[A-Za-z0-9._:/\[\]-]{0,100}$`)
+	modelRE  = regexp.MustCompile(`^[A-Za-z0-9._:/%~+@\[\]-]{0,160}$`)
 	effortRE = regexp.MustCompile(`^[a-z]{0,16}$`)
 )
 

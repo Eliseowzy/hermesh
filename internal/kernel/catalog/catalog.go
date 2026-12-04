@@ -168,6 +168,7 @@ func DefaultInstances(includeScripted bool) []*sessionv1.ProviderInstanceConfig 
 		"qoder-cn":    "Qoder CN",
 		"deepseek":    "DeepSeek",
 		"codebuddy":   "CodeBuddy",
+		"minimax":     "MiniMax Code",
 		"grok":        "Grok",
 	}
 	for _, a := range acp.Agents {

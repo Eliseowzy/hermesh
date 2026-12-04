@@ -9,7 +9,7 @@ const acp = {
   opencode: ['opencode', 'acp'], qwen: ['qwen', '--acp'], goose: ['goose', 'acp'],
   auggie: ['auggie', '--acp'], kimi: ['kimi', 'acp'], kiro: ['kiro-cli', 'acp'],
   qoder: ['qodercli', '--acp'], deepseek: ['dsh', '--profile', 'acp'],
-  codebuddy: ['codebuddy', '--acp'], grok: ['grok', '--no-auto-update', 'agent', 'stdio'],
+  codebuddy: ['codebuddy', '--acp'], minimax: ['mcode', 'acp'], grok: ['grok', '--no-auto-update', 'agent', 'stdio'],
 };
 const drivers = {
   ...acp, claude: ['claude', '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose'],

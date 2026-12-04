@@ -88,9 +88,11 @@ Qoder 是 ACP agent（`qodercli --acp`）。Qoder CN 是另一个提供方：自
 - **被别处打开**：Qoder 没有可靠的方式得知会话正在别的进程里打开（它只在遥测临时目录记下进程启动时的会话），而且允许两个进程同时载入同一会话，所以 Hermesh 在同一会话里继续，不转副本。实测（Qoder CN 1.1.104）另一个进程载入着会话时，Hermesh 的消息正常写入原会话。
 - Qoder App 不属于项目的对话放在 `~/Documents/Qoder/<日期>/<编号>`，和 Codex 的一样算临时位置；`.qoder/worktrees` 同理。
 
-### 3.3 Antigravity
+### 3.3 Antigravity 与 MiniMax Code
 
-Antigravity 是 ACP agent（`agy acp`），走协议本身：`session/list` 列出会话（带文件夹、标题、更新时间，不需要登录），`session/load` 回放对话（用户消息和回复取文字，思考和工具调用不取；回放结果里的当前模型只有在它列出的可用模型里时，才作为续接用的模型，否则用默认模型）。
+Antigravity（`agy acp`）与 MiniMax Code（`mcode acp`）走 ACP 协议本身：`session/list` 列出会话（带文件夹、标题、更新时间），`session/load` 回放对话（用户消息和回复取文字，思考和工具调用不取；回放结果里的当前模型与思考档位不管是走 `configOptions` 还是旧 `models` 字段，只要在它列出的可用项里，就作为续接用的模型与推理力度，否则用默认模型）。
+
+- MiniMax Code 0.8.2 原生声明 `loadSession: true` 与 `sessionCapabilities: { list, fork, resume, close }`，`session/list` 已在服务端排除子 agent 会话；回放结果通过 `configOptions`（`model` 与 `thinkingEffort`）返回当前模型与推理档位。未登录时 `session/list` 返回 `-32000`（需要认证），按未登录处理。
 
 **其他 ACP agent 一律按这条路尝试**（Gemini CLI、Cursor、Copilot、OpenCode 等，本机都没装、没实测过）：声明了 `loadSession` 和 `sessionCapabilities.list` 的就提供导入，列表里没有文件夹的会话不提供。没声明的，机器回答「不能导入」（`Unimplemented`），十分钟内不再为此启动它；桌面端据此不显示它的提醒、设置项和项目菜单项。用户用起来遇到问题再按 agent 单独处理（如 Qoder 改读记录文件）。
 

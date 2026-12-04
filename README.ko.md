@@ -280,7 +280,7 @@ Mac이나 Windows PC 한 대가 신뢰할 수 있는 기기이자 실행 환경 
 
 **오케스트레이션 에이전트(작업 지시자):** Her를 비롯해 MCP를 지원하는 모든 어시스턴트(ChatGPT, Claude.ai, Grok Bot, Muse, Cursor) 및 [`hermesh` CLI](docs/cli.md)를 호출할 수 있는 모든 에이전트.
 
-**코딩 에이전트(작업 실행자):** Claude Code와 Codex를 기본 지원하며, [Agent Client Protocol (ACP)](https://agentclientprotocol.com)을 통해 Google Antigravity, Cursor, GitHub Copilot CLI, OpenCode, Qwen Code, Goose, Augment, Kimi, Kiro, Qoder, Grok, DeepSeek Harness, CodeBuddy Code를 지원합니다.
+**코딩 에이전트(작업 실행자):** Claude Code와 Codex를 기본 지원하며, [Agent Client Protocol (ACP)](https://agentclientprotocol.com)을 통해 Google Antigravity, Cursor, GitHub Copilot CLI, OpenCode, Qwen Code, Goose, Augment, Kimi, Kiro, Qoder, Grok, DeepSeek Harness, CodeBuddy Code, MiniMax Code를 지원합니다.
 
 <details>
 <summary>각 코딩 에이전트 연동 방식</summary>
@@ -299,6 +299,7 @@ Mac이나 Windows PC 한 대가 신뢰할 수 있는 기기이자 실행 환경 
 | `kimi` / `kiro` / `qoder` / `grok` | Kimi CLI / Kiro CLI / Qoder CLI / Grok | 각 도구의 기본 ACP 진입점 |
 | `deepseek` | DeepSeek Harness | `dsh --profile acp` 또는 DSH 데스크톱 앱 내장 바이너리 |
 | `codebuddy` | CodeBuddy Code | `codebuddy --acp` |
+| `minimax` | MiniMax Code | `mcode acp` |
 
 각 ACP 세션은 장기 실행 프로세스로 동작하며 다중 턴 대화, 중단 및 재개를 지원하고 모든 도구 호출과 권한 확인을 Hermesh를 통해 전달합니다. ACP 프로토콜은 사전 로그인 상태 확인 기능을 제공하지 않으므로 사용 전에 해당 환경의 OS 사용자 계정으로 각 CLI에 한 번 로그인해 두세요. 설치되어 있고 권한 범위에서 허용된 에이전트는 `hermesh project list`에 자동으로 표시됩니다.
 

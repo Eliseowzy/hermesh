@@ -380,3 +380,76 @@ func TestACPSessionImport(t *testing.T) {
 		t.Fatalf("the agent's session did not get the message: %s", b)
 	}
 }
+
+// TestMiniMaxSessionImport verifies that MiniMax Code (`mcode acp`) sessions listed via ACP
+// `session/list` and replayed via `session/load` with modern `configOptions` (`model` +
+// `thinkingEffort`) carry both model and reasoningEffort into Hermesh and continue in-place.
+func TestMiniMaxSessionImport(t *testing.T) {
+	if testing.Short() {
+		t.Skip("e2e")
+	}
+	state := t.TempDir()
+	missing := filepath.Join(t.TempDir(), "not-installed")
+	env := []string{
+		"HERMESH_MINIMAX_BIN=" + filepath.Join(binaries(t), "fakeacp"),
+		"FAKE_ACP_STATE=" + state,
+		"FAKE_ACP_LIST=1",
+		"FAKE_ACP_RESUME=load",
+		"FAKE_ACP_CONFIG=1",
+		"FAKE_ACP_MODEL_ID=model",
+		"FAKE_ACP_EFFORT_ID=thinkingEffort",
+		"FAKE_ACP_MODELS=m:minimax:MiniMax-M3.1-Flash:v:thinking,m:custom_provider%3Amy-prov:gpt-4o:u",
+		"FAKE_ACP_EFFORTS=m:minimax:MiniMax-M3.1-Flash:v:thinking=low,high",
+		"HERMESH_CODEX_BIN=" + missing,
+		"HERMESH_CLAUDE_BIN=" + missing,
+	}
+	for _, a := range acp.Agents {
+		if a.Name != "minimax" {
+			env = append(env, "HERMESH_"+strings.ToUpper(a.Name)+"_BIN="+missing)
+		}
+	}
+	w := newOwnerMac(t, env, &localv1.GrantSpec{Agents: []string{"minimax"}})
+	keepACPSession(t, state, "mm_session_1", w.repo, "Fix auth flow", "Check token refresh.")
+	ctx := context.Background()
+	machines, err := w.app.client.ListMachines(ctx, &localv1.ListMachinesRequest{})
+	if err != nil || len(machines.Machines) != 1 {
+		t.Fatalf("machines: %v %v", machines, err)
+	}
+	machineID := machines.Machines[0].MachineId
+	sc := w.app.sessions
+
+	var res *sessionv1.ListImportableSessionsResponse
+	eventually(t, 30*time.Second, "minimax sessions listed", func() bool {
+		res, err = sc.ListImportableSessions(ctx, &sessionv1.ListImportableSessionsRequest{MachineId: machineID, InstanceId: "minimax", ProjectId: "demo"})
+		return err == nil && len(res.Folders) == 1
+	})
+	if got := res.Folders[0].Sessions; len(got) != 1 || got[0].NativeId != "mm_session_1" {
+		t.Fatalf("listed %v", got)
+	}
+	imp, err := sc.ImportSession(ctx, &sessionv1.ImportSessionRequest{MachineId: machineID, ProjectId: "demo", InstanceId: "minimax", NativeId: "mm_session_1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid := imp.Session.SessionId
+	projRes, err := sc.GetSession(ctx, &sessionv1.GetSessionRequest{SessionId: sid})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sel := projRes.Projection.Session.GetModelSelection()
+	if projRes.Projection.Session.GetImportedFrom().GetDriver() != "minimax" ||
+		sel.GetModel() != "m:minimax:MiniMax-M3.1-Flash:v:thinking" ||
+		sel.GetOptions()["reasoningEffort"].GetStringValue() != "high" {
+		t.Fatalf("imported selection = %+v, session = %+v", sel, projRes.Projection.Session)
+	}
+	if _, err := sc.DispatchMessage(ctx, &sessionv1.DispatchMessageRequest{SessionId: sid, Text: "Add unit test."}); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, 60*time.Second, "minimax continued reply", func() bool {
+		r, err := sc.GetSession(ctx, &sessionv1.GetSessionRequest{SessionId: sid})
+		return err == nil && r.Projection.Session.Status == sessionv1.SessionStatus_SESSION_STATUS_IDLE && r.Projection.Session.Progress.GetTurnCount() == 2
+	})
+	b, _ := os.ReadFile(filepath.Join(state, "mm_session_1.json"))
+	if !strings.Contains(string(b), "Add unit test.") {
+		t.Fatalf("minimax session did not record continuation: %s", b)
+	}
+}

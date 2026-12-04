@@ -141,3 +141,65 @@ func TestProtocolSessionImportRefused(t *testing.T) {
 		t.Fatalf("no session/list: %v", err)
 	}
 }
+
+func TestMiniMaxConfigOptionsSessionImport(t *testing.T) {
+	state := t.TempDir()
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	b, _ := json.Marshal(map[string]any{
+		"turns":     []string{"Refactor ACP session loader."},
+		"cwd":       "/repo",
+		"title":     "MiniMax ACP import",
+		"updatedAt": now,
+	})
+	if err := os.WriteFile(filepath.Join(state, "mm_1.json"), b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfgFile := filepath.Join(t.TempDir(), "mcode-options.json")
+	writeOpts := func(curModel, curEffort string) {
+		raw := `[
+			{"type":"select","id":"permissionMode","category":"_permission","currentValue":"default","options":[{"value":"default","name":"Default"}]},
+			{"type":"select","id":"model","category":"model","currentValue":` + `"` + curModel + `"` + `,"options":[
+				{"value":"m:minimax:MiniMax-M3.1-Flash:v:thinking","name":"MiniMax-M3.1-Flash · thinking"},
+				{"value":"m:custom_provider%3Amy-prov:gpt-4o:u","name":"GPT-4o"}
+			]},
+			{"type":"select","id":"thinkingEffort","category":"thought_level","currentValue":` + `"` + curEffort + `"` + `,"options":[
+				{"value":"low","name":"Low"},
+				{"value":"high","name":"High"}
+			]}
+		]`
+		if err := os.WriteFile(cfgFile, []byte(raw), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeOpts("m:minimax:MiniMax-M3.1-Flash:v:thinking", "high")
+
+	d := NewDriver(os.Getenv("PATH"))
+	cfg := &sessionv1.ProviderInstanceConfig{
+		InstanceId: "minimax", Driver: "acp", AcpFlavor: "minimax", BinaryPath: fakeBin, Enabled: true,
+		Env: map[string]string{
+			"FAKE_ACP_STATE":       state,
+			"FAKE_ACP_LIST":        "1",
+			"FAKE_ACP_RESUME":      "load",
+			"FAKE_ACP_CONFIG":      "1",
+			"FAKE_ACP_CONFIG_FILE": cfgFile,
+		},
+	}
+	ctx := context.Background()
+	list, _, err := d.ListNativeSessions(ctx, cfg, runtime.NativeListOptions{})
+	if err != nil || len(list) != 1 || list[0].ID != "mm_1" {
+		t.Fatalf("MiniMax list = %+v, err = %v", list, err)
+	}
+	conv, err := d.ReadNativeSession(ctx, cfg, "mm_1", 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if conv.Model != "m:minimax:MiniMax-M3.1-Flash:v:thinking" || conv.Effort != "high" || len(conv.Turns) != 1 {
+		t.Fatalf("MiniMax read = %+v (turns=%+v)", conv.NativeSession, conv.Turns)
+	}
+
+	// Unlisted model or effort falls back cleanly instead of carrying an invalid value.
+	writeOpts("m:minimax:retired:u", "high")
+	if odd, err := d.ReadNativeSession(ctx, cfg, "mm_1", 100); err != nil || odd.Model != "" || odd.Effort != "" {
+		t.Fatalf("unlisted configOptions model kept: %+v %v", odd, err)
+	}
+}

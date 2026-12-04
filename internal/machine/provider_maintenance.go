@@ -26,7 +26,10 @@ import (
 )
 
 // These are release-tested targets, deliberately independent of npm's latest tag.
-type providerRecipe struct{ pkg, version, bin string }
+type providerRecipe struct {
+	pkg, version, bin string
+	npmArgs           []string
+}
 
 func (r providerRecipe) command(id string) string {
 	if r.bin != "" {
@@ -46,6 +49,7 @@ var providerRecipes = map[string]providerRecipe{
 	"qoder":     {pkg: "@qoder-ai/qodercli", version: "1.1.100", bin: "qodercli"},
 	"qoder-cn":  {pkg: "@qodercn-ai/qoderclicn", version: "1.1.104", bin: "qoderclicn"},
 	"codebuddy": {pkg: "@tencent-ai/codebuddy-code", version: "2.187.0"},
+	"minimax":   {pkg: "@minimax-ai/code", version: "0.8.2", bin: "mcode", npmArgs: []string{"--ignore-scripts=false", "--include=optional", "--allow-scripts=@minimax-ai/code,better-sqlite3"}},
 	"grok":      {pkg: "@xai-official/grok", version: "1.0.92"},
 }
 
@@ -660,7 +664,10 @@ func (n *Machine) runProviderOperation(parent context.Context, job *mv.ProviderO
 	if err != nil {
 		return err
 	}
-	_, diagnostic, err := rt.RunCommand(ctx, npm, []string{"install", "--global", "--prefix", prefix, "--registry=https://registry.npmjs.org", "--" + strings.SplitN(r.pkg, "/", 2)[0] + ":registry=https://registry.npmjs.org", "--no-audit", "--no-fund", "--engine-strict", r.pkg + "@" + r.version}, os.TempDir(), env)
+	installArgs := []string{"install", "--global", "--prefix", prefix, "--registry=https://registry.npmjs.org", "--" + strings.SplitN(r.pkg, "/", 2)[0] + ":registry=https://registry.npmjs.org"}
+	installArgs = append(installArgs, r.npmArgs...)
+	installArgs = append(installArgs, "--no-audit", "--no-fund", "--engine-strict", r.pkg+"@"+r.version)
+	_, diagnostic, err := rt.RunCommand(ctx, npm, installArgs, os.TempDir(), env)
 	if err != nil {
 		m.mu.Lock()
 		delete(m.state.Pending, id)

@@ -4,13 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	identityv1 "github.com/hermeshai/hermesh/gen/go/hermesh/identity/v1"
 	localv1 "github.com/hermeshai/hermesh/gen/go/hermesh/local/v1"
 	sessionv1 "github.com/hermeshai/hermesh/gen/go/hermesh/session/v1"
 	"github.com/hermeshai/hermesh/internal/runtime/acp"
@@ -501,6 +506,266 @@ func TestCodeBuddy(t *testing.T) {
 	if r.code != 0 || s.Status != "idle" || !strings.Contains(r.stdout, "hello from codebuddy") {
 		t.Fatalf("codebuddy session: %+v", r)
 	}
+}
+
+// TestMiniMax: MiniMax Code installed via its standalone installer (~/.minimax-code/bin/mcode)
+// or on PATH; hermeshd discovers it and runs `mcode acp`.
+func TestMiniMax(t *testing.T) {
+	unixOnly(t, "its fake MiniMax CLI is a shell script")
+	if testing.Short() {
+		t.Skip("e2e")
+	}
+	home := t.TempDir()
+	mcodeBin := filepath.Join(home, ".minimax-code", "bin", "mcode")
+	if err := os.MkdirAll(filepath.Dir(mcodeBin), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(mcodeBin, []byte(fmt.Sprintf("#!/bin/sh\n"+
+		"if [ \"$1\" = --version ]; then echo 0.8.2; exit 0; fi\n"+
+		"[ \"$1\" = acp ] && shift\nexec %q \"$@\"\n", filepath.Join(binaries(t), "fakeacp"))), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	w := newOwnerMac(t, []string{"HOME=" + home, "PATH=/usr/bin:/bin", "SHELL=/bin/sh", "FAKE_ACP_STATE=" + t.TempDir()},
+		&localv1.GrantSpec{Agents: []string{"minimax"}})
+	if r := w.cli(30*time.Second, "project", "list"); !strings.Contains(r.stdout, "minimax") {
+		t.Fatalf("projects: %+v", r)
+	}
+	s, r := w.startSession(time.Minute, "--agent", "minimax", "--wait", "--prompt", "say hello from minimax")
+	if r.code != 0 || s.Status != "idle" || !strings.Contains(r.stdout, "hello from minimax") {
+		t.Fatalf("minimax session: %+v", r)
+	}
+}
+
+// TestMiniMaxRealCLI exercises the real `@minimax-ai/code` (`mcode`) binary end-to-end against
+// a local OpenAI-compatible mock server: unauthenticated discovery, protocol verification,
+// BYOK model discovery & defaults, native session import, in-place continuation, and fresh turns.
+func TestMiniMaxRealCLI(t *testing.T) {
+	mcode := os.Getenv("HERMESH_REAL_MCODE_BIN")
+	if mcode == "" {
+		t.Skip("set HERMESH_REAL_MCODE_BIN to run against a real mcode binary")
+	}
+	if testing.Short() {
+		t.Skip("e2e")
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
+		body, _ := io.ReadAll(req.Body)
+		var payload struct {
+			Stream   bool `json:"stream"`
+			Messages []struct {
+				Role    string          `json:"role"`
+				Content json.RawMessage `json:"content"`
+			} `json:"messages"`
+		}
+		_ = json.Unmarshal(body, &payload)
+		prompt := "ok"
+		if len(payload.Messages) > 0 {
+			raw := payload.Messages[len(payload.Messages)-1].Content
+			var s string
+			if json.Unmarshal(raw, &s) == nil {
+				prompt = s
+			} else {
+				var blocks []struct {
+					Text string `json:"text"`
+				}
+				if json.Unmarshal(raw, &blocks) == nil && len(blocks) > 0 {
+					prompt = blocks[len(blocks)-1].Text
+				}
+			}
+			if idx := strings.LastIndex(prompt, "</system-reminder>"); idx >= 0 {
+				prompt = strings.TrimSpace(prompt[idx+len("</system-reminder>"):])
+			}
+		}
+		reply := "mcode-real-reply: " + strings.TrimSpace(prompt)
+		if payload.Stream {
+			rw.Header().Set("Content-Type", "text/event-stream")
+			fmt.Fprintf(rw, "data: %s\n\n", mustJSON(map[string]any{
+				"id": "chatcmpl-1", "object": "chat.completion.chunk",
+				"choices": []any{map[string]any{"index": 0, "delta": map[string]any{"role": "assistant", "content": reply}, "finish_reason": nil}},
+			}))
+			fmt.Fprintf(rw, "data: %s\n\n", mustJSON(map[string]any{
+				"id": "chatcmpl-1", "object": "chat.completion.chunk",
+				"choices": []any{map[string]any{"index": 0, "delta": map[string]any{}, "finish_reason": "stop"}},
+				"usage":   map[string]any{"prompt_tokens": 12, "completion_tokens": 6, "total_tokens": 18},
+			}))
+			fmt.Fprint(rw, "data: [DONE]\n\n")
+			return
+		}
+		rw.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(rw, mustJSON(map[string]any{
+			"id": "chatcmpl-1", "object": "chat.completion",
+			"choices": []any{map[string]any{"index": 0, "message": map[string]any{"role": "assistant", "content": reply}, "finish_reason": "stop"}},
+			"usage":   map[string]any{"prompt_tokens": 12, "completion_tokens": 6, "total_tokens": 18},
+		}))
+	}))
+	defer srv.Close()
+
+	dataDir := t.TempDir()
+	missing := filepath.Join(t.TempDir(), "not-installed")
+	nodeDir := filepath.Dir(mcode)
+	if resolved, err := filepath.EvalSymlinks(mcode); err == nil {
+		_ = resolved
+	}
+	env := []string{
+		"HERMESH_MINIMAX_BIN=" + mcode,
+		"MINIMAX_DATA_DIR=" + dataDir,
+		"OPENAI_API_KEY=sk-local-mock",
+		"NO_PROXY=127.0.0.1,localhost",
+		"HTTP_PROXY=",
+		"HTTPS_PROXY=",
+		"ALL_PROXY=",
+		"PATH=" + nodeDir + ":" + os.Getenv("PATH"),
+		"HERMESH_CODEX_BIN=" + missing,
+		"HERMESH_CLAUDE_BIN=" + missing,
+	}
+	for _, a := range acp.Agents {
+		if a.Name != "minimax" {
+			env = append(env, "HERMESH_"+strings.ToUpper(a.Name)+"_BIN="+missing)
+		}
+	}
+	w := newOwnerMac(t, env, &localv1.GrantSpec{Agents: []string{"minimax"}})
+	ctx := context.Background()
+
+	// 1. Signed-out discovery reports installed + version, logged_in=false.
+	var machineID string
+	eventually(t, 45*time.Second, "signed-out minimax discovery", func() bool {
+		ms, err := w.app.client.ListMachines(ctx, &localv1.ListMachinesRequest{})
+		if err != nil || len(ms.Machines) != 1 {
+			return false
+		}
+		machineID = ms.Machines[0].MachineId
+		for _, a := range ms.Machines[0].GetStatus().GetAgents() {
+			if a.Name == "minimax" && !a.Checking {
+				if !a.Available || a.LoggedIn || a.Version == "" {
+					t.Fatalf("unexpected signed-out minimax status: %+v", a)
+				}
+				return true
+			}
+		}
+		return false
+	})
+
+	// 2. Provider maintenance `verify` initializes real `mcode acp` over JSON-RPC.
+	reqID := fmt.Sprintf("minimax-verify-%d", time.Now().UnixNano())
+	if _, err := w.app.client.MaintainProvider(ctx, &localv1.MaintainProviderRequest{
+		MachineId: machineID,
+		Operation: &identityv1.MaintainProvider{RequestId: reqID, Provider: "minimax", Action: "verify"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, 45*time.Second, "minimax protocol verify", func() bool {
+		ms, _ := w.app.client.ListMachines(ctx, &localv1.ListMachinesRequest{})
+		for _, op := range ms.GetMachines()[0].GetStatus().GetProviderOperations() {
+			if op.GetRequest().GetRequestId() == reqID {
+				if op.Phase == "failed" {
+					t.Fatalf("verify failed: %s", op.Detail)
+				}
+				return op.Phase == "succeeded"
+			}
+		}
+		return false
+	})
+
+	// 3. Configure BYOK provider in isolated MINIMAX_DATA_DIR and create a real native mcode session.
+	runMcode := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command(mcode, args...)
+		cmd.Env = append(os.Environ(), env...)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("mcode %v failed: %v\n%s", args, err, out)
+		}
+		return string(out)
+	}
+	runMcode("provider", "add", "--name", "local-mock", "--base-url", srv.URL+"/v1", "--api-format", "openai-completions", "--model", "mock-m3", "--api-key-env", "OPENAI_API_KEY", "--use")
+	execOut := runMcode("exec", "--cwd", w.repo, "--no-ptc", "Ping from native mcode")
+	if !strings.Contains(execOut, "mcode-real-reply: Ping from native mcode") {
+		t.Fatalf("unexpected mcode exec output: %s", execOut)
+	}
+
+	// 4. Force re-discovery and verify signed-in status + URL-encoded custom provider model ID + SetAgentDefaults.
+	if _, err := w.app.client.CheckAgents(ctx, &localv1.CheckAgentsRequest{MachineId: machineID}); err != nil {
+		t.Fatal(err)
+	}
+	var discoveredModel string
+	eventually(t, 45*time.Second, "signed-in minimax discovery", func() bool {
+		ms, err := w.app.client.ListMachines(ctx, &localv1.ListMachinesRequest{})
+		if err != nil || len(ms.Machines) != 1 {
+			return false
+		}
+		for _, a := range ms.Machines[0].GetStatus().GetAgents() {
+			if a.Name == "minimax" && !a.Checking && a.LoggedIn && a.GetOwn().GetModel() != "" {
+				discoveredModel = a.GetOwn().GetModel()
+				return true
+			}
+		}
+		return false
+	})
+	if _, err := w.app.client.SetAgentDefaults(ctx, &localv1.SetAgentDefaultsRequest{
+		MachineId: machineID,
+		Defaults:  &identityv1.AgentDefaults{Agent: "minimax", Model: discoveredModel},
+	}); err != nil {
+		t.Fatalf("SetAgentDefaults(%q): %v", discoveredModel, err)
+	}
+
+	// 5. List and import the real mcode SQLite session via `mcode acp` (`session/list` + `session/load`).
+	sc := w.app.sessions
+	var listed *sessionv1.ListImportableSessionsResponse
+	eventually(t, 45*time.Second, "real mcode importable session listed", func() bool {
+		var err error
+		listed, err = sc.ListImportableSessions(ctx, &sessionv1.ListImportableSessionsRequest{
+			MachineId: machineID, InstanceId: "minimax", ProjectId: "demo",
+		})
+		return err == nil && len(listed.GetFolders()) == 1 && len(listed.Folders[0].Sessions) == 1
+	})
+	nativeID := listed.Folders[0].Sessions[0].NativeId
+	imp, err := sc.ImportSession(ctx, &sessionv1.ImportSessionRequest{
+		MachineId: machineID, ProjectId: "demo", InstanceId: "minimax", NativeId: nativeID,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid := imp.Session.SessionId
+	projRes, err := sc.GetSession(ctx, &sessionv1.GetSessionRequest{SessionId: sid})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var items []string
+	for _, it := range projRes.Projection.Items {
+		items = append(items, it.Text)
+	}
+	joined := strings.Join(items, " | ")
+	if !strings.Contains(joined, "Ping from native mcode") || !strings.Contains(joined, "mcode-real-reply: Ping from native mcode") ||
+		projRes.Projection.Session.GetModelSelection().GetModel() != discoveredModel {
+		t.Fatalf("imported real mcode session items=%q model=%q wantModel=%q", joined, projRes.Projection.Session.GetModelSelection().GetModel(), discoveredModel)
+	}
+
+	// 6. Continue the imported session in-place through real `mcode acp` (`session/resume`).
+	if _, err := sc.DispatchMessage(ctx, &sessionv1.DispatchMessageRequest{SessionId: sid, Text: "Follow up from Hermesh"}); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, 60*time.Second, "real mcode continued turn", func() bool {
+		r, err := sc.GetSession(ctx, &sessionv1.GetSessionRequest{SessionId: sid})
+		return err == nil && r.Projection.Session.Status == sessionv1.SessionStatus_SESSION_STATUS_IDLE && r.Projection.Session.Progress.GetTurnCount() == 2
+	})
+	after, _ := sc.GetSession(ctx, &sessionv1.GetSessionRequest{SessionId: sid})
+	var afterTexts []string
+	for _, it := range after.Projection.Items {
+		afterTexts = append(afterTexts, it.Text)
+	}
+	if !strings.Contains(strings.Join(afterTexts, " | "), "mcode-real-reply: Follow up from Hermesh") {
+		t.Fatalf("continued items = %v", afterTexts)
+	}
+
+	// 7. Start a brand-new Hermesh session via the `hermesh` CLI against real `mcode acp`.
+	s, r := w.startSession(time.Minute, "--agent", "minimax", "--wait", "--prompt", "Fresh Hermesh turn")
+	if r.code != 0 || s.Status != "idle" || !strings.Contains(r.stdout, "mcode-real-reply: Fresh Hermesh turn") {
+		t.Fatalf("fresh minimax session: s=%+v r=%+v", s, r)
+	}
+}
+
+func mustJSON(v any) string {
+	b, _ := json.Marshal(v)
+	return string(b)
 }
 
 // TestAntigravityACPMidTurnSteer exercises real mid-turn steering (`hermesh session steer`)

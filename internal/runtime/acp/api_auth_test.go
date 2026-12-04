@@ -218,3 +218,55 @@ func TestModelCacheRefreshesOnAPIKeyChangeAndResetCache(t *testing.T) {
 		t.Fatalf("after KIMI_API_KEY change models = %q", modelsText(afterKey.Models))
 	}
 }
+
+func TestMiniMaxAPIKeyAuthSelection(t *testing.T) {
+	isolateACPAPIEnv(t)
+	// mcode acp omits authMethods in initialize when clientCapabilities.auth.terminal is unset,
+	// yet requires authenticate(minimax-code-api-key[-global]) to activate MCODE_PROVIDER_API_KEY.
+	t.Setenv("FAKE_ACP_CONFIG", "1")
+	t.Setenv("FAKE_ACP_MODELS", "m:minimax:MiniMax-M3.1-Flash:v:thinking")
+	t.Setenv("FAKE_ACP_AUTH", "minimax-code-api-key")
+
+	ag, ok := AgentByName("minimax")
+	if !ok || ag.Command != "mcode" {
+		t.Fatalf("AgentByName(minimax) = %+v, %v", ag, ok)
+	}
+	drv := NewDriver(os.Getenv("PATH"))
+	p := &Provider{Agent: ag, PathEnv: os.Getenv("PATH"), Binary: fakeBin, drv: drv}
+	drv.RegisterProvider(p)
+	cfg := &sessionv1.ProviderInstanceConfig{InstanceId: "minimax", Driver: "acp", AcpFlavor: "minimax", BinaryPath: fakeBin, Enabled: true}
+	ctx := context.Background()
+
+	// Without MCODE_PROVIDER_API_KEY and signed out, Discover sees -32000 AuthRequired.
+	if info := p.Discover(ctx); info.LoggedIn || info.ModelsState != runtime.ModelsAuthRequired {
+		t.Fatalf("minimax signed out Discover = %+v", info)
+	}
+
+	// With MCODE_PROVIDER_API_KEY, CN region selects minimax-code-api-key.
+	t.Setenv("MCODE_PROVIDER_API_KEY", "sk-mcode-cn-test")
+	info := p.Discover(ctx)
+	if !info.LoggedIn || info.ModelsState != runtime.ModelsKnown || len(info.Models) != 1 {
+		t.Fatalf("minimax CN Discover = %+v", info)
+	}
+
+	// With MAVIS_REGION=global, selectAuthMethod switches to minimax-code-api-key-global and invalidates modelContext.
+	t.Setenv("FAKE_ACP_AUTH", "minimax-code-api-key-global")
+	t.Setenv("MAVIS_REGION", "global")
+	infoGlobal := p.Discover(ctx)
+	if !infoGlobal.LoggedIn || infoGlobal.ModelsState != runtime.ModelsKnown {
+		t.Fatalf("minimax global Discover = %+v", infoGlobal)
+	}
+	evs, err := runRuntimeTurn(t, p, runtime.StartSpec{Workdir: t.TempDir(), Instance: cfg}, "say minimax ready")
+	if err != nil {
+		t.Fatalf("minimax runtime turn failed: %v", err)
+	}
+	var got string
+	for _, ev := range evs {
+		if ev.Kind == runtime.EventAssistantMessage {
+			got = ev.Text
+		}
+	}
+	if got != "minimax ready" {
+		t.Fatalf("minimax reply = %q, evs = %+v", got, evs)
+	}
+}

@@ -304,8 +304,8 @@ func (d *Driver) readByProtocol(ctx context.Context, cfg *sessionv1.ProviderInst
 		lastKind = u.Kind
 	}
 	var (
-		listed *listedSession
-		model  string
+		listed        *listedSession
+		model, effort string
 	)
 	if s, ok := d.listed.Load(cfg.GetInstanceId() + "\x00" + id); ok {
 		known := s.(listedSession)
@@ -326,19 +326,14 @@ func (d *Driver) readByProtocol(ctx context.Context, cfg *sessionv1.ProviderInst
 			return os.ErrNotExist
 		}
 		res, err := c.call(ctx, "session/load", map[string]any{"sessionId": id, "cwd": listed.native().Cwd, "mcpServers": []any{}})
-		var loaded struct {
-			Models struct {
-				CurrentModelID  string `json:"currentModelId"`
-				AvailableModels []struct {
-					ModelID string `json:"modelId"`
-				} `json:"availableModels"`
-			} `json:"models"`
-		}
-		json.Unmarshal(res, &loaded)
 		// Kept only as one the agent says it has: going on, Hermesh sets it.
-		for _, m := range loaded.Models.AvailableModels {
-			if m.ModelID != "" && m.ModelID == loaded.Models.CurrentModelID {
-				model = m.ModelID
+		models, own, _ := optionsOf(res).list()
+		for _, m := range models {
+			if m.ID != "" && m.ID == own.Model {
+				model = m.ID
+				if own.Effort != "" && slices.Contains(m.Efforts, own.Effort) {
+					effort = own.Effort
+				}
 			}
 		}
 		return err
@@ -357,6 +352,7 @@ func (d *Driver) readByProtocol(ctx context.Context, cfg *sessionv1.ProviderInst
 	}
 	conv := &runtime.NativeConversation{NativeSession: listed.native(), Earlier: len(kept) > maxTurns}
 	conv.Model = model
+	conv.Effort = effort
 	if len(kept) > maxTurns {
 		kept = kept[len(kept)-maxTurns:]
 	}

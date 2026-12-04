@@ -1079,6 +1079,18 @@ func selectAuthMethod(agentName string, preferred []string, methods []acpAuthMet
 			return "gemini-api-key"
 		}
 	}
+	if strings.EqualFold(agentName, "minimax") && hasEnv("MCODE_PROVIDER_API_KEY") {
+		switch strings.ToLower(strings.TrimSpace(runtime.EnvValue(env, "MAVIS_REGION"))) {
+		case "en", "global":
+			if len(methods) == 0 || has("minimax-code-api-key-global") {
+				return "minimax-code-api-key-global"
+			}
+		default:
+			if len(methods) == 0 || has("minimax-code-api-key") {
+				return "minimax-code-api-key"
+			}
+		}
+	}
 
 	for _, w := range preferred {
 		if w == "xai.api_key" && !hasEnv("XAI_API_KEY") {

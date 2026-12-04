@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	iv "github.com/hermeshai/hermesh/gen/go/hermesh/identity/v1"
 	mv "github.com/hermeshai/hermesh/gen/go/hermesh/machine/v1"
 	rt "github.com/hermeshai/hermesh/internal/runtime"
+	"github.com/hermeshai/hermesh/internal/shellenv"
 )
 
 type waitingProvider struct{ entered chan struct{} }
@@ -266,4 +268,129 @@ func TestNewerProviderVersion(t *testing.T) {
 			t.Errorf("newerProviderVersion(%q, %q) = %v, want %v", tc.current, tc.target, got, tc.want)
 		}
 	}
+}
+
+func TestMiniMaxRecipeAndEncodedModelID(t *testing.T) {
+	r, ok := providerRecipes["minimax"]
+	if !ok || r.pkg != "@minimax-ai/code" || r.version != "0.8.2" || r.command("minimax") != "mcode" {
+		t.Fatalf("unexpected minimax recipe: %+v (ok=%v)", r, ok)
+	}
+	if len(r.npmArgs) == 0 {
+		t.Fatalf("minimax recipe must pass native dependency script flags: %+v", r)
+	}
+	// Standalone ~/.minimax-code/bin/mcode wrapper must remain externally managed (not claimed as npm prefix).
+	standalone := filepath.Join(t.TempDir(), ".minimax-code", "bin", "mcode")
+	writeFakeCLI(t, standalone, "0.8.2")
+	if got := npmPackagePrefix(standalone, r.pkg); got != "" {
+		t.Fatalf("standalone mcode installer should not match npmPackagePrefix, got %q", got)
+	}
+	// URL-encoded custom provider model IDs emitted by mcode acp must pass modelRE validation.
+	for _, id := range []string{
+		"m:minimax:MiniMax-M3.1-Flash:v:thinking",
+		"m:custom_provider%3Amy-openai:gpt-4.1:u",
+	} {
+		if !modelRE.MatchString(id) {
+			t.Fatalf("modelRE rejected valid mcode model ID %q", id)
+		}
+	}
+
+	if runtime.GOOS == "windows" {
+		return
+	}
+	// End-to-end managed install + update of minimax through Machine.startProviderOperation.
+	home := t.TempDir()
+	prefix := filepath.Join(t.TempDir(), "npm-global")
+	binDir := filepath.Join(t.TempDir(), "bin")
+	for _, d := range []string{filepath.Join(prefix, "bin"), filepath.Join(prefix, "lib", "node_modules"), binDir} {
+		if err := os.MkdirAll(d, 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	argsLog := filepath.Join(t.TempDir(), "npm-args.log")
+	mcodeScript := "#!/bin/sh\n" +
+		"if [ \"$1\" = \"--version\" ]; then echo 0.8.2; exit 0; fi\n" +
+		"if [ \"$1\" = \"acp\" ]; then read -r _; echo '{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":1}}'; exit 0; fi\n" +
+		"echo 0.8.2\n"
+	npmScript := fmt.Sprintf("#!/bin/sh\n"+
+		"if [ \"$1\" = \"prefix\" ]; then echo %q; exit 0; fi\n"+
+		"echo \"$*\" >> %q\n"+
+		"pkgdir=%q/lib/node_modules/@minimax-ai/code\n"+
+		"mkdir -p \"$pkgdir\"\n"+
+		"cat > \"$pkgdir/cli.js\" <<'EOF'\n%sEOF\n"+
+		"chmod 755 \"$pkgdir/cli.js\"\n"+
+		"ln -sf \"$pkgdir/cli.js\" %q/bin/mcode\n",
+		prefix, argsLog, prefix, mcodeScript, prefix)
+	if err := os.WriteFile(filepath.Join(binDir, "npm"), []byte(npmScript), 0755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("SHELL", filepath.Join(t.TempDir(), "no-shell"))
+	t.Setenv("NPM_CONFIG_PREFIX", prefix)
+	t.Setenv("PATH", filepath.Join(prefix, "bin")+":"+binDir+":/usr/bin:/bin")
+	shellenv.Reset()
+	t.Cleanup(shellenv.Reset)
+
+	mcodeBin := filepath.Join(prefix, "bin", "mcode")
+	disc := &dynamicFakeDiscoverer{bin: mcodeBin}
+	n, err := Open(Config{DataDir: t.TempDir(), Discoverers: map[string]AgentDiscoverer{"minimax": disc}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer n.Close()
+
+	waitJob := func(reqID string) {
+		t.Helper()
+		deadline := time.Now().Add(15 * time.Second)
+		for time.Now().Before(deadline) {
+			st := &mv.MachineStatus{}
+			n.providerStatus(st)
+			for _, j := range st.ProviderOperations {
+				if j.GetRequest().GetRequestId() == reqID {
+					if j.Phase == "failed" || j.Phase == "interrupted" {
+						t.Fatalf("job %s %s: %s", reqID, j.Phase, j.Detail)
+					}
+					if j.Phase == "succeeded" {
+						return
+					}
+				}
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		t.Fatalf("timed out waiting for job %s", reqID)
+	}
+
+	if err := n.startProviderOperation(&iv.MaintainProvider{RequestId: "minimax-install-001", Provider: "minimax", Action: "install", TargetVersion: "0.8.2"}); err != nil {
+		t.Fatal(err)
+	}
+	waitJob("minimax-install-001")
+
+	logged, _ := os.ReadFile(argsLog)
+	for _, want := range []string{"--ignore-scripts=false", "--include=optional", "--allow-scripts=@minimax-ai/code,better-sqlite3", "@minimax-ai/code@0.8.2"} {
+		if !strings.Contains(string(logged), want) {
+			t.Fatalf("npm install missing %q; logged=%s", want, logged)
+		}
+	}
+
+	// Simulate older 0.8.1 on disk and run managed update -> 0.8.2.
+	if err := os.WriteFile(filepath.Join(prefix, "lib", "node_modules", "@minimax-ai", "code", "cli.js"), []byte("#!/bin/sh\necho 0.8.1\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	n.maintenance.mu.Lock()
+	n.maintenance.state.Managed["minimax"] = "0.8.1"
+	n.maintenance.mu.Unlock()
+	n.setAgentInfo("minimax", disc.Discover(context.Background()))
+	if err := n.startProviderOperation(&iv.MaintainProvider{RequestId: "minimax-update-001", Provider: "minimax", Action: "update", ExpectedVersion: "0.8.1", TargetVersion: "0.8.2"}); err != nil {
+		t.Fatal(err)
+	}
+	waitJob("minimax-update-001")
+}
+
+type dynamicFakeDiscoverer struct{ bin string }
+
+func (d *dynamicFakeDiscoverer) Discover(_ context.Context) rt.Info {
+	out, _, err := rt.RunCommand(context.Background(), d.bin, []string{"--version"}, os.TempDir(), os.Environ())
+	if err != nil {
+		return rt.Info{Problem: rt.ProblemNotFound}
+	}
+	return rt.Info{Available: true, Binary: d.bin, Version: providerVersion.FindString(string(out)), LoggedIn: true}
 }

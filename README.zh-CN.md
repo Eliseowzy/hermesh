@@ -280,7 +280,7 @@ hermesh message hook claude --install                      # 或 codex：在对�
 
 **负责派活的统筹 Agent：** Her，以及所有支持 MCP 的云端助手或编辑器（如 ChatGPT、Claude.ai、Grok Bot、Muse、Cursor），以及任何能调用 [`hermesh` CLI](docs/cli.md) 的 Agent。
 
-**负责干活的编码 Agent（运行在你的机器上）：** 原生支持 Claude Code 和 Codex；并通过 [Agent Client Protocol (ACP)](https://agentclientprotocol.com) 支持 Google Antigravity、Cursor、GitHub Copilot CLI、OpenCode、Qwen Code、Goose、Augment、Kimi、Kiro、Qoder、Grok、DeepSeek Harness 和 CodeBuddy Code。
+**负责干活的编码 Agent（运行在你的机器上）：** 原生支持 Claude Code 和 Codex；并通过 [Agent Client Protocol (ACP)](https://agentclientprotocol.com) 支持 Google Antigravity、Cursor、GitHub Copilot CLI、OpenCode、Qwen Code、Goose、Augment、Kimi、Kiro、Qoder、Grok、DeepSeek Harness、CodeBuddy Code 和 MiniMax Code。
 
 <details>
 <summary>Hermesh 如何调用各个编码 Agent</summary>
@@ -299,6 +299,7 @@ hermesh message hook claude --install                      # 或 codex：在对�
 | `kimi` / `kiro` / `qoder` / `grok` | Kimi CLI / Kiro CLI / Qoder CLI / Grok | 各自原生的 ACP 入口 |
 | `deepseek` | DeepSeek Harness | `dsh --profile acp`，或 DSH 桌面端内置的二进制程序 |
 | `codebuddy` | CodeBuddy Code | `codebuddy --acp` |
+| `minimax` | MiniMax Code | `mcode acp` |
 
 每个 ACP 会话都以常驻进程方式运行，支持多轮对话、中途打断与恢复，且所有工具调用和权限请求都会交由 Hermesh 处理。由于 ACP 协议不支持预先检查登录状态，使用前请先以机器上的对应系统用户运行一次该 CLI 完成登录。已安装且在授权允许范围内的编码 Agent 会自动出现在 `hermesh project list` 中。
 

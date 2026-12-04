@@ -16,6 +16,7 @@ export const codingAgentIds: readonly string[] = [
   "qoder-cn",
   "deepseek",
   "codebuddy",
+  "minimax",
   "grok",
 ];
 
@@ -36,6 +37,7 @@ const titles = new Map([
   ["qoder-cn", "Qoder CN"],
   ["deepseek", "DeepSeek Harness"],
   ["codebuddy", "CodeBuddy Code"],
+  ["minimax", "MiniMax Code"],
   ["grok", "Grok"],
   // Her, a provider of her own conversations (docs/her-conversations.md).
   ["her", "Her"],
@@ -47,6 +49,7 @@ const shortTitles = new Map([
   ["codebuddy", "CodeBuddy"],
   ["deepseek", "DeepSeek"],
   ["gemini", "Gemini"],
+  ["minimax", "MiniMax"],
 ]);
 
 /** A coding agent's name, by the id a grant names; an unknown id as it is. */

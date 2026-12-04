@@ -142,7 +142,7 @@ export function useImportable(machineId: string | undefined, instanceId: string,
  * every ACP agent, those tried and found to work first, in this order. An ACP agent that does not
  * list its sessions answers that it cannot be imported from (useImportable: null), and is not offered.
  */
-const TRIED = ["codex", "claude", "antigravity", "qoder", "qoder-cn"];
+const TRIED = ["codex", "claude", "antigravity", "qoder", "qoder-cn", "minimax"];
 export const importsFrom = (p: ProviderInstance) => p.driver === "codex" || p.driver === "claude" || p.driver === "acp";
 const rank = (p: ProviderInstance) => (TRIED.indexOf(agentOf(p)) + TRIED.length + 1) % (TRIED.length + 1);
 

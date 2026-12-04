@@ -19,6 +19,7 @@ let installPage: [String: URL] = [
     "goose": URL(string: "https://github.com/aaif-goose/goose")!,
     "kiro": URL(string: "https://kiro.dev/docs/getting-started/installation/")!,
     "deepseek": URL(string: "https://github.com/deepseek-ai/deepseek-harness")!,
+    "minimax": URL(string: "https://code.minimax.io")!,
 ]
 
 let providerLoginCommands: [String: String] = [
@@ -32,6 +33,7 @@ let providerLoginCommands: [String: String] = [
     "qwen": "qwen",
     "kimi": "kimi",
     "codebuddy": "codebuddy",
+    "minimax": "mcode login",
     "grok": "grok",
     "auggie": "auggie login",
 ]

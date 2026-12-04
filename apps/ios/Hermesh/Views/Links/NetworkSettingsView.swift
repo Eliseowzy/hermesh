@@ -5,7 +5,7 @@ import HermeshSessions
 import SwiftUI
 
 private let builtinLoopbackHosts: Set<String> = ["localhost", "127.0.0.1", "::1", "[::1]"]
-private let domesticDirectProviders: Set<String> = ["deepseek", "kimi", "qwen", "codebuddy"]
+private let domesticDirectProviders: Set<String> = ["deepseek", "kimi", "qwen", "codebuddy", "minimax"]
 
 struct NormalizedProxyURL: Equatable {
     var url: String

@@ -19,6 +19,8 @@ npm install --global --prefix "$HOME/.local" --no-audit --no-fund \
   @google/gemini-cli@0.71.1 @augmentcode/auggie@1.2.3 @deepseek-ai/dsh@0.2.2-rc.5 \
   @moonshot-ai/kimi-code@2.8.1 @qwen-code/qwen-code@0.28.7 \
   @tencent-ai/codebuddy-code@2.187.0 @xai-official/grok@1.0.92
+npm install --global --prefix "$HOME/.local" --ignore-scripts=false --include=optional --allow-scripts=@minimax-ai/code,better-sqlite3 --no-audit --no-fund \
+  @minimax-ai/code@0.8.2
 install_vendor() {
   local url=$1
   shift

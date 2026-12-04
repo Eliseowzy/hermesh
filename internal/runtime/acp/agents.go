@@ -22,6 +22,7 @@ var Agents = []Agent{
 		{Bundle: "DeepSeek Harness", Exec: "DeepSeek Harness.exe", Script: "resources/app.asar/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js"},
 	}},
 	{Name: "codebuddy", Command: "codebuddy", Args: []string{"--acp"}},
+	{Name: "minimax", Command: "mcode", Args: []string{"acp"}, Paths: []string{".minimax-code/bin/mcode", ".minimax-code/mcode"}, DesktopApps: []string{"MiniMax Code.app"}},
 	{Name: "grok", Command: "grok", Args: []string{"--no-auto-update", "agent", "stdio"}, Auth: []string{"cached_token", "xai.api_key"}},
 }
 

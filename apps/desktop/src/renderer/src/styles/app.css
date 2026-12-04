@@ -988,7 +988,7 @@ html.blurred .ctitle h2,html.blurred .set-top h1,html.blurred .update-title{colo
 .empty b{color:var(--l1);font-size:15px}
 /* A session page: the conversation's column, and the file panel beside it when open. */
 .spage{flex:1;min-height:0;display:flex;position:relative}
-.spage>.scol{position:relative;flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
+.spage>.scol{position:relative;flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;overflow-x:clip;isolation:isolate}
 /* On a session page the bar floats over the conversation as liquid glass (glass.tsx): the conversation
    scrolls under it and shows through, blurred, bending at the bar's bottom edge; a hairline closes it.
    The bending is its inline backdrop-filter once measured; until then, and where SVG backdrops don't

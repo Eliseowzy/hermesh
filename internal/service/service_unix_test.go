@@ -111,3 +111,14 @@ func TestAtBootWithoutUSER(t *testing.T) {
 		t.Fatal("AtBoot is false for a service that is enabled, with lingering on")
 	}
 }
+
+func TestUnitTextOOMScoreAdjust(t *testing.T) {
+	text := unitText("/bin/hermeshd", "/data", nil)
+	hasOOM := strings.Contains(text, "OOMScoreAdjust=-300")
+	if os.Geteuid() == 0 && !hasOOM {
+		t.Fatalf("root unit missing OOMScoreAdjust=-300:\n%s", text)
+	}
+	if os.Geteuid() != 0 && hasOOM {
+		t.Fatalf("non-root unit should not set negative OOMScoreAdjust:\n%s", text)
+	}
+}

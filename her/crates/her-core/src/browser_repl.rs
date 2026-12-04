@@ -431,7 +431,7 @@ impl BrowserReplHost {
             origin: page.origin.clone(),
         }])
         .await?;
-        let (bytes, report) = session
+        let (bytes, mime, report) = session
             .screenshot(tab, full_page, None)
             .await
             .map_err(Self::map_browser_err)?;
@@ -439,7 +439,7 @@ impl BrowserReplHost {
         Ok(json!({
             "tab": report.tab,
             "base64": base64,
-            "mime": "image/png",
+            "mime": mime,
         }))
     }
 

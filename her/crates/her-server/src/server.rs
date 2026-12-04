@@ -121,6 +121,7 @@ pub(crate) struct Inner {
     pub(crate) extensions: Mutex<Vec<crate::browser_status::ExtensionEntry>>,
     pub(crate) host_refused: Mutex<Option<String>>,
     pub(crate) browser_install: Mutex<Option<her_protocol::api::BrowserInstallProgress>>,
+    pub(crate) browser_live: Mutex<HashMap<crate::conn::ConnId, crate::browser_live::ActiveLiveView>>,
     /// Model lists and the catalog (crate::models).
     pub(crate) model_upkeep: crate::models::Upkeep,
     pub(crate) home: HerHome,
@@ -193,6 +194,7 @@ impl Server {
         let connections = her_connections::Manager::new(options.home.root().to_path_buf(), &llm);
         // A person may watch: show a window where there is a display.
         let browser_pool = Arc::new(her_core::BrowserPool::new(options.home.browser_dir(), true));
+        browser_pool.set_live_view_available(true);
         let decks = Arc::new(her_docs::deck::DeckStore::new(
             options.home.root().join("decks"),
             her_docs::deck::DeckLauncher::like(&options.doc_worker),
@@ -210,6 +212,7 @@ impl Server {
             extensions: Mutex::new(Vec::new()),
             host_refused: Mutex::new(None),
             browser_install: Mutex::new(None),
+            browser_live: Mutex::new(HashMap::new()),
             model_upkeep: crate::models::Upkeep::new(workspace.config.models_network),
             feed: Arc::new(ListFeed::default()),
             bots,
@@ -305,6 +308,7 @@ impl Server {
         self.forget_customize(conn.id);
         self.forget_files(conn.id);
         self.forget_browser_watcher(conn.id);
+        self.forget_browser_live(conn.id);
         self.forget_doc_watcher(conn.id);
         self.forget_deck_watcher(conn.id);
         self.forget_docx_watcher(conn.id);

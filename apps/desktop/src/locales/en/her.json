@@ -998,6 +998,7 @@
     "installBrowser": "Install Browser",
     "installing": "Installing…",
     "installMissingHint": "No browser detected; install a dedicated Chrome for Her",
+    "installUnsupportedArch": "No Chrome for Testing build for {{arch}}; install Chromium via your package manager (e.g. sudo apt install chromium) and Her will detect it",
     "installingDownload": "Downloading Chrome for Her…",
     "installingUnpack": "Unpacking Chrome for Her…",
     "installingFinishing": "Finishing",
@@ -1088,5 +1089,13 @@
   "cap": {
     "offline": "Offline",
     "offlineSeen": "Offline · seen {{ago}}"
+  },
+  "liveBrowser": {
+    "title": "Remote Browser",
+    "openButton": "Open Remote Page",
+    "done": "I'm Done",
+    "connecting": "Connecting to remote page…",
+    "waitingFrame": "Waiting for frame…",
+    "disconnected": "Connection lost; please try again"
   }
 }

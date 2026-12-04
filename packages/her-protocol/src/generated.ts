@@ -492,6 +492,86 @@ export type BrowserInstallProgress = {
   total?: number | null;
 };
 
+/** Server notification `browser/live_frame`: one JPEG frame from an active Live View tab. */
+export type BrowserLiveFrame = {
+  /** Base64-encoded JPEG frame. */
+  data: string;
+  height: number;
+  session_id: string;
+  tab: string;
+  title: string;
+  url: string;
+  width: number;
+};
+
+/** One user input event forwarded via `browser/live_input`. */
+export type BrowserLiveInputEvent = {
+  button?: string;
+  click_count?: number;
+  type: "mouse_down";
+  x: number;
+  y: number;
+} | {
+  button?: string;
+  click_count?: number;
+  type: "mouse_up";
+  x: number;
+  y: number;
+} | {
+  type: "mouse_move";
+  x: number;
+  y: number;
+} | {
+  delta_x: number;
+  delta_y: number;
+  type: "wheel";
+  x: number;
+  y: number;
+} | {
+  code?: string | null;
+  key: string;
+  modifiers?: number;
+  text?: string | null;
+  type: "key_down";
+} | {
+  code?: string | null;
+  key: string;
+  modifiers?: number;
+  type: "key_up";
+} | {
+  text: string;
+  type: "insert_text";
+};
+
+/** Parameters of `browser/live_input`. */
+export type BrowserLiveInputParams = {
+  event: BrowserLiveInputEvent;
+  session_id: string;
+  tab?: string | null;
+};
+
+/** Parameters of `browser/live_start`. */
+export type BrowserLiveStartParams = {
+  max_height?: number | null;
+  max_width?: number | null;
+  quality?: number | null;
+  session_id: string;
+  tab?: string | null;
+};
+
+/** Result of `browser/live_start`. */
+export type BrowserLiveStartResult = {
+  tab: string;
+  title: string;
+  url: string;
+};
+
+/** Parameters of `browser/live_stop`. */
+export type BrowserLiveStopParams = {
+  session_id: string;
+  tab?: string | null;
+};
+
 /** Parameters of `browser/open_setup`. */
 export type BrowserOpenSetupParams = {
   what: BrowserSetupPlace;
@@ -539,6 +619,10 @@ export type BrowserSiteIconResult = {
 
 /** The result of `browser/status`, and the parameters of `browser/changed`. */
 export type BrowserStatus = {
+  /** CPU architecture of the machine (`x86_64`, `aarch64`, etc.). */
+  arch?: string;
+  /** Whether `browser/install` has a Chrome for Testing build for this OS and architecture. */
+  can_install: boolean;
   /** Whether a desktop app shows embedded browsers. */
   embedded: boolean;
   /** The extension the agent uses, while one is connected; with `problem` when it cannot be used. When several are connected, the others are in `extensions`. */
@@ -5238,6 +5322,9 @@ export interface Methods {
   "browser/close_tabs": [BrowserCloseTabsParams, Empty];
   "browser/host": [BrowserHostParams, BrowserHostResult];
   "browser/install": [Record<string, never>, Empty];
+  "browser/live_input": [BrowserLiveInputParams, Empty];
+  "browser/live_start": [BrowserLiveStartParams, BrowserLiveStartResult];
+  "browser/live_stop": [BrowserLiveStopParams, Empty];
   "browser/open_setup": [BrowserOpenSetupParams, Empty];
   "browser/reveal": [BrowserRevealParams, Empty];
   "browser/site_icon": [BrowserSiteIconParams, BrowserSiteIconResult];
@@ -5382,6 +5469,7 @@ export interface ServerNotifications {
   "browser/cdp": BrowserCdpParams;
   "browser/changed": BrowserStatus;
   "browser/control": BrowserControl;
+  "browser/live_frame": BrowserLiveFrame;
   "browser/request": BrowserRequest;
   "config/changed": ConfigChangedParams;
   "deck/changed": DeckChangedParams;

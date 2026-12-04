@@ -986,8 +986,9 @@ async fn inactive_tab_activates_for_screenshot_and_act_and_recovers_after_closin
     session.navigate(Some(&tab2.id), &fx.url("/welcome"), false).await.unwrap();
 
     // Screenshot and act directly on inactive tab 1: activateTarget brings it live and both succeed.
-    let (png, shot) = session.screenshot(Some(&tab1), false, None).await.unwrap();
-    assert!(png.starts_with(b"\x89PNG"), "expected PNG screenshot bytes");
+    let (img, mime, shot) = session.screenshot(Some(&tab1), false, None).await.unwrap();
+    assert_eq!(mime, "image/jpeg");
+    assert!(img.starts_with(b"\xff\xd8\xff"), "expected JPEG screenshot bytes");
     assert_eq!(shot.tab, tab1);
 
     let filled = act(&session, Action::Fill("ada@example.com".into()), &email).await.unwrap();

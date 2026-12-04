@@ -98,6 +98,21 @@
       "$ref": "#/definitions/BrowserHostResult"
     },
     {
+      "$ref": "#/definitions/BrowserLiveFrame"
+    },
+    {
+      "$ref": "#/definitions/BrowserLiveInputParams"
+    },
+    {
+      "$ref": "#/definitions/BrowserLiveStartParams"
+    },
+    {
+      "$ref": "#/definitions/BrowserLiveStartResult"
+    },
+    {
+      "$ref": "#/definitions/BrowserLiveStopParams"
+    },
+    {
       "$ref": "#/definitions/BrowserOpenSetupParams"
     },
     {
@@ -2625,6 +2640,360 @@
       ],
       "type": "object"
     },
+    "BrowserLiveFrame": {
+      "description": "Server notification `browser/live_frame`: one JPEG frame from an active Live View tab.",
+      "properties": {
+        "data": {
+          "description": "Base64-encoded JPEG frame.",
+          "type": "string"
+        },
+        "height": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "tab": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "width": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "data",
+        "height",
+        "session_id",
+        "tab",
+        "title",
+        "url",
+        "width"
+      ],
+      "type": "object"
+    },
+    "BrowserLiveInputEvent": {
+      "description": "One user input event forwarded via `browser/live_input`.",
+      "oneOf": [
+        {
+          "properties": {
+            "button": {
+              "default": "left",
+              "type": "string"
+            },
+            "click_count": {
+              "default": 1,
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": {
+              "enum": [
+                "mouse_down"
+              ],
+              "type": "string"
+            },
+            "x": {
+              "format": "double",
+              "type": "number"
+            },
+            "y": {
+              "format": "double",
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "x",
+            "y"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "button": {
+              "default": "left",
+              "type": "string"
+            },
+            "click_count": {
+              "default": 1,
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": {
+              "enum": [
+                "mouse_up"
+              ],
+              "type": "string"
+            },
+            "x": {
+              "format": "double",
+              "type": "number"
+            },
+            "y": {
+              "format": "double",
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "x",
+            "y"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "type": {
+              "enum": [
+                "mouse_move"
+              ],
+              "type": "string"
+            },
+            "x": {
+              "format": "double",
+              "type": "number"
+            },
+            "y": {
+              "format": "double",
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "x",
+            "y"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "delta_x": {
+              "format": "double",
+              "type": "number"
+            },
+            "delta_y": {
+              "format": "double",
+              "type": "number"
+            },
+            "type": {
+              "enum": [
+                "wheel"
+              ],
+              "type": "string"
+            },
+            "x": {
+              "format": "double",
+              "type": "number"
+            },
+            "y": {
+              "format": "double",
+              "type": "number"
+            }
+          },
+          "required": [
+            "delta_x",
+            "delta_y",
+            "type",
+            "x",
+            "y"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "code": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "key": {
+              "type": "string"
+            },
+            "modifiers": {
+              "default": 0,
+              "format": "int64",
+              "type": "integer"
+            },
+            "text": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": {
+              "enum": [
+                "key_down"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "key",
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "code": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "key": {
+              "type": "string"
+            },
+            "modifiers": {
+              "default": 0,
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": {
+              "enum": [
+                "key_up"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "key",
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "type": {
+              "enum": [
+                "insert_text"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "text",
+            "type"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "BrowserLiveInputParams": {
+      "description": "Parameters of `browser/live_input`.",
+      "properties": {
+        "event": {
+          "$ref": "#/definitions/BrowserLiveInputEvent"
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "tab": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "event",
+        "session_id"
+      ],
+      "type": "object"
+    },
+    "BrowserLiveStartParams": {
+      "description": "Parameters of `browser/live_start`.",
+      "properties": {
+        "max_height": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "max_width": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "quality": {
+          "format": "uint8",
+          "minimum": 0.0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "tab": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "session_id"
+      ],
+      "type": "object"
+    },
+    "BrowserLiveStartResult": {
+      "description": "Result of `browser/live_start`.",
+      "properties": {
+        "tab": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "tab",
+        "title",
+        "url"
+      ],
+      "type": "object"
+    },
+    "BrowserLiveStopParams": {
+      "description": "Parameters of `browser/live_stop`.",
+      "properties": {
+        "session_id": {
+          "type": "string"
+        },
+        "tab": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "session_id"
+      ],
+      "type": "object"
+    },
     "BrowserOpenSetupParams": {
       "description": "Parameters of `browser/open_setup`.",
       "properties": {
@@ -2769,6 +3138,15 @@
     "BrowserStatus": {
       "description": "The result of `browser/status`, and the parameters of `browser/changed`.",
       "properties": {
+        "arch": {
+          "description": "CPU architecture of the machine (`x86_64`, `aarch64`, etc.).",
+          "type": "string"
+        },
+        "can_install": {
+          "default": false,
+          "description": "Whether `browser/install` has a Chrome for Testing build for this OS and architecture.",
+          "type": "boolean"
+        },
         "embedded": {
           "description": "Whether a desktop app shows embedded browsers.",
           "type": "boolean"
@@ -22424,6 +22802,18 @@
     "browser/install": {
       "result": "Empty"
     },
+    "browser/live_input": {
+      "params": "BrowserLiveInputParams",
+      "result": "Empty"
+    },
+    "browser/live_start": {
+      "params": "BrowserLiveStartParams",
+      "result": "BrowserLiveStartResult"
+    },
+    "browser/live_stop": {
+      "params": "BrowserLiveStopParams",
+      "result": "Empty"
+    },
     "browser/open_setup": {
       "params": "BrowserOpenSetupParams",
       "result": "Empty"
@@ -22932,6 +23322,7 @@
     "browser/cdp": "BrowserCdpParams",
     "browser/changed": "BrowserStatus",
     "browser/control": "BrowserControl",
+    "browser/live_frame": "BrowserLiveFrame",
     "browser/request": "BrowserRequest",
     "config/changed": "ConfigChangedParams",
     "deck/changed": "DeckChangedParams",
@@ -22997,6 +23388,9 @@
       "browser/close_tabs": "experimental",
       "browser/host": "internal",
       "browser/install": "experimental",
+      "browser/live_input": "experimental",
+      "browser/live_start": "experimental",
+      "browser/live_stop": "experimental",
       "browser/open_setup": "experimental",
       "browser/reveal": "experimental",
       "browser/site_icon": "experimental",
@@ -23134,6 +23528,7 @@
       "browser/changed": "experimental",
       "browser/control": "internal",
       "browser/extension": "internal",
+      "browser/live_frame": "experimental",
       "browser/request": "internal",
       "config/changed": "stable",
       "deck/changed": "stable",

@@ -13,6 +13,8 @@ use std::net::IpAddr;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 use std::time::Instant;
 use tokio::sync::Notify;
@@ -249,6 +251,16 @@ struct Download {
     url: String,
 }
 
+/// One JPEG frame delivered by `Page.screencastFrame` for remote Live View.
+#[derive(Clone, Debug)]
+pub struct ScreencastFrame {
+    pub data: String,
+    pub width: u32,
+    pub height: u32,
+    pub url: String,
+    pub title: String,
+}
+
 pub struct Router {
     pub(crate) conn: Arc<Conn>,
     state: Mutex<State>,
@@ -258,6 +270,12 @@ pub struct Router {
     embedded: bool,
     /// An owner that goes lets its tabs go instead of closing them (§8.4.7).
     keeps_tabs: bool,
+    /// Maximum open tabs per owner (0 = unlimited).
+    max_tabs: AtomicUsize,
+    /// Active operations (Live View, sensitive sign-in) pinning the browser against idle shutdown.
+    pinned: AtomicUsize,
+    /// Active screencast sinks keyed by CDP target session id.
+    screencasts: Mutex<HashMap<String, mpsc::Sender<ScreencastFrame>>>,
     /// Woken whenever a target is registered.
     registered: Notify,
 }
@@ -270,10 +288,37 @@ impl Router {
             incoming,
             embedded,
             keeps_tabs,
+            max_tabs: AtomicUsize::new(12),
+            pinned: AtomicUsize::new(0),
+            screencasts: Mutex::new(HashMap::new()),
             registered: Notify::new(),
         });
         tokio::spawn(route(Arc::downgrade(&router), events));
         router
+    }
+
+    pub fn set_max_tabs(&self, max: usize) {
+        self.max_tabs.store(max, Ordering::Relaxed);
+    }
+
+    pub fn pin(&self) {
+        self.pinned.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub fn unpin(&self) {
+        let _ = self.pinned.try_update(Ordering::Relaxed, Ordering::Relaxed, |n| Some(n.saturating_sub(1)));
+    }
+
+    pub fn is_pinned(&self) -> bool {
+        self.pinned.load(Ordering::Relaxed) > 0
+    }
+
+    pub fn set_screencast(&self, session: String, tx: mpsc::Sender<ScreencastFrame>) {
+        self.screencasts.lock().insert(session, tx);
+    }
+
+    pub fn clear_screencast(&self, session: &str) {
+        self.screencasts.lock().remove(session);
     }
 
     /// Browser-wide settings, once after launch.
@@ -409,6 +454,15 @@ impl Router {
 
     /// Opens a blank tab for `owner`.
     pub async fn create_tab(&self, owner: OwnerId) -> Result<Arc<Tab>, BrowserError> {
+        let max_tabs = self.max_tabs.load(Ordering::Relaxed);
+        if max_tabs > 0 {
+            let open = self.tabs(owner).into_iter().filter(|t| !t.is_closed()).count();
+            if open >= max_tabs {
+                return Err(BrowserError::Failed(format!(
+                    "Too many open tabs ({max_tabs} max). Close unused tabs with browser_tabs before opening a new one."
+                )));
+            }
+        }
         let mut params = json!({ "url": "about:blank" });
         if self.embedded
             && let Some(label) = self.state.lock().owners.get(&owner).and_then(|o| o.label.clone())
@@ -837,6 +891,28 @@ impl Router {
             }
             "Page.fileChooserOpened" => {
                 tab.state.lock().file_chooser = params.get("backendNodeId").and_then(Value::as_i64);
+            }
+            "Page.screencastFrame" => {
+                if let Some(sid) = params.get("sessionId").and_then(Value::as_i64) {
+                    self.conn
+                        .post(Some(session), "Page.screencastFrameAck", json!({ "sessionId": sid }));
+                }
+                if let Some(tx) = self.screencasts.lock().get(session).cloned() {
+                    let meta = &params["metadata"];
+                    let width = meta["deviceWidth"].as_u64().unwrap_or(0) as u32;
+                    let height = meta["deviceHeight"].as_u64().unwrap_or(0) as u32;
+                    let (url, title) = {
+                        let s = tab.state.lock();
+                        (s.url.clone(), s.title.clone())
+                    };
+                    let _ = tx.try_send(ScreencastFrame {
+                        data: str_of(params, "data").to_string(),
+                        width,
+                        height,
+                        url,
+                        title,
+                    });
+                }
             }
             "Runtime.consoleAPICalled" => {
                 let level = match str_of(params, "type") {

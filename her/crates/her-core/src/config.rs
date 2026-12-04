@@ -141,6 +141,10 @@ pub struct BrowserFile {
     pub repl_timeout_secs: Option<u64>,
     pub navigation_timeout_secs: Option<u64>,
     pub action_timeout_secs: Option<u64>,
+    /// Close an idle headless managed browser after this many seconds (0 disables; default 600).
+    pub idle_timeout_secs: Option<u64>,
+    /// Maximum open tabs per session (default 12).
+    pub max_tabs: Option<usize>,
     /// Origin → `deny`, `navigate` or `act`.
     pub sites: Option<BTreeMap<String, String>>,
 }
@@ -235,6 +239,12 @@ impl BrowserSettings {
                 executable: file.executable.filter(|p| !p.as_os_str().is_empty()),
                 profile,
                 headless,
+                idle_timeout: match file.idle_timeout_secs {
+                    Some(0) => None,
+                    Some(secs) => Some(Duration::from_secs(secs.clamp(30, 86_400))),
+                    None => Some(Duration::from_secs(600)),
+                },
+                max_tabs: file.max_tabs.map_or(12, |n| n.clamp(1, 50)),
             },
             policy: std::sync::Arc::new(her_browser::policy::SitePolicy {
                 allowed_domains: file.allowed_domains.unwrap_or_default(),

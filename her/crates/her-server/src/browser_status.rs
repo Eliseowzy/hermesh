@@ -73,6 +73,8 @@ impl Server {
             revoked: pool.revoked(),
             waiting: pool.waiting(),
             os: std::env::consts::OS.to_string(),
+            arch: std::env::consts::ARCH.to_string(),
+            can_install: her_browser::launch::testing_platform().is_some(),
             program: pool.program(),
             system_program: her_browser::launch::find_executable(),
             install: self.0.browser_install.lock().clone(),

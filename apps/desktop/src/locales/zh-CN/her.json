@@ -966,6 +966,7 @@
     "installBrowser": "安装浏览器",
     "installing": "安装中…",
     "installMissingHint": "未检测到可用浏览器，可安装 Her 专用 Chrome",
+    "installUnsupportedArch": "当前架构（{{arch}}）无官方 Chrome for Testing，请在服务器上安装系统 Chromium（如 sudo apt install chromium）后自动识别",
     "installingDownload": "正在下载 Her 专用 Chrome…",
     "installingUnpack": "正在解压配置 Her 专用 Chrome…",
     "installingFinishing": "完成中",
@@ -1056,5 +1057,13 @@
   "cap": {
     "offline": "离线",
     "offlineSeen": "离线 · {{ago}}在线"
+  },
+  "liveBrowser": {
+    "title": "远程浏览器交互",
+    "openButton": "打开远程页面",
+    "done": "我已完成",
+    "connecting": "正在连接远端页面…",
+    "waitingFrame": "等待画面…",
+    "disconnected": "连接已断开，请重试"
   }
 }

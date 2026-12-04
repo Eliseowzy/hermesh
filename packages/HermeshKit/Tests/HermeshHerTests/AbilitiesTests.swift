@@ -126,3 +126,36 @@ private func skill(_ name: String, scope: String = "user", state: String = "acti
     #expect(r.calls[3].1 == ["name": "web-search.tavily"])
     #expect(r.calls[4].1 == ["provider": "openai", "api_key": "sk-1"])
 }
+
+@Test func headlessLinuxBrowserStatusAndLiveViewMapping() {
+    let b = HerBrowsers(
+        status: [
+            "embedded": false,
+            "window": false,
+            "os": "linux",
+            "arch": "x86_64",
+            "can_install": true,
+            "install": ["received": 52_428_800, "total": 104_857_600],
+        ],
+        config: ["browser": ["enabled": true]]
+    )
+    #expect(b.os == "linux" && b.arch == "x86_64" && b.canInstall && !b.window)
+    #expect(b.installReceived == 52_428_800 && b.installTotal == 104_857_600)
+
+    let frame = HerLiveFrame([
+        "session_id": "s1",
+        "tab": "1",
+        "data": "AAAA",
+        "width": 1280,
+        "height": 800,
+        "url": "https://example.com",
+        "title": "Example",
+    ])
+    #expect(frame?.sessionID == "s1" && frame?.width == 1280 && frame?.height == 800)
+
+    // Aspect-fit letterboxed vertically: 320x400 container showing 1280x800 (rendered 320x200, offsetY=100).
+    let center = herMapLivePoint(x: 160, y: 200, containerWidth: 320, containerHeight: 400, pageWidth: 1280, pageHeight: 800)
+    #expect(center?.x == 640 && center?.y == 400)
+    let topLeft = herMapLivePoint(x: 0, y: 100, containerWidth: 320, containerHeight: 400, pageWidth: 1280, pageHeight: 800)
+    #expect(topLeft?.x == 0 && topLeft?.y == 0)
+}

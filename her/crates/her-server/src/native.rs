@@ -820,6 +820,24 @@ impl NativeProtocol {
                 Ok(p) => conn.send(reply(id, server.assign_tab(p).map(|()| json!({})))),
                 Err(err) => conn.send_error(Some(id), &err),
             },
+            method::BROWSER_LIVE_START => {
+                let conn_clone = conn.clone();
+                self.call(id, params, conn, move |server, p: her_protocol::api::BrowserLiveStartParams| async move {
+                    server.browser_live_start(&conn_clone, p).await
+                });
+            }
+            method::BROWSER_LIVE_STOP => {
+                let conn_id = conn.id;
+                self.call(id, params, conn, move |server, p: her_protocol::api::BrowserLiveStopParams| async move {
+                    server.browser_live_stop(conn_id, p).await.map(|()| json!({}))
+                });
+            }
+            method::BROWSER_LIVE_INPUT => {
+                let conn_id = conn.id;
+                self.call(id, params, conn, move |server, p: her_protocol::api::BrowserLiveInputParams| async move {
+                    server.browser_live_input(conn_id, p).await.map(|()| json!({}))
+                });
+            }
             method::BROWSER_STATUS => {
                 server.watch_browser(conn);
                 conn.send(reply(id, Ok::<_, RpcError>(server.browser_status())));

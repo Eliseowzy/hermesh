@@ -118,6 +118,8 @@ final class HerChat {
     @ObservationIgnored private weak var model: AppModel?
 
     var bots: [HerBot] = []
+    /// Latest frame received for an active remote headless Live View session (`browser/live_frame`).
+    var liveFrame: HerLiveFrame?
     var models = HerModels.none
     /// The conversation as her sends it, while it has been opened.
     var live: HerSession?
@@ -446,8 +448,10 @@ final class HerChat {
                         Task { if let m = try? await c.call("models/list") { models = HerModels(m) } }
                     case .notification("mcp/changed", _):
                         connectorsChanged += 1
-                    case .notification("config/changed", _), .notification("skills/changed", _):
+                    case .notification("config/changed", _), .notification("skills/changed", _), .notification("browser/changed", _):
                         settingsChanged += 1
+                    case .notification("browser/live_frame", let params):
+                        if let frame = HerLiveFrame(params) { liveFrame = frame }
                     default:
                         break
                     }
@@ -470,6 +474,30 @@ final class HerChat {
             failures += 1
             if await pause(failures) { failures = 0 }
         }
+    }
+
+    func startLiveBrowser(sessionID: String, tab: String?) async throws -> (tab: String, url: String) {
+        guard let c = env else { throw APIError(code: "unavailable", message: "Not connected to environment.") }
+        var p: [String: JSON] = ["session_id": .string(sessionID), "max_width": .number(960), "max_height": .number(1280), "quality": .number(70)]
+        if let tab { p["tab"] = .string(tab) }
+        liveFrame = nil
+        let res = try await c.call("browser/live_start", .object(p))
+        return (res["tab"].string ?? tab ?? "1", res["url"].string ?? "")
+    }
+
+    func sendLiveInput(sessionID: String, tab: String?, event: JSON) async {
+        guard let c = env else { return }
+        var p: [String: JSON] = ["session_id": .string(sessionID), "event": event]
+        if let tab { p["tab"] = .string(tab) }
+        _ = try? await c.call("browser/live_input", .object(p))
+    }
+
+    func stopLiveBrowser(sessionID: String, tab: String?) async {
+        guard let c = env else { return }
+        var p: [String: JSON] = ["session_id": .string(sessionID)]
+        if let tab { p["tab"] = .string(tab) }
+        _ = try? await c.call("browser/live_stop", .object(p))
+        liveFrame = nil
     }
 
     /// The conversation's connection, until the task is cancelled: opened with bots/open in its setup, so the

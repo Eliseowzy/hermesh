@@ -42,5 +42,5 @@
 <text x="125.0" y="334.0" text-anchor="middle" font-size="13" fill="#9198a1">Grok Bot · ChatGPT · Claude.ai</text>
 <line x1="236" y1="316" x2="706" y2="316" stroke="#9198a1" stroke-width="1.5" stroke-dasharray="6 5" marker-end="url(#g)"/>
 <text x="471" y="306" text-anchor="middle" font-size="13" fill="#9198a1">팀에 직접 작업을 맡길 수도 있음</text>
-<text x="500" y="404" text-anchor="middle" font-size="13" fill="#9198a1">🔒 종단간 암호화 · 릴레이는 암호화된 바이트만 전달 · 모든 머신과 에이전트는 내 기기의 서명으로 승인</text>
+<text x="500" y="404" text-anchor="middle" font-size="13" fill="#9198a1">🔒 종단간 암호화 · 릴레이는 암호화된 바이트만 전달 · 모든 환경과 에이전트는 내 기기의 서명으로 승인</text>
 </svg>

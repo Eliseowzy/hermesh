@@ -1718,13 +1718,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@の空き容量が確保されます。ブランチは保持され、各タスクに次のメッセージを送信すると作業ツリーが自動的に復元されます。"
+            "value": "%@の空き容量が確保されます。ブランチは保持され、各タスクに次のメッセージを送信するとワークツリーが自動的に復元されます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@의 공간이 확보됩니다. 브랜치는 유지되며, 각 작업에 다음 메시지를 보내면 작업 트리가 자동으로 복원됩니다."
+            "value": "%@의 공간이 확보됩니다. 브랜치는 유지되며, 각 작업에 다음 메시지를 보내면 워크트리가 자동으로 복원됩니다."
           }
         }
       }
@@ -1985,6 +1985,12 @@
             "state": "translated",
             "value": "%1$@의 %2$@ %3$@ 한도가 %4$lld%% 남았습니다"
           }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@’s %2$@ %3$@ limit has %4$lld%% remaining"
+          }
         }
       }
     },
@@ -2006,6 +2012,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@의 %2$@ 한도가 %3$lld%% 남았습니다"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@’s %2$@ limit has %3$lld%% remaining"
           }
         }
       }
@@ -2497,13 +2509,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld 个环境"
+                  "value": "%lld environment"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld machines"
+                  "value": "%lld environments"
                 }
               }
             }
@@ -3234,13 +3246,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$lld個のセッション作業ツリー · 空き容量 %2$@"
+            "value": "%1$lld個のセッションワークツリー · 空き容量 %2$@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "세션 작업 트리 %1$lld개 · 여유 공간 %2$@"
+            "value": "세션 워크트리 %1$lld개 · 여유 공간 %2$@"
           }
         }
       }
@@ -3516,13 +3528,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld個の作業ツリー"
+            "value": "%lld個のワークツリー"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "작업 트리 %lld개"
+            "value": "워크트리 %lld개"
           }
         }
       }
@@ -3538,13 +3550,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld個の作業ツリーは変更があるため保持されました"
+            "value": "%lld個のワークツリーは変更があるため保持されました"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "변경 사항이 있는 작업 트리 %lld개는 유지되었습니다"
+            "value": "변경 사항이 있는 워크트리 %lld개는 유지되었습니다"
           }
         }
       }
@@ -3784,9 +3796,21 @@
     "**%lld machines can’t be reached**; their sessions can’t be shown for now": {
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "**%lld 个环境无法连接**，这些环境上的任务暂时无法显示"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "**%lld environment can’t be reached**; its tasks can’t be shown right now"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "**%lld environments can’t be reached**; their tasks can’t be shown right now"
+                }
+              }
+            }
           }
         },
         "zh-Hans": {
@@ -4271,6 +4295,12 @@
             "state": "translated",
             "value": "Git 저장소입니다(현재 브랜치: %@)."
           }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A Git repository on branch %@."
+          }
         }
       }
     },
@@ -4555,7 +4585,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "토큰을 사용하면 내 계정보다 좁은 범위만 Her에 허용할 수 있습니다."
+            "value": "토큰을 사용하면 내 계정보다 좁은 범위만 Her에게 허용할 수 있습니다."
           }
         }
       }
@@ -4578,6 +4608,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "한 번 테스트"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Test"
           }
         }
       }
@@ -4747,13 +4783,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ローカルの変更がなく7日間待機状態の作業ツリーを自動的に整理"
+            "value": "ローカルの変更がなく7日間待機状態のワークツリーを自動的に整理"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "로컬 변경 사항 없이 7일 동안 유휴 상태인 작업 트리 자동 정리"
+            "value": "로컬 변경 사항 없이 7일 동안 유휴 상태인 워크트리 자동 정리"
           }
         }
       }
@@ -6173,13 +6209,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "すべてのソース"
+            "value": "すべての作成元"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "모든 소스"
+            "value": "모든 출처"
           }
         }
       }
@@ -6731,6 +6767,12 @@
             "state": "translated",
             "value": "이 세션에서 항상 허용"
           }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow in This Conversation"
+          }
         }
       }
     },
@@ -6993,7 +7035,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "화면 스타일"
+            "value": "화면 모드"
           }
         }
       }
@@ -7361,13 +7403,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「%@」をアーカイブしました（ローカルファイルがあるため作業ツリーを保持）"
+            "value": "「%@」をアーカイブしました（ローカルファイルがあるためワークツリーを保持）"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "‘%@’ 보관됨 (로컬 파일이 있어 작업 트리 유지됨)"
+            "value": "‘%@’ 보관됨 (로컬 파일이 있어 워크트리 유지됨)"
           }
         }
       }
@@ -7405,13 +7447,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「%1$@」と%2$lld件のサブタスクをアーカイブしました（ローカルファイルがあるため作業ツリーを保持）"
+            "value": "「%1$@」と%2$lld件のサブタスクをアーカイブしました（ローカルファイルがあるためワークツリーを保持）"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "‘%1$@’ 및 하위 작업 %2$lld개 보관됨 (로컬 파일이 있어 작업 트리 유지됨)"
+            "value": "‘%1$@’ 및 하위 작업 %2$lld개 보관됨 (로컬 파일이 있어 워크트리 유지됨)"
           }
         }
       }
@@ -7449,13 +7491,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「%1$@」と%2$lld件のサブタスクをアーカイブしました（ローカルファイルがあるため作業ツリーを保持）"
+            "value": "「%1$@」と%2$lld件のサブタスクをアーカイブしました（ローカルファイルがあるためワークツリーを保持）"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "‘%1$@’ 및 하위 작업 %2$lld개 보관됨 (로컬 파일이 있어 작업 트리 유지됨)"
+            "value": "‘%1$@’ 및 하위 작업 %2$lld개 보관됨 (로컬 파일이 있어 워크트리 유지됨)"
           }
         }
       }
@@ -7471,13 +7513,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "アーカイブ済み: 読み取り専用です。ローカルファイルがあるため作業ツリーは保持されています。"
+            "value": "アーカイブ済み: 読み取り専用です。ローカルファイルがあるためワークツリーは保持されています。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "보관됨: 읽기 전용이며, 로컬 파일이 있어 작업 트리가 유지됩니다."
+            "value": "보관됨: 읽기 전용이며, 로컬 파일이 있어 워크트리가 유지됩니다."
           }
         }
       }
@@ -7493,13 +7535,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "アーカイブ済み: 読み取り専用です。作業ツリーは解放され、変更はブランチに保持されています。"
+            "value": "アーカイブ済み: 読み取り専用です。ワークツリーは解放され、変更はブランチに保持されています。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "보관됨: 읽기 전용이며, 작업 트리는 해제되고 변경 사항은 브랜치에 유지됩니다."
+            "value": "보관됨: 읽기 전용이며, 워크트리는 해제되고 변경 사항은 브랜치에 유지됩니다."
           }
         }
       }
@@ -7587,7 +7629,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "毎回確認"
+            "value": "事前に確認"
           }
         },
         "ko": {
@@ -7609,7 +7651,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "毎回確認"
+            "value": "事前に確認"
           }
         },
         "ko": {
@@ -8297,7 +8339,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "샘플 프로젝트용 환영 페이지를 만들고, 어떤 인사말을 사용할지 저에게 물어봐 주세요."
+            "value": "샘플 프로젝트용 환영 페이지를 만들고, 어떤 인사말을 쓸지 먼저 물어봐 주세요."
           }
         }
       }
@@ -8951,13 +8993,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このタスクの作業ツリーであることを確認できません"
+            "value": "このタスクのワークツリーであることを確認できません"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 작업의 작업 트리인지 확인할 수 없습니다"
+            "value": "이 작업의 워크트리인지 확인할 수 없습니다"
           }
         }
       }
@@ -9573,13 +9615,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "別の作業ツリーでチェックアウト済み"
+            "value": "別のワークツリーでチェックアウト済み"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "다른 작업 트리에서 체크아웃됨"
+            "value": "다른 워크트리에서 체크아웃됨"
           }
         }
       }
@@ -9689,7 +9731,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "‘직접 서버 사용…’을 선택하고 다음을 입력"
+            "value": "‘자체 서버 사용…’을 선택하고 다음을 입력"
           }
         }
       }
@@ -10013,13 +10055,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "待機中の作業ツリーを整理"
+            "value": "待機中のワークツリーを整理"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "유휴 작업 트리 정리"
+            "value": "유휴 워크트리 정리"
           }
         }
       }
@@ -10277,7 +10319,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "チームパネルを閉じる"
+            "value": "チームパネルを閉じます"
           }
         },
         "ko": {
@@ -12043,13 +12085,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$lld個の作業ツリー（%2$@）を強制解放します。対象外のローカルファイルや未コミットの変更は復元できませんが、会話とGitブランチは保持されます。"
+            "value": "%1$lld個のワークツリー（%2$@）を強制解放します。対象外のローカルファイルや未コミットの変更は復元できませんが、会話とGitブランチは保持されます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "작업 트리 %1$lld개를 강제 해제합니다(%2$@). 내부의 무시된 로컬 파일이나 커밋되지 않은 변경 사항은 복구할 수 없으며, 대화와 Git 브랜치는 유지됩니다."
+            "value": "워크트리 %1$lld개를 강제 해제합니다(%2$@). 내부의 무시된 로컬 파일이나 커밋되지 않은 변경 사항은 복구할 수 없으며, 대화와 Git 브랜치는 유지됩니다."
           }
         }
       }
@@ -12197,13 +12239,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このフィルタに一致する作業ツリーはありません。"
+            "value": "このフィルタに一致するワークツリーはありません。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 필터와 일치하는 작업 트리가 없습니다."
+            "value": "이 필터와 일치하는 워크트리가 없습니다."
           }
         }
       }
@@ -12219,13 +12261,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "再ログインするまで、このiPhoneでの接続と通知は停止します。管理キーはこのiPhoneに残るため、再ログイン時に別のデバイスの承認は不要です。"
+            "value": "再ログインするまで、このiPhoneでの接続と通知は停止します。オーナーキーはこのiPhoneに残るため、再ログイン時に別のデバイスの承認は不要です。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "다시 로그인할 때까지 이 iPhone의 연결과 알림이 중지됩니다. 관리 키가 이 iPhone에 유지되므로, 다시 로그인할 때 다른 기기의 승인이 필요하지 않습니다."
+            "value": "다시 로그인할 때까지 이 iPhone의 연결과 알림이 중지됩니다. 소유자 키가 이 iPhone에 유지되므로, 다시 로그인할 때 다른 기기의 승인이 필요하지 않습니다."
           }
         }
       }
@@ -12659,13 +12701,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "待機中の作業ツリーを左にスワイプすると解放できます。"
+            "value": "待機中のワークツリーを左にスワイプすると解放できます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "유휴 상태인 작업 트리를 왼쪽으로 쓸어넘기면 해제됩니다."
+            "value": "유휴 상태인 워크트리를 왼쪽으로 쓸어넘기면 해제됩니다."
           }
         }
       }
@@ -13595,13 +13637,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "管理キーを作成"
+            "value": "オーナーキーを作成"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "관리 키 생성"
+            "value": "소유자 키 생성"
           }
         }
       }
@@ -13661,13 +13703,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "管理キーを生成します"
+            "value": "オーナーキーを生成します"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "관리 키를 생성합니다"
+            "value": "소유자 키를 생성합니다"
           }
         }
       }
@@ -13683,7 +13725,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "認証情報ストア"
+            "value": "資格情報ストア"
           }
         },
         "ko": {
@@ -13859,13 +13901,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "辞退"
+            "value": "スキップ"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "거절"
+            "value": "거부"
           }
         }
       }
@@ -13881,13 +13923,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "辞退済み"
+            "value": "スキップしました"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "거절됨"
+            "value": "거부됨"
           }
         }
       }
@@ -15391,6 +15433,12 @@
             "state": "translated",
             "value": "완료되었습니다. 마지막 응답이 결과 보고로 %@에 전달되었습니다."
           }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Completed · Final response sent back to %@."
+          }
         }
       }
     },
@@ -15703,7 +15751,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 항목을 수정할까요?"
+            "value": "‘%@’ 파일을 수정할까요?"
           }
         }
       }
@@ -15873,7 +15921,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@の認証情報ストアへ暗号化して転送され、AIモデルには一切表示されません。信頼できるサービスのみ接続してください。"
+            "value": "%@の資格情報ストアへ暗号化して転送され、AIモデルには一切表示されません。信頼できるサービスのみ接続してください。"
           }
         },
         "ko": {
@@ -17419,13 +17467,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ソースで絞り込む"
+            "value": "作成元で絞り込む"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "소스별 필터"
+            "value": "출처별 필터"
           }
         }
       }
@@ -18064,6 +18112,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "일반 플랜과 Hy 플랜은 키를 공유합니다"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "General and Hunyuan plans share one key"
           }
         }
       }
@@ -20061,7 +20115,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "민감 정보 가리기"
+            "value": "시크릿 가리기"
           }
         }
       }
@@ -20105,7 +20159,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "암호 가리기"
+            "value": "비밀번호 가리기"
           }
         }
       }
@@ -20149,7 +20203,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "홈 디렉토리"
+            "value": "홈 디렉터리"
           }
         }
       }
@@ -20959,7 +21013,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hermesh를 설치한 후 ‘직접 구축한 서버 사용…’을 선택하고 다음 연결 주소를 입력하세요:"
+            "value": "Hermesh를 설치한 후 ‘자체 서버 사용…’을 선택하고 다음 연결 주소를 입력하세요:"
           }
         }
       }
@@ -21223,7 +21277,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "기본 명령줄 디렉토리에 설치되므로 터미널에서도 바로 실행할 수 있습니다."
+            "value": "기본 명령줄 디렉터리에 설치되므로 터미널에서도 바로 실행할 수 있습니다."
           }
         }
       }
@@ -21767,13 +21821,19 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このデバイスはまだ信頼済みデバイスに登録されています。先に別の信頼済みデバイスの「環境」から削除し、その後ここでログアウトしてください。"
+            "value": "このデバイスはまだ信頼済みデバイスに登録されています。先に別の信頼済みデバイスの「アカウントとデバイス」から削除し、その後ここでログアウトしてください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 기기는 아직 신뢰할 수 있는 기기로 등록되어 있습니다. 먼저 다른 신뢰할 수 있는 기기의 ‘환경’에서 이 기기를 제거한 후 여기서 로그아웃하세요."
+            "value": "이 기기는 아직 신뢰할 수 있는 기기로 등록되어 있습니다. 먼저 다른 신뢰할 수 있는 기기의 ‘계정 및 기기’에서 이 기기를 제거한 후 여기서 로그아웃하세요."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This iPhone is still a trusted device. First remove it on another trusted device under Account & Devices, then sign out here."
           }
         }
       }
@@ -21965,7 +22025,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@の認証情報ストアからキーが削除され、メニューからもモデルが消えます。"
+            "value": "%@の資格情報ストアからキーが削除され、メニューからもモデルが消えます。"
           }
         },
         "ko": {
@@ -22449,7 +22509,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@の認証情報ストアに保存されます。"
+            "value": "%@の資格情報ストアに保存されます。"
           }
         },
         "ko": {
@@ -26245,6 +26305,12 @@
             "state": "translated",
             "value": "공식 규격을 준수하는 잔여 한도 조회가 아직 지원되지 않습니다"
           }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usage limits aren’t available via an official API yet"
+          }
         }
       }
     },
@@ -27289,7 +27355,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "通知はエンドツーエンドで暗号化され、サーバからは読み取れません"
+            "value": "通知はエンドツーエンドで暗号化され、サーバーからは読み取れません"
           }
         },
         "ko": {
@@ -27685,7 +27751,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ブラウザのないサーバではリンクが表示されます。このiPhoneでそのリンクを開いてください。"
+            "value": "ブラウザのないサーバーではリンクが表示されます。このiPhoneでそのリンクを開いてください。"
           }
         },
         "ko": {
@@ -28527,7 +28593,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@でこのChromeタブを開き、Chromeのログイン機能やパスワードマネージャを使って直接ログインできるようにします。この間、モデルによるページ・スクリーンショット・デバッグ出力へのアクセスは一時停止されます。HermeshがChromeのパスワードやCookieを読み取ったり、保存・転送したり、自動送信したりすることは一切ありません。"
+            "value": "%@でこのChromeタブを開き、Chromeのログイン機能やパスワードマネージャーを使って直接ログインできるようにします。この間、モデルによるページ・スクリーンショット・デバッグ出力へのアクセスは一時停止されます。HermeshがChromeのパスワードやCookieを読み取ったり、保存・転送したり、自動送信したりすることは一切ありません。"
           }
         },
         "ko": {
@@ -29905,6 +29971,12 @@
             "state": "translated",
             "value": "보류했습니다."
           }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismissed for now."
+          }
         }
       }
     },
@@ -29926,6 +29998,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "보류했습니다. 확인 코드가 일치하지 않으면 승인하지 마세요."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skipped for now. Never approve unless the verification codes match."
           }
         }
       }
@@ -30299,7 +30377,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "‘%@’ 항목을 읽을까요?"
+            "value": "‘%@’ 파일을 읽을까요?"
           }
         }
       }
@@ -32423,13 +32501,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "お使いのコンピュータ、エージェント、デバイスからのリクエストは%1$@を経由してこのiPhoneに届き、ここで管理キーを使って承認します。%2$@は中継するだけです。"
+            "value": "お使いのコンピュータ、エージェント、デバイスからのリクエストは%1$@を経由してこのiPhoneに届き、ここでオーナーキーを使って承認します。%2$@は中継するだけです。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "내 컴퓨터, 에이전트 및 기기의 요청은 %1$@ 경유로 이 iPhone에 전달되며, 여기에서 관리 키로 승인합니다. %2$@ 측에서는 중계만 수행합니다."
+            "value": "내 컴퓨터, 에이전트 및 기기의 요청은 %1$@ 경유로 이 iPhone에 전달되며, 여기에서 소유자 키로 승인합니다. %2$@ 측에서는 중계만 수행합니다."
           }
         }
       }
@@ -33105,7 +33183,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "インストーラを実行中"
+            "value": "インストーラーを実行中"
           }
         },
         "ko": {
@@ -34839,7 +34917,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "サーバ、VPS"
+            "value": "サーバー、VPS"
           }
         },
         "ko": {
@@ -35113,6 +35191,12 @@
             "state": "translated",
             "value": "%1$@의 Her 환경에 설정되어 있습니다. 제거하려면 %2$@ 항목을 삭제하세요"
           }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set in Her’s process environment on %1$@; unset %2$@ there to remove it."
+          }
         }
       }
     },
@@ -35193,7 +35277,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "自分のサーバを設定"
+            "value": "自分のサーバーを設定"
           }
         },
         "ko": {
@@ -35563,13 +35647,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "すべてのソースを表示"
+            "value": "すべての作成元を表示"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "모든 소스 보기"
+            "value": "모든 출처 보기"
           }
         }
       }
@@ -36467,13 +36551,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ログアウトし、管理キー、タスク履歴、設定を消去します。環境としても動作している場合は、プロジェクト一覧とワークツリーも消去されます"
+            "value": "ログアウトし、オーナーキー、タスク履歴、設定を消去します。環境としても動作している場合は、プロジェクト一覧とワークツリーも消去されます"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "로그아웃하고 관리 키, 작업 기록 및 설정을 지웁니다. 실행 환경으로도 사용되는 기기라면 프로젝트 목록과 워크트리도 함께 지워집니다"
+            "value": "로그아웃하고 소유자 키, 작업 기록 및 설정을 지웁니다. 실행 환경으로도 사용되는 기기라면 프로젝트 목록과 워크트리도 함께 지워집니다"
           }
         }
       }
@@ -37259,13 +37343,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "割り込み"
+            "value": "方向修正"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "끼어들기"
+            "value": "방향 조정"
           }
         }
       }
@@ -37287,7 +37371,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "지금 끼어들기"
+            "value": "지금 바로 반영"
           }
         }
       }
@@ -37309,7 +37393,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "모두 끼어들기"
+            "value": "모두 바로 반영"
           }
         }
       }
@@ -37809,7 +37893,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "承認制"
+            "value": "都度確認"
           }
         },
         "ko": {
@@ -37881,7 +37965,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "‘%@’ 항목으로 전환"
+            "value": "전환: %@"
           }
         }
       }
@@ -38535,7 +38619,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "サーバアドレスではありません。relay.example.com のような形式になります"
+            "value": "サーバーアドレスではありません。relay.example.com のような形式になります"
           }
         },
         "ko": {
@@ -39455,7 +39539,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "サーバは承認できません"
+            "value": "サーバーは承認できません"
           }
         },
         "ko": {
@@ -39549,7 +39633,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ログイン情報は%@上に保存され、このiPhoneやHermeshのサーバには保存されません。"
+            "value": "ログイン情報は%@上に保存され、このiPhoneやHermeshのサーバーには保存されません。"
           }
         },
         "ko": {
@@ -39951,7 +40035,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "사고 강도"
+            "value": "추론 강도"
           }
         }
       }
@@ -40627,13 +40711,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このiPhoneで管理キーを生成します"
+            "value": "このiPhoneでオーナーキーを生成します"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 iPhone에서 관리 키를 생성합니다"
+            "value": "이 iPhone에서 소유자 키를 생성합니다"
           }
         }
       }
@@ -40841,7 +40925,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "这个环境会立即断开，正在运行的任务会停止。之后需要重新配对才能加入。"
+            "value": "This environment will disconnect immediately and any running tasks will stop. You’ll need to pair it again to reconnect."
           }
         },
         "zh-Hans": {
@@ -41014,6 +41098,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "이 메시지에서 %lld개 실행됨"
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Dispatched %lld subtask"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Dispatched %lld subtasks"
+                }
+              }
+            }
           }
         }
       }
@@ -42077,6 +42179,12 @@
             "state": "translated",
             "value": "Her 켜기"
           }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn Her On"
+          }
         }
       }
     },
@@ -42597,13 +42705,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "URL（POST先）"
+            "value": "送信先URL（POST to）"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "URL(POST 대상)"
+            "value": "웹훅 주소 (POST to)"
           }
         }
       }
@@ -42619,13 +42727,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "極限"
+            "value": "ウルトラ"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "극한"
+            "value": "울트라"
           }
         }
       }
@@ -43175,7 +43283,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "アップデートは元のインストーラによって管理されます。"
+            "value": "アップデートは元のインストーラーによって管理されます。"
           }
         },
         "ko": {
@@ -43197,7 +43305,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "アップデートは元のインストーラによって管理されます。テストではセッションを保持せずに%@で短いターンを1回実行します。"
+            "value": "アップデートは元のインストーラーによって管理されます。テストではセッションを保持せずに%@で短いターンを1回実行します。"
           }
         },
         "ko": {
@@ -43401,7 +43509,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "사용하기"
+            "value": "사용"
           }
         }
       }
@@ -43445,7 +43553,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ %2$@ 사용하시겠습니까?"
+            "value": "%1$@ %2$@ 도구를 사용할까요?"
           }
         }
       }
@@ -45111,7 +45219,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Herに何をさせますか？"
+            "value": "Herに何をお願いしますか？"
           }
         },
         "ko": {
@@ -45133,13 +45241,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "何を作りましょうか？"
+            "value": "何を作りますか？"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "무엇을 만들어 볼까요?"
+            "value": "무엇을 만들까요?"
           }
         }
       }
@@ -46110,7 +46218,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "あなた"
+            "value": "自分"
           }
         },
         "ko": {
@@ -46352,7 +46460,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "あなた → Her"
+            "value": "自分 → Her"
           }
         },
         "ko": {
@@ -46594,7 +46702,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "あなたの発言"
+            "value": "自分の発言"
           }
         },
         "ko": {
@@ -46905,6 +47013,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "수신됨"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "received"
           }
         }
       }
@@ -47982,7 +48096,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "결과 분석 중(단계 %@)…"
+            "value": "결과 분석 중(이번 단계 %@)…"
           }
         }
       }
@@ -48026,7 +48140,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "콘텐츠 생성 중(단계 %@)…"
+            "value": "콘텐츠 생성 중(이번 단계 %@)…"
           }
         }
       }
@@ -48092,7 +48206,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "모델 응답 대기 중(단계 %@)…"
+            "value": "모델 응답 대기 중(이번 단계 %@)…"
           }
         }
       }
@@ -49792,7 +49906,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "설정하기"
+            "value": "설정"
           }
         }
       }
@@ -50424,13 +50538,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "管理キーについて"
+            "value": "オーナーキーについて"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "관리 키 알아보기"
+            "value": "소유자 키 알아보기"
           }
         }
       }
@@ -50584,7 +50698,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Windows에서 재현되었습니다. 경로 구분자가 하드코딩되어 있네요. 지금 수정할까요?"
+            "value": "Windows에서 재현했습니다. 경로 구분자가 하드코딩되어 있습니다. 지금 수정할까요?"
           }
         }
       }
@@ -51686,13 +51800,19 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@上でHerがこのパッケージコマンドをダウンロードして実行することを許可します。シークレットは%2$@の資格情報ストアに直接保存され、AIモデルには表示されません。"
+            "value": "オーナーキーで署名し、%1$@上でこのパッケージコマンドをダウンロード・実行することをHerに許可します。シークレットは暗号化されて%2$@の資格情報ストアに直接保存され、AIモデルには一切表示されません。パッケージ名をよく確認し、信頼できるパッケージのみ実行してください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@에서 Her가 이 패키지 명령을 다운로드해 실행하도록 허용합니다. 시크릿은 %2$@의 자격 증명 저장소에 직접 저장되며 AI 모델에 노출되지 않습니다."
+            "value": "승인하면 %1$@에서 내 사용자 계정으로 이 패키지 명령어를 다운로드해 실행합니다(소유자 키 확인 필요). 모든 시크릿은 %2$@의 자격 증명 저장소에 암호화되어 보관되며 AI 모델에는 절대 전달되지 않습니다. 패키지 이름을 정확히 확인하고 신뢰하는 패키지만 실행하세요."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Authorizes Her to download and run this package command on %1$@ (signed by your owner key). Any secrets are stored encrypted in %2$@’s credential store and are never sent to the AI model. Verify the package name carefully and only run packages you trust."
           }
         }
       }
@@ -51708,13 +51828,19 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@上でHerがあなたのユーザーとしてこのコマンドを実行することを許可します。シークレットは%2$@の資格情報ストアに直接保存され、AIモデルには表示されません。"
+            "value": "オーナーキーで署名し、%1$@上の現在のユーザー権限でこのコマンドを実行することをHerに許可します。シークレットは暗号化されて%2$@の資格情報ストアに直接保存され、AIモデルには一切表示されません。内容を把握している信頼できるコマンドのみ実行してください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@에서 Her가 내 사용자 권한으로 이 명령을 실행하도록 허용합니다. 시크릿은 %2$@의 자격 증명 저장소에 직접 저장되며 AI 모델에 노출되지 않습니다."
+            "value": "승인하면 %1$@에서 내 사용자 계정으로 이 로컬 명령어를 실행합니다(소유자 키 확인 필요). 모든 시크릿은 %2$@의 자격 증명 저장소에 암호화되어 보관되며 AI 모델에는 절대 전달되지 않습니다. 내용을 잘 알고 신뢰하는 명령어만 실행하세요."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Authorizes Her to run this local command on %1$@ under your user account (signed by your owner key). Any secrets are stored encrypted in %2$@’s credential store and are never sent to the AI model. Only run commands you understand and trust."
           }
         }
       }
@@ -51862,7 +51988,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "インストーラを実行中"
+            "value": "インストーラーを実行中"
           }
         },
         "ko": {
@@ -52066,7 +52192,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Her와 대화를 시작할 수도 있어요"
+            "value": "Her와도 대화를 시작할 수 있습니다"
           }
         }
       }

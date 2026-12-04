@@ -534,7 +534,7 @@ func (a *app) outcome(w io.Writer, machine string, s *sessionv1.Session, err err
 }
 
 func (a *app) started(cmd *cobra.Command, s *sessionv1.Session, machine string) error {
-	fmt.Fprintf(cmd.ErrOrStderr(), "→ it runs on; check it with `hermesh session get %s` (status, then the full result once idle)\n", s.SessionId)
+	fmt.Fprintf(cmd.ErrOrStderr(), "→ Still running in the background; check status with `hermesh session get %s` (full result once idle)\n", s.SessionId)
 	return a.showSession(cmd, s, machine, false)
 }
 

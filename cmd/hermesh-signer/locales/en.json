@@ -19,8 +19,8 @@
   "ok": "OK",
   "matchOn": "Enter these two digits on “%s”",
   "matchDevice": "Enter these two digits on the new device",
-  "matchMachine": "Enter these two digits on the new machine",
+  "matchMachine": "Enter these two digits on the new environment",
   "joinsDevice": "Once you do, it becomes a trusted device, just like this PC.",
-  "joinsMachine": "Once you do, it joins as a machine: it runs tasks and approves nothing.",
+  "joinsMachine": "Once you do, it joins as an environment: it runs tasks and cannot approve requests.",
   "digits": "Two digits"
 }

@@ -338,7 +338,7 @@ test("Her's page: its tabs, and the pages its cards and rows open beside the con
     await expect(enThinkingButton).toHaveText("Off", { timeout: 30_000 });
     await pickFrom(enThinkingButton, enPage.getByRole("menuitemradio", { name: "High", exact: true }));
     const enConfirm = enPage.getByRole("dialog", { name: "Turn on thinking?" });
-    await expect(enConfirm).toContainText("For better results and faster responses, turning on thinking isn't recommended.");
+    await expect(enConfirm).toContainText("Turning on thinking isn’t recommended for this model");
     await enConfirm.getByRole("button", { name: "Turn On Anyway" }).click();
     await expect(enConfirm).toBeHidden();
     await expect(enThinkingButton).toHaveText("High", { timeout: 30_000 });

@@ -412,7 +412,7 @@ fn ask_about_trust(cwd: &Path) -> anyhow::Result<()> {
         "Trust it? These programs would then run on your computer.",
         "信任它们吗？信任后这些程序会在你的电脑上运行。",
         "信頼しますか？信頼すると、これらのプログラムがお使いのコンピュータで実行されます。",
-        "신뢰하시겠습니까? 신뢰하면 이 프로그램들이 내 컴퓨터에서 실행됩니다.",
+        "이 프로젝트를 신뢰할까요? 신뢰하면 이 프로그램들이 내 컴퓨터에서 실행됩니다.",
     ));
     std::io::stdout().flush()?;
     let mut line = String::new();

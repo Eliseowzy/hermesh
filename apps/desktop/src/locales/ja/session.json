@@ -25,7 +25,7 @@
     "earlierOmitted": "これより前の会話は {{agent}} に残っており、ここでは直近 100 ターンを表示しています",
     "forkedCopy": "このセッションは別のプログラムで開かれているため、このメッセージはコピー側で続行されました。ここから先はコピーであり、元のセッションには届きません。",
     "interruptedBy": "{{name}} がこのターンを中断しました",
-    "quoteOwn": "あなたの発言",
+    "quoteOwn": "自分の発言",
     "quoteAgent": "返信からの引用",
     "sentBy": "{{name}} が送信",
     "sentByAt": "{{name}} が送信 ·",
@@ -79,7 +79,7 @@
   "actions": {
     "interrupted": "「{{title}}」を中断しました",
     "copiedId": "タスク ID をコピーしました",
-    "forked": "新しいセッションに分岐しました"
+    "forked": "新しいセッションにフォークしました"
   },
   "question": {
     "label": "質問",
@@ -88,8 +88,8 @@
     "multiSelect": "複数選択可",
     "recommended": "推奨",
     "options": "選択肢",
-    "yourAnswer": "あなたの回答",
-    "secret": "あなたの回答（機密：エージェントにのみ送信され、記録されません）",
+    "yourAnswer": "回答",
+    "secret": "回答（機密：エージェントにのみ送信され、記録されません）",
     "write": "回答を入力…",
     "orWrite": "または自由に入力…",
     "clear": "クリア",
@@ -102,7 +102,7 @@
     "answered": "回答しました。{{agent}} が続行しています",
     "declineTitle": "エージェントに任せる",
     "decline": "スキップ",
-    "answer": "回答する",
+    "answer": "回答",
     "countdown": "未回答の場合、時間切れになるとエージェントが自動で判断します"
   },
   "inspector": {

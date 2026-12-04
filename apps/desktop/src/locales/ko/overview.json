@@ -28,7 +28,7 @@
   "attention": {
     "title": "확인 필요",
     "pairingDetail": "{{device}} · 확인 코드 <code>{{code}}</code>",
-    "verify": "확인",
+    "verify": "코드 대조",
     "review": "검토",
     "expires_other": "“{{label}}”의 액세스 권한이 {{count}}일 후 만료됩니다",
     "expiresDetail": "만료되면 환경을 사용할 수 없으며 실행 중인 작업이 중단됩니다",
@@ -36,7 +36,7 @@
     "pairingDevice": "“{{label}}” 기기가 신뢰할 수 있는 기기로 등록을 요청합니다",
     "pairingClient": "“{{label}}”에서 컴퓨터 연결을 요청합니다",
     "pairingMachine": "“{{label}}”에서 환경으로 추가를 요청합니다",
-    "signer": "Hermesh Signer의 새 버전이 있습니다",
+    "signer": "Hermesh 서명 도구의 새 버전이 있습니다",
     "signerDetail": "이 PC에는 {{version}} 버전이 설치되어 있습니다. 현재 버전의 Hermesh 요청에 서명할 수 있도록 업데이트하세요. Windows에서 한 번 권한을 요청합니다",
     "updateSigner": "업데이트…",
     "signerUpdated": "서명 도구가 업데이트되었습니다",
@@ -107,7 +107,7 @@
     },
     "sessions": {
       "title": "작업",
-      "unit_other": "개 작업 실행됨",
+      "unit_other": "실행된 작업",
       "done": "완료",
       "failed": "실패",
       "failedTurns_other": "{{count}}턴",

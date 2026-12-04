@@ -122,7 +122,7 @@ describe("Korean", () => {
     expect(agoText(at(-30), now)).toBe("방금");
     expect(agoText(at(-12 * 60), now)).toBe("12분 전");
     expect(minutesLeft(at(21 * 60 + 5), now)).toBe("22분 남음");
-    expect([999, 1500, 9950, 412_000, 100_000_000, 1_000_000_000_000].map(tokensText)).toEqual(["999", "1.5천", "1만", "41.2만", "1억", "1조"]);
+    expect([999, 1500, 9950, 412_000, 100_000_000, 1_000_000_000_000].map(tokensText)).toEqual(["999", "1,500", "9,950", "41.2만", "1억", "1조"]);
     const call = (kind: string) => ({ call: create(ToolCallSchema, { kind }) });
     expect(stepSummary([call("read"), call("read"), call("shell")])).toBe("파일 2개 읽음 · 명령어 1개 실행함");
   });

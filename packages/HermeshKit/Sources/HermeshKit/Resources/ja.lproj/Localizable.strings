@@ -18,7 +18,7 @@
 "Add “%@” as a trusted device" = "「%@」を信頼済みデバイスとして追加";
 "All" = "すべて";
 /* Label of a card row with a limit beyond the defaults */
-"Also" = "その他";
+"Also" = "追加条件";
 "Approval mode: %@" = "承認モード: %@";
 "Approve a new machine" = "新しい環境を承認";
 "Approve only if that device is in your hands." = "そのデバイスがお手元にある場合のみ承認してください。";
@@ -41,8 +41,8 @@
 "Connects through %@, which holds its key" = "鍵を保管する %@ 経由で接続";
 "Create your owner identity" = "オーナーIDを作成";
 "Create your owner key" = "オーナーキーを作成";
-"Creates your owner key in this Mac’s Secure Enclave. Without it, no one can use the services on your computers, and only you can approve, with Touch ID." = "このMacのSecure Enclave内にオーナーキーを作成します。このキーがなければ誰もあなたのコンピュータ上のサービスを利用できず、Touch IDを使ってあなただけが承認できます。";
-"Creates your owner key in this iPhone’s Secure Enclave. Without it, no one can use the services on your computers, and only you can approve, with Face ID." = "このiPhoneのSecure Enclave内にオーナーキーを作成します。このキーがなければ誰もあなたのコンピュータ上のサービスを利用できず、Face IDを使ってあなただけが承認できます。";
+"Creates your owner key in this Mac’s Secure Enclave. Without it, no one can use the services on your computers, and only you can approve, with Touch ID." = "このMacのSecure Enclave内にオーナーキーを作成します。このキーがなければ誰もコンピュータ上のサービスを利用できず、Touch IDを使って本人のみが承認できます。";
+"Creates your owner key in this iPhone’s Secure Enclave. Without it, no one can use the services on your computers, and only you can approve, with Face ID." = "このiPhoneのSecure Enclave内にオーナーキーを作成します。このキーがなければ誰もコンピュータ上のサービスを利用できず、Face IDを使って本人のみが承認できます。";
 "Description: %@" = "説明: %@";
 "Device" = "デバイス";
 "Device name: %@" = "デバイス名: %@";
@@ -57,8 +57,8 @@
 "Fast" = "高速";
 "Fingerprint: %@" = "フィンガープリント: %@";
 "Full access: ask before nothing" = "フルアクセス: 確認なしで実行";
-"Full trust: in the chosen projects, it can do anything you can." = "完全な信頼: 選択したプロジェクト内で、あなた自身ができるすべての操作を行えます。";
-"Full trust: on the chosen machines, this personal agent can do anything you can, including reading credentials and accessing the network." = "完全な信頼: 選択した環境上で、このパーソナルエージェントは資格情報の読み取りやネットワークアクセスを含め、あなた自身ができるすべての操作を行えます。";
+"Full trust: in the chosen projects, it can do anything you can." = "完全な信頼: 選択したプロジェクト内で、現在のユーザーと同じすべての操作を行えます。";
+"Full trust: on the chosen machines, this personal agent can do anything you can, including reading credentials and accessing the network." = "完全な信頼: 選択した環境上で、このパーソナルエージェントは資格情報の読み取りやネットワークアクセスを含め、現在のユーザーと同じすべての操作を行えます。";
 "Give an assistant of Her full access on %@" = "%@でのHerのアシスタントにフルアクセスを付与";
 "Hermesh can’t show this request in full (%@)." = "Hermeshはこのリクエストの全体を表示できません（%@）。";
 "Hermesh doesn’t recognize this kind of request (%@)." = "Hermeshはこの種類のリクエストを認識できません（%@）。";
@@ -76,7 +76,7 @@
 "Model: %@" = "モデル: %@";
 "New settings:" = "新しい設定:";
 "On these machines: %@" = "対象の環境: %@";
-"Once approved, Her no longer starts it on the machine." = "承認すると、Herはこの環境でこれを起動しなくなります。";
+"Once approved, Her no longer starts it on the machine." = "承認すると、Herはこの環境でこのコネクタを起動しなくなります。";
 "Once approved, Her runs on the machine as its user and keeps her conversations, settings and logins there. Her assistants can read and write files, run commands and reach the internet on it; new ones ask before risky steps." = "承認すると、Herはこの環境のユーザーとして動作し、会話・設定・ログイン情報をそこに保存します。Herのアシスタントはファイルの読み書き、コマンドの実行、インターネットへの接続を行えます。新しいアシスタントはリスクのある操作の前に確認を求めます。";
 "Once approved, Her runs this command on the machine as its user whenever her assistants use the connector. It can do anything that user can: read and change files, run programs and reach the network." = "承認すると、Herのアシスタントがこのコネクタを使うたびに、Herはこの環境のユーザーとしてこのコマンドを実行します。ファイルの読み書き、プログラムの実行、ネットワークへの接続など、そのユーザーができるすべての操作が可能です。";
 "Once approved, Her stops on the machine, and her assistants, conversations, memory, routines, files, connectors and model logins there are deleted. This can’t be undone." = "承認すると、この環境でHerが停止し、アシスタント、会話、メモリ、定期タスク、ファイル、コネクタ、モデルのログイン情報がすべて削除されます。この操作は取り消せません。";
@@ -86,8 +86,8 @@
 "Once approved, Hermesh on this Mac uses it for end-to-end encrypted connections to your machines, to view and manage your tasks and machines." = "承認すると、このMac上のHermeshはこの証明書を使って各環境とエンドツーエンド暗号化接続を確立し、タスクや環境を表示・管理します。";
 "Once approved, Hermesh on this iPhone uses it for end-to-end encrypted connections to your machines, to view and manage your tasks and machines." = "承認すると、このiPhone上のHermeshはこの証明書を使って各環境とエンドツーエンド暗号化接続を確立し、タスクや環境を表示・管理します。";
 "Once approved, agents can no longer start tasks in this project; the files in the directory are not deleted." = "承認すると、エージェントはこのプロジェクトで新しいタスクを開始できなくなります。ディレクトリ内のファイルは削除されません。";
-"Once approved, it can no longer approve anything, and its own machine is removed with it; this Mac reissues the machine and personal agent credentials it signed." = "承認すると、そのデバイスは承認権限を失い、紐づく環境も削除されます。そのデバイスが署名した環境およびパーソナルエージェントの資格情報は、このMacによって再発行されます。";
-"Once approved, it can no longer approve anything, and its own machine is removed with it; this iPhone reissues the machine and personal agent credentials it signed." = "承認すると、そのデバイスは承認権限を失い、紐づく環境も削除されます。そのデバイスが署名した環境およびパーソナルエージェントの資格情報は、このiPhoneによって再発行されます。";
+"Once approved, it can no longer approve anything, and its own machine is removed with it; this Mac reissues the machine and personal agent credentials it signed." = "承認すると、そのデバイスは承認権限を失い、紐づく環境も削除されます。そのデバイスが署名した環境およびパーソナルエージェントの資格情報は、このMacで再発行されます。";
+"Once approved, it can no longer approve anything, and its own machine is removed with it; this iPhone reissues the machine and personal agent credentials it signed." = "承認すると、そのデバイスは承認権限を失い、紐づく環境も削除されます。そのデバイスが署名した環境およびパーソナルエージェントの資格情報は、このiPhoneで再発行されます。";
 "Once approved, it keeps the same access, now signed by this Mac; the old version stops working." = "承認すると、同じアクセス権のままこのMacの署名で更新され、古いバージョンは無効になります。";
 "Once approved, it keeps the same access, now signed by this iPhone; the old version stops working." = "承認すると、同じアクセス権のままこのiPhoneの署名で更新され、古いバージョンは無効になります。";
 "Once approved, it runs any command and changes any file on the machine without asking, protected paths included; only deny rules and deleting a critical path still stop it." = "承認すると、保護されたパスを含め、この環境上のあらゆるコマンド実行やファイル変更を確認なしで行います。拒否ルールと重要パスの削除のみがブロックされます。";
@@ -100,10 +100,10 @@
 "Once approved, the new settings take effect at once (version %lld) and the old ones stop working; from then on it can act only within the new settings." = "承認すると、新しい設定がただちに有効になり（バージョン%lld）、古い設定は無効になります。以降は新しい設定の範囲内でのみ動作できます。";
 "Once approved, this Mac becomes your first trusted device; any device that joins later must be approved by a trusted device." = "承認すると、このMacが最初の信頼済みデバイスになります。以降に追加されるデバイスは、信頼済みデバイスからの承認が必要です。";
 "Once approved, this iPhone becomes your first trusted device; any device that joins later must be approved by a trusted device." = "承認すると、このiPhoneが最初の信頼済みデバイスになります。以降に追加されるデバイスは、信頼済みデバイスからの承認が必要です。";
-"Once approved, this machine becomes yours, and agents you grant access can start tasks and run commands on it. Approve only if you know this machine; you can remove it later from the machine list." = "承認すると、この環境があなたの環境として登録され、アクセス権を付与したエージェントがタスクの開始やコマンドの実行を行えるようになります。心当たりのある環境のみ承認してください。後から環境リストで削除できます。";
-"Once approved, this machine stays yours, unchanged, now signed by this Mac." = "承認すると、この環境は設定を変えずにあなたの環境のまま維持され、このMacによって再署名されます。";
-"Once approved, this machine stays yours, unchanged, now signed by this iPhone." = "承認すると、この環境は設定を変えずにあなたの環境のまま維持され、このiPhoneによって再署名されます。";
-"Once approved, this machine stays yours." = "承認すると、この環境は引き続きあなたの環境として維持されます。";
+"Once approved, this machine becomes yours, and agents you grant access can start tasks and run commands on it. Approve only if you know this machine; you can remove it later from the machine list." = "承認すると、この環境がアカウントに登録され、アクセス権を付与したエージェントがタスクの開始やコマンドの実行を行えるようになります。心当たりのある環境のみ承認してください。後から環境リストで削除できます。";
+"Once approved, this machine stays yours, unchanged, now signed by this Mac." = "承認すると、この環境は設定を変えずにそのまま維持され、このMacで再署名されます。";
+"Once approved, this machine stays yours, unchanged, now signed by this iPhone." = "承認すると、この環境は設定を変えずにそのまま維持され、このiPhoneで再署名されます。";
+"Once approved, this machine stays yours." = "承認すると、この環境は引き続き維持されます。";
 "Once approved, trusted clients you grant access can use and control the agents on this Mac, over end-to-end encrypted connections. You can turn this off in Settings at any time." = "承認すると、アクセス権を付与した信頼済みクライアントがエンドツーエンド暗号化接続を通じてこのMac上のエージェントを利用・操作できるようになります。設定からいつでもオフにできます。";
 "Owner identity ID: %@" = "オーナーID: %@";
 "Pause %@" = "%@を一時停止";
@@ -205,9 +205,13 @@
 "MCP connections: on" = "MCP接続: オン";
 "MCP connections: off" = "MCP接続: オフ";
 "Turn on MCP connections" = "MCP接続をオンにする";
-"Apps such as ChatGPT and Claude can then ask to connect through a server that holds their key. You still approve each one." = "オンにすると、ChatGPTやClaudeなどのアプリが鍵を保管するサーバー経由で接続をリクエストできるようになります。各接続は引き続きあなたが個別に承認します。";
-"That server can act as those connections within what you approve. If it is compromised, so can an attacker." = "そのサーバーはあなたが承認した範囲内で接続元として動作できます。サーバーが侵害された場合、攻撃者も同様に操作できる点にご注意ください。";
+"Apps such as ChatGPT and Claude can then ask to connect through a server that holds their key. You still approve each one." = "オンにすると、ChatGPTやClaudeなどのアプリが鍵を保管するサーバー経由で接続をリクエストできるようになります。各接続は引き続き個別に承認が必要です。";
+"That server can act as those connections within what you approve. If it is compromised, so can an attacker." = "そのサーバーは承認した範囲内で接続元として動作できます。サーバーが侵害された場合、攻撃者も同様に操作できる点にご注意ください。";
 "Turn off MCP connections" = "MCP接続をオフにする";
 "Nothing reaches your machines by MCP any more: every MCP connection is disconnected. Agents connected by the CLI are not affected." = "オフにすると、MCP経由で環境に一切アクセスできなくなり、すべてのMCP接続が切断されます。CLIで接続されたエージェントには影響しません。";
 "Proxy: %@" = "プロキシ: %@";
+"%@ on %@" = "%2$@上の%1$@";
+"System proxy" = "システムプロキシ";
+"Custom proxy" = "カスタムプロキシ";
+"Direct connection" = "直接接続";
 "Update network proxy for %@ (%@)" = "%1$@のネットワークプロキシを更新（%2$@）";

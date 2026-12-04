@@ -1624,7 +1624,7 @@ for (const language of ["zh-Hans", "en"]) {
       await expect(card).not.toContainText("Individual quota reached.");
       await expect(card.getByTestId("failure-retry-btn")).toHaveCount(0);
       const input = page.getByTestId("thread-composer-input");
-      const action = card.getByRole("button", { name: en ? "Try another Agent" : "换个 Agent 再试" });
+      const action = card.getByRole("button", { name: en ? "Try another agent" : "换个 Agent 再试" });
       const alternative = page.getByTestId("picker-model-scripted-fast");
       if (!en) {
         await snap(page, "mac-01-session");

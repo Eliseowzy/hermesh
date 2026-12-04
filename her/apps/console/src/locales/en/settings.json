@@ -32,7 +32,7 @@
       "command": "From a command"
     },
     "elsewhere": {
-      "env": "Set in the environment of her on this machine; remove {{env}} there",
+      "env": "Set in Her’s process environment on this environment; unset {{env}} there to remove it",
       "config": "Set in ~/.her/models.toml on this machine; edit that file to remove it"
     },
     "shownOf": "{{shown}} of {{count}} models shown",
@@ -66,8 +66,8 @@
       "orFill": "Or fill them in",
       "contextLabel": "Context window (tokens)",
       "contextPlaceholder": "e.g. 128000",
-      "imagesLabel": "Takes images",
-      "reasoningLabel": "Thinks",
+      "imagesLabel": "Image input",
+      "reasoningLabel": "Reasoning",
       "save": "Save",
       "clear": "Back to Automatic",
       "saved": "Saved"
@@ -98,7 +98,7 @@
         },
         "tencent-token-plan": {
           "name": "Tencent Cloud Token Plan",
-          "note": "General and Hy share a key"
+          "note": "General and Hunyuan plans share one key"
         },
         "volcengine-agent-plan": {
           "name": "Volcengine Ark Agent Plan",
@@ -189,7 +189,7 @@
     "masterOn": "Web search is on",
     "masterOff": "Web search is off",
     "services": "Search services",
-    "intro": "From the top down, the first one that can be used goes first; if it fails, the next. Drag to change the order.",
+    "intro": "Tried in order from top to bottom, falling back to the next enabled service on failure. Drag to reorder.",
     "current": "In use",
     "noneLeft": "Every service is off, so the model can't search right now.",
     "grip": "Drag to move {{name}}, or use the up and down keys",
@@ -279,7 +279,7 @@
     "copy": "Copy Path",
     "copied": "Path copied",
     "onlyCopy": "This folder is the only copy of Her's assistants, conversations, memory and the files they make. The relay and your other devices don't keep it, so include it in this computer's backups. Erasing Her's data deletes it.",
-    "usage": "What It Holds",
+    "usage": "Storage Breakdown",
     "total": "{{size}} in all",
     "countedNote": "Counted each time this page opens.",
     "kind": {

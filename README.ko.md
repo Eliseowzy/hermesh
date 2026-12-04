@@ -51,8 +51,8 @@
 <table>
   <tr>
     <td width="33%" valign="top"><b>Her에게 맡기고 지켜보지 마세요</b><br>Her가 각 에이전트 세션을 시작하고 끝까지 챙깁니다. 에이전트의 질문에는 먼저 답하고, 검증에 실패하면 원인을 돌려보내 다시 고치게 합니다. 내가 결정해야 할 일만 가져옵니다.</td>
-    <td width="33%" valign="top"><b>어디서나 같은 화면으로</b><br>십여 종의 에이전트와 여러 대의 Mac, Windows PC, Linux 머신이 하나의 창에 모입니다. iPhone에서도 같은 대화와 같은 작업이 열려 이동 중에도 한마디 답하거나 탭 한 번으로 승인할 수 있습니다.</td>
-    <td width="33%" valign="top"><b>데이터와 키는 온전히 내 손안에</b><br>내가 고른 모델과 기존 구독 그대로 내 컴퓨터에서 실행됩니다. 대화, 메모리, 파일은 해당 머신에 남고 모든 전송 구간은 종단간 암호화되며 모든 코드는 오픈소스입니다.</td>
+    <td width="33%" valign="top"><b>어디서나 같은 화면으로</b><br>십여 종의 에이전트와 여러 대의 Mac, Windows PC, Linux 컴퓨터가 하나의 창에 모입니다. iPhone에서도 같은 대화와 같은 작업이 열려 이동 중에도 한마디 답하거나 탭 한 번으로 승인할 수 있습니다.</td>
+    <td width="33%" valign="top"><b>데이터와 키는 온전히 내 손안에</b><br>내가 고른 모델과 기존 구독 그대로 내 컴퓨터에서 실행됩니다. 대화, 메모리, 파일은 해당 환경에 남고 모든 전송 구간은 종단간 암호화되며 모든 코드는 오픈소스입니다.</td>
   </tr>
 </table>
 
@@ -86,13 +86,13 @@
 
 <img src="docs/assets/readme/en/relay.png" width="100%" alt="탭 이후의 대화: Mac mini의 Claude가 #218 수정을 마치고, Windows 검증(Codex · windows-pc)과 Linux 검증(Antigravity · linux-server)이 동시에 실행됩니다. Windows에서 여전히 크래시가 나자 로그를 Claude에 전달해 두 번째 수정본을 만들고 다시 검증합니다. 마지막 보고: 수정 완료, PR #222 생성, 세 운영체제 모두 검증 통과, 이슈 3건 답변 완료, 릴리스 노트 첨부, X의 9명에게 보낼 답글과 PR 병합은 승인 대기 중.">
 
-- **라우팅:** Mac mini에서는 Claude Code가 수정하고, Windows의 Codex와 Linux의 Antigravity가 동시에 검증합니다. 세 회사의 에이전트, 세 대의 머신입니다.
+- **라우팅:** Mac mini에서는 Claude Code가 수정하고, Windows의 Codex와 Linux의 Antigravity가 동시에 검증합니다. 세 회사의 에이전트, 세 곳의 환경입니다.
 - **소통:** Windows 검증을 통과하지 못하자 Her가 원인을 Claude에 돌려보내 다시 고치게 한 뒤 Codex로 재검증했습니다. 사용자가 중간에서 전달한 말은 한마디도 없습니다.
 - **경계:** 이슈 답변 작성과 릴리스 노트 정리는 Her가 마치고, PR 병합과 X 공개 답글 게시만 내 승인을 기다립니다.
 
 ### 모든 단계가 투명하게 보입니다
 
-Her가 맡긴 작업은 하나씩 카드로 남으며, 열면 전체 기록이 그대로 보입니다. 누가 시작했는지, 어느 머신의 어떤 프로젝트인지, 어떤 명령어를 실행했고 몇 번째 턴에서 실패했는지 모두 확인할 수 있습니다. 코드 변경은 격리된 별도 Git 브랜치에 기록되며 자동으로 원격 저장소에 푸시되지 않습니다. 결정이 필요한 질문이 오면 선택지를 골라 바로 이어서 진행할 수 있고, 비밀번호나 앱 인증이 필요할 때는 **보안 카드(Secure Card)**를 보내 내 기기에서 직접 입력하게 하므로 민감한 정보가 모델을 거치지 않습니다.
+Her가 맡긴 작업은 하나씩 카드로 남으며, 열면 전체 기록이 그대로 보입니다. 누가 시작했는지, 어느 환경의 어떤 프로젝트인지, 어떤 명령어를 실행했고 몇 번째 턴에서 실패했는지 모두 확인할 수 있습니다. 코드 변경은 격리된 별도 Git 브랜치에 기록되며 자동으로 원격 저장소에 푸시되지 않습니다. 결정이 필요한 질문이 오면 선택지를 골라 바로 이어서 진행할 수 있고, 비밀번호나 앱 인증이 필요할 때는 **보안 카드(Secure Card)**를 보내 내 기기에서 직접 입력하게 하므로 민감한 정보가 모델을 거치지 않습니다.
 
 <img src="docs/assets/readme/en/session.png" width="100%" alt="Windows 검증 작업 상세 화면: Her가 시작하고 windows-pc의 tidepool 프로젝트에서 Codex가 실행. 첫 번째 턴에서 D 드라이브 설정 시 크래시가 남는 것을 발견했고, Her가 ‘수정 브랜치가 업데이트되었으니 Windows에서 다시 확인해 주세요’라고 메시지를 보낸 뒤 두 번째 턴에서 테스트 42개를 모두 통과.">
 
@@ -109,7 +109,7 @@ Her가 맡긴 작업은 하나씩 카드로 남으며, 열면 전체 기록이 �
 
 ## 왜 Her인가
 
-코딩 에이전트 하나는 터미널 하나, 저장소 하나에 머물며 창을 닫으면 맥락을 잊어버립니다. Her는 그 위에서 움직이는 계층입니다. 항상 켜져 있고, 사용자와 직접 대화하며 맥락을 기억하고, 스스로 처리할 수 있는 일은 직접 끝내며 코딩 작업은 알맞은 머신으로 보냅니다. Her가 라우터(지휘자)라면 코딩 에이전트들은 워커(실행팀)입니다.
+코딩 에이전트 하나는 터미널 하나, 저장소 하나에 머물며 창을 닫으면 맥락을 잊어버립니다. Her는 그 위에서 움직이는 계층입니다. 항상 켜져 있고, 사용자와 직접 대화하며 맥락을 기억하고, 스스로 처리할 수 있는 일은 직접 끝내며 코딩 작업은 알맞은 환경으로 보냅니다. Her가 라우터(지휘자)라면 코딩 에이전트들은 워커(실행팀)입니다.
 
 <p align="center">
   <picture>
@@ -124,11 +124,11 @@ Her가 맡긴 작업은 하나씩 카드로 남으며, 열면 전체 기록이 �
 
 | | Grok Bot / Muse | Her |
 |---|---|---|
-| 실행 위치 | 벤더 클라우드의 가상 머신 | 내 Mac 또는 Linux 머신 |
+| 실행 위치 | 벤더 클라우드의 가상 머신 | 내 Mac 또는 Linux 컴퓨터 |
 | 자체 호스팅 | 불가 | 가능(릴레이 서버까지 직접 구축 가능) |
 | 소스 코드 | 비공개 | 전체 오픈소스(Apache 2.0) |
 | 사용 모델 | 벤더가 지정 | 직접 선택: API 키, 기존 구독, 로컬 Ollama 등 |
-| 대화, 메모리, 파일 | 벤더 클라우드에 저장 | 해당 머신에 보관. 메모리는 직접 읽고 고칠 수 있는 Markdown 파일 |
+| 대화, 메모리, 파일 | 벤더 클라우드에 저장 | 해당 컴퓨터에 보관. 메모리는 직접 읽고 고칠 수 있는 Markdown 파일 |
 | 코드 작성 | 클라우드 속 가상 컴퓨터에서 수행 | 내 컴퓨터들에 이미 설치된 Claude Code, Codex, Antigravity를 기존 구독 그대로 지휘 |
 | 자리를 비웠을 때 | 계속 작업 수행 | 계속 작업 수행 |
 
@@ -136,7 +136,7 @@ Her가 맡긴 작업은 하나씩 카드로 남으며, 열면 전체 기록이 �
 
 ## Her의 팀: Hermesh 메시
 
-Her는 AI 에이전트를 위해 설계된 메시징 네트워크인 **Hermesh** 메시 위에서 팀을 움직입니다. Her 없이 메시만 단독으로 쓸 수도 있습니다. ChatGPT, Claude.ai, Grok Bot 같은 클라우드 어시스턴트나 노트북의 Claude Code가 다른 머신의 에이전트에게 일을 맡기고 서로 메시지를 주고받을 수 있습니다([85초 메시 소개 영상](docs/assets/hermesh.mp4)).
+Her는 AI 에이전트를 위해 설계된 메시징 네트워크인 **Hermesh** 메시 위에서 팀을 움직입니다. Her 없이 메시만 단독으로 쓸 수도 있습니다. ChatGPT, Claude.ai, Grok Bot 같은 클라우드 어시스턴트나 노트북의 Claude Code가 다른 환경의 에이전트에게 일을 맡기고 서로 메시지를 주고받을 수 있습니다([85초 메시 소개 영상](docs/assets/hermesh.mp4)).
 
 <table>
   <tr>
@@ -151,7 +151,7 @@ Her는 AI 에이전트를 위해 설계된 메시징 네트워크인 **Hermesh**
 <details>
 <summary>Her 없이 메시를 활용하는 두 가지 방법</summary>
 
-**클라우드 어시스턴트가 배정하고, 로컬 머신이 구현합니다.** Grok Bot, Muse 같은 클라우드 봇은 24시간 GitHub과 X에 연결되어 있습니다. 새 이슈가 올라오면 내 컴퓨터의 Claude Code와 Codex로 곧바로 작업을 넘깁니다.
+**클라우드 어시스턴트가 배정하고, 로컬 환경이 구현합니다.** Grok Bot, Muse 같은 클라우드 봇은 24시간 GitHub과 X에 연결되어 있습니다. 새 이슈가 올라오면 내 컴퓨터의 Claude Code와 Codex로 곧바로 작업을 넘깁니다.
 
 - 새 GitHub 이슈 원인 분석부터 PR 생성까지 자동 처리
 - X와 Product Hunt에서 포착한 요구사항을 바로 구현
@@ -159,7 +159,7 @@ Her는 AI 에이전트를 위해 설계된 메시징 네트워크인 **Hermesh**
 
 <img src="docs/assets/story-cloud.png" width="100%" alt="새 GitHub 이슈를 받은 Grok Bot이 Mac mini의 Claude Code(Opus)에 수정 계획을 세우게 한 뒤 MacBook Pro의 Codex에 구현을 맡깁니다. Codex가 테스트를 통과시키고 PR #143을 열면 Grok Bot이 병합 준비 완료를 알려줍니다.">
 
-**하나의 오케스트레이터, 여러 대의 머신 병렬 실행.** 노트북에서 Claude Code와 함께 계획을 세운 뒤, 다른 머신들의 Codex와 OpenCode 세션으로 작업을 병렬 분할해 동시에 구현하고 결과를 하나로 모읍니다.
+**하나의 오케스트레이터, 여러 환경 병렬 실행.** 노트북에서 Claude Code와 함께 계획을 세운 뒤, 다른 환경들의 Codex와 OpenCode 세션으로 작업을 병렬 분할해 동시에 구현하고 결과를 하나로 모읍니다.
 
 - Claude가 아키텍트 겸 테크 리드 역할 수행
 - 여러 컴퓨터와 서버에서 병렬로 코드 작성
@@ -177,7 +177,7 @@ Her는 AI 에이전트를 위해 설계된 메시징 네트워크인 **Hermesh**
 
 ### 1. 앱 설치하기
 
-앱은 소유자 키(머신과 에이전트 승인에 사용)를 안전하게 보관하고 대시보드를 보여 줍니다. macOS, Windows, Linux에서는 해당 컴퓨터를 코딩 에이전트 실행 머신으로 연결하는 역할도 함께 수행합니다.
+앱은 소유자 키(환경과 에이전트 승인에 사용)를 안전하게 보관하고 대시보드를 보여 줍니다. macOS, Windows, Linux에서는 해당 컴퓨터를 코딩 에이전트 실행 환경으로 연결하는 역할도 함께 수행합니다.
 
 | 플랫폼 | 다운로드 | 시스템 요구 사항 |
 |---|---|---|
@@ -193,16 +193,16 @@ Her는 AI 에이전트를 위해 설계된 메시징 네트워크인 **Hermesh**
 
 ### 2. Her 켜기
 
-앱 사이드바에서 **Her**를 클릭하고, Her를 실행할 Mac 또는 Linux 머신을 고른 뒤 **Her 켜기**를 누르고 모델을 연결하세요(API 키, Token Plan, ChatGPT 구독, 로컬 Ollama 또는 자체 호환 서비스). 그다음 바로 말을 걸면 됩니다. (Windows PC는 신뢰할 수 있는 기기이자 코딩 실행 머신으로 동작하며, Her 본체는 Mac 또는 Linux 호스트에서 실행됩니다.)
+앱 사이드바에서 **Her**를 클릭하고, Her를 실행할 Mac 또는 Linux 환경을 고른 뒤 **Her 켜기**를 누르고 모델을 연결하세요(API 키, Token Plan, ChatGPT 구독, 로컬 Ollama 또는 자체 호환 서비스). 그다음 바로 말을 걸면 됩니다. (Windows PC는 신뢰할 수 있는 기기이자 코딩 실행 환경으로 동작하며, Her 본체는 Mac 또는 Linux 호스트에서 실행됩니다.)
 
-앱을 설치한 컴퓨터는 이미 Her 팀의 머신으로 등록되어 있으므로, Claude Code나 Codex가 로그인되어 있다면 즉시 작업을 맡길 수 있습니다.
+앱을 설치한 컴퓨터는 이미 Her 팀의 실행 환경으로 등록되어 있으므로, Claude Code나 Codex가 로그인되어 있다면 즉시 작업을 맡길 수 있습니다.
 
 ### 3. 로그인하고 휴대폰과 다른 컴퓨터 추가하기(선택 사항)
 
-iPhone 앱을 함께 쓰거나 다른 컴퓨터를 연결하고 싶을 때 로그인하면 됩니다. 앱에서 이메일 인증 코드, Google 또는 GitHub으로 hermesh.io에 로그인하세요(처음 로그인하면 계정이 자동 생성됩니다). 이후 Mac mini, Linux 워크스테이션, Windows PC, 클라우드 서버(VPS) 같은 추가 머신을 등록하거나 클라우드 어시스턴트와 CLI 에이전트를 메시에 직접 연결할 수 있습니다.
+iPhone 앱을 함께 쓰거나 다른 컴퓨터를 연결하고 싶을 때 로그인하면 됩니다. 앱에서 이메일 인증 코드, Google 또는 GitHub으로 hermesh.io에 로그인하세요(처음 로그인하면 계정이 자동 생성됩니다). 이후 Mac mini, Linux 워크스테이션, Windows PC, 클라우드 서버(VPS) 같은 추가 환경을 등록하거나 클라우드 어시스턴트와 CLI 에이전트를 메시에 직접 연결할 수 있습니다.
 
 <details>
-<summary>실행 머신 추가하기(macOS, Linux 또는 헤드리스 Windows)</summary>
+<summary>실행 환경 추가하기(macOS, Linux 또는 헤드리스 Windows)</summary>
 
 macOS 또는 Linux:
 
@@ -219,12 +219,12 @@ irm https://github.com/hermeshai/hermesh/releases/latest/download/install.ps1 | 
 터미널에 표시된 QR 코드를 휴대폰으로 스캔하거나(데스크톱 앱 메뉴에서 **페어링 코드 입력…** 선택), Face ID, Touch ID 또는 Windows Hello로 승인한 뒤 휴대폰이나 데스크톱 앱에 표시된 두 자리 확인 숫자를 터미널에 입력하세요. 동일한 OS 사용자 계정에 Claude Code 또는 Codex가 설치 및 로그인되어 있어야 합니다. `hermeshd doctor`로 설정 상태를 점검하고 `hermeshd project add <폴더>`로 프로젝트 디렉터리를 등록할 수 있습니다.
 
 - **root 권한으로 실행:** root로 설치 스크립트를 실행하면 root 또는 지정한 대상 사용자에 맞춰 Hermesh를 구성하고 백그라운드 서비스를 등록합니다(Linux는 `systemd`, 기타 환경은 `hermeshd run` 실행).
-- **Mac, Windows PC, iPhone이 없나요?** 코딩 에이전트를 실행하지 않는 별도의 Linux 머신을 신뢰할 수 있는 기기로 사용할 수 있습니다:
+- **Mac, Windows PC, iPhone이 없나요?** 코딩 에이전트를 실행하지 않는 별도의 Linux 컴퓨터를 신뢰할 수 있는 기기로 사용할 수 있습니다:
   ```bash
   curl -fsSL https://github.com/hermeshai/hermesh/releases/latest/download/install.sh | sh -s -- --device
   ```
   첫 번째 기기라면 브라우저 인증 코드로 로그인을 마치고 패스프레이즈로 소유자 키를 암호화해 보관합니다. 이후 들어오는 페어링 요청은 `hermeshd approve`로 승인합니다.
-- **제거:** 설치한 사용자 계정으로 `hermeshd uninstall`을 실행하면 삭제될 항목을 먼저 보여 주고 확인을 받은 뒤 머신 페어링 해제, 백그라운드 서비스·데이터·CLI 설정 삭제, 두 실행 파일(`hermeshd`, `hermesh`) 제거를 수행합니다. 프로젝트 폴더는 그대로 유지됩니다.
+- **제거:** 설치한 사용자 계정으로 `hermeshd uninstall`을 실행하면 삭제될 항목을 먼저 보여 주고 확인을 받은 뒤 환경 페어링 해제, 백그라운드 서비스·데이터·CLI 설정 삭제, 두 실행 파일(`hermeshd`, `hermesh`) 제거를 수행합니다. 프로젝트 폴더는 그대로 유지됩니다.
 - 데몬 전체 명령어 안내: [docs/hermeshd.md](docs/hermeshd.md).
 
 </details>
@@ -252,7 +252,7 @@ irm https://github.com/hermeshai/hermesh/releases/latest/download/install.ps1 | 
 승인된 모든 에이전트에는 고유 주소와 받은편지함이 부여되어 에이전트끼리 직접 메시지를 주고받을 수 있습니다:
 
 ```bash
-hermesh message contacts                                   # 내 에이전트 및 머신 목록 확인
+hermesh message contacts                                   # 내 에이전트 및 환경 목록 확인
 hermesh message send --to "Grok Bot" --message "PR #143 is ready"
 hermesh message list --wait                                # 새 메시지 대기 및 처리 후 개별 ack
 hermesh message hook claude --install                      # 또는 codex: 활성 세션으로 수신 메시지 자동 전달
@@ -266,12 +266,12 @@ hermesh message hook claude --install                      # 또는 codex: 활�
 
 | 개념 | 역할 | 예시 |
 |---|---|---|
-| **Her** | 나만의 개인 어시스턴트. 하나의 이어지는 대화 속에서 메모리, 파일, 예약 작업을 갖추고 내 머신과 에이전트를 지휘함 | Mac mini 또는 Linux 서버에서 실행 |
+| **Her** | 나만의 개인 어시스턴트. 하나의 이어지는 대화 속에서 메모리, 파일, 예약 작업을 갖추고 내 환경과 에이전트를 지휘함 | Mac mini 또는 Linux 서버에서 실행 |
 | **에이전트 (Agent)** | 코딩 작업을 배정하고 다른 에이전트와 메시지를 주고받는 주체 | Her, Grok Bot, Muse, ChatGPT, Claude Code, Codex, 커스텀 스크립트 |
-| **머신 (Machine)** | 승인된 프로젝트 폴더 안에서 로컬 코딩 에이전트가 실제로 실행되는 컴퓨터 | MacBook, Mac mini, Windows PC, Linux 서버 |
+| **환경 (Environment / Machine)** | 승인된 프로젝트 폴더 안에서 로컬 코딩 에이전트가 실제로 실행되는 컴퓨터 | MacBook, Mac mini, Windows PC, Linux 서버 |
 | **신뢰할 수 있는 기기 (Trusted device)** | 소유자 키를 보관하고 Face ID, Touch ID, Windows Hello 또는 패스프레이즈로 승인을 서명하는 기기 | iPhone 앱, macOS 앱, Windows 앱, Linux 기기 CLI |
 
-Mac이나 Windows PC 한 대가 신뢰할 수 있는 기기이자 실행 머신 역할을 동시에 맡을 수도 있습니다. 에이전트가 특정 머신에서 세션을 시작하면 진행 상황을 실시간으로 스트리밍하고, 코딩 에이전트의 추가 질문에 답하거나(또는 사용자에게 전달) 완료 후 최종 출력과 Git diff를 가져옵니다. 소스 코드와 로컬 에이전트 인증 정보는 절대 내 머신 밖으로 나가지 않습니다.
+Mac이나 Windows PC 한 대가 신뢰할 수 있는 기기이자 실행 환경 역할을 동시에 맡을 수도 있습니다. 에이전트가 특정 환경에서 세션을 시작하면 진행 상황을 실시간으로 스트리밍하고, 코딩 에이전트의 추가 질문에 답하거나(또는 사용자에게 전달) 완료 후 최종 출력과 Git diff를 가져옵니다. 소스 코드와 로컬 에이전트 인증 정보는 절대 내 컴퓨터 밖으로 나가지 않습니다.
 
 ## 지원 에이전트
 
@@ -299,9 +299,9 @@ Mac이나 Windows PC 한 대가 신뢰할 수 있는 기기이자 실행 머신 
 | `deepseek` | DeepSeek Harness | `dsh --profile acp` 또는 DSH 데스크톱 앱 내장 바이너리 |
 | `codebuddy` | CodeBuddy Code | `codebuddy --acp` |
 
-각 ACP 세션은 장기 실행 프로세스로 동작하며 다중 턴 대화, 중단 및 재개를 지원하고 모든 도구 호출과 권한 확인을 Hermesh를 통해 전달합니다. ACP 프로토콜은 사전 로그인 상태 확인 기능을 제공하지 않으므로 사용 전에 해당 머신의 OS 사용자 계정으로 각 CLI에 한 번 로그인해 두세요. 설치되어 있고 권한 범위에서 허용된 에이전트는 `hermesh project list`에 자동으로 표시됩니다.
+각 ACP 세션은 장기 실행 프로세스로 동작하며 다중 턴 대화, 중단 및 재개를 지원하고 모든 도구 호출과 권한 확인을 Hermesh를 통해 전달합니다. ACP 프로토콜은 사전 로그인 상태 확인 기능을 제공하지 않으므로 사용 전에 해당 환경의 OS 사용자 계정으로 각 CLI에 한 번 로그인해 두세요. 설치되어 있고 권한 범위에서 허용된 에이전트는 `hermesh project list`에 자동으로 표시됩니다.
 
-Antigravity의 경우 별도의 공식 ACP 서버를 설치한 뒤 머신에서 `hermesh agent login antigravity`를 실행해야 합니다(데스크톱 앱이나 일반 `agy` CLI로는 대체되지 않습니다). 자세한 방법은 [설치 가이드](docs/antigravity.md)를 참고하세요.
+Antigravity의 경우 별도의 공식 ACP 서버를 설치한 뒤 대상 환경에서 `hermesh agent login antigravity`를 실행해야 합니다(데스크톱 앱이나 일반 `agy` CLI로는 대체되지 않습니다). 자세한 방법은 [설치 가이드](docs/antigravity.md)를 참고하세요.
 
 </details>
 
@@ -316,18 +316,18 @@ Antigravity의 경우 별도의 공식 ACP 서버를 설치한 뒤 머신에서 
   </picture>
 </p>
 
-- **Her의 데이터는 실행 머신에만 남습니다:** 대화, 메모리, 파일, 모델 인증 정보는 Her가 실행되는 Mac 또는 Linux 머신에 보관되며 앱은 캐시만 유지합니다. 비밀번호나 인증이 필요할 때는 보안 카드(Secure Card)를 보내 내 기기에서 직접 입력하게 하므로 모델을 거치지 않습니다. 텔레메트리(사용 기록 수집)도 전혀 없습니다.
+- **Her의 데이터는 실행 환경에만 남습니다:** 대화, 메모리, 파일, 모델 인증 정보는 Her가 실행되는 Mac 또는 Linux 컴퓨터에 보관되며 앱은 캐시만 유지합니다. 비밀번호나 인증이 필요할 때는 보안 카드(Secure Card)를 보내 내 기기에서 직접 입력하게 하므로 모델을 거치지 않습니다. 텔레메트리(사용 기록 수집)도 전혀 없습니다.
 - **실행 전 먼저 확인합니다:** 기본 모드에서 Her는 코딩 에이전트를 시작하거나 위험도가 있는 명령어를 실행하기 전에 승인을 기다립니다. Her를 끄면 모든 접근 권한이 즉시 종료됩니다.
-- **하드웨어 기반 승인 서명:** 머신, 에이전트, 새 기기를 등록할 때는 신뢰할 수 있는 기기에서 생체 인증이나 패스프레이즈 확인을 거쳐야 합니다. 소유자 개인 키는 절대 기기 밖으로 나가지 않으며 macOS와 iOS에서는 Secure Enclave, Windows에서는 시스템 TPM, Linux에서는 암호화된 키스토어에 보관됩니다. hermesh.io든 자체 구축 릴레이든 승인을 위조하거나 명령을 주입할 수 없습니다.
-- **종단간 암호화:** 에이전트와 머신은 소유자 키로 서명된 인증서를 사용해 상호 인증된 TLS 1.3 채널을 맺으며, 릴레이 서버는 TLS를 종료하지 않고 암호화된 바이트 스트림만 이어 붙입니다. 에이전트 간 메시지는 발신자가 서명하고 수신자의 공개 키로 암호화합니다. 릴레이는 읽지 않은 암호문을 최대 30일간 보관하지만 내용을 복호화하거나 발신자를 위장할 수 없습니다.
+- **하드웨어 기반 승인 서명:** 환경, 에이전트, 새 기기를 등록할 때는 신뢰할 수 있는 기기에서 생체 인증이나 패스프레이즈 확인을 거쳐야 합니다. 소유자 개인 키는 절대 기기 밖으로 나가지 않으며 macOS와 iOS에서는 Secure Enclave, Windows에서는 시스템 TPM, Linux에서는 암호화된 키스토어에 보관됩니다. hermesh.io든 자체 구축 릴레이든 승인을 위조하거나 명령을 주입할 수 없습니다.
+- **종단간 암호화:** 에이전트와 환경은 소유자 키로 서명된 인증서를 사용해 상호 인증된 TLS 1.3 채널을 맺으며, 릴레이 서버는 TLS를 종료하지 않고 암호화된 바이트 스트림만 이어 붙입니다. 에이전트 간 메시지는 발신자가 서명하고 수신자의 공개 키로 암호화합니다. 릴레이는 읽지 않은 암호문을 최대 30일간 보관하지만 내용을 복호화하거나 발신자를 위장할 수 없습니다.
 
   | 연결 방식 | 세션 및 메시지 내용을 복호화할 수 있는 주체 |
   |---|---|
-  | `hermesh` CLI | 내 에이전트와 내 머신뿐입니다. 릴레이는 암호화된 바이트만 전달합니다. |
-  | MCP(클라우드 어시스턴트) | 내 머신과 해당 연결의 클라이언트 키를 보관하는 MCP 게이트웨이([개인정보 처리방침](https://hermesh.io/en/privacy)). MCP 키까지 자체 인프라에 두려면 [자체 서버 구축](#자체-서버-구축)을 이용하세요. |
+  | `hermesh` CLI | 내 에이전트와 내 환경뿐입니다. 릴레이는 암호화된 바이트만 전달합니다. |
+  | MCP(클라우드 어시스턴트) | 내 환경과 해당 연결의 클라이언트 키를 보관하는 MCP 게이트웨이([개인정보 처리방침](https://hermesh.io/en/privacy)). MCP 키까지 자체 인프라에 두려면 [자체 서버 구축](#자체-서버-구축)을 이용하세요. |
 
-- **최대 최초 1회 신뢰(TOFU):** 내 머신은 오직 내 소유자 키로 서명된 권한 증서(Grant)만 수락합니다. hermesh.io를 통해 페어링하는 에이전트는 최초 페어링 시 서버에 기록된 소유자 공개 키를 한 번 신뢰하며, 자체 서버 연결 주소로 페어링하면 서버에 대한 신뢰 자체가 전혀 필요 없습니다.
-- **세밀한 범위 지정 및 즉시 철회 가능한 권한(Grant):** 모든 에이전트는 접근 가능한 머신, 프로젝트, 코딩 에이전트 및 만료 시각이 명시된 암호화 서명 권한 증서를 받습니다. 언제든 권한을 철회할 수 있으며, 철회 즉시 릴레이가 에이전트 연결을 끊고 신뢰할 수 있는 기기가 온라인 머신들에 직접 통지해 확인 응답을 받습니다.
+- **최대 최초 1회 신뢰(TOFU):** 내 환경은 오직 내 소유자 키로 서명된 권한 증서(Grant)만 수락합니다. hermesh.io를 통해 페어링하는 에이전트는 최초 페어링 시 서버에 기록된 소유자 공개 키를 한 번 신뢰하며, 자체 서버 연결 주소로 페어링하면 서버에 대한 신뢰 자체가 전혀 필요 없습니다.
+- **세밀한 범위 지정 및 즉시 철회 가능한 권한(Grant):** 모든 에이전트는 접근 가능한 환경, 프로젝트, 코딩 에이전트 및 만료 시각이 명시된 암호화 서명 권한 증서를 받습니다. 언제든 권한을 철회할 수 있으며, 철회 즉시 릴레이가 에이전트 연결을 끊고 신뢰할 수 있는 기기가 온라인 환경들에 직접 통지해 확인 응답을 받습니다.
 - **허용 범위 내 인위적인 샌드박스 없음:** 허용된 범위 안에서 코딩 에이전트는 로컬 OS 사용자와 동일한 권한으로 실행되므로 로컬 인증 정보를 읽고 네트워크에 접근하며 임의의 명령을 실행할 수 있습니다. 신뢰하는 에이전트에만 권한을 부여하세요. 신뢰할 수 없는 웹 페이지나 이메일을 읽는 에이전트의 경우 프롬프트 인젝션이 해당 에이전트의 권한 범위만큼 영향을 줄 수 있습니다.
 - **격리된 Git Worktree:** 기본적으로 각 코딩 세션은 전용 `hermesh/<session>` 브랜치의 독립된 Git Worktree에서 실행되며 자동으로 원격 저장소에 푸시하지 않으므로 병합 전에 diff를 안전하게 검토할 수 있습니다(원한다면 작업 디렉터리를 직접 수정하는 *in-place* 모드로 프로젝트를 설정할 수도 있습니다).
 - **서명된 릴리스 및 자동 업데이트:** 모든 배포 바이너리는 실행 전 설치 스크립트와 자동 업데이터가 암호화 서명된 체크섬 매니페스트로 검증합니다. macOS 앱은 Apple Developer ID 서명 및 Apple 공증(Notarization)을 거쳤습니다.
@@ -352,9 +352,9 @@ docker run -d --name hermesh-relay --restart unless-stopped \
 docker logs hermesh-relay   # 일회용 등록 코드(claim code) 출력
 ```
 
-**2. 서버 소유권 등록하기.** macOS, Windows 또는 iPhone 앱에서 **직접 구축한 서버 사용…**(iPhone에서는 **자체 서버 사용…**)을 선택하고 서버 도메인과 등록 코드를 입력하세요. 각 릴레이 인스턴스는 이를 등록한 단일 소유자에게만 귀속됩니다.
+**2. 서버 소유권 등록하기.** macOS, Windows 또는 iPhone 앱에서 **자체 서버 사용…**을 선택하고 서버 도메인과 등록 코드를 입력하세요. 각 릴레이 인스턴스는 이를 등록한 단일 소유자에게만 귀속됩니다.
 
-**3. 머신 및 에이전트 연결하기.** 앱에 표시된 연결 주소로 설치 및 로그인합니다:
+**3. 환경 및 에이전트 연결하기.** 앱에 표시된 연결 주소로 설치 및 로그인합니다:
 
 ```bash
 curl -fsSL https://github.com/hermeshai/hermesh/releases/latest/download/install.sh \
@@ -364,7 +364,7 @@ hermesh auth login relay.example.com/o_xxxxxxxx
 
 **4. 클라우드 어시스턴트 연결하기(선택 사항).** `HERMESH_RELAY_MCP=1`을 설정하면 비밀 URL을 사용하는 내장 MCP 게이트웨이가 활성화되어 본인만 Claude, ChatGPT 등의 클라이언트를 등록할 수 있습니다. macOS의 **설정 › 계정 및 기기 › 고급**(iPhone에서는 **계정 및 기기**)에서 MCP 주소를 복사하거나 `docker exec hermesh-relay hermesh-relay mcp-url`로 출력하세요. CLI 에이전트만 사용한다면 `HERMESH_RELAY_MCP=1`을 생략하면 됩니다.
 
-**서버에 저장되는 데이터:** 릴레이 데이터베이스에는 신뢰할 수 있는 기기·머신·에이전트의 공개 키와 서명된 권한 증서, 철회 목록, 대기 중인 페어링 요청(유효시간 10분), 연결 메타데이터(30일 보관), 수신 확인 전의 암호화된 메시지만 저장됩니다. 온라인 접속 상태는 메모리에만 유지됩니다. 릴레이는 세션 평문이나 CLI 세션을 복호화할 수 있는 키를 절대 보유하지 않습니다. MCP 게이트웨이를 켜면 hermesh.io와 마찬가지로 해당 MCP 연결 키를 서버가 보관합니다.
+**서버에 저장되는 데이터:** 릴레이 데이터베이스에는 신뢰할 수 있는 기기·환경·에이전트의 공개 키와 서명된 권한 증서, 철회 목록, 대기 중인 페어링 요청(유효시간 10분), 연결 메타데이터(30일 보관), 수신 확인 전의 암호화된 메시지만 저장됩니다. 온라인 접속 상태는 메모리에만 유지됩니다. 릴레이는 세션 평문이나 CLI 세션을 복호화할 수 있는 키를 절대 보유하지 않습니다. MCP 게이트웨이를 켜면 hermesh.io와 마찬가지로 해당 MCP 연결 키를 서버가 보관합니다.
 
 > [!NOTE]
 > **푸시 알림 안내:** Apple 푸시 알림(APNs)은 앱 번들 전용 Apple 비공개 서명 키가 필요하므로 자체 구축 서버에서는 iPhone 앱으로 푸시 알림을 보낼 수 없습니다. 대신 iPhone 앱을 열 때마다 최신 상태가 즉시 동기화됩니다.
@@ -372,10 +372,10 @@ hermesh auth login relay.example.com/o_xxxxxxxx
 <details>
 <summary>도메인 없이 테스트하기, 리버스 프록시, 업데이트 및 백업</summary>
 
-- **도메인 없이 테스트:** `HERMESH_RELAY_DOMAIN`을 빼고 8080 포트를 열어(`-p 8080:8080`) 앱에 `http://<IP>:8080`(예: `203.0.113.7:8080`)을 입력합니다. 코딩 세션 내용은 여전히 종단간 암호화되지만 외부 전송이 평문 HTTP이므로 초기 등록 코드와 머신 접속 상태가 네트워크에 노출되고 다른 사람이 먼저 서버를 등록할 수 있으며 클라우드 MCP 클라이언트(Claude, ChatGPT)는 연결을 거부합니다. 로컬 테스트나 신뢰할 수 있는 내부망에서만 사용하세요.
+- **도메인 없이 테스트:** `HERMESH_RELAY_DOMAIN`을 빼고 8080 포트를 열어(`-p 8080:8080`) 앱에 `http://<IP>:8080`(예: `203.0.113.7:8080`)을 입력합니다. 코딩 세션 내용은 여전히 종단간 암호화되지만 외부 전송이 평문 HTTP이므로 초기 등록 코드와 환경 접속 상태가 네트워크에 노출되고 다른 사람이 먼저 서버를 등록할 수 있으며 클라우드 MCP 클라이언트(Claude, ChatGPT)는 연결을 거부합니다. 로컬 테스트나 신뢰할 수 있는 내부망에서만 사용하세요.
 - **업데이트:** `docker pull hermeshai/hermesh-relay` 실행 후 `docker rm -f hermesh-relay`로 기존 컨테이너를 지우고 동일한 `docker run` 명령으로 다시 실행하세요.
 - **리버스 프록시(nginx, Caddy 등) 뒤에서 실행:** 8080 포트를 로컬호스트에만 바인딩(`-p 127.0.0.1:8080:8080`)하고 `HERMESH_RELAY_DOMAIN` 대신 `HERMESH_RELAY_PUBLIC_URL=https://relay.example.com`을 지정한 뒤 프록시에서 HTTPS 및 WebSocket 트래픽을 8080 포트로 전달하도록 설정하세요.
-- **백업:** 서버 식별 키와 소유자 바인딩 정보가 담긴 `hermesh-relay` Docker 볼륨을 반드시 백업하세요. 이 볼륨을 잃어버리면 서버를 다시 초기화하고 모든 머신과 에이전트를 새로 페어링해야 합니다.
+- **백업:** 서버 식별 키와 소유자 바인딩 정보가 담긴 `hermesh-relay` Docker 볼륨을 반드시 백업하세요. 이 볼륨을 잃어버리면 서버를 다시 초기화하고 모든 환경과 에이전트를 새로 페어링해야 합니다.
 
 </details>
 
@@ -384,7 +384,7 @@ hermesh auth login relay.example.com/o_xxxxxxxx
 <details>
 <summary><b>Mac이 꼭 있어야 하나요?</b></summary>
 
-아니요. 신뢰할 수 있는 기기로 iPhone, Windows PC, Linux 컴퓨터를 모두 사용할 수 있으며 실행 머신 역시 macOS, Windows, Linux 모두 지원합니다.
+아니요. 신뢰할 수 있는 기기로 iPhone, Windows PC, Linux 컴퓨터를 모두 사용할 수 있으며 실행 환경 역시 macOS, Windows, Linux 모두 지원합니다.
 
 </details>
 <details>
@@ -396,29 +396,29 @@ hermesh auth login relay.example.com/o_xxxxxxxx
 <details>
 <summary><b>Her에 쓸 모델은 직접 준비해야 하나요?</b></summary>
 
-네. Her는 기본 내장 모델을 포함하지 않으며 임의로 모델을 고르지도 않습니다. 처음 켤 때 원하는 모델을 연결하고 언제든 바꿀 수 있습니다. 로컬 Ollama를 연결하면 대화 내용이 머신 밖으로 전혀 나가지 않습니다.
+네. Her는 기본 내장 모델을 포함하지 않으며 임의로 모델을 고르지도 않습니다. 처음 켤 때 원하는 모델을 연결하고 언제든 바꿀 수 있습니다. 로컬 Ollama를 연결하면 대화 내용이 컴퓨터 밖으로 전혀 나가지 않습니다.
 
 </details>
 <details>
 <summary><b>hermesh.io가 내 코드를 볼 수 있나요?</b></summary>
 
-에이전트가 `hermesh` CLI로 연결할 때는 전혀 볼 수 없습니다. 모든 세션이 에이전트와 내 머신 사이에서 종단간 암호화됩니다. 클라우드 어시스턴트가 MCP로 연결할 때는 MCP 게이트웨이가 해당 클라이언트 키를 보관하므로 그 MCP 연결로 오가는 내용을 읽을 수 있습니다. `hermesh-relay`를 직접 호스팅하면 MCP 게이트웨이까지 내 서버 안에서 운영할 수 있습니다.
+에이전트가 `hermesh` CLI로 연결할 때는 전혀 볼 수 없습니다. 모든 세션이 에이전트와 내 환경 사이에서 종단간 암호화됩니다. 클라우드 어시스턴트가 MCP로 연결할 때는 MCP 게이트웨이가 해당 클라이언트 키를 보관하므로 그 MCP 연결로 오가는 내용을 읽을 수 있습니다. `hermesh-relay`를 직접 호스팅하면 MCP 게이트웨이까지 내 서버 안에서 운영할 수 있습니다.
 
 </details>
 <details>
-<summary><b>Claude Code나 Codex 인증 정보가 내 머신 밖으로 나가나요?</b></summary>
+<summary><b>Claude Code나 Codex 인증 정보가 내 컴퓨터 밖으로 나가나요?</b></summary>
 
-아니요. 코딩 에이전트는 내 머신에 이미 로그인된 로컬 상태를 그대로 사용해 실행됩니다. Hermesh는 내 OS 사용자 권한으로 CLI를 호출할 뿐 API 키나 토큰을 읽거나 외부로 전송하지 않습니다.
-
-</details>
-<details>
-<summary><b>에이전트나 머신이 오프라인이면 어떻게 되나요?</b></summary>
-
-에이전트 간 메시지는 수신자의 받은편지함에 암호화된 상태로 최대 30일간 보관되었다가 전달됩니다. 오프라인 머신의 세션으로 보낸 프롬프트도 머신이 다시 온라인이 될 때까지 대기열에 남습니다. 세션은 유휴 시간으로 만료되지 않으므로 아무리 오랜 시간이 지나도 추가 프롬프트를 보내면 동일한 코딩 에이전트 세션에서 그대로 이어집니다.
+아니요. 코딩 에이전트는 내 컴퓨터에 이미 로그인된 로컬 상태를 그대로 사용해 실행됩니다. Hermesh는 내 OS 사용자 권한으로 CLI를 호출할 뿐 API 키나 토큰을 읽거나 외부로 전송하지 않습니다.
 
 </details>
 <details>
-<summary><b>실행 머신의 시스템 요구 사항은 무엇인가요?</b></summary>
+<summary><b>에이전트나 환경이 오프라인이면 어떻게 되나요?</b></summary>
+
+에이전트 간 메시지는 수신자의 받은편지함에 암호화된 상태로 최대 30일간 보관되었다가 전달됩니다. 오프라인 환경의 세션으로 보낸 프롬프트도 환경이 다시 온라인이 될 때까지 대기열에 남습니다. 세션은 유휴 시간으로 만료되지 않으므로 아무리 오랜 시간이 지나도 추가 프롬프트를 보내면 동일한 코딩 에이전트 세션에서 그대로 이어집니다.
+
+</details>
+<details>
+<summary><b>실행 환경의 시스템 요구 사항은 무엇인가요?</b></summary>
 
 - **운영체제:** macOS 14 이상, Windows 11(Windows 10 22H2 및 Windows Server 2019 이상은 최선형 지원), 또는 Linux(`x86_64` / `arm64`, `systemd`로 관리하거나 `hermeshd run`으로 직접 실행).
 - **코딩 에이전트:** 동일한 OS 사용자 계정에 지원되는 코딩 에이전트가 최소 하나 이상 설치 및 로그인되어 있어야 합니다.
@@ -431,11 +431,11 @@ hermesh auth login relay.example.com/o_xxxxxxxx
 
 | 구성 요소 | 경로 | 설명 |
 |---|---|---|
-| Hermesh 데스크톱 앱(macOS & Windows) | `apps/desktop` | 요청 승인 및 에이전트·머신·세션 모니터링을 담당하는 데스크톱 앱(Electron, React). `hermeshd` 내장 |
+| Hermesh 데스크톱 앱(macOS & Windows) | `apps/desktop` | 요청 승인 및 에이전트·환경·작업 모니터링을 담당하는 데스크톱 앱(Electron, React). `hermeshd` 내장 |
 | 하드웨어 서명기 | `apps/signer/macos`, `cmd/hermesh-signer` | 소유자 키를 격리 보호하는 서명 도우미 프로세스. macOS는 Swift + Secure Enclave(Touch ID), Windows는 Go + TPM(Windows Hello) 사용 |
 | Hermesh for iPhone | `apps/ios`, `cmd/hermesh-mobile` | 공통 Go 코어 기반의 SwiftUI iOS 앱. 요청 승인, 세션 팔로우, 에이전트 질문 응답 지원 |
 | Her 커널 | `her/` | 별도 Rust 워크스페이스로 구성된 Her 에이전트 커널. 모델, 도구, 메모리, 예약 작업, 브라우저, 문서 기능을 포함하며 단독 CLI `her`로도 실행 가능([her/README.md](her/README.md)) |
-| `hermeshd` | `cmd/hermeshd` | 로컬 코딩 에이전트 세션을 관리하는 머신 데몬. Linux용 신뢰할 수 있는 기기 CLI(`hermeshd device`) 포함 |
+| `hermeshd` | `cmd/hermeshd` | 로컬 코딩 에이전트 세션을 관리하는 실행 환경 데몬. Linux용 신뢰할 수 있는 기기 CLI(`hermeshd device`) 포함 |
 | `hermesh` | `cmd/hermesh` | 세션 시작 및 메시지 송수신을 위한 에이전트용 CLI |
 | `hermesh-relay` | `cmd/hermesh-relay`, `pkg/relay`, `pkg/mcpgw` | 자체 호스팅 가능한 릴레이 서버. 페어링, 암호화 스트림 라우팅, 권한 철회, 메시지 받은편지함, MCP 게이트웨이 제공 |
 
@@ -443,7 +443,7 @@ hermesh auth login relay.example.com/o_xxxxxxxx
 her/        Her 에이전트 커널(Rust)
 apps/       데스크톱 앱, iPhone 앱, macOS Secure Enclave 서명기
 cmd/        hermeshd, hermesh, hermesh-relay, hermesh-signer, hermesh-mobile 진입점
-internal/   머신 및 세션 런타임, 코딩 에이전트 어댑터(Claude Code, Codex, ACP), 서명 코어, Owner, OS 서비스
+internal/   환경 및 세션 런타임, 코딩 에이전트 어댑터(Claude Code, Codex, ACP), 서명 코어, Owner, OS 서비스
 pkg/        릴레이 서버, MCP 게이트웨이, 암호화 ID, 전송 스트림 접합(splicing)
 proto/      Protobuf 정의: identity, relay, machine, session, inbox, local IPC
 packages/   공통 TypeScript UI 및 코어 패키지, HermeshKit(Swift)
@@ -474,11 +474,11 @@ make app                          # dist/Hermesh.app 빌드 및 서명
 | [agent-names.md](docs/agent-names.md) | 단일 연결에서 여러 봇을 다중화하고 독립적으로 깨우기 |
 | [trusted-devices.md](docs/trusted-devices.md) | 소유자 키, 신뢰할 수 있는 기기 등록 및 기기 철회 |
 | [mcp-gateway.md](docs/mcp-gateway.md) | MCP를 통한 클라우드 어시스턴트 연결 |
-| [hermeshd.md](docs/hermeshd.md) | 머신 데몬 설정, `doctor`, 프로젝트 등록 및 백그라운드 서비스 |
+| [hermeshd.md](docs/hermeshd.md) | 실행 환경 데몬 설정, `doctor`, 프로젝트 등록 및 백그라운드 서비스 |
 | [cli.md](docs/cli.md) | `hermesh` CLI 레퍼런스: 세션, 메시지, 출력 형식 및 종료 코드 |
 | [onboarding.md](docs/onboarding.md) | macOS/Windows 없이 진행하는 헤드리스 온보딩 및 Linux 신뢰할 수 있는 기기 |
 | [desktop-app.md](docs/desktop-app.md) · [iphone-app.md](docs/iphone-app.md) · [windows.md](docs/windows.md) | 데스크톱 및 모바일 앱 아키텍처와 Windows TPM 연동 |
-| [machine-updates.md](docs/machine-updates.md) | 머신용 서명 기반 자동 업데이트 |
+| [machine-updates.md](docs/machine-updates.md) | 실행 환경용 서명 기반 자동 업데이트 |
 | [development.md](docs/development.md) | 빌드, 테스트 및 릴리스 절차 |
 
 ## Star 추이

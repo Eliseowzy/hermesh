@@ -23,6 +23,8 @@ var (
 	stackTraceRE       = regexp.MustCompile(`(?i)(^panic:|^traceback\b|exception:|^\s*at\s+\S+\s*\(|goroutine\s+\d+\s*\[|error\[\w+\]:|exit status \d+)`)
 	vagueZHRE          = regexp.MustCompile(`^(修一下|改一下|看一下|看看|帮我看看|处理一下|解决一下)?(这个|那个|这里|那里|它|这|那)(问题|报错|错误|bug|测试|单测|情况|页面|样式)?[？?！!。.]*$`)
 	vagueENRE          = regexp.MustCompile(`(?i)^(please\s+)?(fix|check|look at|debug|investigate|resolve|update|help with)\s+(this|that|it|these|those|here)(\s+(bug|error|issue|problem|test|failing test|crash|page|thing))?[?!.]*$`)
+	vagueJARE          = regexp.MustCompile(`^(ちょっと)?(これ|それ|ここ|そこ)(の)?(エラー|バグ|問題|テスト|画面|ページ|箇所)?(を)?(直して|修正して|見て|確認して|調べて|解決して)(ください|くれ|ほしい)?[？?！!。.]*$`)
+	vagueKORE          = regexp.MustCompile(`^(좀\s*)?(이거|그거|이것|그것|여기|거기)(\s*(오류|에러|버그|문제|테스트|화면|페이지))?(를|을)?\s*(좀\s*)?(고쳐|수정해|봐|확인해|해결해)\s*(줘|주세요|봐|줄래)?[？?！!。.]*$`)
 	conversationalZHRE = regexp.MustCompile(`(帮我|请你|麻烦你?|需要你|你看看|研究看看|看看吧|怎么回事|不对劲|你觉得)`)
 	conversationalENRE = regexp.MustCompile(`(?i)\b(please|can you|could you|help me|take a look|look into|what do you think)\b`)
 )
@@ -171,9 +173,9 @@ func LocalizedSeedFallback(locale, kind, name string) string {
 		case "zh-CN", "zh-TW":
 			return CleanTitle(base + "（分支）")
 		case "ja":
-			return CleanTitle(base + " (分岐)")
+			return CleanTitle(base + " (フォーク)")
 		case "ko":
-			return CleanTitle(base + " (분기)")
+			return CleanTitle(base + " (포크)")
 		default:
 			return CleanTitle(base + " (fork)")
 		}
@@ -407,7 +409,7 @@ func NeedsAttachmentForTitle(prompt string) bool {
 		return true
 	}
 	runes := utf8.RuneCountInString(seed)
-	if runes < 10 || vagueZHRE.MatchString(seed) || vagueENRE.MatchString(seed) {
+	if runes < 10 || vagueZHRE.MatchString(seed) || vagueENRE.MatchString(seed) || vagueJARE.MatchString(seed) || vagueKORE.MatchString(seed) {
 		return true
 	}
 	// Inspect up to the first 240 runes of the raw prompt (not the 40-rune

@@ -430,8 +430,20 @@ func admin(c *identityv1.AdminCommand, h Hints, typ string, w words) (Card, erro
 		return card, nil
 	case *identityv1.AdminCommand_SetAgentDefaults:
 		d := x.SetAgentDefaults
-		return Card{Title: w.f("Set the model %s runs with on %s", agentTitle(d.Agent), target),
-			Lines: []string{w.f("Model: %s", cmpOr(d.Model, w.f("its own"))), w.f("Reasoning effort: %s", cmpOr(d.Effort, w.f("its own"))), w.f("Speed: %s", d.Speed.String())}}, nil
+		lines := []string{w.f("Model: %s", cmpOr(d.Model, w.f("its own"))), w.f("Reasoning effort: %s", cmpOr(d.Effort, w.f("its own")))}
+		switch d.Speed {
+		case identityv1.AgentSpeed_AGENT_SPEED_UNSPECIFIED:
+			if d.Agent == "codex" {
+				lines = append(lines, w.f("Speed: %s", w.f("its own")))
+			}
+		case identityv1.AgentSpeed_AGENT_SPEED_STANDARD:
+			lines = append(lines, w.f("Speed: %s", w.f("Standard")))
+		case identityv1.AgentSpeed_AGENT_SPEED_FAST:
+			lines = append(lines, w.f("Speed: %s", w.f("Fast")))
+		default:
+			return Card{}, &Refused{typ, "unknown provider operation"}
+		}
+		return Card{Title: w.f("Set the model %s runs with on %s", agentTitle(d.Agent), target), Lines: lines}, nil
 	case *identityv1.AdminCommand_SetAgentEnabled:
 		a := x.SetAgentEnabled
 		if a.Enabled {
@@ -442,9 +454,19 @@ func admin(c *identityv1.AdminCommand, h Hints, typ string, w words) (Card, erro
 		p := x.SetNetworkProxy
 		scope := target
 		if p.GetAgent() != "" {
-			scope = agentTitle(p.GetAgent()) + " on " + target
+			scope = w.f("%s on %s", agentTitle(p.GetAgent()), target)
 		}
-		mode := p.GetConfig().GetMode().String()
+		var mode string
+		switch p.GetConfig().GetMode() {
+		case identityv1.ProxyMode_PROXY_MODE_UNSPECIFIED, identityv1.ProxyMode_PROXY_MODE_SYSTEM:
+			mode = w.f("System proxy")
+		case identityv1.ProxyMode_PROXY_MODE_CUSTOM:
+			mode = w.f("Custom proxy")
+		case identityv1.ProxyMode_PROXY_MODE_DIRECT:
+			mode = w.f("Direct connection")
+		default:
+			return Card{}, &Refused{typ, "unknown provider operation"}
+		}
 		var lines []string
 		if p.GetConfig().GetUrl() != "" {
 			lines = append(lines, w.f("Proxy: %s", p.GetConfig().GetUrl()))

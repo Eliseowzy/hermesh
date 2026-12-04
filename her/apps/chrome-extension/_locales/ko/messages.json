@@ -30,7 +30,7 @@
     "message": "Hermesh 열기"
   },
   "useThis": {
-    "message": "이 브라우저 사용"
+    "message": "이 브라우저로 전환"
   },
   "tabs": {
     "message": "탭 $1개"
@@ -51,7 +51,7 @@
     "message": "대화로 돌아가기"
   },
   "done": {
-    "message": "완료했습니다"
+    "message": "작업 완료"
   },
   "stop": {
     "message": "중지"

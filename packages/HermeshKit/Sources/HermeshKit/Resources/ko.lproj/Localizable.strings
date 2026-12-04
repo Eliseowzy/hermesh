@@ -11,7 +11,7 @@
 "(What applies before the change comes from Hermesh’s current list; what applies after it comes from what will be signed.)" = "(‘변경 전’ 항목은 Hermesh의 현재 목록에서 가져오며, ‘변경 후’ 항목은 서명할 내용에서 가져옵니다.)";
 /* Separates the items of a list */
 ", " = ", ";
-"A separate git worktree for each task; the directory itself is left alone" = "작업마다 별도의 git worktree를 사용하며 원본 디렉토리는 그대로 유지";
+"A separate git worktree for each task; the directory itself is left alone" = "작업마다 별도의 git worktree를 사용하며 원본 디렉터리는 그대로 유지";
 "Add project “%@” to %@" = "%2$@에 프로젝트 ‘%1$@’ 추가";
 "Add this Mac to your Hermesh" = "이 Mac을 Hermesh에 추가";
 "Add this iPhone to your Hermesh" = "이 iPhone을 Hermesh에 추가";
@@ -47,7 +47,7 @@
 "Device" = "기기";
 "Device name: %@" = "기기 이름: %@";
 "Device “%@”" = "기기 ‘%@’";
-"Directory: %@" = "디렉토리: %@";
+"Directory: %@" = "디렉터리: %@";
 "Environment: %@=%@" = "환경 변수: %1$@=%2$@";
 "Erase ID: %@" = "초기화 ID: %@";
 "Erase everything in your Hermesh" = "Hermesh의 모든 내용 지우기";
@@ -63,7 +63,7 @@
 "Hermesh can’t show this request in full (%@)." = "Hermesh에서 이 요청 전체를 표시할 수 없습니다 (%@).";
 "Hermesh doesn’t recognize this kind of request (%@)." = "Hermesh에서 인식할 수 없는 유형의 요청입니다 (%@).";
 "If the verification code doesn’t match, this isn’t the machine in front of you." = "확인 코드가 일치하지 않으면 눈앞에 있는 환경이 아닙니다.";
-"In place: agents change the files in this directory directly" = "원본 폴더 사용: 에이전트가 이 디렉토리의 파일을 직접 수정";
+"In place: agents change the files in this directory directly" = "원본 폴더 사용: 에이전트가 이 디렉터리의 파일을 직접 수정";
 "Issue this Mac a certificate for end-to-end connections" = "이 Mac에 종단간 연결 인증서 발급";
 "Issue this iPhone a certificate for end-to-end connections" = "이 iPhone에 종단간 연결 인증서 발급";
 "Let Her start connector “%@” on %@" = "%2$@에서 Her의 커넥터 ‘%1$@’ 시작 허용";
@@ -85,7 +85,7 @@
 "Once approved, Hermesh on all your trusted devices and machines, this iPhone included, erases its keys, tasks and settings, and your agents are disconnected. This can’t be undone." = "승인하면 이 iPhone을 포함한 모든 신뢰할 수 있는 기기와 환경의 Hermesh에서 키, 작업, 설정이 지워지고 모든 에이전트의 연결이 해제됩니다. 이 작업은 되돌릴 수 없습니다.";
 "Once approved, Hermesh on this Mac uses it for end-to-end encrypted connections to your machines, to view and manage your tasks and machines." = "승인하면 이 Mac의 Hermesh가 이 인증서를 사용해 각 환경과 종단간 암호화 연결을 맺고 작업과 환경을 확인 및 관리합니다.";
 "Once approved, Hermesh on this iPhone uses it for end-to-end encrypted connections to your machines, to view and manage your tasks and machines." = "승인하면 이 iPhone의 Hermesh가 이 인증서를 사용해 각 환경과 종단간 암호화 연결을 맺고 작업과 환경을 확인 및 관리합니다.";
-"Once approved, agents can no longer start tasks in this project; the files in the directory are not deleted." = "승인하면 에이전트가 더 이상 이 프로젝트에서 새 작업을 시작할 수 없으며, 디렉토리의 파일은 삭제되지 않습니다.";
+"Once approved, agents can no longer start tasks in this project; the files in the directory are not deleted." = "승인하면 에이전트가 더 이상 이 프로젝트에서 새 작업을 시작할 수 없으며, 디렉터리의 파일은 삭제되지 않습니다.";
 "Once approved, it can no longer approve anything, and its own machine is removed with it; this Mac reissues the machine and personal agent credentials it signed." = "승인하면 해당 기기는 즉시 승인 권한을 잃고 연결된 환경도 함께 제거됩니다. 해당 기기가 서명했던 환경 및 개인 에이전트 자격 증명은 이 Mac에서 재발급합니다.";
 "Once approved, it can no longer approve anything, and its own machine is removed with it; this iPhone reissues the machine and personal agent credentials it signed." = "승인하면 해당 기기는 즉시 승인 권한을 잃고 연결된 환경도 함께 제거됩니다. 해당 기기가 서명했던 환경 및 개인 에이전트 자격 증명은 이 iPhone에서 재발급합니다.";
 "Once approved, it keeps the same access, now signed by this Mac; the old version stops working." = "승인하면 동일한 액세스 권한이 유지된 채 이 Mac의 서명으로 갱신되며 이전 버전은 더 이상 작동하지 않습니다.";
@@ -96,7 +96,7 @@
 "Once approved, the list above becomes your trusted devices." = "승인하면 위 목록이 신뢰할 수 있는 기기 목록으로 적용됩니다.";
 "Once approved, the machine accepts new tasks again." = "승인하면 이 환경에서 다시 새 작업을 받습니다.";
 "Once approved, the machine accepts no new tasks until you resume it, which you can do at any time." = "승인하면 재개할 때까지 이 환경에서 새 작업을 받지 않습니다. 언제든지 다시 재개할 수 있습니다.";
-"Once approved, the machine registers the directory as a project, where personal agents with access can start tasks and read and write files." = "승인하면 이 환경에서 해당 디렉토리를 프로젝트로 등록하며, 액세스 권한이 있는 개인 에이전트가 작업을 시작하고 파일을 읽고 쓸 수 있습니다.";
+"Once approved, the machine registers the directory as a project, where personal agents with access can start tasks and read and write files." = "승인하면 이 환경에서 해당 디렉터리를 프로젝트로 등록하며, 액세스 권한이 있는 개인 에이전트가 작업을 시작하고 파일을 읽고 쓸 수 있습니다.";
 "Once approved, the new settings take effect at once (version %lld) and the old ones stop working; from then on it can act only within the new settings." = "승인하면 새 설정이 즉시 적용되고(버전 %lld) 이전 설정은 무효화됩니다. 이후부터는 새 설정 범위 안에서만 작동할 수 있습니다.";
 "Once approved, this Mac becomes your first trusted device; any device that joins later must be approved by a trusted device." = "승인하면 이 Mac이 첫 번째 신뢰할 수 있는 기기가 됩니다. 이후 추가되는 모든 기기는 신뢰할 수 있는 기기의 승인을 받아야 합니다.";
 "Once approved, this iPhone becomes your first trusted device; any device that joins later must be approved by a trusted device." = "승인하면 이 iPhone이 첫 번째 신뢰할 수 있는 기기가 됩니다. 이후 추가되는 모든 기기는 신뢰할 수 있는 기기의 승인을 받아야 합니다.";
@@ -128,7 +128,7 @@
 "Resume %@" = "%@ 재개";
 "Same access: %@; %@; expires %@" = "동일한 액세스 권한: %1$@; %2$@; 만료 %3$@";
 "Same as %@" = "%@ 기본값 사용";
-"Separate worktrees for git repositories; other directories in place" = "git 저장소는 별도 worktree 사용, 그 외 디렉토리는 원본 폴더 사용";
+"Separate worktrees for git repositories; other directories in place" = "git 저장소는 별도 worktree 사용, 그 외 디렉터리는 원본 폴더 사용";
 "Tasks at once: up to %lld" = "동시 실행 작업: 최대 %lld개";
 "Set how an assistant of Her acts on %@" = "%@에서 Her 어시스턴트의 승인 방식 설정";
 "Set the model %@ runs with on %@" = "%2$@에서 %1$@ 실행 모델 설정";
@@ -164,7 +164,7 @@
 "machine %@…" = "환경 %@…";
 /* Used within a sentence */
 "machine “%@”" = "환경 ‘%@’";
-"Let Her on %@ use your computers" = "%@의 Her에 내 컴퓨터 사용 허용";
+"Let Her on %@ use your computers" = "%@의 Her가 내 컴퓨터를 사용하도록 허용";
 "Her becomes one of your agents: she can start coding agents in your projects, read their tasks and answer them. It ends when you turn Her off there." = "Her가 내 에이전트 중 하나가 되어 프로젝트에서 에이전트 프로바이더를 시작하고 작업을 읽고 응답할 수 있습니다. 해당 환경에서 Her를 끄면 종료됩니다.";
 "Full trust: on these machines, a coding agent she starts can do anything you can." = "완전 신뢰: 이 환경에서 Her가 시작한 에이전트는 본인이 할 수 있는 모든 작업을 수행할 수 있습니다.";
 "Doesn’t expire" = "만료 없음";
@@ -210,4 +210,8 @@
 "Turn off MCP connections" = "MCP 연결 끄기";
 "Nothing reaches your machines by MCP any more: every MCP connection is disconnected. Agents connected by the CLI are not affected." = "끄면 더 이상 MCP를 통해 내 환경에 접근할 수 없으며 모든 MCP 연결이 즉시 해제됩니다. CLI로 연결된 에이전트는 영향을 받지 않습니다.";
 "Proxy: %@" = "프록시: %@";
+"%@ on %@" = "%2$@의 %1$@";
+"System proxy" = "시스템 프록시";
+"Custom proxy" = "사용자 지정 프록시";
+"Direct connection" = "직접 연결";
 "Update network proxy for %@ (%@)" = "%1$@의 네트워크 프록시 업데이트 (%2$@)";

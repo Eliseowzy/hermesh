@@ -84,19 +84,19 @@
   },
   "signer": {
     "declined": "Windows asked for permission to set up Hermesh’s signer, and permission wasn’t granted. Without it, this PC can’t store your owner key.",
-    "notAdmin": "Only an administrator account can make this PC a trusted device. Join as a machine only, or approve on another device.",
+    "notAdmin": "Only an administrator account can make this PC a trusted device. Join as an environment only, or approve on another device.",
     "uacOff": "User Account Control is turned off, so other programs could access your key. Turn it on to make this PC a trusted device.",
     "noTPM": "This PC doesn’t have a TPM 2.0 security chip to store your owner key.",
     "failed": "Hermesh’s signer couldn’t be set up (error {{code}}).",
     "notRunning": "Hermesh’s signer didn’t start. Please try again.",
-    "noService": "Hermesh’s signer isn’t installed on this computer. Install Hermesh from its package (.deb or .rpm) to make this computer a trusted device, or join as a machine only.",
+    "noService": "Hermesh’s signer isn’t installed on this computer. Install Hermesh from its package (.deb or .rpm) to make this computer a trusted device, or join as an environment only.",
     "openSudo": "Your account can run anything as root without being asked (sudo NOPASSWD), so other programs could reach your key. Make sudo ask for your password to make this computer a trusted device.",
     "noPolkit": "This computer has no polkit to ask for your password. Install polkit to make this computer a trusted device.",
-    "notYours": "Hermesh’s signer can’t watch this Hermesh: its socket isn’t yours."
+    "notYours": "Hermesh Signer couldn’t connect because the local socket belongs to another user."
   },
   "herConsole": "Her Console — {{name}}",
   "screenWindow": "Remote Desktop — {{name}}",
-  "herConsoleBad": "The console’s address isn’t one Hermesh opens.",
+  "herConsoleBad": "Hermesh blocked opening an unrecognized console URL.",
   "daemon": {
     "status": {
       "running": "Background Service: Running",

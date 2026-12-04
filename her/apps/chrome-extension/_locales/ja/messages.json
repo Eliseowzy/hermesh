@@ -1,6 +1,6 @@
 {
   "extDescription": {
-    "message": "Hermesh のアシスタント Her が、あなたの Chrome でタブを開き、サインイン状態を使って作業できるようにします。他のタブを見ることはありません。"
+    "message": "Hermesh のアシスタント Her が、お使いの Chrome でタブを開き、サインイン状態を使って作業できるようにします。他のタブを見ることはありません。"
   },
   "statusConnected": {
     "message": "接続済み"
@@ -30,7 +30,7 @@
     "message": "Hermesh を開く"
   },
   "useThis": {
-    "message": "このブラウザを使う"
+    "message": "このブラウザに切り替え"
   },
   "tabs": {
     "message": "$1 個のタブ"
@@ -51,7 +51,7 @@
     "message": "会話に戻る"
   },
   "done": {
-    "message": "完了しました"
+    "message": "操作完了"
   },
   "stop": {
     "message": "停止"
@@ -84,7 +84,7 @@
     "message": "Hermesh: アップデートが必要です"
   },
   "titleWaiting": {
-    "message": "Her があなたの操作を待っています"
+    "message": "Her が確認を待っています"
   },
   "statusStuck": {
     "message": "Her に接続できません"

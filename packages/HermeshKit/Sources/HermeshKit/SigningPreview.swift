@@ -526,12 +526,12 @@ public enum SigningPreview {
                 : Card(type: type, title: String(localized: "Disable \(agent) on \(target)", bundle: .hermeshKit), who: who, lines: [],
                        why: String(localized: "It is hidden from model pickers, mesh, MCP, and CLI, and refused for new tasks.", bundle: .hermeshKit))
         case .setNetworkProxy(let p):
-            let scope = p.agent.isEmpty ? target : "\(codingAgentTitle(p.agent)) on \(target)"
+            let scope = p.agent.isEmpty ? target : String(localized: "\(codingAgentTitle(p.agent)) on \(target)", bundle: .hermeshKit)
             let mode: String
             switch p.config.mode {
-            case .unspecified, .system: mode = "PROXY_MODE_SYSTEM"
-            case .custom: mode = "PROXY_MODE_CUSTOM"
-            case .direct: mode = "PROXY_MODE_DIRECT"
+            case .unspecified, .system: mode = String(localized: "System proxy", bundle: .hermeshKit)
+            case .custom: mode = String(localized: "Custom proxy", bundle: .hermeshKit)
+            case .direct: mode = String(localized: "Direct connection", bundle: .hermeshKit)
             case .UNRECOGNIZED: throw Refusal.unsupported(type)
             }
             var lines: [String] = []

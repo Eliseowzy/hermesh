@@ -79,7 +79,7 @@
   "actions": {
     "interrupted": "Interrupted “{{title}}”",
     "copiedId": "Copied task ID",
-    "forked": "Forked into a new session"
+    "forked": "Forked into a new task"
   },
   "question": {
     "label": "Question",
@@ -101,7 +101,7 @@
     "declined": "Skipped question; agent will decide",
     "answered": "Answered. {{agent}} is continuing",
     "declineTitle": "Let the agent decide",
-    "decline": "Skip",
+    "decline": "Let Agent Decide",
     "answer": "Answer",
     "countdown": "If unanswered, the agent will decide automatically when time runs out"
   },

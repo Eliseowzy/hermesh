@@ -102,7 +102,7 @@
     "failedFallback": "セッションを開いて詳細を確認してください。",
     "turnDoneTitle": "完了",
     "turnDoneTitleDiff": "完了 · +{{insertions}} −{{deletions}}",
-    "youSaid": "あなた: {{text}}",
+    "youSaid": "自分: {{text}}",
     "herName": "Her",
     "herTitle": "{{name}} · {{environment}}",
     "herApprovalTitle": "{{name}} · 承認待ち",
@@ -125,7 +125,7 @@
     "badConnectURL": "サーバーから無効な接続アドレスが返されました: {{url}}"
   },
   "resolution": {
-    "answeredByYou": "あなたの回答: {{answers}}",
+    "answeredByYou": "自分の回答: {{answers}}",
     "answeredBy": "{{name}} の回答: {{answers}}",
     "declinedByYou": "質問をスキップしました",
     "declinedBy": "{{name}} が質問をスキップしました",

@@ -210,4 +210,8 @@
 "Turn off MCP connections" = "关闭 MCP 连接";
 "Nothing reaches your machines by MCP any more: every MCP connection is disconnected. Agents connected by the CLI are not affected." = "关闭后，任何应用都不能再通过 MCP 访问你的电脑：所有 MCP 连接立即断开。通过 CLI 连接的 agent 不受影响。";
 "Proxy: %@" = "代理：%@";
+"%@ on %@" = "%2$@ 上的 %1$@";
+"System proxy" = "系统代理";
+"Custom proxy" = "自定义代理";
+"Direct connection" = "直连";
 "Update network proxy for %@ (%@)" = "更新 %1$@ 的网络代理（%2$@）";

@@ -20,7 +20,7 @@
   "error": {
     "disconnected": "The connection to Her was lost",
     "notConnected": "Not connected to Her yet",
-    "signinTimedOut": "Nobody signed in within 10 minutes. Start the sign-in again."
+    "signinTimedOut": "Sign-in timed out after 10 minutes. Please start sign-in again."
   },
   "time": {
     "justNow": "just now",

@@ -2,7 +2,7 @@
 
 " · " = " · ";
 "%@ answered: %@" = "%1$@ 응답: %2$@";
-"%@ chose not to answer" = "%@ 측에서 응답하지 않음";
+"%@ chose not to answer" = "질문을 건너뜀 · %@";
 "%lld hr ago" = "%lld시간 전";
 "%lld min ago" = "%lld분 전";
 "%lld min left" = "%lld분 남음";
@@ -138,9 +138,9 @@
 "This turn ran past its time limit" = "이번 턴이 시간 제한을 초과했습니다";
 "%@ couldn’t start" = "%@ 실행을 시작할 수 없습니다";
 "%@ ran into an error" = "%@에서 오류가 발생했습니다";
-"Supervised" = "수동 승인";
-"Auto Edits" = "자동 편집";
-"Auto" = "자동 실행";
+"Supervised" = "승인 후 실행";
+"Auto Edits" = "편집 자동 허용";
+"Auto" = "자동";
 "Full Access" = "전체 권한";
 "Code" = "코드";
 "Plan" = "계획";
@@ -160,15 +160,15 @@
 "Rewind Files" = "파일 되돌리기";
 
 /* Where a session works, set up by its first turn (WorkspaceRow) */
-"Fetching from the remote" = "원격에서 가져오는 중:";
-"Couldn’t fetch from the remote" = "원격에서 가져오지 못함:";
-"Making a worktree from" = "worktree 생성 중 (기준):";
-"New branch from %@" = "%@에서 새 브랜치 생성:";
+"Fetching from the remote" = "원격 저장소에서 가져오는 중";
+"Couldn’t fetch from the remote" = "원격 저장소에서 가져오지 못함";
+"Making a worktree from" = "worktree 생성 중 · 기준";
+"New branch from %@" = "%@에서 새 브랜치 생성";
 "Couldn’t make the worktree" = "worktree를 생성하지 못했습니다";
-"Switching to branch" = "브랜치 전환 중:";
-"Switched to branch" = "브랜치 전환됨:";
-"Couldn’t switch to branch" = "브랜치를 전환하지 못함:";
-"Working in place, on branch" = "원본 폴더에서 작업 중 (브랜치):";
+"Switching to branch" = "브랜치 전환 중";
+"Switched to branch" = "브랜치 전환됨";
+"Couldn’t switch to branch" = "브랜치 전환 실패";
+"Working in place, on branch" = "현재 폴더에서 작업 중 · 브랜치";
 "Why" = "이유";
 "Where" = "방식";
 "Separate worktree" = "별도 worktree";

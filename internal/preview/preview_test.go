@@ -323,4 +323,26 @@ func TestGrantRuntimeModeCeiling(t *testing.T) {
 	if _, err := Cards([]*localv1.SigningRequest{bad}, h, "en"); !errors.As(err, &refused) {
 		t.Fatalf("unknown runtime mode must be refused, got: %v", err)
 	}
+
+	proxyCmd := &identityv1.AdminCommand{TargetMachineId: "m_1", Command: &identityv1.AdminCommand_SetNetworkProxy{
+		SetNetworkProxy: &identityv1.SetNetworkProxy{Agent: "codex", Config: &identityv1.NetworkProxyConfig{Mode: identityv1.ProxyMode_PROXY_MODE_CUSTOM, Url: "socks5://127.0.0.1:1080"}},
+	}}
+	defaultsCmd := &identityv1.AdminCommand{TargetMachineId: "m_1", Command: &identityv1.AdminCommand_SetAgentDefaults{
+		SetAgentDefaults: &identityv1.AgentDefaults{Agent: "codex", Speed: identityv1.AgentSpeed_AGENT_SPEED_FAST},
+	}}
+	for _, tc := range []struct {
+		lang      string
+		wantProxy string
+		wantSpeed string
+	}{
+		{"en", "Update network proxy for Codex on machine vps-1 (Custom proxy)", "Speed: Fast"},
+		{"zh-CN", "更新 环境 vps-1上的 Codex 的网络代理（自定义代理）", "速度：快速"},
+		{"ja", "環境 vps-1 上の Codex のネットワークプロキシを更新（カスタムプロキシ）", "速度：高速"},
+		{"ko", "환경 vps-1의 Codex의 네트워크 프록시 업데이트 (사용자 지정 프록시)", "속도: 빠름"},
+	} {
+		got, err := Cards([]*localv1.SigningRequest{request(t, proxyCmd), request(t, defaultsCmd)}, h, tc.lang)
+		if err != nil || got[0].Title != tc.wantProxy || !slices.Contains(got[1].Lines, tc.wantSpeed) {
+			t.Fatalf("%s proxy/defaults cards: %+v %v", tc.lang, got, err)
+		}
+	}
 }

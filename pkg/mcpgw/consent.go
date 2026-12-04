@@ -139,7 +139,7 @@ func (g *Gateway) handleConsentAction(w http.ResponseWriter, r *http.Request) {
 	switch r.PostForm.Get("action") {
 	case "cancel":
 		g.consume(ctx, a)
-		redirectWith(w, r, a.RedirectURI, url.Values{"error": {"access_denied"}, "error_description": {"the person cancelled"},
+		redirectWith(w, r, a.RedirectURI, url.Values{"error": {"access_denied"}, "error_description": {"The user denied the request"},
 			"state": {a.State}, "iss": {g.issuer.String()}})
 		return
 	case "connect":
@@ -279,7 +279,7 @@ func withDevice(t map[string]string, device string) map[string]string {
 // device names the owner's trusted devices by their platforms in the root
 // chain: "your iPhone", "your Mac", or both, in the page's language.
 func (g *Gateway) device(ownerID, lang string) string {
-	ios, mac := false, false
+	ios, mac, win, linux := false, false, false, false
 	if ownerID != "" {
 		if rc, err := g.cfg.Relay.RootChain(ownerID); err == nil && rc != nil {
 			tr := identity.NewTrust(ownerID)
@@ -290,6 +290,10 @@ func (g *Gateway) device(ownerID, lang string) string {
 						ios = true
 					case "macos", "":
 						mac = true
+					case "windows":
+						win = true
+					case "linux":
+						linux = true
 					default:
 						ios, mac = true, true
 					}
@@ -297,43 +301,69 @@ func (g *Gateway) device(ownerID, lang string) string {
 			}
 		}
 	}
+	var names []string
+	if ios {
+		names = append(names, "iPhone")
+	}
+	if mac {
+		names = append(names, "Mac")
+	}
+	if win {
+		switch lang {
+		case "zh":
+			names = append(names, "Windows 电脑")
+		default:
+			names = append(names, "Windows PC")
+		}
+	}
+	if linux {
+		switch lang {
+		case "zh":
+			names = append(names, "Linux 电脑")
+		case "ja":
+			names = append(names, "Linux コンピュータ")
+		case "ko":
+			names = append(names, "Linux 컴퓨터")
+		default:
+			names = append(names, "Linux computer")
+		}
+	}
+	if len(names) == 0 {
+		switch lang {
+		case "zh":
+			return "可信设备"
+		case "ja":
+			return "信頼済みデバイス"
+		case "ko":
+			return "신뢰할 수 있는 기기"
+		default:
+			return "your trusted device"
+		}
+	}
 	switch lang {
 	case "zh":
-		switch {
-		case ios && !mac:
-			return "iPhone"
-		case mac && !ios:
-			return "Mac"
-		default:
-			return "iPhone 或 Mac"
+		if len(names) > 2 {
+			return "可信设备"
 		}
+		return strings.Join(names, " 或 ")
 	case "ja":
-		switch {
-		case ios && !mac:
-			return "iPhone"
-		case mac && !ios:
-			return "Mac"
-		default:
-			return "iPhone または Mac"
+		if len(names) > 2 {
+			return "信頼済みデバイス"
 		}
+		return strings.Join(names, " または ")
 	case "ko":
-		switch {
-		case ios && !mac:
-			return "iPhone"
-		case mac && !ios:
-			return "Mac"
-		default:
-			return "iPhone 또는 Mac"
+		if len(names) > 2 {
+			return "신뢰할 수 있는 기기"
 		}
+		return strings.Join(names, " 또는 ")
 	default:
-		switch {
-		case ios && !mac:
-			return "your iPhone"
-		case mac && !ios:
-			return "your Mac"
-		default:
-			return "your iPhone or Mac"
+		if len(names) > 2 {
+			return "your trusted device"
 		}
+		if len(names) == 1 {
+			return "your " + names[0]
+		}
+		return "your " + names[0] + " or " + names[1]
 	}
 }
 

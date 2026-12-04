@@ -22,7 +22,7 @@ export function clockText(seconds: number): string {
 
 const chineseUnits = [[1000n, "千"], [10_000n, "万"], [100_000_000n, "亿"], [1_000_000_000_000n, "万亿"]] as const;
 const japaneseUnits = [[1000n, "千"], [10_000n, "万"], [100_000_000n, "億"], [1_000_000_000_000n, "兆"]] as const;
-const koreanUnits = [[1000n, "천"], [10_000n, "만"], [100_000_000n, "억"], [1_000_000_000_000n, "조"]] as const;
+const koreanUnits = [[10_000n, "만"], [100_000_000n, "억"], [1_000_000_000_000n, "조"]] as const;
 const englishUnits = [[1_000_000n, "M"], [1_000_000_000n, "B"], [1_000_000_000_000n, "T"]] as const;
 
 const myriadUnits: Record<string, readonly (readonly [bigint, string])[]> = {
@@ -35,6 +35,10 @@ const myriadUnits: Record<string, readonly (readonly [bigint, string])[]> = {
 export function tokensText(n: number | bigint, language = "en"): string {
   if (n < 1000) return String(n);
   const lang = language.toLowerCase().split(/[-_]/)[0];
+  if (lang === "ko" && n < 10_000) {
+    const v = Math.trunc(Number(n));
+    return `${Math.trunc(v / 1000)},${String(v % 1000).padStart(3, "0")}`;
+  }
   const cjk = myriadUnits[lang];
   if (!cjk && n < 1_000_000) return `${Math.trunc(Number(n) / 1000)}K`;
 

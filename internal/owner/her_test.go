@@ -879,7 +879,7 @@ func TestHerSignin(t *testing.T) {
 		accept string
 		want   string
 	}{
-		{"ja-JP,ja;q=0.9,en;q=0.8", "このウィンドウを閉じて Hermesh に戻ることができます。"},
+		{"ja-JP,ja;q=0.9,en;q=0.8", "このウィンドウを閉じて Hermesh に戻ってください。"},
 		{"ko-KR,ko;q=0.9,en;q=0.8", "이제 이 창을 닫고 Hermesh로 돌아가도 됩니다."},
 		{"en-US,ja;q=0.9", "You can close this window and go back to Hermesh."},
 	} {

@@ -36,8 +36,8 @@
     "newServer": "A New Server",
     "newServerDesc": "Install Hermesh on it and pair it, as Add Environment does",
     "add": "Add…",
-    "turnOn": "Turn On Her",
-    "signer": "Confirm in the signer to turn on Her on {{name}}.",
+    "turnOn": "Turn Her On",
+    "signer": "Confirm in the signer to turn Her on for {{name}}.",
     "turningOn": "Turning on Her…",
     "paired": "Paired just now",
     "notNow": "Not Now"
@@ -135,7 +135,7 @@
     },
     "tencent-token-plan": {
       "name": "Tencent Cloud Token Plan",
-      "note": "General and Hy share a key"
+      "note": "General and Hunyuan plans share one key"
     },
     "volcengine-agent-plan": {
       "name": "Volcengine Ark Agent Plan",
@@ -160,8 +160,8 @@
     "reconnect": "Her needs to sign in to {{name}} again",
     "rotate": "Update key for {{name}}",
     "what": "Once connected, Her can use its tools and sends them what they need. Only connect services you trust.",
-    "whatCommand": "Authorizes Her to run this command on {{machine}} as your user (signed by your root key). Any secrets go straight to {{machine}}'s credential store and are never shown to the AI model.",
-    "whatPackageRunner": "Authorizes Her to download and run this package command on {{machine}} as your user (signed by your root key). Any secrets go straight to {{machine}}'s credential store and are never shown to the AI model.",
+    "whatCommand": "Authorizes Her to run this local command on {{machine}} under your user account (signed by your owner key). Any secrets are stored encrypted in {{machine}}’s credential store and are never sent to the AI model. Only run commands you understand and trust.",
+    "whatPackageRunner": "Authorizes Her to download and run this package command on {{machine}} under your user account (signed by your owner key). Any secrets are stored encrypted in {{machine}}’s credential store and are never sent to the AI model. Verify the package name carefully and only run packages you trust.",
     "secretBoundary": "Sent directly to {{machine}}'s credential store and never shown to the AI model. Only connect services you trust.",
     "siteLogin": "Website Sign-In",
     "siteVerify": "Security Verification",
@@ -345,7 +345,7 @@
     "thinkingDefault": "The provider decides",
     "thinkingChanged": "{{model}} has no “{{from}}” level; thinking is now “{{to}}”",
     "enableThinkingTitle": "Turn on thinking?",
-    "enableThinkingMessage": "For better results and faster responses, turning on thinking isn't recommended.",
+    "enableThinkingMessage": "Turning on thinking isn’t recommended for this model — keeping it off gives faster, more reliable responses.",
     "enableThinkingButton": "Turn On Anyway",
     "openConsole": "Open Console"
   },
@@ -392,13 +392,13 @@
   },
   "clear": {
     "title": "Clear your chat with “{{name}}”?",
-    "message": "The chat history is cleared and the work it is doing stops. What it remembers, its files, scheduled tasks and settings stay.",
+    "message": "This will clear the chat history and stop any active work. Memory, files, scheduled tasks, and settings will be kept.",
     "button": "Clear",
     "done": "Chat cleared"
   },
   "memoryClear": {
     "title": "Clear what “{{name}}” remembers?",
-    "message": "Its memory moves to the trash, and it stops remembering at once. The chat stays.",
+    "message": "This moves Her’s memory file to the Trash, and she stops using it immediately. Chat history will be kept.",
     "button": "Clear",
     "done": "Memory cleared"
   },
@@ -406,7 +406,7 @@
     "title": "Memory",
     "back": "Back",
     "pages": "Pages",
-    "note": "This is what it reads. To change something, tell it.",
+    "note": "Her reads these notes across conversations. Ask Her in chat to update or forget anything.",
     "emptyTitle": "Nothing remembered yet",
     "emptyBody": "Your preferences, what you decide and where things are: it notes them itself. You can also say “Remember …”.",
     "failed": "Can’t read the memory: {{error}}"
@@ -513,7 +513,7 @@
   },
   "permission": {
     "manual": {
-      "title": "Ask Permissions",
+      "title": "Ask Every Time",
       "desc": "Asks before changing files or running commands"
     },
     "accept-edits": {
@@ -657,7 +657,7 @@
       "body": "Just tell {{name}}, for example “give me a pre-market brief every morning at 8”."
     },
     "runNow": "Run Now",
-    "runNowNote": "Run Now really does the task.",
+    "runNowNote": "Runs the task immediately, including any real actions.",
     "stop": "Stop",
     "delete": {
       "title": "Delete the scheduled task “{{name}}”?",
@@ -680,7 +680,7 @@
       "quietCount_other": "{{count}} runs, open to see each"
     },
     "run": {
-      "title": "One Run",
+      "title": "Run Details",
       "task": "Scheduled task",
       "deleted": "{{name}} (deleted)",
       "result": "Result",
@@ -721,7 +721,7 @@
   },
   "progress": {
     "title": "Progress",
-    "log": "Work sent out",
+    "log": "Delegated work",
     "empty": "No work sent out yet",
     "emptySub": "Give Her something to do: each part she sends out shows up here.",
     "notRead": "The work Her sent out shows here once {{name}} is connected.",
@@ -752,11 +752,11 @@
     "stopSent": "Asked “{{title}}” to stop",
     "sentBy": "Sent out by <b>{{name}}</b>",
     "working": "The sub-agent is working",
-    "doneLine": "Done; its last words went back to {{name}} as its report",
+    "doneLine": "Completed · Final response sent back to {{name}}",
     "waitingBehind": "Another approval is ahead of this one; it shows here when its turn comes.",
     "failedHere": "It failed, and stopped here",
     "interrupted": "This round was interrupted",
-    "gone": "This record is gone",
+    "gone": "Task record unavailable",
     "thinking": "Thinking about the next step",
     "part": {
       "need": "Needs you",
@@ -768,12 +768,12 @@
     "files_other": "{{count}} files",
     "fromYou": "You {{time}} · {{text}}",
     "fromSaid": "What you said",
-    "fromRoutine": "What set it off",
+    "fromRoutine": "Triggered by",
     "toHer": "{{time}} · to Her",
-    "sent_one": "This sent out {{count}}",
-    "sent_other": "This sent out {{count}}",
+    "sent_one": "Dispatched {{count}} subtask",
+    "sent_other": "Dispatched {{count}} subtasks",
     "close": "Close",
-    "why": "Where it came from",
+    "why": "Source message",
     "waiting_one": "{{count}} waiting for you",
     "waiting_other": "{{count}} waiting for you",
     "atWork_one": "{{count}} at work",
@@ -813,7 +813,7 @@
     "refreshFailed": "The last refresh failed: {{message}}",
     "chatgptSignedIn": "Signed in to ChatGPT",
     "forgetTitle": "Forget the ChatGPT account?",
-    "forgetMessage": "Her stops using the subscription on {{machine}}, and its sign-in is deleted there.",
+    "forgetMessage": "Her will stop using the subscription on {{machine}}, and her sign-in there will be removed.",
     "forget": "Forget Account",
     "subscription": "Use a Subscription",
     "chatgptWaiting": "Waiting for the sign-in in the browser…",
@@ -828,10 +828,10 @@
     "keysNote": "Keys are kept on {{machine}}, where only Her reads them. New ones are added on the console’s Models page.",
     "removeTitle": "Remove {{name}}?",
     "removePlan": "The key saved in this environment is removed; your plan with the provider is not cancelled.",
-    "removeKey": "Its key is deleted from the credential store on {{machine}}, and its models leave the menu.",
-    "removeCustom": "Its models leave the menu, and its saved key goes too.",
+    "removeKey": "This removes the key from the credential store on {{machine}} and hides its models from the menu.",
+    "removeCustom": "This hides its models from the menu and deletes its saved key.",
     "remove": "Remove",
-    "fromEnv": "Set in her environment on {{machine}}; to remove it, delete {{env}}",
+    "fromEnv": "Set via environment variable {{env}} on {{machine}}. Unset {{env}} there to remove it.",
     "findModels": "Search models",
     "shownNote": "Those turned on show in the model menu.",
     "refresh": "Refresh the List",
@@ -842,7 +842,7 @@
     "unread_other": "{{count}} unread",
     "storage": "Storage",
     "consoleNote": "The console is the window that manages {{machine}}: models, connectors, skills, web search, the browser and storage.",
-    "holds": "What It Holds · {{size}} in All",
+    "holds": "Storage Breakdown · {{size}} Total",
     "kind": {
       "files": {
         "name": "Files",
@@ -901,7 +901,7 @@
     "uploadNote": "A skill is a folder with a SKILL.md, uploaded as a .zip or .skill archive on the console’s Skills page. Her copies it into ~/.her/skills on {{machine}}.",
     "skillGone": "This skill is gone",
     "deleteTitle": "Delete {{name}}?",
-    "deleteMessage": "It moves to the Trash on {{machine}}, and new conversations no longer have it.",
+    "deleteMessage": "This moves it to the Trash on {{machine}}, and new conversations will no longer load it.",
     "delete": "Delete",
     "deleted": "Deleted {{name}}; it is in the Trash",
     "enabled": "On",
@@ -909,7 +909,7 @@
     "invoke": "Invoke",
     "copy": "Copy",
     "copied2": "Copied {{command}}",
-    "userOnly": "Her uses it only when you name it.",
+    "userOnly": "Manual only: Her uses this skill only when you explicitly invoke it.",
     "pathsOnly": "This skill comes from a folder in skills.paths. It can only be turned off here.",
     "path": "Path",
     "about": "About",
@@ -960,7 +960,7 @@
     "connect": "Connect…",
     "use": "Use {{name}}",
     "noneLeft": "Every service is off, so the model can’t search right now.",
-    "searchOrder": "From the top down, the first one that can be used goes first; if it fails, the next. Drag to change the order.",
+    "searchOrder": "Tried in order from top to bottom, falling back to the next enabled service on failure. Drag to reorder.",
     "mac": "Mac",
     "linux": "Linux computer",
     "badSite": "Enter a site such as example.com or https://example.com.",
@@ -1081,7 +1081,7 @@
     },
     "macSheet": {
       "title": "Allow Her to control this computer",
-      "sub": "Turn on the permissions in System Settings and return here — status updates automatically.",
+      "sub": "Enable the permissions in System Settings and return here—changes take effect automatically without restarting the app.",
       "allReady": "Both permissions are ready",
       "done": "Done"
     }

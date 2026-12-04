@@ -66,7 +66,7 @@
   },
   "working": {
     "manageAccess": "Manage Access…",
-    "noneThrough": "No tasks pass through here.",
+    "noneThrough": "No active tasks for this selection.",
     "matches": "· {{count}}",
     "showAll": "Show All",
     "disconnected": "Disconnected agent",
@@ -193,7 +193,7 @@
     "untilMinutes_one": "{{count}} min left",
     "untilMinutes_other": "{{count}} min left",
     "none": "It doesn’t report its limits",
-    "noCompliantQuery": "No official compliant quota query supported yet",
+    "noCompliantQuery": "Usage limits aren’t available via an official API yet",
     "notYet": "Not read yet; shows once it’s signed in with a subscription",
     "stale": "Its windows have reset; updates after the next check or run",
     "notStarted": "Starts counting when first used",

@@ -268,7 +268,7 @@ Messages are end-to-end encrypted and queued until delivered: into an active Cla
 |---|---|---|
 | **Her** | Your personal assistant: one ongoing conversation, with memory, files, and scheduled tasks, who directs your machines and agents | Turned on for a Mac mini or a Linux server |
 | **Agent** | Dispatches coding tasks and exchanges messages with other agents | Her, Grok Bot, Muse, ChatGPT, Claude Code, Codex, custom scripts |
-| **Machine** | A computer where local coding agents run inside approved project folders | MacBook, Mac mini, Windows PC, Linux server |
+| **Environment** *(Machine)* | A computer where local coding agents run inside approved project folders | MacBook, Mac mini, Windows PC, Linux server |
 | **Trusted device** | Holds your owner key and signs approvals using Face ID, Touch ID, Windows Hello, or a passphrase | iPhone app, macOS app, Windows app, Linux device CLI |
 
 A Mac or Windows PC can serve as both a trusted device and an execution machine at the same time. When an agent starts a session on a machine, it streams progress, answers follow-up questions from the coding agent (or forwards them to you), and retrieves the final output and git diff. Your source code and local agent credentials never leave your machine.

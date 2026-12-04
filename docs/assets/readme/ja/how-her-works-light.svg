@@ -23,7 +23,7 @@
 <rect x="448" y="166" width="74" height="26" rx="13" fill="#eef2ff"/><text x="485.0" y="183.5" text-anchor="middle" font-size="13" fill="#3b4bd8">コネクタ</text>
 <text x="481" y="222" text-anchor="middle" font-size="13" fill="#59636e">自分でできることは自分でこなす</text>
 <rect x="716" y="24" width="264" height="330" rx="18" fill="none" stroke="#d0d7de" stroke-dasharray="5 5"/>
-<text x="736" y="52" font-size="15" font-weight="600" fill="#1f2328">Her のチーム</text><text x="736" y="71" font-size="12.5" fill="#59636e">各マシンのコーディングエージェント</text>
+<text x="736" y="52" font-size="15" font-weight="600" fill="#1f2328">Her のチーム</text><text x="736" y="71" font-size="12.5" fill="#59636e">各環境のコーディングエージェント</text>
 <rect x="732" y="86" width="232" height="70" rx="14" fill="#f6f8fa" stroke="#d0d7de"/>
 <text x="848.0" y="117.0" text-anchor="middle" font-size="15" font-weight="600" fill="#1f2328">Claude Code</text>
 <text x="848.0" y="139.0" text-anchor="middle" font-size="13" fill="#59636e">Mac mini</text>
@@ -42,5 +42,5 @@
 <text x="125.0" y="334.0" text-anchor="middle" font-size="13" fill="#59636e">Grok Bot · ChatGPT · Claude.ai</text>
 <line x1="236" y1="316" x2="706" y2="316" stroke="#59636e" stroke-width="1.5" stroke-dasharray="6 5" marker-end="url(#g)"/>
 <text x="471" y="306" text-anchor="middle" font-size="13" fill="#59636e">チームへ直接タスクを依頼可能</text>
-<text x="500" y="404" text-anchor="middle" font-size="13" fill="#59636e">🔒 エンドツーエンド暗号化 · 中継サーバーは暗号化バイト列のみを転送 · すべてのマシンとエージェントはお使いのデバイスの署名で承認</text>
+<text x="500" y="404" text-anchor="middle" font-size="13" fill="#59636e">🔒 エンドツーエンド暗号化 · 中継サーバーは暗号化バイト列のみを転送 · すべての環境とエージェントはお使いのデバイスの署名で承認</text>
 </svg>

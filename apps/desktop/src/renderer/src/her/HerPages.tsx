@@ -121,9 +121,9 @@ function useWrite(again: () => Promise<void>) {
 // ---- Model ----
 
 /** A Token Plan by the name the app gives it, else the provider's own. */
-function providerName(p: ProviderSummary, t: TFunction<"her">, zh: boolean): string {
+function providerName(p: ProviderSummary, t: TFunction<"her">, language: string): string {
   if (p.plan) return t(`plans.${p.id}.name`, { defaultValue: p.name });
-  return (zh ? p.names?.zh : p.names?.en) ?? p.name;
+  return p.names?.[language] ?? p.names?.[language.split("-")[0]] ?? p.names?.en ?? p.name;
 }
 
 /** The host of a service added by its address, for its row. */
@@ -153,7 +153,6 @@ export function ModelPage({ view, op, onBack, onClose }: { view: SessionView | n
   const her = useHer();
   const st = useStore();
   const now = useNow(60_000);
-  const zh = i18n.language.startsWith("zh");
   const models = her.env.models;
   const read = useCallback(() => her.call("chatgpt/status", {}), [her.call]);
   const gpt = useRead<ChatGptStatus>(herAnswers(her.machine, "chatgpt/status") === false ? null : read, ["models/changed"]);
@@ -185,9 +184,9 @@ export function ModelPage({ view, op, onBack, onClose }: { view: SessionView | n
     });
   const row = (p: ProviderSummary) => (
     <button key={p.id} className="frow bpn-go mrow" data-testid={`her-provider-${p.id}`} onClick={() => her.setPanel({ kind: "provider", id: p.id })}>
-      <span className="hp-mark">{providerName(p, t, zh).slice(0, 1).toUpperCase()}</span>
+      <span className="hp-mark">{providerName(p, t, i18n.language).slice(0, 1).toUpperCase()}</span>
       <span className="ft">
-        <span className="fn">{providerName(p, t, zh)}</span>
+        <span className="fn">{providerName(p, t, i18n.language)}</span>
         <span className="fdesc">{providerLine(p, models, t, now)}</span>
         {p.listing?.error && <span className="fdesc warn">{t("hp.refreshFailed", { message: p.listing.error.message })}</span>}
       </span>
@@ -284,7 +283,7 @@ export function ProviderPage({ id, onBack, onClose }: { id: string; onBack: () =
     st.set({
       sheet: {
         kind: "confirm",
-        title: t("hp.removeTitle", { name: p ? providerName(p, t, i18n.language.startsWith("zh")) : id }),
+        title: t("hp.removeTitle", { name: p ? providerName(p, t, i18n.language) : id }),
         message: p?.plan ? t("hp.removePlan") : p?.custom ? t("hp.removeCustom") : t("hp.removeKey", { machine: her.machine.machineName }),
         button: t("hp.remove"),
         // A service added by its address goes altogether, its saved key with it.
@@ -292,7 +291,7 @@ export function ProviderPage({ id, onBack, onClose }: { id: string; onBack: () =
       },
     });
   return (
-    <Shell title={p ? providerName(p, t, i18n.language.startsWith("zh")) : id} back={onBack} close={onClose} testid="her-provider-page">
+    <Shell title={p ? providerName(p, t, i18n.language) : id} back={onBack} close={onClose} testid="her-provider-page">
       {!p ? (
         <div className="rtn-empty">
           <span className="mini-spin" />

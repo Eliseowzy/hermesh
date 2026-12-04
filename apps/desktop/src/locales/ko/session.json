@@ -24,7 +24,7 @@
     "importedFrom": "{{agent}}에서 가져옴",
     "earlierOmitted": "이전 대화는 {{agent}}에 남아 있으며, 여기에는 최근 100턴이 표시됩니다",
     "forkedCopy": "다른 프로그램에서 이 세션을 열고 있어 이 메시지는 사본에서 이어서 진행되었습니다. 여기서부터는 사본이며 원본 세션에는 이 메시지들이 전달되지 않습니다.",
-    "interruptedBy": "{{name}}에서 이 턴을 중단했습니다",
+    "interruptedBy": "이 턴을 중단함 · {{name}}",
     "quoteOwn": "내 메시지",
     "quoteAgent": "답변에서 인용",
     "sentBy": "{{name}} 발신",
@@ -46,7 +46,7 @@
     "retry": "재시도",
     "details": "세부사항",
     "archive": "보관",
-    "messageFrom": "{{name}}에서 보낸 메시지",
+    "messageFrom": "{{name}}의 메시지",
     "messageTo": "{{name}}에게 보낸 메시지",
     "messageQueued": "다음 턴에 대기 중",
     "modelSwitched": "모델을 {{from}}에서 {{to}} 모델로 전환했습니다",
@@ -79,7 +79,7 @@
   "actions": {
     "interrupted": "“{{title}}” 작업을 중단했습니다",
     "copiedId": "작업 ID를 복사했습니다",
-    "forked": "새 세션으로 분기했습니다"
+    "forked": "새 세션으로 포크했습니다"
   },
   "question": {
     "label": "질문",

@@ -53,10 +53,15 @@ public func listTime(_ d: Date, now: Date, calendar: Calendar = .current) -> Str
 public func tokensText(_ n: UInt64, language: String = Bundle.main.preferredLocalizations.first ?? "en") -> String {
     guard n >= 1000 else { return String(n) }
     let lang = language.lowercased().split(separator: "-").first.map { String($0.split(separator: "_").first ?? $0) } ?? "en"
+    if lang == "ko" && n < 10_000 {
+        let rem = n % 1000
+        let tail = rem < 10 ? "00\(rem)" : rem < 100 ? "0\(rem)" : "\(rem)"
+        return "\(n / 1000),\(tail)"
+    }
     let cjkUnits: [(UInt64, String)]? = switch lang {
     case "zh": [(1000, "千"), (10_000, "万"), (100_000_000, "亿"), (1_000_000_000_000, "万亿")]
     case "ja": [(1000, "千"), (10_000, "万"), (100_000_000, "億"), (1_000_000_000_000, "兆")]
-    case "ko": [(1000, "천"), (10_000, "만"), (100_000_000, "억"), (1_000_000_000_000, "조")]
+    case "ko": [(10_000, "만"), (100_000_000, "억"), (1_000_000_000_000, "조")]
     default: nil
     }
     if cjkUnits == nil && n < 1_000_000 { return "\(n / 1000)K" }

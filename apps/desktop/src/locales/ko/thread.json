@@ -59,7 +59,7 @@
     "setupAgentCardTitle": "에이전트 프로바이더 연결",
     "setupAgentCardDesc": "이 환경이나 원격 호스트에서 개발 및 디버깅 작업을 실행합니다",
     "setupAgentCardMore": "외 15개 이상",
-    "setupAgentCardGo": "설정하기",
+    "setupAgentCardGo": "설정",
     "setupHerCardTitle": "Her 켜기",
     "setupHerCardDesc": "기기 전반에서 함께하는 개인 어시스턴트 — 대화하고 기억하며 에이전트에 작업을 맡깁니다",
     "setupHerCardGo": "켜기",
@@ -113,7 +113,7 @@
     "autoHint": "워크스페이스 편집과 일반적인 개발·테스트 명령은 자동 실행하고, 위험한 작업만 확인합니다",
     "fullAccess": "전체 권한",
     "fullAccessHint": "환경의 권한 상한선 내에서 제한 없이 실행합니다",
-    "ceilingLocked": "암호화 액세스 권한 또는 환경의 권한 상한선에 의해 잠겨 있습니다",
+    "ceilingLocked": "암호화 액세스 권한 또는 환경의 권한 상한선으로 제한되어 있습니다",
     "title": "권한 모드",
     "planHint": "계획만 먼저 수립하며, 승인한 뒤에 파일 수정과 명령을 실행합니다",
     "ceilingMachine": "이 환경 또는 액세스 권한이 허용하는 상한을 초과합니다"

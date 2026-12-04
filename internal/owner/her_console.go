@@ -214,7 +214,7 @@ func signinPageFor(accept string) string {
 		case strings.HasPrefix(tag, "zh"):
 			return signinPage("zh-Hans", "现在可以关闭这个窗口，回到 Hermesh。")
 		case strings.HasPrefix(tag, "ja"):
-			return signinPage("ja", "このウィンドウを閉じて Hermesh に戻ることができます。")
+			return signinPage("ja", "このウィンドウを閉じて Hermesh に戻ってください。")
 		case strings.HasPrefix(tag, "ko"):
 			return signinPage("ko", "이제 이 창을 닫고 Hermesh로 돌아가도 됩니다.")
 		case strings.HasPrefix(tag, "en"):

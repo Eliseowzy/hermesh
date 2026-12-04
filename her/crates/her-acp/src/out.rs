@@ -265,7 +265,7 @@ fn thinking_label(level: ThinkingLevel) -> &'static str {
         ThinkingLevel::Low => say("Low", "低", "低", "낮음"),
         ThinkingLevel::Medium => say("Medium", "中", "中", "보통"),
         ThinkingLevel::High => say("High", "高", "高", "높음"),
-        ThinkingLevel::Xhigh => say("Extra high", "超高", "超高", "매우 높음"),
+        ThinkingLevel::Xhigh => say("Extra high", "超高", "非常に高い", "매우 높음"),
         ThinkingLevel::Max => say("Max", "最高", "最大", "최대"),
     }
 }

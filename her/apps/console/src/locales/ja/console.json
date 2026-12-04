@@ -12,7 +12,7 @@
     "connecting": "Her に接続中…",
     "unreachable": "このコンピュータ上の Her に接続できません。再試行しています…"
   },
-  "back": "{{page}}に戻る",
+  "back": "{{page}} に戻る",
   "failedRead": "読み込めませんでした: {{error}}",
   "undo": "取り消す",
   "cancel": "キャンセル",
@@ -40,7 +40,7 @@
     "level": {
       "act": "開いて操作",
       "navigate": "開くのみ",
-      "ask": "毎回確認",
+      "ask": "事前に確認",
       "deny": "拒否"
     },
     "removeSite": "{{site}} を削除",

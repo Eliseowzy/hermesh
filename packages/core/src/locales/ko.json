@@ -128,7 +128,7 @@
     "answeredByYou": "내 응답: {{answers}}",
     "answeredBy": "{{name}}의 응답: {{answers}}",
     "declinedByYou": "질문을 건너뛰었습니다",
-    "declinedBy": "{{name}} 측에서 질문을 건너뛰었습니다",
+    "declinedBy": "질문을 건너뜀 · {{name}}",
     "timedOut": "응답이 없어 에이전트가 자체적으로 계속 진행했습니다",
     "withdrawn": "질문이 철회되었습니다",
     "skipped": "건너뜀",

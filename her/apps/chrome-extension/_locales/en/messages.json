@@ -1,6 +1,6 @@
 {
   "extDescription": {
-    "message": "Lets Her, the assistant in Hermesh, work in tabs it opens in your Chrome, with your sign-ins. It never sees your other tabs."
+    "message": "Lets Her, the assistant in Hermesh, work in tabs she opens in Chrome using your sign-ins. She never sees your other tabs."
   },
   "statusConnected": {
     "message": "Connected"
@@ -30,7 +30,7 @@
     "message": "Open Hermesh"
   },
   "useThis": {
-    "message": "Use this browser"
+    "message": "Switch to This Browser"
   },
   "tabs": {
     "message": "$1 tabs"
@@ -105,10 +105,10 @@
     "message": "Open it and update. It reconnects by itself afterwards."
   },
   "retry": {
-    "message": "Try again"
+    "message": "Try Again"
   },
   "update": {
-    "message": "Update extension"
+    "message": "Update Extension"
   },
   "waitingOne": {
     "message": "1 thing needs you"
@@ -126,6 +126,6 @@
     "message": "Reloading the extension brings it back. Your tabs stay as they are."
   },
   "reload": {
-    "message": "Reload extension"
+    "message": "Reload Extension"
   }
 }

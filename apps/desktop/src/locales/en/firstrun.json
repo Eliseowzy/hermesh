@@ -29,7 +29,7 @@
   "joinAddress": {
     "invalid": "Invalid connection address. Expected format: relay.example.com/o_xxxxxxxx",
     "title": "Join Your Existing Hermesh",
-    "body": "Find your connection address in Hermesh on an existing device under Settings › Trusted Devices.",
+    "body": "Find your connection address in Hermesh on an existing device under Settings › Account & Devices › Advanced….",
     "address": "Connection address"
   },
   "authorize": {
@@ -346,8 +346,8 @@
     "modeHint": "Applies to sub-agents and scheduled tasks too",
     "recommended": "Recommended",
     "fullTitle": "Full Access",
-    "fullDesc": "Reads and edits files, runs commands, starts coding tasks and runs routines without pausing to ask.",
-    "askTitle": "Ask Permissions",
+    "fullDesc": "Reads and edits files, runs commands, starts coding tasks, and runs scheduled tasks without pausing to ask.",
+    "askTitle": "Ask Every Time",
     "askDesc": "Asks above the message box each time before editing files, running commands or starting other agents.",
     "capLabel": "Browser & computer use",
     "capHint": "Local environment scanned",
@@ -414,7 +414,7 @@
     "ownJoin": "Using it on another device? Join it…",
     "joinTitle": "Join your Hermesh",
     "joinAddress": "Connection address",
-    "joinNote": "The connection address is on your other device, in Settings › Account & Devices › Advanced….",
+    "joinNote": "The connection address is on your other device, in Settings › Account & Devices › Advanced…",
     "authTitle": "Make this Mac a trusted device?",
     "authTitle_win": "Make this PC a trusted device?",
     "authTitle_linux": "Make this computer a trusted device?",

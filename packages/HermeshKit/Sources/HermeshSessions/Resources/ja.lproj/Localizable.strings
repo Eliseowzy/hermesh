@@ -10,7 +10,7 @@
 "%lldm %@s" = "%1$lld分%2$@秒";
 "%llds" = "%lld秒";
 ", " = "、";
-"; " = "；";
+"; " = " / ";
 "A temporary problem: sending another message later will do." = "一時的な問題です。少し待ってからもう一度メッセージを送信してください。";
 "Archived" = "アーカイブ済み";
 "Called" = "呼び出し済み";
@@ -33,10 +33,10 @@
 "Editing" = "編集中";
 "Editing %@" = "%@を編集中";
 "Failed" = "失敗";
-"Fetched" = "取得済み";
-"Fetched %lld pages" = "%lldページを取得";
-"Fetched 1 page" = "1ページを取得";
-"Fetching" = "取得中";
+"Fetched" = "アクセス済み";
+"Fetched %lld pages" = "%lldページにアクセス";
+"Fetched 1 page" = "1ページにアクセス";
+"Fetching" = "アクセス中";
 "Idle" = "待機中";
 "In Progress" = "実行中";
 "Model service error" = "モデルサービスのエラー";
@@ -50,7 +50,7 @@
 "Pinned" = "ピン留め";
 "Preparing" = "準備中";
 "Preparing the worktree…" = "worktreeを準備中…";
-"Queued" = "待機列";
+"Queued" = "待機中";
 "Queue paused" = "キュー一時停止";
 "Hermesh restarted" = "Hermeshが再起動しました";
 "Hermesh restarted during this turn" = "このターンの途中でHermeshが再起動しました";
@@ -59,7 +59,7 @@
 "Ran 1 command" = "1件のコマンドを実行";
 "Rate limited" = "レート制限";
 "Service busy" = "サービス混雑";
-"Read" = "読み取り";
+"Read" = "読み取り済み";
 "Read %lld files" = "%lld個のファイルを読み取り";
 "Read 1 file" = "1個のファイルを読み取り";
 "Reading" = "読み取り中";
@@ -95,7 +95,7 @@
 "Waiting for you" = "回答待ち";
 "Yesterday" = "昨日";
 "Yesterday %@" = "昨日 %@";
-"You answered: %@" = "あなたの回答: %@";
+"You answered: %@" = "自分の回答: %@";
 "You chose not to answer" = "回答しませんでした";
 "Skipped" = "スキップ";
 "just now" = "たった今";
@@ -112,7 +112,7 @@
 "New task · started by %@" = "新しいタスク · %@が開始";
 /* A finished turn (the session status “Done” is another word in some languages) */
 "notice.done" = "完了";
-"You: %@" = "あなた: %@";
+"You: %@" = "自分: %@";
 "Open the session to review the request." = "セッションを開いてリクエストを確認してください。";
 "Open the session for details." = "詳細はセッションを開いて確認してください。";
 "%@ · Code %@" = "%1$@ · 確認コード %2$@";
@@ -138,9 +138,9 @@
 "This turn ran past its time limit" = "このターンが制限時間を超えました";
 "%@ couldn’t start" = "%@を起動できませんでした";
 "%@ ran into an error" = "%@でエラーが発生しました";
-"Supervised" = "毎回確認";
-"Auto Edits" = "自動編集";
-"Auto" = "自動実行";
+"Supervised" = "都度確認";
+"Auto Edits" = "編集を自動承認";
+"Auto" = "自動";
 "Full Access" = "フルアクセス";
 "Code" = "コード";
 "Plan" = "プラン";
@@ -157,18 +157,18 @@
 "Approve Plan & Code" = "プランを承認して実装";
 "Checkpoints" = "チェックポイント";
 "Changes" = "変更箇所";
-"Rewind Files" = "ファイルを巻き戻す";
+"Rewind Files" = "ファイルを復元";
 
 /* Where a session works, set up by its first turn (WorkspaceRow) */
-"Fetching from the remote" = "リモートから取得中:";
-"Couldn’t fetch from the remote" = "リモートから取得できませんでした:";
-"Making a worktree from" = "worktreeを作成中:";
-"New branch from %@" = "%@から新規ブランチを作成:";
+"Fetching from the remote" = "リモートから取得中";
+"Couldn’t fetch from the remote" = "リモートから取得できませんでした";
+"Making a worktree from" = "新規worktreeの作成元";
+"New branch from %@" = "%@から新しいブランチを作成";
 "Couldn’t make the worktree" = "worktreeを作成できませんでした";
-"Switching to branch" = "ブランチを切り替え中:";
-"Switched to branch" = "ブランチを切り替え済み:";
-"Couldn’t switch to branch" = "ブランチを切り替えられませんでした:";
-"Working in place, on branch" = "直接編集中（ブランチ）:";
+"Switching to branch" = "ブランチを切り替え中";
+"Switched to branch" = "ブランチを切り替えました";
+"Couldn’t switch to branch" = "ブランチを切り替えられませんでした";
+"Working in place, on branch" = "元のフォルダで直接作業 · ブランチ";
 "Why" = "理由";
 "Where" = "作業場所";
 "Separate worktree" = "独立したworktree";

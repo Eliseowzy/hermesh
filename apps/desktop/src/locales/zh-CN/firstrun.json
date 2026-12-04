@@ -29,7 +29,7 @@
   "joinAddress": {
     "invalid": "连接地址不对：应该像 relay.example.com/o_xxxxxxxx",
     "title": "加入你已有的 Hermesh",
-    "body": "连接地址在你已有设备的 Hermesh 里：设置 › 可信设备。",
+    "body": "连接地址在你已有设备的「设置 › 账号与设备 › 高级…」里。",
     "address": "连接地址"
   },
   "authorize": {

@@ -119,6 +119,7 @@ enum SessionChoices {
 
 struct SessionPage: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.locale) private var locale
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.barsOnTheSide) private var sideBars
     @Environment(\.screenWidth) private var screenWidth
@@ -848,33 +849,40 @@ struct SessionPage: View {
         let targetMachine = model.machines.first { $0.machineID == targetMachineID }
         let targetOnline = targetMachine.map { $0.online || $0.local } ?? true
         let projectTitle = targetProjectID == scratchProject ? String(localized: "Temporary Workspace") : targetProjectID
+        let projectFirst = ["ja", "ko"].contains(locale.language.languageCode?.identifier ?? AppLocale.current)
+        let projectRow = HStack(spacing: 0) {
+            Menu {
+                Section(stale ? String(localized: "Projects on \(targetMachine?.machineName ?? "") · last known") : String(localized: "Projects on \(targetMachine?.machineName ?? "")")) {
+                    ForEach(here, id: \.projectID) { p in
+                        Button { selectProject(p.projectID) } label: {
+                            Label { Text(p.projectID); Text(p.path) } icon: { if p.projectID == targetProjectID { Image(systemName: "checkmark") } }
+                        }
+                        .accessibilityIdentifier("project-\(p.projectID)")
+                    }
+                    Button { selectProject(scratchProject) } label: {
+                        Label { Text("Temporary Workspace") } icon: { if targetProjectID == scratchProject { Image(systemName: "checkmark") } }
+                    }
+                }
+                Button("Add Project…", systemImage: "plus") { model.sheet = .addProject(targetMachineID, forSession: true) }
+                    .disabled(!targetOnline)
+                    .accessibilityIdentifier("thread-add-project")
+            } label: {
+                Text(verbatim: projectTitle).lineLimit(1).underline(color: .secondary)
+            }
+            .tint(.primary)
+            .accessibilityIdentifier(isActive ? "thread-project" : "")
+            Text("What should we build in · end")
+        }
+        .accessibilityIdentifier(isActive ? "project-scratch" : "")
         return VStack(spacing: 18) {
             VStack(spacing: 2) {
-                Text("What should we build in")
-                HStack(spacing: 0) {
-                    Menu {
-                        Section(stale ? String(localized: "Projects on \(targetMachine?.machineName ?? "") · last known") : String(localized: "Projects on \(targetMachine?.machineName ?? "")")) {
-                            ForEach(here, id: \.projectID) { p in
-                                Button { selectProject(p.projectID) } label: {
-                                    Label { Text(p.projectID); Text(p.path) } icon: { if p.projectID == targetProjectID { Image(systemName: "checkmark") } }
-                                }
-                                .accessibilityIdentifier("project-\(p.projectID)")
-                            }
-                            Button { selectProject(scratchProject) } label: {
-                                Label { Text("Temporary Workspace") } icon: { if targetProjectID == scratchProject { Image(systemName: "checkmark") } }
-                            }
-                        }
-                        Button("Add Project…", systemImage: "plus") { model.sheet = .addProject(targetMachineID, forSession: true) }
-                            .disabled(!targetOnline)
-                            .accessibilityIdentifier("thread-add-project")
-                    } label: {
-                        Text(verbatim: projectTitle).lineLimit(1).underline(color: .secondary)
-                    }
-                    .tint(.primary)
-                    .accessibilityIdentifier(isActive ? "thread-project" : "")
-                    Text("What should we build in · end")
+                if projectFirst {
+                    projectRow
+                    Text("What should we build in")
+                } else {
+                    Text("What should we build in")
+                    projectRow
                 }
-                .accessibilityIdentifier(isActive ? "project-scratch" : "")
             }
             .font(.title.weight(.semibold))
             .multilineTextAlignment(.center)

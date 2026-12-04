@@ -418,7 +418,7 @@ button.wb-h:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 
 /* The composer's zone: the bottom of the page, at least 32px from the edges and 20px wider on each side than the
    conversation's column. The conversation scrolls under it and fades out above it; an approval sits over the composer. */
-.cmp-zone{position:absolute;left:0;right:0;bottom:0;z-index:4;pointer-events:none;padding:28px var(--cmp-gutter) 16px;background:linear-gradient(to bottom,transparent,var(--win) 28px)}
+.cmp-zone{position:absolute;left:0;right:0;bottom:0;z-index:4;pointer-events:none;padding:28px clamp(16px,6%,var(--cmp-gutter)) 16px;background:linear-gradient(to bottom,transparent,var(--win) 28px)}
 .cmp-col{pointer-events:auto;max-width:var(--composer-width);margin:0 auto;display:flex;flex-direction:column;gap:10px}
 /* Inline connection notice glyphs and words (ConnectionCapsule.tsx), shared by session WorkLine and Her's foot bubble. */
 .conn-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -438,7 +438,7 @@ button.wb-h:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .her-env-off{color:var(--l3);flex:none}
 .her-else .dot-u{width:6px;height:6px}
 .her-else-more{color:var(--l3);flex:none}
-.appr,.knote{background:var(--pill);border-radius:var(--r-lg);box-shadow:0 0 0 .5px var(--pill-bd),0 10px 30px rgba(0,0,0,.12),0 2px 6px rgba(0,0,0,.06);padding:14px 14px 12px 16px;display:flex;flex-direction:column;animation:her-up .32s cubic-bezier(.2,0,0,1)}
+.appr,.knote{background:var(--pill);border-radius:var(--r-lg);box-shadow:0 0 0 .5px var(--pill-bd),0 10px 30px rgba(0,0,0,.12),0 2px 6px rgba(0,0,0,.06);padding:14px 14px 12px 16px;display:flex;flex-direction:column;min-width:0;animation:her-up .32s cubic-bezier(.2,0,0,1)}
 .appr{gap:10px}
 .knote{gap:6px}
 .appr-h,.knote-h{display:flex;align-items:center;gap:8px;min-width:0;font-size:13.5px;line-height:20px}
@@ -456,10 +456,10 @@ button.wb-h:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .appr-pre .add{background:var(--add-bg);color:var(--add-fg)}
 .appr-pre .del{background:var(--del-bg);color:var(--del-fg)}
 .appr-pre .more{display:block;color:var(--l3)}
-.appr-f{display:flex;align-items:center;gap:8px}
+.appr-f{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;min-width:0}
 .appr-f .btn{height:30px;padding:0 14px}
-.appr-f .field{flex:1;height:30px;border-radius:var(--r-sm)}
-.appr-sp{flex:1}
+.appr-f .field{flex:1 1 140px;min-width:0;height:30px;border-radius:var(--r-sm)}
+.appr-sp{flex:1 0 0;min-width:0}
 .appr-keep{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--l2)}
 .knote-i{width:16px;height:16px;flex:none;color:var(--l2)}
 .knote-b{margin:0 0 4px 24px;font-size:12.5px;line-height:19px;color:var(--l2);overflow-wrap:anywhere}

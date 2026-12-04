@@ -18,7 +18,7 @@ import { Tree } from "./Tree";
 // bar of a reply's file. The toolbar's button shows it while closed.
 
 /** What the conversation keeps beside the panel at least. */
-const conversationRoom = () => 160;
+const conversationRoom = () => 320;
 
 const isPageTab = (x: Tab) => x.kind === "page" || (x.kind === "attachment" && fileView(x.file.path) === "page");
 const tabLabel = (x: Tab, treeLabel: string) => (!x.file.path ? treeLabel : isPageTab(x) ? pageTabTitle(x.name, x.pageTitle) : x.name);

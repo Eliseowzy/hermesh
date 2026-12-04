@@ -42,7 +42,7 @@ function kindIconName(kind: BackgroundTaskKind): string {
 }
 
 /** What the conversation keeps beside the panel at least. */
-const conversationRoom = () => 160;
+const conversationRoom = () => 320;
 
 /**
  * Opens the background tasks panel, at a task if given. It takes the session's right as the side

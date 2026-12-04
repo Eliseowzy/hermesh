@@ -1190,6 +1190,8 @@ type acpBgTask struct {
 	kind           sessionv1.BackgroundTaskKind
 	title          string
 	command        string
+	subagentRole   string
+	subagentType   string
 	output         string
 	awaited        bool
 	asyncLaunch    bool
@@ -1264,6 +1266,7 @@ type session struct {
 	mergeTimer          *time.Timer
 	wakeSteps           runtime.TurnStepTracker
 	outOfTurnTimer      *time.Timer
+	agyInitDone         bool
 	agyInitialMsgs      map[string]bool
 	agyInitialSubagents map[string]bool
 	bgSpawnSeq          uint64
@@ -1330,8 +1333,14 @@ func (s *session) recordAgyMessagesDirLocked(dir string) {
 		return
 	}
 	s.agyMessagesDir = dir
-	s.agyInitialMsgs = snapshotExistingMsgs(dir)
-	s.agyInitialSubagents = snapshotExistingMsgs(filepath.Join(filepath.Dir(dir), "subagents"))
+	if !s.agyInitDone {
+		s.agyInitialMsgs = snapshotExistingMsgs(dir)
+		s.agyInitialSubagents = snapshotExistingSubagents(filepath.Join(filepath.Dir(dir), "subagents"))
+	}
+}
+
+func (s *session) canWatchAntigravityMessagesLocked() bool {
+	return s.agyMessagesDir != "" || (s.isAntigravitySession() && strings.TrimSpace(s.sessionID) != "")
 }
 
 func (s *session) retryUnmatchedTaskMsgsLocked() {
@@ -1560,8 +1569,12 @@ func (s *session) finishDeferredPrompt() {
 	}
 	s.awaitingMerge = false
 	s.mergeTimer = nil
+	settled := s.syncAntigravityCompletionsLocked()
 	s.mu.Unlock()
 
+	for _, ev := range settled {
+		s.emit(ev)
+	}
 	s.flushAssistantSegment()
 	s.emit(runtime.Event{Kind: runtime.EventTurnCompleted})
 }
@@ -1933,6 +1946,7 @@ var (
 	claudeBgIDRE           = regexp.MustCompile(`(?i)^Command running in background with ID:\s*([A-Za-z0-9_./:-]+)`)
 	agyExitCodeRE          = regexp.MustCompile(`(?m)^Command exited with code (-?\d+)\.`)
 	subagentConvRE         = regexp.MustCompile(`"conversationId"\s*:\s*"([^"]+)"|(?m)^conversationId:\s*(\S+)`)
+	agySubagentErrIDRE     = regexp.MustCompile(`with id "([^"]+)"`)
 )
 
 func parseACPInputFields(raw json.RawMessage) map[string]json.RawMessage {
@@ -2347,11 +2361,133 @@ func snapshotExistingMsgs(dir string) map[string]bool {
 	return out
 }
 
-func (s *session) bindAntigravitySubagentsLocked() {
+func snapshotExistingSubagents(dir string) map[string]bool {
+	if dir == "" {
+		return nil
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) == 0 {
+		return nil
+	}
+	out := make(map[string]bool, len(entries))
+	for _, ent := range entries {
+		name := ent.Name()
+		if ent.IsDir() || !strings.HasSuffix(name, ".json") {
+			continue
+		}
+		full := filepath.Join(dir, name)
+		out[full] = true
+		if stem := strings.TrimSpace(strings.TrimSuffix(name, ".json")); stem != "" {
+			out[stem] = true
+		}
+		if raw, err := os.ReadFile(full); err == nil {
+			var doc struct {
+				ConversationID string `json:"conversationId"`
+			}
+			if json.Unmarshal(raw, &doc) == nil {
+				if id := strings.TrimSpace(doc.ConversationID); id != "" {
+					out[id] = true
+				}
+			}
+		}
+	}
+	return out
+}
+
+func parseACPSubagentMeta(rawInput json.RawMessage) (role, typeName string) {
+	m := parseACPInputFields(rawInput)
+	if len(m) == 0 {
+		return "", ""
+	}
+	role = strings.TrimSpace(acpFieldString(m, "Role", "role"))
+	typeName = strings.TrimSpace(acpFieldString(m, "TypeName", "type_name", "typeName", "subagent_type", "subagentType"))
+	return role, typeName
+}
+
+func bgSubagentRole(bg *acpBgTask) string {
+	if bg == nil {
+		return ""
+	}
+	if r := strings.TrimSpace(bg.subagentRole); r != "" {
+		return r
+	}
+	if t := strings.TrimSpace(bg.title); !isGenericACPBackgroundTitle(t) {
+		return t
+	}
+	return ""
+}
+
+func matchACPSubagent(bg *acpBgTask, role, typeName, full string, exactType bool) bool {
+	bgRole := bgSubagentRole(bg)
+	if bgRole == "" {
+		return false
+	}
+	if exactType {
+		return role != "" && bgRole == role && bg.subagentType != "" && typeName != "" && strings.EqualFold(bg.subagentType, typeName)
+	}
+	if full != "" && bgRole == full && bg.subagentType == "" {
+		return true
+	}
+	return role != "" && bgRole == role && (bg.subagentType == "" || typeName == "")
+}
+
+func parseAntigravitySubagentMsgTitle(title string) (role, typeName, full string, isErr, ok bool) {
+	var rest string
+	switch {
+	case strings.HasPrefix(title, "Message from "):
+		rest = strings.TrimSpace(strings.TrimPrefix(title, "Message from "))
+	case strings.HasPrefix(title, "Error from "):
+		rest = strings.TrimSpace(strings.TrimPrefix(title, "Error from "))
+		isErr = true
+	default:
+		return "", "", "", false, false
+	}
+	if rest == "" {
+		return "", "", "", false, false
+	}
+	full = rest
+	role = rest
+	if strings.HasSuffix(rest, ")") {
+		if idx := strings.LastIndex(rest, " ("); idx > 0 {
+			role = strings.TrimSpace(rest[:idx])
+			typeName = strings.TrimSpace(rest[idx+2 : len(rest)-1])
+		}
+	}
+	return role, typeName, full, isErr, true
+}
+
+func (s *session) matchUnboundSubagentLocked(role, typeName, full string) *acpBgTask {
+	var unbound []*acpBgTask
+	for _, cand := range s.bgTasks {
+		if cand != nil && cand.running && cand.kind == sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_SUBAGENT && cand.agentID == "" {
+			unbound = append(unbound, cand)
+		}
+	}
+	if len(unbound) == 0 {
+		return nil
+	}
+	slices.SortFunc(unbound, func(a, b *acpBgTask) int {
+		if c := cmp.Compare(a.spawnSeq, b.spawnSeq); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.taskID, b.taskID)
+	})
+	for _, exactType := range []bool{true, false} {
+		for _, cand := range unbound {
+			if matchACPSubagent(cand, role, typeName, full, exactType) {
+				return cand
+			}
+		}
+	}
+	return nil
+}
+
+func (s *session) bindAntigravitySubagentsLocked() map[string]bool {
 	if s.agyMessagesDir == "" {
-		return
+		return nil
 	}
 	var pending []*acpBgTask
+	hasRunningSubagent := false
 	claimed := map[string]bool{}
 	for _, bg := range s.bgTasks {
 		if bg == nil {
@@ -2359,24 +2495,42 @@ func (s *session) bindAntigravitySubagentsLocked() {
 		}
 		if bg.agentID != "" {
 			claimed[bg.agentID] = true
-		} else if bg.running && bg.kind == sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_SUBAGENT {
-			pending = append(pending, bg)
+		}
+		if bg.running && bg.kind == sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_SUBAGENT {
+			hasRunningSubagent = true
+			if bg.agentID == "" {
+				if bg.subagentRole == "" || bg.subagentType == "" {
+					if st := s.tools[bg.itemID]; st != nil {
+						r, tp := parseACPSubagentMeta(st.rawInput)
+						if bg.subagentRole == "" && r != "" {
+							bg.subagentRole = r
+						}
+						if bg.subagentType == "" && tp != "" {
+							bg.subagentType = tp
+						}
+					}
+				}
+				pending = append(pending, bg)
+			}
 		}
 	}
-	if len(pending) == 0 {
-		return
+	if !hasRunningSubagent {
+		return nil
 	}
 	subsDir := filepath.Join(filepath.Dir(s.agyMessagesDir), "subagents")
 	entries, err := os.ReadDir(subsDir)
 	if err != nil || len(entries) == 0 {
-		return
+		return nil
 	}
 	type subFile struct {
-		convID string
-		role   string
-		step   int
+		convID   string
+		role     string
+		typeName string
+		step     int
+		modTime  time.Time
 	}
 	var subs []subFile
+	var killed map[string]bool
 	for _, ent := range entries {
 		name := ent.Name()
 		if ent.IsDir() || !strings.HasSuffix(name, ".json") {
@@ -2392,30 +2546,53 @@ func (s *session) bindAntigravitySubagentsLocked() {
 		}
 		var desc struct {
 			ConversationID     string `json:"conversationId"`
+			State              string `json:"state"`
 			SpawnStepIndex     int    `json:"spawnStepIndex"`
 			SubagentDescriptor struct {
-				Role string `json:"role"`
+				TypeName string `json:"typeName"`
+				Role     string `json:"role"`
 			} `json:"subagentDescriptor"`
 		}
 		if json.Unmarshal(raw, &desc) != nil {
 			continue
 		}
 		cid := strings.TrimSpace(desc.ConversationID)
-		if cid == "" || claimed[cid] {
+		if cid == "" {
+			cid = strings.TrimSpace(strings.TrimSuffix(name, ".json"))
+		}
+		if cid == "" || s.agyInitialSubagents[cid] {
 			continue
 		}
+		if strings.EqualFold(strings.TrimSpace(desc.State), "SUBAGENT_STATE_KILLED") {
+			if killed == nil {
+				killed = map[string]bool{}
+			}
+			killed[cid] = true
+		}
+		if len(pending) == 0 || claimed[cid] {
+			continue
+		}
+		var modTime time.Time
+		if info, iErr := ent.Info(); iErr == nil {
+			modTime = info.ModTime()
+		}
 		subs = append(subs, subFile{
-			convID: cid,
-			role:   strings.TrimSpace(desc.SubagentDescriptor.Role),
-			step:   desc.SpawnStepIndex,
+			convID:   cid,
+			role:     strings.TrimSpace(desc.SubagentDescriptor.Role),
+			typeName: strings.TrimSpace(desc.SubagentDescriptor.TypeName),
+			step:     desc.SpawnStepIndex,
+			modTime:  modTime,
 		})
 	}
-	if len(subs) == 0 {
-		return
+	if len(pending) == 0 || len(subs) == 0 {
+		return killed
 	}
 	slices.SortFunc(subs, func(a, b subFile) int {
 		if a.step != b.step {
 			return cmp.Compare(a.step, b.step)
+		}
+		if c := a.modTime.Compare(b.modTime); c != 0 {
+			return c
 		}
 		return cmp.Compare(a.convID, b.convID)
 	})
@@ -2425,48 +2602,64 @@ func (s *session) bindAntigravitySubagentsLocked() {
 		}
 		return cmp.Compare(a.taskID, b.taskID)
 	})
+	taken := make([]bool, len(subs))
 	bound := false
-	for _, bg := range pending {
-		wantRole := bg.title
-		if st := s.tools[bg.itemID]; st != nil {
-			if r := strings.TrimSpace(acpFieldString(parseACPInputFields(st.rawInput), "Role", "role")); r != "" {
-				wantRole = r
+	for _, exactType := range []bool{true, false} {
+		for _, bg := range pending {
+			if bg.agentID != "" {
+				continue
 			}
-		}
-		for i, sf := range subs {
-			if wantRole == "" || sf.role == wantRole {
-				bg.agentID = sf.convID
-				claimed[sf.convID] = true
-				subs = slices.Delete(subs, i, i+1)
-				bound = true
-				break
+			for i, sf := range subs {
+				if taken[i] {
+					continue
+				}
+				if matchACPSubagent(bg, sf.role, sf.typeName, sf.role, exactType) {
+					bg.agentID = sf.convID
+					taken[i] = true
+					bound = true
+					break
+				}
 			}
 		}
 	}
 	if bound {
 		s.retryUnmatchedTaskMsgsLocked()
 	}
+	return killed
 }
 
 // syncAntigravityCompletionsLocked inspects unread .system_generated/messages/*.json files
 // once each and settles any matching running acpBgTask with its real exit code and final log tail.
 func (s *session) syncAntigravityCompletionsLocked() []runtime.Event {
 	s.ensureAgyMessagesDirLocked()
-	s.bindAntigravitySubagentsLocked()
 	dirs := map[string]bool{}
 	if s.agyMessagesDir != "" {
 		dirs[s.agyMessagesDir] = true
 	}
-	byKey := map[string]*acpBgTask{}
-	hasExpiry := false
 	for _, bg := range s.bgTasks {
-		if bg.running {
-			if !bg.expiresAt.IsZero() {
-				hasExpiry = true
-			}
+		if bg != nil && bg.running {
 			if d := bg.messagesDir(); d != "" {
 				dirs[d] = true
 				s.recordAgyMessagesDirLocked(d)
+			}
+		}
+	}
+	killedSubagents := s.bindAntigravitySubagentsLocked()
+	byKey := map[string]*acpBgTask{}
+	usedConv := map[string]bool{}
+	boundCount := 0
+	hasExpiry := false
+	for _, bg := range s.bgTasks {
+		if bg == nil {
+			continue
+		}
+		if bg.agentID != "" {
+			usedConv[bg.agentID] = true
+			boundCount++
+		}
+		if bg.running {
+			if !bg.expiresAt.IsZero() {
+				hasExpiry = true
 			}
 			if bg.agentID != "" {
 				byKey[bg.agentID] = bg
@@ -2482,6 +2675,7 @@ func (s *session) syncAntigravityCompletionsLocked() []runtime.Event {
 	if len(byKey) == 0 || (len(dirs) == 0 && !hasExpiry) {
 		return nil
 	}
+	matchRev := len(s.bgTasks) + boundCount
 	if s.seenTaskMsgs == nil {
 		s.seenTaskMsgs = map[string]int{}
 	}
@@ -2498,10 +2692,10 @@ func (s *session) syncAntigravityCompletionsLocked() []runtime.Event {
 				continue
 			}
 			full := filepath.Join(dir, name)
-			// A message that matched no task is read again once a task is added: a task that
-			// ends at once can write it before the agent says it started the task.
+			// A message that matched no task is read again once a task is added or bound:
+			// a task that ends at once can write it before the agent reports or binds the task.
 			seen := s.seenTaskMsgs[full]
-			if seen == -1 || seen == len(s.bgTasks) || seen > 0 && s.agyInitialMsgs[full] {
+			if seen == -1 || seen == matchRev || seen > 0 && s.agyInitialMsgs[full] {
 				continue
 			}
 			raw, rErr := os.ReadFile(full)
@@ -2526,7 +2720,7 @@ func (s *session) syncAntigravityCompletionsLocked() []runtime.Event {
 			if json.Unmarshal(raw, &msg) != nil {
 				continue
 			}
-			s.seenTaskMsgs[full] = len(s.bgTasks)
+			s.seenTaskMsgs[full] = matchRev
 
 			if seen == 0 && !s.agyInitialMsgs[full] && msg.Sender == "system" &&
 				strings.Contains(msg.Content, "All your subagents and background tasks have been stopped") {
@@ -2560,16 +2754,60 @@ func (s *session) syncAntigravityCompletionsLocked() []runtime.Event {
 				}
 			}
 
+			msgTitle := strings.TrimSpace(msg.RenderDetails.MessageTitle)
 			bg := byKey[msg.Sender]
 			if bg == nil && msg.SourceMetadata.Tool.ToolCall.ID != "" {
 				bg = byKey[msg.SourceMetadata.Tool.ToolCall.ID]
+			}
+			subErr := false
+			if bg == nil {
+				if role, typeName, fullRole, isErr, ok := parseAntigravitySubagentMsgTitle(msgTitle); ok {
+					if isErr {
+						errConvID := ""
+						if m := agySubagentErrIDRE.FindStringSubmatch(msg.Content); len(m) == 2 {
+							errConvID = strings.TrimSpace(m[1])
+						}
+						if errConvID != "" {
+							bg = byKey[errConvID]
+						}
+						if bg == nil && (errConvID == "" || (!usedConv[errConvID] && !s.agyInitialSubagents[errConvID])) {
+							if matched := s.matchUnboundSubagentLocked(role, typeName, fullRole); matched != nil {
+								bg = matched
+								if errConvID != "" {
+									bg.agentID = errConvID
+									byKey[errConvID] = bg
+									usedConv[errConvID] = true
+								}
+							}
+						}
+						if bg != nil && bg.kind == sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_SUBAGENT {
+							subErr = true
+						}
+					} else if msg.Sender != "" && msg.Sender != "user" && msg.Sender != "system" &&
+						!strings.Contains(msg.Sender, "/task-") &&
+						!usedConv[msg.Sender] && !s.agyInitialSubagents[msg.Sender] {
+						if matched := s.matchUnboundSubagentLocked(role, typeName, fullRole); matched != nil {
+							bg = matched
+							bg.agentID = msg.Sender
+							byKey[msg.Sender] = bg
+							usedConv[msg.Sender] = true
+						}
+					}
+				}
 			}
 			if bg == nil {
 				continue
 			}
 			s.seenTaskMsgs[full] = -1
-			msgTitle := strings.TrimSpace(msg.RenderDetails.MessageTitle)
 			switch {
+			case subErr || (bg.kind == sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_SUBAGENT && strings.HasPrefix(msgTitle, "Error from ")):
+				done[bg] = agyTaskCompletion{
+					status:   sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_FAILED,
+					exitCode: 1,
+					hasExit:  true,
+					content:  msg.Content,
+				}
+
 			case strings.Contains(msg.Content, "finished with result:"):
 				code := int32(0)
 				if m := agyExitCodeRE.FindStringSubmatch(msg.Content); len(m) == 2 {
@@ -2623,6 +2861,22 @@ func (s *session) syncAntigravityCompletionsLocked() []runtime.Event {
 						BackgroundStopScope: bg.stopScope,
 						BackgroundAwaited:   bg.awaited,
 					})
+				}
+			}
+		}
+	}
+	if len(killedSubagents) > 0 {
+		for _, cand := range s.bgTasks {
+			if !cand.running || cand.kind != sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_SUBAGENT || cand.agentID == "" {
+				continue
+			}
+			if !killedSubagents[cand.agentID] {
+				continue
+			}
+			if _, exists := done[cand]; !exists {
+				done[cand] = agyTaskCompletion{
+					status:  sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_STOPPED,
+					summary: "killed",
 				}
 			}
 		}
@@ -2701,7 +2955,7 @@ func (s *session) syncAntigravityCompletionsLocked() []runtime.Event {
 
 func (s *session) startTaskLogPoller(taskID, logPath string) {
 	s.mu.Lock()
-	hasMsgsDir := s.agyMessagesDir != ""
+	hasMsgsDir := s.canWatchAntigravityMessagesLocked()
 	bgInit := s.bgTasks[taskID]
 	hasExpiry := bgInit != nil && !bgInit.expiresAt.IsZero()
 	s.mu.Unlock()
@@ -2954,6 +3208,10 @@ func (s *session) reconcileACPTaskControlLocked(rawInput json.RawMessage, status
 	// 1. Input-driven kill / stop / cancel (manage_task, manage_subagents, TaskStop, KillShell):
 	if status == "completed" || strings.Contains(outText, "task is not running") || strings.Contains(outText, "not found") {
 		if killAll, targetIDs := detectACPTaskKill(rawInput); killAll || len(targetIDs) > 0 {
+			if len(targetIDs) > 0 {
+				s.ensureAgyMessagesDirLocked()
+				s.bindAntigravitySubagentsLocked()
+			}
 			settledStatus := sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_STOPPED
 			summaryText := "stopped by agent"
 			hasExit := false
@@ -3155,6 +3413,7 @@ func (s *session) promoteOpenBackgroundWork() (newEvents []runtime.Event, hasAwa
 		bg := s.bgTasks[id]
 		if bg == nil {
 			maxTrig, timerCond, schedDur := parseACPScheduleMeta(st.rawInput, st.asyncTaskDesc)
+			subRole, subType := parseACPSubagentMeta(st.rawInput)
 			var expiresAt time.Time
 			if kind == sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_SCHEDULE && schedDur > 0 {
 				expiresAt = time.Now().Add(schedDur + s.drv.scheduleExpiryGrace())
@@ -3168,6 +3427,8 @@ func (s *session) promoteOpenBackgroundWork() (newEvents []runtime.Event, hasAwa
 				kind:           kind,
 				title:          title,
 				command:        cmd,
+				subagentRole:   subRole,
+				subagentType:   subType,
 				output:         tailUTF8(st.output, 16384),
 				awaited:        awaited,
 				asyncLaunch:    true,
@@ -3191,7 +3452,7 @@ func (s *session) promoteOpenBackgroundWork() (newEvents []runtime.Event, hasAwa
 				bg.ignoreCondMsgs = snapshotExistingMsgs(msgDir)
 			}
 			s.bgTasks[id] = bg
-			if bg.logPath != "" || s.agyMessagesDir != "" || !bg.expiresAt.IsZero() {
+			if bg.logPath != "" || s.canWatchAntigravityMessagesLocked() || !bg.expiresAt.IsZero() {
 				bg.pollerStarted = true
 				pollers = append(pollers, [2]string{bg.taskID, bg.logPath})
 			}
@@ -3207,9 +3468,6 @@ func (s *session) promoteOpenBackgroundWork() (newEvents []runtime.Event, hasAwa
 				BackgroundStopScope: bg.stopScope,
 				BackgroundAwaited:   bg.awaited,
 			})
-		}
-		if bg.running && bg.awaited {
-			hasAwaited = true
 		}
 	}
 
@@ -3255,9 +3513,6 @@ func (s *session) promoteOpenBackgroundWork() (newEvents []runtime.Event, hasAwa
 				BackgroundAwaited:   bg.awaited,
 			})
 		}
-		if bg.running && bg.awaited {
-			hasAwaited = true
-		}
 	}
 
 	for termID, mt := range s.terminals {
@@ -3297,18 +3552,25 @@ func (s *session) promoteOpenBackgroundWork() (newEvents []runtime.Event, hasAwa
 				BackgroundAwaited:   bg.awaited,
 			})
 		}
-		if bg.running && bg.awaited {
-			hasAwaited = true
-		}
 	}
 
+	if settled := s.syncAntigravityCompletionsLocked(); len(settled) > 0 {
+		newEvents = append(newEvents, settled...)
+	}
+
+	var activePollers [][2]string
+	for _, p := range pollers {
+		if bg := s.bgTasks[p[0]]; bg != nil && bg.running {
+			activePollers = append(activePollers, p)
+		}
+	}
 	for _, bg := range s.bgTasks {
 		if bg.running && bg.awaited {
 			hasAwaited = true
 		}
 	}
 	s.mu.Unlock()
-	for _, p := range pollers {
+	for _, p := range activePollers {
 		s.startTaskLogPoller(p[0], p[1])
 	}
 	return newEvents, hasAwaited
@@ -4251,6 +4513,7 @@ func (s *session) handleSessionUpdate(params json.RawMessage) {
 					}
 				}
 				maxTrig, timerCond, schedDur := parseACPScheduleMeta(st.rawInput, st.asyncTaskDesc)
+				subRole, subType := parseACPSubagentMeta(st.rawInput)
 				var expiresAt time.Time
 				if kind == sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_SCHEDULE && schedDur > 0 {
 					expiresAt = time.Now().Add(schedDur + s.drv.scheduleExpiryGrace())
@@ -4264,6 +4527,8 @@ func (s *session) handleSessionUpdate(params json.RawMessage) {
 					kind:           kind,
 					title:          bgTitle,
 					command:        bgCmd,
+					subagentRole:   subRole,
+					subagentType:   subType,
 					output:         tailUTF8(outText, 16384),
 					awaited:        awaited,
 					asyncLaunch:    true,
@@ -4287,7 +4552,7 @@ func (s *session) handleSessionUpdate(params json.RawMessage) {
 					bg.ignoreCondMsgs = snapshotExistingMsgs(msgDir)
 				}
 				s.bgTasks[id] = bg
-				if bg.logPath != "" || s.agyMessagesDir != "" || !bg.expiresAt.IsZero() {
+				if bg.logPath != "" || s.canWatchAntigravityMessagesLocked() || !bg.expiresAt.IsZero() {
 					bg.pollerStarted = true
 					startPoller = [2]string{bg.taskID, bg.logPath}
 				}
@@ -4309,6 +4574,15 @@ func (s *session) handleSessionUpdate(params json.RawMessage) {
 		}
 		if !registerAsyncNow && bg != nil && bg.running {
 			s.ensureAgyMessagesDirLocked()
+			if bg.subagentRole == "" || bg.subagentType == "" {
+				subRole, subType := parseACPSubagentMeta(st.rawInput)
+				if bg.subagentRole == "" && subRole != "" {
+					bg.subagentRole = subRole
+				}
+				if bg.subagentType == "" && subType != "" {
+					bg.subagentType = subType
+				}
+			}
 			if st.asyncAgentID != "" && bg.agentID == "" {
 				bg.agentID = st.asyncAgentID
 				s.retryUnmatchedTaskMsgsLocked()
@@ -4320,7 +4594,7 @@ func (s *session) handleSessionUpdate(params json.RawMessage) {
 				}
 				bg.pollerStarted = true
 				startPoller = [2]string{bg.taskID, bg.logPath}
-			} else if !bg.pollerStarted && (s.agyMessagesDir != "" || !bg.expiresAt.IsZero()) {
+			} else if !bg.pollerStarted && (s.canWatchAntigravityMessagesLocked() || !bg.expiresAt.IsZero()) {
 				bg.pollerStarted = true
 				startPoller = [2]string{bg.taskID, bg.logPath}
 			}

@@ -1710,3 +1710,342 @@ func TestAntigravitySubagentLaunchAndIdleReconcile(t *testing.T) {
 		t.Fatalf("expected summary 'server restarted', got %q", restartEv.Text)
 	}
 }
+
+func TestAntigravitySubagentInTurnAndEdgeSettlement(t *testing.T) {
+	newTestSession := func(t *testing.T, convID string, isResume bool, preCreateBrain bool) (*session, string, string, func(map[string]any)) {
+		t.Helper()
+		_, gemini, _ := isolateAntigravityEnv(t)
+		brainDir := filepath.Join(gemini, "antigravity-cli", "brain", convID)
+		msgsDir := filepath.Join(brainDir, ".system_generated", "messages")
+		subsDir := filepath.Join(brainDir, ".system_generated", "subagents")
+		if preCreateBrain {
+			if err := os.MkdirAll(msgsDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.MkdirAll(subsDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		t.Cleanup(cancel)
+		drv := NewDriver("")
+		drv.TaskLogPollInterval = time.Hour // drive sync deterministically in unit tests
+		s := &session{
+			drv:           drv,
+			prov:          &Provider{Agent: antigravityAgent("darwin")},
+			sessionID:     convID,
+			env:           os.Environ(),
+			events:        make(chan runtime.Event, 128),
+			tools:         map[string]*acpToolState{},
+			bgTasks:       map[string]*acpBgTask{},
+			terminals:     map[string]*managedTerm{},
+			agentTerms:    map[string]*acpAgentTerm{},
+			sessionCtx:    ctx,
+			sessionCancel: cancel,
+			turnCtx:       ctx,
+			inPrompt:      true,
+			turnSeq:       1,
+		}
+		s.alive.Store(true)
+		if !isResume {
+			s.initAntigravitySession(false)
+		}
+		sendUpdate := func(u map[string]any) {
+			t.Helper()
+			raw, err := json.Marshal(map[string]any{"update": u})
+			if err != nil {
+				t.Fatal(err)
+			}
+			s.handleSessionUpdate(raw)
+		}
+		return s, subsDir, msgsDir, sendUpdate
+	}
+
+	writeJSON := func(t *testing.T, path string, v any) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		b, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	launchSubagentNoOutput := func(send func(map[string]any), callID, role, typeName string) {
+		send(map[string]any{
+			"sessionUpdate": "tool_call",
+			"toolCallId":    callID,
+			"title":         "invoke_subagent",
+			"kind":          "other",
+			"status":        "in_progress",
+			"rawInput": map[string]any{
+				"Role":     role,
+				"TypeName": typeName,
+				"Prompt":   "Research " + role,
+			},
+		})
+		send(map[string]any{
+			"sessionUpdate": "tool_call_update",
+			"toolCallId":    callID,
+			"status":        "completed",
+		})
+	}
+
+	t.Run("lazy_brain_dir_on_new_session_two_batches_in_turn_settle", func(t *testing.T) {
+		// Brain dir does NOT exist yet when session/new initializes or when tool_call arrives:
+		// newly created subagents/*.json and messages/*.json must NOT be snapshotted as initial stale state.
+		s, subsDir, msgsDir, send := newTestSession(t, "conv-sub-lazy-new", false, false)
+		type spec struct {
+			callID   string
+			convID   string
+			role     string
+			typeName string
+			step     int
+			reply    string
+		}
+		batch := []spec{
+			{"call_1", "sub-conv-1", "Core Harness Researcher", "research", 10, "Core harness report"},
+			{"call_2", "sub-conv-2", "Eval Module Persistence Researcher", "research", 11, "Eval persistence report"},
+			{"call_3", "sub-conv-3", "Relay Transport Researcher", "research", 12, "Relay transport report"},
+			{"call_4", "sub-conv-4", "Core Harness Researcher", "research", 13, "Core harness batch 1b"},
+			{"call_5", "sub-conv-5", "Eval Module Persistence Researcher", "research", 25, "Eval persistence batch 2"},
+			{"call_6", "sub-conv-6", "UI Timeline Researcher", "research", 26, "UI timeline report"},
+		}
+		for _, sp := range batch {
+			launchSubagentNoOutput(send, sp.callID, sp.role, sp.typeName)
+			writeJSON(t, filepath.Join(subsDir, sp.convID+".json"), map[string]any{
+				"conversationId": sp.convID,
+				"state":          "SUBAGENT_STATE_ALIVE",
+				"spawnStepIndex": sp.step,
+				"subagentDescriptor": map[string]any{
+					"role":     sp.role,
+					"typeName": sp.typeName,
+				},
+			})
+			writeJSON(t, filepath.Join(msgsDir, "msg_"+sp.convID+".json"), map[string]any{
+				"sender":  sp.convID,
+				"content": sp.reply,
+				"renderDetails": map[string]any{
+					"messageTitle": fmt.Sprintf("Message from %s (%s)", sp.role, sp.typeName),
+				},
+				"sourceMetadata": map[string]any{
+					"tool": map[string]any{
+						"toolCall": map[string]any{"id": "sub_send_" + sp.convID},
+					},
+				},
+			})
+		}
+
+		// In-turn completion: promoteOpenBackgroundWork immediately settles all 6 and returns hasAwaited=false.
+		evs, hasAwaited := s.promoteOpenBackgroundWork()
+		if hasAwaited {
+			t.Fatalf("expected hasAwaited=false after all 6 subagents settled, got true")
+		}
+		settled := map[string]runtime.Event{}
+		for _, ev := range evs {
+			if ev.Kind == runtime.EventBackgroundTask && ev.BackgroundStatus == sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED {
+				settled[ev.TaskID] = ev
+			}
+		}
+		if len(settled) != len(batch) {
+			t.Fatalf("expected %d settled subagents, got %d: %+v", len(batch), len(settled), evs)
+		}
+		for _, sp := range batch {
+			bg := s.bgTasks[sp.callID]
+			if bg == nil || bg.running || bg.agentID != sp.convID {
+				t.Fatalf("%s: expected bound to %s and not running, got %+v", sp.callID, sp.convID, bg)
+			}
+			if ev := settled[sp.callID]; ev.Output != sp.reply {
+				t.Fatalf("%s: output=%q, want %q", sp.callID, ev.Output, sp.reply)
+			}
+		}
+	})
+
+	t.Run("message_title_fallback_and_non_subagent_guards", func(t *testing.T) {
+		s, _, msgsDir, send := newTestSession(t, "conv-sub-fallback", false, true)
+		launchSubagentNoOutput(send, "call_fb_1", "Eval (v2) Researcher", "research")
+
+		// Non-subagent user message with matching title must never settle the subagent.
+		writeJSON(t, filepath.Join(msgsDir, "msg_user.json"), map[string]any{
+			"sender":  "user",
+			"content": "please check",
+			"renderDetails": map[string]any{
+				"messageTitle": "Message from Eval (v2) Researcher (research)",
+			},
+		})
+		s.mu.Lock()
+		if evs := s.syncAntigravityCompletionsLocked(); len(evs) != 0 {
+			s.mu.Unlock()
+			t.Fatalf("user message must not settle subagent: %+v", evs)
+		}
+		s.mu.Unlock()
+
+		// Real subagent message with no subagents/*.json binds via messageTitle and settles.
+		writeJSON(t, filepath.Join(msgsDir, "msg_sub_1.json"), map[string]any{
+			"sender":  "conv-fb-1",
+			"content": "v2 findings",
+			"renderDetails": map[string]any{
+				"messageTitle": "Message from Eval (v2) Researcher (research)",
+			},
+		})
+		s.mu.Lock()
+		evs := s.syncAntigravityCompletionsLocked()
+		s.mu.Unlock()
+		if !slices.ContainsFunc(evs, func(ev runtime.Event) bool {
+			return ev.Kind == runtime.EventBackgroundTask && ev.TaskID == "call_fb_1" &&
+				ev.BackgroundStatus == sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED &&
+				ev.Output == "v2 findings"
+		}) {
+			t.Fatalf("expected call_fb_1 settled via title fallback, got %+v", evs)
+		}
+
+		// A second message from the already-settled conv-fb-1 must NOT hijack a new subagent of the same role.
+		launchSubagentNoOutput(send, "call_fb_2", "Eval (v2) Researcher", "research")
+		writeJSON(t, filepath.Join(msgsDir, "msg_sub_1_followup.json"), map[string]any{
+			"sender":  "conv-fb-1",
+			"content": "late followup from old subagent",
+			"renderDetails": map[string]any{
+				"messageTitle": "Message from Eval (v2) Researcher (research)",
+			},
+		})
+		s.mu.Lock()
+		evs2 := s.syncAntigravityCompletionsLocked()
+		stillRunning := s.bgTasks["call_fb_2"].running
+		s.mu.Unlock()
+		if len(evs2) != 0 || !stillRunning {
+			t.Fatalf("second message from settled conv-fb-1 must not settle call_fb_2: evs=%+v running=%v", evs2, stillRunning)
+		}
+	})
+
+	t.Run("message_before_subagents_json_rescanned_after_bind", func(t *testing.T) {
+		s, subsDir, msgsDir, send := newTestSession(t, "conv-sub-reorder", false, true)
+		launchSubagentNoOutput(send, "call_re_1", "Late Metadata Researcher", "research")
+
+		writeJSON(t, filepath.Join(msgsDir, "msg_early.json"), map[string]any{
+			"sender":  "conv-re-1",
+			"content": "early result",
+		})
+		s.mu.Lock()
+		if evs := s.syncAntigravityCompletionsLocked(); len(evs) != 0 {
+			s.mu.Unlock()
+			t.Fatalf("expected no match before subagents json exists: %+v", evs)
+		}
+		s.mu.Unlock()
+
+		writeJSON(t, filepath.Join(subsDir, "conv-re-1.json"), map[string]any{
+			"conversationId": "conv-re-1",
+			"state":          "SUBAGENT_STATE_ALIVE",
+			"spawnStepIndex": 5,
+			"subagentDescriptor": map[string]any{
+				"role":     "Late Metadata Researcher",
+				"typeName": "research",
+			},
+		})
+		s.mu.Lock()
+		evs := s.syncAntigravityCompletionsLocked()
+		s.mu.Unlock()
+		if !slices.ContainsFunc(evs, func(ev runtime.Event) bool {
+			return ev.Kind == runtime.EventBackgroundTask && ev.TaskID == "call_re_1" &&
+				ev.BackgroundStatus == sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED &&
+				ev.Output == "early result"
+		}) {
+			t.Fatalf("expected msg_early.json to settle after subagent binding, got %+v", evs)
+		}
+	})
+
+	t.Run("subagent_error_message_and_killed_state", func(t *testing.T) {
+		s, subsDir, msgsDir, send := newTestSession(t, "conv-sub-err-kill", false, true)
+		launchSubagentNoOutput(send, "call_err", "Sandbox Engineer", "self")
+		launchSubagentNoOutput(send, "call_kill", "Floating Tables Porter", "self")
+
+		writeJSON(t, filepath.Join(subsDir, "conv-err.json"), map[string]any{
+			"conversationId":     "conv-err",
+			"state":              "SUBAGENT_STATE_ALIVE",
+			"spawnStepIndex":     20,
+			"subagentDescriptor": map[string]any{"role": "Sandbox Engineer", "typeName": "self"},
+		})
+		writeJSON(t, filepath.Join(subsDir, "conv-kill.json"), map[string]any{
+			"conversationId":     "conv-kill",
+			"state":              "SUBAGENT_STATE_KILLED",
+			"spawnStepIndex":     21,
+			"subagentDescriptor": map[string]any{"role": "Floating Tables Porter", "typeName": "self"},
+		})
+		writeJSON(t, filepath.Join(msgsDir, "msg_err.json"), map[string]any{
+			"sender": "system",
+			"renderDetails": map[string]any{
+				"messageTitle": "Error from Sandbox Engineer (self)",
+			},
+			"content": `The subagent Sandbox Engineer (self) with id "conv-err" encountered an error and has either stopped or failed to start execution: RESOURCE_EXHAUSTED`,
+		})
+
+		s.mu.Lock()
+		evs := s.syncAntigravityCompletionsLocked()
+		s.mu.Unlock()
+
+		var sawErr, sawKill bool
+		for _, ev := range evs {
+			if ev.Kind != runtime.EventBackgroundTask {
+				continue
+			}
+			if ev.TaskID == "call_err" && ev.BackgroundStatus == sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_FAILED && ev.ExitCode == 1 {
+				sawErr = true
+			}
+			if ev.TaskID == "call_kill" && ev.BackgroundStatus == sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_STOPPED {
+				sawKill = true
+			}
+		}
+		if !sawErr || !sawKill {
+			t.Fatalf("expected call_err FAILED and call_kill STOPPED, got evs=%+v", evs)
+		}
+	})
+
+	t.Run("finish_deferred_prompt_settles_before_turn_completed", func(t *testing.T) {
+		s, subsDir, msgsDir, send := newTestSession(t, "conv-sub-deferred", false, true)
+		launchSubagentNoOutput(send, "call_def_1", "Deferred Researcher", "research")
+
+		_, hasAwaited := s.promoteOpenBackgroundWork()
+		if !hasAwaited {
+			t.Fatal("expected hasAwaited=true while subagent is still running")
+		}
+		s.mu.Lock()
+		s.inPrompt = false
+		s.awaitingMerge = true
+		s.mu.Unlock()
+
+		writeJSON(t, filepath.Join(subsDir, "conv-def-1.json"), map[string]any{
+			"conversationId":     "conv-def-1",
+			"state":              "SUBAGENT_STATE_ALIVE",
+			"spawnStepIndex":     8,
+			"subagentDescriptor": map[string]any{"role": "Deferred Researcher", "typeName": "research"},
+		})
+		writeJSON(t, filepath.Join(msgsDir, "msg_def_1.json"), map[string]any{
+			"sender":  "conv-def-1",
+			"content": "settled during merge window",
+			"renderDetails": map[string]any{
+				"messageTitle": "Message from Deferred Researcher (research)",
+			},
+		})
+
+		s.finishDeferredPrompt()
+		close(s.events)
+		var bgIdx, turnIdx = -1, -1
+		idx := 0
+		for ev := range s.events {
+			if ev.Kind == runtime.EventBackgroundTask && ev.TaskID == "call_def_1" &&
+				ev.BackgroundStatus == sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED {
+				bgIdx = idx
+			}
+			if ev.Kind == runtime.EventTurnCompleted {
+				turnIdx = idx
+			}
+			idx++
+		}
+		if bgIdx < 0 || turnIdx < 0 || bgIdx >= turnIdx {
+			t.Fatalf("expected EventBackgroundTask(COMPLETED) before EventTurnCompleted, got bgIdx=%d turnIdx=%d", bgIdx, turnIdx)
+		}
+	})
+}

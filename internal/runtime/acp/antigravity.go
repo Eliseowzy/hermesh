@@ -402,7 +402,13 @@ func (s *session) initAntigravitySession(isResume bool) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if !isResume {
+		// Brand-new sessions must never snapshot lazily-created Turn-1 messages or
+		// subagent descriptors as pre-existing stale state.
+		s.agyInitDone = true
+	}
 	s.ensureAgyMessagesDirLocked()
+	s.agyInitDone = true
 	if isResume && s.agyMessagesDir != "" && len(s.agyInitialMsgs) > 0 {
 		if s.seenTaskMsgs == nil {
 			s.seenTaskMsgs = make(map[string]int, len(s.agyInitialMsgs))

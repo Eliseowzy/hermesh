@@ -18,6 +18,7 @@ import (
 	sessionv1 "github.com/hermeshai/hermesh/gen/go/hermesh/session/v1"
 	"github.com/hermeshai/hermesh/gen/go/hermesh/session/v1/sessionv1connect"
 	"github.com/hermeshai/hermesh/internal/kernel"
+	"github.com/hermeshai/hermesh/internal/kernel/vcs"
 	"github.com/hermeshai/hermesh/pkg/identity"
 )
 
@@ -118,8 +119,17 @@ func (s *machineService) projects(ctx context.Context, p *Principal, base bool) 
 		if p.Kind == PrincipalClient && !identity.Allows(p.Grant.ProjectIds, pr.ID) {
 			continue
 		}
+		isRepo := isRepoTop(pr.Path)
 		mp := &machinev1.Project{ProjectId: pr.ID, DefaultBaseRef: pr.DefaultBaseRef, Workspace: pr.Workspace,
-			Path: pr.Path, Description: pr.Description, ActiveSessions: active[pr.ID], Repo: isRepoTop(pr.Path)}
+			Path: pr.Path, Description: pr.Description, ActiveSessions: active[pr.ID], Repo: isRepo}
+		if isRepo {
+			if fp := vcs.ProbeRepoFingerprint(ctx, pr.Path); fp.CanonicalRemote != "" || fp.RootCommit != "" {
+				mp.RepoIdentity = &machinev1.RepoIdentity{
+					CanonicalRemote: fp.CanonicalRemote,
+					RootCommit:      fp.RootCommit,
+				}
+			}
+		}
 		if base {
 			mp.Base = projectBase(ctx, pr)
 		}

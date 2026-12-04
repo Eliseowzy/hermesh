@@ -24,6 +24,7 @@ import {
   WorkspaceAction,
   type Actor,
   type AttachmentRef,
+  type EnvironmentMigrationInfo,
   type MessageQuote,
   type ErrorEvent,
   type Failure,
@@ -63,7 +64,12 @@ export type TranscriptItem =
   | { kind: "error"; seq: bigint; error: ErrorEvent }
   | { kind: "message"; seq: bigint; direction: "in" | "out"; name: string; address: string; text: string; delivered: string }
   /** Where the session works, set up by its first turn: a worktree made, a branch switched to, or the folder kept. */
-  | WorkspaceRow;
+  | WorkspaceRow
+  /** Quiet single-line divider recording an environment migration. */
+  | MigrationRow;
+
+/** Quiet divider emitted when a session is migrated between environments. */
+export type MigrationRow = { kind: "migration"; seq: bigint; itemId: string; info: EnvironmentMigrationInfo };
 
 /** A session's first turn setting its folder up (a WORKSPACE item), as its row shows it. failure: why, as the machine said. */
 export type WorkspaceRow = { kind: "workspace"; seq: bigint; state: "running" | "done" | "failed"; step: WorkspaceStep; failure: string };
@@ -417,6 +423,11 @@ export function sessionTranscript(proj: SessionProjection | null | undefined): T
         if (it.workspace) {
           const state = it.status === "completed" ? "done" : it.status === "running" ? "running" : "failed";
           out.push({ kind: "workspace", seq, state, step: it.workspace, failure: it.failure?.message || it.text });
+        }
+        break;
+      case TurnItemKind.ENVIRONMENT_MIGRATION:
+        if (it.migration) {
+          out.push({ kind: "migration", seq, itemId: it.itemId, info: it.migration });
         }
         break;
       case TurnItemKind.ERROR:

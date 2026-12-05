@@ -7,7 +7,7 @@ import {
   type ConversationTasks, type TeamState,
 } from "@hermesh/core";
 import { AgentLogo } from "@hermesh/ui";
-import { DeviceIcon, Icon } from "../icons";
+import { EnvironmentBadge, Icon } from "../icons";
 import { keys } from "../platform";
 import { TitleShine } from "../runningMotion";
 import { useNow, useStore } from "../store";
@@ -55,7 +55,7 @@ export function Capsule({ view, name }: { view?: SessionView | null; name: strin
   if (state.kind === "offline") {
     return (
       <div className="her-cap still off" role="status" data-testid="her-cap">
-        <DeviceIcon machine={her.machine} className="her-cap-dev" />
+        <EnvironmentBadge machine={her.machine} state="offline" size="sm" className="her-cap-dev" />
         <span className="her-cap-t">{state.seen ? t("her:cap.offlineSeen", { ago: agoText(state.seen, now) }) : t("her:cap.offline")}</span>
       </div>
     );

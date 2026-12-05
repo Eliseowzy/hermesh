@@ -14,6 +14,7 @@ struct SearchSheet: View {
     @State private var selectedState: SearchState?
     @State private var searching = false
     @State private var recent: [String] = []
+    @State private var pickingEnvironment = false
     @Environment(\.barsOnTheSide) private var sideBars
 
     private var hasActiveFilter: Bool { filter.any || selectedState != nil }
@@ -234,35 +235,65 @@ struct SearchSheet: View {
 
     private func environmentChip(_ f: FilterFacets) -> some View {
         let active = !filter.machine.isEmpty
-        return Menu {
-            Button {
-                filter.machine = ""
-            } label: {
-                if !active { Label("All", systemImage: "checkmark") } else { Text("All") }
+        let activeMachine = active ? model.machines.first { $0.machineID == filter.machine } : nil
+        return Button {
+            pickingEnvironment = true
+        } label: {
+            HStack(spacing: 5) {
+                if let activeMachine {
+                    EnvironmentBadge(machine: activeMachine, size: .sm, tiled: false)
+                }
+                Text(active ? model.machineName(filter.machine) : String(localized: "Environment"))
+                    .font(.footnote.weight(active ? .semibold : .medium))
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 9, weight: .bold))
+                    .opacity(0.65)
             }
-            Divider()
-            ForEach(model.machines, id: \.machineID) { m in
-                let name = m.machineName.isEmpty ? model.machineName(m.machineID) : m.machineName
-                let count = f.machineCounts[m.machineID] ?? 0
+            .foregroundStyle(active ? Color.accentColor : Color.primary)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 6)
+            .background(active ? Color.accentColor.opacity(0.14) : Color(uiColor: .tertiarySystemFill), in: .capsule)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("search-filter-machine")
+        .popover(isPresented: $pickingEnvironment, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 0) {
                 Button {
-                    filter.machine = filter.machine == m.machineID ? "" : m.machineID
+                    filter.machine = ""
+                    pickingEnvironment = false
                 } label: {
-                    if filter.machine == m.machineID {
-                        Label("\(name) (\(count))", systemImage: "checkmark")
-                    } else {
-                        Text("\(name) (\(count))")
+                    HStack(spacing: 10) {
+                        Image(systemName: "checkmark")
+                            .font(.footnote.weight(.bold))
+                            .foregroundStyle(Color.accentColor)
+                            .opacity(!active ? 1 : 0)
+                            .frame(width: 14)
+                        Text("All").font(.subheadline)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 38)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                Divider().padding(.vertical, 4)
+                ForEach(model.machines, id: \.machineID) { m in
+                    let count = f.machineCounts[m.machineID] ?? 0
+                    EnvironmentPopoverRow(
+                        machine: m,
+                        selected: filter.machine == m.machineID,
+                        trailingCount: count,
+                        identifier: "search-machine-\(m.machineID)"
+                    ) {
+                        filter.machine = filter.machine == m.machineID ? "" : m.machineID
+                        pickingEnvironment = false
                     }
                 }
-                .accessibilityIdentifier("search-machine-\(m.machineID)")
             }
-        } label: {
-            FilterChipLabel(
-                title: active ? model.machineName(filter.machine) : String(localized: "Environment"),
-                active: active,
-                hasChevron: true
-            )
+            .padding(.vertical, 6)
+            .frame(minWidth: 240)
+            .presentationCompactAdaptation(.popover)
         }
-        .accessibilityIdentifier("search-filter-machine")
     }
 
     private func archivedChip(_ f: FilterFacets) -> some View {

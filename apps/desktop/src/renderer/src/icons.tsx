@@ -1,5 +1,14 @@
-import { useEffect, useState } from "react";
-import { machineDeviceKind, type DeviceKind, type MachineDeviceSource } from "@hermesh/core";
+import { useId } from "react";
+import {
+  isMachineLit,
+  machineConnectionState,
+  machineDeviceKind,
+  machineVisualKind,
+  type DeviceKind,
+  type MachineConnectionState,
+  type MachineDeviceSource,
+  type MachineVisualKind,
+} from "@hermesh/core";
 import { fileAppearance, type FileGlyph } from "@hermesh/her-client";
 
 // Line icons drawn on a 16×16 grid (from the design prototype).
@@ -131,106 +140,356 @@ export function Icon({ name, className = "" }: { name: string; className?: strin
   return <svg className={`ic ${className}`} viewBox="0 0 16 16" aria-hidden="true" dangerouslySetInnerHTML={{ __html: paths[name] ?? "" }} />;
 }
 
-// Solid (.fill) hardware silhouettes on a 16×16 grid: primary glyph for Windows
-// and fallback when native macOS SF Symbols are unavailable.
-const deviceFillGlyphs: Record<DeviceKind, string> = {
-  macbook:
-    `<path fill="currentColor" stroke="none" d="M3.1 2.4h9.8c.6 0 1.1.5 1.1 1.1v7.3H2V3.5c0-.6.5-1.1 1.1-1.1z"/>` +
-    `<path fill="currentColor" stroke="none" d="M.6 11.45h5.95c.13.4.43.6.85.6h1.2c.42 0 .72-.2.85-.6h5.95v.5c0 .65-.55 1.15-1.2 1.15H1.8c-.65 0-1.2-.5-1.2-1.15v-.5z"/>`,
-  mac_mini: `<path fill="currentColor" fill-rule="evenodd" stroke="none" d="M2.4 5.4h11.2c.8 0 1.4.6 1.4 1.4v2.1c0 .8-.6 1.4-1.4 1.4h-.85l-.55.85H3.8l-.55-.85H2.4c-.8 0-1.4-.6-1.4-1.4V6.8c0-.8.6-1.4 1.4-1.4zm9.7 3.1a.65.65 0 1 0 0-1.3.65.65 0 0 0 0 1.3z"/>`,
-  mac_studio: `<path fill="currentColor" fill-rule="evenodd" stroke="none" d="M3.5 2.8h9c.95 0 1.7.75 1.7 1.7v5.8c0 .95-.75 1.7-1.7 1.7h-.7l-.55.95H4.75l-.55-.95h-.7c-.95 0-1.7-.75-1.7-1.7V4.5c0-.95.75-1.7 1.7-1.7zm1 6.55a.42.42 0 0 0-.42.42v.66a.42.42 0 1 0 .84 0v-.66a.42.42 0 0 0-.42-.42zm1.55 0a.42.42 0 0 0-.42.42v.66a.42.42 0 1 0 .84 0v-.66a.42.42 0 0 0-.42-.42zm1.55.35a.38.38 0 0 0 0 .76h1.55a.38.38 0 0 0 0-.76H7.6zm3.9.95a.6.6 0 1 0 0-1.2.6.6 0 0 0 0 1.2z"/>`,
-  imac: `<path fill="currentColor" fill-rule="evenodd" stroke="none" d="M2.6 2h10.8c.7 0 1.3.6 1.3 1.3v6.5c0 .7-.6 1.3-1.3 1.3H9.2l.55 2.1h1.15a.45.45 0 0 1 0 .9H5.1a.45.45 0 0 1 0-.9h1.15l.55-2.1H2.6c-.7 0-1.3-.6-1.3-1.3V3.3c0-.7.6-1.3 1.3-1.3zm-.1 6.75v.55h11v-.55h-11z"/>`,
-  mac_pro: `<path fill="currentColor" stroke="none" d="M5.15 1.7a.55.55 0 0 1 .55.55v1.05h4.6V2.25a.55.55 0 0 1 1.1 0v1.05h1.1c.45 0 .8.35.8.8v8.05c0 .45-.35.8-.8.8h-.9v.85h.65a.4.4 0 0 1 0 .8h-2.2a.4.4 0 0 1 0-.8h.65v-.85H5.3v.85h.65a.4.4 0 0 1 0 .8h-2.2a.4.4 0 0 1 0-.8h.65v-.85h-.9c-.45 0-.8-.35-.8-.8V4.1c0-.45.35-.8.8-.8h1.1V2.25a.55.55 0 0 1 .55-.55z"/>`,
-  windows:
-    `<rect fill="currentColor" stroke="none" x="2" y="2" width="5.4" height="5.4" rx=".65"/>` +
-    `<rect fill="currentColor" stroke="none" x="8.6" y="2" width="5.4" height="5.4" rx=".65"/>` +
-    `<rect fill="currentColor" stroke="none" x="2" y="8.6" width="5.4" height="5.4" rx=".65"/>` +
-    `<rect fill="currentColor" stroke="none" x="8.6" y="8.6" width="5.4" height="5.4" rx=".65"/>`,
-  linux:
-    `<path fill="currentColor" fill-rule="evenodd" stroke="none" d="M2.8 2.4h10.4c.7 0 1.3.6 1.3 1.3v2.3c0 .7-.6 1.3-1.3 1.3H2.8c-.7 0-1.3-.6-1.3-1.3V3.7c0-.7.6-1.3 1.3-1.3zm1.65 3.15a.7.7 0 1 0 0-1.4.7.7 0 0 0 0 1.4zm4.1-1.15a.45.45 0 0 0 0 .9h3.1a.45.45 0 0 0 0-.9h-3.1z"/>` +
-    `<path fill="currentColor" fill-rule="evenodd" stroke="none" d="M2.8 8.7h10.4c.7 0 1.3.6 1.3 1.3v2.3c0 .7-.6 1.3-1.3 1.3H2.8c-.7 0-1.3-.6-1.3-1.3V10c0-.7.6-1.3 1.3-1.3zm1.65 3.15a.7.7 0 1 0 0-1.4.7.7 0 0 0 0 1.4zm4.1-1.15a.45.45 0 0 0 0 .9h3.1a.45.45 0 0 0 0-.9h-3.1z"/>`,
+// Official Apple SF Symbols 8.1 master Bezier paths + official OS brand vectors on a 24×24 grid,
+// rendered with explicit Lit (powered-on) and Unlit (powered-off) states.
+const OFFICIAL_APPLE_PATH =
+  "M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701";
+
+const SF_DEVICE_PATHS = {
+  mbpScreen:
+    "M4.81717 13.6763L4.81717 2.53159C4.81717 1.8993 5.12297 1.58315 5.75737 1.58315L22.3965 1.58315C23.0309 1.58315 23.3471 1.8993 23.3471 2.53159L23.3471 13.6763Z",
+  mbpNotch:
+    "M11.1298 1.58315L11.3791 1.58315C11.5244 1.58315 11.6074 1.65581 11.6074 1.81971L11.6074 1.93799C11.6074 2.33845 11.8646 2.62063 12.2858 2.62063L15.893 2.62063C16.2914 2.62063 16.5508 2.33845 16.5508 1.93799L16.5508 1.81971C16.5508 1.65581 16.6338 1.58315 16.7873 1.58315L17.0365 1.58315L17.0365 0.779216L11.1298 0.779216Z",
+  mbpBody:
+    "M0 14.7919C0 15.4017 0.495526 15.8994 1.09496 15.8994L27.0589 15.8994C27.6666 15.8994 28.1539 15.4017 28.1539 14.7919C28.1539 14.1739 27.6666 13.6763 27.0589 13.6763L24.9178 13.6763L24.9178 2.0844C24.9178 0.718314 24.1912 0.0145711 22.8272 0.0145711L5.32666 0.0145711C4.03514 0.0145711 3.23613 0.718314 3.23613 2.0844L3.23613 13.6763L1.09496 13.6763C0.495526 13.6763 0 14.1739 0 14.7919ZM4.81717 13.6763L4.81717 2.53159C4.81717 1.8993 5.12297 1.58315 5.75737 1.58315L22.3965 1.58315C23.0309 1.58315 23.3471 1.8993 23.3471 2.53159L23.3471 13.6763Z",
+  studioFill:
+    "M3.064 12.96h17.78c2.036 0 3.064-1.009 3.064-3.022V3.022C23.908 1.011 22.88 0 20.844 0H3.064C1.017 0 0 1.007 0 3.022v6.916c0 2.018 1.017 3.022 3.064 3.022m.442-2.976a.673.673 0 0 1-.671-.672V7.709c0-.383.296-.671.671-.661a.645.645 0 0 1 .661.661v1.603a.67.67 0 0 1-.66.672m2.436 0a.666.666 0 0 1-.671-.672V7.709c0-.383.296-.671.671-.661a.645.645 0 0 1 .662.661v1.603a.67.67 0 0 1-.662.672m2.604-.811a.664.664 0 0 1-.661-.661c0-.365.298-.662.66-.662h4.081c.363 0 .662.297.662.662a.664.664 0 0 1-.662.66Zm11.462.524c-.63.012-1.185-.544-1.185-1.173 0-.643.556-1.198 1.185-1.198.63 0 1.164.555 1.164 1.198 0 .63-.533 1.16-1.164 1.173",
+  miniM4Fill:
+    "M3.047 10.373h19.288c2.034 0 3.036-1.017 3.036-3.005V3.005C25.371 1.017 24.37 0 22.335 0H3.047C1.002 0 0 1.017 0 3.005v4.363c0 1.988 1.002 3.005 3.047 3.005m1.659-4.869v1.41c0 .313-.257.56-.568.56a.55.55 0 0 1-.56-.56v-1.41c0-.323.236-.57.56-.57.31 0 .568.247.568.57m2.748 0v1.41c0 .313-.244.56-.568.56a.553.553 0 0 1-.557-.56v-1.41c0-.323.244-.57.557-.57.324 0 .568.247.568.57m10.343 1.43a.74.74 0 0 1-.747-.734.74.74 0 0 1 .747-.737c.411 0 .745.326.745.737a.737.737 0 0 1-.745.734m3 .26A1 1 0 0 1 19.8 6.2a1 1 0 0 1 .997-.997.995.995 0 1 1 0 1.991",
+  imacScreen:
+    "M1.99477 12.5793C1.70585 12.5793 1.57069 12.467 1.57069 12.1656L1.57069 2.95306C1.57069 2.51712 1.84061 2.2472 2.27866 2.2472L20.9915 2.2472C21.4295 2.2472 21.6994 2.51712 21.6994 2.95306L21.6994 12.1656C21.6994 12.467 21.5746 12.5793 21.2753 12.5793Z",
+  imacBody:
+    "M2.25162 16.8844L21.0185 16.8844C22.4221 16.8844 23.2701 16.0363 23.2701 14.6328L23.2701 2.92813C23.2701 1.52667 22.4221 0.67651 21.0185 0.67651L2.25162 0.67651C0.848052 0.67651 0 1.52667 0 2.92813L0 14.6328C0 16.0363 0.848052 16.8844 2.25162 16.8844ZM1.99477 12.5793C1.70585 12.5793 1.57069 12.467 1.57069 12.1656L1.57069 2.95306C1.57069 2.51712 1.84061 2.2472 2.27866 2.2472L20.9915 2.2472C21.4295 2.2472 21.6994 2.51712 21.6994 2.95306L21.6994 12.1656C21.6994 12.467 21.5746 12.5793 21.2753 12.5793ZM8.55293 19.2097L14.7275 19.2097L14.7275 16.7598L8.55293 16.7598ZM8.50038 20.3431L14.7801 20.3431C15.2091 20.3431 15.5675 19.9971 15.5675 19.5578C15.5675 19.1205 15.2091 18.7642 14.7801 18.7642L8.50038 18.7642C8.06102 18.7642 7.70257 19.1205 7.70257 19.5578C7.70257 19.9971 8.06102 20.3431 8.50038 20.3431Z",
+  macProFill:
+    "M3.064 21.631h14.04c2.036 0 3.074-1.01 3.074-3.022V5.796c0-2.015-1.038-3.033-3.074-3.033H3.064C1.017 2.763 0 3.781 0 5.796v12.813c0 2.015 1.017 3.022 3.064 3.022m5.922-6.036c-.471 0-.797-.436-1.171-.957-.438-.629-.789-1.584-.789-2.503 0-1.487.947-2.259 1.9-2.259.496 0 .907.324 1.222.324.29 0 .762-.349 1.329-.349.218 0 .992.025 1.5.76a1.7 1.7 0 0 0-.811 1.451c0 1.115.982 1.5 1.007 1.513-.013.036-.146.557-.511 1.088-.326.448-.664.932-1.185.932-.507 0-.65-.303-1.244-.303-.558 0-.786.303-1.247.303m1.21-5.806c-.048 0-.083-.008-.098-.033-.012-.013-.012-.062-.012-.123 0-.388.172-.797.39-1.04.289-.305.747-.546 1.121-.558a.5.5 0 0 1 .013.145c0 .388-.158.774-.386 1.065-.254.314-.7.544-1.028.544m-7.57 14.735H6.19a.734.734 0 0 0 .736-.736.735.735 0 0 0-.736-.745H2.626a.735.735 0 0 0-.734.745c0 .408.328.736.734.736m1.043-.789h1.479v-2.928H3.669Zm10.308.789h3.563a.734.734 0 0 0 .736-.736.735.735 0 0 0-.736-.745h-3.563a.74.74 0 0 0 0 1.48m1.043-.789h1.48v-2.928h-1.48ZM3.67 3.538h1.478V.734A.73.73 0 0 0 4.414 0a.73.73 0 0 0-.745.734Zm11.35 0h1.48V.734A.73.73 0 0 0 15.765 0a.73.73 0 0 0-.745.734Z",
+  serverRack:
+    "M18.014 4.818a1.26 1.26 0 0 0 1.233-1.245c0-.679-.557-1.258-1.233-1.258-.667 0-1.248.579-1.248 1.258 0 .676.581 1.258 1.248 1.245m0 5.408a1.257 1.257 0 0 0 1.233-1.245c0-.679-.557-1.258-1.233-1.258-.667 0-1.248.579-1.248 1.258 0 .677.581 1.258 1.248 1.245m0 5.408a1.26 1.26 0 0 0 1.233-1.245c0-.679-.557-1.258-1.233-1.258-.667 0-1.248.579-1.248 1.258 0 .677.581 1.258 1.248 1.245m4.16-8.611V5.545H.875v1.478Zm0 5.44v-1.478H.875v1.477ZM3.065 17.99h16.89c2.047 0 3.064-1.022 3.064-3.033V3.041c0-2.011-1.017-3.033-3.064-3.033H3.064C1.028.008 0 1.025 0 3.041v11.917c0 2.015 1.028 3.033 3.064 3.033m.025-1.581c-.976 0-1.518-.522-1.518-1.529V3.117c0-1.016.542-1.528 1.518-1.528h16.84c.967 0 1.518.512 1.518 1.528v11.764c0 1.007-.55 1.529-1.517 1.529Z",
 };
 
-const sfSymbolCandidates: Partial<Record<DeviceKind, readonly string[]>> = {
-  macbook: ["macbook", "laptopcomputer"],
-  mac_mini: ["macmini.fill"],
-  mac_studio: ["macstudio.fill"],
-  imac: ["desktopcomputer"],
-  mac_pro: ["macpro.gen3.fill"],
-  linux: ["server.rack"],
+const BRAND_OS_PATHS = {
+  ubuntuCoF:
+    "M41.133 110.633c-9.419 0-17.05 7.631-17.05 17.05 0 9.414 7.631 17.046 17.05 17.046 9.415 0 17.046-7.632 17.046-17.046 0-9.419-7.631-17.05-17.046-17.05m121.715 77.478c-8.153 4.71-10.95 15.13-6.24 23.279 4.705 8.154 15.125 10.949 23.279 6.24 8.153-4.705 10.949-15.125 6.24-23.28-4.705-8.148-15.131-10.943-23.279-6.239m-84.686-60.428c0-16.846 8.368-31.73 21.171-40.742L86.87 66.067c-14.914 9.97-26.012 25.204-30.624 43.047 5.382 4.39 8.826 11.075 8.826 18.568 0 7.489-3.444 14.174-8.826 18.565C60.852 164.094 71.95 179.33 86.87 189.3l12.463-20.88c-12.803-9.007-21.171-23.89-21.171-40.737m49.792-49.797c26.013 0 47.355 19.944 49.595 45.38l24.29-.358c-1.194-18.778-9.398-35.636-22.002-48.032-6.482 2.449-13.97 2.074-20.44-1.656-6.483-3.741-10.548-10.052-11.659-16.902a74.3 74.3 0 0 0-19.785-2.69 73.8 73.8 0 0 0-32.819 7.663l11.845 21.227a49.6 49.6 0 0 1 20.975-4.632m0 99.59a49.6 49.6 0 0 1-20.974-4.632l-11.845 21.225a73.7 73.7 0 0 0 32.82 7.671 74 74 0 0 0 19.784-2.697c1.111-6.85 5.177-13.155 11.658-16.902 6.476-3.737 13.959-4.105 20.44-1.656 12.605-12.396 20.808-29.254 22.004-48.032l-24.297-.358c-2.235 25.443-23.576 45.38-49.59 45.38m34.888-110.231c8.154 4.708 18.575 1.92 23.279-6.234 4.71-8.154 1.92-18.575-6.234-23.285-8.154-4.704-18.574-1.91-23.285 6.244-4.703 8.15-1.908 18.57 6.24 23.275",
+  debianSwirl:
+    "M13.88 12.685c-.4 0 .08.2.601.28.14-.1.27-.22.39-.33a3.001 3.001 0 01-.99.05m2.14-.53c.23-.33.4-.69.47-1.06-.06.27-.2.5-.33.73-.75.47-.07-.27 0-.56-.8 1.01-.11.6-.14.89m.781-2.05c.05-.721-.14-.501-.2-.221.07.04.13.5.2.22M12.38.31c.2.04.45.07.42.12.23-.05.28-.1-.43-.12m.43.12l-.15.03.14-.01V.43m6.633 9.944c.02.64-.2.95-.38 1.5l-.35.181c-.28.54.03.35-.17.78-.44.39-1.34 1.22-1.62 1.301-.201 0 .14-.25.19-.34-.591.4-.481.6-1.371.85l-.03-.06c-2.221 1.04-5.303-1.02-5.253-3.842-.03.17-.07.13-.12.2a3.551 3.552 0 012.001-3.501 3.361 3.362 0 013.732.48 3.341 3.342 0 00-2.721-1.3c-1.18.01-2.281.76-2.651 1.57-.6.38-.67 1.47-.93 1.661-.361 2.601.66 3.722 2.38 5.042.27.19.08.21.12.35a4.702 4.702 0 01-1.53-1.16c.23.33.47.66.8.91-.55-.18-1.27-1.3-1.48-1.35.93 1.66 3.78 2.921 5.261 2.3a6.203 6.203 0 01-2.33-.28c-.33-.16-.77-.51-.7-.57a5.802 5.803 0 005.902-.84c.44-.35.93-.94 1.07-.95-.2.32.04.16-.12.44.44-.72-.2-.3.46-1.24l.24.33c-.09-.6.74-1.321.66-2.262.19-.3.2.3 0 .97.29-.74.08-.85.15-1.46.08.2.18.42.23.63-.18-.7.2-1.2.28-1.6-.09-.05-.28.3-.32-.53 0-.37.1-.2.14-.28-.08-.05-.26-.32-.38-.861.08-.13.22.33.34.34-.08-.42-.2-.75-.2-1.08-.34-.68-.12.1-.4-.3-.34-1.091.3-.25.34-.74.54.77.84 1.96.981 2.46-.1-.6-.28-1.2-.49-1.76.16.07-.26-1.241.21-.37A7.823 7.824 0 0017.702 1.6c.18.17.42.39.33.42-.75-.45-.62-.48-.73-.67-.61-.25-.65.02-1.06 0C15.082.73 14.862.8 13.8.4l.05.23c-.77-.25-.9.1-1.73 0-.05-.04.27-.14.53-.18-.741.1-.701-.14-1.431.03.17-.13.36-.21.55-.32-.6.04-1.44.35-1.18.07C9.6.68 7.847 1.3 6.867 2.22L6.838 2c-.45.54-1.96 1.611-2.08 2.311l-.131.03c-.23.4-.38.85-.57 1.261-.3.52-.45.2-.4.28-.6 1.22-.9 2.251-1.16 3.102.18.27 0 1.65.07 2.76-.3 5.463 3.84 10.776 8.363 12.006.67.23 1.65.23 2.49.25-.99-.28-1.12-.15-2.08-.49-.7-.32-.85-.7-1.34-1.13l.2.35c-.971-.34-.57-.42-1.361-.67l.21-.27c-.31-.03-.83-.53-.97-.81l-.34.01c-.41-.501-.63-.871-.61-1.161l-.111.2c-.13-.21-1.52-1.901-.8-1.511-.13-.12-.31-.2-.5-.55l.14-.17c-.35-.44-.64-1.02-.62-1.2.2.24.32.3.45.33-.88-2.172-.93-.12-1.601-2.202l.15-.02c-.1-.16-.18-.34-.26-.51l.06-.6c-.63-.74-.18-3.102-.09-4.402.07-.54.53-1.1.88-1.981l-.21-.04c.4-.71 2.341-2.872 3.241-2.761.43-.55-.09 0-.18-.14.96-.991 1.26-.7 1.901-.88.7-.401-.6.16-.27-.151 1.2-.3.85-.7 2.421-.85.16.1-.39.14-.52.26 1-.49 3.151-.37 4.562.27 1.63.77 3.461 3.011 3.531 5.132l.08.02c-.04.85.13 1.821-.17 2.711l.2-.42",
+  archPeak:
+    "M127.976 0c-11.397 27.936-18.27 46.21-30.959 73.315 7.78 8.245 17.329 17.846 32.837 28.69-16.673-6.859-28.045-13.746-36.544-20.892C77.07 114.992 51.63 163.25 0 256c40.579-23.422 72.035-37.863 101.35-43.373a74.3 74.3 0 0 1-1.926-17.378l.049-1.3c.644-25.992 14.168-45.98 30.188-44.624 16.02 1.357 28.473 23.542 27.83 49.535-.122 4.89-.674 9.596-1.638 13.96C184.851 218.49 215.97 232.894 256 256c-7.893-14.529-14.938-27.626-21.666-40.1-10.598-8.212-21.652-18.9-44.2-30.47 15.498 4.025 26.595 8.67 35.244 13.863C156.973 71.958 151.434 55.038 127.976 0",
+  nixA:
+    "M50.732 43.771L20.525 96.428l-7.052-12.033 8.14-14.103-16.167-.042L2 64.237l3.519-6.15 23.013.073 8.27-14.352zm2.318 42.094l60.409.003-6.827 12.164-16.205-.045 8.047 14.115-3.45 6.01-7.05.008-11.445-20.097-16.483-.034zm35.16-23.074l-30.202-52.66L71.888 10l8.063 14.148 8.12-14.072 6.897.002 3.532 6.143-11.57 20.024 8.213 14.386z",
+  nixB:
+    "m39.831 65.463 30.202 52.66-13.88.131-8.063-14.148-8.12 14.072-6.897-.002-3.532-6.143 11.57-20.024-8.213-14.386zm35.08-23.207-60.409-.003L21.33 30.09l16.204.045-8.047-14.115 3.45-6.01 7.051-.01 11.444 20.097 16.484.034zm2.357 42.216 30.207-52.658 7.052 12.034-8.141 14.102 16.168.043L126 64.006l-3.519 6.15-23.013-.073-8.27 14.352z",
+  win11: "M0 0h121.329v121.329H0zm134.671 0H256v121.329H134.671zM0 134.671h121.329V256H0zm134.671 0H256V256H134.671z",
 };
 
-const sfDataCache = new Map<DeviceKind, string>();
-const sfPending = new Map<DeviceKind, Promise<string>>();
-
-function loadSFSymbolForKind(kind: DeviceKind): Promise<string> {
-  const cached = sfDataCache.get(kind);
-  if (cached !== undefined) return Promise.resolve(cached);
-  const inflight = sfPending.get(kind);
-  if (inflight) return inflight;
-  const names = sfSymbolCandidates[kind];
-  const fn = typeof window !== "undefined" ? window.hermesh?.sfSymbol : undefined;
-  if (!names?.length || !fn || window.hermesh?.platform !== "darwin") {
-    sfDataCache.set(kind, "");
-    return Promise.resolve("");
-  }
-  const p = (async () => {
-    for (const name of names) {
-      try {
-        const url = await fn(name);
-        if (url) {
-          sfDataCache.set(kind, url);
-          return url;
-        }
-      } catch {
-        // Fall through to next candidate or SVG fallback.
-      }
-    }
-    sfDataCache.set(kind, "");
-    return "";
-  })();
-  sfPending.set(kind, p);
-  return p;
+function AppleMark({ cx, cy, height, fill, fillOpacity }: { cx: number; cy: number; height: number; fill: string; fillOpacity?: number }) {
+  const s = +(height / 24).toFixed(5);
+  const tx = +(cx - 12.1 * s).toFixed(3);
+  const ty = +(cy - 12.0 * s).toFixed(3);
+  return (
+    <g transform={`translate(${tx} ${ty}) scale(${s})`}>
+      <path d={OFFICIAL_APPLE_PATH} fill={fill} fillOpacity={fillOpacity} stroke="none" />
+    </g>
+  );
 }
 
-export function DeviceIcon({ machine, kind: explicitKind, className = "" }: { machine?: MachineDeviceSource; kind?: DeviceKind; className?: string }) {
+export function DeviceIcon({
+  machine,
+  kind: explicitKind,
+  visualKind: explicitVisualKind,
+  lit: explicitLit,
+  className = "",
+}: {
+  machine?: MachineDeviceSource;
+  kind?: DeviceKind;
+  visualKind?: MachineVisualKind;
+  lit?: boolean;
+  className?: string;
+}) {
+  const rawId = useId();
+  const gid = rawId.replace(/[^a-zA-Z0-9_-]/g, "");
   const kind = explicitKind ?? machineDeviceKind(machine);
-  const [sfUrl, setSfUrl] = useState<string>(() => sfDataCache.get(kind) ?? "");
+  const vKind: MachineVisualKind = explicitVisualKind ?? (explicitKind ? explicitKind : machineVisualKind(machine));
+  const isLit = explicitLit ?? (machine ? isMachineLit(machineConnectionState(machine)) : true);
 
-  useEffect(() => {
-    const cached = sfDataCache.get(kind);
-    if (cached !== undefined) {
-      setSfUrl(cached);
-      return;
-    }
-    let alive = true;
-    void loadSFSymbolForKind(kind).then((url) => {
-      if (alive) setSfUrl(url);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [kind]);
+  const metalId = `${gid}-m`;
+  const scrId = `${gid}-s`;
 
-  if (sfUrl) {
-    const mask = `url("${sfUrl}")`;
-    return (
-      <span
-        className={`ic sf-ic ${className}`}
-        data-device-kind={kind}
-        aria-hidden="true"
-        style={{ maskImage: mask, WebkitMaskImage: mask }}
-      />
-    );
-  }
+  const metalDefs = isLit ? (
+    <linearGradient id={metalId} x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" style={{ stopColor: "var(--env-metal-hi)" }} />
+      <stop offset="52%" style={{ stopColor: "var(--env-metal-mid)" }} />
+      <stop offset="100%" style={{ stopColor: "var(--env-metal-lo)" }} />
+    </linearGradient>
+  ) : (
+    <linearGradient id={metalId} x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" style={{ stopColor: "var(--env-unlit-hi)" }} />
+      <stop offset="100%" style={{ stopColor: "var(--env-unlit-lo)" }} />
+    </linearGradient>
+  );
+
+  const metalFill = `url(#${metalId})`;
+  const metalRim = isLit ? "var(--env-metal-rim)" : "var(--env-unlit-rim)";
+
   return (
     <svg
-      className={`ic ${className}`}
+      className={`ic dev-ic ${className}`.trim()}
       data-device-kind={kind}
-      viewBox="0 0 16 16"
+      data-visual-kind={vKind}
+      data-lit={isLit ? "true" : "false"}
+      viewBox="0 0 24 24"
       aria-hidden="true"
-      dangerouslySetInnerHTML={{ __html: deviceFillGlyphs[kind] }}
-    />
+    >
+      {vKind === "macbook" && (
+        <>
+          <defs>
+            {metalDefs}
+            {isLit ? (
+              <linearGradient id={scrId} x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#38bdf8" />
+                <stop offset="48%" stopColor="#6366f1" />
+                <stop offset="82%" stopColor="#a855f7" />
+                <stop offset="100%" stopColor="#fb7185" />
+              </linearGradient>
+            ) : (
+              <linearGradient id={scrId} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" style={{ stopColor: "var(--env-screen-off-hi)" }} />
+                <stop offset="100%" style={{ stopColor: "var(--env-screen-off-lo)" }} />
+              </linearGradient>
+            )}
+          </defs>
+          <g transform="translate(1.7 5.95) scale(0.73169)">
+            <rect x="4.1" y="0.9" width="19.9" height="13.2" rx="1.2" fill={isLit ? "#0e121a" : "var(--env-unlit-well)"} stroke="none" />
+            <path d={SF_DEVICE_PATHS.mbpScreen} fill={`url(#${scrId})`} stroke="none" />
+            <path
+              d={isLit ? "M4.82 2.1h9.6l-4.2 11.58H4.82z" : "M4.82 2.1h6.5l-3.0 11.58H4.82z"}
+              fill="#fff"
+              fillOpacity={isLit ? 0.18 : 0.04}
+              stroke="none"
+            />
+            <path d={SF_DEVICE_PATHS.mbpNotch} fill={isLit ? "#0e121a" : "var(--env-screen-off-lo)"} stroke="none" />
+            <path d={SF_DEVICE_PATHS.mbpBody} fill={metalFill} stroke={metalRim} strokeWidth="0.35" />
+          </g>
+          {isLit && <AppleMark cx={12} cy={11.85} height={3.55} fill="#ffffff" fillOpacity={0.9} />}
+        </>
+      )}
+
+      {vKind === "mac_studio" && (
+        <>
+          <defs>{metalDefs}</defs>
+          <rect x="6.5" y="16.55" width="11" height="1.4" rx="0.55" fill={isLit ? "var(--env-foot-fill)" : "var(--env-unlit-well)"} stroke="none" />
+          <rect x="4.1" y="11.3" width="15.8" height="4.4" rx="1.2" fill={isLit ? "var(--env-port-well)" : "var(--env-unlit-well)"} stroke="none" />
+          <g transform="translate(2.4 6.5) scale(0.80308)">
+            <path d={SF_DEVICE_PATHS.studioFill} fill={metalFill} stroke={metalRim} strokeWidth="0.35" />
+          </g>
+          <AppleMark cx={12} cy={9.8} height={3.45} fill={isLit ? "var(--env-apple-etch)" : "var(--env-unlit-etch)"} fillOpacity={isLit ? 0.82 : 0.52} />
+          {isLit ? (
+            <>
+              <circle cx="18.27" cy="13.56" r="1.65" fill="#30d158" fillOpacity={0.34} stroke="none" />
+              <circle cx="18.27" cy="13.56" r="0.82" fill="#ffffff" stroke="none" />
+            </>
+          ) : (
+            <circle cx="18.27" cy="13.56" r="0.72" fill="var(--env-screen-off-lo)" stroke="none" />
+          )}
+        </>
+      )}
+
+      {vKind === "mac_mini" && (
+        <>
+          <defs>{metalDefs}</defs>
+          <rect x="6.6" y="15.45" width="10.8" height="1.35" rx="0.55" fill={isLit ? "var(--env-foot-fill)" : "var(--env-unlit-well)"} stroke="none" />
+          <rect x="4" y="10.6" width="16" height="3.8" rx="1" fill={isLit ? "var(--env-port-well)" : "var(--env-unlit-well)"} stroke="none" />
+          <g transform="translate(2.1 7.75) scale(0.78042)">
+            <path d={SF_DEVICE_PATHS.miniM4Fill} fill={metalFill} stroke={metalRim} strokeWidth="0.35" />
+          </g>
+          <AppleMark cx={11.55} cy={11.82} height={3.05} fill={isLit ? "var(--env-apple-etch)" : "var(--env-unlit-etch)"} fillOpacity={isLit ? 0.82 : 0.52} />
+          {isLit ? (
+            <>
+              <circle cx="18.33" cy="12.59" r="1.5" fill="#30d158" fillOpacity={0.34} stroke="none" />
+              <circle cx="18.33" cy="12.59" r="0.76" fill="#ffffff" stroke="none" />
+            </>
+          ) : (
+            <circle cx="18.33" cy="12.59" r="0.68" fill="var(--env-screen-off-lo)" stroke="none" />
+          )}
+        </>
+      )}
+
+      {vKind === "imac" && (
+        <>
+          <defs>
+            {metalDefs}
+            {isLit ? (
+              <linearGradient id={scrId} x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#22d3ee" />
+                <stop offset="50%" stopColor="#3b82f6" />
+                <stop offset="100%" stopColor="#8b5cf6" />
+              </linearGradient>
+            ) : (
+              <linearGradient id={scrId} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" style={{ stopColor: "var(--env-screen-off-hi)" }} />
+                <stop offset="100%" style={{ stopColor: "var(--env-screen-off-lo)" }} />
+              </linearGradient>
+            )}
+          </defs>
+          <g transform="translate(2.3 3.52) scale(0.83369)">
+            <path d={SF_DEVICE_PATHS.imacScreen} fill={`url(#${scrId})`} stroke="none" />
+            <path
+              d={isLit ? "M1.6 2.25h9.5L6.8 12.58H1.6z" : "M1.6 2.25h6.5L4.6 12.58H1.6z"}
+              fill="#fff"
+              fillOpacity={isLit ? 0.18 : 0.04}
+              stroke="none"
+            />
+            <path d={SF_DEVICE_PATHS.imacBody} fill={metalFill} stroke={metalRim} strokeWidth="0.32" />
+          </g>
+          <AppleMark cx={12} cy={15.78} height={2.35} fill={isLit ? "var(--env-apple-etch)" : "var(--env-unlit-etch)"} fillOpacity={isLit ? 0.82 : 0.48} />
+        </>
+      )}
+
+      {vKind === "mac_pro" && (
+        <>
+          <defs>{metalDefs}</defs>
+          <rect x="6.5" y="6.8" width="11" height="10.2" rx="1.5" fill={isLit ? "var(--env-port-well)" : "var(--env-unlit-well)"} stroke="none" />
+          <g transform="translate(4.286 2.2) scale(0.76455)">
+            <path d={SF_DEVICE_PATHS.macProFill} fill={metalFill} stroke={metalRim} strokeWidth="0.35" />
+          </g>
+          {isLit && <circle cx="16.35" cy="6.45" r="0.68" fill="#30d158" stroke="none" />}
+        </>
+      )}
+
+      {vKind === "linux_ubuntu" && (
+        <>
+          <defs>
+            {isLit ? (
+              <linearGradient id={scrId} x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#ff6633" />
+                <stop offset="100%" stopColor="#dd4814" />
+              </linearGradient>
+            ) : (
+              metalDefs
+            )}
+          </defs>
+          <circle cx="12" cy="12" r="9.4" fill={isLit ? `url(#${scrId})` : metalFill} stroke="none" />
+          <g transform="translate(2.6 2.6) scale(0.07344)">
+            <path d={BRAND_OS_PATHS.ubuntuCoF} fill={isLit ? "#ffffff" : "var(--env-unlit-etch)"} fillOpacity={isLit ? 1 : 0.68} stroke="none" />
+          </g>
+        </>
+      )}
+
+      {vKind === "linux_debian" && (
+        <>
+          <defs>
+            {isLit ? (
+              <linearGradient id={scrId} x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#e11d48" />
+                <stop offset="100%" stopColor="#a80030" />
+              </linearGradient>
+            ) : (
+              metalDefs
+            )}
+          </defs>
+          <circle cx="12" cy="12" r="9.4" fill={isLit ? `url(#${scrId})` : metalFill} stroke="none" />
+          <g transform="translate(4.4 4.2) scale(0.64)">
+            <path d={BRAND_OS_PATHS.debianSwirl} fill={isLit ? "#ffffff" : "var(--env-unlit-etch)"} fillOpacity={isLit ? 1 : 0.7} stroke="none" />
+          </g>
+        </>
+      )}
+
+      {vKind === "linux_arch" && (
+        <>
+          <defs>
+            {isLit ? (
+              <linearGradient id={scrId} x1="0" y1="0" x2="0.8" y2="1">
+                <stop offset="0%" stopColor="#38bdf8" />
+                <stop offset="100%" stopColor="#1793d1" />
+              </linearGradient>
+            ) : (
+              metalDefs
+            )}
+          </defs>
+          <g transform="translate(2.6 2.6) scale(0.07344)">
+            <path d={BRAND_OS_PATHS.archPeak} fill={isLit ? `url(#${scrId})` : metalFill} stroke="none" />
+          </g>
+        </>
+      )}
+
+      {vKind === "linux_nixos" && (
+        <g transform="translate(2.2 2.2) scale(0.15313)">
+          <path d={BRAND_OS_PATHS.nixA} fill={isLit ? "#7ebae4" : "var(--env-unlit-hi)"} fillRule="evenodd" stroke="none" />
+          <path d={BRAND_OS_PATHS.nixB} fill={isLit ? "#5277c3" : "var(--env-unlit-lo)"} fillRule="evenodd" stroke="none" />
+        </g>
+      )}
+
+      {vKind === "linux" && (
+        <>
+          <defs>{metalDefs}</defs>
+          <rect x="3.5" y="5.5" width="17" height="13" rx="2.1" fill={isLit ? "var(--env-port-well)" : "var(--env-unlit-well)"} stroke="none" />
+          <g transform="translate(2.6 4.65) scale(0.81675)">
+            <path d={SF_DEVICE_PATHS.serverRack} fill={metalFill} stroke="none" />
+          </g>
+          {isLit ? (
+            <>
+              <circle cx="17.31" cy="7.57" r="0.88" fill="#30d158" stroke="none" />
+              <circle cx="17.31" cy="11.99" r="0.88" fill="#30d158" stroke="none" />
+              <circle cx="17.31" cy="16.41" r="0.88" fill="#38bdf8" stroke="none" />
+            </>
+          ) : (
+            <>
+              <circle cx="17.31" cy="7.57" r="0.78" fill="var(--env-screen-off-lo)" stroke="none" />
+              <circle cx="17.31" cy="11.99" r="0.78" fill="var(--env-screen-off-lo)" stroke="none" />
+              <circle cx="17.31" cy="16.41" r="0.78" fill="var(--env-screen-off-lo)" stroke="none" />
+            </>
+          )}
+        </>
+      )}
+
+      {vKind === "windows" && (
+        <>
+          <defs>
+            {isLit ? (
+              <linearGradient id={scrId} x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#4cc2ff" />
+                <stop offset="52%" stopColor="#0078d4" />
+                <stop offset="100%" stopColor="#005fb8" />
+              </linearGradient>
+            ) : (
+              metalDefs
+            )}
+          </defs>
+          <g transform="translate(3.2 3.2) scale(0.06875)">
+            <path d={BRAND_OS_PATHS.win11} fill={isLit ? `url(#${scrId})` : metalFill} stroke="none" />
+          </g>
+        </>
+      )}
+    </svg>
+  );
+}
+
+/** Unified environment hardware badge with Lit/Unlit craft artwork and top-left corner status dot. */
+export function EnvironmentBadge({
+  machine,
+  state: explicitState,
+  size = "md",
+  tiled = false,
+  showDot = true,
+  className = "",
+}: {
+  machine?: MachineDeviceSource;
+  state?: MachineConnectionState;
+  size?: "sm" | "md" | "lg" | "xl";
+  tiled?: boolean;
+  showDot?: boolean;
+  className?: string;
+}) {
+  const st = explicitState ?? machineConnectionState(machine);
+  const lit = isMachineLit(st);
+  const standby = st === "connecting" || st === "paused";
+  return (
+    <span
+      className={`env-badge env-${size} ${tiled ? "tiled" : ""} ${lit ? "is-lit" : "is-unlit"} ${standby ? "st-standby" : ""} ${className}`.trim()}
+      data-env-state={st}
+      data-env-lit={lit ? "true" : "false"}
+    >
+      <DeviceIcon machine={machine} lit={lit} className="env-dev-art" />
+      {showDot && <i className={`env-st-dot ${st}`} aria-hidden="true" />}
+    </span>
   );
 }
 

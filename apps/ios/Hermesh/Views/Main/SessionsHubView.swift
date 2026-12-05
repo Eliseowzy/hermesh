@@ -432,19 +432,12 @@ struct SessionsHubView: View {
         let selected = selectedMachineID == m.machineID
         let st = pillState(for: m)
         let isOffline: Bool = if case .offline = st { true } else { false }
-        let isMuted = isOffline && !selected
-        let isConnecting: Bool = if case .connecting = st { true } else { false }
+        let isMuted = !badgeState(for: st).isLit && !selected
         let statusTag: (text: String, color: Color)? = switch st {
         case .online(_, let running):
             running > 0 ? ("· \(running)", .secondary) : nil
-        case .connecting(let reconnecting):
-            ("· \(String(localized: reconnecting ? "Reconnecting" : "Connecting…"))", .orange)
-        case .paused:
-            ("· \(String(localized: "Paused"))", .orange)
-        case .unreachable:
-            ("· \(String(localized: "Unreachable"))", .red)
-        case .offline:
-            ("· \(String(localized: "Offline"))", .secondary)
+        default:
+            nil
         }
         let a11yState: String = switch st {
         case .online: String(localized: "Online")
@@ -469,12 +462,14 @@ struct SessionsHubView: View {
             }
         } label: {
             HStack(spacing: 7) {
-                MachineDeviceIcon(machine: m, size: 12)
-                    .foregroundStyle(isMuted ? .secondary : .primary)
-                    .overlay(alignment: .topLeading) {
-                        pillIndicator(st)
-                            .offset(x: -3, y: -3)
-                    }
+                EnvironmentBadge(
+                    machine: m,
+                    explicitState: badgeState(for: st),
+                    size: .sm,
+                    tiled: false,
+                    cutoutColor: Color(.systemBackground),
+                    animationsPaused: animPaused
+                )
                 Text(verbatim: m.machineName)
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(isMuted ? .secondary : .primary)
@@ -483,7 +478,6 @@ struct SessionsHubView: View {
                         .font(.caption)
                         .foregroundStyle(tag.color)
                         .monospacedDigit()
-                        .shimmer(isConnecting, paused: animPaused)
                 }
             }
             .padding(.horizontal, 14)
@@ -492,7 +486,6 @@ struct SessionsHubView: View {
             .overlay {
                 Capsule().strokeBorder(strokeColor, style: strokeStyle)
             }
-            .opacity(isMuted ? 0.72 : 1)
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)
@@ -510,32 +503,13 @@ struct SessionsHubView: View {
         .accessibilityIdentifier("hub-env-\(m.machineName)")
     }
 
-    @ViewBuilder private func pillIndicator(_ st: PillConnectionState) -> some View {
+    private func badgeState(for st: PillConnectionState) -> EnvironmentConnectionState {
         switch st {
-        case .online(let highLatency, _):
-            let color: Color = highLatency ? .orange : .green
-            Circle()
-                .fill(color)
-                .frame(width: 7, height: 7)
-                .overlay { Circle().strokeBorder(Color(.systemBackground), lineWidth: 1.4) }
-                .shadow(color: color.opacity(0.45), radius: 2.5)
-        case .connecting:
-            PulsingMachineDot(color: .orange, paused: animPaused)
-        case .paused:
-            Circle()
-                .fill(Color.orange)
-                .frame(width: 7, height: 7)
-                .overlay { Circle().strokeBorder(Color(.systemBackground), lineWidth: 1.4) }
-        case .unreachable:
-            Circle()
-                .fill(Color.red)
-                .frame(width: 7, height: 7)
-                .overlay { Circle().strokeBorder(Color(.systemBackground), lineWidth: 1.4) }
-        case .offline:
-            Circle()
-                .fill(Color(.systemBackground))
-                .frame(width: 7, height: 7)
-                .overlay { Circle().strokeBorder(Color.secondary, lineWidth: 1.5) }
+        case .online(let highLatency, _): highLatency ? .slow : .online
+        case .connecting: .connecting
+        case .paused: .paused
+        case .unreachable: .unreachable
+        case .offline: .offline
         }
     }
 
@@ -596,45 +570,5 @@ struct SessionsHubView: View {
 private extension View {
     @ViewBuilder func pushedTitle(_ title: LocalizedStringKey, active: Bool) -> some View {
         if active { navigationTitle(title) } else { self }
-    }
-}
-
-/// Breathing indicator dot for machines that are connecting, reconnecting, or syncing inside `List`: the render
-/// server's (LayerLoop), which starts again whenever a reused cell puts it back in the window.
-private struct PulsingMachineDot: View {
-    let color: Color
-    let paused: Bool
-    @Environment(\.accessibilityReduceMotion) private var still
-
-    var body: some View {
-        if still || paused {
-            Circle()
-                .fill(color)
-                .frame(width: 7, height: 7)
-                .overlay { Circle().strokeBorder(Color(.systemBackground), lineWidth: 1.4) }
-        } else {
-            // A smooth 1.25 s breathing cycle: a halo going out and fading while the dot brightens, and back.
-            LayerLoop(key: UIColor(color)) { c in
-                let dot = CGRect(x: (c.size.width - 7) / 2, y: (c.size.height - 7) / 2, width: 7, height: 7)
-                let fill = c.color(UIColor(color))
-                let halo = CAShapeLayer(), core = CAShapeLayer(), edge = CAShapeLayer()
-                for l in [halo, core, edge] {
-                    l.frame = dot
-                    l.path = UIBezierPath(ovalIn: l.bounds).cgPath
-                    c.host.addSublayer(l)
-                }
-                halo.fillColor = fill
-                halo.opacity = 0
-                core.fillColor = fill
-                edge.path = UIBezierPath(ovalIn: edge.bounds.insetBy(dx: 0.65, dy: 0.65)).cgPath
-                edge.fillColor = nil
-                edge.strokeColor = c.color(.systemBackground)
-                edge.lineWidth = 1.3
-                c.loop(c.basic("transform.scale", from: 1, to: 12.0 / 7, duration: 0.625, timing: .sine, reverses: true), on: halo, key: "grow", period: 1.25)
-                c.loop(c.basic("opacity", from: 0.32, to: 0, duration: 0.625, timing: .sine, reverses: true), on: halo, key: "fade", period: 1.25)
-                c.loop(c.basic("opacity", from: 0.45, to: 1, duration: 0.625, timing: .sine, reverses: true), on: core, key: "glow", period: 1.25)
-            }
-            .frame(width: 12, height: 12)
-        }
     }
 }

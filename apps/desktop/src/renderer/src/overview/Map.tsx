@@ -7,7 +7,7 @@ import { AgentLogo, agentName, grantColor, Mark, type GrantLook } from "@hermesh
 import { i18n } from "../../../shared/i18n";
 import { grantFace } from "../components";
 import { problemShort, problemsOf, severe } from "../health";
-import { DeviceIcon, Icon } from "../icons";
+import { EnvironmentBadge, Icon } from "../icons";
 import { hostOf } from "../sheets/Pairing";
 import { useStore } from "../store";
 import { isWindowHidden, onWindowHiddenChange } from "../visibility";
@@ -278,7 +278,7 @@ export function LinkMap({ pick, onPick, now }: { pick: string; onPick: (key: str
               onClick={() => toggle(n.key)}
               onMenu={() => machineMenu(n.machine)}
             >
-              <span className="lm-ic"><DeviceIcon machine={n.machine} /></span>
+              <EnvironmentBadge machine={n.machine} tiled />
               <span className="lm-t">
                 <b>{n.machine.local ? t("thisMac") : n.machine.machineName}</b>
                 <span className="lm-agents">
@@ -393,13 +393,11 @@ function ThisMacHub() {
   );
 }
 
-/** A machine node's last word: what keeps it from working, paused, or offline. */
+/** A machine node's last word: what keeps it from working when online (offline & paused are shown on its badge). */
 function MachineMeta({ m }: { m: Machine }) {
-  const { t } = useTranslation("overview");
   const p = problemsOf(m)[0];
   if (p && m.online) return <small className={`lm-meta ${severe(p) ? "bad" : "warn"}`}>{problemShort(p)}</small>;
-  if (m.status?.paused) return <small className="lm-meta">{t("map.paused")}</small>;
-  return m.online ? null : <small className="lm-meta">{t("map.offline")}</small>;
+  return null;
 }
 
 /**

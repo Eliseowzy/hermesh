@@ -3,9 +3,9 @@ import { Trans, useTranslation } from "react-i18next";
 import type { Machine } from "@hermesh/proto/local";
 import { codingAgentTitle, type AgentPresence } from "@hermesh/core";
 import { AgentLogo, AgentTile } from "@hermesh/ui";
-import { DeviceIcon, Icon } from "../icons";
+import { EnvironmentBadge, Icon } from "../icons";
 import { Cat } from "../her/Cat";
-import { environments, pickEnvironment, reachable } from "../her/environments";
+import { environments, pickEnvironment } from "../her/environments";
 import { MenuButton } from "../her/menus";
 import { nextWhoForKey, type Who } from "./presenceKeys";
 import "./presence.css";
@@ -287,9 +287,8 @@ export function HerAsk({
   const { t } = useTranslation("thread");
   const label = (
     <>
-      <Cat small />
+      <EnvironmentBadge machine={machine} size="sm" />
       <span className="lbl">{t("launch.herWhere", { machine: machine.machineName })}</span>
-      {!reachable(machine) && <span className="pr-off">· {t("launch.offlineQueues")}</span>}
     </>
   );
   return (
@@ -327,15 +326,8 @@ export function HerAsk({
                   onClick={() => (close(), onMachine(m.machineId))}
                 >
                   <span className="ck">{m.machineId === machine.machineId && <Icon name="check" className="sm" />}</span>
-                  <DeviceIcon machine={m} />
-                  {reachable(m) ? (
-                    <span>{m.machineName}</span>
-                  ) : (
-                    <span className="two">
-                      {m.machineName}
-                      <span>{t("launch.offlineQueues")}</span>
-                    </span>
-                  )}
+                  <EnvironmentBadge machine={m} tiled />
+                  <span>{m.machineName}</span>
                 </button>
               ))}
             </>

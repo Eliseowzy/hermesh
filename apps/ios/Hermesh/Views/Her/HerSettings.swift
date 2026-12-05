@@ -229,7 +229,10 @@ private struct HerPageBody: View {
                     HerRowLabel(chevron: true) {
                         Text("Environment")
                         Spacer(minLength: 12)
-                        Text(machine.machineName).foregroundStyle(.secondary).lineLimit(1)
+                        HStack(spacing: 6) {
+                            EnvironmentBadge(machine: machine, size: .sm, tiled: false)
+                            Text(machine.machineName).foregroundStyle(.secondary).lineLimit(1)
+                        }
                     }
                 }
                 .buttonStyle(HerRowStyle())
@@ -631,17 +634,18 @@ struct HerChoices: View {
         case .offline: m.hasLastSeen ? String(localized: "Offline · seen \(agoText(m.lastSeen.date, now: model.now))") : String(localized: "Offline")
         case .unsupported(let why): String(localized: "Can’t run Her: \(why)")
         // Its operating system once it has answered.
-        case nil: m.hasStatus ? String(localized: "Online · \(platformText(m.status.platform))") : String(localized: "Online")
+        case nil: m.hasStatus ? platformText(m.status.platform) : ""
         }
         // In the largest text sizes the button goes under the machine, whose name then has the row's width.
         let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 12))
         return layout {
             HStack(spacing: 12) {
-                MachineDeviceIcon(machine: m, size: 16).frame(width: 36, height: 36)
-                    .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                EnvironmentBadge(machine: m, size: .lg, tiled: true, cutoutColor: Color(.secondarySystemBackground))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(m.machineName).font(.subheadline.weight(.semibold))
-                    Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(size.isAccessibilitySize ? nil : 2)
+                    if !detail.isEmpty {
+                        Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(size.isAccessibilitySize ? nil : 2)
+                    }
                     if herData(m) { Text("Her’s data from before is still here").font(.caption).foregroundStyle(.secondary) }
                 }
             }

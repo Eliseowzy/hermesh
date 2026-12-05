@@ -17,7 +17,7 @@ import { UpdateReminder } from "./update";
 import { ImportReminder } from "./importReminder";
 import { sessions as sessionApi } from "./api";
 import { AppMenuButton } from "./MainWindow";
-import { DeviceIcon, Icon } from "./icons";
+import { EnvironmentBadge, Icon } from "./icons";
 import { setSidebar } from "./layout";
 import { syncRunningAnimations, TitleShine } from "./runningMotion";
 import { unreadCount } from "./her/environments";
@@ -845,7 +845,7 @@ function Sessions({ now }: { now: Date }) {
                 onClick={() => toggleGroup(id, open)}
               >
                 {sec.grouping === "machine" && (
-                  <DeviceIcon machine={groupMachine} className={`grp-dev ${groupMachine && !groupMachine.online ? "off" : ""}`} />
+                  <EnvironmentBadge machine={groupMachine} size="sm" className="grp-dev" />
                 )}
                 <span className="grp-t">{sectionTitle(st, sec)}</span>
                 <span className="grp-tail">
@@ -1456,8 +1456,8 @@ function RowMark({ s, unread }: { s: Session; unread?: boolean }) {
   const { t } = useTranslation("common");
   if (s.status === SessionStatus.WAITING_INPUT || isQueuePaused(s)) return <span className="dot-w" role="img" aria-label={t(isQueuePaused(s) ? "status.queuePaused" : "status.waiting")} />;
   if (isFailed(s)) return <span className="dot-r" role="img" aria-label={t(s.status === SessionStatus.CRASHED ? "status.crashed" : "status.failed")} />;
-  // Its machine cannot be read now: say so, there is no mark for it.
-  if (s.status === SessionStatus.UNSPECIFIED) return <>{statusTitle(s.status)}</>;
+  // Its machine cannot be read now: show a compact offline indicator matching iOS instead of raw status text.
+  if (s.status === SessionStatus.UNSPECIFIED) return <span className="row-off" role="img" aria-label={statusTitle(s.status)}><Icon name="wifiOff" className="sm" /></span>;
   if (unread) return <span className="dot-u" role="img" aria-label={t("status.unreadCompleted")} />;
   const gitMark = sessionGitMark(s);
   if (gitMark === "pushed") return <span className="gmark pushed" role="img" aria-label={t("git.pushed")}><Icon name="gitPushed" /></span>;

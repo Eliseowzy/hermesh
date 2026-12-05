@@ -37,7 +37,7 @@ func classifyDevice(goos, productName, hwModel string) (string, string) {
 	case "windows":
 		return DeviceKindWindows, "Windows"
 	case "linux":
-		return DeviceKindLinux, "Linux"
+		return DeviceKindLinux, cleanLinuxModel(productName)
 	case "darwin":
 		model := cleanProductName(productName)
 		if kind := classifyMacString(model); kind != "" {
@@ -125,4 +125,71 @@ func parseIORegProductName(out string) string {
 		}
 	}
 	return ""
+}
+
+// parseOSRelease extracts a human-readable distro name from /etc/os-release content.
+func parseOSRelease(out string) string {
+	var id, name, pretty string
+	for _, line := range strings.Split(out, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		k, v, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		v = strings.Trim(strings.TrimSpace(v), `"'`)
+		switch k {
+		case "ID":
+			id = v
+		case "NAME":
+			name = v
+		case "PRETTY_NAME":
+			pretty = v
+		}
+	}
+	for _, candidate := range []string{id, name, pretty} {
+		if canon := canonicalLinuxDistro(candidate); canon != "" {
+			return canon
+		}
+	}
+	if name != "" {
+		return name
+	}
+	if pretty != "" {
+		return pretty
+	}
+	return ""
+}
+
+func cleanLinuxModel(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return "Linux"
+	}
+	if canon := canonicalLinuxDistro(s); canon != "" {
+		return canon
+	}
+	return s
+}
+
+func canonicalLinuxDistro(s string) string {
+	low := strings.ToLower(strings.TrimSpace(s))
+	switch {
+	case strings.Contains(low, "ubuntu"):
+		return "Ubuntu"
+	case strings.Contains(low, "debian"):
+		return "Debian"
+	case low == "arch" || strings.Contains(low, "arch linux") || strings.HasPrefix(low, "archlinux"):
+		return "Arch Linux"
+	case strings.Contains(low, "nixos") || low == "nix":
+		return "NixOS"
+	case strings.Contains(low, "fedora"):
+		return "Fedora"
+	case strings.Contains(low, "alpine"):
+		return "Alpine Linux"
+	default:
+		return ""
+	}
 }

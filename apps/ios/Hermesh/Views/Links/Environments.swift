@@ -273,23 +273,23 @@ struct EnvironmentView: View {
         .accessibilityIdentifier(id)
     }
 
-    /// Its icon, name, system, and a capsule: online and what runs there, or offline since when.
+    /// Its icon, name, system, and a capsule: online and what runs there, paused, or offline since when.
     private func hero(_ m: Machine) -> some View {
         let running = Int(m.status.runningSessions)
+        let st = model.environmentState(m)
         return VStack(spacing: 8) {
-            MachineDeviceIcon(machine: m, size: 34).foregroundStyle(.white)
-                .frame(width: 72, height: 72)
-                .background(Color.gray.gradient, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            EnvironmentBadge(machine: m, explicitState: st, size: .hero, tiled: true, showDot: false)
             HStack(spacing: 6) {
                 Text(m.machineName).font(.title2.bold())
                 if device(m) != nil { TrustedMark() }
             }
             Text(platformText(m.status.platform)).font(.subheadline).foregroundStyle(.secondary)
             HStack(spacing: 6) {
-                Circle().fill(m.online ? Color.green : .clear).strokeBorder(m.online ? .clear : Color.secondary, lineWidth: 1.5)
-                    .frame(width: 7, height: 7)
+                EnvironmentStatusDot(state: st, dotSize: 7.5, cutout: Color(.secondarySystemGroupedBackground))
                 if !m.online {
                     Text("Offline · last online \(m.hasLastSeen ? agoText(m.lastSeen.date, now: model.now) : String(localized: "a long time ago"))")
+                } else if m.status.paused {
+                    Text("Paused")
                 } else if running > 0 {
                     Text("Online · \(running) tasks running")
                 } else {

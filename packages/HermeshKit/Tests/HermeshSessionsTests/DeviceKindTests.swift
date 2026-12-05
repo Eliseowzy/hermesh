@@ -50,4 +50,31 @@ struct DeviceKindTests {
 
         #expect(machineDeviceKind(nil) == .linux)
     }
+
+    @Test func resolvesVisualDistrosAndConnectionStates() {
+        var ubuntu = Hermesh_Local_V1_Machine()
+        ubuntu.deviceKind = "linux"
+        ubuntu.status.deviceModel = "Ubuntu"
+        ubuntu.online = true
+        #expect(machineVisualKind(ubuntu) == .linuxUbuntu)
+        #expect(environmentConnectionState(ubuntu) == .online)
+        #expect(environmentConnectionState(ubuntu).isLit == true)
+
+        var arch = Hermesh_Local_V1_Machine()
+        arch.deviceKind = "linux"
+        arch.deviceModel = "Arch Linux"
+        arch.online = false
+        #expect(machineVisualKind(arch) == .linuxArch)
+        #expect(environmentConnectionState(arch) == .offline)
+        #expect(environmentConnectionState(arch).isLit == false)
+
+        var nix = Hermesh_Local_V1_Machine()
+        nix.deviceKind = "linux"
+        nix.machineName = "nixos-builder"
+        nix.online = true
+        nix.status.paused = true
+        #expect(machineVisualKind(nix) == .linuxNixos)
+        #expect(environmentConnectionState(nix) == .paused)
+        #expect(environmentConnectionState(nix).isLit == true)
+    }
 }

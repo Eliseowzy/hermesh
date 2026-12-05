@@ -142,13 +142,29 @@ struct LinkMapView: View {
                 }
             }
         case .environment:
+            let machine = model.machines.first { $0.machineID == n.id }
+            let st = model.environmentState(machine)
             box(n) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(n.title).font(.subheadline.weight(.medium)).lineLimit(1).minimumScaleFactor(0.82)
-                    HStack(spacing: 3.5) { ForEach(n.agents.prefix(5), id: \.self) { AgentLogo(id: $0, size: 15) } }.frame(height: 15)
+                    HStack(spacing: 6) {
+                        EnvironmentBadge(
+                            machine: machine,
+                            explicitState: machine == nil ? (n.offline ? .offline : .online) : st,
+                            size: .sm,
+                            tiled: false,
+                            cutoutColor: Color(.tertiarySystemGroupedBackground)
+                        )
+                        Text(n.title)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(n.offline ? .secondary : .primary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.82)
+                    }
+                    if !n.agents.isEmpty {
+                        HStack(spacing: 3.5) { ForEach(n.agents.prefix(5), id: \.self) { AgentLogo(id: $0, size: 15) } }.frame(height: 15)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .opacity(n.offline ? 0.45 : 1)
             }
             .accessibilityLabel(Text(verbatim: ([n.title] + n.agents.map(agentTitle)).joined(separator: ", ")))
         case .more(let count):

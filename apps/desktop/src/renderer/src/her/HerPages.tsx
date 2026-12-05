@@ -5,7 +5,7 @@ import type { BrowserStatus, ChatGptStatus, ModelsListResult, ProviderSummary, S
 import type { SessionView } from "@hermesh/her-client";
 import { agoText } from "@hermesh/core";
 import { ComputerUse } from "../her-computer/ComputerUse";
-import { Icon } from "../icons";
+import { EnvironmentBadge, Icon } from "../icons";
 import { herAnswers } from "../skew";
 import { errorText, useNow, useStore } from "../store";
 import type { SendOp } from "./Approval";
@@ -357,13 +357,9 @@ export function EnvironmentPage({ onBack, onClose }: { onBack: () => void; onClo
           <div className="fgroup">
             {her.envs.map((e) => (
               <button key={e.machineId} className="frow bpn-go" aria-pressed={e.machineId === m.machineId} data-testid={`her-env-${e.machineName}`} onClick={() => her.choose(e.machineId)}>
-                <span className="ft">
-                  <span className="fn">{e.machineName}</span>
-                  <span className="fdesc">
-                    {reachable(e) ? t("env.online") : t("env.offlineShort")}
-                    {(e.her?.unread ?? 0) > 0 ? ` · ${t("hp.unread", { count: e.her!.unread })}` : ""}
-                  </span>
-                </span>
+                <EnvironmentBadge machine={e} tiled />
+                <span className="fl">{e.machineName}</span>
+                {(e.her?.unread ?? 0) > 0 && <span className="bbadge">{e.her!.unread}</span>}
                 {e.machineId === m.machineId && <Icon name="check" className="hp-check" />}
               </button>
             ))}

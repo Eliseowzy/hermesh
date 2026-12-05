@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type Com
 import { useTranslation } from "react-i18next";
 import { i18n } from "../../../shared/i18n";
 import { local } from "../api";
-import { Icon } from "../icons";
+import { EnvironmentBadge, Icon } from "../icons";
 import { screenState } from "../screenModel";
 import { panelOf, setOpen as setPanelOpen } from "../session/files/panel";
 import { usePanelWidth } from "../session/files/panelWidth";
@@ -370,7 +370,7 @@ export function ScreenPanel({
     >
       <div className="scr-strip drag" data-testid="screen-header">
         <div className="scr-title">
-          <Icon name="display" />
+          <EnvironmentBadge machine={machine} size="sm" />
           <b title={machineName}>{machineName}</b>
         </div>
         {qualityText && (

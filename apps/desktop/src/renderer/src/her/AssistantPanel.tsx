@@ -5,7 +5,7 @@ import type { AvatarHue, AvatarInput, BotSummary, McpServerView, ModelsListResul
 import { local } from "../api";
 import { useComputerUse } from "../her-computer/ComputerUse";
 import { computerUseView } from "../her-computer/status";
-import { Icon } from "../icons";
+import { EnvironmentBadge, Icon } from "../icons";
 import { herAnswers } from "../skew";
 import { useStore } from "../store";
 import type { SendOp } from "./Approval";
@@ -130,6 +130,7 @@ export function AssistantPanel({ bot, view, op, files, onClose }: { bot: BotSumm
                 <button className="frow bpn-go" data-testid="her-environment" onClick={() => her.setPanel({ kind: "environment" })}>
                   <span className="fl">{t("hp.environment")}</span>
                   <span className="fv">
+                    <EnvironmentBadge machine={her.machine} size="sm" />
                     <span className="hp-val">{her.machine.machineName}</span>
                     <Icon name="chevR" />
                   </span>

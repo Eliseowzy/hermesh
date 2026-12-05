@@ -713,34 +713,15 @@ struct SessionPage: View {
 
     private func machinePickerMenu(targetMachineID: String, isActive: Bool) -> some View {
         let targetMachine = model.machines.first { $0.machineID == targetMachineID }
-        let targetOnline = targetMachine.map { $0.online || $0.local } ?? true
         return VStack(spacing: 8) {
             if !model.machines.isEmpty {
-                Menu {
-                    Section("Environment") {
-                        ForEach(model.machines, id: \.machineID) { m in
-                            let note: String? = !m.online && !m.local ? String(localized: "Offline · messages wait until it’s back") : nil
-                            Button { pick(machine: m.machineID) } label: {
-                                if let note {
-                                    Label { Text(m.machineName); Text(note) } icon: { if m.machineID == targetMachineID { Image(systemName: "checkmark") } }
-                                } else {
-                                    Label { Text(m.machineName) } icon: { if m.machineID == targetMachineID { Image(systemName: "checkmark") } }
-                                }
-                            }
-                            .accessibilityIdentifier("machine-\(m.machineName)")
-                        }
-                    }
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: m_icon)
-                        Text(verbatim: targetMachine?.machineName ?? "").lineLimit(1)
-                        if !targetOnline { Circle().fill(.tertiary).frame(width: 6, height: 6) }
-                        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
-                    }
-                    .font(.subheadline).foregroundStyle(.secondary)
-                }
-                .tint(.secondary)
-                .accessibilityIdentifier(isActive ? "thread-machine" : "")
+                SessionMachinePickerPopover(
+                    machines: model.machines,
+                    targetMachine: targetMachine,
+                    targetMachineID: targetMachineID,
+                    isActive: isActive,
+                    onPick: { pick(machine: $0) }
+                )
             }
             ConnectionLine(machine: targetMachine, linkUp: reachable, centered: true)
                 .frame(minHeight: 24)
@@ -2124,7 +2105,6 @@ struct SessionPage: View {
         }
     }
 
-    private var m_icon: String { machineIcon(machine) }
     private var clamped: Hermesh_Identity_V1_RuntimeMode { clampRuntimeMode(mode, ceiling: ceiling) }
 
     // MARK: Choosing

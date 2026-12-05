@@ -1,6 +1,7 @@
 import HermeshHer
 import HermeshKit
 import HermeshProto
+import HermeshSessions
 import SwiftUI
 import WebKit
 
@@ -577,22 +578,40 @@ struct HerEnvironmentSettings: View {
 /// An environment in a list of them, here and from the name tag: its name, whether it is online and what is unread
 /// there, checked while it shows; a tap goes there.
 struct HerEnvironmentRow: View {
+    @Environment(AppModel.self) private var model: AppModel?
     let environment: HerMachine
     let current: Bool
     let choose: () -> Void
 
     var body: some View {
+        let st = model?.environmentState(environment) ?? environmentConnectionState(environment)
         Button(action: choose) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(environment.machineName).foregroundStyle(.primary)
-                    Text(herEnvironmentDetail(environment)).font(.footnote).foregroundStyle(.secondary)
-                }
+            HStack(spacing: 12) {
+                EnvironmentBadge(
+                    machine: environment,
+                    explicitState: st,
+                    size: .md,
+                    tiled: true,
+                    cutoutColor: Color(.secondarySystemGroupedBackground)
+                )
+                Text(environment.machineName)
+                    .foregroundStyle(st.isLit ? .primary : .secondary)
+                    .lineLimit(1)
                 Spacer()
+                if environment.her.unread > 0 {
+                    Text("\(environment.her.unread)")
+                        .font(.caption2.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 6)
+                        .frame(minWidth: 18, minHeight: 18)
+                        .background(Color.accentColor, in: Capsule())
+                }
                 if current { Image(systemName: "checkmark").foregroundStyle(Color.accentColor).fontWeight(.semibold) }
             }
             .contentShape(.rect)
         }
+        .accessibilityLabel(Text(verbatim: "\(environment.machineName), \(herEnvironmentDetail(environment))"))
         .accessibilityAddTraits(current ? .isSelected : [])
         .accessibilityIdentifier("her-env-\(environment.machineName)")
     }

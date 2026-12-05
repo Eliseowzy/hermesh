@@ -4,7 +4,7 @@ import type { Machine } from "@hermesh/proto/local";
 import { dateOf, parseAppLink } from "@hermesh/core";
 import { useSidebarVibrant } from "./appearance";
 import { useWatchPendingAgents } from "./agents";
-import { DeviceIcon, Icon } from "./icons";
+import { EnvironmentBadge, Icon } from "./icons";
 import { ToastView } from "./MainWindow";
 import { openPairing } from "./sheets/Pairing";
 import { SheetHost } from "./Sheets";
@@ -36,6 +36,7 @@ export function sidebarEnvs(st: Store): { id: string; m?: Machine }[] {
 export function SettingsWindow() {
   const { t } = useTranslation("settings");
   const st = useStore();
+  const daemon = useDaemon();
   const now = useNow(60_000);
   const [start] = useState(() => settingsRoute(location.hash.replace(/^#settings\/?/, "")));
   const [page, setPage] = useState<SettingsPage>(start.page);
@@ -136,13 +137,16 @@ export function SettingsWindow() {
               </button>
             )}
           </div>
-          {envs.map((e) => (
-            <button key={e.id} className={`nav-i ${shown === "env" && envId === e.id ? "sel" : ""}`} aria-current={shown === "env" && envId === e.id ? "page" : undefined} onClick={() => open("env", e.id)}>
-              <DeviceIcon machine={e.m} />
-              <span className="nav-n">{envTitle(t, e.m)}</span>
-              <EnvState m={e.m} />
-            </button>
-          ))}
+          {envs.map((e) => {
+            const localStopped = Boolean(e.m?.local && daemon?.manageable && daemon.state === "stopped");
+            return (
+              <button key={e.id} className={`nav-i ${shown === "env" && envId === e.id ? "sel" : ""}`} aria-current={shown === "env" && envId === e.id ? "page" : undefined} onClick={() => open("env", e.id)}>
+                <EnvironmentBadge machine={e.m} state={localStopped ? "offline" : undefined} size="sm" />
+                <span className="nav-n">{envTitle(t, e.m)}</span>
+                <EnvState m={e.m} />
+              </button>
+            );
+          })}
         </nav>
       </aside>
       <main className="set-main" aria-label={label}>
@@ -174,13 +178,11 @@ export function SettingsWindow() {
   );
 }
 
-/** An environment's state in the sidebar, when it is not simply online. */
+/** An environment's state in the sidebar: online/paused/offline are expressed via EnvironmentBadge; only local stopped service needs words. */
 function EnvState({ m }: { m?: Machine }) {
   const { t } = useTranslation("settings");
   const daemon = useDaemon();
   if (!m) return null;
   if (m.local && daemon?.manageable && daemon.state === "stopped") return <span className="set-st">{t("env.stoppedShort")}</span>;
-  if (m.status?.paused && (m.online || m.local)) return <span className="set-st warn">{t("env.paused")}</span>;
-  if (!m.online && !m.local) return <span className="set-st">{t("env.offline")}</span>;
   return null;
 }

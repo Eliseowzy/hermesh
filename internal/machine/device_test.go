@@ -27,6 +27,10 @@ func TestClassifyDevice(t *testing.T) {
 		{"unknown darwin model", "darwin", "", "Mac99,1", "", "Mac99,1"},
 		{"windows", "windows", "", "", DeviceKindWindows, "Windows"},
 		{"linux", "linux", "", "", DeviceKindLinux, "Linux"},
+		{"linux ubuntu", "linux", "Ubuntu", "", DeviceKindLinux, "Ubuntu"},
+		{"linux debian", "linux", "Debian GNU/Linux", "", DeviceKindLinux, "Debian"},
+		{"linux arch", "linux", "Arch Linux", "", DeviceKindLinux, "Arch Linux"},
+		{"linux nixos", "linux", "NixOS", "", DeviceKindLinux, "NixOS"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -47,6 +51,21 @@ func TestParseIORegProductName(t *testing.T) {
     }`
 	if got := parseIORegProductName(sample); got != "MacBook Air (13-inch, M4, 2025)" {
 		t.Fatalf("parseIORegProductName = %q", got)
+	}
+}
+
+func TestParseOSRelease(t *testing.T) {
+	ubuntu := "NAME=\"Ubuntu\"\nID=ubuntu\nPRETTY_NAME=\"Ubuntu 24.04.1 LTS\"\n"
+	if got := parseOSRelease(ubuntu); got != "Ubuntu" {
+		t.Fatalf("parseOSRelease(ubuntu) = %q, want Ubuntu", got)
+	}
+	arch := "NAME=\"Arch Linux\"\nPRETTY_NAME=\"Arch Linux\"\nID=arch\n"
+	if got := parseOSRelease(arch); got != "Arch Linux" {
+		t.Fatalf("parseOSRelease(arch) = %q, want Arch Linux", got)
+	}
+	nixos := "ID=nixos\nNAME=NixOS\n"
+	if got := parseOSRelease(nixos); got != "NixOS" {
+		t.Fatalf("parseOSRelease(nixos) = %q, want NixOS", got)
 	}
 }
 

@@ -187,30 +187,21 @@ struct HerEnvPlace: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var still
     let machine: HerMachine
+    @State private var picking = false
     @State private var adding = false
 
     var body: some View {
         let envs = herEnvironments(model.machines)
+        let curLit = model.environmentState(machine).isLit
         if envs.count > 1 {
             HStack(spacing: 6) {
-                Menu {
-                    Section {
-                        ForEach(envs, id: \.machineID) { e in
-                            Button { go(e.machineID) } label: {
-                                Text(e.machineName)
-                                Text(herEnvironmentDetail(e))
-                                if e.machineID == machine.machineID { Image(systemName: "checkmark") }
-                            }
-                            .accessibilityIdentifier("her-env-\(e.machineName)")
-                        }
-                    }
-                    Button("Add Environment…", systemImage: "plus") { adding = true }
-                        .accessibilityIdentifier("her-env-add")
-                } label: {
-                    HStack(spacing: 5) {
-                        MachineDeviceIcon(machine: machine, size: 13).foregroundStyle(.secondary)
-                        Text(machine.machineName).foregroundStyle(.primary).lineLimit(1).truncationMode(.middle)
-                        if !herReachable(machine) { Text(verbatim: "· \(String(localized: "Offline"))").foregroundStyle(.tertiary) }
+                Button { picking = true } label: {
+                    HStack(spacing: 6) {
+                        EnvironmentBadge(machine: machine, size: .sm, tiled: false, cutoutColor: Color(.secondarySystemBackground))
+                        Text(machine.machineName)
+                            .foregroundStyle(curLit ? .primary : .secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
                         Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
                     }
                     .font(.footnote.weight(.medium))
@@ -222,10 +213,44 @@ struct HerEnvPlace: View {
                 .accessibilityLabel(Text(verbatim: machine.machineName))
                 .accessibilityHint(Text("Shows Her’s environments"))
                 .accessibilityIdentifier("her-env")
+                .popover(isPresented: $picking, arrowEdge: .bottom) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(envs, id: \.machineID) { e in
+                            EnvironmentPopoverRow(
+                                machine: e,
+                                selected: e.machineID == machine.machineID,
+                                unread: Int(e.her.unread),
+                                identifier: "her-env-\(e.machineName)"
+                            ) {
+                                picking = false
+                                go(e.machineID)
+                            }
+                        }
+                        Divider().padding(.vertical, 4)
+                        Button {
+                            picking = false
+                            adding = true
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: "plus").font(.footnote.weight(.semibold)).frame(width: 14)
+                                Text("Add Environment…").font(.subheadline)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, 14)
+                            .frame(minHeight: 40)
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("her-env-add")
+                    }
+                    .padding(.vertical, 6)
+                    .frame(minWidth: 236)
+                    .presentationCompactAdaptation(.popover)
+                }
                 if let e = herUnreadElsewhere(model.machines, excluding: machine.machineID).first {
                     Button { go(e.machineID) } label: {
-                        HStack(spacing: 5) {
-                            Circle().fill(Color.accentColor).frame(width: 6, height: 6)
+                        HStack(spacing: 6) {
+                            EnvironmentBadge(machine: e, size: .sm, tiled: false, cutoutColor: Color(.secondarySystemBackground))
                             Text("\(Int(e.her.unread)) unread on \(e.machineName)").lineLimit(1)
                         }
                         .font(.footnote).foregroundStyle(.secondary)

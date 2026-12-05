@@ -4,7 +4,7 @@ import { platformTitle } from "@hermesh/core";
 import type { Machine } from "@hermesh/proto/local";
 import { Mark } from "@hermesh/ui";
 import { local } from "../api";
-import { Icon } from "../icons";
+import { EnvironmentBadge, Icon } from "../icons";
 import { ErrorLine, SignerWaiting, useAction } from "../sheets/common";
 import { setNotNow } from "../start";
 import { useStore } from "../store";
@@ -68,9 +68,7 @@ function ChoiceRow({ c, fresh, busy, onTurnOn }: { c: Choice<Machine>; fresh: bo
     : "";
   return (
     <div className={`her-choice ${c.why ? "off" : ""}`} role="listitem">
-      <span className="her-choice-i">
-        <Icon name={platform.startsWith("linux") ? "server" : "laptop"} />
-      </span>
+      <EnvironmentBadge machine={m} size="lg" tiled />
       <div className="her-choice-t">
         <b>{m.local ? t("setup.thisMac") : m.machineName}</b>
         {desc && <span>{desc}</span>}

@@ -8,9 +8,12 @@ import {
   formatBytes,
   hasProviderUpdate,
   isAbsolutePath,
+  isMachineLit,
   isUnchoosableFolderRoot,
   joinFolderPath,
+  machineConnectionState,
   machineDeviceKind,
+  machineVisualKind,
   modelTitle,
   normalizeBrowserPath,
   platformTitle,
@@ -48,6 +51,36 @@ describe("machines", () => {
     expect(machineDeviceKind({ local: false, status: { platform: "darwin/arm64" } })).toBe("mac_mini");
     expect(machineDeviceKind({ local: false })).toBe("linux");
     expect(machineDeviceKind(undefined)).toBe("linux");
+  });
+
+  test("machineVisualKind resolves Linux distros from deviceModel or machineName", () => {
+    expect(machineVisualKind({ deviceKind: "mac_studio" })).toBe("mac_studio");
+    expect(machineVisualKind({ deviceKind: "linux", status: { deviceModel: "Ubuntu" } })).toBe("linux_ubuntu");
+    expect(machineVisualKind({ deviceKind: "linux", deviceModel: "Debian" })).toBe("linux_debian");
+    expect(machineVisualKind({ deviceKind: "linux", deviceModel: "Arch Linux" })).toBe("linux_arch");
+    expect(machineVisualKind({ deviceKind: "linux", deviceModel: "NixOS" })).toBe("linux_nixos");
+    expect(machineVisualKind({ deviceKind: "linux", machineName: "ubuntu-gpu" })).toBe("linux_ubuntu");
+    expect(machineVisualKind({ deviceKind: "linux", deviceModel: "Linux", machineName: "prod-worker" })).toBe("linux");
+  });
+
+  test("machineConnectionState and isMachineLit classify unified online/offline states", () => {
+    expect(machineConnectionState(undefined)).toBe("offline");
+    expect(machineConnectionState({ local: true, online: false })).toBe("online");
+    expect(machineConnectionState({ local: true, status: { paused: true } })).toBe("paused");
+    expect(machineConnectionState({ online: false })).toBe("offline");
+    expect(machineConnectionState({ online: true, unreachable: "timeout" })).toBe("unreachable");
+    expect(machineConnectionState({ online: true, syncing: true })).toBe("connecting");
+    expect(machineConnectionState({ online: true, tunnel: { phase: "dialing" } })).toBe("connecting");
+    expect(machineConnectionState({ online: true, status: { paused: true } })).toBe("paused");
+    expect(machineConnectionState({ online: true, tunnel: { phase: "ready", rttMs: 280 } })).toBe("slow");
+    expect(machineConnectionState({ online: true, tunnel: { phase: "ready", rttMs: 18 } })).toBe("online");
+
+    expect(isMachineLit("online")).toBe(true);
+    expect(isMachineLit("slow")).toBe(true);
+    expect(isMachineLit("connecting")).toBe(true);
+    expect(isMachineLit("paused")).toBe(true);
+    expect(isMachineLit("unreachable")).toBe(false);
+    expect(isMachineLit("offline")).toBe(false);
   });
 
   test("agent tiles: ready, then not logged in, then the suggested missing ones", () => {

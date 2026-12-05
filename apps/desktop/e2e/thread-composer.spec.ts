@@ -580,7 +580,8 @@ test("a new session aimed at a machine gone offline: its projects and models as 
     // Back on New Session aimed at work-mac: the notice sits under the environment picker, not over the composer.
     await page.getByTestId("nav-new-thread").click();
     await page.getByRole("button", { name: "环境" }).click();
-    await expect(page.getByTestId("machine-item-work-mac")).toContainText("离线 · 消息会排队到它上线", { timeout: 60_000 });
+    await expect(page.getByTestId("machine-item-work-mac").locator("[data-env-state]")).toHaveAttribute("data-env-state", "offline", { timeout: 60_000 });
+    await expect(page.getByTestId("machine-item-work-mac").locator("[data-env-lit]")).toHaveAttribute("data-env-lit", "false");
     await page.getByTestId("machine-item-work-mac").click();
     await expect(page.locator(".th-ask-after").getByTestId("connection-line")).toHaveText("work-mac 离线 · 消息会排队到它上线", { timeout: 15_000 });
     await expect(page.locator(".cmp-col").getByTestId("connection-line")).toHaveCount(0);

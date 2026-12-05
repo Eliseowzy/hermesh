@@ -29,7 +29,12 @@ type ScenarioMachine = {
   machineName: string;
   local: boolean;
   online: boolean;
+  deviceKind?: string;
+  deviceModel?: string;
+  platform?: string;
+  paused?: boolean;
   herEnabled?: boolean;
+  herUnread?: number;
   herModel?: { slug: string; name: string; shortName: string };
   readyAgents?: string[];
   signedOutAgents?: string[];
@@ -71,16 +76,21 @@ function makeMachine(m: ScenarioMachine) {
       : []),
   ];
   const her = m.herEnabled
-    ? create(HerStatusSchema, { enabled: true, running: true, modelReady: true })
+    ? create(HerStatusSchema, { enabled: true, running: true, modelReady: true, unread: m.herUnread ?? 0 })
     : create(HerStatusSchema, { enabled: false, running: false, modelReady: false });
   return create(MachineSchema, {
     machineId: m.machineId,
     machineName: m.machineName,
     local: m.local,
     online: m.online,
+    deviceKind: m.deviceKind ?? "",
+    deviceModel: m.deviceModel ?? "",
     her,
     status: create(MachineStatusSchema, {
-      platform: "darwin",
+      platform: m.platform ?? "darwin",
+      deviceKind: m.deviceKind ?? "",
+      deviceModel: m.deviceModel ?? "",
+      paused: m.paused ?? false,
       agents,
       her,
     }),
@@ -612,13 +622,16 @@ test("new session Her machine picker: static with one Her env, clickable menu to
       await expect(picker).toContainText("Her 在 homebook");
       await expect(page.getByTestId("model-picker-trigger")).toContainText("Sonnet 4.6");
 
-      // Open Her environment menu: only Her-enabled machines appear, with offline note on linux-box.
+      // Open Her environment menu: only Her-enabled machines appear, with Lit/Unlit + corner status dot on each single-line row.
       await picker.click();
       const menu = page.getByRole("menu", { name: "环境" });
       await expect(menu).toBeVisible();
       await expect(menu.getByTestId("machine-item-homebook")).toHaveAttribute("aria-checked", "true");
+      await expect(menu.getByTestId("machine-item-homebook").locator("[data-env-state]")).toHaveAttribute("data-env-state", "online");
+      await expect(menu.getByTestId("machine-item-homebook").locator("[data-env-lit]")).toHaveAttribute("data-env-lit", "true");
       await expect(menu.getByTestId("machine-item-studio-mac")).toHaveAttribute("aria-checked", "false");
-      await expect(menu.getByTestId("machine-item-linux-box")).toContainText("离线");
+      await expect(menu.getByTestId("machine-item-linux-box").locator("[data-env-state]")).toHaveAttribute("data-env-state", "offline");
+      await expect(menu.getByTestId("machine-item-linux-box").locator("[data-env-lit]")).toHaveAttribute("data-env-lit", "false");
       await expect(menu.getByTestId("machine-item-no-her-box")).toHaveCount(0);
 
       // Switch to studio-mac -> label, localStorage["her-env"], and model chip all update to studio-mac.
@@ -632,11 +645,12 @@ test("new session Her machine picker: static with one Her env, clickable menu to
       await presence.getByRole("button", { name: "Her" }).click();
       await expect(picker).toContainText("Her 在 studio-mac");
 
-      // Switching to offline linux-box shows offline indicator inline.
+      // Switching to offline linux-box updates the trigger badge to unlit offline state without second-line text bloat.
       await picker.click();
       await page.getByRole("menu", { name: "环境" }).getByTestId("machine-item-linux-box").click();
       await expect(picker).toContainText("Her 在 linux-box");
-      await expect(picker).toContainText("离线");
+      await expect(picker.locator("[data-env-state]")).toHaveAttribute("data-env-state", "offline");
+      await expect(picker.locator("[data-env-lit]")).toHaveAttribute("data-env-lit", "false");
 
       // Switch back to studio-mac and send a message -> StartSession targets m-studio with Her's studio model.
       await picker.click();
@@ -801,6 +815,113 @@ test("new session choice memory: click-to-remember before sending, per-project w
     await expect(page.getByTestId("launch-project-chip")).toHaveText("hermesh");
     await expect(page.getByTestId("launch-worktree")).toHaveText("独立 worktree");
     await expect(page.getByTestId("branch-trigger")).toHaveText("基于 origin/develop");
+  } finally {
+    await app.close();
+    await stub.close();
+    fs.rmSync(profile, { recursive: true, force: true });
+  }
+});
+
+test("unified environment badges render Lit/Unlit craft icons and constant-height single-line menus", async () => {
+  const stub = await startStubDaemon({
+    machines: [
+      {
+        machineId: "m-mbp",
+        machineName: "MacBook Pro",
+        local: true,
+        online: true,
+        deviceKind: "macbook",
+        deviceModel: "MacBook Pro",
+        herEnabled: true,
+        readyAgents: ["claude"],
+      },
+      {
+        machineId: "m-studio",
+        machineName: "Mac Studio",
+        local: false,
+        online: true,
+        deviceKind: "mac_studio",
+        deviceModel: "Mac Studio",
+        herEnabled: true,
+        herUnread: 2,
+        readyAgents: ["codex"],
+      },
+      {
+        machineId: "m-ubuntu",
+        machineName: "ubuntu-gpu",
+        local: false,
+        online: true,
+        paused: true,
+        platform: "linux/amd64",
+        deviceKind: "linux",
+        deviceModel: "Ubuntu",
+        herEnabled: false,
+        readyAgents: ["claude"],
+      },
+      {
+        machineId: "m-win",
+        machineName: "win-box",
+        local: false,
+        online: false,
+        platform: "windows/amd64",
+        deviceKind: "windows",
+        deviceModel: "Windows",
+        herEnabled: true,
+        readyAgents: [],
+      },
+    ],
+  });
+  const { app, page, profile } = await launchWithStub(stub.socket);
+  try {
+    // 1. New Session HerAsk switcher & single-line menu: Lit MacBook/Studio vs Unlit offline Windows, zero height bloat.
+    await page.getByTestId("nav-new-thread").click();
+    await page.getByTestId("presence").getByRole("button", { name: "Her" }).click();
+    const herWhere = page.locator("button[data-testid='launch-her-where']");
+    await expect(herWhere).toBeVisible();
+    await expect(herWhere.locator("[data-visual-kind]")).toHaveAttribute("data-visual-kind", "macbook");
+    await expect(herWhere.locator("[data-env-lit]")).toHaveAttribute("data-env-lit", "true");
+
+    await herWhere.click();
+    const herMenu = page.getByRole("menu", { name: "环境" });
+    const mbpRow = herMenu.getByTestId("machine-item-MacBook Pro");
+    const winRow = herMenu.getByTestId("machine-item-win-box");
+    await expect(mbpRow.locator("[data-env-lit]")).toHaveAttribute("data-env-lit", "true");
+    await expect(winRow.locator("[data-env-lit]")).toHaveAttribute("data-env-lit", "false");
+    await expect(winRow.locator("[data-env-state]")).toHaveAttribute("data-env-state", "offline");
+    const mbpBox = await mbpRow.boundingBox();
+    const winBox = await winRow.boundingBox();
+    expect(mbpBox).not.toBeNull();
+    expect(winBox).not.toBeNull();
+    expect(Math.abs((mbpBox?.height ?? 0) - (winBox?.height ?? 0))).toBeLessThanOrEqual(1);
+    await page.keyboard.press("Escape");
+
+    // 2. New Session Agent MachinePicker: Ubuntu distro icon, paused dot, offline unlit Windows, equal single-line heights.
+    await page.getByTestId("presence").getByRole("button", { name: "Agent" }).click();
+    await page.getByRole("button", { name: "环境" }).click();
+    const ubuntuItem = page.getByTestId("machine-item-ubuntu-gpu");
+    const studioItem = page.getByTestId("machine-item-Mac Studio");
+    const winItem = page.getByTestId("machine-item-win-box");
+    await expect(ubuntuItem.locator("[data-visual-kind]")).toHaveAttribute("data-visual-kind", "linux_ubuntu");
+    await expect(ubuntuItem.locator("[data-env-state]")).toHaveAttribute("data-env-state", "paused");
+    await expect(ubuntuItem.locator("[data-env-lit]")).toHaveAttribute("data-env-lit", "true");
+    await expect(studioItem.locator("[data-visual-kind]")).toHaveAttribute("data-visual-kind", "mac_studio");
+    await expect(winItem.locator("[data-visual-kind]")).toHaveAttribute("data-visual-kind", "windows");
+    await expect(winItem.locator("[data-env-state]")).toHaveAttribute("data-env-state", "offline");
+    await expect(winItem.locator("[data-env-lit]")).toHaveAttribute("data-env-lit", "false");
+
+    const sBox = await studioItem.boundingBox();
+    const wBox = await winItem.boundingBox();
+    expect(Math.abs((sBox?.height ?? 0) - (wBox?.height ?? 0))).toBeLessThanOrEqual(1);
+    await page.keyboard.press("Escape");
+
+    // 3. Search palette (⌘K / 搜索) environment filter menu & active chip render unified EnvironmentBadge.
+    await page.getByRole("button", { name: "搜索" }).click();
+    const envChip = page.locator(".pal-chip").filter({ hasText: "环境" });
+    await envChip.click();
+    const palMenu = page.locator(".pal-fmenu");
+    await expect(palMenu.getByRole("menuitemradio", { name: "ubuntu-gpu" }).locator("[data-visual-kind]")).toHaveAttribute("data-visual-kind", "linux_ubuntu");
+    await palMenu.getByRole("menuitemradio", { name: "Mac Studio" }).click();
+    await expect(page.locator(".pal-chip.active [data-visual-kind]")).toHaveAttribute("data-visual-kind", "mac_studio");
   } finally {
     await app.close();
     await stub.close();

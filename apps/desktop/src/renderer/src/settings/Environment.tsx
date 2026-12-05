@@ -12,7 +12,7 @@ import { useCheckAgents } from "../agents";
 import { local } from "../api";
 import { Problems } from "../health";
 import { herDataKept } from "../her/environments";
-import { DeviceIcon, Icon } from "../icons";
+import { EnvironmentBadge, Icon } from "../icons";
 import { machineAnswers } from "../skew";
 import { useNow, useStore, type Store } from "../store";
 import { EnvHer } from "./EnvHer";
@@ -122,6 +122,14 @@ function StatePill({ m }: { m: Machine }) {
       </span>
     );
   }
+  if (m.status?.paused) {
+    return (
+      <span className="set-pill warn">
+        <i />
+        {t("env.paused")}
+      </span>
+    );
+  }
   return (
     <span className="set-pill on">
       <i />
@@ -202,7 +210,7 @@ function EnvironmentPage({ m, go }: { m: Machine; go: (sub: string) => void }) {
   return (
     <div className="form set-env">
       <div className="set-hero">
-        <span className="set-tile blue xl"><DeviceIcon machine={m} /></span>
+        <EnvironmentBadge machine={m} size="xl" tiled showDot={false} />
         <b>{m.machineName}</b>
         <span className="sub">
           {[m.local ? t("thisMac") : device ? t("machines.trustedDevice") : "", platformTitle(m.status?.platform ?? ""), version ? `Hermesh ${version}` : ""].filter(Boolean).join(" · ")}

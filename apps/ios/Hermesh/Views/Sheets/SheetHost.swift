@@ -74,7 +74,17 @@ struct SessionInfoSheet: View {
                     }
                     Section("Environment") {
                         LabeledContent("Started by", value: model.grantLabel(s))
-                        LabeledContent("Machine / project", value: "\(model.machineName(s.machineID)) / \(s.projectID)")
+                        LabeledContent("Machine / project") {
+                            HStack(spacing: 6) {
+                                EnvironmentBadge(
+                                    machine: model.machines.first { $0.machineID == s.machineID },
+                                    size: .sm,
+                                    tiled: false,
+                                    cutoutColor: Color(.secondarySystemGroupedBackground)
+                                )
+                                Text("\(model.machineName(s.machineID)) / \(s.projectID)")
+                            }
+                        }
                         LabeledContent("Coding agent", value: agentTitle(s.agent))
                         if !s.branch.isEmpty { LabeledContent("Branch", value: s.branch) }
                         LabeledContent("Started", value: s.createdDate.formatted(date: .abbreviated, time: .shortened))

@@ -20,7 +20,7 @@ import {
 import { AgentLogo } from "@hermesh/ui";
 import { i18n } from "../../../shared/i18n";
 import { sessions as sessionApi } from "../api";
-import { DeviceIcon, Icon } from "../icons";
+import { EnvironmentBadge, Icon } from "../icons";
 import { MenuButton, menuKeys } from "../her/menus";
 import { Tile, useFileDrop } from "../her/Composer";
 import { ComposerInput } from "../her/ComposerInput";
@@ -467,9 +467,8 @@ export function MachinePicker({
       title={t("launch.environment")}
       label={
         <>
-          <DeviceIcon machine={machine} />
+          <EnvironmentBadge machine={machine} size="sm" />
           <span className="lbl" data-testid="launch-machine-chip">{machineName}</span>
-          {machine && !machine.online && !machine.local && <i className="th-off" />}
           <Icon name="chevR" />
         </>
       }
@@ -481,9 +480,8 @@ export function MachinePicker({
             <Item
               key={m.machineId}
               checked={m.machineId === machineId}
-              icon={<DeviceIcon machine={m} />}
+              icon={<EnvironmentBadge machine={m} tiled />}
               label={m.machineName}
-              desc={m.online || m.local ? undefined : t("launch.offlineQueues")}
               testId={`machine-item-${m.machineName}`}
               onClick={() => (close(), onMachine(m.machineId))}
             />

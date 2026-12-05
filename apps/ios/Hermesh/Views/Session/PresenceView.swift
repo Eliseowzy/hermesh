@@ -746,6 +746,7 @@ struct HerNewSessionAsk: View {
     let reachable: Bool
     var isActive = true
     let onMachine: (String) -> Void
+    @State private var picking = false
 
     var body: some View {
         VStack(spacing: 14) {
@@ -756,27 +757,34 @@ struct HerNewSessionAsk: View {
 
             VStack(spacing: 8) {
                 if envs.count > 1 {
-                    Menu {
-                        Section("Environment") {
-                            ForEach(envs, id: \.machineID) { m in
-                                let note: String? = !m.online && !m.local ? String(localized: "Offline · messages wait until it’s back") : nil
-                                Button { onMachine(m.machineID) } label: {
-                                    if let note {
-                                        Text(m.machineName)
-                                        Text(note)
-                                        if m.machineID == machine.machineID { Image(systemName: "checkmark") }
-                                    } else {
-                                        Label { Text(m.machineName) } icon: { if m.machineID == machine.machineID { Image(systemName: "checkmark") } }
-                                    }
-                                }
-                                .accessibilityIdentifier("machine-\(m.machineName)")
-                            }
-                        }
-                    } label: {
+                    Button { picking = true } label: {
                         whereLabel(showChevron: true)
                     }
                     .tint(.secondary)
                     .accessibilityIdentifier(isActive ? "launch-her-where" : "")
+                    .popover(isPresented: $picking, arrowEdge: .top) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text("Environment")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 14)
+                                .padding(.top, 8)
+                                .padding(.bottom, 4)
+                            ForEach(envs, id: \.machineID) { m in
+                                EnvironmentPopoverRow(
+                                    machine: m,
+                                    selected: m.machineID == machine.machineID,
+                                    identifier: "machine-\(m.machineName)"
+                                ) {
+                                    picking = false
+                                    onMachine(m.machineID)
+                                }
+                            }
+                        }
+                        .padding(.vertical, 6)
+                        .frame(minWidth: 236)
+                        .presentationCompactAdaptation(.popover)
+                    }
                 } else {
                     whereLabel(showChevron: false)
                         .accessibilityElement(children: .combine)
@@ -789,10 +797,9 @@ struct HerNewSessionAsk: View {
     }
 
     private func whereLabel(showChevron: Bool) -> some View {
-        HStack(spacing: 5) {
-            HerSmallCat(size: 15)
+        HStack(spacing: 6) {
+            EnvironmentBadge(machine: machine, size: .sm, tiled: false)
             Text("Her on \(machine.machineName)").lineLimit(1)
-            if !machine.online && !machine.local { Circle().fill(.tertiary).frame(width: 6, height: 6) }
             if showChevron {
                 Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
             }

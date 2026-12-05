@@ -4,14 +4,36 @@ const osTitles: Record<string, string> = { darwin: "macOS", macos: "macOS", linu
 
 export type DeviceKind = "macbook" | "mac_mini" | "mac_studio" | "imac" | "mac_pro" | "windows" | "linux";
 
+export type MachineVisualKind = DeviceKind | "linux_ubuntu" | "linux_debian" | "linux_arch" | "linux_nixos";
+
+export type MachineConnectionState = "online" | "slow" | "connecting" | "paused" | "unreachable" | "offline";
+
 const knownDeviceKinds = new Set<string>(["macbook", "mac_mini", "mac_studio", "imac", "mac_pro", "windows", "linux"]);
+const knownVisualKinds = new Set<string>([
+  ...knownDeviceKinds,
+  "linux_ubuntu",
+  "linux_debian",
+  "linux_arch",
+  "linux_nixos",
+]);
 
 export interface MachineDeviceSource {
   local?: boolean;
+  online?: boolean;
+  unreachable?: string;
+  syncing?: boolean;
+  machineName?: string;
   deviceKind?: string;
+  deviceModel?: string;
+  tunnel?: {
+    phase?: string;
+    rttMs?: number;
+  };
   status?: {
     deviceKind?: string;
+    deviceModel?: string;
     platform?: string;
+    paused?: boolean;
   };
 }
 
@@ -24,6 +46,52 @@ export function machineDeviceKind(m?: MachineDeviceSource): DeviceKind {
   if (p.startsWith("linux")) return "linux";
   if (p.includes("darwin") || p.includes("mac")) return m?.local ? "macbook" : "mac_mini";
   return m?.local ? "macbook" : "linux";
+}
+
+function classifyLinuxDistro(hint: string): MachineVisualKind | null {
+  const low = hint.toLowerCase();
+  if (low.includes("ubuntu")) return "linux_ubuntu";
+  if (low.includes("debian")) return "linux_debian";
+  if (/(^|[^a-z])arch([^a-z]|$)|archlinux/.test(low)) return "linux_arch";
+  if (/(^|[^a-z])nixos|(^|[^a-z])nix([^a-z]|$)/.test(low)) return "linux_nixos";
+  return null;
+}
+
+/** Resolves the rich visual artwork kind for a machine, including specific Linux distributions from deviceModel or name. */
+export function machineVisualKind(m?: MachineDeviceSource): MachineVisualKind {
+  const raw = m?.status?.deviceKind || m?.deviceKind || "";
+  if (knownVisualKinds.has(raw) && raw.startsWith("linux_")) return raw as MachineVisualKind;
+  const base = machineDeviceKind(m);
+  if (base !== "linux") return base;
+  for (const hint of [m?.status?.deviceModel, m?.deviceModel, m?.machineName]) {
+    if (hint) {
+      const d = classifyLinuxDistro(hint);
+      if (d) return d;
+    }
+  }
+  return "linux";
+}
+
+/** Evaluates a machine's unified real-time connection state across Desktop and iOS surfaces. */
+export function machineConnectionState(
+  m?: MachineDeviceSource,
+  opts?: { networkOffline?: boolean; relayConnecting?: boolean },
+): MachineConnectionState {
+  if (!m) return "offline";
+  if (m.local) return m.status?.paused ? "paused" : "online";
+  if (opts?.networkOffline) return "offline";
+  if (opts?.relayConnecting) return "connecting";
+  if (!m.online) return "offline";
+  if (m.unreachable || m.tunnel?.phase === "unreachable") return "unreachable";
+  if (m.syncing || m.tunnel?.phase === "dialing" || m.tunnel?.phase === "retrying") return "connecting";
+  if (m.status?.paused) return "paused";
+  if (m.tunnel?.phase === "ready" && (m.tunnel?.rttMs ?? 0) >= 250) return "slow";
+  return "online";
+}
+
+/** Whether a machine's hardware icon should render in its powered-on Lit state rather than powered-off Unlit state. */
+export function isMachineLit(state: MachineConnectionState): boolean {
+  return state !== "offline" && state !== "unreachable";
 }
 
 /** A machine's "darwin/arm64" as "macOS · arm64"; a trusted device's "macos" as "macOS". */

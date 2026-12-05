@@ -655,6 +655,7 @@ struct NetworkDiagnosticsList: View {
                         DiagnosticRow(
                             symbol: "laptopcomputer",
                             iconColor: t.color,
+                            machine: m,
                             title: m.machineName.isEmpty ? m.machineID : m.machineName,
                             subtitle: t.subtitle,
                             badge: t.badge,
@@ -912,6 +913,7 @@ private struct DiagnosticHeroCard: View {
 private struct DiagnosticRow: View {
     let symbol: String
     let iconColor: Color
+    var machine: Hermesh_Local_V1_Machine? = nil
     let title: String
     let subtitle: String
     let badge: String
@@ -921,11 +923,20 @@ private struct DiagnosticRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
-                Image(systemName: symbol)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(iconColor)
-                    .frame(width: 30, height: 30)
-                    .background(iconColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                if let machine {
+                    EnvironmentBadge(
+                        machine: machine,
+                        size: .lg,
+                        tiled: true,
+                        cutoutColor: Color(.secondarySystemGroupedBackground)
+                    )
+                } else {
+                    Image(systemName: symbol)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(iconColor)
+                        .frame(width: 30, height: 30)
+                        .background(iconColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
                         .font(.body.weight(.medium))

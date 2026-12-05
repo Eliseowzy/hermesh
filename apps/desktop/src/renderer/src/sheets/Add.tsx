@@ -15,7 +15,7 @@ import type { ListFoldersResponse, Repo } from "@hermesh/proto/machine";
 import { Mark } from "@hermesh/ui";
 import { encode } from "uqr";
 import { local } from "../api";
-import { Icon } from "../icons";
+import { EnvironmentBadge, Icon } from "../icons";
 import { i18n } from "../../../shared/i18n";
 import { forgetWorktree } from "../session/choices";
 import { needsUpdate } from "../skew";
@@ -392,8 +392,9 @@ export function AddProjectSheet({ machineId, agent, then }: { machineId?: string
             {online.length ? (
               <div className="seg" role="group" aria-label={t("addProject.machine")}>
                 {online.map((m) => (
-                  <button type="button" key={m.machineId} className={m.machineId === mid ? "on" : ""} aria-pressed={m.machineId === mid} onClick={() => setMid(m.machineId)}>
-                    {m.machineName}
+                  <button type="button" key={m.machineId} className={m.machineId === mid ? "on" : ""} aria-pressed={m.machineId === mid} onClick={() => setMid(m.machineId)} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                    <EnvironmentBadge machine={m} size="sm" />
+                    <span>{m.machineName}</span>
                   </button>
                 ))}
               </div>

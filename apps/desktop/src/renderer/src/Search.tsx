@@ -27,7 +27,7 @@ import {
 import { AgentLogo } from "@hermesh/ui";
 import { i18n } from "../../shared/i18n";
 import { GitDeliveryBox } from "./GitDeliveryBox";
-import { Icon, type IconName } from "./icons";
+import { EnvironmentBadge, Icon, type IconName } from "./icons";
 import { reachable } from "./her/environments";
 import { addActions, openAdd, type AddAction } from "./overview/actions";
 import { keys } from "./platform";
@@ -297,6 +297,7 @@ export function SearchPalette({ leaving = false }: { leaving?: boolean }) {
               const def = filterOptions[key];
               const val = filter[key];
               const activeLabel = val ? (def.options.find(([v]) => v === val)?.[1] ?? val) : "";
+              const activeMachine = key === "machine" && val ? st.machines.find((m) => m.machineId === val) : undefined;
               const isOpen = openMenu?.key === key;
               return (
                 <span key={key} className="pal-chip-wrap">
@@ -309,7 +310,7 @@ export function SearchPalette({ leaving = false }: { leaving?: boolean }) {
                       setOpenMenu((cur) => (cur?.key === key ? null : { key, anchor }));
                     }}
                   >
-                    {def.icon && <Icon name={def.icon} className="xs" />}
+                    {activeMachine ? <EnvironmentBadge machine={activeMachine} size="sm" /> : def.icon && <Icon name={def.icon} className="xs" />}
                     <span>{val ? t("search.activeChip", { label: def.label, value: activeLabel }) : def.label}</span>
                     {!val && <Icon name="chevD" className="chev" />}
                   </button>
@@ -463,6 +464,7 @@ export function SearchPalette({ leaving = false }: { leaving?: boolean }) {
           label={filterOptions[openMenu.key].label}
           value={filter[openMenu.key]}
           options={filterOptions[openMenu.key].options}
+          machines={openMenu.key === "machine" ? st.machines : undefined}
           anchor={openMenu.anchor}
           onPick={(v) => {
             change({ [openMenu.key]: v });
@@ -772,6 +774,7 @@ function FilterMenu({
   label,
   value,
   options,
+  machines,
   anchor,
   onPick,
   onClose,
@@ -779,6 +782,7 @@ function FilterMenu({
   label: string;
   value: string;
   options: [string, string][];
+  machines?: Store["machines"];
   anchor: HTMLElement;
   onPick: (value: string) => void;
   onClose: () => void;
@@ -847,6 +851,7 @@ function FilterMenu({
           onClick={() => onPick(v)}
         >
           <span className="ck">{value === v && <Icon name="check" className="sm" />}</span>
+          {machines && <EnvironmentBadge machine={machines.find((m) => m.machineId === v)} tiled />}
           <span className="pal-fmi-t">{l}</span>
         </button>
       ))}

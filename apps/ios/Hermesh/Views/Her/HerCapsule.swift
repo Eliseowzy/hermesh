@@ -67,13 +67,12 @@ struct HerCapsule: View {
             // Offline, before anything: the machine's own icon, faded as the session list fades it, and when it was last seen.
             still(identifier: "her-cap") {
                 HStack(spacing: 7) {
-                    MachineDeviceIcon(machine: machine, size: 16).opacity(0.55)
+                    EnvironmentBadge(machine: machine, explicitState: .offline, size: .sm, tiled: false)
                     Text(seen.map { String(localized: "Offline · seen \(agoText($0, now: model.now))") } ?? String(localized: "Offline"))
                         .lineLimit(1)
                 }
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(.secondary)
-                .padding(.leading, -2)
             }
         } else if let status {
             // Her's own status, short-lived, alone: no state of the tasks, no ⌄, nothing to press.
@@ -347,13 +346,19 @@ struct HerTaskList: View {
 /// Where Her runs, under her name on her page (docs/her-team.md §17): "Runs on <machine>", "· Offline" while it is.
 /// Words: the environments are over her box (HerEnvPlace).
 struct HerRunsOn: View {
+    @Environment(AppModel.self) private var model: AppModel?
     let machine: HerMachine
 
     var body: some View {
+        let lit = model?.environmentState(machine).isLit ?? herReachable(machine)
         HStack(spacing: 6) {
             Text("Runs on").foregroundStyle(.secondary)
-            Text(machine.machineName).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
-            if !herReachable(machine) { Text(verbatim: "· \(String(localized: "Offline"))").foregroundStyle(.tertiary) }
+            EnvironmentBadge(machine: machine, size: .sm, tiled: false)
+            Text(machine.machineName)
+                .fontWeight(.medium)
+                .foregroundStyle(lit ? .primary : .secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
         }
         .font(.subheadline)
         .frame(minHeight: 28)

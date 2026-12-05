@@ -52,47 +52,16 @@ func platformText(_ platform: String) -> String {
     return ([os] + parts.dropFirst()).filter { !$0.isEmpty }.joined(separator: " · ")
 }
 
-func machineIcon(_ m: Machine?) -> String {
-    machineDeviceKind(m).sfSymbolName
-}
-
-/// Renders a machine's hardware icon using native SF Symbols (.fill) for Apple/Linux
-/// devices and a matching solid 4-pane window glyph for Windows.
+/// Renders a machine's Official 3D/Lit vs Unlit hardware/OS craft icon.
 struct MachineDeviceIcon: View {
+    @Environment(AppModel.self) private var model: AppModel?
     let machine: Machine?
-    var size: CGFloat = 14
-
-    private var kind: MachineDeviceKind { machineDeviceKind(machine) }
-
-    var body: some View {
-        if kind == .windows {
-            WindowsMark(size: size)
-        } else {
-            Image(systemName: kind.sfSymbolName)
-                .font(.system(size: size, weight: .medium))
-        }
-    }
-}
-
-private struct WindowsMark: View {
-    let size: CGFloat
+    var size: CGFloat = 15
+    var lit: Bool? = nil
 
     var body: some View {
-        let gap = max(1, size * 0.09)
-        let cell = (size - gap) / 2
-        let radius = max(0.6, size * 0.05)
-        VStack(spacing: gap) {
-            HStack(spacing: gap) {
-                RoundedRectangle(cornerRadius: radius, style: .continuous).frame(width: cell, height: cell)
-                RoundedRectangle(cornerRadius: radius, style: .continuous).frame(width: cell, height: cell)
-            }
-            HStack(spacing: gap) {
-                RoundedRectangle(cornerRadius: radius, style: .continuous).frame(width: cell, height: cell)
-                RoundedRectangle(cornerRadius: radius, style: .continuous).frame(width: cell, height: cell)
-            }
-        }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
+        let resolvedLit = lit ?? (model?.environmentState(machine).isLit ?? environmentConnectionState(machine).isLit)
+        OfficialDeviceArt(visualKind: machineVisualKind(machine), isLit: resolvedLit, size: size)
     }
 }
 
@@ -113,14 +82,17 @@ struct MachineRow: View {
 
     var body: some View {
         let m = machine
+        let st = model.environmentState(m)
+        let running = Int(m.status.runningSessions)
         // In the largest text sizes the state goes under the name, which then has the row's width.
         let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))
         layout {
             HStack(spacing: 12) {
-                MachineDeviceIcon(machine: m, size: 17).frame(width: 28, height: 28).foregroundStyle(.secondary)
+                EnvironmentBadge(machine: m, explicitState: st, size: .lg, tiled: true, cutoutColor: Color(.secondarySystemGroupedBackground))
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 5) {
                         Text(m.machineName)
+                            .foregroundStyle(st.isLit ? .primary : .secondary)
                         if trusted { TrustedMark() }
                     }
                     Text(m.online ? platformText(m.status.platform) : String(localized: "Last online \(m.hasLastSeen ? agoText(m.lastSeen.date, now: model.now) : String(localized: "a long time ago"))"))
@@ -128,30 +100,15 @@ struct MachineRow: View {
                 }
             }
             if !size.isAccessibilitySize { Spacer() }
-            state(m)
-        }
-    }
-
-    private func state(_ m: Machine) -> some View {
-        let running = Int(m.status.runningSessions)
-        return HStack(spacing: 12) {
-            Circle().fill(m.online ? Color.green : .clear).strokeBorder(m.online ? .clear : Color.secondary, lineWidth: 1.5)
-                .frame(width: 8, height: 8)
-            Group {
-                if !m.online {
-                    Text("Offline")
-                } else if m.status.paused {
-                    Text("Paused")
-                } else if running > 0 {
-                    Text("\(running) running")
-                } else {
-                    Text("Online")
-                }
+            if st.isLit && !m.status.paused && running > 0 {
+                Text("\(running) running")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                    .padding(.leading, size.isAccessibilitySize ? 42 : 0)
             }
-            .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
         }
-        // Under the name, past the icon.
-        .padding(.leading, size.isAccessibilitySize ? 40 : 0)
+        .accessibilityValue(Text(verbatim: model.environmentSpokenState(m)))
     }
 }
 

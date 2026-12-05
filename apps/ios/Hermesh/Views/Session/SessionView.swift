@@ -860,21 +860,29 @@ struct SessionBar: View {
     }
 
     private func title(_ s: Session) -> some View {
-        Button { model.sheet = .sessionInfo(s.sessionID) } label: {
-            capsule(s.displayTitle, "\(model.machineName(s.machineID))/\(s.projectID)")
+        let m = model.machines.first { $0.machineID == s.machineID }
+        return Button { model.sheet = .sessionInfo(s.sessionID) } label: {
+            capsule(s.displayTitle, "\(model.machineName(s.machineID))/\(s.projectID)", machine: m)
         }
         .buttonStyle(.plain)
         .accessibilityHint(Text("Session Info"))
         .accessibilityIdentifier("session-info")
     }
 
-    private func capsule(_ title: String, _ place: String) -> some View {
+    private func capsule(_ title: String, _ place: String, machine: Machine? = nil) -> some View {
         VStack(spacing: 1) {
             Text(verbatim: title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
             if sync && model.shownSync != nil {
                 SyncLine(small: true)
             } else {
-                Text(verbatim: place).font(.caption2).foregroundStyle(.secondary)
+                HStack(spacing: 4) {
+                    if let machine {
+                        EnvironmentBadge(machine: machine, size: .sm, tiled: false)
+                            .scaleEffect(0.76)
+                            .frame(width: 13, height: 13)
+                    }
+                    Text(verbatim: place).font(.caption2).foregroundStyle(.secondary)
+                }
             }
         }
         .lineLimit(1)

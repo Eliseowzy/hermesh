@@ -190,6 +190,7 @@
     "standard": "標準",
     "fast": "高速",
     "efforts": {
+      "off": "オフ",
       "low": "低",
       "medium": "中",
       "high": "高",

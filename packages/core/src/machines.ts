@@ -213,6 +213,16 @@ export function agentTiles(agents: AgentStatus[]): AgentStatus[] {
 export function modelTitle(id: string, models: AgentStatus["models"] = []): string {
   const named = models.find((m) => m.id === id)?.name;
   if (named) return named;
+  if (id.startsWith("[") && id.endsWith("]")) {
+    try {
+      const parsed = JSON.parse(id);
+      if (Array.isArray(parsed) && parsed.length === 2 && typeof parsed[0] === "string" && typeof parsed[1] === "string" && parsed[1]) {
+        return parsed[1];
+      }
+    } catch {
+      // Not a JSON tuple; fall through to raw ID.
+    }
+  }
   const c = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(\[1m\])?$/.exec(id);
   if (!c) return id;
   return `${c[1][0].toUpperCase()}${c[1].slice(1)} ${c[2]}${c[3] ? `.${c[3]}` : ""}${c[4] ? " (1M)" : ""}`;

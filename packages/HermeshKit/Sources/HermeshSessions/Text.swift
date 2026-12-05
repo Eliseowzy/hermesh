@@ -289,6 +289,12 @@ public func agentShortTitle(_ id: String) -> String {
 /// ("claude-opus-5-5" → "Opus 5.5"), else the ID itself.
 public func modelTitle(_ id: String, _ models: [Hermesh_Machine_V1_AgentModel] = []) -> String {
     if let n = models.first(where: { $0.id == id })?.name, !n.isEmpty { return n }
+    if id.hasPrefix("["), id.hasSuffix("]"),
+       let data = id.data(using: .utf8),
+       let tuple = try? JSONDecoder().decode([String].self, from: data),
+       tuple.count == 2, !tuple[1].isEmpty {
+        return tuple[1]
+    }
     guard let m = id.wholeMatch(of: #/claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(\[1m\])?/#) else { return id }
     return "\(m.1.prefix(1).uppercased())\(m.1.dropFirst()) \(m.2)\(m.3.map { ".\($0)" } ?? "")\(m.4 == nil ? "" : " (1M)")"
 }

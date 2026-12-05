@@ -257,6 +257,9 @@ func TestOptionsOf(t *testing.T) {
 			"auto(Auto)low/high qmodel_latest(QModel)", "auto high", true},
 		{`{"configOptions":[{"id":"other_model","category":"model","type":"select","currentValue":"alt","options":[{"value":"alt","name":"Alt"}]},{"id":"model","category":"model","type":"select","currentValue":"auto","options":[{"value":"auto","name":"Auto"}]},{"id":"t","category":"thought_level","type":"select","currentValue":"max","options":[{"value":"max"}]},{"id":"reasoning_effort","category":"model","type":"select","currentValue":"low","options":[{"value":"low"}]}]}`,
 			"auto(Auto)max", "auto max", true},
+		{`{"configOptions":[{"id":"model","category":"model","type":"select","currentValue":"[\"deepseek-official\",\"deepseek-v4-flash\"]","options":[{"group":"deepseek-official","name":"DeepSeek","options":[{"value":"[\"deepseek-official\",\"deepseek-v4-flash\"]","name":"deepseek-v4-flash"},{"value":"[\"deepseek-official\",\"deepseek-flash\"]","name":"DeepSeek-V4.1-Flash"}]},{"group":"deepseek-account","name":"DeepSeek Account","options":[{"value":"[\"deepseek-account\",\"deepseek-flash\"]","name":"DeepSeek-V4.1-Flash"}]}]},{"id":"reasoning_effort","category":"thought_level","type":"select","currentValue":"high","options":[{"value":"off","name":"Off"},{"value":"high","name":"High"}]}]}`,
+			`["deepseek-official","deepseek-v4-flash"](deepseek-v4-flash)off/high ["deepseek-official","deepseek-flash"](DeepSeek-V4.1-Flash · DeepSeek) ["deepseek-account","deepseek-flash"](DeepSeek-V4.1-Flash · DeepSeek Account)`,
+			`["deepseek-official","deepseek-v4-flash"] high`, true},
 		{`{"models":{"availableModels":[{"modelId":"m","name":"M"}],"currentModelId":"m"}}`, "m(M)", "m ", true},
 		{`{"models":{"availableModels":[],"currentModelId":""}}`, "", " ", true},
 	} {
@@ -404,5 +407,91 @@ func TestPartialLearnDoesNotSkipFullEffortProbe(t *testing.T) {
 	}
 	if modelsText(again.Models) != "small(SMALL)low/high large(LARGE)low/high/xhigh" {
 		t.Fatalf("cached discover: %+v", again)
+	}
+}
+
+func TestLearnPreservesOwnModelWhenOmittedAfterSwitch(t *testing.T) {
+	p := &Provider{Agent: Agent{Name: "deepseek", Command: "dsh"}}
+	const key = "ctx"
+	initial := json.RawMessage(`{
+		"configOptions": [
+			{
+				"id": "model",
+				"category": "model",
+				"type": "select",
+				"currentValue": "[\"deepseek-official\",\"deepseek-v4-flash\"]",
+				"options": [
+					{
+						"group": "deepseek-official",
+						"name": "DeepSeek",
+						"options": [
+							{"value": "[\"deepseek-official\",\"deepseek-v4-flash\"]", "name": "deepseek-v4-flash"},
+							{"value": "[\"deepseek-official\",\"deepseek-flash\"]", "name": "DeepSeek-V4.1-Flash"}
+						]
+					},
+					{
+						"group": "deepseek-account",
+						"name": "DeepSeek Account",
+						"options": [
+							{"value": "[\"deepseek-account\",\"deepseek-flash\"]", "name": "DeepSeek-V4.1-Flash"}
+						]
+					}
+				]
+			},
+			{
+				"id": "reasoning_effort",
+				"category": "thought_level",
+				"type": "select",
+				"currentValue": "high",
+				"options": [{"value": "off", "name": "Off"}, {"value": "high", "name": "High"}]
+			}
+		]
+	}`)
+	afterSwitch := json.RawMessage(`{
+		"configOptions": [
+			{
+				"id": "model",
+				"category": "model",
+				"type": "select",
+				"currentValue": "[\"deepseek-official\",\"deepseek-flash\"]",
+				"options": [
+					{
+						"group": "deepseek-official",
+						"name": "DeepSeek",
+						"options": [
+							{"value": "[\"deepseek-official\",\"deepseek-flash\"]", "name": "DeepSeek-V4.1-Flash"}
+						]
+					},
+					{
+						"group": "deepseek-account",
+						"name": "DeepSeek Account",
+						"options": [
+							{"value": "[\"deepseek-account\",\"deepseek-flash\"]", "name": "DeepSeek-V4.1-Flash"}
+						]
+					}
+				]
+			},
+			{
+				"id": "reasoning_effort",
+				"category": "thought_level",
+				"type": "select",
+				"currentValue": "high",
+				"options": [{"value": "off", "name": "Off"}, {"value": "high", "name": "High"}]
+			}
+		]
+	}`)
+	p.learn(key, optionsOf(initial), true)
+	p.learn(key, optionsOf(afterSwitch), false)
+	p.markProbed(key)
+	l, fresh := p.models(key)
+	if !fresh {
+		t.Fatalf("expected fresh model list, got %+v", l)
+	}
+	want := `["deepseek-official","deepseek-v4-flash"](deepseek-v4-flash)off/high ["deepseek-official","deepseek-flash"](DeepSeek-V4.1-Flash · DeepSeek)off/high ["deepseek-account","deepseek-flash"](DeepSeek-V4.1-Flash · DeepSeek Account)`
+	if got := modelsText(l.models); got != want {
+		t.Fatalf("models:\n got: %s\nwant: %s", got, want)
+	}
+	if l.own.Model != `["deepseek-official","deepseek-v4-flash"]` || l.own.Effort != "high" {
+		t.Fatalf("own: %+v", l.own)
 	}
 }

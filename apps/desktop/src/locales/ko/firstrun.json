@@ -190,6 +190,7 @@
     "standard": "표준",
     "fast": "빠름",
     "efforts": {
+      "off": "끔",
       "low": "낮음",
       "medium": "보통",
       "high": "높음",

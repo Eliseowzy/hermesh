@@ -1208,13 +1208,13 @@ export function Failed({ s, failure, grant, onRetry, retrying = false, recovery,
       message={message}
       actions={
         <>
-          {swCopy && onStayOnBranch && (
+          {swCopy && swCopy.stayLabel && onStayOnBranch && (
             <button className="link primary" data-testid="failure-stay-branch-btn" disabled={retrying} onClick={onStayOnBranch}>
               {swCopy.stayLabel}
             </button>
           )}
           {onRetry && (
-            <button className={swCopy && onStayOnBranch ? "link" : "link primary"} data-testid="failure-retry-btn" disabled={retrying} onClick={onRetry}>
+            <button className={swCopy && swCopy.stayLabel && onStayOnBranch ? "link" : "link primary"} data-testid="failure-retry-btn" disabled={retrying} onClick={onRetry}>
               <Icon name="retry" className="sm" />
               {t("chat.retry")}
             </button>

@@ -114,6 +114,8 @@ const (
 	FailureKind_FAILURE_KIND_UNKNOWN              FailureKind = 16
 	FailureKind_FAILURE_KIND_INTERRUPTED          FailureKind = 17
 	FailureKind_FAILURE_KIND_BASE_REF_UNAVAILABLE FailureKind = 18
+	// The project folder or Git branch/worktree could not be prepared before starting the turn.
+	FailureKind_FAILURE_KIND_WORKSPACE FailureKind = 19
 )
 
 // Enum value maps for FailureKind.
@@ -138,6 +140,7 @@ var (
 		16: "FAILURE_KIND_UNKNOWN",
 		17: "FAILURE_KIND_INTERRUPTED",
 		18: "FAILURE_KIND_BASE_REF_UNAVAILABLE",
+		19: "FAILURE_KIND_WORKSPACE",
 	}
 	FailureKind_value = map[string]int32{
 		"FAILURE_KIND_UNSPECIFIED":          0,
@@ -159,6 +162,7 @@ var (
 		"FAILURE_KIND_UNKNOWN":              16,
 		"FAILURE_KIND_INTERRUPTED":          17,
 		"FAILURE_KIND_BASE_REF_UNAVAILABLE": 18,
+		"FAILURE_KIND_WORKSPACE":            19,
 	}
 )
 
@@ -14236,7 +14240,7 @@ const file_hermesh_session_v1_session_proto_rawDesc = "" +
 	"\x13SESSION_STATUS_IDLE\x10\x04\x12\x1b\n" +
 	"\x17SESSION_STATUS_ARCHIVED\x10\x05\x12\x1a\n" +
 	"\x16SESSION_STATUS_CRASHED\x10\b\x12 \n" +
-	"\x1cSESSION_STATUS_WAITING_INPUT\x10\t\"\x04\b\x06\x10\x06\"\x04\b\a\x10\a*\xc9\x04\n" +
+	"\x1cSESSION_STATUS_WAITING_INPUT\x10\t\"\x04\b\x06\x10\x06\"\x04\b\a\x10\a*\xe5\x04\n" +
 	"\vFailureKind\x12\x1c\n" +
 	"\x18FAILURE_KIND_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11FAILURE_KIND_AUTH\x10\x01\x12\x16\n" +
@@ -14257,7 +14261,8 @@ const file_hermesh_session_v1_session_proto_rawDesc = "" +
 	"\x19FAILURE_KIND_START_FAILED\x10\x0f\x12\x18\n" +
 	"\x14FAILURE_KIND_UNKNOWN\x10\x10\x12\x1c\n" +
 	"\x18FAILURE_KIND_INTERRUPTED\x10\x11\x12%\n" +
-	"!FAILURE_KIND_BASE_REF_UNAVAILABLE\x10\x12*\xa0\x01\n" +
+	"!FAILURE_KIND_BASE_REF_UNAVAILABLE\x10\x12\x12\x1a\n" +
+	"\x16FAILURE_KIND_WORKSPACE\x10\x13*\xa0\x01\n" +
 	"\tActorKind\x12\x1a\n" +
 	"\x16ACTOR_KIND_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10ACTOR_KIND_OWNER\x10\x01\x12\x12\n" +

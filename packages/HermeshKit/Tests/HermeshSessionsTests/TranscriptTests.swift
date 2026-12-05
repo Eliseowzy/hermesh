@@ -302,6 +302,54 @@ private func kind(_ it: TranscriptItem) -> String {
     f.kind = .unknown
     f.hint = "check the logs"
     #expect(failureAdvice(f) == "check the logs")
+
+    let dirtyProj: Hermesh_Session_V1_SessionProjection = .with {
+        $0.runs = [.with { $0.runID = "r2"; $0.ordinal = 2; $0.status = .failed }]
+        $0.items = [
+            item(1, "r2", .workspace) {
+                $0.status = "failed"
+                $0.text = "/repo has uncommitted changes; commit or stash them before switching to main"
+                $0.workspace = .with {
+                    $0.mode = .inPlace
+                    $0.action = .switch
+                    $0.branch = "main"
+                    $0.previousBranch = "fix/permission-mode-memory"
+                }
+            },
+        ]
+    }
+    let dirtySw = failedWorkspaceSwitch(dirtyProj)
+    #expect(dirtySw == FailedWorkspaceSwitch(currentBranch: "fix/permission-mode-memory", targetBranch: "main", busy: false))
+    if let dirtySw {
+        let copy = workspaceSwitchFailureCopy(dirtySw)
+        #expect(copy.headline == "Couldn’t switch to main")
+        #expect(copy.hint.contains("uncommitted changes"))
+        #expect(copy.stayLabel == "Continue on fix/permission-mode-memory")
+    }
+
+    let busyProj: Hermesh_Session_V1_SessionProjection = .with {
+        $0.runs = [.with { $0.runID = "r2"; $0.ordinal = 2; $0.status = .failed }]
+        $0.items = [
+            item(1, "r2", .workspace) {
+                $0.status = "failed"
+                $0.text = #"session "手机权限授权逻辑" is waiting for input in /repo now; finish or stop it before switching branches"#
+                $0.workspace = .with {
+                    $0.mode = .inPlace
+                    $0.action = .switch
+                    $0.branch = "main"
+                    $0.previousBranch = "fix/permission-mode-memory"
+                }
+            },
+        ]
+    }
+    let busySw = failedWorkspaceSwitch(busyProj)
+    #expect(busySw == FailedWorkspaceSwitch(currentBranch: "fix/permission-mode-memory", targetBranch: "main", busy: true))
+    if let busySw {
+        let copy = workspaceSwitchFailureCopy(busySw)
+        #expect(copy.headline == "Couldn’t switch to main")
+        #expect(copy.hint.contains("Another session is currently using this folder"))
+        #expect(copy.stayLabel.isEmpty)
+    }
 }
 
 @Test func transcriptShowsMessagesWithTheOwnersAgentsAndAskers() {

@@ -66,8 +66,11 @@
 "Request rejected" = "リクエストが拒否されました";
 "Open that machine’s page in Hermesh Settings to see what keeps it from starting agents." = "Hermeshの設定でその環境のページを開き、エージェントを起動できない原因を確認してください。";
 "Base ref not found" = "ベース参照が見つかりません";
+"Workspace unavailable" = "ワークスペースを準備できません";
 "The worktree’s base ref was not found" = "worktreeのベース参照が見つかりませんでした";
+"Couldn’t set up the workspace" = "ワークスペースを準備できませんでした";
 "Check the base ref name, and that the branch or tag is on the project’s remote (the machine fetches it from there). Then send another message in this task to retry the original request." = "ベース参照名と、プロジェクトのリモートにそのブランチまたはタグが存在するか確認してください（環境がリモートから取得します）。その後、このタスクでもう一度メッセージを送信して元のリクエストを再試行してください。";
+"Check the project folder or Git branch state (expand Details for the exact message), then retry or send another message." = "プロジェクトフォルダまたはGitブランチの状態を確認し（詳細は「詳細」を展開）、解消後に再試行するかもう一度メッセージを送信してください。";
 "Running" = "実行中";
 "Running %@" = "%@を実行中";
 "Say “continue” to let it go on." = "続行するには「続けて」と送信してください。";
@@ -168,6 +171,10 @@
 "Switching to branch" = "ブランチを切り替え中";
 "Switched to branch" = "ブランチを切り替えました";
 "Couldn’t switch to branch" = "ブランチを切り替えられませんでした";
+"Couldn’t switch to %@" = "%@に切り替えられませんでした";
+"The folder is on %@ with uncommitted changes. Stay on %@ to continue, or commit/stash changes and retry." = "現在のフォルダは%1$@にあり、未コミットの変更があります。このまま%2$@で続けるか、変更をコミットまたはstashしてから再試行してください。";
+"Another session is currently using this folder (on %@). Finish or stop that session first, then retry." = "別のセッションがこのフォルダ（ブランチ%@）を使用中です。そのセッションを完了または停止してから再試行してください。";
+"Continue on %@" = "%@のまま続行";
 "Working in place, on branch" = "元のフォルダで直接作業 · ブランチ";
 "Why" = "理由";
 "Where" = "作業場所";

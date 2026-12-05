@@ -54,6 +54,7 @@
     "timeout": "超过时长上限",
     "startFailed": "无法启动 agent",
     "baseRefUnavailable": "找不到基准引用",
+    "workspace": "工作目录无法就绪",
     "other": "失败"
   },
   "advice": {
@@ -65,7 +66,8 @@
     "limitReached": "发送“继续”即可接着执行。",
     "resume": "再次发送消息即可恢复任务。",
     "startFailed": "请在 Hermesh 设置中打开该环境的页面，排查无法启动 Agent 的原因。",
-    "baseRefUnavailable": "请确认基准引用名称，以及项目的远端仓库里有这个分支或 tag（环境会从那里拉取），再在这个任务里发一条消息，重试原来的请求。"
+    "baseRefUnavailable": "请确认基准引用名称，以及项目的远端仓库里有这个分支或 tag（环境会从那里拉取），再在这个任务里发一条消息，重试原来的请求。",
+    "workspace": "请检查项目目录或 Git 分支状态（可展开“详情”查看具体原因），处理后重试或再发一条消息继续。"
   },
   "headline": {
     "auth": "{{agent}} 未登录",
@@ -86,6 +88,7 @@
     "timeout": "本轮执行已超时",
     "startFailed": "{{agent}} 未能启动",
     "baseRefUnavailable": "无法创建工作目录：找不到基准引用",
+    "workspace": "无法准备工作目录",
     "other": "{{agent}} 出错了"
   },
   "notice": {
@@ -187,6 +190,7 @@
     "switchFailed": "没能切到分支",
     "switchFailedHeadline": "无法切到分支 {{target}}",
     "switchFailedHint": "当前目录位于 {{current}} 且有未提交改动。你可以直接留在 {{current}} 继续，或手动提交/暂存后再重试。",
+    "switchBusyHint": "当前目录正被另一个会话占用（位于分支 {{current}}）。请先完成或停止该会话，再点击重试。",
     "stayOnBranch": "留在 {{branch}} 继续",
     "kept": "原地工作，分支",
     "why": "原因",

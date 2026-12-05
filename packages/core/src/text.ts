@@ -133,13 +133,15 @@ export function failureTitle(k: FailureKind, f?: Failure): string {
       return t("failure.startFailed");
     case FailureKind.BASE_REF_UNAVAILABLE:
       return t("failure.baseRefUnavailable");
+    case FailureKind.WORKSPACE:
+      return t("failure.workspace");
     default:
       return t("failure.other");
   }
 }
 
 type Headline = "auth" | "quota" | "rateLimit" | "providerError" | "network" | "contextOverflow" | "modelUnavailable" | "invalidRequest" | "refused" |
-  "limitReached" | "resumeRejected" | "agentCrashed" | "stalled" | "timeout" | "startFailed" | "baseRefUnavailable" | "other";
+  "limitReached" | "resumeRejected" | "agentCrashed" | "stalled" | "timeout" | "startFailed" | "baseRefUnavailable" | "workspace" | "other";
 
 const headlines: Partial<Record<FailureKind, Headline>> = {
   [FailureKind.AUTH]: "auth",
@@ -158,6 +160,7 @@ const headlines: Partial<Record<FailureKind, Headline>> = {
   [FailureKind.TIMEOUT]: "timeout",
   [FailureKind.START_FAILED]: "startFailed",
   [FailureKind.BASE_REF_UNAVAILABLE]: "baseRefUnavailable",
+  [FailureKind.WORKSPACE]: "workspace",
 };
 
 /** A failure told of the coding agent, in a sentence ("Codex couldn’t start"): the title of the card a failed session ends with. */
@@ -192,6 +195,8 @@ export function failureAdvice(f: Failure): string {
       return t("advice.startFailed");
     case FailureKind.BASE_REF_UNAVAILABLE:
       return `${f.message} ${t("advice.baseRefUnavailable")}`;
+    case FailureKind.WORKSPACE:
+      return t("advice.workspace");
     default:
       return f.hint;
   }

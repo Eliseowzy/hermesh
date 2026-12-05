@@ -66,8 +66,11 @@
 "Request rejected" = "Anfrage abgelehnt";
 "Open that machine’s page in Hermesh Settings to see what keeps it from starting agents." = "Öffne die Seite dieser Umgebung in den Hermesh-Einstellungen, um zu prüfen, warum keine Agenten starten können.";
 "Base ref not found" = "Basis-Referenz nicht gefunden";
+"Workspace unavailable" = "Arbeitsverzeichnis nicht bereit";
 "The worktree’s base ref was not found" = "Basis-Referenz des Worktrees wurde nicht gefunden";
+"Couldn’t set up the workspace" = "Das Arbeitsverzeichnis konnte nicht vorbereitet werden";
 "Check the base ref name, and that the branch or tag is on the project’s remote (the machine fetches it from there). Then send another message in this task to retry the original request." = "Prüfe den Namen der Basis-Referenz und ob der Branch oder Tag im Remote-Repository des Projekts vorhanden ist (die Umgebung ruft ihn von dort ab). Sende danach eine weitere Nachricht in dieser Aufgabe, um die Anfrage erneut zu versuchen.";
+"Check the project folder or Git branch state (expand Details for the exact message), then retry or send another message." = "Prüfe den Projektordner oder den Git-Branch-Status (siehe Details) und versuche es erneut oder sende eine weitere Nachricht.";
 "Running" = "Läuft";
 "Running %@" = "Führt %@ aus";
 "Say “continue” to let it go on." = "Sende „weiter“, damit er fortfährt.";
@@ -163,6 +166,10 @@
 "Switching to branch" = "Wechsle zu Branch";
 "Switched to branch" = "Gewechselt zu Branch";
 "Couldn’t switch to branch" = "Wechsel fehlgeschlagen zu Branch";
+"Couldn’t switch to %@" = "Wechsel zu %@ fehlgeschlagen";
+"The folder is on %@ with uncommitted changes. Stay on %@ to continue, or commit/stash changes and retry." = "Der Ordner ist auf %1$@ und enthält uncommittete Änderungen. Bleibe auf %2$@, um fortzufahren, oder committe bzw. stashe die Änderungen und versuche es erneut.";
+"Another session is currently using this folder (on %@). Finish or stop that session first, then retry." = "Eine andere Sitzung verwendet diesen Ordner gerade (auf %@). Beende oder stoppe diese Sitzung zuerst und versuche es dann erneut.";
+"Continue on %@" = "Auf %@ fortfahren";
 "Working in place, on branch" = "Direkt im Ordner, auf Branch";
 "Why" = "Grund";
 "Where" = "Modus";

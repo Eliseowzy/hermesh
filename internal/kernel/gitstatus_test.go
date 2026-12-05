@@ -769,3 +769,68 @@ func TestEngineGitStatusSyncRemoteWaitForceAndNonRepoConvergence(t *testing.T) {
 		t.Fatalf("expected immediate synchronous MERGED state in RPC response, got %+v", res.Sessions[0].GetGitStatus())
 	}
 }
+
+func TestInPlacePRBranchSyncAfterCheckoutBackToMain(t *testing.T) {
+	ctx := context.Background()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprint(w, `{"data":{"r0":{"q0":{"number":133,"url":"https://github.com/hermeshai/hermesh/pull/133","title":"Polish badge status dots","state":"OPEN","isDraft":false,"baseRefName":"main","headRefName":"polish/environment-badge-status-dots"}}}}`)
+	}))
+	defer srv.Close()
+
+	t.Setenv("HERMESH_GITHUB_GRAPHQL_URL", srv.URL)
+	t.Setenv("HERMESH_GITHUB_TEST_TOKEN", "gho_test")
+
+	eng, _, _ := openTestEngine(t, t.TempDir(), time.Minute)
+	defer eng.Close()
+	owner := OwnerPrincipal("dev_owner", "Owner")
+
+	repo := initGitProject(t)
+	runGit := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = repo
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	runGit("remote", "add", "origin", "https://github.com/hermeshai/hermesh.git")
+	runGit("checkout", "-b", "polish/environment-badge-status-dots")
+	if err := os.WriteFile(filepath.Join(repo, "badge.txt"), []byte("dot\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runGit("add", "badge.txt")
+	runGit("-c", "user.name=T", "-c", "user.email=t@h.local", "commit", "-q", "-m", "polish dots")
+	// Agent switches back to main before finishing the turn.
+	runGit("checkout", "main")
+
+	if err := eng.SyncWorkspace("hermesh", repo, "main", identityv1.Workspace_WORKSPACE_IN_PLACE, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	started, err := eng.StartSession(ctx, owner, &sessionv1.StartSessionRequest{
+		ProjectId:     "hermesh",
+		Workspace:     &sessionv1.WorkspaceStrategy{Mode: identityv1.Workspace_WORKSPACE_IN_PLACE, Branch: "main"},
+		InitialPrompt: "run gh pr create --fill|https://github.com/hermeshai/hermesh/pull/133\nsay opened 133",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid := started.Session.SessionId
+	waitForSessionStatus(t, eng, owner, sid, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+
+	res, err := eng.RefreshGitStatusWithOptions(ctx, owner, &sessionv1.RefreshGitStatusRequest{
+		SessionIds: []string{sid},
+		SyncRemote: true,
+		Force:      true,
+	})
+	if err != nil || len(res.Sessions) != 1 {
+		t.Fatalf("RefreshGitStatusWithOptions: err=%v res=%+v", err, res)
+	}
+	got := res.Sessions[0]
+	if got.GetGitStatus().GetBranch() != "polish/environment-badge-status-dots" || got.GetGitStatus().GetTargetRef() != "main" {
+		t.Fatalf("expected PR head->base polish/environment-badge-status-dots -> main, got %+v", got.GetGitStatus())
+	}
+	if got.GetWorkspaceStrategy().GetBranch() != "polish/environment-badge-status-dots" || got.GetBranch() != "polish/environment-badge-status-dots" {
+		t.Fatalf("expected in_place session to adopt PR head branch, got strategy=%q branch=%q", got.GetWorkspaceStrategy().GetBranch(), got.GetBranch())
+	}
+}

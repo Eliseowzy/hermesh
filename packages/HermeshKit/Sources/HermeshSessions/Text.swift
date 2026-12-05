@@ -150,6 +150,7 @@ public func failureTitle(_ k: FailureKind, failure: Failure? = nil) -> String {
     case .timeout: String(localized: "Took too long", bundle: .module)
     case .startFailed: String(localized: "Couldn’t start the agent", bundle: .module)
     case .baseRefUnavailable: String(localized: "Base ref not found", bundle: .module)
+    case .workspace: String(localized: "Workspace unavailable", bundle: .module)
     default: String(localized: "Failed", bundle: .module)
     }
 }
@@ -180,6 +181,7 @@ public func failureHeadline(_ k: FailureKind, agent: String, failure: Failure? =
     case .timeout: String(localized: "This turn ran past its time limit", bundle: .module)
     case .startFailed: String(localized: "\(agent) couldn’t start", bundle: .module)
     case .baseRefUnavailable: String(localized: "The worktree’s base ref was not found", bundle: .module)
+    case .workspace: String(localized: "Couldn’t set up the workspace", bundle: .module)
     default: String(localized: "\(agent) ran into an error", bundle: .module)
     }
 }
@@ -196,6 +198,7 @@ public func failureAdvice(_ f: Failure) -> String {
     case .agentCrashed, .stalled: String(localized: "The next message resumes the task.", bundle: .module)
     case .startFailed: String(localized: "Open that machine’s page in Hermesh Settings to see what keeps it from starting agents.", bundle: .module)
     case .baseRefUnavailable: f.message + " " + String(localized: "Check the base ref name, and that the branch or tag is on the project’s remote (the machine fetches it from there). Then send another message in this task to retry the original request.", bundle: .module)
+    case .workspace: String(localized: "Check the project folder or Git branch state (expand Details for the exact message), then retry or send another message.", bundle: .module)
     default: f.hint
     }
 }

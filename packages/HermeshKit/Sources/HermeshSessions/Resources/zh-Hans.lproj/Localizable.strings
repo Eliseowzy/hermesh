@@ -66,8 +66,11 @@
 "Request rejected" = "请求被拒绝";
 "Open that machine’s page in Hermesh Settings to see what keeps it from starting agents." = "请在 Hermesh 设置中打开该机器的详情页，排查无法启动 Agent 的原因。";
 "Base ref not found" = "找不到基准引用";
+"Workspace unavailable" = "工作目录无法就绪";
 "The worktree’s base ref was not found" = "无法创建工作目录：找不到基准引用";
+"Couldn’t set up the workspace" = "无法准备工作目录";
 "Check the base ref name, and that the branch or tag is on the project’s remote (the machine fetches it from there). Then send another message in this task to retry the original request." = "请确认基准引用名称，以及项目的远端仓库里有这个分支或 tag（机器会从那里拉取），再在这个任务里发一条消息，重试原来的请求。";
+"Check the project folder or Git branch state (expand Details for the exact message), then retry or send another message." = "请检查项目目录或 Git 分支状态（可展开“详情”查看具体原因），处理后重试或再发一条消息继续。";
 "Running" = "运行中";
 "Running %@" = "执行 %@";
 "Say “continue” to let it go on." = "发送“继续”即可接着执行。";
@@ -168,6 +171,10 @@
 "Switching to branch" = "切换到分支";
 "Switched to branch" = "切到了分支";
 "Couldn’t switch to branch" = "没能切到分支";
+"Couldn’t switch to %@" = "无法切到分支 %@";
+"The folder is on %@ with uncommitted changes. Stay on %@ to continue, or commit/stash changes and retry." = "当前目录位于 %1$@ 且有未提交改动。你可以直接留在 %2$@ 继续，或手动提交/暂存后再重试。";
+"Another session is currently using this folder (on %@). Finish or stop that session first, then retry." = "当前目录正被另一个会话占用（位于分支 %@）。请先完成或停止该会话，再点击重试。";
+"Continue on %@" = "留在 %@ 继续";
 "Working in place, on branch" = "原地工作，分支";
 "Why" = "原因";
 "Where" = "方式";

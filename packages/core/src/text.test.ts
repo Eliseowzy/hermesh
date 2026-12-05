@@ -43,6 +43,10 @@ describe("text", () => {
     const failure = create(FailureSchema, { kind: FailureKind.BASE_REF_UNAVAILABLE, message: 'Project "movieclaw": base ref "ios-v0.12.2" unavailable.' });
     expect(failureHeadline(failure.kind, "Codex")).toBe("无法创建工作目录：找不到基准引用");
     expect(failureAdvice(failure)).toBe(`${failure.message} 请确认基准引用名称，以及项目的远端仓库里有这个分支或 tag（环境会从那里拉取），再在这个任务里发一条消息，重试原来的请求。`);
+    const wsFailure = create(FailureSchema, { kind: FailureKind.WORKSPACE, message: "/repo has uncommitted changes" });
+    expect(failureTitle(wsFailure.kind)).toBe("工作目录无法就绪");
+    expect(failureHeadline(wsFailure.kind, "Antigravity")).toBe("无法准备工作目录");
+    expect(failureAdvice(wsFailure)).toContain("Git 分支状态");
   });
 
   test("a morning hour has two digits", () => {

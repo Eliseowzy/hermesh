@@ -300,6 +300,9 @@ func TestInPlaceBranchTrackingAndRecovery(t *testing.T) {
 	if lastRun.ErrorCode != workspaceErrorCode {
 		t.Fatalf("expected workspace_error, got %q", lastRun.ErrorCode)
 	}
+	if lastRun.GetFailure().GetKind() != sessionv1.FailureKind_FAILURE_KIND_WORKSPACE {
+		t.Fatalf("expected FAILURE_KIND_WORKSPACE on dirty switch, got %v", lastRun.GetFailure().GetKind())
+	}
 	failItem := waitWorkspaceStep(sess.SessionId, 3)
 	if failItem.Status != "failed" || failItem.GetWorkspace().GetAction() != sessionv1.WorkspaceAction_WORKSPACE_ACTION_SWITCH || failItem.GetWorkspace().GetPreviousBranch() != "main" || failItem.GetWorkspace().GetBranch() != "feat/new" {
 		t.Fatalf("unexpected failed switch item: %+v", failItem)
@@ -381,5 +384,193 @@ func TestInPlaceBranchTrackingAndRecovery(t *testing.T) {
 		WorkspaceBranch: "main",
 	}); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("expected CodeInvalidArgument for worktree workspace_branch update, got %v", err)
+	}
+}
+
+func TestInPlaceConcurrentBranchSwitchAndRetryPromptReplay(t *testing.T) {
+	ctx := context.Background()
+	eng, _, _ := openTestEngine(t, t.TempDir(), time.Minute)
+	defer eng.Close()
+	owner := OwnerPrincipal("dev_owner", "Owner")
+
+	repo := initGitProject(t)
+	git := func(dir string, args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	git(repo, "branch", "feat/icon-layout")
+	git(repo, "branch", "feat/perm-memory")
+	git(repo, "branch", "feat/extra")
+	if err := eng.SyncWorkspace("proj", repo, "HEAD", identityv1.Workspace_WORKSPACE_IN_PLACE, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	inPlace := func(branch string) *sessionv1.WorkspaceStrategy {
+		return &sessionv1.WorkspaceStrategy{Mode: identityv1.Workspace_WORKSPACE_IN_PLACE, Branch: branch}
+	}
+
+	// Set up three in_place sessions on distinct branches.
+	resA, err := eng.StartSession(ctx, owner, &sessionv1.StartSessionRequest{
+		ProjectId:     "proj",
+		Title:         "机器人图标布局优化",
+		Workspace:     inPlace("feat/icon-layout"),
+		InitialPrompt: "say A1 ready",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessA := resA.Session.SessionId
+	waitForSessionStatus(t, eng, owner, sessA, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+
+	resC, err := eng.StartSession(ctx, owner, &sessionv1.StartSessionRequest{
+		ProjectId:     "proj",
+		Title:         "额外任务",
+		Workspace:     inPlace("feat/extra"),
+		InitialPrompt: "say C1 ready",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessC := resC.Session.SessionId
+	waitForSessionStatus(t, eng, owner, sessC, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+
+	resB, err := eng.StartSession(ctx, owner, &sessionv1.StartSessionRequest{
+		ProjectId:     "proj",
+		Title:         "手机权限授权逻辑",
+		Workspace:     inPlace("feat/perm-memory"),
+		InitialPrompt: "say B1 ready",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessB := resB.Session.SessionId
+	waitForSessionStatus(t, eng, owner, sessB, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+	if got := vcs.CurrentBranch(ctx, repo); got != "feat/perm-memory" {
+		t.Fatalf("expected repo on feat/perm-memory, got %q", got)
+	}
+
+	// 1. Session B runs a 300ms turn on feat/perm-memory while Session A and Session C
+	//    both dispatch turns requiring branch switches: both wait cleanly in FIFO order
+	//    and complete without crashing.
+	if _, err := eng.DispatchMessage(ctx, owner, &sessionv1.DispatchMessageRequest{
+		CommandId: "cmd-b2-running",
+		SessionId: sessB,
+		Text:      "sleep 300ms\nsay B2 done",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	waitForSessionStatus(t, eng, owner, sessB, sessionv1.SessionStatus_SESSION_STATUS_RUNNING)
+
+	if _, err := eng.DispatchMessage(ctx, owner, &sessionv1.DispatchMessageRequest{
+		CommandId: "cmd-a2-wait-switch",
+		SessionId: sessA,
+		Text:      "sleep 80ms\nsay A2 fixed CI",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Wait until Session A has entered the in_place switch queue so FIFO ordering with Session C is deterministic.
+	ticketDeadline := time.Now().Add(4 * time.Second)
+	for {
+		eng.inPlaceMu.Lock()
+		queuedA := eng.inPlaceSwitchTickets[sessA] > 0
+		eng.inPlaceMu.Unlock()
+		if queuedA {
+			break
+		}
+		if time.Now().After(ticketDeadline) {
+			t.Fatal("session A did not enter in_place switch wait queue")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if _, err := eng.DispatchMessage(ctx, owner, &sessionv1.DispatchMessageRequest{
+		CommandId: "cmd-c2-wait-switch",
+		SessionId: sessC,
+		Text:      "say C2 done",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	projB := waitForSessionStatus(t, eng, owner, sessB, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+	projA := waitForSessionStatus(t, eng, owner, sessA, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+	projC := waitForSessionStatus(t, eng, owner, sessC, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+	if projB.Session.Result != "B2 done" || projA.Session.Result != "A2 fixed CI" || projC.Session.Result != "C2 done" {
+		t.Fatalf("unexpected concurrent results: B=%q A=%q C=%q", projB.Session.Result, projA.Session.Result, projC.Session.Result)
+	}
+	if got := vcs.CurrentBranch(ctx, repo); got != "feat/extra" {
+		t.Fatalf("expected FIFO final branch feat/extra, got %q", got)
+	}
+
+	// 2. When Session C pauses in WAITING_INPUT (human question), Session A fails immediately
+	//    with FAILURE_KIND_WORKSPACE naming Session C rather than hanging forever; once Session C
+	//    finishes, clicking Retry ("Continue the interrupted task.") on Session A replays the
+	//    original unexecuted prompt ("say A3 CI fixed after retry") on the existing ProviderSession.
+	if _, err := eng.DispatchMessage(ctx, owner, &sessionv1.DispatchMessageRequest{
+		CommandId: "cmd-c3-question",
+		SessionId: sessC,
+		Text:      "ask q1|Deploy?|Yes,No\nsay C3 answered",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	waitC := waitForSessionStatus(t, eng, owner, sessC, sessionv1.SessionStatus_SESSION_STATUS_WAITING_INPUT)
+
+	if _, err := eng.DispatchMessage(ctx, owner, &sessionv1.DispatchMessageRequest{
+		CommandId: "cmd-a3-blocked-by-waiting",
+		SessionId: sessA,
+		Text:      "say A3 CI fixed after retry",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	crashedA := waitForSessionStatus(t, eng, owner, sessA, sessionv1.SessionStatus_SESSION_STATUS_CRASHED)
+	failedRun := crashedA.Runs[len(crashedA.Runs)-1]
+	if failedRun.GetFailure().GetKind() != sessionv1.FailureKind_FAILURE_KIND_WORKSPACE {
+		t.Fatalf("expected FAILURE_KIND_WORKSPACE, got %v", failedRun.GetFailure())
+	}
+	if !strings.Contains(failedRun.GetFailure().GetMessage(), "额外任务") || !strings.Contains(failedRun.GetFailure().GetMessage(), "is waiting for input in") {
+		t.Fatalf("expected waiting session title in message, got %q", failedRun.GetFailure().GetMessage())
+	}
+	if failedRun.ProviderSessionId != "" {
+		t.Fatalf("workspace-blocked run should have empty ProviderSessionId, got %q", failedRun.ProviderSessionId)
+	}
+
+	// Click Retry once while still blocked ("Continue the interrupted task.") to verify multiple
+	// failed retries still preserve the original unexecuted Turn 3 prompt without duplicating retry text.
+	if _, err := eng.DispatchMessage(ctx, owner, &sessionv1.DispatchMessageRequest{
+		CommandId: "cmd-a4-early-retry",
+		SessionId: sessA,
+		Text:      "Continue the interrupted task.",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	waitForSessionStatus(t, eng, owner, sessA, sessionv1.SessionStatus_SESSION_STATUS_CRASHED)
+
+	// Unblock Session C by answering its question.
+	if _, err := eng.RespondRuntimeRequest(ctx, owner, &sessionv1.RespondRuntimeRequestRequest{
+		SessionId: sessC,
+		RequestId: waitC.Session.PendingRequestId,
+		Answers:   map[string]*sessionv1.QuestionAnswer{"q1": {SelectedOptions: []string{"Yes"}}},
+	}); err != nil {
+		t.Fatalf("RespondRuntimeRequest: %v", err)
+	}
+	waitForSessionStatus(t, eng, owner, sessC, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+
+	// Retry Session A now that Session C is idle -> switches to feat/icon-layout AND replays Turn 3's prompt!
+	if _, err := eng.DispatchMessage(ctx, owner, &sessionv1.DispatchMessageRequest{
+		CommandId: "cmd-a5-final-retry",
+		SessionId: sessA,
+		Text:      "Continue the interrupted task.",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	recoveredA := waitForSessionStatus(t, eng, owner, sessA, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+	if got := vcs.CurrentBranch(ctx, repo); got != "feat/icon-layout" {
+		t.Fatalf("expected repo switched to feat/icon-layout, got %q", got)
+	}
+	if !strings.Contains(recoveredA.Session.Result, "A3 CI fixed after retry") {
+		t.Fatalf("expected replayed Turn 3 prompt output in Result, got %q", recoveredA.Session.Result)
 	}
 }

@@ -54,6 +54,7 @@
     "timeout": "Zeitlimit überschritten",
     "startFailed": "Agent konnte nicht starten",
     "baseRefUnavailable": "Basis-Ref nicht gefunden",
+    "workspace": "Arbeitsverzeichnis nicht bereit",
     "other": "Fehlgeschlagen"
   },
   "advice": {
@@ -65,7 +66,8 @@
     "limitReached": "Sende „Weiter“, um fortzufahren.",
     "resume": "Sende eine weitere Nachricht, um die Aufgabe fortzusetzen.",
     "startFailed": "Öffne die Seite dieser Umgebung in den Hermesh-Einstellungen, um zu prüfen, warum keine Agenten gestartet werden können.",
-    "baseRefUnavailable": "Prüfe den Namen der Basis-Ref und stelle sicher, dass der Branch oder Tag im Remote-Repository des Projekts existiert (die Umgebung ruft ihn von dort ab). Sende danach eine weitere Nachricht in dieser Aufgabe, um die ursprüngliche Anfrage erneut zu versuchen."
+    "baseRefUnavailable": "Prüfe den Namen der Basis-Ref und stelle sicher, dass der Branch oder Tag im Remote-Repository des Projekts existiert (die Umgebung ruft ihn von dort ab). Sende danach eine weitere Nachricht in dieser Aufgabe, um die ursprüngliche Anfrage erneut zu versuchen.",
+    "workspace": "Prüfe den Projektordner oder den Git-Branch-Status (siehe Details) und versuche es erneut oder sende eine weitere Nachricht."
   },
   "headline": {
     "auth": "{{agent}} ist nicht angemeldet",
@@ -86,6 +88,7 @@
     "timeout": "Dieser Durchlauf hat das Zeitlimit überschritten",
     "startFailed": "{{agent}} konnte nicht gestartet werden",
     "baseRefUnavailable": "Die Basis-Ref für den Worktree wurde nicht gefunden",
+    "workspace": "Das Arbeitsverzeichnis konnte nicht vorbereitet werden",
     "other": "Bei {{agent}} ist ein Fehler aufgetreten"
   },
   "notice": {
@@ -195,6 +198,7 @@
     "switchFailed": "Wechsel fehlgeschlagen zu Branch",
     "switchFailedHeadline": "Wechsel zu {{target}} fehlgeschlagen",
     "switchFailedHint": "Der Ordner ist auf {{current}} und enthält uncommittete Änderungen. Bleibe auf {{current}}, um fortzufahren, oder committe bzw. stashe die Änderungen und versuche es erneut.",
+    "switchBusyHint": "Eine andere Sitzung verwendet diesen Ordner gerade (auf {{current}}). Beende oder stoppe diese Sitzung zuerst und versuche es dann erneut.",
     "stayOnBranch": "Auf {{branch}} fortfahren",
     "kept": "Direkt im Ordner, Branch",
     "why": "Ursache",

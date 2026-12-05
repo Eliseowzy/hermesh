@@ -54,6 +54,7 @@
     "timeout": "Time limit exceeded",
     "startFailed": "Can’t start agent",
     "baseRefUnavailable": "Base ref not found",
+    "workspace": "Workspace unavailable",
     "other": "Failed"
   },
   "advice": {
@@ -65,7 +66,8 @@
     "limitReached": "Send “continue” to keep going.",
     "resume": "Send another message to resume the task.",
     "startFailed": "Open that environment’s page in Hermesh Settings to check why it can’t start agents.",
-    "baseRefUnavailable": "Check the base ref name, and that the branch or tag is on the project’s remote (the environment fetches it from there). Then send another message in this task to retry the original request."
+    "baseRefUnavailable": "Check the base ref name, and that the branch or tag is on the project’s remote (the environment fetches it from there). Then send another message in this task to retry the original request.",
+    "workspace": "Check the project folder or Git branch state (expand Details for the exact message), then retry or send another message."
   },
   "headline": {
     "auth": "{{agent}} isn’t signed in",
@@ -86,6 +88,7 @@
     "timeout": "This turn ran past its time limit",
     "startFailed": "{{agent}} couldn’t start",
     "baseRefUnavailable": "The worktree’s base ref was not found",
+    "workspace": "Couldn’t set up the workspace",
     "other": "{{agent}} ran into an error"
   },
   "notice": {
@@ -195,6 +198,7 @@
     "switchFailed": "Couldn’t switch to branch",
     "switchFailedHeadline": "Couldn’t switch to {{target}}",
     "switchFailedHint": "The folder is on {{current}} with uncommitted changes. Stay on {{current}} to continue, or commit/stash changes and retry.",
+    "switchBusyHint": "Another session is currently using this folder (on {{current}}). Finish or stop that session first, then retry.",
     "stayOnBranch": "Continue on {{branch}}",
     "kept": "Working in place, on branch",
     "why": "Why",

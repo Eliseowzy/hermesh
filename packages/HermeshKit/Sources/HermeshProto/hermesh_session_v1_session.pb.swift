@@ -111,6 +111,9 @@ public nonisolated enum Hermesh_Session_V1_FailureKind: SwiftProtobuf.Enum, Swif
   case unknown // = 16
   case interrupted // = 17
   case baseRefUnavailable // = 18
+
+  /// The project folder or Git branch/worktree could not be prepared before starting the turn.
+  case workspace // = 19
   case UNRECOGNIZED(Int)
 
   public init() {
@@ -138,6 +141,7 @@ public nonisolated enum Hermesh_Session_V1_FailureKind: SwiftProtobuf.Enum, Swif
     case 16: self = .unknown
     case 17: self = .interrupted
     case 18: self = .baseRefUnavailable
+    case 19: self = .workspace
     default: self = .UNRECOGNIZED(rawValue)
     }
   }
@@ -163,6 +167,7 @@ public nonisolated enum Hermesh_Session_V1_FailureKind: SwiftProtobuf.Enum, Swif
     case .unknown: return 16
     case .interrupted: return 17
     case .baseRefUnavailable: return 18
+    case .workspace: return 19
     case .UNRECOGNIZED(let i): return i
     }
   }
@@ -188,6 +193,7 @@ public nonisolated enum Hermesh_Session_V1_FailureKind: SwiftProtobuf.Enum, Swif
     .unknown,
     .interrupted,
     .baseRefUnavailable,
+    .workspace,
   ]
 
 }
@@ -5987,7 +5993,7 @@ nonisolated extension Hermesh_Session_V1_SessionStatus: SwiftProtobuf._ProtoName
 }
 
 nonisolated extension Hermesh_Session_V1_FailureKind: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0FAILURE_KIND_UNSPECIFIED\0\u{1}FAILURE_KIND_AUTH\0\u{1}FAILURE_KIND_QUOTA\0\u{1}FAILURE_KIND_RATE_LIMIT\0\u{1}FAILURE_KIND_PROVIDER_ERROR\0\u{1}FAILURE_KIND_NETWORK\0\u{1}FAILURE_KIND_CONTEXT_OVERFLOW\0\u{1}FAILURE_KIND_MODEL_UNAVAILABLE\0\u{1}FAILURE_KIND_INVALID_REQUEST\0\u{1}FAILURE_KIND_REFUSED\0\u{1}FAILURE_KIND_LIMIT_REACHED\0\u{1}FAILURE_KIND_RESUME_REJECTED\0\u{1}FAILURE_KIND_AGENT_CRASHED\0\u{1}FAILURE_KIND_STALLED\0\u{1}FAILURE_KIND_TIMEOUT\0\u{1}FAILURE_KIND_START_FAILED\0\u{1}FAILURE_KIND_UNKNOWN\0\u{1}FAILURE_KIND_INTERRUPTED\0\u{1}FAILURE_KIND_BASE_REF_UNAVAILABLE\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0FAILURE_KIND_UNSPECIFIED\0\u{1}FAILURE_KIND_AUTH\0\u{1}FAILURE_KIND_QUOTA\0\u{1}FAILURE_KIND_RATE_LIMIT\0\u{1}FAILURE_KIND_PROVIDER_ERROR\0\u{1}FAILURE_KIND_NETWORK\0\u{1}FAILURE_KIND_CONTEXT_OVERFLOW\0\u{1}FAILURE_KIND_MODEL_UNAVAILABLE\0\u{1}FAILURE_KIND_INVALID_REQUEST\0\u{1}FAILURE_KIND_REFUSED\0\u{1}FAILURE_KIND_LIMIT_REACHED\0\u{1}FAILURE_KIND_RESUME_REJECTED\0\u{1}FAILURE_KIND_AGENT_CRASHED\0\u{1}FAILURE_KIND_STALLED\0\u{1}FAILURE_KIND_TIMEOUT\0\u{1}FAILURE_KIND_START_FAILED\0\u{1}FAILURE_KIND_UNKNOWN\0\u{1}FAILURE_KIND_INTERRUPTED\0\u{1}FAILURE_KIND_BASE_REF_UNAVAILABLE\0\u{1}FAILURE_KIND_WORKSPACE\0")
 }
 
 nonisolated extension Hermesh_Session_V1_ActorKind: SwiftProtobuf._ProtoNameProviding {

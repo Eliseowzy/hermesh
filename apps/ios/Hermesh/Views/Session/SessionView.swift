@@ -1547,6 +1547,8 @@ struct FailedView: View {
     var retrying = false
     var chooseProviderLabel: LocalizedStringKey = "Try another Agent"
     var chooseProvider: (() -> Void)?
+    var switchFail: FailedWorkspaceSwitch?
+    var stayOnBranch: (() -> Void)?
 
     private var quotaReset: String {
         guard let run = quotaRun, run.hasCompletedAt, run.failure.retryAfterSeconds > 0 else { return "" }
@@ -1556,11 +1558,22 @@ struct FailedView: View {
 
     var body: some View {
         let effectiveAgent = agentID ?? quotaRun?.modelSelection.instanceID ?? session.agent
-        FailedCard(headline: failureHeadline(failure?.kind ?? .unspecified, agent: agentTitle(effectiveAgent), failure: failure),
-                   hints: failure?.kind == .quota
-                       ? [String(localized: "Your changes are saved. You can continue here once the quota resets."), quotaReset]
-                       : [advice, String(localized: "When \(AgentLogo.name(grant)) sends another message, it picks up from here; the earlier changes are all still there.")],
+        let swCopy = switchFail.map(workspaceSwitchFailureCopy)
+        let hasStayAction = swCopy != nil && !(swCopy?.stayLabel.isEmpty ?? true) && stayOnBranch != nil
+        FailedCard(headline: swCopy?.headline ?? failureHeadline(failure?.kind ?? .unspecified, agent: agentTitle(effectiveAgent), failure: failure),
+                   hints: swCopy != nil
+                       ? [swCopy?.hint ?? ""]
+                       : failure?.kind == .quota
+                           ? [String(localized: "Your changes are saved. You can continue here once the quota resets."), quotaReset]
+                           : [advice, String(localized: "When \(AgentLogo.name(grant)) sends another message, it picks up from here; the earlier changes are all still there.")],
                    message: failure?.message ?? session.error) {
+            if let stayLabel = swCopy?.stayLabel, !stayLabel.isEmpty, let stayOnBranch {
+                Button(stayLabel, action: stayOnBranch)
+                    .foregroundStyle(Color.accentColor)
+                    .fontWeight(.medium)
+                    .disabled(retrying)
+                    .accessibilityIdentifier("failure-stay-branch")
+            }
             if let retry {
                 Button(action: retry) {
                     HStack(spacing: 3) {
@@ -1568,8 +1581,8 @@ struct FailedView: View {
                         Text("Retry")
                     }
                 }
-                .foregroundStyle(Color.accentColor)
-                .fontWeight(.medium)
+                .foregroundStyle(hasStayAction ? Color.secondary : Color.accentColor)
+                .fontWeight(hasStayAction ? .regular : .medium)
                 .disabled(retrying)
                 .accessibilityIdentifier("failure-retry")
             }

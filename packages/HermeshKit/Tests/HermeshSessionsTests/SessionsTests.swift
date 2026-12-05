@@ -455,6 +455,13 @@ func ask(_ s: inout Session) {
     failure.message = "Project movieclaw: base ref ios-v0.12.2 unavailable."
     #expect(failureHeadline(failure.kind, agent: "Codex") == "The worktree’s base ref was not found")
     #expect(failureAdvice(failure) == failure.message + " Check the base ref name, and that the branch or tag is on the project’s remote (the machine fetches it from there). Then send another message in this task to retry the original request.")
+
+    var wsFailure = Failure()
+    wsFailure.kind = .workspace
+    wsFailure.message = "/repo has uncommitted changes"
+    #expect(failureTitle(.workspace) == "Workspace unavailable")
+    #expect(failureHeadline(.workspace, agent: "Antigravity") == "Couldn’t set up the workspace")
+    #expect(failureAdvice(wsFailure).contains("Git branch"))
 }
 
 @Test func modelsReadAsTheirAgentNamesThem() {

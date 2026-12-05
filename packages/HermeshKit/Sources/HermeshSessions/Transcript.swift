@@ -185,6 +185,43 @@ public func workspaceFailedRun(_ proj: Hermesh_Session_V1_SessionProjection?) ->
     proj?.items.last { $0.kind == .workspace && $0.status == "failed" }?.runID
 }
 
+public struct FailedWorkspaceSwitch: Equatable, Sendable {
+    public var currentBranch: String
+    public var targetBranch: String
+    public var busy: Bool
+
+    public init(currentBranch: String, targetBranch: String, busy: Bool = false) {
+        self.currentBranch = currentBranch
+        self.targetBranch = targetBranch
+        self.busy = busy
+    }
+}
+
+/// If the latest (or given) run failed while switching an in_place folder's branch, return its current and target branches.
+public func failedWorkspaceSwitch(_ proj: Hermesh_Session_V1_SessionProjection?, runID: String? = nil) -> FailedWorkspaceSwitch? {
+    guard let proj else { return nil }
+    let targetRunID = runID ?? proj.runs.last {
+        $0.status != .queued && $0.status != .rolledBack && $0.status != .cancelled
+    }?.runID
+    guard let it = proj.items.last(where: {
+        $0.kind == .workspace && $0.status == "failed" && (targetRunID == nil || $0.runID == targetRunID)
+    }) else { return nil }
+    guard it.hasWorkspace, it.workspace.action == .switch, !it.workspace.previousBranch.isEmpty else { return nil }
+    let msg = !it.failure.message.isEmpty ? it.failure.message : it.text
+    let busy = msg.range(of: #"\bis (?:working|waiting for input) in\b"#, options: [.regularExpression, .caseInsensitive]) != nil
+    return FailedWorkspaceSwitch(currentBranch: it.workspace.previousBranch, targetBranch: it.workspace.branch, busy: busy)
+}
+
+/// Localized headline, advice hint, and primary action label for a failed in_place branch switch.
+public func workspaceSwitchFailureCopy(_ sw: FailedWorkspaceSwitch) -> (headline: String, hint: String, stayLabel: String) {
+    let headline = String(localized: "Couldn’t switch to \(sw.targetBranch)", bundle: .module)
+    let hint = sw.busy
+        ? String(localized: "Another session is currently using this folder (on \(sw.currentBranch)). Finish or stop that session first, then retry.", bundle: .module)
+        : String(localized: "The folder is on \(sw.currentBranch) with uncommitted changes. Stay on \(sw.currentBranch) to continue, or commit/stash changes and retry.", bundle: .module)
+    let stayLabel = sw.busy ? "" : String(localized: "Continue on \(sw.currentBranch)", bundle: .module)
+    return (headline, hint, stayLabel)
+}
+
 /// Each row's seq, unique and in order: an item's is its own ×4, the time line
 /// before its run's first item 2 less, the end of its run's last 1 more.
 private func itemSeq(_ it: Hermesh_Session_V1_TurnItem) -> UInt64 { transcriptRowSeq(it.seq) }

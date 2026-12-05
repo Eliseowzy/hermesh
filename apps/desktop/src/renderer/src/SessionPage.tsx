@@ -2565,7 +2565,7 @@ export function SessionPage() {
                             resetAt={resetAt}
                             agent={quotaProvider || failedProvider || undefined}
                             switchFail={switchFail}
-                            onStayOnBranch={switchFail && canRecoverHere ? () => void continueFailedTurn(undefined, switchFail.currentBranch) : undefined}
+                            onStayOnBranch={switchFail && !switchFail.busy && canRecoverHere ? () => void continueFailedTurn(undefined, switchFail.currentBranch) : undefined}
                           />
                         )}
                       </>

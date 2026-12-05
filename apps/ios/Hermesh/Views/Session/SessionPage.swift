@@ -1207,6 +1207,7 @@ struct SessionPage: View {
                 backgroundLine
                 if let f = sessionFailure(currentSession) {
                     let fSel = failedSelection
+                    let swFail = failedWorkspaceSwitch(activeProj, runID: failedRun?.runID)
                     FailedView(session: s, failure: f, grant: grant,
                                agentID: quotaRun?.modelSelection.instanceID ?? (!fSel.instanceID.isEmpty ? fSel.instanceID : nil),
                                quotaRun: quotaRun,
@@ -1217,7 +1218,11 @@ struct SessionPage: View {
                                    focused = false
                                    pickingContinuation = true
                                    pickingModel = true
-                               })
+                               },
+                               switchFail: swFail,
+                               stayOnBranch: (swFail != nil && swFail?.busy == false && canRecoverHere)
+                                   ? { continueFailedTurn(stayOnBranch: swFail?.currentBranch) }
+                                   : nil)
                 }
                 if !queued.isEmpty {
                     QueuedStreamView(
@@ -2630,7 +2635,7 @@ struct SessionPage: View {
         autoSelectHerIfNeeded()
     }
 
-    private func continueFailedTurn(with next: Hermesh_Session_V1_ModelSelection? = nil) {
+    private func continueFailedTurn(with next: Hermesh_Session_V1_ModelSelection? = nil, stayOnBranch: String? = nil) {
         guard !isNew, !retryingTurn, let api = model.api else { return }
         if let next, !recoveryProviders.contains(where: { $0.instanceID == next.instanceID }) { return }
         let prevSelection = selection
@@ -2645,6 +2650,8 @@ struct SessionPage: View {
         var r = Hermesh_Session_V1_DispatchMessageRequest()
         if next != nil, failure?.kind == .quota, let qRun {
             r.commandID = "continue-quota-\(qRun.runID)"
+        } else if let stayOnBranch, !stayOnBranch.isEmpty {
+            r.commandID = "retry-branch-\(runTag)-\(stayOnBranch)"
         } else {
             r.commandID = "retry-\(runTag)-\(chosen?.instanceID ?? "")-\(chosen?.model ?? "")"
         }
@@ -2664,6 +2671,14 @@ struct SessionPage: View {
         Task {
             defer { if sessionID == targetSessionID { retryingTurn = false } }
             do {
+                if let stayOnBranch, !stayOnBranch.isEmpty {
+                    var u = Hermesh_Session_V1_UpdateSessionRequest()
+                    u.commandID = "stay-branch-\(runTag)-\(stayOnBranch)"
+                    u.sessionID = targetSessionID
+                    u.workspaceBranch = stayOnBranch
+                    let uRes = try await api.updateSession(u)
+                    if uRes.hasSession { model.conversations.updateSession(uRes.session) }
+                }
                 let res = try await api.dispatchMessage(r)
                 guard sessionID == targetSessionID else { return }
                 if res.hasRun, res.run.hasModelSelection {

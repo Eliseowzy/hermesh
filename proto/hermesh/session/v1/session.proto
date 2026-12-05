@@ -177,6 +177,8 @@ enum FailureKind {
   FAILURE_KIND_UNKNOWN = 16;
   FAILURE_KIND_INTERRUPTED = 17;
   FAILURE_KIND_BASE_REF_UNAVAILABLE = 18;
+  // The project folder or Git branch/worktree could not be prepared before starting the turn.
+  FAILURE_KIND_WORKSPACE = 19;
 }
 
 message Failure {

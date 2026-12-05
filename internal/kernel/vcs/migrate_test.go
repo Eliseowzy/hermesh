@@ -3,7 +3,6 @@ package vcs
 import (
 	"bytes"
 	"context"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -45,6 +44,19 @@ func setupOriginAndClones(t *testing.T) (srcRepo, dstRepo string) {
 	run(dstRepo, "config", "user.name", "Tester")
 	run(dstRepo, "config", "user.email", "tester@example.com")
 	return srcRepo, dstRepo
+}
+
+// transferBundle runs the kernel's bundle path from srcWorkdir to dstRepo and returns the bundle's size.
+func transferBundle(t *testing.T, srcWorkdir, dstRepo, migrationID, oldSessionID, newSessionID string, refs []string) (uint64, error) {
+	t.Helper()
+	ctx := context.Background()
+	haves := HaveCommits(ctx, dstRepo, MigrationBaseCandidates(ctx, srcWorkdir))
+	path := filepath.Join(t.TempDir(), "migration.bundle")
+	n, _, err := CreateMigrationBundle(ctx, srcWorkdir, path, refs, haves)
+	if err != nil {
+		return 0, err
+	}
+	return n, FetchMigrationBundle(ctx, dstRepo, path, migrationID, oldSessionID, newSessionID)
 }
 
 func TestPureGitMigrationRoundTrip(t *testing.T) {
@@ -126,36 +138,14 @@ func TestPureGitMigrationRoundTrip(t *testing.T) {
 		t.Fatalf("CheckpointRefs = %v, want 1 checkpoint", snap.CheckpointRefs)
 	}
 
-	// Stream native Git send-pack -> receive-pack via in-memory pipe (simulating Owner 64KB zero-disk relay)
-	infoRefs, err := AdvertiseReceivePack(ctx, dstRepo)
+	// The bundle path the kernel runs: the target says which base candidates it has, the
+	// source bundles the rest, the target fetches only this migration's refs from it.
+	recvBytes, err := transferBundle(t, wtSrc, dstRepo, "mig_test_1", "s_src_01", "s_dst_01", append([]string{snap.SnapshotRef}, snap.CheckpointRefs...))
 	if err != nil {
-		t.Fatalf("AdvertiseReceivePack: %v", err)
-	}
-	refspecs := BuildMigrationRefspecs(snap.SnapshotRef, "s_src_01", "s_dst_01", snap.CheckpointRefs)
-
-	pr, pw := io.Pipe()
-	recvDone := make(chan error, 1)
-	var recvBytes uint64
-	go func() {
-		var rErr error
-		recvBytes, rErr = ApplyGitReceivePack(ctx, dstRepo, pr)
-		_ = pr.Close()
-		recvDone <- rErr
-	}()
-
-	sendErr := StreamGitSendPack(ctx, srcRepo, infoRefs, refspecs, func(chunk []byte) error {
-		_, wErr := pw.Write(chunk)
-		return wErr
-	})
-	_ = pw.Close()
-	if sendErr != nil {
-		t.Fatalf("StreamGitSendPack: %v", sendErr)
-	}
-	if rErr := <-recvDone; rErr != nil {
-		t.Fatalf("ApplyGitReceivePack: %v", rErr)
+		t.Fatalf("bundle transfer: %v", err)
 	}
 	if recvBytes == 0 {
-		t.Fatalf("expected non-zero pack bytes")
+		t.Fatalf("expected non-zero bundle bytes")
 	}
 
 	// Restore target worktree
@@ -241,5 +231,44 @@ func TestDetectCaseCollisionAndBranchConflict(t *testing.T) {
 	picked := pickSafeBranch(ctx, dstRepo, "feat/dup", strings.TrimSpace(headOut))
 	if picked != "feat/dup-2" {
 		t.Fatalf("pickSafeBranch = %q, want feat/dup-2", picked)
+	}
+}
+
+func TestScanReportsChangedLFSFiles(t *testing.T) {
+	ctx := context.Background()
+	src, _ := setupOriginAndClones(t)
+	if err := os.WriteFile(filepath.Join(src, ".gitattributes"), []byte("*.psd filter=lfs diff=lfs merge=lfs -text\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runGit(ctx, src, nil, "add", ".gitattributes"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runGit(ctx, src, nil, "commit", "-q", "-m", "lfs attrs"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(src, "art.psd"), []byte("pixels"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	scan, err := ScanWorktreeForMigration(ctx, src, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(scan.LFSFiles) != 1 || scan.LFSFiles[0] != "art.psd" {
+		t.Fatalf("LFSFiles = %v, want [art.psd]", scan.LFSFiles)
+	}
+}
+
+func TestIsCaseInsensitiveFSWritesNothing(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "Probe.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, upperErr := os.Stat(filepath.Join(dir, "PROBE.TXT"))
+	if got := IsCaseInsensitiveFS(dir); got != (upperErr == nil) {
+		t.Fatalf("IsCaseInsensitiveFS = %v, want %v", got, upperErr == nil)
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 1 {
+		t.Fatalf("the probe wrote into the directory: %v", entries)
 	}
 }

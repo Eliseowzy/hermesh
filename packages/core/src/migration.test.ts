@@ -133,6 +133,11 @@ describe("evaluateMigrationTarget", () => {
     expect(evaluateMigrationTarget(her, jp, mac, projects)).toEqual({ level: "blocked", reason: "her_unsupported" });
   });
 
+  test("blocks archived sessions until they are unarchived", () => {
+    const archived = makeSession({ status: SessionStatus.ARCHIVED });
+    expect(evaluateMigrationTarget(archived, jp, mac, projects)).toEqual({ level: "blocked", reason: "source_archived" });
+  });
+
   test("blocks offline, paused, missing project, missing git, low disk, and no ready agents", () => {
     expect(evaluateMigrationTarget(makeSession(), makeMachine("m_off", { online: false }), mac, projects)).toEqual({
       level: "blocked",

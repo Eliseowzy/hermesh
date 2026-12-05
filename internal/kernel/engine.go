@@ -397,9 +397,6 @@ type Engine struct {
 	prSyncInFlight   map[string]chan struct{}
 	gitRefreshFlight *gitRefreshCall
 	imports          importState
-	migrating        map[string]string                // source session_id -> active migration_id
-	migrationSources map[string]*migrationSourceState // migration_id -> prepared source state
-	migrationTargets map[string]*migrationTargetState // migration_id -> prepared target state
 }
 
 type gitRefreshCall struct {
@@ -461,9 +458,6 @@ func Open(cfg Config) (*Engine, error) {
 		gitSyncLastAt:    map[string]time.Time{},
 		gitSyncInFlight:  map[string]chan struct{}{},
 		prSyncInFlight:   map[string]chan struct{}{},
-		migrating:        map[string]string{},
-		migrationSources: map[string]*migrationSourceState{},
-		migrationTargets: map[string]*migrationTargetState{},
 	}
 	e.sup.SetOnReap(e.onLeaseReaped)
 	if cfg.WorkloadEnv != nil {
@@ -485,6 +479,8 @@ func Open(cfg Config) (*Engine, error) {
 	}
 	e.wg.Add(1)
 	go e.autoImportLoop()
+	e.wg.Add(1)
+	go e.migrationSweepLoop()
 	return e, nil
 }
 
@@ -1112,7 +1108,11 @@ func (e *Engine) recoverOrphans() error {
 	}
 	for _, s := range sessions {
 		if s.Status == sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED && s.GetWorkspaceStrategy().GetArchiveCleanupPending() {
-			rem := DefaultArchiveGrace - time.Since(s.GetArchivedAt().AsTime())
+			grace := DefaultArchiveGrace
+			if s.GetLineage().GetMigratedToSessionId() != "" {
+				grace = migrationWorktreeCleanupTTL
+			}
+			rem := grace - time.Since(s.GetArchivedAt().AsTime())
 			if rem < 50*time.Millisecond {
 				rem = 50 * time.Millisecond
 			}
@@ -2310,9 +2310,6 @@ func (e *Engine) publish(events []*sessionv1.SessionEvent, deletedSessionIDs []s
 		for sub := range e.shellSubs {
 			var filtered []*sessionv1.Session
 			for _, s := range updatedSessions {
-				if s.Status == sessionv1.SessionStatus_SESSION_STATUS_MIGRATED {
-					continue
-				}
 				if sub.includeArchived || s.Status != sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED {
 					filtered = append(filtered, s)
 				}
@@ -2912,11 +2909,14 @@ func (e *Engine) DispatchMessage(ctx context.Context, p *Principal, req *session
 	}
 	if sess.Status == sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED {
 		unlock()
+		if sess.GetLineage().GetMigratedToSessionId() != "" {
+			return nil, migratedSessionError(sess)
+		}
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("archived session is read-only; unarchive first"))
 	}
-	if sess.Status == sessionv1.SessionStatus_SESSION_STATUS_MIGRATED {
+	if err := e.migrationFrozen(sess.SessionId); err != nil {
 		unlock()
-		return nil, migratedSessionError(sess)
+		return nil, err
 	}
 	if e.cfg.IsPaused != nil && e.cfg.IsPaused() {
 		unlock()
@@ -3350,6 +3350,10 @@ func (e *Engine) DeliverInboundMail(ctx context.Context, p *Principal, sessionID
 	if sess.Status == sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED {
 		unlock()
 		return nil, "", connect.NewError(connect.CodeFailedPrecondition, errors.New("archived session cannot receive messages"))
+	}
+	if err := e.migrationFrozen(sess.SessionId); err != nil {
+		unlock()
+		return nil, "", err
 	}
 	if e.cfg.IsPaused != nil && e.cfg.IsPaused() {
 		unlock()
@@ -8914,6 +8918,10 @@ func (e *Engine) ManageQueue(ctx context.Context, p *Principal, req *sessionv1.M
 		unlock()
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("permission denied"))
 	}
+	if err := e.migrationFrozen(sess.SessionId); err != nil {
+		unlock()
+		return nil, err
+	}
 
 	// Promote-to-steer while an active run is running:
 	if req.Operation == sessionv1.QueueOperation_QUEUE_OPERATION_PROMOTE_TO_STEER && sess.ActiveRunId != "" {
@@ -9343,8 +9351,8 @@ func (e *Engine) UpdateSession(ctx context.Context, p *Principal, req *sessionv1
 	if !p.canViewSession(sess) {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("permission denied"))
 	}
-	if sess.Status == sessionv1.SessionStatus_SESSION_STATUS_MIGRATED {
-		return nil, migratedSessionError(sess)
+	if err := e.migrationFrozen(sess.SessionId); err != nil {
+		return nil, err
 	}
 
 	nextSel := proto.Clone(sess.ModelSelection).(*sessionv1.ModelSelection)
@@ -10016,8 +10024,8 @@ func (e *Engine) RollbackCheckpoint(ctx context.Context, p *Principal, req *sess
 	if preSess.Status == sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("cannot rollback an archived session"))
 	}
-	if preSess.Status == sessionv1.SessionStatus_SESSION_STATUS_MIGRATED {
-		return nil, migratedSessionError(preSess)
+	if err := e.migrationFrozen(preSess.SessionId); err != nil {
+		return nil, err
 	}
 
 	if req.InterruptActive && (preSess.ActiveRunId != "" || preSess.PendingRequestId != "" || preSess.ActiveBackgroundCount > 0) {
@@ -10477,9 +10485,6 @@ func (e *Engine) ForkSession(ctx context.Context, p *Principal, req *sessionv1.F
 	}
 	if isHerConversation(srcProj.Session) {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("conversation fork is not supported for Her"))
-	}
-	if srcProj.Session.Status == sessionv1.SessionStatus_SESSION_STATUS_MIGRATED {
-		return nil, migratedSessionError(srcProj.Session)
 	}
 
 	upTo := req.UpToRunOrdinal

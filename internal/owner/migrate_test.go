@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 
 	identityv1 "github.com/hermeshai/hermesh/gen/go/hermesh/identity/v1"
 	localv1 "github.com/hermeshai/hermesh/gen/go/hermesh/local/v1"
+	machinev1 "github.com/hermeshai/hermesh/gen/go/hermesh/machine/v1"
 	sessionv1 "github.com/hermeshai/hermesh/gen/go/hermesh/session/v1"
 	kstore "github.com/hermeshai/hermesh/internal/kernel/store"
 	"github.com/hermeshai/hermesh/internal/machine"
@@ -294,22 +296,27 @@ func TestMigrateSessionBidirectionalE2E(t *testing.T) {
 		}
 	}
 
-	// Verify machA session is marked MIGRATED and absent from Owner.ListSessions.
+	// machA's session is now an archived session pointing at B: out of the active list.
+	if srcAfter, err := machA.Sessions().Store().Session(sessA); err != nil ||
+		srcAfter.Status != sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED || srcAfter.GetLineage().GetMigratedToSessionId() != sessB {
+		t.Fatalf("source after A->B: %v (%v)", srcAfter, err)
+	}
 	listed, err := o.ListSessions(ctx, &localv1.ListSessionsRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	foundA, foundB := false, false
+	var listedA *sessionv1.Session
+	foundB := false
 	for _, s := range listed.Sessions {
 		if s.SessionId == sessA {
-			foundA = true
+			listedA = s
 		}
 		if s.SessionId == sessB {
 			foundB = true
 		}
 	}
-	if foundA || !foundB {
-		t.Fatalf("ListSessions after A->B: foundA=%v foundB=%v", foundA, foundB)
+	if !foundB || listedA == nil || listedA.Status != sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED {
+		t.Fatalf("ListSessions after A->B: B listed=%v, A listed as %v (want archived)", foundB, listedA.GetStatus())
 	}
 
 	// 3. On-demand .env sync across E2E tunnel (machA -> machB).
@@ -482,6 +489,15 @@ func TestMigrateSessionRunningInterruptAndAgentSwitchE2E(t *testing.T) {
 		time.Sleep(30 * time.Millisecond)
 	}
 
+	// A message queued behind the running turn: the migration holds the queue, and the
+	// target resumes it.
+	if _, err := pmA.Session.DispatchMessage(ctx, &sessionv1.DispatchMessageRequest{
+		CommandId: "cmd_running_queued", SessionId: sessA, Text: "say queued before the move",
+		Intent: sessionv1.DispatchIntent_DISPATCH_INTENT_QUEUE,
+	}); err != nil {
+		t.Fatalf("queue a message: %v", err)
+	}
+
 	// Migrate with INTERRUPT_NOW + switch target model to "alt-agent".
 	var sawWaiting bool
 	var finalProg *localv1.MigrateSessionProgress
@@ -520,6 +536,65 @@ func TestMigrateSessionRunningInterruptAndAgentSwitchE2E(t *testing.T) {
 	}
 	if migItem == nil || migItem.FromAgent != "scripted" || migItem.ToAgent != "alt-agent" {
 		t.Fatalf("unexpected migration divider item: %+v", migItem)
+	}
+	deadline = time.Now().Add(10 * time.Second)
+	for {
+		p, _ := machB.Sessions().Store().Projection(finalProg.NewSessionId)
+		ran := slices.ContainsFunc(p.GetRuns(), func(r *sessionv1.Run) bool {
+			return r.Prompt == "say queued before the move" && r.Status == sessionv1.RunStatus_RUN_STATUS_COMPLETED
+		})
+		if ran {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the message queued on A did not run on B: %v", p.GetRuns())
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// WAIT_TURN_END follows the source's events until its turn ends, then moves it.
+func TestMigrateSessionWaitTurnEndE2E(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+	defer cancel()
+	o, machA, machB, _, _ := setupTwoMachineE2E(t)
+	pmA, err := o.dialRemoteSessionMachine(ctx, machA.MachineID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	started, err := pmA.Session.StartSession(ctx, &sessionv1.StartSessionRequest{
+		CommandId: "cmd_wait_start", ProjectId: "hermesh", Title: "Wait", InitialPrompt: "sleep 1500\nsay finished on A",
+		ModelSelection: &sessionv1.ModelSelection{InstanceId: "scripted", Model: "scripted-1"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessA := started.Session.SessionId
+	deadline := time.Now().Add(8 * time.Second)
+	for time.Now().Before(deadline) {
+		if p, _ := machA.Sessions().Store().Projection(sessA); p.GetSession().GetStatus() == sessionv1.SessionStatus_SESSION_STATUS_RUNNING {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	var last *localv1.MigrateSessionProgress
+	var sawWaiting bool
+	if err := o.MigrateSession(ctx, &localv1.MigrateSessionRequest{
+		SourceSessionId: sessA, TargetMachineId: machB.MachineID(), TargetProjectId: "hermesh",
+		RunningPolicy: localv1.MigrationRunningPolicy_MIGRATION_RUNNING_POLICY_WAIT_TURN_END,
+	}, func(p *localv1.MigrateSessionProgress) error {
+		sawWaiting = sawWaiting || p.Phase == localv1.MigrationPhase_MIGRATION_PHASE_WAITING_TURN
+		last = p
+		return nil
+	}); err != nil || last.GetPhase() != localv1.MigrationPhase_MIGRATION_PHASE_COMPLETED {
+		t.Fatalf("WAIT_TURN_END: %+v (%v)", last, err)
+	}
+	if !sawWaiting {
+		t.Fatalf("expected WAITING_TURN while the source ran")
+	}
+	projB := waitOwnerSessionIdle(t, machB, last.NewSessionId)
+	if !slices.ContainsFunc(projB.Runs, func(r *sessionv1.Run) bool { return r.Status == sessionv1.RunStatus_RUN_STATUS_COMPLETED }) {
+		t.Fatalf("the turn that was running on A did not finish before the move: %v", projB.Runs)
 	}
 }
 
@@ -664,7 +739,7 @@ func TestMigrateSessionCrossDeviceSelfHealFinalizeE2E(t *testing.T) {
 	}
 
 	// Owner.ListSessions must immediately suppress sessA (no twin sessions) AND
-	// trigger background proxy FinalizeSessionMigration so machA transitions sessA -> MIGRATED!
+	// trigger background proxy FinalizeSessionMigration so machA archives sessA, pointing at sessB.
 	listed, err := o.ListSessions(ctx, &localv1.ListSessionsRequest{})
 	if err != nil {
 		t.Fatal(err)
@@ -678,31 +753,60 @@ func TestMigrateSessionCrossDeviceSelfHealFinalizeE2E(t *testing.T) {
 	deadline := time.Now().Add(6 * time.Second)
 	for time.Now().Before(deadline) {
 		s, gErr := machA.Sessions().Store().Session(sessA)
-		if gErr == nil && s.Status == sessionv1.SessionStatus_SESSION_STATUS_MIGRATED {
+		if gErr == nil && s.Status == sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED && s.GetLineage().GetMigratedToSessionId() == sessB {
 			return
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
 	s, _ := machA.Sessions().Store().Session(sessA)
-	t.Fatalf("expected background proxy finalize to transition sessA -> MIGRATED on machA, still %v", s.GetStatus())
+	t.Fatalf("expected background proxy finalize to archive sessA on machA, still %v", s)
 }
 
 func TestConvergeMigratedSessions(t *testing.T) {
 	in := []*sessionv1.Session{
-		{SessionId: "s_old", Status: sessionv1.SessionStatus_SESSION_STATUS_IDLE},
-		{SessionId: "s_new", Status: sessionv1.SessionStatus_SESSION_STATUS_IDLE, Lineage: &sessionv1.SessionLineage{MigratedFromSessionId: "s_old"}},
-		{SessionId: "s_mig", Status: sessionv1.SessionStatus_SESSION_STATUS_MIGRATED},
+		// Moved, never finalized: hidden and healed.
+		{SessionId: "s_old", MachineId: "m_a", Status: sessionv1.SessionStatus_SESSION_STATUS_IDLE},
+		{SessionId: "s_new", MachineId: "m_b", Status: sessionv1.SessionStatus_SESSION_STATUS_IDLE, Lineage: &sessionv1.SessionLineage{MigratedFromSessionId: "s_old"}},
+		// Moved and finalized: an ordinary archived session, still listed.
+		{SessionId: "s_done", Status: sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED, Lineage: &sessionv1.SessionLineage{MigratedToSessionId: "s_cont"}},
+		{SessionId: "s_cont", Status: sessionv1.SessionStatus_SESSION_STATUS_IDLE, Lineage: &sessionv1.SessionLineage{MigratedFromSessionId: "s_done"}},
+		// Finalized, then unarchived by the owner as a fallback: left alone.
+		{SessionId: "s_back", Status: sessionv1.SessionStatus_SESSION_STATUS_IDLE, Lineage: &sessionv1.SessionLineage{MigratedToSessionId: "s_fwd"}},
+		{SessionId: "s_fwd", Status: sessionv1.SessionStatus_SESSION_STATUS_IDLE, Lineage: &sessionv1.SessionLineage{MigratedFromSessionId: "s_back"}},
 		{SessionId: "s_keep", Status: sessionv1.SessionStatus_SESSION_STATUS_IDLE},
 	}
-	got := convergeMigratedSessions(in)
-	if len(got) != 2 {
-		t.Fatalf("expected 2 converged sessions, got %d", len(got))
-	}
-	ids := map[string]bool{}
+	got, heals := convergeMigratedSessionsWithHeals(in)
+	var ids []string
 	for _, s := range got {
-		ids[s.SessionId] = true
+		ids = append(ids, s.SessionId)
 	}
-	if !ids["s_new"] || !ids["s_keep"] {
-		t.Fatalf("unexpected converged ids: %v", ids)
+	if want := []string{"s_new", "s_done", "s_cont", "s_back", "s_fwd", "s_keep"}; !slices.Equal(ids, want) {
+		t.Fatalf("converged = %v, want %v", ids, want)
+	}
+	if len(heals) != 1 || heals[0].OldSessionID != "s_old" || heals[0].NewSessionID != "s_new" {
+		t.Fatalf("heals = %+v, want only s_old -> s_new", heals)
+	}
+}
+
+func TestMatchTargetProjectRefusesAnotherRepository(t *testing.T) {
+	proj := func(id, remote, root string) *localv1.Project {
+		return &localv1.Project{ProjectId: id, RepoIdentity: &machinev1.RepoIdentity{CanonicalRemote: remote, RootCommit: root}}
+	}
+	cases := []struct {
+		name         string
+		remote, root string
+		dst          []*localv1.Project
+		want         string
+	}{
+		{"same remote, other id", "github.com/a/hermesh", "r1", []*localv1.Project{proj("work", "github.com/a/hermesh", "r1")}, "work"},
+		{"same root only", "", "r1", []*localv1.Project{proj("x", "", "r1")}, "x"},
+		{"same id, unknown identity", "", "", []*localv1.Project{proj("hermesh", "", "")}, "hermesh"},
+		{"same id, another remote", "github.com/a/hermesh", "", []*localv1.Project{proj("hermesh", "github.com/b/billing", "")}, ""},
+		{"same id, another root", "", "r1", []*localv1.Project{proj("hermesh", "", "r9")}, ""},
+	}
+	for _, c := range cases {
+		if got := matchTargetProject("hermesh", c.remote, c.root, c.dst); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
 	}
 }

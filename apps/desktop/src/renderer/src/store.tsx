@@ -694,6 +694,8 @@ export function HermeshProvider({ children }: { children: ReactNode }) {
                 setUI((u) => ({ ...u, selection: { kind: "session", id: newId } }));
               }
               scheduleMigrationCollapse(newId, 3000);
+              // Moved, but something after the commit did not go through (e.g. the queued message).
+              if (prog.warning) show(prog.warning, undefined, true);
 
               if (extraPrompt && newId) {
                 void sessionApi.dispatchMessage({ sessionId: newId, text: extraPrompt }).catch(() => {});
@@ -747,7 +749,7 @@ export function HermeshProvider({ children }: { children: ReactNode }) {
         }
       })();
     },
-    [clearMigrationTimer, dismissMigration, scheduleMigrationCollapse, set],
+    [clearMigrationTimer, dismissMigration, scheduleMigrationCollapse, set, show],
   );
 
   const requestMigrateSession = useCallback(

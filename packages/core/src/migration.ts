@@ -5,6 +5,7 @@ import { SCRATCH_PROJECT } from "./composer";
 
 export type MigrationBlockReason =
   | "her_unsupported"
+  | "source_archived"
   | "source_offline"
   | "target_offline"
   | "target_paused"
@@ -106,6 +107,10 @@ export function evaluateMigrationTarget(
   // V1 scope: Her conversations stay out of scope with an explicit extension point (docs/session-migration.md §4.9).
   if (isHerConversation(session)) {
     return { level: "blocked", reason: "her_unsupported" };
+  }
+  // An archived session may have no files left on its machine; it is unarchived first.
+  if (session.status === SessionStatus.ARCHIVED) {
+    return { level: "blocked", reason: "source_archived" };
   }
 
   if (sourceMachine && !sourceMachine.online && !sourceMachine.local) {

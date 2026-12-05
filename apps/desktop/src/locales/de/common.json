@@ -395,6 +395,7 @@
     "dropBlockedNoProject": "Dieses Projekt fehlt auf „{{name}}“",
     "dropBlockedNoAgent": "Kein verfügbarer Agent auf „{{name}}“",
     "dropBlockedHer": "Her-Gespräche können noch nicht verschoben werden",
+    "dropBlockedArchived": "Sitzung zum Verschieben erst wiederherstellen",
     "dropBlockedArchived": "Archivierte Aufgaben können nicht verschoben werden",
     "dropBlockedUnsupported": "Aktualisiere Hermesh auf „{{name}}“, um Aufgaben zu verschieben",
     "dropBlockedDisk": "Nicht genug Speicherplatz auf „{{name}}“",

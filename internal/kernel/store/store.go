@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -190,7 +191,131 @@ CREATE TABLE auto_imports (
   since INTEGER NOT NULL
 );
 `,
+}, {
+	Version:     3,
+	Description: "session_migrations",
+	// One row per side of a session migration in flight (docs/session-migration.md §5): it
+	// survives a restart, freezes the source session, and is rolled back once it expires.
+	SQL: `
+CREATE TABLE session_migrations (
+  migration_id TEXT NOT NULL,
+  role INTEGER NOT NULL,
+  session_id TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  payload BLOB NOT NULL,
+  PRIMARY KEY (migration_id, role)
+);
+CREATE INDEX idx_session_migrations_session ON session_migrations(session_id, role);
+`,
 }}
+
+// MigrationRole is which side of a migration a MigrationRecord is.
+type MigrationRole int
+
+const (
+	MigrationSource MigrationRole = 1
+	MigrationTarget MigrationRole = 2
+)
+
+// MigrationRecord is one side of a session migration in flight. A source record
+// freezes its session until the migration is finalized, aborted, or expires.
+type MigrationRecord struct {
+	MigrationID string        `json:"-"`
+	Role        MigrationRole `json:"-"`
+	// SessionID: the source session (source) or the session being created (target).
+	SessionID string    `json:"-"`
+	ExpiresAt time.Time `json:"-"`
+
+	RepoPath       string   `json:"repo_path,omitempty"`
+	Workdir        string   `json:"workdir,omitempty"`
+	IsGit          bool     `json:"is_git,omitempty"`
+	SnapshotRef    string   `json:"snapshot_ref,omitempty"`
+	CheckpointRefs []string `json:"checkpoint_refs,omitempty"`
+	ExcludePaths   []string `json:"exclude_paths,omitempty"`
+	BundlePath     string   `json:"bundle_path,omitempty"`
+	BundleBytes    uint64   `json:"bundle_bytes,omitempty"`
+	BundleSHA256   string   `json:"bundle_sha256,omitempty"`
+
+	TargetProjectID   string `json:"target_project_id,omitempty"`
+	SourceSessionID   string `json:"source_session_id,omitempty"`
+	PreferredBranch   string `json:"preferred_branch,omitempty"`
+	CaseInsensitiveFS bool   `json:"case_insensitive_fs,omitempty"`
+	Fetched           bool   `json:"fetched,omitempty"`
+}
+
+func (tx *Tx) PutMigration(r *MigrationRecord) error {
+	b, err := json.Marshal(r)
+	if err != nil {
+		return err
+	}
+	_, err = tx.tx.Exec(
+		`INSERT INTO session_migrations(migration_id, role, session_id, expires_at, payload) VALUES(?, ?, ?, ?, ?)
+		 ON CONFLICT(migration_id, role) DO UPDATE SET session_id = excluded.session_id, expires_at = excluded.expires_at, payload = excluded.payload`,
+		r.MigrationID, int(r.Role), r.SessionID, r.ExpiresAt.UnixMilli(), b,
+	)
+	return err
+}
+
+func (tx *Tx) DeleteMigration(migrationID string, role MigrationRole) error {
+	_, err := tx.tx.Exec(`DELETE FROM session_migrations WHERE migration_id = ? AND role = ?`, migrationID, int(role))
+	return err
+}
+
+func scanMigration(row interface{ Scan(...any) error }) (*MigrationRecord, error) {
+	r := &MigrationRecord{}
+	var role int
+	var exp int64
+	var payload []byte
+	if err := row.Scan(&r.MigrationID, &role, &r.SessionID, &exp, &payload); err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(payload, r); err != nil {
+		return nil, err
+	}
+	r.Role = MigrationRole(role)
+	r.ExpiresAt = time.UnixMilli(exp)
+	return r, nil
+}
+
+// Migration returns one side of a migration, or ErrNotFound.
+func (s *Store) Migration(migrationID string, role MigrationRole) (*MigrationRecord, error) {
+	r, err := scanMigration(s.reader.QueryRow(
+		`SELECT migration_id, role, session_id, expires_at, payload FROM session_migrations WHERE migration_id = ? AND role = ?`,
+		migrationID, int(role)))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return r, err
+}
+
+// SessionMigration returns the migration that has sessionID in role, or ErrNotFound.
+func (s *Store) SessionMigration(sessionID string, role MigrationRole) (*MigrationRecord, error) {
+	r, err := scanMigration(s.reader.QueryRow(
+		`SELECT migration_id, role, session_id, expires_at, payload FROM session_migrations WHERE session_id = ? AND role = ? LIMIT 1`,
+		sessionID, int(role)))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return r, err
+}
+
+// Migrations lists every migration in flight on this machine.
+func (s *Store) Migrations() ([]*MigrationRecord, error) {
+	rows, err := s.reader.Query(`SELECT migration_id, role, session_id, expires_at, payload FROM session_migrations`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*MigrationRecord
+	for rows.Next() {
+		r, err := scanMigration(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
 
 // AutoImports: the instances that import their agent's new conversations, and since when.
 func (s *Store) AutoImports() (map[string]time.Time, error) {
@@ -768,13 +893,6 @@ func (tx *Tx) DeleteSession(sessionID string) error {
 			return err
 		}
 	}
-	return tx.MarkSessionDeletedTombstone(sessionID, projectID, createdBy)
-}
-
-// MarkSessionDeletedTombstone inserts a deletion tombstone into deleted_sessions
-// without removing the session's rows (used when a session transitions to
-// SESSION_STATUS_MIGRATED so incremental watchers remove it from active lists).
-func (tx *Tx) MarkSessionDeletedTombstone(sessionID, projectID, createdBy string) error {
 	_, err := tx.tx.Exec(
 		`INSERT OR REPLACE INTO deleted_sessions(session_id, project_id, created_by, deleted_at) VALUES(?, ?, ?, ?)`,
 		sessionID, projectID, createdBy, time.Now().UnixMilli(),
@@ -934,12 +1052,8 @@ func (s *Store) QuerySessions(f SessionFilter) ([]*sessionv1.Session, error) {
 	if f.Status != sessionv1.SessionStatus_SESSION_STATUS_UNSPECIFIED {
 		q += ` AND status = ?`
 		args = append(args, int32(f.Status))
-	} else {
-		q += ` AND status != ?`
-		args = append(args, int32(sessionv1.SessionStatus_SESSION_STATUS_MIGRATED))
-		if !f.IncludeArchived {
-			q += ` AND archived = 0`
-		}
+	} else if !f.IncludeArchived {
+		q += ` AND archived = 0`
 	}
 	if !f.Since.IsZero() {
 		q += ` AND updated_at > ?`
@@ -2201,6 +2315,33 @@ func (s *Store) PutBlob(name, mimeType string, data []byte) (*sessionv1.Attachme
 	}, nil
 }
 
+// ImportBlobFile moves a file whose SHA-256 is digest into the blob store (a blob
+// streamed in by a migration, never held in memory whole).
+func (s *Store) ImportBlobFile(name, mimeType, path, digest string, size int64) error {
+	blobFile := filepath.Join(s.blobsDir, digest)
+	if _, err := os.Stat(blobFile); errors.Is(err, os.ErrNotExist) {
+		if err := os.Rename(path, blobFile); err != nil {
+			return err
+		}
+	} else {
+		_ = os.Remove(path)
+	}
+	if name == "" {
+		name = "attachment"
+	}
+	if mimeType == "" {
+		mimeType = "application/octet-stream"
+	}
+	_, err := s.Mutate(func(tx *Tx) error {
+		_, err := tx.tx.Exec(
+			`INSERT OR IGNORE INTO blobs(sha256, name, mime_type, size_bytes, created_at) VALUES(?, ?, ?, ?, ?)`,
+			digest, name, mimeType, size, time.Now().UnixMilli(),
+		)
+		return err
+	})
+	return err
+}
+
 func (s *Store) GetBlob(digest string) (data []byte, name, mimeType string, err error) {
 	if len(digest) != 64 || slices.ContainsFunc([]rune(digest), func(r rune) bool {
 		return !((r >= '0' && r <= '9') || (r >= 'a' && r <= 'f'))
@@ -2219,6 +2360,15 @@ func (s *Store) GetBlob(digest string) (data []byte, name, mimeType string, err 
 		return nil, "", "", ErrNotFound
 	}
 	return data, name, mimeType, err
+}
+
+// BlobInfo is a blob's name, type and size, without reading it.
+func (s *Store) BlobInfo(digest string) (name, mimeType string, size int64, err error) {
+	err = s.reader.QueryRow(`SELECT name, mime_type, size_bytes FROM blobs WHERE sha256 = ?`, digest).Scan(&name, &mimeType, &size)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", 0, ErrNotFound
+	}
+	return name, mimeType, size, err
 }
 
 func (s *Store) BlobPath(digest string) string {

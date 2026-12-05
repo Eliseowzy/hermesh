@@ -27,9 +27,10 @@ type migrationFinalizeHeal struct {
 	NewMachineID string
 }
 
-// convergeMigratedSessions filters out source sessions that are either marked
-// MIGRATED or superseded by a newer session whose lineage records
-// migrated_from_session_id == oldID (multi-owner convergence).
+// convergeMigratedSessions hides a source session that a newer session continues
+// (its lineage records migrated_from_session_id == oldID) while the source was never
+// finalized: the device that moved it went away before stage 3. A finalized source is
+// an ordinary archived session and stays listed.
 func convergeMigratedSessions(sessions []*sessionv1.Session) []*sessionv1.Session {
 	filtered, _ := convergeMigratedSessionsWithHeals(sessions)
 	return filtered
@@ -51,10 +52,7 @@ func convergeMigratedSessionsWithHeals(sessions []*sessionv1.Session) ([]*sessio
 		if s == nil {
 			continue
 		}
-		if s.Status == sessionv1.SessionStatus_SESSION_STATUS_MIGRATED {
-			continue
-		}
-		if newer, ok := supersededBy[s.SessionId]; ok {
+		if newer, ok := supersededBy[s.SessionId]; ok && s.GetLineage().GetMigratedToSessionId() == "" && s.Status != sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED {
 			heals = append(heals, migrationFinalizeHeal{
 				OldSessionID: s.SessionId,
 				OldMachineID: s.MachineId,
@@ -117,6 +115,9 @@ type migrationEndpoint interface {
 	GetSession(ctx context.Context, sessionID string) (*sessionv1.SessionProjection, error)
 	InterruptSession(ctx context.Context, req *sessionv1.InterruptSessionRequest) error
 	DispatchMessage(ctx context.Context, req *sessionv1.DispatchMessageRequest) (*sessionv1.DispatchMessageResponse, error)
+	ManageQueue(ctx context.Context, req *sessionv1.ManageQueueRequest) error
+	// SubscribeSession follows the session's events after afterSeq until send fails or ctx ends.
+	SubscribeSession(ctx context.Context, sessionID string, afterSeq uint64, send func(*sessionv1.SessionEvent) error) error
 	PrepareMigrationSnapshot(ctx context.Context, req *sessionv1.PrepareMigrationSnapshotRequest) (*sessionv1.PrepareMigrationSnapshotResponse, error)
 	PrepareMigrationTarget(ctx context.Context, req *sessionv1.PrepareMigrationTargetRequest) (*sessionv1.PrepareMigrationTargetResponse, error)
 	GitSendPack(ctx context.Context, req *sessionv1.GitSendPackRequest, send func(*sessionv1.GitWireChunk) error) error
@@ -124,7 +125,7 @@ type migrationEndpoint interface {
 	ExportSessionRecords(ctx context.Context, req *sessionv1.ExportSessionRecordsRequest, send func(*sessionv1.SessionRecordChunk) error) error
 	CommitSessionMigration(ctx context.Context, recv func() (*sessionv1.SessionRecordChunk, error)) (*sessionv1.CommitSessionMigrationResponse, error)
 	FinalizeSessionMigration(ctx context.Context, req *sessionv1.FinalizeSessionMigrationRequest) error
-	AbortSessionMigration(ctx context.Context, req *sessionv1.AbortSessionMigrationRequest) error
+	AbortSessionMigration(ctx context.Context, req *sessionv1.AbortSessionMigrationRequest) (*sessionv1.AbortSessionMigrationResponse, error)
 	SyncMigrationIgnoredFiles(ctx context.Context, req *sessionv1.SyncMigrationIgnoredFilesRequest) (*sessionv1.SyncMigrationIgnoredFilesResponse, error)
 }
 
@@ -144,6 +145,13 @@ func (l *localMigrationEndpoint) InterruptSession(ctx context.Context, req *sess
 }
 func (l *localMigrationEndpoint) DispatchMessage(ctx context.Context, req *sessionv1.DispatchMessageRequest) (*sessionv1.DispatchMessageResponse, error) {
 	return l.eng.DispatchMessage(ctx, l.p, req)
+}
+func (l *localMigrationEndpoint) ManageQueue(ctx context.Context, req *sessionv1.ManageQueueRequest) error {
+	_, err := l.eng.ManageQueue(ctx, l.p, req)
+	return err
+}
+func (l *localMigrationEndpoint) SubscribeSession(ctx context.Context, sessionID string, afterSeq uint64, send func(*sessionv1.SessionEvent) error) error {
+	return l.eng.SubscribeSession(ctx, l.p, sessionID, afterSeq, send)
 }
 func (l *localMigrationEndpoint) PrepareMigrationSnapshot(ctx context.Context, req *sessionv1.PrepareMigrationSnapshotRequest) (*sessionv1.PrepareMigrationSnapshotResponse, error) {
 	return l.eng.PrepareMigrationSnapshot(ctx, l.p, req)
@@ -167,9 +175,8 @@ func (l *localMigrationEndpoint) FinalizeSessionMigration(ctx context.Context, r
 	_, err := l.eng.FinalizeSessionMigration(ctx, l.p, req)
 	return err
 }
-func (l *localMigrationEndpoint) AbortSessionMigration(ctx context.Context, req *sessionv1.AbortSessionMigrationRequest) error {
-	_, err := l.eng.AbortSessionMigration(ctx, l.p, req)
-	return err
+func (l *localMigrationEndpoint) AbortSessionMigration(ctx context.Context, req *sessionv1.AbortSessionMigrationRequest) (*sessionv1.AbortSessionMigrationResponse, error) {
+	return l.eng.AbortSessionMigration(ctx, l.p, req)
 }
 func (l *localMigrationEndpoint) SyncMigrationIgnoredFiles(ctx context.Context, req *sessionv1.SyncMigrationIgnoredFilesRequest) (*sessionv1.SyncMigrationIgnoredFilesResponse, error) {
 	return l.eng.SyncMigrationIgnoredFiles(ctx, l.p, req)
@@ -194,6 +201,23 @@ func (r *remoteMigrationEndpoint) InterruptSession(ctx context.Context, req *ses
 }
 func (r *remoteMigrationEndpoint) DispatchMessage(ctx context.Context, req *sessionv1.DispatchMessageRequest) (*sessionv1.DispatchMessageResponse, error) {
 	return r.client.DispatchMessage(ctx, req)
+}
+func (r *remoteMigrationEndpoint) ManageQueue(ctx context.Context, req *sessionv1.ManageQueueRequest) error {
+	_, err := r.client.ManageQueue(ctx, req)
+	return err
+}
+func (r *remoteMigrationEndpoint) SubscribeSession(ctx context.Context, sessionID string, afterSeq uint64, send func(*sessionv1.SessionEvent) error) error {
+	stream, err := r.client.SubscribeSession(ctx, &sessionv1.SubscribeSessionRequest{SessionId: sessionID, AfterSeq: afterSeq})
+	if err != nil {
+		return err
+	}
+	defer stream.Close()
+	for stream.Receive() {
+		if err := send(stream.Msg()); err != nil {
+			return err
+		}
+	}
+	return stream.Err()
 }
 func (r *remoteMigrationEndpoint) PrepareMigrationSnapshot(ctx context.Context, req *sessionv1.PrepareMigrationSnapshotRequest) (*sessionv1.PrepareMigrationSnapshotResponse, error) {
 	return r.client.PrepareMigrationSnapshot(ctx, req)
@@ -273,9 +297,8 @@ func (r *remoteMigrationEndpoint) FinalizeSessionMigration(ctx context.Context, 
 	_, err := r.client.FinalizeSessionMigration(ctx, req)
 	return err
 }
-func (r *remoteMigrationEndpoint) AbortSessionMigration(ctx context.Context, req *sessionv1.AbortSessionMigrationRequest) error {
-	_, err := r.client.AbortSessionMigration(ctx, req)
-	return err
+func (r *remoteMigrationEndpoint) AbortSessionMigration(ctx context.Context, req *sessionv1.AbortSessionMigrationRequest) (*sessionv1.AbortSessionMigrationResponse, error) {
+	return r.client.AbortSessionMigration(ctx, req)
 }
 func (r *remoteMigrationEndpoint) SyncMigrationIgnoredFiles(ctx context.Context, req *sessionv1.SyncMigrationIgnoredFilesRequest) (*sessionv1.SyncMigrationIgnoredFilesResponse, error) {
 	return r.client.SyncMigrationIgnoredFiles(ctx, req)
@@ -328,7 +351,7 @@ func (o *Owner) resolveTargetProjectID(ctx context.Context, srcMachineID, srcPro
 	}
 	res, err := o.ListProjects(ctx, "")
 	if err != nil {
-		return srcProjectID
+		return "" // unknown: never guess the target's repository
 	}
 	var srcRemote, srcRoot string
 	var dstProjects []*localv1.Project
@@ -341,10 +364,13 @@ func (o *Owner) resolveTargetProjectID(ctx context.Context, srcMachineID, srcPro
 			dstProjects = append(dstProjects, p)
 		}
 	}
-	if len(dstProjects) == 0 {
-		return ""
-	}
-	// 1. Match by normalized Git canonical_remote.
+	return matchTargetProject(srcProjectID, srcRemote, srcRoot, dstProjects)
+}
+
+// matchTargetProject picks the target's project for the source's: the same remote, else
+// the same root commit, else the same project id unless the two are known to be
+// different repositories.
+func matchTargetProject(srcProjectID, srcRemote, srcRoot string, dstProjects []*localv1.Project) string {
 	if srcRemote != "" {
 		for _, p := range dstProjects {
 			if p.GetRepoIdentity().GetCanonicalRemote() == srcRemote {
@@ -352,7 +378,6 @@ func (o *Owner) resolveTargetProjectID(ctx context.Context, srcMachineID, srcPro
 			}
 		}
 	}
-	// 2. Match by Git root_commit.
 	if srcRoot != "" {
 		for _, p := range dstProjects {
 			if p.GetRepoIdentity().GetRootCommit() == srcRoot {
@@ -360,13 +385,51 @@ func (o *Owner) resolveTargetProjectID(ctx context.Context, srcMachineID, srcPro
 			}
 		}
 	}
-	// 3. Fallback: exact project_id match on target.
 	for _, p := range dstProjects {
-		if p.ProjectId == srcProjectID {
-			return p.ProjectId
+		if p.ProjectId != srcProjectID {
+			continue
 		}
+		id := p.GetRepoIdentity()
+		if (srcRemote != "" && id.GetCanonicalRemote() != "" && id.GetCanonicalRemote() != srcRemote) ||
+			(srcRoot != "" && id.GetRootCommit() != "" && id.GetRootCommit() != srcRoot) {
+			return ""
+		}
+		return p.ProjectId
 	}
 	return ""
+}
+
+func isRunningStatus(st sessionv1.SessionStatus) bool {
+	return st == sessionv1.SessionStatus_SESSION_STATUS_RUNNING ||
+		st == sessionv1.SessionStatus_SESSION_STATUS_PREPARING ||
+		st == sessionv1.SessionStatus_SESSION_STATUS_WAITING_INPUT
+}
+
+var errTurnEnded = errors.New("turn ended")
+
+// waitTurnEnd returns once the session is not running. It follows the session's events
+// rather than asking for its whole projection again and again.
+func waitTurnEnd(ctx context.Context, ep migrationEndpoint, sessionID string) error {
+	proj, err := ep.GetSession(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+	if !isRunningStatus(proj.GetSession().GetStatus()) {
+		return nil
+	}
+	err = ep.SubscribeSession(ctx, sessionID, proj.GetSession().GetProgress().GetLastEventSeq(), func(ev *sessionv1.SessionEvent) error {
+		if s := ev.GetSession(); s != nil && !isRunningStatus(s.Status) {
+			return errTurnEnded
+		}
+		return nil
+	})
+	if errors.Is(err, errTurnEnded) {
+		return nil
+	}
+	if err == nil && ctx.Err() == nil {
+		return waitTurnEnd(ctx, ep, sessionID) // the stream ended: look again
+	}
+	return cmp.Or(ctx.Err(), err)
 }
 
 func (o *Owner) registerMigrationCancel(migrationID string, cancel context.CancelFunc) func() {
@@ -463,9 +526,9 @@ func (o *Owner) MigrateSession(ctx context.Context, req *localv1.MigrateSessionR
 		return fail(err)
 	}
 	srcSess := srcProj.Session
-	if srcSess.Status == sessionv1.SessionStatus_SESSION_STATUS_MIGRATED {
-		return fail(errors.New("session was already migrated"))
-	}
+	// Whether the queue was already held before this migration: if the migration holds
+	// it (interrupting the turn), the target resumes it.
+	queueHeldBefore := srcSess.QueueHeld
 
 	targetProjectID := strings.TrimSpace(req.TargetProjectId)
 	if targetProjectID == "" {
@@ -476,12 +539,8 @@ func (o *Owner) MigrateSession(ctx context.Context, req *localv1.MigrateSessionR
 	}
 
 	// Handle running source session according to running_policy.
-	isRunning := func(st sessionv1.SessionStatus) bool {
-		return st == sessionv1.SessionStatus_SESSION_STATUS_RUNNING ||
-			st == sessionv1.SessionStatus_SESSION_STATUS_PREPARING ||
-			st == sessionv1.SessionStatus_SESSION_STATUS_WAITING_INPUT
-	}
-	if isRunning(srcSess.Status) {
+	heldByMigration := false
+	if isRunningStatus(srcSess.Status) {
 		switch req.RunningPolicy {
 		case localv1.MigrationRunningPolicy_MIGRATION_RUNNING_POLICY_INTERRUPT_NOW:
 			if err := emit(&localv1.MigrateSessionProgress{Phase: localv1.MigrationPhase_MIGRATION_PHASE_WAITING_TURN}); err != nil {
@@ -493,37 +552,22 @@ func (o *Owner) MigrateSession(ctx context.Context, req *localv1.MigrateSessionR
 				Reason:    "migrating session to " + dstMachineName,
 				HoldQueue: true,
 			})
-			deadline := time.Now().Add(15 * time.Second)
-			for time.Now().Before(deadline) {
-				if mCtx.Err() != nil {
-					return fail(mCtx.Err())
-				}
-				p, gErr := srcEp.GetSession(mCtx, req.SourceSessionId)
-				if gErr == nil && p.GetSession() != nil && !isRunning(p.Session.Status) {
-					break
-				}
-				time.Sleep(150 * time.Millisecond)
+			heldByMigration = !queueHeldBefore
+			wCtx, wCancel := context.WithTimeout(mCtx, 15*time.Second)
+			err := waitTurnEnd(wCtx, srcEp, req.SourceSessionId)
+			wCancel()
+			if mCtx.Err() != nil {
+				return fail(mCtx.Err())
+			}
+			if err != nil {
+				return fail(fmt.Errorf("the turn did not stop: %w", err))
 			}
 		case localv1.MigrationRunningPolicy_MIGRATION_RUNNING_POLICY_WAIT_TURN_END:
 			if err := emit(&localv1.MigrateSessionProgress{Phase: localv1.MigrationPhase_MIGRATION_PHASE_WAITING_TURN}); err != nil {
 				return err
 			}
-			for {
-				if mCtx.Err() != nil {
-					return fail(mCtx.Err())
-				}
-				p, gErr := srcEp.GetSession(mCtx, req.SourceSessionId)
-				if gErr != nil {
-					return fail(gErr)
-				}
-				if p.GetSession() != nil && !isRunning(p.Session.Status) {
-					break
-				}
-				select {
-				case <-mCtx.Done():
-					return fail(mCtx.Err())
-				case <-time.After(250 * time.Millisecond):
-				}
+			if err := waitTurnEnd(mCtx, srcEp, req.SourceSessionId); err != nil {
+				return fail(err)
 			}
 		default:
 			return fail(errors.New("source session is currently running"))
@@ -546,6 +590,9 @@ func (o *Owner) MigrateSession(ctx context.Context, req *localv1.MigrateSessionR
 	if drySnap.HasConflicts {
 		return fail(errors.New("workspace has unresolved merge conflicts; resolve them before migrating"))
 	}
+	if drySnap.HasDirtySubmodules {
+		return fail(errors.New("a git submodule has uncommitted changes, which cannot be moved; commit or discard them first"))
+	}
 
 	tgtPrep, err := dstEp.PrepareMigrationTarget(mCtx, &sessionv1.PrepareMigrationTargetRequest{
 		MigrationId:     migrationID,
@@ -555,6 +602,8 @@ func (o *Owner) MigrateSession(ctx context.Context, req *localv1.MigrateSessionR
 		DirtyBytes:      drySnap.DirtyBytes,
 		HistoryBytes:    drySnap.HistoryBytes,
 		Blobs:           drySnap.Blobs,
+		SourceSessionId: req.SourceSessionId,
+		BaseCandidates:  drySnap.BaseCandidates,
 	})
 	if err != nil {
 		return fail(err)
@@ -567,11 +616,11 @@ func (o *Owner) MigrateSession(ctx context.Context, req *localv1.MigrateSessionR
 		}
 		abCtx, abCancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer abCancel()
-		_ = srcEp.AbortSessionMigration(abCtx, &sessionv1.AbortSessionMigrationRequest{
+		_, _ = srcEp.AbortSessionMigration(abCtx, &sessionv1.AbortSessionMigrationRequest{
 			MigrationId: migrationID,
 			SessionId:   req.SourceSessionId,
 		})
-		_ = dstEp.AbortSessionMigration(abCtx, &sessionv1.AbortSessionMigrationRequest{
+		_, _ = dstEp.AbortSessionMigration(abCtx, &sessionv1.AbortSessionMigrationRequest{
 			MigrationId: migrationID,
 		})
 	}()
@@ -625,28 +674,31 @@ func (o *Owner) MigrateSession(ctx context.Context, req *localv1.MigrateSessionR
 	if req.MobileInitiator {
 		softLimit = vcs.MigrationSoftMobileBytes
 	}
-	if !req.AllowLargeTransfer && drySnap.DirtyBytes+drySnap.HistoryBytes > softLimit {
+	largeTransfer := func(total uint64) {
 		_ = emit(&localv1.MigrateSessionProgress{
 			Phase: localv1.MigrationPhase_MIGRATION_PHASE_NEEDS_DECISION,
 			Decision: &localv1.MigrationDecision{
 				Kind:                localv1.MigrationDecisionKind_MIGRATION_DECISION_KIND_LARGE_TRANSFER,
 				EffectiveLimitBytes: effectiveLimit,
 				BaseChangesBytes:    drySnap.BaseChangesBytes,
-				TotalTransferBytes:  drySnap.DirtyBytes + drySnap.HistoryBytes,
+				TotalTransferBytes:  total,
 				DiskFreeBytes:       tgtPrep.DiskFreeBytes,
 				DiskRequiredBytes:   tgtPrep.DiskRequiredBytes,
 				DiskMachineName:     dstMachineName,
 			},
 		})
+	}
+	if !req.AllowLargeTransfer && drySnap.DirtyBytes+drySnap.HistoryBytes > softLimit {
+		largeTransfer(drySnap.DirtyBytes + drySnap.HistoryBytes)
 		return nil
 	}
 
-	// Stage 1: Real snapshot creation + Zero-Disk 64 KiB streaming Git transfer.
+	// Stage 1: the real snapshot, bundled without what the target already has.
 	snap, err := srcEp.PrepareMigrationSnapshot(mCtx, &sessionv1.PrepareMigrationSnapshotRequest{
 		MigrationId:  migrationID,
 		SessionId:    req.SourceSessionId,
 		ExcludePaths: req.ExcludePaths,
-		DryRun:       false,
+		HaveOids:     tgtPrep.HaveOids,
 	})
 	if err != nil {
 		return fail(err)
@@ -654,8 +706,21 @@ func (o *Owner) MigrateSession(ctx context.Context, req *localv1.MigrateSessionR
 	if snap.HasCaseCollision && tgtPrep.CaseInsensitiveFs {
 		return fail(fmt.Errorf("filename case collision on target filesystem: %s", snap.CaseCollisionDetail))
 	}
+	// The bundle's real size (changes plus any history the target lacks) decides now.
+	if snap.IsGitRepo {
+		if snap.BundleBytes > effectiveLimit {
+			return fail(fmt.Errorf("the git data to send is %d MiB (the changes plus history %s does not have), over the %d MiB that can move", snap.BundleBytes>>20, dstMachineName, effectiveLimit>>20))
+		}
+		if !req.AllowLargeTransfer && snap.BundleBytes+snap.HistoryBytes > softLimit {
+			largeTransfer(snap.BundleBytes + snap.HistoryBytes)
+			return nil
+		}
+	}
 
-	bytesTotal := max(snap.DirtyBytes+snap.HistoryBytes, 1)
+	bytesTotal := max(snap.BundleBytes+snap.HistoryBytes, 1)
+	if !snap.IsGitRepo {
+		bytesTotal = max(snap.DirtyBytes+snap.HistoryBytes, 1)
+	}
 	var bytesTransferred uint64
 	if err := emit(&localv1.MigrateSessionProgress{
 		Phase:            localv1.MigrationPhase_MIGRATION_PHASE_TRANSFERRING,
@@ -666,8 +731,7 @@ func (o *Owner) MigrateSession(ctx context.Context, req *localv1.MigrateSessionR
 	}
 
 	if snap.IsGitRepo {
-		refspecs := vcs.BuildMigrationRefspecs(snap.SnapshotRef, req.SourceSessionId, tgtPrep.NewSessionId, snap.CheckpointRefs)
-		if err := pipeGitPack(mCtx, srcEp, dstEp, migrationID, req.SourceSessionId, targetProjectID, tgtPrep.GitInfoRefs, refspecs, func(delta uint64) {
+		if err := pipeGitPack(mCtx, srcEp, dstEp, migrationID, req.SourceSessionId, func(delta uint64) {
 			bytesTransferred += delta
 			_ = emit(&localv1.MigrateSessionProgress{
 				Phase:            localv1.MigrationPhase_MIGRATION_PHASE_TRANSFERRING,
@@ -704,15 +768,22 @@ func (o *Owner) MigrateSession(ctx context.Context, req *localv1.MigrateSessionR
 		env.SkippedIgnoredFiles = snap.SkippedIgnoredFiles
 		env.SkippedLargeFiles = req.ExcludePaths
 	})
+	newSessionID := tgtPrep.NewSessionId
 	if err != nil {
-		return fail(err)
+		// The commit may have landed with its reply lost: the target says so instead of undoing it.
+		abCtx, abCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ab, abErr := dstEp.AbortSessionMigration(abCtx, &sessionv1.AbortSessionMigrationRequest{MigrationId: migrationID})
+		abCancel()
+		if abErr != nil || ab.GetCommittedSessionId() == "" {
+			return fail(err)
+		}
+		newSessionID = ab.GetCommittedSessionId()
 	}
 
 	// Point of No Return: target commit succeeded!
 	committed = true
-	newSess := commitRes.GetSession()
-	newSessionID := cmp.Or(newSess.GetSessionId(), tgtPrep.NewSessionId)
-	if newSess != nil {
+	if newSess := commitRes.GetSession(); newSess != nil {
+		newSessionID = cmp.Or(newSess.GetSessionId(), newSessionID)
 		o.cacheSession(newSess, nil)
 	}
 
@@ -726,9 +797,6 @@ func (o *Owner) MigrateSession(ctx context.Context, req *localv1.MigrateSessionR
 		SkippedLargeFiles:   req.ExcludePaths,
 	})
 
-	// Immediately hide old session locally across Owner caches & watchers.
-	o.removeCachedSession(req.SourceSessionId)
-
 	finReq := &sessionv1.FinalizeSessionMigrationRequest{
 		MigrationId:         migrationID,
 		SessionId:           req.SourceSessionId,
@@ -737,19 +805,41 @@ func (o *Owner) MigrateSession(ctx context.Context, req *localv1.MigrateSessionR
 	}
 	finCtx, finCancel := context.WithTimeout(context.Background(), 10*time.Second)
 	finErr := srcEp.FinalizeSessionMigration(finCtx, finReq)
+	if finErr == nil {
+		if p, err := srcEp.GetSession(finCtx, req.SourceSessionId); err == nil && p.GetSession() != nil {
+			o.cacheSession(p.Session, nil) // now archived, pointing at the new session
+		}
+	} else {
+		o.removeCachedSession(req.SourceSessionId) // hidden until the outbox finalizes it
+	}
 	finCancel()
 	if finErr != nil {
 		_ = o.enqueueOutbox("fin_mig_"+migrationID, srcMachineID, req.SourceSessionId, "FinalizeSessionMigration", "finalize session migration", finReq)
 	}
 
-	// Immediately dispatch queued prompt on the new target session if the user typed one during migration!
+	var warnings []string
+	// Messages the migration held in the queue continue on the target.
+	if heldByMigration && commitRes.GetSession().GetQueuedRunCount() > 0 {
+		qCtx, qCancel := context.WithTimeout(context.Background(), 15*time.Second)
+		if err := dstEp.ManageQueue(qCtx, &sessionv1.ManageQueueRequest{
+			CommandId: "mig_resume_" + migrationID,
+			SessionId: newSessionID,
+			Operation: sessionv1.QueueOperation_QUEUE_OPERATION_RESUME_QUEUE,
+		}); err != nil {
+			warnings = append(warnings, "queued messages are paused on "+dstMachineName+": "+connectMessage(err))
+		}
+		qCancel()
+	}
+	// The message the user typed during the migration goes to the new session.
 	if prompt := strings.TrimSpace(req.QueuedPrompt); prompt != "" {
 		dispCtx, dispCancel := context.WithTimeout(context.Background(), 15*time.Second)
-		_, _ = dstEp.DispatchMessage(dispCtx, &sessionv1.DispatchMessageRequest{
+		if _, err := dstEp.DispatchMessage(dispCtx, &sessionv1.DispatchMessageRequest{
 			CommandId: "mig_prompt_" + migrationID,
 			SessionId: newSessionID,
 			Text:      prompt,
-		})
+		}); err != nil {
+			warnings = append(warnings, "your message was not sent: "+connectMessage(err))
+		}
 		dispCancel()
 	}
 
@@ -760,17 +850,16 @@ func (o *Owner) MigrateSession(ctx context.Context, req *localv1.MigrateSessionR
 		NewSessionId:        newSessionID,
 		SkippedIgnoredFiles: snap.SkippedIgnoredFiles,
 		SkippedLargeFiles:   req.ExcludePaths,
+		Warning:             strings.Join(warnings, "; "),
 	})
 }
 
-// pipeGitPack streams 64 KiB Git packfile chunks directly from srcEp.GitSendPack
-// into dstEp.GitReceivePack via a bounded in-memory channel (zero disk temp files).
+// pipeGitPack streams the source's git bundle into the target, chunk by chunk, through
+// a bounded in-memory channel.
 func pipeGitPack(
 	ctx context.Context,
 	srcEp, dstEp migrationEndpoint,
-	migrationID, srcSessionID, targetProjectID string,
-	targetInfoRefs []byte,
-	refspecs []string,
+	migrationID, srcSessionID string,
 	onProgress func(delta uint64),
 ) error {
 	pCtx, cancel := context.WithCancel(ctx)
@@ -783,20 +872,13 @@ func pipeGitPack(
 	go func() {
 		defer wg.Done()
 		defer close(ch)
-		first := true
 		var lastEmit time.Time
 		var pending uint64
 		sendErr = srcEp.GitSendPack(pCtx, &sessionv1.GitSendPackRequest{
-			MigrationId:    migrationID,
-			SessionId:      srcSessionID,
-			TargetInfoRefs: targetInfoRefs,
-			Refspecs:       refspecs,
+			MigrationId: migrationID,
+			SessionId:   srcSessionID,
 		}, func(chunk *sessionv1.GitWireChunk) error {
-			if first {
-				chunk.MigrationId = migrationID
-				chunk.TargetProjectId = targetProjectID
-				first = false
-			}
+			chunk.MigrationId = migrationID
 			select {
 			case ch <- chunk:
 			case <-pCtx.Done():

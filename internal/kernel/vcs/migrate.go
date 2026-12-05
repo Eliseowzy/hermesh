@@ -1,37 +1,36 @@
 package vcs
 
 import (
-	"bytes"
-	"compress/gzip"
 	"context"
-	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
-	"net"
-	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 const (
-	MigrationMaxDirtyBytes         uint64 = 256 << 20 // 256 MiB protocol cap
-	MigrationMaxSingleFileBytes    uint64 = 100 << 20 // 100 MiB single-file cap
-	MigrationSoftDesktopBytes      uint64 = 50 << 20  // 50 MiB desktop soft confirm
-	MigrationSoftMobileBytes       uint64 = 20 << 20  // 20 MiB mobile soft confirm
-	MigrationMaxUntrackedFiles     uint64 = 20000
-	MigrationCheckpointBudgetBytes uint64 = 32 << 20 // 32 MiB budget for historical checkpoints
-	MigrationSafetyHeadroomBytes   uint64 = 1 << 30  // 1 GiB minimum free headroom
-	MigrationChunkSize                    = 64 << 10 // 64 KiB streaming pipe buffer
-	MigrationRefPrefix                    = "refs/hermesh/migrate/"
+	MigrationMaxDirtyBytes      uint64 = 256 << 20 // 256 MiB protocol cap
+	MigrationMaxSingleFileBytes uint64 = 100 << 20 // 100 MiB single-file cap
+	MigrationSoftDesktopBytes   uint64 = 50 << 20  // 50 MiB desktop soft confirm
+	MigrationSoftMobileBytes    uint64 = 20 << 20  // 20 MiB mobile soft confirm
+	MigrationChunkSize                 = 64 << 10  // 64 KiB streaming chunk
+	MigrationRefPrefix                 = "refs/hermesh/migrate/"
+	checkpointRefPrefix                = "refs/hermesh/checkpoints/"
+	// migrationGitTimeout bounds one git command of a migration: snapshotting or
+	// bundling a large repository takes longer than runGit's 60 s.
+	migrationGitTimeout = 15 * time.Minute
 )
+
+// ErrShallowSource: the source is a shallow clone and the target does not have the
+// commits at its shallow boundary, so the history to send is not all on the source.
+var ErrShallowSource = errors.New("this environment has a shallow clone and the target lacks the commits it starts from; fetch the project's history on the target (or unshallow the source) and try again")
 
 // MigrationFile describes one dirty or untracked file discovered during pre-scan.
 type MigrationFile struct {
@@ -50,6 +49,9 @@ type MigrationWorktreeScan struct {
 	SkippedIgnoredFiles []string
 	HasConflicts        bool
 	HasDirtySubmodules  bool
+	// LFSFiles are changed files stored by Git LFS: their content is not in the
+	// snapshot's objects, so the migration refuses them.
+	LFSFiles []string
 }
 
 // MigrationSnapshot is the ephemeral Git commit graph pinned under refs/hermesh/migrate/<id>.
@@ -156,6 +158,14 @@ func ScanWorktreeForMigration(ctx context.Context, workdir string, excludePaths 
 	}
 
 	excluded := normalizeExcludeSet(excludePaths)
+	gitlinks := map[string]bool{}
+	if lsOut, lsErr := runGit(ctx, workdir, nil, "ls-files", "-s", "-z"); lsErr == nil {
+		for rec := range strings.SplitSeq(lsOut, "\x00") {
+			if meta, path, ok := strings.Cut(rec, "\t"); ok && strings.HasPrefix(meta, "160000 ") {
+				gitlinks[path] = true
+			}
+		}
+	}
 	out, err := runGit(ctx, workdir, nil, "status", "--porcelain=v1", "-uall", "-z")
 	if err != nil {
 		return nil, fmt.Errorf("git status: %w", err)
@@ -177,6 +187,11 @@ func ScanWorktreeForMigration(ctx context.Context, workdir string, excludePaths 
 		switch xy {
 		case "DD", "AU", "UD", "UA", "DU", "AA", "UU":
 			scan.HasConflicts = true
+		}
+		if gitlinks[path] {
+			// A submodule with its own changes: they live in another repository the snapshot does not carry.
+			scan.HasDirtySubmodules = true
+			continue
 		}
 		if isExcludedPath(path, excluded) {
 			continue
@@ -217,15 +232,7 @@ func ScanWorktreeForMigration(ctx context.Context, workdir string, excludePaths 
 		scan.BaseChangesBytes = scan.DirtyBytes - largeSum
 	}
 
-	// Best-effort check for dirty submodules.
-	if subOut, sErr := runGit(ctx, workdir, nil, "submodule", "status"); sErr == nil && strings.TrimSpace(subOut) != "" {
-		for line := range strings.SplitSeq(subOut, "\n") {
-			if strings.HasPrefix(line, "+") || strings.HasPrefix(line, "-") {
-				scan.HasDirtySubmodules = true
-				break
-			}
-		}
-	}
+	scan.LFSFiles = lfsFiles(ctx, workdir, allFiles)
 
 	// Detect skipped sensitive ignored files (e.g. .env) excluding regenerable caches.
 	if ignOut, iErr := runGit(ctx, workdir, nil, "status", "--ignored=matching", "--porcelain=v1", "-z"); iErr == nil {
@@ -249,9 +256,56 @@ func ScanWorktreeForMigration(ctx context.Context, workdir string, excludePaths 
 	return scan, nil
 }
 
+func lfsFiles(ctx context.Context, workdir string, files []MigrationFile) []string {
+	if len(files) == 0 {
+		return nil
+	}
+	var in strings.Builder
+	for _, f := range files {
+		in.WriteString(f.Path)
+		in.WriteByte(0)
+	}
+	out, err := runGitWithStdin(ctx, workdir, nil, in.String(), "check-attr", "-z", "--stdin", "filter")
+	if err != nil {
+		return nil
+	}
+	parts := strings.Split(out, "\x00")
+	var res []string
+	for i := 0; i+2 < len(parts); i += 3 {
+		if parts[i+2] == "lfs" {
+			res = append(res, parts[i])
+		}
+	}
+	return res
+}
+
+func cleanExcludes(paths []string) []string {
+	var out []string
+	for _, p := range paths {
+		if clean := filepath.ToSlash(strings.TrimPrefix(strings.TrimSpace(p), "./")); clean != "" {
+			out = append(out, clean)
+		}
+	}
+	return out
+}
+
+// gitPathAbs is `git rev-parse --git-path name` in dir, made absolute.
+func gitPathAbs(ctx context.Context, dir, name string) string {
+	out, err := runGit(ctx, dir, nil, "rev-parse", "--git-path", name)
+	if err != nil {
+		return ""
+	}
+	p := strings.TrimSpace(out)
+	if p != "" && !filepath.IsAbs(p) {
+		p = filepath.Join(dir, p)
+	}
+	return p
+}
+
 // CreateMigrationSnapshot captures the exact working tree, staged index, and HEAD
 // into an ephemeral stash-like Git commit pinned under refs/hermesh/migrate/<migrationID>,
-// without modifying the real HEAD, branches, or index.
+// without modifying the real HEAD, branches, or index. excludePaths are left out of
+// both trees: whatever they hold in HEAD stays, their changes (staged or not) do not travel.
 func CreateMigrationSnapshot(ctx context.Context, workdir, migrationID, sessionID string, excludePaths []string) (*MigrationSnapshot, error) {
 	headOut, err := runGit(ctx, workdir, nil, "rev-parse", "HEAD")
 	if err != nil {
@@ -262,37 +316,60 @@ func CreateMigrationSnapshot(ctx context.Context, workdir, migrationID, sessionI
 		return nil, fmt.Errorf("invalid HEAD oid %q", headOID)
 	}
 	branch := CurrentBranch(ctx, workdir)
+	excluded := cleanExcludes(excludePaths)
 
-	// 1. Capture the real staged index tree (read-only).
-	idxTreeOut, err := runGit(ctx, workdir, nil, "write-tree")
-	if err != nil {
-		return nil, fmt.Errorf("write real index tree: %w", err)
-	}
-	idxTreeOID := strings.TrimSpace(idxTreeOut)
-
-	// 2. Capture the full working tree via a temporary shadow GIT_INDEX_FILE.
 	tmpDir, err := os.MkdirTemp("", "hermesh-mig-idx-*")
 	if err != nil {
 		return nil, fmt.Errorf("create shadow index dir: %w", err)
 	}
 	defer os.RemoveAll(tmpDir)
-	shadowIdx := filepath.Join(tmpDir, "index")
-	env := append(os.Environ(), "GIT_INDEX_FILE="+shadowIdx)
+	realIdx := gitPathAbs(ctx, workdir, "index")
+	// seed makes a private index from a copy of the real one (its stat data spares
+	// re-hashing the whole work tree) with the excluded paths put back as in HEAD.
+	seed := func(name string) ([]string, error) {
+		path := filepath.Join(tmpDir, name)
+		env := []string{"GIT_INDEX_FILE=" + path}
+		if realIdx == "" || copyFileIfExists(realIdx, path) != nil {
+			if _, err := runGitTimeout(ctx, migrationGitTimeout, workdir, env, "read-tree", headOID); err != nil {
+				return nil, fmt.Errorf("seed shadow index: %w", err)
+			}
+		}
+		if len(excluded) > 0 {
+			args := []string{"reset", "-q", headOID, "--"}
+			for _, ex := range excluded {
+				args = append(args, ":(literal)"+ex)
+			}
+			if _, err := runGitTimeout(ctx, migrationGitTimeout, workdir, env, args...); err != nil {
+				return nil, fmt.Errorf("leave out skipped files: %w", err)
+			}
+		}
+		return env, nil
+	}
 
-	if _, err := runGit(ctx, workdir, env, "read-tree", headOID); err != nil {
-		return nil, fmt.Errorf("seed shadow index: %w", err)
+	// 1. The staged index, less the excluded paths.
+	idxEnv, err := seed("index-staged")
+	if err != nil {
+		return nil, err
+	}
+	idxTreeOut, err := runGitTimeout(ctx, migrationGitTimeout, workdir, idxEnv, "write-tree")
+	if err != nil {
+		return nil, fmt.Errorf("write index tree: %w", err)
+	}
+	idxTreeOID := strings.TrimSpace(idxTreeOut)
+
+	// 2. The full working tree, less the excluded paths.
+	wtEnv, err := seed("index-worktree")
+	if err != nil {
+		return nil, err
 	}
 	addArgs := []string{"add", "-A", "--", "."}
-	for _, ex := range excludePaths {
-		clean := filepath.ToSlash(strings.TrimPrefix(strings.TrimSpace(ex), "./"))
-		if clean != "" {
-			addArgs = append(addArgs, ":(exclude)"+clean)
-		}
+	for _, ex := range excluded {
+		addArgs = append(addArgs, ":(exclude,literal)"+ex)
 	}
-	if _, err := runGit(ctx, workdir, env, addArgs...); err != nil {
+	if _, err := runGitTimeout(ctx, migrationGitTimeout, workdir, wtEnv, addArgs...); err != nil {
 		return nil, fmt.Errorf("shadow git add: %w", err)
 	}
-	wtTreeOut, err := runGit(ctx, workdir, env, "write-tree")
+	wtTreeOut, err := runGitTimeout(ctx, migrationGitTimeout, workdir, wtEnv, "write-tree")
 	if err != nil {
 		return nil, fmt.Errorf("shadow git write-tree: %w", err)
 	}
@@ -325,18 +402,14 @@ func CreateMigrationSnapshot(ctx context.Context, workdir, migrationID, sessionI
 	// 4. Check for case-insensitive path collisions in the worktree snapshot.
 	hasCollision, collisionDetail := detectTreeCaseCollision(ctx, workdir, wtTreeOID)
 
-	// 5. Collect existing session checkpoint refs newest-first (capped to 24 refs).
+	// 5. Every checkpoint of the session travels: the target copies all their records.
 	var cpRefs []string
 	if sessionID != "" {
-		prefix := "refs/hermesh/checkpoints/" + sanitizeRefSegment(sessionID) + "/"
-		if out, err := runGit(ctx, workdir, nil, "for-each-ref", "--sort=-committerdate", "--format=%(refname)", prefix); err == nil {
+		prefix := checkpointRefPrefix + sanitizeRefSegment(sessionID) + "/"
+		if out, err := runGit(ctx, workdir, nil, "for-each-ref", "--format=%(refname)", prefix); err == nil {
 			for line := range strings.SplitSeq(strings.TrimSpace(out), "\n") {
-				line = strings.TrimSpace(line)
-				if line != "" {
+				if line = strings.TrimSpace(line); line != "" {
 					cpRefs = append(cpRefs, line)
-					if len(cpRefs) >= 24 {
-						break
-					}
 				}
 			}
 		}
@@ -382,190 +455,185 @@ func DeleteMigrationRef(ctx context.Context, repoPath, migrationID string) {
 	_, _ = runGit(ctx, repoPath, nil, "update-ref", "-d", ref)
 }
 
-// AdvertiseReceivePack returns the Git Smart HTTP info/refs advertisement for
-// git-receive-pack on repoPath so a remote source can negotiate a minimal delta pack.
-func AdvertiseReceivePack(ctx context.Context, repoPath string) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, "git", "receive-pack", "--stateless-rpc", "--advertise-refs", repoPath)
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		return nil, fmt.Errorf("git receive-pack --advertise-refs: %w: %s", err, strings.TrimSpace(stderr.String()))
+func shallowCommits(ctx context.Context, dir string) []string {
+	path := gitPathAbs(ctx, dir, "shallow")
+	if path == "" {
+		return nil
 	}
-	const hdr = "001f# service=git-receive-pack\n0000"
-	out := make([]byte, 0, len(hdr)+stdout.Len())
-	out = append(out, hdr...)
-	out = append(out, stdout.Bytes()...)
-	return out, nil
-}
-
-func pktLine(payload string) string {
-	return fmt.Sprintf("%04x%s", len(payload)+4, payload)
-}
-
-// StreamGitSendPack executes native `git push` from repoPath against an ephemeral
-// localhost Smart HTTP shim backed by targetInfoRefs, streaming the resulting
-// packfile request body in 64 KiB chunks to writeChunk without touching disk.
-func StreamGitSendPack(ctx context.Context, repoPath string, targetInfoRefs []byte, refspecs []string, writeChunk func([]byte) error) error {
-	if len(refspecs) == 0 {
-		return errors.New("refspecs required")
-	}
-	var tokBytes [16]byte
-	if _, err := rand.Read(tokBytes[:]); err != nil {
-		return err
-	}
-	token := hex.EncodeToString(tokBytes[:])
-
-	// Extract destination ref names for the synthetic Smart HTTP OK response.
-	dstRefs := make([]string, 0, len(refspecs))
-	for _, spec := range refspecs {
-		clean := strings.TrimPrefix(spec, "+")
-		if _, dst, ok := strings.Cut(clean, ":"); ok && dst != "" {
-			dstRefs = append(dstRefs, dst)
-		} else if clean != "" {
-			dstRefs = append(dstRefs, clean)
-		}
-	}
-
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	data, err := os.ReadFile(path)
 	if err != nil {
-		return fmt.Errorf("listen git send-pack bridge: %w", err)
+		return nil
 	}
-	defer ln.Close()
-
-	var streamErr error
-	mux := http.NewServeMux()
-	mux.HandleFunc("/repo.git/info/refs", func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer "+token {
-			http.Error(w, "unauthorized", http.StatusUnauthorized)
-			return
+	var out []string
+	for _, f := range strings.Fields(string(data)) {
+		if isOID(f) {
+			out = append(out, f)
 		}
-		w.Header().Set("Content-Type", "application/x-git-receive-pack-advertisement")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write(targetInfoRefs)
-	})
-	mux.HandleFunc("/repo.git/git-receive-pack", func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer "+token {
-			http.Error(w, "unauthorized", http.StatusUnauthorized)
-			return
-		}
-		var body io.Reader = r.Body
-		if strings.EqualFold(r.Header.Get("Content-Encoding"), "gzip") {
-			gz, gzErr := gzip.NewReader(r.Body)
-			if gzErr != nil {
-				streamErr = gzErr
-				http.Error(w, gzErr.Error(), http.StatusBadRequest)
-				return
-			}
-			defer gz.Close()
-			body = gz
-		}
-		buf := make([]byte, MigrationChunkSize)
-		for {
-			n, rErr := body.Read(buf)
-			if n > 0 {
-				chunk := make([]byte, n)
-				copy(chunk, buf[:n])
-				if wErr := writeChunk(chunk); wErr != nil {
-					streamErr = wErr
-					http.Error(w, wErr.Error(), http.StatusInternalServerError)
-					return
-				}
-			}
-			if errors.Is(rErr, io.EOF) {
-				break
-			}
-			if rErr != nil {
-				streamErr = rErr
-				http.Error(w, rErr.Error(), http.StatusInternalServerError)
-				return
-			}
-		}
-		w.Header().Set("Content-Type", "application/x-git-receive-pack-result")
-		w.WriteHeader(http.StatusOK)
-		var report strings.Builder
-		report.WriteString(pktLine("unpack ok\n"))
-		for _, dst := range dstRefs {
-			report.WriteString(pktLine("ok " + dst + "\n"))
-		}
-		report.WriteString("0000")
-		if bytes.Contains(targetInfoRefs, []byte("side-band-64k")) {
-			// Wrap report-status stream in side-band channel 1 packets (max 64 KiB each).
-			raw := report.String()
-			for len(raw) > 0 {
-				n := min(len(raw), 65000)
-				_, _ = io.WriteString(w, pktLine("\x01"+raw[:n]))
-				raw = raw[n:]
-			}
-			_, _ = io.WriteString(w, "0000")
-		} else {
-			_, _ = io.WriteString(w, report.String())
-		}
-	})
-
-	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
-	go func() { _ = srv.Serve(ln) }()
-	defer func() {
-		shutCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		defer cancel()
-		_ = srv.Shutdown(shutCtx)
-	}()
-
-	args := []string{
-		"-c", "core.hooksPath=/dev/null",
-		"-c", "http.extraHeader=Authorization: Bearer " + token,
-		"push", "--no-verify", "--quiet",
-		fmt.Sprintf("http://%s/repo.git", ln.Addr().String()),
 	}
-	args = append(args, refspecs...)
-	cmd := exec.CommandContext(ctx, "git", args...)
-	cmd.Dir = repoPath
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0")
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		if streamErr != nil {
-			return streamErr
-		}
-		return fmt.Errorf("git push send-pack: %w: %s", err, strings.TrimSpace(stderr.String()))
-	}
-	return streamErr
+	return out
 }
 
-// ApplyGitReceivePack pipes an incoming Git receive-pack stream directly into
-// `git receive-pack --stateless-rpc <repoPath>`, verifying unpack success.
-func ApplyGitReceivePack(ctx context.Context, repoPath string, body io.Reader) (uint64, error) {
-	cmd := exec.CommandContext(ctx, "git", "-c", "core.hooksPath=/dev/null", "-c", "receive.denyNonFastForwards=false", "receive-pack", "--stateless-rpc", repoPath)
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0")
-
-	cr := &countingReader{r: body}
-	cmd.Stdin = cr
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		return cr.n, fmt.Errorf("git receive-pack: %w: %s", err, strings.TrimSpace(stderr.String()))
+// MigrationBaseCandidates lists commits the target may already have, for it to say
+// which it does (HaveCommits): HEAD's first-parent ancestry (the newest 32, then every
+// 2^k-th and the oldest) and a shallow clone's boundary commits.
+func MigrationBaseCandidates(ctx context.Context, workdir string) []string {
+	var out []string
+	seen := map[string]bool{}
+	add := func(oid string) {
+		if isOID(oid) && !seen[oid] {
+			seen[oid] = true
+			out = append(out, oid)
+		}
 	}
-	outStr := stdout.String()
-	if strings.Contains(outStr, "unpack ") && !strings.Contains(outStr, "unpack ok") {
-		return cr.n, fmt.Errorf("git receive-pack unpack failed: %s", strings.TrimSpace(outStr))
+	if revs, err := runGitTimeout(ctx, migrationGitTimeout, workdir, nil, "rev-list", "--first-parent", "--max-count=65536", "HEAD"); err == nil {
+		lines := strings.Fields(revs)
+		for i, oid := range lines {
+			if i < 32 || i&(i-1) == 0 {
+				add(oid)
+			}
+		}
+		if len(lines) > 0 {
+			add(lines[len(lines)-1])
+		}
 	}
-	if strings.Contains(outStr, "\nng ") || strings.HasPrefix(outStr, "ng ") {
-		return cr.n, fmt.Errorf("git receive-pack rejected ref: %s", strings.TrimSpace(outStr))
+	for _, oid := range shallowCommits(ctx, workdir) {
+		add(oid)
 	}
-	return cr.n, nil
+	return out
 }
 
-type countingReader struct {
-	r io.Reader
-	n uint64
+// HaveCommits returns the candidates that are commits in repoPath.
+func HaveCommits(ctx context.Context, repoPath string, candidates []string) []string {
+	var in strings.Builder
+	for _, c := range candidates {
+		if isOID(c) {
+			in.WriteString(c)
+			in.WriteByte('\n')
+		}
+	}
+	if in.Len() == 0 {
+		return nil
+	}
+	out, err := runGitWithStdin(ctx, repoPath, nil, in.String(), "cat-file", "--batch-check=%(objectname) %(objecttype)")
+	if err != nil {
+		return nil
+	}
+	var res []string
+	for line := range strings.SplitSeq(out, "\n") {
+		if oid, typ, ok := strings.Cut(strings.TrimSpace(line), " "); ok && typ == "commit" {
+			res = append(res, oid)
+		}
+	}
+	return res
 }
 
-func (c *countingReader) Read(p []byte) (int, error) {
-	n, err := c.r.Read(p)
-	c.n += uint64(n)
-	return n, err
+// CreateMigrationBundle writes refs, and everything they reach that haves (commits the
+// target has) do not, to a git bundle at bundlePath. It returns the bundle's size and
+// SHA-256. A shallow source whose boundary the target lacks gets ErrShallowSource:
+// the history the target would need is not on this machine.
+func CreateMigrationBundle(ctx context.Context, repoPath, bundlePath string, refs, haves []string) (uint64, string, error) {
+	if len(refs) == 0 {
+		return 0, "", errors.New("no refs to bundle")
+	}
+	var nots []string
+	for _, h := range HaveCommits(ctx, repoPath, haves) {
+		nots = append(nots, "^"+h)
+	}
+	if shallow := shallowCommits(ctx, repoPath); len(shallow) > 0 {
+		out, err := runGitTimeout(ctx, migrationGitTimeout, repoPath, nil, append(append([]string{"rev-list"}, refs...), nots...)...)
+		if err != nil {
+			return 0, "", fmt.Errorf("list commits to send: %w", err)
+		}
+		sending := map[string]bool{}
+		for _, oid := range strings.Fields(out) {
+			sending[oid] = true
+		}
+		for _, s := range shallow {
+			if sending[s] {
+				return 0, "", ErrShallowSource
+			}
+		}
+	}
+	args := append([]string{"bundle", "create", "-q", bundlePath}, refs...)
+	if _, err := runGitTimeout(ctx, migrationGitTimeout, repoPath, nil, append(args, nots...)...); err != nil {
+		return 0, "", fmt.Errorf("create migration bundle: %w", err)
+	}
+	f, err := os.Open(bundlePath)
+	if err != nil {
+		return 0, "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	n, err := io.Copy(h, f)
+	if err != nil {
+		return 0, "", err
+	}
+	return uint64(n), hex.EncodeToString(h.Sum(nil)), nil
+}
+
+func isDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// FetchMigrationBundle checks the bundle at bundlePath against repoPath and fetches
+// from it only this migration's refs: its snapshot ref, and the old session's
+// checkpoints renamed to the new session's. Every other ref in the bundle is ignored,
+// so a source cannot move the target's branches or tags.
+func FetchMigrationBundle(ctx context.Context, repoPath, bundlePath, migrationID, oldSessionID, newSessionID string) error {
+	if _, err := runGitTimeout(ctx, migrationGitTimeout, repoPath, nil, "bundle", "verify", "-q", bundlePath); err != nil {
+		return fmt.Errorf("verify migration bundle: %w", err)
+	}
+	heads, err := runGitTimeout(ctx, migrationGitTimeout, repoPath, nil, "bundle", "list-heads", bundlePath)
+	if err != nil {
+		return fmt.Errorf("read migration bundle: %w", err)
+	}
+	migRef := MigrationRefPrefix + sanitizeRefSegment(migrationID)
+	oldPrefix := checkpointRefPrefix + sanitizeRefSegment(oldSessionID) + "/"
+	newPrefix := checkpointRefPrefix + sanitizeRefSegment(newSessionID) + "/"
+	want := map[string]string{}
+	var specs []string
+	for line := range strings.SplitSeq(heads, "\n") {
+		oid, ref, ok := strings.Cut(strings.TrimSpace(line), " ")
+		if !ok || !isOID(oid) {
+			continue
+		}
+		var dst string
+		switch suffix, isCp := strings.CutPrefix(ref, oldPrefix); {
+		case ref == migRef:
+			dst = migRef
+		case oldSessionID != "" && newSessionID != "" && isCp && isDigits(suffix):
+			dst = newPrefix + suffix
+		default:
+			continue
+		}
+		if _, dup := want[dst]; dup {
+			continue
+		}
+		want[dst] = oid
+		specs = append(specs, "+"+ref+":"+dst)
+	}
+	if want[migRef] == "" {
+		return fmt.Errorf("migration bundle does not carry %s", migRef)
+	}
+	args := []string{"-c", "fetch.writeCommitGraph=false", "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", bundlePath}
+	if _, err := runGitTimeout(ctx, migrationGitTimeout, repoPath, nil, append(args, specs...)...); err != nil {
+		return fmt.Errorf("fetch migration bundle: %w", err)
+	}
+	for dst, oid := range want {
+		got, err := runGit(ctx, repoPath, nil, "rev-parse", "--verify", "--quiet", dst)
+		if err != nil || strings.TrimSpace(got) != oid {
+			return fmt.Errorf("migration ref %s did not arrive", dst)
+		}
+	}
+	return nil
 }
 
 // pickSafeBranch finds a branch name that is neither checked out by another
@@ -611,6 +679,7 @@ func checkedOutBranches(ctx context.Context, repoPath string) map[string]bool {
 // RestoreMigrationWorktree creates a new isolated worktree at the migrated HEAD,
 // restores the exact working tree and staged index from refs/hermesh/migrate/<id>,
 // copies target .worktreeinclude files, and deletes the ephemeral migration ref.
+// An existing branch is only used when it already points at the migrated HEAD; it is never reset.
 func RestoreMigrationWorktree(ctx context.Context, m *Manager, repoPath, newSessionID, migrationID, preferredBranch string) (wtPath, branch string, err error) {
 	ref := MigrationRefPrefix + sanitizeRefSegment(migrationID)
 	defer DeleteMigrationRef(context.Background(), repoPath, migrationID)
@@ -634,7 +703,11 @@ func RestoreMigrationWorktree(ctx context.Context, m *Manager, repoPath, newSess
 		unlock()
 		return "", "", fmt.Errorf("mkdir worktree parent: %w", mkErr)
 	}
-	if _, err := runGit(ctx, repoPath, nil, "worktree", "add", "-B", branch, wtPath, headOID); err != nil {
+	addArgs := []string{"worktree", "add", "-b", branch, wtPath, headOID}
+	if HasLocalBranch(ctx, repoPath, branch) {
+		addArgs = []string{"worktree", "add", wtPath, branch}
+	}
+	if _, err := runGitTimeout(ctx, migrationGitTimeout, repoPath, nil, addArgs...); err != nil {
 		unlock()
 		return "", "", fmt.Errorf("create migrated worktree: %w", err)
 	}
@@ -645,12 +718,12 @@ func RestoreMigrationWorktree(ctx context.Context, m *Manager, repoPath, newSess
 	}
 
 	// Restore exact working tree (tracked + untracked + modes + symlinks), preserving raw line endings.
-	if _, err := runGit(ctx, wtPath, nil, "-c", "core.autocrlf=false", "read-tree", "--reset", "-u", ref+"^{tree}"); err != nil {
+	if _, err := runGitTimeout(ctx, migrationGitTimeout, wtPath, nil, "-c", "core.autocrlf=false", "read-tree", "--reset", "-u", ref+"^{tree}"); err != nil {
 		rollback()
 		return "", "", fmt.Errorf("restore migrated worktree files: %w", err)
 	}
 	// Restore exact staged index without touching working tree files.
-	if _, err := runGit(ctx, wtPath, nil, "read-tree", sIdxOID+"^{tree}"); err != nil {
+	if _, err := runGitTimeout(ctx, migrationGitTimeout, wtPath, nil, "read-tree", sIdxOID+"^{tree}"); err != nil {
 		rollback()
 		return "", "", fmt.Errorf("restore migrated index state: %w", err)
 	}
@@ -660,57 +733,41 @@ func RestoreMigrationWorktree(ctx context.Context, m *Manager, repoPath, newSess
 	return wtPath, branch, nil
 }
 
-// EstimateCheckoutBytes sums the tracked blob sizes of HEAD in repoPath so the
-// target environment can budget disk space for creating a new worktree.
-func EstimateCheckoutBytes(ctx context.Context, repoPath string) uint64 {
-	pctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	out, err := runGit(pctx, repoPath, nil, "ls-tree", "-r", "-l", "HEAD")
-	if err != nil {
-		return 0
+func flipCase(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsUpper(r) {
+			return unicode.ToLower(r)
+		}
+		return unicode.ToUpper(r)
+	}, s)
+}
+
+// IsCaseInsensitiveFS reports whether dir's filesystem ignores case. It writes
+// nothing: it looks up an entry of dir (or dir itself) again with its name's case flipped.
+func IsCaseInsensitiveFS(dir string) bool {
+	abs, err := filepath.Abs(dir)
+	if err != nil || dir == "" {
+		return false
 	}
-	var total uint64
-	for line := range strings.SplitSeq(out, "\n") {
-		tab := strings.IndexByte(line, '\t')
-		if tab <= 0 {
+	var names []string
+	if entries, err := os.ReadDir(abs); err == nil {
+		for i, e := range entries {
+			if i >= 64 {
+				break
+			}
+			names = append(names, filepath.Join(abs, e.Name()))
+		}
+	}
+	names = append(names, abs)
+	for _, p := range names {
+		base := filepath.Base(p)
+		flipped := flipCase(base)
+		if flipped == base {
 			continue
 		}
-		fields := strings.Fields(line[:tab])
-		if len(fields) >= 4 {
-			if sz, err := strconv.ParseUint(fields[3], 10, 64); err == nil {
-				total += sz
-			}
-		}
+		st1, err1 := os.Lstat(p)
+		st2, err2 := os.Lstat(filepath.Join(filepath.Dir(p), flipped))
+		return err1 == nil && err2 == nil && os.SameFile(st1, st2)
 	}
-	return total
-}
-
-// IsCaseInsensitiveFS probes whether dir resides on a case-insensitive filesystem.
-func IsCaseInsensitiveFS(dir string) bool {
-	if dir == "" {
-		return false
-	}
-	probeA := filepath.Join(dir, fmt.Sprintf(".hermesh-case-probe-%d-a", time.Now().UnixNano()))
-	probeB := strings.TrimSuffix(probeA, "-a") + "-A"
-	f, err := os.OpenFile(probeA, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-	if err != nil {
-		return false
-	}
-	_ = f.Close()
-	defer os.Remove(probeA)
-	_, err = os.Stat(probeB)
-	return err == nil
-}
-
-// BuildMigrationRefspecs maps source migration & checkpoint refs to target refs.
-func BuildMigrationRefspecs(migrationRef, oldSessionID, newSessionID string, checkpointRefs []string) []string {
-	specs := []string{fmt.Sprintf("+%s:%s", migrationRef, migrationRef)}
-	oldPrefix := "refs/hermesh/checkpoints/" + sanitizeRefSegment(oldSessionID) + "/"
-	newPrefix := "refs/hermesh/checkpoints/" + sanitizeRefSegment(newSessionID) + "/"
-	for _, ref := range checkpointRefs {
-		if suffix, ok := strings.CutPrefix(ref, oldPrefix); ok && suffix != "" {
-			specs = append(specs, fmt.Sprintf("+%s:%s%s", ref, newPrefix, suffix))
-		}
-	}
-	return slices.Compact(specs)
+	return false
 }

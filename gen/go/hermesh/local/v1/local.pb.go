@@ -11026,8 +11026,10 @@ type MigrateSessionProgress struct {
 	SkippedIgnoredFiles []string               `protobuf:"bytes,7,rep,name=skipped_ignored_files,json=skippedIgnoredFiles,proto3" json:"skipped_ignored_files,omitempty"`
 	SkippedLargeFiles   []string               `protobuf:"bytes,8,rep,name=skipped_large_files,json=skippedLargeFiles,proto3" json:"skipped_large_files,omitempty"`
 	Decision            *MigrationDecision     `protobuf:"bytes,9,opt,name=decision,proto3" json:"decision,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// Something that did not stop the migration but the user should know (e.g. the queued message could not be sent).
+	Warning       string `protobuf:"bytes,10,opt,name=warning,proto3" json:"warning,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *MigrateSessionProgress) Reset() {
@@ -11121,6 +11123,13 @@ func (x *MigrateSessionProgress) GetDecision() *MigrationDecision {
 		return x.Decision
 	}
 	return nil
+}
+
+func (x *MigrateSessionProgress) GetWarning() string {
+	if x != nil {
+		return x.Warning
+	}
+	return ""
 }
 
 type CancelSessionMigrationRequest struct {
@@ -11989,7 +11998,7 @@ const file_hermesh_local_v1_local_proto_rawDesc = "" +
 	"\rexclude_paths\x18\b \x03(\tR\fexcludePaths\x120\n" +
 	"\x14allow_large_transfer\x18\t \x01(\bR\x12allowLargeTransfer\x12)\n" +
 	"\x10mobile_initiator\x18\n" +
-	" \x01(\bR\x0fmobileInitiator\"\xa2\x03\n" +
+	" \x01(\bR\x0fmobileInitiator\"\xbc\x03\n" +
 	"\x16MigrateSessionProgress\x12!\n" +
 	"\fmigration_id\x18\x01 \x01(\tR\vmigrationId\x126\n" +
 	"\x05phase\x18\x02 \x01(\x0e2 .hermesh.local.v1.MigrationPhaseR\x05phase\x12+\n" +
@@ -12000,7 +12009,9 @@ const file_hermesh_local_v1_local_proto_rawDesc = "" +
 	"\x05error\x18\x06 \x01(\tR\x05error\x122\n" +
 	"\x15skipped_ignored_files\x18\a \x03(\tR\x13skippedIgnoredFiles\x12.\n" +
 	"\x13skipped_large_files\x18\b \x03(\tR\x11skippedLargeFiles\x12?\n" +
-	"\bdecision\x18\t \x01(\v2#.hermesh.local.v1.MigrationDecisionR\bdecision\"B\n" +
+	"\bdecision\x18\t \x01(\v2#.hermesh.local.v1.MigrationDecisionR\bdecision\x12\x18\n" +
+	"\awarning\x18\n" +
+	" \x01(\tR\awarning\"B\n" +
 	"\x1dCancelSessionMigrationRequest\x12!\n" +
 	"\fmigration_id\x18\x01 \x01(\tR\vmigrationId\" \n" +
 	"\x1eCancelSessionMigrationResponse*j\n" +

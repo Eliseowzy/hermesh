@@ -1594,6 +1594,8 @@ message MigrateSessionProgress {
   repeated string skipped_ignored_files = 7;
   repeated string skipped_large_files = 8;
   MigrationDecision decision = 9;
+  // Something that did not stop the migration but the user should know (e.g. the queued message could not be sent).
+  string warning = 10;
 }
 
 message CancelSessionMigrationRequest {

@@ -372,6 +372,7 @@
     "dropBlockedNoProject": "「{{name}}」没有这个项目",
     "dropBlockedNoAgent": "「{{name}}」没有可用的 Agent",
     "dropBlockedHer": "Her 对话暂不支持迁移",
+    "dropBlockedArchived": "取消归档后才能迁移",
     "dropBlockedArchived": "已归档的任务无法迁移",
     "dropBlockedUnsupported": "需要更新「{{name}}」上的 Hermesh",
     "dropBlockedDisk": "「{{name}}」的储存空间不足",

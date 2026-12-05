@@ -183,8 +183,6 @@ enum SessionStatus {
   SESSION_STATUS_CRASHED = 8;
   // A run is paused waiting on a RuntimeRequest (approval, question, plan, or secret).
   SESSION_STATUS_WAITING_INPUT = 9;
-  // Migrated to another environment: frozen read-only and hidden from regular session lists.
-  SESSION_STATUS_MIGRATED = 10;
 }
 
 // FailureKind classifies why a run or session failed.
@@ -1810,6 +1808,9 @@ message PrepareMigrationSnapshotRequest {
   repeated string exclude_paths = 3;
   // If true, only scan dirty/untracked sizes and disk headroom without writing Git objects.
   bool dry_run = 4;
+  // Commits the target already has (PrepareMigrationTargetResponse.have_oids): the
+  // real snapshot's bundle leaves out everything reachable from them.
+  repeated string have_oids = 5;
 }
 
 message PrepareMigrationSnapshotResponse {
@@ -1834,6 +1835,12 @@ message PrepareMigrationSnapshotResponse {
   string case_collision_detail = 19;
   string src_platform = 20;
   string src_workdir = 21;
+  // Commits the target may already have: HEAD's first-parent ancestry (dense, then
+  // sparse) and, for a shallow clone, its shallow boundary.
+  repeated string base_candidates = 22;
+  // The real snapshot's git bundle, as GitSendPack will send it.
+  uint64 bundle_bytes = 23;
+  string bundle_sha256 = 24;
 }
 
 message PrepareMigrationTargetRequest {
@@ -1845,13 +1852,16 @@ message PrepareMigrationTargetRequest {
   uint64 history_bytes = 6;
   repeated MigrationBlobMeta blobs = 7;
   bool check_case_collision = 8;
+  string source_session_id = 9;
+  // PrepareMigrationSnapshotResponse.base_candidates: the target answers which it has.
+  repeated string base_candidates = 10;
 }
 
 message PrepareMigrationTargetResponse {
   string target_project_id = 1;
   string new_session_id = 2;
-  // Git Smart HTTP receive-pack advertisement (empty for non-Git scratch sessions).
-  bytes git_info_refs = 3;
+  // The base_candidates this repository has (empty for non-Git scratch sessions).
+  repeated string have_oids = 3;
   repeated string missing_blob_sha256s = 4;
   uint64 target_free_budget_bytes = 5;
   uint64 disk_free_bytes = 6;
@@ -1861,19 +1871,18 @@ message PrepareMigrationTargetResponse {
   string target_platform = 10;
 }
 
+// GitSendPack streams the git bundle the real PrepareMigrationSnapshot wrote.
 message GitSendPackRequest {
   string migration_id = 1;
   string session_id = 2;
-  bytes target_info_refs = 3;
-  // Refspecs to push, e.g. "+refs/hermesh/migrate/<id>:refs/hermesh/migrate/<id>".
-  repeated string refspecs = 4;
 }
 
 message GitWireChunk {
-  // Sent on the first chunk of GitReceivePack to route to the target project.
   string migration_id = 1;
-  string target_project_id = 2;
-  bytes data = 3;
+  bytes data = 2;
+  // On the first chunk: the whole bundle's size and SHA-256, which the target checks.
+  uint64 bundle_bytes = 3;
+  string bundle_sha256 = 4;
 }
 
 message GitReceivePackResponse {
@@ -1904,11 +1913,15 @@ message MigrationSessionEnvelope {
   repeated string skipped_ignored_files = 13;
   repeated string skipped_large_files = 14;
   Session session = 15;
-  repeated Run runs = 16;
-  repeated TurnItem items = 17;
-  repeated Checkpoint checkpoints = 18;
-  repeated RuntimeRequest runtime_requests = 19;
-  repeated string allow_rule_keys = 20;
+  repeated string allow_rule_keys = 16;
+}
+
+// A bounded slice of the session's records; ExportSessionRecords sends as many as it takes.
+message MigrationRecordBatch {
+  repeated Run runs = 1;
+  repeated TurnItem items = 2;
+  repeated Checkpoint checkpoints = 3;
+  repeated RuntimeRequest runtime_requests = 4;
 }
 
 message MigrationBlobChunk {
@@ -1925,6 +1938,7 @@ message SessionRecordChunk {
     MigrationSessionEnvelope envelope = 1;
     MigrationBlobChunk blob = 2;
     bytes scratch_tar_chunk = 3;
+    MigrationRecordBatch records = 4;
   }
 }
 
@@ -1946,7 +1960,10 @@ message AbortSessionMigrationRequest {
   string session_id = 2;
 }
 
-message AbortSessionMigrationResponse {}
+message AbortSessionMigrationResponse {
+  // Set by a target that had already committed this migration: nothing was undone.
+  string committed_session_id = 1;
+}
 
 message SyncMigrationIgnoredFilesRequest {
   string machine_id = 1;

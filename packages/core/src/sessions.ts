@@ -524,7 +524,6 @@ export function sessionSections(
   const nested = new Set([...children.values()].flat().map((c) => c.sessionId));
   const kidsOf = (s: Session) => allChildren.get(s.sessionId) ?? [];
   for (const s of sessions) {
-    if (s.status === SessionStatus.MIGRATED) continue;
     if (s.status === SessionStatus.ARCHIVED) {
       if (o.archived) archived.push(s);
       continue;

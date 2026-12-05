@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 
 	identityv1 "github.com/hermeshai/hermesh/gen/go/hermesh/identity/v1"
 	sessionv1 "github.com/hermeshai/hermesh/gen/go/hermesh/session/v1"
+	"github.com/hermeshai/hermesh/internal/kernel/store"
 	"github.com/hermeshai/hermesh/internal/runtime"
 	"github.com/hermeshai/hermesh/internal/runtime/scripted"
 )
@@ -67,6 +69,25 @@ func openMigrationEngine(t *testing.T, machineID string, diskFree func(string) (
 	}
 	t.Cleanup(func() { eng.Close() })
 	return eng, drv
+}
+
+// pipeGitBundle streams the source's bundle into the target, as the owner does.
+func pipeGitBundle(ctx context.Context, src, dst *Engine, owner *Principal, migID, sessID string) (*sessionv1.GitReceivePackResponse, error) {
+	var chunks []*sessionv1.GitWireChunk
+	if err := src.GitSendPack(ctx, owner, &sessionv1.GitSendPackRequest{MigrationId: migID, SessionId: sessID}, func(c *sessionv1.GitWireChunk) error {
+		chunks = append(chunks, c)
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	i := 0
+	return dst.GitReceivePack(ctx, owner, func() (*sessionv1.GitWireChunk, error) {
+		if i >= len(chunks) {
+			return nil, io.EOF
+		}
+		i++
+		return chunks[i-1], nil
+	})
 }
 
 func TestKernelGitMigrationEndToEndAndHandoff(t *testing.T) {
@@ -179,44 +200,21 @@ func TestKernelGitMigrationEndToEndAndHandoff(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PrepareMigrationTarget: %v", err)
 	}
-	if tgt.NewSessionId == "" || len(tgt.GitInfoRefs) == 0 || len(tgt.MissingBlobSha256S) != 1 {
-		t.Fatalf("unexpected target prep: newID=%q infoRefs=%d missingBlobs=%v", tgt.NewSessionId, len(tgt.GitInfoRefs), tgt.MissingBlobSha256S)
+	if tgt.NewSessionId == "" || len(tgt.MissingBlobSha256S) != 1 {
+		t.Fatalf("unexpected target prep: newID=%q missingBlobs=%v", tgt.NewSessionId, tgt.MissingBlobSha256S)
+	}
+	if snap.BundleBytes == 0 || snap.BundleSha256 == "" {
+		t.Fatalf("the real snapshot did not report its bundle: %+v", snap)
 	}
 
-	// Stream GitSendPack -> GitReceivePack in memory.
-	refspecs := []string{"+" + snap.SnapshotRef + ":" + snap.SnapshotRef}
-	for _, cpRef := range snap.CheckpointRefs {
-		parts := strings.Split(cpRef, "/")
-		cpID := parts[len(parts)-1]
-		refspecs = append(refspecs, "+"+cpRef+":refs/hermesh/checkpoints/"+tgt.NewSessionId+"/"+cpID)
+	// The source is frozen from its snapshot on.
+	if _, err := srcEng.DispatchMessage(ctx, owner, &sessionv1.DispatchMessageRequest{CommandId: "cmd_frozen", SessionId: srcSessID, Text: "late"}); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatalf("expected FailedPrecondition while frozen, got %v", err)
 	}
-	var gitChunks []*sessionv1.GitWireChunk
-	if err := srcEng.GitSendPack(ctx, owner, &sessionv1.GitSendPackRequest{
-		MigrationId:    migID,
-		SessionId:      srcSessID,
-		TargetInfoRefs: tgt.GitInfoRefs,
-		Refspecs:       refspecs,
-	}, func(c *sessionv1.GitWireChunk) error {
-		gitChunks = append(gitChunks, c)
-		return nil
-	}); err != nil {
-		t.Fatalf("GitSendPack: %v", err)
-	}
-	if len(gitChunks) == 0 {
-		t.Fatalf("expected git pack chunks")
-	}
-	gitChunks[0].TargetProjectId = "hermesh"
-	gIdx := 0
-	recvRes, err := dstEng.GitReceivePack(ctx, owner, func() (*sessionv1.GitWireChunk, error) {
-		if gIdx >= len(gitChunks) {
-			return nil, io.EOF
-		}
-		c := gitChunks[gIdx]
-		gIdx++
-		return c, nil
-	})
+
+	recvRes, err := pipeGitBundle(ctx, srcEng, dstEng, owner, migID, srcSessID)
 	if err != nil {
-		t.Fatalf("GitReceivePack: %v", err)
+		t.Fatalf("bundle transfer: %v", err)
 	}
 	if recvRes.BytesReceived == 0 {
 		t.Fatalf("expected bytes received > 0")
@@ -308,15 +306,20 @@ func TestKernelGitMigrationEndToEndAndHandoff(t *testing.T) {
 		t.Fatalf("FinalizeSessionMigration: %v", err)
 	}
 
-	// Source session must disappear from ListSessions and reject writes.
+	// The source is now an ordinary archived session that points at its continuation.
+	srcAfter, err := srcEng.Store().Session(srcSessID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if srcAfter.Status != sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED || srcAfter.GetLineage().GetMigratedToSessionId() != dstSessID {
+		t.Fatalf("source after finalize: status=%s migrated_to=%q", srcAfter.Status, srcAfter.GetLineage().GetMigratedToSessionId())
+	}
 	listed, err := srcEng.ListSessions(ctx, owner, &sessionv1.ListSessionsRequest{IncludeArchived: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range listed.Sessions {
-		if s.SessionId == srcSessID {
-			t.Fatalf("migrated source session should not appear in ListSessions")
-		}
+	if !slices.ContainsFunc(listed.Sessions, func(s *sessionv1.Session) bool { return s.SessionId == srcSessID }) {
+		t.Fatalf("the archived source should still be listed with the archived sessions")
 	}
 	if _, err := srcEng.DispatchMessage(ctx, owner, &sessionv1.DispatchMessageRequest{
 		CommandId: "cmd_after_migrate",
@@ -410,5 +413,106 @@ func TestKernelMigrationAuthAndGuards(t *testing.T) {
 		MigrationId: "mig_lowdisk",
 	}); err != nil {
 		t.Fatalf("AbortSessionMigration: %v", err)
+	}
+}
+
+// A migration side is on disk: a restart in the middle keeps the source frozen, and once
+// it expires the sweep rolls both sides back (snapshot ref, bundle, fetched refs).
+func TestMigrationStateSurvivesRestartAndExpires(t *testing.T) {
+	ctx := context.Background()
+	repoA, repoB := setupTwoGitRepos(t)
+	free := func(string) (uint64, bool) { return 10 << 30, true }
+	dirA := t.TempDir()
+	open := func() *Engine {
+		e, err := Open(Config{DataDir: dirA, MachineID: "m_aaaa1111", Drivers: map[string]runtime.Driver{"scripted": scripted.NewDriver()}, IncludeScripted: true, IdleTTL: time.Minute, DiskFree: free})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e
+	}
+	a := open()
+	b, _ := openMigrationEngine(t, "m_bbbb2222", free)
+	for _, x := range []struct {
+		e *Engine
+		p string
+	}{{a, repoA}, {b, repoB}} {
+		if err := x.e.SyncWorkspace("hermesh", x.p, "main", identityv1.Workspace_WORKSPACE_WORKTREE, "p", nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	owner := OwnerPrincipal("owner_1", "Owner")
+	w := &rvWorld{a: a, b: b, owner: owner}
+	s1 := w.start(t, a, "say hi")
+	waitForSessionStatus(t, a, owner, s1, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+
+	dry, err := a.PrepareMigrationSnapshot(ctx, owner, &sessionv1.PrepareMigrationSnapshotRequest{MigrationId: "mig_restart", SessionId: s1, DryRun: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tgt, err := b.PrepareMigrationTarget(ctx, owner, &sessionv1.PrepareMigrationTargetRequest{MigrationId: "mig_restart", TargetProjectId: "hermesh", IsGitRepo: true, SourceSessionId: s1, BaseCandidates: dry.BaseCandidates})
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, err := a.PrepareMigrationSnapshot(ctx, owner, &sessionv1.PrepareMigrationSnapshotRequest{MigrationId: "mig_restart", SessionId: s1, HaveOids: tgt.HaveOids})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pipeGitBundle(ctx, a, b, owner, "mig_restart", s1); err != nil {
+		t.Fatal(err)
+	}
+
+	// The source machine restarts in the middle.
+	if err := a.Close(); err != nil {
+		t.Fatal(err)
+	}
+	a = open()
+	t.Cleanup(func() { a.Close() })
+	if _, err := a.DispatchMessage(ctx, owner, &sessionv1.DispatchMessageRequest{CommandId: "after_restart", SessionId: s1, Text: "say late"}); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatalf("after a restart the source must still be frozen, got %v", err)
+	}
+
+	later := time.Now().Add(migrationRecordTTL + time.Minute)
+	a.sweepMigrations(later)
+	b.sweepMigrations(later)
+	if _, err := a.Store().SessionMigration(s1, store.MigrationSource); err == nil {
+		t.Fatalf("the expired source record is still there")
+	}
+	if out, _ := exec.Command("git", "-C", repoA, "for-each-ref", "refs/hermesh/migrate/").Output(); strings.TrimSpace(string(out)) != "" {
+		t.Fatalf("the snapshot ref is left on the source: %s", out)
+	}
+	if _, err := os.Stat(filepath.Join(dirA, "migrations", "mig_restart.bundle")); !os.IsNotExist(err) {
+		t.Fatalf("the bundle is left on the source: %v", err)
+	}
+	if out, _ := exec.Command("git", "-C", repoB, "for-each-ref", "refs/hermesh/").Output(); strings.TrimSpace(string(out)) != "" {
+		t.Fatalf("refs the bundle brought are left on the target: %s", out)
+	}
+	if _, err := b.Store().Migration("mig_restart", store.MigrationTarget); err == nil {
+		t.Fatalf("the expired target record is still there")
+	}
+	_ = snap
+	rvSay(t, a, owner, s1, "say unfrozen")
+}
+
+// A target that already committed answers an abort with the session it made, and refuses
+// to make a second copy of the same session under another migration.
+func TestMigrationAbortAfterCommitAndSecondCopy(t *testing.T) {
+	ctx := context.Background()
+	w := rvNewWorld(t, identityv1.Workspace_WORKSPACE_WORKTREE)
+	s1 := w.start(t, w.a, "say hi")
+	waitForSessionStatus(t, w.a, w.owner, s1, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+	s2, err := w.migrate(t, w.a, w.b, "m_bbbb2222", s1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := w.b.AbortSessionMigration(ctx, w.owner, &sessionv1.AbortSessionMigrationRequest{MigrationId: "mig_rv_b"})
+	if err != nil || res.CommittedSessionId != s2.SessionId {
+		t.Fatalf("abort after commit = %v, %v; want committed_session_id %s", res, err, s2.SessionId)
+	}
+	if _, err := w.b.Store().Session(s2.SessionId); err != nil {
+		t.Fatalf("the committed session was undone: %v", err)
+	}
+	_, err = w.b.PrepareMigrationTarget(ctx, w.owner, &sessionv1.PrepareMigrationTargetRequest{MigrationId: "mig_again", TargetProjectId: "hermesh", IsGitRepo: true, SourceSessionId: s1})
+	if connect.CodeOf(err) != connect.CodeAlreadyExists {
+		t.Fatalf("a second copy of the same session: want AlreadyExists, got %v", err)
 	}
 }

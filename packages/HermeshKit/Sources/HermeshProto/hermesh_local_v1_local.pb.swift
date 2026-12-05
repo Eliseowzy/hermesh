@@ -4007,41 +4007,71 @@ public nonisolated struct Hermesh_Local_V1_MigrateSessionRequest: Sendable {
   fileprivate var _targetModel: Hermesh_Session_V1_ModelSelection? = nil
 }
 
-public nonisolated struct Hermesh_Local_V1_MigrateSessionProgress: Sendable {
+public nonisolated struct Hermesh_Local_V1_MigrateSessionProgress: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var migrationID: String = String()
+  public var migrationID: String {
+    get {_storage._migrationID}
+    set {_uniqueStorage()._migrationID = newValue}
+  }
 
-  public var phase: Hermesh_Local_V1_MigrationPhase = .unspecified
+  public var phase: Hermesh_Local_V1_MigrationPhase {
+    get {_storage._phase}
+    set {_uniqueStorage()._phase = newValue}
+  }
 
-  public var bytesTransferred: UInt64 = 0
+  public var bytesTransferred: UInt64 {
+    get {_storage._bytesTransferred}
+    set {_uniqueStorage()._bytesTransferred = newValue}
+  }
 
-  public var bytesTotal: UInt64 = 0
+  public var bytesTotal: UInt64 {
+    get {_storage._bytesTotal}
+    set {_uniqueStorage()._bytesTotal = newValue}
+  }
 
-  public var newSessionID: String = String()
+  public var newSessionID: String {
+    get {_storage._newSessionID}
+    set {_uniqueStorage()._newSessionID = newValue}
+  }
 
-  public var error: String = String()
+  public var error: String {
+    get {_storage._error}
+    set {_uniqueStorage()._error = newValue}
+  }
 
-  public var skippedIgnoredFiles: [String] = []
+  public var skippedIgnoredFiles: [String] {
+    get {_storage._skippedIgnoredFiles}
+    set {_uniqueStorage()._skippedIgnoredFiles = newValue}
+  }
 
-  public var skippedLargeFiles: [String] = []
+  public var skippedLargeFiles: [String] {
+    get {_storage._skippedLargeFiles}
+    set {_uniqueStorage()._skippedLargeFiles = newValue}
+  }
 
   public var decision: Hermesh_Local_V1_MigrationDecision {
-    get {_decision ?? Hermesh_Local_V1_MigrationDecision()}
-    set {_decision = newValue}
+    get {_storage._decision ?? Hermesh_Local_V1_MigrationDecision()}
+    set {_uniqueStorage()._decision = newValue}
   }
   /// Returns true if `decision` has been explicitly set.
-  public var hasDecision: Bool {self._decision != nil}
+  public var hasDecision: Bool {_storage._decision != nil}
   /// Clears the value of `decision`. Subsequent reads from it will return its default value.
-  public mutating func clearDecision() {self._decision = nil}
+  public mutating func clearDecision() {_uniqueStorage()._decision = nil}
+
+  /// Something that did not stop the migration but the user should know (e.g. the queued message could not be sent).
+  public var warning: String {
+    get {_storage._warning}
+    set {_uniqueStorage()._warning = newValue}
+  }
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
-  fileprivate var _decision: Hermesh_Local_V1_MigrationDecision? = nil
+  fileprivate var _storage = _StorageClass.defaultInstance
 }
 
 public nonisolated struct Hermesh_Local_V1_CancelSessionMigrationRequest: Sendable {
@@ -11289,73 +11319,132 @@ nonisolated extension Hermesh_Local_V1_MigrateSessionRequest: SwiftProtobuf.Mess
 
 nonisolated extension Hermesh_Local_V1_MigrateSessionProgress: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".MigrateSessionProgress"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}migration_id\0\u{1}phase\0\u{3}bytes_transferred\0\u{3}bytes_total\0\u{3}new_session_id\0\u{1}error\0\u{3}skipped_ignored_files\0\u{3}skipped_large_files\0\u{1}decision\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}migration_id\0\u{1}phase\0\u{3}bytes_transferred\0\u{3}bytes_total\0\u{3}new_session_id\0\u{1}error\0\u{3}skipped_ignored_files\0\u{3}skipped_large_files\0\u{1}decision\0\u{1}warning\0")
+
+  fileprivate class _StorageClass {
+    var _migrationID: String = String()
+    var _phase: Hermesh_Local_V1_MigrationPhase = .unspecified
+    var _bytesTransferred: UInt64 = 0
+    var _bytesTotal: UInt64 = 0
+    var _newSessionID: String = String()
+    var _error: String = String()
+    var _skippedIgnoredFiles: [String] = []
+    var _skippedLargeFiles: [String] = []
+    var _decision: Hermesh_Local_V1_MigrationDecision? = nil
+    var _warning: String = String()
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _migrationID = source._migrationID
+      _phase = source._phase
+      _bytesTransferred = source._bytesTransferred
+      _bytesTotal = source._bytesTotal
+      _newSessionID = source._newSessionID
+      _error = source._error
+      _skippedIgnoredFiles = source._skippedIgnoredFiles
+      _skippedLargeFiles = source._skippedLargeFiles
+      _decision = source._decision
+      _warning = source._warning
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    while let fieldNumber = try decoder.nextFieldNumber() {
-      // The use of inline closures is to circumvent an issue where the compiler
-      // allocates stack space for every case branch when no optimizations are
-      // enabled. https://github.com/apple/swift-protobuf/issues/1034
-      switch fieldNumber {
-      case 1: try { try decoder.decodeSingularStringField(value: &self.migrationID) }()
-      case 2: try { try decoder.decodeSingularEnumField(value: &self.phase) }()
-      case 3: try { try decoder.decodeSingularUInt64Field(value: &self.bytesTransferred) }()
-      case 4: try { try decoder.decodeSingularUInt64Field(value: &self.bytesTotal) }()
-      case 5: try { try decoder.decodeSingularStringField(value: &self.newSessionID) }()
-      case 6: try { try decoder.decodeSingularStringField(value: &self.error) }()
-      case 7: try { try decoder.decodeRepeatedStringField(value: &self.skippedIgnoredFiles) }()
-      case 8: try { try decoder.decodeRepeatedStringField(value: &self.skippedLargeFiles) }()
-      case 9: try { try decoder.decodeSingularMessageField(value: &self._decision) }()
-      default: break
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeSingularStringField(value: &_storage._migrationID) }()
+        case 2: try { try decoder.decodeSingularEnumField(value: &_storage._phase) }()
+        case 3: try { try decoder.decodeSingularUInt64Field(value: &_storage._bytesTransferred) }()
+        case 4: try { try decoder.decodeSingularUInt64Field(value: &_storage._bytesTotal) }()
+        case 5: try { try decoder.decodeSingularStringField(value: &_storage._newSessionID) }()
+        case 6: try { try decoder.decodeSingularStringField(value: &_storage._error) }()
+        case 7: try { try decoder.decodeRepeatedStringField(value: &_storage._skippedIgnoredFiles) }()
+        case 8: try { try decoder.decodeRepeatedStringField(value: &_storage._skippedLargeFiles) }()
+        case 9: try { try decoder.decodeSingularMessageField(value: &_storage._decision) }()
+        case 10: try { try decoder.decodeSingularStringField(value: &_storage._warning) }()
+        default: break
+        }
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    // The use of inline closures is to circumvent an issue where the compiler
-    // allocates stack space for every if/case branch local when no optimizations
-    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
-    // https://github.com/apple/swift-protobuf/issues/1182
-    if !self.migrationID.isEmpty {
-      try visitor.visitSingularStringField(value: self.migrationID, fieldNumber: 1)
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every if/case branch local when no optimizations
+      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+      // https://github.com/apple/swift-protobuf/issues/1182
+      if !_storage._migrationID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._migrationID, fieldNumber: 1)
+      }
+      if _storage._phase != .unspecified {
+        try visitor.visitSingularEnumField(value: _storage._phase, fieldNumber: 2)
+      }
+      if _storage._bytesTransferred != 0 {
+        try visitor.visitSingularUInt64Field(value: _storage._bytesTransferred, fieldNumber: 3)
+      }
+      if _storage._bytesTotal != 0 {
+        try visitor.visitSingularUInt64Field(value: _storage._bytesTotal, fieldNumber: 4)
+      }
+      if !_storage._newSessionID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._newSessionID, fieldNumber: 5)
+      }
+      if !_storage._error.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._error, fieldNumber: 6)
+      }
+      if !_storage._skippedIgnoredFiles.isEmpty {
+        try visitor.visitRepeatedStringField(value: _storage._skippedIgnoredFiles, fieldNumber: 7)
+      }
+      if !_storage._skippedLargeFiles.isEmpty {
+        try visitor.visitRepeatedStringField(value: _storage._skippedLargeFiles, fieldNumber: 8)
+      }
+      try { if let v = _storage._decision {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 9)
+      } }()
+      if !_storage._warning.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._warning, fieldNumber: 10)
+      }
     }
-    if self.phase != .unspecified {
-      try visitor.visitSingularEnumField(value: self.phase, fieldNumber: 2)
-    }
-    if self.bytesTransferred != 0 {
-      try visitor.visitSingularUInt64Field(value: self.bytesTransferred, fieldNumber: 3)
-    }
-    if self.bytesTotal != 0 {
-      try visitor.visitSingularUInt64Field(value: self.bytesTotal, fieldNumber: 4)
-    }
-    if !self.newSessionID.isEmpty {
-      try visitor.visitSingularStringField(value: self.newSessionID, fieldNumber: 5)
-    }
-    if !self.error.isEmpty {
-      try visitor.visitSingularStringField(value: self.error, fieldNumber: 6)
-    }
-    if !self.skippedIgnoredFiles.isEmpty {
-      try visitor.visitRepeatedStringField(value: self.skippedIgnoredFiles, fieldNumber: 7)
-    }
-    if !self.skippedLargeFiles.isEmpty {
-      try visitor.visitRepeatedStringField(value: self.skippedLargeFiles, fieldNumber: 8)
-    }
-    try { if let v = self._decision {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 9)
-    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Hermesh_Local_V1_MigrateSessionProgress, rhs: Hermesh_Local_V1_MigrateSessionProgress) -> Bool {
-    if lhs.migrationID != rhs.migrationID {return false}
-    if lhs.phase != rhs.phase {return false}
-    if lhs.bytesTransferred != rhs.bytesTransferred {return false}
-    if lhs.bytesTotal != rhs.bytesTotal {return false}
-    if lhs.newSessionID != rhs.newSessionID {return false}
-    if lhs.error != rhs.error {return false}
-    if lhs.skippedIgnoredFiles != rhs.skippedIgnoredFiles {return false}
-    if lhs.skippedLargeFiles != rhs.skippedLargeFiles {return false}
-    if lhs._decision != rhs._decision {return false}
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._migrationID != rhs_storage._migrationID {return false}
+        if _storage._phase != rhs_storage._phase {return false}
+        if _storage._bytesTransferred != rhs_storage._bytesTransferred {return false}
+        if _storage._bytesTotal != rhs_storage._bytesTotal {return false}
+        if _storage._newSessionID != rhs_storage._newSessionID {return false}
+        if _storage._error != rhs_storage._error {return false}
+        if _storage._skippedIgnoredFiles != rhs_storage._skippedIgnoredFiles {return false}
+        if _storage._skippedLargeFiles != rhs_storage._skippedLargeFiles {return false}
+        if _storage._decision != rhs_storage._decision {return false}
+        if _storage._warning != rhs_storage._warning {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

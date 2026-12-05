@@ -5,7 +5,6 @@ import type { Machine } from "@hermesh/proto/local";
 import { ConnectionGlyph, ConnectionWords } from "../ConnectionCapsule";
 import { retrying, type ConnectionNotice } from "../connection";
 import { Icon } from "../icons";
-import { useStore } from "../store";
 import { useHer } from "./context";
 import { MenuButton } from "./menus";
 

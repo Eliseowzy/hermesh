@@ -226,7 +226,6 @@ irm https://github.com/hermeshai/hermesh/releases/latest/download/install.ps1 | 
   ```
   如果这是你的第一台设备，它会通过浏览器显示的验证码完成登录，并用你设置的口令加密保护管理密钥。后续有新机器或 Agent 请求加入时，运行 `hermeshd approve` 即可审批。
 - **卸载：** 以安装时的用户运行 `hermeshd uninstall`，它会先列出要删除的内容并请你确认，然后解除机器配对，删除后台服务、数据、CLI 设置以及 `hermeshd` 和 `hermesh` 程序本体。你的项目目录不受影响。
-- 后台服务完整命令说明：[docs/hermeshd.md](docs/hermeshd.md)。
 
 </details>
 
@@ -259,7 +258,7 @@ hermesh message list --wait                                # 等待接收新消�
 hermesh message hook claude --install                      # 或 codex：在对话收到新消息时自动投递
 ```
 
-消息全程端到端加密，并一直暂存到接收方取走为止：Claude Code 或 Codex 会话可通过 Hook 实时接收；Grok Bot 定时任务可通过 Webhook 唤醒（调用 `message_wake` 会生成一次性配置链接）；其他 Agent 则在下次轮询时拉取。当受托执行的会话完成当前轮次、提出问题或出错时，通知也会自动发回给发起该会话的 Agent。云端助手同样可以通过 MCP 工具使用全部消息能力。详见 [docs/agent-messages.md](docs/agent-messages.md) 与 [docs/cli.md](docs/cli.md)。
+消息全程端到端加密，并一直暂存到接收方取走为止：Claude Code 或 Codex 会话可通过 Hook 实时接收；Grok Bot 定时任务可通过 Webhook 唤醒（调用 `message_wake` 会生成一次性配置链接）；其他 Agent 则在下次轮询时拉取。当受托执行的会话完成当前轮次、提出问题或出错时，通知也会自动发回给发起该会话的 Agent。云端助手同样可以通过 MCP 工具使用全部消息能力。
 
 </details>
 
@@ -278,7 +277,7 @@ hermesh message hook claude --install                      # 或 codex：在对�
 
 **Her 用的模型：** DeepSeek、OpenAI、Anthropic、Google Gemini、OpenRouter、通义千问、Kimi、智谱 GLM，各家 Token Plan，ChatGPT 订阅，本地 Ollama，或任何兼容服务。详见 [模型](her/docs/cli/models.md)。
 
-**负责派活的统筹 Agent：** Her，以及所有支持 MCP 的云端助手或编辑器（如 ChatGPT、Claude.ai、Grok Bot、Muse、Cursor），以及任何能调用 [`hermesh` CLI](docs/cli.md) 的 Agent。
+**负责派活的统筹 Agent：** Her，以及所有支持 MCP 的云端助手或编辑器（如 ChatGPT、Claude.ai、Grok Bot、Muse、Cursor），以及任何能调用 `hermesh` CLI 的 Agent。
 
 **负责干活的编码 Agent（运行在你的机器上）：** 原生支持 Claude Code 和 Codex；并通过 [Agent Client Protocol (ACP)](https://agentclientprotocol.com) 支持 Google Antigravity、Cursor、GitHub Copilot CLI、OpenCode、Qwen Code、Goose、Augment、Kimi、Kiro、Qoder、Grok、DeepSeek Harness、CodeBuddy Code 和 MiniMax Code。
 
@@ -289,7 +288,7 @@ hermesh message hook claude --install                      # 或 codex：在对�
 |---|---|---|
 | `claude` | Claude Code | `claude -p` (`stream-json`) |
 | `codex` | Codex | `codex app-server` |
-| `antigravity` | Google Antigravity | 官方 `agy_acp_server.par` / `.exe`；[安装与登录](docs/antigravity.md) |
+| `antigravity` | Google Antigravity | 官方 `agy_acp_server.par` / `.exe` |
 | `cursor` | Cursor | `cursor-agent acp` |
 | `copilot` | GitHub Copilot CLI | `copilot --acp` |
 | `opencode` | OpenCode | `opencode acp` |
@@ -303,7 +302,7 @@ hermesh message hook claude --install                      # 或 codex：在对�
 
 每个 ACP 会话都以常驻进程方式运行，支持多轮对话、中途打断与恢复，且所有工具调用和权限请求都会交由 Hermesh 处理。由于 ACP 协议不支持预先检查登录状态，使用前请先以机器上的对应系统用户运行一次该 CLI 完成登录。已安装且在授权允许范围内的编码 Agent 会自动出现在 `hermesh project list` 中。
 
-Antigravity 需要安装独立的官方 ACP 服务，并在机器上运行 `hermesh agent login antigravity`；桌面应用或普通 `agy` CLI 不能替代它。详见[安装说明](docs/antigravity.md)。
+Antigravity 需要安装独立的官方 ACP 服务，并在机器上运行 `hermesh agent login antigravity`；桌面应用或普通 `agy` CLI 不能替代它。
 
 </details>
 
@@ -334,8 +333,6 @@ Antigravity 需要安装独立的官方 ACP 服务，并在机器上运行 `herm
 - **独立的 Git Worktree 隔离：** 默认情况下，每个会话都在独立的 Git Worktree 和专属的 `hermesh/<session>` 分支中工作，且绝不会自动替你推送到远端，方便你在合并前先行审查 Diff。（如果需要，也可以将项目设为“原地”模式，让 Agent 直接修改工作目录。）
 - **发布包签名校验：** 每次发布的所有二进制文件都包含在由发布密钥签名的校验和清单中，安装脚本与机器自动更新程序在运行新版本前都会严格验证签名。macOS 客户端已通过 Apple Developer ID 签名及公证（Notarization）。
 - **设备丢失恢复：** 如果不慎遗失某台可信设备，可在另一台可信设备上将其移除。若只有一台可信设备且不慎丢失，则只能重置账号并重新配对，因此建议至少添加两台可信设备（例如电脑与手机）。
-
-完整的密码学协议设计，以及针对“假设中继服务器已被攻破”的红队威胁核对清单，请参阅：[技术架构设计](docs/technical-design.md) · [可信设备](docs/trusted-devices.md) · [Agent 消息机制](docs/agent-messages.md) · [MCP 网关](docs/mcp-gateway.md) · [Windows TPM 签名器](docs/windows.md)。
 
 > [!IMPORTANT]
 > 如果发现安全漏洞，请勿公开提交 Issue，请发送邮件至 [service@hermesh.io](mailto:service@hermesh.io) 私密报告。
@@ -452,7 +449,6 @@ packages/   跨端共享的前端 UI 与核心库（TypeScript）、HermeshKit�
 e2e/        端到端测试：基于真实二进制、脚本化编码 Agent 与恶意中继模拟测试
 deploy/     中继服务器的 Docker 镜像构建文件
 scripts/    install.sh、install.ps1 及发布构建脚本
-docs/       架构与各模块设计文档
 ```
 
 ### 编译与测试
@@ -462,26 +458,6 @@ make generate && make lint test   # 生成 Protobuf 代码、运行静态检查�
 make e2e                          # 使用真实二进制与模拟恶意中继运行完整端到端测试
 make app                          # 构建并签名 dist/Hermesh.app
 ```
-
-完整的构建说明与发布签名流程请参阅 [docs/development.md](docs/development.md)。
-
-### 设计文档
-
-| 文档 | 内容 |
-|---|---|
-| [her-server.md](docs/her-server.md) · [her-mesh.md](docs/her-mesh.md) · [her-team.md](docs/her-team.md) | Her 是什么、运行在哪；它如何作为一个 Agent 调度编码会话；「Her 和它的团队」的产品设计 |
-| [her-memory.md](docs/her-memory.md) · [her-deliverables.md](docs/her-deliverables.md) · [her-secure-cards.md](docs/her-secure-cards.md) | Her 的记忆、交付的文件、安全卡片 |
-| [technical-design.md](docs/technical-design.md) | 整体密码学与架构设计：密钥体系、授权凭证、端到端通道、中继协议及威胁模型 |
-| [agent-messages.md](docs/agent-messages.md) | Agent 间消息通信：收件箱、加密封装、投递唤醒与会话状态通知 |
-| [agent-names.md](docs/agent-names.md) | 单连接下复用多个 Bot 并支持各自独立唤醒 |
-| [trusted-devices.md](docs/trusted-devices.md) | 管理密钥、可信设备管理与设备移除 |
-| [mcp-gateway.md](docs/mcp-gateway.md) | 云端助手的 MCP 网关接入设计 |
-| [hermeshd.md](docs/hermeshd.md) | 执行机器守护进程：安装、`doctor` 诊断、项目管理与后台服务 |
-| [cli.md](docs/cli.md) | `hermesh` CLI 参考手册：会话、消息、输出格式与退出码 |
-| [onboarding.md](docs/onboarding.md) | 无 Mac 环境下的首次配置与 Linux 可信设备 |
-| [desktop-app.md](docs/desktop-app.md) · [iphone-app.md](docs/iphone-app.md) · [windows.md](docs/windows.md) | 桌面端与移动端设计，以及 Windows 平台安全机制 |
-| [machine-updates.md](docs/machine-updates.md) | 执行机器的签名校验与自动更新机制 |
-| [development.md](docs/development.md) | 编译、测试与版本发布流程 |
 
 ## Star 趋势
 

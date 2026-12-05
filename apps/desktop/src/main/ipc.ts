@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, shell, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from "electron";
+import { BrowserWindow, dialog, ipcMain, Menu, nativeImage, shell, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from "electron";
 import path from "node:path";
 import type { Command, MenuItem, MenuState, PageRect, Preferences, TerminalCommand } from "../shared/bridge";
 import { i18n } from "../shared/i18n";

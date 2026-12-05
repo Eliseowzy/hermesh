@@ -226,7 +226,6 @@ irm https://github.com/hermeshai/hermesh/releases/latest/download/install.ps1 | 
   ```
   첫 번째 기기라면 브라우저 인증 코드로 로그인을 마치고 패스프레이즈로 소유자 키를 암호화해 보관합니다. 이후 들어오는 페어링 요청은 `hermeshd approve`로 승인합니다.
 - **제거:** 설치한 사용자 계정으로 `hermeshd uninstall`을 실행하면 삭제될 항목을 먼저 보여 주고 확인을 받은 뒤 환경 페어링 해제, 백그라운드 서비스·데이터·CLI 설정 삭제, 두 실행 파일(`hermeshd`, `hermesh`) 제거를 수행합니다. 프로젝트 폴더는 그대로 유지됩니다.
-- 데몬 전체 명령어 안내: [docs/hermeshd.md](docs/hermeshd.md).
 
 </details>
 
@@ -259,7 +258,7 @@ hermesh message list --wait                                # 새 메시지 대�
 hermesh message hook claude --install                      # 또는 codex: 활성 세션으로 수신 메시지 자동 전달
 ```
 
-메시지는 종단간 암호화되어 전달될 때까지 대기열에 보관됩니다. 활성화된 Claude Code나 Codex 대화에는 Hook을 통해 즉시 전달되고, Grok Bot 루틴에는 Webhook으로 알림을 보내며(`message_wake`가 일회용 설정 링크 생성), 그 외 에이전트는 다음 폴링 때 가져갑니다. 위임한 세션이 턴을 마치거나 질문하거나 실패하면 시작한 에이전트에 자동으로 알림이 전송됩니다. 클라우드 어시스턴트도 MCP 도구를 통해 동일한 기능을 사용할 수 있습니다. 자세한 내용은 [docs/agent-messages.md](docs/agent-messages.md) 및 [docs/cli.md](docs/cli.md)를 참고하세요.
+메시지는 종단간 암호화되어 전달될 때까지 대기열에 보관됩니다. 활성화된 Claude Code나 Codex 대화에는 Hook을 통해 즉시 전달되고, Grok Bot 루틴에는 Webhook으로 알림을 보내며(`message_wake`가 일회용 설정 링크 생성), 그 외 에이전트는 다음 폴링 때 가져갑니다. 위임한 세션이 턴을 마치거나 질문하거나 실패하면 시작한 에이전트에 자동으로 알림이 전송됩니다. 클라우드 어시스턴트도 MCP 도구를 통해 동일한 기능을 사용할 수 있습니다.
 
 </details>
 
@@ -278,7 +277,7 @@ Mac이나 Windows PC 한 대가 신뢰할 수 있는 기기이자 실행 환경 
 
 **Her용 모델:** DeepSeek, OpenAI, Anthropic, Google Gemini, OpenRouter, Qwen, Kimi, Zhipu GLM, 각 프로바이더의 Token Plan, ChatGPT 구독, 로컬 Ollama 및 모든 호환 서비스. 자세한 내용은 [Models](her/docs/cli/models.md)를 참고하세요.
 
-**오케스트레이션 에이전트(작업 지시자):** Her를 비롯해 MCP를 지원하는 모든 어시스턴트(ChatGPT, Claude.ai, Grok Bot, Muse, Cursor) 및 [`hermesh` CLI](docs/cli.md)를 호출할 수 있는 모든 에이전트.
+**오케스트레이션 에이전트(작업 지시자):** Her를 비롯해 MCP를 지원하는 모든 어시스턴트(ChatGPT, Claude.ai, Grok Bot, Muse, Cursor) 및 `hermesh` CLI를 호출할 수 있는 모든 에이전트.
 
 **코딩 에이전트(작업 실행자):** Claude Code와 Codex를 기본 지원하며, [Agent Client Protocol (ACP)](https://agentclientprotocol.com)을 통해 Google Antigravity, Cursor, GitHub Copilot CLI, OpenCode, Qwen Code, Goose, Augment, Kimi, Kiro, Qoder, Grok, DeepSeek Harness, CodeBuddy Code, MiniMax Code를 지원합니다.
 
@@ -289,7 +288,7 @@ Mac이나 Windows PC 한 대가 신뢰할 수 있는 기기이자 실행 환경 
 |---|---|---|
 | `claude` | Claude Code | `claude -p` (`stream-json`) |
 | `codex` | Codex | `codex app-server` |
-| `antigravity` | Google Antigravity | 공식 `agy_acp_server.par` / `.exe` ([설치 및 로그인](docs/antigravity.md)) |
+| `antigravity` | Google Antigravity | 공식 `agy_acp_server.par` / `.exe` |
 | `cursor` | Cursor | `cursor-agent acp` |
 | `copilot` | GitHub Copilot CLI | `copilot --acp` |
 | `opencode` | OpenCode | `opencode acp` |
@@ -303,7 +302,7 @@ Mac이나 Windows PC 한 대가 신뢰할 수 있는 기기이자 실행 환경 
 
 각 ACP 세션은 장기 실행 프로세스로 동작하며 다중 턴 대화, 중단 및 재개를 지원하고 모든 도구 호출과 권한 확인을 Hermesh를 통해 전달합니다. ACP 프로토콜은 사전 로그인 상태 확인 기능을 제공하지 않으므로 사용 전에 해당 환경의 OS 사용자 계정으로 각 CLI에 한 번 로그인해 두세요. 설치되어 있고 권한 범위에서 허용된 에이전트는 `hermesh project list`에 자동으로 표시됩니다.
 
-Antigravity의 경우 별도의 공식 ACP 서버를 설치한 뒤 대상 환경에서 `hermesh agent login antigravity`를 실행해야 합니다(데스크톱 앱이나 일반 `agy` CLI로는 대체되지 않습니다). 자세한 방법은 [설치 가이드](docs/antigravity.md)를 참고하세요.
+Antigravity의 경우 별도의 공식 ACP 서버를 설치한 뒤 대상 환경에서 `hermesh agent login antigravity`를 실행해야 합니다(데스크톱 앱이나 일반 `agy` CLI로는 대체되지 않습니다).
 
 </details>
 
@@ -334,8 +333,6 @@ Antigravity의 경우 별도의 공식 ACP 서버를 설치한 뒤 대상 환경
 - **격리된 Git Worktree:** 기본적으로 각 코딩 세션은 전용 `hermesh/<session>` 브랜치의 독립된 Git Worktree에서 실행되며 자동으로 원격 저장소에 푸시하지 않으므로 병합 전에 diff를 안전하게 검토할 수 있습니다(원한다면 작업 디렉터리를 직접 수정하는 *in-place* 모드로 프로젝트를 설정할 수도 있습니다).
 - **서명된 릴리스 및 자동 업데이트:** 모든 배포 바이너리는 실행 전 설치 스크립트와 자동 업데이터가 암호화 서명된 체크섬 매니페스트로 검증합니다. macOS 앱은 Apple Developer ID 서명 및 Apple 공증(Notarization)을 거쳤습니다.
 - **기기 분실 복구:** 신뢰할 수 있는 기기를 분실하면 다른 신뢰할 수 있는 기기에서 즉시 제거할 수 있습니다. 유일한 신뢰할 수 있는 기기를 분실하면 계정을 초기화하고 다시 페어링해야 하므로 컴퓨터와 휴대폰 등 최소 두 대 이상 등록해 두는 것을 권장합니다.
-
-전체 암호화 프로토콜 설계와 침해된 릴레이를 가정한 레드팀 위협 분석은 [기술 설계](docs/technical-design.md) · [신뢰할 수 있는 기기](docs/trusted-devices.md) · [에이전트 메시지](docs/agent-messages.md) · [MCP 게이트웨이](docs/mcp-gateway.md) · [Windows TPM 서명기](docs/windows.md) 문서를 참고하세요.
 
 > [!IMPORTANT]
 > 보안 취약점을 발견하셨다면 공개 이슈 대신 [service@hermesh.io](mailto:service@hermesh.io)로 비공개 제보해 주세요.
@@ -452,7 +449,6 @@ packages/   공통 TypeScript UI 및 코어 패키지, HermeshKit(Swift)
 e2e/        종단간 테스트 스위트: 실제 바이너리, 스크립트화된 코딩 에이전트, 악성 릴레이 시뮬레이션
 deploy/     hermesh-relay용 Docker 패키징
 scripts/    install.sh, install.ps1 및 릴리스 자동화 스크립트
-docs/       아키텍처 및 구성 요소별 설계 문서
 ```
 
 ### 빌드 및 테스트
@@ -462,26 +458,6 @@ make generate && make lint test   # Protobuf 코드 재생성, 린터 및 단위
 make e2e                          # 실제 사용자 흐름 및 악성 릴레이 시뮬레이션 E2E 테스트 실행
 make app                          # dist/Hermesh.app 빌드 및 서명
 ```
-
-전체 빌드 방법과 릴리스 서명 절차는 [docs/development.md](docs/development.md)를 참고하세요.
-
-### 설계 문서
-
-| 문서 | 주제 |
-|---|---|
-| [her-server.md](docs/her-server.md) · [her-mesh.md](docs/her-mesh.md) · [her-team.md](docs/her-team.md) | Her의 개념과 실행 구조, 코딩 세션을 시작하는 에이전트로서의 Her, Her와 팀의 제품 설계 |
-| [her-memory.md](docs/her-memory.md) · [her-deliverables.md](docs/her-deliverables.md) · [her-secure-cards.md](docs/her-secure-cards.md) | Her의 메모리, 결과물 파일 전달, 보안 카드 |
-| [technical-design.md](docs/technical-design.md) | 암호화 아키텍처: 키 체계, 권한 증서, 종단간 채널, 릴레이 프로토콜 및 위협 모델 |
-| [agent-messages.md](docs/agent-messages.md) | 에이전트 간 메시징: 받은편지함, 암호화, Webhook 깨우기 및 세션 알림 |
-| [agent-names.md](docs/agent-names.md) | 단일 연결에서 여러 봇을 다중화하고 독립적으로 깨우기 |
-| [trusted-devices.md](docs/trusted-devices.md) | 소유자 키, 신뢰할 수 있는 기기 등록 및 기기 철회 |
-| [mcp-gateway.md](docs/mcp-gateway.md) | MCP를 통한 클라우드 어시스턴트 연결 |
-| [hermeshd.md](docs/hermeshd.md) | 실행 환경 데몬 설정, `doctor`, 프로젝트 등록 및 백그라운드 서비스 |
-| [cli.md](docs/cli.md) | `hermesh` CLI 레퍼런스: 세션, 메시지, 출력 형식 및 종료 코드 |
-| [onboarding.md](docs/onboarding.md) | macOS/Windows 없이 진행하는 헤드리스 온보딩 및 Linux 신뢰할 수 있는 기기 |
-| [desktop-app.md](docs/desktop-app.md) · [iphone-app.md](docs/iphone-app.md) · [windows.md](docs/windows.md) | 데스크톱 및 모바일 앱 아키텍처와 Windows TPM 연동 |
-| [machine-updates.md](docs/machine-updates.md) | 실행 환경용 서명 기반 자동 업데이트 |
-| [development.md](docs/development.md) | 빌드, 테스트 및 릴리스 절차 |
 
 ## Star 추이
 

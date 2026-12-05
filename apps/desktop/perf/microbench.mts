@@ -4,11 +4,7 @@ import { performance } from "node:perf_hooks";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ReactMarkdown from "react-markdown";
-import remarkDirective from "remark-directive";
-import remarkGfm from "remark-gfm";
-import remarkMath from "remark-math";
 import remend from "remend";
-import { sameImagePath } from "@hermesh/her-client";
 import {
   createMarkdownSlices,
   FEAT_MATH,
@@ -19,7 +15,6 @@ import {
 import { selectRemarkPlugins } from "../src/renderer/src/session/markdown/entities.ts";
 import { anchors } from "../src/renderer/src/session/markdown/plugins.ts";
 import { silkWipe, type SilkWipeState } from "../src/renderer/src/session/markdown/stream.ts";
-import { texMath } from "../src/renderer/src/session/markdown/tex.ts";
 
 // Deterministic microbenchmark for the Markdown slice, image scan, and AST/HAST pipeline.
 // Usage: node perf/microbench.mts <label>

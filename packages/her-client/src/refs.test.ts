@@ -20,7 +20,20 @@ test("a link's target is a file with the lines it points to", () => {
   assert.deepEqual(fileOfLink("docs/My%20Notes/%E6%8A%A5%E5%91%8A.md:3"), { path: "docs/My Notes/报告.md", line: 3 });
   assert.deepEqual(fileOfLink("docs/报告 草稿.md"), { path: "docs/报告 草稿.md" });
   assert.deepEqual(fileOfLink("file:///Users/me/a%20b.txt#L5"), { path: "/Users/me/a b.txt", line: 5 });
+  assert.deepEqual(fileOfLink("file:///Users/me/docs/guide.md#usage"), { path: "/Users/me/docs/guide.md" });
+  assert.deepEqual(fileOfLink("file:///Users/me/a.ts:12#usage"), { path: "/Users/me/a.ts", line: 12 });
   assert.deepEqual(fileOfLink("file:///C:/x/a.ts", true), { path: "C:/x/a.ts" });
+  assert.deepEqual(fileOfLink("file:///C:/x/README.md#intro", true), { path: "C:/x/README.md" });
+  assert.deepEqual(fileOfLink("src/config.ts#L42C7"), { path: "src/config.ts", line: 42 });
+  assert.deepEqual(fileOfLink("src/config.ts#L42C3-L60C12"), { path: "src/config.ts", line: 42, endLine: 60 });
+  assert.deepEqual(fileOfLink("src/config.ts#L42C3-60"), { path: "src/config.ts", line: 42, endLine: 60 });
+  assert.deepEqual(fileOfLink("Localizable.xcstrings:15"), { path: "Localizable.xcstrings", line: 15 });
+  assert.deepEqual(fileOfCode("src/config.ts#L42C7"), { path: "src/config.ts", line: 42 });
+  assert.deepEqual(fileOfCode("src/config.ts#L42C3-L60C12"), { path: "src/config.ts", line: 42, endLine: 60 });
+  for (const df of [".gitignore", ".dockerignore", ".gitattributes", ".editorconfig", "Localizable.xcstrings"]) {
+    assert.deepEqual(fileOfCode(df), { path: df }, df);
+  }
+  assert.equal(fileOfCode("file.extension17chars1"), null);
   assert.deepEqual(fileOfLink("C:\\x\\a.ts:9", true), { path: "C:\\x\\a.ts", line: 9 });
   // A line 0 is no line, and then the name before the colon reads as a scheme.
   assert.equal(fileOfLink("a.ts:0"), null);

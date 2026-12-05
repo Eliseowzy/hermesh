@@ -1,7 +1,13 @@
 package cli
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
+	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -10,6 +16,8 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	sessionv1 "github.com/hermeshai/hermesh/gen/go/hermesh/session/v1"
+	"github.com/hermeshai/hermesh/gen/go/hermesh/session/v1/sessionv1connect"
+	"github.com/hermeshai/hermesh/internal/localipc"
 )
 
 // A failure kind or status newer than this build (a newer machine's) reads
@@ -212,5 +220,106 @@ func TestProjectionEventsCompactVsFull(t *testing.T) {
 	// Reply text should appear once (in agent_message), not duplicated in turn_completed.result.
 	if c := strings.Count(compactJSON, finalReply); c != 1 {
 		t.Errorf("expected finalReply once in compact JSON, appeared %d times:\n%s", c, compactJSON)
+	}
+}
+
+type stubListSessionSvc struct {
+	sessionv1connect.UnimplementedSessionServiceHandler
+	onList func(*sessionv1.ListSessionsRequest)
+}
+
+func (s *stubListSessionSvc) ListSessions(_ context.Context, req *sessionv1.ListSessionsRequest) (*sessionv1.ListSessionsResponse, error) {
+	if s.onList != nil {
+		s.onList(req)
+	}
+	return &sessionv1.ListSessionsResponse{}, nil
+}
+
+func newLocalSessionSocket(t *testing.T, onList func(*sessionv1.ListSessionsRequest)) string {
+	t.Helper()
+	base := ""
+	if runtime.GOOS != "windows" && len(os.TempDir()) > 60 {
+		base = "/tmp"
+	}
+	dir, err := os.MkdirTemp(base, "hmcli-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	sock := filepath.Join(dir, "s.sock")
+	mux := http.NewServeMux()
+	p, h := sessionv1connect.NewSessionServiceHandler(&stubListSessionSvc{onList: onList})
+	mux.Handle(p, h)
+	ln, err := localipc.Listen(sock)
+	if err != nil {
+		t.Fatalf("localipc listen: %v", err)
+	}
+	srv := &http.Server{Handler: mux}
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() {
+		_ = srv.Close()
+		_ = ln.Close()
+	})
+	return sock
+}
+
+func TestSessionListValidationAndProtoEnumSync(t *testing.T) {
+	var gotStatus sessionv1.SessionStatus
+	var gotIncArch bool
+	sock := newLocalSessionSocket(t, func(r *sessionv1.ListSessionsRequest) {
+		gotStatus = r.GetStatus()
+		gotIncArch = r.GetIncludeArchived()
+	})
+
+	// Every non-unspecified SessionStatus in session.proto must round-trip through --status and statusName.
+	for val, protoName := range sessionv1.SessionStatus_name {
+		st := sessionv1.SessionStatus(val)
+		if st == sessionv1.SessionStatus_SESSION_STATUS_UNSPECIFIED {
+			continue
+		}
+		short := strings.ToLower(strings.TrimPrefix(protoName, "SESSION_STATUS_"))
+		if got := statusName(st); got != short {
+			t.Fatalf("statusName(%v) = %q, want %q", st, got, short)
+		}
+		var out, errBuf bytes.Buffer
+		if code := Main([]string{"-o", "json", "session", "list", "--socket", sock, "--status", " " + strings.ToUpper(short) + " "}, &out, &errBuf); code != exitOK {
+			t.Fatalf("--status %q failed: code=%d err=%s", short, code, errBuf.String())
+		}
+		if gotStatus != st {
+			t.Fatalf("--status %q forwarded %v, want %v", short, gotStatus, st)
+		}
+	}
+
+	var out, errBuf bytes.Buffer
+	if code := Main([]string{"-o", "json", "session", "list", "--socket", sock, "--archived", "--status", " ARCHIVED "}, &out, &errBuf); code != exitOK || !gotIncArch || gotStatus != sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED {
+		t.Fatalf("--archived --status archived failed: code=%d status=%v incArch=%v", code, gotStatus, gotIncArch)
+	}
+
+	for _, bad := range [][]string{
+		{"session", "list", "--socket", sock, "--archived", "--status", "running"},
+		{"session", "list", "--socket", sock, "--status", "unspecified"},
+		{"session", "list", "--socket", sock, "--status", "unknown_state"},
+		{"session", "list", "--socket", sock, "--since", "-5m"},
+	} {
+		out.Reset()
+		errBuf.Reset()
+		if code := Main(bad, &out, &errBuf); code != exitUsage || out.Len() != 0 {
+			t.Fatalf("Main(%v) text = (code=%d, stdout=%q), want (2, empty)", bad, code, out.String())
+		}
+		out.Reset()
+		errBuf.Reset()
+		if code := Main(append([]string{"-o", "json"}, bad...), &out, &errBuf); code != exitUsage {
+			t.Fatalf("Main(-o json %v) = %d, want 2", bad, code)
+		}
+		var env struct {
+			OK       bool `json:"ok"`
+			ExitCode int  `json:"exit_code"`
+			Error    *struct {
+				Kind string `json:"kind"`
+			} `json:"error"`
+		}
+		if err := json.Unmarshal(out.Bytes(), &env); err != nil || env.OK || env.ExitCode != exitUsage || env.Error == nil || env.Error.Kind != "usage" {
+			t.Fatalf("Main(-o json %v) envelope = %s", bad, out.String())
+		}
 	}
 }

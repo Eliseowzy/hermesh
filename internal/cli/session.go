@@ -908,15 +908,22 @@ func (a *app) listCmd() *cobra.Command {
 				return err
 			}
 			var st sessionv1.SessionStatus
+			status = strings.TrimSpace(status)
 			if archived {
+				if status != "" && !strings.EqualFold(status, "archived") {
+					return fail(exitUsage, "--archived conflicts with --status %q", status)
+				}
 				status = "archived"
 			}
 			if status != "" {
 				v, ok := sessionv1.SessionStatus_value["SESSION_STATUS_"+strings.ToUpper(status)]
-				if !ok {
+				if !ok || sessionv1.SessionStatus(v) == sessionv1.SessionStatus_SESSION_STATUS_UNSPECIFIED {
 					return fail(exitUsage, "unknown status %q", status)
 				}
 				st = sessionv1.SessionStatus(v)
+			}
+			if since < 0 {
+				return fail(exitUsage, "--since must not be negative (%s)", since)
 			}
 			incArch := includeArchived || archived || st == sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED
 			var sinceTS *time.Time

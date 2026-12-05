@@ -122,7 +122,6 @@ import {
   pendingCheckoutBranch,
   remember,
   rememberBranch,
-  rememberEffort,
   rememberHer,
   rememberMode,
   rememberSelection,

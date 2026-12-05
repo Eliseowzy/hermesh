@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import type { Machine } from "@hermesh/proto/local";
 import { SessionStatus, type Session } from "@hermesh/proto/session";
 import { displayTitle, isActive, needsAttention } from "@hermesh/core";
 import { agentName, grantColor, Mark, type GrantLook } from "@hermesh/ui";

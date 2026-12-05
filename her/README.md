@@ -59,7 +59,6 @@ If you are a coding agent setting her up or calling it:
 - Pass `--dangerously-skip-permissions` only if the person told you to, or inside a container that exists for this run.
 - A key goes through standard input, never an argument: `printf %s "$KEY" | her login deepseek --key-stdin --model deepseek/deepseek-flash`.
 - `her config set` refuses settings about permissions while `AI_AGENT` is set. They are for the person.
-- The documentation index is [docs/cli/llms.txt](docs/cli/llms.txt).
 
 ## Documentation
 

@@ -196,4 +196,33 @@ PRAGMA user_version = 9;
 			t.Fatalf("expected ErrNewer for uv=10 owner.db, got %v", err)
 		}
 	})
+
+	t.Run("shipped owner migrations are immutable", func(t *testing.T) {
+		want := []string{
+			"8de8f7033e54851b8b89bc49824d0ab8ea297edec3e46756df85b6c4ae0e8c6e",
+			"c7b08f31a251a9ace612f4966ebc32b0594abfa6afe9265a17e9866da1c26f9b",
+			"fe19b306ba60bee8dedf515a08c0809689a586a6831d9c2a88a8c69aec2a92e5",
+			"a6da8a31d8f871e25baf9770052c0944a2e9d349d18a273d32ea0c5f2175799d",
+			"4daa886ed0ae88332f59784f23eb163135add40e497669b4c2d6ab40fcde1e5a",
+			"0fc86924f546064cd62414756d4ff403ade39b6b0de5b7704a4fc427dadfb90b",
+			"fda6f444913636b45996e0a1e633f9e2abe62b144456b7b930f4d98770e07814",
+		}
+		db, err := sqlitedb.Open(filepath.Join(t.TempDir(), "owner.db"), migrations)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		hist, err := sqlitedb.History(db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(hist) < len(want) {
+			t.Fatalf("owner migrations truncated: got %d, want at least %d", len(hist), len(want))
+		}
+		for i, sum := range want {
+			if hist[i].Version != i+1 || hist[i].Checksum != sum {
+				t.Fatalf("shipped owner migration v%d mutated: got (%d, %s), want (%d, %s)", i+1, hist[i].Version, hist[i].Checksum, i+1, sum)
+			}
+		}
+	})
 }

@@ -120,7 +120,7 @@ func Main(args []string, stdout, stderr io.Writer) int {
 func (a *app) root(defaultOutput string) *cobra.Command {
 	root := &cobra.Command{Use: "hermesh", Short: "Drive Claude Code, Codex and other coding agents on your owner's machines through Hermesh",
 		SilenceUsage: true, SilenceErrors: true}
-	root.PersistentFlags().StringVarP(&a.output, "output", "o", defaultOutput, "output format: text (to read) or json (one document, see docs/cli-output.md); HERMESH_OUTPUT=json makes json the default")
+	root.PersistentFlags().StringVarP(&a.output, "output", "o", defaultOutput, "output format: text (to read) or json (one JSON document); HERMESH_OUTPUT=json makes json the default")
 	root.PersistentFlags().StringVar(&a.as, "as", "", asHelp)
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return &exitError{code: exitUsage, err: err} })
 	root.PersistentPreRunE = func(*cobra.Command, []string) error {

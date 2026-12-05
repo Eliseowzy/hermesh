@@ -1,6 +1,6 @@
 [Unit]
 Description=Hermesh signer: keeps each user's owner key, and signs once they approve
-Documentation=https://github.com/hermeshai/hermesh/blob/main/docs/linux.md
+Documentation=https://github.com/hermeshai/hermesh
 Requires=hermesh-signer.socket
 
 [Service]

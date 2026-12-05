@@ -226,7 +226,6 @@ Scanne den QR-Code im Terminal mit deinem iPhone (oder wähle in der Desktop-App
   ```
   Ist dies dein erstes Gerät, meldet es dich per Bestätigungscode im Browser an und verschlüsselt deinen Eigentümerschlüssel mit einer Passphrase. Offene Kopplungsanfragen gibst du mit `hermeshd approve` frei.
 - **Deinstallation:** `hermeshd uninstall` (ausgeführt unter dem Benutzer, für den Hermesh installiert wurde) zeigt zuerst an, was entfernt wird, und fragt nach deiner Bestätigung. Danach entkoppelt es die Umgebung und löscht den Dienst, die lokalen Daten, die CLI-Konfiguration sowie beide Binaries (`hermeshd` und `hermesh`). Deine Projektordner bleiben unberührt.
-- Vollständige Daemon-Referenz: [docs/hermeshd.md](docs/hermeshd.md).
 
 </details>
 
@@ -259,7 +258,7 @@ hermesh message list --wait                                # auf eingehende Nach
 hermesh message hook claude --install                      # oder codex: neue Nachrichten direkt in aktive Sitzungen zustellen
 ```
 
-Nachrichten werden Ende-zu-Ende-verschlüsselt in der Warteschlange gehalten, bis sie zugestellt sind: per Hook direkt in eine laufende Claude-Code- oder Codex-Unterhaltung, per Webhook an eine Routine von Grok Bot (`message_wake` erzeugt einen einmaligen Einrichtungslink) oder beim nächsten Abruf durch jeden anderen Agenten. Sobald eine delegierte Sitzung eine Runde abschließt, eine Frage stellt oder fehlschlägt, wird der aufrufende Agent automatisch benachrichtigt. Cloud-Assistenten stehen über MCP-Tools dieselben Funktionen zur Verfügung. Details unter [docs/agent-messages.md](docs/agent-messages.md) und [docs/cli.md](docs/cli.md).
+Nachrichten werden Ende-zu-Ende-verschlüsselt in der Warteschlange gehalten, bis sie zugestellt sind: per Hook direkt in eine laufende Claude-Code- oder Codex-Unterhaltung, per Webhook an eine Routine von Grok Bot (`message_wake` erzeugt einen einmaligen Einrichtungslink) oder beim nächsten Abruf durch jeden anderen Agenten. Sobald eine delegierte Sitzung eine Runde abschließt, eine Frage stellt oder fehlschlägt, wird der aufrufende Agent automatisch benachrichtigt. Cloud-Assistenten stehen über MCP-Tools dieselben Funktionen zur Verfügung.
 
 </details>
 
@@ -278,7 +277,7 @@ Ein Mac oder Windows-PC kann gleichzeitig als vertrauenswürdiges Gerät und als
 
 **Modelle für Her:** DeepSeek, OpenAI, Anthropic, Google Gemini, OpenRouter, Qwen, Kimi, Zhipu GLM, die Token Plans der Anbieter, ein ChatGPT-Abonnement, ein lokales Ollama oder jeder kompatible Dienst. Siehe [Models](her/docs/cli/models.md).
 
-**Orchestrierende Agenten (Auftraggeber):** Her sowie jeder MCP-kompatible Assistent (ChatGPT, Claude.ai, Grok Bot, Muse, Cursor) und jeder Agent, der die [`hermesh`-CLI](docs/cli.md) aufrufen kann.
+**Orchestrierende Agenten (Auftraggeber):** Her sowie jeder MCP-kompatible Assistent (ChatGPT, Claude.ai, Grok Bot, Muse, Cursor) und jeder Agent, der die `hermesh`-CLI aufrufen kann.
 
 **Coding-Agenten (Ausführende):** Nativ Claude Code und Codex sowie über das [Agent Client Protocol (ACP)](https://agentclientprotocol.com) Google Antigravity, Cursor, GitHub Copilot CLI, OpenCode, Qwen Code, Goose, Augment, Kimi, Kiro, Qoder, Grok, DeepSeek Harness, CodeBuddy Code und MiniMax Code.
 
@@ -289,7 +288,7 @@ Ein Mac oder Windows-PC kann gleichzeitig als vertrauenswürdiges Gerät und als
 |---|---|---|
 | `claude` | Claude Code | `claude -p` (`stream-json`) |
 | `codex` | Codex | `codex app-server` |
-| `antigravity` | Google Antigravity | Offizieller `agy_acp_server.par` / `.exe`; [Installation und Anmeldung](docs/antigravity.md) |
+| `antigravity` | Google Antigravity | Offizieller `agy_acp_server.par` / `.exe` |
 | `cursor` | Cursor | `cursor-agent acp` |
 | `copilot` | GitHub Copilot CLI | `copilot --acp` |
 | `opencode` | OpenCode | `opencode acp` |
@@ -303,7 +302,7 @@ Ein Mac oder Windows-PC kann gleichzeitig als vertrauenswürdiges Gerät und als
 
 Jede ACP-Sitzung läuft als langlebiger Prozess mit Unterstützung für mehrstufige Dialoge, Unterbrechung und Fortsetzung; sämtliche Tool-Aufrufe und Berechtigungsabfragen laufen über Hermesh. Da ACP keine Vorabprüfung des Anmeldestatus bietet, melde dich vor der ersten Nutzung einmal unter dem jeweiligen Betriebssystem-Benutzer der Umgebung im CLI an. Installierte Agenten, die durch eine Berechtigung (Grant) abgedeckt sind, erscheinen automatisch in `hermesh project list`.
 
-Installiere für Antigravity den separaten offiziellen ACP-Server und führe in der Umgebung `hermesh agent login antigravity` aus; die Desktop-App und das reguläre `agy`-CLI ersetzen ihn nicht. Siehe [Einrichtungsanleitung](docs/antigravity.md).
+Installiere für Antigravity den separaten offiziellen ACP-Server und führe in der Umgebung `hermesh agent login antigravity` aus; die Desktop-App und das reguläre `agy`-CLI ersetzen ihn nicht.
 
 </details>
 
@@ -334,8 +333,6 @@ Je mehr Agenten du vernetzt, desto wichtiger sind klare Sicherheitsgrenzen. Das 
 - **Isolierte Git-Worktrees.** Standardmäßig arbeitet jede Coding-Sitzung in einem eigenen Git-Worktree auf einem dedizierten Branch `hermesh/<session>` und pusht niemals automatisch, sodass du das Diff vor dem Mergen in Ruhe prüfen kannst. (Auf Wunsch lässt sich ein Projekt auch auf *in-place* umstellen, damit Agenten direkt im Arbeitsverzeichnis arbeiten.)
 - **Signierte Releases und Updates.** Jedes Release-Binary wird vor der Ausführung vom Installer und vom Auto-Updater anhand eines kryptografisch signierten Prüfsummen-Manifests verifiziert. Die macOS-App ist mit einer Apple Developer ID signiert und von Apple notarisiert.
 - **Wiederherstellung bei Geräteverlust.** Verlierst du ein vertrauenswürdiges Gerät, kannst du es auf einem zweiten vertrauenswürdigen Gerät sofort widerrufen. Da der Verlust deines einzigen vertrauenswürdigen Geräts ein Zurücksetzen des Kontos erfordert, empfehlen wir, mindestens zwei Geräte zu registrieren (z. B. Computer und iPhone).
-
-Das vollständige kryptografische Protokoll und eine Red-Team-Bedrohungsanalyse für den Fall eines kompromittierten Relays findest du hier: [Technisches Design](docs/technical-design.md) · [Vertrauenswürdige Geräte](docs/trusted-devices.md) · [Agenten-Nachrichten](docs/agent-messages.md) · [MCP-Gateway](docs/mcp-gateway.md) · [Windows-TPM-Signer](docs/windows.md).
 
 > [!IMPORTANT]
 > Sicherheitslücke entdeckt? Bitte melde sie vertraulich an [service@hermesh.io](mailto:service@hermesh.io), statt ein öffentliches Issue zu eröffnen.
@@ -452,7 +449,6 @@ packages/   Geteilte TypeScript-UI- & Kernpakete, HermeshKit (Swift)
 e2e/        End-to-End-Testsuite: echte Binaries, geskriptete Coding-Agenten und Simulationen bösartiger Relays
 deploy/     Docker-Paketierung für hermesh-relay
 scripts/    install.sh, install.ps1 und Skripte zur Release-Automatisierung
-docs/       Architektur- und Komponentendokumentation
 ```
 
 ### Bauen und testen
@@ -462,26 +458,6 @@ make generate && make lint test   # Protobuf-Code neu generieren, Linter und Uni
 make e2e                          # End-to-End-Abläufe und Tests gegen bösartige Relays ausführen
 make app                          # dist/Hermesh.app bauen und signieren
 ```
-
-Die vollständige Bauanleitung und den Ablauf für Release-Signaturen findest du in [docs/development.md](docs/development.md).
-
-### Dokumentation
-
-| Dokument | Thema |
-|---|---|
-| [her-server.md](docs/her-server.md) · [her-mesh.md](docs/her-mesh.md) · [her-team.md](docs/her-team.md) | Was Her ist und wo sie läuft; Her als Agentin, die Coding-Sitzungen startet; Produktdesign von Her und dem Team |
-| [her-memory.md](docs/her-memory.md) · [her-deliverables.md](docs/her-deliverables.md) · [her-secure-cards.md](docs/her-secure-cards.md) | Hers Gedächtnis, gelieferte Dateien, Secure Cards |
-| [technical-design.md](docs/technical-design.md) | Kryptografische Architektur: Schlüssel, Berechtigungen, Ende-zu-Ende-Kanäle, Relay-Protokoll und Bedrohungsmodell |
-| [agent-messages.md](docs/agent-messages.md) | Nachrichten zwischen Agenten: Postfächer, Verschlüsselung, Webhook-Wakeups und Sitzungsbenachrichtigungen |
-| [agent-names.md](docs/agent-names.md) | Multiplexing mehrerer Bots über eine einzige Verbindung mit unabhängigen Wakeups |
-| [trusted-devices.md](docs/trusted-devices.md) | Eigentümerschlüssel, Registrierung vertrauenswürdiger Geräte und Gerätewiderruf |
-| [mcp-gateway.md](docs/mcp-gateway.md) | Anbindung von Cloud-Assistenten über MCP |
-| [hermeshd.md](docs/hermeshd.md) | Einrichtung des Umgebungs-Daemons, `doctor`, Projektregistrierung und Hintergrunddienste |
-| [cli.md](docs/cli.md) | `hermesh`-CLI-Referenz: Sitzungen, Nachrichten, Ausgabeformate und Exit-Codes |
-| [onboarding.md](docs/onboarding.md) | Headless-Einrichtung ohne macOS/Windows sowie vertrauenswürdige Geräte unter Linux |
-| [desktop-app.md](docs/desktop-app.md) · [iphone-app.md](docs/iphone-app.md) · [windows.md](docs/windows.md) | Architektur der Desktop- und Mobile-Apps sowie Windows-TPM-Integration |
-| [machine-updates.md](docs/machine-updates.md) | Signierte Auto-Updates für Ausführungsumgebungen |
-| [development.md](docs/development.md) | Bauen, Testen und Veröffentlichen von Releases |
 
 ## Star-Verlauf
 

@@ -47,7 +47,7 @@ uv run python run.py view
 `smoke_task` is an integration check, **not part of Terminal-Bench, and does not count toward the formal score**.
 `pilot` and `full` have no turn limit by default (`--max-turns 0`), and each task keeps the dataset's time/resource settings.
 To check only the integration, you can pass `--max-turns 12` explicitly; limited results should not be compared with the public leaderboard.
-The fixed baseline of 5 tasks × 3 runs, finished on 2026-11-04, is in the [baseline report](BASELINE-2026-11-04.md) and the [run manifest](baseline-2026-11-04.json).
+The fixed baseline of 5 tasks × 3 runs, finished on 2026-11-04, is in the [run manifest](baseline-2026-11-04.json).
 Only the one chosen task can be tried on Docker on a Mac; the full 4.0 set includes GPU and multi-container tasks and needs matching compute.
 
 ```bash

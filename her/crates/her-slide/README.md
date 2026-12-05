@@ -2,7 +2,7 @@
 
 PowerPoint decks: rendering slides, exporting Markdown, finding and replacing text, and surgical saves (only the edited parts change, and the save checks itself afterwards). The engine is a fork of BetterOffice (`betteroffice-pptx` in the root `Cargo.toml`, pinned by rev). Fonts come from this machine; the only built-in ones are Carlito / Caladea (metric-compatible fonts for Calibri / Cambria, SIL OFL, in `fonts/` with `OFL-*.txt`, compiled in with `include_bytes!`; from `@betteroffice/fonts` 0.4.2). Fonts on this machine and Office's fonts come first, and these two are used only when Calibri/Cambria are missing, so line wrapping matches PowerPoint. See `src/fonts.rs`. In the frontend, `apps/desktop/electron.vite.config.ts` provides the same fonts.
 
-Interactive editing in the desktop app uses BetterOffice's React/WASM editor, which draws directly on a Canvas in the frontend; this crate's PNG interface is for offline rendering and comparison tests. The font provider also serves the browser editor; see [PPTX editor design](../../docs/desktop/presentation-editor-design.md).
+Interactive editing in the desktop app uses BetterOffice's React/WASM editor, which draws directly on a Canvas in the frontend; this crate's PNG interface is for offline rendering and comparison tests. The font provider also serves the browser editor.
 
 ## Developing against a local fork
 

@@ -21,7 +21,7 @@ if (!version) {
 }
 const problem = releaseNotesProblem(enNotes, zhNotes, version, { ja: jaNotes, ko: koNotes, de: deNotes });
 if (problem) {
-  console.error(`release notes for ${version}: ${problem} (docs/desktop-app.md, Release highlights)`);
+  console.error(`release notes for ${version}: ${problem}`);
   process.exit(1);
 }
 process.stdout.write(releaseBody(enNotes, zhNotes, version, { en: enUpdates, "zh-CN": zhUpdates }, {

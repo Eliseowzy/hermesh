@@ -64,7 +64,6 @@ export function setAppMenu() {
   });
 }
 
-let builtReady = false;
 let lastMenuSig = "";
 let appMenuBuilds = 0;
 let appMenuBuildMs = 0;
@@ -98,7 +97,6 @@ function build(force = false) {
   if (!force && sig === lastMenuSig) return;
   lastMenuSig = sig;
   const t0 = performance.now();
-  builtReady = ready();
   Menu.setApplicationMenu(Menu.buildFromTemplate(template()));
   appMenuBuilds++;
   appMenuBuildMs += performance.now() - t0;

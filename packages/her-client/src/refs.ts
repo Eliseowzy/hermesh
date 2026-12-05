@@ -6,7 +6,7 @@
 export type FileRef = { path: string; line?: number; endLine?: number };
 
 /** Lines at a path's end: `:42`, `:42:7` (the column is not used), `:42-60`, `#L42`, `#L42-L60`. */
-const lines = /(?::(\d+)(?::\d+|-(\d+))?|#L(\d+)(?:-L?(\d+))?)$/;
+const lines = /(?::(\d+)(?::\d+|-(\d+))?|#L(\d+)(?:C\d+)?(?:-L?(\d+)(?:C\d+)?)?)$/;
 /** A scheme before a colon: `mailto:`, `javascript:`; a path's own colons come after a slash. */
 const scheme = /^[A-Za-z][A-Za-z0-9+.-]*:/;
 const drive = /^[A-Za-z]:[\\/]/;
@@ -41,7 +41,8 @@ export function fileOfLink(href: string, windows = false): FileRef | null {
       const u = new URL(target);
       if (u.host !== "" && u.host !== "localhost") return null;
       const path = decoded(u.pathname);
-      const ref = withLines(path + u.hash);
+      const hashRef = u.hash ? withLines(u.hash) : null;
+      const ref = hashRef?.line !== undefined ? { ...hashRef, path } : withLines(path);
       return { ...ref, path: windows && /^\/[A-Za-z]:\//.test(ref.path) ? ref.path.slice(1) : ref.path };
     } catch {
       return null;
@@ -63,7 +64,7 @@ export function fileOfLink(href: string, windows = false): FileRef | null {
 const bareNames = new Set(["Makefile", "Dockerfile", "LICENSE", "Gemfile", "Rakefile", "Procfile", "Justfile", "Brewfile", "Vagrantfile", "CODEOWNERS", "Containerfile", "Jenkinsfile"]);
 
 /** A name with an extension, or a well-known one without. */
-const fileName = (name: string) => /\.[A-Za-z0-9]{1,8}$/.test(name) || bareNames.has(name);
+const fileName = (name: string) => /\.[A-Za-z0-9]{1,16}$/.test(name) || bareNames.has(name);
 
 /**
  * Inline code that names a file or folder plainly enough to look it up (§3.3): one line, no

@@ -226,7 +226,6 @@ irm https://github.com/hermeshai/hermesh/releases/latest/download/install.ps1 | 
   ```
   最初のデバイスとして登録する場合、ブラウザの確認コードでサインインし、パスフレーズでオーナーキーを暗号化保護します。以降のペアリング承認は `hermeshd approve` で行えます。
 - **アンインストール：** インストール対象のユーザーで `hermeshd uninstall` を実行すると、削除対象を一覧表示して確認を求めたうえで、ペアリング解除・サービス削除・データと CLI 設定の削除・両バイナリ（`hermeshd` と `hermesh`）の削除を行います。プロジェクトフォルダはそのまま残ります。
-- デーモンの詳細リファレンス：[docs/hermeshd.md](docs/hermeshd.md)。
 
 </details>
 
@@ -259,7 +258,7 @@ hermesh message list --wait                                # 新着メッセー�
 hermesh message hook claude --install                      # または codex：アクティブなセッションへ新着を自動配信
 ```
 
-メッセージはエンドツーエンドで暗号化され、受け取られるまでキューに保持されます。Claude Code や Codex のアクティブな会話には Hook 経由で即座に届き、Grok Bot のルーティンには Webhook 経由で通知され（`message_wake` がワンタイム設定リンクを生成）、その他のエージェントは次回ポーリング時に取得します。委任したセッションがターンを完了したり、質問したり、失敗したりした際も、依頼元のエージェントへ自動通知されます。クラウドアシスタントも MCP ツール経由で同じ機能を利用できます。詳細は [docs/agent-messages.md](docs/agent-messages.md) と [docs/cli.md](docs/cli.md) を参照してください。
+メッセージはエンドツーエンドで暗号化され、受け取られるまでキューに保持されます。Claude Code や Codex のアクティブな会話には Hook 経由で即座に届き、Grok Bot のルーティンには Webhook 経由で通知され（`message_wake` がワンタイム設定リンクを生成）、その他のエージェントは次回ポーリング時に取得します。委任したセッションがターンを完了したり、質問したり、失敗したりした際も、依頼元のエージェントへ自動通知されます。クラウドアシスタントも MCP ツール経由で同じ機能を利用できます。
 
 </details>
 
@@ -278,7 +277,7 @@ hermesh message hook claude --install                      # または codex：�
 
 **Her で使えるモデル：** DeepSeek、OpenAI、Anthropic、Google Gemini、OpenRouter、Qwen、Kimi、Zhipu GLM、各社の Token Plan、ChatGPT サブスクリプション、ローカル Ollama、その他任意の互換サービス。詳細は [Models](her/docs/cli/models.md) を参照してください。
 
-**オーケストレーション側エージェント（タスク依頼元）：** Her、MCP 対応のすべてのアシスタント（ChatGPT、Claude.ai、Grok Bot、Muse、Cursor）、および [`hermesh` CLI](docs/cli.md) を呼び出せるあらゆるエージェント。
+**オーケストレーション側エージェント（タスク依頼元）：** Her、MCP 対応のすべてのアシスタント（ChatGPT、Claude.ai、Grok Bot、Muse、Cursor）、および `hermesh` CLI を呼び出せるあらゆるエージェント。
 
 **コーディングエージェント（タスク実行側）：** Claude Code と Codex にネイティブ対応するほか、[Agent Client Protocol (ACP)](https://agentclientprotocol.com) 経由で Google Antigravity、Cursor、GitHub Copilot CLI、OpenCode、Qwen Code、Goose、Augment、Kimi、Kiro、Qoder、Grok、DeepSeek Harness、CodeBuddy Code、MiniMax Code に対応しています。
 
@@ -289,7 +288,7 @@ hermesh message hook claude --install                      # または codex：�
 |---|---|---|
 | `claude` | Claude Code | `claude -p` (`stream-json`) |
 | `codex` | Codex | `codex app-server` |
-| `antigravity` | Google Antigravity | 公式 `agy_acp_server.par` / `.exe`（[セットアップとサインイン](docs/antigravity.md)） |
+| `antigravity` | Google Antigravity | 公式 `agy_acp_server.par` / `.exe` |
 | `cursor` | Cursor | `cursor-agent acp` |
 | `copilot` | GitHub Copilot CLI | `copilot --acp` |
 | `opencode` | OpenCode | `opencode acp` |
@@ -303,7 +302,7 @@ hermesh message hook claude --install                      # または codex：�
 
 各 ACP セッションは常駐プロセスとして動作し、マルチターン会話・中断・再開に対応し、ツール呼び出しや権限確認はすべて Hermesh を通じて処理されます。ACP には事前の認証状態チェック機能がないため、利用前にその環境の OS ユーザーで各 CLI に一度サインインしておいてください。インストール済みでアクセス権の許可範囲に含まれるエージェントは `hermesh project list` に自動表示されます。
 
-Antigravity については、別配布の公式 ACP サーバーをインストールし、対象環境上で `hermesh agent login antigravity` を実行してください（デスクトップアプリや通常の `agy` CLI では代替できません）。詳細は[セットアップガイド](docs/antigravity.md)を参照してください。
+Antigravity については、別配布の公式 ACP サーバーをインストールし、対象環境上で `hermesh agent login antigravity` を実行してください（デスクトップアプリや通常の `agy` CLI では代替できません）。
 
 </details>
 
@@ -334,8 +333,6 @@ Antigravity については、別配布の公式 ACP サーバーをインスト
 - **独立した Git Worktree 分離：** デフォルトでは、各コーディングセッションは専用の `hermesh/<session>` ブランチと独立した Git Worktree 内で実行され、自動でリモートへ push されることはありません。差分を確認してからマージできます（必要に応じて、作業ディレクトリを直接編集する *in-place* モードにも設定可能です）。
 - **署名付きリリースと自動更新：** すべてのリリースバイナリは暗号署名されたチェックサムマニフェストと照合されてからインストーラーや自動アップデーターに実行されます。macOS アプリは Apple Developer ID 署名および Apple 公証（Notarization）済みです。
 - **デバイス紛失時の復旧：** 信頼済みデバイスを紛失した場合は、別の信頼済みデバイスから失効させられます。唯一の信頼済みデバイスを失うとアカウントのリセットが必要になるため、PC と iPhone など最低 2 台を登録しておくことを推奨します。
-
-暗号プロトコルの詳細設計と、中継サーバーが侵害された場合を想定したレッドチーム脅威分析については、[技術設計](docs/technical-design.md) · [信頼済みデバイス](docs/trusted-devices.md) · [エージェントメッセージ](docs/agent-messages.md) · [MCP ゲートウェイ](docs/mcp-gateway.md) · [Windows TPM 署名ツール](docs/windows.md) をご覧ください。
 
 > [!IMPORTANT]
 > セキュリティ上の脆弱性を発見された場合は、公開 Issue を立てずに [service@hermesh.io](mailto:service@hermesh.io) まで非公開でご連絡ください。
@@ -452,7 +449,6 @@ packages/   共通 TypeScript UI / コアパッケージ、HermeshKit（Swift）
 e2e/        エンドツーエンドテストスイート：実バイナリ、スクリプト化エージェント、悪意ある中継サーバーのシミュレーション
 deploy/     hermesh-relay 用 Docker パッケージ構成
 scripts/    install.sh、install.ps1、リリース自動化スクリプト
-docs/       アーキテクチャおよび各コンポーネントの設計ドキュメント
 ```
 
 ### ビルドとテスト
@@ -462,26 +458,6 @@ make generate && make lint test   # Protobuf コード再生成、リンター�
 make e2e                          # ユーザーフローおよび悪意ある中継サーバー想定の E2E テストを実行
 make app                          # dist/Hermesh.app のビルドと署名
 ```
-
-詳細なビルド手順とリリース署名フローについては [docs/development.md](docs/development.md) を参照してください。
-
-### ドキュメント
-
-| ドキュメント | 内容 |
-|---|---|
-| [her-server.md](docs/her-server.md) · [her-mesh.md](docs/her-mesh.md) · [her-team.md](docs/her-team.md) | Her とは何か・どこで動くか、コーディングセッションを起動するエージェントとしての Her、Her とチームのプロダクト設計 |
-| [her-memory.md](docs/her-memory.md) · [her-deliverables.md](docs/her-deliverables.md) · [her-secure-cards.md](docs/her-secure-cards.md) | Her のメモリ、成果物ファイル、セキュアカード |
-| [technical-design.md](docs/technical-design.md) | 暗号アーキテクチャ：鍵体系、アクセス権、エンドツーエンドチャネル、中継プロトコル、脅威モデル |
-| [agent-messages.md](docs/agent-messages.md) | エージェント間メッセージング：受信箱、暗号化、Webhook ウェイクアップ、セッション通知 |
-| [agent-names.md](docs/agent-names.md) | 単一接続上での複数ボット多重化と独立ウェイクアップ |
-| [trusted-devices.md](docs/trusted-devices.md) | オーナーキー、信頼済みデバイスの登録と失効 |
-| [mcp-gateway.md](docs/mcp-gateway.md) | MCP 経由でのクラウドアシスタント接続 |
-| [hermeshd.md](docs/hermeshd.md) | 実行環境デーモンのセットアップ、`doctor`、プロジェクト登録、バックグラウンドサービス |
-| [cli.md](docs/cli.md) | `hermesh` CLI リファレンス：セッション、メッセージ、出力形式、終了コード |
-| [onboarding.md](docs/onboarding.md) | macOS / Windows を使わないヘッドレス初期構築と Linux 信頼済みデバイス |
-| [desktop-app.md](docs/desktop-app.md) · [iphone-app.md](docs/iphone-app.md) · [windows.md](docs/windows.md) | デスクトップ・モバイルアプリのアーキテクチャと Windows TPM 連携 |
-| [machine-updates.md](docs/machine-updates.md) | 実行環境向け署名付き自動アップデート |
-| [development.md](docs/development.md) | ビルド、テスト、リリース手順 |
 
 ## Star 推移
 

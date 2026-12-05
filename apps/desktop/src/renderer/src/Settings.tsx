@@ -61,7 +61,6 @@ export function SettingsWindow() {
     return !c.revoked && d && d.getTime() - now.getTime() <= 7 * 86_400_000;
   }).length;
   const envs = sidebarEnvs(st);
-  const env = envs.find((e) => e.id === envId);
   const title = (it: string) => (shown === "env" ? envItemTitle(t, it, envs.find((e) => e.id === it.split("/")[0])?.m) : shown === "account" ? t(only ? "pages.accountOnly" : "pages.account") : t(`pages.${shown}`));
   const label = title(resolved);
 

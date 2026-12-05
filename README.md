@@ -226,7 +226,6 @@ Scan the QR code with your phone (or select **Enter Pairing Code…** in the des
   ```
   If this is your first device, it signs you in via a browser verification code and encrypts your owner key with a passphrase. Use `hermeshd approve` to approve pending pairing requests.
 - **Uninstalling:** `hermeshd uninstall`, run as the user Hermesh was installed for, says what goes and asks first. Then it unpairs the machine and removes its service, its data, the CLI's settings, and both binaries (`hermeshd` and `hermesh`). Your project folders stay.
-- Full daemon reference: [docs/hermeshd.md](docs/hermeshd.md).
 
 </details>
 
@@ -259,7 +258,7 @@ hermesh message list --wait                                # wait for incoming m
 hermesh message hook claude --install                      # or codex: deliver incoming messages into active sessions
 ```
 
-Messages are end-to-end encrypted and queued until delivered: into an active Claude Code or Codex conversation via hooks, to a Grok Bot routine via webhook (`message_wake` generates a one-time setup link), or to any other agent the next time it polls. When a delegated session finishes a turn, asks a question, or fails, the initiating agent is notified automatically. Cloud assistants have access to the same capabilities via MCP tools. See [docs/agent-messages.md](docs/agent-messages.md) and [docs/cli.md](docs/cli.md).
+Messages are end-to-end encrypted and queued until delivered: into an active Claude Code or Codex conversation via hooks, to a Grok Bot routine via webhook (`message_wake` generates a one-time setup link), or to any other agent the next time it polls. When a delegated session finishes a turn, asks a question, or fails, the initiating agent is notified automatically. Cloud assistants have access to the same capabilities via MCP tools.
 
 </details>
 
@@ -278,7 +277,7 @@ A Mac or Windows PC can serve as both a trusted device and an execution machine 
 
 **Models for Her:** DeepSeek, OpenAI, Anthropic, Google Gemini, OpenRouter, Qwen, Kimi, Zhipu GLM, the providers' Token Plans, a ChatGPT subscription, a local Ollama, or any compatible service. See [Models](her/docs/cli/models.md).
 
-**Orchestrating agents (task dispatchers):** Her, and any MCP-compatible assistant (ChatGPT, Claude.ai, Grok Bot, Muse, Cursor) or any agent capable of invoking the [`hermesh` CLI](docs/cli.md).
+**Orchestrating agents (task dispatchers):** Her, and any MCP-compatible assistant (ChatGPT, Claude.ai, Grok Bot, Muse, Cursor) or any agent capable of invoking the `hermesh` CLI.
 
 **Coding agents (task executors):** Claude Code and Codex natively, plus Google Antigravity, Cursor, GitHub Copilot CLI, OpenCode, Qwen Code, Goose, Augment, Kimi, Kiro, Qoder, Grok, DeepSeek Harness, CodeBuddy Code, and MiniMax Code via the [Agent Client Protocol (ACP)](https://agentclientprotocol.com).
 
@@ -289,7 +288,7 @@ A Mac or Windows PC can serve as both a trusted device and an execution machine 
 |---|---|---|
 | `claude` | Claude Code | `claude -p` (`stream-json`) |
 | `codex` | Codex | `codex app-server` |
-| `antigravity` | Google Antigravity | Official `agy_acp_server.par` / `.exe`; [install and sign in](docs/antigravity.md) |
+| `antigravity` | Google Antigravity | Official `agy_acp_server.par` / `.exe` |
 | `cursor` | Cursor | `cursor-agent acp` |
 | `copilot` | GitHub Copilot CLI | `copilot --acp` |
 | `opencode` | OpenCode | `opencode acp` |
@@ -303,7 +302,7 @@ A Mac or Windows PC can serve as both a trusted device and an execution machine 
 
 Each ACP session runs as a long-lived process supporting multi-turn conversation, interruption, and resumption, with all tool calls and permission prompts surfaced through Hermesh. Because ACP does not expose pre-flight authentication checks, sign in to each CLI once under the machine's OS user before use. Installed agents permitted by a grant appear automatically in `hermesh project list`.
 
-For Antigravity, install the separate official ACP server and run `hermesh agent login antigravity` on the machine; the desktop app and `agy` CLI are not substitutes. See [the setup guide](docs/antigravity.md).
+For Antigravity, install the separate official ACP server and run `hermesh agent login antigravity` on the machine; the desktop app and `agy` CLI are not substitutes.
 
 </details>
 
@@ -334,8 +333,6 @@ The more agents you connect, the more the boundaries matter. Hermesh's relay for
 - **Isolated git worktrees.** By default, each coding session runs in its own git worktree on a dedicated `hermesh/<session>` branch and never pushes automatically, allowing you to review the diff before merging. (If desired, a project can be configured as *in-place* to let agents modify the working directory directly.)
 - **Signed releases and updates.** Every release binary is verified against a cryptographically signed checksum manifest by the installer and the auto-updater before execution. The macOS app is signed with an Apple Developer ID and notarized by Apple.
 - **Device recovery.** If you lose a trusted device, revoke it from another trusted device. Because losing your only trusted device requires resetting your account, we recommend registering at least two (e.g., your computer and your phone).
-
-For the complete cryptographic protocol and a red-team threat analysis of a compromised relay, see: [technical design](docs/technical-design.md) · [trusted devices](docs/trusted-devices.md) · [agent messages](docs/agent-messages.md) · [MCP gateway](docs/mcp-gateway.md) · [Windows TPM signer](docs/windows.md).
 
 > [!IMPORTANT]
 > Found a security vulnerability? Please report it privately to [service@hermesh.io](mailto:service@hermesh.io) rather than opening a public issue.
@@ -452,7 +449,6 @@ packages/   Shared TypeScript UI & core packages, HermeshKit (Swift)
 e2e/        End-to-end test suite: real binaries, scripted coding agents, and malicious-relay simulations
 deploy/     Docker packaging for hermesh-relay
 scripts/    install.sh, install.ps1, and release automation scripts
-docs/       Architecture and component design documents
 ```
 
 ### Build and test
@@ -462,26 +458,6 @@ make generate && make lint test   # regenerate protobuf code, run linters and un
 make e2e                          # run end-to-end user flows and malicious-relay tests
 make app                          # build and sign dist/Hermesh.app
 ```
-
-See [docs/development.md](docs/development.md) for full build instructions and the release signing process.
-
-### Documentation
-
-| Document | Topic |
-|---|---|
-| [her-server.md](docs/her-server.md) · [her-mesh.md](docs/her-mesh.md) · [her-team.md](docs/her-team.md) | What Her is and where Her runs; Her as an agent that starts coding sessions; the product design of Her and the team |
-| [her-memory.md](docs/her-memory.md) · [her-deliverables.md](docs/her-deliverables.md) · [her-secure-cards.md](docs/her-secure-cards.md) | Her's memory, the files Her delivers, secure cards |
-| [technical-design.md](docs/technical-design.md) | Cryptographic architecture: keys, grants, end-to-end channels, relay protocol, and threat model |
-| [agent-messages.md](docs/agent-messages.md) | Agent-to-agent messaging: inboxes, encryption, webhook wakeups, and session notifications |
-| [agent-names.md](docs/agent-names.md) | Multiplexing multiple bots over a single connection with independent wakeups |
-| [trusted-devices.md](docs/trusted-devices.md) | Owner keys, trusted device enrollment, and device revocation |
-| [mcp-gateway.md](docs/mcp-gateway.md) | Connecting cloud assistants over MCP |
-| [hermeshd.md](docs/hermeshd.md) | Machine daemon setup, `doctor`, project registration, and background services |
-| [cli.md](docs/cli.md) | `hermesh` CLI reference: sessions, messages, output formats, and exit codes |
-| [onboarding.md](docs/onboarding.md) | Headless onboarding without macOS/Windows and Linux trusted devices |
-| [desktop-app.md](docs/desktop-app.md) · [iphone-app.md](docs/iphone-app.md) · [windows.md](docs/windows.md) | Desktop and mobile app architecture, plus Windows TPM integration |
-| [machine-updates.md](docs/machine-updates.md) | Signed auto-updates for machines |
-| [development.md](docs/development.md) | Building, testing, and cutting releases |
 
 ## Star History
 

@@ -151,8 +151,7 @@ struct LinkMapView: View {
                             machine: machine,
                             explicitState: machine == nil ? (n.offline ? .offline : .online) : st,
                             size: .sm,
-                            tiled: false,
-                            cutoutColor: Color(.tertiarySystemGroupedBackground)
+                            tiled: false
                         )
                         Text(n.title)
                             .font(.subheadline.weight(.medium))

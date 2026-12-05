@@ -1,0 +1,1427 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EnvironmentBadge & 状态点精修对比 Demo · iOS &amp; Desktop</title>
+<style>
+:root {
+  --font-ios: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", system-ui, sans-serif;
+  --font-mac: "SF Pro Text", -apple-system, BlinkMacSystemFont, "PingFang SC", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --green: #30d158;
+  --orange: #f59e0b;
+  --red: #ef4444;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+}
+
+[data-theme="dark"] {
+  --page: #0b0c10;
+  --page-fg: #eef0f6;
+  --page-fg2: #9499aa;
+  --page-card: #15171e;
+  --page-bd: rgba(255,255,255,.085);
+  --win: #1c1d23;
+  --win2: #252730;
+  --side: #202229;
+  --l1: rgba(255,255,255,.93);
+  --l2: rgba(255,255,255,.55);
+  --l3: rgba(255,255,255,.34);
+  --sep: rgba(255,255,255,.08);
+  --fill: rgba(255,255,255,.055);
+  --fill2: rgba(255,255,255,.10);
+  --accent: #3b82f6;
+  --accent-t: #60a5fa;
+  --accent-bg: rgba(59,130,246,.18);
+  --i-sysbg: #000000;
+  --i-card: #1c1c1e;
+  --i-sec: #2c2c2e;
+  --i-pop: #242428;
+  --glass-bg: rgba(44,44,48,.66);
+  --glass-bd: rgba(255,255,255,.16);
+  --glass-sh: inset 0 1px 0 rgba(255,255,255,.18), 0 8px 28px rgba(0,0,0,.55);
+
+  --tile-lit-bg: linear-gradient(180deg, rgba(255,255,255,.13) 0%, rgba(255,255,255,.05) 100%);
+  --tile-lit-sh: inset 0 1px 0 rgba(255,255,255,.16), inset 0 0 0 .65px rgba(255,255,255,.12), 0 1px 2.5px rgba(0,0,0,.32);
+  --tile-unlit-bg: rgba(0,0,0,.30);
+  --tile-unlit-sh: inset 0 1px 2px rgba(0,0,0,.48), inset 0 0 0 .6px rgba(255,255,255,.05);
+
+  --metal-hi: #f8fafc;
+  --metal-mid: #dbe3ee;
+  --metal-lo: #9fb0c7;
+  --metal-rim: rgba(255,255,255,.34);
+  --apple-etch: #1a202c;
+  --port-well: #11151e;
+  --foot-fill: #0f131b;
+  --unlit-hi: #4b5162;
+  --unlit-lo: #363b48;
+  --unlit-rim: rgba(255,255,255,.06);
+  --unlit-etch: #232732;
+  --unlit-well: #1d2029;
+  --screen-off-hi: #161922;
+  --screen-off-lo: #0d0f15;
+  --bad-cut: #000000;
+  --bad-cut-mac: #1c1d23;
+}
+
+[data-theme="light"] {
+  --page: #e9edf4;
+  --page-fg: #141720;
+  --page-fg2: #5b6170;
+  --page-card: #ffffff;
+  --page-bd: rgba(15,23,42,.085);
+  --win: #ffffff;
+  --win2: #f3f5f9;
+  --side: #f1f3f8;
+  --l1: rgba(15,18,26,.90);
+  --l2: rgba(15,18,26,.54);
+  --l3: rgba(15,18,26,.34);
+  --sep: rgba(15,23,42,.08);
+  --fill: rgba(15,23,42,.045);
+  --fill2: rgba(15,23,42,.085);
+  --accent: #2563eb;
+  --accent-t: #1d4ed8;
+  --accent-bg: rgba(37,99,235,.12);
+  --i-sysbg: #ffffff;
+  --i-card: #ffffff;
+  --i-sec: #f2f2f7;
+  --i-pop: #ffffff;
+  --glass-bg: rgba(245,246,250,.72);
+  --glass-bd: rgba(15,23,42,.12);
+  --glass-sh: inset 0 1px 0 rgba(255,255,255,.9), 0 8px 26px rgba(15,23,42,.12);
+
+  --tile-lit-bg: linear-gradient(180deg, #ffffff 0%, #eef2f8 100%);
+  --tile-lit-sh: inset 0 1px 0 rgba(255,255,255,.95), inset 0 0 0 .65px rgba(15,23,42,.12), 0 1px 2px rgba(15,23,42,.07);
+  --tile-unlit-bg: rgba(15,23,42,.05);
+  --tile-unlit-sh: inset 0 1px 2px rgba(15,23,42,.07), inset 0 0 0 .6px rgba(15,23,42,.065);
+
+  --metal-hi: #f1f5f9;
+  --metal-mid: #cbd5e1;
+  --metal-lo: #8b96a9;
+  --metal-rim: rgba(15,23,42,.26);
+  --apple-etch: #1e293b;
+  --port-well: #1e2430;
+  --foot-fill: #334155;
+  --unlit-hi: #b5bcc9;
+  --unlit-lo: #9ba3b4;
+  --unlit-rim: rgba(15,23,42,.10);
+  --unlit-etch: #7d8596;
+  --unlit-well: #868e9f;
+  --screen-off-hi: #475061;
+  --screen-off-lo: #333a48;
+  --bad-cut: #ffffff;
+  --bad-cut-mac: #ffffff;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--page);
+  color: var(--page-fg);
+  font: 13.5px/1.5 var(--font-ios);
+  min-height: 100vh;
+  padding-bottom: 108px;
+  -webkit-font-smoothing: antialiased;
+}
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+svg { display: block; flex: none; }
+h1, h2, h3, p { margin: 0; }
+
+/* ---------- Header & Sticky Controls ---------- */
+.hdr {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 18px 24px 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.hdr h1 {
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -.015em;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.hdr-pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 9px;
+  border-radius: 99px;
+  background: var(--accent);
+  color: #fff;
+}
+.hdr p { color: var(--page-fg2); font-size: 12.6px; margin-top: 4px; max-width: 780px; }
+
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  background: color-mix(in srgb, var(--page) 86%, transparent);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-top: 1px solid var(--page-bd);
+  border-bottom: 1px solid var(--page-bd);
+  padding: 9px 24px;
+}
+.bar-in {
+  max-width: 1440px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ctrl-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ctrl-label { font-size: 11.5px; color: var(--page-fg2); font-weight: 600; }
+.seg {
+  display: inline-flex;
+  background: var(--page-card);
+  border: 1px solid var(--page-bd);
+  padding: 2.5px;
+  border-radius: 10px;
+  gap: 2px;
+}
+.seg button {
+  height: 27px;
+  padding: 0 11px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--page-fg2);
+  transition: all .14s;
+}
+.seg button.on {
+  background: var(--accent);
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(59,130,246,.32);
+}
+.tool-btn {
+  height: 31px;
+  padding: 0 11px;
+  border-radius: 9px;
+  background: var(--page-card);
+  border: 1px solid var(--page-bd);
+  font-size: 12px;
+  font-weight: 550;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.tool-btn:hover { border-color: var(--accent); color: var(--accent-t); }
+
+/* ---------- Main Grid ---------- */
+.stage {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 18px 24px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.section {
+  background: var(--page-card);
+  border: 1px solid var(--page-bd);
+  border-radius: 16px;
+  overflow: hidden;
+}
+.sec-head {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--page-bd);
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.sec-head h2 { font-size: 15px; font-weight: 650; display: flex; align-items: center; gap: 8px; }
+.sec-num {
+  width: 21px; height: 21px;
+  border-radius: 6px;
+  background: var(--accent-bg);
+  color: var(--accent-t);
+  font-size: 11.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.sec-desc { font-size: 12.2px; color: var(--page-fg2); }
+
+.compare {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+@media (max-width: 980px) { .compare { grid-template-columns: 1fr; } }
+
+.col {
+  padding: 16px 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.col + .col { border-left: 1px solid var(--page-bd); }
+@media (max-width: 980px) { .col + .col { border-left: 0; border-top: 1px solid var(--page-bd); } }
+
+.col-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 650;
+  padding: 3px 9px;
+  border-radius: 99px;
+  width: fit-content;
+}
+.col-tag.old { background: rgba(245,158,11,.14); color: #f59e0b; }
+.col-tag.new { background: rgba(48,209,88,.14); color: #30d158; }
+
+.note-list {
+  font-size: 11.8px;
+  color: var(--page-fg2);
+  line-height: 1.55;
+}
+.note-list b { color: var(--page-fg); font-weight: 600; }
+
+/* ============================================================================
+ * BADGE COMPONENT — BEFORE (Old) vs AFTER (Polished True-Cutout)
+ * ============================================================================ */
+
+/* ---------- OLD (Current Code) ---------- */
+.eb-old {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.eb-old.sm { width: 16px; height: 16px; }
+.eb-old.sm.tiled { width: 19px; height: 19px; border-radius: 5.5px; }
+.eb-old.sm .dev-art { width: 15px; height: 15px; }
+
+.eb-old.md { width: 20px; height: 20px; }
+.eb-old.md.tiled { width: 23px; height: 23px; border-radius: 6.5px; }
+.eb-old.md .dev-art { width: 17px; height: 17px; }
+
+.eb-old.lg { width: 24px; height: 24px; }
+.eb-old.lg.tiled { width: 30px; height: 30px; border-radius: 8.5px; }
+.eb-old.lg .dev-art { width: 21.5px; height: 21.5px; }
+
+.eb-old.tiled.lit { background: var(--tile-lit-bg); box-shadow: var(--tile-lit-sh); }
+.eb-old.tiled.unlit { background: var(--tile-unlit-bg); box-shadow: var(--tile-unlit-sh); }
+.eb-old.standby .dev-art { opacity: .88; }
+
+.eb-old .dot-old {
+  position: absolute;
+  top: -2px;
+  left: -2.2px;
+  width: 6.8px;
+  height: 6.8px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.4px var(--cut, var(--bad-cut));
+  pointer-events: none;
+  z-index: 2;
+}
+.eb-old.tiled .dot-old { top: -2.5px; left: -2.5px; }
+.eb-old.md .dot-old { width: 7.2px; height: 7.2px; }
+.eb-old.lg .dot-old { width: 8px; height: 8px; }
+.eb-old .dot-old.online {
+  background: var(--green);
+  box-shadow: 0 0 0 1.4px var(--cut, var(--bad-cut)), 0 0 4.5px rgba(48,209,88,.48);
+}
+.eb-old .dot-old.slow,
+.eb-old .dot-old.paused { background: var(--orange); }
+.eb-old .dot-old.unreachable {
+  background: var(--red);
+  box-shadow: 0 0 0 1.4px var(--cut, var(--bad-cut)), 0 0 4.2px rgba(239,68,68,.44);
+}
+.eb-old .dot-old.offline {
+  background: var(--cut, var(--bad-cut));
+  border: 1.4px solid var(--l2);
+  box-shadow: 0 0 0 1px var(--cut, var(--bad-cut));
+}
+.eb-old .dot-old.connecting {
+  background: var(--orange);
+  animation: pulse-core 1.25s ease-in-out infinite;
+}
+.eb-old .dot-old.connecting::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: 50%;
+  background: var(--orange);
+  opacity: .38;
+  animation: pulse-halo 1.25s ease-in-out infinite;
+}
+
+/* ---------- NEW (Polished: Bottom-Right + True Alpha Cutout + Smaller + No Glow) ---------- */
+.eb-new {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  --r: 2.5px;
+  --ring: 1.25px;
+  --ox: 0.5px;
+  --oy: 0.5px;
+}
+.eb-new .eb-body {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: inherit;
+}
+
+.eb-new.sm { width: 16px; height: 16px; --r: 2.5px; --ring: 1.15px; --ox: 0.5px; --oy: 0.5px; }
+.eb-new.sm.tiled { width: 19px; height: 19px; border-radius: 5.5px; }
+.eb-new.sm .dev-art { width: 15px; height: 15px; }
+
+.eb-new.md { width: 20px; height: 20px; --r: 3px; --ring: 1.3px; --ox: 0.5px; --oy: 0.5px; }
+.eb-new.md.tiled { width: 23px; height: 23px; border-radius: 6.5px; }
+.eb-new.md .dev-art { width: 17px; height: 17px; }
+
+.eb-new.lg { width: 24px; height: 24px; --r: 3.5px; --ring: 1.45px; --ox: 0.5px; --oy: 0.5px; }
+.eb-new.lg.tiled { width: 30px; height: 30px; border-radius: 8.5px; }
+.eb-new.lg .dev-art { width: 21.5px; height: 21.5px; }
+
+.eb-new.tiled.lit .eb-body { background: var(--tile-lit-bg); box-shadow: var(--tile-lit-sh); }
+.eb-new.tiled.unlit .eb-body { background: var(--tile-unlit-bg); box-shadow: var(--tile-unlit-sh); }
+.eb-new.standby .dev-art { opacity: .88; }
+
+/* REAL transparent punch-out on the artwork+tile layer (mirrors SwiftUI .destinationOut) */
+.eb-new.has-dot .eb-body {
+  -webkit-mask-image: radial-gradient(
+    circle at calc(100% + var(--ox)) calc(100% + var(--oy)),
+    transparent calc(var(--r) + var(--ring)),
+    #000 calc(var(--r) + var(--ring) + 0.55px)
+  );
+  mask-image: radial-gradient(
+    circle at calc(100% + var(--ox)) calc(100% + var(--oy)),
+    transparent calc(var(--r) + var(--ring)),
+    #000 calc(var(--r) + var(--ring) + 0.55px)
+  );
+}
+
+.eb-new .dot-new {
+  position: absolute;
+  width: calc(var(--r) * 2);
+  height: calc(var(--r) * 2);
+  right: calc(-1 * var(--r) - var(--ox));
+  bottom: calc(-1 * var(--r) - var(--oy));
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 2;
+}
+.dot-new.online { background: var(--green); }
+.dot-new.slow, .dot-new.paused { background: var(--orange); }
+.dot-new.unreachable { background: var(--red); }
+.dot-new.offline {
+  background: transparent;
+  border: 1.25px solid var(--l2);
+}
+.dot-new.connecting {
+  background: var(--orange);
+  animation: pulse-core 1.25s ease-in-out infinite;
+}
+.dot-new.connecting::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: 50%;
+  background: var(--orange);
+  opacity: .36;
+  animation: pulse-halo 1.25s ease-in-out infinite;
+}
+
+/* Standalone inline status dot (no cutout, no shadow, centered) */
+.inline-dot {
+  position: relative;
+  display: inline-block;
+  width: 5.5px;
+  height: 5.5px;
+  border-radius: 50%;
+  flex: none;
+}
+.inline-dot.online { background: var(--green); }
+.inline-dot.slow, .inline-dot.paused { background: var(--orange); }
+.inline-dot.unreachable { background: var(--red); }
+.inline-dot.offline { background: transparent; border: 1.2px solid var(--l2); }
+.inline-dot.connecting {
+  background: var(--orange);
+  animation: pulse-core 1.25s ease-in-out infinite;
+}
+.inline-dot.connecting::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: 50%;
+  background: var(--orange);
+  opacity: .36;
+  animation: pulse-halo 1.25s ease-in-out infinite;
+}
+
+@keyframes pulse-core { 0%,100% { opacity: .52; } 50% { opacity: 1; } }
+@keyframes pulse-halo { 0%,100% { transform: scale(1); opacity: .36; } 50% { transform: scale(1.9); opacity: 0; } }
+
+/* ============================================================================
+ * SCENE MOCKUPS
+ * ============================================================================ */
+
+/* --- Section 1: Macro Surfaces --- */
+.macro-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (max-width: 640px) { .macro-grid { grid-template-columns: repeat(2, 1fr); } }
+
+.swatch {
+  border-radius: 12px;
+  padding: 12px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--sep);
+  position: relative;
+  overflow: hidden;
+}
+.swatch.sw-sys { background: var(--i-sysbg); }
+.swatch.sw-grp { background: var(--i-card); }
+.swatch.sw-blue { background: var(--accent-bg); border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
+.swatch.sw-glass {
+  background:
+    linear-gradient(135deg, rgba(120,120,140,.22), rgba(60,60,72,.35)),
+    repeating-linear-gradient(0deg, rgba(255,255,255,.06) 0 1px, transparent 1px 8px);
+  backdrop-filter: blur(14px);
+}
+.swatch-name { font-size: 10.5px; color: var(--l2); font-weight: 550; }
+.zoom-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  min-height: 58px;
+}
+.zoom-3x { transform: scale(2.35); transform-origin: center; }
+
+.state-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--win2);
+  border: 1px solid var(--sep);
+}
+.state-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--win);
+  border: 1px solid var(--sep);
+  font-size: 11.5px;
+  color: var(--l2);
+}
+
+/* --- Section 2: iPhone Session Title Capsule (Exact Screenshot Mock) --- */
+.phone-top {
+  position: relative;
+  border-radius: 16px;
+  background: var(--i-sysbg);
+  border: 1px solid var(--sep);
+  padding: 14px 14px 18px;
+  overflow: hidden;
+  font-family: var(--font-ios);
+}
+.phone-bg-code {
+  position: absolute;
+  inset: 0;
+  padding: 10px 16px;
+  font: 12.5px/1.65 var(--mono);
+  color: var(--l1);
+  opacity: .34;
+  user-select: none;
+  pointer-events: none;
+  overflow: hidden;
+}
+.phone-bg-code .hl { background: rgba(255,255,255,.08); padding: 1px 4px; border-radius: 3px; }
+.phone-bar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.glass-circle {
+  width: 40px; height: 40px;
+  border-radius: 50%;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-bd);
+  box-shadow: var(--glass-sh);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  display: flex; align-items: center; justify-content: center;
+  color: var(--l1);
+  flex: none;
+}
+.glass-pill {
+  height: 44px;
+  max-width: 230px;
+  padding: 0 18px;
+  border-radius: 999px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-bd);
+  box-shadow: var(--glass-sh);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+}
+.glass-pill .t1 {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--l1);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.glass-pill .t2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--l2);
+  line-height: 1.2;
+}
+.glass-pill .old-mini {
+  transform: scale(0.76);
+  width: 13px;
+  height: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* --- Section 3: Chips & Capsules --- */
+.mock-card {
+  border-radius: 14px;
+  background: var(--i-sec);
+  border: 1px solid var(--sep);
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+.mock-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--l3);
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+.chip-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+.search-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.search-chip.active { background: var(--accent-bg); color: var(--accent-t); }
+.search-chip.idle { background: var(--fill2); color: var(--l1); }
+
+.her-cap {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-bd);
+  box-shadow: var(--glass-sh);
+  backdrop-filter: blur(18px);
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--l2);
+}
+
+.hub-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  font-weight: 500;
+  border: 1px solid var(--sep);
+  background: var(--i-card);
+  color: var(--l1);
+}
+.hub-pill.sel {
+  background: var(--accent-bg);
+  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+}
+.hub-pill.off {
+  border-style: dashed;
+  color: var(--l2);
+}
+.hub-tag { font-size: 11.5px; color: var(--orange); }
+.hub-tag.err { color: var(--red); }
+
+/* --- Section 4: iOS Lists, Popover, Drawer --- */
+.ios-pop {
+  background: var(--i-pop);
+  border: 1px solid var(--sep);
+  border-radius: 14px;
+  padding: 6px 0;
+  box-shadow: 0 12px 30px rgba(0,0,0,.22);
+}
+.ios-pop-hd {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--l2);
+  padding: 6px 14px 4px;
+}
+.ios-pop-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  height: 40px;
+  font-size: 14px;
+}
+.ios-pop-row .ck { width: 14px; color: var(--accent-t); font-weight: 700; font-size: 12px; }
+.ios-pop-row .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.ios-pop-row .nm.off { color: var(--l2); font-weight: 400; }
+.ios-pop-row .cnt { font-size: 12px; color: var(--l3); font-variant-numeric: tabular-nums; }
+.ios-pop-row .unread {
+  font-size: 11px; font-weight: 600; color: #fff;
+  background: var(--accent); border-radius: 99px;
+  padding: 1px 6px; min-width: 18px; text-align: center;
+}
+
+.ios-list {
+  background: var(--i-card);
+  border: 1px solid var(--sep);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.ios-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+}
+.ios-row + .ios-row { border-top: 1px solid var(--sep); }
+.ios-row-meta { flex: 1; min-width: 0; }
+.ios-row-title { font-size: 14.5px; font-weight: 500; color: var(--l1); }
+.ios-row-title.off { color: var(--l2); }
+.ios-row-sub { font-size: 12px; color: var(--l2); }
+
+.drawer-grp {
+  background: var(--i-sec);
+  border: 1px solid var(--sep);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.drawer-hdr {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--l2);
+}
+.drawer-sess {
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--fill);
+  font-size: 13px;
+  color: var(--l1);
+  display: flex;
+  justify-content: space-between;
+}
+.drawer-sess span:last-child { color: var(--l3); font-size: 11.5px; }
+
+/* --- Section 5: Desktop (macOS) --- */
+.mac-win {
+  background: var(--win);
+  border: 1px solid var(--sep);
+  border-radius: 13px;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: 205px 1fr;
+  min-height: 225px;
+  font-family: var(--font-mac);
+}
+@media (max-width: 600px) { .mac-win { grid-template-columns: 1fr; } }
+.mac-side {
+  background: var(--side);
+  border-right: 1px solid var(--sep);
+  padding: 10px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.mac-grp {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--l2);
+}
+.mac-item {
+  padding: 6px 10px 6px 26px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  color: var(--l1);
+}
+.mac-item.sel { background: var(--fill2); font-weight: 550; }
+.mac-main {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.mac-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mac-map-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.mac-node {
+  padding: 10px 11px;
+  border-radius: 10px;
+  background: var(--win2);
+  border: 1px solid var(--sep);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.mac-node-hd { display: flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 600; }
+.mac-node-sub { font-size: 11px; color: var(--l2); }
+
+/* ---------- Floating Machine State Simulator Dock ---------- */
+.dock {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 90;
+  background: color-mix(in srgb, var(--page-card) 92%, transparent);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--page-bd);
+  box-shadow: 0 14px 38px rgba(0,0,0,.38);
+  border-radius: 16px;
+  padding: 8px 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 24px);
+  flex-wrap: wrap;
+}
+.dock-title { font-size: 11.5px; font-weight: 600; color: var(--page-fg2); white-space: nowrap; }
+.dock-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 9px;
+  background: var(--fill);
+  border: 1px solid var(--sep);
+  font-size: 12px;
+  font-weight: 550;
+  transition: all .14s;
+}
+.dock-btn:hover { background: var(--fill2); border-color: var(--accent); }
+.dock-state { font-size: 11px; color: var(--page-fg2); }
+</style>
+</head>
+<body>
+
+<!-- Shared SVG Gradients -->
+<svg width="0" height="0" style="position:absolute;pointer-events:none" aria-hidden="true">
+  <defs>
+    <linearGradient id="g-metal-lit" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" style="stop-color:var(--metal-hi)"/>
+      <stop offset="52%" style="stop-color:var(--metal-mid)"/>
+      <stop offset="100%" style="stop-color:var(--metal-lo)"/>
+    </linearGradient>
+    <linearGradient id="g-metal-unlit" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" style="stop-color:var(--unlit-hi)"/>
+      <stop offset="100%" style="stop-color:var(--unlit-lo)"/>
+    </linearGradient>
+    <linearGradient id="g-mbp-lit" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="48%" stop-color="#6366f1"/>
+      <stop offset="82%" stop-color="#a855f7"/>
+      <stop offset="100%" stop-color="#fb7185"/>
+    </linearGradient>
+    <linearGradient id="g-screen-off" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" style="stop-color:var(--screen-off-hi)"/>
+      <stop offset="100%" style="stop-color:var(--screen-off-lo)"/>
+    </linearGradient>
+    <linearGradient id="g-ubuntu-lit" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ff6633"/>
+      <stop offset="100%" stop-color="#dd4814"/>
+    </linearGradient>
+    <linearGradient id="g-win11-lit" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#4cc2ff"/>
+      <stop offset="52%" stop-color="#0078d4"/>
+      <stop offset="100%" stop-color="#005fb8"/>
+    </linearGradient>
+  </defs>
+</svg>
+
+<header class="hdr">
+  <div>
+    <h1>
+      EnvironmentBadge 与状态点全场景精修 Demo
+      <span class="hdr-pill">现状 vs 精修</span>
+    </h1>
+    <p>重点检验四项改动：① <b>右下角</b>替代左上角；② <b>真透明挖孔</b>（SwiftUI <code>.destinationOut</code> / CSS <code>mask</code>）彻底消除毛玻璃与蓝底黑圈穿帮；③ <b>缩小点尺寸 + 去掉霓虹发光阴影</b>；④ <b>按场景减法</b>（会话标题胶囊、搜索筛选 Chip、Her 离线胶囊去冗余）。</p>
+  </div>
+</header>
+
+<div class="bar">
+  <div class="bar-in">
+    <div class="ctrl-group">
+      <span class="ctrl-label">列表 / 切换器在线策略：</span>
+      <div class="seg">
+        <button id="pol-always" class="on" onclick="setOnlinePolicy('always')">常驻右下角绿点</button>
+        <button id="pol-quiet" onclick="setOnlinePolicy('quiet')">在线静默 · 异常才显</button>
+      </div>
+    </div>
+
+    <div class="ctrl-group">
+      <span class="ctrl-label">主题：</span>
+      <div class="seg">
+        <button id="th-dark" class="on" onclick="setTheme('dark')">🌙 深色</button>
+        <button id="th-light" onclick="setTheme('light')">☀️ 浅色</button>
+      </div>
+      <button class="tool-btn" onclick="cycleAllStates()">🔄 切换全部机器状态</button>
+      <button class="tool-btn" onclick="resetMachines()">↺ 恢复默认</button>
+    </div>
+  </div>
+</div>
+
+<main class="stage" id="stage"></main>
+
+<div class="dock" aria-label="状态模拟器">
+  <span class="dock-title">点击切换单台机器状态：</span>
+  <div id="dock-btns" style="display:flex;gap:7px;flex-wrap:wrap"></div>
+</div>
+
+<script>
+const OFFICIAL_APPLE_PATH = "M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701";
+const SF_PATHS = {
+  mbpScreen: "M4.81717 13.6763L4.81717 2.53159C4.81717 1.8993 5.12297 1.58315 5.75737 1.58315L22.3965 1.58315C23.0309 1.58315 23.3471 1.8993 23.3471 2.53159L23.3471 13.6763Z",
+  mbpNotch: "M11.1298 1.58315L11.3791 1.58315C11.5244 1.58315 11.6074 1.65581 11.6074 1.81971L11.6074 1.93799C11.6074 2.33845 11.8646 2.62063 12.2858 2.62063L15.893 2.62063C16.2914 2.62063 16.5508 2.33845 16.5508 1.93799L16.5508 1.81971C16.5508 1.65581 16.6338 1.58315 16.7873 1.58315L17.0365 1.58315L17.0365 0.779216L11.1298 0.779216Z",
+  mbpBody: "M0 14.7919C0 15.4017 0.495526 15.8994 1.09496 15.8994L27.0589 15.8994C27.6666 15.8994 28.1539 15.4017 28.1539 14.7919C28.1539 14.1739 27.6666 13.6763 27.0589 13.6763L24.9178 13.6763L24.9178 2.0844C24.9178 0.718314 24.1912 0.0145711 22.8272 0.0145711L5.32666 0.0145711C4.03514 0.0145711 3.23613 0.718314 3.23613 2.0844L3.23613 13.6763L1.09496 13.6763C0.495526 13.6763 0 14.1739 0 14.7919ZM4.81717 13.6763L4.81717 2.53159C4.81717 1.8993 5.12297 1.58315 5.75737 1.58315L22.3965 1.58315C23.0309 1.58315 23.3471 1.8993 23.3471 2.53159L23.3471 13.6763Z",
+  studioFill: "M3.064 12.96h17.78c2.036 0 3.064-1.009 3.064-3.022V3.022C23.908 1.011 22.88 0 20.844 0H3.064C1.017 0 0 1.007 0 3.022v6.916c0 2.018 1.017 3.022 3.064 3.022m.442-2.976a.673.673 0 0 1-.671-.672V7.709c0-.383.296-.671.671-.661a.645.645 0 0 1 .661.661v1.603a.67.67 0 0 1-.66.672m2.436 0a.666.666 0 0 1-.671-.672V7.709c0-.383.296-.671.671-.661a.645.645 0 0 1 .662.661v1.603a.67.67 0 0 1-.662.672m2.604-.811a.664.664 0 0 1-.661-.661c0-.365.298-.662.66-.662h4.081c.363 0 .662.297.662.662a.664.664 0 0 1-.662.66Zm11.462.524c-.63.012-1.185-.544-1.185-1.173 0-.643.556-1.198 1.185-1.198.63 0 1.164.555 1.164 1.198 0 .63-.533 1.16-1.164 1.173",
+  serverRack: "M18.014 4.818a1.26 1.26 0 0 0 1.233-1.245c0-.679-.557-1.258-1.233-1.258-.667 0-1.248.579-1.248 1.258 0 .676.581 1.258 1.248 1.245m0 5.408a1.257 1.257 0 0 0 1.233-1.245c0-.679-.557-1.258-1.233-1.258-.667 0-1.248.579-1.248 1.258 0 .677.581 1.258 1.248 1.245m0 5.408a1.26 1.26 0 0 0 1.233-1.245c0-.679-.557-1.258-1.233-1.258-.667 0-1.248.579-1.248 1.258 0 .677.581 1.258 1.248 1.245m4.16-8.611V5.545H.875v1.478Zm0 5.44v-1.478H.875v1.477ZM3.065 17.99h16.89c2.047 0 3.064-1.022 3.064-3.033V3.041c0-2.011-1.017-3.033-3.064-3.033H3.064C1.028.008 0 1.025 0 3.041v11.917c0 2.015 1.028 3.033 3.064 3.033m.025-1.581c-.976 0-1.518-.522-1.518-1.529V3.117c0-1.016.542-1.528 1.518-1.528h16.84c.967 0 1.518.512 1.518 1.528v11.764c0 1.007-.55 1.529-1.517 1.529Z"
+};
+const BRAND_PATHS = {
+  ubuntuCoF: "M41.133 110.633c-9.419 0-17.05 7.631-17.05 17.05 0 9.414 7.631 17.046 17.05 17.046 9.415 0 17.046-7.632 17.046-17.046 0-9.419-7.631-17.05-17.046-17.05m121.715 77.478c-8.153 4.71-10.95 15.13-6.24 23.279 4.705 8.154 15.125 10.949 23.279 6.24 8.153-4.705 10.949-15.125 6.24-23.28-4.705-8.148-15.131-10.943-23.279-6.239m-84.686-60.428c0-16.846 8.368-31.73 21.171-40.742L86.87 66.067c-14.914 9.97-26.012 25.204-30.624 43.047 5.382 4.39 8.826 11.075 8.826 18.568 0 7.489-3.444 14.174-8.826 18.565C60.852 164.094 71.95 179.33 86.87 189.3l12.463-20.88c-12.803-9.007-21.171-23.89-21.171-40.737m49.792-49.797c26.013 0 47.355 19.944 49.595 45.38l24.29-.358c-1.194-18.778-9.398-35.636-22.002-48.032-6.482 2.449-13.97 2.074-20.44-1.656-6.483-3.741-10.548-10.052-11.659-16.902a74.3 74.3 0 0 0-19.785-2.69 73.8 73.8 0 0 0-32.819 7.663l11.845 21.227a49.6 49.6 0 0 1 20.975-4.632m0 99.59a49.6 49.6 0 0 1-20.974-4.632l-11.845 21.225a73.7 73.7 0 0 0 32.82 7.671 74 74 0 0 0 19.784-2.697c1.111-6.85 5.177-13.155 11.658-16.902 6.476-3.737 13.959-4.105 20.44-1.656 12.605-12.396 20.808-29.254 22.004-48.032l-24.297-.358c-2.235 25.443-23.576 45.38-49.59 45.38m34.888-110.231c8.154 4.708 18.575 1.92 23.279-6.234 4.71-8.154 1.92-18.575-6.234-23.285-8.154-4.704-18.574-1.91-23.285 6.244-4.703 8.15-1.908 18.57 6.24 23.275",
+  win11: "M0 0h121.329v121.329H0zm134.671 0H256v121.329H134.671zM0 134.671h121.329V256H0zm134.671 0H256V256H134.671z"
+};
+
+function appleLogoAt(cx, cy, height, fillAttr) {
+  const s = +(height / 24).toFixed(5);
+  return `<g transform="translate(${+(cx - 12.1 * s).toFixed(3)} ${+(cy - 12.0 * s).toFixed(3)}) scale(${s})"><path d="${OFFICIAL_APPLE_PATH}" ${fillAttr}/></g>`;
+}
+
+function deviceSVG(kind, isLit) {
+  if (kind === 'macbook') {
+    return `<svg class="dev-art" viewBox="0 0 24 24">
+      <g transform="translate(1.7 5.95) scale(0.73169)">
+        <rect x="4.1" y="0.9" width="19.9" height="13.2" rx="1.2" fill="${isLit ? '#0e121a' : 'var(--unlit-well)'}"/>
+        <path d="${SF_PATHS.mbpScreen}" fill="${isLit ? 'url(#g-mbp-lit)' : 'url(#g-screen-off)'}"/>
+        <path d="${SF_PATHS.mbpNotch}" fill="${isLit ? '#0e121a' : 'var(--screen-off-lo)'}"/>
+        <path d="${SF_PATHS.mbpBody}" fill="${isLit ? 'url(#g-metal-lit)' : 'url(#g-metal-unlit)'}" stroke="${isLit ? 'var(--metal-rim)' : 'var(--unlit-rim)'}" stroke-width=".35"/>
+      </g>
+      ${isLit ? appleLogoAt(12.0, 11.85, 3.55, 'fill="#ffffff" fill-opacity=".90"') : ''}
+    </svg>`;
+  }
+  if (kind === 'mac_studio') {
+    return `<svg class="dev-art" viewBox="0 0 24 24">
+      <rect x="6.5" y="16.55" width="11.0" height="1.4" rx=".55" fill="${isLit ? 'var(--foot-fill)' : 'var(--unlit-well)'}"/>
+      <rect x="4.1" y="11.3" width="15.8" height="4.4" rx="1.2" fill="${isLit ? 'var(--port-well)' : 'var(--unlit-well)'}"/>
+      <g transform="translate(2.4 6.5) scale(0.80308)">
+        <path d="${SF_PATHS.studioFill}" fill="${isLit ? 'url(#g-metal-lit)' : 'url(#g-metal-unlit)'}" stroke="${isLit ? 'var(--metal-rim)' : 'var(--unlit-rim)'}" stroke-width=".35"/>
+      </g>
+      ${appleLogoAt(12.0, 9.8, 3.45, `fill="${isLit ? 'var(--apple-etch)' : 'var(--unlit-etch)'}" fill-opacity="${isLit ? '.82' : '.52'}"`)}
+      ${isLit ? `<circle cx="18.27" cy="13.56" r=".82" fill="#ffffff"/>` : `<circle cx="18.27" cy="13.56" r=".72" fill="var(--screen-off-lo)"/>`}
+    </svg>`;
+  }
+  if (kind === 'linux_ubuntu') {
+    return `<svg class="dev-art" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9.4" fill="${isLit ? 'url(#g-ubuntu-lit)' : 'url(#g-metal-unlit)'}"/>
+      <g transform="translate(2.6 2.6) scale(0.07344)">
+        <path d="${BRAND_PATHS.ubuntuCoF}" fill="${isLit ? '#ffffff' : 'var(--unlit-etch)'}" fill-opacity="${isLit ? '1' : '.68'}"/>
+      </g>
+    </svg>`;
+  }
+  if (kind === 'windows') {
+    return `<svg class="dev-art" viewBox="0 0 24 24">
+      <g transform="translate(3.2 3.2) scale(0.06875)">
+        <path d="${BRAND_PATHS.win11}" fill="${isLit ? 'url(#g-win11-lit)' : 'url(#g-metal-unlit)'}"/>
+      </g>
+    </svg>`;
+  }
+  return `<svg class="dev-art" viewBox="0 0 24 24">
+    <rect x="3.5" y="5.5" width="17.0" height="13.0" rx="2.1" fill="${isLit ? 'var(--port-well)' : 'var(--unlit-well)'}"/>
+    <g transform="translate(2.6 4.65) scale(0.81675)">
+      <path d="${SF_PATHS.serverRack}" fill="${isLit ? 'url(#g-metal-lit)' : 'url(#g-metal-unlit)'}"/>
+    </g>
+    ${isLit ? `<circle cx="17.31" cy="7.57" r=".88" fill="#30d158"/><circle cx="17.31" cy="11.99" r=".88" fill="#30d158"/><circle cx="17.31" cy="16.41" r=".88" fill="#38bdf8"/>`
+            : `<circle cx="17.31" cy="7.57" r=".78" fill="var(--screen-off-lo)"/><circle cx="17.31" cy="11.99" r=".78" fill="var(--screen-off-lo)"/><circle cx="17.31" cy="16.41" r=".78" fill="var(--screen-off-lo)"/>`}
+  </svg>`;
+}
+
+const STATES = ['online', 'connecting', 'slow', 'unreachable', 'offline'];
+const STATE_ZH = {
+  online: '在线',
+  connecting: '重连中',
+  slow: '偏慢',
+  unreachable: '不可达',
+  offline: '离线'
+};
+
+let onlinePolicy = 'always'; // 'always' | 'quiet'
+let machines = defaultMachines();
+
+function defaultMachines() {
+  return [
+    { id: 'homebook', name: 'HomeBook', kind: 'macbook', state: 'online', sessions: 12, unread: 0, agents: 'Claude Code · Codex' },
+    { id: 'studio', name: 'Office Studio', kind: 'mac_studio', state: 'connecting', sessions: 6, unread: 2, agents: 'Codex · Gemini' },
+    { id: 'ubuntu', name: 'gpu-ubuntu-01', kind: 'linux_ubuntu', state: 'offline', sessions: 3, unread: 0, agents: 'Claude Code' },
+    { id: 'winbox', name: 'Win11-Dev', kind: 'windows', state: 'unreachable', sessions: 2, unread: 0, agents: 'Codex' }
+  ];
+}
+
+function isLit(st) { return st === 'online' || st === 'connecting' || st === 'slow' || st === 'paused'; }
+function isStandby(st) { return st === 'connecting' || st === 'paused'; }
+
+function badgeOld(m, { size = 'sm', tiled = false, showDot = true, cut = null } = {}) {
+  const lit = isLit(m.state);
+  const style = cut ? `style="--cut:${cut}"` : '';
+  return `<span class="eb-old ${size} ${tiled ? 'tiled' : ''} ${lit ? 'lit' : 'unlit'} ${isStandby(m.state) ? 'standby' : ''}" ${style}>
+    ${deviceSVG(m.kind, lit)}
+    ${showDot ? `<i class="dot-old ${m.state}"></i>` : ''}
+  </span>`;
+}
+
+function badgeNew(m, { size = 'sm', tiled = false, showDot = true, respectOnlinePolicy = true } = {}) {
+  const lit = isLit(m.state);
+  const effectiveDot = showDot && !(respectOnlinePolicy && onlinePolicy === 'quiet' && m.state === 'online');
+  return `<span class="eb-new ${size} ${tiled ? 'tiled' : ''} ${lit ? 'lit' : 'unlit'} ${isStandby(m.state) ? 'standby' : ''} ${effectiveDot ? 'has-dot' : ''}">
+    <span class="eb-body">${deviceSVG(m.kind, lit)}</span>
+    ${effectiveDot ? `<i class="dot-new ${m.state}"></i>` : ''}
+  </span>`;
+}
+
+function setOnlinePolicy(p) {
+  onlinePolicy = p;
+  document.getElementById('pol-always').classList.toggle('on', p === 'always');
+  document.getElementById('pol-quiet').classList.toggle('on', p === 'quiet');
+  render();
+}
+
+function setTheme(t) {
+  document.documentElement.dataset.theme = t;
+  document.getElementById('th-dark').classList.toggle('on', t === 'dark');
+  document.getElementById('th-light').classList.toggle('on', t === 'light');
+}
+
+function cycleMachine(id) {
+  const m = machines.find(x => x.id === id);
+  if (!m) return;
+  m.state = STATES[(STATES.indexOf(m.state) + 1) % STATES.length];
+  render();
+}
+
+function cycleAllStates() {
+  machines.forEach(m => {
+    m.state = STATES[(STATES.indexOf(m.state) + 1) % STATES.length];
+  });
+  render();
+}
+
+function resetMachines() {
+  machines = defaultMachines();
+  render();
+}
+
+function renderDock() {
+  document.getElementById('dock-btns').innerHTML = machines.map(m => `
+    <button class="dock-btn" onclick="cycleMachine('${m.id}')">
+      ${badgeNew(m, { size: 'sm', tiled: false, respectOnlinePolicy: false })}
+      <span>${m.name}</span>
+      <span class="dock-state">${STATE_ZH[m.state]}</span>
+    </button>
+  `).join('');
+}
+
+function render() {
+  const m0 = machines[0]; // HomeBook
+  const m1 = machines[1]; // Office Studio
+  const m2 = machines[2]; // gpu-ubuntu-01
+  const m3 = machines[3]; // Win11-Dev
+
+  const stage = document.getElementById('stage');
+  stage.innerHTML = `
+    <!-- SECTION 1: MACRO ANATOMY -->
+    <section class="section">
+      <div class="sec-head">
+        <h2><span class="sec-num">1</span>微距对比：右下角 + 真透明挖孔 + 尺寸与去发光</h2>
+        <span class="sec-desc">左侧展示现状在 4 种常见底色上的黑/白圈穿帮；右侧用透明挖孔（SwiftUI <code>.destinationOut</code>）严丝合缝贴合任何底色</span>
+      </div>
+      <div class="compare">
+        <div class="col">
+          <span class="col-tag old">⚠️ 当前现状（左上角 · 实色假描边 · 霓虹阴影）</span>
+          <div class="macro-grid">
+            <div class="swatch sw-sys">
+              <div class="zoom-row"><span class="zoom-3x">${badgeOld(m0, { size: 'sm' })}</span></div>
+              <span class="swatch-name">纯底色 (OK)</span>
+            </div>
+            <div class="swatch sw-grp">
+              <div class="zoom-row"><span class="zoom-3x">${badgeOld(m0, { size: 'sm' })}</span></div>
+              <span class="swatch-name">卡片灰 (黑圈露馅)</span>
+            </div>
+            <div class="swatch sw-blue">
+              <div class="zoom-row"><span class="zoom-3x">${badgeOld(m0, { size: 'sm' })}</span></div>
+              <span class="swatch-name">选中蓝底 (穿帮)</span>
+            </div>
+            <div class="swatch sw-glass">
+              <div class="zoom-row"><span class="zoom-3x">${badgeOld(m0, { size: 'sm' })}</span></div>
+              <span class="swatch-name">Liquid Glass (黑圈)</span>
+            </div>
+          </div>
+          <div class="state-strip">
+            ${STATES.map(st => `<div class="state-item">${badgeOld({ ...m0, state: st }, { size: 'md', tiled: true })}<span>${STATE_ZH[st]}</span></div>`).join('')}
+          </div>
+          <p class="note-list"><b>痛点：</b><code>sm</code> 15pt 图标配 6.8pt 圆点 + 1.4pt 实色描边占比过大；左上角外探破坏对齐；绿/红发光阴影显杂乱。</p>
+        </div>
+
+        <div class="col">
+          <span class="col-tag new">✨ 精修版（右下角 · 真透明挖孔 · 轻克制小点）</span>
+          <div class="macro-grid">
+            <div class="swatch sw-sys">
+              <div class="zoom-row"><span class="zoom-3x">${badgeNew(m0, { size: 'sm' })}</span></div>
+              <span class="swatch-name">纯底色</span>
+            </div>
+            <div class="swatch sw-grp">
+              <div class="zoom-row"><span class="zoom-3x">${badgeNew(m0, { size: 'sm' })}</span></div>
+              <span class="swatch-name">卡片灰 (自然透出)</span>
+            </div>
+            <div class="swatch sw-blue">
+              <div class="zoom-row"><span class="zoom-3x">${badgeNew(m0, { size: 'sm' })}</span></div>
+              <span class="swatch-name">选中蓝底 (自然透出)</span>
+            </div>
+            <div class="swatch sw-glass">
+              <div class="zoom-row"><span class="zoom-3x">${badgeNew(m0, { size: 'sm' })}</span></div>
+              <span class="swatch-name">Liquid Glass (零黑圈)</span>
+            </div>
+          </div>
+          <div class="state-strip">
+            ${STATES.map(st => `<div class="state-item">${badgeNew({ ...m0, state: st }, { size: 'md', tiled: true })}<span>${STATE_ZH[st]}</span></div>`).join('')}
+          </div>
+          <p class="note-list"><b>改进：</b>点移至右下角，<code>sm/md/lg</code> 压到 <code>5 / 6 / 7pt</code>；去掉发光阴影；不再需要手动传 <code>cutoutColor</code>。试着切顶部「在线静默」看在线亮屏效果。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 2: SESSION TITLE CAPSULE -->
+    <section class="section">
+      <div class="sec-head">
+        <h2><span class="sec-num">2</span>iOS 会话顶部标题胶囊（已按方案 A 落地）</h2>
+        <span class="sec-desc">点击底部 <code>HomeBook</code> 切换状态，可实时对比在线安静 vs 异常态极简圆点</span>
+      </div>
+      <div class="compare">
+        <div class="col">
+          <span class="col-tag old">⚠️ 改动前（微缩彩图 + 左上角黑圈绿点）</span>
+          <div class="phone-top">
+            <div class="phone-bg-code">
+              (G4LW3GC2T7) 签名并通过 codesign<br>
+              --verify --deep --strict 校验<br>
+              • 安装位置：<span class="hl">/Applications/Hermesh.app</span><br>
+              （已重新启动，渲染进程 <span class="hl">--hermesh-</span>
+            </div>
+            <div class="phone-bar">
+              <div class="glass-circle">☰</div>
+              <div class="glass-pill">
+                <div class="t1">Mac与iOS打包发布</div>
+                <div class="t2">
+                  <span class="old-mini">${badgeOld(m0, { size: 'sm' })}</span>
+                  <span>${m0.name}/hermesh</span>
+                </div>
+              </div>
+              <div class="glass-circle">⋯</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="col">
+          <span class="col-tag new">✨ 方案 A（在线纯文字 · 异常态居中无框 5.5pt 小点）</span>
+          <div class="phone-top">
+            <div class="phone-bg-code">
+              (G4LW3GC2T7) 签名并通过 codesign<br>
+              --verify --deep --strict 校验<br>
+              • 安装位置：<span class="hl">/Applications/Hermesh.app</span><br>
+              （已重新启动，渲染进程 <span class="hl">--hermesh-</span>
+            </div>
+            <div class="phone-bar">
+              <div class="glass-circle">☰</div>
+              <div class="glass-pill">
+                <div class="t1">Mac与iOS打包发布</div>
+                <div class="t2">
+                  ${m0.state !== 'online' ? `<i class="inline-dot ${m0.state}"></i>` : ''}
+                  <span>${m0.name}/hermesh</span>
+                </div>
+              </div>
+              <div class="glass-circle">⋯</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 3: CHIPS & CAPSULES (SUBTRACTION) -->
+    <section class="section">
+      <div class="sec-head">
+        <h2><span class="sec-num">3</span>紧凑胶囊与筛选 Chip（按场景做减法）</h2>
+        <span class="sec-desc"><code>SearchSheet</code> 筛选历史、<code>HerCapsule</code> 离线文案已自带状态、<code>SessionsHub</code> 蓝底胶囊穿帮修复</span>
+      </div>
+      <div class="compare">
+        <div class="col">
+          <span class="col-tag old">⚠️ 当前现状（全员挂角标 + 底色错配）</span>
+          <div class="mock-card">
+            <span class="mock-label">SearchSheet · 搜索筛选 Chip（历史会话不需实时连线点）</span>
+            <div class="chip-row">
+              <span class="search-chip active">${badgeOld(m0, { size: 'sm' })}<span>${m0.name}</span><span style="font-size:10px;opacity:.7">▾</span></span>
+              <span class="search-chip idle">状态 ▾</span>
+              <span class="search-chip idle">项目 ▾</span>
+            </div>
+          </div>
+          <div class="mock-card">
+            <span class="mock-label">HerCapsule · 离线毛玻璃胶囊（文案已写 Offline，圆点冗余且黑圈穿帮）</span>
+            <div class="chip-row">
+              <span class="her-cap">${badgeOld({ ...m2, state: 'offline' }, { size: 'sm' })}<span>Offline · seen 4m</span></span>
+            </div>
+          </div>
+          <div class="mock-card">
+            <span class="mock-label">SessionsHubView · 机器筛选胶囊（选中蓝底仍用黑/白描边）</span>
+            <div class="chip-row">
+              <span class="hub-pill sel">${badgeOld(m0, { size: 'sm' })}<span>${m0.name}</span></span>
+              <span class="hub-pill">${badgeOld(m1, { size: 'sm' })}<span>${m1.name}</span>${m1.state !== 'online' ? `<span class="hub-tag">${STATE_ZH[m1.state]}</span>` : ''}</span>
+              <span class="hub-pill ${m2.state === 'offline' ? 'off' : ''}">${badgeOld(m2, { size: 'sm' })}<span>${m2.name}</span></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="col">
+          <span class="col-tag new">✨ 精修版（去冗余角标 + 真透明挖孔）</span>
+          <div class="mock-card">
+            <span class="mock-label">SearchSheet · showDot: false（只留纯净设备图标）</span>
+            <div class="chip-row">
+              <span class="search-chip active">${badgeNew(m0, { size: 'sm', showDot: false })}<span>${m0.name}</span><span style="font-size:10px;opacity:.7">▾</span></span>
+              <span class="search-chip idle">状态 ▾</span>
+              <span class="search-chip idle">项目 ▾</span>
+            </div>
+          </div>
+          <div class="mock-card">
+            <span class="mock-label">HerCapsule · showDot: false（暗态熄屏图标 + Offline 文案自洽）</span>
+            <div class="chip-row">
+              <span class="her-cap">${badgeNew({ ...m2, state: 'offline' }, { size: 'sm', showDot: false })}<span>Offline · seen 4m</span></span>
+            </div>
+          </div>
+          <div class="mock-card">
+            <span class="mock-label">SessionsHubView · 右下角真挖孔小点（或在线静默）</span>
+            <div class="chip-row">
+              <span class="hub-pill sel">${badgeNew(m0, { size: 'sm' })}<span>${m0.name}</span></span>
+              <span class="hub-pill">${badgeNew(m1, { size: 'sm' })}<span>${m1.name}</span>${m1.state !== 'online' ? `<span class="hub-tag ${m1.state === 'unreachable' ? 'err' : ''}">${STATE_ZH[m1.state]}</span>` : ''}</span>
+              <span class="hub-pill ${m2.state === 'offline' ? 'off' : ''}">${badgeNew(m2, { size: 'sm' })}<span>${m2.name}</span></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 4: iOS POPOVER, LIST, DRAWER -->
+    <section class="section">
+      <div class="sec-head">
+        <h2><span class="sec-num">4</span>iOS 环境切换弹窗、机器列表 &amp; 侧边栏分组</h2>
+        <span class="sec-desc">核心环境管理场景保留完整 3D 硬件徽标，对比左上角 vs 右下角与「在线静默」观感</span>
+      </div>
+      <div class="compare">
+        <div class="col">
+          <span class="col-tag old">⚠️ 当前现状</span>
+          <div class="ios-pop">
+            <div class="ios-pop-hd">Environment</div>
+            ${machines.map((m, i) => `
+              <div class="ios-pop-row">
+                <span class="ck">${i === 0 ? '✓' : ''}</span>
+                ${badgeOld(m, { size: 'md', tiled: true, cut: 'var(--i-pop)' })}
+                <span class="nm ${isLit(m.state) ? '' : 'off'}">${m.name}</span>
+                ${m.unread ? `<span class="unread">${m.unread}</span>` : `<span class="cnt">${m.sessions}</span>`}
+              </div>
+            `).join('')}
+          </div>
+          <div class="ios-list">
+            ${machines.slice(0, 3).map(m => `
+              <div class="ios-row">
+                ${badgeOld(m, { size: 'lg', tiled: true, cut: 'var(--i-card)' })}
+                <div class="ios-row-meta">
+                  <div class="ios-row-title ${isLit(m.state) ? '' : 'off'}">${m.name}</div>
+                  <div class="ios-row-sub">${STATE_ZH[m.state]} · ${m.agents}</div>
+                </div>
+                <span style="color:var(--l3)">›</span>
+              </div>
+            `).join('')}
+          </div>
+          <div class="drawer-grp">
+            <div class="drawer-hdr">${badgeOld(m0, { size: 'sm', cut: 'var(--i-sec)' })}<span>${m0.name}</span><span style="font-size:10px;opacity:.6">▾</span></div>
+            <div class="drawer-sess"><span>Mac与iOS打包发布</span><span>2m</span></div>
+            <div class="drawer-hdr" style="margin-top:4px">${badgeOld(m2, { size: 'sm', cut: 'var(--i-sec)' })}<span>${m2.name}</span><span style="font-size:10px;opacity:.6">▾</span></div>
+          </div>
+        </div>
+
+        <div class="col">
+          <span class="col-tag new">✨ 精修版</span>
+          <div class="ios-pop">
+            <div class="ios-pop-hd">Environment</div>
+            ${machines.map((m, i) => `
+              <div class="ios-pop-row">
+                <span class="ck">${i === 0 ? '✓' : ''}</span>
+                ${badgeNew(m, { size: 'md', tiled: true })}
+                <span class="nm ${isLit(m.state) ? '' : 'off'}">${m.name}</span>
+                ${m.unread ? `<span class="unread">${m.unread}</span>` : `<span class="cnt">${m.sessions}</span>`}
+              </div>
+            `).join('')}
+          </div>
+          <div class="ios-list">
+            ${machines.slice(0, 3).map(m => `
+              <div class="ios-row">
+                ${badgeNew(m, { size: 'lg', tiled: true })}
+                <div class="ios-row-meta">
+                  <div class="ios-row-title ${isLit(m.state) ? '' : 'off'}">${m.name}</div>
+                  <div class="ios-row-sub">${STATE_ZH[m.state]} · ${m.agents}</div>
+                </div>
+                <span style="color:var(--l3)">›</span>
+              </div>
+            `).join('')}
+          </div>
+          <div class="drawer-grp">
+            <div class="drawer-hdr">${badgeNew(m0, { size: 'sm' })}<span>${m0.name}</span><span style="font-size:10px;opacity:.6">▾</span></div>
+            <div class="drawer-sess"><span>Mac与iOS打包发布</span><span>2m</span></div>
+            <div class="drawer-hdr" style="margin-top:4px">${badgeNew(m2, { size: 'sm' })}<span>${m2.name}</span><span style="font-size:10px;opacity:.6">▾</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 5: DESKTOP (macOS) -->
+    <section class="section">
+      <div class="sec-head">
+        <h2><span class="sec-num">5</span>Desktop (macOS) 同步对照：侧边栏、筛选与拓扑节点</h2>
+        <span class="sec-desc">如果双端同步精修，CSS 用 <code>mask-image</code> 挖孔即可零 <code>--dot-cut</code> 适配所有面板底色</span>
+      </div>
+      <div class="compare">
+        <div class="col">
+          <span class="col-tag old">⚠️ Desktop 现状</span>
+          <div class="mac-win">
+            <div class="mac-side">
+              <div class="mac-grp">${badgeOld(m0, { size: 'sm', cut: 'var(--side)' })}<span>${m0.name}</span></div>
+              <div class="mac-item sel">Mac与iOS打包发布</div>
+              <div class="mac-item">Badge 视觉精修</div>
+              <div class="mac-grp" style="margin-top:6px">${badgeOld(m1, { size: 'sm', cut: 'var(--side)' })}<span>${m1.name}</span></div>
+              <div class="mac-item">Relay 压测</div>
+              <div class="mac-grp" style="margin-top:6px">${badgeOld(m2, { size: 'sm', cut: 'var(--side)' })}<span>${m2.name}</span></div>
+            </div>
+            <div class="mac-main">
+              <div class="mac-toolbar">
+                <span class="search-chip active">${badgeOld(m0, { size: 'sm', cut: 'var(--win)' })}<span>${m0.name}</span></span>
+                <span class="search-chip idle">全部项目 ▾</span>
+              </div>
+              <div class="mac-map-grid">
+                ${machines.map(m => `
+                  <div class="mac-node">
+                    <div class="mac-node-hd">${badgeOld(m, { size: 'md', tiled: true, cut: 'var(--win2)' })}<span>${m.name}</span></div>
+                    <div class="mac-node-sub">${STATE_ZH[m.state]} · ${m.sessions} 个会话</div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="col">
+          <span class="col-tag new">✨ Desktop 精修版</span>
+          <div class="mac-win">
+            <div class="mac-side">
+              <div class="mac-grp">${badgeNew(m0, { size: 'sm' })}<span>${m0.name}</span></div>
+              <div class="mac-item sel">Mac与iOS打包发布</div>
+              <div class="mac-item">Badge 视觉精修</div>
+              <div class="mac-grp" style="margin-top:6px">${badgeNew(m1, { size: 'sm' })}<span>${m1.name}</span></div>
+              <div class="mac-item">Relay 压测</div>
+              <div class="mac-grp" style="margin-top:6px">${badgeNew(m2, { size: 'sm' })}<span>${m2.name}</span></div>
+            </div>
+            <div class="mac-main">
+              <div class="mac-toolbar">
+                <span class="search-chip active">${badgeNew(m0, { size: 'sm', showDot: false })}<span>${m0.name}</span></span>
+                <span class="search-chip idle">全部项目 ▾</span>
+              </div>
+              <div class="mac-map-grid">
+                ${machines.map(m => `
+                  <div class="mac-node">
+                    <div class="mac-node-hd">${badgeNew(m, { size: 'md', tiled: true })}<span>${m.name}</span></div>
+                    <div class="mac-node-sub">${STATE_ZH[m.state]} · ${m.sessions} 个会话</div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  `;
+
+  renderDock();
+}
+
+render();
+</script>
+</body>
+</html>

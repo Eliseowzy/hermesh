@@ -870,16 +870,16 @@ struct SessionBar: View {
     }
 
     private func capsule(_ title: String, _ place: String, machine: Machine? = nil) -> some View {
-        VStack(spacing: 1) {
+        let state = machine.map { model.environmentState($0) }
+        return VStack(spacing: 1) {
             Text(verbatim: title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
             if sync && model.shownSync != nil {
                 SyncLine(small: true)
             } else {
-                HStack(spacing: 4) {
-                    if let machine {
-                        EnvironmentBadge(machine: machine, size: .sm, tiled: false)
-                            .scaleEffect(0.76)
-                            .frame(width: 13, height: 13)
+                HStack(spacing: 5) {
+                    if state == .offline {
+                        EnvironmentStatusDot(state: .offline, dotSize: 5.5)
+                            .accessibilityHidden(true)
                     }
                     Text(verbatim: place).font(.caption2).foregroundStyle(.secondary)
                 }

@@ -67,7 +67,7 @@ struct HerCapsule: View {
             // Offline, before anything: the machine's own icon, faded as the session list fades it, and when it was last seen.
             still(identifier: "her-cap") {
                 HStack(spacing: 7) {
-                    EnvironmentBadge(machine: machine, explicitState: .offline, size: .sm, tiled: false)
+                    EnvironmentBadge(machine: machine, explicitState: .offline, size: .sm, tiled: false, showDot: false)
                     Text(seen.map { String(localized: "Offline · seen \(agoText($0, now: model.now))") } ?? String(localized: "Offline"))
                         .lineLimit(1)
                 }

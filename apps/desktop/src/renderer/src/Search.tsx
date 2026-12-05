@@ -310,7 +310,7 @@ export function SearchPalette({ leaving = false }: { leaving?: boolean }) {
                       setOpenMenu((cur) => (cur?.key === key ? null : { key, anchor }));
                     }}
                   >
-                    {activeMachine ? <EnvironmentBadge machine={activeMachine} size="sm" /> : def.icon && <Icon name={def.icon} className="xs" />}
+                    {activeMachine ? <EnvironmentBadge machine={activeMachine} size="sm" showDot={false} /> : def.icon && <Icon name={def.icon} className="xs" />}
                     <span>{val ? t("search.activeChip", { label: def.label, value: activeLabel }) : def.label}</span>
                     {!val && <Icon name="chevD" className="chev" />}
                   </button>

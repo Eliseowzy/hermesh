@@ -79,8 +79,7 @@ struct SessionInfoSheet: View {
                                 EnvironmentBadge(
                                     machine: model.machines.first { $0.machineID == s.machineID },
                                     size: .sm,
-                                    tiled: false,
-                                    cutoutColor: Color(.secondarySystemGroupedBackground)
+                                    tiled: false
                                 )
                                 Text("\(model.machineName(s.machineID)) / \(s.projectID)")
                             }

@@ -88,7 +88,7 @@ struct MachineRow: View {
         let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))
         layout {
             HStack(spacing: 12) {
-                EnvironmentBadge(machine: m, explicitState: st, size: .lg, tiled: true, cutoutColor: Color(.secondarySystemGroupedBackground))
+                EnvironmentBadge(machine: m, explicitState: st, size: .lg, tiled: true)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 5) {
                         Text(m.machineName)

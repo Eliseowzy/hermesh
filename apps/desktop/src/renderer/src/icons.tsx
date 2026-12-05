@@ -462,7 +462,7 @@ export function DeviceIcon({
   );
 }
 
-/** Unified environment hardware badge with Lit/Unlit craft artwork and top-left corner status dot. */
+/** Unified environment hardware badge with Lit/Unlit craft artwork and bottom-right corner status dot. */
 export function EnvironmentBadge({
   machine,
   state: explicitState,
@@ -483,11 +483,13 @@ export function EnvironmentBadge({
   const standby = st === "connecting" || st === "paused";
   return (
     <span
-      className={`env-badge env-${size} ${tiled ? "tiled" : ""} ${lit ? "is-lit" : "is-unlit"} ${standby ? "st-standby" : ""} ${className}`.trim()}
+      className={`env-badge env-${size} ${tiled ? "tiled" : ""} ${showDot ? "has-dot" : ""} ${lit ? "is-lit" : "is-unlit"} ${standby ? "st-standby" : ""} ${className}`.trim()}
       data-env-state={st}
       data-env-lit={lit ? "true" : "false"}
     >
-      <DeviceIcon machine={machine} lit={lit} className="env-dev-art" />
+      <span className="env-badge-body">
+        <DeviceIcon machine={machine} lit={lit} className="env-dev-art" />
+      </span>
       {showDot && <i className={`env-st-dot ${st}`} aria-hidden="true" />}
     </span>
   );

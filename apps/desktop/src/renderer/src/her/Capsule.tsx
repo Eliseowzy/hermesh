@@ -55,7 +55,7 @@ export function Capsule({ view, name }: { view?: SessionView | null; name: strin
   if (state.kind === "offline") {
     return (
       <div className="her-cap still off" role="status" data-testid="her-cap">
-        <EnvironmentBadge machine={her.machine} state="offline" size="sm" className="her-cap-dev" />
+        <EnvironmentBadge machine={her.machine} state="offline" size="sm" showDot={false} className="her-cap-dev" />
         <span className="her-cap-t">{state.seen ? t("her:cap.offlineSeen", { ago: agoText(state.seen, now) }) : t("her:cap.offline")}</span>
       </div>
     );

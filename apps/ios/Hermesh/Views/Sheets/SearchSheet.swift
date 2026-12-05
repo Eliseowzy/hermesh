@@ -241,7 +241,7 @@ struct SearchSheet: View {
         } label: {
             HStack(spacing: 5) {
                 if let activeMachine {
-                    EnvironmentBadge(machine: activeMachine, size: .sm, tiled: false)
+                    EnvironmentBadge(machine: activeMachine, size: .sm, tiled: false, showDot: false)
                 }
                 Text(active ? model.machineName(filter.machine) : String(localized: "Environment"))
                     .font(.footnote.weight(active ? .semibold : .medium))

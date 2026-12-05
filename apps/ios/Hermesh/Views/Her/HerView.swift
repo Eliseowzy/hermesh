@@ -197,7 +197,7 @@ struct HerEnvPlace: View {
             HStack(spacing: 6) {
                 Button { picking = true } label: {
                     HStack(spacing: 6) {
-                        EnvironmentBadge(machine: machine, size: .sm, tiled: false, cutoutColor: Color(.secondarySystemBackground))
+                        EnvironmentBadge(machine: machine, size: .sm, tiled: false)
                         Text(machine.machineName)
                             .foregroundStyle(curLit ? .primary : .secondary)
                             .lineLimit(1)
@@ -250,7 +250,7 @@ struct HerEnvPlace: View {
                 if let e = herUnreadElsewhere(model.machines, excluding: machine.machineID).first {
                     Button { go(e.machineID) } label: {
                         HStack(spacing: 6) {
-                            EnvironmentBadge(machine: e, size: .sm, tiled: false, cutoutColor: Color(.secondarySystemBackground))
+                            EnvironmentBadge(machine: e, size: .sm, tiled: false)
                             Text("\(Int(e.her.unread)) unread on \(e.machineName)").lineLimit(1)
                         }
                         .font(.footnote).foregroundStyle(.secondary)

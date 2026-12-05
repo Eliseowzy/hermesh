@@ -641,7 +641,7 @@ struct HerChoices: View {
         let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 12))
         return layout {
             HStack(spacing: 12) {
-                EnvironmentBadge(machine: m, size: .lg, tiled: true, cutoutColor: Color(.secondarySystemBackground))
+                EnvironmentBadge(machine: m, size: .lg, tiled: true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(m.machineName).font(.subheadline.weight(.semibold))
                     if !detail.isEmpty {

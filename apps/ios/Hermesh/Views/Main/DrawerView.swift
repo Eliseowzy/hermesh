@@ -526,7 +526,7 @@ struct MenuSessions: View {
             HStack(spacing: 6) {
                 if section.grouping == .machine {
                     let machine = model.machines.first { $0.machineID == section.key }
-                    EnvironmentBadge(machine: machine, size: .sm, tiled: false, cutoutColor: Color(.secondarySystemBackground))
+                    EnvironmentBadge(machine: machine, size: .sm, tiled: false)
                 }
                 Text(title(section))
                 Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)

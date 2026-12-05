@@ -927,8 +927,7 @@ private struct DiagnosticRow: View {
                     EnvironmentBadge(
                         machine: machine,
                         size: .lg,
-                        tiled: true,
-                        cutoutColor: Color(.secondarySystemGroupedBackground)
+                        tiled: true
                     )
                 } else {
                     Image(systemName: symbol)

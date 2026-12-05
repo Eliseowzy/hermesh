@@ -285,7 +285,7 @@ struct EnvironmentView: View {
             }
             Text(platformText(m.status.platform)).font(.subheadline).foregroundStyle(.secondary)
             HStack(spacing: 6) {
-                EnvironmentStatusDot(state: st, dotSize: 7.5, cutout: Color(.secondarySystemGroupedBackground))
+                EnvironmentStatusDot(state: st, dotSize: 6.5)
                 if !m.online {
                     Text("Offline · last online \(m.hasLastSeen ? agoText(m.lastSeen.date, now: model.now) : String(localized: "a long time ago"))")
                 } else if m.status.paused {

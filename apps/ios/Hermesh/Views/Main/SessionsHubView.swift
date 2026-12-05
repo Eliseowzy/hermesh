@@ -467,7 +467,6 @@ struct SessionsHubView: View {
                     explicitState: badgeState(for: st),
                     size: .sm,
                     tiled: false,
-                    cutoutColor: Color(.systemBackground),
                     animationsPaused: animPaused
                 )
                 Text(verbatim: m.machineName)

@@ -591,8 +591,7 @@ struct HerEnvironmentRow: View {
                     machine: environment,
                     explicitState: st,
                     size: .md,
-                    tiled: true,
-                    cutoutColor: Color(.secondarySystemGroupedBackground)
+                    tiled: true
                 )
                 Text(environment.machineName)
                     .foregroundStyle(st.isLit ? .primary : .secondary)

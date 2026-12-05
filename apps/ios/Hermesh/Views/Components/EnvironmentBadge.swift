@@ -82,16 +82,34 @@ enum EnvironmentBadgeSize {
 
     var dotSize: CGFloat {
         switch self {
-        case .sm: 6.8
-        case .md: 7.2
-        case .lg: 8.0
-        case .hero: 9.0
+        case .sm: 5.0
+        case .md: 6.0
+        case .lg: 7.0
+        case .hero: 8.0
+        }
+    }
+
+    var cutoutRing: CGFloat {
+        switch self {
+        case .sm: 1.15
+        case .md: 1.3
+        case .lg: 1.45
+        case .hero: 1.8
+        }
+    }
+
+    func dotOffset(tiled: Bool) -> CGFloat {
+        switch self {
+        case .sm: tiled ? 2.0 : 1.5
+        case .md: tiled ? 2.5 : 1.8
+        case .lg: tiled ? 2.8 : 2.0
+        case .hero: tiled ? 3.2 : 2.4
         }
     }
 }
 
 /// Unified hardware/OS environment badge with Lit (powered-on) vs Unlit (powered-off) craft artwork
-/// and top-leading real-time connection status dot.
+/// and bottom-trailing real-time connection status dot with true alpha cutout.
 struct EnvironmentBadge: View {
     @Environment(AppModel.self) private var model: AppModel?
     @Environment(\.colorScheme) private var scheme
@@ -102,7 +120,6 @@ struct EnvironmentBadge: View {
     var size: EnvironmentBadgeSize = .md
     var tiled = false
     var showDot = true
-    var cutoutColor: Color = Color(.systemBackground)
     var animationsPaused = false
 
     private var resolvedState: EnvironmentConnectionState {
@@ -116,6 +133,8 @@ struct EnvironmentBadge: View {
         let lit = st.isLit
         let dim = tiled ? size.box : size.bareBox
         let shape = RoundedRectangle(cornerRadius: size.cornerRadius, style: .continuous)
+        let dotOff = size.dotOffset(tiled: tiled)
+        let cutDiam = size.dotSize + size.cutoutRing * 2
 
         ZStack {
             if tiled {
@@ -151,26 +170,39 @@ struct EnvironmentBadge: View {
                 .opacity(st.isStandby ? 0.88 : 1)
         }
         .frame(width: dim, height: dim)
-        .overlay(alignment: .topLeading) {
+        .overlay(alignment: .bottomTrailing) {
+            if showDot {
+                Color.clear
+                    .frame(width: size.dotSize, height: size.dotSize)
+                    .overlay {
+                        Circle()
+                            .frame(width: cutDiam, height: cutDiam)
+                    }
+                    .offset(x: dotOff, y: dotOff)
+                    .blendMode(.destinationOut)
+            }
+        }
+        .compositingGroup()
+        .overlay(alignment: .bottomTrailing) {
             if showDot {
                 EnvironmentStatusDot(
                     state: st,
                     dotSize: size.dotSize,
-                    cutout: cutoutColor,
+                    cutout: nil,
                     paused: animationsPaused || scenePhase != .active
                 )
-                .offset(x: tiled ? -2.5 : -2.2, y: tiled ? -2.5 : -2.0)
+                .offset(x: dotOff, y: dotOff)
             }
         }
         .accessibilityHidden(true)
     }
 }
 
-/// Top-leading corner connection status dot shared across capsules, popovers, rows, and map nodes.
+/// Connection status dot shared across badges, popovers, rows, headers, and map nodes.
 struct EnvironmentStatusDot: View {
     let state: EnvironmentConnectionState
-    var dotSize: CGFloat = 7
-    var cutout: Color = Color(.systemBackground)
+    var dotSize: CGFloat = 6
+    var cutout: Color? = nil
     var paused = false
 
     var body: some View {
@@ -179,27 +211,31 @@ struct EnvironmentStatusDot: View {
             Circle()
                 .fill(Color.green)
                 .frame(width: dotSize, height: dotSize)
-                .overlay { Circle().strokeBorder(cutout, lineWidth: 1.4) }
-                .shadow(color: Color.green.opacity(0.45), radius: 2.2)
+                .overlay {
+                    if let cutout { Circle().strokeBorder(cutout, lineWidth: 1.4) }
+                }
         case .slow, .paused:
             Circle()
                 .fill(Color.orange)
                 .frame(width: dotSize, height: dotSize)
-                .overlay { Circle().strokeBorder(cutout, lineWidth: 1.4) }
+                .overlay {
+                    if let cutout { Circle().strokeBorder(cutout, lineWidth: 1.4) }
+                }
         case .connecting:
-            PulsingMachineDot(color: .orange, paused: paused, dotSize: dotSize)
+            PulsingMachineDot(color: .orange, paused: paused, dotSize: dotSize, cutout: cutout)
                 .frame(width: dotSize, height: dotSize)
         case .unreachable:
             Circle()
                 .fill(Color.red)
                 .frame(width: dotSize, height: dotSize)
-                .overlay { Circle().strokeBorder(cutout, lineWidth: 1.4) }
-                .shadow(color: Color.red.opacity(0.42), radius: 2.0)
+                .overlay {
+                    if let cutout { Circle().strokeBorder(cutout, lineWidth: 1.4) }
+                }
         case .offline:
             Circle()
-                .fill(cutout)
+                .fill(cutout ?? .clear)
                 .frame(width: dotSize, height: dotSize)
-                .overlay { Circle().strokeBorder(Color.secondary.opacity(0.75), lineWidth: 1.4) }
+                .overlay { Circle().strokeBorder(Color.secondary.opacity(0.75), lineWidth: 1.25) }
         }
     }
 }
@@ -208,22 +244,31 @@ struct EnvironmentStatusDot: View {
 struct PulsingMachineDot: View {
     let color: Color
     let paused: Bool
-    var dotSize: CGFloat = 7
+    var dotSize: CGFloat = 6
+    var cutout: Color? = nil
     @Environment(\.accessibilityReduceMotion) private var still
+
+    private struct LoopKey: Hashable {
+        let color: UIColor
+        let cutout: UIColor?
+        let dotSize: CGFloat
+    }
 
     var body: some View {
         if still || paused {
             Circle()
                 .fill(color)
                 .frame(width: dotSize, height: dotSize)
-                .overlay { Circle().strokeBorder(Color(.systemBackground), lineWidth: 1.4) }
+                .overlay {
+                    if let cutout { Circle().strokeBorder(cutout, lineWidth: 1.4) }
+                }
         } else {
-            LayerLoop(key: UIColor(color)) { c in
+            LayerLoop(key: LoopKey(color: UIColor(color), cutout: cutout.map(UIColor.init), dotSize: dotSize)) { c in
                 let d = dotSize
                 let dot = CGRect(x: (c.size.width - d) / 2, y: (c.size.height - d) / 2, width: d, height: d)
                 let fill = c.color(UIColor(color))
-                let halo = CAShapeLayer(), core = CAShapeLayer(), edge = CAShapeLayer()
-                for l in [halo, core, edge] {
+                let halo = CAShapeLayer(), core = CAShapeLayer()
+                for l in [halo, core] {
                     l.frame = dot
                     l.path = UIBezierPath(ovalIn: l.bounds).cgPath
                     c.host.addSublayer(l)
@@ -231,10 +276,15 @@ struct PulsingMachineDot: View {
                 halo.fillColor = fill
                 halo.opacity = 0
                 core.fillColor = fill
-                edge.path = UIBezierPath(ovalIn: edge.bounds.insetBy(dx: 0.65, dy: 0.65)).cgPath
-                edge.fillColor = nil
-                edge.strokeColor = c.color(.systemBackground)
-                edge.lineWidth = 1.3
+                if let cutout {
+                    let edge = CAShapeLayer()
+                    edge.frame = dot
+                    edge.path = UIBezierPath(ovalIn: edge.bounds.insetBy(dx: 0.65, dy: 0.65)).cgPath
+                    edge.fillColor = nil
+                    edge.strokeColor = c.color(UIColor(cutout))
+                    edge.lineWidth = 1.3
+                    c.host.addSublayer(edge)
+                }
                 c.loop(c.basic("transform.scale", from: 1, to: 12.0 / 7, duration: 0.625, timing: .sine, reverses: true), on: halo, key: "grow", period: 1.25)
                 c.loop(c.basic("opacity", from: 0.34, to: 0, duration: 0.625, timing: .sine, reverses: true), on: halo, key: "fade", period: 1.25)
                 c.loop(c.basic("opacity", from: 0.48, to: 1, duration: 0.625, timing: .sine, reverses: true), on: core, key: "glow", period: 1.25)
@@ -675,7 +725,7 @@ struct EnvironmentPopoverRow: View {
                     .opacity(selected ? 1 : 0)
                     .frame(width: 14)
 
-                EnvironmentBadge(machine: machine, explicitState: st, size: .md, tiled: true, cutoutColor: Color(.secondarySystemBackground))
+                EnvironmentBadge(machine: machine, explicitState: st, size: .md, tiled: true)
 
                 Text(verbatim: name)
                     .font(.subheadline.weight(st.isLit ? .medium : .regular))

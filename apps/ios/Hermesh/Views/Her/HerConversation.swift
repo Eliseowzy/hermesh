@@ -108,12 +108,41 @@ struct HerConversation: View {
                           let view = scrollView.view else { return }
                     view.contentOffset.y += now.height - was.height
                 }
-                .onScrollPhaseChange { _, phase in
-                    scrolling = phase == .interacting || phase == .decelerating
-                    animating = phase == .animating
+                .onScrollPhaseChange { oldPhase, newPhase, context in
+                    let active = newPhase == .interacting || newPhase == .decelerating
+                    let wasActive = oldPhase == .interacting || oldPhase == .decelerating
+                    scrolling = active
+                    animating = newPhase == .animating
+                    let g = context.geometry
+                    let d = fromEnd(g)
+                    if active || wasActive {
+                        if d >= 80 { atEnd = false } else if !active { atEnd = true }
+                    } else if oldPhase == .animating && newPhase == .idle && d >= 80 {
+                        atEnd = false
+                    }
+                    if g.containerSize.height > 0 && g.contentSize.height > g.containerSize.height {
+                        if d <= 10 {
+                            far.up = false
+                        } else if d > 20 && (active || wasActive || !atEnd) {
+                            far.up = true
+                        }
+                    } else {
+                        far.up = false
+                    }
                 }
                 .onScrollGeometryChange(for: Bool.self) { fromEnd($0) < 80 } action: { _, end in
-                    if scrolling { atEnd = end }
+                    if userInteracting { atEnd = end }
+                }
+                .onScrollGeometryChange(for: Int.self) { g in
+                    guard g.containerSize.height > 0, g.contentSize.height > g.containerSize.height else { return 0 }
+                    let d = fromEnd(g)
+                    return d > 20 ? 2 : (d <= 10 ? 0 : 1)
+                } action: { was, zone in
+                    if zone == 0 {
+                        far.up = false
+                    } else if zone == 2, userInteracting || !atEnd || (animating && was < 2) {
+                        far.up = true
+                    }
                 }
                 // As it grows, and as less of it shows (the keyboard comes up, or top/bottom bars settle): what was last stays in view,
                 // and if an idle snapshot reload shrank content while scrolled up, keep offset clamped within bounds.
@@ -145,12 +174,13 @@ struct HerConversation: View {
                 // bar's soft edge stays on the box alone and what scrolls under this row is not blurred; and "to the
                 // end", laid out past it, keeps its place over the box.
                 .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if !archived && asking == nil && elsewhere { HerEnvPlace(machine: machine) }
+                    if !archived && asking == nil && elsewhere { HerEnvBar(machine: machine, far: far) }
                 }
                 .overlay(alignment: .bottom) {
                     if !archived {
                         HerToEnd(far: far) {
                             atEnd = true
+                            if still { far.up = false }
                             withAnimation(still ? nil : .smooth) { position.scrollTo(edge: .bottom) }
                         }
                     }
@@ -203,6 +233,7 @@ struct HerConversation: View {
             animating = false
             atEnd = true
             far.away = false
+            far.up = false
             scheduleAlign()
         }
         .onChange(of: openedModel) {
@@ -327,10 +358,21 @@ private struct HerScrollFinder: UIViewRepresentable {
     }
 }
 
-/// Whether the conversation is scrolled well up from its end, kept apart from the conversation's own state: the
-/// button back is all that shows it, and all that is drawn again as it changes, while the conversation scrolls.
+/// Whether the conversation is scrolled up from its end (`up`, dimming the environment row so reading is undisturbed)
+/// or well up (`away`, showing the button back), kept apart from the conversation's own state so only those chrome
+/// views redraw while the conversation scrolls.
 @Observable private final class HerFar {
     var away = false
+    var up = false
+}
+
+private struct HerEnvBar: View {
+    let machine: HerMachine
+    let far: HerFar
+
+    var body: some View {
+        HerEnvPlace(machine: machine, dimmed: far.up)
+    }
 }
 
 /// The button back to the end, over what stands at the conversation's bottom.

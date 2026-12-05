@@ -10,7 +10,9 @@ final class HerScrollUITests: XCTestCase {
 
     override func setUp() {
         continueAfterFailure = false
-        if name.contains("testLeaveAndReenterHerConversationIsNeverBlank") {
+        if name.contains("testLeaveAndReenterHerConversationIsNeverBlank")
+            || name.contains("testEnvironmentPillFadesOnScroll")
+        {
             return
         }
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-HerDemo", "40"]
@@ -93,6 +95,57 @@ final class HerScrollUITests: XCTestCase {
         XCTAssertTrue(app.buttons["to-end"].waitForNonExistence(timeout: 5), "at the end")
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "Her: sent from up the conversation"; shot.lifetime = .keepAlways; add(shot)
+    }
+
+    /// Over Her's box with more than one environment: solid at the conversation's end, faded once scrolled up so the
+    /// conversation reads through it undisturbed, lit while its popover is open, and solid again back at the end.
+    func testEnvironmentPillFadesOnScrollAndRestoresAtBottom() {
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-HerDemo", "40", "-DemoTwoHerEnvironments"]
+        app.launch()
+        tap("try-demo")
+        tap("menu")
+        tap("her-place")
+        let env = app.buttons["her-env"]
+        XCTAssertTrue(composer.waitForExistence(timeout: 20) && env.waitForExistence(timeout: 10), "Her's conversation with environment pill")
+        XCTAssertTrue(waitUntil { self.lastMessage.isHittable && !self.app.buttons["to-end"].exists }, "opened at its end")
+        usleep(300_000)
+
+        let baselineShot = XCUIScreen.main.screenshot().image
+        let bgLuma = sampleBackgroundLuma(image: baselineShot)
+        let glyphPoints = highContrastPixels(in: env.frame, image: baselineShot, bgLuma: bgLuma, minDelta: 150)
+        XCTAssertGreaterThan(glyphPoints.count, 20, "rendered label glyphs inside her-env at bottom (bgLuma=\(bgLuma))")
+        let bottomContrast = medianContrast(at: glyphPoints, in: baselineShot, bgLuma: bgLuma)
+        XCTAssertGreaterThan(bottomContrast, 170, "her-env is solid at the bottom (contrast=\(bottomContrast))")
+
+        // Scroll up away from the bottom: the pill fades so underlying content reads through.
+        for _ in 0 ..< 2 { app.swipeDown() }
+        XCTAssertTrue(app.buttons["to-end"].waitForExistence(timeout: 5), "scrolled up")
+        usleep(350_000)
+        let scrolledShot = XCUIScreen.main.screenshot().image
+        let scrolledContrast = medianContrast(at: glyphPoints, in: scrolledShot, bgLuma: bgLuma)
+        XCTAssertLessThan(scrolledContrast, bottomContrast * 0.5,
+                          "her-env fades when scrolled up (bottom=\(bottomContrast) -> scrolled=\(scrolledContrast))")
+
+        // Tapping opens the popover and brings the pill back to full opacity while picking.
+        env.tap()
+        XCTAssertTrue(app.buttons["her-env-add"].waitForExistence(timeout: 5), "environment popover opened")
+        usleep(300_000)
+        let pickingContrast = medianContrast(at: glyphPoints, in: XCUIScreen.main.screenshot().image, bgLuma: bgLuma)
+        XCTAssertGreaterThan(pickingContrast, 140, "her-env is crisp while its popover is open (picking=\(pickingContrast))")
+
+        // Dismiss popover while still scrolled up: returns to faded state, then restores at the bottom.
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        XCTAssertTrue(app.buttons["her-env-add"].waitForNonExistence(timeout: 5), "popover dismissed")
+        usleep(350_000)
+        let dismissedContrast = medianContrast(at: glyphPoints, in: XCUIScreen.main.screenshot().image, bgLuma: bgLuma)
+        XCTAssertLessThan(dismissedContrast, bottomContrast * 0.5,
+                          "her-env fades again once popover closes while scrolled up (dismissed=\(dismissedContrast))")
+
+        tap("to-end")
+        XCTAssertTrue(app.buttons["to-end"].waitForNonExistence(timeout: 5), "returned to bottom")
+        usleep(400_000)
+        let restoredContrast = medianContrast(at: glyphPoints, in: XCUIScreen.main.screenshot().image, bgLuma: bgLuma)
+        XCTAssertGreaterThan(restoredContrast, 170, "her-env restores full opacity at the bottom (restored=\(restoredContrast))")
     }
 
     /// A conversation with nothing said yet: Her's greeting across the page, under her mark, in Chinese as in lines of
@@ -266,6 +319,44 @@ final class HerScrollUITests: XCTestCase {
         guard el.exists else { return false }
         let f = el.frame, w = window.frame
         return f.height > 4 && f.maxY > w.minY + 90 && f.minY < composer.frame.minY + 8
+    }
+
+    private func sampleBackgroundLuma(image: UIImage) -> Double {
+        guard let cg = image.cgImage, let data = cg.dataProvider?.data, let ptr = CFDataGetBytePtr(data) else { return 0 }
+        let x = Int(Double(cg.width) * 0.03), y = Int(Double(cg.height) * 0.5)
+        let off = y * cg.bytesPerRow + x * max(4, cg.bitsPerPixel / 8)
+        return 0.299 * Double(ptr[off]) + 0.587 * Double(ptr[off + 1]) + 0.114 * Double(ptr[off + 2])
+    }
+
+    private func highContrastPixels(in rect: CGRect, image: UIImage, bgLuma: Double, minDelta: Double) -> [(Int, Int)] {
+        guard let cg = image.cgImage, let data = cg.dataProvider?.data, let ptr = CFDataGetBytePtr(data) else { return [] }
+        let sx = Double(cg.width) / Double(window.frame.width)
+        let sy = Double(cg.height) / Double(window.frame.height)
+        let bpr = cg.bytesPerRow, bpp = max(4, cg.bitsPerPixel / 8)
+        let x0 = max(0, Int((rect.minX * sx).rounded(.up)))
+        let x1 = min(cg.width - 1, Int((rect.maxX * sx).rounded(.down)))
+        let y0 = max(0, Int((rect.minY * sy).rounded(.up)))
+        let y1 = min(cg.height - 1, Int((rect.maxY * sy).rounded(.down)))
+        var pts: [(Int, Int)] = []
+        for y in y0 ... y1 {
+            for x in x0 ... x1 {
+                let off = y * bpr + x * bpp
+                let luma = 0.299 * Double(ptr[off]) + 0.587 * Double(ptr[off + 1]) + 0.114 * Double(ptr[off + 2])
+                if abs(luma - bgLuma) > minDelta { pts.append((x, y)) }
+            }
+        }
+        return pts
+    }
+
+    private func medianContrast(at points: [(Int, Int)], in image: UIImage, bgLuma: Double) -> Double {
+        guard !points.isEmpty, let cg = image.cgImage, let data = cg.dataProvider?.data, let ptr = CFDataGetBytePtr(data) else { return 0 }
+        let bpr = cg.bytesPerRow, bpp = max(4, cg.bitsPerPixel / 8)
+        let deltas = points.map { x, y -> Double in
+            let off = y * bpr + x * bpp
+            let luma = 0.299 * Double(ptr[off]) + 0.587 * Double(ptr[off + 1]) + 0.114 * Double(ptr[off + 2])
+            return abs(luma - bgLuma)
+        }.sorted()
+        return deltas[deltas.count / 2]
     }
 
     private var window: XCUIElement { app.windows.firstMatch }

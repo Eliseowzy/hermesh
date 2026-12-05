@@ -187,12 +187,14 @@ struct HerEnvPlace: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var still
     let machine: HerMachine
+    var dimmed = false
     @State private var picking = false
     @State private var adding = false
 
     var body: some View {
         let envs = herEnvironments(model.machines)
         let curLit = model.environmentState(machine).isLit
+        let quiet = dimmed && !picking
         if envs.count > 1 {
             HStack(spacing: 6) {
                 Button { picking = true } label: {
@@ -206,10 +208,10 @@ struct HerEnvPlace: View {
                     }
                     .font(.footnote.weight(.medium))
                     .padding(.horizontal, 10).frame(height: 32)
-                    // Solid: the conversation scrolls under this row unblurred, and must not read through it.
+                    // Solid at the end; faded once scrolled up so the conversation reads beneath it undisturbed.
                     .background(Color(.secondarySystemBackground), in: Capsule())
                 }
-                .tint(.primary)
+                .buttonStyle(HerEnvPillStyle(quiet: quiet))
                 .accessibilityLabel(Text(verbatim: machine.machineName))
                 .accessibilityHint(Text("Shows Her’s environments"))
                 .accessibilityIdentifier("her-env")
@@ -257,7 +259,7 @@ struct HerEnvPlace: View {
                         .padding(.horizontal, 10).frame(height: 30)
                         .background(Color(.secondarySystemBackground), in: Capsule())
                     }
-                    .tint(.primary)
+                    .buttonStyle(HerEnvPillStyle(quiet: quiet))
                     .accessibilityIdentifier("her-elsewhere")
                 }
                 Spacer(minLength: 0)
@@ -271,6 +273,24 @@ struct HerEnvPlace: View {
     private func go(_ id: String) {
         guard id != machine.machineID else { return }
         withAnimation(still ? nil : .snappy(duration: 0.3)) { model.her.machine = id }
+    }
+}
+
+/// Press feedback without SwiftUI's default label-opacity flash, plus single-layer scroll fade when quiet.
+private struct HerEnvPillStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var still
+    var quiet = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .overlay {
+                Capsule().fill(Color.primary.opacity(configuration.isPressed ? 0.08 : 0))
+            }
+            .compositingGroup()
+            .opacity(quiet ? 0.24 : 1)
+            .scaleEffect(configuration.isPressed && !still ? 0.96 : 1)
+            .animation(still ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
+            .animation(still ? nil : .easeOut(duration: 0.2), value: quiet)
     }
 }
 

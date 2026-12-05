@@ -2123,3 +2123,76 @@ func TestInterruptPendingQuestionEmitsRequestResolved(t *testing.T) {
 		t.Fatalf("expected QUESTION_RESOLUTION_CANCELLED, got %v", resolvedEv.GetRequest().GetQuestionResolution())
 	}
 }
+
+func TestUpdateSessionFullAccessResolvesPendingApprovalAndQueuedRuns(t *testing.T) {
+	ctx := context.Background()
+	eng, _, _ := openTestEngine(t, t.TempDir(), time.Minute)
+	defer eng.Close()
+	repo := initGitProject(t)
+	_ = eng.SyncWorkspace("repo", repo, "main", identityv1.Workspace_WORKSPACE_IN_PLACE, "", nil)
+	owner := OwnerPrincipal("dev_owner", "Owner")
+
+	l, err := eng.StartSession(ctx, owner, &sessionv1.StartSessionRequest{
+		ProjectId:     "repo",
+		RuntimeMode:   identityv1.RuntimeMode_RUNTIME_MODE_SUPERVISED,
+		InitialPrompt: "shell npm install\nsay first_done",
+	})
+	if err != nil {
+		t.Fatalf("StartSession: %v", err)
+	}
+	sid := l.Session.SessionId
+	waiting := waitForSessionStatus(t, eng, owner, sid, sessionv1.SessionStatus_SESSION_STATUS_WAITING_INPUT)
+	reqID := waiting.GetSession().GetPendingRequestId()
+	if reqID == "" {
+		t.Fatalf("expected pending tool approval request")
+	}
+
+	if _, err := eng.DispatchMessage(ctx, owner, &sessionv1.DispatchMessageRequest{
+		CommandId:   "q_1",
+		SessionId:   sid,
+		Text:        "shell npm run build\nsay second_done",
+		Intent:      sessionv1.DispatchIntent_DISPATCH_INTENT_QUEUE,
+		RuntimeMode: identityv1.RuntimeMode_RUNTIME_MODE_SUPERVISED,
+	}); err != nil {
+		t.Fatalf("DispatchMessage queue: %v", err)
+	}
+
+	seqBefore := waiting.GetSession().GetProgress().GetLastEventSeq()
+	upd, err := eng.UpdateSession(ctx, owner, &sessionv1.UpdateSessionRequest{
+		CommandId:   "upd_full",
+		SessionId:   sid,
+		RuntimeMode: identityv1.RuntimeMode_RUNTIME_MODE_FULL_ACCESS,
+	})
+	if err != nil {
+		t.Fatalf("UpdateSession: %v", err)
+	}
+	if upd.GetSession().GetPendingRequestId() != "" {
+		t.Fatalf("expected pending request cleared by UpdateSession, got %q", upd.GetSession().GetPendingRequestId())
+	}
+
+	settled := waitForSessionStatus(t, eng, owner, sid, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+	if settled.GetSession().GetEffectiveRuntimeMode() != identityv1.RuntimeMode_RUNTIME_MODE_FULL_ACCESS {
+		t.Fatalf("expected EffectiveRuntimeMode FULL_ACCESS after queued run drained, got %v", settled.GetSession().GetEffectiveRuntimeMode())
+	}
+
+	evs, err := eng.st.EventsAfter(sid, seqBefore)
+	if err != nil {
+		t.Fatalf("EventsAfter: %v", err)
+	}
+	var sawResolved, sawSecond bool
+	for _, ev := range evs {
+		if ev.GetType() == "request.resolved" && ev.GetRequest().GetRequestId() == reqID &&
+			ev.GetRequest().GetStatus() == sessionv1.RuntimeRequestStatus_RUNTIME_REQUEST_STATUS_RESOLVED {
+			sawResolved = true
+		}
+		if strings.Contains(ev.GetItem().GetText(), "second_done") {
+			sawSecond = true
+		}
+	}
+	if !sawResolved {
+		t.Fatalf("expected request.resolved(RESOLVED) for %s when switching to FULL_ACCESS", reqID)
+	}
+	if !sawSecond {
+		t.Fatalf("expected queued second run to complete under FULL_ACCESS without pausing")
+	}
+}

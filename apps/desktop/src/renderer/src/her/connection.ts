@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { agentHistoryCursor, agentsToRead, applyEvents, fromSnapshot, mergeBots, openCallTransport, RpcClient, RpcError, sortBots, withAgentHistory, withHistory, type SessionView } from "@hermesh/her-client";
-import type { BotSummary, Event, EventClass, ModelsListResult, SessionNewResult } from "@hermesh/her-protocol";
+import type { BotSummary, Event, EventClass, ModelsListResult, PermissionMode, SessionNewResult } from "@hermesh/her-protocol";
 import type { HerWaiting, Machine } from "@hermesh/proto/local";
 import { local } from "../api";
 import { errorText } from "../store";
@@ -125,6 +125,37 @@ function keepView(key: string, session: string, view: SessionView, resumeEpoch?:
   keptViews.delete(key);
   keptViews.set(key, { session, view, ...(epoch ? { resumeEpoch: epoch } : {}) });
   if (keptViews.size > 10) keptViews.delete(keptViews.keys().next().value!);
+}
+
+export function peekHerMode(machineId: string): { botId?: string; mode?: PermissionMode } {
+  if (!machineId) return {};
+  const bots = keptEnvs.get(machineId)?.bots ?? [];
+  const botId = (bots.find((b) => b.default) ?? bots[0])?.id;
+  if (botId) {
+    const v = keptViews.get(`${machineId}\0${botId}\0`)?.view;
+    if (v?.info.permission_mode) return { botId, mode: v.info.permission_mode };
+  }
+  const prefix = `${machineId}\0`;
+  for (const [k, entry] of keptViews) {
+    if (k.startsWith(prefix) && entry.view.info.permission_mode) {
+      const parts = k.split("\0");
+      return { botId: botId ?? (parts[1] || undefined), mode: entry.view.info.permission_mode };
+    }
+  }
+  return { botId };
+}
+
+export function noteHerMode(machineId: string, mode: PermissionMode) {
+  if (!machineId) return;
+  const prefix = `${machineId}\0`;
+  for (const [k, entry] of keptViews) {
+    if (k.startsWith(prefix)) {
+      keptViews.set(k, {
+        ...entry,
+        view: { ...entry.view, info: { ...entry.view.info, permission_mode: mode } },
+      });
+    }
+  }
 }
 
 export type Conversation = {

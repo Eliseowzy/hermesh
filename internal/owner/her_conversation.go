@@ -531,6 +531,34 @@ func (s *store) herKept(machineID string) (bot, snapshot []byte, err error) {
 	return bot, snapshot, err
 }
 
+// setHerKeptPermissionMode updates the locally kept Her conversation snapshot's permission_mode
+// when the owner switches Her's assistant mode from a page that does not hold bots/open.
+func (s *store) setHerKeptPermissionMode(machineID, botID, mode string) {
+	if s == nil || s.db == nil || machineID == "" || mode == "" {
+		return
+	}
+	if keptBot := s.herBotID(machineID); keptBot != "" && botID != "" && keptBot != botID {
+		return
+	}
+	var raw []byte
+	if s.db.QueryRow(`SELECT snapshot FROM her_conversations WHERE machine_id=?`, machineID).Scan(&raw) != nil || len(raw) == 0 {
+		return
+	}
+	var doc map[string]json.RawMessage
+	if json.Unmarshal(raw, &doc) != nil {
+		return
+	}
+	var sess map[string]json.RawMessage
+	if json.Unmarshal(doc["session"], &sess) != nil || sess == nil {
+		return
+	}
+	sess["permission_mode"], _ = json.Marshal(mode)
+	doc["session"], _ = json.Marshal(sess)
+	if updated, err := json.Marshal(doc); err == nil {
+		_, _ = s.db.Exec(`UPDATE her_conversations SET snapshot=? WHERE machine_id=?`, updated, machineID)
+	}
+}
+
 // dropHerKept forgets what is kept of the machine's Her.
 func (s *store) dropHerKept(machineID string) error {
 	for _, q := range []string{`DELETE FROM her_bots WHERE machine_id=?`, `DELETE FROM her_conversations WHERE machine_id=?`, `DELETE FROM her_deliveries WHERE machine_id=?`} {

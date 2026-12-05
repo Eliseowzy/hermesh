@@ -81,16 +81,21 @@ func callOn(ctx context.Context, conn *conn, method string, params any) (json.Ra
 // option. Her's default is her main conversation's model and thinking (matching bots/conversation_new),
 // falling back to models/list's defaults when she has no configured main conversation yet.
 func (c conversations) Models(ctx context.Context) ([]*sessionv1.ModelCatalogEntry, error) {
+	models, _, err := c.ProbeState(ctx)
+	return models, err
+}
+
+func (c conversations) ProbeState(ctx context.Context) ([]*sessionv1.ModelCatalogEntry, string, error) {
 	conn, err := c.h.dial(ctx, false)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	defer conn.Close()
 	raw, err := callOn(ctx, conn, "models/list", map[string]any{})
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	var botModel, botThinking string
+	var botModel, botThinking, permMode string
 	if len(herModels(raw, "", "")) > 0 {
 		if botID, err := c.bot(); err == nil {
 			if opened, err := callOn(ctx, conn, "bots/open", map[string]any{
@@ -98,26 +103,27 @@ func (c conversations) Models(ctx context.Context) ([]*sessionv1.ModelCatalogEnt
 				"events":        convEvents,
 				"history_limit": 0,
 			}); err == nil {
-				botModel, botThinking = mainSessionSettings(opened)
+				botModel, botThinking, permMode = mainSessionSettings(opened)
 			}
 		}
 	}
-	return herModels(raw, botModel, botThinking), nil
+	return herModels(raw, botModel, botThinking), permMode, nil
 }
 
-func mainSessionSettings(raw json.RawMessage) (model, thinking string) {
+func mainSessionSettings(raw json.RawMessage) (model, thinking, permissionMode string) {
 	var r struct {
 		Snapshot struct {
 			Session struct {
-				Model    string `json:"model"`
-				Thinking string `json:"thinking"`
+				Model          string `json:"model"`
+				Thinking       string `json:"thinking"`
+				PermissionMode string `json:"permission_mode"`
 			} `json:"session"`
 		} `json:"snapshot"`
 	}
 	if json.Unmarshal(raw, &r) != nil {
-		return "", ""
+		return "", "", ""
 	}
-	return r.Snapshot.Session.Model, r.Snapshot.Session.Thinking
+	return r.Snapshot.Session.Model, r.Snapshot.Session.Thinking, r.Snapshot.Session.PermissionMode
 }
 
 func herModels(raw json.RawMessage, botModel, botThinking string) []*sessionv1.ModelCatalogEntry {

@@ -263,20 +263,27 @@ export function rememberEffort(effort: string, store = defaultStore()) {
   writeRemembered(r, store);
 }
 
-export function rememberedMode(machineId: string, projectId: string, store = defaultStore()): RuntimeMode | undefined {
-  if (!machineId || !projectId) return undefined;
-  return remembered(store).byMachine[machineId]?.projects?.[projectId]?.mode;
+export function rememberedMode(machineId: string, projectId?: string, store = defaultStore()): RuntimeMode | undefined {
+  if (!machineId) return undefined;
+  const m = remembered(store).byMachine[machineId];
+  return (projectId ? m?.projects?.[projectId]?.mode : undefined) ?? m?.mode;
 }
 
-export function rememberMode(machineId: string, projectId: string, mode: RuntimeMode, store = defaultStore()) {
-  if (!machineId || !projectId) return;
+export function rememberMode(
+  machineId: string,
+  projectId: string,
+  mode: RuntimeMode,
+  store = defaultStore(),
+  updateTarget = true,
+) {
+  if (!machineId) return;
   const r = remembered(store);
-  withTarget(r, machineId, projectId);
+  if (updateTarget) withTarget(r, machineId, projectId || undefined);
   const prev = r.byMachine[machineId];
   r.byMachine[machineId] = {
     ...prev,
     mode,
-    projects: updateProjectChoice(prev, projectId, (cur) => ({ ...cur, mode })),
+    projects: projectId ? updateProjectChoice(prev, projectId, (cur) => ({ ...cur, mode })) : prev?.projects,
   };
   writeRemembered(r, store);
 }

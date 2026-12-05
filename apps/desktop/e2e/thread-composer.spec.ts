@@ -372,7 +372,7 @@ test("a new session's branch: a worktree from another branch, and the project's 
     await plus.getByRole("menuitemradio", { name: /受控审批/ }).click();
     await pickFrom(page.getByRole("button", { name: "项目" }), page.getByTestId("project-item-scratch"));
     await bar.getByRole("button", { name: "添加附件" }).click();
-    await expect(plus.getByRole("menuitemradio", { checked: true })).toContainText("智能自动");
+    await expect(plus.getByRole("menuitemradio", { checked: true })).toContainText("受控审批");
     await plus.getByRole("menuitemradio", { name: /完全权限/ }).click();
     await pickFrom(page.getByRole("button", { name: "项目" }), page.getByTestId(`project-item-${name}`));
     await page.locator(".side-nav").getByRole("button", { name: /^概览/ }).click();

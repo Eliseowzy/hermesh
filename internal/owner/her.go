@@ -510,10 +510,8 @@ func (o *Owner) SetHerCommandConnector(ctx context.Context, machineID string, c 
 
 // SetHerAssistantMode sets how freely an assistant acts, on its
 // conversation, as the apps do: full access too, as the owner chose it.
+// When botID is empty, resolves the machine's default Her assistant.
 func (o *Owner) SetHerAssistantMode(ctx context.Context, machineID, botID, mode string) error {
-	if botID == "" {
-		return connect.NewError(connect.CodeInvalidArgument, errors.New("no assistant"))
-	}
 	switch mode {
 	case "manual", "accept-edits", "auto", "bypass-permissions":
 	default:
@@ -523,9 +521,83 @@ func (o *Owner) SetHerAssistantMode(ctx context.Context, machineID, botID, mode 
 	if err != nil {
 		return err
 	}
-	return onBot(ctx, h, botID, "", func(conn, session string) error {
+	if botID == "" && o.st != nil {
+		botID = o.st.herBotID(machineID)
+	}
+	if botID == "" {
+		botID, err = o.defaultHerBotID(ctx, machineID, h)
+		if err != nil {
+			return err
+		}
+	}
+	if botID == "" {
+		return connect.NewError(connect.CodeInvalidArgument, errors.New("no assistant"))
+	}
+	if err := onBot(ctx, h, botID, "", func(conn, session string) error {
 		return herOp(ctx, h, conn, session, "", map[string]any{"type": "set_permission_mode", "mode": mode})
-	})
+	}); err != nil {
+		return err
+	}
+	if o.st != nil {
+		o.st.setHerKeptPermissionMode(machineID, botID, mode)
+	}
+	return nil
+}
+
+func (o *Owner) defaultHerBotID(ctx context.Context, machineID string, h herMachine) (string, error) {
+	setup := []*herv1.Request{{Method: "bots/subscribe", Params: []byte("{}")}}
+	f := &herFollower{o: o, machine: machineID, setup: setup}
+	cctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	opened, ended := make(chan *herv1.Opened, 1), make(chan error, 1)
+	go func() {
+		ended <- h.HerOpen(cctx, &herv1.OpenRequest{Setup: setup}, func(e *herv1.OpenEvent) error {
+			f.see(e)
+			if op := e.GetOpened(); op != nil {
+				select {
+				case opened <- op:
+				default:
+				}
+				cancel()
+			}
+			return nil
+		})
+	}()
+	var op *herv1.Opened
+	select {
+	case op = <-opened:
+	case err := <-ended:
+		select {
+		case op = <-opened:
+		default:
+			if err == nil {
+				err = connect.NewError(connect.CodeUnavailable, errors.New("her closed the connection before it opened"))
+			}
+			return "", err
+		}
+	}
+	if len(op.Responses) == 0 {
+		return "", nil
+	}
+	raw, err := herResult(op.Responses[0])
+	if err != nil {
+		return "", err
+	}
+	var list struct {
+		Bots []struct {
+			ID      string `json:"id"`
+			Default bool   `json:"default"`
+		} `json:"bots"`
+	}
+	if json.Unmarshal(raw, &list) != nil || len(list.Bots) == 0 {
+		return "", nil
+	}
+	for _, b := range list.Bots {
+		if b.Default && b.ID != "" {
+			return b.ID, nil
+		}
+	}
+	return list.Bots[0].ID, nil
 }
 
 // ---------------------------------------------------------------------------

@@ -71,11 +71,11 @@ enum SessionChoices {
         store.clearPendingCheckoutBranch(machine: machine, project: project)
     }
 
-    static func mode(machine: String, project: String) -> Hermesh_Identity_V1_RuntimeMode? {
+    static func mode(machine: String, project: String = "") -> Hermesh_Identity_V1_RuntimeMode? {
         store.mode(machine: machine, project: project)
     }
-    static func rememberMode(machine: String, project: String, mode: Hermesh_Identity_V1_RuntimeMode) {
-        store.rememberMode(machine: machine, project: project, mode: mode)
+    static func rememberMode(machine: String, project: String, mode: Hermesh_Identity_V1_RuntimeMode, updateTarget: Bool = true) {
+        store.rememberMode(machine: machine, project: project, mode: mode, updateTarget: updateTarget)
     }
     static func forgetProjectChoices(machine: String, project: String) {
         store.forgetProjectChoices(machine: machine, project: project)
@@ -206,6 +206,8 @@ struct SessionPage: View {
     @State private var savedAgentMachineID = ""
     @State private var savedAgentProjectID = ""
     @State private var userPickedWho = false
+    @State private var userPickedHerMode = false
+    @State private var herModeTask: Task<Void, Never>?
     @State private var pendingAgentID = ""
     /// First-time Scheme B tip introducing Her switching on New Session.
     @State private var herTipVisible = false
@@ -438,6 +440,14 @@ struct SessionPage: View {
         }
         .fullScreenCover(item: $boxLightbox) { SessionImageLightbox(presentation: $0) }
         .task(id: sessionID) { await start() }
+        .onChange(of: model.machines.isEmpty) { _, empty in
+            if !empty, isNew, machineID.isEmpty, starting == nil, !userPickedWho {
+                Task { await start() }
+            }
+        }
+        .task(id: "\(isNew)/\(who == .her)/\(effectiveMachineID)") {
+            await syncHerModeIfNeeded()
+        }
         // Keep following while not background-paused; quick app switches (< 15 s) stay live with zero reconnect.
         .task(id: "\(sessionID)/\(!model.isBackgroundPaused)") {
             if !isNew && !model.isBackgroundPaused { await followSession() }
@@ -464,7 +474,7 @@ struct SessionPage: View {
             }
             projectID = added.projectID
             place = SessionPlace(worktree: added.worktree)
-            mode = .auto
+            mode = SessionChoices.mode(machine: machineID, project: added.projectID) ?? .auto
             let knownProviders = (machineID == providersMachineID && !providers.isEmpty) ? providers : (SessionChoices.lastProviders(machineID)?.providers ?? [])
             if let next = agentSelection(providers: knownProviders, machineID: machineID, projectID: added.projectID) {
                 selection = next
@@ -487,12 +497,17 @@ struct SessionPage: View {
                         return
                     }
                     if isNew { pendingAgentID = next.instanceID != herAgent ? next.instanceID : "" }
+                    let wasHer = selection.instanceID == herAgent
                     selection = next
                     if isNew, next.instanceID == herAgent {
                         userPickedWho = true
                         NewSessionWho.remember(.her, persistent: !model.isDemo)
                         HerSwitchHintStore.markSeen(persistent: !model.isDemo)
                         herTipVisible = false
+                        if !wasHer {
+                            userPickedHerMode = false
+                            mode = herInitialMode(machineID: effectiveMachineID, providers: providers)
+                        }
                         if !effectiveMachineID.isEmpty, !model.isDemo {
                             if let her = providers.first(where: { $0.instanceID == herAgent }), isDefaultHerSelection(her, next) {
                                 SessionChoices.forgetHer(machine: effectiveMachineID)
@@ -503,6 +518,9 @@ struct SessionPage: View {
                     } else if isNew, !next.instanceID.isEmpty {
                         userPickedWho = true
                         NewSessionWho.remember(.agent, persistent: !model.isDemo)
+                        if wasHer {
+                            mode = SessionChoices.mode(machine: effectiveMachineID, project: effectiveProjectID) ?? .auto
+                        }
                         if !effectiveMachineID.isEmpty, !model.isDemo {
                             SessionChoices.rememberSelection(machine: effectiveMachineID, project: effectiveProjectID, selection: next)
                         }
@@ -797,8 +815,11 @@ struct SessionPage: View {
                             userPickedWho = true
                             model.her.machine = nextMachine
                             guard nextMachine != machineID else { return }
+                            userPickedHerMode = false
                             machineID = nextMachine
-                            selection = herSelection(providers: [], machineID: nextMachine)
+                            let knownProviders = SessionChoices.lastProviders(nextMachine)?.providers ?? []
+                            mode = herInitialMode(machineID: nextMachine, providers: knownProviders)
+                            selection = herSelection(providers: knownProviders, machineID: nextMachine)
                         }
                         .modifier(RolePromptEffect(progress: roleProgress, isHer: true, reduceMotion: still))
                         .allowsHitTesting(!isDraggingRole && who == .her)
@@ -946,11 +967,13 @@ struct SessionPage: View {
             herTipVisible = false
             savedAgentMachineID = machineID
             savedAgentProjectID = projectID
+            userPickedHerMode = false
+            let knownProviders = herAt.machineID == effectiveMachineID ? providers : (SessionChoices.lastProviders(herAt.machineID)?.providers ?? [])
             machineID = herAt.machineID
             projectID = scratchProject
             place = SessionPlace(worktree: false)
-            mode = .auto
-            selection = herSelection(providers: herAt.machineID == effectiveMachineID ? providers : [], machineID: herAt.machineID)
+            mode = herInitialMode(machineID: herAt.machineID, providers: knownProviders)
+            selection = herSelection(providers: knownProviders, machineID: herAt.machineID)
             return
         }
         let target = agentPreviewTarget
@@ -975,9 +998,12 @@ struct SessionPage: View {
         }
         savedAgentMachineID = machineID
         savedAgentProjectID = projectID
+        userPickedHerMode = false
+        let knownProviders = her.machineID == effectiveMachineID ? providers : (SessionChoices.lastProviders(her.machineID)?.providers ?? [])
         machineID = her.machineID
         projectID = scratchProject
-        selection = herSelection(providers: her.machineID == effectiveMachineID ? providers : [], machineID: her.machineID)
+        mode = herInitialMode(machineID: her.machineID, providers: knownProviders)
+        selection = herSelection(providers: knownProviders, machineID: her.machineID)
         var t = Transaction()
         t.disablesAnimations = true
         withTransaction(t) { roleProgress = 1 }
@@ -2194,20 +2220,103 @@ struct SessionPage: View {
         applyProject(machine: machineID, project: id, knownProviders: knownProviders)
     }
 
+    private func runtimeModeFromHerPermission(_ raw: String?) -> Hermesh_Identity_V1_RuntimeMode? {
+        switch raw {
+        case "manual": .supervised
+        case "accept-edits": .autoEdits
+        case "auto": .auto
+        case "bypass-permissions": .fullAccess
+        default: nil
+        }
+    }
+
+    private func herPermissionFromRuntimeMode(_ m: Hermesh_Identity_V1_RuntimeMode) -> String? {
+        switch m {
+        case .supervised: "manual"
+        case .autoEdits: "accept-edits"
+        case .auto: "auto"
+        case .fullAccess: "bypass-permissions"
+        default: nil
+        }
+    }
+
+    private func herProviderPermissionMode(_ providers: [Hermesh_Session_V1_ProviderInstance]) -> Hermesh_Identity_V1_RuntimeMode? {
+        guard let her = providers.first(where: { $0.instanceID == herAgent }),
+              let opt = her.workspaceOptions.first(where: { $0.id == "permission_mode" }),
+              case .stringValue(let val)? = opt.currentValue.kind else { return nil }
+        return runtimeModeFromHerPermission(val)
+    }
+
+    private func herInitialMode(machineID mid: String, providers: [Hermesh_Session_V1_ProviderInstance]) -> Hermesh_Identity_V1_RuntimeMode {
+        runtimeModeFromHerPermission(model.her.peekPermissionMode(mid))
+            ?? herProviderPermissionMode(providers)
+            ?? .auto
+    }
+
+    private func syncHerModeIfNeeded() async {
+        guard isNew, who == .her else { return }
+        let mid = effectiveMachineID
+        guard !mid.isEmpty else { return }
+        if let live = runtimeModeFromHerPermission(model.her.peekPermissionMode(mid)) {
+            if !userPickedHerMode { mode = live }
+            return
+        }
+        if let probed = herProviderPermissionMode(providers) {
+            if !userPickedHerMode { mode = probed }
+            return
+        }
+        guard let api = model.api else { return }
+        var req = Hermesh_Local_V1_GetHerConversationRequest()
+        req.machineID = mid
+        guard let res: Hermesh_Local_V1_GetHerConversationResponse = try? await api.call("GetHerConversation", req),
+              !Task.isCancelled, isNew, who == .her, effectiveMachineID == mid, !userPickedHerMode,
+              let keptMode = runtimeModeFromHerPermission(herKept(res)?.session?.permissionMode) else { return }
+        mode = keptMode
+    }
+
     private func setMode(_ m: Hermesh_Identity_V1_RuntimeMode) {
         mode = m
         if isNew {
-            if who != .her, !effectiveMachineID.isEmpty, !model.isDemo {
+            if who == .her {
+                userPickedHerMode = true
+                let mid = effectiveMachineID
+                guard !mid.isEmpty, let perm = herPermissionFromRuntimeMode(m) else { return }
+                model.her.notePermissionMode(mid, perm)
+                guard !model.isDemo, let api = model.api else { return }
+                let botID = model.her.peekBotID(mid) ?? ""
+                let prev = herModeTask
+                herModeTask = Task {
+                    await prev?.value
+                    var req = Hermesh_Local_V1_SetHerAssistantModeRequest()
+                    req.machineID = mid
+                    req.botID = botID
+                    req.permissionMode = perm
+                    do {
+                        let _: Hermesh_Local_V1_SetHerAssistantModeResponse = try await api.call("SetHerAssistantMode", req, timeout: 30)
+                    } catch {
+                        model.report(error)
+                    }
+                }
+                return
+            }
+            if !effectiveMachineID.isEmpty, !model.isDemo {
                 SessionChoices.rememberMode(machine: effectiveMachineID, project: effectiveProjectID, mode: m)
             }
             return
+        }
+        if currentSession?.isHerConversation == true {
+            if let perm = herPermissionFromRuntimeMode(m) {
+                model.her.notePermissionMode(effectiveMachineID, perm)
+            }
+        } else if !effectiveMachineID.isEmpty, !model.isDemo {
+            SessionChoices.rememberMode(machine: effectiveMachineID, project: effectiveProjectID, mode: m, updateTarget: false)
         }
         update { $0.runtimeMode = m }
     }
 
     private func setModeNow(_ m: Hermesh_Identity_V1_RuntimeMode) async -> Bool {
         guard !isNew else {
-            mode = m
+            setMode(m)
             return true
         }
         var r = Hermesh_Session_V1_UpdateSessionRequest()
@@ -2218,6 +2327,15 @@ struct SessionPage: View {
             if let res = try await model.api?.updateSession(r) {
                 mode = m
                 if projection != nil { projection?.session = res.session }
+                if !effectiveMachineID.isEmpty, !model.isDemo {
+                    if res.session.isHerConversation {
+                        if let perm = herPermissionFromRuntimeMode(m) {
+                            model.her.notePermissionMode(effectiveMachineID, perm)
+                        }
+                    } else {
+                        SessionChoices.rememberMode(machine: effectiveMachineID, project: effectiveProjectID, mode: m, updateTarget: false)
+                    }
+                }
                 return true
             }
             return false
@@ -2279,9 +2397,10 @@ struct SessionPage: View {
             let knownProviders = (targetMid == providersMachineID && !providers.isEmpty) ? providers : (SessionChoices.lastProviders(targetMid)?.providers ?? [])
             if let her {
                 if explicitHer { NewSessionWho.remember(.her, persistent: !model.isDemo) }
+                userPickedHerMode = false
                 projectID = scratchProject
                 place = SessionPlace(worktree: false)
-                mode = .auto
+                mode = herInitialMode(machineID: her.machineID, providers: knownProviders)
                 selection = herSelection(providers: knownProviders, machineID: her.machineID)
             } else {
                 if hasExplicitAgentTarget, !model.isDemo {
@@ -2499,6 +2618,9 @@ struct SessionPage: View {
         // To Her: the model chosen on this page, else the last Her model chosen on this machine, else Her's default.
         let pr = findProject(machine: mid, project: pid)
         if selection.instanceID == herAgent && herAt != nil {
+            if !userPickedHerMode, model.her.peekPermissionMode(mid) == nil, let probed = herProviderPermissionMode(res.providers) {
+                mode = probed
+            }
             selection = herSelection(providers: res.providers, machineID: mid, prev: selection)
         } else if let next = agentSelection(providers: res.providers, machineID: mid, projectID: pid, projectAgents: pr?.agents ?? [], prev: selection, askedAgent: pendingAgentID) {
             selection = next
@@ -2738,6 +2860,9 @@ struct SessionPage: View {
         defer { sending = false }
         let began = Date.now
         do {
+            if st.request.modelSelection.instanceID == herAgent {
+                await herModeTask?.value
+            }
             let res = try await api.startSession(st.request)
             // An agent's choices are kept for the next session; Her's stay hers (NewSessionWho).
             if st.request.modelSelection.instanceID == herAgent {
@@ -3022,6 +3147,10 @@ struct SessionPage: View {
     }
 
     private func respondNow(_ req: Hermesh_Session_V1_RuntimeRequest, _ build: (inout Hermesh_Session_V1_RespondRuntimeRequestRequest) -> Void) async {
+        if let s = projection?.session, s.sessionID == sessionID, s.pendingRequestID != req.requestID {
+            spoken += 1
+            return
+        }
         var r = Hermesh_Session_V1_RespondRuntimeRequestRequest()
         r.commandID = UUID().uuidString
         r.sessionID = sessionID
@@ -3030,7 +3159,15 @@ struct SessionPage: View {
         do {
             _ = try await model.api?.respondRuntimeRequest(r)
             spoken += 1
-        } catch { model.report(error) }
+        } catch {
+            if let apiErr = error as? APIError,
+               apiErr.code == "failed_precondition",
+               apiErr.message.localizedCaseInsensitiveContains("already resolved") {
+                spoken += 1
+                return
+            }
+            model.report(error)
+        }
     }
 
     private func manage(_ run: Hermesh_Session_V1_Run, _ op: Hermesh_Session_V1_QueueOperation) {

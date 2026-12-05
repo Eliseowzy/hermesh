@@ -473,6 +473,7 @@ struct HerApprovalPanel: View {
             defer { busy = false }
             do {
                 let _: Hermesh_Local_V1_SetHerAssistantModeResponse = try await api.call("SetHerAssistantMode", r, timeout: 30)
+                model.her.notePermissionMode(chat.machineID, "bypass-permissions")
                 model.show(String(localized: "\(bot.name) has full access"))
                 _ = await chat.op(herApprovalOp(approval, agent: agent, decision: ["type": "approve"]))
             } catch {

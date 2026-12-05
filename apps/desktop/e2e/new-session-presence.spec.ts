@@ -770,7 +770,7 @@ test("new session choice memory: click-to-remember before sending, per-project w
     await expect(page.getByTestId("launch-worktree")).toHaveText("当前目录");
     await expect(page.getByTestId("branch-trigger")).toHaveText("main");
     await bar.getByRole("button", { name: "添加附件" }).click();
-    await expect(plus.getByRole("menuitemradio", { checked: true })).toContainText("智能自动");
+    await expect(plus.getByRole("menuitemradio", { checked: true })).toContainText("受控审批");
     await plus.getByRole("menuitemradio", { name: /自动接受编辑/ }).click();
     await bar.getByRole("button", { name: "模型" }).click();
     await page.getByTestId("picker-model-claude-default").click();

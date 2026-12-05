@@ -306,6 +306,7 @@ private struct HerPageBody: View {
         Task {
             do {
                 let _: Hermesh_Local_V1_SetHerAssistantModeResponse = try await api.call("SetHerAssistantMode", r, timeout: 30)
+                model.her.notePermissionMode(machine.machineID, mode)
                 if mode == "bypass-permissions" { model.show(String(localized: "\(bot.name) has full access")) }
             } catch { model.report(error) }
         }

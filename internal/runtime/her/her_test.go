@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	identityv1 "github.com/hermeshai/hermesh/gen/go/hermesh/identity/v1"
 	sessionv1 "github.com/hermeshai/hermesh/gen/go/hermesh/session/v1"
 	"github.com/hermeshai/hermesh/internal/runtime"
 )
@@ -418,6 +419,54 @@ func TestTaskFailedMapsStructuredErrorKind(t *testing.T) {
 		}
 		if gotBusy := runtime.IsServiceBusyFailure(ev.Failure); gotBusy != tc.wantBusy {
 			t.Fatalf("case %s: IsServiceBusyFailure=%v, want %v", tc.jsonErr, gotBusy, tc.wantBusy)
+		}
+	}
+}
+
+type modeProbeBridge struct {
+	*fakeBridge
+	mode string
+}
+
+func (m modeProbeBridge) ProbeState(ctx context.Context) ([]*sessionv1.ModelCatalogEntry, string, error) {
+	models, err := m.Models(ctx)
+	return models, m.mode, err
+}
+
+func TestStartFullAccessAndSetModesForwardsPermissionMode(t *testing.T) {
+	b := modeProbeBridge{fakeBridge: newFakeBridge(), mode: "bypass-permissions"}
+	d := NewDriver(b)
+	pr := d.Probe(context.Background(), nil, "")
+	if len(pr.WorkspaceOptions) != 1 || pr.WorkspaceOptions[0].GetId() != "permission_mode" ||
+		pr.WorkspaceOptions[0].GetCurrentValue().GetStringValue() != "bypass-permissions" {
+		t.Fatalf("expected permission_mode workspace option, got %+v", pr.WorkspaceOptions)
+	}
+
+	s, err := d.StartSession(context.Background(), runtime.StartSpec{
+		EffectiveMode: identityv1.RuntimeMode_RUNTIME_MODE_FULL_ACCESS,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	b.mu.Lock()
+	c := b.convs["her_conv_1"]
+	b.mu.Unlock()
+
+	for _, tc := range []struct {
+		rm   identityv1.RuntimeMode
+		want string
+	}{
+		{identityv1.RuntimeMode_RUNTIME_MODE_SUPERVISED, "manual"},
+		{identityv1.RuntimeMode_RUNTIME_MODE_AUTO_EDITS, "accept-edits"},
+		{identityv1.RuntimeMode_RUNTIME_MODE_AUTO, "auto"},
+		{identityv1.RuntimeMode_RUNTIME_MODE_FULL_ACCESS, "bypass-permissions"},
+	} {
+		if err := s.SetModes(context.Background(), tc.rm, 0); err != nil {
+			t.Fatal(err)
+		}
+		if got := op(t, c); got["type"] != "set_permission_mode" || got["mode"] != tc.want {
+			t.Fatalf("SetModes(%v): got %v, want %q", tc.rm, got, tc.want)
 		}
 	}
 }

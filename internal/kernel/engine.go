@@ -3014,6 +3014,14 @@ func (e *Engine) DispatchMessage(ctx context.Context, p *Principal, req *session
 					if err != nil {
 						return err
 					}
+					if p.Actor.GetKind() == sessionv1.ActorKind_ACTOR_KIND_OWNER && req.RuntimeMode != identityv1.RuntimeMode_RUNTIME_MODE_UNSPECIFIED {
+						sNow.RuntimeMode = reqMode
+						sNow.EffectiveRuntimeMode = effMode
+						activeRun.RuntimeMode = policy.EffectiveMode(e.machineMax(), e.st.RunGrantCeiling(activeRun.RunId), effMode)
+						if err := tx.PutRun(activeRun); err != nil {
+							return err
+						}
+					}
 					item := &sessionv1.TurnItem{
 						ItemId:      newID("itm"),
 						SessionId:   sNow.SessionId,
@@ -3100,6 +3108,15 @@ func (e *Engine) DispatchMessage(ctx context.Context, p *Principal, req *session
 			sNow.RuntimeMode = reqMode
 			sNow.EffectiveRuntimeMode = effMode
 			sNow.InteractionMode = imode
+		} else if p.Actor.GetKind() == sessionv1.ActorKind_ACTOR_KIND_OWNER && req.RuntimeMode != identityv1.RuntimeMode_RUNTIME_MODE_UNSPECIFIED {
+			sNow.RuntimeMode = reqMode
+			sNow.EffectiveRuntimeMode = effMode
+			if activeRun, rErr := tx.GetRun(sNow.ActiveRunId); rErr == nil {
+				activeRun.RuntimeMode = policy.EffectiveMode(e.machineMax(), e.st.RunGrantCeiling(activeRun.RunId), effMode)
+				if err := tx.PutRun(activeRun); err != nil {
+					return err
+				}
+			}
 		}
 
 		queued, err := tx.QueuedRuns(sNow.SessionId)
@@ -9404,6 +9421,71 @@ func (e *Engine) UpdateSession(ctx context.Context, p *Principal, req *sessionv1
 				lease.InteractionMode = nextIMode
 			}
 		}
+	} else if sess.ActiveRunId != "" && req.RuntimeMode != identityv1.RuntimeMode_RUNTIME_MODE_UNSPECIFIED && lease != nil && lease.RuntimeMode != nextEffMode {
+		switch instCfg.GetDriver() {
+		case "her", "codex":
+			if err := lease.Session.SetModes(ctx, nextEffMode, nextIMode); err == nil {
+				lease.RuntimeMode = nextEffMode
+			}
+		}
+	}
+
+	var autoApproveReq *sessionv1.RuntimeRequest
+	var autoApproveWaitCh chan runtime.ToolGateResult
+	if p.CanApproveRequest && req.RuntimeMode != identityv1.RuntimeMode_RUNTIME_MODE_UNSPECIFIED && sess.PendingRequestId != "" {
+		reqs, _ := e.st.RuntimeRequests(req.SessionId)
+		var pending *sessionv1.RuntimeRequest
+		for _, r := range reqs {
+			if r.RequestId == sess.PendingRequestId {
+				pending = r
+				break
+			}
+		}
+		if pending != nil &&
+			pending.Status == sessionv1.RuntimeRequestStatus_RUNTIME_REQUEST_STATUS_PENDING &&
+			pending.Kind == sessionv1.RuntimeRequestKind_RUNTIME_REQUEST_KIND_TOOL_APPROVAL &&
+			pending.Approval != nil &&
+			pending.Approval.ToolCategory != "her" {
+			evalMode := nextEffMode
+			if pending.RunId != "" {
+				evalMode = policy.EffectiveMode(e.machineMax(), e.st.RunGrantCeiling(pending.RunId), nextEffMode)
+			}
+			workdir, _ := e.resolveWorkdirCtx(ctx, sess)
+			rules, _ := e.st.AllowRules(req.SessionId)
+			var extraRoots []string
+			if e.cfg.ReadDirs != nil {
+				extraRoots = e.cfg.ReadDirs(sess.ProjectId)
+			}
+			dec := policy.EvaluateTool(policy.ToolEvalInput{
+				Category:        pending.Approval.ToolCategory,
+				ToolName:        pending.Approval.ToolName,
+				Command:         pending.Approval.Command,
+				TargetPath:      pending.Approval.TargetPath,
+				EffectiveMode:   evalMode,
+				GrantCeiling:    e.st.RunGrantCeiling(pending.RunId),
+				InteractionMode: nextIMode,
+				Sandbox:         policy.SandboxScope{WorkspaceRoot: workdir, ExtraRoots: extraRoots},
+				AllowedRuleKeys: rules,
+			})
+			if dec.Allow {
+				e.mu.Lock()
+				waitCh := e.waiters[pending.RequestId]
+				deliver := e.deliverers[pending.RequestId]
+				e.mu.Unlock()
+				deliveredOK := true
+				if deliver != nil {
+					dctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+					if err := deliver(dctx, runtime.ToolGateResult{Allowed: true}); err != nil {
+						deliveredOK = false
+					}
+					cancel()
+				}
+				if deliveredOK {
+					autoApproveReq = pending
+					autoApproveWaitCh = waitCh
+				}
+			}
+		}
 	}
 
 	cleanTitle := runtime.CleanTitle(req.Title)
@@ -9464,16 +9546,65 @@ func (e *Engine) UpdateSession(ctx context.Context, p *Principal, req *sessionv1
 		sNow.MaxRuntimeMode = nextMaxMode
 		sNow.InteractionMode = nextIMode
 		// The running turn's gate reads its run's mode: a mode set now applies to its next tool call,
-		// still within the ceiling of the grant that started it.
-		if req.RuntimeMode != identityv1.RuntimeMode_RUNTIME_MODE_UNSPECIFIED && sNow.ActiveRunId != "" {
-			rNow, err := tx.GetRun(sNow.ActiveRunId)
-			if err != nil {
+		// still within the ceiling of the grant that started it, and queued runs inherit it too.
+		if req.RuntimeMode != identityv1.RuntimeMode_RUNTIME_MODE_UNSPECIFIED {
+			if sNow.ActiveRunId != "" {
+				rNow, err := tx.GetRun(sNow.ActiveRunId)
+				if err != nil {
+					return err
+				}
+				rNow.RuntimeMode = policy.EffectiveMode(e.machineMax(), e.st.RunGrantCeiling(rNow.RunId), nextEffMode)
+				if err := tx.PutRun(rNow); err != nil {
+					return err
+				}
+			}
+			if queued, qErr := tx.QueuedRuns(req.SessionId); qErr == nil {
+				for _, qr := range queued {
+					qr.RuntimeMode = policy.EffectiveMode(e.machineMax(), e.st.RunGrantCeiling(qr.RunId), nextEffMode)
+					if err := tx.PutRun(qr); err != nil {
+						return err
+					}
+				}
+			}
+		}
+		var resolvedItem *sessionv1.TurnItem
+		if autoApproveReq != nil && sNow.PendingRequestId == autoApproveReq.RequestId {
+			if sNow.Progress == nil {
+				sNow.Progress = &sessionv1.SessionProgress{}
+			}
+			autoApproveReq.ResolvedDecision = sessionv1.ApprovalDecision_APPROVAL_DECISION_ACCEPT_ONCE
+			autoApproveReq.Status = sessionv1.RuntimeRequestStatus_RUNTIME_REQUEST_STATUS_RESOLVED
+			autoApproveReq.ResolvedBy = proto.Clone(p.Actor).(*sessionv1.Actor)
+			autoApproveReq.ResolvedAt = timestamppb.Now()
+			if err := tx.PutRuntimeRequest(autoApproveReq); err != nil {
 				return err
 			}
-			rNow.RuntimeMode = policy.EffectiveMode(e.machineMax(), e.st.RunGrantCeiling(rNow.RunId), nextEffMode)
-			if err := tx.PutRun(rNow); err != nil {
-				return err
+			resolvedItem = &sessionv1.TurnItem{
+				ItemId:    "reqitm_" + autoApproveReq.RequestId,
+				SessionId: req.SessionId,
+				RunId:     autoApproveReq.RunId,
+				Kind:      sessionv1.TurnItemKind_TURN_ITEM_KIND_RUNTIME_REQUEST,
+				Status:    "completed",
+				RequestId: autoApproveReq.RequestId,
 			}
+			_ = tx.PutTurnItem(resolvedItem)
+			if autoApproveWaitCh != nil {
+				if autoApproveReq.RunId != "" {
+					if rNow, rErr := tx.GetRun(autoApproveReq.RunId); rErr == nil {
+						rNow.Status = sessionv1.RunStatus_RUN_STATUS_RUNNING
+						_ = tx.PutRun(rNow)
+					}
+				}
+				if sNow.ActiveRunId != "" {
+					sNow.Status = sessionv1.SessionStatus_SESSION_STATUS_RUNNING
+				} else {
+					sNow.Status = sessionv1.SessionStatus_SESSION_STATUS_IDLE
+				}
+			} else {
+				sNow.Status = sessionv1.SessionStatus_SESSION_STATUS_IDLE
+			}
+			sNow.PendingRequestId = ""
+			sNow.Progress.PendingQuestion = nil
 		}
 		if cleanTitle != "" {
 			sNow.Title = cleanTitle
@@ -9570,6 +9701,17 @@ func (e *Engine) UpdateSession(ctx context.Context, p *Principal, req *sessionv1
 				return err
 			}
 		}
+		if resolvedItem != nil && autoApproveReq != nil {
+			if err := tx.AppendEvent(&sessionv1.SessionEvent{
+				SessionId: req.SessionId,
+				Type:      "request.resolved",
+				Session:   sNow,
+				Item:      resolvedItem,
+				Request:   autoApproveReq,
+			}); err != nil {
+				return err
+			}
+		}
 		if err := tx.AppendEvent(&sessionv1.SessionEvent{
 			SessionId: req.SessionId,
 			Type:      "session.updated",
@@ -9644,6 +9786,9 @@ func (e *Engine) UpdateSession(ctx context.Context, p *Principal, req *sessionv1
 		}
 	}
 	e.publish(events, nil)
+	if autoApproveWaitCh != nil {
+		autoApproveWaitCh <- runtime.ToolGateResult{Allowed: true}
+	}
 	if regenTitleSeq > 0 {
 		e.spawnTitleGen(req.SessionId, regenTitleSeq, titleGenModeRegenerate, nil)
 	}

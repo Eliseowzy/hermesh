@@ -134,17 +134,22 @@ test("clicking machine, project, branch, model, effort and permission mode persi
   rememberEffort("low", s);
   assert.equal(rememberedEffort(s), "low");
 
-  // Permission mode is isolated per (machine, project) so Full Access on scratch never leaks to production repos.
+  // Permission mode is remembered per project with machine-level fallback for unconfigured projects.
   rememberMode("devbox", "scratch", 4 as RuntimeMode, s);
   assert.equal(rememberedMode("devbox", "scratch", s), 4 as RuntimeMode);
-  assert.equal(rememberedMode("devbox", "hermesh", s), undefined);
+  assert.equal(rememberedMode("devbox", "hermesh", s), 4 as RuntimeMode);
+  assert.equal(rememberedMode("mac-1", "hermesh", s), undefined);
   rememberMode("devbox", "hermesh", 1 as RuntimeMode, s);
+  rememberMode("devbox", "website", 2 as RuntimeMode, s, false);
+  assert.equal(remembered(s).byMachine.devbox?.projectId, "hermesh");
+  assert.equal(rememberedMode("devbox", "scratch", s), 4 as RuntimeMode);
   assert.equal(rememberedMode("devbox", "hermesh", s), 1 as RuntimeMode);
+  assert.equal(rememberedMode("devbox", "fresh-repo", s), 2 as RuntimeMode);
 
-  // Removing a project forgets all remembered settings and preferred-machine mapping for it.
+  // Removing a project forgets its explicit overrides (falling back to machine mode) and preferred-machine mapping.
   forgetProjectChoices("devbox", "hermesh", s);
   assert.equal(rememberedProjectMachine("hermesh", s), undefined);
-  assert.equal(rememberedMode("devbox", "hermesh", s), undefined);
+  assert.equal(rememberedMode("devbox", "hermesh", s), 2 as RuntimeMode);
   assert.deepEqual(rememberedBranch("devbox", "hermesh", s), { base: undefined, fromRemote: undefined });
   assert.equal(rememberedMode("devbox", "scratch", s), 4 as RuntimeMode);
 });

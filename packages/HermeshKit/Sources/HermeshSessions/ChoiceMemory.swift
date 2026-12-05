@@ -315,19 +315,23 @@ public final class SessionChoiceStore {
         kept = k
     }
 
-    public func mode(machine: String, project: String) -> Hermesh_Identity_V1_RuntimeMode? {
-        guard !machine.isEmpty, !project.isEmpty,
-              let raw = mine(machine)?.projects?[project]?.mode else { return nil }
+    public func mode(machine: String, project: String = "") -> Hermesh_Identity_V1_RuntimeMode? {
+        guard !machine.isEmpty, let m = mine(machine) else { return nil }
+        guard let raw = (!project.isEmpty ? m.projects?[project]?.mode : nil) ?? m.mode else { return nil }
         return Hermesh_Identity_V1_RuntimeMode(rawValue: raw)
     }
 
-    public func rememberMode(machine: String, project: String, mode: Hermesh_Identity_V1_RuntimeMode) {
-        guard !machine.isEmpty, !project.isEmpty else { return }
+    public func rememberMode(machine: String, project: String, mode: Hermesh_Identity_V1_RuntimeMode, updateTarget: Bool = true) {
+        guard !machine.isEmpty else { return }
         var k = kept
-        applyTarget(&k, machine: machine, project: project)
+        if updateTarget {
+            applyTarget(&k, machine: machine, project: project.isEmpty ? nil : project)
+        }
         var m = k.byMachine[machine] ?? Mine()
         m.mode = mode.rawValue
-        updateProject(&m, project: project) { $0.mode = mode.rawValue }
+        if !project.isEmpty {
+            updateProject(&m, project: project) { $0.mode = mode.rawValue }
+        }
         k.byMachine[machine] = m
         kept = k
     }

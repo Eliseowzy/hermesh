@@ -56,11 +56,17 @@ private func makeChoiceSuite() -> (UserDefaults, String) {
     #expect(store.selection(machine: "devbox", project: "unconfigured")?.model == "sonnet")
     #expect(store.effort == "high")
 
-    // Per-project permission mode isolation
+    // Per-project permission mode with machine-level fallback for unconfigured projects
     store.rememberMode(machine: "devbox", project: scratchProject, mode: .fullAccess)
     #expect(store.mode(machine: "devbox", project: scratchProject) == .fullAccess)
-    #expect(store.mode(machine: "devbox", project: "hermesh") == nil)
+    #expect(store.mode(machine: "devbox", project: "hermesh") == .fullAccess)
+    #expect(store.mode(machine: "mac-1", project: "hermesh") == nil)
     store.rememberMode(machine: "devbox", project: "hermesh", mode: .supervised)
+    store.rememberMode(machine: "devbox", project: "website", mode: .autoEdits, updateTarget: false)
+    #expect(store.mine("devbox")?.projectID == "hermesh")
+    #expect(store.mode(machine: "devbox", project: scratchProject) == .fullAccess)
+    #expect(store.mode(machine: "devbox", project: "hermesh") == .supervised)
+    #expect(store.mode(machine: "devbox", project: "unconfigured") == .autoEdits)
 
     // Survives simulated restart over same UserDefaults
     let restarted = SessionChoiceStore(persistent: true, defaults: defaults)
@@ -68,10 +74,11 @@ private func makeChoiceSuite() -> (UserDefaults, String) {
     #expect(restarted.mode(machine: "devbox", project: "hermesh") == .supervised)
     #expect(restarted.pendingCheckoutBranch(machine: "devbox", project: "hermesh") == "")
 
-    // Removing project clears all its remembered overrides
+    // Removing project clears its explicit overrides so it falls back to machine mode
     restarted.forgetProjectChoices(machine: "devbox", project: "hermesh")
     #expect(restarted.projectMachine("hermesh") == nil)
-    #expect(restarted.mode(machine: "devbox", project: "hermesh") == nil)
+    #expect(restarted.mode(machine: "devbox", project: "hermesh") == .autoEdits)
+    #expect(restarted.mode(machine: "devbox", project: scratchProject) == .fullAccess)
     #expect(restarted.worktree(machine: "devbox", project: "hermesh") == nil)
 }
 

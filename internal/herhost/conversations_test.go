@@ -48,10 +48,10 @@ func TestHerModels(t *testing.T) {
 }
 
 func TestMainSessionSettings(t *testing.T) {
-	raw := json.RawMessage(`{"session_id":"s_main","snapshot":{"session":{"model":"chatgpt/gpt-6.2-sol","thinking":"high"}}}`)
-	model, thinking := mainSessionSettings(raw)
-	if model != "chatgpt/gpt-6.2-sol" || thinking != "high" {
-		t.Fatalf("got (%q, %q), want (chatgpt/gpt-6.2-sol, high)", model, thinking)
+	raw := json.RawMessage(`{"session_id":"s_main","snapshot":{"session":{"model":"chatgpt/gpt-6.2-sol","thinking":"high","permission_mode":"bypass-permissions"}}}`)
+	model, thinking, perm := mainSessionSettings(raw)
+	if model != "chatgpt/gpt-6.2-sol" || thinking != "high" || perm != "bypass-permissions" {
+		t.Fatalf("got (%q, %q, %q), want (chatgpt/gpt-6.2-sol, high, bypass-permissions)", model, thinking, perm)
 	}
 }
 

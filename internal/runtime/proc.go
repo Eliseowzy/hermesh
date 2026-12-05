@@ -71,7 +71,8 @@ func startProc(bin string, args []string, dir string, env []string) (*Proc, erro
 		}
 		mSpawnFallback.Inc()
 	}
-	cmd := exec.Command(bin, args...)
+	runBin, runArgs := wrapCgroup(bin, args, dir, env)
+	cmd := exec.Command(runBin, runArgs...)
 	cmd.Dir = dir
 	cmd.Env = env
 	setGroup(cmd)

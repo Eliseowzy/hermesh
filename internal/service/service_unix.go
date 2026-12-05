@@ -232,18 +232,22 @@ func plistText(bin, dataDir, logDir string, args []string) string {
 
 // unitText is the systemd unit Install writes.
 func unitText(bin, dataDir string, args []string) string {
+	oom := ""
+	if os.Geteuid() == 0 {
+		oom = "OOMScoreAdjust=-300\n"
+	}
 	return fmt.Sprintf(`[Unit]
 Description=Hermesh daemon
 After=network-online.target
 
 [Service]
 ExecStart=%s run %s--data-dir %s
-Restart=always
+%sRestart=always
 RestartSec=5
 
 [Install]
 WantedBy=default.target
-`, bin, unitArgs(args), dataDir)
+`, bin, unitArgs(args), dataDir, oom)
 }
 
 // ReloadOldJob updates the launchd job an older version installed, when this

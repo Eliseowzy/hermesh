@@ -191,6 +191,7 @@
     "standard": "Standard",
     "fast": "Fast",
     "efforts": {
+      "off": "Off",
       "low": "Low",
       "medium": "Medium",
       "high": "High",

@@ -30,6 +30,7 @@ describe("machines", () => {
     expect(modelTitle("claude-sonnet-4-20250514")).toBe("Sonnet 4");
     expect(modelTitle("claude-3-5-sonnet-20241022")).toBe("claude-3-5-sonnet-20241022");
     expect(modelTitle("gemini-3-pro")).toBe("gemini-3-pro");
+    expect(modelTitle('["deepseek-official","deepseek-v4-flash"]')).toBe("deepseek-v4-flash");
   });
 
   test("platforms read as OS and architecture", () => {

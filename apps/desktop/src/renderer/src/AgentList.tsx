@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { AgentSpeed } from "@hermesh/proto/identity";
 import { AgentProblem, type AgentStatus } from "@hermesh/proto/machine";
 import type { Machine } from "@hermesh/proto/local";
-import { codingAgentIds, codingAgentTitle } from "@hermesh/core";
+import { codingAgentIds, codingAgentTitle, modelTitle } from "@hermesh/core";
 import { AgentLogo, AgentTile, Mark } from "@hermesh/ui";
 import type { TerminalCommand } from "../../shared/bridge";
 import { noteLoginStarted, useCheckAgents, useLoginPending, useRecheckAgents } from "./agents";
@@ -190,7 +190,7 @@ export function AgentList({ agents, unknown, onOpen }: { agents: ReturnType<type
 
 type T = TFunction<"firstrun">;
 
-const modelName = (a: AgentStatus, id: string) => a.models.find((x) => x.id === id)?.name || id;
+const modelName = (a: AgentStatus, id: string) => modelTitle(id, a.models);
 const effortName = (t: T, e: string) => t(`prepare.efforts.${e}`, { defaultValue: e });
 const speedName = (t: T, v: AgentSpeed) => (v === AgentSpeed.FAST ? t("prepare.fast") : t("prepare.standard"));
 
@@ -369,8 +369,8 @@ export function Defaults({ a, m }: { a: AgentStatus; m: Machine }) {
         {rows.map((r) => (
           <div key={r.key} className="ag-set" role="group" aria-label={r.label}>
             <span>{r.label}</span>
-            <button className="ag-pop" onClick={r.open} disabled={!m.online && !m.local}>
-              {r.value}
+            <button className="ag-pop" onClick={r.open} disabled={!m.online && !m.local} title={r.value}>
+              <span className="ag-pop-v">{r.value}</span>
               <Icon name="chevD" />
             </button>
           </div>

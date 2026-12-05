@@ -468,6 +468,7 @@ func ask(_ s: inout Session) {
     #expect(modelTitle("claude-sonnet-4-20250514") == "Sonnet 4")
     #expect(modelTitle("claude-3-5-sonnet-20241022") == "claude-3-5-sonnet-20241022")
     #expect(modelTitle("gemini-3-pro") == "gemini-3-pro")
+    #expect(modelTitle(#"["deepseek-official","deepseek-v4-flash"]"#) == "deepseek-v4-flash")
 }
 
 @Test func theTeamsStateSaysWhatTheNameTagShows() {

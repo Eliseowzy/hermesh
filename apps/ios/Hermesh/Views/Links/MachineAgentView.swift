@@ -21,6 +21,7 @@ func sortedAgents(_ agents: [AgentStatus]) -> (installed: [AgentStatus], trouble
 
 func effortName(_ e: String) -> String {
     switch e {
+    case "off": String(localized: "Off")
     case "low": String(localized: "Low")
     case "medium": String(localized: "Medium")
     case "high": String(localized: "High")
@@ -36,8 +37,7 @@ func speedName(_ s: Hermesh_Identity_V1_AgentSpeed) -> String {
 }
 
 func modelName(_ a: AgentStatus, _ id: String) -> String {
-    let n = a.models.first { $0.id == id }?.name ?? ""
-    return n.isEmpty ? id : n
+    modelTitle(id, a.models)
 }
 
 /// What is set for an agent's sessions on a machine, for its row: "" while

@@ -41,8 +41,9 @@
 .ag-hero .ag-text b{font-size:15px}
 .ag-set{display:flex;align-items:center;gap:10px;min-height:38px;padding:5px 8px 5px 12px;font-size:12.5px}
 .ag-set+.ag-set{box-shadow:0 -.5px 0 var(--sep)}
-.ag-set>span{flex:1}
-.ag-pop{display:inline-flex;align-items:center;gap:5px;max-width:60%;border:0;border-radius:6px;padding:3px 6px 3px 9px;background:var(--fill);color:var(--l1);font:inherit;font-size:12px;white-space:nowrap}
+.ag-set>span{flex:1 0 auto}
+.ag-pop{display:inline-flex;align-items:center;gap:5px;min-width:0;max-width:72%;border:0;border-radius:6px;padding:3px 6px 3px 9px;background:var(--fill);color:var(--l1);font:inherit;font-size:12px;white-space:nowrap}
+.ag-pop-v{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .ag-pop:hover{background:var(--fill2)}
 .ag-pop .ic{width:11px;height:11px;color:var(--l2);flex:none}
 .ag-pop:disabled{opacity:.5}

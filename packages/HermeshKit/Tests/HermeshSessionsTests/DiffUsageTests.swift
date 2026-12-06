@@ -41,3 +41,24 @@ import Testing
     let r = usageRequest(now, calendar: utc)
     #expect(r.firstDay == dayKey(since, calendar: utc) && Int(r.days) == utc.dateComponents([.day], from: since, to: utc.startOfDay(for: now)).day! + 1 && r.groupBy == [.agent])
 }
+
+@Test func changeFootnoteDeduplicationAndDirectoryGrouping() {
+    #expect(shouldHideChangeFootnote(changedPaths: [], deliverablePaths: []))
+    #expect(shouldHideChangeFootnote(
+        changedPaths: ["docs/environment-badge-polish-demo.html"],
+        deliverablePaths: ["/Users/me/repo/docs/environment-badge-polish-demo.html"]
+    ))
+    #expect(!shouldHideChangeFootnote(
+        changedPaths: ["docs/demo.html", "AGENTS.md"],
+        deliverablePaths: ["docs/demo.html"]
+    ))
+    let groups = groupChangedFiles([
+        ChangedFileEntry(path: "internal/netproxy/manager.go", status: "A", additions: 284, deletions: 0),
+        ChangedFileEntry(path: "AGENTS.md", status: "M", additions: 12, deletions: 4),
+        ChangedFileEntry(path: "internal/netproxy/config.go", status: "A", additions: 162, deletions: 0),
+    ])
+    #expect(groups.map(\.dir) == [".", "internal/netproxy"])
+    #expect(groups[1].files.map(\.path) == ["internal/netproxy/config.go", "internal/netproxy/manager.go"])
+    #expect(groups[1].additions == 446 && groups[1].deletions == 0)
+    #expect(groupChangedFiles(groups.flatMap(\.files), query: "manager").map(\.files.count) == [1])
+}

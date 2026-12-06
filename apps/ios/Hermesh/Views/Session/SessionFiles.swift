@@ -192,13 +192,14 @@ struct SessionTreeRow: Identifiable {
     var folders: [UUID: String] = [:]
 
     /// Opens a file a reply names, or an attachment, in a tab of its own; the tab it already has comes forward.
-    func openTab(run: String, path: String, line: Int? = nil, endLine: Int? = nil, attachment: Hermesh_Session_V1_AttachmentRef? = nil) {
+    func openTab(run: String, path: String, line: Int? = nil, endLine: Int? = nil, pageTitle: String = "", attachment: Hermesh_Session_V1_AttachmentRef? = nil) {
         let kind: PanelTab.Kind = attachment == nil && fileView(path) == .page ? .page : attachment == nil ? .files : .attachment
         if let i = tabs.firstIndex(where: { $0.kind == kind && $0.run == run && $0.path == path && $0.attachment == attachment }) {
             if line != nil { tabs[i].line = line; tabs[i].endLine = endLine }
+            if !pageTitle.isEmpty, tabs[i].pageTitle.isEmpty { tabs[i].pageTitle = pageTitle }
             activeTab = tabs[i].id
         } else {
-            add(PanelTab(kind: kind, run: run, path: path, line: line, endLine: endLine, replyRun: run, attachment: attachment))
+            add(PanelTab(kind: kind, run: run, path: path, line: line, endLine: endLine, replyRun: run, pageTitle: pageTitle, attachment: attachment))
         }
         if attachment == nil, !path.isEmpty { reveal(path) }
         panelDrawer = false
@@ -210,6 +211,20 @@ struct SessionTreeRow: Identifiable {
         if let t = tabs.first(where: { $0.kind == .files && $0.path.isEmpty }) { activeTab = t.id } else { add(PanelTab(kind: .files)) }
         panelDrawer = false
         reveal("")
+        panelOpen = true
+    }
+
+    /// 改动: per-turn or cumulative workspace changes in the wide side panel.
+    func openChanges(turn: Int = 0) {
+        if let i = tabs.firstIndex(where: { $0.kind == .changes }) {
+            tabs[i].changesScope = turn > 0 ? .turn : .all
+            if turn > 0 { tabs[i].changesTurn = turn }
+            tabs[i].changesPath = ""
+            activeTab = tabs[i].id
+        } else {
+            add(PanelTab(kind: .changes, changesScope: turn > 0 ? .turn : .all, changesTurn: max(0, turn)))
+        }
+        panelDrawer = false
         panelOpen = true
     }
 
@@ -395,7 +410,8 @@ func fileRefPaths(_ blocks: [MarkdownBlock]) -> [String] {
 /// A tab of the side panel: a file at a turn ("" for as it is now; with no path, the tree alone: 项目文件); a .html
 /// running; a file the owner sent with a prompt.
 struct PanelTab: Identifiable, Equatable {
-    enum Kind { case files, page, attachment }
+    enum Kind { case files, page, attachment, changes }
+    enum ChangesScope: String, Equatable { case turn, all }
     let id = UUID()
     var kind: Kind
     var run = ""
@@ -408,6 +424,9 @@ struct PanelTab: Identifiable, Equatable {
     var pageTitle = ""
     var source = false
     var attachment: Hermesh_Session_V1_AttachmentRef?
+    var changesScope: ChangesScope = .all
+    var changesTurn: Int = 0
+    var changesPath: String = ""
 }
 
 /// Where a tag goes when tapped: the session page's openURL takes it.

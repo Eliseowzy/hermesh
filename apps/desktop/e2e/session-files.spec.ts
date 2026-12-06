@@ -190,7 +190,7 @@ test("a reply's files are tags opening side panel tabs; a page runs there offlin
   await expect.poll(() => inPage<string>(app, "document.getElementById('t')?.textContent ?? ''"), { timeout: 20_000 }).toBe("第三版");
   await expect(panel.locator(".sfp-tab.on")).toHaveText("第三版标题");
 
-  // Put away, its tabs stay for next time; every tab closed, the panel goes, and comes back with 项目文件.
+  // Put away, its tabs stay for next time; every tab closed, the panel goes, and comes back with 改动 when the session has net changes.
   await page.getByTestId("toolbar-panel-btn").click();
   await expect(panel).toBeHidden();
   await expect(page.getByTestId("toolbar-info-btn")).toBeEnabled();
@@ -200,8 +200,9 @@ test("a reply's files are tags opening side panel tabs; a page runs there offlin
   await expect(panel).toBeHidden();
   await page.getByTestId("toolbar-panel-btn").click();
   await expect(tabs).toHaveCount(1);
-  await expect(panel.locator(".sfp-tab.on")).toHaveText("项目文件");
-  await page.getByTestId("toolbar-panel-btn").click();
+  await expect(panel.locator(".sfp-tab.on")).toHaveText("改动");
+  await tabs.first().getByRole("button").click();
+  await expect(panel).toBeHidden();
 
   // Inline session images & blurred Lightbox (docs/session-images.md): external simulator screenshot
   // renders inline once while its file:// link stays a clickable tag (no duplicate image); linked
@@ -337,6 +338,95 @@ test("a reply's files are tags opening side panel tabs; a page runs there offlin
   await expect(lb.getByTestId("lightbox-meta")).toContainText("1 / 2 · 150 × 220");
   await page.keyboard.press("Escape");
   await expect(lb).toBeHidden();
+
+  // Real multi-turn historical scenario (docs/session-changes.md):
+  // Turn 1 (pure Q&A citing existing repo .md) -> 0 deliverables, 0 footnote;
+  // Turn 2 (1 HTML demo) -> HTML <title> shown, 改动 1 个文件 deduplicated;
+  // Turn 3 (spec .md + updated HTML <title> + AGENTS.md) -> 2 deliverables (AGENTS.md filtered), 改动 3 个文件;
+  // Turn 4 (4 code files citing Turn 3's spec .md + #L2 code link) -> 0 deliverables, cardless 改动 4 个文件 + SidePanel 改动 tab.
+  await open(page, "历史回放验证");
+  // Top bar stays clean of diff counts; chat stream never prints ordinal turn labels.
+  await expect(page.locator(".ctool")).not.toContainText("改动");
+  await expect(log).not.toContainText(/第\s*\d+\s*轮/);
+
+  const t1 = log.locator(".am").filter({ hasText: "调研结论：" });
+  const t2 = log.locator(".am").filter({ hasText: "先做了一版交互原型供预览：" });
+  const t3 = log.locator(".am").filter({ hasText: "已按反馈更新定稿方案" });
+  const t4 = log.locator(".am").filter({ hasText: "已按照定稿方案" });
+
+  // Scroll up if needed so earlier turns are mounted, then check Turn 1..4.
+  await log.hover();
+  await page.mouse.wheel(0, -1200);
+  await expect(t1).toBeVisible();
+  await expect(t1.getByTestId("reply-deliverable")).toHaveCount(0);
+  await expect(t1.getByTestId("turn-changes-btn")).toHaveCount(0);
+
+  await expect(t2).toBeVisible();
+  await expect(t2.getByTestId("reply-deliverable")).toHaveCount(1);
+  await expect(t2.getByTestId("reply-deliverable")).toContainText("Session 与 Her 分治交互方案 · 双端原型");
+  await expect(t2.getByTestId("turn-changes-btn")).toHaveCount(0);
+
+  await expect(t3).toBeVisible();
+  await expect(t3.getByTestId("reply-deliverable")).toHaveCount(2);
+  await expect(t3.getByTestId("reply-deliverable").nth(0)).toContainText("session-changes.md");
+  await expect(t3.getByTestId("reply-deliverable").nth(1)).toContainText("定稿方案原型 · 会话产出与改动视图（Mac & iPhone）");
+  await expect(t3.getByTestId("turn-changes-btn")).toContainText("改动 3 个文件");
+  await t3.getByTestId("turn-changes-btn").scrollIntoViewIfNeeded();
+  await snap(page, "changes-chat-deliverables");
+
+  // Per-turn HTML snapshot & <title> isolation: Turn 2 opens V1, Turn 3 opens V2.
+  await t2.getByTestId("reply-deliverable").click();
+  await expect(panel).toBeVisible();
+  await expect.poll(() => inPage<string>(app, "document.getElementById('ver')?.textContent ?? ''"), { timeout: 20_000 }).toBe("原型 V1");
+  await t3.getByTestId("reply-deliverable").nth(1).click();
+  await expect.poll(() => inPage<string>(app, "document.getElementById('ver')?.textContent ?? ''"), { timeout: 20_000 }).toBe("定稿原型 V2");
+
+  // Turn 4: unchanged spec .md reference & #L2 code link do NOT produce deliverable cards; cardless footnote sits on its own row above hover Copy.
+  await expect(t4).toBeVisible();
+  await expect(t4.getByTestId("reply-deliverable")).toHaveCount(0);
+  const t4FootBtn = t4.getByTestId("turn-changes-btn");
+  await expect(t4FootBtn).toContainText("改动 4 个文件");
+  await t4.hover();
+  const copyBtn = t4.getByRole("button", { name: "拷贝" });
+  await expect(copyBtn).toBeVisible();
+  const footBox = (await t4FootBtn.boundingBox())!;
+  const copyBox = (await copyBtn.boundingBox())!;
+  expect(copyBox.y).toBeGreaterThanOrEqual(footBox.y + footBox.height - 2);
+
+  // Clicking Turn 4's footnote opens SidePanel 改动 tab at 本次 (4) with directory grouping.
+  await t4FootBtn.click();
+  await expect(panel.locator(".sfp-tab.on")).toHaveAttribute("data-kind", "changes");
+  await expect(panel.getByTestId("changes-scope-turn")).toHaveText("本次 (4)");
+  await expect(panel.getByTestId("changes-scope-all")).toHaveText("全部 (7)");
+  await expect(panel.getByTestId("changes-file-row")).toHaveCount(4);
+  await snap(page, "changes-panel-turn4-list");
+
+  // Switch to 全部 (7), filter by substring, and collapse a directory group.
+  await panel.getByTestId("changes-scope-all").click();
+  await expect(panel.getByTestId("changes-file-row")).toHaveCount(7);
+  await snap(page, "changes-panel-all-list");
+  const filterInput = panel.getByTestId("changes-list").locator("input");
+  await filterInput.fill("kernel");
+  await expect(panel.getByTestId("changes-file-row")).toHaveCount(2);
+  await filterInput.fill("");
+  await expect(panel.getByTestId("changes-file-row")).toHaveCount(7);
+  await panel.locator(".chg-dir").filter({ hasText: "internal/kernel" }).click();
+  await expect(panel.getByTestId("changes-file-row")).toHaveCount(5);
+  await panel.locator(".chg-dir").filter({ hasText: "internal/kernel" }).click();
+  await expect(panel.getByTestId("changes-file-row")).toHaveCount(7);
+
+  // Single-file Unified Diff + 192px right rail, then live turn switching from Turn 3's footnote.
+  await panel.locator('[data-testid=changes-file-row][data-path="internal/kernel/files.go"]').click();
+  await expect(panel.getByTestId("changes-diff")).toContainText("ExtractHTMLTitle");
+  await expect(panel.getByTestId("changes-rail")).toBeVisible();
+  await snap(page, "changes-panel-single-diff");
+  await panel.getByTestId("changes-back-btn").click();
+  await expect(panel.getByTestId("changes-list")).toBeVisible();
+
+  await t3.getByTestId("turn-changes-btn").click();
+  await expect(panel.getByTestId("changes-scope-turn")).toHaveText("本次 (3)");
+  await expect(panel.getByTestId("changes-file-row")).toHaveCount(3);
+
   await open(page, "文件预览");
 
   // files-mac gone: what was read before still opens, in the panel and in the Lightbox.

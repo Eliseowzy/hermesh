@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { deliverableLabel, scanReplyDeliverables } from "./fileView.ts";
 import { fileOfCode, fileOfLink, hiddenChars, loopback, shellLanguage, shortURL, webOf, webOfCode } from "./refs.ts";
 
 test("a link's target is a file with the lines it points to", () => {
@@ -133,4 +134,40 @@ test("resolveDocPath resolves relative paths inside Markdown documents", async (
   assert.equal(resolveDocPath("/Users/me/docs", "../../../etc/a.png"), "/etc/a.png");
   assert.equal(resolveDocPath("docs/guide", "/tmp/shot.png"), "/tmp/shot.png");
   assert.equal(resolveDocPath("/Users/me/docs", "~/shot.png"), "~/shot.png");
+});
+
+test("explicit reply deliverables filter out repo meta markdown, code links, and images", () => {
+  const reply = [
+    "方案文档 [network_proxy_technical_spec.md](file:///Users/me/work/docs/network_proxy_technical_spec.md) 与原型 [network-proxy-settings-demo.html](docs/network-proxy-settings-demo.html) 已生成。",
+    "顺手同步了 `AGENTS.md`、[README.zh-CN.md](README.zh-CN.md)、内置提示词 [bot.md](her/crates/her-core/src/prompts/bot.md)、未改动的背景规范 [windows.md](docs/windows.md) 与 [SessionView.swift](apps/ios/SessionView.swift#L873)，截图 ![预览](docs/shot.png) 如下。",
+    "另外导出了 `docs/extra-demo.html` 和未改动的 `docs/untouched.html`。",
+    "```markdown",
+    "[ignored.html](docs/ignored.html)",
+    "```",
+  ].join("\n");
+  const got = scanReplyDeliverables(reply, [
+    "docs/network_proxy_technical_spec.md",
+    "docs/network-proxy-settings-demo.html",
+    "AGENTS.md",
+    "README.zh-CN.md",
+    "her/crates/her-core/src/prompts/bot.md",
+    "docs/extra-demo.html",
+  ]);
+  assert.deepEqual(got, [
+    { path: "/Users/me/work/docs/network_proxy_technical_spec.md", kind: "md" },
+    { path: "docs/network-proxy-settings-demo.html", kind: "html" },
+    { path: "docs/extra-demo.html", kind: "html" },
+  ]);
+  assert.deepEqual(deliverableLabel("docs/network-proxy-settings-demo.html", "Agent 提供方设置重设计 Demo"), {
+    text: "Agent 提供方设置重设计 Demo",
+    mono: false,
+  });
+  assert.deepEqual(deliverableLabel("docs/network-proxy-settings-demo.html", ""), {
+    text: "network-proxy-settings-demo.html",
+    mono: true,
+  });
+  assert.deepEqual(deliverableLabel("docs/network_proxy_technical_spec.md", "Ignored Title"), {
+    text: "network_proxy_technical_spec.md",
+    mono: true,
+  });
 });

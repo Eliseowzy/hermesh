@@ -22,6 +22,7 @@ struct SheetHost: View {
         case .account: AccountSheet()
         case .pairing(let code): PairingSheet(code: code)
         case .sessionInfo(let id): SessionInfoSheet(id: id)
+        case .sessionChanges(let id, let turn): SessionChangesSheet(id: id, initialTurn: turn)
         case .renew(let grant): RenewSheet(grantID: grant)
         case .scope(let grant): ScopeSheet(grantID: grant)
         case .connectAgent(let mcp):
@@ -146,24 +147,35 @@ struct DiffView: View {
     let file: DiffFile
 
     var body: some View {
-        ScrollView([.vertical, .horizontal]) {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                if file.binary { Text("A binary file").foregroundStyle(.secondary).padding() }
-                ForEach(Array(file.hunks.enumerated()), id: \.offset) { _, h in
-                    Text(h.header).foregroundStyle(.secondary).padding(.horizontal, 12).padding(.vertical, 4)
-                    ForEach(Array(h.lines.enumerated()), id: \.offset) { _, l in
-                        HStack(spacing: 8) {
-                            Text(l.new.map(String.init) ?? l.old.map(String.init) ?? "").foregroundStyle(.tertiary).frame(width: 34, alignment: .trailing)
-                            Text(prefix(l) + l.text).foregroundStyle(color(l))
+        GeometryReader { geo in
+            ScrollView([.vertical, .horizontal]) {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    if file.binary { Text("A binary file").foregroundStyle(.secondary).padding() }
+                    ForEach(Array(file.hunks.enumerated()), id: \.offset) { _, h in
+                        Text(verbatim: h.header)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 4)
+                        ForEach(Array(h.lines.enumerated()), id: \.offset) { _, l in
+                            HStack(spacing: 8) {
+                                Text(verbatim: l.new.map(String.init) ?? l.old.map(String.init) ?? "")
+                                    .foregroundStyle(.tertiary)
+                                    .frame(width: 34, alignment: .trailing)
+                                Text(verbatim: prefix(l) + l.text)
+                                    .fixedSize(horizontal: true, vertical: false)
+                                    .foregroundStyle(color(l))
+                            }
+                            .padding(.horizontal, 8).padding(.vertical, 1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(background(l))
                         }
-                        .padding(.horizontal, 8).padding(.vertical, 1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(background(l))
                     }
                 }
+                .frame(minWidth: geo.size.width, alignment: .leading)
+                .font(.system(size: 12.5, design: .monospaced))
+                .textSelection(.enabled)
             }
-            .font(.system(size: 12.5, design: .monospaced))
-            .textSelection(.enabled)
         }
         .navigationTitle(URL(fileURLWithPath: file.path).lastPathComponent)
         .navigationBarTitleDisplayMode(.inline)
@@ -192,6 +204,317 @@ struct DiffView: View {
         case .added: .green.opacity(0.1)
         case .removed: .red.opacity(0.08)
         default: .clear
+        }
+    }
+}
+
+// MARK: Session changes (per-turn & cumulative directory-grouped browser)
+
+struct SessionChangesSheet: View {
+    @Environment(AppModel.self) private var model
+    let id: String
+    let initialTurn: Int
+    @State private var scope: PanelTab.ChangesScope
+    @State private var selectedPath: String?
+
+    init(id: String, initialTurn: Int) {
+        self.id = id
+        self.initialTurn = initialTurn
+        _scope = State(initialValue: initialTurn > 0 ? .turn : .all)
+    }
+
+    private var machineID: String { model.session(id)?.machineID ?? "" }
+    private var checkpoints: [Hermesh_Session_V1_Checkpoint] { model.conversations.peek(id)?.checkpoints ?? [] }
+
+    var body: some View {
+        NavigationStack {
+            SessionChangesBrowser(
+                sessionID: id,
+                machineID: machineID,
+                checkpoints: checkpoints,
+                initialTurn: initialTurn,
+                scope: $scope,
+                onPickFile: { path in selectedPath = path }
+            )
+            .navigationTitle("Changes")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { CloseButton() }
+            .navigationDestination(item: $selectedPath) { path in
+                let latestTurn = checkpoints.map { Int($0.runOrdinal) }.max() ?? 0
+                let effectiveTurn = initialTurn > 0 ? initialTurn : latestTurn
+                SingleFileDiffPage(
+                    sessionID: id,
+                    machineID: machineID,
+                    turn: scope == .turn ? effectiveTurn : 0,
+                    path: path
+                )
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
+struct SessionChangesBrowser: View {
+    @Environment(AppModel.self) private var model
+    let sessionID: String
+    let machineID: String
+    let checkpoints: [Hermesh_Session_V1_Checkpoint]
+    let initialTurn: Int
+    @Binding var scope: PanelTab.ChangesScope
+    let onPickFile: (String) -> Void
+
+    @State private var allFiles: [ChangedFileEntry]?
+    @State private var allFailed = false
+    @State private var turnFiles: [ChangedFileEntry]?
+    @State private var turnFailed = false
+    @State private var query = ""
+    @State private var closedDirs: Set<String> = []
+
+    private var latestTurn: Int { checkpoints.map { Int($0.runOrdinal) }.max() ?? 0 }
+    private var effectiveTurn: Int { initialTurn > 0 ? initialTurn : latestTurn }
+    private var turnCheckpoint: Hermesh_Session_V1_Checkpoint? {
+        checkpoints.first { Int($0.runOrdinal) == effectiveTurn }
+    }
+
+    private var activeFiles: [ChangedFileEntry]? {
+        if scope == .turn && effectiveTurn > 0 {
+            return turnFiles ?? turnCheckpoint?.files.map(ChangedFileEntry.init)
+        }
+        return allFiles
+    }
+
+    private var activeFailed: Bool {
+        scope == .turn && effectiveTurn > 0 ? (turnFailed && turnCheckpoint == nil) : allFailed
+    }
+
+    private var turnCount: Int {
+        turnFiles?.count ?? turnCheckpoint?.files.count ?? 0
+    }
+
+    private var allCount: Int {
+        allFiles?.count ?? 0
+    }
+
+    var body: some View {
+        let files = activeFiles
+        let groups = files.map { groupChangedFiles($0, query: query) } ?? []
+        let totalAdd = files?.reduce(0) { $0 + $1.additions } ?? 0
+        let totalDel = files?.reduce(0) { $0 + $1.deletions } ?? 0
+
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                if effectiveTurn > 0 {
+                    Picker("Changes", selection: $scope) {
+                        Text("This turn (\(turnCount))").tag(PanelTab.ChangesScope.turn)
+                        Text("All (\(allCount))").tag(PanelTab.ChangesScope.all)
+                    }
+                    .pickerStyle(.segmented)
+                } else {
+                    Text("All (\(allCount))")
+                        .font(.subheadline.weight(.semibold))
+                }
+                Spacer(minLength: 4)
+                if let files, !files.isEmpty {
+                    HStack(spacing: 4) {
+                        Text("+\(totalAdd)").foregroundStyle(.green)
+                        if totalDel > 0 {
+                            Text("−\(totalDel)").foregroundStyle(.red)
+                        }
+                    }
+                    .font(.caption.monospaced())
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 9)
+
+            if let files, !files.isEmpty {
+                HStack(spacing: 7) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    TextField("Filter changed files…", text: $query)
+                        .font(.subheadline)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    if !query.isEmpty {
+                        Button {
+                            query = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(.tertiary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 10)
+                .frame(height: 34)
+                .background(Palette.fill, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
+            }
+
+            Divider()
+
+            if let files {
+                if files.isEmpty {
+                    ContentUnavailableView {
+                        Label("No changes", systemImage: "checkmark.circle")
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if groups.isEmpty {
+                    Text("No matching files")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 2) {
+                            ForEach(groups) { g in
+                                dirSection(g)
+                            }
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                    }
+                }
+            } else if activeFailed {
+                Text("The changes can’t be fetched right now.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                InlineLoader(text: "Reading the changes…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .accessibilityIdentifier("session-changes-browser")
+        .task(id: "\(sessionID):\(checkpoints.count)") {
+            await loadSummaries()
+        }
+    }
+
+    @ViewBuilder private func dirSection(_ g: ChangedDirGroup) -> some View {
+        let closed = closedDirs.contains(g.dir) && query.trimmingCharacters(in: .whitespaces).isEmpty
+        let dirLabel = g.dir == "." ? String(localized: "Root") : g.dir
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                if closedDirs.contains(g.dir) { closedDirs.remove(g.dir) } else { closedDirs.insert(g.dir) }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.tertiary)
+                        .rotationEffect(.degrees(closed ? -90 : 0))
+                    SessionFileIcon(name: g.dir == "." ? "src" : g.dir, isDir: true, isOpen: !closed, size: 15)
+                    Text(verbatim: dirLabel)
+                        .font(.caption.monospaced().weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.head)
+                    Spacer(minLength: 6)
+                    Text(verbatim: "\(g.files.count)")
+                        .font(.caption2.monospaced())
+                        .foregroundStyle(.tertiary)
+                }
+                .padding(.horizontal, 8)
+                .frame(height: 28)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+
+            if !closed {
+                ForEach(g.files) { f in
+                    let name = fileBaseName(f.path)
+                    let app = fileAppearance(name, dir: false)
+                    Button {
+                        onPickFile(f.path)
+                    } label: {
+                        HStack(spacing: 7) {
+                            SessionFileIcon(name: name, isDir: false, size: 16)
+                            sessionFileNameText(name, dir: false, active: false)
+                                .font(.subheadline.monospaced())
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Spacer(minLength: 8)
+                            HStack(spacing: 4) {
+                                Text("+\(f.additions)").foregroundStyle(.green)
+                                if f.deletions > 0 {
+                                    Text("−\(f.deletions)").foregroundStyle(.red)
+                                }
+                            }
+                            .font(.caption.monospaced())
+                        }
+                        .padding(.leading, 22)
+                        .padding(.trailing, 8)
+                        .frame(minHeight: 34)
+                        .contentShape(.rect)
+                        .opacity(app.dimmed ? 0.72 : 1)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text(verbatim: "\(name), +\(f.additions), −\(f.deletions)"))
+                    .accessibilityIdentifier("changes-row-\(f.path)")
+                }
+            }
+        }
+    }
+
+    private func loadSummaries() async {
+        guard let api = model.api else { return }
+        async let allReq = api.diffDetail(sessionID, machineID: machineID, statOnly: true)
+        do {
+            let res = try await allReq
+            allFiles = res.files.map(ChangedFileEntry.init)
+            allFailed = false
+        } catch {
+            allFailed = true
+        }
+        guard effectiveTurn > 0 else { return }
+        do {
+            let res = try await api.diffDetail(sessionID, machineID: machineID, turn: UInt32(effectiveTurn), statOnly: true)
+            turnFiles = res.files.map(ChangedFileEntry.init)
+            turnFailed = false
+        } catch {
+            turnFailed = true
+        }
+    }
+}
+
+struct SingleFileDiffPage: View {
+    @Environment(AppModel.self) private var model
+    let sessionID: String
+    let machineID: String
+    let turn: Int
+    let path: String
+    @State private var file: DiffFile?
+    @State private var failed = false
+
+    var body: some View {
+        Group {
+            if let file {
+                DiffView(file: file)
+            } else if failed {
+                Text("The changes can’t be fetched right now.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .navigationTitle(fileBaseName(path))
+                    .navigationBarTitleDisplayMode(.inline)
+            } else {
+                InlineLoader(text: "Reading the changes…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .navigationTitle(fileBaseName(path))
+                    .navigationBarTitleDisplayMode(.inline)
+            }
+        }
+        .task(id: "\(sessionID):\(turn):\(path)") {
+            guard let api = model.api else { return }
+            do {
+                let res = try await api.diffDetail(sessionID, machineID: machineID, turn: UInt32(max(0, turn)), path: path)
+                let parsed = parseUnifiedDiff(res.diff)
+                file = parsed.first(where: { $0.path == path }) ?? parsed.first ?? DiffFile(path: path)
+            } catch {
+                failed = true
+            }
         }
     }
 }

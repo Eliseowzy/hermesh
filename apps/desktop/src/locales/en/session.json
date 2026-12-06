@@ -231,7 +231,18 @@
     "treeFailed": "Couldn’t read this folder",
     "attachment": "Attachment · {{size}}",
     "attachmentAlone": "Only this file was sent; the files the page refers to aren't here",
-    "retry": "Try Again"
+    "retry": "Try Again",
+    "changes": "Changes",
+    "changesCount_one": "Changed {{count}} file",
+    "changesCount_other": "Changed {{count}} files",
+    "changesTurn": "This turn ({{count}})",
+    "changesAll": "All ({{count}})",
+    "changesList": "List",
+    "changesFilter": "Filter changed files…",
+    "changesEmpty": "No file changes",
+    "changesNoMatch": "No matching files",
+    "changesRoot": "Root",
+    "changesFailed": "Couldn’t read changes right now"
   },
   "panel": {
     "title": "Side Panel",

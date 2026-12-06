@@ -231,7 +231,17 @@
     "treeFailed": "このフォルダを読み込めませんでした",
     "attachment": "添付ファイル · {{size}}",
     "attachmentAlone": "このファイルのみ送信されたため、ページが参照している他のファイルはここにはありません",
-    "retry": "再試行"
+    "retry": "再試行",
+    "changes": "変更",
+    "changesCount_other": "{{count}} 件のファイルを変更",
+    "changesTurn": "今回 ({{count}})",
+    "changesAll": "すべて ({{count}})",
+    "changesList": "一覧",
+    "changesFilter": "変更ファイルを絞り込む…",
+    "changesEmpty": "ファイルの変更はありません",
+    "changesNoMatch": "一致するファイルがありません",
+    "changesRoot": "ルート",
+    "changesFailed": "変更内容を読み込めませんでした"
   },
   "panel": {
     "title": "サイドパネル",

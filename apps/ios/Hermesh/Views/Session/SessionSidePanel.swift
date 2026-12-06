@@ -301,6 +301,7 @@ struct SessionSidePanel: View {
                 }
                 HStack(spacing: 2) {
                     Menu {
+                        Button("Changes", systemImage: "plus.forwardslash.minus") { files.openChanges() }
                         Button("Project Files", systemImage: "list.bullet.indent") { files.openProject() }
                     } label: {
                         Image(systemName: "plus").font(.subheadline.weight(.medium)).frame(width: 36, height: 36)
@@ -380,6 +381,7 @@ struct SessionSidePanel: View {
     }
 
     private func title(_ t: PanelTab) -> String {
+        if t.kind == .changes { return String(localized: "Changes") }
         if let a = t.attachment {
             return fileView(a.name) == .page ? pageTabTitle(a.name, pageTitle: t.pageTitle) : fileBaseName(a.name)
         }
@@ -389,10 +391,13 @@ struct SessionSidePanel: View {
 
     private func chip(_ t: PanelTab) -> some View {
         let on = t.id == files.activeTab
-        let isTree = t.path.isEmpty && t.attachment == nil
+        let isChanges = t.kind == .changes
+        let isTree = !isChanges && t.path.isEmpty && t.attachment == nil
         let isPage = t.kind == .page || t.attachment.map({ fileView($0.name) == .page }) == true
         return HStack(spacing: 6) {
-            if isTree {
+            if isChanges {
+                Image(systemName: "plus.forwardslash.minus").font(.footnote).foregroundStyle(Color.accentColor)
+            } else if isTree {
                 Image(systemName: "list.bullet.indent").font(.footnote)
             } else {
                 SessionFileIcon(name: isPage ? "page.html" : (t.attachment?.name ?? t.path), isDir: false, size: 15)
@@ -436,7 +441,33 @@ struct SessionSidePanel: View {
     /// File tabs carry their folder path on the bottom drawer bar, and `.html` page tabs carry theirs in ⋯, saving vertical room.
     @ViewBuilder private func subBar(_ t: Binding<PanelTab>) -> some View {
         let tab = t.wrappedValue
-        if let a = tab.attachment {
+        if tab.kind == .changes {
+            if !tab.changesPath.isEmpty {
+                VStack(spacing: 0) {
+                    HStack(spacing: 8) {
+                        Button {
+                            t.wrappedValue.changesPath = ""
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "chevron.backward").font(.caption.weight(.semibold))
+                                Text("Changes").font(.footnote)
+                            }
+                            .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        Text(verbatim: tab.changesPath)
+                            .font(.caption.monospaced())
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                            .truncationMode(.head)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(height: 36)
+                    Divider()
+                }
+            }
+        } else if let a = tab.attachment {
             VStack(spacing: 0) {
                 Text(verbatim: String(localized: "Attachment · \(ByteCountFormatter.string(fromByteCount: Int64(a.sizeBytes), countStyle: .file))"))
                     .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
@@ -460,7 +491,28 @@ struct SessionSidePanel: View {
 
     @ViewBuilder private func tabBody(_ t: Binding<PanelTab>) -> some View {
         let tab = t.wrappedValue
-        if let a = tab.attachment {
+        if tab.kind == .changes {
+            let checkpoints = model.conversations.peek(files.sessionID)?.checkpoints ?? []
+            if tab.changesPath.isEmpty {
+                SessionChangesBrowser(
+                    sessionID: files.sessionID,
+                    machineID: machineID,
+                    checkpoints: checkpoints,
+                    initialTurn: tab.changesTurn,
+                    scope: t.changesScope,
+                    onPickFile: { path in t.wrappedValue.changesPath = path }
+                )
+            } else {
+                let latestTurn = checkpoints.map { Int($0.runOrdinal) }.max() ?? 0
+                let effectiveTurn = tab.changesTurn > 0 ? tab.changesTurn : latestTurn
+                SingleFileDiffPage(
+                    sessionID: files.sessionID,
+                    machineID: machineID,
+                    turn: tab.changesScope == .turn ? effectiveTurn : 0,
+                    path: tab.changesPath
+                )
+            }
+        } else if let a = tab.attachment {
             SessionAttachmentContent(sessionID: files.sessionID, machineID: machineID, ref: a) { t.wrappedValue.pageTitle = $0 }
         } else if tab.path.isEmpty {
             SessionTree(files: files, activePath: nil, sizes: true) { files.openFromTree($0, machineID: machineID) }

@@ -29,7 +29,7 @@ export type SessionFile = {
 };
 
 /** What the machine said a path is; null while it is asked. */
-export type FileInfo = { kind: FileRefKind; path: string; size: bigint; turn: number; folder: string };
+export type FileInfo = { kind: FileRefKind; path: string; size: bigint; turn: number; folder: string; title: string };
 
 /** A path read as it is now (its turn had no checkpoint yet) is asked again after this long. */
 const NOW_FOR = 10_000;
@@ -55,6 +55,7 @@ const fileStore = createKeyedEntityStore<string, FileInfo>({
         size: f.size,
         turn: f.turn,
         folder: res.folder,
+        title: f.title ?? "",
       });
     });
     return out;
@@ -65,6 +66,7 @@ const fileStore = createKeyedEntityStore<string, FileInfo>({
     size: 0n,
     turn: 0,
     folder: "",
+    title: "",
   }),
 });
 

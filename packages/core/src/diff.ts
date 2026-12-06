@@ -74,3 +74,86 @@ export function parseUnifiedDiff(text: string): DiffFile[] {
   }
   return files;
 }
+
+// MARK: Turn change summary, deduplication & directory grouping (docs/session-changes.md §2.2, §3)
+
+export interface ChangedFileEntry {
+  path: string;
+  status: string;
+  additions: number;
+  deletions: number;
+}
+
+export interface ChangedDirGroup {
+  dir: string;
+  files: ChangedFileEntry[];
+  additions: number;
+  deletions: number;
+}
+
+function normRelPath(p: string): string {
+  let s = p.trim().replace(/\\/g, "/");
+  while (s.startsWith("./")) s = s.slice(2);
+  s = s.replace(/\/+/g, "/");
+  return s.length > 1 ? s.replace(/\/$/, "") : s;
+}
+
+function matchesDeliverablePath(changedPath: string, deliverablePath: string): boolean {
+  const c = normRelPath(changedPath);
+  const d = normRelPath(deliverablePath);
+  if (!c || !d) return false;
+  if (c === d) return true;
+  const cAbs = c.startsWith("/") || c.startsWith("~/") || /^[A-Za-z]:\//.test(c);
+  const dAbs = d.startsWith("/") || d.startsWith("~/") || /^[A-Za-z]:\//.test(d);
+  if (cAbs === dAbs) return false;
+  return dAbs ? d.endsWith(`/${c}`) : c.endsWith(`/${d}`);
+}
+
+/**
+ * Hides the inline `改动 N 个文件` footnote when there are zero net changed files, or when 100% of
+ * the turn's changed files are already displayed in the explicit deliverable attachment stack above.
+ */
+export function shouldHideChangeFootnote(changedPaths: readonly string[], deliverablePaths: readonly string[]): boolean {
+  if (changedPaths.length === 0) return true;
+  if (deliverablePaths.length === 0) return false;
+  return changedPaths.every((cp) => deliverablePaths.some((dp) => matchesDeliverablePath(cp, dp)));
+}
+
+/**
+ * Groups changed files by directory with optional case-insensitive substring filtering,
+ * sorting root files first (`.`) and directories/filenames alphabetically.
+ */
+export function groupChangedFiles(files: readonly ChangedFileEntry[], query = ""): ChangedDirGroup[] {
+  const q = query.trim().toLowerCase();
+  const byDir = new Map<string, ChangedFileEntry[]>();
+  for (const f of files) {
+    if (q && !f.path.toLowerCase().includes(q)) continue;
+    const slash = f.path.lastIndexOf("/");
+    const dir = slash > 0 ? f.path.slice(0, slash) : ".";
+    let list = byDir.get(dir);
+    if (!list) {
+      list = [];
+      byDir.set(dir, list);
+    }
+    list.push(f);
+  }
+  const dirs = [...byDir.keys()].sort((a, b) => {
+    if (a === "." && b !== ".") return -1;
+    if (b === "." && a !== ".") return 1;
+    return a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+  });
+  return dirs.map((dir) => {
+    const items = byDir.get(dir)!.slice().sort((a, b) => {
+      const na = a.path.slice(a.path.lastIndexOf("/") + 1);
+      const nb = b.path.slice(b.path.lastIndexOf("/") + 1);
+      return na.localeCompare(nb, undefined, { numeric: true, sensitivity: "base" });
+    });
+    let additions = 0;
+    let deletions = 0;
+    for (const it of items) {
+      additions += it.additions;
+      deletions += it.deletions;
+    }
+    return { dir, files: items, additions, deletions };
+  });
+}

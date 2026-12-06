@@ -660,9 +660,80 @@ func (m *Manager) snapshotWorkingTree(ctx context.Context, workdir string) (tree
 	return strings.TrimSpace(treeOut), headOID, nil
 }
 
+// TurnCompareBaseTree chooses the base tree OID for a single turn's diff. When HEAD
+// moved non-linearly or across a merge commit (e.g. git rebase / git pull), it compares
+// against the post-rewrite HEAD tree so upstream commits do not flood the turn's changes.
+func (m *Manager) TurnCompareBaseTree(ctx context.Context, dir, prevTreeOID, prevHeadOID, headOID string) string {
+	if prevHeadOID != "" && headOID != "" && prevHeadOID != headOID && !isLinearCommitAdvance(ctx, dir, prevHeadOID, headOID) {
+		if ht, err := runGit(ctx, dir, nil, "rev-parse", headOID+"^{tree}"); err == nil {
+			return strings.TrimSpace(ht)
+		}
+	}
+	if prevTreeOID != "" {
+		return prevTreeOID
+	}
+	if headOID != "" {
+		if ht, err := runGit(ctx, dir, nil, "rev-parse", headOID+"^{tree}"); err == nil {
+			return strings.TrimSpace(ht)
+		}
+	}
+	return ""
+}
+
+func isLinearCommitAdvance(ctx context.Context, dir, fromHead, toHead string) bool {
+	if _, err := runGit(ctx, dir, nil, "merge-base", "--is-ancestor", fromHead, toHead); err != nil {
+		return false
+	}
+	merges, err := runGit(ctx, dir, nil, "rev-list", "--merges", "-n", "1", fromHead+".."+toHead)
+	if err != nil || strings.TrimSpace(merges) != "" {
+		return false
+	}
+	// Reject fast-forwards or rebases that pulled commits from other branches or remotes
+	// (while still allowing commits made on the current branch itself, pushed or not).
+	symOut, _ := runGit(ctx, dir, nil, "rev-parse", "--symbolic-full-name", "HEAD")
+	curRef := strings.TrimSpace(symOut)
+	revArgs := []string{"rev-list", "--count", fromHead + ".." + toHead}
+	totalOut, tErr := runGit(ctx, dir, nil, revArgs...)
+	if tErr != nil {
+		return true
+	}
+	ownArgs := []string{"rev-list", "--count", fromHead + ".." + toHead, "--not"}
+	if strings.HasPrefix(curRef, "refs/heads/") {
+		short := strings.TrimPrefix(curRef, "refs/heads/")
+		ownArgs = append(ownArgs, "--exclude="+curRef, "--exclude=refs/remotes/*/"+short)
+	}
+	ownArgs = append(ownArgs, "--branches", "--remotes")
+	ownOut, oErr := runGit(ctx, dir, nil, ownArgs...)
+	if oErr != nil {
+		return true
+	}
+	return strings.TrimSpace(totalOut) == strings.TrimSpace(ownOut)
+}
+
+func cleanDiffPathFilter(raw string) (string, bool) {
+	p := strings.TrimSpace(strings.ReplaceAll(raw, `\`, "/"))
+	if p == "" {
+		return "", true
+	}
+	if strings.HasPrefix(p, "-") || strings.HasPrefix(p, "/") {
+		return "", false
+	}
+	clean := filepath.ToSlash(filepath.Clean(filepath.FromSlash(p)))
+	if clean == "." || clean == ".." || strings.HasPrefix(clean, "../") {
+		return "", false
+	}
+	return clean, true
+}
+
 // CaptureCheckpoint snapshots the entire working tree into a Git tree object via a temporary
 // GIT_INDEX_FILE, pinning it under refs/hermesh/checkpoints/<sessionID>/<ordinal>.
 func (m *Manager) CaptureCheckpoint(ctx context.Context, workdir, checkpointID, sessionID, runID string, runOrdinal uint32, prevTreeOID string) (*sessionv1.Checkpoint, error) {
+	return m.CaptureCheckpointFromPrev(ctx, workdir, checkpointID, sessionID, runID, runOrdinal, prevTreeOID, "")
+}
+
+// CaptureCheckpointFromPrev snapshots the working tree like CaptureCheckpoint and calibrates
+// the turn's file summary when HEAD moved across a rebase or upstream merge since prevHeadOID.
+func (m *Manager) CaptureCheckpointFromPrev(ctx context.Context, workdir, checkpointID, sessionID, runID string, runOrdinal uint32, prevTreeOID, prevHeadOID string) (*sessionv1.Checkpoint, error) {
 	if !IsGitRepo(ctx, workdir) {
 		return nil, nil
 	}
@@ -673,12 +744,7 @@ func (m *Manager) CaptureCheckpoint(ctx context.Context, workdir, checkpointID, 
 
 	pinCheckpoint(ctx, workdir, sessionID, runOrdinal, treeOID)
 
-	compareBase := prevTreeOID
-	if compareBase == "" && headOID != "" {
-		if ht, hErr := runGit(ctx, workdir, nil, "rev-parse", headOID+"^{tree}"); hErr == nil {
-			compareBase = strings.TrimSpace(ht)
-		}
-	}
+	compareBase := m.TurnCompareBaseTree(ctx, workdir, prevTreeOID, prevHeadOID, headOID)
 	var files []*sessionv1.CheckpointFile
 	if compareBase != "" && compareBase != treeOID {
 		files = diffTreesSummary(ctx, workdir, compareBase, treeOID)
@@ -792,20 +858,46 @@ func (m *Manager) RestoreTree(ctx context.Context, workdir, treeOID string) erro
 
 // DiffTrees computes unified diff and file summary between two git tree OIDs in repoOrWorkdir.
 func (m *Manager) DiffTrees(ctx context.Context, dir, baseTreeOID, targetTreeOID string) (string, []*sessionv1.CheckpointFile, error) {
+	return m.DiffTreesAt(ctx, dir, baseTreeOID, targetTreeOID, "", false)
+}
+
+// DiffTreesAt computes file summary and (unless statOnly) unified diff, optionally restricted to pathFilter.
+func (m *Manager) DiffTreesAt(ctx context.Context, dir, baseTreeOID, targetTreeOID, pathFilter string, statOnly bool) (string, []*sessionv1.CheckpointFile, error) {
 	if !IsGitRepo(ctx, dir) || baseTreeOID == "" || targetTreeOID == "" || baseTreeOID == targetTreeOID {
 		return "", nil, nil
 	}
-	patch, err := runGit(ctx, dir, nil, "diff-tree", "-p", "--no-commit-id", "-r", baseTreeOID, targetTreeOID)
+	cleanPath, ok := cleanDiffPathFilter(pathFilter)
+	if !ok {
+		return "", nil, fmt.Errorf("invalid diff path %q", pathFilter)
+	}
+	files := diffTreesSummary(ctx, dir, baseTreeOID, targetTreeOID)
+	if statOnly {
+		return "", files, nil
+	}
+	args := []string{"diff-tree", "-p", "--no-commit-id", "-r", baseTreeOID, targetTreeOID}
+	if cleanPath != "" {
+		args = append(args, "--", cleanPath)
+	}
+	patch, err := runGit(ctx, dir, nil, args...)
 	if err != nil {
 		return "", nil, err
 	}
-	return patch, diffTreesSummary(ctx, dir, baseTreeOID, targetTreeOID), nil
+	return patch, files, nil
 }
 
 // DiffWorkingTree computes unified diff and file stats between baseTreeOID (or HEAD) and current working tree.
 func (m *Manager) DiffWorkingTree(ctx context.Context, workdir, baseTreeOID string) (string, []*sessionv1.CheckpointFile, error) {
+	return m.DiffWorkingTreeAt(ctx, workdir, baseTreeOID, "", false)
+}
+
+// DiffWorkingTreeAt computes file stats and (unless statOnly) unified diff between baseTreeOID and the working tree.
+func (m *Manager) DiffWorkingTreeAt(ctx context.Context, workdir, baseTreeOID, pathFilter string, statOnly bool) (string, []*sessionv1.CheckpointFile, error) {
 	if !IsGitRepo(ctx, workdir) {
 		return "", nil, nil
+	}
+	cleanPath, ok := cleanDiffPathFilter(pathFilter)
+	if !ok {
+		return "", nil, fmt.Errorf("invalid diff path %q", pathFilter)
 	}
 	treeOID, headOID, err := m.snapshotWorkingTree(ctx, workdir)
 	if err != nil {
@@ -827,11 +919,19 @@ func (m *Manager) DiffWorkingTree(ctx context.Context, workdir, baseTreeOID stri
 	if base == treeOID {
 		return "", nil, nil
 	}
-	patch, err := runGit(ctx, workdir, nil, "diff-tree", "-p", "--no-commit-id", "-r", base, treeOID)
+	files := diffTreesSummary(ctx, workdir, base, treeOID)
+	if statOnly {
+		return "", files, nil
+	}
+	args := []string{"diff-tree", "-p", "--no-commit-id", "-r", base, treeOID}
+	if cleanPath != "" {
+		args = append(args, "--", cleanPath)
+	}
+	patch, err := runGit(ctx, workdir, nil, args...)
 	if err != nil {
 		return "", nil, err
 	}
-	return patch, diffTreesSummary(ctx, workdir, base, treeOID), nil
+	return patch, files, nil
 }
 
 func diffTreesSummary(ctx context.Context, workdir, baseTree, nextTree string) []*sessionv1.CheckpointFile {

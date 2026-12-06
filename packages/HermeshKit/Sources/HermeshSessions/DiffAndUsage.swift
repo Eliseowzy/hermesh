@@ -26,6 +26,14 @@ public struct DiffFile: Equatable, Sendable, Identifiable {
     public var binary = false
     public var hunks: [DiffHunk] = []
     public var id: String { path }
+
+    public init(path: String, insertions: Int = 0, deletions: Int = 0, binary: Bool = false, hunks: [DiffHunk] = []) {
+        self.path = path
+        self.insertions = insertions
+        self.deletions = deletions
+        self.binary = binary
+        self.hunks = hunks
+    }
 }
 
 /// The first number of a hunk range ("-18,4" is 18), or 0.
@@ -75,6 +83,82 @@ public func parseUnifiedDiff(_ text: String) -> [DiffFile] {
         }
     }
     return files
+}
+
+// MARK: Turn change summary, deduplication & directory grouping (docs/session-changes.md §2.2, §3)
+
+public struct ChangedFileEntry: Equatable, Sendable, Identifiable, Hashable {
+    public var path: String
+    public var status: String
+    public var additions: Int
+    public var deletions: Int
+    public var id: String { path }
+
+    public init(path: String, status: String = "M", additions: Int, deletions: Int) {
+        self.path = path
+        self.status = status
+        self.additions = additions
+        self.deletions = deletions
+    }
+
+    public init(_ file: Hermesh_Session_V1_CheckpointFile) {
+        self.path = file.path
+        self.status = file.status
+        self.additions = Int(file.additions)
+        self.deletions = Int(file.deletions)
+    }
+}
+
+public struct ChangedDirGroup: Equatable, Sendable, Identifiable {
+    public var dir: String
+    public var files: [ChangedFileEntry]
+    public var additions: Int
+    public var deletions: Int
+    public var id: String { dir }
+
+    public init(dir: String, files: [ChangedFileEntry], additions: Int, deletions: Int) {
+        self.dir = dir
+        self.files = files
+        self.additions = additions
+        self.deletions = deletions
+    }
+}
+
+/// Hides the inline `改动 N 个文件` footnote when there are zero net changed files, or when 100% of
+/// the turn's changed files are already displayed in the explicit deliverable attachment stack above.
+public func shouldHideChangeFootnote(changedPaths: [String], deliverablePaths: [String]) -> Bool {
+    if changedPaths.isEmpty { return true }
+    if deliverablePaths.isEmpty { return false }
+    return changedPaths.allSatisfy { cp in deliverablePaths.contains { dp in sameImagePath(cp, dp) } }
+}
+
+/// Groups changed files by directory with optional case-insensitive substring filtering,
+/// sorting root files first (`.`) and directories/filenames in localized numeric order.
+public func groupChangedFiles(_ files: [ChangedFileEntry], query: String = "") -> [ChangedDirGroup] {
+    let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    var byDir: [String: [ChangedFileEntry]] = [:]
+    for f in files {
+        if !q.isEmpty && !f.path.lowercased().contains(q) { continue }
+        let dir: String = if let slash = f.path.lastIndex(of: "/"), slash > f.path.startIndex {
+            String(f.path[..<slash])
+        } else {
+            "."
+        }
+        byDir[dir, default: []].append(f)
+    }
+    let dirs = byDir.keys.sorted { a, b in
+        if a == "." && b != "." { return true }
+        if b == "." && a != "." { return false }
+        return a.localizedStandardCompare(b) == .orderedAscending
+    }
+    return dirs.map { dir in
+        let items = (byDir[dir] ?? []).sorted { a, b in
+            fileBaseName(a.path).localizedStandardCompare(fileBaseName(b.path)) == .orderedAscending
+        }
+        let add = items.reduce(0) { $0 + $1.additions }
+        let del = items.reduce(0) { $0 + $1.deletions }
+        return ChangedDirGroup(dir: dir, files: items, additions: add, deletions: del)
+    }
 }
 
 // MARK: Usage

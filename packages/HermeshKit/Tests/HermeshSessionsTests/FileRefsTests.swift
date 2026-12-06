@@ -76,3 +76,33 @@ private func ref(_ any: Any?) -> FileRef? {
     #expect(resolveDocPath("docs/guide", "/tmp/shot.png") == "/tmp/shot.png")
     #expect(resolveDocPath("/Users/me/docs", "~/shot.png") == "~/shot.png")
 }
+
+@Test func explicitReplyDeliverablesAndLabelsMatchMacRules() {
+    let reply = [
+        "方案文档 [network_proxy_technical_spec.md](file:///Users/me/work/docs/network_proxy_technical_spec.md) 与原型 [network-proxy-settings-demo.html](docs/network-proxy-settings-demo.html) 已生成。",
+        "顺手同步了 `AGENTS.md`、[README.zh-CN.md](README.zh-CN.md)、内置提示词 [bot.md](her/crates/her-core/src/prompts/bot.md)、未改动的背景规范 [windows.md](docs/windows.md) 与 [SessionView.swift](apps/ios/SessionView.swift#L873)，截图 ![预览](docs/shot.png) 如下。",
+        "另外导出了 `docs/extra-demo.html` 和未改动的 `docs/untouched.html`。",
+        "```markdown",
+        "[ignored.html](docs/ignored.html)",
+        "```",
+    ].joined(separator: "\n")
+    let got = scanReplyDeliverables(reply, changedPaths: [
+        "docs/network_proxy_technical_spec.md",
+        "docs/network-proxy-settings-demo.html",
+        "AGENTS.md",
+        "README.zh-CN.md",
+        "her/crates/her-core/src/prompts/bot.md",
+        "docs/extra-demo.html",
+    ])
+    #expect(got == [
+        ReplyDeliverable(path: "/Users/me/work/docs/network_proxy_technical_spec.md", kind: .md),
+        ReplyDeliverable(path: "docs/network-proxy-settings-demo.html", kind: .html),
+        ReplyDeliverable(path: "docs/extra-demo.html", kind: .html),
+    ])
+    let htmlTitled = deliverableLabel("docs/network-proxy-settings-demo.html", resolvedTitle: "Agent 提供方设置重设计 Demo")
+    #expect(htmlTitled.text == "Agent 提供方设置重设计 Demo" && !htmlTitled.mono)
+    let htmlUntitled = deliverableLabel("docs/network-proxy-settings-demo.html", resolvedTitle: "")
+    #expect(htmlUntitled.text == "network-proxy-settings-demo.html" && htmlUntitled.mono)
+    let mdLabel = deliverableLabel("docs/network_proxy_technical_spec.md", resolvedTitle: "Ignored")
+    #expect(mdLabel.text == "network_proxy_technical_spec.md" && mdLabel.mono)
+}

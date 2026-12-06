@@ -231,7 +231,18 @@
     "treeFailed": "Dieser Ordner konnte nicht gelesen werden",
     "attachment": "Anhang · {{size}}",
     "attachmentAlone": "Nur diese Datei wurde gesendet; verknüpfte Dateien sind hier nicht vorhanden",
-    "retry": "Erneut versuchen"
+    "retry": "Erneut versuchen",
+    "changes": "Änderungen",
+    "changesCount_one": "{{count}} Datei geändert",
+    "changesCount_other": "{{count}} Dateien geändert",
+    "changesTurn": "Aktuell ({{count}})",
+    "changesAll": "Alle ({{count}})",
+    "changesList": "Liste",
+    "changesFilter": "Geänderte Dateien filtern…",
+    "changesEmpty": "Keine Dateiänderungen",
+    "changesNoMatch": "Keine passenden Dateien",
+    "changesRoot": "Stammverzeichnis",
+    "changesFailed": "Änderungen konnten nicht geladen werden"
   },
   "panel": {
     "title": "Seitenleiste",

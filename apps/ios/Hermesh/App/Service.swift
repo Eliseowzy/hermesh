@@ -332,6 +332,22 @@ extension AppAPI {
         return res.diff
     }
 
+    func diffDetail(
+        _ sessionID: String,
+        machineID: String = "",
+        turn: UInt32 = 0,
+        path: String = "",
+        statOnly: Bool = false
+    ) async throws -> Hermesh_Session_V1_GetDiffResponse {
+        var r = Hermesh_Session_V1_GetDiffRequest()
+        r.sessionID = sessionID
+        r.machineID = machineID
+        r.turn = turn
+        r.path = path
+        r.statOnly = statOnly
+        return try await call("\(sessionSvc)/GetDiff", r, timeout: 30)
+    }
+
     func refreshGitStatus(_ sessionIDs: [String], machineID: String = "", syncRemote: Bool = false, force: Bool = false) async throws -> Hermesh_Session_V1_RefreshGitStatusResponse {
         var r = Hermesh_Session_V1_RefreshGitStatusRequest()
         r.machineID = machineID

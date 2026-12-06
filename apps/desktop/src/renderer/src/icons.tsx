@@ -100,6 +100,7 @@ const paths: Record<string, string> = {
   // A robot's head, with its antenna, ears and eyes: the Her entry.
   her: "<path d=\"M8 2v2.6\"/><rect x=\"2.9\" y=\"4.6\" width=\"10.2\" height=\"8.2\" rx=\"2.3\"/><path d=\"M1.3 7.9v1.7M14.7 7.9v1.7M6.1 7.8v1.7M9.9 7.8v1.7\"/>",
   arrowUp: "<path d=\"M8 13V3M4.2 6.8L8 3l3.8 3.8\"/>",
+  arrowUpRight: "<path d=\"M5 11L11 5M6.2 5H11v4.8\"/>",
   chevL: "<path d=\"M9.7 4.5L6.2 8l3.5 3.5\"/>",
   code: "<path d=\"M5.4 4.6L2 8l3.4 3.4M10.6 4.6L14 8l-3.4 3.4\"/>",
   eye: "<path d=\"M1.6 8s2.4-4.4 6.4-4.4S14.4 8 14.4 8 12 12.4 8 12.4 1.6 8 1.6 8z\"/><circle cx=\"8\" cy=\"8\" r=\"1.9\"/>",
@@ -132,6 +133,7 @@ const paths: Record<string, string> = {
   gitUnpushed: "<circle cx=\"8\" cy=\"11.6\" r=\"1.75\"/><path d=\"M3.2 11.6h3M9.8 11.6h3M8 8.2V2.6M5.5 5.1L8 2.6l2.5 2.5\"/>",
   gitDirty: "<rect x=\"2.4\" y=\"2.4\" width=\"11.2\" height=\"11.2\" rx=\"2.4\"/><circle cx=\"8\" cy=\"8\" r=\"2.1\" fill=\"currentColor\" stroke=\"none\"/>",
   gitCommit: "<circle cx=\"8\" cy=\"8\" r=\"2.3\"/><path d=\"M1.8 8h3.9M10.3 8h3.9\"/>",
+  diff: "<rect x=\"2.2\" y=\"2.2\" width=\"11.6\" height=\"11.6\" rx=\"2.5\"/><path d=\"M8 4.8v4M6 6.8h4M6 11h4\"/>",
 };
 
 export type IconName = keyof typeof paths;

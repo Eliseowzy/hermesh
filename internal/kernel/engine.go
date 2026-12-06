@@ -4818,7 +4818,12 @@ func (e *Engine) captureTurnCheckpoint(sessionID, runID string, ordinal uint32, 
 	if e.bgCtx.Err() != nil || workdir == "" {
 		return nil, nil
 	}
-	cp, cpErr := e.vcs.CaptureCheckpoint(e.bgCtx, workdir, newID("ckpt"), sessionID, runID, ordinal, prevTreeOID)
+	existingCkpts, _ := e.st.Checkpoints(sessionID)
+	prevHeadOID := ""
+	if len(existingCkpts) > 0 {
+		prevHeadOID = existingCkpts[len(existingCkpts)-1].HeadOid
+	}
+	cp, cpErr := e.vcs.CaptureCheckpointFromPrev(e.bgCtx, workdir, newID("ckpt"), sessionID, runID, ordinal, prevTreeOID, prevHeadOID)
 	treeOID := ""
 	if cpErr == nil && cp != nil {
 		treeOID = cp.GitTreeOid
@@ -4828,13 +4833,12 @@ func (e *Engine) captureTurnCheckpoint(sessionID, runID string, ordinal uint32, 
 		return nil, nil
 	}
 	var cumStat *sessionv1.DiffStat
-	existingCkpts, _ := e.st.Checkpoints(sessionID)
 	baseTree := ""
 	if len(existingCkpts) > 0 && existingCkpts[0].RunOrdinal == 0 {
 		baseTree = existingCkpts[0].GitTreeOid
 	}
 	if baseTree != "" {
-		if _, files, dErr := e.vcs.DiffTrees(e.bgCtx, workdir, baseTree, cp.GitTreeOid); dErr == nil {
+		if _, files, dErr := e.vcs.DiffTreesAt(e.bgCtx, workdir, baseTree, cp.GitTreeOid, "", true); dErr == nil {
 			cumStat = summarizeDiffFiles(files)
 		}
 	} else {
@@ -10188,13 +10192,23 @@ func (e *Engine) GetDiff(ctx context.Context, p *Principal, req *sessionv1.GetDi
 		if turnCp != nil && prevCp != nil {
 			baseCommit = prevCp.HeadOid
 			headCommit = turnCp.HeadOid
-			fullDiff, files, err = e.vcs.DiffTrees(ctx, workdir, prevCp.GitTreeOid, turnCp.GitTreeOid)
+			compareBase := e.vcs.TurnCompareBaseTree(ctx, workdir, prevCp.GitTreeOid, prevCp.HeadOid, turnCp.HeadOid)
+			fullDiff, files, err = e.vcs.DiffTreesAt(ctx, workdir, compareBase, turnCp.GitTreeOid, req.Path, req.StatOnly)
 			if err != nil {
-				return nil, err
+				return nil, connect.NewError(connect.CodeInvalidArgument, err)
 			}
 		} else if turnCp != nil {
 			files = turnCp.Files
 			headCommit = turnCp.HeadOid
+			if !req.StatOnly && turnCp.HeadOid != "" {
+				compareBase := e.vcs.TurnCompareBaseTree(ctx, workdir, "", "", turnCp.HeadOid)
+				if compareBase != "" {
+					fullDiff, _, err = e.vcs.DiffTreesAt(ctx, workdir, compareBase, turnCp.GitTreeOid, req.Path, false)
+					if err != nil {
+						return nil, connect.NewError(connect.CodeInvalidArgument, err)
+					}
+				}
+			}
 		}
 	} else {
 		baseTree := ""
@@ -10210,9 +10224,9 @@ func (e *Engine) GetDiff(ctx context.Context, p *Principal, req *sessionv1.GetDi
 			baseTree = ckpts[0].GitTreeOid
 			baseCommit = ckpts[0].HeadOid
 		}
-		fullDiff, files, err = e.vcs.DiffWorkingTree(ctx, workdir, baseTree)
+		fullDiff, files, err = e.vcs.DiffWorkingTreeAt(ctx, workdir, baseTree, req.Path, req.StatOnly)
 		if err != nil {
-			return nil, err
+			return nil, connect.NewError(connect.CodeInvalidArgument, err)
 		}
 	}
 

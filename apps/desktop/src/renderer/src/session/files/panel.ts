@@ -14,9 +14,10 @@ export type Target = { line: number; endLine?: number; seq: number };
 
 /**
  * What a tab shows. "files": a file at a turn ("" for as it is now), the tree beside it or not; with no
- * path, the tree alone (项目文件). "page": a .html running. Another kind (a terminal) is another tab.
+ * path, the tree alone (项目文件). "page": a .html running. "changes": workspace / per-turn file changes.
  */
-export type TabKind = "files" | "page" | "attachment";
+export type TabKind = "files" | "page" | "attachment" | "changes";
+export type ChangesScope = "turn" | "all";
 
 export type Tab = {
   /** Its own, for as long as it is open: a files tab goes from file to file. */
@@ -33,12 +34,18 @@ export type Tab = {
   preview: boolean;
   /** The turn of the reply it was opened from ("" from the tree): where "Show Version at Reply" goes back to. */
   replyRun: string;
-  /** The tree beside the file (a files tab). */
+  /** The tree beside the file (a files tab or a changes single-file diff tab). */
   tree: boolean;
   /** Bumped on manual refresh so in-flight reads don't overwrite newer ones and views remount cleanly. */
   reload: number;
   /** An attachment's size, as sent. */
   size?: bigint;
+  /** For `kind === "changes"`: whether viewing a single turn's changes or cumulative workspace changes. */
+  changesScope?: ChangesScope;
+  /** For `kind === "changes"`: the selected turn ordinal (`runOrdinal`). */
+  changesTurn?: number;
+  /** For `kind === "changes"`: empty shows the grouped directory list; non-empty shows that file's diff. */
+  changesPath?: string;
 };
 
 /** A folder of the tree: its entries once read. */
@@ -97,15 +104,46 @@ export function usePanelOpen(session: string): boolean {
   );
 }
 
+/** Subscribes to the active file path shown in the side panel (empty when closed or on tree/changes list). */
+export function useActivePanelPath(session: string): string {
+  return useSyncExternalStore(
+    (l) => (listeners.add(l), () => listeners.delete(l)),
+    () => {
+      if (!session) return "";
+      const p = panelOf(session);
+      if (!p.open) return "";
+      const t = p.tabs.find((x) => x.key === p.active);
+      return t?.file.path ?? "";
+    },
+  );
+}
+
+/** Subscribes to the turn ordinal actively selected in the `改动` tab (`null` unless open in `"turn"` scope). */
+export function useActiveChangesTurn(session: string): number | null {
+  return useSyncExternalStore(
+    (l) => (listeners.add(l), () => listeners.delete(l)),
+    () => {
+      if (!session) return null;
+      const p = panelOf(session);
+      if (!p.open) return null;
+      const t = p.tabs.find((x) => x.key === p.active);
+      if (t?.kind !== "changes" || t.changesScope !== "turn") return null;
+      return t.changesTurn ?? null;
+    },
+  );
+}
+
 function flushStaleTree(p: Panel) {
   if (!p.staleTree) return;
   p.staleTree = false;
   refreshTree(p);
 }
 
-/** Opened with nothing in it, it starts with 项目文件. */
-export function setOpen(p: Panel, open: boolean) {
-  if (open && p.tabs.length === 0) return openProject(p);
+/** Opened with nothing in it, it starts with 改动 when the session has net changes, else 项目文件. */
+export function setOpen(p: Panel, open: boolean, preferChanges = false) {
+  if (open && p.tabs.length === 0) {
+    return preferChanges ? openChanges(p) : openProject(p);
+  }
   p.open = open;
   if (!open) p.max = false;
   else flushStaleTree(p);
@@ -158,11 +196,12 @@ function add(p: Panel, kind: TabKind, file: SessionFile, tree: boolean): Tab {
 }
 
 /** Opens a file a reply names in a tab of its own, at its lines; the tab it already has comes forward. */
-export function openInPanel(file: SessionFile, at?: { line?: number; endLine?: number }) {
+export function openInPanel(file: SessionFile, at?: { line?: number; endLine?: number; pageTitle?: string }) {
   const p = panelOf(file.session);
   const kind = kindOf(file.path);
   const tab = p.tabs.find((t) => t.kind === kind && same(t.file, file)) ?? add(p, kind, file, false);
   if (at?.line !== undefined) tab.target = { line: at.line, endLine: at.endLine, seq: ++seq };
+  if (at?.pageTitle && !tab.pageTitle) tab.pageTitle = at.pageTitle;
   p.active = tab.key;
   p.open = true;
   flushStaleTree(p);
@@ -206,6 +245,32 @@ export function openProject(p: Panel) {
   changed(p);
 }
 
+/** 改动: per-turn or cumulative workspace changes, as a grouped directory list or single-file unified diff. */
+export function openChanges(p: Panel, turn?: number) {
+  let tab = p.tabs.find((t) => t.kind === "changes");
+  if (!tab) {
+    tab = add(p, "changes", { session: p.session, run: "", path: "" }, true);
+  }
+  tab.changesScope = turn && turn > 0 ? "turn" : "all";
+  if (turn && turn > 0) tab.changesTurn = turn;
+  tab.changesPath = "";
+  p.active = tab.key;
+  p.open = true;
+  changed(p);
+}
+
+export function setChangesScope(p: Panel, tab: Tab, scope: ChangesScope, turn?: number) {
+  tab.changesScope = scope;
+  if (turn !== undefined) tab.changesTurn = turn;
+  tab.changesPath = "";
+  changed(p);
+}
+
+export function setChangesPath(p: Panel, tab: Tab, path: string) {
+  tab.changesPath = path;
+  changed(p);
+}
+
 /** The tab's file read again: as it is now, or at another turn. */
 export function switchRun(p: Panel, tab: Tab, run: string) {
   const file = { ...tab.file, run };
@@ -217,6 +282,11 @@ export function switchRun(p: Panel, tab: Tab, run: string) {
 
 /** Reads the tab's file again from the session's machine (and its tree if shown). */
 export function refreshTab(p: Panel, tab: Tab) {
+  if (tab.kind === "changes") {
+    tab.reload++;
+    changed(p);
+    return;
+  }
   if (!tab.file.path) return refreshTree(p);
   if (tab.kind === "attachment") return;
   tab.reload++;

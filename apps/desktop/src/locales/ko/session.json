@@ -231,7 +231,17 @@
     "treeFailed": "이 폴더를 읽지 못했습니다",
     "attachment": "첨부 파일 · {{size}}",
     "attachmentAlone": "이 파일만 전송되었으므로 페이지에서 참조하는 다른 파일은 여기에 없습니다",
-    "retry": "다시 시도"
+    "retry": "다시 시도",
+    "changes": "변경사항",
+    "changesCount_other": "파일 {{count}}개 변경",
+    "changesTurn": "이번 턴 ({{count}})",
+    "changesAll": "전체 ({{count}})",
+    "changesList": "목록",
+    "changesFilter": "변경된 파일 필터링…",
+    "changesEmpty": "변경된 파일이 없습니다",
+    "changesNoMatch": "일치하는 파일이 없습니다",
+    "changesRoot": "루트",
+    "changesFailed": "변경사항을 불러올 수 없습니다"
   },
   "panel": {
     "title": "사이드 패널",

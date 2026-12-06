@@ -84,6 +84,7 @@ enum SheetKind: Identifiable, Hashable {
     case account
     case pairing(String) // pairing code
     case sessionInfo(String)
+    case sessionChanges(String, Int) // session id, turn ordinal (0 = all)
     case renew(String) // grant id
     case scope(String) // grant id
     /// mcp: opened on MCP (after turning it on from there).

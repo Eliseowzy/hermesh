@@ -146,7 +146,7 @@ func TestIPhone(t *testing.T) {
 	}
 	// testSessionFiles: files-mac, whose session links a page with its script, a file of 40 lines, and files
 	// that are not there, as the Mac's spec has it (otherMacFiles).
-	if only == "testSessionFiles" {
+	if only == "testSessionFiles" || only == "testSessionChanges" {
 		otherMacFiles(t, desktopFixture{owner: w, Sessions: sessions})
 	}
 	var deletionOrigin string
@@ -206,6 +206,25 @@ func TestIPhone(t *testing.T) {
 		t.Fatalf("no iPhone UI test passed (result bundle %s):\n%s\n%s", results, summary.stdout, summary.stderr)
 	}
 	t.Log(tail(r.stdout, 30))
+	if screens := os.Getenv("HERMESH_SCREENS"); screens != "" {
+		exported := t.TempDir()
+		if run(t, nil, time.Minute, "xcrun", "xcresulttool", "export", "attachments", "--path", results, "--output-path", exported).code == 0 {
+			var manifest []struct {
+				Attachments []struct{ ExportedFileName, SuggestedHumanReadableName string }
+			}
+			if b, err := os.ReadFile(filepath.Join(exported, "manifest.json")); err == nil && json.Unmarshal(b, &manifest) == nil {
+				_ = os.MkdirAll(screens, 0o755)
+				for _, test := range manifest {
+					for _, a := range test.Attachments {
+						name, _, _ := strings.Cut(a.SuggestedHumanReadableName, "_")
+						if png, err := os.ReadFile(filepath.Join(exported, a.ExportedFileName)); err == nil && name != "" {
+							_ = os.WriteFile(filepath.Join(screens, name+".png"), png, 0o644)
+						}
+					}
+				}
+			}
+		}
+	}
 	// testTheIPhoneApp adds a project; the other tests none.
 	if r := w.cli(30*time.Second, "project", "list"); only == "testTheIPhoneApp" && !strings.Contains(r.stdout, "owner-mac/demo-2") {
 		t.Fatalf("the project added on the iPhone: %+v", r)

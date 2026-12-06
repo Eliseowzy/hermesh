@@ -396,3 +396,201 @@ public func splitFileName(_ name: String, dir: Bool = false) -> FileNameParts {
     }
     return FileNameParts(stem: name, sub: "", ext: "")
 }
+
+// MARK: Explicit turn deliverables (docs/session-changes.md §2.1)
+
+public enum DeliverableKind: String, Sendable, Equatable {
+    case html, md, pdf, office, media
+}
+
+public struct ReplyDeliverable: Sendable, Equatable, Hashable {
+    public let path: String
+    public let kind: DeliverableKind
+
+    public init(path: String, kind: DeliverableKind) {
+        self.path = path
+        self.kind = kind
+    }
+}
+
+private let repoMetaMarkdown = regex(#"(?i)^(?:agents|claude|gemini|skill|changelog|contributing|code_of_conduct|security|license|copying|readme(?:\.[a-z0-9_-]+)?)\.(?:md|markdown)$"#)
+private let embeddedSourceMarkdown = regex(#"(?i)(?:^|[\\/])src[\\/]"#)
+private let outsideArtifactMarkdown = regex(#"(?i)[\\/]\.gemini[\\/]"#)
+private let fenceLineRe = regex(#"^ {0,3}(`{3,}|~{3,})(.*)$"#)
+
+/// Whether a Markdown filename is a repository convention/instruction or embedded source prompt file rather than a user-facing deliverable.
+public func isRepoMetaMarkdown(_ path: String) -> Bool {
+    matches(repoMetaMarkdown, fileBaseName(path)) || matches(embeddedSourceMarkdown, path)
+}
+
+/// Deliverable badge kind for previewable non-code outputs, or nil for code/images/meta files.
+public func deliverableKindOf(_ path: String) -> DeliverableKind? {
+    switch fileView(path) {
+    case .page: return .html
+    case .markdown: return isRepoMetaMarkdown(path) ? nil : .md
+    case .pdf: return .pdf
+    case .office: return .office
+    case .media: return .media
+    default: return nil
+    }
+}
+
+/// Single-line attachment card label (docs/session-changes.md §2.1):
+/// - `.html`/`.htm` with a resolved `<title>` displays that title (`mono == false`);
+/// - `.md` and all other deliverables (or untitled HTML) display their full filename (`mono == true`).
+public func deliverableLabel(_ path: String, resolvedTitle: String? = nil) -> (text: String, mono: Bool) {
+    if deliverableKindOf(path) == .html {
+        let t = (resolvedTitle ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        if !t.isEmpty && !matches(internalPageURL, t) {
+            return (t, false)
+        }
+    }
+    let name = fileBaseName(path)
+    return (name.isEmpty ? path : name, true)
+}
+
+private func stripFencedCodeBlocks(_ markdown: String) -> String {
+    var kept: [Substring] = []
+    var fence = ""
+    for rawLine in markdown.split(separator: "\n", omittingEmptySubsequences: false) {
+        let line = String(rawLine)
+        let ns = line as NSString
+        if let m = fenceLineRe.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)) {
+            let marker = ns.substring(with: m.range(at: 1))
+            let rest = ns.substring(with: m.range(at: 2))
+            if fence.isEmpty {
+                if !(marker.first == "`" && rest.contains("`")) {
+                    fence = marker
+                    continue
+                }
+            } else if marker.first == fence.first, marker.count >= fence.count, rest.trimmingCharacters(in: .whitespaces).isEmpty {
+                fence = ""
+                continue
+            }
+        }
+        if fence.isEmpty {
+            kept.append(rawLine)
+        }
+    }
+    return kept.joined(separator: "\n")
+}
+
+private func isImageLinkBefore(_ chars: [Character], closeBracketIdx: Int) -> Bool {
+    var depth = 1
+    var p = closeBracketIdx - 1
+    while p >= 0 {
+        let ch = chars[p]
+        if ch == "\n" { return false }
+        let escaped = p > 0 && chars[p - 1] == "\\"
+        if ch == "]" && !escaped {
+            depth += 1
+        } else if ch == "[" && !escaped {
+            depth -= 1
+            if depth == 0 { return p > 0 && chars[p - 1] == "!" }
+        }
+        p -= 1
+    }
+    return false
+}
+
+/// Extracts explicit non-code deliverables presented by the model in an assistant reply.
+public func scanReplyDeliverables(_ markdown: String, changedPaths: [String]? = nil) -> [ReplyDeliverable] {
+    if markdown.isEmpty { return [] }
+    let clean = stripFencedCodeBlocks(markdown)
+    let chars = Array(clean)
+    var out: [ReplyDeliverable] = []
+
+    func push(_ rawPath: String, fromLink: Bool, line: Int?) {
+        if line != nil { return }
+        guard let kind = deliverableKindOf(rawPath) else { return }
+        if !fromLink {
+            if kind == .md { return }
+            guard let changedPaths, changedPaths.contains(where: { sameImagePath($0, rawPath) }) else { return }
+        } else if kind == .md, let changedPaths {
+            let norm = normalizeImagePath(rawPath)
+            let isOutsideArtifact = matches(outsideArtifactMarkdown, norm)
+            if !isOutsideArtifact && !isAbsImagePath(norm) && !changedPaths.contains(where: { sameImagePath($0, rawPath) }) {
+                return
+            }
+        }
+        if out.contains(where: { sameImagePath($0.path, rawPath) }) { return }
+        out.append(ReplyDeliverable(path: rawPath, kind: kind))
+    }
+
+    var i = 0
+    while i < chars.count {
+        let ch = chars[i]
+        if ch == "`" {
+            if i + 1 < chars.count && chars[i + 1] == "`" {
+                var ticks = 0
+                while i + ticks < chars.count && chars[i + ticks] == "`" { ticks += 1 }
+                var close = i + ticks
+                var found = false
+                while close + ticks <= chars.count {
+                    if chars[close ..< close + ticks].allSatisfy({ $0 == "`" }) {
+                        i = close + ticks - 1
+                        found = true
+                        break
+                    }
+                    close += 1
+                }
+                if !found { i += ticks - 1 }
+                i += 1
+                continue
+            }
+            var end = i + 1
+            while end < chars.count && chars[end] != "`" && chars[end] != "\n" && end - (i + 1) <= 300 {
+                end += 1
+            }
+            if end < chars.count && chars[end] == "`" && end > i + 1 {
+                let span = String(chars[(i + 1) ..< end])
+                if let ref = fileOfCode(span, windows: true) {
+                    push(ref.path, fromLink: false, line: ref.line)
+                }
+                i = end + 1
+                continue
+            }
+            i += 1
+            continue
+        }
+        if ch == "]" && i + 1 < chars.count && chars[i + 1] == "(" {
+            let isImg = isImageLinkBefore(chars, closeBracketIdx: i)
+            var j = i + 2
+            while j < chars.count && (chars[j] == " " || chars[j] == "\t") { j += 1 }
+            var target = ""
+            var nextIdx = i
+            if j < chars.count && chars[j] == "<" {
+                if let gt = chars[(j + 1)...].firstIndex(of: ">"),
+                   let close = chars[(gt + 1)...].firstIndex(of: ")") {
+                    target = String(chars[(j + 1) ..< gt])
+                    nextIdx = close
+                }
+            } else {
+                var depth = 1
+                var k = j
+                while k < chars.count && chars[k] != "\n" && depth > 0 {
+                    if chars[k] == "(" { depth += 1 }
+                    else if chars[k] == ")" { depth -= 1 }
+                    if depth > 0 { k += 1 }
+                }
+                if depth == 0 {
+                    target = String(chars[j ..< k]).trimmingCharacters(in: .whitespaces)
+                    if let sp = target.firstIndex(where: { $0 == " " || $0 == "\t" }) {
+                        let after = target[target.index(after: sp)...]
+                        if after.first == "\"" || after.first == "'" {
+                            target = String(target[..<sp]).trimmingCharacters(in: .whitespaces)
+                        }
+                    }
+                    nextIdx = k
+                }
+            }
+            if !target.isEmpty && !isImg, let ref = fileOfLink(target, windows: true) {
+                push(ref.path, fromLink: true, line: ref.line)
+            }
+            i = nextIdx + 1
+            continue
+        }
+        i += 1
+    }
+    return out
+}

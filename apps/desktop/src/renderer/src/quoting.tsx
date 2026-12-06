@@ -32,7 +32,7 @@ export function addQuote(list: Quote[], q: Quote): Quote[] {
 
 /** A message's own words: its bubble, or a reply's Markdown (`[data-quote-words]`); not what it quotes, nor its buttons. */
 const WORDS = ".bub-t, .bbub, .bub, [data-quote-words]";
-const NOT_WORDS = ".rq, .mq, .msg-act, .bq-opts, .copy";
+const NOT_WORDS = ".rq, .mq, .msg-act, .reply-foot, .att-stack, .bq-opts, .copy";
 
 /** What is selected, when it is words of one message of `root` (`[data-reply-key]`), and where. */
 function selected(root: HTMLElement): { quote: Quote; range: Range; x: number; top: number; bottom: number } | null {

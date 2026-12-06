@@ -1297,6 +1297,8 @@ message GetDiffRequest {
   string checkpoint_id = 4;
   bool stat_only = 5;
   uint64 offset = 6;
+  // Optional workspace-relative path filter for single-file unified diff.
+  string path = 7;
 }
 
 message GetDiffResponse {
@@ -1569,6 +1571,8 @@ message ResolvedFile {
   uint64 size = 4;
   // The turn (its ordinal) the file is read as; 0: as it is now.
   uint32 turn = 5;
+  // Document <title> extracted from the first 2 KB of .html/.htm files; empty otherwise.
+  string title = 6;
 }
 
 message ResolveFilesResponse {

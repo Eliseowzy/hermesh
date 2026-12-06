@@ -267,6 +267,47 @@ extension HermeshUITests {
         }
     }
 
+    @objc func testSessionChanges() throws {
+        XCUIDevice.shared.orientation = .portrait
+        try join()
+        openSession("历史回放验证")
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "已按照定稿方案")).firstMatch.waitForExistence(timeout: 60), "Turn 4 reply")
+        let turnFootBtns = app.buttons.matching(identifier: "turn-changes-btn")
+        let t4Foot = turnFootBtns.containing(NSPredicate(format: "label CONTAINS %@", "改动 4 个文件")).firstMatch
+        XCTAssertTrue(t4Foot.waitForExistence(timeout: 15), "Turn 4 cardless change footnote")
+        let t3Deliverable = app.buttons["reply-deliverable-session-changes.md"].firstMatch
+        reach(t3Deliverable)
+        XCTAssertTrue(t3Deliverable.waitForExistence(timeout: 15), "Turn 3 explicit Markdown deliverable")
+        let htmlDeliverables = app.buttons.matching(identifier: "reply-deliverable-message-copy-actions-demo.html")
+        XCTAssertTrue(htmlDeliverables.containing(NSPredicate(format: "label CONTAINS %@", "定稿方案原型")).firstMatch.waitForExistence(timeout: 15), "Turn 3 HTML <title> deliverable")
+        XCTAssertFalse(app.buttons["reply-deliverable-AGENTS.md"].exists, "AGENTS.md excluded from deliverables")
+        XCTAssertFalse(app.buttons["reply-deliverable-architecture.md"].exists, "unchanged architecture.md excluded from deliverables")
+        shot("changes-iphone-chat")
+
+        reach(t4Foot)
+        t4Foot.tap()
+        let changesBrowser = app.descendants(matching: .any)["session-changes-browser"].firstMatch
+        XCTAssertTrue(changesBrowser.waitForExistence(timeout: 15), "SessionChangesSheet opens")
+        XCTAssertTrue(app.buttons["本次（4）"].waitForExistence(timeout: 10), "This turn (4) segment")
+        XCTAssertTrue(app.buttons["全部（7）"].waitForExistence(timeout: 10), "All (7) segment")
+        let filesGoRow = app.buttons["changes-row-internal/kernel/files.go"].firstMatch
+        XCTAssertTrue(filesGoRow.waitForExistence(timeout: 10), "Turn 4 file row in directory group")
+        shot("changes-iphone-sheet")
+        filesGoRow.tap()
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "ExtractHTMLTitle")).firstMatch.waitForExistence(timeout: 15), "SingleFileDiffPage renders diff")
+        shot("changes-iphone-diff")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(changesBrowser.waitForExistence(timeout: 10), "back to changes sheet")
+        app.buttons["全部（7）"].tap()
+        XCTAssertTrue(app.buttons["changes-row-AGENTS.md"].waitForExistence(timeout: 10), "All (7) shows cumulative changes")
+        if app.navigationBars.buttons.count > 0 {
+            app.navigationBars.buttons.element(boundBy: app.navigationBars.buttons.count - 1).tap()
+        } else {
+            changesBrowser.swipeDown(velocity: .fast)
+        }
+        XCTAssertTrue(changesBrowser.waitForNonExistence(timeout: 10), "SessionChangesSheet closes")
+    }
+
     /// A reply's tag, by the file it opens (its words are the reply's).
     private func tag(_ path: String, line: Int? = nil) -> XCUIElement {
         app.links.matching(NSPredicate(format: "identifier ENDSWITH %@", "p=\(path)" + (line.map { "&l=\($0)" } ?? ""))).firstMatch

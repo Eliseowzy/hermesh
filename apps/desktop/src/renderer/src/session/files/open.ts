@@ -17,7 +17,7 @@ export function openSessionFile(
   st: Store,
   home: FilesHome,
   file: SessionFile,
-  at?: { line?: number; endLine?: number; gallery?: ReplyImageItem[] | null },
+  at?: { line?: number; endLine?: number; pageTitle?: string; gallery?: ReplyImageItem[] | null },
 ) {
   if (isSessionImage(file.path, at?.line)) {
     openFileInLightbox(home, file, at?.gallery);

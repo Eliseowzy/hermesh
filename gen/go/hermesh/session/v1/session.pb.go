@@ -9711,13 +9711,15 @@ func (x *RollbackCheckpointResponse) GetCheckpoint() *Checkpoint {
 }
 
 type GetDiffRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	MachineId     string                 `protobuf:"bytes,1,opt,name=machine_id,json=machineId,proto3" json:"machine_id,omitempty"`
-	SessionId     string                 `protobuf:"bytes,2,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
-	Turn          uint32                 `protobuf:"varint,3,opt,name=turn,proto3" json:"turn,omitempty"`
-	CheckpointId  string                 `protobuf:"bytes,4,opt,name=checkpoint_id,json=checkpointId,proto3" json:"checkpoint_id,omitempty"`
-	StatOnly      bool                   `protobuf:"varint,5,opt,name=stat_only,json=statOnly,proto3" json:"stat_only,omitempty"`
-	Offset        uint64                 `protobuf:"varint,6,opt,name=offset,proto3" json:"offset,omitempty"`
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	MachineId    string                 `protobuf:"bytes,1,opt,name=machine_id,json=machineId,proto3" json:"machine_id,omitempty"`
+	SessionId    string                 `protobuf:"bytes,2,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	Turn         uint32                 `protobuf:"varint,3,opt,name=turn,proto3" json:"turn,omitempty"`
+	CheckpointId string                 `protobuf:"bytes,4,opt,name=checkpoint_id,json=checkpointId,proto3" json:"checkpoint_id,omitempty"`
+	StatOnly     bool                   `protobuf:"varint,5,opt,name=stat_only,json=statOnly,proto3" json:"stat_only,omitempty"`
+	Offset       uint64                 `protobuf:"varint,6,opt,name=offset,proto3" json:"offset,omitempty"`
+	// Optional workspace-relative path filter for single-file unified diff.
+	Path          string `protobuf:"bytes,7,opt,name=path,proto3" json:"path,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -9792,6 +9794,13 @@ func (x *GetDiffRequest) GetOffset() uint64 {
 		return x.Offset
 	}
 	return 0
+}
+
+func (x *GetDiffRequest) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
 }
 
 type GetDiffResponse struct {
@@ -11773,7 +11782,9 @@ type ResolvedFile struct {
 	Path string `protobuf:"bytes,3,opt,name=path,proto3" json:"path,omitempty"`
 	Size uint64 `protobuf:"varint,4,opt,name=size,proto3" json:"size,omitempty"`
 	// The turn (its ordinal) the file is read as; 0: as it is now.
-	Turn          uint32 `protobuf:"varint,5,opt,name=turn,proto3" json:"turn,omitempty"`
+	Turn uint32 `protobuf:"varint,5,opt,name=turn,proto3" json:"turn,omitempty"`
+	// Document <title> extracted from the first 2 KB of .html/.htm files; empty otherwise.
+	Title         string `protobuf:"bytes,6,opt,name=title,proto3" json:"title,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -11841,6 +11852,13 @@ func (x *ResolvedFile) GetTurn() uint32 {
 		return x.Turn
 	}
 	return 0
+}
+
+func (x *ResolvedFile) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
 }
 
 type ResolveFilesResponse struct {
@@ -13911,7 +13929,7 @@ const file_hermesh_session_v1_session_proto_rawDesc = "" +
 	"\asession\x18\x01 \x01(\v2\x1b.hermesh.session.v1.SessionR\asession\x12>\n" +
 	"\n" +
 	"checkpoint\x18\x02 \x01(\v2\x1e.hermesh.session.v1.CheckpointR\n" +
-	"checkpoint\"\xbc\x01\n" +
+	"checkpoint\"\xd0\x01\n" +
 	"\x0eGetDiffRequest\x12\x1d\n" +
 	"\n" +
 	"machine_id\x18\x01 \x01(\tR\tmachineId\x12\x1d\n" +
@@ -13920,7 +13938,8 @@ const file_hermesh_session_v1_session_proto_rawDesc = "" +
 	"\x04turn\x18\x03 \x01(\rR\x04turn\x12#\n" +
 	"\rcheckpoint_id\x18\x04 \x01(\tR\fcheckpointId\x12\x1b\n" +
 	"\tstat_only\x18\x05 \x01(\bR\bstatOnly\x12\x16\n" +
-	"\x06offset\x18\x06 \x01(\x04R\x06offset\"\x92\x02\n" +
+	"\x06offset\x18\x06 \x01(\x04R\x06offset\x12\x12\n" +
+	"\x04path\x18\a \x01(\tR\x04path\"\x92\x02\n" +
 	"\x0fGetDiffResponse\x12\x12\n" +
 	"\x04diff\x18\x01 \x01(\tR\x04diff\x120\n" +
 	"\x04stat\x18\x02 \x01(\v2\x1c.hermesh.session.v1.DiffStatR\x04stat\x128\n" +
@@ -14116,13 +14135,14 @@ const file_hermesh_session_v1_session_proto_rawDesc = "" +
 	"\n" +
 	"session_id\x18\x02 \x01(\tR\tsessionId\x12\x15\n" +
 	"\x06run_id\x18\x03 \x01(\tR\x05runId\x12\x14\n" +
-	"\x05paths\x18\x04 \x03(\tR\x05paths\"\x95\x01\n" +
+	"\x05paths\x18\x04 \x03(\tR\x05paths\"\xab\x01\n" +
 	"\fResolvedFile\x12\x14\n" +
 	"\x05asked\x18\x01 \x01(\tR\x05asked\x123\n" +
 	"\x04kind\x18\x02 \x01(\x0e2\x1f.hermesh.session.v1.FileRefKindR\x04kind\x12\x12\n" +
 	"\x04path\x18\x03 \x01(\tR\x04path\x12\x12\n" +
 	"\x04size\x18\x04 \x01(\x04R\x04size\x12\x12\n" +
-	"\x04turn\x18\x05 \x01(\rR\x04turn\"\x87\x01\n" +
+	"\x04turn\x18\x05 \x01(\rR\x04turn\x12\x14\n" +
+	"\x05title\x18\x06 \x01(\tR\x05title\"\x87\x01\n" +
 	"\x14ResolveFilesResponse\x126\n" +
 	"\x05files\x18\x01 \x03(\v2 .hermesh.session.v1.ResolvedFileR\x05files\x12\x16\n" +
 	"\x06folder\x18\x02 \x01(\tR\x06folder\x12\x1f\n" +

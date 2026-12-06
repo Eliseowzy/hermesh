@@ -542,3 +542,148 @@ func TestProposedPlanImagesPinnedAndOutsideArtifactMarkdown(t *testing.T) {
 		t.Fatalf("pinned proposed-plan slide2 = %+v, err=%v", rSlide2, err)
 	}
 }
+
+func TestExtractHTMLTitleAndResolveFiles(t *testing.T) {
+	longCJK := strings.Repeat("网", 90) // 270 UTF-8 bytes -> truncated cleanly at <= 200 bytes on rune boundary
+	for _, tc := range []struct {
+		name string
+		in   []byte
+		want string
+	}{
+		{"utf8_entities", []byte("<!doctype html><html><head>\n<TITLE lang=\"zh-CN\">\n  代理方案 &amp; 交互原型  </title></head>"), "代理方案 & 交互原型"},
+		{"titlebar_ignored", []byte("<titlebar>wrong</titlebar><title>真标题</title>"), "真标题"},
+		{"gb18030", []byte("<head><title>\xB1\xA8\xB8\xE6</title></head>"), "报告"},
+		{"beyond_2kb", append(bytes.Repeat([]byte(" "), 2100), []byte("<title>Too Far</title>")...), ""},
+		{"truncate_rune_safe", []byte("<title>" + longCJK + "</title>"), strings.Repeat("网", 66)},
+		{"internal_scheme", []byte("<title>hermesh-file://demo.html</title>"), ""},
+		{"empty", []byte("<html><body>hello</body></html>"), ""},
+	} {
+		if got := extractHTMLTitle(tc.in); got != tc.want {
+			t.Fatalf("%s: extractHTMLTitle = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+
+	ctx := context.Background()
+	eng, _, _ := openTestEngine(t, t.TempDir(), time.Minute)
+	defer eng.Close()
+	repo := initGitProject(t)
+	if err := eng.SyncWorkspace("repo", repo, "main", identityv1.Workspace_WORKSPACE_WORKTREE, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	brainDir := filepath.Join(t.TempDir(), ".gemini", "antigravity-cli", "brain", "conv-html")
+	if err := os.MkdirAll(brainDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	extHTML := filepath.Join(brainDir, "outside-demo.html")
+	if err := os.WriteFile(extHTML, []byte("<!doctype html><title>外部原型 · 预览</title><p>ok</p>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	owner := OwnerPrincipal("dev_owner", "Owner")
+	prompt := strings.Join([]string{
+		"write docs/demo.html|<!doctype html><head><title>双端改动视图 &amp; 预览</title></head><body>v1</body>",
+		"write docs/spec.md|# 标题不应被解析为 Title 字段",
+		"say 已生成 [demo.html](docs/demo.html)、[spec.md](docs/spec.md) 与 [outside-demo.html](file://" + filepath.ToSlash(extHTML) + ")",
+	}, "\n")
+	started, err := eng.StartSession(ctx, owner, &sessionv1.StartSessionRequest{
+		ProjectId:      "repo",
+		ModelSelection: &sessionv1.ModelSelection{InstanceId: "scripted", Model: "scripted-fast"},
+		InitialPrompt:  prompt,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid := started.Session.SessionId
+	waitForSessionStatus(t, eng, owner, sid, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+	cps, _ := eng.ListCheckpoints(ctx, owner, sid)
+	var run1 string
+	for _, c := range cps {
+		if c.RunOrdinal == 1 {
+			run1 = c.RunId
+		}
+	}
+	if err := os.Remove(extHTML); err != nil {
+		t.Fatal(err)
+	}
+	res, err := eng.ResolveFiles(ctx, owner, &sessionv1.ResolveFilesRequest{
+		SessionId: sid,
+		RunId:     run1,
+		Paths:     []string{"docs/demo.html", "docs/spec.md", extHTML},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Files[0].Title != "双端改动视图 & 预览" {
+		t.Fatalf("demo.html title = %q", res.Files[0].Title)
+	}
+	if res.Files[1].Title != "" {
+		t.Fatalf("spec.md must skip title parsing, got %q", res.Files[1].Title)
+	}
+	if res.Files[2].Kind != sessionv1.FileRefKind_FILE_REF_KIND_FILE || res.Files[2].Title != "外部原型 · 预览" {
+		t.Fatalf("pinned outside html = %+v", res.Files[2])
+	}
+}
+
+func TestGetDiffSinglePathAndRebaseCalibration(t *testing.T) {
+	ctx := context.Background()
+	eng, _, _ := openTestEngine(t, t.TempDir(), time.Minute)
+	defer eng.Close()
+	repo := initGitProject(t)
+	if err := eng.SyncWorkspace("repo", repo, "main", identityv1.Workspace_WORKSPACE_WORKTREE, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	owner := OwnerPrincipal("dev_owner", "Owner")
+	started, err := eng.StartSession(ctx, owner, &sessionv1.StartSessionRequest{
+		ProjectId:      "repo",
+		ModelSelection: &sessionv1.ModelSelection{InstanceId: "scripted", Model: "scripted-fast"},
+		InitialPrompt:  "write a.txt|alpha\nwrite b.txt|beta",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid := started.Session.SessionId
+	wt := waitForSessionStatus(t, eng, owner, sid, sessionv1.SessionStatus_SESSION_STATUS_IDLE).Session.WorkspaceStrategy.WorktreePath
+
+	// Single-file path filter returns only a.txt's patch while preserving overall file list.
+	single, err := eng.GetDiff(ctx, owner, &sessionv1.GetDiffRequest{SessionId: sid, Turn: 1, Path: "a.txt"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(single.Diff, "a.txt") || strings.Contains(single.Diff, "b.txt") || len(single.Files) != 2 {
+		t.Fatalf("single-path diff = %q, files=%v", single.Diff, single.Files)
+	}
+	if _, err := eng.GetDiff(ctx, owner, &sessionv1.GetDiffRequest{SessionId: sid, Path: "../outside"}); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("expected InvalidArgument for traversal path, got %v", err)
+	}
+
+	// Simulate upstream advancing on main with 3 unrelated files, then rebasing worktree onto main during Turn 2.
+	for _, f := range []string{"up1.txt", "up2.txt", "up3.txt"} {
+		_ = os.WriteFile(filepath.Join(repo, f), []byte("upstream\n"), 0o644)
+	}
+	for _, args := range [][]string{{"add", "."}, {"commit", "-m", "upstream"}} {
+		if out, err := exec.Command("git", append([]string{"-C", repo}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	// Commit Turn 1's work in worktree and rebase onto main before Turn 2 finishes, plus write turn2.txt.
+	for _, args := range [][]string{{"add", "."}, {"commit", "-m", "turn1"}, {"rebase", "main"}} {
+		if out, err := exec.Command("git", append([]string{"-C", wt}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("wt git %v: %v\n%s", args, err, out)
+		}
+	}
+	if _, err := eng.DispatchMessage(ctx, owner, &sessionv1.DispatchMessageRequest{
+		SessionId: sid,
+		Text:      "write turn2.txt|only-this-turn",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	waitForSessionStatus(t, eng, owner, sid, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+
+	d2, err := eng.GetDiff(ctx, owner, &sessionv1.GetDiffRequest{SessionId: sid, Turn: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d2.Files) != 1 || d2.Files[0].Path != "turn2.txt" {
+		t.Fatalf("turn 2 rebase-isolated files = %v, want [turn2.txt]", d2.Files)
+	}
+}

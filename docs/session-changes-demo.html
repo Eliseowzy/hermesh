@@ -1,0 +1,1120 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>定稿方案原型 · 会话产出与改动视图（Mac &amp; iPhone）</title>
+<style>
+@font-face {
+  font-family: "Google Sans Flex";
+  src: url("../apps/desktop/src/renderer/src/assets/fonts/google-sans-flex.ttf") format("truetype");
+  font-weight: 100 900;
+}
+@font-face {
+  font-family: "Google Sans Code";
+  src: url("../apps/desktop/src/renderer/src/assets/fonts/google-sans-code.ttf") format("truetype");
+  font-weight: 300 800;
+}
+
+:root {
+  --font-mac: "Google Sans Flex", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", system-ui, sans-serif;
+  --font-ios: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", system-ui, sans-serif;
+  --mono: "Google Sans Code", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  --spring: cubic-bezier(.22, 1, .36, 1);
+}
+
+[data-theme="light"] {
+  --page: #e6e8f0; --page-fg: #181920; --page-fg2: #5c6070; --page-bd: rgba(15,20,35,.085);
+  --bar-bg: rgba(255,255,255,.88);
+  --win: #ffffff; --win-sub: #f6f7fa; --side: #f4f4f7;
+  --ios-bg: #ffffff; --ios-card: #f5f6f9; --ios-sheet: rgba(249,249,252,.97);
+  --l1: rgba(0,0,0,.87); --l2: rgba(0,0,0,.54); --l3: rgba(0,0,0,.33); --l4: rgba(0,0,0,.13);
+  --sep: rgba(15,20,35,.075); --sep-hi: rgba(255,255,255,.85);
+  --fill: rgba(0,0,0,.045); --fill2: rgba(0,0,0,.078); --fill3: rgba(0,0,0,.12);
+  --sel: rgba(61,91,255,.11); --sel-fg: #2945d8;
+  --accent: #3d5bff; --accent-fg: #2b47e0; --accent-bg: rgba(61,91,255,.10);
+  --add: #14804a; --add-bg: rgba(20,128,74,.09);
+  --del: #c42835; --del-bg: rgba(196,40,53,.08);
+  --att-bg: rgba(15,20,35,.034);
+  --att-sh: inset 0 0 0 .5px rgba(15,20,35,.085);
+  --glass: rgba(255,255,255,.82);
+  --glass-sh: inset 0 .5px 0 rgba(255,255,255,.9), 0 0 0 .5px rgba(15,20,35,.09), 0 6px 20px rgba(15,20,40,.08);
+  --menu-bg: rgba(250,250,252,.96);
+  --menu-sh: 0 0 0 .5px rgba(0,0,0,.11), 0 12px 32px rgba(12,18,38,.16);
+  --win-sh: 0 0 0 .5px rgba(15,20,35,.16), 0 24px 70px rgba(12,18,38,.20);
+  --scrim: rgba(12,15,26,.32);
+  --seg-bg: rgba(15,20,35,.06); --seg-knob: #ffffff; --seg-sh: 0 1px 2.5px rgba(0,0,0,.10), 0 0 0 .5px rgba(0,0,0,.05);
+  --ka: 14%;
+  --k-html: #e06316; --k-md: #3568e8;
+  --fic-orange: #d4580f; --fic-blue: #2563eb; --fic-cyan: #0084a8; --fic-green: #168350; --fic-folder: #356ee0; --fic-doc: #2d68c4;
+}
+
+[data-theme="dark"] {
+  --page: #090a0f; --page-fg: #ededf2; --page-fg2: #8e93a4; --page-bd: rgba(255,255,255,.085);
+  --bar-bg: rgba(19,20,27,.88);
+  --win: #1e1e21; --win-sub: #26262b; --side: #25252a;
+  --ios-bg: #000000; --ios-card: rgba(255,255,255,.055); --ios-sheet: rgba(26,27,33,.96);
+  --l1: rgba(255,255,255,.90); --l2: rgba(255,255,255,.54); --l3: rgba(255,255,255,.33); --l4: rgba(255,255,255,.14);
+  --sep: rgba(255,255,255,.085); --sep-hi: rgba(255,255,255,.07);
+  --fill: rgba(255,255,255,.05); --fill2: rgba(255,255,255,.088); --fill3: rgba(255,255,255,.14);
+  --sel: rgba(91,121,255,.22); --sel-fg: #b2c0ff;
+  --accent: #4a66ff; --accent-fg: #96abff; --accent-bg: rgba(74,102,255,.18);
+  --add: #43d08c; --add-bg: rgba(67,208,140,.12);
+  --del: #f46e77; --del-bg: rgba(244,110,119,.11);
+  --att-bg: rgba(255,255,255,.042);
+  --att-sh: inset 0 0 0 .5px rgba(255,255,255,.085);
+  --glass: rgba(38,38,45,.82);
+  --glass-sh: inset 0 .5px 0 rgba(255,255,255,.12), 0 0 0 .5px rgba(255,255,255,.11), 0 8px 26px rgba(0,0,0,.48);
+  --menu-bg: rgba(38,38,44,.96);
+  --menu-sh: 0 0 0 .5px rgba(255,255,255,.13), 0 14px 36px rgba(0,0,0,.58);
+  --win-sh: 0 0 0 .5px rgba(255,255,255,.13), 0 26px 76px rgba(0,0,0,.65);
+  --scrim: rgba(0,0,0,.60);
+  --seg-bg: rgba(255,255,255,.075); --seg-knob: #34353f; --seg-sh: inset 0 .5px 0 rgba(255,255,255,.12), 0 1px 3px rgba(0,0,0,.35);
+  --ka: 19%;
+  --k-html: #fb923c; --k-md: #79b8ff;
+  --fic-orange: #f78c45; --fic-blue: #5c9dff; --fic-cyan: #2bc0e4; --fic-green: #45cf8e; --fic-folder: #6ea8fe; --fic-doc: #79b8ff;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; }
+body {
+  background: var(--page); color: var(--page-fg);
+  font: 13.5px/1.5 var(--font-mac); -webkit-font-smoothing: antialiased;
+  min-height: 100vh; padding: 14px 16px 92px;
+}
+button, input { font: inherit; color: inherit; background: none; border: 0; padding: 0; }
+button { cursor: pointer; }
+svg { display: block; flex: none; }
+.ic { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.add { color: var(--add); }
+.del { color: var(--del); }
+.num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+/* Header */
+.hdr {
+  max-width: 1420px; margin: 0 auto 12px;
+  display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+}
+.hdr h1 { margin: 0; font-size: 16.5px; font-weight: 650; letter-spacing: -.01em; display: inline; }
+.hdr-sub { font-size: 12.4px; color: var(--page-fg2); margin-left: 10px; }
+
+.stage {
+  max-width: 1420px; margin: 0 auto;
+  display: flex; gap: 22px; align-items: flex-start; justify-content: center; flex-wrap: wrap;
+}
+
+/* ============================================================================
+   1. EXPLICIT OUTPUT ATTACHMENTS (A2 Tactile Ceramic Pills)
+   ============================================================================ */
+.att-stack {
+  margin-top: 9px; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 7px;
+}
+.att-row {
+  display: inline-flex; align-items: flex-start; gap: 8px;
+  width: fit-content; max-width: min(560px, 100%); min-height: 32px;
+  padding: 5px 11px 5px 6px; border: 0; border-radius: 9px;
+  background: var(--att-bg); box-shadow: var(--att-sh);
+  text-align: left; transition: box-shadow .14s, transform .12s, background .14s;
+}
+.phone .att-row { max-width: 100%; border-radius: 10px; background: var(--ios-card); }
+.att-row:hover { transform: translateY(-.5px); }
+.att-row.on { background: var(--sel); }
+.att-well {
+  --k: var(--k-html);
+  width: 22px; height: 22px; border-radius: 6px; flex: none;
+  display: grid; place-items: center;
+  background: color-mix(in srgb, var(--k) 11%, transparent); color: var(--k);
+}
+.att-well.md { --k: var(--k-md); }
+.att-well svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+.att-label {
+  flex: 0 1 auto; min-width: 0; padding: 1.5px 0;
+  font-size: 13px; font-weight: 500; line-height: 19px; color: var(--l1);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden; text-wrap: pretty; overflow-wrap: anywhere;
+}
+.att-label.mono { font-family: var(--mono); font-size: 12.2px; line-height: 19px; }
+.att-open {
+  width: 11px; height: 11px; flex: none; margin-top: 5.5px; margin-left: -1px;
+  color: var(--l3); opacity: 0; transition: opacity .12s, transform .12s;
+}
+.att-row:hover .att-open { opacity: .85; transform: translate(.5px, -.5px); }
+.phone .att-open { display: none; }
+
+/* ============================================================================
+   2. CARDLESS CHANGE FOOTNOTE — Fused into Hermesh's Native Conversation!
+   NO card box, NO shadow, NO turn ordinal ("第X轮").
+   ============================================================================ */
+
+/* Tool step above reply (Hermesh native app.css .tgroup/.tg-h: plain grey text, caret after!) */
+.tg-line {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 13.5px; line-height: 20px; color: var(--l2); user-select: none;
+}
+.phone .tg-line { font-size: 13.8px; }
+.tg-line .chev { width: 12px; height: 12px; color: var(--l3); }
+
+/* Reply Foot Rail (.reply-foot):
+   Shares the EXACT baseline where Copy / Rewind / Time-ago (.msg-act) already live! */
+.reply-foot {
+  display: flex; align-items: center; gap: 6px; min-height: 24px; margin-top: 2px;
+  font-size: 12.2px; color: var(--l3); user-select: none;
+}
+
+/* Cardless Plain Signature (Style A · Final): matches .tg-line & .msg-act */
+.chg-link {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 24px; padding: 0 7px; margin-left: -7px; border-radius: 6px;
+  font-size: 12.4px; color: var(--l2);
+  transition: background .12s, color .12s;
+}
+.chg-link:hover { background: var(--fill); color: var(--l1); }
+.chg-link.active { background: var(--sel); color: var(--sel-fg); }
+.chg-link .c-stat { font-size: 11.6px; display: inline-flex; gap: 4px; }
+.chg-link .c-chev { width: 11px; height: 11px; color: var(--l3); margin-left: -2px; }
+.chg-link:hover .c-chev { color: var(--l1); }
+
+/* Native Hover Message Actions (Copy, Rewind, Time-ago — from Chat.tsx Copy()) */
+.hover-acts {
+  display: inline-flex; align-items: center; gap: 2px;
+  opacity: 0; transition: opacity .15s;
+}
+.m-turn:hover .hover-acts { opacity: 1; }
+.act-sep { width: 2.5px; height: 2.5px; border-radius: 50%; background: var(--l4); margin: 0 3px; }
+.act-ib {
+  width: 24px; height: 24px; border-radius: 5px; display: grid; place-items: center; color: var(--l3);
+}
+.act-ib:hover { background: var(--fill); color: var(--l1); }
+.act-ib .ic { width: 13.5px; height: 13.5px; }
+.act-time { font-size: 11.8px; color: var(--l3); padding-left: 3px; font-variant-numeric: tabular-nums; }
+
+.fref {
+  display: inline-flex; align-items: center; gap: 3px; padding: 0.5px 5px;
+  border-radius: 4.5px; background: var(--fill); box-shadow: inset 0 0 0 .5px var(--sep);
+  font: 12px var(--mono); color: var(--accent-fg); cursor: pointer;
+}
+.fref:hover { background: var(--fill2); }
+.fref .ln-ref { color: var(--l3); font-size: 11px; }
+
+/* ============================================================================
+   3. MAC WINDOW + RIGHT SIDEPANEL (.sfp)
+   ============================================================================ */
+.mac {
+  width: 980px; max-width: 100%; height: 730px; border-radius: 12px;
+  background: var(--win); box-shadow: var(--win-sh);
+  position: relative; overflow: hidden; display: flex; color: var(--l1);
+}
+.lights { position: absolute; top: 15px; left: 16px; display: flex; gap: 8px; z-index: 12; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; display: block; }
+.lights i:nth-child(2) { background: #febc2e; }
+.lights i:nth-child(3) { background: #28c840; }
+
+.mside {
+  width: 188px; flex: none; background: var(--side); border-right: .5px solid var(--sep);
+  padding: 44px 8px 10px; display: flex; flex-direction: column; gap: 2px;
+}
+@media (max-width: 900px) { .mside { display: none; } }
+.ms-lbl { font-size: 11px; color: var(--l3); font-weight: 600; padding: 8px 9px 4px; }
+.ms-row {
+  height: 31px; padding: 0 9px; border-radius: 8px; font-size: 12.5px;
+  display: flex; align-items: center; gap: 7px; color: var(--l2); width: 100%; text-align: left;
+}
+.ms-row:hover { background: var(--fill); }
+.ms-row.sel { background: var(--fill2); color: var(--l1); font-weight: 550; }
+.ms-dot { width: 6.5px; height: 6.5px; border-radius: 50%; background: var(--add); flex: none; }
+.ms-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.spage { flex: 1; min-width: 0; display: flex; position: relative; }
+.scol { flex: 1; min-width: 310px; display: flex; flex-direction: column; position: relative; }
+.spage.panel-max .scol { display: none; }
+
+.ctool {
+  height: 44px; flex: none; padding: 0 12px 0 18px; border-bottom: .5px solid var(--sep);
+  display: flex; align-items: center; gap: 6px; user-select: none;
+}
+@media (max-width: 900px) { .ctool { padding-left: 74px; } }
+.ctitle { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 9px; }
+.ctitle h2 { margin: 0; font-size: 13.8px; font-weight: 560; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cwhere { font-size: 12px; color: var(--l2); white-space: nowrap; }
+.tb { width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center; color: var(--l2); }
+.tb:hover, .tb.on { background: var(--fill2); color: var(--l1); }
+
+.mscroll { flex: 1; overflow-y: auto; padding: 20px 24px 96px; }
+.mcol { max-width: 620px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+.m-turn { display: flex; flex-direction: column; gap: 6px; }
+.m-um { align-self: flex-end; max-width: 82%; background: var(--accent); color: #fff; border-radius: 15px; padding: 8px 13.5px; font-size: 13.6px; line-height: 1.5; margin-bottom: 2px; }
+.m-am { font-size: 13.8px; line-height: 1.62; color: var(--l1); }
+.m-am p { margin: 0 0 5px; }
+.m-am p:last-child { margin: 0; }
+.m-am code { font: 12px var(--mono); background: var(--fill2); padding: 1px 4.5px; border-radius: 4px; }
+
+.mzone { position: absolute; left: 0; right: 0; bottom: 0; padding: 18px 24px 13px; background: linear-gradient(to bottom, transparent, var(--win) 22px); pointer-events: none; }
+.mcmp { max-width: 620px; margin: 0 auto; pointer-events: auto; height: 42px; padding: 0 7px 0 13px; border-radius: 12px; background: var(--win-sub); box-shadow: inset 0 .5px 0 var(--sep-hi), 0 0 0 .5px var(--sep), 0 4px 14px rgba(0,0,0,.05); display: flex; align-items: center; gap: 8px; }
+.mcmp span { flex: 1; font-size: 13.5px; color: var(--l3); }
+
+/* Right SidePanel (.sfp) */
+.sfp {
+  width: 51%; min-width: 340px; flex: none;
+  background: var(--win); border-left: .5px solid var(--sep);
+  display: flex; flex-direction: column; min-height: 0; position: relative;
+}
+.spage.panel-max .sfp { width: 100%; border-left: 0; }
+@media (max-width: 900px) { .spage.panel-max .sfp .sfp-strip { padding-left: 74px; } }
+
+.sfp-strip {
+  height: 44px; flex: none; display: flex; align-items: center; gap: 2px;
+  padding: 0 10px 0 8px; border-bottom: .5px solid var(--sep); user-select: none;
+}
+.sfp-tabs { display: flex; align-items: center; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.sfp-tabs::-webkit-scrollbar { display: none; }
+.sfp-tab {
+  height: 28px; max-width: 172px; padding: 0 5px 0 8px; border-radius: 8px;
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 12.2px; color: var(--l2); white-space: nowrap;
+}
+.sfp-tab:hover { background: var(--fill); }
+.sfp-tab.on { background: var(--fill2); color: var(--l1); font-weight: 500; }
+.sfp-tab-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sfp-tab-x { width: 17px; height: 17px; border-radius: 5px; display: grid; place-items: center; color: var(--l3); opacity: 0; }
+.sfp-tab:hover .sfp-tab-x, .sfp-tab.on .sfp-tab-x { opacity: 1; }
+.sfp-tab-x:hover { background: var(--fill2); color: var(--l1); }
+.sfp-fill { flex: 1; }
+
+.plus-pop {
+  position: absolute; top: 40px; left: 96px; z-index: 30; width: 176px;
+  background: var(--menu-bg); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  border-radius: 9px; box-shadow: var(--menu-sh); padding: 4px;
+}
+.pm-row { display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 9px; border-radius: 6px; font-size: 12.4px; color: var(--l1); text-align: left; }
+.pm-row:hover { background: var(--accent); color: #fff; }
+.pm-row .cnt { margin-left: auto; font: 11px var(--mono); opacity: .65; }
+
+.sfp-bar {
+  min-height: 36px; flex: none; padding: 4px 8px 4px 12px; border-bottom: .5px solid var(--sep);
+  display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px;
+}
+.sfp-addr { flex: 1; min-width: 0; font: 11.8px var(--mono); color: var(--l2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sfp-addr b { color: var(--l1); font-weight: 560; }
+.sfp-body { flex: 1; min-height: 0; display: flex; overflow: hidden; }
+.sfp-main { flex: 1; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; }
+.sfp-rail { width: 192px; flex: none; border-left: .5px solid var(--sep); overflow-y: auto; padding: 5px 4px; }
+
+/* Segmented Control: Clean "本次 (N) | 全部 (M)" — NO turn ordinal clutter! */
+.seg-ctrl { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--seg-bg); }
+.seg-ctrl button { height: 23px; padding: 0 10px; border-radius: 6px; font-size: 11.6px; color: var(--l2); font-weight: 500; white-space: nowrap; }
+.seg-ctrl button.on { background: var(--seg-knob); color: var(--l1); font-weight: 600; box-shadow: var(--seg-sh); }
+
+.exp-pad { padding: 6px 8px 18px; }
+.search-box { height: 28px; padding: 0 8px; margin: 2px 2px 6px; border-radius: 7.5px; background: var(--fill); display: flex; align-items: center; gap: 6px; color: var(--l3); }
+.search-box input { flex: 1; min-width: 0; outline: 0; font-size: 12.2px; color: var(--l1); }
+.search-box input::placeholder { color: var(--l3); }
+
+.dir-group { margin-bottom: 3px; }
+.dir-head { display: flex; align-items: center; gap: 5px; width: 100%; height: 26px; padding: 0 6px; font-size: 11.4px; color: var(--l2); font-weight: 600; border-radius: 6px; text-align: left; }
+.dir-head:hover { background: var(--fill); color: var(--l1); }
+.dir-head .dh-path { font-family: var(--mono); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dir-head .dh-cnt { font: 500 11px var(--mono); color: var(--l3); }
+.dir-chev { width: 10px; height: 10px; color: var(--l3); transition: transform .14s; }
+.dir-group.closed .dir-chev { transform: rotate(-90deg); }
+
+.frow { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 7px 0 16px; border-radius: 6.5px; width: 100%; text-align: left; }
+.frow:hover { background: var(--fill); }
+.frow.on { background: var(--sel); color: var(--sel-fg); }
+.frow .f-stem { font: 520 12px var(--mono); color: var(--l1); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.frow.on .f-stem { color: inherit; }
+.frow .f-ext { font: 450 12px var(--mono); color: var(--l2); flex: none; margin-right: auto; }
+.frow.on .f-ext { color: inherit; opacity: .78; }
+.frow .f-note { font-size: 10.5px; color: var(--l3); margin-right: 6px; flex: none; }
+.frow .f-stat { font-size: 11.2px; display: inline-flex; gap: 4px; flex: none; }
+
+.pv-page { flex: 1; padding: 20px 16px; background: #12151f; color: #f1f5f9; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
+.pv-badge { padding: 8px 14px; border-radius: 10px; background: linear-gradient(180deg, #2a2f3d, #1a1e28); box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 0 0 .5px rgba(255,255,255,.16); font-size: 12.5px; font-weight: 550; display: inline-flex; align-items: center; gap: 7px; }
+.pv-badge i { width: 7px; height: 7px; border-radius: 50%; background: #22c55e; }
+.diff-code { font: 11.8px/1.6 var(--mono); padding: 8px 0; overflow-x: auto; flex: 1; }
+.dl { padding: 0 12px; white-space: pre; }
+.dl.a { background: var(--add-bg); color: var(--add); }
+.dl.d { background: var(--del-bg); color: var(--del); }
+.dl .ln { display: inline-block; width: 30px; color: var(--l3); text-align: right; padding-right: 10px; user-select: none; }
+
+/* ============================================================================
+   4. IPHONE SHELL
+   ============================================================================ */
+.phone {
+  width: 382px; height: 730px; border-radius: 50px; background: var(--ios-bg);
+  position: relative; overflow: hidden; flex: none; color: var(--l1); font-family: var(--font-ios);
+  box-shadow: 0 0 0 10px #1c1c1f, 0 0 0 11px rgba(255,255,255,.12), 0 26px 68px rgba(0,0,0,.38);
+  display: flex; flex-direction: column;
+}
+.p-island { position: absolute; top: 11px; left: 50%; transform: translateX(-50%); width: 112px; height: 31px; border-radius: 18px; background: #000; z-index: 12; }
+.p-nav { padding: 49px 14px 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; z-index: 6; background: linear-gradient(var(--ios-bg) 68%, transparent); }
+.p-round { width: 39px; height: 39px; border-radius: 50%; background: var(--glass); box-shadow: var(--glass-sh); backdrop-filter: blur(20px); display: grid; place-items: center; }
+.p-cap { height: 41px; flex: 1; max-width: 232px; padding: 0 15px; border-radius: 99px; background: var(--glass); box-shadow: var(--glass-sh); backdrop-filter: blur(20px); display: flex; flex-direction: column; justify-content: center; text-align: center; min-width: 0; }
+.p-cap b { font-size: 13.2px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.2; }
+.p-cap small { font-size: 10.8px; color: var(--l2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.p-scroll { flex: 1; overflow-y: auto; padding: 4px 16px 90px; display: flex; flex-direction: column; gap: 18px; scrollbar-width: none; }
+.p-scroll::-webkit-scrollbar { display: none; }
+.p-turn { display: flex; flex-direction: column; gap: 6px; }
+.p-um { align-self: flex-end; max-width: 83%; background: var(--accent); color: #fff; border-radius: 18px; padding: 8px 13px; font-size: 14.3px; line-height: 1.44; }
+.p-am { font-size: 14.5px; line-height: 1.54; color: var(--l1); }
+.p-am p { margin: 0 0 5px; }
+.p-am p:last-child { margin: 0; }
+.p-am code { font: 12.4px var(--mono); background: var(--fill2); padding: 1px 4.5px; border-radius: 4.5px; }
+.p-dock { position: absolute; left: 12px; right: 12px; bottom: 20px; z-index: 6; }
+.p-cmp { height: 43px; border-radius: 22px; padding: 0 6px 0 15px; background: var(--glass); box-shadow: var(--glass-sh); backdrop-filter: blur(22px); display: flex; align-items: center; gap: 8px; }
+.p-cmp span { flex: 1; font-size: 14.4px; color: var(--l3); }
+.p-send { width: 31px; height: 31px; border-radius: 50%; background: var(--accent); color: #fff; opacity: .45; display: grid; place-items: center; }
+.p-home { position: absolute; bottom: 7px; left: 50%; transform: translateX(-50%); width: 120px; height: 4px; border-radius: 2px; background: var(--l2); opacity: .4; z-index: 30; }
+
+.p-scrim { position: absolute; inset: 0; z-index: 24; background: var(--scrim); backdrop-filter: blur(4px); display: flex; flex-direction: column; justify-content: flex-end; }
+.p-sheet { height: 74%; background: var(--ios-sheet); backdrop-filter: blur(28px); border-radius: 26px 26px 0 0; box-shadow: 0 -10px 40px rgba(0,0,0,.35), inset 0 .5px 0 var(--sep-hi); display: flex; flex-direction: column; overflow: hidden; }
+.p-grab { width: 36px; height: 4px; border-radius: 2px; background: var(--l4); margin: 7px auto 3px; flex: none; }
+.p-sh-top { display: flex; align-items: center; justify-content: space-between; padding: 2px 12px 8px 16px; border-bottom: .5px solid var(--sep); font-size: 14px; }
+.p-sh-body { flex: 1; overflow-y: auto; display: flex; flex-direction: column; }
+
+.ctl {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 90;
+  background: var(--bar-bg); backdrop-filter: blur(18px); border-top: .5px solid var(--page-bd);
+  padding: 9px 16px; display: flex; flex-wrap: wrap; gap: 8px 18px;
+  align-items: center; justify-content: center; font-size: 12.2px;
+}
+.ctl .g { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.ctl .g b { color: var(--page-fg2); font-weight: 550; margin-right: 3px; }
+.ctl button { padding: 4.5px 10px; border-radius: 7.5px; background: var(--fill2); color: var(--page-fg); }
+.ctl button:hover { background: var(--fill3); }
+.ctl button.on { background: var(--accent); color: #fff; font-weight: 560; }
+</style>
+</head>
+<body>
+
+<div class="hdr">
+  <div>
+    <h1>会话产出与改动视图 · 最终定稿原型</h1>
+    <span class="hdr-sub">仅展示模型显式输出的交付物 · 同轨无框改动落款（与拷贝/回退共轨融合）· 右侧面板统一承载</span>
+  </div>
+</div>
+
+<div class="stage" id="stage"></div>
+<div class="ctl" id="ctl"></div>
+
+<script>
+const SESSIONS = {
+  proxy: {
+    title: "Agent程序启动网络代理方案研究",
+    place: "这台 Mac · hermesh-cloud",
+    totalFiles: 16, totalAdd: 2912, totalDel: 318,
+    // ONLY files explicitly presented by the model in its reply text become conversation attachments!
+    // Notice: AGENTS.md and README.zh-CN.md were ALSO modified in Turn B, but NOT output as deliverables -> they stay quietly in Changes list!
+    explicitOutputs: [
+      {
+        id: "proxy-demo",
+        turnId: "t1",
+        ext: "html",
+        fileName: "network-proxy-settings-demo.html",
+        htmlTitle: "Agent 提供方设置重设计 Demo · Mac & iPhone",
+        path: "docs/network-proxy-settings-demo.html"
+      },
+      {
+        id: "proxy-spec",
+        turnId: "t1",
+        ext: "md",
+        fileName: "network_proxy_technical_spec.md",
+        htmlTitle: "",
+        path: "docs/network_proxy_technical_spec.md"
+      }
+    ],
+    groups: [
+      {
+        dir: "docs & root (含未在回复抛出的顺手改动)",
+        files: [
+          { name: "network-proxy-settings-demo", ext: ".html", add: 483, del: 296, turnId: "t1", tone: "orange" },
+          { name: "network_proxy_technical_spec", ext: ".md", add: 310, del: 0, turnId: "t1", tone: "doc" },
+          { name: "AGENTS", ext: ".md", add: 12, del: 4, turnId: "t2", tone: "doc", note: "后台顺手改 · 不作附件" },
+          { name: "README.zh-CN", ext: ".md", add: 10, del: 2, turnId: "t2", tone: "doc", note: "后台顺手改 · 不作附件" }
+        ]
+      },
+      {
+        dir: "internal/netproxy & runtime",
+        files: [
+          { name: "manager", ext: ".go", add: 284, del: 0, turnId: "t2", tone: "cyan" },
+          { name: "config", ext: ".go", add: 162, del: 0, turnId: "t2", tone: "cyan" },
+          { name: "env", ext: ".go", add: 74, del: 18, turnId: "t2", tone: "cyan" },
+          { name: "proc_unix", ext: ".go", add: 41, del: 9, turnId: "t2", tone: "cyan" },
+          { name: "network_proxy_real_test", ext: ".go", add: 512, del: 0, turnId: "t3", tone: "green" }
+        ]
+      },
+      {
+        dir: "apps/desktop/src/renderer/settings",
+        files: [
+          { name: "Network", ext: ".tsx", add: 420, del: 0, turnId: "t2", tone: "blue" },
+          { name: "Providers", ext: ".tsx", add: 86, del: 24, turnId: "t2", tone: "blue" },
+          { name: "settings.spec", ext: ".ts", add: 231, del: 12, turnId: "t3", tone: "green" }
+        ]
+      },
+      {
+        dir: "proto/hermesh",
+        files: [
+          { name: "identity", ext: ".proto", add: 38, del: 2, turnId: "t2", tone: "cyan" },
+          { name: "machine", ext: ".proto", add: 29, del: 4, turnId: "t2", tone: "cyan" }
+        ]
+      }
+    ],
+    turns: {
+      t1: { files: 2, add: 793, del: 296, ago: "18 分钟前" },
+      t2: { files: 10, add: 1128, del: 63, ago: "7 分钟前" },
+      t3: { files: 2, add: 743, del: 12, ago: "刚刚" }
+    }
+  },
+  badge: {
+    title: "机器人图标布局优化",
+    place: "这台 Mac · hermesh",
+    totalFiles: 19, totalAdd: 1680, totalDel: 97,
+    explicitOutputs: [
+      {
+        id: "env-demo",
+        turnId: "b1",
+        ext: "html",
+        fileName: "environment-badge-polish-demo.html",
+        htmlTitle: "EnvironmentBadge · 圆点对齐与列表减法对比 Demo",
+        path: "docs/environment-badge-polish-demo.html"
+      }
+    ],
+    groups: [
+      {
+        dir: "docs",
+        files: [
+          { name: "environment-badge-polish-demo", ext: ".html", add: 1427, del: 0, turnId: "b1", tone: "orange" }
+        ]
+      },
+      {
+        dir: "apps/ios/Hermesh/Views",
+        files: [
+          { name: "EnvironmentBadge", ext: ".swift", add: 80, del: 30, turnId: "b2", tone: "orange" },
+          { name: "SessionView", ext: ".swift", add: 15, del: 15, turnId: "b3", tone: "orange" },
+          { name: "HerView", ext: ".swift", add: 2, del: 2, turnId: "b2", tone: "orange" },
+          { name: "HerPages", ext: ".swift", add: 1, del: 2, turnId: "b2", tone: "orange" },
+          { name: "HerCapsule", ext: ".swift", add: 1, del: 1, turnId: "b2", tone: "orange" },
+          { name: "HerSettings", ext: ".swift", add: 1, del: 1, turnId: "b2", tone: "orange" },
+          { name: "Environments", ext: ".swift", add: 1, del: 1, turnId: "b2", tone: "orange" },
+          { name: "MachinesView", ext: ".swift", add: 1, del: 1, turnId: "b2", tone: "orange" }
+        ]
+      },
+      {
+        dir: "apps/desktop/src/renderer",
+        files: [
+          { name: "app", ext: ".css", add: 15, del: 19, turnId: "b2", tone: "blue" },
+          { name: "icons", ext: ".tsx", add: 5, del: 3, turnId: "b2", tone: "blue" },
+          { name: "Search", ext: ".tsx", add: 1, del: 1, turnId: "b2", tone: "blue" },
+          { name: "Capsule", ext: ".tsx", add: 1, del: 1, turnId: "b2", tone: "blue" }
+        ]
+      },
+      {
+        dir: "internal/kernel",
+        files: [
+          { name: "engine", ext: ".go", add: 152, del: 7, turnId: "b3", tone: "cyan" }
+        ]
+      }
+    ],
+    turns: {
+      b1: { files: 1, add: 1427, del: 0, ago: "24 分钟前" },
+      b2: { files: 16, add: 99, del: 58, ago: "11 分钟前" },
+      b3: { files: 2, add: 167, del: 22, ago: "刚刚" }
+    }
+  }
+};
+
+const state = {
+  sessionKey: "proxy",
+  device: "both",
+  theme: "dark",
+  scopeMode: "turn",    // "turn" (本次) | "all" (全部)
+  selectedTurnId: "t2", // Highlighting t2 by default so user immediately sees AGENTS.md in panel but NOT in chat!
+  query: "",
+  closedDirs: {},
+  panelOpen: true,
+  panelMax: false,
+  tabs: [
+    { key: "changes", kind: "changes", label: "改动" },
+    { key: "proxy-demo", kind: "page", label: "Agent 提供方设置重设计 Demo" }
+  ],
+  activeTab: "changes",
+  activeDiffFile: null,
+  showRail: true,
+  plusMenu: false,
+  phoneOpen: null
+};
+
+function icon(name, color) {
+  const st = color ? `style="color:${color}"` : "";
+  const p = {
+    diff: '<rect x="2.2" y="2.2" width="11.6" height="11.6" rx="2.5"/><path d="M8 4.8v4M6 6.8h4M6 11h4"/>',
+    globe: '<circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c1.8 1.8 1.8 10.2 0 12M8 2c-1.8 1.8-1.8 10.2 0 12"/>',
+    doc: '<path d="M4 2h5l3.5 3.5V14H4z"/><path d="M9 2v3.5h3.5M6 8.5h4.2M6 11h3"/>',
+    tree: '<path d="M2.2 4.2c0-.7.5-1.2 1.2-1.2h3.1l1.4 1.6h4.7c.7 0 1.2.5 1.2 1.2v6c0 .7-.5 1.2-1.2 1.2H3.4c-.7 0-1.2-.5-1.2-1.2z"/>',
+    code: '<path d="M5.5 5L2.5 8l3 3M10.5 5l3 3-3 3"/>',
+    panelRight: '<rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M9.5 2.5v11"/>',
+    expand: '<path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5L9 7M2.5 13.5L7 9"/>',
+    shrink: '<path d="M13 6.5H9.5V3M3 9.5h3.5V13"/>',
+    plus: '<path d="M8 3.2v9.6M3.2 8h9.6"/>',
+    search: '<circle cx="7.2" cy="7.2" r="4.6"/><path d="M10.8 10.8l2.8 2.8"/>',
+    copy: '<rect x="5.2" y="5.2" width="8.3" height="8.3" rx="1.6"/><path d="M3.2 10.8H2.8a1.3 1.3 0 01-1.3-1.3V2.8a1.3 1.3 0 011.3-1.3h6.7a1.3 1.3 0 011.3 1.3v.4"/>',
+    undo: '<path d="M4 6.5h5.5a3.5 3.5 0 110 7H6M4 6.5L6.8 3.8M4 6.5l2.8 2.7"/>',
+    chevR: '<path d="M6.2 4.5L9.8 8l-3.6 3.5"/>',
+    chevL: '<path d="M9.8 4.5L6.2 8l3.6 3.5"/>',
+    info: '<circle cx="8" cy="8" r="6"/><path d="M8 7.2v3.8M8 5h.01"/>',
+    more: '<circle cx="4" cy="8" r="1" fill="currentColor"/><circle cx="8" cy="8" r="1" fill="currentColor"/><circle cx="12" cy="8" r="1" fill="currentColor"/>',
+    arrowUp: '<path d="M8 12.5v-9M4.5 7L8 3.5 11.5 7"/>',
+    x: '<path d="M4.3 4.3l7.4 7.4M11.7 4.3l-7.4 7.4"/>'
+  };
+  return `<svg class="ic" viewBox="0 0 16 16" ${st}>${p[name] || p.code}</svg>`;
+}
+
+function curSession() { return SESSIONS[state.sessionKey]; }
+function displayLabel(d) { return (d.ext === "html" && d.htmlTitle) ? d.htmlTitle : d.fileName; }
+function isMonoLabel(d) { return !(d.ext === "html" && d.htmlTitle); }
+
+// Render explicit output attachment row (ONLY for files the model explicitly presented to the user!)
+function renderAttachmentRow(d, platform) {
+  const lbl = displayLabel(d);
+  const active = platform === "mac" && state.panelOpen && state.activeTab === d.id ? "on" : "";
+  const glyph = d.ext === "html"
+    ? `<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.8"/><path d="M3.4 10h13.2M10 3.2c1.9 1.9 2.9 4.3 2.9 6.8S11.9 14.9 10 16.8C8.1 14.9 7.1 12.5 7.1 10S8.1 5.1 10 3.2Z"/></svg>`
+    : `<svg viewBox="0 0 20 20"><rect x="2.6" y="4.5" width="14.8" height="11" rx="2.2"/><path d="M5.6 12.6V7.4l2.2 2.7L10 7.4v5.2M13.8 7.5v5m0 0-1.8-1.9m1.8 1.9 1.8-1.9"/></svg>`;
+  return `
+    <button class="att-row ${active}" onclick="clickDeliverable('${platform}','${d.id}')">
+      <div class="att-well ${d.ext}">${glyph}</div>
+      <div class="att-label ${isMonoLabel(d) ? "mono" : ""}">${lbl}</div>
+      <svg class="att-open" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11L11 5M6.2 5H11v4.8"/></svg>
+    </button>
+  `;
+}
+
+// Render Cardless Reply Footnote — NO card box, NO turn ordinal, shares rail with Copy/Rewind/Time!
+function renderReplyFoot(turnId, platform, hideChangeLink) {
+  const s = curSession();
+  const t = s.turns[turnId];
+  const isSelected = platform === "mac" && state.panelOpen && state.activeTab === "changes" && state.scopeMode === "turn" && state.selectedTurnId === turnId;
+
+  let changeBtn = "";
+  if (!hideChangeLink && t) {
+    changeBtn = `
+      <button class="chg-link ${isSelected ? "active" : ""}" onclick="clickChanges('${platform}','turn','${turnId}')">
+        <span>改动 ${t.files} 个文件</span>
+        <span class="c-stat num"><span class="add">+${t.add}</span>${t.del ? `<span class="del">−${t.del}</span>` : ""}</span>
+        <svg class="c-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M6.2 4.5L9.8 8l-3.6 3.5"/></svg>
+      </button>
+    `;
+  }
+
+  const macHoverTools = platform === "mac" ? `
+    <div class="reply-foot">
+      <span class="hover-acts">
+        <button class="act-ib" title="拷贝回复">${icon("copy")}</button>
+        <span class="act-time">${t ? t.ago : "刚刚"}</span>
+      </span>
+    </div>
+  ` : "";
+
+  if (!changeBtn && platform === "phone") return "";
+  return `${changeBtn ? `<div class="reply-foot">${changeBtn}</div>` : ""}${macHoverTools}`;
+}
+
+window.clickDeliverable = function(platform, id) {
+  const d = curSession().explicitOutputs.find(x => x.id === id);
+  if (!d) return;
+  if (platform === "phone") {
+    state.phoneOpen = { page: "preview", item: d };
+  } else {
+    state.panelOpen = true;
+    state.plusMenu = false;
+    if (!state.tabs.some(t => t.key === d.id)) {
+      state.tabs.push({ key: d.id, kind: d.ext === "html" ? "page" : "doc", label: displayLabel(d) });
+    }
+    state.activeTab = d.id;
+  }
+  render();
+};
+
+window.clickChanges = function(platform, mode, turnId) {
+  const s = curSession();
+  const keys = Object.keys(s.turns);
+  state.scopeMode = mode || "turn";
+  state.selectedTurnId = turnId || keys[keys.length - 1];
+  state.query = "";
+  if (platform === "phone") {
+    state.phoneOpen = { page: "explorer" };
+  } else {
+    state.panelOpen = true;
+    state.plusMenu = false;
+    if (!state.tabs.some(t => t.key === "changes")) {
+      state.tabs.unshift({ key: "changes", kind: "changes", label: "改动" });
+    }
+    state.activeTab = "changes";
+    state.activeDiffFile = null;
+  }
+  render();
+};
+
+window.openTab = function(kind) {
+  state.plusMenu = false;
+  state.panelOpen = true;
+  if (kind === "changes") {
+    if (!state.tabs.some(t => t.key === "changes")) state.tabs.unshift({ key: "changes", kind: "changes", label: "改动" });
+    state.activeTab = "changes";
+  } else if (kind === "tree") {
+    if (!state.tabs.some(t => t.key === "tree")) state.tabs.push({ key: "tree", kind: "tree", label: "项目文件" });
+    state.activeTab = "tree";
+  }
+  render();
+};
+
+window.closeTab = function(key, ev) {
+  if (ev) ev.stopPropagation();
+  state.tabs = state.tabs.filter(t => t.key !== key);
+  if (!state.tabs.length) { state.panelOpen = false; state.panelMax = false; }
+  else if (state.activeTab === key) state.activeTab = state.tabs[state.tabs.length - 1].key;
+  render();
+};
+
+window.clickCodeFile = function(platform, fileObj) {
+  if (platform === "phone") state.phoneOpen = { page: "diff", item: fileObj };
+  else {
+    state.panelOpen = true;
+    if (!state.tabs.some(t => t.key === "changes")) state.tabs.unshift({ key: "changes", kind: "changes", label: "改动" });
+    state.activeTab = "changes";
+    state.activeDiffFile = fileObj;
+  }
+  render();
+};
+
+window.switchSession = function(key) {
+  state.sessionKey = key;
+  const s = SESSIONS[key];
+  const tKeys = Object.keys(s.turns);
+  state.selectedTurnId = key === "proxy" ? "t2" : tKeys[tKeys.length - 1];
+  state.scopeMode = "turn";
+  state.activeDiffFile = null;
+  state.phoneOpen = null;
+  const d0 = s.explicitOutputs[0];
+  state.tabs = [
+    { key: "changes", kind: "changes", label: "改动" },
+    ...(d0 ? [{ key: d0.id, kind: d0.ext === "html" ? "page" : "doc", label: displayLabel(d0) }] : [])
+  ];
+  state.activeTab = "changes";
+  render(false);
+};
+
+window.onSearch = function(val) {
+  state.query = val;
+  for (const id of ["mac-exp-list", "phone-exp-list"]) {
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = buildFileGroupsHTML(id.startsWith("phone") ? "phone" : "mac", false);
+  }
+};
+
+function buildFileGroupsHTML(platform, compactRail) {
+  const s = curSession();
+  const q = state.query.trim().toLowerCase();
+  const isTurn = state.scopeMode === "turn";
+  const tid = state.selectedTurnId;
+
+  let groupsHTML = "";
+  for (const g of s.groups) {
+    const files = g.files.filter(f => {
+      if (isTurn && f.turnId !== tid) return false;
+      if (q && !(f.name + f.ext + g.dir).toLowerCase().includes(q)) return false;
+      return true;
+    });
+    if (!files.length) continue;
+    const closed = !!state.closedDirs[g.dir] && !q;
+    groupsHTML += `
+      <div class="dir-group ${closed ? "closed" : ""}">
+        <button class="dir-head" onclick="state.closedDirs['${g.dir}']=!state.closedDirs['${g.dir}'];render()">
+          <svg class="dir-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4.5 6.2L8 9.8l3.5-3.6"/></svg>
+          ${!compactRail ? icon("tree", "var(--fic-folder)") : ""}
+          <span class="dh-path">${compactRail ? g.dir.split(" ")[0].split("/").pop() : g.dir}</span>
+          <span class="dh-cnt">${files.length}</span>
+        </button>
+        ${!closed ? files.map(f => {
+          const full = f.name + f.ext;
+          const isOn = state.activeDiffFile && state.activeDiffFile.full === full;
+          const arg = `{full:'${full}',add:${f.add},del:${f.del},dir:'${g.dir.split(" ")[0]}'}`;
+          return `
+            <button class="frow ${isOn ? "on" : ""}" style="${compactRail ? "padding-left:12px" : ""}" onclick="clickCodeFile('${platform}',${arg})">
+              ${icon(f.ext === ".html" ? "globe" : f.ext === ".md" ? "doc" : "code", `var(--fic-${f.tone})`)}
+              <span class="f-stem">${f.name}</span><span class="f-ext">${f.ext}</span>
+              ${!compactRail && f.note ? `<span class="f-note">${f.note}</span>` : ""}
+              ${!compactRail ? `<span class="f-stat num"><span class="add">+${f.add}</span>${f.del ? `<span class="del">−${f.del}</span>` : ""}</span>` : ""}
+            </button>
+          `;
+        }).join("") : ""}
+      </div>
+    `;
+  }
+  return groupsHTML || `<div style="padding:26px;text-align:center;color:var(--l3);font-size:12.4px">无匹配文件</div>`;
+}
+
+function renderMacSidePanel() {
+  if (!state.panelOpen) return "";
+  const s = curSession();
+  const curTurn = s.turns[state.selectedTurnId] || { files: 2, add: 0, del: 0 };
+  const tab = state.tabs.find(t => t.key === state.activeTab) || state.tabs[0];
+
+  let barHTML = "";
+  let bodyHTML = "";
+
+  if (tab.kind === "changes") {
+    const f = state.activeDiffFile;
+    barHTML = f ? `
+      <div class="sfp-bar">
+        <button style="font-size:12px;color:var(--l2)" onclick="state.activeDiffFile=null;render()">← 列表</button>
+        <span class="sfp-addr">${f.dir}/<b>${f.full}</b></span>
+        <span class="num" style="font-size:11.4px"><span class="add">+${f.add}</span> <span class="del">−${f.del}</span></span>
+        <button class="tb ${state.showRail ? "on" : ""}" title="显示/隐藏右侧改动列表" onclick="state.showRail=!state.showRail;render()">
+          ${icon("tree")}
+        </button>
+      </div>
+    ` : `
+      <div class="sfp-bar">
+        <!-- Clean "本次 | 全部" segmented control — NO ordinal turn numbers! -->
+        <div class="seg-ctrl">
+          <button class="${state.scopeMode === "turn" ? "on" : ""}" onclick="state.scopeMode='turn';render()">
+            本次 (${curTurn.files})
+          </button>
+          <button class="${state.scopeMode === "all" ? "on" : ""}" onclick="state.scopeMode='all';render()">
+            全部 (${s.totalFiles})
+          </button>
+        </div>
+        <span class="num" style="font-size:11.4px;color:var(--l2)">
+          ${state.scopeMode === "all"
+            ? `<span class="add">+${s.totalAdd}</span> <span class="del">−${s.totalDel}</span>`
+            : `<span class="add">+${curTurn.add}</span> <span class="del">−${curTurn.del}</span>`}
+        </span>
+      </div>
+    `;
+
+    bodyHTML = f ? `
+      <div class="sfp-main">
+        <div class="diff-code">
+          <div class="dl" style="color:var(--l3)">@@ -42,6 +42,8 @@ // ${f.dir}/${f.full}</div>
+          <div class="dl"><span class="ln">42</span>  export function resolveConfig(env: Env) {</div>
+          <div class="dl d"><span class="ln">43</span>-   return defaultProxy(env);</div>
+          <div class="dl a"><span class="ln">43</span>+   if (env.customProxy) return parseProxyWithAuth(env.customProxy);</div>
+          <div class="dl a"><span class="ln">44</span>+   return inheritSystemProxy(env);</div>
+          <div class="dl"><span class="ln">45</span>  }</div>
+        </div>
+      </div>
+      ${state.showRail ? `<div class="sfp-rail">${buildFileGroupsHTML("mac", true)}</div>` : ""}
+    ` : `
+      <div class="sfp-main exp-pad">
+        <div class="search-box">
+          ${icon("search")}
+          <input value="${state.query.replace(/"/g, "&quot;")}" placeholder="筛选变更文件…" oninput="onSearch(this.value)" />
+        </div>
+        <div id="mac-exp-list">${buildFileGroupsHTML("mac", false)}</div>
+      </div>
+    `;
+  } else if (tab.kind === "page") {
+    const d = s.explicitOutputs.find(x => x.id === tab.key) || s.explicitOutputs[0];
+    barHTML = `<div class="sfp-bar"><span class="sfp-addr">docs/<b>${d.fileName}</b></span></div>`;
+    bodyHTML = `
+      <div class="pv-page">
+        <div style="font-size:12px;color:#94a3b8">右侧面板页面标签预览：</div>
+        <div style="font-weight:600;font-size:14px;text-align:center">${displayLabel(d)}</div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">
+          <div class="pv-badge"><i></i>Mac Studio · 在线</div>
+          <div class="pv-badge"><i style="background:#38bdf8"></i>自定义代理 · 已启用</div>
+        </div>
+      </div>
+    `;
+  } else if (tab.kind === "doc") {
+    const d = s.explicitOutputs.find(x => x.id === tab.key) || s.explicitOutputs[0];
+    barHTML = `<div class="sfp-bar"><span class="sfp-addr">docs/<b>${d.fileName}</b></span></div>`;
+    bodyHTML = `
+      <div class="sfp-main" style="padding:18px 20px;font-size:13.2px;line-height:1.68">
+        <h3 style="margin:0 0 8px;font-size:15px">${d.fileName}</h3>
+        <p style="margin:0;color:var(--l2)">因为模型在回复文字里明确向用户输出了该文档，它才会作为附件出现在消息下方；而在下一轮后台顺手修改的 <code>AGENTS.md</code> 和 <code>README.zh-CN.md</code> 没有作为交付物向用户输出，因此只记录在「改动」列表中，绝不打扰对话。</p>
+      </div>
+    `;
+  } else {
+    barHTML = `<div class="sfp-bar"><span class="sfp-addr"><b>hermesh</b> · 项目文件</span></div>`;
+    bodyHTML = `
+      <div class="sfp-main exp-pad">
+        ${["apps/", "docs/", "her/", "internal/", "packages/", "proto/", "Makefile"].map(x => `
+          <div class="frow" style="padding-left:10px">${icon(x.endsWith("/") ? "tree" : "doc", "var(--l2)")}<span class="f-stem">${x}</span></div>
+        `).join("")}
+      </div>
+    `;
+  }
+
+  return `
+    <aside class="sfp">
+      <div class="sfp-strip">
+        <div class="sfp-tabs">
+          ${state.tabs.map(t => `
+            <div class="sfp-tab ${t.key === tab.key ? "on" : ""}" onclick="state.activeTab='${t.key}';render()">
+              ${icon(t.kind === "changes" ? "diff" : t.kind === "page" ? "globe" : t.kind === "tree" ? "tree" : "doc",
+                     t.kind === "changes" ? "var(--accent)" : t.kind === "page" ? "var(--fic-orange)" : undefined)}
+              <span class="sfp-tab-t">${t.label}</span>
+              <button class="sfp-tab-x" onclick="closeTab('${t.key}',event)">${icon("x")}</button>
+            </div>
+          `).join("")}
+        </div>
+        <button class="tb" title="打开『改动』或『项目文件』" onclick="state.plusMenu=!state.plusMenu;render()">
+          ${icon("plus")}
+        </button>
+        <span class="sfp-fill"></span>
+        <button class="tb ${state.panelMax ? "on" : ""}" onclick="state.panelMax=!state.panelMax;render()">
+          ${icon(state.panelMax ? "shrink" : "expand")}
+        </button>
+        <button class="tb on" onclick="state.panelOpen=false;state.panelMax=false;render()">
+          ${icon("panelRight")}
+        </button>
+      </div>
+      ${state.plusMenu ? `
+        <div class="plus-pop">
+          <button class="pm-row" onclick="openTab('changes')">
+            ${icon("diff")}<span>改动</span><span class="cnt">${s.totalFiles}</span>
+          </button>
+          <button class="pm-row" onclick="openTab('tree')">
+            ${icon("tree")}<span>项目文件</span>
+          </button>
+        </div>
+      ` : ""}
+      ${barHTML}
+      <div class="sfp-body">${bodyHTML}</div>
+    </aside>
+  `;
+}
+
+function renderTurns(platform) {
+  const uCls = platform === "phone" ? "p-um" : "m-um";
+  const aCls = platform === "phone" ? "p-am" : "m-am";
+  const tCls = platform === "phone" ? "p-turn" : "m-turn";
+  const s = curSession();
+
+  if (state.sessionKey === "proxy") {
+    const demo = s.explicitOutputs[0];
+    const spec = s.explicitOutputs[1];
+    return `
+      <div class="${tCls}">
+        <div class="${uCls}">先把技术实现方案整理成文档，再做一个双端代理设置的交互 Demo 给我看。</div>
+        <div class="tg-line"><span>编辑了 2 个文件</span><svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M6.2 4.5L9.8 8l-3.6 3.5"/></svg></div>
+        <div class="${aCls}">
+          <p>方案文档 <span class="fref" onclick="clickDeliverable('${platform}','proxy-spec')">network_proxy_technical_spec.md</span> 与交互原型 <span class="fref" onclick="clickDeliverable('${platform}','proxy-demo')">network-proxy-settings-demo.html</span> 已生成：</p>
+        </div>
+        <div class="att-stack">
+          ${renderAttachmentRow(demo, platform)}
+          ${renderAttachmentRow(spec, platform)}
+        </div>
+        ${renderReplyFoot("t1", platform, true)}
+      </div>
+
+      <div class="${tCls}">
+        <div class="${uCls}">按定稿方案把后端和桌面端设置页落地。</div>
+        <div class="tg-line"><span>编辑了 10 个文件、运行了 3 条命令</span><svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M6.2 4.5L9.8 8l-3.6 3.5"/></svg></div>
+        <div class="${aCls}">
+          <p>已完成 <code>internal/netproxy</code> 与桌面端设置页开发（本轮后台顺手同步了 <code>AGENTS.md</code> 与 <code>README.zh-CN.md</code>，因未作为交付结果输出，绝不弹附件卡）：</p>
+        </div>
+        ${renderReplyFoot("t2", platform, false)}
+      </div>
+
+      <div class="${tCls}">
+        <div class="${uCls}">补齐真实代理环境下的端到端回归测试。</div>
+        <div class="tg-line"><span>编辑了 2 个文件、运行了 4 条命令</span><svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M6.2 4.5L9.8 8l-3.6 3.5"/></svg></div>
+        <div class="${aCls}">
+          <p>真实代理与 Electron E2E 测试套件已全部跑通。</p>
+        </div>
+        ${renderReplyFoot("t3", platform, false)}
+      </div>
+    `;
+  }
+
+  const demo = s.explicitOutputs[0];
+  return `
+    <div class="${tCls}">
+      <div class="${uCls}">会话顶栏里的机器图标有点突兀，先做个对比 Demo 看看减法方案。</div>
+      <div class="tg-line"><span>编辑了 1 个文件</span><svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M6.2 4.5L9.8 8l-3.6 3.5"/></svg></div>
+      <div class="${aCls}">
+        <p>对比 Demo 已就绪：<span class="fref" onclick="clickDeliverable('${platform}','env-demo')">environment-badge-polish-demo.html</span></p>
+      </div>
+      <div class="att-stack">
+        ${renderAttachmentRow(demo, platform)}
+      </div>
+      ${renderReplyFoot("b1", platform, true)}
+    </div>
+
+    <div class="${tCls}">
+      <div class="${uCls}">按这个方案把 iOS 和桌面端全部对齐。</div>
+      <div class="tg-line"><span>编辑了 16 个文件、运行了 2 条命令</span><svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M6.2 4.5L9.8 8l-3.6 3.5"/></svg></div>
+      <div class="${aCls}"><p>双端 16 个视图组件的调用参数已全部对齐并编译通过。</p></div>
+      ${renderReplyFoot("b2", platform, false)}
+    </div>
+
+    <div class="${tCls}">
+      <div class="${uCls}">微调一下连接慢时的圆点显示条件。</div>
+      <div class="tg-line"><span>编辑了 2 个文件</span><svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M6.2 4.5L9.8 8l-3.6 3.5"/></svg></div>
+      <div class="${aCls}"><p>已在 <span class="fref" onclick="clickCodeFile('${platform}',{full:'SessionView.swift',add:15,del:15,dir:'apps/ios/Hermesh/Views'})">SessionView.swift<span class="ln-ref">:873</span></span> 与 <code>engine.go</code> 收紧离线圆点条件。</p></div>
+      ${renderReplyFoot("b3", platform, false)}
+    </div>
+  `;
+}
+
+function renderPhone() {
+  const s = curSession();
+  const curTurn = s.turns[state.selectedTurnId] || { files: 2, add: 0, del: 0 };
+  return `
+    <div class="phone">
+      <div class="p-island"></div>
+      <div class="p-nav">
+        <button class="p-round">${icon("chevL")}</button>
+        <button class="p-cap" onclick="clickChanges('phone','all')">
+          <b>${s.title}</b>
+          <small>${s.place.replace(" · ", " / ")}</small>
+        </button>
+        <button class="p-round">${icon("more")}</button>
+      </div>
+      <div class="p-scroll" id="p-scroll">${renderTurns("phone")}</div>
+      <div class="p-dock">
+        <div class="p-cmp"><span>发消息…</span><div class="p-send">${icon("arrowUp")}</div></div>
+      </div>
+      <div class="p-home"></div>
+
+      ${state.phoneOpen ? `
+        <div class="p-scrim" onclick="if(event.target===this){state.phoneOpen=null;render()}">
+          <div class="p-sheet">
+            <div class="p-grab"></div>
+            ${state.phoneOpen.page === "explorer" ? `
+              <div class="p-sh-top">
+                <div class="seg-ctrl">
+                  <button class="${state.scopeMode === "turn" ? "on" : ""}" onclick="state.scopeMode='turn';render()">
+                    本次 (${curTurn.files})
+                  </button>
+                  <button class="${state.scopeMode === "all" ? "on" : ""}" onclick="state.scopeMode='all';render()">
+                    全部 (${s.totalFiles})
+                  </button>
+                </div>
+                <button class="tb" onclick="state.phoneOpen=null;render()">${icon("x")}</button>
+              </div>
+              <div class="p-sh-body exp-pad">
+                <div class="search-box">
+                  ${icon("search")}
+                  <input value="${state.query.replace(/"/g, "&quot;")}" placeholder="筛选文件…" oninput="onSearch(this.value)" />
+                </div>
+                <div id="phone-exp-list">${buildFileGroupsHTML("phone", false)}</div>
+              </div>
+            ` : state.phoneOpen.page === "preview" ? `
+              <div class="p-sh-top">
+                <button style="font-size:13px;color:var(--l2)" onclick="state.phoneOpen=null;render()">关闭</button>
+                <b style="font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px">${displayLabel(state.phoneOpen.item)}</b>
+                <span style="width:28px"></span>
+              </div>
+              <div class="pv-page"><div class="pv-badge"><i></i>${displayLabel(state.phoneOpen.item)}</div></div>
+            ` : `
+              <div class="p-sh-top">
+                <button style="font-size:13px;color:var(--l2)" onclick="clickChanges('phone','turn','${state.selectedTurnId}')">← 返回</button>
+                <b style="font:600 13px var(--mono)">${state.phoneOpen.item.full}</b>
+                <button class="tb" onclick="state.phoneOpen=null;render()">${icon("x")}</button>
+              </div>
+              <div class="diff-code">
+                <div class="dl d"><span class="ln">43</span>- return defaultProxy(env);</div>
+                <div class="dl a"><span class="ln">43</span>+ return parseProxyWithAuth(env);</div>
+              </div>
+            `}
+          </div>
+        </div>
+      ` : ""}
+    </div>
+  `;
+}
+
+function renderMac() {
+  const s = curSession();
+  return `
+    <div class="mac">
+      <div class="lights"><i></i><i></i><i></i></div>
+      <aside class="mside">
+        <div class="ms-lbl">真实会话</div>
+        <button class="ms-row ${state.sessionKey === "proxy" ? "sel" : ""}" onclick="switchSession('proxy')">
+          <span class="ms-dot"></span><span class="ms-n">网络代理方案研究</span>
+        </button>
+        <button class="ms-row ${state.sessionKey === "badge" ? "sel" : ""}" onclick="switchSession('badge')">
+          <span class="ms-dot"></span><span class="ms-n">机器人图标布局优化</span>
+        </button>
+      </aside>
+
+      <div class="spage ${state.panelMax ? "panel-max" : ""}">
+        <div class="scol">
+          <header class="ctool">
+            <div class="ctitle">
+              <h2>${s.title}</h2>
+              <span class="cwhere">${s.place}</span>
+            </div>
+            <button class="tb" title="会话信息 (⌥⌘0)">${icon("info")}</button>
+            <button class="tb" title="更多">${icon("more")}</button>
+            ${!state.panelOpen ? `
+              <button class="tb" title="显示右侧面板" onclick="openTab('changes')">
+                ${icon("panelRight")}
+              </button>
+            ` : ""}
+          </header>
+
+          <div class="mscroll" id="m-scroll">
+            <div class="mcol">${renderTurns("mac")}</div>
+          </div>
+
+          <div class="mzone">
+            <div class="mcmp">
+              <span>发消息…</span>
+              <div class="p-send" style="border-radius:8px;width:28px;height:28px">${icon("arrowUp")}</div>
+            </div>
+          </div>
+        </div>
+
+        ${renderMacSidePanel()}
+      </div>
+    </div>
+  `;
+}
+
+function render(scrollBottom) {
+  document.documentElement.setAttribute("data-theme", state.theme);
+  document.getElementById("stage").innerHTML =
+    (state.device !== "mac" ? renderPhone() : "") +
+    (state.device !== "phone" ? renderMac() : "");
+
+  if (scrollBottom) {
+    requestAnimationFrame(() => {
+      for (const id of ["p-scroll", "m-scroll"]) {
+        const el = document.getElementById(id);
+        if (el) el.scrollTop = el.scrollHeight;
+      }
+    });
+  }
+
+  document.getElementById("ctl").innerHTML = `
+    <div class="g">
+      <b>真实会话示例</b>
+      <button class="${state.sessionKey === "proxy" ? "on" : ""}" onclick="switchSession('proxy')">会话 1 · 代理方案研究（含 HTML/MD 交付物 + 顺手改 AGENTS.md 过滤验证）</button>
+      <button class="${state.sessionKey === "badge" ? "on" : ""}" onclick="switchSession('badge')">会话 2 · 机器人图标布局优化（19 文件多轮重构）</button>
+    </div>
+    <div class="g">
+      <b>右侧面板状态</b>
+      <button class="${state.panelOpen && !state.activeDiffFile && state.activeTab === "changes" ? "on" : ""}" onclick="clickChanges('mac','all')">全部改动列表</button>
+      <button class="${state.panelOpen && state.activeDiffFile ? "on" : ""}" onclick="clickCodeFile('mac',state.sessionKey==='proxy'?{full:'Network.tsx',add:420,del:0,dir:'apps/desktop/src/renderer/settings'}:{full:'EnvironmentBadge.swift',add:80,del:30,dir:'apps/ios/Hermesh/Views'})">单文件 Diff + 右侧窄栏</button>
+      <button class="${!state.panelOpen ? "on" : ""}" onclick="state.panelOpen=false;state.panelMax=false;render()">收起右侧面板</button>
+    </div>
+    <div class="g">
+      <b>视图</b>
+      <button class="${state.device === "both" ? "on" : ""}" onclick="state.device='both';render()">双端</button>
+      <button class="${state.device === "phone" ? "on" : ""}" onclick="state.device='phone';render()">iPhone</button>
+      <button class="${state.device === "mac" ? "on" : ""}" onclick="state.device='mac';render()">Mac</button>
+      <button class="${state.theme === "dark" ? "on" : ""}" onclick="state.theme='dark';render()">深色</button>
+      <button class="${state.theme === "light" ? "on" : ""}" onclick="state.theme='light';render()">浅色</button>
+    </div>
+  `;
+}
+
+render(false);
+</script>
+</body>
+</html>

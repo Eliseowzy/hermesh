@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { parseUnifiedDiff } from "./diff";
+import { groupChangedFiles, parseUnifiedDiff, shouldHideChangeFootnote } from "./diff";
 
 describe("unified diff", () => {
   test("files, hunks and line numbers", () => {
@@ -40,5 +40,34 @@ describe("unified diff", () => {
 
   test("an empty diff", () => {
     expect(parseUnifiedDiff("")).toEqual([]);
+  });
+
+  test("change footnote deduplication and directory grouping", () => {
+    expect(shouldHideChangeFootnote([], [])).toBe(true);
+    expect(
+      shouldHideChangeFootnote(
+        ["docs/environment-badge-polish-demo.html"],
+        ["/Users/me/repo/docs/environment-badge-polish-demo.html"],
+      ),
+    ).toBe(true);
+    expect(
+      shouldHideChangeFootnote(
+        ["docs/demo.html", "AGENTS.md"],
+        ["docs/demo.html"],
+      ),
+    ).toBe(false);
+
+    const groups = groupChangedFiles([
+      { path: "internal/netproxy/manager.go", status: "A", additions: 284, deletions: 0 },
+      { path: "AGENTS.md", status: "M", additions: 12, deletions: 4 },
+      { path: "internal/netproxy/config.go", status: "A", additions: 162, deletions: 0 },
+    ]);
+    expect(groups.map((g) => g.dir)).toEqual([".", "internal/netproxy"]);
+    expect(groups[1].files.map((f) => f.path)).toEqual([
+      "internal/netproxy/config.go",
+      "internal/netproxy/manager.go",
+    ]);
+    expect([groups[1].additions, groups[1].deletions]).toEqual([446, 0]);
+    expect(groupChangedFiles(groups.flatMap((g) => g.files), "manager").map((g) => g.files.length)).toEqual([1]);
   });
 });

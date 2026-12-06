@@ -1,28 +1,30 @@
 import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Client, Machine } from "@hermesh/proto/local";
-import { FailureKind, QuestionResolution, type AttachmentRef, type Failure, type MessageQuote, type ProviderInstance, type Session, type ToolCall, type ToolResult } from "@hermesh/proto/session";
+import { FailureKind, FileRefKind, QuestionResolution, type AttachmentRef, type Checkpoint, type Failure, type MessageQuote, type ProviderInstance, type Session, type ToolCall, type ToolResult } from "@hermesh/proto/session";
 import {
   agoText, codingAgentTitle, dateOf, failureAdvice, failureHeadline, failureTitle, isArchivable,
-  interrupter, isInterruption, settledQuestionRows, stepSummary, switchEndpointLabel, toolObject, toolSummary, toolVerb,
+  interrupter, isInterruption, settledQuestionRows, shouldHideChangeFootnote, stepSummary, switchEndpointLabel, toolObject, toolSummary, toolVerb,
   turnTimeLine, workspaceDetails, workspaceSwitchFailureCopy, workspaceTitle, type FailedWorkspaceSwitch, type ModelSwitchRow, type Step, type WorkspaceRow,
 } from "@hermesh/core";
+import { deliverableLabel, sameImagePath, scanReplyDeliverables, type ReplyDeliverable } from "@hermesh/her-client";
 import { AgentLogo, Mark, agentName } from "@hermesh/ui";
 import { sessions as sessionApi } from "../api";
 import { GrantAvatar, PopMenu, type MenuEntry } from "../components";
 import { Tile } from "../her/Composer";
-import { Icon } from "../icons";
+import { FileIcon, Icon } from "../icons";
 import { HEAVY_ROWS, releaseAfterLeaving } from "../memory";
 import { archive, machineName, senderName } from "../Sidebar";
 import { useNow, useStore, useStoreRef } from "../store";
 import { attachmentSnapshot, isImageAttachment, loadAttachmentBlob, opensInApp, subscribeAttachments } from "./attachments";
 import { openBackground } from "./Background";
 import { openAttachmentLightbox } from "./files/ImageLightbox";
-import { openAttachment } from "./files/panel";
+import { openAttachment, openChanges, panelOf, useActiveChangesTurn, useActivePanelPath } from "./files/panel";
 import { Code } from "./Code";
 import { Markdown } from "./Markdown";
 import { TerminalOutput } from "./TerminalOutput";
-import { FilesRunContext, sizeText } from "./files/files";
+import { FilesHomeContext, FilesRunContext, sizeText, useFileInfo } from "./files/files";
+import { fileMenu, openSessionFile } from "./files/open";
 import { partialInput, partialOutput, useToolInput, useToolOutput } from "./output";
 import { useRowKept, useRowState } from "./useRowState";
 import { useVirtualRows, type VirtualRow, type VirtualRows } from "./useVirtualRows";
@@ -408,6 +410,7 @@ type RowProps = {
   clients: Client[];
   starter: string;
   previous: Date | undefined;
+  checkpoint?: Checkpoint;
   onOpenWakeTask?: (reason: string) => void;
   onRewindTurn?: (turn: number, text: string, attachments: AttachmentRef[]) => void;
   onForkTurn?: (turn: number, text: string, attachments: AttachmentRef[]) => void;
@@ -423,7 +426,7 @@ export const Row = memo(
   (a, b) =>
     sameStep(a.it, b.it) && a.rowKey === b.rowKey && a.end === b.end && a.copyText === b.copyText && a.live === b.live && a.sessionId === b.sessionId &&
     a.machineId === b.machineId && a.providers === b.providers && a.clients === b.clients && a.starter === b.starter &&
-    a.previous?.getTime() === b.previous?.getTime() && a.onOpenWakeTask === b.onOpenWakeTask &&
+    a.previous?.getTime() === b.previous?.getTime() && a.checkpoint === b.checkpoint && a.onOpenWakeTask === b.onOpenWakeTask &&
     a.onRewindTurn === b.onRewindTurn && a.onForkTurn === b.onForkTurn,
 );
 
@@ -457,7 +460,7 @@ function sameStep(a: Step, b: Step): boolean {
   }
 }
 
-function RowView({ it, rowKey, end, copyText, live, sessionId, machineId, providers, clients, starter, previous, onOpenWakeTask, onRewindTurn, onForkTurn }: RowProps) {
+function RowView({ it, rowKey, end, copyText, live, sessionId, machineId, providers, clients, starter, previous, checkpoint, onOpenWakeTask, onRewindTurn, onForkTurn }: RowProps) {
   const { t } = useTranslation("session");
   switch (it.kind) {
     case "turn":
@@ -491,7 +494,7 @@ function RowView({ it, rowKey, end, copyText, live, sessionId, machineId, provid
     }
     case "agent":
       // A turn's reply is one, however many times it writes: when it is over, its last words say when and Copy.
-      return <AgentText text={it.text} copyText={copyText} end={end} at={it.at} live={live} runId={it.runId} itemId={it.itemId} />;
+      return <AgentText text={it.text} copyText={copyText} end={end} at={it.at} live={live} runId={it.runId} itemId={it.itemId} sessionId={sessionId} checkpoint={checkpoint} />;
     case "tools":
       return it.calls.length === 1 ? (
         <ToolRow id={String(it.calls[0].seq)} call={it.calls[0].call} result={it.calls[0].result} resultSeq={it.calls[0].resultSeq} running={it.calls[0].running} sessionId={sessionId} />
@@ -752,7 +755,58 @@ function WorkspaceLine({ id, row }: { id: string; row: WorkspaceRow }) {
 }
 
 /** The agent's words across the page. end: the last of its reply, which says when on hover, and Copy. live: still being written. */
-export function AgentText({ text, copyText, end, at, live = false, runId = "", itemId }: { text: string; copyText?: string; end: boolean; at?: Date; live?: boolean; runId?: string; itemId?: string }) {
+export function AgentText({
+  text,
+  copyText,
+  end,
+  at,
+  live = false,
+  runId = "",
+  itemId,
+  sessionId = "",
+  checkpoint,
+}: {
+  text: string;
+  copyText?: string;
+  end: boolean;
+  at?: Date;
+  live?: boolean;
+  runId?: string;
+  itemId?: string;
+  sessionId?: string;
+  checkpoint?: Checkpoint;
+}) {
+  const home = useContext(FilesHomeContext);
+  const settled = end && !live;
+  const changedPaths = useMemo(
+    () => (settled && checkpoint ? checkpoint.files.filter((f) => f.status !== "D").map((f) => f.path) : null),
+    [settled, checkpoint],
+  );
+  const deliverables = useMemo(
+    () => (settled && home ? scanReplyDeliverables(text, changedPaths) : []),
+    [settled, Boolean(home), text, changedPaths],
+  );
+  const showChanges = Boolean(
+    settled &&
+      home &&
+      sessionId &&
+      checkpoint &&
+      checkpoint.runOrdinal > 0 &&
+      (checkpoint.files.some((f) => f.status === "D") ||
+        !shouldHideChangeFootnote(
+          checkpoint.files.map((f) => f.path),
+          deliverables.map((d) => d.path),
+        )),
+  );
+  const stats = useMemo(() => {
+    let add = 0;
+    let del = 0;
+    for (const f of checkpoint?.files ?? []) {
+      add += f.additions;
+      del += f.deletions;
+    }
+    return { add, del, count: checkpoint?.files.length ?? 0 };
+  }, [checkpoint]);
   return (
     <div className={end ? "am end" : "am"} data-reply-key={itemId && !live ? itemId : undefined}>
       {/* Its links open the session's files as its turn left them (docs/session-files.md §6.2). */}
@@ -760,8 +814,126 @@ export function AgentText({ text, copyText, end, at, live = false, runId = "", i
         <div data-quote-words="">
           <Markdown text={text} streaming={live} />
         </div>
+        {settled && home && deliverables.length > 0 && (
+          <ReplyDeliverables items={deliverables} runId={runId} changedPaths={changedPaths} />
+        )}
       </FilesRunContext.Provider>
+      {showChanges && checkpoint && (
+        <ReplyChangesFoot
+          sessionId={sessionId}
+          turn={checkpoint.runOrdinal}
+          filesCount={stats.count}
+          additions={stats.add}
+          deletions={stats.del}
+        />
+      )}
       {end && !live && <Copy text={copyText ?? text} at={at} />}
+    </div>
+  );
+}
+
+function ReplyDeliverables({
+  items,
+  runId,
+  changedPaths,
+}: {
+  items: ReplyDeliverable[];
+  runId: string;
+  changedPaths: readonly string[] | null;
+}) {
+  const home = useContext(FilesHomeContext);
+  const activePath = useActivePanelPath(home?.session ?? "");
+  if (!home) return null;
+  return (
+    <div className="att-stack" data-testid="reply-deliverables">
+      {items.map((item) => (
+        <DeliverableRow key={item.path} item={item} runId={runId} activePath={activePath} changedPaths={changedPaths} />
+      ))}
+    </div>
+  );
+}
+
+function DeliverableRow({
+  item,
+  runId,
+  activePath,
+  changedPaths,
+}: {
+  item: ReplyDeliverable;
+  runId: string;
+  activePath: string;
+  changedPaths: readonly string[] | null;
+}) {
+  const stRef = useStoreRef();
+  const home = useContext(FilesHomeContext);
+  const info = useFileInfo(item.path);
+  if (!home || !info || info.kind !== FileRefKind.FILE) return null;
+  const effectivePath = info.path || item.path;
+  if (
+    item.kind === "md" &&
+    !effectivePath.startsWith("/") &&
+    changedPaths !== null &&
+    !changedPaths.some((cp) => sameImagePath(cp, effectivePath))
+  ) {
+    return null;
+  }
+  const label = deliverableLabel(effectivePath, info?.title);
+  const file = { session: home.session, run: runId, path: effectivePath };
+  const isOn = activePath !== "" && sameImagePath(activePath, effectivePath);
+  const open = () => openSessionFile(stRef.current, home, file, { pageTitle: info?.title || undefined });
+  return (
+    <button
+      type="button"
+      className={`att-row ${isOn ? "on" : ""}`}
+      data-testid="reply-deliverable"
+      data-path={effectivePath}
+      onClick={open}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        void fileMenu(stRef.current, home, file, info?.folder ?? "", { open });
+      }}
+    >
+      <span className={`att-well ${item.kind}`} aria-hidden="true">
+        <FileIcon name={effectivePath} />
+      </span>
+      <span className={`att-label ${label.mono ? "mono" : ""}`}>{label.text}</span>
+      <Icon name="arrowUpRight" className="att-open" />
+    </button>
+  );
+}
+
+function ReplyChangesFoot({
+  sessionId,
+  turn,
+  filesCount,
+  additions,
+  deletions,
+}: {
+  sessionId: string;
+  turn: number;
+  filesCount: number;
+  additions: number;
+  deletions: number;
+}) {
+  const { t } = useTranslation("session");
+  const activeTurn = useActiveChangesTurn(sessionId);
+  const active = activeTurn === turn;
+  return (
+    <div className="reply-foot">
+      <button
+        type="button"
+        className={`chg-link ${active ? "active" : ""}`}
+        data-testid="turn-changes-btn"
+        onClick={() => openChanges(panelOf(sessionId), turn)}
+      >
+        <span>{t("files.changesCount", { count: filesCount })}</span>
+        <span className="c-stat">
+          <span className="add">+{additions}</span>
+          {deletions > 0 && <span className="del">−{deletions}</span>}
+        </span>
+        <Icon name="chevR" className="c-chev" />
+      </button>
     </div>
   );
 }

@@ -1282,6 +1282,49 @@ func otherMacFiles(t *testing.T, f desktopFixture) int {
 		t.Fatalf("walkthrough strip turn: %+v", r)
 	}
 	f.Sessions["走查预览"] = walkSession.SessionID
+
+	histRepo := gitRepo(t, map[string]string{
+		"README.md":            "# hermesh\n",
+		"AGENTS.md":            "# rules\n- Think before coding\n",
+		"docs/architecture.md": "# Existing Architecture\nBaseline design.\n",
+	})
+	if _, err := work.AddProject(ctx, &localv1.AddProjectRequest{MachineId: st.LocalMachineId, ProjectId: "history-case", Path: histRepo}); err != nil {
+		t.Fatal(err)
+	}
+	histTurn1 := "say 调研结论：已审阅现有架构文档 [architecture.md](docs/architecture.md) 与入口 `README.md:1`，本轮未修改任何工作区文件。"
+	var histSession sessionJSON
+	eventually(t, time.Minute, "history replay session on files-mac", func() bool {
+		histSession = firstSession(w.cli(2*time.Minute, "session", "start", "--project", "files-mac/history-case", "-o", "json", "--agent", "gemini", "--title", "历史回放验证", "--prompt", histTurn1, "--wait").stdout)
+		return histSession.SessionID != ""
+	})
+	demoV1 := `<!doctype html><html><head><meta charset="utf-8"><title>Session 与 Her 分治交互方案 · 双端原型</title></head><body><h1 id="ver">原型 V1</h1></body></html>`
+	histTurn2 := "write docs/message-copy-actions-demo.html " + demoV1 + "\nsay 先做了一版交互原型供预览：[message-copy-actions-demo.html](docs/message-copy-actions-demo.html)。"
+	if h2, r := w.send(2*time.Minute, histSession.SessionID, histTurn2); h2.Status != "idle" {
+		t.Fatalf("history turn 2: %+v", r)
+	}
+	demoV2 := `<!doctype html><html><head><meta charset="utf-8"><title>定稿方案原型 · 会话产出与改动视图（Mac &amp; iPhone）</title></head><body><h1 id="ver">定稿原型 V2</h1></body></html>`
+	specDoc := "# 会话交付物与目录变更定稿方案\\n\\n## 核心克制原则\\n- 严守无框散文体对话流。\\n"
+	histTurn3 := strings.Join([]string{
+		"write docs/message-copy-actions-demo.html " + demoV2,
+		"write docs/session-changes.md " + specDoc,
+		`shell printf "\n- Verify end-to-end\n" >> AGENTS.md`,
+		"say 已按反馈更新定稿方案 [session-changes.md](docs/session-changes.md) 与交互原型 [message-copy-actions-demo.html](docs/message-copy-actions-demo.html)，并顺手同步了 [AGENTS.md](AGENTS.md)。",
+	}, "\n")
+	if h3, r := w.send(2*time.Minute, histSession.SessionID, histTurn3); h3.Status != "idle" {
+		t.Fatalf("history turn 3: %+v", r)
+	}
+	histTurn4 := strings.Join([]string{
+		`shell mkdir -p proto internal/kernel apps/desktop`,
+		`shell printf "syntax = \"proto3\";\nmessage GetDiffRequest { string path = 7; }\n" > proto/session.proto`,
+		`shell printf "package kernel\nfunc ExtractHTMLTitle(b []byte) string {\n\treturn string(b)\n}\n" > internal/kernel/files.go`,
+		`shell printf "package kernel\nfunc TestExtractHTMLTitle() {}\n" > internal/kernel/files_test.go`,
+		`shell printf "export function ReplyChangesFoot() { return null; }\n" > apps/desktop/Chat.tsx`,
+		"say 已按照定稿方案 [session-changes.md](docs/session-changes.md) 完成跨端代码落地，核心标题提取逻辑位于 [files.go](internal/kernel/files.go#L2)。",
+	}, "\n")
+	if h4, r := w.send(2*time.Minute, histSession.SessionID, histTurn4); h4.Status != "idle" {
+		t.Fatalf("history turn 4: %+v", r)
+	}
+	f.Sessions["历史回放验证"] = histSession.SessionID
 	return daemon.cmd.Process.Pid
 }
 

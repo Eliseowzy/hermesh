@@ -1,13 +1,15 @@
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { fileView, pageTabTitle } from "@hermesh/her-client";
+import type { Checkpoint } from "@hermesh/proto/session";
 import { FileIcon, Icon } from "../../icons";
 import { machineName } from "../../Sidebar";
 import { useStore } from "../../store";
+import { ChangesBar, ChangesBody, useChangesState } from "./ChangesView";
 import { FilesHomeContext, FilesRunContext, sizeText, type FilesHome } from "./files";
 import { AttachmentBody, Card, fileError, Loading, PageBody, PdfBody, preloadCodeView, TextBody, VersionBar } from "./FileView";
 import { fileMenu } from "./open";
-import { activate, closeTab, markOrRefreshTree, openProject, refreshTab, refreshTree, setMax, setOpen, setPageTitle, setPreview, setTree, switchRun, usePanel, type Panel, type Tab } from "./panel";
+import { activate, closeTab, markOrRefreshTree, openChanges, openProject, refreshTab, refreshTree, setMax, setOpen, setPageTitle, setPreview, setTree, switchRun, usePanel, type Panel, type Tab } from "./panel";
 import { usePanelWidth } from "./panelWidth";
 import { Tree } from "./Tree";
 
@@ -21,9 +23,20 @@ import { Tree } from "./Tree";
 const conversationRoom = () => 320;
 
 const isPageTab = (x: Tab) => x.kind === "page" || (x.kind === "attachment" && fileView(x.file.path) === "page");
-const tabLabel = (x: Tab, treeLabel: string) => (!x.file.path ? treeLabel : isPageTab(x) ? pageTabTitle(x.name, x.pageTitle) : x.name);
+const tabLabel = (x: Tab, treeLabel: string, changesLabel: string) =>
+  x.kind === "changes" ? changesLabel : !x.file.path ? treeLabel : isPageTab(x) ? pageTabTitle(x.name, x.pageTitle) : x.name;
 
-export function SidePanel({ home, running, ready = true }: { home: FilesHome; running: boolean; ready?: boolean }) {
+export function SidePanel({
+  home,
+  running,
+  ready = true,
+  checkpoints,
+}: {
+  home: FilesHome;
+  running: boolean;
+  ready?: boolean;
+  checkpoints?: readonly Checkpoint[];
+}) {
   const { t } = useTranslation("session");
   const p = usePanel(home.session);
   const tab = p.tabs.find((x) => x.key === p.active) ?? null;
@@ -36,8 +49,11 @@ export function SidePanel({ home, running, ready = true }: { home: FilesHome; ru
     const ended = wasRunning.current && !running;
     wasRunning.current = running;
     if (!ended) return;
-    if (ready) markOrRefreshTree(p);
-    else if (p.dirs.size > 0) p.staleTree = true;
+    if (ready) {
+      markOrRefreshTree(p);
+      const chg = p.tabs.find((x) => x.kind === "changes");
+      if (chg && p.open) refreshTab(p, chg);
+    } else if (p.dirs.size > 0) p.staleTree = true;
   }, [running, ready, p]);
   useEffect(() => {
     if (ready && p.open && p.staleTree) {
@@ -57,11 +73,18 @@ export function SidePanel({ home, running, ready = true }: { home: FilesHome; ru
   }, [p.open]);
 
   if (!p.open && p.tabs.length === 0) return null;
-  // A new tab, of a kind: today only 项目文件; a terminal or a browser joins this menu.
+  // A new tab, of a kind: 改动 or 项目文件.
   const newTab = async () => {
     const r = add.current?.getBoundingClientRect();
-    const id = await window.hermesh?.popupMenu([{ id: "files", label: t("files.tree") }], r ? { x: Math.round(r.left), y: Math.round(r.bottom + 4) } : undefined);
-    if (id === "files") openProject(p);
+    const id = await window.hermesh?.popupMenu(
+      [
+        { id: "changes", label: t("files.changes") },
+        { id: "files", label: t("files.tree") },
+      ],
+      r ? { x: Math.round(r.left), y: Math.round(r.bottom + 4) } : undefined,
+    );
+    if (id === "changes") openChanges(p);
+    else if (id === "files") openProject(p);
   };
   const baseStyle = style(p.max);
   return (
@@ -77,19 +100,25 @@ export function SidePanel({ home, running, ready = true }: { home: FilesHome; ru
       <div className="sfp-strip drag">
         <div className="sfp-tabs" role="tablist">
           {p.tabs.map((x) => {
-            const label = tabLabel(x, t("files.tree"));
+            const label = tabLabel(x, t("files.tree"), t("files.changes"));
             return (
               <div
                 key={x.key}
                 role="tab"
                 aria-selected={x === tab}
                 className={`sfp-tab no-drag ${x === tab ? "on" : ""}`}
-                title={x.file.path || t("files.tree")}
+                title={x.kind === "changes" ? t("files.changes") : x.file.path || t("files.tree")}
                 data-path={x.file.path}
                 data-kind={x.kind}
                 onClick={() => activate(p, x.key)}
               >
-                {x.file.path ? <FileIcon name={isPageTab(x) ? "page.html" : x.name || x.file.path} /> : <Icon name="tree" />}
+                {x.kind === "changes" ? (
+                  <Icon name="diff" className="chg-tab-ic" />
+                ) : x.file.path ? (
+                  <FileIcon name={isPageTab(x) ? "page.html" : x.name || x.file.path} />
+                ) : (
+                  <Icon name="tree" />
+                )}
                 <span className="sfp-tab-t">{label}</span>
                 <button
                   className="sfp-tab-x"
@@ -124,15 +153,47 @@ export function SidePanel({ home, running, ready = true }: { home: FilesHome; ru
           <Icon name="panelRight" />
         </button>
       </div>
-      {tab && <Bar home={home} p={p} tab={tab} />}
-      <FilesHomeContext.Provider value={home}>
-        <FilesRunContext.Provider value={tab?.file.run ?? ""}>
-          <div className="sfp-body">{tab && <Body home={home} p={p} tab={tab} />}</div>
-        </FilesRunContext.Provider>
-      </FilesHomeContext.Provider>
-      {tab?.file.path && tab.kind !== "attachment" && tab.read && "res" in tab.read && <VersionBar res={tab.read.res} run={tab.file.run} turnRun={tab.replyRun} onRun={(run) => switchRun(p, tab, run)} />}
+      {tab?.kind === "changes" ? (
+        <FilesHomeContext.Provider value={home}>
+          <ChangesPane home={home} p={p} tab={tab} checkpoints={checkpoints} />
+        </FilesHomeContext.Provider>
+      ) : (
+        <>
+          {tab && <Bar home={home} p={p} tab={tab} />}
+          <FilesHomeContext.Provider value={home}>
+            <FilesRunContext.Provider value={tab?.file.run ?? ""}>
+              <div className="sfp-body">{tab && <Body home={home} p={p} tab={tab} />}</div>
+            </FilesRunContext.Provider>
+          </FilesHomeContext.Provider>
+          {tab?.file.path && tab.kind !== "attachment" && tab.read && "res" in tab.read && (
+            <VersionBar res={tab.read.res} run={tab.file.run} turnRun={tab.replyRun} onRun={(run) => switchRun(p, tab, run)} />
+          )}
+        </>
+      )}
       {!p.max && <div className="sfp-grip" role="separator" aria-orientation="vertical" aria-label={t("files.resize")} tabIndex={0} {...grip} />}
     </aside>
+  );
+}
+
+function ChangesPane({
+  home,
+  p,
+  tab,
+  checkpoints,
+}: {
+  home: FilesHome;
+  p: Panel;
+  tab: Tab;
+  checkpoints?: readonly Checkpoint[];
+}) {
+  const state = useChangesState(home, tab, checkpoints);
+  return (
+    <>
+      <ChangesBar home={home} p={p} tab={tab} state={state} />
+      <div className="sfp-body">
+        <ChangesBody home={home} p={p} tab={tab} state={state} />
+      </div>
+    </>
   );
 }
 

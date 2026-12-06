@@ -231,7 +231,17 @@
     "treeFailed": "没能读取这个文件夹",
     "attachment": "附件 · {{size}}",
     "attachmentAlone": "只发送了这一个文件，页面引用的其他文件不在这里",
-    "retry": "重试"
+    "retry": "重试",
+    "changes": "改动",
+    "changesCount_other": "改动 {{count}} 个文件",
+    "changesTurn": "本次 ({{count}})",
+    "changesAll": "全部 ({{count}})",
+    "changesList": "列表",
+    "changesFilter": "筛选变更文件…",
+    "changesEmpty": "没有文件改动",
+    "changesNoMatch": "无匹配文件",
+    "changesRoot": "根目录",
+    "changesFailed": "暂时无法读取改动"
   },
   "panel": {
     "title": "侧边面板",

@@ -90,12 +90,15 @@ struct StepView: View, Equatable {
     let previousTurn: Date?
     var live = false
     var copyText: String?
+    var replyEnd = false
+    var checkpoint: Hermesh_Session_V1_Checkpoint?
 
     /// The same row while its step is, and what it reads of the session: the session itself is another value at
     /// every event (its last event's number), and every row was drawn again at each word that streamed in.
     nonisolated static func == (a: StepView, b: StepView) -> Bool {
         let (s, t) = (a.session, b.session)
         return a.step == b.step && a.previousTurn == b.previousTurn && a.live == b.live && a.copyText == b.copyText
+            && a.replyEnd == b.replyEnd && a.checkpoint == b.checkpoint
             && s.sessionID == t.sessionID && s.machineID == t.machineID && s.status == t.status && s.createdBy == t.createdBy
             && s.offlineQueued == t.offlineQueued && s.isHerConversation == t.isHerConversation
             && s.progress.hasLastFailure == t.progress.hasLastFailure && s.progress.lastFailure == t.progress.lastFailure
@@ -167,9 +170,38 @@ struct StepView: View, Equatable {
         case .modelSwitch(let row):
             ModelSwitchLine(row: row, machineID: session.machineID)
         case .agent(let seq, let text, let runID):
-            AgentWords(seq: seq, text: text, copyText: copyText, live: live)
-                .environment(\.filesRun, runID)
-                .padding(.bottom, copyText != nil && !live ? 2 : 8)
+            let settled = replyEnd && !live && !session.isHerConversation
+            let changedPaths = settled ? checkpoint.map { $0.files.filter { $0.status != "D" }.map(\.path) } : nil
+            let deliverables = settled ? scanReplyDeliverables(text, changedPaths: changedPaths) : []
+            let hasDeletedFiles = checkpoint?.files.contains(where: { $0.status == "D" }) ?? false
+            let showChanges = settled
+                && checkpoint != nil
+                && (checkpoint?.runOrdinal ?? 0) > 0
+                && (hasDeletedFiles || !shouldHideChangeFootnote(
+                    changedPaths: checkpoint?.files.map(\.path) ?? [],
+                    deliverablePaths: deliverables.map(\.path)
+                ))
+            let hasExtraRows = (settled && !deliverables.isEmpty) || showChanges
+            VStack(alignment: .leading, spacing: hasExtraRows ? 6 : 2) {
+                AgentWords(seq: seq, text: text, live: live)
+                if settled, !deliverables.isEmpty {
+                    ReplyDeliverablesStack(
+                        sessionID: session.sessionID,
+                        machineID: session.machineID,
+                        runID: runID,
+                        items: deliverables,
+                        changedPaths: changedPaths
+                    )
+                }
+                if showChanges, let cp = checkpoint {
+                    ReplyChangesFootnote(sessionID: session.sessionID, checkpoint: cp)
+                }
+                if let copyText, !copyText.isEmpty, !live {
+                    ReplyCopyButton(text: copyText)
+                }
+            }
+            .environment(\.filesRun, runID)
+            .padding(.bottom, copyText != nil && !live ? 2 : 8)
         case .message(_, let incoming, let name, let text, let queued):
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
@@ -1071,6 +1103,7 @@ private struct SessionDuoWideItems: ToolbarContent {
             ToolbarSpacer(.fixed, placement: .topBarTrailing)
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Menu {
+                    Button("Changes", systemImage: "plus.forwardslash.minus") { files.openChanges() }
                     Button("Project Files", systemImage: "list.bullet.indent") { files.openProject() }
                 } label: {
                     Image(systemName: "plus")
@@ -1697,25 +1730,18 @@ struct ReplyCopyButton: View {
     }
 }
 
-/// An agent's words in the conversation: natively selectable in place once settled, with Reply, 标记 and 整条消息 › in the edit
-/// menu; at the end of a finished turn (`copyText`), one Copy button copies all of the turn's words.
+/// An agent's words in the conversation: natively selectable in place once settled, with Reply, 标记 and 整条消息 › in the edit menu.
 private struct AgentWords: View {
     let seq: UInt64
     let text: String
-    var copyText: String?
     let live: Bool
     @Environment(\.sessionQuoting) private var quoting
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            StreamingMarkdownText(text: text, streaming: live, selecting: live ? nil : selection)
-                .environment(\.messageMarks, quoting?.marks[seq] ?? [])
-                .environment(\.messageFlash, quoting?.flash.flatMap { $0.seq == seq ? $0.text : nil })
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if let copyText, !copyText.isEmpty, !live {
-                ReplyCopyButton(text: copyText)
-            }
-        }
+        StreamingMarkdownText(text: text, streaming: live, selecting: live ? nil : selection)
+            .environment(\.messageMarks, quoting?.marks[seq] ?? [])
+            .environment(\.messageFlash, quoting?.flash.flatMap { $0.seq == seq ? $0.text : nil })
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var selection: MessageSelecting {
@@ -1729,5 +1755,229 @@ private struct AgentWords: View {
         guard let quoting, let id = quoting.itemID(seq) else { return }
         let q = QuoteDraft(ref: id, own: false, text: words, partial: partial, mark: mark)
         if mark { quoting.mark(q) } else { quoting.reply(q) }
+    }
+}
+
+// MARK: Explicit deliverables & cardless reply change footnote (docs/session-changes.md §2)
+
+private struct ReplyDeliverablesStack: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.sessionFiles) private var envFiles
+    let sessionID: String
+    let machineID: String
+    let runID: String
+    let items: [ReplyDeliverable]
+    let changedPaths: [String]?
+
+    private var visibleItems: [(item: ReplyDeliverable, info: Hermesh_Session_V1_ResolvedFile)] {
+        guard let files = envFiles else { return [] }
+        return items.compactMap { d in
+            guard let info = files.info(run: runID, path: d.path), info.kind == .file else {
+                return nil
+            }
+            let effectivePath = info.path.isEmpty ? d.path : info.path
+            if d.kind == .md, !effectivePath.hasPrefix("/"), let changedPaths,
+               !changedPaths.contains(where: { sameImagePath($0, effectivePath) }) {
+                return nil
+            }
+            return (d, info)
+        }
+    }
+
+    var body: some View {
+        let shown = visibleItems
+        Group {
+            if !shown.isEmpty {
+                DeliverablePillsWrap(spacing: 7) {
+                    ForEach(Array(shown.enumerated()), id: \.offset) { _, entry in
+                        deliverablePill(entry.item, info: entry.info)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 3)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("reply-deliverables")
+            }
+        }
+        .task(id: "\(runID):\(items.map(\.path).joined(separator: "\u{0}"))") {
+            envFiles?.want(run: runID, paths: items.map(\.path))
+        }
+    }
+
+    private func deliverablePill(_ item: ReplyDeliverable, info: Hermesh_Session_V1_ResolvedFile) -> some View {
+        let effectivePath = info.path.isEmpty ? item.path : info.path
+        let label = deliverableLabel(effectivePath, resolvedTitle: info.title)
+        return Button {
+            openDeliverable(path: effectivePath, title: info.title)
+        } label: {
+            HStack(alignment: .top, spacing: 8) {
+                DeliverableIconWell(kind: item.kind, name: effectivePath)
+                Text(verbatim: label.text)
+                    .font(label.mono ? .system(size: 12.5, weight: .medium, design: .monospaced) : .system(size: 13.5, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .lineSpacing(2)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                    .padding(.vertical, 1.5)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.leading, 6.5)
+            .padding(.trailing, 11.5)
+            .padding(.vertical, 5.5)
+            .background(Palette.settledAnswer, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Palette.settledAnswerBorder, lineWidth: 0.5))
+            .shadow(color: Palette.settledAnswerShadow, radius: 1.5, x: 0, y: 0.5)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("reply-deliverable-\(fileBaseName(effectivePath))")
+    }
+
+    private func openDeliverable(path: String, title: String) {
+        hideKeyboard()
+        if model.wide != nil {
+            let files = envFiles ?? model.sessionFiles.model(sessionID, api: model.api)
+            files.openTab(run: runID, path: path, pageTitle: title)
+            model.menuRail = true
+        } else {
+            model.path.append(.sessionFile(sessionID, runID, path, 0, 0))
+        }
+    }
+}
+
+private struct DeliverableIconWell: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let kind: DeliverableKind
+    let name: String
+
+    private var tint: Color {
+        let dark = colorScheme == .dark
+        switch kind {
+        case .html:
+            return dark ? Color(red: 0.97, green: 0.55, blue: 0.27) : Color(red: 0.83, green: 0.35, blue: 0.06)
+        case .md:
+            return dark ? Color(red: 0.47, green: 0.72, blue: 1.0) : Color(red: 0.18, green: 0.41, blue: 0.77)
+        case .pdf:
+            return dark ? Color(red: 0.94, green: 0.42, blue: 0.45) : Color(red: 0.81, green: 0.20, blue: 0.24)
+        case .office, .media:
+            return dark ? Color(red: 0.71, green: 0.54, blue: 0.95) : Color(red: 0.49, green: 0.27, blue: 0.77)
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(tint.opacity(colorScheme == .dark ? 0.14 : 0.11))
+            SessionFileIcon(name: name, isDir: false, size: 14)
+        }
+        .frame(width: 22, height: 22)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Flow layout for deliverable pills: short pills sit side-by-side; long pills cap at container width and wrap up to 2 lines.
+private struct DeliverablePillsWrap: Layout {
+    var spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maxW = proposal.width ?? .infinity
+        let rows = computeRows(subviews, maxWidth: maxW)
+        let width = proposal.width ?? (rows.map(\.width).max() ?? 0)
+        let height = rows.reduce(0) { $0 + $1.height } + spacing * CGFloat(max(0, rows.count - 1))
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let rows = computeRows(subviews, maxWidth: bounds.width)
+        var y = bounds.minY
+        for row in rows {
+            var x = bounds.minX
+            for item in row.items {
+                subviews[item.index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(item.size))
+                x += item.size.width + spacing
+            }
+            y += row.height + spacing
+        }
+    }
+
+    private struct MeasuredItem {
+        let index: Int
+        let size: CGSize
+    }
+
+    private struct Row {
+        var items: [MeasuredItem]
+        var width: CGFloat
+        var height: CGFloat
+    }
+
+    private func computeRows(_ subviews: Subviews, maxWidth: CGFloat) -> [Row] {
+        var rows: [Row] = []
+        for (i, v) in subviews.enumerated() {
+            let ideal = v.sizeThatFits(.unspecified)
+            let size: CGSize
+            if maxWidth.isFinite && ideal.width > maxWidth {
+                let fitted = v.sizeThatFits(ProposedViewSize(width: maxWidth, height: nil))
+                size = CGSize(width: min(fitted.width, maxWidth), height: fitted.height)
+            } else {
+                size = ideal
+            }
+            let item = MeasuredItem(index: i, size: size)
+            if let last = rows.last, last.width + spacing + size.width <= maxWidth {
+                rows[rows.count - 1] = Row(
+                    items: last.items + [item],
+                    width: last.width + spacing + size.width,
+                    height: max(last.height, size.height)
+                )
+            } else {
+                rows.append(Row(items: [item], width: size.width, height: size.height))
+            }
+        }
+        return rows
+    }
+}
+
+private struct ReplyChangesFootnote: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.sessionFiles) private var envFiles
+    let sessionID: String
+    let checkpoint: Hermesh_Session_V1_Checkpoint
+
+    var body: some View {
+        let count = checkpoint.files.count
+        let add = checkpoint.files.reduce(0) { $0 + Int($1.additions) }
+        let del = checkpoint.files.reduce(0) { $0 + Int($1.deletions) }
+        let turn = Int(checkpoint.runOrdinal)
+
+        Button {
+            hideKeyboard()
+            if model.wide != nil {
+                let files = envFiles ?? model.sessionFiles.model(sessionID, api: model.api)
+                files.openChanges(turn: turn)
+                model.menuRail = true
+            } else {
+                model.sheet = .sessionChanges(sessionID, turn)
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Text(count == 1 ? String(localized: "Changed 1 file") : String(localized: "Changed \(count) files"))
+                    .foregroundStyle(.secondary)
+                HStack(spacing: 4) {
+                    Text("+\(add)").foregroundStyle(.green)
+                    if del > 0 {
+                        Text("−\(del)").foregroundStyle(.red)
+                    }
+                }
+                .font(.caption.monospaced())
+                Image(systemName: "chevron.forward")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .font(.footnote)
+            .padding(.vertical, 2)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("turn-changes-btn")
     }
 }

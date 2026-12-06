@@ -425,7 +425,7 @@ func TestOfficeNetworkRelaySimulation(t *testing.T) {
 	t.Cleanup(ownerSrv.Close)
 	sc := sessionv1connect.NewSessionServiceClient(ownerSrv.Client(), ownerSrv.URL)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
 
 	// Warm outer relay WebSocket first (as background status watch does when app is open).
@@ -683,7 +683,16 @@ func TestExtremeNetworkHerOpenAndOutboxSurvival(t *testing.T) {
 					machineSvc.ServeHTTP(w, r)
 				}))
 				mux.Handle(herv1connect.NewHerServiceHandler(herSvc))
-				transport.ServeH2(context.Background(), tc, mux)
+				// When silent (Phase 2 freeze), hold every HTTP/2 stream until reset so neither
+				// Connect-Timeout-Ms deadlines on HerService nor 404s on unmounted services send
+				// response headers/data that advance n.Heard().
+				transport.ServeH2(context.Background(), tc, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if herSvc.silent.Load() {
+						<-r.Context().Done()
+						return
+					}
+					mux.ServeHTTP(w, r)
+				}))
 			}()
 		}
 	}))
@@ -707,7 +716,7 @@ func TestExtremeNetworkHerOpenAndOutboxSurvival(t *testing.T) {
 	t.Cleanup(ownerSrv.Close)
 	lc := localv1connect.NewLocalServiceClient(ownerSrv.Client(), ownerSrv.URL)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
 
 	// Warm the initial relayed E2E tunnel.
@@ -794,9 +803,9 @@ func TestExtremeNetworkHerOpenAndOutboxSurvival(t *testing.T) {
 	// Phase 2: Machine genuinely freezes (zero bytes on HerService and MachineService).
 	// HerSend times out, probeOrForgetMachineConn evicts the frozen tunnel, and
 	// subsequent unfreeze dials a fresh 2nd E2E tunnel.
-	openCancel()
 	herSvc.silent.Store(true)
 	blockGetInfo.Store(true)
+	openCancel()
 	time.Sleep(tunnelHeardFresh + 80*time.Millisecond)
 
 	frozenRes, err := lc.HerSend(ctx, &localv1.HerSendRequest{
@@ -810,8 +819,15 @@ func TestExtremeNetworkHerOpenAndOutboxSurvival(t *testing.T) {
 	}
 
 	// Wait for async probeOrForgetMachineConn to evict the dead tunnel: its GetInfo probe waits
-	// at least tunnelProbeMin before it gives up, so allow that and some time besides.
-	evictDeadline := time.Now().Add(tunnelProbeMin + 3*time.Second)
+	// max(tunnelProbeMin, min(3*n.RTT(), 15s)) before it gives up (where n.RTT() includes the
+	// initial 23-version RootChain mTLS warm under runner load), so allow that plus headroom.
+	probeWait := tunnelProbeMin
+	if c := o.liveClient(); c != nil {
+		if _, rtt, _ := c.MachineTunnel(ids.machineID); rtt > 0 {
+			probeWait = max(probeWait, min(3*rtt, 15*time.Second))
+		}
+	}
+	evictDeadline := time.Now().Add(probeWait + 3*time.Second)
 	for {
 		c := o.liveClient()
 		if c != nil {

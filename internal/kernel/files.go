@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"html"
 	"io"
 	"mime"
 	"net/http"
@@ -44,6 +45,12 @@ const (
 	maxFileChunk = 4 << 20
 	// A turn's file over this is not compared with the folder's by content.
 	maxFileCompare = 64 << 20
+	// Maximum leading bytes read from .html/.htm files when extracting <title>.
+	maxHTMLTitleRead = 2048
+	// Maximum UTF-8 byte length of a resolved HTML <title>.
+	maxHTMLTitleLen = 200
+	// Maximum size of an outside artifact deliverable (.html/.md) pinned at turn end.
+	maxPinnedDeliverable = 2 << 20
 )
 
 var (
@@ -287,14 +294,21 @@ func (e *Engine) ResolveFiles(ctx context.Context, p *Principal, req *sessionv1.
 			}
 			if s.runID != "" || s.gone {
 				if tib, ok := e.st.TurnImageBlob(s.sessionID, s.runID, f.Path); ok {
-					if _, err := os.Stat(e.st.BlobPath(tib.BlobSHA256)); err == nil {
+					blobPath := e.st.BlobPath(tib.BlobSHA256)
+					if _, err := os.Stat(blobPath); err == nil {
 						f.Kind, f.Size, f.Turn = sessionv1.FileRefKind_FILE_REF_KIND_FILE, uint64(tib.Size), tib.Turn
+						if isHTMLExt(f.Path) {
+							f.Title = extractHTMLTitle(readHeadBytes(blobPath, maxHTMLTitleRead))
+						}
 						continue
 					}
 				}
 			}
-			if _, size, ok := outsideReadable(f.Path); ok {
+			if real, size, ok := outsideReadable(f.Path); ok {
 				f.Kind, f.Size = sessionv1.FileRefKind_FILE_REF_KIND_FILE, uint64(size)
+				if isHTMLExt(f.Path) {
+					f.Title = extractHTMLTitle(readHeadBytes(real, maxHTMLTitleRead))
+				}
 			}
 			continue
 		}
@@ -311,23 +325,35 @@ func (e *Engine) ResolveFiles(ctx context.Context, p *Principal, req *sessionv1.
 				f.Kind = sessionv1.FileRefKind_FILE_REF_KIND_FOLDER
 			} else {
 				f.Size = uint64(x.Size)
+				if isHTMLExt(f.Path) && !x.Link() && x.Size > 0 && x.Size <= maxFileText {
+					if data, bErr := blobBytes(ctx, s.gitDir, x.OID); bErr == nil {
+						f.Title = extractHTMLTitle(data)
+					}
+				}
 			}
 			continue
 		}
 		if s.owner && (s.runID != "" || s.gone) {
 			if tib, ok := e.st.TurnImageBlob(s.sessionID, s.runID, abs); ok {
-				if _, err := os.Stat(e.st.BlobPath(tib.BlobSHA256)); err == nil {
+				blobPath := e.st.BlobPath(tib.BlobSHA256)
+				if _, err := os.Stat(blobPath); err == nil {
 					f.Kind, f.Size, f.Turn = sessionv1.FileRefKind_FILE_REF_KIND_FILE, uint64(tib.Size), tib.Turn
+					if isHTMLExt(f.Path) {
+						f.Title = extractHTMLTitle(readHeadBytes(blobPath, maxHTMLTitleRead))
+					}
 					continue
 				}
 			}
 		}
 		// A folder's own path is not an entry ls-tree names by itself; the folder now, or nothing.
-		switch _, st, err := s.now(ctx, rels[i]); {
+		switch real, st, err := s.now(ctx, rels[i]); {
 		case err == nil && st.IsDir():
 			f.Kind = sessionv1.FileRefKind_FILE_REF_KIND_FOLDER
 		case err == nil:
 			f.Kind, f.Size = sessionv1.FileRefKind_FILE_REF_KIND_FILE, uint64(st.Size())
+			if isHTMLExt(f.Path) && st.Mode().IsRegular() {
+				f.Title = extractHTMLTitle(readHeadBytes(real, maxHTMLTitleRead))
+			}
 		case errors.Is(err, errFileOutside):
 			f.Kind = sessionv1.FileRefKind_FILE_REF_KIND_OUTSIDE
 		default:
@@ -463,6 +489,122 @@ func isMarkdownExt(name string) bool {
 	return false
 }
 
+func isHTMLExt(name string) bool {
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".html", ".htm":
+		return true
+	}
+	return false
+}
+
+func isOutsideArtifactDocExt(name string) bool {
+	return isMarkdownExt(name) || isHTMLExt(name)
+}
+
+func readHeadBytes(real string, maxBytes int) []byte {
+	fh, err := os.Open(real)
+	if err != nil {
+		return nil
+	}
+	defer fh.Close()
+	buf := make([]byte, maxBytes)
+	n, _ := io.ReadFull(fh, buf)
+	if n <= 0 {
+		return nil
+	}
+	return buf[:n]
+}
+
+func asciiLowerBytes(b []byte) []byte {
+	out := make([]byte, len(b))
+	for i, c := range b {
+		if c >= 'A' && c <= 'Z' {
+			out[i] = c + ('a' - 'A')
+		} else {
+			out[i] = c
+		}
+	}
+	return out
+}
+
+// extractHTMLTitle scans at most the first 2 KB of an HTML file for <title>...</title>,
+// unescapes HTML entities, collapses whitespace, and caps output at 200 UTF-8 bytes.
+func extractHTMLTitle(data []byte) string {
+	if len(data) == 0 {
+		return ""
+	}
+	head := data[:min(len(data), maxHTMLTitleRead)]
+	if bytes.HasPrefix(head, []byte{0xFF, 0xFE}) || bytes.HasPrefix(head, []byte{0xFE, 0xFF}) {
+		even := head[:len(head)&^1]
+		if txt, _, ok := decodeText(even); ok {
+			head = []byte(txt)
+		} else {
+			return ""
+		}
+	}
+	lower := asciiLowerBytes(head)
+	pos := 0
+	openClose := -1
+	for pos < len(lower) {
+		idx := bytes.Index(lower[pos:], []byte("<title"))
+		if idx < 0 {
+			return ""
+		}
+		at := pos + idx
+		after := at + len("<title")
+		if after < len(lower) {
+			ch := lower[after]
+			if ch != '>' && ch != ' ' && ch != '\t' && ch != '\r' && ch != '\n' && ch != '/' {
+				pos = after
+				continue
+			}
+		}
+		gt := bytes.IndexByte(lower[after:], '>')
+		if gt < 0 {
+			return ""
+		}
+		if gt > 0 && lower[after+gt-1] == '/' {
+			return ""
+		}
+		openClose = after + gt
+		break
+	}
+	if openClose < 0 || openClose+1 >= len(head) {
+		return ""
+	}
+	endIdx := bytes.Index(lower[openClose+1:], []byte("</title"))
+	if endIdx < 0 {
+		return ""
+	}
+	rawInner := head[openClose+1 : openClose+1+endIdx]
+	if len(rawInner) == 0 {
+		return ""
+	}
+	txt, _, ok := decodeText(rawInner)
+	if !ok {
+		if !utf8.Valid(rawInner) {
+			return ""
+		}
+		txt = string(rawInner)
+	}
+	s := strings.Join(strings.Fields(html.UnescapeString(txt)), " ")
+	if s == "" {
+		return ""
+	}
+	ls := strings.ToLower(s)
+	if strings.HasPrefix(ls, "hermesh-file:") || strings.HasPrefix(ls, "about:") {
+		return ""
+	}
+	if len(s) > maxHTMLTitleLen {
+		cut := maxHTMLTitleLen
+		for cut > 0 && !utf8.RuneStart(s[cut]) {
+			cut--
+		}
+		s = strings.TrimSpace(s[:cut])
+	}
+	return s
+}
+
 func isOutsideArtifactPath(real string) bool {
 	if st, err := os.Stat(real + ".metadata.json"); err == nil && st.Mode().IsRegular() {
 		return true
@@ -471,15 +613,15 @@ func isOutsideArtifactPath(real string) bool {
 	return strings.Contains(slash, "/.gemini/") && strings.Contains(slash, "/brain/")
 }
 
-// outsideArtifactMarkdown allows the owner to open Markdown artifacts written outside the
-// worktree (such as Antigravity ~/.gemini/.../brain/*.md files or files with a .metadata.json
+// outsideArtifactDoc allows the owner to open Markdown or HTML artifacts written outside the
+// worktree (such as Antigravity ~/.gemini/.../brain/*.{md,html} files or files with a .metadata.json
 // sidecar), after resolving symlinks so links cannot escape to arbitrary files.
-func outsideArtifactMarkdown(abs string) (string, int64, bool) {
-	if !isMarkdownExt(abs) {
+func outsideArtifactDoc(abs string) (string, int64, bool) {
+	if !isOutsideArtifactDocExt(abs) {
 		return "", 0, false
 	}
 	real, err := filepath.EvalSymlinks(abs)
-	if err != nil || !isMarkdownExt(real) || !isOutsideArtifactPath(real) {
+	if err != nil || !isOutsideArtifactDocExt(real) || !isOutsideArtifactPath(real) {
 		return "", 0, false
 	}
 	st, err := os.Stat(real)
@@ -493,7 +635,7 @@ func outsideReadable(abs string) (string, int64, bool) {
 	if real, size, ok := outsideImage(abs); ok {
 		return real, size, true
 	}
-	return outsideArtifactMarkdown(abs)
+	return outsideArtifactDoc(abs)
 }
 
 func validOutsideBytes(real string, data []byte) bool {
@@ -503,7 +645,7 @@ func validOutsideBytes(real string, data []byte) bool {
 	if len(data) <= maxFileImage && imageMime(data) != "" {
 		return true
 	}
-	return isMarkdownExt(real) && isOutsideArtifactPath(real) && len(data) <= maxFileText && utf8.Valid(data)
+	return isOutsideArtifactDocExt(real) && isOutsideArtifactPath(real) && len(data) <= maxFileText && utf8.Valid(data)
 }
 
 func (e *Engine) fileSource(ctx context.Context, s *filesScope, asked string) (*fileSource, error) {
@@ -759,6 +901,7 @@ func (e *Engine) pinTurnImages(ctx context.Context, sessionID, runID string, ord
 		}
 		seen[abs] = true
 		var real string
+		isImage := false
 		if inside {
 			if rel == "" || !isRasterImageExt(rel) || s.inTree(ctx, rel) != nil {
 				continue
@@ -768,20 +911,33 @@ func (e *Engine) pinTurnImages(ctx context.Context, sessionID, runID string, ord
 				continue
 			}
 			real = r
-		} else {
-			r, _, ok := outsideImage(abs)
-			if !ok {
-				continue
-			}
+			isImage = true
+		} else if r, _, ok := outsideImage(abs); ok {
 			real = r
+			isImage = true
+		} else if r, size, ok := outsideArtifactDoc(abs); ok && size <= maxPinnedDeliverable {
+			real = r
+		} else {
+			continue
 		}
 		data, err := os.ReadFile(real)
-		if err != nil || len(data) == 0 || len(data) > maxFileImage {
+		if err != nil || len(data) == 0 {
 			continue
 		}
-		mimeType := imageMime(data)
-		if mimeType == "" {
-			continue
+		var mimeType string
+		if isImage {
+			if len(data) > maxFileImage {
+				continue
+			}
+			mimeType = imageMime(data)
+			if mimeType == "" {
+				continue
+			}
+		} else {
+			if len(data) > maxPinnedDeliverable || !utf8.Valid(data) {
+				continue
+			}
+			mimeType = mimeOf(abs, data)
 		}
 		ref, err := e.st.PutBlob(filepath.Base(abs), mimeType, data)
 		if err == nil {
@@ -791,8 +947,8 @@ func (e *Engine) pinTurnImages(ctx context.Context, sessionID, runID string, ord
 	}
 }
 
-// replyImageCandidates extracts candidate raster-image paths from Markdown links,
-// images, and single-line inline code spans in an assistant reply.
+// replyImageCandidates extracts candidate raster-image and outside artifact-doc paths from
+// Markdown links, images, and single-line inline code spans in an assistant reply.
 func replyImageCandidates(text string) []string {
 	var out []string
 	add := func(raw string) {
@@ -823,7 +979,7 @@ func replyImageCandidates(text string) []string {
 				t = t[:i]
 			}
 		}
-		if isRasterImageExt(t) {
+		if isRasterImageExt(t) || isOutsideArtifactDocExt(t) {
 			out = append(out, t)
 		}
 	}

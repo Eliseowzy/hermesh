@@ -1,4 +1,4 @@
-import { fileOfLink } from "./refs.ts";
+import { fileOfCode, fileOfLink } from "./refs.ts";
 
 // How a file a session's reply points at opens (docs/session-files.md §3.2, §4), by its
 // name: the same rule on the Mac and the iPhone (HermeshSessions/FileRefs.swift), with the
@@ -356,4 +356,183 @@ export function splitFileName(name: string, dir = false): FileNameParts {
     return { stem: name.slice(0, dot), sub: "", ext: name.slice(dot) };
   }
   return { stem: name, sub: "", ext: "" };
+}
+
+// MARK: Explicit turn deliverables (docs/session-changes.md §2.1)
+
+export type DeliverableKind = "html" | "md" | "pdf" | "office" | "media";
+
+export type ReplyDeliverable = {
+  path: string;
+  kind: DeliverableKind;
+};
+
+const repoMetaMarkdown = /^(?:agents|claude|gemini|skill|changelog|contributing|code_of_conduct|security|license|copying|readme(?:\.[a-z0-9_-]+)?)\.(?:md|markdown)$/i;
+const embeddedSourceMarkdown = /(?:^|[\\/])src[\\/]/i;
+const outsideArtifactMarkdown = /[\\/]\.gemini[\\/]/i;
+const fenceLineRe = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+
+/** Whether a Markdown filename is a repository convention/instruction or embedded source prompt file rather than a user-facing deliverable. */
+export function isRepoMetaMarkdown(path: string): boolean {
+  return repoMetaMarkdown.test(baseName(path)) || embeddedSourceMarkdown.test(path);
+}
+
+/** Deliverable badge kind for previewable non-code outputs, or null for code/images/meta files. */
+export function deliverableKindOf(path: string): DeliverableKind | null {
+  const v = fileView(path);
+  switch (v) {
+    case "page":
+      return "html";
+    case "markdown":
+      return isRepoMetaMarkdown(path) ? null : "md";
+    case "pdf":
+      return "pdf";
+    case "office":
+      return "office";
+    case "media":
+      return "media";
+    default:
+      return null;
+  }
+}
+
+/**
+ * Single-line attachment card label (docs/session-changes.md §2.1):
+ * - `.html`/`.htm` with a resolved `<title>` displays that title (proportional font);
+ * - `.md` and all other deliverables (or untitled HTML) display their full filename (monospace).
+ */
+export function deliverableLabel(path: string, resolvedTitle?: string | null): { text: string; mono: boolean } {
+  if (deliverableKindOf(path) === "html") {
+    const t = (resolvedTitle ?? "").replace(/\s+/g, " ").trim();
+    if (t && !/^(?:hermesh-file|about):/i.test(t)) {
+      return { text: t, mono: false };
+    }
+  }
+  return { text: baseName(path) || path, mono: true };
+}
+
+function stripFencedCodeBlocks(markdown: string): string {
+  const lines = markdown.split("\n");
+  const kept: string[] = [];
+  let fence = "";
+  for (const line of lines) {
+    const m = fenceLineRe.exec(line);
+    if (m && !fence && !(m[1]![0] === "`" && m[2]!.includes("`"))) {
+      fence = m[1]!;
+      continue;
+    }
+    if (fence) {
+      if (m && m[1]![0] === fence[0] && m[1]!.length >= fence.length && !m[2]!.trim()) {
+        fence = "";
+      }
+      continue;
+    }
+    kept.push(line);
+  }
+  return kept.join("\n");
+}
+
+function isImageLinkBefore(text: string, closeBracketIdx: number): boolean {
+  let depth = 1;
+  for (let p = closeBracketIdx - 1; p >= 0; p--) {
+    const ch = text[p];
+    if (ch === "\n") return false;
+    if (ch === "]" && text[p - 1] !== "\\") depth++;
+    else if (ch === "[" && text[p - 1] !== "\\") {
+      depth--;
+      if (depth === 0) return p > 0 && text[p - 1] === "!";
+    }
+  }
+  return false;
+}
+
+/**
+ * Extracts explicit non-code deliverables presented by the model in an assistant reply.
+ * - Markdown links `[label](href)` (excluding images `![alt](href)` and `#L` line citations) qualify
+ *   for `.html`, `.pdf`, `.office`, `.media`, and non-meta `.md` files.
+ * - Inline code `` `path` `` qualifies only for non-Markdown deliverables (`.html`, `.pdf`, `.office`, `.media`)
+ *   that were actually created/modified in `changedPaths`, avoiding false positives from prose mentions.
+ */
+export function scanReplyDeliverables(markdown: string, changedPaths?: readonly string[] | null): ReplyDeliverable[] {
+  if (!markdown) return [];
+  const clean = stripFencedCodeBlocks(markdown);
+  const out: ReplyDeliverable[] = [];
+  const push = (rawPath: string, fromLink: boolean, line?: number) => {
+    if (line !== undefined) return;
+    const kind = deliverableKindOf(rawPath);
+    if (!kind) return;
+    if (!fromLink) {
+      if (kind === "md") return;
+      if (!changedPaths || !changedPaths.some((cp) => sameImagePath(cp, rawPath))) return;
+    } else if (kind === "md" && changedPaths !== undefined && changedPaths !== null) {
+      const norm = normalizeImagePath(rawPath);
+      const isOutsideArtifact = outsideArtifactMarkdown.test(norm);
+      if (!isOutsideArtifact && !isAbsImagePath(norm) && !changedPaths.some((cp) => sameImagePath(cp, rawPath))) {
+        return;
+      }
+    }
+    if (out.some((x) => sameImagePath(x.path, rawPath))) return;
+    out.push({ path: rawPath, kind });
+  };
+
+  for (let i = 0; i < clean.length; i++) {
+    const ch = clean[i];
+    if (ch === "`") {
+      if (clean[i + 1] === "`") {
+        let ticks = 0;
+        while (clean[i + ticks] === "`") ticks++;
+        const close = clean.indexOf("`".repeat(ticks), i + ticks);
+        if (close >= 0) i = close + ticks - 1;
+        else i += ticks - 1;
+        continue;
+      }
+      const end = clean.indexOf("`", i + 1);
+      if (end > i + 1 && end - (i + 1) <= 300) {
+        const span = clean.slice(i + 1, end);
+        if (!span.includes("\n")) {
+          const ref = fileOfCode(span, true);
+          if (ref) push(ref.path, false, ref.line);
+        }
+        i = end;
+      }
+      continue;
+    }
+    if (ch === "]" && clean[i + 1] === "(") {
+      const isImg = isImageLinkBefore(clean, i);
+      let j = i + 2;
+      while (j < clean.length && (clean[j] === " " || clean[j] === "\t")) j++;
+      let target = "";
+      let nextIdx = i;
+      if (clean[j] === "<") {
+        const gt = clean.indexOf(">", j + 1);
+        const close = gt >= 0 ? clean.indexOf(")", gt + 1) : -1;
+        if (gt >= 0 && close >= 0) {
+          target = clean.slice(j + 1, gt);
+          nextIdx = close;
+        }
+      } else {
+        let depth = 1;
+        let k = j;
+        while (k < clean.length && clean[k] !== "\n" && depth > 0) {
+          if (clean[k] === "(") depth++;
+          else if (clean[k] === ")") depth--;
+          if (depth > 0) k++;
+        }
+        if (depth === 0) {
+          target = clean.slice(j, k).trim();
+          const sp = target.search(/[ \t]/);
+          if (sp > 0 && (target[sp + 1] === '"' || target[sp + 1] === "'")) {
+            target = target.slice(0, sp).trim();
+          }
+          nextIdx = k;
+        }
+      }
+      if (target && !isImg) {
+        const ref = fileOfLink(target, true);
+        if (ref) push(ref.path, true, ref.line);
+      }
+      i = nextIdx;
+    }
+  }
+  return out;
 }

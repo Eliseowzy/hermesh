@@ -177,15 +177,17 @@ func defaultRuntimeModeFor(p *Principal, requested identityv1.RuntimeMode) ident
 type NoticeHook func(sess *sessionv1.Session, ev *sessionv1.SessionEvent)
 
 type Config struct {
-	DataDir          string
-	WorktreesDir     string
-	MachineID        string
-	Logger           *slog.Logger
-	Drivers          map[string]runtime.Driver
-	IncludeScripted  bool
-	IdleTTL          time.Duration
-	QuestionTimeout  time.Duration
-	MachineMaxMode   identityv1.RuntimeMode
+	DataDir         string
+	WorktreesDir    string
+	MachineID       string
+	Logger          *slog.Logger
+	Drivers         map[string]runtime.Driver
+	IncludeScripted bool
+	IdleTTL         time.Duration
+	QuestionTimeout time.Duration
+	MachineMaxMode  identityv1.RuntimeMode
+	// DiskFree returns available disk space in bytes for path (or its nearest existing parent).
+	DiskFree         func(path string) (uint64, bool)
 	IsPaused         func() bool
 	DefaultAgent     func(projectID string) string
 	AgentReady       func(instanceID string) bool
@@ -400,6 +402,8 @@ type Engine struct {
 	inPlaceSwitchTickets map[string]uint64
 	inPlaceNextTicket    uint64
 	imports              importState
+	activeMigMu          sync.Mutex
+	activeMigs           map[string]int
 }
 
 type gitRefreshCall struct {
@@ -463,6 +467,7 @@ func Open(cfg Config) (*Engine, error) {
 		prSyncInFlight:       map[string]chan struct{}{},
 		inPlaceNotify:        make(chan struct{}),
 		inPlaceSwitchTickets: map[string]uint64{},
+		activeMigs:           map[string]int{},
 	}
 	e.sup.SetOnReap(e.onLeaseReaped)
 	if cfg.WorkloadEnv != nil {
@@ -484,6 +489,8 @@ func Open(cfg Config) (*Engine, error) {
 	}
 	e.wg.Add(1)
 	go e.autoImportLoop()
+	e.wg.Add(1)
+	go e.migrationSweepLoop()
 	return e, nil
 }
 
@@ -1111,7 +1118,11 @@ func (e *Engine) recoverOrphans() error {
 	}
 	for _, s := range sessions {
 		if s.Status == sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED && s.GetWorkspaceStrategy().GetArchiveCleanupPending() {
-			rem := DefaultArchiveGrace - time.Since(s.GetArchivedAt().AsTime())
+			grace := DefaultArchiveGrace
+			if s.GetLineage().GetMigratedToSessionId() != "" {
+				grace = migrationWorktreeCleanupTTL
+			}
+			rem := grace - time.Since(s.GetArchivedAt().AsTime())
 			if rem < 50*time.Millisecond {
 				rem = 50 * time.Millisecond
 			}
@@ -2945,7 +2956,14 @@ func (e *Engine) DispatchMessage(ctx context.Context, p *Principal, req *session
 	}
 	if sess.Status == sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED {
 		unlock()
+		if sess.GetLineage().GetMigratedToSessionId() != "" {
+			return nil, migratedSessionError(sess)
+		}
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("archived session is read-only; unarchive first"))
+	}
+	if err := e.migrationFrozen(sess.SessionId); err != nil {
+		unlock()
+		return nil, err
 	}
 	if e.cfg.IsPaused != nil && e.cfg.IsPaused() {
 		unlock()
@@ -3396,6 +3414,10 @@ func (e *Engine) DeliverInboundMail(ctx context.Context, p *Principal, sessionID
 	if sess.Status == sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED {
 		unlock()
 		return nil, "", connect.NewError(connect.CodeFailedPrecondition, errors.New("archived session cannot receive messages"))
+	}
+	if err := e.migrationFrozen(sess.SessionId); err != nil {
+		unlock()
+		return nil, "", err
 	}
 	if e.cfg.IsPaused != nil && e.cfg.IsPaused() {
 		unlock()
@@ -9059,6 +9081,10 @@ func (e *Engine) ManageQueue(ctx context.Context, p *Principal, req *sessionv1.M
 		unlock()
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("permission denied"))
 	}
+	if err := e.migrationFrozen(sess.SessionId); err != nil {
+		unlock()
+		return nil, err
+	}
 
 	// Promote-to-steer while an active run is running:
 	if req.Operation == sessionv1.QueueOperation_QUEUE_OPERATION_PROMOTE_TO_STEER && sess.ActiveRunId != "" {
@@ -9487,6 +9513,9 @@ func (e *Engine) UpdateSession(ctx context.Context, p *Principal, req *sessionv1
 	}
 	if !p.canViewSession(sess) {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("permission denied"))
+	}
+	if err := e.migrationFrozen(sess.SessionId); err != nil {
+		return nil, err
 	}
 
 	nextSel := proto.Clone(sess.ModelSelection).(*sessionv1.ModelSelection)
@@ -10295,6 +10324,9 @@ func (e *Engine) RollbackCheckpoint(ctx context.Context, p *Principal, req *sess
 	}
 	if preSess.Status == sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("cannot rollback an archived session"))
+	}
+	if err := e.migrationFrozen(preSess.SessionId); err != nil {
+		return nil, err
 	}
 
 	if req.InterruptActive && (preSess.ActiveRunId != "" || preSess.PendingRequestId != "" || preSess.ActiveBackgroundCount > 0) {
@@ -11122,6 +11154,7 @@ func (e *Engine) GetSession(_ context.Context, p *Principal, sessionID string) (
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("permission denied"))
 	}
 	normalizeLegacyQuotaItems(proj)
+	e.annotatePendingMigration(proj.Session)
 	for _, ps := range proj.ProviderSessions {
 		ps.ProcessAlive = e.sup.Get(ps.ProviderSessionId) != nil
 	}
@@ -11659,6 +11692,7 @@ func (e *Engine) ListSessions(_ context.Context, p *Principal, req *sessionv1.Li
 		}
 		out = slim
 	}
+	e.annotatePendingMigrations(out)
 	return &sessionv1.ListSessionsResponse{Sessions: out, Next: next}, nil
 }
 

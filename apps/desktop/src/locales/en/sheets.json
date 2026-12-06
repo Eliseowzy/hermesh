@@ -476,5 +476,27 @@
     "reminderAgents_one": "From {{count}} agent",
     "reminderAgents_other": "From {{count}} agents",
     "dismissedToastMany": "You can import them later in Settings › Agent Providers"
+  },
+  "migrate": {
+    "title": "Move to “{{machine}}”",
+    "runningSub": "This task is currently running. Choose when to move it:",
+    "waitTurn": "Wait for current reply to finish",
+    "waitTurnDesc": "Moves automatically as soon as this reply settles.",
+    "interruptNow": "Stop now and move",
+    "interruptNowDesc": "Stops the current reply right away and moves saved progress.",
+    "agentSub": "{{fromAgent}} isn’t available on “{{machine}}”. Choose an agent to continue with:",
+    "moveBtn": "Move to {{machine}}",
+    "largeTitle": "Move to “{{machine}}”?",
+    "largeSub": "About {{size}} of workspace changes will be transferred. This may take a moment.",
+    "continueBtn": "Continue",
+    "diskTitle": "Not enough space on “{{machine}}”",
+    "diskSub": "About {{needed}} of free space is needed to move this task.",
+    "oversizeTitle": "Some files are too large to move",
+    "oversizeSub": "Skip large files below to stay within the {{limit}} limit for “{{machine}}”. Skipped files remain untouched on the current device.",
+    "skipFile": "Skip",
+    "keepFile": "Keep",
+    "remainingSummary": "Remaining to move: {{remaining}} (limit {{limit}})",
+    "skipAllAndMove": "Skip {{count}} files and move",
+    "moveRemaining": "Move remaining changes ({{size}})"
   }
 }

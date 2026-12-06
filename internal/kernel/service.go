@@ -3,6 +3,7 @@ package kernel
 import (
 	"context"
 	"errors"
+	"io"
 
 	"connectrpc.com/connect"
 
@@ -221,4 +222,56 @@ func (s *Service) DownloadBlob(ctx context.Context, req *sessionv1.DownloadBlobR
 
 func (s *Service) ListOutbox(context.Context, *sessionv1.ListOutboxRequest) (*sessionv1.ListOutboxResponse, error) {
 	return &sessionv1.ListOutboxResponse{}, nil
+}
+
+func (s *Service) PrepareMigrationSnapshot(ctx context.Context, req *sessionv1.PrepareMigrationSnapshotRequest) (*sessionv1.PrepareMigrationSnapshotResponse, error) {
+	return s.engine.PrepareMigrationSnapshot(ctx, s.principal(ctx), req)
+}
+
+func (s *Service) PrepareMigrationTarget(ctx context.Context, req *sessionv1.PrepareMigrationTargetRequest) (*sessionv1.PrepareMigrationTargetResponse, error) {
+	return s.engine.PrepareMigrationTarget(ctx, s.principal(ctx), req)
+}
+
+func (s *Service) GitSendPack(ctx context.Context, req *sessionv1.GitSendPackRequest, stream *connect.ServerStream[sessionv1.GitWireChunk]) error {
+	return s.engine.GitSendPack(ctx, s.principal(ctx), req, stream.Send)
+}
+
+func (s *Service) GitReceivePack(ctx context.Context, stream *connect.ClientStream[sessionv1.GitWireChunk]) (*sessionv1.GitReceivePackResponse, error) {
+	return s.engine.GitReceivePack(ctx, s.principal(ctx), func() (*sessionv1.GitWireChunk, error) {
+		if !stream.Receive() {
+			if err := stream.Err(); err != nil {
+				return nil, err
+			}
+			return nil, io.EOF
+		}
+		return stream.Msg(), nil
+	})
+}
+
+func (s *Service) ExportSessionRecords(ctx context.Context, req *sessionv1.ExportSessionRecordsRequest, stream *connect.ServerStream[sessionv1.SessionRecordChunk]) error {
+	return s.engine.ExportSessionRecords(ctx, s.principal(ctx), req, stream.Send)
+}
+
+func (s *Service) CommitSessionMigration(ctx context.Context, stream *connect.ClientStream[sessionv1.SessionRecordChunk]) (*sessionv1.CommitSessionMigrationResponse, error) {
+	return s.engine.CommitSessionMigration(ctx, s.principal(ctx), func() (*sessionv1.SessionRecordChunk, error) {
+		if !stream.Receive() {
+			if err := stream.Err(); err != nil {
+				return nil, err
+			}
+			return nil, io.EOF
+		}
+		return stream.Msg(), nil
+	})
+}
+
+func (s *Service) FinalizeSessionMigration(ctx context.Context, req *sessionv1.FinalizeSessionMigrationRequest) (*sessionv1.FinalizeSessionMigrationResponse, error) {
+	return s.engine.FinalizeSessionMigration(ctx, s.principal(ctx), req)
+}
+
+func (s *Service) AbortSessionMigration(ctx context.Context, req *sessionv1.AbortSessionMigrationRequest) (*sessionv1.AbortSessionMigrationResponse, error) {
+	return s.engine.AbortSessionMigration(ctx, s.principal(ctx), req)
+}
+
+func (s *Service) SyncMigrationIgnoredFiles(ctx context.Context, req *sessionv1.SyncMigrationIgnoredFilesRequest) (*sessionv1.SyncMigrationIgnoredFilesResponse, error) {
+	return s.engine.SyncMigrationIgnoredFiles(ctx, s.principal(ctx), req)
 }

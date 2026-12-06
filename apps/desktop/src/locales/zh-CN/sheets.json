@@ -460,5 +460,27 @@
     "reminderMany_other": "导入 {{count}} 个会话",
     "reminderAgents_other": "来自 {{count}} 个 Agent",
     "dismissedToastMany": "之后可以在 设置 › Agent 提供方 里导入"
+  },
+  "migrate": {
+    "title": "迁移到「{{machine}}」",
+    "runningSub": "这项任务正在运行中，选择何时开始迁移：",
+    "waitTurn": "等当前回答完成再迁",
+    "waitTurnDesc": "本轮回答结束后自动开始迁移。",
+    "interruptNow": "立即中止并迁移",
+    "interruptNowDesc": "立刻停止当前回答并迁移已有进度。",
+    "agentSub": "「{{machine}}」上没有可用的 {{fromAgent}}，请选择接续执行的 Agent：",
+    "moveBtn": "迁移到「{{machine}}」",
+    "largeTitle": "迁移到「{{machine}}」？",
+    "largeSub": "约有 {{size}} 的工作区改动需要传送，可能需要片刻。",
+    "continueBtn": "继续迁移",
+    "diskTitle": "「{{machine}}」的储存空间不足",
+    "diskSub": "还需要约 {{needed}} 可用空间才能迁入这项任务。",
+    "oversizeTitle": "部分文件过大，超出迁移上限",
+    "oversizeSub": "跳过下列大文件以控制在「{{machine}}」可接收的 {{limit}} 以内。跳过的文件会完好保留在原环境。",
+    "skipFile": "跳过",
+    "keepFile": "保留",
+    "remainingSummary": "其余改动：{{remaining}}（上限 {{limit}}）",
+    "skipAllAndMove": "跳过这 {{count}} 个并迁移",
+    "moveRemaining": "迁移其余改动（{{size}}）"
   }
 }

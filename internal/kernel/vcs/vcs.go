@@ -622,6 +622,11 @@ func removeAllWritable(path string) error {
 	return os.RemoveAll(path)
 }
 
+// HostPlatform returns the GOOS/GOARCH pair for the current machine.
+func HostPlatform() string {
+	return runtime.GOOS + "/" + runtime.GOARCH
+}
+
 // SnapshotWorkingTree computes the git tree OID of workdir's current files (tracked + untracked,
 // excluding standard gitignore) via a throwaway shadow index without touching the real index.
 func (m *Manager) SnapshotWorkingTree(ctx context.Context, workdir string) (treeOID, headOID string, err error) {
@@ -1034,7 +1039,18 @@ func runGitWithStdin(ctx context.Context, dir string, extraEnv []string, stdin s
 }
 
 func runGitFullEnv(ctx context.Context, dir string, env []string, stdin string, args ...string) (string, error) {
-	cctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	return runGitFullEnvTimeout(ctx, 60*time.Second, dir, env, stdin, args...)
+}
+
+// runGitTimeout is runGit with its own bound, for the commands that take long on large repositories.
+func runGitTimeout(ctx context.Context, timeout time.Duration, dir string, extraEnv []string, args ...string) (string, error) {
+	env := append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0")
+	env = append(env, extraEnv...)
+	return runGitFullEnvTimeout(ctx, timeout, dir, rt.DedupEnv(env), "", args...)
+}
+
+func runGitFullEnvTimeout(ctx context.Context, timeout time.Duration, dir string, env []string, stdin string, args ...string) (string, error) {
+	cctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	fullArgs := append([]string{
 		"-c", "core.hooksPath=/dev/null",

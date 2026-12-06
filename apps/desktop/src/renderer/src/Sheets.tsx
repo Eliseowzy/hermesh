@@ -9,6 +9,7 @@ import { SignInFlow, type Way } from "./firstrun/SignInFlow";
 import { EraseSheet } from "./sheets/Erase";
 import { HerOffSheet } from "./sheets/HerOff";
 import { McpOnSheet } from "./sheets/McpOn";
+import { MigrateSheet } from "./sheets/Migrate";
 import { NewGrantSheet } from "./sheets/NewGrant";
 import { EnterCodeSheet, PairingSheet } from "./sheets/Pairing";
 import { ScopeSheet } from "./sheets/Scope";
@@ -23,7 +24,7 @@ import "./sheets/sheets.css";
 // pairing approval, scope, an agent's wake, confirm, erase everything, turning Her off. One at a time, in st.sheet (the app
 // menu's commands open them through commands.ts).
 
-const widths: Record<Sheet["kind"], number> = { newGrant: 620, mcpOn: 500, addMachine: 560, addProject: 540, addDevice: 520, enterCode: 420, pairing: 500, scope: 560, wake: 480, confirm: 440, rewind: 480, importSessions: 680, installProvider: 440, providerProxy: 476, erase: 520, herOff: 460, needSignIn: 300, signIn: 480 };
+const widths: Record<Sheet["kind"], number> = { newGrant: 620, mcpOn: 500, addMachine: 560, addProject: 540, addDevice: 520, enterCode: 420, pairing: 500, scope: 560, wake: 480, confirm: 440, rewind: 480, importSessions: 680, installProvider: 440, providerProxy: 476, erase: 520, herOff: 460, needSignIn: 300, signIn: 480, migrate: 460 };
 
 /** Whether this computer belongs to an owner and is signed in. */
 export function signedIn(st: Store): boolean {
@@ -101,6 +102,8 @@ function Body({ sheet }: { sheet: Sheet }) {
       return <NeedSignInSheet what={sheet.what} />;
     case "signIn":
       return <SignInSheet way={sheet.way} link={sheet.link} then={sheet.then} />;
+    case "migrate":
+      return <MigrateSheet sheet={sheet} />;
   }
 }
 

@@ -211,6 +211,8 @@ message MachineStatus {
   // Self-update capability, available release, and active update phase on this
   // machine. The owner's only.
   MachineUpdateStatus update = 27;
+  // Best-effort available disk space (bytes) on the machine's worktree/data mount.
+  uint64 disk_free_bytes = 28;
 }
 
 // MachineUpdateStatus reports whether this machine can update Hermesh itself,
@@ -483,6 +485,14 @@ message AgentModel {
 
 message ListProjectsRequest {}
 
+// Normalized Git repository fingerprint for cross-environment project matching.
+message RepoIdentity {
+  // Normalized origin remote URL, e.g. "github.com/hermeshai/hermesh".
+  string canonical_remote = 1;
+  // Repository initial root commit OID (used when no origin remote is configured).
+  string root_commit = 2;
+}
+
 message Project {
   string project_id = 1;
   // Only for WORKSPACE_WORKTREE projects.
@@ -504,6 +514,8 @@ message Project {
   // Its folder is a git repository's top level now, whatever its workspace:
   // a session of an in-place project may still take its own worktree.
   bool repo = 9;
+  // Normalized Git repository identity for cross-environment matching.
+  RepoIdentity repo_identity = 10;
 }
 
 message ListProjectsResponse {

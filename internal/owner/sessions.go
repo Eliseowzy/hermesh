@@ -843,6 +843,14 @@ func (o *Owner) replayOutboxItem(ctx context.Context, pm *peer.Machine, item out
 		}
 		o.cacheSession(res.GetSession(), nil)
 		return nil
+
+	case "FinalizeSessionMigration":
+		req := &sessionv1.FinalizeSessionMigrationRequest{}
+		if err := proto.Unmarshal(item.payload, req); err != nil {
+			return err
+		}
+		_, err := pm.Session.FinalizeSessionMigration(ctx, req)
+		return err
 	}
 	return nil
 }

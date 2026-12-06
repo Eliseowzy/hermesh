@@ -30,6 +30,7 @@ import (
 	"github.com/hermeshai/hermesh/internal/flock"
 	"github.com/hermeshai/hermesh/internal/herhost"
 	"github.com/hermeshai/hermesh/internal/kernel"
+	"github.com/hermeshai/hermesh/internal/kernel/vcs"
 	"github.com/hermeshai/hermesh/internal/netproxy"
 	"github.com/hermeshai/hermesh/internal/paths"
 	rt "github.com/hermeshai/hermesh/internal/runtime"
@@ -868,10 +869,18 @@ func (n *Machine) Status() *machinev1.MachineStatus {
 	st.Methods = adminMethods()
 	// What a hermeshd from before Her (TestBeforeHer) can't do, it doesn't say: quotes came after.
 	if !n.cfg.TestBeforeHer {
-		st.Abilities = []string{"session_quotes", "network_proxy", "machine_update"}
+		st.Abilities = []string{"session_quotes", "network_proxy", "machine_update", "session_migration"}
+		if vcs.HasGit() {
+			st.Abilities = append(st.Abilities, "git")
+		}
 		if n.cfg.Updater != nil {
 			st.Update = n.cfg.Updater.Status()
 		}
+	}
+	if free, _, ok := diskSpaceNearest(n.worktreeRoot()); ok {
+		st.DiskFreeBytes = free
+	} else if free, _, ok := diskSpaceNearest(n.cfg.DataDir); ok {
+		st.DiskFreeBytes = free
 	}
 	n.providerStatus(st)
 	return st

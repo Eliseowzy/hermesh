@@ -19,3 +19,4 @@ export * from "./composer";
 export * from "./i18n";
 export * from "./world";
 export * from "./herProviderInstall";
+export * from "./migration";

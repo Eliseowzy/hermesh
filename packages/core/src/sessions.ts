@@ -506,6 +506,7 @@ export function sessionSections(
     archived: boolean;
     now: Date;
     machines?: string[];
+    includeEmptyMachines?: boolean;
     her?: string[];
     alwaysActive?: boolean;
     pinnedOrder?: readonly string[];
@@ -545,6 +546,11 @@ export function sessionSections(
     else by.set(k, [s]);
   }
   const keys = [...by.keys()];
+  if (view.group === "machine" && o.includeEmptyMachines && o.machines) {
+    for (const m of o.machines) {
+      if (!by.has(m)) keys.push(m);
+    }
+  }
   const at = (k: string) => {
     const i = o.machines?.indexOf(k) ?? -1;
     return i < 0 ? Infinity : i;
@@ -591,7 +597,7 @@ export function sessionSections(
     out.push({ grouping: "pinned", key: "pinned", sessions: sortWithManualOrder(pinned, pinTime, view.newestFirst, pinManual) });
   }
   for (const k of order) {
-    if (by.has(k) || (keep && k === "active")) {
+    if (by.has(k) || (keep && k === "active") || (view.group === "machine" && o.includeEmptyMachines)) {
       const secId = `${view.group}:${k}`;
       out.push({ grouping: view.group, key: k, sessions: sorted(by.get(k) ?? [], secId, view.group === "status" && k === "active") });
     }

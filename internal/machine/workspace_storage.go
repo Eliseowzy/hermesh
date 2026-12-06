@@ -1505,7 +1505,7 @@ func removeVerifiedWorktree(ctx context.Context, repo, path string) error {
 		}
 		return nil
 	})
-	rmErr := os.RemoveAll(path)
+	rmErr := removeWorktreeDir(path)
 	_, _ = gitUnlimited(ctx, repo, "worktree", "prune")
 	return rmErr
 }

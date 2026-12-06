@@ -350,7 +350,8 @@ nonisolated private enum SessionImageDecoder {
         }
     }
 
-    static func saveToPhotos(_ data: Data) async -> Bool {
+    nonisolated static func saveToPhotos(_ data: Data) async -> Bool {
+        guard !data.isEmpty else { return false }
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else { return false }
         return await withCheckedContinuation { cont in

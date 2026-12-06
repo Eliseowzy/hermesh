@@ -661,7 +661,7 @@ extension DemoService {
         return img.pngData() ?? Data()
     }
 
-    private static func samplePNG(index: Int) -> Data {
+    fileprivate static func samplePNG(index: Int) -> Data {
         cachedPNGs[index % cachedPNGs.count]
     }
 
@@ -906,6 +906,14 @@ extension DemoService {
                     "by_agent": [["agent": "antigravity", "sessions": 96], ["agent": "codex", "sessions": 88], ["agent": "claude", "sessions": 76]],
                     "by_client": [["client": "owner", "sessions": 160], ["client": "c-her", "sessions": 100]],
                 ]]
+            } else if i == turns - 1 {
+                tool = "send_to_user"
+                args = [
+                    "type": "attachment",
+                    "text": .string(richTurnMarkdown(turn: i + 1) + "\n\nHer Turn #\(i + 1) End"),
+                    "files": [["path": "preview.png"]],
+                ]
+                details = ["files": [["path": "out/preview.png", "size": 4096, "image": true]]]
             } else {
                 tool = "send_to_user"
                 args = ["text": .string(richTurnMarkdown(turn: i + 1) + "\n\nHer Turn #\(i + 1) End")]
@@ -1276,6 +1284,8 @@ extension DemoService {
             return ["session_id": .string(sid), "resume_epoch": "perf-epoch-1", "snapshot": convSnap]
         case "session/history":
             return earlier
+        case "files/read":
+            return ["image": ["data": .string(DemoService.samplePNG(index: 0).base64EncodedString())]]
         default:
             return [:]
         }

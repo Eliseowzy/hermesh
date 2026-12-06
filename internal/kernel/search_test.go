@@ -11,6 +11,7 @@ import (
 
 	identityv1 "github.com/hermeshai/hermesh/gen/go/hermesh/identity/v1"
 	sessionv1 "github.com/hermeshai/hermesh/gen/go/hermesh/session/v1"
+	"github.com/hermeshai/hermesh/internal/kernel/store"
 	"github.com/hermeshai/hermesh/internal/runtime"
 	"github.com/hermeshai/hermesh/internal/runtime/her"
 	"github.com/hermeshai/hermesh/internal/runtime/scripted"
@@ -59,6 +60,7 @@ func TestSearchSessionsAndBasicView(t *testing.T) {
 		RuntimeMode: identityv1.RuntimeMode_RUNTIME_MODE_FULL_ACCESS,
 		InitialPrompt: strings.Join([]string{
 			"output 200",
+			"write internal/sqlite/busy_retry.go package sqlite",
 			"say Root cause: sqlite busy_timeout(5000) lacked retry jitter under burst writes. " + strings.Repeat("details ", 45),
 		}, "\n"),
 	})
@@ -110,11 +112,13 @@ func TestSearchSessionsAndBasicView(t *testing.T) {
 	s2 := s2Res.Session.SessionId
 	waitForSessionStatus(t, eng, owner, s2, sessionv1.SessionStatus_SESSION_STATUS_CRASHED, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
 
-	// Session 3 (other): Chinese prompt & reply.
+	// Session 3 (other): Chinese prompt & reply, with an explicit feature branch.
 	s3Res, err := eng.StartSession(ctx, owner, &sessionv1.StartSessionRequest{
 		CommandId:     "s3_start",
 		ProjectId:     "other",
 		Title:         "修复分布式锁续期泄漏",
+		RuntimeMode:   identityv1.RuntimeMode_RUNTIME_MODE_FULL_ACCESS,
+		Workspace:     &sessionv1.WorkspaceStrategy{Mode: identityv1.Workspace_WORKSPACE_WORKTREE, Branch: "feat/lock-watchdog"},
 		InitialPrompt: "say 根因是 Redis 分布式锁续期 watchdog 协程在 Unlock 后未关闭 stopCh",
 	})
 	if err != nil {
@@ -262,5 +266,61 @@ func TestSearchSessionsAndBasicView(t *testing.T) {
 	}
 	if len(listBasic.Sessions) != 1 || listBasic.Sessions[0].SessionId == herConvID || listBasic.Sessions[0].Result != "" {
 		t.Fatalf("unexpected ListSessions(Limit=1, BASIC) for herGrant: %+v", listBasic.Sessions)
+	}
+
+	// 9. Edited file paths (kind="file") and custom branch names (kind="branch") are searchable
+	//    even when the filename was never mentioned in user/assistant prose, while default
+	//    auto-generated "hermesh/<session_id>" branches do not cause "hermesh" false positives.
+	if _, err := eng.st.Mutate(func(tx *store.Tx) error {
+		return tx.PutTurnItem(&sessionv1.TurnItem{
+			ItemId:    "it_unmentioned_file",
+			SessionId: s1,
+			RunId:     proj1.Runs[0].RunId,
+			Seq:       99,
+			Kind:      sessionv1.TurnItemKind_TURN_ITEM_KIND_FILE_CHANGE,
+			FilePath:  "internal/sqlite/wal_checkpoint.go",
+			Status:    "completed",
+		})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	resFile, err := eng.SearchSessions(ctx, herGrant, &sessionv1.SearchSessionsRequest{
+		Query:           "wal_checkpoint.go",
+		IncludeArchived: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(resFile.Hits) != 1 || resFile.Hits[0].Session.SessionId != s1 || len(resFile.Hits[0].Matches) != 1 ||
+		resFile.Hits[0].Matches[0].Kind != "file" || resFile.Hits[0].Matches[0].Turn != 1 {
+		t.Fatalf("expected file hit on s1 turn 1, got %+v", resFile.Hits)
+	}
+	// Evict in-memory turnItemsCache so the SQLite reader path in SearchableTurnItems is also exercised.
+	eng.st.EvictTurnItemsCacheForTest()
+	resFileSQL, err := eng.SearchSessions(ctx, herGrant, &sessionv1.SearchSessionsRequest{
+		Query:           "wal_checkpoint.go",
+		IncludeArchived: true,
+	})
+	if err != nil || len(resFileSQL.Hits) != 1 || resFileSQL.Hits[0].Matches[0].Kind != "file" {
+		t.Fatalf("expected SQLite-backed file hit on s1, got %+v err=%v", resFileSQL.Hits, err)
+	}
+
+	resBranch, err := eng.SearchSessions(ctx, herGrant, &sessionv1.SearchSessionsRequest{
+		Query:           "feat/lock-watchdog",
+		IncludeArchived: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(resBranch.Hits) != 1 || resBranch.Hits[0].Session.SessionId != s3 || resBranch.Hits[0].Matches[0].Kind != "branch" {
+		t.Fatalf("expected branch hit on s3, got %+v", resBranch.Hits)
+	}
+
+	resDefaultBranchNoise, err := eng.SearchSessions(ctx, herGrant, &sessionv1.SearchSessionsRequest{
+		Query:           "hermesh",
+		IncludeArchived: true,
+	})
+	if err != nil || len(resDefaultBranchNoise.Hits) != 0 {
+		t.Fatalf("default hermesh/<id> branch must not match bare 'hermesh', got %+v err=%v", resDefaultBranchNoise.Hits, err)
 	}
 }

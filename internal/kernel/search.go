@@ -25,7 +25,7 @@ const (
 
 type searchSegment struct {
 	turn uint32
-	kind string // "title", "user", "assistant", "question", "error"
+	kind string // "title", "branch", "user", "assistant", "question", "error", "file"
 	text string
 }
 
@@ -132,6 +132,9 @@ func (e *Engine) collectSearchSegments(sess *sessionv1.Session) []searchSegment 
 	}
 
 	add(0, "title", sess.GetTitle())
+	if br := strings.TrimSpace(cmp.Or(sess.GetBranch(), sess.GetWorkspaceStrategy().GetBranch())); br != "" && br != "hermesh/"+sess.GetSessionId() {
+		add(0, "branch", br)
+	}
 
 	runs, _ := e.st.Runs(sess.SessionId)
 	runOrd := make(map[string]uint32, len(runs))
@@ -161,6 +164,8 @@ func (e *Engine) collectSearchSegments(sess *sessionv1.Session) []searchSegment 
 		}
 	}
 
+	filesByTurn := map[uint32][]string{}
+	var fileTurns []uint32
 	for _, it := range items {
 		turn := runOrd[it.RunId]
 		switch it.Kind {
@@ -181,6 +186,15 @@ func (e *Engine) collectSearchSegments(sess *sessionv1.Session) []searchSegment 
 			add(turn, "assistant", it.Text)
 			if strings.TrimSpace(it.Text) != "" {
 				lastAssistantText = strings.Join(strings.Fields(it.Text), " ")
+			}
+		case sessionv1.TurnItemKind_TURN_ITEM_KIND_FILE_CHANGE:
+			if fp := strings.TrimSpace(it.FilePath); fp != "" {
+				if _, ok := filesByTurn[turn]; !ok {
+					fileTurns = append(fileTurns, turn)
+				}
+				if !slices.Contains(filesByTurn[turn], fp) {
+					filesByTurn[turn] = append(filesByTurn[turn], fp)
+				}
 			}
 		case sessionv1.TurnItemKind_TURN_ITEM_KIND_RUNTIME_REQUEST:
 			rq := reqByID[it.RequestId]
@@ -215,6 +229,9 @@ func (e *Engine) collectSearchSegments(sess *sessionv1.Session) []searchSegment 
 				add(turn, "error", hdr+": "+it.Output)
 			}
 		}
+	}
+	for _, turn := range fileTurns {
+		add(turn, "file", strings.Join(filesByTurn[turn], " "))
 	}
 
 	for _, r := range runs {
@@ -282,9 +299,9 @@ func matchSessionSegments(segs []searchSegment, terms []string) []*sessionv1.Ses
 			return 4
 		case "error":
 			return 3
-		case "question":
+		case "question", "file":
 			return 2
-		case "assistant":
+		case "assistant", "branch":
 			return 1
 		default: // "title" is already present on Session.Title
 			return 0

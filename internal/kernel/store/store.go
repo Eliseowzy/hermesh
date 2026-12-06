@@ -1768,6 +1768,14 @@ func (s *Store) invalidateTurnItems(dirty map[string]struct{}) {
 	}
 }
 
+func (s *Store) EvictTurnItemsCacheForTest() {
+	s.turnItemsMu.Lock()
+	defer s.turnItemsMu.Unlock()
+	s.turnItemsGen++
+	clear(s.turnItemsCache)
+	s.turnItemsOrder = nil
+}
+
 func (s *Store) touchTurnItemsOrderLocked(sessionID string) {
 	if idx := slices.Index(s.turnItemsOrder, sessionID); idx >= 0 {
 		if idx == len(s.turnItemsOrder)-1 {
@@ -1840,6 +1848,8 @@ func isSearchableTurnItem(it *sessionv1.TurnItem) bool {
 		sessionv1.TurnItemKind_TURN_ITEM_KIND_MESSAGE_RECEIVED,
 		sessionv1.TurnItemKind_TURN_ITEM_KIND_MESSAGE_SENT:
 		return true
+	case sessionv1.TurnItemKind_TURN_ITEM_KIND_FILE_CHANGE:
+		return strings.TrimSpace(it.GetFilePath()) != ""
 	case sessionv1.TurnItemKind_TURN_ITEM_KIND_TOOL_CALL,
 		sessionv1.TurnItemKind_TURN_ITEM_KIND_COMMAND_EXECUTION:
 		return it.GetStatus() == "failed" || it.GetExitCode() != 0
@@ -1867,7 +1877,7 @@ func (s *Store) SearchableTurnItems(sessionID string) ([]*sessionv1.TurnItem, er
 
 	rows, err := s.reader.Query(
 		`SELECT payload FROM turn_items
-		 WHERE session_id = ? AND (kind IN (1, 2, 7, 9, 14, 15, 16) OR status = 'failed')
+		 WHERE session_id = ? AND kind IN (1, 2, 4, 5, 6, 7, 9, 14, 15, 16)
 		 ORDER BY seq ASC`,
 		sessionID,
 	)

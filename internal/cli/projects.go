@@ -83,6 +83,9 @@ Being offline is not an error: the exit code is 0 even when every machine
 is offline.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if a.inSessionToolsMode("") {
+				return a.toolProjectList(cmd, machineFlag)
+			}
 			ctx := cmd.Context()
 			c, machines, err := a.connect(ctx, warmTargets(machineFlag))
 			if err != nil {

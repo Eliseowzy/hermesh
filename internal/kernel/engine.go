@@ -190,6 +190,7 @@ type Config struct {
 	DefaultAgent     func(projectID string) string
 	AgentReady       func(instanceID string) bool
 	MCPServers       func(sessionID string) []runtime.MCPServer
+	SystemPrompt     func(sessionID string) string
 	ReadDirs         func(projectID string) []string
 	ExtraEnv         func(sessionID string) map[string]string
 	WorkloadEnv      func() []string
@@ -4085,6 +4086,9 @@ func (e *Engine) buildStartSpec(runCtx context.Context, sess *sessionv1.Session,
 	}
 	if e.cfg.MCPServers != nil {
 		spec.MCPServers = e.cfg.MCPServers(sess.SessionId)
+	}
+	if e.cfg.SystemPrompt != nil {
+		spec.SystemPrompt = e.cfg.SystemPrompt(sess.SessionId)
 	}
 	if e.cfg.OnLimits != nil {
 		spec.Limits = func(l runtime.Limits) { e.cfg.OnLimits(sess, l) }

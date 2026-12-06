@@ -527,6 +527,9 @@ func BuildArgs(spec runtime.StartSpec) []string {
 		b, _ := json.Marshal(map[string]any{"mcpServers": servers})
 		args = append(args, "--mcp-config", string(b))
 	}
+	if sys := strings.TrimSpace(spec.SystemPrompt); sys != "" {
+		args = append(args, "--append-system-prompt", sys)
+	}
 	return args
 }
 

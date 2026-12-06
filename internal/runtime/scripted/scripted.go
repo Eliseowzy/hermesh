@@ -7,10 +7,14 @@
 package scripted
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -26,6 +30,7 @@ import (
 
 	identityv1 "github.com/hermeshai/hermesh/gen/go/hermesh/identity/v1"
 	sessionv1 "github.com/hermeshai/hermesh/gen/go/hermesh/session/v1"
+	"github.com/hermeshai/hermesh/internal/localipc"
 	"github.com/hermeshai/hermesh/internal/runtime"
 )
 
@@ -844,6 +849,47 @@ func (s *session) executeTurn(ctx context.Context, in runtime.TurnInput) {
 				s.emit(runtime.Event{Kind: runtime.EventToolStarted, ItemID: callID, ToolName: "Bash", Command: cmdStr, Input: cmdIn})
 				s.emit(runtime.Event{Kind: runtime.EventToolCompleted, ItemID: callID, ToolName: "Bash", Command: cmdStr, Input: cmdIn, ExitCode: 0, Output: outStr})
 
+			case "exec":
+				fields := strings.Fields(rest)
+				if len(fields) == 0 {
+					continue
+				}
+				childEnv := runtime.BuildEnvFrom(os.Environ(), s.spec.ExtraEnv)
+				prog := fields[0]
+				if !filepath.IsAbs(prog) && !strings.ContainsRune(prog, filepath.Separator) {
+					for _, dir := range filepath.SplitList(runtime.EnvValue(childEnv, "PATH")) {
+						for _, ext := range []string{"", ".exe"} {
+							cand := filepath.Join(dir, prog+ext)
+							if st, err := os.Stat(cand); err == nil && !st.IsDir() {
+								prog = cand
+								break
+							}
+						}
+						if filepath.IsAbs(prog) {
+							break
+						}
+					}
+				}
+				callID := fmt.Sprintf("exec_%d", s.itemSeq.Add(1))
+				cmdIn := runtime.MarshalToolInput(map[string]any{"command": rest})
+				s.emit(runtime.Event{Kind: runtime.EventToolStarted, ItemID: callID, ToolName: "Bash", Command: rest, Input: cmdIn})
+				ec := exec.CommandContext(turnCtx, prog, fields[1:]...)
+				ec.Dir = s.spec.Workdir
+				ec.Env = childEnv
+				rawOut, runErr := ec.CombinedOutput()
+				exitCode := int32(0)
+				if runErr != nil {
+					if ee, ok := runErr.(*exec.ExitError); ok {
+						exitCode = int32(ee.ExitCode())
+					} else {
+						exitCode = 1
+					}
+				}
+				outText := strings.TrimSpace(string(rawOut))
+				replyParts = append(replyParts, outText)
+				s.emit(runtime.Event{Kind: runtime.EventAssistantDelta, ItemID: msgItemID, Text: outText})
+				s.emit(runtime.Event{Kind: runtime.EventToolCompleted, ItemID: callID, ToolName: "Bash", Command: rest, Input: cmdIn, ExitCode: exitCode, Output: outText})
+
 			case "bg-shell", "bg-daemon":
 				// bg-shell <dur>|<cmd>|<output>|<wake_reply>
 				// bg-daemon <cmd>|<output>
@@ -1182,6 +1228,12 @@ func (s *session) executeTurn(ctx context.Context, in runtime.TurnInput) {
 				s.emit(runtime.Event{Kind: runtime.EventAssistantDelta, ItemID: msgItemID, Text: txt})
 
 			case "inspect":
+				if strings.TrimSpace(rest) == "system" {
+					info := fmt.Sprintf("mcp_servers=%d\n%s", len(s.spec.MCPServers), s.spec.SystemPrompt)
+					replyParts = append(replyParts, info)
+					s.emit(runtime.Event{Kind: runtime.EventAssistantDelta, ItemID: msgItemID, Text: info})
+					continue
+				}
 				s.mu.Lock()
 				var optPairs []string
 				for k, v := range s.selection.GetOptions() {
@@ -1262,6 +1314,9 @@ func (s *session) executeTurn(ctx context.Context, in runtime.TurnInput) {
 
 func (s *session) callTool(ctx context.Context, name string, args map[string]any) (string, bool) {
 	if len(s.spec.MCPServers) == 0 {
+		if name == "message_send" && s.spec.ExtraEnv["HERMESH_TOOLS_SOCKET"] != "" && s.spec.ExtraEnv["HERMESH_TOOLS_TOKEN"] != "" {
+			return s.callSessionSend(ctx, args)
+		}
 		return "no Hermesh tools in this session", true
 	}
 	m := s.spec.MCPServers[0]
@@ -1288,12 +1343,86 @@ func (s *session) callTool(ctx context.Context, name string, args map[string]any
 	return strings.Join(out, "\n"), res.IsError
 }
 
+func (s *session) callSessionSend(ctx context.Context, args map[string]any) (string, bool) {
+	to, _ := args["to"].(string)
+	message, _ := args["message"].(string)
+	subject, _ := args["subject"].(string)
+	replyTo, _ := args["reply_to"].(string)
+
+	if pathVal := s.spec.ExtraEnv["PATH"]; pathVal != "" {
+		for _, dir := range filepath.SplitList(pathVal) {
+			for _, ext := range []string{"", ".exe"} {
+				cand := filepath.Join(dir, "hermesh"+ext)
+				if st, err := os.Stat(cand); err == nil && !st.IsDir() {
+					cliArgs := []string{"message", "send", "--message", message}
+					if to != "" {
+						cliArgs = append(cliArgs, "--to", to)
+					}
+					if subject != "" {
+						cliArgs = append(cliArgs, "--subject", subject)
+					}
+					if replyTo != "" {
+						cliArgs = append(cliArgs, "--reply-to", replyTo)
+					}
+					cmd := exec.CommandContext(ctx, cand, cliArgs...)
+					cmd.Dir = s.spec.Workdir
+					cmd.Env = os.Environ()
+					for k, v := range s.spec.ExtraEnv {
+						cmd.Env = append(cmd.Env, k+"="+v)
+					}
+					out, err := cmd.CombinedOutput()
+					return strings.TrimSpace(string(out)), err != nil
+				}
+			}
+		}
+	}
+
+	sock := s.spec.ExtraEnv["HERMESH_TOOLS_SOCKET"]
+	tok := s.spec.ExtraEnv["HERMESH_TOOLS_TOKEN"]
+	hc := &http.Client{
+		Timeout: 30 * time.Second,
+		Transport: &http.Transport{
+			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+				return localipc.Dial(ctx, sock)
+			},
+		},
+	}
+	b, _ := json.Marshal(map[string]string{
+		"token":    tok,
+		"to":       to,
+		"text":     message,
+		"subject":  subject,
+		"reply_to": replyTo,
+	})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://hermeshd/send", bytes.NewReader(b))
+	if err != nil {
+		return err.Error(), true
+	}
+	req.Header.Set("Content-Type", "application/json")
+	res, err := hc.Do(req)
+	if err != nil {
+		return err.Error(), true
+	}
+	defer res.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	if res.StatusCode != http.StatusOK {
+		return strings.TrimSpace(string(body)), true
+	}
+	var sent struct {
+		MessageID string `json:"message_id"`
+		To        string `json:"to"`
+		Name      string `json:"name"`
+	}
+	_ = json.Unmarshal(body, &sent)
+	return fmt.Sprintf("Sent %s to %s (%s).", sent.MessageID, sent.Name, sent.To), false
+}
+
 func isDirective(line string) bool {
 	verb, _, _ := strings.Cut(strings.TrimSpace(line), " ")
 	switch verb {
 	case "Reply", "say", "stream", "draft", "warn", "think", "think-open", "think-close", "sleep", "chatter", "tool-sleep", "output",
 		"hang", "crash", "overflow", "refuse-resume", "resume-start-reject", "retry-forever", "fail-times",
-		"fail", "message", "write", "shell", "run", "bg-shell", "bg-daemon", "ask", "propose-plan", "propose-artifact", "ask-secret",
+		"fail", "message", "write", "shell", "run", "exec", "bg-shell", "bg-daemon", "ask", "propose-plan", "propose-artifact", "ask-secret",
 		"tokens", "notice", "resumed", "history", "images", "env", "inspect", "echo-prompt":
 		return true
 	}

@@ -203,18 +203,30 @@ var (
 		regexp.MustCompile(`(?i)(curl|wget)\b.*\|\s*(sh|bash|zsh)\b`),
 	}
 	shellRedirOrSubshell = regexp.MustCompile(`[><` + "`" + `]|\$\(`)
+	benignStderrRedir    = regexp.MustCompile(`(?:\s+|^)2>(?:&1|/dev/null)\b`)
 )
 
-var routinePrefixes = []string{
+var hermeshReadOnlyPrefixes = []string{
+	"hermesh --help", "hermesh -h", "hermesh help", "hermesh version",
+	"hermesh project --help", "hermesh project -h", "hermesh project list",
+	"hermesh session --help", "hermesh session -h", "hermesh session list", "hermesh session search",
+	"hermesh session get", "hermesh session events", "hermesh session diff",
+	"hermesh message --help", "hermesh message -h", "hermesh message contacts",
+}
+
+var routinePrefixes = append([]string{
 	"ls", "pwd", "cat", "head", "tail", "wc", "rg", "grep", "find", "which", "echo", "stat",
 	"git status", "git diff", "git log", "git show", "git branch", "git rev-parse",
 	"go test", "go vet", "go build", "gofmt",
 	"pnpm test", "pnpm run test", "pnpm typecheck", "pnpm lint",
 	"npm test", "npm run test", "npx tsc", "tsc",
 	"cargo test", "cargo check", "swift test", "pytest",
-}
+	"hermesh message send",
+}, hermeshReadOnlyPrefixes...)
 
-var readOnlyStagePrefixes = []string{"ls", "cat", "head", "tail", "wc", "rg", "grep", "find", "sort", "uniq", "git diff", "git log", "git status"}
+var readOnlyStagePrefixes = append([]string{
+	"ls", "cat", "head", "tail", "wc", "rg", "grep", "find", "sort", "uniq", "git diff", "git log", "git status",
+}, hermeshReadOnlyPrefixes...)
 
 // unsafeFlags lists arguments that turn an otherwise read-only or routine
 // command into one that deletes, writes, or runs arbitrary programs.
@@ -243,11 +255,12 @@ func ClassifyCommand(cmd string) CommandRisk {
 			return RiskHigh
 		}
 	}
-	if shellRedirOrSubshell.MatchString(trimmed) {
+	cleaned := strings.TrimSpace(benignStderrRedir.ReplaceAllString(trimmed, " "))
+	if shellRedirOrSubshell.MatchString(cleaned) {
 		return RiskStandard
 	}
 	// Every command in a chain (;, newline, &&, ||, &) must be routine.
-	for _, seg := range splitCommandChain(trimmed) {
+	for _, seg := range splitCommandChain(cleaned) {
 		if strings.Contains(seg, "|") {
 			// Allow simple pipes only if every stage is read-only (ls/rg/grep/head/tail/wc/sort).
 			for _, stage := range strings.Split(seg, "|") {
@@ -300,7 +313,7 @@ func isReadOnlyStage(s string) bool {
 // isSafeInvocation reports whether cmd starts with one of prefixes and carries
 // none of that prefix's unsafe arguments.
 func isSafeInvocation(cmd string, prefixes []string) bool {
-	cmd = strings.TrimSpace(cmd)
+	cmd = normalizeSafeHermeshPrefix(strings.TrimSpace(cmd))
 	for _, p := range prefixes {
 		if cmd == p || strings.HasPrefix(cmd, p+" ") || strings.HasPrefix(cmd, p+"\t") {
 			for _, tok := range strings.Fields(cmd[len(p):]) {
@@ -314,6 +327,23 @@ func isSafeInvocation(cmd string, prefixes []string) bool {
 		}
 	}
 	return false
+}
+
+// normalizeSafeHermeshPrefix strips benign leading output-format flags
+// ("hermesh -o json session list" -> "hermesh session list") without stripping
+// target/auth flags like --socket.
+func normalizeSafeHermeshPrefix(cmd string) string {
+	rest, ok := strings.CutPrefix(cmd, "hermesh ")
+	if !ok {
+		return cmd
+	}
+	rest = strings.TrimSpace(rest)
+	for _, flag := range []string{"-o json ", "-o text ", "--output json ", "--output text ", "--output=json ", "--output=text "} {
+		if after, matched := strings.CutPrefix(rest, flag); matched {
+			return "hermesh " + strings.TrimSpace(after)
+		}
+	}
+	return cmd
 }
 
 // ToolEvalInput describes a tool invocation requested by an agent runtime.

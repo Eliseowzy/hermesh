@@ -623,6 +623,9 @@ func (a *app) messageContactsCmd() *cobra.Command {
 		Short: "The owner's agents and machines you can write to, with their addresses",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if a.inSessionToolsMode("") {
+				return a.toolMessageContacts(cmd)
+			}
 			ctx := cmd.Context()
 			c, _, err := a.connect(ctx, nil)
 			if err != nil {
@@ -867,6 +870,15 @@ To an agent: the message waits in its inbox until it reads it. --wait waits for 
 			body, err := readPrompt("message", text, file, len(files))
 			if err != nil {
 				return err
+			}
+			if a.inSessionToolsMode("") {
+				if len(files) > 0 {
+					return fail(exitUsage, "file attachments (-f) are not supported when messaging agents from inside a session; link workspace files in your message text instead")
+				}
+				if wait {
+					return fail(exitUsage, "--wait is not supported inside a coding session; replies arrive asynchronously in this conversation marked [Hermesh]")
+				}
+				return a.toolMessageSend(cmd, to, body, subject, replyTo)
 			}
 			raws, err := readRawFiles(files)
 			if err != nil {

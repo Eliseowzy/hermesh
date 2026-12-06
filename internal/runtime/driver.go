@@ -191,6 +191,7 @@ type StartSpec struct {
 	Workdir         string
 	ReadDirs        []string
 	MCPServers      []MCPServer
+	SystemPrompt    string
 	Title           string
 	Instance        *sessionv1.ProviderInstanceConfig
 	Selection       *sessionv1.ModelSelection

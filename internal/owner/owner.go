@@ -2251,7 +2251,74 @@ func (o *Owner) localMachineConfig() machine.Config {
 			}
 		}
 	}
+	if cfg.MeshPeers == nil {
+		cfg.MeshPeers = o.meshPeersForTools
+	}
+	if cfg.CachedSession == nil {
+		cfg.CachedSession = o.cachedProjectionForTools
+	}
 	return cfg
+}
+
+func (o *Owner) cachedProjectionForTools(sessionID string) *sessionv1.SessionProjection {
+	if o.machineOnly() {
+		return nil
+	}
+	return o.cachedProjection(sessionID)
+}
+
+func (o *Owner) meshPeersForTools(ctx context.Context, targetMachine string) ([]machine.ToolMachine, error) {
+	if o.machineOnly() || o.localOnly() {
+		return nil, nil
+	}
+	listed, _ := o.listedMachines(ctx)
+	localID := ""
+	if l := o.local(); l != nil {
+		localID = l.MachineID()
+	}
+	out := make([]machine.ToolMachine, 0, len(listed)+1)
+	for _, m := range listed {
+		if m.Local || (localID != "" && m.MachineId == localID) {
+			out = append(out, machine.ToolMachine{
+				ID:     m.MachineId,
+				Name:   m.MachineName,
+				Online: true,
+				Local:  true,
+			})
+			continue
+		}
+		out = append(out, machine.ToolMachine{
+			ID:       m.MachineId,
+			Name:     m.MachineName,
+			Online:   m.Online,
+			LastSeen: m.LastSeen,
+		})
+	}
+	var wg sync.WaitGroup
+	for i := range out {
+		if out[i].Local || !out[i].Online {
+			continue
+		}
+		if targetMachine != "" && out[i].ID != targetMachine && out[i].Name != targetMachine && !strings.EqualFold(out[i].Name, targetMachine) {
+			continue
+		}
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			pm, err := o.dialRemoteSessionMachine(ctx, out[idx].ID)
+			if err != nil {
+				out[idx].Error = err.Error()
+				return
+			}
+			if pm.Name != "" {
+				out[idx].Name = pm.Name
+			}
+			out[idx].Session = pm.Session
+			out[idx].Info = pm.Info
+		}(i)
+	}
+	wg.Wait()
+	return out, nil
 }
 
 func (o *Owner) startLocalMachine() error {

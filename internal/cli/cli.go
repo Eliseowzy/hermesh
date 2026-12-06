@@ -108,6 +108,9 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		defaultOutput = "json"
 	}
 	root := a.root(defaultOutput)
+	if a.inSessionToolsMode("") {
+		configureSessionToolsCLI(root)
+	}
 	root.SetArgs(args)
 	root.SetOut(stdout)
 	root.SetErr(stderr)
@@ -123,9 +126,12 @@ func (a *app) root(defaultOutput string) *cobra.Command {
 	root.PersistentFlags().StringVarP(&a.output, "output", "o", defaultOutput, "output format: text (to read) or json (one JSON document); HERMESH_OUTPUT=json makes json the default")
 	root.PersistentFlags().StringVar(&a.as, "as", "", asHelp)
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return &exitError{code: exitUsage, err: err} })
-	root.PersistentPreRunE = func(*cobra.Command, []string) error {
+	root.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
 		if a.output != "text" && a.output != "json" {
 			return &exitError{code: exitUsage, kind: "usage", err: fmt.Errorf("unknown output format %q (text or json)", a.output)}
+		}
+		if err := a.checkSessionToolsAllowed(cmd); err != nil {
+			return err
 		}
 		if a.as == "" && a.mem == nil { // a caller running commands for others has no environment of theirs
 			a.as = os.Getenv("HERMESH_AS")

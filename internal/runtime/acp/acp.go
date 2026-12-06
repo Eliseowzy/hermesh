@@ -703,7 +703,11 @@ func (p *Provider) startRuntimeSession(ctx context.Context, cmd launch, baseEnv 
 
 func (p *Provider) startRuntimeSessionAttempt(leaseCtx, attemptCtx context.Context, cmd launch, baseEnv []string, spec runtime.StartSpec) (*session, string, string, error) {
 	env := append(slices.Clip(baseEnv), cmd.env...)
-	proc, err := runtime.StartProc(attemptCtx, cmd.bin, cmd.acpArgs(), spec.Workdir, env)
+	acpArgs := cmd.acpArgs()
+	if sys := strings.TrimSpace(spec.SystemPrompt); sys != "" && (p.Name() == "qoder" || p.Name() == "qoder-cn") {
+		acpArgs = append(acpArgs, "--append-system-prompt", sys)
+	}
+	proc, err := runtime.StartProc(attemptCtx, cmd.bin, acpArgs, spec.Workdir, env)
 	if err != nil {
 		return nil, "start", "", err
 	}
@@ -714,7 +718,7 @@ func (p *Provider) startRuntimeSessionAttempt(leaseCtx, attemptCtx context.Conte
 		proc:          proc,
 		prov:          p,
 		bin:           cmd.bin,
-		args:          cmd.acpArgs(),
+		args:          acpArgs,
 		env:           env,
 		spec:          spec,
 		events:        make(chan runtime.Event, 256),
@@ -767,7 +771,8 @@ func (p *Provider) startRuntimeSessionAttempt(leaseCtx, attemptCtx context.Conte
 		AgentCapabilities struct {
 			LoadSession         bool `json:"loadSession"`
 			SessionCapabilities struct {
-				Resume json.RawMessage `json:"resume"`
+				Resume       json.RawMessage `json:"resume"`
+				SystemPrompt json.RawMessage `json:"systemPrompt"`
 			} `json:"sessionCapabilities"`
 			PromptCapabilities struct {
 				Image bool `json:"image"`
@@ -777,6 +782,11 @@ func (p *Provider) startRuntimeSessionAttempt(leaseCtx, attemptCtx context.Conte
 			Steering struct {
 				Supported bool `json:"supported"`
 			} `json:"steering"`
+			Antigravity struct {
+				SystemPrompt struct {
+					Append bool `json:"append"`
+				} `json:"systemPrompt"`
+			} `json:"antigravity"`
 		} `json:"_meta"`
 	}
 	_ = json.Unmarshal(initRes, &caps)
@@ -803,6 +813,24 @@ func (p *Provider) startRuntimeSessionAttempt(leaseCtx, attemptCtx context.Conte
 	params := map[string]any{
 		"cwd":        spec.Workdir,
 		"mcpServers": formatACPMCPServers(spec.MCPServers),
+	}
+	if sys := strings.TrimSpace(spec.SystemPrompt); sys != "" {
+		rawSysCap := bytes.TrimSpace(caps.AgentCapabilities.SessionCapabilities.SystemPrompt)
+		if len(rawSysCap) > 0 && string(rawSysCap) != "null" && string(rawSysCap) != "false" {
+			params["systemPrompt"] = map[string]any{
+				"mode":    "append",
+				"content": []any{map[string]any{"type": "text", "text": sys}},
+			}
+		}
+		if caps.Meta.Antigravity.SystemPrompt.Append || p.Name() == "antigravity" {
+			params["_meta"] = map[string]any{
+				"antigravity": map[string]any{
+					"systemPrompt": map[string]any{
+						"append": sys,
+					},
+				},
+			}
+		}
 	}
 	var sessRes json.RawMessage
 	if spec.ResumeCursor != "" {

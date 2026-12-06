@@ -28,12 +28,13 @@ func realAgents(t *testing.T) {
 }
 
 // TestRealSessionWrites: Claude Code in a Hermesh session writes to the
-// agent that started it, with the message_send tool Hermesh gives it.
+// agent that started it via the pre-authenticated hermesh CLI taught in its
+// native system prompt (with zero MCP servers mounted).
 func TestRealSessionWrites(t *testing.T) {
 	realAgents(t)
 	w := newOwnerMac(t, []string{"PATH=" + os.Getenv("PATH")}, &localv1.GrantSpec{})
 	s, r := w.startSession(4*time.Minute, "--agent", "claude", "--model", "haiku", "--wait", "--prompt",
-		"Use the message_send tool (from the hermesh MCP server) to send the agent that started this session the message: pong. Then reply with just: done")
+		"Send an asynchronous message to the agent that started this session with the text: pong. Then reply with just: done")
 	if r.code != 0 {
 		t.Fatalf("start: %+v", r)
 	}

@@ -546,7 +546,10 @@ func (d *Driver) StartSession(ctx context.Context, spec runtime.StartSpec) (runt
 		"sandbox":        sandbox,
 		"approvalPolicy": approval,
 	}
-	applyThreadSelectionParams(params, spec.Selection, spec.MCPServers)
+	if sys := strings.TrimSpace(spec.SystemPrompt); sys != "" {
+		params["developerInstructions"] = sys
+	}
+	applyThreadSelectionParams(params, spec.Selection, spec.MCPServers, sandbox, spec.ExtraEnv)
 
 	method := "thread/start"
 	if spec.ResumeCursor != "" {
@@ -636,7 +639,7 @@ func (d *Driver) StartSession(ctx context.Context, spec runtime.StartSpec) (runt
 	return s, nil
 }
 
-func applyThreadSelectionParams(params map[string]any, sel *sessionv1.ModelSelection, mcpServers []runtime.MCPServer) {
+func applyThreadSelectionParams(params map[string]any, sel *sessionv1.ModelSelection, mcpServers []runtime.MCPServer, sandbox string, extraEnv map[string]string) {
 	config := map[string]any{}
 	if sel != nil {
 		if sel.Model != "" && sel.Model != "default" {
@@ -659,6 +662,47 @@ func applyThreadSelectionParams(params map[string]any, sel *sessionv1.ModelSelec
 			servers[m.Name] = map[string]any{"command": m.Command, "args": m.Args, "env": m.Env}
 		}
 		config["mcp_servers"] = servers
+	}
+	if sock := strings.TrimSpace(extraEnv["HERMESH_TOOLS_SOCKET"]); sock != "" {
+		// Codex's default shell_environment_policy scrubs *TOKEN*/*KEY*/*SECRET*
+		// variables (stripping HERMESH_TOOLS_TOKEN), and login shells (-lc) run
+		// ~/.zprofile / path_helper which can reorder an older global hermesh
+		// ahead of <session-bin>/hermesh.
+		setEnv := map[string]string{"HERMESH_TOOLS_SOCKET": sock}
+		for _, k := range []string{"HERMESH_TOOLS_TOKEN", "HERMESH_SESSION", "PATH"} {
+			if v := extraEnv[k]; v != "" {
+				setEnv[k] = v
+			}
+		}
+		config["allow_login_shell"] = false
+		config["shell_environment_policy"] = map[string]any{"set": setEnv}
+		if sandbox != "danger-full-access" && filepath.IsAbs(sock) && !strings.HasPrefix(sock, `\\`) {
+			baseProfile := ":workspace"
+			if sandbox == "read-only" {
+				baseProfile = ":read-only"
+			}
+			unixSockets := map[string]any{filepath.Clean(sock): "allow"}
+			if resolved, err := filepath.EvalSymlinks(sock); err == nil && resolved != "" {
+				unixSockets[resolved] = "allow"
+			}
+			// Top-level "sandbox" overrides default_permissions and clears
+			// activePermissionProfile in Codex app-server, so let the named
+			// profile carry both the base sandbox (:workspace / :read-only)
+			// and the local AF_UNIX tools socket allowlist without opening internet.
+			delete(params, "sandbox")
+			config["features"] = map[string]any{"network_proxy": true}
+			config["default_permissions"] = "hermesh"
+			config["permissions"] = map[string]any{
+				"hermesh": map[string]any{
+					"extends": baseProfile,
+					"network": map[string]any{
+						"enabled":      true,
+						"mode":         "limited",
+						"unix_sockets": unixSockets,
+					},
+				},
+			}
+		}
 	}
 	if len(config) > 0 {
 		params["config"] = config

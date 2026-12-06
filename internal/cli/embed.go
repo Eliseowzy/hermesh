@@ -252,9 +252,9 @@ var toolCommands = [][]string{
 	{"message", "send"}, {"message", "list"}, {"message", "ack"}, {"message", "status"}, {"message", "contacts"},
 }
 
-// localFlags read this computer's files or stdin, which a remote caller
-// cannot use.
-var localFlags = map[string]bool{"file": true, "prompt-file": true, "message-file": true, "output": true, "help": true}
+// localFlags read this computer's files or stdin, or apply only inside a local
+// coding session, which a remote caller cannot use.
+var localFlags = map[string]bool{"file": true, "prompt-file": true, "message-file": true, "include-self": true, "output": true, "help": true}
 
 // herCommands are Her's beside toolCommands (docs/her-team.md §6.3): the MCP
 // gateway's agents don't get them yet.
@@ -289,7 +289,7 @@ func tools(paths [][]string) []Tool {
 				return
 			}
 			p := ToolParam{Name: strings.ReplaceAll(f.Name, "-", "_"), Flag: f.Name, Help: f.Usage, Default: f.DefValue,
-				Required: slices.Contains(f.Annotations[cobra.BashCompOneRequiredFlag], "true")}
+				Required: slices.Contains(f.Annotations[cobra.BashCompOneRequiredFlag], "true") || (t.Name == "session_search" && f.Name == "query")}
 			switch f.Value.Type() {
 			case "bool":
 				p.Type = "boolean"

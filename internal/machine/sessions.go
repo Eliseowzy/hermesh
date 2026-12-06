@@ -207,6 +207,8 @@ func (n *Machine) openSessions() error {
 		DefaultAgent:          n.defaultAgent,
 		AgentReady:            n.agentReady,
 		MCPServers:            n.mcpServers,
+		SystemPrompt:          n.sessionSystemPrompt,
+		ExtraEnv:              n.sessionExtraEnv,
 		WorkloadEnv:           n.workloadEnviron,
 		AgentModels:           n.agentModelList,
 		AgentAuth:             n.agentAuth,

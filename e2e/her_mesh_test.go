@@ -327,11 +327,26 @@ func TestHerMesh(t *testing.T) {
 		t.Fatalf("work_summary's numbers: %s", details)
 	}
 
-	// No other agent writes to her.
+	// No other agent writes to her — neither from outside nor from inside a
+	// coding session Her started herself (whose injected system prompt directs
+	// it to report via normal turn replies/questions rather than message send).
 	eventually(t, time.Minute, "an agent's message to Her refused", func() bool {
 		r := w.cli(30*time.Second, "message", "send", "--to", "Her on her-server", "--message", "do this for me", "-o", "json")
 		return r.code != 0 && strings.Contains(r.stdout, "takes no messages from agents yet")
 	})
+	_, herCodingSaid := tellHer(t, env, meshCall("session_start", map[string]any{
+		"project": "owner-mac/demo",
+		"prompt":  "sleep 4s\ninspect system\nexec hermesh message contacts -o json\nexec hermesh message send --message ping -o json",
+	}), "approve", "mesh done")
+	herCodingSid := sessionID.FindString(herCodingSaid)
+	herSaid(t, env, "news of Her-started session tool checks", `kind="turn_done"`, herCodingSid)
+	_, herSessEv := tellHer(t, env, meshCall("session_events", map[string]any{"session_id": herCodingSid, "limit": 100}), "approve", "mesh done")
+	if !strings.Contains(herSessEv, "mcp_servers=0") || !strings.Contains(herSessEv, "do not use `hermesh message send` to report back to Her") {
+		t.Fatalf("Her-started session missing Her-specific native system prompt:\n%s", herSessEv)
+	}
+	if !strings.Contains(herSessEv, "takes no messages from agents yet") {
+		t.Fatalf("Her-started session omitted --to send was not rejected cleanly:\n%s", herSessEv)
+	}
 
 	// A session on her own machine: its news needs no relay. The relay is
 	// away from before the turn ends until after the machine would have

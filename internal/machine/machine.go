@@ -79,6 +79,13 @@ type Config struct {
 	// Updater manages self-updates of Hermesh on this machine; nil when
 	// unavailable (e.g. unit tests without an updater).
 	Updater Updater
+	// MeshPeers, when set by an in-process Owner, lists all machines in the
+	// owner's mesh with live clients for online remote machines, enabling
+	// cross-machine read-only session inspection over sessionTools.
+	MeshPeers func(ctx context.Context, targetMachine string) ([]ToolMachine, error)
+	// CachedSession, when set by an in-process Owner, returns a locally cached
+	// session projection when a remote machine is offline.
+	CachedSession func(sessionID string) *sessionv1.SessionProjection
 	// TestBeforeHer makes this machine act as a hermeshd from before Her
 	// (before 0.1.5), for the end-to-end tests of an app newer than its
 	// machine (docs/version-skew.md §6.7): its status carries no Her, and
@@ -328,6 +335,7 @@ func (n *Machine) Close() error {
 	n.stopProviderManager()
 	n.screen.Stop()
 	n.stopHerLink()
+	n.tools.closePeer()
 	n.her.Stop()
 	if n.sessions != nil {
 		_ = n.sessions.Close()

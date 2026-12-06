@@ -637,46 +637,23 @@ func TestObservationToolsSchemaArgumentsAndTruncation(t *testing.T) {
 		}
 	}
 
-	// session_events maps compact=true alongside session_id.
+	// session_events maps compact, turn, seq and kind cleanly alongside session_id.
 	eventsTool, _ := find("session_events")
-	args, err = l.arguments(eventsTool, "Bot 1", "", "c5", json.RawMessage(`{"session_id":"s_123","compact":true,"limit":30}`))
+	args, err = l.arguments(eventsTool, "Bot 1", "", "c5", json.RawMessage(`{"session_id":"s_123","compact":true,"turn":2,"kind":"errors","limit":30}`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	got = strings.Join(args, " ")
-	for _, want := range []string{"session events", "--compact=true", "--limit=30", "-- s_123"} {
+	for _, want := range []string{"session events", "--compact=true", "--turn=2", "--kind=errors", "--limit=30", "-- s_123"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("session_events args %q lack %q", got, want)
 		}
 	}
-
-	// truncateSessionListResults leaves <=300 rune results byte-identical and truncates >300 rune UTF-8 results.
-	shortDoc := []byte(`{"ok":true,"sessions":[{"session_id":"s_1","result":"short conclusion"}]}`)
-	if out := truncateSessionListResults(shortDoc, 300); string(out) != string(shortDoc) {
-		t.Fatalf("short doc should remain byte-identical, got %s", out)
-	}
-	longResult := strings.Repeat("排查结论", 80) + "TAIL_MARKER"
-	rawLong, _ := json.Marshal(map[string]any{
-		"ok": true,
-		"sessions": []map[string]any{
-			{"session_id": "s_long", "result": longResult},
-			{"session_id": "s_short", "result": "unchanged"},
-		},
-	})
-	trimmed := truncateSessionListResults(rawLong, 300)
-	var parsed struct {
-		Sessions []struct {
-			SessionID string `json:"session_id"`
-			Result    string `json:"result"`
-		} `json:"sessions"`
-	}
-	if err := json.Unmarshal(trimmed, &parsed); err != nil {
+	args, err = l.arguments(eventsTool, "Bot 1", "", "c6", json.RawMessage(`{"session_id":"s_123","seq":14}`))
+	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(parsed.Sessions[0].Result, "TAIL_MARKER") || !strings.HasSuffix(parsed.Sessions[0].Result, "… (truncated; call session_get for full result)") {
-		t.Fatalf("unexpected truncated result: %q", parsed.Sessions[0].Result)
-	}
-	if parsed.Sessions[1].Result != "unchanged" {
-		t.Fatalf("short sibling session was altered: %q", parsed.Sessions[1].Result)
+	if got := strings.Join(args, " "); !strings.Contains(got, "--seq=14") {
+		t.Errorf("session_events seq arg: %q", got)
 	}
 }

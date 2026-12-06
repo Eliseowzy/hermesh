@@ -130,6 +130,15 @@ func TestClassifyCommand(t *testing.T) {
 		"go test ./...",
 		"pnpm typecheck && pnpm test",
 		"rg foo internal | head -n 20",
+		"hermesh --help",
+		"hermesh project list -o json",
+		"hermesh -o json session search auth",
+		"hermesh session events s_123 --compact | head -n 30",
+		"hermesh session diff s_123 --stat",
+		"hermesh session search Stripe 2>&1",
+		"hermesh project list 2>/dev/null",
+		"hermesh message contacts",
+		"hermesh message send --message 'status update'",
 	}
 	for _, c := range routine {
 		if got := ClassifyCommand(c); got != RiskRoutine {
@@ -141,8 +150,11 @@ func TestClassifyCommand(t *testing.T) {
 		"npm install lodash",
 		"git commit -m 'update'",
 		"echo hello > out.txt",
+		"echo hello 2> err.txt",
 		"python3 scripts/migrate.py",
 		"ls | xargs rm",
+		"hermesh session start --project demo --prompt 'hi'",
+		"hermesh --socket /tmp/hermeshd.sock session list",
 	}
 	for _, c := range standard {
 		if got := ClassifyCommand(c); got != RiskStandard {
@@ -190,6 +202,26 @@ func TestEvaluateToolMatrix(t *testing.T) {
 	})
 	if !dec.Allow {
 		t.Fatalf("Plan mode read-only git status should allow, got %+v", dec)
+	}
+	if d := EvaluateTool(ToolEvalInput{
+		Category:        "command",
+		ToolName:        "Bash",
+		Command:         "hermesh message send --message 'hi'",
+		EffectiveMode:   identityv1.RuntimeMode_RUNTIME_MODE_AUTO,
+		InteractionMode: sessionv1.InteractionMode_INTERACTION_MODE_PLAN,
+		Sandbox:         sandbox,
+	}); !d.DenyImmediately {
+		t.Fatalf("Plan mode must deny hermesh message send, got %+v", d)
+	}
+	if d := EvaluateTool(ToolEvalInput{
+		Category:        "command",
+		ToolName:        "Bash",
+		Command:         "hermesh message send --message 'hi'",
+		EffectiveMode:   identityv1.RuntimeMode_RUNTIME_MODE_SUPERVISED,
+		InteractionMode: sessionv1.InteractionMode_INTERACTION_MODE_CODE,
+		Sandbox:         sandbox,
+	}); !d.NeedsApproval {
+		t.Fatalf("Supervised mode must require approval for hermesh message send, got %+v", d)
 	}
 
 	// 2. Supervised requires approval for workspace writes, unless ruleKey is in AllowedRuleKeys.

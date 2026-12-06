@@ -712,10 +712,12 @@ button.wb-h:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .dlv-switch button:disabled{opacity:.4;cursor:default}
 .dlv-pic{flex:1;min-height:0;display:grid;place-items:center;padding:18px}
 .dlv-pic img{max-width:100%;max-height:100%;border-radius:8px;box-shadow:0 6px 22px rgba(0,0,0,.14)}
-.dlv-foot{flex:none;display:flex;align-items:center;gap:10px;padding:10px 14px;border-top:.5px solid var(--sep)}
-.dlv-said{flex:1;min-width:0;display:flex;flex-direction:column;font-size:13px}
-.dlv-said b{font-size:12px;font-weight:600;color:var(--l2)}
-.dlv-said span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--l1)}
+.dlv-note{display:flex;align-items:flex-start;gap:9px;margin-bottom:14px;padding:8px 12px;border-radius:10px;background:var(--bot-reply,var(--fill));box-shadow:inset 0 0 0 .5px var(--sep);font-size:13px;line-height:1.45}
+.dlv-note.bar{flex:none;margin:0;border-radius:0;box-shadow:none;border-bottom:.5px solid var(--sep)}
+.dlv-note-in{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.dlv-note-in b{font-size:11.5px;font-weight:600;color:var(--l2)}
+.dlv-note-in span{color:var(--l1);overflow-wrap:anywhere}
+.dlv-note.bar .dlv-note-in span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 /* Her's page (docs/her-panel-demo.html): three tabs under her name, and under each one kind of thing. Her work and
    her abilities are cards, each only a way in: panes of glass over a field of Her's own colours. Her settings are

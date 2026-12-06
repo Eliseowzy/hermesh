@@ -78,15 +78,23 @@ test("Her: the files she sent, listed apart, each version as sent, and the way b
   await preview.getByRole("radio", { name: "第 2 版" }).click();
   await expect(preview).toContainText("第二版：营收和利润。", { timeout: 30_000 });
   await expect(preview).not.toContainText("初稿");
+  // Source toggle in the preview toolbar: Markdown switches between rendered prose and raw marks.
+  const srcBtn = preview.getByRole("button", { name: "源码" });
+  await srcBtn.click();
+  await expect(preview.locator("pre.fpv-text")).toContainText("# 季度报告");
+  await srcBtn.click();
+  await expect(preview.locator("pre.fpv-text")).toHaveCount(0);
 
-  // Show in Conversation: the preview closes, and the message comes into view, marked a moment.
+  // Show in Conversation (toolbar icon): the preview closes, and the message comes into view, marked a moment.
   await preview.getByRole("button", { name: "在对话中查看" }).click();
   await expect(preview).toBeHidden();
   await expect(log.locator(".rtn-flash")).toHaveCount(1, { timeout: 10_000 });
 
-  // Reply from a row: the composer quotes the file, and Her is told which file it is.
-  await row.hover();
-  await row.getByRole("button", { name: "回复，让 Her 接着改" }).click();
+  // Reply from the preview toolbar: the composer quotes the file, and Her is told which file it is.
+  await row.getByRole("button", { name: /^打开/ }).click();
+  await expect(preview).toBeVisible();
+  await preview.getByRole("button", { name: "回复，让 Her 接着改" }).click();
+  await expect(preview).toBeHidden();
   const bar = page.getByTestId("her-reply-bar");
   await expect(bar).toContainText("季度报告.md");
   await expect(composer).toBeFocused();

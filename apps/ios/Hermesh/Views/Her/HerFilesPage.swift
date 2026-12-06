@@ -6,8 +6,8 @@ import SwiftUI
 // The files Her sent, in a place of their own (docs/her-deliverables.md §3.3): a page pushed from her page's top,
 // as the Mac's panel lists them. Newest first, searched and filtered by her, grouped here by time or by what each
 // came from; a file sent again from the same path is one row, its versions under it. A file opens on a page of its
-// own, from the copy her kept of it as it was sent, with what Her said with it, Show in Conversation and Reply under
-// it. Three tabs: all of them, documents (what is read: reports, sheets, slides, PDF, Markdown, code and the rest), and
+// own, from the copy her kept of it as it was sent, with Her's words at the head of the text and Reply, Show in
+// Conversation and Share in the bar. Three tabs: all of them, documents (what is read: reports, sheets, slides, PDF, Markdown, code and the rest), and
 // media (pictures, video and audio), the media as a grid. Once read, a file is kept on this iPhone by its hash, so it opens while her machine is offline too.
 // Where the files came from is not on their rows: the glass button at the top right opens a sheet from the bottom, half
 // the screen and dragged up for all, listing the routines and sessions that sent files, the latest first, to show one
@@ -454,8 +454,8 @@ private struct HerFileThumb: View {
     }
 }
 
-/// A version of a file on a page of its own: what it shows as, the switch between versions, and under it what Her
-/// said with it, Show in Conversation and Reply.
+/// A version of a file on a page of its own: what it shows as, the switch between versions, Her's words at the head of
+/// its text, and Reply, Show in Conversation and Share in the bar.
 private struct HerDeliveryPage: View {
     @Environment(\.dismiss) private var dismiss
     let chat: HerChat
@@ -472,8 +472,9 @@ private struct HerDeliveryPage: View {
     var body: some View {
         let v = file.versions[version]
         let earlier = bot.sessionID != nil && v.sessionID != bot.sessionID
+        let words = v.text?.trimmingCharacters(in: .whitespacesAndNewlines)
         NavigationStack {
-            content
+            content(v, words: words?.isEmpty == false ? words : nil)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .safeAreaInset(edge: .top, spacing: 0) {
                     if file.versions.count > 1 {
@@ -486,36 +487,28 @@ private struct HerDeliveryPage: View {
                         .accessibilityIdentifier("her-delivery-versions")
                     }
                 }
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack(alignment: .top, spacing: 10) {
-                            HerAvatar(size: 30)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("\(bot.name) · \(v.sentAt, format: .dateTime.month().day().hour().minute())").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                                if let words = v.text { Text(words).font(.subheadline).lineLimit(2).accessibilityIdentifier("her-delivery-words") }
-                            }
-                        }
-                        HStack(spacing: 8) {
-                            if !earlier {
-                                Button { show(version) } label: { Label("Show in Conversation", systemImage: "text.bubble").lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity) }
-                                    .buttonStyle(.glass).controlSize(.large)
-                                    .accessibilityIdentifier("her-delivery-show")
-                            }
-                            Button { reply(version) } label: { Label("Reply", systemImage: "arrowshape.turn.up.left").frame(maxWidth: .infinity) }
-                                .buttonStyle(.glassProminent).controlSize(.large)
-                                .accessibilityIdentifier("her-delivery-reply")
-                        }
-                    }
-                    .padding(14)
-                    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-                    .padding(.horizontal, 10).padding(.bottom, 8)
-                }
                 .navigationTitle(file.name)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     CloseButton()
-                    ToolbarItem(placement: .primaryAction) {
-                        if let url { ShareLink(item: url).accessibilityIdentifier("her-delivery-share") }
+                    if !earlier {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button { show(version) } label: { Image(systemName: "text.bubble") }
+                                .accessibilityLabel(String(localized: "Show in Conversation"))
+                                .accessibilityIdentifier("her-delivery-show")
+                        }
+                        ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { reply(version) } label: { Image(systemName: "arrowshape.turn.up.left") }
+                            .accessibilityLabel(String(localized: "Reply"))
+                            .accessibilityIdentifier("her-delivery-reply")
+                    }
+                    if let url {
+                        ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                        ToolbarItem(placement: .topBarTrailing) {
+                            ShareLink(item: url).accessibilityIdentifier("her-delivery-share")
+                        }
                     }
                 }
         }
@@ -523,9 +516,10 @@ private struct HerDeliveryPage: View {
         .task(id: v.seq) { await read(v) }
     }
 
-    @ViewBuilder private var content: some View {
+    @ViewBuilder private func content(_ v: HerDelivery, words: String?) -> some View {
         if let read = text {
             ScrollView {
+                if let words { note(v, words: words) }
                 switch read.1 {
                 case .markdown:
                     MarkdownText(text: read.0, lazy: true).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20)
@@ -534,6 +528,7 @@ private struct HerDeliveryPage: View {
                 }
             }
             .contentMargins(.top, 13, for: .scrollContent)
+            .contentMargins(.bottom, 34, for: .scrollContent)
             .accessibilityIdentifier("her-delivery-text")
         } else if let url {
             HerQuickLook(url: url).ignoresSafeArea(edges: .bottom)
@@ -542,6 +537,26 @@ private struct HerDeliveryPage: View {
         } else {
             ProgressView()
         }
+    }
+
+    private func note(_ v: HerDelivery, words: String) -> some View {
+        HStack(alignment: .top, spacing: 9) {
+            HerAvatar(size: 24)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(bot.name) · \(v.sentAt, format: .dateTime.month().day().hour().minute())")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Text(words)
+                    .font(.subheadline)
+                    .foregroundStyle(.primary)
+                    .accessibilityIdentifier("her-delivery-words")
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 9)
+        .background(Palette.reply, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.separator, lineWidth: 0.5))
+        .padding(.horizontal, 20).padding(.bottom, 6)
     }
 
     private func read(_ v: HerDelivery) async {

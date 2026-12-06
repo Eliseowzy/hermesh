@@ -545,7 +545,7 @@ function Thumb({ file, fresh, enabled, onOpen }: { file: DeliveredFile; fresh: b
   );
 }
 
-/** A version of a file over the window: what it shows as, the switch between versions, and what Her said with it. */
+/** A version of a file over the window: its toolbar actions, the switch between versions, and what Her said with it. */
 function DeliveryPreview({ bot, file, version, now, canOpen, onVersion, act, onClose }: {
   bot: BotSummary;
   file: DeliveredFile;
@@ -561,7 +561,9 @@ function DeliveryPreview({ bot, file, version, now, canOpen, onVersion, act, onC
   const v = file.versions[version];
   const n = file.versions.length;
   const kind = shows(file);
+  const [source, setSource] = useState(false);
   const [read, setRead] = useState<{ seq: number; bytes: Uint8Array } | { seq: number; error: string } | null>(null);
+  useEffect(() => setSource(false), [file.path]);
   useEffect(() => {
     if (kind === "none" || !v) return;
     let live = true;
@@ -578,6 +580,19 @@ function DeliveryPreview({ bot, file, version, now, canOpen, onVersion, act, onC
   useEffect(() => () => void (picture && URL.revokeObjectURL(picture)), [picture]);
   if (!v) return null;
   const earlier = !!bot.session_id && v.session_id !== bot.session_id;
+  const words = v.text?.trim() ?? "";
+  const inFlow = kind === "markdown" || kind === "text";
+  const note = words ? (
+    <div className={`dlv-note ${inFlow ? "" : "bar"}`}>
+      <BotAvatar bot={bot} size={22} />
+      <div className="dlv-note-in">
+        <b>
+          {bot.name} · {momentText(new Date(v.sent_at), now)}
+        </b>
+        <span>{words}</span>
+      </div>
+    </div>
+  ) : null;
   const body = (() => {
     if (kind === "none") return <div className="fpv-msg">{t("files.noPreview")}</div>;
     if (!read || read.seq !== v.seq) return <div className="fpv-msg"><span className="mini-spin" /></div>;
@@ -587,7 +602,10 @@ function DeliveryPreview({ bot, file, version, now, canOpen, onVersion, act, onC
     const text = new TextDecoder().decode(read.bytes);
     return (
       <div className="fpv-read">
-        <div className="fpv-col">{kind === "markdown" ? <Markdown text={text} mode="document" /> : <pre className="fpv-text sel-text">{text}</pre>}</div>
+        <div className="fpv-col">
+          {note}
+          {kind === "markdown" && !source ? <Markdown text={text} mode="document" /> : <pre className="fpv-text sel-text">{text}</pre>}
+        </div>
       </div>
     );
   })();
@@ -602,6 +620,25 @@ function DeliveryPreview({ bot, file, version, now, canOpen, onVersion, act, onC
               {n > 1 && ` · ${t("files.version", { n: n - version })}${version === 0 ? t("files.latestMark") : ""}`}
             </small>
           </span>
+          {kind === "markdown" && (
+            <button
+              className={`tb ${source ? "on" : ""}`}
+              aria-label={t("preview.source")}
+              title={source ? t("preview.rendered") : t("preview.source")}
+              aria-pressed={source}
+              onClick={() => setSource(!source)}
+            >
+              <Icon name="code" />
+            </button>
+          )}
+          {!earlier && (
+            <button className="tb" aria-label={t("files.show")} title={t("files.show")} onClick={() => act.show(file, version)}>
+              <Icon name="bubble" />
+            </button>
+          )}
+          <button className="tb" aria-label={t("files.reply")} title={t("files.reply")} onClick={() => act.reply(file, version)}>
+            <Icon name="reply" />
+          </button>
           <button className="tb" aria-label={t("files.download")} title={t("files.download")} onClick={() => act.download(file, version)}>
             <Icon name="arrowD" />
           </button>
@@ -618,27 +655,9 @@ function DeliveryPreview({ bot, file, version, now, canOpen, onVersion, act, onC
             ))}
           </div>
         )}
+        {!inFlow && note}
         <div className="fpv-body" tabIndex={-1} ref={(el) => el?.setAttribute("autofocus", "")}>
           {body}
-        </div>
-        <div className="dlv-foot">
-          <BotAvatar bot={bot} size={28} />
-          <span className="dlv-said">
-            <b>
-              {bot.name} · {momentText(new Date(v.sent_at), now)}
-            </b>
-            {v.text && <span>{v.text}</span>}
-          </span>
-          {!earlier && (
-            <button className="btn" onClick={() => act.show(file, version)}>
-              <Icon name="bubble" className="sm" />
-              {t("files.show")}
-            </button>
-          )}
-          <button className="btn primary" onClick={() => act.reply(file, version)}>
-            <Icon name="reply" className="sm" />
-            {t("files.replyShort")}
-          </button>
         </div>
       </div>
     </Dialog>,

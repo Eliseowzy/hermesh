@@ -172,9 +172,15 @@ test("a reply's files are tags opening side panel tabs; a page runs there offlin
   await expect(tabs).toHaveCount(3);
   await expect(panel.locator(".sfp-tab.on")).toHaveText("README.md");
   await expect(panel.getByTestId("file-markdown")).toContainText("site");
-  fs.writeFileSync(path.join(folder, "README.md"), "# site refreshed\n");
+  fs.writeFileSync(
+    path.join(folder, "README.md"),
+    "# site refreshed\n\n| 方法 | 优势 |\n|---|---|\n| 检查<br>测试 | 速度快<br/>成本低 |\n\n<details open><summary><b>FAQ</b></summary>\n\nPress <kbd>K</kbd>.\n\n</details>\n",
+  );
   await panel.getByRole("button", { name: "刷新" }).click();
-  await expect(panel.getByTestId("file-markdown")).toContainText("site refreshed");
+  const fileMd = panel.getByTestId("file-markdown");
+  await expect(fileMd).toContainText("site refreshed");
+  await expect(fileMd.locator("td br")).toHaveCount(2);
+  await expect(fileMd.locator("details.md-details kbd")).toHaveText("K");
 
   // Refreshing a page tab reloads the HTML prototype and its title from the remote machine without reopening.
   await panel.locator('.sfp-tab[data-path="docs/demo.html"]').click();

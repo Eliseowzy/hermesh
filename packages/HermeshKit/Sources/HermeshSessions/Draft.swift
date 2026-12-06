@@ -6,23 +6,40 @@ import Foundation
 // draft.ts, and of what the Mac app asks of remend.
 
 private let fence = #/^ {0,3}(```|~~~)/#
+private let blockHTMLContainerTag = #/<!--[\s\S]*?-->|<(\/?)([A-Za-z][A-Za-z0-9:-]*)\b[^<>]*?(\/?)>/#
+private let blockHTMLContainers: Set<String> = ["details", "table", "blockquote", "div", "ul", "ol", "dl", "section"]
+
+private func updateBlockHTMLStack(_ line: Substring, stack: inout [String]) {
+    guard line.contains("<") else { return }
+    for m in line.matches(of: blockHTMLContainerTag) {
+        guard let rawName = m.output.2?.lowercased(), blockHTMLContainers.contains(rawName) else { continue }
+        if m.output.3 == "/" { continue }
+        if m.output.1 == "/" {
+            if let idx = stack.lastIndex(of: rawName) { stack.remove(at: idx) }
+        } else {
+            stack.append(rawName)
+        }
+    }
+}
 
 /// Splits Markdown into blocks that parse the same alone: at a blank line
-/// followed by an unindented line, outside code fences (an indented line
-/// may go on a list item).
+/// followed by an unindented line, outside code fences and open HTML block
+/// containers (an indented line may go on a list item).
 public func splitBlocks(_ text: String) -> [String] {
     var blocks: [String] = []
     var cur: [Substring] = []
     var open = ""
+    var htmlStack: [String] = []
     var blank = false
     for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
         let f = line.firstMatch(of: fence).map { String($0.output.1) }
-        if open.isEmpty, blank, !line.trimmingCharacters(in: .whitespaces).isEmpty, !(line.first?.isWhitespace ?? false), !cur.isEmpty {
+        if open.isEmpty, htmlStack.isEmpty, blank, !line.trimmingCharacters(in: .whitespaces).isEmpty, !(line.first?.isWhitespace ?? false), !cur.isEmpty {
             blocks.append(cur.joined(separator: "\n"))
             cur = []
         }
         if let f { open = open.isEmpty ? f : f == open ? "" : open }
-        blank = open.isEmpty && line.trimmingCharacters(in: .whitespaces).isEmpty
+        else if open.isEmpty { updateBlockHTMLStack(line, stack: &htmlStack) }
+        blank = open.isEmpty && htmlStack.isEmpty && line.trimmingCharacters(in: .whitespaces).isEmpty
         cur.append(line)
     }
     blocks.append(cur.joined(separator: "\n"))
@@ -63,6 +80,13 @@ public func closingOpenMarks(_ block: String) -> String {
     // [text](https://exa… → text; [text… → text
     if let m = s.firstMatch(of: #/\[([^\[\]]*)\]\([^)]*$/#) ?? s.firstMatch(of: #/\[([^\[\]]*)$/#) {
         s.replaceSubrange(m.range, with: m.output.1)
+    }
+    // Hide an unfinished trailing HTML tag or comment (`速度快<br`, `<!-- note`) outside inline code.
+    if let m = s.firstMatch(of: #/(?:<!--(?!-->)[^<]*|<\/?[A-Za-z][^>\n]*)$/#) {
+        let prefixTicks = s[..<m.range.lowerBound].filter { $0 == "`" }.count
+        if prefixTicks % 2 == 0 {
+            s.removeSubrange(m.range)
+        }
     }
     var code = false
     var stars = 0, singles = 0, tildes = 0
@@ -408,4 +432,211 @@ public func isTallStageImage(width: Int, height: Int) -> Bool {
 /// warranting a readable width floor, top-aligned first-screen crop, and subtle badge inline.
 public func isUltraLongImage(width: Int, height: Int) -> Bool {
     width > 0 && height > 0 && Double(width) / Double(height) < ultraLongImageRatio
+}
+
+// MARK: - Safe GFM HTML classification (shared with Markdown.swift)
+
+public enum GFMInlineTag: Equatable, Sendable {
+    case bold
+    case italic
+    case strikethrough
+    case code
+    case kbd
+    case mark
+    case underline
+    case superscript
+    case subscriptTag
+    case link
+    case neutral
+}
+
+public enum ParsedInlineHTML: Equatable, Sendable {
+    case comment
+    case lineBreak
+    case styleOpen(GFMInlineTag, href: String?)
+    case styleClose(GFMInlineTag)
+    case image(src: String, alt: String)
+    case ignoredKnownTag
+    case literal(String)
+}
+
+private let knownNonTextHTMLTags: Set<String> = [
+    "a", "abbr", "address", "applet", "area", "article", "aside", "audio",
+    "b", "base", "bdi", "bdo", "big", "blink", "blockquote", "body", "br", "button",
+    "canvas", "caption", "center", "cite", "code", "col", "colgroup",
+    "data", "datalist", "dd", "del", "details", "dfn", "dialog", "div", "dl", "dt",
+    "em", "embed", "fieldset", "figcaption", "figure", "font", "footer", "form", "frame", "frameset",
+    "h1", "h2", "h3", "h4", "h5", "h6", "head", "header", "hgroup", "hr", "html",
+    "i", "iframe", "img", "input", "ins", "kbd", "label", "legend", "li", "link",
+    "main", "map", "mark", "marquee", "math", "menu", "meta", "meter", "nav", "noscript",
+    "object", "ol", "optgroup", "option", "output", "p", "picture", "portal", "pre", "progress",
+    "q", "rp", "rt", "ruby", "s", "samp", "script", "search", "section", "select", "slot", "small",
+    "source", "span", "strike", "strong", "style", "sub", "summary", "sup", "svg",
+    "table", "tbody", "td", "template", "textarea", "tfoot", "th", "thead", "time", "title", "tr", "track", "tt",
+    "u", "ul", "var", "video", "wbr",
+]
+
+private let singleHTMLTagRE = #/^<(\/?)([A-Za-z][A-Za-z0-9:-]*)(\s[^<>]*?)?(\/?)>$/#
+private let htmlAttrRE = #/([A-Za-z_:][A-Za-z0-9_.:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/#
+
+public func parseHTMLAttribute(_ attrs: Substring, name: String) -> String? {
+    let target = name.lowercased()
+    for m in attrs.matches(of: htmlAttrRE) {
+        if m.output.1.lowercased() == target {
+            let raw = m.output.2 ?? m.output.3 ?? m.output.4 ?? ""
+            return decodeBasicHTMLEntities(String(raw))
+        }
+    }
+    return nil
+}
+
+public func decodeBasicHTMLEntities(_ s: String) -> String {
+    guard s.contains("&") else { return s }
+    return s
+        .replacingOccurrences(of: "&quot;", with: "\"")
+        .replacingOccurrences(of: "&#39;", with: "'")
+        .replacingOccurrences(of: "&apos;", with: "'")
+        .replacingOccurrences(of: "&lt;", with: "<")
+        .replacingOccurrences(of: "&gt;", with: ">")
+        .replacingOccurrences(of: "&amp;", with: "&")
+}
+
+private func classifyInlineTag(_ name: String) -> GFMInlineTag? {
+    switch name {
+    case "b", "strong": return .bold
+    case "i", "em", "cite", "dfn", "var": return .italic
+    case "s", "del", "strike": return .strikethrough
+    case "code", "tt", "samp": return .code
+    case "kbd": return .kbd
+    case "mark": return .mark
+    case "u", "ins": return .underline
+    case "sup": return .superscript
+    case "sub": return .subscriptTag
+    case "a": return .link
+    case "span", "abbr", "q", "ruby", "rt", "rp", "picture", "source", "small", "subhead": return .neutral
+    default: return nil
+    }
+}
+
+/// Classifies a single `InlineHTML` token from `swift-markdown`, mapping GFM semantic tags to styles/breaks,
+/// stripping comments and unsafe HTML tags, and keeping non-HTML angle tokens (`<User>`, `<task>`) literal.
+public func parseInlineHTML(_ raw: String) -> ParsedInlineHTML {
+    let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    if trimmed.hasPrefix("<!--") && trimmed.hasSuffix("-->") { return .comment }
+    guard let m = trimmed.wholeMatch(of: singleHTMLTagRE) else { return .literal(raw) }
+    let closing = m.output.1 == "/"
+    let name = m.output.2.lowercased()
+    let attrs = m.output.3 ?? ""
+    let selfClosing = m.output.4 == "/"
+
+    if name == "br" && !closing { return .lineBreak }
+    if name == "img" && !closing {
+        let src = parseHTMLAttribute(attrs, name: "src") ?? ""
+        let alt = parseHTMLAttribute(attrs, name: "alt") ?? ""
+        return .image(src: src, alt: alt)
+    }
+    if let inlineKind = classifyInlineTag(name) {
+        if selfClosing { return .ignoredKnownTag }
+        if closing { return .styleClose(inlineKind) }
+        let href = inlineKind == .link ? parseHTMLAttribute(attrs, name: "href") : nil
+        return .styleOpen(inlineKind, href: href)
+    }
+    if knownNonTextHTMLTags.contains(name) { return .ignoredKnownTag }
+    return .literal(raw)
+}
+
+private let htmlCommentsOnlyRE = #/^(?:\s*<!--[\s\S]*?-->\s*)+$/#
+private let htmlBrOnlyRE = #/^(?:\s*<br\s*\/?>\s*)+$/#.ignoresCase()
+private let htmlHrOnlyRE = #/^\s*<hr\b[^<>]*\/?>\s*$/#.ignoresCase()
+private let detailsOpenHeadRE = #/^\s*<details(\b[^<>]*)?>/#.ignoresCase()
+private let detailsCloseTailRE = #/<\/details>\s*$/#.ignoresCase()
+private let summaryPairRE = #/^\s*<summary\b[^<>]*>([\s\S]*?)<\/summary>/#.ignoresCase()
+
+public func isIgnorableHTMLBlock(_ raw: String) -> Bool {
+    raw.wholeMatch(of: htmlCommentsOnlyRE) != nil || raw.wholeMatch(of: htmlBrOnlyRE) != nil
+}
+
+public func isHTMLThematicBreak(_ raw: String) -> Bool {
+    raw.wholeMatch(of: htmlHrOnlyRE) != nil
+}
+
+public struct ParsedDetailsStart: Equatable, Sendable {
+    public let isOpen: Bool
+    public let summary: String
+    public let body: String
+    public let closedInSameBlock: Bool
+}
+
+public func parseDetailsStartBlock(_ raw: String) -> ParsedDetailsStart? {
+    guard let head = raw.firstMatch(of: detailsOpenHeadRE) else { return nil }
+    let attrs = head.output.1 ?? ""
+    let isOpen = attrs.firstMatch(of: #/\bopen\b/#.ignoresCase()) != nil
+    var rest = String(raw[head.range.upperBound...])
+    var closed = false
+    if let close = rest.firstMatch(of: detailsCloseTailRE) {
+        // Only treat trailing `</details>` as closing this block when inner `<details>` are balanced.
+        let inner = String(rest[..<close.range.lowerBound])
+        let opens = inner.matches(of: #/<details\b/#.ignoresCase()).count
+        let closes = inner.matches(of: #/<\/details>/#.ignoresCase()).count
+        if opens == closes {
+            rest = inner
+            closed = true
+        }
+    }
+    var summary = ""
+    if let sum = rest.firstMatch(of: summaryPairRE) {
+        summary = String(sum.output.1).trimmingCharacters(in: .whitespacesAndNewlines)
+        rest = String(rest[sum.range.upperBound...])
+    }
+    return ParsedDetailsStart(
+        isOpen: isOpen,
+        summary: summary,
+        body: rest.trimmingCharacters(in: .newlines),
+        closedInSameBlock: closed
+    )
+}
+
+public func detailsNetDelta(_ raw: String) -> Int {
+    let opens = raw.matches(of: #/<details\b/#.ignoresCase()).count
+    let closes = raw.matches(of: #/<\/details>/#.ignoresCase()).count
+    return opens - closes
+}
+
+public func parseHTMLTableBlock(_ raw: String) -> (head: [String], rows: [[String]])? {
+    guard raw.firstMatch(of: #/^\s*<table\b/#.ignoresCase()) != nil,
+          raw.firstMatch(of: #/<\/table>\s*$/#.ignoresCase()) != nil else { return nil }
+    let trRE = #/<tr\b[^<>]*>([\s\S]*?)<\/tr>/#.ignoresCase()
+    let cellRE = #/<(th|td)\b[^<>]*>([\s\S]*?)<\/\1>/#.ignoresCase()
+    var head: [String] = []
+    var rows: [[String]] = []
+    for tr in raw.matches(of: trRE) {
+        let cells = tr.output.1.matches(of: cellRE).map {
+            (isHeader: $0.output.1.lowercased() == "th", text: String($0.output.2).trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        guard !cells.isEmpty else { continue }
+        if head.isEmpty && (cells.allSatisfy(\.isHeader) || rows.isEmpty) {
+            head = cells.map(\.text)
+        } else {
+            rows.append(cells.map(\.text))
+        }
+    }
+    guard !head.isEmpty else { return nil }
+    return (head, rows)
+}
+
+public func unwrapHTMLProseBlock(_ raw: String) -> (headingLevel: Int?, inner: String)? {
+    let headingRE = #/^\s*<h([1-6])\b[^<>]*>([\s\S]*?)<\/h\1>\s*$/#.ignoresCase()
+    if let m = raw.wholeMatch(of: headingRE), let level = Int(m.output.1) {
+        return (level, String(m.output.2).trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+    let containerRE = #/^\s*<(p|div|picture)\b[^<>]*>([\s\S]*?)<\/\1>\s*$/#.ignoresCase()
+    if let m = raw.wholeMatch(of: containerRE) {
+        return (nil, String(m.output.2).trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+    return nil
+}
+
+public func startsWithKnownHTMLBlockTag(_ raw: String) -> Bool {
+    guard let m = raw.firstMatch(of: #/^\s*<\/?([A-Za-z][A-Za-z0-9:-]*)\b/#) else { return false }
+    return knownNonTextHTMLTags.contains(m.output.1.lowercased())
 }

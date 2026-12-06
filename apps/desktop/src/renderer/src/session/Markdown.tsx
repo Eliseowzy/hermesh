@@ -4,9 +4,12 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import remend from "remend";
 import type { PluggableList } from "unified";
 import type { Root as HtmlRoot, Element as HtmlElement, RootContent as HtmlContent } from "hast";
-import { resolveDocPath, sameImagePath, sessionImageRef } from "@hermesh/her-client";
+import { fileOfLink, fileView, isSessionImage, resolveDocPath, sameImagePath, sessionImageRef } from "@hermesh/her-client";
+import { FileContentKind } from "@hermesh/proto/session";
+import { sessions } from "../api";
 import {
   createMarkdownSlices,
+  FEAT_HTML,
   FEAT_IMAGE_OR_LINK,
   FEAT_MATH,
   pendingText,
@@ -14,12 +17,12 @@ import {
   unwrapCarousels,
 } from "./markdown/parse";
 import { selectRemarkPlugins, type GitAutolinkContext } from "./markdown/entities";
-import { anchors } from "./markdown/plugins";
+import { anchors, hasSummaryChild, htmlPlugins, resolveExternalImageUrl } from "./markdown/plugins";
 import { silkWipe, useStreamText, type SilkWipeState } from "./markdown/stream";
 import { MarkdownTable } from "./markdown/Table";
 import { CodeBlock, InlineCode, Link } from "./content";
-import { FilesHomeContext } from "./files/files";
-import { ReplyImagesContext, type ReplyImageItem } from "./files/images";
+import { FilesHomeContext, FilesRunContext } from "./files/files";
+import { ReplyImagesContext, useSessionImage, type ReplyImageItem } from "./files/images";
 import { SessionImageSlot } from "./files/InlineImages";
 import { knownGitHubHosts } from "./githubRefs";
 import { DraftContext, GitMarkdownContext, StreamContext } from "./scope";
@@ -29,10 +32,12 @@ export { GitMarkdownContext };
 const MermaidBlock = lazy(() => import("./markdown/Mermaid"));
 const SourceContext = createContext("");
 const BasePathContext = createContext("");
+const ModeContext = createContext<"chat" | "document" | "compact">("chat");
 
 /**
- * An agent's reply as GitHub Markdown with formulas, diagrams, callouts and footnotes, rendered as
- * React elements (raw HTML stays text, images show their alt text, so a reply never loads anything).
+ * An agent's reply or document as GitHub Flavored Markdown with safe GFM HTML, formulas, diagrams,
+ * callouts and footnotes, rendered as React elements (non-HTML `<Type>` stays text, external images
+ * load in document preview while replies keep them as alt text).
  * One component tree throughout streaming and completion: AST-aware slices keep settled blocks
  * memoized, and the block still being written is closed (remend) so nothing shows as raw Markdown
  * on its way (docs/reply-streaming.md); document-scoped references take the whole-document path.
@@ -67,35 +72,37 @@ export function Markdown({ text, streaming = false, mode = "chat", basePath = ""
 
   return (
     <StreamContext.Provider value={animate}>
-      <BasePathContext.Provider value={basePath}>
-        <ReplyImagesContext.Provider value={prepared.replyImages}>
-          <div className="md sel-text" data-mode={mode}>
-            {prepared.entries.map((entry) =>
-              entry.kind === "images" ? (
-                <SessionImageSlot key={`imgs:${entry.id}`} raw={entry.raw} />
-              ) : (
-                <Block
-                  key={entry.block.id}
-                  text={entry.block.text}
-                  pending={entry.block.pending}
-                  features={entry.features}
-                  animate={animate}
-                  prefix={prefix}
-                  offset={entry.block.id}
-                  mode={mode}
-                  inSession={inSession}
-                  basePath={basePath}
-                  explicitKey={prepared.explicitKey}
-                  allowedLinksKey={prepared.blockAllowedLinks[entry.idx] ?? ""}
-                  gitCtx={effectiveGitCtx}
-                  footnoteLabel={footnoteLabel}
-                  footnoteBackLabel={footnoteBackLabel}
-                />
-              ),
-            )}
-          </div>
-        </ReplyImagesContext.Provider>
-      </BasePathContext.Provider>
+      <ModeContext.Provider value={mode}>
+        <BasePathContext.Provider value={basePath}>
+          <ReplyImagesContext.Provider value={prepared.replyImages}>
+            <div className="md sel-text" data-mode={mode}>
+              {prepared.entries.map((entry) =>
+                entry.kind === "images" ? (
+                  <SessionImageSlot key={`imgs:${entry.id}`} raw={entry.raw} />
+                ) : (
+                  <Block
+                    key={entry.block.id}
+                    text={entry.block.text}
+                    pending={entry.block.pending}
+                    features={entry.features}
+                    animate={animate}
+                    prefix={prefix}
+                    offset={entry.block.id}
+                    mode={mode}
+                    inSession={inSession}
+                    basePath={basePath}
+                    explicitKey={prepared.explicitKey}
+                    allowedLinksKey={prepared.blockAllowedLinks[entry.idx] ?? ""}
+                    gitCtx={effectiveGitCtx}
+                    footnoteLabel={footnoteLabel}
+                    footnoteBackLabel={footnoteBackLabel}
+                  />
+                ),
+              )}
+            </div>
+          </ReplyImagesContext.Provider>
+        </BasePathContext.Provider>
+      </ModeContext.Provider>
     </StreamContext.Provider>
   );
 }
@@ -159,8 +166,13 @@ const Block = memo(function Block({
     () => selectRemarkPlugins(mode, features, pending, gitCtx),
     [mode, features, pending, gitCtx],
   );
-  const rehypePlugins: PluggableList = [...mathPlugin, [anchors, { prefix, block: offset }]];
-  if (inSession && (features & FEAT_IMAGE_OR_LINK) !== 0) {
+  const hasHtml = (features & FEAT_HTML) !== 0;
+  const rehypePlugins: PluggableList = [
+    ...(hasHtml ? htmlPlugins : []),
+    ...mathPlugin,
+    [anchors, { prefix, block: offset }],
+  ];
+  if (inSession && (features & (FEAT_IMAGE_OR_LINK | FEAT_HTML)) !== 0) {
     rehypePlugins.push([rehypeSessionImages, { pending, explicitKey, allowedLinksKey, basePath }]);
   }
   if (animate || wipeState.current.waves.length > 0) rehypePlugins.push([silkWipe, { state: wipeState.current }]);
@@ -230,7 +242,8 @@ const components: Components = {
     if (href?.startsWith("#")) return <Anchor href={href} {...props}>{children}</Anchor>;
     return <DocAwareLink href={href}>{children}</DocAwareLink>;
   },
-  img: ({ alt }) => <span>{alt}</span>,
+  img: ({ src, alt, width, height }) => <MarkdownImage src={src} alt={alt} width={width} height={height} />,
+  source: ({ srcSet, media }) => <MarkdownSource srcSet={srcSet} media={media} />,
   div: ({ node, children, ...props }) => {
     const raw = (node?.properties as Record<string, unknown> | undefined)?.["data-simg"] ?? (props as Record<string, unknown>)["data-simg"];
     if (typeof raw === "string") return <SessionImageSlot raw={raw} />;
@@ -244,7 +257,11 @@ const components: Components = {
     return code ? <CodeBlock lang={code.lang} text={code.text} /> : <pre>{children}</pre>;
   },
   table: ({ children, node }) => <Table sourceStart={node?.position?.start.offset} sourceEnd={node?.position?.end.offset}>{children}</Table>,
-  details: ({ children, node }) => <Disclosure title={String(node?.properties?.dataTitle ?? node?.properties?.["data-title"] ?? "")}>{children}</Disclosure>,
+  details: ({ children, node, open }) => {
+    const hasSummary = hasSummaryChild(node as HNode | undefined);
+    const title = String(node?.properties?.dataTitle ?? node?.properties?.["data-title"] ?? "");
+    return <Disclosure title={title} hasSummary={hasSummary} open={Boolean(open)}>{children}</Disclosure>;
+  },
 };
 
 // Legacy chatText + documentPlugins/plugins replaced by single-pass selectRemarkPlugins in ./markdown/entities.ts.
@@ -362,7 +379,12 @@ function rehypeSessionImages(opts: { pending: boolean; explicitKey: string; allo
             }
           };
           for (const inl of child.children as HtmlContent[]) {
-            if (inl.type === "element" && inl.tagName === "img") {
+            if (
+              inl.type === "element" &&
+              inl.tagName === "img" &&
+              inl.properties?.width === undefined &&
+              inl.properties?.height === undefined
+            ) {
               const src = String(inl.properties?.src ?? "");
               const alt = String(inl.properties?.alt ?? "").trim();
               const rawPath = sessionImageRef(src);
@@ -437,16 +459,107 @@ function collectLinkedImages(node: HtmlElement, allowedLinks: string[], claimed:
   return out;
 }
 
+const httpsURL = /^https:\/\//i;
+const svgBlobCache = new Map<string, string>();
+
+function useResolvedAssetUrl(rawTarget: string | undefined): string | null {
+  const mode = useContext(ModeContext);
+  const basePath = useContext(BasePathContext);
+  const home = useContext(FilesHomeContext);
+  const run = useContext(FilesRunContext);
+  const draft = useContext(DraftContext);
+  const target = (rawTarget ?? "").trim().split(/\s+/)[0] ?? "";
+  const externalHttps = resolveExternalImageUrl(target, mode);
+  const isHttps = httpsURL.test(target);
+  const ref = !isHttps && target ? fileOfLink(target, true) : null;
+  const view = ref ? fileView(ref.path) : null;
+  const fullPath = ref && (view === "image" || view === "svg") ? resolveDocPath(basePath, ref.path) : "";
+  const isRaster = Boolean(fullPath && home && !draft && view === "image" && isSessionImage(fullPath));
+  const rasterState = useSessionImage(
+    isRaster && home ? { session: home.session, run, path: fullPath } : null,
+    isRaster,
+    home?.online !== false,
+  );
+  const svgKey = !isRaster && fullPath && home && !draft ? `${home.session}\0${run}\0${fullPath}` : "";
+  const [svgUrl, setSvgUrl] = useState<string | null>(() => (svgKey ? (svgBlobCache.get(svgKey) ?? null) : null));
+
+  useEffect(() => {
+    if (!svgKey || !home) {
+      setSvgUrl(null);
+      return;
+    }
+    const cached = svgBlobCache.get(svgKey);
+    if (cached) {
+      setSvgUrl(cached);
+      return;
+    }
+    let live = true;
+    sessions
+      .readFile({ sessionId: home.session, runId: run, path: fullPath })
+      .then((res) => {
+        let blob: Blob | null = null;
+        if (res.kind === FileContentKind.IMAGE && res.image.length > 0) {
+          blob = new Blob([res.image as BlobPart], { type: res.mimeType || "image/png" });
+        } else if (view === "svg" && res.text) {
+          blob = new Blob([res.text], { type: "image/svg+xml" });
+        }
+        if (!blob) return;
+        const url = URL.createObjectURL(blob);
+        if (svgBlobCache.size >= 64) {
+          const oldest = svgBlobCache.keys().next().value;
+          if (oldest !== undefined) {
+            const oldUrl = svgBlobCache.get(oldest);
+            svgBlobCache.delete(oldest);
+            if (oldUrl) URL.revokeObjectURL(oldUrl);
+          }
+        }
+        svgBlobCache.set(svgKey, url);
+        if (live) setSvgUrl(url);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [svgKey, home, run, fullPath, view]);
+
+  if (isHttps) return externalHttps;
+  if (isRaster) return rasterState?.status === "ready" ? rasterState.url : null;
+  if (svgKey) return svgUrl;
+  return null;
+}
+
+function MarkdownImage({
+  src,
+  alt,
+  width,
+  height,
+}: {
+  src?: string;
+  alt?: string;
+  width?: string | number;
+  height?: string | number;
+}) {
+  const resolved = useResolvedAssetUrl(src);
+  if (!resolved) return <span>{alt}</span>;
+  return <img src={resolved} alt={alt ?? ""} width={width} height={height} loading="lazy" referrerPolicy="no-referrer" draggable={false} />;
+}
+
+function MarkdownSource({ srcSet, media }: { srcSet?: string; media?: string }) {
+  const resolved = useResolvedAssetUrl(srcSet);
+  if (!resolved) return null;
+  return <source srcSet={resolved} media={media} />;
+}
+
 function Table({ children, sourceStart, sourceEnd }: { children: ReactNode; sourceStart?: number; sourceEnd?: number }) {
   const source = useContext(SourceContext);
   return <MarkdownTable source={source.slice(sourceStart, sourceEnd)}>{children}</MarkdownTable>;
 }
 
-function Disclosure({ title, children }: { title: string; children: ReactNode }) {
+function Disclosure({ title, hasSummary, open, children }: { title: string; hasSummary: boolean; open: boolean; children: ReactNode }) {
   const { t } = useTranslation("session");
   return (
-    <details className="md-details">
-      <summary>{title || t("markdown.details")}</summary>
+    <details className="md-details" open={open || undefined}>
+      {!hasSummary && <summary>{title || t("markdown.details")}</summary>}
       {children}
     </details>
   );

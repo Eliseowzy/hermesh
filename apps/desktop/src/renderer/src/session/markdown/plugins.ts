@@ -1,5 +1,8 @@
+import rehypeRaw from "rehype-raw";
+import rehypeSanitize, { defaultSchema, type Options as SanitizeOptions } from "rehype-sanitize";
+import type { PluggableList } from "unified";
 import type { Root, RootContent } from "mdast";
-import type { Root as HtmlRoot, Element } from "hast";
+import type { Root as HtmlRoot, Element, RootContent as HtmlContent } from "hast";
 
 type Node = Root | RootContent;
 function walk(node: Node, fn: (node: Node) => void) {
@@ -50,6 +53,80 @@ export function contentExtensions() {
   });
 }
 
+const ALLOWED_HTML_TAGS = [...(defaultSchema.tagNames ?? []), "mark", "u", "abbr"];
+
+const KNOWN_HTML_TAGS = new Set([
+  ...ALLOWED_HTML_TAGS,
+  "script", "style", "iframe", "frame", "frameset", "object", "embed", "applet",
+  "form", "button", "select", "option", "optgroup", "textarea", "label", "fieldset", "legend", "datalist", "output",
+  "meta", "link", "base", "head", "html", "body", "title", "noscript", "template", "slot", "portal",
+  "svg", "math", "canvas", "audio", "video", "track", "map", "area", "dialog", "menu",
+  "article", "aside", "footer", "header", "hgroup", "main", "nav", "search", "figure", "figcaption", "address",
+  "center", "font", "small", "big", "cite", "dfn", "time", "data", "wbr", "bdi", "bdo",
+  "colgroup", "col", "caption", "meter", "progress", "marquee", "blink",
+]);
+
+const rawTagRE = /<!--[\s\S]*?-->|<(\/?)([A-Za-z][A-Za-z0-9:-]*)(\s[^<>]*|\s*\/?)>/g;
+
+/**
+ * Keeps non-HTML angle-bracket tokens in prose (`Vec<User>`, `git checkout <branch>`, `<task>`)
+ * literal as text while letting real HTML tags and comments pass through to `rehype-raw` + `rehype-sanitize`.
+ */
+export function escapeUnknownRawTags(raw: string): string {
+  if (!raw.includes("<")) return raw;
+  return raw.replace(rawTagRE, (full, slash: string | undefined, name: string | undefined, rest: string | undefined) => {
+    if (!name) return full; // HTML comment `<!-- ... -->`
+    if (KNOWN_HTML_TAGS.has(name.toLowerCase())) return full;
+    return `&lt;${slash ?? ""}${name}${rest ?? ""}&gt;`;
+  });
+}
+
+export function rehypeGuardRaw() {
+  const visitRaw = (node: HtmlRoot | Element) => {
+    for (const child of node.children as HtmlContent[]) {
+      if (child.type === "raw" && typeof child.value === "string") {
+        child.value = escapeUnknownRawTags(child.value);
+      } else if (child.type === "element") {
+        visitRaw(child);
+      }
+    }
+  };
+  return (tree: HtmlRoot) => visitRaw(tree);
+}
+
+export const gfmSanitizeSchema: SanitizeOptions = {
+  ...defaultSchema,
+  // `anchors` namespaces every element ID per message (`${prefix}-${id}`), preventing DOM clobbering
+  // without doubling `remark-rehype`'s own `user-content-` footnote prefix.
+  clobberPrefix: "",
+  tagNames: ALLOWED_HTML_TAGS,
+  attributes: {
+    ...defaultSchema.attributes,
+    "*": (defaultSchema.attributes?.["*"] ?? []).filter((attr) => attr !== "vAlign"),
+    blockquote: [...(defaultSchema.attributes?.blockquote ?? []), ["className", "md-callout"], "dataKind"],
+    details: [...(defaultSchema.attributes?.details ?? []), "dataTitle"],
+    code: [["className", /^language-|^math-inline$|^math-display$/]],
+  },
+  protocols: {
+    ...defaultSchema.protocols,
+    href: [...(defaultSchema.protocols?.href ?? []), "file"],
+    src: [...(defaultSchema.protocols?.src ?? []), "file"],
+  },
+};
+
+export const htmlPlugins: PluggableList = [rehypeGuardRaw, rehypeRaw, [rehypeSanitize, gfmSanitizeSchema]];
+
+const httpsImageRE = /^https:\/\//i;
+
+export function hasSummaryChild(node: { children?: { type?: string; tagName?: string }[] } | undefined): boolean {
+  return node?.children?.some((c) => c.type === "element" && c.tagName === "summary") ?? false;
+}
+
+export function resolveExternalImageUrl(rawTarget: string | undefined, mode: "chat" | "document" | "compact"): string | null {
+  const target = (rawTarget ?? "").trim().split(/\s+/)[0] ?? "";
+  return mode === "document" && httpsImageRE.test(target) ? target : null;
+}
+
 const textOf = (node: Element | HtmlRoot | { type: string; value?: string }): string =>
   "children" in node ? node.children.map((c) => textOf(c as Element)).join("") : ("value" in node ? node.value ?? "" : "");
 export const slug = (text: string) => text.toLowerCase().trim().replace(/[^\p{L}\p{N}\s_-]/gu, "").replace(/\s+/g, "-");
@@ -61,7 +138,10 @@ export function anchors(options: { prefix: string; block: number }) {
     const visit = (node: HtmlRoot | Element) => {
       if (node.type === "element") {
         const p = node.properties;
-        if (typeof p.id === "string") p.id = `${options.prefix}-${p.id}`;
+        if (typeof p.id === "string") {
+          if (!p["data-heading"]) p["data-heading"] = p.id;
+          p.id = `${options.prefix}-${p.id}`;
+        }
         if (typeof p.href === "string" && p.href.startsWith("#user-content-")) p.href = `#${options.prefix}-${p.href.slice(1)}`;
         if (Array.isArray(p.ariaDescribedBy)) p.ariaDescribedBy = p.ariaDescribedBy.map((id) => `${options.prefix}-${id}`);
         if (/^h[1-6]$/.test(node.tagName) && !p.id) {

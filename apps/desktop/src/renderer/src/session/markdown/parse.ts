@@ -14,6 +14,7 @@ export const FEAT_DIRECTIVE = 1 << 1;
 export const FEAT_CALLOUT = 1 << 2;
 export const FEAT_IMAGE_OR_LINK = 1 << 3;
 export const FEAT_GIT_CANDIDATE = 1 << 4;
+export const FEAT_HTML = 1 << 5;
 
 /** Fast O(N) C++ substring gate so plain prose skips unused tokenizers, AST walks, and regex scans. */
 export function sliceFeatures(text: string): number {
@@ -38,6 +39,7 @@ export function sliceFeatures(text: string): number {
   ) {
     mask |= FEAT_GIT_CANDIDATE;
   }
+  if (text.includes("<") && /<!--|<\/?[A-Za-z]/.test(text)) mask |= FEAT_HTML;
   return mask;
 }
 
@@ -192,6 +194,46 @@ export function prepareSessionBlocks(
 // is then parsed again together, however far above the definition it sits.
 const definition = /^[\s>]*(?:(?:[-+*]|\d+[.)])\s+)?\[[^\]\n]+\]:/;
 const fenceLine = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+const BLOCK_HTML_CONTAINERS = new Set(["details", "table", "blockquote", "div", "ul", "ol", "dl", "section"]);
+const htmlContainerTagRE = /<!--[\s\S]*?-->|<(\/?)([A-Za-z][A-Za-z0-9:-]*)\b[^<>]*?(\/?)>/g;
+
+type ParsedChild = ReturnType<typeof plainParser.parse>["children"][number];
+
+function updateHtmlContainerStack(node: { type: string; value?: string; children?: unknown[] }, stack: string[]) {
+  if (node.type === "code" || node.type === "inlineCode") return;
+  if (node.type === "html" && typeof node.value === "string") {
+    htmlContainerTagRE.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = htmlContainerTagRE.exec(node.value)) !== null) {
+      const name = m[2]?.toLowerCase();
+      if (!name || !BLOCK_HTML_CONTAINERS.has(name) || m[3] === "/") continue;
+      if (m[1] === "/") {
+        const idx = stack.lastIndexOf(name);
+        if (idx >= 0) stack.splice(idx, 1);
+      } else {
+        stack.push(name);
+      }
+    }
+    return;
+  }
+  if (Array.isArray(node.children)) {
+    for (const child of node.children) {
+      updateHtmlContainerStack(child as { type: string; value?: string; children?: unknown[] }, stack);
+    }
+  }
+}
+
+/** Keeps multi-block HTML containers (e.g. `<details>...\n\nprose\n\n</details>`) inside one slice. */
+function groupSliceNodes(nodes: ParsedChild[]): { start: number }[] {
+  if (nodes.length <= 1) return nodes.map((n) => ({ start: n.position!.start.offset! }));
+  const groups: { start: number }[] = [];
+  const stack: string[] = [];
+  for (const node of nodes) {
+    if (stack.length === 0) groups.push({ start: node.position!.start.offset! });
+    updateHtmlContainerStack(node as unknown as { type: string; value?: string; children?: unknown[] }, stack);
+  }
+  return groups;
+}
 
 export function createMarkdownSlices() {
   let previous = "";
@@ -249,15 +291,15 @@ export function createMarkdownSlices() {
       return [{ id: 0, text, pending: streaming }];
     }
     const tail = text.slice(offset);
-    const nodes = pickParser(tail).parse(tail).children;
-    // Retain two AST nodes for lookbehind: an arriving "2" is initially a
+    const groups = groupSliceNodes(pickParser(tail).parse(tail).children);
+    // Retain two AST groups for lookbehind: an arriving "2" is initially a
     // paragraph, but "2. next" can still join the preceding loose list.
-    const keepFrom = Math.max(0, nodes.length - 2);
-    const boundary = keepFrom ? nodes[keepFrom].position!.start.offset! : 0;
-    const slices = nodes.map((node, i) => {
-      const start = i === 0 ? 0 : node.position!.start.offset!;
-      const end = nodes[i + 1]?.position?.start.offset ?? tail.length;
-      return { id: offset + start, text: tail.slice(start, end), pending: streaming && i === nodes.length - 1 };
+    const keepFrom = Math.max(0, groups.length - 2);
+    const boundary = keepFrom ? groups[keepFrom]!.start : 0;
+    const slices = groups.map((group, i) => {
+      const start = i === 0 ? 0 : group.start;
+      const end = groups[i + 1]?.start ?? tail.length;
+      return { id: offset + start, text: tail.slice(start, end), pending: streaming && i === groups.length - 1 };
     });
     prefix = [...prefix, ...slices.slice(0, keepFrom).map((slice) => ({ ...slice, pending: false }))];
     offset += boundary;

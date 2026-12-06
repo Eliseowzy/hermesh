@@ -91,3 +91,41 @@ import Testing
     #expect(isUltraLongImage(width: 1206, height: 2622) == false)
     #expect(isUltraLongImage(width: 2544, height: 1390) == false)
 }
+
+@Test func gfmHTMLClassificationAndStreamingPreserveGenericsAndRenderSemantics() {
+    #expect(parseInlineHTML("<br>") == .lineBreak)
+    #expect(parseInlineHTML("<br/>") == .lineBreak)
+    #expect(parseInlineHTML("<BR />") == .lineBreak)
+    #expect(parseInlineHTML("<!-- hidden comment -->") == .comment)
+    #expect(parseInlineHTML("<kbd>") == .styleOpen(.kbd, href: nil))
+    #expect(parseInlineHTML("</kbd>") == .styleClose(.kbd))
+    #expect(parseInlineHTML("<sub>") == .styleOpen(.subscriptTag, href: nil))
+    #expect(parseInlineHTML("<sup>") == .styleOpen(.superscript, href: nil))
+    #expect(parseInlineHTML("<mark>") == .styleOpen(.mark, href: nil))
+    #expect(parseInlineHTML("<u>") == .styleOpen(.underline, href: nil))
+    #expect(parseInlineHTML(#"<a href="https://hermesh.io">"#) == .styleOpen(.link, href: "https://hermesh.io"))
+    #expect(parseInlineHTML("<script>") == .ignoredKnownTag)
+    #expect(parseInlineHTML("<User>") == .literal("<User>"))
+    #expect(parseInlineHTML("<branch-name>") == .literal("<branch-name>"))
+    #expect(parseInlineHTML("<task>") == .literal("<task>"))
+
+    // Multi-block <details> stays in one slice during streaming and reassembly.
+    let detailsDoc = "Intro\n\n<details open>\n<summary><b>FAQ</b></summary>\n\nBody paragraph.\n\n</details>\n\nAfter"
+    let blocks = splitBlocks(detailsDoc)
+    #expect(blocks.count == 3)
+    #expect(blocks[1].contains("<details open>") && blocks[1].contains("</details>"))
+    #expect(blocks.joined(separator: "\n") == detailsDoc)
+
+    let parsed = parseDetailsStartBlock("<details open>\n<summary><b>FAQ</b></summary>\n\nBody\n</details>")
+    #expect(parsed == ParsedDetailsStart(isOpen: true, summary: "<b>FAQ</b>", body: "Body", closedInSameBlock: true))
+
+    // Streaming hides incomplete trailing HTML tags (`<br`, `<!--`) without touching `< ` comparisons or inline code.
+    #expect(closingOpenMarks("速度快<br") == "速度快")
+    #expect(closingOpenMarks("Note <!-- half") == "Note ")
+    #expect(closingOpenMarks("if a < b") == "if a < b")
+    #expect(closingOpenMarks("`raw <br`") == "`raw <br`")
+
+    let htmlTable = parseHTMLTableBlock("<table><tr><td><b>A</b><br>1</td><td>B</td></tr><tr><td>C</td><td>D</td></tr></table>")
+    #expect(htmlTable?.head == ["<b>A</b><br>1", "B"])
+    #expect(htmlTable?.rows == [["C", "D"]])
+}

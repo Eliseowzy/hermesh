@@ -2,6 +2,11 @@ import HermeshSessions
 import Markdown
 import SwiftUI
 
+/// Whether parsed Markdown has at least one text block (`SelectableRun`) for in-place selection.
+func markdownHasSelectableWords(_ text: String) -> Bool {
+    parsedReply(text, basePath: "").blocks.contains(where: \.isWords)
+}
+
 /// An agent's reply as GitHub Markdown (swift-markdown), as the Mac app
 /// shows it: raw HTML stays text, images show their alt text, and only http
 /// and https links open, so a reply never loads anything. Agents write for
@@ -282,6 +287,7 @@ indirect enum MarkdownBlock {
     case code(lang: String, text: String)
     case quote([MarkdownBlock])
     case callout(CalloutKind, [MarkdownBlock])
+    case details(open: Bool, summary: AttributedString, [MarkdownBlock])
     /// Its rows as wide as its head, each column set as its delimiter row says.
     case table(head: [AttributedString], rows: [[AttributedString]], align: [Markdown.Table.ColumnAlignment?])
     case rule
@@ -364,7 +370,7 @@ private func replyImagesOf(_ blocks: [MarkdownBlock]) -> ReplyImages {
                 if !gallery.contains(where: { sameImagePath($0.path, it.path) }) { gallery.append(it) }
             }
         case .list(_, _, let items): items.forEach { $0.blocks.forEach(walk) }
-        case .quote(let bs), .callout(_, let bs): bs.forEach(walk)
+        case .quote(let bs), .callout(_, let bs), .details(_, _, let bs): bs.forEach(walk)
         case .footnotes(let notes): notes.forEach { $0.forEach(walk) }
         default: break
         }
@@ -375,10 +381,24 @@ private func replyImagesOf(_ blocks: [MarkdownBlock]) -> ReplyImages {
 
 private func collectExplicitImages(_ root: Markup, basePath: String) -> [String] {
     var out: [String] = []
+    func addPath(_ src: String) {
+        guard let raw = sessionImageRef(src) else { return }
+        let p = resolveDocPath(basePath, raw)
+        if !out.contains(where: { sameImagePath($0, p) }) { out.append(p) }
+    }
     func walk(_ m: Markup) {
-        if let img = m as? Markdown.Image, let raw = sessionImageRef(img.source ?? "") {
-            let p = resolveDocPath(basePath, raw)
-            if !out.contains(where: { sameImagePath($0, p) }) { out.append(p) }
+        if let img = m as? Markdown.Image {
+            addPath(img.source ?? "")
+            return
+        }
+        if let h = m as? InlineHTML, case .image(let src, _) = parseInlineHTML(h.rawHTML) {
+            addPath(src)
+            return
+        }
+        if let hb = m as? HTMLBlock {
+            for hit in hb.rawHTML.matches(of: #/<img(\b[^<>]*)\/?>/#.ignoresCase()) {
+                if let src = parseHTMLAttribute(hit.output.1, name: "src") { addPath(src) }
+            }
             return
         }
         for c in m.children { walk(c) }
@@ -447,10 +467,109 @@ private func pureImageListItems(_ items: [MarkdownItem]) -> [ReplyImageItem]? {
     return out.count >= 2 ? out : nil
 }
 
+private func inlineFragment(_ raw: String, basePath: String) -> AttributedString {
+    let trimmedRaw = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmedRaw.isEmpty else { return AttributedString() }
+    let doc = Document(parsing: trimmedRaw)
+    var out = AttributedString()
+    for child in doc.blockChildren {
+        let piece = inlines(child, basePath: basePath)
+        if !piece.characters.isEmpty {
+            if !out.characters.isEmpty { out += AttributedString("\n") }
+            out += piece
+        }
+    }
+    return out
+}
+
+private func htmlFragmentBlocks(_ raw: String, claimed: inout [String], basePath: String) -> [MarkdownBlock] {
+    if isIgnorableHTMLBlock(raw) { return [] }
+    if isHTMLThematicBreak(raw) { return [.rule] }
+    if let table = parseHTMLTableBlock(raw) {
+        let cols = table.head.count
+        let head = table.head.map { inlineFragment($0, basePath: basePath) }
+        let rows: [[AttributedString]] = table.rows.map { r in
+            (r.map { inlineFragment($0, basePath: basePath) } + Array(repeating: AttributedString(), count: cols)).prefix(cols).map { $0 }
+        }
+        return [.table(head: head, rows: rows, align: Array(repeating: nil, count: cols))]
+    }
+    if let unwrapped = unwrapHTMLProseBlock(raw) {
+        if let level = unwrapped.headingLevel {
+            let s = inlineFragment(unwrapped.inner, basePath: basePath)
+            return s.characters.isEmpty ? [] : [.heading(level: level, s)]
+        }
+        // Extract standalone local session `<img>` items if present inside `<p>` / `<div>` / `<picture>`.
+        var imgs: [ReplyImageItem] = []
+        for hit in unwrapped.inner.matches(of: #/<img(\b[^<>]*)\/?>/#.ignoresCase()) {
+            let attrs = hit.output.1
+            if let src = parseHTMLAttribute(attrs, name: "src"), let rawPath = sessionImageRef(src) {
+                let path = resolveDocPath(basePath, rawPath)
+                let alt = (parseHTMLAttribute(attrs, name: "alt") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                if !imgs.contains(where: { sameImagePath($0.path, path) }) {
+                    imgs.append(ReplyImageItem(path: path, caption: alt))
+                }
+            }
+        }
+        let doc = Document(parsing: unwrapped.inner)
+        var innerBlocks = convertChildren(Array(doc.blockChildren), claimed: &claimed, topLevel: false, basePath: basePath)
+        if !imgs.isEmpty && !innerBlocks.contains(where: { if case .images = $0 { true } else { false } }) {
+            innerBlocks.insert(.images(items: imgs, fromLinks: false), at: 0)
+        }
+        return innerBlocks
+    }
+    if startsWithKnownHTMLBlockTag(raw) {
+        return []
+    }
+    return [.paragraph(AttributedString(raw.trimmingCharacters(in: .newlines)))]
+}
+
 private func convertChildren(_ children: [BlockMarkup], claimed: inout [String], topLevel: Bool, basePath: String) -> [MarkdownBlock] {
     var out: [MarkdownBlock] = []
-    for m in children {
+    var idx = 0
+    while idx < children.count {
+        let m = children[idx]
+        idx += 1
         switch m {
+        case let h as HTMLBlock:
+            if let det = parseDetailsStartBlock(h.rawHTML) {
+                let summaryAttr = inlineFragment(det.summary, basePath: basePath)
+                var bodyBlocks: [MarkdownBlock] = []
+                if !det.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    let bodyDoc = Document(parsing: det.body)
+                    bodyBlocks.append(contentsOf: convertChildren(Array(bodyDoc.blockChildren), claimed: &claimed, topLevel: false, basePath: basePath))
+                }
+                if !det.closedInSameBlock {
+                    var depth = max(1, detailsNetDelta(h.rawHTML))
+                    var middle: [BlockMarkup] = []
+                    while idx < children.count && depth > 0 {
+                        let next = children[idx]
+                        idx += 1
+                        if let nh = next as? HTMLBlock {
+                            let delta = detailsNetDelta(nh.rawHTML)
+                            if depth + delta <= 0 {
+                                let beforeClose = nh.rawHTML.replacing(#/<\/details>\s*$/#.ignoresCase(), with: "")
+                                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                                if !beforeClose.isEmpty {
+                                    let tailDoc = Document(parsing: beforeClose)
+                                    middle.append(contentsOf: tailDoc.blockChildren)
+                                }
+                                depth = 0
+                                break
+                            }
+                            depth += delta
+                        }
+                        middle.append(next)
+                    }
+                    if !middle.isEmpty {
+                        bodyBlocks.append(contentsOf: convertChildren(middle, claimed: &claimed, topLevel: false, basePath: basePath))
+                    }
+                }
+                out.append(.details(open: det.isOpen, summary: summaryAttr, bodyBlocks))
+                continue
+            }
+            for hb in htmlFragmentBlocks(h.rawHTML, claimed: &claimed, basePath: basePath) {
+                appendMarkdownBlock(hb, to: &out)
+            }
         case let p as Paragraph:
             for pb in paragraphBlocks(p, basePath: basePath) {
                 appendMarkdownBlock(pb, to: &out)
@@ -499,6 +618,7 @@ private func paragraphBlocks(_ p: Paragraph, basePath: String) -> [MarkdownBlock
     var out: [MarkdownBlock] = []
     var prose = AttributedString()
     var imgBuf: [ReplyImageItem] = []
+    var htmlStack: [(tag: GFMInlineTag, href: String?)] = []
     func flushProse() {
         let part = trimmed(prose[prose.startIndex ..< prose.endIndex])
         prose = AttributedString()
@@ -519,12 +639,44 @@ private func paragraphBlocks(_ p: Paragraph, basePath: String) -> [MarkdownBlock
             }
             continue
         }
+        if let h = c as? InlineHTML {
+            switch parseInlineHTML(h.rawHTML) {
+            case .comment, .ignoredKnownTag:
+                continue
+            case .lineBreak:
+                if !imgBuf.isEmpty { continue }
+                prose += AttributedString("\n")
+                continue
+            case .image(let src, let alt):
+                if let raw = sessionImageRef(src) {
+                    let path = resolveDocPath(basePath, raw)
+                    flushProse()
+                    if !imgBuf.contains(where: { sameImagePath($0.path, path) }) {
+                        imgBuf.append(ReplyImageItem(path: path, caption: alt.trimmingCharacters(in: .whitespacesAndNewlines)))
+                    }
+                } else if !alt.isEmpty {
+                    flushImgs()
+                    prose += applyHTMLStack(AttributedString(alt), stack: htmlStack, basePath: basePath)
+                }
+                continue
+            case .styleOpen(let kind, let href):
+                htmlStack.append((kind, href))
+                continue
+            case .styleClose(let kind):
+                if let pos = htmlStack.lastIndex(where: { $0.tag == kind }) { htmlStack.remove(at: pos) }
+                continue
+            case .literal(let rawText):
+                flushImgs()
+                prose += applyHTMLStack(AttributedString(rawText), stack: htmlStack, basePath: basePath)
+                continue
+            }
+        }
         if !imgBuf.isEmpty {
             if c is SoftBreak || c is LineBreak { continue }
             if let t = c as? Markdown.Text, t.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { continue }
         }
         flushImgs()
-        prose += inline(c, basePath: basePath)
+        prose += applyHTMLStack(inline(c, basePath: basePath), stack: htmlStack, basePath: basePath)
     }
     flushImgs()
     flushProse()
@@ -581,6 +733,7 @@ private func withMath(_ block: MarkdownBlock, _ spans: [MathSpan]) -> [MarkdownB
         }
     case .quote(let blocks): return [.quote(blocks.flatMap { withMath($0, spans) })]
     case .callout(let kind, let blocks): return [.callout(kind, blocks.flatMap { withMath($0, spans) })]
+    case .details(let isOpen, let summary, let blocks): return [.details(open: isOpen, summary: withMath(summary, spans), blocks.flatMap { withMath($0, spans) })]
     case .table(let head, let rows, let align): return [.table(head: head.map { withMath($0, spans) }, rows: rows.map { $0.map { withMath($0, spans) } }, align: align)]
     case .images, .rule, .math, .diagram, .footnotes: return [block]
     }
@@ -628,8 +781,76 @@ private let web = #/^https?:\/\//#.ignoresCase()
 /// CJK and Hangul text and punctuation: a bare link ends before them.
 private let wide = #/[\x{3000}-\x{30FF}\x{3130}-\x{318F}\x{3400}-\x{9FFF}\x{AC00}-\x{D7AF}\x{FF00}-\x{FFEF}]/#
 
+private func applyHTMLStack(_ input: AttributedString, stack: [(tag: GFMInlineTag, href: String?)], basePath: String) -> AttributedString {
+    guard !stack.isEmpty, !input.characters.isEmpty else { return input }
+    var s = input
+    var extraIntent: InlinePresentationIntent = []
+    var isMark = false
+    var isUnderline = false
+    var scriptOffset: CGFloat?
+    var activeHref: String?
+    for entry in stack {
+        switch entry.tag {
+        case .bold: extraIntent.insert(.stronglyEmphasized)
+        case .italic: extraIntent.insert(.emphasized)
+        case .strikethrough: extraIntent.insert(.strikethrough)
+        case .code, .kbd: extraIntent.insert(.code)
+        case .mark: isMark = true
+        case .underline: isUnderline = true
+        case .superscript: scriptOffset = 4
+        case .subscriptTag: scriptOffset = -3
+        case .link: if let h = entry.href { activeHref = h }
+        case .neutral: break
+        }
+    }
+    if !extraIntent.isEmpty {
+        for run in s.runs {
+            s[run.range].inlinePresentationIntent = (run.inlinePresentationIntent ?? []).union(extraIntent)
+        }
+    }
+    if isMark { s.backgroundColor = Color.orange.opacity(0.22) }
+    if isUnderline { s.underlineStyle = .single }
+    if let offset = scriptOffset {
+        s.baselineOffset = offset
+        s.font = .caption2
+    }
+    if let dest = activeHref, !dest.isEmpty {
+        if let r = fileOfLink(dest) {
+            let resolved = dest.lowercased().hasPrefix("file:") ? r.path : resolveDocPath(basePath, r.path)
+            s[FileRefAttribute.self] = FileRefMark(path: resolved, line: r.line, endLine: r.endLine, code: false)
+        } else {
+            s = linked(s, dest)
+        }
+    }
+    return s
+}
+
 private func inlines(_ m: Markup, basePath: String) -> AttributedString {
-    m.children.reduce(into: AttributedString()) { $0 += inline($1, basePath: basePath) }
+    var out = AttributedString()
+    var stack: [(tag: GFMInlineTag, href: String?)] = []
+    for child in m.children {
+        if let h = child as? InlineHTML {
+            switch parseInlineHTML(h.rawHTML) {
+            case .comment, .ignoredKnownTag:
+                continue
+            case .lineBreak:
+                out += AttributedString("\n")
+            case .image(_, let alt):
+                if !alt.isEmpty {
+                    out += applyHTMLStack(AttributedString(alt), stack: stack, basePath: basePath)
+                }
+            case .styleOpen(let kind, let href):
+                stack.append((kind, href))
+            case .styleClose(let kind):
+                if let pos = stack.lastIndex(where: { $0.tag == kind }) { stack.remove(at: pos) }
+            case .literal(let rawText):
+                out += applyHTMLStack(AttributedString(rawText), stack: stack, basePath: basePath)
+            }
+        } else {
+            out += applyHTMLStack(inline(child, basePath: basePath), stack: stack, basePath: basePath)
+        }
+    }
+    return out
 }
 
 private func inline(_ m: Markup, basePath: String) -> AttributedString {
@@ -843,6 +1064,8 @@ private struct BlockView: View {
                 .overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Palette.separator, lineWidth: 0.5) }
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("markdown-callout-\(kind.rawValue)")
+        case .details(let isOpen, let summary, let blocks):
+            DisclosureBlock(initiallyOpen: isOpen, summary: summary, blocks: blocks, style: style, draft: draft)
         case .table(let head, let rows, let align):
             // In a box with its header shaded and its numbers in columns, as on the Mac; as wide as it is, its text
             // wrapping to fit the page, and scrolling sideways once its columns are as narrow as they go.
@@ -960,6 +1183,62 @@ private struct BlockView: View {
             }
         }
         return out
+    }
+}
+
+private struct DisclosureBlock: View {
+    let initiallyOpen: Bool
+    let summary: AttributedString
+    let blocks: [MarkdownBlock]
+    let style: MarkdownStyle
+    let draft: Bool
+    @State private var expanded: Bool
+
+    init(initiallyOpen: Bool, summary: AttributedString, blocks: [MarkdownBlock], style: MarkdownStyle, draft: Bool) {
+        self.initiallyOpen = initiallyOpen
+        self.summary = summary
+        self.blocks = blocks
+        self.style = style
+        self.draft = draft
+        _expanded = State(initialValue: initiallyOpen)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: expanded && !blocks.isEmpty ? 8 : 0) {
+            Button {
+                withAnimation(.snappy(duration: 0.18)) { expanded.toggle() }
+            } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 12)
+                    Group {
+                        if summary.characters.isEmpty {
+                            SwiftUI.Text("Details")
+                        } else {
+                            SwiftUI.Text(summary)
+                        }
+                    }
+                    .font(style.font.weight(.semibold))
+                    .foregroundStyle(Color.accentColor)
+                    .multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+
+            if expanded && !blocks.isEmpty {
+                MarkdownBlocks(blocks: blocks, style: style, draft: draft)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Palette.separator, lineWidth: 0.5))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("markdown-details")
     }
 }
 

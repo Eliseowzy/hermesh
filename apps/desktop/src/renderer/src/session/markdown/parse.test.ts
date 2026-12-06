@@ -16,8 +16,9 @@ import {
   shortImageTag,
   unwrapCarousels,
 } from "./parse.ts";
+import { htmlPlugins } from "./plugins.ts";
 
-const render = (text: string) => renderToStaticMarkup(createElement(Markdown, { remarkPlugins: [gfm, [math, { singleDollarTextMath: false }], directive], children: text })).replace(/>\s+</g, "><");
+const render = (text: string) => renderToStaticMarkup(createElement(Markdown, { remarkPlugins: [gfm, [math, { singleDollarTextMath: false }], directive], rehypePlugins: htmlPlugins, children: text })).replace(/>\s+</g, "><");
 const cases = [
   "Intro\n\n1. first\n\n2. second\n\nEnd",
   "[!reference]\n\n[!reference]: https://example.com",
@@ -33,6 +34,7 @@ const cases = [
   "- first\n\n  second paragraph\n\n  - nested\n\n- next\n\nEnd",
   "$$\nx^2 + y^2\n$$\n\n$100 and $200",
   ':::details{title="Details"}\nInside\n\nMore\n:::\n\nEnd',
+  "<details>\n<summary><b>FAQ</b></summary>\n\nFirst paragraph.\n\n- item 1\n- item 2\n\n</details>\n\nAfter",
 ];
 for (const text of cases) test(`chunk invariant: ${text.slice(0, 35)}`, () => {
   for (const size of [1, 3, 11, text.length]) {

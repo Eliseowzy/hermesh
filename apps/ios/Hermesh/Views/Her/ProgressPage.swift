@@ -839,10 +839,8 @@ private struct AgentRowView: View {
                 // What Her told it after it began: as what was sent to it.
                 PromptBubble(text: text, sent: nil) { EmptyView() }
             case .text(let text):
-                MarkdownText(text: text)
+                MarkdownText(text: text, selecting: MessageSelecting(message: [.copy(text)]))
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-                    .contextMenu { CopyMenu(text: text, sent: nil) }
                     .padding(.bottom, 8)
             case .ended(let outcome, let error):
                 if outcome == "failed" {

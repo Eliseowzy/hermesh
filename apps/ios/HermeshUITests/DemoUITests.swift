@@ -944,11 +944,10 @@ final class DemoUITests: XCTestCase {
         answerWithText("demo-finished-session")
         let reply = contains("The sample page now says “demo-finished-session”")
         XCTAssertTrue(reply.waitForExistence(timeout: 15))
-        reply.press(forDuration: 1.2)
-        let copy = app.buttons["Copy"].firstMatch
-        XCTAssertTrue(copy.waitForExistence(timeout: 5))
-        copy.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        XCTAssertTrue(copy.waitForNonExistence(timeout: 5))
+        reply.press(forDuration: 0.8)
+        XCTAssertFalse(app.buttons["Select Text"].exists, "no context-menu popup before selecting")
+        tapEditMenu("Whole Message")
+        tapEditMenu("Copy Whole Message")
         place("Overview"); tap("run-demo-task")
         let pasted = app.textFields["answer-text"]
         XCTAssertTrue(pasted.waitForExistence(timeout: 10))
@@ -1517,6 +1516,25 @@ final class DemoUITests: XCTestCase {
             if (toggle.value as? String) != "0" { toggle.tap() }
             _ = item.waitForExistence(timeout: 10)
         }
+    }
+
+    private func tapEditMenu(_ title: String) {
+        let deadline = Date().addingTimeInterval(15)
+        var last: CGRect?
+        while Date() < deadline {
+            if let item = [app.menuItems[title], app.buttons[title]].first(where: { $0.exists && $0.isHittable }) {
+                let frame = item.frame
+                if let prev = last, prev == frame {
+                    item.tap()
+                    return
+                }
+                last = frame
+            } else {
+                last = nil
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.15))
+        }
+        XCTFail("\(title) did not appear in the edit menu")
     }
 
     private func tap(_ identifier: String) {

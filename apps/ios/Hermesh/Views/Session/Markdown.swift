@@ -22,13 +22,7 @@ struct MarkdownText: View {
 
     var body: some View {
         let entry = parsedReply(text, basePath: basePath)
-        Group {
-            if let selecting {
-                SelectableMarkdown(blocks: entry.blocks, style: style, selecting: selecting)
-            } else {
-                MarkdownBlocks(blocks: entry.blocks, style: style, lazy: lazy)
-            }
-        }
+        MarkdownBlocks(blocks: entry.blocks, style: style, lazy: lazy, selecting: selecting, wholeMessage: true)
             .environment(\.replyImages, entry.images)
             // In a session's reply, which of the paths it writes are files is asked of its machine once.
             .task(id: files == nil ? "" : "\(run)\u{0}\(basePath)\u{0}\(text)") {
@@ -716,6 +710,8 @@ private struct MarkdownBlocks: View {
     /// Still being written: a diagram waits as its source until it is whole.
     var draft = false
     var wipeTail = false
+    var selecting: MessageSelecting?
+    var wholeMessage = false
 
     var body: some View {
         if lazy {
@@ -725,13 +721,53 @@ private struct MarkdownBlocks: View {
         }
     }
 
-    private var rows: some View {
-        ForEach(Array(blocks.enumerated()), id: \.offset) { i, b in
-            // A heading after other blocks starts a part: more room above it, as on the Mac.
-            BlockView(block: b, style: style, draft: draft)
-                .padding(.top, i > 0 && b.isHeading ? 8 : 0)
-                .modifier(SilkWipeEffect(active: wipeTail && i == blocks.count - 1))
+    @ViewBuilder private var rows: some View {
+        if let selecting, !draft {
+            let parts = selectableParts(blocks)
+            ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
+                switch part.kind {
+                case .text(let runBlocks):
+                    VStack(alignment: .leading, spacing: style.gap) {
+                        ForEach(Array(runBlocks.enumerated()), id: \.offset) { j, b in
+                            BlockView(block: b, style: style, draft: draft)
+                                .padding(.top, j > 0 && b.isHeading ? 8 : 0)
+                        }
+                    }
+                    .overlay {
+                        SelectableProseOverlay(blocks: runBlocks, style: style, whole: wholeMessage && parts.count == 1, selecting: selecting)
+                    }
+                    .padding(.top, part.start > 0 && part.startsWithHeading ? 8 : 0)
+                case .block(let b):
+                    BlockView(block: b, style: style, draft: draft, selecting: selecting)
+                        .padding(.top, part.start > 0 && b.isHeading ? 8 : 0)
+                }
+            }
+        } else {
+            ForEach(Array(blocks.enumerated()), id: \.offset) { i, b in
+                // A heading after other blocks starts a part: more room above it, as on the Mac.
+                BlockView(block: b, style: style, draft: draft)
+                    .padding(.top, i > 0 && b.isHeading ? 8 : 0)
+                    .modifier(SilkWipeEffect(active: wipeTail && i == blocks.count - 1))
+            }
         }
+    }
+}
+
+/// Own View body so @Observable reads on SessionFilesModel.known re-build the overlay's links as ResolveFiles answers.
+private struct SelectableProseOverlay: View {
+    let blocks: [MarkdownBlock]
+    let style: MarkdownStyle
+    let whole: Bool
+    let selecting: MessageSelecting
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.sessionFiles) private var files
+    @Environment(\.filesRun) private var run
+
+    var body: some View {
+        let _ = typeSize
+        SelectableRun(document: selectableDocument(blocks, style: style, files: files, fileRun: run),
+                      whole: whole,
+                      selecting: selecting)
     }
 }
 
@@ -743,6 +779,7 @@ private struct BlockView: View {
     let block: MarkdownBlock
     let style: MarkdownStyle
     var draft = false
+    var selecting: MessageSelecting?
     /// Math is drawn at the text's size, so it is drawn again when that changes.
     @Environment(\.dynamicTypeSize) private var typeSize
     /// Words of this message the owner marked, waiting to be sent (docs/message-select-reply.md §4.1).
@@ -790,12 +827,12 @@ private struct BlockView: View {
         case .code(let lang, let text):
             FencedCode(text: text, lang: lang, font: style.code, ground: style.codeGround)
         case .quote(let blocks):
-            MarkdownBlocks(blocks: blocks, style: style, draft: draft)
+            MarkdownBlocks(blocks: blocks, style: style, draft: draft, selecting: selecting)
                 .foregroundStyle(.secondary)
                 .padding(.leading, 12)
                 .overlay(alignment: .leading) { Rectangle().fill(Palette.fill3).frame(width: 2) }
         case .callout(let kind, let blocks):
-            MarkdownBlocks(blocks: blocks, style: style, draft: draft)
+            MarkdownBlocks(blocks: blocks, style: style, draft: draft, selecting: selecting)
                 .padding(.leading, 14).padding(.trailing, 12).padding(.vertical, 10)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Palette.fill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -838,7 +875,7 @@ private struct BlockView: View {
                 ForEach(Array(notes.enumerated()), id: \.offset) { i, blocks in
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(verbatim: "\(i + 1).").font(small.font).foregroundStyle(.tertiary).monospacedDigit().frame(minWidth: 14, alignment: .leading)
-                        MarkdownBlocks(blocks: blocks, style: small, draft: draft)
+                        MarkdownBlocks(blocks: blocks, style: small, draft: draft, selecting: selecting)
                     }
                 }
             }
@@ -1239,78 +1276,46 @@ extension EnvironmentValues {
     @Entry var messageFlash: String?
 }
 
-/// A message's blocks while the owner selects in them: its runs of words (paragraphs, headings, lists) each in one
-/// text view of the system's, so the handles, the loupe and the edit menu are the iPhone's and a selection runs over
-/// paragraphs; code, tables, math and pictures between them as ever. The run the press was in starts with what was
-/// pressed selected.
-private struct SelectableMarkdown: View {
-    let blocks: [MarkdownBlock]
-    let style: MarkdownStyle
-    let selecting: MessageSelecting
-    @State private var frames: [Int: CGRect] = [:]
+private struct SelectablePart {
+    enum Kind {
+        case text([MarkdownBlock])
+        case block(MarkdownBlock)
+    }
 
-    var body: some View {
-        let parts = selectableParts(blocks)
-        let texts = parts.indices.filter { if case .text = parts[$0] { true } else { false } }
-        // The run the press was in, else the nearest below it, else the last.
-        let owner: Int? = {
-            guard frames.count == parts.count else { return nil }
-            guard let press = selecting.press else { return texts.first }
-            return texts.first { frames[$0]!.minY - 6 <= press.y && press.y <= frames[$0]!.maxY + 6 }
-                ?? texts.first { frames[$0]!.minY > press.y } ?? texts.last
-        }()
-        let whole = parts.count == 1
-        VStack(alignment: .leading, spacing: style.gap) {
-            ForEach(Array(parts.enumerated()), id: \.offset) { i, part in
-                Group {
-                    switch part {
-                    case .text(let run):
-                        SelectableRun(document: selectableDocument(run, style: style, color: selecting.color), whole: whole,
-                                      press: i == owner ? (selecting.press.map { CGPoint(x: $0.x - frames[i]!.minX, y: $0.y - frames[i]!.minY) } ?? .zero) : nil,
-                                      selecting: selecting)
-                    case .block(let b):
-                        BlockView(block: b, style: style)
-                    }
-                }
-                .padding(.top, i > 0 && part.isHeading ? 8 : 0)
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frames[i] = $0 }
-            }
-        }
+    let start: Int
+    let kind: Kind
+
+    var startsWithHeading: Bool {
+        if case .text(let bs) = kind, let first = bs.first { return first.isHeading }
+        if case .block(let b) = kind { return b.isHeading }
+        return false
     }
 }
 
-private enum SelectablePart {
-    case text([MarkdownBlock])
-    case block(MarkdownBlock)
-
-    var isHeading: Bool { if case .text(let bs) = self, case .heading = bs.first { true } else { false } }
-}
-
-/// A message's blocks as runs of words and the blocks between them.
+/// A message's blocks as consecutive runs of words and the blocks between them.
 private func selectableParts(_ blocks: [MarkdownBlock]) -> [SelectablePart] {
     var out: [SelectablePart] = []
-    for b in blocks {
+    for (i, b) in blocks.enumerated() {
         if b.isWords {
-            // A heading starts a run of its own, as it starts a part with more room above it.
-            if case .text(var run) = out.last, !b.isHeading {
+            if case .text(var run) = out.last?.kind, let start = out.last?.start {
                 run.append(b)
-                out[out.count - 1] = .text(run)
+                out[out.count - 1] = SelectablePart(start: start, kind: .text(run))
             } else {
-                out.append(.text([b]))
+                out.append(SelectablePart(start: i, kind: .text([b])))
             }
         } else {
-            out.append(.block(b))
+            out.append(SelectablePart(start: i, kind: .block(b)))
         }
     }
     return out
 }
 
 private extension MarkdownBlock {
-    /// Words only, drawn the same by a text view: no math, no code, no table, no picture in it.
+    /// Words laid out in a single selectable text run: paragraphs, headings and lists (including inline math and file tags).
     var isWords: Bool {
         switch self {
-        case .paragraph(let s), .heading(_, let s):
-            return !s.runs.contains { $0[MathAttribute.self] != nil }
+        case .paragraph, .heading:
+            return true
         case .list(_, _, let items):
             return items.allSatisfy { $0.blocks.allSatisfy(\.isWords) }
         default:
@@ -1319,31 +1324,17 @@ private extension MarkdownBlock {
     }
 }
 
-/// A run of words as the text view takes it: the blocks as one attributed string, each block's range (what a press
-/// selects), and the ranges that are no words of the message (a list's markers).
-struct SelectableDocument {
-    let text: NSAttributedString
-    let blocks: [NSRange]
-}
-
-/// Not the message's words: left out of what is selected.
-extension NSAttributedString.Key {
-    static let notWords = NSAttributedString.Key("io.hermesh.notWords")
-}
-
-@MainActor private func selectableDocument(_ blocks: [MarkdownBlock], style: MarkdownStyle, color: UIColor) -> SelectableDocument {
+@MainActor private func selectableDocument(_ blocks: [MarkdownBlock], style: MarkdownStyle, files: SessionFilesModel?, fileRun: String) -> SelectableDocument {
     let out = NSMutableAttributedString()
-    var ranges: [NSRange] = []
     let body = UIFont.preferredFont(forTextStyle: style.size)
     let codeSize = UIFont.preferredFont(forTextStyle: style.size == .body ? .subheadline : .footnote).pointSize
     let code = UIFont.monospacedSystemFont(ofSize: codeSize, weight: .regular)
-    func add(_ b: MarkdownBlock, last: Bool, indent: CGFloat) {
+    func add(_ b: MarkdownBlock, first: Bool, last: Bool, indent: CGFloat) {
         switch b {
         case .paragraph(let s):
             let start = out.length
-            out.append(inline(s, font: body, code: code, color: color))
+            out.append(inline(s, font: body, textStyle: style.size, code: code, files: files, fileRun: fileRun))
             paragraph(from: start, spacing: last ? 0 : style.gap, line: 3, before: 0, indent: indent, head: indent)
-            ranges.append(NSRange(location: start, length: out.length - start))
         case .heading(let level, let s):
             let (size, weight): (UIFont.TextStyle, UIFont.Weight) = switch level {
             case 1: (.title2, .semibold)
@@ -1354,30 +1345,35 @@ extension NSAttributedString.Key {
             let base = UIFont.preferredFont(forTextStyle: size)
             let font = UIFont.systemFont(ofSize: base.pointSize, weight: weight)
             let start = out.length
-            out.append(inline(s, font: font, code: code, color: color))
-            paragraph(from: start, spacing: last ? 0 : style.gap, line: 0, before: 0, indent: indent, head: indent)
-            ranges.append(NSRange(location: start, length: out.length - start))
+            out.append(inline(s, font: font, textStyle: size, code: code, files: files, fileRun: fileRun))
+            paragraph(from: start, spacing: last ? 0 : style.gap, line: 0, before: !first && indent == 0 ? 8 : 0, indent: indent, head: indent)
         case .list(let ordered, let start, let items):
             for (i, it) in items.enumerated() {
                 let marker = it.checked.map { $0 ? "☑" : "☐" } ?? (ordered ? "\(start + i)." : "•")
                 let markerFont = UIFont.monospacedDigitSystemFont(ofSize: body.pointSize, weight: .regular)
-                let width = max(14, ceil((marker as NSString).size(withAttributes: [.font: markerFont]).width))
+                let markerWidth: CGFloat = if let checked = it.checked,
+                                              let img = UIImage(systemName: checked ? "checkmark.square" : "square",
+                                                                withConfiguration: UIImage.SymbolConfiguration(font: body)) {
+                    ceil(img.size.width)
+                } else {
+                    ceil((marker as NSString).size(withAttributes: [.font: markerFont]).width)
+                }
+                let width = max(14, markerWidth)
                 let head = indent + 4 + width + 6
                 let lastItem = i == items.count - 1
                 for (j, inner) in it.blocks.enumerated() {
                     let from = out.length
                     if j == 0 {
-                        out.append(NSAttributedString(string: marker + "\t", attributes: [.font: markerFont, .foregroundColor: color.withAlphaComponent(0.3), .notWords: true]))
+                        out.append(NSAttributedString(string: marker + "\t", attributes: [.font: markerFont, .foregroundColor: UIColor.clear, .notWords: true]))
                     }
                     if case .list = inner {
-                        add(inner, last: last && lastItem && j == it.blocks.count - 1, indent: head)
+                        add(inner, first: false, last: last && lastItem && j == it.blocks.count - 1, indent: head)
                         continue
                     }
-                    add(inner, last: last && lastItem && j == it.blocks.count - 1, indent: head)
+                    add(inner, first: false, last: last && lastItem && j == it.blocks.count - 1, indent: head)
                     // Items closer than blocks: the item's last paragraph has the list's own spacing.
                     let spacing: CGFloat = last && lastItem && j == it.blocks.count - 1 ? 0 : (j == it.blocks.count - 1 ? (lastItem ? style.gap : 4) : 6)
                     paragraph(from: from, spacing: spacing, line: 3, before: 0, indent: j == 0 ? indent + 4 : head, head: head)
-                    if j == 0 { ranges[ranges.count - 1] = NSRange(location: from, length: out.length - from) }
                 }
             }
         default:
@@ -1385,14 +1381,11 @@ extension NSAttributedString.Key {
         }
     }
     func paragraph(from: Int, spacing: CGFloat, line: CGFloat, before: CGFloat, indent: CGFloat, head: CGFloat) {
-        if out.length > from, !out.string.hasSuffix("\n") { out.append(NSAttributedString(string: "\n", attributes: [.font: body])) }
+        if out.length > from, !out.string.hasSuffix("\n") { out.append(NSAttributedString(string: "\n", attributes: [.font: body, .foregroundColor: UIColor.clear])) }
         let p = NSMutableParagraphStyle()
-        // Lines break where SwiftUI's Text breaks them (no closing punctuation starting a line), so entering the
-        // selecting moves no word.
+        // Lines break where SwiftUI's Text breaks them (no closing punctuation starting a line), so selection rects
+        // align with the visible words underneath.
         p.lineBreakStrategy = .standard
-        // TextKit puts the line spacing after a paragraph's last line too, which SwiftUI doesn't: it comes off the
-        // spacing after the paragraph, so entering the selecting moves nothing down. (Lines are as tall as SwiftUI's
-        // with the font's leading left out: SelectableRun's text view.)
         p.lineSpacing = line
         p.paragraphSpacing = max(0, spacing - line)
         p.paragraphSpacingBefore = before
@@ -1402,33 +1395,67 @@ extension NSAttributedString.Key {
         p.defaultTabInterval = head > 0 ? head : 28
         out.addAttribute(.paragraphStyle, value: p, range: NSRange(location: from, length: out.length - from))
     }
-    for (i, b) in blocks.enumerated() { add(b, last: i == blocks.count - 1, indent: 0) }
+    for (i, b) in blocks.enumerated() { add(b, first: i == 0, last: i == blocks.count - 1, indent: 0) }
     // No line break after the last block.
     if out.string.hasSuffix("\n") { out.deleteCharacters(in: NSRange(location: out.length - 1, length: 1)) }
-    return SelectableDocument(text: out, blocks: ranges.map { NSIntersectionRange($0, NSRange(location: 0, length: out.length)) })
+    return SelectableDocument(text: out)
 }
 
-/// A block's words with their emphasis, code and links, as the text view draws them. A line break in a paragraph
-/// is a line separator: the paragraph's spacing comes only after its end.
-@MainActor private func inline(_ s: AttributedString, font: UIFont, code: UIFont, color: UIColor) -> NSAttributedString {
+/// A block's words with matching font metrics, inline math bounds, file tag widths and tappable links, drawn clear.
+@MainActor private func inline(_ s: AttributedString, font: UIFont, textStyle: UIFont.TextStyle, code: UIFont, files: SessionFilesModel?, fileRun: String) -> NSAttributedString {
     let out = NSMutableAttributedString()
+    let mathSize = MathSetter.size(textStyle)
     for run in s.runs {
+        if let span = run[MathAttribute.self] {
+            if let picture = MathSetter.picture(span.tex, display: false, size: mathSize) {
+                let att = NSTextAttachment()
+                att.image = UIImage()
+                att.bounds = CGRect(x: 0, y: -picture.baseline, width: picture.image.size.width, height: picture.image.size.height)
+                let m = NSMutableAttributedString(attachment: att)
+                m.addAttributes([.foregroundColor: UIColor.clear, .mathSource: span.raw], range: NSRange(location: 0, length: m.length))
+                out.append(m)
+            } else {
+                out.append(NSAttributedString(string: span.raw, attributes: [.font: code, .foregroundColor: UIColor.clear]))
+            }
+            continue
+        }
         let words = String(s[run.range].characters).replacingOccurrences(of: "\n", with: "\u{2028}")
         let intent = run.inlinePresentationIntent ?? []
         var f = font
-        var attrs: [NSAttributedString.Key: Any] = [.foregroundColor: color]
-        if intent.contains(.code) || run[FileRefAttribute.self] != nil {
+        if intent.contains(.code) {
             f = code
-            attrs[.backgroundColor] = UIColor(Palette.fill2)
         } else {
             var traits = f.fontDescriptor.symbolicTraits
             if intent.contains(.stronglyEmphasized) { traits.insert(.traitBold) }
             if intent.contains(.emphasized) { traits.insert(.traitItalic) }
             if let d = f.fontDescriptor.withSymbolicTraits(traits) { f = UIFont(descriptor: d, size: 0) }
         }
-        if intent.contains(.strikethrough) { attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
-        if run.link != nil, intent.contains(.code) == false { attrs[.foregroundColor] = UIColor.tintColor }
-        attrs[.font] = f
+        var attrs: [NSAttributedString.Key: Any] = [.font: f, .foregroundColor: UIColor.clear]
+        if let files, let mark = run[FileRefAttribute.self] {
+            let info = files.info(run: fileRun, path: mark.path)
+            let found = info?.kind == .file || info?.kind == .folder
+            if !(mark.code && !found) {
+                let gone = info?.kind == .missing || info?.kind == .outside
+                let opens = info == nil ? !mark.code : found
+                let folder = info.map { $0.kind == .folder } ?? (mark.path.hasSuffix("/") || mark.path.hasSuffix("\\"))
+                let path = if let info, !gone, !info.path.isEmpty { info.path } else { mark.path }
+                if opens, let url = FileRefLink.url(run: fileRun, path: path, line: mark.line, endLine: mark.endLine, folder: folder) {
+                    attrs[.tapLink] = url
+                }
+                var padAttrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: UIColor.clear, .notWords: true]
+                if let url = attrs[.tapLink] { padAttrs[.tapLink] = url }
+                out.append(NSAttributedString(string: "\u{2009}", attributes: padAttrs))
+                out.append(NSAttributedString(string: words, attributes: attrs))
+                if let line = mark.line, !mark.code {
+                    var lineAttrs: [NSAttributedString.Key: Any] = [.font: code, .foregroundColor: UIColor.clear]
+                    if let url = attrs[.tapLink] { lineAttrs[.tapLink] = url }
+                    out.append(NSAttributedString(string: ":\(line)" + (mark.endLine.map { "-\($0)" } ?? ""), attributes: lineAttrs))
+                }
+                out.append(NSAttributedString(string: "\u{2009}", attributes: padAttrs))
+                continue
+            }
+        }
+        if let url = run.link { attrs[.tapLink] = url }
         out.append(NSAttributedString(string: words, attributes: attrs))
     }
     return out

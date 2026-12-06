@@ -13,21 +13,27 @@ extension HermeshUITests {
         func heard(_ words: String) -> Bool { any.matching(NSPredicate(format: "label CONTAINS %@", words)).count > 0 }
         let selecting = app.textViews["selecting-text"]
         func editMenu(_ title: String) throws -> XCUIElement { try editMenuItem(title) }
-        /// Touch and hold the agent's words, then Select Text: they are selected where they are, with the edit menu.
-        func select(_ words: String) throws {
+        /// Touch and hold the agent's words: they select in place like a read-only text box, with no intermediate menu.
+        @discardableResult
+        func select(_ words: String) throws -> String {
             // The agent's own words, not the owner's prompt that names them.
             let at = app.staticTexts.matching(NSPredicate(format: "label == %@", words)).firstMatch
             XCTAssertTrue(at.waitForExistence(timeout: 30), "the agent's words “\(words)”")
-            at.press(forDuration: 1.0)
-            XCTAssertTrue(app.buttons["拷贝"].waitForExistence(timeout: 10) && app.buttons["选择文本"].exists, "Copy and Select Text")
-            XCTAssertFalse(app.buttons["回复"].exists, "no Reply of a whole message in a coding session")
-            app.buttons["选择文本"].tap()
+            let before = at.frame
+            at.press(forDuration: 0.8)
+            XCTAssertFalse(app.buttons["选择文本"].exists, "no intermediate Select Text menu")
             XCTAssertTrue(selecting.waitForExistence(timeout: 10), "selected where they are")
-            XCTAssertTrue((selecting.value as? String)?.contains(words) == true, "\(String(describing: selecting.value))")
+            XCTAssertLessThanOrEqual(abs(selecting.frame.minY - before.minY), 1, "nothing moved: \(before) → \(selecting.frame)")
+            let picked = (selecting.value as? String) ?? ""
+            XCTAssertTrue(!picked.isEmpty && words.contains(picked), "selected “\(picked)” from “\(words)”")
+            return picked
         }
 
-        try XCTContext.runActivity(named: "Select Text selects where the words are; 标记 keeps them with a line") { _ in
-            try select("先写文件")
+        var firstPicked = ""
+        var secondPicked = ""
+
+        try XCTContext.runActivity(named: "Touch and hold selects where the words are; 标记 keeps them with a line") { _ in
+            firstPicked = try select("先写文件")
             herShot("Session: selecting in place")
             try editMenu("标记").tap()
             XCTAssertTrue(selecting.waitForNonExistence(timeout: 10), "标记 took: the selecting ended")
@@ -45,7 +51,7 @@ extension HermeshUITests {
         }
 
         try XCTContext.runActivity(named: "Reply to other words joins the list; it opens to show both") { _ in
-            try select("改好了")
+            secondPicked = try select("改好了")
             try editMenu("回复").tap()
             XCTAssertTrue(selecting.waitForNonExistence(timeout: 10), "Reply took: the selecting ended")
             let tray = any["quote-tray"].firstMatch
@@ -55,7 +61,7 @@ extension HermeshUITests {
             XCTAssertTrue(waitUntil(timeout: 10) { items.count == 2 }, "the list")
             func says(_ item: XCUIElement, _ words: String) -> Bool { item.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).count > 0 }
             XCTAssertTrue(says(items.element(boundBy: 0), "这里为什么先写文件"), "the mark, with what was written")
-            XCTAssertTrue(says(items.element(boundBy: 1), "改好了") && says(items.element(boundBy: 1), "加一句"), "the reply, nothing written yet")
+            XCTAssertTrue(says(items.element(boundBy: 1), secondPicked) && says(items.element(boundBy: 1), "加一句"), "the reply, nothing written yet")
             herShot("Session: the marks above the composer")
             tap("quote-tray-collapse")
         }
@@ -68,20 +74,19 @@ extension HermeshUITests {
             XCTAssertTrue(waitUntil(timeout: 10) { self.app.buttons["thread-send"].isEnabled }, "Send, with the words in")
             tap("thread-send")
             XCTAssertTrue(waitUntil(timeout: 10) { !any["quote-tray"].firstMatch.exists }, "gone with the message")
-            // The agent's answer is the message exactly as it got it, shown as written: the owner's words, then the quotes
-            // in the order added, each with its line. Each of these messages is one paragraph, which Select Text selects
-            // whole: quoted in full.
+            let head1 = firstPicked == "先写文件" ? "1. On your earlier message:" : "1. On this part of your earlier message:"
+            let head2 = secondPicked == "改好了" ? "2. On your earlier message:" : "2. On this part of your earlier message:"
             let told = """
             echo-prompt
 
             [My notes on earlier messages:]
 
-            1. On your earlier message:
-            > 先写文件
+            \(head1)
+            > \(firstPicked)
             My note: 这里为什么先写文件？
 
-            2. On your earlier message:
-            > 改好了
+            \(head2)
+            > \(secondPicked)
             """
             XCTAssertTrue(waitUntil(timeout: 60) { heard(told) }, "the agent was told, exactly:\n\(told)")
             let cards = any.matching(identifier: "message-quote")
@@ -105,7 +110,8 @@ extension HermeshUITests {
             pressVisible(paragraph)
             XCTAssertTrue(selecting.waitForExistence(timeout: 10), "selected where it was pressed, at once")
             XCTAssertFalse(app.buttons["选择文本"].exists, "no menu over a preview")
-            XCTAssertTrue((selecting.value as? String)?.contains("Paragraph 8:") == true, "the reply's words in place")
+            let pickedWord = (selecting.value as? String) ?? ""
+            XCTAssertTrue(!pickedWord.isEmpty && paragraph.label.contains(pickedWord), "selected “\(pickedWord)” in place")
             let after = selecting.frame
             XCTAssertLessThanOrEqual(abs(after.minY - before.minY), 3, "nothing moved: \(before) → \(after)")
             XCTAssertLessThanOrEqual(abs(after.height - before.height), 3, "as tall as before: \(before) → \(after)")
@@ -147,18 +153,36 @@ extension HermeshUITests {
         }
     }
 
-    /// An item of the edit menu over a selection, once the menu has come up and stopped moving: a tap while it still
-    /// animates in is dropped by the system.
+    /// An item of the edit menu over a selection, once the menu has come up and stopped moving (paging the horizontal
+    /// edit menu forward when the item sits past the first page): a tap while it still animates in is dropped by the system.
     func editMenuItem(_ title: String) throws -> XCUIElement {
         var last: CGRect?
+        var checks = 0
         return try waitFor("\(title) in the edit menu, settled", timeout: 15) { () -> XCUIElement? in
-            guard let item = [self.app.menuItems[title], self.app.buttons[title]].first(where: { $0.exists && $0.isHittable }) else {
-                last = nil
+            if let item = [self.app.menuItems[title], self.app.buttons[title]].first(where: { $0.exists && $0.isHittable }) {
+                let frame = item.frame
+                defer { last = frame }
+                if let last, last == frame { return item }
+                usleep(150_000)
                 return nil
             }
-            let frame = item.frame
-            defer { last = frame }
-            if let last, last == frame { return item }
+            last = nil
+            checks += 1
+            if checks >= 3, checks % 4 == 0 {
+                let visible = self.app.menuItems.allElementsBoundByIndex.filter(\.isHittable).sorted { $0.frame.minX < $1.frame.minX }
+                if let right = visible.last {
+                    let rowY = right.frame.midY
+                    let chevrons = self.app.buttons.allElementsBoundByIndex.filter {
+                        $0.isHittable && abs($0.frame.midY - rowY) < 18 && $0.frame.minX >= right.frame.maxX - 8 && $0.frame.width < 60
+                    }
+                    if let next = chevrons.min(by: { $0.frame.minX < $1.frame.minX }) {
+                        next.tap()
+                    } else if let left = visible.first, right.frame.minX > left.frame.minX + 20 {
+                        right.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                            .press(forDuration: 0.02, thenDragTo: left.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+                    }
+                }
+            }
             usleep(150_000)
             return nil
         }

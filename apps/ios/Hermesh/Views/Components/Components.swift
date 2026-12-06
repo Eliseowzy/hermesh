@@ -750,18 +750,26 @@ private struct DismissKeyboardTapGesture: UIGestureRecognizerRepresentable {
     func updateUIGestureRecognizer(_ recognizer: UITapGestureRecognizer, context: Context) {}
 
     func handleUIGestureRecognizerAction(_ recognizer: UITapGestureRecognizer, context: Context) {
-        if recognizer.state == .ended {
-            hideKeyboard()
+        guard recognizer.state == .ended else { return }
+        if let firstView = UIResponder.herFirst as? UIView,
+           let touched = context.coordinator.touchedView,
+           touched.isDescendant(of: firstView) {
+            return
         }
+        hideKeyboard()
     }
 
     func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        weak var touchedView: UIView?
+
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            touchedView = touch.view
             var v: UIView? = touch.view
             while let cur = v {
-                if cur is UITextField || cur is UITextView || cur is UIControl { return false }
+                if cur is UITextField || cur is UIControl { return false }
+                if let tv = cur as? UITextView, tv.isEditable || tv.isFirstResponder { return false }
                 v = cur.superview
             }
             if let win = touch.window {
@@ -779,8 +787,7 @@ private struct DismissKeyboardTapGesture: UIGestureRecognizerRepresentable {
 }
 
 func hideKeyboard() {
-    // A message's words being selected in are in a text view that takes no typing: no keyboard to put away.
-    guard let first = UIResponder.herFirst, first is UIKeyInput, (first as? UITextView)?.isEditable != false else { return }
+    guard let first = UIResponder.herFirst, first is UIKeyInput else { return }
     _ = first.resignFirstResponder()
 }
 

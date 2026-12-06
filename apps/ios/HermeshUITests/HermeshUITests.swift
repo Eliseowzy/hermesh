@@ -621,11 +621,10 @@ final class HermeshUITests: XCTestCase {
         try waitFor("the whole output, read from the machine") { output.descendants(matching: .any)["2999"].exists ? true : nil }
         // A command alone is its own line, and a failed one says so.
         XCTAssertTrue(app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "no-such-file")).firstMatch.exists)
-        // A long-press on a reply copies it.
-        app.staticTexts["第一项"].press(forDuration: 1.2)
-        let copy = app.buttons["拷贝"]
-        XCTAssertTrue(copy.waitForExistence(timeout: 5), "Copy")
-        copy.tap()
+        // A long-press on a reply selects in place, with Copy in the system edit menu.
+        app.staticTexts["第一项"].press(forDuration: 0.8)
+        XCTAssertFalse(app.buttons["选择文本"].exists)
+        try editMenuItem("拷贝").tap()
     }
 
     func opensAtTheEnd() throws {

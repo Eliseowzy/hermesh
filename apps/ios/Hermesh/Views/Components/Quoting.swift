@@ -70,17 +70,13 @@ private func quoteLine(_ s: String) -> String { s.replacingOccurrences(of: "\n",
 
 // MARK: Selecting in place
 
-/// What selecting in a message does (docs/message-select-reply.md §3): where it was pressed (window coordinates), what
-/// its words look like, and Reply, 标记 and the end of it. reply is nil where a reply isn't offered.
+/// What selecting in a message does: how its selection and handles are tinted, Reply and 标记 on the selected range,
+/// and 整条消息 › on the whole message. `reply` is nil where a reply isn't offered.
 struct MessageSelecting {
-    var press: CGPoint?
-    /// The words' colour: the page's text, or the owner's bubble's.
-    var color: UIColor = .label
     /// The handles' and the selection's: the app's tint, or white on the owner's bubble.
     var tint: UIColor = .tintColor
     var reply: ((_ words: String, _ partial: Bool) -> Void)?
     var mark: ((_ words: String, _ partial: Bool) -> Void)?
-    var end: () -> Void
     /// What is done to the whole message (回复整条消息, 拷贝整条消息, 从此处重新开始…): the edit menu's 整条消息 ›.
     var message: [MessageAction] = []
 }
@@ -102,21 +98,28 @@ extension MessageAction {
     }
 }
 
-/// A message taller than half the page: touch and hold selects in it where it was pressed, with no preview, which
-/// the system would shrink to fit and make unreadable (docs/message-select-reply.md §3.3).
-@MainActor func isLongMessage(_ height: CGFloat) -> Bool {
-    let page = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.bounds.height ?? 800
-    return height > page / 2
+/// A run of words as the text view takes it, laid out over the visible SwiftUI text so glyph metrics match in place.
+struct SelectableDocument {
+    let text: NSAttributedString
 }
 
-/// The owner's words as the text view takes them: the body's type and line spacing, as their bubble sets them.
-func plainDocument(_ text: String, color: UIColor) -> SelectableDocument {
+extension NSAttributedString.Key {
+    /// Not the message's words (list markers, thin-space tag padding): left out of what is copied or quoted.
+    static let notWords = NSAttributedString.Key("io.hermesh.notWords")
+    /// A link or file tag opened on a single tap while nothing is selected, with no preview popup on touch and hold.
+    static let tapLink = NSAttributedString.Key("io.hermesh.tapLink")
+    /// Original TeX of an inline math attachment, restored when copied or quoted.
+    static let mathSource = NSAttributedString.Key("io.hermesh.mathSource")
+}
+
+/// Plain bubble words with the body's type and line spacing, transparent so the SwiftUI text beneath draws unchanged.
+func plainDocument(_ text: String) -> SelectableDocument {
     let p = NSMutableParagraphStyle()
     p.lineBreakStrategy = .standard
     p.lineSpacing = 3
     let s = NSAttributedString(string: text.replacingOccurrences(of: "\n", with: "\u{2028}"),
-                               attributes: [.font: UIFont.preferredFont(forTextStyle: .body), .foregroundColor: color, .paragraphStyle: p])
-    return SelectableDocument(text: s, blocks: [NSRange(location: 0, length: s.length)])
+                               attributes: [.font: UIFont.preferredFont(forTextStyle: .body), .foregroundColor: UIColor.clear, .paragraphStyle: p])
+    return SelectableDocument(text: s)
 }
 
 /// Plain words with those the owner marked underlined in amber, and a quote's words brought here washed in yellow.
@@ -138,127 +141,82 @@ func markedWords(_ text: String, marks: [String], flash: String?) -> AttributedS
     return out
 }
 
-/// A run of a message's words in the system's text view, read only and selectable: the handles, the loupe and the edit
-/// menu are the iPhone's, with Reply and 标记 first in it. `press` is where in it the press was, for the run that starts
-/// with what was pressed selected and its menu showing; nil for the others. The selection ending ends the selecting.
+/// A transparent read-only system text view laid directly over a message's visible SwiftUI words: visual rendering
+/// never changes, while touch-and-hold, double-tap, the loupe, handles and the edit menu (Reply, 标记, Copy, Select All,
+/// 整条消息 ›) work natively like a non-editable text box.
 struct SelectableRun: UIViewRepresentable {
     let document: SelectableDocument
     /// The run is all of the message's words.
     let whole: Bool
-    let press: CGPoint?
     let selecting: MessageSelecting
+    @Environment(\.openURL) private var openURL
 
-    func makeUIView(context: Context) -> SelectingTextView {
-        // TextKit 1, whose lines leave the font's leading out, as SwiftUI's Text does: the words lie where they lay.
-        let v = SelectingTextView(usingTextLayoutManager: false)
-        v.layoutManager.usesFontLeading = false
-        v.isEditable = false
-        v.isSelectable = true
-        v.isScrollEnabled = false
-        v.backgroundColor = .clear
-        v.textContainerInset = .zero
-        v.textContainer.lineFragmentPadding = 0
-        v.dataDetectorTypes = []
+    func makeUIView(context: Context) -> SelectingHostView {
+        let host = SelectingHostView()
+        let v = host.textView
         v.delegate = context.coordinator
-        v.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        v.accessibilityIdentifier = "selecting-text"
-        return v
+        let linkTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tappedLink(_:)))
+        linkTap.cancelsTouchesInView = false
+        linkTap.delegate = context.coordinator
+        v.addGestureRecognizer(linkTap)
+        return host
     }
 
-    func updateUIView(_ v: SelectingTextView, context: Context) {
+    func updateUIView(_ host: SelectingHostView, context: Context) {
+        let v = host.textView
         let c = context.coordinator
         c.parent = self
+        c.openURL = openURL
         if !v.attributedText.isEqual(to: document.text) { v.attributedText = document.text }
         v.tintColor = selecting.tint
-        v.resigned = { [weak c] in c?.finish() }
         v.words = { [weak c] range in c?.words(range) ?? "" }
-        if let press, !c.started {
-            c.started = true
-            DispatchQueue.main.async { c.begin(v, at: press) }
-        }
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: SelectingTextView, context: Context) -> CGSize? {
-        let most = proposal.width ?? uiView.window?.bounds.width ?? 390
-        // As wide as its longest line, as the words it stands in for were: a short message keeps its bubble's width.
-        let tight = ceil(document.text.boundingRect(with: CGSize(width: most, height: .greatestFiniteMagnitude),
-                                                    options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil).width) + 1
-        let width = min(most, tight)
-        let fit = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
-        return CGSize(width: width, height: ceil(fit.height))
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: SelectingHostView, context: Context) -> CGSize? {
+        guard let w = proposal.width, let h = proposal.height else { return nil }
+        return CGSize(width: w, height: h)
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
+    func makeCoordinator() -> Coordinator { Coordinator(parent: self, openURL: openURL) }
 
-    final class Coordinator: NSObject, UITextViewDelegate, UIEditMenuInteractionDelegate {
+    final class Coordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate {
         var parent: SelectableRun
-        var started = false
-        /// What was pressed is selected: from now on an empty selection is the owner's tap away.
-        private var selected = false
-        private var ended = false
-        /// The edit menu shown over what was pressed when the selecting starts: the text view's own appears only on a
-        /// tap of the owner's, so this one, with the same actions, is shown at first.
-        private var firstMenu: UIEditMenuInteraction?
+        var openURL: OpenURLAction
+        private var hadSelection = false
 
-        init(parent: SelectableRun) { self.parent = parent }
-
-        /// What was pressed selected (its paragraph, list item or heading) and the edit menu over it.
-        func begin(_ v: UITextView, at point: CGPoint) {
-            // Put in place a moment ago (touch and hold swaps the message for it): it can take the selection once it is
-            // in the window.
-            if v.window == nil, let s = v as? SelectingTextView {
-                s.inWindow = { [weak self, weak s] in
-                    guard let self, let s else { return }
-                    s.inWindow = nil
-                    self.begin(s, at: point)
-                }
-                return
-            }
-            let blocks = parent.document.blocks
-            let offset = v.closestPosition(to: point).map { v.offset(from: v.beginningOfDocument, to: $0) } ?? 0
-            let range = blocks.first { offset >= $0.location && offset <= NSMaxRange($0) } ?? blocks.first ?? NSRange(location: 0, length: v.textStorage.length)
-            guard v.becomeFirstResponder() else { return finish() }
-            v.selectedRange = range
-            selected = true
-            Haptic.armed.play()
-            let menu = firstMenu ?? UIEditMenuInteraction(delegate: self)
-            if firstMenu == nil {
-                firstMenu = menu
-                v.addInteraction(menu)
-            }
-            DispatchQueue.main.async { [weak v] in
-                guard let v, let text = v.selectedTextRange else { return }
-                let rects = v.selectionRects(for: text).map(\.rect).filter { !$0.isEmpty }
-                let top = rects.min { $0.minY < $1.minY } ?? v.bounds
-                menu.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: CGPoint(x: top.midX, y: top.minY)))
-            }
+        init(parent: SelectableRun, openURL: OpenURLAction) {
+            self.parent = parent
+            self.openURL = openURL
         }
 
-        func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration,
-                                 suggestedActions: [UIMenuElement]) -> UIMenu? {
-            guard let v = interaction.view as? UITextView else { return nil }
-            return textView(v, editMenuForTextIn: v.selectedRange, suggestedActions: suggestedActions)
-        }
-
-        func editMenuInteraction(_ interaction: UIEditMenuInteraction, targetRectFor configuration: UIEditMenuConfiguration) -> CGRect {
-            guard let v = interaction.view as? UITextView, let text = v.selectedTextRange else { return .null }
-            return v.selectionRects(for: text).map(\.rect).filter { !$0.isEmpty }.reduce(CGRect.null) { $0.union($1) }
-        }
-
-        /// The message's words in a range: a list's markers left out, line separators as line ends.
+        /// The message's words in a range: list markers and tag padding left out, inline math restored to TeX, line separators as line ends.
         func words(_ range: NSRange) -> String {
             let text = parent.document.text
             let range = NSIntersectionRange(range, NSRange(location: 0, length: text.length))
             var out = ""
-            text.enumerateAttribute(.notWords, in: range) { skip, r, _ in
-                if skip == nil { out += (text.string as NSString).substring(with: r) }
+            text.enumerateAttributes(in: range) { attrs, r, _ in
+                if attrs[.notWords] != nil { return }
+                if let math = attrs[.mathSource] as? String {
+                    out += math
+                } else {
+                    out += (text.string as NSString).substring(with: r)
+                }
             }
             return out.replacingOccurrences(of: "\u{2028}", with: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
         }
 
         func textViewDidChangeSelection(_ v: UITextView) {
-            // A tap that puts the selection away ends the selecting.
-            if selected, v.selectedRange.length == 0, v.isFirstResponder { DispatchQueue.main.async { [weak v] in _ = v?.resignFirstResponder() } }
+            let has = v.selectedRange.length > 0
+            v.superview?.accessibilityElementsHidden = !has
+            v.isAccessibilityElement = has
+            v.accessibilityIdentifier = has ? "selecting-text" : nil
+            v.accessibilityValue = has ? words(v.selectedRange) : nil
+            if hadSelection, !has, v.isFirstResponder {
+                hadSelection = false
+                DispatchQueue.main.async { [weak v] in _ = v?.resignFirstResponder() }
+            } else if has {
+                hadSelection = true
+            }
         }
 
         func textView(_ v: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
@@ -294,145 +252,106 @@ struct SelectableRun: UIViewRepresentable {
             return UIMenu(children: first + rest)
         }
 
-        func finish() {
-            guard !ended else { return }
-            ended = true
-            let end = parent.selecting.end
-            DispatchQueue.main.async { end() }
+        @objc func tappedLink(_ g: UITapGestureRecognizer) {
+            guard g.state == .ended, let v = g.view as? UITextView, v.selectedRange.length == 0,
+                  let url = link(at: g.location(in: v), in: v) else { return }
+            openURL(url)
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            guard let v = gestureRecognizer.view as? UITextView, v.selectedRange.length == 0 else { return false }
+            return link(at: touch.location(in: v), in: v) != nil
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            true
+        }
+
+        private func link(at point: CGPoint, in v: UITextView) -> URL? {
+            let lm = v.layoutManager, tc = v.textContainer
+            guard lm.numberOfGlyphs > 0 else { return nil }
+            var fraction: CGFloat = 0
+            let glyph = lm.glyphIndex(for: point, in: tc, fractionOfDistanceThroughGlyph: &fraction)
+            let rect = lm.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: tc)
+            guard rect.insetBy(dx: -4, dy: -6).contains(point) else { return nil }
+            let char = lm.characterIndexForGlyph(at: glyph)
+            guard char < v.textStorage.length else { return nil }
+            return v.textStorage.attribute(.tapLink, at: char, effectiveRange: nil) as? URL
         }
     }
 }
 
-/// The text view of a run being selected in: its Copy copies the message's words (no list markers), and its going
-/// away ends the selecting.
-final class SelectingTextView: UITextView {
-    var resigned: (() -> Void)?
-    var words: ((NSRange) -> String)?
-    /// Once it is in a window.
-    var inWindow: (() -> Void)?
+/// Plain host view so `accessibilityElementsHidden = true` hides the contained UITextView itself from VoiceOver and
+/// XCUITest hit-testing while nothing is selected, leaving the underlying SwiftUI Text and Link elements unoccluded.
+final class SelectingHostView: UIView {
+    let textView: SelectingTextView
 
-    override func didMoveToWindow() {
-        super.didMoveToWindow()
-        if window != nil, let inWindow { DispatchQueue.main.async { inWindow() } }
+    override init(frame: CGRect) {
+        // TextKit 1, whose lines leave the font's leading out, as SwiftUI's Text does: the words lie where they lay.
+        let v = SelectingTextView(usingTextLayoutManager: false)
+        v.layoutManager.usesFontLeading = false
+        v.isEditable = false
+        v.isSelectable = true
+        v.isScrollEnabled = false
+        v.backgroundColor = .clear
+        v.textContainerInset = .zero
+        v.textContainer.lineFragmentPadding = 0
+        v.textContainer.widthTracksTextView = false
+        v.textContainer.heightTracksTextView = false
+        v.dataDetectorTypes = []
+        v.linkTextAttributes = [.foregroundColor: UIColor.clear]
+        v.textDragInteraction?.isEnabled = false
+        textView = v
+        super.init(frame: frame)
+        backgroundColor = .clear
+        accessibilityElementsHidden = true
+        addSubview(v)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        textView.frame = bounds
+    }
+}
+
+/// The text view over a run of words: its Copy copies the message's words (no list markers), and resigning clears its selection.
+final class SelectingTextView: UITextView {
+    var words: ((NSRange) -> String)?
+
+    override var bounds: CGRect {
+        didSet { if bounds.width != oldValue.width { syncContainerWidth() } }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        syncContainerWidth()
+    }
+
+    private func syncContainerWidth() {
+        let w = ceil(bounds.width) + 1
+        if abs(textContainer.size.width - w) > 0.01 {
+            textContainer.size = CGSize(width: w, height: .greatestFiniteMagnitude)
+        }
     }
 
     override func resignFirstResponder() -> Bool {
+        if selectedRange.length > 0 { selectedRange = NSRange(location: 0, length: 0) }
         let done = super.resignFirstResponder()
-        if done { resigned?() }
+        if done {
+            superview?.accessibilityElementsHidden = true
+            isAccessibilityElement = false
+            accessibilityIdentifier = nil
+            accessibilityValue = nil
+        }
         return done
     }
 
     override func copy(_ sender: Any?) {
         guard let words, selectedRange.length > 0 else { return super.copy(sender) }
         UIPasteboard.general.string = words(selectedRange)
-    }
-}
-
-/// Where a message was last pressed, in window coordinates: a recognizer that fails at once, so the touch is every
-/// other gesture's (the menu of touch and hold, the scroll), and Select Text knows what was pressed.
-private struct PressRecorder: UIGestureRecognizerRepresentable {
-    let pressed: (CGPoint) -> Void
-
-    func makeUIGestureRecognizer(context: Context) -> Recorder {
-        let r = Recorder()
-        r.cancelsTouchesInView = false
-        r.delaysTouchesBegan = false
-        r.delaysTouchesEnded = false
-        return r
-    }
-
-    func updateUIGestureRecognizer(_ r: Recorder, context: Context) { r.pressed = pressed }
-
-    final class Recorder: UIGestureRecognizer {
-        var pressed: ((CGPoint) -> Void)?
-
-        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-            if let at = touches.first?.location(in: nil) { pressed?(at) }
-            state = .failed
-        }
-    }
-}
-
-extension View {
-    /// Keeps where the message was last pressed, for Select Text.
-    func recordsPress(_ pressed: @escaping (CGPoint) -> Void) -> some View { gesture(PressRecorder(pressed: pressed)) }
-
-    /// Touch and hold on a long message (`long`), where it was pressed (window coordinates): it selects there at once.
-    /// Off, the message's own menu is the touch and hold.
-    func holdsToSelect(_ long: Bool, _ held: @escaping (CGPoint) -> Void) -> some View { gesture(HoldToSelect(enabled: long, held: held)) }
-
-    /// While a message's words are selected in, the message is outlined faintly: 整条消息 › is about it.
-    func selectingOutline(_ on: Bool, radius: CGFloat = 18, inset: CGFloat = 0) -> some View {
-        overlay {
-            if on {
-                RoundedRectangle(cornerRadius: radius + inset, style: .continuous)
-                    .stroke(Color.accentColor.opacity(0.45), lineWidth: 1.5)
-                    .padding(-inset)
-                    .allowsHitTesting(false)
-                    .transition(.opacity)
-            }
-        }
-    }
-}
-
-/// Touch and hold: once the finger has rested 0.45 s without moving, where it was pressed (window coordinates). It
-/// never takes the touch, so no gesture around it (the conversation's scroll and its taps, the swipe that replies)
-/// waits on it or keeps it waiting: it watches the touch and calls back, as PressRecorder does.
-private struct HoldToSelect: UIGestureRecognizerRepresentable {
-    let enabled: Bool
-    let held: (CGPoint) -> Void
-
-    func makeUIGestureRecognizer(context: Context) -> Hold {
-        let r = Hold()
-        r.cancelsTouchesInView = false
-        r.delaysTouchesBegan = false
-        r.delaysTouchesEnded = false
-        return r
-    }
-
-    func updateUIGestureRecognizer(_ r: Hold, context: Context) {
-        r.isEnabled = enabled
-        r.held = held
-    }
-
-    final class Hold: UIGestureRecognizer {
-        var held: ((CGPoint) -> Void)?
-        private var from: CGPoint?
-        private var timer: Timer?
-
-        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-            guard touches.count == 1, from == nil, let at = touches.first?.location(in: nil) else { return stop() }
-            from = at
-            timer = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: false) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    guard let self, let from = self.from else { return }
-                    self.held?(from)
-                    self.stop()
-                }
-            }
-        }
-
-        override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
-            guard let from, let at = touches.first?.location(in: nil) else { return }
-            if hypot(at.x - from.x, at.y - from.y) > 10 { stop() }
-        }
-
-        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { stop() }
-        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { stop() }
-
-        private func stop() {
-            timer?.invalidate()
-            timer = nil
-            from = nil
-            if state == .possible { state = .failed }
-        }
-
-        override func reset() {
-            super.reset()
-            timer?.invalidate()
-            timer = nil
-            from = nil
-        }
     }
 }
 

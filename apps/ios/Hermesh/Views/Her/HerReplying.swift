@@ -28,39 +28,15 @@ struct HerSelecting: Identifiable {
 }
 
 extension View {
-    /// A message's menu (Reply, Copy, Select Text) and the swipe that replies; where the message takes no reply,
-    /// Copy alone. VoiceOver reaches Reply through the menu: an action of its own would make the bubble one
-    /// element, and its words are read block by block.
-    /// `select` selects in the message where it is; without it, Select Text opens the words on a sheet. With `held`,
-    /// touch and hold selects where it was pressed at once, with no menu (a long message: docs/message-select-reply.md §3.3).
-    func herMessageActions(copy text: String, select: (() -> Void)? = nil, held: ((CGPoint) -> Void)? = nil) -> some View {
-        modifier(HerMessageActions(text: text, select: select, held: held))
-    }
+    /// Swiping a message left replies to all of it, as in a messenger; where the message takes no reply, nothing happens.
+    func herSwipeToReply() -> some View { modifier(HerSwipeOnBubble()) }
 }
 
-private struct HerMessageActions: ViewModifier {
-    let text: String
-    let select: (() -> Void)?
-    let held: ((CGPoint) -> Void)?
+private struct HerSwipeOnBubble: ViewModifier {
     @Environment(\.herReplying) private var replying
 
     func body(content: Content) -> some View {
-        // A long message has no menu: touch and hold is the selecting's, which a menu's interaction would take.
-        if let held {
-            content.modifier(HerSwipeToReply(action: replying?.reply)).holdsToSelect(true, held)
-        } else {
-            content
-                .contextMenu {
-                    if let replying { Button("Reply", systemImage: "arrowshape.turn.up.left", action: replying.reply) }
-                    Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = text }
-                    if let select {
-                        Button("Select Text", systemImage: "character.cursor.ibeam", action: select).accessibilityIdentifier("message-select-text")
-                    } else if let replying {
-                        Button("Select Text", systemImage: "character.cursor.ibeam", action: replying.select)
-                    }
-                }
-                .modifier(HerSwipeToReply(action: replying?.reply))
-        }
+        content.modifier(HerSwipeToReply(action: replying?.reply))
     }
 }
 
@@ -141,14 +117,26 @@ private struct HerLeftSwipe: UIGestureRecognizerRepresentable {
     /// points), so every other drag is the scroll's from its first movement.
     final class LeftPan: UIPanGestureRecognizer {
         private var from: CGPoint?
+        private var beganAt: TimeInterval = 0
 
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+            if let tv = UIResponder.herFirst as? SelectingTextView, tv.selectedRange.length > 0 {
+                state = .failed
+                return
+            }
             super.touchesBegan(touches, with: event)
-            if from == nil { from = touches.first?.location(in: nil) }
+            if from == nil {
+                from = touches.first?.location(in: nil)
+                beganAt = event.timestamp
+            }
         }
 
         override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
             if state == .possible, let from, let at = touches.first?.location(in: nil) {
+                if event.timestamp - beganAt > 0.25 {
+                    state = .failed
+                    return
+                }
                 let across = from.x - at.x, along = abs(at.y - from.y)
                 if max(abs(across), along) >= 5, across < along * 1.5 {
                     state = .failed
@@ -161,17 +149,21 @@ private struct HerLeftSwipe: UIGestureRecognizerRepresentable {
         override func reset() {
             super.reset()
             from = nil
+            beganAt = 0
         }
 
         /// The conversation's scrolling waits for this to fail, which it has by then unless the finger goes left:
-        /// a swipe scrolls nothing, and a scroll never starts a swipe.
-        override func shouldBeRequiredToFail(by other: UIGestureRecognizer) -> Bool { other.view is UIScrollView && !sideways(other) }
+        /// a swipe scrolls nothing, and a scroll never starts a swipe. Never blocks SelectingTextView's gestures.
+        override func shouldBeRequiredToFail(by other: UIGestureRecognizer) -> Bool {
+            guard let scroll = other.view as? UIScrollView, !(scroll is UITextView), other === scroll.panGestureRecognizer else { return false }
+            return !sideways(other)
+        }
 
         /// Code or a table wider than the bubble scrolls sideways under the finger: that drag is its own.
         override func shouldRequireFailure(of other: UIGestureRecognizer) -> Bool { sideways(other) }
 
         private func sideways(_ other: UIGestureRecognizer) -> Bool {
-            guard let scroll = other.view as? UIScrollView, other === scroll.panGestureRecognizer else { return false }
+            guard let scroll = other.view as? UIScrollView, !(scroll is UITextView), other === scroll.panGestureRecognizer else { return false }
             return scroll.contentSize.width > scroll.bounds.width + 2
         }
     }

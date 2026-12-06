@@ -180,7 +180,7 @@ struct StepView: View, Equatable {
                     }
                 }
                 .font(.caption)
-                MarkdownText(text: text, style: .small)
+                MarkdownText(text: text, style: .small, selecting: MessageSelecting(message: [.copy(text)]))
             }
             .padding(.horizontal, 12).padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -536,19 +536,10 @@ struct PromptBubble<Sender: View>: View {
     @State private var opening: String?
     @State private var lightbox: SessionLightboxPresentation?
     @Environment(\.sessionQuoting) private var quoting
-    /// Where it was last pressed, and whether its words are being selected in.
-    @State private var press: CGPoint?
-    @State private var selecting = false
-    @State private var textFrame: CGRect = .zero
-    /// Taller than half the page: touch and hold selects in it, with no menu over a shrunk preview of it.
-    @State private var long = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     @ViewBuilder private var bubbleMenu: some View {
         CopyMenu(text: text, sent: sent, from: from?.name)
-        if seq > 0, quoting != nil, !text.isEmpty {
-            Button("Select Text", systemImage: "character.cursor.ibeam") { selecting = true }
-                .accessibilityIdentifier("message-select-text")
-        }
         if let actions = turnActions, turn > 0 {
             Divider()
             Button {
@@ -583,7 +574,7 @@ struct PromptBubble<Sender: View>: View {
                 }
                 if hasText || !quotes.isEmpty {
                     let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    let bubble = VStack(alignment: .leading, spacing: 7) {
+                    VStack(alignment: .leading, spacing: 7) {
                         if !quotes.isEmpty, let quoting {
                             QuotedInBubble(quotes: quotes.map(QuoteDraft.init), name: quoting.name, wholeAsReply: false, onBlue: from == nil, show: quoting.show)
                         }
@@ -592,21 +583,7 @@ struct PromptBubble<Sender: View>: View {
                     .foregroundStyle(from == nil ? Palette.bubbleText : Color.primary)
                     .padding(.horizontal, 14).padding(.vertical, 9)
                     .background(from == nil ? Palette.bubble : Palette.fill2, in: shape)
-                    .contentShape(.contextMenuPreview, shape)
                     .overlay(alignment: .topLeading) { if let from { badge(from).offset(x: -10, y: -10) } }
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { long = isLongMessage($0) }
-                    let hold = long && seq > 0 && quoting != nil && !text.isEmpty
-                    if selecting {
-                        bubble.selectingOutline(true, inset: 3)
-                    } else if hold {
-                        // No menu: touch and hold is the selecting's, which a menu's interaction would take.
-                        bubble.holdsToSelect(true) { at in
-                            press = at
-                            selecting = true
-                        }
-                    } else {
-                        bubble.contextMenu { bubbleMenu }.recordsPress { press = $0 }
-                    }
                 }
             }
             .opacity(faded ? 0.62 : 1)
@@ -682,21 +659,19 @@ struct PromptBubble<Sender: View>: View {
         }
     }
 
-    /// The owner's words: as text, or, while being selected in, in the system's text view where they are.
-    @ViewBuilder private var words: some View {
-        if selecting, let quoting {
-            let color: UIColor = from == nil ? .white : .label
-            SelectableRun(document: plainDocument(text, color: color), whole: true,
-                          press: press.map { CGPoint(x: $0.x - textFrame.minX, y: $0.y - textFrame.minY) } ?? .zero,
-                          selecting: MessageSelecting(press: press, color: color, tint: from == nil ? .white : .tintColor,
-                                                      reply: quoting.canQuote ? { w, partial in quote(w, partial, mark: false) } : nil,
-                                                      mark: quoting.canQuote ? { w, partial in quote(w, partial, mark: true) } : nil,
-                                                      end: { selecting = false }, message: wholeMessage))
-        } else {
-            Text(markedWords(text, marks: quoting?.marks[seq] ?? [], flash: quoting?.flash.flatMap { $0.seq == seq ? $0.text : nil }))
-                .lineSpacing(3)
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { textFrame = $0 }
-        }
+    /// The owner's words: SwiftUI text as drawn, with the system's read-only text view over them for native selection.
+    private var words: some View {
+        let _ = typeSize
+        let can = seq > 0 && quoting?.canQuote == true
+        return Text(markedWords(text, marks: quoting?.marks[seq] ?? [], flash: quoting?.flash.flatMap { $0.seq == seq ? $0.text : nil }))
+            .lineSpacing(3)
+            .overlay {
+                SelectableRun(document: plainDocument(text), whole: true,
+                              selecting: MessageSelecting(tint: from == nil ? .white : .tintColor,
+                                                          reply: can ? { w, partial in quote(w, partial, mark: false) } : nil,
+                                                          mark: can ? { w, partial in quote(w, partial, mark: true) } : nil,
+                                                          message: wholeMessage))
+            }
     }
 
     /// 整条消息 ›: Copy, and from a turn's own message, Rewind to Here… and Fork from Here.
@@ -1692,52 +1667,25 @@ struct Breathing<Content: View>: View {
     }
 }
 
-/// An agent's words in the conversation: Copy and Select Text on touch and hold; while selected in, in the system's text
-/// view where they are, with Reply and 标记 where the machine takes quotes (docs/message-select-reply.md §3).
+/// An agent's words in the conversation: natively selectable in place once settled, with Reply, 标记 and 整条消息 › in the edit menu.
 private struct AgentWords: View {
     let seq: UInt64
     let text: String
     let live: Bool
     @Environment(\.sessionQuoting) private var quoting
-    @State private var press: CGPoint?
-    @State private var selecting = false
-    /// Taller than half the page: touch and hold selects in it, with no menu over a shrunk preview of it.
-    @State private var long = false
 
     var body: some View {
-        let words = StreamingMarkdownText(text: text, streaming: live, selecting: selecting && !live ? selection : nil)
+        StreamingMarkdownText(text: text, streaming: live, selecting: live ? nil : selection)
             .environment(\.messageMarks, quoting?.marks[seq] ?? [])
             .environment(\.messageFlash, quoting?.flash.flatMap { $0.seq == seq ? $0.text : nil })
             .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { long = isLongMessage($0) }
-        let hold = long && !live && quoting != nil
-        if selecting && !live {
-            words.selectingOutline(true, radius: 12, inset: 8)
-        } else if hold {
-            // No menu: touch and hold is the selecting's, which a menu's interaction would take.
-            words.holdsToSelect(true) { at in
-                press = at
-                selecting = true
-            }
-        } else {
-            words
-                .contextMenu {
-                    CopyMenu(text: text, sent: nil)
-                    if quoting != nil, !live {
-                        Button("Select Text", systemImage: "character.cursor.ibeam") { selecting = true }
-                            .accessibilityIdentifier("message-select-text")
-                    }
-                }
-                .recordsPress { press = $0 }
-        }
     }
 
     private var selection: MessageSelecting {
         let can = quoting?.canQuote == true
-        return MessageSelecting(press: press, reply: can ? { w, p in quote(w, p, mark: false) } : nil,
+        return MessageSelecting(reply: can ? { w, p in quote(w, p, mark: false) } : nil,
                                 mark: can ? { w, p in quote(w, p, mark: true) } : nil,
-                                end: { selecting = false }, message: [.copy(text)])
+                                message: [.copy(text)])
     }
 
     private func quote(_ words: String, _ partial: Bool, mark: Bool) {

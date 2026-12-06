@@ -1116,7 +1116,7 @@ private struct HerFiles: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(f.name)
-                .task(id: f.source) { await chat.loadPicture(f) }
+                .task(id: "\(f.source)\u{0}\(chat.convUp)") { await chat.loadPicture(f) }
             }
             if !others.isEmpty {
                 VStack(spacing: 0) {

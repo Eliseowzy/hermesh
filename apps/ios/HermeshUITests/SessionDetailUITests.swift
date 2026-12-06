@@ -15,7 +15,8 @@ final class SessionDetailUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
         if name.contains("testSwitchingHeavySessionsNeverRendersBlank")
-            || name.contains("testPaginationAndNoCompletedReplayOnSwitchAndReentry") {
+            || name.contains("testPaginationAndNoCompletedReplayOnSwitchAndReentry")
+            || name.contains("testLightboxSaveToPhotosDoesNotCrash") {
             return
         }
         app.launchArguments = [
@@ -534,6 +535,64 @@ final class SessionDetailUITests: XCTestCase {
             app.swipeDown(velocity: .fast)
         }
         XCTAssertTrue(waitUntil(timeout: 8) { start1.exists }, "scrolling up should fetch earlier pages back to Paged start #1")
+    }
+
+    /// Saving a sent picture to Photos from the full-screen Lightbox (both Her's picture and a session's file image)
+    /// must not crash when `PHPhotoLibrary.performChanges` invokes its change block off the main actor.
+    func testLightboxSaveToPhotosDoesNotCrash() {
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-DemoPerfSuite"]
+        app.launch()
+        let tryDemo = app.buttons["try-demo"]
+        XCTAssertTrue(tryDemo.waitForExistence(timeout: 15), "try-demo")
+        tryDemo.tap()
+
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        func allowPhotosIfAsked() {
+            let alert = springboard.alerts.firstMatch
+            guard alert.waitForExistence(timeout: 3) else { return }
+            for title in ["允许", "好", "Allow", "OK", "允许完全访问", "Allow Full Access"] where alert.buttons[title].exists {
+                alert.buttons[title].tap()
+                return
+            }
+            if alert.buttons.count > 0 {
+                alert.buttons.element(boundBy: alert.buttons.count - 1).tap()
+            }
+        }
+
+        // 1. Her's sent picture in HerConversation -> Lightbox -> ⋯ -> 存储到相册
+        let herPic = app.buttons["preview.png"].firstMatch
+        for _ in 0 ..< 4 where !herPic.exists || !herPic.isHittable { app.swipeUp() }
+        XCTAssertTrue(herPic.waitForExistence(timeout: 15), "Her's sent picture")
+        herPic.tap()
+        let lb = app.descendants(matching: .any)["session-image-lightbox"].firstMatch
+        XCTAssertTrue(lb.waitForExistence(timeout: 10), "Lightbox for Her's picture")
+        app.buttons["lightbox-more"].tap()
+        let saveHer = app.buttons["存储到相册"].firstMatch
+        XCTAssertTrue(saveHer.waitForExistence(timeout: 5), "存储到相册 in Her Lightbox")
+        saveHer.tap()
+        allowPhotosIfAsked()
+        sleep(2)
+        XCTAssertEqual(app.state, .runningForeground, "app stays alive after saving Her's picture to Photos")
+        XCTAssertTrue(lb.exists, "Lightbox still open after saving Her's picture")
+        app.buttons["lightbox-close"].tap()
+        XCTAssertTrue(lb.waitForNonExistence(timeout: 5))
+
+        // 2. Coding session's sent picture in SessionPage -> Lightbox -> ⋯ -> 存储到相册
+        openSessionFromDrawer("Mega 80-Turn Architecture")
+        let shot1 = app.buttons["session-image-shot-1.png"].firstMatch
+        for _ in 0 ..< 5 where !shot1.exists || !shot1.isHittable { app.swipeUp() }
+        XCTAssertTrue(shot1.waitForExistence(timeout: 15), "session inline image")
+        shot1.tap()
+        XCTAssertTrue(lb.waitForExistence(timeout: 10), "Lightbox for session picture")
+        app.buttons["lightbox-more"].tap()
+        let saveSession = app.buttons["存储到相册"].firstMatch
+        XCTAssertTrue(saveSession.waitForExistence(timeout: 5), "存储到相册 in session Lightbox")
+        saveSession.tap()
+        allowPhotosIfAsked()
+        sleep(2)
+        XCTAssertEqual(app.state, .runningForeground, "app stays alive after saving session picture to Photos")
+        app.buttons["lightbox-close"].tap()
+        XCTAssertTrue(lb.waitForNonExistence(timeout: 5))
     }
 }
 

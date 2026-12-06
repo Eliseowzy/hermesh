@@ -734,11 +734,13 @@ type rpcRes struct {
 }
 
 type codexCmdState struct {
-	itemID    string
-	processID string
-	command   string
-	output    string
-	lastEmit  time.Time
+	itemID       string
+	processID    string
+	command      string
+	output       string
+	startedAt    time.Time
+	lastEmit     time.Time
+	preTaskProcs map[int]int64
 }
 
 type codexSubagentState struct {
@@ -1172,23 +1174,59 @@ func (s *session) StopBackgroundTask(ctx context.Context, taskID string) error {
 
 	s.mu.Lock()
 	var targets []*codexCmdState
+	var subTargets []*codexSubagentState
 	if taskID != "" {
 		if st := s.bgCmds[taskID]; st != nil {
 			targets = append(targets, st)
 			delete(s.bgCmds, taskID)
+		} else if sub := s.bgSubagents[taskID]; sub != nil {
+			if sub.running {
+				sub.running = false
+				subTargets = append(subTargets, sub)
+			}
 		} else {
-			targets = append(targets, &codexCmdState{itemID: taskID, processID: taskID})
+			for k, st := range s.bgCmds {
+				if st != nil && st.processID == taskID {
+					targets = append(targets, st)
+					delete(s.bgCmds, k)
+					break
+				}
+			}
+			if len(targets) == 0 {
+				targets = append(targets, &codexCmdState{itemID: taskID, processID: taskID})
+			}
 		}
 	} else {
 		for k, st := range s.bgCmds {
 			targets = append(targets, st)
 			delete(s.bgCmds, k)
 		}
+		for _, sub := range s.bgSubagents {
+			if sub != nil && sub.running {
+				sub.running = false
+				subTargets = append(subTargets, sub)
+			}
+		}
 	}
 	hasActiveTurn := s.turnID != ""
 	s.mu.Unlock()
 
 	var firstErr error
+	for _, sub := range subTargets {
+		s.emit(runtime.Event{
+			Kind:                runtime.EventBackgroundTask,
+			TaskID:              sub.threadID,
+			ItemID:              sub.itemID,
+			ToolName:            sub.title,
+			Text:                "stopped by user",
+			ExitCode:            130,
+			HasExitCode:         true,
+			BackgroundKind:      sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_SUBAGENT,
+			BackgroundStatus:    sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_STOPPED,
+			BackgroundStopScope: sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SESSION,
+			BackgroundAwaited:   false,
+		})
+	}
 	for _, st := range targets {
 		procID := st.processID
 		if procID == "" {
@@ -1228,7 +1266,7 @@ func (s *session) StopBackgroundTask(ctx context.Context, taskID string) error {
 			})
 		}
 	}
-	if taskID == "" && hasActiveTurn {
+	if (taskID == "" || len(subTargets) > 0) && hasActiveTurn {
 		if err := s.Interrupt(ctx); err != nil && firstErr == nil {
 			firstErr = err
 		}
@@ -1690,27 +1728,36 @@ func (s *session) handleNotification(method string, params json.RawMessage) {
 
 	case "item/commandExecution/outputDelta":
 		var p struct {
-			ItemID string `json:"itemId"`
-			Delta  string `json:"delta"`
+			ItemID    string `json:"itemId"`
+			ProcessID string `json:"processId"`
+			Delta     string `json:"delta"`
 		}
-		if json.Unmarshal(params, &p) == nil && p.ItemID != "" && p.Delta != "" {
+		if json.Unmarshal(params, &p) == nil && (p.ItemID != "" || p.ProcessID != "") && p.Delta != "" {
 			var bgEv *runtime.Event
 			s.mu.Lock()
-			if st := s.runningCmds[p.ItemID]; st != nil {
-				st.output = tailUTF8(st.output+p.Delta, 16384)
+			var procID string
+			if p.ItemID != "" {
+				if st := s.runningCmds[p.ItemID]; st != nil {
+					st.output = tailUTF8(st.output+p.Delta, 16384)
+					procID = st.processID
+				}
 			}
-			if st := s.bgCmds[p.ItemID]; st != nil {
-				st.output = tailUTF8(st.output+p.Delta, 16384)
+			if p.ProcessID != "" {
+				procID = p.ProcessID
+			}
+			bgSt := s.findBgCmdLocked(p.ItemID, procID)
+			if bgSt != nil {
+				bgSt.output = tailUTF8(bgSt.output+p.Delta, 16384)
 				now := time.Now()
-				if now.Sub(st.lastEmit) >= 250*time.Millisecond {
-					st.lastEmit = now
+				if now.Sub(bgSt.lastEmit) >= 250*time.Millisecond {
+					bgSt.lastEmit = now
 					bgEv = &runtime.Event{
 						Kind:                runtime.EventBackgroundTask,
-						TaskID:              st.itemID,
-						ItemID:              st.itemID,
-						ToolName:            st.command,
-						Command:             st.command,
-						Output:              st.output,
+						TaskID:              bgSt.itemID,
+						ItemID:              bgSt.itemID,
+						ToolName:            bgSt.command,
+						Command:             bgSt.command,
+						Output:              bgSt.output,
 						BackgroundKind:      sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_DAEMON,
 						BackgroundStatus:    sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_RUNNING,
 						BackgroundStopScope: sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SINGLE,
@@ -1724,6 +1771,113 @@ func (s *session) handleNotification(method string, params json.RawMessage) {
 			}
 		}
 
+	case "process/outputDelta":
+		var p struct {
+			ProcessHandle string `json:"processHandle"`
+			Delta         string `json:"delta"`
+		}
+		if json.Unmarshal(params, &p) == nil && p.ProcessHandle != "" && p.Delta != "" {
+			var bgEv *runtime.Event
+			s.mu.Lock()
+			if bgSt := s.findBgCmdLocked("", p.ProcessHandle); bgSt != nil {
+				bgSt.output = tailUTF8(bgSt.output+p.Delta, 16384)
+				now := time.Now()
+				if now.Sub(bgSt.lastEmit) >= 250*time.Millisecond {
+					bgSt.lastEmit = now
+					bgEv = &runtime.Event{
+						Kind:                runtime.EventBackgroundTask,
+						TaskID:              bgSt.itemID,
+						ItemID:              bgSt.itemID,
+						ToolName:            bgSt.command,
+						Command:             bgSt.command,
+						Output:              bgSt.output,
+						BackgroundKind:      sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_DAEMON,
+						BackgroundStatus:    sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_RUNNING,
+						BackgroundStopScope: sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SINGLE,
+						BackgroundAwaited:   false,
+					}
+				}
+			}
+			s.mu.Unlock()
+			if bgEv != nil {
+				s.emit(*bgEv)
+			}
+		}
+
+	case "process/exited":
+		var p struct {
+			ProcessHandle string `json:"processHandle"`
+			ExitCode      int32  `json:"exitCode"`
+			Stdout        string `json:"stdout"`
+			Stderr        string `json:"stderr"`
+		}
+		if json.Unmarshal(params, &p) == nil && p.ProcessHandle != "" {
+			var bgEv *runtime.Event
+			var toolEv *runtime.Event
+			s.mu.Lock()
+			bgSt := s.popBgCmdLocked("", p.ProcessHandle)
+			s.mu.Unlock()
+			if bgSt != nil {
+				combined := strings.TrimSpace(p.Stdout)
+				if strings.TrimSpace(p.Stderr) != "" {
+					if combined != "" {
+						combined += "\n" + strings.TrimSpace(p.Stderr)
+					} else {
+						combined = strings.TrimSpace(p.Stderr)
+					}
+				}
+				if combined == "" {
+					combined = bgSt.output
+				}
+				kept, _ := runtime.KeepOutput(combined)
+				bgStatus := sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED
+				if p.ExitCode != 0 {
+					bgStatus = sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_FAILED
+				}
+				bgEv = &runtime.Event{
+					Kind:                runtime.EventBackgroundTask,
+					TaskID:              bgSt.itemID,
+					ItemID:              bgSt.itemID,
+					ToolName:            bgSt.command,
+					Command:             bgSt.command,
+					Output:              kept,
+					ExitCode:            p.ExitCode,
+					HasExitCode:         true,
+					BackgroundKind:      sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_DAEMON,
+					BackgroundStatus:    bgStatus,
+					BackgroundStopScope: sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SINGLE,
+					BackgroundAwaited:   false,
+				}
+				toolEv = &runtime.Event{
+					Kind:        runtime.EventToolCompleted,
+					ItemID:      bgSt.itemID,
+					ToolName:    "CommandExecution",
+					Command:     bgSt.command,
+					ExitCode:    p.ExitCode,
+					HasExitCode: true,
+					Output:      kept,
+				}
+			}
+			if bgEv != nil {
+				s.emit(*bgEv)
+			}
+			if toolEv != nil {
+				s.emit(*toolEv)
+			}
+		}
+
+	case "rawResponseItem/completed":
+		var p struct {
+			Item struct {
+				Type string `json:"type"`
+			} `json:"item"`
+		}
+		if json.Unmarshal(params, &p) == nil {
+			if p.Item.Type == "function_call_output" || p.Item.Type == "custom_tool_call_output" {
+				s.promoteYieldedRunningCmds()
+			}
+		}
+
 	case "item/started", "item/completed":
 		var p struct {
 			Item struct {
@@ -1734,6 +1888,8 @@ func (s *session) handleNotification(method string, params json.RawMessage) {
 				Command           string          `json:"command"`
 				Cwd               string          `json:"cwd"`
 				ProcessID         string          `json:"processId"`
+				StartedAtMs       *int64          `json:"startedAtMs"`
+				CompletedAtMs     *int64          `json:"completedAtMs"`
 				Server            string          `json:"server"`
 				Tool              string          `json:"tool"`
 				Arguments         json.RawMessage `json:"arguments"`
@@ -1742,8 +1898,15 @@ func (s *session) handleNotification(method string, params json.RawMessage) {
 				ExitCode          *int            `json:"exitCode"`
 				AggregatedOutput  string          `json:"aggregatedOutput"`
 				ReceiverThreadIDs []string        `json:"receiverThreadIds"`
-				Result            json.RawMessage `json:"result"`
-				Error             *struct {
+				AgentsStates      map[string]*struct {
+					Status  string `json:"status"`
+					Message string `json:"message"`
+				} `json:"agentsStates"`
+				AgentThreadID string          `json:"agentThreadId"`
+				AgentPath     string          `json:"agentPath"`
+				ActivityKind  string          `json:"kind"`
+				Result        json.RawMessage `json:"result"`
+				Error         *struct {
 					Message string `json:"message"`
 				} `json:"error"`
 				Changes   []fileChange `json:"changes"`
@@ -1763,6 +1926,9 @@ func (s *session) handleNotification(method string, params json.RawMessage) {
 		}
 		switch p.Item.Type {
 		case "reasoning":
+			if !done {
+				s.promoteYieldedRunningCmds()
+			}
 			// When the model thinks, even when it gives no summary of it.
 			if p.Item.ID != "" {
 				if done {
@@ -1772,6 +1938,9 @@ func (s *session) handleNotification(method string, params json.RawMessage) {
 				}
 			}
 		case "agentMessage":
+			if !done {
+				s.promoteYieldedRunningCmds()
+			}
 			if done && strings.TrimSpace(p.Item.Text) != "" {
 				msgID := p.Item.ID
 				s.mu.Lock()
@@ -1836,14 +2005,24 @@ func (s *session) handleNotification(method string, params json.RawMessage) {
 		case "commandExecution":
 			s.advanceFallbackMsgID()
 			if !done {
+				var preProcs map[int]int64
+				if s.proc != nil {
+					preProcs = s.proc.SnapshotTaskPreExisting()
+				}
 				s.mu.Lock()
 				if s.runningCmds == nil {
 					s.runningCmds = map[string]*codexCmdState{}
 				}
 				st := s.runningCmds[p.Item.ID]
 				if st == nil {
-					st = &codexCmdState{itemID: p.Item.ID}
+					startedAt := time.Now()
+					if p.Item.StartedAtMs != nil && *p.Item.StartedAtMs > 0 {
+						startedAt = time.UnixMilli(*p.Item.StartedAtMs)
+					}
+					st = &codexCmdState{itemID: p.Item.ID, startedAt: startedAt, preTaskProcs: preProcs}
 					s.runningCmds[p.Item.ID] = st
+				} else if st.preTaskProcs == nil && preProcs != nil {
+					st.preTaskProcs = preProcs
 				}
 				if p.Item.Command != "" {
 					st.command = p.Item.Command
@@ -1864,8 +2043,12 @@ func (s *session) handleNotification(method string, params json.RawMessage) {
 				s.mu.Lock()
 				runSt := s.runningCmds[p.Item.ID]
 				delete(s.runningCmds, p.Item.ID)
-				bgSt, wasBg := s.bgCmds[p.Item.ID]
-				delete(s.bgCmds, p.Item.ID)
+				procID := p.Item.ProcessID
+				if procID == "" && runSt != nil {
+					procID = runSt.processID
+				}
+				bgSt := s.popBgCmdLocked(p.Item.ID, procID)
+				wasBg := bgSt != nil
 				s.mu.Unlock()
 
 				rawOut := p.Item.AggregatedOutput
@@ -1885,22 +2068,34 @@ func (s *session) handleNotification(method string, params json.RawMessage) {
 				}
 				if wasBg {
 					bgStatus := sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED
+					summary := fmt.Sprintf("Completed (exit code %d)", exit)
 					if exit != 0 {
 						bgStatus = sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_FAILED
+						summary = fmt.Sprintf("Failed (exit code %d)", exit)
+					}
+					bgTaskID := p.Item.ID
+					if bgSt.itemID != "" {
+						bgTaskID = bgSt.itemID
+					}
+					var completedAt time.Time
+					if p.Item.CompletedAtMs != nil && *p.Item.CompletedAtMs > 0 {
+						completedAt = time.UnixMilli(*p.Item.CompletedAtMs)
 					}
 					s.emit(runtime.Event{
-						Kind:                runtime.EventBackgroundTask,
-						TaskID:              p.Item.ID,
-						ItemID:              p.Item.ID,
-						ToolName:            cmd,
-						Command:             cmd,
-						Output:              kept,
-						ExitCode:            exit,
-						HasExitCode:         true,
-						BackgroundKind:      sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_DAEMON,
-						BackgroundStatus:    bgStatus,
-						BackgroundStopScope: sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SINGLE,
-						BackgroundAwaited:   false,
+						Kind:                  runtime.EventBackgroundTask,
+						TaskID:                bgTaskID,
+						ItemID:                bgTaskID,
+						ToolName:              cmd,
+						Command:               cmd,
+						Output:                kept,
+						Text:                  summary,
+						ExitCode:              exit,
+						HasExitCode:           true,
+						BackgroundKind:        sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_DAEMON,
+						BackgroundStatus:      bgStatus,
+						BackgroundStopScope:   sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SINGLE,
+						BackgroundAwaited:     false,
+						BackgroundCompletedAt: completedAt,
 					})
 				}
 				s.emit(runtime.Event{Kind: runtime.EventToolCompleted, ItemID: p.Item.ID, ToolName: "CommandExecution", Command: cmd, Input: codexCmdInput(cmd, p.Item.Cwd), ExitCode: exit, HasExitCode: true, Output: kept})
@@ -1935,27 +2130,83 @@ func (s *session) handleNotification(method string, params json.RawMessage) {
 				s.mu.Lock()
 				switch p.Item.Tool {
 				case "spawnAgent":
-					for _, cid := range p.Item.ReceiverThreadIDs {
-						if cid == "" {
-							continue
+					if exit == 0 {
+						for _, cid := range p.Item.ReceiverThreadIDs {
+							if cid == "" {
+								continue
+							}
+							lbl := summary
+							if lbl == "" {
+								lbl = "Subagent " + cid
+							}
+							s.bgSubagents[cid] = &codexSubagentState{threadID: cid, itemID: p.Item.ID, title: lbl, running: true}
+							subEvents = append(subEvents, runtime.Event{
+								Kind:                runtime.EventBackgroundTask,
+								TaskID:              cid,
+								ItemID:              p.Item.ID,
+								ToolName:            lbl,
+								BackgroundKind:      sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_SUBAGENT,
+								BackgroundStatus:    sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_RUNNING,
+								BackgroundStopScope: sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SESSION,
+								BackgroundAwaited:   false,
+							})
 						}
-						lbl := summary
-						if lbl == "" {
-							lbl = "Subagent " + cid
+					}
+				case "resumeAgent", "sendInput", "sendMessage", "followupTask":
+					if exit == 0 {
+						for _, cid := range p.Item.ReceiverThreadIDs {
+							sub := s.bgSubagents[cid]
+							if sub == nil || sub.running {
+								continue
+							}
+							if stEntry := p.Item.AgentsStates[cid]; stEntry != nil {
+								if _, _, _, settled := codexCollabStateOutcome(stEntry.Status); settled {
+									continue
+								}
+							}
+							sub.running = true
+							subEvents = append(subEvents, runtime.Event{
+								Kind:                runtime.EventBackgroundTask,
+								TaskID:              cid,
+								ItemID:              sub.itemID,
+								ToolName:            sub.title,
+								BackgroundKind:      sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_SUBAGENT,
+								BackgroundStatus:    sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_RUNNING,
+								BackgroundStopScope: sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SESSION,
+								BackgroundAwaited:   false,
+							})
 						}
-						s.bgSubagents[cid] = &codexSubagentState{threadID: cid, itemID: p.Item.ID, title: lbl, running: true}
+					}
+				}
+
+				for cid, stEntry := range p.Item.AgentsStates {
+					if stEntry == nil {
+						continue
+					}
+					st, stExit, hasEx, settled := codexCollabStateOutcome(stEntry.Status)
+					if !settled {
+						continue
+					}
+					if sub := s.bgSubagents[cid]; sub != nil && sub.running {
+						sub.running = false
 						subEvents = append(subEvents, runtime.Event{
 							Kind:                runtime.EventBackgroundTask,
 							TaskID:              cid,
-							ItemID:              p.Item.ID,
-							ToolName:            lbl,
+							ItemID:              sub.itemID,
+							ToolName:            sub.title,
+							Text:                strings.TrimSpace(stEntry.Message),
 							BackgroundKind:      sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_SUBAGENT,
-							BackgroundStatus:    sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_RUNNING,
+							BackgroundStatus:    st,
 							BackgroundStopScope: sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SESSION,
 							BackgroundAwaited:   false,
+							HasExitCode:         hasEx,
+							ExitCode:            stExit,
 						})
 					}
-				case "wait", "closeAgent":
+				}
+
+				switch p.Item.Tool {
+				case "wait", "closeAgent", "interruptAgent":
 					targets := p.Item.ReceiverThreadIDs
 					if len(targets) == 0 {
 						for cid := range s.bgSubagents {
@@ -1963,33 +2214,105 @@ func (s *session) handleNotification(method string, params json.RawMessage) {
 						}
 					}
 					for _, cid := range targets {
-						if sub := s.bgSubagents[cid]; sub != nil && sub.running {
-							sub.running = false
-							st := sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED
-							if p.Item.Tool == "closeAgent" {
-								st = sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_STOPPED
-							} else if exit != 0 {
-								st = sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_FAILED
-							}
-							subEvents = append(subEvents, runtime.Event{
-								Kind:                runtime.EventBackgroundTask,
-								TaskID:              cid,
-								ItemID:              sub.itemID,
-								ToolName:            sub.title,
-								BackgroundKind:      sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_SUBAGENT,
-								BackgroundStatus:    st,
-								BackgroundStopScope: sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SESSION,
-								BackgroundAwaited:   false,
-								HasExitCode:         true,
-								ExitCode:            exit,
-							})
+						sub := s.bgSubagents[cid]
+						if sub == nil || !sub.running {
+							continue
 						}
+						if stEntry := p.Item.AgentsStates[cid]; stEntry != nil {
+							if _, _, _, settled := codexCollabStateOutcome(stEntry.Status); !settled && p.Item.Tool == "wait" {
+								continue
+							}
+						}
+						sub.running = false
+						st := sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED
+						stExit := exit
+						if p.Item.Tool == "closeAgent" || p.Item.Tool == "interruptAgent" {
+							st = sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_STOPPED
+							stExit = 130
+						} else if exit != 0 {
+							st = sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_FAILED
+						}
+						subEvents = append(subEvents, runtime.Event{
+							Kind:                runtime.EventBackgroundTask,
+							TaskID:              cid,
+							ItemID:              sub.itemID,
+							ToolName:            sub.title,
+							BackgroundKind:      sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_SUBAGENT,
+							BackgroundStatus:    st,
+							BackgroundStopScope: sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SESSION,
+							BackgroundAwaited:   false,
+							HasExitCode:         true,
+							ExitCode:            stExit,
+						})
 					}
 				}
 				s.mu.Unlock()
 				for _, ev := range subEvents {
 					s.emit(ev)
 				}
+			}
+		case "subAgentActivity":
+			cid := strings.TrimSpace(p.Item.AgentThreadID)
+			if cid == "" {
+				break
+			}
+			var subEv *runtime.Event
+			s.mu.Lock()
+			switch strings.ToLower(strings.TrimSpace(p.Item.ActivityKind)) {
+			case "started":
+				if s.bgSubagents[cid] == nil {
+					lbl := strings.TrimSpace(p.Item.AgentPath)
+					if lbl == "" {
+						lbl = "Subagent " + cid
+					}
+					s.bgSubagents[cid] = &codexSubagentState{threadID: cid, itemID: p.Item.ID, title: lbl, running: true}
+					subEv = &runtime.Event{
+						Kind:                runtime.EventBackgroundTask,
+						TaskID:              cid,
+						ItemID:              p.Item.ID,
+						ToolName:            lbl,
+						BackgroundKind:      sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_SUBAGENT,
+						BackgroundStatus:    sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_RUNNING,
+						BackgroundStopScope: sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SESSION,
+						BackgroundAwaited:   false,
+					}
+				}
+			case "completed":
+				if sub := s.bgSubagents[cid]; sub != nil && sub.running {
+					sub.running = false
+					subEv = &runtime.Event{
+						Kind:                runtime.EventBackgroundTask,
+						TaskID:              cid,
+						ItemID:              sub.itemID,
+						ToolName:            sub.title,
+						BackgroundKind:      sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_SUBAGENT,
+						BackgroundStatus:    sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED,
+						BackgroundStopScope: sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SESSION,
+						BackgroundAwaited:   false,
+						HasExitCode:         true,
+						ExitCode:            0,
+					}
+				}
+			case "interrupted":
+				if sub := s.bgSubagents[cid]; sub != nil && sub.running {
+					sub.running = false
+					subEv = &runtime.Event{
+						Kind:                runtime.EventBackgroundTask,
+						TaskID:              cid,
+						ItemID:              sub.itemID,
+						ToolName:            sub.title,
+						BackgroundKind:      sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_SUBAGENT,
+						BackgroundStatus:    sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_STOPPED,
+						BackgroundStopScope: sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SESSION,
+						BackgroundAwaited:   false,
+						HasExitCode:         true,
+						ExitCode:            130,
+					}
+				}
+			}
+			s.mu.Unlock()
+			if subEv != nil {
+				s.emit(*subEv)
 			}
 		case "mcpToolCall":
 			s.advanceFallbackMsgID()
@@ -2083,12 +2406,16 @@ func (s *session) handleNotification(method string, params json.RawMessage) {
 		}
 		if json.Unmarshal(params, &p) == nil {
 			s.mu.Lock()
-			if p.TurnID != "" && p.TurnID != s.turnID {
+			sameTurn := p.TurnID == "" || p.TurnID == s.turnID
+			if !sameTurn {
 				s.turnBase = p.TokenUsage.Total // another turn's, as a resumed thread's: spent before this one
 			}
 			s.usage = p.TokenUsage.Total
 			base := s.turnBase
 			s.mu.Unlock()
+			if sameTurn {
+				s.promoteYieldedRunningCmds()
+			}
 			used := cmp.Or(p.TokenUsage.Last.TotalTokens, p.TokenUsage.Last.InputTokens+p.TokenUsage.Last.OutputTokens)
 			s.emit(runtime.Event{
 				Kind: runtime.EventUsage,
@@ -2118,33 +2445,20 @@ func (s *session) handleNotification(method string, params json.RawMessage) {
 		lastErr := s.lastTurnErr
 		s.lastTurnErr = ""
 		var promoted []runtime.Event
+		var promotedStates []*codexCmdState
 		if p.Turn.Status == "completed" || p.Turn.Status == "" {
-			if s.bgCmds == nil {
-				s.bgCmds = map[string]*codexCmdState{}
-			}
-			for id, st := range s.runningCmds {
-				s.bgCmds[id] = st
-				promoted = append(promoted, runtime.Event{
-					Kind:                runtime.EventBackgroundTask,
-					TaskID:              id,
-					ItemID:              id,
-					ToolName:            st.command,
-					Command:             st.command,
-					Output:              st.output,
-					BackgroundKind:      sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_DAEMON,
-					BackgroundStatus:    sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_RUNNING,
-					BackgroundStopScope: sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SINGLE,
-					BackgroundAwaited:   false,
-				})
-			}
+			promoted, promotedStates = s.promoteRunningCmdsLocked(false)
 		}
 		s.runningCmds = nil
 		s.mu.Unlock()
 		if len(promoted) > 0 {
-			s.proc.SnapshotBaseline()
+			s.proc.SnapshotDaemonBaseline()
 		}
 		for _, ev := range promoted {
 			s.emit(ev)
+		}
+		for _, st := range promotedStates {
+			s.startCodexProcWatch(st)
 		}
 		switch p.Turn.Status {
 		case "completed", "":
@@ -2199,4 +2513,181 @@ func codexCmdInput(cmd, cwd string) string {
 		m["cwd"] = cwd
 	}
 	return runtime.MarshalToolInput(m)
+}
+
+func (s *session) promoteRunningCmdsLocked(requireProcessID bool) ([]runtime.Event, []*codexCmdState) {
+	if len(s.runningCmds) == 0 {
+		return nil, nil
+	}
+	if s.bgCmds == nil {
+		s.bgCmds = map[string]*codexCmdState{}
+	}
+	var promoted []runtime.Event
+	var promotedStates []*codexCmdState
+	for id, st := range s.runningCmds {
+		if requireProcessID && st.processID == "" {
+			continue
+		}
+		delete(s.runningCmds, id)
+		s.bgCmds[id] = st
+		promotedStates = append(promotedStates, st)
+		promoted = append(promoted, runtime.Event{
+			Kind:                runtime.EventBackgroundTask,
+			TaskID:              id,
+			ItemID:              id,
+			ToolName:            st.command,
+			Command:             st.command,
+			Output:              st.output,
+			BackgroundKind:      sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_DAEMON,
+			BackgroundStatus:    sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_RUNNING,
+			BackgroundStopScope: sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SINGLE,
+			BackgroundAwaited:   false,
+			BackgroundStartedAt: st.startedAt,
+		})
+	}
+	return promoted, promotedStates
+}
+
+func (s *session) promoteYieldedRunningCmds() {
+	s.mu.Lock()
+	promoted, promotedStates := s.promoteRunningCmdsLocked(true)
+	s.mu.Unlock()
+	if len(promoted) == 0 {
+		return
+	}
+	s.proc.SnapshotDaemonBaseline()
+	for _, ev := range promoted {
+		s.emit(ev)
+	}
+	for _, st := range promotedStates {
+		s.startCodexProcWatch(st)
+	}
+}
+
+func (s *session) startCodexProcWatch(st *codexCmdState) {
+	if s.proc == nil || st == nil || st.itemID == "" {
+		return
+	}
+	taskID := st.itemID
+	cmd := st.command
+	pre := st.preTaskProcs
+	s.proc.WatchTaskProcess(s.sessionCtx, runtime.TaskProcessWatchSpec{
+		Command:       cmd,
+		PreExisting:   pre,
+		DiscoveryWait: 600 * time.Millisecond,
+		ProtocolGrace: 600 * time.Millisecond,
+		IsStillActive: func() bool {
+			if !s.Alive() {
+				return false
+			}
+			s.mu.Lock()
+			active := s.bgCmds[taskID] != nil
+			s.mu.Unlock()
+			return active
+		},
+		OnExited: func(outcome runtime.ProcExitOutcome) {
+			if !s.Alive() {
+				return
+			}
+			s.mu.Lock()
+			bgSt := s.popBgCmdLocked(taskID, "")
+			s.mu.Unlock()
+			if bgSt == nil {
+				return
+			}
+			kept, _ := runtime.KeepOutput(bgSt.output)
+			bgStatus := sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED
+			exitCode := int32(0)
+			if outcome.HasExitCode && outcome.ExitCode != 0 {
+				bgStatus = sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_FAILED
+				exitCode = outcome.ExitCode
+			}
+			summary := fmt.Sprintf("Completed (exit code %d)", exitCode)
+			if bgStatus == sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_FAILED {
+				summary = fmt.Sprintf("Failed (exit code %d)", exitCode)
+			}
+			s.emit(runtime.Event{
+				Kind:                  runtime.EventBackgroundTask,
+				TaskID:                bgSt.itemID,
+				ItemID:                bgSt.itemID,
+				ToolName:              bgSt.command,
+				Command:               bgSt.command,
+				Output:                kept,
+				Text:                  summary,
+				ExitCode:              exitCode,
+				HasExitCode:           true,
+				BackgroundKind:        sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_DAEMON,
+				BackgroundStatus:      bgStatus,
+				BackgroundStopScope:   sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SINGLE,
+				BackgroundAwaited:     false,
+				BackgroundCompletedAt: outcome.ExitedAt,
+			})
+			s.emit(runtime.Event{
+				Kind:        runtime.EventToolCompleted,
+				ItemID:      bgSt.itemID,
+				ToolName:    "CommandExecution",
+				Command:     bgSt.command,
+				ExitCode:    exitCode,
+				HasExitCode: true,
+				Output:      kept,
+			})
+		},
+	})
+}
+
+func (s *session) findBgCmdLocked(itemID, procID string) *codexCmdState {
+	if itemID != "" {
+		if st := s.bgCmds[itemID]; st != nil {
+			if procID != "" && st.processID == "" {
+				st.processID = procID
+			}
+			return st
+		}
+	}
+	if procID != "" {
+		if st := s.bgCmds[procID]; st != nil {
+			return st
+		}
+		for _, st := range s.bgCmds {
+			if st != nil && st.processID == procID {
+				return st
+			}
+		}
+	}
+	return nil
+}
+
+func (s *session) popBgCmdLocked(itemID, procID string) *codexCmdState {
+	if itemID != "" {
+		if st := s.bgCmds[itemID]; st != nil {
+			delete(s.bgCmds, itemID)
+			return st
+		}
+	}
+	if procID != "" {
+		if st := s.bgCmds[procID]; st != nil {
+			delete(s.bgCmds, procID)
+			return st
+		}
+		for k, st := range s.bgCmds {
+			if st != nil && st.processID == procID {
+				delete(s.bgCmds, k)
+				return st
+			}
+		}
+	}
+	return nil
+}
+
+func codexCollabStateOutcome(status string) (sessionv1.BackgroundTaskStatus, int32, bool, bool) {
+	switch strings.ToLower(strings.TrimSpace(status)) {
+	case "completed":
+		return sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED, 0, true, true
+	case "errored", "failed", "notfound":
+		return sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_FAILED, 1, true, true
+	case "interrupted", "shutdown", "cancelled", "canceled", "stopped":
+		return sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_STOPPED, 130, true, true
+	default:
+		return sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_RUNNING, 0, false, false
+	}
 }

@@ -557,17 +557,20 @@ func (d *Driver) StartSession(ctx context.Context, spec runtime.StartSpec) (runt
 	spec.Timeline.Mark("spawn")
 	sessCtx, sessCancel := context.WithCancel(ctx)
 	s := &session{
-		proc:            proc,
-		spec:            spec,
-		selection:       proto.Clone(spec.Selection).(*sessionv1.ModelSelection),
-		events:          make(chan runtime.Event, 256),
-		skipToolResult:  map[string]bool{},
-		asyncToolInputs: map[string]claudeAsyncInput{},
-		bgTasks:         map[string]*claudeBgTask{},
-		pendingControl:  map[string]chan controlReply{},
-		sessionCtx:      sessCtx,
-		sessionCancel:   sessCancel,
-		turnCtx:         sessCtx,
+		proc:              proc,
+		spec:              spec,
+		selection:         proto.Clone(spec.Selection).(*sessionv1.ModelSelection),
+		events:            make(chan runtime.Event, 256),
+		skipToolResult:    map[string]bool{},
+		asyncToolInputs:   map[string]claudeAsyncInput{},
+		toolInputs:        map[string]claudeToolInput{},
+		bgTasks:           map[string]*claudeBgTask{},
+		seenInBgChanged:   map[string]bool{},
+		activeInBgChanged: map[string]bool{},
+		pendingControl:    map[string]chan controlReply{},
+		sessionCtx:        sessCtx,
+		sessionCancel:     sessCancel,
+		turnCtx:           sessCtx,
 	}
 	s.alive.Store(true)
 	if forked {
@@ -596,19 +599,28 @@ type claudeAsyncInput struct {
 	awaited bool
 }
 
+type claudeToolInput struct {
+	name         string
+	command      string
+	description  string
+	taskID       string
+	preTaskProcs map[int]int64
+}
+
 type claudeBgTask struct {
-	taskID     string
-	itemID     string
-	kind       sessionv1.BackgroundTaskKind
-	title      string
-	command    string
-	outputFile string
-	outputTail string
-	awaited    bool
-	running    bool
-	tailing    bool
-	stopCh     chan struct{}
-	stopOnce   sync.Once
+	taskID       string
+	itemID       string
+	kind         sessionv1.BackgroundTaskKind
+	title        string
+	command      string
+	outputFile   string
+	outputTail   string
+	awaited      bool
+	running      bool
+	tailing      bool
+	procWatching bool
+	stopCh       chan struct{}
+	stopOnce     sync.Once
 }
 
 func (b *claudeBgTask) stopTail() {
@@ -656,8 +668,11 @@ type session struct {
 	thinking           bool // a thinking block is open; only readLoop touches it
 	skipToolResult     map[string]bool
 	asyncToolInputs    map[string]claudeAsyncInput // tool_use_id -> async launch metadata
+	toolInputs         map[string]claudeToolInput  // tool_use_id -> tool call metadata
 	bgTasks            map[string]*claudeBgTask    // task_id -> background task state
-	todoTasks          map[string]*claudeTodoTask  // task_id -> task item (Claude Code 2.1 TaskCreate/TaskUpdate)
+	seenInBgChanged    map[string]bool
+	activeInBgChanged  map[string]bool
+	todoTasks          map[string]*claudeTodoTask // task_id -> task item (Claude Code 2.1 TaskCreate/TaskUpdate)
 	todoOrder          []string
 	pendingTodoCreates map[string]*claudeTodoTask // tool_use_id -> pending TaskCreate item
 	pendingTodoOrder   []string
@@ -1054,7 +1069,15 @@ type wireLine struct {
 	Status      string `json:"status"`
 	Summary     string `json:"summary"`
 	OutputFile  string `json:"output_file"`
-	Tasks       []struct {
+	Timestamp   string `json:"timestamp"`
+	Patch       *struct {
+		Status         string `json:"status"`
+		Description    string `json:"description"`
+		Error          string `json:"error"`
+		EndTime        int64  `json:"end_time"`
+		IsBackgrounded *bool  `json:"is_backgrounded"`
+	} `json:"patch"`
+	Tasks []struct {
 		TaskID      string `json:"task_id"`
 		TaskType    string `json:"task_type"`
 		Description string `json:"description"`
@@ -1123,6 +1146,8 @@ func (s *session) readLoop() {
 				}
 			case "task_started", "task_progress", "task_notification":
 				s.handleTaskSystemLine(l)
+			case "task_updated":
+				s.handleTaskUpdatedLine(l)
 			case "background_tasks_changed":
 				s.handleBackgroundTasksChanged(l)
 			case "task_list_statuses":
@@ -1259,6 +1284,10 @@ func (s *session) readLoop() {
 						}
 					case "tool_use":
 						s.settleScheduledWakeups()
+						var preProcs map[int]int64
+						if s.proc != nil && (c.Name == "Bash" || c.Name == "PowerShell" || c.Name == "Monitor") {
+							preProcs = s.proc.SnapshotTaskPreExisting()
+						}
 						s.mu.Lock()
 						if s.msgUsed {
 							s.msgItemID = fmt.Sprintf("msg_%d", s.itemSeq.Add(1))
@@ -1282,7 +1311,22 @@ func (s *session) readLoop() {
 							s.mu.Unlock()
 							continue
 						}
+						_, cmd, targetPath := classifyTool(c.Name, c.Input)
+						desc := toolDescription(c.Input)
+						ctrlTaskID := extractClaudeControlTaskID(c.Input)
 						asyncMeta, isAsyncLaunch := detectClaudeAsyncTool(c.Name, c.Input)
+						if c.ID != "" {
+							if s.toolInputs == nil {
+								s.toolInputs = map[string]claudeToolInput{}
+							}
+							s.toolInputs[c.ID] = claudeToolInput{
+								name:         c.Name,
+								command:      cmd,
+								description:  desc,
+								taskID:       ctrlTaskID,
+								preTaskProcs: preProcs,
+							}
+						}
 						if isAsyncLaunch && c.ID != "" {
 							s.asyncToolInputs[c.ID] = asyncMeta
 							// Attach command to an already-arrived task_started if ordered first.
@@ -1292,13 +1336,45 @@ func (s *session) readLoop() {
 								}
 							}
 						}
+						var stoppedSchedules []*claudeBgTask
+						if c.Name == "ScheduleWakeup" && !isAsyncLaunch {
+							for _, prev := range s.bgTasks {
+								if prev.running && prev.kind == sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_SCHEDULE {
+									prev.running = false
+									stoppedSchedules = append(stoppedSchedules, prev)
+								}
+							}
+						}
 						s.mu.Unlock()
-						_, cmd, targetPath := classifyTool(c.Name, c.Input)
+						for _, prev := range stoppedSchedules {
+							s.emit(runtime.Event{
+								Kind:                runtime.EventBackgroundTask,
+								TaskID:              prev.taskID,
+								ItemID:              prev.itemID,
+								ToolName:            prev.title,
+								BackgroundKind:      prev.kind,
+								BackgroundStatus:    sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_STOPPED,
+								BackgroundStopScope: sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SINGLE,
+								BackgroundAwaited:   true,
+								Text:                "stopped",
+								HasExitCode:         true,
+								ExitCode:            130,
+							})
+							if prev.itemID != "" {
+								s.emit(runtime.Event{
+									Kind:        runtime.EventToolCompleted,
+									ItemID:      prev.itemID,
+									ToolName:    prev.title,
+									ExitCode:    130,
+									HasExitCode: true,
+								})
+							}
+						}
 						summaryPath := toolSummaryPath(c.Input, targetPath)
 						s.emit(runtime.Event{
 							Kind:     runtime.EventToolStarted,
 							ItemID:   c.ID,
-							Text:     toolDescription(c.Input),
+							Text:     desc,
 							ToolName: c.Name,
 							Command:  cmd,
 							Input:    runtime.FormatToolJSON(c.Input),
@@ -1381,119 +1457,192 @@ func (s *session) readLoop() {
 			if l.UUID != "" {
 				s.emit(runtime.Event{Kind: runtime.EventTurnAnchor, NativeLastItemID: l.UUID})
 			}
-			var m struct {
-				Content []struct {
+			var rawMsg struct {
+				Content json.RawMessage `json:"content"`
+			}
+			if json.Unmarshal(l.Message, &rawMsg) == nil && len(rawMsg.Content) > 0 {
+				var strContent string
+				if json.Unmarshal(rawMsg.Content, &strContent) == nil {
+					if strings.Contains(strContent, "<task-notification>") {
+						s.handleTaskNotificationXML(strContent, l.Timestamp)
+					}
+					return
+				}
+				var blocks []struct {
 					Type      string          `json:"type"`
+					Text      string          `json:"text"`
 					ToolUseID string          `json:"tool_use_id"`
 					Content   json.RawMessage `json:"content"`
 					IsError   bool            `json:"is_error"`
-				} `json:"content"`
-			}
-			if json.Unmarshal(l.Message, &m) == nil {
-				for _, c := range m.Content {
-					if c.Type == "tool_result" && c.ToolUseID != "" {
-						s.mu.Lock()
-						skip := s.skipToolResult[c.ToolUseID]
-						_, hasPendingTodo := s.pendingTodoCreates[c.ToolUseID]
-						asyncMeta, wasAsyncLaunch := s.asyncToolInputs[c.ToolUseID]
-						hasRunningBg := false
-						for _, bg := range s.bgTasks {
-							if bg.itemID == c.ToolUseID && bg.running {
-								hasRunningBg = true
-								break
-							}
+				}
+				if json.Unmarshal(rawMsg.Content, &blocks) == nil {
+					for _, c := range blocks {
+						if c.Type == "text" && strings.Contains(c.Text, "<task-notification>") {
+							s.handleTaskNotificationXML(c.Text, l.Timestamp)
+							continue
 						}
-						s.mu.Unlock()
-						if hasPendingTodo {
+						if c.Type == "tool_result" && c.ToolUseID != "" {
 							resText := extractToolResultText(c.Content)
-							if ev, ok := s.settleClaudePendingTaskCreate(c.ToolUseID, resText, c.IsError); ok {
-								s.emit(ev)
-							}
-						}
-						if skip {
-							continue
-						}
-						text := extractToolResultText(c.Content)
-						// Async Bash/Monitor/Subagent/ScheduleWakeup immediately return a launch
-						// acknowledgement tool_result while the real background task continues running!
-						if !c.IsError && (hasRunningBg || wasAsyncLaunch) {
-							if !hasRunningBg && wasAsyncLaunch {
-								// Synthesize background task if CLI version didn't emit task_started first.
-								synthID := extractClaudeBgIDFromAck(text)
-								if synthID == "" {
-									synthID = "claude-bg-" + c.ToolUseID
-								}
-								s.mu.Lock()
-								if s.bgTasks[synthID] == nil {
-									s.bgTasks[synthID] = &claudeBgTask{
-										taskID:  synthID,
-										itemID:  c.ToolUseID,
-										kind:    asyncMeta.kind,
-										title:   asyncMeta.title,
-										command: asyncMeta.command,
-										awaited: asyncMeta.awaited,
-										running: true,
+							ackID, ackOutFile, isBgAck := extractClaudeBgAck(resText)
+							s.mu.Lock()
+							skip := s.skipToolResult[c.ToolUseID]
+							_, hasPendingTodo := s.pendingTodoCreates[c.ToolUseID]
+							asyncMeta, wasAsyncLaunch := s.asyncToolInputs[c.ToolUseID]
+							toolIn, hasToolIn := s.toolInputs[c.ToolUseID]
+							hasRunningBg := false
+							hasSettledBg := false
+							for _, bg := range s.bgTasks {
+								if bg.itemID == c.ToolUseID {
+									if bg.running {
+										hasRunningBg = true
+									} else {
+										hasSettledBg = true
 									}
-									s.mu.Unlock()
-									if !asyncMeta.awaited {
-										s.proc.SnapshotBaseline()
-									}
-									s.emit(runtime.Event{
-										Kind:                runtime.EventBackgroundTask,
-										TaskID:              synthID,
-										ItemID:              c.ToolUseID,
-										ToolName:            asyncMeta.title,
-										Command:             asyncMeta.command,
-										BackgroundKind:      asyncMeta.kind,
-										BackgroundStatus:    sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_RUNNING,
-										BackgroundStopScope: sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SINGLE,
-										BackgroundAwaited:   asyncMeta.awaited,
-									})
-								} else {
-									s.mu.Unlock()
 								}
 							}
-							continue
-						}
-						kept, _ := runtime.KeepOutput(text)
-						exit := int32(0)
-						if c.IsError {
-							exit = 1
-							if hasRunningBg {
-								var failedBg []runtime.Event
-								s.mu.Lock()
-								for _, bg := range s.bgTasks {
-									if bg.itemID == c.ToolUseID && bg.running {
-										bg.running = false
-										bg.stopTail()
-										failedBg = append(failedBg, runtime.Event{
-											Kind:                runtime.EventBackgroundTask,
-											TaskID:              bg.taskID,
-											ItemID:              bg.itemID,
-											ToolName:            bg.title,
-											Command:             bg.command,
-											Output:              kept,
-											ExitCode:            1,
-											HasExitCode:         true,
-											BackgroundKind:      bg.kind,
-											BackgroundStatus:    sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_FAILED,
-											BackgroundStopScope: sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SINGLE,
-											BackgroundAwaited:   bg.awaited,
-										})
-									}
+							if !wasAsyncLaunch && !c.IsError && isBgAck && hasToolIn && (toolIn.name == "Bash" || toolIn.name == "PowerShell") {
+								cmd := strings.TrimSpace(toolIn.command)
+								title := cmp.Or(strings.TrimSpace(toolIn.description), cmd, toolIn.name)
+								kind := sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_COMMAND
+								awaited := true
+								if runtime.IsDaemonCommand(cmd, title) {
+									kind = sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_DAEMON
+									awaited = false
 								}
-								s.mu.Unlock()
-								for _, ev := range failedBg {
+								asyncMeta = claudeAsyncInput{kind: kind, title: title, command: cmd, awaited: awaited}
+								wasAsyncLaunch = true
+								s.asyncToolInputs[c.ToolUseID] = asyncMeta
+							}
+							s.mu.Unlock()
+							if hasPendingTodo {
+								if ev, ok := s.settleClaudePendingTaskCreate(c.ToolUseID, resText, c.IsError); ok {
 									s.emit(ev)
 								}
 							}
+							if skip {
+								continue
+							}
+							// Async Bash/PowerShell/Monitor/Subagent/ScheduleWakeup immediately return a launch
+							// acknowledgement tool_result while the real background task continues running!
+							if !c.IsError && (hasRunningBg || wasAsyncLaunch) {
+								if hasRunningBg && ackOutFile != "" {
+									var tailBg *claudeBgTask
+									s.mu.Lock()
+									for _, bg := range s.bgTasks {
+										if bg.itemID == c.ToolUseID && bg.running && bg.outputFile == "" {
+											bg.outputFile = ackOutFile
+											if !bg.tailing {
+												if bg.stopCh == nil {
+													bg.stopCh = make(chan struct{})
+												}
+												bg.tailing = true
+												tailBg = bg
+											}
+										}
+									}
+									s.mu.Unlock()
+									if tailBg != nil {
+										s.startClaudeOutputTailer(tailBg)
+									}
+								} else if !hasRunningBg && !hasSettledBg && wasAsyncLaunch {
+									// Synthesize background task if CLI version didn't emit task_started first.
+									synthID := ackID
+									if synthID == "" {
+										synthID = "claude-bg-" + c.ToolUseID
+									}
+									s.mu.Lock()
+									if s.bgTasks[synthID] == nil {
+										bg := &claudeBgTask{
+											taskID:     synthID,
+											itemID:     c.ToolUseID,
+											kind:       asyncMeta.kind,
+											title:      asyncMeta.title,
+											command:    asyncMeta.command,
+											outputFile: ackOutFile,
+											awaited:    asyncMeta.awaited,
+											running:    true,
+											stopCh:     make(chan struct{}),
+										}
+										shouldTail := ackOutFile != ""
+										if shouldTail {
+											bg.tailing = true
+										}
+										shouldProcWatch := asyncMeta.kind == sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_COMMAND ||
+											asyncMeta.kind == sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_DAEMON
+										if shouldProcWatch {
+											bg.procWatching = true
+										}
+										s.bgTasks[synthID] = bg
+										s.mu.Unlock()
+										if !asyncMeta.awaited {
+											s.proc.SnapshotDaemonBaseline()
+										}
+										if shouldTail {
+											s.startClaudeOutputTailer(bg)
+										}
+										if shouldProcWatch {
+											s.startClaudeProcWatch(bg, toolIn.preTaskProcs)
+										}
+										s.emit(runtime.Event{
+											Kind:                runtime.EventBackgroundTask,
+											TaskID:              synthID,
+											ItemID:              c.ToolUseID,
+											ToolName:            asyncMeta.title,
+											Command:             asyncMeta.command,
+											BackgroundKind:      asyncMeta.kind,
+											BackgroundStatus:    sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_RUNNING,
+											BackgroundStopScope: sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SINGLE,
+											BackgroundAwaited:   asyncMeta.awaited,
+										})
+									} else {
+										s.mu.Unlock()
+									}
+								}
+								continue
+							}
+							if !c.IsError && hasToolIn {
+								s.reconcileClaudeControlToolResult(toolIn, resText, l.Timestamp)
+							}
+							kept, _ := runtime.KeepOutput(resText)
+							exit := int32(0)
+							if c.IsError {
+								exit = 1
+								if hasRunningBg {
+									var failedBg []runtime.Event
+									s.mu.Lock()
+									for _, bg := range s.bgTasks {
+										if bg.itemID == c.ToolUseID && bg.running {
+											bg.running = false
+											bg.stopTail()
+											failedBg = append(failedBg, runtime.Event{
+												Kind:                runtime.EventBackgroundTask,
+												TaskID:              bg.taskID,
+												ItemID:              bg.itemID,
+												ToolName:            bg.title,
+												Command:             bg.command,
+												Output:              kept,
+												ExitCode:            1,
+												HasExitCode:         true,
+												BackgroundKind:      bg.kind,
+												BackgroundStatus:    sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_FAILED,
+												BackgroundStopScope: sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SINGLE,
+												BackgroundAwaited:   bg.awaited,
+											})
+										}
+									}
+									s.mu.Unlock()
+									for _, ev := range failedBg {
+										s.emit(ev)
+									}
+								}
+							}
+							s.emit(runtime.Event{
+								Kind:     runtime.EventToolCompleted,
+								ItemID:   c.ToolUseID,
+								ExitCode: exit,
+								Output:   kept,
+							})
 						}
-						s.emit(runtime.Event{
-							Kind:     runtime.EventToolCompleted,
-							ItemID:   c.ToolUseID,
-							ExitCode: exit,
-							Output:   kept,
-						})
 					}
 				}
 			}
@@ -1523,8 +1672,12 @@ func (s *session) readLoop() {
 			s.pendingWakeup = false
 			s.msgItemID = fmt.Sprintf("msg_%d", s.itemSeq.Add(1))
 			s.msgUsed = false
+			vanishedEvents := s.settleVanishedBgTasksLocked(l.Timestamp)
 			s.mu.Unlock()
 
+			for _, ev := range vanishedEvents {
+				s.emit(ev)
+			}
 			s.emitResultLine(l)
 
 		case "control_request":
@@ -2177,23 +2330,98 @@ func (s *session) handleControlRequest(reqID string, raw json.RawMessage) {
 	}
 }
 
-var claudeBgAckIDRE = regexp.MustCompile(`(?i)\bID:\s*([A-Za-z0-9_-]+)`)
+var (
+	claudeBgAckIDRE       = regexp.MustCompile(`(?i)\bID:\s*([A-Za-z0-9_-]+)`)
+	claudeBgExplicitAckRE = regexp.MustCompile(`(?i)(?:Command running in background with ID:|moved to(?: the)? background[^()\n]*\(ID:|Workflow launched in background\.\s*Task ID:)\s*([A-Za-z0-9_-]+)`)
+	claudeBgPSTaskRE      = regexp.MustCompile(`(?i)(?:running in the background|moved to the background)\s*\(task\s+([A-Za-z0-9_-]+)\)`)
+	claudeBgAgentAckRE    = regexp.MustCompile(`(?m)^agentId:\s*([A-Za-z0-9_-]+)`)
+	claudeBgOutFileRE     = regexp.MustCompile(`(?i)Output is being written to:\s*([^\r\n]+)`)
+	claudeBgAgentOutRE    = regexp.MustCompile(`(?m)^output_file:\s*(\S+)`)
+	claudeTaskNotifBlock  = regexp.MustCompile(`(?s)<task-notification>(.*?)</task-notification>`)
+	claudeStoppedTaskRE   = regexp.MustCompile(`(?i)(?:stopped|killed|terminated)\s+(?:task|shell)[:\s]+([A-Za-z0-9_-]+)`)
+)
 
-func extractClaudeBgIDFromAck(text string) string {
-	m := claudeBgAckIDRE.FindStringSubmatch(text)
-	if len(m) >= 2 {
-		return m[1]
+func cleanClaudeOutputFilePath(p string) string {
+	p = strings.TrimSpace(p)
+	if idx := strings.Index(p, " You will be notified"); idx >= 0 {
+		p = strings.TrimSpace(p[:idx])
 	}
-	return ""
+	return strings.TrimRight(p, ".")
+}
+
+func extractClaudeBgAck(text string) (taskID, outputFile string, isBgAck bool) {
+	trimmed := strings.TrimSpace(text)
+	if trimmed == "" {
+		return "", "", false
+	}
+	if strings.HasPrefix(trimmed, "{") {
+		var j struct {
+			Status           string `json:"status"`
+			IsAsync          bool   `json:"isAsync"`
+			BackgroundTaskID string `json:"backgroundTaskId"`
+			TaskID           string `json:"taskId"`
+			TaskIDSnake      string `json:"task_id"`
+			BashID           string `json:"bash_id"`
+			AgentID          string `json:"agentId"`
+			OutputFile       string `json:"outputFile"`
+			OutputFileSnake  string `json:"output_file"`
+		}
+		if json.Unmarshal([]byte(trimmed), &j) == nil {
+			if j.Status == "async_launched" || j.IsAsync || j.BackgroundTaskID != "" {
+				id := strings.TrimSpace(cmp.Or(j.BackgroundTaskID, j.TaskID, j.TaskIDSnake, j.BashID, j.AgentID))
+				out := cleanClaudeOutputFilePath(cmp.Or(j.OutputFile, j.OutputFileSnake))
+				return id, out, true
+			}
+		}
+	}
+	if m := claudeBgOutFileRE.FindStringSubmatch(trimmed); len(m) >= 2 {
+		outputFile = cleanClaudeOutputFilePath(m[1])
+	} else if m := claudeBgAgentOutRE.FindStringSubmatch(trimmed); len(m) >= 2 {
+		outputFile = cleanClaudeOutputFilePath(m[1])
+	}
+	if m := claudeBgExplicitAckRE.FindStringSubmatch(trimmed); len(m) >= 2 {
+		return m[1], outputFile, true
+	}
+	if m := claudeBgPSTaskRE.FindStringSubmatch(trimmed); len(m) >= 2 {
+		return m[1], outputFile, true
+	}
+	if strings.Contains(trimmed, "Async agent launched") || strings.Contains(trimmed, "async_launched") {
+		if m := claudeBgAgentAckRE.FindStringSubmatch(trimmed); len(m) >= 2 {
+			return m[1], outputFile, true
+		}
+		return "", outputFile, true
+	}
+	if m := claudeBgAckIDRE.FindStringSubmatch(trimmed); len(m) >= 2 {
+		return m[1], outputFile, false
+	}
+	return "", outputFile, false
+}
+
+func extractClaudeControlTaskID(raw json.RawMessage) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	var in struct {
+		TaskID      string `json:"task_id"`
+		TaskIDCamel string `json:"taskId"`
+		ShellID     string `json:"shell_id"`
+		ID          string `json:"id"`
+	}
+	if json.Unmarshal(raw, &in) != nil {
+		return ""
+	}
+	return strings.TrimSpace(cmp.Or(in.TaskID, in.TaskIDCamel, in.ShellID, in.ID))
 }
 
 func detectClaudeAsyncTool(name string, raw json.RawMessage) (claudeAsyncInput, bool) {
 	var in struct {
 		Command         string `json:"command"`
 		Description     string `json:"description"`
+		Reason          string `json:"reason"`
 		Prompt          string `json:"prompt"`
 		DelaySeconds    int64  `json:"delaySeconds"`
 		DelaySecSnake   int64  `json:"delay_seconds"`
+		Stop            bool   `json:"stop"`
 		RunInBackground bool   `json:"run_in_background"`
 	}
 	_ = json.Unmarshal(raw, &in)
@@ -2213,7 +2441,10 @@ func detectClaudeAsyncTool(name string, raw json.RawMessage) (claudeAsyncInput, 
 			awaited: true,
 		}, true
 	case "ScheduleWakeup":
-		title := strings.TrimSpace(in.Description)
+		if in.Stop {
+			return claudeAsyncInput{}, false
+		}
+		title := strings.TrimSpace(cmp.Or(in.Description, in.Reason, in.Prompt))
 		if title == "" {
 			sec := in.DelaySeconds
 			if sec == 0 {
@@ -2230,7 +2461,7 @@ func detectClaudeAsyncTool(name string, raw json.RawMessage) (claudeAsyncInput, 
 			title:   title,
 			awaited: true,
 		}, true
-	case "Bash":
+	case "Bash", "PowerShell":
 		if !in.RunInBackground {
 			return claudeAsyncInput{}, false
 		}
@@ -2317,15 +2548,51 @@ func (s *session) handleBackgroundTasksChanged(l wireLine) {
 	var newEvents []runtime.Event
 	var sawDaemon bool
 	s.mu.Lock()
+	if s.seenInBgChanged == nil {
+		s.seenInBgChanged = map[string]bool{}
+	}
+	s.activeInBgChanged = map[string]bool{}
 	for _, t := range l.Tasks {
 		tid := strings.TrimSpace(t.TaskID)
-		if tid == "" || s.bgTasks[tid] != nil {
+		if tid == "" {
+			continue
+		}
+		s.seenInBgChanged[tid] = true
+		s.activeInBgChanged[tid] = true
+		if s.bgTasks[tid] != nil {
 			continue
 		}
 		desc := strings.TrimSpace(t.Description)
+		var superseded *claudeBgTask
+		for k, cand := range s.bgTasks {
+			if cand != nil && cand.running && strings.HasPrefix(k, "claude-bg-") &&
+				(desc != "" && (cand.title == desc || cand.command == desc)) {
+				cand.running = false
+				cand.stopTail()
+				superseded = cand
+				delete(s.bgTasks, k)
+				break
+			}
+		}
 		kind := sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_COMMAND
 		awaited := true
-		if strings.Contains(t.TaskType, "agent") {
+		var itemID string
+		if superseded != nil {
+			kind = superseded.kind
+			awaited = superseded.awaited
+			itemID = superseded.itemID
+			newEvents = append(newEvents, runtime.Event{
+				Kind:                runtime.EventBackgroundTask,
+				TaskID:              superseded.taskID,
+				ItemID:              superseded.itemID,
+				ToolName:            superseded.title,
+				Command:             superseded.command,
+				BackgroundKind:      superseded.kind,
+				BackgroundStatus:    sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED,
+				BackgroundStopScope: sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SINGLE,
+				BackgroundAwaited:   superseded.awaited,
+			})
+		} else if strings.Contains(t.TaskType, "agent") {
 			kind = sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_SUBAGENT
 		} else if runtime.IsDaemonCommand(desc, desc) {
 			kind = sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_DAEMON
@@ -2334,6 +2601,7 @@ func (s *session) handleBackgroundTasksChanged(l wireLine) {
 		}
 		bg := &claudeBgTask{
 			taskID:  tid,
+			itemID:  itemID,
 			kind:    kind,
 			title:   desc,
 			command: desc,
@@ -2344,6 +2612,7 @@ func (s *session) handleBackgroundTasksChanged(l wireLine) {
 		newEvents = append(newEvents, runtime.Event{
 			Kind:                runtime.EventBackgroundTask,
 			TaskID:              tid,
+			ItemID:              itemID,
 			ToolName:            desc,
 			Command:             desc,
 			BackgroundKind:      kind,
@@ -2354,11 +2623,148 @@ func (s *session) handleBackgroundTasksChanged(l wireLine) {
 	}
 	s.mu.Unlock()
 	if sawDaemon {
-		s.proc.SnapshotBaseline()
+		s.proc.SnapshotDaemonBaseline()
 	}
 	for _, ev := range newEvents {
 		s.emit(ev)
 	}
+}
+
+func (s *session) settleVanishedBgTasksLocked(ts string) []runtime.Event {
+	if len(s.seenInBgChanged) == 0 {
+		return nil
+	}
+	completedAt := parseClaudeTimestamp(ts)
+	var events []runtime.Event
+	for tid, bg := range s.bgTasks {
+		if bg == nil || !bg.running || !s.seenInBgChanged[tid] || s.activeInBgChanged[tid] {
+			continue
+		}
+		bg.running = false
+		bg.stopTail()
+		out := bg.outputTail
+		if bg.outputFile != "" {
+			if tail := readOutputFileTail(bg.outputFile, 16384); tail != "" {
+				out = tail
+				bg.outputTail = tail
+			}
+		}
+		events = append(events, runtime.Event{
+			Kind:                  runtime.EventBackgroundTask,
+			TaskID:                bg.taskID,
+			ItemID:                bg.itemID,
+			ToolName:              bg.title,
+			Command:               bg.command,
+			Output:                out,
+			ExitCode:              0,
+			HasExitCode:           true,
+			BackgroundKind:        bg.kind,
+			BackgroundStatus:      sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED,
+			BackgroundStopScope:   sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SINGLE,
+			BackgroundAwaited:     bg.awaited,
+			BackgroundCompletedAt: completedAt,
+		})
+		if bg.itemID != "" {
+			events = append(events, runtime.Event{
+				Kind:        runtime.EventToolCompleted,
+				ItemID:      bg.itemID,
+				ToolName:    bg.title,
+				Command:     bg.command,
+				ExitCode:    0,
+				HasExitCode: true,
+				Output:      out,
+			})
+		}
+	}
+	return events
+}
+
+func (s *session) startClaudeProcWatch(bg *claudeBgTask, preExisting map[int]int64) {
+	if s.proc == nil || bg == nil {
+		return
+	}
+	taskID := bg.taskID
+	cmd := bg.command
+	s.proc.WatchTaskProcess(s.sessionCtx, runtime.TaskProcessWatchSpec{
+		Command:       cmd,
+		PreExisting:   preExisting,
+		DiscoveryWait: 600 * time.Millisecond,
+		ProtocolGrace: 600 * time.Millisecond,
+		IsStillActive: func() bool {
+			if !s.Alive() {
+				return false
+			}
+			s.mu.Lock()
+			cur := s.bgTasks[taskID]
+			active := cur != nil && cur.running
+			s.mu.Unlock()
+			return active
+		},
+		OnExited: func(outcome runtime.ProcExitOutcome) {
+			if !s.Alive() {
+				return
+			}
+			s.mu.Lock()
+			cur := s.bgTasks[taskID]
+			if cur == nil || !cur.running {
+				s.mu.Unlock()
+				return
+			}
+			cur.running = false
+			cur.stopTail()
+			outPath := cur.outputFile
+			tail := cur.outputTail
+			itemID := cur.itemID
+			title := cur.title
+			command := cur.command
+			kind := cur.kind
+			awaited := cur.awaited
+			s.mu.Unlock()
+
+			if outPath != "" {
+				if fresh := readOutputFileTail(outPath, 16384); fresh != "" {
+					tail = fresh
+				}
+			}
+			bgStatus := sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED
+			exitCode := int32(0)
+			if outcome.HasExitCode && outcome.ExitCode != 0 {
+				bgStatus = sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_FAILED
+				exitCode = outcome.ExitCode
+			}
+			summary := fmt.Sprintf("Completed (exit code %d)", exitCode)
+			if bgStatus == sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_FAILED {
+				summary = fmt.Sprintf("Failed (exit code %d)", exitCode)
+			}
+			s.emit(runtime.Event{
+				Kind:                  runtime.EventBackgroundTask,
+				TaskID:                taskID,
+				ItemID:                itemID,
+				ToolName:              title,
+				Command:               command,
+				Output:                tail,
+				Text:                  summary,
+				ExitCode:              exitCode,
+				HasExitCode:           true,
+				BackgroundKind:        kind,
+				BackgroundStatus:      bgStatus,
+				BackgroundStopScope:   sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SINGLE,
+				BackgroundAwaited:     awaited,
+				BackgroundCompletedAt: outcome.ExitedAt,
+			})
+			if itemID != "" {
+				s.emit(runtime.Event{
+					Kind:        runtime.EventToolCompleted,
+					ItemID:      itemID,
+					ToolName:    title,
+					Command:     command,
+					ExitCode:    exitCode,
+					HasExitCode: true,
+					Output:      tail,
+				})
+			}
+		},
+	})
 }
 
 func (s *session) startClaudeOutputTailer(bg *claudeBgTask) {
@@ -2484,6 +2890,16 @@ func (s *session) handleTaskSystemLine(l wireLine) {
 		}
 		bg.tailing = true
 	}
+	shouldStartProcWatch := (l.Subtype == "task_started" || l.Subtype == "task_progress") && bg.running &&
+		(bg.kind == sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_COMMAND || bg.kind == sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_DAEMON) &&
+		!bg.procWatching && bg.command != ""
+	var preTaskProcs map[int]int64
+	if shouldStartProcWatch {
+		bg.procWatching = true
+		if bg.itemID != "" {
+			preTaskProcs = s.toolInputs[bg.itemID].preTaskProcs
+		}
+	}
 	itemID := bg.itemID
 	title := bg.title
 	cmd := bg.command
@@ -2493,17 +2909,21 @@ func (s *session) handleTaskSystemLine(l wireLine) {
 	if l.Subtype == "task_notification" {
 		bg.running = false
 		bg.stopTail()
-		if bgAwaited && !s.inTurn && l.Status != "stopped" && l.Status != "cancelled" {
+		stNorm := strings.ToLower(strings.TrimSpace(l.Status))
+		if bgAwaited && !s.inTurn && stNorm != "stopped" && stNorm != "cancelled" && stNorm != "canceled" && stNorm != "killed" {
 			s.pendingWakeup = true
 		}
 	}
 	s.mu.Unlock()
 
 	if !bgAwaited && l.Subtype == "task_started" {
-		s.proc.SnapshotBaseline()
+		s.proc.SnapshotDaemonBaseline()
 	}
 	if shouldStartTailer {
 		s.startClaudeOutputTailer(bg)
+	}
+	if shouldStartProcWatch {
+		s.startClaudeProcWatch(bg, preTaskProcs)
 	}
 	if supersededSynth != nil {
 		s.emit(runtime.Event{
@@ -2535,33 +2955,25 @@ func (s *session) handleTaskSystemLine(l wireLine) {
 			BackgroundAwaited:   bgAwaited,
 		})
 	case "task_notification":
-		bgStatus := sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED
-		exitCode := int32(0)
-		switch l.Status {
-		case "failed":
-			bgStatus = sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_FAILED
-			exitCode = 1
-		case "stopped", "cancelled":
-			bgStatus = sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_STOPPED
-			exitCode = 130
-		}
+		bgStatus, exitCode, _ := mapClaudeTaskTerminalStatus(l.Status)
 		if curTail == "" {
 			curTail = strings.TrimSpace(l.Summary)
 		}
 		s.emit(runtime.Event{
-			Kind:                runtime.EventBackgroundTask,
-			TaskID:              taskID,
-			ItemID:              itemID,
-			ToolName:            title,
-			Command:             cmd,
-			Output:              curTail,
-			Text:                strings.TrimSpace(l.Summary),
-			ExitCode:            exitCode,
-			HasExitCode:         true,
-			BackgroundKind:      bgKind,
-			BackgroundStatus:    bgStatus,
-			BackgroundStopScope: sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SINGLE,
-			BackgroundAwaited:   bgAwaited,
+			Kind:                  runtime.EventBackgroundTask,
+			TaskID:                taskID,
+			ItemID:                itemID,
+			ToolName:              title,
+			Command:               cmd,
+			Output:                curTail,
+			Text:                  strings.TrimSpace(l.Summary),
+			ExitCode:              exitCode,
+			HasExitCode:           true,
+			BackgroundKind:        bgKind,
+			BackgroundStatus:      bgStatus,
+			BackgroundStopScope:   sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SINGLE,
+			BackgroundAwaited:     bgAwaited,
+			BackgroundCompletedAt: parseClaudeTimestamp(l.Timestamp),
 		})
 		if itemID != "" {
 			s.emit(runtime.Event{
@@ -2574,6 +2986,531 @@ func (s *session) handleTaskSystemLine(l wireLine) {
 				Output:      curTail,
 			})
 		}
+	}
+}
+
+func mapClaudeTaskTerminalStatus(status string) (sessionv1.BackgroundTaskStatus, int32, bool) {
+	switch strings.ToLower(strings.TrimSpace(status)) {
+	case "completed", "succeeded", "done":
+		return sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED, 0, true
+	case "failed", "errored", "error":
+		return sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_FAILED, 1, true
+	case "stopped", "cancelled", "canceled", "killed", "interrupted":
+		return sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_STOPPED, 130, true
+	default:
+		return sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED, 0, false
+	}
+}
+
+func parseClaudeTimestamp(ts string) time.Time {
+	ts = strings.TrimSpace(ts)
+	if ts == "" {
+		return time.Time{}
+	}
+	if t, err := time.Parse(time.RFC3339Nano, ts); err == nil {
+		return t
+	}
+	if t, err := time.Parse(time.RFC3339, ts); err == nil {
+		return t
+	}
+	return time.Time{}
+}
+
+func parseClaudeEpoch(v int64) time.Time {
+	if v <= 0 {
+		return time.Time{}
+	}
+	if v > 1e11 {
+		return time.UnixMilli(v)
+	}
+	return time.Unix(v, 0)
+}
+
+func extractClaudeXMLTag(block, tag string) string {
+	openTag := "<" + tag + ">"
+	closeTag := "</" + tag + ">"
+	i := strings.Index(block, openTag)
+	if i < 0 {
+		return ""
+	}
+	rest := block[i+len(openTag):]
+	j := strings.Index(rest, closeTag)
+	if j < 0 {
+		return ""
+	}
+	return strings.TrimSpace(rest[:j])
+}
+
+func (s *session) handleTaskUpdatedLine(l wireLine) {
+	taskID := strings.TrimSpace(l.TaskID)
+	if taskID == "" || l.Patch == nil {
+		return
+	}
+	bgStatus, exitCode, isTerminal := mapClaudeTaskTerminalStatus(l.Patch.Status)
+
+	s.mu.Lock()
+	bg := s.bgTasks[taskID]
+	var createdRunning bool
+	if bg == nil && l.Patch.IsBackgrounded != nil && *l.Patch.IsBackgrounded {
+		desc := strings.TrimSpace(l.Patch.Description)
+		kind := sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_COMMAND
+		awaited := true
+		if runtime.IsDaemonCommand(desc, desc) {
+			kind = sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_DAEMON
+			awaited = false
+		}
+		bg = &claudeBgTask{
+			taskID:  taskID,
+			kind:    kind,
+			title:   desc,
+			command: desc,
+			awaited: awaited,
+			running: !isTerminal,
+			stopCh:  make(chan struct{}),
+		}
+		s.bgTasks[taskID] = bg
+		createdRunning = !isTerminal
+	}
+	if bg == nil {
+		s.mu.Unlock()
+		return
+	}
+	if desc := strings.TrimSpace(l.Patch.Description); desc != "" && bg.title == "" {
+		bg.title = desc
+		if bg.command == "" {
+			bg.command = desc
+		}
+	}
+	if !isTerminal {
+		ev := runtime.Event{
+			Kind:                runtime.EventBackgroundTask,
+			TaskID:              bg.taskID,
+			ItemID:              bg.itemID,
+			ToolName:            bg.title,
+			Command:             bg.command,
+			Output:              bg.outputTail,
+			BackgroundKind:      bg.kind,
+			BackgroundStatus:    sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_RUNNING,
+			BackgroundStopScope: sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SINGLE,
+			BackgroundAwaited:   bg.awaited,
+		}
+		s.mu.Unlock()
+		if createdRunning {
+			s.emit(ev)
+		}
+		return
+	}
+	if !bg.running && !createdRunning {
+		s.mu.Unlock()
+		return
+	}
+	bg.running = false
+	bg.stopTail()
+	outPath := bg.outputFile
+	curTail := bg.outputTail
+	itemID := bg.itemID
+	title := bg.title
+	cmd := bg.command
+	bgKind := bg.kind
+	bgAwaited := bg.awaited
+	errSummary := strings.TrimSpace(l.Patch.Error)
+	s.mu.Unlock()
+
+	if outPath != "" {
+		if tail := readOutputFileTail(outPath, 16384); tail != "" {
+			curTail = tail
+		}
+	}
+	if curTail == "" && errSummary != "" {
+		curTail = errSummary
+	}
+	completedAt := parseClaudeEpoch(l.Patch.EndTime)
+	if completedAt.IsZero() {
+		completedAt = parseClaudeTimestamp(l.Timestamp)
+	}
+	s.emit(runtime.Event{
+		Kind:                  runtime.EventBackgroundTask,
+		TaskID:                taskID,
+		ItemID:                itemID,
+		ToolName:              title,
+		Command:               cmd,
+		Output:                curTail,
+		Text:                  errSummary,
+		ExitCode:              exitCode,
+		HasExitCode:           true,
+		BackgroundKind:        bgKind,
+		BackgroundStatus:      bgStatus,
+		BackgroundStopScope:   sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SINGLE,
+		BackgroundAwaited:     bgAwaited,
+		BackgroundCompletedAt: completedAt,
+	})
+	if itemID != "" {
+		s.emit(runtime.Event{
+			Kind:        runtime.EventToolCompleted,
+			ItemID:      itemID,
+			ToolName:    title,
+			Command:     cmd,
+			ExitCode:    exitCode,
+			HasExitCode: true,
+			Output:      curTail,
+		})
+	}
+}
+
+func (s *session) handleTaskNotificationXML(rawText, lineTimestamp string) {
+	matches := claudeTaskNotifBlock.FindAllStringSubmatch(rawText, -1)
+	if len(matches) == 0 {
+		return
+	}
+	completedAt := parseClaudeTimestamp(lineTimestamp)
+	for _, m := range matches {
+		body := m[1]
+		taskID := extractClaudeXMLTag(body, "task-id")
+		toolUseID := extractClaudeXMLTag(body, "tool-use-id")
+		outFile := cleanClaudeOutputFilePath(extractClaudeXMLTag(body, "output-file"))
+		statusStr := extractClaudeXMLTag(body, "status")
+		summary := extractClaudeXMLTag(body, "summary")
+		eventText := extractClaudeXMLTag(body, "event")
+		resultText := extractClaudeXMLTag(body, "result")
+		if taskID == "" && toolUseID == "" {
+			continue
+		}
+		outTail := readOutputFileTail(outFile, 16384)
+		bgStatus, exitCode, isTerminal := mapClaudeTaskTerminalStatus(statusStr)
+
+		s.mu.Lock()
+		var supersededSynth *claudeBgTask
+		var bg *claudeBgTask
+		if taskID != "" {
+			bg = s.bgTasks[taskID]
+		}
+		if bg == nil && toolUseID != "" {
+			synthKey := "claude-bg-" + toolUseID
+			if prev := s.bgTasks[synthKey]; prev != nil {
+				if taskID == "" || taskID == synthKey {
+					taskID = synthKey
+					bg = prev
+				} else {
+					prev.running = false
+					prev.stopTail()
+					supersededSynth = prev
+					delete(s.bgTasks, synthKey)
+				}
+			} else {
+				for _, cand := range s.bgTasks {
+					if cand != nil && cand.itemID == toolUseID {
+						bg = cand
+						if taskID == "" {
+							taskID = cand.taskID
+						}
+						break
+					}
+				}
+			}
+		}
+		if bg == nil && toolUseID == "" {
+			var singleSynth *claudeBgTask
+			synthCount := 0
+			for k, cand := range s.bgTasks {
+				if cand != nil && cand.running && strings.HasPrefix(k, "claude-bg-") {
+					singleSynth = cand
+					synthCount++
+				}
+			}
+			if synthCount == 1 && singleSynth != nil {
+				if taskID == "" {
+					taskID = singleSynth.taskID
+					bg = singleSynth
+				} else {
+					singleSynth.running = false
+					singleSynth.stopTail()
+					supersededSynth = singleSynth
+					delete(s.bgTasks, singleSynth.taskID)
+				}
+			}
+		}
+		if taskID == "" && toolUseID != "" {
+			taskID = "claude-bg-" + toolUseID
+		}
+		if bg == nil {
+			kind := sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_COMMAND
+			awaited := true
+			var title, cmd string
+			if supersededSynth != nil {
+				kind = supersededSynth.kind
+				awaited = supersededSynth.awaited
+				title = supersededSynth.title
+				cmd = supersededSynth.command
+				if toolUseID == "" {
+					toolUseID = supersededSynth.itemID
+				}
+			} else if toolUseID != "" {
+				if meta, ok := s.asyncToolInputs[toolUseID]; ok {
+					kind = meta.kind
+					awaited = meta.awaited
+					title = meta.title
+					cmd = meta.command
+				}
+			}
+			if title == "" {
+				title = cmp.Or(summary, taskID)
+			}
+			bg = &claudeBgTask{
+				taskID:  taskID,
+				itemID:  toolUseID,
+				kind:    kind,
+				title:   title,
+				command: cmd,
+				awaited: awaited,
+				running: true,
+				stopCh:  make(chan struct{}),
+			}
+			s.bgTasks[taskID] = bg
+		}
+		if toolUseID != "" && bg.itemID == "" {
+			bg.itemID = toolUseID
+		}
+		if outFile != "" {
+			bg.outputFile = outFile
+		}
+		if outTail != "" {
+			bg.outputTail = outTail
+		}
+		if !isTerminal {
+			// Progress-only notification (e.g. Monitor <event>...</event> without <status>).
+			shouldStartTailer := bg.running && bg.outputFile != "" && !bg.tailing
+			if shouldStartTailer {
+				if bg.stopCh == nil {
+					bg.stopCh = make(chan struct{})
+				}
+				bg.tailing = true
+			}
+			if bg.awaited && !s.inTurn {
+				s.pendingWakeup = true
+			}
+			progressOut := cmp.Or(bg.outputTail, eventText)
+			ev := runtime.Event{
+				Kind:                runtime.EventBackgroundTask,
+				TaskID:              bg.taskID,
+				ItemID:              bg.itemID,
+				ToolName:            bg.title,
+				Command:             bg.command,
+				Output:              progressOut,
+				Text:                cmp.Or(eventText, summary),
+				BackgroundKind:      bg.kind,
+				BackgroundStatus:    sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_RUNNING,
+				BackgroundStopScope: sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SINGLE,
+				BackgroundAwaited:   bg.awaited,
+			}
+			s.mu.Unlock()
+			if shouldStartTailer {
+				s.startClaudeOutputTailer(bg)
+			}
+			if supersededSynth != nil {
+				s.emit(runtime.Event{
+					Kind:                runtime.EventBackgroundTask,
+					TaskID:              supersededSynth.taskID,
+					ItemID:              supersededSynth.itemID,
+					ToolName:            supersededSynth.title,
+					Command:             supersededSynth.command,
+					BackgroundKind:      supersededSynth.kind,
+					BackgroundStatus:    sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED,
+					BackgroundStopScope: sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SINGLE,
+					BackgroundAwaited:   supersededSynth.awaited,
+				})
+			}
+			s.emit(ev)
+			continue
+		}
+
+		alreadySettled := !bg.running
+		bg.running = false
+		bg.stopTail()
+		if bg.awaited && !s.inTurn && bgStatus != sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_STOPPED {
+			s.pendingWakeup = true
+		}
+		itemID := bg.itemID
+		title := bg.title
+		cmd := bg.command
+		curTail := cmp.Or(bg.outputTail, resultText, summary)
+		bgKind := bg.kind
+		bgAwaited := bg.awaited
+		s.mu.Unlock()
+
+		if supersededSynth != nil {
+			s.emit(runtime.Event{
+				Kind:                  runtime.EventBackgroundTask,
+				TaskID:                supersededSynth.taskID,
+				ItemID:                supersededSynth.itemID,
+				ToolName:              supersededSynth.title,
+				Command:               supersededSynth.command,
+				BackgroundKind:        supersededSynth.kind,
+				BackgroundStatus:      sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED,
+				BackgroundStopScope:   sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SINGLE,
+				BackgroundAwaited:     supersededSynth.awaited,
+				BackgroundCompletedAt: completedAt,
+			})
+		}
+		if alreadySettled {
+			continue
+		}
+		s.emit(runtime.Event{
+			Kind:                  runtime.EventBackgroundTask,
+			TaskID:                taskID,
+			ItemID:                itemID,
+			ToolName:              title,
+			Command:               cmd,
+			Output:                curTail,
+			Text:                  summary,
+			ExitCode:              exitCode,
+			HasExitCode:           true,
+			BackgroundKind:        bgKind,
+			BackgroundStatus:      bgStatus,
+			BackgroundStopScope:   sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SINGLE,
+			BackgroundAwaited:     bgAwaited,
+			BackgroundCompletedAt: completedAt,
+		})
+		if itemID != "" {
+			s.emit(runtime.Event{
+				Kind:        runtime.EventToolCompleted,
+				ItemID:      itemID,
+				ToolName:    title,
+				Command:     cmd,
+				ExitCode:    exitCode,
+				HasExitCode: true,
+				Output:      curTail,
+			})
+		}
+	}
+}
+
+func parsePolledTaskOutputStatus(resText string) (sessionv1.BackgroundTaskStatus, int32, string, bool) {
+	trimmed := strings.TrimSpace(resText)
+	if trimmed == "" {
+		return 0, 0, "", false
+	}
+	if stTag := extractClaudeXMLTag(trimmed, "status"); stTag != "" {
+		if st, ex, ok := mapClaudeTaskTerminalStatus(stTag); ok {
+			out := cmp.Or(extractClaudeXMLTag(trimmed, "output"), extractClaudeXMLTag(trimmed, "stdout"), trimmed)
+			return st, ex, out, true
+		}
+	}
+	if strings.HasPrefix(trimmed, "{") {
+		var j struct {
+			Status   string `json:"status"`
+			ExitCode *int32 `json:"exitCode"`
+			ExitAlt  *int32 `json:"exit_code"`
+			Output   string `json:"output"`
+			Stdout   string `json:"stdout"`
+		}
+		if json.Unmarshal([]byte(trimmed), &j) == nil && j.Status != "" {
+			if st, ex, ok := mapClaudeTaskTerminalStatus(j.Status); ok {
+				if j.ExitCode != nil {
+					ex = *j.ExitCode
+				} else if j.ExitAlt != nil {
+					ex = *j.ExitAlt
+				}
+				return st, ex, cmp.Or(j.Output, j.Stdout, trimmed), true
+			}
+		}
+	}
+	return 0, 0, "", false
+}
+
+func (s *session) reconcileClaudeControlToolResult(toolIn claudeToolInput, resText, lineTimestamp string) {
+	targetID := strings.TrimSpace(toolIn.taskID)
+	var bgStatus sessionv1.BackgroundTaskStatus
+	var exitCode int32
+	var outOverride string
+	var summary string
+
+	switch toolIn.name {
+	case "TaskStop", "KillShell", "CronDelete":
+		if targetID == "" {
+			if m := claudeStoppedTaskRE.FindStringSubmatch(resText); len(m) >= 2 {
+				targetID = m[1]
+			}
+		}
+		if targetID == "" {
+			return
+		}
+		bgStatus = sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_STOPPED
+		exitCode = 130
+		summary = "stopped"
+	case "TaskOutput", "BashOutput":
+		if targetID == "" {
+			return
+		}
+		st, ex, out, ok := parsePolledTaskOutputStatus(resText)
+		if !ok {
+			return
+		}
+		bgStatus = st
+		exitCode = ex
+		outOverride = out
+	default:
+		return
+	}
+
+	completedAt := parseClaudeTimestamp(lineTimestamp)
+	s.mu.Lock()
+	bg := s.bgTasks[targetID]
+	if bg == nil {
+		for _, cand := range s.bgTasks {
+			if cand != nil && cand.running && cand.itemID == targetID {
+				bg = cand
+				break
+			}
+		}
+	}
+	if bg == nil || !bg.running {
+		s.mu.Unlock()
+		return
+	}
+	bg.running = false
+	bg.stopTail()
+	if !s.hasRunningAwaitedBgLocked() {
+		s.pendingWakeup = false
+	}
+	out := cmp.Or(outOverride, bg.outputTail)
+	if bg.outputFile != "" && outOverride == "" {
+		if tail := readOutputFileTail(bg.outputFile, 16384); tail != "" {
+			out = tail
+		}
+	}
+	kept, _ := runtime.KeepOutput(out)
+	evBg := runtime.Event{
+		Kind:                  runtime.EventBackgroundTask,
+		TaskID:                bg.taskID,
+		ItemID:                bg.itemID,
+		ToolName:              bg.title,
+		Command:               bg.command,
+		Output:                kept,
+		Text:                  summary,
+		ExitCode:              exitCode,
+		HasExitCode:           true,
+		BackgroundKind:        bg.kind,
+		BackgroundStatus:      bgStatus,
+		BackgroundStopScope:   sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SINGLE,
+		BackgroundAwaited:     bg.awaited,
+		BackgroundCompletedAt: completedAt,
+	}
+	itemID := bg.itemID
+	title := bg.title
+	cmd := bg.command
+	s.mu.Unlock()
+
+	s.emit(evBg)
+	if itemID != "" {
+		s.emit(runtime.Event{
+			Kind:        runtime.EventToolCompleted,
+			ItemID:      itemID,
+			ToolName:    title,
+			Command:     cmd,
+			ExitCode:    exitCode,
+			HasExitCode: true,
+			Output:      kept,
+		})
 	}
 }
 
@@ -2627,7 +3564,7 @@ func classifyTool(name string, raw json.RawMessage) (category, cmd, path string)
 		return "read", "", p
 	case "Edit", "MultiEdit", "Write", "NotebookEdit":
 		return "file_write", "", p
-	case "Bash", "BashOutput", "KillShell", "Monitor":
+	case "Bash", "PowerShell", "BashOutput", "TaskOutput", "KillShell", "TaskStop", "Monitor":
 		return "command", in.Command, ""
 	case "WebFetch", "WebSearch":
 		return "network", "", ""

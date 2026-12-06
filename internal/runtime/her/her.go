@@ -369,7 +369,12 @@ func (s *session) Close() error {
 		for _, cancel := range s.asks {
 			cancel()
 		}
+		settled := s.settledAgents
+		s.settledAgents = nil
 		s.mu.Unlock()
+		for _, bg := range settled {
+			s.emit(bg)
+		}
 		close(s.closed)
 		_ = s.conv.Close()
 		s.emitMu.Lock()

@@ -1512,3 +1512,215 @@ func TestTerminalBackgroundEventSettlesTurnItemAndStopRace(t *testing.T) {
 		}
 	}
 }
+
+func TestBackgroundCompletedAtPreservedAndSessionScopeStop(t *testing.T) {
+	ctx := context.Background()
+	var emitCh chan runtime.Event
+	var stoppedArg string
+	var wantCompletedAt time.Time
+
+	drv := &customTestDriver{
+		kind: "bg_ts_scope",
+		caps: &sessionv1.ProviderCapabilities{NativeResume: true},
+		onStart: func(_ context.Context, _ runtime.StartSpec) (runtime.Session, error) {
+			ch := make(chan runtime.Event, 32)
+			emitCh = ch
+			base := &customTestSession{
+				events: ch,
+				onTurn: func(_ context.Context, _ runtime.TurnInput, out chan<- runtime.Event) {
+					out <- runtime.Event{Kind: runtime.EventToolStarted, ItemID: "sh_1", ToolName: "Bash", Command: "python3 extract.py"}
+					out <- runtime.Event{
+						Kind:                runtime.EventBackgroundTask,
+						TaskID:              "sh_1",
+						ItemID:              "sh_1",
+						ToolName:            "Extract 140 PDFs",
+						Command:             "python3 extract.py",
+						BackgroundKind:      sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_COMMAND,
+						BackgroundStatus:    sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_RUNNING,
+						BackgroundStopScope: sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SINGLE,
+						BackgroundAwaited:   false,
+					}
+					out <- runtime.Event{
+						Kind:                runtime.EventBackgroundTask,
+						TaskID:              "sub_sess_1",
+						ItemID:              "sub_sess_1",
+						ToolName:            "Subagent A",
+						BackgroundKind:      sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_SUBAGENT,
+						BackgroundStatus:    sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_RUNNING,
+						BackgroundStopScope: sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SESSION,
+						BackgroundAwaited:   false,
+					}
+					out <- runtime.Event{Kind: runtime.EventAssistantMessage, ItemID: "m1", Text: "Running."}
+					out <- runtime.Event{Kind: runtime.EventTurnCompleted}
+				},
+			}
+			return &bgControllerSession{
+				customTestSession: base,
+				onStopBg: func(taskID string) error {
+					stoppedArg = taskID
+					return nil
+				},
+			}, nil
+		},
+	}
+
+	eng, err := Open(Config{
+		DataDir:   t.TempDir(),
+		MachineID: "m_bg_ts",
+		Drivers:   map[string]runtime.Driver{"bg_ts_scope": drv},
+		IdleTTL:   time.Minute,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer eng.Close()
+
+	owner := OwnerPrincipal("dev_owner", "Owner")
+	_, _ = eng.UpsertProviderInstance(ctx, owner, &sessionv1.ProviderInstanceConfig{
+		InstanceId: "ts-agent", Driver: "bg_ts_scope", DisplayName: "TS", Enabled: true,
+	})
+	started, err := eng.StartSession(ctx, owner, &sessionv1.StartSessionRequest{
+		ModelSelection: &sessionv1.ModelSelection{InstanceId: "ts-agent", Model: "m1"},
+		InitialPrompt:  "go",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid := started.Session.SessionId
+	waitForSessionStatus(t, eng, owner, sid, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+
+	proj0, err := eng.GetSession(ctx, owner, sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var startedAt time.Time
+	for _, bt := range proj0.BackgroundTasks {
+		if bt.TaskId == "sh_1" {
+			startedAt = bt.StartedAt.AsTime()
+		}
+	}
+	if startedAt.IsZero() {
+		t.Fatalf("missing StartedAt on sh_1: %+v", proj0.BackgroundTasks)
+	}
+	wantCompletedAt = startedAt.Add(3150 * time.Millisecond)
+
+	// Emit COMPLETED with authoritative BackgroundCompletedAt, then a duplicate terminal event with empty timestamp:
+	emitCh <- runtime.Event{
+		Kind:                  runtime.EventBackgroundTask,
+		TaskID:                "sh_1",
+		ItemID:                "sh_1",
+		ToolName:              "Extract 140 PDFs",
+		Command:               "python3 extract.py",
+		Output:                "done in 3.15s",
+		Text:                  "completed (exit code 0)",
+		ExitCode:              0,
+		HasExitCode:           true,
+		BackgroundKind:        sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_COMMAND,
+		BackgroundStatus:      sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED,
+		BackgroundStopScope:   sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SINGLE,
+		BackgroundCompletedAt: wantCompletedAt,
+	}
+	emitCh <- runtime.Event{
+		Kind:                runtime.EventBackgroundTask,
+		TaskID:              "sh_1",
+		ItemID:              "sh_1",
+		ToolName:            "Extract 140 PDFs",
+		Command:             "python3 extract.py",
+		BackgroundKind:      sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_COMMAND,
+		BackgroundStatus:    sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED,
+		BackgroundStopScope: sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SINGLE,
+	}
+
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		p, _ := eng.GetSession(ctx, owner, sid)
+		for _, bt := range p.GetBackgroundTasks() {
+			if bt.TaskId == "sh_1" && bt.Status == sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED {
+				goto settledSh1
+			}
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	t.Fatal("timed out waiting for sh_1 COMPLETED")
+
+settledSh1:
+	// Stopping session-scoped sub_sess_1 must pass effectiveTaskID="" to StopBackgroundTask
+	// AND must NOT overwrite sh_1's COMPLETED status or CompletedAt!
+	stoppedArg = "UNSET"
+	if _, err := eng.StopBackgroundTask(ctx, owner, &sessionv1.StopBackgroundTaskRequest{
+		CommandId: "cmd_stop_sess_scope",
+		SessionId: sid,
+		TaskId:    "sub_sess_1",
+	}); err != nil {
+		t.Fatalf("StopBackgroundTask(sub_sess_1): %v", err)
+	}
+	if stoppedArg != "" {
+		t.Fatalf("expected StopBackgroundTask controller to receive widened effectiveTaskID=\"\" for SESSION scope, got %q", stoppedArg)
+	}
+
+	projFinal, err := eng.GetSession(ctx, owner, sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, bt := range projFinal.BackgroundTasks {
+		switch bt.TaskId {
+		case "sh_1":
+			if bt.Status != sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED {
+				t.Fatalf("sh_1 status clobbered to %v", bt.Status)
+			}
+			if !bt.CompletedAt.AsTime().Equal(wantCompletedAt) {
+				t.Fatalf("sh_1 CompletedAt = %v, want %v (duration=%v)", bt.CompletedAt.AsTime(), wantCompletedAt, bt.CompletedAt.AsTime().Sub(bt.StartedAt.AsTime()))
+			}
+			if bt.Summary != "completed (exit code 0)" {
+				t.Fatalf("sh_1 Summary = %q, want preserved summary", bt.Summary)
+			}
+		case "sub_sess_1":
+			if bt.Status != sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_STOPPED {
+				t.Fatalf("expected sub_sess_1 STOPPED, got %+v", bt)
+			}
+		}
+	}
+
+	// Verify idle-session orphan sweep clamps Awaited non-daemon CompletedAt to UpdatedAt rather than inflating by idle wait:
+	emitCh <- runtime.Event{
+		Kind:                runtime.EventBackgroundTask,
+		TaskID:              "orphan_awaited_1",
+		ItemID:              "orphan_awaited_1",
+		ToolName:            "Leaked shell",
+		BackgroundKind:      sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_COMMAND,
+		BackgroundStatus:    sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_RUNNING,
+		BackgroundStopScope: sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SINGLE,
+		BackgroundAwaited:   true,
+	}
+	var orphanUpdatedAt time.Time
+	deadline2 := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline2) {
+		p, _ := eng.GetSession(ctx, owner, sid)
+		for _, bt := range p.GetBackgroundTasks() {
+			if bt.TaskId == "orphan_awaited_1" && bt.Status == sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_RUNNING {
+				orphanUpdatedAt = bt.UpdatedAt.AsTime()
+				goto sawOrphan
+			}
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	t.Fatal("timed out waiting for orphan_awaited_1 RUNNING")
+
+sawOrphan:
+	time.Sleep(180 * time.Millisecond)
+	eng.settleSessionBackgroundTasks(sid, "", "session closed after inactivity")
+	projSwept, err := eng.GetSession(ctx, owner, sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, bt := range projSwept.BackgroundTasks {
+		if bt.TaskId == "orphan_awaited_1" {
+			if bt.Status != sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_STOPPED {
+				t.Fatalf("expected orphan_awaited_1 STOPPED on inactivity sweep, got %+v", bt)
+			}
+			if !bt.CompletedAt.AsTime().Equal(orphanUpdatedAt) {
+				t.Fatalf("expected inactivity sweep to clamp CompletedAt to last activity %v, got %v", orphanUpdatedAt, bt.CompletedAt.AsTime())
+			}
+		}
+	}
+}

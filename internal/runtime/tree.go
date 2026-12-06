@@ -1,12 +1,9 @@
-//go:build unix
-
 package runtime
 
 import (
 	"cmp"
 	"slices"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/hermeshai/hermesh/pkg/metrics"
@@ -74,7 +71,9 @@ type tracked struct {
 	root       procInfo
 	createdAt  time.Time
 	known      map[int]int64 // pid → start time
-	baseline   map[int]int64 // pid → start time of long-lived sidecars/daemons
+	ppids      map[int]int   // pid → parent pid
+	baseline   map[int]int64 // pid → start time of standing sidecars (MCP/LSP)
+	daemons    map[int]int64 // pid → start time of promoted daemons (excluded from foreground turn checks, still tracked as tasks)
 	argsCache  map[procInfo][]string
 	seeded     bool
 	lastAllCPU uint64
@@ -90,10 +89,14 @@ const trackEvery = 3 * time.Second
 
 // track starts remembering pid's descendants.
 func track(pid int) *tracked {
-	t := &tracked{root: procInfo{pid: pid}, createdAt: time.Now(), known: map[int]int64{}}
-	for _, p := range listProcs() {
-		if p.pid == pid {
-			t.root = p
+	t := &tracked{root: procInfo{pid: pid}, createdAt: time.Now(), known: map[int]int64{}, ppids: map[int]int{}}
+	if st, ok := procStartOf(pid); ok {
+		t.root.start = st
+	} else {
+		for _, p := range listProcs() {
+			if p.pid == pid {
+				t.root = p
+			}
 		}
 	}
 	tracker.mu.Lock()
@@ -193,8 +196,12 @@ func (t *tracked) allCPUTicks() (uint64, bool) {
 // update adds the current descendants of the root and of every known
 // descendant that is still the same process, reporting whether t.known changed.
 func (t *tracked) update(snap *procSnap) bool {
+	extra := extraRootProcs(t.root.pid)
 	tracker.mu.Lock()
 	defer tracker.mu.Unlock()
+	if t.ppids == nil {
+		t.ppids = map[int]int{}
+	}
 	changed := false
 	queue := []int{t.root.pid}
 	for pid, st := range t.known {
@@ -202,8 +209,21 @@ func (t *tracked) update(snap *procSnap) bool {
 			queue = append(queue, pid)
 		} else {
 			delete(t.known, pid)
+			delete(t.ppids, pid)
 			delete(t.argsCache, procInfo{pid: pid, start: st})
 			changed = true
+		}
+	}
+	for _, ep := range extra {
+		if ep.pid != t.root.pid && ep.start >= t.root.start {
+			if prev, ok := t.known[ep.pid]; !ok || prev != ep.start {
+				t.known[ep.pid] = ep.start
+				if t.ppids[ep.pid] == 0 {
+					t.ppids[ep.pid] = ep.ppid
+				}
+				changed = true
+			}
+			queue = append(queue, ep.pid)
 		}
 	}
 	for len(queue) > 0 {
@@ -215,6 +235,7 @@ func (t *tracked) update(snap *procSnap) bool {
 			}
 			if _, ok := t.known[c.pid]; !ok && c.start >= t.root.start {
 				t.known[c.pid] = c.start
+				t.ppids[c.pid] = c.ppid
 				queue = append(queue, c.pid)
 				changed = true
 			}
@@ -255,7 +276,7 @@ func (t *tracked) running(lastOut time.Time) [][]string {
 	var live []procInfo
 	tracker.mu.Lock()
 	for pid, st := range t.known {
-		if t.baseline[pid] == st {
+		if t.baseline[pid] == st || t.daemons[pid] == st {
 			continue
 		}
 		if snap != nil {
@@ -294,8 +315,8 @@ func (t *tracked) running(lastOut time.Time) [][]string {
 }
 
 // snapshotBaseline marks every descendant alive right now as part of the
-// session's standing baseline (MCP servers, language servers, or promoted
-// daemon processes) so HasActiveDescendants ignores them.
+// session's standing sidecar baseline (MCP servers, language servers) so
+// both foreground checks and task process reconcilers ignore them.
 func (t *tracked) snapshotBaseline() {
 	snap := scanProcs()
 	t.update(snap)
@@ -316,19 +337,87 @@ func (t *tracked) snapshotBaseline() {
 	tracker.mu.Unlock()
 }
 
-// hasActiveDescendants reports whether any non-baseline descendant process of
-// the agent is currently alive.
+// snapshotDaemonBaseline marks currently alive non-sidecar descendants as
+// background daemons so foreground turn checks (HasActiveDescendants, Diagnose)
+// ignore them while LiveTaskDescendants continues to monitor their lifetime.
+func (t *tracked) snapshotDaemonBaseline() {
+	snap := scanProcs()
+	t.update(snap)
+	tracker.mu.Lock()
+	if t.daemons == nil {
+		t.daemons = map[int]int64{}
+	}
+	for pid, st := range t.known {
+		if t.baseline[pid] == st {
+			continue
+		}
+		if cur, ok := snap.startOf(pid); ok && cur == st {
+			t.daemons[pid] = st
+		}
+	}
+	for pid, st := range t.daemons {
+		if cur, ok := snap.startOf(pid); !ok || cur != st {
+			delete(t.daemons, pid)
+		}
+	}
+	tracker.mu.Unlock()
+}
+
+// hasActiveDescendants reports whether any non-baseline, non-daemon descendant
+// process of the agent is currently alive.
 func (t *tracked) hasActiveDescendants() bool {
 	snap := scanProcs()
 	t.update(snap)
 	tracker.mu.Lock()
 	defer tracker.mu.Unlock()
 	for pid, st := range t.known {
-		if cur, ok := snap.startOf(pid); ok && cur == st && t.baseline[pid] != st {
+		if cur, ok := snap.startOf(pid); ok && cur == st && t.baseline[pid] != st && t.daemons[pid] != st {
 			return true
 		}
 	}
 	return false
+}
+
+// liveTaskDescendants returns all currently alive non-sidecar descendants of the
+// agent (including both COMMAND and DAEMON task processes), newest first.
+func (t *tracked) liveTaskDescendants() []TaskDescendant {
+	if t == nil {
+		return nil
+	}
+	snap := scanProcs()
+	t.update(snap)
+	type cand struct {
+		info procInfo
+		ppid int
+	}
+	var live []cand
+	tracker.mu.Lock()
+	for pid, st := range t.known {
+		if t.baseline[pid] == st {
+			continue
+		}
+		if cur, ok := snap.startOf(pid); ok && cur == st {
+			live = append(live, cand{info: procInfo{pid: pid, start: st}, ppid: t.ppids[pid]})
+		}
+	}
+	tracker.mu.Unlock()
+	slices.SortFunc(live, func(a, b cand) int {
+		return cmp.Or(cmp.Compare(b.info.start, a.info.start), cmp.Compare(b.info.pid, a.info.pid))
+	})
+	out := make([]TaskDescendant, 0, len(live))
+	for _, c := range live {
+		// Always read live argv rather than argsCache: on Unix fork()+execve() keeps
+		// (pid, start) unchanged, so caching between fork and exec would freeze "/bin/sh".
+		args := procArgs(c.info.pid)
+		out = append(out, TaskDescendant{
+			PID:     c.info.pid,
+			PPID:    c.ppid,
+			Start:   c.info.start,
+			Args:    args,
+			Command: formatDescendantArgs(args),
+		})
+	}
+	return out
 }
 
 // cpuTicks sums cumulative CPU counters across the root process and any
@@ -348,7 +437,7 @@ func (t *tracked) cpuTicks(rootPid int) (uint64, bool) {
 	var pids []int
 	tracker.mu.Lock()
 	for pid, st := range t.known {
-		if pid != rootPid && t.baseline[pid] != st {
+		if pid != rootPid && t.baseline[pid] != st && t.daemons[pid] != st {
 			pids = append(pids, pid)
 		}
 	}
@@ -381,9 +470,11 @@ func (t *tracked) snapshotNow() {
 
 // stop kills every remembered descendant still alive and stops tracking.
 func (t *tracked) stop() int {
-	tracker.mu.Lock()
-	delete(tracker.roots, t)
-	tracker.mu.Unlock()
+	defer func() {
+		tracker.mu.Lock()
+		delete(tracker.roots, t)
+		tracker.mu.Unlock()
+	}()
 	killed := 0
 	for i := 0; i < 3; i++ { // catch processes forked meanwhile
 		snap := scanProcs()
@@ -391,7 +482,7 @@ func (t *tracked) stop() int {
 		n := 0
 		tracker.mu.Lock()
 		for pid, st := range t.known {
-			if cur, ok := snap.startOf(pid); ok && cur == st && syscall.Kill(pid, syscall.SIGKILL) == nil {
+			if cur, ok := snap.startOf(pid); ok && cur == st && killPid(pid) {
 				n++
 			}
 		}
@@ -412,7 +503,13 @@ func KillTree(pgid int) {
 	if pgid <= 1 {
 		return
 	}
-	t := &tracked{root: procInfo{pid: pgid}, known: map[int]int64{}}
+	t := &tracked{root: procInfo{pid: pgid}, known: map[int]int64{}, ppids: map[int]int{}}
+	tracker.mu.Lock()
+	if tracker.roots == nil {
+		tracker.roots = map[*tracked]struct{}{}
+	}
+	tracker.roots[t] = struct{}{}
+	tracker.mu.Unlock()
 	snap := scanProcs()
 	for _, p := range snap.procs {
 		if p.pid == pgid {

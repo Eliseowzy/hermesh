@@ -2,8 +2,12 @@ package runtime
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
+	"errors"
 	"os"
+	"syscall"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
@@ -73,7 +77,8 @@ func extractProcInfos(kps []unix.KinfoProc, uid uint32) []procInfo {
 	ps := make([]procInfo, 0, len(kps))
 	for i := range kps {
 		kp := &kps[i]
-		if kp.Eproc.Ucred.Uid != uid {
+		// Skip processes owned by other UIDs or already-exited zombies (SZOMB = 5).
+		if kp.Eproc.Ucred.Uid != uid || kp.Proc.P_stat == 5 {
 			continue
 		}
 		st := kp.Proc.P_starttime
@@ -84,4 +89,81 @@ func extractProcInfos(kps []unix.KinfoProc, uid uint32) []procInfo {
 		})
 	}
 	return ps
+}
+
+func extraRootProcs(int) []procInfo { return nil }
+
+func killPid(pid int) bool {
+	return pid > 0 && syscall.Kill(pid, syscall.SIGKILL) == nil
+}
+
+// procStartOf returns pid's start timestamp in microseconds via a single-PID
+// sysctl without scanning the user's process table.
+func procStartOf(pid int) (int64, bool) {
+	if pid <= 0 {
+		return 0, false
+	}
+	kp, err := unix.SysctlKinfoProc("kern.proc.pid", pid)
+	if err != nil || kp == nil || int(kp.Proc.P_pid) != pid {
+		return 0, false
+	}
+	// Zombie processes (SZOMB = 5 on Darwin) have already exited.
+	if kp.Proc.P_stat == 5 {
+		return 0, false
+	}
+	st := kp.Proc.P_starttime
+	return int64(st.Sec)*1e6 + int64(st.Usec), true
+}
+
+// waitPidExit blocks until (pid, start) exits (returning true and the wall-clock
+// exit timestamp via Darwin's EVFILT_PROC NOTE_EXIT kqueue filter) or ctx ends.
+func waitPidExit(ctx context.Context, pid int, start int64) (ProcExitOutcome, bool) {
+	if cur, ok := procStartOf(pid); !ok || (start > 0 && cur != start) {
+		return ProcExitOutcome{ExitedAt: time.Now()}, true
+	}
+	kq, err := unix.Kqueue()
+	if err != nil {
+		return pollPidExitFallback(ctx, pid, start)
+	}
+	defer unix.Close(kq)
+
+	reg := [1]unix.Kevent_t{{
+		Ident:  uint64(pid),
+		Filter: unix.EVFILT_PROC,
+		Flags:  unix.EV_ADD | unix.EV_ENABLE | unix.EV_ONESHOT,
+		Fflags: unix.NOTE_EXIT,
+	}}
+	if _, err := unix.Kevent(kq, reg[:], nil, nil); err != nil {
+		if errors.Is(err, syscall.ESRCH) {
+			return ProcExitOutcome{ExitedAt: time.Now()}, true
+		}
+		return pollPidExitFallback(ctx, pid, start)
+	}
+	// Guard against PID exit + reuse right before EV_ADD attached.
+	if cur, ok := procStartOf(pid); !ok || (start > 0 && cur != start) {
+		return ProcExitOutcome{ExitedAt: time.Now()}, true
+	}
+
+	var evs [1]unix.Kevent_t
+	timeout := unix.Timespec{Nsec: 200_000_000} // 200ms wakeups to check ctx.Done()
+	for {
+		select {
+		case <-ctx.Done():
+			return ProcExitOutcome{}, false
+		default:
+		}
+		n, kErr := unix.Kevent(kq, nil, evs[:], &timeout)
+		if kErr != nil {
+			if errors.Is(kErr, syscall.EINTR) {
+				continue
+			}
+			return pollPidExitFallback(ctx, pid, start)
+		}
+		if n > 0 {
+			return ProcExitOutcome{ExitedAt: time.Now()}, true
+		}
+		if cur, ok := procStartOf(pid); !ok || (start > 0 && cur != start) {
+			return ProcExitOutcome{ExitedAt: time.Now()}, true
+		}
+	}
 }

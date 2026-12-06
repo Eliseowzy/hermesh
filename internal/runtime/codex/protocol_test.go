@@ -603,3 +603,105 @@ func TestWillRetryNoticeNormalizedAndSurfaced(t *testing.T) {
 		t.Fatalf("expected plain willRetry message to gain retrying marker, got %q (notice=%q)", got, notice)
 	}
 }
+
+func TestBackgroundTaskLifecycleAndCollabStates(t *testing.T) {
+	s := &session{
+		events:      make(chan runtime.Event, 128),
+		runningCmds: map[string]*codexCmdState{},
+		bgCmds:      map[string]*codexCmdState{},
+		bgSubagents: map[string]*codexSubagentState{},
+	}
+
+	// 1. Spawn 2 subagents, then partial wait where sub_a completed and sub_b is still running:
+	s.handleNotification("item/completed", json.RawMessage(`{
+		"item": {
+			"id": "call_spawn",
+			"type": "collabAgentToolCall",
+			"tool": "spawnAgent",
+			"prompt": "Audit providers",
+			"status": "completed",
+			"receiverThreadIds": ["sub_a", "sub_b"]
+		}
+	}`))
+	s.handleNotification("item/completed", json.RawMessage(`{
+		"item": {
+			"id": "call_wait_1",
+			"type": "collabAgentToolCall",
+			"tool": "wait",
+			"status": "completed",
+			"receiverThreadIds": ["sub_a", "sub_b"],
+			"agentsStates": {
+				"sub_a": {"status": "completed", "message": "Audit A complete"},
+				"sub_b": {"status": "running"}
+			}
+		}
+	}`))
+	if s.bgSubagents["sub_a"] == nil || s.bgSubagents["sub_a"].running {
+		t.Fatalf("expected sub_a settled by agentsStates[completed], got %+v", s.bgSubagents["sub_a"])
+	}
+	if s.bgSubagents["sub_b"] == nil || !s.bgSubagents["sub_b"].running {
+		t.Fatalf("expected sub_b to remain RUNNING when agentsStates[sub_b]=running, got %+v", s.bgSubagents["sub_b"])
+	}
+
+	// 2. subAgentActivity(completed) settles sub_b without explicit wait; resumeAgent + interruptAgent toggle cleanly:
+	s.handleNotification("item/completed", json.RawMessage(`{
+		"item": {
+			"id": "act_1",
+			"type": "subAgentActivity",
+			"agentThreadId": "sub_b",
+			"kind": "completed"
+		}
+	}`))
+	if s.bgSubagents["sub_b"].running {
+		t.Fatalf("expected sub_b settled by subAgentActivity(completed)")
+	}
+	s.handleNotification("item/completed", json.RawMessage(`{
+		"item": {
+			"id": "call_resume",
+			"type": "collabAgentToolCall",
+			"tool": "resumeAgent",
+			"status": "completed",
+			"receiverThreadIds": ["sub_b"]
+		}
+	}`))
+	if !s.bgSubagents["sub_b"].running {
+		t.Fatalf("expected sub_b re-activated by resumeAgent")
+	}
+	s.handleNotification("item/completed", json.RawMessage(`{
+		"item": {
+			"id": "call_int",
+			"type": "collabAgentToolCall",
+			"tool": "interruptAgent",
+			"status": "completed",
+			"receiverThreadIds": ["sub_b"]
+		}
+	}`))
+	if s.bgSubagents["sub_b"].running {
+		t.Fatalf("expected sub_b stopped by interruptAgent")
+	}
+
+	// 3. Background command promoted via processId settles on process/exited:
+	s.bgCmds["cmd_bg_1"] = &codexCmdState{itemID: "cmd_bg_1", processID: "proc_77", command: "pytest -q"}
+	s.handleNotification("process/outputDelta", json.RawMessage(`{"processHandle":"proc_77","delta":"running...\n"}`))
+	s.handleNotification("process/exited", json.RawMessage(`{"processHandle":"proc_77","exitCode":0,"stdout":"all 264 green"}`))
+	if s.bgCmds["cmd_bg_1"] != nil {
+		t.Fatalf("expected cmd_bg_1 popped on process/exited, got %+v", s.bgCmds["cmd_bg_1"])
+	}
+
+	close(s.events)
+	bgByID := map[string]runtime.Event{}
+	for ev := range s.events {
+		if ev.Kind == runtime.EventBackgroundTask {
+			bgByID[ev.TaskID] = ev
+		}
+	}
+	if ev := bgByID["sub_a"]; ev.BackgroundStatus != sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED || ev.Text != "Audit A complete" {
+		t.Fatalf("unexpected sub_a final event: %+v", ev)
+	}
+	if ev := bgByID["sub_b"]; ev.BackgroundStatus != sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_STOPPED {
+		t.Fatalf("unexpected sub_b final event: %+v", ev)
+	}
+	if ev := bgByID["cmd_bg_1"]; ev.BackgroundStatus != sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED || ev.Output != "all 264 green" {
+		t.Fatalf("unexpected cmd_bg_1 final event: %+v", ev)
+	}
+}

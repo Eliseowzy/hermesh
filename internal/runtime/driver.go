@@ -115,31 +115,33 @@ type Event struct {
 	Text             string
 	// HoldUntilComplete keeps an open EventReasoningDelta item streaming across
 	// quiet gaps when the driver emits an explicit EventReasoningCompleted boundary.
-	HoldUntilComplete   bool
-	ToolName            string
-	Command             string
-	Input               string
-	ExitCode            int32
-	HasExitCode         bool
-	Output              string
-	FilePath            string
-	Diff                string
-	Additions           uint32
-	Deletions           uint32
-	PlanTitle           string
-	RequestReview       bool
-	TodoSteps           []*sessionv1.TodoStep
-	HasFocus            bool
-	Usage               *sessionv1.ContextWindowUsage
-	Notice              *sessionv1.Notice
-	Failure             *Failure
-	BackgroundKind      sessionv1.BackgroundTaskKind
-	BackgroundStatus    sessionv1.BackgroundTaskStatus
-	BackgroundStopScope sessionv1.BackgroundTaskStopScope
-	BackgroundAwaited   bool
-	ErrorCode           string
-	ErrorMessage        string
-	Question            *sessionv1.UserInputPayload
+	HoldUntilComplete     bool
+	ToolName              string
+	Command               string
+	Input                 string
+	ExitCode              int32
+	HasExitCode           bool
+	Output                string
+	FilePath              string
+	Diff                  string
+	Additions             uint32
+	Deletions             uint32
+	PlanTitle             string
+	RequestReview         bool
+	TodoSteps             []*sessionv1.TodoStep
+	HasFocus              bool
+	Usage                 *sessionv1.ContextWindowUsage
+	Notice                *sessionv1.Notice
+	Failure               *Failure
+	BackgroundKind        sessionv1.BackgroundTaskKind
+	BackgroundStatus      sessionv1.BackgroundTaskStatus
+	BackgroundStopScope   sessionv1.BackgroundTaskStopScope
+	BackgroundAwaited     bool
+	BackgroundStartedAt   time.Time
+	BackgroundCompletedAt time.Time
+	ErrorCode             string
+	ErrorMessage          string
+	Question              *sessionv1.UserInputPayload
 }
 
 // NormalizeTodoStatus maps provider-specific checklist step states onto Hermesh's canonical set.

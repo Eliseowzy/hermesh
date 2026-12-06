@@ -423,6 +423,41 @@ func TestTaskFailedMapsStructuredErrorKind(t *testing.T) {
 	}
 }
 
+func TestCloseFlushesSettledSubagents(t *testing.T) {
+	b := newFakeBridge()
+	s, c := start(t, b, nil, "")
+	if err := s.StartTurn(context.Background(), runtime.TurnInput{RunID: "r_close", Prompt: "spawn"}); err != nil {
+		t.Fatal(err)
+	}
+	_ = op(t, c)
+	c.say(t, `{"type":"task_started","task_id":"t_c1"}`)
+	c.say(t, `{"type":"agent_started","agent_id":"ag_close_1","name":"worker","description":"核验PDF","call_id":"c_sp"}`)
+	c.say(t, `{"type":"task_completed","task_id":"t_c1"}`)
+	if ev := next(t, s); ev.Kind != runtime.EventBackgroundTask || ev.BackgroundStatus != sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_RUNNING {
+		t.Fatalf("expected RUNNING sub-agent, got %+v", ev)
+	}
+	if ev := next(t, s); ev.Kind != runtime.EventTurnCompleted {
+		t.Fatalf("expected turn completed, got %+v", ev)
+	}
+
+	// Sub-agent finishes while !inTask, then session closes immediately before wakeup task_started:
+	c.say(t, `{"type":"agent_status","agent_id":"ag_close_1","name":"worker","status":"completed","summary":"核验完成"}`)
+	time.Sleep(30 * time.Millisecond)
+	if err := s.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	var sawCompleted bool
+	for ev := range s.Events() {
+		if ev.Kind == runtime.EventBackgroundTask && ev.TaskID == "ag_close_1" &&
+			ev.BackgroundStatus == sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED && ev.Text == "核验完成" {
+			sawCompleted = true
+		}
+	}
+	if !sawCompleted {
+		t.Fatal("expected Close() to flush buffered COMPLETED sub-agent event before closing Events()")
+	}
+}
+
 type modeProbeBridge struct {
 	*fakeBridge
 	mode string

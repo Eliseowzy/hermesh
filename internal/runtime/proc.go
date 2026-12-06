@@ -51,6 +51,9 @@ type Proc struct {
 	diagErrSeq uint64
 	diagErrSet bool
 	diagStderr string
+
+	claimedMu sync.Mutex
+	claimed   map[int]int64
 }
 
 // useSpawn selects posix_spawn where supported (tests force os/exec, the
@@ -436,8 +439,8 @@ func (p *Proc) SampleLiveness() (time.Time, uint64, bool) {
 }
 
 // SnapshotBaseline records the agent's current descendant processes as its
-// standing baseline (e.g. MCP stdio servers or detached daemons) so
-// HasActiveDescendants only reports newly-spawned tool commands.
+// standing sidecar baseline (e.g. MCP stdio servers or language servers) so
+// both foreground checks and task process monitors ignore them.
 func (p *Proc) SnapshotBaseline() {
 	if p == nil || p.tree == nil {
 		return
@@ -448,6 +451,35 @@ func (p *Proc) SnapshotBaseline() {
 	default:
 	}
 	p.tree.snapshotBaseline()
+}
+
+// SnapshotDaemonBaseline excludes currently alive non-sidecar descendants from
+// foreground turn checks (HasActiveDescendants / Diagnose) while keeping them
+// visible to LiveTaskDescendants so daemon crashes/exits are still detected.
+func (p *Proc) SnapshotDaemonBaseline() {
+	if p == nil || p.tree == nil {
+		return
+	}
+	select {
+	case <-p.done:
+		return
+	default:
+	}
+	p.tree.snapshotDaemonBaseline()
+}
+
+// LiveTaskDescendants returns all currently alive non-sidecar descendant
+// processes of the agent (both COMMAND and DAEMON tasks).
+func (p *Proc) LiveTaskDescendants() []TaskDescendant {
+	if p == nil || p.tree == nil {
+		return nil
+	}
+	select {
+	case <-p.done:
+		return nil
+	default:
+	}
+	return p.tree.liveTaskDescendants()
 }
 
 // HasActiveDescendants reports whether the agent process currently has any

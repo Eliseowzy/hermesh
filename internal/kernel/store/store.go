@@ -1766,11 +1766,15 @@ func (tx *Tx) GetBackgroundTask(sessionID, taskID string) (*sessionv1.Background
 
 func (tx *Tx) PutBackgroundTask(bt *sessionv1.BackgroundTask) error {
 	now := timestamppb.Now()
+	isTerminal := bt.Status != sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_RUNNING &&
+		bt.Status != sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_UNSPECIFIED
 	if prev, err := tx.GetBackgroundTask(bt.SessionId, bt.TaskId); err == nil {
 		if bt.StartedAt == nil && prev.StartedAt != nil {
 			bt.StartedAt = prev.StartedAt
 		}
-		if prev.RunId != "" {
+		if prev.RunId != "" && bt.RunId == "" {
+			bt.RunId = prev.RunId
+		} else if prev.RunId != "" && isTerminal {
 			bt.RunId = prev.RunId
 		}
 		if prev.ItemId != "" {
@@ -1791,15 +1795,29 @@ func (tx *Tx) PutBackgroundTask(bt *sessionv1.BackgroundTask) error {
 		if bt.StopScope == sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_UNSPECIFIED {
 			bt.StopScope = prev.StopScope
 		}
+		if isTerminal {
+			if bt.CompletedAt == nil && prev.CompletedAt != nil {
+				bt.CompletedAt = prev.CompletedAt
+			}
+			if bt.Summary == "" && prev.Summary != "" {
+				bt.Summary = prev.Summary
+			}
+			if bt.ExitCode == nil && prev.ExitCode != nil {
+				bt.ExitCode = prev.ExitCode
+			}
+		}
 	}
 	if bt.StartedAt == nil {
 		bt.StartedAt = now
 	}
 	bt.UpdatedAt = now
-	if bt.Status != sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_RUNNING &&
-		bt.Status != sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_UNSPECIFIED &&
-		bt.CompletedAt == nil {
+	if !isTerminal {
+		bt.CompletedAt = nil
+	} else if bt.CompletedAt == nil {
 		bt.CompletedAt = now
+	}
+	if bt.CompletedAt != nil && bt.StartedAt != nil && bt.CompletedAt.AsTime().Before(bt.StartedAt.AsTime()) {
+		bt.CompletedAt = bt.StartedAt
 	}
 	b, err := proto.Marshal(bt)
 	if err != nil {
@@ -1865,6 +1883,14 @@ func (tx *Tx) RefreshSessionBackgroundCounts(sess *sessionv1.Session) (awaited u
 // StopRunningBackgroundTasks transitions matching RUNNING background tasks on
 // sessionID (or all when taskID == "") to STOPPED and settles their linked TurnItems.
 func (tx *Tx) StopRunningBackgroundTasks(sessionID, taskID, summary string) ([]*sessionv1.BackgroundTask, []*sessionv1.TurnItem, error) {
+	return tx.StopRunningBackgroundTasksClamped(sessionID, taskID, summary, false, false)
+}
+
+// StopRunningBackgroundTasksClamped transitions matching RUNNING tasks to
+// STOPPED while optionally clamping CompletedAt to the task's last recorded
+// activity timestamp (UpdatedAt) instead of wall-clock now so idle session
+// sweeps or daemon restarts never inflate displayed task execution duration.
+func (tx *Tx) StopRunningBackgroundTasksClamped(sessionID, taskID, summary string, clampOrphanAwaited, clampAll bool) ([]*sessionv1.BackgroundTask, []*sessionv1.TurnItem, error) {
 	tasks, err := tx.BackgroundTasks(sessionID)
 	if err != nil {
 		return nil, nil, err
@@ -1879,11 +1905,22 @@ func (tx *Tx) StopRunningBackgroundTasks(sessionID, taskID, summary string) ([]*
 		if taskID != "" && bt.TaskId != taskID {
 			continue
 		}
+		lastActive := bt.UpdatedAt
+		if lastActive == nil {
+			lastActive = bt.StartedAt
+		}
+		if lastActive == nil {
+			lastActive = now
+		}
 		bt.Status = sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_STOPPED
 		if summary != "" {
 			bt.Summary = summary
 		}
-		bt.CompletedAt = now
+		if clampAll || (clampOrphanAwaited && bt.Awaited && bt.Kind != sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_DAEMON) {
+			bt.CompletedAt = lastActive
+		} else {
+			bt.CompletedAt = now
+		}
 		if err := tx.PutBackgroundTask(bt); err != nil {
 			return nil, nil, err
 		}

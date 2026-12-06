@@ -1,10 +1,14 @@
 package runtime
 
 import (
+	"context"
 	"os"
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 const procCPUNanosecondExact = false
@@ -18,21 +22,11 @@ func procCPU(pid int) (uint64, bool) {
 	if err != nil {
 		return 0, false
 	}
-	s := string(b)
-	i := strings.LastIndexByte(s, ')')
-	if i < 0 {
+	state, _, _, cpu, ok := parseLinuxProcStat(b)
+	if !ok || state == 'Z' || state == 'X' || state == 'x' {
 		return 0, false
 	}
-	f := strings.Fields(s[i+1:]) // f[0] is field 3 (state); utime=14 (f[11]), stime=15 (f[12])
-	if len(f) < 13 {
-		return 0, false
-	}
-	utime, uErr := strconv.ParseUint(f[11], 10, 64)
-	stime, sErr := strconv.ParseUint(f[12], 10, 64)
-	if uErr != nil || sErr != nil {
-		return 0, false
-	}
-	return utime + stime, true
+	return cpu, true
 }
 
 // procArgs returns pid's arguments (nil when they cannot be read).
@@ -65,18 +59,74 @@ func listProcs() []procInfo {
 		if err != nil {
 			continue
 		}
-		s := string(b)
-		i := strings.LastIndexByte(s, ')')
-		if i < 0 {
+		state, ppid, start, _, ok := parseLinuxProcStat(b)
+		if !ok || state == 'Z' || state == 'X' || state == 'x' {
 			continue
 		}
-		f := strings.Fields(s[i+1:]) // f[0] is field 3 (state)
-		if len(f) < 20 {
-			continue
-		}
-		ppid, _ := strconv.Atoi(f[1])
-		start, _ := strconv.ParseInt(f[19], 10, 64)
 		ps = append(ps, procInfo{pid: pid, ppid: ppid, start: start})
 	}
 	return ps
+}
+
+func extraRootProcs(int) []procInfo { return nil }
+
+func killPid(pid int) bool {
+	return pid > 0 && syscall.Kill(pid, syscall.SIGKILL) == nil
+}
+
+// procStartOf reads /proc/<pid>/stat for a single PID without scanning /proc,
+// returning false if the process is gone or already a zombie ('Z' / 'X').
+func procStartOf(pid int) (int64, bool) {
+	if pid <= 0 {
+		return 0, false
+	}
+	b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
+	if err != nil {
+		return 0, false
+	}
+	state, _, start, _, ok := parseLinuxProcStat(b)
+	if !ok || state == 'Z' || state == 'X' || state == 'x' {
+		return 0, false
+	}
+	return start, true
+}
+
+// waitPidExit blocks until (pid, start) exits via Linux pidfd_open + poll
+// (falling back to /proc/<pid>/stat polling on older kernels or restricted sandboxes).
+func waitPidExit(ctx context.Context, pid int, start int64) (ProcExitOutcome, bool) {
+	if cur, ok := procStartOf(pid); !ok || (start > 0 && cur != start) {
+		return ProcExitOutcome{ExitedAt: time.Now()}, true
+	}
+	fd, err := unix.PidfdOpen(pid, 0)
+	if err != nil {
+		return pollPidExitFallback(ctx, pid, start)
+	}
+	defer unix.Close(fd)
+
+	// Guard against PID exit + reuse right before pidfd_open attached.
+	if cur, ok := procStartOf(pid); !ok || (start > 0 && cur != start) {
+		return ProcExitOutcome{ExitedAt: time.Now()}, true
+	}
+
+	pfds := [1]unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
+	for {
+		select {
+		case <-ctx.Done():
+			return ProcExitOutcome{}, false
+		default:
+		}
+		n, pErr := unix.Poll(pfds[:], 200)
+		if pErr != nil {
+			if pErr == syscall.EINTR {
+				continue
+			}
+			return pollPidExitFallback(ctx, pid, start)
+		}
+		if n > 0 {
+			return ProcExitOutcome{ExitedAt: time.Now()}, true
+		}
+		if cur, ok := procStartOf(pid); !ok || (start > 0 && cur != start) {
+			return ProcExitOutcome{ExitedAt: time.Now()}, true
+		}
+	}
 }

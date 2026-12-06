@@ -556,6 +556,9 @@ func (e *Engine) settleBackgroundTasksFiltered(sessionID, matchPSID, summary str
 			return nil
 		}
 		targetPSID = sess.ActiveProviderSessionId
+		clampOrphanAwaited := sess.ActiveRunId == "" ||
+			summary == "session closed after inactivity" ||
+			summary == "provider session replaced"
 		var stopped []*sessionv1.BackgroundTask
 		var items []*sessionv1.TurnItem
 		if awaitedOnly {
@@ -565,7 +568,7 @@ func (e *Engine) settleBackgroundTasksFiltered(sessionID, matchPSID, summary str
 			}
 			for _, bt := range tasks {
 				if bt.Status == sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_RUNNING && bt.Awaited && bt.Kind != sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_DAEMON {
-					st, it, sErr := tx.StopRunningBackgroundTasks(sessionID, bt.TaskId, summary)
+					st, it, sErr := tx.StopRunningBackgroundTasksClamped(sessionID, bt.TaskId, summary, clampOrphanAwaited, false)
 					if sErr != nil {
 						return sErr
 					}
@@ -575,7 +578,7 @@ func (e *Engine) settleBackgroundTasksFiltered(sessionID, matchPSID, summary str
 			}
 		} else {
 			var sErr error
-			stopped, items, sErr = tx.StopRunningBackgroundTasks(sessionID, "", summary)
+			stopped, items, sErr = tx.StopRunningBackgroundTasksClamped(sessionID, "", summary, clampOrphanAwaited, false)
 			if sErr != nil {
 				return sErr
 			}
@@ -984,7 +987,7 @@ func (e *Engine) recoverOrphans() error {
 					_ = tx.PutProviderSession(ps)
 				}
 			}
-			stoppedBg, stoppedItems, _ := tx.StopRunningBackgroundTasks(sess.SessionId, "", "hermeshd restarted while background task was running")
+			stoppedBg, stoppedItems, _ := tx.StopRunningBackgroundTasksClamped(sess.SessionId, "", "hermeshd restarted while background task was running", true, true)
 			for _, sit := range stoppedItems {
 				_ = tx.AppendEvent(&sessionv1.SessionEvent{
 					SessionId: sess.SessionId,
@@ -6317,6 +6320,12 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 					code := ev.ExitCode
 					bt.ExitCode = &code
 				}
+				if !ev.BackgroundStartedAt.IsZero() {
+					bt.StartedAt = timestamppb.New(ev.BackgroundStartedAt)
+				}
+				if !ev.BackgroundCompletedAt.IsZero() {
+					bt.CompletedAt = timestamppb.New(ev.BackgroundCompletedAt)
+				}
 				if err := tx.PutBackgroundTask(bt); err != nil {
 					return err
 				}
@@ -8977,7 +8986,7 @@ func (e *Engine) StopBackgroundTask(ctx context.Context, p *Principal, req *sess
 
 	if lease := e.sup.Get(psID); lease != nil {
 		if bc, ok := lease.Session.(runtime.BackgroundController); ok {
-			_ = bc.StopBackgroundTask(ctx, req.TaskId)
+			_ = bc.StopBackgroundTask(ctx, effectiveTaskID)
 		} else {
 			_ = lease.Session.Interrupt(ctx)
 		}
@@ -8991,7 +9000,7 @@ func (e *Engine) StopBackgroundTask(ctx context.Context, p *Principal, req *sess
 		if err != nil {
 			return err
 		}
-		stopped, items, err := tx.StopRunningBackgroundTasks(req.SessionId, effectiveTaskID, "stopped by user")
+		stopped, items, err := tx.StopRunningBackgroundTasksClamped(req.SessionId, effectiveTaskID, "stopped by user", sNow.ActiveRunId == "", false)
 		if err != nil {
 			return err
 		}

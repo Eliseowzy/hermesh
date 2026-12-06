@@ -370,10 +370,12 @@ func (n *Machine) TestAgent(ctx context.Context, name string) (*machinev1.TestAg
 			envMap[k] = v
 		}
 	}
+	sel := n.testAgentSelection(name)
 	sess, err := drv.StartSession(ctx, rt.StartSpec{
 		SessionID:     "test",
 		Workdir:       dir,
 		Instance:      inst,
+		Selection:     sel,
 		EffectiveMode: identityv1.RuntimeMode_RUNTIME_MODE_SUPERVISED,
 		ExtraEnv:      envMap,
 		Gate: func(context.Context, rt.ToolGateRequest) (rt.ToolGateResult, error) {
@@ -387,6 +389,7 @@ func (n *Machine) TestAgent(ctx context.Context, name string) (*machinev1.TestAg
 	if err := sess.StartTurn(ctx, rt.TurnInput{
 		RunID:         "run_test",
 		Prompt:        testPrompt,
+		Selection:     sel,
 		EffectiveMode: identityv1.RuntimeMode_RUNTIME_MODE_SUPERVISED,
 	}); err != nil {
 		return &machinev1.TestAgentResponse{Reply: err.Error(), Millis: uint32(time.Since(start).Milliseconds())}, nil

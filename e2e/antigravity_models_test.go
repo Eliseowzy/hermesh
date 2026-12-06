@@ -41,6 +41,9 @@ func TestAntigravityModelDefaults(t *testing.T) {
 		t.Skip("e2e")
 	}
 	env, log := antigravityEnv(t)
+	scripts := filepath.Join(t.TempDir(), "scripts.json")
+	os.WriteFile(scripts, []byte(`{"Reply with the single word ready, and nothing else. Use no tools.":"settings"}`), 0o600)
+	env = append(env, "HERMESH_FAKE_SCRIPTS="+scripts)
 	w := newOwnerMac(t, env, &localv1.GrantSpec{Agents: []string{"antigravity"}})
 	ctx := context.Background()
 
@@ -124,6 +127,9 @@ func TestAntigravityModelDefaults(t *testing.T) {
 	if a := list(); a.DefaultModel != "large" || a.DefaultEffort != "xhigh" {
 		t.Fatalf("listed defaults: %+v", a)
 	}
+	if testRes, err := w.app.client.TestMachineAgent(ctx, &localv1.TestMachineAgentRequest{MachineId: machineID, Agent: "antigravity"}); err != nil || !testRes.GetOk() || testRes.GetReply() != "settings: large xhigh" {
+		t.Fatalf("TestMachineAgent with ACP defaults: res=%+v err=%v", testRes, err)
+	}
 
 	for _, c := range []struct {
 		args []string
@@ -147,6 +153,12 @@ func TestAntigravityModelDefaults(t *testing.T) {
 				t.Fatalf("%v: the app shows %s %s", c.args, x.Model, x.Effort)
 			}
 		}
+	}
+	if _, err := w.app.client.SetAgentDefaults(ctx, &localv1.SetAgentDefaultsRequest{MachineId: machineID, Defaults: &identityv1.AgentDefaults{Agent: "antigravity"}}); err != nil {
+		t.Fatal(err)
+	}
+	if testRes, err := w.app.client.TestMachineAgent(ctx, &localv1.TestMachineAgentRequest{MachineId: machineID, Agent: "antigravity"}); err != nil || !testRes.GetOk() || testRes.GetReply() != "settings: small high" {
+		t.Fatalf("TestMachineAgent after clearing ACP defaults: res=%+v err=%v", testRes, err)
 	}
 }
 

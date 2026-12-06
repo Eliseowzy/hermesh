@@ -183,6 +183,74 @@ func TestModelAndEffort(t *testing.T) {
 	}
 }
 
+type byokQuotaDriver struct {
+	recorder
+}
+
+func (d *byokQuotaDriver) StartSession(ctx context.Context, spec rt.StartSpec) (rt.Session, error) {
+	if spec.Selection.GetModel() == "" {
+		return nil, rt.Fail(sessionv1.FailureKind_FAILURE_KIND_START_FAILED, "429 default model quota exhausted")
+	}
+	return d.recorder.StartSession(ctx, spec)
+}
+
+func TestTestAgentHonorsDefaults(t *testing.T) {
+	codex := &catalog{recorder: *newRecorder("codex")}
+	minimax := &byokQuotaDriver{recorder: *newRecorder("minimax")}
+	h := newHarnessWith(t, DefaultLimits(), map[string]rt.Driver{"codex": codex, "minimax": minimax})
+	ctx := context.Background()
+	set := func(d *identityv1.AgentDefaults) {
+		t.Helper()
+		if _, err := h.n.execAdmin(ctx, &identityv1.AdminCommand{Command: &identityv1.AdminCommand_SetAgentDefaults{SetAgentDefaults: d}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Unconfigured defaults leave Selection empty so the agent uses its live settings.
+	if res, err := h.n.TestAgent(ctx, "codex"); err != nil || !res.Ok {
+		t.Fatalf("TestAgent codex (unset): res=%+v err=%v", res, err)
+	}
+	if got := codex.spec(-1); got.Model != "" || got.Effort != "" || got.Speed != identityv1.AgentSpeed_AGENT_SPEED_UNSPECIFIED {
+		t.Fatalf("unset defaults ran with %+v", got)
+	}
+
+	// Configured model, effort, and speed are passed to TestAgent.
+	fast := identityv1.AgentSpeed_AGENT_SPEED_FAST
+	set(&identityv1.AgentDefaults{Agent: "codex", Model: "gpt-big", Effort: "xhigh", Speed: fast})
+	if res, err := h.n.TestAgent(ctx, "codex"); err != nil || !res.Ok {
+		t.Fatalf("TestAgent codex (set): res=%+v err=%v", res, err)
+	}
+	if got := codex.spec(-1); got.Model != "gpt-big" || got.Effort != "xhigh" || got.Speed != fast {
+		t.Fatalf("configured defaults ran with %+v", got)
+	}
+
+	// An effort unsupported by the chosen model is omitted rather than failing the test turn.
+	set(&identityv1.AgentDefaults{Agent: "codex", Model: "gpt-small", Effort: "xhigh"})
+	if res, err := h.n.TestAgent(ctx, "codex"); err != nil || !res.Ok {
+		t.Fatalf("TestAgent codex (gpt-small): res=%+v err=%v", res, err)
+	}
+	if got := codex.spec(-1); got.Model != "gpt-small" || got.Effort != "" {
+		t.Fatalf("gpt-small ran with %+v", got)
+	}
+
+	// Issue #139: when an agent's own default model is out of quota (429), choosing a
+	// custom provider model in settings lets TestAgent run against that model.
+	if res, err := h.n.TestAgent(ctx, "minimax"); err != nil || res.Ok || !strings.Contains(res.Reply, "429") {
+		t.Fatalf("TestAgent minimax before defaults: res=%+v err=%v", res, err)
+	}
+	set(&identityv1.AgentDefaults{Agent: "minimax", Model: "custom_provider%3Agateway/mock-m3"})
+	if res, err := h.n.TestAgent(ctx, "minimax"); err != nil || !res.Ok {
+		t.Fatalf("TestAgent minimax with BYOK default model: res=%+v err=%v", res, err)
+	}
+	if got := minimax.spec(-1); got.Model != "custom_provider%3Agateway/mock-m3" {
+		t.Fatalf("minimax ran with model %q", got.Model)
+	}
+	set(&identityv1.AgentDefaults{Agent: "minimax"})
+	if res, err := h.n.TestAgent(ctx, "minimax"); err != nil || res.Ok || !strings.Contains(res.Reply, "429") {
+		t.Fatalf("TestAgent minimax after clearing defaults: res=%+v err=%v", res, err)
+	}
+}
+
 type missingAgent struct{}
 
 func (missingAgent) Discover(context.Context) rt.Info {

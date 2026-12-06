@@ -139,6 +139,23 @@ esac
 	if _, a := status(); a.Defaults.GetModel() != "gpt-fake-small" || a.Own.GetModel() != "gpt-fake-big" {
 		t.Fatalf("after setting: defaults %v, own %v", a.Defaults, a.Own)
 	}
+	testCodex := func() map[string]any {
+		t.Helper()
+		res, err := w.app.client.TestMachineAgent(ctx, &localv1.TestMachineAgentRequest{MachineId: machineID, Agent: "codex"})
+		if err != nil || !res.GetOk() {
+			t.Fatalf("TestMachineAgent: res=%+v err=%v", res, err)
+		}
+		b, _ := os.ReadFile(log)
+		lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+		var tp map[string]any
+		json.Unmarshal([]byte(lines[len(lines)-1]), &tp)
+		return tp
+	}
+	if tp := testCodex(); tp["model"] != "gpt-fake-small" || tp["config"].(map[string]any)["model_reasoning_effort"] != "low" {
+		t.Fatalf("TestMachineAgent did not pass defaults: %v", tp)
+	} else if tier, ok := tp["serviceTier"]; !ok || tier != nil {
+		t.Fatalf("TestMachineAgent did not pass standard speed: %v", tp)
+	}
 	p := last()
 	if tier, ok := p["serviceTier"]; p["model"] != "gpt-fake-small" || !ok || tier != nil || p["config"].(map[string]any)["model_reasoning_effort"] != "low" {
 		t.Fatalf("defaults not passed: %v", p)
@@ -165,6 +182,11 @@ esac
 	// with it so that a resumed process runs as it began (docs/technical-design.md, Agent
 	// defaults): its model and effort, and no speed of the owner's.
 	set(&identityv1.AgentDefaults{Agent: "codex"})
+	if tp := testCodex(); tp["model"] != nil {
+		t.Fatalf("cleared TestMachineAgent forced model: %v", tp)
+	} else if _, ok := tp["serviceTier"]; ok {
+		t.Fatalf("cleared TestMachineAgent still set speed: %v", tp)
+	}
 	p = last()
 	if _, ok := p["serviceTier"]; ok || p["model"] != "gpt-fake-big" {
 		t.Fatalf("cleared, but not Codex's own model, or a speed still set: %v", p)

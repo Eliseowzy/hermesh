@@ -1164,12 +1164,16 @@ final class DemoService {
                 world.clients[i].grantVersion += 1
             }
             publish()
-        case "RenameMachine", "SetMachinePaused", "SetAgentDefaults", "SetAgentEnabled", "SetNetworkProxy", "RemoveMachine", "CheckAgents":
+        case "RenameMachine", "SetMachinePaused", "UpdateMachine", "SetAgentDefaults", "SetAgentEnabled", "SetNetworkProxy", "RemoveMachine", "CheckAgents":
             let mid = string("machineId")
             if let i = world.machines.firstIndex(where: { $0.machineID == mid }) {
                 switch rpc {
                 case "RenameMachine": world.machines[i].machineName = string("machineName")
                 case "SetMachinePaused": world.machines[i].status.paused = r["paused"] as? Bool ?? false
+                case "UpdateMachine":
+                    let whenIdle = r["whenIdle"] as? Bool ?? false
+                    world.machines[i].status.update.phase = whenIdle && world.machines[i].status.runningSessions > 0 ? "waiting" : "updating"
+                    world.machines[i].status.update.immediate = !whenIdle
                 case "SetAgentDefaults":
                     let d = try Hermesh_Local_V1_SetAgentDefaultsRequest(jsonUTF8Data: data, options: dec).defaults
                     if let a = world.machines[i].status.agents.firstIndex(where: { $0.name == d.agent }) { world.machines[i].status.agents[a].defaults = d }

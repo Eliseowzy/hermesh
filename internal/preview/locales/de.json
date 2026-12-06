@@ -151,5 +151,7 @@
   "Disable %s on %s": "%s auf %s deaktivieren",
   "It is hidden from model pickers, mesh, MCP and CLI, and refused for new tasks.": "Wird in Modellauswahl, Mesh, MCP und CLI ausgeblendet und für neue Aufgaben abgelehnt.",
   "Update network proxy for %s (%s)": "Netzwerk-Proxy für %s aktualisieren (%s)",
-  "Proxy: %s": "Proxy: %s"
+  "Proxy: %s": "Proxy: %s",
+  "Update Hermesh on %s": "Hermesh auf %s aktualisieren",
+  "Downloads and installs the latest signed Hermesh release on this environment.": "Lädt die neueste signierte Hermesh-Version herunter und installiert sie auf dieser Umgebung."
 }

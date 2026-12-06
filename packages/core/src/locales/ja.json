@@ -114,7 +114,10 @@
     "pairingDevice": "信頼済みデバイスへの登録リクエスト",
     "pairingClient": "接続リクエスト",
     "pairingSubtitle": "{{label}} · 確認コード {{code}}",
-    "pairingBody": "確認コードが一致する場合のみ承認し、心当たりがなければ拒否してください。"
+    "pairingBody": "確認コードが一致する場合のみ承認し、心当たりがなければ拒否してください。",
+    "machineUpdatedTitle": "「{{name}}」のアップデートが完了しました",
+    "machineUpdatedBody": "Hermesh {{version}} に更新されました。",
+    "machineUpdateFailedTitle": "「{{name}}」のアップデートに失敗しました"
   },
   "pairing": {
     "machine": "「{{label}}」が環境として参加を求めています",

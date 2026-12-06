@@ -45,6 +45,13 @@ func versionParts(_ v: String) -> [Int]? {
     return parts.count >= 2 ? parts : nil
 }
 
+/// True when `candidate` is a newer release than `current`.
+func isNewerVersion(_ candidate: String, than current: String) -> Bool {
+    guard let a = versionParts(candidate), let b = versionParts(current) else { return false }
+    if a != b { return b.lexicographicallyPrecedes(a) }
+    return !candidate.contains("-") && current.contains("-")
+}
+
 /// A machine's "darwin/arm64" as "macOS · arm64".
 func platformText(_ platform: String) -> String {
     let parts = platform.split(separator: "/").map(String.init)

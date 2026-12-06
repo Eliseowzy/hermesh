@@ -760,7 +760,8 @@ export const UsageSchema: GenMessage<Usage> = /*@__PURE__*/
  */
 export type Notice = Message<"hermesh.session.v1.Notice"> & {
   /**
-   * "question", "session_request", "failure", "turn_done", "session_started", "pairing" or "her".
+   * "question", "session_request", "failure", "turn_done", "session_started",
+   * "pairing", "her", "machine_updated" or "machine_update_failed".
    *
    * @generated from field: string kind = 1;
    */

@@ -36,6 +36,7 @@ export type Fixture = {
   beforeHerDaemon?: string;
   screenLog?: string;
   githubMock?: string;
+  remoteUpdate?: { machineId: string; controlURL: string };
 };
 
 /** Loaded first in every launch: the app's windows open without taking focus. */

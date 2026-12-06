@@ -180,3 +180,6 @@
 "From" = "Basis";
 "Folder" = "Ordner";
 "Stopped before it was done" = "Vor Abschluss gestoppt";
+"%@ updated" = "„%@“ aktualisiert";
+"Now running Hermesh %@." = "Läuft jetzt mit Hermesh %@.";
+"%@ update failed" = "Update von „%@“ fehlgeschlagen";

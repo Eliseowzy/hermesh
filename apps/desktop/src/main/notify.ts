@@ -13,9 +13,11 @@ import {
   pairingNotice,
   pendingQuestion,
   requestNotice,
+  stepMachineUpdates,
   turnDoneBody,
   withKnownState,
   type HerSnapshot,
+  type MachineUpdateWatchState,
   type NoticeSnapshot,
 } from "@hermesh/core";
 import { LocalService, type Client, type GetStatusResponse, type Machine, type PairingDetails } from "@hermesh/proto/local";
@@ -279,6 +281,31 @@ function noticePairings() {
   notifiedPairings = now;
 }
 
+let machineUpdatesSeen = new Map<string, MachineUpdateWatchState>();
+let machineUpdateFailures = new Set<string>();
+let machineUpdatesSeenStatus = new Set<string>();
+
+function noticeMachineUpdates() {
+  const step = stepMachineUpdates(machineUpdatesSeen, machineUpdateFailures, world.machines, Date.now(), machineUpdatesSeenStatus);
+  machineUpdatesSeen = step.next;
+  machineUpdateFailures = step.failures;
+  machineUpdatesSeenStatus = step.seenStatus;
+  for (const n of step.notices) {
+    if (world.machines.find((m) => m.machineId === n.machineId)?.local) continue;
+    post(`machine-update-${n.machineId}`, n.title, "", n.body, `searchMachine:${n.machineId}`);
+  }
+}
+
+export async function reportLocalUpdate(req: { availableVersion?: string; requestId?: string; phase?: string; error?: string }) {
+  try {
+    const transport = createConnectTransport({ baseUrl: "http://hermeshd", httpVersion: "1.1", useBinaryFormat: true, nodeOptions: { socketPath: socketPath() } });
+    const local = createClient(LocalService, transport);
+    await local.reportLocalUpdate(req, { timeoutMs: 2000 });
+  } catch {
+    // hermeshd may be restarting or unreachable.
+  }
+}
+
 // --- Following hermeshd ---
 
 let wakeRetry: (() => void) | undefined;
@@ -353,7 +380,10 @@ export function watch() {
           world.sessions = withKnownState(w.sessions, world.machines);
           world.pairings = world.status?.initialized ? w.pairings : [];
           if (w.sessions !== before.sessions || w.machines !== before.machines) noticeSessions(sessionApi);
-          if (w.machines !== before.machines) noticeHer();
+          if (w.machines !== before.machines) {
+            noticeHer();
+            noticeMachineUpdates();
+          }
           if (w.pairings !== before.pairings) noticePairings();
           if (w !== before) changed();
         }

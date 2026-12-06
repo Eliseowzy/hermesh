@@ -215,3 +215,5 @@
 "Custom proxy" = "사용자 지정 프록시";
 "Direct connection" = "직접 연결";
 "Update network proxy for %@ (%@)" = "%1$@의 네트워크 프록시 업데이트 (%2$@)";
+"Update Hermesh on %@" = "%@의 Hermesh 업데이트";
+"Downloads and installs the latest signed Hermesh release on this environment." = "이 환경에 서명된 최신 Hermesh 릴리스를 다운로드하여 설치합니다.";

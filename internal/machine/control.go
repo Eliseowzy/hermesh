@@ -89,9 +89,12 @@ func (n *Machine) Check(ctx context.Context) Check {
 }
 
 func (n *Machine) Busy() int {
-	b := n.her.Busy()
+	b := n.her.Busy() + n.providerBusy()
 	if n.sessions != nil {
 		b += n.sessions.BusyCount()
+	}
+	if sc := n.screenStatus(); sc != nil && sc.Viewer != "" {
+		b++
 	}
 	return b
 }

@@ -197,7 +197,7 @@ func (n *Machine) herStatus() *machinev1.HerStatus {
 func (n *Machine) statusFor(p *Principal) *machinev1.MachineStatus {
 	st := n.Status()
 	if p == nil || p.Kind != PrincipalOwner {
-		st.Her, st.Screen, st.DirectAddrs, st.DirectQuicAddrs, st.NetworkProxy = nil, nil, nil, nil, nil
+		st.Her, st.Screen, st.DirectAddrs, st.DirectQuicAddrs, st.NetworkProxy, st.Update = nil, nil, nil, nil, nil, nil
 		st.ProviderMaintenance, st.ProviderOperations = nil, nil
 		// Disabled providers are invisible to non-owner callers (CLI, MCP, mesh);
 		// account rate limits and proxy topology are for the owner's devices only.

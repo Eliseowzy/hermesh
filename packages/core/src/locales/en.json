@@ -114,7 +114,10 @@
     "pairingDevice": "Wants to become a trusted device",
     "pairingClient": "Wants to connect",
     "pairingSubtitle": "{{label}} · Code {{code}}",
-    "pairingBody": "Approve only if the code matches; deny if you don’t recognize it."
+    "pairingBody": "Approve only if the code matches; deny if you don’t recognize it.",
+    "machineUpdatedTitle": "{{name}} updated",
+    "machineUpdatedBody": "Now running Hermesh {{version}}.",
+    "machineUpdateFailedTitle": "{{name}} update failed"
   },
   "pairing": {
     "machine": "“{{label}}” wants to join as an environment",

@@ -78,9 +78,14 @@ struct EnvironmentRows: View {
 struct EnvironmentView: View {
     @Environment(AppModel.self) private var model
     let id: String
-    @State private var confirmRemove = false
+    @State private var confirm: Confirm?
     @State private var help: Help?
     @State private var storage: Hermesh_Machine_V1_ListWorkspacesResponse?
+
+    private enum Confirm {
+        case update(running: Int)
+        case remove
+    }
 
     private enum Help: Identifiable {
         case reconnect, update
@@ -105,6 +110,14 @@ struct EnvironmentView: View {
         let disabledCount = agents.installed.count - enabledInstalled.count
         let projects = model.projects.filter { $0.machineID == m.machineID }.count
         let version = m.status.version.isEmpty ? m.version : m.status.version
+        let updPhase = model.machineUpdatePhase(m)
+        let supportsUpdateStatus = m.status.abilities.contains("machine_update")
+        let canRemoteUpdate = supportsUpdateStatus && m.status.update.supported
+        let availVer = m.status.update.availableVersion
+        let hasUpdate = supportsUpdateStatus
+            ? (!availVer.isEmpty && isNewerVersion(availVer, than: version))
+            : isOlder(version)
+        let runningTasks = model.runningTasksCount(on: m)
         let answers = machineAnswers(m, "ListWorkspaces")
         return List {
             Section { hero(m) }
@@ -123,7 +136,7 @@ struct EnvironmentView: View {
                     .listRowBackground(Color.orange.opacity(0.12))
                 }
             }
-            if !m.online {
+            if !m.online && updPhase == nil {
                 Section {
                     Button("How to Reconnect", systemImage: "questionmark.circle") { help = .reconnect }
                         .accessibilityIdentifier("machine-offline")
@@ -190,10 +203,24 @@ struct EnvironmentView: View {
                     LabeledContent {
                         HStack(spacing: 10) {
                             Text(version).lineLimit(1).truncationMode(.middle)
-                            if isOlder(version) {
-                                Button("Update") { help = .update }
-                                    .buttonStyle(.glass)
-                                    .accessibilityIdentifier("machine-update")
+                            if let updPhase {
+                                HStack(spacing: 6) {
+                                    ProgressView().controlSize(.small)
+                                    Text(updPhase == "waiting" ? "Waiting for Idle…" : "Updating…")
+                                        .font(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                }
+                                .accessibilityIdentifier("machine-updating")
+                            } else if hasUpdate {
+                                Button("Update") {
+                                    if m.online && canRemoteUpdate {
+                                        confirm = .update(running: runningTasks)
+                                    } else {
+                                        help = .update
+                                    }
+                                }
+                                .buttonStyle(.glass)
+                                .accessibilityIdentifier("machine-update")
                             }
                         }
                     } label: {
@@ -210,7 +237,7 @@ struct EnvironmentView: View {
                 }
             }
             Section {
-                Button("Remove…", role: .destructive) { confirmRemove = true }
+                Button("Remove…", role: .destructive) { confirm = .remove }
                     .frame(maxWidth: .infinity)
                     .accessibilityIdentifier("env-remove")
             } footer: {
@@ -234,29 +261,66 @@ struct EnvironmentView: View {
                 CommandSheet(title: "Update Hermesh", message: "On \(m.machineName), run the install command again:", command: AddMachineSheet.install)
             }
         }
-        // Her running there or her data kept: it can go too, while the machine answers (docs/her-server.md §5.6).
         .alert(
-            device(m).map { String(localized: "Remove the trusted device “\($0.label)”?") } ?? String(localized: "Remove the environment “\(m.machineName)”?"),
-            isPresented: $confirmRemove
-        ) {
-            Button("Cancel", role: .cancel) {}
-            if hasHer(m) && herReachable(m) {
-                Button("Remove, Keep Her’s Data", role: .destructive) { remove(m, eraseHer: false) }
-                Button("Remove and Erase Her’s Data", role: .destructive) { remove(m, eraseHer: true) }
-            } else {
-                Button("Remove", role: .destructive) { remove(m, eraseHer: false) }
+            confirmTitle(for: m),
+            isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } }),
+            presenting: confirm
+        ) { c in
+            switch c {
+            case .update(let running):
+                if running > 0 {
+                    Button("Update When Idle") { Task { await model.updateMachine(m, whenIdle: true) } }
+                    Button("Interrupt and Update Now", role: .destructive) { Task { await model.updateMachine(m, whenIdle: false) } }
+                    Button("Cancel", role: .cancel) {}
+                } else {
+                    Button("Cancel", role: .cancel) {}
+                    Button("Update") { Task { await model.updateMachine(m, whenIdle: false) } }
+                }
+            case .remove:
+                Button("Cancel", role: .cancel) {}
+                if hasHer(m) && herReachable(m) {
+                    Button("Remove, Keep Her’s Data", role: .destructive) { remove(m, eraseHer: false) }
+                    Button("Remove and Erase Her’s Data", role: .destructive) { remove(m, eraseHer: true) }
+                } else {
+                    Button("Remove", role: .destructive) { remove(m, eraseHer: false) }
+                }
             }
-        } message: {
-            let base = device(m) != nil
-                ? String(localized: "This device will immediately lose approval rights and its own machine will be removed. Machines and agents it previously approved will be re-signed by this iPhone so they keep working (requires Face ID).")
-                : String(localized: "This environment will disconnect immediately and running tasks will stop. You will need to pair it again to reconnect.")
-            if !hasHer(m) {
-                Text(base)
-            } else if herReachable(m) {
-                Text(base + "\n\n" + String(localized: "Kept, Her’s data stays on it. Erasing deletes her assistants, conversations, memory, routines, files, connectors and model logins there, and can’t be undone."))
-            } else {
-                Text(base + "\n\n" + String(localized: "Her’s data stays on it: it’s offline, so it can’t be erased now."))
+        } message: { c in
+            switch c {
+            case .update(let running):
+                if running > 0 {
+                    Text("“Update When Idle” waits for active tasks to finish before restarting. “Interrupt and Update Now” stops active turns (keeping session history) and updates immediately.")
+                } else if !availVer.isEmpty {
+                    Text("“\(m.machineName)” will update to Hermesh \(availVer) and restart briefly.")
+                } else {
+                    Text("“\(m.machineName)” will update to the latest release and restart briefly.")
+                }
+            case .remove:
+                let base = device(m) != nil
+                    ? String(localized: "This device will immediately lose approval rights and its own machine will be removed. Machines and agents it previously approved will be re-signed by this iPhone so they keep working (requires Face ID).")
+                    : String(localized: "This environment will disconnect immediately and running tasks will stop. You will need to pair it again to reconnect.")
+                if !hasHer(m) {
+                    Text(base)
+                } else if herReachable(m) {
+                    Text(base + "\n\n" + String(localized: "Kept, Her’s data stays on it. Erasing deletes her assistants, conversations, memory, routines, files, connectors and model logins there, and can’t be undone."))
+                } else {
+                    Text(base + "\n\n" + String(localized: "Her’s data stays on it: it’s offline, so it can’t be erased now."))
+                }
             }
+        }
+    }
+
+    private func confirmTitle(for m: Machine) -> String {
+        switch confirm {
+        case .update(let running):
+            return running > 0
+                ? String(localized: "\(running) tasks are running on “\(m.machineName)”")
+                : String(localized: "Update Hermesh on “\(m.machineName)”?")
+        case .remove:
+            return device(m).map { String(localized: "Remove the trusted device “\($0.label)”?") }
+                ?? String(localized: "Remove the environment “\(m.machineName)”?")
+        case nil:
+            return ""
         }
     }
 
@@ -286,7 +350,9 @@ struct EnvironmentView: View {
             Text(platformText(m.status.platform)).font(.subheadline).foregroundStyle(.secondary)
             HStack(spacing: 6) {
                 EnvironmentStatusDot(state: st, dotSize: 6.5)
-                if !m.online {
+                if !m.online && model.machineUpdatePhase(m) != nil {
+                    Text("Updating…")
+                } else if !m.online {
                     Text("Offline · last online \(m.hasLastSeen ? agoText(m.lastSeen.date, now: model.now) : String(localized: "a long time ago"))")
                 } else if m.status.paused {
                     Text("Paused")

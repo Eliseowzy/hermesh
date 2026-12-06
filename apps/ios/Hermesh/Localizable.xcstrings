@@ -67410,6 +67410,286 @@
           }
         }
       }
+    },
+    "Updating…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在升级…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アップデート中…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "업데이트 중…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird aktualisiert…"
+          }
+        }
+      }
+    },
+    "Waiting for Idle…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待空闲升级…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アイドル待機中…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "유휴 대기 중…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warte auf Leerlauf…"
+          }
+        }
+      }
+    },
+    "Interrupt and Update Now": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "立即中断并升级"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中断して今すぐアップデート"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "중단하고 지금 업데이트"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unterbrechen und jetzt aktualisieren"
+          }
+        }
+      }
+    },
+    "%lld tasks are running on “%@”": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%2$@」当前有 %1$lld 个任务正在运行"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%2$@」で %1$lld 件のタスクが実行中です"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%2$@”에서 %1$lld개의 작업이 실행 중입니다"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf „%2$@“ laufen %1$lld Aufgaben"
+          }
+        }
+      }
+    },
+    "Update Hermesh on “%@”?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "升级「%@」上的 Hermesh？"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」の Hermesh をアップデートしますか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”의 Hermesh를 업데이트할까요?"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hermesh auf „%@“ aktualisieren?"
+          }
+        }
+      }
+    },
+    "“Update When Idle” waits for active tasks to finish before restarting. “Interrupt and Update Now” stops active turns (keeping session history) and updates immediately.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「空闲时更新」会等当前运行中的任务结束后再自动重启；「立即中断并升级」会中断当前运行轮次（会话记录保留）并马上重启升级。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「アイドル時にアップデート」は実行中のタスクが完了してから再起動します。「中断して今すぐアップデート」は実行中のターンを中断（会話履歴は保持）して直ちに更新します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‘유휴 상태일 때 업데이트’는 실행 중인 작업이 끝난 뒤 재시작합니다. ‘중단하고 지금 업데이트’는 진행 중인 턴을 중단(대화 기록은 유지)하고 즉시 업데이트합니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Bei Inaktivität aktualisieren“ wartet das Ende laufender Aufgaben ab. „Unterbrechen und jetzt aktualisieren“ beendet laufende Durchläufe (Verlauf bleibt erhalten) und aktualisiert sofort."
+          }
+        }
+      }
+    },
+    "“%@” will update to Hermesh %@ and restart briefly.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%1$@」将升级至 Hermesh %2$@ 并短暂重启。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%1$@」を Hermesh %2$@ にアップデートして再起動します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%1$@” 환경을 Hermesh %2$@ 버전으로 업데이트하고 잠시 재시작합니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%1$@“ wird auf Hermesh %2$@ aktualisiert und kurz neu gestartet."
+          }
+        }
+      }
+    },
+    "“%@” will update to the latest release and restart briefly.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」将升级至最新版本并短暂重启。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」を最新リリースにアップデートして再起動します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” 환경을 최신 릴리스로 업데이트하고 잠시 재시작합니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ wird auf die neueste Version aktualisiert und kurz neu gestartet."
+          }
+        }
+      }
+    },
+    "“%@” updated to Hermesh %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%1$@」已升级至 Hermesh %2$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%1$@」を Hermesh %2$@ にアップデートしました"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%1$@” 환경이 Hermesh %2$@ 버전으로 업데이트되었습니다"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%1$@“ auf Hermesh %2$@ aktualisiert"
+          }
+        }
+      }
+    },
+    "“%@” update failed: %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%1$@」升级失败：%2$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%1$@」のアップデートに失敗しました：%2$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%1$@” 업데이트 실패: %2$@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update von „%1$@“ fehlgeschlagen: %2$@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

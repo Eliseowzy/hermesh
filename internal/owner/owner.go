@@ -2963,7 +2963,7 @@ func (o *Owner) admin(ctx context.Context, machineID string, build func(*identit
 	case *identityv1.AdminCommand_AddProject, *identityv1.AdminCommand_RemoveProject, *identityv1.AdminCommand_SetPaused, *identityv1.AdminCommand_SetName,
 		*identityv1.AdminCommand_SetAgentDefaults, *identityv1.AdminCommand_SetAgentEnabled, *identityv1.AdminCommand_SetNetworkProxy,
 		*identityv1.AdminCommand_CreateFolder, *identityv1.AdminCommand_SetMaxRuntimeMode, *identityv1.AdminCommand_SetWorkspacePolicy,
-		*identityv1.AdminCommand_SetScreenPolicy:
+		*identityv1.AdminCommand_SetScreenPolicy, *identityv1.AdminCommand_UpdateMachine:
 		if l := o.local(); l != nil && l.MachineID() == machineID {
 			return l.ApplySettings(ctx, build) // this device's own machine, in process
 		}
@@ -3146,6 +3146,23 @@ func (o *Owner) SetMachinePaused(ctx context.Context, machineID string, paused b
 		c.Command = &identityv1.AdminCommand_SetPaused{SetPaused: &identityv1.SetPaused{Paused: paused}}
 	})
 	return err
+}
+
+// UpdateMachine asks a machine to update Hermesh to the latest signed release
+// (now, or once idle): a setting (no Touch ID).
+func (o *Owner) UpdateMachine(ctx context.Context, machineID string, whenIdle bool) error {
+	_, err := o.admin(ctx, machineID, func(c *identityv1.AdminCommand) {
+		c.Command = &identityv1.AdminCommand_UpdateMachine{UpdateMachine: &identityv1.UpdateMachine{WhenIdle: whenIdle}}
+	})
+	return err
+}
+
+// ReportLocalUpdate reports the desktop app updater's available version or
+// remote-update outcome to its local hermeshd.
+func (o *Owner) ReportLocalUpdate(availableVersion, requestID, phase, errMsg string) {
+	if u := o.cfg.MachineConfig.Updater; u != nil {
+		u.ReportLocal(availableVersion, requestID, phase, errMsg)
+	}
 }
 
 // SetAgentDefaults sets what a coding agent's sessions on a machine run

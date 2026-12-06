@@ -135,3 +135,28 @@ import UserNotifications
     checkAvatar { $0.kind = "her"; $0.herKind = "message"; $0.botName = "研究员"; $0.botID = "b2" }
     checkAvatar { $0.kind = "pairing" }
 }
+
+@Test func machineUpdateNoticesNameTheEnvironmentAndRouteToItsPage() {
+    var ok = Notice()
+    ok.kind = "machine_updated"
+    ok.machineID = "m_42"
+    ok.machine = "Mac mini"
+    ok.text = "0.4.2"
+    let okContent = UNMutableNotificationContent()
+    NoticeText.fill(okContent, with: ok)
+    #expect(okContent.title == "Mac mini updated")
+    #expect(okContent.body == "Now running Hermesh 0.4.2.")
+    #expect(okContent.threadIdentifier == "machine:m_42")
+    #expect(okContent.userInfo["machine"] as? String == "m_42")
+
+    var fail = Notice()
+    fail.kind = "machine_update_failed"
+    fail.machineID = "m_42"
+    fail.machine = "Mac mini"
+    fail.text = "network timeout"
+    let failContent = UNMutableNotificationContent()
+    NoticeText.fill(failContent, with: fail)
+    #expect(failContent.title == "Mac mini update failed")
+    #expect(failContent.body == "network timeout")
+    #expect(failContent.userInfo["machine"] as? String == "m_42")
+}

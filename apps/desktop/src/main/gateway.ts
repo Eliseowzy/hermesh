@@ -9,7 +9,7 @@ const services = new Set([
   "hermesh.local.v1.LocalService",
   "hermesh.session.v1.SessionService",
 ]);
-const blocked = new Set(["WatchSigningRequests", "CompleteSigningRequest"]);
+const blocked = new Set(["WatchSigningRequests", "CompleteSigningRequest", "ReportLocalUpdate"]);
 const joinMethods = new Set(["Setup", "RequestJoin", "WaitJoin", "ConfirmJoin"]);
 const forwardedHeaders = ["content-type", "connect-protocol-version", "connect-timeout-ms", "connect-content-encoding", "connect-accept-encoding"];
 

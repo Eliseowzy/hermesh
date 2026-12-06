@@ -114,7 +114,10 @@
     "pairingDevice": "请求成为可信设备",
     "pairingClient": "请求连接",
     "pairingSubtitle": "{{label}} · 核对码 {{code}}",
-    "pairingBody": "核对码一致再批准，不认识就拒绝。"
+    "pairingBody": "核对码一致再批准，不认识就拒绝。",
+    "machineUpdatedTitle": "「{{name}}」升级完成",
+    "machineUpdatedBody": "已升级至 Hermesh {{version}}。",
+    "machineUpdateFailedTitle": "「{{name}}」升级失败"
   },
   "pairing": {
     "machine": "「{{label}}」想作为环境加入",

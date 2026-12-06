@@ -90,6 +90,9 @@ func (n *Machine) acceptPushTargets(pts *relayv1.PushTargets) {
 	n.notices.mu.Lock()
 	n.notices.targets = ts
 	n.notices.mu.Unlock()
+	if len(ts) > 0 {
+		n.flushPendingUpdateNotice()
+	}
 }
 
 // sessionNotice tells the owner's devices of event ev, if it is one they asked for.
@@ -218,9 +221,10 @@ func (n *Machine) notify(nt *sessionv1.Notice, thread string, fill func()) {
 			subscription = "her_request"
 		}
 	}
+	always := nt.Kind == "machine_updated" || nt.Kind == "machine_update_failed"
 	for _, t := range targets {
 		// "her" is the original subscription for all Her notifications.
-		if !t.kinds[nt.Kind] && !t.kinds[subscription] {
+		if !always && !t.kinds[nt.Kind] && !t.kinds[subscription] {
 			continue
 		}
 		if len(out) == 0 {

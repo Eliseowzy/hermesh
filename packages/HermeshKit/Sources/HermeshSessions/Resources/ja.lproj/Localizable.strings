@@ -123,6 +123,9 @@
 "Wants to join as an environment" = "環境として参加をリクエストしています";
 "Wants to become a trusted device" = "信頼済みデバイスへの追加をリクエストしています";
 "Wants to connect" = "接続をリクエストしています";
+"%@ updated" = "「%@」のアップデートが完了しました";
+"Now running Hermesh %@." = "Hermesh %@ に更新されました。";
+"%@ update failed" = "「%@」のアップデートに失敗しました";
 /* A failed session's card: what happened to the coding agent (%@) */
 "%@ isn’t signed in" = "%@にサインインしていません";
 "%@ is out of quota" = "%@の利用枠が上限に達しました";

@@ -215,3 +215,5 @@
 "Custom proxy" = "カスタムプロキシ";
 "Direct connection" = "直接接続";
 "Update network proxy for %@ (%@)" = "%1$@のネットワークプロキシを更新（%2$@）";
+"Update Hermesh on %@" = "%@ の Hermesh をアップデート";
+"Downloads and installs the latest signed Hermesh release on this environment." = "この環境に署名済みの最新 Hermesh リリースをダウンロードしてインストールします。";

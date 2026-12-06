@@ -271,9 +271,16 @@ message AdminCommand {
     OpenScreen open_screen = 24;
     SetAgentEnabled set_agent_enabled = 25;
     SetNetworkProxy set_network_proxy = 26;
+    UpdateMachine update_machine = 27;
   }
   reserved 12;
   reserved "rename_machine";
+}
+
+// UpdateMachine asks target_machine_id to update Hermesh to the latest signed
+// release (now, or once no tasks are running).
+message UpdateMachine {
+  bool when_idle = 1;
 }
 
 // Owner-signed request. The target chooses the package and executable.

@@ -358,3 +358,131 @@ export function pairingNotice(p: PairingDetails): { title: string; subtitle: str
     body: t("notice.pairingBody"),
   };
 }
+
+function compareVersionParts(a: string[], b: string[], empty: string): number {
+  const n = Math.max(a.length, b.length);
+  for (let i = 0; i < n; i++) {
+    const x = a[i] ?? empty;
+    const y = b[i] ?? empty;
+    if (x === y) continue;
+    if (/^\d+$/.test(x) && /^\d+$/.test(y)) {
+      const diff = Number(x) - Number(y);
+      if (diff !== 0) return diff;
+      continue;
+    }
+    return x > y ? 1 : -1;
+  }
+  return 0;
+}
+
+/** True when semver string `a` is strictly newer than `b` (ignoring 0.0.0 dev placeholders as `b` when `onlyReleased` is set). */
+export function newerVersion(a: string, b: string, onlyReleased = false): boolean {
+  const cleanA = a.trim().replace(/^v/, "");
+  const cleanB = b.trim().replace(/^v/, "");
+  if (!cleanA || !cleanB) return false;
+  if (onlyReleased && (cleanB === "0.0.0" || cleanB.endsWith("-dev") || cleanA === "0.0.0" || cleanA.endsWith("-dev"))) {
+    return false;
+  }
+  const [coreA, ...preA] = cleanA.split("-");
+  const [coreB, ...preB] = cleanB.split("-");
+  if (!/^\d+\.\d+\.\d+$/.test(coreA) || !/^\d+\.\d+\.\d+$/.test(coreB)) return false;
+  const c = compareVersionParts(coreA.split("."), coreB.split("."), "0");
+  if (c !== 0) return c > 0;
+  if (!preA.length || !preB.length) return !preA.length && preB.length > 0;
+  return compareVersionParts(preA.join("-").split("."), preB.join("-").split("."), "") > 0;
+}
+
+export interface MachineUpdateWatchState {
+  fromVersion: string;
+  phase: "waiting" | "updating";
+  requestId: string;
+  startedAt: number;
+  settledAt?: number;
+}
+
+export interface MachineUpdateNotice {
+  kind: "updated" | "failed";
+  machineId: string;
+  title: string;
+  body: string;
+}
+
+const MACHINE_UPDATE_GRACE_MS = 180_000;
+const MACHINE_UPDATE_SETTLE_MS = 8_000;
+
+/**
+ * Tracks active remote machine updates across the restart disconnect gap and
+ * emits a completion or failure notice when the machine settles.
+ */
+export function stepMachineUpdates(
+  previous: ReadonlyMap<string, MachineUpdateWatchState>,
+  notifiedFailures: ReadonlySet<string>,
+  machines: Machine[],
+  now = Date.now(),
+  seenStatusMachines?: ReadonlySet<string>,
+): {
+  next: Map<string, MachineUpdateWatchState>;
+  failures: Set<string>;
+  seenStatus: Set<string>;
+  notices: MachineUpdateNotice[];
+} {
+  const next = new Map<string, MachineUpdateWatchState>();
+  const failures = new Set(notifiedFailures);
+  const seenStatus = new Set(seenStatusMachines);
+  const notices: MachineUpdateNotice[] = [];
+
+  for (const m of machines) {
+    const hadStatusBefore = seenStatus.has(m.machineId);
+    if (m.status) seenStatus.add(m.machineId);
+    const ver = m.status?.version || m.version || "";
+    const upd = m.status?.update;
+    const prev = previous.get(m.machineId);
+
+    if (m.online && upd && (upd.phase === "waiting" || upd.phase === "updating")) {
+      next.set(m.machineId, {
+        fromVersion: prev?.fromVersion || ver,
+        phase: upd.phase,
+        requestId: upd.requestId || prev?.requestId || "",
+        startedAt: now,
+      });
+      continue;
+    }
+
+    if (m.online && upd?.phase === "failed" && upd.error) {
+      const failKey = `${m.machineId}:${upd.requestId}:${upd.error}`;
+      if (!failures.has(failKey)) {
+        failures.add(failKey);
+        if (prev || hadStatusBefore) {
+          notices.push({
+            kind: "failed",
+            machineId: m.machineId,
+            title: t("notice.machineUpdateFailedTitle", { name: m.machineName }),
+            body: noticeBrief(upd.error, 120),
+          });
+        }
+      }
+      continue;
+    }
+
+    if (prev) {
+      const statusVer = m.status?.version || "";
+      if (m.online && ver && prev.fromVersion && newerVersion(ver, prev.fromVersion)) {
+        notices.push({
+          kind: "updated",
+          machineId: m.machineId,
+          title: t("notice.machineUpdatedTitle", { name: m.machineName }),
+          body: t("notice.machineUpdatedBody", { version: ver }),
+        });
+      } else if ((!m.online || !statusVer) && now - prev.startedAt < MACHINE_UPDATE_GRACE_MS) {
+        // Keep tracking while offline OR on the intermediate Relay-online frame before GetInfo populates status.version.
+        next.set(m.machineId, { ...prev, settledAt: undefined });
+      } else if (m.online && statusVer && !upd?.phase) {
+        const settledAt = prev.settledAt ?? now;
+        if (now - settledAt < MACHINE_UPDATE_SETTLE_MS) {
+          next.set(m.machineId, { ...prev, settledAt });
+        }
+      }
+    }
+  }
+  return { next, failures, seenStatus, notices };
+}

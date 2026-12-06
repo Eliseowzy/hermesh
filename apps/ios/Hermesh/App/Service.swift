@@ -481,6 +481,13 @@ extension AppAPI {
         let _: Hermesh_Local_V1_SetMachinePausedResponse = try await call("SetMachinePaused", r, timeout: signingTimeout)
     }
 
+    func updateMachine(_ id: String, whenIdle: Bool) async throws {
+        var r = Hermesh_Local_V1_UpdateMachineRequest()
+        r.machineID = id
+        r.whenIdle = whenIdle
+        let _: Hermesh_Local_V1_UpdateMachineResponse = try await call("UpdateMachine", r)
+    }
+
     func setAgentDefaults(_ id: String, _ d: Hermesh_Identity_V1_AgentDefaults) async throws {
         var r = Hermesh_Local_V1_SetAgentDefaultsRequest()
         r.machineID = id

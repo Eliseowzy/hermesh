@@ -123,6 +123,9 @@
 "Wants to join as an environment" = "请求作为环境加入";
 "Wants to become a trusted device" = "请求成为可信设备";
 "Wants to connect" = "请求连接";
+"%@ updated" = "「%@」升级完成";
+"Now running Hermesh %@." = "已升级至 Hermesh %@。";
+"%@ update failed" = "「%@」升级失败";
 /* A failed session's card: what happened to the coding agent (%@) */
 "%@ isn’t signed in" = "%@ 未登录";
 "%@ is out of quota" = "%@ 的额度已用完";

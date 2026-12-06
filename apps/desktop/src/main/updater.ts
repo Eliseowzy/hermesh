@@ -11,11 +11,11 @@ import enNotes from "../locales/en/releases.json";
 import jaNotes from "../locales/ja/releases.json";
 import koNotes from "../locales/ko/releases.json";
 import zhNotes from "../locales/zh-CN/releases.json";
-import { feedNotes, nextCheckDelay, nextUpdate, releaseCatalog, squirrelFailure, type ReleaseNote, type Update, type UpdateEvent, type UpdateInfo } from "../shared/update";
+import { feedNotes, newer, nextCheckDelay, nextUpdate, releaseCatalog, squirrelFailure, type ReleaseNote, type Update, type UpdateEvent, type UpdateInfo } from "../shared/update";
 import { prepareUpdateQuit } from "./daemon";
 import { joinInFlight } from "./gateway";
 import { command } from "./ipc";
-import { world, worldListeners } from "./notify";
+import { reportLocalUpdate, world, worldListeners } from "./notify";
 import { platform } from "./platform";
 import { showSigner, signerBusy, signerListeners } from "./signer";
 import { signInPending } from "./signin";
@@ -45,6 +45,7 @@ type LinuxPackage = { url: string; sha256: string };
 let linuxPackages: { deb?: LinuxPackage; rpm?: LinuxPackage } | undefined;
 let linuxDownloaded: { file: string; kind: "deb" | "rpm" } | undefined;
 let update: Update = { state: supported ? "idle" : "unsupported" };
+let remoteRequestId = "";
 export const updateListeners = new Set<() => void>();
 const bundled = releaseCatalog(enNotes, zhNotes, __HERMESH_RELEASE_VERSION__, jaNotes, koNotes, deNotes);
 let notes: ReleaseNote[] = bundled;
@@ -110,7 +111,13 @@ export function updateInfo(): UpdateInfo {
 }
 function apply(e: UpdateEvent): Update {
   update = nextUpdate(update, e);
+  if (update.state === "available" || update.state === "downloading" || update.state === "ready") {
+    if (update.version) void reportLocalUpdate({ availableVersion: update.version });
+  }
   changed();
+  if (remoteRequestId && update.state === "ready") {
+    tryFinishRemoteUpdate();
+  }
   return update;
 }
 function changed() {
@@ -137,14 +144,74 @@ function failed(reason: "network" | "location" | "download", message: string) {
   prefs().attemptedAt = Date.now();
   prefs().failures++;
   save();
+  if (remoteRequestId) {
+    const reqId = remoteRequestId;
+    remoteRequestId = "";
+    void reportLocalUpdate({ requestId: reqId, phase: "failed", error: message });
+  }
   apply({ type: "error", reason, message });
   schedule();
 }
 
+function tryFinishRemoteUpdate() {
+  if (!remoteRequestId || update.state !== "ready") return;
+  if (approvalBusy()) return;
+  if (platform.token === "linux") {
+    const reqId = remoteRequestId;
+    remoteRequestId = "";
+    void reportLocalUpdate({ requestId: reqId, phase: "failed", error: "Linux package updates require local administrator confirmation." });
+    return;
+  }
+  remoteRequestId = "";
+  prepareUpdateQuit();
+  autoUpdater.quitAndInstall();
+}
+
+function failRemoteRequest(error: string) {
+  if (!remoteRequestId) return;
+  const reqId = remoteRequestId;
+  remoteRequestId = "";
+  void reportLocalUpdate({ requestId: reqId, phase: "failed", error });
+}
+
+function syncRemoteUpdateRequest() {
+  const localMachine = world.machines.find((m) => m.local);
+  const req = localMachine?.status?.update;
+  if (remoteRequestId && update.state === "ready" && !approvalBusy()) {
+    tryFinishRemoteUpdate();
+    return;
+  }
+  if (!req || req.phase !== "updating" || !req.requestId || req.requestId === remoteRequestId) return;
+  if (world.status?.version && newer(app.getVersion(), world.status.version)) {
+    restartStaleDaemon();
+    return;
+  }
+  if (req.availableVersion && !newer(req.availableVersion, app.getVersion())) return;
+  if (!supported || platform.token === "linux") {
+    void reportLocalUpdate({ requestId: req.requestId, phase: "failed", error: "Remote self-update is not supported for this desktop installation." });
+    return;
+  }
+  remoteRequestId = req.requestId;
+  if (update.state === "ready") {
+    tryFinishRemoteUpdate();
+  } else if (update.state === "available") {
+    download();
+  } else if (update.state === "idle" || update.state === "current" || update.state === "error") {
+    void check(true);
+  }
+}
+
 export function startUpdater() {
   let pending = updateInfo().approvalPending;
+  let hadDaemon = world.status !== null;
   worldListeners.add(() => {
+    const hasDaemon = world.status !== null;
+    if (hasDaemon && !hadDaemon && (update.state === "available" || update.state === "downloading" || update.state === "ready") && update.version) {
+      void reportLocalUpdate({ availableVersion: update.version });
+    }
+    hadDaemon = hasDaemon;
     restartStaleDaemon();
+    syncRemoteUpdateRequest();
     const next = updateInfo().approvalPending;
     if (pending !== next) { pending = next; changed(); }
   });
@@ -162,7 +229,13 @@ export function startUpdater() {
     apply({ type: "downloaded", version: name || ("version" in update ? update.version : "") });
     clearTimeout(timer);
   });
-  autoUpdater.on("update-not-available", () => { prefs().failures = 0; save(); apply({ type: "not-available" }); schedule(); });
+  autoUpdater.on("update-not-available", () => {
+    prefs().failures = 0;
+    save();
+    failRemoteRequest("Update package is not available yet.");
+    apply({ type: "not-available" });
+    schedule();
+  });
   autoUpdater.on("error", (e) => {
     console.warn("update:", e);
     if (update.state !== "ready") failed(squirrelFailure(e.message), e.message);
@@ -178,7 +251,7 @@ export function startUpdater() {
 }
 
 /** Manual checks bypass freshness and backoff; concurrent calls share the active operation. */
-export async function check() {
+export async function check(forceDownload = false) {
   if (["unsupported", "checking", "downloading", "ready"].includes(update.state)) return;
   clearTimeout(timer);
   prefs().attemptedAt = Date.now();
@@ -195,11 +268,22 @@ export async function check() {
     const remoteNotes = feedNotes(feed.hermeshNotes);
     notes = [...remoteNotes, ...bundled.filter((n) => !remoteNotes.some((r) => r.version === n.version))];
     prefs().checkedAt = Date.now();
-    const next = apply({ type: "feed", latest: feed.currentRelease, current: app.getVersion(), autoDownload: prefs().autoDownload });
+    const next = apply({ type: "feed", latest: feed.currentRelease, current: app.getVersion(), autoDownload: forceDownload || Boolean(remoteRequestId) || prefs().autoDownload });
     if (next.state !== "downloading") prefs().failures = 0;
     save();
-    if (next.state === "downloading") startDownload();
-    else schedule();
+    if (next.state === "downloading") {
+      startDownload();
+    } else {
+      if (remoteRequestId && next.state !== "ready") {
+        if (world.status?.version && newer(app.getVersion(), world.status.version)) {
+          remoteRequestId = "";
+          restartStaleDaemon();
+        } else {
+          failRemoteRequest("Update package is not available yet.");
+        }
+      }
+      schedule();
+    }
   } catch (e) {
     console.warn("update check:", e);
     failed("network", e instanceof Error ? e.message : String(e));
@@ -330,6 +414,8 @@ function staleDaemon(): string | undefined {
   if (approvalBusy()) return undefined;
   const st = world.status;
   if (!st?.version || st.version === app.getVersion()) return undefined;
+  const localUpd = world.machines.find((m) => m.local)?.status?.update;
+  if (localUpd?.phase === "updating" && localUpd.immediate) return st.version;
   const busy = world.sessions.some(
     (s) =>
       s.machineId === st.localMachineId &&
@@ -342,6 +428,8 @@ function staleDaemon(): string | undefined {
 function restartStaleDaemon() {
   if (daemonRestart !== "no" || !staleDaemon()) return;
   daemonRestart = "soon";
+  const localUpd = world.machines.find((m) => m.local)?.status?.update;
+  const waitMs = localUpd?.phase === "updating" ? 1_500 : 30_000;
   setTimeout(() => {
     const v = staleDaemon();
     if (!v) {
@@ -354,5 +442,5 @@ function restartStaleDaemon() {
       daemonRestart = "no";
       restartStaleDaemon();
     }, 120_000).unref();
-  }, 30_000);
+  }, waitMs);
 }

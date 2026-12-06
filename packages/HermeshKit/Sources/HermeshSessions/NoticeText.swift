@@ -153,6 +153,20 @@ public enum NoticeText {
             c.threadIdentifier = "her:\(n.machineID):\(n.botID)"
             info["her"] = n.machineID
             info["bot"] = n.botID
+        case "machine_updated":
+            let name = n.machine.isEmpty ? "Hermesh" : n.machine
+            c.title = String(localized: "\(name) updated", bundle: .module)
+            c.subtitle = ""
+            c.body = String(localized: "Now running Hermesh \(n.text).", bundle: .module)
+            c.threadIdentifier = "machine:\(n.machineID)"
+            info["machine"] = n.machineID
+        case "machine_update_failed":
+            let name = n.machine.isEmpty ? "Hermesh" : n.machine
+            c.title = String(localized: "\(name) update failed", bundle: .module)
+            c.subtitle = ""
+            c.body = noticeExcerpt(n.text, maxChars: 240)
+            c.threadIdentifier = "machine:\(n.machineID)"
+            info["machine"] = n.machineID
         default:
             break
         }

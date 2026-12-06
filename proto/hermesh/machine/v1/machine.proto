@@ -208,6 +208,21 @@ message MachineStatus {
   // Outbound network proxy for workloads spawned on this machine (never used
   // by hermeshd's own relay or P2P control plane). The owner's only.
   NetworkProxyStatus network_proxy = 26;
+  // Self-update capability, available release, and active update phase on this
+  // machine. The owner's only.
+  MachineUpdateStatus update = 27;
+}
+
+// MachineUpdateStatus reports whether this machine can update Hermesh itself,
+// whether a newer signed release was seen, and any update under way.
+message MachineUpdateStatus {
+  bool supported = 1;
+  string available_version = 2;
+  // "", "waiting", "updating", or "failed".
+  string phase = 3;
+  string error = 4;
+  string request_id = 5;
+  bool immediate = 6;
 }
 
 // ScreenStatus is whether the owner's devices can see and operate this

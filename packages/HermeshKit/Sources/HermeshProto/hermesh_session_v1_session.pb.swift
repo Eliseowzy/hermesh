@@ -1988,7 +1988,8 @@ public nonisolated struct Hermesh_Session_V1_Notice: @unchecked Sendable {
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  /// "question", "session_request", "failure", "turn_done", "session_started", "pairing" or "her".
+  /// "question", "session_request", "failure", "turn_done", "session_started",
+  /// "pairing", "her", "machine_updated" or "machine_update_failed".
   public var kind: String {
     get {_storage._kind}
     set {_uniqueStorage()._kind = newValue}

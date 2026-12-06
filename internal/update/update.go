@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -24,6 +25,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/mod/semver"
@@ -42,6 +44,9 @@ var (
 	// testInterval, when set, replaces every wait of the background updater.
 	testInterval = ""
 )
+
+// TestBuild reports whether this binary was built with a test update interval.
+func TestBuild() bool { return testInterval != "" }
 
 // Programs are the programs an update replaces, where they are (Windows:
 // with hermeshdw, the windowless hermeshd its service runs; elsewhere with
@@ -101,7 +106,16 @@ type Release struct {
 	sums    map[string]string
 }
 
-var client = &http.Client{Timeout: 5 * time.Minute}
+var client = &http.Client{
+	Timeout: 5 * time.Minute,
+	Transport: &http.Transport{
+		Proxy:                 http.ProxyFromEnvironment,
+		DialContext:           (&net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+		TLSHandshakeTimeout:   15 * time.Second,
+		ResponseHeaderTimeout: 30 * time.Second,
+		IdleConnTimeout:       90 * time.Second,
+	},
+}
 
 // Latest reads the latest release's signed checksum list and version.
 func Latest(ctx context.Context) (*Release, error) {
@@ -170,7 +184,14 @@ func fetch(ctx context.Context, url string, limit int64) ([]byte, error) {
 	if res.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("%s: %s", url, res.Status)
 	}
-	return io.ReadAll(io.LimitReader(res.Body, limit))
+	body, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(body)) > limit {
+		return nil, fmt.Errorf("%s: response exceeds %d bytes", url, limit)
+	}
+	return body, nil
 }
 
 var executable = os.Executable
@@ -449,18 +470,29 @@ func unpack(body []byte, dir string) error {
 
 // State is what the updater keeps in <data dir>/update/update.json.
 type State struct {
-	Off       bool      `json:"off,omitempty"`       // automatic updates turned off
-	Checked   time.Time `json:"checked,omitzero"`    // the last successful check
-	Available string    `json:"available,omitempty"` // a newer version it found
-	From      string    `json:"from,omitempty"`      // the last update's versions
-	To        string    `json:"to,omitempty"`
-	Updated   time.Time `json:"updated,omitzero"`
+	Off        bool      `json:"off,omitempty"`       // automatic updates turned off
+	Checked    time.Time `json:"checked,omitzero"`    // the last successful check
+	Available  string    `json:"available,omitempty"` // a newer version it found
+	From       string    `json:"from,omitempty"`      // the last update's versions
+	To         string    `json:"to,omitempty"`
+	Updated    time.Time `json:"updated,omitzero"`
+	NotifyFrom string    `json:"notify_from,omitempty"`
+	NotifyTo   string    `json:"notify_to,omitempty"`
+	NotifyAt   time.Time `json:"notify_at,omitzero"`
 }
+
+var stateMu sync.Mutex
 
 func statePath(dataDir string) string { return filepath.Join(dataDir, "update", "update.json") }
 
 // Load reads the state; none yet is the zero State (automatic updates on).
 func Load(dataDir string) State {
+	stateMu.Lock()
+	defer stateMu.Unlock()
+	return loadLocked(dataDir)
+}
+
+func loadLocked(dataDir string) State {
 	var s State
 	if b, err := os.ReadFile(statePath(dataDir)); err == nil {
 		json.Unmarshal(b, &s)
@@ -470,7 +502,9 @@ func Load(dataDir string) State {
 
 // Edit changes the state.
 func Edit(dataDir string, f func(*State)) error {
-	s := Load(dataDir)
+	stateMu.Lock()
+	defer stateMu.Unlock()
+	s := loadLocked(dataDir)
 	f(&s)
 	b, _ := json.MarshalIndent(s, "", "  ")
 	path := statePath(dataDir)

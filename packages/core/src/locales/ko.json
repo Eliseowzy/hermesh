@@ -114,7 +114,10 @@
     "pairingDevice": "신뢰할 수 있는 기기 등록 요청",
     "pairingClient": "연결 요청",
     "pairingSubtitle": "{{label}} · 확인 코드 {{code}}",
-    "pairingBody": "확인 코드가 일치할 때만 승인하고, 알 수 없는 요청이면 거부하세요."
+    "pairingBody": "확인 코드가 일치할 때만 승인하고, 알 수 없는 요청이면 거부하세요.",
+    "machineUpdatedTitle": "“{{name}}” 업데이트 완료",
+    "machineUpdatedBody": "Hermesh {{version}} 버전으로 업데이트되었습니다.",
+    "machineUpdateFailedTitle": "“{{name}}” 업데이트 실패"
   },
   "pairing": {
     "machine": "“{{label}}”에서 환경으로 참여하려고 합니다",

@@ -972,6 +972,10 @@ final class AppModel {
             open(.session(session))
         } else if let machine = info["her"] as? String {
             openHer(machineID: machine)
+        } else if let machine = info["machine"] as? String, !machine.isEmpty {
+            sheet = nil
+            open(.machines)
+            path = [.machine(machine)]
         }
     }
 
@@ -1150,7 +1154,10 @@ final class AppModel {
             let cmp = $0.machineName.localizedCaseInsensitiveCompare($1.machineName)
             return cmp == .orderedSame ? $0.machineName < $1.machineName : cmp == .orderedAscending
         }
-        if nextMachines != machines { machines = nextMachines }
+        if nextMachines != machines {
+            machines = nextMachines
+            reconcileMachineUpdates()
+        }
         let activeMachineIDs = Set(machines.map(\.machineID))
         knownMachineStatus = knownMachineStatus.filter { activeMachineIDs.contains($0.key) }
         NoticeKey.herEnvironments = machines.filter(\.her.enabled).count
@@ -1785,6 +1792,120 @@ final class AppModel {
             machines = (try? await api.machines()) ?? machines
             show(paused ? String(localized: "“\(m.machineName)” takes no new sessions") : String(localized: "“\(m.machineName)” takes new sessions again"))
         } catch { report(error) }
+    }
+
+    struct PendingMachineUpdate: Equatable {
+        var fromVersion: String
+        var phase: String
+        var startedAt: Date
+        var settledAt: Date?
+        var ignoredFailedReqID: String = ""
+    }
+
+    var pendingMachineUpdates: [String: PendingMachineUpdate] = [:]
+    private var notifiedUpdateFailures: Set<String> = []
+
+    func machineUpdatePhase(_ m: Machine) -> String? {
+        if m.online, ["waiting", "updating"].contains(m.status.update.phase) {
+            return m.status.update.phase
+        }
+        if let p = pendingMachineUpdates[m.machineID], Date().timeIntervalSince(p.startedAt) < 180 {
+            return p.phase
+        }
+        return nil
+    }
+
+    func runningTasksCount(on m: Machine) -> Int {
+        let activeSessions = sessions.filter {
+            $0.machineID == m.machineID && ($0.isActive || $0.status == .waitingInput)
+        }.count
+        return max(activeSessions, Int(m.status.runningSessions))
+    }
+
+    func updateMachine(_ m: Machine, whenIdle: Bool) async {
+        guard let api else { return }
+        let ver = m.status.version.isEmpty ? m.version : m.status.version
+        let initialPhase = whenIdle && runningTasksCount(on: m) > 0 ? "waiting" : "updating"
+        let ignoredFailed = m.status.update.phase == "failed" ? m.status.update.requestID : ""
+        pendingMachineUpdates[m.machineID] = PendingMachineUpdate(
+            fromVersion: ver,
+            phase: initialPhase,
+            startedAt: Date(),
+            ignoredFailedReqID: ignoredFailed
+        )
+        do {
+            try await api.updateMachine(m.machineID, whenIdle: whenIdle)
+        } catch {
+            pendingMachineUpdates.removeValue(forKey: m.machineID)
+            report(error)
+        }
+    }
+
+    private func reconcileMachineUpdates() {
+        let now = Date()
+        for m in machines {
+            let ver = m.status.version.isEmpty ? m.version : m.status.version
+            let upd = m.status.update
+            if m.online, ["waiting", "updating"].contains(upd.phase) {
+                let existing = pendingMachineUpdates[m.machineID]
+                pendingMachineUpdates[m.machineID] = PendingMachineUpdate(
+                    fromVersion: existing?.fromVersion ?? ver,
+                    phase: upd.phase,
+                    startedAt: now,
+                    settledAt: nil
+                )
+                continue
+            }
+            if m.online, upd.phase == "failed", !upd.error.isEmpty {
+                if let existing = pendingMachineUpdates[m.machineID], existing.ignoredFailedReqID == upd.requestID {
+                    // Retry RPC still in flight; ignore the previous attempt's failure snapshot.
+                    continue
+                }
+                let wasPending = pendingMachineUpdates.removeValue(forKey: m.machineID) != nil
+                let key = "\(m.machineID):\(upd.requestID):\(upd.error)"
+                if wasPending, !notifiedUpdateFailures.contains(key) {
+                    notifiedUpdateFailures.insert(key)
+                    show(String(localized: "“\(m.machineName)” update failed: \(upd.error)"))
+                    postLocalUpdateNotice(kind: "machine_update_failed", machine: m, text: upd.error)
+                }
+                continue
+            }
+            guard var pending = pendingMachineUpdates[m.machineID] else { continue }
+            if m.online, !ver.isEmpty, !pending.fromVersion.isEmpty, isNewerVersion(ver, than: pending.fromVersion) {
+                pendingMachineUpdates.removeValue(forKey: m.machineID)
+                show(String(localized: "“\(m.machineName)” updated to Hermesh \(ver)"))
+                postLocalUpdateNotice(kind: "machine_updated", machine: m, text: ver)
+            } else if !m.online || m.status.version.isEmpty {
+                if now.timeIntervalSince(pending.startedAt) >= 180 {
+                    pendingMachineUpdates.removeValue(forKey: m.machineID)
+                } else if pending.settledAt != nil {
+                    pending.settledAt = nil
+                    pendingMachineUpdates[m.machineID] = pending
+                }
+            } else if upd.phase.isEmpty {
+                let settled = pending.settledAt ?? now
+                if now.timeIntervalSince(settled) > 8 {
+                    pendingMachineUpdates.removeValue(forKey: m.machineID)
+                } else if pending.settledAt == nil {
+                    pending.settledAt = settled
+                    pendingMachineUpdates[m.machineID] = pending
+                }
+            }
+        }
+    }
+
+    private func postLocalUpdateNotice(kind: String, machine m: Machine, text: String) {
+        guard Push.shared.token == nil else { return }
+        var notice = Notice()
+        notice.kind = kind
+        notice.machineID = m.machineID
+        notice.machine = m.machineName
+        notice.text = text
+        let content = UNMutableNotificationContent()
+        content.sound = .default
+        NoticeText.fill(content, with: notice)
+        let req = UNNotificationRequest(identifier: "machine-update-\(m.machineID)", content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(req)
     }
 
     func maintainProvider(machine: String, operation: Hermesh_Identity_V1_MaintainProvider) async {

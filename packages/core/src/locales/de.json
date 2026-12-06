@@ -114,7 +114,10 @@
     "pairingDevice": "Möchte vertrauenswürdiges Gerät werden",
     "pairingClient": "Möchte sich verbinden",
     "pairingSubtitle": "{{label}} · Code {{code}}",
-    "pairingBody": "Nur genehmigen, wenn der Code übereinstimmt; bei Unbekanntem ablehnen."
+    "pairingBody": "Nur genehmigen, wenn der Code übereinstimmt; bei Unbekanntem ablehnen.",
+    "machineUpdatedTitle": "„{{name}}“ aktualisiert",
+    "machineUpdatedBody": "Läuft jetzt mit Hermesh {{version}}.",
+    "machineUpdateFailedTitle": "Update von „{{name}}“ fehlgeschlagen"
   },
   "pairing": {
     "machine": "„{{label}}“ möchte als Umgebung beitreten",

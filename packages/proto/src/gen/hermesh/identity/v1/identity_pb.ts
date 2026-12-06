@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file hermesh/identity/v1/identity.proto.
  */
 export const file_hermesh_identity_v1_identity: GenFile = /*@__PURE__*/
-  fileDesc("CiJoZXJtZXNoL2lkZW50aXR5L3YxL2lkZW50aXR5LnByb3RvEhNoZXJtZXNoLmlkZW50aXR5LnYxIoQBCgZTaWduZWQSDAoEdHlwZRgBIAEoCRIMCgRib2R5GAIgASgMEhUKDXNpZ25lcl9rZXlfaWQYAyABKAkSNAoDYWxnGAQgASgOMicuaGVybWVzaC5pZGVudGl0eS52MS5TaWduYXR1cmVBbGdvcml0aG0SEQoJc2lnbmF0dXJlGAUgASgMIj4KB1Jvb3RLZXkSEgoKcHVibGljX2tleRgBIAEoDBINCgVsYWJlbBgCIAEoCRIQCghwbGF0Zm9ybRgDIAEoCSLoAQoIUm9vdENlcnQSEAoIb3duZXJfaWQYASABKAkSLwoJcm9vdF9rZXlzGAMgAygLMhwuaGVybWVzaC5pZGVudGl0eS52MS5Sb290S2V5Eg8KB3ZlcnNpb24YBCABKAQSLQoJaXNzdWVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBI+ChBjdXN0b2RpYWxfcG9saWN5GAYgASgOMiQuaGVybWVzaC5pZGVudGl0eS52MS5DdXN0b2RpYWxQb2xpY3lKBAgCEANSE3JlY292ZXJ5X3B1YmxpY19rZXkiNwoJUm9vdENoYWluEioKBWNlcnRzGAEgAygLMhsuaGVybWVzaC5pZGVudGl0eS52MS5TaWduZWQifAoPT3duZXJEZXZpY2VDZXJ0EhAKCG93bmVyX2lkGAEgASgJEhkKEWRldmljZV9wdWJsaWNfa2V5GAIgASgMEg0KBWxhYmVsGAMgASgJEi0KCWlzc3VlZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAivAEKEFB1c2hSZWdpc3RyYXRpb24SEAoIb3duZXJfaWQYASABKAkSGQoRZGV2aWNlX3B1YmxpY19rZXkYAiABKAwSDQoFdG9rZW4YAyABKAkSEwoLZW52aXJvbm1lbnQYBCABKAkSGQoRbm90aWNlX3B1YmxpY19rZXkYBSABKAwSDQoFa2luZHMYBiADKAkSLQoJaXNzdWVkX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCKRAgoOUGFpcmluZ1JlcXVlc3QSLgoEa2luZBgBIAEoDjIgLmhlcm1lc2guaWRlbnRpdHkudjEuUGFpcmluZ0tpbmQSGgoSc3ViamVjdF9wdWJsaWNfa2V5GAIgASgMEg0KBWxhYmVsGAMgASgJEhAKCGhvc3RuYW1lGAQgASgJEhAKCHBsYXRmb3JtGAUgASgJEhAKCG93bmVyX2lkGAYgASgJEi4KCmNyZWF0ZWRfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhUKDWNvbmZpcm1fbWF0Y2gYCCABKAgSEQoJY3VzdG9kaWFuGAkgASgJEhQKDGludml0ZV9wcm9vZhgKIAEoDCKpAQoLTWFjaGluZUNlcnQSEAoIb3duZXJfaWQYASABKAkSEgoKbWFjaGluZV9pZBgCIAEoCRIaChJtYWNoaW5lX3B1YmxpY19rZXkYAyABKAwSLQoJaXNzdWVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIVCg1kZXZpY2Vfa2V5X2lkGAYgASgJSgQIBBAFUgxtYWNoaW5lX25hbWUimQQKBUdyYW50EhAKCG93bmVyX2lkGAEgASgJEhAKCGdyYW50X2lkGAIgASgJEg8KB3ZlcnNpb24YAyABKAQSEQoJY2xpZW50X2lkGAQgASgJEhkKEWNsaWVudF9wdWJsaWNfa2V5GAUgASgMEhQKDGNsaWVudF9sYWJlbBgGIAEoCRITCgttYWNoaW5lX2lkcxgHIAMoCRITCgtwcm9qZWN0X2lkcxgIIAMoCRIOCgZhZ2VudHMYCSADKAkSPAoPdGFza192aXNpYmlsaXR5GAsgASgOMiMuaGVybWVzaC5pZGVudGl0eS52MS5UYXNrVmlzaWJpbGl0eRIfChdtYXhfY29uY3VycmVudF9zZXNzaW9ucxgMIAEoDRIuCgpub3RfYmVmb3JlGA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpleHBpcmVzX2F0GA4gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIRCgljdXN0b2RpYW4YDyABKAkSEwoLY2xpZW50X2ljb24YECABKAkSFAoMY2xpZW50X2ltYWdlGBEgASgMEhYKDmhlcl9tYWNoaW5lX2lkGBIgASgJEjoKEG1heF9ydW50aW1lX21vZGUYEyABKA4yIC5oZXJtZXNoLmlkZW50aXR5LnYxLlJ1bnRpbWVNb2RlSgQIChALUgZwcmVzZXQiXwoKRXJhc2VPcmRlchIQCghvd25lcl9pZBgBIAEoCRIQCghlcmFzZV9pZBgCIAEoCRItCglpc3N1ZWRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wInMKCEVyYXNlQWNrEhAKCGVyYXNlX2lkGAEgASgJEhIKCnB1YmxpY19rZXkYAiABKAwSDwoHc3ViamVjdBgDIAEoCRIwCgtkZXZpY2VfY2VydBgEIAEoCzIbLmhlcm1lc2guaWRlbnRpdHkudjEuU2lnbmVkIqAJCgxBZG1pbkNvbW1hbmQSEAoIb3duZXJfaWQYASABKAkSEgoKY29tbWFuZF9pZBgCIAEoCRIZChF0YXJnZXRfbWFjaGluZV9pZBgDIAEoCRIuCgpleHBpcmVzX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBI2CgthZGRfcHJvamVjdBgKIAEoCzIfLmhlcm1lc2guaWRlbnRpdHkudjEuQWRkUHJvamVjdEgAEjwKDnJlbW92ZV9wcm9qZWN0GAsgASgLMiIuaGVybWVzaC5pZGVudGl0eS52MS5SZW1vdmVQcm9qZWN0SAASNAoKc2V0X3BhdXNlZBgNIAEoCzIeLmhlcm1lc2guaWRlbnRpdHkudjEuU2V0UGF1c2VkSAASMAoIc2V0X25hbWUYDiABKAsyHC5oZXJtZXNoLmlkZW50aXR5LnYxLlNldE5hbWVIABJAChJzZXRfYWdlbnRfZGVmYXVsdHMYDyABKAsyIi5oZXJtZXNoLmlkZW50aXR5LnYxLkFnZW50RGVmYXVsdHNIABIuCgdzZXRfaGVyGBAgASgLMhsuaGVybWVzaC5pZGVudGl0eS52MS5TZXRIZXJIABJKChZzZXRfaGVyX2Fzc2lzdGFudF9tb2RlGBEgASgLMiguaGVybWVzaC5pZGVudGl0eS52MS5TZXRIZXJBc3Npc3RhbnRNb2RlSAASUAoZc2V0X2hlcl9jb21tYW5kX2Nvbm5lY3RvchgSIAEoCzIrLmhlcm1lc2guaWRlbnRpdHkudjEuU2V0SGVyQ29tbWFuZENvbm5lY3RvckgAEjoKDWNyZWF0ZV9mb2xkZXIYEyABKAsyIS5oZXJtZXNoLmlkZW50aXR5LnYxLkNyZWF0ZUZvbGRlckgAEkYKFHNldF9tYXhfcnVudGltZV9tb2RlGBQgASgLMiYuaGVybWVzaC5pZGVudGl0eS52MS5TZXRNYXhSdW50aW1lTW9kZUgAEkcKFHNldF93b3Jrc3BhY2VfcG9saWN5GBUgASgLMicuaGVybWVzaC5pZGVudGl0eS52MS5TZXRXb3Jrc3BhY2VQb2xpY3lIABJCChFtYWludGFpbl9wcm92aWRlchgWIAEoCzIlLmhlcm1lc2guaWRlbnRpdHkudjEuTWFpbnRhaW5Qcm92aWRlckgAEkEKEXNldF9zY3JlZW5fcG9saWN5GBcgASgLMiQuaGVybWVzaC5pZGVudGl0eS52MS5TZXRTY3JlZW5Qb2xpY3lIABI2CgtvcGVuX3NjcmVlbhgYIAEoCzIfLmhlcm1lc2guaWRlbnRpdHkudjEuT3BlblNjcmVlbkgAEkEKEXNldF9hZ2VudF9lbmFibGVkGBkgASgLMiQuaGVybWVzaC5pZGVudGl0eS52MS5TZXRBZ2VudEVuYWJsZWRIABJBChFzZXRfbmV0d29ya19wcm94eRgaIAEoCzIkLmhlcm1lc2guaWRlbnRpdHkudjEuU2V0TmV0d29ya1Byb3h5SABCCQoHY29tbWFuZEoECAwQDVIOcmVuYW1lX21hY2hpbmUiegoQTWFpbnRhaW5Qcm92aWRlchISCgpyZXF1ZXN0X2lkGAEgASgJEhAKCHByb3ZpZGVyGAIgASgJEg4KBmFjdGlvbhgDIAEoCRIYChBleHBlY3RlZF92ZXJzaW9uGAQgASgJEhYKDnRhcmdldF92ZXJzaW9uGAUgASgJIqQBCgpBZGRQcm9qZWN0EhIKCnByb2plY3RfaWQYASABKAkSDAoEcGF0aBgCIAEoCRIYChBkZWZhdWx0X2Jhc2VfcmVmGAMgASgJEjEKCXdvcmtzcGFjZRgEIAEoDjIeLmhlcm1lc2guaWRlbnRpdHkudjEuV29ya3NwYWNlEhMKC2Rlc2NyaXB0aW9uGAUgASgJEhIKBmFnZW50cxgGIAMoCUICGAEiIwoNUmVtb3ZlUHJvamVjdBISCgpwcm9qZWN0X2lkGAEgASgJIhcKB1NldE5hbWUSDAoEbmFtZRgBIAEoCSIbCglTZXRQYXVzZWQSDgoGcGF1c2VkGAEgASgIIioKElNldFdvcmtzcGFjZVBvbGljeRIUCgxhdXRvX3JlbGVhc2UYASABKAgiIgoPU2V0U2NyZWVuUG9saWN5Eg8KB2VuYWJsZWQYASABKAgiDAoKT3BlblNjcmVlbiIoCgZTZXRIZXISDwoHZW5hYmxlZBgBIAEoCBINCgVlcmFzZRgCIAEoCCI+ChNTZXRIZXJBc3Npc3RhbnRNb2RlEg4KBmJvdF9pZBgBIAEoCRIXCg9wZXJtaXNzaW9uX21vZGUYAiABKAkixAEKFlNldEhlckNvbW1hbmRDb25uZWN0b3ISDAoEbmFtZRgBIAEoCRIPCgdjb21tYW5kGAIgASgJEgwKBGFyZ3MYAyADKAkSQQoDZW52GAQgAygLMjQuaGVybWVzaC5pZGVudGl0eS52MS5TZXRIZXJDb21tYW5kQ29ubmVjdG9yLkVudkVudHJ5Eg4KBnJlbW92ZRgFIAEoCBoqCghFbnZFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIm0KDUFnZW50RGVmYXVsdHMSDQoFYWdlbnQYASABKAkSDQoFbW9kZWwYAiABKAkSDgoGZWZmb3J0GAMgASgJEi4KBXNwZWVkGAQgASgOMh8uaGVybWVzaC5pZGVudGl0eS52MS5BZ2VudFNwZWVkIjEKD1NldEFnZW50RW5hYmxlZBINCgVhZ2VudBgBIAEoCRIPCgdlbmFibGVkGAIgASgIIp8BChJOZXR3b3JrUHJveHlDb25maWcSLAoEbW9kZRgBIAEoDjIeLmhlcm1lc2guaWRlbnRpdHkudjEuUHJveHlNb2RlEgsKA3VybBgCIAEoCRIQCgh1c2VybmFtZRgDIAEoCRIQCghwYXNzd29yZBgEIAEoCRIVCg1rZWVwX3Bhc3N3b3JkGAUgASgIEhMKC2J5cGFzc19saXN0GAYgAygJIlkKD1NldE5ldHdvcmtQcm94eRINCgVhZ2VudBgBIAEoCRI3CgZjb25maWcYAiABKAsyJy5oZXJtZXNoLmlkZW50aXR5LnYxLk5ldHdvcmtQcm94eUNvbmZpZyLqAQoOUmV2b2NhdGlvbkxpc3QSEAoIb3duZXJfaWQYASABKAkSGQoRcmV2b2tlZF9ncmFudF9pZHMYAiADKAkSGwoTcmV2b2tlZF9tYWNoaW5lX2lkcxgDIAMoCRJVChJtaW5fZ3JhbnRfdmVyc2lvbnMYBCADKAsyOS5oZXJtZXNoLmlkZW50aXR5LnYxLlJldm9jYXRpb25MaXN0Lk1pbkdyYW50VmVyc2lvbnNFbnRyeRo3ChVNaW5HcmFudFZlcnNpb25zRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgEOgI4ASKKAgoLQ3JlZGVudGlhbHMSMgoKcm9vdF9jaGFpbhgFIAEoCzIeLmhlcm1lc2guaWRlbnRpdHkudjEuUm9vdENoYWluEhQKDG1hY2hpbmVfbmFtZRgGIAEoCRIzCgxtYWNoaW5lX2NlcnQYAiABKAsyGy5oZXJtZXNoLmlkZW50aXR5LnYxLlNpZ25lZEgAEiwKBWdyYW50GAMgASgLMhsuaGVybWVzaC5pZGVudGl0eS52MS5TaWduZWRIABIyCgtkZXZpY2VfY2VydBgEIAEoCzIbLmhlcm1lc2guaWRlbnRpdHkudjEuU2lnbmVkSABCCQoHc3ViamVjdEoECAEQAlIJcm9vdF9jZXJ0IpgBCgtDb250YWN0Q2FyZBIQCghvd25lcl9pZBgBIAEoCRIRCgljbGllbnRfaWQYAiABKAkSGQoRY2xpZW50X3B1YmxpY19rZXkYAyABKAwSDAoEbmFtZRgEIAEoCRIMCgRraW5kGAUgASgJEi0KCWlzc3VlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAilQEKEUluYm94UmVnaXN0cmF0aW9uEhAKCG93bmVyX2lkGAEgASgJEg0KBWluYm94GAIgASgJEhgKEGluYm94X3B1YmxpY19rZXkYAyABKAwSFgoOdGFrZXNfbWVzc2FnZXMYBCABKAkSLQoJaXNzdWVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCLMAQoHQ29udGFjdBIpCgRjYXJkGAEgASgLMhsuaGVybWVzaC5pZGVudGl0eS52MS5TaWduZWQSMAoLZGV2aWNlX2NlcnQYAiABKAsyGy5oZXJtZXNoLmlkZW50aXR5LnYxLlNpZ25lZBIxCgxtYWNoaW5lX2NlcnQYAyABKAsyGy5oZXJtZXNoLmlkZW50aXR5LnYxLlNpZ25lZBIxCgxyZWdpc3RyYXRpb24YBCABKAsyGy5oZXJtZXNoLmlkZW50aXR5LnYxLlNpZ25lZCKHAQoQU3luY1JlZ2lzdHJhdGlvbhIQCghvd25lcl9pZBgBIAEoCRIZChFkZXZpY2VfcHVibGljX2tleRgCIAEoDBIXCg9zeW5jX3B1YmxpY19rZXkYAyABKAwSLQoJaXNzdWVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCI1CgpXcmFwcGVkS2V5EhUKDWRldmljZV9rZXlfaWQYASABKAkSEAoIaHBrZV9rZXkYAiABKAwi3wEKDURlbHRhRW52ZWxvcGUSEAoIb3duZXJfaWQYASABKAkSEgoKbWFjaGluZV9pZBgCIAEoCRIRCglzdHJlYW1faWQYAyABKAkSEwoLbWFjaGluZV9zZXEYBCABKAQSDQoFbm9uY2UYBSABKAwSEgoKY2lwaGVydGV4dBgGIAEoDBItCgRrZXlzGAcgAygLMh8uaGVybWVzaC5pZGVudGl0eS52MS5XcmFwcGVkS2V5Ei4KCmNyZWF0ZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIj4KDENyZWF0ZUZvbGRlchIOCgZwYXJlbnQYASABKAkSDAoEbmFtZRgCIAEoCRIQCghnaXRfaW5pdBgDIAEoCCJDChFTZXRNYXhSdW50aW1lTW9kZRIuCgRtb2RlGAEgASgOMiAuaGVybWVzaC5pZGVudGl0eS52MS5SdW50aW1lTW9kZSpkChJTaWduYXR1cmVBbGdvcml0aG0SIwofU0lHTkFUVVJFX0FMR09SSVRITV9VTlNQRUNJRklFRBAAEikKJVNJR05BVFVSRV9BTEdPUklUSE1fRUNEU0FfUDI1Nl9TSEEyNTYQASpuCg9DdXN0b2RpYWxQb2xpY3kSIAocQ1VTVE9ESUFMX1BPTElDWV9VTlNQRUNJRklFRBAAEhwKGENVU1RPRElBTF9QT0xJQ1lfQUxMT1dFRBABEhsKF0NVU1RPRElBTF9QT0xJQ1lfREVOSUVEEAIqdwoLUGFpcmluZ0tpbmQSHAoYUEFJUklOR19LSU5EX1VOU1BFQ0lGSUVEEAASGAoUUEFJUklOR19LSU5EX01BQ0hJTkUQARIXChNQQUlSSU5HX0tJTkRfQ0xJRU5UEAISFwoTUEFJUklOR19LSU5EX0RFVklDRRADKlYKCVdvcmtzcGFjZRIZChVXT1JLU1BBQ0VfVU5TUEVDSUZJRUQQABIWChJXT1JLU1BBQ0VfV09SS1RSRUUQARIWChJXT1JLU1BBQ0VfSU5fUExBQ0UQAipjCg5UYXNrVmlzaWJpbGl0eRIfChtUQVNLX1ZJU0lCSUxJVFlfVU5TUEVDSUZJRUQQABIXChNUQVNLX1ZJU0lCSUxJVFlfT1dOEAESFwoTVEFTS19WSVNJQklMSVRZX0FMTBACKpoBCgtSdW50aW1lTW9kZRIcChhSVU5USU1FX01PREVfVU5TUEVDSUZJRUQQABIbChdSVU5USU1FX01PREVfU1VQRVJWSVNFRBABEhsKF1JVTlRJTUVfTU9ERV9BVVRPX0VESVRTEAISFQoRUlVOVElNRV9NT0RFX0FVVE8QAxIcChhSVU5USU1FX01PREVfRlVMTF9BQ0NFU1MQBCpsCglQcm94eU1vZGUSGgoWUFJPWFlfTU9ERV9VTlNQRUNJRklFRBAAEhUKEVBST1hZX01PREVfU1lTVEVNEAESFQoRUFJPWFlfTU9ERV9DVVNUT00QAhIVChFQUk9YWV9NT0RFX0RJUkVDVBADKlkKCkFnZW50U3BlZWQSGwoXQUdFTlRfU1BFRURfVU5TUEVDSUZJRUQQABIYChRBR0VOVF9TUEVFRF9TVEFOREFSRBABEhQKEEFHRU5UX1NQRUVEX0ZBU1QQAmIGcHJvdG8z", [file_google_protobuf_timestamp]);
+  fileDesc("CiJoZXJtZXNoL2lkZW50aXR5L3YxL2lkZW50aXR5LnByb3RvEhNoZXJtZXNoLmlkZW50aXR5LnYxIoQBCgZTaWduZWQSDAoEdHlwZRgBIAEoCRIMCgRib2R5GAIgASgMEhUKDXNpZ25lcl9rZXlfaWQYAyABKAkSNAoDYWxnGAQgASgOMicuaGVybWVzaC5pZGVudGl0eS52MS5TaWduYXR1cmVBbGdvcml0aG0SEQoJc2lnbmF0dXJlGAUgASgMIj4KB1Jvb3RLZXkSEgoKcHVibGljX2tleRgBIAEoDBINCgVsYWJlbBgCIAEoCRIQCghwbGF0Zm9ybRgDIAEoCSLoAQoIUm9vdENlcnQSEAoIb3duZXJfaWQYASABKAkSLwoJcm9vdF9rZXlzGAMgAygLMhwuaGVybWVzaC5pZGVudGl0eS52MS5Sb290S2V5Eg8KB3ZlcnNpb24YBCABKAQSLQoJaXNzdWVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBI+ChBjdXN0b2RpYWxfcG9saWN5GAYgASgOMiQuaGVybWVzaC5pZGVudGl0eS52MS5DdXN0b2RpYWxQb2xpY3lKBAgCEANSE3JlY292ZXJ5X3B1YmxpY19rZXkiNwoJUm9vdENoYWluEioKBWNlcnRzGAEgAygLMhsuaGVybWVzaC5pZGVudGl0eS52MS5TaWduZWQifAoPT3duZXJEZXZpY2VDZXJ0EhAKCG93bmVyX2lkGAEgASgJEhkKEWRldmljZV9wdWJsaWNfa2V5GAIgASgMEg0KBWxhYmVsGAMgASgJEi0KCWlzc3VlZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAivAEKEFB1c2hSZWdpc3RyYXRpb24SEAoIb3duZXJfaWQYASABKAkSGQoRZGV2aWNlX3B1YmxpY19rZXkYAiABKAwSDQoFdG9rZW4YAyABKAkSEwoLZW52aXJvbm1lbnQYBCABKAkSGQoRbm90aWNlX3B1YmxpY19rZXkYBSABKAwSDQoFa2luZHMYBiADKAkSLQoJaXNzdWVkX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCKRAgoOUGFpcmluZ1JlcXVlc3QSLgoEa2luZBgBIAEoDjIgLmhlcm1lc2guaWRlbnRpdHkudjEuUGFpcmluZ0tpbmQSGgoSc3ViamVjdF9wdWJsaWNfa2V5GAIgASgMEg0KBWxhYmVsGAMgASgJEhAKCGhvc3RuYW1lGAQgASgJEhAKCHBsYXRmb3JtGAUgASgJEhAKCG93bmVyX2lkGAYgASgJEi4KCmNyZWF0ZWRfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhUKDWNvbmZpcm1fbWF0Y2gYCCABKAgSEQoJY3VzdG9kaWFuGAkgASgJEhQKDGludml0ZV9wcm9vZhgKIAEoDCKpAQoLTWFjaGluZUNlcnQSEAoIb3duZXJfaWQYASABKAkSEgoKbWFjaGluZV9pZBgCIAEoCRIaChJtYWNoaW5lX3B1YmxpY19rZXkYAyABKAwSLQoJaXNzdWVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIVCg1kZXZpY2Vfa2V5X2lkGAYgASgJSgQIBBAFUgxtYWNoaW5lX25hbWUimQQKBUdyYW50EhAKCG93bmVyX2lkGAEgASgJEhAKCGdyYW50X2lkGAIgASgJEg8KB3ZlcnNpb24YAyABKAQSEQoJY2xpZW50X2lkGAQgASgJEhkKEWNsaWVudF9wdWJsaWNfa2V5GAUgASgMEhQKDGNsaWVudF9sYWJlbBgGIAEoCRITCgttYWNoaW5lX2lkcxgHIAMoCRITCgtwcm9qZWN0X2lkcxgIIAMoCRIOCgZhZ2VudHMYCSADKAkSPAoPdGFza192aXNpYmlsaXR5GAsgASgOMiMuaGVybWVzaC5pZGVudGl0eS52MS5UYXNrVmlzaWJpbGl0eRIfChdtYXhfY29uY3VycmVudF9zZXNzaW9ucxgMIAEoDRIuCgpub3RfYmVmb3JlGA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpleHBpcmVzX2F0GA4gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIRCgljdXN0b2RpYW4YDyABKAkSEwoLY2xpZW50X2ljb24YECABKAkSFAoMY2xpZW50X2ltYWdlGBEgASgMEhYKDmhlcl9tYWNoaW5lX2lkGBIgASgJEjoKEG1heF9ydW50aW1lX21vZGUYEyABKA4yIC5oZXJtZXNoLmlkZW50aXR5LnYxLlJ1bnRpbWVNb2RlSgQIChALUgZwcmVzZXQiXwoKRXJhc2VPcmRlchIQCghvd25lcl9pZBgBIAEoCRIQCghlcmFzZV9pZBgCIAEoCRItCglpc3N1ZWRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wInMKCEVyYXNlQWNrEhAKCGVyYXNlX2lkGAEgASgJEhIKCnB1YmxpY19rZXkYAiABKAwSDwoHc3ViamVjdBgDIAEoCRIwCgtkZXZpY2VfY2VydBgEIAEoCzIbLmhlcm1lc2guaWRlbnRpdHkudjEuU2lnbmVkIt4JCgxBZG1pbkNvbW1hbmQSEAoIb3duZXJfaWQYASABKAkSEgoKY29tbWFuZF9pZBgCIAEoCRIZChF0YXJnZXRfbWFjaGluZV9pZBgDIAEoCRIuCgpleHBpcmVzX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBI2CgthZGRfcHJvamVjdBgKIAEoCzIfLmhlcm1lc2guaWRlbnRpdHkudjEuQWRkUHJvamVjdEgAEjwKDnJlbW92ZV9wcm9qZWN0GAsgASgLMiIuaGVybWVzaC5pZGVudGl0eS52MS5SZW1vdmVQcm9qZWN0SAASNAoKc2V0X3BhdXNlZBgNIAEoCzIeLmhlcm1lc2guaWRlbnRpdHkudjEuU2V0UGF1c2VkSAASMAoIc2V0X25hbWUYDiABKAsyHC5oZXJtZXNoLmlkZW50aXR5LnYxLlNldE5hbWVIABJAChJzZXRfYWdlbnRfZGVmYXVsdHMYDyABKAsyIi5oZXJtZXNoLmlkZW50aXR5LnYxLkFnZW50RGVmYXVsdHNIABIuCgdzZXRfaGVyGBAgASgLMhsuaGVybWVzaC5pZGVudGl0eS52MS5TZXRIZXJIABJKChZzZXRfaGVyX2Fzc2lzdGFudF9tb2RlGBEgASgLMiguaGVybWVzaC5pZGVudGl0eS52MS5TZXRIZXJBc3Npc3RhbnRNb2RlSAASUAoZc2V0X2hlcl9jb21tYW5kX2Nvbm5lY3RvchgSIAEoCzIrLmhlcm1lc2guaWRlbnRpdHkudjEuU2V0SGVyQ29tbWFuZENvbm5lY3RvckgAEjoKDWNyZWF0ZV9mb2xkZXIYEyABKAsyIS5oZXJtZXNoLmlkZW50aXR5LnYxLkNyZWF0ZUZvbGRlckgAEkYKFHNldF9tYXhfcnVudGltZV9tb2RlGBQgASgLMiYuaGVybWVzaC5pZGVudGl0eS52MS5TZXRNYXhSdW50aW1lTW9kZUgAEkcKFHNldF93b3Jrc3BhY2VfcG9saWN5GBUgASgLMicuaGVybWVzaC5pZGVudGl0eS52MS5TZXRXb3Jrc3BhY2VQb2xpY3lIABJCChFtYWludGFpbl9wcm92aWRlchgWIAEoCzIlLmhlcm1lc2guaWRlbnRpdHkudjEuTWFpbnRhaW5Qcm92aWRlckgAEkEKEXNldF9zY3JlZW5fcG9saWN5GBcgASgLMiQuaGVybWVzaC5pZGVudGl0eS52MS5TZXRTY3JlZW5Qb2xpY3lIABI2CgtvcGVuX3NjcmVlbhgYIAEoCzIfLmhlcm1lc2guaWRlbnRpdHkudjEuT3BlblNjcmVlbkgAEkEKEXNldF9hZ2VudF9lbmFibGVkGBkgASgLMiQuaGVybWVzaC5pZGVudGl0eS52MS5TZXRBZ2VudEVuYWJsZWRIABJBChFzZXRfbmV0d29ya19wcm94eRgaIAEoCzIkLmhlcm1lc2guaWRlbnRpdHkudjEuU2V0TmV0d29ya1Byb3h5SAASPAoOdXBkYXRlX21hY2hpbmUYGyABKAsyIi5oZXJtZXNoLmlkZW50aXR5LnYxLlVwZGF0ZU1hY2hpbmVIAEIJCgdjb21tYW5kSgQIDBANUg5yZW5hbWVfbWFjaGluZSIiCg1VcGRhdGVNYWNoaW5lEhEKCXdoZW5faWRsZRgBIAEoCCJ6ChBNYWludGFpblByb3ZpZGVyEhIKCnJlcXVlc3RfaWQYASABKAkSEAoIcHJvdmlkZXIYAiABKAkSDgoGYWN0aW9uGAMgASgJEhgKEGV4cGVjdGVkX3ZlcnNpb24YBCABKAkSFgoOdGFyZ2V0X3ZlcnNpb24YBSABKAkipAEKCkFkZFByb2plY3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRwYXRoGAIgASgJEhgKEGRlZmF1bHRfYmFzZV9yZWYYAyABKAkSMQoJd29ya3NwYWNlGAQgASgOMh4uaGVybWVzaC5pZGVudGl0eS52MS5Xb3Jrc3BhY2USEwoLZGVzY3JpcHRpb24YBSABKAkSEgoGYWdlbnRzGAYgAygJQgIYASIjCg1SZW1vdmVQcm9qZWN0EhIKCnByb2plY3RfaWQYASABKAkiFwoHU2V0TmFtZRIMCgRuYW1lGAEgASgJIhsKCVNldFBhdXNlZBIOCgZwYXVzZWQYASABKAgiKgoSU2V0V29ya3NwYWNlUG9saWN5EhQKDGF1dG9fcmVsZWFzZRgBIAEoCCIiCg9TZXRTY3JlZW5Qb2xpY3kSDwoHZW5hYmxlZBgBIAEoCCIMCgpPcGVuU2NyZWVuIigKBlNldEhlchIPCgdlbmFibGVkGAEgASgIEg0KBWVyYXNlGAIgASgIIj4KE1NldEhlckFzc2lzdGFudE1vZGUSDgoGYm90X2lkGAEgASgJEhcKD3Blcm1pc3Npb25fbW9kZRgCIAEoCSLEAQoWU2V0SGVyQ29tbWFuZENvbm5lY3RvchIMCgRuYW1lGAEgASgJEg8KB2NvbW1hbmQYAiABKAkSDAoEYXJncxgDIAMoCRJBCgNlbnYYBCADKAsyNC5oZXJtZXNoLmlkZW50aXR5LnYxLlNldEhlckNvbW1hbmRDb25uZWN0b3IuRW52RW50cnkSDgoGcmVtb3ZlGAUgASgIGioKCEVudkVudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEibQoNQWdlbnREZWZhdWx0cxINCgVhZ2VudBgBIAEoCRINCgVtb2RlbBgCIAEoCRIOCgZlZmZvcnQYAyABKAkSLgoFc3BlZWQYBCABKA4yHy5oZXJtZXNoLmlkZW50aXR5LnYxLkFnZW50U3BlZWQiMQoPU2V0QWdlbnRFbmFibGVkEg0KBWFnZW50GAEgASgJEg8KB2VuYWJsZWQYAiABKAginwEKEk5ldHdvcmtQcm94eUNvbmZpZxIsCgRtb2RlGAEgASgOMh4uaGVybWVzaC5pZGVudGl0eS52MS5Qcm94eU1vZGUSCwoDdXJsGAIgASgJEhAKCHVzZXJuYW1lGAMgASgJEhAKCHBhc3N3b3JkGAQgASgJEhUKDWtlZXBfcGFzc3dvcmQYBSABKAgSEwoLYnlwYXNzX2xpc3QYBiADKAkiWQoPU2V0TmV0d29ya1Byb3h5Eg0KBWFnZW50GAEgASgJEjcKBmNvbmZpZxgCIAEoCzInLmhlcm1lc2guaWRlbnRpdHkudjEuTmV0d29ya1Byb3h5Q29uZmlnIuoBCg5SZXZvY2F0aW9uTGlzdBIQCghvd25lcl9pZBgBIAEoCRIZChFyZXZva2VkX2dyYW50X2lkcxgCIAMoCRIbChNyZXZva2VkX21hY2hpbmVfaWRzGAMgAygJElUKEm1pbl9ncmFudF92ZXJzaW9ucxgEIAMoCzI5Lmhlcm1lc2guaWRlbnRpdHkudjEuUmV2b2NhdGlvbkxpc3QuTWluR3JhbnRWZXJzaW9uc0VudHJ5GjcKFU1pbkdyYW50VmVyc2lvbnNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAQ6AjgBIooCCgtDcmVkZW50aWFscxIyCgpyb290X2NoYWluGAUgASgLMh4uaGVybWVzaC5pZGVudGl0eS52MS5Sb290Q2hhaW4SFAoMbWFjaGluZV9uYW1lGAYgASgJEjMKDG1hY2hpbmVfY2VydBgCIAEoCzIbLmhlcm1lc2guaWRlbnRpdHkudjEuU2lnbmVkSAASLAoFZ3JhbnQYAyABKAsyGy5oZXJtZXNoLmlkZW50aXR5LnYxLlNpZ25lZEgAEjIKC2RldmljZV9jZXJ0GAQgASgLMhsuaGVybWVzaC5pZGVudGl0eS52MS5TaWduZWRIAEIJCgdzdWJqZWN0SgQIARACUglyb290X2NlcnQimAEKC0NvbnRhY3RDYXJkEhAKCG93bmVyX2lkGAEgASgJEhEKCWNsaWVudF9pZBgCIAEoCRIZChFjbGllbnRfcHVibGljX2tleRgDIAEoDBIMCgRuYW1lGAQgASgJEgwKBGtpbmQYBSABKAkSLQoJaXNzdWVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCKVAQoRSW5ib3hSZWdpc3RyYXRpb24SEAoIb3duZXJfaWQYASABKAkSDQoFaW5ib3gYAiABKAkSGAoQaW5ib3hfcHVibGljX2tleRgDIAEoDBIWCg50YWtlc19tZXNzYWdlcxgEIAEoCRItCglpc3N1ZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIswBCgdDb250YWN0EikKBGNhcmQYASABKAsyGy5oZXJtZXNoLmlkZW50aXR5LnYxLlNpZ25lZBIwCgtkZXZpY2VfY2VydBgCIAEoCzIbLmhlcm1lc2guaWRlbnRpdHkudjEuU2lnbmVkEjEKDG1hY2hpbmVfY2VydBgDIAEoCzIbLmhlcm1lc2guaWRlbnRpdHkudjEuU2lnbmVkEjEKDHJlZ2lzdHJhdGlvbhgEIAEoCzIbLmhlcm1lc2guaWRlbnRpdHkudjEuU2lnbmVkIocBChBTeW5jUmVnaXN0cmF0aW9uEhAKCG93bmVyX2lkGAEgASgJEhkKEWRldmljZV9wdWJsaWNfa2V5GAIgASgMEhcKD3N5bmNfcHVibGljX2tleRgDIAEoDBItCglpc3N1ZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIjUKCldyYXBwZWRLZXkSFQoNZGV2aWNlX2tleV9pZBgBIAEoCRIQCghocGtlX2tleRgCIAEoDCLfAQoNRGVsdGFFbnZlbG9wZRIQCghvd25lcl9pZBgBIAEoCRISCgptYWNoaW5lX2lkGAIgASgJEhEKCXN0cmVhbV9pZBgDIAEoCRITCgttYWNoaW5lX3NlcRgEIAEoBBINCgVub25jZRgFIAEoDBISCgpjaXBoZXJ0ZXh0GAYgASgMEi0KBGtleXMYByADKAsyHy5oZXJtZXNoLmlkZW50aXR5LnYxLldyYXBwZWRLZXkSLgoKY3JlYXRlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiPgoMQ3JlYXRlRm9sZGVyEg4KBnBhcmVudBgBIAEoCRIMCgRuYW1lGAIgASgJEhAKCGdpdF9pbml0GAMgASgIIkMKEVNldE1heFJ1bnRpbWVNb2RlEi4KBG1vZGUYASABKA4yIC5oZXJtZXNoLmlkZW50aXR5LnYxLlJ1bnRpbWVNb2RlKmQKElNpZ25hdHVyZUFsZ29yaXRobRIjCh9TSUdOQVRVUkVfQUxHT1JJVEhNX1VOU1BFQ0lGSUVEEAASKQolU0lHTkFUVVJFX0FMR09SSVRITV9FQ0RTQV9QMjU2X1NIQTI1NhABKm4KD0N1c3RvZGlhbFBvbGljeRIgChxDVVNUT0RJQUxfUE9MSUNZX1VOU1BFQ0lGSUVEEAASHAoYQ1VTVE9ESUFMX1BPTElDWV9BTExPV0VEEAESGwoXQ1VTVE9ESUFMX1BPTElDWV9ERU5JRUQQAip3CgtQYWlyaW5nS2luZBIcChhQQUlSSU5HX0tJTkRfVU5TUEVDSUZJRUQQABIYChRQQUlSSU5HX0tJTkRfTUFDSElORRABEhcKE1BBSVJJTkdfS0lORF9DTElFTlQQAhIXChNQQUlSSU5HX0tJTkRfREVWSUNFEAMqVgoJV29ya3NwYWNlEhkKFVdPUktTUEFDRV9VTlNQRUNJRklFRBAAEhYKEldPUktTUEFDRV9XT1JLVFJFRRABEhYKEldPUktTUEFDRV9JTl9QTEFDRRACKmMKDlRhc2tWaXNpYmlsaXR5Eh8KG1RBU0tfVklTSUJJTElUWV9VTlNQRUNJRklFRBAAEhcKE1RBU0tfVklTSUJJTElUWV9PV04QARIXChNUQVNLX1ZJU0lCSUxJVFlfQUxMEAIqmgEKC1J1bnRpbWVNb2RlEhwKGFJVTlRJTUVfTU9ERV9VTlNQRUNJRklFRBAAEhsKF1JVTlRJTUVfTU9ERV9TVVBFUlZJU0VEEAESGwoXUlVOVElNRV9NT0RFX0FVVE9fRURJVFMQAhIVChFSVU5USU1FX01PREVfQVVUTxADEhwKGFJVTlRJTUVfTU9ERV9GVUxMX0FDQ0VTUxAEKmwKCVByb3h5TW9kZRIaChZQUk9YWV9NT0RFX1VOU1BFQ0lGSUVEEAASFQoRUFJPWFlfTU9ERV9TWVNURU0QARIVChFQUk9YWV9NT0RFX0NVU1RPTRACEhUKEVBST1hZX01PREVfRElSRUNUEAMqWQoKQWdlbnRTcGVlZBIbChdBR0VOVF9TUEVFRF9VTlNQRUNJRklFRBAAEhgKFEFHRU5UX1NQRUVEX1NUQU5EQVJEEAESFAoQQUdFTlRfU1BFRURfRkFTVBACYgZwcm90bzM", [file_google_protobuf_timestamp]);
 
 /**
  * Signed wraps a serialized message together with a signature over
@@ -711,6 +711,12 @@ export type AdminCommand = Message<"hermesh.identity.v1.AdminCommand"> & {
      */
     value: SetNetworkProxy;
     case: "setNetworkProxy";
+  } | {
+    /**
+     * @generated from field: hermesh.identity.v1.UpdateMachine update_machine = 27;
+     */
+    value: UpdateMachine;
+    case: "updateMachine";
   } | { case: undefined; value?: undefined };
 };
 
@@ -720,6 +726,26 @@ export type AdminCommand = Message<"hermesh.identity.v1.AdminCommand"> & {
  */
 export const AdminCommandSchema: GenMessage<AdminCommand> = /*@__PURE__*/
   messageDesc(file_hermesh_identity_v1_identity, 11);
+
+/**
+ * UpdateMachine asks target_machine_id to update Hermesh to the latest signed
+ * release (now, or once no tasks are running).
+ *
+ * @generated from message hermesh.identity.v1.UpdateMachine
+ */
+export type UpdateMachine = Message<"hermesh.identity.v1.UpdateMachine"> & {
+  /**
+   * @generated from field: bool when_idle = 1;
+   */
+  whenIdle: boolean;
+};
+
+/**
+ * Describes the message hermesh.identity.v1.UpdateMachine.
+ * Use `create(UpdateMachineSchema)` to create a new message.
+ */
+export const UpdateMachineSchema: GenMessage<UpdateMachine> = /*@__PURE__*/
+  messageDesc(file_hermesh_identity_v1_identity, 12);
 
 /**
  * Owner-signed request. The target chooses the package and executable.
@@ -760,7 +786,7 @@ export type MaintainProvider = Message<"hermesh.identity.v1.MaintainProvider"> &
  * Use `create(MaintainProviderSchema)` to create a new message.
  */
 export const MaintainProviderSchema: GenMessage<MaintainProvider> = /*@__PURE__*/
-  messageDesc(file_hermesh_identity_v1_identity, 12);
+  messageDesc(file_hermesh_identity_v1_identity, 13);
 
 /**
  * @generated from message hermesh.identity.v1.AddProject
@@ -811,7 +837,7 @@ export type AddProject = Message<"hermesh.identity.v1.AddProject"> & {
  * Use `create(AddProjectSchema)` to create a new message.
  */
 export const AddProjectSchema: GenMessage<AddProject> = /*@__PURE__*/
-  messageDesc(file_hermesh_identity_v1_identity, 13);
+  messageDesc(file_hermesh_identity_v1_identity, 14);
 
 /**
  * @generated from message hermesh.identity.v1.RemoveProject
@@ -828,7 +854,7 @@ export type RemoveProject = Message<"hermesh.identity.v1.RemoveProject"> & {
  * Use `create(RemoveProjectSchema)` to create a new message.
  */
 export const RemoveProjectSchema: GenMessage<RemoveProject> = /*@__PURE__*/
-  messageDesc(file_hermesh_identity_v1_identity, 14);
+  messageDesc(file_hermesh_identity_v1_identity, 15);
 
 /**
  * The machine's name, as people and agents call it (agents address
@@ -848,7 +874,7 @@ export type SetName = Message<"hermesh.identity.v1.SetName"> & {
  * Use `create(SetNameSchema)` to create a new message.
  */
 export const SetNameSchema: GenMessage<SetName> = /*@__PURE__*/
-  messageDesc(file_hermesh_identity_v1_identity, 15);
+  messageDesc(file_hermesh_identity_v1_identity, 16);
 
 /**
  * @generated from message hermesh.identity.v1.SetPaused
@@ -865,7 +891,7 @@ export type SetPaused = Message<"hermesh.identity.v1.SetPaused"> & {
  * Use `create(SetPausedSchema)` to create a new message.
  */
 export const SetPausedSchema: GenMessage<SetPaused> = /*@__PURE__*/
-  messageDesc(file_hermesh_identity_v1_identity, 16);
+  messageDesc(file_hermesh_identity_v1_identity, 17);
 
 /**
  * SetWorkspacePolicy is a setting: whether the machine releases idle
@@ -885,7 +911,7 @@ export type SetWorkspacePolicy = Message<"hermesh.identity.v1.SetWorkspacePolicy
  * Use `create(SetWorkspacePolicySchema)` to create a new message.
  */
 export const SetWorkspacePolicySchema: GenMessage<SetWorkspacePolicy> = /*@__PURE__*/
-  messageDesc(file_hermesh_identity_v1_identity, 17);
+  messageDesc(file_hermesh_identity_v1_identity, 18);
 
 /**
  * SetScreenPolicy is a setting: whether the owner's devices may see and
@@ -905,7 +931,7 @@ export type SetScreenPolicy = Message<"hermesh.identity.v1.SetScreenPolicy"> & {
  * Use `create(SetScreenPolicySchema)` to create a new message.
  */
 export const SetScreenPolicySchema: GenMessage<SetScreenPolicy> = /*@__PURE__*/
-  messageDesc(file_hermesh_identity_v1_identity, 18);
+  messageDesc(file_hermesh_identity_v1_identity, 19);
 
 /**
  * OpenScreen is signed locally on a trusted computer to confirm the owner is
@@ -921,7 +947,7 @@ export type OpenScreen = Message<"hermesh.identity.v1.OpenScreen"> & {
  * Use `create(OpenScreenSchema)` to create a new message.
  */
 export const OpenScreenSchema: GenMessage<OpenScreen> = /*@__PURE__*/
-  messageDesc(file_hermesh_identity_v1_identity, 19);
+  messageDesc(file_hermesh_identity_v1_identity, 20);
 
 /**
  * SetHer turns Her on or off for the machine (docs/her-server.md §5.2): on, its
@@ -950,7 +976,7 @@ export type SetHer = Message<"hermesh.identity.v1.SetHer"> & {
  * Use `create(SetHerSchema)` to create a new message.
  */
 export const SetHerSchema: GenMessage<SetHer> = /*@__PURE__*/
-  messageDesc(file_hermesh_identity_v1_identity, 20);
+  messageDesc(file_hermesh_identity_v1_identity, 21);
 
 /**
  * SetHerAssistantMode sets how freely one of Her's assistants acts: her's
@@ -978,7 +1004,7 @@ export type SetHerAssistantMode = Message<"hermesh.identity.v1.SetHerAssistantMo
  * Use `create(SetHerAssistantModeSchema)` to create a new message.
  */
 export const SetHerAssistantModeSchema: GenMessage<SetHerAssistantMode> = /*@__PURE__*/
-  messageDesc(file_hermesh_identity_v1_identity, 21);
+  messageDesc(file_hermesh_identity_v1_identity, 22);
 
 /**
  * SetHerCommandConnector adds, changes or removes a connector that her starts
@@ -1024,7 +1050,7 @@ export type SetHerCommandConnector = Message<"hermesh.identity.v1.SetHerCommandC
  * Use `create(SetHerCommandConnectorSchema)` to create a new message.
  */
 export const SetHerCommandConnectorSchema: GenMessage<SetHerCommandConnector> = /*@__PURE__*/
-  messageDesc(file_hermesh_identity_v1_identity, 22);
+  messageDesc(file_hermesh_identity_v1_identity, 23);
 
 /**
  * AgentDefaults is what a coding agent's sessions on the machine run with
@@ -1067,7 +1093,7 @@ export type AgentDefaults = Message<"hermesh.identity.v1.AgentDefaults"> & {
  * Use `create(AgentDefaultsSchema)` to create a new message.
  */
 export const AgentDefaultsSchema: GenMessage<AgentDefaults> = /*@__PURE__*/
-  messageDesc(file_hermesh_identity_v1_identity, 23);
+  messageDesc(file_hermesh_identity_v1_identity, 24);
 
 /**
  * SetAgentEnabled turns a coding agent provider on or off on this machine: a
@@ -1093,7 +1119,7 @@ export type SetAgentEnabled = Message<"hermesh.identity.v1.SetAgentEnabled"> & {
  * Use `create(SetAgentEnabledSchema)` to create a new message.
  */
 export const SetAgentEnabledSchema: GenMessage<SetAgentEnabled> = /*@__PURE__*/
-  messageDesc(file_hermesh_identity_v1_identity, 24);
+  messageDesc(file_hermesh_identity_v1_identity, 25);
 
 /**
  * @generated from message hermesh.identity.v1.NetworkProxyConfig
@@ -1146,7 +1172,7 @@ export type NetworkProxyConfig = Message<"hermesh.identity.v1.NetworkProxyConfig
  * Use `create(NetworkProxyConfigSchema)` to create a new message.
  */
 export const NetworkProxyConfigSchema: GenMessage<NetworkProxyConfig> = /*@__PURE__*/
-  messageDesc(file_hermesh_identity_v1_identity, 25);
+  messageDesc(file_hermesh_identity_v1_identity, 26);
 
 /**
  * SetNetworkProxy configures a machine's default workload proxy (agent empty)
@@ -1172,7 +1198,7 @@ export type SetNetworkProxy = Message<"hermesh.identity.v1.SetNetworkProxy"> & {
  * Use `create(SetNetworkProxySchema)` to create a new message.
  */
 export const SetNetworkProxySchema: GenMessage<SetNetworkProxy> = /*@__PURE__*/
-  messageDesc(file_hermesh_identity_v1_identity, 26);
+  messageDesc(file_hermesh_identity_v1_identity, 27);
 
 /**
  * RevocationList only ever reduces permissions, so machines accept it from the
@@ -1208,7 +1234,7 @@ export type RevocationList = Message<"hermesh.identity.v1.RevocationList"> & {
  * Use `create(RevocationListSchema)` to create a new message.
  */
 export const RevocationListSchema: GenMessage<RevocationList> = /*@__PURE__*/
-  messageDesc(file_hermesh_identity_v1_identity, 27);
+  messageDesc(file_hermesh_identity_v1_identity, 28);
 
 /**
  * Credentials are embedded in the E2E TLS certificate extension and in the
@@ -1260,7 +1286,7 @@ export type Credentials = Message<"hermesh.identity.v1.Credentials"> & {
  * Use `create(CredentialsSchema)` to create a new message.
  */
 export const CredentialsSchema: GenMessage<Credentials> = /*@__PURE__*/
-  messageDesc(file_hermesh_identity_v1_identity, 28);
+  messageDesc(file_hermesh_identity_v1_identity, 29);
 
 /**
  * ContactCard names one of the owner's agents, for the others to write to
@@ -1310,7 +1336,7 @@ export type ContactCard = Message<"hermesh.identity.v1.ContactCard"> & {
  * Use `create(ContactCardSchema)` to create a new message.
  */
 export const ContactCardSchema: GenMessage<ContactCard> = /*@__PURE__*/
-  messageDesc(file_hermesh_identity_v1_identity, 29);
+  messageDesc(file_hermesh_identity_v1_identity, 30);
 
 /**
  * InboxRegistration is an inbox's key, signed by the inbox's identity key
@@ -1359,7 +1385,7 @@ export type InboxRegistration = Message<"hermesh.identity.v1.InboxRegistration">
  * Use `create(InboxRegistrationSchema)` to create a new message.
  */
 export const InboxRegistrationSchema: GenMessage<InboxRegistration> = /*@__PURE__*/
-  messageDesc(file_hermesh_identity_v1_identity, 30);
+  messageDesc(file_hermesh_identity_v1_identity, 31);
 
 /**
  * Contact is one of the owner's inboxes as a sender checks it: an agent's
@@ -1395,7 +1421,7 @@ export type Contact = Message<"hermesh.identity.v1.Contact"> & {
  * Use `create(ContactSchema)` to create a new message.
  */
 export const ContactSchema: GenMessage<Contact> = /*@__PURE__*/
-  messageDesc(file_hermesh_identity_v1_identity, 31);
+  messageDesc(file_hermesh_identity_v1_identity, 32);
 
 /**
  * SyncRegistration registers a trusted device's X25519 key for decrypting
@@ -1436,7 +1462,7 @@ export type SyncRegistration = Message<"hermesh.identity.v1.SyncRegistration"> &
  * Use `create(SyncRegistrationSchema)` to create a new message.
  */
 export const SyncRegistrationSchema: GenMessage<SyncRegistration> = /*@__PURE__*/
-  messageDesc(file_hermesh_identity_v1_identity, 32);
+  messageDesc(file_hermesh_identity_v1_identity, 33);
 
 /**
  * WrappedKey is a 32-byte AES-256-GCM data encryption key HPKE-sealed to one
@@ -1465,7 +1491,7 @@ export type WrappedKey = Message<"hermesh.identity.v1.WrappedKey"> & {
  * Use `create(WrappedKeySchema)` to create a new message.
  */
 export const WrappedKeySchema: GenMessage<WrappedKey> = /*@__PURE__*/
-  messageDesc(file_hermesh_identity_v1_identity, 33);
+  messageDesc(file_hermesh_identity_v1_identity, 34);
 
 /**
  * DeltaEnvelope is a machine-signed, end-to-end encrypted state delta stored
@@ -1532,7 +1558,7 @@ export type DeltaEnvelope = Message<"hermesh.identity.v1.DeltaEnvelope"> & {
  * Use `create(DeltaEnvelopeSchema)` to create a new message.
  */
 export const DeltaEnvelopeSchema: GenMessage<DeltaEnvelope> = /*@__PURE__*/
-  messageDesc(file_hermesh_identity_v1_identity, 34);
+  messageDesc(file_hermesh_identity_v1_identity, 35);
 
 /**
  * A setting: a new empty folder in a folder under the machine's home folder,
@@ -1567,7 +1593,7 @@ export type CreateFolder = Message<"hermesh.identity.v1.CreateFolder"> & {
  * Use `create(CreateFolderSchema)` to create a new message.
  */
 export const CreateFolderSchema: GenMessage<CreateFolder> = /*@__PURE__*/
-  messageDesc(file_hermesh_identity_v1_identity, 35);
+  messageDesc(file_hermesh_identity_v1_identity, 36);
 
 /**
  * A setting: the broadest permission mode the machine's threads may run in,
@@ -1587,7 +1613,7 @@ export type SetMaxRuntimeMode = Message<"hermesh.identity.v1.SetMaxRuntimeMode">
  * Use `create(SetMaxRuntimeModeSchema)` to create a new message.
  */
 export const SetMaxRuntimeModeSchema: GenMessage<SetMaxRuntimeMode> = /*@__PURE__*/
-  messageDesc(file_hermesh_identity_v1_identity, 36);
+  messageDesc(file_hermesh_identity_v1_identity, 37);
 
 /**
  * @generated from enum hermesh.identity.v1.SignatureAlgorithm

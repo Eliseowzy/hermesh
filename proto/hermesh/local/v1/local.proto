@@ -95,6 +95,10 @@ service LocalService {
   rpc ListMachines(ListMachinesRequest) returns (ListMachinesResponse);
   rpc RenameMachine(RenameMachineRequest) returns (RenameMachineResponse);
   rpc SetMachinePaused(SetMachinePausedRequest) returns (SetMachinePausedResponse);
+  // Asks a machine to update Hermesh to the latest signed release (a setting, no Touch ID).
+  rpc UpdateMachine(UpdateMachineRequest) returns (UpdateMachineResponse);
+  // Reports the desktop app updater's available version or remote-update outcome to its local hermeshd.
+  rpc ReportLocalUpdate(ReportLocalUpdateRequest) returns (ReportLocalUpdateResponse);
   // What a coding agent's sessions on a machine run with when the client
   // starting one names no model (a setting, no Touch ID).
   rpc MaintainProvider(MaintainProviderRequest) returns (MaintainProviderResponse);
@@ -829,6 +833,22 @@ message SetMachinePausedRequest {
 }
 
 message SetMachinePausedResponse {}
+
+message UpdateMachineRequest {
+  string machine_id = 1;
+  bool when_idle = 2;
+}
+
+message UpdateMachineResponse {}
+
+message ReportLocalUpdateRequest {
+  string available_version = 1;
+  string request_id = 2;
+  string phase = 3;
+  string error = 4;
+}
+
+message ReportLocalUpdateResponse {}
 
 message MaintainProviderRequest {
   string machine_id = 1;

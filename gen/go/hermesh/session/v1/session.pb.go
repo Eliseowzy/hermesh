@@ -3210,7 +3210,8 @@ func (x *Usage) GetCostUsd() float64 {
 // What a trusted device is told on its lock screen, sealed to its notice key.
 type Notice struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// "question", "session_request", "failure", "turn_done", "session_started", "pairing" or "her".
+	// "question", "session_request", "failure", "turn_done", "session_started",
+	// "pairing", "her", "machine_updated" or "machine_update_failed".
 	Kind             string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
 	At               *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=at,proto3" json:"at,omitempty"`
 	SessionId        string                 `protobuf:"bytes,3,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`

@@ -18,13 +18,24 @@ export function ConfirmSheet({ sheet }: { sheet: Extract<Sheet, { kind: "confirm
     if (await st.run(() => sheet.run(erase), sheet.done)) st.set({ sheet: null });
     setBusy(false);
   };
+  const goSecondary = async () => {
+    if (!sheet.secondary) return;
+    setBusy(true);
+    if (await st.run(() => sheet.secondary!.run(), sheet.secondary.done)) st.set({ sheet: null });
+    setBusy(false);
+  };
   return (
     <>
       <h3 id="sheet-title">{sheet.title}</h3>
       <p className="sub">{sheet.message}</p>
       {her && (her.offline ? <p className="sub">{t("herOff.offline", { name: her.name })}</p> : <EraseHerData name={her.name} on={erase} set={setErase} disabled={busy} />)}
       <div className="sheet-foot">
-        <button className="btn" onClick={() => st.set({ sheet: null })}>{t("cancel")}</button>
+        <button className="btn" disabled={busy} onClick={() => st.set({ sheet: null })}>{t("cancel")}</button>
+        {sheet.secondary && (
+          <button className={`btn ${sheet.secondary.safe ? "" : "destructive"}`} disabled={busy} onClick={goSecondary}>
+            {sheet.secondary.button}
+          </button>
+        )}
         <button className={`btn primary ${sheet.safe ? "" : "destructive"}`} disabled={busy} onClick={go}>{sheet.button}</button>
       </div>
     </>

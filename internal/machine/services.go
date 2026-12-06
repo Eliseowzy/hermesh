@@ -68,6 +68,9 @@ func (s *machineService) GetInfo(ctx context.Context, req *machinev1.GetInfoRequ
 		if req.Limits {
 			done = s.n.CheckLimits()
 		} else {
+			if s.n.cfg.Updater != nil {
+				s.n.cfg.Updater.CheckNow(ctx)
+			}
 			done = s.n.CheckAgents(true, 0)
 		}
 		select {
@@ -258,7 +261,7 @@ func (n *Machine) ApplySettings(ctx context.Context, cmd *identityv1.AdminComman
 	case *identityv1.AdminCommand_AddProject, *identityv1.AdminCommand_RemoveProject, *identityv1.AdminCommand_SetPaused, *identityv1.AdminCommand_SetName,
 		*identityv1.AdminCommand_SetAgentDefaults, *identityv1.AdminCommand_SetAgentEnabled, *identityv1.AdminCommand_SetNetworkProxy,
 		*identityv1.AdminCommand_CreateFolder, *identityv1.AdminCommand_SetMaxRuntimeMode, *identityv1.AdminCommand_SetWorkspacePolicy,
-		*identityv1.AdminCommand_SetScreenPolicy:
+		*identityv1.AdminCommand_SetScreenPolicy, *identityv1.AdminCommand_UpdateMachine:
 	default:
 		n.audit.Log(AuditRecord{Kind: "admin", Decision: "deny", Reason: "unsigned command that is not a setting"})
 		return "", connect.NewError(connect.CodePermissionDenied, errors.New("only settings (projects, pausing, the name, agent defaults, storage) may be sent without a signature"))
@@ -439,6 +442,17 @@ func (n *Machine) execAdmin(ctx context.Context, cmd *identityv1.AdminCommand) (
 			return "", err
 		}
 		return fmt.Sprintf("screen=%t", c.SetScreenPolicy.Enabled), nil
+	case *identityv1.AdminCommand_UpdateMachine:
+		if n.cfg.TestBeforeHer || n.cfg.Updater == nil {
+			return "", connect.NewError(connect.CodeFailedPrecondition, errors.New("self-update is not supported on this environment"))
+		}
+		if err := n.cfg.Updater.Trigger(ctx, c.UpdateMachine.GetWhenIdle()); err != nil {
+			return "", connect.NewError(connect.CodeFailedPrecondition, err)
+		}
+		if c.UpdateMachine.GetWhenIdle() {
+			return "update scheduled when idle", nil
+		}
+		return "update started", nil
 	case *identityv1.AdminCommand_SetHer:
 		return n.setHer(c.SetHer.Enabled, c.SetHer.Erase)
 	case *identityv1.AdminCommand_SetHerAssistantMode, *identityv1.AdminCommand_SetHerCommandConnector:

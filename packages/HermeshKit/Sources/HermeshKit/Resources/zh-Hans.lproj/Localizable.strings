@@ -215,3 +215,5 @@
 "Custom proxy" = "自定义代理";
 "Direct connection" = "直连";
 "Update network proxy for %@ (%@)" = "更新 %1$@ 的网络代理（%2$@）";
+"Update Hermesh on %@" = "升级 %@ 上的 Hermesh";
+"Downloads and installs the latest signed Hermesh release on this environment." = "下载并在该环境上安装最新签名的 Hermesh 版本。";

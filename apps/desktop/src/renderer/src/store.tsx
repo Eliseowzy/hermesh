@@ -75,7 +75,17 @@ export type Sheet =
   | { kind: "pairing"; code: string; details?: PairingDetails }
   | { kind: "scope"; clientId: string; renew: boolean }
   | { kind: "wake"; clientId: string; agent: string; wake?: Wake; code?: string; name?: string }
-  | { kind: "confirm"; title: string; message: string; button: string; run: (eraseHer: boolean) => Promise<unknown>; done?: string; herData?: { name: string; offline: boolean }; safe?: boolean }
+  | {
+      kind: "confirm";
+      title: string;
+      message: string;
+      button: string;
+      run: (eraseHer: boolean) => Promise<unknown>;
+      done?: string;
+      herData?: { name: string; offline: boolean };
+      safe?: boolean;
+      secondary?: { button: string; safe?: boolean; run: () => Promise<unknown>; done?: string };
+    }
   | {
       kind: "rewind";
       sessionId: string;

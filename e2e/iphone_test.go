@@ -535,6 +535,9 @@ func newIPhoneControl(t *testing.T, w *ownerMac, sessions map[string]string) str
 	if os.Getenv("HERMESH_IPHONE_GREP") == "testProviderMaintenance" {
 		iphoneProviderRelease(t, w, mux)
 	}
+	if os.Getenv("HERMESH_IPHONE_GREP") == "testRemoteMachineUpdate" {
+		iphoneRemoteUpdate(t, w, mux)
+	}
 	mux.HandleFunc("GET /address", func(rw http.ResponseWriter, _ *http.Request) { reply(rw, map[string]string{"address": w.addr}) })
 	// The QR the Mac's Add a Device shows (docs/cold-start-iphone.md): the phone opens its link as
 	// the camera would.

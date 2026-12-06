@@ -204,3 +204,5 @@
 "Custom proxy" = "Eigener Proxy";
 "Direct connection" = "Direktverbindung";
 "Update network proxy for %@ (%@)" = "Netzwerk-Proxy für %1$@ aktualisieren (%2$@)";
+"Update Hermesh on %@" = "Hermesh auf %@ aktualisieren";
+"Downloads and installs the latest signed Hermesh release on this environment." = "Lädt die neueste signierte Hermesh-Version herunter und installiert sie auf dieser Umgebung.";

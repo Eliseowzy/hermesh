@@ -598,6 +598,9 @@ public enum SigningPreview {
             return Card(type: type, title: String(localized: "Limit what threads may do on \(target)", bundle: .hermeshKit), who: who,
                         lines: [String(localized: "At most: \(mode)", bundle: .hermeshKit)],
                         why: String(localized: "Once approved, whoever starts them, its threads ask before anything beyond this.", bundle: .hermeshKit))
+        case .updateMachine:
+            return Card(type: type, title: String(localized: "Update Hermesh on \(target)", bundle: .hermeshKit), who: who, lines: [],
+                        why: String(localized: "Downloads and installs the latest signed Hermesh release on this environment.", bundle: .hermeshKit))
         case .none:
             throw Refusal.unsupported(type)
         }

@@ -533,6 +533,8 @@ func admin(c *identityv1.AdminCommand, h Hints, typ string, w words) (Card, erro
 		return Card{Title: w.f("Let Her start connector “%s” on %s", c.Name, target), Lines: lines,
 			Why:     w.f("Her runs this command there as the machine's user whenever her assistants use the connector: it can do anything that user can, read and change files, run programs and reach the network."),
 			Warning: w.f("Approve only if you know this command and trust where it comes from.")}, nil
+	case *identityv1.AdminCommand_UpdateMachine:
+		return Card{Title: w.f("Update Hermesh on %s", target), Why: w.f("Downloads and installs the latest signed Hermesh release on this environment.")}, nil
 	}
 	return Card{}, &Refused{typ, "an unknown command"}
 }

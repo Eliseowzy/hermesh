@@ -699,11 +699,47 @@ public nonisolated struct Hermesh_Machine_V1_MachineStatus: @unchecked Sendable 
   /// Clears the value of `networkProxy`. Subsequent reads from it will return its default value.
   public mutating func clearNetworkProxy() {_uniqueStorage()._networkProxy = nil}
 
+  /// Self-update capability, available release, and active update phase on this
+  /// machine. The owner's only.
+  public var update: Hermesh_Machine_V1_MachineUpdateStatus {
+    get {_storage._update ?? Hermesh_Machine_V1_MachineUpdateStatus()}
+    set {_uniqueStorage()._update = newValue}
+  }
+  /// Returns true if `update` has been explicitly set.
+  public var hasUpdate: Bool {_storage._update != nil}
+  /// Clears the value of `update`. Subsequent reads from it will return its default value.
+  public mutating func clearUpdate() {_uniqueStorage()._update = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
   fileprivate var _storage = _StorageClass.defaultInstance
+}
+
+/// MachineUpdateStatus reports whether this machine can update Hermesh itself,
+/// whether a newer signed release was seen, and any update under way.
+public nonisolated struct Hermesh_Machine_V1_MachineUpdateStatus: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var supported: Bool = false
+
+  public var availableVersion: String = String()
+
+  /// "", "waiting", "updating", or "failed".
+  public var phase: String = String()
+
+  public var error: String = String()
+
+  public var requestID: String = String()
+
+  public var immediate: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
 }
 
 /// ScreenStatus is whether the owner's devices can see and operate this
@@ -2343,7 +2379,7 @@ nonisolated extension Hermesh_Machine_V1_GetInfoResponse: SwiftProtobuf.Message,
 
 nonisolated extension Hermesh_Machine_V1_MachineStatus: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".MachineStatus"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}protocol_version\0\u{1}platform\0\u{1}agents\0\u{3}running_sessions\0\u{3}max_sessions\0\u{1}paused\0\u{1}version\0\u{2}\u{2}sessions\0\u{2}\u{3}name\0\u{1}problems\0\u{1}her\0\u{1}screen\0\u{3}direct_addrs\0\u{3}direct_quic_addrs\0\u{4}\u{2}max_runtime_mode\0\u{1}methods\0\u{3}provider_maintenance\0\u{3}provider_operations\0\u{1}abilities\0\u{3}device_kind\0\u{3}device_model\0\u{3}network_proxy\0\u{b}host\0\u{b}agent_processes\0\u{b}started_at\0\u{b}threads\0\u{c}\u{8}\u{1}\u{c}\u{a}\u{1}\u{c}\u{b}\u{1}\u{c}\u{12}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}protocol_version\0\u{1}platform\0\u{1}agents\0\u{3}running_sessions\0\u{3}max_sessions\0\u{1}paused\0\u{1}version\0\u{2}\u{2}sessions\0\u{2}\u{3}name\0\u{1}problems\0\u{1}her\0\u{1}screen\0\u{3}direct_addrs\0\u{3}direct_quic_addrs\0\u{4}\u{2}max_runtime_mode\0\u{1}methods\0\u{3}provider_maintenance\0\u{3}provider_operations\0\u{1}abilities\0\u{3}device_kind\0\u{3}device_model\0\u{3}network_proxy\0\u{1}update\0\u{b}host\0\u{b}agent_processes\0\u{b}started_at\0\u{b}threads\0\u{c}\u{8}\u{1}\u{c}\u{a}\u{1}\u{c}\u{b}\u{1}\u{c}\u{12}\u{1}")
 
   fileprivate class _StorageClass {
     var _name: String = String()
@@ -2368,6 +2404,7 @@ nonisolated extension Hermesh_Machine_V1_MachineStatus: SwiftProtobuf.Message, S
     var _deviceKind: String = String()
     var _deviceModel: String = String()
     var _networkProxy: Hermesh_Machine_V1_NetworkProxyStatus? = nil
+    var _update: Hermesh_Machine_V1_MachineUpdateStatus? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -2400,6 +2437,7 @@ nonisolated extension Hermesh_Machine_V1_MachineStatus: SwiftProtobuf.Message, S
       _deviceKind = source._deviceKind
       _deviceModel = source._deviceModel
       _networkProxy = source._networkProxy
+      _update = source._update
     }
   }
 
@@ -2440,6 +2478,7 @@ nonisolated extension Hermesh_Machine_V1_MachineStatus: SwiftProtobuf.Message, S
         case 24: try { try decoder.decodeSingularStringField(value: &_storage._deviceKind) }()
         case 25: try { try decoder.decodeSingularStringField(value: &_storage._deviceModel) }()
         case 26: try { try decoder.decodeSingularMessageField(value: &_storage._networkProxy) }()
+        case 27: try { try decoder.decodeSingularMessageField(value: &_storage._update) }()
         default: break
         }
       }
@@ -2518,6 +2557,9 @@ nonisolated extension Hermesh_Machine_V1_MachineStatus: SwiftProtobuf.Message, S
       try { if let v = _storage._networkProxy {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 26)
       } }()
+      try { if let v = _storage._update {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 27)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -2549,10 +2591,66 @@ nonisolated extension Hermesh_Machine_V1_MachineStatus: SwiftProtobuf.Message, S
         if _storage._deviceKind != rhs_storage._deviceKind {return false}
         if _storage._deviceModel != rhs_storage._deviceModel {return false}
         if _storage._networkProxy != rhs_storage._networkProxy {return false}
+        if _storage._update != rhs_storage._update {return false}
         return true
       }
       if !storagesAreEqual {return false}
     }
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Machine_V1_MachineUpdateStatus: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".MachineUpdateStatus"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}supported\0\u{3}available_version\0\u{1}phase\0\u{1}error\0\u{3}request_id\0\u{1}immediate\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBoolField(value: &self.supported) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.availableVersion) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.phase) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.error) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.requestID) }()
+      case 6: try { try decoder.decodeSingularBoolField(value: &self.immediate) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.supported != false {
+      try visitor.visitSingularBoolField(value: self.supported, fieldNumber: 1)
+    }
+    if !self.availableVersion.isEmpty {
+      try visitor.visitSingularStringField(value: self.availableVersion, fieldNumber: 2)
+    }
+    if !self.phase.isEmpty {
+      try visitor.visitSingularStringField(value: self.phase, fieldNumber: 3)
+    }
+    if !self.error.isEmpty {
+      try visitor.visitSingularStringField(value: self.error, fieldNumber: 4)
+    }
+    if !self.requestID.isEmpty {
+      try visitor.visitSingularStringField(value: self.requestID, fieldNumber: 5)
+    }
+    if self.immediate != false {
+      try visitor.visitSingularBoolField(value: self.immediate, fieldNumber: 6)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Machine_V1_MachineUpdateStatus, rhs: Hermesh_Machine_V1_MachineUpdateStatus) -> Bool {
+    if lhs.supported != rhs.supported {return false}
+    if lhs.availableVersion != rhs.availableVersion {return false}
+    if lhs.phase != rhs.phase {return false}
+    if lhs.error != rhs.error {return false}
+    if lhs.requestID != rhs.requestID {return false}
+    if lhs.immediate != rhs.immediate {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

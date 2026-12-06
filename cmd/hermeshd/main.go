@@ -250,6 +250,17 @@ A computer that runs no coding agents can approve instead: hermeshd device.`}
 			}
 			// The background updater (docs/machine-updates.md): after an
 			// update hermeshd stops, and its service starts the new program.
+			var runCancel context.CancelFunc
+			ctx, runCancel = context.WithCancel(ctx)
+			defer runCancel()
+			updMgr := update.NewManager(update.ManagerOptions{
+				DataDir:         dataDir,
+				Current:         machine.Version,
+				Logger:          log,
+				Restart:         runCancel,
+				ForceSupervised: update.TestBuild() && os.Getenv("HERMESH_TEST_SUPERVISED") == "1",
+			})
+			updMgr.Start(ctx)
 			autoUpdate := func(busy func() int) {
 				if !service.Supervised(dataDir) {
 					return
@@ -257,16 +268,16 @@ A computer that runs no coding agents can approve instead: hermeshd device.`}
 				if _, err := update.Dir(); err != nil { // the Windows app's, which updates it
 					return
 				}
-				var cancel context.CancelFunc
-				ctx, cancel = context.WithCancel(ctx)
 				go func() {
 					if update.Background(ctx, dataDir, machine.Version, busy, log) {
-						cancel()
+						runCancel()
 					}
 				}()
 			}
 			if ownerMode {
-				o, err := owner.Open(owner.Config{DataDir: filepath.Join(dataDir, "owner"), Logger: log, MachineConfig: machineConfig(), NoLocalMachine: noMachine})
+				mcfg := machineConfig()
+				mcfg.Updater = updMgr
+				o, err := owner.Open(owner.Config{DataDir: filepath.Join(dataDir, "owner"), Logger: log, MachineConfig: mcfg, NoLocalMachine: noMachine})
 				if err != nil {
 					return err
 				}
@@ -281,6 +292,7 @@ A computer that runs no coding agents can approve instead: hermeshd device.`}
 			}
 			cfg := machineConfig()
 			cfg.SelfErase = true
+			cfg.Updater = updMgr
 			n, err := machine.Open(cfg)
 			if err != nil {
 				return err

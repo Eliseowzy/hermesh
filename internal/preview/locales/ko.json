@@ -151,5 +151,7 @@
   "Disable %s on %s": "%[2]s에서 %[1]s 비활성화",
   "It is hidden from model pickers, mesh, MCP and CLI, and refused for new tasks.": "모델 선택기, Mesh, MCP 및 CLI에서 숨겨지며 새 작업 요청이 거부됩니다.",
   "Update network proxy for %s (%s)": "%[1]s의 네트워크 프록시 업데이트 (%[2]s)",
-  "Proxy: %s": "프록시: %s"
+  "Proxy: %s": "프록시: %s",
+  "Update Hermesh on %s": "%s의 Hermesh 업데이트",
+  "Downloads and installs the latest signed Hermesh release on this environment.": "이 환경에 서명된 최신 Hermesh 릴리스를 다운로드하여 설치합니다."
 }

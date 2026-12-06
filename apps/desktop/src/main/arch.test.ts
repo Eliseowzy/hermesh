@@ -26,6 +26,7 @@ test("gateway allows LocalService and SessionService RPCs while blocking signing
   assert.equal(allowed("/hermesh.session.v1.SessionService/GetSession"), true);
   assert.equal(allowed("/hermesh.local.v1.LocalService/WatchSigningRequests"), false);
   assert.equal(allowed("/hermesh.local.v1.LocalService/CompleteSigningRequest"), false);
+  assert.equal(allowed("/hermesh.local.v1.LocalService/ReportLocalUpdate"), false);
   assert.equal(allowed("/hermesh.relay.v1.RelayService/Connect"), false);
   assert.equal(allowed("/../hermesh.local.v1.LocalService/GetStatus"), false);
 
@@ -47,7 +48,7 @@ test("renderer and shared browser packages never import Node/Electron APIs or si
     path.join(repoRoot, "packages/her-protocol/src"),
   ];
   const forbiddenImport = /^\s*import\s+(?:[^"']*from\s+)?["'](?:electron|node:[^"']+|fs|net|child_process|http|https|os|tls)["']/m;
-  const forbiddenSigning = /\b(?:WatchSigningRequests|CompleteSigningRequest)\b/;
+  const forbiddenSigning = /\b(?:WatchSigningRequests|CompleteSigningRequest|ReportLocalUpdate)\b/;
 
   for (const root of roots) {
     for (const file of walkCodeFiles(root)) {

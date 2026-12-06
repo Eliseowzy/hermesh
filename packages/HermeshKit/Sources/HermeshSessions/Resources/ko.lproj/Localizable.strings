@@ -123,6 +123,9 @@
 "Wants to join as an environment" = "환경으로 참여 요청";
 "Wants to become a trusted device" = "신뢰할 수 있는 기기 등록 요청";
 "Wants to connect" = "연결 요청";
+"%@ updated" = "“%@” 업데이트 완료";
+"Now running Hermesh %@." = "Hermesh %@ 버전으로 업데이트되었습니다.";
+"%@ update failed" = "“%@” 업데이트 실패";
 /* A failed session's card: what happened to the coding agent (%@) */
 "%@ isn’t signed in" = "%@ 로그인되지 않음";
 "%@ is out of quota" = "%@의 한도가 소진되었습니다";

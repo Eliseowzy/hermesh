@@ -325,6 +325,79 @@ final class HermeshUITests: XCTestCase {
         }
     }
 
+    func testRemoteMachineUpdate() throws {
+        try join()
+        openMachines()
+        reach("machine-vps-1")
+        tap("machine-vps-1", timeout: 20)
+        reach("machine-update")
+        XCTAssertTrue(app.staticTexts["0.0.1"].exists)
+        XCTAssertTrue(app.buttons["machine-update"].exists)
+
+        // 1. Busy confirmation: 3 options ("空闲时更新", "立即中断并升级", "取消").
+        _ = try control("remote-update-busy", method: "POST")
+        sleep(1)
+        reach("machine-update")
+        tap("machine-update")
+        let busyAlert = app.alerts.firstMatch
+        XCTAssertTrue(busyAlert.waitForExistence(timeout: 10), "busy confirmation alert")
+        XCTAssertEqual(busyAlert.label, "「vps-1」当前有 1 个任务正在运行")
+        XCTAssertTrue(busyAlert.buttons["空闲时更新"].exists)
+        XCTAssertTrue(busyAlert.buttons["立即中断并升级"].exists)
+        XCTAssertTrue(busyAlert.buttons["取消"].exists)
+        busyAlert.buttons["取消"].tap()
+        XCTAssertTrue(busyAlert.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["machine-update"].exists)
+
+        tap("machine-update")
+        XCTAssertTrue(busyAlert.waitForExistence(timeout: 10))
+        XCTAssertEqual(busyAlert.label, "「vps-1」当前有 1 个任务正在运行")
+        busyAlert.buttons["空闲时更新"].tap()
+        XCTAssertTrue(busyAlert.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["machine-update"].exists)
+        let updating = app.descendants(matching: .any)["machine-updating"].firstMatch
+        XCTAssertTrue(updating.waitForExistence(timeout: 10))
+
+        let ver2 = app.staticTexts["0.0.2"]
+        let deadline = Date().addingTimeInterval(60)
+        while !ver2.exists && Date() < deadline {
+            XCTAssertFalse(app.buttons["machine-offline"].exists, "no offline banner while restarting for update")
+            usleep(300_000)
+        }
+        XCTAssertTrue(ver2.exists, "vps-1 updated to 0.0.2")
+        XCTAssertTrue(updating.waitForNonExistence(timeout: 15))
+        XCTAssertFalse(app.buttons["machine-update"].exists)
+
+        // 2. Idle confirmation (2 options) + background APNs push notification routing back to vps-1.
+        let beforePushed = try control("pushed")["pushed"] as? Int ?? 0
+        _ = try control("remote-update-publish?v=0.0.3", method: "POST")
+        XCTAssertTrue(app.buttons["machine-update"].waitForExistence(timeout: 30))
+        reach("machine-update")
+        tap("machine-update")
+        let idleAlert = app.alerts["升级「vps-1」上的 Hermesh？"]
+        XCTAssertTrue(idleAlert.waitForExistence(timeout: 5))
+        XCTAssertTrue(idleAlert.buttons["更新"].exists && idleAlert.buttons["取消"].exists)
+        XCTAssertFalse(idleAlert.buttons["立即中断并升级"].exists)
+        idleAlert.buttons["更新"].tap()
+        XCTAssertTrue(updating.waitForExistence(timeout: 5))
+
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        tap("close")
+        XCUIDevice.shared.press(.home)
+        try waitFor("the relay sends machine_updated push") {
+            (try self.control("pushed")["pushed"] as? Int ?? 0) > beforePushed ? true : nil
+        }
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let banner = springboard.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@ OR label CONTAINS %@", "vps-1", "有事需要你处理", "Something needs you")).firstMatch
+        XCTAssertTrue(banner.waitForExistence(timeout: 60), "the machine_updated notification arrives")
+        banner.tap()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+        XCTAssertTrue(app.navigationBars["vps-1"].waitForExistence(timeout: 20), "tapping notification opens vps-1 page")
+        reach("env-remove")
+        XCTAssertTrue(app.staticTexts["0.0.3"].waitForExistence(timeout: 20))
+    }
+
     func testAntigravitySetup() throws {
         try join()
         openMachines()

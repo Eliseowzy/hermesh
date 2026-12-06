@@ -984,6 +984,14 @@ public nonisolated struct Hermesh_Identity_V1_AdminCommand: Sendable {
     set {command = .setNetworkProxy(newValue)}
   }
 
+  public var updateMachine: Hermesh_Identity_V1_UpdateMachine {
+    get {
+      if case .updateMachine(let v)? = command {return v}
+      return Hermesh_Identity_V1_UpdateMachine()
+    }
+    set {command = .updateMachine(newValue)}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public nonisolated enum OneOf_Command: Equatable, Sendable {
@@ -1003,12 +1011,27 @@ public nonisolated struct Hermesh_Identity_V1_AdminCommand: Sendable {
     case openScreen(Hermesh_Identity_V1_OpenScreen)
     case setAgentEnabled(Hermesh_Identity_V1_SetAgentEnabled)
     case setNetworkProxy(Hermesh_Identity_V1_SetNetworkProxy)
+    case updateMachine(Hermesh_Identity_V1_UpdateMachine)
 
   }
 
   public init() {}
 
   fileprivate var _expiresAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+}
+
+/// UpdateMachine asks target_machine_id to update Hermesh to the latest signed
+/// release (now, or once no tasks are running).
+public nonisolated struct Hermesh_Identity_V1_UpdateMachine: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var whenIdle: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
 }
 
 /// Owner-signed request. The target chooses the package and executable.
@@ -2378,7 +2401,7 @@ nonisolated extension Hermesh_Identity_V1_EraseAck: SwiftProtobuf.Message, Swift
 
 nonisolated extension Hermesh_Identity_V1_AdminCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".AdminCommand"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}owner_id\0\u{3}command_id\0\u{3}target_machine_id\0\u{3}expires_at\0\u{4}\u{6}add_project\0\u{3}remove_project\0\u{4}\u{2}set_paused\0\u{3}set_name\0\u{3}set_agent_defaults\0\u{3}set_her\0\u{3}set_her_assistant_mode\0\u{3}set_her_command_connector\0\u{3}create_folder\0\u{3}set_max_runtime_mode\0\u{3}set_workspace_policy\0\u{3}maintain_provider\0\u{3}set_screen_policy\0\u{3}open_screen\0\u{3}set_agent_enabled\0\u{3}set_network_proxy\0\u{b}rename_machine\0\u{c}\u{c}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}owner_id\0\u{3}command_id\0\u{3}target_machine_id\0\u{3}expires_at\0\u{4}\u{6}add_project\0\u{3}remove_project\0\u{4}\u{2}set_paused\0\u{3}set_name\0\u{3}set_agent_defaults\0\u{3}set_her\0\u{3}set_her_assistant_mode\0\u{3}set_her_command_connector\0\u{3}create_folder\0\u{3}set_max_runtime_mode\0\u{3}set_workspace_policy\0\u{3}maintain_provider\0\u{3}set_screen_policy\0\u{3}open_screen\0\u{3}set_agent_enabled\0\u{3}set_network_proxy\0\u{3}update_machine\0\u{b}rename_machine\0\u{c}\u{c}\u{1}")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2395,7 +2418,7 @@ nonisolated extension Hermesh_Identity_V1_AdminCommand: SwiftProtobuf.Message, S
         var hadOneofValue = false
         if let current = self.command {
           hadOneofValue = true
-          if case .addProject(let m) = current {v = m}
+          if case .addProject(let m) = current {v = m; self.command = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -2408,7 +2431,7 @@ nonisolated extension Hermesh_Identity_V1_AdminCommand: SwiftProtobuf.Message, S
         var hadOneofValue = false
         if let current = self.command {
           hadOneofValue = true
-          if case .removeProject(let m) = current {v = m}
+          if case .removeProject(let m) = current {v = m; self.command = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -2421,7 +2444,7 @@ nonisolated extension Hermesh_Identity_V1_AdminCommand: SwiftProtobuf.Message, S
         var hadOneofValue = false
         if let current = self.command {
           hadOneofValue = true
-          if case .setPaused(let m) = current {v = m}
+          if case .setPaused(let m) = current {v = m; self.command = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -2434,7 +2457,7 @@ nonisolated extension Hermesh_Identity_V1_AdminCommand: SwiftProtobuf.Message, S
         var hadOneofValue = false
         if let current = self.command {
           hadOneofValue = true
-          if case .setName(let m) = current {v = m}
+          if case .setName(let m) = current {v = m; self.command = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -2447,7 +2470,7 @@ nonisolated extension Hermesh_Identity_V1_AdminCommand: SwiftProtobuf.Message, S
         var hadOneofValue = false
         if let current = self.command {
           hadOneofValue = true
-          if case .setAgentDefaults(let m) = current {v = m}
+          if case .setAgentDefaults(let m) = current {v = m; self.command = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -2460,7 +2483,7 @@ nonisolated extension Hermesh_Identity_V1_AdminCommand: SwiftProtobuf.Message, S
         var hadOneofValue = false
         if let current = self.command {
           hadOneofValue = true
-          if case .setHer(let m) = current {v = m}
+          if case .setHer(let m) = current {v = m; self.command = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -2473,7 +2496,7 @@ nonisolated extension Hermesh_Identity_V1_AdminCommand: SwiftProtobuf.Message, S
         var hadOneofValue = false
         if let current = self.command {
           hadOneofValue = true
-          if case .setHerAssistantMode(let m) = current {v = m}
+          if case .setHerAssistantMode(let m) = current {v = m; self.command = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -2486,7 +2509,7 @@ nonisolated extension Hermesh_Identity_V1_AdminCommand: SwiftProtobuf.Message, S
         var hadOneofValue = false
         if let current = self.command {
           hadOneofValue = true
-          if case .setHerCommandConnector(let m) = current {v = m}
+          if case .setHerCommandConnector(let m) = current {v = m; self.command = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -2499,7 +2522,7 @@ nonisolated extension Hermesh_Identity_V1_AdminCommand: SwiftProtobuf.Message, S
         var hadOneofValue = false
         if let current = self.command {
           hadOneofValue = true
-          if case .createFolder(let m) = current {v = m}
+          if case .createFolder(let m) = current {v = m; self.command = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -2512,7 +2535,7 @@ nonisolated extension Hermesh_Identity_V1_AdminCommand: SwiftProtobuf.Message, S
         var hadOneofValue = false
         if let current = self.command {
           hadOneofValue = true
-          if case .setMaxRuntimeMode(let m) = current {v = m}
+          if case .setMaxRuntimeMode(let m) = current {v = m; self.command = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -2525,7 +2548,7 @@ nonisolated extension Hermesh_Identity_V1_AdminCommand: SwiftProtobuf.Message, S
         var hadOneofValue = false
         if let current = self.command {
           hadOneofValue = true
-          if case .setWorkspacePolicy(let m) = current {v = m}
+          if case .setWorkspacePolicy(let m) = current {v = m; self.command = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -2538,7 +2561,7 @@ nonisolated extension Hermesh_Identity_V1_AdminCommand: SwiftProtobuf.Message, S
         var hadOneofValue = false
         if let current = self.command {
           hadOneofValue = true
-          if case .maintainProvider(let m) = current {v = m}
+          if case .maintainProvider(let m) = current {v = m; self.command = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -2551,7 +2574,7 @@ nonisolated extension Hermesh_Identity_V1_AdminCommand: SwiftProtobuf.Message, S
         var hadOneofValue = false
         if let current = self.command {
           hadOneofValue = true
-          if case .setScreenPolicy(let m) = current {v = m}
+          if case .setScreenPolicy(let m) = current {v = m; self.command = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -2564,7 +2587,7 @@ nonisolated extension Hermesh_Identity_V1_AdminCommand: SwiftProtobuf.Message, S
         var hadOneofValue = false
         if let current = self.command {
           hadOneofValue = true
-          if case .openScreen(let m) = current {v = m}
+          if case .openScreen(let m) = current {v = m; self.command = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -2577,7 +2600,7 @@ nonisolated extension Hermesh_Identity_V1_AdminCommand: SwiftProtobuf.Message, S
         var hadOneofValue = false
         if let current = self.command {
           hadOneofValue = true
-          if case .setAgentEnabled(let m) = current {v = m}
+          if case .setAgentEnabled(let m) = current {v = m; self.command = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -2590,12 +2613,25 @@ nonisolated extension Hermesh_Identity_V1_AdminCommand: SwiftProtobuf.Message, S
         var hadOneofValue = false
         if let current = self.command {
           hadOneofValue = true
-          if case .setNetworkProxy(let m) = current {v = m}
+          if case .setNetworkProxy(let m) = current {v = m; self.command = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
           if hadOneofValue {try decoder.handleConflictingOneOf()}
           self.command = .setNetworkProxy(v)
+        }
+      }()
+      case 27: try {
+        var v: Hermesh_Identity_V1_UpdateMachine?
+        var hadOneofValue = false
+        if let current = self.command {
+          hadOneofValue = true
+          if case .updateMachine(let m) = current {v = m; self.command = nil}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.command = .updateMachine(v)
         }
       }()
       default: break
@@ -2685,6 +2721,10 @@ nonisolated extension Hermesh_Identity_V1_AdminCommand: SwiftProtobuf.Message, S
       guard case .setNetworkProxy(let v)? = self.command else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 26)
     }()
+    case .updateMachine?: try {
+      guard case .updateMachine(let v)? = self.command else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 27)
+    }()
     case nil: break
     }
     try unknownFields.traverse(visitor: &visitor)
@@ -2696,6 +2736,36 @@ nonisolated extension Hermesh_Identity_V1_AdminCommand: SwiftProtobuf.Message, S
     if lhs.targetMachineID != rhs.targetMachineID {return false}
     if lhs._expiresAt != rhs._expiresAt {return false}
     if lhs.command != rhs.command {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Identity_V1_UpdateMachine: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".UpdateMachine"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}when_idle\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBoolField(value: &self.whenIdle) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.whenIdle != false {
+      try visitor.visitSingularBoolField(value: self.whenIdle, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Identity_V1_UpdateMachine, rhs: Hermesh_Identity_V1_UpdateMachine) -> Bool {
+    if lhs.whenIdle != rhs.whenIdle {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -3329,7 +3399,7 @@ nonisolated extension Hermesh_Identity_V1_Credentials: SwiftProtobuf.Message, Sw
         var hadOneofValue = false
         if let current = self.subject {
           hadOneofValue = true
-          if case .machineCert(let m) = current {v = m}
+          if case .machineCert(let m) = current {v = m; self.subject = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -3342,7 +3412,7 @@ nonisolated extension Hermesh_Identity_V1_Credentials: SwiftProtobuf.Message, Sw
         var hadOneofValue = false
         if let current = self.subject {
           hadOneofValue = true
-          if case .grant(let m) = current {v = m}
+          if case .grant(let m) = current {v = m; self.subject = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -3355,7 +3425,7 @@ nonisolated extension Hermesh_Identity_V1_Credentials: SwiftProtobuf.Message, Sw
         var hadOneofValue = false
         if let current = self.subject {
           hadOneofValue = true
-          if case .deviceCert(let m) = current {v = m}
+          if case .deviceCert(let m) = current {v = m; self.subject = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {

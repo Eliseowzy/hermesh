@@ -1,7 +1,7 @@
 import { clone, create } from "@bufbuild/protobuf";
 import { PairingKind } from "@hermesh/proto/identity";
 import { MachineSchema, PairingDetailsSchema } from "@hermesh/proto/local";
-import { HerLatestKind, HerLatestSchema, HerStatusSchema } from "@hermesh/proto/machine";
+import { HerLatestKind, HerLatestSchema, HerStatusSchema, MachineStatusSchema, MachineUpdateStatusSchema } from "@hermesh/proto/machine";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import {
   DiffStatSchema,
@@ -26,8 +26,10 @@ import {
   noticeExcerpt,
   noticeSnapshot,
   noticeSnapshots,
+  newerVersion,
   pairingNotice,
   requestNotice,
+  stepMachineUpdates,
   turnDoneBody,
   type NoticeItem,
 } from "./notices";
@@ -312,5 +314,127 @@ describe("Her notices", () => {
     expect(herNotices(before, [env("m1", "Mac mini", 5, { text: "以前的", seconds: -60 })])).toEqual([]);
     expect(herNotices(before, [env("m1", "Mac mini", 5, { text: "新的", seconds: 0 }, false)])).toEqual([]);
     expect(herSnapshots([env("m1", "Mac mini", 5, null, false)]).size).toBe(0);
+  });
+});
+
+describe("machine update notices", () => {
+  const machineAt = (version: string, online: boolean, phase = "", error = "", requestId = "") =>
+    create(MachineSchema, {
+      machineId: "m1",
+      machineName: "Mac mini",
+      online,
+      version,
+      status: online
+        ? create(MachineStatusSchema, {
+            version,
+            update: create(MachineUpdateStatusSchema, { supported: true, phase, error, requestId }),
+          })
+        : undefined,
+    });
+
+  test("newerVersion compares semver numerically and skips dev builds when onlyReleased is set", () => {
+    expect(newerVersion("0.10.0", "0.9.1")).toBe(true);
+    expect(newerVersion("0.9.1", "0.10.0")).toBe(false);
+    expect(newerVersion("1.0.0", "1.0.0-beta.1")).toBe(true);
+    expect(newerVersion("0.2.0", "0.1.0-dev", true)).toBe(false);
+    expect(newerVersion("0.2.0", "0.0.0", true)).toBe(false);
+    expect(newerVersion("0.2.0", "0.1.0", true)).toBe(true);
+  });
+
+  test("stepMachineUpdates bridges the restart offline gap and notifies once on upgrade or failure", () => {
+    const t0 = 1_000_000;
+    const s1 = stepMachineUpdates(new Map(), new Set(), [machineAt("0.1.0", true, "waiting", "", "r1")], t0);
+    expect(s1.notices).toEqual([]);
+    expect(s1.next.get("m1")?.phase).toBe("waiting");
+
+    // Machine disconnects while restarting into 0.2.0.
+    const s2 = stepMachineUpdates(s1.next, s1.failures, [machineAt("0.1.0", false)], t0 + 5_000);
+    expect(s2.notices).toEqual([]);
+    expect(s2.next.has("m1")).toBe(true);
+
+    // Intermediate Relay frame: online=true, but status has not arrived yet (m.version still 0.1.0, status undefined).
+    const s2b = stepMachineUpdates(
+      s2.next,
+      s2.failures,
+      [create(MachineSchema, { machineId: "m1", machineName: "Mac mini", online: true, version: "0.1.0" })],
+      t0 + 8_000,
+    );
+    expect(s2b.notices).toEqual([]);
+    expect(s2b.next.has("m1")).toBe(true);
+
+    // Machine GetInfo arrives running 0.2.0.
+    const s3 = stepMachineUpdates(s2b.next, s2b.failures, [machineAt("0.2.0", true)], t0 + 10_000);
+    expect(s3.notices).toEqual([
+      {
+        kind: "updated",
+        machineId: "m1",
+        title: "「Mac mini」升级完成",
+        body: "已升级至 Hermesh 0.2.0。",
+      },
+    ]);
+    expect(s3.next.size).toBe(0);
+
+    // Subsequent watch frames do not duplicate the completion notice.
+    const s4 = stepMachineUpdates(s3.next, s3.failures, [machineAt("0.2.0", true)], t0 + 15_000);
+    expect(s4.notices).toEqual([]);
+
+    // Failure after an active update notifies once per requestId/error.
+    const f1 = stepMachineUpdates(new Map(), new Set(), [machineAt("0.2.0", true, "updating", "", "r2")], t0 + 20_000);
+    const f2 = stepMachineUpdates(f1.next, f1.failures, [machineAt("0.2.0", true, "failed", "checksum mismatch", "r2")], t0 + 22_000);
+    expect(f2.notices).toEqual([
+      {
+        kind: "failed",
+        machineId: "m1",
+        title: "「Mac mini」升级失败",
+        body: "checksum mismatch",
+      },
+    ]);
+    const f3 = stepMachineUpdates(new Map([["m1", f1.next.get("m1")!]]), f2.failures, [machineAt("0.2.0", true, "failed", "checksum mismatch", "r2")], t0 + 25_000, f2.seenStatus);
+    expect(f3.notices).toEqual([]);
+
+    // Cold-start snapshot with an already-failed machine is seeded silently (even if Relay frame arrived before status).
+    const c1 = stepMachineUpdates(
+      new Map(),
+      new Set(),
+      [create(MachineSchema, { machineId: "m2", machineName: "VPS", online: true, version: "0.2.0" })],
+      t0 + 30_000,
+    );
+    const c2 = stepMachineUpdates(
+      c1.next,
+      c1.failures,
+      [create(MachineSchema, {
+        machineId: "m2",
+        machineName: "VPS",
+        online: true,
+        version: "0.2.0",
+        status: { version: "0.2.0", update: { supported: true, phase: "failed", error: "old error", requestId: "r_old" } },
+      })],
+      t0 + 30_100,
+      c1.seenStatus,
+    );
+    expect(c2.notices).toEqual([]);
+
+    // Fast instant failure (<5ms, skipping intermediate "updating" frame) on an already-observed machine still notifies!
+    const c3 = stepMachineUpdates(
+      c2.next,
+      c2.failures,
+      [create(MachineSchema, {
+        machineId: "m2",
+        machineName: "VPS",
+        online: true,
+        version: "0.2.0",
+        status: { version: "0.2.0", update: { supported: true, phase: "failed", error: "HTTP 503", requestId: "r_fast" } },
+      })],
+      t0 + 35_000,
+      c2.seenStatus,
+    );
+    expect(c3.notices).toEqual([
+      {
+        kind: "failed",
+        machineId: "m2",
+        title: "「VPS」升级失败",
+        body: "HTTP 503",
+      },
+    ]);
   });
 });

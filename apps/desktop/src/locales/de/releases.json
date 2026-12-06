@@ -3,6 +3,22 @@
     "improvements": [],
     "fixes": []
   },
+  "0.7.0": {
+    "improvements": [
+      "Projektaufgaben lassen sich auf Desktop und iPhone in eine andere Online-Umgebung verschieben und nahtlos fortsetzen – inklusive Verlauf, Branch, uncommitteter Änderungen und ignorierter Dateien. Ziehe eine Aufgabe auf eine andere Umgebung (oder auf dem iPhone auf eine Umgebungs-Pille oben in „Alle Aufgaben“), wähle die Umgebungs-Pille in der Kopfzeile oder „Fortsetzen auf“ im Aufgabenmenü; auf dem iPhone öffnet sich nach kurzer Bestätigung direkt die fortgesetzte Aufgabe.",
+      "Aufgaben lassen sich in Seitenleiste und „Alle Aufgaben“ auf Desktop und iPhone in jeder Gruppierung per Ziehen neu anordnen und über „Sortieren → Eigene Reihenfolge zurücksetzen“ jederzeit zurückstellen.",
+      "Hermesh auf entfernten Linux-, Windows- und macOS-Umgebungen mit einem Klick direkt von Desktop und iPhone aktualisieren – ganz ohne SSH.",
+      "Durchläufe heben geänderte Dateien als kompakte Ergebnis-Pillen hervor und gruppieren Änderungen im Seitenpanel nach Ordnern; ganze Antworten lassen sich mit einem Klick kopieren, Text in Sitzungen und Her-Unterhaltungen auf dem iPhone direkt oder vollständig auswählen, und sicheres GitHub-Flavored-Markdown-HTML (<details>, <kbd>, <sub>, <sup>, Tabellen) wird sauber dargestellt.",
+      "Klarere Aufgabenlisten und Umgebungs-Badges auf Desktop und iPhone: Coding-Aufgaben bleiben rein textbasiert, Hers Avatar kennzeichnet nur Her-Unterhaltungen, laufende Aufgaben zeigen am Ende eine Drei-Punkte-Welle, Hardware-Badges nutzen einzeilige Statuspunkte, und Aktionen in Hers Vorschau wandern in die Symbolleiste.",
+      "Coding-Sitzungen enthalten eine vorauthentifizierte hermesh-CLI zum Prüfen früherer Aufgaben über Umgebungen hinweg und zum Benachrichtigen externer Agenten, während Her Mesh-Tools bei Bedarf über tool_search lädt, um den Kontext schlank zu halten."
+    ],
+    "fixes": [
+      "Ausgewählte Berechtigungsmodi bleiben zuverlässig gespeichert und synchronisieren sich live mit offenen Freigaben und Her.",
+      "Aufgaben direkt im Projektordner schützen vor Branch-Wechseln mit uncommitteten Änderungen, benennen Einrichtungsfehler klar und spielen Prompts beim Wiederholen zuverlässig erneut ab.",
+      "Hintergrundaufgaben teilen plattformübergreifend Lebenszyklus und Zeitstempel, und Linux-Umgebungen setzen cgroup-v2-Speichergrenzen, OOM-Erkennung, Ausgabelimits im Terminal sowie sauberes Beenden von Kindprozessen durch.",
+      "Das Speichern von Vorschaubildern in Fotos auf dem iPhone führt nicht mehr zum Absturz, TestAgent übernimmt konfigurierte Agent-Standards, und Modellnamen von DeepSeek Harness werden in Menüs sauber angezeigt."
+    ]
+  },
   "0.6.0": {
     "improvements": [
       "Auf dem iPhone wird das Telefon bei einer laufenden Aufgabe nicht mehr heiß: Animationen, die sichtbar bleiben, während ein Agent arbeitet (Fortschrittszeichen, Hers Katze, Aktivitätsbalken, Ladeplatzhalter), spielt jetzt das System ab, ohne die App zu belasten; gestreamte Antworten aktualisieren die Seite in gleichmäßigen Schritten, und eine Layout-Schleife in langen Her-Unterhaltungen mit breiten Tabellen ist behoben. In unseren Messungen braucht die App bei einer offenen Her-Unterhaltung oder einer ruhenden Aufgabe etwa ein Zehntel der CPU, beim Streamen einer Antwort etwa die Hälfte – bei gleichem Aussehen.",

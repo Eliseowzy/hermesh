@@ -3,6 +3,22 @@
     "improvements": [],
     "fixes": []
   },
+  "0.7.0": {
+    "improvements": [
+      "Move any project task to another online environment and continue where you left off, on Desktop and iPhone: its transcript, branch, uncommitted changes and ignored files come along. Drag a task onto another environment (or an environment filter pill at the top of All Tasks on iPhone), pick from the environment pill in the task header, or choose \"Continue On\" from any task's menu; iPhone asks to confirm before moving and opens the continued task directly.",
+      "Drag tasks to reorder them within any group in the sidebar and All Tasks on both Desktop and iPhone, with \"Reset Custom Order\" under Sort to return to automatic ordering.",
+      "Upgrade Hermesh on remote Linux, Windows and macOS environments in one click from Desktop and iPhone without signing in over SSH.",
+      "Each turn surfaces changed files as inline deliverable pills and groups changes by directory in the side panel; copy a full turn reply in one click or tap, select any passage directly in Session and Her conversations on iPhone (with WeChat-style full-message selection in Her), and read safe GitHub-Flavored Markdown HTML (<details>, <kbd>, <sub>, <sup> and tables) cleanly.",
+      "Cleaner session lists and environment badges across Desktop and iPhone: coding task rows stay text-only while Her's avatar marks Her conversations, running tasks show a trailing three-dot wave, hardware craft badges pair with single-line status dots, and Her's delivery preview actions move to the toolbar.",
+      "Coding sessions include a pre-authenticated hermesh CLI to inspect past tasks across environments and message external agents, while Her loads mesh tools on demand via tool_search to keep context lean."
+    ],
+    "fixes": [
+      "Permission mode choices persist reliably across sessions and sync live with pending approvals and Her.",
+      "In-place workspace tasks guard against switching branches with uncommitted changes, explain workspace setup failures clearly, and replay prompts reliably when retrying.",
+      "Background tasks share unified lifecycle and timestamps across platforms, and Linux environments enforce cgroup v2 memory guardrails, OOM reporting, terminal output caps and clean child-process teardown.",
+      "Saving previewed images to Photos on iPhone no longer crashes, TestAgent honors configured agent defaults, and DeepSeek Harness model names display cleanly in menus."
+    ]
+  },
   "0.6.0": {
     "improvements": [
       "On the iPhone, a running session no longer heats the phone: animations that stay on screen while an agent works (progress marks, Her's cat, activity bars, loading placeholders) are now played by the system at no cost to the app, streamed replies update the page in paced steps, and a layout loop on long Her conversations with wide tables is gone. In our measurements the app uses about a tenth of the CPU it did on an open Her conversation or an idle session, and about half while a reply streams, with the same look.",

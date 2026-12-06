@@ -106,9 +106,13 @@ pub(crate) fn owed(history: &History, own_notes: impl Fn(&ToolCall) -> bool) -> 
                     sent = true;
                     continue;
                 }
-                // Starting an agent or telling it something gives the owner nothing to hear, and a
-                // message the tool refused is nothing that came of the work.
-                if !matches!(result.tool_name.as_str(), "spawn_agent" | "send_message" | SEND_TO_USER) {
+                // Starting an agent, telling it something, or looking up tool definitions gives
+                // the owner nothing to hear, and a message the tool refused is nothing that came
+                // of the work.
+                if !matches!(
+                    result.tool_name.as_str(),
+                    "spawn_agent" | "send_message" | crate::mcp::tools::SEARCH_TOOL | SEND_TO_USER
+                ) {
                     results.push(&result.call_id);
                 }
             }

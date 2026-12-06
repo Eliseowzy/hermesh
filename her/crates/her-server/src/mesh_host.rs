@@ -1,8 +1,7 @@
 //! The mesh host: a connection that called `mesh/host` gives a bot's own conversation the `mesh`
-//! group of tools (resident in the tool list for a bot's own conversation, deferred for routine
-//! runs). The kernel sends it `mesh/describe` before the user is asked about a call that writes
-//! and `mesh/call` to run a tool, and it sends `mesh/news`, which wakes the bot's conversation.
-//! The group's words are all the host's.
+//! group of deferred tools. The kernel sends it `mesh/describe` before the user is asked about a
+//! call that writes and `mesh/call` to run a tool, and it sends `mesh/news`, which wakes the
+//! bot's conversation. The group's words are all the host's.
 
 use async_trait::async_trait;
 use her_core::mesh::MeshHost;

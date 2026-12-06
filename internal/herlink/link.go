@@ -258,7 +258,7 @@ func formatEnvironment(top topology) string {
 		}
 		b.WriteString("]\n")
 	}
-	b.WriteString("Prefer these coding agents (`mesh` tools: `session_start`, `project_list`, `session_list`, `session_search`, `work_summary`) over `spawn_agent` or `bash` for any coding, debugging, repo/test, computer, session-history or work-summary task. (Async in routines too: `<session_news>` wakes you.)")
+	b.WriteString("Prefer these coding agents (`mesh` group — ALWAYS load definitions & rules first via `tool_search` with `server: \"mesh\"`, never guess `call_tool` directly) over `spawn_agent` or `bash` for any coding, debugging, repo/test, computer, session-history or work-summary task; keep `spawn_agent` and local tools for general research and files in your own folder. (Never poll after starting: `<session_news>` wakes you, including in routines.)")
 	return b.String()
 }
 

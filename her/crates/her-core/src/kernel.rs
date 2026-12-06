@@ -243,18 +243,9 @@ fn launch(launch: Launch) -> (Kernel, Arc<Session>) {
     let routine_run = launch.sub_agent && role == AgentRole::None;
     let mesh = launch.deps.mesh.clone().map(|host| Arc::new(MeshLink::new(host, routine_run)));
     let mut starting = crate::deferred::Deferred::of(&settings, pool.is_some(), embedded, launch.deps.docs.is_some(), role, connectors);
-    let mut starting_mesh = None;
-    if let Some(group) = mesh.as_ref().and_then(|mesh| mesh.group()) {
-        if launch.sub_agent {
-            starting.groups.push(group);
-        } else {
-            starting_mesh = Some(Arc::new(group));
-        }
-    }
+    starting.groups.extend(mesh.as_ref().and_then(|mesh| mesh.group()));
     let deferred: crate::deferred::DeferredCell = Arc::new(Mutex::new(Arc::new(starting)));
-    let resident_mesh: crate::mesh::ResidentMeshCell = Arc::new(Mutex::new(starting_mesh));
-    let base_tools = mcp::base_tools(&launch.deps.tools, launch.mcp.as_ref(), &deferred, &resident_mesh, &shown);
-    let initial_tools = mcp::with_resident_mesh(&base_tools, &resident_mesh);
+    let base_tools = mcp::base_tools(&launch.deps.tools, launch.mcp.as_ref(), &deferred, &shown);
     let skill_roots =
         crate::protected::skill_locations(&launch.config.skills, &launch.home, launch.deps.env.cwd());
     let tool_state = Arc::new(her_tools::SessionState::default());
@@ -308,7 +299,7 @@ fn launch(launch: Launch) -> (Kernel, Arc<Session>) {
     let session = Arc::new(Session {
         id: launch.id.clone(),
         llm: launch.deps.llm,
-        tools: Mutex::new(initial_tools),
+        tools: Mutex::new(base_tools.clone()),
         core_tools: launch.deps.tools.clone(),
         base_tools: Mutex::new(base_tools),
         // The first request after a start or a resume brings the prompt up to the tools.
@@ -321,7 +312,6 @@ fn launch(launch: Launch) -> (Kernel, Arc<Session>) {
         mcp_settled: AtomicBool::new(false),
         mcp_shown: shown,
         deferred,
-        resident_mesh,
         env: launch.deps.env,
         hooks,
         emitter,
@@ -610,15 +600,12 @@ struct BuiltPrompt {
     warnings: Vec<String>,
 }
 
-/// The deferred built-in tools a main session starts with, for the catalog in its first prompt.
+/// The deferred built-in tools a session starts with, for the catalog in its first prompt.
 fn starting_deferred(deps: &KernelDeps, system: &SystemCell, tree: bool) -> crate::deferred::Deferred {
     let embedded = deps.browser_pool.as_ref().is_some_and(|p| p.has_host());
-    crate::deferred::Deferred::of(&system.get(), deps.browser_pool.is_some(), embedded, deps.docs.is_some(), main_role(tree), deps.connectors.is_some())
-}
-
-/// The resident `mesh` group a main bot session starts with, when its host already offers tools.
-fn starting_mesh(deps: &KernelDeps) -> Option<crate::deferred::Group> {
-    deps.mesh.clone().and_then(|host| MeshLink::new(host, false).group())
+    let mut deferred = crate::deferred::Deferred::of(&system.get(), deps.browser_pool.is_some(), embedded, deps.docs.is_some(), main_role(tree), deps.connectors.is_some());
+    deferred.groups.extend(deps.mesh.clone().and_then(|host| MeshLink::new(host, false).group()));
+    deferred
 }
 
 /// The tools a session starts with, before MCP: what its prompt describes. The browsers' and
@@ -716,7 +703,7 @@ impl Kernel {
         });
         let created = deps.store.create(&header)?;
         let model_ref = resolved.model.reference();
-        let mcp_section = mcp::prompt_section(mcp.as_ref(), &starting_deferred(&deps, &system, agents.is_some()), starting_mesh(&deps).as_ref());
+        let mcp_section = mcp::prompt_section(mcp.as_ref(), &starting_deferred(&deps, &system, agents.is_some()));
         // The level asked for, when the model offers it; else the provider decides. A level
         // asked for is remembered for the model, as one chosen in a session is (§18).
         let thinking = resolved.model.resolve_thinking(opts.thinking);
@@ -948,7 +935,7 @@ impl Kernel {
             )?;
             sub_agent = Some(built.text);
         }
-        let mcp_section = mcp::prompt_section(mcp.as_ref(), &starting_deferred(&deps, &system, agents.is_some()), starting_mesh(&deps).as_ref());
+        let mcp_section = mcp::prompt_section(mcp.as_ref(), &starting_deferred(&deps, &system, agents.is_some()));
         let mut state = SessionState::new(
             history,
             mcp::compose(&system_prompt, mcp_section.as_deref()).into(),

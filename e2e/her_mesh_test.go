@@ -78,7 +78,7 @@ func tellHerDetails(t *testing.T, env *herEnvironment, text, decision, want stri
 			asked = append(asked, e)
 			herCall(t, env, op.ConnectionId, "session/op", map[string]any{"session_id": session,
 				"op": map[string]any{"type": "approval", "call_id": e.CallID, "decision": map[string]string{"type": decision}}})
-		case e.Type == "tool_completed" && e.Result.ToolName != "send_to_user" && e.Result.ToolName != "tool_search":
+		case e.Type == "tool_completed" && e.Result.ToolName == "call_tool":
 			details = e.Result.Details
 		case e.Type == "tool_started" && e.Name == "send_to_user" && strings.Contains(e.Args.Text, want):
 			return asked, e.Args.Text, details

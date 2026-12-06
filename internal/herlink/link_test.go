@@ -413,15 +413,12 @@ func TestEnvironmentFormattingAndOfflinePreservation(t *testing.T) {
 	env0 := l.Group().Environment
 	for _, want := range []string{
 		"- studio-m3 (macos, this computer): agents [codex, antigravity]; projects [studio-m3/nebula-pay (worktree), studio-m3/homebook (in_place, git), studio-m3/ops-playbook (in_place)]",
-		"`mesh` tools",
-		"`session_start`",
+		"`mesh` group",
+		"`tool_search`",
 	} {
 		if !strings.Contains(env0, want) {
 			t.Fatalf("local environment lacks %q:\n%s", want, env0)
 		}
-	}
-	if strings.Contains(env0, "tool_search") {
-		t.Fatalf("local environment should not direct Her to tool_search for resident mesh tools:\n%s", env0)
 	}
 
 	// Seeing a remote machine via project_list adds it and persists across restarts.

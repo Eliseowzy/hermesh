@@ -106,8 +106,7 @@ async fn her_uses_the_hosts_tools_asks_about_its_writes_and_is_woken_by_its_news
     let events = until(&mut wire, ended).await;
     assert_eq!(sent(&events), ["mesh failed: Unknown tool 'start'. Use tool_search to find tools."]);
 
-    // The host gives the group: the conversation that is already running gets `start` and `look`
-    // directly in its tool list without needing `tool_search`.
+    // The host gives the group: the conversation that is already running has it in <deferred_tools>.
     let group = json!({
         "summary": "Work in the user's other workshops",
         "guidelines": ["Never wait for a workshop."],
@@ -119,18 +118,18 @@ async fn her_uses_the_hosts_tools_asks_about_its_writes_and_is_woken_by_its_news
     assert_eq!(client.request("mesh/host", group).await.unwrap(), json!({}));
     say(&client, &session, start).await;
     let events = until(&mut wire, |e| e["type"] == "approval_requested").await;
-    assert!(!events.iter().any(|e| e["type"] == "tool_started" && e["name"] == "tool_search"), "resident mesh needs no tool_search: {events:#?}");
-    assert!(events.iter().any(|e| e["type"] == "tool_started" && e["name"] == "start"), "called start directly: {events:#?}");
-    // `tools/list` reports the resident mesh tools as loaded under group "mesh".
+    let found = events.iter().find(|e| e["type"] == "tool_completed" && e["result"]["tool_name"] == "tool_search").expect("the search");
+    let found = found["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(found.starts_with("Group mesh: Work in the user's other workshops.\n  Never wait for a workshop.\n- start: Start work in a workshop.\n"), "{found}");
+    // `tools/list` reports the deferred mesh tools as loaded=false under group "mesh".
     let listed_tools = client.request("tools/list", json!({"session_id": session})).await.unwrap();
     let tools = listed_tools["tools"].as_array().unwrap();
     for name in ["start", "look"] {
         let entry = tools.iter().find(|t| t["name"] == name).unwrap_or_else(|| panic!("missing {name}: {tools:?}"));
-        assert_eq!((entry["group"].as_str(), entry["loaded"].as_bool()), (Some("mesh"), Some(true)));
+        assert_eq!((entry["group"].as_str(), entry["loaded"].as_bool()), (Some("mesh"), Some(false)));
     }
     // The owner is asked in the host's words, and approves for the session.
     let ask = events.last().unwrap();
-    assert_eq!(ask["name"], "start");
     assert_eq!(ask["summary"], "Start work in shed");
     assert_eq!(ask["proposed_rule"], json!({"prefix": ["mesh", "shed"], "decision": "allow"}));
     let schema = SchemaCheck::new(&["MeshDescribeParams", "MeshCallParams"]);
@@ -153,13 +152,11 @@ async fn her_uses_the_hosts_tools_asks_about_its_writes_and_is_woken_by_its_news
     say(&client, &session, r#"[[mock:mesh:start:{"workshop":"shed"}]]"#).await;
     let events = until(&mut wire, ended).await;
     assert!(!events.iter().any(|e| e["type"] == "approval_requested"));
-    assert!(!events.iter().any(|e| e["type"] == "tool_started" && e["name"] == "tool_search"));
     assert_eq!((asked(&mut wire).await.0.as_str(), asked(&mut wire).await.0.as_str()), ("mesh/describe", "mesh/call"));
     say(&client, &session, "[[mock:mesh:look]]").await;
     let events = until(&mut wire, ended).await;
     assert!(!events.iter().any(|e| e["type"] == "approval_requested"));
-    assert!(!events.iter().any(|e| e["type"] == "tool_started" && e["name"] == "tool_search"));
-    assert_eq!(asked(&mut wire).await, ("mesh/call".to_string(), json!({"bot": bot, "conversation": session, "call_id": called_id(&events, "look"), "name": "look", "arguments": {}})));
+    assert_eq!(asked(&mut wire).await, ("mesh/call".to_string(), json!({"bot": bot, "conversation": session, "call_id": called_id(&events), "name": "look", "arguments": {}})));
     assert_eq!(sent(&events), [r#"mesh done: {"ok":true,"tool":"look"}"#]);
 
     // News wakes her, and its sender hears once she has it.
@@ -214,7 +211,7 @@ async fn news_comes_back_to_the_conversation_that_made_the_call() {
         .unwrap();
     say(&client, &other, "[[mock:mesh:look]]").await;
     let events = until(&mut wire, ended).await;
-    assert_eq!(asked(&mut wire).await, ("mesh/call".to_string(), json!({"bot": bot, "conversation": other, "call_id": called_id(&events, "look"), "name": "look", "arguments": {}})));
+    assert_eq!(asked(&mut wire).await, ("mesh/call".to_string(), json!({"bot": bot, "conversation": other, "call_id": called_id(&events), "name": "look", "arguments": {}})));
 
     let from = json!({"id": "shed", "name": "Shed"});
     let news = json!({"bot": bot, "id": "n1", "from": from, "text": "<news id=\"n1\">[[mock:send:The shelf is built.]]</news>", "conversation": other});
@@ -255,7 +252,7 @@ async fn news_comes_back_to_the_conversation_that_made_the_call() {
     assert!(!other_has, "the main conversation's news reached the other one");
 }
 
-/// The id of the `name` call among `events`.
-fn called_id(events: &[Value], name: &str) -> Value {
-    events.iter().find(|e| e["type"] == "tool_started" && e["name"] == name).expect("a call")["call_id"].clone()
+/// The id of the `call_tool` call among `events`.
+fn called_id(events: &[Value]) -> Value {
+    events.iter().find(|e| e["type"] == "tool_started" && e["name"] == "call_tool").expect("a call")["call_id"].clone()
 }

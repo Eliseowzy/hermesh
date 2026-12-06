@@ -1,10 +1,7 @@
 //! The `mesh` group: tools that a host outside the kernel gives a bot's own conversation and runs
-//! for it. In a bot's own conversation these tools sit directly in the model's tool list (with
-//! their guidelines and environment in the system prompt); routine runs keep them deferred so
-//! non-mesh routines do not pay for their definitions. The kernel has no words of its own for
-//! them: the group's summary, guidelines and tool definitions are the host's, and so is what the
-//! user reads when a call that writes asks for approval. The service's side is behind
-//! [`MeshHost`].
+//! for it. The kernel has no words of its own for them: the group's line in the catalog, its
+//! guidelines and its tools' definitions are the host's, and so is what the user reads when a
+//! call that writes asks for approval. The service's side is behind [`MeshHost`].
 
 use async_trait::async_trait;
 use her_llm::ToolSpec;
@@ -17,7 +14,6 @@ use her_tools::ToolCtx;
 use her_tools::ToolError;
 use her_tools::ToolKind;
 use her_tools::ToolOutput;
-use parking_lot::Mutex;
 use serde_json::Value;
 use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
@@ -26,10 +22,6 @@ use std::sync::atomic::Ordering;
 use crate::deferred::Group;
 
 pub(crate) const GROUP: &str = "mesh";
-
-/// Shared by a main bot session and its `tool_search` / `call_tool`, replaced when the mesh host
-/// connects, updates or leaves.
-pub(crate) type ResidentMeshCell = Arc<Mutex<Option<Arc<Group>>>>;
 
 /// The service's side of the `mesh` group, for one bot's conversation. Errors are one sentence
 /// for the model.
@@ -97,6 +89,49 @@ struct MeshTool {
     host: Arc<dyn MeshHost>,
 }
 
+impl MeshTool {
+    fn validate_args(&self, args: &Value) -> Result<(), ToolError> {
+        let Some(obj) = args.as_object() else {
+            return Err(ToolError::InvalidArgs(format!("'{}' expects a JSON object of arguments", self.spec.name)));
+        };
+        let mut problems = Vec::new();
+        if let Some(required) = self.spec.parameters.get("required").and_then(Value::as_array) {
+            let missing: Vec<&str> = required
+                .iter()
+                .filter_map(Value::as_str)
+                .filter(|k| !obj.get(*k).is_some_and(|v| !v.is_null()))
+                .collect();
+            if !missing.is_empty() {
+                problems.push(format!("missing required [{}]", missing.join(", ")));
+            }
+        }
+        if self.spec.parameters.get("additionalProperties") == Some(&Value::Bool(false))
+            && let Some(props) = self.spec.parameters.get("properties").and_then(Value::as_object)
+        {
+            let unknown: Vec<&str> = obj.keys().map(String::as_str).filter(|k| !props.contains_key(*k)).collect();
+            if !unknown.is_empty() {
+                problems.push(format!("unknown [{}]", unknown.join(", ")));
+            }
+        }
+        if problems.is_empty() {
+            return Ok(());
+        }
+        let allowed: Vec<&str> = self
+            .spec
+            .parameters
+            .get("properties")
+            .and_then(Value::as_object)
+            .map(|p| p.keys().map(String::as_str).collect())
+            .unwrap_or_default();
+        Err(ToolError::InvalidArgs(format!(
+            "for '{}': {} (allowed parameters: [{}])",
+            self.spec.name,
+            problems.join("; "),
+            allowed.join(", ")
+        )))
+    }
+}
+
 #[async_trait]
 impl Tool for MeshTool {
     fn spec(&self) -> &ToolSpec {
@@ -107,13 +142,19 @@ impl Tool for MeshTool {
         if self.writes { ToolKind::Mutating } else { ToolKind::ReadOnly }
     }
 
+    async fn check(&self, args: &Value, _ctx: &ToolCtx) -> Result<(), ToolError> {
+        self.validate_args(args)
+    }
+
     async fn approval_words(&self, args: &Value) -> Option<ApprovalWords> {
+        self.validate_args(args).ok()?;
         let described = self.host.describe(&self.spec.name, args).await.ok()?;
         // A rule without words would never match.
         Some(ApprovalWords { summary: described.summary, rule: described.rule.filter(|rule| !rule.is_empty()) })
     }
 
     async fn execute(&self, args: Value, ctx: ToolCtx) -> Result<ToolOutput, ToolError> {
+        self.validate_args(&args)?;
         let result = self.host.call(&ctx.call_id, &self.spec.name, args).await.map_err(ToolError::Failed)?;
         let output = if result.is_error { ToolOutput::error(result.output) } else { ToolOutput::text(result.output) };
         Ok(match result.details {

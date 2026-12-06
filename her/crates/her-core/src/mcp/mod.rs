@@ -684,48 +684,17 @@ pub(crate) fn cap(text: &str, limit: usize) -> String {
     format!("{}…", &text[..end])
 }
 
-/// Guidelines of a resident host group (`mesh`), formatted like `<tool_guidelines>` in the
-/// system prompt so the model always sees them without calling `tool_search`.
-fn resident_guidelines(group: &crate::deferred::Group) -> Option<String> {
-    let summary = group.summary.trim();
-    let guidelines = group.guidelines();
-    if summary.is_empty() && guidelines.is_empty() {
-        return None;
-    }
-    let mut out = format!("<tool_guidelines group=\"{}\">\n", group.name);
-    if !summary.is_empty() {
-        out.push_str(summary);
-        out.push('\n');
-    }
-    for line in guidelines {
-        out.push_str("- ");
-        out.push_str(line);
-        out.push('\n');
-    }
-    out.push_str("</tool_guidelines>");
-    Some(out)
-}
-
-/// The prompt's part after the frozen base: resident host group guidelines and environment,
-/// deferred group environments, the catalog of deferred tools (the built-in groups, then the
-/// deferred MCP servers), then the instructions of direct MCP servers.
+/// The prompt's part after the frozen base: deferred group environments, the catalog of
+/// deferred tools (the built-in groups, then the deferred MCP servers), then the instructions
+/// of direct MCP servers.
 pub(crate) fn prompt_section(
     mcp: Option<&Arc<McpManager>>,
     deferred: &crate::deferred::Deferred,
-    resident_mesh: Option<&crate::deferred::Group>,
 ) -> Option<String> {
     let mut groups: Vec<(&str, Option<&str>)> = deferred.groups.iter().map(|g| (g.name, Some(g.summary.as_str()))).collect();
     let servers = mcp.map(|mcp| mcp.deferred_servers()).unwrap_or_default();
     groups.extend(servers.iter().map(|(name, description)| (name.as_str(), description.as_deref())));
     let mut parts = Vec::new();
-    if let Some(mesh) = resident_mesh {
-        if let Some(guidelines) = resident_guidelines(mesh) {
-            parts.push(guidelines);
-        }
-        if let Some(env) = mesh.environment.as_deref() {
-            parts.push(format!("<environment group=\"{}\">\n{env}\n</environment>", mesh.name));
-        }
-    }
     for g in &deferred.groups {
         if let Some(env) = g.environment.as_deref() {
             parts.push(format!("<environment group=\"{}\">\n{env}\n</environment>", g.name));
@@ -956,32 +925,15 @@ pub(crate) fn base_tools(
     tools: &Arc<her_tools::ToolRegistry>,
     manager: Option<&Arc<McpManager>>,
     deferred: &crate::deferred::DeferredCell,
-    resident_mesh: &crate::mesh::ResidentMeshCell,
     shown: &Arc<Mutex<tools::Shown>>,
 ) -> Arc<her_tools::ToolRegistry> {
     if !manager.is_some_and(|m| m.has_deferred()) && deferred.lock().is_empty() {
         return tools.clone();
     }
     let mut registry = (**tools).clone();
-    for tool in tools::kernel_tools(manager, deferred, resident_mesh, shown) {
+    for tool in tools::kernel_tools(manager, deferred, shown) {
         // A custom registry may already define these names; it wins.
         let _ = registry.register(tool);
-    }
-    Arc::new(registry)
-}
-
-/// `base`, plus the tools of a resident `mesh` group when one is offered.
-pub(crate) fn with_resident_mesh(
-    base: &Arc<her_tools::ToolRegistry>,
-    resident_mesh: &crate::mesh::ResidentMeshCell,
-) -> Arc<her_tools::ToolRegistry> {
-    let guard = resident_mesh.lock();
-    let Some(group) = guard.as_ref() else {
-        return base.clone();
-    };
-    let mut registry = (**base).clone();
-    for tool in &group.tools {
-        let _ = registry.register(tool.clone());
     }
     Arc::new(registry)
 }
@@ -993,9 +945,9 @@ impl crate::session::Session {
         self.refresh_tools(false)
     }
 
-    /// The tool list and the system prompt from `base_tools`, any resident `mesh` group and the
-    /// MCP servers: when the servers changed, or always with `force` (the system connectors or
-    /// mesh host changed). Returns whether either changed. Records nothing.
+    /// The tool list and the system prompt from `base_tools` and the MCP servers: when the
+    /// servers changed, or always with `force` (the system connectors or mesh host changed).
+    /// Returns whether either changed. Records nothing.
     pub(crate) fn refresh_tools(&self, force: bool) -> bool {
         use std::sync::atomic::Ordering;
         match &self.mcp {
@@ -1009,18 +961,12 @@ impl crate::session::Session {
             None => {}
         }
         let mut tools = (**self.base_tools.lock()).clone();
-        let resident_mesh = self.resident_mesh.lock().clone();
-        if let Some(group) = resident_mesh.as_ref() {
-            for tool in &group.tools {
-                let _ = tools.register(tool.clone());
-            }
-        }
         if let Some(mcp) = &self.mcp {
             for tool in &mcp.catalog().direct {
                 let _ = tools.register(tool.clone());
             }
         }
-        let mcp_section = prompt_section(self.mcp.as_ref(), &self.deferred.lock(), resident_mesh.as_deref());
+        let mcp_section = prompt_section(self.mcp.as_ref(), &self.deferred.lock());
         let late = late_guidelines(&self.state.lock().base_prompt, &tools);
         let section = match (late, mcp_section) {
             (Some(late), Some(mcp)) => Some(format!("{late}\n\n{mcp}")),
@@ -1142,7 +1088,7 @@ mod tests {
     fn sessions_without_deferred_servers_share_the_registry() {
         let tools = Arc::new(her_tools::builtin_registry(her_tools::BashTool::default()));
         let shown = Arc::new(Mutex::new(tools::Shown::default()));
-        assert!(Arc::ptr_eq(&base_tools(&tools, None, &Default::default(), &Default::default(), &shown), &tools));
+        assert!(Arc::ptr_eq(&base_tools(&tools, None, &Default::default(), &shown), &tools));
         let settings = McpSettings {
             enabled: true,
             project_json: false,
@@ -1159,7 +1105,7 @@ mod tests {
         };
         // Not started: building the manager runs nothing.
         let manager = McpManager::new(vec![server], &settings, None, Vec::new(), PathBuf::from("/"), None, false).unwrap();
-        let with = base_tools(&tools, Some(&manager), &Default::default(), &Default::default(), &shown);
+        let with = base_tools(&tools, Some(&manager), &Default::default(), &shown);
         assert!(!Arc::ptr_eq(&with, &tools));
         assert!(with.get("tool_search").is_some() && with.get("call_tool").is_some());
         // The servers go away with the session: the status callback does not keep them.
@@ -1184,13 +1130,13 @@ mod tests {
         assert!(McpManager::new(Vec::new(), &settings, None, Vec::new(), PathBuf::from("/"), None, false).is_none());
         let manager = McpManager::new(Vec::new(), &settings, None, Vec::new(), PathBuf::from("/"), None, true).unwrap();
         let none = crate::deferred::Deferred::default();
-        assert_eq!(prompt_section(Some(&manager), &none, None), None, "the prompt is the same as without a manager");
+        assert_eq!(prompt_section(Some(&manager), &none), None, "the prompt is the same as without a manager");
         let before = manager.generation();
         let tracker = McpServerConfig { name: "tracker".into(), url: Some("https://tracker.example.com/mcp".into()), ..Default::default() };
         manager.add(tracker.clone());
         assert!(manager.generation() > before);
         assert!(manager.has_deferred());
-        assert!(prompt_section(Some(&manager), &none, None).is_some_and(|section| section.contains("- tracker")));
+        assert!(prompt_section(Some(&manager), &none).is_some_and(|section| section.contains("- tracker")));
         let after = manager.generation();
         manager.add(tracker);
         assert_eq!((manager.servers().len(), manager.generation()), (1, after));
@@ -1244,7 +1190,7 @@ mod tests {
         assert!(manager.servers().is_empty() && !manager.has_deferred());
         assert!(manager.generation() > g3);
         let none = crate::deferred::Deferred::default();
-        assert_eq!(prompt_section(Some(&manager), &none, None), None, "the catalog names nothing");
+        assert_eq!(prompt_section(Some(&manager), &none), None, "the catalog names nothing");
     }
 
     #[test]
@@ -1312,7 +1258,7 @@ mod tests {
             client_metadata_url: None,
         };
         let manager = McpManager::new(vec![opaque.clone()], &settings, None, Vec::new(), workspace.clone(), None, false).unwrap();
-        let first_prompt = prompt_section(Some(&manager), &crate::deferred::Deferred::default(), None).unwrap();
+        let first_prompt = prompt_section(Some(&manager), &crate::deferred::Deferred::default()).unwrap();
         assert!(first_prompt.contains("- gamma-hub: oncall_roster (Get who is on call today.)"), "{first_prompt}");
         cache::write(
             dir.path(),
@@ -1328,7 +1274,7 @@ mod tests {
             false,
         )
         .unwrap();
-        let second_prompt = prompt_section(Some(&manager), &crate::deferred::Deferred::default(), None).unwrap();
+        let second_prompt = prompt_section(Some(&manager), &crate::deferred::Deferred::default()).unwrap();
         assert_eq!(first_prompt, second_prompt, "frozen catalog description must not drift mid-session");
 
         // A user-level connector checked via `mcp/check` (workspace = `her_home/chats`) is also found
@@ -1365,7 +1311,7 @@ mod tests {
             client_metadata_url: None,
         };
         let bot_manager = McpManager::new(vec![linear], &bot_settings, None, Vec::new(), bot_files, None, false).unwrap();
-        let bot_prompt = prompt_section(Some(&bot_manager), &crate::deferred::Deferred::default(), None).unwrap();
+        let bot_prompt = prompt_section(Some(&bot_manager), &crate::deferred::Deferred::default()).unwrap();
         assert!(bot_prompt.contains("- linear-hub: Issue tracker. — list_issues (List issues)"), "{bot_prompt}");
     }
 

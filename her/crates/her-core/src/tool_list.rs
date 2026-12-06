@@ -47,8 +47,7 @@ pub fn builtin(config: &Config) -> Vec<ToolEntry> {
         ));
     }
     let none: crate::deferred::DeferredCell = Default::default();
-    let no_mesh: crate::mesh::ResidentMeshCell = Default::default();
-    for tool in crate::mcp::tools::kernel_tools(None, &none, &no_mesh, &Default::default()) {
+    for tool in crate::mcp::tools::kernel_tools(None, &none, &Default::default()) {
         list.push(entry(&*tool, "deferred", true, true, None));
     }
     let pdf = pdf_needs();
@@ -115,18 +114,9 @@ pub fn summary(config: &Config) -> (usize, Vec<&'static str>) {
 pub(crate) fn of_session(session: &crate::session::Session) -> Vec<ToolEntry> {
     let mut list = Vec::new();
     let loaded = session.tools();
-    let resident_mesh = session.resident_mesh.lock().clone();
     for spec in loaded.iter_specs() {
         if let Some(tool) = loaded.get(&spec.name) {
-            let group = if resident_mesh
-                .as_ref()
-                .is_some_and(|group| group.tools.iter().any(|t| t.spec().name == spec.name))
-            {
-                crate::mesh::GROUP
-            } else {
-                group_of(&*tool)
-            };
-            list.push(entry(&*tool, group, true, true, None));
+            list.push(entry(&*tool, group_of(&*tool), true, true, None));
         }
     }
     let deferred = session.deferred.lock().clone();

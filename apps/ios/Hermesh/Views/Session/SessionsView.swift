@@ -2,11 +2,12 @@ import HermeshProto
 import HermeshSessions
 import SwiftUI
 
-/// A session in the menu (docs/her-team.md §16): the coding agent's logo (with a brand-blue orbit while it runs),
-/// the title, one mark (an orange dot while it waits for the owner, a red one when it failed, a brand-blue dot when
-/// freshly completed and unread, or a muted Git mark when pushed or merged); with the metadata, who sent the work to
-/// which agent, the project and the time. A tap opens it; long-press shows the read-only Git delivery preview card
-/// alongside Rename, Archive and Delete. No swipe: in the menu a swipe left is the menu's own, to close it.
+/// A session in the menu (docs/her-team.md §16): Her's avatar when it is a conversation with Her (coding sessions stay
+/// text-only), the title (shimmering left to right while it runs), and one trailing mark (an orange dot while it waits
+/// for the owner, a red one when it failed, a brand-blue three-dot wave while it runs, a brand-blue dot when freshly
+/// completed and unread, or a muted Git mark when pushed or merged); with the metadata, who sent the work to which
+/// agent, the project and the time. A tap opens it; long-press shows the read-only Git delivery preview card alongside
+/// Rename, Archive and Delete. No swipe: in the menu a swipe left is the menu's own, to close it.
 struct SessionListRow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var colorScheme
@@ -28,7 +29,7 @@ struct SessionListRow: View {
         let sender = model.senderLine(session, child: isChild)
         let now = model.now
         let showMetadata = metadataOverride ?? model.listView.metadata
-        let base = HStack(spacing: 0) {
+        let base = HStack(alignment: showMetadata ? .top : .center, spacing: 0) {
             if let twistShut {
                 Button {
                     onTwist?()
@@ -37,7 +38,7 @@ struct SessionListRow: View {
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(.secondary)
                         .rotationEffect(.degrees(twistShut ? -90 : 0))
-                        .frame(width: 26, height: 44)
+                        .frame(width: 26, height: showMetadata ? 38 : 44)
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
@@ -89,7 +90,8 @@ struct SessionListRow: View {
     }
 }
 
-/// What a menu row shows: the logo, the title and the mark; the metadata line when the view asks for it.
+/// What a menu row shows: Her's avatar for Her conversations (coding sessions text-only), the title and the trailing
+/// mark; the metadata line when the view asks for it.
 struct MenuSessionRow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var colorScheme
@@ -120,19 +122,21 @@ struct MenuSessionRow: View {
         let visibleInDrawer = !menuCoversPage && (model.drawerOpen || model.menuInView)
         let visibleInHub = !menuCoversPage && ((model.root == .sessions && model.path.isEmpty) || model.path.last == .sessions)
         let paused = phase != .active || !(visibleInDrawer || visibleInHub)
-        let logoSize: CGFloat = isChild ? 19 : 22
-        HStack(alignment: .top, spacing: isChild ? 10 : 12) {
-            AgentLogo(id: session.agent, size: logoSize, running: running, paused: paused).frame(width: isChild ? 24 : 28, height: logoSize)
+        let logoSize: CGFloat = isChild ? 18 : 20
+        HStack(alignment: .top, spacing: isChild ? 8 : 9) {
+            if session.isHerConversation {
+                AgentLogo(id: session.agent, size: logoSize, running: false, paused: paused)
+                    .frame(width: logoSize, height: isChild ? 20 : 22)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 8) {
-                    // One running has no trailing mark: its logo has a brand-blue orbit and its title shimmers.
                     Text(session.displayTitle)
                         .font(isChild ? .subheadline : .body)
                         .foregroundStyle(session.status == .archived ? .secondary : .primary)
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .shimmer(running || session.titleGenerating, paused: paused)
-                    mark
+                    mark(running: running, paused: paused)
                 }
                 if metadata {
                     HStack(spacing: 8) {
@@ -164,8 +168,8 @@ struct MenuSessionRow: View {
         return !m.online
     }
 
-    /// One mark: a shut tree shows its most urgent mark (D12); else orange while waiting, red when failed, compact offline/unreachable icon when its machine cannot be read now, brand-blue when freshly completed unread, muted Git glyph when pushed or merged, nothing while running or otherwise done.
-    @ViewBuilder private var mark: some View {
+    /// One mark: a shut tree shows its most urgent mark (D12); else orange while waiting, red when failed, compact offline/unreachable icon when its machine cannot be read now, brand-blue three-dot wave while running, brand-blue dot when freshly completed unread, muted Git glyph when pushed or merged, nothing when otherwise done.
+    @ViewBuilder private func mark(running: Bool, paused: Bool) -> some View {
         if let collapsedMark {
             let color: Color = switch collapsedMark {
             case .waiting: .orange
@@ -182,6 +186,8 @@ struct MenuSessionRow: View {
                 .frame(width: 16, height: 16)
                 .opacity(selected ? 0.88 : 0.74)
                 .accessibilityHidden(true)
+        } else if running {
+            RunningWaveDots(compact: isChild, paused: paused).accessibilityHidden(true)
         } else if isUnreadCompleted {
             Circle().fill(Color.accentColor).frame(width: 9, height: 9).transition(.opacity).accessibilityHidden(true)
         } else if let gitMark = session.gitMark {

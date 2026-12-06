@@ -10,6 +10,7 @@ import SwiftUI
 struct SessionsHubView: View {
     var isRoot = true
     @Environment(AppModel.self) private var model
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var phase
     @Environment(\.barsOnTheSide) private var sideBars
     @Environment(\.physicalVerticalBars) private var physicalVerticalBars
@@ -333,15 +334,16 @@ struct SessionsHubView: View {
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("Environments")
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(.secondary)
+                    .font(.caption.weight(.medium))
+                    .tracking(0.2)
+                    .foregroundStyle(Color.primary.opacity(colorScheme == .dark ? 0.40 : 0.44))
                 Spacer()
                 Button {
                     model.sheet = .addMachine
                 } label: {
                     Image(systemName: "plus")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color.primary.opacity(colorScheme == .dark ? 0.44 : 0.46))
                         .frame(width: 32, height: 28)
                         .contentShape(.rect)
                 }

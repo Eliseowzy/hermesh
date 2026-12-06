@@ -402,19 +402,23 @@ final class SidebarUITests: XCTestCase {
                       "machine pill must reflect Connecting/Reconnecting when Relay is disconnected, got '\(pillVal)'")
 
         // 2. Live running-session animation on SessionsHubView (`drawerOpen == false`):
-        //    provider logo squircle orbit actively animates over time (not frozen!).
+        //    coding row omits leading provider logo/orbit and animates the trailing brand-blue 3-dot wave.
         let runningRow = app.buttons["session-Running sidebar task"]
         XCTAssertTrue(runningRow.waitForExistence(timeout: 10), "running session row in SessionsHubView")
         usleep(400_000)
         let shot1 = XCUIScreen.main.screenshot()
         usleep(380_000)
         let shot2 = XCUIScreen.main.screenshot()
-        attach(shot1, name: "sessions-hub-live-orbit-and-connecting")
+        attach(shot1, name: "sessions-hub-live-wave-and-connecting")
 
-        let leading = CGRect(x: runningRow.frame.minX + 12, y: runningRow.frame.midY - 18, width: 44, height: 36)
-        let orbit = blueOrbitStats(first: shot1.image, second: shot2.image, rectInPoints: leading)
-        XCTAssertGreaterThan(orbit.bluePixels, 8, "expected brand-blue orbit pixels on SessionsHubView running row (got \(orbit.bluePixels))")
-        XCTAssertGreaterThan(orbit.changedPixels, 6, "expected running row orbit animation to advance over time on SessionsHubView (got \(orbit.changedPixels))")
+        let leading = CGRect(x: runningRow.frame.minX + 20, y: runningRow.frame.minY + 4, width: 32, height: 30)
+        let leadingBlue = blueOrbitStats(first: shot1.image, second: shot2.image, rectInPoints: leading)
+        XCTAssertEqual(leadingBlue.bluePixels, 0, "coding session row must not render a leading blue provider orbit (got \(leadingBlue.bluePixels))")
+
+        let trailing = CGRect(x: runningRow.frame.maxX - 50, y: runningRow.frame.minY + 4, width: 34, height: 30)
+        let wave = blueOrbitStats(first: shot1.image, second: shot2.image, rectInPoints: trailing)
+        XCTAssertGreaterThan(wave.bluePixels, 6, "expected brand-blue wave-dot pixels at trailing end of SessionsHubView running row (got \(wave.bluePixels))")
+        XCTAssertGreaterThan(wave.changedPixels, 4, "expected trailing 3-dot wave animation to advance over time on SessionsHubView (got \(wave.changedPixels))")
 
         // 3. Tapping the sync banner opens ConnectionDiagnosticsSheet with Reconnect Now.
         syncLine.tap()
@@ -512,8 +516,8 @@ final class SidebarUITests: XCTestCase {
         attach(XCUIScreen.main.screenshot(), name: "overview-connection-notice")
     }
 
-    /// A running session has no trailing spinner: a brand-blue light orbits its leading logo, and its title in the
-    /// menu and its step at work in the session shimmer.
+    /// A running coding session has no UIKit spinner and no leading provider logo/orbit: its title shimmers left-to-right
+    /// and a brand-blue three-dot wave animates at its trailing end.
     func testRunningSessionShimmersWithoutSpinner() {
         launchDemo(["-DemoSidebarActivity", "YES"])
         openDrawer()
@@ -524,15 +528,15 @@ final class SidebarUITests: XCTestCase {
         usleep(380_000)
         let menuShot2 = XCUIScreen.main.screenshot()
         attach(menuShot, name: "sidebar-running-row")
-        // Leading logo: a brand-blue squircle orbit is visible and moves over time.
-        let leading = CGRect(x: row.frame.minX + 14, y: row.frame.midY - 15, width: 44, height: 30)
-        let orbit = blueOrbitStats(first: menuShot.image, second: menuShot2.image, rectInPoints: leading)
-        XCTAssertGreaterThan(orbit.bluePixels, 8, "expected brand-blue orbit pixels around running provider icon (got \(orbit.bluePixels))")
-        XCTAssertGreaterThan(orbit.changedPixels, 6, "expected running provider icon orbit to animate over time (got \(orbit.changedPixels))")
-        // The title is short: the row's trailing end is empty, where the spinner was.
-        let trailing = CGRect(x: row.frame.maxX - 44, y: row.frame.midY - 10, width: 32, height: 20)
-        let stats = contrastStats(in: menuShot.image, rectInPoints: trailing)
-        XCTAssertLessThan(stats.range, 0.08, "spinner at the running row's end (neutral luminance range: \(stats.range))")
+        // Leading region: coding sessions omit the provider logo and squircle orbit.
+        let leading = CGRect(x: row.frame.minX + 20, y: row.frame.midY - 15, width: 32, height: 30)
+        let leadingBlue = blueOrbitStats(first: menuShot.image, second: menuShot2.image, rectInPoints: leading)
+        XCTAssertEqual(leadingBlue.bluePixels, 0, "coding session must not show a leading blue squircle orbit (got \(leadingBlue.bluePixels))")
+        // Trailing end: brand-blue 3-dot wave is visible and animates over time, with no UIActivityIndicatorView.
+        let trailing = CGRect(x: row.frame.maxX - 50, y: row.frame.midY - 12, width: 34, height: 24)
+        let wave = blueOrbitStats(first: menuShot.image, second: menuShot2.image, rectInPoints: trailing)
+        XCTAssertGreaterThan(wave.bluePixels, 6, "expected brand-blue 3-dot wave pixels at running row's trailing end (got \(wave.bluePixels))")
+        XCTAssertGreaterThan(wave.changedPixels, 4, "expected trailing 3-dot wave to animate over time (got \(wave.changedPixels))")
         XCTAssertTrue(app.activityIndicators.allElementsBoundByIndex.filter { abs($0.frame.midY - row.frame.midY) < 22 }.isEmpty,
                       "an activity indicator on the running row")
 
@@ -578,6 +582,14 @@ final class SidebarUITests: XCTestCase {
         let showMore = app.buttons["show-more-alpha"]
         XCTAssertTrue(showMore.waitForExistence(timeout: 5), "Show more button for alpha")
         XCTAssertEqual(showMore.label, "Show more (3)")
+        let alphaShot = XCUIScreen.main.screenshot()
+        attach(alphaShot, name: "sidebar-by-project-show-more")
+        let alphaTask1 = app.buttons["session-Alpha Task 1"]
+        let alphaInkX = firstInkX(in: alphaShot.image, rectInPoints: CGRect(x: alphaTask1.frame.minX + 14, y: alphaTask1.frame.minY + 6, width: 60, height: max(12, alphaTask1.frame.height - 12)))
+        let moreInkX = firstInkX(in: alphaShot.image, rectInPoints: CGRect(x: showMore.frame.minX + 14, y: showMore.frame.minY + 4, width: 60, height: max(12, showMore.frame.height - 8)))
+        if let ax = alphaInkX, let mx = moreInkX {
+            XCTAssertEqual(mx, ax, accuracy: 2.0, "Show more label aligns flush with coding session titles (more=\(mx), row=\(ax))")
+        }
 
         // Tapping Show more reveals the remaining 3 tasks and removes the button.
         showMore.tap()
@@ -692,6 +704,104 @@ final class SidebarUITests: XCTestCase {
 
         // Restore default By Status grouping.
         switchGrouping("By Status")
+    }
+
+    /// Verifies Plan B visual parity across both the sliding sidebar (`DrawerView`) and standalone `SessionsHubView`
+    /// in dark and light mode: Her conversations keep Her's leading avatar (without a blue orbit), coding sessions
+    /// omit provider logos and start flush with group headings and `Show more`, running rows animate the trailing
+    /// brand-blue 3-dot wave, and collapsing `In Progress` surfaces the 3-dot wave on the group header.
+    func testHerOnlyAvatarWaveDotsAndFlushAlignmentAcrossDrawerAndHub() {
+        launchDemo(["-HermeshTestDuoTabs", "YES", "-DemoHerOnlySidebar", "YES"])
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 10))
+
+        // 1. Standalone SessionsHubView (`</>` tab, 2-line metadata rows by default).
+        tabBar.buttons["sessions-place"].tap()
+        let hub = app.descendants(matching: .any)["sessions-hub"].firstMatch
+        XCTAssertTrue(hub.waitForExistence(timeout: 10), "SessionsHubView opened")
+
+        let herRunning = hub.buttons["session-Coordinating release rollout"]
+        let codingRunning = hub.buttons["session-Refactor mobile session hierarchy"]
+        let inProgressGroup = hub.buttons["group-In Progress"]
+        XCTAssertTrue(herRunning.waitForExistence(timeout: 10), "running Her conversation in SessionsHubView")
+        XCTAssertTrue(codingRunning.waitForExistence(timeout: 10), "running coding session in SessionsHubView")
+        XCTAssertTrue(inProgressGroup.exists, "In Progress group header in SessionsHubView")
+
+        usleep(400_000)
+        let hubShot1 = XCUIScreen.main.screenshot()
+        usleep(380_000)
+        let hubShot2 = XCUIScreen.main.screenshot()
+        attach(hubShot1, name: "plan-b-sessions-hub-open")
+
+        // Pixel-level flush left alignment between the `In Progress` group heading and coding session title (~26pt).
+        let groupInkX = firstInkX(in: hubShot1.image, rectInPoints: CGRect(x: inProgressGroup.frame.minX + 14, y: inProgressGroup.frame.minY + 4, width: 60, height: max(12, inProgressGroup.frame.height - 6)))
+        let codingInkX = firstInkX(in: hubShot1.image, rectInPoints: CGRect(x: codingRunning.frame.minX + 14, y: codingRunning.frame.minY + 4, width: 60, height: 26))
+        XCTAssertNotNil(groupInkX, "expected visible ink for In Progress group header")
+        XCTAssertNotNil(codingInkX, "expected visible ink for coding session title")
+        if let gx = groupInkX, let cx = codingInkX {
+            XCTAssertEqual(cx, gx, accuracy: 2.0, "coding session title starts flush with group header (coding=\(cx), group=\(gx))")
+        }
+
+        // Running Her row renders Her's static periwinkle cat avatar with NO rotating orbit, and animates trailing 3-dot wave.
+        let herLead = CGRect(x: herRunning.frame.minX + 20, y: herRunning.frame.minY + 4, width: 28, height: 28)
+        let herLeadBlue = blueOrbitStats(first: hubShot1.image, second: hubShot2.image, rectInPoints: herLead)
+        XCTAssertGreaterThan(herLeadBlue.bluePixels, 100, "Her cat avatar must be visibly rendered in leading slot (got \(herLeadBlue.bluePixels))")
+        XCTAssertEqual(herLeadBlue.changedPixels, 0, "Her avatar must stay static without a rotating squircle orbit (got \(herLeadBlue.changedPixels))")
+
+        let herTrail = CGRect(x: herRunning.frame.maxX - 50, y: herRunning.frame.minY + 4, width: 34, height: 28)
+        let herWave = blueOrbitStats(first: hubShot1.image, second: hubShot2.image, rectInPoints: herTrail)
+        XCTAssertGreaterThan(herWave.bluePixels, 6, "running Her row shows trailing 3-dot wave on SessionsHubView")
+        XCTAssertGreaterThan(herWave.changedPixels, 4, "running Her row trailing 3-dot wave animates on SessionsHubView")
+
+        // Collapsing `In Progress` keeps the running 3-dot wave visible at the collapsed group header's trailing end.
+        inProgressGroup.tap()
+        XCTAssertTrue(codingRunning.waitForNonExistence(timeout: 5), "In Progress rows folded")
+        usleep(350_000)
+        let collapsedShot1 = XCUIScreen.main.screenshot()
+        usleep(380_000)
+        let collapsedShot2 = XCUIScreen.main.screenshot()
+        attach(collapsedShot1, name: "plan-b-sessions-hub-collapsed-running-group")
+        let groupTrail = CGRect(x: inProgressGroup.frame.maxX - 52, y: inProgressGroup.frame.minY, width: 36, height: inProgressGroup.frame.height)
+        let groupWave = blueOrbitStats(first: collapsedShot1.image, second: collapsedShot2.image, rectInPoints: groupTrail)
+        XCTAssertGreaterThan(groupWave.bluePixels, 4, "collapsed In Progress header shows trailing 3-dot wave (got \(groupWave.bluePixels))")
+        XCTAssertGreaterThan(groupWave.changedPixels, 3, "collapsed In Progress header 3-dot wave animates (got \(groupWave.changedPixels))")
+
+        // Re-expand `In Progress` and check `Show more` + nested Her tree in DrawerView as well.
+        inProgressGroup.tap()
+        XCTAssertTrue(codingRunning.waitForExistence(timeout: 5))
+
+        openDrawer()
+        let drawer = app.descendants(matching: .any)["drawer"].firstMatch
+        XCTAssertTrue(drawer.waitForExistence(timeout: 10))
+        let drawerHerPinned = drawer.buttons["session-Weekly sprint plan with Her"]
+        let drawerCodingRunning = drawer.buttons["session-Refactor mobile session hierarchy"]
+        XCTAssertTrue(drawerHerPinned.waitForExistence(timeout: 5))
+        XCTAssertTrue(drawerCodingRunning.waitForExistence(timeout: 5))
+        usleep(350_000)
+        attach(XCUIScreen.main.screenshot(), name: "plan-b-drawer-dark")
+
+        // Scroll down in drawer to verify nested Her tree children + `show-more-kids` flush pixel alignment.
+        let showMoreKids = drawer.buttons["show-more-kids-demo-her-tree"]
+        for _ in 0..<5 where !showMoreKids.exists || !showMoreKids.isHittable {
+            let start = drawer.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.75))
+            let end = drawer.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.25))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .default, thenHoldForDuration: 0)
+            usleep(300_000)
+        }
+        XCTAssertTrue(showMoreKids.waitForExistence(timeout: 5), "nested Show more button under Her tree")
+        let childRow = drawer.buttons["session-Subtask check 1"]
+        XCTAssertTrue(childRow.exists)
+        usleep(300_000)
+        let drawerBottomShot = XCUIScreen.main.screenshot()
+        attach(drawerBottomShot, name: "plan-b-drawer-tree-and-show-more")
+        // Skip past the 1.5pt vertical tree guide line at ~28pt by scanning from +36pt onward.
+        let childInkX = firstInkX(in: drawerBottomShot.image, rectInPoints: CGRect(x: childRow.frame.minX + 36, y: childRow.frame.minY + 4, width: 60, height: max(12, childRow.frame.height - 8)))
+        let moreKidsInkX = firstInkX(in: drawerBottomShot.image, rectInPoints: CGRect(x: showMoreKids.frame.minX + 36, y: showMoreKids.frame.minY + 4, width: 60, height: max(12, showMoreKids.frame.height - 8)))
+        XCTAssertNotNil(childInkX, "expected visible ink for nested child coding row")
+        XCTAssertNotNil(moreKidsInkX, "expected visible ink for nested Show more row")
+        if let cx = childInkX, let kx = moreKidsInkX {
+            XCTAssertEqual(kx, cx, accuracy: 2.0, "nested Show more label aligns flush with child coding titles (moreKids=\(kx), child=\(cx))")
+        }
     }
 
     func testGitStatusMarksAndLongPressPreviewCard() {
@@ -1112,5 +1222,36 @@ final class SidebarUITests: XCTestCase {
             if abs(r1 - r2) + abs(g1 - g2) + abs(b1 - b2) > 45 { changed += 1 }
         }
         return (blue, changed)
+    }
+
+    private func firstInkX(in image: UIImage, rectInPoints: CGRect) -> CGFloat? {
+        guard let cg = image.cgImage else { return nil }
+        let scale = CGFloat(cg.width) / max(1, image.size.width)
+        let pixelRect = CGRect(
+            x: floor(rectInPoints.minX * scale),
+            y: floor(rectInPoints.minY * scale),
+            width: floor(rectInPoints.width * scale),
+            height: floor(rectInPoints.height * scale)
+        ).intersection(CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+        guard let cropped = cg.cropping(to: pixelRect), cropped.width > 0, cropped.height > 0 else { return nil }
+        let w = cropped.width, h = cropped.height
+        var rgba = [UInt8](repeating: 0, count: w * h * 4)
+        guard let ctx = CGContext(
+            data: &rgba, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        ctx.draw(cropped, in: CGRect(x: 0, y: 0, width: w, height: h))
+        // Sample background luminance from top-left 3x3 pixels of the scan box.
+        let bgL = (0.299 * Double(rgba[0]) + 0.587 * Double(rgba[1]) + 0.114 * Double(rgba[2])) / 255.0
+        for x in 0..<w {
+            for y in 0..<h {
+                let i = (y * w + x) * 4
+                let l = (0.299 * Double(rgba[i]) + 0.587 * Double(rgba[i + 1]) + 0.114 * Double(rgba[i + 2])) / 255.0
+                if abs(l - bgL) > 0.12 {
+                    return rectInPoints.minX + CGFloat(x) / scale
+                }
+            }
+        }
+        return nil
     }
 }

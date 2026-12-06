@@ -181,6 +181,50 @@ func syncedBeginTime(for layer: CALayer, period: CFTimeInterval) -> CFTimeInterv
     return aligned > 0 ? aligned : 1e-6
 }
 
+/// Brand-blue three-dot wave at the trailing end of a running session row or collapsed running group
+/// (matching the Mac sidebar's `.run-dots`): driven on the render server (`LayerLoop`, `0%` main-thread CPU)
+/// with 120° phase offsets so the crest travels left-to-right and the three dots never flatten into `⋯`.
+struct RunningWaveDots: View {
+    var compact = false
+    var paused = false
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    var body: some View {
+        let dot: CGFloat = compact ? 3.2 : 3.8
+        let gap: CGFloat = compact ? 2.2 : 2.6
+        let width: CGFloat = dot * 3 + gap * 2
+        let height: CGFloat = compact ? 12 : 14
+        LayerLoop(key: compact, paused: still || paused) { c in
+            let fill = c.color(c.accent)
+            let midY = c.size.height / 2
+            let up: CGFloat = compact ? 1.8 : 2.2
+            let down: CGFloat = compact ? 1.2 : 1.5
+            let startX = (c.size.width - width) / 2 + dot / 2
+            for i in 0 ..< 3 {
+                let d = CALayer()
+                d.bounds = CGRect(x: 0, y: 0, width: dot, height: dot)
+                d.cornerRadius = dot / 2
+                d.backgroundColor = fill
+                d.position = CGPoint(x: startX + CGFloat(i) * (dot + gap), y: midY)
+                d.opacity = c.moving ? 0.34 : 0.75
+                c.host.addSublayer(d)
+                if c.moving {
+                    let phase = CFTimeInterval(2 - i) * 0.2
+                    for (key, anim) in [
+                        ("lift", c.basic("position.y", from: midY + down, to: midY - up, duration: 0.6, timing: .sine, reverses: true)),
+                        ("scale", c.basic("transform.scale", from: 0.86, to: 1.14, duration: 0.6, timing: .sine, reverses: true)),
+                        ("glow", c.basic("opacity", from: 0.34, to: 1.0, duration: 0.6, timing: .sine, reverses: true)),
+                    ] {
+                        anim.timeOffset = phase
+                        c.loop(anim, on: d, key: key, period: 1.2)
+                    }
+                }
+            }
+        }
+        .frame(width: width, height: height)
+    }
+}
+
 private struct OrbitRingView: UIViewRepresentable {
     let cornerRadius: CGFloat
     let lineWidth: CGFloat

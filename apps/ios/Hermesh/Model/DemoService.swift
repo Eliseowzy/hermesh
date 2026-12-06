@@ -130,7 +130,7 @@ final class DemoService {
         }
         finish("demo-finished-session", greeting: "Hello, world!")
 
-        #if DEBUG
+        #if DEBUG || targetEnvironment(simulator)
         let extra = UserDefaults.standard.integer(forKey: "DemoSessions")
         for i in 0 ..< max(0, extra) {
             var s = session("demo-extra-\(i)", title: "Sidebar Task \(i + 1)", machine: i.isMultiple(of: 2) ? "demo-mac" : "demo-linux", status: .idle)
@@ -174,6 +174,62 @@ final class DemoService {
                 s.updatedAt = .init(date: .now.addingTimeInterval(Double(-100 - i * 60)))
                 world.sessions.append(s)
                 syncSession(s.sessionID)
+            }
+        }
+        if UserDefaults.standard.bool(forKey: "DemoHerOnlySidebar") || ProcessInfo.processInfo.arguments.contains("-DemoHerOnlySidebar") {
+            var herPinned = session("demo-her-pinned", title: "Weekly sprint plan with Her", machine: "demo-mac", status: .idle)
+            herPinned.agent = herAgent
+            herPinned.projectID = scratchProject
+            herPinned.modelSelection = .with { $0.instanceID = herAgent; $0.model = "demo-model" }
+            herPinned.pinned = true
+            herPinned.updatedAt = .init(date: .now.addingTimeInterval(-30))
+            world.sessions.append(herPinned)
+            syncSession(herPinned.sessionID)
+
+            var herRunning = session("demo-her-running", title: "Coordinating release rollout", machine: "demo-mac", status: .running)
+            herRunning.agent = herAgent
+            herRunning.projectID = scratchProject
+            herRunning.modelSelection = .with { $0.instanceID = herAgent; $0.model = "demo-model" }
+            herRunning.activeRunID = "r1"
+            herRunning.progress.turnStartedAt = .init(date: .now.addingTimeInterval(-42))
+            world.sessions.append(herRunning)
+            syncSession(herRunning.sessionID)
+
+            var codingRunning = session("demo-coding-running", title: "Refactor mobile session hierarchy", machine: "demo-mac", status: .running)
+            codingRunning.agent = "claude"
+            codingRunning.modelSelection = .with { $0.instanceID = "claude"; $0.model = "demo-model" }
+            codingRunning.activeRunID = "r1"
+            codingRunning.progress.currentTool = "Edit DrawerView.swift"
+            codingRunning.progress.turnStartedAt = .init(date: .now.addingTimeInterval(-95))
+            world.sessions.append(codingRunning)
+            syncSession(codingRunning.sessionID)
+
+            var herTree = session("demo-her-tree", title: "Audit iOS parity details", machine: "demo-mac", status: .idle)
+            herTree.agent = herAgent
+            herTree.projectID = scratchProject
+            herTree.modelSelection = .with { $0.instanceID = herAgent; $0.model = "demo-model" }
+            herTree.updatedAt = .init(date: .now.addingTimeInterval(-120))
+            world.sessions.append(herTree)
+            syncSession(herTree.sessionID)
+
+            for i in 0 ..< 7 {
+                var kid = session("demo-her-kid-\(i)", title: "Subtask check \(i + 1)", machine: "demo-mac", status: .idle)
+                kid.agent = i.isMultiple(of: 2) ? "codex" : "claude"
+                kid.lineage = .with {
+                    $0.parentSessionID = herTree.sessionID
+                    $0.relationship = herAgent
+                }
+                kid.updatedAt = .init(date: .now.addingTimeInterval(Double(-140 - i * 20)))
+                world.sessions.append(kid)
+                syncSession(kid.sessionID)
+            }
+
+            for i in 0 ..< 6 {
+                var done = session("demo-coding-done-\(i)", title: "Settled coding task \(i + 1)", machine: "demo-mac", status: .idle)
+                done.agent = i.isMultiple(of: 2) ? "codex" : "claude"
+                done.updatedAt = .init(date: .now.addingTimeInterval(Double(-400 - i * 45)))
+                world.sessions.append(done)
+                syncSession(done.sessionID)
             }
         }
         #endif

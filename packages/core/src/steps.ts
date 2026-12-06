@@ -24,21 +24,37 @@ export function groupSteps(items: TranscriptItem[]): Step[] {
 }
 
 /**
+ * Each finished turn's full agent output, keyed by the seq of its last agent
+ * step: a turn that writes several times across tool calls is one reply, which
+ * ends there and copies as one. running: the last turn goes on.
+ */
+export function turnReplies(steps: Step[], running: boolean): Map<bigint, string> {
+  const out = new Map<bigint, string>();
+  let last: bigint | undefined;
+  let parts: string[] = [];
+  const flush = () => {
+    if (last !== undefined) out.set(last, parts.join("\n\n"));
+    last = undefined;
+    parts = [];
+  };
+  for (const it of steps) {
+    if (it.kind === "agent") {
+      last = it.seq;
+      if (it.text.trim() !== "") parts.push(it.text.replace(/^\n+|\n+$/g, ""));
+    } else if (it.kind === "turnEnd" || it.kind === "turn") {
+      flush();
+    }
+  }
+  if (!running) flush();
+  return out;
+}
+
+/**
  * The agent's last words in each finished turn: a turn that writes several
  * times is one reply, which ends there. running: the last turn goes on.
  */
 export function replyEnds(steps: Step[], running: boolean): Set<bigint> {
-  const ends = new Set<bigint>();
-  let last: bigint | undefined;
-  for (const it of steps) {
-    if (it.kind === "agent") last = it.seq;
-    else if ((it.kind === "turnEnd" || it.kind === "turn") && last !== undefined) {
-      ends.add(last);
-      last = undefined;
-    }
-  }
-  if (!running && last !== undefined) ends.add(last);
-  return ends;
+  return new Set(turnReplies(steps, running).keys());
 }
 
 /** The kinds of tool call with words of their own; any other is "other". */

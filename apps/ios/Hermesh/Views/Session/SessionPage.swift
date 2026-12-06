@@ -1090,10 +1090,12 @@ struct SessionPage: View {
     private func session(_ s: Session) -> some View {
         let activeProj = activeProjection
         let grant = model.grantLabel(s)
-        let memo = renderCache.resolve(activeProj, sessionID: s.sessionID)
+        let turnRunning = s.status == .preparing || s.status == .running || (s.status == .waitingInput && !s.activeRunID.isEmpty)
+        let memo = renderCache.resolve(activeProj, sessionID: s.sessionID, running: turnRunning)
         let steps = memo.steps
         let previousTurns = memo.previousTurns
         let writing = memo.writing
+        let replies = memo.replies
         let files = model.sessionFiles.model(s.sessionID, api: model.api)
         let codeActions = codeActions(for: s)
         let pendingReq = s.status == .archived ? nil : pendingRequest(of: activeProj)
@@ -1175,7 +1177,7 @@ struct SessionPage: View {
                         .padding(.bottom, 4)
                 }
                 ForEach(visibleSteps, id: \.element.id) { i, step in
-                    StepView(step: step, session: s, previousTurn: previousTurns[i], live: writing.contains(step.id)).equatable()
+                    StepView(step: step, session: s, previousTurn: previousTurns[i], live: writing.contains(step.id), copyText: replies[step.id]).equatable()
                 }
                 .environment(\.sessionFiles, files)
                 .environment(\.sessionCodeActions, rowActions.codeActions)
@@ -4901,6 +4903,7 @@ private struct SessionNearTop: Equatable {
         let lastRunStatus: Int
         let reqCount: Int
         let lastReqStatus: Int
+        let running: Bool
     }
 
     private struct CachedEntry {
@@ -4908,6 +4911,7 @@ private struct SessionNearTop: Equatable {
         let steps: [Step]
         let previousTurns: [Date?]
         let writing: Set<UInt64>
+        let replies: [UInt64: String]
         let todos: [TodoStepView]
     }
 
@@ -4919,12 +4923,14 @@ private struct SessionNearTop: Equatable {
     private var steps: [Step] = []
     private var previousTurns: [Date?] = []
     private var writing: Set<UInt64> = []
+    private var replies: [UInt64: String] = [:]
     private var todos: [TodoStepView] = []
 
     func resolve(
         _ proj: Hermesh_Session_V1_SessionProjection?,
-        sessionID: String
-    ) -> (steps: [Step], previousTurns: [Date?], writing: Set<UInt64>, todos: [TodoStepView]) {
+        sessionID: String,
+        running: Bool = false
+    ) -> (steps: [Step], previousTurns: [Date?], writing: Set<UInt64>, replies: [UInt64: String], todos: [TodoStepView]) {
         let items = proj?.items ?? []
         let last = items.last
         let prev = items.count >= 2 ? items[items.count - 2] : nil
@@ -4942,10 +4948,11 @@ private struct SessionNearTop: Equatable {
             runCount: proj?.runs.count ?? 0,
             lastRunStatus: proj?.runs.last?.status.rawValue ?? 0,
             reqCount: proj?.requests.count ?? 0,
-            lastReqStatus: proj?.requests.last?.status.rawValue ?? 0
+            lastReqStatus: proj?.requests.last?.status.rawValue ?? 0,
+            running: running
         )
         if key == nextKey {
-            return (steps, previousTurns, writing, todos)
+            return (steps, previousTurns, writing, replies, todos)
         }
         if let shared = Self.sharedEntries[sessionID], shared.key == nextKey {
             if let idx = Self.sharedOrder.firstIndex(of: sessionID), idx + 1 < Self.sharedOrder.count {
@@ -4956,8 +4963,9 @@ private struct SessionNearTop: Equatable {
             steps = shared.steps
             previousTurns = shared.previousTurns
             writing = shared.writing
+            replies = shared.replies
             todos = shared.todos
-            return (steps, previousTurns, writing, todos)
+            return (steps, previousTurns, writing, replies, todos)
         }
         let builtSteps = groupSteps(sessionTranscript(proj))
         var builtPrev = [Date?](repeating: nil, count: builtSteps.count)
@@ -4969,14 +4977,16 @@ private struct SessionNearTop: Equatable {
             }
         }
         let builtWriting = sessionLiveReplies(proj)
+        let builtReplies = turnReplies(builtSteps, running: running)
         let builtTodos = activeTodoSteps(proj)
         key = nextKey
         steps = builtSteps
         previousTurns = builtPrev
         writing = builtWriting
+        replies = builtReplies
         todos = builtTodos
         if !sessionID.isEmpty, !builtSteps.isEmpty {
-            let entry = CachedEntry(key: nextKey, steps: builtSteps, previousTurns: builtPrev, writing: builtWriting, todos: builtTodos)
+            let entry = CachedEntry(key: nextKey, steps: builtSteps, previousTurns: builtPrev, writing: builtWriting, replies: builtReplies, todos: builtTodos)
             Self.sharedEntries[sessionID] = entry
             if let idx = Self.sharedOrder.firstIndex(of: sessionID) {
                 Self.sharedOrder.remove(at: idx)
@@ -4987,7 +4997,7 @@ private struct SessionNearTop: Equatable {
                 Self.sharedEntries.removeValue(forKey: evict)
             }
         }
-        return (builtSteps, builtPrev, builtWriting, builtTodos)
+        return (builtSteps, builtPrev, builtWriting, builtReplies, builtTodos)
     }
 }
 

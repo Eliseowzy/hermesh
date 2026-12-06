@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { ToolCallSchema } from "@hermesh/proto/session";
 import { describe, expect, test } from "vitest";
-import { groupSteps, replyEnds, stepSummary, toolObject, toolVerb, turnTimeLine } from "./steps";
+import { groupSteps, replyEnds, stepSummary, toolObject, toolVerb, turnReplies, turnTimeLine } from "./steps";
 import type { TranscriptItem } from "./transcript";
 import { now } from "./testing";
 
@@ -24,11 +24,26 @@ describe("steps", () => {
   });
 
   test("a turn's reply ends at its last words, once the turn is over", () => {
-    const agent = (seq: number): TranscriptItem => ({ kind: "agent", seq: BigInt(seq), text: "x", at: undefined });
+    const agent = (seq: number, text = "x"): TranscriptItem => ({ kind: "agent", seq: BigInt(seq), text, at: undefined });
     const turn = (seq: number): TranscriptItem => ({ kind: "turn", seq: BigInt(seq), turn: 1, at: undefined, asker: "" });
-    const steps = groupSteps([turn(1), agent(2), tool(3, "shell", "ls"), agent(4), tool(5, "edit", "a.ts"), turn(6), agent(7), tool(8, "shell", "ls"), agent(9)]);
+    const steps = groupSteps([
+      turn(1),
+      agent(2, "first part\n"),
+      tool(3, "shell", "ls"),
+      agent(4, "  indented final"),
+      tool(5, "edit", "a.ts"),
+      turn(6),
+      agent(7, "next turn start"),
+      tool(8, "shell", "ls"),
+      agent(9, "next turn end"),
+    ]);
     expect([...replyEnds(steps, true)]).toEqual([4n]);
     expect([...replyEnds(steps, false)]).toEqual([4n, 9n]);
+    expect([...turnReplies(steps, true).entries()]).toEqual([[4n, "first part\n\n  indented final"]]);
+    expect([...turnReplies(steps, false).entries()]).toEqual([
+      [4n, "first part\n\n  indented final"],
+      [9n, "next turn start\n\nnext turn end"],
+    ]);
   });
 
   test("a call in Chinese words, without the agent's tool name", () => {

@@ -1,0 +1,1030 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Session 与 Her 分治交互方案 · 双端定稿原型</title>
+<style>
+:root{
+  --font-ios:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",system-ui,sans-serif;
+  --font-mac:"Google Sans Flex","Google Sans",-apple-system,BlinkMacSystemFont,"PingFang SC",system-ui,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Monaco,monospace;
+}
+[data-theme=light]{
+  --page:#e8eaf0;--page-fg:#1b1c22;--page-fg2:#62646f;--page-card:#fff;--page-bd:rgba(0,0,0,.08);
+  /* iPhone tokens */
+  --i-bg:#fff;--i-l1:#000;--i-l2:rgba(60,60,67,.6);--i-l3:rgba(60,60,67,.36);
+  --i-sep:rgba(0,0,0,.08);--i-fill:rgba(118,118,128,.12);--i-fill-s:rgba(0,0,0,.045);
+  --i-reply:#f4f4f7;--i-me:#3d5bff;--i-tint:#3d5bff;--i-ok:#17924f;
+  --i-sel:rgba(61,91,255,.20);--i-sel-me:rgba(255,255,255,.32);
+  --i-glass:rgba(255,255,255,.82);--i-glass-bd:rgba(0,0,0,.07);
+  --i-pop:rgba(34,35,40,.94);--i-pop-fg:#fff;--i-pop-sep:rgba(255,255,255,.14);--i-pop-hv:rgba(255,255,255,.12);
+  --i-pop-sh:0 8px 24px rgba(0,0,0,.24);
+  --code-bg:#f8f8fa;
+  /* Mac tokens */
+  --win:#fff;--win2:#f4f4f7;--side:#f4f4f7;--side-sel:rgba(0,0,0,.075);
+  --l1:rgba(0,0,0,.86);--l2:rgba(0,0,0,.54);--l3:rgba(0,0,0,.34);
+  --sep:rgba(0,0,0,.075);--fill:rgba(0,0,0,.045);--fill2:rgba(0,0,0,.075);
+  --accent:#3d5bff;--accent-t:#3d5bff;--accent-bg:rgba(61,91,255,.10);--ok:#17924f;
+  --bot-reply:#f4f4f7;--pill:#fff;--pill-bd:rgba(0,0,0,.11);
+  --shadow-win:0 0 0 .5px rgba(0,0,0,.18),0 24px 68px rgba(10,20,50,.24),0 8px 22px rgba(10,20,50,.10);
+}
+[data-theme=dark]{
+  --page:#0d0e12;--page-fg:#ececf1;--page-fg2:#9a9ca8;--page-card:#1a1b20;--page-bd:rgba(255,255,255,.08);
+  /* iPhone tokens */
+  --i-bg:#000;--i-l1:#fff;--i-l2:rgba(235,235,245,.6);--i-l3:rgba(235,235,245,.38);
+  --i-sep:rgba(255,255,255,.10);--i-fill:rgba(118,118,128,.24);--i-fill-s:rgba(255,255,255,.06);
+  --i-reply:#1c1c1e;--i-me:#4a66ff;--i-tint:#6f87ff;--i-ok:#30d158;
+  --i-sel:rgba(111,135,255,.28);--i-sel-me:rgba(255,255,255,.34);
+  --i-glass:rgba(38,38,42,.82);--i-glass-bd:rgba(255,255,255,.10);
+  --i-pop:rgba(52,52,58,.96);--i-pop-fg:#fff;--i-pop-sep:rgba(255,255,255,.15);--i-pop-hv:rgba(255,255,255,.14);
+  --i-pop-sh:0 0 0 .5px rgba(255,255,255,.14),0 10px 28px rgba(0,0,0,.55);
+  --code-bg:#111114;
+  /* Mac tokens */
+  --win:#1e1e21;--win2:#29292d;--side:#25252a;--side-sel:rgba(255,255,255,.10);
+  --l1:rgba(255,255,255,.88);--l2:rgba(255,255,255,.55);--l3:rgba(255,255,255,.36);
+  --sep:rgba(255,255,255,.09);--fill:rgba(255,255,255,.055);--fill2:rgba(255,255,255,.09);
+  --accent:#4a66ff;--accent-t:#8ea0ff;--accent-bg:rgba(91,121,255,.18);--ok:#30d158;
+  --bot-reply:rgba(255,255,255,.065);--pill:#29292d;--pill-bd:rgba(255,255,255,.12);
+  --shadow-win:0 0 0 .5px rgba(255,255,255,.14),0 24px 68px rgba(0,0,0,.58),0 8px 22px rgba(0,0,0,.35);
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--page);color:var(--page-fg);font:14px/1.55 var(--font-mac);min-height:100vh;padding-bottom:108px}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+svg{display:block;flex:none}
+.ic{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.45;stroke-linecap:round;stroke-linejoin:round}
+
+.top{max-width:1680px;margin:0 auto;padding:18px 24px 4px;display:flex;align-items:baseline;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.top-l{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.top h1{font-size:18px;margin:0;font-weight:650}
+.top span{color:var(--page-fg2);font-size:13px}
+.toast{position:fixed;top:16px;left:50%;transform:translateX(-50%) translateY(-10px);z-index:160;background:var(--page-fg);color:var(--page-card);padding:7px 14px;border-radius:99px;font-size:12.5px;font-weight:500;box-shadow:0 8px 24px rgba(0,0,0,.22);opacity:0;pointer-events:none;transition:opacity .18s,transform .18s;display:flex;align-items:center;gap:7px;max-width:min(520px,90vw)}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+.toast b{white-space:nowrap}
+.toast em{font-style:normal;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.wrap{max-width:1680px;margin:0 auto;padding:12px 24px;display:flex;gap:24px;align-items:flex-start;justify-content:center;flex-wrap:wrap}
+#stage{display:flex;gap:24px;align-items:flex-start;justify-content:center;flex-wrap:wrap;min-width:0;max-width:100%}
+
+/* ================= Notes Card ================= */
+.notes{width:356px;max-width:100%;flex:none;background:var(--page-card);border:1px solid var(--page-bd);border-radius:14px;padding:15px 17px;font-size:12.8px;line-height:1.62}
+.notes h3{margin:0 0 6px;font-size:14px;display:flex;align-items:center;gap:6px}
+.notes p{margin:4px 0 0;color:var(--page-fg2)}
+.notes ul{margin:5px 0 0;padding-left:18px;color:var(--page-fg2)}
+.notes li{margin:3px 0}
+.notes li b{color:var(--page-fg)}
+.notes .blk{margin-top:12px;padding-top:11px;border-top:1px solid var(--page-bd)}
+.notes .blk>b{display:block;margin-bottom:3px;color:var(--page-fg)}
+.notes .badge{display:inline-block;font-size:11px;padding:1px 7px;border-radius:99px;background:var(--accent-bg);color:var(--accent-t);font-weight:600}
+.notes code{font:11.5px var(--mono);background:var(--fill);padding:1px 5px;border-radius:4px;color:var(--page-fg)}
+
+/* ================= Bottom Control Bar ================= */
+.ctl{position:fixed;left:0;right:0;bottom:0;background:var(--page-card);border-top:1px solid var(--page-bd);padding:9px 18px;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;justify-content:center;font-size:12px;z-index:90;backdrop-filter:blur(16px)}
+.ctl .g{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.ctl .g>b{color:var(--page-fg2);font-weight:500;margin-right:3px}
+.ctl button{padding:4px 10px;border-radius:7px;background:var(--fill2);color:var(--page-fg);transition:background .12s,color .12s}
+.ctl button:hover{background:var(--fill)}
+.ctl button.on{background:var(--accent);color:#fff}
+
+/* ================= iPhone Frame ================= */
+.dev-col{display:flex;flex-direction:column;align-items:center;gap:8px;max-width:100%}
+.dev-cap{font-size:12px;color:var(--page-fg2);font-weight:500;display:flex;align-items:center;gap:6px}
+.dev-cap i{width:6px;height:6px;border-radius:3px;background:var(--accent)}
+
+.phone{width:386px;height:780px;border-radius:52px;padding:11px;background:#141416;box-shadow:0 26px 70px rgba(10,20,50,.30),inset 0 0 0 2px #323236;flex:none}
+.scr{position:relative;width:100%;height:100%;border-radius:42px;overflow:hidden;background:var(--i-bg);color:var(--i-l1);font:16px/1.42 var(--font-ios);letter-spacing:-.15px;-webkit-touch-callout:none}
+.sb{position:absolute;top:0;left:0;right:0;height:46px;display:flex;justify-content:space-between;align-items:center;padding:6px 30px 0 34px;font-size:15px;font-weight:600;z-index:30;pointer-events:none;user-select:none}
+.island{position:absolute;top:10px;left:50%;transform:translateX(-50%);width:114px;height:32px;border-radius:18px;background:#000;z-index:31}
+.home{position:absolute;bottom:7px;left:50%;transform:translateX(-50%);width:128px;height:5px;border-radius:3px;background:var(--i-l1);opacity:.82;z-index:40;pointer-events:none}
+
+.inav{position:absolute;top:46px;left:0;right:0;height:50px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;z-index:20;user-select:none}
+.gbtn{width:40px;height:40px;border-radius:20px;background:var(--i-glass);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:0 0 0 .5px var(--i-glass-bd),0 2px 10px rgba(0,0,0,.06);display:flex;align-items:center;justify-content:center}
+.cap-title{height:40px;padding:0 16px;max-width:214px;border-radius:20px;background:var(--i-glass);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:0 0 0 .5px var(--i-glass-bd),0 2px 10px rgba(0,0,0,.06);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15}
+.cap-title b{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.cap-title small{font-size:11px;color:var(--i-l2)}
+.edge-t{position:absolute;top:0;left:0;right:0;height:104px;background:linear-gradient(var(--i-bg) 66%,transparent);z-index:10;pointer-events:none}
+.edge-b{position:absolute;bottom:0;left:0;right:0;height:96px;background:linear-gradient(transparent,var(--i-bg) 68%);z-index:10;pointer-events:none}
+
+.iscroll{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;padding:104px 16px 118px;display:flex;flex-direction:column}
+.iscroll::-webkit-scrollbar{display:none}
+.itime{align-self:center;font-size:11.5px;color:var(--i-l3);margin:2px 0 10px;user-select:none}
+
+/* iPhone Session rows */
+.i-ses{display:flex;flex-direction:column;gap:11px}
+.i-um{align-self:flex-end;max-width:82%;background:var(--i-me);color:#fff;padding:8px 13px;border-radius:18px;font-size:15.5px;line-height:1.38}
+.i-am{display:flex;flex-direction:column;align-items:flex-start}
+.i-md{font-size:15.5px;line-height:1.45;color:var(--i-l1);width:100%}
+.i-md p{margin:0}
+.i-md p+p,.i-md p+ol,.i-md ol+p,.i-md p+.cb,.i-md .cb+p{margin-top:8px}
+.i-md ol{margin:0;padding-left:20px}
+.i-md li+li{margin-top:3px}
+.i-md code{font:13.5px var(--mono);background:var(--i-fill-s);padding:1px 4px;border-radius:4px}
+.cb{border-radius:11px;background:var(--code-bg);box-shadow:inset 0 0 0 .5px var(--i-sep);overflow:hidden;width:100%}
+.cb-h{height:28px;display:flex;align-items:center;justify-content:space-between;padding:0 8px 0 11px;font-size:11.5px;color:var(--i-l2);border-bottom:.5px solid var(--i-sep);user-select:none}
+.cb-h button{display:inline-flex;align-items:center;gap:4px;padding:2px 6px;border-radius:5px;color:var(--i-l2);font-size:11.5px}
+.cb-h button:hover{background:var(--i-fill-s);color:var(--i-l1)}
+.cb pre{margin:0;padding:8px 11px;font:12.5px/1.5 var(--mono);overflow-x:auto;color:var(--i-l1)}
+.i-tools{display:flex;align-items:center;gap:6px;font-size:13.5px;color:var(--i-l2);padding:1px 0;user-select:none}
+.i-tools code{font:12.5px var(--mono);color:var(--i-l2)}
+.i-tools .ic{width:12px;height:12px;color:var(--i-l3)}
+
+/* Session Turn-End Copy-only Button */
+.i-act{display:flex;align-items:center;margin-top:2px;margin-left:-7px;user-select:none;animation:fadeIn .18s ease-out}
+@keyframes fadeIn{from{opacity:0;transform:translateY(2px)}to{opacity:1;transform:none}}
+.i-act button{height:28px;min-width:30px;padding:0 7px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;color:var(--i-l3);transition:background .12s,color .12s,transform .1s}
+.i-act button:active{transform:scale(.92);background:var(--i-fill);color:var(--i-l1)}
+.i-act button:hover{color:var(--i-l2)}
+.i-act button.copied{color:var(--i-ok)}
+.i-act .ic{width:14.5px;height:14.5px}
+
+/* iPhone Her rows: Pure bubbles + WeChat-style direct full-select & draggable handles! */
+.i-her-hint{align-self:center;font-size:11.5px;color:var(--i-tint);background:var(--accent-bg);padding:3px 10px;border-radius:99px;margin-bottom:8px;user-select:none;text-align:center}
+.i-her-list{display:flex;flex-direction:column}
+.i-hrow{position:relative;display:flex;flex-direction:column;user-select:none}
+.i-hrow.me{align-items:flex-end;padding-left:44px;margin-top:16px}
+.i-hrow.her{align-items:flex-start;padding-right:20px;margin-top:16px}
+.i-hrow.her.join{margin-top:6px}
+.i-hbub{position:relative;padding:8.5px 13.5px;border-radius:18px;font-size:15.5px;line-height:1.42;max-width:100%;overflow-wrap:anywhere;transition:transform .2s cubic-bezier(.2,0,0,1);cursor:pointer}
+.i-hbub.dragging{transition:none}
+.i-hrow.her .i-hbub{background:var(--i-reply);box-shadow:inset 0 0 0 .5px var(--i-sep);color:var(--i-l1)}
+.i-hrow.me .i-hbub{background:var(--i-me);color:#fff}
+.i-hbub p{margin:0}
+.i-hbub p+p,.i-hbub p+ul,.i-hbub ul+p{margin-top:7px}
+.i-hbub ul{margin:0;padding-left:19px}
+.i-hbub li+li{margin-top:3px}
+.swp-ic{position:absolute;right:0;top:50%;width:28px;height:28px;margin-top:-14px;border-radius:14px;background:var(--i-fill);color:var(--i-l2);display:flex;align-items:center;justify-content:center;opacity:0;transform:scale(.6);pointer-events:none;transition:background .12s,color .12s}
+.swp-ic.arm{background:var(--i-tint);color:#fff}
+
+/* WeChat-style inline selection highlight & draggable handles (zero bubble border change!) */
+mark.wx-sel{background:var(--i-sel);color:inherit;border-radius:2px;padding:1px 0}
+.i-hrow.me mark.wx-sel{background:var(--i-sel-me)}
+.wx-hd{position:relative;display:inline-block;width:0;height:1.15em;vertical-align:text-bottom;z-index:25;touch-action:none}
+.wx-hd::before{content:"";position:absolute;left:-1px;top:-1px;bottom:-1px;width:2px;background:var(--i-tint);border-radius:1px}
+.wx-hd::after{content:"";position:absolute;left:-5.5px;width:11px;height:11px;border-radius:50%;background:var(--i-tint);box-shadow:0 1px 4px rgba(0,0,0,.25)}
+.wx-hd.start::after{top:-9px}
+.wx-hd.end::after{bottom:-9px}
+/* Generous invisible grab hit-box on handles */
+.wx-hd i{position:absolute;left:-14px;width:28px;top:-16px;bottom:-16px;cursor:ew-resize}
+.i-hrow.me .wx-hd::before,.i-hrow.me .wx-hd::after{background:#fff}
+
+/* WeChat-style dark callout bar above selection */
+.i-callout{position:absolute;z-index:35;transform:translate(-50%,-100%);margin-top:-12px;background:var(--i-pop);color:var(--i-pop-fg);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:var(--i-pop-sh);border-radius:10px;display:flex;align-items:center;animation:popIn .14s cubic-bezier(.2,1.15,.4,1);white-space:nowrap;user-select:none}
+.i-callout::after{content:"";position:absolute;left:var(--arrow-x,50%);bottom:-5px;transform:translateX(-50%) rotate(45deg);width:10px;height:10px;background:var(--i-pop);border-radius:1.5px}
+@keyframes popIn{from{opacity:0;transform:translate(-50%,-92%) scale(.93)}to{opacity:1;transform:translate(-50%,-100%) scale(1)}}
+.i-callout button{position:relative;z-index:1;height:36px;padding:0 14px;font-size:13.5px;font-weight:500;color:var(--i-pop-fg);display:inline-flex;align-items:center;gap:5px;transition:background .1s}
+.i-callout button:first-child{border-radius:10px 0 0 10px}
+.i-callout button:last-child{border-radius:0 10px 10px 0}
+.i-callout button:hover,.i-callout button:active{background:var(--i-pop-hv)}
+.i-callout s{width:.5px;height:16px;background:var(--i-pop-sep);flex:none}
+.i-callout .ic{width:13.5px;height:13.5px;opacity:.9}
+
+.stream-cur{display:inline-block;width:7px;height:15px;border-radius:2px;background:var(--accent);vertical-align:-2px;margin-left:3px;animation:blink .9s ease-in-out infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.22}}
+
+/* iPhone Composer */
+.icomp{position:absolute;left:12px;right:12px;bottom:22px;display:flex;gap:8px;align-items:flex-end;z-index:25}
+.iplus{width:40px;height:40px;border-radius:20px;background:var(--i-glass);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:0 0 0 .5px var(--i-glass-bd),0 2px 10px rgba(0,0,0,.07);display:flex;align-items:center;justify-content:center;flex:none}
+.ibox{flex:1;min-width:0;border-radius:20px;background:var(--i-glass);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:0 0 0 .5px var(--i-glass-bd),0 2px 10px rgba(0,0,0,.07);display:flex;flex-direction:column;overflow:hidden}
+.iq{display:flex;gap:8px;align-items:center;padding:7px 8px 6px 12px;border-bottom:.5px solid var(--i-sep);animation:fadeIn .16s ease-out}
+.iq::before{content:"";width:2.5px;align-self:stretch;border-radius:2px;background:var(--i-tint);flex:none}
+.iq.mark::before{background:#e8a000}
+.iq-b{flex:1;min-width:0}
+.iq-b b{display:block;font-size:11.5px;color:var(--i-tint);line-height:15px}
+.iq.mark .iq-b b{color:#d48800}
+[data-theme=dark] .iq.mark .iq-b b{color:#ffc400}
+.iq-b span{display:block;font-size:12.5px;color:var(--i-l2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.iq-x{width:22px;height:22px;border-radius:11px;background:var(--i-fill);display:flex;align-items:center;justify-content:center;color:var(--i-l2);flex:none}
+.irow{display:flex;align-items:center;height:40px;padding:0 5px 0 14px;gap:6px}
+.irow input{flex:1;min-width:0;border:0;outline:none;background:none;font:15px var(--font-ios);color:var(--i-l1)}
+.irow input::placeholder{color:var(--i-l3)}
+.isend{width:30px;height:30px;border-radius:15px;background:var(--i-tint);color:#fff;display:flex;align-items:center;justify-content:center;flex:none}
+
+/* ================= Mac Window Frame ================= */
+.mac{width:820px;max-width:calc(100vw - 32px);height:780px;border-radius:12px;overflow:hidden;box-shadow:var(--shadow-win);display:flex;background:var(--win);color:var(--l1);font:13.5px/1.5 var(--font-mac);position:relative;flex:none}
+.mside{width:192px;background:var(--side);border-right:.5px solid var(--sep);padding:44px 8px 10px;flex:none;position:relative;display:flex;flex-direction:column;user-select:none}
+@media (max-width:900px){.mside{display:none}}
+.lights{position:absolute;top:15px;left:16px;display:flex;gap:8px;z-index:9}
+.lights i{width:12px;height:12px;border-radius:50%;background:#ff5f57}
+.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+.s-item{display:flex;align-items:center;gap:8px;height:30px;padding:0 9px;border-radius:7px;font-size:13px;color:var(--l1);cursor:pointer}
+.s-item.sel{background:var(--side-sel);font-weight:500}
+.s-hd{font-size:11.5px;color:var(--l3);padding:14px 9px 4px}
+.s-dot{width:6px;height:6px;border-radius:3px;background:#17924f;flex:none}
+
+.mmain{flex:1;min-width:0;display:flex;flex-direction:column;position:relative}
+.mbar{height:44px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 16px 0 20px;border-bottom:.5px solid var(--sep);user-select:none}
+.mbar-t{display:flex;align-items:center;gap:9px;min-width:0}
+.mbar-t b{font-size:13.5px;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mbar-t span{font-size:12px;color:var(--l2);white-space:nowrap}
+
+.mscroll{flex:1;min-height:0;overflow-y:auto;padding:20px 28px 136px}
+.mcol{max-width:660px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
+.mtdiv{align-self:center;font-size:11.5px;color:var(--l3);margin:2px 0 6px;user-select:none}
+
+/* Mac Session rows */
+.m-um{position:relative;align-self:flex-end;max-width:80%;margin:2px 0 18px}
+.m-um .bub{background:var(--accent);color:#fff;border-radius:16px;padding:9px 15px;font-size:14.2px;line-height:1.6}
+.m-am{position:relative;font-size:14.2px;line-height:1.62;color:var(--l1);border-radius:8px}
+.m-am.end{margin-bottom:20px}
+.m-am p{margin:0}
+.m-am p+p,.m-am p+ol,.m-am ol+p,.m-am p+.cb,.m-am .cb+p{margin-top:9px}
+.m-am ol{margin:0;padding-left:21px}
+.m-am li+li{margin-top:3px}
+.m-am code{font:12.8px var(--mono);background:var(--fill2);padding:1px 5px;border-radius:4px}
+.m-tools{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--l2);padding:2px 0;user-select:none}
+.m-tools code{font:12px var(--mono);color:var(--l2)}
+
+/* Mac Hover Action Bar */
+.m-act{display:flex;align-items:center;gap:3px;opacity:0;transition:opacity .14s ease-out;user-select:none;z-index:4}
+.m-um:hover .m-act,.m-am:hover .m-act,.m-hrow:hover .m-act,.force-hover .m-act{opacity:1}
+.m-act .tb{height:26px;min-width:26px;padding:0 5px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;color:var(--l3);transition:background .12s,color .12s}
+.m-act .tb:hover{background:var(--fill2);color:var(--l1)}
+.m-act .tb.copied{color:var(--ok)}
+.m-act .mtime{font-size:11.5px;color:var(--l3);padding:0 4px;white-space:nowrap;font-variant-numeric:tabular-nums}
+
+.m-um .m-act{position:absolute;top:100%;right:2px;padding-top:3px}
+.m-am.end .m-act{position:absolute;top:100%;left:-5px;padding-top:3px;flex-direction:row-reverse}
+
+/* Mac Her rows */
+.m-her-list{display:flex;flex-direction:column}
+.m-hrow{position:relative;display:flex;align-items:flex-end;gap:6px}
+.m-hrow.me{flex-direction:column;align-items:flex-end;margin-top:18px;margin-bottom:14px}
+.m-hrow.her{margin-top:18px}
+.m-hrow.her.join{margin-top:6px}
+.m-hbub{max-width:min(520px,84%);padding:9px 15px;border-radius:16px;font-size:14.2px;line-height:1.6;overflow-wrap:anywhere}
+.m-hrow.her .m-hbub{background:var(--bot-reply);box-shadow:inset 0 0 0 .5px var(--sep);color:var(--l1)}
+.m-hrow.me .m-hbub{background:var(--accent);color:#fff}
+.m-hbub p{margin:0}
+.m-hbub p+p,.m-hbub p+ul,.m-hbub ul+p{margin-top:8px}
+.m-hbub ul{margin:0;padding-left:20px}
+.m-hrow.me .m-act{position:absolute;top:100%;right:2px;padding-top:3px}
+
+/* Mac Composer */
+.mzone{position:absolute;left:0;right:0;bottom:0;z-index:10;padding:24px 24px 16px;background:linear-gradient(to bottom,transparent,var(--win) 26px)}
+.mcmp{max-width:660px;margin:0 auto;background:var(--pill);border-radius:12px;box-shadow:0 0 0 .5px var(--pill-bd),0 4px 18px rgba(0,0,0,.06);padding:6px;display:flex;flex-direction:column;gap:6px}
+.mcq{display:flex;gap:8px;align-items:center;padding:6px 8px 6px 10px;border-radius:8px;background:var(--fill);animation:fadeIn .15s ease-out}
+.mcq::before{content:"";width:2.5px;align-self:stretch;border-radius:2px;background:var(--accent);flex:none}
+.mcq-b{flex:1;min-width:0}
+.mcq-b b{display:block;font-size:11.5px;color:var(--accent-t)}
+.mcq-b span{display:block;font-size:12.5px;color:var(--l2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mcq-x{width:22px;height:22px;border-radius:6px;display:flex;align-items:center;justify-content:center;color:var(--l2)}
+.mcq-x:hover{background:var(--fill2);color:var(--l1)}
+.mcmp-r{display:flex;align-items:center;gap:6px;padding:0 2px}
+.mcmp-r input{flex:1;border:0;outline:none;background:none;font:14px var(--font-mac);color:var(--l1);height:30px;padding:0 6px}
+.mcmp-r input::placeholder{color:var(--l3)}
+.msend{width:30px;height:30px;border-radius:7px;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center}
+
+.tick-pop{animation:tickPop .2s cubic-bezier(.2,1.3,.4,1)}
+@keyframes tickPop{from{transform:scale(.65);opacity:.4}to{transform:scale(1);opacity:1}}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div class="top-l">
+    <h1>Session 与 Her 分治交互方案 · 双端定稿原型</h1>
+    <span>Session：整轮末尾单枚「复制」 · Her：长按直接全选 + 拖动手柄自由缩选（微信同款）</span>
+  </div>
+</div>
+
+<div class="toast" id="toast"><b id="toastTitle">已复制</b><em id="toastText"></em></div>
+
+<div class="wrap">
+  <div id="stage"></div>
+  <div class="notes" id="notes"></div>
+</div>
+
+<div class="ctl" id="ctl"></div>
+
+<script>
+const IC = {
+  copy: `<svg class="ic" viewBox="0 0 16 16"><rect x="5.2" y="5.2" width="8" height="8" rx="1.6"/><path d="M10.8 5.2V3.8c0-.6-.5-1.1-1.1-1.1H3.9c-.6 0-1.1.5-1.1 1.1v5.8c0 .6.5 1.1 1.1 1.1h1.3"/></svg>`,
+  check: `<svg class="ic tick-pop" viewBox="0 0 16 16"><path d="M3.2 8.4l3.1 3.1 6.5-6.9" stroke-width="1.75"/></svg>`,
+  reply: `<svg class="ic" viewBox="0 0 16 16"><path d="M6.3 4.1L2.8 7.6l3.5 3.5"/><path d="M2.8 7.6h6.3a4.1 4.1 0 0 1 4.1 4.1v1.1"/></svg>`,
+  mark: `<svg class="ic" viewBox="0 0 16 16"><path d="M9.5 3l3.5 3.5-6 6H3.5V9z"/><path d="M2.5 14h11"/></svg>`,
+  undo: `<svg class="ic" viewBox="0 0 16 16"><path d="M5.5 4L2.8 6.7l2.7 2.7"/><path d="M2.8 6.7h6.7a3.6 3.6 0 0 1 0 7.2H7"/></svg>`,
+  more: `<svg class="ic" viewBox="0 0 16 16"><circle cx="3.6" cy="8" r="1.15" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1.15" fill="currentColor" stroke="none"/><circle cx="12.4" cy="8" r="1.15" fill="currentColor" stroke="none"/></svg>`,
+  chevR: `<svg class="ic" viewBox="0 0 16 16"><path d="M6.3 4.5L9.8 8l-3.5 3.5"/></svg>`,
+  chevL: `<svg class="ic" viewBox="0 0 16 16"><path d="M9.7 4.5L6.2 8l3.5 3.5"/></svg>`,
+  menu: `<svg class="ic" viewBox="0 0 16 16"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/></svg>`,
+  plus: `<svg class="ic" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>`,
+  up: `<svg class="ic" viewBox="0 0 16 16"><path d="M8 12.8V3.2M4.4 6.8L8 3.2l3.6 3.6" stroke-width="1.8"/></svg>`,
+  x: `<svg class="ic" viewBox="0 0 16 16" style="width:11px;height:11px"><path d="M4.3 4.3l7.4 7.4M11.7 4.3l-7.4 7.4" stroke-width="1.7"/></svg>`
+};
+
+const state = {
+  surface: "her",         // Start directly on Her so user can immediately test the WeChat gesture!
+  view: "both",           // "both" | "ios" | "mac"
+  streaming: false,
+  forceHover: false,
+  theme: "light",
+  copiedId: null,
+  iosQuote: null,
+  macQuote: null,
+  // WeChat-style inline selection state on Her iPhone: { id, start, end, total }
+  herSel: null
+};
+
+const SESSION_DATA = {
+  user: "帮我排查一下为什么重连后订阅偶尔会丢最后一条增量事件，给一下修复思路。",
+  seg1: {
+    id: "s1",
+    raw: "我先看一下重连恢复时的游标对齐和流订阅入口。",
+    html: `<p>我先看一下重连恢复时的游标对齐和流订阅入口。</p>`
+  },
+  tool1: { verb: "已读取", obj: "internal/relay/deltas.go · L84-142" },
+  seg2: {
+    id: "s2",
+    raw: `定位到原因了：客户端重连传的是本地缓存的 \`lastSeq\`，但服务端在快照切换窗口用了严格大于过滤：\n1. 断线瞬间恰好落盘的第 N 条事件被快照标记为已提交；\n2. 增量流用 \`seq > lastSeq\` 过滤时，如果快照还没刷新就会漏掉边界帧。\n\n\`\`\`go\nstartSeq := min(req.LastSeq, snap.CommittedSeq)\nstream := store.SubscribeFrom(ctx, startSeq)\n\`\`\``,
+    codeOnly: `startSeq := min(req.LastSeq, snap.CommittedSeq)\nstream := store.SubscribeFrom(ctx, startSeq)`,
+    html: `<p>定位到原因了：客户端重连传的是本地缓存的 <code>lastSeq</code>，但服务端在快照切换窗口用了边界过滤：</p>
+      <ol>
+        <li>断线瞬间落盘的第 N 条事件尚未合入旧快照视图；</li>
+        <li>增量流按 <code>seq &gt; req.LastSeq</code> 截取时漏掉了窗口内的边界帧。</li>
+      </ol>
+      <div class="cb">
+        <div class="cb-h"><span>go</span><button data-copy-code="1">${IC.copy}<span>复制</span></button></div>
+        <pre>startSeq := min(req.LastSeq, snap.CommittedSeq)
+stream := store.SubscribeFrom(ctx, startSeq)</pre>
+      </div>`
+  },
+  tool2: { verb: "已运行", obj: "go test ./pkg/relay -run TestKeepaliveReconnect" },
+  seg3: {
+    id: "s3",
+    end: true,
+    at: "2 分钟前",
+    raw: "补丁和断线重连单测都已经跑通，没有再出现丢帧。需要我顺手把压测脚本也跑一遍吗？",
+    html: `<p>补丁和断线重连单测都已经跑通，没有再出现丢帧。需要我顺手把压测脚本也跑一遍吗？</p>`
+  }
+};
+
+const HER_DATA = [
+  { id: "h-u1", side: "me", at: "09:42", raw: "下午三点提醒我跟设计对一下移动端手势。", html: `<p>下午三点提醒我跟设计对一下移动端手势。</p>` },
+  { id: "h-b1", side: "her", at: "09:42", raw: "好呀，已经记下啦。", html: `<p>好呀，已经记下啦。</p>` },
+  { id: "h-b2", side: "her", join: true, at: "09:42", raw: "到点前 10 分钟我发通知喊你。", html: `<p>到点前 10 分钟我发通知喊你。</p>` },
+  { id: "h-u2", side: "me", at: "09:45", raw: "把上周总结和下周计划完整发我一份，我直接复制发群里。", html: `<p>把上周总结和下周计划完整发我一份，我直接复制发群里。</p>` },
+  {
+    id: "h-b3", side: "her", long: true, at: "09:45",
+    raw: "【研发进展与计划周报】\n1. 消息引用与标记：已完成桌面端与 iOS 端跨消息划词回复、多处标记聚合与跳转回看；\n2. 隧道传输稳定性：修复断线重连窗口期快照与增量流之间的边界帧丢失问题，补充高并发压测；\n3. 端侧渲染与内存：完成长会话虚拟列表锚点保持与离页释放优化；\n4. 交互体验分治：Session 文档流在整轮末尾提供唯一复制按钮，Her 气泡长按直接全选并支持拖动手柄自由缩选。\n\n下周重点：推进多端同步联调与灰度发版验收。",
+    html: `<p><b>【研发进展与计划周报】</b></p>
+      <ul>
+        <li><b>消息引用与标记</b>：已完成桌面端与 iOS 端跨消息划词回复、多处标记聚合与跳转回看；</li>
+        <li><b>隧道传输稳定性</b>：修复断线重连窗口期快照与增量流之间的边界帧丢失问题，补充高并发压测；</li>
+        <li><b>端侧渲染与内存</b>：完成长会话虚拟列表锚点保持与离页释放优化；</li>
+        <li><b>交互体验分治</b>：Session 文档流在整轮末尾提供唯一复制按钮，Her 气泡长按直接全选并支持拖动手柄自由缩选。</li>
+      </ul>
+      <p>下周重点：推进多端同步联调与灰度发版验收。</p>`
+  },
+  { id: "h-b4", side: "her", join: true, at: "09:46", raw: "要不要再帮你压成三行精简版？", html: `<p>要不要再帮你压成三行精简版？</p>` }
+];
+
+let toastTimer = null;
+function showToast(title, text) {
+  const toast = document.getElementById("toast");
+  document.getElementById("toastTitle").textContent = title;
+  toast.querySelector("#toastText").textContent = "“" + text.replace(/\s+/g, " ").slice(0, 34) + (text.length > 34 ? "…”" : "”");
+  toast.classList.add("on");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove("on"), 1600);
+}
+
+function triggerCopy(id, text, toastLabel = "已复制") {
+  state.copiedId = id;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).catch(() => {});
+  }
+  showToast(toastLabel, text);
+  render();
+  setTimeout(() => {
+    if (state.copiedId === id) {
+      state.copiedId = null;
+      render();
+    }
+  }, 1500);
+}
+
+function fullTurnText() {
+  return [SESSION_DATA.seg1.raw, SESSION_DATA.seg2.raw, SESSION_DATA.seg3.raw].join("\n\n");
+}
+
+function iosSessionCopyBar(id, raw) {
+  const copied = state.copiedId === id;
+  return `<div class="i-act">
+    <button class="${copied ? "copied" : ""}" data-copy-id="${id}" data-raw="${encodeURIComponent(raw)}" title="复制本轮完整输出">${copied ? IC.check : IC.copy}</button>
+  </div>`;
+}
+
+function macSessionCopyBar(id, raw, at) {
+  const copied = state.copiedId === id;
+  return `<div class="m-act">
+    ${at ? `<span class="mtime">${at}</span>` : ""}
+    <button class="tb ${copied ? "copied" : ""}" data-copy-id="${id}" data-raw="${encodeURIComponent(raw)}" title="复制">${copied ? IC.check : IC.copy}</button>
+  </div>`;
+}
+
+function macHerBar(id, raw, who, at) {
+  const copied = state.copiedId === id;
+  return `<div class="m-act">
+    <span class="mtime">${at}</span>
+    <button class="tb" data-reply-mac="${who}" data-raw="${encodeURIComponent(raw)}" title="回复">${IC.reply}</button>
+    <button class="tb ${copied ? "copied" : ""}" data-copy-id="${id}" data-raw="${encodeURIComponent(raw)}" title="复制">${copied ? IC.check : IC.copy}</button>
+  </div>`;
+}
+
+function renderIos() {
+  const isSes = state.surface === "session";
+  const title = isSes
+    ? `<div class="cap-title"><b>排查重连丢帧</b><small>Mac Studio / hermesh</small></div>`
+    : `<div class="cap-title"><b>Her</b><small>Mac Studio · 在线</small></div>`;
+
+  let body = "";
+  if (isSes) {
+    const s1 = SESSION_DATA.seg1;
+    const s2 = SESSION_DATA.seg2;
+    const s3 = SESSION_DATA.seg3;
+    const turnRaw = fullTurnText();
+    body = `<div class="itime">今天 09:48</div>
+    <div class="i-ses">
+      <div class="i-um">${SESSION_DATA.user}</div>
+      <div class="i-am"><div class="i-md">${s1.html}</div></div>
+      <div class="i-tools">${IC.chevR}<span>${SESSION_DATA.tool1.verb}</span><code>${SESSION_DATA.tool1.obj}</code></div>
+      <div class="i-am"><div class="i-md">${s2.html}</div></div>
+      <div class="i-tools">${IC.chevR}<span>${SESSION_DATA.tool2.verb}</span><code>${SESSION_DATA.tool2.obj}</code></div>
+      <div class="i-am">
+        <div class="i-md">${state.streaming ? `<p>补丁和断线重连单测都已经跑通，正在整理验证结果<span class="stream-cur"></span></p>` : s3.html}</div>
+        ${state.streaming ? "" : iosSessionCopyBar("ios-turn-1", turnRaw)}
+      </div>
+    </div>`;
+  } else {
+    body = `<div class="i-her-hint">点击/长按气泡直接全选 · 拖动首尾水滴手柄可缩选局部</div>
+    <div class="itime">今天 09:42</div>
+    <div class="i-her-list">
+      ${HER_DATA.map((m, idx) => {
+        const isLast = idx === HER_DATA.length - 1;
+        const streamingHere = isLast && state.streaming && m.side === "her";
+        const who = m.side === "me" ? "你" : "Her";
+        const contentHtml = streamingHere
+          ? `<p>要不要再帮你压成三行<span class="stream-cur"></span></p>`
+          : m.html;
+        return `<div class="i-hrow ${m.side} ${m.join ? "join" : ""}">
+          <div class="swp-ic">${IC.reply}</div>
+          <div class="i-hbub" data-her-bub="${m.id}" data-who="${who}" data-raw="${encodeURIComponent(m.raw)}">${contentHtml}</div>
+        </div>`;
+      }).join("")}
+    </div>`;
+  }
+
+  const q = state.iosQuote;
+  return `<div class="dev-col">
+    <div class="dev-cap"><i></i>iPhone · ${isSes ? "Session 文档流（整轮末尾唯一复制按钮）" : "Her 气泡流（长按直接全选 + 拖动手柄自由缩选）"}</div>
+    <div class="phone">
+      <div class="scr" id="iosScr">
+        <div class="sb"><span>9:48</span><span>5G · 98%</span></div>
+        <div class="island"></div>
+        <div class="edge-t"></div>
+        <div class="inav">
+          <button class="gbtn">${isSes ? IC.menu : IC.chevL}</button>
+          ${title}
+          <button class="gbtn">${IC.more}</button>
+        </div>
+        <div class="iscroll" id="iosScroll">${body}</div>
+        <div id="herCalloutSlot"></div>
+        <div class="edge-b"></div>
+        <div class="icomp">
+          <button class="iplus">${IC.plus}</button>
+          <div class="ibox">
+            ${q ? `<div class="iq ${q.mark ? "mark" : ""}"><div class="iq-b"><b>${q.label}</b><span>“${q.text}”</span></div><button class="iq-x" data-clear-quote="ios">${IC.x}</button></div>` : ""}
+            <div class="irow">
+              <input placeholder="${isSes ? "继续发消息给 Claude Code…" : "发消息给 Her…"}" />
+              <button class="isend">${IC.up}</button>
+            </div>
+          </div>
+        </div>
+        <div class="home"></div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function renderMac() {
+  const isSes = state.surface === "session";
+  const hoverCls = state.forceHover ? "force-hover" : "";
+
+  let body = "";
+  if (isSes) {
+    const s1 = SESSION_DATA.seg1;
+    const s2 = SESSION_DATA.seg2;
+    const s3 = SESSION_DATA.seg3;
+    const turnRaw = fullTurnText();
+    body = `<div class="mtdiv">今天 09:48</div>
+      <div class="m-um">
+        <div class="bub">${SESSION_DATA.user}</div>
+        <div class="m-act">
+          <span class="mtime">3 分钟前</span>
+          <button class="tb" title="从此处重新开始">${IC.undo}</button>
+          <button class="tb ${state.copiedId === "mac-u1" ? "copied" : ""}" data-copy-id="mac-u1" data-raw="${encodeURIComponent(SESSION_DATA.user)}" title="复制">${state.copiedId === "mac-u1" ? IC.check : IC.copy}</button>
+        </div>
+      </div>
+      <div class="m-am">${s1.html}</div>
+      <div class="m-tools">${IC.chevR}<span>${SESSION_DATA.tool1.verb}</span><code>${SESSION_DATA.tool1.obj}</code></div>
+      <div class="m-am">${s2.html}</div>
+      <div class="m-tools">${IC.chevR}<span>${SESSION_DATA.tool2.verb}</span><code>${SESSION_DATA.tool2.obj}</code></div>
+      <div class="m-am end">
+        ${state.streaming ? `<p>补丁和断线重连单测都已经跑通，正在整理验证结果<span class="stream-cur"></span></p>` : s3.html}
+        ${state.streaming ? "" : macSessionCopyBar("mac-turn-1", turnRaw, s3.at)}
+      </div>`;
+  } else {
+    body = `<div class="mtdiv">今天 09:42</div>
+      <div class="m-her-list">
+        ${HER_DATA.map((m, idx) => {
+          if (m.side === "me") {
+            return `<div class="m-hrow me">
+              <div class="m-hbub">${m.html}</div>
+              ${macHerBar("mac-" + m.id, m.raw, "自己的消息", m.at)}
+            </div>`;
+          }
+          const isLast = idx === HER_DATA.length - 1;
+          const streamingHere = isLast && state.streaming;
+          return `<div class="m-hrow her ${m.join ? "join" : ""}">
+            <div class="m-hbub">${streamingHere ? `<p>要不要再帮你压成三行<span class="stream-cur"></span></p>` : m.html}</div>
+            ${streamingHere ? "" : macHerBar("mac-" + m.id, m.raw, "Her", m.at)}
+          </div>`;
+        }).join("")}
+      </div>`;
+  }
+
+  const q = state.macQuote;
+  return `<div class="dev-col">
+    <div class="dev-cap"><i></i>Mac · ${isSes ? "Session（一整轮输出结束处 Hover 出唯一复制按钮）" : "Her（保持气泡右侧 Hover 出 时间 + 回复 + 复制）"}</div>
+    <div class="mac ${hoverCls}">
+      <div class="lights"><i></i><i></i><i></i></div>
+      <div class="mside">
+        <div class="s-item ${!isSes ? "sel" : ""}" data-switch-surface="her"><span>🐱</span><span>Her</span></div>
+        <div class="s-hd">进行中的会话</div>
+        <div class="s-item ${isSes ? "sel" : ""}" data-switch-surface="session"><i class="s-dot"></i><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">排查重连丢帧</span></div>
+        <div class="s-item"><i class="s-dot" style="background:var(--l3)"></i><span style="color:var(--l2)">移动端手势打磨</span></div>
+      </div>
+      <div class="mmain">
+        <div class="mbar">
+          <div class="mbar-t">
+            <b>${isSes ? "排查重连丢帧" : "Her"}</b>
+            <span>Mac Studio · ${isSes ? "hermesh" : "在线"}</span>
+          </div>
+        </div>
+        <div class="mscroll">
+          <div class="mcol">${body}</div>
+        </div>
+        <div class="mzone">
+          <div class="mcmp">
+            ${q ? `<div class="mcq"><div class="mcq-b"><b>回复 ${q.who}</b><span>“${q.text}”</span></div><button class="mcq-x" data-clear-quote="mac">${IC.x}</button></div>` : ""}
+            <div class="mcmp-r">
+              <button class="tb" style="width:28px;height:28px;border-radius:6px;display:flex;align-items:center;justify-content:center;color:var(--l2)">${IC.plus}</button>
+              <input placeholder="${isSes ? "发消息给 Claude Code…" : "发消息给 Her…"}" />
+              <button class="msend">${IC.up}</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function renderNotes() {
+  const isSes = state.surface === "session";
+  document.getElementById("notes").innerHTML = isSes ? `
+    <h3>分治方案 · <span class="badge">1. Session 会话页</span></h3>
+    <p>一整轮（Turn）无论中间穿插了多少次工具调用，都视为<b>一次完整的模型输出</b>，只在整轮收尾处提供<b>唯一一枚「复制」图标</b>：</p>
+    <div class="blk">
+      <b>iPhone 移动端：整轮末尾单枚常驻</b>
+      <ul>
+        <li>中间的过程段落不加按钮，不打断阅读与工具链节奏；</li>
+        <li>整轮输出完成后（<code>!running</code>），在末尾左下角常驻单枚安静的复制按钮，点击复制<b>本轮完整回复内容</b>。</li>
+      </ul>
+    </div>
+    <div class="blk">
+      <b>Mac 桌面端：整轮末尾 Hover 浮现</b>
+      <ul>
+        <li>同样只在整轮收尾处（<code>end=true</code>）左下角 Hover 浮现复制与时间，进行中隐藏。</li>
+      </ul>
+    </div>
+  ` : `
+    <h3>分治方案 · <span class="badge">2. Her 气泡页（微信式交互）</span></h3>
+    <p>去掉多余的「选择文本」中转按钮，<b>长按一步到位全选 + 露出两端水滴手柄</b>：</p>
+    <div class="blk">
+      <b>iPhone 移动端（直接在左图试试！）</b>
+      <ul>
+        <li><b>一步拷贝/回复整条</b>：长按气泡瞬间<b>默认全选整条文字</b>并弹出 <code>拷贝 | 回复 | 标记</code>，手指抬起直接点「拷贝」就是复制整条！</li>
+        <li><b>零切换缩选局部</b>：两端已直接挂好水滴手柄，<b>拖动首尾水滴手柄</b>（或在文字上拖选）即可实时缩窄范围，此时点「拷贝 / 回复 / 标记」自动只作用于所选片段！</li>
+        <li>气泡平时零常驻按钮，选词时气泡周围也不变边框色；左滑气泡依然可快速回复。</li>
+      </ul>
+    </div>
+    <div class="blk">
+      <b>Mac 桌面端：维持现状即可</b>
+      <p>鼠标悬停气泡右侧浮现 <code>时间 + 回复 + 复制</code>，平时隐形。</p>
+    </div>
+  `;
+}
+
+function renderControls() {
+  const btn = (key, val, label) => `<button class="${state[key] === val ? "on" : ""}" data-k="${key}" data-v="${val}">${label}</button>`;
+  document.getElementById("ctl").innerHTML = `
+    <div class="g"><b>切换场景查看分治效果</b>
+      ${btn("surface", "session", "1 · Session 会话页")}
+      ${btn("surface", "her", "2 · Her 聊天页（微信同款长按）")}
+    </div>
+    <div class="g"><b>设备视图</b>
+      ${btn("view", "both", "双端同屏")}
+      ${btn("view", "ios", "仅 iPhone")}
+      ${btn("view", "mac", "仅 Mac")}
+    </div>
+    <div class="g"><b>状态与辅助</b>
+      <button class="${state.streaming ? "on" : ""}" data-toggle="streaming">${state.streaming ? "生成中…" : "模拟生成中"}</button>
+      <button class="${state.forceHover ? "on" : ""}" data-toggle="forceHover">Mac 常显悬停态</button>
+      <button class="${state.theme === "dark" ? "on" : ""}" data-toggle-theme="1">${state.theme === "dark" ? "深色" : "浅色"}</button>
+    </div>
+  `;
+}
+
+// ======= WeChat-style inline character range highlight + draggable handles =======
+function getCleanTextNodes(root) {
+  const nodes = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode(n) {
+      return n.nodeValue && n.nodeValue.trim().length === 0 && n.nodeValue.includes("\n")
+        ? NodeFilter.FILTER_REJECT
+        : NodeFilter.FILTER_ACCEPT;
+    }
+  });
+  let n;
+  while ((n = walker.nextNode())) nodes.push(n);
+  return nodes;
+}
+
+function totalTextLength(bub, m) {
+  const tmp = document.createElement("div");
+  tmp.innerHTML = m.html;
+  return getCleanTextNodes(tmp).reduce((s, n) => s + n.nodeValue.length, 0);
+}
+
+function charOffsetAtPoint(bub, m, clientX, clientY) {
+  const r = bub.getBoundingClientRect();
+  const cx = Math.min(Math.max(clientX, r.left + 10), r.right - 10);
+  const cy = Math.min(Math.max(clientY, r.top + 8), r.bottom - 8);
+
+  // Temporarily hide handles so caretRangeFromPoint hits pure text
+  const hds = bub.querySelectorAll(".wx-hd");
+  hds.forEach((h) => (h.style.display = "none"));
+  let range = null;
+  if (document.caretRangeFromPoint) {
+    range = document.caretRangeFromPoint(cx, cy);
+  } else if (document.caretPositionFromPoint) {
+    const pos = document.caretPositionFromPoint(cx, cy);
+    if (pos) {
+      range = document.createRange();
+      range.setStart(pos.offsetNode, pos.offset);
+    }
+  }
+  hds.forEach((h) => (h.style.display = ""));
+  if (!range || !bub.contains(range.startContainer)) return null;
+
+  const nodes = getCleanTextNodes(bub);
+  let acc = 0;
+  for (const n of nodes) {
+    if (n === range.startContainer) {
+      return acc + Math.min(range.startOffset, n.nodeValue.length);
+    }
+    acc += n.nodeValue.length;
+  }
+  return null;
+}
+
+function syncHerSelectionDom() {
+  const slot = document.getElementById("herCalloutSlot");
+  const scr = document.getElementById("iosScr");
+  if (!slot || !scr) return;
+
+  // Reset all bubbles to clean HTML first
+  document.querySelectorAll("[data-her-bub]").forEach((b) => {
+    const m = HER_DATA.find((x) => x.id === b.dataset.herBub);
+    const isLast = m && HER_DATA.indexOf(m) === HER_DATA.length - 1;
+    if (m && !(isLast && state.streaming && m.side === "her")) {
+      b.innerHTML = m.html;
+    }
+  });
+
+  if (!state.herSel) {
+    slot.innerHTML = "";
+    return;
+  }
+
+  const { id, start, end, total } = state.herSel;
+  const bub = document.querySelector(`[data-her-bub="${id}"]`);
+  const m = HER_DATA.find((x) => x.id === id);
+  if (!bub || !m || end <= start) {
+    slot.innerHTML = "";
+    return;
+  }
+
+  const nodes = getCleanTextNodes(bub);
+  let pos = 0;
+  const marks = [];
+  for (const n of nodes) {
+    const len = n.nodeValue.length;
+    const nStart = pos;
+    const nEnd = pos + len;
+    pos = nEnd;
+    if (nEnd <= start || nStart >= end) continue;
+
+    const sOff = Math.max(0, start - nStart);
+    const eOff = Math.min(len, end - nStart);
+    const before = n.nodeValue.slice(0, sOff);
+    const mid = n.nodeValue.slice(sOff, eOff);
+    const after = n.nodeValue.slice(eOff);
+
+    const frag = document.createDocumentFragment();
+    if (before) frag.appendChild(document.createTextNode(before));
+    const mk = document.createElement("mark");
+    mk.className = "wx-sel";
+    mk.textContent = mid;
+    marks.push(mk);
+    frag.appendChild(mk);
+    if (after) frag.appendChild(document.createTextNode(after));
+    n.parentNode.replaceChild(frag, n);
+  }
+
+  if (marks.length === 0) {
+    slot.innerHTML = "";
+    return;
+  }
+
+  // Extract selected text with clean newlines across blocks
+  const isWhole = start === 0 && end >= total;
+  let pickedText = m.raw;
+  if (!isWhole) {
+    const parts = [];
+    let lastBlock = null;
+    for (const mk of marks) {
+      const blk = mk.closest("p, li") || bub;
+      if (lastBlock && blk !== lastBlock) parts.push("\n");
+      parts.push(mk.textContent);
+      lastBlock = blk;
+    }
+    pickedText = parts.join("").trim();
+  }
+  state.herSel.pickedText = pickedText;
+  state.herSel.partial = !isWhole;
+
+  // Insert start & end WeChat handles
+  const hdStart = document.createElement("span");
+  hdStart.className = "wx-hd start";
+  hdStart.innerHTML = `<i data-hd="start"></i>`;
+  marks[0].parentNode.insertBefore(hdStart, marks[0]);
+
+  const hdEnd = document.createElement("span");
+  hdEnd.className = "wx-hd end";
+  hdEnd.innerHTML = `<i data-hd="end"></i>`;
+  const lastMk = marks[marks.length - 1];
+  lastMk.parentNode.insertBefore(hdEnd, lastMk.nextSibling);
+
+  // Measure selection union rect and position floating callout bar cleanly inside screen
+  const sr = scr.getBoundingClientRect();
+  let minX = Infinity, maxX = -Infinity, minY = Infinity;
+  for (const mk of marks) {
+    const r = mk.getBoundingClientRect();
+    if (r.width === 0 && r.height === 0) continue;
+    minX = Math.min(minX, r.left);
+    maxX = Math.max(maxX, r.right);
+    minY = Math.min(minY, r.top);
+  }
+  const rawCenterX = ((minX + maxX) / 2) - sr.left;
+  const clampedX = Math.min(Math.max(rawCenterX, 108), sr.width - 108);
+  const arrowOffsetPct = Math.min(Math.max(50 + ((rawCenterX - clampedX) / 196) * 100, 16), 84);
+  const clampedY = Math.min(Math.max(minY - sr.top, 114), sr.height - 130);
+  const who = m.side === "me" ? "自己的消息" : "Her";
+
+  slot.innerHTML = `<div class="i-callout" style="left:${clampedX}px;top:${clampedY}px;--arrow-x:${arrowOffsetPct}%">
+    <button data-wx-act="copy">${IC.copy}拷贝</button>
+    <s></s>
+    <button data-wx-act="reply" data-who="${who}">${IC.reply}回复</button>
+    <s></s>
+    <button data-wx-act="mark" data-who="${who}">${IC.mark}标记</button>
+  </div>`;
+
+  // Bind handle dragging
+  bub.querySelectorAll("[data-hd]").forEach((grip) => {
+    const which = grip.dataset.hd;
+    grip.addEventListener("pointerdown", (ev) => {
+      ev.stopPropagation();
+      ev.preventDefault();
+      grip.setPointerCapture(ev.pointerId);
+      const onMove = (mev) => {
+        // Offset Y slightly into the line from the handle knob
+        const yBias = which === "start" ? 6 : -6;
+        const idx = charOffsetAtPoint(bub, m, mev.clientX, mev.clientY + yBias);
+        if (idx === null || !state.herSel) return;
+        if (which === "start") {
+          state.herSel.start = Math.min(Math.max(0, idx), state.herSel.end - 1);
+        } else {
+          state.herSel.end = Math.max(Math.min(state.herSel.total, idx), state.herSel.start + 1);
+        }
+        syncHerSelectionDom();
+      };
+      const onUp = (uev) => {
+        uev.stopPropagation();
+        grip.removeEventListener("pointermove", onMove);
+        grip.removeEventListener("pointerup", onUp);
+        grip.removeEventListener("pointercancel", onUp);
+      };
+      grip.addEventListener("pointermove", onMove);
+      grip.addEventListener("pointerup", onUp);
+      grip.addEventListener("pointercancel", onUp);
+    });
+    grip.addEventListener("click", (ev) => ev.stopPropagation());
+  });
+}
+
+function activateWholeBubbleSelection(bub) {
+  const id = bub.dataset.herBub;
+  const m = HER_DATA.find((x) => x.id === id);
+  if (!m) return;
+  const len = totalTextLength(bub, m);
+  state.herSel = { id, start: 0, end: len, total: len, pickedText: m.raw, partial: false };
+  syncHerSelectionDom();
+}
+
+function render() {
+  document.documentElement.dataset.theme = state.theme;
+  const stage = document.getElementById("stage");
+  const prevIosScroll = document.getElementById("iosScroll")?.scrollTop ?? null;
+  const prevMacScroll = document.querySelector(".mscroll")?.scrollTop ?? null;
+  stage.innerHTML =
+    (state.view === "both" || state.view === "ios" ? renderIos() : "") +
+    (state.view === "both" || state.view === "mac" ? renderMac() : "");
+  if (prevIosScroll !== null && document.getElementById("iosScroll")) {
+    document.getElementById("iosScroll").scrollTop = prevIosScroll;
+  }
+  if (prevMacScroll !== null && document.querySelector(".mscroll")) {
+    document.querySelector(".mscroll").scrollTop = prevMacScroll;
+  }
+  bindHerGestures();
+  syncHerSelectionDom();
+  renderNotes();
+  renderControls();
+}
+
+function bindHerGestures() {
+  const scroller = document.getElementById("iosScroll");
+  if (scroller) {
+    scroller.addEventListener("scroll", () => {
+      if (state.herSel) {
+        state.herSel = null;
+        syncHerSelectionDom();
+      }
+    }, { passive: true });
+  }
+  document.querySelectorAll("[data-her-bub]").forEach((bub) => {
+    let startX = 0, startY = 0, dragging = false, armed = false, holdTimer = null, heldFired = false;
+    const swp = bub.parentElement.querySelector(".swp-ic");
+
+    bub.addEventListener("pointerdown", (e) => {
+      if (e.target.closest("[data-hd]")) return;
+      startX = e.clientX;
+      startY = e.clientY;
+      dragging = false;
+      armed = false;
+      heldFired = false;
+      clearTimeout(holdTimer);
+      holdTimer = setTimeout(() => {
+        if (!dragging) {
+          heldFired = true;
+          activateWholeBubbleSelection(bub);
+        }
+      }, 360);
+    });
+
+    bub.addEventListener("pointermove", (e) => {
+      if (!startX) return;
+      const dx = startX - e.clientX;
+      const dy = Math.abs(e.clientY - startY);
+      if (Math.hypot(dx, dy) > 8) clearTimeout(holdTimer);
+      if (!state.herSel && dx > 8 && dx > dy * 1.3) {
+        dragging = true;
+        bub.classList.add("dragging");
+        const pull = Math.min(dx * 0.58, 56);
+        bub.style.transform = `translateX(${-pull}px)`;
+        if (swp) {
+          swp.style.opacity = String(Math.min(pull / 34, 1));
+          swp.style.transform = `scale(${0.6 + 0.4 * Math.min(pull / 56, 1)})`;
+          armed = dx >= 64;
+          swp.classList.toggle("arm", armed);
+        }
+      }
+    });
+
+    const finish = () => {
+      clearTimeout(holdTimer);
+      if (dragging) {
+        bub.classList.remove("dragging");
+        bub.style.transform = "";
+        if (swp) {
+          swp.style.opacity = "0";
+          swp.style.transform = "scale(.6)";
+          swp.classList.remove("arm");
+        }
+        if (armed) {
+          const text = decodeURIComponent(bub.dataset.raw || "").replace(/\s+/g, " ").trim();
+          state.iosQuote = { label: `回复 ${bub.dataset.who}`, text };
+          state.herSel = null;
+          render();
+        }
+      }
+      startX = 0;
+      dragging = false;
+    };
+
+    bub.addEventListener("pointerup", (e) => {
+      if (e.target.closest("[data-hd]")) return;
+      const wasDragging = dragging;
+      finish();
+      // In desktop browser preview, clicking an unselected bubble triggers the long-press full-select state;
+      // clicking again on an already-selected bubble dismisses selection cleanly, just like WeChat/iOS.
+      if (!wasDragging && !heldFired) {
+        if (state.herSel && state.herSel.id === bub.dataset.herBub) {
+          state.herSel = null;
+          syncHerSelectionDom();
+        } else {
+          activateWholeBubbleSelection(bub);
+        }
+      }
+    });
+    bub.addEventListener("pointercancel", finish);
+    bub.addEventListener("pointerleave", () => { if (dragging) finish(); else clearTimeout(holdTimer); });
+  });
+}
+
+document.addEventListener("click", (e) => {
+  if (state.herSel && !e.target.closest(".i-callout, [data-her-bub], .ctl")) {
+    state.herSel = null;
+    syncHerSelectionDom();
+    return;
+  }
+  const t = e.target.closest("button, [data-switch-surface]");
+  if (!t) return;
+  if (t.dataset.k) {
+    state.herSel = null;
+    state[t.dataset.k] = t.dataset.v;
+    render();
+  } else if (t.dataset.toggle) {
+    state.herSel = null;
+    state[t.dataset.toggle] = !state[t.dataset.toggle];
+    render();
+  } else if (t.dataset.toggleTheme) {
+    state.theme = state.theme === "light" ? "dark" : "light";
+    render();
+  } else if (t.dataset.switchSurface) {
+    state.herSel = null;
+    state.surface = t.dataset.switchSurface;
+    render();
+  } else if (t.dataset.copyId) {
+    triggerCopy(t.dataset.copyId, decodeURIComponent(t.dataset.raw || ""), "已复制整轮输出");
+  } else if (t.dataset.copyCode) {
+    triggerCopy("code", SESSION_DATA.seg2.codeOnly, "已复制代码");
+  } else if (t.dataset.replyMac) {
+    const text = decodeURIComponent(t.dataset.raw || "").replace(/\s+/g, " ").trim();
+    state.macQuote = { who: t.dataset.replyMac, text };
+    render();
+  } else if (t.dataset.wxAct && state.herSel) {
+    const act = t.dataset.wxAct;
+    const { id, pickedText, partial } = state.herSel;
+    const who = t.dataset.who;
+    state.herSel = null;
+    if (act === "copy") {
+      triggerCopy("her-" + id, pickedText, partial ? "已拷贝所选片段" : "已拷贝整条消息");
+    } else if (act === "reply") {
+      state.iosQuote = {
+        label: partial ? `引用 ${who} 的一段` : `回复 ${who}`,
+        text: pickedText.replace(/\s+/g, " ").trim(),
+        mark: false
+      };
+      render();
+    } else if (act === "mark") {
+      state.iosQuote = {
+        label: `1 处标记（${who}）`,
+        text: pickedText.replace(/\s+/g, " ").trim(),
+        mark: true
+      };
+      showToast("已添加标记", pickedText);
+      render();
+    }
+  } else if (t.dataset.clearQuote) {
+    if (t.dataset.clearQuote === "ios") state.iosQuote = null;
+    else state.macQuote = null;
+    render();
+  }
+});
+
+render();
+</script>
+</body>
+</html>

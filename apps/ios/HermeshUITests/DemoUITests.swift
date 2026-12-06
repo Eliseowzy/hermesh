@@ -944,6 +944,10 @@ final class DemoUITests: XCTestCase {
         answerWithText("demo-finished-session")
         let reply = contains("The sample page now says “demo-finished-session”")
         XCTAssertTrue(reply.waitForExistence(timeout: 15))
+        let replyCopy = app.buttons["reply-copy"].firstMatch
+        XCTAssertTrue(replyCopy.waitForExistence(timeout: 5), "finished turn shows persistent Copy Reply button")
+        replyCopy.tap()
+        XCTAssertEqual(replyCopy.label, "Copied")
         reply.press(forDuration: 0.8)
         XCTAssertFalse(app.buttons["Select Text"].exists, "no context-menu popup before selecting")
         tapEditMenu("Whole Message")

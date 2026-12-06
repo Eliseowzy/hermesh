@@ -61,7 +61,6 @@ import {
   queuedRunsOf,
   queuedRunText,
   reasoningOf,
-  replyEnds,
   sessionFailure,
   sessionFocusText,
   sessionLiveReplies,
@@ -70,6 +69,7 @@ import {
   liveReasoningText,
   sessionTranscript,
   statusTitle,
+  turnReplies,
   updatedDate,
   windowTodoSteps,
   type IndexedTodoStep,
@@ -1726,7 +1726,7 @@ export function SessionPage() {
   // The conversation, reduced from SessionProjection (core transcript.ts) and drawn with unified conversation rows.
   const steps = useMemo(() => groupSteps(sessionTranscript(activeProjection)), [activeProjection]);
   const todoSteps = useMemo(() => activeTodoSteps(activeProjection), [activeProjection]);
-  const ends = useMemo(() => replyEnds(steps, running), [steps, running]);
+  const ends = useMemo(() => turnReplies(steps, running), [steps, running]);
   const failure = sessionFailure(currentSession);
   const failedRun = failure
     ? activeProjection?.runs.findLast((r) => r.status !== RunStatus.QUEUED && r.status !== RunStatus.ROLLED_BACK && (r.status === RunStatus.FAILED || r.errorMessage !== ""))
@@ -2526,7 +2526,7 @@ export function SessionPage() {
                         note={<PromptNote kind="waiting" machine={targetMachine?.machineName ?? currentSession.machineId} onDiscard={discardOffline} />}
                       />
                     ) : (
-                      <Row it={r.it} rowKey={r.key} end={r.end} live={r.live} sessionId={activeSessionId!} machineId={currentSession?.machineId} providers={providers} clients={st.clients} starter={session?.createdBy ?? "owner"} previous={r.previous} onOpenWakeTask={handleOpenWakeTask} onRewindTurn={canRewindOrFork ? handleRewindTurn : undefined} onForkTurn={canRewindOrFork ? handleForkTurn : undefined} />
+                      <Row it={r.it} rowKey={r.key} end={r.end} copyText={r.copyText} live={r.live} sessionId={activeSessionId!} machineId={currentSession?.machineId} providers={providers} clients={st.clients} starter={session?.createdBy ?? "owner"} previous={r.previous} onOpenWakeTask={handleOpenWakeTask} onRewindTurn={canRewindOrFork ? handleRewindTurn : undefined} onForkTurn={canRewindOrFork ? handleForkTurn : undefined} />
                     )
                   }
                   head={

@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 // Selecting a coding session's words where they are, and quoting them in the next message: replied to, or marked with
@@ -31,6 +32,16 @@ extension HermeshUITests {
 
         var firstPicked = ""
         var secondPicked = ""
+
+        try XCTContext.runActivity(named: "each finished turn has one Copy Reply button at its end") { _ in
+            let copies = app.buttons.matching(identifier: "reply-copy")
+            XCTAssertTrue(waitUntil(timeout: 10) { copies.count == 2 }, "two finished turns, one Copy Reply button each")
+            let firstCopy = copies.element(boundBy: 0)
+            let beforeCount = UIPasteboard.general.changeCount
+            firstCopy.tap()
+            XCTAssertTrue(waitUntil(timeout: 5) { firstCopy.label == "已拷贝" }, "feedback on Copy Reply: \(firstCopy.label)")
+            XCTAssertNotEqual(UIPasteboard.general.changeCount, beforeCount, "copied full turn reply")
+        }
 
         try XCTContext.runActivity(named: "Touch and hold selects where the words are; 标记 keeps them with a line") { _ in
             firstPicked = try select("先写文件")

@@ -936,6 +936,42 @@ public func groupSteps(_ items: [TranscriptItem]) -> [Step] {
     return out
 }
 
+/// Each finished turn's full agent output, keyed by the seq of its last agent step: a turn that writes several
+/// times across tool calls is one reply, which ends there and copies as one. running: the last turn goes on.
+public func turnReplies(_ steps: [Step], running: Bool) -> [UInt64: String] {
+    var out: [UInt64: String] = [:]
+    var last: UInt64?
+    var parts: [String] = []
+    func flush() {
+        if let seq = last { out[seq] = parts.joined(separator: "\n\n") }
+        last = nil
+        parts.removeAll(keepingCapacity: true)
+    }
+    for step in steps {
+        guard case .item(let it) = step else { continue }
+        switch it {
+        case .agent(let seq, let text, _):
+            last = seq
+            if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                parts.append(trimBlankLines(text))
+            }
+        case .turn, .turnEnd:
+            flush()
+        default:
+            break
+        }
+    }
+    if !running { flush() }
+    return out
+}
+
+private func trimBlankLines(_ s: String) -> String {
+    var sub = s[...]
+    while sub.first == "\n" { sub = sub.dropFirst() }
+    while sub.last == "\n" { sub = sub.dropLast() }
+    return String(sub)
+}
+
 private enum VerbKind: String {
     case read, search, edit, shell, network, mcp, other, deny
 }

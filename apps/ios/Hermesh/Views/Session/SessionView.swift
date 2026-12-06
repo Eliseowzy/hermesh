@@ -89,12 +89,13 @@ struct StepView: View, Equatable {
     let session: Session
     let previousTurn: Date?
     var live = false
+    var copyText: String?
 
     /// The same row while its step is, and what it reads of the session: the session itself is another value at
     /// every event (its last event's number), and every row was drawn again at each word that streamed in.
     nonisolated static func == (a: StepView, b: StepView) -> Bool {
         let (s, t) = (a.session, b.session)
-        return a.step == b.step && a.previousTurn == b.previousTurn && a.live == b.live
+        return a.step == b.step && a.previousTurn == b.previousTurn && a.live == b.live && a.copyText == b.copyText
             && s.sessionID == t.sessionID && s.machineID == t.machineID && s.status == t.status && s.createdBy == t.createdBy
             && s.offlineQueued == t.offlineQueued && s.isHerConversation == t.isHerConversation
             && s.progress.hasLastFailure == t.progress.hasLastFailure && s.progress.lastFailure == t.progress.lastFailure
@@ -166,9 +167,9 @@ struct StepView: View, Equatable {
         case .modelSwitch(let row):
             ModelSwitchLine(row: row, machineID: session.machineID)
         case .agent(let seq, let text, let runID):
-            AgentWords(seq: seq, text: text, live: live)
+            AgentWords(seq: seq, text: text, copyText: copyText, live: live)
                 .environment(\.filesRun, runID)
-                .padding(.bottom, 8)
+                .padding(.bottom, copyText != nil && !live ? 2 : 8)
         case .message(_, let incoming, let name, let text, let queued):
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
@@ -1667,18 +1668,54 @@ struct Breathing<Content: View>: View {
     }
 }
 
-/// An agent's words in the conversation: natively selectable in place once settled, with Reply, 标记 and 整条消息 › in the edit menu.
+/// A quiet Copy button at the foot of a finished turn's reply, aligned with the first character above it.
+struct ReplyCopyButton: View {
+    let text: String
+    @State private var copied = false
+
+    var body: some View {
+        Button {
+            UIPasteboard.general.string = text
+            copied = true
+        } label: {
+            Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                .font(.system(size: 13.5, weight: .medium))
+                .foregroundStyle(copied ? Color.green : Color(UIColor.tertiaryLabel))
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: 30, height: 28)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .padding(.leading, -7)
+        .accessibilityLabel(copied ? Text("Copied") : Text("Copy Reply"))
+        .accessibilityIdentifier("reply-copy")
+        .task(id: copied) {
+            guard copied else { return }
+            try? await Task.sleep(for: .seconds(1.5))
+            copied = false
+        }
+    }
+}
+
+/// An agent's words in the conversation: natively selectable in place once settled, with Reply, 标记 and 整条消息 › in the edit
+/// menu; at the end of a finished turn (`copyText`), one Copy button copies all of the turn's words.
 private struct AgentWords: View {
     let seq: UInt64
     let text: String
+    var copyText: String?
     let live: Bool
     @Environment(\.sessionQuoting) private var quoting
 
     var body: some View {
-        StreamingMarkdownText(text: text, streaming: live, selecting: live ? nil : selection)
-            .environment(\.messageMarks, quoting?.marks[seq] ?? [])
-            .environment(\.messageFlash, quoting?.flash.flatMap { $0.seq == seq ? $0.text : nil })
-            .frame(maxWidth: .infinity, alignment: .leading)
+        VStack(alignment: .leading, spacing: 2) {
+            StreamingMarkdownText(text: text, streaming: live, selecting: live ? nil : selection)
+                .environment(\.messageMarks, quoting?.marks[seq] ?? [])
+                .environment(\.messageFlash, quoting?.flash.flatMap { $0.seq == seq ? $0.text : nil })
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if let copyText, !copyText.isEmpty, !live {
+                ReplyCopyButton(text: copyText)
+            }
+        }
     }
 
     private var selection: MessageSelecting {

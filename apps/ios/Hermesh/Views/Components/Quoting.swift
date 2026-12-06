@@ -75,6 +75,10 @@ private func quoteLine(_ s: String) -> String { s.replacingOccurrences(of: "\n",
 struct MessageSelecting {
     /// The handles' and the selection's: the app's tint, or white on the owner's bubble.
     var tint: UIColor = .tintColor
+    /// Selects all of the run at once on touch-and-hold (Her's bubbles), rather than the pressed word alone.
+    var selectAll = false
+    /// The whole message's raw text when `selectAll` is true, so Copy and Reply on the full selection act on all of it.
+    var fullText: String?
     var reply: ((_ words: String, _ partial: Bool) -> Void)?
     var mark: ((_ words: String, _ partial: Bool) -> Void)?
     /// What is done to the whole message (回复整条消息, 拷贝整条消息, 从此处重新开始…): the edit menu's 整条消息 ›.
@@ -154,11 +158,20 @@ struct SelectableRun: UIViewRepresentable {
     func makeUIView(context: Context) -> SelectingHostView {
         let host = SelectingHostView()
         let v = host.textView
-        v.delegate = context.coordinator
-        let linkTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tappedLink(_:)))
+        let c = context.coordinator
+        v.delegate = c
+        let linkTap = UITapGestureRecognizer(target: c, action: #selector(Coordinator.tappedLink(_:)))
         linkTap.cancelsTouchesInView = false
-        linkTap.delegate = context.coordinator
+        linkTap.delegate = c
         v.addGestureRecognizer(linkTap)
+        c.linkTap = linkTap
+        let hold = UILongPressGestureRecognizer(target: c, action: #selector(Coordinator.heldSelectAll(_:)))
+        hold.minimumPressDuration = 0.45
+        hold.allowableMovement = 10
+        hold.delaysTouchesBegan = false
+        hold.delegate = c
+        v.addGestureRecognizer(hold)
+        c.selectAllHold = hold
         return host
     }
 
@@ -167,8 +180,19 @@ struct SelectableRun: UIViewRepresentable {
         let c = context.coordinator
         c.parent = self
         c.openURL = openURL
-        if !v.attributedText.isEqual(to: document.text) { v.attributedText = document.text }
+        if c.lastText == nil || c.lastText?.isEqual(to: document.text) == false {
+            c.lastText = NSAttributedString(attributedString: document.text)
+            let keep = c.isSelected ? v.selectedRange : nil
+            c.updatingText = true
+            v.attributedText = document.text
+            if let keep, keep.length > 0, NSMaxRange(keep) <= v.textStorage.length {
+                v.selectedRange = keep
+            }
+            c.updatingText = false
+        }
         v.tintColor = selecting.tint
+        v.fullCopy = (selecting.selectAll && whole) ? selecting.fullText : nil
+        v.dismissOnCopy = selecting.selectAll
         v.words = { [weak c] range in c?.words(range) ?? "" }
     }
 
@@ -179,10 +203,18 @@ struct SelectableRun: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(parent: self, openURL: openURL) }
 
-    final class Coordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate {
+    final class Coordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate, UIEditMenuInteractionDelegate {
         var parent: SelectableRun
         var openURL: OpenURLAction
+        var lastText: NSAttributedString?
+        var updatingText = false
+        weak var linkTap: UITapGestureRecognizer?
+        weak var selectAllHold: UILongPressGestureRecognizer?
         private var hadSelection = false
+        var isSelected: Bool { hadSelection }
+        private var firstMenu: UIEditMenuInteraction?
+        private var holdWindowY: CGFloat = 0
+        private var settleTask: Task<Void, Never>?
 
         init(parent: SelectableRun, openURL: OpenURLAction) {
             self.parent = parent
@@ -206,12 +238,17 @@ struct SelectableRun: UIViewRepresentable {
         }
 
         func textViewDidChangeSelection(_ v: UITextView) {
+            guard !updatingText else { return }
             let has = v.selectedRange.length > 0
             v.superview?.accessibilityElementsHidden = !has
             v.isAccessibilityElement = has
             v.accessibilityIdentifier = has ? "selecting-text" : nil
             v.accessibilityValue = has ? words(v.selectedRange) : nil
             if hadSelection, !has, v.isFirstResponder {
+                if (v as? SelectingTextView)?.holdingSelectAll == true, v.textStorage.length > 0 {
+                    v.selectedRange = NSRange(location: 0, length: v.textStorage.length)
+                    return
+                }
                 hadSelection = false
                 DispatchQueue.main.async { [weak v] in _ = v?.resignFirstResponder() }
             } else if has {
@@ -222,18 +259,22 @@ struct SelectableRun: UIViewRepresentable {
         func textView(_ v: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
             let picked = words(range)
             guard !picked.isEmpty else { return UIMenu(children: suggestedActions) }
-            let partial = !(parent.whole && range.location == 0 && range.length == v.textStorage.length)
+            let fullSelected = parent.whole && range.location == 0 && range.length == v.textStorage.length
+            let partial = !fullSelected
+            let replyWords = (parent.selecting.selectAll && fullSelected) ? (parent.selecting.fullText ?? picked) : picked
             var first: [UIMenuElement] = []
             if let reply = parent.selecting.reply {
                 first.append(UIAction(title: String(localized: "Reply"), image: UIImage(systemName: "arrowshape.turn.up.left")) { [weak v] _ in
-                    reply(picked, partial)
+                    (v as? SelectingTextView)?.holdingSelectAll = false
+                    reply(replyWords, partial)
                     _ = v?.resignFirstResponder()
                 })
             }
             if let mark = parent.selecting.mark {
                 first.append(UIAction(title: String(localized: "Mark"), image: UIImage(systemName: "highlighter")) { [weak v] _ in
+                    (v as? SelectingTextView)?.holdingSelectAll = false
                     _ = v?.resignFirstResponder()
-                    mark(picked, partial)
+                    mark(replyWords, partial)
                 })
             }
             // 整条消息 ›, after the system's Copy and Select All, before Look Up, Translate and Share.
@@ -242,6 +283,7 @@ struct SelectableRun: UIViewRepresentable {
                 let whole = UIMenu(title: String(localized: "Whole Message"), image: UIImage(systemName: "text.bubble"),
                                    children: parent.selecting.message.map { a in
                                        UIAction(title: a.title, image: UIImage(systemName: a.image)) { [weak v] _ in
+                                           (v as? SelectingTextView)?.holdingSelectAll = false
                                            _ = v?.resignFirstResponder()
                                            a.run()
                                        }
@@ -252,6 +294,100 @@ struct SelectableRun: UIViewRepresentable {
             return UIMenu(children: first + rest)
         }
 
+        @objc func heldSelectAll(_ g: UILongPressGestureRecognizer) {
+            guard parent.selecting.selectAll, let v = g.view as? SelectingTextView, v.textStorage.length > 0 else { return }
+            let point = g.location(in: v)
+            let full = NSRange(location: 0, length: v.textStorage.length)
+            switch g.state {
+            case .began:
+                settleTask?.cancel()
+                hideKeyboard()
+                v.holdingSelectAll = true
+                guard v.becomeFirstResponder() else {
+                    v.holdingSelectAll = false
+                    return
+                }
+                v.selectedRange = full
+                Haptic.armed.play()
+                holdWindowY = v.convert(v.bounds, to: nil).minY
+                let menu = ensureMenu(on: v)
+                DispatchQueue.main.async { [weak self, weak v] in
+                    guard let self, let v, let src = self.menuSourcePoint(in: v, fallback: point) else { return }
+                    menu.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: src))
+                }
+            case .ended, .cancelled, .failed:
+                if g.state == .ended, v.isFirstResponder, v.selectedRange != full {
+                    v.selectedRange = full
+                }
+                let startY = holdWindowY
+                settleTask?.cancel()
+                settleTask = Task { @MainActor [weak self, weak v] in
+                    guard let v else { return }
+                    var prev = v.convert(v.bounds, to: nil).minY
+                    for _ in 0 ..< 8 {
+                        try? await Task.sleep(for: .milliseconds(60))
+                        guard !Task.isCancelled, v.window != nil else { break }
+                        let cur = v.convert(v.bounds, to: nil).minY
+                        if abs(cur - prev) < 0.5 { break }
+                        prev = cur
+                    }
+                    try? await Task.sleep(for: .milliseconds(80))
+                    v.holdingSelectAll = false
+                    guard !Task.isCancelled, g.state != .cancelled, let self, v.isFirstResponder, v.window != nil else { return }
+                    let nowY = v.convert(v.bounds, to: nil).minY
+                    if abs(nowY - startY) > 2, let src = self.menuSourcePoint(in: v, fallback: point) {
+                        self.ensureMenu(on: v).presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: src))
+                    }
+                }
+            default:
+                break
+            }
+        }
+
+        private func ensureMenu(on v: UIView) -> UIEditMenuInteraction {
+            if let firstMenu { return firstMenu }
+            let m = UIEditMenuInteraction(delegate: self)
+            firstMenu = m
+            v.addInteraction(m)
+            return m
+        }
+
+        private func visibleRect(in v: UITextView) -> CGRect {
+            guard let win = v.window else { return v.bounds }
+            let safe = win.bounds.inset(by: UIEdgeInsets(
+                top: max(win.safeAreaInsets.top + 52, 100),
+                left: 12,
+                bottom: max(win.safeAreaInsets.bottom + 64, 96),
+                right: 12
+            ))
+            let inView = v.convert(safe, from: nil)
+            let clipped = v.bounds.intersection(inView)
+            return clipped.isNull || clipped.isEmpty ? v.bounds : clipped
+        }
+
+        private func menuSourcePoint(in v: UITextView, fallback: CGPoint) -> CGPoint? {
+            guard let text = v.selectedTextRange else { return nil }
+            let rects = v.selectionRects(for: text).map(\.rect).filter { !$0.isEmpty }
+            let top = rects.min { $0.minY < $1.minY } ?? v.bounds
+            let vis = visibleRect(in: v)
+            let y = top.minY >= vis.minY ? top.minY : min(max(fallback.y, vis.minY), vis.maxY)
+            return CGPoint(x: top.midX, y: y)
+        }
+
+        func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration,
+                                 suggestedActions: [UIMenuElement]) -> UIMenu? {
+            guard let v = interaction.view as? UITextView else { return nil }
+            return textView(v, editMenuForTextIn: v.selectedRange, suggestedActions: suggestedActions)
+        }
+
+        func editMenuInteraction(_ interaction: UIEditMenuInteraction, targetRectFor configuration: UIEditMenuConfiguration) -> CGRect {
+            guard let v = interaction.view as? UITextView, let text = v.selectedTextRange else { return .null }
+            let union = v.selectionRects(for: text).map(\.rect).filter { !$0.isEmpty }.reduce(CGRect.null) { $0.union($1) }
+            guard !union.isNull else { return .null }
+            let clipped = union.intersection(visibleRect(in: v))
+            return clipped.isNull || clipped.isEmpty ? union : clipped
+        }
+
         @objc func tappedLink(_ g: UITapGestureRecognizer) {
             guard g.state == .ended, let v = g.view as? UITextView, v.selectedRange.length == 0,
                   let url = link(at: g.location(in: v), in: v) else { return }
@@ -259,12 +395,32 @@ struct SelectableRun: UIViewRepresentable {
         }
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-            guard let v = gestureRecognizer.view as? UITextView, v.selectedRange.length == 0 else { return false }
-            return link(at: touch.location(in: v), in: v) != nil
+            if gestureRecognizer === linkTap {
+                guard let v = gestureRecognizer.view as? UITextView, v.selectedRange.length == 0 else { return false }
+                return link(at: touch.location(in: v), in: v) != nil
+            }
+            if gestureRecognizer === selectAllHold {
+                guard parent.selecting.selectAll, let v = gestureRecognizer.view as? UITextView else { return false }
+                return v.selectedRange.length == 0 && v.textStorage.length > 0
+            }
+            return true
         }
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
-            true
+            if gestureRecognizer === selectAllHold, otherGestureRecognizer.view === gestureRecognizer.view, otherGestureRecognizer is UILongPressGestureRecognizer {
+                return false
+            }
+            return true
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            if gestureRecognizer === selectAllHold, parent.selecting.selectAll,
+               otherGestureRecognizer.view === gestureRecognizer.view,
+               otherGestureRecognizer !== linkTap,
+               otherGestureRecognizer is UILongPressGestureRecognizer {
+                return (gestureRecognizer.view as? UITextView)?.selectedRange.length == 0
+            }
+            return false
         }
 
         private func link(at point: CGPoint, in v: UITextView) -> URL? {
@@ -320,6 +476,14 @@ final class SelectingHostView: UIView {
 /// The text view over a run of words: its Copy copies the message's words (no list markers), and resigning clears its selection.
 final class SelectingTextView: UITextView {
     var words: ((NSRange) -> String)?
+    var fullCopy: String?
+    var dismissOnCopy = false
+    var holdingSelectAll = false
+
+    override var canResignFirstResponder: Bool {
+        if holdingSelectAll && window != nil { return false }
+        return super.canResignFirstResponder
+    }
 
     override var bounds: CGRect {
         didSet { if bounds.width != oldValue.width { syncContainerWidth() } }
@@ -338,7 +502,7 @@ final class SelectingTextView: UITextView {
     }
 
     override func resignFirstResponder() -> Bool {
-        if selectedRange.length > 0 { selectedRange = NSRange(location: 0, length: 0) }
+        if canResignFirstResponder, selectedRange.length > 0 { selectedRange = NSRange(location: 0, length: 0) }
         let done = super.resignFirstResponder()
         if done {
             superview?.accessibilityElementsHidden = true
@@ -351,7 +515,15 @@ final class SelectingTextView: UITextView {
 
     override func copy(_ sender: Any?) {
         guard let words, selectedRange.length > 0 else { return super.copy(sender) }
-        UIPasteboard.general.string = words(selectedRange)
+        if let fullCopy, selectedRange.location == 0, selectedRange.length == textStorage.length {
+            UIPasteboard.general.string = fullCopy
+        } else {
+            UIPasteboard.general.string = words(selectedRange)
+        }
+        if dismissOnCopy {
+            holdingSelectAll = false
+            DispatchQueue.main.async { [weak self] in _ = self?.resignFirstResponder() }
+        }
     }
 }
 

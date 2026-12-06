@@ -145,8 +145,12 @@ test("a finished session shows both turns, what the agent did, and that it is do
     await msg.hover();
     await expect(msg.locator(".msg-act")).toHaveText(said);
   }
-  const copyBox = (await reply.getByRole("button", { name: "拷贝" }).boundingBox())!;
+  const copyBtn = reply.getByRole("button", { name: "拷贝" });
+  const copyBox = (await copyBtn.boundingBox())!;
   expect((await reply.locator(".msg-time").boundingBox())!.x).toBeGreaterThan(copyBox.x);
+  await reply.hover();
+  await copyBtn.click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("先写文件\n\n好了");
   await app.close();
 });
 

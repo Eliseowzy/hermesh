@@ -484,17 +484,20 @@ extension HermeshUITests {
         func quoting(_ words: String) -> Bool { bar.exists && bar.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).count > 0 }
         func heard(_ words: String) -> Int { any.matching(NSPredicate(format: "label CONTAINS %@", words)).count }
         func editMenu(_ title: String) throws -> XCUIElement { try editMenuItem(title) }
-        func replyWhole() throws {
+        func holdAndPick(_ title: String) throws {
             pressVisible(bubble, duration: 0.8)
             XCTAssertFalse(app.buttons["选择文本"].exists, "no intermediate context menu")
-            XCTAssertTrue(words.waitForExistence(timeout: 10), "selected in place")
-            try editMenu("整条消息").tap()
-            try editMenu("回复整条消息").tap()
+            XCTAssertTrue(words.waitForExistence(timeout: 10), "touch and hold selects all in place")
+            XCTAssertTrue((words.value as? String)?.hasPrefix(said) == true, "\(String(describing: words.value))")
+            let item = try editMenu(title)
+            XCTAssertTrue(try editMenu("标记").exists && (try editMenu("拷贝")).exists, "Reply, Mark and Copy")
+            if title == "回复" { herShot("Her: a message's menu") }
+            item.tap()
             XCTAssertTrue(words.waitForNonExistence(timeout: 10), "the selecting ended")
         }
 
-        // Whole-message Reply via 整条消息 ›: above the composer, which has the keyboard; the × takes it away.
-        try replyWhole()
+        // Whole-message Reply directly from the in-place full-selection edit menu; the × takes it away.
+        try holdAndPick("回复")
         XCTAssertTrue(waitUntil { quoting("回复 Her") && quoting(said) }, "what the next message replies to")
         XCTAssertTrue(waitUntil(timeout: 5) { self.app.keyboards.count > 0 }, "the composer has the keyboard")
         herShot("Her: replying")
@@ -502,7 +505,7 @@ extension HermeshUITests {
         XCTAssertTrue(bar.waitForNonExistence(timeout: 5), "taken away")
 
         // Sent: quoted at the top of the bubble. Her answers in a word, so the bubble stays clear of the bar at the top.
-        try replyWhole()
+        try holdAndPick("回复")
         XCTAssertTrue(waitUntil { quoting(said) })
         herSend("[[mock:send:好的]] 这句是什么意思")
         XCTAssertTrue(bar.waitForNonExistence(timeout: 5), "gone with the message")
@@ -517,25 +520,8 @@ extension HermeshUITests {
         quotes.firstMatch.tap()
         XCTAssertTrue(waitUntil(timeout: 10) { bubble.isHittable }, "the message replied to is in view (it was at \(was))")
 
-        // Touch and hold selects words directly in place; Reply and 标记 lead the edit menu.
-        pressVisible(bubble, duration: 0.8)
-        XCTAssertTrue(words.waitForExistence(timeout: 10), "selected where it is")
-        XCTAssertFalse((words.value as? String ?? "").isEmpty, "\(String(describing: words.value))")
-        XCTAssertTrue(try editMenu("标记").exists, "标记 beside Reply")
-        herShot("Her: selecting text")
-        try editMenu("回复").tap()
-        XCTAssertTrue(words.waitForNonExistence(timeout: 10), "the selecting ends")
-        XCTAssertTrue(waitUntil { quoting("引用 Her 的一段") || quoting("引用 Her 的消息") || quoting("回复 Her") }, "what was selected is what the next message replies to")
-        herSend("[[mock:send]] 再说一遍")
-        let cards = any.matching(identifier: "message-quote")
-        XCTAssertTrue(waitUntil(timeout: 30) { quotes.count + cards.count == 2 }, "the second message quotes too")
-        XCTAssertTrue(waitUntil(timeout: 60) { heard("Replying to this earlier message of yours") > 0 || heard("quoted in part") > 0 }, "Her was told, after the owner's words")
-
         // 标记: words and a line about them, kept above the composer while reading on, then sent with the message.
-        pressVisible(bubble, duration: 0.8)
-        XCTAssertTrue(words.waitForExistence(timeout: 10))
-        try editMenu("标记").tap()
-        XCTAssertTrue(words.waitForNonExistence(timeout: 10), "标记 took: the selecting ended")
+        try holdAndPick("标记")
         XCTAssertTrue(any["mark-sheet"].firstMatch.waitForExistence(timeout: 10), "标记's sheet")
         let note = any["mark-note"].firstMatch
         XCTAssertTrue(note.waitForExistence(timeout: 5))
@@ -546,6 +532,7 @@ extension HermeshUITests {
         XCTAssertLessThan(tray.frame.height, 90, "a line, not the page: \(tray.frame)")
         herShot("Her: a mark")
         herSend("[[mock:send]] 还有一处")
+        let cards = any.matching(identifier: "message-quote")
         XCTAssertTrue(waitUntil(timeout: 60) { heard("A note on this earlier message of yours") > 0 && heard("My note: 离晚餐的地方远吗") > 0 }, "Her was told the mark and its line")
         XCTAssertTrue(waitUntil(timeout: 30) { cards.matching(NSPredicate(format: "label CONTAINS %@", "离晚餐的地方远吗")).count > 0 }, "the bubble shows the line")
 
@@ -558,8 +545,7 @@ extension HermeshUITests {
         tap("her-reply-cancel")
         XCTAssertTrue(bar.waitForNonExistence(timeout: 5))
 
-        // A long message: touch and hold selects where it was pressed at once, no menu over a shrunk preview; 整条消息 ›
-        // replies to all of it.
+        // A long message: touch and hold selects all in place with Reply and Copy directly in the edit menu (no shrunk preview, no submenu).
         let long = String(repeating: "长段落：这一段是为了把 Her 的回复撑到超过半屏而写的，长按它应当直接在原处选中。", count: 12)
         herSend("[[mock:send:\(long)]] 长一点")
         let longBubble = any.matching(identifier: "her-reply").containing(NSPredicate(format: "label BEGINSWITH %@", "长段落")).firstMatch
@@ -569,9 +555,8 @@ extension HermeshUITests {
         XCTAssertTrue(words.waitForExistence(timeout: 10), "selected where it was pressed, at once")
         XCTAssertFalse(app.buttons["选择文本"].exists, "no menu over a preview")
         herShot("Her: a long message, held")
-        try editMenu("整条消息").tap()
-        XCTAssertTrue(try editMenu("拷贝整条消息").exists)
-        try editMenu("回复整条消息").tap()
+        XCTAssertTrue((try editMenu("拷贝")).exists)
+        try editMenu("回复").tap()
         XCTAssertTrue(words.waitForNonExistence(timeout: 10), "the selecting ended")
         XCTAssertTrue(waitUntil { quoting("回复 Her") && quoting("长段落") }, "replying to all of it")
         tap("her-reply-cancel")

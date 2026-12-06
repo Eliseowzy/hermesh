@@ -864,3 +864,26 @@ private func kind(_ it: TranscriptItem) -> String {
     #expect(switchEndpointLabel(switches[1].from, crossProvider: true) == "Claude Code · Opus 4.6")
     #expect(switchEndpointLabel(switches[1].to, crossProvider: true) == "Codex · gpt-5.4")
 }
+
+@Test func turnRepliesJoinsTurnProseAtTurnEnd() {
+    var shell = ToolCall()
+    shell.callID = "c1"
+    shell.kind = "shell"
+    shell.summary = "ls"
+    let steps = groupSteps([
+        .turn(seq: 1, turn: 1, at: nil),
+        .agent(seq: 2, text: "first part\n"),
+        .tool(ToolItem(seq: 3, call: shell, result: nil, running: false)),
+        .agent(seq: 4, text: "  indented final"),
+        .tool(ToolItem(seq: 5, call: shell, result: nil, running: false)),
+        .turn(seq: 6, turn: 2, at: nil),
+        .agent(seq: 7, text: "next turn start"),
+        .tool(ToolItem(seq: 8, call: shell, result: nil, running: false)),
+        .agent(seq: 9, text: "next turn end"),
+    ])
+    #expect(turnReplies(steps, running: true) == [4: "first part\n\n  indented final"])
+    #expect(turnReplies(steps, running: false) == [
+        4: "first part\n\n  indented final",
+        9: "next turn start\n\nnext turn end",
+    ])
+}

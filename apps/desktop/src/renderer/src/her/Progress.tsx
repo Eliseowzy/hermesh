@@ -452,7 +452,7 @@ function AgentInspector({ bot, post: p, agent: a, onSource }: { bot: BotSummary;
 }
 
 /** A row of a sub-agent's record: a step of it, a time line before what it was told, or where earlier steps can be read. */
-type AgentRow = VirtualRow & ({ kind: "step"; step: Step; end: boolean } | { kind: "brief"; text: string; ts?: number } | { kind: "turn"; at: Date; previous?: Date } | { kind: "earlier" });
+type AgentRow = VirtualRow & ({ kind: "step"; step: Step; end: boolean; copyText?: string } | { kind: "brief"; text: string; ts?: number } | { kind: "turn"; at: Date; previous?: Date } | { kind: "earlier" });
 
 /** Each kind's height until rows of it are measured: only how long the scrollbar is depends on it. */
 const agentRowHeights: Record<string, number> = { step: 60, brief: 64, turn: 30, earlier: 28 };
@@ -481,13 +481,21 @@ function agentRows(all: Step[], brief: string, more: boolean, running: boolean, 
   if (more) out.push({ key: "earlier", kind: "earlier" });
   // The failure it stopped on is told once, under it all (FailCard); an earlier one in its line.
   const last = failed ? steps.findLastIndex((s) => s.kind === "end") : -1;
+  let roundParts: string[] = [];
   steps.forEach((s, i) => {
     if (i === last) return;
-    if (s.kind === "user" || s.kind === "agent_message") told(s.key, s.ts);
+    if (s.kind === "user" || s.kind === "agent_message") {
+      roundParts = [];
+      told(s.key, s.ts);
+    }
+    if (s.kind === "end") roundParts = [];
+    if (s.kind === "text" && s.text.trim() !== "") roundParts.push(s.text.replace(/^\n+|\n+$/g, ""));
     if (s.kind !== "text" && s.kind !== "work" && s.kind !== "user" && s.kind !== "agent_message" && !(s.kind === "end" && s.end.outcome !== "completed")) return;
     const next = steps.slice(i + 1).find((x) => x.kind !== "work");
     const end = s.kind === "text" && !s.live && (next ? next.kind === "end" || next.kind === "user" || next.kind === "agent_message" : !running);
-    out.push({ key: s.key, kind: "step", step: s, end });
+    const copyText = end ? roundParts.join("\n\n") : undefined;
+    if (end) roundParts = [];
+    out.push({ key: s.key, kind: "step", step: s, end, ...(copyText !== undefined && { copyText }) });
   });
   return out;
 }
@@ -537,7 +545,7 @@ function AgentChat({ bot, launch, agent: a, title, conv, op }: { bot: BotSummary
           </div>
         );
       case "step":
-        return <AgentStep step={r.step} end={r.end} />;
+        return <AgentStep step={r.step} end={r.end} copyText={r.copyText} />;
     }
   };
   return (
@@ -599,7 +607,7 @@ function AgentLive({ agent: a, waiting }: { agent: AgentView; waiting: boolean }
 }
 
 /** A step of the record, as a session's row of the same kind shows it. end: the last words of a round. */
-function AgentStep({ step: s, end }: { step: Step; end: boolean }): ReactNode {
+function AgentStep({ step: s, end, copyText }: { step: Step; end: boolean; copyText?: string }): ReactNode {
   const { t } = useTranslation("her");
   switch (s.kind) {
     case "work":
@@ -609,7 +617,7 @@ function AgentStep({ step: s, end }: { step: Step; end: boolean }): ReactNode {
         <ToolFold id={s.key} summary={workText(s.items)} running={s.items.some(atWorkNow)} items={s.items} keyOf={workKey} row={(it) => <WorkLine item={it} />} />
       );
     case "text":
-      return <AgentText text={s.text} end={end} at={new Date(s.ts)} live={s.live} />;
+      return <AgentText text={s.text} copyText={copyText} end={end} at={new Date(s.ts)} live={s.live} />;
     // What Her told it after it began: as what was sent to it.
     case "user":
     case "agent_message":

@@ -358,7 +358,7 @@ function previousTurn(items: Step[], i: number): Date | undefined {
 }
 
 /** A row of the list: its item, whether it ends a turn's reply, whether it is the reply being written, and the turn before it. */
-export type ChatRow = VirtualRow & { it: Step; end: boolean; live: boolean; previous: Date | undefined };
+export type ChatRow = VirtualRow & { it: Step; end: boolean; copyText?: string; live: boolean; previous: Date | undefined };
 
 /** Each kind's height until rows of it are measured: only how long the scrollbar is depends on it. */
 export const rowHeights: Record<string, number> = { turn: 30, user: 64, agent: 220, tools: 32, question: 80, turnEnd: 36, message: 100, error: 36, workspace: 32, notice: 32, modelSwitch: 30 };
@@ -367,12 +367,14 @@ export const rowHeights: Record<string, number> = { turn: 30, user: 64, agent: 2
  * The rows the conversation draws, in order: the items but those that draw nothing (a time line within half an hour of
  * the turn before, a question still pending, a turn that went well, the session's current failure, told at the end).
  */
-export function rowsOf(items: Step[], ends: Set<bigint>, current: Failure | undefined): ChatRow[] {
+export function rowsOf(items: Step[], ends: Set<bigint> | ReadonlyMap<bigint, string>, current: Failure | undefined): ChatRow[] {
   const out: ChatRow[] = [];
   items.forEach((it, i) => {
     const previous = previousTurn(items, i);
     if (!draws(it, previous, current)) return;
-    out.push({ key: String(it.seq), kind: it.kind, it, end: ends.has(it.seq), live: false, previous });
+    const end = ends.has(it.seq);
+    const copyText = end && "get" in ends ? ends.get(it.seq) : undefined;
+    out.push({ key: String(it.seq), kind: it.kind, it, end, ...(copyText !== undefined && { copyText }), live: false, previous });
   });
   return out;
 }
@@ -398,6 +400,7 @@ type RowProps = {
   it: Step;
   rowKey: string;
   end: boolean;
+  copyText?: string;
   live: boolean;
   sessionId: string;
   machineId?: string;
@@ -418,7 +421,7 @@ type RowProps = {
 export const Row = memo(
   RowView,
   (a, b) =>
-    sameStep(a.it, b.it) && a.rowKey === b.rowKey && a.end === b.end && a.live === b.live && a.sessionId === b.sessionId &&
+    sameStep(a.it, b.it) && a.rowKey === b.rowKey && a.end === b.end && a.copyText === b.copyText && a.live === b.live && a.sessionId === b.sessionId &&
     a.machineId === b.machineId && a.providers === b.providers && a.clients === b.clients && a.starter === b.starter &&
     a.previous?.getTime() === b.previous?.getTime() && a.onOpenWakeTask === b.onOpenWakeTask &&
     a.onRewindTurn === b.onRewindTurn && a.onForkTurn === b.onForkTurn,
@@ -454,7 +457,7 @@ function sameStep(a: Step, b: Step): boolean {
   }
 }
 
-function RowView({ it, rowKey, end, live, sessionId, machineId, providers, clients, starter, previous, onOpenWakeTask, onRewindTurn, onForkTurn }: RowProps) {
+function RowView({ it, rowKey, end, copyText, live, sessionId, machineId, providers, clients, starter, previous, onOpenWakeTask, onRewindTurn, onForkTurn }: RowProps) {
   const { t } = useTranslation("session");
   switch (it.kind) {
     case "turn":
@@ -488,7 +491,7 @@ function RowView({ it, rowKey, end, live, sessionId, machineId, providers, clien
     }
     case "agent":
       // A turn's reply is one, however many times it writes: when it is over, its last words say when and Copy.
-      return <AgentText text={it.text} end={end} at={it.at} live={live} runId={it.runId} itemId={it.itemId} />;
+      return <AgentText text={it.text} copyText={copyText} end={end} at={it.at} live={live} runId={it.runId} itemId={it.itemId} />;
     case "tools":
       return it.calls.length === 1 ? (
         <ToolRow id={String(it.calls[0].seq)} call={it.calls[0].call} result={it.calls[0].result} resultSeq={it.calls[0].resultSeq} running={it.calls[0].running} sessionId={sessionId} />
@@ -749,7 +752,7 @@ function WorkspaceLine({ id, row }: { id: string; row: WorkspaceRow }) {
 }
 
 /** The agent's words across the page. end: the last of its reply, which says when on hover, and Copy. live: still being written. */
-export function AgentText({ text, end, at, live = false, runId = "", itemId }: { text: string; end: boolean; at?: Date; live?: boolean; runId?: string; itemId?: string }) {
+export function AgentText({ text, copyText, end, at, live = false, runId = "", itemId }: { text: string; copyText?: string; end: boolean; at?: Date; live?: boolean; runId?: string; itemId?: string }) {
   return (
     <div className={end ? "am end" : "am"} data-reply-key={itemId && !live ? itemId : undefined}>
       {/* Its links open the session's files as its turn left them (docs/session-files.md §6.2). */}
@@ -758,7 +761,7 @@ export function AgentText({ text, end, at, live = false, runId = "", itemId }: {
           <Markdown text={text} streaming={live} />
         </div>
       </FilesRunContext.Provider>
-      {end && <Copy text={text} at={at} />}
+      {end && !live && <Copy text={copyText ?? text} at={at} />}
     </div>
   );
 }

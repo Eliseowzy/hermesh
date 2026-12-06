@@ -60,7 +60,7 @@ test("the sidebar keeps one rhythm, one heading per group and a quiet foot", asy
   const title = list.getByRole("listitem").first().locator(".stitle");
   expect(await title.evaluate((el) => [getComputedStyle(el).fontSize, getComputedStyle(el).lineHeight])).toEqual(["14px", "20px"]);
   expect(await heading.evaluate((el) => getComputedStyle(el).fontSize)).toBe("12.5px");
-  expect(await list.locator(".grp-h").first().evaluate((el) => getComputedStyle(el).fontSize)).toBe("12px");
+  expect(await list.locator(".grp-h").first().evaluate((el) => getComputedStyle(el).fontSize)).toBe("11.5px");
   // No numbers: the group headings are their names alone.
   for (const h of await list.locator(".grp-h").allInnerTexts()) expect(h).not.toMatch(/\d/);
 
@@ -86,19 +86,21 @@ test("the sidebar keeps one rhythm, one heading per group and a quiet foot", asy
   await page.keyboard.press("Escape");
   await page.mouse.move(0, 0);
   await page.emulateMedia({ colorScheme: "dark" });
-  // Selected nav item reads brighter and heavier than an unselected row in the dark.
+  // Selected nav item reads brighter and heavier than an unselected row in the dark, and group headings step back behind session titles.
   const selStyle = await nav.locator(".nav-i.sel").evaluate((el) => [getComputedStyle(el).color, getComputedStyle(el).fontWeight]);
   const idleStyle = await title.evaluate((el) => [getComputedStyle(el).color, getComputedStyle(el).fontWeight]);
+  const grpColor = await list.locator(".grp-h").first().evaluate((el) => getComputedStyle(el).color);
   expect(selStyle).toEqual(["rgb(255, 255, 255)", "500"]);
-  expect(idleStyle).toEqual(["rgba(255, 255, 255, 0.78)", "400"]);
+  expect(idleStyle).toEqual(["rgba(255, 255, 255, 0.86)", "400"]);
+  expect(grpColor).toBe("rgba(255, 255, 255, 0.37)");
   await snap(page, "sidebar-rhythm");
   await app.close();
 });
 
-// A row is the coding agent's logo, the title and one mark after it: an orange dot while it waits for the owner, a
-// red one when it failed, a ring while it runs, none when it is done. A title too long for the row is cut with an
-// ellipsis and never pushes the mark out.
-test("long titles are cut, each row is the agent's logo, its title and one mark, and the left edge is flush", async () => {
+// Coding session rows stay text-only (only Her conversations carry Her's avatar), followed by one trailing mark: an
+// orange dot while waiting, a red dot when failed, a three-dot wave while running, none when done. Long titles cut with
+// an ellipsis and never push the mark out.
+test("long titles are cut, coding rows are text-only with one trailing mark, and the left edge is flush", async () => {
   const { app, page } = await launch();
   const long = [
     "重构登录模块并补全单元测试，同时把旧的会话迁移脚本改成幂等的，最后更新文档和变更说明",
@@ -123,25 +125,19 @@ test("long titles are cut, each row is the agent's logo, its title and one mark,
     // The title is cut when it needs more room than it has, and the mark stays inside the row, after the title.
     if (await title.evaluate((e) => e.scrollWidth > e.clientWidth)) expect(await title.evaluate((e) => getComputedStyle(e).textOverflow)).toBe("ellipsis");
     expect(m.x + m.width).toBeLessThanOrEqual(r.x + r.width);
-    // The agent's logo starts the row, left of the title.
-    expect((await box(row.locator(".slogo"))).x + 16).toBeLessThanOrEqual((await box(title)).x);
+    // Coding sessions show no provider logo in the sidebar.
+    await expect(row.locator(".slogo")).toHaveCount(0);
   }
   const mark = (title: string) => list.getByRole("listitem").filter({ hasText: title }).locator(".smeta [role=img]");
   await expect(mark("选颜色")).toHaveAccessibleName("等回答");
   await expect(mark("选颜色")).toHaveClass("dot-w");
   await expect(mark("限流")).toHaveClass("dot-r");
   await expect(mark("崩溃")).toHaveAccessibleName("已崩溃");
-  await expect(running.locator(".smeta [role=img]")).toHaveCount(0);
-  await expect(running.locator(".slogo")).toHaveClass(/\brun\b/);
-  await expect(running.locator(".slogo")).toHaveAccessibleName("运行中");
-  await expect(running.locator(".slogo .slogo-orbit")).toBeVisible();
-  expect(await running.locator(".slogo .slogo-orbit").evaluate((e) => e.getAnimations({ subtree: true }).map((a) => (a as CSSAnimation).animationName))).toEqual(["slogo-orbit"]);
-  await expect(list.getByRole("listitem").filter({ hasText: "写 hello" }).locator(".slogo")).not.toHaveClass(/\brun\b/);
-  await expect(list.getByRole("listitem").filter({ hasText: "写 hello" }).locator(".slogo-orbit")).toHaveCount(0);
-  await expect(list.getByRole("listitem").filter({ hasText: "选颜色" }).locator(".slogo")).not.toHaveClass(/\brun\b/);
+  await expect(running.locator(".smeta [role=img]")).toHaveClass("run-dots");
+  await expect(running.locator(".smeta [role=img]")).toHaveAccessibleName("运行中");
+  await expect(running.locator(".smeta .run-dots > i")).toHaveCount(3);
   await expect(mark("写 hello")).toHaveCount(0);
-  // The running title shimmers, as on the iPhone: a synchronized specular highlight sweeps left to right over a
-  // recessed base, which screen readers skip; the title still reads as written.
+  // The running title shimmers left to right over a recessed base while the trailing three-dot wave ripples in sync.
   await expect(running.locator(".stitle")).toHaveClass(/\brun\b/);
   await expect(running.locator(".stitle .shine[aria-hidden=true]")).toHaveCount(1);
   expect(await running.locator(".stitle .shine-win").evaluate((e) => getComputedStyle(e).animationName)).toBe("stitle-glint-go");
@@ -149,35 +145,38 @@ test("long titles are cut, each row is the agent's logo, its title and one mark,
   const syncedStarts = await running.evaluate((row) =>
     row
       .getAnimations({ subtree: true })
-      .filter((a): a is CSSAnimation => a instanceof CSSAnimation && ["stitle-glint-go", "stitle-glint-back", "slogo-orbit"].includes(a.animationName))
+      .filter((a): a is CSSAnimation => a instanceof CSSAnimation && ["stitle-glint-go", "stitle-glint-back", "dot-wave"].includes(a.animationName))
       .map((a) => ({
         name: a.animationName,
         startTime: a.startTime,
         props: [...new Set((a.effect as KeyframeEffect).getKeyframes().flatMap((k) => Object.keys(k)))].filter(
           (p) => !["offset", "computedOffset", "easing", "composite"].includes(p),
-        ),
+        ).sort(),
       })),
   );
-  expect(syncedStarts.map((a) => a.name).sort()).toEqual(["slogo-orbit", "stitle-glint-back", "stitle-glint-go"]);
+  expect(syncedStarts.map((a) => a.name).sort()).toEqual(["dot-wave", "dot-wave", "dot-wave", "stitle-glint-back", "stitle-glint-go"]);
   for (const a of syncedStarts) {
     expect(a.startTime).toBe(0);
-    expect(a.props).toEqual(["transform"]);
+    expect(a.props).toEqual(a.name === "dot-wave" ? ["opacity", "transform"] : ["transform"]);
   }
   const titleBaseAlpha = await running.locator(".stitle").evaluate((el) => {
     const m = getComputedStyle(el).color.match(/rgba?\([^,]+,[^,]+,[^,]+(?:,\s*([\d.]+))?\)/);
     return m ? (m[1] === undefined ? 1 : Number(m[1])) : 0;
   });
-  expect(titleBaseAlpha).toBeGreaterThanOrEqual(0.6);
+  expect(titleBaseAlpha).toBeGreaterThanOrEqual(0.55);
   await expect(running.locator(".stitle")).toHaveText((await running.locator(".stitle").getAttribute("title"))!);
   await expect(list.getByRole("listitem").filter({ hasText: "写 hello" }).locator(".stitle .shine")).toHaveCount(0);
   // Running titles size the highlight text via 100cqi so long titles fill the full .stitle width with native
-  // ellipsis and unmarked rows reclaim the empty .smeta gap.
+  // ellipsis while leaving room for the trailing wave, and unmarked rows reclaim the empty .smeta gap.
   const runGeom = await running.evaluate((row) => {
     const sl1 = row.querySelector(".sl1")!.getBoundingClientRect();
     const title = row.querySelector(".stitle")!.getBoundingClientRect();
+    const smeta = row.querySelector(".smeta")!.getBoundingClientRect();
     const txt = row.querySelector(".stitle .shine-txt")!;
     return {
       sl1Right: sl1.right,
+      smetaLeft: smeta.left,
+      smetaRight: smeta.right,
       titleWidth: title.width,
       titleRight: title.right,
       txtClientW: txt.clientWidth,
@@ -185,10 +184,19 @@ test("long titles are cut, each row is the agent's logo, its title and one mark,
       txtOverflow: getComputedStyle(txt).textOverflow,
     };
   });
-  expect(Math.abs(runGeom.titleRight - runGeom.sl1Right)).toBeLessThanOrEqual(1);
+  expect(Math.abs(runGeom.smetaRight - runGeom.sl1Right)).toBeLessThanOrEqual(1);
+  expect(runGeom.smetaLeft - runGeom.titleRight).toBeGreaterThanOrEqual(5);
   expect(Math.abs(runGeom.txtClientW - runGeom.titleWidth)).toBeLessThanOrEqual(1.5);
   expect(runGeom.txtScrollW).toBeGreaterThan(runGeom.txtClientW);
   expect(runGeom.txtOverflow).toBe("ellipsis");
+  const idleLongRow = list.getByRole("listitem").filter({ hasText: long[0].slice(0, 12) });
+  await idleLongRow.click();
+  await page.mouse.move(0, 0);
+  const idleGeom = await idleLongRow.evaluate((row) => ({
+    sl1Right: row.querySelector(".sl1")!.getBoundingClientRect().right,
+    titleRight: row.querySelector(".stitle")!.getBoundingClientRect().right,
+  }));
+  expect(Math.abs(idleGeom.titleRight - idleGeom.sl1Right)).toBeLessThanOrEqual(1);
   // Marked rows still keep breathing room between the title and the mark.
   const waitingRow = list.getByRole("listitem").filter({ hasText: "选颜色" });
   expect((await box(waitingRow.locator(".smeta"))).x - ((await box(waitingRow.locator(".stitle"))).x + (await box(waitingRow.locator(".stitle"))).width)).toBeGreaterThanOrEqual(5);
@@ -220,9 +228,9 @@ test("long titles are cut, each row is the agent's logo, its title and one mark,
   const overview = page.getByRole("button", { name: /^概览/ });
   await expect(overview.locator(".dot-w")).toBeVisible();
   await expect(overview.locator(".busy")).toHaveCount(0);
-  // Flush left: a row's logo starts where its group's heading does.
-  const heading = await box(list.getByRole("group", { name: "进行中" }).locator(".grp-h"));
-  expect(Math.abs((await box(running.locator(".slogo"))).x - (heading.x + 9))).toBeLessThanOrEqual(1);
+  // Flush left: a coding row's title starts on the exact same vertical axis as its group's heading text.
+  const heading = await box(list.getByRole("group", { name: "进行中" }).locator(".grp-t"));
+  expect(Math.abs((await box(running.locator(".stitle"))).x - heading.x)).toBeLessThanOrEqual(1);
   await snap(page, "sidebar-long-titles");
 
   // With the metadata, the second line starts under the title, the time at its end under the mark.
@@ -467,14 +475,14 @@ test("a group's heading collapses and opens it, in every grouping, and stays so 
   await heading("进行中").click();
   await page.mouse.move(0, 0);
   await expect(heading("需要处理").locator(".grp-tail .dot-w")).toBeVisible();
-  await expect(heading("进行中").locator(".grp-tail .busy")).toBeVisible();
+  await expect(heading("进行中").locator(".grp-tail .run-dots")).toBeVisible();
   const shutGap = await list.getByRole("group", { name: "进行中" }).locator(".grp-hrow").evaluate((el) => parseFloat(getComputedStyle(el).paddingTop));
   expect(shutGap).toBeLessThan(openGap);
   // The shut rows tighten with a transition, moving the heading under the pointer: hover once it has settled.
   await expect(async () => {
     await heading("进行中").hover();
     await expect(heading("进行中").locator(".grp-caret")).toHaveCSS("opacity", "1", { timeout: 1_000 });
-    await expect(heading("进行中").locator(".grp-tail .busy")).toHaveCSS("opacity", "0", { timeout: 1_000 });
+    await expect(heading("进行中").locator(".grp-tail .run-dots")).toHaveCSS("opacity", "0", { timeout: 1_000 });
   }).toPass({ timeout: 15_000 });
   await expect(list.locator(".endrow")).not.toContainText("没有更早的任务了");
   await expect(list.locator(".endrow")).toContainText("显示已归档");

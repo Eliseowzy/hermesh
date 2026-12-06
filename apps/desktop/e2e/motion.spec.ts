@@ -197,7 +197,7 @@ test("offscreen sidebar rows pause running animations and same-project session s
     await expect(list).toBeVisible();
     const scroller = page.locator(".side-list");
     const runningRow = list.locator(".srow").filter({ hasText: "跑很久" }).first();
-    await expect(runningRow.locator(".slogo-orbit")).toBeVisible();
+    await expect(runningRow.locator(".run-dots")).toBeVisible();
     await expect(runningRow).not.toHaveAttribute("data-offscreen");
 
     // Scroll the running row well past the 120px lookahead margin of .side-list: its infinite animations pause,
@@ -211,7 +211,7 @@ test("offscreen sidebar rows pause running animations and same-project session s
       el.dispatchEvent(new Event("scroll"));
     });
     await expect(runningRow).toHaveAttribute("data-offscreen", "1");
-    expect(await runningRow.locator(".slogo-orbit").evaluate((el) => getComputedStyle(el, "::before").animationPlayState)).toBe("paused");
+    expect(await runningRow.locator(".run-dots > i").first().evaluate((el) => getComputedStyle(el).animationPlayState)).toBe("paused");
 
     await scroller.evaluate((el) => {
       el.scrollTop = 0;
@@ -219,15 +219,15 @@ test("offscreen sidebar rows pause running animations and same-project session s
       el.dispatchEvent(new Event("scroll"));
     });
     await expect(runningRow).not.toHaveAttribute("data-offscreen");
-    expect(await runningRow.locator(".slogo-orbit").evaluate((el) => getComputedStyle(el, "::before").animationPlayState)).toBe("running");
+    expect(await runningRow.locator(".run-dots > i").first().evaluate((el) => getComputedStyle(el).animationPlayState)).toBe("running");
     // Resuming from offscreen pause re-anchors running animations to document.timeline origin 0 so phases stay aligned.
     const resumedStarts = await runningRow.evaluate((row) =>
       row
         .getAnimations({ subtree: true })
-        .filter((a): a is CSSAnimation => a instanceof CSSAnimation && ["stitle-glint-go", "stitle-glint-back", "slogo-orbit"].includes(a.animationName))
+        .filter((a): a is CSSAnimation => a instanceof CSSAnimation && ["stitle-glint-go", "stitle-glint-back", "dot-wave"].includes(a.animationName))
         .map((a) => ({ name: a.animationName, startTime: a.startTime })),
     );
-    expect(resumedStarts.map((a) => a.name).sort()).toEqual(["slogo-orbit", "stitle-glint-back", "stitle-glint-go"]);
+    expect(resumedStarts.map((a) => a.name).sort()).toEqual(["dot-wave", "dot-wave", "dot-wave", "stitle-glint-back", "stitle-glint-go"]);
     for (const a of resumedStarts) expect(a.startTime).toBe(0);
 
     // Switching between two sessions in the same project reuses loaded providers without redundant ListProviders RPCs,

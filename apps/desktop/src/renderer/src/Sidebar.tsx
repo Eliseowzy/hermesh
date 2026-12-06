@@ -849,7 +849,7 @@ function Sessions({ now }: { now: Date }) {
                 )}
                 <span className="grp-t">{sectionTitle(st, sec)}</span>
                 <span className="grp-tail">
-                  {mark === "running" ? <span className="busy" role="img" aria-label={t("status.running")}><i aria-hidden="true" /></span> : mark && <TreeMark mark={mark} />}
+                  {mark === "running" ? <RunWave label={t("status.running")} /> : mark && <TreeMark mark={mark} />}
                   <Icon name="caret" className="sm grp-caret" />
                 </span>
               </button>
@@ -1091,11 +1091,12 @@ function sideListTrackerFor(scroller: Element): SideListRunTracker {
 }
 
 /**
- * A session in the sidebar (docs/her-team.md §16): the coding agent's logo (with a brand-blue orbit while it runs),
- * the title (shimmering while it runs), and one mark (an orange dot while it waits for the owner, a red one when it
- * failed, a brand-blue dot when freshly completed and unread, or a delivered Git icon when pushed/merged); with
- * metadata, who sent the work to which agent, the project and the time. Quick archive/unarchive (when applicable)
- * and ⋯ in the mark's place on hover; right-click for the native menu.
+ * A session in the sidebar (docs/her-team.md §16): Her's avatar when it is a conversation with Her (coding sessions
+ * stay text-only), the title (shimmering left to right while it runs), and one trailing mark (an orange dot while it
+ * waits for the owner, a red one when it failed, a brand-blue three-dot wave while it runs, a brand-blue dot when
+ * freshly completed and unread, or a delivered Git icon when pushed/merged); with metadata, who sent the work to which
+ * agent, the project and the time. Quick archive/unarchive (when applicable) and ⋯ in the mark's place on hover;
+ * right-click for the native menu.
  */
 export const SessionRow = memo(function SessionRow({ s, sel, unread, sender, meta, renaming, store, hover, child, twist, treeRunning, treeMark, onTwist }: {
   s: Session; sel: boolean; unread?: boolean; sender: string; meta: boolean; renaming: boolean; store: RefObject<Store>; hover?: RefObject<RowHoverController>;
@@ -1176,10 +1177,11 @@ export const SessionRow = memo(function SessionRow({ s, sel, unread, sender, met
           <Icon name="chevD" className="sm" />
         </button>
       )}
-      <span className={`slogo ${running ? "run" : ""}`} role={runLabel ? "img" : undefined} aria-label={runLabel}>
-        {running && <i className="slogo-orbit" aria-hidden="true" />}
-        <AgentLogo agent={s.agent} size={16} />
-      </span>
+      {isHerConversation(s) && (
+        <span className="slogo" aria-hidden="true">
+          <AgentLogo agent={s.agent} size={16} />
+        </span>
+      )}
       <div className="smain">
         <div className="sl1">
           {renaming ? (
@@ -1197,7 +1199,7 @@ export const SessionRow = memo(function SessionRow({ s, sel, unread, sender, met
           ) : (
             <RowTitle s={s} title={shownTitle} running={running} />
           )}
-          {!renaming && <span className="smeta">{treeMark ? <TreeMark mark={treeMark} /> : <RowMark s={s} unread={unread} />}</span>}
+          {!renaming && <span className="smeta">{treeMark ? <TreeMark mark={treeMark} /> : <RowMark s={s} unread={unread} runLabel={runLabel} />}</span>}
           {!renaming && (
             <span className="rowacts">
               {(archived || canArchive(store.current, s)) && (() => {
@@ -1451,13 +1453,29 @@ function TreeMark({ mark }: { mark: "waiting" | "failed" | "unread" }) {
   return <span className="dot-u" role="img" aria-label={t("status.unreadCompleted")} />;
 }
 
-/** A row's one mark, its state in words for screen readers; priority: waiting > failed > unread completed > Git mark. */
-function RowMark({ s, unread }: { s: Session; unread?: boolean }) {
+/** Brand-blue three-dot wave for active sessions and collapsed active groups, phase-locked to document.timeline. */
+function RunWave({ label }: { label: string }) {
+  const ref = useRef<HTMLSpanElement | null>(null);
+  useLayoutEffect(() => {
+    if (ref.current) syncRunningAnimations(ref.current);
+  }, []);
+  return (
+    <span ref={ref} className="run-dots" role="img" aria-label={label}>
+      <i aria-hidden="true" />
+      <i aria-hidden="true" />
+      <i aria-hidden="true" />
+    </span>
+  );
+}
+
+/** A row's one mark, its state in words for screen readers; priority: waiting > failed > offline > running > unread completed > Git mark. */
+function RowMark({ s, unread, runLabel }: { s: Session; unread?: boolean; runLabel?: string }) {
   const { t } = useTranslation("common");
   if (s.status === SessionStatus.WAITING_INPUT || isQueuePaused(s)) return <span className="dot-w" role="img" aria-label={t(isQueuePaused(s) ? "status.queuePaused" : "status.waiting")} />;
   if (isFailed(s)) return <span className="dot-r" role="img" aria-label={t(s.status === SessionStatus.CRASHED ? "status.crashed" : "status.failed")} />;
   // Its machine cannot be read now: show a compact offline indicator matching iOS instead of raw status text.
   if (s.status === SessionStatus.UNSPECIFIED) return <span className="row-off" role="img" aria-label={statusTitle(s.status)}><Icon name="wifiOff" className="sm" /></span>;
+  if (runLabel) return <RunWave label={runLabel} />;
   if (unread) return <span className="dot-u" role="img" aria-label={t("status.unreadCompleted")} />;
   const gitMark = sessionGitMark(s);
   if (gitMark === "pushed") return <span className="gmark pushed" role="img" aria-label={t("git.pushed")}><Icon name="gitPushed" /></span>;

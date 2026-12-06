@@ -1,0 +1,866 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hermesh · 会话列表简化对比 Demo</title>
+<style>
+@font-face {
+  font-family: "Google Sans Flex";
+  src: url("../apps/desktop/src/renderer/src/assets/fonts/google-sans-flex.ttf") format("truetype");
+  font-style: oblique 0deg 10deg;
+  font-weight: 100 1000;
+  font-stretch: 25% 151%;
+  font-display: swap;
+}
+
+:root {
+  --font: "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  --font-axes: "ROND" 0, "slnt" 0, "wdth" 92;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --shimmer-dur: 2.5s;
+  --shimmer-ease: cubic-bezier(0.42, 0, 0.24, 1);
+  --side-w: 272px;
+}
+
+[data-theme="dark"] {
+  --page: #0d0e12;
+  --page-fg: #ececf1;
+  --page-fg2: #9295a2;
+  --card: #16171d;
+  --card-bd: rgba(255, 255, 255, 0.08);
+  --side: #25252a;
+  --side-head: #25252a;
+  --side-fg: rgba(255, 255, 255, 0.86);
+  --side-sel: rgba(255, 255, 255, 0.105);
+  --side-sel-fg: #ffffff;
+  --side-sel-sh: none;
+  /* 虚化分组色：显著退后于 0.86 的正文会话标题，拉开清晰层次 */
+  --grp-fg: rgba(255, 255, 255, 0.37);
+  --l1: rgba(255, 255, 255, 0.90);
+  --l2: rgba(255, 255, 255, 0.56);
+  --l3: rgba(255, 255, 255, 0.34);
+  --sep: rgba(255, 255, 255, 0.09);
+  --fill: rgba(255, 255, 255, 0.05);
+  --fill2: rgba(255, 255, 255, 0.085);
+  --shine-base: rgba(235, 238, 248, 0.68);
+  --shine-base-sel: rgba(255, 255, 255, 0.78);
+  --shine-peak: #ffffff;
+  --accent: #5b79ff;
+  --orange: #ffab3d;
+  --red: #ff6670;
+  --gh-merge: #9482c4;
+  --gh-push: #73a968;
+  --ctl-bg: rgba(255, 255, 255, 0.06);
+  --shadow-win: 0 0 0 0.5px rgba(255, 255, 255, 0.13), 0 22px 54px rgba(0, 0, 0, 0.52), 0 6px 16px rgba(0, 0, 0, 0.30);
+  color-scheme: dark;
+}
+
+[data-theme="black"] {
+  --page: #050507;
+  --page-fg: #f5f5f7;
+  --page-fg2: #87888f;
+  --card: #0c0c10;
+  --card-bd: rgba(255, 255, 255, 0.07);
+  --side: #111114;
+  --side-head: #111114;
+  --side-fg: #d4d5dd;
+  --side-sel: linear-gradient(180deg, #202025, #1c1c21);
+  --side-sel-fg: #f5f5f7;
+  --side-sel-sh: inset 0 0 0 0.5px rgba(255, 255, 255, 0.05);
+  --grp-fg: rgba(245, 245, 247, 0.35);
+  --l1: #f5f5f7;
+  --l2: #a8a9b3;
+  --l3: #72737c;
+  --sep: rgba(255, 255, 255, 0.065);
+  --fill: rgba(255, 255, 255, 0.042);
+  --fill2: rgba(255, 255, 255, 0.075);
+  --shine-base: rgba(220, 223, 234, 0.64);
+  --shine-base-sel: rgba(245, 245, 247, 0.76);
+  --shine-peak: #ffffff;
+  --accent: #3b7cf0;
+  --orange: #f3c949;
+  --red: #de5555;
+  --gh-merge: #8b7ab8;
+  --gh-push: #6d9d61;
+  --ctl-bg: rgba(255, 255, 255, 0.055);
+  --shadow-win: 0 0 0 0.5px rgba(255, 255, 255, 0.10), 0 24px 60px rgba(0, 0, 0, 0.72);
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --page: #e8eaf0;
+  --page-fg: #1b1c22;
+  --page-fg2: #5e6270;
+  --card: #ffffff;
+  --card-bd: rgba(18, 22, 36, 0.08);
+  --side: #f4f4f7;
+  --side-head: #f4f4f7;
+  --side-fg: rgba(0, 0, 0, 0.84);
+  --side-sel: rgba(0, 0, 0, 0.075);
+  --side-sel-fg: rgba(0, 0, 0, 0.96);
+  --side-sel-sh: none;
+  --grp-fg: rgba(0, 0, 0, 0.38);
+  --l1: rgba(0, 0, 0, 0.88);
+  --l2: rgba(0, 0, 0, 0.54);
+  --l3: rgba(0, 0, 0, 0.34);
+  --sep: rgba(0, 0, 0, 0.075);
+  --fill: rgba(0, 0, 0, 0.045);
+  --fill2: rgba(0, 0, 0, 0.075);
+  --shine-base: rgba(0, 0, 0, 0.58);
+  --shine-base-sel: rgba(0, 0, 0, 0.70);
+  --shine-peak: #000000;
+  --accent: #3d5bff;
+  --orange: #d0700a;
+  --red: #d7333f;
+  --gh-merge: #6e59a5;
+  --gh-push: #2f7d4a;
+  --ctl-bg: rgba(0, 0, 0, 0.05);
+  --shadow-win: 0 0 0 0.5px rgba(0, 0, 0, 0.14), 0 20px 52px rgba(10, 20, 50, 0.14), 0 4px 14px rgba(10, 20, 50, 0.06);
+  color-scheme: light;
+}
+
+[data-theme="soft"] {
+  --page: #e4e6ec;
+  --page-fg: #202127;
+  --page-fg2: #60636d;
+  --card: #f7f8fa;
+  --card-bd: rgba(32, 33, 39, 0.085);
+  --side: #eef0f4;
+  --side-head: #eef0f4;
+  --side-fg: #202127;
+  --side-sel: #e5ecf7;
+  --side-sel-fg: #18191f;
+  --side-sel-sh: inset 0 0 0 0.5px rgba(47, 111, 214, 0.26);
+  --grp-fg: rgba(32, 33, 39, 0.42);
+  --l1: #202127;
+  --l2: #60636d;
+  --l3: #7a7d88;
+  --sep: rgba(32, 33, 39, 0.065);
+  --fill: rgba(32, 33, 39, 0.04);
+  --fill2: rgba(32, 33, 39, 0.07);
+  --shine-base: rgba(32, 33, 39, 0.58);
+  --shine-base-sel: rgba(32, 33, 39, 0.70);
+  --shine-peak: #0f1014;
+  --accent: #2f6fd6;
+  --orange: #d0700a;
+  --red: #d7333f;
+  --gh-merge: #6e59a5;
+  --gh-push: #2f7d4a;
+  --ctl-bg: rgba(32, 33, 39, 0.055);
+  --shadow-win: 0 0 0 0.5px rgba(32, 33, 39, 0.13), 0 18px 46px rgba(15, 23, 42, 0.12);
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body {
+  background: var(--page);
+  color: var(--page-fg);
+  font-family: var(--font);
+  font-size: 13.5px;
+  font-variation-settings: var(--font-axes);
+  -webkit-font-smoothing: antialiased;
+  padding: 28px 24px 56px;
+}
+
+.wrap {
+  max-width: 720px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.top h1 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.seg {
+  display: inline-flex;
+  background: var(--card);
+  border: 0.5px solid var(--card-bd);
+  border-radius: 8px;
+  padding: 2px;
+  gap: 1px;
+}
+.seg button {
+  border: 0;
+  background: transparent;
+  color: var(--page-fg2);
+  font: inherit;
+  font-size: 12px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+.seg button:hover { color: var(--page-fg); }
+.seg button.on {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 500;
+}
+
+/* Clean 2-Column Layout */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  align-items: start;
+}
+@media (max-width: 680px) {
+  .grid { grid-template-columns: 1fr; justify-items: center; }
+}
+
+.col {
+  background: var(--card);
+  border: 0.5px solid var(--card-bd);
+  border-radius: 16px;
+  padding: 16px 16px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+.col-head {
+  width: var(--side-w);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.col-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--page-fg);
+}
+.col-sub {
+  font-size: 12px;
+  color: var(--page-fg2);
+  line-height: 1.45;
+}
+
+/* 272px Authentic Sidebar */
+.win-shell {
+  width: var(--side-w);
+  background: var(--side);
+  border-radius: 14px;
+  box-shadow: var(--shadow-win);
+  overflow: hidden;
+  user-select: none;
+}
+
+.side-top {
+  height: 36px;
+  display: flex;
+  align-items: center;
+  padding: 0 10px 0 14px;
+  gap: 7px;
+}
+.tl { width: 11px; height: 11px; border-radius: 50%; opacity: 0.85; }
+.tl.r { background: #ff5f57; }
+.tl.y { background: #febc2e; }
+.tl.g { background: #28c840; }
+.side-top-r {
+  margin-left: auto;
+  display: inline-flex;
+  gap: 2px;
+  color: var(--l2);
+}
+
+.tb {
+  border: 0;
+  background: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--l2);
+  padding: 0;
+  cursor: pointer;
+}
+.tb:hover { background: var(--fill); color: var(--l1); }
+
+.ic {
+  width: 15px;
+  height: 15px;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+  flex: none;
+}
+.ic.sm { width: 12px; height: 12px; }
+
+.side-list {
+  padding: 2px 8px 12px;
+}
+.side-sessions {
+  display: flex;
+  flex-direction: column;
+}
+.side-sessions > [role="group"] {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+/* ==========================================================================
+   Group Header Hierarchy: smaller, medium-crisp, attenuated muted tone,
+   generous top spacing so sections clearly separate from session titles.
+   ========================================================================== */
+.grp-hrow {
+  display: flex;
+  align-items: flex-end;
+  background: var(--side-head);
+  padding-top: 16px;
+}
+.side-sessions > [role="group"]:first-child .grp-hrow {
+  padding-top: 2px;
+}
+.grp-h {
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 15px;
+  letter-spacing: 0.02em;
+  color: var(--grp-fg);
+  padding: 4px 6px 3px 10px;
+  margin-bottom: 1px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--side-head);
+  border: 0;
+  border-radius: 7px;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.12s, background 0.12s;
+}
+.grp-h:hover { color: var(--l2); background: var(--fill); }
+.grp-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grp-tail {
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.grp-tail > * { grid-area: 1 / 1; }
+.grp-h .grp-caret {
+  opacity: 0;
+  transition: transform 0.15s var(--ease-out), opacity 0.12s;
+  color: var(--l2);
+}
+.grp-h:hover .grp-caret { opacity: 1; }
+.grp-h:hover .grp-tail > :not(.grp-caret) { opacity: 0; }
+.grp-h.shut .grp-caret { transform: rotate(-90deg); }
+
+/* ==========================================================================
+   Session Row: Pure Text (or Her-Only Avatar in Column B)
+   ========================================================================== */
+.srow {
+  display: flex;
+  gap: 6px;
+  padding: 5px 9px 5px 10px;
+  border-radius: 8px;
+  align-items: center;
+  border: 0;
+  background: none;
+  width: 100%;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 410;
+  letter-spacing: -0.008em;
+  color: var(--side-fg);
+  cursor: pointer;
+  position: relative;
+}
+.srow:hover { background: var(--fill); }
+.srow.sel {
+  background: var(--side-sel);
+  color: var(--side-sel-fg);
+  box-shadow: var(--side-sel-sh);
+  font-weight: 500;
+}
+
+/* Her-only avatar in Column B */
+.her-ava {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+/* Parent-child tree */
+.twist {
+  flex: none;
+  width: 12px;
+  height: 18px;
+  margin-left: -2px;
+  margin-right: -2px;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--l3);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.twist:hover { color: var(--l1); }
+.twist .ic { width: 12px; height: 12px; transition: transform 0.14s var(--ease-out); }
+.twist.shut .ic { transform: rotate(-90deg); }
+
+.kids {
+  margin-left: 15px;
+  border-left: 1px solid var(--sep);
+  padding-left: 2px;
+}
+.kids .srow { padding-top: 4px; padding-bottom: 4px; }
+.kids .stitle { font-size: 13.5px; }
+
+/* Title + Left-to-Right Shimmer (Preserved!) */
+.smain { min-width: 0; flex: 1; }
+.sl1 { display: flex; align-items: center; line-height: 20px; min-height: 20px; }
+.stitle {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.stitle.run {
+  position: relative;
+  color: var(--shine-base);
+}
+.srow.sel .stitle.run {
+  color: var(--shine-base-sel);
+}
+.stitle .shine {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  container-type: inline-size;
+  contain: paint;
+}
+.stitle .shine-win {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 96px;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,.35) 22%, #000 48%, #000 54%, rgba(0,0,0,.35) 78%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,.35) 22%, #000 48%, #000 54%, rgba(0,0,0,.35) 78%, transparent 100%);
+  will-change: transform;
+  animation: stitle-glint-go var(--shimmer-dur) var(--shimmer-ease) infinite;
+}
+.stitle .shine-txt {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100cqi;
+  font-style: normal;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--shine-peak);
+  will-change: transform;
+  animation: stitle-glint-back var(--shimmer-dur) var(--shimmer-ease) infinite;
+}
+.stitle .shine-txt::before { content: attr(data-t); }
+.kids .stitle { --shine-x: 17px; }
+@keyframes stitle-glint-go {
+  0% { transform: translate3d(calc(-106px - var(--shine-x, 0px)), 0, 0); }
+  76%, 100% { transform: translate3d(calc(240px - var(--shine-x, 0px)), 0, 0); }
+}
+@keyframes stitle-glint-back {
+  0% { transform: translate3d(calc(106px + var(--shine-x, 0px)), 0, 0); }
+  76%, 100% { transform: translate3d(calc(var(--shine-x, 0px) - 240px), 0, 0); }
+}
+
+/* ==========================================================================
+   Right Status Slot: 3-Dot Wave (paired with horizontal shimmer) + Marks
+   ========================================================================== */
+.smeta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 14px;
+  height: 16px;
+  flex: none;
+}
+.smeta:empty { display: none; }
+.smeta:not(:empty) { margin-left: 7px; }
+
+.run-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 2.2px;
+  height: 14px;
+}
+.run-dots i {
+  width: 3.2px;
+  height: 3.2px;
+  border-radius: 50%;
+  background: var(--accent);
+  will-change: transform, opacity;
+  animation: dot-wave 1.2s ease-in-out infinite;
+}
+.run-dots i:nth-child(1) { animation-delay: -0.40s; }
+.run-dots i:nth-child(2) { animation-delay: -0.20s; }
+.run-dots i:nth-child(3) { animation-delay: 0s; }
+
+/* Continuous wave: dots are always staggered in height & brightness, never flat like a "⋯" menu icon */
+@keyframes dot-wave {
+  0%, 100% {
+    opacity: 0.34;
+    transform: translateY(1.4px) scale(0.86);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(-2.1px) scale(1.14);
+  }
+}
+
+.dot-w, .dot-r, .dot-u {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  display: inline-block;
+}
+.dot-w { background: var(--orange); }
+.dot-r { background: var(--red); }
+.dot-u { background: var(--accent); }
+
+.gmark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.72;
+}
+.gmark .ic { width: 13.5px; height: 13.5px; stroke-width: 1.35; }
+.gmark.pushed { color: var(--gh-push); }
+.gmark.merged { color: var(--gh-merge); }
+
+/* Hover quick actions */
+.rowacts {
+  display: none;
+  align-items: center;
+  gap: 1px;
+  flex: none;
+  margin: -2px -4px -2px 5px;
+}
+.rowact {
+  display: inline-flex;
+  border: 0;
+  background: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  align-items: center;
+  justify-content: center;
+  color: var(--l2);
+  padding: 0;
+  cursor: pointer;
+}
+.rowact:hover { background: var(--fill2); color: var(--l1); }
+.srow:hover .smeta { display: none; }
+.srow:hover .rowacts { display: inline-flex; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <h1>会话列表 · Her 头像保留与否对比</h1>
+    <div class="controls">
+      <div class="seg" id="groupSeg">
+        <button data-v="status" class="on">按状态分组</button>
+        <button data-v="date">按日期混排</button>
+      </div>
+      <div class="seg" id="themeSeg">
+        <button data-v="dark" class="on">暗黑</button>
+        <button data-v="black">纯黑</button>
+        <button data-v="light">浅色</button>
+        <button data-v="soft">柔白</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid" id="grid"></div>
+</div>
+
+<script>
+const ICONS = {
+  sidebar: '<rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M6 2.5v11"/>',
+  search: '<circle cx="7.2" cy="7.2" r="4.4"/><path d="M10.5 10.5L13.5 13.5"/>',
+  caret: '<path d="M4.8 6.4h6.4L8 10z" fill="currentColor" stroke="none"/>',
+  chevD: '<path d="M4.5 6.3L8 9.8l3.5-3.5"/>',
+  more: '<circle cx="3.6" cy="8" r="1.15" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1.15" fill="currentColor" stroke="none"/><circle cx="12.4" cy="8" r="1.15" fill="currentColor" stroke="none"/>',
+  archive: '<rect x="2" y="2.8" width="12" height="3.4" rx="1"/><path d="M3.2 6.2v6c0 .7.5 1.2 1.2 1.2h7.2c.7 0 1.2-.5 1.2-1.2v-6M6.4 9h3.2"/>',
+  gitMerged: '<circle cx="4.5" cy="3.8" r="1.55"/><circle cx="4.5" cy="12.2" r="1.55"/><circle cx="11.8" cy="8.8" r="1.55"/><path d="M4.5 5.4v5.2M4.5 5.4c0 2.5 2.4 3.4 5.7 3.4"/>',
+  gitPushed: '<circle cx="4.5" cy="3.8" r="1.55"/><circle cx="4.5" cy="12.2" r="1.55"/><circle cx="11.5" cy="12.2" r="1.55"/><path d="M4.5 5.4v5.2M11.5 10.6V5.6c0-1.1-.9-1.8-2-1.8H8"/><path d="M9.5 2.2L7.8 3.8l1.7 1.6"/>',
+};
+
+function iconSvg(name, cls = "") {
+  return `<svg class="ic ${cls}" viewBox="0 0 16 16" aria-hidden="true">${ICONS[name]}</svg>`;
+}
+
+const HER_SVG = `<svg width="16" height="16" viewBox="8 16 104 104" aria-hidden="true">
+  <path d="M30 53L26 25L50 37Z M90 53L94 25L70 37Z" fill="#cbd3fb"/>
+  <path d="M60 30C84 30 100 48 103 72C106 96 92 110 60 110C28 110 14 96 17 72C20 48 36 30 60 30Z" fill="#c3cbf7"/>
+  <path d="M46 47H74C86 47 92 55 92 65.5C92 80 82 88 60 88C38 88 28 80 28 65.5C28 55 34 47 46 47Z" fill="#f1f3ff"/>
+  <path d="M42.3 64a5.2 5.9 0 1 0 10.4 0a5.2 5.9 0 1 0 -10.4 0Z M67.3 64a5.2 5.9 0 1 0 10.4 0a5.2 5.9 0 1 0 -10.4 0Z" fill="#3c2f3a"/>
+</svg>`;
+
+function esc(s) {
+  return s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+const SESSIONS = [
+  { id: "p1", pinned: true, date: "today", isHer: true, title: "AI Agent 评测方法论译文", status: "done", mark: null },
+  { id: "p2", pinned: true, date: "today", isHer: true, title: "Agent群聊与人机协作产品调研总结", status: "done", mark: "unread" },
+  { id: "p3", pinned: true, date: "today", isHer: false, title: "全球多节点部署及就近路由实施方案", status: "done", mark: null },
+
+  { id: "r1", pinned: false, date: "today", isHer: false, title: "hermesh #140 问题复现", status: "running", mark: null },
+  { id: "r2", pinned: false, date: "today", isHer: false, title: "跨设备远程升级功能", status: "running", mark: null },
+  {
+    id: "r3", pinned: false, date: "today", isHer: true, title: "整理多端发布检查项并验证构建", status: "running", mark: null,
+    kids: [
+      { id: "r3k1", isHer: false, title: "桌面端与 iOS 端版本号一致性检查", status: "running", mark: null },
+    ],
+  },
+  { id: "r4", pinned: false, date: "today", isHer: false, title: "Hermesh 工具注入机制", status: "running", mark: null },
+  { id: "r5", pinned: false, date: "today", isHer: false, title: "改动文件列表展示设计", status: "running", mark: null },
+
+  { id: "w1", pinned: false, date: "today", isHer: false, title: "数据库迁移脚本回滚策略确认", status: "waiting", mark: "waiting" },
+
+  { id: "d1", pinned: false, date: "yesterday", isHer: false, title: "CLI 离线鉴权 401 错因排查与免登更新", status: "done", mark: "unread" },
+  { id: "d2", pinned: false, date: "yesterday", isHer: true, title: "下周产品迭代优先级脑暴", status: "done", mark: null },
+  { id: "d3", pinned: false, date: "yesterday", isHer: false, title: "桌面端环境硬件徽标与单行状态点统一", status: "done", mark: "merged" },
+  { id: "d4", pinned: false, date: "yesterday", isHer: false, title: "会话列表左侧冗余缩进回滚与对齐", status: "done", mark: "pushed" },
+];
+
+const COLUMNS = [
+  {
+    id: "pure",
+    title: "方案 A · 全部纯文字（不带任何头像）",
+    sub: "所有会话统一左对齐，完全靠标题识别",
+    showHerAvatar: false,
+  },
+  {
+    id: "her-only",
+    title: "方案 B · 仅带出 Her 头像（普通会话不带）",
+    sub: "普通编码任务纯文字，仅 Her 对话保留身份标识",
+    showHerAvatar: true,
+  },
+];
+
+let selectedId = "r1";
+let groupMode = "status";
+const shutGroups = new Set();
+const shutTrees = new Set();
+
+function buildSections() {
+  if (groupMode === "date") {
+    return [
+      { id: "today", title: "今天", rows: SESSIONS.filter((s) => s.date === "today") },
+      { id: "yesterday", title: "昨天", rows: SESSIONS.filter((s) => s.date === "yesterday") },
+    ];
+  }
+  return [
+    { id: "pinned", title: "置顶", rows: SESSIONS.filter((s) => s.pinned) },
+    { id: "running", title: "进行中", rows: SESSIONS.filter((s) => !s.pinned && s.status === "running") },
+    { id: "waiting", title: "需要处理", rows: SESSIONS.filter((s) => !s.pinned && s.status === "waiting") },
+    { id: "done", title: "已结束", rows: SESSIONS.filter((s) => !s.pinned && s.status === "done") },
+  ].filter((g) => g.rows.length > 0);
+}
+
+const WAVE_HTML = `<span class="run-dots" title="进行中"><i></i><i></i><i></i></span>`;
+
+function resolveMark(row, treeRunning, treeMark) {
+  const m = treeMark || row.mark;
+  const running = !m && (treeRunning || row.status === "running");
+  if (m === "waiting") return { html: `<span class="dot-w"></span>`, prio: "keep-prio" };
+  if (m === "failed") return { html: `<span class="dot-r"></span>`, prio: "keep-prio" };
+  if (running) return { html: WAVE_HTML, prio: "keep-prio" };
+  if (m === "unread") return { html: `<span class="dot-u"></span>`, prio: "keep-prio" };
+  if (m === "merged") return { html: `<span class="gmark merged">${iconSvg("gitMerged")}</span>`, prio: "low-prio" };
+  if (m === "pushed") return { html: `<span class="gmark pushed">${iconSvg("gitPushed")}</span>`, prio: "low-prio" };
+  return { html: "", prio: "low-prio" };
+}
+
+function renderRow(row, col) {
+  const hasKids = Array.isArray(row.kids) && row.kids.length > 0;
+  const isShut = hasKids && shutTrees.has(row.id);
+  const kidRunning = hasKids && row.kids.some((k) => k.status === "running");
+  const kidWaiting = hasKids && row.kids.some((k) => k.mark === "waiting");
+  const treeMark = isShut && kidWaiting ? "waiting" : null;
+  const treeRunning = isShut && !treeMark && kidRunning;
+  const running = !treeMark && (row.status === "running" || treeRunning);
+
+  const sel = row.id === selectedId ? "sel" : "";
+  const archivable = row.status === "done" && !kidRunning;
+  const markObj = resolveMark(row, treeRunning, treeMark);
+
+  const twistHtml = hasKids
+    ? `<button class="twist ${isShut ? "shut" : "open"}" data-twist="${row.id}" title="${isShut ? "展开" : "收起"}">${iconSvg("chevD", "sm")}</button>`
+    : "";
+
+  const herHtml = col.showHerAvatar && row.isHer
+    ? `<span class="her-ava">${HER_SVG}</span>`
+    : "";
+
+  const titleHtml = running
+    ? `<span class="stitle run" title="${esc(row.title)}">${esc(row.title)}<span class="shine" aria-hidden="true"><i class="shine-win"><i class="shine-txt" data-t="${esc(row.title)}"></i></i></span></span>`
+    : `<span class="stitle" title="${esc(row.title)}">${esc(row.title)}</span>`;
+
+  const actsHtml = `<span class="rowacts">${archivable ? `<span class="rowact" title="归档">${iconSvg("archive")}</span>` : ""}<span class="rowact" title="更多操作">${iconSvg("more")}</span></span>`;
+
+  const rowDom = `
+    <div class="srow ${sel}" role="listitem" data-row-id="${row.id}">
+      ${twistHtml}
+      ${herHtml}
+      <div class="smain">
+        <div class="sl1">
+          ${titleHtml}
+          <span class="smeta ${markObj.prio}">${markObj.html}</span>
+          ${actsHtml}
+        </div>
+      </div>
+    </div>
+  `;
+
+  if (!hasKids) return rowDom;
+  const kidsDom = isShut ? "" : `<div class="kids">${row.kids.map((k) => renderRow(k, col)).join("")}</div>`;
+  return `<div class="stree">${rowDom}${kidsDom}</div>`;
+}
+
+function renderGroupTail(sec, isOpen) {
+  if (isOpen) return "";
+  const all = sec.rows.flatMap((r) => [r, ...(r.kids ?? [])]);
+  if (all.some((r) => r.mark === "waiting")) return `<span class="dot-w"></span>`;
+  if (all.some((r) => r.status === "running")) return WAVE_HTML;
+  if (all.some((r) => r.mark === "unread")) return `<span class="dot-u"></span>`;
+  return "";
+}
+
+function renderAll() {
+  const secs = buildSections();
+  document.getElementById("grid").innerHTML = COLUMNS.map((col) => {
+    const groupsHtml = secs.map((sec) => {
+      const open = !shutGroups.has(sec.id);
+      return `
+        <div role="group" aria-label="${esc(sec.title)}">
+          <div class="grp-hrow">
+            <button class="grp-h ${open ? "" : "shut"}" data-grp="${esc(sec.id)}">
+              <span class="grp-t">${esc(sec.title)}</span>
+              <span class="grp-tail">
+                ${renderGroupTail(sec, open)}
+                ${iconSvg("caret", "sm grp-caret")}
+              </span>
+            </button>
+          </div>
+          ${open ? sec.rows.map((r) => renderRow(r, col)).join("") : ""}
+        </div>
+      `;
+    }).join("");
+
+    return `
+      <div class="col">
+        <div class="col-head">
+          <div class="col-title">${col.title}</div>
+          <div class="col-sub">${col.sub}</div>
+        </div>
+        <div class="win-shell">
+          <div class="side-top">
+            <span class="tl r"></span><span class="tl y"></span><span class="tl g"></span>
+            <span class="side-top-r">
+              <span class="tb">${iconSvg("sidebar")}</span>
+              <span class="tb">${iconSvg("search")}</span>
+            </span>
+          </div>
+          <div class="side-list">
+            <div class="side-sessions" role="list">
+              ${groupsHtml}
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  if (document.getAnimations) {
+    for (const anim of document.getAnimations()) {
+      if (anim instanceof CSSAnimation) {
+        anim.startTime = 0;
+      }
+    }
+  }
+}
+
+document.getElementById("grid").addEventListener("click", (e) => {
+  const twistBtn = e.target.closest("[data-twist]");
+  if (twistBtn) {
+    e.stopPropagation();
+    const id = twistBtn.dataset.twist;
+    if (shutTrees.has(id)) shutTrees.delete(id); else shutTrees.add(id);
+    renderAll();
+    return;
+  }
+  const grpBtn = e.target.closest("[data-grp]");
+  if (grpBtn) {
+    const id = grpBtn.dataset.grp;
+    if (shutGroups.has(id)) shutGroups.delete(id); else shutGroups.add(id);
+    renderAll();
+    return;
+  }
+  const rowEl = e.target.closest("[data-row-id]");
+  if (rowEl) {
+    selectedId = rowEl.dataset.rowId;
+    renderAll();
+  }
+});
+
+function bindSeg(id, onChange) {
+  const box = document.getElementById(id);
+  box.addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-v]");
+    if (!btn) return;
+    for (const b of box.querySelectorAll("button")) b.classList.toggle("on", b === btn);
+    onChange(btn.dataset.v);
+  });
+}
+
+bindSeg("groupSeg", (v) => { groupMode = v; renderAll(); });
+bindSeg("themeSeg", (v) => { document.documentElement.dataset.theme = v; });
+
+renderAll();
+</script>
+</body>
+</html>

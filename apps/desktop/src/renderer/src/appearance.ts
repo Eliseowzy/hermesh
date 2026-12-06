@@ -10,7 +10,6 @@ import {
   type LightPalette,
   type Palette,
 } from "../../shared/appearance";
-import { syncOrbitStrip } from "./runningMotion";
 
 let prefs: AppearancePrefs = {
   appearance: isAppearance(window.hermesh?.appearance) ? window.hermesh!.appearance! : "system",
@@ -44,7 +43,6 @@ function applyRootDatasets() {
   const dark = currentDarkStyle();
   if (root.dataset.lightStyle !== light) root.dataset.lightStyle = light;
   if (root.dataset.darkStyle !== dark) root.dataset.darkStyle = dark;
-  syncOrbitStrip();
   listeners.forEach((fn) => fn());
 }
 

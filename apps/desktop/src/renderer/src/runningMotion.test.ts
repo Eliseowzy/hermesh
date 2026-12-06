@@ -34,16 +34,16 @@ describe("pointOnRoundedSquare", () => {
 });
 
 describe("syncRunningAnimations", () => {
-  it("anchors running glint and orbit animations to shared origin 0 while skipping paused and unrelated ones", () => {
+  it("anchors running glint and dot-wave animations to shared origin 0 while skipping paused and unrelated ones", () => {
     const timeline = { currentTime: 4200 };
     const anims: SyncableAnimation[] = [
       { animationName: "stitle-glint-go", playState: "running", timeline, startTime: 1350 },
       { animationName: "stitle-glint-back", playState: "running", timeline, startTime: 1350 },
       { animationName: "shimmer-sweep", playState: "running", timeline, startTime: 1700 },
       { animationName: "shimmer-box", playState: "running", timeline, startTime: 2100 },
-      { animationName: "slogo-orbit", playState: "running", timeline, startTime: 2900 },
+      { animationName: "dot-wave", playState: "running", timeline, startTime: 2900 },
       { animationName: "stitle-glint-go", playState: "paused", timeline, startTime: 800 },
-      { animationName: "slogo-orbit", playState: "running", timeline: null, startTime: 900 },
+      { animationName: "dot-wave", playState: "running", timeline: null, startTime: 900 },
       { animationName: "fadein", playState: "running", timeline, startTime: 1100 },
     ];
     let seenOpts: { subtree?: boolean } | undefined;

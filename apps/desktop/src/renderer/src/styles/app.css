@@ -19,9 +19,9 @@
   --l1:rgba(0,0,0,.86);--l2:rgba(0,0,0,.54);--l3:rgba(0,0,0,.32);--l4:rgba(0,0,0,.14);
   --sep:rgba(0,0,0,.075);--fill:rgba(0,0,0,.045);--fill2:rgba(0,0,0,.075);--fill3:rgba(0,0,0,.12);
   --tq-ans:rgba(255,255,255,.92);--tq-ans-sh:inset 0 0 0 .5px rgba(0,0,0,.085),0 1px 2px rgba(0,0,0,.028);
-  --sel:rgba(61,91,255,.12);--sel-fg:#2a45d8;--side-sel:rgba(0,0,0,.075);--side-fg:rgba(0,0,0,.76);--side-sel-fg:rgba(0,0,0,.95);
+  --sel:rgba(61,91,255,.12);--sel-fg:#2a45d8;--side-sel:rgba(0,0,0,.075);--side-fg:rgba(0,0,0,.84);--side-sel-fg:rgba(0,0,0,.96);--grp-fg:rgba(0,0,0,.38);
   --shimmer-dur:2.5s;--shimmer-ease:cubic-bezier(.42,0,.24,1);
-  --shine-base:rgba(0,0,0,.64);--shine-base-sel:rgba(0,0,0,.74);--shine-peak:rgba(0,0,0,.98);--shimmer-sheen:rgba(255,255,255,.55);
+  --shine-base:rgba(0,0,0,.58);--shine-base-sel:rgba(0,0,0,.70);--shine-peak:#000;--shimmer-sheen:rgba(255,255,255,.55);
   --accent-t:var(--accent-fg);--accent-bg:rgba(61,91,255,.10);
   --green:var(--ok);--green-bg:rgba(23,146,79,.11);--orange:var(--warn);--orange-bg:rgba(230,126,10,.12);--red:var(--danger);--red-bg:rgba(215,51,63,.10);
   --btn:#ffffff;--btn-sh:0 0 0 .5px rgba(0,0,0,.14),0 1px 1.5px rgba(0,0,0,.08);
@@ -61,8 +61,8 @@
   --sep:rgba(32,33,39,.065);--fill:rgba(32,33,39,.04);--fill2:rgba(32,33,39,.07);--fill3:rgba(32,33,39,.12);
   --tq-ans:rgba(255,255,255,.94);--tq-ans-sh:inset 0 0 0 .5px rgba(32,33,39,.08),0 1px 2px rgba(32,33,39,.03);
   --sel:rgba(47,111,214,.12);--sel-fg:#285fb8;
-  --side-sel:#e7edf7;--side-fg:#202127;--side-sel-fg:#202127;--side-sel-sh:inset 0 0 0 .5px rgba(47,111,214,.28);
-  --shine-base:rgba(32,33,39,.66);--shine-base-sel:rgba(32,33,39,.76);--shine-peak:#14151a;--shimmer-sheen:rgba(255,255,255,.58);
+  --side-sel:#e7edf7;--side-fg:#202127;--side-sel-fg:#18191f;--side-sel-sh:inset 0 0 0 .5px rgba(47,111,214,.26);--grp-fg:rgba(32,33,39,.42);
+  --shine-base:rgba(32,33,39,.58);--shine-base-sel:rgba(32,33,39,.70);--shine-peak:#0f1014;--shimmer-sheen:rgba(255,255,255,.58);
   --btn:#ffffff;--btn-sh:inset 0 1px 0 rgba(255,255,255,.8),0 0 0 .5px rgba(32,33,39,.12),0 1px 2px rgba(32,33,39,.05);
   --seg-on:#ffffff;--field:#ffffff;--field-bd:rgba(32,33,39,.14);
   --menu:rgba(250,250,251,.80);--menu-solid:#fafafb;--menu-bd:rgba(32,33,39,.09);
@@ -84,8 +84,8 @@ html[data-light-style="soft"] :is(.srename,.crename){background:var(--field)}}
   --l1:rgba(255,255,255,.88);--l2:rgba(255,255,255,.55);--l3:rgba(255,255,255,.32);--l4:rgba(255,255,255,.14);
   --sep:rgba(255,255,255,.09);--fill:rgba(255,255,255,.05);--fill2:rgba(255,255,255,.085);--fill3:rgba(255,255,255,.14);
   --tq-ans:rgba(255,255,255,.055);--tq-ans-sh:inset 0 0 0 .5px rgba(255,255,255,.085);
-  --sel:rgba(91,121,255,.24);--sel-fg:#a9b7ff;--side-sel:rgba(255,255,255,.1);--side-fg:rgba(255,255,255,.78);--side-sel-fg:#fff;
-  --shine-base:rgba(235,238,248,.66);--shine-base-sel:rgba(255,255,255,.76);--shine-peak:#fff;--shimmer-sheen:rgba(255,255,255,.11);
+  --sel:rgba(91,121,255,.24);--sel-fg:#a9b7ff;--side-sel:rgba(255,255,255,.105);--side-fg:rgba(255,255,255,.86);--side-sel-fg:#fff;--grp-fg:rgba(255,255,255,.37);
+  --shine-base:rgba(235,238,248,.68);--shine-base-sel:rgba(255,255,255,.78);--shine-peak:#fff;--shimmer-sheen:rgba(255,255,255,.11);
   --accent-bg:rgba(91,121,255,.16);
   --green-bg:rgba(63,207,134,.14);--orange-bg:rgba(255,171,61,.14);--red-bg:rgba(255,102,112,.13);
   --btn:rgba(255,255,255,.12);--btn-sh:0 0 0 .5px rgba(255,255,255,.08);
@@ -124,7 +124,7 @@ html[data-light-style="soft"] :is(.srename,.crename){background:var(--field)}}
   --l1:#f5f5f7;--l2:#bcbdc6;--l3:#87888f;--l4:rgba(255,255,255,.16);
   --sep:rgba(255,255,255,.06);--fill:rgba(255,255,255,.042);--fill2:rgba(255,255,255,.075);--fill3:rgba(255,255,255,.12);
   --sel:rgba(47,113,227,.26);--sel-fg:#a8c8ff;
-  --side-sel:linear-gradient(180deg,#202025,#1c1c21);--side-fg:#bcbdc6;--side-sel-fg:#f5f5f7;--side-sel-sh:inset 0 0 0 .5px rgba(255,255,255,.045);
+  --side-sel:linear-gradient(180deg,#202025,#1c1c21);--side-fg:#d4d5dd;--side-sel-fg:#f5f5f7;--side-sel-sh:inset 0 0 0 .5px rgba(255,255,255,.045);--grp-fg:rgba(245,245,247,.35);
   --shine-base:rgba(220,223,234,.64);--shine-base-sel:rgba(245,245,247,.76);--shine-peak:#fff;--shimmer-sheen:rgba(255,255,255,.10);
   --btn:#24252a;--btn-sh:inset 0 1px 0 rgba(255,255,255,.08),0 0 0 .5px rgba(255,255,255,.08);
   --seg-on:#24252a;--field:#111115;--field-bd:rgba(255,255,255,.13);
@@ -318,6 +318,13 @@ button{font:inherit;color:inherit}
 .smeta .dot-u{animation:dot-in .2s var(--ease-out)}
 @keyframes dot-in{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){.smeta .dot-u{animation:none}}
+.run-dots{display:inline-flex;align-items:center;gap:2.2px;height:14px;flex:none}
+.run-dots>i{width:3.2px;height:3.2px;border-radius:50%;background:var(--accent);will-change:transform,opacity;animation:dot-wave 1.2s ease-in-out infinite}
+.run-dots>i:nth-child(1){animation-delay:-.4s}
+.run-dots>i:nth-child(2){animation-delay:-.2s}
+.run-dots>i:nth-child(3){animation-delay:0s}
+@keyframes dot-wave{0%,100%{opacity:.34;transform:translateY(1.4px) scale(.86)}50%{opacity:1;transform:translateY(-2.1px) scale(1.14)}}
+@media (prefers-reduced-motion:reduce){.run-dots>i{animation:none;opacity:.75;transform:none}}
 .busy{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:var(--l2);font-variant-numeric:tabular-nums}
 .busy>i{width:10px;height:10px;border-radius:50%;border:1.5px solid var(--l4);border-top-color:var(--l2);will-change:transform;animation:busy-turn 1s linear infinite}
 @keyframes busy-turn{to{transform:rotate(360deg)}}
@@ -327,17 +334,15 @@ button{font:inherit;color:inherit}
 .side-h .tb{margin-left:auto}
 .side-list{position:relative;flex:1;overflow-y:auto;min-height:0;padding:0 8px 8px;scrollbar-width:thin}
 .side-sessions>[role=group]{display:flex;flex-direction:column;gap:1px}
-/* A group's sessions sit a step in from its heading, so they read as its own. */
-.side-sessions>[role=group]>:not(.grp-hrow){margin-left:14px;width:auto}
-/* An empty group's line starts where its sessions' logos would; "Show more" starts under their titles. */
-.side-none{font-size:13px;color:var(--l3);padding:5px 9px 8px}
-.grp-more{border:0;background:none;border-radius:8px;padding:5px 9px 5px 33px;width:100%;text-align:left;font:inherit;font-size:12.5px;line-height:18px;color:var(--l2)}
+/* An empty group's line and "Show more" start flush with the group heading and session titles. */
+.side-none{font-size:13px;color:var(--l3);padding:5px 10px 8px}
+.grp-more{border:0;background:none;border-radius:8px;padding:5px 9px 5px 10px;width:100%;text-align:left;font:inherit;font-size:12.5px;line-height:18px;color:var(--l2)}
 .grp-more:hover{background:var(--fill);color:var(--l1)}
 .side-empty{display:flex;flex-direction:column;gap:3px;text-align:center;padding:60px 14px;color:var(--l3);font-size:12.5px;line-height:1.6}
 .side-empty b{color:var(--l2);font-weight:var(--font-weight-medium);font-size:var(--fs-text)}
-/* A group's heading: its title, and at its end a shut group's mark, ▾ (▸ when collapsed) in its place under the pointer; a click collapses or opens it. */
-.grp-h{position:sticky;top:0;z-index:2;font:inherit;font-size:12px;font-weight:var(--font-weight-medium);line-height:16px;letter-spacing:-.015em;color:var(--l2);padding:5px 6px 5px 10px;margin-bottom:1px;display:flex;align-items:center;gap:6px;background:var(--side-head);border:0;border-radius:7px;width:100%;text-align:left}
-.grp-h:hover{color:var(--l1);background:var(--fill)}
+/* A group's heading: recessed muted tone and smaller type so sections step clearly behind session titles. */
+.grp-h{position:sticky;top:0;z-index:2;font:inherit;font-size:11.5px;font-weight:500;line-height:15px;letter-spacing:.02em;color:var(--grp-fg);padding:4px 6px 4px 10px;margin-bottom:1px;display:flex;align-items:center;gap:6px;background:var(--side-head);border:0;border-radius:7px;width:100%;text-align:left}
+.grp-h:hover{color:var(--l2);background:var(--fill)}
 .grp-h .ic{width:16px;height:16px;color:var(--l2);transition:transform .15s var(--ease-out)}
 .grp-h .grp-dev{width:18px;height:16px;color:var(--l2);transition:none}
 .grp-h .grp-dev.off{opacity:.48}
@@ -349,41 +354,33 @@ button{font:inherit;color:inherit}
 .grp-h:hover .grp-tail>:not(.grp-caret),.grp-h:focus-visible .grp-tail>:not(.grp-caret){opacity:0}
 .grp-h.shut .grp-caret{transform:rotate(-90deg)}
 /* A group's header row: its title, and ＋ when it is a project, environment or agent group. Groups stand apart; shut ones in a row sit together. */
-.grp-hrow{position:sticky;top:0;z-index:2;display:flex;align-items:flex-end;background:var(--side-head);padding-top:14px}
+.grp-hrow{position:sticky;top:0;z-index:2;display:flex;align-items:flex-end;background:var(--side-head);padding-top:16px}
 .side-sessions>[role=group]:first-child .grp-hrow,.side-sessions>[role=group]:has(.grp-h.shut)+[role=group]:has(.grp-h.shut) .grp-hrow{padding-top:1px}
 .grp-hrow .grp-h{position:static;flex:1;min-width:0}
-.grp-add{flex:none;width:24px;height:24px;min-width:24px;padding:0;margin:0 2px 2px 0;color:var(--l3);transition:color .12s,background .12s}
+.grp-add{flex:none;width:23px;height:23px;min-width:23px;padding:0;margin:0 2px 1px 0;color:var(--l3)}
 .grp-hrow:hover .grp-add{color:var(--l2)}
 .grp-add:hover,.grp-add:focus-visible{background:var(--fill2);color:var(--l1)}
 .grp-add .ic{width:15px;height:15px}
 html.vibrant .grp-hrow{position:static;background:transparent}
-/* A session: its agent's logo, the title, one mark; 30 high. */
-.srow{display:flex;gap:8px;padding:5px 9px;border-radius:8px;align-items:flex-start;border:0;background:none;width:100%;text-align:left;font-size:14px;color:var(--side-fg)}
-.slogo{position:relative;display:flex;align-items:center;justify-content:center;width:16px;height:16px;flex:none;margin-top:2px}
-.slogo>:not(.slogo-orbit){position:relative;z-index:1;border-radius:4.1px}
-.slogo.run>svg{transform:scale(.86)}
-.slogo.run>img{box-shadow:0 0 0 .5px rgba(0,0,0,.075)}
-@media (prefers-color-scheme:dark){.slogo.run>img{box-shadow:0 0 0 .5px rgba(255,255,255,.09)}}
-.slogo-orbit{position:absolute;inset:-2px;pointer-events:none;overflow:hidden;contain:strict}
-.slogo-orbit::before{content:"";position:absolute;top:0;left:0;width:1200px;height:20px;background:var(--slogo-orbit-strip) 0 0/1200px 20px no-repeat;will-change:transform;animation:slogo-orbit 1.65s steps(60,end) infinite}
-@keyframes slogo-orbit{to{transform:translate3d(-1200px,0,0)}}
-@media (prefers-reduced-motion:reduce){.slogo-orbit{inset:-1.55px;border-radius:5.6px;box-shadow:inset 0 0 0 1.55px var(--accent)}.slogo-orbit::before{display:none;animation:none}}
+/* A session: Her's avatar when talking to Her (coding sessions text-only), the title, one trailing mark; 30 high. */
+.srow{display:flex;gap:6px;padding:5px 9px 5px 10px;border-radius:8px;align-items:flex-start;border:0;background:none;width:100%;text-align:left;font-size:14px;letter-spacing:-.008em;color:var(--side-fg)}
+.slogo{display:flex;align-items:center;justify-content:center;width:16px;height:16px;flex:none;margin-top:2px}
+.slogo>*{border-radius:4.1px}
 .srow:hover{background:var(--fill)}
 .srow.sel{background:var(--side-sel);color:var(--side-sel-fg);font-weight:500}
 .srow.arch .stitle{color:var(--l2)}
 .srow.dragging-src{opacity:.28;background:var(--fill)}
 .stree.dragging-src{opacity:.28}
 .stree.drag-ghost .srow.dragging-src{opacity:1}
-/* A conversation with Her and the work it sent (docs/her-conversations.md §3.4): the work indented under a line, a little tighter. */
+/* A conversation with Her and the work it sent (docs/her-conversations.md §3.4): inline disclosure chevron, work indented under a line. */
 .srow.tree{position:relative}
-.twist{position:absolute;left:-6px;top:8px;width:14px;height:16px;border:0;padding:0;background:none;color:var(--l2);display:grid;place-items:center}
+.twist{flex:none;width:12px;height:20px;margin:0 -2px;border:0;padding:0;background:none;color:var(--l3);display:grid;place-items:center}
 .twist:hover{color:var(--l1)}
-.twist .ic{width:12px;height:12px;transition:transform .12s}
+.twist .ic{width:12px;height:12px;transition:transform .14s var(--ease-out)}
 .twist.shut .ic{transform:rotate(-90deg)}
-.kids{margin-left:17px;border-left:1px solid var(--sep)}
+.kids{margin-left:15px;border-left:1px solid var(--sep);padding-left:2px}
 .kids .srow{padding-top:4px;padding-bottom:4px}
 .kids .stitle{font-size:13.5px}
-.kids .grp-more{padding-left:33px}
 .rowacts{display:none;align-items:center;gap:2px;flex:none;margin:-2px -5px -2px 6px}
 .rowact{display:inline-flex;border:0;background:none;width:24px;height:24px;border-radius:var(--r-sm);align-items:center;justify-content:center;color:var(--l2);padding:0;flex:none}
 .rowact .ic{stroke-width:1.35}
@@ -395,7 +392,7 @@ html.vibrant .grp-hrow{position:static;background:transparent}
 .srow.menu-open .rowact[aria-expanded="true"]{background:var(--fill2);color:var(--l1)}
 .pin-dropzone{position:absolute;top:2px;left:8px;right:8px;height:24px;z-index:15;padding:0 10px;border-radius:7px;border:1px dashed var(--l3);background:var(--menu-solid);color:var(--l2);font-size:12px;display:flex;align-items:center;justify-content:center;pointer-events:none;transition:background .12s,border-color .12s,color .12s}
 .pin-dropzone.over{z-index:1001;background:color-mix(in srgb,var(--accent) 14%,var(--menu-solid));border-color:var(--accent);border-style:solid;color:var(--accent-t);font-weight:var(--font-weight-medium)}
-.drop-line{position:absolute;left:30px;right:10px;height:2px;margin-top:-1px;background:var(--accent);border-radius:2px;pointer-events:none;z-index:1001}
+.drop-line{position:absolute;left:16px;right:10px;height:2px;margin-top:-1px;background:var(--accent);border-radius:2px;pointer-events:none;z-index:1001}
 .drop-line::before{content:"";position:absolute;left:-5px;top:-2px;width:6px;height:6px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 1.5px var(--side)}
 .srow.drag-ghost{position:fixed;z-index:999;margin:0;pointer-events:none;background:var(--menu-solid);color:var(--l1);border-radius:8px;box-shadow:0 0 0 .5px var(--menu-bd),0 10px 28px rgba(0,0,0,.22),0 2px 6px rgba(0,0,0,.08)}
 body.is-dragging,body.is-dragging *{cursor:grabbing !important}
@@ -423,12 +420,14 @@ body.is-dragging .srow.has-act:hover .smeta{display:inline-flex}
 .stitle .shine-win{position:absolute;top:0;bottom:0;left:0;width:var(--shine-beam,96px);overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.35) 22%,#000 48%,#000 54%,rgba(0,0,0,.35) 78%,transparent 100%);mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.35) 22%,#000 48%,#000 54%,rgba(0,0,0,.35) 78%,transparent 100%);will-change:transform;animation:stitle-glint-go var(--shimmer-dur) var(--shimmer-ease) infinite}
 .stitle .shine-txt{position:absolute;top:0;left:0;width:100cqi;font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--shine-peak);will-change:transform;animation:stitle-glint-back var(--shimmer-dur) var(--shimmer-ease) infinite}
 .stitle .shine-txt::before{content:attr(data-t)}
-.kids .stitle{--shine-x:17px}
+.srow:has(>.slogo) .stitle{--shine-x:22px}
+.srow.tree:has(>.slogo) .stitle{--shine-x:36px}
+.kids .stitle{--shine-x:18px}
 @keyframes stitle-glint-go{0%{transform:translate3d(calc(-106px - var(--shine-x,0px)),0,0)}76%,100%{transform:translate3d(calc(var(--shine-track,240px) - var(--shine-x,0px)),0,0)}}
 @keyframes stitle-glint-back{0%{transform:translate3d(calc(106px + var(--shine-x,0px)),0,0)}76%,100%{transform:translate3d(calc(var(--shine-x,0px) - var(--shine-track,240px)),0,0)}}
 @media (prefers-reduced-motion:reduce){.stitle.run,.srow.sel .stitle.run{color:inherit}.stitle .shine{display:none}}
 .smeta{display:inline-flex;align-items:center;gap:5px;font-size:12px;line-height:16px;color:var(--l2);flex:none;font-variant-numeric:tabular-nums}
-.smeta:not(:empty){margin-left:6px}
+.smeta:not(:empty){margin-left:7px}
 .gmark{display:inline-flex;align-items:center;justify-content:center;flex:none;opacity:.74}
 .gmark .ic{width:13.5px;height:13.5px;stroke-width:1.35}
 .gmark.pushed{color:var(--gh-push)}

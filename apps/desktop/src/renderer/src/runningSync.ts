@@ -1,4 +1,4 @@
-export const SYNCED_RUNNING_ANIMATIONS = new Set(["stitle-glint-go", "stitle-glint-back", "shimmer-sweep", "shimmer-box", "slogo-orbit"]);
+export const SYNCED_RUNNING_ANIMATIONS = new Set(["stitle-glint-go", "stitle-glint-back", "shimmer-sweep", "shimmer-box", "dot-wave"]);
 
 export type SyncableAnimation = {
   animationName?: string;
@@ -12,7 +12,7 @@ export type AnimationContainer = {
 };
 
 /**
- * Anchors active running-row CSS animations (`stitle-glint-*` and `slogo-orbit`)
+ * Anchors active running-row CSS animations (`stitle-glint-*` and `dot-wave`)
  * to `document.timeline`'s shared origin (`startTime = 0`) so rows that mount at
  * different times or resume from offscreen/hidden pause stay phase-locked with
  * zero per-frame JS work.

@@ -178,3 +178,56 @@ export function evaluateMigrationTarget(
 
   return { level: "ready", targetProjectId };
 }
+
+export type ContinueOnMenuTarget = {
+  machine: Machine;
+  preflight: Exclude<MigrationPreflight, { level: "same" }>;
+};
+
+export type ContinueOnMenuState =
+  | { kind: "hidden" }
+  | { kind: "disabled"; reason: "scratch_unsupported" | "source_offline" | "no_online_env" }
+  | { kind: "submenu"; targets: ContinueOnMenuTarget[] };
+
+/**
+ * Computes the "Continue On" submenu state for a session:
+ * - hidden for archived sessions, Her conversations, or single-machine workspaces;
+ * - disabled at parent level when the session itself cannot move (scratch / source offline)
+ *   or when no other paired environment is currently online;
+ * - submenu of online target environments (local first, then alphabetical), with any
+ *   target-specific preflight block carried on each target so the UI can disable and explain it.
+ */
+export function evaluateContinueOnMenu(
+  session: Session,
+  machines: readonly Machine[],
+  projects: readonly Project[],
+): ContinueOnMenuState {
+  if (session.status === SessionStatus.ARCHIVED || isHerConversation(session)) {
+    return { kind: "hidden" };
+  }
+  const others = machines
+    .filter((m) => m.machineId !== session.machineId)
+    .sort((a, b) => Number(b.local) - Number(a.local) || a.machineName.localeCompare(b.machineName));
+  if (others.length === 0) {
+    return { kind: "hidden" };
+  }
+  if (session.projectId === SCRATCH_PROJECT) {
+    return { kind: "disabled", reason: "scratch_unsupported" };
+  }
+  const sourceMachine = machines.find((m) => m.machineId === session.machineId);
+  if (sourceMachine && !sourceMachine.online && !sourceMachine.local) {
+    return { kind: "disabled", reason: "source_offline" };
+  }
+  const onlineOthers = others.filter((m) => m.online || m.local);
+  if (onlineOthers.length === 0) {
+    return { kind: "disabled", reason: "no_online_env" };
+  }
+  const targets: ContinueOnMenuTarget[] = [];
+  for (const tm of onlineOthers) {
+    const pre = evaluateMigrationTarget(session, tm, sourceMachine, projects);
+    if (pre.level !== "same") {
+      targets.push({ machine: tm, preflight: pre });
+    }
+  }
+  return targets.length > 0 ? { kind: "submenu", targets } : { kind: "disabled", reason: "no_online_env" };
+}

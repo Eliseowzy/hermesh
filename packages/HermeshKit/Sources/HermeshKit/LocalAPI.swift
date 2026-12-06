@@ -368,6 +368,27 @@ public final class LocalAPI: @unchecked Sendable {
         return try await callSession("GetDiff", r)
     }
 
+    public func migrateSession(_ req: Hermesh_Local_V1_MigrateSessionRequest) -> AsyncThrowingStream<Hermesh_Local_V1_MigrateSessionProgress, Error> {
+        stream("MigrateSession", req)
+    }
+
+    public func cancelSessionMigration(migrationID: String) async throws -> Hermesh_Local_V1_CancelSessionMigrationResponse {
+        var r = Hermesh_Local_V1_CancelSessionMigrationRequest()
+        r.migrationID = migrationID
+        return try await call("CancelSessionMigration", r, timeout: 20)
+    }
+
+    public func abortSessionMigration(sessionID: String, migrationID: String = "") async throws -> Hermesh_Session_V1_AbortSessionMigrationResponse {
+        var r = Hermesh_Session_V1_AbortSessionMigrationRequest()
+        r.sessionID = sessionID
+        r.migrationID = migrationID
+        return try await callSession("AbortSessionMigration", r, timeout: 20)
+    }
+
+    public func syncMigrationIgnoredFiles(_ req: Hermesh_Session_V1_SyncMigrationIgnoredFilesRequest) async throws -> Hermesh_Session_V1_SyncMigrationIgnoredFilesResponse {
+        try await callSession("SyncMigrationIgnoredFiles", req, timeout: 30)
+    }
+
     // MARK: Plain HTTP on loopback
 
     /// A request to a port on this device's loopback, without a token: the

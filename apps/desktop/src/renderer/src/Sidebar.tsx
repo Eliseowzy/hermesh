@@ -16,6 +16,7 @@ import { lastProjects, remembered } from "./session/choices";
 import { UpdateReminder } from "./update";
 import { ImportReminder } from "./importReminder";
 import { sessions as sessionApi } from "./api";
+import { PopMenu, type MenuEntry } from "./components";
 import { AppMenuButton } from "./MainWindow";
 import { EnvironmentBadge, Icon } from "./icons";
 import { setSidebar } from "./layout";
@@ -25,7 +26,7 @@ import { expiringClients } from "./overview/Attention";
 import { keys, ownKeys } from "./platform";
 import { openRemoteDesktop } from "./screen/ScreenPanel";
 import { canShowRemoteDesktopInMenu } from "./screenModel";
-import { isMigrationActivePhase, migrationDropBadgeText, preflightForDesktop, type MigrationJob } from "./migration";
+import { continueOnMenuEntry, continueOnNativeMenuItem, isMigrationActivePhase, migrationDropBadgeText, preflightForDesktop, type MigrationJob } from "./migration";
 import { useNow, useStore, type Store } from "./store";
 import { forgetSessionDraft } from "./session/draftMemory";
 import { accountFootModel, type AccountFootModel } from "./accountFoot";
@@ -1285,7 +1286,7 @@ export const SessionRow = memo(function SessionRow({ s, sel, unread, sender, met
     return () => hover.current.unmount(s.sessionId, el);
   }, [hover, s.sessionId]);
   // Where the ⋯ menu opens (under its button), while it is open.
-  const [menu, setMenu] = useState<{ x: number; y: number; key: boolean } | null>(null);
+  const [menu, setMenu] = useState<{ anchor: HTMLElement; key: boolean } | null>(null);
   const [pendingTitle, setPendingTitle] = useState<string | null>(null);
   const shownTitle = pendingTitle ?? displayTitle(s);
   const migActive = isMigrationActivePhase(migration?.phase);
@@ -1397,8 +1398,7 @@ export const SessionRow = memo(function SessionRow({ s, sel, unread, sender, met
                 onClick={(e) => {
                   e.stopPropagation();
                   hover?.current.dismiss();
-                  const r = e.currentTarget.getBoundingClientRect();
-                  setMenu(menu ? null : { x: r.right, y: r.bottom + 4, key: e.detail === 0 });
+                  setMenu(menu ? null : { anchor: e.currentTarget, key: e.detail === 0 });
                 }}
               >
                 <Icon name="more" />
@@ -1434,25 +1434,11 @@ async function sessionMenu(st: Store, s: Session) {
   const child = !!st.view.nest && [...childrenOf(st.sessions, st.view).values()].some((kids) => kids.includes(s));
   const m = st.machines.find((x) => x.machineId === s.machineId);
   const canRemote = canShowRemoteDesktopInMenu(m, Boolean(st.status?.initialized) && !st.status?.machineOnly);
-  const migTargets = !archived && !child && !isHerConversation(s)
-    ? st.machines.filter((x) => x.machineId !== s.machineId)
-    : [];
+  const continueOn = !archived && !child ? continueOnNativeMenuItem(s, st.machines, st.projects) : null;
   const id = await window.hermesh?.popupMenu([
     { id: "open", label: i18n.t("common:sessionMenu.open") },
     ...(canRemote ? [{ id: "remoteDesktop", label: i18n.t("common:sessionMenu.remoteDesktop") }] : []),
-    ...(migTargets.length > 0
-      ? [
-          { separator: true as const },
-          ...migTargets.map((tm) => {
-            const pre = preflightForDesktop(s, tm.machineId, st.machines, st.projects);
-            return {
-              id: `migrate:${tm.machineId}`,
-              label: i18n.t("common:migration.menuItem", { name: tm.machineName || tm.machineId }),
-              enabled: pre.level !== "blocked",
-            };
-          }),
-        ]
-      : []),
+    ...(continueOn ? [{ separator: true as const }, continueOn] : []),
     { separator: true },
     ...(!archived && !child ? [{ id: s.pinned ? "unpin" : "pin", label: i18n.t(s.pinned ? "common:sessionMenu.unpin" : "common:sessionMenu.pin") }] : []),
     { id: "rename", label: i18n.t("common:sessionMenu.rename") },
@@ -1492,10 +1478,8 @@ async function sessionMenu(st: Store, s: Session) {
  * separator. Drawn like the view menu, right-aligned under its button;
  * clicks stay in the menu, not the row.
  */
-function RowMenu({ s, at, store, onClose }: { s: Session; at: { x: number; y: number; key: boolean }; store: RefObject<Store>; onClose: () => void }) {
+function RowMenu({ s, at, store, onClose }: { s: Session; at: { anchor: HTMLElement; key: boolean }; store: RefObject<Store>; onClose: () => void }) {
   const { t } = useTranslation("common");
-  const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState({ left: -9999, top: at.y });
   const archived = s.status === SessionStatus.ARCHIVED;
   const st = store.current;
   const child = !!st.view.nest && [...childrenOf(st.sessions, st.view).values()].some((kids) => kids.includes(s));
@@ -1503,27 +1487,12 @@ function RowMenu({ s, at, store, onClose }: { s: Session; at: { x: number; y: nu
   const waits = !archived && isArchivable(s) && !canArchive(st, s);
   const m = st.machines.find((x) => x.machineId === s.machineId);
   const canRemote = canShowRemoteDesktopInMenu(m, Boolean(st.status?.initialized) && !st.status?.machineOnly);
-  const migTargets = !archived && !child && !isHerConversation(s)
-    ? st.machines.filter((x) => x.machineId !== s.machineId)
-    : [];
-  const items: ({ id: string; label: string; icon?: string; run: () => void; disabled?: boolean; danger?: boolean; title?: string } | null)[] = [
+  const continueOn = !archived && !child
+    ? continueOnMenuEntry(s, st.machines, st.projects, (targetId) => store.current.requestMigrateSession(s, targetId))
+    : null;
+  const items: (MenuEntry | null)[] = [
     ...(canRemote ? [{ id: "remoteDesktop", label: t("sessionMenu.remoteDesktop"), icon: "display", run: () => openRemoteDesktop(store.current, s.machineId) }, null] : []),
-    ...(migTargets.length > 0
-      ? [
-          ...migTargets.map((tm) => {
-            const pre = preflightForDesktop(s, tm.machineId, st.machines, st.projects);
-            const name = tm.machineName || tm.machineId;
-            return {
-              id: `migrate:${tm.machineId}`,
-              label: t("migration.menuItem", { name }),
-              disabled: pre.level === "blocked",
-              title: pre.level === "blocked" ? migrationDropBadgeText(pre, name) : undefined,
-              run: () => store.current.requestMigrateSession(s, tm.machineId),
-            };
-          }),
-          null,
-        ]
-      : []),
+    ...(continueOn ? [continueOn, null] : []),
     ...(!archived && !child ? [{ id: s.pinned ? "unpin" : "pin", label: t(s.pinned ? "sessionMenu.unpin" : "sessionMenu.pin"), run: () => togglePin(store.current, s) }] : []),
     { id: "rename", label: t("sessionMenu.rename"), run: () => store.current.set({ renaming: s.sessionId }) },
     archived
@@ -1532,57 +1501,15 @@ function RowMenu({ s, at, store, onClose }: { s: Session; at: { x: number; y: nu
     null,
     { id: "delete", label: t("sessionMenu.delete"), run: () => confirmDelete(store.current, s), danger: true },
   ];
-  useLayoutEffect(() => {
-    const el = ref.current!;
-    const top = at.y + el.offsetHeight > innerHeight - 8 ? at.y - el.offsetHeight - 32 : at.y;
-    setPos({ left: Math.max(8, at.x - el.offsetWidth), top });
-    (at.key ? el.querySelector<HTMLElement>("[role=menuitem]:not(:disabled)") : el)?.focus();
-  }, [at]);
-  useEffect(() => {
-    // Its own button toggles it (on click), so a press there isn't outside.
-    const outside = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && !(e.target as Element).closest?.(".rowact[aria-expanded=true]") && onClose();
-    document.addEventListener("mousedown", outside);
-    window.addEventListener("blur", onClose);
-    return () => {
-      document.removeEventListener("mousedown", outside);
-      window.removeEventListener("blur", onClose);
-    };
-  }, [onClose]);
-  const onKeyDown = (e: ReactKeyboardEvent) => {
-    e.stopPropagation();
-    const all = [...(ref.current?.querySelectorAll<HTMLElement>("[role=menuitem]:not(:disabled)") ?? [])];
-    const i = all.indexOf(document.activeElement as HTMLElement);
-    const go = { ArrowDown: (i + 1) % all.length, ArrowUp: i <= 0 ? all.length - 1 : i - 1 }[e.key];
-    if (go !== undefined) {
-      e.preventDefault();
-      all[go]?.focus();
-    } else if (e.key === "Escape" || e.key === "Tab") {
-      e.preventDefault();
-      onClose();
-    }
-  };
   return (
-    <div className="vmenu" role="menu" aria-label={t("sessionMenu.more")} tabIndex={-1} ref={ref} style={pos} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onKeyDown={onKeyDown} onContextMenu={(e) => e.stopPropagation()}>
-      {items.map((it, i) =>
-        it ? (
-          <button
-            key={it.id}
-            className={`mi ${it.danger ? "danger" : ""}`}
-            role="menuitem"
-            tabIndex={-1}
-            disabled={it.disabled}
-            title={it.title}
-            onMouseMove={(e) => e.currentTarget.focus()}
-            onClick={() => (onClose(), it.run())}
-          >
-            {it.icon && <Icon name={it.icon} />}
-            <span>{it.label}</span>
-          </button>
-        ) : (
-          <div key={i} className="msep" role="separator" />
-        ),
-      )}
-    </div>
+    <PopMenu
+      label={t("sessionMenu.more")}
+      items={items}
+      anchor={at.anchor}
+      keyboard={at.key}
+      align="right"
+      onClose={onClose}
+    />
   );
 }
 

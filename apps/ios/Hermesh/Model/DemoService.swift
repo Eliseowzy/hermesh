@@ -61,6 +61,7 @@ final class DemoService {
         world.devices = [.with { $0.keyID = "demo-iphone"; $0.label = "iPhone"; $0.platform = "ios"; $0.thisDevice = true }]
         world.projects = world.machines.map { m in .with {
             $0.machineID = m.machineID; $0.projectID = "hello-world"; $0.path = "/Demo/Projects/hello-world"
+            $0.repo = true; $0.repoIdentity = .with { $0.canonicalRemote = "github.com/demo/hello-world" }
             $0.defaultBaseRef = "main"; $0.workspace = .worktree; $0.agents = ["claude", "codex"]
             $0.description_p = String(localized: "A sample project for exploring Hermesh")
         } }
@@ -166,6 +167,7 @@ final class DemoService {
         if UserDefaults.standard.bool(forKey: "DemoMultiProject") {
             world.projects.append(.with {
                 $0.machineID = "demo-mac"; $0.projectID = "alpha"; $0.path = "/Demo/Projects/alpha"
+                $0.repo = true; $0.repoIdentity = .with { $0.canonicalRemote = "github.com/demo/alpha" }
                 $0.defaultBaseRef = "main"; $0.workspace = .worktree; $0.agents = ["claude", "codex"]
             })
             for i in 0 ..< 8 {
@@ -231,6 +233,15 @@ final class DemoService {
                 world.sessions.append(done)
                 syncSession(done.sessionID)
             }
+        }
+        if UserDefaults.standard.bool(forKey: "DemoEmptyMachine") || ProcessInfo.processInfo.arguments.contains("-DemoEmptyMachine") {
+            let cloud = machine("demo-cloud", "Cloud Dev", "linux/amd64")
+            world.machines.append(cloud)
+            world.projects.append(.with {
+                $0.machineID = cloud.machineID; $0.projectID = "hello-world"; $0.path = "/Demo/Projects/hello-world"
+                $0.repo = true; $0.repoIdentity = .with { $0.canonicalRemote = "github.com/demo/hello-world" }
+                $0.defaultBaseRef = "main"; $0.workspace = .worktree; $0.agents = ["claude", "codex"]
+            })
         }
         #endif
         #if targetEnvironment(simulator)
@@ -299,6 +310,8 @@ final class DemoService {
             $0.machineID = id; $0.machineName = name; $0.online = true; $0.version = "Demo"
             $0.status = .with {
                 $0.name = name; $0.platform = platform; $0.maxSessions = 4
+                $0.abilities = ["session_quotes", "session_migration", "git"]
+                $0.diskFreeBytes = 50 * 1024 * 1024 * 1024
                 $0.her = .init()
                 $0.screen = .with {
                     $0.available = true
@@ -812,6 +825,15 @@ final class DemoService {
         let id = string("sessionId")
         #if DEBUG
         if Self.herDemoOn, let answer = try herDemo(rpc, r) { return answer }
+        if UserDefaults.standard.bool(forKey: "DemoEmptyMachine") || ProcessInfo.processInfo.arguments.contains("-DemoEmptyMachine") {
+            let cloud = machine("demo-cloud", "Cloud Dev", "linux/amd64")
+            world.machines.append(cloud)
+            world.projects.append(.with {
+                $0.machineID = cloud.machineID; $0.projectID = "hello-world"; $0.path = "/Demo/Projects/hello-world"
+                $0.repo = true; $0.repoIdentity = .with { $0.canonicalRemote = "github.com/demo/hello-world" }
+                $0.defaultBaseRef = "main"; $0.workspace = .worktree; $0.agents = ["claude", "codex"]
+            })
+        }
         #endif
         #if targetEnvironment(simulator)
         if Self.herReentryRepro, rpc == "GetHerConversation" {
@@ -1174,6 +1196,10 @@ final class DemoService {
             events[id] = nil
             world.deletedSessionIds = [id]; publish(); world.deletedSessionIds = []
             return try encoded(Hermesh_Session_V1_DeleteSessionResponse())
+        case "CancelSessionMigration":
+            let req = try Hermesh_Local_V1_CancelSessionMigrationRequest(jsonUTF8Data: data, options: dec)
+            tasks.removeValue(forKey: "mig:\(req.migrationID)")?.cancel()
+            return try encoded(Hermesh_Local_V1_CancelSessionMigrationResponse())
         case "GetDiff":
             guard let greeting = greetings[id] else { return try object() }
             let literal = String(decoding: try JSONEncoder().encode(greeting), as: UTF8.self)
@@ -1500,7 +1526,166 @@ final class DemoService {
             }
             return streamDemoRunCommand(request)
         }
+        if rpc == "MigrateSession" {
+            let request = try Hermesh_Local_V1_MigrateSessionRequest(jsonUTF8Data: data, options: dec)
+            return streamDemoMigrateSession(request)
+        }
         throw APIError(code: "unimplemented", message: String(localized: "This action needs a real connection. Exit the demo to set up your own workspace."))
+    }
+
+    private func streamDemoMigrateSession(_ request: Hermesh_Local_V1_MigrateSessionRequest) -> AsyncThrowingStream<Data, Error> {
+        let migID = "demo-mig-\(UUID().uuidString.prefix(8))"
+        return AsyncThrowingStream { c in
+            let job = Task { @MainActor [weak self] in
+                func emit(_ build: (inout Hermesh_Local_V1_MigrateSessionProgress) -> Void) throws {
+                    var ev = Hermesh_Local_V1_MigrateSessionProgress()
+                    ev.migrationID = migID
+                    build(&ev)
+                    c.yield(try ev.jsonUTF8Data())
+                }
+                do {
+                    guard let self,
+                          let srcIdx = self.world.sessions.firstIndex(where: { $0.sessionID == request.sourceSessionID }),
+                          let dstMachine = self.world.machines.first(where: { $0.machineID == request.targetMachineID })
+                    else {
+                        try emit {
+                            $0.phase = .failed
+                            $0.error = "Session or target environment not found"
+                        }
+                        c.finish()
+                        return
+                    }
+                    try emit { $0.phase = .preparing }
+                    try await Task.sleep(for: .milliseconds(80))
+                    if Task.isCancelled { return }
+                    try emit {
+                        $0.phase = .transferring
+                        $0.bytesTransferred = 512_000
+                        $0.bytesTotal = 1_024_000
+                    }
+                    try await Task.sleep(for: .milliseconds(80))
+                    if Task.isCancelled { return }
+                    try emit {
+                        $0.phase = .restoring
+                        $0.bytesTransferred = 1_024_000
+                        $0.bytesTotal = 1_024_000
+                    }
+                    try await Task.sleep(for: .milliseconds(60))
+                    if Task.isCancelled { return }
+
+                    let src = self.world.sessions[srcIdx]
+                    let srcMachineName = self.world.machines.first { $0.machineID == src.machineID }?.machineName ?? src.machineID
+                    let newID = "s_\(dstMachine.machineID)_\(UUID().uuidString.prefix(8).lowercased())"
+                    let targetAgent = request.hasTargetModel && !request.targetModel.instanceID.isEmpty ? request.targetModel.instanceID : src.agent
+                    let now = Google_Protobuf_Timestamp(date: .now)
+
+                    var migrated = src
+                    migrated.sessionID = newID
+                    migrated.machineID = dstMachine.machineID
+                    if !request.targetProjectID.isEmpty {
+                        migrated.projectID = request.targetProjectID
+                    }
+                    migrated.agent = targetAgent
+                    if request.hasTargetModel {
+                        migrated.modelSelection = request.targetModel
+                    }
+                    migrated.status = .idle
+                    migrated.activeRunID = ""
+                    migrated.pendingRequestID = ""
+                    migrated.progress.clearPendingQuestion()
+                    migrated.updatedAt = now
+                    migrated.lineage = .with {
+                        $0.migratedFromSessionID = src.sessionID
+                        $0.migratedFromMachineID = src.machineID
+                        $0.migratedFromMachineName = srcMachineName
+                    }
+
+                    var newProj = self.projections[src.sessionID] ?? Hermesh_Session_V1_SessionProjection()
+                    newProj.session = migrated
+                    let nextSeq = (newProj.items.last?.seq ?? 0) + 1
+                    newProj.items.append(.with {
+                        $0.itemID = "mig-\(migID)"
+                        $0.sessionID = newID
+                        $0.seq = nextSeq
+                        $0.kind = .environmentMigration
+                        $0.createdAt = now
+                        $0.migration = .with {
+                            $0.fromMachineID = src.machineID
+                            $0.fromMachineName = srcMachineName
+                            $0.toMachineID = dstMachine.machineID
+                            $0.toMachineName = dstMachine.machineName
+                            $0.fromSessionID = src.sessionID
+                            $0.fromAgent = src.agent
+                            $0.toAgent = targetAgent
+                        }
+                    })
+                    let prompt = request.queuedPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !prompt.isEmpty {
+                        let runID = "r-mig-\(migID)"
+                        let ord = UInt32(newProj.runs.count + 1)
+                        newProj.runs.append(.with {
+                            $0.runID = runID
+                            $0.sessionID = newID
+                            $0.ordinal = ord
+                            $0.status = .completed
+                            $0.author = .with { $0.kind = .owner; $0.id = "owner" }
+                            $0.createdAt = now
+                            $0.startedAt = now
+                            $0.completedAt = now
+                        })
+                        newProj.items.append(.with {
+                            $0.itemID = "\(runID)-u"
+                            $0.sessionID = newID
+                            $0.runID = runID
+                            $0.seq = nextSeq + 1
+                            $0.kind = .userMessage
+                            $0.text = prompt
+                            $0.actor = .with { $0.kind = .owner; $0.id = "owner" }
+                            $0.createdAt = now
+                        })
+                        newProj.items.append(.with {
+                            $0.itemID = "\(runID)-a"
+                            $0.sessionID = newID
+                            $0.runID = runID
+                            $0.seq = nextSeq + 2
+                            $0.kind = .assistantMessage
+                            $0.text = "Continued on \(dstMachine.machineName): \(prompt)"
+                            $0.createdAt = now
+                        })
+                        migrated.progress.turnCount += 1
+                        newProj.session = migrated
+                    }
+
+                    self.world.sessions[srcIdx].status = .archived
+                    self.world.sessions[srcIdx].pinned = false
+                    self.world.sessions[srcIdx].updatedAt = now
+                    self.world.sessions[srcIdx].lineage.migratedToSessionID = newID
+                    self.world.sessions[srcIdx].lineage.migratedToMachineID = dstMachine.machineID
+                    self.syncSession(src.sessionID)
+
+                    self.world.sessions.append(migrated)
+                    self.projections[newID] = newProj
+                    self.publish()
+
+                    try emit {
+                        $0.phase = .completed
+                        $0.newSessionID = newID
+                        $0.bytesTransferred = 1_024_000
+                        $0.bytesTotal = 1_024_000
+                    }
+                    c.finish()
+                } catch is CancellationError {
+                    c.finish()
+                } catch {
+                    c.finish(throwing: error)
+                }
+            }
+            tasks["mig:\(migID)"] = job
+            c.onTermination = { [weak self] _ in
+                job.cancel()
+                Task { @MainActor in self?.tasks.removeValue(forKey: "mig:\(migID)") }
+            }
+        }
     }
 
     private func streamDemoRunCommand(_ request: Hermesh_Session_V1_RunCommandRequest) -> AsyncThrowingStream<Data, Error> {

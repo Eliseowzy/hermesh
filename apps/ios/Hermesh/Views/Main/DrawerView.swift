@@ -2,6 +2,7 @@ import HermeshHer
 import HermeshSessions
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 /// The side menu (docs/her-team.md §16), as the Mac's sidebar: search at the top, Her and the overview, then
 /// every session as the view lays them out (grouped, each group collapsible, the view menu by the heading), and
@@ -338,6 +339,7 @@ struct MenuSessions: View {
         let machines: [String]
         let pinnedOrder: [String]
         let activeOrder: [String]
+        let sectionOrder: [String: [String]]
     }
 
     @MainActor private final class MenuSectionsMemo {
@@ -362,9 +364,14 @@ struct MenuSessions: View {
 
     var body: some View {
         let rev = model.sessionsRevision
-        let machines = model.machines.sorted { $0.machineName.localizedStandardCompare($1.machineName) == .orderedAscending }.map(\.machineID)
+        let machines = model.machines.sorted { a, b in
+            if a.local != b.local { return a.local && !b.local }
+            return a.machineName.localizedStandardCompare(b.machineName) == .orderedAscending
+        }.map(\.machineID)
         let filteredMachines = machineFilter.map { [$0] } ?? machines
         let dayStart = Calendar.current.startOfDay(for: model.now)
+        let dayMidpoint = dayStart.addingTimeInterval(43_200)
+        let includeEmptyMachines = model.listView.group == .machine && machineFilter == nil
         let memoKey = MenuSectionsKey(
             rev: rev,
             machineFilter: machineFilter,
@@ -373,14 +380,26 @@ struct MenuSessions: View {
             dayStart: dayStart,
             machines: filteredMachines,
             pinnedOrder: model.pinnedOrder,
-            activeOrder: model.activeOrder
+            activeOrder: model.activeOrder,
+            sectionOrder: model.sectionOrder
         )
         let (sections, allTrees): ([SessionSection], [String: [Session]]) = {
             if sectionMemo.key == memoKey {
                 return (sectionMemo.sections, sectionMemo.allTrees)
             }
             let baseSessions = machineFilter.map { id in model.sessions.filter { $0.machineID == id } } ?? model.sessions
-            let builtSections = sessionSections(baseSessions, view: model.listView, archived: model.showArchived, now: dayStart.addingTimeInterval(43_200), machines: filteredMachines, alwaysActive: true, pinnedOrder: model.pinnedOrder, activeOrder: model.activeOrder)
+            let builtSections = sessionSections(
+                baseSessions,
+                view: model.listView,
+                archived: model.showArchived,
+                now: dayMidpoint,
+                machines: filteredMachines,
+                includeEmptyMachines: includeEmptyMachines,
+                alwaysActive: true,
+                pinnedOrder: model.pinnedOrder,
+                activeOrder: model.activeOrder,
+                sectionOrder: model.sectionOrder
+            )
             let builtTrees = herChildren(model.showArchived ? baseSessions : baseSessions.filter { $0.status != .archived })
             sectionMemo.key = memoKey
             sectionMemo.sections = builtSections
@@ -429,20 +448,41 @@ struct MenuSessions: View {
         ForEach(Array(rendered.enumerated()), id: \.element.id) { idx, item in
             let section = item.section
             let topPad: CGFloat = idx == 0 ? 10 : (!rendered[idx - 1].open && !item.open ? 6 : 18)
-            heading(item, topPad: topPad, paused: animPaused).plainRow()
+            let incomingJobs: [SessionMigrationJob] = section.grouping == .machine
+                ? model.migrations.values.filter { $0.targetMachineID == section.key && $0.phase.isActive }.sorted { $0.migrationID < $1.migrationID }
+                : []
+            heading(item, topPad: topPad, paused: animPaused)
+                .overlay { SessionDropTargetOverlay(model: model, target: .section(section)) }
+                .plainRow()
             if item.open {
-                if section.sessions.isEmpty {
-                    Text("None right now").font(.subheadline).foregroundStyle(.tertiary)
-                        .padding(.leading, 26).padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading)
+                ForEach(incomingJobs, id: \.migrationID) { job in
+                    IncomingMigrationListRow(job: job)
+                }
+                if section.sessions.isEmpty && incomingJobs.isEmpty {
+                    let isMachineDropEmpty = section.grouping == .machine && machineFilter == nil
+                    let isMachineHighlighted: Bool = if case .machineSection(let mID, _) = model.sessionDropHighlight {
+                        section.grouping == .machine && mID == section.key
+                    } else {
+                        false
+                    }
+                    Text(isMachineDropEmpty ? String(localized: "No tasks yet · Drop a task here to move it") : String(localized: "None right now"))
+                        .font(.subheadline)
+                        .foregroundStyle(isMachineHighlighted ? Color.accentColor : Color.secondary.opacity(0.6))
+                        .padding(.leading, 26).padding(.trailing, 16).padding(.vertical, 8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(
+                            isMachineHighlighted ? Color.accentColor.opacity(0.10) : Color.clear,
+                            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        )
+                        .padding(.horizontal, 10)
+                        .overlay { SessionDropTargetOverlay(model: model, target: .section(section)) }
                         .plainRow()
                         .accessibilityIdentifier("none-now")
                 }
                 let rows = sectionRows(item.slice.visible, trees: trees, allTrees: allTrees)
-                if section.key == SessionBucket.pinned.rawValue || (section.grouping == .status && section.key == SessionBucket.active.rawValue) {
-                    ForEach(rows) { r in rowView(r) }
-                        .onMove { from, to in moveFlatRows(in: section, rows: rows, from: from, to: to) }
-                } else {
-                    ForEach(rows) { r in rowView(r) }
+                let visibleTopIDs = item.slice.visible.map(\.sessionID)
+                ForEach(rows) { r in
+                    rowView(r, section: section, visibleTopIDs: visibleTopIDs, dayMidpoint: dayMidpoint)
                 }
                 if item.slice.hiddenCount > 0 {
                     showMoreButton(section, limit: item.limit, hiddenCount: item.slice.hiddenCount)
@@ -501,6 +541,14 @@ struct MenuSessions: View {
     private func heading(_ item: RenderedSection, topPad: CGFloat, paused: Bool) -> some View {
         let section = item.section
         let target = sectionNewTarget(section, machineFilter: machineFilter)
+        let dropColor: Color? = switch model.sessionDropHighlight {
+        case .machineSection(let mID, let allowed) where section.grouping == .machine && mID == section.key:
+            allowed ? Color.accentColor : Color.orange
+        case .pinHeader where section.key == SessionBucket.pinned.rawValue:
+            Color.accentColor
+        default:
+            nil
+        }
         return HStack(spacing: 0) {
             headingToggle(item, topPad: topPad, hasAdd: target != nil, paused: paused)
             if let target {
@@ -535,6 +583,18 @@ struct MenuSessions: View {
                 .padding(.top, max(0, topPad - 4)).padding(.trailing, 10)
                 .accessibilityLabel(a11y)
                 .accessibilityIdentifier("new-in-\(section.key)")
+            }
+        }
+        .background {
+            if let dropColor {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(dropColor.opacity(0.12))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(dropColor.opacity(0.65), lineWidth: 1.2)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.top, max(0, topPad - 4))
             }
         }
     }
@@ -667,12 +727,20 @@ struct MenuSessions: View {
         return out
     }
 
-    @ViewBuilder private func rowView(_ r: SectionRow) -> some View {
+    @ViewBuilder private func rowView(_ r: SectionRow, section: SessionSection, visibleTopIDs: [String], dayMidpoint: Date) -> some View {
         switch r {
         case .session(let s, let twistShut, let mark):
-            SessionListRow(session: s, twistShut: twistShut, collapsedMark: mark, metadataOverride: metadataOverride,
-                           onOpen: onOpen.map { fn in { fn(s) } },
-                           onTwist: twistShut != nil ? { toggleTree(s.sessionID) } : nil)
+            SessionListRow(
+                session: s,
+                twistShut: twistShut,
+                collapsedMark: mark,
+                metadataOverride: metadataOverride,
+                dropSection: section,
+                visibleTopIDs: visibleTopIDs,
+                dayMidpoint: dayMidpoint,
+                onOpen: onOpen.map { fn in { fn(s) } },
+                onTwist: twistShut != nil ? { toggleTree(s.sessionID) } : nil
+            )
         case .child(let k, let first, let last):
             SessionListRow(session: k, isChild: true, childFirst: first, childLast: last, metadataOverride: metadataOverride,
                            onOpen: onOpen.map { fn in { fn(k) } })

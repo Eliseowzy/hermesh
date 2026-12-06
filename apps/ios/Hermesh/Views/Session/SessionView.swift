@@ -169,6 +169,8 @@ struct StepView: View, Equatable {
             WorkspaceLine(row: row)
         case .modelSwitch(let row):
             ModelSwitchLine(row: row, machineID: session.machineID)
+        case .migration(let row):
+            EnvironmentMigrationDivider(row: row, sessionID: session.sessionID)
         case .agent(let seq, let text, let runID):
             let settled = replyEnd && !live && !session.isHerConversation
             let changedPaths = settled ? checkpoint.map { $0.files.filter { $0.status != "D" }.map(\.path) } : nil

@@ -97,6 +97,8 @@ enum SheetKind: Identifiable, Hashable {
     case addDevice
     case addProject(String, forSession: Bool = false) // machine id; from a new session, which takes it
     case search
+    /// Cross-environment session move confirmation & resolver (session id, target machine id).
+    case migrateSession(String, String)
     /// An agent's doorbell: see and change it.
     case wake(String, String, Wake) // client id, the agent's name
 
@@ -398,6 +400,12 @@ final class AppModel {
     var collapsedTrees: Set<String> = [] { didSet { save(collapsedTrees, "collapsedTrees") } }
     var pinnedOrder: [String] = [] { didSet { save(pinnedOrder, "pinnedOrder") } }
     var activeOrder: [String] = [] { didSet { save(activeOrder, "activeOrder") } }
+    var sectionOrder: [String: [String]] = [:] { didSet { save(sectionOrder, "sectionOrder") } }
+    @ObservationIgnored var draggingSessionID: String?
+    var sessionDropHighlight: SessionDropHighlight?
+    var migrations: [String: SessionMigrationJob] = [:]
+    @ObservationIgnored var migrationTasks: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored var migrationClearTasks: [String: Task<Void, Never>] = [:]
     var toast: Toast?
     var problem: String?
     /// Pairing requests the owner put off ("Deny"): hidden until they expire.
@@ -437,6 +445,7 @@ final class AppModel {
         collapsedTrees = Self.saved("collapsedTrees") ?? []
         pinnedOrder = Self.saved("pinnedOrder") ?? []
         activeOrder = Self.saved("activeOrder") ?? []
+        sectionOrder = Self.saved("sectionOrder") ?? [:]
         menuRail = Self.saved("menuRail") ?? false
         menuWidth = Self.saved("menuWidth") ?? 322
         herLater = Self.saved("herLater") ?? false
@@ -1484,12 +1493,29 @@ final class AppModel {
     func setPinned(_ s: Session, _ pinned: Bool) async {
         guard let api else { return }
         let curPinned = heldSessions.filter { $0.pinned && $0.status != .archived }.map(\.sessionID)
-        var base = pinnedOrder.filter { curPinned.contains($0) }
+        var base = (sectionOrder["pinned:pinned"] ?? pinnedOrder).filter { curPinned.contains($0) }
         for id in curPinned where !base.contains(id) { base.append(id) }
-        pinnedOrder = pinned ? reorderIDs(base, movedID: s.sessionID, slot: 0) : pinnedOrder.filter { $0 != s.sessionID }
+        if pinned {
+            let next = reorderIDs(base, movedID: s.sessionID, slot: 0)
+            pinnedOrder = next
+            sectionOrder["pinned:pinned"] = next
+        } else {
+            pinnedOrder.removeAll { $0 == s.sessionID }
+            sectionOrder["pinned:pinned"]?.removeAll { $0 == s.sessionID }
+        }
         do {
             replace(try await api.setPinned(s.sessionID, pinned))
         } catch { report(error) }
+    }
+
+    var hasCustomSessionOrder: Bool {
+        !activeOrder.isEmpty || !pinnedOrder.isEmpty || !sectionOrder.isEmpty
+    }
+
+    func resetCustomSessionOrder() {
+        activeOrder = []
+        pinnedOrder = []
+        sectionOrder = [:]
     }
 
     func moveSessions(in section: SessionSection, from offsets: IndexSet, to destination: Int) {
@@ -1497,8 +1523,53 @@ final class AppModel {
         ids.move(fromOffsets: offsets, toOffset: destination)
         if section.key == SessionBucket.pinned.rawValue {
             pinnedOrder = ids
-        } else if section.key == SessionBucket.active.rawValue {
-            activeOrder = ids
+            sectionOrder["pinned:pinned"] = ids
+        } else {
+            sectionOrder[section.id] = ids
+            if section.id == "status:active" {
+                activeOrder = ids
+            }
+        }
+    }
+
+    func reorderSession(_ movedID: String, into section: SessionSection, visibleTopIDs: [String], slot: Int) {
+        func insertAt(_ otherIDs: [String], movedID: String, slot: Int) -> [String] {
+            var next = otherIDs.filter { $0 != movedID }
+            next.insert(movedID, at: max(0, min(next.count, slot)))
+            return next
+        }
+        if section.key == SessionBucket.pinned.rawValue {
+            let curPinnedIDs = section.sessions.map(\.sessionID)
+            let nextPinned = insertAt(curPinnedIDs, movedID: movedID, slot: slot)
+            withAnimation(.snappy(duration: 0.24)) {
+                pinnedOrder = nextPinned
+                sectionOrder["pinned:pinned"] = nextPinned
+                collapsed.remove("pinned:pinned")
+            }
+            if let s = session(movedID), !s.pinned, let api {
+                Task {
+                    do { replace(try await api.setPinned(movedID, true)) } catch { report(error) }
+                }
+            }
+        } else {
+            let reorderedVisible = insertAt(visibleTopIDs, movedID: movedID, slot: slot)
+            let hiddenIDs = section.sessions.map(\.sessionID).filter { $0 != movedID && !reorderedVisible.contains($0) }
+            let nextOrder = reorderedVisible + hiddenIDs
+            withAnimation(.snappy(duration: 0.24)) {
+                sectionOrder[section.id] = nextOrder
+                if section.id == "status:active" {
+                    activeOrder = nextOrder
+                }
+                if let s = session(movedID), s.pinned {
+                    pinnedOrder.removeAll { $0 == movedID }
+                    sectionOrder["pinned:pinned"]?.removeAll { $0 == movedID }
+                }
+            }
+            if let s = session(movedID), s.pinned, let api {
+                Task {
+                    do { replace(try await api.setPinned(movedID, false)) } catch { report(error) }
+                }
+            }
         }
     }
 

@@ -1171,6 +1171,9 @@ struct SessionPage: View {
         ZStack(alignment: .trailing) {
         ScrollView {
             VStack(alignment: .leading, spacing: 13) {
+                if let mig = model.migrations[s.sessionID], mig.phase.isActive || mig.phase == .failed {
+                    SessionMigrationBanner(job: mig)
+                }
                 if s.status == .archived { ArchivedNote(session: s) }
                 if visibleStart == 0 && activeProj?.hasEarlierItems == true && loadingEarlierItems {
                     ProgressView()

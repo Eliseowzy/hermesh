@@ -64,6 +64,8 @@ public enum TranscriptItem: Equatable {
     case modelSwitch(ModelSwitchRow)
     /// Where the session works, set up by its first turn: a worktree made, a branch switched to, or the folder kept.
     case workspace(WorkspaceRow)
+    /// Cross-environment migration divider (`TURN_ITEM_KIND_ENVIRONMENT_MIGRATION`).
+    case migration(EnvironmentMigrationRow)
 
     public var seq: UInt64 {
         switch self {
@@ -72,7 +74,21 @@ public enum TranscriptItem: Equatable {
         case .tool(let t): t.seq
         case .modelSwitch(let m): m.seq
         case .workspace(let w): w.seq
+        case .migration(let mig): mig.seq
         }
+    }
+}
+
+/// Cross-environment migration divider recorded when a session moves to another environment.
+public struct EnvironmentMigrationRow: Equatable, Sendable {
+    public var seq: UInt64
+    public var itemID: String
+    public var info: Hermesh_Session_V1_EnvironmentMigrationInfo
+
+    public init(seq: UInt64, itemID: String, info: Hermesh_Session_V1_EnvironmentMigrationInfo) {
+        self.seq = seq
+        self.itemID = itemID
+        self.info = info
     }
 }
 
@@ -415,6 +431,10 @@ public func sessionTranscript(_ proj: Hermesh_Session_V1_SessionProjection?) -> 
             out.append(.workspace(WorkspaceRow(seq: seq, state: state, step: it.workspace,
                                                failure: it.hasFailure ? it.failure.message : it.text,
                                                since: dateOf(it.createdAt, set: it.hasCreatedAt))))
+        case .environmentMigration:
+            if it.hasMigration {
+                out.append(.migration(EnvironmentMigrationRow(seq: seq, itemID: it.itemID, info: it.migration)))
+            }
         case .error where it.runID == setupFailed:
             break
         case .error:

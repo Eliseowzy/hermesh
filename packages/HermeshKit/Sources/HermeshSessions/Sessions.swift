@@ -617,8 +617,27 @@ private func sortWithManualOrder(
         let ta = ma?.0 ?? timeOf(a), tb = mb?.0 ?? timeOf(b)
         if ta != tb { return cmp(ta, tb) }
         if let ma, let mb { return ma.1 < mb.1 }
+        if ma != nil || mb != nil { return ma != nil ? newestFirst : !newestFirst }
         return false
     }
+}
+
+/// A session's non-pinned section key (`"\(group):\(bucket)"`) in the given view.
+public func naturalSectionKey(
+    _ view: SessionListLayout,
+    _ s: Session,
+    now: Date,
+    children: [Session] = [],
+    calendar: Calendar = .current
+) -> String {
+    let k = switch view.group {
+    case .status: treeStatus(s, children: children).rawValue
+    case .date: dayOf(s, now: now, at: treeUpdated(s, children: children), calendar: calendar).rawValue
+    case .project: s.isHerConversation ? herSection : s.projectID
+    case .agent: s.agent
+    case .machine: s.machineID
+    }
+    return "\(view.group.rawValue):\(k)"
 }
 
 /// The list as the view lays it out. Pinned sessions sit in their own section
@@ -629,7 +648,8 @@ private func sortWithManualOrder(
 /// alwaysActive: by status, the running section stays while nothing runs, empty, so the menu always shows it
 /// (docs/her-team.md §16); not while there is no session at all.
 public func sessionSections(_ sessions: [Session], view: SessionListLayout, archived: Bool, now: Date, machines: [String] = [],
-                            alwaysActive: Bool = false, pinnedOrder: [String] = [], activeOrder: [String] = [],
+                            includeEmptyMachines: Bool = false, alwaysActive: Bool = false, pinnedOrder: [String] = [],
+                            activeOrder: [String] = [], sectionOrder: [String: [String]] = [:],
                             calendar: Calendar = .current) -> [SessionSection] {
     var by: [String: [Session]] = [:]
     var pinned: [Session] = []
@@ -659,13 +679,19 @@ public func sessionSections(_ sessions: [Session], view: SessionListLayout, arch
         }
         by[k, default: []].append(s)
     }
+    var keys = Array(by.keys)
+    if view.group == .machine && includeEmptyMachines {
+        for m in machines where by[m] == nil {
+            keys.append(m)
+        }
+    }
     let days: [SessionBucket] = [.today, .yesterday, .week, .earlier]
     let order: [String] = switch view.group {
     case .status: [SessionBucket.attention, .active, .done].map(\.rawValue)
     case .date: (view.newestFirst ? days : days.reversed()).map(\.rawValue)
-    case .project: by.keys.sorted { a, b in (a == herSection) != (b == herSection) ? a == herSection : a.localizedStandardCompare(b) == .orderedAscending }
-    case .agent: by.keys.sorted { a, b in (a == herAgent) != (b == herAgent) ? a == herAgent : agentTitle(a).localizedStandardCompare(agentTitle(b)) == .orderedAscending }
-    case .machine: by.keys.sorted { (machines.firstIndex(of: $0) ?? .max, $0) < (machines.firstIndex(of: $1) ?? .max, $1) }
+    case .project: keys.sorted { a, b in (a == herSection) != (b == herSection) ? a == herSection : a.localizedStandardCompare(b) == .orderedAscending }
+    case .agent: keys.sorted { a, b in (a == herAgent) != (b == herAgent) ? a == herAgent : agentTitle(a).localizedStandardCompare(agentTitle(b)) == .orderedAscending }
+    case .machine: keys.sorted { (machines.firstIndex(of: $0) ?? .max, $0) < (machines.firstIndex(of: $1) ?? .max, $1) }
     }
     func timeFor(_ s: Session) -> Date {
         if view.sort == .created { return s.createdDate }
@@ -675,8 +701,11 @@ public func sessionSections(_ sessions: [Session], view: SessionListLayout, arch
         if view.sort == .updated { return activityDate(s) }
         return s.isActive && !s.needsAttention ? s.createdDate : s.updatedDate
     }
-    func sorted(_ list: [Session], isActiveBucket: Bool = false) -> [Session] {
-        sortWithManualOrder(list, timeOf: timeFor, newestFirst: view.newestFirst, manualOrder: activeOrder) {
+    func sorted(_ list: [Session], secID: String? = nil, isActiveBucket: Bool = false) -> [Session] {
+        if let secID, let secManual = sectionOrder[secID], !secManual.isEmpty {
+            return sortWithManualOrder(list, timeOf: timeFor, newestFirst: view.newestFirst, manualOrder: secManual)
+        }
+        return sortWithManualOrder(list, timeOf: timeFor, newestFirst: view.newestFirst, manualOrder: activeOrder) {
             isActiveBucket || treeStatus($0, children: kidsOf($0)) == .active
         }
     }
@@ -685,14 +714,18 @@ public func sessionSections(_ sessions: [Session], view: SessionListLayout, arch
     var out: [SessionSection] = []
     if !pinned.isEmpty {
         let pinTime: (Session) -> Date = { view.sort == .updated ? activityDate($0) : $0.createdDate }
-        let sortedPinned = sortWithManualOrder(pinned, timeOf: pinTime, newestFirst: view.newestFirst, manualOrder: pinnedOrder)
+        let pinManual = sectionOrder["pinned:pinned"] ?? pinnedOrder
+        let sortedPinned = sortWithManualOrder(pinned, timeOf: pinTime, newestFirst: view.newestFirst, manualOrder: pinManual)
         out.append(SessionSection(grouping: nil, key: SessionBucket.pinned.rawValue, sessions: sortedPinned))
     }
     for k in order {
+        let secID = "\(view.group.rawValue):\(k)"
         if let list = by[k] {
-            out.append(SessionSection(grouping: view.group, key: k, sessions: sorted(list, isActiveBucket: view.group == .status && k == active)))
+            out.append(SessionSection(grouping: view.group, key: k, sessions: sorted(list, secID: secID, isActiveBucket: view.group == .status && k == active)))
         } else if keep && k == active {
             out.append(SessionSection(grouping: .status, key: k, sessions: []))
+        } else if view.group == .machine && includeEmptyMachines {
+            out.append(SessionSection(grouping: .machine, key: k, sessions: []))
         }
     }
     if !gone.isEmpty { out.append(SessionSection(grouping: nil, key: SessionBucket.archived.rawValue, sessions: sorted(gone))) }

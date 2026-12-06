@@ -830,3 +830,34 @@ func ask(_ s: inout Session) {
     #expect(calls.count == 4)
     scheduler.dispose()
 }
+
+@Test func sectionOrderReordersAnySectionAndIncludeEmptyMachinesExposesDropTargets() {
+    let d1 = session("d1", .idle, updated: -10, machine: "m1")
+    let d2 = session("d2", .idle, updated: -20, machine: "m1")
+    let d3 = session("d3", .idle, updated: -30, machine: "m1")
+
+    let byStatus = sessionSections(
+        [d1, d2, d3],
+        view: SessionListLayout(group: .status),
+        archived: false,
+        now: now,
+        sectionOrder: ["status:done": ["d3", "d1", "d2"]],
+        calendar: utc
+    )
+    #expect(byStatus.first { $0.key == "done" }?.sessions.map(\.sessionID) == ["d3", "d1", "d2"])
+
+    let byMachineWithEmpty = sessionSections(
+        [d1, d2],
+        view: SessionListLayout(group: .machine),
+        archived: false,
+        now: now,
+        machines: ["m1", "m2", "m3"],
+        includeEmptyMachines: true,
+        sectionOrder: ["machine:m1": ["d2", "d1"]],
+        calendar: utc
+    )
+    #expect(byMachineWithEmpty.map(\.key) == ["m1", "m2", "m3"])
+    #expect(byMachineWithEmpty[0].sessions.map(\.sessionID) == ["d2", "d1"])
+    #expect(byMachineWithEmpty[1].sessions.isEmpty)
+    #expect(byMachineWithEmpty[2].sessions.isEmpty)
+}

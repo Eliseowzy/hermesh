@@ -86,7 +86,7 @@ import { keys, ownKeys } from "./platform";
 import { openRemoteDesktop } from "./screen/ScreenPanel";
 import { canShowRemoteDesktopInMenu } from "./screenModel";
 import { TitleInput, archive, archiveMenuLabel, canArchive, confirmDelete, grantLabel, togglePin, unarchive } from "./Sidebar";
-import { abandonableMigrationId, isMigrationActivePhase, migrationDropBadgeText, preflightForDesktop } from "./migration";
+import { abandonableMigrationId, continueOnMenuEntry, isMigrationActivePhase, migrationDropBadgeText, migrationShortReasonText, preflightForDesktop } from "./migration";
 import { errorText, useStore, type RewindTurnChoice } from "./store";
 import { importAgent, importsFrom, useImportables, waiting } from "./importJobs";
 import { Background, BackgroundLine, openBackground } from "./session/Background";
@@ -2292,24 +2292,32 @@ export function SessionPage() {
           );
         })()}
         {envMenu && activeSessionId && currentSession && (() => {
-          const others = st.machines.filter((m) => m.machineId !== currentSession.machineId);
-          const envItems: MenuEntry[] = others.map((m) => {
-            const pre = preflightForDesktop(currentSession, m.machineId, st.machines, st.projects);
-            const name = m.machineName || m.machineId;
-            return {
-              id: `env:${m.machineId}`,
-              label: tc("migration.menuItem", { name }),
-              disabled: pre.level === "blocked",
-              title: pre.level === "blocked" ? migrationDropBadgeText(pre, name) : undefined,
-              run: () => st.requestMigrateSession(currentSession, m.machineId),
-            };
-          });
+          const onlineOthers = st.machines
+            .filter((m) => m.machineId !== currentSession.machineId && (m.online || m.local))
+            .sort((a, b) => Number(b.local) - Number(a.local) || a.machineName.localeCompare(b.machineName));
+          const envItems: MenuEntry[] =
+            onlineOthers.length === 0
+              ? [{ id: "env:none", label: tc("migration.noOnlineEnv"), disabled: true }]
+              : onlineOthers.map((m) => {
+                  const pre = preflightForDesktop(currentSession, m.machineId, st.machines, st.projects);
+                  const name = m.machineName || m.machineId;
+                  const blocked = pre.level === "blocked";
+                  return {
+                    id: `env:${m.machineId}`,
+                    label: pre.level === "resolve" ? `${name}…` : name,
+                    icon: m.local ? "laptop" : "server",
+                    disabled: blocked,
+                    hint: blocked ? migrationShortReasonText(pre) : undefined,
+                    title: blocked ? migrationDropBadgeText(pre, name) : undefined,
+                    run: () => st.requestMigrateSession(currentSession, m.machineId),
+                  };
+                });
           return (
             <PopMenu
               anchor={envMenu.anchor}
               keyboard={envMenu.keyboard}
               align="left"
-              label={ts("migration.envPillLabel")}
+              label={tc("migration.continueOn")}
               items={envItems}
               onClose={() => setEnvMenu(null)}
             />
@@ -2377,6 +2385,9 @@ export function SessionPage() {
         const trustedDevice = Boolean(st.status?.initialized) && !st.status?.machineOnly;
         const canRemote = canShowRemoteDesktopInMenu(targetMachine, trustedDevice);
         const waits = !archived && isArchivable(currentSession) && !canArchive(st, currentSession);
+        const continueOn = !archived
+          ? continueOnMenuEntry(currentSession, st.machines, st.projects, (targetId) => st.requestMigrateSession(currentSession, targetId))
+          : null;
         const moreItems: (MenuEntry | null)[] = [
           ...(canRemote && targetMachine
             ? [
@@ -2389,6 +2400,7 @@ export function SessionPage() {
                 null,
               ]
             : []),
+          ...(continueOn ? [continueOn, null] : []),
           ...(!archived
             ? [
                 {

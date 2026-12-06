@@ -57,6 +57,7 @@ private func kind(_ it: TranscriptItem) -> String {
     case .message: "message"
     case .modelSwitch: "modelSwitch"
     case .workspace: "workspace"
+    case .migration: "migration"
     }
 }
 
@@ -886,4 +887,28 @@ private func kind(_ it: TranscriptItem) -> String {
         4: "first part\n\n  indented final",
         9: "next turn start\n\nnext turn end",
     ])
+}
+
+@Test func sessionTranscriptEmitsEnvironmentMigrationRow() {
+    var proj = Hermesh_Session_V1_SessionProjection()
+    proj.items = [
+        .with {
+            $0.itemID = "mig-item-1"
+            $0.seq = 2
+            $0.kind = .environmentMigration
+            $0.migration = .with {
+                $0.fromMachineName = "Mac mini"
+                $0.toMachineName = "Linux Studio"
+                $0.fromAgent = "claude"
+                $0.toAgent = "codex"
+            }
+        }
+    ]
+    let rows = sessionTranscript(proj)
+    #expect(rows.map(kind) == ["migration"])
+    if case .migration(let mig) = rows.first {
+        #expect(mig.itemID == "mig-item-1")
+        #expect(mig.info.fromMachineName == "Mac mini")
+        #expect(mig.info.toMachineName == "Linux Studio")
+    }
 }

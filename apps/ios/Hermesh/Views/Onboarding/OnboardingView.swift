@@ -1182,12 +1182,17 @@ struct HerStory: View {
     ]
 
     var body: some View {
-        let visibleCards = Array(cards.prefix(cardCount))
         VStack(alignment: .leading, spacing: 7) {
             wishBubble(visible: still || wishShown)
             VStack(spacing: 6) {
-                ForEach(visibleCards.indices, id: \.self) { i in
-                    sessionCard(visibleCards[i], state: still ? .done : cardStates[i], ticks: cardTicks[i])
+                if cardCount > 0 {
+                    sessionCard(cards[0], state: still ? .done : cardStates[0], ticks: cardTicks[0])
+                }
+                if cardCount > 1 {
+                    sessionCard(cards[1], state: still ? .done : cardStates[1], ticks: cardTicks[1])
+                }
+                if cardCount > 2 {
+                    sessionCard(cards[2], state: still ? .done : cardStates[2], ticks: cardTicks[2])
                 }
             }
             .padding(.trailing, 16)

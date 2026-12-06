@@ -325,6 +325,27 @@ extension AppAPI {
         return try await updateSession(r).session
     }
 
+    func migrateSession(_ r: Hermesh_Local_V1_MigrateSessionRequest) -> AsyncThrowingStream<Hermesh_Local_V1_MigrateSessionProgress, Error> {
+        stream("MigrateSession", r)
+    }
+
+    func cancelSessionMigration(_ migrationID: String) async throws -> Hermesh_Local_V1_CancelSessionMigrationResponse {
+        var r = Hermesh_Local_V1_CancelSessionMigrationRequest()
+        r.migrationID = migrationID
+        return try await call("CancelSessionMigration", r, timeout: 20)
+    }
+
+    func abortSessionMigration(sessionID: String, migrationID: String = "") async throws -> Hermesh_Session_V1_AbortSessionMigrationResponse {
+        var r = Hermesh_Session_V1_AbortSessionMigrationRequest()
+        r.sessionID = sessionID
+        r.migrationID = migrationID
+        return try await call("\(sessionSvc)/AbortSessionMigration", r, timeout: 20)
+    }
+
+    func syncMigrationIgnoredFiles(_ r: Hermesh_Session_V1_SyncMigrationIgnoredFilesRequest) async throws -> Hermesh_Session_V1_SyncMigrationIgnoredFilesResponse {
+        try await call("\(sessionSvc)/SyncMigrationIgnoredFiles", r, timeout: 30)
+    }
+
     func diff(_ sessionID: String) async throws -> String {
         var r = Hermesh_Session_V1_GetDiffRequest()
         r.sessionID = sessionID

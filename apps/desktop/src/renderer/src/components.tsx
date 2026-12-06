@@ -116,14 +116,24 @@ export function AgentName({ agent, full }: { agent: string; full?: boolean }) {
   );
 }
 
-export type MenuEntry = { id: string; label: string; icon?: string; disabled?: boolean; danger?: boolean; title?: string; run: () => void };
+export type MenuEntry = {
+  id: string;
+  label: string;
+  icon?: string;
+  hint?: string;
+  disabled?: boolean;
+  danger?: boolean;
+  title?: string;
+  run?: () => void;
+  submenu?: (MenuEntry | null)[];
+};
 
 /**
  * A menu drawn over the page (opaque), under the element it opened from and
  * aligned to its left or right edge (above it when there is no room below).
  * Arrows move, Esc or a press outside closes; opened by the keyboard, its first
- * item has the focus. It is drawn on the page itself: inside a card with a
- * backdrop filter, fixed would place it by the card.
+ * item has the focus. Items with `submenu` open a second pane beside the menu
+ * on hover, click, ArrowRight or Enter.
  */
 export function PopMenu({
   label,
@@ -141,7 +151,12 @@ export function PopMenu({
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const subRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: -9999, top: 0 });
+  const [sub, setSub] = useState<{ id: string; key: boolean } | null>(null);
+  const [subPos, setSubPos] = useState({ left: -9999, top: 0 });
+  const activeSubEntry = sub ? items.find((it): it is MenuEntry => Boolean(it && it.id === sub.id && it.submenu?.length && !it.disabled)) : undefined;
+
   useLayoutEffect(() => {
     const el = ref.current!;
     const r = anchor.getBoundingClientRect();
@@ -150,9 +165,30 @@ export function PopMenu({
     setPos({ left: Math.max(8, Math.min(rawLeft, innerWidth - 8 - el.offsetWidth)), top });
     (keyboard ? el.querySelector<HTMLElement>("[role=menuitem]:not(:disabled)") : el)?.focus();
   }, [anchor, keyboard, align]);
+
+  useLayoutEffect(() => {
+    if (!activeSubEntry || !ref.current || !subRef.current) return;
+    const m = ref.current.getBoundingClientRect();
+    const trigger = ref.current.querySelector<HTMLElement>(`[data-sub-id="${CSS.escape(activeSubEntry.id)}"]`);
+    if (!trigger) return;
+    const r = trigger.getBoundingClientRect();
+    const sw = subRef.current.offsetWidth;
+    const sh = subRef.current.offsetHeight;
+    const left = m.right + sw + 8 > innerWidth ? Math.max(8, m.left - sw - 2) : m.right + 2;
+    const top = Math.max(8, Math.min(r.top - 5, innerHeight - 8 - sh));
+    setSubPos({ left, top });
+    if (sub?.key) {
+      subRef.current.querySelector<HTMLElement>("[role=menuitem]:not(:disabled)")?.focus();
+    }
+  }, [activeSubEntry, sub]);
+
   useEffect(() => {
     // Its own anchor toggles it (on click), so a press there isn't outside.
-    const outside = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && !anchor.contains(e.target as Node) && onClose();
+    const outside = (e: MouseEvent) =>
+      !ref.current?.contains(e.target as Node) &&
+      !subRef.current?.contains(e.target as Node) &&
+      !anchor.contains(e.target as Node) &&
+      onClose();
     document.addEventListener("mousedown", outside);
     window.addEventListener("blur", onClose);
     return () => {
@@ -160,42 +196,146 @@ export function PopMenu({
       window.removeEventListener("blur", onClose);
     };
   }, [anchor, onClose]);
+
+  const moveFocus = (e: ReactKeyboardEvent, box: HTMLElement | null) => {
+    const all = [...(box?.querySelectorAll<HTMLElement>("[role=menuitem]:not(:disabled)") ?? [])];
+    if (all.length === 0) return false;
+    const i = all.indexOf(document.activeElement as HTMLElement);
+    const go = { ArrowDown: (i + 1) % all.length, ArrowUp: i <= 0 ? all.length - 1 : i - 1, Home: 0, End: all.length - 1 }[e.key];
+    if (go === undefined) return false;
+    e.preventDefault();
+    all[go]?.focus();
+    return true;
+  };
+
   const onKeyDown = (e: ReactKeyboardEvent) => {
     e.stopPropagation();
-    const all = [...(ref.current?.querySelectorAll<HTMLElement>("[role=menuitem]:not(:disabled)") ?? [])];
-    const i = all.indexOf(document.activeElement as HTMLElement);
-    const go = { ArrowDown: (i + 1) % all.length, ArrowUp: i <= 0 ? all.length - 1 : i - 1 }[e.key];
-    if (go !== undefined) {
+    if (moveFocus(e, ref.current)) {
+      setSub(null);
+      return;
+    }
+    const subId = (document.activeElement as HTMLElement | null)?.dataset.subId;
+    if (subId && (e.key === "ArrowRight" || e.key === "Enter" || e.key === " ")) {
       e.preventDefault();
-      all[go]?.focus();
-    } else if (e.key === "Escape" || e.key === "Tab") {
+      setSub({ id: subId, key: true });
+      return;
+    }
+    if (e.key === "Escape" || e.key === "Tab") {
       e.preventDefault();
       onClose();
       anchor.focus();
     }
   };
+
+  const onSubKeyDown = (e: ReactKeyboardEvent) => {
+    e.stopPropagation();
+    if (moveFocus(e, subRef.current)) return;
+    if (e.key === "ArrowLeft" || e.key === "Escape") {
+      e.preventDefault();
+      const id = activeSubEntry?.id;
+      setSub(null);
+      if (id) ref.current?.querySelector<HTMLElement>(`[data-sub-id="${CSS.escape(id)}"]`)?.focus();
+    } else if (e.key === "Tab") {
+      e.preventDefault();
+      onClose();
+      anchor.focus();
+    }
+  };
+
+  const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
+
   return createPortal(
-    <div className="vmenu" role="menu" aria-label={label} tabIndex={-1} ref={ref} style={pos} onKeyDown={onKeyDown}>
-      {items.map((it, idx) =>
-        it ? (
-          <button
-            key={it.id}
-            className={`mi ${it.danger ? "danger" : ""}`}
-            role="menuitem"
-            tabIndex={-1}
-            disabled={it.disabled}
-            title={it.title}
-            onMouseMove={(e) => e.currentTarget.focus()}
-            onClick={() => (onClose(), it.run())}
-          >
-            {it.icon && <Icon name={it.icon} />}
-            <span>{it.label}</span>
-          </button>
-        ) : (
-          <div key={`sep-${idx}`} className="msep" role="separator" />
-        ),
+    <>
+      <div
+        className="vmenu"
+        role="menu"
+        aria-label={label}
+        tabIndex={-1}
+        ref={ref}
+        style={pos}
+        onClick={stop}
+        onDoubleClick={stop}
+        onContextMenu={stop}
+        onKeyDown={onKeyDown}
+      >
+        {items.map((it, idx) =>
+          it ? (
+            <button
+              key={it.id}
+              className={`mi ${it.danger ? "danger" : ""} ${activeSubEntry?.id === it.id ? "open" : ""}`}
+              role="menuitem"
+              aria-haspopup={it.submenu ? "menu" : undefined}
+              aria-expanded={it.submenu ? activeSubEntry?.id === it.id : undefined}
+              data-sub-id={it.submenu && !it.disabled ? it.id : undefined}
+              tabIndex={-1}
+              disabled={it.disabled}
+              title={it.title}
+              onMouseMove={(e) => {
+                if (document.activeElement !== e.currentTarget) e.currentTarget.focus();
+                if (it.submenu && !it.disabled) {
+                  if (sub?.id !== it.id) setSub({ id: it.id, key: false });
+                } else if (sub) {
+                  setSub(null);
+                }
+              }}
+              onClick={() => {
+                if (it.submenu) {
+                  if (!it.disabled) setSub({ id: it.id, key: false });
+                  return;
+                }
+                onClose();
+                it.run?.();
+              }}
+            >
+              {it.icon && <Icon name={it.icon} />}
+              <span>{it.label}</span>
+              {(it.hint || it.submenu) && <span className="val">{it.hint ?? ""}</span>}
+              {it.submenu && <Icon name="chevR" className="sm" />}
+            </button>
+          ) : (
+            <div key={`sep-${idx}`} className="msep" role="separator" />
+          ),
+        )}
+      </div>
+      {activeSubEntry?.submenu && (
+        <div
+          className="vmenu"
+          role="menu"
+          aria-label={activeSubEntry.label}
+          tabIndex={-1}
+          ref={subRef}
+          style={subPos}
+          onClick={stop}
+          onDoubleClick={stop}
+          onContextMenu={stop}
+          onKeyDown={onSubKeyDown}
+        >
+          {activeSubEntry.submenu.map((subIt, idx) =>
+            subIt ? (
+              <button
+                key={subIt.id}
+                className={`mi ${subIt.danger ? "danger" : ""}`}
+                role="menuitem"
+                tabIndex={-1}
+                disabled={subIt.disabled}
+                title={subIt.title}
+                onMouseMove={(e) => e.currentTarget.focus()}
+                onClick={() => {
+                  onClose();
+                  subIt.run?.();
+                }}
+              >
+                {subIt.icon && <Icon name={subIt.icon} />}
+                <span>{subIt.label}</span>
+                {subIt.hint && <span className="val">{subIt.hint}</span>}
+              </button>
+            ) : (
+              <div key={`sub-sep-${idx}`} className="msep" role="separator" />
+            ),
+          )}
+        </div>
       )}
-    </div>,
+    </>,
     document.body,
   );
 }

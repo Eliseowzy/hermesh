@@ -1,6 +1,7 @@
 import HermeshProto
 import HermeshSessions
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Full Sessions Hub page: opened as a root page on iPhone Duo (`Root.sessions` from the `</>` tab in the vertical
 /// `UITabBar`) or pushed from Overview's See All (`Route.sessions`, `isRoot: false`). Pairs a live network-aware
@@ -448,15 +449,24 @@ struct SessionsHubView: View {
         case .unreachable: String(localized: "Unreachable")
         case .offline: String(localized: "Offline")
         }
-        let pillFill: Color = if selected {
+        let pillDropColor: Color? = if case .machinePill(let mID, let allowed) = model.sessionDropHighlight, mID == m.machineID {
+            allowed ? Color.accentColor : Color.orange
+        } else {
+            nil
+        }
+        let pillFill: Color = if let pillDropColor {
+            pillDropColor.opacity(0.14)
+        } else if selected {
             Color(.secondarySystemFill)
         } else if isOffline {
             Color(.tertiarySystemFill).opacity(0.35)
         } else {
             .clear
         }
-        let strokeColor: Color = selected ? Color.accentColor.opacity(0.55) : Color(.separator)
-        let strokeStyle = isOffline ? StrokeStyle(lineWidth: 1, dash: [3.5, 3.5]) : StrokeStyle(lineWidth: 1)
+        let strokeColor: Color = pillDropColor ?? (selected ? Color.accentColor.opacity(0.55) : Color(.separator))
+        let strokeStyle = pillDropColor != nil
+            ? StrokeStyle(lineWidth: 1.5)
+            : (isOffline ? StrokeStyle(lineWidth: 1, dash: [3.5, 3.5]) : StrokeStyle(lineWidth: 1))
 
         return Button {
             withAnimation(.snappy) {
@@ -490,6 +500,7 @@ struct SessionsHubView: View {
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)
+        .overlay { SessionDropTargetOverlay(model: model, target: .machinePill(m)) }
         .contextMenu {
             Button("Connection Diagnostics", systemImage: "waveform.path.ecg") {
                 diagnosticsMachine = m

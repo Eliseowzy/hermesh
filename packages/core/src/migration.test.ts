@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import { MachineSchema, ProjectSchema, type Machine, type Project } from "@hermesh/proto/local";
 import { AgentStatusSchema, MachineStatusSchema, RepoIdentitySchema } from "@hermesh/proto/machine";
 import { SessionSchema, SessionStatus, type Session } from "@hermesh/proto/session";
-import { evaluateMigrationTarget, matchTargetProject, MIGRATION_MIN_FREE_BYTES } from "./migration";
+import { evaluateContinueOnMenu, evaluateMigrationTarget, matchTargetProject, MIGRATION_MIN_FREE_BYTES } from "./migration";
 import { SCRATCH_PROJECT } from "./composer";
 
 function makeMachine(
@@ -195,6 +195,52 @@ describe("evaluateMigrationTarget", () => {
     expect(evaluateMigrationTarget(makeSession({ projectId: SCRATCH_PROJECT }), sg, mac, projects)).toEqual({
       level: "blocked",
       reason: "scratch_unsupported",
+    });
+  });
+});
+
+describe("evaluateContinueOnMenu", () => {
+  const mac = makeMachine("m_mac", { local: true });
+  const devOnline = makeMachine("m_dev", { online: true });
+  const noProjOnline = makeMachine("m_noproj", { online: true });
+  const homeOffline = makeMachine("m_home", { online: false });
+  const projects = [
+    makeProject("m_mac", "hermesh", { canonicalRemote: "github.com/hermeshai/hermesh" }),
+    makeProject("m_dev", "hermesh", { canonicalRemote: "github.com/hermeshai/hermesh" }),
+    makeProject("m_home", "hermesh", { canonicalRemote: "github.com/hermeshai/hermesh" }),
+  ];
+
+  test("hides menu when archived, Her conversation, or single environment", () => {
+    expect(evaluateContinueOnMenu(makeSession(), [mac], projects)).toEqual({ kind: "hidden" });
+    expect(evaluateContinueOnMenu(makeSession({ status: SessionStatus.ARCHIVED }), [mac, devOnline], projects)).toEqual({
+      kind: "hidden",
+    });
+    expect(evaluateContinueOnMenu(makeSession({ agent: "her" }), [mac, devOnline], projects)).toEqual({
+      kind: "hidden",
+    });
+  });
+
+  test("disables parent item when no other environment is online or session is scratch", () => {
+    expect(evaluateContinueOnMenu(makeSession(), [mac, homeOffline], projects)).toEqual({
+      kind: "disabled",
+      reason: "no_online_env",
+    });
+    expect(evaluateContinueOnMenu(makeSession({ projectId: SCRATCH_PROJECT }), [mac, devOnline], projects)).toEqual({
+      kind: "disabled",
+      reason: "scratch_unsupported",
+    });
+  });
+
+  test("lists only online target environments and preserves blocked reasons for online machines", () => {
+    const state = evaluateContinueOnMenu(makeSession(), [mac, devOnline, noProjOnline, homeOffline], projects);
+    expect(state.kind).toBe("submenu");
+    if (state.kind !== "submenu") return;
+    expect(state.targets.map((t) => t.machine.machineId)).toEqual(["m_dev", "m_noproj"]);
+    expect(state.targets[0]?.preflight.level).toBe("ready");
+    expect(state.targets[1]?.preflight).toEqual({
+      level: "blocked",
+      reason: "project_missing",
+      projectId: "hermesh",
     });
   });
 });

@@ -37,6 +37,8 @@ struct SheetHost: View {
             if model.isDemo { DemoPairingSheet(kind: .device) } else { AddDeviceSheet() }
         case .addProject(let machine, let forSession): AddProjectSheet(machineID: machine, forSession: forSession)
         case .search: SearchSheet()
+        case .migrateSession(let sessionID, let targetMachineID):
+            MigrateSessionSheet(sessionID: sessionID, targetMachineID: targetMachineID)
         case .wake(let client, let agent, let wake): WakeSheet(clientID: client, agent: agent, existing: wake)
         }
     }

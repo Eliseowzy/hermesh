@@ -5844,6 +5844,31 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 				continue
 			}
 
+			if od, ok := pumpSess.(runtime.OOMDetector); ok && od.OOMKilled() {
+				oomTurn := pump.takeActive()
+				if oomTurn == nil {
+					continue
+				}
+				settleReasoning("")
+				settleAssistant("")
+				resetTurnBuffers()
+				pump.lease.SetInTurn(false)
+				stopWatchdog()
+
+				e.mu.Lock()
+				if e.pumps[psID] == pump {
+					delete(e.pumps, psID)
+				}
+				e.mu.Unlock()
+				e.sup.DetachSession(psID, pumpSess, true)
+				e.settleSessionBackgroundTasks(sessionID, psID, oomKilledReason)
+
+				cp, cumStat := e.captureTurnCheckpoint(sessionID, oomTurn.runID, oomTurn.ordinal, oomTurn.workdir, oomTurn.prevTreeOID)
+				e.finishRunFailedWithCheckpoint(sessionID, oomTurn.runID, oomKilledCode, oomKilledMessage, oomKilledFailure(), cp, cumStat)
+				oomTurn.closeDone()
+				return
+			}
+
 			isQuiet := now.Sub(lastEventAt) >= quietThresh
 			bgActive := sess.ActiveBackgroundCount > 0
 			var (
@@ -6101,6 +6126,8 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 				cp, cumStat := e.captureTurnCheckpoint(sessionID, cur.runID, cur.ordinal, cur.workdir, cur.prevTreeOID)
 				if cancelled {
 					e.finishRunInterrupted(sessionID, cur.runID, "interrupted", cp, cumStat)
+				} else if od, ok := pumpSess.(runtime.OOMDetector); ok && od.OOMKilled() {
+					e.finishRunFailedWithCheckpoint(sessionID, cur.runID, oomKilledCode, oomKilledMessage, oomKilledFailure(), cp, cumStat)
 				} else {
 					e.finishRunFailedWithCheckpoint(sessionID, cur.runID, "session_closed", "agent process exited unexpectedly", &runtime.Failure{
 						Kind:    sessionv1.FailureKind_FAILURE_KIND_AGENT_CRASHED,
@@ -6514,6 +6541,28 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 				})
 			})
 			e.publish(evs, nil)
+			if ev.Kind == runtime.EventToolCompleted {
+				if od, ok := pumpSess.(runtime.OOMDetector); ok && od.OOMKilled() {
+					if oomTurn := pump.takeActive(); oomTurn != nil {
+						settleReasoning("")
+						settleAssistant("")
+						resetTurnBuffers()
+						pump.lease.SetInTurn(false)
+						stopWatchdog()
+						e.mu.Lock()
+						if e.pumps[psID] == pump {
+							delete(e.pumps, psID)
+						}
+						e.mu.Unlock()
+						e.sup.DetachSession(psID, pumpSess, true)
+						e.settleSessionBackgroundTasks(sessionID, psID, oomKilledReason)
+						cp, cumStat := e.captureTurnCheckpoint(sessionID, oomTurn.runID, oomTurn.ordinal, oomTurn.workdir, oomTurn.prevTreeOID)
+						e.finishRunFailedWithCheckpoint(sessionID, oomTurn.runID, oomKilledCode, oomKilledMessage, oomKilledFailure(), cp, cumStat)
+						oomTurn.closeDone()
+						return
+					}
+				}
+			}
 
 		case runtime.EventAssistantDelta:
 			cur := e.ensureContinuationTurn(pump)
@@ -7014,6 +7063,23 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 		case runtime.EventTurnFailed:
 			cur := pump.takeActive()
 			resetTurnBuffers()
+			if od, ok := pumpSess.(runtime.OOMDetector); ok && od.OOMKilled() {
+				pump.lease.SetInTurn(false)
+				stopWatchdog()
+				e.mu.Lock()
+				if e.pumps[psID] == pump {
+					delete(e.pumps, psID)
+				}
+				e.mu.Unlock()
+				e.sup.DetachSession(psID, pumpSess, true)
+				e.settleSessionBackgroundTasks(sessionID, psID, oomKilledReason)
+				if cur != nil {
+					cp, cumStat := e.captureTurnCheckpoint(sessionID, cur.runID, cur.ordinal, cur.workdir, cur.prevTreeOID)
+					e.finishRunFailedWithCheckpoint(sessionID, cur.runID, oomKilledCode, oomKilledMessage, oomKilledFailure(), cp, cumStat)
+					cur.closeDone()
+				}
+				return
+			}
 			if isCredentialFailureKind(ev.Failure.GetKind()) && pump.lease.DriverKind != "her" {
 				pump.lease.SetInTurn(false)
 				stopWatchdog()
@@ -7078,6 +7144,22 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 				pump.lease.SetInTurn(false)
 			}
 		}
+	}
+}
+
+const (
+	oomKilledCode    = "oom_killed"
+	oomKilledReason  = "session exceeded memory limit (OOM)"
+	oomKilledMessage = "session exceeded memory limit and was killed by the OS memory guardrail"
+	oomKilledHint    = "a command in this session used too much memory and triggered an OOM kill; narrow the workload or reduce concurrency before continuing"
+)
+
+func oomKilledFailure() *runtime.Failure {
+	return &runtime.Failure{
+		Kind:         sessionv1.FailureKind_FAILURE_KIND_AGENT_CRASHED,
+		Message:      oomKilledMessage,
+		Hint:         oomKilledHint,
+		NonRetryable: true,
 	}
 }
 
@@ -7920,6 +8002,7 @@ func (e *Engine) finishRunFailedWithCheckpoint(sessionID, runID, code, msg strin
 				isCrash := code == workspaceErrorCode ||
 					code == "provider_unavailable" ||
 					code == "session_closed" ||
+					code == oomKilledCode ||
 					protoFail.GetKind() == sessionv1.FailureKind_FAILURE_KIND_AGENT_CRASHED ||
 					protoFail.GetKind() == sessionv1.FailureKind_FAILURE_KIND_START_FAILED
 				if isCrash {

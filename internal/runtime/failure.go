@@ -11,10 +11,12 @@ import (
 
 // Failure explains why a turn or a session start failed.
 type Failure struct {
-	Kind       sessionv1.FailureKind
-	Message    string
-	HTTPStatus int
-	RetryAfter time.Duration
+	Kind         sessionv1.FailureKind
+	Message      string
+	Hint         string
+	NonRetryable bool
+	HTTPStatus   int
+	RetryAfter   time.Duration
 }
 
 // GetKind returns the kind (UNSPECIFIED for nil).
@@ -113,7 +115,12 @@ func (f *Failure) Proto() *sessionv1.Failure {
 		k = sessionv1.FailureKind_FAILURE_KIND_UNKNOWN
 	}
 	msg, _ := Truncate(Redact(strings.TrimSpace(f.Message)), 2<<10)
-	return &sessionv1.Failure{Kind: k, Message: msg, Retryable: kinds[k].retryable, Hint: kinds[k].hint,
+	retryable := kinds[k].retryable && !f.NonRetryable
+	hint := kinds[k].hint
+	if f.Hint != "" {
+		hint = f.Hint
+	}
+	return &sessionv1.Failure{Kind: k, Message: msg, Retryable: retryable, Hint: hint,
 		RetryAfterSeconds: uint32(f.RetryAfter / time.Second), HttpStatus: uint32(f.HTTPStatus)}
 }
 

@@ -14,7 +14,6 @@ import (
 	"io"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	goruntime "runtime"
@@ -1137,8 +1136,8 @@ type rpcRes struct {
 type managedTerm struct {
 	id        string
 	command   string
-	cmd       *exec.Cmd
-	outBuf    bytes.Buffer
+	proc      *runtime.TerminalProc
+	outBuf    *runtime.CappedBuffer
 	mu        sync.Mutex
 	done      chan struct{}
 	exit      int
@@ -1151,11 +1150,18 @@ type acpAgentTerm struct {
 	toolID    string
 	title     string
 	command   string
-	outBuf    bytes.Buffer
+	outBuf    *runtime.CappedBuffer
 	carryUTF8 []byte
 	running   bool
 	exitCode  int32
 	hasExit   bool
+}
+
+func (at *acpAgentTerm) ensureBuf() *runtime.CappedBuffer {
+	if at.outBuf == nil {
+		at.outBuf = runtime.NewCappedBuffer(runtime.KeptOutput)
+	}
+	return at.outBuf
 }
 
 func (at *acpAgentTerm) appendBytes(raw []byte) {
@@ -1183,13 +1189,13 @@ func (at *acpAgentTerm) appendBytes(raw []byte) {
 		}
 	}
 	if validEnd > 0 {
-		_, _ = at.outBuf.Write(buf[:validEnd])
+		_, _ = at.ensureBuf().Write(buf[:validEnd])
 	}
 }
 
 func (at *acpAgentTerm) flushCarry() {
 	if len(at.carryUTF8) > 0 {
-		_, _ = at.outBuf.Write(at.carryUTF8)
+		_, _ = at.ensureBuf().Write(at.carryUTF8)
 		at.carryUTF8 = at.carryUTF8[:0]
 	}
 }
@@ -1264,6 +1270,7 @@ type session struct {
 	steerRejected       bool
 	terminals           map[string]*managedTerm
 	agentTerms          map[string]*acpAgentTerm
+	termOOM             atomic.Bool
 	tools               map[string]*acpToolState
 	bgTasks             map[string]*acpBgTask
 	agyMessagesDir      string
@@ -3506,7 +3513,7 @@ func (s *session) promoteOpenBackgroundWork() (newEvents []runtime.Event, hasAwa
 				kind:      sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_COMMAND,
 				title:     title,
 				command:   at.command,
-				output:    tailUTF8(at.outBuf.String(), 16384),
+				output:    at.ensureBuf().TailString(16384),
 				awaited:   true,
 				stopScope: sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SESSION,
 				running:   true,
@@ -3534,9 +3541,9 @@ func (s *session) promoteOpenBackgroundWork() (newEvents []runtime.Event, hasAwa
 		default:
 		}
 		mt.mu.Lock()
-		outSnap := tailUTF8(mt.outBuf.String(), 16384)
 		mt.promoted = true
 		mt.mu.Unlock()
+		outSnap := mt.outBuf.TailString(16384)
 		bg := s.bgTasks[termID]
 		if bg == nil {
 			bg = &acpBgTask{
@@ -3955,8 +3962,8 @@ func (s *session) StopBackgroundTask(ctx context.Context, taskID string) error {
 				}
 			}
 			s.mu.Unlock()
-			if mt.cmd != nil && mt.cmd.Process != nil {
-				_ = mt.cmd.Process.Kill()
+			if mt.proc != nil {
+				mt.proc.Stop()
 			}
 			if bg != nil {
 				s.emit(runtime.Event{
@@ -4042,6 +4049,25 @@ func (s *session) SampleLiveness() (time.Time, uint64, bool) {
 	return s.proc.SampleLiveness()
 }
 
+func (s *session) OOMKilled() bool {
+	if s.termOOM.Load() || s.proc.OOMKilled() {
+		return true
+	}
+	s.mu.Lock()
+	terms := make([]*managedTerm, 0, len(s.terminals))
+	for _, mt := range s.terminals {
+		terms = append(terms, mt)
+	}
+	s.mu.Unlock()
+	for _, mt := range terms {
+		if mt.proc != nil && mt.proc.OOMKilled() {
+			s.termOOM.Store(true)
+			return true
+		}
+	}
+	return false
+}
+
 func (s *session) Close() error {
 	s.alive.Store(false)
 	s.mu.Lock()
@@ -4064,8 +4090,8 @@ func (s *session) killTerminals() {
 	s.terminals = map[string]*managedTerm{}
 	s.mu.Unlock()
 	for _, t := range terms {
-		if t.cmd != nil && t.cmd.Process != nil {
-			_ = t.cmd.Process.Kill()
+		if t.proc != nil {
+			t.proc.Stop()
 		}
 	}
 }
@@ -4275,8 +4301,9 @@ func (s *session) handleSessionUpdate(params json.RawMessage) {
 			at.appendBytes(chunkBytes)
 		} else if u.Output != "" && u.SessionUpdate == "terminal_update" {
 			at.carryUTF8 = at.carryUTF8[:0]
-			at.outBuf.Reset()
-			_, _ = at.outBuf.WriteString(u.Output)
+			b := at.ensureBuf()
+			b.Reset()
+			_, _ = b.Write([]byte(u.Output))
 		}
 		exitCode := u.ExitCode
 		if exitCode == nil && u.ExitStatus != nil {
@@ -4291,7 +4318,7 @@ func (s *session) handleSessionUpdate(params json.RawMessage) {
 			at.running = false
 			at.flushCarry()
 		}
-		outSnap := tailUTF8(at.outBuf.String(), 16384)
+		outSnap := at.ensureBuf().TailString(16384)
 		taskKey := termID
 		if at.toolID != "" {
 			taskKey = at.toolID
@@ -5006,14 +5033,12 @@ func (s *session) extractACPToolContent(raw json.RawMessage) (output string, dif
 				s.mu.Lock()
 				mt := s.terminals[it.TerminalID]
 				var agentOut string
-				if at := s.agentTerms[it.TerminalID]; at != nil {
+				if at := s.agentTerms[it.TerminalID]; at != nil && at.outBuf != nil {
 					agentOut = at.outBuf.String()
 				}
 				s.mu.Unlock()
 				if mt != nil {
-					mt.mu.Lock()
 					tOut := mt.outBuf.String()
-					mt.mu.Unlock()
 					if tOut != "" {
 						parts = append(parts, tOut)
 					}
@@ -5879,6 +5904,11 @@ func (s *session) handleServerRequest(id json.RawMessage, method string, params 
 			Command string   `json:"command"`
 			Args    []string `json:"args"`
 			Cwd     string   `json:"cwd"`
+			Env     []struct {
+				Name  string `json:"name"`
+				Value string `json:"value"`
+			} `json:"env"`
+			OutputByteLimit int `json:"outputByteLimit"`
 		}
 		_ = json.Unmarshal(params, &p)
 		fullCmd := strings.TrimSpace(p.Command + " " + strings.Join(p.Args, " "))
@@ -5901,17 +5931,34 @@ func (s *session) handleServerRequest(id json.RawMessage, method string, params 
 		if cwd == "" {
 			cwd = s.spec.Workdir
 		}
+		baseEnv := s.env
+		if len(baseEnv) == 0 {
+			baseEnv = os.Environ()
+		}
+		termEnv := baseEnv
+		if len(p.Env) > 0 {
+			overrides := make(map[string]string, len(p.Env))
+			for _, kv := range p.Env {
+				if strings.TrimSpace(kv.Name) != "" {
+					overrides[kv.Name] = kv.Value
+				}
+			}
+			termEnv = runtime.BuildEnvFrom(baseEnv, overrides)
+		}
 		termID := fmt.Sprintf("term_%d", s.itemSeq.Add(1))
-		cmd := runtime.Command(context.Background(), p.Command, p.Args...)
-		cmd.Dir = cwd
-		mt := &managedTerm{id: termID, command: fullCmd, cmd: cmd, done: make(chan struct{})}
+		mt := &managedTerm{
+			id:      termID,
+			command: fullCmd,
+			outBuf:  runtime.NewCappedBuffer(p.OutputByteLimit),
+			done:    make(chan struct{}),
+		}
 		lw := &lockedTermWriter{s: s, mt: mt}
-		cmd.Stdout = lw
-		cmd.Stderr = lw
-		if err := cmd.Start(); err != nil {
+		tp, err := runtime.StartTerminal(p.Command, p.Args, cwd, termEnv, lw)
+		if err != nil {
 			replyErr(-32603, err.Error())
 			return
 		}
+		mt.proc = tp
 		s.mu.Lock()
 		s.terminals[termID] = mt
 		s.mu.Unlock()
@@ -5922,26 +5969,25 @@ func (s *session) handleServerRequest(id json.RawMessage, method string, params 
 		termInput := runtime.MarshalToolInput(termInMap)
 		s.emit(runtime.Event{Kind: runtime.EventToolStarted, ItemID: termID, ToolName: "Terminal", Command: fullCmd, Input: termInput})
 		go func() {
-			err := cmd.Wait()
-			if err != nil {
-				if ee, ok := err.(*exec.ExitError); ok {
-					mt.exit = ee.ExitCode()
-				} else {
-					mt.exit = 1
-				}
+			exitCode, waitErr := tp.Wait()
+			if tp.OOMKilled() {
+				s.termOOM.Store(true)
+			}
+			if waitErr != nil && exitCode < 0 {
+				mt.exit = 1
+			} else {
+				mt.exit = exitCode
 			}
 			close(mt.done)
-			mt.mu.Lock()
-			outStr := mt.outBuf.String()
-			mt.mu.Unlock()
-			kept, _ := runtime.KeepOutput(outStr)
+			kept := mt.outBuf.String()
+			tailSnap := mt.outBuf.TailString(16384)
 
 			s.mu.Lock()
 			bg := s.bgTasks[termID]
 			var bgEv *runtime.Event
 			if bg != nil && bg.running {
 				bg.running = false
-				bg.output = tailUTF8(outStr, 16384)
+				bg.output = tailSnap
 				bgStatus := sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED
 				if mt.exit != 0 {
 					bgStatus = sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_FAILED
@@ -5996,10 +6042,7 @@ func (s *session) handleServerRequest(id json.RawMessage, method string, params 
 			replyErr(-32002, "unknown terminalId")
 			return
 		}
-		mt.mu.Lock()
-		outStr := mt.outBuf.String()
-		mt.mu.Unlock()
-		reply(map[string]any{"output": outStr, "truncated": false})
+		reply(map[string]any{"output": mt.outBuf.String(), "truncated": mt.outBuf.Truncated()})
 
 	case "terminal/release", "terminal/kill":
 		var p struct {
@@ -6010,8 +6053,8 @@ func (s *session) handleServerRequest(id json.RawMessage, method string, params 
 		mt := s.terminals[p.TerminalID]
 		delete(s.terminals, p.TerminalID)
 		s.mu.Unlock()
-		if mt != nil && mt.cmd != nil && mt.cmd.Process != nil {
-			_ = mt.cmd.Process.Kill()
+		if mt != nil && mt.proc != nil {
+			mt.proc.Stop()
 		}
 		reply(map[string]any{})
 
@@ -6026,16 +6069,18 @@ type lockedTermWriter struct {
 }
 
 func (w *lockedTermWriter) Write(p []byte) (int, error) {
-	w.mt.mu.Lock()
 	n, err := w.mt.outBuf.Write(p)
+	w.mt.mu.Lock()
 	now := time.Now()
 	shouldEmit := w.mt.promoted && now.Sub(w.mt.lastFlush) >= 250*time.Millisecond
-	var snap string
 	if shouldEmit {
 		w.mt.lastFlush = now
-		snap = tailUTF8(w.mt.outBuf.String(), 16384)
 	}
 	w.mt.mu.Unlock()
+	var snap string
+	if shouldEmit {
+		snap = w.mt.outBuf.TailString(16384)
+	}
 	if shouldEmit && w.s != nil {
 		w.s.mu.Lock()
 		bg := w.s.bgTasks[w.mt.id]

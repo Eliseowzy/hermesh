@@ -369,6 +369,16 @@ func (t *tracked) cpuTicks(rootPid int) (uint64, bool) {
 	return total, anyOK
 }
 
+// snapshotNow records any descendants alive right now before the root or its
+// process group is signalled, so children that called setsid/setpgid since the
+// last periodic scan are not missed after reparenting to init.
+func (t *tracked) snapshotNow() {
+	if t == nil {
+		return
+	}
+	t.update(scanProcs())
+}
+
 // stop kills every remembered descendant still alive and stops tracking.
 func (t *tracked) stop() int {
 	tracker.mu.Lock()

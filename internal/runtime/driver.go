@@ -393,6 +393,13 @@ type LivenessSampler interface {
 	SampleLiveness() (lastOutput time.Time, cpuTicks uint64, hasCPU bool)
 }
 
+// OOMDetector is optionally implemented by Sessions backed by a cgroup-scoped
+// OS process so the kernel can detect Linux cgroup memory guardrail kills both
+// while a turn is running (child tool OOM) and on unexpected session exit.
+type OOMDetector interface {
+	OOMKilled() bool
+}
+
 // MaxBackgroundIdleTTL bounds how long awaited background work can keep an
 // otherwise silent provider process exempt from Supervisor idle reaping.
 const MaxBackgroundIdleTTL = 2 * time.Hour

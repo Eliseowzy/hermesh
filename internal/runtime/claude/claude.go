@@ -707,6 +707,7 @@ func (s *session) Diagnose() runtime.Diagnosis {
 	return d
 }
 func (s *session) SampleLiveness() (time.Time, uint64, bool) { return s.proc.SampleLiveness() }
+func (s *session) OOMKilled() bool                           { return s.proc.OOMKilled() }
 
 func (s *session) writeJSON(v any) error {
 	b, err := json.Marshal(v)

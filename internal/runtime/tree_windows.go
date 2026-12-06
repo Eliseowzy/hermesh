@@ -11,6 +11,7 @@ import (
 type tracked struct{}
 
 func track(pid int) *tracked                    { return &tracked{} }
+func (t *tracked) snapshotNow()                 {}
 func (t *tracked) stop() int                    { return 0 }
 func (t *tracked) running(time.Time) [][]string { return nil }
 func (t *tracked) snapshotBaseline()            {}

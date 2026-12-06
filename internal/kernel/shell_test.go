@@ -11,6 +11,7 @@ import (
 
 	identityv1 "github.com/hermeshai/hermesh/gen/go/hermesh/identity/v1"
 	sessionv1 "github.com/hermeshai/hermesh/gen/go/hermesh/session/v1"
+	"github.com/hermeshai/hermesh/internal/runtime"
 )
 
 func TestParseShellShortcut(t *testing.T) {
@@ -257,5 +258,49 @@ func TestRunCommandStreamsMultilineScriptSilentlyAndCancelsCleanly(t *testing.T)
 	case <-done:
 	case <-time.After(3 * time.Second):
 		t.Fatalf("RunCommand did not terminate promptly on stream cancel")
+	}
+}
+
+func TestOwnerShellShortcutCapsMultiMegabyteOutput(t *testing.T) {
+	if stdruntime.GOOS == "windows" {
+		t.Skip("uses POSIX sh syntax in test command")
+	}
+	ctx := context.Background()
+	eng, _, _ := openTestEngine(t, t.TempDir(), time.Minute)
+	defer eng.Close()
+
+	repo := initGitProject(t)
+	if err := eng.SyncWorkspace("capproj", repo, "main", identityv1.Workspace_WORKSPACE_IN_PLACE, "Cap repo", nil); err != nil {
+		t.Fatal(err)
+	}
+	owner := OwnerPrincipal("dev_owner", "Owner")
+
+	launched, err := eng.StartSession(ctx, owner, &sessionv1.StartSessionRequest{
+		ProjectId:     "capproj",
+		InitialPrompt: "! printf 'HEAD_OK\\n'; dd if=/dev/zero bs=1024 count=2560 2>/dev/null | tr '\\0' 'z'; printf '\\nTAIL_OK\\n'",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	proj := waitForSessionStatus(t, eng, owner, launched.Session.SessionId, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+	var cmdItem *sessionv1.TurnItem
+	for _, it := range proj.Items {
+		if it.Kind == sessionv1.TurnItemKind_TURN_ITEM_KIND_COMMAND_EXECUTION {
+			cmdItem = it
+		}
+	}
+	if cmdItem == nil || !cmdItem.OutputTruncated || cmdItem.OutputSize < 2560*1024 || cmdItem.OutputBlobSha256 == "" {
+		t.Fatalf("expected truncated multi-MiB command item, got %+v", cmdItem)
+	}
+	blobData, _, _, err := eng.Store().GetBlob(cmdItem.OutputBlobSha256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(blobData) > runtime.KeptOutput+128 {
+		t.Fatalf("expected stored blob bounded by KeptOutput (%d), got %d bytes", runtime.KeptOutput, len(blobData))
+	}
+	s := string(blobData)
+	if !strings.HasPrefix(s, "HEAD_OK\n") || !strings.HasSuffix(s, "\nTAIL_OK\n") {
+		t.Fatalf("expected both head and tail preserved in capped blob, len=%d", len(s))
 	}
 }

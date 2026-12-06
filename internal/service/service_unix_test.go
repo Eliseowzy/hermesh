@@ -113,12 +113,79 @@ func TestAtBootWithoutUSER(t *testing.T) {
 }
 
 func TestUnitTextOOMScoreAdjust(t *testing.T) {
+	orig := hasCgroupV2
+	defer func() { hasCgroupV2 = orig }()
+
+	hasCgroupV2 = func() bool { return true }
 	text := unitText("/bin/hermeshd", "/data", nil)
+	if !strings.Contains(text, "OOMPolicy=continue\n") {
+		t.Fatalf("cgroup v2 unit missing OOMPolicy=continue:\n%s", text)
+	}
 	hasOOM := strings.Contains(text, "OOMScoreAdjust=-300")
 	if os.Geteuid() == 0 && !hasOOM {
 		t.Fatalf("root unit missing OOMScoreAdjust=-300:\n%s", text)
 	}
 	if os.Geteuid() != 0 && hasOOM {
 		t.Fatalf("non-root unit should not set negative OOMScoreAdjust:\n%s", text)
+	}
+
+	hasCgroupV2 = func() bool { return false }
+	v1Text := unitText("/bin/hermeshd", "/data", nil)
+	if strings.Contains(v1Text, "OOMPolicy=") {
+		t.Fatalf("cgroup v1 unit should omit OOMPolicy:\n%s", v1Text)
+	}
+}
+
+func TestUpgradeLinuxUnitAddsOOMPolicyInPlace(t *testing.T) {
+	orig := hasCgroupV2
+	defer func() { hasCgroupV2 = orig }()
+	hasCgroupV2 = func() bool { return true }
+
+	home, bin, run := t.TempDir(), t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_RUNTIME_DIR", run)
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	os.MkdirAll(filepath.Join(run, "systemd"), 0o755)
+	os.WriteFile(filepath.Join(run, "systemd", "private"), nil, 0o644)
+
+	calls := filepath.Join(home, "calls")
+	os.WriteFile(filepath.Join(bin, "systemctl"), []byte("#!/bin/sh\necho \"$@\" >> "+calls+"\n"), 0o755)
+
+	oldUnit := `[Unit]
+Description=Hermesh daemon
+After=network-online.target
+
+[Service]
+ExecStart=/bin/hermeshd run --owner --data-dir /data
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
+`
+	unitPath := systemdUnit()
+	os.MkdirAll(filepath.Dir(unitPath), 0o755)
+	if err := os.WriteFile(unitPath, []byte(oldUnit), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := upgradeLinuxUnit(); err != nil {
+		t.Fatalf("upgradeLinuxUnit: %v", err)
+	}
+	gotUnit, _ := os.ReadFile(unitPath)
+	if !strings.Contains(string(gotUnit), "ExecStart=/bin/hermeshd run --owner --data-dir /data\nOOMPolicy=continue\n") {
+		t.Fatalf("unexpected upgraded unit:\n%s", gotUnit)
+	}
+	gotCalls, _ := os.ReadFile(calls)
+	if strings.TrimSpace(string(gotCalls)) != "--user daemon-reload" {
+		t.Fatalf("expected single `--user daemon-reload`, got %q", gotCalls)
+	}
+	// Second run must be an idempotent no-op.
+	if err := upgradeLinuxUnit(); err != nil {
+		t.Fatalf("second upgradeLinuxUnit: %v", err)
+	}
+	gotCalls2, _ := os.ReadFile(calls)
+	if strings.TrimSpace(string(gotCalls2)) != "--user daemon-reload" {
+		t.Fatalf("expected no second daemon-reload, got %q", gotCalls2)
 	}
 }

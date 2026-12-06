@@ -230,11 +230,19 @@ func plistText(bin, dataDir, logDir string, args []string) string {
 `, label, xmlEscape(bin), plistArgs(args), xmlEscape(dataDir), xmlEscape(filepath.Join(logDir, "hermeshd.log")), xmlEscape(filepath.Join(logDir, "hermeshd.log")))
 }
 
+var hasCgroupV2 = func() bool {
+	_, err := os.Stat("/sys/fs/cgroup/cgroup.controllers")
+	return err == nil
+}
+
 // unitText is the systemd unit Install writes.
 func unitText(bin, dataDir string, args []string) string {
-	oom := ""
+	extra := ""
+	if hasCgroupV2() {
+		extra += "OOMPolicy=continue\n"
+	}
 	if os.Geteuid() == 0 {
-		oom = "OOMScoreAdjust=-300\n"
+		extra += "OOMScoreAdjust=-300\n"
 	}
 	return fmt.Sprintf(`[Unit]
 Description=Hermesh daemon
@@ -247,15 +255,22 @@ RestartSec=5
 
 [Install]
 WantedBy=default.target
-`, bin, unitArgs(args), dataDir, oom)
+`, bin, unitArgs(args), dataDir, extra)
 }
 
-// ReloadOldJob updates the launchd job an older version installed, when this
-// process is that service for dataDir. An update replaces only the program and
-// launchd keeps the job as it loaded it, so this corrects the plist and has
-// launchd load it again, which stops this process: true means wait for that.
+// ReloadOldJob updates the service definition an older version installed, when
+// this process is that service for dataDir. On macOS it corrects ProcessType in
+// the launchd plist and reloads the job (true means wait for launchd to stop
+// this process). On Linux it adds missing OOM directives and runs daemon-reload
+// in place without stopping hermeshd.
 func ReloadOldJob(dataDir string) (bool, error) {
-	if runtime.GOOS != "darwin" || !Supervised(dataDir) {
+	if !Supervised(dataDir) {
+		return false, nil
+	}
+	if runtime.GOOS == "linux" {
+		return false, upgradeLinuxUnit()
+	}
+	if runtime.GOOS != "darwin" {
 		return false, nil
 	}
 	const background, interactive = "<key>ProcessType</key><string>Background</string>", "<key>ProcessType</key><string>Interactive</string>"
@@ -283,6 +298,36 @@ exit 1`, "sh", fmt.Sprintf("gui/%d", os.Getuid()), label, path)
 		return false, err
 	}
 	return true, cmd.Process.Release()
+}
+
+func upgradeLinuxUnit() error {
+	path := systemdUnit()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	s := string(b)
+	var add string
+	if hasCgroupV2() && !strings.Contains(s, "OOMPolicy=") {
+		add += "OOMPolicy=continue\n"
+	}
+	if os.Geteuid() == 0 && !strings.Contains(s, "OOMScoreAdjust=") {
+		add += "OOMScoreAdjust=-300\n"
+	}
+	if add == "" || !strings.Contains(s, "Restart=always") {
+		return nil
+	}
+	updated := strings.Replace(s, "Restart=always", add+"Restart=always", 1)
+	if err := os.WriteFile(path, []byte(updated), 0o644); err != nil {
+		return err
+	}
+	if err := userBus(); err != nil {
+		return err
+	}
+	if out, err := exec.Command("systemctl", "--user", "daemon-reload").CombinedOutput(); err != nil {
+		return fmt.Errorf("systemctl --user daemon-reload: %v: %s", err, bytes.TrimSpace(out))
+	}
+	return nil
 }
 
 // Supervised reports whether this process is the installed service for

@@ -13,15 +13,43 @@ import (
 
 func TestWrapCgroupFallbacks(t *testing.T) {
 	// Missing binary must stay unwrapped so StartProc fails synchronously.
-	bin, args := wrapCgroup("/nonexistent-hermesh-binary-12345", []string{"-v"}, "", os.Environ())
-	if bin != "/nonexistent-hermesh-binary-12345" || len(args) != 1 || args[0] != "-v" {
-		t.Fatalf("missing binary was wrapped: bin=%q args=%v", bin, args)
+	bin, args, cg := wrapCgroup("/nonexistent-hermesh-binary-12345", []string{"-v"}, "", os.Environ())
+	if bin != "/nonexistent-hermesh-binary-12345" || len(args) != 1 || args[0] != "-v" || cg != nil {
+		t.Fatalf("missing binary was wrapped: bin=%q args=%v cg=%v", bin, args, cg)
 	}
 
 	// Stripped env without XDG_RUNTIME_DIR must stay unwrapped.
-	bin, args = wrapCgroup("/bin/sh", []string{"-c", "true"}, "", []string{"PATH=/usr/bin:/bin"})
-	if bin != "/bin/sh" || len(args) != 2 {
-		t.Fatalf("env without XDG_RUNTIME_DIR was wrapped: bin=%q args=%v", bin, args)
+	bin, args, cg = wrapCgroup("/bin/sh", []string{"-c", "true"}, "", []string{"PATH=/usr/bin:/bin"})
+	if bin != "/bin/sh" || len(args) != 2 || cg != nil {
+		t.Fatalf("env without XDG_RUNTIME_DIR was wrapped: bin=%q args=%v cg=%v", bin, args, cg)
+	}
+}
+
+func TestParseMemoryEventsAndScopeCleanup(t *testing.T) {
+	if got := parseMemoryEventsOOMKill([]byte("low 0\nhigh 4\nmax 2\noom 0\noom_kill 0\n")); got != 0 {
+		t.Fatalf("expected 0 oom_kill, got %d", got)
+	}
+	if got := parseMemoryEventsOOMKill([]byte("low 0\nhigh 4\nmax 2\noom 1\noom_kill 3\n")); got != 3 {
+		t.Fatalf("expected 3 oom_kill, got %d", got)
+	}
+
+	fakeRoot := t.TempDir()
+	unit := "hermesh-proc-test-99.scope"
+	scopeDir := filepath.Join(fakeRoot, "user.slice", "user-1000.slice", "user@1000.service", agentSliceName, unit)
+	if err := os.MkdirAll(scopeDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(scopeDir, "memory.events"), []byte("oom 1\noom_kill 2\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sc := &cgroupScope{unit: unit, root: fakeRoot, dir: scopeDir}
+	if !sc.oomKilled(0, nil, false) {
+		t.Fatal("expected oomKilled=true from memory.events")
+	}
+	sc.cleanup(0, []string{"PATH="})
+	killBytes, err := os.ReadFile(filepath.Join(scopeDir, "cgroup.kill"))
+	if err != nil || string(killBytes) != "1" {
+		t.Fatalf("expected cgroup.kill=1 written to scope dir, got %q (err=%v)", killBytes, err)
 	}
 }
 
@@ -56,8 +84,8 @@ echo "MAX=$(cat /sys/fs/cgroup$cg/memory.max)"
 	if err := p.Err(); err != nil {
 		t.Fatalf("Wait: %v (stderr=%q)", err, p.StderrTail())
 	}
-	if !strings.Contains(cgroupPath, agentSliceName) || !strings.HasSuffix(cgroupPath, ".scope") {
-		t.Fatalf("expected process inside %s/*.scope, got %q", agentSliceName, cgroupPath)
+	if !strings.Contains(cgroupPath, agentSliceName) || !strings.Contains(cgroupPath, "/hermesh-proc-") || !strings.HasSuffix(cgroupPath, ".scope") {
+		t.Fatalf("expected process inside %s/hermesh-proc-*.scope, got %q", agentSliceName, cgroupPath)
 	}
 	high, err := strconv.ParseUint(strings.TrimSpace(highStr), 10, 64)
 	if err != nil || high == 0 {

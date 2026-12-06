@@ -1,7 +1,6 @@
 package kernel
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -181,7 +180,7 @@ func (e *Engine) execOwnerShellCommand(runCtx context.Context, sess *sessionv1.S
 
 	var (
 		mu       sync.Mutex
-		buf      bytes.Buffer
+		buf      = runtime.NewCappedBuffer(runtime.KeptOutput)
 		dirty    bool
 		stopTick = make(chan struct{})
 		tickDone = make(chan struct{})
@@ -201,10 +200,14 @@ func (e *Engine) execOwnerShellCommand(runCtx context.Context, sess *sessionv1.S
 					continue
 				}
 				dirty = false
-				snap := append([]byte(nil), buf.Bytes()...)
 				mu.Unlock()
+				snap := buf.PreviewBytes(maxInlineToolOutput + 16)
+				total := buf.TotalBytes()
 				preview, trunc := inlineShellPreview(snap)
-				publishItem("running", 0, preview, trunc, "", uint64(len(snap)), false)
+				if buf.Truncated() {
+					trunc = true
+				}
+				publishItem("running", 0, preview, trunc, "", total, false)
 			}
 		}
 	}()
@@ -212,8 +215,8 @@ func (e *Engine) execOwnerShellCommand(runCtx context.Context, sess *sessionv1.S
 	start := time.Now()
 	cmdCtx, cancel := context.WithTimeout(runCtx, defaultOwnerShellTimeout)
 	exitCode, runErr := runtime.RunShellStreaming(cmdCtx, cmd, workdir, e.buildShellEnv(sessionID), func(chunk []byte) {
+		_, _ = buf.Write(chunk)
 		mu.Lock()
-		buf.Write(chunk)
 		dirty = true
 		mu.Unlock()
 	})
@@ -223,15 +226,17 @@ func (e *Engine) execOwnerShellCommand(runCtx context.Context, sess *sessionv1.S
 	<-tickDone
 	dur := time.Since(start)
 
-	mu.Lock()
 	raw := buf.Bytes()
-	mu.Unlock()
+	totalSize := buf.TotalBytes()
+	wasCapped := buf.Truncated()
 
 	if timedOut {
 		note := fmt.Sprintf("\nCommand timed out after %s and was terminated.", defaultOwnerShellTimeout)
 		raw = append(raw, []byte(note)...)
+		totalSize += uint64(len(note))
 	} else if runErr != nil && len(raw) == 0 {
 		raw = []byte(runErr.Error())
+		totalSize = uint64(len(raw))
 	}
 
 	var blobSha string
@@ -241,10 +246,13 @@ func (e *Engine) execOwnerShellCommand(runCtx context.Context, sess *sessionv1.S
 		}
 	}
 	preview, trunc := inlineShellPreview(raw)
+	if wasCapped {
+		trunc = true
+	}
 
 	if runCtx.Err() != nil {
 		if e.bgCtx.Err() == nil {
-			publishItem("failed", -1, preview, trunc, blobSha, uint64(len(raw)), true)
+			publishItem("failed", -1, preview, trunc, blobSha, totalSize, true)
 			cp, cumStat := e.captureTurnCheckpoint(sessionID, runID, curRun.Ordinal, workdir, prevTreeOID)
 			e.finishRunInterrupted(sessionID, runID, "interrupted", cp, cumStat)
 		}
@@ -258,7 +266,7 @@ func (e *Engine) execOwnerShellCommand(runCtx context.Context, sess *sessionv1.S
 			exitCode = -1
 		}
 	}
-	publishItem(status, int32(exitCode), preview, trunc, blobSha, uint64(len(raw)), true)
+	publishItem(status, int32(exitCode), preview, trunc, blobSha, totalSize, true)
 	return formatShellContinuationPrompt(cmd, exitCode, timedOut, dur, raw), false
 }
 

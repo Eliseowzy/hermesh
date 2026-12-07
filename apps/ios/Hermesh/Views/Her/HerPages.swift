@@ -129,6 +129,7 @@ private struct HerModelList: View {
                             Text(chat.models.provider(m.provider).map { "\(m.name) · \($0.name)" } ?? m.name).tag(m.id)
                         }
                     }
+                    .pickerStyle(.navigationLink)
                     .accessibilityIdentifier("her-model")
                     let levels = chat.models.thinkingLevels(s.model)
                     if !levels.isEmpty {

@@ -1124,11 +1124,6 @@ final class AppModel {
     private func apply(_ r: Hermesh_Local_V1_WatchResponse) {
         let known = machines
         if r.reset {
-            machines = []
-            clients = []
-            devices = []
-            projects = []
-            pairings = []
             cursor = relistedCursor(loaded: cursor, first: r.hasNext ? r.next : nil)
             noOlder = !r.hasNext && cursor == nil
             watched = true
@@ -1141,8 +1136,9 @@ final class AppModel {
         }
         let wasRelay = status.relayConnected
         if r.hasStatus {
-            status = r.status
-            relayDownSince = status.relayConnected ? nil : relayDownSince ?? Date()
+            if status != r.status { status = r.status }
+            let nextDown = status.relayConnected ? nil : relayDownSince ?? Date()
+            if relayDownSince != nextDown { relayDownSince = nextDown }
             if !wasRelay && status.relayConnected {
                 her.wakeRetries()
             }
@@ -1160,7 +1156,7 @@ final class AppModel {
         let prevMachineIDs = Set(known.map(\.machineID))
         // Each list is set only when it changed: setting one has every view that reads it drawn again, changed or
         // not, and a message comes at every event of a session that is running.
-        let nextMachines = upsert(machines, holdingState(r.machines, known: heldKnown, relayConnected: status.relayConnected), removed: r.removedMachineIds, key: \.machineID).sorted {
+        let nextMachines = upsert(r.reset ? [] : machines, holdingState(r.machines, known: heldKnown, relayConnected: status.relayConnected), removed: r.removedMachineIds, key: \.machineID).sorted {
             let cmp = $0.machineName.localizedCaseInsensitiveCompare($1.machineName)
             return cmp == .orderedSame ? $0.machineName < $1.machineName : cmp == .orderedAscending
         }
@@ -1181,16 +1177,16 @@ final class AppModel {
         let newlyReadyMachineIDs = machines
             .filter { $0.online && $0.unreachable.isEmpty && !$0.syncing && !prevSyncedReady.contains($0.machineID) }
             .map(\.machineID)
-        let nextClients = upsert(clients, r.clients, removed: r.removedGrantIds, key: \.grantID).sorted { $0.label < $1.label }
+        let nextClients = upsert(r.reset ? [] : clients, r.clients, removed: r.removedGrantIds, key: \.grantID).sorted { $0.label < $1.label }
         if nextClients != clients { clients = nextClients }
-        let nextDevices = upsert(devices, r.devices, removed: r.removedDeviceKeyIds, key: \.keyID)
+        let nextDevices = upsert(r.reset ? [] : devices, r.devices, removed: r.removedDeviceKeyIds, key: \.keyID)
         if nextDevices != devices { devices = nextDevices }
-        let nextProjects = upsert(projects, r.projects, removed: r.removedProjects.map { "\($0.machineID)/\($0.projectID)" }, key: { "\($0.machineID)/\($0.projectID)" })
+        let nextProjects = upsert(r.reset ? [] : projects, r.projects, removed: r.removedProjects.map { "\($0.machineID)/\($0.projectID)" }, key: { "\($0.machineID)/\($0.projectID)" })
         if nextProjects != projects { projects = nextProjects }
         for p in r.pairings { lookedUpPairings.removeValue(forKey: p.code) }
         for code in r.removedPairingCodes { lookedUpPairings.removeValue(forKey: code) }
         lookedUpPairings = lookedUpPairings.filter { !$0.value.hasExpiresAt || $0.value.expiresAt.date > Date() }
-        var nextPairings = upsert(pairings, r.pairings, removed: r.removedPairingCodes, key: \.code)
+        var nextPairings = upsert(r.reset ? [] : pairings, r.pairings, removed: r.removedPairingCodes, key: \.code)
         for p in lookedUpPairings.values where !nextPairings.contains(where: { $0.code == p.code }) {
             nextPairings.append(p)
         }

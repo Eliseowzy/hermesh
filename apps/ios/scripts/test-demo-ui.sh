@@ -83,7 +83,7 @@ if [[ -z "${PREBUILT:-}" ]]; then
     fi
   fi
   echo "› Build app and UI tests ($CONFIG)"
-  SIMULATOR_ONLY=1 xcodebuild build-for-testing "${TEST[@]}" -destination "$DEST" "${EXTRA_BUILD_ARGS[@]}" > "$OUT/build.log" 2>&1
+  SIMULATOR_ONLY=1 xcodebuild build-for-testing "${TEST[@]}" -destination "$DEST" ${EXTRA_BUILD_ARGS[@]+"${EXTRA_BUILD_ARGS[@]}"} > "$OUT/build.log" 2>&1
   if [[ "$SUITE" == compile ]]; then
     exit 0
   fi

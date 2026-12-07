@@ -263,6 +263,7 @@ final class HerChat {
             #endif
             #if targetEnvironment(simulator)
             if DemoService.herReentryRepro { return demo.reentryHer }
+            if DemoService.selectionRegression { return demo.selectionHer }
             if DemoService.perfSuite { return demo.perfHer }
             #endif
             return demo.herReview

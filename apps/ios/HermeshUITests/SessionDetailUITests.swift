@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// Regression tests for iPhone session detail (Overview / Progress -> Session Detail & Drawer -> Session Detail):
@@ -16,7 +17,9 @@ final class SessionDetailUITests: XCTestCase {
         continueAfterFailure = false
         if name.contains("testSwitchingHeavySessionsNeverRendersBlank")
             || name.contains("testPaginationAndNoCompletedReplayOnSwitchAndReentry")
-            || name.contains("testLightboxSaveToPhotosDoesNotCrash") {
+            || name.contains("testLightboxSaveToPhotosDoesNotCrash")
+            || name.contains("testNestedListAndMarkdownSelectionPixelAlignmentDragAndCopy")
+            || name.contains("testCrossParagraphHandleDragQuoteMarkDetailsAndHerBubbleSelection") {
             return
         }
         app.launchArguments = [
@@ -582,6 +585,12 @@ final class SessionDetailUITests: XCTestCase {
         let shot1 = app.buttons["session-image-shot-1.png"].firstMatch
         for _ in 0 ..< 5 where !shot1.exists || !shot1.isHittable { app.swipeUp() }
         XCTAssertTrue(shot1.waitForExistence(timeout: 15), "session inline image")
+        if shot1.frame.midY < 140 {
+            let s = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+            let e = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.58))
+            s.press(forDuration: 0.08, thenDragTo: e, withVelocity: .slow, thenHoldForDuration: 0.35)
+            waitForStableY(shot1)
+        }
         shot1.tap()
         XCTAssertTrue(lb.waitForExistence(timeout: 10), "Lightbox for session picture")
         app.buttons["lightbox-more"].tap()
@@ -593,6 +602,776 @@ final class SessionDetailUITests: XCTestCase {
         XCTAssertEqual(app.state, .runningForeground, "app stays alive after saving session picture to Photos")
         app.buttons["lightbox-close"].tap()
         XCTAssertTrue(lb.waitForNonExistence(timeout: 5))
+    }
+
+    // MARK: - Selection Alignment, Handle Dragging, and Copy Regression Suite
+
+    private struct SelectionPixelReport {
+        var highlightBounds: CGRect = .null
+        var rowRanges: [ClosedRange<CGFloat>] = []
+        var gutterHighlightPixels = 0
+        var totalHighlightPixels = 0
+        var startKnob: CGPoint?
+        var endKnob: CGPoint?
+    }
+
+    /// Compares `before` (unselected) and `after` (selected) screenshots in screen-point coordinates, separating
+    /// opaque selection handles from translucent selection highlight rectangles and counting any highlight pixels
+    /// that leaked into `leftGutter` (e.g. left of a nested list item's text column).
+    private func inspectSelectionPixels(
+        before: UIImage,
+        after: UIImage,
+        in region: CGRect,
+        leftGutter: CGRect? = nil,
+        excluded: [CGRect] = [],
+        whiteTint: Bool = false
+    ) -> SelectionPixelReport {
+        var report = SelectionPixelReport()
+        guard let cg0 = before.cgImage, let cg1 = after.cgImage,
+              cg0.width == cg1.width, cg0.height == cg1.height,
+              before.size.width > 0, before.size.height > 0 else { return report }
+        let w = cg0.width, h = cg0.height
+        let scale = CGFloat(w) / before.size.width
+        let space = CGColorSpaceCreateDeviceRGB()
+        let info = CGImageAlphaInfo.premultipliedLast.rawValue
+        var buf0 = [UInt8](repeating: 0, count: w * h * 4)
+        var buf1 = [UInt8](repeating: 0, count: w * h * 4)
+        guard let ctx0 = CGContext(data: &buf0, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: space, bitmapInfo: info),
+              let ctx1 = CGContext(data: &buf1, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: space, bitmapInfo: info)
+        else { return report }
+        ctx0.draw(cg0, in: CGRect(x: 0, y: 0, width: w, height: h))
+        ctx1.draw(cg1, in: CGRect(x: 0, y: 0, width: w, height: h))
+
+        let pxRegion = CGRect(x: region.minX * scale, y: region.minY * scale, width: region.width * scale, height: region.height * scale)
+            .intersection(CGRect(x: 0, y: 0, width: CGFloat(w), height: CGFloat(h))).integral
+        guard !pxRegion.isNull, !pxRegion.isEmpty else { return report }
+        let pxExcluded = excluded.map { CGRect(x: $0.minX * scale, y: $0.minY * scale, width: $0.width * scale, height: $0.height * scale) }
+        let pxGutter = leftGutter.map { CGRect(x: $0.minX * scale, y: $0.minY * scale, width: $0.width * scale, height: $0.height * scale) }
+
+        let minRowHighlightPx = max(6, Int(8 * scale))
+        let rx0 = Int(pxRegion.minX), rx1 = Int(pxRegion.maxX)
+        let ry0 = Int(pxRegion.minY), ry1 = Int(pxRegion.maxY)
+        let rw = max(1, rx1 - rx0), rh = max(1, ry1 - ry0)
+        var handleMask = [Bool](repeating: false, count: rw * rh)
+        var handlePts: [(x: Int, y: Int)] = []
+
+        // Pass 1: locate opaque lollipop handle pixels (knobs + stems) so we can exclude their 2.5pt anti-aliased
+        // perimeter rim from highlight bounds and gutter bleed counts.
+        for py in ry0 ..< ry1 {
+            for px in rx0 ..< rx1 {
+                let off = (py * w + px) * 4
+                let r0 = Int(buf0[off]), b0 = Int(buf0[off + 2])
+                let r1 = Int(buf1[off]), g1 = Int(buf1[off + 1]), b1 = Int(buf1[off + 2])
+                let dr = r1 - r0, db = b1 - b0
+                let isHandle: Bool
+                if whiteTint {
+                    isHandle = r1 >= 232 && g1 >= 232 && b1 >= 232 && dr >= 70
+                } else {
+                    let blueGain = db - dr
+                    isHandle = b1 >= 185 && (b1 - r1) >= 115 && blueGain >= 105
+                }
+                if isHandle {
+                    handlePts.append((px, py))
+                    handleMask[(py - ry0) * rw + (px - rx0)] = true
+                }
+            }
+        }
+
+        let rimRadius = max(2, Int(ceil(2.5 * scale)))
+        func nearHandle(_ px: Int, _ py: Int) -> Bool {
+            guard !handlePts.isEmpty else { return false }
+            let lx = px - rx0, ly = py - ry0
+            let yLo = max(0, ly - rimRadius), yHi = min(rh - 1, ly + rimRadius)
+            let xLo = max(0, lx - rimRadius), xHi = min(rw - 1, lx + rimRadius)
+            for ny in yLo ... yHi {
+                let base = ny * rw
+                for nx in xLo ... xHi where handleMask[base + nx] {
+                    return true
+                }
+            }
+            return false
+        }
+
+        // Pass 2: measure pure translucent highlight bands (excluding edit menu glass & handle anti-aliased rims).
+        var minHX = Int.max, maxHX = Int.min, minHY = Int.max, maxHY = Int.min
+        var firstRowMinHX = Int.max
+        var lastRowMaxHX = Int.min
+        var activeRowStart: Int?
+
+        for py in ry0 ..< ry1 {
+            var rowCount = 0
+            var rowMinX = Int.max
+            var rowMaxX = Int.min
+            for px in rx0 ..< rx1 {
+                if nearHandle(px, py) { continue }
+                let pt = CGPoint(x: CGFloat(px) + 0.5, y: CGFloat(py) + 0.5)
+                if pxExcluded.contains(where: { $0.contains(pt) }) { continue }
+                let off = (py * w + px) * 4
+                let r0 = Int(buf0[off]), g0 = Int(buf0[off + 1]), b0 = Int(buf0[off + 2])
+                let r1 = Int(buf1[off]), g1 = Int(buf1[off + 1]), b1 = Int(buf1[off + 2])
+                let dr = r1 - r0, dg = g1 - g0, db = b1 - b0
+
+                let isHighlight: Bool
+                if whiteTint {
+                    isHighlight = dr >= 14 && dg >= 12
+                } else {
+                    let blueGain = db - dr
+                    isHighlight = blueGain >= 14 && (b1 - r1) >= 12
+                }
+                if isHighlight {
+                    rowCount += 1
+                    rowMinX = min(rowMinX, px)
+                    rowMaxX = max(rowMaxX, px)
+                    report.totalHighlightPixels += 1
+                    if let g = pxGutter, g.contains(pt) {
+                        report.gutterHighlightPixels += 1
+                    }
+                }
+            }
+            if rowCount >= minRowHighlightPx {
+                if minHY == Int.max || py <= minHY + Int(4 * scale) {
+                    firstRowMinHX = min(firstRowMinHX, rowMinX)
+                }
+                if maxHY == Int.min || py >= maxHY - Int(4 * scale) {
+                    if maxHY == Int.min || py > maxHY + Int(4 * scale) {
+                        lastRowMaxHX = rowMaxX
+                    } else {
+                        lastRowMaxHX = max(lastRowMaxHX, rowMaxX)
+                    }
+                }
+                minHX = min(minHX, rowMinX)
+                maxHX = max(maxHX, rowMaxX)
+                minHY = min(minHY, py)
+                maxHY = max(maxHY, py)
+                if activeRowStart == nil { activeRowStart = py }
+            } else if let start = activeRowStart {
+                if CGFloat(py - start) >= 6 * scale {
+                    report.rowRanges.append((CGFloat(start) / scale) ... (CGFloat(py) / scale))
+                }
+                activeRowStart = nil
+            }
+        }
+        if let start = activeRowStart, CGFloat(ry1 - start) >= 6 * scale {
+            report.rowRanges.append((CGFloat(start) / scale) ... (CGFloat(ry1) / scale))
+        }
+        if minHX <= maxHX, minHY <= maxHY {
+            report.highlightBounds = CGRect(
+                x: CGFloat(minHX) / scale,
+                y: CGFloat(minHY) / scale,
+                width: CGFloat(maxHX - minHX + 1) / scale,
+                height: CGFloat(maxHY - minHY + 1) / scale
+            )
+        }
+        if !handlePts.isEmpty, minHY <= maxHY {
+            let knobBand = Int(13 * scale)
+            let topCandidates = handlePts.filter { $0.y <= minHY + Int(8 * scale) }
+            if let topY = topCandidates.map(\.y).min() {
+                let topCluster = topCandidates.filter { $0.y <= topY + knobBand }
+                let cx = CGFloat(topCluster.map(\.x).reduce(0, +)) / CGFloat(topCluster.count) / scale
+                let cy = CGFloat(topCluster.map(\.y).reduce(0, +)) / CGFloat(topCluster.count) / scale
+                report.startKnob = CGPoint(x: cx, y: cy)
+            }
+            let botCandidates = handlePts.filter { $0.y >= maxHY - Int(8 * scale) }
+            if let botY = botCandidates.map(\.y).max() {
+                let botCluster = botCandidates.filter { $0.y >= botY - knobBand }
+                let cx = CGFloat(botCluster.map(\.x).reduce(0, +)) / CGFloat(botCluster.count) / scale
+                let cy = CGFloat(botCluster.map(\.y).reduce(0, +)) / CGFloat(botCluster.count) / scale
+                report.endKnob = CGPoint(x: cx, y: cy)
+            }
+        }
+        if !report.highlightBounds.isNull {
+            if report.startKnob == nil {
+                let startX = firstRowMinHX < Int.max ? CGFloat(firstRowMinHX) / scale : report.highlightBounds.minX
+                report.startKnob = CGPoint(x: startX + 1, y: report.highlightBounds.minY - 6)
+            }
+            if report.endKnob == nil {
+                let endX = lastRowMaxHX > Int.min ? CGFloat(lastRowMaxHX) / scale : report.highlightBounds.maxX
+                report.endKnob = CGPoint(x: endX - 1, y: report.highlightBounds.maxY + 6)
+            }
+        }
+        return report
+    }
+
+    private func currentEditMenuExclusionRects() -> [CGRect] {
+        var out: [CGRect] = []
+        let items = app.menuItems.allElementsBoundByIndex.filter(\.exists)
+        if !items.isEmpty {
+            let union = items.map(\.frame).reduce(CGRect.null) { $0.union($1) }
+            if !union.isNull {
+                out.append(union.insetBy(dx: -36, dy: -2))
+            }
+        }
+        return out
+    }
+
+    private func attachShot(_ image: UIImage, named title: String) {
+        let att = XCTAttachment(image: image)
+        att.name = title
+        att.lifetime = .keepAlways
+        add(att)
+    }
+
+    private func settledEditMenuItem(_ title: String, timeout: TimeInterval = 12) -> XCUIElement? {
+        var last: CGRect?
+        var checks = 0
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if let item = [app.menuItems[title], app.buttons[title]].first(where: { $0.exists && $0.isHittable }) {
+                let frame = item.frame
+                if let last, abs(last.minX - frame.minX) < 1, abs(last.minY - frame.minY) < 1 {
+                    return item
+                }
+                last = frame
+                usleep(150_000)
+                continue
+            }
+            last = nil
+            checks += 1
+            if checks >= 3, checks % 4 == 0 {
+                let visible = app.menuItems.allElementsBoundByIndex.filter(\.isHittable).sorted { $0.frame.minX < $1.frame.minX }
+                if let right = visible.last {
+                    let rowY = right.frame.midY
+                    let chevrons = app.buttons.allElementsBoundByIndex.filter {
+                        $0.isHittable && abs($0.frame.midY - rowY) < 18 && $0.frame.minX >= right.frame.maxX - 8 && $0.frame.width < 60
+                    }
+                    if let next = chevrons.min(by: { $0.frame.minX < $1.frame.minX }) {
+                        next.tap()
+                    } else if let left = visible.first, right.frame.minX > left.frame.minX + 20 {
+                        right.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                            .press(forDuration: 0.02, thenDragTo: left.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+                    }
+                }
+            }
+            usleep(150_000)
+        }
+        return nil
+    }
+
+    private func pressAt(_ point: CGPoint, duration: TimeInterval = 0.75) {
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: point.x, dy: point.y))
+            .press(forDuration: duration)
+    }
+
+    private func dragPoint(from start: CGPoint, to end: CGPoint) {
+        let c0 = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: start.x, dy: start.y))
+        let c1 = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: end.x, dy: end.y))
+        c0.press(forDuration: 0.14, thenDragTo: c1, withVelocity: .slow, thenHoldForDuration: 0.18)
+    }
+
+    /// Reads the copied clipboard string inside `Hermesh.app` itself by pasting into `composer` (avoiding iOS's
+    /// cross-process UIPasteboard permission alert), then clears `composer` and dismisses the keyboard.
+    private func readClipboardViaComposer(_ composerID: String = "thread-composer") -> String {
+        let field = app.descendants(matching: .any)[composerID].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 8), composerID)
+        func menuAction(_ title: String) -> XCUIElement? {
+            [app.menuItems[title], app.buttons[title]].first { $0.exists && $0.isHittable }
+        }
+        field.tap()
+        _ = app.keyboards.firstMatch.waitForExistence(timeout: 4)
+        for _ in 0 ..< 4 where menuAction("粘贴") == nil {
+            field.tap()
+            if !waitUntil(timeout: 1.2, { menuAction("粘贴") != nil }) {
+                field.press(forDuration: 0.9)
+            }
+            _ = waitUntil(timeout: 2.0) { menuAction("粘贴") != nil }
+        }
+        guard let paste = menuAction("粘贴") else {
+            XCTFail("Paste menu item not found in \(composerID)")
+            return ""
+        }
+        paste.tap()
+        usleep(300_000)
+        let pasted = (field.value as? String) ?? ""
+
+        // Clear composer so subsequent checks start clean.
+        for _ in 0 ..< 3 where menuAction("全选") == nil {
+            field.press(forDuration: 0.9)
+            _ = waitUntil(timeout: 1.8) { menuAction("全选") != nil }
+        }
+        if let selectAll = menuAction("全选") {
+            selectAll.tap()
+            usleep(150_000)
+            field.typeText(XCUIKeyboardKey.delete.rawValue)
+        }
+        _ = waitUntil(timeout: 3) {
+            let v = (field.value as? String) ?? ""
+            return v.isEmpty || v == field.placeholderValue
+        }
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.28)).tap()
+        _ = app.keyboards.firstMatch.waitForNonExistence(timeout: 4)
+        usleep(250_000)
+        return pasted
+    }
+
+    private func waitForStableY(_ element: XCUIElement, timeout: TimeInterval = 3.0) {
+        var prev = element.frame.minY
+        _ = waitUntil(timeout: timeout) {
+            usleep(220_000)
+            let cur = element.frame.minY
+            defer { prev = cur }
+            return abs(cur - prev) < 0.5
+        }
+    }
+
+    /// End-to-end pixel alignment, handle dragging, and clipboard verification across nested lists (the exact mobile
+    /// bug report layout), headings, GFM inline HTML (`<sup>`/`<kbd>`), inline code, task lists, callouts, and owner bubbles.
+    func testNestedListAndMarkdownSelectionPixelAlignmentDragAndCopy() throws {
+        app.launchArguments = [
+            "-AppleLanguages", "(zh-Hans)",
+            "-AppleLocale", "zh_CN",
+            "-DemoDarkAppearance",
+            "-DemoSelectionRegression",
+        ]
+        app.launch()
+        let tryDemo = app.buttons["try-demo"]
+        XCTAssertTrue(tryDemo.waitForExistence(timeout: 15), "try-demo")
+        tryDemo.tap()
+
+        openSessionFromDrawer("Release Audit Selection")
+        let selecting = app.textViews["selecting-text"]
+        let winFrame = app.windows.firstMatch.frame
+
+        // Scroll slightly if needed so the entire nested list section sits comfortably inside the middle viewport.
+        let heading = text(beginningWith: "发版前各端核对清单")
+        let androidItem = text(beginningWith: "Android / Android TV / Windows:")
+        let hongmengItem = text(beginningWith: "鸿蒙：从未单独发布")
+        let macTranscoder = text(beginningWith: "Mac 转码器：无改动")
+        XCTAssertTrue(androidItem.waitForExistence(timeout: 10), "nested Android list item")
+        XCTAssertTrue(hongmengItem.waitForExistence(timeout: 10), "nested HarmonyOS list item")
+        waitForStableY(androidItem)
+        for _ in 0 ..< 4 where androidItem.frame.maxY > winFrame.height - 180 {
+            let s = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.68))
+            let e = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.46))
+            s.press(forDuration: 0.08, thenDragTo: e, withVelocity: .slow, thenHoldForDuration: 0.35)
+            usleep(350_000)
+        }
+        for _ in 0 ..< 4 where androidItem.frame.minY < 160 {
+            let s = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.38))
+            let e = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.58))
+            s.press(forDuration: 0.08, thenDragTo: e, withVelocity: .slow, thenHoldForDuration: 0.35)
+            usleep(350_000)
+        }
+        waitForStableY(androidItem)
+
+        let replyLeft = heading.exists ? heading.frame.minX : 16
+        let macFrame = macTranscoder.frame
+        let androidFrame = androidItem.frame
+        let hongmengFrame = hongmengItem.frame
+        XCTAssertGreaterThan(androidFrame.minX, replyLeft + 30, "nested list text column is indented past outer and inner markers")
+        XCTAssertGreaterThan(androidFrame.height, 42, "nested Android item wraps across multiple lines: \(androidFrame)")
+
+        let beforeNested = app.screenshot().image
+        attachShot(beforeNested, named: "1-Before nested list selection")
+
+        // 1. Touch-and-hold on line 1 of the nested Android list item (below heading, GFM HTML, and prior nested list).
+        pressAt(CGPoint(x: androidFrame.minX + 22, y: androidFrame.minY + 12))
+        XCTAssertFalse(app.buttons["选择文本"].exists, "no intermediate Select Text popup")
+        XCTAssertTrue(selecting.waitForExistence(timeout: 8), "selecting-text active on nested list item")
+        usleep(400_000)
+
+        let initialPicked = (selecting.value as? String) ?? ""
+        XCTAssertTrue(!initialPicked.isEmpty && "Android / Android TV / Windows".contains(initialPicked),
+                      "pressing line 1 of Android item must select Android words, not upper item (got “\(initialPicked)”)")
+        XCTAssertFalse(initialPicked.contains("转码器") || initialPicked.contains("0.33.1"),
+                       "must not drift into upper list item: \(initialPicked)")
+
+        let afterInitial = app.screenshot().image
+        attachShot(afterInitial, named: "2-Nested list initial word selection")
+        let scanRegion = CGRect(
+            x: max(4, replyLeft - 4),
+            y: max(92, macFrame.minY - 16),
+            width: winFrame.width - 40 - max(4, replyLeft - 4),
+            height: hongmengFrame.maxY - max(92, macFrame.minY - 16) + 28
+        )
+        let leftGutter = CGRect(
+            x: max(4, replyLeft - 2),
+            y: androidFrame.minY - 2,
+            width: max(6, androidFrame.minX - max(4, replyLeft - 2) - 4),
+            height: hongmengFrame.maxY - androidFrame.minY + 6
+        )
+        let initialDiff = inspectSelectionPixels(
+            before: beforeNested,
+            after: afterInitial,
+            in: scanRegion,
+            leftGutter: leftGutter,
+            excluded: currentEditMenuExclusionRects()
+        )
+        XCTAssertFalse(initialDiff.highlightBounds.isNull, "blue selection highlight pixels detected")
+        XCTAssertEqual(initialDiff.highlightBounds.minY, androidFrame.minY, accuracy: 4.5,
+                       "line 1 selection highlight top must align with Android text frame top (\(androidFrame.minY)), got \(initialDiff.highlightBounds)")
+        XCTAssertLessThanOrEqual(initialDiff.highlightBounds.maxY, androidFrame.minY + 34,
+                                 "single-word line 1 selection must stay on line 1, got \(initialDiff.highlightBounds)")
+        XCTAssertEqual(initialDiff.gutterHighlightPixels, 0,
+                       "no highlight pixels may leak into left bullet gutter on line 1")
+
+        // 2. Drag the end lollipop handle onto line 2 of the nested Android item (exact 2-line wrapped case from bug screenshot).
+        // Empirical iOS 27 handle calibration: `ΔcaretY ≈ Δy - 43pt` (`fingerEndY ≈ targetCaretMidY + 64pt`).
+        let knob1 = try XCTUnwrap(initialDiff.endKnob, "end handle knob for line 1 selection")
+        let line2Target = CGPoint(x: min(androidFrame.minX + 145, winFrame.width - 80), y: knob1.y + 70)
+        dragPoint(from: knob1, to: line2Target)
+        usleep(450_000)
+
+        let wrappedPicked = (selecting.value as? String) ?? ""
+        XCTAssertTrue(wrappedPicked.contains("Android") && (wrappedPicked.contains("改动") || wrappedPicked.contains("版本") || wrappedPicked.contains("0.11.0")),
+                      "dragging handle to line 2 must select across wrapped lines (got “\(wrappedPicked)”)")
+        XCTAssertFalse(wrappedPicked.contains("•"), "selected words must strip list bullet markers: \(wrappedPicked)")
+
+        let afterWrappedDrag = app.screenshot().image
+        attachShot(afterWrappedDrag, named: "3-Nested list 2-line wrapped drag selection")
+        let wrappedDiff = inspectSelectionPixels(
+            before: beforeNested,
+            after: afterWrappedDrag,
+            in: scanRegion,
+            leftGutter: leftGutter,
+            excluded: currentEditMenuExclusionRects()
+        )
+        XCTAssertFalse(wrappedDiff.highlightBounds.isNull, "wrapped 2-line highlight detected")
+        XCTAssertEqual(wrappedDiff.highlightBounds.minY, androidFrame.minY, accuracy: 4.5,
+                       "wrapped highlight top stays aligned with Android line 1 (\(androidFrame.minY)), got \(wrappedDiff.highlightBounds)")
+        XCTAssertLessThanOrEqual(wrappedDiff.highlightBounds.maxY, androidFrame.maxY + 4.5,
+                                 "wrapped highlight inside Android item must not shift down into HarmonyOS item (\(androidFrame.maxY)), got \(wrappedDiff.highlightBounds)")
+        XCTAssertGreaterThanOrEqual(wrappedDiff.highlightBounds.minX, androidFrame.minX - 4.5,
+                                    "wrapped line 2 highlight left edge (\(wrappedDiff.highlightBounds.minX)) must stay aligned with indented text column (\(androidFrame.minX))")
+        XCTAssertEqual(wrappedDiff.gutterHighlightPixels, 0,
+                       "wrapped list selection must paint 0 blue highlight pixels in the left indent/bullet gutter")
+
+        // 3. Drag the end handle further down across list items into the HarmonyOS item, then Copy & verify clipboard!
+        let knob2 = try XCTUnwrap(wrappedDiff.endKnob, "end handle knob after wrapped drag")
+        let crossItemTarget = CGPoint(x: min(hongmengFrame.minX + 165, winFrame.width - 70), y: hongmengFrame.midY + 62)
+        dragPoint(from: knob2, to: crossItemTarget)
+        usleep(450_000)
+
+        let crossItemPicked = (selecting.value as? String) ?? ""
+        XCTAssertTrue(crossItemPicked.contains("Android") && crossItemPicked.contains("0.2.0") && crossItemPicked.contains("鸿蒙"),
+                      "dragging across nested list items must span Android through HarmonyOS (got “\(crossItemPicked)”)")
+        XCTAssertFalse(crossItemPicked.contains("•"), "cross-item selection must omit bullet markers: \(crossItemPicked)")
+
+        let afterCrossItem = app.screenshot().image
+        attachShot(afterCrossItem, named: "4-Cross-list-item drag selection")
+        let crossItemDiff = inspectSelectionPixels(
+            before: beforeNested,
+            after: afterCrossItem,
+            in: scanRegion,
+            leftGutter: leftGutter,
+            excluded: currentEditMenuExclusionRects()
+        )
+        XCTAssertGreaterThanOrEqual(crossItemDiff.highlightBounds.maxY, hongmengFrame.minY + 10,
+                                    "highlight reaches HarmonyOS item")
+        XCTAssertLessThanOrEqual(crossItemDiff.highlightBounds.maxY, hongmengFrame.maxY + 5,
+                                 "highlight bottom aligns with HarmonyOS item bottom (\(hongmengFrame.maxY)), got \(crossItemDiff.highlightBounds)")
+        XCTAssertEqual(crossItemDiff.gutterHighlightPixels, 0,
+                       "cross-item selection must still leave the left bullet gutter completely clear")
+
+        let beforePasteCount = UIPasteboard.general.changeCount
+        let copyBtn = try XCTUnwrap(settledEditMenuItem("拷贝"), "Copy in edit menu")
+        copyBtn.tap()
+        XCTAssertTrue(waitUntil(timeout: 5) { UIPasteboard.general.changeCount != beforePasteCount }, "Copy updated clipboard")
+        let pastedCrossList = readClipboardViaComposer()
+        XCTAssertTrue(selecting.waitForNonExistence(timeout: 5), "focusing composer cleared active text selection")
+        XCTAssertEqual(pastedCrossList, crossItemPicked, "copied text matches exact dragged cross-list selection without markers")
+
+        // 4. Task list item & Callout (`> [!NOTE]`) below all headings and nested lists: verify zero cumulative drift!
+        let taskItem = text(beginningWith: "待确认移动端版本号递增策略")
+        let calloutBody = text(beginningWith: "提示框说明：若本轮暂不递增")
+        for _ in 0 ..< 4 where !calloutBody.exists || calloutBody.frame.maxY > winFrame.height - 130 {
+            let s = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.68))
+            let e = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.44))
+            s.press(forDuration: 0.08, thenDragTo: e, withVelocity: .slow, thenHoldForDuration: 0.35)
+            usleep(350_000)
+        }
+        XCTAssertTrue(taskItem.exists && calloutBody.exists, "task item and callout visible")
+        waitForStableY(calloutBody)
+        let taskFrame = taskItem.frame
+        let calloutFrame = calloutBody.frame
+        let beforeBottom = app.screenshot().image
+
+        pressAt(CGPoint(x: taskFrame.minX + 36, y: taskFrame.midY))
+        XCTAssertTrue(selecting.waitForExistence(timeout: 8), "selected task list item")
+        usleep(350_000)
+        let taskPicked = (selecting.value as? String) ?? ""
+        XCTAssertTrue(!taskPicked.isEmpty && "待确认移动端版本号递增策略".contains(taskPicked),
+                      "task list selection landed on exact task words (got “\(taskPicked)”)")
+        XCTAssertFalse(taskPicked.contains("☐") || taskPicked.contains("☑"), "task checkbox excluded from words")
+        let taskDiff = inspectSelectionPixels(
+            before: beforeBottom,
+            after: app.screenshot().image,
+            in: CGRect(x: 8, y: taskFrame.minY - 18, width: winFrame.width - 64, height: taskFrame.height + 36),
+            leftGutter: CGRect(x: 8, y: taskFrame.minY, width: max(4, taskFrame.minX - 12), height: taskFrame.height),
+            excluded: currentEditMenuExclusionRects()
+        )
+        XCTAssertEqual(taskDiff.highlightBounds.minY, taskFrame.minY, accuracy: 4.5, "task list highlight Y aligned")
+        XCTAssertEqual(taskDiff.gutterHighlightPixels, 0, "task list checkbox gutter untouched")
+
+        // Tap into Callout (`> [!NOTE]`) after clearing task selection, drag handle across callout lines, and Copy.
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.28)).tap()
+        XCTAssertTrue(selecting.waitForNonExistence(timeout: 5))
+        usleep(250_000)
+        let beforeCallout = app.screenshot().image
+
+        pressAt(CGPoint(x: calloutFrame.minX + 30, y: calloutFrame.minY + 12))
+        XCTAssertTrue(selecting.waitForExistence(timeout: 8), "selected inside callout")
+        usleep(350_000)
+        let calloutDiff1 = inspectSelectionPixels(
+            before: beforeCallout,
+            after: app.screenshot().image,
+            in: CGRect(x: 8, y: calloutFrame.minY - 14, width: winFrame.width - 64, height: calloutFrame.height + 28),
+            leftGutter: CGRect(x: 8, y: calloutFrame.minY, width: max(4, calloutFrame.minX - 12), height: calloutFrame.height),
+            excluded: currentEditMenuExclusionRects()
+        )
+        if let endKnob = calloutDiff1.endKnob, calloutFrame.height > 34 {
+            dragPoint(from: endKnob, to: CGPoint(x: min(endKnob.x + 42, calloutFrame.maxX - 24), y: endKnob.y + 64))
+            usleep(350_000)
+        }
+        let calloutPicked = (selecting.value as? String) ?? ""
+        XCTAssertTrue(calloutPicked.contains("提示") || calloutPicked.contains("说明") || calloutPicked.contains("0.11.0"),
+                      "callout selection words: \(calloutPicked)")
+        let afterCallout = app.screenshot().image
+        attachShot(afterCallout, named: "5-Callout multi-line selection")
+        let calloutDiff2 = inspectSelectionPixels(
+            before: beforeCallout,
+            after: afterCallout,
+            in: CGRect(x: 8, y: calloutFrame.minY - 14, width: winFrame.width - 64, height: calloutFrame.height + 28),
+            leftGutter: CGRect(x: 8, y: calloutFrame.minY, width: max(4, calloutFrame.minX - 12), height: calloutFrame.height),
+            excluded: currentEditMenuExclusionRects()
+        )
+        XCTAssertEqual(calloutDiff2.highlightBounds.minY, calloutFrame.minY, accuracy: 4.5, "callout highlight Y aligned")
+        XCTAssertEqual(calloutDiff2.gutterHighlightPixels, 0, "callout left border gutter clear")
+        let beforeCalloutPaste = UIPasteboard.general.changeCount
+        try XCTUnwrap(settledEditMenuItem("拷贝")).tap()
+        XCTAssertTrue(waitUntil(timeout: 5) { UIPasteboard.general.changeCount != beforeCalloutPaste })
+        XCTAssertEqual(readClipboardViaComposer(), calloutPicked, "callout Copy matches selected text")
+        XCTAssertFalse(selecting.exists)
+
+        // 5. Scroll back to top and verify Owner's multi-line blue PromptBubble selection, handle drag, and Copy!
+        let ownerPrompt = text(beginningWith: "请帮我核对 v0.7.1 各平台发版状态")
+        for _ in 0 ..< 5 where !ownerPrompt.exists || ownerPrompt.frame.minY < 135 {
+            scrollUpConversation(times: 1)
+        }
+        XCTAssertTrue(ownerPrompt.waitForExistence(timeout: 8), "owner multi-line prompt bubble")
+        waitForStableY(ownerPrompt)
+        let ownerFrame = ownerPrompt.frame
+        let beforeOwner = app.screenshot().image
+
+        pressAt(CGPoint(x: ownerFrame.minX + 36, y: ownerFrame.minY + 12))
+        XCTAssertTrue(selecting.waitForExistence(timeout: 8), "selected inside owner prompt bubble")
+        usleep(350_000)
+        let ownerDiff1 = inspectSelectionPixels(
+            before: beforeOwner,
+            after: app.screenshot().image,
+            in: ownerFrame.insetBy(dx: -8, dy: -16),
+            excluded: currentEditMenuExclusionRects(),
+            whiteTint: true
+        )
+        if let knob = ownerDiff1.endKnob {
+            dragPoint(from: knob, to: CGPoint(x: min(knob.x + 40, ownerFrame.maxX - 20), y: knob.y + 64))
+            usleep(350_000)
+        }
+        let ownerPicked = (selecting.value as? String) ?? ""
+        XCTAssertFalse(ownerPicked.isEmpty, "owner prompt selection non-empty")
+        attachShot(app.screenshot().image, named: "6-Owner multi-line bubble selection")
+        let beforeOwnerPaste = UIPasteboard.general.changeCount
+        try XCTUnwrap(settledEditMenuItem("拷贝")).tap()
+        XCTAssertTrue(waitUntil(timeout: 5) { UIPasteboard.general.changeCount != beforeOwnerPaste })
+        XCTAssertEqual(readClipboardViaComposer(), ownerPicked, "owner bubble Copy matches selected words")
+        XCTAssertFalse(selecting.exists)
+    }
+
+    /// End-to-end verification of cross-paragraph handle dragging, 6-line mixed CJK/code wrapped tail alignment,
+    /// `<details>` disclosure selection, Mark/Reply quoting on dragged spans, and Her bubble full selection + drag narrowing.
+    func testCrossParagraphHandleDragQuoteMarkDetailsAndHerBubbleSelection() throws {
+        app.launchArguments = [
+            "-AppleLanguages", "(zh-Hans)",
+            "-AppleLocale", "zh_CN",
+            "-DemoSelectionRegression",
+        ]
+        app.launch()
+        let tryDemo = app.buttons["try-demo"]
+        XCTAssertTrue(tryDemo.waitForExistence(timeout: 15), "try-demo")
+        tryDemo.tap()
+
+        let selecting = app.textViews["selecting-text"]
+        let winFrame = app.windows.firstMatch.frame
+
+        // Part A: Her Conversation Bubble (`selectAll = true` WeChat-style full selection + handle drag narrowing)!
+        let herHeading = text(beginningWith: "多端发版摘要")
+        let herDesktopItem = text(beginningWith: "桌面端：0.7.1")
+        let herAndroidItem = text(beginningWith: "Android / Windows：")
+        let herHarmonyItem = text(beginningWith: "鸿蒙：暂未单独发布")
+        XCTAssertTrue(herHeading.waitForExistence(timeout: 15), "Her bubble heading")
+        XCTAssertTrue(herAndroidItem.waitForExistence(timeout: 10), "Her bubble Android bullet")
+        usleep(400_000)
+
+        let hHeadFrame = herHeading.frame
+        let hDeskFrame = herDesktopItem.frame
+        let hAndFrame = herAndroidItem.frame
+        let hHarFrame = herHarmonyItem.frame
+        let beforeHer = app.screenshot().image
+
+        // Long-pressing Her's bubble selects ALL of it in place with handles at top-left and bottom-right.
+        pressAt(CGPoint(x: hAndFrame.midX, y: hAndFrame.midY), duration: 0.65)
+        XCTAssertTrue(selecting.waitForExistence(timeout: 8), "Her bubble full selection active")
+        usleep(450_000)
+
+        let herFullPicked = (selecting.value as? String) ?? ""
+        XCTAssertTrue(herFullPicked.hasPrefix("多端发版摘要") && herFullPicked.contains("0.11.0") && herFullPicked.contains("1.0.0"),
+                      "Her long-press selects all prose words (got “\(herFullPicked)”)")
+        XCTAssertFalse(herFullPicked.contains("•"), "Her full selection value excludes bullet markers")
+
+        let afterHerFull = app.screenshot().image
+        attachShot(afterHerFull, named: "7-Her bubble full selection with nested list")
+        let herRegion = CGRect(
+            x: max(4, hHeadFrame.minX - 6),
+            y: hHeadFrame.minY - 22,
+            width: winFrame.width - 30 - max(4, hHeadFrame.minX - 6),
+            height: hHarFrame.maxY - hHeadFrame.minY + 44
+        )
+        let herListGutter = CGRect(
+            x: hHeadFrame.minX,
+            y: hDeskFrame.minY,
+            width: max(4, hDeskFrame.minX - hHeadFrame.minX - 4),
+            height: hHarFrame.maxY - hDeskFrame.minY
+        )
+        let herFullDiff = inspectSelectionPixels(
+            before: beforeHer,
+            after: afterHerFull,
+            in: herRegion,
+            leftGutter: herListGutter,
+            excluded: currentEditMenuExclusionRects()
+        )
+        XCTAssertFalse(herFullDiff.highlightBounds.isNull, "Her full selection highlight detected")
+        XCTAssertEqual(herFullDiff.highlightBounds.minY, hHeadFrame.minY, accuracy: 4.5,
+                       "Her full selection top aligns with heading (\(hHeadFrame.minY)), got \(herFullDiff.highlightBounds)")
+        XCTAssertEqual(herFullDiff.highlightBounds.maxY, hHarFrame.maxY, accuracy: 5.5,
+                       "Her full selection bottom aligns with last bullet (\(hHarFrame.maxY)), got \(herFullDiff.highlightBounds)")
+        XCTAssertEqual(herFullDiff.gutterHighlightPixels, 0,
+                       "Her bubble list bullets and left indent must have 0 leaked blue highlight pixels")
+
+        // Drag the start handle downward into the 2nd bullet (`Android / Windows`) to narrow full selection into partial quote!
+        // Start knob sits ~16pt above the line center (`minY - 5pt`), so `hAndFrame.minY - 3` lands the start caret on line 1 of `hAndFrame`.
+        let herStartKnob = try XCTUnwrap(herFullDiff.startKnob, "Her start handle knob")
+        dragPoint(from: herStartKnob, to: CGPoint(x: hAndFrame.minX + 24, y: hAndFrame.minY - 3))
+        usleep(450_000)
+
+        let herNarrowed = (selecting.value as? String) ?? ""
+        XCTAssertFalse(herNarrowed.contains("多端发版摘要") || herNarrowed.contains("桌面端"),
+                       "dragging start handle down narrowed out heading and first bullet (got “\(herNarrowed)”)")
+        XCTAssertTrue(herNarrowed.contains("0.11.0") && herNarrowed.contains("鸿蒙"),
+                      "narrowed selection keeps remaining bullets (got “\(herNarrowed)”)")
+        attachShot(app.screenshot().image, named: "8-Her bubble narrowed partial selection")
+
+        try XCTUnwrap(settledEditMenuItem("回复"), "Reply in Her edit menu").tap()
+        XCTAssertTrue(selecting.waitForNonExistence(timeout: 6), "Her Reply dismissed selection")
+        let herReplyBar = app.descendants(matching: .any)["her-reply-bar"].firstMatch
+        XCTAssertTrue(herReplyBar.waitForExistence(timeout: 6), "Her partial quote bar above composer")
+        let hasPartialLabel = waitUntil(timeout: 5) {
+            herReplyBar.descendants(matching: .any)
+                .matching(NSPredicate(format: "label CONTAINS %@", "引用 Her 的一段")).count > 0
+        }
+        XCTAssertTrue(hasPartialLabel, "narrowed selection creates partial quote bar")
+        tap("her-reply-cancel")
+        XCTAssertTrue(herReplyBar.waitForNonExistence(timeout: 5))
+
+        // Part B: Coding Session `"Multi-Paragraph Drag Selection"` — cross-paragraph drag, 6-line wrapped tail, Mark, and `<details>`!
+        openSessionFromDrawer("Multi-Paragraph Drag Selection")
+        let para1 = text(beginningWith: "第一段导语：这里用于验证跨段落拖动手柄")
+        let para2 = text(beginningWith: "第二段正文：拖动手柄跨过段落间距")
+        let longWrap = text(beginningWith: "长段折行校验：这一段专门包含连续多行")
+        let detailsText = text(beginningWith: "折叠块内部文字：展开状态下")
+        XCTAssertTrue(para1.waitForExistence(timeout: 10), "para1")
+        XCTAssertTrue(para2.waitForExistence(timeout: 10), "para2")
+        XCTAssertTrue(longWrap.waitForExistence(timeout: 10), "longWrap")
+        waitForStableY(para1)
+
+        let p1Frame = para1.frame
+        let p2Frame = para2.frame
+        let beforeProse = app.screenshot().image
+
+        // 1. Long-press paragraph 1, then drag end handle across the 12pt paragraph gap into paragraph 2!
+        pressAt(CGPoint(x: p1Frame.minX + 40, y: p1Frame.minY + 12))
+        XCTAssertTrue(selecting.waitForExistence(timeout: 8), "selected in paragraph 1")
+        usleep(350_000)
+        let p1Diff = inspectSelectionPixels(
+            before: beforeProse,
+            after: app.screenshot().image,
+            in: p1Frame.union(p2Frame).insetBy(dx: -8, dy: -22),
+            excluded: currentEditMenuExclusionRects()
+        )
+        let p1EndKnob = try XCTUnwrap(p1Diff.endKnob, "paragraph 1 end handle")
+        dragPoint(from: p1EndKnob, to: CGPoint(x: p2Frame.minX + 130, y: p2Frame.maxY + 8))
+        usleep(450_000)
+
+        let crossParaPicked = (selecting.value as? String) ?? ""
+        XCTAssertTrue(crossParaPicked.contains("alpha-1") && crossParaPicked.contains("第二段正文"),
+                      "dragging handle across paragraph break spans both paragraphs (got “\(crossParaPicked)”)")
+        let afterCrossPara = app.screenshot().image
+        attachShot(afterCrossPara, named: "9-Cross-paragraph handle drag selection")
+        let crossParaDiff = inspectSelectionPixels(
+            before: beforeProse,
+            after: afterCrossPara,
+            in: p1Frame.union(p2Frame).insetBy(dx: -4, dy: -10),
+            excluded: currentEditMenuExclusionRects()
+        )
+        XCTAssertEqual(crossParaDiff.highlightBounds.minY, p1Frame.minY, accuracy: 4.5, "cross-paragraph top aligned with para 1")
+        XCTAssertGreaterThanOrEqual(crossParaDiff.highlightBounds.maxY, p2Frame.minY + 14, "cross-paragraph highlight enters para 2")
+
+        // Tap 标记 (Mark) on the dragged cross-paragraph selection and verify quote-tray keeps it!
+        try XCTUnwrap(settledEditMenuItem("标记"), "Mark in edit menu").tap()
+        XCTAssertTrue(selecting.waitForNonExistence(timeout: 6))
+        let markSheet = app.descendants(matching: .any)["mark-sheet"].firstMatch
+        XCTAssertTrue(markSheet.waitForExistence(timeout: 8), "mark sheet opened")
+        tap("mark-done")
+        XCTAssertTrue(markSheet.waitForNonExistence(timeout: 8))
+        let quoteTray = app.descendants(matching: .any)["quote-tray"].firstMatch
+        XCTAssertTrue(quoteTray.waitForExistence(timeout: 8), "quote-tray shows marked cross-paragraph span")
+
+        // 2. Verify bottom line of the 5-7 line mixed CJK + English + inline code paragraph aligns vertically!
+        for _ in 0 ..< 3 where longWrap.frame.maxY > winFrame.height - 150 {
+            let s = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.68))
+            let e = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.46))
+            s.press(forDuration: 0.08, thenDragTo: e, withVelocity: .slow, thenHoldForDuration: 0.35)
+            usleep(350_000)
+        }
+        waitForStableY(longWrap)
+        let lwFrame = longWrap.frame
+        XCTAssertGreaterThan(lwFrame.height, 110, "long paragraph wraps across 5+ lines: \(lwFrame)")
+        let beforeLong = app.screenshot().image
+
+        pressAt(CGPoint(x: lwFrame.minX + 18, y: lwFrame.maxY - 12))
+        XCTAssertTrue(selecting.waitForExistence(timeout: 8), "selected on bottom line of multi-line paragraph")
+        usleep(350_000)
+        let tailPicked = (selecting.value as? String) ?? ""
+        let bottomTailWindow = "无论是段首第一行、中间折行还是末尾最后一行「末端锚点词组」，按住选中的文字和蓝色高亮框都与可见字形严丝合缝。"
+        XCTAssertTrue(!tailPicked.isEmpty && bottomTailWindow.contains(tailPicked),
+                      "bottom line press must hit bottom line words, not an upper line (got “\(tailPicked)”)")
+        let tailDiff = inspectSelectionPixels(
+            before: beforeLong,
+            after: app.screenshot().image,
+            in: lwFrame.insetBy(dx: -4, dy: -10),
+            excluded: currentEditMenuExclusionRects()
+        )
+        XCTAssertEqual(tailDiff.highlightBounds.maxY, lwFrame.maxY, accuracy: 5.5,
+                       "bottom line highlight maxY (\(tailDiff.highlightBounds.maxY)) must align with paragraph bottom (\(lwFrame.maxY))")
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.28)).tap()
+        _ = selecting.waitForNonExistence(timeout: 5)
+
+        // 3. Verify `<details open>` disclosure block inner text is selectable and copies cleanly!
+        for _ in 0 ..< 3 where !detailsText.exists || detailsText.frame.maxY > winFrame.height - 140 {
+            let s = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.68))
+            let e = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.46))
+            s.press(forDuration: 0.08, thenDragTo: e, withVelocity: .slow, thenHoldForDuration: 0.35)
+            usleep(350_000)
+        }
+        XCTAssertTrue(detailsText.exists, "expanded details body visible")
+        waitForStableY(detailsText)
+        pressAt(CGPoint(x: detailsText.frame.minX + 40, y: detailsText.frame.midY))
+        XCTAssertTrue(selecting.waitForExistence(timeout: 8), "text inside <details> is selectable in place")
+        let detailsPicked = (selecting.value as? String) ?? ""
+        XCTAssertFalse(detailsPicked.isEmpty, "selected words inside <details>")
+        let beforeDetailsPaste = UIPasteboard.general.changeCount
+        try XCTUnwrap(settledEditMenuItem("拷贝")).tap()
+        XCTAssertTrue(waitUntil(timeout: 5) { UIPasteboard.general.changeCount != beforeDetailsPaste })
+        XCTAssertEqual(readClipboardViaComposer(), detailsPicked, "copied text from <details> matches")
     }
 }
 

@@ -12,6 +12,7 @@ final class DemoService {
     #if targetEnvironment(simulator)
     lazy var perfHer = DemoPerfHerLocal()
     lazy var reentryHer = DemoHerReentryLocal()
+    lazy var selectionHer = DemoSelectionHerLocal()
     #endif
     var world = Hermesh_Local_V1_WatchResponse()
     var projections: [String: Hermesh_Session_V1_SessionProjection] = [:]
@@ -247,6 +248,9 @@ final class DemoService {
         #if targetEnvironment(simulator)
         if Self.sessionDetailRegression {
             seedSessionDetailRegression()
+        }
+        if Self.selectionRegression {
+            seedSelectionRegression()
         }
         if ProcessInfo.processInfo.arguments.contains("-DemoReplayPaginationRegression") {
             seedReplayPaginationRegression()
@@ -586,6 +590,14 @@ final class DemoService {
         #endif
     }()
 
+    static let selectionRegression: Bool = {
+        #if targetEnvironment(simulator)
+        ProcessInfo.processInfo.arguments.contains("-DemoSelectionRegression")
+        #else
+        false
+        #endif
+    }()
+
     // Simulator-only fixture for CodeBlockRunnerUITests.
     private static let codeBlockRunner: Bool = {
         #if targetEnvironment(simulator)
@@ -838,6 +850,9 @@ final class DemoService {
         #if targetEnvironment(simulator)
         if Self.herReentryRepro, rpc == "GetHerConversation" {
             return try DemoHerReentryLocal.keptConversationResponse()
+        }
+        if Self.selectionRegression, rpc == "GetHerConversation" {
+            return try DemoSelectionHerLocal.keptConversationResponse()
         }
         if Self.perfSuite, let answer = try perfSuiteCall(rpc, data: data, id: id) { return answer }
         #endif

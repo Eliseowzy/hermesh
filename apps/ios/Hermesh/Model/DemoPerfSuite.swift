@@ -1451,4 +1451,180 @@ extension DemoService {
         }
     }
 }
+
+extension DemoService {
+    func seedSelectionRegression() {
+        let now = Date.now
+
+        let auditID = "demo-selection-audit"
+        var audit = session(auditID, title: "Release Audit Selection", machine: "demo-mac", status: .idle)
+        audit.agent = "codex"
+        audit.createdBy = "owner"
+        audit.updatedAt = .init(date: now.addingTimeInterval(60))
+        audit.progress.turnCount = 1
+        world.sessions.insert(audit, at: 0)
+
+        beginRun(auditID, runID: "sr1", ordinal: 1, asker: "owner", status: .completed, startedAt: now.addingTimeInterval(-20))
+        appendItem(auditID, runID: "sr1", kind: .userMessage) {
+            $0.actor = .with { $0.kind = .owner; $0.id = "owner" }
+            $0.text = """
+            请帮我核对 v0.7.1 各平台发版状态：
+            第一行确认桌面端与守护进程版本，
+            第二行确认 Android / Windows / 鸿蒙版本号，
+            第三行汇总待办事项与灰度提示。
+            """
+        }
+        appendItem(auditID, runID: "sr1", kind: .assistantMessage) {
+            $0.text = """
+            ## 发版前各端核对清单
+
+            本次核对覆盖 `v0.7.1` 候选包<sup>RC2</sup>与复制热键 <kbd>Cmd+C</kbd>，各端状态如下：
+
+            1. **服务端与桌面端**：已完成构建（`0.14.1`，上次发布 `0.14.0`）。
+               - **Linux 守护进程**：无新增改动，维持 `0.14.1` 稳定产物。
+               - **Mac 桌面客户端**：公证校验通过（`0.7.1`）。
+            2. **转码与移动客户端**：请重点确认以下条目：
+               - **Mac 转码器**：无改动，不重发（`0.33.1`）。
+               - **Android / Android TV / Windows**: 有改动，但版本号还没递增（`0.11.0` / `0.9.0` / `0.2.0`）。
+               - **鸿蒙**：从未单独发布（`1.0.0`）。
+
+            ### 发布检查与说明
+
+            - [x] 已完成快照比对与回归构建
+            - [ ] 待确认移动端版本号递增策略
+
+            > [!NOTE]
+            > 提示框说明：若本轮暂不递增 `0.11.0`，请在发版记录中注明原因并同步测试同学。
+            """
+        }
+        syncSession(auditID)
+
+        let proseID = "demo-selection-prose"
+        var prose = session(proseID, title: "Multi-Paragraph Drag Selection", machine: "demo-mac", status: .idle)
+        prose.agent = "claude"
+        prose.createdBy = "owner"
+        prose.updatedAt = .init(date: now.addingTimeInterval(55))
+        prose.progress.turnCount = 1
+        world.sessions.insert(prose, at: 1)
+
+        beginRun(proseID, runID: "pr1", ordinal: 1, asker: "owner", status: .completed, startedAt: now.addingTimeInterval(-15))
+        appendItem(proseID, runID: "pr1", kind: .userMessage) {
+            $0.actor = .with { $0.kind = .owner; $0.id = "owner" }
+            $0.text = "输出跨段拖选与长段落折行测试样例。"
+        }
+        appendItem(proseID, runID: "pr1", kind: .assistantMessage) {
+            $0.text = """
+            第一段导语：这里用于验证跨段落拖动手柄选中与拷贝，包含 `alpha-1` 标记和普通中英文混排句子。
+
+            第二段正文：拖动手柄跨过段落间距进入本段后，选区高亮应当紧贴第二段文字顶部，不能出现半行错位或漏选。
+
+            长段折行校验：这一段专门包含连续多行中英文与行内代码 `0.11.0`、`0.14.1`、`HermeshSessions`、`SelectableRun`，确保在同一个长段落折成五到七行之后，无论是段首第一行、中间折行还是末尾最后一行「末端锚点词组」，按住选中的文字和蓝色高亮框都与可见字形严丝合缝。
+
+            <details open>
+            <summary>展开补充细节</summary>
+
+            折叠块内部文字：展开状态下同样支持长按直接原处选中与拷贝 `details-token`。
+            </details>
+            """
+        }
+        syncSession(proseID)
+    }
+}
+
+@MainActor final class DemoSelectionHerLocal: HerLocal {
+    nonisolated static func snapshot(sessionID: String = "her-selection") -> JSON {
+        let ts = Date.now.timeIntervalSince1970 * 1000 - 12_000
+        let replyText = """
+        ### 多端发版摘要
+
+        - **桌面端**：`0.7.1` 已就绪，无需额外操作。
+        - **Android / Windows**：代码有改动但版本号仍停在 `0.11.0` / `0.2.0`，发版前记得确认。
+        - **鸿蒙**：暂未单独发布（`1.0.0`）。
+        """
+        let items: [JSON] = [
+            [
+                "type": "message",
+                "message_id": "hs-u-1",
+                "message": [
+                    "role": "user",
+                    "ts": .number(ts),
+                    "content": [["type": "text", "text": "帮我把这次多端发版清单整理成气泡摘要，方便我长按全选或拖动缩窄后回复。"]],
+                ],
+            ],
+            [
+                "type": "message",
+                "message_id": "hs-a-1",
+                "message": [
+                    "role": "assistant",
+                    "ts": .number(ts + 1000),
+                    "duration_ms": 1800,
+                    "content": [[
+                        "type": "tool_call",
+                        "id": "hs-c-1",
+                        "name": "send_to_user",
+                        "arguments": ["text": .string(replyText)],
+                    ]],
+                ],
+            ],
+            [
+                "type": "tool_result",
+                "call_id": "hs-c-1",
+                "result": ["tool_name": "send_to_user", "details": .null],
+            ],
+            ["type": "task_end", "outcome": "completed", "ts": .number(ts + 3000)],
+        ]
+        return [
+            "session": ["session_id": .string(sessionID), "model": "demo/her-pro"],
+            "resume_epoch": "sel-epoch-1",
+            "last_seq": .number(Double(items.count)),
+            "transcript": ["items": .array(items)],
+        ]
+    }
+
+    nonisolated static func keptConversationResponse() throws -> Data {
+        let snap = snapshot()
+        return try Hermesh_Local_V1_GetHerConversationResponse.with {
+            $0.bot = JSON.object(["id": "her", "name": "Her", "default": true, "session_id": "her-selection"]).data()
+            $0.snapshot = snap.data()
+        }.jsonUTF8Data()
+    }
+
+    nonisolated func herOpen(_ req: Hermesh_Local_V1_HerOpenRequest) -> AsyncThrowingStream<Hermesh_Her_V1_OpenEvent, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task { @MainActor in
+                let id = UUID().uuidString
+                let responses: [Hermesh_Her_V1_Response] = req.open.setup.map { r in
+                    let params = (try? JSON.parse(r.params)) ?? [:]
+                    let val = self.handle(r.method, params)
+                    return .with { $0.result = val.data() }
+                }
+                continuation.yield(.with { $0.opened = .with { $0.connectionID = id; $0.responses = responses } })
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    func herCall(_ req: Hermesh_Local_V1_HerCallRequest) async throws -> Hermesh_Her_V1_CallResponse {
+        let params = (try? JSON.parse(req.call.request.params)) ?? [:]
+        let val = handle(req.call.request.method, params)
+        return .with { $0.response = .with { $0.result = val.data() } }
+    }
+
+    private func handle(_ method: String, _ params: JSON) -> JSON {
+        switch method {
+        case "bots/subscribe":
+            return ["bots": [["id": "her", "name": "Her", "default": true, "session_id": "her-selection"]]]
+        case "models/list":
+            return ["models": [["id": "demo/her-pro", "name": "Her Pro", "provider": "demo", "available": true, "shown": true]], "providers": []]
+        case "bots/open":
+            let sid = params["conversation"].string.flatMap { $0.isEmpty ? nil : $0 } ?? "her-selection"
+            if params["session_id"].string == sid, params["resume_epoch"].string == "sel-epoch-1" {
+                return ["session_id": .string(sid), "incremental": true, "resume_epoch": "sel-epoch-1", "events": [], "last_seq": 4]
+            }
+            return ["session_id": .string(sid), "resume_epoch": "sel-epoch-1", "snapshot": Self.snapshot(sessionID: sid)]
+        default:
+            return [:]
+        }
+    }
+}
 #endif

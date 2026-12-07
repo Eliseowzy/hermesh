@@ -277,7 +277,7 @@ final class AppModel {
     /// The Her entry: the environment shown, and each one's chat.
     let her: HerPlace
     let isDemo: Bool
-    var demoAppearance = "system"
+    var demoAppearance = ProcessInfo.processInfo.arguments.contains("-DemoDarkAppearance") ? "dark" : "system"
 
     /// Why what shows is not current, while it is not (the sync line).
     var sync: Sync? {

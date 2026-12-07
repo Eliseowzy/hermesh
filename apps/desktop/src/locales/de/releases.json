@@ -3,6 +3,12 @@
     "improvements": [],
     "fixes": []
   },
+  "0.7.1": {
+    "improvements": [],
+    "fixes": [
+      "Ein Klick auf „Neu“ oder das Senden der ersten Nachricht einer neuen Aufgabe lässt das Desktop-Fenster nicht mehr schwarz werden."
+    ]
+  },
   "0.7.0": {
     "improvements": [
       "Projektaufgaben lassen sich auf Desktop und iPhone in eine andere Online-Umgebung verschieben und nahtlos fortsetzen – inklusive Verlauf, Branch, uncommitteter Änderungen und ignorierter Dateien. Ziehe eine Aufgabe auf eine andere Umgebung (oder auf dem iPhone auf eine Umgebungs-Pille oben in „Alle Aufgaben“), wähle die Umgebungs-Pille in der Kopfzeile oder „Fortsetzen auf“ im Aufgabenmenü; auf dem iPhone öffnet sich nach kurzer Bestätigung direkt die fortgesetzte Aufgabe.",

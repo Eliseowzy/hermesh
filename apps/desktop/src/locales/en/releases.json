@@ -3,6 +3,12 @@
     "improvements": [],
     "fixes": []
   },
+  "0.7.1": {
+    "improvements": [],
+    "fixes": [
+      "Clicking New, or sending the first message of a new task, no longer turns the desktop window black."
+    ]
+  },
   "0.7.0": {
     "improvements": [
       "Move any project task to another online environment and continue where you left off, on Desktop and iPhone: its transcript, branch, uncommitted changes and ignored files come along. Drag a task onto another environment (or an environment filter pill at the top of All Tasks on iPhone), pick from the environment pill in the task header, or choose \"Continue On\" from any task's menu; iPhone asks to confirm before moving and opens the continued task directly.",

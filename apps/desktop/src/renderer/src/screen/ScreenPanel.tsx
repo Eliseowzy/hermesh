@@ -71,7 +71,7 @@ export function ScreenWindow({ machineId }: { machineId: string }) {
   useEffect(() => {
     document.title = i18n.t("main:screenWindow", { name: machineName });
   }, [machineName]);
-  return <ScreenPanel machineId={machineId} standalone onClose={() => window.close()} />;
+  return <ScreenPanel machineId={machineId} standalone onClose={() => setTimeout(() => window.close(), 0)} />;
 }
 
 export function ScreenPanel({

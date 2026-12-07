@@ -114,3 +114,44 @@ test("process.platform branching stays confined to the frozen main/preload seam 
     }
   }
 });
+
+function walkCssFiles(dir: string): string[] {
+  const out: string[] = [];
+  for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, ent.name);
+    if (ent.isDirectory()) out.push(...walkCssFiles(full));
+    else if (ent.name.endsWith(".css")) out.push(full);
+  }
+  return out.sort();
+}
+
+test("shimmer, pulse, wave and spin @keyframes stay frozen outside app.css so running rows share one global phase", () => {
+  const frozenNonGlobal = new Set([
+    "composer.css:bgcSpinArc",
+    "cat.css:cat-blink",
+    "cat.css:cat-wave-arm",
+    "cat.css:cat-wave-body",
+    "cat.css:cat-wave-ear-l",
+    "cat.css:cat-wave-ear-r",
+    "ink.css:fr-spin",
+    "ink.css:fr-sweep",
+    "settings.css:net-chip-pulse",
+    "tray.css:tp-blink",
+    "sheets.css:wk-spin",
+  ]);
+  const motionRe = /sweep|shimmer|shine|pulse|blink|wave|spin/i;
+  for (const file of walkCssFiles(path.join(desktopRoot, "src/renderer/src"))) {
+    const base = path.basename(file);
+    if (base === "app.css") continue;
+    const src = fs.readFileSync(file, "utf8");
+    for (const m of src.matchAll(/@keyframes\s+([\w-]+)/g)) {
+      const name = m[1];
+      if (motionRe.test(name)) {
+        assert.ok(
+          frozenNonGlobal.has(`${base}:${name}`),
+          `${base} defines ad-hoc motion @keyframes "${name}"; reuse shared phase-aligned primitives in styles/app.css instead`,
+        );
+      }
+    }
+  }
+});

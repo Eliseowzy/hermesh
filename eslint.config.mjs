@@ -5,6 +5,7 @@
 import comments from "@eslint-community/eslint-plugin-eslint-comments";
 import reactHooks from "eslint-plugin-react-hooks";
 import tseslint from "typescript-eslint";
+import { hermeshPlugin } from "./scripts/ci/eslint-hermesh-plugin.mjs";
 
 export default [
   {
@@ -32,7 +33,12 @@ export default [
         tsconfigRootDir: import.meta.dirname,
       },
     },
-    plugins: { "react-hooks": reactHooks, "@typescript-eslint": tseslint.plugin, "eslint-comments": comments },
+    plugins: {
+      "react-hooks": reactHooks,
+      "@typescript-eslint": tseslint.plugin,
+      "eslint-comments": comments,
+      hermesh: hermeshPlugin,
+    },
     // An exemption that exempts nothing is an error: it would hide a later mistake on that line.
     linterOptions: { reportUnusedDisableDirectives: "error" },
     rules: {
@@ -42,13 +48,41 @@ export default [
       // Frozen, not yet proven by a bug here: the code already marks the dependencies it leaves out on purpose.
       "react-hooks/exhaustive-deps": "error",
       // A promise nobody awaits loses its error: the failure is never shown or logged.
-      "@typescript-eslint/no-floating-promises": ["error", { allowForKnownSafeCalls: [{ from: "package", package: "node:test", name: ["test", "describe", "it", "suite"] }] }],
+      "@typescript-eslint/no-floating-promises": [
+        "error",
+        { allowForKnownSafeCalls: [{ from: "package", package: "node:test", name: ["test", "describe", "it", "suite"] }] },
+      ],
       // An async function where a plain callback is expected: what it throws is lost.
       "@typescript-eslint/no-misused-promises": "error",
       // A value added to a union or enum (a proto enum included) and a switch left without a case for it.
       "@typescript-eslint/switch-exhaustiveness-check": "error",
+      // `as any` or bare `@ts-ignore` silently blinds no-floating-promises and switch-exhaustiveness-check.
+      "@typescript-eslint/no-explicit-any": "error",
+      "@typescript-eslint/ban-ts-comment": ["error", { "ts-expect-error": "allow-with-description", "ts-ignore": true, "ts-nocheck": true }],
+      // Empty `catch {}` hides thrown failures without stating why.
+      "no-empty": ["error", { allowEmptyCatch: false }],
       // A rule turned off in place says why: `// eslint-disable-next-line rule -- reason`.
       "eslint-comments/require-description": "error",
+    },
+  },
+  {
+    files: ["**/*.{ts,tsx}"],
+    ignores: ["apps/desktop/e2e/**", "**/*.test.{ts,tsx}", "**/*.spec.{ts,tsx}"],
+    rules: {
+      // Empty `.catch(() => {})` on RPC/UI promises causes dead buttons with no feedback.
+      "hermesh/no-silent-promise-catch": "error",
+    },
+  },
+  {
+    files: ["apps/desktop/src/renderer/src/**/*.{ts,tsx}"],
+    ignores: ["**/*.test.{ts,tsx}"],
+    rules: {
+      // Synchronous window.close() inside click/key handlers races window teardown (36660b40).
+      "hermesh/no-sync-window-close": "error",
+      // Uncleaned DOM listeners, intervals, and observers leave ghost UI state on unmount.
+      "hermesh/require-effect-cleanup": "error",
+      // Hardcoded English JSX aria-label/title/placeholder bypasses locales.test.ts.
+      "hermesh/no-unlocalized-jsx-attr": "error",
     },
   },
 ];

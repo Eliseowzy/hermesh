@@ -377,7 +377,7 @@ private struct ShimmerMaskView: UIViewRepresentable {
         private static let targetBeamPoints: CGFloat = 96
 
         override class var layerClass: AnyClass { CAGradientLayer.self }
-        private var grad: CAGradientLayer { layer as! CAGradientLayer }
+        private var grad: CAGradientLayer { (layer as? CAGradientLayer) ?? CAGradientLayer() }
         private var animatedWidth: CGFloat = 0
 
         override init(frame: CGRect) {

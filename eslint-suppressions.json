@@ -4,6 +4,11 @@
       "count": 1
     }
   },
+  "apps/desktop/src/main/her.ts": {
+    "hermesh/no-silent-promise-catch": {
+      "count": 2
+    }
+  },
   "apps/desktop/src/main/index.ts": {
     "@typescript-eslint/no-floating-promises": {
       "count": 1
@@ -33,6 +38,9 @@
   "apps/desktop/src/main/perf.ts": {
     "@typescript-eslint/no-misused-promises": {
       "count": 1
+    },
+    "hermesh/no-silent-promise-catch": {
+      "count": 1
     }
   },
   "apps/desktop/src/main/platform/mac.ts": {
@@ -51,8 +59,21 @@
       "count": 1
     }
   },
+  "apps/desktop/src/main/screen.ts": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/sessionFiles.ts": {
+    "hermesh/no-silent-promise-catch": {
+      "count": 1
+    }
+  },
   "apps/desktop/src/main/tray.ts": {
     "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    },
+    "hermesh/no-silent-promise-catch": {
       "count": 1
     }
   },
@@ -64,6 +85,12 @@
   "apps/desktop/src/main/windows.ts": {
     "@typescript-eslint/no-floating-promises": {
       "count": 10
+    },
+    "hermesh/no-silent-promise-catch": {
+      "count": 1
+    },
+    "no-empty": {
+      "count": 1
     }
   },
   "apps/desktop/src/renderer/src/AgentList.tsx": {
@@ -90,6 +117,9 @@
   "apps/desktop/src/renderer/src/GitDeliveryBox.tsx": {
     "@typescript-eslint/switch-exhaustiveness-check": {
       "count": 2
+    },
+    "hermesh/no-silent-promise-catch": {
+      "count": 1
     }
   },
   "apps/desktop/src/renderer/src/Overview.tsx": {
@@ -98,6 +128,9 @@
     }
   },
   "apps/desktop/src/renderer/src/Search.tsx": {
+    "hermesh/no-silent-promise-catch": {
+      "count": 1
+    },
     "react-hooks/exhaustive-deps": {
       "count": 2
     }
@@ -114,6 +147,9 @@
     },
     "eslint-comments/require-description": {
       "count": 6
+    },
+    "hermesh/no-silent-promise-catch": {
+      "count": 8
     },
     "react-hooks/exhaustive-deps": {
       "count": 4
@@ -143,6 +179,16 @@
       "count": 1
     }
   },
+  "apps/desktop/src/renderer/src/agents.ts": {
+    "hermesh/no-silent-promise-catch": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/appearance.ts": {
+    "hermesh/no-silent-promise-catch": {
+      "count": 1
+    }
+  },
   "apps/desktop/src/renderer/src/commands.ts": {
     "@typescript-eslint/no-misused-promises": {
       "count": 1
@@ -150,6 +196,9 @@
   },
   "apps/desktop/src/renderer/src/connect.tsx": {
     "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    },
+    "hermesh/no-silent-promise-catch": {
       "count": 1
     }
   },
@@ -159,6 +208,9 @@
     }
   },
   "apps/desktop/src/renderer/src/firstrun/HerStep.tsx": {
+    "hermesh/no-silent-promise-catch": {
+      "count": 1
+    },
     "react-hooks/exhaustive-deps": {
       "count": 3
     }
@@ -180,6 +232,9 @@
     "@typescript-eslint/no-misused-promises": {
       "count": 4
     },
+    "hermesh/no-silent-promise-catch": {
+      "count": 1
+    },
     "react-hooks/exhaustive-deps": {
       "count": 1
     }
@@ -187,6 +242,9 @@
   "apps/desktop/src/renderer/src/firstrun/SignInFlow.tsx": {
     "@typescript-eslint/no-misused-promises": {
       "count": 6
+    },
+    "hermesh/no-silent-promise-catch": {
+      "count": 2
     },
     "react-hooks/exhaustive-deps": {
       "count": 4
@@ -241,11 +299,17 @@
     "@typescript-eslint/switch-exhaustiveness-check": {
       "count": 1
     },
+    "hermesh/no-silent-promise-catch": {
+      "count": 1
+    },
     "react-hooks/exhaustive-deps": {
       "count": 12
     }
   },
   "apps/desktop/src/renderer/src/her/Deliveries.tsx": {
+    "hermesh/no-silent-promise-catch": {
+      "count": 1
+    },
     "react-hooks/exhaustive-deps": {
       "count": 7
     }
@@ -267,6 +331,11 @@
     },
     "react-hooks/exhaustive-deps": {
       "count": 9
+    }
+  },
+  "apps/desktop/src/renderer/src/her/LiveBrowserModal.tsx": {
+    "hermesh/no-silent-promise-catch": {
+      "count": 3
     }
   },
   "apps/desktop/src/renderer/src/her/Memory.tsx": {
@@ -334,11 +403,17 @@
   "apps/desktop/src/renderer/src/her/preview/PdfView.tsx": {
     "@typescript-eslint/no-misused-promises": {
       "count": 2
+    },
+    "hermesh/no-silent-promise-catch": {
+      "count": 1
     }
   },
   "apps/desktop/src/renderer/src/importJobs.ts": {
     "@typescript-eslint/no-floating-promises": {
       "count": 1
+    },
+    "hermesh/no-silent-promise-catch": {
+      "count": 3
     }
   },
   "apps/desktop/src/renderer/src/importReminder.tsx": {
@@ -376,6 +451,9 @@
     "@typescript-eslint/no-misused-promises": {
       "count": 4
     },
+    "hermesh/no-silent-promise-catch": {
+      "count": 1
+    },
     "react-hooks/exhaustive-deps": {
       "count": 7
     }
@@ -388,11 +466,25 @@
   "apps/desktop/src/renderer/src/screen/ScreenPanel.tsx": {
     "eslint-comments/require-description": {
       "count": 1
+    },
+    "hermesh/no-silent-promise-catch": {
+      "count": 1
+    },
+    "no-empty": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/screen/h264.ts": {
+    "no-empty": {
+      "count": 1
     }
   },
   "apps/desktop/src/renderer/src/session/Background.tsx": {
     "@typescript-eslint/switch-exhaustiveness-check": {
       "count": 3
+    },
+    "hermesh/no-silent-promise-catch": {
+      "count": 1
     }
   },
   "apps/desktop/src/renderer/src/session/Chat.tsx": {
@@ -408,6 +500,11 @@
   },
   "apps/desktop/src/renderer/src/session/Composer.tsx": {
     "react-hooks/exhaustive-deps": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/session/Markdown.tsx": {
+    "hermesh/no-silent-promise-catch": {
       "count": 2
     }
   },
@@ -461,6 +558,11 @@
       "count": 2
     }
   },
+  "apps/desktop/src/renderer/src/session/markdown/mermaid-render.ts": {
+    "hermesh/no-silent-promise-catch": {
+      "count": 1
+    }
+  },
   "apps/desktop/src/renderer/src/session/useRowState.ts": {
     "react-hooks/exhaustive-deps": {
       "count": 1
@@ -505,7 +607,15 @@
       "count": 4
     }
   },
+  "apps/desktop/src/renderer/src/settings/ProviderMaintenance.tsx": {
+    "hermesh/no-silent-promise-catch": {
+      "count": 1
+    }
+  },
   "apps/desktop/src/renderer/src/settings/Providers.tsx": {
+    "hermesh/no-silent-promise-catch": {
+      "count": 3
+    },
     "react-hooks/exhaustive-deps": {
       "count": 1
     }
@@ -513,6 +623,9 @@
   "apps/desktop/src/renderer/src/settings/RemoteDesktop.tsx": {
     "@typescript-eslint/no-misused-promises": {
       "count": 1
+    },
+    "hermesh/no-silent-promise-catch": {
+      "count": 2
     }
   },
   "apps/desktop/src/renderer/src/settings/StayOnline.tsx": {
@@ -539,6 +652,9 @@
     },
     "@typescript-eslint/no-misused-promises": {
       "count": 4
+    },
+    "hermesh/no-silent-promise-catch": {
+      "count": 2
     },
     "react-hooks/exhaustive-deps": {
       "count": 1
@@ -606,6 +722,11 @@
       "count": 4
     }
   },
+  "apps/desktop/src/renderer/src/store.tsx": {
+    "hermesh/no-silent-promise-catch": {
+      "count": 2
+    }
+  },
   "apps/desktop/src/renderer/src/team.tsx": {
     "@typescript-eslint/no-misused-promises": {
       "count": 1
@@ -629,6 +750,11 @@
       "count": 1
     }
   },
+  "apps/desktop/src/shared/herSignin.ts": {
+    "hermesh/no-silent-promise-catch": {
+      "count": 2
+    }
+  },
   "apps/desktop/src/shared/i18n.ts": {
     "@typescript-eslint/no-floating-promises": {
       "count": 1
@@ -647,9 +773,17 @@
       "count": 1
     }
   },
+  "her/apps/console/src/customize/AddConnector.tsx": {
+    "hermesh/no-silent-promise-catch": {
+      "count": 2
+    }
+  },
   "her/apps/console/src/customize/EditConnector.tsx": {
     "@typescript-eslint/no-misused-promises": {
       "count": 1
+    },
+    "hermesh/no-silent-promise-catch": {
+      "count": 3
     },
     "react-hooks/exhaustive-deps": {
       "count": 2
@@ -668,14 +802,39 @@
       "count": 1
     }
   },
+  "her/apps/console/src/customize/useCustomize.ts": {
+    "hermesh/no-silent-promise-catch": {
+      "count": 5
+    }
+  },
+  "her/apps/console/src/her.tsx": {
+    "hermesh/no-silent-promise-catch": {
+      "count": 2
+    }
+  },
   "her/apps/console/src/i18n.ts": {
     "@typescript-eslint/no-floating-promises": {
       "count": 1
     }
   },
+  "her/apps/console/src/pages/Search.tsx": {
+    "hermesh/no-silent-promise-catch": {
+      "count": 5
+    }
+  },
+  "her/apps/console/src/signin.ts": {
+    "hermesh/no-silent-promise-catch": {
+      "count": 2
+    }
+  },
   "her/apps/console/src/yours/YourBrowser.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 9
+    }
+  },
+  "her/apps/console/src/yours/useBrowser.ts": {
+    "hermesh/no-silent-promise-catch": {
+      "count": 2
     }
   },
   "packages/core/src/i18n.ts": {

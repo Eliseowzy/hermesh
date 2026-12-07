@@ -1,6 +1,7 @@
 package archcheck_test
 
 import (
+	"go/ast"
 	"go/parser"
 	"go/token"
 	"os"
@@ -290,5 +291,208 @@ func TestGOOSBranchingConfinedToPlatformSeamAllowlist(t *testing.T) {
 				break
 			}
 		}
+	}
+}
+
+func isAllowedExecSeam(rel string) bool {
+	for _, prefix := range []string{
+		"internal/runtime/",
+		"internal/spawn/",
+		"internal/service/",
+		"internal/update/",
+		"internal/shellenv/",
+		"internal/kernel/vcs/",
+		"internal/herhost/",
+		"cmd/hermesh-signer/",
+		"cmd/hermesh-dev/",
+	} {
+		if strings.HasPrefix(rel, prefix) {
+			return true
+		}
+	}
+	switch rel {
+	case "cmd/hermeshd/main.go",
+		"cmd/hermeshd/perf_proc_unix.go",
+		"cmd/hermeshd/power_darwin.go",
+		"cmd/hermeshd/screen.go",
+		"cmd/hermeshd/startbench.go",
+		"cmd/hermeshd/uninstall.go",
+		"internal/cli/hook.go",
+		"internal/cli/link.go",
+		"internal/machine/device_darwin.go",
+		"internal/machine/health_unix.go",
+		"internal/machine/provider_maintenance.go",
+		"internal/screen/host.go":
+		return true
+	}
+	return false
+}
+
+func scanExecCommandViolations(t *testing.T, root string, extra map[string]string) []string {
+	t.Helper()
+	var violations []string
+	files := walkGoFiles(t, root, "cmd", "internal", "pkg")
+	for rel := range extra {
+		files = append(files, rel)
+	}
+	for _, rel := range files {
+		if isAllowedExecSeam(rel) {
+			continue
+		}
+		var src []byte
+		if s, ok := extra[rel]; ok {
+			src = []byte(s)
+		} else {
+			var err error
+			src, err = os.ReadFile(filepath.Join(root, rel))
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		fset := token.NewFileSet()
+		f, err := parser.ParseFile(fset, rel, src, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		execAliases := map[string]bool{}
+		for _, imp := range f.Imports {
+			if strings.Trim(imp.Path.Value, `"`) == "os/exec" {
+				name := "exec"
+				if imp.Name != nil {
+					name = imp.Name.Name
+				}
+				execAliases[name] = true
+			}
+		}
+		if len(execAliases) == 0 {
+			continue
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			id, ok := sel.X.(*ast.Ident)
+			if !ok || !execAliases[id.Name] {
+				return true
+			}
+			if sel.Sel.Name == "Command" || sel.Sel.Name == "CommandContext" {
+				pos := fset.Position(call.Pos())
+				violations = append(violations, pos.String()+": raw "+id.Name+"."+sel.Sel.Name+" outside managed internal/runtime process-tree seam")
+			}
+			return true
+		})
+	}
+	return violations
+}
+
+func TestExecCommandConfinedToManagedRuntimeSeams(t *testing.T) {
+	root := repoRoot(t)
+	for _, v := range scanExecCommandViolations(t, root, nil) {
+		t.Error(v)
+	}
+	fault := map[string]string{
+		"internal/kernel/untracked_probe.go": "package kernel\nimport \"os/exec\"\nfunc bad() { _ = exec.Command(\"sleep\", \"5\") }\n",
+	}
+	if got := scanExecCommandViolations(t, root, fault); len(got) != 1 {
+		t.Fatalf("expected fault-injected raw exec.Command to be caught, got %v", got)
+	}
+}
+
+func scanUnorderedMapPromptWrites(t *testing.T, root string, extra map[string]string) []string {
+	t.Helper()
+	var violations []string
+	files := walkGoFiles(t, root, "internal/herlink", "internal/runtime")
+	for rel := range extra {
+		files = append(files, rel)
+	}
+	for _, rel := range files {
+		var src []byte
+		if s, ok := extra[rel]; ok {
+			src = []byte(s)
+		} else {
+			var err error
+			src, err = os.ReadFile(filepath.Join(root, rel))
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		fset := token.NewFileSet()
+		f, err := parser.ParseFile(fset, rel, src, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			fn, ok := n.(*ast.FuncDecl)
+			if !ok || fn.Body == nil {
+				return true
+			}
+			mapVars := map[string]bool{}
+			if fn.Type.Params != nil {
+				for _, p := range fn.Type.Params.List {
+					if _, isMap := p.Type.(*ast.MapType); isMap {
+						for _, name := range p.Names {
+							mapVars[name.Name] = true
+						}
+					}
+				}
+			}
+			ast.Inspect(fn.Body, func(bn ast.Node) bool {
+				switch s := bn.(type) {
+				case *ast.AssignStmt:
+					for i, rhs := range s.Rhs {
+						isMapInit := false
+						if comp, ok := rhs.(*ast.CompositeLit); ok {
+							_, isMapInit = comp.Type.(*ast.MapType)
+						} else if call, ok := rhs.(*ast.CallExpr); ok {
+							if id, ok := call.Fun.(*ast.Ident); ok && id.Name == "make" && len(call.Args) > 0 {
+								_, isMapInit = call.Args[0].(*ast.MapType)
+							}
+						}
+						if isMapInit && i < len(s.Lhs) {
+							if id, ok := s.Lhs[i].(*ast.Ident); ok {
+								mapVars[id.Name] = true
+							}
+						}
+					}
+				case *ast.RangeStmt:
+					if id, ok := s.X.(*ast.Ident); ok && mapVars[id.Name] {
+						writesText := false
+						ast.Inspect(s.Body, func(rn ast.Node) bool {
+							if sel, ok := rn.(*ast.SelectorExpr); ok {
+								if sel.Sel.Name == "WriteString" || sel.Sel.Name == "Fprintf" {
+									writesText = true
+								}
+							}
+							return true
+						})
+						if writesText {
+							pos := fset.Position(s.Pos())
+							violations = append(violations, pos.String()+": ranging over unordered map while formatting prompt/env text breaks KV cache determinism")
+						}
+					}
+				}
+				return true
+			})
+			return true
+		})
+	}
+	return violations
+}
+
+func TestPromptAndEnvBuildersNeverRangeOverUnorderedMaps(t *testing.T) {
+	root := repoRoot(t)
+	for _, v := range scanUnorderedMapPromptWrites(t, root, nil) {
+		t.Error(v)
+	}
+	fault := map[string]string{
+		"internal/herlink/unordered_probe.go": "package herlink\nimport \"strings\"\nfunc bad(m map[string]string) string {\n\tvar b strings.Builder\n\tfor k, v := range m { b.WriteString(k + v) }\n\treturn b.String()\n}\n",
+	}
+	if got := scanUnorderedMapPromptWrites(t, root, fault); len(got) != 1 {
+		t.Fatalf("expected fault-injected unordered map prompt write to be caught, got %v", got)
 	}
 }

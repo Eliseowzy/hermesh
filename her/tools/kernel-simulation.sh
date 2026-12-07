@@ -35,7 +35,7 @@ case "$mode" in
     fi
     python3 tools/bench/bench_startup.py \
       --her "candidate=${CARGO_TARGET_DIR:-target}/release/her" \
-      "${clock_args[@]}" --runs 200 --warmup 10 \
+      ${clock_args[@]+"${clock_args[@]}"} --runs 200 --warmup 10 \
       --max-first-request-p50-ms "${HER_STARTUP_BUDGET_MS:-2}" \
       --json "$results/startup.json"
     ;;
@@ -62,7 +62,7 @@ case "$mode" in
         clock_args=(--launcher "${CARGO_TARGET_DIR:-target}/startup-launcher")
       fi
       python3 tools/bench/bench_protocol_startup.py --her "candidate=$binary" \
-        "${clock_args[@]}" --runs 200 --warmup 10 --json "$results/protocol-startup.json"
+        ${clock_args[@]+"${clock_args[@]}"} --runs 200 --warmup 10 --json "$results/protocol-startup.json"
     fi
     ;;
   *) echo "usage: $0 [verify|load|startup|cli-startup|protocol-startup]" >&2; exit 2 ;;

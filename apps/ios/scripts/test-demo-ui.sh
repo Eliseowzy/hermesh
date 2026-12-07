@@ -140,7 +140,7 @@ case "$SUITE" in
     ;;
 esac
 tests=()
-for t in "${selected[@]}"; do tests+=("-only-testing:HermeshUITests/$t"); done
+for t in ${selected[@]+"${selected[@]}"}; do tests+=("-only-testing:HermeshUITests/$t"); done
 seed_review_device() {
   xcrun simctl install "$DEVICE" "$APP"
   CONTAINER="$(xcrun simctl get_app_container "$DEVICE" io.hermesh.ios data)"
@@ -191,7 +191,7 @@ run_ui_tests() {
     local status=0
     xcodebuild test-without-building "${TEST[@]}" -destination "platform=iOS Simulator,id=$DEVICE" \
       -parallel-testing-enabled NO -resultBundlePath "$OUT/review.xcresult" \
-      "${tests[@]}" > "$OUT/ui.log" 2>&1 || status=$?
+      ${tests[@]+"${tests[@]}"} > "$OUT/ui.log" 2>&1 || status=$?
     if (( status == 0 )); then
       return 0
     fi

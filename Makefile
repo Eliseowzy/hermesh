@@ -1,4 +1,4 @@
-.PHONY: generate lint lint-go lint-js lint-rust test test-app test-app-js e2e e2e-real e2e-chaos build app app-dev app-windows release clean
+.PHONY: generate lint lint-go lint-js lint-rust lint-swift lint-hygiene test test-app test-app-js e2e e2e-real e2e-chaos build app app-dev app-windows release clean
 
 generate:
 	go tool buf generate
@@ -6,8 +6,8 @@ generate:
 	pnpm install --frozen-lockfile
 	go tool buf generate --template buf.gen.ts.yaml
 
-# Every static check in one command: Go and protobuf, TypeScript, Rust (her). Swift has none yet.
-lint: lint-go lint-js lint-rust
+# Every static check in one command: Go and protobuf, TypeScript, Rust (her), iOS Swift/xcstrings, and repo hygiene.
+lint: lint-go lint-js lint-rust lint-swift lint-hygiene
 
 # Windows is vetted too, so that nothing Unix-only creeps back (docs/windows.md, W0).
 lint-go:
@@ -21,16 +21,26 @@ lint-go:
 	go build -o "$$dir/staticcheck" honnef.co/go/tools/cmd/staticcheck && \
 	for os in darwin linux windows; do GOOS=$$os "$$dir/staticcheck" -f binary ./cmd/... ./internal/... ./pkg/... ./e2e/... > "$$dir/$$os" || exit 1; done; \
 	"$$dir/staticcheck" -merge "$$dir/darwin" "$$dir/linux" "$$dir/windows"
+	go test ./internal/archcheck -count=1
 
-# Types and ESLint for every TypeScript package (eslint.config.mjs, eslint-suppressions.json).
+# Types, ESLint, and architectural/locale contract checks for TypeScript packages.
 lint-js:
 	pnpm install --frozen-lockfile
 	pnpm -r typecheck
 	pnpm lint
+	node --test apps/desktop/src/main/arch.test.ts apps/desktop/src/shared/locales.test.ts scripts/ci/eslint-rules.test.mjs
 
 # her's clippy.toml and [workspace.lints], as her-ci.yml runs them.
 lint-rust:
 	cd her && cargo clippy --workspace --all-targets --locked -- -D warnings
+
+# iOS Swift performance, blank-screen, crash, and Localizable.xcstrings 5-language coverage checks.
+lint-swift:
+	node scripts/ci/lint-swift.mjs
+
+# Whole-repo secrets, private paths, retired codenames, and macOS Bash 3.2 portability checks.
+lint-hygiene:
+	node scripts/ci/check-repo-hygiene.mjs
 
 test:
 	go test ./cmd/... ./internal/... ./pkg/... -count=1
@@ -45,6 +55,7 @@ test-app-js:
 	pnpm --filter @hermesh/her-protocol test
 	pnpm --filter @hermesh/her-client test
 	pnpm --filter @hermesh/desktop test
+	node --test scripts/ci/eslint-rules.test.mjs
 
 test-app: test-app-js
 	cd packages/HermeshKit && swift test

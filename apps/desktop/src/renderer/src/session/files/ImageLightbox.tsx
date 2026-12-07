@@ -302,7 +302,7 @@ function ImageLightbox({ shown, onClose }: { shown: ShownLightbox; onClose: () =
           <button
             className="slb-nav prev"
             disabled={index === 0}
-            aria-label="Previous"
+            aria-label={t("files.prevImage")}
             data-testid="lightbox-prev"
             onClick={(e) => (e.stopPropagation(), stepTo(index - 1))}
           >
@@ -385,7 +385,7 @@ function ImageLightbox({ shown, onClose }: { shown: ShownLightbox; onClose: () =
           <button
             className="slb-nav next"
             disabled={index === shown.items.length - 1}
-            aria-label="Next"
+            aria-label={t("files.nextImage")}
             data-testid="lightbox-next"
             onClick={(e) => (e.stopPropagation(), stepTo(index + 1))}
           >

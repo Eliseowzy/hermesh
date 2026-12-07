@@ -9,19 +9,20 @@ import { sliceFeatures } from "./parse.ts";
 function extractLinks(markdown: string, git: GitAutolinkContext | null, pending = false): Array<{ url: string; text: string }> {
   const features = sliceFeatures(markdown);
   const proc = unified().use(remarkParse).use(remarkGfm, { singleTilde: false });
-  const tree = proc.runSync(proc.parse(markdown)) as any;
-  remarkEntityRouter({ chatMode: true, features, pending, git })(tree, { value: markdown });
+  const tree = proc.runSync(proc.parse(markdown));
+  remarkEntityRouter({ chatMode: true, features, pending, git })(tree as Parameters<ReturnType<typeof remarkEntityRouter>>[0], { value: markdown });
 
+  type AstNode = { type?: string; url?: string; value?: string; children?: AstNode[] };
   const links: Array<{ url: string; text: string }> = [];
-  const walk = (n: any) => {
+  const walk = (n: AstNode) => {
     if (n.type === "link") {
-      const text = (n.children ?? []).map((c: any) => c.value ?? "").join("");
-      links.push({ url: n.url, text });
+      const text = (n.children ?? []).map((c) => c.value ?? "").join("");
+      links.push({ url: n.url ?? "", text });
       return;
     }
     for (const c of n.children ?? []) walk(c);
   };
-  walk(tree);
+  walk(tree as unknown as AstNode);
   return links;
 }
 

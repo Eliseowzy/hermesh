@@ -383,6 +383,7 @@ export function SessionPage() {
   const [retryingTurn, setRetryingTurn] = useState<boolean>(false);
   const [moreMenu, setMoreMenu] = useState<{ anchor: HTMLElement; keyboard: boolean } | null>(null);
   const [envMenu, setEnvMenu] = useState<{ anchor: HTMLElement; keyboard: boolean } | null>(null);
+  const [abandoningMove, setAbandoningMove] = useState(false);
   useEffect(() => {
     setEditingRunId("");
     setEditingText("");
@@ -2509,7 +2510,6 @@ export function SessionPage() {
 
   const activeMigration = activeSessionId ? st.migrations[activeSessionId] : undefined;
   const isMigratingNow = isMigrationActivePhase(activeMigration?.phase);
-  const [abandoningMove, setAbandoningMove] = useState(false);
   const pendingMigId = abandonableMigrationId(currentSession?.lineage, !!activeMigration);
   const pendingMigTargetId = currentSession?.lineage?.pendingMigrationTargetMachineId || "";
   const pendingMigTargetName =

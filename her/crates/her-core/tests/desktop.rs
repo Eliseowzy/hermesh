@@ -5,7 +5,7 @@
 //! It operates the desktop, so it runs only with `HER_DESKTOP_E2E=1`, on macOS, with
 //! agent-desktop installed and allowed to use accessibility.
 
-#![allow(clippy::print_stderr)]
+#![allow(clippy::print_stderr, reason = "a test prints what it found")]
 
 use her_core::HerHome;
 use her_core::JsonlStore;

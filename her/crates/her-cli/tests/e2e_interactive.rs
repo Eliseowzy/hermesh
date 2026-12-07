@@ -34,7 +34,7 @@ impl Pty {
         let (mut master, mut slave) = (0, 0);
         let mut size = libc::winsize { ws_row: 40, ws_col: 120, ws_xpixel: 0, ws_ypixel: 0 };
         // SAFETY: all out-pointers are valid; the name and termios may be null.
-        let opened = unsafe { libc::openpty(&mut master, &mut slave, std::ptr::null_mut(), std::ptr::null_mut(), &mut size) };
+        let opened = unsafe { libc::openpty(&mut master, &mut slave, std::ptr::null_mut(), std::ptr::null_mut(), &raw mut size) };
         assert_eq!(opened, 0, "openpty");
         // SAFETY: openpty returned these descriptors just now and nothing else owns them.
         let (master, slave) = unsafe { (OwnedFd::from_raw_fd(master), OwnedFd::from_raw_fd(slave)) };

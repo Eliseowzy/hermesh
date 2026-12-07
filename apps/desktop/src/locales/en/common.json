@@ -414,5 +414,9 @@
     "rowRestoringIn": "Restoring…",
     "rowCancel": "Cancel",
     "rowFailed": "Move failed"
+  },
+  "crash": {
+    "title": "This window stopped because of an error",
+    "reload": "Reload Window"
   }
 }

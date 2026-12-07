@@ -243,7 +243,6 @@ func (o *Owner) leaveAsMachine(ctx context.Context, forceLocal bool) error {
 	defer o.setLeavingPhase("")
 	o.mu.Lock()
 	n := o.localMachine
-	hasRunCtx := o.runCtx != nil && o.runCtx.Err() == nil
 	o.mu.Unlock()
 	if n != nil && !forceLocal {
 		n.Local().InterruptActive(ctx)
@@ -267,7 +266,7 @@ func (o *Owner) leaveAsMachine(ctx context.Context, forceLocal bool) error {
 	defer o.localStartMu.Unlock()
 	o.mu.Lock()
 	n = o.localMachine
-	hasRunCtx = o.runCtx != nil && o.runCtx.Err() == nil
+	hasRunCtx := o.runCtx != nil && o.runCtx.Err() == nil
 	o.mu.Unlock()
 	if n != nil && !o.cfg.NoLocalMachine {
 		_, err := n.DemoteToLocal()

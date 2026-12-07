@@ -633,7 +633,7 @@ async fn routine_runs_have_mesh_and_start_unattended_while_sub_agents_do_not() {
         .collect();
     assert!(!run_reqs.is_empty());
     assert!(run_reqs.iter().all(|r| r.system.contains("<environment group=\"mesh\">\nmesh:\n- studio")));
-    assert!(run_reqs.iter().all(|r| in_catalog(r)));
+    assert!(run_reqs.iter().all(in_catalog));
     assert!(run_reqs.iter().all(|r| !has_resident_tools(r)), "routine runs keep mesh deferred");
 
     // 3. Ordinary `spawn_agent` sub-agents STILL do NOT get `mesh`.

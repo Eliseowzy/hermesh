@@ -2,7 +2,7 @@
 //! session drives them as the tools would. Skipped (with a note) where no browser is
 //! installed.
 
-#![allow(clippy::print_stderr)]
+#![allow(clippy::print_stderr, reason = "a test prints what it found")]
 
 use async_trait::async_trait;
 use her_browser::BrowserConfig;

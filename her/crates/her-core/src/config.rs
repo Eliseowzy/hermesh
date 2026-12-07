@@ -1771,10 +1771,11 @@ mod tests {
         .unwrap();
         let skills = load(&user, Some(&project), false, &[]).unwrap().config.skills;
         // Arrays replace each other; the project's relative paths now name the project.
+        #[allow(clippy::join_absolute_paths, reason = "a path from the root is one of the project's drive on Windows")]
+        let from_root = project_root.join("/abs");
         assert_eq!(
             skills.paths,
-            // A path from the root is one of the project's drive on Windows.
-            vec![project_root.join("tools/skills").display().to_string(), project_root.join("/abs").display().to_string(), "~/x".into()]
+            vec![project_root.join("tools/skills").display().to_string(), from_root.display().to_string(), "~/x".into()]
         );
         assert_eq!(
             skills.disabled,

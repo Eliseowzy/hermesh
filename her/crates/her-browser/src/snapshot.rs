@@ -207,7 +207,7 @@ fn subtree(node: &Value, by_id: &HashMap<&str, &Value>) -> (String, bool) {
     (clean(&text), inner)
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "found before reasons were required; grouping the arguments is a separate change")]
 fn walk(
     node: &Value,
     by_id: &HashMap<&str, &Value>,

@@ -368,7 +368,7 @@ fn cache_of(n: &Node) -> Vec<Option<String>> {
     out
 }
 
-fn source_of<'a>(n: &'a Node) -> Option<&'a Node> {
+fn source_of(n: &Node) -> Option<&Node> {
     n.kids.iter().find(|k| matches!(k.name.as_str(), "strRef" | "numRef" | "multiLvlStrRef" | "strLit" | "numLit"))
         .or(Some(n))
 }

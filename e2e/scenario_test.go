@@ -843,7 +843,7 @@ func TestUserJourney(t *testing.T) {
 	}
 
 	// The first Mac comes back: refused, it learns it was removed and resets.
-	ownerProc = startOwner(ownerData)
+	startOwner(ownerData)
 	app = newTestApp(t, sock, root)
 	eventually(t, 60*time.Second, "the first Mac knows it was removed", func() bool {
 		st, err := app.client.GetStatus(ctx, &localv1.GetStatusRequest{})

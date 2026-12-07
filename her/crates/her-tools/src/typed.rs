@@ -193,14 +193,14 @@ mod tests {
     use serde::Deserialize;
 
     #[derive(Deserialize, JsonSchema)]
-    #[allow(dead_code)]
+    #[allow(dead_code, reason = "the test reads the schema, not the fields")]
     struct Item {
         /// The text.
         text: String,
     }
 
     #[derive(Deserialize, JsonSchema)]
-    #[allow(dead_code)]
+    #[allow(dead_code, reason = "the test reads the schema, not the fields")]
     struct Args {
         /// A path.
         path: String,

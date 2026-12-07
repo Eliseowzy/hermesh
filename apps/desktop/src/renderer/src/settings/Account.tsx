@@ -17,13 +17,14 @@ export function Account() {
   const { t } = useTranslation("settings");
   const st = useStore();
   const s = st.status;
+  const silent = useElevatesSilently();
+  const [advanced, setAdvanced] = useState(false);
+  const name = useComputerName();
   if (s?.machineOnly) return <MachineAccount />;
   const user = s?.account || window.hermesh?.userName || "—";
   const relay = s?.relayUrl ?? "";
   const host = URL.canParse(relay) ? new URL(relay).host : relay;
   const addr = s?.connectAddress ?? "";
-  const silent = useElevatesSilently();
-  const [advanced, setAdvanced] = useState(false);
   const removeDevice = (d: Device) => {
     // Its own machine goes with it, and Her's data there can go too (docs/her-server.md §5.6).
     const m = st.machines.find((x) => x.machineId === d.machineId);
@@ -69,7 +70,6 @@ export function Account() {
   const signedIn = !!s?.initialized && !s.signedOut;
   const signedOut = !!s?.initialized && s.signedOut;
   const canUseAnother = signedOut && !s?.removed;
-  const name = useComputerName();
   const others = signedIn ? st.devices.filter((d) => !d.thisDevice) : [];
   return (
     <div className="form">

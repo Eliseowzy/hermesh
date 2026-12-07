@@ -98,7 +98,7 @@ export function setLanguage(lng: Language) {
  * Computer"; plural forms as "files_win_one"), in every language and
  * namespace (docs/windows.md §5.3). Once, before anything shows text.
  */
-export function useSystemWords(system: "win" | "linux") {
+export function applySystemWords(system: "win" | "linux") {
   for (const lng of languages) {
     for (const ns of Object.keys(i18n.store.data[lng] ?? {})) i18n.addResourceBundle(lng, ns, systemWords(i18n.getResourceBundle(lng, ns), system), false, true);
   }

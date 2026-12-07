@@ -34,7 +34,6 @@ export function shellLanguage(lang: string): boolean {
  * controls (except tab/newline/CR), zero-width chars, and bidirectional overrides.
  */
 export function hiddenChars(text: string): boolean {
-  // eslint-disable-next-line no-control-regex
   return /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/.test(text);
 }
 
@@ -283,7 +282,6 @@ function hasStyle(s: AnsiSpanStyle): boolean {
 }
 
 function visibleLen(s: string): number {
-  // eslint-disable-next-line no-control-regex
   return s.replace(/\x1b\[[0-9;]*m/g, "").length;
 }
 
@@ -376,7 +374,6 @@ function looksLikeUnifiedDiff(lines: string[]): boolean {
 
 /** Strips all terminal escape sequences (for clipboard copy). */
 export function stripTerminalEscapes(raw: string): string {
-  // eslint-disable-next-line no-control-regex
   const cleaned = raw.replace(/\r\n/g, "\n").replace(/\x1b\][\s\S]*?(?:\x07|\x1b\\)|\x1b\[[0-?]*[ -/]*[@-~]|\x1b[@-_]/g, "");
   return cleaned
     .split("\n")
@@ -388,14 +385,12 @@ export function stripTerminalEscapes(raw: string): string {
 export function parseTerminalLines(raw: string): TerminalLine[] {
   const normalized = raw.replace(/\r\n/g, "\n");
   // Remove OSC / non-SGR CSI sequences while preserving CSI SGR `\x1b[...m`.
-  // eslint-disable-next-line no-control-regex
   const csiOnly = normalized.replace(/\x1b\][\s\S]*?(?:\x07|\x1b\\)|\x1b\[[0-?]*[ -/]*[@-ln-~]/g, "");
   const rawLines = csiOnly.split("\n").map(applyCarriageReturns);
   const hasAnsi = csiOnly.includes("\x1b[");
   const isDiff = !hasAnsi && looksLikeUnifiedDiff(rawLines);
 
   let style: AnsiSpanStyle = {};
-  // eslint-disable-next-line no-control-regex
   const sgrRe = /\x1b\[([0-9;]*)m/g;
 
   return rawLines.map((line) => {

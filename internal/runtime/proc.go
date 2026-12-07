@@ -724,8 +724,6 @@ func LookPath(bin string, path string, extra ...string) string {
 	return ""
 }
 
-var errNotRunning = errors.New("provider process is not running")
-
 // mSpawn is the time to create an agent process (with os/exec this grows
 // under concurrency: Go serializes forks process-wide).
 var (

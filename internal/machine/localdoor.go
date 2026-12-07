@@ -341,11 +341,6 @@ func (n *Machine) directStatusAddrs() (tcpAddrs, quicAddrs []string) {
 	return tcpAddrs, quicAddrs
 }
 
-func (n *Machine) directAddresses() []string {
-	snap, _ := n.cachedDirectIPs(false)
-	return joinIPsPort(snap.all, int(n.directPort.Load()))
-}
-
 func (n *Machine) directQUICAddresses() []string {
 	snap, refreshed := n.cachedDirectIPs(false)
 	if refreshed {

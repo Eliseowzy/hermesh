@@ -1,7 +1,7 @@
 import { app, nativeTheme, net, protocol } from "electron";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { useSystemWords } from "../shared/i18n";
+import { applySystemWords } from "../shared/i18n";
 import { daemonInfo, initDaemonControl, startBackgroundService, stopBackgroundService } from "./daemon";
 import { forward, forwardedCalls, openUpstream } from "./gateway";
 import { registerIPC } from "./ipc";
@@ -26,7 +26,7 @@ const csp = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src '
 // Tests run each instance with its own profile (and so its own single-instance lock).
 app.setPath("userData", !app.isPackaged && process.env.HERMESH_USER_DATA ? process.env.HERMESH_USER_DATA : path.join(dataDir(), "desktop"));
 chooseLanguage();
-if (platform.token !== "mac") useSystemWords(platform.token);
+if (platform.token !== "mac") applySystemWords(platform.token);
 
 protocol.registerSchemesAsPrivileged([
   // codeCache: V8 keeps the renderer's compiled script between launches.

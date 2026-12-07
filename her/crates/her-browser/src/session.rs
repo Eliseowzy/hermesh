@@ -773,7 +773,7 @@ impl BrowserSession {
 
     /// Registers a pending `site_login` card on `tab`, blocking model observation until the card
     /// is cancelled/expired without filling or the page safely moves past the filled login form.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "found before reasons were required; grouping the arguments is a separate change")]
     pub fn begin_sensitive_card(
         &self,
         card_id: &str,
@@ -1353,7 +1353,7 @@ impl BrowserSession {
     /// triggers the bound login form's submission and waits briefly for the page to advance.
     /// Unlocks observation only once the document navigates, the SPA route changes, or no filled
     /// secret inputs remain connected/visible/non-empty.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "found before reasons were required; grouping the arguments is a separate change")]
     pub async fn fill_site_login(
         &self,
         card_id: &str,
@@ -1555,10 +1555,10 @@ impl BrowserSession {
                 vec![json!(origin), json!(expected_url)],
             )
             .await;
-        let need_enter = match res.as_ref().ok().and_then(Value::as_str) {
-            Some("clicked_form_button" | "request_submit" | "clicked_container_button") => false,
-            _ => true,
-        };
+        let need_enter = !matches!(
+            res.as_ref().ok().and_then(Value::as_str),
+            Some("clicked_form_button" | "request_submit" | "clicked_container_button")
+        );
         if need_enter {
             let _ = self
                 .conn()
@@ -1570,7 +1570,7 @@ impl BrowserSession {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "found before reasons were required; grouping the arguments is a separate change")]
     async fn settle_login(
         &self,
         tab: &Arc<Tab>,
@@ -1933,7 +1933,7 @@ impl BrowserSession {
         self.tree_lines(tab, frame_id, frame, &tree, &attrs, root, nesting).await
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "found before reasons were required; grouping the arguments is a separate change")]
     async fn tree_lines(
         &self,
         tab: &Tab,
@@ -2302,7 +2302,7 @@ impl BrowserSession {
         Ok(out)
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "found before reasons were required; grouping the arguments is a separate change")]
     async fn collect_ax_matches(
         &self,
         tab: &Tab,
@@ -4367,8 +4367,7 @@ mod tests {
 
     #[test]
     fn frame_chain_rejects_third_party_sandwich_ancestor() {
-        let mut state = TabState::default();
-        state.main_frame = Some("f_main".into());
+        let mut state = TabState { main_frame: Some("f_main".into()), ..Default::default() };
         state.frames.insert(
             "f_main".into(),
             Frame {

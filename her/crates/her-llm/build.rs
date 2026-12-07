@@ -1,8 +1,8 @@
-#![allow(clippy::print_stdout)]
+#![allow(clippy::print_stdout, reason = "a build script talks to cargo on stdout")]
 
 include!("catalog/makers.rs");
 
-#[allow(dead_code)]
+#[allow(dead_code, reason = "the build script uses part of the rules it shares with the crate")]
 mod rules {
     include!("catalog/name_rules.rs");
 }

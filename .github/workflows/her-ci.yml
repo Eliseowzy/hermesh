@@ -70,12 +70,12 @@ jobs:
           mkdir -p "$RUNNER_TEMP/pdfium"
           curl -fsSL --retry 5 --retry-all-errors --retry-delay 10 "https://github.com/bblanchon/pdfium-binaries/releases/download/$PDFIUM_TAG/$archive" | tar xz -C "$RUNNER_TEMP/pdfium"
           echo "HER_PDFIUM=$RUNNER_TEMP/pdfium/lib/$lib" >> "$GITHUB_ENV"
-      - name: Rust unit tests and test compilation (PR)
+      # Compiles every target, tests included, and fails on any lint (clippy.toml, [workspace.lints]).
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Rust unit tests (PR)
         if: github.event_name == 'pull_request'
-        shell: bash
-        run: |
-          cargo test --workspace --lib --no-fail-fast
-          cargo check --workspace --tests
+        run: cargo test --workspace --lib --no-fail-fast
       - name: Rust tests, every crate
         if: github.event_name != 'pull_request'
         shell: bash

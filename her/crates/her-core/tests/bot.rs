@@ -1080,7 +1080,7 @@ async fn what_an_agent_told_the_owner_survives_a_restart() {
     std::fs::write(h.folder.join("speak"), "").unwrap();
     until(&mut h.kernel, is_told).await;
     until_told_in_log(&h).await;
-    let mut kernel = h.kernel;
+    let kernel = h.kernel;
     let id = kernel.session_id().to_string();
     kernel.shutdown().await;
 

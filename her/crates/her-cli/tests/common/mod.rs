@@ -2,7 +2,7 @@
 //! HER_HOME pointing at it, a private HOME (so the developer's own skills stay out), and
 //! helpers to drive the real `her` binary.
 
-#![allow(dead_code)]
+#![allow(dead_code, reason = "each test binary uses part of the shared helpers")]
 
 use her_mock::MockServer;
 use her_rpc::Client;

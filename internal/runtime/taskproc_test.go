@@ -105,9 +105,7 @@ func TestWatchTaskProcessSubtreeAndDaemonBaseline(t *testing.T) {
 			t.Fatalf("StartProc powershell: %v", err)
 		}
 		defer p.Stop(500 * time.Millisecond)
-		if len(p.LiveTaskDescendants()) < 0 {
-			t.Fatal("unreachable")
-		}
+		_ = p.LiveTaskDescendants()
 		return
 	}
 

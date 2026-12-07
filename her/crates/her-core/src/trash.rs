@@ -12,7 +12,7 @@ pub struct Trash {
     /// The freedesktop layout keeps a `.trashinfo` file for each removed item.
     info: Option<PathBuf>,
     /// Windows' Recycle Bin, which the shell fills: it is no folder to move files into.
-    #[cfg_attr(not(windows), allow(dead_code))]
+    #[cfg_attr(not(windows), allow(dead_code, reason = "read on Windows only"))]
     recycle_bin: bool,
 }
 

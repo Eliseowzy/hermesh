@@ -6,7 +6,7 @@
 //! Times are wall-clock per call (median and slowest of the runs); "peak heap" is the most
 //! memory the call had allocated at once, measured by a counting allocator.
 
-#![allow(clippy::print_stdout)]
+#![allow(clippy::print_stdout, reason = "a benchmark prints its results")]
 
 use her_tools::FileTracker;
 use her_tools::LocalEnvironment;

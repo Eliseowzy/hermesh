@@ -798,7 +798,7 @@ fn is_read_only(path: &Path) -> bool {
 
 /// Creates the temporary file for a write to `name` in `dir`, under a random name.
 /// `create_new` (O_EXCL) never opens, follows or truncates anything already there.
-#[cfg_attr(not(unix), allow(unused_variables))]
+#[cfg_attr(not(unix), allow(unused_variables, reason = "read on Unix only"))]
 fn create_temp(dir: &Path, name: &OsStr, replacing: bool) -> io::Result<(std::fs::File, PathBuf)> {
     let (name, _) = cap_text(&name.to_string_lossy(), TMP_NAME_BYTES);
     let mut options = std::fs::OpenOptions::new();

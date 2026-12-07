@@ -193,8 +193,3 @@ func VerifyAudit(dir string, keys ...identity.Signer) (records int, err error) {
 	}
 	return records, nil
 }
-
-func sha(s string) string {
-	h := sha256.Sum256([]byte(s))
-	return hex.EncodeToString(h[:8])
-}

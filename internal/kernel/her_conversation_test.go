@@ -19,7 +19,6 @@ import (
 // herSide stands in for the Her service behind the her driver: one conversation, whose events the
 // test writes and whose ops it reads.
 type herSide struct {
-	mu       sync.Mutex
 	attached chan *herConv
 }
 

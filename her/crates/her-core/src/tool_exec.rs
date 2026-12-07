@@ -308,7 +308,7 @@ struct Proposal {
     own_browser: bool,
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "found before reasons were required; grouping the arguments is a separate change")]
 async fn request_approval(
     session: &Session,
     task: &TaskCtx,

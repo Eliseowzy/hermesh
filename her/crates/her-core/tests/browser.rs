@@ -6,7 +6,7 @@
 //! there (a wrapper adds `--host-resolver-rules`), while the kernel cannot resolve it and so
 //! treats it as an ordinary public site, which asks before it is opened or acted on.
 
-#![allow(clippy::print_stderr)]
+#![allow(clippy::print_stderr, reason = "a test prints what it found")]
 
 use her_core::BrowserPool;
 use her_core::HerHome;

@@ -72,7 +72,7 @@ func TestListProcsMatchesSysctlUIDAndIdleSkip(t *testing.T) {
 		t.Fatal("expected allCPUTicks ok=true for live sleep process")
 	}
 	if changed := tr.update(snap2); changed {
-		preCPU, preOK = tr.allCPUTicks()
+		preCPU, _ = tr.allCPUTicks()
 	}
 	cpuAgain, okAgain := tr.allCPUTicks()
 	if !okAgain || cpuAgain != preCPU {

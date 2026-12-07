@@ -230,6 +230,9 @@ pub(crate) enum HubCmd {
     },
 }
 
+/// Tells a bot's other loaded conversations its new permission mode, given the one it came from.
+pub(crate) type SyncMode = Box<dyn Fn(&str, PermissionMode) + Send + Sync>;
+
 /// Where a session's changes are listed.
 pub(crate) enum Listing {
     /// The session list (`sessions/changed`).
@@ -243,7 +246,7 @@ pub(crate) enum Listing {
         routines: Arc<crate::routines::Routines>,
         deliveries: Arc<crate::deliveries::Deliveries>,
         /// Propagates a permission mode change to the bot's other loaded conversations.
-        sync_mode: Box<dyn Fn(&str, PermissionMode) + Send + Sync>,
+        sync_mode: SyncMode,
         /// The session list, not to be listed in: its observer tells the extension.
         sessions: Arc<ListFeed>,
     },

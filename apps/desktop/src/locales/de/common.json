@@ -414,5 +414,9 @@
     "rowRestoringIn": "Arbeitsbereich wird wiederhergestellt…",
     "rowCancel": "Abbrechen",
     "rowFailed": "Verschieben fehlgeschlagen"
+  },
+  "crash": {
+    "title": "Dieses Fenster wurde wegen eines Fehlers angehalten",
+    "reload": "Fenster neu laden"
   }
 }

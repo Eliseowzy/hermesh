@@ -1,0 +1,3 @@
+# Tests may print what they found; the product's own code logs through tracing
+# (print_stdout and print_stderr are denied in Cargo.toml).
+allow-print-in-tests = true

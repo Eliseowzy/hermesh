@@ -32,7 +32,6 @@ type deltaState struct {
 	// connection; superseded automatically by newer snapshots.
 	pendingBot  []byte
 	pendingSnap []byte
-	lastHash    string
 	sending     bool
 }
 
@@ -71,7 +70,11 @@ func (n *Machine) acceptSyncTargets(sts *relayv1.SyncTargets) {
 	hasPending := len(n.deltas.pendingSnap) > 0
 	n.deltas.mu.Unlock()
 	if hasPending && len(out) > 0 {
-		go n.flushPendingDelta(nil)
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			_ = n.flushPendingDelta(ctx)
+		}()
 	}
 }
 
@@ -102,11 +105,6 @@ func (n *Machine) PublishHerDelta(ctx context.Context, botRaw, openOrSnap []byte
 }
 
 func (n *Machine) flushPendingDelta(ctx context.Context) error {
-	if ctx == nil {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-	}
 	n.mu.Lock()
 	conn, ownerID := n.conn, n.ownerID
 	n.mu.Unlock()

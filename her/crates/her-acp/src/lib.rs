@@ -175,7 +175,7 @@ fn acp_filter() -> EventFilter {
 }
 
 impl AcpProtocol {
-    #[allow(clippy::new_ret_no_self)]
+    #[allow(clippy::new_ret_no_self, reason = "returns the server as the trait object its callers hold")]
     pub fn new(server: Server) -> Arc<dyn Protocol> {
         Arc::new(Self {
             server,

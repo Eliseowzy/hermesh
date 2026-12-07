@@ -7,7 +7,7 @@
 //! DeepSeek takes its model account's key (`DEEPSEEK_API_KEY`). To leave the keychain alone, run it
 //! with `HER_CREDENTIAL_STORE=file` and a `HER_HOME` of its own.
 
-#![allow(clippy::print_stdout, clippy::print_stderr)]
+#![allow(clippy::print_stdout, clippy::print_stderr, reason = "an example prints its results")]
 
 use std::sync::Arc;
 use std::time::Instant;

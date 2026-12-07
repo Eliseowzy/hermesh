@@ -543,8 +543,8 @@ async fn site_login_card_enforces_isolation_observation_blocking_target_binding_
     let body = card.site_login_body().expect("site_login body");
     assert_eq!(body.origin, origin);
     assert_eq!(body.fields.len(), 2);
-    assert_eq!(body.fields[0].secret, false);
-    assert_eq!(body.fields[1].secret, true);
+    assert!(!body.fields[0].secret);
+    assert!(body.fields[1].secret);
 
     // While card is pending: ALL model observation APIs on the isolated browser must be blocked!
     let browser = kernel.builtin_browser().expect("builtin browser");

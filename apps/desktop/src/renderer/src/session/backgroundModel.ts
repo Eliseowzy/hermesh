@@ -1,7 +1,6 @@
 // Pure formatting and row-summary helpers for the session background tasks panel (Background.tsx),
 // kept free of runtime proto enum imports so Node's strip-only test runner runs them directly.
 
-// eslint-disable-next-line no-control-regex
 const ansiPattern = /\x1b\[[0-9;]*[a-zA-Z]/g;
 
 export type BackgroundTaskSummaryInput = {

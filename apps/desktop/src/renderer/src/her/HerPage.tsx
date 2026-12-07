@@ -211,7 +211,7 @@ function Environment({ machine, envs, choose: go, task }: { machine: Machine; en
           )}
         </div>
         {bot && shown?.kind === "settings" && (
-          <AssistantPanel bot={bot} view={conv.view} op={op} files={{ rpc: conv.rpc, session: conv.session ?? "", bot: bot.id }} onClose={() => setPanel(null)} />
+          <AssistantPanel bot={bot} view={conv.view} files={{ rpc: conv.rpc, session: conv.session ?? "", bot: bot.id }} onClose={() => setPanel(null)} />
         )}
         {bot && shown?.kind === "routines" && (
           <RoutinesPanel

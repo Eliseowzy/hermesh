@@ -30,16 +30,11 @@ type migrationFinalizeHeal struct {
 	ExpectedRunCount uint32
 }
 
-// convergeMigratedSessions hides a source session that a newer session continues
+// convergeMigratedSessionsWithHeals hides a source session that a newer session continues
 // (its lineage records migrated_from_session_id == oldID) while the source was never
 // finalized: the device that moved it went away before stage 3. A finalized source is
 // an ordinary archived session and stays listed. A source that has diverged (ran newer
 // turns after an abandon) is never hidden so the user's newer work remains visible.
-func convergeMigratedSessions(sessions []*sessionv1.Session) []*sessionv1.Session {
-	filtered, _ := convergeMigratedSessionsWithState(sessions, nil)
-	return filtered
-}
-
 func convergeMigratedSessionsWithHeals(sessions []*sessionv1.Session) ([]*sessionv1.Session, []migrationFinalizeHeal) {
 	return convergeMigratedSessionsWithState(sessions, nil)
 }
@@ -1178,7 +1173,7 @@ func (o *Owner) SyncMigrationIgnoredFiles(ctx context.Context, req *sessionv1.Sy
 	if dstEng != nil {
 		dstEp = &localMigrationEndpoint{machineID: dstMachineID, eng: dstEng, p: o.ownerPrincipal()}
 	} else {
-		dstEp, dstMachineID, err = o.migrationEndpointFor(ctx, dstMachineID)
+		dstEp, _, err = o.migrationEndpointFor(ctx, dstMachineID)
 		if err != nil {
 			return nil, err
 		}
@@ -1273,7 +1268,7 @@ func (o *Owner) AbortSessionMigration(ctx context.Context, req *sessionv1.AbortS
 	if srcEng != nil {
 		srcEp = &localMigrationEndpoint{machineID: srcMachineID, eng: srcEng, p: o.ownerPrincipal()}
 	} else {
-		srcEp, srcMachineID, err = o.migrationEndpointFor(ctx, srcMachineID)
+		srcEp, _, err = o.migrationEndpointFor(ctx, srcMachineID)
 		if err != nil {
 			return nil, err
 		}

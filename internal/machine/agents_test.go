@@ -425,8 +425,7 @@ func TestForceCheckAgentsNotBlockedBySlowPeerAndInvalidatesCatalog(t *testing.T)
 func TestForceCheckAgentsQueuesFollowUpWhenProbeAlreadyInFlight(t *testing.T) {
 	inFlight := make(chan struct{})
 	releaseFirst := make(chan struct{})
-	var qoder *authModelProbe
-	qoder = &authModelProbe{
+	qoder := &authModelProbe{
 		name: "qoder",
 		onStart: func(run int32) {
 			if run == 1 {

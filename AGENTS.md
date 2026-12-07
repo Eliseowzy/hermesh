@@ -1,3 +1,3 @@
 - **Think before coding:** State assumptions and trade-offs explicitly. When a requirement is ambiguous, ask rather than guessing; push back if a simpler approach exists.
 - **Simplicity & surgical scope:** Solve only what was asked with the least code—no speculative abstractions, flags, or impossible-case handling. Touch only lines required by the task; mention unrelated dead code instead of deleting it.
-- **Verify end-to-end:** Define verifiable checks before editing and test real user-facing entrypoints alongside unit tests.
+- **Verify end-to-end:** Define verifiable checks before editing and test real user-facing entrypoints alongside unit tests. Run `make lint` before calling work done.

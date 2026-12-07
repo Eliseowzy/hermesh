@@ -273,7 +273,7 @@ func TestInPlaceBranchTrackingAndRecovery(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	proj = waitForSessionStatus(t, eng, owner, sess.SessionId, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+	waitForSessionStatus(t, eng, owner, sess.SessionId, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
 	if got := vcs.CurrentBranch(ctx, repo); got != "feat/new" {
 		t.Fatalf("expected auto-switch back to feat/new, repo on %q", got)
 	}
@@ -333,7 +333,7 @@ func TestInPlaceBranchTrackingAndRecovery(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	proj = waitForSessionStatus(t, eng, owner, sess.SessionId, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+	waitForSessionStatus(t, eng, owner, sess.SessionId, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
 	keepItem := waitWorkspaceStep(sess.SessionId, 4)
 	if keepItem.Status != "completed" || keepItem.GetWorkspace().GetAction() != sessionv1.WorkspaceAction_WORKSPACE_ACTION_KEEP || keepItem.GetWorkspace().GetBranch() != "main" {
 		t.Fatalf("expected KEEP on main after adopting branch, got %+v", keepItem)

@@ -9,7 +9,7 @@ use std::path::PathBuf;
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InitializeRequest {
-    #[allow(dead_code)]
+    #[allow(dead_code, reason = "part of the ACP initialize request; read by serde, not by us")]
     pub protocol_version: Value,
     #[serde(default)]
     pub client_capabilities: Value,

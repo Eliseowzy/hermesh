@@ -391,5 +391,9 @@
     "rowRestoringIn": "작업 공간 복원 중…",
     "rowCancel": "취소",
     "rowFailed": "이동 실패"
+  },
+  "crash": {
+    "title": "오류로 인해 이 창의 표시가 중단되었습니다",
+    "reload": "창 다시 불러오기"
   }
 }

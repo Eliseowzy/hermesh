@@ -171,8 +171,7 @@ func newWorld(t *testing.T, opts ...func(*machine.Config)) *world {
 }
 
 type syncWriter struct {
-	mu sync.Mutex
-	w  *bytes.Buffer
+	w *bytes.Buffer
 }
 
 var bufMu sync.Mutex

@@ -121,7 +121,7 @@ impl Shift {
 
     /// A list of ranges (`sqref`: `A1:B2 D4`), each moved; those deleted drop out.
     fn sqref(&self, s: &str) -> Option<String> {
-        let kept: Vec<String> = s.split_whitespace().filter_map(|r| Rect::parse(r)).filter_map(|r| self.rect(r)).map(|r| r.to_string()).collect();
+        let kept: Vec<String> = s.split_whitespace().filter_map(Rect::parse).filter_map(|r| self.rect(r)).map(|r| r.to_string()).collect();
         (!kept.is_empty()).then(|| kept.join(" "))
     }
 

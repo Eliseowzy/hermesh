@@ -28,6 +28,7 @@ class RouteTests(unittest.TestCase):
             (["apps/desktop/src/renderer/x.tsx"], "app"),
             (["apps/desktop/src/renderer/src/session/markdown/Table.tsx"], "app"),
             (["apps/desktop/src/main/ipc.ts"], "app windows_app"),
+            (["eslint.config.mjs", "eslint-suppressions.json"], "app"),
             (["apps/desktop/src/renderer/src/session/markdown/theme.ts"], "app ios windows_app"),
             (["apps/desktop/scripts/package-win.mjs", ".github/workflows/release.yml"], "packaging"),
             (["her/crates/her-core/src/a.rs"], ""),

@@ -29,7 +29,6 @@ type rvWorld struct {
 	a, b           *Engine
 	repoA, repoB   string
 	owner          *Principal
-	hugeFree       func(string) (uint64, bool)
 	nextMigrationN int
 }
 

@@ -1,6 +1,7 @@
 package herlink
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -217,46 +218,46 @@ func TestStartNamesHerConversation(t *testing.T) {
 
 func TestDescribe(t *testing.T) {
 	l := testLink(t)
-	summary, rule := l.Describe(nil, "b", "session_start", json.RawMessage(`{"project":"mini/app","prompt":"fix the test","agent":"codex"}`))
+	summary, rule := l.Describe(context.Background(), "b", "session_start", json.RawMessage(`{"project":"mini/app","prompt":"fix the test","agent":"codex"}`))
 	if summary != "Start Codex in mini/app\n\nfix the test" || !slices.Equal(rule, []string{"mesh", "mini/app"}) {
 		t.Errorf("start: %q %v", summary, rule)
 	}
 	// When agent is omitted and project_list has not run, Describe does not falsely claim Claude Code.
-	summary, rule = l.Describe(nil, "b", "session_start", json.RawMessage(`{"project":"mini/app","prompt":"fix the test"}`))
+	summary, rule = l.Describe(context.Background(), "b", "session_start", json.RawMessage(`{"project":"mini/app","prompt":"fix the test"}`))
 	if summary != "Start a coding agent in mini/app\n\nfix the test" || !slices.Equal(rule, []string{"mesh", "mini/app"}) {
 		t.Errorf("start without agent: %q %v", summary, rule)
 	}
 	// Once project_list reported the project's available agents, Describe names the project's default agent.
 	l.rememberProjects([]byte(`{"ok":true,"projects":[{"project":"mini/app","project_id":"app","agents":[{"name":"codex"}]}]}`))
-	summary, _ = l.Describe(nil, "b", "session_start", json.RawMessage(`{"project":"mini/app","prompt":"fix the test"}`))
+	summary, _ = l.Describe(context.Background(), "b", "session_start", json.RawMessage(`{"project":"mini/app","prompt":"fix the test"}`))
 	if summary != "Start Codex in mini/app\n\nfix the test" {
 		t.Errorf("start with cached project agent: %q", summary)
 	}
 	// A session she did not start: no rule, so it is asked each time.
-	summary, rule = l.Describe(nil, "b", "session_send", json.RawMessage(`{"session_id":"s_other","message":"hello"}`))
+	summary, rule = l.Describe(context.Background(), "b", "session_send", json.RawMessage(`{"session_id":"s_other","message":"hello"}`))
 	if summary != "Write to session s_other\n\nhello" || rule != nil {
 		t.Errorf("unknown session: %q %v", summary, rule)
 	}
 	l.remember(json.RawMessage(`{"project":"mini/app"}`), []byte(`{"ok":true,"session":{"session_id":"s_mine","title":"Fix the test","agent":"codex"}}`), "")
-	summary, rule = l.Describe(nil, "b", "session_send", json.RawMessage(`{"session_id":"s_mine","message":"hello"}`))
+	summary, rule = l.Describe(context.Background(), "b", "session_send", json.RawMessage(`{"session_id":"s_mine","message":"hello"}`))
 	if summary != "Write to \"Fix the test\" (Codex, mini/app)\n\nhello" || !slices.Equal(rule, []string{"mesh", "mini/app"}) {
 		t.Errorf("her session: %q %v", summary, rule)
 	}
-	summary, _ = l.Describe(nil, "b", "session_start", json.RawMessage(`{"project":"mini/app","prompt":"fix overlap","files":["/her/bots/b/files/uploads/shot.png"]}`))
+	summary, _ = l.Describe(context.Background(), "b", "session_start", json.RawMessage(`{"project":"mini/app","prompt":"fix overlap","files":["/her/bots/b/files/uploads/shot.png"]}`))
 	if summary != "Start Codex in mini/app\n\nfix overlap\n\nFiles: shot.png" {
 		t.Errorf("start with files: %q", summary)
 	}
-	summary, _ = l.Describe(nil, "b", "session_send", json.RawMessage(`{"session_id":"s_mine","message":"more","files":["/x/a.png","/x/b.log"]}`))
+	summary, _ = l.Describe(context.Background(), "b", "session_send", json.RawMessage(`{"session_id":"s_mine","message":"more","files":["/x/a.png","/x/b.log"]}`))
 	if summary != "Write to \"Fix the test\" (Codex, mini/app)\n\nmore\n\nFiles: a.png, b.log" {
 		t.Errorf("send with files: %q", summary)
 	}
-	summary, _ = l.Describe(nil, "b", "session_answer", json.RawMessage(`{"session_id":"s_mine","choose":["main"]}`))
+	summary, _ = l.Describe(context.Background(), "b", "session_answer", json.RawMessage(`{"session_id":"s_mine","choose":["main"]}`))
 	if summary != "Answer the question in \"Fix the test\" (Codex, mini/app)\n\nmain" {
 		t.Errorf("answer: %q", summary)
 	}
 	// What it remembers is kept across starts.
 	again := New(machine.HerLinkConfig{DataDir: l.cfg.DataDir}).(*Link)
-	if _, rule := again.Describe(nil, "b", "session_send", json.RawMessage(`{"session_id":"s_mine","message":"x"}`)); rule == nil {
+	if _, rule := again.Describe(context.Background(), "b", "session_send", json.RawMessage(`{"session_id":"s_mine","message":"x"}`)); rule == nil {
 		t.Error("the session was forgotten")
 	}
 }

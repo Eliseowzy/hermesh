@@ -1,4 +1,4 @@
-.PHONY: generate lint test test-app test-app-js e2e e2e-real e2e-chaos build app app-dev app-windows release clean
+.PHONY: generate lint lint-go lint-js lint-rust test test-app test-app-js e2e e2e-real e2e-chaos build app app-dev app-windows release clean
 
 generate:
 	go tool buf generate
@@ -6,12 +6,31 @@ generate:
 	pnpm install --frozen-lockfile
 	go tool buf generate --template buf.gen.ts.yaml
 
+# Every static check in one command: Go and protobuf, TypeScript, Rust (her). Swift has none yet.
+lint: lint-go lint-js lint-rust
+
 # Windows is vetted too, so that nothing Unix-only creeps back (docs/windows.md, W0).
-lint:
+lint-go:
 	go tool buf lint
 	go vet ./...
 	GOOS=windows go vet ./...
 	@unformatted="$$(gofmt -l cmd internal pkg e2e)"; if [ -n "$$unformatted" ]; then echo "gofmt -w these files:"; echo "$$unformatted"; exit 1; fi
+	@# staticcheck.conf picks the checks. Code used on one system only is unused on the others:
+	@# each system is checked, and only what is unused on all of them is reported.
+	@dir="$$(mktemp -d)"; trap 'rm -rf "$$dir"' EXIT; \
+	go build -o "$$dir/staticcheck" honnef.co/go/tools/cmd/staticcheck && \
+	for os in darwin linux windows; do GOOS=$$os "$$dir/staticcheck" -f binary ./cmd/... ./internal/... ./pkg/... ./e2e/... > "$$dir/$$os" || exit 1; done; \
+	"$$dir/staticcheck" -merge "$$dir/darwin" "$$dir/linux" "$$dir/windows"
+
+# Types and ESLint for every TypeScript package (eslint.config.mjs, eslint-suppressions.json).
+lint-js:
+	pnpm install --frozen-lockfile
+	pnpm -r typecheck
+	pnpm lint
+
+# her's clippy.toml and [workspace.lints], as her-ci.yml runs them.
+lint-rust:
+	cd her && cargo clippy --workspace --all-targets --locked -- -D warnings
 
 test:
 	go test ./cmd/... ./internal/... ./pkg/... -count=1
@@ -21,6 +40,7 @@ test:
 test-app-js:
 	pnpm install --frozen-lockfile
 	pnpm -r typecheck
+	pnpm lint
 	pnpm --filter @hermesh/core test
 	pnpm --filter @hermesh/her-protocol test
 	pnpm --filter @hermesh/her-client test

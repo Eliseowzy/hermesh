@@ -257,7 +257,7 @@ impl Registry {
 
     /// Saves `mode` as the bot's permission mode on disk. Blocking I/O.
     pub(crate) fn set_permission_mode(&self, id: &str, mode: PermissionMode) -> Result<bool, RpcError> {
-        let changed = self.with_bot(id, |bot| std::mem::replace(&mut bot.file.permission_mode, Some(mode)) != Some(mode))?;
+        let changed = self.with_bot(id, |bot| bot.file.permission_mode.replace(mode) != Some(mode))?;
         if changed {
             self.save(id)?;
         }
@@ -267,7 +267,7 @@ impl Registry {
     /// Notes a permission mode change observed from a conversation's events without blocking the hub.
     pub(crate) fn note_permission_mode(self: &Arc<Self>, id: &str, mode: PermissionMode) -> bool {
         let changed = self.with(|bots| {
-            bots.get_mut(id).is_some_and(|bot| std::mem::replace(&mut bot.file.permission_mode, Some(mode)) != Some(mode))
+            bots.get_mut(id).is_some_and(|bot| bot.file.permission_mode.replace(mode) != Some(mode))
         });
         if changed {
             self.save_later(id);

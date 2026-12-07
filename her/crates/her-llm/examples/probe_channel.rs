@@ -7,7 +7,7 @@
 //! Without model ids: the chat models of its menu, as `her models` lists them. Keys and lists are
 //! those of `HER_HOME` (default `~/.her`). Prints each model and level with what came back:
 //! `ok` and the reasoning tokens, or the provider's error.
-#![allow(clippy::print_stdout, clippy::print_stderr)]
+#![allow(clippy::print_stdout, clippy::print_stderr, reason = "an example prints its results")]
 
 use her_llm::Catalog;
 use her_llm::Context;

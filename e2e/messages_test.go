@@ -1186,9 +1186,7 @@ func newClaudeInbox(t *testing.T) *claudeInbox {
 			b, _ := io.ReadAll(conn)
 			conn.Close()
 			c.mu.Lock()
-			for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
-				c.lines = append(c.lines, l)
-			}
+			c.lines = append(c.lines, strings.Split(strings.TrimSpace(string(b)), "\n")...)
 			c.mu.Unlock()
 		}
 	}()

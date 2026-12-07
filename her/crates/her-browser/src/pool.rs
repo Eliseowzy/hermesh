@@ -135,6 +135,9 @@ const EXTENSION_NOTE: &str = "This is the user's own browser: they can see the t
 const NO_EXTENSION: &str = "The Hermesh extension is not connected, so the browser tools cannot reach the user's own \
     browser, and the built-in browser does not have their sign-ins. The user can connect it again in Hermesh.";
 
+/// Opens the user's own browser by its label; true when it started.
+pub type ExtensionLauncher = Arc<dyn Fn(Option<&str>) -> bool + Send + Sync>;
+
 pub struct BrowserPool {
     /// `~/.her/browser`.
     root: PathBuf,
@@ -155,7 +158,7 @@ pub struct BrowserPool {
     /// When we last tried to auto-launch the user's closed browser.
     last_extension_launch: Mutex<Option<std::time::Instant>>,
     /// Optional override for launching the user's browser (for tests).
-    extension_launcher: Mutex<Option<Arc<dyn Fn(Option<&str>) -> bool + Send + Sync>>>,
+    extension_launcher: Mutex<Option<ExtensionLauncher>>,
     /// A client follows the browsers' status, and can tell the user what is awaited.
     watched: AtomicBool,
     /// Whether a remote interactive Live View host (`her-server`) can show a headless tab to the owner.
@@ -277,7 +280,7 @@ impl BrowserPool {
     }
 
     /// Overrides how a closed extension browser is auto-launched (for tests).
-    pub fn set_extension_launcher(&self, launcher: Arc<dyn Fn(Option<&str>) -> bool + Send + Sync>) {
+    pub fn set_extension_launcher(&self, launcher: ExtensionLauncher) {
         *self.extension_launcher.lock() = Some(launcher);
     }
 

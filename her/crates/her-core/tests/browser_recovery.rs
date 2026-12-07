@@ -547,7 +547,7 @@ async fn kernel_auto_launches_closed_extension_browser_and_retries_transient_sna
             Message::ToolResult(r) => Some(r.text_content()),
             _ => None,
         })
-        .last()
+        .next_back()
         .unwrap();
     assert!(last_result.contains("Auto relaunched page"), "{last_result}");
     kernel.shutdown().await;

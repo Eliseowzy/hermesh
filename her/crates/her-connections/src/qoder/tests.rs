@@ -1,5 +1,5 @@
 // Live diagnostics report progress on stderr.
-#![allow(clippy::print_stderr)]
+#![allow(clippy::print_stderr, reason = "a test prints what it found")]
 use super::transport::Http;
 use super::*;
 use parking_lot::Mutex;

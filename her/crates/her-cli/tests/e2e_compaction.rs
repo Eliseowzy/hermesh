@@ -1,7 +1,7 @@
 //! End to end: the real `her` binary against a simulated model service (see `mock_model`),
 //! with a small context window so that long tasks have to compact.
 
-#![allow(clippy::print_stderr)]
+#![allow(clippy::print_stderr, reason = "a test prints what it found")]
 
 mod mock_model;
 

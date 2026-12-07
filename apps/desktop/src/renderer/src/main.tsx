@@ -5,6 +5,7 @@ import { i18n } from "../../shared/i18n";
 import { App } from "./App";
 import { initAppearance } from "./appearance";
 import { releaseWhileHidden } from "./memory";
+import { RootBoundary } from "./RootBoundary";
 import { platform } from "./platform";
 import { initRunningMotion } from "./runningMotion";
 import { initWindowVisibility } from "./visibility";
@@ -35,6 +36,8 @@ releaseWhileHidden();
 
 createRoot(document.getElementById("root")!).render(
   <I18nextProvider i18n={i18n}>
-    <App />
+    <RootBoundary>
+      <App />
+    </RootBoundary>
   </I18nextProvider>,
 );

@@ -39,10 +39,8 @@ CREATE TABLE grants (
 type store struct {
 	db *sql.DB
 
-	cacheMu     sync.Mutex
-	kvCache     map[string][]byte
-	grantsCache []*grantRow
-	grantsValid bool
+	cacheMu sync.Mutex
+	kvCache map[string][]byte
 }
 
 var (
@@ -190,12 +188,6 @@ func (s *store) setSigned(key string, v *identityv1.Signed) error {
 	return s.set(key, b)
 }
 
-type grantRow struct {
-	grant   *identityv1.Grant
-	signed  *identityv1.Signed
-	revoked bool
-}
-
 func (s *store) putGrant(signed *identityv1.Signed, revoked bool) error {
 	g := &identityv1.Grant{}
 	if err := identity.Unverified(signed, g); err != nil {
@@ -209,21 +201,6 @@ func (s *store) putGrant(signed *identityv1.Signed, revoked bool) error {
 	_, err := s.db.Exec(`INSERT INTO grants(grant_id,client_id,version,signed,revoked,updated_at) VALUES(?,?,?,?,?,?)
 		ON CONFLICT(grant_id) DO UPDATE SET version=excluded.version, signed=excluded.signed, revoked=excluded.revoked, updated_at=excluded.updated_at
 		WHERE excluded.version >= grants.version`, g.GrantId, g.ClientId, g.Version, b, rv, time.Now().Unix())
-	s.invalidateGrants()
-	return err
-}
-
-func (s *store) invalidateGrants() {
-	s.cacheMu.Lock()
-	s.grantsCache = nil
-	s.grantsValid = false
-	s.cacheMu.Unlock()
-}
-
-// clearGrants forgets the grants of an owner this device left.
-func (s *store) clearGrants() error {
-	_, err := s.db.Exec(`DELETE FROM grants`)
-	s.invalidateGrants()
 	return err
 }
 
@@ -268,65 +245,10 @@ func (s *store) clearRemoteAccountData(oldLocalID, newLocalID string) error {
 			}
 		}
 	}
-	err = tx.Commit()
-	s.invalidateGrants()
-	return err
+	return tx.Commit()
 }
 
 func (s *store) setRevoked(grantID string) error {
 	_, err := s.db.Exec(`UPDATE grants SET revoked=1, updated_at=? WHERE grant_id=?`, time.Now().Unix(), grantID)
-	s.invalidateGrants()
 	return err
-}
-
-func (s *store) grants() ([]*grantRow, error) {
-	s.cacheMu.Lock()
-	if s.grantsValid {
-		out := make([]*grantRow, len(s.grantsCache))
-		copy(out, s.grantsCache)
-		s.cacheMu.Unlock()
-		return out, nil
-	}
-	s.cacheMu.Unlock()
-
-	rows, err := s.db.Query(`SELECT signed, revoked FROM grants ORDER BY updated_at DESC`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []*grantRow
-	for rows.Next() {
-		var b []byte
-		var rv int
-		if err := rows.Scan(&b, &rv); err != nil {
-			return nil, err
-		}
-		r := &grantRow{signed: &identityv1.Signed{}, grant: &identityv1.Grant{}, revoked: rv == 1}
-		if proto.Unmarshal(b, r.signed) != nil || identity.Unverified(r.signed, r.grant) != nil {
-			continue
-		}
-		out = append(out, r)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	s.cacheMu.Lock()
-	s.grantsCache = make([]*grantRow, len(out))
-	copy(s.grantsCache, out)
-	s.grantsValid = true
-	s.cacheMu.Unlock()
-	return out, nil
-}
-
-func (s *store) grant(id string) (*grantRow, error) {
-	all, err := s.grants()
-	if err != nil {
-		return nil, err
-	}
-	for _, g := range all {
-		if g.grant.GrantId == id {
-			return g, nil
-		}
-	}
-	return nil, nil
 }

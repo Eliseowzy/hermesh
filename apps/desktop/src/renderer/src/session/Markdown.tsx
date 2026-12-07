@@ -208,14 +208,14 @@ const Block = memo(function Block({
 
 /** A block that fails to render shows its source instead, until its source changes. */
 class RenderBoundary extends Component<{ source: string; children: ReactNode }, { failed: boolean }> {
-  state = { failed: false };
+  override state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
   }
-  componentDidUpdate(previous: { source: string }) {
+  override componentDidUpdate(previous: { source: string }) {
     if (this.state.failed && previous.source !== this.props.source) this.setState({ failed: false });
   }
-  render() {
+  override render() {
     return this.state.failed ? <pre>{this.props.source}</pre> : this.props.children;
   }
 }

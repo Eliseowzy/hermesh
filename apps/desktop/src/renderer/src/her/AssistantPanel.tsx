@@ -8,7 +8,6 @@ import { computerUseView } from "../her-computer/status";
 import { EnvironmentBadge, Icon } from "../icons";
 import { herAnswers } from "../skew";
 import { useStore } from "../store";
-import type { SendOp } from "./Approval";
 import { BotAvatar } from "./Avatar";
 import { useHer } from "./context";
 import { RunsOn } from "./EnvPlace";
@@ -48,7 +47,7 @@ function rememberedTab(): HerTab {
  * alerts, her environment, and clearing her conversation. Each card is only a way in, with at most a word of how it
  * stands; what it holds is on the page it opens here, beside the conversation, with a way back.
  */
-export function AssistantPanel({ bot, view, op, files, onClose }: { bot: BotSummary; view: SessionView | null; op: SendOp; files: FileScope; onClose: () => void }) {
+export function AssistantPanel({ bot, view, files, onClose }: { bot: BotSummary; view: SessionView | null; files: FileScope; onClose: () => void }) {
   const { t } = useTranslation("her");
   const st = useStore();
   const her = useHer();

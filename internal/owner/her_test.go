@@ -952,7 +952,7 @@ func TestHerSigninKeepsItsPort(t *testing.T) {
 	if moved == kept {
 		t.Fatal("a port something else holds")
 	}
-	if id, redirect = s.start("/callback"); port(redirect) != moved {
+	if _, redirect = s.start("/callback"); port(redirect) != moved {
 		t.Fatalf("the new port %s is not kept: %s", moved, port(redirect))
 	}
 }

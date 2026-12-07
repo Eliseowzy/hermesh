@@ -42,7 +42,7 @@ fn fsync(fd: std::os::fd::RawFd) -> io::Result<()> {
 #[cfg(target_vendor = "apple")]
 static DRIVES: Drives = Drives::new();
 
-#[cfg_attr(not(target_vendor = "apple"), allow(dead_code))]
+#[cfg_attr(not(target_vendor = "apple"), allow(dead_code, reason = "flushes by drive on Apple systems only"))]
 /// Drive flushes, per device. Requests are numbered in the order their fsync finished; a flush
 /// covers every request numbered up to the count when it began, and no later one.
 struct Drives {
@@ -50,7 +50,7 @@ struct Drives {
     flushed: parking_lot::Condvar,
 }
 
-#[cfg_attr(not(target_vendor = "apple"), allow(dead_code))]
+#[cfg_attr(not(target_vendor = "apple"), allow(dead_code, reason = "flushes by drive on Apple systems only"))]
 #[derive(Default)]
 struct Device {
     requested: u64,
@@ -60,7 +60,7 @@ struct Device {
     failures: Vec<(u64, u64, io::ErrorKind, String)>,
 }
 
-#[cfg_attr(not(target_vendor = "apple"), allow(dead_code))]
+#[cfg_attr(not(target_vendor = "apple"), allow(dead_code, reason = "flushes by drive on Apple systems only"))]
 impl Drives {
     const fn new() -> Self {
         Self {

@@ -529,7 +529,6 @@ func TestMobileNetwork(t *testing.T) {
 	time.Sleep(time.Until(stopped.Add(90 * time.Second)))
 	m.cmd.Process.Signal(syscall.SIGCONT)
 	m.do("resume")
-	back = time.Now()
 	scr.mu.Lock()
 	resets = scr.resets
 	scr.shownUnreachable = nil

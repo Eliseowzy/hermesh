@@ -1,7 +1,7 @@
 //! Shared by the corpus tests: sessions that drive the real tools, a generator of complex files
 //! (`corpus`) and simple reference models of what read, write and edit do to them (`model`).
 
-#![allow(dead_code)]
+#![allow(dead_code, reason = "each test binary uses part of the shared helpers")]
 
 pub mod corpus;
 pub mod model;

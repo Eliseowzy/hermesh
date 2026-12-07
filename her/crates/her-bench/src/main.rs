@@ -641,7 +641,7 @@ async fn run(args: Args) -> std::io::Result<()> {
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "found before reasons were required; grouping the arguments is a separate change")]
 async fn run_round(
     args: &Args,
     env: &Arc<Env>,

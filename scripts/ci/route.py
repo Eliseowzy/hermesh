@@ -57,6 +57,7 @@ RULES = (
     (("apps/desktop/src/renderer/src/her/", "packages/her-client/"), ("app", "desktop_her", "her_integration")),
     (("apps/desktop/src/main/", "apps/desktop/src/preload/"), ("app", "windows_app")),
     (("apps/desktop/", "packages/core/", "packages/ui/"), ("app",)),
+    (("eslint.config.mjs", "eslint-suppressions.json", "scripts/ci/eslint-baseline.mjs"), ("app",)),
     (("her/apps/console/",), ("app", "her_integration")),
     (("internal/herhost/", "internal/herlink/"), ("app", "her_integration", "go")),
     (("her/crates/", "her/apps/chrome-extension/", "her/tools/", "her/examples/",

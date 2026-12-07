@@ -24,7 +24,7 @@ func TestLocalEndpoint(t *testing.T) {
 	const a, b = "m_abcdefghijklmnopqrstuvwx", "m_zyxwvutsrqponmlkjihgfedc"
 	t.Setenv("HERMESH_LOCAL", "")
 	t.Setenv("HERMESH_LOCAL_DIR", "")
-	if Local(a) == Local(b) || Local(a) != Local(a) || !strings.Contains(Local(a), a) || len(Local(a)) > 100 {
+	if la := Local(a); la == Local(b) || Local(a) != la || !strings.Contains(Local(a), a) || len(Local(a)) > 100 {
 		t.Fatalf("%s, %s", Local(a), Local(b))
 	}
 	if Local("") != "" {

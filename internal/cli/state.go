@@ -77,23 +77,6 @@ type app struct {
 	local bool
 }
 
-func homeDir() string {
-	if v := os.Getenv("HERMESH_HOME"); v != "" {
-		return v
-	}
-	cfg, err := os.UserConfigDir()
-	if err != nil || cfg == "" {
-		h, _ := os.UserHomeDir()
-		cfg = filepath.Join(h, ".config")
-	}
-	if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
-		cfg = xdg
-	} else if h, _ := os.UserHomeDir(); h != "" {
-		cfg = filepath.Join(h, ".config")
-	}
-	return filepath.Join(cfg, "hermesh")
-}
-
 func (a *app) keyPath() string   { return filepath.Join(a.home, "client.key") }
 func (a *app) statePath() string { return filepath.Join(a.home, "state.json") }
 

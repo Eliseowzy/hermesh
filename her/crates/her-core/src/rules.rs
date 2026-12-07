@@ -647,7 +647,7 @@ pub fn resolve_in(cwd: &Path, raw: &str, home: Option<&Path>) -> PathBuf {
 }
 
 /// `/c/rest` as Windows names it, `C:/rest`; `None` for any other path.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(windows), allow(dead_code, reason = "used on Windows only"))]
 fn msys_drive(raw: &str) -> Option<String> {
     let rest = raw.strip_prefix('/')?;
     let mut chars = rest.chars();
@@ -805,7 +805,7 @@ enum Moves {
 }
 
 /// Records one simple command and follows the scripts it runs.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "found before reasons were required; grouping the arguments is a separate change")]
 fn walk_segment(
     words: &[String],
     redirects: &[Redirect],
@@ -899,7 +899,7 @@ fn walk_segment(
 /// Follows a script that starts at `rest[0]` and returns every directory it may end in.
 /// In a simple command line the script is that one word, or for `eval` all words joined;
 /// in a rough split its words follow as they are.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "found before reasons were required; grouping the arguments is a separate change")]
 fn follow(
     rest: &[String],
     joined: bool,

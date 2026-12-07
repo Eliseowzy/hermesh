@@ -2,8 +2,7 @@
 //! which also makes each deck's requests run strictly one after another. A Word document is an
 //! entry of the same kind (word-design §2): a directory with `source.docx` holds a `Word`.
 
-// The worker has no other log than its stderr, which the kernel keeps.
-#![allow(clippy::print_stderr)]
+#![allow(clippy::print_stderr, reason = "the worker has no other log than its stderr, which the kernel keeps")]
 
 use std::collections::HashMap;
 use std::io::{BufRead, Write};

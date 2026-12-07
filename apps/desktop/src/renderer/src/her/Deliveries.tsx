@@ -131,7 +131,7 @@ export function DeliveriesPanel({ bot, kept, onBack, onClose }: { bot: BotSummar
       live = false;
     };
   }, [online, shaKey, machine.machineId]);
-  const canOpen = (f: DeliveredFile, v: Delivery) => online || (!!v.sha256 && onMac.has(v.sha256));
+  const canOpen = (_f: DeliveredFile, v: Delivery) => online || (!!v.sha256 && onMac.has(v.sha256));
 
   // Closing the list is having seen it: up to the latest send it showed.
   const sawUpTo = useRef(0);

@@ -8,7 +8,7 @@
 //! `_aliases.json`, custom-endpoint-design §6.2) from the whole catalog and its lab-level file
 //! (`--lab`, else downloaded). `--canonical-only` writes only those two.
 //! `--check` only reports, and exits 1 when the snapshot is out of date.
-#![allow(clippy::print_stdout, clippy::print_stderr)]
+#![allow(clippy::print_stdout, clippy::print_stderr, reason = "an example prints its results")]
 
 use her_llm::Catalog;
 use her_llm::catalog::ProviderConfig;

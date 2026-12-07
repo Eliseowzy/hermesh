@@ -366,14 +366,6 @@ func localAddresses() string {
 	return strings.Join(out, ",")
 }
 
-// restart runs the current profile again, as it now is (signed in or out).
-func (d *Device) restart() {
-	d.stop()
-	d.mu.Lock()
-	d.startLocked()
-	d.mu.Unlock()
-}
-
 // switchTo makes the profile id current.
 func (d *Device) switchTo(id string) error {
 	d.mu.Lock()

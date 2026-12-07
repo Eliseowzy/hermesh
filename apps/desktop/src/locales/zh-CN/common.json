@@ -391,5 +391,9 @@
     "rowRestoringIn": "正在恢复工作区…",
     "rowCancel": "取消",
     "rowFailed": "迁移失败"
+  },
+  "crash": {
+    "title": "此窗口因出错而停止显示",
+    "reload": "重新载入窗口"
   }
 }

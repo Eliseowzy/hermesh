@@ -155,7 +155,7 @@ struct Sst {
     count_delta: i64,
     added: Vec<String>,
     /// Old strings by index, to know what an edited cell held.
-    #[allow(dead_code)]
+    #[allow(dead_code, reason = "filled but not read; left as found")]
     texts: Vec<Option<String>>,
 }
 

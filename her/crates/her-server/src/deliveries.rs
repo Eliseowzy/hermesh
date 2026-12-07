@@ -585,7 +585,7 @@ enum Job {
     /// The database was opened at this moment (ms): what every bot sent before is read from the logs.
     Backfill(i64),
     /// A send, and when its event came (ms): what its bot sent before is read first.
-    Send(Sent, i64),
+    Send(Box<Sent>, i64),
 }
 
 /// The record of what the bots sent, and the way to it from their conversations' events.
@@ -627,7 +627,7 @@ impl Deliveries {
         };
         let at = stamp_ms(event.ts);
         if let Some(sent) = sent_of(bot, &mirror.info().session_id, call_id, details.as_str(), at, source_of(mirror.transcript())) {
-            self.push(Job::Send(sent, event.ts));
+            self.push(Job::Send(Box::new(sent), event.ts));
         }
     }
 

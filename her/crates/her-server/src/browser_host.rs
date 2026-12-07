@@ -123,7 +123,7 @@ fn cdp_notification(stream: u64, message: &[u8]) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::print_stderr)]
+    #![allow(clippy::print_stderr, reason = "a test prints what it found")]
 
     use her_browser::Backend;
     use her_browser::BrowserConfig;

@@ -245,7 +245,7 @@ export function churnBot(r: Rand, b: BotSummary, now: number): BotSummary {
   return { ...b, typing: false, last: { from: "bot", text: pick(r, botLines), ts: iso(now) }, unread: (b.unread ?? 0) + 1 };
 }
 
-export function churnSession(r: Rand, s: SessionSummary, now: number): SessionSummary {
+export function churnSession(_r: Rand, s: SessionSummary, now: number): SessionSummary {
   const running = s.state !== "running";
   return { ...s, state: running ? "running" : "idle", busy: running, task_started_at: running ? iso(now) : undefined, updated_at: iso(now) };
 }

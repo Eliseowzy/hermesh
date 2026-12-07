@@ -35,11 +35,6 @@ var (
 	buildErr  error
 )
 
-func repoRoot() string {
-	wd, _ := os.Getwd()
-	return filepath.Dir(wd)
-}
-
 // binaries builds hermesh-relay, hermeshd and hermesh once per test run.
 func binaries(t *testing.T) string {
 	t.Helper()

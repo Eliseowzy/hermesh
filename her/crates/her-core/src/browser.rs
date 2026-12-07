@@ -335,7 +335,7 @@ impl Browsers {
 
 impl BrowserHandle {
     /// `embedded`: a desktop app shows browsers, where the built-in browser is on by default.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "found before reasons were required; grouping the arguments is a separate change")]
     pub(crate) fn new(
         pool: Arc<BrowserPool>,
         system: Arc<crate::system::SystemCell>,
@@ -398,7 +398,7 @@ impl BrowserHandle {
         self.repl.lock().clone()
     }
 
-    #[allow(dead_code)]
+    #[allow(dead_code, reason = "not called anywhere; left as found")]
     pub(crate) fn set_repl_launcher(&self, launcher: her_browser_repl::Launcher) {
         *self.repl_launcher.lock() = launcher;
         self.repl.lock().take();

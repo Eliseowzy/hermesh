@@ -27,7 +27,7 @@ pub struct Sample {
 }
 
 #[cfg(target_os = "macos")]
-#[allow(deprecated)] // mach_timebase_info: libc points to the mach2 crate
+#[allow(deprecated, reason = "mach_timebase_info: libc points to the mach2 crate")]
 pub fn sample(pid: i32) -> Option<Sample> {
     use std::sync::OnceLock;
     static TIMEBASE: OnceLock<(u64, u64)> = OnceLock::new();

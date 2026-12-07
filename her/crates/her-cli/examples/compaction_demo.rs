@@ -6,7 +6,7 @@
 //! N tokens (a provider whose real window is smaller than configured), `--keep` to keep the
 //! temporary data directory for inspection.
 
-#![allow(clippy::print_stdout, clippy::print_stderr)]
+#![allow(clippy::print_stdout, clippy::print_stderr, reason = "an example prints its results")]
 
 #[path = "../tests/mock_model/mod.rs"]
 mod mock_model;

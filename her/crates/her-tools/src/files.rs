@@ -22,7 +22,7 @@ pub struct FileStamp {
 
 impl FileStamp {
     pub fn of(meta: &std::fs::Metadata) -> Self {
-        #[cfg_attr(not(unix), allow(unused_mut))]
+        #[cfg_attr(not(unix), allow(unused_mut, reason = "changed on Unix only"))]
         let mut stamp = Self {
             size: meta.len(),
             mtime: meta.modified().ok(),
@@ -44,7 +44,7 @@ impl FileStamp {
     /// The stamp of an open file. Windows' metadata has neither a change time nor an identity:
     /// there they are asked of the file's handle.
     pub fn of_file(file: &std::fs::File) -> std::io::Result<Self> {
-        #[cfg_attr(not(windows), allow(unused_mut))]
+        #[cfg_attr(not(windows), allow(unused_mut, reason = "changed on Windows only"))]
         let mut stamp = Self::of(&file.metadata()?);
         #[cfg(windows)]
         {

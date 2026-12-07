@@ -11,7 +11,7 @@
 //!   markers it can see, and its handoff summary lists them, so the task can only finish if
 //!   summaries carry the progress across compactions.
 
-#![allow(dead_code)]
+#![allow(dead_code, reason = "each test binary uses part of the shared helpers")]
 
 use serde_json::Value;
 use serde_json::json;

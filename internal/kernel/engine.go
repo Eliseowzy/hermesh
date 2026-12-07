@@ -1589,10 +1589,6 @@ func (e *Engine) gitRemoteSyncCooldown() time.Duration {
 	return defaultGitRemoteSyncCooldown
 }
 
-func (e *Engine) maybeTriggerRemoteGitSync(projectID string) {
-	_ = e.startRemoteGitSync(projectID, false)
-}
-
 func (e *Engine) startRemoteGitSync(projectID string, force bool) <-chan struct{} {
 	if projectID == "" || e.bgCtx.Err() != nil {
 		return nil

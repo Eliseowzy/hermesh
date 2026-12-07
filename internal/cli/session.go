@@ -834,13 +834,6 @@ func labels(it *sessionv1.QuestionItem) string {
 	return strings.Join(l, ", ")
 }
 
-func suffix(s string) string {
-	if s == "" {
-		return ""
-	}
-	return " " + s
-}
-
 func (a *app) getCmd() *cobra.Command {
 	var socket string
 	var fullProjection bool

@@ -1,5 +1,5 @@
 //! Correctness-gated workload runner over the production CLI, native socket/stdio and ACP.
-#![allow(dead_code)] // The process sampler is shared with her-load.
+#![allow(dead_code, reason = "the process sampler is shared with her-load")]
 #[path = "probe.rs"]
 mod probe;
 

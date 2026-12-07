@@ -1,5 +1,5 @@
 //! Prints a range as the grid would show it: `cargo run -p her-sheet --example show -- <file> <sheet> <range>`.
-#![allow(clippy::print_stdout)]
+#![allow(clippy::print_stdout, reason = "an example prints its results")]
 
 use her_sheet::book::Book;
 use her_sheet::cellref::CellRef;

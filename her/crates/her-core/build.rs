@@ -1,5 +1,5 @@
 // Cargo directives are the build script's output.
-#![allow(clippy::print_stdout)]
+#![allow(clippy::print_stdout, reason = "a build script talks to cargo on stdout")]
 
 #[path = "src/skills/system/bundle.rs"]
 mod bundle;

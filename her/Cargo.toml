@@ -26,7 +26,7 @@ members = [
 [workspace.package]
 version = "0.2.0"
 edition = "2024"
-rust-version = "1.89"
+rust-version = "1.95"
 publish = false
 
 [workspace.dependencies]
@@ -143,6 +143,8 @@ wiremock = "0.6"
 [workspace.lints.clippy]
 print_stdout = "deny"
 print_stderr = "deny"
+# An #[allow] says why: #[allow(lint, reason = "...")].
+allow_attributes_without_reason = "deny"
 
 # Debug info: line tables for the workspace's own crates (a RUST_BACKTRACE still shows file:line; a
 # debugger loses variables and types) and none for dependencies. The full DWARF default, with the loose

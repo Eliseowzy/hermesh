@@ -21,7 +21,7 @@ fn pair_from_stdin() -> Ed25519KeyPair {
     Ed25519KeyPair::from_seed_unchecked(&seed).expect("a 32-byte seed")
 }
 
-#[allow(clippy::print_stdout, clippy::print_stderr)] // a CLI: output on stdout, usage on stderr
+#[allow(clippy::print_stdout, clippy::print_stderr, reason = "a CLI: output on stdout, usage on stderr")]
 fn main() {
     let base64 = base64::engine::general_purpose::STANDARD;
     let args: Vec<String> = std::env::args().skip(1).collect();

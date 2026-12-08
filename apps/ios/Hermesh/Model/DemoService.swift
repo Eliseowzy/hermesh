@@ -471,6 +471,23 @@ final class DemoService {
         } else {
             syncSession(id)
         }
+        let runOrdinal = UInt32(max(1, projections[id]?.runs.first(where: { $0.runID == runID })?.ordinal ?? 1))
+        let cp = Hermesh_Session_V1_Checkpoint.with {
+            $0.checkpointID = "cp-\(runID)"
+            $0.sessionID = id
+            $0.runID = runID
+            $0.runOrdinal = runOrdinal
+            $0.files = [.with {
+                $0.path = "src/welcome.ts"
+                $0.status = "M"
+                $0.additions = 1
+                $0.deletions = 1
+            }]
+            $0.createdAt = .init(date: .now)
+        }
+        projections[id]?.checkpoints.removeAll { $0.checkpointID == cp.checkpointID }
+        projections[id]?.checkpoints.append(cp)
+        emitEvent(id) { $0.type = "checkpoint.created"; $0.checkpoint = cp }
         greetings[id] = greeting
         publish()
     }
@@ -1220,6 +1237,12 @@ final class DemoService {
             let literal = String(decoding: try JSONEncoder().encode(greeting), as: UTF8.self)
             return try encoded(Hermesh_Session_V1_GetDiffResponse.with {
                 $0.diff = "diff --git a/src/welcome.ts b/src/welcome.ts\n--- a/src/welcome.ts\n+++ b/src/welcome.ts\n@@ -1 +1 @@\n-export const greeting = \"Hi\";\n+export const greeting = \(literal);\n"
+                $0.files = [.with {
+                    $0.path = "src/welcome.ts"
+                    $0.status = "M"
+                    $0.additions = 1
+                    $0.deletions = 1
+                }]
             })
         case "ApproveClientPairing", "ApproveMachinePairing", "ApproveDevicePairing":
             guard let p = world.pairings.first(where: { $0.code == string("code") }) else { throw CancellationError() }

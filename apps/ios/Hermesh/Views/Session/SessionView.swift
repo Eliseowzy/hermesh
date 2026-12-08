@@ -1970,12 +1970,12 @@ private struct ReplyChangesFootnote: View {
                         Text("−\(del)").foregroundStyle(.red)
                     }
                 }
-                .font(.caption.monospaced())
+                .font(.footnote.monospaced())
                 Image(systemName: "chevron.forward")
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.caption2.weight(.semibold))
                     .foregroundStyle(.tertiary)
             }
-            .font(.footnote)
+            .font(.subheadline)
             .padding(.vertical, 2)
             .contentShape(.rect)
         }

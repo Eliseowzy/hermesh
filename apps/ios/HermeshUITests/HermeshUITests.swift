@@ -821,8 +821,13 @@ final class HermeshUITests: XCTestCase {
         XCTAssertTrue(context.exists, "the context")
         XCTAssertTrue(modelRow.exists, "its model")
         XCTAssertTrue(text("推理强度").exists && text("跟随 Gemini CLI").exists, "its reasoning effort")
-        // The file's row among the changes, not the conversation behind the sheet, which names it too.
-        let file = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "hello.txt")).firstMatch
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "hello.txt")).firstMatch.exists, "SessionInfo no longer embeds the diff list")
+        tap("close")
+        // Inline changes footnote opens the changes browser sheet for the turn's diff.
+        let changesBtn = app.buttons["turn-changes-btn"].firstMatch
+        XCTAssertTrue(changesBtn.waitForExistence(timeout: 20), "inline changes footnote")
+        changesBtn.tap()
+        let file = app.buttons["changes-row-hello.txt"].firstMatch
         XCTAssertTrue(file.waitForExistence(timeout: 20), "the changed file is listed")
         file.tap()
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "hello again")).firstMatch.waitForExistence(timeout: 10), "its diff")

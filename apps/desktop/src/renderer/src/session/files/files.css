@@ -300,15 +300,15 @@ html[data-theme=dark]{--simg-whisper:0 0 0 .5px rgba(255,255,255,.085),0 8px 26p
 .att-row:hover .att-open{opacity:.85;transform:translate(.5px,-.5px)}
 .att-row.on .att-open{opacity:.85;color:inherit}
 
-.reply-foot{display:flex;align-items:center;min-height:26px;margin-top:4px;user-select:none}
-.chg-link{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 7px;margin-left:-7px;border:0;border-radius:var(--r-sm);background:none;font:inherit;font-size:12.5px;color:var(--l2);cursor:pointer;transition:background .12s,color .12s}
+.reply-foot{display:flex;align-items:center;min-height:28px;margin-top:4px;user-select:none}
+.chg-link{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 7px;margin-left:-7px;border:0;border-radius:var(--r-sm);background:none;font:inherit;font-size:14px;line-height:20px;color:var(--l2);cursor:pointer;transition:background .12s,color .12s}
 .chg-link:hover{background:var(--fill);color:var(--l1)}
 .chg-link.active{background:var(--sel);color:var(--sel-fg)}
-.chg-link .c-stat{display:inline-flex;gap:4px;font-family:var(--mono);font-size:11.6px;font-variant-numeric:tabular-nums}
+.chg-link .c-stat{display:inline-flex;gap:4px;font-family:var(--mono);font-size:12.5px;font-variant-numeric:tabular-nums}
 .chg-link .add,.chg-bar-stat .add,.chg-f-stat .add{color:var(--green)}
 .chg-link .del,.chg-bar-stat .del,.chg-f-stat .del{color:var(--red)}
 .chg-link.active :is(.add,.del){color:inherit}
-.chg-link .c-chev{width:11px;height:11px;color:var(--l3);margin-left:-2px}
+.chg-link .c-chev{width:13px;height:13px;color:var(--l3);margin-left:-2px}
 .chg-link:hover .c-chev,.chg-link.active .c-chev{color:currentColor}
 
 /* SidePanel 改动 tab */

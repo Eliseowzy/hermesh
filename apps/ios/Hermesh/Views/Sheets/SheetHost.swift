@@ -56,14 +56,11 @@ struct CloseButton: ToolbarContent {
 
 // MARK: Session info
 
-/// Who started the session, where it runs, its context (the model and
-/// reasoning effort it runs with, once known), and what it changed, file by
-/// file.
+/// Who started the session, where it runs, and its context (the model and
+/// reasoning effort it runs with, once known).
 struct SessionInfoSheet: View {
     @Environment(AppModel.self) private var model
     let id: String
-    @State private var files: [DiffFile]?
-    @State private var failed = false
 
     var body: some View {
         NavigationStack {
@@ -100,45 +97,11 @@ struct SessionInfoSheet: View {
                             LabeledContent("Reasoning Effort", value: s.effort.isEmpty ? same : effortName(s.effort))
                         }
                     }
-                    Section {
-                        if let files {
-                            if files.isEmpty { Text("No changes").foregroundStyle(.secondary) }
-                            ForEach(files) { f in
-                                NavigationLink(value: f.path) {
-                                    HStack {
-                                        Text(f.path).font(.subheadline.monospaced()).lineLimit(1).truncationMode(.head)
-                                        Spacer()
-                                        Text("+\(f.insertions)").foregroundStyle(.green)
-                                        Text("−\(f.deletions)").foregroundStyle(.red)
-                                    }
-                                    .font(.subheadline.monospacedDigit())
-                                }
-                            }
-                        } else if failed {
-                            Text("The changes can’t be fetched right now.").foregroundStyle(.secondary)
-                        } else {
-                            InlineLoader(text: "Reading the changes…")
-                        }
-                    } header: {
-                        Text(files.map { $0.count == 1 ? String(localized: "Changes · 1 file") : String(localized: "Changes · \($0.count) files") } ?? String(localized: "Changes"))
-                    } footer: {
-                        Text("The changes are on the session’s own branch and worktree; your own files are left alone.")
-                    }
                 }
             }
             .navigationTitle("Session Info")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { CloseButton() }
-            .navigationDestination(for: String.self) { path in
-                if let f = files?.first(where: { $0.path == path }) { DiffView(file: f) }
-            }
-            .task {
-                do {
-                    files = parseUnifiedDiff(try await model.api?.diff(id) ?? "")
-                } catch {
-                    failed = true
-                }
-            }
         }
         .presentationDetents([.medium, .large])
     }

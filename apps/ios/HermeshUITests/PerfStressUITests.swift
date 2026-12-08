@@ -208,13 +208,7 @@ final class PerfStressUITests: XCTestCase {
             }
 
             tap("session-info")
-            let engineDiff = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'src/core/Engine.ts'")).firstMatch
-            if engineDiff.waitForExistence(timeout: 10) {
-                engineDiff.tap()
-                Thread.sleep(forTimeInterval: 0.3)
-                fastScrollVertical(rounds: 2)
-                app.navigationBars.buttons.element(boundBy: 0).tap()
-            }
+            XCTAssertTrue(app.buttons["close"].waitForExistence(timeout: 10), "SessionInfo sheet")
             tap("close")
         }
 

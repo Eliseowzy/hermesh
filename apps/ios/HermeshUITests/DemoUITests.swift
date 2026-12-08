@@ -85,9 +85,13 @@ final class DemoUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Sent by ChatGPT"].exists, "a face, not a line of text")
         tap("session-info")
         XCTAssertTrue(app.buttons["close"].waitForExistence(timeout: 10), "Task Info sheet")
-        let file = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "src/welcome.ts")).firstMatch
-        for _ in 0..<5 where !file.exists || !file.isHittable || file.frame.maxY > app.frame.height - 120 { app.swipeUp() }
-        XCTAssertTrue(file.exists, "src/welcome.ts")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "src/welcome.ts")).firstMatch.exists, "Task Info no longer lists session changes")
+        tap("close")
+        let changesBtn = app.buttons["turn-changes-btn"].firstMatch
+        XCTAssertTrue(changesBtn.waitForExistence(timeout: 10), "inline changes footnote")
+        changesBtn.tap()
+        let file = app.buttons["changes-row-src/welcome.ts"].firstMatch
+        XCTAssertTrue(file.waitForExistence(timeout: 10), "src/welcome.ts")
         file.tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "+export const greeting = \"Welcome aboard!\"")).firstMatch.waitForExistence(timeout: 10))
         app.navigationBars.buttons.element(boundBy: 0).tap()

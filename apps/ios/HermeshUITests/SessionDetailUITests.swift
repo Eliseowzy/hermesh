@@ -48,6 +48,8 @@ final class SessionDetailUITests: XCTestCase {
         XCTAssertTrue(element(containing: "Started").exists, "Started row")
         XCTAssertFalse(element(containing: "Turns").exists, "Task Info should not display Turns row after scrolling")
         XCTAssertFalse(element(containing: "轮数").exists, "Task Info should not display Chinese Turns row after scrolling")
+        XCTAssertFalse(element(containing: "Changes").exists, "Task Info should not display session changes list")
+        XCTAssertFalse(element(containing: "改动").exists, "Task Info should not display Chinese session changes list")
         tap("close")
     }
 

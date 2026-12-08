@@ -51,7 +51,7 @@ extension HermeshUITests {
         XCTAssertEqual(any["new-session-title"].firstMatch.label, "要 Her 做什么？")
         let whereLine = any["launch-her-where"].firstMatch
         XCTAssertTrue(whereLine.waitForExistence(timeout: 10) && whereLine.label.contains("Her 在 owner-mac"), whereLine.label)
-        XCTAssertEqual(box.placeholderValue, "发消息给 Her")
+        XCTAssertEqual(box.placeholderValue ?? box.label, "发消息给 Her")
         herShot("Her conversations: new session given to Her")
 
         // 3. Model sheet on Her: shows only Her's models with her default marked "默认" (no coding agent providers).

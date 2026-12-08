@@ -1267,6 +1267,53 @@ final class DemoUITests: XCTestCase {
         XCTAssertTrue(model.waitForNonExistence(timeout: 5))
     }
 
+    func testComposerSelectAllAndClear() {
+        enterWorkDemo()
+        tap("menu")
+        tap("new-session-place")
+
+        let composer = app.descendants(matching: .any)["thread-composer"].firstMatch
+        let send = app.buttons["thread-send"]
+        XCTAssertTrue(composer.waitForExistence(timeout: 10))
+        verifySelectAllAndClear(in: composer, sendButton: send)
+
+        // Also verify Her's composer shares the same native Select All + Clear behavior.
+        tap("menu")
+        tap("her-place")
+        let herComposer = app.descendants(matching: .any)["her-composer"].firstMatch
+        let herSend = app.buttons["her-send"]
+        XCTAssertTrue(herComposer.waitForExistence(timeout: 10))
+        verifySelectAllAndClear(in: herComposer, sendButton: herSend)
+    }
+
+    private func verifySelectAllAndClear(in composer: XCUIElement, sendButton: XCUIElement) {
+        let draft = (1 ... 10).map { "Line \($0): long draft text for select all and clear" }.joined(separator: "\n")
+        composer.tap()
+        composer.typeText(draft)
+        XCTAssertTrue(wait(10) { (composer.value as? String)?.contains("Line 10:") == true }, "draft typed: \(composer.value ?? "")")
+        XCTAssertTrue(wait(5) { sendButton.isEnabled }, "Send enabled with draft")
+
+        // Native Select All selects every line across the scrolled composer: Cut empties it and Paste restores it.
+        composer.press(forDuration: 1.0)
+        tapEditMenu("Select All")
+        tapEditMenu("Cut")
+        XCTAssertTrue(wait(5) { (composer.value as? String ?? "").isEmpty }, "Select All + Cut emptied composer: \(composer.value ?? "")")
+        XCTAssertTrue(wait(5) { !sendButton.isEnabled }, "Send disabled after Cut")
+
+        composer.tap()
+        composer.press(forDuration: 1.0)
+        tapEditMenu("Paste")
+        XCTAssertTrue(wait(5) { (composer.value as? String) == draft }, "Paste restored every line of the scrolled draft: \(composer.value ?? "")")
+        XCTAssertTrue(wait(5) { sendButton.isEnabled }, "Send enabled after Paste")
+
+        // Custom Clear action in the edit menu empties the draft in one tap.
+        composer.tap()
+        composer.press(forDuration: 1.0)
+        tapEditMenu("Clear")
+        XCTAssertTrue(wait(5) { (composer.value as? String ?? "").isEmpty }, "Clear emptied composer: \(composer.value ?? "")")
+        XCTAssertTrue(wait(5) { !sendButton.isEnabled }, "Send disabled once cleared")
+    }
+
     private func cancelSearch() {
         let field = app.searchFields.firstMatch
         let frame = field.frame
@@ -1529,6 +1576,7 @@ final class DemoUITests: XCTestCase {
     private func tapEditMenu(_ title: String) {
         let deadline = Date().addingTimeInterval(15)
         var last: CGRect?
+        var checks = 0
         while Date() < deadline {
             if let item = [app.menuItems[title], app.buttons[title]].first(where: { $0.exists && $0.isHittable }) {
                 let frame = item.frame
@@ -1539,6 +1587,19 @@ final class DemoUITests: XCTestCase {
                 last = frame
             } else {
                 last = nil
+                checks += 1
+                if checks >= 3, checks % 4 == 0 {
+                    let visible = app.menuItems.allElementsBoundByIndex.filter(\.isHittable).sorted { $0.frame.minX < $1.frame.minX }
+                    if let right = visible.last {
+                        let rowY = right.frame.midY
+                        let chevrons = app.buttons.allElementsBoundByIndex.filter {
+                            $0.isHittable && abs($0.frame.midY - rowY) < 18 && $0.frame.minX >= right.frame.maxX - 8 && $0.frame.width < 60
+                        }
+                        if let next = chevrons.min(by: { $0.frame.minX < $1.frame.minX }) {
+                            next.tap()
+                        }
+                    }
+                }
             }
             RunLoop.current.run(until: Date().addingTimeInterval(0.15))
         }

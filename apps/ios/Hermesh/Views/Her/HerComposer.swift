@@ -24,7 +24,7 @@ struct HerComposer: View {
     @State private var pickingFiles = false
     @State private var adding = false
     @State private var connectors = false
-    @FocusState private var focused: Bool
+    @State private var focused = false
     /// The field's own height, and the height it keeps: it grows at once and shrinks only once the text has been
     /// still for a moment. Typing Chinese, the letters being composed are wider than the characters they become, so
     /// at a line's end they wrap and come back with each character; held, the composer doesn't jump up and down.
@@ -112,10 +112,13 @@ struct HerComposer: View {
                         .presentationCompactAdaptation(.popover)
                     }
                     .sheet(isPresented: $connectors) { HerConnectorsSheet(chat: chat, machine: machine) }
-                    TextField(noModel ? String(localized: "I can reply once a model is connected") : String(localized: "Message \(chat.bot?.name ?? "Her")"),
-                              text: $chat.draft.text, axis: .vertical)
-                        .lineLimit(1 ... 6)
-                        .focused($focused)
+                    ComposerTextView(
+                        placeholder: noModel ? String(localized: "I can reply once a model is connected") : String(localized: "Message \(chat.bot?.name ?? "Her")"),
+                        text: $chat.draft.text,
+                        isFocused: $focused,
+                        minLines: 1,
+                        maxLines: 6
+                    )
                         .padding(.vertical, 8)
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
                             fieldHeight = h

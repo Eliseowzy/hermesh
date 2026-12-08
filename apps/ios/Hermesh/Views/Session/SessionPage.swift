@@ -222,7 +222,7 @@ struct SessionPage: View {
     @State private var boxOpen = false
     @State private var boxFocused = false
     @ScaledMetric(relativeTo: .body) private var composerLineHeight: CGFloat = 20.5
-    @FocusState private var focused: Bool
+    @State private var focused = false
 
     init(target: SectionNewTarget = SectionNewTarget()) {
         sessionID = ""
@@ -1824,12 +1824,15 @@ struct SessionPage: View {
                 } else {
                     String(localized: "Describe what to build, debug or plan")
                 }
-                TextField(isNew && starting == nil ? (who == .her ? String(localized: "Message Her") : emptyPlaceholder) : running ? (liveSteer ? String(localized: "Say more to steer this turn") : String(localized: "Say more; it goes to the next turn")) : String(localized: "Keep going"),
-                          text: draftBinding, axis: .vertical)
+                ComposerTextView(
+                    placeholder: isNew && starting == nil ? (who == .her ? String(localized: "Message Her") : emptyPlaceholder) : running ? (liveSteer ? String(localized: "Say more to steer this turn") : String(localized: "Say more; it goes to the next turn")) : String(localized: "Keep going"),
+                    text: draftBinding,
+                    isFocused: $focused,
+                    minLines: open ? 2 : 1,
+                    maxLines: 6,
+                    monospaced: shellDraft
+                )
                     .disabled(agentEmpty)
-                    .font(shellDraft ? .body.monospaced() : .body)
-                    .lineLimit(open ? 2 ... 6 : 1 ... 6)
-                    .focused($focused)
                     .padding(.vertical, 8)
                     .frame(minHeight: open ? composerLineHeight * 2 + 16 : max(36, composerLineHeight + 16), alignment: .top)
                     .accessibilityIdentifier("thread-composer")

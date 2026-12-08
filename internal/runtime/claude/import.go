@@ -29,7 +29,7 @@ func configDir(env []string) string {
 }
 
 func (d *Driver) importEnv(cfg *sessionv1.ProviderInstanceConfig) []string {
-	return runtime.BuildEnv(d.PathEnv, cfg.GetEnv())
+	return d.buildEnv(cfg.GetEnv())
 }
 
 // ListNativeSessions lists Claude Code's transcripts, the most recently updated first.

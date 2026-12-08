@@ -112,7 +112,7 @@ func (c *importClient) read(out io.Reader) {
 // withAgent starts the instance's agent as a session would (its binary, arguments, environment
 // and sign-in), checks it lists and loads sessions, and hands it to do.
 func (d *Driver) withAgent(ctx context.Context, cfg *sessionv1.ProviderInstanceConfig, onUpdate func(string, json.RawMessage), do func(c *importClient) error) error {
-	env := runtime.BuildEnv(d.PathEnv, cfg.GetEnv())
+	env := d.buildEnv(cfg, cfg.GetEnv())
 	prov, cmd := d.resolveLaunch(ctx, cfg, env)
 	if cmd.probeErr != nil {
 		return cmd.probeErr

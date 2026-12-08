@@ -40,7 +40,7 @@ func (d *Driver) transcriptDir(cfg *sessionv1.ProviderInstanceConfig) (string, b
 			return dir, true
 		}
 	}
-	dir := runtime.EnvValue(runtime.BuildEnv(d.PathEnv, cfg.GetEnv()), "HOME")
+	dir := runtime.EnvValue(d.buildEnv(cfg, cfg.GetEnv()), "HOME")
 	if dir == "" {
 		dir, _ = os.UserHomeDir()
 	}

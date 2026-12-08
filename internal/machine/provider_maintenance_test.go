@@ -394,3 +394,82 @@ func (d *dynamicFakeDiscoverer) Discover(_ context.Context) rt.Info {
 	}
 	return rt.Info{Available: true, Binary: d.bin, Version: providerVersion.FindString(string(out)), LoggedIn: true}
 }
+
+func TestProviderInstallHonorsLoginShellNpmConfigPrefix(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("managed npm provider installation is Unix-only")
+	}
+	home := t.TempDir()
+	dataPrefix := filepath.Join(t.TempDir(), "vol3-npm")
+	binDir := t.TempDir()
+	mcodeScript := "#!/bin/sh\n" +
+		"if [ \"$1\" = \"--version\" ]; then echo 0.8.2; exit 0; fi\n" +
+		"if [ \"$1\" = \"acp\" ]; then read -r _; echo '{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":1}}'; exit 0; fi\n" +
+		"echo 0.8.2\n"
+	npmScript := fmt.Sprintf("#!/bin/sh\n"+
+		"if [ \"$1\" = \"prefix\" ]; then\n"+
+		"  if [ -n \"$NPM_CONFIG_PREFIX\" ]; then echo \"$NPM_CONFIG_PREFIX\"; else echo /usr; fi\n"+
+		"  exit 0\n"+
+		"fi\n"+
+		"pkgdir=%q/lib/node_modules/@minimax-ai/code\n"+
+		"mkdir -p \"$pkgdir\" %q/bin\n"+
+		"cat > \"$pkgdir/cli.js\" <<'EOF'\n%sEOF\n"+
+		"chmod 755 \"$pkgdir/cli.js\"\n"+
+		"ln -sf \"$pkgdir/cli.js\" %q/bin/mcode\n",
+		dataPrefix, dataPrefix, mcodeScript, dataPrefix)
+	if err := os.WriteFile(filepath.Join(binDir, "npm"), []byte(npmScript), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".profile"), []byte(fmt.Sprintf("export NPM_CONFIG_PREFIX=%q\n", dataPrefix)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	prev, had := os.LookupEnv("NPM_CONFIG_PREFIX")
+	_ = os.Unsetenv("NPM_CONFIG_PREFIX")
+	t.Cleanup(func() {
+		if had {
+			_ = os.Setenv("NPM_CONFIG_PREFIX", prev)
+		} else {
+			_ = os.Unsetenv("NPM_CONFIG_PREFIX")
+		}
+	})
+	t.Setenv("HOME", home)
+	t.Setenv("SHELL", "/bin/sh")
+	t.Setenv("ENV", "")
+	t.Setenv("PATH", binDir+":/usr/bin:/bin")
+	shellenv.Reset()
+	t.Cleanup(shellenv.Reset)
+
+	n, err := Open(Config{DataDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer n.Close()
+
+	if err := n.startProviderOperation(&iv.MaintainProvider{RequestId: "minimax-profile-prefix-01", Provider: "minimax", Action: "install", TargetVersion: "0.8.2"}); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(15 * time.Second)
+	for time.Now().Before(deadline) {
+		st := n.Status()
+		for _, j := range st.ProviderOperations {
+			if j.GetRequest().GetRequestId() == "minimax-profile-prefix-01" {
+				if j.Phase == "failed" || j.Phase == "interrupted" {
+					t.Fatalf("install failed: %s", j.Detail)
+				}
+				if j.Phase == "succeeded" {
+					a := agent(st, "minimax")
+					wantBin := filepath.Join(dataPrefix, "bin", "mcode")
+					if a == nil || !a.Available || a.Binary != wantBin {
+						t.Fatalf("expected minimax discovered from login-shell NPM_CONFIG_PREFIX %q, got %+v", wantBin, a)
+					}
+					if _, err := os.Stat(filepath.Join(home, ".local", "bin", "mcode")); !os.IsNotExist(err) {
+						t.Fatalf("unexpected fallback install into system disk ~/.local")
+					}
+					return
+				}
+			}
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatal("timed out waiting for minimax install")
+}

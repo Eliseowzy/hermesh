@@ -53,9 +53,32 @@ var providerRecipes = map[string]providerRecipe{
 	"grok":      {pkg: "@xai-official/grok", version: "1.0.92"},
 }
 
+func npmConfigPrefix(shell []string) string {
+	if v, ok := os.LookupEnv("NPM_CONFIG_PREFIX"); ok {
+		return strings.TrimSpace(v)
+	}
+	return strings.TrimSpace(rt.EnvValue(shell, "NPM_CONFIG_PREFIX"))
+}
+
+func hasCachedBinaryOverride(id string) bool {
+	keys := rt.BinaryOverrideKeys(id)
+	for _, k := range keys {
+		if v, ok := os.LookupEnv(k); ok {
+			return strings.TrimSpace(v) != ""
+		}
+	}
+	for _, k := range keys {
+		if strings.TrimSpace(shellenv.CachedGetenv(k)) != "" {
+			return true
+		}
+	}
+	return false
+}
+
 func providerPath(data string) string {
+	shell := shellenv.Environ()
 	parts := []string{shellenv.Path()}
-	if custom := strings.TrimSpace(os.Getenv("NPM_CONFIG_PREFIX")); custom != "" {
+	if custom := npmConfigPrefix(shell); custom != "" {
 		parts = append([]string{filepath.Join(custom, "bin")}, parts...)
 	}
 	// Preserve legacy Hermesh-isolated binaries at lowest precedence if still present.
@@ -386,7 +409,7 @@ func (n *Machine) providerStatus(st *mv.MachineStatus) {
 			continue
 		}
 		item := &mv.ProviderMaintenance{Provider: id, Account: m.account}
-		if r, ok := providerRecipes[id]; ok && m.writable && os.Getenv("HERMESH_"+strings.ToUpper(id)+"_BIN") == "" {
+		if r, ok := providerRecipes[id]; ok && m.writable && !hasCachedBinaryOverride(id) {
 			item.Package = r.pkg
 			item.TargetVersion = r.version
 			item.ManagedVersion, _ = n.managedInstall(id, infos)
@@ -458,7 +481,7 @@ func (n *Machine) startProviderOperation(op *iv.MaintainProvider) error {
 	case "verify":
 	case "install", "update", "enable_auto", "disable_auto":
 		r, ok := providerRecipes[op.Provider]
-		if !ok || !m.writable || r.version != op.TargetVersion || os.Getenv("HERMESH_"+strings.ToUpper(op.Provider)+"_BIN") != "" {
+		if !ok || !m.writable || r.version != op.TargetVersion || rt.BinaryOverride(op.Provider, shellenv.Environ()) != "" {
 			return cerr(connect.CodeFailedPrecondition, "unsupported target or explicit binary override")
 		}
 		managed, _ := n.managedInstall(op.Provider, infos)
@@ -730,8 +753,10 @@ func providerInstallEnv() []string {
 	shell := shellenv.Environ()
 	env := []string{"PATH=" + shellenv.Path(), "CI=1", "COPILOT_AUTO_UPDATE=false"}
 	for _, k := range []string{"HOME", "TMPDIR", "LANG", "NPM_CONFIG_PREFIX", "HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "NO_PROXY", "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS"} {
-		v := os.Getenv(k)
-		if v == "" && strings.Contains(k, "PROXY") {
+		v, ok := os.LookupEnv(k)
+		if !ok && k == "NPM_CONFIG_PREFIX" {
+			v = strings.TrimSpace(rt.EnvValue(shell, k))
+		} else if v == "" && strings.Contains(k, "PROXY") {
 			v = rt.EnvValueFold(shell, k)
 		}
 		if v != "" {
@@ -768,7 +793,7 @@ func (n *Machine) verifyProvider(parent context.Context, id, bin, path string, s
 	case "codex":
 	default:
 		agent, _ := acp.AgentByName(id)
-		p := &acp.Provider{Agent: agent, PathEnv: path}
+		p := &acp.Provider{Agent: agent, PathEnv: path, BaseEnv: func() []string { return env }}
 		if staged {
 			p.Binary = bin
 		}

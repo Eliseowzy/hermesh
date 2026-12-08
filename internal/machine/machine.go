@@ -214,7 +214,7 @@ func Open(cfg Config) (*Machine, error) {
 		cfg.Logger = slog.Default()
 	}
 	if cfg.Discoverers == nil {
-		cfg.Discoverers = defaultDiscoverers(providerPath(cfg.DataDir))
+		cfg.Discoverers = defaultDiscoverers("")
 	}
 	if cfg.Limits == (Limits{}) {
 		cfg.Limits = DefaultLimits()
@@ -711,16 +711,18 @@ func (n *Machine) CheckAgents(force bool, maxAge time.Duration) <-chan struct{} 
 					delete(n.pending, j.name)
 					allDone := len(n.pending) == 0
 					short := info.Problem == rt.ProblemNoProcesses
+					shellHealth := false
 					if allDone {
 						n.checked = time.Now()
 						for _, i := range n.infos {
 							short = short || i.Problem == rt.ProblemNoProcesses
 						}
+						shellHealth = shellenv.LastProblem() != "" || hasProblem(n.health, machinev1.MachineProblemKind_MACHINE_PROBLEM_KIND_SHELL_PATH)
 					}
 					close(j.ch)
 					n.mu.Unlock()
 					n.notifyStateChanged()
-					if short {
+					if short || shellHealth {
 						n.refreshHealth()
 					}
 					if n.her != nil {

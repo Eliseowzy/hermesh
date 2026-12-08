@@ -83,15 +83,36 @@ func (d *Driver) Capabilities(_ string) *sessionv1.ProviderCapabilities {
 
 var versionRE = regexp.MustCompile(`\d+\.\d+\.\d+[-\w.]*`)
 
+func (d *Driver) dynamicEnv() []string {
+	if d == nil || d.PathEnv == "" || d.BaseEnv != nil {
+		return d.probeEnv()
+	}
+	return nil
+}
+
+func (d *Driver) effectiveBinary(env []string) string {
+	if d != nil && d.Binary != "" {
+		return d.Binary
+	}
+	return runtime.BinaryOverride("codex", env)
+}
+
 func (d *Driver) resolveBinary(cfg *sessionv1.ProviderInstanceConfig) string {
 	if cfg != nil && cfg.BinaryPath != "" {
 		return cfg.BinaryPath
 	}
-	if d.Binary != "" {
-		return d.Binary
+	env := d.dynamicEnv()
+	if b := d.effectiveBinary(env); b != "" {
+		return b
+	}
+	searchPath := ""
+	if d != nil && d.PathEnv != "" {
+		searchPath = d.PathEnv
+	} else {
+		searchPath = runtime.EnvValue(env, "PATH")
 	}
 	home, _ := os.UserHomeDir()
-	return runtime.LookPath("codex", runtime.SearchPath(d.PathEnv),
+	return runtime.LookPath("codex", runtime.SearchPath(searchPath),
 		"/opt/homebrew/bin/codex",
 		"/usr/local/bin/codex",
 		filepath.Join(home, ".local/bin/codex"),
@@ -107,7 +128,7 @@ func (d *Driver) Discover(ctx context.Context) runtime.Info {
 	bin := d.resolveBinary(nil)
 	if !runtime.Exists(bin) {
 		info.Problem, info.Detail = runtime.ProblemNotFound, "codex not found"
-		if app := runtime.AppWithoutCLI("Codex.app", "ChatGPT.app"); app != "" && d.Binary == "" {
+		if app := runtime.AppWithoutCLI("Codex.app", "ChatGPT.app"); app != "" && d.effectiveBinary(d.dynamicEnv()) == "" {
 			info.Problem, info.Detail = runtime.ProblemAppWithoutCLI, app
 		}
 		return info

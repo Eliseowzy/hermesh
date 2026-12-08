@@ -14,6 +14,7 @@ import (
 	machinev1 "github.com/hermeshai/hermesh/gen/go/hermesh/machine/v1"
 	rt "github.com/hermeshai/hermesh/internal/runtime"
 	rtacp "github.com/hermeshai/hermesh/internal/runtime/acp"
+	"github.com/hermeshai/hermesh/internal/shellenv"
 )
 
 // probe is a coding agent whose check counts how often it ran, and waits
@@ -461,5 +462,100 @@ func TestForceCheckAgentsQueuesFollowUpWhenProbeAlreadyInFlight(t *testing.T) {
 	a := agent(n.Status(), "qoder")
 	if a == nil || !a.LoggedIn || len(a.Models) != 1 || a.Models[0].Id != "auto" {
 		t.Fatalf("expected follow-up probe to observe login and models, got %+v", a)
+	}
+}
+
+func TestForceCheckAgentsRefreshesLoginShellPathInstallDirAndOverrides(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix login-shell profile test")
+	}
+	unset := func(key string) {
+		prev, had := os.LookupEnv(key)
+		_ = os.Unsetenv(key)
+		t.Cleanup(func() {
+			if had {
+				_ = os.Setenv(key, prev)
+			} else {
+				_ = os.Unsetenv(key)
+			}
+		})
+	}
+	for _, k := range []string{"HERMESH_MINIMAX_BIN", "HERMESH_QODER_CN_BIN", "HERMESH_QODER-CN_BIN", "MCODE_INSTALL_DIR"} {
+		unset(k)
+	}
+
+	writeCLI := func(path, ver string) string {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		script := "#!/bin/sh\n" +
+			"if [ \"$1\" = \"--version\" ]; then echo " + ver + "; exit 0; fi\n" +
+			"if [ \"$1\" = \"acp\" ] || [ \"$1\" = \"--acp\" ]; then read -r _; echo '{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":1}}'; exit 0; fi\n" +
+			"echo " + ver + "\n"
+		if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("SHELL", "/bin/sh")
+	t.Setenv("ENV", "")
+	t.Setenv("PATH", "/usr/bin:/bin")
+	shellenv.Reset()
+	t.Cleanup(shellenv.Reset)
+
+	n, err := Open(Config{DataDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer n.Close()
+
+	<-n.CheckAgents(false, AgentsOnce)
+	if a := agent(n.Status(), "minimax"); a != nil {
+		t.Fatalf("expected minimax absent initially, got %+v", a)
+	}
+
+	// 1. Add data-disk bin directory to ~/.profile after startup; forced recheck must refresh PATH.
+	volPathBin := writeCLI(filepath.Join(t.TempDir(), "vol3-path", "bin", "mcode"), "0.8.2")
+	if err := os.WriteFile(filepath.Join(home, ".profile"), []byte("export PATH=\""+filepath.Dir(volPathBin)+":$PATH\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	<-n.CheckAgents(true, 0)
+	if a := agent(n.Status(), "minimax"); a == nil || !a.Available || a.Binary != volPathBin {
+		t.Fatalf("expected minimax discovered from refreshed login-shell PATH %q, got %+v", volPathBin, a)
+	}
+
+	// 2. Official MCODE_INSTALL_DIR without adding to PATH or touching ~/.minimax-code.
+	volInstallDir := filepath.Join(t.TempDir(), "vol3-mcode")
+	volInstallBin := writeCLI(filepath.Join(volInstallDir, "bin", "mcode"), "0.8.5")
+	if err := os.WriteFile(filepath.Join(home, ".profile"), []byte("export MCODE_INSTALL_DIR=\""+volInstallDir+"\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	<-n.CheckAgents(true, 0)
+	if a := agent(n.Status(), "minimax"); a == nil || !a.Available || a.Binary != volInstallBin {
+		t.Fatalf("expected minimax discovered via MCODE_INSTALL_DIR %q, got %+v", volInstallBin, a)
+	}
+
+	// 3. Login-shell HERMESH_MINIMAX_BIN and normalized HERMESH_QODER_CN_BIN overrides.
+	customMcode := writeCLI(filepath.Join(t.TempDir(), "custom", "mcode"), "0.8.6")
+	customQoderCN := writeCLI(filepath.Join(t.TempDir(), "custom", "qoderclicn"), "1.1.104")
+	profileOverrides := "export HERMESH_MINIMAX_BIN=\"" + customMcode + "\"\nexport HERMESH_QODER_CN_BIN=\"" + customQoderCN + "\"\n"
+	if err := os.WriteFile(filepath.Join(home, ".profile"), []byte(profileOverrides), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	<-n.CheckAgents(true, 0)
+	st := n.Status()
+	if a := agent(st, "minimax"); a == nil || !a.Available || a.Binary != customMcode {
+		t.Fatalf("expected minimax via login-shell HERMESH_MINIMAX_BIN %q, got %+v", customMcode, a)
+	}
+	if a := agent(st, "qoder-cn"); a == nil || !a.Available || a.Binary != customQoderCN {
+		t.Fatalf("expected qoder-cn via login-shell HERMESH_QODER_CN_BIN %q, got %+v", customQoderCN, a)
+	}
+	for _, pm := range st.ProviderMaintenance {
+		if (pm.Provider == "minimax" || pm.Provider == "qoder-cn") && pm.Package != "" {
+			t.Fatalf("expected managed npm recipe hidden when login-shell binary override is set: %+v", pm)
+		}
 	}
 }

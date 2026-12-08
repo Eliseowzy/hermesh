@@ -66,6 +66,21 @@ func LastProblem() string {
 	return problem
 }
 
+// CachedGetenv returns a variable from the last login-shell read, or "" when
+// unset or not read yet; like LastProblem, it never starts the shell.
+func CachedGetenv(name string) string {
+	mu.Lock()
+	extra := login
+	mu.Unlock()
+	val := ""
+	for _, kv := range extra {
+		if k, v, ok := strings.Cut(kv, "="); ok && sameName(k, name) {
+			val = v
+		}
+	}
+	return val
+}
+
 // Environ is a new terminal's environment: this process's, then the login
 // shell's variables it lacks (CLAUDE_CONFIG_DIR, ANTHROPIC_BASE_URL, a
 // proxy), then active OS proxy variables when none are configured in the

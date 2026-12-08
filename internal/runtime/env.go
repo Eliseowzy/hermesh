@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"os"
 	goruntime "runtime"
 	"strings"
 
@@ -133,4 +134,40 @@ func DedupEnv(env []string) []string {
 		}
 	}
 	return compact
+}
+
+// BinaryOverrideKeys returns the environment variable names that pin an agent's
+// executable path (e.g. "HERMESH_MINIMAX_BIN", or "HERMESH_QODER_CN_BIN" with
+// legacy "HERMESH_QODER-CN_BIN" fallback).
+func BinaryOverrideKeys(agent string) []string {
+	agent = strings.TrimSpace(agent)
+	if agent == "" {
+		return nil
+	}
+	upper := strings.ToUpper(agent)
+	norm := "HERMESH_" + strings.ReplaceAll(upper, "-", "_") + "_BIN"
+	raw := "HERMESH_" + upper + "_BIN"
+	if norm == raw {
+		return []string{norm}
+	}
+	return []string{norm, raw}
+}
+
+// BinaryOverride returns the explicit binary path configured for agent via
+// HERMESH_<AGENT>_BIN. Process environment entries take precedence (an explicit
+// empty entry clears any login-shell value); when unset in the process, env is
+// consulted if provided.
+func BinaryOverride(agent string, env []string) string {
+	keys := BinaryOverrideKeys(agent)
+	for _, k := range keys {
+		if v, ok := os.LookupEnv(k); ok {
+			return strings.TrimSpace(v)
+		}
+	}
+	for _, k := range keys {
+		if v := strings.TrimSpace(EnvValue(env, k)); v != "" {
+			return v
+		}
+	}
+	return ""
 }

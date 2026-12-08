@@ -22,7 +22,7 @@ func (d *Driver) appServerFor(ctx context.Context, cfg *sessionv1.ProviderInstan
 	if len(cfg.GetLaunchArgs()) > 0 {
 		args = slices.Clone(cfg.GetLaunchArgs())
 	}
-	return appServerArgs(ctx, runtime.BuildEnv(d.PathEnv, cfg.GetEnv()), bin, args, do)
+	return appServerArgs(ctx, d.buildEnv(cfg.GetEnv()), bin, args, do)
 }
 
 type codexThread struct {

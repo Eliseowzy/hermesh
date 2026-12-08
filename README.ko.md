@@ -304,6 +304,8 @@ Mac이나 Windows PC 한 대가 신뢰할 수 있는 기기이자 실행 환경 
 
 Antigravity의 경우 별도의 공식 ACP 서버를 설치한 뒤 대상 환경에서 `hermesh agent login antigravity`를 실행해야 합니다(데스크톱 앱이나 일반 `agy` CLI로는 대체되지 않습니다).
 
+`hermeshd`는 각 CLI를 다음 순서로 탐색합니다. 먼저 `HERMESH_<AGENT>_BIN` 환경 변수(하이픈은 밑줄로 변환, 예: `HERMESH_CLAUDE_BIN`, `HERMESH_MINIMAX_BIN`, `HERMESH_QODER_CN_BIN`)를 확인하고, 이어서 로그인 셸과 서비스의 `PATH`, 마지막으로 각 도구의 기본 설치 경로(MiniMax Code의 `MCODE_INSTALL_DIR` 포함)를 확인합니다. 앱에서 관리하는 npm 설치 경로를 별도 볼륨(예: NAS 데이터 디스크)으로 지정하려면 로그인 셸 프로필이나 서비스 환경에 `NPM_CONFIG_PREFIX`를 설정하세요.
+
 </details>
 
 ## 보안 아키텍처

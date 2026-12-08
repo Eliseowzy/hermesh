@@ -304,6 +304,8 @@ hermesh message hook claude --install                      # または codex：�
 
 Antigravity については、別配布の公式 ACP サーバーをインストールし、対象環境上で `hermesh agent login antigravity` を実行してください（デスクトップアプリや通常の `agy` CLI では代替できません）。
 
+`hermeshd` は各 CLI を次の順で探索します。まず `HERMESH_<AGENT>_BIN` 環境変数（ハイフンはアンダースコアに変換。例：`HERMESH_CLAUDE_BIN`、`HERMESH_MINIMAX_BIN`、`HERMESH_QODER_CN_BIN`）、次にログインシェルおよびサービスの `PATH`、最後に各ツールの標準インストール先（MiniMax Code の `MCODE_INSTALL_DIR` を含む）を参照します。アプリ管理の npm インストール先を別ボリューム（NAS のデータディスクなど）にする場合は、ログインシェルの設定ファイルまたはサービス環境で `NPM_CONFIG_PREFIX` を指定してください。
+
 </details>
 
 ## セキュリティ

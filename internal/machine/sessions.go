@@ -81,20 +81,12 @@ type LimitsReader interface {
 }
 
 // DefaultDiscoverers builds probes for callers outside a managed machine.
-func DefaultDiscoverers() map[string]AgentDiscoverer { return defaultDiscoverers(rt.SearchPath("")) }
+func DefaultDiscoverers() map[string]AgentDiscoverer { return defaultDiscoverers("") }
 
 func defaultDiscoverers(pathEnv string) map[string]AgentDiscoverer {
-	cl := rtclaude.NewDriver(pathEnv)
-	if b := os.Getenv("HERMESH_CLAUDE_BIN"); b != "" {
-		cl.Binary = b
-	}
-	cx := rtcodex.NewDriver(pathEnv)
-	if b := os.Getenv("HERMESH_CODEX_BIN"); b != "" {
-		cx.Binary = b
-	}
 	ds := map[string]AgentDiscoverer{
-		"claude": cl,
-		"codex":  cx,
+		"claude": rtclaude.NewDriver(pathEnv),
+		"codex":  rtcodex.NewDriver(pathEnv),
 	}
 	for _, p := range rtacp.Providers(pathEnv) {
 		if p.Name() == "gemini" && os.Getenv("HERMESH_GEMINI_BIN") == "" {
@@ -136,22 +128,15 @@ func buildRuntimeDrivers(cfg Config) (map[string]rt.Driver, bool) {
 		}
 		return d, true
 	}
-	pathEnv := providerPath(cfg.DataDir)
 	cl, _ := cfg.Discoverers["claude"].(*rtclaude.Driver)
 	if cl == nil {
-		cl = rtclaude.NewDriver(pathEnv)
-		if b := os.Getenv("HERMESH_CLAUDE_BIN"); b != "" {
-			cl.Binary = b
-		}
+		cl = rtclaude.NewDriver("")
 	}
 	cx, _ := cfg.Discoverers["codex"].(*rtcodex.Driver)
 	if cx == nil {
-		cx = rtcodex.NewDriver(pathEnv)
-		if b := os.Getenv("HERMESH_CODEX_BIN"); b != "" {
-			cx.Binary = b
-		}
+		cx = rtcodex.NewDriver("")
 	}
-	acpDrv := rtacp.NewDriver(pathEnv)
+	acpDrv := rtacp.NewDriver("")
 	for _, d := range cfg.Discoverers {
 		if p, ok := d.(*rtacp.Provider); ok {
 			acpDrv.RegisterProvider(p)

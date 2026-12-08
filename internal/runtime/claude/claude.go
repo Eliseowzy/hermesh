@@ -91,15 +91,36 @@ var Models = []runtime.Model{
 	{ID: "haiku", Name: "Haiku", Efforts: efforts},
 }
 
+func (d *Driver) dynamicEnv() []string {
+	if d == nil || d.PathEnv == "" || d.BaseEnv != nil {
+		return d.probeEnv()
+	}
+	return nil
+}
+
+func (d *Driver) effectiveBinary(env []string) string {
+	if d != nil && d.Binary != "" {
+		return d.Binary
+	}
+	return runtime.BinaryOverride("claude", env)
+}
+
 func (d *Driver) resolveBinary(cfg *sessionv1.ProviderInstanceConfig) string {
 	if cfg != nil && cfg.BinaryPath != "" {
 		return cfg.BinaryPath
 	}
-	if d.Binary != "" {
-		return d.Binary
+	env := d.dynamicEnv()
+	if b := d.effectiveBinary(env); b != "" {
+		return b
+	}
+	searchPath := ""
+	if d != nil && d.PathEnv != "" {
+		searchPath = d.PathEnv
+	} else {
+		searchPath = runtime.EnvValue(env, "PATH")
 	}
 	home, _ := os.UserHomeDir()
-	return runtime.LookPath("claude", runtime.SearchPath(d.PathEnv),
+	return runtime.LookPath("claude", runtime.SearchPath(searchPath),
 		filepath.Join(home, ".local/bin/claude"),
 		filepath.Join(home, ".claude/local/claude"),
 		"/opt/homebrew/bin/claude",
@@ -136,7 +157,7 @@ func (d *Driver) Discover(ctx context.Context) runtime.Info {
 	bin := d.resolveBinary(nil)
 	if !runtime.Exists(bin) {
 		info.Problem, info.Detail = runtime.ProblemNotFound, "claude not found"
-		if app := runtime.AppWithoutCLI("Claude.app"); app != "" && d.Binary == "" {
+		if app := runtime.AppWithoutCLI("Claude.app"); app != "" && d.effectiveBinary(d.dynamicEnv()) == "" {
 			info.Problem, info.Detail = runtime.ProblemAppWithoutCLI, app
 		}
 		return info

@@ -304,6 +304,8 @@ Jede ACP-Sitzung läuft als langlebiger Prozess mit Unterstützung für mehrstuf
 
 Installiere für Antigravity den separaten offiziellen ACP-Server und führe in der Umgebung `hermesh agent login antigravity` aus; die Desktop-App und das reguläre `agy`-CLI ersetzen ihn nicht.
 
+`hermeshd` sucht jedes CLI in folgender Reihenfolge: zuerst über `HERMESH_<AGENT>_BIN` (Bindestriche als Unterstriche, z. B. `HERMESH_CLAUDE_BIN`, `HERMESH_MINIMAX_BIN`, `HERMESH_QODER_CN_BIN`), anschließend über den `PATH` der Login-Shell und des Dienstes und zuletzt in den Standard-Installationsverzeichnissen des jeweiligen Tools (einschließlich `MCODE_INSTALL_DIR` für MiniMax Code). Um von der App verwaltete npm-Installationen auf einem separaten Volume (etwa einem NAS-Datenlaufwerk) abzulegen, setze `NPM_CONFIG_PREFIX` im Login-Shell-Profil oder in der Dienstumgebung.
+
 </details>
 
 ## Sicherheit

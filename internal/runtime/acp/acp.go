@@ -33,13 +33,14 @@ import (
 
 // Agent describes how to start one ACP agent.
 type Agent struct {
-	Name        string
-	Command     string
-	Args        []string
-	Paths       []string
-	Apps        []App
-	DesktopApps []string
-	Auth        []string
+	Name          string
+	Command       string
+	Args          []string
+	InstallDirEnv string
+	Paths         []string
+	Apps          []App
+	DesktopApps   []string
+	Auth          []string
 	// EarlyStart: checked to read nothing of its folder before session/new, so its process
 	// may start while the folder is still being set up (runtime.EarlyStarter).
 	EarlyStart bool
@@ -109,16 +110,50 @@ var systemBinDirs = []string{"/opt/homebrew/bin", "/usr/local/bin"}
 
 func (p *Provider) Name() string { return p.Agent.Name }
 
+func (p *Provider) dynamicEnv() []string {
+	if p != nil && (p.PathEnv == "" || p.BaseEnv != nil || (p.drv != nil && p.drv.BaseEnv != nil)) {
+		return p.probeEnv()
+	}
+	return nil
+}
+
+func (p *Provider) searchPath(env []string) string {
+	if p != nil && p.PathEnv != "" {
+		return p.PathEnv
+	}
+	if len(env) > 0 {
+		if v := runtime.EnvValue(env, "PATH"); v != "" {
+			return v
+		}
+	}
+	return runtime.SearchPath("")
+}
+
 func (p *Provider) effectiveBinary() string {
 	if p.Binary != "" {
 		return p.Binary
 	}
 	if p.Name() != "" {
-		if b := os.Getenv("HERMESH_" + strings.ToUpper(p.Name()) + "_BIN"); b != "" {
+		if b := runtime.BinaryOverride(p.Name(), p.dynamicEnv()); b != "" {
 			return b
 		}
 	}
 	return ""
+}
+
+func (p *Provider) installDirPaths(env []string) []string {
+	if p == nil || p.InstallDirEnv == "" || p.Command == "" {
+		return nil
+	}
+	dir, ok := os.LookupEnv(p.InstallDirEnv)
+	if !ok {
+		dir = runtime.EnvValue(env, p.InstallDirEnv)
+	}
+	dir = strings.TrimSpace(dir)
+	if dir == "" {
+		return nil
+	}
+	return []string{filepath.Join(dir, "bin", p.Command), filepath.Join(dir, p.Command)}
 }
 
 func (p *Provider) binary() string {
@@ -128,8 +163,9 @@ func (p *Provider) binary() string {
 	if p.Name() == "gemini" {
 		return ""
 	}
+	env := p.dynamicEnv()
 	home, _ := os.UserHomeDir()
-	var extra []string
+	extra := p.installDirPaths(env)
 	for _, dir := range systemBinDirs {
 		extra = append(extra, filepath.Join(dir, p.Command))
 	}
@@ -140,13 +176,14 @@ func (p *Provider) binary() string {
 		}
 		extra = append(extra, x)
 	}
-	return runtime.LookPath(p.Command, runtime.SearchPath(p.PathEnv), extra...)
+	return runtime.LookPath(p.Command, p.searchPath(env), extra...)
 }
 
 func (p *Provider) lookAll(command string, paths ...string) []string {
+	env := p.dynamicEnv()
 	home, _ := os.UserHomeDir()
 	var candidates []string
-	for _, dir := range filepath.SplitList(runtime.SearchPath(p.PathEnv)) {
+	for _, dir := range filepath.SplitList(p.searchPath(env)) {
 		if dir != "" {
 			candidates = append(candidates, filepath.Join(dir, command))
 		}

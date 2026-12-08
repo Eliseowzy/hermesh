@@ -304,6 +304,8 @@ hermesh message hook claude --install                      # 或 codex：在对�
 
 Antigravity 需要安装独立的官方 ACP 服务，并在机器上运行 `hermesh agent login antigravity`；桌面应用或普通 `agy` CLI 不能替代它。
 
+`hermeshd` 按以下顺序查找各 CLI：优先读取 `HERMESH_<AGENT>_BIN` 环境变量（连字符转为下划线，如 `HERMESH_CLAUDE_BIN`、`HERMESH_MINIMAX_BIN`、`HERMESH_QODER_CN_BIN`），其次按用户登录 Shell 与服务进程的 `PATH` 查找，最后回退到各工具的默认安装目录（MiniMax Code 同时支持官方 `MCODE_INSTALL_DIR`）。若希望将客户端托管安装的 npm 工具放到独立数据盘（如 NAS 数据卷），可在登录 Shell 配置（如 `~/.profile`）或服务环境中设置 `NPM_CONFIG_PREFIX`。
+
 </details>
 
 ## 安全架构

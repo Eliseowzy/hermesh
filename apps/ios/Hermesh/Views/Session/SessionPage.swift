@@ -221,6 +221,7 @@ struct SessionPage: View {
     @State private var retryingTurn = false
     @State private var boxOpen = false
     @State private var boxFocused = false
+    @State private var composerBarHeight: CGFloat = 36
     @ScaledMetric(relativeTo: .body) private var composerLineHeight: CGFloat = 20.5
     @State private var focused = false
 
@@ -1814,9 +1815,10 @@ struct SessionPage: View {
                     .padding(.horizontal, 6).padding(.top, 6)
                 }
                 .scrollIndicators(.hidden)
+                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("thread-attached")
             }
-            ZStack(alignment: .bottom) {
+            VStack(alignment: .leading, spacing: 0) {
                 let emptyPlaceholder: String = if let id = signedOutAgentID {
                     String(localized: "Sign in to \(agentTitle(id)) to start a task…")
                 } else if agentEmpty {
@@ -1834,32 +1836,40 @@ struct SessionPage: View {
                 )
                     .disabled(agentEmpty)
                     .padding(.vertical, 8)
-                    .frame(minHeight: open ? composerLineHeight * 2 + 16 : max(36, composerLineHeight + 16), alignment: .top)
+                    .frame(minHeight: open ? 0 : max(36, composerLineHeight + 16), alignment: open ? .top : .center)
+                    .clipped()
                     .accessibilityIdentifier("thread-composer")
                     .padding(.leading, open ? 10 : 44)
                     .padding(.trailing, open ? 0 : (running ? 88 : 44))
-                    .padding(.bottom, open ? 42 : 0)
 
-                HStack(spacing: 6) {
-                    plusButton
-                    if open {
-                        modelButton
-                            .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .leading)))
-                        if shellDraft {
-                            Label("Direct shell", systemImage: "terminal")
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, 9).frame(height: 36)
-                                .background(Palette.fill2, in: Capsule())
-                                .accessibilityIdentifier("thread-shell-badge")
-                                .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .leading)))
+                Color.clear
+                    .frame(height: open ? composerBarHeight + 6 : 0)
+                    .layoutPriority(1)
+                    .overlay(alignment: .bottom) {
+                        HStack(spacing: 6) {
+                            plusButton
+                            if open {
+                                modelButton
+                                    .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .leading)))
+                                if shellDraft {
+                                    Label("Direct shell", systemImage: "terminal")
+                                        .font(.caption.weight(.medium))
+                                        .foregroundStyle(.secondary)
+                                        .padding(.horizontal, 9).frame(height: 36)
+                                        .background(Palette.fill2, in: Capsule())
+                                        .accessibilityIdentifier("thread-shell-badge")
+                                        .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .leading)))
+                                }
+                            }
+                            Spacer(minLength: 0)
+                            ends
                         }
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
+                            if h > 0, abs(h - composerBarHeight) > 0.5 { composerBarHeight = h }
+                        }
+                        .accessibilityElement(children: .contain)
+                        .accessibilityIdentifier(open ? "thread-bar" : "")
                     }
-                    Spacer(minLength: 0)
-                    ends
-                }
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier(open ? "thread-bar" : "")
             }
         }
         .padding(6)

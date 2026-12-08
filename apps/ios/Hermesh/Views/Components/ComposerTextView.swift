@@ -97,16 +97,22 @@ struct ComposerTextView: UIViewRepresentable {
         let lineHeight = font.lineHeight
         let minHeight = ceil(lineHeight * CGFloat(max(1, minLines)))
         let maxHeight = ceil(lineHeight * CGFloat(max(minLines, maxLines)))
-        let width = proposal.width ?? uiView.bounds.width
-        let measureWidth = width > 0 ? width : 300
-        let height: CGFloat
+        let finiteWidth = proposal.width.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+        let measureWidth = finiteWidth ?? (uiView.bounds.width > 0 ? uiView.bounds.width : 300)
+        let desired: CGFloat
         if uiView.text.isEmpty, uiView.markedTextRange == nil {
-            height = minHeight
+            desired = minHeight
         } else {
             let fitted = uiView.sizeThatFits(CGSize(width: measureWidth, height: .greatestFiniteMagnitude)).height
-            height = min(max(ceil(fitted), minHeight), maxHeight)
+            desired = min(max(ceil(fitted), minHeight), maxHeight)
         }
-        return CGSize(width: width > 0 ? width : measureWidth, height: height)
+        let height: CGFloat
+        if let proposedHeight = proposal.height, proposedHeight.isFinite {
+            height = min(desired, max(0, proposedHeight))
+        } else {
+            height = desired
+        }
+        return CGSize(width: proposal.width ?? measureWidth, height: height)
     }
 
     private static func resolveFont(monospaced: Bool) -> UIFont {
@@ -179,6 +185,7 @@ final class ComposerUITextView: UITextView {
     let placeholderLabel = UILabel()
     var pendingFocus = false
     var maxVisibleHeight: CGFloat = 0
+    private var lastBoundsHeight: CGFloat = 0
 
     override init(frame: CGRect, textContainer: NSTextContainer?) {
         super.init(frame: frame, textContainer: textContainer)
@@ -230,7 +237,12 @@ final class ComposerUITextView: UITextView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        let heightShrank = bounds.height > 0 && lastBoundsHeight > bounds.height + 0.5
+        lastBoundsHeight = bounds.height
         syncScrollEnabled()
+        if heightShrank, isScrollEnabled, isFirstResponder {
+            scrollRangeToVisible(selectedRange)
+        }
     }
 
     func syncPlaceholder() {
@@ -239,8 +251,9 @@ final class ComposerUITextView: UITextView {
 
     func syncScrollEnabled() {
         guard bounds.width > 0, maxVisibleHeight > 0 else { return }
+        let visibleHeight = bounds.height > 0 ? min(maxVisibleHeight, bounds.height) : maxVisibleHeight
         let fitted = sizeThatFits(CGSize(width: bounds.width, height: .greatestFiniteMagnitude)).height
-        let shouldScroll = ceil(fitted) > maxVisibleHeight
+        let shouldScroll = ceil(fitted) > visibleHeight + 0.5
         if isScrollEnabled != shouldScroll {
             isScrollEnabled = shouldScroll
             if !shouldScroll {

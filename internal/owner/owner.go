@@ -3160,15 +3160,15 @@ func (o *Owner) MachineWorkspaces(ctx context.Context, machineID string, cached 
 }
 
 // ReleaseMachineWorkspaces releases sessions' checkouts on a machine.
-func (o *Owner) ReleaseMachineWorkspaces(ctx context.Context, machineID string, ids []string, force bool) (*machinev1.ReleaseWorkspacesResponse, error) {
+func (o *Owner) ReleaseMachineWorkspaces(ctx context.Context, machineID string, ids []string, force, compactData bool) (*machinev1.ReleaseWorkspacesResponse, error) {
 	if l := o.local(); l != nil && l.MachineID() == machineID {
-		return l.ReleaseWorkspacesForce(ctx, ids, force), nil
+		return l.ReleaseWorkspacesOpts(ctx, ids, force, compactData), nil
 	}
 	n, err := o.machineClient(ctx, machineID)
 	if err != nil {
 		return nil, err
 	}
-	res, err := n.Admin.ReleaseWorkspaces(ctx, &machinev1.ReleaseWorkspacesRequest{SessionIds: ids, Force: force})
+	res, err := n.Admin.ReleaseWorkspaces(ctx, &machinev1.ReleaseWorkspacesRequest{SessionIds: ids, Force: force, CompactData: compactData})
 	return res, olderMachine(err)
 }
 

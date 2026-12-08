@@ -3887,6 +3887,8 @@ public nonisolated struct Hermesh_Local_V1_ReleaseWorkspacesRequest: Sendable {
 
   public var force: Bool = false
 
+  public var compactData: Bool = false
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -11083,7 +11085,7 @@ nonisolated extension Hermesh_Local_V1_ListWorkspacesRequest: SwiftProtobuf.Mess
 
 nonisolated extension Hermesh_Local_V1_ReleaseWorkspacesRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ReleaseWorkspacesRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}machine_id\0\u{3}session_ids\0\u{1}force\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}machine_id\0\u{3}session_ids\0\u{1}force\0\u{3}compact_data\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -11094,6 +11096,7 @@ nonisolated extension Hermesh_Local_V1_ReleaseWorkspacesRequest: SwiftProtobuf.M
       case 1: try { try decoder.decodeSingularStringField(value: &self.machineID) }()
       case 2: try { try decoder.decodeRepeatedStringField(value: &self.sessionIds) }()
       case 3: try { try decoder.decodeSingularBoolField(value: &self.force) }()
+      case 4: try { try decoder.decodeSingularBoolField(value: &self.compactData) }()
       default: break
       }
     }
@@ -11109,6 +11112,9 @@ nonisolated extension Hermesh_Local_V1_ReleaseWorkspacesRequest: SwiftProtobuf.M
     if self.force != false {
       try visitor.visitSingularBoolField(value: self.force, fieldNumber: 3)
     }
+    if self.compactData != false {
+      try visitor.visitSingularBoolField(value: self.compactData, fieldNumber: 4)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -11116,6 +11122,7 @@ nonisolated extension Hermesh_Local_V1_ReleaseWorkspacesRequest: SwiftProtobuf.M
     if lhs.machineID != rhs.machineID {return false}
     if lhs.sessionIds != rhs.sessionIds {return false}
     if lhs.force != rhs.force {return false}
+    if lhs.compactData != rhs.compactData {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

@@ -79,6 +79,9 @@ func (n *Machine) refreshHealth() {
 	for _, p := range now {
 		if !hasProblem(before, p.Kind) {
 			n.log.Warn("machine problem", "kind", p.Kind.String(), "used", p.Used, "limit", p.Limit, "culprit", p.Culprit, "detail", p.Detail)
+			if p.Kind == machinev1.MachineProblemKind_MACHINE_PROBLEM_KIND_DISK {
+				n.triggerLowDiskCompaction()
+			}
 		}
 	}
 	for _, p := range before {

@@ -352,10 +352,22 @@ func TestStorageCrossVolumeWorktreesDirAndOrphans(t *testing.T) {
 	if out := run(t, nasEnv, 15*time.Second, "git", "-C", bigRepo, "worktree", "add", "-b", "hermesh/"+orphanID, orphanDir, "HEAD"); out.code != 0 {
 		t.Fatalf("git worktree add orphan: %+v", out)
 	}
+	bakFile := filepath.Join(data, "machine", "sessions.db.bak-v1")
+	if err := os.WriteFile(bakFile, []byte(strings.Repeat("b", 2<<20)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cliStatus := run(t, nasEnv, 15*time.Second, daemon, "storage", "--data-dir", data)
+	if cliStatus.code != 0 || !strings.Contains(cliStatus.stdout, "databases ") || !strings.Contains(cliStatus.stdout, "reclaimable") {
+		t.Fatalf("hermeshd storage live status: %+v", cliStatus)
+	}
 
 	listed, err := w.app.client.ListWorkspaces(ctx, &localv1.ListWorkspacesRequest{MachineId: nas.MachineId, Cached: false})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if d := listed.GetData(); d == nil || d.DatabaseBytes == 0 || d.BackupsAndLogsBytes < 2<<20 || d.ReclaimableBytes < 2<<20 || !d.SeparateDisk {
+		t.Fatalf("expected unified machine data storage with separate_disk=true and >=2MiB reclaimable, got: %+v", listed.GetData())
 	}
 	byID := map[string]*machinev1.Workspace{}
 	for _, ws := range listed.Workspaces {
@@ -369,11 +381,18 @@ func TestStorageCrossVolumeWorktreesDirAndOrphans(t *testing.T) {
 	}
 
 	relBoth, err := w.app.client.ReleaseWorkspaces(ctx, &localv1.ReleaseWorkspacesRequest{
-		MachineId:  nas.MachineId,
-		SessionIds: []string{sess.SessionID, orphanID},
+		MachineId:   nas.MachineId,
+		SessionIds:  []string{sess.SessionID, orphanID},
+		CompactData: true,
 	})
 	if err != nil || len(relBoth.Results) != 2 || !relBoth.Results[0].Released || !relBoth.Results[1].Released {
 		t.Fatalf("release cross-volume + orphan worktrees: %v %+v", err, relBoth)
+	}
+	if relBoth.DataError != "" || relBoth.FreedDataBytes < 2<<20 {
+		t.Fatalf("expected compact_data to free >=2MiB cleanly, got freed=%d err=%q", relBoth.FreedDataBytes, relBoth.DataError)
+	}
+	if _, err := os.Stat(bakFile); !os.IsNotExist(err) {
+		t.Fatalf("expected migration backup removed by compact_data: %v", err)
 	}
 	if _, err := os.Stat(byID[sess.SessionID].Path); !os.IsNotExist(err) {
 		t.Fatalf("cross-volume worktree still on disk: %v", err)

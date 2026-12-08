@@ -608,6 +608,24 @@ message ListWorkspacesRequest {
   bool cached = 1;
 }
 
+// System data and caches Hermesh keeps on this machine outside task worktrees.
+message MachineDataStorage {
+  string data_dir = 1;
+  // Total bytes used by Hermesh's databases, blobs, backups, logs and temp files.
+  uint64 total_bytes = 2;
+  // Bytes of total_bytes that lossless compaction can free now (SQLite freelist
+  // and settled catch-up events, orphan blobs, migration backups, rotated logs, temp files).
+  uint64 reclaimable_bytes = 3;
+  uint64 database_bytes = 4;
+  uint64 blobs_bytes = 5;
+  uint64 backups_and_logs_bytes = 6;
+  // Free and total bytes on the disk holding data_dir (0 when unknown).
+  uint64 disk_free_bytes = 7;
+  uint64 disk_total_bytes = 8;
+  // Whether data_dir lives on a different filesystem from the task worktrees.
+  bool separate_disk = 9;
+}
+
 message ListWorkspacesResponse {
   // Largest first.
   repeated Workspace workspaces = 1;
@@ -617,6 +635,7 @@ message ListWorkspacesResponse {
   // Free and total bytes on the disk holding the worktrees (0 when unknown).
   uint64 disk_free_bytes = 4;
   uint64 disk_total_bytes = 5;
+  MachineDataStorage data = 6;
 }
 
 message ReleaseWorkspacesRequest {
@@ -624,6 +643,8 @@ message ReleaseWorkspacesRequest {
   // Also release idle checkouts with uncommitted changes or local ignored
   // files (CHANGES or LOCAL_FILES); BUSY and UNVERIFIED checkouts stay.
   bool force = 2;
+  // Also run lossless compaction on databases, orphan blobs, backups and temp files.
+  bool compact_data = 3;
 }
 
 message WorkspaceRelease {
@@ -638,6 +659,8 @@ message WorkspaceRelease {
 
 message ReleaseWorkspacesResponse {
   repeated WorkspaceRelease results = 1;
+  uint64 freed_data_bytes = 2;
+  string data_error = 3;
 }
 
 message ListReposRequest {}

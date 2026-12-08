@@ -176,6 +176,8 @@ type workspaceCache struct {
 	autoRunning bool
 	releasing   map[string]bool
 	refreshing  map[string]bool
+	compactMu   sync.Mutex
+	lowDiskLast time.Time
 	bgCtx       context.Context
 	bgCancel    context.CancelFunc
 	bgWG        sync.WaitGroup
@@ -280,10 +282,10 @@ func diskSpaceNearest(path string) (free, total uint64, ok bool) {
 	}
 }
 
-func (n *Machine) storageDiskSpace(rows []*machinev1.Workspace) (free, total uint64) {
+func (n *Machine) storageDiskSpaceWithPath(rows []*machinev1.Workspace) (free, total uint64, diskPath string) {
 	if n.cfg.WorktreesDir != "" {
 		if f, sz, ok := diskSpaceNearest(n.cfg.WorktreesDir); ok {
-			return f, sz
+			return f, sz, n.cfg.WorktreesDir
 		}
 	}
 	if len(rows) > 0 {
@@ -303,7 +305,7 @@ func (n *Machine) storageDiskSpace(rows []*machinev1.Workspace) (free, total uin
 		}
 		if bestDir != "" {
 			if f, sz, ok := diskSpaceNearest(bestDir); ok {
-				return f, sz
+				return f, sz, bestDir
 			}
 		}
 	}
@@ -326,20 +328,301 @@ func (n *Machine) storageDiskSpace(rows []*machinev1.Workspace) (free, total uin
 			}
 			if allCross && crossPath != "" {
 				if f, sz, ok := diskSpaceNearest(crossPath); ok {
-					return f, sz
+					return f, sz, crossPath
 				}
 			}
 		}
 	}
-	if f, sz, ok := diskSpaceNearest(n.worktreeRoot()); ok {
-		return f, sz
+	wtRoot := n.worktreeRoot()
+	if f, sz, ok := diskSpaceNearest(wtRoot); ok {
+		return f, sz, wtRoot
 	}
 	if n.cfg.DataDir != "" {
 		if f, sz, ok := diskSpaceNearest(n.cfg.DataDir); ok {
-			return f, sz
+			return f, sz, n.cfg.DataDir
 		}
 	}
-	return 0, 0
+	return 0, 0, ""
+}
+
+func isBackupSnapshotName(name string) bool {
+	return strings.Contains(name, ".db.bak-v")
+}
+
+func isRotatedLogName(name string) bool {
+	return strings.HasSuffix(name, ".log.1") || strings.HasSuffix(name, ".log.old")
+}
+
+func dirTreeBytes(root string) uint64 {
+	var total uint64
+	_ = filepath.WalkDir(root, func(_ string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		if fi, iErr := d.Info(); iErr == nil && fi.Mode().IsRegular() && fi.Size() > 0 {
+			total += uint64(fi.Size())
+		}
+		return nil
+	})
+	return total
+}
+
+func (n *Machine) rootLogsDir() string {
+	if n.cfg.DataDir == "" {
+		return ""
+	}
+	clean := filepath.Clean(n.cfg.DataDir)
+	if filepath.Base(clean) == "machine" {
+		cand := filepath.Join(filepath.Dir(clean), "logs")
+		if st, err := os.Stat(cand); err == nil && st.IsDir() {
+			return cand
+		}
+	}
+	cand := filepath.Join(clean, "logs")
+	if st, err := os.Stat(cand); err == nil && st.IsDir() {
+		return cand
+	}
+	return ""
+}
+
+func (n *Machine) inspectDataStorage(rows []*machinev1.Workspace, wtDiskPath string) *machinev1.MachineDataStorage {
+	if n.cfg.DataDir == "" {
+		return nil
+	}
+	out := &machinev1.MachineDataStorage{
+		DataDir: n.cfg.DataDir,
+	}
+	if free, total, ok := diskSpaceNearest(n.cfg.DataDir); ok {
+		out.DiskFreeBytes = free
+		out.DiskTotalBytes = total
+	}
+	if wtDiskPath == "" {
+		_, _, wtDiskPath = n.storageDiskSpaceWithPath(rows)
+	}
+	if wtDiskPath != "" && !vcs.SameFilesystem(n.cfg.DataDir, wtDiskPath) {
+		out.SeparateDisk = true
+	} else if !out.SeparateDisk && n.st != nil {
+		// Even if all projects use in_place mode (0 worktrees), highlight when
+		// projects live on a separate data volume from DataDir.
+		if projects, err := n.st.Projects(); err == nil && len(projects) > 0 {
+			allSeparate := true
+			hasAny := false
+			for _, p := range projects {
+				if p.Path == "" {
+					continue
+				}
+				hasAny = true
+				if vcs.SameFilesystem(p.Path, n.cfg.DataDir) {
+					allSeparate = false
+					break
+				}
+			}
+			if hasAny && allSeparate {
+				out.SeparateDisk = true
+			}
+		}
+	}
+
+	var v1Migrated bool
+	if n.sessions != nil {
+		if st, err := n.sessions.Store().InspectStorage(); err == nil {
+			out.DatabaseBytes += st.DBBytes
+			out.ReclaimableBytes += st.ReclaimableDBBytes
+			out.BlobsBytes += st.BlobsBytes
+			out.ReclaimableBytes += st.OrphanBlobsBytes
+		}
+		v1Migrated = n.sessions.Store().V1SessionsMigrated()
+	}
+	if n.st != nil {
+		out.DatabaseBytes += n.st.FileBytes()
+		out.ReclaimableBytes += n.st.ReclaimableBytes(v1Migrated)
+	}
+	// Include Her's state directory when present (non-reclaimable).
+	if herBytes := dirTreeBytes(filepath.Join(n.cfg.DataDir, "her")); herBytes > 0 {
+		out.DatabaseBytes += herBytes
+	}
+
+	// Scan DataDir top-level migration backup snapshots (*.db.bak-v*), audit log,
+	// idle session temp folders, and daemon logs.
+	if entries, err := os.ReadDir(n.cfg.DataDir); err == nil {
+		for _, e := range entries {
+			if e.IsDir() || !isBackupSnapshotName(e.Name()) {
+				continue
+			}
+			if fi, iErr := e.Info(); iErr == nil && fi.Mode().IsRegular() && fi.Size() > 0 {
+				sz := uint64(fi.Size())
+				out.BackupsAndLogsBytes += sz
+				out.ReclaimableBytes += sz
+			}
+		}
+	}
+	out.BackupsAndLogsBytes += dirTreeBytes(filepath.Join(n.cfg.DataDir, "audit"))
+
+	if logsDir := n.rootLogsDir(); logsDir != "" {
+		if entries, err := os.ReadDir(logsDir); err == nil {
+			for _, e := range entries {
+				if e.IsDir() {
+					continue
+				}
+				if fi, iErr := e.Info(); iErr == nil && fi.Mode().IsRegular() && fi.Size() > 0 {
+					sz := uint64(fi.Size())
+					out.BackupsAndLogsBytes += sz
+					if isRotatedLogName(e.Name()) {
+						out.ReclaimableBytes += sz
+					}
+				}
+			}
+		}
+	}
+
+	sessRoot := filepath.Join(n.cfg.DataDir, "sessions")
+	if entries, err := os.ReadDir(sessRoot); err == nil {
+		for _, e := range entries {
+			if !e.IsDir() {
+				continue
+			}
+			sid := e.Name()
+			tmpBytes := dirTreeBytes(filepath.Join(sessRoot, sid, "tmp"))
+			if tmpBytes == 0 {
+				continue
+			}
+			out.BackupsAndLogsBytes += tmpBytes
+			busy := false
+			if n.sessions != nil {
+				if sess, sErr := n.sessions.Store().Session(sid); sErr == nil && sess != nil && sessionBusyForRelease(sess) {
+					busy = true
+				}
+			}
+			if !busy {
+				out.ReclaimableBytes += tmpBytes
+			}
+		}
+	}
+
+	out.TotalBytes = out.DatabaseBytes + out.BlobsBytes + out.BackupsAndLogsBytes
+	if out.ReclaimableBytes > out.TotalBytes {
+		out.ReclaimableBytes = out.TotalBytes
+	}
+	return out
+}
+
+// CompactDataStorage reclaims lossless machine data space: migration backups,
+// rotated logs, idle session temp directories, orphan blobs, settled
+// session_events, legacy hermeshd.db V1 tables, and SQLite free pages.
+func (n *Machine) CompactDataStorage(ctx context.Context, manual bool) (uint64, error) {
+	if n.cfg.DataDir == "" {
+		return 0, nil
+	}
+	n.wsCache.compactMu.Lock()
+	defer n.wsCache.compactMu.Unlock()
+
+	before := n.inspectDataStorage(nil, "").GetTotalBytes()
+	now := time.Now()
+
+	// 1. Delete raw backup/log/tmp files FIRST so a nearly-full system disk
+	// regains breathing room before SQLite VACUUM runs.
+	if entries, err := os.ReadDir(n.cfg.DataDir); err == nil {
+		for _, e := range entries {
+			if e.IsDir() || !isBackupSnapshotName(e.Name()) {
+				continue
+			}
+			if !manual {
+				if fi, iErr := e.Info(); iErr == nil && now.Sub(fi.ModTime()) < autoReleaseAfter {
+					continue
+				}
+			}
+			_ = os.Remove(filepath.Join(n.cfg.DataDir, e.Name()))
+		}
+	}
+	if manual {
+		if logsDir := n.rootLogsDir(); logsDir != "" {
+			if entries, err := os.ReadDir(logsDir); err == nil {
+				for _, e := range entries {
+					if !e.IsDir() && isRotatedLogName(e.Name()) {
+						_ = os.Remove(filepath.Join(logsDir, e.Name()))
+					}
+				}
+			}
+		}
+	}
+	sessRoot := filepath.Join(n.cfg.DataDir, "sessions")
+	if entries, err := os.ReadDir(sessRoot); err == nil {
+		for _, e := range entries {
+			if !e.IsDir() {
+				continue
+			}
+			sid := e.Name()
+			busy := false
+			if n.sessions != nil {
+				if sess, sErr := n.sessions.Store().Session(sid); sErr == nil && sess != nil && sessionBusyForRelease(sess) {
+					busy = true
+				}
+			}
+			if !busy {
+				_ = os.RemoveAll(filepath.Join(sessRoot, sid, "tmp"))
+			}
+		}
+	}
+
+	diskFreeFn := func(dir string) (uint64, bool) {
+		f, _, ok := diskSpaceNearest(dir)
+		return f, ok
+	}
+	minIdleAge := autoReleaseAfter
+	if manual {
+		minIdleAge = 0
+	}
+
+	var firstErr error
+	var freedSum uint64
+	var v1Migrated bool
+	if n.sessions != nil {
+		v1Migrated = n.sessions.Store().V1SessionsMigrated()
+		freed, err := n.sessions.Store().CompactStorage(ctx, minIdleAge, manual, diskFreeFn)
+		freedSum += freed
+		if err != nil {
+			firstErr = err
+		}
+	}
+	if n.st != nil {
+		freed, err := n.st.CompactStorage(ctx, v1Migrated, manual, diskFreeFn)
+		freedSum += freed
+		if err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+
+	after := n.inspectDataStorage(nil, "").GetTotalBytes()
+	if before > after && before-after > freedSum {
+		freedSum = before - after
+	}
+	if freedSum > 0 {
+		n.log.Info("machine data storage compacted", "manual", manual, "freed_bytes", freedSum)
+	}
+	return freedSum, firstErr
+}
+
+func (n *Machine) triggerLowDiskCompaction() {
+	c := &n.wsCache
+	c.mu.Lock()
+	if c.stopped || time.Since(c.lowDiskLast) < time.Hour {
+		c.mu.Unlock()
+		return
+	}
+	if c.bgCtx == nil {
+		c.bgCtx, c.bgCancel = context.WithCancel(context.Background())
+	}
+	c.lowDiskLast = time.Now()
+	bgCtx := c.bgCtx
+	c.bgWG.Add(1)
+	c.mu.Unlock()
+
+	go func() {
+		defer c.bgWG.Done()
+		ctx, cancel := context.WithTimeout(bgCtx, 5*time.Minute)
+		defer cancel()
+		_, _ = n.CompactDataStorage(ctx, true)
+	}()
 }
 
 func sortWorkspacesLargestFirst(rows []*machinev1.Workspace) {
@@ -598,13 +881,14 @@ func (n *Machine) ListWorkspaces(ctx context.Context, cached bool) (*machinev1.L
 	if cached && hasCache {
 		rows, ok := n.overlayCachedWorkspaces(ctx)
 		if ok {
-			freeBytes, totalBytes := n.storageDiskSpace(rows)
+			freeBytes, totalBytes, wtDisk := n.storageDiskSpaceWithPath(rows)
 			return &machinev1.ListWorkspacesResponse{
 				Workspaces:     rows,
 				ScannedAt:      timestamppb.New(scannedAt),
 				AutoRelease:    auto,
 				DiskFreeBytes:  freeBytes,
 				DiskTotalBytes: totalBytes,
+				Data:           n.inspectDataStorage(rows, wtDisk),
 			}, nil
 		}
 	}
@@ -613,13 +897,14 @@ func (n *Machine) ListWorkspaces(ctx context.Context, cached bool) (*machinev1.L
 	if err != nil {
 		return nil, err
 	}
-	freeBytes, totalBytes := n.storageDiskSpace(rows)
+	freeBytes, totalBytes, wtDisk := n.storageDiskSpaceWithPath(rows)
 	return &machinev1.ListWorkspacesResponse{
 		Workspaces:     slices.Clone(rows),
 		ScannedAt:      timestamppb.New(now),
 		AutoRelease:    auto,
 		DiskFreeBytes:  freeBytes,
 		DiskTotalBytes: totalBytes,
+		Data:           n.inspectDataStorage(rows, wtDisk),
 	}, nil
 }
 
@@ -1589,6 +1874,10 @@ func (n *Machine) ReleaseWorkspaces(ctx context.Context, ids []string) *machinev
 // idle checkouts with uncommitted changes or local ignored files (CHANGES /
 // LOCAL_FILES) are also released, while BUSY and UNVERIFIED checkouts stay.
 func (n *Machine) ReleaseWorkspacesForce(ctx context.Context, ids []string, force bool) *machinev1.ReleaseWorkspacesResponse {
+	return n.ReleaseWorkspacesOpts(ctx, ids, force, false)
+}
+
+func (n *Machine) ReleaseWorkspacesOpts(ctx context.Context, ids []string, force, compactData bool) *machinev1.ReleaseWorkspacesResponse {
 	res := &machinev1.ReleaseWorkspacesResponse{}
 	for _, id := range ids {
 		r := &machinev1.WorkspaceRelease{SessionId: id}
@@ -1603,6 +1892,13 @@ func (n *Machine) ReleaseWorkspacesForce(ctx context.Context, ids []string, forc
 			r.Released = true
 		}
 		res.Results = append(res.Results, r)
+	}
+	if compactData {
+		freed, err := n.CompactDataStorage(ctx, true)
+		res.FreedDataBytes = freed
+		if err != nil {
+			res.DataError = err.Error()
+		}
 	}
 	return res
 }
@@ -1793,7 +2089,11 @@ func (n *Machine) autoRelease(ctx context.Context, now time.Time) {
 		c.autoRunning = false
 		c.mu.Unlock()
 	}()
-	if !n.AutoRelease() || n.cfg.WorkspaceMode == "none" || n.sessions == nil {
+	if !n.AutoRelease() || n.sessions == nil {
+		return
+	}
+	_, _ = n.CompactDataStorage(ctx, false)
+	if n.cfg.WorkspaceMode == "none" {
 		return
 	}
 	rows, err := n.sessions.ListAllSessions(true)
@@ -2263,7 +2563,7 @@ func (s *adminService) ReleaseWorkspaces(ctx context.Context, req *machinev1.Rel
 	if principalFrom(ctx).Kind != PrincipalOwner {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("owner only"))
 	}
-	return s.n.ReleaseWorkspacesForce(ctx, req.SessionIds, req.Force), nil
+	return s.n.ReleaseWorkspacesOpts(ctx, req.SessionIds, req.Force, req.CompactData), nil
 }
 
 func (l *Local) ListWorkspaces(ctx context.Context, cached bool) (*machinev1.ListWorkspacesResponse, error) {
@@ -2276,4 +2576,8 @@ func (l *Local) ReleaseWorkspaces(ctx context.Context, ids []string) *machinev1.
 
 func (l *Local) ReleaseWorkspacesForce(ctx context.Context, ids []string, force bool) *machinev1.ReleaseWorkspacesResponse {
 	return l.n.ReleaseWorkspacesForce(ctx, ids, force)
+}
+
+func (l *Local) ReleaseWorkspacesOpts(ctx context.Context, ids []string, force, compactData bool) *machinev1.ReleaseWorkspacesResponse {
+	return l.n.ReleaseWorkspacesOpts(ctx, ids, force, compactData)
 }

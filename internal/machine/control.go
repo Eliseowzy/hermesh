@@ -65,6 +65,28 @@ func (n *Machine) serveControl(ctx context.Context) {
 	mux.HandleFunc("GET /her-data", func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(n.herDataKept())
 	})
+	mux.HandleFunc("GET /storage", func(w http.ResponseWriter, r *http.Request) {
+		res, err := n.ListWorkspaces(r.Context(), r.URL.Query().Get("cached") == "1")
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		b, _ := protojson.Marshal(res)
+		w.Write(b)
+	})
+	mux.HandleFunc("POST /storage/clean", func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+		req := &machinev1.ReleaseWorkspacesRequest{}
+		if len(bytes.TrimSpace(body)) > 0 {
+			if err := protojson.Unmarshal(body, req); err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+		}
+		res := n.ReleaseWorkspacesOpts(r.Context(), req.SessionIds, req.Force, req.CompactData)
+		b, _ := protojson.Marshal(res)
+		w.Write(b)
+	})
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		<-ctx.Done()
@@ -115,9 +137,13 @@ func ControlRequest(ctx context.Context, dataDir, method, path string, body []by
 	if _, err := os.Stat(sock); err != nil {
 		return nil, false, nil
 	}
+	timeout := 30 * time.Second
+	if strings.HasPrefix(path, "/storage") {
+		timeout = 10 * time.Minute
+	}
 	hc := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return localipc.Dial(ctx, sock)
-	}}, Timeout: 30 * time.Second}
+	}}, Timeout: timeout}
 	req, _ := http.NewRequestWithContext(ctx, method, "http://machine"+path, bytes.NewReader(body))
 	res, err := hc.Do(req)
 	if err != nil {

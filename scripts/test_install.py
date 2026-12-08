@@ -56,9 +56,12 @@ class InstallerTest(unittest.TestCase):
         self.source = Path(__file__).with_name("install.sh").read_text().replace(
             "__HERMESH_RELEASE_PUBKEY__", pub)
         self.source = self.source.replace("/etc.defaults/VERSION", str(self.root / "VERSION"))
+        self.source = self.source.replace("/etc/trim_version", str(self.root / "trim_version"))
+        self.source = self.source.replace("/usr/trim", str(self.root / "usr_trim"))
         self.source = self.source.replace("/proc/mounts", str(self.root / "mounts"))
         # Relocate NAS fixtures without requiring root or mounting host disks.
         self.source = self.source.replace(r"\/volume", str(self.root).replace("/", r"\/") + r"\/volume")
+        self.source = self.source.replace(r"\/vol[", str(self.root).replace("/", r"\/") + r"\/vol[")
 
     def publish(self, name, data):
         """Puts a file in the release, and in its signed checksum list."""
@@ -241,6 +244,28 @@ class InstallerTest(unittest.TestCase):
         self.assertNotIn(str(self.root / "volume3"), output)
         self.assertNotIn(str(self.root / "volume4"), output)
         self.assertEqual(self.entry.resolve(), self.root / "volume1/@hermesh-1000")
+
+    def test_fnos_nas_recommends_data_volume_or_user_subdir(self):
+        (self.root / "trim_version").write_text("0.8.29\n")
+        vol1 = self.root / "vol1"
+        vol1.mkdir(mode=0o755)
+        user_sub = vol1 / "1000"
+        user_sub.mkdir(mode=0o755)
+        vol1.chmod(0o555)
+        self.addCleanup(lambda: vol1.chmod(0o755))
+        vol2 = self.root / "vol2"
+        vol2.mkdir(mode=0o755)
+        (self.root / "mounts").write_text(
+            f"disk1 {vol1} ext4 rw 0 0\n"
+            f"disk2 {vol2} btrfs rw 0 0\n"
+        )
+        self.command("df", 'case "$*" in *vol1*) free=95000000;; *) free=4000000;; esac\n'
+                     'printf "Filesystem 1024-blocks Used Available Capacity Mounted\\nfixture 100000000 0 %s 0%% /\\n" "$free"')
+        code, output = self.choose("")
+        self.assertEqual(code, 0, output)
+        self.assertIn("NAS storage volumes:", output)
+        self.assertIn(f"Default: {vol1}/1000/.hermesh", output)
+        self.assertEqual(self.entry.resolve(), vol1 / "1000/.hermesh")
 
     def test_her_and_its_console_beside_hermeshd(self):
         bin = self.home / ".local/bin"

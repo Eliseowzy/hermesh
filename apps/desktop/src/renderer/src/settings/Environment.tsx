@@ -300,7 +300,13 @@ function EnvironmentPage({ m, go }: { m: Machine; go: (sub: string) => void }) {
         herData: m.her?.enabled || herDataKept(m) ? { name: m.machineName, offline: !m.online } : undefined,
       },
     });
-  const storageValue = !live ? "—" : storage === false ? t("env.needsUpdate") : ws.res ? formatSize(ws.res.workspaces.reduce((n, w) => n + Number(w.sizeBytes), 0)) : "";
+  const storageValue = !live
+    ? "—"
+    : storage === false
+      ? t("env.needsUpdate")
+      : ws.res
+        ? formatSize(ws.res.workspaces.reduce((n, w) => n + Number(w.sizeBytes), 0) + Number(ws.res.data?.totalBytes ?? 0n))
+        : "";
   const sc = screenState(m);
   const showScreenRow = sc.kind !== "none" || (m.local && window.hermesh?.platform === "darwin");
   const screenValue = !live

@@ -165,21 +165,36 @@ prepare_data_dir() {
     return
   fi
 
-  # Only DSM gets storage-volume suggestions. Ordinary Linux and macOS
-  # keep their platform default. Never mistake an unmounted directory,
-  # an NFS share or tmpfs for a NAS data volume.
+  # DSM and fnOS (and Linux NAS systems with local /volumeN or /volN data pools)
+  # get storage-volume suggestions so a small OS boot partition is not filled up.
+  # Ordinary Linux and macOS keep their platform default. Never mistake an
+  # unmounted directory, an NFS share or tmpfs for a NAS data volume.
   : > "$TMP/volumes"
   recommended="$DATA_ENTRY"
   best_free=0
   home_on_volume=false
-  if [ "$OS" = linux ] && [ -f /etc.defaults/VERSION ] && [ -z "${HERMESH_DATA_DIR:-}" ]; then
-    awk '$2 ~ /^\/volume[0-9]+$/ && ($3 == "btrfs" || $3 == "ext4") && $4 ~ /(^|,)rw(,|$)/ {print $2}' /proc/mounts > "$TMP/mounts"
+  nas_volumes_heading="NAS storage volumes:"
+  if [ "$OS" = linux ] && [ -z "${HERMESH_DATA_DIR:-}" ]; then
+    : > "$TMP/mounts"
+    if [ -f /etc.defaults/VERSION ]; then
+      nas_volumes_heading="Synology storage volumes:"
+      awk '$2 ~ /^\/volume[0-9]+$/ && ($3 == "btrfs" || $3 == "ext4") && $4 ~ /(^|,)rw(,|$)/ {print $2}' /proc/mounts > "$TMP/mounts" 2>/dev/null || true
+    elif [ -d /usr/trim ] || [ -f /etc/trim_version ]; then
+      awk '$2 ~ /^\/vol[0-9]+$/ && ($3 == "btrfs" || $3 == "ext4" || $3 == "xfs") && $4 ~ /(^|,)rw(,|$)/ {print $2}' /proc/mounts > "$TMP/mounts" 2>/dev/null || true
+    fi
     while IFS= read -r volume; do
-      as_user test -w "$volume" || continue
+      [ -n "$volume" ] || continue
+      destination=""
+      if as_user test -w "$volume"; then
+        destination="$volume/@hermesh-$target_uid"
+      elif as_user test -d "$volume/$target_uid" && as_user test -w "$volume/$target_uid"; then
+        destination="$volume/$target_uid/.hermesh"
+      else
+        continue
+      fi
       available="$(free_kb "$volume")"
       [ "$available" -ge 2097152 ] || continue
       case "$DATA_ENTRY" in "$volume"/*) home_on_volume=true ;; esac
-      destination="$volume/@hermesh-$target_uid"
       # A pre-existing destination might belong to another installation.
       if [ -e "$destination" ] || [ -L "$destination" ]; then continue; fi
       printf '%s\n' "$destination" >> "$TMP/volumes"
@@ -196,7 +211,7 @@ prepare_data_dir() {
   show_space "$recommended"
   if [ -s "$TMP/volumes" ]; then
     echo
-    echo '  Synology storage volumes:'
+    printf '  %s\n' "$nas_volumes_heading"
     number=0
     while IFS= read -r destination; do
       number=$((number + 1))

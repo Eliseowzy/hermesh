@@ -2316,8 +2316,8 @@ func (e *Engine) publish(events []*sessionv1.SessionEvent, deletedSessionIDs []s
 		e.mu.Unlock()
 
 		var sess *sessionv1.Session
-		skipSessionWake := ev.Session == nil && (ev.Type == "item.delta" ||
-			(ev.Type == "item.updated" && ev.Run == nil && ev.Item.GetKind() == sessionv1.TurnItemKind_TURN_ITEM_KIND_REASONING && ev.Item.GetStreaming()))
+		skipSessionWake := ev.Seq == 0 || (ev.Session == nil && (ev.Type == "item.delta" ||
+			(ev.Type == "item.updated" && ev.Run == nil && ev.Item.GetKind() == sessionv1.TurnItemKind_TURN_ITEM_KIND_REASONING && ev.Item.GetStreaming())))
 		if ev.Session != nil {
 			sess = ev.Session
 		} else if !skipSessionWake {
@@ -5535,6 +5535,7 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 	type liveStreamState struct {
 		runID             string
 		lastAt            time.Time
+		lastPersistAt     time.Time
 		holdUntilComplete bool
 	}
 
@@ -6293,11 +6294,14 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 				pump.mu.Unlock()
 			}
 			var awaitedCnt, daemonCnt uint32
+			var ephemeralBgEv *sessionv1.SessionEvent
 			evs, err := e.st.Mutate(func(tx *store.Tx) error {
 				sNow, err := tx.GetSession(sessionID)
 				if err != nil {
 					return err
 				}
+				prevBg, prevErr := tx.GetBackgroundTask(sessionID, taskID)
+				prevAwaited, prevDaemon := sNow.ActiveBackgroundCount, sNow.ActiveDaemonCount
 				bt := &sessionv1.BackgroundTask{
 					TaskId:     taskID,
 					SessionId:  sessionID,
@@ -6355,6 +6359,20 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 					}
 				}
 				awaitedCnt, daemonCnt, _ = tx.RefreshSessionBackgroundCounts(sNow)
+				isRunningTailRefresh := prevErr == nil &&
+					prevBg.GetStatus() == sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_RUNNING &&
+					bt.Status == sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_RUNNING &&
+					settledItem == nil &&
+					awaitedCnt == prevAwaited &&
+					daemonCnt == prevDaemon
+				if isRunningTailRefresh {
+					ephemeralBgEv = &sessionv1.SessionEvent{
+						SessionId:      sessionID,
+						Type:           "background_task.updated",
+						BackgroundTask: proto.Clone(bt).(*sessionv1.BackgroundTask),
+					}
+					return nil
+				}
 				if err := putSessionSynced(tx, sNow); err != nil {
 					return err
 				}
@@ -6377,7 +6395,11 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 			})
 			if err == nil {
 				pump.lease.SetBackgroundCounts(int(awaitedCnt), int(daemonCnt))
-				e.publish(evs, nil)
+				if ephemeralBgEv != nil {
+					e.publish([]*sessionv1.SessionEvent{ephemeralBgEv}, nil)
+				} else {
+					e.publish(evs, nil)
+				}
 				if awaitedCnt > 0 {
 					pump.cancelHandoffTimer()
 				} else if cur != nil && pump.isAwaitingWakeup(cur.runID) {
@@ -6605,6 +6627,7 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 				continue
 			}
 			itemID := scopeSegmentItemID(cur.runID, cur.segmentSeq, ev.ItemID, "msg")
+			prevSt, alreadyLive := liveMsg[itemID]
 			buf := msgBufs[itemID]
 			if buf == nil {
 				buf = &strings.Builder{}
@@ -6614,36 +6637,61 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 			fullText := buf.String()
 			lastAssistantText = fullText
 			settleAssistant(itemID)
-			liveMsg[itemID] = liveStreamState{runID: cur.runID, lastAt: evNow}
-			evs, _ := e.st.Mutate(func(tx *store.Tx) error {
-				it := &sessionv1.TurnItem{
-					ItemId:    itemID,
-					SessionId: sessionID,
-					RunId:     cur.runID,
-					Kind:      sessionv1.TurnItemKind_TURN_ITEM_KIND_ASSISTANT_MESSAGE,
-					Status:    "running",
-					Text:      fullText,
-					Streaming: true,
-				}
-				if err := tx.PutTurnItem(it); err != nil {
-					return err
-				}
-				var sNow *sessionv1.Session
-				if s, sErr := tx.GetSession(sessionID); sErr == nil {
-					if changed, _ := putSessionSyncedIfChanged(tx, s); changed {
-						sNow = s
+			if !alreadyLive {
+				liveMsg[itemID] = liveStreamState{runID: cur.runID, lastAt: evNow, lastPersistAt: evNow}
+				evs, _ := e.st.Mutate(func(tx *store.Tx) error {
+					it := &sessionv1.TurnItem{
+						ItemId:    itemID,
+						SessionId: sessionID,
+						RunId:     cur.runID,
+						Kind:      sessionv1.TurnItemKind_TURN_ITEM_KIND_ASSISTANT_MESSAGE,
+						Status:    "running",
+						Text:      fullText,
+						Streaming: true,
 					}
-				}
-				return tx.AppendEvent(&sessionv1.SessionEvent{
+					if err := tx.PutTurnItem(it); err != nil {
+						return err
+					}
+					var sNow *sessionv1.Session
+					if s, sErr := tx.GetSession(sessionID); sErr == nil {
+						if changed, _ := putSessionSyncedIfChanged(tx, s); changed {
+							sNow = s
+						}
+					}
+					return tx.AppendEvent(&sessionv1.SessionEvent{
+						SessionId: sessionID,
+						Type:      "item.updated",
+						Session:   sNow,
+						Item:      it,
+					})
+				})
+				e.publish(evs, nil)
+				continue
+			}
+			lastPersist := prevSt.lastPersistAt
+			if evNow.Sub(lastPersist) >= 500*time.Millisecond {
+				lastPersist = evNow
+				_, _ = e.st.Mutate(func(tx *store.Tx) error {
+					return tx.PutTurnItem(&sessionv1.TurnItem{
+						ItemId:    itemID,
+						SessionId: sessionID,
+						RunId:     cur.runID,
+						Kind:      sessionv1.TurnItemKind_TURN_ITEM_KIND_ASSISTANT_MESSAGE,
+						Status:    "running",
+						Text:      fullText,
+						Streaming: true,
+					})
+				})
+			}
+			liveMsg[itemID] = liveStreamState{runID: cur.runID, lastAt: evNow, lastPersistAt: lastPersist}
+			if ev.Text != "" {
+				e.publish([]*sessionv1.SessionEvent{{
 					SessionId:    sessionID,
 					Type:         "item.delta",
-					Session:      sNow,
-					Item:         it,
 					TextDelta:    ev.Text,
 					TargetItemId: itemID,
-				})
-			})
-			e.publish(evs, nil)
+				}}, nil)
+			}
 
 		case runtime.EventAssistantMessage:
 			cur := e.ensureContinuationTurn(pump)
@@ -6699,42 +6747,80 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 				continue
 			}
 			itemID := scopeSegmentItemID(cur.runID, cur.segmentSeq, ev.ItemID, "rsn")
-			prevHold := liveRsn[itemID].holdUntilComplete
+			prevSt, alreadyLive := liveRsn[itemID]
 			settleReasoning(itemID)
-			liveRsn[itemID] = liveStreamState{
-				runID:             cur.runID,
-				lastAt:            evNow,
-				holdUntilComplete: prevHold || ev.HoldUntilComplete,
-			}
 			buf := rsnBufs[itemID]
 			if buf == nil {
 				buf = &strings.Builder{}
 				rsnBufs[itemID] = buf
 			}
 			buf.WriteString(ev.Text)
-			evs, _ := e.st.Mutate(func(tx *store.Tx) error {
-				it := &sessionv1.TurnItem{
-					ItemId:    itemID,
-					SessionId: sessionID,
-					RunId:     cur.runID,
-					Kind:      sessionv1.TurnItemKind_TURN_ITEM_KIND_REASONING,
-					Status:    "running",
-					Text:      buf.String(),
-					Streaming: true,
+			fullText := buf.String()
+			if !alreadyLive {
+				liveRsn[itemID] = liveStreamState{
+					runID:             cur.runID,
+					lastAt:            evNow,
+					lastPersistAt:     evNow,
+					holdUntilComplete: ev.HoldUntilComplete,
 				}
-				if err := tx.PutTurnItem(it); err != nil {
-					return err
-				}
-				if sNow, sErr := tx.GetSession(sessionID); sErr == nil {
-					_ = putSessionSynced(tx, sNow)
-				}
-				return tx.AppendEvent(&sessionv1.SessionEvent{
-					SessionId: sessionID,
-					Type:      "item.updated",
-					Item:      it,
+				evs, _ := e.st.Mutate(func(tx *store.Tx) error {
+					it := &sessionv1.TurnItem{
+						ItemId:    itemID,
+						SessionId: sessionID,
+						RunId:     cur.runID,
+						Kind:      sessionv1.TurnItemKind_TURN_ITEM_KIND_REASONING,
+						Status:    "running",
+						Text:      fullText,
+						Streaming: true,
+					}
+					if err := tx.PutTurnItem(it); err != nil {
+						return err
+					}
+					var sNow *sessionv1.Session
+					if s, sErr := tx.GetSession(sessionID); sErr == nil {
+						if changed, _ := putSessionSyncedIfChanged(tx, s); changed {
+							sNow = s
+						}
+					}
+					return tx.AppendEvent(&sessionv1.SessionEvent{
+						SessionId: sessionID,
+						Type:      "item.updated",
+						Session:   sNow,
+						Item:      it,
+					})
 				})
-			})
-			e.publish(evs, nil)
+				e.publish(evs, nil)
+				continue
+			}
+			lastPersist := prevSt.lastPersistAt
+			if evNow.Sub(lastPersist) >= 500*time.Millisecond {
+				lastPersist = evNow
+				_, _ = e.st.Mutate(func(tx *store.Tx) error {
+					return tx.PutTurnItem(&sessionv1.TurnItem{
+						ItemId:    itemID,
+						SessionId: sessionID,
+						RunId:     cur.runID,
+						Kind:      sessionv1.TurnItemKind_TURN_ITEM_KIND_REASONING,
+						Status:    "running",
+						Text:      fullText,
+						Streaming: true,
+					})
+				})
+			}
+			liveRsn[itemID] = liveStreamState{
+				runID:             cur.runID,
+				lastAt:            evNow,
+				lastPersistAt:     lastPersist,
+				holdUntilComplete: prevSt.holdUntilComplete || ev.HoldUntilComplete,
+			}
+			if ev.Text != "" {
+				e.publish([]*sessionv1.SessionEvent{{
+					SessionId:    sessionID,
+					Type:         "item.delta",
+					TextDelta:    ev.Text,
+					TargetItemId: itemID,
+				}}, nil)
+			}
 
 		case runtime.EventFileChanged:
 			cur := e.ensureContinuationTurn(pump)
@@ -11789,20 +11875,73 @@ func (e *Engine) SubscribeSession(ctx context.Context, p *Principal, sessionID s
 	}
 	highWater := afterSeq
 	if len(history) == 0 {
-		// Confirm subscription readiness immediately in 1 RTT when the client is
-		// already caught up at afterSeq so callers never need a synthetic timer.
 		if cur, sErr := e.st.Session(sessionID); sErr == nil && cur != nil {
 			curSeq := cur.GetProgress().GetLastEventSeq()
-			if curSeq > highWater {
-				highWater = curSeq
-			}
-			if err := send(&sessionv1.SessionEvent{
-				Seq:       curSeq,
-				SessionId: sessionID,
-				Type:      "session.subscribed",
-				Session:   cur,
-			}); err != nil {
-				return err
+			if afterSeq < curSeq {
+				// Catch-up events were compacted; replay settled state from Projection.
+				if proj, pErr := e.st.Projection(sessionID); pErr == nil && proj != nil {
+					for _, it := range proj.Items {
+						if it.Seq > afterSeq {
+							if err := send(&sessionv1.SessionEvent{
+								Seq:       it.Seq,
+								SessionId: sessionID,
+								Type:      "item.updated",
+								Item:      it,
+							}); err != nil {
+								return err
+							}
+						}
+					}
+					for _, bt := range proj.BackgroundTasks {
+						if err := send(&sessionv1.SessionEvent{
+							Seq:            curSeq,
+							SessionId:      sessionID,
+							Type:           "background_task.updated",
+							BackgroundTask: bt,
+						}); err != nil {
+							return err
+						}
+					}
+					var latestRun *sessionv1.Run
+					if len(proj.Runs) > 0 {
+						latestRun = proj.Runs[len(proj.Runs)-1]
+					}
+					evType := "session.updated"
+					if latestRun != nil {
+						switch latestRun.Status {
+						case sessionv1.RunStatus_RUN_STATUS_COMPLETED:
+							evType = "run.completed"
+						case sessionv1.RunStatus_RUN_STATUS_FAILED:
+							evType = "run.failed"
+						case sessionv1.RunStatus_RUN_STATUS_INTERRUPTED:
+							evType = "run.interrupted"
+						}
+					}
+					highWater = curSeq
+					if err := send(&sessionv1.SessionEvent{
+						Seq:       curSeq,
+						SessionId: sessionID,
+						Type:      evType,
+						Session:   proj.Session,
+						Run:       latestRun,
+					}); err != nil {
+						return err
+					}
+				}
+			} else {
+				// Confirm subscription readiness immediately in 1 RTT when the client is
+				// already caught up at afterSeq so callers never need a synthetic timer.
+				if curSeq > highWater {
+					highWater = curSeq
+				}
+				if err := send(&sessionv1.SessionEvent{
+					Seq:       curSeq,
+					SessionId: sessionID,
+					Type:      "session.subscribed",
+					Session:   cur,
+				}); err != nil {
+					return err
+				}
 			}
 		}
 	}
@@ -11820,10 +11959,12 @@ func (e *Engine) SubscribeSession(ctx context.Context, p *Principal, sessionID s
 		case <-ctx.Done():
 			return nil
 		case ev := <-sub.ch:
-			if ev.Seq <= highWater {
-				continue
+			if ev.Seq != 0 {
+				if ev.Seq <= highWater {
+					continue
+				}
+				highWater = ev.Seq
 			}
-			highWater = ev.Seq
 			if err := send(ev); err != nil {
 				return err
 			}

@@ -69616,6 +69616,202 @@
           }
         }
       }
+    },
+    "Database & Caches": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "数据库与系统缓存"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "データベースとキャッシュ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "데이터베이스 및 캐시"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datenbank & Caches"
+          }
+        }
+      }
+    },
+    "Compact (%@)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "压缩（%@）"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "圧縮（%@）"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "압축(%@)"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Komprimieren (%@)"
+          }
+        }
+      }
+    },
+    "Compact Database & Caches (%@)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "压缩数据库与系统缓存（%@）"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "データベースとキャッシュを圧縮（%@）"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "데이터베이스 및 캐시 압축(%@)"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datenbank & Caches komprimieren (%@)"
+          }
+        }
+      }
+    },
+    "Freed %@ from database and caches.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已从数据库与缓存中释放 %@。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "データベースとキャッシュから %@ を解放しました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "데이터베이스 및 캐시에서 %@를 확보했습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ aus Datenbank und Caches freigegeben."
+          }
+        }
+      }
+    },
+    "Frees %@ of reclaimable database pages, orphan attachments and migration backups. All conversations and Git branches stay.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将释放 %@ 的数据库可回收页、孤立附件及迁移备份。所有对话记录与 Git 分支均完整保留。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回収可能なデータベースページ、孤立した添付ファイル、移行バックアップを %@ 解放します。すべての会話と Git ブランチは保持されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "회수 가능한 데이터베이스 페이지, 고아 첨부 파일 및 마이그레이션 백업 %@를 해제합니다. 모든 대화와 Git 브랜치는 유지됩니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gibt %@ an freigebbaren Datenbankseiten, verwaisten Anhängen und Migrations-Backups frei. Alle Unterhaltungen und Git-Branches bleiben erhalten."
+          }
+        }
+      }
+    },
+    "%@ · databases %@, attachments & logs %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · 数据库 %2$@，附件与日志 %3$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · データベース %2$@、添付とログ %3$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · 데이터베이스 %2$@, 첨부 및 로그 %3$@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · Datenbanken %2$@, Anhänge & Protokolle %3$@"
+          }
+        }
+      }
+    },
+    "Data disk %@ available (%@)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "数据盘可用 %1$@（%2$@）"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "データディスク空き %1$@（%2$@）"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "데이터 디스크 %1$@ 사용 가능(%2$@)"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datenvolume %1$@ verfügbar (%2$@)"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

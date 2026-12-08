@@ -193,7 +193,7 @@ struct EnvironmentView: View {
                 }
                 entry("Storage", symbol: "externaldrive.fill", color: .brown, route: .storage(m.machineID), id: "env-storage", off: !m.online) {
                     let snap = model.workspaceSnapshots[m.machineID] ?? storage
-                    if !m.online { Text(verbatim: "—") } else if answers == false { Text("Needs Update") } else if let snap { Text(byteText(snap.workspaces.reduce(0) { $0 + $1.sizeBytes })) } else { Text(verbatim: "") }
+                    if !m.online { Text(verbatim: "—") } else if answers == false { Text("Needs Update") } else if let snap { Text(byteText(snap.workspaces.reduce(0) { $0 + $1.sizeBytes } + (snap.hasData ? snap.data.totalBytes : 0))) } else { Text(verbatim: "") }
                 }
             }
             Section {
@@ -1148,7 +1148,11 @@ struct StorageView: View {
     @ViewBuilder private func content(_ res: Hermesh_Machine_V1_ListWorkspacesResponse, name: String) -> some View {
         let ws = res.workspaces
         let projects = Array(Set(ws.map(\.projectID))).sorted { a, b in size(ws, a) > size(ws, b) }
-        let total = sumBytes(ws)
+        let wtTotal = sumBytes(ws)
+        let dataBytes = res.hasData ? res.data.totalBytes : 0
+        let reclaimDataBytes = res.hasData ? res.data.reclaimableBytes : 0
+        let canCompactData = reclaimDataBytes >= 4 * 1024 * 1024
+        let total = wtTotal + dataBytes
         let activeProject = projectFilter != "all" && !projects.contains(projectFilter) ? "all" : projectFilter
         let rows = ws.filter { w in
             if activeProject != "all", w.projectID != activeProject { return false }
@@ -1173,22 +1177,30 @@ struct StorageView: View {
                 Spacer(minLength: 8)
                 Button("Clean Up…") { askingClean = true }
                     .buttonStyle(.bordered)
-                    .disabled(idleAll.isEmpty)
+                    .disabled(idleAll.isEmpty && !canCompactData)
                     .accessibilityIdentifier("storage-free")
                     .confirmationDialog(String(localized: "Clean Up Idle Worktrees"), isPresented: $askingClean, titleVisibility: .visible) {
                         if !safeList.isEmpty {
-                            Button(String(localized: "Release Unmodified (\(byteText(sumBytes(safeList))))")) {
+                            Button(String(localized: "Release Unmodified (\(byteText(sumBytes(safeList) + (canCompactData ? reclaimDataBytes : 0))))")) {
                                 Task {
-                                    await model.releaseWorkspaces(id, safeList, force: false)
-                                    await load(fresh: false)
+                                    await model.releaseWorkspaces(id, safeList, force: false, compactData: canCompactData)
+                                    await load(fresh: canCompactData)
+                                }
+                            }
+                        }
+                        if canCompactData {
+                            Button(String(localized: "Compact Database & Caches (\(byteText(reclaimDataBytes)))")) {
+                                Task {
+                                    await model.releaseWorkspaces(id, [], force: false, compactData: true)
+                                    await load(fresh: true)
                                 }
                             }
                         }
                         if !reviewList.isEmpty {
-                            Button(String(localized: "Force Release All Idle (\(byteText(sumBytes(idleAll))))"), role: .destructive) {
+                            Button(String(localized: "Force Release All Idle (\(byteText(sumBytes(idleAll) + (canCompactData ? reclaimDataBytes : 0))))"), role: .destructive) {
                                 Task {
-                                    await model.releaseWorkspaces(id, idleAll, force: true)
-                                    await load(fresh: false)
+                                    await model.releaseWorkspaces(id, idleAll, force: true, compactData: canCompactData)
+                                    await load(fresh: canCompactData)
                                 }
                             }
                         }
@@ -1197,14 +1209,44 @@ struct StorageView: View {
                             Text(String(localized: "Unmodified worktrees restore from their branches on the next message. Force-releasing all idle worktrees also removes \(reviewList.count) with local files or uncommitted changes that can’t be recovered."))
                         } else if !reviewList.isEmpty {
                             Text(String(localized: "Force-releases \(reviewList.count) worktrees (\(byteText(sumBytes(reviewList)))). Ignored local files or uncommitted changes inside them can’t be recovered; conversations and Git branches stay."))
+                        } else if !safeList.isEmpty {
+                            Text(String(localized: "\(byteText(sumBytes(safeList) + (canCompactData ? reclaimDataBytes : 0))) will be freed. Conversations and Git branches stay; restored on the next message."))
                         } else {
-                            Text(String(localized: "\(byteText(sumBytes(safeList))) will be freed. Conversations and Git branches stay; restored on the next message."))
+                            Text(String(localized: "Frees \(byteText(reclaimDataBytes)) of reclaimable database pages, orphan attachments and migration backups. All conversations and Git branches stay."))
                         }
                     }
             }
             .padding(.vertical, 4)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("storage-summary")
+
+            if res.hasData, dataBytes > 0 {
+                LabeledContent {
+                    if canCompactData {
+                        Button(String(localized: "Compact (\(byteText(reclaimDataBytes)))")) {
+                            Task {
+                                await model.releaseWorkspaces(id, [], force: false, compactData: true)
+                                await load(fresh: true)
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    } else {
+                        Text(byteText(dataBytes)).foregroundStyle(.secondary).monospacedDigit()
+                    }
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Database & Caches")
+                        Text("\(byteText(dataBytes)) · databases \(byteText(res.data.databaseBytes)), attachments & logs \(byteText(res.data.blobsBytes + res.data.backupsAndLogsBytes))")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                        if res.data.separateDisk, res.data.diskFreeBytes > 0 {
+                            Text("Data disk \(byteText(res.data.diskFreeBytes)) available (\(res.data.dataDir))")
+                                .font(.caption)
+                                .foregroundStyle(res.data.diskFreeBytes < 5 * 1024 * 1024 * 1024 ? .orange : .secondary)
+                        }
+                    }
+                }
+            }
 
             Toggle(isOn: Binding(
                 get: { res.autoRelease },

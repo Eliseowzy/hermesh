@@ -18,6 +18,8 @@ import { releaseWorkspacesWithProgress, type ReleaseProgress } from "./storageRe
 // worktrees table backed by cache-first stale-while-revalidate loading.
 
 const STALE_AFTER_MS = 60_000;
+const COMPACT_MIN_BYTES = 4 * 1024 * 1024;
+const LOW_DATA_DISK_BYTES = 5n * 1024n * 1024n * 1024n;
 
 export const sum = (ws: Workspace[]) => ws.reduce((n, w) => n + Number(w.sizeBytes), 0);
 export const isSafe = (w: Workspace) => w.block === WorkspaceBlock.UNSPECIFIED;
@@ -177,18 +179,27 @@ async function releaseWithProgress(
   m: Machine,
   ws: Workspace[],
   force: boolean,
+  compactDataOnLast: boolean,
   onProgress: (p: ReleaseProgress<Workspace>) => void,
   shouldStop: () => boolean,
 ): Promise<string[]> {
+  let freedData = 0;
+  let dataErr = "";
+  let idx = 0;
   const summary = await releaseWorkspacesWithProgress({
     targets: ws,
     force,
     releaseOne: async (target, f) => {
+      idx++;
+      const compactNow = compactDataOnLast && idx === ws.length && !shouldStop();
       const res = await local.releaseWorkspaces({
         machineId: m.machineId,
         sessionIds: [target.sessionId],
         force: f,
+        compactData: compactNow,
       });
+      if (res.freedDataBytes > 0n) freedData += Number(res.freedDataBytes);
+      if (res.dataError) dataErr = res.dataError;
       const r = res.results[0];
       return { released: !!r?.released, error: r?.error || undefined };
     },
@@ -206,10 +217,12 @@ async function releaseWithProgress(
   } else if (summary.releasedCount > 0) {
     st.show(t("storage.released", { count: summary.releasedCount }));
   }
+  if (freedData > 0) st.show(t("storage.compacted", { size: formatSize(freedData) }));
   if (summary.keptCount > 0) st.show(t("storage.keptSome", { count: summary.keptCount }));
   if (summary.firstError) st.show(summary.firstError);
+  else if (dataErr) st.show(dataErr);
 
-  await loadMachineWorkspaces(m.machineId, false);
+  await loadMachineWorkspaces(m.machineId, compactDataOnLast);
   return summary.releasedIds;
 }
 
@@ -230,8 +243,9 @@ export function Storage({ m }: { m: Machine }) {
   const [picked, setPicked] = useState<string[]>([]);
   const [modal, setModal] = useState<ModalState>(null);
   const [releaseProgress, setReleaseProgress] = useState<ReleaseProgress<Workspace> | null>(null);
+  const [compacting, setCompacting] = useState(false);
   const stopReleaseRef = useRef(false);
-  const busyAction = releaseProgress !== null;
+  const busyAction = releaseProgress !== null || compacting;
 
   const ws = res?.workspaces ?? [];
   const safeList = useMemo(() => ws.filter(isSafe), [ws]);
@@ -320,7 +334,12 @@ export function Storage({ m }: { m: Machine }) {
 
   const selAll = idleAll.filter((w) => pickedSet.has(w.sessionId));
   const selForce = selAll.some(isReview);
-  const total = sum(ws);
+  const worktreeBytes = sum(ws);
+  const dataInfo = res.data;
+  const dataBytes = Number(dataInfo?.totalBytes ?? 0n);
+  const reclaimableDataBytes = Number(dataInfo?.reclaimableBytes ?? 0n);
+  const canCompactData = reclaimableDataBytes >= COMPACT_MIN_BYTES;
+  const total = worktreeBytes + dataBytes;
   const hasFreeDisk = res.diskFreeBytes > 0n;
   const revealPath = selAll[0]?.path ?? rows[0]?.path ?? ws[0]?.path ?? "";
 
@@ -352,7 +371,27 @@ export function Storage({ m }: { m: Machine }) {
     setReleaseProgress((prev) => (prev ? { ...prev, stopping: true } : prev));
   };
 
-  const runRelease = async (targets: Workspace[], force: boolean) => {
+  const runCompactDataOnly = async () => {
+    if (busyAction) return;
+    setCompacting(true);
+    try {
+      const r = await local.releaseWorkspaces({
+        machineId: m.machineId,
+        sessionIds: [],
+        force: false,
+        compactData: true,
+      });
+      if (r.dataError) st.show(r.dataError);
+      else if (r.freedDataBytes > 0n) st.show(t("storage.compacted", { size: formatSize(Number(r.freedDataBytes)) }));
+      await loadMachineWorkspaces(m.machineId, true);
+    } catch (e) {
+      st.show(errorText(e));
+    } finally {
+      setCompacting(false);
+    }
+  };
+
+  const runRelease = async (targets: Workspace[], force: boolean, alsoCompactData: boolean) => {
     if (busyAction || targets.length === 0) return;
     stopReleaseRef.current = false;
     setReleaseProgress({
@@ -374,6 +413,7 @@ export function Storage({ m }: { m: Machine }) {
         m,
         targets,
         force,
+        alsoCompactData,
         (next) => setReleaseProgress(next),
         () => stopReleaseRef.current,
       );
@@ -405,12 +445,46 @@ export function Storage({ m }: { m: Machine }) {
           </div>
           <button
             className="btn"
-            disabled={idleAll.length === 0}
-            onClick={() => setModal({ kind: "clean", choice: safeList.length > 0 ? "safe" : "all" })}
+            disabled={(idleAll.length === 0 && !canCompactData) || busyAction}
+            onClick={() => {
+              if (idleAll.length === 0 && canCompactData) {
+                void runCompactDataOnly();
+              } else {
+                setModal({ kind: "clean", choice: safeList.length > 0 ? "safe" : "all" });
+              }
+            }}
           >
-            {t("storage.cleanButton")}
+            {compacting && idleAll.length === 0 ? t("storage.compactingButton") : t("storage.cleanButton")}
           </button>
         </div>
+        {dataInfo && dataBytes > 0 && (
+          <SRow
+            title={t("storage.dataTitle")}
+            desc={
+              <>
+                {t("storage.dataBreakdown", {
+                  size: formatSize(dataBytes),
+                  db: formatSize(Number(dataInfo.databaseBytes)),
+                  blobs: formatSize(Number(dataInfo.blobsBytes + dataInfo.backupsAndLogsBytes)),
+                })}
+                {dataInfo.separateDisk && dataInfo.diskFreeBytes > 0n && (
+                  <div className={`st-note ${dataInfo.diskFreeBytes < LOW_DATA_DISK_BYTES ? "warn" : ""}`}>
+                    {t("storage.dataSeparateDisk", {
+                      free: formatSize(dataInfo.diskFreeBytes),
+                      path: dataInfo.dataDir,
+                    })}
+                  </div>
+                )}
+              </>
+            }
+          >
+            {canCompactData ? (
+              <button className="btn sm" disabled={busyAction} onClick={() => void runCompactDataOnly()}>
+                {compacting ? t("storage.compactingButton") : t("storage.compactButton", { size: formatSize(reclaimableDataBytes) })}
+              </button>
+            ) : null}
+          </SRow>
+        )}
         <SRow title={t("storage.autoTitle")} desc={t("storage.autoDesc")}>
           <Switch on={res.autoRelease} label={t("storage.autoTitle")} set={toggleAuto} />
         </SRow>
@@ -560,7 +634,7 @@ export function Storage({ m }: { m: Machine }) {
           progress={releaseProgress}
           setChoice={(choice) => setModal({ kind: "clean", choice })}
           close={() => !busyAction && setModal(null)}
-          confirm={(targets, force) => void runRelease(targets, force)}
+          confirm={(targets, force) => void runRelease(targets, force, modal.kind === "clean" && canCompactData)}
           onStop={requestStopRelease}
         />
       )}

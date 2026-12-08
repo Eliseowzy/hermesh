@@ -1189,6 +1189,7 @@ type acpToolState struct {
 	diffNewText     string
 	rawInput        json.RawMessage
 	lastArtifactSig string
+	lastStartSig    string
 	started         bool
 	asyncLaunch     bool
 	asyncAgentID    string
@@ -4800,9 +4801,12 @@ func (s *session) handleSessionUpdate(params json.RawMessage) {
 		toolName, cmd, filePath := mapACPToolFields(st, s.spec.Workdir)
 		inText := formatACPToolInput(st, cmd, filePath)
 		wasStarted := st.started
+		prevStartSig := st.lastStartSig
+		startSig := toolName + "\x00" + cmd + "\x00" + filePath + "\x00" + inText + "\x00" + st.summary
 		hasToolIdentity := st.asyncLaunch || toolName != "" || cmd != "" || filePath != "" || inText != "" || st.summary != ""
 		if hasToolIdentity {
 			st.started = true
+			st.lastStartSig = startSig
 		}
 		status := st.status
 		outText := st.output
@@ -5030,7 +5034,7 @@ func (s *session) handleSessionUpdate(params json.RawMessage) {
 			return
 		}
 		hasEmitIdentity := registerAsyncNow || toolName != "" || cmd != "" || filePath != "" || inText != "" || stSnap.summary != ""
-		if status != "completed" && status != "failed" && hasEmitIdentity && (!wasStarted || u.SessionUpdate == "tool_call" || registerAsyncNow || toolName != "" || cmd != "" || filePath != "" || inText != "") {
+		if status != "completed" && status != "failed" && hasEmitIdentity && (!wasStarted || registerAsyncNow || startSig != prevStartSig) {
 			s.emit(runtime.Event{
 				Kind:     runtime.EventToolStarted,
 				ItemID:   id,

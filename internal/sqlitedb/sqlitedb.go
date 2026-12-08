@@ -527,3 +527,72 @@ func (c *Checkpointer) Close() error {
 	<-c.done
 	return c.db.Close()
 }
+
+// FileBytes returns the total on-disk byte size of a SQLite database and its
+// companion WAL/SHM files.
+func FileBytes(path string) uint64 {
+	var total uint64
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		if st, err := os.Stat(path + suffix); err == nil && st.Size() > 0 {
+			total += uint64(st.Size())
+		}
+	}
+	return total
+}
+
+// PageStats reads page metrics and auto_vacuum mode from the SQLite header.
+func PageStats(db *sql.DB) (pageSize, pageCount, freelistCount int64, autoVacuum int, err error) {
+	if err = db.QueryRow("PRAGMA page_size").Scan(&pageSize); err != nil {
+		return
+	}
+	if err = db.QueryRow("PRAGMA page_count").Scan(&pageCount); err != nil {
+		return
+	}
+	if err = db.QueryRow("PRAGMA freelist_count").Scan(&freelistCount); err != nil {
+		return
+	}
+	err = db.QueryRow("PRAGMA auto_vacuum").Scan(&autoVacuum)
+	return
+}
+
+// ReclaimSpace shrinks free pages in path on writer: online via
+// PRAGMA incremental_vacuum when auto_vacuum is INCREMENTAL (2), or via a
+// one-time VACUUM upgrade to INCREMENTAL on legacy auto_vacuum=NONE (0) stores
+// when allowFullVacuum is true and free disk space permits.
+func ReclaimSpace(ctx context.Context, path string, writer *sql.DB, allowFullVacuum bool, diskFreeFn func(dir string) (uint64, bool)) error {
+	pageSize, pageCount, freelistCount, autoVacuum, err := PageStats(writer)
+	if err != nil {
+		return err
+	}
+	if autoVacuum == 2 {
+		if freelistCount > 0 {
+			if _, err := writer.ExecContext(ctx, "PRAGMA incremental_vacuum"); err != nil {
+				return err
+			}
+		}
+		_, _ = writer.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)")
+		return nil
+	}
+	if !allowFullVacuum {
+		return nil
+	}
+	// Convert legacy auto_vacuum=NONE stores to INCREMENTAL once, or reclaim >=1 MiB of free pages.
+	usedPages := max(1, pageCount-freelistCount)
+	neededBytes := uint64(usedPages*pageSize) + (16 << 20)
+	if diskFreeFn != nil {
+		dir := filepath.Dir(path)
+		if free, ok := diskFreeFn(dir); ok && free < neededBytes {
+			return fmt.Errorf("not enough free disk space on %s to compact %s (need %d MiB free, have %d MiB)",
+				dir, filepath.Base(path), neededBytes>>20, free>>20)
+		}
+	}
+	_, _ = writer.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)")
+	if _, err := writer.ExecContext(ctx, "PRAGMA auto_vacuum = INCREMENTAL"); err != nil {
+		return err
+	}
+	if _, err := writer.ExecContext(ctx, "VACUUM"); err != nil {
+		return err
+	}
+	_, _ = writer.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)")
+	return nil
+}

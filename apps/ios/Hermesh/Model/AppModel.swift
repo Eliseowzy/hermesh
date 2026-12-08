@@ -2126,14 +2126,16 @@ final class AppModel {
     }
 
     /// Releases worktrees, saying how it went: one by its task's name, more by their number, and those kept.
-    func releaseWorkspaces(_ machine: String, _ ws: [Hermesh_Machine_V1_Workspace], force: Bool = false) async {
+    func releaseWorkspaces(_ machine: String, _ ws: [Hermesh_Machine_V1_Workspace], force: Bool = false, compactData: Bool = false) async {
         guard let api else { return }
         do {
-            let res = try await api.releaseWorkspaces(machine: machine, sessions: ws.map(\.sessionID), force: force)
+            let res = try await api.releaseWorkspaces(machine: machine, sessions: ws.map(\.sessionID), force: force, compactData: compactData)
             let done = res.results.filter(\.released).count
             let kept = res.results.count - done
             if done == 1, ws.count == 1 { show(String(localized: "Released the local worktree of “\(ws[0].title)”.")) }
             else if done > 0 { show(String(localized: "Released \(done) worktrees")) }
+            if res.freedDataBytes > 0 { show(String(localized: "Freed \(byteText(res.freedDataBytes)) from database and caches.")) }
+            if !res.dataError.isEmpty { show(res.dataError) }
             if kept > 0 { show(String(localized: "\(kept) worktrees changed and were kept")) }
         } catch { report(error) }
     }

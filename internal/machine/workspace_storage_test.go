@@ -1119,3 +1119,95 @@ func TestWorkspaceReconciliationCrossMountLegacyAndOrphans(t *testing.T) {
 		t.Fatalf("resumed cross-volume worktree missing checkpointed file: %q %v", b, err)
 	}
 }
+
+func TestUnifiedMachineDataStorageInspectAndCompact(t *testing.T) {
+	h := newHarness(t, DefaultLimits())
+	ctx := context.Background()
+
+	id := h.start("say ready")
+	h.wait(id, idle)
+
+	// Simulate bloated legacy session_events, a migration backup snapshot, a rotated log, and idle session scratch tmp.
+	bigPayload := strings.Repeat("X", 32768)
+	if _, err := h.e.Store().Mutate(func(tx *store.Tx) error {
+		for i := 0; i < 120; i++ {
+			if err := tx.AppendEvent(&sessionv1.SessionEvent{
+				SessionId: id,
+				Type:      "item.updated",
+				TextDelta: bigPayload,
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	bakFile := filepath.Join(h.n.cfg.DataDir, "sessions.db.bak-v1")
+	if err := os.WriteFile(bakFile, []byte(strings.Repeat("B", 1<<20)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tmpScratch := filepath.Join(h.n.cfg.DataDir, "sessions", id, "tmp", "scratch.bin")
+	if err := os.MkdirAll(filepath.Dir(tmpScratch), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(tmpScratch, []byte(strings.Repeat("T", 256<<10)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	listed, err := h.n.ListWorkspaces(ctx, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if listed.Data == nil {
+		t.Fatal("expected MachineDataStorage populated on ListWorkspacesResponse")
+	}
+	if listed.Data.DatabaseBytes < 3<<20 || listed.Data.BackupsAndLogsBytes < (1<<20)+(256<<10) {
+		t.Fatalf("unexpected pre-compact data sizes: %+v", listed.Data)
+	}
+	if listed.Data.ReclaimableBytes < 4<<20 {
+		t.Fatalf("expected >=4 MiB reclaimable data bytes, got %+v", listed.Data)
+	}
+
+	rel := h.n.ReleaseWorkspacesOpts(ctx, nil, false, true)
+	if rel.DataError != "" {
+		t.Fatalf("compact data error: %s", rel.DataError)
+	}
+	if rel.FreedDataBytes < 4<<20 {
+		t.Fatalf("expected >=4 MiB freed_data_bytes, got %d", rel.FreedDataBytes)
+	}
+	if _, err := os.Stat(bakFile); !os.IsNotExist(err) {
+		t.Fatalf("expected backup snapshot removed, err=%v", err)
+	}
+	if _, err := os.Stat(tmpScratch); !os.IsNotExist(err) {
+		t.Fatalf("expected idle session tmp removed, err=%v", err)
+	}
+
+	// Conversation transcript and Catch-Up SubscribeSession from stale cursor must remain 100% intact.
+	proj, err := h.e.GetSession(ctx, h.kp(), id)
+	if err != nil || len(proj.GetItems()) == 0 {
+		t.Fatalf("conversation items missing after data compaction: err=%v items=%d", err, len(proj.GetItems()))
+	}
+	subCtx, cancel := context.WithCancel(ctx)
+	var caughtUpItems int
+	_ = h.e.SubscribeSession(subCtx, h.kp(), id, 1, func(ev *sessionv1.SessionEvent) error {
+		if ev.GetItem() != nil {
+			caughtUpItems++
+		}
+		if ev.GetSession() != nil {
+			cancel()
+		}
+		return nil
+	})
+	if caughtUpItems == 0 {
+		t.Fatal("expected SubscribeSession from stale cursor after compaction to replay settled items from Projection")
+	}
+
+	afterListed, err := h.n.ListWorkspaces(ctx, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if afterListed.Data.DatabaseBytes > 1<<20 || afterListed.Data.ReclaimableBytes > 256<<10 {
+		t.Fatalf("expected compacted data footprint, got %+v", afterListed.Data)
+	}
+}

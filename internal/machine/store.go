@@ -1,6 +1,7 @@
 package machine
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"os"
@@ -187,6 +188,7 @@ UPDATE projects SET agents = '';
 // Store manages machine-level KV, projects, grant replay protection, and work
 // counts. Session runtime state and events live in internal/kernel/store.
 type Store struct {
+	path    string
 	db, rdb *sql.DB
 	ckpt    *sqlitedb.Checkpointer
 
@@ -235,7 +237,7 @@ func OpenStore(path string) (*Store, error) {
 			return st.Size()
 		})
 	})
-	st := &Store{db: db, rdb: rdb, ckpt: ckpt}
+	st := &Store{path: path, db: db, rdb: rdb, ckpt: ckpt}
 	if err := st.openWork(); err != nil {
 		st.Close()
 		return nil, err
@@ -251,6 +253,74 @@ func (s *Store) Close() error {
 	s.ckpt.Close()
 	s.rdb.Close()
 	return s.db.Close()
+}
+
+func (s *Store) FileBytes() uint64 {
+	if s == nil || s.path == "" {
+		return 0
+	}
+	return sqlitedb.FileBytes(s.path)
+}
+
+func (s *Store) ReclaimableBytes(v1Migrated bool) uint64 {
+	if s == nil || s.path == "" {
+		return 0
+	}
+	total := sqlitedb.FileBytes(s.path)
+	pageSize, pageCount, freelistCount, _, err := sqlitedb.PageStats(s.rdb)
+	if err != nil || pageSize <= 0 {
+		return 0
+	}
+	freelistBytes := uint64(max(0, freelistCount*pageSize))
+	usedBytes := uint64(max(0, (pageCount-freelistCount)*pageSize))
+	if !v1Migrated {
+		return min(total, freelistBytes)
+	}
+	var hasLegacy int
+	_ = s.rdb.QueryRow(`SELECT EXISTS(SELECT 1 FROM session_events LIMIT 1) OR EXISTS(SELECT 1 FROM tool_outputs LIMIT 1)`).Scan(&hasLegacy)
+	if hasLegacy == 0 {
+		return min(total, freelistBytes)
+	}
+	var kept int64
+	for _, q := range []string{
+		`SELECT COALESCE(SUM(LENGTH(key)+LENGTH(value)+32), 0) FROM kv`,
+		`SELECT COALESCE(COUNT(*)*256, 0) FROM projects`,
+		`SELECT COALESCE(COUNT(*)*128, 0) FROM work_sessions`,
+		`SELECT COALESCE(COUNT(*)*64, 0) FROM work_measures`,
+	} {
+		var part int64
+		_ = s.rdb.QueryRow(q).Scan(&part)
+		kept += part
+	}
+	keptEst := uint64(max(0, kept))*5/4 + (256 << 10)
+	var legacyBytes uint64
+	if usedBytes > keptEst {
+		legacyBytes = usedBytes - keptEst
+	}
+	return min(total, freelistBytes+legacyBytes)
+}
+
+func (s *Store) CompactStorage(ctx context.Context, v1Migrated, allowFullVacuum bool, diskFreeFn func(string) (uint64, bool)) (uint64, error) {
+	if s == nil || s.path == "" {
+		return 0, nil
+	}
+	before := sqlitedb.FileBytes(s.path)
+	cutoff := time.Now().Add(-30 * 24 * time.Hour).Unix()
+	_, _ = s.db.ExecContext(ctx, `DELETE FROM idempotency WHERE created_at < ?`, cutoff)
+	if v1Migrated {
+		for _, tbl := range []string{"session_events", "tool_outputs", "turns", "deleted_sessions", "sessions"} {
+			if _, err := s.db.ExecContext(ctx, `DELETE FROM `+tbl); err != nil {
+				return 0, err
+			}
+		}
+	}
+	err := sqlitedb.ReclaimSpace(ctx, s.path, s.db, allowFullVacuum, diskFreeFn)
+	after := sqlitedb.FileBytes(s.path)
+	var freed uint64
+	if before > after {
+		freed = before - after
+	}
+	return freed, err
 }
 
 func (s *Store) Get(key string) ([]byte, error) {

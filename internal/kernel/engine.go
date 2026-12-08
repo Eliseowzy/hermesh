@@ -9092,6 +9092,7 @@ func (e *Engine) ManageQueue(ctx context.Context, p *Principal, req *sessionv1.M
 	}
 
 	// Promote-to-steer while an active run is running:
+	liveSteerAttempted := false
 	if req.Operation == sessionv1.QueueOperation_QUEUE_OPERATION_PROMOTE_TO_STEER && sess.ActiveRunId != "" {
 		if sess.ActiveRunId == req.RunId {
 			var res *sessionv1.ManageQueueResponse
@@ -9124,6 +9125,7 @@ func (e *Engine) ManageQueue(ctx context.Context, p *Principal, req *sessionv1.M
 			lease != nil &&
 			(qRun.ModelSelection == nil || SelectionsEqual(lease.Selection, qRun.ModelSelection))
 		if canLiveSteer {
+			liveSteerAttempted = true
 			if err := lease.Session.Steer(ctx, agentPrompt(qRun.Prompt, qRun.Quotes), e.loadTurnAttachments(qRun.Attachments)); err == nil {
 				var res *sessionv1.ManageQueueResponse
 				events, mErr := e.st.Mutate(func(tx *store.Tx) error {
@@ -9280,10 +9282,11 @@ func (e *Engine) ManageQueue(ctx context.Context, p *Principal, req *sessionv1.M
 					if drv != nil {
 						caps = drv.Capabilities(instCfg.GetAcpFlavor())
 					}
-					deferToLiveSteer := caps.GetMidTurnSteer() && sameSel && !isShell &&
+					deferToLiveSteer := !liveSteerAttempted &&
+						caps.GetMidTurnSteer() && sameSel && !isShell &&
 						moving.Intent != sessionv1.DispatchIntent_DISPATCH_INTENT_FRESH_CONTEXT &&
 						sNow.PendingRequestId == "" &&
-						e.sup.Get(sNow.ActiveProviderSessionId) == nil
+						(e.sup.Get(sNow.ActiveProviderSessionId) == nil || sNow.Status == sessionv1.SessionStatus_SESSION_STATUS_PREPARING)
 					if deferToLiveSteer {
 						moving.Intent = sessionv1.DispatchIntent_DISPATCH_INTENT_STEER
 					}
@@ -9305,7 +9308,7 @@ func (e *Engine) ManageQueue(ctx context.Context, p *Principal, req *sessionv1.M
 						}
 						updatedRuns = []*sessionv1.Run{moving}
 					}
-					if !deferToLiveSteer && (!caps.GetMidTurnSteer() || !sameSel || sNow.PendingRequestId != "" || isShell || moving.Intent == sessionv1.DispatchIntent_DISPATCH_INTENT_FRESH_CONTEXT) {
+					if !deferToLiveSteer {
 						interruptRunID = sNow.ActiveRunId
 						interruptPSID = sNow.ActiveProviderSessionId
 						interruptPendingReqID = sNow.PendingRequestId

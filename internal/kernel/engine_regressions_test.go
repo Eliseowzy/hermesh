@@ -1238,6 +1238,70 @@ func TestPromoteToSteerRealACPDriver(t *testing.T) {
 			}
 		})
 	}
+
+	// Regression: when a MidTurnSteer=true provider rejects live Steer() at runtime,
+	// clicking Steer / PROMOTE_TO_STEER on a queued message must interrupt the active run
+	// and run the promoted message immediately instead of silently returning 200 OK as a no-op.
+	t.Run("promote_interrupts_when_live_steer_rejected", func(t *testing.T) {
+		msel := &sessionv1.ModelSelection{InstanceId: "gemini_reject", Model: "gemini-3-pro"}
+		l, err := eng.StartSession(ctx, owner, &sessionv1.StartSessionRequest{
+			ProjectId:      "demo",
+			ModelSelection: msel,
+			RuntimeMode:    identityv1.RuntimeMode_RUNTIME_MODE_AUTO_EDITS,
+			InitialPrompt:  "say reject_promote_initial\nsleep 30s",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		waitDeadline := time.Now().Add(4 * time.Second)
+		for time.Now().Before(waitDeadline) {
+			gp, _ := eng.GetSession(ctx, owner, l.Session.SessionId)
+			sawReply := false
+			for _, it := range gp.GetItems() {
+				if it.Kind == sessionv1.TurnItemKind_TURN_ITEM_KIND_ASSISTANT_MESSAGE {
+					sawReply = true
+					break
+				}
+			}
+			if sawReply && gp.GetSession().GetStatus() == sessionv1.SessionStatus_SESSION_STATUS_RUNNING {
+				break
+			}
+			time.Sleep(15 * time.Millisecond)
+		}
+		q, err := eng.DispatchMessage(ctx, owner, &sessionv1.DispatchMessageRequest{
+			SessionId:      l.Session.SessionId,
+			ModelSelection: msel,
+			RuntimeMode:    identityv1.RuntimeMode_RUNTIME_MODE_AUTO_EDITS,
+			Text:           "say reject_promote_now",
+			Intent:         sessionv1.DispatchIntent_DISPATCH_INTENT_QUEUE,
+		})
+		if err != nil {
+			t.Fatalf("DispatchMessage(QUEUE): %v", err)
+		}
+		if _, err := eng.ManageQueue(ctx, owner, &sessionv1.ManageQueueRequest{
+			SessionId: l.Session.SessionId,
+			Operation: sessionv1.QueueOperation_QUEUE_OPERATION_PROMOTE_TO_STEER,
+			RunId:     q.Run.RunId,
+		}); err != nil {
+			t.Fatalf("ManageQueue(PROMOTE_TO_STEER): %v", err)
+		}
+		settled := waitForSessionStatus(t, eng, owner, l.Session.SessionId, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+		var initialStatus, promotedStatus sessionv1.RunStatus
+		for _, r := range settled.GetRuns() {
+			if r.RunId == l.InitialRun.RunId {
+				initialStatus = r.Status
+			}
+			if r.RunId == q.Run.RunId {
+				promotedStatus = r.Status
+			}
+		}
+		if initialStatus != sessionv1.RunStatus_RUN_STATUS_INTERRUPTED {
+			t.Fatalf("expected initial run to be INTERRUPTED when live steer fails on promote, got %v", initialStatus)
+		}
+		if promotedStatus != sessionv1.RunStatus_RUN_STATUS_COMPLETED {
+			t.Fatalf("expected promoted run to COMPLETE, got %v", promotedStatus)
+		}
+	})
 }
 
 func TestCompactProjectionAndTurnItemBlobs(t *testing.T) {

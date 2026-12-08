@@ -221,6 +221,9 @@
     "worktree": "Worktree",
     "inWorktree": "In einem anderen Worktree ausgecheckt",
     "switchNote": "Der Projektordner wechselt vor dem Start auf diesen Branch; bei uncommitteten Änderungen ist kein Wechsel möglich.",
+    "lockedBusyNamed": "„{{title}}“ arbeitet gerade in diesem Ordner; wechsle den Branch nach Abschluss oder nutze einen separaten Worktree.",
+    "lockedBusy": "Eine Sitzung arbeitet gerade in diesem Ordner; wechsle den Branch nach Abschluss oder nutze einen separaten Worktree.",
+    "lockedDirty": "Dieser Ordner enthält nicht committete Änderungen; committe oder stashe sie vor dem Branch-Wechsel oder nutze einen separaten Worktree.",
     "none": "Keine passenden Branches"
   },
   "background": {

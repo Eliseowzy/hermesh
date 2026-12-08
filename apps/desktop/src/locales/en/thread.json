@@ -221,6 +221,9 @@
     "worktree": "Worktree",
     "inWorktree": "Checked out in another worktree",
     "switchNote": "The project folder switches to this branch before the session starts; it can't while there are uncommitted changes.",
+    "lockedBusyNamed": "“{{title}}” is working in this folder now; switch branches once it finishes, or use a separate worktree.",
+    "lockedBusy": "A session is working in this folder now; switch branches once it finishes, or use a separate worktree.",
+    "lockedDirty": "This folder has uncommitted changes; commit or stash them before switching branches, or use a separate worktree.",
     "none": "No matching branches"
   },
   "background": {

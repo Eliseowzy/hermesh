@@ -221,6 +221,9 @@
     "worktree": "worktree",
     "inWorktree": "已在别的 worktree 签出",
     "switchNote": "开始前会把项目目录切到这个分支；目录里有没提交的改动时不能切换。",
+    "lockedBusyNamed": "「{{title}}」正在此目录工作，完成后才能切换分支；要立即在其他分支工作，请改用独立 worktree。",
+    "lockedBusy": "有会话正在此目录工作，完成后才能切换分支；要立即在其他分支工作，请改用独立 worktree。",
+    "lockedDirty": "当前目录有未提交的修改，提交或暂存后才能切换分支；要立即在其他分支工作，请改用独立 worktree。",
     "none": "没有匹配的分支"
   },
   "background": {

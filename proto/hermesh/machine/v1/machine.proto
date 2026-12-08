@@ -679,6 +679,9 @@ message ListFoldersResponse {
   // The branches checked out in its other worktrees (a session's, say): one
   // can't be checked out here too.
   repeated string worktree_branches = 9;
+  // Whether the repository has uncommitted tracked changes (modified or staged
+  // files), which prevent switching branches in place.
+  bool dirty = 10;
 }
 
 message Folder {

@@ -35,6 +35,7 @@ import {
   allReachableAgentsKnown,
   applySessionEvent,
   backgroundTasksOf,
+  busyInPlaceSession,
   clampRuntimeMode,
   codingAgentTitle,
   crossProviderSwitchFrom,
@@ -260,10 +261,10 @@ function agentSelection(
   return first ? defaultModelSelectionFor(first) : undefined;
 }
 
-function workspaceFor(place: Place | undefined, branches: Branches | undefined) {
+function workspaceFor(place: Place | undefined, branches: Branches | undefined, switchLocked?: boolean) {
   if (!place) return { mode: Workspace.IN_PLACE };
   if (place.worktree) return { mode: Workspace.WORKTREE, baseRef: place.base || branches?.default || "", fromRemote: place.fromRemote };
-  return { mode: Workspace.IN_PLACE, branch: place.on && place.on !== branches?.current ? place.on : "" };
+  return { mode: Workspace.IN_PLACE, branch: !switchLocked && place.on && place.on !== branches?.current ? place.on : "" };
 }
 
 /**
@@ -611,38 +612,65 @@ export function SessionPage() {
   const machineOnline = targetMachine ? targetMachine.online || targetMachine.local : true;
 
   // A new session's project's branches, read from its folder on the machine (only the owner's devices can): read
-  // again as the page opens or the project changes, since a branch switched on the machine isn't sent here.
+  // again as the page opens, the project changes, or the branch menu opens, since changes made outside Hermesh aren't pushed.
   const projectPath = !activeSessionId ? projectsOn(effectiveMachineId).list.find((p) => p.projectId === effectiveProjectId && p.repo)?.path : undefined;
+  const busyInPlace = useMemo(
+    () => (!activeSessionId ? busyInPlaceSession(st.sessions, effectiveMachineId, effectiveProjectId) : undefined),
+    [activeSessionId, st.sessions, effectiveMachineId, effectiveProjectId],
+  );
+  const sessionsRef = useRef(st.sessions);
+  sessionsRef.current = st.sessions;
+  const branchReqSeq = useRef(0);
+  const loadProjectBranches = useCallback(
+    (clearFirst: boolean) => {
+      const seq = ++branchReqSeq.current;
+      if (clearFirst) setBranches(undefined);
+      if (!projectPath || !machineOnline) return undefined;
+      let cancelled = false;
+      const mid = effectiveMachineId;
+      const pid = effectiveProjectId;
+      local
+        .listMachineFolders({ machineId: mid, path: projectPath })
+        .then((res) => {
+          if (cancelled || seq !== branchReqSeq.current || !res.repo) return;
+          const known = new Set([res.branch, res.defaultBranch, ...res.branches].filter(Boolean));
+          const locked = res.dirty || Boolean(busyInPlaceSession(sessionsRef.current, mid, pid));
+          setBranches({
+            current: res.branch,
+            default: res.defaultBranch,
+            all: res.branches,
+            inWorktrees: res.worktreeBranches,
+            dirty: res.dirty,
+          });
+          setPlace((prev) => {
+            let nextBase = prev.base;
+            let nextOn = prev.on;
+            if (nextBase && !known.has(nextBase)) {
+              nextBase = "";
+              clearBranchBase(mid, pid);
+            }
+            if (nextOn && (!known.has(nextOn) || ((locked || res.worktreeBranches.includes(nextOn)) && nextOn !== res.branch))) {
+              nextOn = "";
+              setPendingCheckoutBranch(mid, pid, "");
+            }
+            return nextBase === prev.base && nextOn === prev.on ? prev : { ...prev, base: nextBase, on: nextOn };
+          });
+        })
+        .catch(() => {});
+      return () => {
+        cancelled = true;
+      };
+    },
+    [effectiveMachineId, effectiveProjectId, projectPath, machineOnline],
+  );
+  useEffect(() => loadProjectBranches(true), [loadProjectBranches, sel.kind]);
   useEffect(() => {
-    setBranches(undefined);
-    if (!projectPath || !machineOnline) return;
-    let cancelled = false;
-    local
-      .listMachineFolders({ machineId: effectiveMachineId, path: projectPath })
-      .then((res) => {
-        if (cancelled || !res.repo) return;
-        const known = new Set([res.branch, res.defaultBranch, ...res.branches].filter(Boolean));
-        setBranches({ current: res.branch, default: res.defaultBranch, all: res.branches, inWorktrees: res.worktreeBranches });
-        setPlace((prev) => {
-          let nextBase = prev.base;
-          let nextOn = prev.on;
-          if (nextBase && !known.has(nextBase)) {
-            nextBase = "";
-            clearBranchBase(effectiveMachineId, effectiveProjectId);
-          }
-          if (nextOn && (!known.has(nextOn) || (res.worktreeBranches.includes(nextOn) && nextOn !== res.branch))) {
-            nextOn = "";
-            setPendingCheckoutBranch(effectiveMachineId, effectiveProjectId, "");
-          }
-          return nextBase === prev.base && nextOn === prev.on ? prev : { ...prev, base: nextBase, on: nextOn };
-        });
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [effectiveMachineId, projectPath, machineOnline, sel.kind]);
+    if (activeSessionId || !place.on) return;
+    if ((busyInPlace || branches?.dirty) && (!branches || place.on !== branches.current)) {
+      setPlace((prev) => (prev.on ? { ...prev, on: "" } : prev));
+      setPendingCheckoutBranch(effectiveMachineId, effectiveProjectId, "");
+    }
+  }, [activeSessionId, busyInPlace, branches, place.on, effectiveMachineId, effectiveProjectId]);
 
   // The page's machine can be reached now: this Mac reaches the relay, and the machine is online and answers.
   const reachable = !targetMachine || targetMachine.local || (st.status?.relayConnected === true && targetMachine.online && !targetMachine.unreachable);
@@ -1174,7 +1202,10 @@ export function SessionPage() {
       modelSelection: modelSel.instanceId ? modelSel : undefined,
       runtimeMode: clampedMode,
       interactionMode,
-      workspace: create(WorkspaceStrategySchema, workspaceFor(projectId === SCRATCH_PROJECT ? undefined : place, branches)),
+      workspace: create(
+        WorkspaceStrategySchema,
+        workspaceFor(projectId === SCRATCH_PROJECT ? undefined : place, branches, Boolean(busyInPlace || branches?.dirty)),
+      ),
       initialPrompt: text,
       attachments: sent,
       commandId: crypto.randomUUID(),
@@ -1473,7 +1504,15 @@ export function SessionPage() {
     onMode: (rm: RuntimeMode) => applyConfigUpdate({ rm }),
     model: modelButtons,
   };
-  const placeRow = !activeSessionId && who === "agent" && !agentEmpty && (project?.repo || project?.workspace === Workspace.WORKTREE) && <ComposerPlace place={place} branches={branches} onPlace={handlePlace} />;
+  const placeRow = !activeSessionId && who === "agent" && !agentEmpty && (project?.repo || project?.workspace === Workspace.WORKTREE) && (
+    <ComposerPlace
+      place={place}
+      branches={branches}
+      busySession={busyInPlace ? { title: busyInPlace.title } : undefined}
+      onPlace={handlePlace}
+      onOpenBranches={() => loadProjectBranches(false)}
+    />
+  );
   const presence = !activeSessionId && !bothEmpty ? (
     <Presence
       who={who}

@@ -192,6 +192,7 @@ func ListFolders(path string, hidden bool) (*machinev1.ListFoldersResponse, erro
 		res.DefaultBranch = repoDefaultBranch(dir, all)
 		res.Repo, res.Branch, res.Branches = true, r.Branch, capBranches(all, branchLimit, r.Branch, res.DefaultBranch)
 		res.WorktreeBranches = repoWorktreeBranches(dir)
+		res.Dirty = repoDirty(dir)
 	}
 	for _, e := range entries {
 		isDir := e.IsDir()
@@ -329,6 +330,15 @@ func repoWorktreeBranches(repo string) []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// repoDirty reports whether a repository has uncommitted tracked changes, using
+// the same check SwitchBranch enforces before switching branches in place.
+func repoDirty(repo string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out, _, err := runGit(ctx, repo, os.Environ(), []string{"status", "--porcelain", "--untracked-files=no"})
+	return err == nil && strings.TrimSpace(out) != ""
 }
 
 // testPrompt is the turn Test runs: short, no tools, one word back.

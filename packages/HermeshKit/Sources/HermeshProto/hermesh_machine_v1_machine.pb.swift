@@ -1598,6 +1598,10 @@ public nonisolated struct Hermesh_Machine_V1_ListFoldersResponse: Sendable {
   /// can't be checked out here too.
   public var worktreeBranches: [String] = []
 
+  /// Whether the repository has uncommitted tracked changes (modified or staged
+  /// files), which prevent switching branches in place.
+  public var dirty: Bool = false
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -4129,7 +4133,7 @@ nonisolated extension Hermesh_Machine_V1_ListFoldersRequest: SwiftProtobuf.Messa
 
 nonisolated extension Hermesh_Machine_V1_ListFoldersResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ListFoldersResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}path\0\u{1}folders\0\u{1}files\0\u{1}repo\0\u{1}branch\0\u{1}branches\0\u{3}full_path\0\u{3}default_branch\0\u{3}worktree_branches\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}path\0\u{1}folders\0\u{1}files\0\u{1}repo\0\u{1}branch\0\u{1}branches\0\u{3}full_path\0\u{3}default_branch\0\u{3}worktree_branches\0\u{1}dirty\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -4146,6 +4150,7 @@ nonisolated extension Hermesh_Machine_V1_ListFoldersResponse: SwiftProtobuf.Mess
       case 7: try { try decoder.decodeSingularStringField(value: &self.fullPath) }()
       case 8: try { try decoder.decodeSingularStringField(value: &self.defaultBranch) }()
       case 9: try { try decoder.decodeRepeatedStringField(value: &self.worktreeBranches) }()
+      case 10: try { try decoder.decodeSingularBoolField(value: &self.dirty) }()
       default: break
       }
     }
@@ -4179,6 +4184,9 @@ nonisolated extension Hermesh_Machine_V1_ListFoldersResponse: SwiftProtobuf.Mess
     if !self.worktreeBranches.isEmpty {
       try visitor.visitRepeatedStringField(value: self.worktreeBranches, fieldNumber: 9)
     }
+    if self.dirty != false {
+      try visitor.visitSingularBoolField(value: self.dirty, fieldNumber: 10)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -4192,6 +4200,7 @@ nonisolated extension Hermesh_Machine_V1_ListFoldersResponse: SwiftProtobuf.Mess
     if lhs.fullPath != rhs.fullPath {return false}
     if lhs.defaultBranch != rhs.defaultBranch {return false}
     if lhs.worktreeBranches != rhs.worktreeBranches {return false}
+    if lhs.dirty != rhs.dirty {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

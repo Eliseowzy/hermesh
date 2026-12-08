@@ -50252,6 +50252,90 @@
         }
       }
     },
+    "“%@” is working in this folder now; switch branches once it finishes, or use a separate worktree.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」正在此目录工作，完成后才能切换分支；要立即在其他分支工作，请改用独立 worktree。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」がこのフォルダで作業中です。完了後にブランチを切り替えるか、個別 worktree を使用してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” 세션이 이 폴더에서 작업 중입니다. 완료된 후 브랜치를 전환하거나 개별 worktree를 사용하세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ arbeitet gerade in diesem Ordner; wechsle den Branch nach Abschluss oder nutze einen separaten Worktree."
+          }
+        }
+      }
+    },
+    "A session is working in this folder now; switch branches once it finishes, or use a separate worktree.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有会话正在此目录工作，完成后才能切换分支；要立即在其他分支工作，请改用独立 worktree。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "別のセッションがこのフォルダで作業中です。完了後にブランチを切り替えるか、個別 worktree を使用してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 폴더에서 진행 중인 세션이 있습니다. 완료된 후 브랜치를 전환하거나 개별 worktree를 사용하세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Sitzung arbeitet gerade in diesem Ordner; wechsle den Branch nach Abschluss oder nutze einen separaten Worktree."
+          }
+        }
+      }
+    },
+    "This folder has uncommitted changes; commit or stash them before switching branches, or use a separate worktree.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前目录有未提交的修改，提交或暂存后才能切换分支；要立即在其他分支工作，请改用独立 worktree。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未コミットの変更があるためブランチを切り替えられません。コミットまたは退避するか、個別 worktree を使用してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "커밋되지 않은 변경 사항이 있어 브랜치를 전환할 수 없습니다. 커밋하거나 스태시한 뒤 전환하거나 개별 worktree를 사용하세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Ordner enthält nicht committete Änderungen; committe oder stashe sie vor dem Branch-Wechsel oder nutze einen separaten Worktree."
+          }
+        }
+      }
+    },
     "The provider keeps this reasoning private": {
       "localizations": {
         "zh-Hans": {

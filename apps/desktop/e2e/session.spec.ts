@@ -1914,6 +1914,43 @@ test("live chain-of-thought peeks three lines while thinking, expands on click, 
   }
 });
 
+test("in-place branch picker disables non-current branches while a session works in the folder and re-enables them once idle", async () => {
+  const { app, page } = await launch();
+  try {
+    await page.getByTestId("nav-new-thread").click();
+    await pickFrom(page.getByRole("button", { name: "环境" }), page.getByTestId("machine-item-owner-mac"));
+    await pickFrom(page.getByRole("button", { name: "项目" }), page.getByTestId("project-item-live"));
+    await expect(page.getByTestId("launch-worktree")).toHaveText("当前目录");
+    await expect(page.getByTestId("branch-trigger")).toHaveText("feature/card");
+
+    const panel = page.getByTestId("branch-panel");
+    await page.getByRole("button", { name: "在哪个分支上工作" }).click();
+    await expect(panel.getByTestId("branch-item-feature/card")).toBeEnabled();
+    await expect(panel.getByTestId("branch-item-main")).toBeEnabled();
+    await page.keyboard.press("Escape");
+
+    // Preselect main while idle, then start an in-place session: the composer snaps back to feature/card and locks switching.
+    await page.getByRole("button", { name: "在哪个分支上工作" }).click();
+    await panel.getByTestId("branch-item-main").click();
+    await expect(page.getByTestId("branch-trigger")).toHaveText("main");
+
+    await cli("session", "start", "--project", "live", "--agent", "gemini", "--title", "移动端选区定位偏移", "--prompt", "sleep 5s\nsay 就地完成");
+    await expect(page.getByTestId("branch-trigger")).toHaveText("feature/card");
+
+    await page.getByRole("button", { name: "在哪个分支上工作" }).click();
+    await expect(panel.getByTestId("branch-switch-note")).toContainText("「移动端选区定位偏移」正在此目录工作");
+    await expect(panel.getByTestId("branch-item-feature/card")).toBeEnabled();
+    await expect(panel.getByTestId("branch-item-main")).toBeDisabled();
+
+    // Once the running in-place session finishes, switching branches unlocks automatically.
+    await expect(panel.getByTestId("branch-item-main")).toBeEnabled({ timeout: 15_000 });
+    await expect(panel.getByTestId("branch-switch-note")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+  } finally {
+    await app.close();
+  }
+});
+
 test("a conversation on a machine gone offline says why: one read before shows with a line under it, one never read says so instead of a blank page", async () => {
   test.skip(onWindows, "it stops the other machine by its process group");
   const { app, page } = await launch();

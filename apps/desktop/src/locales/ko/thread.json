@@ -221,6 +221,9 @@
     "worktree": "worktree",
     "inWorktree": "다른 worktree에서 체크아웃됨",
     "switchNote": "세션 시작 전에 프로젝트 폴더를 이 브랜치로 전환합니다. 커밋되지 않은 변경 사항이 있으면 전환할 수 없습니다.",
+    "lockedBusyNamed": "“{{title}}” 세션이 이 폴더에서 작업 중입니다. 완료된 후 브랜치를 전환하거나 개별 worktree를 사용하세요.",
+    "lockedBusy": "이 폴더에서 진행 중인 세션이 있습니다. 완료된 후 브랜치를 전환하거나 개별 worktree를 사용하세요.",
+    "lockedDirty": "커밋되지 않은 변경 사항이 있어 브랜치를 전환할 수 없습니다. 커밋하거나 스태시한 뒤 전환하거나 개별 worktree를 사용하세요.",
     "none": "일치하는 브랜치 없음"
   },
   "background": {

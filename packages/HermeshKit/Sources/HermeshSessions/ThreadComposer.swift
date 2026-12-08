@@ -300,6 +300,29 @@ public func projectWorktree(_ project: Hermesh_Local_V1_Project?, remembered: Bo
     return remembered ?? (project.workspace == .worktree)
 }
 
+/// Returns the first active in-place session occupying the given machine and project folder
+/// (matching the kernel's busyInPlaceSession check), or nil when none is working or waiting there.
+public func busyInPlaceSession(
+    _ sessions: [Hermesh_Session_V1_Session],
+    machineID: String,
+    projectID: String
+) -> Hermesh_Session_V1_Session? {
+    guard !machineID.isEmpty, !projectID.isEmpty, projectID != scratchProject else { return nil }
+    return sessions.first { s in
+        guard s.machineID == machineID, s.projectID == projectID else { return false }
+        let mode = s.hasWorkspaceStrategy && s.workspaceStrategy.mode != .unspecified ? s.workspaceStrategy.mode : s.workspace
+        guard mode == .inPlace else { return false }
+        switch s.status {
+        case .queued:
+            return !(s.queueHeld && s.activeRunID.isEmpty)
+        case .preparing, .running, .waitingInput:
+            return true
+        default:
+            return false
+        }
+    }
+}
+
 /// The grants a new project on a machine would reach at once, without anyone signing anything: those whose
 /// machines include it and whose projects are all ("*") or name it (docs/thread-composer.md §3.2). all: by "*".
 public func grantsReaching(_ clients: [Hermesh_Local_V1_Client], machineID: String, projectID: String) -> [(client: Hermesh_Local_V1_Client, all: Bool)] {

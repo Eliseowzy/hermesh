@@ -234,6 +234,52 @@ import Testing
         #expect(projectWorktree(plainFolder, remembered: true) == false)
         #expect(projectWorktree(nil, remembered: true) == false)
     }
+
+    @Test func testBusyInPlaceSessionMatchesActiveInPlaceWorkOnly() {
+        func sess(
+            _ id: String,
+            machine: String = "nasdev",
+            project: String = "hermesh",
+            mode: Hermesh_Identity_V1_Workspace = .inPlace,
+            status: Hermesh_Session_V1_SessionStatus,
+            queueHeld: Bool = false,
+            activeRunID: String = "",
+            title: String = ""
+        ) -> Hermesh_Session_V1_Session {
+            .with {
+                $0.sessionID = id
+                $0.machineID = machine
+                $0.projectID = project
+                $0.title = title.isEmpty ? id : title
+                $0.status = status
+                $0.queueHeld = queueHeld
+                $0.activeRunID = activeRunID
+                $0.workspace = mode
+                $0.workspaceStrategy = .with { $0.mode = mode }
+            }
+        }
+
+        let nonBlocking = [
+            sess("s_idle", status: .idle),
+            sess("s_crashed", status: .crashed),
+            sess("s_held", status: .queued, queueHeld: true, activeRunID: ""),
+            sess("s_wt", mode: .worktree, status: .running),
+            sess("s_other_proj", project: "other", status: .running),
+            sess("s_other_mac", machine: "mac-2", status: .running),
+        ]
+        #expect(busyInPlaceSession(nonBlocking, machineID: "nasdev", projectID: "hermesh") == nil)
+        #expect(busyInPlaceSession([sess("s_scratch", project: "scratch", status: .running)], machineID: "nasdev", projectID: "scratch") == nil)
+
+        for active in [
+            sess("s_run", status: .running, title: "移动端选区定位偏移"),
+            sess("s_prep", status: .preparing),
+            sess("s_wait", status: .waitingInput),
+            sess("s_queued", status: .queued),
+            sess("s_held_running", status: .queued, queueHeld: true, activeRunID: "r_1"),
+        ] {
+            #expect(busyInPlaceSession(nonBlocking + [active], machineID: "nasdev", projectID: "hermesh")?.sessionID == active.sessionID)
+        }
+    }
 }
 
 @Test func projectionPaginationMergeAndBatchSettling() {

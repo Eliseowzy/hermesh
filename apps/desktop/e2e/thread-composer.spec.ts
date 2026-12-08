@@ -320,6 +320,7 @@ test("a session on another machine: its folder added as a project, the model pic
 // A new session's branch (docs/thread-composer.md §16), read from the project's folder on work-mac: a worktree from
 // another local branch, and the project's own folder switched to one.
 test("a new session's branch: a worktree from another branch, and the project's folder on another branch", async () => {
+  test.setTimeout(120_000);
   const repo = gitRepo(`branches-app-${process.pid}`);
   const name = path.basename(repo);
   const git = (...args: string[]) => execFileSync("git", args, { cwd: repo, env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } }).toString().trim();
@@ -435,7 +436,31 @@ test("a new session's branch: a worktree from another branch, and the project's 
     // In checkout mode on a non-main branch, main is still searchable and selectable despite >200 hermesh/* refs.
     await page.getByRole("button", { name: "在哪个分支上工作" }).click();
     await panel.getByTestId("branch-find").fill("main");
-    await expect(panel.getByTestId("branch-item-main")).toBeVisible();
+    await expect(panel.getByTestId("branch-item-main")).toBeEnabled();
+    await page.keyboard.press("Escape");
+
+    // Uncommitted tracked changes in the folder disable switching to other branches right in the picker; cleaning up re-enables them.
+    fs.writeFileSync(path.join(repo, "README.md"), "# dirty\n");
+    await page.getByRole("button", { name: "在哪个分支上工作" }).click();
+    await expect(panel.getByTestId("branch-switch-note")).toContainText("当前目录有未提交的修改");
+    await expect(panel.getByTestId("branch-item-feat/x")).toBeEnabled();
+    await expect(panel.getByTestId("branch-item-main")).toBeDisabled();
+    await page.keyboard.press("Escape");
+    git("checkout", "--", "README.md");
+    await page.getByRole("button", { name: "在哪个分支上工作" }).click();
+    await expect(panel.getByTestId("branch-item-main")).toBeEnabled();
+    await page.keyboard.press("Escape");
+
+    // While an in-place session is working in the folder, other branches are disabled and explain why; once it finishes, switching unlocks.
+    await input.fill("sleep 4s\nsay in_place_busy_done");
+    await input.press("Enter");
+    await page.getByTestId("nav-new-thread").click();
+    await expect(page.getByTestId("launch-worktree")).toHaveText("当前目录");
+    await page.getByRole("button", { name: "在哪个分支上工作" }).click();
+    await expect(panel.getByTestId("branch-switch-note")).toContainText("正在此目录工作");
+    await expect(panel.getByTestId("branch-item-feat/x")).toBeEnabled();
+    await expect(panel.getByTestId("branch-item-main")).toBeDisabled();
+    await expect(panel.getByTestId("branch-item-main")).toBeEnabled({ timeout: 15_000 });
     await page.keyboard.press("Escape");
     await pickFrom(page.getByRole("button", { name: "项目" }), page.locator('[data-testid^="project-item-remote-app-"]'));
     await expect(page.getByTestId("launch-worktree")).toHaveText("独立 worktree");

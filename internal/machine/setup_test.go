@@ -237,3 +237,65 @@ func TestListFoldersSkipsHermeshAndKeepsMainAndCurrent(t *testing.T) {
 		t.Fatalf("repo2 branches not sorted")
 	}
 }
+
+func TestListFoldersDirtyState(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	ctx := context.Background()
+
+	if _, err := CreateFolder(ctx, &identityv1.CreateFolder{Parent: "~", Name: "repo", GitInit: true}); err != nil {
+		t.Fatal(err)
+	}
+	repoDir := filepath.Join(home, "repo")
+	tracked := filepath.Join(repoDir, "main.go")
+	if err := os.WriteFile(tracked, []byte("package main\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := git(ctx, repoDir, "add", "main.go"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := git(ctx, repoDir, "-c", "user.name=T", "-c", "user.email=t@h.local", "commit", "-q", "-m", "add main.go"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Clean repository: not dirty.
+	res, err := ListFolders(repoDir, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Dirty {
+		t.Fatalf("clean repo reported dirty")
+	}
+
+	// Untracked file alone does not block git switch, so Dirty stays false.
+	untracked := filepath.Join(repoDir, "notes.tmp")
+	if err := os.WriteFile(untracked, []byte("scratch\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if res, err = ListFolders(repoDir, false); err != nil || res.Dirty {
+		t.Fatalf("untracked-only repo: dirty=%v err=%v", res.GetDirty(), err)
+	}
+
+	// Modified tracked file marks repository dirty.
+	if err := os.WriteFile(tracked, []byte("package main // edited\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if res, err = ListFolders(repoDir, false); err != nil || !res.Dirty {
+		t.Fatalf("modified tracked file: dirty=%v err=%v", res.GetDirty(), err)
+	}
+
+	// Restoring tracked file clears dirty; staging a file marks dirty again.
+	if _, err := git(ctx, repoDir, "checkout", "--", "main.go"); err != nil {
+		t.Fatal(err)
+	}
+	if res, err = ListFolders(repoDir, false); err != nil || res.Dirty {
+		t.Fatalf("restored repo: dirty=%v err=%v", res.GetDirty(), err)
+	}
+	if _, err := git(ctx, repoDir, "add", "notes.tmp"); err != nil {
+		t.Fatal(err)
+	}
+	if res, err = ListFolders(repoDir, false); err != nil || !res.Dirty {
+		t.Fatalf("staged addition: dirty=%v err=%v", res.GetDirty(), err)
+	}
+}

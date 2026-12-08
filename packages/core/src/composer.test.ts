@@ -16,10 +16,13 @@ import {
   SessionProgressSchema,
   SessionProjectionSchema,
   SessionSchema,
+  SessionStatus,
+  WorkspaceStrategySchema,
 } from "@hermesh/proto/session";
 import {
   agentPresenceOf,
   allReachableAgentsKnown,
+  busyInPlaceSession,
   crossProviderSwitchFrom,
   findModels,
   grantsReaching,
@@ -153,6 +156,53 @@ describe("the unified session composer", () => {
     expect(projectWorktree(repoInPlace, true)).toBe(true);
     expect(projectWorktree(plainFolder, true)).toBe(false);
     expect(projectWorktree(undefined, true)).toBe(false);
+  });
+
+  it("finds active in-place sessions blocking branch switches while ignoring idle, held, worktree, or other-project sessions", () => {
+    const sess = (
+      sessionId: string,
+      opts: {
+        machineId?: string;
+        projectId?: string;
+        mode?: Workspace;
+        status: SessionStatus;
+        queueHeld?: boolean;
+        activeRunId?: string;
+        title?: string;
+      },
+    ) =>
+      create(SessionSchema, {
+        sessionId,
+        machineId: opts.machineId ?? "nasdev",
+        projectId: opts.projectId ?? "hermesh",
+        title: opts.title ?? sessionId,
+        status: opts.status,
+        queueHeld: opts.queueHeld ?? false,
+        activeRunId: opts.activeRunId ?? "",
+        workspace: opts.mode ?? Workspace.IN_PLACE,
+        workspaceStrategy: create(WorkspaceStrategySchema, { mode: opts.mode ?? Workspace.IN_PLACE }),
+      });
+
+    const nonBlocking = [
+      sess("s_idle", { status: SessionStatus.IDLE }),
+      sess("s_crashed", { status: SessionStatus.CRASHED }),
+      sess("s_held", { status: SessionStatus.QUEUED, queueHeld: true, activeRunId: "" }),
+      sess("s_wt_running", { mode: Workspace.WORKTREE, status: SessionStatus.RUNNING }),
+      sess("s_other_proj", { projectId: "other", status: SessionStatus.RUNNING }),
+      sess("s_other_mac", { machineId: "mac-2", status: SessionStatus.RUNNING }),
+    ];
+    expect(busyInPlaceSession(nonBlocking, "nasdev", "hermesh")).toBeUndefined();
+    expect(busyInPlaceSession([sess("s_scratch", { projectId: "scratch", status: SessionStatus.RUNNING })], "nasdev", "scratch")).toBeUndefined();
+
+    for (const active of [
+      sess("s_run", { status: SessionStatus.RUNNING, title: "移动端选区定位偏移" }),
+      sess("s_prep", { status: SessionStatus.PREPARING, title: "准备中" }),
+      sess("s_wait", { status: SessionStatus.WAITING_INPUT, title: "待确认" }),
+      sess("s_queued", { status: SessionStatus.QUEUED, title: "排队中" }),
+      sess("s_held_running", { status: SessionStatus.QUEUED, queueHeld: true, activeRunId: "r_1", title: "仍在执行" }),
+    ]) {
+      expect(busyInPlaceSession([...nonBlocking, active], "nasdev", "hermesh")?.sessionId).toBe(active.sessionId);
+    }
   });
 
   it("asks to confirm cross-provider switches only on sessions with history and not when reverting before sending", () => {

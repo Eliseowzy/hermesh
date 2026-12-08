@@ -560,6 +560,7 @@ export interface Branches {
   default: string;
   all: string[];
   inWorktrees: string[];
+  dirty?: boolean;
 }
 
 /** Where a new session works, over the box: its folder or a worktree of its own; and on which branch. */
@@ -576,11 +577,24 @@ export interface Place {
  * Over a new session's box (§16): the working copy, and the branch (a worktree's base, or the branch the folder works
  * on). Only for a repository; the branch only once its folder was read.
  */
-export function ComposerPlace({ place, branches, onPlace }: { place: Place; branches?: Branches; onPlace: (p: Place) => void }) {
+export function ComposerPlace({
+  place,
+  branches,
+  busySession,
+  onPlace,
+  onOpenBranches,
+}: {
+  place: Place;
+  branches?: Branches;
+  busySession?: { title: string };
+  onPlace: (p: Place) => void;
+  onOpenBranches?: () => void;
+}) {
   const { t } = useTranslation("thread");
   const [find, setFind] = useState("");
   const [turns, setTurns] = useState(0);
-  const chosen = branches ? (place.worktree ? place.base || branches.default || branches.current : place.on || branches.current) : "";
+  const switchLocked = !place.worktree && Boolean(busySession || branches?.dirty);
+  const chosen = branches ? (place.worktree ? place.base || branches.default || branches.current : (switchLocked ? "" : place.on) || branches.current) : "";
   const modeLabel = t(place.worktree ? "launch.worktree" : "launch.checkout");
   const modeHint = t(place.worktree ? "launch.worktreeHint" : "launch.checkoutHint");
   const switchHint = t(place.worktree ? "launch.switchToCheckout" : "launch.switchToWorktree");
@@ -614,6 +628,7 @@ export function ComposerPlace({ place, branches, onPlace }: { place: Place; bran
         <MenuButton
           className="mb"
           title={t(place.worktree ? "branch.base" : "branch.workOn")}
+          onOpen={onOpenBranches}
           label={
             <>
               <Icon name="branch" />
@@ -647,20 +662,47 @@ export function ComposerPlace({ place, branches, onPlace }: { place: Place; bran
                     <span className={`sw th-sw ${place.fromRemote ? "on" : ""}`} />
                   </button>
                 )}
-                {!place.worktree && chosen !== branches.current && <p className="th-brnote">{t("branch.switchNote")}</p>}
+                {!place.worktree &&
+                  (() => {
+                    const hasOtherBranches = list.some((n) => n !== branches.current) || branches.all.some((n) => n !== branches.current);
+                    if (busySession && hasOtherBranches) {
+                      const title = busySession.title.trim();
+                      return (
+                        <p className="th-brnote" data-testid="branch-switch-note">
+                          {title ? t("branch.lockedBusyNamed", { title }) : t("branch.lockedBusy")}
+                        </p>
+                      );
+                    }
+                    if (branches.dirty && hasOtherBranches) {
+                      return (
+                        <p className="th-brnote" data-testid="branch-switch-note">
+                          {t("branch.lockedDirty")}
+                        </p>
+                      );
+                    }
+                    if (chosen !== branches.current) {
+                      return (
+                        <p className="th-brnote" data-testid="branch-switch-note">
+                          {t("branch.switchNote")}
+                        </p>
+                      );
+                    }
+                    return null;
+                  })()}
                 <div className="msep" role="separator" />
                 <div className="th-brlist">
                   {list.map((n) => {
                     const tags = [n === branches.current && t("branch.current"), n === branches.default && t("branch.default"), branches.inWorktrees.includes(n) && t("branch.worktree")].filter(Boolean);
-                    // In the folder, a branch another worktree has can't be checked out too.
-                    const blocked = !place.worktree && branches.inWorktrees.includes(n) && n !== branches.current;
+                    // In the folder, a branch another worktree has can't be checked out too, nor can any switch happen while busy or dirty.
+                    const inOtherWorktree = !place.worktree && branches.inWorktrees.includes(n) && n !== branches.current;
+                    const blocked = !place.worktree && n !== branches.current && (switchLocked || inOtherWorktree);
                     return (
                       <Item
                         key={n}
                         checked={n === chosen}
                         icon={<Icon name="branch" />}
                         label={<span className="th-mono">{n}</span>}
-                        desc={blocked ? t("branch.inWorktree") : tags.join(" · ") || undefined}
+                        desc={inOtherWorktree ? t("branch.inWorktree") : tags.join(" · ") || undefined}
                         title={n}
                         disabled={blocked}
                         testId={`branch-item-${n}`}

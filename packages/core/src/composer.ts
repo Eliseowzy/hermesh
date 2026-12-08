@@ -7,10 +7,12 @@ import {
   OptionDescriptorType,
   OptionValueSchema,
   RunStatus,
+  SessionStatus,
   type ModelCatalogEntry,
   type ModelSelection,
   type OptionChoice,
   type ProviderInstance,
+  type Session,
   type SessionProjection,
 } from "@hermesh/proto/session";
 import { codingAgentIds } from "./agents";
@@ -319,6 +321,35 @@ export function projectOnMachine(
 export function projectWorktree(project: Pick<Project, "repo" | "workspace"> | undefined, remembered?: boolean): boolean {
   if (!project || (!project.repo && project.workspace !== Workspace.WORKTREE)) return false;
   return remembered ?? project.workspace === Workspace.WORKTREE;
+}
+
+/**
+ * Returns the first active in-place session occupying the given machine and
+ * project folder (matching the kernel's busyInPlaceSession check), or undefined
+ * when no in-place session is working or waiting there.
+ */
+export function busyInPlaceSession<
+  S extends Pick<Session, "machineId" | "projectId" | "workspace" | "workspaceStrategy" | "status" | "queueHeld" | "activeRunId" | "title">,
+>(sessions: readonly S[], machineId: string, projectId: string): S | undefined {
+  if (!machineId || !projectId || projectId === SCRATCH_PROJECT) return undefined;
+  return sessions.find((s) => {
+    if (s.machineId !== machineId || s.projectId !== projectId) return false;
+    const mode = s.workspaceStrategy?.mode || s.workspace;
+    if (mode !== Workspace.IN_PLACE) return false;
+    switch (s.status) {
+      case SessionStatus.QUEUED:
+        return !(s.queueHeld && !s.activeRunId);
+      case SessionStatus.PREPARING:
+      case SessionStatus.RUNNING:
+      case SessionStatus.WAITING_INPUT:
+        return true;
+      case SessionStatus.UNSPECIFIED:
+      case SessionStatus.IDLE:
+      case SessionStatus.CRASHED:
+      case SessionStatus.ARCHIVED:
+        return false;
+    }
+  });
 }
 
 /**

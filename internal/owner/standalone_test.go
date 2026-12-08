@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"sync/atomic"
@@ -490,5 +491,98 @@ func TestLocalModeMaintainProviderAndHer(t *testing.T) {
 	case typ := <-unexpectedSign:
 		t.Fatalf("signed-out local operation triggered unexpected signing request: %s", typ)
 	default:
+	}
+}
+
+func TestListMachineFoldersDirtyRPC(t *testing.T) {
+	dir := t.TempDir()
+	repoDir := filepath.Join(dir, "repo")
+	if err := os.MkdirAll(repoDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	runGit := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = repoDir
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	runGit("init", "-q", "-b", "main")
+	tracked := filepath.Join(repoDir, "README.md")
+	if err := os.WriteFile(tracked, []byte("# clean\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runGit("add", "README.md")
+	runGit("commit", "-q", "-m", "init")
+	runGit("branch", "feat/x")
+
+	d, err := Open(Config{
+		DataDir:       filepath.Join(dir, "owner"),
+		MachineConfig: machine.Config{WorkspaceMode: "none"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runCtx, cancelRun := context.WithCancel(context.Background())
+	runDone := make(chan struct{})
+	go func() {
+		defer close(runDone)
+		d.Run(runCtx)
+	}()
+	t.Cleanup(func() {
+		cancelRun()
+		<-runDone
+		d.Close()
+	})
+
+	var protocols http.Protocols
+	protocols.SetHTTP1(true)
+	protocols.SetUnencryptedHTTP2(true)
+	apiSrv := httptest.NewUnstartedServer(d.LocalHandler())
+	apiSrv.Config.Protocols = &protocols
+	apiSrv.Start()
+	t.Cleanup(apiSrv.Close)
+
+	lc := localv1connect.NewLocalServiceClient(apiSrv.Client(), apiSrv.URL)
+	ctx := context.Background()
+	var localID string
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		st, sErr := lc.GetStatus(ctx, &localv1.GetStatusRequest{})
+		if sErr == nil && st.LocalMachineId != "" {
+			localID = st.LocalMachineId
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("standalone machine did not start: st=%+v err=%v", st, sErr)
+		}
+		time.Sleep(30 * time.Millisecond)
+	}
+
+	res, err := lc.ListMachineFolders(ctx, &localv1.ListMachineFoldersRequest{MachineId: localID, Path: repoDir})
+	if err != nil {
+		t.Fatalf("ListMachineFolders clean: %v", err)
+	}
+	if !res.Repo || res.Branch != "main" || res.Dirty {
+		t.Fatalf("clean repo response: repo=%v branch=%q dirty=%v", res.Repo, res.Branch, res.Dirty)
+	}
+
+	if err := os.WriteFile(tracked, []byte("# dirty\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res, err = lc.ListMachineFolders(ctx, &localv1.ListMachineFoldersRequest{MachineId: localID, Path: repoDir})
+	if err != nil {
+		t.Fatalf("ListMachineFolders dirty: %v", err)
+	}
+	if !res.Dirty {
+		t.Fatalf("expected dirty=true after modifying tracked file")
+	}
+
+	runGit("checkout", "--", "README.md")
+	res, err = lc.ListMachineFolders(ctx, &localv1.ListMachineFoldersRequest{MachineId: localID, Path: repoDir})
+	if err != nil || res.Dirty {
+		t.Fatalf("expected dirty=false after checkout restore: dirty=%v err=%v", res.GetDirty(), err)
 	}
 }

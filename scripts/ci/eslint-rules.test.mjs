@@ -5,14 +5,24 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
+import {
+  checkPromptEvalGate,
+  collectPromptToolSurface,
+  discoverKnownEvalTools,
+  sha256Text,
+  validatePromptEvalCases,
+  verifyPromptEvalAttestation,
+} from "./check-prompt-eval.mjs";
 import { checkRepoHygiene, checkShellPortability, checkTextHygiene } from "./check-repo-hygiene.mjs";
 import { compareBaselines } from "./eslint-baseline.mjs";
 import { hermeshPlugin } from "./eslint-hermesh-plugin.mjs";
 import {
   checkSwiftFile,
+  checkSwiftPmStringsBundle,
   checkXcstringsCompletenessAndSpecifiers,
   findMissingSwiftLiterals,
   lintSwiftRepo,
+  parseDotStrings,
 } from "./lint-swift.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -34,6 +44,7 @@ function lintTsx(code) {
           "hermesh/no-sync-window-close": "error",
           "hermesh/require-effect-cleanup": "error",
           "hermesh/no-unlocalized-jsx-attr": "error",
+          "hermesh/no-hardcoded-theme-color": "error",
         },
       },
     ],
@@ -78,6 +89,15 @@ test("no-unlocalized-jsx-attr rejects hardcoded English UI labels while allowing
   assert.equal(lintTsx('export const B = () => <button aria-label={t("files.prevImage")} />;').length, 0);
 });
 
+test("no-hardcoded-theme-color rejects #hex, rgb/rgba, and white/black inline JSX styles while allowing semantic var(--...) tokens", () => {
+  assert.equal(lintTsx('export const B = () => <div style={{ background: "#fff", color: "rgba(0,0,0,0.8)" }} />;').length, 2);
+  assert.equal(lintTsx('export const B = () => <div style={{ borderColor: "black" }} />;').length, 1);
+  assert.equal(
+    lintTsx('export const B = () => <div style={{ background: "var(--win2)", color: "var(--l1)", borderColor: "transparent" }} />;').length,
+    0,
+  );
+});
+
 test("compareBaselines forbids growing existing frozen rules while allowing newly introduced rules to set initial baseline", () => {
   const baseSupp = JSON.stringify({ "a.ts": { "old/rule": { count: 2 } } });
   const baseCfg = 'rules: { "old/rule": "error", "zero/rule": "error" }';
@@ -112,6 +132,24 @@ test("iOS Swift and Localizable.xcstrings checks pass on HEAD and reject histori
   assert.equal(checkSwiftFile("Model/Loader.swift", "let x = try! JSONDecoder().decode(Foo.self, from: d)").length, 1);
   assert.equal(checkSwiftFile("Views/Foo.swift", "let v = cell as! CustomCell").length, 1);
   assert.equal(checkSwiftFile("Views/Foo.swift", "ForEach(Array(items.enumerated()), id: \\.offset) { _, x in Text(x) }").length, 1);
+
+  // Dark/light adaptive theme guards: forced colorScheme lock & raw Color(red:|white:) freeze
+  assert.equal(checkSwiftFile("Views/Sheets/NewSheet.swift", "VStack {}.preferredColorScheme(.light)").length, 1);
+  assert.equal(checkSwiftFile("Views/Sheets/NewSheet.swift", "VStack {}.environment(\\.colorScheme, .dark)").length, 1);
+  assert.equal(checkSwiftFile("Views/Sheets/NewSheet.swift", "#Preview {\n  VStack {}.preferredColorScheme(.dark)\n}").length, 0);
+  assert.equal(checkSwiftFile("Views/Sheets/NewSheet.swift", "let c = Color(red: 0.9, green: 0.9, blue: 0.9)").length, 1);
+
+  // SwiftPM .lproj bundle parity, source coverage, and format-specifier guard
+  const zhSample = parseDotStrings('"Hello %@" = "你好 %@";\n');
+  const deMismatch = parseDotStrings('"Hello %@" = "Hallo %lld";\n');
+  assert.equal(
+    checkSwiftPmStringsBundle(
+      "packages/HermeshKit/Sources/Probe",
+      { "zh-Hans": zhSample, ja: zhSample, ko: zhSample, de: deMismatch },
+      [{ rel: "View.swift", src: 'let s = String(localized: "Untranslated Key", bundle: .module)' }],
+    ).length,
+    2,
+  );
 
   // #153 & format-specifier pointer crash guard
   const xc = JSON.parse(fs.readFileSync(path.join(repoRoot, "apps/ios/Hermesh/Localizable.xcstrings"), "utf8")).strings;
@@ -152,4 +190,35 @@ test("repository hygiene checks pass on HEAD and catch modern secrets, private h
   assert.equal(checkShellPortability("scripts/build.sh", buggyScript).length, 1);
   assert.equal(checkShellPortability("scripts/build.sh", safeScript).length, 0);
   assert.equal(checkShellPortability("scripts/build.sh", "declare -A map\n").length, 1);
+});
+
+test("prompt & tool eval gate passes on HEAD and rejects unverified prompt/tool edits, unbalanced suites, or failed runs", () => {
+  assert.deepEqual(checkPromptEvalGate(), []);
+
+  const casesRaw = fs.readFileSync(path.join(repoRoot, "scripts/eval/prompt-tool-cases.json"), "utf8");
+  const cases = JSON.parse(casesRaw);
+  const knownTools = discoverKnownEvalTools(repoRoot);
+  assert.deepEqual(validatePromptEvalCases(cases, knownTools), []);
+
+  // Fault injection 1: suite smaller than 30 cases fails validation.
+  assert.equal(validatePromptEvalCases(cases.slice(0, 10), knownTools).length, 1);
+
+  // Fault injection 2: referencing a non-existent tool name fails validation.
+  const badToolCases = structuredClone(cases);
+  badToolCases[0].expect_tools = ["nonexistent_magic_tool"];
+  assert.equal(validatePromptEvalCases(badToolCases, knownTools).length, 1);
+
+  // Fault injection 3: editing even 1 character of any prompt or tool description invalidates surface_sha256 and fails CI.
+  const surface = collectPromptToolSurface(repoRoot);
+  const att = JSON.parse(fs.readFileSync(path.join(repoRoot, "scripts/eval/prompt-eval-attestation.json"), "utf8"));
+  const mutatedSurface = structuredClone(surface);
+  mutatedSurface.files["internal/herlink/tools.go"] = sha256Text("mutated tool description without running eval");
+  mutatedSurface.surface_sha256 = sha256Text("mutated");
+  const mutErrors = verifyPromptEvalAttestation(mutatedSurface, casesRaw, cases, att);
+  assert.equal(mutErrors.length, 1);
+  assert.match(mutErrors[0], /internal\/herlink\/tools\.go/);
+
+  // Fault injection 4: an attestation with any failed case is rejected.
+  const failedAtt = { ...att, passed_cases: cases.length - 1, failed_cases: ["neg_no_polling_after_session_start"] };
+  assert.equal(verifyPromptEvalAttestation(surface, casesRaw, cases, failedAtt).length, 1);
 });

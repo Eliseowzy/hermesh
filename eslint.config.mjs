@@ -81,8 +81,16 @@ export default [
       "hermesh/no-sync-window-close": "error",
       // Uncleaned DOM listeners, intervals, and observers leave ghost UI state on unmount.
       "hermesh/require-effect-cleanup": "error",
+    },
+  },
+  {
+    files: ["apps/desktop/src/renderer/src/**/*.tsx", "her/apps/console/src/**/*.tsx"],
+    ignores: ["**/*.test.{ts,tsx}", "apps/desktop/src/renderer/src/AgentCluster.tsx"],
+    rules: {
       // Hardcoded English JSX aria-label/title/placeholder bypasses locales.test.ts.
       "hermesh/no-unlocalized-jsx-attr": "error",
+      // Inline #hex / rgb() / white / black breaks dark & light mode contrast parity.
+      "hermesh/no-hardcoded-theme-color": "error",
     },
   },
 ];

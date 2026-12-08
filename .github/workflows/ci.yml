@@ -157,10 +157,11 @@ jobs:
         run: |
           sh her/tools/check-public.sh
           node her/tools/gen-protocol-docs.mjs --check
-      - name: Repository hygiene and iOS Swift static checks
+      - name: Repository hygiene, iOS Swift, and prompt/tool eval attestation checks
         run: |
           node scripts/ci/check-repo-hygiene.mjs
           node scripts/ci/lint-swift.mjs
+          node scripts/ci/check-prompt-eval.mjs
       - name: Routing regression tests
         run: python3 -I scripts/ci/test_route.py
 

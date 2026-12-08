@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "model": "bailian-token-plan/qwen3.8-max",
+  "surface_sha256": "c82dd21f1600534158871ef47b33b414d5ec1b2dc94912e52b445740c7eb8f6d",
+  "cases_sha256": "19bc4c5633242b17fd2040433679f5cd820a1cca5d8c13274a62b985bfb57bc8",
+  "total_cases": 32,
+  "passed_cases": 32,
+  "by_category": {
+    "positive": {
+      "passed": 12,
+      "total": 12
+    },
+    "negative": {
+      "passed": 12,
+      "total": 12
+    },
+    "adversarial": {
+      "passed": 8,
+      "total": 8
+    }
+  },
+  "failed_cases": [],
+  "files": {
+    "her/crates/her-core/src/agents/prompts/bot_child_on_the_way.md": "b1cbbf03b8fe1059a80a3e1b8e71d0c1d3e6d1fe24e793a21d1881b1ee5dcd61",
+    "her/crates/her-core/src/agents/prompts/child_on_the_way.md": "47a8a6cb3dbab0317dc2fe02245f6e3453683644c0d171306987ad42491ca99d",
+    "her/crates/her-core/src/agents/prompts/child_task.md": "4f65b2e970e259974f396f9c1f6609a6479749f8e716b77f8f2364f876154313",
+    "her/crates/her-core/src/agents/prompts/routine_run.md": "2610292bdc611b2e564db29ec27d3943550eb88821dcb8f29a016b723903ea3f",
+    "her/crates/her-core/src/prompt.rs": "cb4eb986c851973d65c16a799658d769b1e714dc88ca0413f7ecb75703335fdc",
+    "her/crates/her-core/src/prompts/app.md": "9ffa617aa3f636a089ad96b9be01eb25f5f618df9b0a5538d90f2a9904d79fd2",
+    "her/crates/her-core/src/prompts/app_bot.md": "9435f563766d9692f997fe8f79f05800c50cb77c519874d45c25f8e7acdd3a9c",
+    "her/crates/her-core/src/prompts/base.md": "31cc3a48d99ca6e0413fe7f67c9bd2cdcb69689f822c756ef04396ef46a5e87b",
+    "her/crates/her-core/src/prompts/bot.md": "cc33778fe9245ff802f60648d7b968732a18d39b6e03d205051e39e76808ed8b",
+    "her/crates/her-core/src/prompts/bot_handoff.md": "a5a5171aee9b6f6b67d10d8fe49c66b14f0327f623823d14cbb0d079caa669e3",
+    "her/crates/her-core/src/prompts/handoff.md": "39e710a18f44496c437f0d0cb6a8fdb2d973010e323f698da6748ffdb0ce0389",
+    "her/crates/her-core/src/prompts/shared/acting_with_care.md": "7c4db3e42ae6927acf9f9fed8ccdbafbe279c855a2a6ce2281dd65b8d81eb059",
+    "her/crates/her-core/src/prompts/shared/who_you_are.md": "1bd4239d4528c101167c8a826ca6590820bb3cbd13d976c4520c24acd98a0c9c",
+    "her/crates/her-core/tests/snapshots/tools.json": "95cc138d5ba5a61b4aa8ad94bab1907924e84e278ecce7ffe2e850670fdb410a",
+    "internal/cli/sessiontools.go": "7b6ff3fcb96c49b406c13034ff639da568b20f91456c604404cffcb81845d99b",
+    "internal/herlink/tools.go": "2b73c1751d0bdf1f88b71122fbf0a4bec750aaa73f2bb0046f4badb54c500dd0",
+    "internal/machine/sessiontools.go": "9aea3183b566f0aac1ba2afaa9589aafc5eee832fe291e80497428078006dd7d",
+    "internal/machine/sessiontools_mesh.go": "f47fc0f3bec22b5591b98055a8003eb0b97bde62f18ce3793db120ba56df29c8",
+    "pkg/mcpgw/descriptions.go": "c8fd10a79e828719aee05281439b961916a9293972e7a238f1c3c32ae040eaeb"
+  }
+}

@@ -155,3 +155,113 @@ test("shimmer, pulse, wave and spin @keyframes stay frozen outside app.css so ru
     }
   }
 });
+
+export function findUndefinedCssVars(defined: Set<string>, cssSources: Array<{ rel: string; src: string }>): string[] {
+  const missing: string[] = [];
+  for (const { rel, src } of cssSources) {
+    const clean = src.replace(/\/\*[\s\S]*?\*\//g, "");
+    for (const m of clean.matchAll(/var\(\s*(--[a-zA-Z0-9_-]+)\s*\)/g)) {
+      const token = m[1];
+      if (token.startsWith("--shiki-")) continue;
+      if (!defined.has(token)) missing.push(`${rel}: undefined CSS variable ${token}`);
+    }
+  }
+  return missing;
+}
+
+export function findLightOnlyThemeTokens(rel: string, cssText: string, invariantTokens: Set<string>): string[] {
+  const rootBlock = cssText.match(/^:root\{([\s\S]*?)\n\}/m)?.[1] ?? "";
+  const darkIdx = cssText.indexOf("@media (prefers-color-scheme:dark)");
+  const darkPart = darkIdx >= 0 ? cssText.slice(darkIdx) : "";
+  const darkVars = new Set([...darkPart.matchAll(/(--[a-zA-Z0-9_-]+)\s*:/g)].map((m) => m[1]));
+  const missing: string[] = [];
+  for (const [, name, rawVal] of rootBlock.matchAll(/(--[a-zA-Z0-9_-]+)\s*:\s*([^;}\n]+)/g)) {
+    const val = rawVal.trim();
+    if (invariantTokens.has(name) || /^var\(--/.test(val)) continue;
+    if (!/#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/.test(val)) continue;
+    if (!darkVars.has(name)) {
+      missing.push(`${rel}: light color token "${name}: ${val}" lacks a dark-mode override under @media (prefers-color-scheme:dark)`);
+    }
+  }
+  return missing;
+}
+
+test("CSS variables resolve across desktop and console, light tokens pair with dark overrides, and non-theme hex colors stay frozen", () => {
+  const brandVars = new Set(
+    [...fs.readFileSync(path.join(repoRoot, "packages/ui/src/brand.css"), "utf8").matchAll(/(--[a-zA-Z0-9_-]+)\s*:/g)].map((m) => m[1]),
+  );
+
+  for (const appDir of ["apps/desktop/src/renderer/src", "her/apps/console/src"]) {
+    const absApp = path.join(repoRoot, appDir);
+    const defined = new Set(brandVars);
+    const cssSources: Array<{ rel: string; src: string }> = [];
+    for (const file of walkCssFiles(absApp)) {
+      const rel = path.relative(repoRoot, file).replaceAll(path.sep, "/");
+      const src = fs.readFileSync(file, "utf8");
+      cssSources.push({ rel, src });
+      for (const m of src.matchAll(/(--[a-zA-Z0-9_-]+)\s*:/g)) defined.add(m[1]);
+    }
+    for (const file of walkCodeFiles(absApp)) {
+      const src = fs.readFileSync(file, "utf8");
+      for (const m of src.matchAll(/["'](--[a-zA-Z0-9_-]+)["']\s*:/g)) defined.add(m[1]);
+    }
+    assert.deepEqual(findUndefinedCssVars(defined, cssSources), []);
+  }
+
+  // Fault injection: typo'd var(--wiin2) without fallback must be caught.
+  assert.equal(findUndefinedCssVars(new Set(["--win2"]), [{ rel: "probe.css", src: ".x{background:var(--wiin2)}" }]).length, 1);
+
+  const invariantBrandTokens = new Set(["--touch"]);
+  for (const themeSheet of ["apps/desktop/src/renderer/src/styles/app.css", "her/apps/console/src/styles/base.css"]) {
+    const src = fs.readFileSync(path.join(repoRoot, themeSheet), "utf8");
+    assert.deepEqual(findLightOnlyThemeTokens(themeSheet, src, invariantBrandTokens), []);
+  }
+
+  // Fault injection: adding a light-only surface color token without dark override must fail.
+  assert.equal(
+    findLightOnlyThemeTokens(
+      "probe-theme.css",
+      ":root{\n  --new-card:#ffffff;\n}\n@media (prefers-color-scheme:dark){:root{\n  --win:#111114;\n}}",
+      invariantBrandTokens,
+    ).length,
+    1,
+  );
+
+  const themeRoots = new Set(["apps/desktop/src/renderer/src/styles/app.css", "her/apps/console/src/styles/base.css"]);
+  const frozenHexCounts: Record<string, number> = {
+    "apps/desktop/src/renderer/src/firstrun/firstrun.css": 3,
+    "apps/desktop/src/renderer/src/firstrun/ink.css": 37,
+    "apps/desktop/src/renderer/src/her/her.css": 43,
+    "apps/desktop/src/renderer/src/her/preview/preview.css": 4,
+    "apps/desktop/src/renderer/src/her/progress.css": 1,
+    "apps/desktop/src/renderer/src/importReminder.css": 2,
+    "apps/desktop/src/renderer/src/overview/overview.css": 29,
+    "apps/desktop/src/renderer/src/screen/screen.css": 2,
+    "apps/desktop/src/renderer/src/session/composer.css": 6,
+    "apps/desktop/src/renderer/src/session/files/files.css": 67,
+    "apps/desktop/src/renderer/src/session/markdown/markdown.css": 4,
+    "apps/desktop/src/renderer/src/session/presence.css": 14,
+    "apps/desktop/src/renderer/src/session/session.css": 3,
+    "apps/desktop/src/renderer/src/settings/settings.css": 70,
+    "apps/desktop/src/renderer/src/sheets/sheets.css": 3,
+    "apps/desktop/src/renderer/src/styles/quoting.css": 2,
+    "apps/desktop/src/renderer/src/tray.css": 1,
+    "her/apps/console/src/styles/customize.css": 6,
+    "her/apps/console/src/styles/settings.css": 1,
+    "her/apps/console/src/yours/yours.css": 1,
+  };
+
+  for (const appDir of ["apps/desktop/src/renderer/src", "her/apps/console/src"]) {
+    for (const file of walkCssFiles(path.join(repoRoot, appDir))) {
+      const rel = path.relative(repoRoot, file).replaceAll(path.sep, "/");
+      if (themeRoots.has(rel)) continue;
+      const clean = fs.readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+      const count = [...clean.matchAll(/#[0-9a-fA-F]{3,8}\b/g)].length;
+      const allowedCount = frozenHexCounts[rel] ?? 0;
+      assert.ok(
+        count <= allowedCount,
+        `${rel} has ${count} hardcoded #hex colors (frozen baseline: ${allowedCount}); define light + dark semantic tokens in app.css/base.css instead`,
+      );
+    }
+  }
+});

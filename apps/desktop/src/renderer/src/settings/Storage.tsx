@@ -165,6 +165,7 @@ export function blockText(t: TFunction<"settings">, w: Workspace): string {
       return w.blockPath ? t("storage.changesPath", { path: w.blockPath }) : t("storage.changes");
     case WorkspaceBlock.LOCAL_FILES:
       return t("storage.localFiles", { path: w.blockPath });
+    case WorkspaceBlock.UNVERIFIED:
     default:
       return t("storage.unverified");
   }

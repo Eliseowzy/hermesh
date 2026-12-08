@@ -147,7 +147,7 @@ export function RemoteFields({ s, probed, probing, host, saved }: { s: RemoteSta
               <span className="fl">{t("addc.sendAs")}</span>
               {sendAs ? (
                 <span className="fv cz-two">
-                  <input className="field mono" value={s.header} placeholder="Header" aria-label="Header" onChange={(e) => s.setHeader(e.target.value)} />
+                  <input className="field mono" value={s.header} placeholder={t("addc.header")} aria-label={t("addc.header")} onChange={(e) => s.setHeader(e.target.value)} />
                   <input className="field mono" value={s.prefix} placeholder={t("addc.prefix")} aria-label={t("addc.prefix")} onChange={(e) => s.setPrefix(e.target.value)} />
                 </span>
               ) : (

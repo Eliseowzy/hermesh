@@ -36,6 +36,7 @@
   --shadow-win:0 0 0 .5px rgba(0,0,0,.20),0 24px 70px rgba(10,20,50,.30),0 8px 22px rgba(10,20,50,.14);
   --code:#f6f7fa;--add-bg:rgba(23,146,79,.10);--del-bg:rgba(215,51,63,.08);--add-fg:#127443;--del-fg:#b0232f;
   --gh-push:#2f7d4a;--gh-push-bg:rgba(47,125,74,.07);--gh-merge:#6e59a5;--gh-merge-bg:rgba(110,89,165,.07);--gh-ahead:#3b6ea8;--gh-ahead-bg:rgba(59,110,168,.07);--gh-dirty:#9e6722;--gh-dirty-bg:rgba(158,103,34,.07);
+  --mark-fg:#c98a00;--mark-bar:#e8a000;
   --touch:#ff375f;--scrim:rgba(0,0,0,.22);--scrim-blur:blur(12px) saturate(1.2);--lg-bg:rgba(255,255,255,.62);--lg-hi:rgba(255,255,255,.95);--lg-edge:rgba(0,0,0,.08);
   --env-metal-hi:#f1f5f9;--env-metal-mid:#cbd5e1;--env-metal-lo:#8b96a9;--env-metal-rim:rgba(15,23,42,.26);
   --env-apple-etch:#1e293b;--env-port-well:#1e2430;--env-foot-fill:#334155;
@@ -101,6 +102,7 @@ html[data-light-style="soft"] :is(.srename,.crename){background:var(--field)}}
   --shadow-win:0 0 0 .5px rgba(255,255,255,.14),0 24px 70px rgba(0,0,0,.6),0 8px 22px rgba(0,0,0,.35);
   --code:#18181b;--add-bg:rgba(63,207,134,.12);--del-bg:rgba(255,102,112,.11);--add-fg:#5fe0a0;--del-fg:#ff8c94;
   --gh-push:#73a968;--gh-push-bg:rgba(115,169,104,.095);--gh-merge:#9482c4;--gh-merge-bg:rgba(148,130,196,.095);--gh-ahead:#779ed2;--gh-ahead-bg:rgba(119,158,210,.095);--gh-dirty:#c49a55;--gh-dirty-bg:rgba(196,154,85,.095);
+  --mark-fg:#f0b429;--mark-bar:#f0ad1a;
   --scrim:rgba(0,0,0,.4);--lg-bg:rgba(52,52,58,.58);--lg-hi:rgba(255,255,255,.14);--lg-edge:rgba(255,255,255,.12);
   --env-metal-hi:#f8fafc;--env-metal-mid:#dbe3ee;--env-metal-lo:#9fb0c7;--env-metal-rim:rgba(255,255,255,.35);
   --env-apple-etch:#1a202c;--env-port-well:#11151e;--env-foot-fill:#0f131b;

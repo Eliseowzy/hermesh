@@ -295,6 +295,7 @@
     "tokenDesc": "Puts the token the provider gave you in a request header. For servers that take an API key instead of OAuth.",
     "tokenPlaceholder": "Paste the token; it goes to the credential store",
     "sendAs": "Sent as",
+    "header": "Header",
     "prefix": "Prefix (optional)",
     "tokenRefused": "The server refused this token (HTTP 401). Check that it is right and allowed.",
     "none": "No authentication",

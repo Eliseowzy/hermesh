@@ -133,6 +133,7 @@
       "protocol": "Protocol",
       "protocolAuto": "Detect",
       "models": "Model names",
+      "modelsPlaceholder": "model-a, model-b",
       "modelsNote": "It lists no models: name the ones to use, separated by commas",
       "connect": "Connect",
       "detecting": "Checking…",

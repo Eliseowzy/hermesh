@@ -133,6 +133,7 @@
       "protocol": "프로토콜",
       "protocolAuto": "자동 감지",
       "models": "모델 이름",
+      "modelsPlaceholder": "model-a, model-b",
       "modelsNote": "서버가 모델 목록을 반환하지 않습니다. 사용할 모델 이름을 쉼표로 구분해 입력하세요",
       "connect": "연결",
       "detecting": "확인 중…",

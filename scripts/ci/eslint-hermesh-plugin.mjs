@@ -240,5 +240,59 @@ export const hermeshPlugin = {
         };
       },
     },
+
+    "no-hardcoded-theme-color": {
+      meta: {
+        type: "problem",
+        docs: {
+          description:
+            "Disallow hardcoded #hex, rgb/rgba, hsl/hsla, or literal white/black colors in JSX inline style objects so dark and light themes stay consistent.",
+        },
+        messages: {
+          hardcodedColor:
+            'Inline style `{{prop}}: "{{value}}"` hardcodes a theme-blind color; use a semantic CSS variable (`var(--...)`) defined for both light and dark modes.',
+        },
+        schema: [],
+      },
+      create(context) {
+        const COLOR_PROPS = new Set([
+          "color",
+          "background",
+          "backgroundColor",
+          "border",
+          "borderColor",
+          "borderTopColor",
+          "borderRightColor",
+          "borderBottomColor",
+          "borderLeftColor",
+          "outlineColor",
+          "boxShadow",
+          "fill",
+          "stroke",
+        ]);
+        const RAW_COLOR_RE = /#[0-9a-fA-F]{3,8}\b|\brgba?\s*\(|\bhsla?\s*\(|^(?:white|black)$/i;
+
+        return {
+          JSXAttribute(node) {
+            if (node.name.type !== "JSXIdentifier" || node.name.name !== "style") return;
+            if (!node.value || node.value.type !== "JSXExpressionContainer") return;
+            const expr = node.value.expression;
+            if (!expr || expr.type !== "ObjectExpression") return;
+            for (const prop of expr.properties) {
+              if (prop.type !== "Property") continue;
+              const keyName =
+                prop.key.type === "Identifier" ? prop.key.name : prop.key.type === "Literal" ? String(prop.key.value) : "";
+              if (!COLOR_PROPS.has(keyName)) continue;
+              if (prop.value.type === "Literal" && typeof prop.value.value === "string") {
+                const val = prop.value.value.trim();
+                if (RAW_COLOR_RE.test(val)) {
+                  context.report({ node: prop, messageId: "hardcodedColor", data: { prop: keyName, value: val } });
+                }
+              }
+            }
+          },
+        };
+      },
+    },
   },
 };

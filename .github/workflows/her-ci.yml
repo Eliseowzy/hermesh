@@ -73,9 +73,11 @@ jobs:
       # Compiles every target, tests included, and fails on any lint (clippy.toml, [workspace.lints]).
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - name: Rust unit tests (PR)
+      - name: Rust unit and prompt/tool contract tests (PR)
         if: github.event_name == 'pull_request'
-        run: cargo test --workspace --lib --no-fail-fast
+        run: |
+          cargo test --workspace --lib --no-fail-fast
+          cargo test -p her-core --tests --no-fail-fast
       - name: Rust tests, every crate
         if: github.event_name != 'pull_request'
         shell: bash

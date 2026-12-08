@@ -26,17 +26,17 @@
 .qpill button{height:100%;padding:0 11px 0 9px;border:0;background:none;display:flex;align-items:center;gap:5px;font:inherit;color:inherit;cursor:default}
 .qpill button:hover{background:color-mix(in srgb,var(--pill) 92%,var(--l1))}
 .qpill-sep{width:1px;align-self:stretch;margin:7px 0;background:var(--sep)}
-.reply-pill .ic.qmark-i,.qmark-i{color:#c98a00}
+.reply-pill .ic.qmark-i,.qmark-i{color:var(--mark-fg)}
 
 /* 标记's card. */
 .qpop{position:fixed;z-index:61;width:340px;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:var(--r-lg,12px);background:var(--pill);box-shadow:0 0 0 .5px var(--pill-bd),0 10px 30px rgba(0,0,0,.18);font-size:13px;line-height:1.5;animation:fade .12s;-webkit-app-region:no-drag}
-.qpop-words{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;padding-left:10px;box-shadow:inset 2.5px 0 0 #e8a000;color:var(--l2);white-space:pre-wrap;overflow-wrap:anywhere}
+.qpop-words{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;padding-left:10px;box-shadow:inset 2.5px 0 0 var(--mark-bar);color:var(--l2);white-space:pre-wrap;overflow-wrap:anywhere}
 .qpop textarea{font:inherit;font-size:13px;resize:none;border:1px solid var(--field-bd,var(--sep));border-radius:8px;padding:7px 9px;background:var(--field,transparent);color:var(--l1);outline-color:var(--accent)}
 .qpop-act{display:flex;justify-content:flex-end;gap:8px}
 
 /* The marks above the composer: folded to a line, or open as their list. */
 .qtray-line{display:flex;align-items:center;gap:9px;width:100%;padding:7px 8px 7px 9px;border:0;border-radius:var(--r-md);background:var(--fill);font:inherit;text-align:left;color:var(--l1);cursor:default;animation:her-up .22s cubic-bezier(.2,0,0,1)}
-.qtray-line::before{content:"";flex:none;align-self:stretch;width:2.5px;border-radius:2px;background:#e8a000}
+.qtray-line::before{content:"";flex:none;align-self:stretch;width:2.5px;border-radius:2px;background:var(--mark-bar)}
 .qtray-line:hover{background:var(--fill2)}
 .qtray-t{flex:1;min-width:0;display:flex;flex-direction:column}
 .qtray-t b{display:flex;align-items:center;gap:5px;font-size:12px;font-weight:600;line-height:17px}
@@ -48,7 +48,7 @@
 .qtray-h button{border:0;background:none;font:inherit;font-weight:600;color:var(--accent-t);cursor:default}
 .qtray-i{display:flex;align-items:flex-start;gap:6px;padding:4px 8px 4px 12px;border-top:1px solid var(--sep)}
 .qtray-b{flex:1;min-width:0;display:flex;flex-direction:column;padding:2px 0 2px 10px;border:0;background:none;box-shadow:inset 2.5px 0 0 var(--accent);font:inherit;font-size:13px;line-height:19px;text-align:left;color:var(--l1);cursor:default}
-.qtray-i.mark .qtray-b{box-shadow:inset 2.5px 0 0 #e8a000}
+.qtray-i.mark .qtray-b{box-shadow:inset 2.5px 0 0 var(--mark-bar)}
 .qtray-who{font-size:12px;color:var(--l2)}
 .qtray-w{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere}
 .qtray-n{color:var(--l2)}

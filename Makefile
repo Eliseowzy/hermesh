@@ -1,4 +1,4 @@
-.PHONY: generate lint lint-go lint-js lint-rust lint-swift lint-hygiene test test-app test-app-js e2e e2e-real e2e-chaos build app app-dev app-windows release clean
+.PHONY: generate lint lint-go lint-js lint-rust lint-swift lint-hygiene lint-eval eval-prompts test test-app test-app-js e2e e2e-real e2e-chaos build app app-dev app-windows release clean
 
 generate:
 	go tool buf generate
@@ -6,8 +6,8 @@ generate:
 	pnpm install --frozen-lockfile
 	go tool buf generate --template buf.gen.ts.yaml
 
-# Every static check in one command: Go and protobuf, TypeScript, Rust (her), iOS Swift/xcstrings, and repo hygiene.
-lint: lint-go lint-js lint-rust lint-swift lint-hygiene
+# Every static check in one command: Go and protobuf, TypeScript, Rust (her), iOS Swift/xcstrings, repo hygiene, and prompt/tool eval attestation.
+lint: lint-go lint-js lint-rust lint-swift lint-hygiene lint-eval
 
 # Windows is vetted too, so that nothing Unix-only creeps back (docs/windows.md, W0).
 lint-go:
@@ -41,6 +41,14 @@ lint-swift:
 # Whole-repo secrets, private paths, retired codenames, and macOS Bash 3.2 portability checks.
 lint-hygiene:
 	node scripts/ci/check-repo-hygiene.mjs
+
+# Prompt & tool-description positive/negative evaluation suite coverage and SHA-256 attestation gate.
+lint-eval:
+	node scripts/ci/check-prompt-eval.mjs
+
+# Execute the live >=30-case positive/negative/adversarial prompt & tool evaluation suite and update the attestation.
+eval-prompts:
+	node scripts/eval/run-prompt-eval.mjs
 
 test:
 	go test ./cmd/... ./internal/... ./pkg/... -count=1

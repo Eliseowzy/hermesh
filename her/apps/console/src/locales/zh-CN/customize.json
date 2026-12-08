@@ -288,6 +288,7 @@
     "tokenDesc": "把服务商给你的令牌放进请求头。服务器不用 OAuth、改用 API Key 时选这个。",
     "tokenPlaceholder": "粘贴令牌，存进凭据库",
     "sendAs": "发送为",
+    "header": "请求头",
     "prefix": "前缀（可空）",
     "tokenRefused": "服务器拒绝了这个令牌（HTTP 401）。检查令牌是否正确、是否有权限。",
     "none": "不需要鉴权",

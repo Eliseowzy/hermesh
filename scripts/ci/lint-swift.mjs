@@ -14,6 +14,46 @@ const iosRoot = path.join(repoRoot, "apps/ios/Hermesh");
 const ALLOWED_CONTINUOUS_ONBOARDING = new Set(["Views/Onboarding/Ink.swift"]);
 const CONVERSATION_STREAM_VIEWS = new Set(["Views/Session/SessionPage.swift", "Views/Her/HerConversation.swift"]);
 
+// Full-bleed media/remote-screen canvases and onboarding hero pieces that intentionally pin dark/light chrome.
+const ALLOWED_FORCED_COLOR_SCHEME_VIEWS = new Set([
+  "Views/Onboarding/GuidePieces.swift",
+  "Views/Onboarding/OnboardingView.swift",
+  "Views/Screen/ScreenControlView.swift",
+  "Views/Session/SessionImages.swift",
+]);
+
+// Frozen baseline of raw Color(red:|white:) / UIColor(red:|white:) literals in Views/; new views must use adaptive semantic tokens.
+const FROZEN_RAW_SWIFT_COLORS = {
+  "Views/Components/Components.swift": 30,
+  "Views/Components/EnvironmentBadge.swift": 37,
+  "Views/Her/HerConnectors.swift": 1,
+  "Views/Her/HerPages.swift": 8,
+  "Views/Her/HerSettings.swift": 1,
+  "Views/Her/HerView.swift": 2,
+  "Views/Main/LinkMapView.swift": 1,
+  "Views/Main/MainView.swift": 1,
+  "Views/Main/OverviewView.swift": 1,
+  "Views/Main/StatsPages.swift": 1,
+  "Views/Onboarding/GuidePieces.swift": 4,
+  "Views/Onboarding/Ink.swift": 8,
+  "Views/Onboarding/OnboardingView.swift": 1,
+  "Views/Session/CodeBlockRuns.swift": 15,
+  "Views/Session/Diagram.swift": 1,
+  "Views/Session/PresenceView.swift": 1,
+  "Views/Session/SessionPage.swift": 5,
+  "Views/Session/SessionView.swift": 4,
+  "Views/Session/SessionsView.swift": 10,
+  "Views/Sheets/AccountSheet.swift": 3,
+  "Views/Sheets/SearchSheet.swift": 4,
+};
+
+const SWIFTPM_L10N_TARGETS = [
+  "packages/HermeshKit/Sources/HermeshSessions",
+  "packages/HermeshKit/Sources/HermeshKit",
+  "packages/HermeshKit/Sources/HermeshHer",
+  "apps/signer/macos/Sources/HermeshSigner",
+];
+
 // Frozen baseline of pre-existing static `ForEach(..., id: \.offset)` usages; counts may only shrink, never grow (#155).
 const FROZEN_FOREACH_OFFSET = {
   "Views/Components/Components.swift": 2,
@@ -56,11 +96,15 @@ function walkSwift(dir) {
 export function checkSwiftFile(rel, src) {
   const errors = [];
   const offsetLocs = [];
+  const rawColorLocs = [];
+  const previewIdx = src.search(/^\s*#Preview\b/m);
+  const nonPreviewLineCount = previewIdx >= 0 ? src.slice(0, previewIdx).split("\n").length : Infinity;
   const lines = src.split("\n");
   for (let i = 0; i < lines.length; i++) {
     const trimmed = lines[i].trimStart();
     if (trimmed.startsWith("//")) continue;
     const loc = `apps/ios/Hermesh/${rel}:${i + 1}`;
+    const inBody = i + 1 <= nonPreviewLineCount;
 
     if (rel.startsWith("Views/")) {
       if (trimmed.includes(".repeatForever") && !ALLOWED_CONTINUOUS_ONBOARDING.has(rel)) {
@@ -71,6 +115,17 @@ export function checkSwiftFile(rel, src) {
       }
       if (CONVERSATION_STREAM_VIEWS.has(rel) && /\bLazyVStack\b/.test(trimmed)) {
         errors.push(`${loc}: LazyVStack inside conversation streams causes blank viewports on session switch (7e777f3a); use tail-windowed VStack.`);
+      }
+      if (
+        inBody &&
+        !ALLOWED_FORCED_COLOR_SCHEME_VIEWS.has(rel) &&
+        (/preferredColorScheme\(\s*\.(?:light|dark)\s*\)/.test(trimmed) ||
+          /\.environment\(\s*\\\.colorScheme\s*,\s*\.(?:light|dark)\s*\)/.test(trimmed))
+      ) {
+        errors.push(`${loc}: forcing .light/.dark colorScheme breaks user appearance settings; adapt to @Environment(\\.colorScheme) instead.`);
+      }
+      if (inBody && /\b(?:Color|UIColor)\(\s*(?:red|white)\s*:/.test(trimmed)) {
+        rawColorLocs.push(loc);
       }
     }
 
@@ -90,6 +145,12 @@ export function checkSwiftFile(rel, src) {
   const allowedOffsets = FROZEN_FOREACH_OFFSET[rel] ?? 0;
   for (const loc of offsetLocs.slice(allowedOffsets)) {
     errors.push(`${loc}: unstable ForEach(..., id: \\.offset) exceeds frozen baseline (${allowedOffsets}) (#155); key rows by stable domain ID.`);
+  }
+  if (rel.startsWith("Views/")) {
+    const allowedColors = FROZEN_RAW_SWIFT_COLORS[rel] ?? 0;
+    for (const loc of rawColorLocs.slice(allowedColors)) {
+      errors.push(`${loc}: raw Color/UIColor RGB literal exceeds frozen baseline (${allowedColors}); use adaptive semantic theme colors.`);
+    }
   }
   return errors;
 }
@@ -175,7 +236,7 @@ export function parseSwiftLocalizedLiterals(src) {
   return out;
 }
 
-export function findMissingSwiftLiterals(swiftFiles, xcKeys) {
+export function findMissingSwiftLiterals(swiftFiles, xcKeys, prefix = "apps/ios/Hermesh", catalogName = "Localizable.xcstrings") {
   const keyList = [...xcKeys];
   const missing = [];
   const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -184,7 +245,7 @@ export function findMissingSwiftLiterals(swiftFiles, xcKeys) {
       if (!interpolated) {
         const text = segments[0];
         if (!/[A-Za-z]{3,}/.test(text) || PROPER_NOUNS.has(text)) continue;
-        if (!xcKeys.has(text)) missing.push(`apps/ios/Hermesh/${rel}:${line}: "${text}" missing from Localizable.xcstrings`);
+        if (!xcKeys.has(text)) missing.push(`${prefix}/${rel}:${line}: "${text}" missing from ${catalogName}`);
       } else {
         if (!segments.some((sg) => /[A-Za-z]{3,}/.test(sg))) continue;
         const pat =
@@ -193,12 +254,61 @@ export function findMissingSwiftLiterals(swiftFiles, xcKeys) {
           "$";
         const reg = new RegExp(pat);
         if (!keyList.some((k) => reg.test(k))) {
-          missing.push(`apps/ios/Hermesh/${rel}:${line}: "${segments.join("\\(...)")}" missing from Localizable.xcstrings`);
+          missing.push(`${prefix}/${rel}:${line}: "${segments.join("\\(...)")}" missing from ${catalogName}`);
         }
       }
     }
   }
   return missing;
+}
+
+export function parseDotStrings(text) {
+  const map = new Map();
+  const re = /^\s*"((?:[^"\\]|\\.)*)"\s*=\s*"((?:[^"\\]|\\.)*)"\s*;/gm;
+  const unesc = (x) => x.replace(/\\n/g, "\n").replace(/\\t/g, "\t").replace(/\\"/g, '"').replace(/\\\\/g, "\\");
+  let m;
+  while ((m = re.exec(text)) !== null) {
+    map.set(unesc(m[1]), unesc(m[2]));
+  }
+  return map;
+}
+
+export function checkSwiftPmStringsBundle(targetRel, byLang, swiftFiles) {
+  const langs = ["zh-Hans", "ja", "ko", "de"];
+  const specRe = /%(?:\d+\$)?(?:lld|llu|ld|lu|\.[0-9]+f|[@dDuUxXoOfFeEgGcCsSp])/g;
+  const normSpecs = (s) => [...(s.match(specRe) ?? [])].map((x) => x.replace(/^%\d+\$/, "%")).sort();
+  const errors = [];
+  const baseMap = byLang["zh-Hans"] ?? new Map();
+  const baseKeys = new Set(baseMap.keys());
+
+  for (const lng of langs) {
+    const cur = byLang[lng] ?? new Map();
+    for (const key of baseKeys) {
+      if (!cur.has(key)) {
+        errors.push(`${targetRel}/Resources/${lng}.lproj/Localizable.strings: missing key ${JSON.stringify(key)}`);
+        continue;
+      }
+      const val = cur.get(key);
+      if (!val || !val.trim()) {
+        errors.push(`${targetRel}/Resources/${lng}.lproj/Localizable.strings: empty translation for ${JSON.stringify(key)}`);
+        continue;
+      }
+      const wantSpecs = normSpecs(key);
+      const gotSpecs = normSpecs(val);
+      if (JSON.stringify(gotSpecs) !== JSON.stringify(wantSpecs)) {
+        errors.push(
+          `${targetRel}/Resources/${lng}.lproj/Localizable.strings: specifier mismatch on ${JSON.stringify(key)}: expected [${wantSpecs.join(",")}], got [${gotSpecs.join(",")}]`,
+        );
+      }
+    }
+    for (const key of cur.keys()) {
+      if (!baseKeys.has(key)) {
+        errors.push(`${targetRel}/Resources/${lng}.lproj/Localizable.strings: extra key ${JSON.stringify(key)} absent from zh-Hans`);
+      }
+    }
+  }
+  errors.push(...findMissingSwiftLiterals(swiftFiles, baseKeys, targetRel, `${targetRel}/Resources/*.lproj/Localizable.strings`));
+  return errors;
 }
 
 export function checkXcstringsCompletenessAndSpecifiers(strings) {
@@ -248,6 +358,20 @@ export function lintSwiftRepo(root = iosRoot) {
   const xc = JSON.parse(fs.readFileSync(path.join(root, "Localizable.xcstrings"), "utf8")).strings;
   errors.push(...findMissingSwiftLiterals(swiftFilesForL10n, new Set(Object.keys(xc))));
   errors.push(...checkXcstringsCompletenessAndSpecifiers(xc));
+
+  for (const targetRel of SWIFTPM_L10N_TARGETS) {
+    const absTarget = path.join(repoRoot, targetRel);
+    const byLang = {};
+    for (const lng of ["zh-Hans", "ja", "ko", "de"]) {
+      const p = path.join(absTarget, "Resources", `${lng}.lproj/Localizable.strings`);
+      byLang[lng] = parseDotStrings(fs.readFileSync(p, "utf8"));
+    }
+    const swiftFiles = walkSwift(absTarget).map((f) => ({
+      rel: path.relative(absTarget, f).replaceAll(path.sep, "/"),
+      src: fs.readFileSync(f, "utf8"),
+    }));
+    errors.push(...checkSwiftPmStringsBundle(targetRel, byLang, swiftFiles));
+  }
   return errors;
 }
 

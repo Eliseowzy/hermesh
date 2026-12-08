@@ -143,6 +143,8 @@ wiremock = "0.6"
 [workspace.lints.clippy]
 print_stdout = "deny"
 print_stderr = "deny"
+dbg_macro = "deny"
+todo = "deny"
 # An #[allow] says why: #[allow(lint, reason = "...")].
 allow_attributes_without_reason = "deny"
 

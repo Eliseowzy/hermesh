@@ -133,6 +133,7 @@
       "protocol": "协议",
       "protocolAuto": "自动检测",
       "models": "模型名",
+      "modelsPlaceholder": "model-a, model-b",
       "modelsNote": "它没有列出模型：填上要用的模型名，多个用逗号分隔",
       "connect": "连接",
       "detecting": "正在检测…",

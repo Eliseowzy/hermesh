@@ -133,6 +133,7 @@
       "protocol": "プロトコル",
       "protocolAuto": "自動検出",
       "models": "モデル名",
+      "modelsPlaceholder": "model-a, model-b",
       "modelsNote": "モデル一覧を取得できませんでした。使用するモデル名をカンマ区切りで入力してください",
       "connect": "接続",
       "detecting": "確認中…",

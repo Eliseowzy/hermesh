@@ -133,6 +133,7 @@
       "protocol": "Protokoll",
       "protocolAuto": "Automatisch erkennen",
       "models": "Modellnamen",
+      "modelsPlaceholder": "model-a, model-b",
       "modelsNote": "Keine Modellliste vorhanden: gib die gewünschten Modelle kommagetrennt an",
       "connect": "Verbinden",
       "detecting": "Wird geprüft…",

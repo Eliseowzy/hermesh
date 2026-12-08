@@ -295,6 +295,7 @@
     "tokenDesc": "Sendet das Token des Anbieters im Anfrage-Header. Für Server, die einen API-Schlüssel statt OAuth erwarten.",
     "tokenPlaceholder": "Token einfügen; wird im Anmeldedatenspeicher abgelegt",
     "sendAs": "Senden als",
+    "header": "Header-Name",
     "prefix": "Präfix (optional)",
     "tokenRefused": "Der Server hat dieses Token abgelehnt (HTTP 401). Prüfe, ob es stimmt und berechtigt ist.",
     "none": "Keine Authentifizierung",

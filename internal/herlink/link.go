@@ -210,7 +210,7 @@ func formatEnvironment(top topology) string {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString("mesh (the user's computers, ready coding agents and registered projects):\n")
+	b.WriteString(envHeader)
 	for _, m := range top.Machines {
 		if m.Name == "" {
 			continue
@@ -258,7 +258,7 @@ func formatEnvironment(top topology) string {
 		}
 		b.WriteString("]\n")
 	}
-	b.WriteString("Prefer these coding agents (`mesh` group — ALWAYS load definitions & rules first via `tool_search` with `server: \"mesh\"`, never guess `call_tool` directly) over `spawn_agent` or `bash` for any coding, debugging, repo/test, computer, session-history or work-summary task; keep `spawn_agent` and local tools for general research and files in your own folder. (Never poll after starting: `<session_news>` wakes you, including in routines.)")
+	b.WriteString(envFooter)
 	return b.String()
 }
 

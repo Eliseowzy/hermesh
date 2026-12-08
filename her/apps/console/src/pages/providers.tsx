@@ -328,7 +328,7 @@ function CustomEndpointEntry({ onBack, onDone }: { onBack: () => void; onDone?: 
         {needModels && (
           <label>
             {t("models.custom.models")}
-            <input className="field" type="text" autoComplete="off" spellCheck={false} autoFocus value={models} placeholder="model-a, model-b" onChange={(e) => setModels(e.target.value)} />
+            <input className="field" type="text" autoComplete="off" spellCheck={false} autoFocus value={models} placeholder={t("models.custom.modelsPlaceholder")} onChange={(e) => setModels(e.target.value)} />
             <span className="provider-form-note">{t("models.custom.modelsNote")}</span>
           </label>
         )}

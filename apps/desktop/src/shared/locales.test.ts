@@ -266,3 +266,73 @@ test("active UI copy never reintroduces retired engineering noise or deprecated 
     assert.doesNotMatch(zh, retiredAny, `Localizable.xcstrings zh-Hans: ${key}`);
   }
 });
+
+export function parseProtoEnumVariants(protoSrc: string, enumName: string, prefix: string): string[] {
+  const block = protoSrc.match(new RegExp(`\\benum\\s+${enumName}\\s*\\{([\\s\\S]*?)\\}`))?.[1] ?? "";
+  const out: string[] = [];
+  for (const m of block.matchAll(/^\s*([A-Z0-9_]+)\s*=\s*\d+\s*;/gm)) {
+    const raw = m[1];
+    out.push(raw.startsWith(prefix) ? raw.slice(prefix.length) : raw);
+  }
+  return out;
+}
+
+export function checkProtoEnumUiExhaustiveness(
+  failureVariants: string[],
+  blockVariants: string[],
+  tsTextSrc: string,
+  swiftTextSrc: string,
+  tsStorageSrc: string,
+): string[] {
+  const errors: string[] = [];
+  const toSwiftCase = (upper: string) =>
+    upper
+      .toLowerCase()
+      .replace(/_([a-z0-9])/g, (_, ch: string) => ch.toUpperCase());
+
+  const exemptFailures = new Set(["UNSPECIFIED", "UNKNOWN", "INTERRUPTED"]);
+  for (const v of failureVariants) {
+    if (exemptFailures.has(v)) continue;
+    if (!new RegExp(`\\bcase\\s+FailureKind\\.${v}\\s*:`).test(tsTextSrc)) {
+      errors.push(`packages/core/src/text.ts failureTitle missing explicit case FailureKind.${v}`);
+    }
+    if (!new RegExp(`\\[FailureKind\\.${v}\\]\\s*:`).test(tsTextSrc)) {
+      errors.push(`packages/core/src/text.ts headlines missing explicit [FailureKind.${v}]`);
+    }
+    const sc = toSwiftCase(v);
+    const swiftHits = [...swiftTextSrc.matchAll(new RegExp(`\\bcase\\s+[^:\\n]*\\.${sc}\\b`, "g"))].length;
+    if (swiftHits < 2) {
+      errors.push(`packages/HermeshKit/Sources/HermeshSessions/Text.swift must map .${sc} in both failureTitle and failureHeadline (found ${swiftHits})`);
+    }
+  }
+
+  for (const b of blockVariants) {
+    if (b === "UNSPECIFIED") continue;
+    if (!new RegExp(`\\bcase\\s+WorkspaceBlock\\.${b}\\s*:`).test(tsStorageSrc)) {
+      errors.push(`apps/desktop/src/renderer/src/settings/Storage.tsx blockText missing explicit case WorkspaceBlock.${b}`);
+    }
+  }
+  return errors;
+}
+
+test("user-facing error and workspace-block switches across TypeScript and Swift exhaustively cover .proto enum variants", () => {
+  const repo = path.join(import.meta.dirname, "..", "..", "..", "..");
+  const sessionProto = fs.readFileSync(path.join(repo, "proto/hermesh/session/v1/session.proto"), "utf8");
+  const machineProto = fs.readFileSync(path.join(repo, "proto/hermesh/machine/v1/machine.proto"), "utf8");
+  const tsTextSrc = fs.readFileSync(path.join(repo, "packages/core/src/text.ts"), "utf8");
+  const swiftTextSrc = fs.readFileSync(path.join(repo, "packages/HermeshKit/Sources/HermeshSessions/Text.swift"), "utf8");
+  const tsStorageSrc = fs.readFileSync(path.join(repo, "apps/desktop/src/renderer/src/settings/Storage.tsx"), "utf8");
+
+  const failureVariants = parseProtoEnumVariants(sessionProto, "FailureKind", "FAILURE_KIND_");
+  const blockVariants = parseProtoEnumVariants(machineProto, "WorkspaceBlock", "WORKSPACE_BLOCK_");
+  assert.ok(failureVariants.length >= 19);
+  assert.ok(blockVariants.length >= 5);
+
+  assert.deepEqual(checkProtoEnumUiExhaustiveness(failureVariants, blockVariants, tsTextSrc, swiftTextSrc, tsStorageSrc), []);
+
+  // Fault injection: adding a new proto FailureKind or WorkspaceBlock without Desktop + iOS copy fails immediately.
+  assert.equal(
+    checkProtoEnumUiExhaustiveness([...failureVariants, "SANDBOX_DENIED"], [...blockVariants, "LOCKED"], tsTextSrc, swiftTextSrc, tsStorageSrc).length,
+    4,
+  );
+});

@@ -21,19 +21,42 @@ struct SearchSheet: View {
 
     var body: some View {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isSearching = !q.isEmpty || hasActiveFilter
+        let found: [Session] = isSearching
+            ? searchSessions(model.sessions, query: q, filter: filter, text: model.searchText)
+                .filter { s in selectedState?.matches(s) ?? true }
+            : []
+        let hiddenArchivedCount: Int = if !isSearching || filter.archived {
+            0
+        } else {
+            searchSessions(
+                model.sessions.filter { $0.status == .archived },
+                query: q,
+                filter: SessionFilter(grant: filter.grant, project: filter.project, agent: filter.agent, machine: filter.machine, archived: true),
+                text: model.searchText
+            )
+            .filter { s in selectedState?.matches(s) ?? true }
+            .count
+        }
         NavigationStack {
             VStack(spacing: 0) {
                 filterBar
                 Divider()
-                List {
-                    if q.isEmpty && !hasActiveFilter {
-                        initialContent
-                    } else {
-                        results(q)
+                ZStack {
+                    List {
+                        if !isSearching {
+                            initialContent
+                        } else if !found.isEmpty {
+                            results(q, found: found, hiddenArchivedCount: hiddenArchivedCount)
+                        }
+                    }
+                    .listStyle(.plain)
+                    .scrollDismissesKeyboard(.immediately)
+                    if isSearching && found.isEmpty {
+                        emptyResults(q, hiddenArchivedCount: hiddenArchivedCount)
                     }
                 }
-                .listStyle(.plain)
-                .scrollDismissesKeyboard(.immediately)
+                .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("session-search")
             }
             .navigationTitle("Search")
@@ -384,95 +407,80 @@ struct SearchSheet: View {
 
     // MARK: Live Results
 
-    @ViewBuilder private func results(_ q: String) -> some View {
-        let found = searchSessions(model.sessions, query: q, filter: filter, text: model.searchText)
-            .filter { s in selectedState?.matches(s) ?? true }
-        let hiddenArchivedCount: Int = if filter.archived {
-            0
-        } else {
-            searchSessions(
-                model.sessions.filter { $0.status == .archived },
-                query: q,
-                filter: SessionFilter(grant: filter.grant, project: filter.project, agent: filter.agent, machine: filter.machine, archived: true),
-                text: model.searchText
-            )
-            .filter { s in selectedState?.matches(s) ?? true }
-            .count
-        }
-
-        if found.isEmpty {
-            VStack(spacing: 12) {
-                if q.isEmpty {
-                    ContentUnavailableView(
-                        "No Matching Tasks",
-                        systemImage: "magnifyingglass",
-                        description: Text("Try adjusting or clearing your filters.")
-                    )
-                } else {
-                    ContentUnavailableView.search(text: q)
-                }
-                HStack(spacing: 10) {
-                    if !filter.archived {
-                        Button {
-                            filter.archived = true
-                        } label: {
-                            if hiddenArchivedCount > 0 {
-                                Label("Include Archived (\(hiddenArchivedCount))", systemImage: "archivebox")
-                            } else {
-                                Label("Include archived", systemImage: "archivebox")
-                            }
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .buttonBorderShape(.capsule)
-                        .controlSize(.small)
-                        .accessibilityIdentifier("empty-include-archived")
-                    }
-                    if hasActiveFilter {
-                        Button("Reset") {
-                            resetFilters()
-                        }
-                        .buttonStyle(.bordered)
-                        .buttonBorderShape(.capsule)
-                        .controlSize(.small)
-                        .accessibilityIdentifier("empty-reset-filters")
-                    }
-                }
+    private func emptyResults(_ q: String, hiddenArchivedCount: Int) -> some View {
+        ContentUnavailableView {
+            if q.isEmpty {
+                Label("No Matching Tasks", systemImage: "magnifyingglass")
+            } else {
+                Label("No Results for “\(q)”", systemImage: "magnifyingglass")
             }
-            .frame(maxWidth: .infinity)
-            .padding(.bottom, 16)
-            .listRowSeparator(.hidden)
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("no-results")
-        } else {
-            Section {
-                ForEach(found, id: \.sessionID) { s in
-                    sessionRow(s, query: q)
-                }
-                if !filter.archived && hiddenArchivedCount > 0 {
+        } description: {
+            if q.isEmpty {
+                Text("Try adjusting or clearing your filters.")
+            } else {
+                Text("Check the spelling or try a new search.")
+            }
+        } actions: {
+            HStack(spacing: 10) {
+                if !filter.archived {
                     Button {
                         filter.archived = true
                     } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: "archivebox")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                            Text("Show \(hiddenArchivedCount) archived matches")
-                                .font(.footnote.weight(.medium))
-                                .foregroundStyle(.tint)
-                            Spacer()
+                        if hiddenArchivedCount > 0 {
+                            Label("Include Archived (\(hiddenArchivedCount))", systemImage: "archivebox")
+                        } else {
+                            Label("Include archived", systemImage: "archivebox")
                         }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("show-archived-matches")
+                    .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.capsule)
+                    .controlSize(.small)
+                    .accessibilityIdentifier("empty-include-archived")
                 }
-            } header: {
-                sectionHeader("\(found.count) results")
+                if hasActiveFilter {
+                    Button("Reset") {
+                        resetFilters()
+                    }
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
+                    .controlSize(.small)
+                    .accessibilityIdentifier("empty-reset-filters")
+                }
             }
-            .onChange(of: Array(found.prefix(8).map(\.sessionID)), initial: true) { _, ids in
-                model.inspectSessionsGit(ids)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("no-results")
+    }
+
+    @ViewBuilder private func results(_ q: String, found: [Session], hiddenArchivedCount: Int) -> some View {
+        Section {
+            ForEach(found, id: \.sessionID) { s in
+                sessionRow(s, query: q)
             }
+            if !filter.archived && hiddenArchivedCount > 0 {
+                Button {
+                    filter.archived = true
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "archivebox")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        Text("Show \(hiddenArchivedCount) archived matches")
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(.tint)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("show-archived-matches")
+            }
+        } header: {
+            sectionHeader("\(found.count) results")
+        }
+        .onChange(of: Array(found.prefix(8).map(\.sessionID)), initial: true) { _, ids in
+            model.inspectSessionsGit(ids)
         }
     }
 

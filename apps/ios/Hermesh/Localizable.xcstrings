@@ -12424,6 +12424,34 @@
         }
       }
     },
+    "Check the spelling or try a new search.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查拼写或尝试新搜索词。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スペルを確認するか、別の検索語を試してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "철자를 확인하거나 새로운 검색을 시도하십시오."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Überprüfe die Schreibweise oder versuche eine neue Suche."
+          }
+        }
+      }
+    },
     "Checked out in another worktree": {
       "localizations": {
         "zh-Hans": {
@@ -32880,6 +32908,34 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keine passenden Aufgaben"
+          }
+        }
+      }
+    },
+    "No Results for “%@”": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未找到“%@”的相关结果"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”に一致する結果はありません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‘%@’에 대한 결과 없음"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Ergebnisse für „%@“"
           }
         }
       }
